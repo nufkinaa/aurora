@@ -57,7 +57,7 @@ const list = (words: (string | null | undefined | false)[]) => words.filter(Bool
 export const sizeWords = (bytes?: number) => {
   if (!bytes) return null;
   const gb = bytes / 1024 ** 3;
-  return gb >= 1 ? `${gb.toFixed(1)}\u00a0GB` : `${Math.round(bytes / 1024 ** 2)}\u00a0MB`;
+  return gb >= 0.95 ? `${gb.toFixed(1)}\u00a0GB` : `${Math.round(bytes / 1024 ** 2)}\u00a0MB`;
 };
 /** Under one of the plain choices. */
 export const choiceWords = (s: Stream) => list([...(s.formats || []).slice(0, 2), languages(s)]);

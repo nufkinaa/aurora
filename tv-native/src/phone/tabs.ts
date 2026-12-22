@@ -68,7 +68,6 @@ const PLACE: Record<string, Tab> = {
   WhatsNew: 'you',
   Wrapped: 'you',
   Taste: 'you',
-  TasteList: 'you',
   GroupPick: 'you',
 };
 /** The place that is lit: `routes` are the stack's names, the tabs first, the page on show last. */

@@ -124,7 +124,7 @@ export const cueCss = (style, size) => {
   return (
     `video::cue { font-size: ${size}; color: ${SUB_COLORS[s.subColor]}; ` +
     `background: ${cueBackdrop(s)}; text-shadow: ${cueShadow(s)}; ` +
-    `font-weight: ${s.subWeight === "bold" ? 700 : 400}; font-family: inherit; line-height: 1.4; }`
+    `font-weight: ${s.subWeight === "bold" ? 700 : 400}; font-family: "Aurora Text", system-ui, sans-serif; line-height: 1.4; }`
   );
 };
 

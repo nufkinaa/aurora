@@ -1,13 +1,9 @@
-// "Tune this network drive" (2026-11-09, elia: "add (tune the network mount)
-// to aurora so I don't need to actually send commands with ssh").
-// docs/storage-drives.md, "Tune this network drive from the admin".
-//
-// Changing an NFS mount's options (rsize/wsize, nconnect) needs a new fstab
-// line and an unmount + mount: root's work. Aurora never gets root. It asks
-// ONE fixed-purpose helper, installed once by the admin outside the repo
-// (scripts/nufurora/aurora-mount-helper → /usr/local/sbin/aurora-mount-helper,
-// root-owned, allowed by one sudoers line), with `sudo -n` and execFile (no
-// shell). The helper only takes a mount point and a preset name.
+// "Tune this network drive" (docs/storage-drives.md). Changing an NFS mount's
+// options (rsize/wsize, nconnect) needs a new fstab line and an unmount + mount:
+// root's work, and Aurora never gets root. It asks ONE fixed-purpose helper the
+// admin installed (scripts/nufurora/aurora-mount-helper, allowed by one sudoers
+// line) with `sudo -n` and execFile; the helper takes only a mount point and a
+// preset name.
 //
 //   preview(id)        the drive's line now, what "tuned" would write, or the
 //                      one-time setup commands when the helper isn't there
@@ -16,12 +12,10 @@
 //   cardFacts(drive)   for list(): supported, the step running, the last result
 //   recover()          at start: a run the last process did not finish
 //
-// A run: nobody may be playing from the drive. It is paused (viewers get a
-// fast "being tuned" answer, the scanner leaves its titles alone, a landing
-// waits), new downloads stop going there, landings already copying there
-// finish, the speed check runs, the helper changes the mount, Aurora waits for
-// the drive to answer, the speed check runs again; then everything is as it
-// was (new downloads included) and the card says before → after.
+// A run: nobody may be playing from the drive. It is paused, new downloads stop
+// going there, landings already copying there finish, the speed check runs, the
+// helper changes the mount, the speed check runs again, and everything is put back;
+// the card says before → after.
 "use strict";
 const fs = require("fs");
 const path = require("path");

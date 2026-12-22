@@ -52,7 +52,7 @@ export default function Lead({
 
   const facts = [item.type === 'show' ? 'Show' : 'Film', item.year, ...(item.genres || []).slice(0, 2)].filter(Boolean).join(', ');
   return (
-    <View style={[styles.lead, dim && styles.dim]}>
+    <View collapsable={false} style={[styles.lead, dim && styles.dim]}>
       <View style={styles.pic}>{art ? <Image key={bad} source={art as ImgSource} style={styles.art} resizeMode="cover" fadeDuration={0} onError={() => setBad(n => Math.min(n + 1, pictures.length))} /> : null}</View>
       <View style={styles.words}>
         <Text style={styles.name} numberOfLines={2}>
@@ -98,7 +98,7 @@ const styles = StyleSheet.create({
   words: {flex: 1, minWidth: 0},
   name: {color: colors.text, fontSize: fontSize.title, lineHeight: 33, fontWeight: '700', letterSpacing: -0.6},
   line: {flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 4},
-  score: {color: colors.star, fontSize: 16, lineHeight: 22, fontWeight: '700', marginRight: 7},
+  score: {color: colors.text, fontSize: 16, lineHeight: 22, fontWeight: '700', marginRight: 7},
   facts: {flexShrink: 1, color: colors.textDim, fontSize: 16, lineHeight: 22, fontWeight: '600'},
   story: {color: colors.textDim, fontSize: 15, lineHeight: 21, marginTop: 4},
   acts: {flexDirection: 'row', gap: 10, marginTop: 12},

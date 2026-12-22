@@ -22,7 +22,7 @@ const BECAME: Record<string, string> = {
   watching: 'is watching it',
   watched: 'has watched it',
 };
-export const became = (p: {status: string}): string => BECAME[p.status] || BECAME.sent;
+export const became = (p: {status: string; loved?: boolean}): string => (p.loved ? 'loved it' : BECAME[p.status] || BECAME.sent);
 
 /** `live`: somebody looks at it. */
 export function useHousehold(profileId: string, live: boolean, first?: string | null) {

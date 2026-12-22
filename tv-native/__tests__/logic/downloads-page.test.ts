@@ -1,5 +1,5 @@
 // The Downloads page (src/downloadsPage.ts): what stands where, when it leaves, and the words.
-import {failedOf, movingOf, readyOf, shareOf, whenWords} from '../../src/downloadsPage';
+import {failedOf, movingOf, pageLine, readyOf, shareOf, whenWords} from '../../src/downloadsPage';
 import type {MyDownload} from '../../src/api';
 
 const NOW = Date.parse('2026-12-22T20:00:00');
@@ -49,4 +49,10 @@ test('ready: the newest first, a show once, and it leaves when it is watched', (
   ]);
   // the first one watched: the next one is what a press plays
   expect(readyOf(all, {'lib-seen': {finished: true}, 'lib-e1': {finished: true}} as never, NOW)[0]).toMatchObject({mark: 'S1 E2', job: {id: 'e2'}});
+});
+
+test('the line in Settings counts what stands on the page, and nothing else', () => {
+  const all = [job('now'), ready('film'), ready('seen'), ready('ancient', {doneAt: ago(40)}), ready('byItself', {smart: true}), job('gone', {status: 'error'}), job('mine', {status: 'canceled', canceledBy: 'self'})];
+  expect(pageLine(all, {'lib-seen': {finished: true}} as never, NOW)).toBe('1 on the way, 1 ready, 1 not found');
+  expect(pageLine([ready('ancient', {doneAt: ago(40)}), job('mine', {status: 'canceled', canceledBy: 'self'})], undefined, NOW)).toBe('');
 });

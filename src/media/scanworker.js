@@ -1,15 +1,10 @@
-// The library walk (media/scanwalk.js) on a thread of its own, so the
-// ten-minute rescan reads the disk while the event loop goes on serving.
-// One long-lived worker (it keeps the last snapshot, for the folder-date
-// skipping); it never keeps the process alive (unref).
+// The library walk (media/scanwalk.js) on a thread of its own, so the event loop
+// goes on serving while the disk is read. One long-lived worker, unref'd, which
+// keeps the last snapshot for the folder-date skipping. Should it fail to start or
+// die, the walk is done on the calling thread (the same answer, only blocking) and a
+// new worker is tried next time.
 //
-//   const w = require("./scanworker");
 //   const snap = await w.walk({ movies, shows, statExts, skipUnchanged })
-//
-// The previous snapshot stays IN the worker: nothing is copied back and forth
-// but the request and the new snapshot. Should the worker fail to start or
-// die, the walk is done on the calling thread instead (the same answer,
-// only blocking) and a new worker is tried next time.
 "use strict";
 const { Worker, isMainThread, parentPort } = require("worker_threads");
 
@@ -61,13 +56,12 @@ if (!isMainThread && parentPort) {
     return w;
   };
 
-  // -> Promise<snapshot>. `reset`: forget the worker's previous snapshot
-  // (the next walk reads everything).
-  // A walk that has not come back in WALK_TIMEOUT_MS (a network drive that
-  // stopped answering mid-walk: its call never returns) is given up: the
-  // worker is left behind (a thread stuck in the kernel cannot be stopped)
-  // and the next walk gets a new one. NOT walked again on the main thread —
-  // that would hang the server on the same drive.
+  // -> Promise<snapshot>. `reset`: forget the worker's previous snapshot (the next
+  // walk reads everything).
+  // A walk that has not come back in WALK_TIMEOUT_MS (a network drive that stopped
+  // answering) is given up: its worker is left behind, as a thread stuck in the kernel
+  // cannot be stopped, and the next walk gets a new one. NOT walked again on the main
+  // thread: that would hang the server on the same drive.
   const WALK_TIMEOUT_MS = 10 * 60 * 1000;
   const walk = (opts, { reset = false, timeoutMs = WALK_TIMEOUT_MS } = {}) => {
     stats.walks++;

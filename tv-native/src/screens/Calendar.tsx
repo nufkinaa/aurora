@@ -29,7 +29,7 @@ import {useRouteShown} from '../useRouteShown';
 const {colors, radius, spacing} = theme;
 const CELL_W = 64;
 const CELL_H = 62;
-const PIC_W = 38;
+const PIC_W = 36;
 const GAP_X = 4;
 const GAP_Y = 5;
 const PICK_AFTER_MS = 110; // a held direction does not redraw the list for every day it passes
@@ -322,17 +322,17 @@ const styles = StyleSheet.create({
   left: {width: CELL_W * 7 + GAP_X * 6},
   week: {flexDirection: 'row', gap: GAP_X, marginBottom: GAP_Y},
   weekday: {width: CELL_W, height: 19, paddingLeft: 6, color: colors.textFaint, fontSize: 14, lineHeight: 19, fontWeight: '600'},
-  cell: {width: CELL_W, height: CELL_H, borderRadius: 10},
+  // the ring's 3 at the edge, 1 of air, then the number and the poster
+  cell: {width: CELL_W, height: CELL_H, borderRadius: 10, borderWidth: 0},
   chosen: {backgroundColor: colors.line},
-  num: {position: 'absolute', left: -2, top: -1, width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center'},
+  num: {position: 'absolute', left: 3, top: 4, width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center'},
   today: {backgroundColor: colors.accent},
   numText: {color: colors.text, fontSize: 14, lineHeight: 18, fontWeight: '700'},
   lit: {color: colors.bg},
   quiet: {color: colors.textDim, fontWeight: '600'},
   other: {color: colors.textFaint, opacity: 0.5, fontWeight: '600'},
-  more: {position: 'absolute', left: 0, bottom: 0, color: colors.textDim, fontSize: 14, lineHeight: 18, fontWeight: '600'},
-  // (2 from the edge, inside the ring's 3)
-  pic: {position: 'absolute', right: -1, top: -0.5, width: PIC_W, height: PIC_W * 1.5, borderRadius: 7, overflow: 'hidden', backgroundColor: colors.picture},
+  more: {position: 'absolute', left: 5, bottom: 4, color: colors.textDim, fontSize: 14, lineHeight: 18, fontWeight: '600'},
+  pic: {position: 'absolute', right: 4, top: 4, width: PIC_W, height: PIC_W * 1.5, borderRadius: 7, overflow: 'hidden', backgroundColor: colors.picture},
   past: {opacity: 0.45},
   art: {width: PIC_W, height: PIC_W * 1.5},
   right: {flex: 1, minWidth: 0},

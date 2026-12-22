@@ -1,24 +1,14 @@
-// What Aurora KNOWS about a title — the recommender's knowledge base.
-//
-// Before this file the server knew a title by its genres, year and rating
-// (whatever the catalogue card carried); the vibe ranker fetched keywords per
-// row and threw them away. Here every title the server meets is kept as one
-// record: genres, keywords, the people who made it, its franchise, language,
-// countries, runtime, age rating, votes and popularity, plot, and TMDB's own
-// "recommended" / "similar" neighbours (ids only — they are the frontier the
-// index grows along).
-//
-//   full record   one TMDB detail call with everything appended (a film by
-//                 its IMDb id; a series needs one /find first)
-//   lite record   built from a catalogue card with NO network — genres, year,
-//                 rating, plot. What the recommender degrades to when TMDB is
-//                 unreachable or there is no key; upgraded when a call lands.
-//
-// Every record is in memory (the ranker walks them all) and on disk as a row
-// of its own (lib/rowstore.js): learning forty titles writes forty rows, not
-// eight megabytes forty times over. Records refresh after REFRESH_MS (votes
-// and popularity move), a few a day. Nothing here is called on a request path:
-// readers (get/all) are sync and memory-only; ensure() is the background door.
+// What Aurora KNOWS about a title: one record per title the server meets (genres,
+// keywords, people, franchise, language, ratings, plot, and TMDB's own "recommended"
+// / "similar" neighbours, the frontier the index grows along).
+//   full record   one TMDB detail call with everything appended (a film by its
+//                 IMDb id; a series needs one /find first)
+//   lite record   built from a catalogue card with NO network, and upgraded when
+//                 a call lands
+// Every record is in memory (the ranker walks them all) and on disk as a row of its
+// own (lib/rowstore.js). Records refresh after REFRESH_MS, a few a day. Readers
+// (get/all) are sync and memory-only; ensure() is the background door, never on a
+// request path.
 const fs = require("fs");
 const path = require("path");
 const config = require("../../config");
@@ -31,10 +21,9 @@ const { canonGenres } = require("./taxonomy");
 const V = 1; // record shape version
 const REFRESH_MS = 45 * 24 * 3600 * 1000;
 const MISS_MS = 7 * 24 * 3600 * 1000;
-// Bound on the index: ~1.5 KB a record on disk, ~11 KB in memory once its
-// vectors are built (measured: 2,418 titles = 3.6 MB file, +28 MB heap), so
-// 5,000 titles is ~7.5 MB on disk and ~58 MB of heap. Beyond it the
-// least-voted titles nobody has touched go first (prune()).
+// Bound on the index: about 1.5 KB a record on disk and 11 KB in memory once its
+// vectors are built, so 5,000 titles is ~7.5 MB on disk and ~58 MB of heap. Beyond
+// it the least-voted titles nobody has touched go first (prune()).
 const MAX_TITLES = 5000;
 const SAVE_MS = 20 * 1000;
 
@@ -98,10 +87,9 @@ const pair = (x) => [x.id, x.name];
 const yearOf = (d) => parseInt(String(d || "").slice(0, 4), 10) || null;
 const IMG = "https://image.tmdb.org/t/p";
 
-// A TMDB detail payload (with the appends below) -> a full record.
-// `extra.genres`: the catalogue's own genre names for this title, which are
-// IMDb's and finer than TMDB's for series ("Sci-Fi & Fantasy" is one bucket
-// there) — merged in when we have them.
+// A TMDB detail payload (with the appends below) -> a full record. `extra.genres`:
+// the catalogue's own genre names, which are IMDb's and finer than TMDB's for series
+// ("Sci-Fi & Fantasy" is one bucket there), merged in when we have them.
 const fromTmdb = (raw, kind, extra = {}) => {
   const imdbId = extra.imdbId || (raw.external_ids && raw.external_ids.imdb_id) || raw.imdb_id || null;
   if (!imdbId || !/^tt\d{4,12}$/.test(imdbId)) return null;
@@ -197,9 +185,9 @@ const put = (rec) => {
   return rec;
 };
 
-// Cards we merely SAW (catalogue pages, the library): make sure each has at
-// least a lite record, and that its catalogue genres are on the record. Sync,
-// no network — cheap enough for the request path (one map lookup per card).
+// Cards we merely SAW (catalogue pages, the library): each gets at least a lite
+// record, with its catalogue genres. Sync, no network: cheap enough for the request
+// path.
 const noteCards = (items) => {
   const s = open();
   let changed = 0;
@@ -247,8 +235,8 @@ const missed = (key, now = Date.now()) => {
 };
 const noteMiss = (key) => { open().data.miss[key] = Date.now(); saveSoon(); };
 
-// One title, by whichever id we hold. Costs 1 call (a film, or anything by
-// TMDB id) or 2 (a series known only by its IMDb id: /find first).
+// One title, by whichever id we hold. Costs 1 call, or 2 for a series known only by
+// its IMDb id (/find first).
 //   want: { imdbId?, tmdbId?, kind: "movie"|"tv", genres?, poster?, backdrop?, synopsis? }
 // Returns the record, or null when TMDB has nothing (remembered for a week).
 const fetchOne = async (want) => {
@@ -287,10 +275,9 @@ const fetchOne = async (want) => {
   return put(rec);
 };
 
-// Bring a list of wanted titles up to full records, at most `budget` DETAIL
-// calls (a /find for a series rides along — one more small call). Three at a
-// time behind tmdb.js's global pacing. Never throws; a dead network just
-// returns what it managed.
+// Bring a list of wanted titles up to full records, at most `budget` DETAIL calls (a
+// series' /find is not counted). Three at a time behind tmdb.js's global pacing.
+// Never throws; a dead network just returns what it managed.
 const ensure = async (wants, { budget = 100, concurrency = 3, refresh = false } = {}) => {
   const out = { asked: 0, got: 0, missed: 0, failed: 0, skipped: 0 };
   if (!tmdb.hasKey()) return { ...out, skipped: (wants || []).length, noKey: true };

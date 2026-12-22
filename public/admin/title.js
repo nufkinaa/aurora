@@ -1,15 +1,15 @@
 // One film or show: its files, who watched it, keep it or let it go.
-import { h, nm, raw, call, post, del, forget, row, btn, section, toggle, ask, toast, n, bytes, ago, dur } from "/admin/core.js";
+import { h, nm, raw, call, post, del, forget, row, btn, section, toggle, face, ask, toast, n, bytes, ago, dur } from "/admin/core.js";
 
 const watchersView = (t) => (t.watchers.length ? h`<div class="rows">${t.watchers.slice(0, 40).map((w) => {
   const { last } = w;
   const place = t.kind === "show" ? `${last.finished ? "Finished" : "In"} ${last.episode}${w.finished > 1 ? `, ${n(w.finished, "episode")} in all` : ""}`
     : last.finished ? "Watched it" : `Stopped at ${dur(last.position)}${last.duration ? ` of ${dur(last.duration)}` : ""}`;
-  return row({ to: `people/${w.id}`, name: nm(w.name), note: `${place}, ${ago(last.at)}` });
+  return row({ to: `people/${w.id}`, lead: face(w), name: nm(w.name), note: `${place}, ${ago(last.at)}` });
 })}</div>` : h`<p class="still">Nobody has watched it.</p>`);
 
 const copiesView = (t) => t.copies.map((g) => section(g.season ? `Two copies of S${g.season} E${g.episode}` : "More than one copy", h`<div class="rows">${g.copies.map((c) => row({
-  k: c.ref, name: `${c.quality || "A copy"}${c.plays ? ", the one that plays" : ""}`, note: nm(c.fileName), value: bytes(c.sizeBytes),
+  k: c.ref, ic: "film", name: `${c.quality || "A copy"}${c.plays ? ", the one that plays" : ""}`, note: nm(c.fileName), value: bytes(c.sizeBytes),
   act: btn("copy", "Delete", { id: c.ref, cls: "small quiet", off: c.playing, size: bytes(c.sizeBytes) }),
 }))}</div>`));
 
@@ -26,8 +26,8 @@ const view = (t) => h`<div class="two flip"><div data-k="facts">
   <p class="lead" data-k="lead">${[t.year, t.kind === "show" ? `${n(t.seasons, "season")}, ${n(t.episodes, "episode")}` : t.quality, bytes(t.sizeBytes), `added ${ago(t.addedAt)}`].filter(Boolean).join(", ")}${t.playing ? ". Somebody is watching it now" : ""}</p>
   ${t.fileName ? h`<p class="still" data-k="file">${nm(t.fileName)}</p>` : ""}
   <div class="rows" data-k="keep">
-    ${row({ name: "Always keep it", note: "Never offered when you make room.", act: toggle("keep", t.keep, "Always keep it") })}
-    ${row({ name: t.kind === "show" ? "Delete the whole show" : "Delete this film", note: t.playing ? "Not while somebody is watching it." : `Gives back ${bytes(t.sizeBytes)}.`, act: btn("remove", "Delete", { cls: "small quiet red", off: t.playing }) })}</div></div>
+    ${row({ ic: "wish", name: "Always keep it", note: "Never offered when you make room.", act: toggle("keep", t.keep, "Always keep it") })}
+    ${row({ ic: "bin", name: t.kind === "show" ? "Delete the whole show" : "Delete this film", note: t.playing ? "Not while somebody is watching it." : `Gives back ${bytes(t.sizeBytes)}.`, act: btn("remove", "Delete", { cls: "small quiet red", off: t.playing }) })}</div></div>
   <div data-k="rest">${t.list ? seasonsView(t) : ""}${section("Who watched it", watchersView(t))}${copiesView(t)}</div></div>`;
 
 const stale = () => { forget("titles"); forget("freeup"); };

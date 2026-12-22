@@ -1,8 +1,7 @@
-// Lightweight playback-timing recorder for the torrent pipeline.
-// Emits grep-able "[perf]" log lines and appends one JSON line per finished
-// torrent session to data/cache/perf/sessions.jsonl — nothing here may ever
-// affect behavior: every write is fire-and-forget, every hook records the
-// FIRST occurrence only and costs a Map lookup.
+// Playback timings of the torrent pipeline: "[perf]" log lines, and one JSON line
+// per finished session in data/cache/perf/sessions.jsonl. Nothing here may ever
+// affect behaviour: every write is fire-and-forget, every hook records the FIRST
+// occurrence only.
 const fs = require("fs");
 const path = require("path");
 const config = require("../config");
@@ -14,10 +13,8 @@ try {
 
 const recs = new Map(); // infoHash -> {t0, marks, meta}
 
-// The two ways this recorder could stop being "zero-risk", closed off:
-// a record whose torrent never gets evicted/removed (crash, restart) would
-// leak — flush anything older than 6h; and the JSONL must never grow
-// unbounded — rotate it when it passes ~2MB (one .old generation kept).
+// A record whose torrent is never evicted would leak: anything older than 6 h is
+// flushed. The JSONL is rotated past ~2 MB (one .old generation kept).
 const MAX_REC_AGE_MS = 6 * 3600 * 1000;
 const MAX_LOG_BYTES = 2 * 1024 * 1024;
 setInterval(() => {

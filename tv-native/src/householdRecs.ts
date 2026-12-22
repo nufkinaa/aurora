@@ -128,10 +128,14 @@ export const lately = (got: {hh?: {from?: {id: string; at: number}[]}}[], sent: 
   for (const i of sent) for (const f of i.hh?.to || []) note(f.id, f.at || 0);
   return at;
 };
-/** The picker's order for a household of sixty: the eight this person shares with most lately, then everyone by name. */
-export const pickerOrder = <P extends {id: string; name: string}>(people: P[], recent: ReadonlyMap<string, number>): {near: P[]; rest: P[]} => {
+/**
+ * The picker's order for a household of sixty: the eight this person shares with most lately, the five likeliest
+ * to love it (`might`, the server's guess), then everyone by name.
+ */
+export const pickerOrder = <P extends {id: string; name: string; might?: number}>(people: P[], recent: ReadonlyMap<string, number>): {near: P[]; might: P[]; rest: P[]} => {
   const near = people.filter(p => recent.has(p.id)).sort((a, b) => recent.get(b.id)! - recent.get(a.id)!).slice(0, 8);
-  return {near, rest: people.filter(p => !near.includes(p)).sort((a, b) => a.name.localeCompare(b.name))};
+  const might = people.length < 9 ? [] : people.filter(p => p.might !== undefined && !near.includes(p)).sort((a, b) => a.might! - b.might!).slice(0, 5);
+  return {near, might, rest: people.filter(p => !near.includes(p) && !might.includes(p)).sort((a, b) => a.name.localeCompare(b.name))};
 };
 type PickState = 'ok' | 'sent' | 'seen' | 'kids' | 'off' | 'limit';
 export type PickPerson = {
@@ -290,6 +294,9 @@ export type HhCard = {
   title?: string;
   hh?: {key: string; from: {id: string; name: string; note?: string; at: number}[]; unseen?: boolean; at?: number};
 };
+/** What people you recommended something to loved, as one line; '' when there is nothing. */
+export const lovedToast = (items: {line: string}[] | null | undefined): string =>
+  !items || !items.length ? '' : items.length === 1 ? items[0].line : `${items[0].line}, and ${items.length - 1} more`;
 /** The newest recommendation time a list holds (server clock), 0 when none. */
 export const newestAt = (items: HhCard[] | null | undefined): number => {
   let m = 0;
@@ -310,5 +317,5 @@ export const arrivalToast = (items: HhCard[] | null | undefined, since: number):
     const f = [...(it.hh!.from || [])].filter(x => Number(x.at) > since).sort((a, b) => b.at - a.at)[0];
     return `${f.name} recommended ${it.title || ''}`.trim();
   }
-  return `${fresh.length} new recommendations from your household`;
+  return `${fresh.length} new recommendations for you`;
 };

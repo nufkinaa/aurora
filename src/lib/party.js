@@ -1,35 +1,28 @@
-// Watch parties: a few devices playing the same title in step.
+// Watch parties: a few devices playing the same title in step, joined by a
+// four-letter code. The server holds the item being played, who is in, and the last
+// transport state (playing?, position, `at` in SERVER time), so every member can
+// work out where the film is right now. Any member's play / pause / seek goes to
+// everyone else.
 //
-// One party per host, joined by a four-letter code. The server holds the
-// item being played (a library id, or the torrent play-item the host handed
-// its own player), who is in, and the last known transport state (playing?,
-// position, at — `at` in SERVER time) so every member can work out where the
-// film is right now. Any member's play / pause / seek goes to everyone else —
-// a shared remote, not a lecture.
+// A member is a person on a device (profile id + a device id), not a socket. A
+// dropped socket leaves the member "away" for GRACE_MS, and the same person on the
+// same device takes their place again. A host who does not come back hands the party
+// on; party_leave is immediate, and the host's "End party" ends it for everyone.
 //
-// A member is a person on a device (profile id + a device id the client
-// keeps), not a socket. A socket that drops — a reload, a phone locked for a
-// minute, the route's own reconnect after a sign-in, a Wi-Fi blip — leaves
-// the member "away" for GRACE_MS; the same person on the same device coming
-// back (party_join with the code and its device) takes their place again.
-// Only a member still away when the grace runs out is dropped; a host who
-// does not come back hands the party to the next member instead of ending it.
-// Leaving on purpose (party_leave) is immediate, and the host's "End party"
-// ends it for everyone.
+// Everyone waits for whoever buffers (party_buffer): the party holds at that
+// member's spot and starts again, once they have enough to play, at one server
+// instant START_LEAD_MS ahead. A play or a jump is a start together too. Nobody is
+// waited for longer than WAIT_GIVEUP_MS.
 //
-// Everyone waits for whoever buffers: a member whose film stalls while the
-// party plays says so (party_buffer); the party holds at that member's spot
-// ("Waiting for Dana…") and, once every waiting member has enough to play,
-// starts again — for everyone at the same server instant, START_LEAD_MS
-// ahead, so all of them are already sitting at the frame when it moves.
-// A play or a jump is a start together in the same way. A member who
-// cannot catch up within WAIT_GIVEUP_MS is not waited for any longer.
+// On whose Home it shows: the people it was made for (`to`: profile ids, more with
+// invite()) and its members; everybody else needs the link or the code. No `to` (an
+// older app): everybody.
 //
-// In memory only: a party is a moment, not a record. Pure over a send
-// function (plus timers) so it can be pinned by tests without sockets.
+// In memory only. Pure over a send function and timers, so tests need no sockets.
 const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no I/O/0/1 look-alikes
 const CODE_LEN = 4;
 const MAX_MEMBERS = 12;
+const MAX_ASKED = 30;
 const ITEM_MAX_JSON = 24 * 1024; // a torrent play-item is a few KB; this is generous
 const opts = { graceMs: 2 * 60 * 1000, startLeadMs: 400, waitGiveUpMs: 20 * 1000 };
 const REACTIONS = ["😂", "😮", "😍", "👏", "😱", "😢", "🔥", "👍"];
@@ -49,8 +42,8 @@ const newCode = () => {
 };
 
 const tidyDevice = (d) => String(d || "").replace(/[^\w-]/g, "").slice(0, 40);
-// Same person, same device: the same member. Without a device id (an older
-// client) the socket is the member, as it always was.
+// Same person, same device: the same member. Without a device id (an older client)
+// the socket is the member.
 const memberKey = (client, device) => {
   const dev = tidyDevice(device);
   return client.profileId && dev ? `${client.profileId}|${dev}` : `c:${client.id}`;
@@ -115,9 +108,9 @@ const sanitizeItem = (item) => {
   return copy;
 };
 
-// To every member whose socket is here (an away member hears nothing; it
-// gets the whole party again when it comes back). `data` may be a function
-// of the member, for messages that say "you".
+// To every member whose socket is here (an away member gets the whole party again
+// when it comes back). `data` may be a function of the member, for messages that say
+// "you".
 const sendMembers = (p, data, send, exceptKey = null) => {
   for (const m of p.members.values()) {
     if (m.key === exceptKey || !m.clientId) continue;
@@ -177,7 +170,20 @@ const removeMember = (p, key, send, { ending = false } = {}) => {
   sendMembers(p, (m) => ({ type: "party_update", party: publicParty(p, m.key), left: name }), send);
 };
 
-const create = (client, item, send, { device } = {}) => {
+const idList = (to) => [...new Set((Array.isArray(to) ? to : []).filter((x) => typeof x === "string" && x && x.length < 80))];
+// Ask more people in: any member may. -> { fresh: [the ones not asked before] }
+const invite = (client, to) => {
+  const at = partyOf(client);
+  if (!at) return { error: "not in a party" };
+  const { p } = at;
+  if (!p.asked) return { fresh: [] }; // (everybody sees it already)
+  const here = new Set([...p.members.values()].map((m) => m.profileId));
+  const fresh = idList(to).filter((id) => !p.asked.has(id) && !here.has(id)).slice(0, Math.max(0, MAX_ASKED - p.asked.size));
+  for (const id of fresh) p.asked.add(id);
+  return { fresh, party: publicSummary(p) };
+};
+
+const create = (client, item, send, { device, to } = {}) => {
   leave(client, send); // one party per socket
   const clean = sanitizeItem(item);
   if (!clean) return { error: "nothing to watch together" };
@@ -194,6 +200,7 @@ const create = (client, item, send, { device } = {}) => {
     hold: null, // { position, wasPlaying } while it waits
     giveUp: null,
     createdAt: Date.now(),
+    asked: to === undefined ? null : new Set(), // who was asked in (null: everybody)
   };
   parties.set(code, p);
   byClient.set(client.id, code);
@@ -231,6 +238,9 @@ const join = (client, code, send, { device } = {}) => {
   sendMembers(p, (o) => ({ type: "party_update", party: publicParty(p, o.key), joined: m.name }), send, key);
   return { party: publicParty(p, key) };
 };
+
+// The party this socket is in, as it is kept (its `item`).
+const of = (client) => (partyOf(client) || {}).p || null;
 
 const partyOf = (client) => {
   const code = byClient.get(client.id);
@@ -288,19 +298,15 @@ const setItem = (client, item, send) => {
   return { party: publicParty(p, key) };
 };
 
-// Transport state from any member: keep it, tell the others. `kind` is
-// what happened (play / pause / seek / sync) so members can say who did it
-// — and stay quiet for the periodic sync ticks. `at` may come from the
-// sender, already in server time (its clock offset applied), which takes
-// the trip to the server out of the position; anything far from now is
+// Transport state from any member: keep it, tell the others. `kind` is what happened
+// (play / pause / seek / sync), so members can say who did it, and stay quiet for
+// the periodic sync ticks. `at` may come from the sender, already in server time,
+// which takes the trip to the server out of the position; anything far from now is
 // not believed.
 //
-// A play goes to the others at once (they sit on the frame the pause left
-// them on; the presser's own film is already moving). A JUMP while playing
-// is a START TOGETHER: the state's `at` is START_LEAD_MS ahead and it goes
-// to everyone, the jumper too — every member lands, and moves when the
-// server's clock gets there (one still loading by then holds the party,
-// below).
+// A play goes to the others at once. A JUMP while playing is a START TOGETHER: `at`
+// is START_LEAD_MS ahead and it goes to everyone, the jumper too (one still loading
+// by then holds the party, below).
 const setState = (client, data, send) => {
   const at = partyOf(client);
   if (!at) return { error: "not in a party" };
@@ -415,12 +421,17 @@ const get = (code) => {
   const p = parties.get(String(code || "").toUpperCase().trim());
   return p ? publicParty(p) : null;
 };
-const list = () => [...parties.values()].map(publicSummary);
+// The parties this person is offered (no `profileId`: a stranger, who sees the open ones).
+// `mine`: they are in it already, on some device of theirs.
+const list = (profileId = null) => [...parties.values()].flatMap((p) => {
+  const mine = !!profileId && [...p.members.values()].some((m) => m.profileId === profileId);
+  return !p.asked || mine || (profileId && p.asked.has(profileId)) ? [{ ...publicSummary(p), ...(mine ? { mine } : {}) }] : [];
+});
 const configure = (o = {}) => {
   for (const k of ["graceMs", "startLeadMs", "waitGiveUpMs"]) if (Number.isFinite(o[k])) opts[k] = o[k];
 };
 
 module.exports = {
-  create, join, leave, drop, setItem, setState, setBuffering, react, get, list, configure,
+  create, of, invite, join, leave, drop, setItem, setState, setBuffering, react, get, list, configure,
   _internals: { parties, byClient, keyOfClient, sanitizeItem, publicParty, memberKey, opts },
 };

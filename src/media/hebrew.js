@@ -1,27 +1,13 @@
-// HEBREW FOR THE SEARCH: what a Hebrew speaker types for an English title.
-//
-// The library and the catalogues name their titles in English. Someone here
-// types "הארי פוטר", "ספיידרמן" or "בריקינג בד" — and before this file found
-// nothing. Three things a Hebrew query can be, all pure and sync here (the
-// official Hebrew names, fetched from TMDB, are media/hetitles.js):
-//
-//   1. the English title SPELLED IN HEBREW LETTERS ("פרנדס" = Friends):
-//      both sides become a string of SOUNDS, and the two strings are compared
-//      with the vowels left out (Hebrew writes few of them). Each sound is a
-//      set (a bit mask): ב is b OR v, ש is sh OR s, ח is ch/h/k, a ו in the
-//      middle of a word is a v OR a vowel (so it may be left out for free),
-//      י likewise y or a vowel, א and ע are vowels (no sound at all). Two
-//      sounds match when their sets share a bit. On the English side the
-//      spelling becomes its sounds the same way: "ph" is f, "c" is k or s by
-//      the next letter, "x" is k+s, a "y" between consonants is a vowel, a
-//      silent "gh"/"kn"/"wr" is nothing.
-//   2. HEBREW TYPED ON AN ENGLISH KEYBOARD ("vtrh" = "הארי") and English
-//      typed on a Hebrew one ("ןמאקרדאקךךשר" = "interstellar"): the keys as
-//      the other layout reads them (the Israeli standard layout, SI-1452).
-//   3. a Hebrew title: compared as letters, the way English titles are — with
-//      the final letters folded (ך→כ, ם→מ, ן→נ, ף→פ, ץ→צ: "ספיידרמ" while
-//      typing is the start of "ספיידרמן"), the vowel points and the geresh
-//      dropped (fold()).
+// HEBREW FOR THE SEARCH: what a Hebrew speaker types for an English title. Pure and
+// sync (the official Hebrew names are media/hetitles.js).
+//   1. the English title SPELLED IN HEBREW LETTERS ("פרנדס" = Friends): both
+//      sides become a string of SOUNDS, vowels left out. Each sound is a bit
+//      mask, as a letter can be several: ב is b OR v, ש is sh OR s, a ו inside a
+//      word a consonant OR a vowel. Two sounds match when they share a bit.
+//   2. the WRONG KEYBOARD ("vtrh" = "הארי", "ןמאקרדאקךךשר" = "interstellar"):
+//      the keys as the other layout reads them (SI-1452).
+//   3. a Hebrew title: compared as letters, the final letters folded (ך→כ, ם→מ,
+//      ן→נ, ף→פ, ץ→צ), the vowel points and the geresh dropped (fold()).
 "use strict";
 
 const HEB_LETTER = /[א-ת]/;
@@ -49,9 +35,9 @@ const KEYS_HE = "/'קראטוןםפשדגכעיחלךף,זסבהנמצתץ.";
 const EN_TO_HE = new Map([...KEYS_EN].map((k, i) => [k, KEYS_HE[i]]));
 const HE_TO_EN = new Map([...KEYS_HE].filter((c) => HEB_LETTER.test(c)).map((c) => [c, KEYS_EN[KEYS_HE.indexOf(c)]]));
 
-// Latin keys → the Hebrew they type. Null unless the text is ONLY keys of the
-// layout (letters and the , . ; keys that are letters there) — a digit or a
-// capital is someone writing English on purpose.
+// Latin keys → the Hebrew they type. Null unless the text is ONLY keys of the layout
+// (letters and the , . ; keys that are letters there): a digit or a capital is
+// someone writing English on purpose.
 const latinToHebrew = (s) => {
   const text = String(s || "").trim();
   if (!text || !/^[a-z;,.' ]+$/.test(text) || !LATIN_LETTER.test(text)) return null;
@@ -83,11 +69,11 @@ const S = {
 };
 const DIGIT = (d) => 1 << (22 + d);
 
-// A sound string: masks, which sounds may be left out for free (opt), where
-// each word starts, and how many sounds are NOT optional (req).
-// `lead`: per word, does it begin with a vowel ("v"), a consonant ("c") or
-// cannot say (null) — Hebrew writes a word's first vowel (א, ע: "אינספשן"),
-// so a Hebrew word and an English one that disagree here are not the same word.
+// A sound string: masks, which sounds may be left out for free (opt), where each
+// word starts, and how many sounds are NOT optional (req).
+// `lead`: per word, does it begin with a vowel ("v"), a consonant ("c") or cannot
+// say (null). Hebrew writes a word's first vowel (א, ע), so two words that disagree
+// here are not the same word.
 const mkKey = () => ({ m: [], o: [], starts: [], lead: [], req: 0 });
 const push = (k, mask, opt = false) => {
   k.m.push(mask);
@@ -270,10 +256,10 @@ const hebrewKey = (text) => {
 };
 
 // ---------- comparing two sound strings ----------
-// Edit distance between the query's sounds and the title's from `from`:
-// a sound matches a sound it shares a bit with; an optional sound on either
-// side may be left out for free. `prefix`: the query may end anywhere in the
-// title (still typing). Returns the distance, or max + 1 once it is over.
+// Edit distance between the query's sounds and the title's from `from`: a sound
+// matches a sound it shares a bit with; an optional sound on either side is free.
+// `prefix`: the query may end anywhere in the title (still typing). Returns the
+// distance, or max + 1 once it is over.
 const ROW_A = new Int16Array(128);
 const ROW_B = new Int16Array(128);
 const distance = (q, t, from, max, prefix) => {
@@ -316,9 +302,9 @@ const distance = (q, t, from, max, prefix) => {
   return Math.min(best, max + 1);
 };
 
-// How a Hebrew sound key matches an English title's — the tier search.js
-// gives it, or 0. A typo allowance grows with the length: none up to three
-// sounds ("שרק" must be Shrek, not every s-r-k), one from four, two from seven.
+// How a Hebrew sound key matches an English title's: the tier search.js gives it, or
+// 0. A typo allowance grows with the length: none up to three sounds ("שרק" must be
+// Shrek, not every s-r-k), one from four, two from seven.
 const SOUND_WHOLE = 870; // the whole title, sound for sound   (פרנדס → Friends)
 const SOUND_START = 850; // the start of the title, while typing (ספייד → Spider-Man)
 const SOUND_WORD = 780; // a later word of the title             (פוטר → Harry Potter)

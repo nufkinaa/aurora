@@ -32,8 +32,8 @@ const NOW: Thing[] = [
   },
   {
     icon: 'sparkle',
-    title: 'Help me choose',
-    what: 'Three that fit you, each with a line why. None of them? Three others. Or choose together with whoever is on the sofa.',
+    title: 'It knows your taste better',
+    what: "Say how a film was when it ends, and what people like you loved comes first. Can't decide? Help me choose offers one title at a time and says why.",
     to: 'ai',
   },
   {
@@ -44,6 +44,8 @@ const NOW: Thing[] = [
   },
 ];
 const EARLIER: Omit<Thing, 'icon'>[] = [
+  {title: 'Watch together with who you ask', what: 'Pick the people, and only they are invited. A code still works for anyone else.'},
+  {title: 'Finished episodes stay a little longer', what: 'Two more days, and longer when somebody else is about to reach them.'},
   {title: 'Aurora Wrapped 2026', what: 'Your year in Aurora, told as a story. Here until the year ends.', to: 'Wrapped'},
   {title: 'Choose together, with Aurora', what: 'Everyone says what they feel like, and Aurora picks three titles for the whole room.', to: 'GroupPick'},
   {title: 'Quicker skips and resume', what: 'A film you come back to and the next episode start faster.'},

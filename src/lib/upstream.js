@@ -1,57 +1,31 @@
-// Every call this server makes to the outside world goes through here.
+// Every call this server makes to the outside world (TMDB, Cinemeta, TVmaze, the
+// subtitle providers, Apple, Wikidata, Google, ntfy…) goes through here, so that a
+// provider that is down or slow never makes a page wait for it. Every call gets:
 //
-// TMDB, Cinemeta, TVmaze, the subtitle providers, Apple, Wikidata, Google,
-// ntfy… each one can be down, slow, or answering errors. Before this module
-// each call site had its own timeout (6-20 s) and nothing else, so a dead
-// provider made every page that needed it wait the full timeout, again and
-// again, and a slow one piled up sockets without limit. Now every call gets:
+//   TIMEOUT    covers the whole answer, body included (a host that drips one byte a
+//              second is cut off too), with a cap on the body's size.
+//   DEADLINE   `deadlineMs`, given only by calls a person waits for: how long the page
+//              waits. Past it the caller gets the cached answer or a quick failure, and
+//              the call goes on up to its timeout; what it brings back is kept for the
+//              next ask ("late fill", counted as `lateFills`).
+//   FAIR SHARE at most `concurrency` calls in flight per host, then a short queue, then
+//              "busy" at once.
+//   BREAKER    per host: after `failThreshold` failures in a row (network error, timeout,
+//              5xx, 429) the host is not called for 30 s, doubling to 5 min while it
+//              stays down. Callers fail in microseconds or get the cached answer. After
+//              the cooldown ONE call tries: its result closes or reopens it.
+//              `failThreshold` calls that are ALL past a page's deadline at once, with
+//              nothing answered meanwhile, open it too: a dead host is known within
+//              seconds, not after the first timeouts.
+//   RETRIES    GET/HEAD only, on a network error or a 502/503/504/429, at most `retries`
+//              times, after a random wait ("full jitter"), while deadline and breaker allow.
+//   CACHE      for JSON answers (`json(url, { ttlMs })`): fresh from memory; a stale one
+//              at once and refreshed behind it; a failure is covered by the stale one; a
+//              404 is remembered for `negativeMs`. Bounded by bytes, LRU.
 //
-//   A TIMEOUT that covers the whole answer, body included (a host that drips
-//   one byte a second is cut off like one that never answers), and a cap on
-//   the body's size.
-//
-//   A DEADLINE for the caller (`deadlineMs`, given only by calls a person is
-//   waiting for — a route says so; background work never passes one): how
-//   long a waiting page waits. When it passes the caller gets its answer
-//   from the cache, or a quick failure, and the call carries on in the
-//   background up to its timeout. What it brings back is kept, so the next
-//   ask is answered at once ("late fill", counted as `lateFills`).
-//
-//   A FAIR SHARE PER HOST: at most `concurrency` calls in flight to one host,
-//   then a short queue, then "busy" at once. No host can tie up an unbounded
-//   number of sockets.
-//
-//   A CIRCUIT BREAKER PER HOST: after `failThreshold` failures in a row
-//   (network error, timeout, 5xx, 429) the host is not called for a
-//   cooldown (30 s, doubling to 5 min while it stays down). A host that does
-//   not answer at all would only fail at its timeout (12 s) — so `failThreshold`
-//   calls that are ALL past a page's deadline at once, with nothing answered
-//   meanwhile, open it too: a dead host stops costing pages 2.5 s each within
-//   a few seconds, not after the first timeouts. Callers fail in
-//   microseconds instead of waiting, or get the cached answer. After the
-//   cooldown ONE call is let through to try; its result closes the breaker
-//   or opens it again.
-//
-//   RETRIES only where they are safe and cheap: GET/HEAD, on a network error
-//   or a 502/503/504/429, at most `retries` times, after a random wait
-//   ("full jitter", so many callers do not come back together), and only
-//   while the deadline and the breaker allow.
-//
-//   A CACHE for JSON answers (`json(url, { ttlMs })`): fresh answers come
-//   from memory; a stale one is answered at once and refreshed behind it
-//   (stale-while-revalidate); a failure is covered by the stale answer when
-//   there is one (stale-if-error); a 404 is remembered for `negativeMs` so a
-//   title a provider does not know is not asked about on every page view.
-//   Bounded by bytes, least recently used out first.
-//
-// `fetch(url, opts)` answers a real Response (its body already read, inside
-// the timeout and the host's slot), so a call site keeps its own `res.ok`,
-// `res.json()`, `res.headers.get()`. globalThis.fetch is looked up on every
-// call, so tests that stub it keep working.
-//
-// status() feeds the admin's /api/admin/metrics:
-// per host, calls, failures, timeouts, breaker state, in flight, queued,
-// cache hits and latency.
+// `fetch(url, opts)` answers a real Response with its body already read.
+// globalThis.fetch is looked up on every call, so tests that stub it work. status()
+// feeds /api/admin/metrics.
 "use strict";
 const zlib = require("zlib");
 
@@ -84,10 +58,8 @@ const HOSTS = {
   // ~40 requests / s allowed; a "More like this" row is ~45 calls at once, so
   // the queue is deep (each waits its turn, none is refused)
   "api.themoviedb.org": { concurrency: 8, queue: 256 },
-  // picture hosts (/img/ext): a cold Home is 40-50 posters at once per
-  // device, the same ones for a whole household — a CDN takes them in
-  // parallel, so the cap is wide (it only stops a runaway from holding
-  // thousands of sockets) and a picture that cannot get a slot within 2 s
+  // picture hosts (/img/ext): a cold Home is 40-50 posters at once per device, so the
+  // cap is wide (it only stops a runaway), and a picture that gets no slot within 2 s
   // fails at once (the card shows its placeholder) rather than queueing
   "image.tmdb.org": PICTURES,
   "images.metahub.space": PICTURES,
@@ -97,8 +69,8 @@ const HOSTS = {
   "upload.wikimedia.org": { ...PICTURES, concurrency: 16 },
   "v3-cinemeta.strem.io": { concurrency: 6 },
   "api.tvmaze.com": { concurrency: 4 }, // 20 calls / 10 s per address
-  // the language model (lib/llm.js): a mood search is FOUR short parallel
-  // calls (media/ai.js), beside one subtitle batch and the odd healer note
+  // the language model (lib/llm.js): a mood search is FOUR short parallel calls
+  // (media/ai.js), beside one subtitle batch and the odd healer note
   "openrouter.ai": { concurrency: 6, timeoutMs: 60000, retries: 0 },
   "oauth2.googleapis.com": { concurrency: 4, retries: 0 },
   "www.googleapis.com": { concurrency: 4, retries: 0 },
@@ -108,9 +80,9 @@ const HOSTS = {
 const settingsFor = (host) => ({ ...DEFAULTS, ...(HOSTS[host] || {}), ...((cfgUser()[host] && typeof cfgUser()[host] === "object") ? cfgUser()[host] : {}) });
 
 class UpstreamError extends Error {
-  // code: "open" (breaker), "busy" (host queue full), "timeout", "deadline"
-  // (the caller's wait ran out; the call goes on), "status" (an answer that is
-  // not ok), "network", "too-large", "aborted" (the caller gave up)
+  // code: "open" (breaker), "busy" (host queue full), "timeout", "deadline" (the
+  // caller's wait ran out; the call goes on), "status" (an answer that is not ok),
+  // "network", "too-large", "aborted" (the caller gave up)
   constructor(code, host, message, status) {
     super(message || `${host}: ${code}`);
     this.name = "UpstreamError";
@@ -206,9 +178,8 @@ const noteFailure = (h, s, why, probe, noBreaker) => {
   }
 };
 
-// A call a page stopped waiting for: one strike while it stays in flight.
-// Enough of them at once, and nothing answered since they started, is a
-// host that is not answering: the breaker opens now, not at the timeouts.
+// A call a page stopped waiting for: one strike while it stays in flight. Enough of
+// them at once, with nothing answered since they started, opens the breaker.
 const strike = (h, p, startedAt) => {
   const s = settingsFor(h.host);
   // since when nothing must have answered: the oldest struck call's start
@@ -354,9 +325,9 @@ const attempt = async (h, s, url, opts, startedAt, deadlineAt) => {
   }
 };
 
-// The call itself: breaker, slot, retries. Rejects with UpstreamError; an
-// answer that is not ok is RESOLVED (the caller reads res.status), except
-// that it counts against the breaker when it is a 5xx/429.
+// The call itself: breaker, slot, retries. Rejects with UpstreamError; an answer
+// that is not ok is RESOLVED (the caller reads res.status), though a 5xx/429 counts
+// against the breaker.
 const run = async (url, opts = {}) => {
   const host = hostOf(url);
   const h = stateOf(host);
@@ -425,8 +396,7 @@ const run = async (url, opts = {}) => {
 //              finish and be kept)
 //   retries    GET/HEAD only (default 1)
 //   maxBytes   body cap (default 16 MB)
-//   breaker    false: always try (alerts — a message that may be the only
-//              word of an outage is never dropped by a breaker)
+//   breaker    false: always try (an alert may be the only word of an outage)
 const upFetch = (url, opts = {}) => {
   const p = run(url, opts);
   if (!opts.deadlineMs) return p;
@@ -452,9 +422,8 @@ const withDeadline = (p, ms, host, onLate) =>
   });
 
 // ---------- the JSON cache ----------
-// Answers are kept compressed: as text the same answers took up to six times
-// the room (two bytes a letter as soon as one name in it is not Latin) and
-// were the third largest thing in memory. `bytes` is what an entry really is.
+// Kept compressed: as text the same answers took up to six times the room (two bytes
+// a letter as soon as one name is not Latin). `bytes` is what an entry really takes.
 const CACHE_MAX_BYTES = 8 * 1024 * 1024;
 const ENTRY_MAX_BYTES = 1024 * 1024;
 const cache = new Map(); // key -> { at, ttl, stale, neg, z, bytes, status }
@@ -495,19 +464,17 @@ const statusError = (host, status, url) => {
   return e;
 };
 
-// json(url, opts): the parsed answer of a GET. Throws UpstreamError — with
-// .status for an answer that is not ok (a 404 is .status 404, code "status").
+// json(url, opts): the parsed answer of a GET. Throws UpstreamError, with .status
+// for an answer that is not ok (a 404 is .status 404, code "status").
 //   ttlMs       keep a good answer this long (0 = no cache, the default)
 //   staleMs     …and after that, answer it while a fresh one is fetched, and
 //               when the host fails (default 6 h)
 //   negativeMs  remember a 404 this long (default 10 min; 0 = never)
-//   deadlineMs  how long the caller waits (late fill: the call finishes and
-//               is kept)
-//   strike      false: a call past that deadline is NOT a sign the host is
-//               down (a catalogue SEARCH is often slower than a page waits
-//               while the host is fine; typing "la c", "la coc", "la cocin"
-//               made five of them in a second and shut Cinemeta off for
-//               30 s — title pages included). Real failures still count.
+//   deadlineMs  how long the caller waits (late fill: the call finishes and is kept)
+//   strike      false: a call past that deadline is NOT a sign the host is down. For
+//               catalogue SEARCHES, often slower than a page waits while the host is
+//               fine: typing one word makes five of them in a second, enough to open
+//               the breaker for the title pages too. Real failures still count.
 //   + every fetch() option
 const json = (url, opts = {}) => {
   const host = hostOf(url);
@@ -527,9 +494,8 @@ const json = (url, opts = {}) => {
       return Promise.resolve(unpack(cached));
     }
   }
-  // One call per key at a time (a row of cards asking for the same title
-  // makes one call). It resolves the answer's TEXT: every caller parses its
-  // own copy, so no caller can change what another one (or the cache) holds.
+  // One call per key at a time. It resolves the answer's TEXT: every caller parses its
+  // own copy, so none can change what another one (or the cache) holds.
   let rec = inflight.get(key);
   if (!rec) {
     rec = { late: false, q: null, at: clock.now() };
@@ -610,10 +576,10 @@ const status = () => {
   out.sort((a, b) => (b.breaker !== "closed") - (a.breaker !== "closed") || b.calls - a.calls);
   return { hosts: out, cache: { entries: cache.size, bytes: cacheBytes, maxBytes: CACHE_MAX_BYTES, inflight: inflight.size } };
 };
-// Every outside call that did not get an answer, since boot (failed, refused
-// by a breaker, no slot, past a page's deadline): a caller that keeps a
-// conclusion ("no poster anywhere") compares it before and after, and keeps
-// a conclusion reached while providers were failing only briefly.
+// Every outside call that got no answer since boot (failed, refused by a breaker, no
+// slot, past a page's deadline). A caller that keeps a conclusion ("no poster
+// anywhere") compares it before and after, and keeps one reached while providers
+// were failing only briefly.
 const failureCount = () => {
   let n = 0;
   for (const h of hosts.values()) n += h.n.failed + h.n.refusedOpen + h.n.busy + h.n.deadlines;
@@ -625,12 +591,11 @@ let forgottenFailures = 0;
 // races its fetch against a few seconds): one strike, as a page deadline is.
 const tooSlow = (url, promise, startedAt) => strike(stateOf(hostOf(url)), promise, startedAt);
 
-// A caller that waits at most `ms` for a call of its OWN making — a module
-// with its own cache and its own one-request-per-key (the title metadata,
-// media/discover.js): past `ms` this caller gets UpstreamError("deadline"),
-// the call gets ONE strike (however many callers wait on it, as json()'s
-// deadline), and when it answers after all a late fill is counted for the
-// host. The call itself goes on and its owner keeps the answer.
+// A caller that waits at most `ms` for a call of its OWN making (a module with its
+// own cache and one request per key: the title metadata, media/discover.js). Past
+// `ms` this caller gets UpstreamError("deadline"), the call gets ONE strike however
+// many callers wait on it, and a late answer is counted as a late fill. The call
+// goes on and its owner keeps the answer.
 const within = (url, promise, ms, startedAt) => {
   const h = stateOf(hostOf(url));
   return withDeadline(promise, ms, h.host, () => {
@@ -644,14 +609,13 @@ const within = (url, promise, ms, startedAt) => {
 const _reset = () => { hosts.clear(); cache.clear(); cacheBytes = 0; inflight.clear(); };
 
 
-// stream(url, opts): a LONG download (admin "Add your own file" → from a
-// link, media/uploads.js). Same breaker and stats as fetch(), but the body
-// is NOT read here and no host slot is held for it (a film takes hours):
+// stream(url, opts): a LONG download (admin "Add your own file" from a link,
+// media/uploads.js). Same breaker and stats as fetch(), but the body is NOT read
+// here and no host slot is held for it (a film takes hours):
 //   headersTimeoutMs  the answer's headers must arrive within this (30 s)
 //   idleTimeoutMs     after that, no byte for this long aborts the body (60 s)
 //   signal            the caller's own abort (Cancel)
-// → { res, chunks() } — chunks() yields Buffers and throws
-// UpstreamError("timeout") on a stall.
+// → { res, chunks() }: chunks() yields Buffers and throws UpstreamError("timeout") on a stall.
 const stream = async (url, opts = {}) => {
   const host = hostOf(url);
   const h = stateOf(host);

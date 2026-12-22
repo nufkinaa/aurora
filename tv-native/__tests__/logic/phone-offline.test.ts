@@ -88,12 +88,15 @@ describe('where one stands', () => {
 
 test("where one begins: its own spot, or the server's when that is clearly newer", () => {
   const c = {position: 300, positionAt: NOW};
-  expect(resumeFrom(c, {position: 900, updatedAt: NOW + CLOCKS_APART_MS + 1000})).toBe(900);
-  expect(resumeFrom(c, {position: 900, updatedAt: NOW + 30 * 1000})).toBe(300); // (two clocks)
-  expect(resumeFrom({position: 300}, {position: 900, updatedAt: NOW})).toBe(300); // (an old copy knows no time)
-  expect(resumeFrom(c, {position: 900, finished: true, updatedAt: NOW + 10 * CLOCKS_APART_MS})).toBe(300);
-  expect(resumeFrom(c, {position: 8, updatedAt: NOW + 10 * CLOCKS_APART_MS})).toBe(300);
-  expect(resumeFrom({}, null)).toBe(0);
+  expect(resumeFrom(c, {position: 900, updatedAt: NOW + CLOCKS_APART_MS + 1000}).position).toBe(900);
+  expect(resumeFrom(c, {position: 900, updatedAt: NOW + 30 * 1000}).position).toBe(300); // (two clocks)
+  expect(resumeFrom({position: 300}, {position: 900, updatedAt: NOW}).position).toBe(300); // (an old copy knows no time)
+  expect(resumeFrom(c, {position: 900, finished: true, updatedAt: NOW + 10 * CLOCKS_APART_MS}).position).toBe(300);
+  expect(resumeFrom(c, {position: 8, updatedAt: NOW + 10 * CLOCKS_APART_MS}).position).toBe(300);
+  expect(resumeFrom({}, null).position).toBe(0);
+  // it goes with the time of the spot it took
+  expect(resumeFrom(c, {position: 900, updatedAt: NOW + 10 * CLOCKS_APART_MS}).updatedAt).toBe(NOW + 10 * CLOCKS_APART_MS);
+  expect(resumeFrom(c, null).updatedAt).toBe(c.positionAt);
 });
 
 test('the next one among the copies', () => {

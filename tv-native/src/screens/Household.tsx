@@ -7,6 +7,7 @@ import {useIsFocused} from '@react-navigation/native';
 import {NativeStackScreenProps} from '@react-navigation/native-stack';
 import Card, {FRAME_H, FRAME_W} from '../components/Card';
 import Face from '../components/Face';
+import {FADE} from '../components/Grid';
 import NavRail from '../components/NavRail';
 import PageHead from '../components/Page';
 import Skeleton from '../components/Skeleton';
@@ -29,7 +30,6 @@ const {colors, fontSize, spacing} = theme;
 const HEAD_H = 73 + 48 + 14;
 const GAP = 24;
 const LINE_H = FRAME_H + GAP;
-const REST = 76; // (components/Grid.tsx)
 const FACE = 28;
 type Entry = {key: string; item: HeroItem; who: {id: string; name: string}[]; line: string; notes: string[]};
 
@@ -156,7 +156,7 @@ export default function Household({route, navigation}: NativeStackScreenProps<Ro
         style={styles.root}
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
-        fadingEdgeLength={{start: 0, end: REST}}
+        fadingEdgeLength={FADE}
         initialNumToRender={4}
         maxToRenderPerBatch={2}
         windowSize={5}
@@ -171,7 +171,7 @@ const layoutOf = (_: unknown, index: number) => ({index, length: LINE_H, offset:
 const styles = StyleSheet.create({
   root: {flex: 1},
   head: {height: HEAD_H},
-  content: {paddingBottom: REST},
+  content: {paddingBottom: FADE.end},
   told: {height: LINE_H, flexDirection: 'row', gap: 24, paddingLeft: spacing.contentLeft, paddingRight: spacing.pageX},
   words: {flex: 1, minWidth: 0, height: FRAME_H, justifyContent: 'center', gap: 4},
   title: {color: colors.text, fontSize: fontSize.row, lineHeight: 26, fontWeight: '700', letterSpacing: -0.3},

@@ -1,14 +1,11 @@
-// Keeping a cache folder to a number of files — without holding the event
-// loop. The picture-variant, artwork and speech-timeline caches used to be
-// trimmed with readdirSync + a statSync per file: thousands of blocking calls
-// in one go (a readdirSync of img-variants alone took 1.3 s on the loop under
-// disk pressure — server round load test, 2026-10-18). Here every call is the
-// asynchronous one, the stats go a few at a time, and one sweep of a folder
-// runs at once.
+// Keeping a cache folder to a number of files without holding the event loop: every
+// call is the asynchronous one, the stats go a few at a time, and one sweep of a
+// folder runs at once. (A readdirSync of img-variants alone took 1.3 s under disk
+// pressure.)
 //
 //   trim(dir, { max, down = max, filter, onRemoved }) -> Promise<removed count>
-//     When the folder holds more than `max` files (those `filter(name)`
-//     accepts), the oldest by modification time go until `down` are left.
+//     When the folder holds more than `max` files (those `filter(name)` accepts), the
+//     oldest by modification time go until `down` are left.
 "use strict";
 const fs = require("fs");
 const path = require("path");

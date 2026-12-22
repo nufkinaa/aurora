@@ -1,41 +1,24 @@
-// Health alerts: the handful of things that, left alone, end with somebody in
-// the house saying "it doesn't work" — a disk filling up, ffmpeg gone, the
-// download engine dead with jobs waiting, no backup for two days, the server
-// restarting over and over — told to whoever runs the server, once, in a
-// sentence a non-engineer can act on, and again as "recovered" when it clears.
+// Health alerts: the few things that, left alone, end with "it doesn't work" (a disk
+// filling up, ffmpeg gone, the download engine dead with jobs waiting, no backup for
+// two days, a restart loop), told to whoever runs the server, once, in a plain
+// sentence, and again as "recovered". lib/watchdog.js measures and lib/healer.js
+// repairs; this asks the same cheap questions but only speaks, and only when a
+// person is needed.
 //
-// How this sits beside what already watches the server:
-//   watchdog.js  owns memory and event-loop lag (and restarts when supervised).
-//                This READS its numbers and its event list; it measures
-//                nothing itself.
-//   healer.js    runs every minute, FIXES what it safely can (respawns the
-//                download engine, restarts stalled downloads, clears temp
-//                files) and shows its round on the admin's Server tab.
-//                This asks the same modules the same cheap questions but
-//                only speaks when a person is needed, and never acts.
-//   notify.js    carries the message (ntfy / Telegram).
+// Nothing flaps and nothing nags (step()): a problem has to be seen on consecutive
+// rounds before it is announced, and stay clear on consecutive rounds before
+// "recovered"; it is repeated at most once per `repeatHours` (12), and a warning
+// that turns critical is announced at once. What was announced is in
+// data/health.json, so a restart does not say it again.
 //
-// Each check answers ok / warn / critical with one sentence. Nothing here
-// flaps and nothing nags (see step()): a problem has to be seen on
-// consecutive rounds before it is announced, has to stay clear on consecutive
-// rounds before "recovered" goes out, is repeated at most once per
-// `repeatHours` (12) while it lasts, and a warning that turns critical is
-// announced at once. What has been announced is kept in data/health.json, so
-// a restart does not announce it all again.
+// An alert goes to the log ("[health] ALERT …"), to ntfy / Telegram (lib/notify.js)
+// and to GET /api/admin/alerts. NOT Web Push: the admin is a password, not a profile
+// with a device.
 //
-// Where an alert goes: the server log ("[health] ALERT …"), ntfy and/or
-// Telegram when config.json has them, and GET /api/admin/alerts. NOT Web
-// Push: the admin is a password, not a profile, so there is no "the admin's
-// phone" to push to — ntfy is that phone.
-//
-// "The server is down" cannot be noticed from inside the server. Two outside
-// halves are offered instead:
-//   GET /healthz           200 {ok, uptime, version}, no sign-in, no secrets —
-//                          point any uptime monitor at it.
-//   "healthPingUrl"        when set, this URL is fetched every 5 minutes for
-//                          as long as the server is alive; a dead-man's-switch
-//                          service (healthchecks.io and the like) alerts when
-//                          the pings STOP.
+// "The server is down" cannot be noticed from inside. For that:
+//   GET /healthz           200 {ok, uptime, version}, no sign-in, for an uptime monitor
+//   "healthPingUrl"        fetched every 5 minutes while the server is alive; a
+//                          dead-man's-switch service alerts when the pings STOP
 //
 // Nothing starts at require time: server.js calls start().
 "use strict";
@@ -87,15 +70,14 @@ const fmtPct = (p) => (p == null ? "?" : p < 10 ? `${p.toFixed(1).replace(/\.0$/
 
 const freshState = () => ({ level: "ok", since: 0, message: null, alerted: false, alertedLevel: "ok", lastAlertAt: 0, lastRecoveredAt: 0, pending: null });
 
-// One observation of one check -> the check's new state and what, if
-// anything, to say. Pure: (state, { level, message }, now, opts) ->
-// { state, action } where action is null | { type: "alert" | "reminder" |
-// "recovered", level, message }.
+// One observation of one check -> its new state and what, if anything, to say. Pure:
+// (state, { level, message }, now, opts) -> { state, action }, action null | { type:
+// "alert" | "reminder" | "recovered", level, message }.
 //   confirm     consecutive rounds a worse level must be seen before it counts
 //   clearAfter  consecutive ok rounds before a problem counts as over
-//   repeatMs    while a problem lasts, say it again no sooner than this; and
-//               a problem that comes BACK inside this window is not announced
-//               again (it flapped) unless it is worse than what was said.
+//   repeatMs    while a problem lasts, say it again no sooner than this; a problem
+//               that comes BACK inside this window (it flapped) is not announced
+//               again unless it is worse than what was said
 const step = (prev, obs, now, opts = {}) => {
   const confirm = opts.confirm || 2;
   const clearAfter = opts.clearAfter || 2;
@@ -147,12 +129,11 @@ const step = (prev, obs, now, opts = {}) => {
 
 // ------------------------------------------------ decisions (all pure)
 
-// Free space against the thresholds. `prev` (the level it was at) widens the
-// way OUT of a level by 10%, so a disk hovering at the line does not flip.
-// `byPercent: false` judges by gigabytes alone — for a drive that holds only
-// Aurora's own records and backups (megabytes), where "9% free" of a 1 TB
-// system disk is 90 GB and nobody's problem. A drive with the media library
-// on it is judged by both: downloads are gated on the percentage.
+// Free space against the thresholds. `prev` (the level it was at) widens the way OUT
+// of a level by 10%, so a disk hovering at the line does not flip. `byPercent:
+// false` judges by gigabytes alone, for a drive that holds only Aurora's own
+// records: "9% free" of a 1 TB system disk is nobody's problem. A drive with the
+// library on it is judged by both.
 const diskLevel = (space, t, prev = "ok", { byPercent = true } = {}) => {
   if (!space) return "critical";
   const under = (pct, gb, m) => (byPercent && space.freePct != null && space.freePct < pct * m) || space.free < gb * GB * m;
@@ -208,9 +189,8 @@ const decideTools = (x) => {
   return { ...base, level: "ok", message: "ffmpeg and ffprobe run" };
 };
 
-// { available, running, answering, waiting } — `waiting` is how many
-// downloads are in flight or approved and queued; `answering` is the RPC
-// ping (null when not asked).
+// { available, running, answering, waiting }: `waiting` is how many downloads are in
+// flight or approved and queued; `answering` the RPC ping (null when not asked).
 const decideDownloader = (x) => {
   const base = { id: "downloader", name: "Download engine", recovered: "The download engine is running again." };
   // "torrents": false in config.json: an engine that is off by design is not
@@ -319,8 +299,8 @@ const deliver = (check, action) => {
   } catch {}
 };
 
-// Feed one round of results through step(). `opts` per result: confirm,
-// clearAfter. Exposed for tests with a states object of their own.
+// Feed one round of results through step(). `opts` per result: confirm, clearAfter.
+// The tests hand it a states object of their own.
 const applyResults = (results, now, { states, repeatMs, send }) => {
   for (const r of results) {
     const { state, action } = step(states[r.id], { level: r.level, message: r.message }, now, { confirm: r.confirm, clearAfter: r.clearAfter, repeatMs });
@@ -338,8 +318,8 @@ const cfg = () => {
 
 // ---- gathering the inputs (the only part that touches the machine)
 
-// The nearest folder that exists, so a backup folder not created yet is
-// measured by the drive it will be created on.
+// The nearest folder that exists: a backup folder not created yet is measured by the
+// drive it will be created on.
 const existing = (dir) => {
   let cur = path.resolve(dir);
   while (!fs.existsSync(cur) && path.dirname(cur) !== cur) cur = path.dirname(cur);
@@ -354,10 +334,9 @@ const gatherVolumes = async (config) => {
   if (config.BACKUPS) wanted.push(["backups", config.BACKUP_DIR, existing(config.BACKUP_DIR)]);
   const byVolume = new Map();
   for (const [role, dir, probe] of wanted) {
-    // A network drive is never asked from here (a hung one would hold this
-    // round, and a pool thread, for ever): its numbers come from lib/drives'
-    // own checks, and while it is not answering that module alone tells the
-    // admin — once (no second "cannot be reached" alert for the same outage).
+    // A network drive is never asked from here (a hung one would hold this round for
+    // ever): its numbers come from lib/drives, and while it is not answering that module
+    // alone tells the admin.
     let net = null;
     try { net = require("./drives").onPath(probe); } catch {}
     if (net && net.network && !net.answering) continue;
@@ -432,8 +411,8 @@ const gatherCrashes = (now) => {
   }
 };
 
-// One round. Every check is fenced: one that throws is skipped this round
-// (its state is left as it was), it never takes the others down.
+// One round. A check that throws is skipped (its state stays as it was) and never
+// takes the others down.
 const run = async () => {
   if (live.running) return;
   live.running = true;
@@ -443,7 +422,6 @@ const run = async () => {
     const now = Date.now();
     const d = data();
     d.checks = d.checks || {};
-    // what is on disk now, to tell at the end whether this round changed it
     const stored = JSON.stringify(d);
     const results = [];
     const attempt = async (fn) => {
@@ -471,9 +449,8 @@ const run = async () => {
       for (const id of Object.keys(d.checks)) if (id.startsWith("disk:") && !seenIds.has(id)) { delete d.checks[id]; live.latest.delete(id); }
     }
     live.lastRunAt = now;
-    // Written only when the round changed something. A healthy server's round
-    // changes nothing, and saving anyway rewrote health.json every minute for
-    // ever — one of the writes that keep an idle server's disk from resting.
+    // Written only when the round changed something: a save every minute would keep an
+    // idle server's disk from resting.
     if (JSON.stringify(d) !== stored) persist();
   } finally {
     live.running = false;
@@ -501,9 +478,8 @@ const clear = (id, message) => {
   persist();
 };
 
-// One message from a module that keeps its own outage state (lib/drives:
-// "a storage drive is not answering" / "answering again") — through the
-// same log, event list and channels as every alert here.
+// One message from a module that keeps its own outage state (lib/drives), through
+// the same log, event list and channels as every alert here.
 const announce = (id, name, type, level, message) => deliver({ id, name }, { type, level, message });
 
 // ------------------------------------------- the dead-man's switch
@@ -639,12 +615,11 @@ const status = () => {
   };
 };
 
-// GET /healthz — for an uptime monitor outside the house, and for the keeper
-// (lib/keeper.js), which restarts a server that stops answering this. No
-// sign-in, no secrets, no work: if this answers, the process is up and its
-// event loop is turning — and `loop` says how badly it has been kept waiting
-// lately (lib/looplag.js: the worst and the 99th-percentile delay of the last
-// ten seconds). While the server is stopping it answers 503 { stopping }.
+// GET /healthz, for an uptime monitor and for the keeper (lib/keeper.js), which
+// restarts a server that stops answering this. No sign-in, no secrets, no work: an
+// answer means the event loop is turning, and `loop` says how badly it was kept
+// waiting in the last ten seconds (lib/looplag.js). 503 { stopping } while the
+// server stops.
 let version = null;
 const healthz = (req, res) => {
   if (version === null) {

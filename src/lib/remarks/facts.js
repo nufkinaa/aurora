@@ -1,8 +1,6 @@
-// What Aurora knows about one person's own viewing, for the remark. The rules
-// are PURE (factsFrom); factsFor gathers the inputs from memory — the watch
-// sessions, the profile's stored state, the library index, the downloads list —
-// and keeps the answer per profile for CACHE_MS, so a visit to Home never
-// scans the history.
+// What Aurora knows about one person's own viewing, for the remark. The rules are
+// PURE (factsFrom); factsFor gathers the inputs from memory and keeps the answer per
+// profile for CACHE_MS, so a visit to Home never scans the history.
 "use strict";
 const { wordsOf: norm } = require("../util");
 

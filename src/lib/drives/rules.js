@@ -1,7 +1,6 @@
-// The drives feature's decisions, all PURE (test/drives-rules.test.js):
+// The drives feature's decisions, all PURE:
 //   reserveFor(total)        the room a drive keeps free
-//   score(measured, {network}) 0–100 and a word, from the speed check (a
-//                            network drive: by the films it serves at once)
+//   score(measured, {network}) 0–100 and a word, from the speed check
 //   pick(candidates, ask)    which library folder a new download goes to
 //   alertStep(state, obs)    when the admin is told a drive stopped answering
 "use strict";
@@ -9,23 +8,21 @@
 const GB = 1e9;
 const MIN = 60 * 1000;
 
-// A drive keeps 10% of itself free, or 50 GB, whichever is SMALLER (10% of a
-// 4 TB disk is 400 GB — too much to leave idle; 50 GB of a 120 GB disk is
-// almost half of it).
+// A drive keeps 10% of itself free, or 50 GB, whichever is SMALLER: 10% of a 4 TB
+// disk is too much to leave idle, 50 GB of a 120 GB disk is almost half of it.
 const RESERVE_PCT = 10;
 const RESERVE_MAX = 50 * GB;
 const reserveFor = (total) => Math.min(RESERVE_MAX, Math.max(0, (total || 0) * (RESERVE_PCT / 100)));
 
 // ---------- the score ----------
-// Each figure on a log scale between "too slow to stream from" and "as fast
-// as anything in a house gets", weighted by what streaming needs most:
-// reading a film from start to end, then landing new ones, then seeking.
+// Each figure on a log scale between "too slow to stream from" and "as fast as
+// anything in a house gets", weighted by what streaming needs most:
 //   sequential read   5 MB/s → 0,  1000 MB/s → 1     (45%)
 //   sequential write  5 MB/s → 0,   500 MB/s → 1     (25%)
 //   random 4K reads   50/s → 0,   20000/s → 1        (15%)
 //   latency (median)  50 ms → 0,   0.1 ms → 1        (15%)
-// One 4K film stream is about 12.5 MB/s (100 Mbit/s): `streams` says how many
-// of those the drive reads at once, which is what a person can picture.
+// One 4K film stream is about 12.5 MB/s (100 Mbit/s): `streams` says how many of
+// those the drive reads at once.
 const STREAM_MBPS = 12.5;
 const logPart = (v, lo, hi) => {
   if (!(v > 0)) return 0;
@@ -48,21 +45,18 @@ const score = (m, { network = false } = {}) => {
 };
 
 // ---------- the score of a NETWORK drive ----------
-// A network drive is never as fast as an NVMe, and need not be: what matters
-// is whether the house can watch from it. So its score says how many films
-// it serves at once.
-//   - the figure: several readers at once (the speed check's 4 together,
-//     each with the system's read-ahead — how viewers really read), else one
-//     buffered reader, else one direct reader, else the write speed
+// A network drive need not be as fast as an NVMe: what matters is how many films it serves at once.
+//   - the figure: several readers at once (4 together, as viewers really read), else
+//     one buffered reader, else one direct reader, else the write speed
 //   - 30% of it is kept back for seeking, a download landing, the scanner
 //   - a 1080p web copy is about 1.5 MB/s, a 4K remux up to about 10 MB/s
-// Words (what it is good for, not how it compares with a local disk):
+// Words:
 //   Fast            10 or more 4K streams at once
 //   Good            3 or more 4K streams at once
 //   Fine for 1080p  3 or more 1080p streams, fewer than 3 4K
 //   Too slow        fewer than 3 1080p streams
-// The number: the usable MB/s on a log scale, 1.5 MB/s → 0, 150 MB/s → 100
-// (Good starts near 65, Fast near 91).
+// The number: the usable MB/s on a log scale, 1.5 MB/s → 0, 150 MB/s → 100 (Good
+// starts near 65, Fast near 91).
 const HD_MBPS = 1.5;
 const UHD_MBPS = 10;
 const NET_HEADROOM = 0.7;
@@ -95,33 +89,29 @@ const networkScore = (m) => {
 };
 
 // ---------- where a new download goes ----------
-// candidates: one per library folder of the kind wanted —
+// candidates: one per library folder of the kind wanted
 //   { root, drive, free, total, committed, score, accepts, answering, hasShow }
 //   free/total    bytes (null when not measured)
 //   committed     bytes already promised to downloads going to this drive
-//   score         0–100 or null (not tested yet — counts as 50)
+//   score         0–100 or null (not tested yet, counts as 50)
 //   accepts       the drive is in use and not "stopped for new downloads"
 //   answering     false when the drive stopped answering
 //   hasShow       (shows) the show already has a folder there
-// ask: { kind, sizeBytes, preferFast }  preferFast: why this one belongs on the
-//      fast drive (wantsFast), or null
+// ask: { kind, sizeBytes, preferFast }  preferFast: why this one belongs on the fast
+// drive (wantsFast), or null
 
 // → { root, drive, why, full }  (root null only when there is no candidate at all)
 //
 // 1. Only drives that take new downloads and answer.
-// 2. A show's new episode goes where the show already lives, when that drive
-//    has room for it — seasons stay together.
-// 2b. A download that belongs on the fast drive (`preferFast`: top-quality 4K,
-//    what someone is about to watch, a person's request) goes there when it
-//    has room above its reserve.
-// 3. Otherwise the drives with room (free − promised − this file ≥ reserve);
-//    of those, the ones with about as much room as the roomiest (at least
-//    75% of its free space) are equals, and the fastest of the equals wins
-//    (then the roomiest). Free space first, so a big new drive fills up
-//    instead of the full one; speed decides between drives that are alike.
-// 4. No drive has room: the roomiest usable one, marked `full` — the disk
-//    gate (media/downloads.js) then holds the download for the admin, as it
-//    always did on a single drive.
+// 2. A show's new episode goes where the show already lives, when there is room.
+// 2b. A `preferFast` download goes to the fast drive when it has room above its
+//    reserve.
+// 3. Otherwise the drives with room (free − promised − this file ≥ reserve). Those
+//    with at least 75% of the roomiest one's free space are equals, and the fastest
+//    of the equals wins. Free space first, so a big new drive fills up and not the
+//    full one.
+// 4. No drive has room: the roomiest usable one, marked `full`; the disk gate
+//    (media/downloads.js) then holds the download for the admin.
 const CLOSE_ENOUGH = 0.75;
 const pick = (candidates, ask = {}) => {
   const size = Math.max(0, ask.sizeBytes || 0);
@@ -129,8 +119,7 @@ const pick = (candidates, ask = {}) => {
   if (!all.length) return { root: null, drive: null, why: "no library folder", full: false };
   const usable = all.filter((c) => c.accepts !== false && c.answering !== false);
   if (!usable.length) {
-    // nothing takes new downloads: the first folder, as before this feature
-    // existed (an admin who stops every drive still gets the old behaviour)
+    // nothing takes new downloads (the admin stopped every drive): the first folder that answers
     const c = all.find((x) => x.answering !== false) || all[0];
     return { root: c.root, drive: c.drive || null, why: "no drive takes new downloads — the first library folder", full: false };
   }
@@ -163,12 +152,9 @@ const hasRoom = (c, size) => c.free != null && left(c) - size >= reserveFor(c.to
 const scoreOf = (c) => (c.score == null ? 50 : c.score);
 
 // ---------- the fast drive: new and 4K titles there, cold ones off it ----------
-// elia 2026-11-09: "Keep the fast drive for new and 4K titles" (admin → On
-// disk, on by default). docs/storage-drives.md "The fast drive".
-//
-// The fast drive: of the drives in use that answer, the one with the highest
-// speed score, at least FAST_MARGIN above every other (a drive not tested
-// yet counts as 50). Two drives about as fast: no fast drive, nothing changes.
+// docs/storage-drives.md "The fast drive". Of the drives in use that answer, the one
+// with the highest speed score, at least FAST_MARGIN above every other (not tested
+// yet counts as 50). Two drives about as fast: no fast drive.
 const FAST_MARGIN = 10;
 const fastDrive = (drives) => {
   const up = (drives || []).filter((d) => d && d.id && d.answering !== false);
@@ -183,13 +169,12 @@ const fastDrive = (drives) => {
 };
 
 // A new download that belongs on the fast drive:
-//   - top-quality 4K: a 2160p remux, or a 2160p copy big enough to be above
-//     about 25 Mbit/s (a film of ~2 h ≥ 20 GB, an episode of ~50 min ≥ 8 GB)
-//   - what someone is about to watch: what is on a screen now or its next
-//     episode (priority class NOW), or a person's own request (PERSON)
-// HD copies and automatic or background downloads go where there is most room.
-// `job`: { type, quality, release, label, sizeBytes }; `cls`: dlprio's class
-// (0 NOW, 1 PERSON, 2 AUTO, 3 BACKGROUND), null when not known.
+//   - top-quality 4K: a 2160p remux, or a 2160p copy above about 25 Mbit/s
+//     (a film of ~2 h ≥ 20 GB, an episode of ~50 min ≥ 8 GB)
+//   - what someone is about to watch: what is on a screen now or its next episode
+//     (priority class NOW), or a person's own request (PERSON)
+// `job`: { type, quality, release, label, sizeBytes }; `cls`: dlprio's class (0 NOW,
+// 1 PERSON, 2 AUTO, 3 BACKGROUND), null when not known.
 const UHD_FILM_BYTES = 20e9;
 const UHD_EPISODE_BYTES = 8e9;
 const isTopUhd = (job) => {
@@ -206,9 +191,9 @@ const wantsFast = (job, cls = null) => {
   return { fast: false, why: null };
 };
 
-// The fast drive running low: its room above the reserve under COLD_START_PCT
-// of the drive starts moving cold titles off it, until it is back at
-// COLD_UNTIL_PCT (`active`: a round of moving has started and goes on until then).
+// The fast drive running low: room above the reserve under COLD_START_PCT starts
+// moving cold titles off it, until it is back at COLD_UNTIL_PCT (`active`: a round
+// has started and goes on until then).
 // → the bytes still to move (0: nothing to do)
 const COLD_START_PCT = 15;
 const COLD_UNTIL_PCT = 20;
@@ -225,7 +210,7 @@ const coldNeed = (d, active = false) => {
 // addedAt, playing, onList, midway, downloading, skipUntil }]
 //   never: being played, on someone's My List, in someone's Continue watching,
 //   downloading, or skipped for a while (it started playing during a move)
-//   only: nobody has played it (or, never played, it came) idleDays ago or more
+//   only: last played (or, never played, added) idleDays ago or more
 // → the titles to move, up to `needBytes` (all of them when needBytes is null)
 const coldTitles = (titles, { now, idleDays = COLD_IDLE_DAYS, needBytes = null } = {}) => {
   const cut = now - idleDays * 86400e3;
@@ -242,11 +227,10 @@ const coldTitles = (titles, { now, idleDays = COLD_IDLE_DAYS, needBytes = null }
 // ---------- telling the admin ----------
 // state: { downSince, alertedAt, lastAlertAt, viewers }   obs: { down, now }
 // → { state, send: null | { type: "down" | "back", minutes } }
-// A drive that has not answered for DOWN_AFTER_MS is announced once. While it
-// stays down nothing more is said. When it answers again after an announced
-// outage: "answering again after N min". A drive that flaps is announced at
-// most once per REPEAT_MS (a later outage inside that window is said when
-// the window has passed, if it is still down then).
+// A drive that has not answered for DOWN_AFTER_MS is announced once, and once more
+// when it answers again. A drive that flaps is announced at most once per REPEAT_MS
+// (a later outage inside that window is said when the window has passed, if it is
+// still down).
 const DOWN_AFTER_MS = 60 * 1000;
 const REPEAT_MS = 30 * MIN;
 const freshAlert = () => ({ downSince: 0, alertedAt: 0, lastAlertAt: 0, viewers: [] });

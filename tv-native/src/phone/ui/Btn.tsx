@@ -3,7 +3,7 @@
 //   IconBtn  a bare icon, in a bar or at the end of a line
 //   Tool     an icon over its word: My List, Download, Rate
 //   Stack    buttons one above the other, the white one first: a sheet's foot
-import React from 'react';
+import React, {useRef} from 'react';
 import {ActivityIndicator, StyleProp, StyleSheet, Text, View, ViewStyle, useWindowDimensions} from 'react-native';
 import Icon, {IconName} from './Icon';
 import Tap from './Tap';
@@ -41,6 +41,10 @@ export default function Btn({label, icon, primary, quiet, small, wide, danger, a
   const at = small ? 18 : 20;
   const large = useWindowDimensions().fontScale > 1.1; // (large letters take their room from the sides, not from the word)
   const mark = busy ? <ActivityIndicator size={at} color={ink} style={{width: at, height: at}} /> : icon ? <Icon name={icon} size={at} color={ink} /> : null;
+  // without an icon the wheel turns where the word stood, unless the word itself tells how far it is
+  const word = useRef(label);
+  if (!busy) word.current = label;
+  const over = !!label && busy && !icon && label === word.current;
   return (
     <Tap
       testID={testID}
@@ -61,13 +65,13 @@ export default function Btn({label, icon, primary, quiet, small, wide, danger, a
         disabled && s.off,
         style,
       ]}>
-      {after ? null : mark}
+      {over ? <View style={s.over}>{mark}</View> : after ? null : mark}
       {label ? (
-        <Text style={[small ? type.buttonSmall : type.button, {color: ink}, s.word]} numberOfLines={1} maxFontSizeMultiplier={FIXED}>
+        <Text style={[small ? type.buttonSmall : type.button, {color: ink}, s.word, over && s.gone]} numberOfLines={1} maxFontSizeMultiplier={FIXED}>
           {label}
         </Text>
       ) : null}
-      {after ? mark : null}
+      {after && !over ? mark : null}
     </Tap>
   );
 }
@@ -136,6 +140,8 @@ const s = StyleSheet.create({
   tight: {paddingHorizontal: 14},
   wide: {flexGrow: 1, flexShrink: 1},
   word: {flexShrink: 1},
+  gone: {opacity: 0},
+  over: {...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center'},
   off: {opacity: DISABLED},
   icon: {width: size.iconButton, height: size.iconButton, borderRadius: radius.picture, alignItems: 'center', justifyContent: 'center'},
   tool: {minWidth: 74, paddingVertical: 7, paddingHorizontal: 6, alignItems: 'center', gap: 6, borderRadius: radius.picture},

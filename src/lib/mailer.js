@@ -1,23 +1,20 @@
-// Email for password resets (auth-round, 2026-10-31). BUILT AND SWITCHED OFF:
-// nothing here sends a thing until the owner configures a mail account and
-// turns it on (docs/configuration.md).
+// Email for password resets. SWITCHED OFF until a mail account is configured (docs/configuration.md).
 //
 // config.json:
-//   "publicUrl": "https://nufurora.com",           where the link in the email points
+//   "publicUrl": "https://aurora.example.com",     where the link in the email points
 //                                                   (never taken from a request's Host)
 //   "passwordReset": { "email": {
 //       "enabled": true,
-//       "from": "Aurora <no-reply@nufurora.com>",
+//       "from": "Aurora <no-reply@example.com>",
 //       "provider": "smtp",                        or "resend"
-//       "smtp": { "host": "smtp.example.com", "port": 465, "user": "no-reply@nufurora.com" }
+//       "smtp": { "host": "smtp.example.com", "port": 465, "user": "no-reply@example.com" }
 //   } }
 // .env (secrets never go in config.json):
 //   AURORA_SMTP_PASSWORD=…        for "smtp"
 //   AURORA_MAIL_API_KEY=…         for "resend" (https://resend.com, an HTTP API)
 //
-// SMTP is spoken here directly (no dependency): implicit TLS on 465, or
-// STARTTLS on any other port. A server that offers neither is refused — a
-// password-reset link never travels in clear text.
+// SMTP is spoken directly: implicit TLS on 465, STARTTLS on any other port. A server
+// that offers neither is refused: a reset link never travels in clear text.
 "use strict";
 const net = require("net");
 const tls = require("tls");

@@ -1,23 +1,14 @@
-// Removing a stream's job folder without stopping the server.
-//
-// A transcode's folder holds hundreds to thousands of segment files, and
-// fs.rmSync of one ran on the event loop: measured by the load test
-// (2026-10-18) at 12.8 s for one data/cache/hls job — every viewer, page and
-// segment on the server waited that long. Now:
-//   1. the folder is RENAMED out of the way at once (one metadata operation —
-//      the name is free again immediately, so a new job can start there);
-//   2. the renamed folder is deleted in the background, one at a time, by a
-//      worker thread of its own (its rmSync blocks that thread only). Measured
-//      for a 1,500-file, 1.5 GB job folder on this PC: fs.rmSync held the
-//      loop 2.6–2.7 s; fs.promises.rm (per-file callbacks on the loop) left
-//      it 16–420 ms worst-case; the worker 17–23 ms — the PC's own timer
-//      noise. If a worker cannot be had, fs.promises.rm is used.
-// If the rename is refused (Windows: a process that was just killed still
-// has a file open), the RENAME is retried a few times — the folder is only
-// ever deleted under its new name, so a new job that has meanwhile made a
-// folder of the same name is never touched (the folder's file id is checked).
-// Folders named "<x>.del-<tag>" are this queue's; a boot sweep that finds one
-// left by a previous run deletes it (isLeftover).
+// Removing a stream's job folder without stopping the server: it holds thousands of
+// segment files, and one fs.rmSync held the event loop for up to 12.8 s.
+//   1. the folder is RENAMED out of the way at once, so its name is free again;
+//   2. the renamed folder is deleted by a worker thread, one at a time (its rmSync blocks
+//      that thread only; fs.promises.rm still kept the loop busy up to 420 ms). Without a
+//      worker, fs.promises.rm.
+// A refused rename (Windows: a process just killed still has a file open) is retried
+// a few times. A folder is only ever deleted under its new name, so a new job with
+// the same folder name is never touched (the file id is checked). Folders named
+// "<x>.del-<tag>" are this queue's; a boot sweep deletes the ones left behind
+// (isLeftover).
 "use strict";
 const fs = require("fs");
 

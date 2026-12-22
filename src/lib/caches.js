@@ -1,16 +1,11 @@
-// Bounds for what the server keeps in memory, and how big each of those is.
-//
-// A long-running server must not grow with its own age: a cache keyed by
-// every picture address, every stream source list or every file ever probed
-// gains entries for things long gone (server round, 2026-10-18).
-// Two tools:
+// Bounds for what the server keeps in memory, and how big each of those is: a cache
+// keyed by every picture address or every file ever probed grows with the server's
+// age.
 //
 //   new BoundedMap({ max, ttlMs, name })
-//     a Map that never holds more than `max` entries: setting one more drops
-//     the least recently USED (a get() counts as a use), and — with ttlMs —
-//     an entry older than that is not answered (and is dropped when seen).
-//     Drop-in for the Maps it replaces: get / set / has / delete / clear /
-//     size / keys / values / entries / iteration.
+//     a drop-in Map that never holds more than `max` entries: one more drops the
+//     least recently USED (a get() counts as a use). With ttlMs, an older entry is
+//     not answered (and is dropped when seen).
 //
 //   register(name, () => ({ entries, max?, bytes? }))
 //     says how big something is, for the admin's health page (report()).

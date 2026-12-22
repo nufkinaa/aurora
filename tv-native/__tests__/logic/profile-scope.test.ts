@@ -43,17 +43,13 @@ const PROFILE: Record<string, string[]> = {
   // what is said about the copies: the ones asked for together, the last that landed, the offer to come
   'phone/offline/news.ts': ['batches', 'last', 'offer'],
   'phone/offline/wishes.ts': ['wishes', 'subs', 'armed', 'gen', 'busy', 'syncing'],
-  // [phone-nav] AI pick: whether this profile has the recommender, and its last answer
-  'phone/aiStatus.ts': ['known', 'asking'],
   // [calendar-grid] the day picked on the month: Back from a title lands on it, the next profile starts fresh
   'phone/screens/Calendar.tsx': ['lastPick'],
-  'phone/screens/Pick.tsx': ['last'],
   'prefetch.ts': ['profileId', 'idleTimer', 'idleRest', 'warmedSections', 'dwell'],
   'realtime.ts': ['identity', 'lastActivity', 'lastLibraryMsg'],
   // [phone-remote] this TV as the profile's target (device_leave when the profile is left)
   'remote/target.ts': ['session'],
   'screens/Calendar.tsx': ['lastPick'],
-  'screens/Pick.tsx': ['last'],
   // (telemetry's unsent books — errors, timings, control counts — are objects
   // this table's pattern does not see; its registration empties them: clear())
   'telemetry.ts': ['off'],
@@ -61,6 +57,8 @@ const PROFILE: Record<string, string[]> = {
   'trail.ts': ['reqs'],
   'trailers.ts': ['resolved', 'prepared'],
   'useBrowse.ts': ['kept'],
+  'useChoice.ts': ['last'],
+  'useGroup.ts': ['mine'],
   'useMyList.ts': ['kept', 'view', 'lost'],
   'useSearch.ts': ['askable', 'answers'],
   'usage.ts': ['queue', 'profile', 'errors', 'profileAllows'],
@@ -187,6 +185,7 @@ const DEVICE: Record<string, Record<string, string>> = {
   },
   'components/Focusable.tsx': {rings: 'which elements can light a ring (the phone)', litRing: 'the one lit ring'},
   'components/NavRail.tsx': {railLinks: 'an id counter (the native rail’s link)'},
+  'holdHint.ts': {known: 'whether this TV has said that a card can be held (AsyncStorage)', done: 'the same, once known', withdraw: 'how to take back the words that wait'},
   'components/Row.tsx': {pinShelf: 'which mounted shelf last held focus (shelfPin.ts) — a view’s identity, let go when that shelf unmounts'},
   'components/HomeHero.tsx': {logos: 'the titles’ drawn names and their sizes, the same for everyone'},
   'screens/Detail.tsx': {columnLinks: 'an id counter (the native column’s link)'},

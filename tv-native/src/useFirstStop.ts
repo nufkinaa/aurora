@@ -3,14 +3,14 @@
 import {useEffect, useState} from 'react';
 import {api} from './api';
 import {loadMe} from './navSection';
-import {setPersonPref} from './personSync';
+import {personNow, setPersonPref} from './personSync';
 import {loadPrefs} from './storage';
 
 const WAIT_MS = 1200;
 
 /** null while it is being decided. */
 export const useFirstStop = (profileId: string): boolean | null => {
-  const [stop, setStop] = useState<boolean | null>(null);
+  const [stop, setStop] = useState<boolean | null>(personNow()?.tasteAsked ? false : null);
   useEffect(() => {
     let live = true;
     const say = (v: boolean) => live && setStop(s => (s === null ? v : s));

@@ -1,16 +1,11 @@
-// How Aurora studies a person.
-//
-// The old taste model saw three things — finished, >70% watched, abandoned —
-// and turned them into a tally of genres. This one reads everything a profile
-// leaves behind, per TITLE, and keeps the titles themselves as evidence:
+// How Aurora studies a person: everything a profile leaves behind, per TITLE, with
+// the titles themselves kept as evidence.
 //
 //   signal                               weight   dated?
 //   ------------------------------------ -------  ------
 //   rated 5★ / 4★ / 3★ / 2★ / 1★          +3 / +2 / +0.3 / −2 / −3   no
 //   picked in "titles you love"           +2.5    no
-//   "Not for me" in the taste picker      −1.0    no    (said, never watched:
-//                                                        weaker than giving up
-//                                                        on it, ALGO 2)
+//   "Not for me" in the taste picker      −1.0    no    (said, never watched)
 //   finished a film                       +1.6    yes
 //     …and came back to it (a rewatch)    +0.8    yes
 //   watched most of a film (≥70%)         +1.0    yes
@@ -21,8 +16,7 @@
 //   a series: 6+ episodes or ≥80% of it   +2.0    yes
 //             3–5 episodes                +1.4    yes
 //             1–2 episodes, still fresh   +0.6    yes
-//             1–2 episodes, then nothing
-//               for a month               −0.4    yes   ("dropped after the pilot")
+//             1–2, then nothing for a month −0.4  yes
 //             a first episode given up    −0.6    yes
 //     3+ episodes inside 24 hours (binge) +0.5    yes
 //   follows the show                      +1.5    yes
@@ -32,21 +26,14 @@
 //   hid a show's "up next" card           −0.3    no
 //   a genre picked in Settings            +1.5 on that genre only (a prior)
 //
-// Several signals on one title add up (clamped to −3…+4). Time works on two
-// scales at once: every dated signal fades with a 180-day half-life (the
-// LONG-term taste) and also carries a 14-day half-life share (what they are
-// into right now) — weight × (0.65·long + 0.35·short). Yesterday counts 1.0,
-// two months ago 0.52, a year ago 0.16. Undated signals count 0.7.
+// Signals on one title add up (clamped to −3…+4). Dated ones fade on two scales: a
+// 180-day half-life (long-term taste) and a 14-day one, weight × (0.65·long +
+// 0.35·short). Undated signals count 0.7.
 //
-// The result is a model with two views of the same person:
-//   taste     one signed vector per feature block — "more heist, less slasher"
-//   anchors   the liked (and disliked) titles themselves. Ranking asks "how
-//             close is this to SOMETHING they liked" as well as "how close to
-//             their average", which is what keeps a profile two people share
-//             (cartoons and horror) from averaging into neither.
-//
-// Pure: collectEvents() takes the stored profile state as data; nothing here
-// reads a store or the clock unless told to. Never trains anything.
+// Two views come out: `taste`, one signed vector per feature block, and `anchors`,
+// the liked and disliked titles themselves: "how close is this to SOMETHING they
+// liked" keeps a profile two people share (cartoons and horror) from averaging into
+// neither. Pure: collectEvents() takes the stored profile state as data.
 const features = require("./features");
 
 const W = {
@@ -58,20 +45,17 @@ const W = {
   likedGenre: 1.5,
 };
 const CLAMP = [-3, 4];
-// The taste blocks a "Not for me" alone may push down. Measured on the
-// personas (tools/recs-eval/negatives.js): over every block, three "no"s on
-// titles far down the order still reshuffled up to 45% of a top-20 row — the
-// shared, generic parts of a title (English, the 2010s, a film, a household
-// name in the cast) are in most candidates, and a minus on them moves all of
-// them. On what the title is ABOUT the same answers move its neighbours and
-// leave the rest of the row where it was.
+// The taste blocks a "Not for me" alone may push down: what the title is ABOUT. Over
+// every block, three "no"s reshuffled up to 45% of a top-20 row
+// (tools/recs-eval/negatives.js), because the generic parts of a title (English, the
+// 2010s, a famous cast) are in most candidates.
 const NOPE_BLOCKS = new Set(["genre", "theme", "kw"]);
 // Unrelated titles sit at a similarity of ~0.14 (median; 0.25 at the 90th
 // percentile) to a person's best candidates; real neighbours at 0.3–0.6.
 const NOPE_FLOOR = 0.2;
 // …and on the taste vector it counts half: at full weight three "no"s to
-// serial-killer thrillers also sank a true-crime fan's documentaries (the
-// theme they share), a quarter of the row that was not like them at all.
+// serial-killer thrillers also sank a true-crime fan's documentaries, a quarter of
+// the row.
 const NOPE_TASTE = 0.5;
 const HALF_LONG = 180;
 const HALF_SHORT = 14;
@@ -198,9 +182,9 @@ const collectEvents = (state, opts = {}) => {
     const id = resolve(t.imdbId || t.id);
     if (id) add(id, { w: W.loved, kind: "loved", at: null });
   }
-  // the picker's "Not for me": a title one has NOT watched, judged by its
-  // poster and a line — so it pushes away lightly, and never outweighs what
-  // the person actually did with the title (it is a separate event, summed)
+  // the picker's "Not for me": a title one has NOT watched, judged by its poster and a
+  // line, so it pushes away lightly and never outweighs what the person did with the
+  // title (a separate event, summed)
   for (const t of (state && state.dislikedTitles) || []) {
     const id = tt(t && t.imdbId);
     if (id) add(id, { w: W.notForMe, kind: "notforme", at: null });
@@ -216,7 +200,7 @@ const collectEvents = (state, opts = {}) => {
   for (const [key, at] of Object.entries((state && state.dismissed) || {})) {
     const id = tt(String(key).split(":")[0]);
     if (!id) continue;
-    // watched again since it was removed: the removal no longer speaks
+    // watched again since it was removed: the removal does not count
     const later = (titles.get(id) || { events: [] }).events.some((ev) => ev.at && ev.at > at && ev.w > 0);
     if (!later) add(id, { w: W.dismissed, kind: "dismissed", at });
   }
@@ -226,10 +210,9 @@ const collectEvents = (state, opts = {}) => {
   }
 
   // fold each title's events into one weight and one "when"
-  // "seen" = never recommend again: anything started, watched, rated, marked
-  // or removed (a film ten minutes in has no verdict yet, but it lives in
-  // Continue Watching, not in a recommendation). My List and follows stay out
-  // of recommendations too — the person already has them.
+  // "seen" = never recommend again: anything started, watched, rated, marked or
+  // removed. My List and follows stay out of recommendations too, as the person
+  // already has them.
   const seen = new Set(touched);
   for (const t of titles.values()) {
     let w = 0;
@@ -291,9 +274,8 @@ const buildModel = (events, { vectorFor, titleFor = () => null, now = Date.now()
     if (Math.abs(eff) < 0.02) continue;
     mass += Math.abs(eff);
     if (eff > 0 && r.short > 0.25) recent += eff;
-    // a title known ONLY by a "Not for me" pushes on what it is about, not on
-    // what most titles share (its language, its decade, a famous cast): see
-    // NOPE_BLOCKS
+    // a title known ONLY by a "Not for me" pushes on what it is about, not on what most
+    // titles share: see NOPE_BLOCKS
     const only = t.kinds && t.kinds.size === 1 && t.kinds.has("notforme") ? NOPE_BLOCKS : null;
     for (const b of BLOCKS) {
       if (only && !only.has(b)) continue;

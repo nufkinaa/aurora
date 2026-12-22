@@ -16,7 +16,7 @@ const { spawnSync, execFileSync } = require("child_process");
 
 const REPO = path.join(__dirname, "..", "..");
 const TREES = path.join(__dirname, ".runs", "trees");
-const PARTS = ["server.js", "src", "public", "scripts", "test/ui/support", "package.json", "CHANGELOG.md"];
+const PARTS = ["server.js", "src", "public", "scripts", "test/ui/support", "test/support", "package.json", "CHANGELOG.md"];
 
 const treeDir = (name) => path.join(TREES, name);
 
@@ -27,7 +27,9 @@ const make = (name, rev = "HEAD") => {
   fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(dir, { recursive: true });
   const tar = path.join(TREES, `${name}.tar`);
-  const a = spawnSync("git", ["-C", REPO, "archive", "--format=tar", "-o", tar, rev, ...PARTS], { encoding: "utf-8", windowsHide: true });
+  // (an old commit may not have every part)
+  const parts = PARTS.filter((p) => spawnSync("git", ["-C", REPO, "cat-file", "-e", `${rev}:${p}`], { windowsHide: true }).status === 0);
+  const a = spawnSync("git", ["-C", REPO, "archive", "--format=tar", "-o", tar, rev, ...parts], { encoding: "utf-8", windowsHide: true });
   if (a.status !== 0) throw new Error(`git archive ${rev} failed: ${a.stderr}`);
   // (a relative name, from inside the folder: GNU tar reads "C:" as a host)
   const x = spawnSync("tar", ["-xf", path.join("..", `${name}.tar`)], { cwd: dir, encoding: "utf-8", windowsHide: true });

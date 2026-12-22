@@ -1,5 +1,5 @@
 // The one calm line while Aurora is out of reach: which of the two it is, and the way to what still plays.
-// Not over a film or the remote, and not on Downloads, which says it itself.
+// Not on Downloads, which says it itself.
 import React, {useEffect, useRef} from 'react';
 import {Animated, StyleSheet, Text, View} from 'react-native';
 import {useApp} from '../../AppContext';
@@ -12,14 +12,12 @@ import Tap from '../ui/Tap';
 import {colors, edge, FIXED, motion, radius, size, type} from '../theme';
 import {awayWords, useAway} from './reach';
 
-const HIDDEN = ['Player', 'OfflinePlayer', 'Remote', 'Downloads'];
-
 export default function OfflinePill({route}: {route: string}) {
   const away = useAway();
   const tab = useTab();
   const dock = useDockHeight();
   const kids = !!useMe(useApp().profileId)?.kids;
-  const shown = !!away && !HIDDEN.includes(route) && !(route === 'Home' && tab === 'downloads');
+  const shown = !!away && route !== 'Downloads' && !(route === 'Home' && tab === 'downloads');
   const up = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     if (shown) Animated.timing(up, {toValue: 1, duration: motion.screen, useNativeDriver: true}).start();

@@ -1,59 +1,22 @@
-// "Nobody touched it for 45 days" — the rule behind the admin's delete
-// suggestions (admin → Downloads → Free up space). elia, 2026-11-09:
-//
-//   "content that is older then 45 days should be deleted, this means that if
-//    I have started a movie and then haven't touched it for 45 days then it
-//    should delete it, unless it's the last thing the user has watched and
-//    for all that time he wasn't connected to aurora at all"
-//
-// and then: "No let's not show leaves aurora for users … we can just push it
-// to be there when I press suggestion for delete, and not delete
-// automatically. Also if someone has not connected I want to save his last
-// content, so when he comes back the last thing he saw will be there."
-//
-// So NOTHING HERE DELETES ANYTHING. This module only answers which titles to
-// SUGGEST, with why; the admin ticks and confirms, and the existing deletes in
-// routes/admin.js do the rest (each one checked again at the press).
-//
-// THE RULE, per film and per episode (a show is judged episode by episode):
-//
-//   touched    any of: someone PLAYED it (the position really moved forward —
-//              opening it, or a resume that never played, does not count);
-//              it LANDED (a download finished, an upload was placed, or the
-//              file's date in the library); someone ASKED for it (a person's
-//              download or "Get another version" — not an automatic one).
-//              Never played = counts from the day it landed.
-//   suggested  nobody touched it for `untouchedDays` (45) days: in the group
-//              "Nobody watched for N days" when it was ever played, else
-//              "Never played".
-//   never      - being played right now (listed, greyed, never counted);
-//   offered    - a download for it on its way, a file being moved or worked on
-//                (lib/busyfiles.js), its drive not answering ("held");
-//              - pinned "Keep" by the admin ("Kept by you");
-//              - an admin upload ("Add your own file"), unless the setting
-//                says otherwise (off by default);
-//              - on someone's My List, only when "Keep titles on someone's
-//                My List" is on (off by default: elia's rule is literal);
-//              - THE LAST THING SOMEONE WATCHED while that person has not
-//                been connected to Aurora at all since then (for an episode:
-//                that one and the next one on disk) — "Kept for <name>, away
-//                since <day>". The admin can still remove one deliberately,
-//                with a stronger question.
-//   back       the first time that person connects again (any screen, any
-//              device: presence heartbeats, a signed-in request, a progress
-//              save — RETURN_GAP_MS after their last play) the protection ends
-//              and those titles count as touched THAT DAY: the normal 45 days
-//              run from the return.
-//
-// What it remembers (data/untouched.json): when each title was last really
-// played and by whom, each person's last play and last connection, the
-// returns, the admin's Keep pins, the uploads, and what the admin removed
-// ("Removed recently"). On its first load it fills the plays in once from the
-// watch history already there (a minute in, or finished) and the last
-// connections from the sign-in sessions and the profile device log.
-//
-// make(deps) takes everything outside as `deps`, so the tests run every rule
-// on a fake clock with nothing real behind it.
+// "Nobody touched it for 45 days": the rule behind the admin's delete suggestions
+// (admin → Downloads → Free up space). NOTHING HERE DELETES ANYTHING: the admin
+// ticks and confirms, and routes/admin.js checks each one again. Per film and per
+// episode:
+//   touched    someone PLAYED it (the position really moved forward), it LANDED,
+//              or a person ASKED for it
+//   suggested  nobody touched it for `untouchedDays` (45) days
+//   never      - being played, on its way, or being moved (lib/busyfiles.js);
+//   offered      its drive not answering;
+//              - pinned "Keep" by the admin; an admin upload (by default);
+//              - on someone's My List, when that setting is on;
+//              - THE LAST THING SOMEONE WATCHED (and the next episode on disk)
+//                while that person has not been connected at all since then
+//   back       when that person connects again, those titles count as touched
+//              THAT DAY
+// data/untouched.json holds the plays, the connections, the returns, the Keep pins,
+// the uploads and "Removed recently"; the first load fills it from the watch history
+// and the sessions. make(deps) takes everything outside as `deps`: the tests run on
+// a fake clock.
 "use strict";
 const { pad2: pad, pathKey: norm } = require("../lib/util");
 
@@ -106,9 +69,8 @@ const parseSettings = (body, current) => {
 };
 
 // ---------- pure helpers ----------
-// A progress save that PLAYED: the position moved forward since the last
-// save (a resume point reached again, opening and closing, a backwards seek
-// do not). `prev` is the row before this save.
+// A progress save that PLAYED: the position moved forward since the last save
+// (`prev`). Opening and closing, or a backwards seek, do not count.
 const realPlay = (prev, position) => {
   const pos = Number(position);
   if (!Number.isFinite(pos)) return false;
@@ -156,14 +118,14 @@ const askedByPerson = (j) => !j.smart && !j.auto;
 //   items    every film and episode on disk: { id, kind: "movie"|"episode",
 //            name, title, path, sizeBytes, addedAt, key, cover, show, season,
 //            episode, inUse, drive, down, busy }
-//   plays    { id|key: { at, by } } — the last real play, and who
-//   boosts   { id|key: { at, by } } — a person came back to it (their last title)
+//   plays    { id|key: { at, by } } the last real play, and who
+//   boosts   { id|key: { at, by } } a person came back to it (their last title)
 //   jobs     downloads: { status, smart, auto, destPath, imdbId, type, season,
 //            episode, at (ms), doneAt (ms), by (a name) }
 //   uploads  Map(normalized path → placed at)
 //   people   [{ id, name, lastPlay: { itemId, key, at } | null, lastSeen,
 //            returned: { watchAt, at } | null, list: Set<library id> }]
-//   pins     { id: { at, name, kind } } — a film, a show or an episode
+//   pins     { id: { at, name, kind } } a film, a show or an episode
 // → { days, idle, never, away, pinned, held, exempt, keepIds, suggestIds }
 const judge = ({ now, settings, items = [], plays = {}, boosts = {}, jobs = [], uploads = new Map(), people = [], pins = {}, norm = (p) => String(p || "") }) => {
   const s = readSettings(settings);

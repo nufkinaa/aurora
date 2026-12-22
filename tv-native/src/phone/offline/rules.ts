@@ -37,7 +37,7 @@ export function sizeRows(options: Option[], times = 1) {
 
 export const fmtSize = (b: number): string => {
   const gb = b / 1024 ** 3;
-  return gb >= 10 ? `${Math.round(gb)} GB` : gb >= 1 ? `${gb.toFixed(1)} GB` : `${Math.max(1, Math.round(b / 1024 ** 2))} MB`;
+  return gb >= 10 ? `${Math.round(gb)} GB` : gb >= 0.95 ? `${gb.toFixed(1)} GB` : `${Math.max(1, Math.round(b / 1024 ** 2))} MB`;
 };
 /** Is there room, with a little to spare? */
 export const roomFor = (sizeBytes: number, freeBytes: number): boolean => !(sizeBytes > 0 && freeBytes > 0 && sizeBytes * 1.05 > freeBytes);
@@ -187,7 +187,9 @@ export const CLOCKS_APART_MS = 2 * 60 * 1000;
  *  a copy that knows when its spot was saved: copies saved by older builds
  *  kept no time, and theirs is never assumed older. The two times are two
  *  clocks, so a couple of minutes either way decides nothing. */
-export function resumeFrom(copy: {position?: number; positionAt?: number}, srv: ServerRow | null | undefined): number {
-  if (srv && !srv.finished && copy.positionAt && (srv.updatedAt || 0) > copy.positionAt + CLOCKS_APART_MS && (srv.position || 0) > 10) return srv.position || 0;
-  return copy.position || 0;
+export function resumeFrom(copy: {position?: number; positionAt?: number}, srv: ServerRow | null | undefined): {position: number; updatedAt?: number} {
+  if (srv && !srv.finished && copy.positionAt && (srv.updatedAt || 0) > copy.positionAt + CLOCKS_APART_MS && (srv.position || 0) > 10) {
+    return {position: srv.position || 0, updatedAt: srv.updatedAt};
+  }
+  return {position: copy.position || 0, updatedAt: copy.positionAt};
 }

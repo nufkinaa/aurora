@@ -13,6 +13,7 @@ import theme, {useTvMetrics} from '../theme';
 import {useRouteShown} from '../useRouteShown';
 import type * as TvFace from './face/Face';
 import Cues from './face/Cues';
+import {Live} from './liveValue';
 import {useArm} from './parts/arm';
 import {addBar, useBar} from './parts/bar';
 import {addEnd} from './parts/end';
@@ -35,6 +36,7 @@ import {addSubtitles, trackOn, useSubtitles} from './parts/subtitles';
 import {addSwarm, useSwarm} from './parts/swarm';
 import {addTogether, useTogether} from './parts/together';
 import {PHONE, Session, useSession} from './session';
+import {tuning} from './tuning';
 
 const PARTS = [addBar, addLabel, addReport, addStream, addSwarm, addSeek, addScrub, addSubtitles, addSkips, addNext, addEnd, addSleeping, addTogether, addRepair, addEvents];
 
@@ -75,9 +77,22 @@ export default function Player({route, navigation}: NativeStackScreenProps<RootS
   const style = readStyle(s.prefs);
   const room = PHONE ? (s.controls ? PHONE_CUES.bar : PHONE_CUES.plain) : face().cueRoom(p);
   const plays = !!s.uri && !s.error && !s.loadErr;
+  // The player's surface is there before the film: made while the screen still changes its rate.
+  const stage = plays || (!!s.item && !p.steps.ask && !p.stream && !s.error && !s.loadErr && tuning().headStart);
+  const cues =
+    plays && !s.ended && !shell?.inPip ? (
+      <Cues
+        cues={s.cues}
+        time={p.time}
+        late={on ? s.delays[on.url] || 0 : 0}
+        look={cueLook(style)}
+        bottom={cueBottomFor(style.subPos, room, height)}
+        {...(PHONE ? {right: 0, sizePx: CUE_PX[style.subSize]} : face().cueBeside(p, CUE_PX[style.subSize]))}
+      />
+    ) : null;
   return (
     <View style={styles.root}>
-      {plays ? (
+      {stage ? (
         <Video
           ref={p.video}
           source={source}
@@ -105,18 +120,18 @@ export default function Player({route, navigation}: NativeStackScreenProps<RootS
           }}
         />
       ) : null}
-      {plays && !s.ended && !shell?.inPip ? (
-        <Cues
-          cues={s.cues}
-          time={p.time}
-          late={on ? s.delays[on.url] || 0 : 0}
-          sizePx={CUE_PX[style.subSize]}
-          look={cueLook(style)}
-          bottom={cueBottomFor(style.subPos, room, height)}
-          right={!PHONE && s.panel ? face().PANEL_W : 0}
-        />
-      ) : null}
-      {PhoneLayer && shell ? <PhoneLayer p={p} shell={shell} fxWhy={fxWhy} /> : React.createElement(face().default, {p, fxWhy})}
+      {PhoneLayer && shell ? (
+        <>
+          {cues}
+          <PhoneLayer p={p} shell={shell} fxWhy={fxWhy} />
+        </>
+      ) : (
+        <>
+          {React.createElement(face().default, {p, fxWhy})}
+          {/* over the shade under the bar, or its words go grey; away while a picture stands where they are */}
+          {s.pictured ? <Live value={p.marker}>{m => (m?.thumb ? null : cues)}</Live> : null}
+        </>
+      )}
     </View>
   );
 }

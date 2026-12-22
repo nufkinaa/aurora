@@ -1,21 +1,14 @@
-// "What do we watch tonight?" — what this household has already been dealt
-// (2026-11-22). elia: Pick together "should not reuse content at all".
+// What this household has already been dealt in Pick together. Every card a deck
+// shows is remembered here for every person in the room, and a later deck for any of
+// them never deals it again. Only which titles, for whom and when; nothing about who
+// said what.
 //
-// Every card a Pick-together deck shows (the first deal, each "Swipe another
-// round", a title added during swiping) is remembered here for every person
-// in the room — the voters and the room's screen — and a later deck for any
-// of them never deals it again. The sessions themselves stay in memory
-// (lib/grouppick.js: a session is an evening); this is the one thing kept:
-// which titles, for whom, and when. Nothing about who said what.
-//
-// A title is remembered by every name it goes by — its card key ("lib:<id>"
-// for a library title, the IMDb id for a catalogue one) and its IMDb id — so a
-// film dealt from the catalogue one night is not dealt again from the library
-// after it was downloaded.
+// A title is remembered by every name it goes by, its card key ("lib:<id>", or the
+// IMDb id for a catalogue one) and its IMDb id: a film dealt from the catalogue is
+// not dealt again from the library after it was downloaded.
 //
 // data/group-dealt.json: { v: 1, people: { <profileId>: { <key>: <dealt at ms> } } }
-// At most MAX_PER_PERSON names a person (the oldest go first: a household that
-// has been dealt thousands of titles has long forgotten the first ones).
+// At most MAX_PER_PERSON names a person; the oldest go first.
 "use strict";
 const path = require("path");
 const config = require("../config");

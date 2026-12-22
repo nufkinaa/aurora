@@ -1,15 +1,9 @@
-// What Home shows, and in which order: at most eight rows, and no title twice.
+// What Home shows, and in which order: at most eight rows, and no title twice (the
+// first row that shows a title keeps it). The rows about YOU first, then what is
+// new, then what everybody watches, then two shelves of your taste.
 //
-// It used to be sixteen, with the same famous films in three or more of them
-// under four names for one idea (Recommended, Your Next Watch, Something
-// Different, Because…), so nobody read past the third. Now a row has to earn
-// its place: the ones about YOU first, then what is new, then what everybody
-// watches, then two shelves of your taste. The first row that shows a title
-// keeps it.
-//
-// compose() is pure. It takes the candidate rows in reading order, each either
-// a row, null, or a function that builds one (called only while there is still
-// room, so a page that is full does not pay for the rest).
+// compose() is pure. It takes the candidate rows in reading order, each a row, null,
+// or a function that builds one, called only while there is still room.
 //   row.min   fewer titles than this left after the repeats are gone: no row (4)
 //   row.live  the person's own playing state: shown exactly as it came
 "use strict";
@@ -53,10 +47,10 @@ const compose = (candidates, { max = MAX_ROWS, cap = MAX_ITEMS } = {}) => {
   return out.length && out[0].id === "upcoming" ? out.slice(1) : out;
 };
 
-// The recommender's rows (media/recs/rank.js), sorted into the places Home has
-// for them: the main one, one with a reason, two shelves by theme. The reason
-// changes with the day: what you just finished, then another you liked, a
-// maker you keep returning to, something outside your usual.
+// The recommender's rows (media/recs/rank.js) in the places Home has for them: the
+// main one, one with a reason, two shelves by theme. The reason changes with the
+// day: what you just finished, another you liked, a maker you keep returning to,
+// something outside your usual.
 const placesFor = (rows, day) => {
   const why = rows.filter((r) => /^(because-|person-|stretch$)/.test(r.id));
   const [first, ...others] = why;

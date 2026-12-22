@@ -113,7 +113,7 @@ import {layoutOf, restOffset} from '../../src/homeLayout';
 const W = 960;
 const H = 540;
 const HERO_H = 356;
-const geomOf = (id: string) => ({step: (id === 'continue' ? 212 : 124) + 14, cardW: id === 'continue' ? 212 : 124, contentLeft: 84, viewportW: W, lead: 1});
+const geomOf = (id: string) => ({step: (id === 'continue' ? 212 : 124) + 14, cardW: id === 'continue' ? 212 : 124, contentLeft: 84, right: 48, viewportW: W, lead: 1});
 const heights = (rows: {id: string; items: unknown[]}[]) => rows.map(r => (r.items.length ? (r.id === 'continue' ? 190 : 257) : 0));
 const lookAt = (home: m.MergeHome, focusRow: number, lastCard = new Map<string, number>(), focusKey: string | null = null) => {
   const hs = heights(home.rows);

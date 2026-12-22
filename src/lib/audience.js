@@ -1,14 +1,12 @@
-// Is anybody using the server for something a restart would cut off?
-//
-// One answer for everything that waits for a quiet moment (the watchdog's own
-// restart; the overnight work and the drives' speed check ask the first half):
+// Is anybody using the server for something a restart would cut off? One answer for
+// everything that waits for a quiet moment:
 //
 //   somebody's player is playing           (realtime.presenceOf)
-//   bytes of a title were asked for in the last minute  (lib/inuse.js — a
-//                                           player whose socket is down)
+//   bytes of a title were asked for in the last minute  (lib/inuse.js: a player whose
+//                                           socket is down)
 //   a viewer's stream is being converted   (media/cpuwork.js)
 //
-// (Downloads, uploads and moves between drives pick up where they were.)
+// Downloads, uploads and moves between drives do not count: they pick up where they were.
 "use strict";
 
 const STREAM_MS = 60 * 1000;

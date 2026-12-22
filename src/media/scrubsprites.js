@@ -1,46 +1,16 @@
-// Preview pictures for the progress bar (the scrub previews, like Netflix):
-// while a person drags or seeks, the picture at that point of the film is
-// shown above the scrub point — on the website, the TV and the phone app.
+// Preview pictures for the progress bar. Per library video: one small frame every
+// INTERVAL_S seconds, laid out COLS x ROWS to a JPEG "sheet", and an index.json:
 //
-// WHAT IS MADE, per library video: one small frame every INTERVAL_S seconds,
-// TILE_W pixels wide, laid out COLS x ROWS to a JPEG "sheet", and an
-// index.json that says where each frame is:
-//
-//   data/cache/scrub/<key>/index.json   { v, interval, w, h, cols, rows, count, sheets, duration, bytes, cpuMs, wallMs }
+//   data/cache/scrub/<key>/index.json   { v, interval, w, h, cols, rows, count,
+//   sheets, duration, bytes, cpuMs, wallMs }
 //   data/cache/scrub/<key>/0.jpg, 1.jpg …  (all the same size; the last one padded)
 //
-// `key` is the file's path and date (a replaced file gets new pictures; the
-// old ones are swept). Frame i is the picture at i * interval seconds: a
-// client at second t shows frame round(t / interval) — sheet floor(i / per),
-// column i % cols, row floor((i % per) / cols) (tileAt below; the clients
-// carry the same three lines).
-//
-// HOW: ONE ffmpeg run per file that decodes only the KEY frames
-// (-skip_frame nokey) and keeps one every INTERVAL_S (fps=1/INTERVAL_S), scaled
-// down and tiled in the same filter chain. Measured on this house's library
-// (i7-10700K, ffmpeg 6.0, 2 threads): a 52-minute 1080p HEVC episode in 22 s
-// wall / 24 s CPU, a 2 h 1080p H.264 film in 13 s / 16 s — against 235 s /
-// 342 s for decoding every frame. The price: a picture is the key frame at or
-// just before its second (2-10 s early on most encodes) — fine for "where am
-// I", which is what a scrub preview is for. HDR sources are tone-mapped
-// (media/tonemap.js) so the pictures are not grey. Disk: ~0.7-0.9 MB a title
-// (about 15 KB a minute of video).
-//
-// WHEN — never in the way of somebody watching:
-//   - a download that lands asks for its pictures at once (landed(), from
-//     media/downloads.js beside the play-ready copy), and they are made as
-//     BACKGROUND work (media/cpuwork.js): a place in the background budget,
-//     only when no viewer has been encoded for in the last 20 s, at the
-//     lowest priority the OS has; should a viewer's encode start while it
-//     runs, the run is STOPPED and tried again later;
-//   - also not while the machine is busy with other things (Linux: the
-//     one-minute load above 75 % of the CPUs);
-//   - everything else in the library (titles from before this existed, a
-//     file copied in by hand, an upload, a run that was stopped) is made in
-//     the QUIET HOURS (02:00-07:00 server time), one title at a time, newest first.
-//
-// Where no pictures exist yet the route answers { ready: false } and every
-// client scrubs exactly as it did before.
+// `key` is the file's path and date. Frame i is the picture at i * interval seconds;
+// tileAt below finds it, and the clients carry the same three lines.
+// ONE ffmpeg run per file decodes only the KEY frames: a 2 h 1080p film in 13 s,
+// against 235 s for every frame; the picture is 2-10 s early on most encodes.
+// Background work (media/cpuwork.js): a download that lands asks at once (landed()),
+// everything else in the QUIET HOURS. Until then the route answers { ready: false }.
 "use strict";
 const fs = require("fs");
 const os = require("os");
@@ -192,8 +162,8 @@ const answerFor = (id) => {
 };
 
 // ------------------------------------------------------------- the making
-// Make the pictures of one file. Resolves { ok, index } | { aborted } |
-// { failed, why }. `opts.onChild(child)`: the process, once started.
+// Resolves { ok, index } | { aborted } | { failed, why }. `opts.onChild(child)`: the
+// process, once started.
 const make = async (file, duration, opts = {}) => {
   const plan = planFor(duration);
   if (!plan) return { failed: true, why: "no duration" };
@@ -387,9 +357,8 @@ const landed = (id) => {
   deps.setTimeout(() => { pump(); }, 5000); // (after the scan and the enrichment that give it a duration)
 };
 
-// Pictures of files that are no longer in the library (replaced, deleted) go
-// — never while a library folder cannot be read (an unplugged drive makes
-// every title on it "gone").
+// Pictures of files that left the library go, but never while a library folder
+// cannot be read: an unplugged drive makes every title on it "gone".
 let lastSweep = 0;
 const sweep = (now = deps.now()) => {
   if (now - lastSweep < 6 * 3600 * 1000) return 0;

@@ -365,7 +365,7 @@ const PartyMenu = ({p}: {p: Session}) => {
           <Text style={styles.partyHint}>
             Start a party and Aurora hands you a four-letter code. Anyone on another device joins with it, and play, pause and jumps stay in step. Everyone on Aurora sees the party on their Home and can join.
           </Text>
-          <MenuItem uiId="player.party.start" label="Start a party" onPress={p.startParty} />
+          <MenuItem uiId="player.party.start" label="Start a party" onPress={() => p.startParty()} />
           <MenuItem label="Close" onPress={p.close} />
         </ScrollView>
       </>

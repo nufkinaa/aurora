@@ -1,32 +1,26 @@
-// Moving titles between drives (elia 2026-11-09). Two reasons, one mover:
+// Moving titles between drives. Two reasons, one mover:
 //
-//   cold      "Keep the fast drive for new and 4K titles" (on by default): when
-//             the fast drive's room above its reserve falls under 15%, the
-//             titles nobody has played for 60+ days move, oldest first, to the
-//             roomiest slower drive, until it is back at 20% (rules.coldNeed,
-//             rules.coldTitles).
-//   evacuate  "Stop using this drive" → "Move them to the other drives first":
-//             every title on that drive moves to the others; when none is
-//             left, the drive is removed (index.js finishRemove).
+//   cold      "Keep the fast drive for new and 4K titles" (on by default): when the
+//             fast drive's room above its reserve falls under 15%, titles nobody has
+//             played for 60+ days move, oldest first, to the roomiest slower drive,
+//             until it is back at 20% (rules.coldNeed, rules.coldTitles).
+//   evacuate  "Stop using this drive" → "Move them to the other drives first": every
+//             title moves off, then the drive is removed (index.js finishRemove).
 //
 // One title at a time, and safely:
 //   1. its files are copied into a hidden temp folder on the target drive
-//      (`.aurora-moving-<token>`: the library walk skips dot folders), in
-//      chunks of a few seconds, by a child process at the lowest CPU and I/O
-//      priority (run.js `low`) — never in the server, since either drive may
-//      be a network drive that stops answering;
-//   2. before every chunk: the title itself starting to play ABANDONS a cold
-//      move (the temp folder goes, the original is never touched, the title
-//      is left alone for a week) and PAUSES an evacuation; anybody watching
-//      from either drive, or a drive not answering, PAUSES it;
+//      (`.aurora-moving-<token>`: the library walk skips dot folders), in chunks of a
+//      few seconds, by a low-priority child process, never in the server;
+//   2. before every chunk: the title itself starting to play ABANDONS a cold move
+//      (the original was never touched; it is left alone for a week) and PAUSES an
+//      evacuation; anybody watching from either drive, or a drive not answering,
+//      PAUSES it;
 //   3. every file is checked: same length, same hash of its first and last MB;
-//   4. each file is renamed into place on the target (all or nothing per file);
-//   5. the library walk runs (a title keeps its id: ids come from the path
-//      under the library folder, which is the same on the new drive), the
-//      original is deleted — only while nobody plays it — and one log line
-//      says what moved where.
-// Everything is in data/drives.json (`moves.current`): after a restart the
-// move goes on from the file and the byte where it stopped.
+//   4. each file is renamed into place on the target;
+//   5. the library walk runs (a title keeps its id: ids come from the path under the
+//      library folder), and the original is deleted, only while nobody plays it.
+// Everything is in data/drives.json (`moves.current`): after a restart the move goes
+// on from the file and the byte where it stopped.
 "use strict";
 const path = require("path");
 const crypto = require("crypto");
@@ -59,10 +53,9 @@ module.exports = (ctx) => {
   const answering = (id) => ctx.stateOf(id).answering !== false;
   const label = (t) => t.title || path.basename(t.src || t.dir || "");
 
-  // The title being moved is busy for the admin's delete suggestions and the
-  // deletes behind them (lib/busyfiles.js): its original, its temp copy and
-  // where it lands. Asked from moves.current, so a move picked up after a
-  // restart is covered too.
+  // The title being moved is busy for the deletes (lib/busyfiles.js): its original,
+  // its temp copy and where it lands. Asked from moves.current, so a move picked up
+  // after a restart is covered too.
   require("../busyfiles").register((abs) => {
     const cur = ctx.data() && ctx.data().moves && ctx.data().moves.current;
     if (!cur || !abs) return null;

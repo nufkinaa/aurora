@@ -49,7 +49,7 @@ type CardProps = {
   noPeek?: boolean;
   // [household] Draw the card's own line under its title (`item.meta`: "From Dana and Avi").
   caption?: boolean;
-  // A few words at the picture's foot ("New episode").
+  // A few words at the picture's foot ("New episode"), under the title's name: they cover the poster's own.
   mark?: string | null;
   // Forwarded to the Focusable (requestTVFocus).
   ref?: React.Ref<View>;
@@ -61,7 +61,6 @@ const ShowAllTile = ({index, onPress, onFocus, hasTVPreferredFocus, edgeRight, i
   <Focusable
     uiId={item.id === ALL_IN_ORDER ? 'detail.franchise' : 'home.hh.all'}
     light
-    lift={cardAura.lift}
     shadow={cardAura.shadow}
     hasTVPreferredFocus={hasTVPreferredFocus}
     ref={ref}
@@ -119,7 +118,7 @@ function Card({
   // [household] the card's own line ("From Dana and 2 others"), when the shelf asks for it
   const line = caption && !frame && !isEpisode && item.meta ? cardLinesShown(String(item.meta), item.hh?.from).filter(Boolean).join(' ') : '';
   const says = !hideLabel && (landscape || item.upNext || !!line);
-  const title = says && !mark ? ltr(String((isEpisode && item.showTitle) || item.title || '')) : '';
+  const title = says || mark ? ltr(String((isEpisode && item.showTitle) || item.title || '')) : '';
   const sub = mark ? ltr(mark) : !says ? '' : isEpisode ? `S${item.season} E${item.episode}${item.title && item.title !== item.showTitle ? ` · ${item.title}` : ''}` : line;
 
   // ---- the picture's life, as native reports it -----------------------------
@@ -163,7 +162,6 @@ function Card({
   return (
     <Focusable uiId="card.open"
       light
-      lift={cardAura.lift}
       shadow={cardAura.shadow}
       hasTVPreferredFocus={hasTVPreferredFocus}
       ref={ref}

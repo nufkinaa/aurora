@@ -1,12 +1,10 @@
-// The healer looking at STATISTICS, not log lines: how playback is really
-// going, who is watching, what the encoders are doing, how downloads end,
-// where memory is heading, and whether a helper process has been left behind.
+// The healer looking at STATISTICS, not log lines: how playback is really going, who
+// is watching, what the encoders are doing, how downloads end, where memory is
+// heading, and whether a helper process has been left behind.
 //
-// Every `judge…` function is pure — numbers in, verdict out — and is what the
-// unit tests exercise. The `check…` functions gather the numbers from the
-// modules that already keep them (lib/playmarks.js, telemetry.js, the
-// watchdog's samples, lib/signals.js, the download queue) and phrase the
-// result. Nothing here starts a sampler of its own.
+// Every `judge…` function is pure. The `check…` functions gather numbers other
+// modules already keep and phrase the result; nothing here starts a sampler of its
+// own.
 "use strict";
 const path = require("path");
 const { fmtAge, fmtMs, plural, median, pct, dayKey, pressFor } = require("./util");
@@ -22,9 +20,10 @@ const pc = (r) => `${Math.round(r * 100)}%`;
 // ------------------------------------------------------------ playback
 
 // today: playmarks.summarize() over 24 h, plus watchHours.
-// base:  earlier days' saved numbers [{ plays, started, startFailures, stalls, errors, ttffP50, watchSec }]
-// Findings when a number is well outside ITS OWN recent baseline (or, with no
-// baseline yet, outside a generous absolute line), or one title is most of it.
+// base:  earlier days' saved numbers [{ plays, started, startFailures, stalls,
+// errors, ttffP50, watchSec }]
+// Findings when a number is well outside ITS OWN recent baseline (with none yet:
+// outside a generous absolute line), or one title is most of it.
 const judgePlayback = (today, base = [], nameOf = (id) => id) => {
   const findings = [];
   const days = base.filter((d) => d && d.plays >= 5);
@@ -301,9 +300,8 @@ const checkDownloadStats = async (ctx = {}) => {
 // ------------------------------------------------------------ memory and load
 
 // points: [{ t, memMB }] (telemetry's ring). Least-squares slope over the last
-// `spanMs`; a leak is a steady climb that would reach `hardMB` within
-// `withinH` hours. Needs two hours of samples; a sawtooth (GC, cache drops)
-// has a flat slope and says nothing.
+// `spanMs`; a leak is a steady climb that would reach `hardMB` within `withinH`
+// hours. A sawtooth (GC, cache drops) has a flat slope.
 const memTrend = (points, hardMB, now, { spanMs = 6 * HOUR, minSpanMs = 2 * HOUR, withinH = 12 } = {}) => {
   const p = (points || []).filter((x) => now - x.t <= spanMs && x.memMB > 0);
   if (p.length < 20 || p[p.length - 1].t - p[0].t < minSpanMs) return { slopeMBh: null, etaH: null, leak: false };
@@ -351,8 +349,8 @@ const checkMemTrend = async (ctx = {}) => {
 // ------------------------------------------------------------ stuck helpers
 
 // helpers: [{ kind, name, startedAt, idleMs }] from jit.helpers() / remux.helpers().
-// The idle reapers stop a converter 2½ minutes after its last reader; one
-// still alive long after that has been left behind.
+// The idle reapers stop a converter 2½ minutes after its last reader; one alive long
+// after that has been left behind.
 const stuckHelpers = (helpers, now, { idleMs = 15 * MIN, oldMs = 6 * HOUR } = {}) =>
   (helpers || []).filter((h) => h.idleMs >= idleMs || (h.startedAt && now - h.startedAt >= oldMs && h.idleMs >= 5 * MIN));
 
@@ -403,12 +401,10 @@ const checkHelpers = async (ctx = {}) => {
 
 // ------------------------------------------------------------ TV trailers
 
-// The TV plays trailers itself (media/trailers.js): Apple's HLS when the title
-// has one, else a YouTube video resolved ON THE TV by NewPipeExtractor. Both
-// break from the outside — YouTube changes its player and the extractor has to
-// catch up; Apple may move its catalogue API — so the TVs report every
-// failure (signals "trailer-fail", "<source>:<stage>") and the server counts
-// what Apple and Wikidata answer ("trailer-apple").
+// Trailers break from the outside (YouTube changes its player, Apple its catalogue
+// API), so the TVs, which play them themselves (media/trailers.js), report every
+// failure (signals "trailer-fail", "<source>:<stage>") and the server counts what
+// Apple and Wikidata answer ("trailer-apple").
 //   x: { ytResolve, ytPlay, appleResolve, applePlay, appleApi: Map(key → n) } over 24 h
 const TRAILER_MIN = 5;
 const judgeTrailers = (x) => {

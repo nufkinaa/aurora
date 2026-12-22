@@ -1,15 +1,11 @@
-// Sign-in (prompt 10, account = profile). There is no separate accounts
-// layer: a profile signs in with its username (or email) and its OWN
-// password — one password concept in the whole app. Sessions ride an
-// HttpOnly cookie for browsers (Secure auto-added on HTTPS origins) and the
-// X-Session header for the TV. The rollout switch lives in the admin panel
-// (src/lib/authmode.js) and is read per request.
+// Sign-in: ACCOUNT = PROFILE. A profile signs in with its username (or email) and
+// its OWN password, the one password in the whole app. Sessions ride an HttpOnly
+// cookie for browsers (Secure on HTTPS origins) and the X-Session header for the TV.
+// The sign-in mode is set in the admin (lib/authmode.js) and read per request.
 //
-// auth-round (2026-10-31): Google on the phone app (a Custom Tab and a
-// one-time hand-off code, /google/app-start + /google/app-finish), a password
-// required for every sign-up (Google too), a first password asked of
-// Google-only profiles, self-service password reset (/reset/*), and errors
-// that name the field they belong to.
+// Also here: request access, claiming, TV pairing by QR, Google (three flows), and
+// the self-service password reset. A password is required for every sign-up, and
+// errors name the field they belong to.
 const express = require("express");
 const crypto = require("crypto");
 const config = require("../config");
@@ -17,7 +13,7 @@ const profiles = require("../profiles");
 const sessions = require("../lib/sessions");
 const realtime = require("../realtime");
 const {
-  readCookie, setSessionCookie, clearSessionCookie, sessionFor, appKind, trustedForReset,
+  readCookie, setSessionCookie, visitOnly, clearSessionCookie, sessionFor, appKind, trustedForReset,
 } = require("../lib/authz");
 const resetgate = require("../lib/resetgate");
 const limit = require("../lib/authlimit");
@@ -27,9 +23,8 @@ const pwreset = require("../lib/pwreset");
 const authlog = require("../lib/authlog");
 
 const router = express.Router();
-// Imports that have to stay inside functions (circular), asked for once
-// instead of on every call — lib/lazy.js has the why.
-// (/api/ping asks on every app start.)
+// Imports that have to stay inside functions (circular), asked for once instead of
+// on every call (lib/lazy.js): /api/ping asks on every app start.
 const lazy = require("../lib/lazy");
 const authmodeLib = lazy(require, "../lib/authmode");
 
@@ -44,26 +39,21 @@ const logDevice = (req) => {
   return `${d.browser} on ${d.os}`;
 };
 // The admin's name as a sign-in screen may say it: in "closed" mode, before a
-// session, the generic words (the same rule as /api/server-info — member data
-// is not handed out before sign-in).
+// session, the generic words (member data is not handed out before sign-in).
 const adminNameFor = (req) => (authmodeLib().get() !== "closed" || sessionFor(req) ? config.ADMIN_NAME : "the admin");
 // A new sign-in session, remembering what asked and how the person proved it.
 const newSession = (req, profileId, via) =>
-  sessions.create(profileId, { ip: realtime.clientIp(req), device: deviceOf(req), kind: appKind(req), via });
+  sessions.create(profileId, { ip: realtime.clientIp(req), device: deviceOf(req), kind: appKind(req), via, visit: visitOnly(req) });
 
-// Minimal health endpoint for the TV's server resolver: stays 200 in every
-// auth mode, carries nothing personal.
-// `imgBlur`: this server renders ?blur= art variants (lib/imgvariant.js) — the
-// TV asks for its billboard pre-blurred only when the server says so, and
-// keeps blurring on the box against an older one.
-// `imgFmt`: the formats ?fmt= understands on those blurred variants, and the
-// promise that the width ladder reaches 1920 (the TV's title-page backdrop
-// through /img/ext?w=).
-// `imgHosts`: hosts /img/ext proxies that older servers did not
-// (lib/imghosts.js ADDED_HOSTS) — the TV sends a picture from one of them
-// through the proxy only when the server lists it here.
-// Children mode is on for the account: its sign-in stays as it is until a
-// grown-up leaves it (lib/kids.js refuses the same on /api/profiles/:id/*).
+// Children mode is on for the account: its sign-in stays as it is until a grown-up
+// leaves it (lib/kids.js refuses the same on /api/profiles/:id/*).
+//
+// /api/ping, next: the TV's server resolver. 200 in every sign-in mode, nothing personal.
+//   imgBlur   ?blur= art variants are rendered here (lib/imgvariant.js); the TV blurs on
+//             the box against a server that does not say so
+//   imgFmt    the formats ?fmt= understands on them, and the promise that the width ladder
+//             reaches 1920 (the TV's title-page backdrop, /img/ext?w=)
+//   imgHosts  hosts /img/ext proxies that older servers did not (lib/imghosts.js)
 const CHILD_NO = "Children mode is on — leave it first to change the sign-in.";
 
 router.get("/api/ping", (req, res) => {
@@ -83,13 +73,12 @@ const { tooMany, recordFail } = limit;
 
 // ---------- core endpoints ----------
 
-// A profile that owes a new password (lib/resetgate.js) is NOT signed in as
-// far as this answer goes — `user` is null, which is what keeps a client that
-// predates the rule at its sign-in screen — and the answer says why:
-// `passwordResetRequired`, with the little a client needs to draw the "pick
-// a new password" screen. Asked with the session (cookie / X-Session) or the
-// unlock token (X-Profile-Token) the device holds. `passwordSetup`: the
-// password owed is a FIRST one (a Google-only profile, auth-round).
+// A profile that owes a new password (lib/resetgate.js) is NOT signed in as far as
+// this answer goes: `user` is null, which keeps a client that predates the rule at
+// its sign-in screen. `passwordResetRequired` says why, with the little a client
+// needs to draw the "pick a new password" screen. Asked with the session (cookie /
+// X-Session) or the unlock token (X-Profile-Token). `passwordSetup`: the password
+// owed is a FIRST one (a Google-only profile).
 router.get("/api/me", (req, res) => {
   const authMode = authmodeLib().get();
   const rid = resetgate.restrictedProfile(req);
@@ -107,21 +96,17 @@ router.get("/api/me", (req, res) => {
   res.json({ authMode, user: s ? s.user : null });
 });
 
-// Sign in with username OR email + the profile's password. Success hands
-// back everything a client needs to walk straight in: the session (cookie +
-// body for the TV), the profile card, and a profile unlock TOKEN — login
-// verified the very same password, so asking for it again at the wall would
-// be theater.
+// Sign in with username OR email + the profile's password. The answer is all a
+// client needs to walk straight in: the session (cookie + body for the TV), the
+// profile card, and a profile unlock TOKEN, since the wall checks the very same
+// password.
 //
-// `mustReset` (the admin's People → "Reset password"): every answer that
-// hands out a session says whether a new password is due — this one, the
-// TV's pairing poll, both Google flows and the wall's unlock
-// (/api/profiles/:id/unlock). When it is, what was just handed out is a
-// RESTRICTED credential: the server refuses everything made with it except
-// saving a new password (lib/resetgate.js has the rule, the list of routes
-// and the refusal). `mustReset` is how a client knows to go straight to its
-// "pick a new password" screen; a client that ignores it (an older TV build)
-// is refused on its next request and lands on its sign-in screen.
+// `mustReset`: every answer that hands out a session says whether a new password is
+// due (this one, the TV's pairing poll, both Google flows,
+// /api/profiles/:id/unlock). When it is, what was handed out is a RESTRICTED
+// credential (lib/resetgate.js), and the client goes straight to its "pick a new
+// password" screen. One that ignores it is refused on its next request and lands on
+// its sign-in screen.
 router.post("/api/auth/login", async (req, res) => {
   const { username, password } = req.body || {};
   const ip = realtime.clientIp(req);
@@ -129,9 +114,8 @@ router.post("/api/auth/login", async (req, res) => {
   if (tooMany("ip:" + ip) || tooMany(uKey)) return limit.refuse(res, ["ip:" + ip, uKey]);
   if (!String(username || "").trim()) return res.status(400).json({ error: "Enter your username or email.", field: "identifier" });
   if (!password) return res.status(400).json({ error: "Enter your password.", field: "password" });
-  // (the password check can throw — scrypt fails when the machine is out of
-  // memory — and an async handler's throw is never answered under Express 4:
-  // the sign-in screen used to wait for ever)
+  // (the password check can throw: scrypt fails when the machine is out of memory, and
+  // an async handler's throw is never answered under Express 4)
   let result;
   try {
     result = await profiles.login(username, password);
@@ -161,11 +145,10 @@ router.post("/api/auth/login", async (req, res) => {
 });
 
 router.post("/api/auth/logout", (req, res) => {
-  // both: a TV may carry a cookie from an unlock AND its stored header sid
-  // "Sign out" on the pick-a-new-password screen: the unlock token of a
-  // profile that owes a new password goes too (an unclaimed profile has no
-  // session — the token is all the device holds). Before the sessions: the
-  // check below reads them.
+  // "Sign out" on the pick-a-new-password screen: the unlock token of a profile that
+  // owes a new password goes too (an unclaimed profile has no session, the token is
+  // all the device holds). Then both sessions: a TV may carry a cookie from an unlock
+  // AND its header sid.
   const token = req.get("X-Profile-Token");
   const tokenOf = token ? profiles.tokenProfile(token) : null;
   if (tokenOf && profiles.resetDue(tokenOf)) profiles.revokeToken(token);
@@ -175,11 +158,10 @@ router.post("/api/auth/logout", (req, res) => {
 });
 
 // ---------- request access (signup = a profile request) ----------
-// The login screen's signup files the SAME kind of request the profile wall
-// does — one approval queue for the admin — just with sign-in identity
-// attached: username and/or email + password, plus (optionally) a
-// server-verified Google identity (the pollId a finished Google step left).
-// A password is required either way (auth-round; profiles.requestProfile).
+// The login screen's signup files the SAME kind of request the profile wall does,
+// with sign-in identity attached: username and/or email + password, plus
+// (optionally) a server-verified Google identity (the pollId a finished Google step
+// left). A password is required either way.
 const AVATARS = ["🍿", "🎬", "🦊", "🐼", "🚀", "🌵", "🦖", "👾", "🐳", "🌙", "⚡", "🔥"];
 const COLORS = ["#e05f2c", "#8b7bff", "#2c9fe0", "#38b26c", "#d94f8a", "#e0b52c", "#7a5cd6", "#4ec3c9"];
 
@@ -189,11 +171,10 @@ router.post("/api/auth/signup", async (req, res) => {
   if (tooMany("signup:" + ip)) return limit.refuse(res, ["signup:" + ip]);
   recordFail("signup:" + ip); // signup attempts count against the window too
 
-  // a completed Google flow (held server-side — the client only ever hands
-  // back the opaque pollId, never a sub or email we'd have to trust). The
-  // entry is consumed ONLY after the request succeeds: a validation failure
-  // (name taken, password too short…) must leave it usable for the retry, or
-  // the person is forced to redo the whole Google dance.
+  // a completed Google flow, held server-side: the client only hands back the opaque
+  // pollId, never a sub or email we'd have to trust. Consumed ONLY after the request
+  // succeeds, so a validation failure (name taken, password too short…) leaves it
+  // usable for the retry.
   let goog = null;
   if (pollId) {
     const p = gPolls.get(String(pollId));
@@ -202,9 +183,8 @@ router.post("/api/auth/signup", async (req, res) => {
     }
     goog = p.signupSub;
   }
-  // An app from before this rule (TV 5.8.1, phone 1.0.1) asks with Google and
-  // NO password field at all: its screen can only show this sentence, so the
-  // sentence says what to do.
+  // An older app (TV 5.8.1, phone 1.0.1) asks with Google and NO password field at
+  // all. Its screen can only show this sentence, so the sentence says what to do.
   if (goog && (password == null || password === "")) {
     return res.status(400).json({ error: "Choose a password to finish. If there's no password field here, update the Aurora app.", field: "password", code: "short" });
   }
@@ -235,9 +215,9 @@ router.post("/api/auth/signup", async (req, res) => {
 });
 
 // ---------- claiming (transition-mode onboarding) ----------
-// From inside their profile, a person switches sign-in on: pick a username
-// (+ optional email). If the profile already has a password it simply stays
-// the sign-in password — nothing new to invent; otherwise one is set here.
+// From inside their profile, a person switches sign-in on: pick a username (+
+// optional email). An existing password stays the sign-in password; otherwise one is
+// set here.
 const profileProof = (req, profileId) => {
   if (!profiles.exists(profileId)) return { error: "no such profile", status: 404 };
   if (profiles.isLocked(profileId)) return { error: "that profile is locked", status: 403 };
@@ -247,10 +227,10 @@ const profileProof = (req, profileId) => {
   return { ok: true };
 };
 
-// Claiming is TRANSITION machinery. With the wall closed it would be an
-// anonymous hole: /api/auth/* is allowlisted through the wall, and an
-// unclaimed password-less profile has no proof to demand — so a stranger
-// could claim it (and mint a session) with one request. Closed = no claiming.
+// Claiming is for the TRANSITION. With the wall closed it would be an anonymous
+// hole: /api/auth/* is let through the wall, and an unclaimed password-less profile
+// has no proof to demand, so a stranger could claim it with one request. Closed = no
+// claiming.
 const claimingOpen = (res) => {
   if (authmodeLib().get() === "closed") {
     res.status(403).json({ error: `sign-in setup is over — ask ${config.ADMIN_NAME} for access` });
@@ -283,9 +263,12 @@ router.post("/api/auth/claim", async (req, res) => {
     recordFail("claim:" + ip);
     return res.status(result.claimed ? 409 : 400).json(result);
   }
-  // claiming signs you in on the spot
-  const sid = newSession(req, result.profileId, "claim");
-  setSessionCookie(req, res, sid);
+  // claiming signs you in on the spot — unless this device was asked not to
+  // keep anybody (authz.wallSession): the tab's unlock is all it has then
+  const old = readCookie(req);
+  if (old) sessions.revoke(old);
+  const sid = visitOnly(req) ? null : newSession(req, result.profileId, "claim");
+  if (sid) setSessionCookie(req, res, sid);
   res.json({ ok: true, user: result.user, profile: result.profile, session: sid, mustReset: !!result.mustReset });
 });
 
@@ -293,20 +276,18 @@ router.post("/api/auth/claim", async (req, res) => {
 
 // Change my password (the profile's one and only password).
 //
-// The CURRENT password is asked for — a walked-away-from browser shouldn't be
-// enough — except (auth-round, "reset from a device where you're still
-// signed in") when authz.trustedForReset says this session may: the person
-// proved who they are on this device minutes ago, or it is their own phone or
-// browser signed in by them within the last 30 days (never a TV, never a kids
-// profile). A profile with no password yet (Google-only) has nothing to ask.
-// `signOutOthers`: every other session of the profile ends too.
+// The CURRENT password is asked for, since a walked-away-from browser shouldn't be
+// enough, except when authz.trustedForReset says this session may: the person proved
+// who they are on this device minutes ago, or it is their own phone or browser
+// signed in within the last 30 days (never a TV, never a kids profile). A profile
+// with no password yet has nothing to ask. `signOutOthers`: every other session of
+// the profile ends too.
 //
-// One of the two routes a must-reset session may still call (lib/resetgate.js;
-// the other is /api/profiles/:id/password): then the new password must differ
-// from the old one, and the answer carries fresh credentials for this device
-// ({ token, session, user } — resetgate.finish), every other session of the
-// profile being gone. A wrong current password counts against the same
-// limiter as a wrong unlock.
+// One of the two routes a must-reset session may still call (lib/resetgate.js; the
+// other is /api/profiles/:id/password): then the new password must differ from the
+// old one, every other session ends, and the answer carries fresh credentials for
+// this device ({ token, session, user }, resetgate.finish). A wrong current password
+// counts against the same limiter as a wrong unlock.
 router.get("/api/auth/password/options", (req, res) => {
   const s = sessionFor(req);
   if (!s) return res.status(401).json({ error: "Sign in first.", signinRequired: true });
@@ -367,13 +348,16 @@ router.post("/api/auth/password", async (req, res) => {
   });
   if (due) return res.json({ ok: true, ...resetgate.finish(req, res, id) });
   // (the change ended the profile's unlock tokens: this device gets a new one)
-  const others = signOutOthers || forgot ? sessions.revokeAllExcept(id, s.sessionKey) : 0;
+  // Every other BROWSER asks for the new password. The TVs and phones stay signed in,
+  // unless "sign out the others" was asked or the old password was not given.
+  const others = sessions.revokeAllExcept(id, s.sessionKey, { web: !(signOutOthers || forgot) });
+  const { clientId } = req.body || {}; // (a page that does not say which it is would put itself out)
+  if (clientId) resetgate.tellSignedOut(id, clientId, { web: true });
   res.json({ ok: true, token: profiles.issueToken(id), ...(others ? { signedOutOthers: others } : {}) });
 });
 
-// Exchange my session for a profile unlock token. The session was minted by
-// the very password the profile lock checks, so prompting again would be
-// theater — this is what lets a signed-in device walk through the wall.
+// Exchange my session for a profile unlock token: the session was minted by the very
+// password the profile lock checks, so a signed-in device walks through the wall.
 router.post("/api/auth/profile-token", (req, res) => {
   const s = sessionFor(req);
   if (!s) return res.status(401).json({ error: "sign in first" });
@@ -407,10 +391,9 @@ router.delete("/api/auth/sessions/:key", (req, res) => {
 });
 
 // ---------- TV pairing by QR ----------
-// The TV starts a pairing and renders /link?code=XXXXXX as a QR; the phone
-// scans it, lands on the confirm screen, and approves with ITS session; the
-// TV polls with its secret and receives a session + profile of its own.
-// See src/lib/devicepair.js for the two-credential design.
+// The TV starts a pairing and shows /link?code=XXXXXX as a QR; the phone scans it
+// and approves with ITS session; the TV polls with its secret and receives a session
+// + profile of its own. See lib/devicepair.js for the two-credential design.
 const devicepair = require("../lib/devicepair");
 
 router.post("/api/auth/device/start", (req, res) => {
@@ -426,12 +409,11 @@ router.post("/api/auth/device/start", (req, res) => {
   });
 });
 
-// What the phone's confirm screen needs: who is asking (and code validity).
-// A code can be TYPED now (the /link page's code field), so a miss is counted
-// per address like a failed sign-in: ten in fifteen minutes, then 429. A code
-// only ever lets the asker give THEIR OWN session to that TV (devicepair.js),
-// so this is not what keeps pairing safe — it keeps the "who is asking"
-// answer (the TV's address and model) from being fished for by a script.
+// What the phone's confirm screen needs: who is asking (and whether the code is
+// valid). A code can be TYPED, so a miss is counted per address like a failed
+// sign-in: ten in fifteen minutes, then 429. That is not what keeps pairing safe (a
+// code only lets the asker give THEIR OWN session to that TV); it keeps a script
+// from fishing for the TV's address and model.
 router.get("/api/auth/device/describe/:code", (req, res) => {
   const ip = realtime.clientIp(req);
   if (tooMany("pairlook:" + ip)) {
@@ -519,35 +501,34 @@ router.post("/api/admin/signin/:profileId/password", adminOnly, async (req, res)
 });
 
 // ---------- Google ----------
-// lib/googleauth.js holds the two OAuth clients and the calls to Google (and
-// answers them itself on a private test instance — lib/googlemock.js).
-// Configure GOOGLE_WEB_CLIENT_ID/SECRET and GOOGLE_TV_CLIENT_ID/SECRET in
-// .env; without them every Google surface hides itself.
+// lib/googleauth.js holds the two OAuth clients and the calls to Google
+// (lib/googlemock.js answers them on a private test instance). Configure
+// GOOGLE_WEB_CLIENT_ID/SECRET and GOOGLE_TV_CLIENT_ID/SECRET in .env; without them
+// every Google surface hides itself.
 //
 // Three ways in, one outcome (googleOutcomeFor):
 //   the TV's device-code flow   /google/start + /google/poll
 //   the website's popup         /google/web-start → Google → /web-callback → /web-finish
 //   the phone app's Custom Tab  /google/app-start → Google → /web-callback →
 //                               aurora-phone://auth/google?code=… → /google/app-finish
-// Each carries an INTENT: "signin" (also what an unknown account turns into a
-// sign-up), "signup", "reset" (a reset token for the linked profile), or "link".
+// Each carries an INTENT: "signin" (an unknown account turns into a sign-up),
+// "signup", "reset" (a reset token for the linked profile), "childmode", or "link".
 const gPolls = new Map(); // pollId -> {deviceCode, interval, expiresAt, done, error, session, user, linkSub, signupSub, reset, intent}
-// ("childmode": "Forgot the passcode?" of children mode — the verified
-    // account gets a one-time token for /api/profiles/:id/child-mode/forgot)
+// ("childmode": "Forgot the passcode?" of children mode: the verified account gets a
+// one-time token for /api/profiles/:id/child-mode/forgot)
 const INTENTS = new Set(["signin", "login", "signup", "reset", "childmode"]);
 const intentOf = (raw) => {
   const s = String(raw || "signin");
   return s === "login" ? "signin" : INTENTS.has(s) ? s : "signin";
 };
 
-// What a VERIFIED Google identity means. Shared by every flow so they can
-// never drift apart.
-//   intent "reset": the profile linked to that Google account gets a reset
-//     token (a kids or locked profile does not); an unlinked account is told so.
-//   otherwise: a known profile signs straight in — and a profile with no
-//     password yet must set one first (auth-round: `mustReset` + `passwordSetup`,
-//     the session is a restricted one until it is saved); an unknown account
-//     is held (server-side) for a sign-up request; a locked profile is refused.
+// What a VERIFIED Google identity means, for every flow.
+//   intent "reset": the profile linked to that Google account gets a reset token (a
+//     kids or locked profile does not); an unlinked account is told so.
+//   otherwise: a known profile signs straight in, and one with no password yet must set
+//     one first (`mustReset` + `passwordSetup`, a restricted session until then); an
+//     unknown account is held (server-side) for a sign-up request; a locked profile is
+//     refused.
 const googleOutcomeFor = (info, req, intent = "signin") => {
   const prof = profiles.byGoogleSub(info.sub);
   if (intent === "childmode") {
@@ -623,10 +604,9 @@ router.post("/api/auth/google/start", async (req, res) => {
   }
 });
 
-// Admin: a LIVE check of the Google setup — actually asks Google for a device
-// code and reports what happened, so a misconfigured client (wrong type, bad
-// id) is diagnosed in the panel instead of failing mysteriously on the login
-// screen. The unused device code just expires.
+// Admin: a LIVE check of the Google setup. It asks Google for a device code and
+// reports what happened, so a misconfigured client (wrong type, bad id) is diagnosed
+// in the panel. The unused device code just expires.
 router.get("/api/admin/google-check", adminOnly, async (req, res) => {
   if (!google.ids().tv) return res.json({ status: "missing" });
   try {
@@ -655,6 +635,7 @@ router.post("/api/auth/google/poll", async (req, res) => {
     gPolls.delete(pollId);
     if (p.reset) return res.json({ ok: true, reset: p.reset });
     if (p.childReset) return res.json({ ok: true, childReset: p.childReset });
+    if (visitOnly(req)) sessions.makeVisit(p.session);
     setSessionCookie(req, res, p.session);
     return res.json(outcomeBody(p));
   }
@@ -692,25 +673,24 @@ router.post("/api/auth/google/poll", async (req, res) => {
 });
 
 // ---------- Google WEB flow (the browser's popup, the phone's Custom Tab) ----------
-// A standard authorization-code redirect: the popup (or the phone's tab) goes
-// to Google, Google returns it to /web-callback (the redirect URI registered
-// for the web client), and the result is collected:
-//   the website: the popup messages the opener, which calls /web-finish
-//     (where the session cookie is set — on the main window's own request);
-//   the phone app: /web-callback hands the tab a ONE-TIME CODE through the
-//     app's own address, aurora-phone://auth/google?code=…, and the app
-//     trades it at /google/app-finish with the verifier only it holds.
-// Works on localhost and real domains; a device that reached the server by
-// raw IP can't use it (Google forbids IP redirect URIs) and is told to use
-// the code flow instead (the private test instance's mock has no such rule).
+// A standard authorization-code redirect: Google returns the popup (or the phone's
+// tab) to /web-callback, the redirect URI registered for the web client, and the
+// result is collected:
+//   the website: the popup messages the opener, which calls /web-finish (the session
+//     cookie is set on the main window's own request);
+//   the phone app: /web-callback hands the tab a ONE-TIME CODE through the app's own
+//     address, aurora-phone://auth/google?code=…, and the app trades it at
+//     /google/app-finish with the verifier only it holds.
+// A device that reached the server by raw IP can't use it (Google forbids IP
+// redirect URIs) and is told to use the code flow (the mock has no such rule).
 const gStates = new Map(); // state -> {createdAt, redirectUri, linkProfileId, intent, app: {challenge}, outcome}
 const IP_HOST = /^(\d{1,3}\.){3}\d{1,3}(:\d+)?$|^\[/;
 const LOCAL_HOST = /^localhost(:\d+)?$/i;
 const STATE_TTL = 10 * 60 * 1000;
 
-// Can the phone's Custom Tab flow run for a device that reached us at `host`?
-// Only on a real domain (Google allows no IP redirect, and the phone's own
-// "localhost" is not this server) — or on a private test instance with the mock.
+// Can the phone's Custom Tab flow run for a device that reached us at `host`? Only
+// on a real domain (no IP redirect, and the phone's own "localhost" is not this
+// server), or on a private test instance with the mock.
 const googleAppFor = ({ host, mock, webId }) => {
   if (!webId) return false;
   if (mock) return true;
@@ -751,9 +731,9 @@ router.get("/api/auth/google/web-start", (req, res) => {
 });
 
 // The phone app's start (opened in a Chrome Custom Tab). `challenge` is the
-// base64url SHA-256 of a verifier the app keeps to itself: the hand-off code
-// this attempt ends with is good only together with that verifier (PKCE's
-// idea), so a code another app catches on its way back is worth nothing.
+// base64url SHA-256 of a verifier the app keeps to itself: the hand-off code is good
+// only together with that verifier (PKCE's idea), so another app that catches it has
+// nothing.
 const CHALLENGE = /^[A-Za-z0-9_-]{43}$/;
 const appPage = (status, msg) =>
   `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Aurora</title>` +
@@ -834,6 +814,7 @@ router.post("/api/auth/google/web-finish", (req, res) => {
   // channel the device flow uses — one consumption path
   if (o.signupSub) return res.json(holdSignup(o.signupSub));
   if (o.reset || o.childReset) return res.json(outcomeBody(o));
+  if (visitOnly(req)) sessions.makeVisit(o.session);
   setSessionCookie(req, res, o.session);
   res.json(outcomeBody(o));
 });
@@ -890,9 +871,9 @@ router.post("/api/auth/google/link", (req, res) => {
   res.json({ ok: true, user: profiles.signinPub(s.profile) });
 });
 
-// ---------- password reset (auth-round; lib/pwreset.js has the design) ----------
-// NO ENUMERATION: every answer here is the same whether the name exists or
-// not. Rate limits: per address and per name, stricter than sign-in.
+// ---------- password reset (lib/pwreset.js has the design) ----------
+// NO ENUMERATION: every answer here is the same whether the name exists or not. Rate
+// limits: per address and per name, stricter than sign-in.
 const RESET_IP = (ip) => ["rs:ip:" + ip, 12, 60 * 60 * 1000];
 const RESET_ID = (k) => ["rs:id:" + k, 5, 60 * 60 * 1000];
 const CODE_IP = (ip) => ["rc:ip:" + ip, 10, 15 * 60 * 1000];
@@ -918,9 +899,8 @@ router.get("/api/auth/reset/options", (req, res) => {
   });
 });
 
-// Ask the admin. Answers { ok, ticket } whatever the name; the waiting device
-// asks /reset/status with the ticket. The admin is told (People, and an alert
-// on the admin's own channels) only about a real profile.
+// Ask the admin. Answers { ok, ticket } whatever the name; the waiting device asks
+// /reset/status with the ticket. The admin is told only about a real profile.
 router.post("/api/auth/reset/request", (req, res) => {
   const { identifier, profileId, note } = req.body || {};
   const ip = realtime.clientIp(req);
@@ -972,8 +952,7 @@ router.post("/api/auth/reset/code", (req, res) => {
   res.json({ ok: true, token: pwreset.issueToken(p.id, "code", pwreset.TTL.tokenLong), name: p.name });
 });
 
-// Email a link — only when the server is set up to send email (lib/mailer.js;
-// it is off unless the owner configures it). Always { ok } when on.
+// Email a link, only when the owner has set up email (lib/mailer.js). Always { ok } when on.
 router.post("/api/auth/reset/email", (req, res) => {
   const mailer = require("../lib/mailer");
   if (!mailer.ready()) return res.status(501).json({ error: "Email reset isn't set up on this server." });
@@ -1006,9 +985,9 @@ router.post("/api/auth/reset/check", (req, res) => {
   res.json({ ok: true, name: p.name, avatar: p.avatar, color: p.color });
 });
 
-// Save the new password with a reset token. Signs this device in (the login
-// shape); every other session of the profile ends unless the person unticked
-// "Sign out of all other devices".
+// Save the new password with a reset token. Signs this device in (the login shape);
+// every other session ends unless the person unticked "Sign out of all other
+// devices".
 router.post("/api/auth/reset/complete", async (req, res) => {
   const { token, newPassword, signOutOthers } = req.body || {};
   const ip = realtime.clientIp(req);

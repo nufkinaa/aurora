@@ -71,9 +71,6 @@ export const undoTarget = (history: string[], mine: Record<string, GroupVerdict>
   return {key: null, history: h};
 };
 
-/** "Let Aurora choose" on the phone: a seat is full once its mood is in. */
-export const vibeSeat = (m: GroupMember): GroupMember => ({...m, done: !!m.vibed, answered: m.vibed ? 1 : 0});
-
 // ---------- Play ----------
 /** groupPickApi.playTarget's answer, turned into the screen the TV opens. */
 type PlayTarget = {kind: 'library'; id: string; type: 'movie' | 'show'} | {kind: 'discover'; imdbId: string; type: 'movie' | 'show'} | null;

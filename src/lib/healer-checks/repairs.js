@@ -1,9 +1,7 @@
-// The healer's hands: the few Actions it may press by itself, and the
-// circuit breaker that stops it pressing them over and over.
-//
-// A check never runs an action directly. It calls attempt(repair, { subject,
-// why }) and gets back what happened, in words for the finding:
-//   ran        the action was started — recorded as "by the healer", with why
+// The few Actions the healer may press by itself, and the circuit breaker that stops
+// it pressing them over and over. A check calls attempt(repair, { subject, why })
+// and gets back what happened:
+//   ran        the action was started, recorded as "by the healer", with why
 //   cooldown   it ran for this very subject a short while ago; wait
 //   limit      it has run N times today for this subject and the problem is
 //              still there: "tried N times, needs you" + the button's name
@@ -11,8 +9,8 @@
 //   refused    the Actions list would not let the healer run it (not flagged)
 //   busy       another long action is running; nothing was counted
 //
-// The counters are per (repair, subject) and are kept in data/healer.json, so
-// a restart does not hand the healer a fresh allowance.
+// The counters are per (repair, subject) and kept in data/healer.json, so a restart
+// does not hand the healer a fresh allowance.
 "use strict";
 const { fmtAge, pressFor } = require("./util");
 

@@ -1,13 +1,9 @@
-// Following a show (elia, 2026-10-07): a profile follows a title, and a new
-// episode downloads by itself when it airs — and says so (lib/push.js) —
-// instead of waiting for someone to be 65% through the one before
-// (smartdl.js).
+// Following a show: a new episode downloads by itself when it airs, and says so (lib/push.js).
 //
-// Checked every three hours. Conservative like smart downloads: only episodes
-// that aired in the last ten days, one attempt per (profile, episode) per six
-// hours, never one already on disk or in the queue, and the disk gate in
-// downloads.js still applies. A follow started today does not back-fill the
-// show's history — it is about what comes next.
+// Checked every three hours. Only episodes that aired in the last ten days, one
+// attempt per (profile, episode) per six hours, never one already on disk or in the
+// queue; the disk gate in downloads.js still applies. A follow started today does
+// not back-fill the show's history.
 "use strict";
 const identity = require("./identity");
 const discover = require("./discover");

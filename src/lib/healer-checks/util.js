@@ -20,19 +20,17 @@ const fmtAge = (ms) => {
 };
 const fmtMs = (v) => (v == null ? "–" : v >= 1000 ? `${(v / 1000).toFixed(1)} s` : `${Math.round(v)} ms`);
 
-// A file path, whole — folders and file names with spaces in them included
-// ("D:\Movies\Some Film (2020)\Some Film.mkv"): the folders run to the last
-// separator, the file name to its extension (or to the next space when it has
-// none). Shared with the redaction in healer-checks/ai.js.
+// A whole file path, spaces included ("D:\Movies\Some Film (2020)\Some Film.mkv"):
+// the folders run to the last separator, the file name to its extension (or to the
+// next space when it has none). healer-checks/ai.js redacts with it too.
 const PATH_TAIL = String.raw`(?:[^\\/:"'*?<>|\r\n]*?\.[A-Za-z0-9]{2,5}(?![\w.])|[^\\/\s:"'*?<>|]*)`;
 const PATH_WIN = new RegExp(String.raw`(?:[A-Za-z]:|\\\\[\w.$-]+)\\(?:[^\\/:"'*?<>|\r\n]+\\)*` + PATH_TAIL, "g");
 const PATH_POSIX = new RegExp(String.raw`(^|[\s("'=:,])~?/(?:[^/:"'<>|\r\n]+/)+` + PATH_TAIL, "g");
 
-// Collapse the variable parts of a log line so repeats group: paths, ids,
-// hashes, addresses, numbers, quoted names. Only the first line counts (an
-// uncaught error drags its stack along). "[download] a1b2c3 re-queued: …"
-// and its siblings become one bucket with a count — and the same string is
-// the FINGERPRINT a never-seen-before error is remembered under.
+// Collapse the variable parts of a log line (paths, ids, hashes, addresses, numbers,
+// quoted names) so repeats group into one bucket. Only the first line counts (an
+// uncaught error drags its stack along). The same string is the FINGERPRINT a
+// never-seen-before error is remembered under.
 const normalizeMessage = (msg) =>
   String(msg || "")
     .split(/\r?\n/)[0]

@@ -1,432 +1,379 @@
-// Search: one ranked answer from the server (/api/search: library, cached and live catalogue
-// scored together), then a "More like …" row.
-// 
-// Two steps, so the screen is never blank: the first call answers from memory and says whether
-// more is coming (`pending`), the second waits for the catalogue. Cards already on screen are
-// moved, never rebuilt; a reply for a query no longer in the box is dropped.
-import { el, icons, debounce, restoreScrollY, emptyState } from "../ui.js";
+// Search: one answer. The person or the title you meant stands first and large,
+// the rest lies under it, and what comes later is added below: nothing that is
+// on screen moves. On a wide screen you type in the bar (shell.js: aurora-find),
+// on a phone in this screen's own field.
+import { el, $, icons, debounce, restoreScrollY, emptyState, posterImg, viewWidth } from "../ui.js";
 import { api } from "../api.js";
 import { track } from "../usage.js";
 import { tmStart, tmLap } from "../telemetry.js"; // [analytics]
 import { state, loadLibrary, audienceKey } from "../state.js";
-import { navigate, untilLeave } from "../router.js";
+import { untilLeave } from "../router.js";
 import { onMessage } from "../ws.js";
 import { card } from "../components.js";
-import { attachSuggest, suggestHref } from "../suggest.js";
+import { titleGrid, placeholders } from "../grid.js";
+import { warmMyList } from "../cardmenu.js";
+import { wideField } from "../shell.js";
+import { openPerson } from "../personSheet.js";
+import { attachRowArrows } from "../rowArrows.js";
 import { attachVoice } from "../voice.js";
-import { runSearch, SEARCH_TEXT, noResultsText, shortText } from "../searchflow.js";
-import { ls } from "../store.js";
+import { runSearch, noResultsText } from "../searchflow.js";
+import { viewOf, added, isSure, isSentence, lineOf } from "../finds.js";
+import { leadOf, leadGhost } from "../lead.js";
+import { recents } from "../recents.js";
+import { land } from "../land.js";
 
-// Session-lived: coming BACK to Search restores the query, its results and
-// the scroll offset — it used to start blank every time.
+// Coming back to Search: the words, the results and the place.
 let searchMemory = null;
-// The next profile does not come back to the last one's search (2026-10-08).
-// The memory is stamped with whose it is: the Search page that was open under
-// the profile wall writes it again when the router leaves it — after the switch.
-window.addEventListener("aurora-profile", (e) => {
-  if (e.detail && e.detail.relist) searchMemory = null;
-});
+addEventListener("aurora-profile", (e) => { if (e.detail && e.detail.relist) searchMemory = null; answers.clear(); });
+// #/search/<words>: a name to search for, from a person's sheet or the player
+let given = "";
+export const presetSearch = (q) => { given = String(q || "").trim(); };
 
-// Recent searches are PER PROFILE and kept ON THE SERVER; the browser keeps a copy only to
-// paint at once. A list from before the move is handed over once. The old list shared by the
-// device is never offered to a kids profile.
-const RECENT_KEY = "aurora-recent-searches";
 const pid = () => (state.profile && state.profile.id) || "";
-const recentKey = () => (pid() ? `${RECENT_KEY}:${pid()}` : RECENT_KEY);
-const readLocal = () => {
-  const own = ls.json(recentKey());
-  if (own) return own;
-  return state.profile && state.profile.kids ? [] : ls.json(RECENT_KEY, []);
-};
-const writeLocal = (list) => {
-  ls.setJson(recentKey(), list.slice(0, 12));
-};
-const recents = {
-  get: () => readLocal(),
-  // the server's list; a browser's older one moves up once
-  load: async () => {
-    if (!pid()) return readLocal();
-    const local = readLocal();
-    let { items } = await api.recentSearches(pid());
-    if (ls.get(`${recentKey()}:moved`) !== "1") {
-      if (!items.length && local.length) {
-        for (const q of [...local].reverse()) {
-          try { ({ items } = await api.addRecentSearch(pid(), q)); } catch {}
-        }
-      }
-      ls.set(`${recentKey()}:moved`, "1");
-    }
-    writeLocal(items);
-    return items;
-  },
-  add: (q) => {
-    if (!q || q.length < 2) return;
-    const list = readLocal().filter((x) => x.toLowerCase() !== q.toLowerCase());
-    list.unshift(q);
-    writeLocal(list);
-    if (pid()) api.addRecentSearch(pid(), q).then(({ items }) => writeLocal(items)).catch(() => {});
-  },
-  remove: (q) => {
-    writeLocal(readLocal().filter((x) => x.toLowerCase() !== q.toLowerCase()));
-    if (pid()) api.removeRecentSearch(pid(), q).catch(() => {});
-  },
-  clear: () => {
-    writeLocal([]);
-    if (pid()) api.removeRecentSearch(pid(), null).catch(() => {});
-  },
-};
-
-// While TYPING the server asks the live catalogue from 3 characters (a cold
-// lookup costs 400-900ms upstream); pressing Search asks at any length
-// ("Up", "It", "Us" are real titles). The no-result message says which.
-const CATALOG_MIN = 3;
-
+const TYPING = 150; // ms after the last letter
+const HOLD = 900; // a weak first answer waits this long for the catalogue's
+const HOLD_SENTENCE = 3000; // …and a sentence longer: it may be a title's whole name
+const THINK = 1100; // a sentence left standing this long is a question
+const CATALOG_MIN = 3; // letters, while typing: the server asks the catalogue from here
+const EXAMPLES = ["Something funny for the whole family", "A crime show like Breaking Bad", "A sad film set in space"];
 const touch = () => matchMedia("(hover: none)").matches;
+let ai = null; // (a promise) whether this server can answer a sentence
+const askable = () => (ai ||= api.aiStatus().then((s) => !!s.enabled).catch(() => false));
+const answers = new Map(); // question -> { items } (this visit)
 
-// #/search/<words> (an X-Ray cast card links there): open Search on them.
-export const presetSearch = (q) => {
-  if (q && q.trim()) searchMemory = { q: q.trim().slice(0, 80), scrollY: 0, owner: audienceKey() };
+// ---------- a row, and a person over theirs ----------
+const rowOf = (title, items, opts) => {
+  const scroller = el("div", { class: "row-scroller" }, ...items.map((it, i) => card(it, { ...opts, eager: i < 8 })));
+  const node = el("section", { class: "row" }, title, scroller);
+  attachRowArrows(node, scroller);
+  return { node, scroller, add: (more) => scroller.append(...more.map((it) => card(it, opts))) };
+};
+const JOB = { Acting: "Actor", Directing: "Director", Writing: "Writer", Production: "Producer" };
+const personHead = (person, large) => {
+  const head = el("button", { type: "button", class: `find-person focusable${large ? " large" : ""}`, "data-ui": "search.person.open" });
+  const paint = (p) => {
+    const letter = String(p.name).trim().charAt(0);
+    const face = p.photo ? posterImg(p.photo, letter, "card-poster", "find-letter", { w: 92, eager: true }) : el("span", { class: "find-letter" }, letter);
+    if ("alt" in face) face.alt = "";
+    head.replaceChildren(
+      el("span", { class: "find-face", "aria-hidden": "true" }, face),
+      el("span", { class: "find-who" }, el("span", { class: "find-name", dir: "auto" }, p.name), JOB[p.dept] ? el("span", { class: "card-meta" }, JOB[p.dept]) : null));
+    head.onclick = () => openPerson({ id: p.id || `name:${p.name}`, name: p.name, photo: p.photo || null });
+  };
+  paint(person);
+  return { head, paint };
 };
 
 export const renderSearch = async (root) => {
   const owner = audienceKey(); // whoever this page was opened for
-  const results = el("div", { class: "grid search-grid" });
-  // the related tail: its own heading and grid, under the matches
-  const relatedTitle = el("h2", { class: "row-title" });
-  const relatedGrid = el("div", { class: "grid search-grid" });
-  const relatedHost = el("div", { class: "search-related hidden" }, relatedTitle, relatedGrid);
-  const status = el("div", { class: "search-status hidden" });
-  // "Searching…" / "Searching the catalogue…" — under whatever is already
-  // on screen, so the local hits never wait for the slow lookup.
-  const busy = el("div", { class: "search-busy hidden", role: "status", "aria-live": "polite" },
-    el("span", { class: "mini-spinner" }),
-    el("span", { class: "search-busy-text" }, SEARCH_TEXT.searching));
-  const recentHost = el("div", { class: "filter-bar recent-bar", style: { paddingTop: 0 } });
-  const suggestHost = el("div", { class: "suggest-list hidden" });
+  askable();
+  warmMyList().then(() => { const b = body.querySelector(".find-best"); if (b && b._paintList) b._paintList(); });
 
-  const input = el("input", {
-    type: "search",
-    inputmode: "search",
-    enterkeyhint: "search", // the phone keyboard's action key says Search
-    autocomplete: "off",
-    autocorrect: "off", // the search is forgiving on its own; iOS "fixing" a title is not
-    autocapitalize: "off",
-    spellcheck: "false",
-    placeholder: "Search movies and shows…",
-    dir: "auto", // a Hebrew search reads from the right, as it is typed
-    class: "focusable",
-    "aria-label": "Search",
-  });
-  const clearBtn = el("button", { "data-ui": "search.clear",
-    class: "search-clear focusable hidden",
-    type: "button",
-    "aria-label": "Clear search",
-    html: icons.close,
-    onclick: () => {
-      input.value = "";
-      run.cancel();
-      search("");
-      input.focus({ preventScroll: true });
-    },
-  });
-  const paintClear = () => clearBtn.classList.toggle("hidden", !input.value);
-
-  // Instant suggestions (suggest.js, shared with Movies and Shows). Picking one remembers the
-  // TITLE as a recent.
-  attachSuggest(input, suggestHost, {
-    onPick: (s) => {
-      recents.add(s.title);
-      const href = suggestHref(s);
-      if (href) navigate(href);
-    },
-    // a person or a genre: search for it
-    onQuery: (text) => {
-      input.value = text;
-      paintClear();
-      run.cancel();
-      search(text, { committed: true });
-    },
-  });
-
-  // An empty box is not an empty screen: under the recent searches sits what
-  // this household has been watching lately — one tap from something to watch.
-  const popularHost = el("div", { class: "search-popular hidden" });
-  let popularAsked = false;
-  // `want()`: is the shelf still wanted when its answer lands? (an empty box,
-  // or a search that found nothing — a dead end otherwise)
-  let popularWanted = () => !input.value.trim();
-  const paintPopular = async (want = () => !input.value.trim()) => {
-    popularWanted = want;
-    if (!want()) return;
-    if (popularHost.childElementCount) return popularHost.classList.remove("hidden");
-    if (popularAsked) return;
-    popularAsked = true;
-    try {
-      const { items } = await api.popular(state.profile && state.profile.id);
-      if (!items || !items.length || !screen.isConnected) return;
-      popularHost.append(
-        el("h2", { class: "row-title", style: { padding: "0 var(--page-x)", margin: "18px 0 10px" } }, "Popular in this house"),
-        el("div", { class: "grid" }, items.map((it) => card(it))),
-      );
-      if (popularWanted()) popularHost.classList.remove("hidden");
-    } catch {}
+  // ---------- the field ----------
+  const own = el("input", { type: "search", class: "focusable", id: "find-own", inputmode: "search", enterkeyhint: "search", autocomplete: "off", autocorrect: "off", autocapitalize: "off", spellcheck: "false", placeholder: "Films, shows, people", dir: "auto", "aria-label": "Search" });
+  const wipe = el("button", { type: "button", class: "icon-btn focusable", "data-ui": "search.clear", "aria-label": "Clear search", html: icons.close, onclick: () => { type(""); own.focus({ preventScroll: true }); } });
+  const box = el("div", { class: "find-field", html: icons.search });
+  box.append(own, wipe);
+  const bar = $("#find");
+  let q = "";
+  // the words, in whichever field is not being typed in
+  const mirror = () => {
+    for (const f of [own, bar]) if (f && f.value !== q && (f !== document.activeElement || !q)) f.value = q;
+    wipe.hidden = !q;
   };
 
-  const paintRecents = () => {
-    recentHost.innerHTML = "";
-    const list = recents.get();
-    if (list.length === 0 || input.value.trim()) return;
-    recentHost.append(
-      el("span", { style: { color: "var(--text-faint)", fontSize: "0.85rem", fontWeight: "700" } }, "Recent:"),
-      ...list.map((q) =>
-        el("span", { class: "recent-chip" },
-          el("button", { "data-ui": "search.recent.pick", class: "chip focusable", onclick: () => { input.value = q; paintClear(); run.cancel(); search(q, { committed: true }); } }, q),
-          el("button", {
-            class: "recent-x focusable",
-            type: "button",
-            "aria-label": `Remove ${q} from recent searches`,
-            html: icons.close,
-            onclick: () => { recents.remove(q); paintRecents(); },
-          }))
-      ),
-      el("button", { class: "recent-clear focusable", type: "button", onclick: () => { recents.clear(); paintRecents(); } }, "Clear"),
-    );
-  };
+  const body = el("div", { class: "find-body" });
+  const screen = el("div", { class: "screen finding" }, el("h1", { class: "sr" }, "Search"), box, body);
 
-  // The busy line waits a beat before showing: the library answers in a few
-  // ms, and a spinner that flashes for one frame reads as flicker.
-  let busyTimer = null;
-  const setBusy = (text) => {
-    busy.querySelector(".search-busy-text").textContent = text;
-    if (!busy.classList.contains("hidden") || busyTimer) return; // (already showing, or about to)
-    busyTimer = setTimeout(() => { busyTimer = null; busy.classList.remove("hidden"); }, 220);
-  };
-  const clearBusy = () => {
-    clearTimeout(busyTimer);
-    busyTimer = null;
-    busy.classList.add("hidden");
-  };
-
-  // What a settled search says (searchflow.js settleNote — the TV says the
-  // same). A failure is said as one, with a button, never as "No results".
-  const retryBtn = (retry) =>
-    el("button", { "data-ui": "search.retry", class: "btn small focusable", onclick: retry }, SEARCH_TEXT.retry);
-  const noResults = (q, { note, retry }) => {
-    status.innerHTML = "";
-    // ("partial" here: a related row but no match of its own — still a failure)
-    if (note === "unreachable" || note === "offline" || note === "partial") {
-      status.append(emptyState({ icon: "report", title: note === "offline" ? SEARCH_TEXT.offline : SEARCH_TEXT.unreachable, action: retryBtn(retry), cls: "search-fail" }));
-    } else if (note === "short") {
-      status.append(emptyState({ icon: "search", title: shortText(q), text: "Keep typing, or press Search to look through the catalogue too.", cls: "search-short" }));
-    } else {
-      // Movies opens on its "All" shelf — what's trending, with the library
-      // up front (the old Requests page is no longer in the nav)
-      status.append(emptyState({ icon: "search", title: noResultsText(q), text: "Check the spelling, or try fewer words.", action: { label: "Browse what's trending", href: "#/movies" }, cls: "search-none" }));
+  // ---------- an answer on the page ----------
+  let shown = null; // { q, lead, person, theirs, list } as painted
+  let parts = null;
+  const words = (it) => lineOf(it);
+  const open = () => remember();
+  const kidsOff = !!(state.profile && state.profile.kids);
+  const tidy = () => { if (parts) parts.grid.stop(); parts = null; };
+  // (Down goes to the answer at once, also to the old one: a new one drawn in its place takes the focus over)
+  const best = () => body.querySelector(".find-best .btn-primary") || body.querySelector(".focusable");
+  let held = false;
+  const holding = () => { held = body.contains(document.activeElement) || (held && document.activeElement === document.body); return held; };
+  const paintFirst = (r, sentence) => {
+    const v = viewOf(r, { sentence });
+    const on = holding();
+    tidy();
+    const grid = titleGrid({ make: (it, i) => card(it, { words, eager: i < 12 }) });
+    parts = { lead: null, person: null, theirs: null, grid, tail: el("div"), films: el("div", { class: "find-films" }), note: el("div", { class: "find-note" }) };
+    if (v.lead) parts.lead = leadOf(v.lead, { episode: v.episode, onLeave: open });
+    if (v.person) {
+      parts.person = personHead(v.person, true);
+      parts.theirs = rowOf(parts.person.head, v.theirs, { words });
     }
-    status.classList.remove("hidden");
+    body.replaceChildren(...[parts.lead, parts.theirs && parts.theirs.node, grid.node, parts.tail, parts.films, parts.note].filter(Boolean));
+    grid.set(v.list);
+    shown = { ...v, q };
+    body.classList.remove("stale");
+    if (on) land(best());
+    held = false;
+  };
+  const paintMore = (r, sentence) => {
+    const v = viewOf(r, { sentence });
+    const a = added(shown, v);
+    if (a.lead) {
+      const node = leadOf(a.lead, { episode: v.episode, onLeave: open });
+      const on = parts.lead && parts.lead.contains(document.activeElement);
+      if (parts.lead) parts.lead.replaceWith(node); else body.prepend(node);
+      parts.lead = node;
+      shown.lead = a.lead;
+      if (on) land(best());
+    }
+    if (parts.person && v.person && v.person.name === shown.person.name) { if (v.person.photo && !shown.person.photo) { shown.person = v.person; parts.person.paint(v.person); } }
+    if (a.theirs.length) { parts.theirs.add(a.theirs); shown.theirs.push(...a.theirs); }
+    if (a.list.length) { parts.grid.add(a.list); shown.list.push(...a.list); }
+    if (a.row) lateRow = a.row;
+  };
+  let lateRow = null; // somebody the first answer did not know
+  // settled: what goes with it, under everything
+  const paintTail = (r) => {
+    const p = lateRow || (r.person && !r.person.first && r.person.items && r.person.items.length ? { person: r.person, items: r.person.items } : null);
+    const rows = [];
+    if (p) rows.push(rowOf(personHead(p.person, false).head, p.items, { words }).node);
+    if ((r.related || []).length && r.relatedKind !== "person") rows.push(rowOf(el("h2", { class: "row-title", dir: "auto" }, r.relatedLabel), r.related, {}).node);
+    parts.tail.replaceChildren(...rows);
   };
 
+  // ---------- a sentence: films like that ----------
+  let thinkTimer = 0;
+  const askFilms = async (text, live) => {
+    if (kidsOff || !(await askable()) || !live() || !parts) return false;
+    const host = parts.films;
+    if (host.childElementCount) return true; // (asked already)
+    const known = answers.get(text);
+    const grid = titleGrid({ make: (it, i) => card(it, { words, eager: i < 8 }) });
+    host.replaceChildren(el("h2", { class: "find-heading" }, /\b(show|shows|series|tv)\b/i.test(text) ? "Shows like that" : "Films like that"), grid.node);
+    if (!known) grid.wait(viewWidth() <= 760 ? 6 : 7);
+    try {
+      const got = known || (await api.aiRecommend(text, 50, "any", "any", pid() || null));
+      answers.set(text, got);
+      if (!live()) return true;
+      if (!host.isConnected) return true;
+      const items = (got.items || []).map((it) => ({ ...it, key: it.inLibrary ? `lib:${it.inLibrary}` : it.imdbId }));
+      if (items.length) grid.set(items);
+      else host.replaceChildren();
+      return items.length > 0;
+    } catch (err) {
+      if (!live()) return true;
+      if (parts.lead) { host.replaceChildren(); return true; } // (something stands there already)
+      grid.wait(0);
+      grid.say(el("div", { class: "grid-note" }, /minute/.test(err.message || "") ? "That was a lot of questions. Try again in a minute." : "No answer to that this time.",
+        el("button", { type: "button", class: "btn small focusable", "data-ui": "search.retry", onclick: () => askFilms(text, live) }, "Try again")));
+      return true;
+    }
+  };
+
+  // ---------- one search ----------
   let seq = 0;
-  let saveTimer = null;
-  let ctrl = null; // the request(s) of the search on screen; a newer search aborts them
-  // Cards by the server's key: an answer that re-orders or adds to what is on
-  // screen moves the existing nodes instead of rebuilding them (no flash, and
-  // a focused card keeps its focus).
-  let nodes = new Map();
-  const cardFor = (it, next) => {
-    const key = `${it.key}|${it.meta || ""}`;
-    // (film or series on every result: a search mixes the two)
-    const node = nodes.get(key) || card(it, { showKind: true });
-    next.set(key, node);
-    return node;
+  let ctrl = null;
+  let saveTimer = 0;
+  const saveSoon = (text, now) => {
+    clearTimeout(saveTimer);
+    if (now) recents.add(text); else saveTimer = setTimeout(() => { if (q === text) recents.add(text); }, 2500);
   };
-  const paint = (r) => {
-    const next = new Map();
-    results.replaceChildren(...(r.results || []).map((it) => cardFor(it, next)));
-    const related = r.related || [];
-    relatedGrid.replaceChildren(...related.map((it) => cardFor(it, next)));
-    relatedTitle.textContent = r.relatedLabel || "";
-    relatedHost.classList.toggle("hidden", !related.length);
-    nodes = next;
-  };
-  const clearGrid = () => {
-    nodes = new Map();
-    results.innerHTML = "";
-    relatedGrid.innerHTML = "";
-    relatedHost.classList.add("hidden");
-  };
-  // `committed`: the person pressed Search, so the catalogue is asked whatever the length.
-  // `voice`: `heard` is what the microphone heard; the server tidies it (media/spoken.js), and
-  // what it searched for then stands in the field.
-  const search = async (heard, { committed = false, voice = false } = {}) => {
-    let q = heard;
+  const remember = () => { if (shown && shown.q) recents.add(shown.q); };
+  const search = async (text, { committed = false, voice = false } = {}) => {
     const my = ++seq;
     const live = () => my === seq && screen.isConnected;
     if (ctrl) ctrl.abort();
-    ctrl = typeof AbortController === "function" ? new AbortController() : null;
-    const signal = ctrl ? ctrl.signal : undefined;
-    paintClear();
-    paintRecents();
-    if (!q) {
-      clearGrid();
-      status.classList.add("hidden");
-      clearBusy();
-      paintPopular();
+    ctrl = new AbortController();
+    const { signal } = ctrl;
+    clearTimeout(thinkTimer);
+    lateRow = null;
+    if (!text) return paintStart();
+    leaveStart();
+    tmStart("search"); // [analytics] asked → shown (the time only; never the text)
+    let hold = 0;
+    let first = null;
+    let painted = false;
+    let films = null; // the recommender's answer to a sentence, on its way
+    const show = () => {
+      if (painted || !first || !live()) return;
+      painted = true;
+      clearTimeout(hold);
+      paintFirst(first, isSentence(text, first));
+      if (committed && (shown.lead || shown.theirs.length || shown.list.length)) recents.add(q); // (they may be gone again before it settles)
+      if (films) films();
+    };
+    // (asked while the catalogue looks for a title that is really called that)
+    const think = () => {
+      if (!live() || kidsOff) return;
+      const wait = () => { if (painted) askFilms(text, live); else films = () => askFilms(text, live); };
+      if (committed || answers.has(text)) wait(); else thinkTimer = setTimeout(wait, THINK);
+    };
+    // the shape of an answer, when the first one takes its time or is empty
+    const outline = () => {
+      if (!live() || painted) return;
+      holding();
+      tidy();
+      shown = null;
+      body.classList.remove("stale");
+      body.replaceChildren(leadGhost(), el("div", { class: "grid" }, ...placeholders(viewWidth() <= 760 ? 6 : 7)));
+    };
+    const ghost = setTimeout(() => { if (!shown) outline(); }, 220);
+    const done = await runSearch({
+      ask: ({ wait, pin }) => api.searchAll(text, { wait, commit: committed, voice, pin, profileId: pid(), signal }),
+      paint: (r, step) => {
+        if (voice && typeof r.q === "string" && r.q && r.q !== q) { q = r.q; mirror(); }
+        if (step === "local") {
+          first = r;
+          const some = (r.results || []).length > 0;
+          if (isSure(r) || !r.pending) show();
+          else hold = setTimeout(isSentence(text, r) || some ? show : outline, isSentence(text, r) ? HOLD_SENTENCE : some ? HOLD : HOLD / 3);
+          if (isSentence(text, r)) think();
+          tmLap("search_results", "search", "library"); // [analytics]
+          track("feat", { f: "search", hits: (r.results || []).filter((x) => x.source !== "stream").length });
+          return;
+        }
+        if (painted) paintMore(r, isSentence(text, r)); else { first = r; show(); }
+        tmLap("search_results", "search", "catalogue"); // [analytics]
+      },
+      busy: () => {},
+      live, committed, q: text, minLen: CATALOG_MIN,
+    });
+    clearTimeout(ghost);
+    if (!done || !live()) return;
+    clearTimeout(hold);
+    const again = el("button", { type: "button", class: "btn small focusable", "data-ui": "search.retry", onclick: () => search(text, { committed: true, voice }) }, "Try again");
+    if (!done.answer) { // the server itself did not answer
+      tidy();
+      shown = null;
+      body.classList.remove("stale");
+      body.replaceChildren(emptyState({ title: "Aurora is out of reach", text: "The server may be starting again. Give it a moment.", action: { label: "Try again", ui: "search.retry", onclick: () => search(text, { committed: true, voice }) } }));
       return;
     }
-    status.classList.add("hidden");
-    tmStart("search"); // [analytics] query sent → results shown (the time only; never the text)
-    const profileId = pid();
-    let remembered = false;
-    // The steps (searchflow.js, the same on the TV): the local answer at once, the waiting one,
-    // ONE retry when the catalogue could not answer.
-    const done = await runSearch({
-      ask: ({ wait, pin }) => api.searchAll(heard, { wait, commit: committed, voice, pin, profileId, signal }),
-      paint: (r, step) => {
-        if (voice && typeof r.q === "string" && r.q && (step === "local" || (r.q !== q && input.value.trim() === q))) {
-          q = r.q;
-          input.value = q;
-          paintClear();
-        }
-        popularHost.classList.add("hidden");
-        paint(r);
-        // pressed Search and it found something: remembered now, not once the
-        // catalogue has had its say (a retry can take a few seconds, and the
-        // person may have moved on by then)
-        if (committed && !remembered && (r.results || []).length) {
-          remembered = true;
-          recents.add(q);
-        }
-        if (step === "local") {
-          tmLap("search_results", "search", "library"); // [analytics]
-          track("feat", { f: "search", hits: (r.results || []).filter((x) => x.source !== "stream").length }); // how often, never what
-        } else tmLap("search_results", "search", "catalogue"); // [analytics]
-      },
-      busy: (text) => (text ? setBusy(text) : clearBusy()),
-      live,
-      committed,
-      q: heard,
-      minLen: CATALOG_MIN,
-    });
-    if (!done || !live()) return;
-    const again = () => search(heard, { committed: true, voice });
-
-    if (results.childElementCount === 0) {
-      if (!done.answer) clearGrid();
-      noResults(q, { note: done.note || "none", retry: again });
-      // not a dead end: what the house is watching sits under the message
-      // (unless a related row — a person's or a genre's titles — is there)
-      if (relatedGrid.childElementCount === 0) paintPopular(() => input.value.trim() === q && results.childElementCount === 0);
-    } else {
-      popularHost.classList.add("hidden");
-      // The catalogue didn't answer but the library did: say so quietly
-      // rather than letting the shorter list pass for the whole answer.
-      if (done.failed) {
-        status.innerHTML = "";
-        status.append(el("div", { class: "search-hint" }, `${SEARCH_TEXT.partial} `, retryBtn(again)));
-        status.classList.remove("hidden");
-      }
-      // remember searches that found something — at once when you pressed
-      // Search, after a settle delay while you're still typing
-      clearTimeout(saveTimer);
-      if (committed) { if (!remembered) recents.add(q); }
-      else saveTimer = setTimeout(() => {
-        if (input.value.trim() === q) recents.add(q);
-      }, 1200);
-    }
+    if (!painted) { first = done.answer; show(); }
+    paintTail(done.answer);
+    const some = !!(shown.lead || shown.theirs.length || shown.list.length || parts.tail.childElementCount);
+    if (some) saveSoon(q, committed);
+    const settle = (asked) => {
+      if (!live() || !parts) return;
+      const empty = !some && !asked;
+      parts.note.replaceChildren(...(done.failed && some ? ["There may be more: the film catalogue did not answer. ", again]
+        : !empty ? []
+        : [done.failed ? emptyState({ title: "The catalogue did not answer", text: "Nothing on this server is called that.", action: { label: "Try again", ui: "search.retry", onclick: () => search(text, { committed: true, voice }) } })
+          : done.note === "short" ? emptyState({ compact: true, text: "Keep typing, or press Enter to look further." })
+          : emptyState({ title: noResultsText(q), text: "Check the spelling, or try fewer words.", action: { label: "Help me choose", href: "#/choose", ui: "search.choose", primary: false } })]));
+    };
+    const question = isSentence(text, done.answer) || (!some && committed && text.length >= 3);
+    if (!question) return settle(false);
+    clearTimeout(thinkTimer);
+    settle(await askFilms(text, live));
   };
-  const run = debounce(() => search(input.value.trim()), 180);
-
-  input.addEventListener("input", () => {
-    paintClear();
+  const run = debounce(() => search(q), TYPING);
+  const type = (text, { go = false, voice = false } = {}) => {
+    const next = String(text).slice(0, 80);
+    const same = next.trim() === q.trim();
+    q = next.trim();
+    mirror();
+    if (go || !q) { run.cancel(); if (go && same && shown && shown.q === q && !body.classList.contains("stale") && !isSentence(q, { results: shown.lead ? [shown.lead] : [] })) return; return search(q, { committed: go, voice }); }
+    if (same) return;
+    body.classList.add("stale"); // what is on screen is no longer the answer
     run();
+  };
+  own.addEventListener("input", () => type(own.value));
+  own.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); type(own.value, { go: true }); if (touch()) own.blur(); }
+    else if (e.key === "Escape" && own.value) { e.preventDefault(); e.stopPropagation(); own.value = ""; type(""); }
   });
-  // Enter: the query runs NOW, catalogue included, and a phone's keyboard drops so the results
-  // have the screen.
-  input.addEventListener("keydown", (e) => {
-    if (e.key !== "Enter") return;
-    e.preventDefault();
-    run.cancel();
-    search(input.value.trim(), { committed: true });
-    if (touch()) input.blur();
-  });
-  // type=search has a native "clear" (✕) event in some browsers
-  input.addEventListener("search", () => {
-    if (!input.value) {
-      run.cancel();
-      search("");
-    }
-  });
+  const onFind = (e) => type(e.detail.q);
+  const onGo = (e) => type(e.detail.q, { go: true });
+  // Down from the field: what was meant, wherever on the screen the field is
+  const onDown = (e) => {
+    if (e.detail !== "down" || (document.activeElement !== own && document.activeElement !== bar)) return;
+    const first = best();
+    if (first) { e.preventDefault(); first.focus(); }
+  };
+  document.addEventListener("nav-move", onDown);
+  addEventListener("aurora-find", onFind);
+  addEventListener("aurora-find-go", onGo);
 
-  const screen = el("div", { class: "screen" },
-    el("div", { class: "search-wrap" },
-      el("div", { class: "search-box", html: icons.search })
-    ),
-    suggestHost,
-    recentHost,
-    results,
-    relatedHost,
-    busy,
-    status,
-    popularHost
-  );
-  const searchBox = screen.querySelector(".search-box");
-  searchBox.append(input, clearBtn);
-  // The microphone (voice.js): the words show in the field as they are said;
-  // the last ones search, as Enter would. Not drawn where it cannot work.
-  const voiceCtl = attachVoice(searchBox, input, {
-    onInterim: () => {
-      run.cancel();
-      paintClear();
-    },
-    onHeard: (text) => {
-      run.cancel();
-      paintClear();
-      search(text, { committed: true, voice: true });
-      if (touch()) input.blur();
-    },
-    onCancel: () => paintClear(),
+  // ---------- before you type ----------
+  let start = null;
+  const leaveStart = () => { if (start) { start = null; body.replaceChildren(); } };
+  const line = (text, { icon, ui, onRemove = null }) => el("div", { class: "find-line" },
+    el("button", { type: "button", class: "focusable", "data-ui": ui, onclick: () => type(text, { go: true }) }, el("span", { html: icon, "aria-hidden": "true" }), el("span", { dir: "auto" }, text)),
+    onRemove && el("button", { type: "button", class: "icon-btn focusable", "aria-label": `Forget ${text}`, "data-ui": "search.recent.forget", html: icons.close, onclick: onRemove }));
+  const paintStart = () => {
+    tidy();
+    shown = null;
+    body.classList.remove("stale");
+    const mine = (start = {});
+    const looked = el("section", { class: "find-list find-looked" });
+    const paintLooked = () => {
+      const list = recents.get().slice(0, 6);
+      looked.hidden = !list.length;
+      looked.replaceChildren(el("h2", {}, "You looked for"),
+        ...list.map((t) => line(t, { icon: icons.clock, ui: "search.recent.pick", onRemove: () => { recents.remove(t); paintLooked(); } })));
+    };
+    paintLooked();
+    const ask = el("section", { class: "find-list", hidden: true }, el("h2", {}, "Or say what you feel like"), ...EXAMPLES.map((t) => line(t, { icon: icons.new, ui: "search.example" })));
+    const house = el("div");
+    body.replaceChildren(
+      el("nav", { class: "find-places", "aria-label": "Browse" },
+        el("a", { class: "focusable only-phone", href: "#/movies", "data-ui": "nav.movies" }, "Movies"),
+        el("a", { class: "focusable only-phone", href: "#/shows", "data-ui": "nav.shows" }, "Shows"),
+        el("a", { class: "focusable", href: "#/choose", "data-ui": "search.choose" }, "Help me choose", el("span", { html: icons.chevronRight, "aria-hidden": "true" }))),
+      el("div", { class: "find-start" }, looked, ask), house);
+    recents.load().then(() => { if (start === mine) paintLooked(); }).catch(() => {});
+    if (!kidsOff) askable().then((on) => { if (start === mine) ask.hidden = !on; });
+    api.popular(pid()).then(({ items }) => {
+      if (start === mine && items && items.length) house.replaceChildren(rowOf(el("h2", { class: "row-title" }, "Popular in this house"), items, {}).node);
+    }).catch(() => {});
+  };
+
+  // ---------- the microphone ----------
+  const wide = wideField();
+  const spot = wide ? wide.closest(".find") : box;
+  const voice = attachVoice(spot, wide || own, {
+    onInterim: (t) => { run.cancel(); q = t.trim(); mirror(); body.classList.add("stale"); },
+    onHeard: (t) => type(t, { go: true, voice: true }),
+    onCancel: (before) => { q = before.trim(); mirror(); body.classList.remove("stale"); },
   });
-  if (voiceCtl) {
-    searchBox.append(voiceCtl.mic);
-    searchBox.after(voiceCtl.panel);
-  }
+  if (voice) { spot.append(voice.mic); body.before(voice.panel); }
+
   root.append(screen);
-
-  paintRecents();
-  // the server's list (this browser's copy painted first)
-  recents.load().then(() => { if (screen.isConnected) paintRecents(); }).catch(() => {});
-  // A download that lands while results are up: the card turns into the
-  // library's copy without searching again by hand (2026-10-07).
   const unsubLib = untilLeave(onMessage("library_updated", async () => {
-    if (!input.isConnected) return unsubLib();
+    if (!screen.isConnected) return unsubLib();
     try { await loadLibrary(true); } catch { return; }
-    nodes = new Map(); // a stream card may now be the library's copy: rebuild
-    const q = input.value.trim();
-    if (q && input.isConnected) search(q);
+    if (q && screen.isConnected && scrollY < 40 && !document.querySelector(".ui-overlay")) search(q, { committed: true });
   }));
+  const onList = () => { if (parts && parts.lead && parts.lead._paintList) parts.lead._paintList(); };
+  addEventListener("aurora-mylist", onList);
 
   let stopRestore = () => {};
   if (searchMemory && searchMemory.owner !== audienceKey()) searchMemory = null; // somebody else's
-  if (searchMemory && searchMemory.q) {
-    input.value = searchMemory.q;
-    paintClear();
-    search(searchMemory.q, { committed: true });
-    stopRestore = restoreScrollY(searchMemory.scrollY);
+  const typed = wide && wide.value.trim(); // (the first letter, typed in the bar on another page)
+  if (given) { type(given, { go: true }); if (wide) wide.value = q; given = ""; } // (over the words still in the bar)
+  else if (typed) type(typed);
+  else if (searchMemory && searchMemory.q) {
+    const y = searchMemory.scrollY;
+    type(searchMemory.q, { go: true });
+    stopRestore = restoreScrollY(y);
   } else {
-    setTimeout(() => input.focus(), 60);
-    paintPopular();
+    mirror();
+    paintStart();
+    if (wide && !touch() && (!document.activeElement || document.activeElement === document.body)) wide.focus({ preventScroll: true });
   }
   return () => {
-    searchMemory = {
-      q: input.value.trim(),
-      scrollY: window.scrollY || document.body.scrollTop || 0,
-      owner,
-    };
-    clearTimeout(busyTimer);
+    searchMemory = { q, scrollY: scrollY || 0, owner };
+    seq++;
     clearTimeout(saveTimer);
+    clearTimeout(thinkTimer);
+    run.cancel();
     if (ctrl) ctrl.abort();
-    if (voiceCtl) voiceCtl.stop();
+    if (voice) { voice.stop(); voice.mic.remove(); }
+    tidy();
     stopRestore();
+    document.removeEventListener("nav-move", onDown);
+    removeEventListener("aurora-find", onFind);
+    removeEventListener("aurora-find-go", onGo);
+    removeEventListener("aurora-mylist", onList);
   };
 };

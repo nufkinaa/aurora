@@ -5,7 +5,7 @@ import {artPath, HeroItem, imgSrc} from '../../api';
 import Focusable from '../../components/Focusable';
 import {useFocusFallback} from '../../focus';
 import {canNavigate} from '../../navLock';
-import theme, {useTvMetrics} from '../../theme';
+import theme, {cardAura, useTvMetrics} from '../../theme';
 import type {Session} from '../session';
 import {HowAnswers, PeopleAnswers} from './cards';
 import {Answer, Hearing, useHeard} from './Foot';
@@ -29,7 +29,7 @@ const Alike = ({p, it, first}: {p: Session; it: HeroItem; first?: React.Ref<unkn
   const open = () => canNavigate(p.navigation) && p.navigation.replace('Detail', {item: it});
   return (
     <View style={styles.title3}>
-      <Focusable ref={first as never} uiId="player.end.like" hasTVPreferredFocus={!!first} accessibilityLabel={it.title} onPress={useHeard()(open)} style={styles.posterRing}>
+      <Focusable light shadow={cardAura.shadow} ref={first as never} uiId="player.end.like" hasTVPreferredFocus={!!first} accessibilityLabel={it.title} onPress={useHeard()(open)} style={styles.posterRing}>
         <Poster it={it} />
       </Focusable>
       <Text style={styles.name} numberOfLines={1}>
@@ -61,13 +61,15 @@ export default function EndScreen({p}: {p: Session}) {
       <Hearing>
         <TVFocusGuideView autoFocus trapFocusUp trapFocusDown trapFocusLeft trapFocusRight style={styles.in}>
           {how ? (
-            <View key={how}>
-              <Text style={styles.ask}>{how === 'ask' ? 'How was it?' : 'Who would like it?'}</Text>
-              <TVFocusGuideView autoFocus style={styles.answers}>
-                {how === 'ask' ? <HowAnswers p={p} first={main} /> : <PeopleAnswers p={p} first={main} />}
-                {how === 'people' ? <Answer uiId="player.upnext.dismiss" label="Done" onPress={p.afterHow} /> : null}
-              </TVFocusGuideView>
-            </View>
+            // (the second question is deaf for a moment of its own: "Loved it" pressed twice told somebody)
+            <Hearing key={how}>
+              <View>
+                <Text style={styles.ask}>{how === 'ask' ? 'How was it?' : 'Who would like it?'}</Text>
+                <TVFocusGuideView autoFocus style={styles.answers}>
+                  {how === 'ask' ? <HowAnswers p={p} first={main} /> : <PeopleAnswers p={p} first={main} />}
+                </TVFocusGuideView>
+              </View>
+            </Hearing>
           ) : null}
           {series ? (
             <View style={styles.next}>
@@ -129,9 +131,9 @@ const styles = StyleSheet.create({
   more: {color: colors.text, fontSize: fontSize.row, lineHeight: 26, fontWeight: '700', marginBottom: 12},
   three: {flexDirection: 'row', gap: 16},
   title3: {width: 120},
-  posterRing: {margin: -3},
+  posterRing: {borderWidth: 0, borderRadius: 12},
   poster: {width: 120, height: 180, borderRadius: 12, overflow: 'hidden', backgroundColor: colors.picture},
-  name: {color: colors.text, fontSize: fontSize.small, lineHeight: 19, fontWeight: '600', marginTop: 8},
+  name: {color: colors.text, fontSize: fontSize.small, lineHeight: 19, fontWeight: '600', marginTop: 14},
   none: {alignItems: 'flex-start', gap: 14},
   light: {position: 'absolute', left: spacing.pageX, bottom: spacing.pageY + 8},
 });

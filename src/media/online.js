@@ -1,7 +1,7 @@
-// Online metadata: genres, synopsis, ratings, and poster/backdrop art.
-// Shows come from TVMaze, movies from the iTunes Search API - both free and
-// keyless. Results (and poster images) are cached on disk so everything
-// keeps working offline afterwards.
+// Online metadata: genres, synopsis, ratings, and poster/backdrop art. Shows come
+// from TVMaze; films from TMDB when a key is configured, else from Wikipedia.
+// Results and poster images are cached on disk, so everything keeps working offline
+// afterwards.
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
@@ -21,10 +21,8 @@ const keyFor = (type, title) => `${type}|${title.toLowerCase().trim()}`;
 
 const { plainText, stripHtml } = require("../lib/htmltext");
 
-// TVMaze's summaries are HTML: the tags go, and the entities in them are
-// decoded — "Georgie &amp; Mandy's First Marriage follows…" reached every
-// screen as written (elia's iPhone, 2026-11-10), since every screen puts
-// the synopsis in as text.
+// TVMaze's summaries are HTML, and every screen puts the synopsis in as text: the
+// tags go, and the entities are decoded.
 
 const similarity = (a, b) => {
   a = normalize(a);
@@ -39,8 +37,7 @@ const similarity = (a, b) => {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// Background enrichment: no deadline (nobody waits on a page for it), but the
-// timeout, the host's fair share and its breaker (lib/upstream.js). This
+// The timeout, the host's fair share and its breaker come from lib/upstream.js. This
 // module's own back-off below is the retry; upstream does not add another.
 const upstream = require("../lib/upstream");
 const fetchJson = async (url, attempt = 0) => {
@@ -59,15 +56,10 @@ const fetchJson = async (url, attempt = 0) => {
   return res.json();
 };
 
-// Download an image once; serve it locally afterwards.
-// A poster is an image or it is nothing: this used to write whatever a 200
-// answered with (HTML error pages, truncated bodies) and the existsSync
-// short-circuit then served it FOREVER — one of the grey-tile mechanisms.
-// Now the bytes are sniffed (magic numbers + minimum size), written
-// atomically, and the cached file is re-validated whenever this runs again
-// for the same URL. (Entries written before 2026-08-23 whose poster field is
-// already set are never re-fetched — the client's onerror fallback covers
-// them; a disk audit found zero poisoned files in the existing cache.)
+// Download an image once; serve it locally afterwards. A 200 can carry an HTML error
+// page or a truncated body, and a bad file would be served forever: the bytes are
+// sniffed (magic numbers + minimum size), written atomically, and the cached file is
+// checked again whenever this runs for the same URL.
 const { MIN_IMAGE_BYTES, magicOk, validImageFile } = require("../lib/imgcheck");
 const cachePoster = async (url) => {
   if (!url) return null;
@@ -143,6 +135,17 @@ const WIKI_GENRES = [
   [/psychological/i, "Psychological"],
 ];
 
+const fromTmdb = (details) => ({
+  matchedTitle: details.title,
+  tmdbId: details.id,
+  genres: (details.genres || []).map((g) => g.name),
+  synopsis: details.overview || "",
+  rating: details.vote_average ? Math.round(details.vote_average * 10) / 10 : null,
+  certificate: null,
+  year: details.release_date ? parseInt(details.release_date.slice(0, 4), 10) : null,
+  posterUrl: details.poster_path ? `https://image.tmdb.org/t/p/w500${details.poster_path}` : null,
+});
+
 // TMDB (used automatically when a free API key is set in config.json)
 const fetchMovieMetaTmdb = async (title, year) => {
   const q = `https://api.themoviedb.org/3/search/movie?api_key=${config.TMDB_KEY}` +
@@ -151,20 +154,7 @@ const fetchMovieMetaTmdb = async (title, year) => {
   const best = (data.results || [])[0];
   if (!best || similarity(best.title, title) < 0.45) return null;
 
-  const details = await fetchJson(
-    `https://api.themoviedb.org/3/movie/${best.id}?api_key=${config.TMDB_KEY}`
-  );
-  return {
-    matchedTitle: best.title,
-    genres: (details.genres || []).map((g) => g.name),
-    synopsis: details.overview || "",
-    rating: details.vote_average ? Math.round(details.vote_average * 10) / 10 : null,
-    certificate: null,
-    year: details.release_date ? parseInt(details.release_date.slice(0, 4), 10) : null,
-    posterUrl: details.poster_path
-      ? `https://image.tmdb.org/t/p/w500${details.poster_path}`
-      : null,
-  };
+  return fromTmdb(await fetchJson(`https://api.themoviedb.org/3/movie/${best.id}?api_key=${config.TMDB_KEY}`));
 };
 
 // Wikipedia (keyless fallback): lead paragraph gives synopsis, year, poster,
@@ -223,14 +213,29 @@ const fetchMovieMeta = async (title, year) => {
   };
 };
 
-// A title that is someone's own video (admin "Add your own file", media/
-// uploads.js, with "look it up online" off): never matched by name — a
-// home video called "Summer" must not get a film's poster and synopsis.
+// Someone's own video (media/uploads.js, "look it up online" off) is never matched
+// by name: a home video called "Summer" must not get a film's poster and synopsis.
 const markCustom = (type, title) => {
   const t = String(title || "").trim();
   if (!t) return;
   store.data[keyFor(type === "show" ? "show" : "movie", t)] = { failed: true, custom: true, fetchedAt: Date.now() };
   store.save();
+};
+
+const isCustom = (type, title) => !!(store.data[keyFor(type, title)] || {}).custom;
+
+// Keeps what was found; the poster's address stays when it could not be fetched, for the daily retry.
+const keep = async (key, meta) => {
+  meta.poster = await cachePoster(meta.posterUrl);
+  if (meta.poster) delete meta.posterUrl;
+  else meta.posterFailedAt = Date.now();
+  store.data[key] = { ...meta, fetchedAt: Date.now() };
+};
+/** This film (TMDB's details) is what the title on disk is (media/whichfilm.js). */
+const adopt = async (title, details) => {
+  await keep(keyFor("movie", title), fromTmdb(details));
+  store.save();
+  events.emit("updated", 1);
 };
 
 const get = (type, title) => {
@@ -257,9 +262,8 @@ const enrich = async (items) => {
   if (running) { pending = items; return; }
   running = true;
   let fetched = 0;
-  // Poster retries are bounded per pass: enrich() runs on every scan, so a
-  // large backlog of dead posters must never hold `running` (and new-title
-  // metadata) hostage for the whole pass.
+  // Poster retries are bounded per pass: enrich() runs on every scan, and a backlog of
+  // dead posters must not hold up new titles' metadata.
   let posterRetries = 0;
 
   for (const item of items) {
@@ -268,9 +272,8 @@ const enrich = async (items) => {
     if (existing) {
       if (existing.custom) continue; // someone's own video (media/uploads.js): never looked up
       if (!existing.failed) {
-        // Metadata is fine but the poster download failed at the time —
-        // retry it daily instead of leaving the tile grey forever (the URL
-        // is kept for exactly this).
+        // The metadata is fine but the poster download failed: retried daily, from the URL
+        // kept for this.
         if (
           !existing.poster &&
           existing.posterUrl &&
@@ -300,12 +303,7 @@ const enrich = async (items) => {
           : await fetchMovieMeta(item.title, item.year);
 
       if (meta) {
-        meta.poster = await cachePoster(meta.posterUrl);
-        // Keep the URL when the poster couldn't be fetched, so the daily
-        // retry above has something to work with.
-        if (meta.poster) delete meta.posterUrl;
-        else meta.posterFailedAt = Date.now();
-        store.data[key] = { ...meta, fetchedAt: Date.now() };
+        await keep(key, meta);
         fetched++;
       } else {
         store.data[key] = { failed: true, fetchedAt: Date.now() };
@@ -323,12 +321,11 @@ const enrich = async (items) => {
   afterPass();
 };
 
-// The daily round (lib/daily.js): what enrich() fetched once is looked at
-// again — a show still on the air daily (new season art, a rating that is
-// still settling, a synopsis rewritten for the new season), anything else
-// monthly. A refresh only ever improves an entry: an answer that no longer
-// matches the same title, or a failed request, leaves the entry as it was;
-// new art replaces the old only once it has actually downloaded.
+// The daily round (lib/daily.js): what enrich() fetched once is looked at again, a
+// show still on the air daily, anything else monthly. A refresh only ever improves
+// an entry: an answer that does not match the same title, or a failed request,
+// leaves it as it was; new art replaces the old only once it has actually
+// downloaded.
 const AIRING = /running|in development|to be determined/i;
 const REFRESH_AIRING_MS = 20 * 3600 * 1000;
 const REFRESH_SETTLED_MS = 30 * 24 * 3600 * 1000;
@@ -361,7 +358,9 @@ const refresh = async (items) => {
       asked++;
       let meta = null;
       try {
-        meta = item.type === "show" ? await fetchShowMeta(item.title) : await fetchMovieMeta(item.title, item.year);
+        meta = item.type === "show" ? await fetchShowMeta(item.title)
+          : old.tmdbId && config.TMDB_KEY ? fromTmdb(await require("./recs/tmdb").get(`movie/${old.tmdbId}`))
+            : await fetchMovieMeta(item.title, item.year);
       } catch {}
       const cur = store.data[key];
       cur.checkedAt = Date.now();
@@ -402,4 +401,4 @@ const posterFile = (name) => {
   return fs.existsSync(file) ? file : null;
 };
 
-module.exports = { rev: () => store.rev, get, markCustom, enrich, refresh, posterFile, cachePoster, events, _internals: { refreshDue, stripHtml, store } };
+module.exports = { rev: () => store.rev, get, markCustom, isCustom, adopt, enrich, refresh, posterFile, cachePoster, events, _internals: { refreshDue, stripHtml, store } };

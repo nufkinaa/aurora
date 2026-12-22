@@ -1,21 +1,16 @@
-// How long the moments people feel take — as bounded histograms.
+// How long the moments people feel take, as bounded histograms: one per metric × app
+// × version × device class × network tier × dimension (the metric's own split: a
+// play's path, a screen's pattern). A value lands in one of 140 buckets, each 15 %
+// wider than the last (1 ms … about three days), so a percentile is within ±7 % of
+// the true one. No samples, no per-event rows.
 //
-// One histogram per  metric × app × version × device class × network tier ×
-// dimension  (the dimension is the metric's own split: a play's path, a
-// screen's pattern). A value lands in one of 140 buckets, each 15 % wider
-// than the last (1 ms … about three days), so a histogram is at most 140
-// small numbers however many values it has seen, and a percentile read from
-// it is within ±7 % of the true one. That is the whole store: no samples, no
-// per-event rows.
+// The clients send theirs with their usage stats (docs/analytics.md has the
+// definitions); the server adds its own: how long the heavy endpoints took
+// (`middleware`), and how long a download waited, started and arrived
+// (`downloadStarted` / `downloadDone`, called from media/downloads.js).
 //
-// The clients send their measurements with their usage stats (same names on
-// the site and on the TV — docs/analytics.md has the definitions); the
-// server adds its own: how long the heavy endpoints took to answer
-// (`middleware`), and how long a download spent waiting, starting and
-// arriving (`downloadStarted` / `downloadDone`, called from media/downloads.js).
-//
-// Bounded: 3000 histograms; the four newest versions per app; a histogram
-// nobody added to for 45 days is dropped.
+// Bounded: 3000 histograms; the four newest versions per app; a histogram nobody
+// added to for 45 days is dropped.
 "use strict";
 const fs = require("fs");
 const { TIMINGS, DIM_RE, DEVICES, NET_TIERS } = require("./vocab");
@@ -60,9 +55,9 @@ const add = (key, ms, now) => {
   return true;
 };
 
-// One measurement. `who`: { app, v, device, net }. Anything not in the
-// vocabulary, out of the metric's range, or with a dimension that is not one
-// of the metric's own is dropped.
+// One measurement. `who`: { app, v, device, net }. Dropped when it is not in the
+// vocabulary, out of the metric's range, or its dimension is not one of the metric's
+// own.
 const observe = (metric, ms, dim, who, now = Date.now()) => {
   const def = TIMINGS[metric];
   if (!def) return false;
@@ -117,9 +112,9 @@ const pct = (h, p) => {
 };
 const stats = (h) => (h && h.n ? { n: h.n, p50: pct(h, 50), p90: pct(h, 90), p99: pct(h, 99), mean: Math.round(h.sum / h.n) } : null);
 
-// The admin's Timings view: a row per metric × app × dimension with the
-// newest version's p50 / p90 / p99 and the change against the version before
-// it. `q`: { device, net } narrow what is merged.
+// The admin's Timings view: a row per metric × app × dimension with the newest
+// version's p50 / p90 / p99 and the change against the version before it. `q`: {
+// device, net } narrow what is merged.
 const summary = (q = {}) => {
   const groups = new Map(); // metric|app|dim -> { v -> [hist] }
   for (const [k, h] of Object.entries(hists)) {
@@ -202,9 +197,9 @@ const middleware = (req, res, next) => {
   next();
 };
 
-// Downloads: asked → approved (the wait for a yes), approved → started (the
-// wait for a slot), started → in the library. From the job's own timestamps;
-// the start is remembered here (memory only) so the job record is untouched.
+// Downloads: asked → approved, approved → started (the wait for a slot), started →
+// in the library. From the job's own timestamps; the start is remembered here
+// (memory only), so the job record is untouched.
 const dlStarts = new Map();
 const downloadStarted = (job, now = Date.now()) => {
   try {
@@ -253,9 +248,8 @@ const schedule = () => {
   saveTimer = setTimeout(saveSoon, SAVE_EVERY_MS);
   saveTimer.unref?.();
 };
-// The timer's write goes off the loop (lib/jsonstore.js FileWriter: temp
-// file + rename, tried again while a scanner holds the file, one at a time);
-// saveNow — shutdown — writes at once, overtaking one under way.
+// The timer's write goes off the loop (lib/jsonstore.js FileWriter); saveNow, on
+// shutdown, writes at once, overtaking one under way.
 let writer = null;
 const writerFor = () => (writer && writer.file === file ? writer : (writer = new (require("../jsonstore").FileWriter)(file, { durable: false })));
 const saveSoon = () => {

@@ -1,40 +1,13 @@
-// AI recommender: "tell me the vibe, get titles back".
+// AI recommender: "tell me the vibe, get titles back". The model proposes titles
+// from its OWN knowledge and is never shown the library (handed a catalogue, it
+// ranks what you own above better matches); a title the server cannot resolve is
+// dropped, so a made-up one never reaches a card. The code checks every rule again
+// afterwards.
 //
-// The model proposes titles from its OWN knowledge of film and TV — it is never
-// shown the library. That is deliberate: the moment you hand it a catalog it
-// starts ranking what you happen to own, and a downloaded film gets picked over
-// a better match purely because it was in the list. So selection is pure vibe,
-// and the server afterwards resolves each proposed title to something Aurora can
-// actually play. Anything that won't resolve is dropped, which is also what
-// stops a hallucinated title ever reaching a card.
-//
-// What it IS shown (2026-11-29, Claude Haiku 5.5): the person asking — their
-// taste in words from the recommender's own person model (recs.tasteSummary:
-// loved and disliked titles with the reason each counts, themes, genres) and
-// the titles they have already seen, which it must not suggest. Haiku follows
-// that kind of instruction closely; the code still checks it afterwards (seen
-// titles are dropped, the order is nudged by the person's fit, exactly as
-// "More like this" does), as it checks every other rule.
-//
-// The prompt is laid out for the prompt cache (lib/llm.js):
-//   1. SYSTEM    the instructions, the rules, every chip's meaning, the two
-//                flavours, examples. Frozen — the same bytes for every search
-//                in the house this year (only the era years move, on 1 Jan).
-//                ~1,350 tokens (5,500 characters): past Haiku 5.5's 512-token minimum. Cached.
-//   2. VIEWER    the person (above). The same bytes for every search they make
-//                until their history changes. Cached, per person.
-//   3. REQUEST   the mood, the film/series split, the chips as hard rules,
-//                the flavour, how many. Never cached.
-// The cache lives an hour (writes cost 2x instead of 1.25x; a household
-// searches in bursts, sometimes an hour apart). A cache read is a tenth of
-// the input price, so the big stable part costs almost nothing after the
-// first search.
-//
-// Cost shape: four parallel requests per search, each ~1,300-3,500 tokens in
-// (mostly cache reads) and ~400-700 out, no thinking, at Haiku 5.5's $0.10 /
-// $0.50 a million: about a sixth of a cent per search, nearly all of it the
-// output (Gemini 2.5 Flash was about half a cent). Identical
-// questions from the same person are kept for a day.
+// The prompt is laid out for the prompt cache (lib/llm.js), most stable first:
+// SYSTEM (the same bytes for every search), VIEWER (the same until that person's
+// history changes), REQUEST (never cached). The cache lives an hour: a household
+// searches in bursts, sometimes an hour apart.
 const config = require("../config");
 const { wordsOf: norm } = require("../lib/util");
 
@@ -44,29 +17,21 @@ const { wordsOf: norm } = require("../lib/util");
 const TIMEOUT_MS = 45000;
 const WANT = 16;          // how many we aim to show
 
-// Generation time is dominated by output length, so a single 28-item request
-// would take roughly four times as long as a 7-item one. Instead we fire FOUR
-// requests in parallel (they share the cached prefix, so the extra calls cost
-// next to nothing): the same tokens, a quarter of the wall clock, and because
-// each gets a different steer — four tiers of fame, from the crowd-pleasers
-// down to the hidden gems — the merged list has real spread instead of the
-// same ten famous films every time. (Two calls of 14-20 with thinking on took
-// a median 17 s on Haiku 5.5, measured on nufurora 2026-11-29; this is the fix.)
+// Generation time is dominated by output length, so FOUR small requests run in
+// parallel (they share the cached prefix): the same tokens, a quarter of the wall
+// clock. Each gets a different steer, four tiers of fame, so the merged list has
+// real spread instead of the same ten famous films.
 //
-// How many to ask for depends on how much we expect to throw away. Titles now
-// almost all resolve, so the only real loss is the taste chips: measured, "2010
-// or later AND under 100 minutes" rejected 12 of 22 proposals. With no chips set
-// there is nothing to reject, so we ask for less and answer faster.
-// Even with nothing to reject there is overlap to absorb: on a broad request
-// neighbouring tiers agree on more than you'd think. Per call, so 28 / 40
-// proposals in all, as before.
+// How many to ask for (per call) depends on how much will be thrown away: "2010 or
+// later AND under 100 minutes" rejected 12 of 22 proposals. With no chips set only
+// the overlap between neighbouring tiers is lost, so we ask for less and answer
+// faster.
 const ASK_LOOSE = 7;
 const ASK_TIGHT = 10;
 const MAX_VIBE = 300;
 
-// AURORA_AI_MOCK=1 (a TEST aid, never set in production): the recommender
-// works without a key and the "model" answers a fixed list, so the pages that
-// show its picks can be exercised on a device without spending anything.
+// AURORA_AI_MOCK=1 (a TEST aid, never set in production): the recommender works
+// without a key and the "model" answers a fixed list.
 const MOCK = process.env.AURORA_AI_MOCK === "1";
 const MOCK_ANSWER = JSON.stringify([
   { title: "Knives Out", year: 2019, type: "movie", why: "A whodunit with a wink — sharp, warm and very funny." },
@@ -89,21 +54,18 @@ const MOCK_ANSWER = JSON.stringify([
 const enabled = () => MOCK || !!config.OPENROUTER_KEY;
 
 // profile|mix|era|length|vibe -> {at, items}. The vibe is the asker's own words, so
-// the map is bounded (perf-server 2026-11-10): the 500 most recently used
-// answers, none older than a day.
+// the map is bounded: the 500 most recently used answers, none older than a day.
 const CACHE_MS = 24 * 60 * 60 * 1000;
 const cache = new (require("../lib/caches").BoundedMap)({ max: 500, ttlMs: CACHE_MS, name: "AI picks: answers" });
-// (per person since 2026-11-29: the answer is shaped by who asked)
+// (per person: the answer is shaped by who asked)
 const cacheKey = (vibe, mix, era, len, profileId = null) =>
   `${profileId || "-"}|${mix}|${era}|${len}|${vibe.trim().toLowerCase()}`;
 
 // ------------------------------------------------------------------ taste
-// Era. Each window is enforced twice: as an instruction, and afterwards as a
-// filter on the resolved release year — asking nicely is not the same as being
-// obeyed. The newest band is "last five years" rather than "this year" on
-// purpose: the model can only name what it was trained on, so a tighter window
-// returns titles that don't exist and get dropped at resolution, leaving the
-// viewer with a short list for no reason.
+// Era. Each window is enforced twice: as an instruction, and afterwards as a filter
+// on the resolved release year. The newest band is "last five years" and not "this
+// year" on purpose: the model can only name what it was trained on, so a tighter
+// window returns titles that don't exist.
 const NOW_YEAR = new Date().getFullYear();
 const ERAS = {
   any: { ask: "" },
@@ -123,24 +85,17 @@ const ERAS = {
   },
 };
 
-// Length. The search results we resolve against carry a year but no runtime or
-// season count, so there is nothing authoritative to filter on without a second
-// metadata lookup per title — several more seconds of waiting. Instead the model
-// is made to STATE the runtime and season count for every title it names, and we
-// filter on what it said.
-//
-// That works because the two failures are separable: asked for films under 100
-// minutes it will still offer Manchester by the Sea, but it labels it 137
-// minutes rather than lying about it. Declared numbers were accurate on every
-// title spot-checked, so filtering on them drops exactly the titles that break
-// the rule — and it happens before resolution, so the dropped ones cost nothing.
+// Length. The search results we resolve against carry no runtime or season count,
+// and a second lookup per title is several more seconds. Instead the model must
+// STATE both for every title it names, and we filter on that, before resolution. It
+// works because the two failures are separable: asked for films under 100 minutes it
+// still offers Manchester by the Sea, but labels it 137 minutes.
 const LENGTHS = {
   movie: {
     any: {},
-    // `hint`: said in the request only (the cached SYSTEM has `ask`). Without
-    // thinking the length rule was the one most often broken (measured on
-    // nufurora: Jojo Rabbit, Zootopia, Chef offered as "under 100 minutes"),
-    // because most films are simply longer than people remember.
+    // `hint`: said in the request only (the cached SYSTEM has `ask`). Without thinking
+    // the length rule is the one most often broken, because most films are longer than
+    // people remember.
     short: {
       ask: "Every film must run under 100 minutes.", maxMins: 100,
       hint: "Most comedies, family and animated films run 100-120 minutes, so most are ruled out: name only films you are sure run under 100.",
@@ -178,9 +133,9 @@ const eraOf = (id) => ERAS[id] || ERAS.any;
 const lengthOf = (kind, id) =>
   (LENGTHS[kind] && LENGTHS[kind][id]) || LENGTHS[kind].any;
 
-// Does a resolved title sit inside the requested era? Unknown years pass —
-// dropping a good match over missing metadata is the worse failure. One year of
-// grace at each edge because sources disagree on festival vs. wide release.
+// Does a resolved title sit inside the requested era? Unknown years pass: dropping a
+// good match over missing metadata is the worse failure. One year of grace at each
+// edge, because sources disagree on festival vs. wide release.
 const inEra = (year, era) => {
   if (!year) return true;
   if (era.min && year < era.min - 1) return false;
@@ -206,21 +161,19 @@ const inLength = (s, len) => {
 };
 
 // ---------------------------------------------------------------- the ask
-// The four steers the parallel calls get. None reaches for obscurity for its
-// own sake — an earlier version told the model to "range across decades and
-// mix well-known with lesser-known", and it dutifully returned lists that felt
-// dusty and random. Every tier has to clear a quality bar; they differ only in
-// how famous the answer is allowed to be. All four are spelled out in the
-// cached SYSTEM prompt; a request only names its letter. The merge keeps
-// A's picks first, then B's, C's, D's.
+// The four steers the parallel calls get. None reaches for obscurity for its own
+// sake (that gives lists that feel dusty and random): every tier has to clear a
+// quality bar, and they differ only in how famous the answer may be. All four are
+// spelled out in the cached SYSTEM prompt; a request only names its letter. The
+// merge keeps A's picks first, then B's, C's, D's.
 const FLAVOURS = ["A", "B", "C", "D"];
 
 const eraLine = (id) => `- "${id}": ${ERAS[id].ask}`;
 const lenLine = (kind, id) => `- "${id}" (${kind === "show" ? "series" : "films"}): ${LENGTHS[kind][id].ask}`;
 
-// The stable instructions. FROZEN: built once, the same bytes for every
-// search (a byte changed here is a cache miss for the whole house). Nothing
-// per-request, no clock beyond the year the module loaded in.
+// The stable instructions. FROZEN: built once, the same bytes for every search (a
+// byte changed here is a cache miss for the whole house). Nothing per-request, no
+// clock beyond the year the module loaded in.
 const SYSTEM = [
   "You recommend films and TV series for the people of one household, who watch on their own home media server. " +
     "Each request is a mood or a wish in the asker's own words — \"something cosy for a rainy Sunday\", " +
@@ -304,10 +257,9 @@ const PICKS_SCHEMA = {
         items: {
           type: "object",
           additionalProperties: false,
-          // In this ORDER: the reply is written in it. With no thinking,
-          // a title written first and its year after was a title chosen
-          // before the era was looked at (measured: "fresh" sci-fi from
-          // 2004-2019). Type and year first, then a title of that year.
+          // In this ORDER: the reply is written in it. With no thinking, a title written
+          // before its year is a title chosen before the era was looked at. Type and year
+          // first, then a title of that year.
           required: ["type", "year", "title", "mins", "seasons", "why"],
           properties: {
             type: { type: "string", enum: ["movie", "show"] },
@@ -323,9 +275,8 @@ const PICKS_SCHEMA = {
   },
 };
 
-// The person, in words (recs.tasteSummary -> text). The same summary gives
-// the same bytes: it is the second cached piece. null when there is nothing
-// to say (no profile, a brand-new one with no picks).
+// The person, in words (recs.tasteSummary -> text). The same summary gives the same
+// bytes: it is the second cached piece. null when there is nothing to say.
 const MAX_SEEN_LISTED = 250;
 const named = (t) => `${t.title}${t.year ? ` (${t.year})` : ""}`;
 const viewerBlock = (taste) => {
@@ -337,17 +288,15 @@ const viewerBlock = (taste) => {
   if (taste.themes && taste.themes.less && taste.themes.less.length) lines.push(`Leans away from: ${taste.themes.less.join(", ")}.`);
   if (taste.genres && taste.genres.length) lines.push(`Genres they watch most: ${taste.genres.join(", ")}.`);
   if (taste.picked && taste.picked.length) lines.push(`Genres they picked in their settings: ${taste.picked.join(", ")}.`);
-  // (what they have seen goes in the REQUEST, next to where the picks are
-  // written: at the end of this cached piece a model without thinking
-  // walked past it — Ted Lasso and Paddington 2 came back as "cosy")
+  // (what they have seen goes in the REQUEST, next to where the picks are written: at
+  // the end of this cached piece a model without thinking walks past it)
   if (!lines.length) return null;
   return ["THE VIEWER ASKING", ...lines].join("\n");
 };
 
-// The per-request part: never cached, so everything that varies lives here.
-// `mix` is 0..100: 0 = only films, 100 = only series. It shapes the prompt AND
-// is enforced again on the way out, because a model told "mostly films" will
-// still slip a series in.
+// The per-request part: never cached, so everything that varies lives here. `mix` is
+// 0..100: 0 = only films, 100 = only series. It shapes the prompt AND is enforced
+// again on the way out, because a model told "mostly films" still slips a series in.
 const requestFor = (vibe, mix, eraId, lenId, flavour, askFor, avoid = [], seen = []) => {
   const wantShows = Math.round((mix / 100) * askFor);
   const wantMovies = askFor - wantShows;
@@ -389,13 +338,11 @@ const deps = {
   personalise: (items, profileId, o) => require("./recs").personaliseSimilar(items, profileId, o),
 };
 
-// How each call is asked (lib/llm.js): no temperature (Haiku 5.5 rejects
-// one; the four flavours give the spread), NO thinking (naming titles for a
-// mood is recall, not reasoning: at effort "low" it still thought for up to
-// 4,000 tokens, 10-24 s, and five answers were cut off thinking), the strict
-// schema, the 1-hour cache, the fallback model, the timeout. max_tokens:
-// ~65 tokens a pick with room to spare — too low and the last object
-// arrives half-written (the parser salvages the whole ones).
+// How each call is asked (lib/llm.js): no temperature (Haiku 5.5 rejects one; the
+// four flavours give the spread) and NO thinking (naming titles for a mood is
+// recall, not reasoning: even effort "low" thinks for up to 4,000 tokens, 10-24 s,
+// and cuts answers off). max_tokens: ~65 tokens a pick with room to spare; too low
+// and the last object arrives half-written.
 const optionsFor = (askFor) => ({
   schema: PICKS_SCHEMA,
   effort: "none",
@@ -426,10 +373,10 @@ const callModel = async (req) => {
   return r.json || r.text || "";
 };
 
-// The reply -> suggestions. With the strict schema it arrives parsed
-// ({picks: [...]}, lib/llm.js); a fallback model, the mock or a reply that did
-// not parse arrive as text — models wrap JSON in prose or a ```json fence
-// however often you ask them not to, so pull out the first array and parse that.
+// The reply -> suggestions. With the strict schema it arrives parsed ({picks:
+// [...]}, lib/llm.js); a fallback model, the mock or a reply that did not parse
+// arrive as text, in prose or a ```json fence however often you ask them not to:
+// pull out the first array and parse that.
 const parseSuggestions = (reply) => {
   if (!reply) return [];
   if (typeof reply === "object") return clean(Array.isArray(reply) ? reply : Array.isArray(reply.picks) ? reply.picks : []);
@@ -464,18 +411,14 @@ const clean = (arr) => {
       title: x.title.trim().slice(0, 160),
       year: Number(x.year) || null,
       type: x.type === "show" || x.type === "series" || x.type === "tv" ? "show" : "movie",
-      // The model's own claim about its length, used to enforce the length chip
-      // before we spend a lookup on it. Never shown to anyone.
+      // The model's own claim about its length, for the length chip. Never shown to anyone.
       mins: Number(x.mins) || 0,
       seasons: Number(x.seasons) || 0,
-      // Collapse whitespace runs (models emit double spaces and stray newlines
-      // mid-sentence). \s, not s — an earlier version of this line ate the
-      // letter itself and turned "Police sitcom" into "Police itcom".
+      // Collapse whitespace runs: models emit double spaces and stray newlines mid-sentence.
       why: String(x.why || "")
         .replace(/\s+/g, " ")
-        // Now that it's told lengths are checked, it sometimes shows its working
-        // at the end of the reason — "(Note: 102 minutes)". That's bookkeeping
-        // aimed at us, not something the viewer needs on their card.
+        // Told that lengths are checked, it sometimes shows its working at the end of the
+        // reason, "(Note: 102 minutes)": not something the viewer needs on their card.
         .replace(/\s*\((?:note|runtime|approx)\b[^)]*\)\s*$/i, "")
         .replace(/\s*\(\s*\d+\s*(?:mins?|minutes?|h)\b[^)]*\)\s*$/i, "")
         .trim()
@@ -524,9 +467,8 @@ const resolveOne = async (s) => {
   const pool = s.type === "show" ? found.shows : found.movies;
   const hit = bestMatch(s, pool || []);
   if (!hit) return null;
-  // A local copy means instant playback, so prefer it as the SOURCE — but note
-  // this happens after selection, so owning a film never made it more likely to
-  // be chosen in the first place.
+  // A local copy means instant playback, so prefer it as the SOURCE. This happens
+  // after selection: owning a film never makes it more likely to be chosen.
   const local = hit.inLibrary ? deps.findById(hit.inLibrary) : null;
   return {
     ...(local
@@ -537,9 +479,8 @@ const resolveOne = async (s) => {
   };
 };
 
-// Resolve with a bounded amount of concurrency: sequential lookups would take
-// far too long, all at once hammers the metadata provider. Six measured ~3s for
-// 12 titles; there are now up to 28, so this went to ten to hold the same wait.
+// Bounded concurrency: sequential lookups take far too long, all at once hammers the
+// metadata provider. Ten hold ~28 titles to about 3 s.
 const RESOLVE_WORKERS = 10;
 const resolveAll = async (suggestions) => {
   const out = [];
@@ -556,11 +497,11 @@ const resolveAll = async (suggestions) => {
 };
 
 // ---------------------------------------------------------------- public
-// `fresh`: "Try again" — the day-long cache for this exact question is
-// skipped, so the viewer gets a different list (the per-IP budget still
-// applies), and the titles it showed last time are named as ones to avoid.
-// `profileId`: who is asking (routes/ai.js has checked they may be asked
-// about): their taste goes into the prompt, what they have seen is dropped.
+// `fresh`: "Try again": the day-long cache for this exact question is skipped (the
+// per-IP budget still applies), and the titles it showed last time are named as ones
+// to avoid.
+// `profileId`: who is asking (routes/ai.js has checked they may be asked about):
+// their taste goes into the prompt, what they have seen is dropped.
 const recommend = async (vibeRaw, mixRaw, eraRaw, lenRaw, { fresh = false, profileId = null } = {}) => {
   if (!enabled()) return { error: "The recommender isn't configured on this server." };
   // Must actually be a string: an array arrives as "a,b" once stringified, which
@@ -631,10 +572,9 @@ const recommend = async (vibeRaw, mixRaw, eraRaw, lenRaw, { fresh = false, profi
     if (before !== suggestions.length) console.log(`[ai] dropped ${before - suggestions.length} already-seen title(s) before lookup`);
   }
 
-  // Enforce the taste chips on what the model told us about each title, while
-  // it's still free to do so. The era pass runs again after resolution against
-  // the metadata provider's year, which is the authoritative one; this first
-  // pass just avoids paying for lookups we're going to throw away.
+  // Enforce the taste chips on what the model told us about each title, to avoid
+  // paying for lookups we're going to throw away. The era pass runs again after
+  // resolution against the metadata provider's year, the authoritative one.
   const era = eraOf(eraId);
   const len = lengthOf(kind, lenId);
   const beforeChips = suggestions.length;
@@ -682,9 +622,9 @@ const recommend = async (vibeRaw, mixRaw, eraRaw, lenRaw, { fresh = false, profi
   // of the later calls' deeper cuts.
   const order = new Map(suggestions.map((s, i) => [norm(s.title), i]));
   items.sort((a, b) => (order.get(norm(a.aiTitle)) ?? 999) - (order.get(norm(b.aiTitle)) ?? 999));
-  // …nudged by the person's fit, the way "More like this" is (recs: 70% the
-  // list's own order, 30% how well each title fits them; a title close to
-  // something they disliked goes to the back). Only with real evidence.
+  // …nudged by the person's fit, the way "More like this" is (recs: 70% the list's own
+  // order, 30% how well each title fits them; a title close to something they disliked
+  // goes to the back). Only with real evidence.
   if (profileId && taste && !taste.cold && items.length > 1) {
     try {
       const p = deps.personalise(items, profileId, { limit: items.length });

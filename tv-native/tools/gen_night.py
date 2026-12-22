@@ -103,9 +103,10 @@ foot = .70 * smooth((hv - .46) / .54)
 shade = 1 - (1 - side) * (1 - foot)
 save('aurora_hero_scrim.png', np.concatenate([np.broadcast_to(BG, (*shade.shape, 3)), dither(shade * 255)[..., None]], -1), 'RGBA', DRAWABLE)
 
-# ---- the shade a card's words and bar lie on, stretched over the card
+# ---- the shade a card's words and bar lie on, stretched over the card (dark enough where they stand that
+# a poster's own letters do not read through them)
 cy = (np.arange(256) + .5) / 256
-card = np.broadcast_to(dither(255 * .86 * smooth((cy - .42) / .50))[:, None], (256, 8)) * (cy > .42)[:, None]
+card = np.broadcast_to(dither(255 * .93 * smooth((cy - .42) / .45))[:, None], (256, 8)) * (cy > .42)[:, None]
 save('aurora_card_shade.png', np.concatenate([np.broadcast_to(BG, (256, 8, 3)), card[..., None]], -1), 'RGBA', DRAWABLE)
 
 # ---- the bare arc of an empty screen
@@ -116,10 +117,10 @@ off = np.abs(ay + .5 - (14 + ab * (2 * au - 1) ** 2)) / np.sqrt(1 + (4 * ab / aw
 ink = np.clip(1.6 - off, 0, 1) * .8 + .22 * np.exp(-(off / 7) ** 2)
 save('arc.png', np.concatenate([track(au), dither(255 * ink * smooth(au / .3) * smooth((1 - au) / .3))[..., None]], -1), 'RGBA')
 
-# ---- the shelves' left fade: a card slid past the edge melts instead of ending in a cut.
+# ---- the shelves' left fade: a card slid past the edge melts before the rail's icons (74 dp wide, solid to 44).
 # 64 x 64, not 64 x 1: the Mi TV drew one-pixel-high ramps as nothing at all.
 fx = np.broadcast_to(np.arange(64) / 63, (64, 64))
-save('row-fade.png', np.concatenate([np.broadcast_to(BG + [0, 3, 2], (64, 64, 3)), (255 * (1 - smooth(fx)))[..., None]], -1), 'RGBA')
+save('row-fade.png', np.concatenate([np.broadcast_to(BG + [0, 3, 2], (64, 64, 3)), (255 * (1 - smooth((fx - .6) / .4)))[..., None]], -1), 'RGBA')
 
 # ---- Wrapped: the edge of a planet with the light a year stands in (src/play/wrapped/Stage.tsx), at
 # twice its size. The planet is solid: what sets goes behind it.

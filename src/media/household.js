@@ -1,46 +1,19 @@
-// Recommendations between the people of the household (elia, 2026-10-27):
-// "people in the household can recommend stuff to one another, and it should
-// be easy to add to the list of the one who got the recommendation".
-//
-// One person (the sender) picks a film or a show and one or more people of
-// the same server, with an optional short note. The recipient finds it on
-// Home in "From people you know",
-// ranked by how many different people recommended the title, then by the
-// newest; one press adds it to their My List; "Not for me" takes it away.
-// The full list (and what you sent yourself) is the "Show all recommended"
-// page.
-//
-// THE RULES
-//   Who        any profile on this server but yourself. Not a profile the
-//              admin locked; not one that asked to be left out (Settings:
-//              "Recommendations from the household" off) — the sender sees
-//              it greyed, with why. A request still waiting for approval is
-//              not a profile yet.
-//   Kids       a kids profile only gets what it may see: the same age gate as
-//              everywhere (lib/kids.js; a title with no known rating is out).
-//              Refused at the send, and filtered again on the way out (the
-//              kids limit can be lowered later).
-//   Limits     at most PAIR_PER_HOUR new recommendations from one person to
-//              the same person in any rolling hour, and SENDER_PER_HOUR in all
-//              (a send to three people is three). Recommending a title again
-//              to someone who already has it from you is not a new one: it
-//              changes the note and counts nothing. The answer says how long
-//              to wait ("You can recommend more to Dana in 23 min").
-//   Mute       a recipient can mute one sender (or turn the whole thing off).
-//              A muted sender is not told: the send "goes", nothing arrives.
-//   Not for me hides the title from that person's row — from every sender,
-//              now and later (it said "not for me", not "not from you"). The
-//              sender is never told; they see "Seen" at most.
-//   Gone       a title the person has watched, is watching, has rated or has
-//              on My List leaves the row (it lives in Continue Watching / My
-//              List now). Kept for the sender's "Sent" list, which says what
-//              became of it: Sent → Seen → In their list → Watching → Watched.
-//   Prune      older than KEEP_DAYS (90) goes; so does anything from or to a
-//              profile that no longer exists. Daily, and on every write.
-//
-// The core below is pure: the store, the clock and every fact about the
-// household come in through `deps` (realDeps() at the foot wires the
-// server's own; the tests hand in fakes).
+// Recommendations between the people of the household. The sender picks a title and
+// one or more people, with an optional short note; the recipient finds it on Home in
+// "From people you know", ranked by how many people recommended it, then the newest.
+//   Who        any profile but yourself, not a locked one, nor one that turned
+//              recommendations off (shown greyed, with why)
+//   Kids       only what the kids profile may see (lib/kids.js): checked at the
+//              send, and again on the way out, as the limit can be lowered later
+//   Limits     PAIR_PER_HOUR to one person, SENDER_PER_HOUR in all; the same
+//              title again changes the note and counts nothing
+//   Mute       the sender is not told: the send "goes", nothing arrives
+//   Not for me hides the title from that row for good; the sender sees "Seen" at
+//              most
+//   Gone       watched, rated or on My List: it leaves the row, and stays in the
+//              sender's list: Sent → Seen → In their list → Watching → Watched
+// Pure: the store, the clock and every fact come in through `deps` (realDeps() at
+// the foot wires the server's own).
 "use strict";
 
 const PAIR_PER_HOUR = 4;
@@ -49,6 +22,7 @@ const HOUR_MS = 60 * 60 * 1000;
 const KEEP_DAYS = 90;
 const DAY_MS = 24 * HOUR_MS;
 const NOTE_MAX = 140;
+const LOVED_WAIT_MS = 20 * 1000;
 const ROW_MAX = 15;
 const PER_RECIPIENT_MAX = 300;
 const TOTAL_MAX = 5000;
@@ -79,10 +53,9 @@ const cleanNote = (v) => {
   return Array.from(one).slice(0, NOTE_MAX).join("");
 };
 
-// A title, as the store keeps it (the route has already looked a library id
-// up; here only the shape is enforced). The key is the IMDb id when there is
-// one — the same film from the library and from the catalogue is one title —
-// else the library id.
+// A title, as the store keeps it (only the shape is enforced here). The key is the
+// IMDb id when there is one, so the same film from the library and from the
+// catalogue is one title, else the library id.
 const keyOf = (t) => (t && IMDB_RE.test(String(t.imdbId || "")) ? t.imdbId : t && t.id ? `lib:${t.id}` : null);
 const cleanTitle = (t) => {
   if (!t || typeof t !== "object") return null;
@@ -181,13 +154,12 @@ const make = (deps) => {
 
   // ---------- the person picker ----------
   // Everyone the sender could pick, each with whether they can get it now:
-  //   ok        can get it
+  //   ok        can get it (also when they muted the sender: never shown)
   //   sent      has it from you already (sending again updates the note)
   //   seen      has watched it already
   //   kids      a kids profile, and the title is above its age (or unrated)
   //   off       is not taking recommendations
   //   limit     you've sent them (or everyone) enough this hour: `waitMin`
-  // A mute is never shown: a muted sender sees "ok".
   const peopleFor = (from, rawTitle) => {
     const title = cleanTitle(rawTitle);
     const out = [];
@@ -212,6 +184,27 @@ const make = (deps) => {
     }
     return out;
   };
+
+  // ---------- asking somebody in to watch together ----------
+  // The same two wishes hold: who takes nothing from the others is not asked, and
+  // nobody is asked into a film above their age. "muted": they never hear of it, and
+  // nobody says so.
+  const askState = (from, to, rawTitle) => {
+    const p = personOf(to);
+    if (!p || p.locked || to === from) return "unknown";
+    if (settingsOf(to).off) return "off";
+    const title = cleanTitle(rawTitle);
+    if (p.kids && (!title || ageOf(to, title) !== "ok")) return "kids";
+    return settingsOf(to).muted.includes(from) ? "muted" : "ok";
+  };
+  const askable = (from, rawTitle) => people().map((p) => {
+    const st = askState(from, p.id, rawTitle);
+    if (st === "unknown") return null;
+    return {
+      id: p.id, name: p.name, avatar: p.avatar || null, avatarImage: p.avatarImage || null, color: p.color || null, kids: !!p.kids,
+      state: st === "muted" ? "ok" : st, line: st === "off" ? "Not taking invitations" : st === "kids" ? `Not for ${p.name}'s age` : "",
+    };
+  }).filter(Boolean);
 
   // ---------- sending ----------
   // -> { sent: [{ to, name, updated }], refused: [{ to, name, reason, line, waitMin }], error? }
@@ -278,7 +271,7 @@ const make = (deps) => {
       prune();
       store.save();
       bump(...touched);
-      for (const to of touched) { try { deps.notify(to, { from: sender.name }); } catch {} }
+      for (const to of touched) { try { deps.notify(to, { from: sender.name, title, note }); } catch {} }
     }
     return { sent, refused };
   };
@@ -286,9 +279,9 @@ const make = (deps) => {
   // ---------- receiving ----------
   // The recipient's recommendations, one entry per TITLE:
   //   { key, title, from: [{ id, name, note, at }], count, at, unseen }
-  // ranked by how many people recommended it, then the newest. Hidden: what
-  // was dismissed, muted senders, senders that are gone, what the person has
-  // watched / is watching / has on their list, what a kids profile may not see.
+  // ranked by how many people recommended it, then the newest. Hidden: what was
+  // dismissed, muted senders, senders that are gone, what the person has watched / is
+  // watching / has on their list, what a kids profile may not see.
   const visible = (to) => {
     const me = personOf(to);
     if (!me || settingsOf(to).off) return [];
@@ -387,11 +380,42 @@ const make = (deps) => {
       if (!g) groups.set(r.key, (g = { key: r.key, title: r.title, to: [], at: 0 }));
       const st = r.muted ? {} : stateOf(r.to, r.title);
       const status = st.watched ? "watched" : st.watching ? "watching" : st.inList ? "added" : r.seenAt || r.dismissedAt ? "seen" : "sent";
-      g.to.push({ id: r.to, name: alive.get(r.to).name, status, at: r.at, note: r.note || "" });
+      g.to.push({ id: r.to, name: alive.get(r.to).name, status, at: r.at, note: r.note || "", ...(r.lovedAt ? { loved: true } : {}) });
       g.at = Math.max(g.at, r.updatedAt || r.at);
       g.title = r.title;
     }
     return [...groups.values()].sort((a, b) => b.at - a.at);
+  };
+
+  // ---------- they loved it ----------
+  // `keys`: every key the title goes by. Only a "loved it" is ever told, and only once
+  // it has stood for LOVED_WAIT_MS (a slip of the finger is taken back by then).
+  const loved = (to, keys, yes) => {
+    const from = new Set();
+    for (const r of data().recs) {
+      if (r.to !== to || r.muted || !keys.includes(r.key) || !!r.lovedAt === !!yes) continue;
+      if (yes) r.lovedAt = now();
+      else delete r.lovedAt;
+      from.add(r.from);
+    }
+    if (from.size) store.save();
+    if (yes) for (const id of from) deps.later(() => { if (lovedNews(id).length) deps.tellLoved(id); }, LOVED_WAIT_MS + 500);
+    return [...from];
+  };
+  const lovedNews = (from) => data().recs.filter((r) => r.from === from && r.lovedAt && !r.lovedTold && now() - r.lovedAt >= LOVED_WAIT_MS);
+  // One line per title, each said once.
+  const takeLoved = (from) => {
+    const alive = new Map(people().map((p) => [p.id, p]));
+    const groups = new Map();
+    for (const r of lovedNews(from)) {
+      r.lovedTold = true;
+      if (!alive.has(r.to)) continue;
+      const g = groups.get(r.key) || { key: r.key, title: r.title.title, who: [] };
+      g.who.push(alive.get(r.to).name);
+      groups.set(r.key, g);
+    }
+    if (groups.size) store.save();
+    return [...groups.values()].map((g) => ({ ...g, line: `${names(g.who)} loved ${g.title}` }));
   };
 
   // ---------- settings ----------
@@ -462,7 +486,8 @@ const make = (deps) => {
   };
 
   return {
-    peopleFor, send, forRecipient, forTitle, dismiss, markSeen, sentBy,
+    peopleFor, askState, askable, send, forRecipient, forTitle, dismiss, markSeen, sentBy,
+    loved, takeLoved, hasLoved: (from) => lovedNews(from).length > 0,
     settingsFor, setSettings, prune, daily, stamp,
     _internals: { data, wait, visible, rev: () => allRev },
   };
@@ -480,9 +505,9 @@ const realDeps = () => {
   const realtime = require("../realtime");
   const certOf = (item) => require("../routes/api")._internals.kidsCertOf(item);
 
-  // Everything a person has a relationship with, by title key, worked out
-  // once per profile per change (their own writes move signalsStamp; the
-  // library moving moves scanner.index.version).
+  // Everything a person has a relationship with, by title key, worked out once per
+  // profile per change (their own writes move signalsStamp; the library moving moves
+  // scanner.index.version).
   const memo = new Map(); // profileId -> { stamp, inList:Set, watching:Set, watched:Set }
   const factsOf = (pid) => {
     const st = `${profiles.signalsStamp(pid)}|${scanner.index.version}`;
@@ -531,6 +556,7 @@ const realDeps = () => {
     if (memo.size > 200) memo.delete(memo.keys().next().value);
     return rec;
   };
+  const ping = (id, type) => realtime.tellPerson(id, { type, profile: id });
   const keysOf = (title) => [title.key, title.imdbId, title.id ? `lib:${title.id}` : null].filter(Boolean);
 
   return {
@@ -564,14 +590,19 @@ const realDeps = () => {
       if (age == null) return "unrated";
       return age <= k.maxAge ? "ok" : "too-old";
     },
-    // A ping to the recipient's open apps: "something new arrived". It says
-    // nothing about what — the app asks for that on its own (gated) route.
-    notify: (to) => {
-      const p = profiles.list().find((x) => x.id === to);
-      for (const c of realtime.clientsOfProfile(p)) {
-        try { realtime.sendTo(c.id, { type: "household_recs", profile: to }); } catch {}
-      }
+    // A ping to a person's open apps: "something new arrived", never what: the app asks
+    // for that on its own (gated) route. Nobody there: the words on their phone, twice a
+    // day at the most.
+    notify: (to, { from, title, note }) => {
+      ping(to, "household_recs");
+      require("../lib/push").nudge(to, {
+        title: `${from} recommended ${title.title}`, body: note || "",
+        url: title.imdbId ? `/#/discover/${title.type === "show" ? "series" : "movie"}/${title.imdbId}` : `/#/${title.type}/${title.id}`,
+        tag: `rec-${title.key}`,
+      }, { kind: "rec", aDay: 2 });
     },
+    tellLoved: (from) => ping(from, "household_loved"),
+    later: (fn, ms) => setTimeout(fn, ms).unref(),
   };
 };
 
@@ -588,5 +619,6 @@ module.exports = {
   SENDER_PER_HOUR,
   NOTE_MAX,
   ROW_MAX,
+  LOVED_WAIT_MS,
   instance,
 };

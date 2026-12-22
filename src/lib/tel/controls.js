@@ -1,14 +1,12 @@
-// Which controls get used: counts per control, per screen, per app, per day.
-//
-// A client counts presses in memory and sends the totals when it is idle —
-// "detail.play was pressed twice on /movie/:id with the remote" — never one
-// event per press and never WHAT was played. The control ids come from one
-// fixed list (lib/tel/vocab.js CONTROLS); an id that is not on it is dropped.
+// Which controls get used: counts per control, per screen, per app, per day. A
+// client counts presses in memory and sends the totals when it is idle, never one
+// event per press and never WHAT was played. An id that is not on the fixed list
+// (lib/tel/vocab.js CONTROLS) is dropped.
 //
 // Kept: 30 days of per-day tallies. Per day and app:
 //   sessions            how many sessions sent anything
 //   c[control]          { n: presses, s: sessions that used it, by: { screen: n }, in: { input: n } }
-// Bounded by the vocabulary itself (a few hundred ids × a dozen screens).
+// Bounded by the vocabulary itself.
 "use strict";
 const fs = require("fs");
 const { CONTROLS, INPUTS, SCREEN_RE } = require("./vocab");
@@ -72,9 +70,9 @@ const prune = (now = Date.now()) => {
 };
 
 // ---------- reading ----------
-// The ranked list for one app over the last `span` days: every control with
-// its presses, the share of sessions that used it, where and how — and the
-// ones on the list that nobody used at all.
+// The ranked list for one app over the last `span` days: every control with its
+// presses, the share of sessions that used it, where and how, and the ones nobody
+// used at all.
 const rank = (app, span = KEEP_DAYS, now = Date.now()) => {
   const min = dayOf(now - span * DAY);
   let sessions = 0;
@@ -149,9 +147,8 @@ const schedule = () => {
   saveTimer = setTimeout(saveSoon, SAVE_EVERY_MS);
   saveTimer.unref?.();
 };
-// The timer's write goes off the loop (lib/jsonstore.js FileWriter: temp
-// file + rename, tried again while a scanner holds the file, one at a time);
-// saveNow — shutdown — writes at once, overtaking one under way.
+// The timer's write goes off the loop (lib/jsonstore.js FileWriter); saveNow, on
+// shutdown, writes at once, overtaking one under way.
 let writer = null;
 const writerFor = () => (writer && writer.file === file ? writer : (writer = new (require("../jsonstore").FileWriter)(file, { durable: false })));
 const saveSoon = () => {

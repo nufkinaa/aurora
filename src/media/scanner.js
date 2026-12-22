@@ -47,17 +47,16 @@ const index = {
   shows: [],
   // when the library folders were last looked at (every scan moves it)
   scannedAt: null,
-  // what the library HOLDS, as a number: moves only when a scan found
-  // something different. Everything that keeps work built from the library
-  // keys it on this, so a rescan that found nothing new rebuilds nothing.
+  // what the library HOLDS, as a number: moves only when a scan found something
+  // different. Everything that keeps work built from the library keys it on this.
   version: 0,
   changedAt: null, // when the version last moved
   enriched: false,
 };
 
-// An id is a pure function of (kind, path), and a scan asks for the same
-// ones every ten minutes: remembered, so a rescan hashes only what is new.
-// (Bounded: forgotten wholesale long before it could matter.)
+// An id is a pure function of (kind, path), and a scan asks for the same ones every
+// ten minutes: remembered, so a rescan hashes only what is new. Bounded: forgotten
+// wholesale.
 const idMemo = new Map();
 const ID_MEMO_MAX = 200000;
 const makeId = (kind, relPath) => {
@@ -71,11 +70,10 @@ const makeId = (kind, relPath) => {
   return id;
 };
 
-// path.relative() normalises both sides on every call: 40 ms of a rebuild on
-// a library of 1,800 files. A path made by path.join(root, …) begins with the
-// root itself, and what is relative to it is the rest — the same string.
-// Anything else (a root written with other separators, another drive, the
-// app folder) goes through path.relative as before, remembered.
+// path.relative() normalises both sides on every call: 40 ms of a rebuild for 1,800
+// files. A path made by path.join(root, …) begins with the root itself, so the rest
+// is what is relative to it; anything else (other separators, another drive) goes
+// through path.relative, remembered.
 const relMemo = new Map();
 const relTo = (from, to) => {
   if (to.length > from.length + 1 && to.startsWith(from) && to[from.length] === path.sep && !from.endsWith(path.sep)) {
@@ -111,6 +109,11 @@ const idForPath = (absPath) => byPath.get(absPath) || null;
 // (absolute paths, as the last scan saw them). Only movies with more than one.
 let siblingVideos = new Map();
 const otherVideosOf = (movieId) => siblingVideos.get(movieId) || [];
+// Those other files as playable items: movie id -> [what is the file's own], and a
+// copy's id -> its movie's. findById puts the two together, so a second version of a
+// film can be played like the first one.
+let filmCopies = new Map();
+let filmOfCopy = new Map();
 
 // (One collator for every comparison: a.localeCompare(b, undefined, options)
 // is defined as exactly this compare, minus setting the collator up per call.)
@@ -224,20 +227,12 @@ const seasonFromFolder = (relDir) => {
 
 // ---------- folder helpers ----------
 
-// One listing per folder per scan. A scan asked for the same folder again
-// and again: a film's folder three times (its videos, its cover, its
-// subtitles), a season's folder once per EPISODE (each episode lists the
-// folder to find its own subtitle files) and the show's folder once per
-// episode on top — 5,042 directory reads for 1,800 files where 1,382 folders
-// exist. While scan() runs, the first
-// listing of a folder is kept and handed out again; nobody changes the array
-// they are given. Outside a scan nothing is remembered.
-//
-// Since the server round of 2026-10-18 a scan does not read the disk at all
-// while it builds: media/scanwalk.js reads every listing and the size and
-// date of every video, extra and subtitle first (in a worker thread for the
-// ten-minute rescan, media/scanworker.js), and the build below takes them
-// from that snapshot. `building` is the snapshot being built from.
+// The build does not read the disk: media/scanwalk.js reads every listing, and the
+// size and date of every video, extra and subtitle, first (in a worker thread for
+// the ten-minute rescan, media/scanworker.js). `building` is the snapshot being
+// built from; its listings are handed out again and again (a season's folder is
+// asked for once per EPISODE), so nobody may change the array they are given.
+// Outside a build the disk is asked and nothing is remembered.
 let building = null; // { snap, lists: Map<dir, entries>, names: Map<dir, mediaNames> }
 const readDir = (dir) => {
   if (isDownRoot(dir)) return [];
@@ -264,9 +259,9 @@ const listDir = (dir) => {
   return hit;
 };
 
-// What a snapshot knows of a path: { size, mtimeMs }, null (its folder was
-// read and it is not there, or it could not be looked at), or undefined (the
-// walk did not look: ask the disk).
+// What a snapshot knows of a path: { size, mtimeMs }, null (its folder was read and
+// it is not there, or it could not be looked at), or undefined (the walk did not
+// look: ask the disk).
 const snapLookup = (snap) => (p) => {
   const f = snap.files[p];
   if (f) return { size: f[0], mtimeMs: f[1] };
@@ -306,7 +301,7 @@ const findCover = (dir) => {
   return any && hasExt(any.name, config.IMAGE_EXTENSIONS) ? any.name : null;
 };
 
-// ---------- external subtitles (same rules battle-tested in the old app) ----------
+// ---------- external subtitles ----------
 
 const subtitleBelongsTo = (subBase, videoBase) => {
   if (subBase === videoBase) return true;
@@ -326,10 +321,9 @@ const externalSubtitleLabel = (subFile, videoFile) => {
 
   const known = KNOWN_LANGUAGE_WORDS;
 
-  // "<video>.Hebrew 2.srt" — a numbered track of one language. Several
-  // alternatives per language are normal (a downloaded title keeps every track
-  // the stream offered), so the number has to survive into the label or they
-  // all read "Hebrew" in the player.
+  // "<video>.Hebrew 2.srt": a numbered track of one language. Several alternatives per
+  // language are normal (a downloaded title keeps every track the stream offered), so
+  // the number has to survive into the label.
   if (base.startsWith(videoBase)) {
     const suffix = base.slice(videoBase.length).replace(/^[ ._\-()[\]]+/, "");
     const m = suffix.match(/^([A-Za-z]{2,})[ ._-]*(\d{1,2})$/);
@@ -371,9 +365,9 @@ const mediaNames = (dir) => {
   return made;
 };
 
-// Find subtitle files for a video. Subs named after a different video in the
-// folder are excluded; a folder-wide fallback applies only to single-video
-// folders (movies). extraDirs contribute name-matched subs only.
+// Find subtitle files for a video. Subs named after a different video in the folder
+// are excluded; a folder-wide fallback applies only to single-video folders
+// (movies). extraDirs contribute name-matched subs only.
 const findSubtitleFiles = (dir, videoFile, extraDirs = []) => {
   const found = [];
   const seen = new Set();
@@ -399,9 +393,8 @@ const findSubtitleFiles = (dir, videoFile, extraDirs = []) => {
   return found;
 };
 
-// An embedded stream's name, language code and flags — media/subnames.js
-// (the file's tag, its title, its dispositions; for a stream the file left
-// untagged, the language read off its text by media/sublang.js).
+// An embedded stream's name, language code and flags (media/subnames.js); for a
+// stream the file left untagged, the language media/sublang.js read off its text.
 const embeddedSubtitleTrack = (stream, detected) => subnames.subtitleName(stream, detected, stream.index);
 
 // The language a sidecar's label names ("Hebrew 2" -> he), or null.
@@ -411,17 +404,14 @@ const labelLang = (label) => {
   return l ? l.code : null;
 };
 
-// Build the subtitle track list for a video (external + embedded-from-cache).
-// Two different tracks can arrive with the same name — a sidecar called
-// "English" next to an embedded stream whose language is also English. Both are
-// real and both should stay, but a menu with two identical entries is a coin
-// toss, so later collisions get numbered the way extra sidecars already are.
+// Two different tracks can arrive with the same name (a sidecar called "English"
+// beside an embedded English stream). Both stay, and later collisions get numbered,
+// or the menu has two identical entries.
 const uniqueLabels = (tracks) => subnames.uniqueLabels(tracks);
 
 // The name a sidecar takes when it is downloaded to a viewer's machine. Desktop
-// players only pick a sidecar up automatically when it sits beside the video
-// under the same base name, which a folder-wide sub ("2_English.srt", shared by
-// a single-video movie folder) does not — so those are renamed on the way out.
+// players only pick a sidecar up when it has the video's base name, which a
+// folder-wide sub ("2_English.srt") does not: those are renamed on the way out.
 const subtitleDownloadName = (videoAbs, subAbs) => {
   const videoFile = path.basename(videoAbs);
   const subFile = path.basename(subAbs);
@@ -438,11 +428,9 @@ const subtitleDownloadName = (videoAbs, subAbs) => {
   return `${videoBase}.${label}${path.extname(subFile)}`;
 };
 
-// videoId: the id the video was REGISTERED under — its own, or the id of the
-// file it replaced (media/idpins.js). The embedded tracks' and the sidecars'
-// download addresses carry it: with the path's own id instead, a replaced
-// file's addresses named an id the registry does not hold (/stream/embedded
-// answered 404 and Resync refused the track as "another video's").
+// videoId: the id the video was REGISTERED under, its own or that of the file it
+// replaced (media/idpins.js). The tracks' addresses carry it: the path's own id
+// would name one the registry does not hold.
 const buildSubtitleTracks = (videoAbs, videoRel, videoFile, dir, extraDirs, videoId = makeId("video", videoRel)) => {
   const tracks = [];
   const sidecarPaths = new Map(); // track -> its file
@@ -473,9 +461,9 @@ const buildSubtitleTracks = (videoAbs, videoRel, videoFile, dir, extraDirs, vide
     tracks.push({
       label,
       url: `/stream/subtitle/${subId}`,
-      // A sidecar is a real file, so it can be handed to a browser as-is. The
-      // embedded tracks below only exist as an ffmpeg extraction and carry no
-      // downloadUrl — that is how the client knows what it can offer.
+      // A sidecar is a real file, so it can be handed to a browser as-is. The embedded
+      // tracks below only exist as an ffmpeg extraction and carry no downloadUrl: that is
+      // how the client knows what it can offer.
       downloadUrl: `/stream/download/${videoId}/sub/${subId}`,
       ...(lang ? { lang } : {}),
       ...(sdh ? { sdh: true } : {}),
@@ -486,13 +474,11 @@ const buildSubtitleTracks = (videoAbs, videoRel, videoFile, dir, extraDirs, vide
     const timing = timingOfSidecar(subAbs);
     if (timing) tracks[tracks.length - 1].timing = timing;
   }
-  // A sidecar the background check could NOT line up with the video's own
-  // track (a different cut, a wrong file: media/sublang.js) goes after the
-  // ones it could, so the automatic pick — the first full track in the
-  // viewer's language (lang.js bestTrackIndex) — lands on one in time.
-  // Stable: everything else keeps its order (and its name).
-  // The translated Hebrew track (media/subai.js) goes after the sidecars
-  // people made, and before those that matched nothing.
+  // A sidecar the background check could NOT line up with the video's own track (a
+  // different cut, a wrong file: media/sublang.js) goes after the ones it could,
+  // because the automatic pick is the first full track in the viewer's language
+  // (lang.js bestTrackIndex). The translated Hebrew track (media/subai.js) goes
+  // between the two. Stable: everything else keeps its order.
   const rank = (t) => (sublang.syncVerdict(sidecarPaths.get(t)) === "unmatched" ? 2 : t.ai ? 1 : 0);
   tracks.sort((a, b) => rank(a) - rank(b));
 
@@ -521,9 +507,10 @@ const buildSubtitleTracks = (videoAbs, videoRel, videoFile, dir, extraDirs, vide
 
 // ---------- which track matches THIS release (the menu's ★) ----------
 // What is known about a track's timing against this file: from its audio
-// (media/subaudio.js — the Resync button or the background) or, for a
-// sidecar, from the file's own text track (media/sublang.js).
-//   -> { verdict: "in-time"|"moved"|"parts"|"unmatched"|"original", by, words, r? } | undefined
+// (media/subaudio.js) or, for a sidecar, from the file's own text track
+// (media/sublang.js).
+//   -> { verdict: "in-time"|"moved"|"parts"|"unmatched"|"original", by, words, r? }
+//      | undefined
 const timingOfSidecar = (subAbs) => {
   let t = null;
   try { t = subaudio.timingOf({ kind: "file", path: subAbs }); } catch {}
@@ -551,18 +538,13 @@ const trackRankOf = (t) => {
   return 0;
 };
 
-// How well a track is known to match THIS release, as it is SERVED (lower
-// is better; null: it may not have the star).
-//   0  a track inside the file, nothing found against it: it was made for
-//      this release (empty, broken or matching nothing loses that)
-//   1  in time as it is (a sidecar the audio or the video's own track found
-//      in time)
+// How well a track is known to match THIS release, as it is SERVED (lower is better).
+//   0  a track inside the file, nothing found against it
+//   1  in time as it is
 //   2  in time after one offset / frame-rate correction
 //   3  in time after a correction in parts (another cut, adapted)
-// A sidecar nothing has checked yet, one that matched nothing, and a track
-// served with the file's own timing after the audio found it off never get
-// it. (An embedded track the background found off is served as the file has
-// it — only a Resync moves it — so it is not "matching" until then.)
+//   null  no star: a sidecar nothing has checked, one that matched nothing, an
+//         embedded track the audio found off
 const matchClass = (t) => {
   const tm = t.timing;
   if (t.embedded) {
@@ -577,15 +559,12 @@ const matchClass = (t) => {
   return { "in-time": 1, moved: 2, parts: 3 }[tm.verdict] ?? null;
 };
 
-// ONE ★ per language, on the track that matches this release, only where
-// the evidence says so (matchClass): a track inside the file wins its
-// language unless something was found wrong with it; else the sidecar that
-// needed the least correction, the better match (r, after correction)
-// first. Only the language's best KIND of track competes — a forced / signs
-// track never wins the star for full subtitles (and a language that has only
-// those gets none). The players switch the ★ track on for the viewer's
-// language (lang.js bestTrackIndex) — after a pick by hand they leave it
-// alone.
+// ONE ★ per language, on the track that matches this release, only where the
+// evidence says so (matchClass): a track inside the file wins its language unless
+// something was found wrong with it; else the sidecar that needed the least
+// correction, the better match (r) first. Only the language's best KIND of track
+// competes: a forced / signs track never wins the star. The players switch the ★
+// track on for the viewer's language, unless one was picked by hand.
 const STAR_WHY = "Matches this release";
 const starBest = (tracks) => {
   const byLang = new Map();
@@ -615,9 +594,9 @@ const starBest = (tracks) => {
 };
 
 // Library files whose subtitles have not been checked against the audio yet
-// (media/subaudio.js background): every sidecar, and the embedded text
-// tracks in the household's languages (scored only, never moved without a
-// Resync). Files with a Hebrew sidecar first. -> jobs for subaudio.enqueue
+// (media/subaudio.js background): every sidecar, and the embedded text tracks in the
+// household's languages (scored only, never moved without a Resync). Files with a
+// Hebrew sidecar first. -> jobs for subaudio.enqueue
 const AUDIO_SCORE_LANGS = new Set(["he", "en", "ru"]);
 const audioSyncWork = () => {
   const jobs = [];
@@ -653,18 +632,44 @@ const audioSyncWork = () => {
 
 // ---------- scan ----------
 
-// A second download of a title already on disk is kept beside it as
-// "<name> (2).mkv", "(3)"… (media/downloads.js never writes over a file).
-// Such a copy sorts AFTER the files without that mark, so it never takes the
-// original's place: in a film's folder the first video is the film (its
-// library id, and everyone's progress, come from that file's path), and of
-// two files of one episode the original is listed first.
+// A second download of a title already on disk is kept beside it as "<name>
+// (2).mkv", "(3)"… Such a copy sorts AFTER the files without that mark, so it never
+// takes the original's place: in a film's folder the first video is the film, and
+// its library id and everyone's progress come from that file's path.
 const COPY_MARK = / \((\d{1,2})\)$/;
 const isCopyName = (fileName) => {
   const m = COPY_MARK.exec(path.basename(fileName, path.extname(fileName)));
   return !!m && Number(m[1]) >= 2;
 };
 const copyLastCompare = (a, b) => (isCopyName(a) ? 1 : 0) - (isCopyName(b) ? 1 : 0) || naturalCompare(a, b);
+
+// What belongs to one FILE of a film (the rest belongs to the film).
+const filmFile = (root, dir, videoFile) => {
+  const videoAbs = path.join(dir, videoFile);
+  const videoRel = relTo(root, videoAbs);
+  const id = register("video", videoAbs, videoRel);
+  const stat = statSafe(videoAbs);
+  const meta = metadata.getCached(videoAbs);
+  return {
+    id,
+    videoUrl: `/stream/video/${id}`,
+    hlsUrl: `/stream/hls/${id}/index.m3u8`,
+    transcodeBase: `/stream/transcode/${id}`,
+    downloadUrl: `/stream/download/${id}`,
+    // Container matters independently of codec: iOS hardware-decodes HEVC
+    // but cannot demux MKV at all — the client needs both to decide.
+    container: path.extname(videoFile).slice(1).toLowerCase(),
+    duration: meta ? meta.duration : 0,
+    width: meta ? meta.width : 0,
+    height: meta ? meta.height : 0,
+    video: (meta && meta.video) || null,
+    audio: (meta && meta.audioStreams && meta.audioStreams[0]) || null,
+    audioTracks: audioTracksOf(meta),
+    sizeBytes: stat ? stat.size : 0,
+    addedAt: stat ? stat.mtimeMs : 0,
+    subtitles: buildSubtitleTracks(videoAbs, videoRel, videoFile, dir, [], id),
+  };
+};
 
 const scanMovies = () => {
   const movies = [];
@@ -679,15 +684,17 @@ const scanMovies = () => {
         .sort(copyLastCompare);
       if (videos.length === 0) continue;
 
-      const videoFile = videos[0];
-      const videoAbs = path.join(dir, videoFile);
-      const videoRel = relTo(root, videoAbs);
-      const id = register("video", videoAbs, videoRel);
-      // A second video in a movie's folder (a 720p beside the 1080p, two
-      // releases) is not indexed — the first one is the film — but the admin
-      // is shown it as another copy (media/copies.js).
-      if (videos.length > 1) siblingVideos.set(id, videos.slice(1).map((v) => path.join(dir, v)));
-      const stat = statSafe(videoAbs);
+      const file = filmFile(root, dir, videos[0]);
+      const id = file.id;
+      // A second video in a movie's folder is no film of its own (the first one is the
+      // film), but a version of it that can be chosen (media/versions.js), and another
+      // copy for the admin (media/copies.js).
+      const others = videos.slice(1).map((v) => filmFile(root, dir, v));
+      if (others.length) {
+        siblingVideos.set(id, videos.slice(1).map((v) => path.join(dir, v)));
+        filmCopies.set(id, others);
+        for (const o of others) filmOfCopy.set(o.id, id);
+      }
       const cover = findCover(dir);
       const coverId = cover
         ? register(
@@ -696,7 +703,6 @@ const scanMovies = () => {
             relTo(root, path.join(dir, cover)),
           )
         : null;
-      const meta = metadata.getCached(videoAbs);
 
       const title = cleanTitle(entry.name);
       const web = online.get("movie", title);
@@ -706,9 +712,8 @@ const scanMovies = () => {
         type: "movie",
         title,
         year: extractYear(entry.name) || (web && web.year) || null,
-        // The year above is the folder's own when it has one; otherwise it is
-        // whatever the by-name metadata match said — a GUESS (and sometimes
-        // another film's). Marked, so identity.js doesn't key on it.
+        // The year above is the folder's own when it has one; otherwise it is whatever the
+        // by-name metadata match said, a GUESS. Marked, so identity.js doesn't key on it.
         ...(!extractYear(entry.name) && web && web.year ? { yearGuessed: true } : {}),
         cover: coverId
           ? `/img/${coverId}`
@@ -720,25 +725,9 @@ const scanMovies = () => {
         rating: (web && web.rating) || null,
         certificate: (web && web.certificate) || null,
         backdrop: `/img/still/${id}`,
-        videoUrl: `/stream/video/${id}`,
-        hlsUrl: `/stream/hls/${id}/index.m3u8`,
-        transcodeBase: `/stream/transcode/${id}`,
-        downloadUrl: `/stream/download/${id}`,
-        // Container matters independently of codec: iOS hardware-decodes HEVC
-        // but cannot demux MKV at all — the client needs both to decide.
-        container: path.extname(videoFile).slice(1).toLowerCase(),
-        duration: meta ? meta.duration : 0,
-        width: meta ? meta.width : 0,
-        height: meta ? meta.height : 0,
-        video: (meta && meta.video) || null,
-        audio:
-          meta && meta.audioStreams && meta.audioStreams[0]
-            ? meta.audioStreams[0]
-            : null,
-        audioTracks: audioTracksOf(meta),
-        sizeBytes: stat ? stat.size : 0,
-        addedAt: stat ? stat.mtimeMs : 0,
-        subtitles: buildSubtitleTracks(videoAbs, videoRel, videoFile, dir, [], id),
+        ...file,
+        // (their ids: a version added or gone is a change of the library)
+        ...(others.length ? { copies: others.map((o) => o.id) } : {}),
       });
     }
   }
@@ -860,9 +849,8 @@ const scanShows = () => {
         type: "show",
         title,
         year: extractYear(entry.name) || (web && web.year) || null,
-        // The year above is the folder's own when it has one; otherwise it is
-        // whatever the by-name metadata match said — a GUESS (and sometimes
-        // another film's). Marked, so identity.js doesn't key on it.
+        // The year above is the folder's own when it has one; otherwise it is whatever the
+        // by-name metadata match said, a GUESS. Marked, so identity.js doesn't key on it.
         ...(!extractYear(entry.name) && web && web.year ? { yearGuessed: true } : {}),
         cover: coverId
           ? `/img/${coverId}`
@@ -886,14 +874,10 @@ const scanShows = () => {
   return mergeDuplicateShows(shows);
 };
 
-// Fold folders that are the same series into one library entry.
-//
-// Downloads name their folders "<Title> (<Year>)" while a library built by hand
-// usually says just "<Title>", so one show could appear twice — seasons 1-4 in
-// one entry, the downloaded season 6 in another. This merges the INDEX only: no
-// file is moved and no episode id changes, so watch progress and watchlists
-// survive untouched (ids are derived from the file's path). The entry with the
-// most episodes keeps its id, since that's the one people have been opening.
+// Fold folders that are the same series into one library entry: downloads name
+// theirs "<Title> (<Year>)", a library built by hand usually just "<Title>". This
+// merges the INDEX only: no file is moved and no episode id changes, so watch
+// progress survives. The entry with the most episodes keeps its id.
 const mergeDuplicateShows = (shows) => {
   const key = (s) =>
     `${(s.title || "").toLowerCase().replace(/[^a-z0-9]+/g, "")}|${s.year || ""}`;
@@ -947,24 +931,16 @@ const mergeDuplicateShows = (shows) => {
 };
 
 // ---------- scan: walk, then build ----------
-//
-// scan(paths)  looks at the title folders of `paths` on THIS thread and builds: for a caller that
-//              needs the index to show a change right now (a download landed, a file was deleted).
-//              Without paths it walks the whole library here, which holds the server for a second
-//              at 10,000 files: only for the tests and as the way out when the worker fails.
-// scanAsync()  walks in a worker thread (media/scanworker.js) and builds when the walk is back: the
-//              ten-minute rescan, the admin's Rescan and the background passes. Concurrent calls
-//              share one run (and ask for one more after it when they came late).
-//
-// An UNCHANGED rescan keeps the index: when nothing the index is built from
-// moved — the walk's digest, the probe cache, the subtitle-language and
-// subtitle-timing stores, the online metadata — the build is skipped (a
-// scanAsync; at least once an hour it builds anyway); and a build whose
-// result is identical to the last one is thrown away. Either way the index
-// arrays and `index.version` stay the same, and everything keyed on the
-// version (identity stamps, the search index, title history, the kept
-// library answer…) keeps its work. `scannedAt` moves on every scan, as it
-// always did. "scanned" carries { changed }.
+// scan(paths)  looks at the title folders of `paths` on THIS thread and builds:
+//              for a caller that needs the index to show a change right now.
+//              Without paths it walks the whole library here (a second at
+//              10,000 files): for the tests, and when the worker fails.
+// scanAsync()  walks in a worker thread (media/scanworker.js), then builds.
+//              Concurrent calls share one run (and one more after it when they
+//              came late).
+// An UNCHANGED rescan keeps the index arrays and `index.version` (at least once an
+// hour it builds anyway, and throws an identical result away). `scannedAt` moves on
+// every scan. "scanned" carries { changed }.
 const FULL_WALK_EVERY = 6; // every sixth worker walk re-reads every file's date (scanwalk.js)
 const REBUILD_MS = 60 * 60 * 1000;
 let lastSnap = null;
@@ -977,10 +953,9 @@ const storeRevs = () => {
   try { s += `|${idpins.rev()}`; } catch {}
   return s;
 };
-// A library folder on a network drive that is not answering (lib/drives) is
-// not walked — a walk into a hung NFS mount never comes back — and what the
-// last walk saw there is kept: its titles stay listed (playing one says the
-// drive is not answering, at once), nothing is dropped as "deleted".
+// A library folder on a network drive that is not answering (lib/drives) is not
+// walked (a walk into a hung NFS mount never comes back), and what the last walk saw
+// there is kept: its titles stay listed, nothing is dropped as "deleted".
 const drivesLib = require("../lib/lazy")(require, "../lib/drives");
 const isDownRoot = (dir) => { try { return drivesLib().isDown(dir); } catch { return false; } };
 const upRoots = (list) => (list || []).filter((d) => !isDownRoot(d));
@@ -1005,20 +980,18 @@ const walkOpts = (skipUnchanged) => ({
   statExts: [...STAT_EXTS()],
   skipUnchanged,
 });
-// The build: the index from a snapshot, no filesystem call (statsnap: the
-// subtitle passes' dates come from it too). -> { movies, shows }
-// The id maps are built NEW and put in place only when the build finished:
-// a build that throws half-way (a store answering garbage, a bug) used to
-// leave the registry cleared and half filled while the index kept the last
-// good listing — every title past the failure listed tracks and files whose
-// ids resolved to nothing (a Resync of a listed subtitle answered "that
-// subtitle is not one of this title's"; its stream 404) until a later build
-// got through. Now a failed build changes nothing.
+// The build: the index from a snapshot, no filesystem call (statsnap: the subtitle
+// passes' dates come from it too). -> { movies, shows }
+// The id maps are built NEW and put in place only when the build finished: one that
+// throws half-way must not leave the registry half filled under the last good
+// listing, whose ids then resolve to nothing.
 const build = (snap) => {
-  const was = { registry, byPath, siblingVideos };
+  const was = { registry, byPath, siblingVideos, filmCopies, filmOfCopy };
   registry = new Map();
   byPath = new Map();
   siblingVideos = new Map();
+  filmCopies = new Map();
+  filmOfCopy = new Map();
   const lookup = snapLookup(snap);
   building = { snap, lists: new Map(), names: new Map(), lookup };
   try { pinsNow = idpins.active(lookup); } catch { pinsNow = null; }
@@ -1029,7 +1002,7 @@ const build = (snap) => {
       return { movies, shows };
     });
   } catch (e) {
-    ({ registry, byPath, siblingVideos } = was);
+    ({ registry, byPath, siblingVideos, filmCopies, filmOfCopy } = was);
     throw e;
   } finally {
     building = null;
@@ -1071,12 +1044,10 @@ const apply = (snap, { force = true } = {}) => {
 };
 const scanStats = { builds: 0, skipped: 0, async: 0, last: null, probesPruned: 0 };
 
-// The probe cache (metadata-cache.json) keeps an entry for every file ever
-// probed — a film deleted a year ago included. After a scan that changed
-// the library, entries for files inside a library folder that the library no
-// longer holds are dropped (never while a library folder cannot be read: an
-// unplugged drive is not a deleted film; files outside the library folders
-// are left alone).
+// The probe cache (metadata-cache.json) keeps an entry for every file ever probed.
+// After a scan that changed the library, entries for files inside a library folder
+// that the library does not hold are dropped, never while a library folder cannot be
+// read: an unplugged drive is not a deleted film.
 const pruneProbes = (snap) => {
   let libroots;
   try { libroots = require("../lib/libroots"); } catch { return 0; }
@@ -1134,8 +1105,8 @@ const scanAsync = ({ force = false, full = false } = {}) => {
         try {
           snap = keepDownRoots(await scanworkerLib().walk(walkOpts(!full)), downRoots());
         } catch (e) {
-          // the walk did not come back in time (a drive that stopped answering
-          // mid-walk): this round is given up, the index stays as it was
+          // the walk did not come back in time (a drive that stopped answering mid-walk): this
+          // round is given up, the index stays as it was
           if (!(e && e.timeout)) throw e;
           console.warn(`[scan] ${e.message} — the library keeps what it had; the drives are checked again`);
           break;
@@ -1155,12 +1126,11 @@ const scanAsync = ({ force = false, full = false } = {}) => {
 };
 
 // ---------- start-up: the last run's walk, at once ----------
-// The walk that built the index is kept on disk (data/cache/library-walk.json,
-// rewritten only when what is on disk changed — a cache: missing or damaged
-// is a first start). At start-up the index is built from it before the port
-// is listening — no folder is read, a restart serves the library it had at
-// once — and the first worker walk (server.js, after listen) brings it up to
-// date. With nothing saved, library requests wait for that walk (libraryReady).
+// The walk that built the index is kept on disk (data/cache/library-walk.json;
+// missing or damaged is a first start). At start-up the index is built from it
+// before the port is listening, and the first worker walk (server.js, after listen)
+// brings it up to date. With nothing saved, library requests wait for that walk
+// (libraryReady).
 const SAVED_V = 2;
 const savedFile = () => path.join(config.CACHE_DIR, "library-walk.json");
 let savedHash = null;
@@ -1226,9 +1196,9 @@ const boot = () => {
   }
 };
 
-// Express middleware: until the library has been read once, a request that
-// needs it waits for that (20 s at most). What does not need the library —
-// the health check, who-am-I, sign-in, the app shell — never waits.
+// Express middleware: until the library has been read once, a request that needs it
+// waits for that (20 s at most). The health check, who-am-I, sign-in and the app
+// shell never wait.
 const READY_WAIT_MS = 20 * 1000;
 const NEEDS_LIBRARY = /^\/(api|stream|img|offline|clipwave)\//; // (clipwave: routes/clipwave.js)
 const NEVER_WAITS = /^\/api\/(ping|me|server-info|usage)$|^\/api\/auth\//;
@@ -1240,24 +1210,24 @@ const libraryReady = (req, res, next) => {
   firstScan.then(go);
 };
 
-// A library file's { size, mtimeMs } as the last walk saw it, or null when
-// the walk did not date it (not a video / extra / subtitle, not in the library).
-// The folder names directly in a library root, as the last walk saw them
-// (null when the walk has not read it) — for a question that must not read
-// a network drive on the way (media/downloads.js: where does a show live?).
+// The folder names directly in a library root, as the last walk saw them (null when
+// the walk has not read it): for a question that must not read a network drive on
+// the way (media/downloads.js: where does a show live?).
 const rootFolders = (root) => {
   const list = lastSnap && lastSnap.dirs && lastSnap.dirs[root];
   return list ? list.filter((e) => e[1] === scanwalk.DIR && !String(e[0]).startsWith(".")).map((e) => e[0]) : null;
 };
+// A library file's { size, mtimeMs } as the last walk saw it, or null when the walk did not
+// date it (not a video / extra / subtitle, not in the library).
 const walkedStat = (absPath) => {
   const f = lastSnap && lastSnap.files[absPath];
   return f ? { size: f[0], mtimeMs: f[1] } : null;
 };
 
-// Run fn with the last walk's dates standing in for the disk (the background
-// work lists right after a scan: audioSyncWork etc. — see statsnap.js).
-// knownOnly: answer only for files the walk dated (anything else: the disk) —
-// for a request, where a file may have arrived since the walk.
+// Run fn with the last walk's dates standing in for the disk (the background work
+// lists right after a scan; statsnap.js). knownOnly: answer only for files the walk
+// dated (anything else: the disk), for a request, where a file may have arrived
+// since the walk.
 const withLastWalk = (fn, { knownOnly = false } = {}) => {
   if (!lastSnap) return fn();
   const snap = lastSnap;
@@ -1272,7 +1242,7 @@ const allVideoPaths = () => {
   const paths = [];
   for (const m of index.movies) {
     const entry = registry.get(m.id);
-    if (entry) paths.push(entry.path);
+    if (entry) paths.push(entry.path, ...otherVideosOf(m.id));
   }
   for (const s of index.shows) {
     for (const season of s.seasons) {
@@ -1295,11 +1265,10 @@ const enrich = () => {
 
   const step = () => {
     if (i >= paths.length) {
-      // "enriched" says what this pass found: how many files it probed, and
-      // whether this is the first pass to finish since the server started.
-      // A pass with neither changed nothing anybody is looking at — and one
-      // runs every ten minutes (server.js): listeners that make every device
-      // ask again (enrichedChanged below) must not do so for it.
+      // "enriched" says what this pass found: how many files it probed, and whether this
+      // is the first pass to finish since the server started. A pass runs every ten
+      // minutes: one with neither must not make every device ask again (enrichedChanged
+      // below).
       const finish = () => {
         enriching = false;
         const first = !index.enriched;
@@ -1318,7 +1287,7 @@ const enrich = () => {
       return;
     }
     const p = paths[i++];
-    // One file at a time, as before — but waited for, not blocked on
+    // One file at a time, waited for and not blocked on
     // (metadata.probeAsync): requests are answered while ffprobe runs.
     metadata
       .probeAsync(p)
@@ -1348,9 +1317,9 @@ const bitmapOnlyVideos = () => {
   return result;
 };
 
-// Subtitle tracks nothing names — embedded text streams with no language tag
-// or telling title, and sidecars whose file name says no language — that
-// media/sublang.js has not read yet. -> jobs for sublang.enqueue
+// Subtitle tracks nothing names (embedded text streams with no language tag or
+// telling title, sidecars whose file name says no language) that media/sublang.js
+// has not read yet. -> jobs for sublang.enqueue
 const unnamedSubtitleWork = () => {
   const jobs = [];
   const check = (item) => {
@@ -1374,10 +1343,10 @@ const unnamedSubtitleWork = () => {
   return jobs;
 };
 
-// Sidecars of videos that carry a text track of their own, not yet lined up
-// against it (media/sublang.js "sync" jobs: media/subsync.js align). The
-// reference is the file's own English track when it has one (not SDH, never
-// a forced one), else its first full text track.
+// Sidecars of videos that carry a text track of their own, not yet lined up against
+// it (media/sublang.js "sync" jobs: media/subsync.js align). The reference is the
+// file's own English track when it has one (not SDH, never a forced one), else its
+// first full text track.
 const subtitleSyncWork = () => {
   const jobs = [];
   const check = (item) => {
@@ -1410,16 +1379,11 @@ const enrichedChanged = (info) => !info || info.probed > 0 || !!info.first;
 
 const allItems = () => [...index.movies, ...index.shows];
 
-// id -> the film, the show, or the episode with its show. findById used to
-// walk the whole library for every id: every film, then every show and each
-// of its episodes — and an id that is not in the library at all (a streamed
-// title's `torrent|…` key, which is what most of a watch history is made of)
-// walked ALL of it before answering null. Home asks about every row of a
-// profile's history, so one Home request made about 3,000 of those walks over
-// 1,860 entries (575 ms of CPU a
-// request on a two-core box). The map is built on first use after a scan
-// and answers what the walk answered: the first match in the same order
-// (films, then each show followed by its own episodes).
+// id -> the film, the show, or the episode with its show. A map, not a walk of the
+// library: Home asks about every row of a history, thousands a request, and most of
+// them (a streamed title's `torrent|…` key) are not in the library at all. Built on
+// first use after a scan; the first match wins (films, then each show followed by
+// its own episodes).
 let lookup = null;
 let lookupOf = { movies: null, shows: null, nMovies: -1, nShows: -1 };
 const lookupMap = () => {
@@ -1443,19 +1407,27 @@ const lookupMap = () => {
   return map;
 };
 
+// The film copies a movie has besides its own file: [{ id, height, … }].
+const filmCopiesOf = (movieId) => filmCopies.get(movieId) || [];
+
 const findById = (id) => {
   const hit = lookupMap().get(id);
-  if (!hit) return null;
+  if (!hit) {
+    // another version of a film: the film, with this file in it
+    const film = filmOfCopy.has(id) ? lookupMap().get(filmOfCopy.get(id)) : null;
+    const file = film && filmCopiesOf(film.item.id).find((f) => f.id === id);
+    return file ? { ...film.item, ...file, copyOf: film.item.id } : null;
+  }
   if (hit.item) return hit.item;
-  // an episode: a fresh object every time, as before (callers add to it)
+  // an episode: a fresh object every time (callers add to it)
   const s = hit.show;
   return { ...hit.ep, showId: s.id, showTitle: s.title, cover: s.cover };
 };
 
 const resolve = (id) => registry.get(id) || null;
 
-// The id a library video's path has of its own — what its addresses carried
-// before a pin (media/idpins.js) gave the file the title's old id. -> id | null
+// The id a library video's path has of its own: what its addresses carried before a
+// pin (media/idpins.js) gave the file the title's old id. -> id | null
 const ownIdOf = (videoAbs) => {
   if (!videoAbs) return null;
   const libroots = require("../lib/libroots");
@@ -1465,10 +1437,8 @@ const ownIdOf = (videoAbs) => {
   return null;
 };
 
-// A library video's subtitle FILES as the disk has them now — by the very
-// rules the listing is built with (findSubtitleFiles: named after the video,
-// a single-video folder's own subtitles, the show folder's name-matched ones
-// for an episode in a season folder) — each with the id its address carries.
+// A library video's subtitle FILES as the disk has them now, by the rules the
+// listing is built with (findSubtitleFiles), each with the id its address carries.
 // For a question about ONE title that must not depend on the last build
 // (routes/subtitles.js: is this track this title's?). -> [{ id, path }]
 const subtitleFilesOf = (videoAbs) => {
@@ -1512,6 +1482,7 @@ module.exports = {
   ownIdOf,
   idForPath,
   otherVideosOf,
+  filmCopiesOf,
   findById,
   allItems,
   bitmapOnlyVideos,

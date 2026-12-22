@@ -1,34 +1,22 @@
-// FRANCHISES — the curated list: one JSON file per franchise in ./list (not ./data: .gitignore keeps every data/ folder out of git).
-//
-// TMDB collections (media/franchises/tmdb.js) cover most film series, but
-// they split the big shared universes (the MCU is a dozen TMDB collections and
-// a pile of single films), they know nothing of the TV series that sit between
-// the films, and a server without a TMDB key (this household's) has none of
-// them at all. So the big ones are written down here, by hand, with their
-// viewing orders, and every entry is checked against the catalogue:
-//   tools/franchises/snapshot.js asks Cinemeta for every id and writes
-//   test/fixtures/franchise-meta.json; test/franchises-data.test.js holds the
-//   list to it (the id is that title, the TMDB id and year are right, nothing
-//   twice, every order a full and consistent ordering).
+// FRANCHISES, the curated list: one JSON file per franchise in ./list (not ./data:
+// .gitignore keeps every data/ folder out of git). TMDB collections split the big
+// shared universes and know nothing of the TV series between the films, so the big
+// ones are written down here. tools/franchises/snapshot.js asks Cinemeta for every
+// id and writes test/fixtures/franchise-meta.json, which a test holds the list to.
 //
 // A FILE (list/<id>.json):
 //   id          the file's name, [a-z0-9-]
 //   name        "Marvel Cinematic Universe"
-//   the         true → "Part of the Marvel Cinematic Universe" (false: "Part of Star Wars")
-//   priority    a title in two franchises shows the higher one (MCU over Spider-Man)
+//   the         true → "Part of the Marvel Cinematic Universe"
+//   priority    a title in two franchises shows the higher one
 //   entries     IN RELEASE ORDER: { imdbId, tmdbId, type: "movie"|"series", title, year,
 //               date: "YYYY-MM-DD" (first release), optional?: true, note?: "…" }
-//               optional = may be skipped (a series between the films, a spin-off):
-//               it is listed on the franchise page, never counted ("12 of 34") and
-//               never offered by the end card or Home's next film
-//   story       (optional) every entry's imdbId in STORY / timeline order
-//   tmdbCollections  the TMDB collection ids this franchise already covers, so a
-//               film of one is shown under the curated franchise, not twice
+//               optional = may be skipped: listed on the franchise page, never
+//               counted ("12 of 34") and never offered as the next one
+//   story       (optional) every entry's imdbId in STORY order
+//   tmdbCollections  the TMDB collection ids this franchise already covers
 //   sources     where the entries and the orders were checked (URLs / names)
 //   notes       (optional) how the orders were decided
-//
-// Read once, at the first ask; the files ship with the server and change only
-// with a release.
 "use strict";
 const fs = require("fs");
 const path = require("path");
@@ -58,9 +46,9 @@ const readAll = (dir = DATA_DIR) => {
   return out;
 };
 
-// → [problem, …] ([] = all good). `fixture` (imdbId → { type, name, year,
-// released, tmdbId }) is the catalogue snapshot; without one only the list's
-// own shape and orders are checked.
+// → [problem, …] ([] = all good). `fixture` (imdbId → { type, name, year, released,
+// tmdbId }) is the catalogue snapshot; without one only the list's own shape and
+// orders are checked.
 const validate = (list, fixture = null) => {
   const problems = [];
   const say = (fr, msg) => problems.push(`${(fr && (fr.id || fr._file)) || "?"}: ${msg}`);
@@ -157,9 +145,9 @@ const build = (list) => {
   return { byId, byTitle, byTmdbCollection, all: [...byId.values()] };
 };
 
-// The household's own additions and corrections: data/franchises/<id>.json on
-// the server, the same shape (a file with a shipped franchise's id replaces
-// it). Read with the shipped list; a broken local file is left out and said.
+// The household's own additions and corrections: data/franchises/<id>.json, the same
+// shape (a file with a shipped franchise's id replaces it). A broken local file is
+// left out and said.
 const localDir = () => path.join(require("../../config").DATA_DIR, "franchises");
 const merge = (shipped, local) => {
   if (!local.length) return shipped;
@@ -180,10 +168,9 @@ const withLocal = () => {
   return merge(shipped, local);
 };
 
-// readAll's twin for warm(): the same files, the same order, the same
-// reading of each — with the file reads off the event loop, ONE AT A TIME:
-// libuv's thread pool (4 threads by default) also serves every static file
-// and picture, and 165 reads queued at once would hold those up.
+// readAll's twin for warm(), with the file reads off the event loop, ONE AT A TIME:
+// libuv's thread pool (4 threads by default) also serves every static file and
+// picture, and 165 reads queued at once would hold those up.
 const readAllAsync = async (dir = DATA_DIR) => {
   let files = [];
   try {
@@ -213,11 +200,9 @@ let cache = null;
 const catalogue = () => cache || (cache = build(withLocal()));
 const _reset = (list = null) => { cache = list ? build(list) : null; warming = null; };
 
-// Read the list ahead, after the server listens (server.js), with the reads
-// off the event loop: the first catalogue() — the first Home after a start —
-// read the 165 files synchronously, 3.3 s of the event loop on a busy
-// Windows box (perf-server 2026-11-10). Same files, same result: whichever of
-// this and a first catalogue() finishes first is the cache.
+// Read the list ahead, after the server listens (server.js): read synchronously by
+// the first Home after a start it took 3.3 s of the event loop on a busy Windows
+// box. Whichever of this and a first catalogue() finishes first is the cache.
 let warming = null;
 const warm = () =>
   warming ||

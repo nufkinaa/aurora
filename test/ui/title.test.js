@@ -1,383 +1,319 @@
-// Title pages: a film's Play / Resume states, a show's episode list and the
-// states of its episode cards, X-Ray with no network, Follow.
+// A title's page: what a person does on it, and what must stay true after.
+// (How it looks is not tested here.)
 const assert = require("node:assert/strict");
-const { suite, waitForScreen, IDS, PHONE } = require("./helpers");
-const { action, hasAction, pressAction } = require("./title-actions"); // (some actions are behind More on a wide screen)
+const fs = require("fs");
+const path = require("path");
+const { suite, DESKTOP, PHONE } = require("./helpers");
+const { SimTV } = require("./support/sim-tv");
 
 const ui = suite();
-
-const primary = ".detail-actions > .btn-primary";
-const playing = (page) =>
-  page.waitForFunction(() => { const v = document.querySelector(".player video"); return v && !v.paused && v.currentTime > 0.3; }, null, { timeout: 20000 });
-
-ui.test("a film nobody has started offers Play, and Play opens the player", async ({ page, goto, signIn, freshProfile, lib }) => {
-  await signIn(await freshProfile());
-  await goto(`#/movie/${lib.film1.id}`);
-  assert.equal(await page.textContent(".detail-title"), "Test Film One");
-  assert.match(await page.textContent(".detail-meta"), /2020/);
-  assert.equal((await page.textContent(primary)).trim(), "Play");
-  assert.equal(await page.locator('[data-ui="detail.restart"]').count(), 0);
-  assert.match(await page.textContent(".detail-server"), /On disk/);
-
-  await page.click(primary);
-  await page.waitForFunction((id) => location.hash === `#/play/${id}`, lib.film1.id);
-  await playing(page);
-});
-
-ui.test("a film left part-way offers Resume at that time, and Start over really starts over", async ({ page, goto, signIn, freshProfile, api, lib }) => {
-  const me = await freshProfile();
-  await api.setProgress(me, lib.film1.id, 30, 60);
-  await signIn(me);
-  await goto(`#/movie/${lib.film1.id}`);
-  assert.equal((await page.textContent(primary)).trim(), "Resume 0:30");
-  assert.equal((await action(page, '[data-ui="detail.restart"]').textContent()).trim(), "Start over");
-  await pressAction(page, '[data-ui="detail.restart"]');
-  await page.waitForFunction((id) => location.hash === `#/play/${id}?restart=1`, lib.film1.id);
-  await playing(page);
-  const at = await page.evaluate(() => document.querySelector(".player video").currentTime);
-  assert.ok(at < 8, `"Start over" began at ${at}s, not at the top`);
-});
-
-ui.test("a finished film is marked watched, and the mark can be taken off", async ({ page, goto, signIn, freshProfile, api, lib }) => {
-  const me = await freshProfile();
-  await api.setProgress(me, lib.film1.id, 59, 60);
-  await signIn(me);
-  await goto(`#/movie/${lib.film1.id}`);
-  assert.equal((await page.textContent(primary)).trim(), "Play", "a finished film plays from the top, it does not resume");
-  const mark = '[data-ui="detail.watched"]';
-  await hasAction(page, mark);
-  assert.equal(await action(page, mark).getAttribute("title"), "Mark unwatched");
-  assert.equal(await action(page, mark).getAttribute("aria-label"), "Mark unwatched", "its name is what a press does");
-  await pressAction(page, mark);
-  // (the page repaints its actions: wait for the new button, not the old node)
-  await page.waitForFunction(() => { const b = document.querySelector('.detail-actions [data-ui="detail.watched"]'); return !!b && b.title === "Mark watched" && b.getAttribute("aria-label") === "Mark watched"; });
-  const progress = (await api.state(me)).progress[lib.film1.id];
-  assert.ok(!progress || !progress.finished, "the server still has it as watched");
-});
-
-ui.test("a show lists its season's episodes, and an episode opens in the player", async ({ page, goto, signIn, freshProfile, lib }) => {
-  await signIn(await freshProfile());
-  await goto(`#/show/${lib.show.id}`, { selector: "#app .screen .episode-list .episode" });
-  assert.equal(await page.textContent(".detail-title"), "Test Show");
-  assert.match(await page.textContent(".detail-meta"), /1 season/);
-  const rows = await page.evaluate(() => [...document.querySelectorAll(".episode-list .episode")].map((e) => ({
-    ep: e.dataset.ep,
-    name: e.querySelector(".episode-name").textContent,
-    owned: e.classList.contains("owned"),
-    cc: [...e.querySelectorAll(".badge")].some((b) => b.textContent === "CC"),
-    watched: [...e.querySelectorAll(".badge")].some((b) => b.textContent === "Watched"),
-  })));
-  assert.deepEqual(rows, [
-    // (the three are on disk; "owned" is the card's own class for that)
-    { ep: "1x1", name: "Episode 1", owned: true, cc: true, watched: false },
-    { ep: "1x2", name: "Episode 2", owned: true, cc: true, watched: false },
-    { ep: "1x3", name: "Episode 3", owned: true, cc: true, watched: false },
-  ]);
-  assert.equal((await page.textContent(primary)).trim(), "Play");
-
-  // the hero's Play starts the first episode
-  await page.click(primary);
-  await page.waitForFunction((id) => location.hash === `#/play/${id}`, lib.e1.id);
-  await playing(page);
-  assert.match(await page.textContent(".player-subtitle"), /S1 E1/);
-});
-
-ui.test("the card of a downloaded 1080p episode plays it", async ({ page, goto, signIn, freshProfile, lib }) => {
-  await signIn(await freshProfile());
-  await goto(`#/show/${lib.show.id}`, { selector: "#app .screen .episode-list .episode" });
-  await hasAction(page, ".btn-xray"); // the page has settled (the show's id is in)
-  await page.click('.episode-list .episode[data-ep="1x3"]');
-  await page.waitForFunction((id) => location.hash === `#/play/${id}`, lib.e3.id);
-  await playing(page);
-  assert.match(await page.textContent(".player-subtitle"), /S1 E3/);
-});
-
-// PRESSING AN EPISODE YOU DO NOT HOLD (owner, 2026-10-10): the best source
-// starts downloading at once, as on the TV, AND that episode's sources open
-// below — in place: the page does not scroll and nothing takes the focus from
-// the card that was pressed. Everything the page asks about the catalogue,
-// the sources and the download is answered here: no real download is started.
-const CAT = "tt7654321";
-const HASH_FIRST = "a".repeat(40);
-const HASH_BEST = "b".repeat(40);
-const catalogueShow = async (page, posted) => {
-  const episodes = Array.from({ length: 18 }, (_, i) => ({ season: 1, episode: i + 1, title: `Catalogue ${i + 1}`, released: "2020-01-01T00:00:00.000Z" }));
-  // (the page asks for a series' metadata as "show", as every other asker
-  // does; the server answers "series" and "show" alike)
-  await page.route(`**/api/discover/meta/*/${CAT}`, (route) =>
-    route.fulfill({ json: { type: "show", imdbId: CAT, title: "Catalogue Show", year: 2020, genres: [], cast: [], trailers: [], seasons: [{ number: 1, episodes }] } }));
-  await page.route(/\/api\/torrents\/sources\?/, (route) =>
-    route.fulfill({ json: { imdbId: CAT, streams: [
-      { infoHash: HASH_FIRST, fileIdx: 0, name: "Catalogue.Show.S01.720p", title: "Catalogue.Show.S01.720p", quality: "720p", sizeBytes: 7e8, sizeString: "700 MB", seeders: 40, provider: "test" },
-      { infoHash: HASH_BEST, fileIdx: 0, name: "Catalogue.Show.S01.1080p", title: "Catalogue.Show.S01.1080p", quality: "1080p", sizeBytes: 2e9, sizeString: "2.0 GB", seeders: 25, provider: "test", recommended: true },
-      { infoHash: "c".repeat(40), fileIdx: 0, name: "Catalogue.Show.S01.480p", title: "Catalogue.Show.S01.480p", quality: "480p", sizeBytes: 3e8, sizeString: "300 MB", seeders: 9, provider: "test" },
-    ] } }));
-  await page.route(/\/api\/downloads(\?|$)/, (route) => {
-    const req = route.request();
-    if (req.method() !== "POST") return route.fulfill({ json: [] });
-    const body = req.postDataJSON();
-    posted.push(body);
-    return route.fulfill({ json: { job: { id: `job${posted.length}`, status: "downloading", phase: "downloading", progress: 0.12, infoHash: body.infoHash, fileIdx: body.fileIdx, imdbId: body.imdbId, season: body.season, episode: body.episode, title: body.title, label: body.label, mine: true } } });
-  });
+const play = (page) => page.locator('[data-ui="detail.play"]');
+const tools = (page) => page.locator(".title-page .tool");
+const row = (page, key) => page.locator(`[data-ep="${key}"]`);
+const more = async (page, line) => {
+  await page.locator('[data-ui="detail.more"]').click();
+  await page.getByRole("menuitem", { name: line }).or(page.getByRole("menuitemcheckbox", { name: line })).click();
 };
+const at = (page) => page.evaluate(() => location.hash);
+// Something this private server cannot do (it has no way out): answered here.
+const answer = (page, url, body) => page.route(url, (r) => r.fulfill({ json: typeof body === "function" ? body(r) : body }));
+const until = async (fn) => { for (let i = 0; i < 100; i++) { if (await fn()) return; await new Promise((r) => setTimeout(r, 100)); } throw new Error("it never came"); };
+const say = (page, message) => page.evaluate(async (m) => (await import("/js/ws.js")).emit(m), message);
 
-ui.test("pressing an episode you do not hold saves the best source and opens its sources in place — no scroll, no focus change, no second job", async ({ page, goto, signIn, freshProfile }) => {
-  await signIn(await freshProfile());
-  const posted = [];
-  await catalogueShow(page, posted);
-  await goto(`#/discover/series/${CAT}`, { selector: '#app .screen .episode-list .episode[data-ep="1x12"]' });
-  const card = page.locator('.episode-list .episode[data-ep="1x12"]');
-  assert.ok(!(await card.evaluate((c) => c.classList.contains("owned"))), "the episode is on disk — this test needs one that is not");
-
-  // somewhere down the page, the way a person would be when they press it
-  await card.evaluate((c) => c.scrollIntoView({ block: "center" }));
-  await card.focus();
-  const before = await page.evaluate(() => ({ y: Math.round(window.scrollY), ep: document.activeElement && document.activeElement.dataset.ep }));
-  assert.ok(before.y > 0, "the page did not scroll at all: the test would prove nothing about the scroll position");
-  assert.equal(before.ep, "1x12");
-
-  await page.keyboard.press("Enter");
-
-  // (a) a download of the BEST source is requested — the one marked recommended, not the first listed
-  await page.waitForFunction(() => document.querySelector('.episode-list .episode[data-ep="1x12"]')?.classList.contains("dl"));
-  assert.equal(posted.length, 1);
-  assert.equal(posted[0].infoHash, HASH_BEST);
-  assert.deepEqual([posted[0].type, posted[0].imdbId, posted[0].season, posted[0].episode], ["show", CAT, 1, 12]);
-
-  // (b) that episode's sources are on the page, below
-  await page.waitForFunction(() => /Sources · S1 E12/.test(document.querySelector("#app .screen").innerText));
-  assert.ok((await page.locator(".sources-section .src-list > *").count()) >= 3, "the sources list is not in the DOM");
-  assert.ok(await page.locator(".sources-section").isVisible());
-
-  // …and the viewer has not been moved
-  const after = await page.evaluate(() => ({ y: Math.round(window.scrollY), ep: document.activeElement && document.activeElement.dataset.ep }));
-  assert.equal(after.y, before.y, "the page scrolled");
-  assert.equal(after.ep, "1x12", "the focus left the card that was pressed");
-  assert.equal(await page.evaluate(() => location.hash), `#/discover/series/${CAT}`);
-
-  // pressed again while it is on its way: no second job, the sources stay
-  await page.keyboard.press("Enter");
-  await page.locator('.toast:has-text("its sources are below")').first().waitFor();
-  assert.equal(posted.length, 1, "a second download was requested for the same episode");
-  assert.ok((await page.locator(".sources-section .src-list > *").count()) >= 3);
-  const again = await page.evaluate(() => Math.round(window.scrollY));
-  assert.equal(again, before.y, "the second press scrolled the page");
-});
-
-ui.test("an episode with no sources starts nothing and says so where the sources would be", async ({ page, goto, signIn, freshProfile }) => {
-  await signIn(await freshProfile());
-  const posted = [];
-  await catalogueShow(page, posted);
-  await page.route(/\/api\/torrents\/sources\?/, (route) => route.fulfill({ json: { imdbId: CAT, streams: [] } }));
-  await goto(`#/discover/series/${CAT}`, { selector: '#app .screen .episode-list .episode[data-ep="1x2"]' });
-  await page.click('.episode-list .episode[data-ep="1x2"]');
-  await page.waitForFunction(() => /No sources found/.test(document.querySelector("#app .screen").innerText));
-  assert.equal(posted.length, 0);
-  assert.ok(!(await page.locator('.episode-list .episode[data-ep="1x2"]').evaluate((c) => c.classList.contains("dl"))));
-});
-
-ui.test("episode cards show watched, in-progress and up-next; the hero continues where you are", async ({ page, goto, signIn, freshProfile, api, lib }) => {
-  const me = await freshProfile();
-  await api.setProgress(me, lib.e1.id, 44, 45); // finished
-  await api.setProgress(me, lib.e2.id, 15, 45); // a third of the way in
-  await signIn(me);
-  await goto(`#/show/${lib.show.id}`, { selector: "#app .screen .episode-list .episode" });
-
-  const row = (n) => page.locator(`.episode-wrap:has(.episode[data-ep="1x${n}"])`);
-  await row(1).locator('.badge:text-is("Watched")').waitFor();
-  assert.equal(await row(1).locator('.ep-action[aria-label="Mark unwatched"]').count(), 1);
-  assert.equal(await row(1).locator(".episode-bar").count(), 0, "a watched episode shows no progress bar");
-
-  const width = await row(2).locator(".episode-bar > div").evaluate((d) => parseFloat(d.style.width));
-  assert.ok(width > 25 && width < 42, `episode 2's bar is ${width}% wide, expected about a third`);
-  assert.equal(await row(2).locator(".ep-up-next").count(), 1, "the episode you are on is tagged UP NEXT");
-  assert.equal(await row(3).locator(".badge:text-is('Watched')").count(), 0);
-
-  assert.match((await page.textContent(primary)).trim(), /^Continue S1 E2 · 0:15$/);
-});
-
-ui.test("Mark watched on an episode sticks: the card, the server, and after a reload", async ({ page, goto, signIn, freshProfile, api, lib }) => {
+ui.test("a film: Play opens it; left part-way it says Resume; More starts it over", async ({ page, goto, signIn, freshProfile, api, lib }) => {
   const me = await freshProfile();
   await signIn(me);
-  await goto(`#/show/${lib.show.id}`, { selector: "#app .screen .episode-list .episode" });
-  const row3 = page.locator('.episode-wrap:has(.episode[data-ep="1x3"])');
-  await row3.locator('.ep-action[aria-label="Mark watched"]').click();
-  await row3.locator('.badge:text-is("Watched")').waitFor();
-  await row3.locator('.ep-action[aria-label="Mark unwatched"]').waitFor();
-  const p = (await api.state(me)).progress[lib.e3.id];
-  assert.ok(p && p.finished, "the server does not have episode 3 as watched");
-
-  await page.reload();
-  await waitForScreen(page, { selector: "#app .screen .episode-list .episode" });
-  await page.locator('.episode-wrap:has(.episode[data-ep="1x3"]) .badge:text-is("Watched")').waitFor();
-
-  await page.locator('.episode-wrap:has(.episode[data-ep="1x3"]) .ep-action[aria-label="Mark unwatched"]').click();
-  await page.locator('.episode-wrap:has(.episode[data-ep="1x3"]) .ep-action[aria-label="Mark watched"]').waitFor();
+  await goto(`#/movie/${lib.film1.id}`);
+  assert.match(await play(page).textContent(), /^Play$/);
+  await play(page).click();
+  await page.waitForFunction((id) => location.hash === `#/play/${id}`, lib.film1.id);
+  await api.setProgress(me, lib.film1.id, 40, lib.film1.duration);
+  await goto("#/");
+  await goto(`#/movie/${lib.film1.id}`);
+  await page.waitForFunction(() => /Resume/.test(document.querySelector('[data-ui="detail.play"]')?.textContent || ""));
+  await more(page, "Start from the beginning");
+  await page.waitForFunction(() => /restart=1/.test(location.hash));
 });
 
-for (const [what, hash, sub] of [
-  ["a film", (lib) => `#/movie/${lib.film1.id}`, null],
-  ["a show", (lib) => `#/show/${lib.show.id}`, "the whole series"],
-]) {
-  ui.test(`X-Ray on ${what} opens with nothing known (no network) and closes again`, async ({ page, goto, signIn, freshProfile, lib }) => {
-    await signIn(await freshProfile());
-    await goto(hash(lib));
-    const btn = action(page, ".btn-xray");
-    await hasAction(page, ".btn-xray"); // it appears once the title's IMDb id is known
-    assert.equal(await btn.getAttribute("aria-pressed"), "false");
+ui.test("Mark as watched, from More, is kept on the server; Undo brings the place back", async ({ page, goto, signIn, freshProfile, api, lib }) => {
+  const me = await freshProfile();
+  await api.setProgress(me, lib.film1.id, 40, lib.film1.duration);
+  await signIn(me);
+  await goto(`#/movie/${lib.film1.id}`);
+  await more(page, "Mark as watched");
+  await page.getByText("Watch again").waitFor();
+  assert.equal((await api.state(me)).progress[lib.film1.id].finished, true);
+  await page.locator(".toast").getByText("Undo").click();
+  await page.getByText("Resume").waitFor();
+  const p = (await api.state(me)).progress[lib.film1.id];
+  assert.equal(p.finished, false);
+  assert.equal(Math.round(p.position), 40);
+});
 
-    await pressAction(page, ".btn-xray");
-    const panel = page.locator(".xray-panel");
-    await panel.waitFor();
-    assert.equal(await btn.getAttribute("aria-pressed"), "true");
-    // The lookup has nowhere to go. The panel has to settle on its "nothing
-    // known" line: not a spinner that never ends, not an exception.
-    await panel.locator(".xr-empty").waitFor();
-    assert.equal(await panel.locator(".xr-loading").count(), 0);
-    if (sub) assert.equal(await panel.locator(".xr-sub").textContent(), sub);
-
-    await panel.locator(".xr-close").click();
-    await panel.waitFor({ state: "detached" });
-    assert.equal(await btn.getAttribute("aria-pressed"), "false");
-
-    // and the Back key closes it too, without leaving the page
-    await pressAction(page, ".btn-xray");
-    await panel.waitFor();
-    await page.keyboard.press("Escape");
-    await panel.waitFor({ state: "detached" });
-    assert.equal(await page.evaluate(() => location.hash), hash(lib));
-    assert.equal(await page.locator("#app .screen.xray-on").count(), 0);
-  });
-}
-
-ui.test("Follow is offered on a show, toggles, and persists on the profile", async ({ page, goto, signIn, freshProfile, api, lib }) => {
+ui.test("a show opens at your episode; one press plays it; Watched up to here ticks all before it and folds them", async ({ page, goto, signIn, freshProfile, api, lib }) => {
   const me = await freshProfile();
   await signIn(me);
   await goto(`#/show/${lib.show.id}`);
-  const follow = action(page, ".btn-follow");
-  await hasAction(page, ".btn-follow");
-  assert.equal((await follow.textContent()).trim(), "Follow");
-  assert.equal(await follow.getAttribute("aria-pressed"), "false");
-
-  await pressAction(page, ".btn-follow");
-  await page.waitForFunction(() => document.querySelector(".btn-follow").getAttribute("aria-pressed") === "true");
-  assert.equal((await follow.textContent()).trim(), "Following");
-  await page.waitForFunction(() => /Following Test Show/.test(document.getElementById("toasts").innerText));
-  assert.deepEqual((await api.profile(me.id)).follows, [IDS.show]);
-
-  await page.reload();
-  await waitForScreen(page);
-  await page.waitForFunction(() => { const b = document.querySelector(".btn-follow"); return b && b.getAttribute("aria-pressed") === "true"; });
-
-  await pressAction(page, ".btn-follow");
-  await page.waitForFunction(() => document.querySelector(".btn-follow").getAttribute("aria-pressed") === "false");
-  assert.deepEqual((await api.profile(me.id)).follows, []);
+  await row(page, "1x2").locator('[data-ui="detail.episode.wish"]').click();
+  await page.getByRole("menuitem", { name: "Watched up to here" }).click();
+  await page.locator(".ep-fold").waitFor();
+  await page.waitForFunction(() => /S1 E3/.test(document.querySelector('[data-ui="detail.play"]')?.textContent || ""));
+  const seen = (await api.state(me)).progress;
+  for (const e of [lib.e1, lib.e2]) assert.equal(seen[e.id].finished, true, `episode ${e.episode}`);
+  assert.ok(!(seen[lib.e3.id] || {}).finished, "the one after it is not touched");
+  await page.locator(".toast").getByText("Undo").click();
+  await page.locator(".ep-fold").waitFor({ state: "detached" });
+  await api.setProgress(me, lib.e2.id, 11, lib.e2.duration);
+  await goto("#/");
+  await goto(`#/show/${lib.show.id}`);
+  await page.waitForFunction(() => /S1 E2/.test(document.querySelector('[data-ui="detail.play"]')?.textContent || ""));
+  await row(page, "1x3").locator(".ep-go").click();
+  await page.waitForFunction((id) => location.hash === `#/play/${id}`, lib.e3.id);
 });
 
-ui.test("a rating given on the title page is kept", async ({ page, goto, signIn, freshProfile, api, lib }) => {
-  const me = await freshProfile();
-  await signIn(me);
-  await goto(`#/movie/${lib.film2.id}`);
-  await page.click('.star-rating .star[aria-label="4 stars"]');
-  await page.waitForFunction(() => document.querySelectorAll(".star-rating .star.on").length === 4);
-  // (the stars light at the press; the save is on its way behind the page's
-  // other requests — read the server until it has landed)
-  let ratings = {};
-  for (let i = 0; i < 100 && !Object.keys(ratings).length; i++) {
-    ({ ratings } = await api.state(me));
-    if (!Object.keys(ratings).length) await new Promise((r) => setTimeout(r, 100));
+ui.test("an address that names an episode opens there, and Play means that one", { viewport: PHONE }, async ({ page, goto, signIn, freshProfile, lib }) => {
+  await signIn(await freshProfile());
+  await goto(`#/show/${lib.show.id}?s=1&e=3`);
+  await page.waitForFunction(() => /S1 E3/.test(document.querySelector('[data-ui="detail.play"]')?.textContent || ""));
+  await page.waitForFunction(() => { const r = document.querySelector('[data-ep="1x3"]')?.getBoundingClientRect(); return r && r.top >= 0 && r.bottom <= innerHeight; });
+  await play(page).evaluate((b) => b.click());
+  await page.waitForFunction((id) => location.hash === `#/play/${id}`, lib.e3.id);
+});
+
+ui.test("Play pressed on a list goes on here, on the very episode it named, once; one nobody knows only opens the page", async ({ page, goto, signIn, freshProfile, lib }) => {
+  const asked = [];
+  await page.route(/\/api\/(downloads|torrents\/sources)(\?|$)/, (r) => { if (r.request().method() === "POST" || /sources/.test(r.request().url())) asked.push(r.request().url()); return r.continue(); });
+  await signIn(await freshProfile());
+  await goto(`#/show/${lib.show.id}?s=1&e=3&save=1`, { selector: "#app .player" });
+  assert.equal(await at(page), `#/play/${lib.e3.id}`);
+  await page.goBack();
+  await play(page).waitFor();
+  await page.waitForTimeout(1200);
+  assert.match(await at(page), /^#\/show\//, "Back does not press it again");
+  await goto(`#/show/${lib.show.id}?s=7&e=9&save=1`);
+  await play(page).waitFor();
+  await page.waitForTimeout(1200);
+  assert.match(await at(page), /^#\/show\//, "never another one in its place");
+  assert.deepEqual(asked, []);
+});
+
+ui.test("an address can open the versions of a title", async ({ page, goto, signIn, freshProfile, lib }) => {
+  await signIn(await freshProfile());
+  await goto(`#/movie/${lib.film1.id}?versions=1`);
+  await page.getByRole("dialog", { name: "Versions" }).waitFor();
+  await page.goBack();
+  await page.getByRole("dialog", { name: "Versions" }).waitFor({ state: "detached" });
+  assert.match(await at(page), /versions=1/, "Back closed the list, not the page");
+});
+
+ui.test("the version you choose is the one that plays, there and after a reload", async ({ page, srv, goto, signIn, freshProfile, api }) => {
+  const name = "Test Film Three (2022)";
+  const dir = path.join(srv.library.movies, name);
+  fs.mkdirSync(dir, { recursive: true });
+  for (const n of ["", " (2)", " (3)"]) fs.copyFileSync(path.join(srv.extras, "movies", name, `${name}.mp4`), path.join(dir, `${name}${n}.mp4`));
+  await api.rescan();
+  let film = null;
+  for (let i = 0; i < 60 && !((film && film.versions) || []).length; i++) {
+    const found = (await api.library()).movies.find((m) => m.title === "Test Film Three");
+    film = found && await api.item(found.id);
+    if (!((film && film.versions) || []).length) await new Promise((r) => setTimeout(r, 250));
   }
-  assert.deepEqual(Object.values(ratings), [4]);
-  await page.reload();
-  await waitForScreen(page);
-  await page.waitForFunction(() => document.querySelectorAll(".star-rating .star.on").length === 4);
-});
-
-// ---------- the actions ----------
-ui.test("a film left part-way: Resume leads; More holds the rest as a menu — the arrows walk it, Escape gives the focus back, a press outside closes it", async ({ page, goto, signIn, freshProfile, api, lib }) => {
-  const me = await freshProfile();
-  await api.setProgress(me, lib.film1.id, 30, 60);
-  await signIn(me);
-  await goto(`#/movie/${lib.film1.id}`);
-  const strip = page.locator("#app .detail-actions").last();
-  await strip.locator('[data-ui="detail.play"]').waitFor();
-  assert.equal((await strip.locator('[data-ui="detail.play"]').innerText()).trim(), "Resume 0:30");
-  const more = strip.locator('[data-ui="detail.more"]');
-  const focused = () => page.evaluate(() => document.activeElement && document.activeElement.getAttribute("data-ui"));
-  await more.focus();
-  await page.keyboard.press("Enter");
-  const menu = page.locator('[role="menu"]');
-  await menu.waitFor();
-  const lines = await menu.locator('[role="menuitem"]').evaluateAll((n) => n.map((b) => b.getAttribute("data-ui")));
-  for (const id of ["detail.sources", "detail.recommend", "detail.xray", "detail.watched"]) assert.ok(lines.includes(id), `More has no ${id}: ${lines}`);
-  assert.equal(await focused(), lines[0]);
-  await page.keyboard.press("ArrowDown");
-  assert.equal(await focused(), lines[1]);
-  await page.keyboard.press("End");
-  assert.equal(await focused(), lines[lines.length - 1]);
+  assert.equal(film.versions.length, 3);
+  await signIn(await freshProfile());
+  await goto(`#/movie/${film.id}`);
+  await more(page, "Versions");
+  const here = page.locator(".version[role=radio]");
+  await here.nth(2).click();
+  await page.waitForFunction(() => document.querySelectorAll(".version[role=radio]")[2]?.getAttribute("aria-checked") === "true");
   await page.keyboard.press("Escape");
-  await menu.waitFor({ state: "detached" });
-  assert.equal(await focused(), "detail.more");
-  assert.ok(page.url().endsWith(`#/movie/${lib.film1.id}`), "Escape left the page");
-  await more.click();
-  await menu.waitFor();
-  await page.locator(".detail-title").click();
-  await menu.waitFor({ state: "detached" });
-  // …and a line does what it says
-  await more.click();
-  await menu.locator('[data-ui="detail.watched"]').click();
-  await strip.locator('[data-ui="detail.watched"][title="Mark unwatched"]').waitFor({ state: "attached" });
+  await play(page).click();
+  await page.waitForFunction((id) => location.hash === `#/play/${id}`, film.versions[2].id);
+  await goto("#/");
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await goto(`#/movie/${film.id}`);
+  await play(page).click();
+  await page.waitForFunction((id) => location.hash === `#/play/${id}`, film.versions[2].id);
 });
 
-const src = (c, o = {}) => ({
-  infoHash: c.repeat(40), fileIdx: 0, filename: "Any.Film.2026.1080p.mkv", release: "Any.Film.2026.1080p.WEB-DL", provider: "test", quality: "1080p", qualityLabel: "1080p",
-  tags: [], formats: [], cam: false, prerelease: null, hardsub: false, badge: null, warning: null, dubbed: false, seeders: 40, sizeString: "2 GB", sizeBytes: 2e9, languages: ["EN"], pack: false, ...o,
-});
-const FILM = "tt7700009";
-// a film from the catalogue with these sources; the instance has no way out,
-// so the answers are written here
-const catalogueFilm = async (page, streams, best = null) => {
-  await page.route(`**/api/discover/meta/movie/${FILM}`, (r) => r.fulfill({ json: { imdbId: FILM, type: "movie", title: "Any Film", year: 2026, synopsis: "", genres: [], cast: [], trailers: [] } }));
-  await page.route(/\/api\/torrents\/sources\?/, (r) => r.fulfill({ json: { imdbId: FILM, streams, best } }));
+const META = { type: "movie", imdbId: "tt7777001", title: "Somewhere Else", year: 2020, synopsis: "A film that is not here.", genres: ["Drama"], runtime: "100 min", rating: 7.2, trailers: [] };
+const FILE = { infoHash: "a".repeat(40), fileIdx: 0, quality: "1080p", sizeBytes: 2e9, seeders: 50, recommended: true, release: "Somewhere.Else.2020.1080p", languages: ["EN"] };
+const notHere = async (page) => {
+  await answer(page, "**/api/discover/meta/movie/tt7777001*", META);
+  await answer(page, /\/api\/torrents\/sources/, { streams: [FILE, { ...FILE, infoHash: "b".repeat(40), recommended: false, quality: "2160p", sizeBytes: 2e10 }], release: { state: "good" } });
+  const asked = [];
+  await page.route(/\/api\/downloads$/, (r) => {
+    if (r.request().method() !== "POST") return r.continue();
+    const b = r.request().postDataJSON();
+    asked.push(b);
+    return r.fulfill({ json: { job: { id: "job1", status: "downloading", phase: "finding", progress: 0, mine: true, ...b } } });
+  });
+  return asked;
 };
 
-ui.test("a film that is not here yet: Save & watch starts the ★ Best, says what happens next, and the button becomes its progress with Cancel beside it", async ({ page, goto, signIn, freshProfile }) => {
+ui.test("not here yet: Play fetches the best one, says how long, and starts it by itself when it is in", { allow: [/downloads\/job1\/seen/] }, async ({ page, goto, signIn, freshProfile, lib }) => {
+  const asked = await notHere(page);
   await signIn(await freshProfile());
-  const best = src("b", { recommended: true });
-  await catalogueFilm(page, [src("a"), best], best);
-  let asked = null;
-  await page.route(/\/api\/downloads(\?|$)/, (route) => {
-    if (route.request().method() !== "POST") return route.fulfill({ json: [] });
-    asked = route.request().postDataJSON();
-    return route.fulfill({ json: { job: { id: "abcabcabcabc", status: "downloading", phase: "downloading", progress: 0.43, infoHash: asked.infoHash, fileIdx: 0, imdbId: asked.imdbId, title: asked.title, type: "movie", mine: true } } });
+  await goto("#/discover/movie/tt7777001");
+  await play(page).click();
+  await page.locator(".title-page.waiting").waitFor();
+  assert.deepEqual(asked.map((b) => b.infoHash), [FILE.infoHash]);
+  const job = { id: "job1", imdbId: "tt7777001", type: "movie", title: META.title, mine: true, status: "downloading", phase: "downloading" };
+  await say(page, { type: "download_update", job: { ...job, progress: 0.5, etaSec: 110 } });
+  await page.getByText("Ready in about 2 minutes").waitFor();
+  // it lands: the film is in the library now, under this title
+  await page.route(/\/api\/library(\?|$)/, async (r) => { const res = await r.fetch(); const j = await res.json(); j.movies.push({ ...lib.film1, imdbId: "tt7777001" }); await r.fulfill({ response: res, json: j }); });
+  await say(page, { type: "download_update", job: { ...job, status: "done", progress: 1, libraryId: lib.film1.id } });
+  await page.waitForFunction((id) => location.hash === `#/play/${id}`, lib.film1.id);
+});
+
+ui.test("not here yet: Keep browsing leaves, and nothing starts by itself behind you", async ({ page, goto, signIn, freshProfile, lib }) => {
+  await notHere(page);
+  await signIn(await freshProfile());
+  await goto("#/discover/movie/tt7777001");
+  await play(page).click();
+  await page.getByRole("button", { name: "Keep browsing" }).click();
+  await page.waitForFunction(() => location.hash === "#/" || location.hash === "");
+  await say(page, { type: "download_update", job: { id: "job1", imdbId: "tt7777001", type: "movie", title: META.title, mine: true, status: "done", progress: 1, libraryId: lib.film1.id } });
+  await page.getByText(/is ready/).first().waitFor();
+  assert.ok(!/play/.test(await at(page)));
+});
+
+for (const [name, viewport] of [["computer", DESKTOP], ["phone", PHONE]]) {
+  ui.test(`${name}: the button and the five tools are there at once and never move or change order, however late the rest comes`, { viewport }, async ({ page, goto, signIn, freshProfile, lib }) => {
+    let let_ = null;
+    const gate = new Promise((r) => { let_ = r; });
+    await page.route("**/api/item/**", async (r) => { await gate; await r.continue(); });
+    await signIn(await freshProfile());
+    await goto(`#/movie/${lib.film1.id}`);
+    const look = () => tools(page).evaluateAll((all) => all.map((b) => { const r = b.getBoundingClientRect(); return [b.dataset.ui, Math.round(r.top)]; }));
+    await tools(page).first().waitFor();
+    const before = await look();
+    assert.deepEqual(before.map((b) => b[0]).filter((i) => i !== "detail.offline"), ["detail.mylist", "detail.rate", "detail.recommend", "detail.more"]);
+    let_();
+    await play(page).waitFor();
+    await page.waitForTimeout(900);
+    const after = await look();
+    assert.deepEqual(after.map((b) => b[0]), before.map((b) => b[0]));
+    after.forEach((b, i) => assert.ok(Math.abs(b[1] - before[i][1]) <= 6, `${b[0]} moved from ${before[i][1]} to ${b[1]}`));
   });
-  await goto(`#/discover/movie/${FILM}`, { selector: '#app [data-ui="detail.save"]' });
-  await page.locator(".sources-section .src-card").first().waitFor({ state: "attached" });
-  await page.locator('#app [data-ui="detail.save"]').click();
-  await page.getByRole("dialog").getByRole("button", { name: /can't wait/ }).click();
-  await page.locator('.detail-actions [data-ui="detail.download.cancel"]').waitFor();
-  assert.match(await page.locator('#app [data-ui="detail.save"]').innerText(), /Downloading · 43%/);
-  assert.equal(asked.infoHash, best.infoHash);
+}
+
+ui.test("Rate: three words, kept; pressed again it is taken back; an old star rating shows as the nearest word", async ({ page, goto, signIn, freshProfile, api, lib }) => {
+  const me = await freshProfile();
+  await api.post(`/api/profiles/${me.id}/rating`, { itemId: lib.film2.imdbId || lib.film2.id, stars: 3 }, await api.as(me));
+  await signIn(me);
+  await goto(`#/movie/${lib.film2.id}`);
+  const rate = page.locator('[data-ui="detail.rate"]').first();
+  await page.waitForFunction(() => document.querySelector('.tool[data-ui="detail.rate"]')?.textContent === "It was good");
+  await rate.click();
+  await page.getByRole("menuitemcheckbox", { name: "Loved it" }).or(page.getByRole("menuitem", { name: "Loved it" })).click();
+  await page.waitForFunction(() => document.querySelector('.tool[data-ui="detail.rate"]')?.textContent === "Loved it");
+  await page.waitForTimeout(300);
+  assert.deepEqual(Object.values((await api.state(me)).ratings), [5]);
+  await rate.click();
+  await page.locator(".menu").getByText("Loved it").click();
+  await page.waitForFunction(() => document.querySelector('.tool[data-ui="detail.rate"]')?.textContent === "Rate");
 });
 
-ui.test("a source says its picture and sound formats, in words a screen reader has too", { viewport: PHONE }, async ({ page, goto, signIn, freshProfile }) => {
+for (const [name, viewport] of [["computer", DESKTOP], ["phone", PHONE]]) {
+  ui.test(`${name}: Share with sixty people — who you share with first, a name found by typing, several at once, Send never covered`, { viewport }, async ({ page, goto, signIn, freshProfile, lib }) => {
+    const people = Array.from({ length: 60 }, (_, i) => ({ id: `p${i}`, name: `Person ${String.fromCharCode(65 + (i % 26))}${i}`, avatar: "x", color: "#555", state: "ok", line: null }));
+    let sent = null;
+    await answer(page, /recommend\/people/, { people });
+    await answer(page, /\/household(\?|$)/, { items: [{ hh: { from: [{ id: "p41", at: "2026-12-01T00:00:00Z" }] } }] });
+    await answer(page, /\/household\/sent/, { items: [{ hh: { to: [{ id: "p17", at: "2026-12-10T00:00:00Z" }] } }] });
+    await page.route(/\/recommend$/, (r) => { sent = r.request().postDataJSON(); return r.fulfill({ json: { sent: sent.to.map((id) => ({ to: id, name: id })), refused: [] } }); });
+    await signIn(await freshProfile());
+    await goto(`#/movie/${lib.film1.id}`);
+    await play(page).waitFor();
+    await page.locator('[data-ui="detail.recommend"]').click();
+    const person = page.locator('[data-ui="recommend.person"]');
+    await person.first().waitFor();
+    assert.deepEqual(await person.evaluateAll((l) => l.slice(0, 2).map((b) => b.dataset.pid)), ["p17", "p41"]);
+    await person.first().click();
+    await page.getByLabel("Find someone").fill("a52");
+    assert.equal(await person.count(), 1);
+    await person.click();
+    const send = page.locator('[data-ui="recommend.send"]');
+    assert.equal(await send.textContent(), "Send to 2");
+    // a line of news while the sheet is open does not lie over Send
+    await page.evaluate(async () => (await import("/js/ui.js")).toast("Something else happened"));
+    await page.waitForTimeout(400);
+    assert.ok(await send.evaluate((b) => { const r = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }));
+    await send.click();
+    await page.getByText(/^Sent to/).waitFor();
+    assert.deepEqual(sent.to.sort(), ["p17", "p52"]);
+  });
+}
+
+ui.test("My List: on and off from the page, kept on the server; when it fails the button goes back and says so", { allow: [/Failed to load resource.*\/watchlist/] }, async ({ page, goto, signIn, freshProfile, api, lib }) => {
+  const me = await freshProfile();
+  await signIn(me);
+  let fail = false;
+  await page.route("**/api/profiles/*/watchlist", (r) => (r.request().method() === "POST" && fail ? r.fulfill({ status: 503, contentType: "application/json", body: '{"error":""}' }) : r.continue()));
+  const listed = async () => (await api.get(`/api/profiles/${me.id}/watchlist`, await api.as(me))).items.map((i) => i.id);
+  const button = page.locator('[data-ui="detail.mylist"]');
+  const says = (on) => page.locator(`[data-ui="detail.mylist"][aria-pressed="${on}"]`).waitFor();
+  await goto(`#/movie/${lib.film2.id}`);
+  await says(false);
+  await button.click();
+  await says(true);
+  await until(async () => (await listed()).length === 1);
+  assert.deepEqual(await listed(), [lib.film2.id]);
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await says(true);
+  fail = true;
+  await button.click();
+  await page.locator(".toast").first().waitFor();
+  await says(true);
+  assert.deepEqual(await listed(), [lib.film2.id]);
+  fail = false;
+  await button.click();
+  await says(false);
+  await until(async () => (await listed()).length === 0);
+});
+
+ui.test("somebody recommended it: who, and what they wrote, on its page; Not for me puts it away", async ({ page, goto, signIn, api, lib }) => {
+  const [dana, avi] = [await api.createProfile("Dana", { open: true }), await api.createProfile("Avi", { open: true })];
+  await api.post(`/api/profiles/${dana.id}/recommend`, { to: [avi.id], title: { id: lib.film1.id }, note: "Short, sweet and very odd" });
+  await signIn(avi);
+  await goto(`#/movie/${lib.film1.id}`);
+  const said = page.locator(".from-them");
+  await said.getByText("Short, sweet and very odd").waitFor();
+  assert.match(await said.innerText(), /Dana/);
+  await said.getByRole("button", { name: "Not for me" }).click();
+  await said.waitFor({ state: "hidden" });
+  assert.ok(!(await api.get(`/api/profiles/${avi.id}/household`)).items.some((i) => i.id === lib.film1.id));
+});
+
+ui.test("a TV of yours is on: More plays it there, from where you stopped, after one question", { viewport: PHONE }, async ({ page, srv, goto, signIn, freshProfile, api, lib }) => {
+  const me = await freshProfile();
+  await api.setProgress(me, lib.film2.id, 40, lib.film2.duration);
+  const tv = new SimTV({ url: srv.url, profile: me, name: "Living room TV" });
+  await tv.start();
+  try {
+    await signIn(me);
+    await goto(`#/movie/${lib.film2.id}`);
+    await play(page).waitFor();
+    await page.evaluate(async () => { const { state } = await import("/js/state.js"); while (!state.tvs || !state.tvs().length) await new Promise((r) => setTimeout(r, 100)); });
+    await more(page, "Play on Living room TV");
+    const yes = page.locator(".modal .btn-primary").or(page.locator(".rm-sheet-wrap.on .rm-sheet-row", { hasText: "Living room TV" })).first();
+    await yes.waitFor();
+    const told = () => tv.log.filter((l) => l.cmd === "play_item").pop();
+    assert.equal(told(), undefined, "nothing before the answer");
+    await yes.click();
+    await until(() => told());
+    assert.equal(told().args.item.id, lib.film2.id);
+    assert.ok(Math.abs(told().args.position - 36) <= 2, `from where it stopped: ${told().args.position}`);
+  } finally { await tv.stop(); }
+});
+
+ui.test("a title that is gone says so and leads Home", { allow: [/Failed to load resource.*404/] }, async ({ page, goto, signIn, freshProfile }) => {
   await signIn(await freshProfile());
-  await catalogueFilm(page, [src("a", { tags: ["DV", "HDR", "REMUX", "Atmos", "H.265"], formats: ["Dolby Vision", "HDR10", "Dolby Atmos"] }), src("b")]);
-  await goto(`#/discover/movie/${FILM}`, { selector: "#app .sources-section .src-card" });
-  const cards = page.locator(".sources-section .src-card");
-  assert.equal(await cards.nth(0).getByLabel("Formats: Dolby Vision, HDR10, Dolby Atmos").count(), 1);
-  assert.match(await cards.nth(0).innerText(), /dolby vision\s+hdr10\s+dolby atmos/i);
-  assert.equal(await cards.nth(1).getByLabel(/^Formats/).count(), 0);
-  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), "the page scrolls sideways");
+  await goto("#/movie/000000000000");
+  await page.getByText("It isn't here any more").waitFor();
+  await page.getByRole("button", { name: "Go to Home" }).click();
+  await page.waitForFunction(() => location.hash === "#/");
 });
 
-ui.test("a source picked from a title's list opens in the player (none of them marked as the best one)", { allow: [/Failed to load resource/] }, async ({ page, signIn, freshProfile, goto }) => {
-  await catalogueFilm(page, [src("a"), src("b", { quality: "720p", qualityLabel: "720p" })]);
-  await signIn(await freshProfile());
-  await goto(`#/discover/movie/${FILM}`, { selector: "#app .sources-section .src-card" });
-  await page.locator(".sources-section .src-stream").first().click();
-  await page.waitForSelector("#app .player video");
-  assert.match(decodeURIComponent(page.url()), /#\/play\/torrent\|a{40}\|0$/);
-});
-
-ui.run({ concurrency: 4 });
+ui.run({ concurrency: 3 });
