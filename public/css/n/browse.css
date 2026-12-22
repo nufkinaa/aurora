@@ -117,7 +117,7 @@
 .in-order .words { grid-column: 2 / -1; justify-content: flex-start; padding-top: 8px; } .in-order .browse-head { min-height: 0; } .find-small { margin-bottom: 7px; font-weight: 600; color: var(--ink-2); }
 .seen .card-poster, .seen .card-poster.img-in { opacity: .45; } .seen .card-name { color: var(--ink-2); }
 .in-order .card { align-self: start; } .in-order .card-words.plain { padding-inline-end: 0; } .in-order .card-name { white-space: normal; }
-@media (max-width: 760px) { .in-order .browse-head { grid-template-columns: minmax(0, 1fr); } .in-order .words { grid-column: 1; padding: 0; } .in-order .words:empty { display: none; } }
+@media (max-width: 760px) { .in-order .browse-head { grid-template-columns: minmax(0, 1fr); padding-top: calc(var(--bar-h) + 14px); } .in-order .words { grid-column: 1; padding: 0; } .in-order .words:empty { display: none; } }
 
 /* The calendar */
 .cal .browse-head { grid-template-columns: minmax(0, 1fr) auto; } .cal-year { color: var(--ink-3); } .cal-nav { display: flex; align-items: center; gap: 8px; } .cal-nav .btn { color: var(--ink); font-weight: 640; } .cal-nav [hidden] { display: none; } .cal-nav :disabled { opacity: .3; }
