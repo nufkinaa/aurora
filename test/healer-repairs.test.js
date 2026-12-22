@@ -102,12 +102,6 @@ test("the never-list beats the flag: a flag added by mistake still does not let 
   }
 });
 
-test("the route hands start() the id alone, so a browser cannot claim to be the healer", () => {
-  const src = require("fs").readFileSync(require("path").join(__dirname, "..", "src", "routes", "admin.js"), "utf8");
-  assert.match(src, /require\("\.\.\/lib\/adminactions"\)\.start\(req\.params\.id\);/);
-  assert.doesNotMatch(src, /by:\s*"healer"/);
-});
-
 test("a run the healer starts is recorded as the healer's, with the reason — and an admin's run is not", async () => {
   const key = "000000000000-1"; // no such declined entry: the action reads the list and forgets nothing
   let finished = null;

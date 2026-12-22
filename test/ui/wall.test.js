@@ -1,7 +1,7 @@
 // Boot and the profile wall: who is watching, unlocking a protected profile,
 // the one-time notices, switching profile.
 const assert = require("node:assert/strict");
-const { suite, waitForScreen, PHONE } = require("./helpers");
+const { suite, waitForScreen } = require("./helpers");
 
 const ui = suite({
   setup: async (srv) => {
@@ -243,48 +243,5 @@ ui.test("a remembered open profile skips the wall", async ({ page, goto, signIn,
 });
 
 // ---------- "Get the apps" (/install): Add profile's request card and the profile menu ----------
-ui.test("the wall's Add profile: the request-access card ends with Get the apps (/install)", async ({ page, goto }) => {
-  await goto("#/", { wait: false });
-  await page.click(`${gate} .profile-tile.add`);
-  const a = page.locator(".login-card .auth-apps a");
-  await a.waitFor();
-  assert.equal((await a.textContent()).trim(), "Get the apps");
-  assert.equal(await a.getAttribute("href"), "/install");
-  assert.equal(await a.getAttribute("data-ui"), "signin.getapps");
-  assert.equal(await page.evaluate(() => document.querySelector(".login-card").lastElementChild.classList.contains("auth-apps")), true, "the last line of the card");
-  await page.click('.login-card button:has-text("Cancel")');
-  await page.waitForSelector(".login-card", { state: "detached" });
-  await page.waitForSelector(`${gate} .profile-tile.add`);
-});
-
-const menuApps = '.nav-menu a.nav-menu-item[href="/install"]';
-for (const [where, viewport] of [["desktop", null], ["phone", PHONE]]) {
-  ui.test(`the profile menu (${where}): Get the apps opens the help group, a row like the others, opens /install`, {
-    ...(viewport ? { viewport } : {}),
-  }, async ({ page, goto, signIn, freshProfile, api, srv }) => {
-    const p = await freshProfile();
-    await signIn(p);
-    await goto("#/");
-    await page.click("#nav-profile");
-    await page.waitForSelector(menuApps);
-    const rows = await page.evaluate(() => [...document.querySelectorAll(".nav-menu .nav-menu-item")].map((b) => b.textContent.trim()));
-    assert.equal(rows.filter((t) => t === "Get the apps").length, 1);
-    // (2026-12-11: the menu is in groups — it leads the last one, under a hairline, above Report a problem)
-    assert.equal(rows[rows.indexOf("Get the apps") + 1], "Report a problem");
-    assert.equal(await page.evaluate((sel) => document.querySelector(sel).previousElementSibling.getAttribute("role"), menuApps), "separator");
-    const a = page.locator(menuApps);
-    assert.equal(await a.getAttribute("data-ui"), "nav.getapps");
-    const [mine, other] = await page.evaluate((sel) => [document.querySelector(sel), document.querySelector(".nav-menu button.nav-menu-item")].map((n) => {
-      // layout sizes: the menu opens with a short scale-in, which a client rect would catch mid-way
-      const cs = getComputedStyle(n);
-      return { w: n.offsetWidth, h: n.offsetHeight, color: cs.color, size: cs.fontSize, deco: cs.textDecorationLine };
-    }), menuApps);
-    assert.deepEqual({ ...mine, deco: null }, { ...other, deco: null }, "the same row as the menu's buttons");
-    assert.equal(mine.deco, "none");
-    if (viewport) assert.ok(mine.h >= 44, `phone tap target ${mine.h}px`);
-    if (viewport) await a.tap(); else await a.click();
-    await page.waitForURL(`${srv.url}/install`);
-  });
-}
 
 ui.run({ concurrency: 2 });

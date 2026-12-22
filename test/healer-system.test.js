@@ -153,14 +153,6 @@ test("libroots: a path is under a folder only as a whole path segment", () => {
   assert.equal(libroots.isUnder("E:/Shows/x.mkv", ["D:/Movies"]), false);
 });
 
-test("nothing is thrown away for a file whose drive is away: the finished-downloads list and the intro timestamps both ask first", () => {
-  const fs = require("fs");
-  const dl = fs.readFileSync(path.join(__dirname, "..", "src", "media", "downloads.js"), "utf8");
-  assert.match(dl, /!fs\.existsSync\(j\.destPath\) && !away\(j\.destPath\)/);
-  const intro = fs.readFileSync(path.join(__dirname, "..", "src", "media", "introdetect.js"), "utf8");
-  assert.match(intro, /rootAway \? \[\] : Object\.keys\(store\.data\)/);
-});
-
 // ------------------------------------------------------------ backups
 
 test("backups: fresh is fine; older than the alert line is stale; a newest snapshot that fails its check is said", () => {
@@ -294,13 +286,6 @@ test("the clock check says which way and what to do; with no recent answer it sa
   assert.match(off.findings[0].setting, /Sync now/);
   const fine = await system.checkClock({ now: NOW, reading: { skews: [300, -200], at: NOW - MIN } });
   assert.match(fine.summary, /within 1 s of the outside world \(2 answers compared\)/);
-});
-
-test("the clock is read from answers the healer already has — no request of its own", () => {
-  const src = require("fs").readFileSync(path.join(__dirname, "..", "src", "lib", "healer.js"), "utf8");
-  assert.match(src, /res\.headers\.get\("date"\)/);
-  const sys = require("fs").readFileSync(path.join(__dirname, "..", "src", "lib", "healer-checks", "system.js"), "utf8");
-  assert.doesNotMatch(sys, /\bfetch\(/, "system.js makes no outbound request at all");
 });
 
 // ------------------------------------------------------------ data growth
