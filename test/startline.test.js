@@ -59,6 +59,11 @@ test("the server keeps start-ups apart from plays, and says which step makes the
   assert.equal(s.recent[1].seg, 57000);
   assert.ok(s.stepP50.byte.p50 >= 320);
   assert.equal(pm.list().length, 0, "a start-up is not a play of its own");
+  // the TV's own steps, and its starts with a head start apart from those without
+  pm.recordStart({ id: "e", extra: { app: "tv", steps: "open:0,item:20,history:20,decide:30,ask:40,byte:60,tracks:200,picture:300,sound:350,frame:600", path: "direct", ahead: "4096", lead: "1800" }, now });
+  const tv = pm.startSummary(undefined, now);
+  assert.deepEqual([tv.byPath.direct.n, tv.byPath["direct+ahead"].n, tv.byPath["direct+ahead"].p50], [1, 1, 600]);
+  assert.equal(tv.stepP50.picture.p50, 100);
   pm._reset();
 });
 

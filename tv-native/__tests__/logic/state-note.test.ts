@@ -43,3 +43,10 @@ test('a new row is added', async () => {
   api.noteProgress('p1', 'm1', 300, 6000);
   expect(resumePoint(api.stateIfFresh('p1', 30000)!.progress.m1, 6000)).toBe(296);
 });
+
+test('a title left days ago and watched again just now was left just now', async () => {
+  queue(ok({progress: {m1: {position: 100, duration: 6000, updatedAt: Date.now() - 3 * 86400000}}}));
+  await api.state('p1');
+  api.noteProgress('p1', 'm1', 300, 6000);
+  expect(resumePoint(api.stateIfFresh('p1', 30000)!.progress.m1, 6000)).toBe(296);
+});

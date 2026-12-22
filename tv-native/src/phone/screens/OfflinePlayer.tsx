@@ -22,6 +22,7 @@ import {flushOfflineProgress, noteOfflinePlayed, noteOfflineProgress, offlineFor
 import {api, getActiveProfile} from '../../api';
 import {reportActivity} from '../../realtime';
 import {createWatchClock} from '../../watchClock';
+import {resumePoint} from '../../episodeRules';
 import {nextSaved, resumeFrom, ServerRow} from '../offline/rules';
 import {personNow} from '../../personSync';
 import {loadPrefs} from '../../storage';
@@ -87,8 +88,8 @@ export function OfflinePlayerView({
   const landedAt = useRef<number | null>(null);
   // Where to begin: the copy's own spot, or the server's when that is newer
   // (watched further on the TV since — the history the title page just read).
-  const resumeAt = useMemo(() => {
-    if (!it) return 0;
+  const left = useMemo(() => {
+    if (!it) return null;
     const who = it.profileId || getActiveProfile();
     const st = who ? api.stateIfFresh(who, 10 * 60 * 1000) : null;
     const srv = st && st.progress ? (st.progress as Record<string, ServerRow>)[it.id] : null;
@@ -212,7 +213,8 @@ export function OfflinePlayerView({
           // rules itself when its view comes up (auto-enter off), and Home then stopped the film
           // instead of shrinking it (measured on the emulator; the streaming player does this too)
           phoneNative.setPip(!paused, d.naturalSize?.width || 16, d.naturalSize?.height || 9);
-          if (resumeAt > 10 && (!d.duration || resumeAt < d.duration - 20)) seek(Math.max(0, resumeAt - 4));
+          const at = resumePoint(left, d.duration);
+          if (at) seek(at);
           landedAt.current = curRef.current;
         }}
         onProgress={p => {

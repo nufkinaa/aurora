@@ -7,20 +7,21 @@
 const RESUME_AFTER_SEC = 10;
 /** …and how close to the end is "finished, start again" (player.js :1526). */
 const RESUME_BEFORE_END_SEC = 20;
-/** Where a resume starts: this many seconds BEFORE where it was left, so the
- *  viewer hears the line they stopped in (player.js :1533 — the website's
- *  later decision; the TV used to resume on the exact second). */
-const RESUME_REWIND_SEC = 4;
+/** A little before where it was left, to hear the line one stopped in; left more than a day ago, far
+ *  enough to find the way in (the website's stepBack, player/start.js). */
+const DAY_MS = 24 * 3600 * 1000;
+const stepBack = (saved: {position: number; updatedAt?: number}, now = Date.now()) =>
+  Math.max(0, Math.floor(saved.position) - (saved.updatedAt && now - saved.updatedAt > DAY_MS ? 20 : 4));
 
 /** Where to start, given the saved position (null: from the beginning). */
 export const resumePoint = (
-  saved: {position: number; finished?: boolean} | null | undefined,
+  saved: {position: number; finished?: boolean; updatedAt?: number} | null | undefined,
   duration: number | null | undefined,
 ): number | null => {
   if (!saved || saved.finished) return null;
   if (!(saved.position > RESUME_AFTER_SEC)) return null;
   if (duration && saved.position >= duration - RESUME_BEFORE_END_SEC) return null;
-  return Math.max(0, Math.floor(saved.position) - RESUME_REWIND_SEC);
+  return stepBack(saved);
 };
 
 /** The skip steps on repeated presses (player.js :59). The TV's last step was

@@ -6,19 +6,25 @@ const T = 1_800_000_000_000;
 
 test('the server spot wins only when it is clearly newer than the copy’s', () => {
   const copy = {position: 300, positionAt: T};
-  expect(resumeFrom(copy, {position: 900, updatedAt: T + CLOCKS_APART_MS + 1000})).toBe(900);
-  expect(resumeFrom(copy, {position: 900, updatedAt: T + 30 * 1000})).toBe(300); // within the two clocks' slack
-  expect(resumeFrom(copy, {position: 900, updatedAt: T - 60 * 60 * 1000})).toBe(300); // older
+  expect(resumeFrom(copy, {position: 900, updatedAt: T + CLOCKS_APART_MS + 1000}).position).toBe(900);
+  expect(resumeFrom(copy, {position: 900, updatedAt: T + 30 * 1000}).position).toBe(300); // within the two clocks' slack
+  expect(resumeFrom(copy, {position: 900, updatedAt: T - 60 * 60 * 1000}).position).toBe(300); // older
 });
 
 test('a copy saved by an older build (no time kept) keeps its own spot', () => {
-  expect(resumeFrom({position: 300}, {position: 900, updatedAt: T})).toBe(300);
+  expect(resumeFrom({position: 300}, {position: 900, updatedAt: T}).position).toBe(300);
 });
 
 test('a finished or barely-started server row, or none, never moves the start', () => {
   const copy = {position: 300, positionAt: T};
-  expect(resumeFrom(copy, {position: 900, finished: true, updatedAt: T + 10 * CLOCKS_APART_MS})).toBe(300);
-  expect(resumeFrom(copy, {position: 8, updatedAt: T + 10 * CLOCKS_APART_MS})).toBe(300);
-  expect(resumeFrom(copy, null)).toBe(300);
-  expect(resumeFrom({}, null)).toBe(0);
+  expect(resumeFrom(copy, {position: 900, finished: true, updatedAt: T + 10 * CLOCKS_APART_MS}).position).toBe(300);
+  expect(resumeFrom(copy, {position: 8, updatedAt: T + 10 * CLOCKS_APART_MS}).position).toBe(300);
+  expect(resumeFrom(copy, null).position).toBe(300);
+  expect(resumeFrom({}, null).position).toBe(0);
+});
+
+test('it goes with the time of the spot it took', () => {
+  const copy = {position: 300, positionAt: T};
+  expect(resumeFrom(copy, {position: 900, updatedAt: T + 10 * CLOCKS_APART_MS}).updatedAt).toBe(T + 10 * CLOCKS_APART_MS);
+  expect(resumeFrom(copy, null).updatedAt).toBe(T);
 });

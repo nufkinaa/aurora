@@ -209,7 +209,7 @@ const parseMkvIndex = async (readRange, fileSize) => {
     // one entry per distinct time (a muxer may repeat a cue point)
     const unique = points.filter((p, i) => i === 0 || p.t > points[i - 1].t);
     if (unique.length < 2) return null;
-    return { durationSec, cues: unique, videoTrack, cuePoints };
+    return { durationSec, cues: unique, videoTrack, cuePoints, cuesAt: [cuesOffset, cuesDataStart + csize.value] };
   } catch {
     return null;
   }

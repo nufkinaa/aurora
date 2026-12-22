@@ -195,6 +195,17 @@ router.get("/api/tv/keyframes/:id", async (req, res) => {
   }
 });
 
+// Which bytes of a library file a start at ?at=<second> reads (lib/tvkeys.js), so the TV asks
+// for them early and side by side. {v: 1, reads: null} for a file it cannot say it of.
+router.get("/api/tv/start/:id", async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  try {
+    res.json(await require("../lib/tvkeys").forStart(req.params.id, req.query.at));
+  } catch {
+    res.json({ v: 1, reads: null });
+  }
+});
+
 // ---------- trailers for the TV (media/trailers.js) ----------
 // Which trailer a TV should play: Apple's HLS when the title has one, else the
 // YouTube keys for the TV to resolve itself, else none. The site keeps its
