@@ -6689,6 +6689,7 @@ export const renderPlayer = async (root, { id }) => {
   // offset copy): the proof that it decodes the file's video as it is (see
   // the "error" listener below).
   let copyPlayed = 0;
+  let filePlayed = 0; // …and of the file itself, played as it is
   let copyLastT = null;
   // Where the film was last seen MOVING, in content time. After a native
   // stream errors, the element's own clock is not to be trusted: a reload
@@ -6696,9 +6697,12 @@ export const renderPlayer = async (root, { id }) => {
   let lastGood = null;
   video.addEventListener("timeupdate", () => {
     const t = video.currentTime || 0;
-    if (copyLastT != null && usingTranscode && currentV === "copy" && !video.paused && !onAir()) {
+    if (copyLastT != null && !video.paused && !onAir()) {
       const d = t - copyLastT;
-      if (d > 0 && d < 2) copyPlayed += d;
+      if (d > 0 && d < 2) {
+        if (!usingTranscode && !hls) filePlayed += d;
+        else if (usingTranscode && currentV === "copy") copyPlayed += d;
+      }
     }
     if (copyLastT != null && !video.paused && !video.seeking && t > 0.5) {
       const d = t - copyLastT;
@@ -6724,7 +6728,7 @@ export const renderPlayer = async (root, { id }) => {
     nativeRetries.push(now);
     const mediaPos = Math.max(0, backTo() - (usingTranscode ? clockBase : 0));
     const n = nativeRetries.length;
-    mark("media-error", { did: "again", n, at: Math.round(effTime()), played: Math.round(copyPlayed) });
+    mark("media-error", { did: "again", n, at: Math.round(effTime()), played: Math.round(usingTranscode ? copyPlayed : filePlayed) });
     spinner.classList.remove("hidden");
     const gen = hlsGen;
     setTimeout(() => {
@@ -6811,27 +6815,21 @@ export const renderPlayer = async (root, { id }) => {
     if (air && air.recover()) return;
     // a file from this device: no server to convert it — say why, once
     if (item._local) return void localRefused("file");
-    // A decode/format error on a direct torrent stream → try the transcode
-    // before giving up.
-    if (canFallback && !switchedToTranscode) {
-      fallbackToTranscode();
-      return;
-    }
-    // A copy can be refused by the device: then the h264 encode, from here, is the one thing
-    // every device decodes.
-    // 
-    // ...but not a copy it has played for half a minute: on an iPhone the element's error is
-    // also how a dropped connection or a server restart ends. That stream again first, here, a
-    // few times.
-    if (nativeHlsOnly && usingTranscode && currentV === "copy" && copyPlayed >= 30) {
+    // The element's error is also how a dropped connection or a server restart ends. What this
+    // device has been playing — the file itself, or on an iPhone a copy — it does not refuse:
+    // the same again first, here, a few times. (3: the picture could not be decoded.)
+    const code = video.error ? video.error.code : 0;
+    const playedHere = usingTranscode
+      ? nativeHlsOnly && currentV === "copy" && copyPlayed >= 30
+      : !hls && !isTorrent && code !== 3 && (filePlayed >= 10 || code === 2);
+    if (playedHere) {
       if (nativeAgain()) return;
-      // Still failing after a minute, but this device has played this copy: the server or the
-      // line is away, and an encode would not help. Say so, keep trying, let the viewer try
-      // now.
+      // Still failing after a minute: the server or the line is away, and an encode would not
+      // help. Say so, keep trying, let the viewer try now.
       const src = video.getAttribute("src");
       const pos = backTo();
       spinner.classList.add("hidden");
-      mark("media-error", { did: "card", at: Math.round(pos), played: Math.round(copyPlayed) });
+      mark("media-error", { did: "card", at: Math.round(pos), played: Math.round(usingTranscode ? copyPlayed : filePlayed) });
       const again = () => {
         if (exited || onAir() || !src) return;
         nativeRetries.length = 0;
@@ -6842,6 +6840,13 @@ export const renderPlayer = async (root, { id }) => {
       nativeBeat = setTimeout(again, 30000);
       return;
     }
+    // A decode or format error on a direct stream → the transcode, before giving up.
+    if (canFallback && !switchedToTranscode) {
+      fallbackToTranscode();
+      return;
+    }
+    // A copy refused by the device: the h264 encode, from here, is the one thing every device
+    // decodes.
     if (usingTranscode && currentV === "copy" && !switchedToTranscode) {
       switchedToTranscode = true;
       copyRefused = true; // remember: no later "upgrade" may ping-pong back to copy

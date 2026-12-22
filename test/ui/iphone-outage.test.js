@@ -1,4 +1,4 @@
-// An iPhone's stream while the SERVER is away for a few seconds (a restart:
+// A stream while the SERVER is away for a few seconds (a restart:
 // a deploy, the admin's Restart, the watchdog — about ten seconds), or the
 // phone's line is (a Wi-Fi hand-over, a mobile line changing cells).
 //
@@ -51,6 +51,34 @@ ui.test("the server away for ten seconds under an iPhone: the same stream at the
   assert.deepEqual(encodes, [], "nothing asked of the full encode");
   assert.equal(marks.all.filter((m) => m.name === "media-error" && m.did === "h264").length, 0, JSON.stringify(marks.all));
   assert.equal(await page.locator("#toasts .toast", { hasText: "re-encoding" }).count(), 0);
+});
+
+// The same on a computer, with a film played as the file itself. Before: the first error of
+// the outage was taken for a device refusing the file, and the switch to a converted stream
+// failed too, because there was no server to make one; the film stood at 0:00 for good.
+ui.test("the server away for ten seconds under a film played as its file: the file goes on at the same spot", {
+  allow: [/Failed to load resource/, /net::ERR_FAILED/, /net::ERR_CONNECTION_REFUSED/],
+  timeout: 150000,
+}, async ({ page, srv, lib, signIn, freshProfile }) => {
+  await signIn(await freshProfile());
+  const converted = [];
+  page.on("request", (req) => { if (/\/stream\/transcode\//.test(req.url())) converted.push(req.url()); });
+  await player.open(page, srv, lib.film1.id, { min: 1 });
+  const plain = await srcOf(page);
+  assert.match(plain, /\/stream\/video\//);
+  await player.waitClock(page, 13, 30, 60000);
+  const at = await player.clock(page);
+  converted.length = 0;
+  const outage = /\/stream\//;
+  await page.route(outage, (route) => route.abort("connectionrefused"));
+  await page.evaluate(() => document.querySelector(".player video").dispatchEvent(new Event("error")));
+  await page.waitForTimeout(10000);
+  await page.unroute(outage);
+  await player.advancing(page, { by: 1, timeout: 60000 });
+  const now = await player.clock(page);
+  assert.ok(now >= at - 3, `the same spot: ${at}s before the outage, ${now}s after`);
+  assert.equal(await srcOf(page), plain, "the same file");
+  assert.deepEqual(converted, [], "nothing converted");
 });
 
 ui.run({ concurrency: 1 });

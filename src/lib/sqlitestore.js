@@ -74,6 +74,7 @@
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
+const crypto = require("crypto");
 const { sleepSync, md5, mtimeOf } = require("./util");
 
 const DB_NAME = "aurora.db";
