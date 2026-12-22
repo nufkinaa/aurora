@@ -49,7 +49,7 @@
   .bar { gap: 12px; } .bar .tabs, .bar .find, .bar .face { display: none; }
   .bar .brand { font-size: 1.06rem; gap: 10px; }
   .dock { position: fixed; z-index: 40; inset: auto 0 0; height: var(--dock-h); padding: 0 calc(6px + var(--safe-r)) max(var(--safe-b), 8px) calc(6px + var(--safe-l)); display: flex; overflow: hidden; background: rgba(12, 11, 22, .80); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); box-shadow: inset 0 1px 0 var(--line); }
-  .dock a, .dock button { position: relative; flex: 1; min-width: 0; display: grid; place-items: center; align-content: center; gap: 4px; font-size: .75rem; font-weight: 600; color: rgba(244, 243, 250, .64); transition: color 160ms, transform var(--t-press); }
+  .dock a, .dock button { position: relative; flex: 1; min-width: 0; display: grid; place-items: center; align-content: center; gap: 4px; font-size: min(.75rem, 14px); white-space: nowrap; font-weight: 600; color: rgba(244, 243, 250, .64); transition: color 160ms, transform var(--t-press); }
   .dock a:active { transform: scale(.94); }
   .dock svg { width: 24px; height: 24px; }
   .dock [aria-current] { color: #fff; }
