@@ -74,7 +74,10 @@ export const addSkips = (player) => {
 
   // ---------- by itself ----------
   const prefs = () => (state.profile && state.profile.prefs) || {};
-  const byItself = () => prefs().skipIntros === true || (Array.isArray(prefs().skipShows) && prefs().skipShows.includes(showId));
+  const shows = () => (Array.isArray(prefs().skipShows) ? prefs().skipShows : []); // (the same list on the TV: skipRules.ts)
+  const byItself = () => prefs().skipIntros === true || shows().includes(showId);
+  player.skipsShow = () => !!showId && shows().includes(showId);
+  player.skipShow = (on) => setPersonPref("skipShows", [...(on ? [showId] : []), ...shows().filter((x) => x !== showId)].slice(0, 200));
   // The "Previously on" goes too when the episode before it was seen this week.
   let seenLately = false;
   if (isEpisode && !item._offline && byItself()) {
@@ -116,10 +119,9 @@ export const addSkips = (player) => {
       if (ask) {
         put("ask", el("span", { class: "skip-ask" }, "Always skip for this show?"),
           el("button", { type: "button", "data-ui": "player.skipintro.always", class: "btn skip-intro focusable", onclick: () => {
-            const list = Array.isArray(prefs().skipShows) ? prefs().skipShows : [];
-            setPersonPref("skipShows", [showId, ...list.filter((x) => x !== showId)].slice(0, 200));
             put(null);
-            player.note("From now on it skips by itself");
+            player.skipShow(true);
+            player.note("From now on it skips by itself", { label: "Undo", ui: "player.skipintro.undo", run: () => player.skipShow(false) });
           } }, "Always"));
         clearTimeout(askOff);
         askOff = setTimeout(() => { if (shown === "ask") put(null); }, ASK_MS);

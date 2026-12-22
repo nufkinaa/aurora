@@ -162,7 +162,8 @@ export const renderPlayer = async (root, { id }) => {
     window.addEventListener("popstate", () => setTimeout(once, 0), { once: true });
     setTimeout(once, 400);
   };
-  player.goPlay = (hash) => fromHere(() => location.replace(hash));
+  // (the film gives its place in the history: Back from there leads to where it was opened from)
+  player.goPlay = player.goPage = (hash) => fromHere(() => location.replace(hash));
 
   // ---------- leaving ----------
   // To the page the player was opened from; opened from nowhere (a link, a new tab), to the
