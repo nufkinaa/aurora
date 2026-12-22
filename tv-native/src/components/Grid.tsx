@@ -3,17 +3,18 @@
 // cells are their PLACES: another genre hands the cards on screen new titles instead of building new
 // cards, and the focus stays where it is.
 import React, {useCallback, useEffect, useImperativeHandle, useMemo, useRef} from 'react';
-import {BackHandler, FlatList, StyleSheet, Text, TVFocusGuideView, useWindowDimensions, View} from 'react-native';
+import {FlatList, StyleSheet, Text, TVFocusGuideView, View} from 'react-native';
 import Card, {CARD_H, CARD_W} from './Card';
 import Skeleton from './Skeleton';
 import type {HeroItem} from '../api';
 import {artForget, artIdle, limits} from '../artPrefetch';
 import {prefetchable} from '../cardArt';
-import {atRightEdge, focusJustMoved, noteOwnFocusMove, pressMovedFocus, railOpen, useFocusFallback, useIsLive, useListClaim, useTVKeys} from '../focus';
+import {atRightEdge, focusJustMoved, pressMovedFocus, railOpen, useListClaim, useTVKeys} from '../focus';
 import {GAP, GridGroup, gridOf, GridRow, TITLE_H} from '../gridRows';
+import {useListFocus} from '../listFocus';
 import {isLowRam} from '../perfTier';
 import {warmItem} from '../prefetch';
-import theme from '../theme';
+import theme, {useTvMetrics} from '../theme';
 
 const {colors, fontSize, spacing} = theme;
 
@@ -33,11 +34,10 @@ export type GridHandle = {
   /** The first row and its first card. */
   top: () => void;
 };
-type Node = {requestTVFocus?: () => void} | null;
 
 /** How many posters stand side by side, and what is between them. */
 const useShape = () => {
-  const {width} = useWindowDimensions();
+  const {width} = useTvMetrics();
   const room = width - spacing.contentLeft - spacing.pageX;
   const cols = Math.max(3, Math.floor((room + 13) / (CARD_W + 13)));
   return {cols, gap: Math.min(20, Math.floor((room - cols * CARD_W) / (cols - 1)))};
@@ -125,58 +125,9 @@ export default function Grid({
   const {rows, items} = useMemo(() => gridOf(groups, cols), [groups, cols]);
   const list = useRef<FlatList<GridRow>>(null);
 
-  // the cards that are mounted, by place
-  const nodes = useRef(new Map<number, Node>()).current;
-  const setters = useRef(new Map<number, (n: View | null) => void>()).current;
-  const nodeAt = useCallback(
-    (index: number) => {
-      let fn = setters.get(index);
-      if (!fn) {
-        fn = n => {
-          if (n) nodes.set(index, n as unknown as Node);
-          else nodes.delete(index);
-        };
-        setters.set(index, fn);
-      }
-      return fn;
-    },
-    [nodes, setters],
-  );
-  const at = useRef(0);
-  // Focus was lost (its card went): the nearest one that is there.
-  const nearest = useMemo(
-    () => ({
-      get current(): Node {
-        for (let i = at.current; i >= 0; i--) {
-          const n = nodes.get(i);
-          if (n) return n;
-        }
-        return null;
-      },
-    }),
-    [nodes],
-  );
-  useFocusFallback(nearest as React.RefObject<Node>);
-
-  const top = useCallback(() => {
-    list.current?.scrollToOffset({offset: 0, animated: false});
-    noteOwnFocusMove();
-    nodes.get(0)?.requestTVFocus?.();
-  }, [nodes]);
-  useImperativeHandle(ref, () => ({top}), [top]);
-
-  // Back from below the first row goes to the top; from there it leaves.
-  const live = useIsLive();
   const firstRow = rows.find(r => r.items.length)?.items.length ?? 0;
-  useEffect(() => {
-    if (!live) return;
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (at.current < firstRow) return false;
-      top();
-      return true;
-    });
-    return () => sub.remove();
-  }, [live, firstRow, top]);
+  const {nodeAt, at, top} = useListFocus(firstRow, () => list.current?.scrollToOffset({offset: 0, animated: false}));
+  useImperativeHandle(ref, () => ({top}), [top]);
 
   const now = useRef({items, onEnd});
   now.current = {items, onEnd};
@@ -193,7 +144,7 @@ export default function Grid({
       });
       if (index >= now.current.items.length - cols * NEAR_END) now.current.onEnd?.();
     },
-    [cols, screens],
+    [at, cols, screens],
   );
 
   useTVKeys(
