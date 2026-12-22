@@ -12,6 +12,7 @@ test("a bullet's headline: the bold lead, no parentheses, one sentence, a full s
   assert.equal(ip.headline("Asking for a download files it as an episode. An unknown type is refused."), "Asking for a download files it as an episode.");
   assert.equal(ip.headline("the side menu opens — and closes"), "The side menu opens.");
   assert.ok(ip.headline("x".repeat(400)).length <= 171);
+  assert.equal(ip.headline(`Fixed: the menu's edge rode up through the list; ${"a second small thing, and ".repeat(8)}`), "Fixed: the menu's edge rode up through the list.");
 });
 
 const words = (names = [], titles = []) => ({ ready: true, names: names.map((n) => ip.wordRe(n, "iu")), titles: titles.map((t) => ip.wordRe(t, "u")) });

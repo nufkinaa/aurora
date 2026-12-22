@@ -58,7 +58,10 @@ const headline = (item) => {
   let t = (bold ? bold[1] : item).replace(/[`*]/g, "").replace(/\s*\([^()]*\)/g, "").replace(/\s*\([^()]*\)/g, "").replace(/\s+([,.;:!?])/g, "$1").replace(/\s+/g, " ").trim();
   if (!bold) t = t.split(/(?<=[.!?])\s|\s[—–]\s/)[0];
   t = t.replace(/^[\s,;:.—–-]+|[\s,;:—–-]+$/g, "");
-  if (t.length > 170) t = `${t.slice(0, 167).replace(/\s+\S*$/, "").replace(/[,;:—–-]+$/, "")}…`;
+  if (t.length > 170) {
+    const whole = t.slice(0, 170).lastIndexOf(";"); // (a list of small things: as many as fit)
+    t = whole > 40 ? t.slice(0, whole) : `${t.slice(0, 167).replace(/\s+\S*$/, "").replace(/[,;:—–-]+$/, "")}…`;
+  }
   if (t && !/[.!?…]$/.test(t)) t += ".";
   return t && t[0].toUpperCase() + t.slice(1);
 };
@@ -89,8 +92,8 @@ const householdWords = () => {
   } catch {}
   return { ready, names: [...names].map((n) => wordRe(n, "iu")), titles: [...titles].map((t) => wordRe(t, "u")) };
 };
-const NOT_NEWS = /\b\p{Lu}\p{Ll}+['’]s (report|phone|TV|server|request)\b|\b(admin|nufurora|tests?|CI|API|LAN|encod\w+|codec|keyframe|buffer|bitrate|ladder|rung|package-lock|GitHub|npm|pm2)\b|\.js\b|\btools\/|S\d+E\d+/iu;
-const scrub = (lines, words) => lines.filter((t) => t && !NOT_NEWS.test(t) && ![...words.names, ...words.titles].some((re) => re.test(t)));
+const NOT_NEWS = /\b\p{Lu}\p{Ll}+['’]s (report|phone|TV|server|request)\b|\b(admin|nufurora|tests?|CI|API|LAN|encod\w+|codec|keyframe|buffer|bitrate|ladder|rung|package-lock|GitHub|npm|pm2|\d+ [GT]B)\b|\.js\b|\btools\/|S\d+E\d+/iu;
+const scrub = (lines, words) => lines.filter((t) => /\s\S/.test(t || "") && !NOT_NEWS.test(t) && ![...words.names, ...words.titles].some((re) => re.test(t)));
 
 // The cards of the app's own What's new page, written for the people who use
 // it: the newest three, a title and one sentence.
@@ -168,9 +171,9 @@ const releasesHtml = (notes) => notes.map((r) => {
 // there (public/install, made by tools/install-page), so one that has not been
 // made yet leaves no hole. `tall`: a phone gets its own upright picture.
 const PICTURES = [
-  [{ id: "home", tall: true, ratio: 1.6, title: "It opens where you stopped", text: "The film from last night or the next episode, one press away.", alt: "Aurora's Home: a show with 27 minutes left, a Resume button, and a line of light along the horizon that shows how far you are." }],
+  [{ id: "home", tall: true, ratio: 1.6, title: "It opens where you stopped", text: "The film from last night or the next episode, one press away.", alt: "Aurora's Home: a film with 31 minutes left, a Resume button, and a line of light along the horizon that shows how far you are." }],
   [
-    { id: "title", tall: true, ratio: 1.6, title: "One button plays it", text: "The story, the cast, the trailer and more like it are there when you want them.", alt: "A film's page: its picture, a line about it, one white Resume button, and who is in it." },
+    { id: "title", tall: true, ratio: 1.6, title: "One button plays it", text: "Seasons, the story, who is in it and more like it are there when you want them.", alt: "A show's page: its picture, a line about it, one white Resume button, and its episodes." },
     { id: "player", ratio: 1.6, title: "Then it gets out of the way", text: "Skip the intro, subtitles in your language, and the next episode when this one ends.", alt: "A film playing, with a thin line of light for the time and a few quiet buttons." },
   ],
   [
@@ -183,7 +186,7 @@ const pictureHtml = (p) => {
   const set = (kind, widths) => widths.filter((w) => made(`${p.id}-${kind}-${w}.avif`)).map((w) => `/install/${p.id}-${kind}-${w}.avif ${w}w`).join(", ");
   const tall = p.tall && set("tall", [420, 840]);
   return `<figure class="shot${p.wideOnly ? " wide-only" : ""}" style="--r:${p.ratio.toFixed(3)}"><picture>` +
-    (tall ? `<source media="(max-width: 760px)" type="image/avif" srcset="${tall}" sizes="calc(100vw - 36px)" width="780" height="1240" />` : "") +
+    (tall ? `<source media="(max-width: 760px)" type="image/avif" srcset="${tall}" sizes="calc(100vw - 36px)" width="780" height="1280" />` : "") +
     `<source type="image/avif" srcset="${set("wide", [480, 800, 1280, 1920])}" sizes="(max-width: 760px) calc(100vw - 36px), min(${Math.round(p.share * 100)}vw, ${Math.round(p.share * 1312)}px)" />` +
     `<img src="/install/${p.id}-wide.webp" width="1280" height="${Math.round(1280 / p.ratio)}" alt="${esc(p.alt)}" loading="lazy" decoding="async" /></picture>` +
     `<figcaption><h2>${esc(p.title)}</h2><p>${esc(p.text)}</p></figcaption></figure>`;

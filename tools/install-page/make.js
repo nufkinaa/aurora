@@ -11,8 +11,9 @@
 //   --only home,title   just these       --keep   leave the server up to look around
 //
 // It writes public/install/<name>-wide.webp, <name>-wide-<width>.avif and, for a
-// phone, <name>-tall-<width>.avif. The page shows a picture once its file is
-// there (PICTURES in src/lib/installpage.js); README.md uses the same files.
+// phone, <name>-tall-<width>.avif: the page shows a picture once its file is
+// there (PICTURES in src/lib/installpage.js). And docs/readme/aurora.webp, all
+// the pictures there are on one sheet, for README.md.
 //
 // --tv / --phone: the device's adb name, with a QA build of the app on it (one
 // that talks to 127.0.0.1:4000: this points that at the private server while it
@@ -208,8 +209,8 @@ const boot = async () => {
   // a lived-in Dana: half-watched, a list, ratings, liked genres
   await call("POST", `/api/profiles/${dana.id}/progress`, { itemId: libFilm("Salt & Ember").id, position: 1500, duration: 112 * 60 });
   await call("POST", `/api/profiles/${dana.id}/progress`, { itemId: libFilm("The Long Signal").id, position: 3720, duration: 121 * 60 });
-  await call("POST", `/api/profiles/${dana.id}/progress`, { itemId: libFilm("Copper Sky").id, position: 3960, duration: 97 * 60 });
   await call("POST", `/api/profiles/${dana.id}/progress`, { itemId: eps[1].id, position: 1260, duration: EPISODE_S });
+  await call("POST", `/api/profiles/${dana.id}/progress`, { itemId: libFilm("Copper Sky").id, position: 3960, duration: 97 * 60 });
   for (const m of [...cat.CATALOGUE.movie.slice(4, 12), ...cat.CATALOGUE.series.slice(2, 8)]) {
     await call("POST", `/api/profiles/${dana.id}/watchlist`, { add: true, stream: { imdbId: m.id, type: m.type === "series" ? "show" : "movie", title: m.name, poster: m.poster, year: year(m) } });
   }
@@ -345,15 +346,32 @@ const publish = (name) => {
   log(name, fs.readdirSync(OUT).filter((f) => f.startsWith(`${name}-`)).map((f) => `${f} ${Math.round(fs.statSync(path.join(OUT, f)).size / 1024)} KB`).join(", "));
 };
 
+// README.md's one picture: the screens on a sheet, each row as wide as the next.
+const sheet = async (browser) => {
+  const rows = [["home-wide", "home-tall"], ["title-wide", "player-wide"], ["tv-wide", "phone-wide"]].map((row) => row.filter((n) => fs.existsSync(path.join(RAW, `${n}.png`)))).filter((row) => row.length);
+  const ratio = { wide: 1.6, tall: PHONE.viewport.width / PHONE.viewport.height, tv: 16 / 9, phone: 0.6 };
+  const html = `<style>body{margin:0;width:1600px}div{display:flex;gap:24px;margin-bottom:24px}div:last-child{margin:0}i{min-width:0;border-radius:16px;background:0 0/cover}</style>${rows.map((row) => `<div>${row.map((n) => {
+    const r = ratio[n.split("-")[0]] || ratio[n.split("-")[1]];
+    return `<i style="flex:${r};aspect-ratio:${r};background-image:url(data:image/png;base64,${fs.readFileSync(path.join(RAW, `${n}.png`)).toString("base64")})"></i>`;
+  }).join("")}</div>`).join("")}`;
+  const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
+  await page.setContent(html, { waitUntil: "load" });
+  const png = path.join(RAW, "sheet.png");
+  await page.screenshot({ path: png, fullPage: true, omitBackground: true });
+  await page.close();
+  ff(["-i", png, "-c:v", "libwebp", "-quality", "86", "-compression_level", "6", path.join(REPO, "docs", "readme", "aurora.webp")]);
+  log("wrote docs/readme/aurora.webp");
+};
+
 const main = async () => {
   const env = await boot();
   log("instance up at", env.srv.url);
   const browser = await chromium.launch({ channel: "chrome", headless: true, args: ["--autoplay-policy=no-user-gesture-required", "--mute-audio", "--force-color-profile=srgb", "--disable-features=Translate,MediaRouter"] });
   const dana = env.people.Dana;
-  const { films } = env.lib;
+  const { films, show } = env.lib;
   try {
     // the same screen twice: on a computer, and on a phone
-    for (const [name, hash] of [["home", "#/"], ["title", `#/movie/${films["Copper Sky"].id}`]]) {
+    for (const [name, hash] of [["home", "#/"], ["title", `#/show/${show.id}`]]) {
       if (!want(name)) continue;
       for (const [kind, device] of [["wide", DESKTOP], ["tall", PHONE]]) {
         const { context, page } = await newPage(browser, env, device, dana);
@@ -378,6 +396,7 @@ const main = async () => {
     }
     for (const name of ["tv", "phone"]) if (want(name) && arg(name)) await fromDevice(name, arg(name), env.srv.port);
     for (const name of ONLY) if (name) publish(name);
+    await sheet(browser);
   } finally {
     await browser.close();
     if (process.argv.includes("--keep")) {
