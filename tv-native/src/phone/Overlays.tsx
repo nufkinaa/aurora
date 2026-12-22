@@ -1,9 +1,9 @@
 // What lies over every screen: the panels opened through overlay.ts (one at a time) and the toasts.
 import React, {useEffect, useRef} from 'react';
 import {Animated, Linking, StyleSheet, Text, View} from 'react-native';
-import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {closeOverlay, useOverlay} from '../overlay';
 import {dropToast, useToasts} from '../toast';
+import {KEY, usePlace} from './player/look';
 import ChildModeSheet from './sheets/ChildModeSheet';
 import RecommendSheet from './sheets/RecommendSheet';
 import ReplaceSheet from './sheets/ReplaceSheet';
@@ -17,7 +17,7 @@ import Menu from './ui/Menu';
 import Tap from './ui/Tap';
 import {colors, EASE, edge, motion, radius, size, type} from './theme';
 
-/** `film`: a player is on show (no dock under the toasts). */
+/** `film`: a player is on show. A toast stands where the film's own news does, clear of the subtitles. */
 export default function PhoneOverlays({film}: {film: boolean}) {
   return (
     <>
@@ -84,19 +84,19 @@ const after = (then?: () => void) => () => {
 
 function Toasts({film}: {film: boolean}) {
   const list = useToasts();
-  const insets = useSafeAreaInsets();
+  const place = usePlace();
   const dock = useDockHeight();
   const above = useAboveDock();
   return (
-    <View pointerEvents="box-none" style={[s.toasts, {bottom: film ? insets.bottom + 24 : dock + 24 + above}]}>
+    <View pointerEvents="box-none" style={[s.toasts, film ? {top: place.top + KEY + 8, left: place.side, right: place.side, alignItems: 'flex-start'} : {bottom: dock + 24 + above}]}>
       {list.map(t => (
-        <Toast key={t.id} {...t} />
+        <Toast key={t.id} {...t} from={film ? -10 : 16} />
       ))}
     </View>
   );
 }
 
-function Toast({id, text, action}: ReturnType<typeof useToasts>[number]) {
+function Toast({id, text, action, from}: ReturnType<typeof useToasts>[number] & {from: number}) {
   const up = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     Animated.timing(up, {toValue: 1, duration: motion.in, easing: EASE, useNativeDriver: true}).start();
@@ -105,7 +105,7 @@ function Toast({id, text, action}: ReturnType<typeof useToasts>[number]) {
     <Animated.View
       accessibilityLiveRegion="polite"
       pointerEvents={action ? 'auto' : 'none'}
-      style={[s.toast, {opacity: up, transform: [{translateY: up.interpolate({inputRange: [0, 1], outputRange: [16, 0]})}]}]}>
+      style={[s.toast, {opacity: up, transform: [{translateY: up.interpolate({inputRange: [0, 1], outputRange: [from, 0]})}]}]}>
       <Text style={[type.body, s.words]}>{text}</Text>
       {action ? (
         <Tap
