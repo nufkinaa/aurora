@@ -3,7 +3,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 
-const it = (key, tier, over = {}) => ({ key, title: key, type: "movie", imdbId: `tt-${key}`, match: { tier, kind: "title" }, ...over });
+const it = (key, tier, over = {}) => ({ key, title: key, type: "movie", year: 2020, imdbId: `tt-${key}`, match: { tier, kind: "title" }, ...over });
 const keys = (l) => l.map((x) => x.key);
 const load = () => import("../public/js/finds.js");
 
@@ -15,6 +15,7 @@ test("the title that was typed stands large, the rest under it", async () => {
   assert.deepEqual(keys(v.list), ["dune2", "drifter"]);
   assert.equal(isSure(r), true);
   assert.equal(isSure({ results: [it("x", 650)] }), false);
+  assert.deepEqual(keys(viewOf({ results: [it("dune", 1000), it("nameless", 900, { year: null }), it("drawn", 900, { year: null, cover: "/x.jpg" })] }).list), ["drawn"], "a name with neither a picture nor a year is left out");
   assert.equal(viewOf({ results: [it("x", 200, { match: { tier: 200, kind: "synopsis" } })] }).lead, null, "a word in a story is not the title that was meant");
 });
 

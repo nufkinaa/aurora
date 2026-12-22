@@ -37,7 +37,10 @@ module.exports = {
   "card.open": "wtp",
   "card.more": "w", // the dots under a wide card
   "card.quicklist": "w", // a mouse on a poster: on or off My List
-  "choose.again": "w", // Help me choose: Three others
+  "choose.again": "w", // Help me choose: Not this
+  "choose.back": "w", // the one before it
+  "choose.kind": "w", // anything, a film, a show
+  "choose.more": "w",
   "choose.open": "w",
   "choose.play": "w",
   "choose.retry": "w",
