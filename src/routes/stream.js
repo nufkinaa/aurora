@@ -841,12 +841,18 @@ router.get("/stream/transcode/:id/:ss/index.m3u8", async (req, res) => {
     const snd = soundLib.wantFromQuery(req.query.snd) && remux.soundOf(entry.path, audio, "mc").tag ? "mc" : null;
     const dir = await timed(res, "job", () => remux.ensure(entry.path, req.params.id, { vcodec: v, ss, seek: req.query.seek === "1", fmt, vtag, audio, snd }));
     remux.noteViewer(dir, viewerOf(req)); // whose goodbye may stop it (the bye route below)
+    // which run of the job this is: a job made again starts at its first
+    // segment, and a player far into the old one must move on (js/screens/player.js pingJob)
+    const stamp = remux.jobStamp(dir);
+    if (stamp) res.setHeader("X-Aurora-Job", String(stamp));
     // Segment URIs carry ?v= (and &seg= for fMP4 jobs, &a= for a chosen audio
     // stream, EXT-X-MAP included) so the segment route can resolve this
     // exact job dir.
     const q = `?v=${v}${fmt ? "&seg=fmp4" : ""}${audio ? `&a=${audio}` : ""}${snd ? "&snd=mc" : ""}`;
-    let text = fs
-      .readFileSync(path.join(dir, "index.m3u8"), "utf-8")
+    let made = fs.readFileSync(path.join(dir, "index.m3u8"), "utf-8");
+    // an iPhone's list never stands still while the encoder is paused (remux.js, EDGE_HOLD)
+    if (remux.isApplePlayer(req.get("user-agent"))) made = remux.steadyPlaylist(dir, made);
+    let text = made
       .split("\n")
       .map((line) => {
         const t = line.trim();
