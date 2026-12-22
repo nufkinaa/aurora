@@ -22,7 +22,7 @@ import {ScrollView, StyleProp, StyleSheet, Text, View, ViewStyle} from 'react-na
 import Tap from './Tap';
 import {colors, GUTTER, TAB_WORD} from '../theme';
 
-export type WordTab<T> = {
+type WordTab<T> = {
   key: T;
   label: string;
   /** a small count or note after the word, in its own colour (Save episodes' "· 3" in the mint) */

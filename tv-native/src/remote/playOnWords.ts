@@ -23,7 +23,6 @@ export const PLAY_ON = {
   continueHere: (form = 'phone') => `Continue on this ${form}`,
   continued: (tv = '') => `Paused on ${tv} — carrying on here`,
   nothingThere: (tv = '') => `Nothing is playing on ${tv}`,
-  streamHere: "That's a stream — open it from its title page here",
 };
 
 type PlayRes = {ok: boolean; error?: string | null; message?: string | null; status?: string | null};

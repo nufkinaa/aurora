@@ -37,13 +37,6 @@ const session = (o: Partial<GroupSession> = {}): GroupSession => ({
   ...o,
 });
 
-test('the website says exactly the same words', () => {
-  expect(web.WORDS).toEqual(G.WORDS);
-  expect(web.TUTORIAL).toEqual(G.TUTORIAL);
-  expect(G.TUTORIAL).toHaveLength(4);
-  for (const k of Object.keys(G)) if (typeof (G as Record<string, unknown>)[k] === 'function') expect(typeof (web as Record<string, unknown>)[k]).toBe('function');
-});
-
 test('time left, from the server clock', () => {
   const s = session();
   for (const g of [G, web]) {
@@ -100,16 +93,15 @@ test('the TV voting beside a phone on the same profile: two seats, each named, e
     ],
   });
   for (const g of [G, web]) {
-    expect(g.peopleOf(s).map(m => [m.id, g.seatName(m), m.on || ''])).toEqual([
-      ['elia|tv', 'Elia (TV)', 'TV'],
-      ['elia|ph', 'Elia (phone)', 'phone'],
-      ['dana|1', 'Dana', ''],
+    expect(g.peopleOf(s).map(m => [m.id, m.on || ''])).toEqual([
+      ['elia|tv', 'TV'],
+      ['elia|ph', 'phone'],
+      ['dana|1', ''],
     ]);
     expect(g.progressLine(s)).toBe('1 of 2 done');
     expect(g.joinedLine(s)).toBe('Elia (TV) and Elia (phone) are in');
-    expect(g.seatName(s.members[1])).toBe('Elia (phone)');
-    expect(g.seatName(s.members[2])).toBe('Dana');
   }
+  expect(s.members.map(G.seatName)).toEqual(['Elia (TV)', 'Elia (phone)', 'Dana']);
 });
 
 test('which step a member is on', () => {

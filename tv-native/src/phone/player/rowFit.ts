@@ -8,12 +8,12 @@
 // left, never under 36 (Tap's hitSlop keeps every target 48 dp).
 
 export const BTN = 48;
-export const BTN_SNUG = 44;
+const BTN_SNUG = 44;
 export const BTN_MIN = 36;
 export const GAP = 2; // the row's gap
 export const NEXT_WORD_W = 90; // the "▶▶ Next" pill (14 + 22 + 4 + the word + 14) and its 4 margin
 
-export type RowFit = {size: number; nextWord: boolean};
+type RowFit = {size: number; nextWord: boolean};
 
 /**
  * @param room     the row's width (the window less the side paddings), dp

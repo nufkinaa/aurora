@@ -26,7 +26,7 @@ import {Bar, Chip, Columns, Eyebrow, NightSky, Poster, Show, ty, useShow} from '
 import {RANK_ROLL, STAMP} from './story';
 import type {Place, Story} from './story';
 
-export const FACE_SRC = require('../../assets/play-face.png');
+const FACE_SRC = require('../../assets/play-face.png');
 
 // Where a chapter stands on the screen: inside the gutters, under the
 // progress row.

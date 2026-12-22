@@ -1,4 +1,4 @@
-// An iPhone's stream while the SERVER is away for a few seconds (a restart:
+// A stream while the SERVER is away for a few seconds (a restart:
 // a deploy, the admin's Restart, the watchdog — about ten seconds), or the
 // phone's line is (a Wi-Fi hand-over, a mobile line changing cells).
 //
@@ -53,32 +53,36 @@ ui.test("the server away for ten seconds under an iPhone: the same stream at the
   assert.equal(await page.locator("#toasts .toast", { hasText: "re-encoding" }).count(), 0);
 });
 
-// The file itself, in any browser: the same way back. It used to be a card saying this device
-// cannot play the file, after half an hour of playing it, and a tap to go on.
-ui.test("the server away for ten seconds under a plain file: the same file at the same spot afterwards, no card", {
-  viewport: IPHONE,
-  allow: [/Failed to load resource/, /net::ERR_FAILED/, /net::ERR_CONNECTION/],
+// The same on a computer, with a film played as the file itself. Before: the first error of
+// the outage was taken for a device refusing the file, and the switch to a converted stream
+// failed too, because there was no server to make one; the film stood at 0:00 for good.
+ui.test("the server away for ten seconds under a film played as its file: the file goes on at the same spot", {
+  allow: [/Failed to load resource/, /net::ERR_FAILED/, /net::ERR_CONNECTION_REFUSED/],
   timeout: 150000,
 }, async ({ page, srv, lib, signIn, freshProfile }) => {
   await signIn(await freshProfile());
-  await asIPhone(page);
-  const marks = player.marks(page);
+  const converted = [];
+  page.on("request", (req) => { if (/\/stream\/transcode\//.test(req.url())) converted.push(req.url()); });
   await player.open(page, srv, lib.film1.id, { min: 1 });
-  const plain = (await srcOf(page)).replace(/[?#].*/, "");
-  assert.doesNotMatch(plain, /m3u8/);
-  await player.waitClock(page, 33, 50, 60000);
+  const plain = await srcOf(page);
+  assert.match(plain, /\/stream\/video\//);
+  await player.waitClock(page, 13, 30, 60000);
   const at = await player.clock(page);
+  converted.length = 0;
   const outage = /\/stream\//;
   await page.route(outage, (route) => route.abort("connectionrefused"));
-  await page.evaluate(() => { const v = document.querySelector(".player video"); v.pause(); v.dispatchEvent(new Event("error")); });
-  await page.waitForTimeout(6000);
-  assert.equal(await page.locator(".player .player-error").count(), 0, "no card");
+  const saved = [];
+  page.on("request", (req) => { if (/\/progress$/.test(req.url()) && req.method() !== "GET") saved.push(JSON.parse(req.postData() || "{}").position); });
+  await page.evaluate(() => document.querySelector(".player video").dispatchEvent(new Event("error")));
+  await page.waitForTimeout(10000);
   await page.unroute(outage);
-  await player.advancing(page, { by: 1, timeout: 60000 }).catch(async (e) => { throw new Error(`${e.message} ${JSON.stringify(await player.state(page))} ${JSON.stringify(marks.all.filter((m) => m.name !== "start-up"))}`); });
+  await player.advancing(page, { by: 1, timeout: 60000 });
   const now = await player.clock(page);
   assert.ok(now >= at - 3, `the same spot: ${at}s before the outage, ${now}s after`);
-  assert.equal((await srcOf(page)).replace(/[?#].*/, ""), plain, "the same file");
-  assert.ok(marks.all.some((m) => m.name === "media-error" && m.did === "again" && m.played >= 30), JSON.stringify(marks.all));
+  await page.waitForTimeout(6000);
+  assert.ok(saved.length && saved.every((s) => s >= at - 3), `the saved place never fell back: ${JSON.stringify(saved)}`);
+  assert.equal(await srcOf(page), plain, "the same file");
+  assert.deepEqual(converted, [], "nothing converted");
 });
 
 ui.run({ concurrency: 1 });

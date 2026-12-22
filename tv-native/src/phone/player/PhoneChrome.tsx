@@ -27,7 +27,7 @@ import {playerRowFit} from './rowFit';
 const SCRIM_TOP = require('../../assets/player-top.png');
 const SCRIM_BOTTOM = require('../../assets/player-bottom.png');
 
-export type ChromeProps = {
+type ChromeProps = {
   title: string;
   subtitle: string;
   badges: string[];

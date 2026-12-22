@@ -5408,7 +5408,7 @@
       const n = h.now;
       const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
       $("#sv-health").innerHTML = [
-        [fmtBytes(n.rss), "resident memory", `${pct(n.rss, h.thresholds.hardRss)}% of the restart line (${fmtBytes(h.thresholds.hardRss)})`],
+        [fmtBytes(n.rss), "resident memory", h.waiting ? "high — Aurora restarts itself when nobody is watching" : `it tidies up over ${fmtBytes(h.thresholds.softRss)}, and restarts at a quiet moment over ${fmtBytes(h.thresholds.restRss)}`],
         [fmtBytes(n.heapUsed), "heap used", `of ${fmtBytes(n.heapTotal)}`],
         [`${n.lagMs} ms`, "event-loop lag", n.lagMs > h.thresholds.softLagMs ? "sluggish" : "responsive"],
         [String(n.ffmpeg), "ffmpeg children", n.ffmpeg > 0 ? "transcoding / probing now" : "idle"],

@@ -18,13 +18,12 @@ export const RM = {
   // (were a white sheen from the top, 0.07 / 0.012 / 0.028 and 0.18 / 0.09: now the nav's body over their mean)
   slab: `${RG_BODY}, linear-gradient(rgba(255,255,255,0.03), rgba(255,255,255,0.03))`,
   lift: `${RG_BODY}, linear-gradient(rgba(255,255,255,0.13), rgba(255,255,255,0.13))`,
-  segOff: '#dce0ea',
   /** the sheet (glass.css --g-fill-thick, the aurora hue the website keeps) */
   sheet: 'rgba(22,24,38,0.97)',
 } as const;
 
 /** the rim: the nav's look as border colours — the dim top, the split down the two ends, the lit foot */
-export const RIM = RG_LINES;
+const RIM = RG_LINES;
 
 /** a pane: body + sheen + rim */
 export const PANE = {backgroundColor: RM.body, experimental_backgroundImage: RM.slab, ...RIM} as const;

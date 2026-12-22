@@ -19,7 +19,7 @@ export const ICON_W = 40; // the Search icon's slot, and More's when it is an ic
 export const GAP = 2; // .nav-items gap
 export const BAR_PAD = 6; // .nav-items padding
 
-export type TabFit = {
+type TabFit = {
   /** the fontSize to give the words (before the phone's font scale) */
   font: number;
   /** dp each side of a word */

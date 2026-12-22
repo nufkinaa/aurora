@@ -12,7 +12,7 @@ import {isLowRam} from '../perfTier';
 import {ScrubIndex, sheetsToWarm, tileLayout, WARM_SHEETS, WARM_SHEETS_LOW_RAM} from './scrubPreview';
 
 /** The edge around the picture (dp). */
-export const THUMB_EDGE = 1.5;
+const THUMB_EDGE = 1.5;
 
 const fmt = (s: number) => {
   const a = Math.max(0, Math.floor(s));
@@ -31,7 +31,7 @@ type Native = {prefetch: (uri: string, headers: Record<string, string> | null) =
 const native = (NativeModules as {AuroraArt?: Native}).AuroraArt;
 const warmed = new Set<string>();
 
-export function warmScrubSheet(src: ImgSource | null | undefined) {
+function warmScrubSheet(src: ImgSource | null | undefined) {
   if (!src || !src.uri || warmed.has(src.uri)) return;
   warmed.add(src.uri);
   if (native) {
@@ -54,7 +54,7 @@ export function warmScrubAround(index: ScrubIndex, sources: (ImgSource | null)[]
 /** A video's index with its sheets' <Image> sources (what the players pass around). */
 export type ScrubPics = {index: ScrubIndex; sources: (ImgSource | null)[]};
 
-export type ScrubThumbProps = {
+type ScrubThumbProps = {
   index: ScrubIndex;
   /** the sheets' <Image> sources, made once when the index arrived (api.ts imgSrc) */
   sources: (ImgSource | null)[];

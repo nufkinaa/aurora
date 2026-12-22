@@ -318,7 +318,7 @@ test("the memory-trend check reads the telemetry ring and the watchdog's own sam
   const r = await stats.checkMemTrend({ now: NOW, watchdog, ring: line(600, 80, 6), history });
   assert.equal(r.status, "warn");
   assert.match(r.summary, /memory \+80(\.\d)? MB\/h over the last hours · lag p95 2\.0 s in the last hour · ffmpeg 2\.0 on average, 3 at most/);
-  assert.ok(r.findings.some((f) => /will reach the line where it restarts itself in roughly/.test(f.text) && f.press.action === "restart"));
+  assert.ok(r.findings.some((f) => /climbing/.test(f.title) && f.press.action === "restart"));
   assert.ok(r.findings.some((f) => /sluggish/.test(f.title)));
   const calm = await stats.checkMemTrend({ now: NOW, watchdog, ring: line(400, 0, 6), history: history.map(() => ({ lagMs: 20, ffmpeg: 0 })) });
   assert.equal(calm.status, "ok");

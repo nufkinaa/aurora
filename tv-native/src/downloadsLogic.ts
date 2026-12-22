@@ -32,7 +32,7 @@ type Job = {
   replaces?: {libraryId?: string | null} | null;
 };
 
-export const DEAD = ['error', 'declined', 'canceled'];
+const DEAD = ['error', 'declined', 'canceled'];
 const LIVE = ['pending', 'approved', 'downloading'];
 
 export const isReady = (j: Job) => j.status === 'done' && !!j.libraryId;
@@ -67,7 +67,7 @@ export const cancelQuestion = (j: {label?: string | null; title?: string | null;
 
 /** How many of a profile's downloads are where. A count, nothing more: there is no
  *  limit on how many a person may have. `jobs` are that profile's own (`mine`). */
-export type DownloadCounts = {downloading: number; queued: number; waiting: number; ready: number; failed: number};
+type DownloadCounts = {downloading: number; queued: number; waiting: number; ready: number; failed: number};
 export const downloadCounts = (jobs: Job[]): DownloadCounts => {
   const c: DownloadCounts = {downloading: 0, queued: 0, waiting: 0, ready: 0, failed: 0};
   for (const j of jobs) {

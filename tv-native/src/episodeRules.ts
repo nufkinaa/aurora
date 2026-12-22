@@ -4,13 +4,13 @@
 
 /** Position past which a title "resumes" rather than "plays" (both clients,
  *  everywhere: the film's Resume, the show's Continue, the player's resume). */
-export const RESUME_AFTER_SEC = 10;
+const RESUME_AFTER_SEC = 10;
 /** …and how close to the end is "finished, start again" (player.js :1526). */
-export const RESUME_BEFORE_END_SEC = 20;
+const RESUME_BEFORE_END_SEC = 20;
 /** Where a resume starts: this many seconds BEFORE where it was left, so the
  *  viewer hears the line they stopped in (player.js :1533 — the website's
  *  later decision; the TV used to resume on the exact second). */
-export const RESUME_REWIND_SEC = 4;
+const RESUME_REWIND_SEC = 4;
 
 /** Where to start, given the saved position (null: from the beginning). */
 export const resumePoint = (
@@ -37,7 +37,7 @@ export const SKIP_STEPS = [10, 10, 10, 30, 60, 60, 120, 180];
 // It is the same episode Continue Watching shows. The TV used to take the
 // EARLIEST episode with any progress — with E2 abandoned half-way last month
 // and E7 stopped last night, Play went back to E2 (audit C-3).
-export type RuleEp = {
+type RuleEp = {
   owned?: boolean;
   watched?: boolean; // its progress row says finished
   position?: number; // seconds, from its progress row

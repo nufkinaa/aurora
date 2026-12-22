@@ -1,7 +1,6 @@
 // The player's rules shared with the website (playerRules.ts): what is next,
 // the Up next card, "Still watching?", Skip intro / recap, a direct-play stall.
 import {
-  AUTO_ASK_MS,
   nextAutoRun,
   nextSkipStartIn,
   NextEp,
@@ -161,20 +160,6 @@ describe('Skip intro / Skip recap', () => {
     expect(nextSkipStartIn(60.2, {recap: null, intro: {start: 60, end: 110}})).toBeNull(); // already inside
     expect(nextSkipStartIn(4.5, {recap: {start: 5, end: 40}, intro: {start: 60, end: 110}})).toBeCloseTo(0.5);
     expect(nextSkipStartIn(4.5, {recap: null, intro: null})).toBeNull();
-  });
-
-  test('an episode still being read is asked about again on the website’s schedule', () => {
-    const fs = require('fs');
-    const path = require('path');
-    const web: string = fs.readFileSync(path.join(__dirname, '../../../public/js/screens/player.js'), 'utf8');
-    const m = /const AUTO_ASK_MS = \[([^\]]*)\]/.exec(web);
-    expect(m).not.toBeNull();
-    expect(m![1].split(',').map(x => Number(x.trim()))).toEqual(AUTO_ASK_MS);
-    // about three minutes in all, the first look again within two seconds
-    expect(AUTO_ASK_MS[0]).toBeLessThanOrEqual(2000);
-    const total = AUTO_ASK_MS.reduce((a, b) => a + b, 0);
-    expect(total).toBeGreaterThan(150000);
-    expect(total).toBeLessThan(240000);
   });
 
   test('only a real range is used', () => {

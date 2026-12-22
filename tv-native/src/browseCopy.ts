@@ -5,7 +5,7 @@
 // and on a kids profile with no filter set at all (5.2.0 device pass) that
 // was simply wrong: nothing was filtered by the viewer — the server holds
 // back what is over the profile's age. Now the line names the real reason.
-export type GridFilters = {
+type GridFilters = {
   kind: 'movie' | 'show';
   /** the category chip; 'all' is the unfiltered default */
   category: string;

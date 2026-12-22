@@ -7,7 +7,7 @@
 // above it lifts nothing. All figures in window units (measureInWindow),
 // turned into the canvas's units by `scale` (canvas.tsx).
 export const KEYBOARD_TOP = 0.53; // a little above Gboard's top edge, for air
-export const TOP_FLOOR = 0.05; // a lifted field never goes above this
+const TOP_FLOOR = 0.05; // a lifted field never goes above this
 
 export function liftFor(o: {top: number; height: number; windowHeight: number; scale?: number; lifted?: number}): number {
   const scale = o.scale && o.scale > 0 ? o.scale : 1;
