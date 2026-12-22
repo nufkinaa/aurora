@@ -16,7 +16,7 @@
 //     franchise "ends here" for now). Not on the server → still the answer,
 //     offered without a countdown (the client shows it, never starts it).
 //     A title that is not in this order at all → nothing.
-//   · Continue the franchise (Home): a franchise the person is mid-way through
+//   · Home's "Next for you": a franchise the person is mid-way through
 //     — at least one main entry watched and a later main entry not watched.
 //     Its card is the first unwatched main entry after the furthest watched
 //     one (gaps the person skipped earlier are theirs to keep). A franchise

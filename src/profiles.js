@@ -108,7 +108,6 @@ const pub = (p) => ({
   // (emoji): the TV renders `avatar` as literal text, so it stays the
   // universal fallback and never carries a path.
   avatarImage: p.avatarImage || null,
-  rows: p.rows || null, // home-row order/visibility prefs (settings UI reads these)
   prefs: p.prefs || {}, // small per-profile switches (smartDownloads …)
   follows: (p.follows || []).map((f) => f.imdbId), // shows whose new episodes download by themselves
   hasPassword: !!p.passwordHash,
@@ -1031,15 +1030,6 @@ const update = (id, fields) => {
   // Home row composition: {order: [rowIds], hidden: [rowIds]}. Ids are
   // opaque strings (generated rows like liked-<genre> included) — bounded,
   // never interpreted. Empty prefs delete the field (back to defaults).
-  if (fields.rows && typeof fields.rows === "object") {
-    const clean = (a) =>
-      Array.isArray(a)
-        ? a.filter((x) => typeof x === "string" && x.length > 0 && x.length <= 40).slice(0, 50)
-        : [];
-    const rows = { order: clean(fields.rows.order), hidden: clean(fields.rows.hidden) };
-    if (rows.order.length || rows.hidden.length) p.rows = rows;
-    else delete p.rows;
-  }
   store.save();
   return pub(p);
 };
@@ -1069,12 +1059,6 @@ const setFranchiseOrder = (id, franchiseId, order) => {
   else delete p.prefs.franchiseOrder;
   store.save();
   return order;
-};
-
-// The stored home-row prefs for /api/home's composer (null = defaults).
-const rowPrefs = (id) => {
-  const p = store.data.profiles.find((x) => x.id === id);
-  return (p && p.rows) || null;
 };
 
 // Monotonic per-profile stamp, bumped whenever a taste signal changes — the
@@ -1488,6 +1472,19 @@ const getWatchlist = (profileId) => stateFor(profileId).watchlist;
 
 // Keyed "imdbId:season:episode", so the Discover show page can draw a progress
 // bar per episode regardless of which source (or file) was used.
+// One show in one person's history, episode by episode (media/smartclean.js).
+// A mark by hand counts from the moment it was made.
+const showHistory = (profileId, imdbId) => {
+  ensureTitles();
+  const out = [];
+  for (const [key, t] of Object.entries(stateFor(profileId).titles)) {
+    if (!t || !key.startsWith(`${imdbId}:`)) continue;
+    const [, season, episode] = key.split(":").map(Number);
+    if (!Number.isFinite(season) || !Number.isFinite(episode)) continue;
+    out.push({ season, episode, position: t.position || 0, finished: !!t.finished, updatedAt: (t.marked && t.markedAt) || t.updatedAt || 0 });
+  }
+  return out;
+};
 const streamEpisodeProgress = (profileId) => titleRows(profileId, true);
 
 // The film counterpart, keyed by IMDb id: what the browser needs to tell whether
@@ -1574,6 +1571,12 @@ const continueDeps = (state, view = null) => {
       } catch { return null; }
     },
     progressOf: (id) => (view ? view[id] : state.progress[id]) || null,
+    progressOfTitle: (imdbId, season, episode) => (imdbId && state.titles[`${imdbId}:${season}:${episode}`]) || null,
+    // The show's real episode list, when the catalogue's answer is in memory
+    // (never asked for from here).
+    seasonsOf: (imdbId) => {
+      try { const m = imdbId ? discoverLib().metaCached("series", imdbId) : null; return (m && m.seasons) || null; } catch { return null; }
+    },
     creditsLibrary: (episodeId, showId, prog) => libraryCreditsAt(episodeId, showId, prog),
     creditsStream: (meta, prog) => streamCreditsAt(meta, prog),
     upNextDismissed: state.upNextDismissed,
@@ -1648,49 +1651,6 @@ const nextEpisode = (showId, episodeId) => {
   const i = flat.findIndex((e) => e.id === episodeId);
   if (i === -1 || i + 1 >= flat.length) return null;
   return { ...flat[i + 1], showId: show.id, showTitle: show.title, cover: show.cover };
-};
-
-// "Because you watched X": take the most recently watched title with genres,
-// suggest same-genre titles the profile hasn't started.
-const recommendations = (profileId) => {
-  const state = stateFor(profileId);
-  const entries = Object.entries(state.progress).sort(
-    (a, b) => b[1].updatedAt - a[1].updatedAt
-  );
-
-  let source = null;
-  for (const [itemId] of entries) {
-    let item = scanner.findById(itemId);
-    if (item && item.showId) item = scanner.findById(item.showId);
-    if (item && (item.genres || []).length > 0) {
-      source = item;
-      break;
-    }
-  }
-  if (!source) return null;
-
-  const sourceGenres = new Set(source.genres);
-  const touched = new Set();
-  for (const [itemId] of entries) {
-    touched.add(itemId);
-    const it = scanner.findById(itemId);
-    if (it && it.showId) touched.add(it.showId);
-  }
-
-  const items = scanner
-    .allItems()
-    .filter(
-      (i) =>
-        i.id !== source.id &&
-        !touched.has(i.id) &&
-        (i.genres || []).some((g) => sourceGenres.has(g))
-    )
-    .sort((a, b) => (b.rating || 0) - (a.rating || 0))
-    .slice(0, 14);
-
-  // `genres` lets the caller match streamable titles to the same taste — this
-  // module only has the library index to work from.
-  return { source: source.title, genres: source.genres || [], items };
 };
 
 // Resolve watchlist entries to renderable card items: local ids via the
@@ -2036,7 +1996,6 @@ module.exports = {
   lastSeenBefore,
   update,
   setAvatarImage,
-  rowPrefs,
   franchiseOrderOf,
   setFranchiseOrder,
   setLikedTitles,
@@ -2058,6 +2017,7 @@ module.exports = {
   getStreamItems,
   getWatchlist,
   streamEpisodeProgress,
+  showHistory,
   streamTitleProgress,
   clearProgress,
   markProgress,
@@ -2066,7 +2026,6 @@ module.exports = {
   continueWatching,
   watchlistItems,
   nextEpisode,
-  recommendations,
   setRating,
   getRatings,
   setLikedGenres,

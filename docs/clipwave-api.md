@@ -3,7 +3,7 @@
 Aurora serves the Clipwave Media Server API v1. It lets the Clipwave app search the library,
 read subtitles and pull only the parts of a film or episode it needs.
 Code: `src/routes/clipwave.js` (routes) and `src/lib/clipwavetokens.js` (keys).
-Tests: `test/clipwave.test.js` (end to end) and `test/ui/admin-clipwave.test.js` (admin panel).
+Tests: `test/server-routes.test.js` (end to end) and `test/ui/admin-clipwave.test.js` (admin panel).
 
 ## Set it up
 

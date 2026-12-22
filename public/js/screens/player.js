@@ -486,8 +486,7 @@ const FILE_SILENT_MS = 4000;
 const FILE_KICK_EVERY_MS = 15000;
 const FILE_KICK_HOLD_MS = 30000;
 // Off unless localStorage["aurora-seek-hold"] = "1": no encoder and the film's own picture
-// after a far seek, but the seek itself takes longer. Not decided yet
-// (docs/qa/streaming-round-2/web.md).
+// after a far seek, but the seek itself takes longer. Not decided yet.
 const seekHoldOn = () => ls.get("aurora-seek-hold") === "1";
 // the two-codec ladder held too: an experiment, OFF (aurora-seek-hold-mixed=1; playstart.js seekHold)
 const seekHoldMixed = () => ls.get("aurora-seek-hold-mixed") === "1";
@@ -1800,6 +1799,9 @@ export const renderPlayer = async (root, { id }) => {
   // playlist during that window — the server would recreate that job and
   // supersede the one the seek is waiting for (see startTranscodeAt).
   let probing = false;
+  // Which run of the offset job this stream reads (X-Aurora-Job, see pingJob).
+  let jobStamp = null;
+  const stampOf = (res) => (res && res.ok && res.headers.get("X-Aurora-Job")) || null;
   // What a seek is waiting for, and since when — the buffering overlay reports
   // this so a slow skip reads as "working on it", not as a dead player.
   let seekWait = null; // {at, target}
@@ -1859,8 +1861,9 @@ export const renderPlayer = async (root, { id }) => {
     const snd = !isTorrent && sndParam(item, audioIdx, lineKbps()) ? "&snd=mc" : "";
     return `${item.transcodeBase}/${Math.max(0, Math.floor(ss || 0))}/index.m3u8?v=${vv}${cap}${seg}${vtag}${a}${snd}`;
   };
-  const startTranscode = (offset, v, { claimed = false, clock = null, startAt = 0 } = {}) => {
+  const startTranscode = (offset, v, { claimed = false, clock = null, startAt = 0, stamp = null } = {}) => {
     if (onAir()) return;
+    jobStamp = stamp;
     streamOffset = Math.max(0, Math.floor(offset || 0));
     usingTranscode = true;
     // Any offset job means we've LEFT the jit world (e.g. the media-error
@@ -1911,7 +1914,7 @@ export const renderPlayer = async (root, { id }) => {
     // request (`claimed`).
     if (claimed) return begin(clock);
     if (!isCopySeek) {
-      fetch(`${url}&seek=1`, { cache: "no-store" }).catch(() => {});
+      fetch(`${url}&seek=1`, { cache: "no-store" }).then((res) => { if (usingTranscode && !jitMode && transcodeUrl(streamOffset, currentV) === url) jobStamp = jobStamp || stampOf(res); }).catch(() => {});
       return begin(null);
     }
     // A resume at boot has not claimed it yet: the claim's answer carries the clock headers.
@@ -2167,7 +2170,7 @@ export const renderPlayer = async (root, { id }) => {
         if (!(startAt > 0 && startAt < 30)) startAt = 0;
         holdNext = true;
       }
-      startTranscode(ss, v, { claimed: true, clock, startAt });
+      startTranscode(ss, v, { claimed: true, clock, startAt, stamp: stampOf(res) });
       return true;
     } catch {
       if (exited || token !== probeToken) return true;
@@ -2362,7 +2365,7 @@ export const renderPlayer = async (root, { id }) => {
       if (location.hash !== entryHash) { clearTimeout(giveUp); waiting.remove(); return; }
       if (res.ok && !exited) {
         mark("decision", { why: `slow line (${netTier()}) → ${capH}p` });
-        startTranscode(ss, "h264", { claimed: true });
+        startTranscode(ss, "h264", { claimed: true, stamp: stampOf(res) });
         cappedStart = true;
         bootCapped = true;
         track("feat", { f: `quality_auto_${capH}` });
@@ -2550,17 +2553,54 @@ export const renderPlayer = async (root, { id }) => {
   // for anything: a torrent is evicted after 30 min untouched, and ffmpeg stops 2.5 min after
   // its last segment request. Asking for the playlist marks the job in use and revives a reaped
   // one.
+  let aliveTick = 0;
+  const aliveOff = new AbortController(); // (off with the player)
   const keepAlive = setInterval(() => {
     if (exited) return;
-    if (isTorrent && item.infoHash)
+    // (an iPhone's offset stream is asked about every 20 s — see pingJob;
+    // everything else once a minute)
+    const minute = ++aliveTick % 3 === 0;
+    if (minute && isTorrent && item.infoHash)
       fetch(`/api/torrents/status/${item.infoHash}`).catch(() => {});
+    if (minute || nativeOffset()) pingJob();
+  }, 20000);
+  // An iPhone on an offset job of a library film: its own player reads the
+  // job's growing playlist, and nothing here sees what it was given.
+  const nativeOffset = () => nativeHlsOnly && !hls && !isTorrent && usingTranscode && !jitMode && !onAir();
+  // THE JOB IS NOT THE ONE THIS STREAM WAS READING. A server that restarted,
+  // or a phone that was locked for a few minutes, loses the job; the next
+  // request makes it again — from its first segment, minutes behind the
+  // viewer — and the phone waits for pieces that do not exist: the picture
+  // stops once its buffer is played out. The answer says which run of the job
+  // it is, so this is known while there is still film in hand: a new job at
+  // the playhead, taken over from without a gap (startTranscodeAt, live).
+  // (An encode only: a copy is written in seconds and catches up by itself.)
+  let pingAgain = null;
+  const pingJob = async () => {
     // Never ping the old offset mid-seek — that request would supersede the
     // job the seek is waiting on.
-    if (usingTranscode && !probing && !jitMode)
-      fetch(transcodeUrl(streamOffset, currentV), { cache: "no-store" }).catch(
-        () => {},
-      );
-  }, 60000);
+    if (exited || !usingTranscode || probing || jitMode) return;
+    const gen = hlsGen;
+    let res = null;
+    try { res = await fetch(transcodeUrl(streamOffset, currentV), { cache: "no-store" }); } catch {}
+    if (exited || gen !== hlsGen || probing || !nativeOffset()) return;
+    if (!res || res.status >= 500) {
+      // the server is away for a moment: ask again soon, the buffer is running
+      clearTimeout(pingAgain);
+      pingAgain = setTimeout(pingJob, 3000);
+      return;
+    }
+    const stamp = stampOf(res);
+    if (!stamp) return;
+    if (!jobStamp) { jobStamp = stamp; return; }
+    // (paused: left as it is — a new stream would start playing. The next Play asks again.)
+    if (stamp === jobStamp || video.paused || currentV !== "h264") return;
+    mark("job-renewed", { why: "lost", at: Math.round(effTime()) });
+    startTranscodeAt(effTime(), currentV, { quiet: true, live: true });
+  };
+  // back from the lock screen or another app, or Play after a pause: ask now
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && nativeOffset()) pingJob(); }, { signal: aliveOff.signal });
+  video.addEventListener("play", () => { if (nativeOffset() && jobStamp) pingJob(); });
 
   // Silent-audio watchdog: AC-3/DTS nobody advertised plays without sound. No decoded audio
   // bytes after ~6 s of playing: switch to the audio-only transcode, same position.
@@ -4613,7 +4653,7 @@ export const renderPlayer = async (root, { id }) => {
     video.currentTime = Math.max(0, at - clockBase);
     updateScrubber();
   };
-  // PROTOTYPE, OFF, not decided yet (docs/qa/streaming-round-2/web.md); on with
+  // PROTOTYPE, OFF, not decided yet; on with
   // localStorage["aurora-seek-snap"] = "1". A click outside the buffer lands on the start of
   // the segment that holds the spot (at most SEEK_SNAP_MAX_S earlier), so the first frame needs
   // only its head.
@@ -6369,6 +6409,8 @@ export const renderPlayer = async (root, { id }) => {
   let stSeenUser = 0;
   let stNudgedAt = 0;
   const stRebuilds = [];
+  let stBufEndWas = null;
+  const bufEndOf = (v) => { try { return v.buffered.length ? v.buffered.end(v.buffered.length - 1) : 0; } catch { return 0; } };
   const stReset = () => {
     stStalled = 0;
     stStage = 0;
@@ -6472,6 +6514,8 @@ export const renderPlayer = async (root, { id }) => {
     if ((video.seeking && stStage < 3) || now < excuseUntil || now < stGraceUntil) return;
 
     stStalled++;
+    if (stStalled === 1) stBufEndWas = bufEndOf(video); // (is anything arriving while it stands still?)
+    const stBufEnd = bufEndOf(video);
 
     if (stStage === 0 && stStalled >= STALL_NUDGE_S) {
       stStage = 1;
@@ -6494,7 +6538,12 @@ export const renderPlayer = async (root, { id }) => {
         const p = video.play();
         if (p && p.catch) p.catch(() => {});
       } catch {}
+      // An iPhone on an offset job with nothing arriving: the job this stream
+      // reads is gone, or Apple's player has given the playlist up. The same
+      // address again brings neither back — a new job where the film stands does.
+      if (nativeOffset() && !inParty() && stBufEnd === stBufEndWas) did = "renew";
       stNote("nudge", ct, { did });
+      if (did === "renew") startTranscodeAt(stContent(ct), currentV, { quiet: true });
       return;
     }
 
@@ -6855,7 +6904,7 @@ export const renderPlayer = async (root, { id }) => {
     }, 250);
   });
 
-  // Real watch time (docs/watch-time.md): the clock adds only what PLAYED, each report carries
+  // Real watch time: the clock adds only what PLAYED, each report carries
   // it, and the server credits no more than that.
   const watchClock = createWatchClock();
   const reallyPlaying = () => !video.paused && !video.seeking && !video.ended && video.readyState >= 3;
@@ -7422,6 +7471,8 @@ export const renderPlayer = async (root, { id }) => {
     if (stallTimer) clearInterval(stallTimer);
     if (audioProbe) clearInterval(audioProbe);
     if (keepAlive) clearInterval(keepAlive);
+    aliveOff.abort();
+    clearTimeout(pingAgain);
     if (air) air.destroy();
     clearInterval(stallWatch); // (stall.hold is left as it is: the save below must still respect it)
     if (msRelease) msRelease(); // now — before the next player claims the media session

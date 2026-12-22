@@ -672,6 +672,8 @@ require("./src/media/hetitles").start();
 }
 // Followed shows: new episodes download by themselves when they air.
 require("./src/media/follows").start();
+// …and the ones fetched ahead leave once they are watched (media/smartclean.js).
+require("./src/media/smartclean").start();
 // Overnight: the next episodes downloaded ahead, and at quiet hours made
 // playable without a live conversion for the devices that need it
 // (media/overnight.js — Admin → Downloads → Overnight).

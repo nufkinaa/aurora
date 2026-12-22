@@ -82,7 +82,7 @@ for (const viewport of [DESKTOP, PHONE]) {
     assert.equal(got.items[0].hh.note, "The second half is wild — stay till the end");
 
     // three more to Avi this hour: the fifth is refused — the sheet says until when
-    for (const i of [1, 2, 3]) await send(api, dana, avi, cat(100 * LOOKS.length + i + n));
+    for (const i of [1, 2, 3]) await send(api, dana, avi, cat(400 + i + n));
     await goto(`#/movie/${lib.film1.id}`);
     await pressAction(page, '[data-ui="detail.recommend"]');
     await page.waitForSelector(".rec-sheet .rec-person");

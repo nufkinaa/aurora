@@ -106,6 +106,7 @@ Client limits: one entry per kind (repeats count up), 40 kinds a session, 120 ki
 | `search_results` | the **last** keystroke → results on the screen; once for the library's answer, once for the catalogue's | `library` `catalogue` |
 | `play_first_frame` | the player mounted (Play pressed) → the first frame — the same clock as the play marks in the server log | `direct` `remux` `transcode` `torrent` `offline` |
 | `seek_resume` | a seek committed → the picture moving again at the new place | the play's path |
+| `play_freeze` | the picture stopped by itself mid-film → moving again (the website from 0.7 s up, the apps from 0.25 s; not a seek, a pause or a start). A freeze the viewer leaves counts up to that moment. Frozen time per hour watched = its sum over the hours of the same days | the play's path |
 | `ws_reconnect` | the live socket lost → open again | – |
 | `update_check` | TV: asking the server for a newer build → the answer | – |
 | `update_download` | TV: the update's download | – |
