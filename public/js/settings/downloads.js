@@ -28,12 +28,17 @@ const setNotify = async (on) => {
 
 export const downloads = () => {
   const here = offline.available();
+  const told = prefNow("readyNotice", true) !== false;
+  // (this browser has not been asked yet: Aurora says it in the app only)
+  const closed = goLine({ label: "Also when Aurora is closed", value: "Turn on", chevron: false, ui: "settings.notify", do: async () => { await setNotify(true); offer(true); } });
+  const offer = (on) => { closed.hidden = !on || !canNotify() || push.needsInstall() || ls.get("aurora-notify-ready") === "1"; };
+  offer(told);
   return [
     part(null,
       switchLine({
         label: "Tell me when something is ready", note: push.needsInstall() ? "Add Aurora to your Home Screen to hear it while Aurora is closed." : "Only what you asked for.",
-        on: prefNow("readyNotice", true) !== false, set: setNotify, ui: "settings.notify",
-      })),
+        on: told, set: async (on) => { await setNotify(on); offer(on); }, ui: "settings.notify",
+      }), closed),
     part("On this device",
       here && choiceLine({
         label: "Size of a download", options: SIZES.map((s) => [s.quality, s.label, s.sub]), other: "Asked once", ui: "settings.dlsize",

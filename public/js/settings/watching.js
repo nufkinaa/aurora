@@ -13,7 +13,7 @@ const openMuted = (settings, line) => {
   const list = el("div", {});
   const paint = () => {
     const muted = settings.people.filter((p) => p.muted);
-    line.value(muted.length ? String(muted.length) : "Nobody");
+    line.show(muted.length ? String(muted.length) : "Nobody");
     if (!muted.length) return d.close();
     list.replaceChildren(...muted.map((p) => el("div", { class: "line" }, el("b", { dir: "auto" }, p.name),
       el("button", { type: "button", class: "btn small quiet focusable", "data-ui": "settings.hh.mute", "aria-label": `Hear from ${p.name} again`, onclick: async () => {

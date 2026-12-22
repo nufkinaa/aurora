@@ -41,7 +41,7 @@ const tvPart = () => {
 const thisPart = () => part("This device",
   remote.targetAllowed() && goLine({ label: "Name", value: remote.deviceName(), ui: "settings.devname", do: async (line) => {
     const v = await promptSheet({ title: "This device's name", text: "Your phone calls it this.", value: remote.deviceName(), placeholder: remote.defaultDeviceName(), ok: "Save" });
-    if (v) { remote.setDeviceName(v); line.value(remote.deviceName()); }
+    if (v) { remote.setDeviceName(v); line.show(remote.deviceName()); }
   } }),
   remote.targetAllowed() && switchLine({ label: "Let my phone play here", note: "Start and control films on this device from your phone.", on: remote.targetEnabled(), ui: "settings.target", set: (on) => remote.setTargetEnabled(on) }),
   choiceLine({

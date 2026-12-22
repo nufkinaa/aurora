@@ -8,14 +8,15 @@ import { api } from "../api.js";
 
 const words = (label, note) => el("span", { class: "line-words" }, el("b", {}, label), note ? el("small", {}, note) : null);
 
-// `to`: an address, or `do`: a function of the line itself. `value` may be set later: line.value("…")
+// `to`: an address, or `do`: a function of the line itself. The value may change later: line.show("…")
+// (not `value`: a button has one of its own, which turns a function into text)
 export const goLine = ({ label, note = null, value = "", to = null, do: act = null, ui = null, danger = false, chevron = !danger }) => {
   const val = el("span", { class: "val" }, value || "", chevron ? el("i", { class: "line-go", "aria-hidden": "true", html: icons.chevronRight }) : null);
   const attrs = { class: `line focusable${danger ? " danger" : ""}`, "data-ui": ui };
   const kids = [words(label, note), val];
   const line = to && !to.startsWith("#") ? el("a", { ...attrs, href: to }, ...kids)
     : el("button", { ...attrs, type: "button", onclick: () => (to ? navigate(to) : act(line)) }, ...kids);
-  line.value = (v) => { while (val.firstChild && val.firstChild.nodeType === 3) val.firstChild.remove(); val.prepend(v || ""); };
+  line.show = (v) => { while (val.firstChild && val.firstChild.nodeType === 3) val.firstChild.remove(); val.prepend(v || ""); };
   return line;
 };
 
@@ -47,11 +48,11 @@ export const choiceLine = ({ label, note = null, options, value, set, ui = null,
         const was = value();
         if (v === was) return;
         try { await set(v); } catch (e) { toast((e && e.message) || "Couldn't save that. Try again."); }
-        line.value(now());
+        line.show(now());
       },
     })), { label, title: label, keys: document.activeElement === at && at.matches(":focus-visible") }),
   });
-  line.refresh = () => line.value(now());
+  line.refresh = () => line.show(now());
   return line;
 };
 
