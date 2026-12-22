@@ -86,21 +86,6 @@ jest.mock('react-native-qrcode-svg', () => ({__esModule: true, default: 'QRCode'
 jest.mock('../../src/phone/native', () => ({
   phoneNative: {haptic: () => {}},
 }));
-jest.mock('../../src/phone/theme', () => ({
-  colors: {
-    text: '#fff',
-    textDim: '#ccc',
-    textFaint: '#999',
-    chip: '#111',
-    chipEdge: '#222',
-    bgRaised: '#000',
-    surface: '#111',
-    owned: '#6fe0b0',
-    accent: '#88f',
-  },
-  GUTTER: 16,
-  radius: {s: 8, m: 12, l: 16, xl: 20, pill: 999},
-}));
 jest.mock('../../src/phone/old/PageHead', () => ({
   BackBar: () => null,
   useColumn: () => null,
