@@ -121,7 +121,7 @@ ui.test("Up next appears where the picture says the credits start, and the scrub
   await card.waitFor({ timeout: 10000 });
   const shownAt = (await player.state(page)).t;
   assert.ok(shownAt >= SCENE_S - 0.5 && shownAt <= SCENE_S + 2.5, `Up next appeared at ${shownAt.toFixed(1)} s, expected ${SCENE_S} s (the old guess was ${LENGTH - 30} s)`);
-  assert.match(await card.locator(".card-words b").textContent(), /S1 E2/);
+  assert.match(await card.locator(".next-words b").textContent(), /S1 E2/);
   // …and from there a countdown of eight (the credits were found), then episode 2 by itself
   const count = Number(await card.locator(".card-count").textContent());
   assert.ok(count > 0 && count <= 8, `it counts from eight: ${count}`);

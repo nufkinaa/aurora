@@ -110,8 +110,8 @@ ui.test("Next episode: its picture, a countdown of 15 s with a bar, Watch the cr
   await player.jump(page, UPNEXT_AT + 1);
   const card = page.locator(".player .upnext");
   await card.waitFor({ timeout: 8000 });
-  assert.equal(await card.locator(".card-words small").textContent(), "Next episode");
-  assert.match(await card.locator(".card-words b").textContent(), /S1 E2/);
+  assert.equal(await card.locator(".next-words small").textContent(), "Next episode");
+  assert.match(await card.locator(".next-words b").textContent(), /S1 E2/);
   assert.match(await card.locator(".card-count").textContent(), /^1[0-5]$/);
   // the next episode's own picture, loaded
   await page.waitForFunction(() => { const i = document.querySelector(".player .card-art img"); return i && i.complete && i.naturalWidth > 0; }, null, { timeout: 15000 });
@@ -136,7 +136,7 @@ ui.test("Next episode with a scene after the credits: still the countdown, and t
   await card.waitFor({ timeout: 8000 });
   const shownAt = (await player.state(page)).t;
   assert.ok(shownAt >= 19.5 && shownAt < 23, `the card came at ${shownAt.toFixed(1)} s, the credits start at 20 s`);
-  assert.match(await card.locator(".card-words").textContent(), /There is a scene after the credits/);
+  assert.match(await card.locator(".next-words").textContent(), /There is a scene after the credits/);
   const count = Number(await card.locator(".card-count").textContent());
   await page.waitForFunction((c) => Number(document.querySelector(".player .upnext .card-count").textContent) < c, count);
   await player.tag(page);

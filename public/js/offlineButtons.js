@@ -83,9 +83,9 @@ export const saveButton = (item, { variant = "hero", ep = null, onLeave = null, 
     setMark(m, L.st);
     btn.dataset.state = L.st || "none";
     btn.classList.toggle("on", L.st === "saved");
-    const w = words(L.st, L.pct, L.why);
+    const w = (variant === "menu" && L.st === "saving" ? "Downloading, " : "") + words(L.st, L.pct, L.why);
     if (word && word.textContent !== w) word.textContent = w;
-    const say = L.st ? `${name}: ${L.st === "saving" ? `downloading, ${w}` : w}` : `Download ${name} to this device`;
+    const say = L.st ? `${name}: ${L.st === "saving" ? `downloading, ${words(L.st, L.pct)}` : w}` : `Download ${name} to this device`;
     if (btn.getAttribute("aria-label") !== say) btn.setAttribute("aria-label", say);
   };
   paint();

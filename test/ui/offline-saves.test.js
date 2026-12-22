@@ -320,7 +320,7 @@ ui.test("on: episode 1 watched to the end → episode 2 is saved here by itself,
 });
 
 // ---------- what a person sees ----------
-ui.test("in the player: Settings has Save to this device — one press, the size, and the row then says the film is here", async ({ srv, freshProfile }) => {
+ui.test("in the player: the gear has Download: one press, the size, and the line then says the film is here", async ({ srv, freshProfile }) => {
   const profile = await freshProfile();
   const { context, page, errors } = await open(srv, profile, DESKTOP, { hash: "#/saved" });
   try {
@@ -332,21 +332,23 @@ ui.test("in the player: Settings has Save to this device — one press, the size
         const b = document.querySelector('.player [data-ui="player.settings.open"]');
         if (b) b.click();
         return false;
-      }), "the Settings menu with its Save row");
+      }), "the gear with its Download line");
     };
     await openSettings();
     const row = page.locator('.player [data-ui="player.offline"]');
     assert.equal(await row.getAttribute("data-state"), "none");
-    assert.match(await row.innerText(), /Save to this device[\s\S]*plays with no connection/);
+    assert.match(await row.innerText(), /^Download$/);
     await row.click();
-    // the menu steps aside for the size sheet
+    // the panel steps aside for the size sheet
     await pick(page, "Best");
     await until(async () => (await savedIds(page)).includes(srv.lib.film2.id), "the film on the device");
-    assert.equal(await page.locator('.player [data-ui="player.offline"]').count(), 0, "the menu closed on the press");
+    assert.equal(await page.locator('.player [data-ui="player.offline"]').count(), 0, "the panel closed on the press");
     await openSettings();
-    await until(async () => (await row.getAttribute("data-state")) === "saved", "the row says saved");
-    assert.match(await row.innerText(), /Saved on this device[\s\S]*Remove/);
-    assert.match((await row.getAttribute("aria-label")) || (await row.innerText()), /Saved on this device|Remove from this device/);
+    await until(async () => (await row.getAttribute("data-state")) === "saved", "the line says saved");
+    assert.match(await row.innerText(), /On this device/);
+    // and it can go again from here
+    await row.click();
+    await page.locator('[data-ui="download.remove"]').waitFor();
     assert.deepEqual(errors, []);
   } finally {
     await context.close().catch(() => {});
@@ -439,7 +441,7 @@ ui.test("no connection, calmly: one line that leads to Downloads; what is not he
     // (the page itself says there is no connection: the line gives way)
     await until(async () => !(await line.isVisible()), "the line gives way on Downloads");
     await to(page, `#/play/${away}`);
-    await until(() => page.evaluate(() => /isn't on this device — it plays when the connection is back/.test(document.getElementById("toasts").innerText)), "the calm line");
+    await until(() => page.evaluate(() => /isn't on this device/.test(document.getElementById("toasts").innerText)), "the calm line");
     await until(() => page.evaluate(() => !/^#\/play\//.test(location.hash)), "back out of the player");
     assert.equal(await page.locator(".player").count(), 0);
 

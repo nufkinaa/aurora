@@ -86,7 +86,7 @@ body:has(.player) #toasts { bottom: calc(128px + var(--safe-b)); } /* (the rest 
 .player-panel.at-sound { width: auto; display: flex; gap: 10px; } .player-panel.at-sound > section { width: 306px; min-width: 0; } .player-panel.at-sound > section:first-child { width: 340px; }
 .player-panel.at-episodes { width: 460px; }
 .panel-h { padding: 8px 13px 8px; font-size: 1.1rem; font-weight: 700; } .panel-said { padding: 4px 13px 12px; color: var(--ink-2); }
-.player-panel .menu-icon { width: 21px; height: 21px; } .player-panel hr { border: 0; height: 1px; margin: 7px 13px; background: var(--line); }
+.player-panel :is(.menu-icon, .dev-mark) { width: 21px; height: 21px; } .player-panel .dev-mark[data-state="none"] { color: var(--ink-2); } .player-panel hr { border: 0; height: 1px; margin: 7px 13px; background: var(--line); }
 .voices { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); } .voices:first-of-type { margin-top: 0; padding-top: 0; border: 0; } .at-sound section > div:nth-child(2).voices { margin-top: 0; padding-top: 0; border-top: 0; }
 .panel-more { min-height: 38px; margin: -4px 0 4px 47px; font-weight: 580; color: var(--ink-2); } .panel-more:hover { color: #fff; text-decoration: underline; text-underline-offset: 3px; }
 .panel-timing { padding: 2px 0 8px 34px; } .timing-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 13px 6px; } .timing-row .btn { padding: 0 14px; } .timing-now { white-space: nowrap; font-size: .95rem; font-weight: 600; color: var(--ink-2); font-variant-numeric: tabular-nums; } .timing-said { padding: 6px 13px; color: var(--ink-2); }

@@ -245,6 +245,7 @@ module.exports = {
   "player.playpause": "wp",
   "player.playontv": "w", // [phone-remote]
   "player.quality.pick": "wt",
+  "player.offline": "w", // the gear's "Download": onto this device
   "player.replace": "wtp",
   "player.report": "wtp",
   "player.retry": "wtp",
