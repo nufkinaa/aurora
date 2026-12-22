@@ -131,7 +131,9 @@ ui.test("stepped down off the file, the encode refused: back to the file, no err
     return route.fulfill({ status: 404, body: "Not found" });
   });
   const marks = player.marks(page);
-  await player.open(page, srv, lib.film1.id, { min: 1 });
+  // (not the other two's film: these pages are one viewer to the server, and
+  // a viewer's new stream of a film stops the one before)
+  await player.open(page, srv, lib.e1.id, { min: 1 });
   assert.equal((await marks.wait((m) => m.name === "path", 5000)).path, "direct");
   await page.waitForTimeout(6500); // (the watcher lets a start settle for 6 s)
   await thinBuffer(page);

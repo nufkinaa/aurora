@@ -180,8 +180,7 @@ test("a request whose client hung up stops waiting — and stops holding its pro
     const input = { ...fakeInput, enc: { videoArgs: [], audioRate: "96k" } };
     let hungUp = false;
     const waiting = jit.ensureSegment(job.dir, job, input, 0, { gone: () => hungUp });
-    await new Promise((r) => setTimeout(r, 250));
-    assert.equal(job.waiting, 1);
+    assert.ok(await until(() => job.waiting === 1), "somebody waits");
     assert.deepEqual(job.wanted, [0]);
     // while it waits, the producer is somebody's: the title cannot be released, the next title is refused
     assert.equal(jit.release("film"), 0);

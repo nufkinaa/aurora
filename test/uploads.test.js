@@ -11,6 +11,7 @@ const os = require("os");
 const path = require("path");
 const http = require("http");
 const { Readable } = require("stream");
+const until = require("./support/until");
 
 const config = require("../src/config");
 const disk = require("../src/lib/disk");
@@ -231,8 +232,7 @@ test("cancel throws the bytes away; the job can be removed once it is over", asy
   const r = await uploads.cancel(a.job.id);
   assert.equal(r.job.status, "canceled");
   assert.equal((await uploads.writeChunk(a.job.id, 0, 5, fakeReq(Buffer.from("67890")))).status, 409);
-  await new Promise((res) => setTimeout(res, 1700));
-  assert.ok(!fs.existsSync(path.join(MOVIES, ".aurora-uploads", a.job.id)));
+  await until(() => !fs.existsSync(path.join(MOVIES, ".aurora-uploads", a.job.id)), "the bytes are gone");
   assert.equal((await uploads.dismiss(a.job.id)).status, 200);
   assert.equal(uploads.get(a.job.id), null);
 });

@@ -11,6 +11,7 @@ const { start, certificatesSeed } = require("../scripts/ui-test-server");
 const { makeApi } = require("./ui/helpers");
 const cal = require("./ui/support/calendar-seed");
 const { skip } = require("./support/media");
+const until = require("./support/until");
 
 let srv, api;
 before(async () => {
@@ -537,9 +538,8 @@ test("request bodies: too large is 413, not JSON is 400 — as JSON, without a s
   assert.equal(auth.status, 413, "sign-in bodies are held to 16 kB");
   const bad = await fetch(`${srv.url}/api/usage`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{not json" });
   assert.equal(bad.status, 400);
-  await new Promise((r) => setTimeout(r, 200));
+  await until(() => /\[http\] refused a request body \(entity\.too\.large\)/.test(srv.log().join("\n")), "a line in the log");
   const log = srv.log().join("\n");
-  assert.match(log, /\[http\] refused a request body \(entity\.too\.large\)/);
   assert.doesNotMatch(log, /PayloadTooLargeError: request entity too large\n\s+at /, "no stack trace");
 });
 

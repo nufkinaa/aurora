@@ -5,6 +5,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const http = require("http");
+const until = require("./support/until");
 
 const upstream = require("../src/lib/upstream");
 const { HOSTS, _internals } = upstream;
@@ -168,9 +169,7 @@ test("json: a stale answer is answered at once and refreshed behind it", async (
   answer = { v: 2 };
   const stale = await upstream.json(`${base}/ok`, { ttlMs: 30 });
   assert.deepEqual(stale, { v: 1 });
-  await new Promise((r) => setTimeout(r, 50));
-  const fresh = await upstream.json(`${base}/ok`, { ttlMs: 60000 });
-  assert.deepEqual(fresh, { v: 2 });
+  await until(async () => (await upstream.json(`${base}/ok`, { ttlMs: 60000 })).v === 2, "the new answer");
   assert.ok(state().cacheStale >= 1);
 });
 
@@ -194,7 +193,7 @@ test("json: a 404 is remembered (negative cache)", async () => {
 
 test("json: past the deadline the caller is told at once, the call finishes and is kept (late fill)", async () => {
   await assert.rejects(upstream.json(`${base}/slow?ms=200`, { ttlMs: 60000, deadlineMs: 50 }), (e) => e.code === "deadline");
-  await new Promise((r) => setTimeout(r, 250));
+  await until(() => state().lateFills === 1, "the late answer landed");
   const v = await upstream.json(`${base}/slow?ms=200`, { ttlMs: 60000, deadlineMs: 50 });
   assert.deepEqual(v, { v: 1 });
   assert.equal(hits["/slow"], 1);
@@ -228,8 +227,7 @@ test("a host that is only slow, and answers other calls meanwhile, is not opened
   slow.push(upstream.json(`${base}/slow?ms=300&i=3`, { deadlineMs: 50, ttlMs: 1000 }).catch((e) => e.code));
   await Promise.all(slow);
   assert.equal(state().breaker, "closed");
-  await new Promise((r) => setTimeout(r, 400));
-  assert.equal(state().lateFills, 3, "and what came late was kept");
+  await until(() => state().lateFills === 3, "what came late was kept");
 });
 
 test("a caller's own abort is not a failure of the host", async () => {
