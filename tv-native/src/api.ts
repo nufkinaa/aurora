@@ -298,7 +298,7 @@ export type HeroItem = {
 // [household] what a recommended card carries
 type HouseholdFrom = {id: string; name: string; note?: string; at: number};
 type HouseholdHh = {key: string; from: HouseholdFrom[]; count?: number; at?: number; unseen?: boolean; note?: string; noteBy?: string};
-type HouseholdSentTo = {id: string; name: string; status: string; at: number; note?: string};
+type HouseholdSentTo = {loved?: boolean; id: string; name: string; status: string; at: number; note?: string};
 export type HouseholdSentCard = HeroItem & {hh: {key: string; to: HouseholdSentTo[]; at: number}};
 export type HouseholdPerson = {
   id: string;
@@ -311,6 +311,8 @@ export type HouseholdPerson = {
   line?: string;
   waitMin?: number;
   note?: string;
+  /** might love it, a guess: 0 to 0.1, lower is surer */
+  might?: number;
 };
 export type HouseholdSettings = {
   on: boolean;
@@ -382,7 +384,7 @@ export type ProfileState = {
   // The genres this profile said it likes; Home's server-side ranking uses them
   // and the Settings screen edits them.
   likedGenres?: string[];
-  // Your rating, 1–5, by IMDb id or library id (the website's stars; phone/ui/StarRating.tsx).
+  // Your rating, 1–5, by IMDb id or library id.
   ratings?: Record<string, number>;
 };
 
@@ -2393,6 +2395,7 @@ export const api = {
   householdSeen: (profileId: string) => post<{ok: boolean; n?: number}>(`/api/profiles/${profileId}/household/seen`, {}),
   householdSent: (profileId: string) =>
     request<{items: HouseholdSentCard[]}>(`/api/profiles/${profileId}/household/sent?slim=1`),
+  householdLoved: (profileId: string) => request<{items: {key: string; title: string; who: string[]; line: string}[]}>(`/api/profiles/${profileId}/household/loved`),
   householdSettings: (profileId: string) => request<HouseholdSettings>(`/api/profiles/${profileId}/household/settings`),
   setHouseholdSettings: (profileId: string, body: {on?: boolean; muted?: string[]}) =>
     post<HouseholdSettings>(`/api/profiles/${profileId}/household/settings`, body),
