@@ -4,7 +4,7 @@
 import {RefObject, useEffect, useReducer, useState} from 'react';
 import type {OnLoadData, OnProgressData, VideoRef} from 'react-native-video';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
-import type {FranchiseNext, HeroItem, HouseholdPerson, Item, Party, PartyItem, SubtitleTrack} from '../api';
+import type {FranchiseNext, HeroItem, HouseholdPerson, How, Item, Party, PartyItem, SubtitleTrack} from '../api';
 import type {FranchiseEndPlan} from '../franchiseRules';
 import type {TitleLike} from '../householdRecs';
 import type {Play} from '../avCaps';
@@ -277,7 +277,7 @@ type Does = {
   stopCount: () => void;
   endTick: () => void;
   filmOver: () => void;
-  rate: (stars: number) => void;
+  rate: (how: How) => void;
   tellPerson: (person: HouseholdPerson) => void;
   afterHow: () => void;
   goSeries: (byItself: boolean) => void;

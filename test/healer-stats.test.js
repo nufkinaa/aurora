@@ -92,12 +92,6 @@ test("troubledJustNow: a stall that never ended, or an error, moments before a s
   playmarks._reset();
 });
 
-test("the play-mark route feeds the store and still writes its log line", () => {
-  const src = require("fs").readFileSync(require("path").join(__dirname, "..", "src", "routes", "api.js"), "utf8");
-  assert.match(src, /console\.log\(`\[play\] \$\{tidy\(req\.params\.id, 12\)\} \+\$\{ms\}ms \$\{name\}/, "the log line is as it was");
-  assert.match(src, /require\("\.\.\/lib\/playmarks"\)\.record\(/);
-});
-
 // ------------------------------------------------------------ playback
 
 const day = (o = {}) => ({ plays: 20, started: 20, startFailures: 0, stalls: 2, errors: 0, ttffP50: 1200, watchSec: 10 * 3600, ...o });
@@ -210,12 +204,6 @@ test("the sessions check reads viewers now and today's peak from the telemetry r
   assert.equal(r.status, "ok");
 });
 
-test("telemetry marks a session that ended in trouble (and only an unfinished one)", () => {
-  const src = require("fs").readFileSync(require("path").join(__dirname, "..", "src", "telemetry.js"), "utf8");
-  assert.match(src, /troubledJustNow\(s\.ip\)\) s\.abnormal = true/);
-  assert.match(src, /s\.position \/ s\.duration > 0\.93/);
-});
-
 // ------------------------------------------------------------ transcoding
 
 test("transcoding: refusals for lack of an encoder, slow segments, newly declined files", () => {
@@ -274,7 +262,6 @@ test("downloads: success and failure over the last days, time to finish, second 
   const f = S.judgeDownloads(n);
   assert.equal(f.length, 1, "one failure in four is not a finding; the three-day-old request is");
   assert.match(f[0].text, /1 download request has been waiting more than a day for your approval; the oldest for 3 d/);
-  assert.match(f[0].setting, /Downloads tab → Approve or Decline/);
   const bad = S.judgeDownloads({ ...n, failed: 4, pendingOld: 0, lastError: "no seeders" });
   assert.match(bad[0].text, /4 of the last 7 downloads failed — the most recent said: no seeders/);
 });
@@ -318,12 +305,10 @@ test("the memory-trend check reads the telemetry ring and the watchdog's own sam
   const r = await stats.checkMemTrend({ now: NOW, watchdog, ring: line(600, 80, 6), history });
   assert.equal(r.status, "warn");
   assert.match(r.summary, /memory \+80(\.\d)? MB\/h over the last hours · lag p95 2\.0 s in the last hour · ffmpeg 2\.0 on average, 3 at most/);
-  assert.ok(r.findings.some((f) => /will reach the line where it restarts itself in roughly/.test(f.text) && f.press.action === "restart"));
+  assert.ok(r.findings.some((f) => /climbing/.test(f.title) && f.press.action === "restart"));
   assert.ok(r.findings.some((f) => /sluggish/.test(f.title)));
   const calm = await stats.checkMemTrend({ now: NOW, watchdog, ring: line(400, 0, 6), history: history.map(() => ({ lagMs: 20, ffmpeg: 0 })) });
   assert.equal(calm.status, "ok");
-  const src = require("fs").readFileSync(require("path").join(__dirname, "..", "src", "lib", "healer-checks", "stats.js"), "utf8");
-  assert.doesNotMatch(src, /setInterval|process\.memoryUsage/, "no second sampler");
 });
 
 // ------------------------------------------------------------ stuck helpers

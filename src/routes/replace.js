@@ -6,7 +6,6 @@
 //                                      reason "language": the same wrong language left out too)
 //   POST /api/replace/:id              { profile, reason, note, source: { infoHash, fileIdx }, context }
 //   POST /api/replace/:id/cancel       { profile }
-//   GET  /api/admin/replacements       every request, newest first (admin)
 const express = require("express");
 const replace = require("../media/replace");
 const realtime = require("../realtime");
@@ -67,11 +66,6 @@ router.post("/api/replace/:id/cancel", (req, res) => {
   if (viewer.refused && !admin) return notYours(res);
   const r = replace.cancel(req.params.id, viewer, { admin });
   res.status(r.status).json(r.body);
-});
-
-router.get("/api/admin/replacements", (req, res) => {
-  if (!realtime.isAdmin(req)) return res.status(403).json({ error: "Admin access required" });
-  res.json({ replacements: replace.adminList() });
 });
 
 module.exports = router;

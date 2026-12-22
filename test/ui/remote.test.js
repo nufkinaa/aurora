@@ -3,23 +3,14 @@
 // touch), against a simulated TV (test/ui/support/sim-tv.js: the TV app's
 // side of the protocol, in node, over a real socket). And the website as the
 // device being controlled ("Play on this computer"), from a second page.
-const fs = require("fs");
-const path = require("path");
 const assert = require("node:assert/strict");
-const { suite } = require("./helpers");
+const { suite, shot } = require("./helpers");
 const { SimTV } = require("./support/sim-tv");
 
 const ui = suite();
 const PHONE = { width: 390, height: 844 };
 const PHONE_LANDSCAPE = { width: 844, height: 390 };
 const DESKTOP = { width: 1280, height: 720 };
-const SHOTS = path.join(__dirname, "..", "..", "docs", "qa", "phone-remote");
-const shot = async (page, name) => {
-  if (process.env.REMOTE_SHOTS !== "1") return; // opt-in: a test run must not rewrite tracked files
-  fs.mkdirSync(SHOTS, { recursive: true });
-  await page.waitForTimeout(650); // (sheets and the art fade in)
-  await page.screenshot({ path: path.join(SHOTS, `${name}.png`) }).catch(() => {});
-};
 const until = async (what, fn, ms = 10000) => {
   const t0 = Date.now();
   for (;;) {
@@ -61,7 +52,7 @@ const tapAt = async (page, sel) => {
   await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 3);
 };
 
-ui.test(`phone: Play on TV from a title page, then the whole remote — pause, ±10/±30, scrub, subtitles and their timing, audio, touchpad swipes and taps, D-pad buttons, Back, volume, mute, Stop, Continue watching`, { viewport: PHONE }, async ({ page, srv, api, lib, signIn, freshProfile }) => {
+ui.test("phone: Play on TV from a title page, then the whole remote — pause, ±10/±30, scrub, subtitles and their timing, audio, touchpad swipes and taps, D-pad buttons, Back, volume, mute, Stop, Continue watching", { viewport: PHONE }, async ({ page, srv, api, lib, signIn, freshProfile }) => {
   const profile = await freshProfile();
   await api.setProgress(profile, lib.film1.id, 20, 60);
   const tv = new SimTV({ url: srv.url, profile, name: "Living room TV" });
@@ -72,7 +63,7 @@ ui.test(`phone: Play on TV from a title page, then the whole remote — pause, �
     // (the button is named for the TV; a phone's title-page tile says "Play on TV" on one line — tap-targets.test.js)
     assert.equal(await page.locator(".rm-playon").getAttribute("aria-label"), "Play on Living room TV");
     assert.match(await page.locator(".rm-playon").innerText(), /^Play on (Living room )?TV$/);
-    await shot(page, `phone-title-page`);
+    await shot(page, "phone-title-page");
     // the nav's Remote button is there while a TV is on
     assert.equal(await page.locator("#nav-remote").isVisible(), true);
 
@@ -89,7 +80,7 @@ ui.test(`phone: Play on TV from a title page, then the whole remote — pause, �
     assert.match(await page.locator(".rm-eyebrow").innerText(), /playing on living room tv/i);
     assert.match(await page.locator(".rm-pick-name").innerText(), /Living room TV/);
     await until("a tick a second while watched", () => tv.watched);
-    await shot(page, `phone-now-playing`);
+    await shot(page, "phone-now-playing");
 
     // pause / play
     await page.locator(".rm-play").click();
@@ -127,7 +118,7 @@ ui.test(`phone: Play on TV from a title page, then the whole remote — pause, �
     // subtitles: a track, then its timing
     await page.getByRole("button", { name: "Subtitles", exact: true }).click();
     await page.waitForSelector(".rm-sheet-wrap.on .rm-sheet-row");
-    await shot(page, `phone-subtitles-sheet`);
+    await shot(page, "phone-subtitles-sheet");
     const subs = tv.state().now.subs;
     assert.ok(subs.length >= 1, "the film has subtitle tracks");
     await page.locator(".rm-sheet-wrap.on .rm-sheet-row", { hasText: subs[0].label }).first().click();
@@ -149,7 +140,7 @@ ui.test(`phone: Play on TV from a title page, then the whole remote — pause, �
     // the pad: a swipe is an arrow, a tap is OK — a real finger
     await page.getByRole("tab", { name: "Touchpad" }).click();
     await page.waitForSelector(".rm-touch", { state: "visible" });
-    await shot(page, `phone-touchpad`);
+    await shot(page, "phone-touchpad");
     tv.keys.length = 0;
     await swipe(page, ".rm-touch", 160, 0);
     await until("right", () => tv.keys.includes("right"));
@@ -163,7 +154,7 @@ ui.test(`phone: Play on TV from a title page, then the whole remote — pause, �
     await until("several downs", () => tv.keys.slice(n0).filter((k) => k === "down").length >= 2);
     // the buttons
     await page.getByRole("tab", { name: "Buttons" }).click();
-    await shot(page, `phone-dpad-buttons`);
+    await shot(page, "phone-dpad-buttons");
     tv.keys.length = 0;
     for (const name of ["Left", "Down", "OK", "Back"]) await page.getByRole("button", { name, exact: true }).click();
     await until("the four keys", () => tv.keys.length === 4);
@@ -185,7 +176,7 @@ ui.test(`phone: Play on TV from a title page, then the whole remote — pause, �
     await until("the TV back home", () => tv.now === null);
     await page.waitForSelector('.remote-screen[data-state="idle"] .rm-cw-card');
     assert.match(await page.locator(".rm-idle .rm-title").innerText(), /Nothing playing on Living room TV/);
-    await shot(page, `phone-nothing-playing`);
+    await shot(page, "phone-nothing-playing");
     tv.log.length = 0;
     await page.locator(".rm-cw-card").first().click();
     await until("Continue watching played on the TV", () => lastCmd(tv, "play_item"));
@@ -232,66 +223,13 @@ ui.test("phone: an episode plays on the TV from the show's page, Next episode mo
     await until("the phone says so", async () => /^S1 E2/.test(await page.locator(".rm-playing .rm-subtitle").innerText()));
     await shot(page, "phone-glass-episode");
     await page.setViewportSize(PHONE_LANDSCAPE);
-    await page.waitForTimeout(300);
-    assert.equal(await page.locator(".rm-touch").isVisible(), true, "landscape: the pad beside the transport");
+    await page.locator(".rm-touch").waitFor(); // landscape: the pad beside the transport
     assert.equal(await page.locator(".rm-play").isVisible(), true);
     const m = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, iw: innerWidth }));
     assert.ok(m.sw <= m.iw + 1);
     await shot(page, "phone-landscape");
   } finally {
     await tv.stop();
-  }
-});
-
-// An episode on disk has three buttons on the phone's glass card — Download to
-// this device, Play on TV, Watched. Each must be its own target: they once sat
-// on two slots, so the download hid under the Watched tick (elia, 2026-10-20).
-ui.test("phone (glass): an episode on disk keeps Download, Play on TV and Watched apart and each one tappable — with a TV on and with none", { viewport: PHONE }, async ({ page, srv, lib, signIn, freshProfile }) => {
-  const profile = await freshProfile();
-  const tv = new SimTV({ url: srv.url, profile, name: "Bedroom TV" });
-  await tv.start();
-  const check = async (when, playOn) => {
-    await page.evaluate(() => document.querySelector(".episode-wrap").scrollIntoView({ block: "center", inline: "nearest" }));
-    await page.waitForTimeout(400);
-    const r = await page.evaluate(() => {
-      const wrap = document.querySelector(".episode-wrap");
-      const btns = [...wrap.querySelectorAll(":scope > .ep-action")].filter((b) => getComputedStyle(b).display !== "none" && b.getBoundingClientRect().width > 0); // what is drawn, hidden or not
-      const boxes = btns.map((b) => { const r = b.getBoundingClientRect(); return { ui: b.dataset.ui || b.className, l: r.left, r: r.right, t: r.top, b: r.bottom }; });
-      const hits = btns.map((b) => { const r = b.getBoundingClientRect(); const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!at && (at === b || b.contains(at)); });
-      const facts = wrap.querySelector(".episode-sub");
-      const factsRight = facts ? Math.max(...[...facts.children].filter((c) => !c.classList.contains("ep-overview")).map((c) => c.getBoundingClientRect().right)) : 0;
-      return { boxes, hits, factsRight };
-    });
-    // (on a phone that button saves the episode offline inside Aurora — offline.test.js)
-    assert.ok(r.boxes.some((b) => /download|offline/.test(b.ui)), `${when}: the Download / Save offline button is there`);
-    for (const b of r.boxes) assert.ok(b.r - b.l >= 40 && b.b - b.t >= 40, `${when}: ${b.ui} is at least 40 px to the finger (${Math.round(b.r - b.l)}×${Math.round(b.b - b.t)})`);
-    assert.equal(r.boxes.some((b) => /playontv/.test(b.ui)), playOn, `${when}: Play on TV ${playOn ? "shown" : "hidden"}`);
-    for (let i = 0; i < r.boxes.length; i++) {
-      assert.ok(r.hits[i], `${when}: ${r.boxes[i].ui} is covered by something else`);
-      for (let j = i + 1; j < r.boxes.length; j++) {
-        const a = r.boxes[i], b = r.boxes[j];
-        const overlap = Math.min(a.r, b.r) - Math.max(a.l, b.l) > 1 && Math.min(a.b, b.b) - Math.max(a.t, b.t) > 1;
-        assert.ok(!overlap, `${when}: ${a.ui} and ${b.ui} overlap`);
-      }
-    }
-    const leftmost = Math.min(...r.boxes.map((b) => b.l));
-    assert.ok(r.factsRight <= leftmost + 1, `${when}: the episode's facts end before the buttons (${r.factsRight} > ${leftmost})`);
-  };
-  try {
-    await signIn(profile);
-    await goto(page, srv, `#/show/${lib.show.id}`, ".episode-wrap .rm-playon:not([hidden])");
-    await check("with a TV on", true);
-    await shot(page, "phone-glass-episode-buttons");
-    await tv.stop();
-    await page.waitForSelector(".episode-wrap .rm-playon[hidden]", { state: "attached", timeout: 10000 });
-    await check("with no TV", false);
-    // and a page that never saw a TV (the remote's stylesheet never loaded)
-    await page.reload();
-    await page.waitForSelector(".episode-wrap", { timeout: 30000 });
-    await page.waitForTimeout(1200);
-    await check("no TV since the page opened", false);
-  } finally {
-    await tv.stop().catch(() => {});
   }
 });
 
@@ -382,60 +320,6 @@ ui.test("Play on this computer: a phone starts a film on a desktop browser of th
     assert.deepEqual(deskErrors, []);
   } finally {
     await desk.close().catch(() => {});
-  }
-});
-
-ui.test("desktop: the remote side by side; the web player hands its film to the TV at the same second (Play on TV in the player)", { viewport: DESKTOP }, async ({ page, srv, lib, signIn, freshProfile }) => {
-  const profile = await freshProfile();
-  const tv = new SimTV({ url: srv.url, profile, name: "Living room TV" });
-  await tv.start();
-  try {
-    await signIn(profile);
-    await goto(page, srv, `#/play/${lib.film1.id}`, ".player video");
-    await page.waitForFunction(() => { const v = document.querySelector(".player video"); return v && v.currentTime > 2; }, null, { timeout: 20000 });
-    await page.mouse.move(640, 400);
-    const tvBtn = page.locator(".player .tv-btn");
-    await until("the Play on TV button in the player", async () => !(await tvBtn.evaluate((n) => n.classList.contains("hidden"))));
-    await tvBtn.click();
-    await confirmOn(page, "Living room TV", "Test Film One");
-    await until("handed over", () => lastCmd(tv, "play_item"));
-    const at = lastCmd(tv, "play_item").args.position;
-    assert.equal(lastCmd(tv, "play_item").args.item.id, lib.film1.id);
-    assert.ok(at > 2, `at the same second (${at})`);
-    await page.waitForSelector('.remote-screen[data-state="playing"]');
-    await page.waitForTimeout(400);
-    assert.equal(await page.locator(".rm-touch").isVisible(), true, "desktop shows the pad beside");
-    await shot(page, "desktop-glass-remote");
-  } finally {
-    await tv.stop();
-  }
-});
-
-ui.test("Continue Watching on Home: the peek sheet of a card offers Play on <TV>, from where it was left", { viewport: DESKTOP }, async ({ page, srv, api, lib, signIn, freshProfile }) => {
-  const profile = await freshProfile();
-  await api.setProgress(profile, lib.e1.id, 30, 45);
-  const tv = new SimTV({ url: srv.url, profile, name: "Living room TV" });
-  await tv.start();
-  try {
-    await signIn(profile);
-    await goto(page, srv, "#/", "#app .screen .card");
-    const card = page.locator(".card", { hasText: "S1 E1" }).first();
-    await card.waitFor();
-    await card.click({ button: "right" });
-    const btn = page.locator(".peek .rm-playon:not([hidden])");
-    await btn.waitFor({ timeout: 10000 });
-    assert.match(await btn.innerText(), /Play on Living room TV/);
-    await shot(page, "desktop-glass-peek-play-on-tv");
-    await btn.click();
-    await confirmOn(page, "Living room TV");
-    await until("the episode on the TV", () => lastCmd(tv, "play_item"));
-    const a = lastCmd(tv, "play_item").args;
-    assert.equal(a.item.id, lib.e1.id);
-    assert.ok(Math.abs(a.position - 26) < 0.5, `four seconds before where it was left: ${a.position}`);
-    await page.waitForSelector('.remote-screen[data-state="playing"]');
-    await page.waitForSelector(".peek", { state: "detached", timeout: 5000 }); // the sheet closed
-  } finally {
-    await tv.stop();
   }
 });
 

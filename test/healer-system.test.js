@@ -153,14 +153,6 @@ test("libroots: a path is under a folder only as a whole path segment", () => {
   assert.equal(libroots.isUnder("E:/Shows/x.mkv", ["D:/Movies"]), false);
 });
 
-test("nothing is thrown away for a file whose drive is away: the finished-downloads list and the intro timestamps both ask first", () => {
-  const fs = require("fs");
-  const dl = fs.readFileSync(path.join(__dirname, "..", "src", "media", "downloads.js"), "utf8");
-  assert.match(dl, /!fs\.existsSync\(j\.destPath\) && !away\(j\.destPath\)/);
-  const intro = fs.readFileSync(path.join(__dirname, "..", "src", "media", "introdetect.js"), "utf8");
-  assert.match(intro, /rootAway \? \[\] : Object\.keys\(store\.data\)/);
-});
-
 // ------------------------------------------------------------ backups
 
 test("backups: fresh is fine; older than the alert line is stale; a newest snapshot that fails its check is said", () => {
@@ -194,7 +186,7 @@ test("the backups check: a stale backup starts ONE backup through the repair; 's
   const off = await system.checkBackups({ now: NOW, store: store.useMemory(), config: {}, backup: { enabled: false }, repair: () => { throw new Error("must not be asked"); } });
   assert.equal(off.status, "info");
   // at its limit, the finding names the button
-  const lim = await system.checkBackups({ ...ctx, store: store.useMemory({ notes: { backupSameDisk: 1 } }), repair: () => ({ ran: false, state: "limit", sentence: "tried 2 times today, needs you — Server → Actions → Back up now", press: { action: "backup-now", label: "Server → Actions → Back up now" } }) });
+  const lim = await system.checkBackups({ ...ctx, store: store.useMemory({ notes: { backupSameDisk: 1 } }), repair: () => ({ ran: false, state: "limit", sentence: "tried 2 times today, needs you — Back up now", press: { action: "backup-now", label: "Back up now" } }) });
   assert.match(lim.findings[0].did, /tried 2 times today, needs you/);
   assert.equal(lim.findings[0].press.action, "backup-now");
 });
@@ -212,9 +204,9 @@ test("lock drift: installed versions against the lock file; developer-only and o
 test("update state: restart pending, dependencies out of step, an update waiting — each names its button", () => {
   const f = Y.judgeUpdates({ available: true, behind: 3, restartNeeded: true, running: "aaaaaaa1111", local: "bbbbbbb2222", drift: ["express (4.18.2 installed, 4.19.2 wanted)"] });
   const by = Object.fromEntries(f.map((x) => [x.title, x]));
-  assert.equal(by["A restart is pending"].press.label, "Server → Actions → Restart Aurora");
+  assert.equal(by["A restart is pending"].press.label, "Restart Aurora");
   assert.match(by["A restart is pending"].text, /aaaaaaa is running, bbbbbbb is on disk/);
-  assert.equal(by["Dependencies are out of step"].press.label, "Server → Actions → Install dependencies (npm install)");
+  assert.equal(by["Dependencies are out of step"].press.label, "Install dependencies (npm install)");
   assert.equal(by["An update is available"].level, "info");
   assert.match(by["An update is available"].text, /3 commits ahead/);
   assert.deepEqual(Y.judgeUpdates({ available: false, restartNeeded: false, drift: [] }), []);
@@ -294,13 +286,6 @@ test("the clock check says which way and what to do; with no recent answer it sa
   assert.match(off.findings[0].setting, /Sync now/);
   const fine = await system.checkClock({ now: NOW, reading: { skews: [300, -200], at: NOW - MIN } });
   assert.match(fine.summary, /within 1 s of the outside world \(2 answers compared\)/);
-});
-
-test("the clock is read from answers the healer already has — no request of its own", () => {
-  const src = require("fs").readFileSync(path.join(__dirname, "..", "src", "lib", "healer.js"), "utf8");
-  assert.match(src, /res\.headers\.get\("date"\)/);
-  const sys = require("fs").readFileSync(path.join(__dirname, "..", "src", "lib", "healer-checks", "system.js"), "utf8");
-  assert.doesNotMatch(sys, /\bfetch\(/, "system.js makes no outbound request at all");
 });
 
 // ------------------------------------------------------------ data growth

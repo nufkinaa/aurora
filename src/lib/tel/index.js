@@ -167,20 +167,6 @@ const alertSettings = () => {
   }
   return s;
 };
-// The admin's own numbers (data/settings.json). Unknown keys are ignored.
-const saveAlertSettings = (patch) => {
-  const settings = require("../settings");
-  const cur = settings.data.clientErrorAlerts && typeof settings.data.clientErrorAlerts === "object" ? settings.data.clientErrorAlerts : {};
-  const next = { ...cur };
-  for (const k of Object.keys(ALERT_DEFAULTS)) {
-    if (!(k in (patch || {}))) continue;
-    if (k === "alert") { if (typeof patch.alert === "boolean") next.alert = patch.alert; }
-    else if (Number.isFinite(Number(patch[k]))) next[k] = Number(patch[k]);
-  }
-  settings.data.clientErrorAlerts = next;
-  settings.save();
-  return alertSettings();
-};
 
 // ---------- everything, for the admin ----------
 const summary = (q = {}, now = Date.now()) => {
@@ -189,7 +175,6 @@ const summary = (q = {}, now = Date.now()) => {
     errors: errors.summary(q, now, { spikeMin: a.spikeMin, spikeFactor: a.spikeFactor }),
     timings: timings.summary({ device: q.device, net: q.net }),
     controls: controls.summary(now),
-    alertRules: a,
   };
 };
 const text = (now = Date.now()) => {
@@ -206,6 +191,6 @@ const flush = () => { errors.saveNow(); timings.saveNow(); controls.saveNow(); }
 const _reset = () => { errors._reset(); timings._reset(); controls._reset(); spent = new Map(); dayKey = ""; dictSource = null; scrub.setDictionary({}); };
 
 module.exports = {
-  record, allowed, verdict, envelope, setDictionarySource, installId, summary, text, boot, flush, alertSettings, saveAlertSettings,
+  record, allowed, verdict, envelope, setDictionarySource, installId, summary, text, boot, flush, alertSettings,
   errors, timings, controls, scrub, ALERT_DEFAULTS, PER_DEVICE_DAY, _reset,
 };

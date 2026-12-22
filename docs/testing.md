@@ -2,11 +2,20 @@
 
 | | Command | What it is |
 |---|---|---|
-| Server and shared code | `npm test` | `test/*.test.js` on Node's own runner. No browser needed. About 2 minutes. |
-| The website | `npm run test:ui` | `test/ui/*.test.js`: the real web app in Chrome or Edge, each file against its own private server. About an hour one file at a time; run the files you touched, or let GitHub run all of them. |
+| Server and shared code | `npm test` | `test/*.test.js` on Node's own runner. No browser needed. About a minute on an idle PC. |
+| The website | `npm run test:ui` | `test/ui/*.test.js`: the real web app in Chrome or Edge, each file against its own private server. Run the files you touched, or let GitHub run all of them. |
 | The TV and phone apps | in `tv-native/`: `npx jest -c jest.logic.config.js` and `npx tsc --noEmit -p .` | Logic tests on plain Node, and the type check. Under a minute. Install with `npm ci --legacy-peer-deps`. |
 
 Needs Node 22, `npm ci`, and for the browser tests Chrome or Edge plus `ffmpeg` on `PATH` (or `FFMPEG_PATH`) with libx264, aac and ac3. No browser is downloaded.
+
+## Server tests
+
+```sh
+npm test                                                             # all of them, side by side
+node -r ./test/support/setup.js --test test/scanner.test.js          # one file
+```
+
+`test/support/setup.js` gives every test file a home folder of its own (`AURORA_HOME`), so no test sees the real `config.json`, `data/` or `cache/`. What more than one test needs is in `test/support/`: short films made once with ffmpeg and kept (`media.js`), a pretend ffmpeg (`fake-engine.js`), a clock that runs ahead (`clock.js`). Never test against real time: a test that waits for a deadline moves the clock.
 
 ## Browser tests
 
@@ -16,6 +25,7 @@ node --test --test-name-pattern="Up next" test/ui/player-episodes.test.js
 HEADED=1 node --test test/ui/wall.test.js        # watch it in a window
 UI_VERBOSE=1 node --test test/ui/live.test.js    # with the private server's log
 UI_BROWSER=msedge npm run test:ui                # Edge instead of Chrome
+UI_SHOTS=1 node --test test/ui/calendar.test.js  # also write the tests' pictures to test/ui/artifacts/
 ```
 
 (In PowerShell: `$env:HEADED = "1"; node --test test/ui/wall.test.js`.)
@@ -63,26 +73,15 @@ Not covered: anything that needs the internet (sources, trailers, real metadata)
 
 ## CI
 
-**`ci.yml`** runs on every push to `master`, on pull requests, nightly, by hand, and on `server-*-stable` tags.
+Two workflows run on every push to `master`, `rel-*` and `ui-*` branches, and always run everything:
 
-- **Only the tests a change can reach.** While CI runs the tests, `tools/ci/trace-preload.cjs` records every repository file each test file reads. The record (the test map) lives in the Actions cache. `tools/ci/ci-tests.js` compares it with what changed since the last green run of the branch and picks the test files.
-- **Everything runs** when there is any doubt: `package.json` dependencies, `.github/`, `tools/ci/` or a shared test helper changed, a changed file nobody is known to read, no fresh map, a range that cannot be worked out, `[ci full]` in a commit message, a nightly or by-hand run, a tag, a re-run. The full rules are in `tools/ci/select-tests.js`.
-- **Nothing runs** when only documents, pictures, hand-run tools or untested app files changed.
-- **The `tv-native` job** runs when something under `tv-native/` changed, or one of the files outside it that its tests read. When a test starts reading another one, add it to the `--match` list in `ci.yml`.
+- **`ci.yml`**: `npm test` on Linux, and the TV and phone apps' logic tests and type check. `server-*-stable` tags and pull requests run it too.
+- **`ui.yml`**: the browser tests, split over several runners. A file that fails is run once more, alone; a pass then is reported as flaky, never hidden. Screenshots of failures are kept as artifacts for 7 days.
 
-To make the same choice on your own machine, trace one full run first (without a map the answer is always "everything"):
-
-```sh
-AURORA_TRACE_DIR=/tmp/trace NODE_OPTIONS="--require $PWD/tools/ci/trace-preload.cjs" npm test
-node tools/ci/build-test-map.js --trace /tmp/trace --out /tmp/test-map.json --full --passed
-node tools/ci/ci-tests.js select --map /tmp/test-map.json --base master --head HEAD
-```
-
-**`ui.yml`** runs the browser tests in 8 parallel shards, about 10 minutes in all, on pushes to `master`, `rel-*` and `ui-*` branches, or by hand with a list of files. To run them for any branch:
+To run them for any branch and read the result, with each failing test and no sign-in:
 
 ```sh
 git push origin HEAD:ui-my-branch
-bash tools/ci-ui.sh ui-my-branch --wait     # result per shard, with each failing test; no sign-in needed
+bash tools/ci-ui.sh ui-my-branch --wait
+bash tools/ci-ui.sh ui-my-branch --times    # and the seconds each test file took
 ```
-
-A failing file is tried once more; a pass then is reported as flaky, never hidden. A file may take 8 minutes, a shard 28. Shards are balanced by `test/ui/durations.json` (`node tools/ci/ui-shards.js --update <timings>` rebalances it). Screenshots of failures are kept as artifacts for 7 days.

@@ -12,7 +12,7 @@
 //
 //   node tools/recs-eval/eval.js [--profiles <profiles.json>] [--k 5] [--splits 6] [--examples] [--ablate]
 //
-// Needs the index built by build-index.js (data/cache/recs-titles.json).
+// Needs the index built by build-index.js (data/cache/cache.db).
 // Honest limits are printed with the numbers: a handful of profiles is an
 // anecdote, and the personas were written by the person who wrote the ranker.
 const fs = require("fs");

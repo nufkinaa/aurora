@@ -110,12 +110,16 @@ describe("a damaged data folder", { concurrency: true }, () => {
       assert.equal(rec.source, "backup");
       assert.match(rec.sentence, new RegExp(`restored from the backup ${snap.name.replace(/\./g, "\\.")}`));
       assert.match(rec.sentence, /Changes made in the 20 hours before the damage are lost/);
-      // the drill, from the admin API: a temp folder, counted, live data untouched
+      // "Test a restore": a temp folder, counted, live data untouched
       const before = fs.readFileSync(path.join(srv.dataDir, "profiles.json"), "utf8");
-      const drill = await call(srv, "POST", "/api/admin/backups/drill");
-      assert.equal(drill.body.ok, true);
-      assert.equal(drill.body.profiles, 7);
-      assert.match(drill.body.sentence, /restores: 7 profiles, 7 history rows/);
+      const { run } = (await call(srv, "POST", "/api/admin/actions/backup-drill/run")).body;
+      let drill = run;
+      for (let i = 0; i < 100 && drill.status === "running"; i++) {
+        await new Promise((r) => setTimeout(r, 200));
+        drill = (await call(srv, "GET", `/api/admin/actions/runs/${run.id}`)).body;
+      }
+      assert.equal(drill.status, "ok", drill.output);
+      assert.match(drill.output, /restores: 7 profiles, 7 history rows/);
       assert.equal(fs.readFileSync(path.join(srv.dataDir, "profiles.json"), "utf8"), before);
       const status = await call(srv, "GET", "/api/admin/backups");
       assert.equal(status.body.drill.ok, true, "and it is remembered for the admin page");
@@ -140,7 +144,7 @@ describe("a damaged data folder", { concurrency: true }, () => {
       // the house looks empty — and that is exactly what must not be saved
       const people = await call(srv, "GET", "/api/admin/people");
       assert.deepEqual(people.body.people.map((p) => p.name), ["Watcher"]);
-      await call(srv, "POST", "/api/admin/profiles/default/kids", { kids: false }); // something that saves the profiles
+      await call(srv, "POST", "/api/admin/profiles/default/child-mode", { on: false }); // something that saves the profiles
       await new Promise((r) => setTimeout(r, 2500)); // past the save debounce
       assert.equal(fs.readFileSync(path.join(srv.dataDir, "profiles.json"), "utf8"), brokenProfiles, "profiles.json is byte for byte the damaged file");
       assert.equal(fs.readFileSync(path.join(srv.dataDir, "settings.json"), "utf8"), brokenSettings);

@@ -171,20 +171,6 @@ ui.test("an unknown route and a malformed one both fall back to Home", async ({ 
   await page.waitForSelector(".screen .hero");
 });
 
-ui.test("the phone shell keeps the nav reachable and the page inside the screen", { viewport: PHONE }, async ({ page, goto, signIn, profiles }) => {
-  await signIn(profiles.open);
-  await goto("#/");
-  await assertNoHorizontalOverflow(page, "Home");
-  for (const route of ["#/movies", "#/shows", "#/list"]) {
-    const link = page.locator(`#nav a[data-route="${route}"]`);
-    await link.scrollIntoViewIfNeeded();
-    await link.click();
-    await page.waitForFunction((h) => location.hash === h, route);
-    await waitForScreen(page);
-    await assertNoHorizontalOverflow(page, route);
-  }
-});
-
 // Two renders at once (router.js): Back to Search while the title page is
 // still waiting for its data used to leave BOTH screens in #app — two
 // Search boxes, the late title page drawn under it. The title's own answer

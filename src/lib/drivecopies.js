@@ -34,7 +34,7 @@
 //           skipped and tried again every 30 minutes; a full drive is skipped
 //           with a note; neither is an alarm. A drive whose copy has FAILED
 //           for 3 days raises a health warning.
-//   RESTORE Admin → Actions → Backups → "Copies on every drive": pick a
+//   RESTORE Admin → Server → Backups → "Put one back": pick a
 //           copy, see what it holds and when it was made, type RESTORE. The
 //           copy is fetched and checked, staged in data/.restore-pending, and
 //           the server restarts through its supervisor (the keeper, pm2,
@@ -431,19 +431,6 @@ const status = async () => {
   };
 };
 
-// "Check the copies": every drive's copies read back and checked again now.
-const check = async () => {
-  const ts = (await targets()).filter((t) => !t.covered);
-  for (const t of ts) {
-    const rec = driveState(t.id);
-    if (!t.answering || t.paused) continue;
-    const res = await deps.ask("backupList", { dir: t.dir }, { timeoutMs: TIMEOUT.list, key: `${t.id}:drive-copy`, low: true });
-    if (res && res.ok) { rec.copies = copyRows(res.result.copies); rec.checkedAt = deps.now(); }
-  }
-  saveState();
-  return status();
-};
-
 const locationOf = async (location) => {
   const cfg = config();
   const ts = await targets();
@@ -512,7 +499,7 @@ const restore = async ({ location, name, confirm } = {}) => {
 };
 
 module.exports = {
-  start, stop, tick, run, runNow, status, check, inspect, restore, setSettings,
+  start, stop, tick, run, runNow, status, inspect, restore, setSettings,
   SWITCH_LABEL, KEEP,
   deps,
   _internals: { live, latestScheduled, nextScheduled, isDue, dirFor, stripSecrets, targets, stage, copyTo, loadState, judge, RETRY_MS, PENDING_FILE, LAST_FILE, PENDING_DIR, reset: () => { live.state = null; live.running = null; live.waiting = null; live.restoring = null; } },

@@ -141,9 +141,12 @@ const HE_ARTICLE = /^ה[^אועי]/;
 const mkView = (words) => {
   let aw = words.length > 1 && ARTICLES.has(words[0]) ? words.slice(1) : words;
   if (aw === words && words.length && words[0].length >= 4 && HE_ARTICLE.test(words[0])) aw = [words[0].slice(1), ...words.slice(1)];
+  const s = words.join(" ");
   const q = words.join("");
-  const aq = aw.join("");
-  return { s: words.join(" "), w: words, a: aw.join(" "), q, aq, m: maskOf(q), am: maskOf(aq), wm: words.map(maskOf), d: q.replace(/\D+/g, "") };
+  const m = maskOf(q);
+  const same = aw === words; // (no article: one string for both, not two)
+  const aq = same ? q : aw.join("");
+  return { s, w: words, a: same ? s : aw.join(" "), q, aq, m, am: same ? m : maskOf(aq), wm: words.map(maskOf), d: q.replace(/\D+/g, ""), slips: -1 };
 };
 // "se7" is the start of Se7en / Seven: the digit read as its letter, with the
 // word left a word (canonWord goes on to "7", which only a finished word can
@@ -177,6 +180,16 @@ const forms = (text) => {
 };
 
 const budget = (len) => (len >= 8 ? 2 : len >= 4 ? 1 : 0);
+// How many letters a title may lack and still be a typo of this query, over
+// every tier there is: a slip in each word, or in the whole of it.
+const slipsOf = (q) => {
+  if (q.slips < 0) {
+    let words = 0;
+    for (const w of q.w) words += budget(w.length);
+    q.slips = Math.max(words, budget(q.q.length), q.q.length >= 5 ? 1 : 0);
+  }
+  return q.slips;
+};
 
 // Damerau-Levenshtein "is the distance ≤ max?" — the same answer as
 // searchindex.js's editWithin (swapped letters count once), without
@@ -238,9 +251,9 @@ const tierView = (q, t, fuzzy = true) => {
   if (!q.s || !t.s) return 0;
   // Most titles are told apart here, before any string is compared: letters
   // the query has (its article aside) that the title does not — any at all
-  // rules out every tier but a typo, and a typo allows two a word at most.
+  // rules out every tier but a typo, and a typo allows only so many.
   const lacks = q.am & ~t.m;
-  if (lacks && (!fuzzy || bits(lacks) > 2 * q.w.length)) return 0;
+  if (lacks && (!fuzzy || bits(lacks) > slipsOf(q))) return 0;
   if (q.s === t.s || q.a === t.a || (q.q.length >= 3 && q.q === t.q)) return 1000;
   // (the TITLE's article never counts: "sopr" → The Sopranos. The QUERY's is
   // only set aside once three letters follow it — "the o" is the start of
@@ -249,11 +262,30 @@ const tierView = (q, t, fuzzy = true) => {
     (q.q.length >= 3 && (t.q.startsWith(q.q) || t.aq.startsWith(q.q)))) return 900;
   const L = q.q.length;
   if (L < 2) return 0; // one letter: what starts with it, nothing looser
+  return tierInside(q, t, fuzzy, L);
+};
+// Asked of every title on every keystroke, ~15,000 times: tierView above ends
+// nine calls in ten without allocating anything (a closure here would cost
+// each of those calls a context — it was a fifth of all the server's garbage).
+const hasWords = (text, words) => {
+  for (let i = text.indexOf(words); i >= 0; i = text.indexOf(words, i + 1)) {
+    if ((i === 0 || text.charCodeAt(i - 1) === 32) && (i + words.length === text.length || text.charCodeAt(i + words.length) === 32)) return true;
+  }
+  return false;
+};
+const everyIsWord = (qw, tw) => { for (const w of qw) if (!tw.includes(w)) return false; return true; };
+const startsOne = (w, tw) => { for (const x of tw) if (x.startsWith(w)) return true; return false; };
+const everyStarts = (qw, tw) => { for (const w of qw) if (!startsOne(w, tw)) return false; return true; };
+const everyHits = (q, t) => {
+  for (let i = 0; i < q.w.length; i++) if (bits(q.wm[i] & ~t.m) > budget(q.w[i].length) || !wordHits(q.w[i], q.wm[i], t)) return false;
+  return true;
+};
+const tierInside = (q, t, fuzzy, L) => {
   if ((q.m & ~t.m) === 0) {
     // (every letter of the query is in the title: the only way these can hold)
-    if (` ${t.s} `.includes(` ${q.s} `)) return 820;
-    if (q.w.every((w) => t.w.includes(w))) return 800;
-    if (q.w.every((w) => t.w.some((tw) => tw.startsWith(w)))) return 760;
+    if (hasWords(t.s, q.s)) return 820;
+    if (everyIsWord(q.w, t.w)) return 800;
+    if (everyStarts(q.w, t.w)) return 760;
     if (L >= 3 && (t.s.includes(q.s) || (L >= 4 && t.q.includes(q.q)))) return 700;
   }
   if (L < 3 || !fuzzy) return 0;
@@ -263,7 +295,7 @@ const tierView = (q, t, fuzzy = true) => {
   const sameDigits = q.d === t.d;
   if (b && sameDigits && missing <= b && bits(t.m & ~q.m) <= b && (editWithin(q.q, t.q, b) || editWithin(q.aq, t.aq, b))) return 650;
   // every word a typo of (or inside) a title word
-  if (q.w.every((w, i) => bits(q.wm[i] & ~t.m) <= budget(w.length) && wordHits(w, q.wm[i], t))) return 600;
+  if (everyHits(q, t)) return 600;
   if (L >= 5 && missing <= 1 && t.d.startsWith(q.d)) {
     for (const full of [t.q, t.aq])
       for (const n of [L, L - 1, L + 1])
@@ -324,10 +356,13 @@ const layoutOf = (Q) => {
   return Q.lay;
 };
 
-// The title tiers for one title, year reading included.
+// The title tiers for one title, year reading included. The answer is ONE
+// object, used again by the next call: read it before calling again.
+const TS = { tier: 0, ym: 0, lit: 0 };
 const titleScore = (Q, tf, year) => {
+  TS.tier = TS.ym = TS.lit = 0;
   // Hebrew letters never spell a Latin title (that is soundScore's job), nor the other way
-  if (Q.f.sc && tf.sc && Q.f.sc !== tf.sc) return { tier: 0, ym: 0, lit: 0 };
+  if (Q.f.sc && tf.sc && Q.f.sc !== tf.sc) return TS;
   let tier = tierForms(Q.f, tf);
   let ym = 0;
   if (Q.base && tier < 1000) {
@@ -348,9 +383,39 @@ const titleScore = (Q, tf, year) => {
       }
     }
   }
-  return { tier, ym, lit: Q.f.raw.s === tf.raw.s ? 1 : 0 };
+  TS.tier = tier;
+  TS.ym = ym;
+  TS.lit = Q.f.raw.s === tf.raw.s ? 1 : 0;
+  return TS;
 };
 
+// Every letter in any name of a title. Most titles are ruled out on this one
+// number, before their names are looked at one by one (3 TB of library is
+// ~10,000 titles here, on every key pressed). Asked only once the index is
+// built: the names no longer change then.
+const lettersOf = (d) => {
+  if (d.letters === undefined) {
+    let m = 0;
+    const add = (tf) => { m |= tf.raw.m | (tf.canon ? tf.canon.m : 0) | (tf.leet ? tf.leet.m : 0); };
+    add(d.tf);
+    for (const aka of d.akas) add(aka.tf);
+    d.letters = m;
+  }
+  return d.letters;
+};
+// Can any name of this title match at all? (A Hebrew query is also compared by sound.)
+const canName = (Q, d, exact = false) => {
+  if (Q.snd) return true;
+  if (!Q.spelled) Q.spelled = [Q.f, Q.base].flatMap((f) => (f ? [f.raw, f.canon, f.leet].filter(Boolean) : []));
+  const has = lettersOf(d);
+  for (const v of Q.spelled) {
+    const lacks = v.am & ~has;
+    if (!lacks || (!exact && bits(lacks) <= slipsOf(v))) return true;
+  }
+  return false;
+};
+
+const NOTHING = { tier: 0, ym: 0, lit: 0, kind: "title", label: null };
 const STOP = new Set("the a an of and in on at to for with from by is it as or be this that his her their about into".split(" "));
 const GENERIC_EPISODE = /^(episode|chapter|part|ep|pilot)?\s*\d*$/;
 
@@ -396,25 +461,80 @@ const soundScore = (Q, d, strong = false) => {
   return best;
 };
 
-// Everything that can match in one document. Returns null for no match.
-const scoreDoc = (Q, d, { titlesOnly = false } = {}) => {
-  const s = titleScore(Q, d.tf, d.year);
-  const snd = Q.snd && s.tier < 1000 ? soundScore(Q, d) : 0;
-  // (nine titles in ten end here: no title match and nothing else to look at)
-  if (!s.tier && !snd && !d.akas.length && (titlesOnly || (!d.eps && !d.people.length && !d.roles.length && !d.synopsis))) return null;
-  let best = { tier: s.tier, ym: s.ym, lit: s.lit, kind: "title", label: null };
-  for (const aka of d.akas) {
-    const a = titleScore(Q, aka.tf, d.year);
-    const t = a.tier;
-    if (t > best.tier) best = { tier: t, ym: a.ym, lit: 0, kind: "aka", label: aka.title };
+// An episode's name, as little of it as there can be (a library of tens of
+// thousands of them): the name, what it is compared as, its letters. The rest
+// of what tierView reads is made for the few a query could be the start of,
+// or have a whole word of.
+// (each name once; "Episode 3" is not a name)
+const episodeNames = (list) => {
+  const out = [];
+  const have = new Set();
+  for (const e of list) {
+    const n = e.title ? norm(e.title) : "";
+    if (!n || GENERIC_EPISODE.test(n) || have.has(n)) continue;
+    have.add(n);
+    out.push({ s: e.s, e: e.e, title: e.title, n, m: maskOf(n.replace(/ /g, "")) });
   }
-  // the English title spelled in Hebrew letters: under its official Hebrew name
-  if (snd > best.tier) best = { tier: snd, ym: 0, lit: 0, kind: "aka", label: null, sound: true };
-  if (titlesOnly) return best.tier > 0 ? best : null;
+  return out;
+};
+const seasonEpisodes = (seasons) => (seasons || []).flatMap((se) => (se.episodes || []).map((e) => ({ s: e.season || se.number, e: e.episode, title: e.title })));
+const episodeTier = (q, ep) => {
+  if (q.am & ~ep.m) return 0;
+  const { n } = ep;
+  if (!n.includes(q.w[0])) {
+    const c = q.s.charCodeAt(0);
+    const c2 = q.a.charCodeAt(0);
+    const at = n.startsWith("the ") ? 4 : n.startsWith("an ") ? 3 : n.startsWith("a ") ? 2 : n.charCodeAt(0) === 0x5d4 ? 1 : 0;
+    const x = n.charCodeAt(0);
+    const y = n.charCodeAt(at);
+    if (x !== c && y !== c && x !== c2 && y !== c2) return 0;
+  }
+  return tierView(q, mkView(n.split(" ")), false);
+};
+
+// A synopsis (and the genres) as " word word word ", kept for as long as the
+// title's synopsis stays the same: the index is rebuilt far more often.
+const synCache = new Map(); // doc key -> { of, g, text }
+const synOf = (d) => {
+  if (d.syn) return d.syn;
+  const g = (d.genres || []).join(" ");
+  let hit = synCache.get(d.key);
+  if (!hit || hit.of !== d.synopsis || hit.g !== g) {
+    hit = { of: d.synopsis, g, text: ` ${norm(`${d.synopsis || ""} ${g}`)} ` };
+    if (synCache.size >= FORMS_MAX) synCache.clear();
+    synCache.set(d.key, hit);
+  }
+  d.syn = hit.text;
+  return d.syn;
+};
+const inSynopsis = (Q, d) => {
+  if (!Q.synWords) Q.synWords = Q.f.raw.w.filter((w) => !STOP.has(w)).map((w) => ` ${w} `);
+  if (!Q.synWords.length) return false;
+  const text = synOf(d);
+  for (const w of Q.synWords) if (!text.includes(w)) return false;
+  return true;
+};
+
+// Everything that can match in one document. Returns null for no match.
+const scoreDoc = (Q, d, titlesOnly = false) => {
+  let best = NOTHING;
+  if (canName(Q, d)) {
+    const { tier, ym, lit } = titleScore(Q, d.tf, d.year);
+    const snd = Q.snd && tier < 1000 ? soundScore(Q, d) : 0;
+    if (tier) best = { tier, ym, lit, kind: "title", label: null };
+    for (const aka of d.akas) {
+      const a = titleScore(Q, aka.tf, d.year);
+      const t = a.tier;
+      if (t > best.tier) best = { tier: t, ym: a.ym, lit: 0, kind: "aka", label: aka.title };
+    }
+    // the English title spelled in Hebrew letters: under its official Hebrew name
+    if (snd > best.tier) best = { tier: snd, ym: 0, lit: 0, kind: "aka", label: null, sound: true };
+  }
+  if (titlesOnly) return best === NOTHING ? null : best;
   const L = Q.len;
   if (L >= 3 && best.tier < 520 && d.eps) {
     for (const ep of d.eps) {
-      const e = tierView(Q.f.raw, ep.v, false);
+      const e = episodeTier(Q.f.raw, ep);
       const t = e >= 1000 ? 520 : L >= 4 && e >= 900 ? 500 : L >= 4 && e >= 800 ? 480 : 0;
       if (t > best.tier) {
         best = { tier: t, ym: 0, lit: 0, kind: "episode", label: `S${ep.s} E${ep.e} · ${ep.title}` };
@@ -439,14 +559,8 @@ const scoreDoc = (Q, d, { titlesOnly = false } = {}) => {
       }
     }
   }
-  if (L >= 4 && best.tier < 200 && d.synopsis) {
-    const words = Q.f.raw.w.filter((w) => !STOP.has(w));
-    if (words.length) {
-      if (!d.syn) d.syn = new Set(norm(`${d.synopsis || ""} ${(d.genres || []).join(" ")}`).split(" "));
-      if (words.every((w) => d.syn.has(w))) best = { tier: 200, ym: 0, lit: 0, kind: "synopsis", label: null };
-    }
-  }
-  return best.tier > 0 ? best : null;
+  if (L >= 4 && best.tier < 200 && d.synopsis && inSynopsis(Q, d)) best = { tier: 200, ym: 0, lit: 0, kind: "synopsis", label: null };
+  return best === NOTHING ? null : best;
 };
 
 const cmp = (a, b) =>
@@ -590,34 +704,7 @@ let src = {
   seenPeople: () => Object.values(seen().data.people || {}),
   // what the title pages already fetched, by id:
   // [{ imdbId, title, cast: [name], director: [name], genres, synopsis, roles: [{name, role}], episodes: [{s, e, title}] }]
-  facts: () => {
-    const out = [];
-    for (const m of discover.metaAll()) {
-      if (!m.imdbId) continue;
-      const episodes = [];
-      for (const se of m.seasons || []) for (const e of se.episodes || []) if (e.title) episodes.push({ s: e.season || se.number, e: e.episode, title: e.title });
-      out.push({
-        imdbId: m.imdbId,
-        title: m.title,
-        cast: m.cast || [],
-        director: m.director ? String(m.director).split(/,\s*/) : [],
-        genres: m.genres || [],
-        synopsis: m.synopsis || "",
-        episodes,
-      });
-    }
-    try {
-      for (const t of require("./xray").titleCasts()) {
-        out.push({
-          imdbId: t.imdbId,
-          // the first-billed: a search for "tom" is not for every Tom with one line
-          cast: t.cast.slice(0, 10).map((p) => p.name).filter(Boolean),
-          roles: t.cast.slice(0, 10).filter((p) => p.name && p.role).map((p) => ({ name: p.name, role: p.role })),
-        });
-      }
-    } catch {}
-    return out;
-  },
+  facts: () => [...pageFacts(), ...castFacts()],
   // the catalogue's most popular titles, kept on disk (media/wellknown.js)
   // (on a low-power machine the 2,000 best known of them: lib/power.js —
   // films and series in the proportion the list has; the file is untouched)
@@ -630,6 +717,9 @@ let src = {
   knownStamp: () => `${wellknownLib().stamp()}|he${hetitlesLib().stamp()}`,
   // the official Hebrew name of a title (media/hetitles.js), or null
   hebrewTitle: (imdbId) => hetitlesLib().get(imdbId),
+  // moves when any of the rest moved: a trending refresh, a title page, a
+  // title or a person met in a search, the recommender's index
+  learned: () => `${discover.stamp()}|${seen().rev}|${require("./recs/titleindex").stamp()}`,
   // the recommender's title index (media/recs/titleindex.js): full records only
   recTitles: () => {
     const out = [];
@@ -653,6 +743,41 @@ let src = {
   canFetchPeople: () => !!config.TMDB_KEY,
   personFetch: (name) => tmdbPerson(name),
   remember: (items) => rememberSeen(items),
+};
+
+// What a title page's metadata says that the index reads, kept while that
+// entry stays as it is (the entries themselves are on disk: discover.js).
+// Episode names come ready to compare; "Episode 3" is not a name.
+const factCache = new Map(); // key -> { at, facts }
+const pageFacts = () => {
+  const out = [];
+  const live = new Set();
+  for (const { key, id, at } of discover.metaIndex()) {
+    live.add(key);
+    let hit = factCache.get(key);
+    if (!hit || hit.at !== at) {
+      const m = discover.metaOnFile(key);
+      if (!m) continue;
+      hit = {
+        at,
+        facts: {
+          imdbId: id, title: m.title, cast: m.cast || [], director: m.director ? String(m.director).split(/,\s*/) : [],
+          genres: m.genres || [], synopsis: m.synopsis || "",
+          eps: episodeNames(seasonEpisodes(m.seasons)),
+        },
+      };
+      factCache.set(key, hit);
+    }
+    out.push(hit.facts);
+  }
+  if (factCache.size > live.size) for (const k of factCache.keys()) if (!live.has(k)) factCache.delete(k);
+  return out;
+};
+// the first-billed: a search for "tom" is not for every Tom with one line
+const castFacts = () => {
+  try {
+    return require("./xray").titleCasts().map((t) => ({ imdbId: t.imdbId, cast: t.cast.map((p) => p.name), roles: t.cast.filter((p) => p.role) }));
+  } catch { return []; }
 };
 
 const rememberSeen = (items) => {
@@ -709,12 +834,7 @@ const build = () => {
     const d = libraryDoc(item, src.imdbIdFor(item));
     // the library's own episode names, when they are names ("Episode 3" is not)
     if (d.type === "show" && Array.isArray(item.seasons)) {
-      const eps = [];
-      for (const se of item.seasons) for (const e of se.episodes || []) {
-        const n = norm(e.title);
-        if (!n || GENERIC_EPISODE.test(n)) continue;
-        eps.push({ s: e.season || se.number, e: e.episode, title: e.title, v: mkView(n.split(" ")) });
-      }
+      const eps = episodeNames(seasonEpisodes(item.seasons));
       if (eps.length) d.eps = eps;
     }
     docs.push(d);
@@ -811,16 +931,11 @@ const build = () => {
       const n = norm(r.role);
       if (n && n.length >= 3 && !d.roles.some((x) => x.v.s === n)) d.roles.push({ name: r.name, role: r.role, v: mkView(n.split(" ")) });
     }
-    if (f.episodes && f.episodes.length && d.type === "show") {
-      const eps = d.eps || [];
-      const have = new Set(eps.map((e) => e.v.s));
-      for (const e of f.episodes) {
-        const n = norm(e.title);
-        if (!n || GENERIC_EPISODE.test(n) || have.has(n)) continue;
-        have.add(n);
-        eps.push({ s: e.s, e: e.e, title: e.title, v: mkView(n.split(" ")) });
-      }
-      if (eps.length) d.eps = eps;
+    const named = d.type !== "show" ? null : f.eps || episodeNames(f.episodes || []);
+    if (named && named.length) {
+      // (the library's own names come first; the list itself is shared with factCache)
+      const have = d.eps && new Set(d.eps.map((e) => e.n));
+      d.eps = have ? [...d.eps, ...named.filter((e) => !have.has(e.n))] : named;
     }
   }
   for (const [d, m] of knownCast) {
@@ -845,7 +960,7 @@ const build = () => {
 
   index = {
     docs, byLib, byImdb, byTitle, people, genres,
-    stamp: src.stamp(), knownStamp: knownStamp(), at: Date.now(),
+    stamp: src.stamp(), knownStamp: knownStamp(), learned: learnedStamp(), at: Date.now(),
     buildMs: Number(process.hrtime.bigint() - started) / 1e6,
   };
   return index;
@@ -854,16 +969,20 @@ const build = () => {
 const knownStamp = () => {
   try { return src.knownStamp(); } catch { return ""; }
 };
+const learnedStamp = () => {
+  try { return src.learned ? src.learned() : String(Date.now()); } catch { return ""; }
+};
 // Rebuilt at once on a scan (a title that just landed must be found). The
 // once-a-minute refresh (a trending refresh, titles and people learnt from
 // searches since) and a new well-known set are built AFTER the request that
-// noticed, never in it: with ~5,000 titles a build is tens of milliseconds.
+// noticed, never in it: with ~5,000 titles a build is tens of milliseconds
+// (and only when something was learnt since).
 // NOT rebuilt for every title the live catalogue names: that would be a
 // rebuild per keystroke, and the search that brought them already has them.
 let rebuilding = false;
 const ensureIndex = () => {
   if (!index || index.stamp !== src.stamp()) return build();
-  if (!rebuilding && (index.knownStamp !== knownStamp() || Date.now() - index.at > REBUILD_MS)) {
+  if (!rebuilding && (index.knownStamp !== knownStamp() || (Date.now() - index.at > REBUILD_MS && index.learned !== learnedStamp()))) {
     rebuilding = true;
     const t = setTimeout(() => {
       rebuilding = false;
@@ -925,6 +1044,7 @@ const withLive = (idx, live) => {
 // better of its two scores. `make(LQ, d, match)` makes a candidate.
 // Only the matches LAYOUT_MIN lets through, without trying the looser tiers.
 const strongScore = (Q, d) => {
+  if (!canName(Q, d, true)) return null;
   let best = null;
   const t = titleScore(Q, d.tf, d.year);
   if (t.tier >= LAYOUT_MIN) best = { tier: t.tier, ym: t.ym, lit: t.lit, kind: "title", label: null };
@@ -1415,16 +1535,18 @@ const suggest = (q, opts = {}) => {
   try { live = src.liveCached(liveText(Q.text)); } catch {}
   const { extra, pops } = withLive(idx, live);
   const cands = [];
-  for (const d of [...idx.docs, ...extra]) {
-    if (type && d.type !== type) continue;
-    if (!d.cover && !d.inLibrary) continue;
-    const m = scoreDoc(Q, d, { titlesOnly: true });
-    if (!m || m.tier < floor) continue;
+  const consider = (d) => {
+    if (type && d.type !== type) return;
+    if (!d.cover && !d.inLibrary) return;
+    const m = scoreDoc(Q, d, true);
+    if (!m || m.tier < floor) return;
     const livePop = pops.get(d.key) || 0;
     const grp = place(Q, d, m, livePop, true);
-    if (m.tier < floor) continue;
+    if (m.tier < floor) return;
     cands.push({ doc: d, ...m, grp, pop: d.pop + 0.5 * livePop });
-  }
+  };
+  for (const d of idx.docs) consider(d);
+  for (const d of extra) consider(d);
   layoutPass(Q, cands, [idx.docs, extra], (d) => (!type || d.type === type) && !!(d.cover || d.inLibrary), (LQ, d, m) => {
     const livePop = pops.get(d.key) || 0;
     const grp = place(LQ, d, m, livePop, true);
@@ -1543,5 +1665,5 @@ const _reset = () => { index = null; };
 
 module.exports = {
   search, suggest, legacy, stats, warm, hebrewWants,
-  _internals: { norm, forms, tierView, tierForms, parseQuery, titleScore, scoreDoc, rank, highlight, build, ensureIndex, anchorOf, _setSources, _reset, canonWord, layoutOf },
+  _internals: { norm, forms, tierView, tierForms, parseQuery, titleScore: (...a) => ({ ...titleScore(...a) }), scoreDoc, rank, highlight, build, ensureIndex, anchorOf, _setSources, _reset, canonWord, layoutOf },
 };

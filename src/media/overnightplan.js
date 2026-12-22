@@ -40,7 +40,7 @@ const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
 const GB = 1024 ** 3;
 
-// What the admin sets (Admin → Downloads → Overnight → Details).
+// What the admin sets (Admin → Library → Download rules).
 const DEFAULTS = Object.freeze({
   on: true,            // on unless turned off
   from: "02:00",       // the quiet hours, house time (the server's clock)

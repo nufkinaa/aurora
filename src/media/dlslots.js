@@ -1,7 +1,7 @@
 // "Downloads at once": how many downloads the queue may run side by side, and
 // the one rule that overrides it. Pure — media/downloads.js does the I/O.
 //
-//   * The admin picks 1–6 (default 4) on the Downloads tab; it is stored in
+//   * The admin picks 1–6 (default 4) under Library → Download rules; it is stored in
 //     lib/settings.js beside the speed caps and takes effect without a restart.
 //   * HOLD WHILE PEOPLE WATCH: while anyone is watching, no more than
 //     WATCH_HOLD downloads are STARTED. Running ones are never stopped — the

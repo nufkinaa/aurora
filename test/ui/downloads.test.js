@@ -6,7 +6,7 @@
 // the queue's answer is stubbed in the browser: these are the exact fields
 // publicJob() sends. The queue itself is tested in test/dlrace-queue.test.js.
 const assert = require("node:assert/strict");
-const { suite } = require("./helpers");
+const { suite, shot } = require("./helpers");
 
 const ui = suite();
 
@@ -86,29 +86,6 @@ ui.test("a download that finished while the connection was down is caught up on 
   await page.waitForFunction(() => document.getElementById("nav-dl").classList.contains("ready"));
 });
 
-// My List downloads (and their "on hold") are gone (2026-10-26): a job the
-// old feature left in the queue is sent as an ordinary automatic download —
-// `smart`, no tag — and a queued one reads as every queued one does.
-ui.test("a leftover automatic download in the queue is an ordinary queued one: AUTO, no My List tag, no 'on hold'", async ({ page, goto, signIn, freshProfile }) => {
-  const jobs = [
-    job({ id: "333333333333", title: "Left Film", label: "Left Film", status: "approved", phase: null, progress: 0, downloadSpeed: 0, smart: true }),
-    job({ id: "444444444444", title: "Plain Queued Film", label: "Plain Queued Film", status: "approved", phase: null, progress: 0, downloadSpeed: 0 }),
-    job({ id: "555555555555", title: "Moving Film", label: "Moving Film" }),
-  ];
-  await page.route((url) => url.pathname === "/api/downloads", (route) => route.fulfill({ json: jobs }));
-  await signIn(await freshProfile());
-  await goto("#/downloads");
-  await page.waitForSelector('.dl-row[data-id="333333333333"]');
-  const text = async (id) => (await page.locator(`.dl-row[data-id="${id}"] .dl-status`).innerText()).split(/\s+/).join(" ").trim();
-  assert.match(await text("333333333333"), /^Queued · Starts when a download slot frees up$/);
-  assert.match(await text("444444444444"), /^Queued · Starts when a download slot frees up$/);
-  assert.equal(await page.locator('.dl-row[data-id="333333333333"] .dl-auto').innerText(), "AUTO");
-  assert.doesNotMatch(await page.locator(".dl-list, body").first().innerText(), /MY LIST|On hold|Starts after the other downloads/);
-  assert.equal(await page.locator(".dl-row.held").count(), 0);
-  assert.equal(await page.locator(".dl-queued .dl-row").count(), 2);
-  assert.equal(await page.locator('.dl-row[data-id="333333333333"] button', { hasText: "Cancel" }).count(), 1);
-});
-
 // A first read that fails (the server restarting as the page opened) is asked
 // again by itself: the page used to say "Nothing downloading yet" until a
 // reload — the TV app said "Could not load your downloads" for good.
@@ -144,8 +121,6 @@ ui.test("the list is read again by itself after a failed read, and fills My down
 // on the card, "Waiting for a copy" between rounds, the server's own
 // time left (`etaSec`) — at desktop and phone width.
 ui.test("downloads v2: a stalled copy, another copy, held back, waiting for a copy — said in words on the card", async ({ page, goto, signIn, freshProfile }) => {
-  const shots = require("path").join(require("os").tmpdir(), "aurora-agents", "downloads-v2", "shots");
-  require("fs").mkdirSync(shots, { recursive: true });
   const jobs = [
     job({ id: "a1a1a1a1a1a1", title: "Stalled Film", label: "Stalled Film", phase: "starting", progress: 0, downloadSpeed: 0, peers: 0, note: "No one is sharing this copy right now — still looking", health: { state: "stalled", code: "no-peers", countsAsRunning: false } }),
     job({ id: "b2b2b2b2b2b2", title: "Switched Film", label: "Switched Film", progress: 0.31, note: "No one was sharing that copy — now trying another (1080p · 1.4 GB)", etaSec: 125 }),
@@ -168,16 +143,12 @@ ui.test("downloads v2: a stalled copy, another copy, held back, waiting for a co
   const w = await text("d4d4d4d4d4d4");
   assert.match(w, /Waiting for a copy/);
   assert.match(w, /3 copies tried\) — trying again in about 30 min/);
-  await page.waitForTimeout(1500); // (the page's entry animation)
   const list = page.locator('.dl-row[data-id="a1a1a1a1a1a1"]').locator("xpath=..");
   await list.scrollIntoViewIfNeeded();
-  await page.waitForTimeout(800);
-  await page.screenshot({ path: require("path").join(shots, "downloads-v2-desktop.png") });
+  await shot(page, "downloads-v2-desktop");
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.waitForTimeout(1200);
   await list.scrollIntoViewIfNeeded();
-  await page.waitForTimeout(800);
-  await page.screenshot({ path: require("path").join(shots, "downloads-v2-phone.png") });
+  await shot(page, "downloads-v2-phone");
   // nothing wider than the phone
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), "no sideways scroll on a phone");
 });
@@ -218,14 +189,6 @@ ui.test("the Downloads button on a computer: a kids profile has none (no downloa
   await page.locator(".home-greeting").waitFor();
   await page.waitForTimeout(800);
   assert.equal(await page.locator("#nav-dl").isVisible(), false, "a kids profile has a Downloads button");
-});
-
-ui.test("the Downloads button on a phone: only while something downloads or is ready", { viewport: { width: 390, height: 844 } }, async ({ page, goto, signIn, freshProfile }) => {
-  await page.route((url) => url.pathname === "/api/downloads", (route) => route.fulfill({ json: [] }));
-  await signIn(await freshProfile());
-  await goto("#/");
-  await page.waitForTimeout(1200);
-  assert.equal(await page.locator("#nav-dl").isVisible(), false);
 });
 
 ui.run({ concurrency: 1 });

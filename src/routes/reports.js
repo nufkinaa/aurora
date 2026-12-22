@@ -159,4 +159,5 @@ const openCount = () => store.data.reports.filter((r) => r.status === "open").le
 
 module.exports = router;
 module.exports.openCount = openCount;
+module.exports.open = () => store.data.reports.filter((r) => r.status === "open");
 module.exports.add = add;

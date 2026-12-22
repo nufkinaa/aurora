@@ -41,9 +41,6 @@ let lastPick = null;
 
 const readView = () => (ls.get(VIEW_KEY) === "list" ? "list" : "month");
 const keepView = (v) => ls.set(VIEW_KEY, v);
-const hoverPointer = () => {
-  try { return matchMedia("(hover: hover)").matches; } catch { return false; }
-};
 
 const tabLabel = (cal, key, label) => {
   const n = cal ? cal.counts[key] : 0;
@@ -363,21 +360,11 @@ export const renderCalendar = async (root) => {
 
     // ---- a month's weeks ----
     let sheet = null;
-    // A new month under a mouse that has not moved: hover-is-focus (focus.js) would take the
-    // focus from the day the keys just picked, so its "mouseover" stops here until the mouse
-    // moves.
-    let still = false;
-    const onMouseMove = (e) => { if (e.movementX || e.movementY) still = false; };
-    const onMouseOver = (e) => { if (still && sheet && sheet.contains(e.target)) e.stopPropagation(); };
-    window.addEventListener("mousemove", onMouseMove, true);
-    window.addEventListener("mouseover", onMouseOver, true);
     const paintSheet = (anim) => {
       const weeks = monthWeeks(shown, grid.weekStart);
       const fresh = el("div", { class: `calg-sheet${fan ? " fan" : " fill"}` },
         ...weeks.map((w, r) => el("div", { class: "calg-row", role: "row" }, ...w.map((key, c) => cellFor(key, r + c)))));
       if (anim && !reducedMotion()) fresh.classList.add(anim);
-      // (a new month under a mouse that has not moved: see `still` below)
-      if (sheet) still = hoverPointer();
       if (sheet) sheet.replaceWith(fresh);
       else sheetHolder.append(fresh);
       sheet = fresh;
@@ -532,8 +519,6 @@ export const renderCalendar = async (root) => {
       },
       stop: () => {
         document.removeEventListener("nav-move", onNavMove);
-        window.removeEventListener("mousemove", onMouseMove, true);
-        window.removeEventListener("mouseover", onMouseOver, true);
         if (ro) ro.disconnect();
       },
     };

@@ -13,7 +13,6 @@ module.exports = (arg, ctx) => {
   size("profiles.json bytes", () => JSON.stringify(req("src/profiles")._internals.store.data).length);
   size("sessions.json rows", () => req("src/lib/sessions")._internals.store.data);
   size("realtime.clients", () => req("src/realtime").clients);
-  size("realtime.watchHistory", () => req("src/realtime").watchHistory.data);
   size("telemetry sessions (watch-sessions.json)", () => req("src/telemetry")._internals ? req("src/telemetry")._internals.sessions.data : null);
   size("recs caches", () => req("src/media/recs")._internals.caches);
   size("tel timings histograms", () => req("src/lib/tel/timings").summary().histograms);

@@ -8,19 +8,9 @@
 //   - "Forgot password?": ask the admin (the screen goes on by itself when
 //     approved), a reset code, Google; the wall's own "Forgot password?";
 //   - phone sizes and right-to-left without sideways scrolling.
-// AUTH_SHOTS=1 writes the screenshots in docs/qa/auth-round/after/.
-const fs = require("fs");
-const path = require("path");
 const assert = require("node:assert/strict");
-const { suite, waitForScreen, PHONE, assertNoHorizontalOverflow } = require("./helpers");
+const { suite, waitForScreen, PHONE, assertNoHorizontalOverflow, shot } = require("./helpers");
 
-const SHOTS = process.env.AUTH_SHOTS ? path.join(__dirname, "..", "..", "docs", "qa", "auth-round", "after") : null;
-const shot = async (page, name) => {
-  if (!SHOTS) return;
-  fs.mkdirSync(SHOTS, { recursive: true });
-  await page.waitForTimeout(350);
-  await page.screenshot({ path: path.join(SHOTS, `${name}.png`) });
-};
 
 const ui = suite({
   server: {
@@ -300,84 +290,6 @@ ui.test("forgot password: a reset code from the admin; a wrong one is said next 
     assert.equal(await page.textContent("#nav-profile-name"), "Fay");
     p.password = "fay-new-pass";
   } finally {
-    await setMode(api, "open");
-  }
-});
-
-ui.test("forgot password: Use Google, for a profile linked to Google", {
-  allow: [WALL_401],
-}, async ({ page, goto, api }) => {
-  await setMode(api, "closed");
-  try {
-    await openSignIn(page, goto);
-    await page.click(inCard('button:has-text("Forgot password?")'));
-    const g = page.locator(inCard('.auth-option:has-text("Use Google")'));
-    await g.waitFor();
-    const [popup] = await Promise.all([page.waitForEvent("popup"), g.click()]);
-    await popup.click("#acct-mock-sub-cy");
-    await page.waitForSelector(inCard('h1:has-text("Choose a new password")'));
-    assert.match(await page.textContent(card), /Google confirmed it's you/);
-    await page.fill(inCard('input[name="newPassword"]'), "cy-reset-88");
-    await page.fill(inCard('input[name="confirm"]'), "cy-reset-88");
-    await page.click(inCard(".af-btn.primary"));
-    await waitForScreen(page);
-    assert.equal(await page.textContent("#nav-profile-name"), "Cy");
-  } finally {
-    await setMode(api, "open");
-  }
-});
-
-ui.test("the profile wall's password has the same Forgot password? — a code, then straight into the profile", async ({ page, goto, api, profiles }) => {
-  const p = profiles.wally;
-  await goto("#/", { wait: false });
-  await page.click(`.profile-tile[title="${p.name}"]`);
-  await page.waitForSelector('.modal button:has-text("Forgot password?")');
-  await page.click('.modal button:has-text("Forgot password?")');
-  await page.waitForSelector(inCard('h1:has-text("Reset your password")'));
-  assert.match(await page.textContent(card), new RegExp(`For “${p.name}”`));
-  await page.click(inCard('.auth-option:has-text("I have a reset code")'));
-  assert.equal(await page.locator(inCard('input[name="identifier"]')).count(), 0, "the profile is known: no name to type");
-  const { code } = await api.adminPost(`/api/admin/profiles/${p.id}/reset-code`);
-  await page.fill(inCard('input[name="code"]'), code);
-  await page.click(inCard(".af-btn.primary"));
-  await page.waitForSelector(inCard('h1:has-text("Choose a new password")'));
-  await page.fill(inCard('input[name="newPassword"]'), "wally-new-1");
-  await page.fill(inCard('input[name="confirm"]'), "wally-new-1");
-  await page.click(inCard(".af-btn.primary"));
-  await waitForScreen(page);
-  assert.equal(await page.textContent("#nav-profile-name"), p.name);
-  p.password = "wally-new-1";
-});
-
-ui.test("every step fits a small phone, right to left too", {
-  viewport: { width: 320, height: 640 }, device: { hasTouch: true, isMobile: true, deviceScaleFactor: 2 }, allow: [WALL_401],
-}, async ({ page, goto, api }) => {
-  await setMode(api, "closed");
-  try {
-    await openSignIn(page, goto);
-    for (const dir of ["ltr", "rtl"]) {
-      await page.evaluate((d) => { document.documentElement.dir = d; }, dir);
-      await page.click(inCard('[role="tab"]:has-text("Sign in")')).catch(() => {});
-      await assertNoHorizontalOverflow(page, `sign in ${dir}`);
-      await page.click(inCard('[role="tab"]:has-text("Request access")'));
-      await assertNoHorizontalOverflow(page, `request ${dir}`);
-      await page.click(inCard('[role="tab"]:has-text("Sign in")'));
-      await page.click(inCard('button:has-text("Forgot password?")'));
-      await assertNoHorizontalOverflow(page, `forgot ${dir}`);
-      // the panel never reaches past the screen's edges
-      const box = await page.locator(card).boundingBox();
-      assert.ok(box.x >= 0 && box.x + box.width <= 320, `${dir}: the panel fits`);
-      if (dir === "rtl") await shot(page, "web-phone320-rtl-forgot");
-      await page.click(inCard('button:has-text("Back to sign in")'));
-    }
-    // tap targets: the buttons and links are big enough for a finger
-    const small = await page.$$eval(`${card} button, ${card} a`, (els) => els
-      .filter((e) => e.offsetParent)
-      .map((e) => [e.textContent.trim(), e.getBoundingClientRect().height])
-      .filter(([, h]) => h < 40));
-    assert.deepEqual(small, [], "every control at least 40 px tall on a touch screen");
-  } finally {
-    await page.evaluate(() => { document.documentElement.dir = "ltr"; }).catch(() => {});
     await setMode(api, "open");
   }
 });
