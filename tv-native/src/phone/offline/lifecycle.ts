@@ -1,23 +1,21 @@
-// Saving to this device, kept moving while a profile is in (the phone's Main mounts it, a
-// profile switch unmounts it) — the website's main.js "carry on" moments: when Aurora opens,
-// comes back to the front, and when the socket (re)connects —
-//   · saves that stopped without the person asking carry on by themselves (store.ts carryOn)
-//   · this device's wishes the server made ready are saved by themselves (wishes.ts)
-//   · "Keep the next episode ready" looks for finished episodes (smartNext.ts)
-// plus the socket's word on a wish (`offline_wish` / `offline_wish_removed`).
+// What moves by itself while a profile is in: when Aurora opens, comes back to the front, or its socket is
+// back, what was cut off carries on, what was waited for downloads, and the next episode is looked for.
 import {AppState} from 'react-native';
 import {getActiveProfile} from '../../api';
 import {peekMe} from '../../navSection';
+import {personNow} from '../../personSync';
 import {onMessage} from '../../realtime';
-import {carryOn, onOfflinePrefs, setLikedAudio} from './store';
+import {startNews} from './news';
 import {checkSmartNext} from './smartNext';
+import {carryOn, onOfflinePrefs, setLanguages} from './store';
 import {armWishes, onWishMessage, syncWishes} from './wishes';
 
 export function startOfflineLife(profileId: string): () => void {
-  // the sound a copy is made with by default: the dub the person last picked (it follows the profile)
-  setLikedAudio(() => {
-    const v = (peekMe(getActiveProfile() || '')?.prefs || {}) as {audioLang?: string};
-    return typeof v.audioLang === 'string' ? v.audioLang : null;
+  // what they hear: the language they chose in the player last; what they read: their subtitles'
+  setLanguages(() => {
+    const heard = (peekMe(getActiveProfile() || '')?.prefs as {audioLang?: unknown} | undefined)?.audioLang;
+    const read = personNow()?.subLang;
+    return {heard: typeof heard === 'string' ? heard : null, read: read === 'any' ? null : read};
   });
   const disarm = armWishes(profileId);
   const all = () => {
@@ -32,10 +30,10 @@ export function startOfflineLife(profileId: string): () => void {
     if (st === 'active') all();
   });
   const offs = [
+    startNews(),
     onMessage('welcome', () => all()),
     onMessage('offline_wish', m => onWishMessage(m as never)),
     onMessage('offline_wish_removed', m => onWishMessage(m as never)),
-    // turned on: look now (only episodes finished from now on count)
     onOfflinePrefs(p => {
       if (p.keepNext) checkSmartNext().catch(() => 0);
     }),
@@ -48,5 +46,5 @@ export function startOfflineLife(profileId: string): () => void {
   };
 }
 
-/** Leaving the player of a saved copy: an episode may just have been finished. */
+/** The player of a copy has closed: an episode may just have been finished. */
 export const afterOfflinePlay = () => setTimeout(() => checkSmartNext().catch(() => 0), 1500);

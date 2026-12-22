@@ -34,7 +34,8 @@ import {ChipButton} from '../old/Buttons';
 import Icon from '../ui/Icon';
 import {useDockSpace} from '../ui/Dock';
 import {resetTabs} from '../tabs';
-import {listVolumes, OFFLINE_QUALITIES, offlinePrefs, OfflinePrefs, setOfflinePrefs, useOfflineUsage} from '../offline/store';
+import {OFFLINE_QUALITIES} from '../offline/rules';
+import {listVolumes, offlinePrefs, OfflinePrefs, setOfflinePrefs, useOfflineUsage} from '../offline/store';
 import {currentVolume, hasChoice, Volume, volumeName} from '../offline/storage';
 import {BTN, colors, CTL, GUTTER, RG_LINES} from '../old/theme';
 

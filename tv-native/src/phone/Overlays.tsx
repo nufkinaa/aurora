@@ -4,9 +4,7 @@ import {Animated, Linking, StyleSheet, Text, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {closeOverlay, useOverlay} from '../overlay';
 import {dropToast, useToasts} from '../toast';
-import ChooseSheet from './offline/ChooseSheet';
 import {PILL_LIFT, usePillShown} from './offline/reach';
-import SizeSheet from './offline/SizeSheet';
 import {TV_BAR} from './remote/TvBar';
 import ChildModeSheet from './sheets/ChildModeSheet';
 import RecommendSheet from './sheets/RecommendSheet';
@@ -26,8 +24,6 @@ export default function PhoneOverlays({film, tvBar}: {film: boolean; tvBar: bool
     <>
       <Panels />
       <UpdateSheet />
-      <SizeSheet />
-      <ChooseSheet />
       <Toasts film={film} tvBar={tvBar} />
     </>
   );

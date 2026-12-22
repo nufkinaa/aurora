@@ -1,44 +1,37 @@
-// The size sheet for a title the server does not have yet, then the wish (wishes.ts) — the
-// website's askWish / wishButton (public/js/offlineWish.js): sizes estimated before the file
-// exists, and for an episode "And every new episode of season N" / "…of this show".
+// "When it's ready", for a title the server does not have yet: the size, when it was never asked, then the
+// wish (wishes.ts).
 import {api} from '../../api';
 import {showToast} from '../../toast';
-import {askSize} from './SizeSheet';
-import {phoneHevc, setOfflinePrefs} from './store';
-import type {OfflineQuality} from './rules';
+import {choose} from './choose';
+import type {OfflineQuality, Option} from './rules';
+import {offlinePrefs, phoneHevc} from './store';
 import {addWish, removeWish, wishOf} from './wishes';
-import {scopeChoices, wishLead, wishMadeText, WishTarget} from './wishRules';
-import type {OfflineWish} from '../../api';
+import {wishOn, WishTarget} from './wishRules';
 
-/** The size sheet for a title not on the server yet, then the wish. → the wish, or null. */
-async function askWish(t0: WishTarget, label: string): Promise<OfflineWish | null> {
-  let t = {...t0};
-  const h = await phoneHevc();
-  let options: {quality: string; label: string; sizeBytes: number; estimated?: boolean; detail?: string; note?: string}[] = [];
-  try {
-    options = (await api.offlineWishOptions({type: t.type, imdbId: t.imdbId, season: t.season, episode: t.episode, duration: t.duration, hevc: h})).options || [];
-  } catch {}
-  if (!options.length) options = [{quality: '720', label: '720p', detail: '', sizeBytes: 0, estimated: true}];
-  const a = await askSize({name: label, lead: wishLead(t, label), options, scopes: scopeChoices(t)});
-  if (!a) return null;
-  if (a.always) setOfflinePrefs({quality: a.quality as OfflineQuality});
-  if (a.scope === 'season') t = {...t, scope: 'season', episode: undefined};
-  if (a.scope === 'show') t = {...t, scope: 'show', season: undefined, episode: undefined};
-  const w = await addWish(t, a.quality);
-  showToast(wishMadeText(t, label), '📱');
-  return w;
+/** The size it will come at; null when the question was closed. */
+export async function sizeFor(t: WishTarget, times = 1): Promise<OfflineQuality | null> {
+  const known = offlinePrefs().quality;
+  if (known !== 'ask') return known;
+  const {options} = await api
+    .offlineWishOptions({type: t.type, imdbId: t.imdbId, season: t.season, episode: t.episode, duration: t.duration, hevc: await phoneHevc()})
+    .catch(() => ({options: [] as Option[]}));
+  const said = await choose({options: options?.length ? options : [{quality: '720', sizeBytes: 0}], size: null, sounds: [], times});
+  return said && said.size;
 }
 
-/** "This device too" / "Will be saved to this device" — a press: make the wish, or stop it. */
-export async function toggleWish(t: WishTarget, label: string) {
-  const w = wishOf(t);
+/** It is waited for, or not any more. */
+export async function toggleWish(t: WishTarget, name: string) {
   try {
-    if (w && w.state !== 'failed') {
+    const w = wishOf(t);
+    if (w && wishOn(w)) {
       await removeWish(w.id);
-      showToast(`“${label}” won't be saved to this device`, '📱');
-    } else await askWish(t, label);
-  } catch (e) {
-    showToast(`Couldn't: ${(e as Error)?.message || 'try again'}`, '⚠️');
+      return showToast(`${name} stays off this device`);
+    }
+    const size = await sizeFor(t);
+    if (!size) return;
+    await addWish(t, size);
+    showToast("It downloads by itself when it's ready");
+  } catch {
+    showToast("That didn't work. Try again.");
   }
 }
-

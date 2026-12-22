@@ -1,380 +1,226 @@
-// Downloads on the phone — two lists, the website's two pages in one:
-//
-//   On this device  the website's place (offline/Place.tsx): what is
-//                   being saved here (Pause / Resume / Cancel / Retry), what this device waits
-//                   for that the server does not have yet (a wish: Cancel / Dismiss), the copies
-//                   saved here (play them with no server at all; Remove with Undo), and the
-//                   "Keep the next episode ready" switch
-//   My downloads    what you asked the SERVER to fetch — ready to play, on its
-//                   way, waiting on an admin, didn't make it — then what the
-//                   rest of the house has moving. Live over the socket. A row on
-//                   its way offers "This device too" (saved here by itself when it
-//                   lands); a ready one "Save to this device".
-//
-// A server row's actions are the TV's and the site's (downloadsLogic.ts); its
-// words are shared with the TV page (downloadsWords.ts).
+// Downloads, one page: what is on its way (from the server, onto this phone, or waited for), what could not
+// be had, what came and waits to be watched, and what is on this phone (../offline/Here.tsx).
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {Image, RefreshControl, ScrollView, StyleSheet, Text, View} from 'react-native';
-import {useIsFocused, useRoute} from '@react-navigation/native';
-import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {api, ApiError, HeroItem, MyDownload} from '../../api';
+import {StyleSheet, Text, View} from 'react-native';
+import {useIsFocused} from '@react-navigation/native';
+import {api, HeroItem, MyDownload} from '../../api';
 import {useApp} from '../../AppContext';
+import {failedOf, failedWords, jobName, movingOf, readyOf, ReadyItem, shareOf, whenWords} from '../../downloadsPage';
 import {canNavigate} from '../../navLock';
-import {isOpen, onMessage} from '../../realtime';
+import {closeOverlay, openPanel} from '../../overlay';
+import {connect} from '../../realtime';
 import {showToast} from '../../toast';
-import {openActions, openReplace} from '../../overlay';
-import {cancelQuestion, countLine, DownloadAction, downloadActions, downloadCounts, isReady, rowStatus, startedBy} from '../../downloadsLogic';
-import {ACTIVE, fmtBytes, statusLine} from '../../downloadsWords';
+import {useAdmin, useDownloadActions, useMyDownloads} from '../../useMyDownloads';
 import {pushPhone, usePNav} from '../nav';
-import {BackBar, useColumn, useSolidBar} from '../old/PageHead';
-import {useDockSpace} from '../ui/Dock';
-import Tap from '../ui/Tap';
-import Icon from '../ui/Icon';
-import {artSrc, Bar} from '../old/Cards';
-import {offlineAvailable, saveOffline, useOffline, useOfflineUsage} from '../offline/store';
-import {markOf, MOVING_STATES, PLACE} from '../offline/rules';
 import {chooseQuality} from '../offline/choose';
-import {useWishes} from '../offline/wishes';
+import {code, coverOf, HereItem, hereOf} from '../offline/hereRules';
+import {hereGroup, menuHere, openHere, useFree, watchedOf} from '../offline/Here';
+import {copyLines} from '../offline/lines';
+import {useAway} from '../offline/reach';
+import {copyName, noteOf} from '../offline/rules';
+import {noteFinishedFromServer, offlineAvailable, Saved, saveItemOf, saveOffline, useOffline} from '../offline/store';
+import {openTrip} from '../offline/Trip';
 import {toggleWish} from '../offline/wishAsk';
-import {wishFor, wishOn} from '../offline/wishRules';
-import {useNoConnection} from '../offline/reach';
-import Mark from '../offline/Mark';
-import {EmptyPlace, JobRow, NoServerLine, RoomBlock, s as place, SavedTitles, SmartNextFoot, useLanded, WishRow} from '../offline/Place';
-import {BTN, colors, CTL, GUTTER, radius, RG_LINES, edgeAll, RG_ROW} from '../old/theme';
+import {removeWish, useWishes, wishOf} from '../offline/wishes';
+import {wishName, wishNote} from '../offline/wishRules';
+import {onReselect, useTab} from '../tabs';
+import Btn, {IconBtn} from '../ui/Btn';
+import Empty from '../ui/Empty';
+import Grid, {BoneGrid, Group, GridList} from '../ui/Grid';
+import Head from '../ui/Head';
+import Line from '../ui/Line';
+import Menu, {MenuLines} from '../ui/Menu';
+import {Trouble} from '../ui/Note';
+import TitleLine from '../ui/TitleLine';
+import Top, {useTop} from '../ui/Top';
+import {colors, space, type} from '../theme';
 
-const LABEL: Record<DownloadAction, string> = {play: 'Play', title: 'Title page', retry: 'Try again', another: 'Pick another version', remove: 'Remove from this list', confirmCancel: 'Cancel'};
+const FEW = 6; // on their way, before "All 40"
+const PATIENCE_MS = 1200; // (a slow server does not keep back what is here)
 
-function Row({pic, title, line, sub, pct, right, below, onPress, onLongPress, tone}: {pic?: string | null; title: string; line: string; sub?: string | null; pct?: number | null; right?: React.ReactNode; below?: React.ReactNode; onPress?: () => void; onLongPress?: () => void; tone?: 'ok' | 'warn' | 'live'}) {
-  const src = pic ? artSrc(pic, 60).src : null;
-  return (
-    <Tap uiId="downloads.row" flat onPress={onPress} onLongPress={onLongPress} disabled={!onPress && !onLongPress} style={s.row} accessibilityRole="button" accessibilityLabel={`${title}, ${line}`}>
-      <View style={s.pic}>{src ? <Image source={src} style={StyleSheet.absoluteFill} resizeMode="cover" /> : <Icon name="film" size={22} color={colors.textFaint} />}</View>
-      <View style={{flex: 1}}>
-        <Text style={s.title} numberOfLines={2}>
-          {title}
-        </Text>
-        <Text style={[s.line, tone === 'ok' && {color: colors.owned}, tone === 'warn' && {color: '#ffcf8a'}]} numberOfLines={2}>
-          {line}
-        </Text>
-        {sub ? <Text style={s.sub}>{sub}</Text> : null}
-        {pct != null ? <Bar f={pct} bead={false} style={{marginTop: 8}} /> : null}
-        {below}
-      </View>
-      {right}
-    </Tap>
-  );
+const play = (c: Saved) => pushPhone('OfflinePlayer', {id: c.id});
+const more = (title: string, lines: MenuLines) => openPanel(<Menu title={title} lines={lines} onClose={closeOverlay} />);
+/** The same list as before while nothing one can see has changed: news comes every second. */
+function useKept<T>(list: T[], key: (i: T) => unknown[]): T[] {
+  const now = list.map(i => key(i).join()).join('|');
+  const kept = useRef({key: now, list});
+  if (kept.current.key !== now) kept.current = {key: now, list};
+  return kept.current.list;
 }
 
 export default function Downloads() {
-  const bar = useSolidBar();
-  // More → "My downloads" opens the page at its second list (`section: 'server'`);
-  // "Saved on this phone" at the top, where the phone's copies are
-  const section = (useRoute().params as {section?: 'server'} | undefined)?.section;
-  const scroller = useRef<ScrollView>(null);
-  const jumped = useRef(false);
-  const onServerHead = (y: number) => {
-    if (section !== 'server' || jumped.current) return;
-    jumped.current = true;
-    requestAnimationFrame(() => scroller.current?.scrollTo({y: Math.max(0, y - 64), animated: false}));
-  };
-  const column = useColumn();
-  const navigation = usePNav();
-  const live = useIsFocused();
+  const nav = usePNav();
   const {profileId} = useApp();
-  const insets = useSafeAreaInsets();
-  const bottom = useDockSpace();
-  const phone = useOffline();
-  const usage = useOfflineUsage();
+  const tab = useTab();
+  const asked = useMyDownloads(profileId, useIsFocused() && (tab === 'downloads' || nav.canGoBack()));
+  const {jobs, progress, failed, read} = asked;
+  const act = useDownloadActions(nav, profileId, asked);
+  const admin = useAdmin();
+  const saved = useOffline();
   const wishes = useWishes();
-  const noLink = useNoConnection();
-  const landed = useLanded();
-  const [jobs, setJobs] = useState<Map<string, MyDownload> | null>(null);
-  const [error, setError] = useState('');
-  const [refreshing, setRefreshing] = useState(false);
+  const away = useAway();
+  const top = useTop();
+  const list = useRef<GridList>(null);
+  useEffect(() => onReselect(t => t === 'downloads' && list.current?.scrollToOffset({offset: 0, animated: true})), []);
+  useEffect(() => {
+    if (progress) noteFinishedFromServer(progress);
+  }, [progress]);
+  const [waited, setWaited] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setWaited(true), PATIENCE_MS);
+    return () => clearTimeout(t);
+  }, []);
 
-  const load = useCallback(
-    () =>
-      api
-        .myDownloads(profileId)
-        .then(list => {
-          setError('');
-          setJobs(new Map(list.map(j => [j.id, j])));
-        })
-        .catch(() => setJobs(prev => (prev || (setError("Couldn't load your downloads. The server didn't answer."), null)))),
-    [profileId],
+  const mine = useMemo(() => [...(jobs?.values() || [])], [jobs]);
+  const lost = useMemo(() => failedOf(mine), [mine]);
+  const ready = useKept(useMemo(() => readyOf(mine, progress), [mine, progress]), i => [i.job.id, i.mark, i.progress?.position]);
+  const done = useKept(
+    saved.filter(c => c.state === 'done'),
+    c => [c.id, c.position, c.finishedAt],
   );
-  useEffect(() => {
-    if (live) load();
-  }, [live, load]);
-  useEffect(() => {
-    if (!live) return;
-    const a = onMessage('download_update', d => {
-      const job = d.job as MyDownload | undefined;
-      if (job) setJobs(prev => new Map(prev || []).set(job.id, job));
-    });
-    const b = onMessage('download_removed', d =>
-      setJobs(prev => {
-        if (!prev || !prev.has(String(d.id))) return prev;
-        const n = new Map(prev);
-        n.delete(String(d.id));
-        return n;
-      }),
-    );
-    const c = onMessage('welcome', load);
-    const iv = setInterval(() => !isOpen() && load(), 15000);
-    return () => {
-      a();
-      b();
-      c();
-      clearInterval(iv);
-    };
-  }, [live, load]);
+  const here = useMemo(() => hereOf(done, progress), [done, progress]);
+  const free = useFree(done.length);
 
-  const {mine, others} = useMemo(() => {
-    const all = [...(jobs?.values() || [])].sort((x, y) => Date.parse(y.at || '') - Date.parse(x.at || ''));
-    return {mine: all.filter(j => j.mine), others: all.filter(j => !j.mine && ['approved', 'downloading', 'pending'].includes(j.status))};
-  }, [jobs]);
-
-  // ---- a server row's actions ----
-  const play = (j: MyDownload) => {
-    if (!j.libraryId || !canNavigate(navigation as never)) return;
-    if (!j.seenAt) api.downloadSeen(j.id, profileId).catch(() => {});
-    navigation.push('Player', {id: j.libraryId, title: j.label || j.title || 'Download'});
-  };
-  const cancel = async (j: MyDownload) => {
-    try {
-      await api.downloadCancel(j.id, profileId);
-      showToast(`Cancelled “${j.label || j.title}”`, '🗑');
-    } catch (e) {
-      showToast((e as Error).message || "Couldn't cancel", '⚠️');
-    }
-  };
-  const remove = async (j: MyDownload) => {
-    const gone = () => setJobs(prev => (prev && prev.has(j.id) ? (n => (n.delete(j.id), n))(new Map(prev)) : prev));
-    try {
-      await api.downloadDismiss(j.id, profileId);
-      gone();
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 409) {
-        try {
-          await api.downloadCancel(j.id, profileId);
-          await api.downloadDismiss(j.id, profileId);
-          gone();
-          return;
-        } catch {}
-      }
-      showToast((e as Error).message || "Couldn't remove it", '⚠️');
-    }
-  };
-  const retry = async (j: MyDownload) => {
-    try {
-      const res = await api.requestDownload({infoHash: j.infoHash, fileIdx: j.fileIdx, type: j.type, imdbId: j.imdbId, title: j.title, label: j.label, poster: j.poster, quality: j.quality, sizeBytes: j.sizeBytes || 0, season: j.season || null, episode: j.episode || null, provider: j.provider || null, release: j.release || null, profile: profileId});
-      if (res.error) throw new Error(res.error);
-      showToast(res.alreadyAvailable ? "Already yours — it's in the library" : res.duplicate ? 'That one is already on its way' : `Trying “${j.label || j.title}” again`, '⬇');
-      api.downloadDismiss(j.id, profileId).catch(() => {});
-      load();
-    } catch (e) {
-      showToast((e as Error).message || "Couldn't start it again", '⚠️');
-    }
-  };
-  const openTitle = (j: MyDownload) => {
-    if (!j.imdbId || !canNavigate(navigation as never)) return;
-    const item: HeroItem = {id: j.imdbId, imdbId: j.imdbId, type: j.type === 'show' ? 'show' : 'movie', title: j.title || j.label || '', poster: j.poster || null, source: 'stream'};
-    navigation.push('Detail', {item});
-  };
-  const run = (a: DownloadAction, j: MyDownload) => {
-    if (a === 'play') return play(j);
-    if (a === 'title') return openTitle(j);
-    if (a === 'retry') return retry(j);
-    if (a === 'remove') return remove(j);
-    if (a === 'another') {
-      if (j.replaces) openReplace({libraryId: j.replaces.libraryId, title: j.title || j.label || '', context: {title: j.title || j.label || '', itemId: j.replaces.libraryId}});
-      return;
-    }
-    const q = cancelQuestion(j);
-    openActions({
-      title: q.title,
-      body: q.body,
-      items: [
-        {label: q.keep, onPress: () => {}},
-        {label: q.yes, danger: true, onPress: () => cancel(j)},
+  // ---- what is on its way ----
+  type Row = {key: string; title: string; poster?: string | null; note: string; share: number | null; lines: () => MenuLines};
+  const wanted = (j: MyDownload) => ({type: j.type === 'show' ? ('show' as const) : ('movie' as const), imdbId: j.imdbId!, season: j.season, episode: j.episode, jobId: j.id, title: jobName(j), showTitle: j.type === 'show' ? j.title : undefined, poster: j.poster});
+  const moving: Row[] = [
+    ...saved.filter(c => c.state !== 'done').map(c => ({key: c.id, title: copyName(c), poster: coverOf(c), note: noteOf(c), share: c.pct || null, lines: () => copyLines(c)})),
+    ...movingOf(mine).map(j => ({
+      key: j.id,
+      title: jobName(j),
+      poster: j.poster,
+      note: whenWords(j, admin),
+      share: shareOf(j),
+      lines: (): MenuLines => [
+        offlineAvailable() && !!j.imdbId && !wishOf(wanted(j)) && {icon: 'downloadDevice', label: "Download when it's ready", sub: 'Onto this device', uiId: 'downloads.offline.wish', onPress: () => toggleWish(wanted(j), jobName(j))},
+        !!j.imdbId && {icon: 'info', label: 'About this title', uiId: 'downloads.open', onPress: () => act.page(j)},
+        j.status !== 'done' && {icon: 'close', label: 'Stop getting it', uiId: 'downloads.cancel', onPress: () => act.stop(j)},
       ],
-    });
-  };
-  const menu = (j: MyDownload, list: DownloadAction[]) =>
-    openActions({title: j.label || j.title || 'Download', sub: statusLine(j), items: list.map(a => ({label: LABEL[a], danger: a === 'remove' || a === 'confirmCancel', onPress: () => run(a, j)}))});
-  const serverRow = (j: MyDownload, own: boolean) => {
-    const acts = downloadActions(j, own);
-    const pct = j.status === 'downloading' ? j.progress || 0 : null;
-    return (
-      <Row
-        key={j.id}
-        pic={j.poster}
-        title={j.label || j.title || 'Download'}
-        line={rowStatus({who: startedBy(j, own), kind: null, status: statusLine(j), size: j.sizeBytes ? fmtBytes(j.sizeBytes) : null})}
-        pct={pct}
-        tone={isReady(j) ? 'ok' : ['error', 'declined', 'canceled'].includes(j.status) ? 'warn' : ACTIVE.includes(j.status) ? 'live' : undefined}
-        onPress={acts.press ? () => (acts.press === 'menu' ? menu(j, acts.all) : run(acts.press as DownloadAction, j)) : undefined}
-        onLongPress={acts.all.length ? () => menu(j, acts.all) : undefined}
-        right={acts.label ? <Text style={s.act}>{acts.label.replace('▶  ', '')}</Text> : null}
-        below={own ? deviceButton(j) : null}
-      />
-    );
-  };
+    })),
+    ...wishes
+      .filter(w => !w.parentId && w.state !== 'ready')
+      .map(w => ({key: w.id, title: wishName(w), poster: w.poster, note: wishNote(w), share: null, lines: (): MenuLines => [{icon: 'close', label: 'Stop', uiId: 'download.unwish', onPress: () => removeWish(w.id)}]})),
+  ];
+  const [all, setAll] = useState(false);
+  const few = !all && moving.length > FEW + 2 ? moving.slice(0, FEW) : moving;
 
-  // ---- onto THIS device (the website's My downloads buttons) ----
-  // On its way: "This device too" — saved here by itself once it lands (a wish). Ready:
-  // "Save to this device" — the same save as the title page's.
-  const wishTarget = (j: MyDownload) => ({
-    type: j.type === 'show' ? ('show' as const) : ('movie' as const),
-    imdbId: j.imdbId || '',
-    jobId: j.id,
-    season: j.type === 'show' ? j.season ?? null : null,
-    episode: j.type === 'show' ? j.episode ?? null : null,
-    title: j.label || j.title || null,
-    showTitle: j.type === 'show' ? j.title || null : null,
-    poster: j.poster || null,
-  });
-  const deviceButton = (j: MyDownload) => {
-    if (!offlineAvailable() || !j.mine) return null;
-    const live = ['pending', 'approved', 'downloading'].includes(j.status);
-    if (live && j.imdbId) {
-      const t = wishTarget(j);
-      const on = wishOn(wishFor(wishes, t));
-      return (
-        <Tap uiId="downloads.offline.wish" onPress={() => toggleWish(t, j.label || j.title || '')} style={[s.dev, on && s.devOn]} accessibilityRole="button" accessibilityState={{selected: on}} accessibilityLabel={on ? 'It will be saved on this device when it arrives — press to stop that' : 'Save it on this device as soon as it arrives'}>
-          <Mark state={on ? 'waiting' : 'none'} size={18} />
-          <Text style={s.devText}>{on ? 'Will be saved here' : 'This device too'}</Text>
-        </Tap>
-      );
-    }
-    if (isReady(j) && j.libraryId) {
-      const c = phone.find(x => x.id === j.libraryId);
-      const here = c?.state === 'done';
-      return (
-        <Tap
-          uiId="downloads.offline.save"
-          onPress={async () => {
-            if (c && (here || MOVING_STATES.includes(c.state))) return;
-            try {
-              const item = await api.item(j.libraryId!, profileId);
-              await saveOffline(
-                {id: item.id, title: item.title, showId: item.showId || null, showTitle: item.showTitle || null, season: item.season ?? null, episode: item.episode ?? null, year: item.year ?? null, cover: item.cover || item.poster || j.poster || null, duration: item.duration, subtitles: (item.subtitles || []).filter(t => !!t.url).map(t => ({label: t.label, lang: t.lang, url: t.url as string})), originalLanguage: item.originalLanguage || null},
-                chooseQuality(j.label || j.title || item.title),
-              );
-            } catch (e) {
-              showToast(`Didn't save — ${(e as Error)?.message || 'try again'}`, '⚠️');
-            }
-          }}
-          style={[s.dev, here && s.devOn]}
-          accessibilityRole="button"
-          accessibilityLabel={here ? 'Saved on this device' : 'Save to this device'}>
-          <Mark state={markOf(c)} pct={c?.pct || 0} size={18} />
-          <Text style={s.devText}>{here ? 'On this device' : c && MOVING_STATES.includes(c.state) ? 'Saving…' : 'Save to this device'}</Text>
-        </Tap>
-      );
-    }
-    return null;
-  };
+  // ---- the posters: what came, and what is on this phone ----
+  const press = useCallback((i: HeroItem) => ('job' in i ? act.play((i as ReadyItem).job) : openHere(i as HereItem, play, progress)), [act, progress]);
+  const menu = useCallback(
+    (i: HeroItem) => {
+      if (!('job' in i)) return menuHere(i as HereItem, play, progress);
+      const {job: j, mark} = i as ReadyItem;
+      const several = / episodes$/.test(mark || '');
+      more(i.title, [
+        {icon: 'play', label: several ? `Play ${code(j)}` : 'Play', uiId: 'downloads.play', onPress: () => act.play(j)},
+        !!j.imdbId && {icon: 'info', label: 'About this title', uiId: 'downloads.open', onPress: () => act.page(j)},
+        offlineAvailable() && !several && {icon: 'downloadDevice', label: 'Download to this device', uiId: 'downloads.save', onPress: () => bring(j.libraryId!, profileId)},
+      ]);
+    },
+    [act, progress, profileId],
+  );
+  const groups = useMemo(
+    (): Group[] => [
+      {key: 'ready', items: ready, head: ready.length ? <Text style={[type.row, s.title]} accessibilityRole="header">Ready to watch</Text> : null},
+      hereGroup(here, {free, watched: watchedOf(here, progress)}),
+    ],
+    [ready, here, free, progress],
+  );
 
-  // this device: saves on their way (and the ones that need you), what it waits for, what is here
-  const jobsHere = phone.filter(c => MOVING_STATES.includes(c.state) || c.state === 'failed').sort((a, b) => a.at - b.at);
-  // (a ready wish whose copy is already on its way here shows as that save's row instead)
-  const waitingWishes = wishes.filter(w => !(w.state === 'ready' && w.libraryId && phone.some(c => c.id === w.libraryId)));
-  const savedHere = phone.filter(c => c.state === 'done');
-  const ready = mine.filter(isReady).sort((a, b) => (a.seenAt ? 1 : 0) - (b.seenAt ? 1 : 0));
-  const moving = mine.filter(j => ACTIVE.includes(j.status) || (j.status === 'done' && !isReady(j)));
-  const waiting = mine.filter(j => j.status === 'pending');
-  const failed = mine.filter(j => ['error', 'declined', 'canceled'].includes(j.status));
+  // ---- the page ----
+  const known = !!jobs || failed || (waited && saved.length > 0);
+  const nothing = known && !moving.length && !lost.length && !ready.length && !here.length;
+  const again = () => {
+    connect();
+    read();
+  };
+  const find = () => canNavigate(nav as never) && nav.push('Browse', {kind: 'movie'});
   return (
     <View style={s.root}>
-      <ScrollView
-        ref={scroller}
-        onScroll={bar.onScroll}
-        scrollEventThrottle={32}
-        contentContainerStyle={[{paddingTop: insets.top + 70, paddingBottom: bottom + 24}, column]}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={async () => {
-              setRefreshing(true);
-              await load();
-              setRefreshing(false);
-            }}
-            tintColor={colors.text}
-            colors={[colors.accentStrong]}
-            progressBackgroundColor="#1b1d36"
-          />
-        }>
-        <Text style={s.h1}>Downloads</Text>
-        <View style={s.placeHead}>
-          <Icon name="downloadDevice" size={22} color={colors.text} />
-          <Text style={[s.h2, {marginTop: 0, paddingHorizontal: 0}]}>{PLACE}</Text>
-        </View>
-        <Text style={s.hint}>Plays right here — even with no connection</Text>
-        {noLink ? <NoServerLine onRetry={load} /> : null}
-        {jobsHere.length ? <Text style={place.h3}>Saving now</Text> : null}
-        {jobsHere.map(c => (
-          <JobRow key={`j-${c.id}`} c={c} />
-        ))}
-        {waitingWishes.length ? <Text style={place.h3}>Waiting for the server's copy</Text> : null}
-        {waitingWishes.map(w => (
-          <WishRow key={`w-${w.id}`} w={w} />
-        ))}
-        {savedHere.length ? (
+      <Grid
+        listRef={list}
+        groups={known ? groups : []}
+        words={wordsOf}
+        more
+        onPress={press}
+        onMenu={menu}
+        onScroll={top.onScroll}
+        header={
           <>
-            <Text style={place.h3}>{`Saved for offline · ${savedHere.length}`}</Text>
-            <RoomBlock copies={phone} free={usage.free} profileId={profileId} />
-            <SavedTitles copies={savedHere} onPlay={c => pushPhone('OfflinePlayer', {id: c.id})} landed={landed} />
+            <Head title="Downloads" right={offlineAvailable() && !away ? <Btn small uiId="downloads.trip" label="Fill up for a trip" onPress={openTrip} /> : null} />
+            {!known ? (
+              <BoneGrid />
+            ) : nothing ? (
+              away ? (
+                <Empty title="No connection" text="Nothing is on this device yet. What you download plays here, even without internet." action={{label: 'Try again', uiId: 'saved.rest.retry', onPress: again}} />
+              ) : !jobs ? (
+                <Empty title="Couldn't load your downloads" text="Aurora didn't answer. It tries again by itself." action={{label: 'Try again', uiId: 'saved.rest.retry', onPress: again}} />
+              ) : (
+                <Empty title="Nothing here yet" text="Download a film or an episode and it plays here, even without internet." action={{label: 'Find something', uiId: 'downloads.find', onPress: find}} />
+              )
+            ) : (
+              <>
+                {away ? <Trouble left text={`${away === 'line' ? 'No connection' : "Can't reach Aurora"}. What's on this device still plays.`} uiId="saved.rest.retry" onAgain={again} /> : null}
+                {moving.length ? (
+                  <View style={s.part}>
+                    <Text style={type.row} accessibilityRole="header">
+                      On its way
+                    </Text>
+                    {few.map(({key, title, note, lines, ...r}) => (
+                      <TitleLine key={key} {...r} title={title} titleLines={1} sub={note} style={s.row} right={<IconBtn icon="more" says={`More about ${title}`} uiId="downloads.more" onPress={() => more(title, lines())} style={s.dots} />} />
+                    ))}
+                    {few !== moving ? <Btn small quiet uiId="downloads.all" label={`All ${moving.length}`} onPress={() => setAll(true)} style={s.all} /> : null}
+                  </View>
+                ) : null}
+                {lost.length ? (
+                  <View style={s.part}>
+                    {lost.map(j => (
+                      <Lost key={j.id} text={failedWords(j, admin)} again={act.again(j)} onForget={() => act.forget(j)} />
+                    ))}
+                  </View>
+                ) : null}
+              </>
+            )}
           </>
-        ) : (
-          <EmptyPlace free={usage.free} moving={jobsHere.length > 0 || waitingWishes.length > 0} />
-        )}
-        <SmartNextFoot copies={phone} />
-
-        <Text style={s.h2} onLayout={e => onServerHead(e.nativeEvent.layout.y)}>
-          My downloads
-        </Text>
-        {mine.length ? <Text style={s.summary}>{countLine(downloadCounts(mine))}</Text> : null}
-        <Text style={s.hint}>What you asked the server to fetch. Tap one on its way to cancel it (it asks first); hold a row for everything you can do.</Text>
-        {error ? <Text style={s.err}>{error}</Text> : null}
-        {jobs && !mine.length ? <Text style={s.empty}>Nothing yet. Tap Save next to any source on a title's page and it lands here.</Text> : null}
-        {moving.length ? <Text style={s.h3}>On its way</Text> : null}
-        {moving.map(j => serverRow(j, true))}
-        {waiting.length ? <Text style={s.h3}>Waiting for approval</Text> : null}
-        {waiting.map(j => serverRow(j, true))}
-        {ready.length ? <Text style={s.h3}>Ready to play</Text> : null}
-        {ready.map(j => serverRow(j, true))}
-        {failed.length ? <Text style={s.h3}>Didn't make it</Text> : null}
-        {failed.map(j => serverRow(j, true))}
-        {others.length ? <Text style={s.h2}>Downloading for the rest of the house</Text> : null}
-        {others.map(j => serverRow(j, false))}
-      </ScrollView>
-      <BackBar solid={bar.solid} title={bar.solid ? 'Downloads' : undefined} />
+        }
+      />
+      <Top bar={top} title="Downloads" />
     </View>
   );
 }
+const wordsOf = (i: HeroItem) => (i as ReadyItem | HereItem).mark;
+
+const bring = async (id: string, profileId: string) => {
+  try {
+    const item = await api.item(id, profileId);
+    await saveOffline(saveItemOf(item), chooseQuality());
+  } catch {
+    showToast("That didn't work. Try again.");
+  }
+};
+
+/** One that could not be had: a line, and what can be done about it. */
+const Lost = ({text, again, onForget}: {text: string; again: {label: string; uiId: string; onPress: () => void} | null; onForget: () => void}) => (
+  <Line
+    label={text}
+    style={s.lost}
+    right={
+      <View style={s.ways}>
+        {again ? <Btn small quiet {...again} /> : null}
+        <IconBtn icon="close" small says="Take this off the page" uiId="downloads.remove" onPress={onForget} style={s.dots} />
+      </View>
+    }
+  />
+);
 
 const s = StyleSheet.create({
   root: {flex: 1},
-  // the page's name at every page's size (ui/PageHead.tsx: 24/900 on a 36 line; it was 32 here)
-  h1: {color: colors.text, fontSize: 24, fontWeight: '900', letterSpacing: -0.72, lineHeight: 36, paddingHorizontal: GUTTER},
-  h2: {color: colors.text, fontSize: 20, fontWeight: '800', paddingHorizontal: GUTTER, marginTop: 22},
-  h3: {color: colors.textDim, fontSize: 13, fontWeight: '900', letterSpacing: 1, textTransform: 'uppercase', paddingHorizontal: GUTTER, marginTop: 14, marginBottom: 6},
-  summary: {color: colors.text, fontSize: 15, fontWeight: '800', paddingHorizontal: GUTTER, marginTop: 4},
-  hint: {color: colors.textDim, fontSize: 14, paddingHorizontal: GUTTER, marginTop: 4, marginBottom: 10},
-  empty: {color: colors.textDim, fontSize: 15, paddingHorizontal: GUTTER, paddingVertical: 12},
-  err: {color: '#ffb3b3', fontSize: 15, paddingHorizontal: GUTTER},
-  row: {flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: GUTTER, marginBottom: 8, padding: 10, borderRadius: radius.l, backgroundColor: colors.glass, ...RG_ROW},
-  pic: {width: 52, height: 78, borderRadius: 8, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.06)', alignItems: 'center', justifyContent: 'center'},
-  title: {color: colors.text, fontSize: 15, fontWeight: '800'},
-  line: {color: colors.textDim, fontSize: 13, marginTop: 3},
-  sub: {color: colors.textFaint, fontSize: 12, marginTop: 2},
-  act: {color: colors.accent, fontSize: 14, fontWeight: '800'},
-  placeHead: {flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: GUTTER, marginTop: 22},
-  // the device button on a server row (My downloads): the mark and its words
-  // (a row's action: the middle size on the pane's tint - BTN.M, CTL.on; it was a grey pill, 44 tall)
-  dev: {flexDirection: 'row', alignSelf: 'flex-start', alignItems: 'center', gap: 8, height: BTN.M.h, marginTop: 8, paddingHorizontal: BTN.M.pad - 4, borderRadius: 999, backgroundColor: CTL.on, ...RG_LINES},
-  devOn: {backgroundColor: 'rgba(110,231,183,0.12)', ...edgeAll('rgba(110,231,183,0.45)')},
-  devText: {color: colors.text, fontSize: BTN.M.font, fontWeight: BTN.weight},
+  part: {paddingHorizontal: space.page, marginBottom: 26},
+  row: {minHeight: 92},
+  dots: {marginRight: -13},
+  all: {alignSelf: 'flex-start', marginLeft: -12, marginTop: 4},
+  lost: {minHeight: 60, paddingVertical: 6, gap: 4, borderBottomColor: colors.line},
+  ways: {flexDirection: 'row', alignItems: 'center'},
+  title: {paddingHorizontal: space.page, paddingTop: 6, marginBottom: 12},
 });

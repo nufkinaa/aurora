@@ -9,6 +9,7 @@ import Track from './Track';
 import {HeroItem} from '../../api';
 import {lengthWords} from '../../when';
 import {phoneNative} from '../native';
+import {useRests} from '../offline/reach';
 import {colors, radius, ramp, size, type} from '../theme';
 
 const NEW_FOR = 7 * 24 * 3600 * 1000;
@@ -51,18 +52,21 @@ type Props = {
   wide?: boolean;
   /** a line under the name of a poster; without it a poster has no words */
   words?: string | null;
+  /** a poster with words has a "…" too */
+  more?: boolean;
   /** choosing several: is it chosen (left out: nobody is choosing) */
   picked?: boolean;
   onPress: (i: HeroItem) => void;
   onMenu?: (i: HeroItem) => void;
 };
 
-function Card({item, width, wide, words, picked, onPress, onMenu}: Props) {
+function Card({item, width, wide, words, more, picked, onPress, onMenu}: Props) {
   const land = wide || isEpisode(item);
   const w = cardWords(item);
   const lit = w.share !== null && w.share >= 0.05; // (less than that is a speck, not a place)
   const fact = words !== undefined ? words : w.fact;
   const choosing = picked !== undefined;
+  const rests = useRests(item);
   const menu = onMenu && !choosing ? () => onMenu(item) : undefined;
   return (
     <Tap
@@ -83,7 +87,7 @@ function Card({item, width, wide, words, picked, onPress, onMenu}: Props) {
         })
       }
       delayLongPress={420}
-      style={{width}}>
+      style={[{width}, rests && s.rests]}>
       <View style={[s.pic, {height: Math.round(land ? (width * 9) / 16 : width * 1.5)}, picked && s.small]}>
         <Pic from={land ? wideArt(item) : posterArt(item)} width={width} name={w.name} radius={radius.picture} />
         <View style={[s.rim, lit && s.foot]} pointerEvents="none" />
@@ -98,14 +102,14 @@ function Card({item, width, wide, words, picked, onPress, onMenu}: Props) {
       </View>
       {land || words !== undefined ? (
         <View style={[s.words, land && !!menu && s.room]}>
-          <Text style={type.name} numberOfLines={land ? 1 : 2}>
+          <Text style={type.name} numberOfLines={land || more ? 1 : 2}>
             {w.name}
           </Text>
-          <Text style={[type.small, s.fact]} numberOfLines={land ? 1 : 2}>
+          <Text style={[type.small, s.fact, more && s.beside]} numberOfLines={land ? 1 : 2}>
             {fact || ' '}
           </Text>
-          {land && menu ? (
-            <Tap uiId="card.more" flat onPress={menu} hitSlop={2} importantForAccessibility="no" style={s.more}>
+          {menu && (land || more) ? (
+            <Tap uiId="card.more" flat onPress={menu} hitSlop={2} importantForAccessibility="no" style={[s.more, !land && s.low]}>
               <Icon name="more" size={20} color={colors.textFaint} />
             </Tap>
           ) : null}
@@ -138,5 +142,8 @@ const s = StyleSheet.create({
   words: {marginTop: 10},
   room: {paddingRight: 34},
   fact: {marginTop: -1},
+  beside: {minHeight: 34, paddingRight: 28},
+  rests: {opacity: 0.4},
   more: {position: 'absolute', right: -8, top: -6, width: size.tap, height: size.tap, alignItems: 'center', justifyContent: 'center', borderRadius: 12},
+  low: {top: undefined, bottom: -8, right: -12},
 });

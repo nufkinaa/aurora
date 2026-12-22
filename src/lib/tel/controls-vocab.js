@@ -104,15 +104,29 @@ module.exports = {
   "downloadpicker.confirm": "w",
   // downloads
   "downloads.another": "wt",
-  "downloads.all": "t", // the rest of a long list
-  "downloads.cancel": "wt",
-  "downloads.offline.save": "wp", // a ready download saved to this device
+  "downloads.all": "tp", // the rest of a long list
+  "downloads.cancel": "wtp",
+  "downloads.offline.save": "w", // a ready download saved to this device
   "downloads.offline.wish": "wp", // a download on its way: "This device too"
-  "downloads.open": "wt",
-  "downloads.play": "w",
-  "downloads.remove": "wt",
+  "downloads.open": "wtp",
+  "downloads.play": "wp",
+  "downloads.remove": "wtp",
   "downloads.retry": "wt",
-  "downloads.row": "tp",
+  "downloads.clearwatched": "p",
+  "downloads.find": "p", // an empty page: Find something
+  "downloads.more": "p", // the "…" of one on its way
+  "downloads.save": "p", // what came: onto this device
+  "downloads.trip": "p", // "Fill up for a trip"
+  "downloads.trip.go": "p", // a length was chosen
+  // one copy on this device, or on its way to it
+  "download.again": "p",
+  "download.mobile": "p", // "Use mobile data this time"
+  "download.pause": "p",
+  "download.size": "p", // the size, asked once for ever
+  "download.sound": "p", // the language of its sound
+  "download.stop": "p",
+  "download.unwish": "p", // not wanted any more, before it was there
+  "downloads.row": "t",
   // franchise (the franchise page, #/franchise/:id)
   "franchise.entry": "wtp",
   "franchise.order": "wtp",
@@ -133,7 +147,15 @@ module.exports = {
   "home.wrapped.hide": "wp",
   "home.switchprofile": "t",
   // mylist
+  "mylist.browse": "p", // an empty list: Find something
   "mylist.calendar": "tp", // Coming up: the calendar
+  "mylist.edit": "p", // a phone: choose several
+  "mylist.remove": "p",
+  "mylist.retry": "p",
+  "mylist.watched": "p", // the fold of finished ones
+  // a person (somebody from a film)
+  "person.retry": "p",
+  "person.search": "p",
   // nav
   "nav.ai": "wt",
   "nav.calendar": "wtp", // the Calendar: the website's nav, the TV's rail (phones: More)
@@ -179,17 +201,12 @@ module.exports = {
   // offline (the size sheet "Save to this device — which size?": tv-native/src/phone/offline/SizeSheet.tsx;
   // "Choose episodes": public/js/offlineChoose.js and the phone's ChooseSheet.tsx)
   "offline.choose.all": "wp", // Select all (the season shown)
-  "offline.choose.cancel": "wp", // Not now
-  "offline.choose.clear": "wp", // Clear (the season shown)
+  "offline.choose.cancel": "w", // Not now
+  "offline.choose.clear": "w", // Clear (the season shown)
   "offline.choose.pick": "wp", // an episode ticked / unticked
   "offline.choose.save": "wp", // "Save N episodes"
   "offline.choose.season": "wp", // the season switch inside the sheet
-  "offline.choose.size": "wp", // the size, once for all of them
-  "offline.always": "p", // "Always use the size I pick"
-  "offline.notnow": "p",
-  "offline.scope.pick": "p", // a wish: "And every new episode of season N" / "…of this show"
-  "offline.size.pick": "p", // a size row (Original, 1080p, 720p, 480p)
-  "offline.sound.pick": "p", // a sound chip (one copy, one sound)
+  "offline.choose.size": "w", // the size, once for all of them
   // party
   "party.join": "tp",
   // peek
@@ -287,6 +304,7 @@ module.exports = {
   // household (the "Show all recommended" page)
   "household.filter": "w",
   "household.tab": "wtp",
+  "household.retry": "p",
   // rating
   "rating.star": "wp",
   // remote (the phone as a remote, #/remote) [phone-remote]; "p": the phone app's remote is the same screen (2026-11-11)
@@ -337,28 +355,24 @@ module.exports = {
   // row
   "row.arrow": "w",
   // saved
-  "saved.clear.watched": "wp", // On this device: "Remove watched" (Undo on the line that follows)
-  "saved.job.cancel": "p", // a save on its way: Cancel (what it had goes)
-  "saved.job.dismiss": "p", // a save that didn't make it: Dismiss
-  "saved.job.pause": "p", // a save on its way: Pause (what is saved stays)
-  "saved.job.resume": "p", // a paused save: Resume (carries on from where it was)
-  "saved.job.retry": "p", // a save that didn't make it: Retry
-  "saved.next.save": "wp", // under a show: "Choose episodes"
+  "saved.clear.watched": "w", // On this device: "Remove watched" (Undo on the line that follows)
+  "saved.next.save": "w", // under a show: "Choose episodes"
   "saved.offer.save": "w", // nothing saved yet: one of the titles worth saving
   "saved.pack": "w", // "Pack for a trip" (opens the sheet)
   "saved.pack.go": "w", // the sheet: pack what is ticked
   "saved.pack.length": "w", // the sheet: how long the trip is
   "saved.pack.pick": "w", // the sheet: a title ticked / unticked
+  "saved.episodes": "p", // a show on this device: its episodes
   "saved.play": "wp",
-  "saved.play.next": "wp", // a show's card: play the episode that is next
+  "saved.play.next": "w", // a show's card: play the episode that is next
   "saved.remove": "wp",
-  "saved.remove.show": "wp", // a show's card: all its episodes off this device
+  "saved.remove.show": "w", // a show's card: all its episodes off this device
   "saved.rest.open": "wp", // a title page with no connection: "On this device"
   "saved.rest.play": "wp", // a title page with no connection: play the copy on this device
   "saved.rest.retry": "wp", // a title page with no connection: "Try again"
   "saved.smartnext": "wp", // the "Keep the next episode ready" switch
-  "saved.wish.cancel": "wp",
-  "saved.wish.dismiss": "wp",
+  "saved.wish.cancel": "w",
+  "saved.wish.dismiss": "w",
   // search
   "search.clear": "wp",
   "search.best.more": "t", // the title that was meant, large

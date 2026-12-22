@@ -43,6 +43,8 @@ type Props = {
   onMenu?: (i: HeroItem) => void;
   /** the line under each name; without it posters have no words */
   words?: (i: HeroItem) => string | null;
+  /** and a "…" beside it */
+  more?: boolean;
   /** choosing several: whether this one is chosen */
   picked?: (i: HeroItem) => boolean;
   /** it answers what was asked before; the next answer is on its way */
@@ -59,7 +61,7 @@ type Props = {
 };
 export type GridList = FlatList<Row>;
 
-export default function Grid({items, groups, onPress, onMenu, words, picked, dim, header, footer, empty, onEndReached, refreshControl, listRef, onScroll, bottom}: Props) {
+export default function Grid({items, groups, onPress, onMenu, words, more, picked, dim, header, footer, empty, onEndReached, refreshControl, listRef, onScroll, bottom}: Props) {
   const {width} = useWindowDimensions();
   const {cols, gap, card} = gridOf(width);
   const dock = useDockSpace();
@@ -79,11 +81,11 @@ export default function Grid({items, groups, onPress, onMenu, words, picked, dim
       r.head || r.line || (
         <View style={[s.row, {gap: gap.across, marginBottom: down}, dim ? s.dim : r.quiet && s.quiet]}>
           {r.cards!.map((i, n) => (
-            <Card key={n} item={i} width={card} words={words && words(i)} picked={picked && picked(i)} onPress={onPress} onMenu={onMenu} />
+            <Card key={n} item={i} width={card} words={words && words(i)} more={more} picked={picked && picked(i)} onPress={onPress} onMenu={onMenu} />
           ))}
         </View>
       ),
-    [card, gap.across, down, dim, words, picked, onPress, onMenu],
+    [card, gap.across, down, dim, words, more, picked, onPress, onMenu],
   );
   // (posters alone are all of one height: the list knows where every row is without drawing it)
   const length = Math.round(card * 1.5) + down;

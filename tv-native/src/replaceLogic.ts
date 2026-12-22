@@ -46,7 +46,6 @@ export const WORDS = {
   pickNext: 'Pick another version',
   otherReason: 'Something else is wrong',
   keepCopy: 'Keep this copy',
-  waitingJob: 'Ready — waiting for nobody to be playing the old copy',
   // "Other" (Jesse's report, 2026-11-08: Other went straight on to a list of versions
   // and gave no way to say what was wrong): a few words first, then a CHOICE
   otherHeading: "What's wrong with it?",
@@ -194,7 +193,7 @@ export const reasonsOf = (v: ReplaceView | null | undefined): ReplaceReason[] =>
   return list.length ? list : REASONS;
 };
 
-const fmtSize = (b?: number | null): string | null => {
+export const fmtSize = (b?: number | null): string | null => {
   if (!b || b <= 0) return null;
   const gb = b / 1024 ** 3;
   return gb >= 1 ? `${gb.toFixed(1)} GB` : `${Math.round(b / 1024 ** 2)} MB`;
@@ -275,11 +274,6 @@ export const replaceOffered = (o: {
   torrentsOff?: boolean;
 }): boolean =>
   !!o.libraryId && !o.isTorrent && !String(o.libraryId).startsWith('torrent|') && !o.kids && !o.torrentsOff;
-
-/** A download that is a replacement, finished and waiting for the old copy to
- *  be free: its line on My downloads instead of the usual phase text. */
-export const replaceJobLine = (j: {status?: string; replaceWait?: boolean | null}): string | null =>
-  j.replaceWait && !['done', 'error', 'declined', 'canceled', 'removed'].includes(j.status || '') ? WORDS.waitingJob : null;
 
 /** "Something wrong with this one?", as the TV asks it (the website's js/replaceCopy.js). `reason`: the server's. */
 export const WRONG: ReplaceReason[] = [

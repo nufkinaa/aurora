@@ -19,6 +19,7 @@ export const setTab = (t: Tab) => {
   current = t;
   for (const fn of [...subs]) fn(t);
 };
+export const tabNow = () => current;
 export const resetTabs = () => {
   current = 'home';
   for (const fn of [...subs]) fn(current);
