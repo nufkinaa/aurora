@@ -18,6 +18,14 @@ const jit = require("../src/media/jit");
 const L = ladder._internals;
 const J = jit._internals;
 
+test("plan: a soundbar that takes Dolby Digital gets the film's channels as Dolby Digital 640k; a stereo film stays AAC", () => {
+  const p = sound.plan({ channels: 8, layout: "7.1", want: sound.wantFromQuery("dd") });
+  assert.deepEqual([p.ch, p.kbps, p.tag, p.codec], [6, 640, "-sd6", "ac3"]);
+  assert.deepEqual(sound.args(p), ["-c:a", "ac3", "-ac", "6", "-ar", "48000", "-b:a", "640k"]);
+  assert.equal(sound.plan({ channels: 2, want: "dd" }).tag, "");
+  assert.equal(sound.wantFromQuery("x"), null);
+});
+
 test("plan: 5.1 stays 5.1 at 192k per pair of full-range channels; stereo is what it always was", () => {
   assert.deepEqual(sound.plan({ channels: 6, layout: "5.1(side)", want: "mc" }), { ch: 6, kbps: 480, tag: "-s6", why: "the film's own 6 channels, 480k" });
   assert.equal(sound.plan({ channels: 6, want: "mc" }).kbps, 480, "5.1 with no layout stated: five full-range channels + the LFE");
@@ -84,6 +92,8 @@ test("the film's own channels get their own cache folders; stereo keeps the ones
   assert.equal(ladder.dirName("k", "copy", null, 0, "../x"), "k", "only a real tag is put in a folder name");
   assert.equal(remux.dirName("id", 5, "copy", 0, null, 0, "-s6"), "id-5-s6");
   assert.ok(remux._internals.validDir("id-5-s6"));
+  assert.equal(remux.dirName("id", 5, "copy", 30, null, 1, "-sd6"), "id-5-copy-30-a1-sd6");
+  assert.ok(remux._internals.validDir("id-5-copy-30-a1-sd6"));
   assert.equal(remux.dirName("id", 5, "copy", 0, null, 0), "id-5");
   assert.ok(remux._internals.validDir("id-5-h264-720-30-f4-a1-s6"));
   assert.ok(remux._internals.validDir("id-5"));

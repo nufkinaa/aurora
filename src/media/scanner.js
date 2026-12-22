@@ -122,6 +122,7 @@ const naturalCompare = (a, b) => naturalCollator.compare(a, b);
 
 // A multi-dub file's audio streams, for the player's audio menu — only when
 // there is a choice to make (one track = nothing to list).
+const { soundWords } = require("./formats");
 const audioTracksOf = (meta) => {
   const list = (meta && meta.audioStreams) || [];
   if (list.length < 2) return undefined;
@@ -133,6 +134,14 @@ const audioTracksOf = (meta) => {
       title: a.title || null,
       codec: a.codec || null,
       channels: a.channels || 2,
+      // what it carries beyond the codec's name: DTS-HD in "dts", Atmos (playpath.js)
+      ...(a.profile ? { profile: a.profile } : {}),
+      ...(a.atmos ? { atmos: true } : {}),
+      // spoken over the film, or about it: never played in place of its own sound
+      ...(name.side ? { side: true } : {}),
+      ...(name.region ? { region: name.region } : {}),
+      // "Dolby Atmos 5.1", for the menus: two tracks in one language differ by this
+      sound: soundWords(a),
       // the menu's name for it, the same on the site and the TV
       // ("English", "English · Commentary"; "Track 2" only when the file says nothing)
       label: name.label,

@@ -54,4 +54,23 @@ const formats = (...parts) => {
   return out;
 };
 
-module.exports = { formats };
+// One probed sound track in the same words, with its channels: "Dolby Atmos 5.1",
+// "DTS-HD MA 7.1", "Dolby Digital 2.0"; a plain codec says only "5.1" or "Stereo".
+const soundWords = ({ codec, profile, atmos, dtsx, channels, layout } = {}) => {
+  const c = String(codec || "").toLowerCase();
+  const p = String(profile || "");
+  const name = atmos ? "Dolby Atmos"
+    : dtsx || /dts:x|dts-x/i.test(p) ? "DTS:X"
+      : c === "truehd" ? "Dolby TrueHD"
+        : c === "eac3" ? "Dolby Digital+"
+          : c === "ac3" ? "Dolby Digital"
+            : c === "dts" ? (/\bma\b/i.test(p) ? "DTS-HD MA" : /hd/i.test(p) ? "DTS-HD" : "DTS")
+              : c === "flac" || /^pcm_/.test(c) ? "Lossless"
+                : null;
+  const n = Number(channels) || 2;
+  const lay = /^(\d\.\d)/.exec(String(layout || ""));
+  const ch = lay ? lay[1] : { 1: "Mono", 2: name ? "2.0" : "Stereo", 6: "5.1", 7: "6.1", 8: "7.1" }[n] || `${n} channels`;
+  return name ? `${name} ${ch}` : ch;
+};
+
+module.exports = { formats, soundWords };

@@ -2,11 +2,13 @@
 // to the player where the device cannot play the title's file as it is. One file per
 // (library title, kind), in data/cache/prepared/, with an index.json. The source's
 // mtime is in the name, so a replaced file never plays a copy of the old one:
-//   <id>-<mtime>-copy.mp4   the picture copied, the sound AAC stereo
-//   <id>-<mtime>-h264.mp4   1080p (never upscaled) 8-bit H.264 + AAC, tone mapped
+//   <id>-<mtime>-copy.mp4   the picture copied
+//   <id>-<mtime>-h264.mp4   1080p (never upscaled) 8-bit H.264, tone mapped
+// The sound of both: AAC stereo, and Dolby Digital 5.1 beside it where the film has
+// more than two channels (overnightplan.js).
 // /api/item/:id?caps=<device> carries `prepared` when one of these plays DIRECTLY on
 // that device and the file itself would not (overnightplan.pickReady); it is opened
-// from /stream/prepared/:id?k=<kind>. Only one audio track is in it, `audioIndex`:
+// from /stream/prepared/:id?k=<kind>. Only one of the film's tracks is in it, `audioIndex`:
 // another track plays the usual way.
 // Making one (start) is a background ffmpeg that can be paused and stopped at any
 // moment: a .part file, renamed only when whole.
@@ -151,17 +153,19 @@ const freeBytes = () => {
 // ------------------------------------------------------------- making one
 /**
  * The ffmpeg arguments (pure, so the tests can read them).
- *   kind "copy": -c:v copy (+ the hvc1 tag Apple and Chrome want on HEVC in MP4), AAC stereo
+ *   kind "copy": -c:v copy (+ the hvc1 tag Apple and Chrome want on HEVC in MP4)
  *   kind "h264": libx264 veryfast crf 21, High profile, `vf` (the scale, and
- *                the tone map for an HDR source), AAC stereo
+ *                the tone map for an HDR source)
+ *   `surround`: the Dolby Digital 5.1 track beside the stereo one
  */
-const argsFor = ({ src, tmp, kind, codec = null, audioIndex = 0, threads = 0, vf = null }) => {
+const argsFor = ({ src, tmp, kind, codec = null, audioIndex = 0, threads = 0, vf = null, surround = false }) => {
   const cap = threads > 0 ? ["-threads", String(threads)] : [];
+  const track = `0:a:${Math.max(0, audioIndex | 0)}?`;
   const head = ["-v", "error", "-nostdin", "-y", ...cap, ...(threads > 0 ? ["-filter_threads", String(threads)] : []), "-i", src,
-    "-map", "0:v:0", "-map", `0:a:${Math.max(0, audioIndex | 0)}?`, "-sn", "-dn", "-map_chapters", "-1"];
-  // Stereo: one prepared file is played by every device it was made for, an iPhone's
-  // AVPlayer included, which is untested with 5.1.
-  const tail = ["-c:a", "aac", "-b:a", "192k", "-ac", "2", "-movflags", "+faststart", "-progress", "pipe:1", "-f", "mp4", tmp];
+    "-map", "0:v:0", ...[track, ...(surround ? [track] : [])].flatMap((t) => ["-map", t]), "-sn", "-dn", "-map_chapters", "-1"];
+  const tail = ["-c:a:0", "aac", "-b:a:0", "192k", "-ac:a:0", "2",
+    ...(surround ? ["-c:a:1", "ac3", "-b:a:1", "640k", "-ac:a:1", "6", "-disposition:a:0", "default", "-disposition:a:1", "0"] : []),
+    "-movflags", "+faststart", "-progress", "pipe:1", "-f", "mp4", tmp];
   if (kind === "copy") return [...head, "-c:v", "copy", ...(codec === "hevc" ? ["-tag:v", "hvc1"] : []), ...tail];
   return [...head, "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-maxrate", "8M", "-bufsize", "16M", ...cap,
     "-profile:v", "high", "-vf", vf || "scale=-2:'min(1080,ih)'", "-pix_fmt", "yuv420p", ...tail];
@@ -197,7 +201,7 @@ const start = async (job, { threads = 0 } = {}) => {
   if (!src) return { error: "the title is no longer in the library" };
   if (!config.FFMPEG) return { error: "this server has no ffmpeg" };
   const facts = job.facts || {};
-  const out = plan.renditionFacts(job.kind, facts, { tonemap: true });
+  const out = plan.renditionFacts(job.kind, facts, { tonemap: true, track: job.audioIndex || 0 });
   if (!out) return { error: `no ${job.kind} copy can be made of this file` };
   let vf = null;
   if (job.kind === "h264") {
@@ -208,7 +212,7 @@ const start = async (job, { threads = 0 } = {}) => {
   const name = fileName(job.id, src.mtime, job.kind);
   const final = path.join(DIR, name);
   const tmp = final + ".part";
-  const args = argsFor({ src: src.path, tmp, kind: job.kind, codec: facts.video && facts.video.codec, audioIndex: job.audioIndex || 0, threads, vf });
+  const args = argsFor({ src: src.path, tmp, kind: job.kind, codec: facts.video && facts.video.codec, audioIndex: job.audioIndex || 0, threads, vf, surround: out.audio.length > 1 });
   const startedAt = seams.now();
   let child;
   try {

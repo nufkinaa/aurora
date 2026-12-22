@@ -123,3 +123,18 @@ test("sound descriptions make a track SDH; a song mark alone does not", () => {
   const plain = ["Where were you?", "I was out.", "♪ la la la ♪", "Fine.", "Okay.", "Let's go."];
   assert.ok(n.sdhShare(plain) < 0.1);
 });
+
+test("audio tracks that are not the film's own sound, and which of two dubs in one language", () => {
+  const { audioName } = require("../src/media/subnames");
+  const of = (title, more) => audioName({ language: "eng", title, ...more });
+  assert.equal(of("Director's Commentary").side, true);
+  assert.equal(of("English", { commentary: true }).side, true);
+  assert.equal(of("English Descriptive Audio").side, true);
+  assert.equal(of("English AD").side, true);
+  assert.equal(of("Isolated Score").side, true);
+  assert.equal(of(null, { described: true }).side, true);
+  assert.equal(of("English Atmos 7.1").side, undefined);
+  assert.equal(of("Surround 5.1").side, undefined);
+  assert.equal(audioName({ language: "spa", title: "Latin American Spanish" }).region, "latin american");
+  assert.equal(of("English").region, undefined);
+});

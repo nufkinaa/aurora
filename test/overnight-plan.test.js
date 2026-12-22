@@ -177,6 +177,18 @@ test("needs: H.264 + AC-3 in MKV — Chrome gets the copy (picture copied, AAC),
   assert.equal(playpath.decide(plan.copyFacts(H264_AC3_MKV), CHROME).mode, "direct");
 });
 
+test("needs: a film with more than two channels keeps them: Dolby Digital 5.1 beside the stereo, and each device plays its own", () => {
+  const f = plan.copyFacts(HEVC_HDR_4K);
+  assert.deepEqual(f.audio.map((a) => [a.codec, a.channels]), [["aac", 2], ["ac3", 6]]);
+  assert.equal(playpath.bestTrack(playpath.decide(f, TV_HDR), 0), 1, "a TV with a soundbar");
+  assert.equal(playpath.bestTrack(playpath.decide(plan.copyFacts(H264_AC3_MKV), CHROME), 0), 0, "a browser");
+  assert.equal(plan.copyFacts(MP4_PLAIN).audio.length, 1, "a stereo film: one track");
+  // the track prepared is the one the device starts on: the best in the person's language
+  const two = facts({ audio: [{ index: 0, codec: "dts", channels: 6, lang: "en" }, { index: 1, codec: "truehd", channels: 8, lang: "en" }] });
+  const n = plan.needsOf(two, [dev("t", TV_HDR)], { track: 0 });
+  assert.deepEqual([n.rows[0].kind, n.rows[0].track], ["copy", 1]);
+});
+
 test("needs: 10-bit HEVC — Chrome cannot decode it (the h264), Safari only needs the container and sound (the copy)", () => {
   const n = plan.needsOf(facts(), [dev("c", CHROME), dev("s", SAFARI)]);
   assert.deepEqual([...n.kinds].sort(), ["copy", "h264"]);

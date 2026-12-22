@@ -73,7 +73,11 @@ test("the ffmpeg arguments: the copy copies the picture (hvc1 for HEVC), the h26
   assert.ok(c.includes("copy") && c.includes("hvc1"));
   assert.ok(c.includes("0:a:1?"), "the person's track is the one mapped");
   assert.ok(c.includes("+faststart"));
-  assert.equal(c[c.indexOf("-c:a") + 1], "aac");
+  assert.equal(c[c.indexOf("-c:a:0") + 1], "aac");
+  assert.ok(!c.includes("-c:a:1"), "a stereo film: one track");
+  const s = prepared._internals.argsFor({ src: "in.mkv", tmp: "out.part", kind: "copy", codec: "hevc", audioIndex: 1, surround: true });
+  assert.equal(s.filter((x) => x === "0:a:1?").length, 2, "the same track twice: stereo, and Dolby Digital 5.1");
+  assert.deepEqual([s[s.indexOf("-c:a:1") + 1], s[s.indexOf("-b:a:1") + 1], s[s.indexOf("-ac:a:1") + 1]], ["ac3", "640k", "6"]);
   const h = prepared._internals.argsFor({ src: "in.mkv", tmp: "out.part", kind: "h264", vf: "scale=-2:720", threads: 4 });
   assert.equal(h[h.indexOf("-c:v") + 1], "libx264");
   assert.equal(h[h.indexOf("-vf") + 1], "scale=-2:720");

@@ -112,6 +112,7 @@ const fillFromProbe = (result, out) => {
         language: s.tags?.language || null,
         title: titleOf(s),
         commentary: !!s.disposition?.comment,
+        ...(s.disposition?.visual_impaired ? { described: true } : {}),
         codec: s.codec_name,
         channels: s.channels || 2,
         layout: s.channel_layout || null,

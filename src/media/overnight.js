@@ -282,7 +282,7 @@ const gatherWants = async (now = deps.now()) => {
       wants.push({
         key: prepared.keyOf(w.id, kind), id: w.id, kind,
         bytes: plan.estimateBytes(kind, { sizeBytes: src ? src.size : item.sizeBytes, duration: item.duration, height: item.height }),
-        reason: w.reason, at: w.at, label: w.label, persons, audioIndex: track, episode: w.episode, duration: item.duration || 0, facts,
+        reason: w.reason, at: w.at, label: w.label, persons, audioIndex: needs.rows.find((r) => r.kind === kind).track, episode: w.episode, duration: item.duration || 0, facts,
         devices: needs.rows.filter((r) => r.kind === kind).map((r) => `${r.client}${r.model ? ` ${r.model}` : ""}`),
       });
     }

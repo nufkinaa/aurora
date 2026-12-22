@@ -179,7 +179,50 @@ test("the chosen audio track decides (a multi-dub file)", () => {
   const f = file({ audio: [{ index: 0, codec: "aac", channels: 2 }, { index: 1, codec: "dts", channels: 6 }] });
   assert.equal(d(f, MITV).mode, "direct");
   assert.equal(d(f, MITV, { track: 1 }).mode, "remux");
-  assert.deepEqual(d(f, MITV).tracks, [{ index: 0, audio: "decode" }, { index: 1, audio: "convert" }]);
+  assert.deepEqual(d(f, MITV).tracks, [{ index: 0, audio: "decode", form: "aac" }, { index: 1, audio: "convert" }]);
+});
+
+// ---------------------------------------------------------------- the best track
+const tracks = (...list) => file({ video: { codec: "hevc", bitDepth: 10, hdr: "hdr10" }, audio: list.map((t, index) => ({ index, lang: "en", ...t })) });
+const start = (f, caps, idx = 0, opts) => pp.bestTrack(d(f, caps, opts), idx);
+const AC3_2 = { codec: "ac3", channels: 2 };
+const AC3_6 = { codec: "ac3", channels: 6 };
+const DDP_ATMOS = { codec: "eac3", channels: 6, atmos: true };
+const TRUEHD_8 = { codec: "truehd", channels: 8, atmos: true };
+const DTSHD_8 = { codec: "dtshd", channels: 8, profile: "DTS-HD MA" };
+
+test("several tracks in one language: the best one this device plays untouched, not the first", () => {
+  // stereo first, Atmos last (a WEB-DL as nine films of the household have it)
+  assert.equal(start(tracks(AC3_2, AC3_6, DDP_ATMOS), MITV), 2);
+  assert.equal(start(tracks(AC3_2, AC3_6, DDP_ATMOS), MITV, 1), 2);
+  // a UHD disc: TrueHD Atmos with its Dolby Digital beside it
+  assert.equal(start(tracks(TRUEHD_8, AC3_6), MITV_DTS), 0, "a receiver that takes TrueHD gets it");
+  assert.equal(start(tracks(TRUEHD_8, AC3_6), MITV), 1, "one that does not: the film untouched with its own Dolby Digital, instead of a conversion");
+  assert.equal(start(tracks(AC3_6, DTSHD_8), MITV_DTS), 1, "lossless over Dolby Digital");
+  assert.equal(start(tracks(DTSHD_8, TRUEHD_8), MITV_DTS), 1, "Atmos over plain lossless");
+});
+
+test("the best track is never a commentary, another language, another region's dub, or a poorer one", () => {
+  assert.equal(start(tracks(AC3_2, { ...DDP_ATMOS, side: true }), MITV), 0, "a commentary");
+  assert.equal(start(tracks(AC3_2, { ...DDP_ATMOS, lang: "he" }), MITV), 0, "another language");
+  assert.equal(start(tracks({ ...AC3_2, lang: null }, { ...DDP_ATMOS, lang: null }), MITV), 0, "the file names no language: nothing is guessed");
+  assert.equal(start(tracks(TRUEHD_8, AC3_2), MITV), 0, "a stereo track beside a 7.1 one may be anything");
+  const es = pp.factsOfItem({ container: "mkv", video: { codec: "h264" }, audioTracks: [{ index: 0, codec: "ac3", channels: 2, lang: "es", region: "latin america" }, { index: 1, codec: "ac3", channels: 6, lang: "es", region: "castellano" }] });
+  assert.equal(start(es, MITV), 0, "Latin American Spanish is not Spain's");
+});
+
+test("on two speakers the film's own order stands, unless the first would have to be converted", () => {
+  assert.equal(start(tracks(AC3_2, AC3_6, DDP_ATMOS), MITV, 0, { prefs: { surround: "stereo" } }), 0);
+  assert.equal(start(tracks({ codec: "dts", channels: 6 }, AC3_6), MITV, 0, { prefs: { surround: "stereo" } }), 1);
+  // a browser plays a file's first track only; the rest are the server's streams
+  assert.equal(start(tracks({ codec: "aac", channels: 2 }, { codec: "aac", channels: 6 }), CHROME), 0);
+});
+
+test("Dolby Vision profile 5 on a screen without it: the box's own decoder, before an encode that cannot know the colours", () => {
+  const box = avcaps.normalize({ ...JSON.parse(JSON.stringify(MITV)), hdr: [], dv: [5, 8] });
+  assert.equal(shape(d(DV_P5, box)), "direct/direct/passthrough");
+  assert.match(d(DV_P5, box).why.join(" "), /own decoder maps it/);
+  assert.equal(d(DV_P5, MITV).mode, "transcode", "no Dolby Vision decoder at all");
 });
 
 test("profiles: a report that lists none means the codec's base profiles only", () => {
@@ -217,7 +260,7 @@ test("the facts of a library item (the /api/item answer)", () => {
     container: "mkv", width: 1920, height: 800,
     video: { codec: "hevc", bitDepth: 10, hdr: null, fps: 23.976, profile: "Main 10" },
     audio: { index: 0, codec: "eac3", channels: 6, profile: "Dolby Digital Plus + Dolby Atmos", atmos: true },
-    audioTracks: [{ index: 0, codec: "eac3", channels: 6 }, { index: 1, codec: "dts", channels: 6 }],
+    audioTracks: [{ index: 0, codec: "eac3", channels: 6, profile: "Dolby Digital Plus + Dolby Atmos", atmos: true, language: "eng", lang: "en" }, { index: 1, codec: "dts", channels: 6, profile: "DTS-HD MA", language: "eng", lang: "en", side: true }],
   };
   const f = pp.factsOfItem(item);
   assert.equal(f.container, "mkv");
@@ -225,6 +268,7 @@ test("the facts of a library item (the /api/item answer)", () => {
   assert.equal(f.video.fps, 23.976);
   assert.equal(f.audio.length, 2);
   assert.equal(f.audio[0].atmos, true);
+  assert.deepEqual([f.audio[1].codec, f.audio[1].lang, f.audio[1].side], ["dtshd", "en", true]);
   assert.equal(pp.decide(f, MITV).form, "eac3-joc");
   assert.equal(pp.decide(f, MITV).fps, 23.976);
   // one track: the item's `audio`
@@ -261,7 +305,7 @@ test("every answer says why, line by line", () => {
   const r = d(HEVC10_EAC3_MKV, CHROME);
   assert.ok(r.why.some((l) => /^video: hevc main10/.test(l)));
   assert.ok(r.why.some((l) => /^audio: eac3 neither decoded nor passed through/.test(l)));
-  assert.ok(r.why.some((l) => /sound becomes AAC stereo/.test(l)));
+  assert.ok(r.why.some((l) => /sound becomes AAC/.test(l)));
   assert.equal(pp.decide(null, MITV), null);
   assert.equal(pp.decide(H264_AAC_MP4, null), null);
 });

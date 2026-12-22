@@ -193,51 +193,66 @@ const aheadDepth = ({ setting = DEFAULTS.aheadEpisodes, forecast = null, timing 
 };
 
 // ------------------------------------------------------------- what a device needs
-const AAC = Object.freeze({ index: 0, codec: "aac", channels: 2, profile: null, atmos: false });
+// The sound of a prepared file: AAC stereo, which every device plays (an iPhone's
+// AVPlayer is untested with more), and of a film with more channels a second track,
+// Dolby Digital 5.1, for the TVs and soundbars. One `lang`, so that playpath's `best`
+// chooses between them.
+const AAC = Object.freeze({ index: 0, codec: "aac", channels: 2, profile: null, atmos: false, lang: "film" });
+const AC3 = Object.freeze({ index: 1, codec: "ac3", channels: 6, profile: null, atmos: false, lang: "film" });
+const soundsOf = (f, track) => {
+  const t = (f.audio || []).find((x) => x.index === (track || 0));
+  return t && t.channels > 2 ? [{ ...AAC }, { ...AC3 }] : [{ ...AAC }];
+};
 const KINDS = ["copy", "h264"];
 
 /** The facts of the "copy" rendition of a file (playpath facts), or null when there can be none. */
-const copyFacts = (f) => {
+const copyFacts = (f, { track = 0 } = {}) => {
   const v = f && f.video;
   if (!v || !playpath.COPYABLE.has(v.codec)) return null;
   // Dolby Vision's RPU does not reliably survive a repackaging into MP4: a
   // picture with the wrong colours is worse than the live copy
   if (v.hdr === "dolby-vision") return null;
-  return { container: "mp4", width: f.width || 0, height: f.height || 0, video: { ...v }, audio: [{ ...AAC }] };
+  return { container: "mp4", width: f.width || 0, height: f.height || 0, video: { ...v }, audio: soundsOf(f, track) };
 };
 
 /** The height of the h264 rendition: the source's, never more than 1080 (never upscaled). */
 const h264Height = (f) => (f && f.height > 0 ? Math.min(1080, f.height) : 1080);
 
 /** The facts of the "h264" rendition, or null. `tonemap`: this server can map HDR to SDR. */
-const h264Facts = (f, { tonemap = true } = {}) => {
+const h264Facts = (f, { tonemap = true, track = 0 } = {}) => {
   const v = f && f.video;
   if (!v || !v.codec) return null;
   if (v.hdr === "dolby-vision" && (v.dvCompat === 0 || v.dvProfile === 5)) return null; // no base layer the filters can map
   if (v.hdr && !tonemap) return null; // a grey, washed-out copy is worse than the live encode
   const h = h264Height(f);
   const w = f.height > 0 && f.width > 0 ? Math.round((f.width * h) / f.height / 2) * 2 : Math.round((h * 16) / 9 / 2) * 2;
-  return { container: "mp4", width: w, height: h, video: { codec: "h264", bitDepth: 8, hdr: null, fps: v.fps || 0, profile: "High", dvProfile: null, dvCompat: null }, audio: [{ ...AAC }] };
+  return { container: "mp4", width: w, height: h, video: { codec: "h264", bitDepth: 8, hdr: null, fps: v.fps || 0, profile: "High", dvProfile: null, dvCompat: null }, audio: soundsOf(f, track) };
 };
 
-const renditionFacts = (kind, f, opts) => (kind === "copy" ? copyFacts(f) : kind === "h264" ? h264Facts(f, opts) : null);
+const renditionFacts = (kind, f, opts) => (kind === "copy" ? copyFacts(f, opts) : kind === "h264" ? h264Facts(f, opts) : null);
 
 /**
  * What one device needs for one file: { mode, kind, why }. `mode`: how the
  * file starts there as it is (direct / remux / transcode); `kind`: the
  * rendition that would make it start directly ("copy" | "h264" | null).
- *   track   the audio track the person starts on (its index)
+ *   track   the audio track the person starts on (its index); the device plays the
+ *           best one in that language (playpath.js), told as `track` in the answer
  */
 const needFor = (facts, caps, { track = null, tonemap = true } = {}) => {
-  const d = playpath.decide(facts, caps, { track });
+  let d = playpath.decide(facts, caps, { track });
   if (!d) return { mode: null, kind: null, why: "no decision" };
+  const best = playpath.bestTrack(d, track || 0);
+  if (best !== (track || 0)) d = playpath.decide(facts, caps, { track: best });
+  return { ...needOf(d, facts, caps, { tonemap, track: best }), track: best };
+};
+const needOf = (d, facts, caps, opts) => {
   if (d.mode === "direct") return { mode: "direct", kind: null, why: "plays as it is" };
-  const c = copyFacts(facts);
+  const c = copyFacts(facts, opts);
   if (c && playpath.decide(c, caps).mode === "direct") return { mode: d.mode, kind: "copy", why: `${d.mode} live → a copy plays directly` };
   // the h264 one only where the start would be a live ENCODE anyway: a device
   // that only needs the sound fixed keeps its full picture (the live copy)
   if (d.mode !== "transcode") return { mode: d.mode, kind: null, why: "the live copy keeps the full picture here" };
-  const h = h264Facts(facts, { tonemap });
+  const h = h264Facts(facts, opts);
   if (h && playpath.decide(h, caps).mode === "direct") return { mode: d.mode, kind: "h264", why: "encode live → a 1080p H.264 plays directly" };
   return { mode: d.mode, kind: null, why: "nothing this server makes plays directly there" };
 };

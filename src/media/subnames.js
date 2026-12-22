@@ -120,6 +120,8 @@ const SDH_RE = /\bsdh\b|\bcc\b|\bhearing[ -]?impaired\b|\bhoh\b|\bclosed[ -]?cap
 const COMMENTARY_RE = /\bcommentar(?:y|ies)\b|\bcomment\b|\bdirector'?s? (?:track|commentary)\b/i;
 // A title that names nothing: what muxers and rippers write by default.
 const JUNK_RE = /^(?:track|stream|subtitles?|subs?|text|caption|captions|srt|subrip|ass|ssa|pgs|vobsub|sup|utf-?8|full|dialog(?:ue)?|default|normal|regular|complete|main|mixed|untitled|und|unknown|\d+(?:\.\d)?(?: ?ch)?|stereo|mono|surround(?: \d\.\d)?)(?:[ ._#-]*\d+)?$/i;
+// Sound that is not the film's own: described for the blind, the score alone.
+const SIDE_RE = /\b(?:descri(?:ptive|bed|ption)|narrat(?:ive|ion|ed)|audio[ -]?desc|isolated|score|karaoke|instrumental|music(?: only)?|effects)\b|\b(?:ad|dvs)\b/i;
 const isJunkTitle = (t) => !t || JUNK_RE.test(String(t).trim()) || !/\p{L}/u.test(String(t));
 
 // Words a title adds that are worth keeping: a region, a script, an edition.
@@ -205,10 +207,18 @@ const audioName = (stream, idx = 0) => {
   const lang = normLang(stream && stream.language);
   const t = readTitle(stream && stream.title, lang && lang.name);
   const l = lang || (t.name && normLang(t.name));
-  const extra = [t.variant, (t.commentary || (stream && stream.commentary)) && "Commentary"].filter(Boolean);
-  if (l) return { label: extra.length ? `${l.name} · ${extra.join(" · ")}` : l.name, lang: l.code };
+  const commentary = t.commentary || !!(stream && stream.commentary);
+  const extra = [t.variant, commentary && "Commentary"].filter(Boolean);
+  // `side`: not the film's own sound. `region`: which of two dubs in one language
+  // ("Spanish" of Spain, of Latin America).
+  const words = String((stream && stream.title) || "");
+  const more = {
+    ...(commentary || (stream && stream.described) || SIDE_RE.test(words) ? { side: true } : {}),
+    ...(REGION_RE.test(words) ? { region: REGION_RE.exec(words)[0].toLowerCase() } : {}),
+  };
+  if (l) return { label: extra.length ? `${l.name} · ${extra.join(" · ")}` : l.name, lang: l.code, ...more };
   const title = stream && stream.title && !isJunkTitle(stream.title) && !GROUPISH.test(stream.title) ? String(stream.title).trim().slice(0, 40) : null;
-  return { label: title || `Track ${idx + 1}`, lang: null };
+  return { label: title || `Track ${idx + 1}`, lang: null, ...more };
 };
 
 // Two tracks with one name get numbers ("English", "English 2") — never two

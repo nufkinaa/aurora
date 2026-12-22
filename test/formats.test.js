@@ -64,3 +64,16 @@ test("a Torrentio row carries its formats", () => {
   }, "movie");
   assert.deepEqual(s.formats, ["Dolby Vision", "HDR10+", "Dolby Atmos"]);
 });
+
+test("a probed track in the same words, with its channels", () => {
+  const { soundWords } = require("../src/media/formats");
+  const says = (t) => soundWords(t);
+  assert.equal(says({ codec: "eac3", profile: "Dolby Digital Plus + Dolby Atmos", atmos: true, channels: 6, layout: "5.1(side)" }), "Dolby Atmos 5.1");
+  assert.equal(says({ codec: "truehd", channels: 8, layout: "7.1" }), "Dolby TrueHD 7.1");
+  assert.equal(says({ codec: "dts", profile: "DTS-HD MA", channels: 8 }), "DTS-HD MA 7.1");
+  assert.equal(says({ codec: "dts", profile: "DTS-HD MA + DTS:X", channels: 8 }), "DTS:X 7.1");
+  assert.equal(says({ codec: "dts", profile: "DTS", channels: 6 }), "DTS 5.1");
+  assert.equal(says({ codec: "ac3", channels: 2, layout: "stereo" }), "Dolby Digital 2.0");
+  assert.equal(says({ codec: "aac", channels: 2 }), "Stereo");
+  assert.equal(says({ codec: "aac", channels: 6 }), "5.1");
+});

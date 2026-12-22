@@ -3,9 +3,11 @@
 // what the device said it can play (media/avcaps.js). Out: the cheapest way that
 // works, with `why`, one short line per thing that decided it.
 //   direct     the file as it is (/stream/video/:id): no ffmpeg
-//   remux      the picture copied, the sound made AAC stereo: only the container
-//              or the sound is the problem
+//   remux      the picture copied, the sound made AAC (sound.js): only the
+//              container or the sound is the problem
 //   transcode  the picture re-encoded to H.264 (the ladder's encodes)
+// And of a film with several sound tracks in one language, the one that is best on
+// this device (`best`, below): not simply the first.
 // PURE: no requires, no clock.
 "use strict";
 
@@ -26,11 +28,8 @@ const factsOfItem = (item) => {
   const v = item.video || null;
   const tracks = [];
   if (Array.isArray(item.audioTracks) && item.audioTracks.length) {
-    for (const t of item.audioTracks) tracks.push({ index: t.index != null ? t.index : tracks.length, codec: t.codec, channels: t.channels || 2, profile: t.profile || null, atmos: !!t.atmos });
-    // (the list carries no profile; the first stream's own record does)
-    if (item.audio && tracks[0] && tracks[0].codec === item.audio.codec) {
-      tracks[0].profile = item.audio.profile || null;
-      tracks[0].atmos = !!item.audio.atmos;
+    for (const t of item.audioTracks) {
+      tracks.push({ index: t.index != null ? t.index : tracks.length, codec: t.codec, channels: t.channels || 2, profile: t.profile || null, atmos: !!t.atmos, lang: [t.lang || t.language, t.region].filter(Boolean).join("-") || null, side: !!t.side });
     }
   } else if (item.audio) {
     tracks.push({ index: 0, codec: item.audio.codec, channels: item.audio.channels || 2, profile: item.audio.profile || null, atmos: !!item.audio.atmos });
@@ -145,9 +144,13 @@ const hdrVerdict = (v, caps) => {
   const shows = caps.hdr || [];
   if (hdr === "dolby-vision") {
     const dvp = v.dvProfile;
-    if (shows.includes("dv") && (dvp == null || !(caps.dv || []).length || caps.dv.includes(dvp))) return { ok: true, as: "dv" };
+    const decodes = (caps.dv || []).includes(dvp);
+    if (shows.includes("dv") && (dvp == null || !(caps.dv || []).length || decodes)) return { ok: true, as: "dv" };
     // no Dolby Vision here: the base layer is what shows
     const base = v.dvCompat === 1 || v.dvCompat === 6 ? "hdr10" : v.dvCompat === 4 ? "hlg" : v.dvCompat === 2 ? "sdr" : v.dvCompat === 0 || dvp === 5 ? null : "hdr10";
+    // (nothing under it to fall back to, but its own decoder here knows the colours and
+    // maps them to the screen)
+    if (!base && decodes && caps.client !== "web") return { ok: true, as: "dv", why: "no dolby vision screen: this device's own decoder maps it" };
     if (!base) return { ok: false, why: "dolby vision profile 5 (no fallback layer) and no dolby vision here" };
     if (base === "sdr") return { ok: true, as: "sdr", why: "dolby vision: its sdr base layer" };
     if (shows.includes(base)) return { ok: true, as: base, why: `dolby vision: its ${base} base layer${v.dvCompat == null ? " (profile not probed — assumed 7/8)" : ""}` };
@@ -201,6 +204,34 @@ const audioVerdict = (t, caps, prefs = {}) => {
   return { audio: "convert", why: `${t.codec} neither decoded nor passed through here` };
 };
 
+// ------------------------------------------------------------- the best track
+// How good a track is here. Untouched beats converted; then, where more than two
+// speakers can be reached, what carries more: objects (Atmos, DTS:X), lossless,
+// channels. On two speakers the film's own order stands.
+const CODEC_WORTH = { truehd: 60, dtshd: 60, flac: 50, pcm: 50, dts: 40, eac3: 35, ac3: 30, opus: 30, aac: 25 };
+const worth = (t, v, caps, prefs) => {
+  const a = caps.audio || {};
+  // (a browser plays only the first track of a file; any other is the server's stream)
+  const untouched = v.audio !== "convert" && !(caps.client === "web" && t.index > 0);
+  const surround = prefs.surround !== "stereo" && ((a.maxChannels || 0) > 2 || (a.passthrough || []).some((x) => BITSTREAM.has(x)));
+  if (!surround) return untouched ? 1000 : 0;
+  const channels = Math.min(t.channels || 2, untouched ? 8 : 6);
+  const objects = untouched && (v.form === "eac3-joc" || (t.atmos && v.form === "truehd") || (v.form === "dtshd" && /dts:x|dts-x/i.test(t.profile || "")));
+  return (untouched ? 1000 : 0) + channels * 20 + (CODEC_WORTH[t.codec] || 20) + (objects ? 30 : 0);
+};
+/** The track to play in place of `t`: the best one in the same language that is no
+ *  commentary and has the channels (a stereo track beside a 7.1 one may be anything:
+ *  5.1 and up count alike). */
+const bestFor = (t, all) => {
+  if (!t.lang || t.side) return t;
+  let best = t;
+  for (const o of all) {
+    if (o.lang !== t.lang || o.side || o.channels < Math.min(6, t.channels || 2)) continue;
+    if (o.worth > best.worth) best = o;
+  }
+  return best;
+};
+
 const COPYABLE = new Set(["h264", "hevc"]); // what the copy streams carry (TS / fMP4)
 
 /**
@@ -208,6 +239,8 @@ const COPYABLE = new Set(["h264", "hevc"]); // what the copy streams carry (TS /
  * report. `opts.track`: which audio track (index, default the first);
  * `opts.prefs`: the person's { surround: 'auto'|'stereo' }.
  * → { v, mode, video, audio, form?, decodes, container, why[], tracks[] }
+ * `tracks`: every sound track, { index, audio, form?, best? }; `best` is the index of
+ * the one to play instead of it on this device.
  */
 const decide = (facts, caps, opts = {}) => {
   if (!facts || !caps) return null;
@@ -226,7 +259,10 @@ const decide = (facts, caps, opts = {}) => {
   const containerOk = !aviOnExo && !!(cont && contList && codec && contList.includes(codec));
   if (aviOnExo) why.push("container: avi is not opened directly by this player (media3's AVI reader)");
   else if (!containerOk) why.push(`container: ${cont || "unknown"}${contList ? ` with ${codec}` : ""} not opened here`);
-  const tracks = (facts.audio || []).map((t) => ({ index: t.index, ...audioVerdict(t, caps, prefs) }));
+  const tracks = (facts.audio || []).map((t) => {
+    const v = audioVerdict(t, caps, prefs);
+    return { ...t, ...v, worth: worth(t, v, caps, prefs) };
+  });
   const want = opts.track != null ? tracks.find((t) => t.index === opts.track) : tracks[0];
   const av = want || { audio: "decode", why: "no audio" };
   why.push(`audio: ${av.why}`);
@@ -234,7 +270,7 @@ const decide = (facts, caps, opts = {}) => {
   if (vv.ok && containerOk && av.audio !== "convert") mode = "direct";
   else if (vv.ok && COPYABLE.has(codec)) mode = "remux";
   else mode = "transcode";
-  if (mode === "remux") why.push("the picture is copied; the sound becomes AAC stereo");
+  if (mode === "remux") why.push("the picture is copied; the sound becomes AAC");
   if (mode === "transcode" && vv.ok) why.push(`${codec} cannot be copied into a stream: re-encoded`);
   const out = {
     v: 1,
@@ -244,7 +280,10 @@ const decide = (facts, caps, opts = {}) => {
     decodes: vv.ok,
     container: containerOk,
     why,
-    tracks: tracks.map((t) => ({ index: t.index, audio: t.audio })),
+    tracks: tracks.map((t) => {
+      const best = bestFor(t, tracks);
+      return { index: t.index, audio: t.audio, ...(t.form ? { form: t.form } : {}), ...(best !== t ? { best: best.index } : {}) };
+    }),
   };
   if (av.form) out.form = av.form;
   if (facts.video && facts.video.fps) out.fps = facts.video.fps;
@@ -252,4 +291,10 @@ const decide = (facts, caps, opts = {}) => {
   return out;
 };
 
-module.exports = { decide, factsOfItem, factsOfRelease, audioName, COPYABLE };
+/** The track to start on where `idx` would be the person's: decide()'s `best`. */
+const bestTrack = (play, idx = 0) => {
+  const t = ((play && play.tracks) || []).find((x) => x.index === idx);
+  return t && t.best != null ? t.best : idx;
+};
+
+module.exports = { decide, bestTrack, factsOfItem, factsOfRelease, audioName, COPYABLE };

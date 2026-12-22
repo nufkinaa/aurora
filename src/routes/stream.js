@@ -556,7 +556,7 @@ const soundFor = async (entryPath, audio, snd) => {
   const meta = require("../media/metadata");
   let m = meta.getCached(entryPath);
   if (!m || !(m.audioStreams || []).length) { try { m = await meta.probeAsync(entryPath); } catch { m = null; } }
-  return soundLib.plan({ ...soundLib.trackOf(m, audio), want });
+  return soundLib.plan({ ...soundLib.trackOf(m, audio), want: "mc" }); // (Dolby Digital: the offset streams only)
 };
 // (the address a start is kept under — the same the play marks use)
 const clientIpOf = (req) => { try { return require("../realtime").clientIp(req); } catch { return ""; } };
@@ -862,14 +862,15 @@ router.get("/stream/transcode/:id/:ss/index.m3u8", async (req, res) => {
     const fmt = req.query.seg === "fmp4" ? "fmp4" : null; // Apple's HEVC-in-HLS format (S4)
     const vtag = req.query.vtag === "hvc1";
     const audio = Math.max(0, Math.min(31, parseInt(req.query.a, 10) || 0)); // which audio stream (multi-dub)
-    // &snd=mc: the film's own channels (remux.soundOf); rides every segment URI below
-    const snd = soundLib.wantFromQuery(req.query.snd) && remux.soundOf(entry.path, audio, "mc").tag ? "mc" : null;
+    // &snd=mc / dd: the film's own channels (remux.soundOf); rides every segment URI below
+    const want = soundLib.wantFromQuery(req.query.snd);
+    const snd = want && remux.soundOf(entry.path, audio, want).tag ? want : null;
     const dir = await timed(res, "job", () => remux.ensure(entry.path, req.params.id, { vcodec: v, ss, seek: req.query.seek === "1", fmt, vtag, audio, snd, viewer: viewerOf(req) }));
     remux.noteViewer(dir, viewerOf(req)); // whose goodbye may stop it (the bye route below)
     // Segment URIs carry ?v= (and &seg= for fMP4 jobs, &a= for a chosen audio
     // stream, EXT-X-MAP included) so the segment route can resolve this
     // exact job dir.
-    const q = `?v=${v}${fmt ? "&seg=fmp4" : ""}${audio ? `&a=${audio}` : ""}${snd ? "&snd=mc" : ""}`;
+    const q = `?v=${v}${fmt ? "&seg=fmp4" : ""}${audio ? `&a=${audio}` : ""}${snd ? `&snd=${snd}` : ""}`;
     let text = fs
       .readFileSync(path.join(dir, "index.m3u8"), "utf-8")
       .split("\n")

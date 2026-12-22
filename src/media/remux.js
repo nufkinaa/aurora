@@ -199,16 +199,18 @@ const maybeHdr = (videoPath) => {
 // is needed. `fmt` "fmp4" gets -f4: a TS job and an fMP4 job at the same offset must
 // never share a dir. `audio`: which of the file's audio streams the job carries (0 =
 // the first), one job per chosen track. `snd`: the sound's tag (soundOf below: ""
-// for stereo, "-s6" for the film's own 5.1).
+// for stereo, "-s6" for the film's own 5.1, "-sd6" as Dolby Digital).
+const SOUND_TAG = require("./sound").TAG_RE;
 const dirName = (id, mtime, vcodec = "copy", ss = 0, fmt = null, audio = 0, snd = "") =>
   (vcodec === "copy" && !ss && !fmt
     ? `${id}-${Math.floor(mtime)}`
-    : `${id}-${Math.floor(mtime)}-${vcodec}-${ss}`) + (fmt === "fmp4" ? "-f4" : "") + (audio ? `-a${audio}` : "") + (/^-s[3-6]$/.test(snd || "") ? snd : "");
+    : `${id}-${Math.floor(mtime)}-${vcodec}-${ss}`) + (fmt === "fmp4" ? "-f4" : "") + (audio ? `-a${audio}` : "") + (SOUND_TAG.test(snd || "") ? snd : "");
 
 const jobDir = (id, mtime, vcodec, ss, fmt, audio = 0, snd = "") => path.join(HLS_ROOT, dirName(id, mtime, vcodec, ss, fmt, audio, snd));
 
 // THE SOUND of a job (media/sound.js): `want` "mc" (the URL's &snd=mc: the device
-// takes the film's own channels) keeps 5.1 as 5.1 at 192k per pair; otherwise stereo
+// takes the film's own channels) keeps 5.1 as 5.1 at 192k per pair, "dd" as Dolby
+// Digital; otherwise stereo
 // at 192k, the lighter encodes included. Read from the library's cached probe, so
 // the playlist and the segment routes name the same folder.
 const soundOf = (videoPath, audio = 0, want = null) => {
@@ -709,7 +711,7 @@ const noteFetch = (job, k, now) => {
 
 // A job dir name as dirName() writes it. The segment route refuses anything else, so
 // a name this pattern doesn't know is a stream whose every segment 404s.
-const DIR_RE = /^[a-z0-9]+-\d+(-(?:h264(?:-(?:720|480))?|copy)-\d+)?(-f4)?(-a\d+)?(-s[3-6])?$/;
+const DIR_RE = /^[a-z0-9]+-\d+(-(?:h264(?:-(?:720|480))?|copy)-\d+)?(-f4)?(-a\d+)?(-sd?[3-6])?$/;
 const validDir = (dir) => DIR_RE.test(dir);
 
 const filePath = (dir, file) => {
