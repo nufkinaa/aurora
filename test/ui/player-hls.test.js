@@ -266,8 +266,8 @@ for (const [name, key] of [["a repackaged film", "film2"], ["a film that plays d
     page.on("request", (r) => { if (/[?&]v=h264-(480|720)/.test(r.url())) capped.push(r.url().replace(srv.url, "")); });
     await player.open(page, srv, lib[key].id, { min: 1 });
     await player.jump(page, FILM_SECONDS - 11);
-    // to the end of the film (the player leaves by itself when it ends)
-    await page.waitForSelector(".player", { state: "detached", timeout: 30000 });
+    // to the end of the film (what comes after it stands over the last picture)
+    await page.waitForSelector(".player.ended", { timeout: 30000 });
     assert.deepEqual(capped, [], "the player asked the server for a smaller re-encode");
   });
 }

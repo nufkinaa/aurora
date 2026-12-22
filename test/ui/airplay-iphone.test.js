@@ -169,20 +169,20 @@ ui.test("an iPhone on a server that requires sign-in: on the link's twin as soon
     assert.match(inf, /CODECS="avc1\.[0-9a-f]{6},mp4a\.40\.2"/, inf);
     assert.match(inf, /SUBTITLES="subs"/, inf);
     assert.match(master.text, /#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subs",NAME="English"[^\n]*DEFAULT=YES/);
-    await page.locator("#toasts .toast", { hasText: "Playing on the TV." }).last().waitFor({ timeout: 15000 });
+    await page.locator(".player .player-note", { hasText: "Playing on the TV." }).waitFor({ timeout: 15000 });
     await wireless(page, false);
     // (back where the TV was: the address says where it begins — playstart.js nativeStartUrl)
     await page.waitForFunction(() => /\/air\/[^/]+\/stream\/transcode\/[^?]+\/jit\/index\.m3u8\?seg=fmp4(&start=\d+&until=\d+)?$/.test(document.querySelector(".player video").getAttribute("src") || ""), null, { timeout: 15000 });
     await page.waitForFunction(() => document.querySelector(".player video").readyState >= 2, null, { timeout: 15000 });
     await page.evaluate(() => document.querySelector(".player video").play().catch(() => {}));
     await player.advancing(page, { by: 0.5, timeout: 20000 });
-    await page.waitForFunction(() => !document.querySelector("#toasts .toast"), null, { timeout: 10000 });
+    await page.waitForFunction(() => !document.querySelector(".player .note-act"), null, { timeout: 15000 });
 
     // ---- subtitles off, AirPlay again: nothing on the element changes ----
     await player.pick(page, "Subtitles", "Off");
     const twinNow = await srcOf(page);
     await wireless(page, true);
-    const toastAct = page.locator("#toasts .toast", { hasText: "Playing on the TV." }).locator("button.toast-act");
+    const toastAct = page.locator(".player .player-note", { hasText: "Playing on the TV." }).locator(".note-act");
     // (the element was given another address a moment ago: for ten seconds after that Safari's word is
     // taken for its own change — js/airplay.js SETTLE_MS)
     await toastAct.waitFor({ timeout: 15000 });
