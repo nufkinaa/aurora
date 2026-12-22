@@ -81,6 +81,7 @@ export const addPlace = (player) => {
     // where the viewer actually stopped, not where the transcode session began. A stream being
     // opened again after an error has no clock yet: where the film was last seen moving.
     const pos = video.readyState < 1 && (player.errorPausedAt || !player.usingTranscode) ? player.backTo() : effTime();
+    player.going();
     api
       .saveProgress(state.profile.id, item.id, pos, d, streamMeta())
       .then(() => {

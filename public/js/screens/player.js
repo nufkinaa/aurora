@@ -59,7 +59,10 @@ const whereFrom = (hash) => {
   const kept = sess.json(FROM_KEY, null);
   if (from && !from.startsWith("#/play/")) origin = from.startsWith("#/party/") ? null : from;
   else if (!from) origin = kept && kept.hash === hash ? kept.from : null;
-  sess.setJson(FROM_KEY, { hash, from: origin });
+  // (loaded again in the middle of it: "from the start" was done already, and it goes on)
+  const going = !from && !!kept && kept.hash === hash && !!kept.going;
+  sess.setJson(FROM_KEY, { hash, from: origin, going });
+  return going;
 };
 
 // The start, step by step from the press (startline.js), and what is written down about it.
@@ -139,14 +142,16 @@ const addSubsWait = (player) => {
 
 export const renderPlayer = async (root, { id }) => {
   const entryHash = location.hash;
-  whereFrom(entryHash);
+  const again = whereFrom(entryHash);
   const startSteps = { open: performance.now() };
   const pressed = navStartedAt();
   const player = {
     root, entryHash, startSteps,
     asked: id, // (with several files of one title the server may open another one: the item's own id)
     pressAt: pressed > 0 && startSteps.open - pressed < 60000 ? pressed : startSteps.open,
-    restart: entryHash.includes("restart=1"),
+    restart: entryHash.includes("restart=1") && !again,
+    // its place is kept from here on
+    going: () => { const kept = sess.json(FROM_KEY, null); if (kept && kept.hash === entryHash && !kept.going) sess.setJson(FROM_KEY, { ...kept, going: true }); },
     exited: false,
     item: {},
     inParty: () => !!party.current,

@@ -162,6 +162,17 @@ ui.test("the subtitle choice follows the profile to the next title: Hebrew stays
   assert.deepEqual((await player.state(page)).showing, []);
 });
 
+ui.test("started over, then loaded again in the middle: it goes on, it does not start over once more", async ({ page, srv, signIn, freshProfile, lib }) => {
+  await signIn(await freshProfile());
+  await player.open(page, srv, lib.film1.id, { query: "?restart=1" });
+  await player.scrubTo(page, 0.5);
+  await page.waitForFunction((want) => Math.abs(document.querySelector(".player video").currentTime - want) < 3, FILM_SECONDS / 2);
+  await player.advancing(page, { by: 3 });
+  await page.reload();
+  await player.playing(page, { id: lib.film1.id });
+  assert.ok((await player.state(page)).t > FILM_SECONDS / 2 - 6, "back at the start");
+});
+
 ui.test("resume: leave part-way, reopen, and it picks up there (not at 0, not later)", async ({ page, srv, goto, signIn, freshProfile, api, lib }) => {
   const me = await freshProfile();
   await signIn(me);
