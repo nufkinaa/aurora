@@ -895,12 +895,12 @@ export const renderGroup = async (root, params = {}) => {
                   el("h2", { class: "gp-ai-title", dir: "auto" }, c.title),
                   el("div", { class: "gp-meta" }, G.cardMeta(c), c.lib ? el("span", { class: "gp-badge ok" }, W.libBadge) : ""),
                   p.why ? el("p", { class: "gp-why gp-ai-why" }, el("span", { "aria-hidden": "true" }, "✦ "), p.why) : "",
-                  p.for && p.for.length ? el("p", { class: "gp-dim gp-ai-for" }, G.forLine(p.for)) : "",
-                  el("div", { class: "gp-actions" },
-                    fk(btn({ "data-ui": "group.play", class: `${i === 0 ? KEY_WIN : KEY}`, ...(i === 0 ? { "data-autofocus": "" } : {}) }, playLabel(G.playLabel(x)), async () => {
-                      pressedPlay = true;
-                      await act("choose", { key: p.key });
-                    }), `play-${p.key}`))));
+                  p.for && p.for.length ? el("p", { class: "gp-dim gp-ai-for" }, G.forLine(p.for)) : ""),
+                el("div", { class: "gp-actions" },
+                  fk(btn({ "data-ui": "group.play", class: `${i === 0 ? KEY_WIN : KEY}`, ...(i === 0 ? { "data-autofocus": "" } : {}) }, playLabel(G.playLabel(x)), async () => {
+                    pressedPlay = true;
+                    await act("choose", { key: p.key });
+                  }), `play-${p.key}`)));
             });
             node.replaceChildren(
               el("div", { class: "gp-kicker pg-prize-kicker" }, star(), el("span", {}, W.aiTitle)),
