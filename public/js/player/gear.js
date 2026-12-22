@@ -59,7 +59,7 @@ export const addGear = (player) => {
   const versionsAt = item._local || item._offline ? null
     : isEpisode ? `#/show/${encodeURIComponent(item.showId)}?s=${item.season}&e=${item.episode}&versions=1`
       : !isTorrent && item.id ? `#/movie/${encodeURIComponent(item.id)}?versions=1` : null;
-  player.toVersions = () => player.goPage(versionsAt);
+  player.toVersions = () => player.goPage(versionsAt, isEpisode ? [item.showId, item.imdbId] : [item.id, item.imdbId, ...(item.versions || []).map((v) => v.id)]);
 
   // What is wrong, said once: a better one is looked for at that press.
   const wrongLines = () => [

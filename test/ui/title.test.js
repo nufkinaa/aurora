@@ -128,6 +128,21 @@ ui.test("the version you choose is the one that plays, there and after a reload"
   await page.keyboard.press("Escape");
   await play(page).click();
   await page.waitForFunction((id) => location.hash === `#/play/${id}`, film.versions[2].id);
+  // another one from inside the player: the page it was opened from once, not twice
+  await page.evaluate(() => window.dispatchEvent(new MouseEvent("mousemove", { bubbles: true })));
+  await page.locator('[data-ui="player.settings.open"]').click();
+  await page.locator('[data-ui="player.versions"]').click();
+  await page.getByRole("dialog", { name: "Versions" }).waitFor();
+  await here.nth(1).click();
+  await page.waitForFunction((id) => location.hash === `#/play/${id}`, film.versions[1].id);
+  await page.goBack();
+  await page.waitForFunction(() => location.hash.startsWith("#/movie/"));
+  await page.goBack();
+  await page.waitForFunction(() => !location.hash.startsWith("#/movie/"));
+  await goto(`#/movie/${film.id}`);
+  await more(page, "Versions");
+  await here.nth(2).click();
+  await page.keyboard.press("Escape");
   await goto("#/");
   await page.reload({ waitUntil: "domcontentloaded" });
   await goto(`#/movie/${film.id}`);

@@ -169,7 +169,15 @@ export const renderPlayer = async (root, { id }) => {
     setTimeout(once, 400);
   };
   // (the film gives its place in the history: Back from there leads to where it was opened from)
-  player.goPlay = player.goPage = (hash) => fromHere(() => location.replace(hash));
+  player.goPlay = (hash) => fromHere(() => location.replace(hash));
+  // A title's page. When the film was opened from that very page (`ids`: the names it goes by),
+  // it is the same entry again, or Back would pass the page twice.
+  player.goPage = (hash, ids = []) => fromHere(() => {
+    const page = (origin || "").split("?")[0];
+    if (!page || !ids.includes(decodeURIComponent(page.split("/").pop()))) return location.replace(hash);
+    window.addEventListener("hashchange", () => location.replace(`${page}?${hash.split("?")[1] || ""}`), { once: true });
+    history.back();
+  });
 
   // ---------- leaving ----------
   // To the page the player was opened from; opened from nowhere (a link, a new tab), to the
