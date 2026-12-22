@@ -36,7 +36,7 @@ const source = () => mockVideo.props.source as {uri: string; startPosition?: num
 test('the first bytes set out while the screen changes; the player waits for the screen', async () => {
   await open(direct);
   expect(match).toHaveBeenCalledWith(23.976, 5000, 900);
-  expect(begin.mock.calls[0][0]).toMatchObject({url: 'http://srv/stream/file/f1', size: reads.size, skipped: null});
+  expect(begin.mock.calls[0][0]).toMatchObject({url: 'http://srv/stream/file/f1', size: reads.size, full: 2000, skipped: [reads.head, reads.head]});
   await wait(3000);
   expect(source()).toBeUndefined();
   await settles();

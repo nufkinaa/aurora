@@ -47,18 +47,19 @@ export const readReads = (answer: unknown): Reads | null => {
 };
 
 /** The stretches a start at `at` seconds reads, `budget` bytes in all; `skipped`: the film before the
- *  place, which nobody will see. */
-export const planAhead = (r: Reads, at: number, budget: number): {parts: Span[]; skipped: Span | null} => {
+ *  place, which nobody will see (all of it when the place is not known). */
+export const planAhead = (r: Reads, at: number, budget: number): {parts: Span[]; skipped: Span} => {
   const index = r.index && r.index[1] - r.index[0] <= budget / 4 ? r.index : null;
   const room = budget - (index ? index[1] - index[0] : 0);
   const film = Math.max(LEAST_FILM, FILM_S * r.rate);
   const parts: Span[] = [];
-  let skipped: Span | null = null;
+  let skipped: Span = [r.head, r.head];
   let from = 0;
   for (const [t, byte] of r.near) if (at > 0 && t <= at + 0.001) from = byte;
   if (from <= r.head + TOUCH) {
-    // from the beginning; or where that is, is not known: then only the head
-    parts.push([0, Math.min(r.size, at > 0 && !from ? Math.min(room, r.head + TOUCH) : Math.min(room, r.head + film))]);
+    const lost = at > 0 && !from; // (where it begins is not known: only the head)
+    parts.push([0, Math.min(r.size, room, r.head + (lost ? TOUCH : film))]);
+    if (lost) skipped = [r.size, r.size];
   } else {
     // a head too long for the memory is read from the network after all: it leaves room for some film
     const head = Math.min(r.head + TOUCH, Math.max(room / 2, room - film));
@@ -79,7 +80,7 @@ const native = (): Native | null => (NativeModules as {AuroraAhead?: Native}).Au
 export const beginAhead = (url: string, r: Reads, at: number, budget: number, quiet = false) => {
   const {parts, skipped} = planAhead(r, at, budget);
   try {
-    native()?.begin({url, headers: mediaHeaders(), size: r.size, rate: r.rate, parts, skipped}, quiet);
+    native()?.begin({url, headers: mediaHeaders(), size: r.size, rate: r.rate, full: tuning().startBufferMs, parts, skipped}, quiet);
   } catch {}
 };
 export const dropAhead = (url: string) => {

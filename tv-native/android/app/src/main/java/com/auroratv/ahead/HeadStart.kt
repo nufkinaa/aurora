@@ -50,9 +50,10 @@ object HeadStart : RNVExoplayerPlugin {
   private const val FILM = 256 * 1024L
   private val main = Handler(Looper.getMainLooper())
 
-  private class Held(val url: String, val size: Long, val rate: Long) {
+  private class Held(val url: String, val size: Long, val rate: Long, val fullMs: Long) {
     val stretches = mutableListOf<Stretch>()
-    /** Film before the place it starts at: the player only touches it, on its way there. */
+    /** Film before the place it starts at: the player only touches it, on its way there. What it will
+     *  play begins right after. */
     @Volatile var skipped: LongRange = LongRange.EMPTY
     val calls = mutableListOf<Call>()
     val since = SystemClock.elapsedRealtime()
@@ -91,15 +92,18 @@ object HeadStart : RNVExoplayerPlugin {
     }
 
     /**
-     * May the film start on the small buffer (react-native-video's patch: a line plainly faster than
-     * the film)? Bytes out of memory say nothing about the line, so it is told from how they came: the
-     * shortest look the patch takes means yes, a time before the start means no.
+     * May the film start before the player's own buffer is full (react-native-video's patch allows it
+     * on a line plainly faster than the film)? Bytes out of memory come at once and say nothing about
+     * the line, so it is told from here: is there film enough, read or still held, for how fast it
+     * came? The shortest look the patch takes means yes, a time before the start means no.
      */
-    fun tellLine() {
-      if (plays) return
+    fun tell(pos: Long) {
+      if (plays || rate <= 0) return
       val now = SystemClock.elapsedRealtime()
-      val ratio = System.getProperty("aurora.start.fastRatioPct")?.toLongOrNull() ?: 150L
-      DataSourceUtil.auroraFirstTransferMs = if (line.fast(rate, ratio, now)) maxOf(openedAt, now - LOOK_MS) else 1L
+      val least = System.getProperty("aurora.start.fastRatioPct")?.toLongOrNull() ?: 150L
+      val here = (run(pos)?.let { it[0] - it[1] } ?: pos) - (skipped.last + 1)
+      val enough = here * 1000 / rate >= Line.needed(line.percent(rate, now), least, fullMs)
+      DataSourceUtil.auroraFirstTransferMs = if (enough) maxOf(openedAt, now - LOOK_MS) else 1L
     }
   }
 
@@ -159,13 +163,13 @@ object HeadStart : RNVExoplayerPlugin {
   // ---- asked for ------------------------------------------------------------------------------------
 
   /**
-   * `parts`: [from, to) each. `rate`: the film's bytes a second where it starts. Asked again for the
-   * same film, only what is missing is fetched.
+   * `parts`: [from, to) each. `rate`: the film's bytes a second where it starts. `fullMs`: the film
+   * a start waits for on a slow line. Asked again for the same film, only what is missing is fetched.
    */
   @Synchronized
-  fun begin(url: String, headers: Map<String, String>, size: Long, rate: Long, parts: List<LongArray>, skipped: LongRange) {
+  fun begin(url: String, headers: Map<String, String>, size: Long, rate: Long, fullMs: Long, parts: List<LongArray>, skipped: LongRange) {
     val was = held
-    val h = if (was != null && was.url == url && was.size == size && was.openedAt == 0L) was else Held(url, size, rate)
+    val h = if (was != null && was.url == url && was.size == size && was.openedAt == 0L) was else Held(url, size, rate, fullMs)
     if (h !== was) {
       was?.letGo()
       held = h
@@ -343,7 +347,7 @@ object HeadStart : RNVExoplayerPlugin {
           if (!h.plays) {
             times.served = h.served
             if (times.byte == 0L) times.byte = System.currentTimeMillis()
-            h.tellLine()
+            h.tell(pos)
           }
           goOn()
           return n
@@ -356,8 +360,9 @@ object HeadStart : RNVExoplayerPlugin {
       }
       val n = own.read(buffer, offset, length)
       if (n > 0 && !h.plays) {
+        pos += n
         h.line.got(n, SystemClock.elapsedRealtime())
-        h.tellLine()
+        h.tell(pos)
       }
       return n
     }

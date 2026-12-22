@@ -20,7 +20,7 @@ describe('the bytes a film starts with', () => {
     expect(p.parts).toHaveLength(2);
     expect(p.parts[0][0]).toBe(0);
     expect(p.parts[1]).toEqual(film.index);
-    expect(p.skipped).toBeNull();
+    expect(p.skipped).toEqual([5000, 5000]);
     expect(bytes(p)).toBe(8 * MB);
   });
   it('from the middle: the head, the film from the picture it lands on, the index', () => {
@@ -44,7 +44,7 @@ describe('the bytes a film starts with', () => {
     expect(p.parts).toEqual([[0, 2 * MB], [700 * MB, 702 * MB]]);
   });
   it('a place that is not known: only the head', () => {
-    expect(planAhead({...film, near: []}, 595, 8 * MB).parts).toEqual([[0, 5000 + 65536], film.index]);
+    expect(planAhead({...film, near: []}, 595, 8 * MB)).toEqual({parts: [[0, 5000 + 65536], film.index], skipped: [film.size, film.size]});
   });
   it('never past the end, and no index that would take the memory', () => {
     const r = {...film, size: 20 * MB, index: [0, 5 * MB] as [number, number], near: [[10, 19 * MB]] as [number, number][]};

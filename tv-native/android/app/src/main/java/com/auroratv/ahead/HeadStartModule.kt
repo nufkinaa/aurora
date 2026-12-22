@@ -12,8 +12,8 @@ class HeadStartModule(private val ctx: ReactApplicationContext) : ReactContextBa
   override fun getName() = "AuroraAhead"
 
   /**
-   * `film`: url, headers, size, rate, parts ([from, to) pairs), skipped ([from, to)). `quiet`: nobody
-   * has pressed Play yet, so not over a line that is paid by the byte.
+   * `film`: url, headers, size, rate, full, parts ([from, to) pairs), skipped ([from, to)). `quiet`:
+   * nobody has pressed Play yet, so not over a line that is paid by the byte.
    */
   @ReactMethod
   fun begin(film: ReadableMap, quiet: Boolean) {
@@ -25,7 +25,7 @@ class HeadStartModule(private val ctx: ReactApplicationContext) : ReactContextBa
       for (i in 0 until all.size()) all.getArray(i)?.let { parts.add(longArrayOf(it.getDouble(0).toLong(), it.getDouble(1).toLong())) }
     }
     val skipped = film.getArray("skipped")?.let { it.getDouble(0).toLong() until it.getDouble(1).toLong() } ?: LongRange.EMPTY
-    HeadStart.begin(url, headers, film.getDouble("size").toLong(), film.getDouble("rate").toLong(), parts, skipped)
+    HeadStart.begin(url, headers, film.getDouble("size").toLong(), film.getDouble("rate").toLong(), film.getDouble("full").toLong(), parts, skipped)
   }
 
   /** The film is not going to play: what is held of it goes. */
