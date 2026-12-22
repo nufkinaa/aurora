@@ -2,6 +2,7 @@
 // screen's content, once per visit; a return is counted, not timed.
 import * as usage from '../../src/usage';
 import * as navLock from '../../src/navLock';
+import * as telemetry from '../../src/telemetry';
 import {routeShown, routeStarted, _routeInternals} from '../../src/routeTiming';
 
 let events: Record<string, unknown>[];
@@ -67,4 +68,31 @@ test('leaving before the content came, or a screen that never reports, still cou
   routeStarted('tv:search', 's1', 0);
   routeStarted('tv:home', 'home', 4_000);
   expect(events).toEqual([{r: 'tv:search'}]);
+});
+
+test('the timings store hears whether a screen is opened or come back to', () => {
+  const screen = jest.spyOn(telemetry, 'setScreen').mockImplementation(() => {});
+  routeStarted('tv:browse/movie', 'm1', 0);
+  routeStarted('tv:detail', 'd1', 1_000);
+  routeStarted('tv:browse/movie', 'm1', 9_000); // Back
+  routeStarted('tv:detail', 'd2', 12_000); // another title: a new one
+  expect(screen.mock.calls).toEqual([
+    ['tv:browse/movie', false],
+    ['tv:detail', false],
+    ['tv:browse/movie', true],
+    ['tv:detail', false],
+  ]);
+});
+
+test('the first poster is timed when Movies opens, never when the person comes back to it and scrolls', () => {
+  telemetry.clear();
+  const posters = () => (telemetry.take()?.t || []).filter(t => t[0] === 'grid_first_poster').length;
+  telemetry.setScreen('tv:browse/movie');
+  telemetry.firstPoster();
+  telemetry.firstPoster();
+  expect(posters()).toBe(1);
+  telemetry.setScreen('tv:detail');
+  telemetry.setScreen('tv:browse/movie', true);
+  telemetry.firstPoster();
+  expect(posters()).toBe(0);
 });

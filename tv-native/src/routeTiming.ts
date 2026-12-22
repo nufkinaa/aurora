@@ -27,6 +27,10 @@ let cur: Visit | null = null;
 // A screen whose content was ready in its first commit reports before the
 // navigator has announced the route (a child's effects run first): held here.
 let early: {key: string; timed: boolean; at: number} | null = null;
+// The screens opened so far, by their route key (a new one per push): a key seen
+// before is a RETURN to a screen that stayed mounted. The oldest go past the cap.
+const opened = new Set<string>();
+const OPENED_MAX = 200;
 const CAP_MS = 120000; // the aggregator's own ceiling
 // A press older than this did not cause the navigation being announced (a
 // Back press, an episode that started by itself).
@@ -54,7 +58,10 @@ export const routeStarted = (r: string, key: string, now = Date.now()) => {
   cur = {r, key, at: pressed && now - pressed < RECENT_MS ? pressed : now, sent: false};
   // the reports' idea of "which screen" changes NOW — not when the `route`
   // event is sent, which is when the content is on (or the screen is left)
-  setScreen(r);
+  const back = opened.has(key);
+  opened.add(key);
+  if (opened.size > OPENED_MAX) opened.delete(opened.values().next().value as string);
+  setScreen(r, back);
   if (early && early.key === key) {
     const e = early;
     early = null;
@@ -79,5 +86,6 @@ export const _routeInternals = {
   reset: () => {
     cur = null;
     early = null;
+    opened.clear();
   },
 };
