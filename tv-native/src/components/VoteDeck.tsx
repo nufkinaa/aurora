@@ -16,8 +16,8 @@ import theme from '../theme';
 import {showToast} from '../toast';
 
 const {colors, motion, radius, spacing} = theme;
-const W = 216;
-const H = 324;
+const W = 240;
+const H = 360;
 const FLY_MS = 340;
 
 const Poster = ({c}: {c: GroupCard}) => {
@@ -200,7 +200,7 @@ const styles = StyleSheet.create({
   top: {alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', height: 42},
   time: {width: 250},
   tools: {width: 250, flexDirection: 'row', justifyContent: 'flex-end', gap: 8, marginLeft: 'auto'},
-  middle: {flexDirection: 'row', alignItems: 'center', marginTop: 9},
+  middle: {flexDirection: 'row', alignItems: 'center', marginTop: 12},
   side: {width: 190, paddingLeft: 38, alignItems: 'flex-start'},
   sideLeft: {paddingLeft: 0, paddingRight: 38, alignItems: 'flex-end'},
   say: {flexDirection: 'row', alignItems: 'center', gap: 6},
@@ -213,8 +213,8 @@ const styles = StyleSheet.create({
   none: {opacity: 0},
   image: {position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, borderRadius: radius.l},
   missing: {color: colors.textDim, fontSize: 20, lineHeight: 26, fontWeight: '700', textAlign: 'center', padding: 20},
-  title: {color: colors.text, fontSize: 21, lineHeight: 27, fontWeight: '700', letterSpacing: -0.3, marginTop: 8, maxWidth: 700},
+  title: {color: colors.text, fontSize: 21, lineHeight: 27, fontWeight: '700', letterSpacing: -0.3, marginTop: 12, maxWidth: 700},
   facts: {color: colors.textDim, fontSize: 15, lineHeight: 20, maxWidth: 700, textAlign: 'center'},
-  foot: {alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', height: 32},
+  foot: {alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', height: 32, marginTop: 8},
   count: {position: 'absolute', right: 0, color: colors.textDim, fontSize: 15, lineHeight: 20, fontWeight: '600', fontVariant: ['tabular-nums']},
 });

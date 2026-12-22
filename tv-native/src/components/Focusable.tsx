@@ -110,7 +110,19 @@ const OUTER = /^(margin|min|max|width$|height$|flex(Grow|Shrink|Basis)?$|alignSe
 const White = ({style, children}: {style: ViewStyle; children: React.ReactNode}) => {
   const inner = Object.fromEntries(Object.entries(style).filter(([k]) => !OUTER.test(k))) as ViewStyle;
   const out = -((style.borderWidth as number) || 0);
-  return <View style={[inner, styles.white, {top: out, left: out, right: out, bottom: out}]}>{children}</View>;
+  return <View style={[inner, styles.white, roomForWords(inner), {top: out, left: out, right: out, bottom: out}]}>{children}</View>;
+};
+
+/**
+ * The element is as wide as its words, and its white copy takes that width from it: a rounding error
+ * short, and the last word would end in dots. So the copy's own padding gives way a little, on both
+ * sides where the words stand in the middle.
+ */
+export const roomForWords = (s: ViewStyle): ViewStyle => {
+  const at = (side: 'paddingLeft' | 'paddingRight') => Number(s[side] ?? s.paddingHorizontal ?? s.padding ?? 0);
+  const middle = (s.flexDirection === 'row' ? s.justifyContent : s.alignItems) === 'center';
+  const less = (n: number) => Math.max(0, n - 1);
+  return middle ? {paddingLeft: less(at('paddingLeft')), paddingRight: less(at('paddingRight'))} : {paddingRight: less(at('paddingRight'))};
 };
 
 const run = (anim: Animated.Value, spring: Animated.Value, toValue: 0 | 1) => {

@@ -14,7 +14,7 @@ export function Seats({s, small, centre}: {s: GroupSession | null; small?: boole
   const all = s ? peopleOf(s).filter(m => s.phase === 'lobby' || m.role === 'voter') : [];
   const size = small ? 30 : all.length > 6 ? 42 : 56;
   return (
-    <View style={[styles.seats, small && styles.seatsSmall, centre && styles.centre, !small && {minHeight: 108}]}>
+    <View style={[styles.seats, small && styles.seatsSmall, centre ? styles.centre : !small && styles.atEdge, !small && {minHeight: 108}]}>
       {all.map(m => (
         <Seat key={m.id} m={m} share={shareOf(s!, m)} rings={s!.phase !== 'lobby'} size={size} bare={small} note={size === 56} />
       ))}
@@ -72,6 +72,7 @@ const styles = StyleSheet.create({
   seats: {flexDirection: 'row', flexWrap: 'wrap', gap: 10},
   seatsSmall: {flexWrap: 'nowrap', gap: 6},
   centre: {justifyContent: 'center'},
+  atEdge: {marginLeft: -13}, // (a seat is wider than its face: the first face stands on the line of the words)
   seat: {alignItems: 'center'},
   away: {opacity: 0.45},
   face: {alignItems: 'center', justifyContent: 'center'},
