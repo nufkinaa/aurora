@@ -21,12 +21,12 @@ import {useRouteShown} from '../../useRouteShown';
 import {entryAction, entryArt, entryItem, entryNumber, entryStateWord, entryTags, FR_WORDS, showOrderSwitch} from '../../franchiseRules';
 import type {RootStackParamList} from '../../navigation';
 import {usePNav} from '../nav';
-import {ChipButton, GlassButton, PrimaryButton} from '../ui/Buttons';
-import {artSrc} from '../ui/Cards';
-import {BackBar, useColumn, useSolidBar} from '../ui/PageHead';
-import {useTabBarSpace} from '../ui/TabBar';
+import {ChipButton, GlassButton, PrimaryButton} from '../old/Buttons';
+import {artSrc} from '../old/Cards';
+import {BackBar, useColumn, useSolidBar} from '../old/PageHead';
+import {useDockSpace} from '../ui/Dock';
 import Tap from '../ui/Tap';
-import {colors, GUTTER, radius, RG_ROW} from '../theme';
+import {colors, GUTTER, radius, RG_ROW} from '../old/theme';
 
 const THUMB_W = 56;
 const THUMB_H = 84;
@@ -86,7 +86,7 @@ export default function Franchise() {
   const {profileId} = useApp();
   const bar = useSolidBar();
   const insets = useSafeAreaInsets();
-  const bottom = useTabBarSpace();
+  const bottom = useDockSpace();
   const column = useColumn();
   const [page, setPage] = useState<FranchisePage | null>(null);
   const [error, setError] = useState('');

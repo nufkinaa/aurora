@@ -7,8 +7,7 @@ import {Animated, Easing, PanResponder, StyleSheet, Text, View} from 'react-nati
 import Svg, {Circle, Defs, LinearGradient, Mask, Pattern, RadialGradient, Rect, Stop} from 'react-native-svg';
 import {Dir, Swipe, swipeEnd, swipeMove, swipeStart} from './remoteRules';
 import {PANE, RM} from './rmLook';
-import {colors, edgeAll, RG_EDGE} from '../theme';
-import GlassRim from '../ui/GlassRim';
+import {colors, edgeAll, RG_EDGE} from '../old/theme';
 
 const RIPPLE = 120;
 
@@ -75,7 +74,6 @@ export default function Touchpad({onPress, steerable = true, calm, short}: {onPr
       accessibilityLabel="Touchpad: swipe to move, tap to select"
       accessibilityActions={[{name: 'activate'}, {name: 'increment'}, {name: 'decrement'}]}
       onAccessibilityAction={e => onPress(e.nativeEvent.actionName === 'activate' ? 'ok' : e.nativeEvent.actionName === 'increment' ? 'down' : 'up')}>
-      <GlassRim r={32} edge={1} />
       {/* the dots, every 22: faded out under the two hints at the foot (the site's mask: from 66
           above the foot to 40 above it) */}
       {padH > 80 ? (

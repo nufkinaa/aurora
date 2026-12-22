@@ -26,17 +26,17 @@ import {AUDIO_FX_KEYS, AUDIO_FX_NAMES, AUDIO_FX_NOTES} from '../../audioFx';
 import {WORDS as HH} from '../../householdRecs';
 import {householdChanged} from '../../householdLive';
 import {pushPhone, usePNav} from '../nav';
-import {BackBar, useColumn, usePageTop, useSolidBar} from '../ui/PageHead';
-import ListRow from '../ui/Row';
-import Glass from '../ui/Glass';
+import {BackBar, useColumn, usePageTop, useSolidBar} from '../old/PageHead';
+import ListRow from '../old/Row';
+import Glass from '../old/Glass';
 import {ProfileCard} from './EditProfile';
-import {ChipButton} from '../ui/Buttons';
+import {ChipButton} from '../old/Buttons';
 import Icon from '../ui/Icon';
-import {useTabBarSpace} from '../ui/TabBar';
+import {useDockSpace} from '../ui/Dock';
 import {resetTabs} from '../tabs';
 import {listVolumes, OFFLINE_QUALITIES, offlinePrefs, OfflinePrefs, setOfflinePrefs, useOfflineUsage} from '../offline/store';
 import {currentVolume, hasChoice, Volume, volumeName} from '../offline/storage';
-import {BTN, colors, CTL, GUTTER, RG_LINES} from '../theme';
+import {BTN, colors, CTL, GUTTER, RG_LINES} from '../old/theme';
 
 import {checkNow, running} from '../update/store';
 import {READY_LABEL, READY_NOTE} from '../../readyNotice';
@@ -99,7 +99,7 @@ function HouseholdPrefs({profileId, onSent}: {profileId: string; onSent: () => v
   };
   const mutedIds = (st?.people || []).filter(p => p.muted).map(p => p.id);
   return (
-    <Section icon="send" title={HH.settingsSection}>
+    <Section icon="recommend" title={HH.settingsSection}>
       <ListRow uiId="settings.hh.toggle" title={HH.settingsSwitch} detail={HH.settingsSwitchNote} right={<Toggle value={!!st?.on} disabled={!st} onChange={v => st && save({on: v}, {...st, on: v})} />} />
       {st && st.people.length ? (
         <>
@@ -129,7 +129,7 @@ export default function Settings() {
   const {profileId, switchProfile} = useApp();
   const me = useMe(profileId);
   const downloadsLine = useDownloadLine(profileId, useIsFocused());
-  const bottom = useTabBarSpace();
+  const bottom = useDockSpace();
   const [prefs, setPrefs] = useState<Prefs>(PREFS_DEFAULTS);
   const [checking, setChecking] = useState(false);
   const [genres, setGenres] = useState<string[] | null>(null);
@@ -240,13 +240,13 @@ export default function Settings() {
           {/* Children mode (childMode.ts): the account's own switch; while it is on, no switching profile */}
           <ListRow uiId="child.open" icon="child" title={me?.kids ? CHILD.leave : CHILD.title} detail={me?.kids ? CHILD.rowOn(me.kids.maxAge) : CHILD.rowOff} chevron onPress={openChildMode} />
           {me?.kids ? null : (
-            <ListRow uiId="phone.settings.switch" icon="swap" title={getAuthMode() === 'closed' ? 'Sign out' : 'Switch profile'} chevron onPress={() => (resetTabs(), switchProfile())} />
+            <ListRow uiId="phone.settings.switch" icon="switch" title={getAuthMode() === 'closed' ? 'Sign out' : 'Switch profile'} chevron onPress={() => (resetTabs(), switchProfile())} />
           )}
-          <ListRow uiId="phone.settings.wrapped" icon="sparkle" title="Your Aurora Wrapped" detail="Your year in numbers, with a few roasts." chevron onPress={() => pushPhone('Wrapped', undefined)} />
+          <ListRow uiId="phone.settings.wrapped" icon="new" title="Your Aurora Wrapped" detail="Your year in numbers, with a few roasts." chevron onPress={() => pushPhone('Wrapped', undefined)} />
           <ListRow uiId="settings.taste" icon="star" title="Swipe your taste" detail="Love it, not for me, or haven't seen — one title at a time. Home learns from every answer." chevron onPress={() => pushPhone('Taste', undefined)} />
         </Section>
 
-        <Section icon="sparkle" title="What you like" sub="Pick the genres you enjoy — Home leans its rows towards them.">
+        <Section icon="new" title="What you like" sub="Pick the genres you enjoy — Home leans its rows towards them.">
           {genres === null ? (
             <ActivityIndicator color={colors.text} style={{margin: 16, alignSelf: 'flex-start'}} />
           ) : !genres.length ? (
@@ -262,13 +262,13 @@ export default function Settings() {
 
         <Section icon="info" title="Aurora">
           {me?.kids ? null : <ListRow uiId="settings.downloads" icon="download" title="My downloads" detail={downloadsLine ? `${downloadsLine}. See them, or cancel one.` : 'What you asked the server to fetch — ready, on its way, waiting. And what is saved on this phone.'} chevron onPress={() => navigation.push('Downloads', undefined)} />}
-          <ListRow uiId="phone.settings.remote" icon="remote" title="Your TVs" detail="Use this phone as the remote, or play something on a TV." chevron onPress={() => pushPhone('Remote', undefined)} />
-          <ListRow uiId="phone.settings.whatsnew" icon="sparkle" title="What's new" detail="The changes to Aurora, newest first." chevron onPress={() => pushPhone('WhatsNew', undefined)} />
+          <ListRow uiId="phone.settings.remote" icon="tv" title="Your TVs" detail="Use this phone as the remote, or play something on a TV." chevron onPress={() => pushPhone('Remote', undefined)} />
+          <ListRow uiId="phone.settings.whatsnew" icon="new" title="What's new" detail="The changes to Aurora, newest first." chevron onPress={() => pushPhone('WhatsNew', undefined)} />
           {me?.kids ? null : (
-            <ListRow uiId="phone.settings.pair" icon="remote" title="Sign in a TV" detail="Type the code on a TV's sign-in screen — or scan its QR with this phone's camera." chevron onPress={() => pushPhone('PairTv', {code: null})} />
+            <ListRow uiId="phone.settings.pair" icon="phone" title="Sign in a TV" detail="Type the code on a TV's sign-in screen — or scan its QR with this phone's camera." chevron onPress={() => pushPhone('PairTv', {code: null})} />
           )}
           <ListRow uiId="settings.party" icon="people" title="Join a watch party" detail="Type the code from another screen and watch in step." chevron onPress={openJoinParty} />
-          <ListRow uiId="settings.report" icon="warning" title="Report a problem" detail="A few words; where you were and the last errors come along by themselves." chevron onPress={() => openReport()} />
+          <ListRow uiId="settings.report" icon="warn" title="Report a problem" detail="A few words; where you were and the last errors come along by themselves." chevron onPress={() => openReport()} />
         </Section>
 
         <Section icon="play" title="Playback">
@@ -395,8 +395,8 @@ export default function Settings() {
         </Section>
 
         {getSession() && !me?.kids ? (
-          <Section icon="logout" title="Account">
-            <ListRow uiId="settings.signout" icon="logout" title="Sign out on this phone" detail="Ends this phone's session — you'll sign in again with your password or a code." danger onPress={signOut} />
+          <Section icon="out" title="Account">
+            <ListRow uiId="settings.signout" icon="out" title="Sign out on this phone" detail="Ends this phone's session — you'll sign in again with your password or a code." danger onPress={signOut} />
           </Section>
         ) : null}
       </ScrollView>

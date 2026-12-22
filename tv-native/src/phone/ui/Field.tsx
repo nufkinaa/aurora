@@ -1,46 +1,79 @@
-// A text field in the glass look (the website's .field): rounded, a hairline
-// edge that lights up while typing, the system keyboard below it.
+// Where one types: a quiet box that brightens while it is typed in. An icon before the words, a small
+// cross to empty it (`onClear`), anything else after them (`right`).
 import React, {forwardRef, useState} from 'react';
-import {StyleSheet, TextInput, TextInputProps} from 'react-native';
-import {colors, radius, RG_FIELD, RG_FIELD_ON} from '../theme';
-import {useCtlFill} from './Surface';
+import {StyleProp, StyleSheet, Text, TextInput, TextInputProps, View, ViewStyle} from 'react-native';
+import {IconBtn} from './Btn';
+import Icon, {IconName} from './Icon';
+import {colors, radius, size, type} from '../theme';
 
-const Field = forwardRef<TextInput, TextInputProps>(function Field({style, onFocus, onBlur, ...rest}, ref) {
+type Props = Omit<TextInputProps, 'style'> & {
+  icon?: IconName;
+  label?: string;
+  /** what is wrong with it, said under it */
+  error?: string | null;
+  onClear?: () => void;
+  uiIdClear?: string;
+  right?: React.ReactNode;
+  style?: StyleProp<ViewStyle>;
+};
+
+const Field = forwardRef<TextInput, Props>(function Field({icon, label, error, onClear, uiIdClear, right, style, onFocus, onBlur, multiline, ...rest}, ref) {
   const [on, setOn] = useState(false);
-  // the buttons' body: the page's, or the pane's when it stands on a sheet or a card (theme.ts CTL)
-  const fill = useCtlFill();
   return (
-    <TextInput
-      ref={ref}
-      placeholderTextColor={colors.textFaint}
-      selectionColor={colors.accent}
-      cursorColor={colors.accent}
-      {...rest}
-      onFocus={e => {
-        setOn(true);
-        onFocus?.(e);
-      }}
-      onBlur={e => {
-        setOn(false);
-        onBlur?.(e);
-      }}
-      style={[s.field, {backgroundColor: fill}, on && s.on, style]}
-    />
+    <View style={style}>
+      {label ? <Text style={[type.small, s.label]}>{label}</Text> : null}
+      <View style={[s.box, on && s.on, !!error && s.bad, multiline && s.tall]}>
+        {icon ? <Icon name={icon} size={20} color={on ? colors.text : colors.textFaint} /> : null}
+        <TextInput
+          ref={ref}
+          placeholderTextColor={colors.textFaint}
+          selectionColor={colors.accent}
+          cursorColor={colors.accent}
+          accessibilityLabel={label}
+          multiline={multiline}
+          {...rest}
+          onFocus={e => {
+            setOn(true);
+            onFocus?.(e);
+          }}
+          onBlur={e => {
+            setOn(false);
+            onBlur?.(e);
+          }}
+          style={[s.input, multiline && s.inputTall]}
+        />
+        {onClear && rest.value ? <IconBtn icon="close" small says="Clear" uiId={uiIdClear} onPress={onClear} style={s.end} /> : null}
+        {right}
+      </View>
+      {error ? (
+        <Text style={[type.small, s.error]} accessibilityLiveRegion="polite">
+          {error}
+        </Text>
+      ) : null}
+    </View>
   );
 });
 
 export default Field;
 
 const s = StyleSheet.create({
-  field: {
-    height: 54,
-    borderRadius: radius.l,
+  label: {marginBottom: 6, color: colors.textDim},
+  box: {
+    minHeight: size.field,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
     paddingHorizontal: 16,
-    fontSize: 17,
-    color: colors.text,
-    // the full glass (2026-11-20): the nav's look - the rim's dim top, the split down the two ends, the
-    // lit foot - as a text field can draw it (theme.ts RG_FIELD; it holds nothing but its words: no ring)
-    ...RG_FIELD,
+    borderRadius: radius.picture,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: 'rgba(226,222,255,0.07)',
   },
-  on: {...RG_FIELD_ON(colors.accent), backgroundColor: 'rgba(139,123,255,0.10)'},
+  on: {backgroundColor: 'rgba(226,222,255,0.11)', borderColor: 'rgba(200,194,255,0.55)'},
+  bad: {borderColor: colors.bad},
+  tall: {minHeight: 104, alignItems: 'flex-start', paddingVertical: 4},
+  input: {flex: 1, minWidth: 0, minHeight: size.field - 2, padding: 0, color: colors.text, fontSize: 16.3},
+  inputTall: {textAlignVertical: 'top', paddingTop: 11, paddingBottom: 11, lineHeight: 23},
+  end: {marginRight: -13},
+  error: {color: colors.bad, marginTop: 6},
 });

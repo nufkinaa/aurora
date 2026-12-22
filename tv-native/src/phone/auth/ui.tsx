@@ -23,10 +23,7 @@ import Svg, {Path} from 'react-native-svg';
 import {passwordStrength} from '../../passRules';
 import Tap from '../ui/Tap';
 import Icon from '../ui/Icon';
-import Sky from '../ui/Sky';
-import {StatusScrim} from '../ui/Scrims';
-import {BTN, colors, DISABLED, edgeAll, G_FILL, RG_LINES, RG_RINGED} from '../theme';
-import GlassRim from '../ui/GlassRim';
+import {BTN, colors, DISABLED, edgeAll, G_FILL, RG_LINES, RG_RINGED} from '../old/theme';
 
 const BEAM = require('../../assets/logo-mark.png');
 
@@ -70,9 +67,6 @@ export function AuthShell({children, footer}: {children: React.ReactNode; footer
   const small = width < 360;
   return (
     <View style={s.root}>
-      {/* the app's own night sky, stars and all (elia 2026-11-06: the dimmed one read as a
-          plain dark page); the panel's glass keeps the form readable over it */}
-      <Sky />
       <KeyboardAvoidingView behavior="height" style={s.root}>
         <ScrollView
           keyboardShouldPersistTaps="handled"
@@ -86,7 +80,6 @@ export function AuthShell({children, footer}: {children: React.ReactNode; footer
             },
           ]}>
           <View style={[s.panel, small && s.panelSmall]}>
-            <GlassRim r={R.panel} edge={1} />
             <View style={s.brand} accessible accessibilityRole="header" accessibilityLabel="Aurora">
               <Image source={BEAM} style={s.beam} resizeMode="contain" />
               <Text style={s.brandText} allowFontScaling={false}>
@@ -98,8 +91,6 @@ export function AuthShell({children, footer}: {children: React.ReactNode; footer
           {footer ? <View style={s.footer}>{footer}</View> : null}
         </ScrollView>
       </KeyboardAvoidingView>
-      {/* the clock stays readable over a form that scrolls under it */}
-      <StatusScrim />
     </View>
   );
 }
@@ -247,7 +238,7 @@ export function MainButton({label, busyLabel, onPress, busy, disabled, uiId}: {l
       accessibilityState={{disabled: !!(disabled || busy), busy: !!busy}}
       onPress={onPress}
       disabled={disabled || busy}
-      rippleColor="rgba(0,0,0,0.12)"
+     
       style={[s.main, busy ? s.mainBusy : disabled && s.mainOff]}>
       {busy ? <ActivityIndicator color="#061310" size="small" /> : null}
       <Text style={s.mainText} numberOfLines={1}>

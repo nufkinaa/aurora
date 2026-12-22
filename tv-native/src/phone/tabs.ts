@@ -1,13 +1,11 @@
-// Which tab the phone app's bottom bar is on (Home · Movies · Shows · My List
-// · Search — the website's phone tab bar). The tab screens live side by side
-// inside the stack's first screen (screens/Tabs.tsx) and keep their place
-// while another tab is shown; a tap on the tab that is already showing says
-// so (`onReselect`), and that tab scrolls back to its top.
+// The five places of the dock. Their screens lie side by side in the stack's first screen
+// (screens/Tabs.tsx) and keep their place; a tap on the one that is showing says so (`onReselect`), and
+// its page goes back to its top.
 import {useEffect, useState} from 'react';
 import {registerProfileCache} from '../profileScope';
 
-export type Tab = 'home' | 'movies' | 'shows' | 'list' | 'search';
-export const TABS: Tab[] = ['home', 'movies', 'shows', 'list', 'search'];
+export type Tab = 'home' | 'browse' | 'list' | 'downloads' | 'you';
+export const TABS: Tab[] = ['home', 'browse', 'list', 'downloads', 'you'];
 
 let current: Tab = 'home';
 const subs = new Set<(t: Tab) => void>();
@@ -47,3 +45,33 @@ export const useTab = () => {
 registerProfileCache('phone/tabs', () => {
   current = 'home';
 });
+
+// ---- rules ----------------------------------------------------------------------------------------------
+/** The system's Back on a tab: Home first, and only Home leaves the app. */
+export const backOnTab = (tab: Tab): 'home' | 'leave' => (tab === 'home' ? 'leave' : 'home');
+
+// Which place a page that was opened belongs to. (One that is not here, a title or a person, keeps the
+// place it was opened from.)
+const PLACE: Record<string, Tab> = {
+  Browse: 'browse',
+  Search: 'browse',
+  Pick: 'browse',
+  Franchise: 'browse',
+  MyList: 'list',
+  Calendar: 'list',
+  Downloads: 'downloads',
+  Household: 'home',
+  Settings: 'you',
+  EditProfile: 'you',
+  PairTv: 'you',
+  WhatsNew: 'you',
+  Wrapped: 'you',
+  Taste: 'you',
+  TasteList: 'you',
+  GroupPick: 'you',
+};
+/** The place that is lit: `routes` are the stack's names, the tabs first, the page on show last. */
+export const placeOf = (tab: Tab, routes: string[]): Tab => {
+  for (let i = routes.length - 1; i > 0; i--) if (PLACE[routes[i]]) return PLACE[routes[i]];
+  return tab;
+};

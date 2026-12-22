@@ -86,7 +86,10 @@ describe('every address the website and the server hand out opens the right plac
     expect(parsePhoneLink('https://nufurora.com/#/new')).toEqual({kind: 'screen', name: 'WhatsNew'});
     expect(parsePhoneLink('https://nufurora.com/#/household/sent')).toEqual({kind: 'screen', name: 'Household', params: {tab: 'sent'}});
     expect(parsePhoneLink('https://nufurora.com/#/household')).toEqual({kind: 'screen', name: 'Household', params: undefined});
-    expect(parsePhoneLink('https://nufurora.com/#/saved')).toEqual({kind: 'screen', name: 'Downloads'});
+    expect(parsePhoneLink('https://nufurora.com/#/saved')).toEqual({kind: 'tab', tab: 'downloads'});
+    expect(parsePhoneLink('https://nufurora.com/#/you')).toEqual({kind: 'tab', tab: 'you'});
+    expect(parsePhoneLink('https://nufurora.com/#/movies')).toEqual({kind: 'screen', name: 'Browse', params: {kind: 'movie'}});
+    expect(parsePhoneLink('https://nufurora.com/#/calendar')).toEqual({kind: 'screen', name: 'Calendar'});
     expect(parsePhoneLink('https://nufurora.com/#/wrapped')).toEqual({kind: 'screen', name: 'Wrapped'});
     expect(parsePhoneLink('https://nufurora.com/#/taste')).toEqual({kind: 'screen', name: 'Taste'});
     expect(parsePhoneLink('https://nufurora.com/#/taste/list')).toEqual({kind: 'screen', name: 'TasteList'});

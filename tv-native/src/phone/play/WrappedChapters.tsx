@@ -13,7 +13,7 @@ import {METEOR_SRC} from '../../play/Burst';
 import {EASE, LINEAR, SPRING, tween, useTimers, useValue} from '../../play/anim';
 import {GLOW_SRC, Star} from '../../play/Star';
 import {PLAY} from '../../play/tokens';
-import {RG_LINES} from '../theme';
+import {RG_LINES} from '../old/theme';
 import {Chip, Eyebrow, In, Key, ty} from './ui';
 import {CardBack, CARD_H, CARD_W, Dial, GenreBars, NightSky, Poster, TiltCard, TypeFront, useRun, WeekBars} from './WrappedParts';
 import * as S from './storyWords';

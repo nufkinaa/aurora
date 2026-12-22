@@ -6,13 +6,13 @@
 import React, {useEffect, useState} from 'react';
 import {ActivityIndicator, Linking, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {api, getBaseUrl} from '../../api';
-import {BackBar, useColumn, usePageTop, useSolidBar} from '../ui/PageHead';
-import {useTabBarSpace} from '../ui/TabBar';
-import Glass from '../ui/Glass';
-import ListRow from '../ui/Row';
-import {GlassButton} from '../ui/Buttons';
+import {BackBar, useColumn, usePageTop, useSolidBar} from '../old/PageHead';
+import {useDockSpace} from '../ui/Dock';
+import Glass from '../old/Glass';
+import ListRow from '../old/Row';
+import {GlassButton} from '../old/Buttons';
 import {running} from '../update/store';
-import {colors, GUTTER} from '../theme';
+import {colors, GUTTER} from '../old/theme';
 import {mdPieces} from '../words';
 
 type Release = {version: string; date: string | null; items: string[]};
@@ -23,7 +23,7 @@ export default function WhatsNew() {
   const bar = useSolidBar();
   const top = usePageTop();
   const column = useColumn();
-  const bottom = useTabBarSpace();
+  const bottom = useDockSpace();
   const [log, setLog] = useState<Release[] | null>(null);
   const [err, setErr] = useState(false);
   const [shown, setShown] = useState(STEP);
@@ -45,7 +45,7 @@ export default function WhatsNew() {
         {err ? (
           <Glass style={s.card}>
             <Text style={s.item}>Couldn't load the changes — check the connection.</Text>
-            <GlassButton uiId="phone.whatsnew.retry" label="Try again" icon="refresh" onPress={load} style={{marginTop: 12, alignSelf: 'flex-start'}} />
+            <GlassButton uiId="phone.whatsnew.retry" label="Try again" icon="replay" onPress={load} style={{marginTop: 12, alignSelf: 'flex-start'}} />
           </Glass>
         ) : !log ? (
           <ActivityIndicator color={colors.text} style={{marginTop: 30}} />

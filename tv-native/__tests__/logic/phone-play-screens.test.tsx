@@ -92,8 +92,7 @@ jest.mock('../../src/telemetry', () => ({uiHit: () => {}}));
 jest.mock('../../src/toast', () => ({showToast: jest.fn()}));
 const mockShare = jest.fn(() => Promise.resolve(true));
 jest.mock('../../src/phone/native', () => ({phoneNative: {haptic: () => {}, sharePicture: (...a: unknown[]) => mockShare(...(a as []))}}));
-jest.mock('../../src/phone/ui/Cards', () => ({artSrc: () => ({src: null})}));
-jest.mock('../../src/phone/ui/tabBarShown', () => ({setTabBarShown: jest.fn()}));
+jest.mock('../../src/phone/old/Cards', () => ({artSrc: () => ({src: null})}));
 jest.mock('../../src/phone/ui/Icon', () => 'Icon');
 jest.mock('../../src/phone/ui/Tap', () => {
   const R = jest.requireActual('react');
@@ -105,7 +104,6 @@ import ChapterView, {ChapterApi} from '../../src/phone/play/WrappedChapters';
 import {WrappedNumbers, WrappedTeaser} from '../../src/phone/play/WrappedPage';
 import {ShareCard} from '../../src/phone/play/ShareCard';
 import {ctxOf, PhoneWrapped} from '../../src/phone/play/storyWords';
-import {setTabBarShown} from '../../src/phone/ui/tabBarShown';
 
 const YEAR: PhoneWrapped = {
   since: '2026-01-17T20:00:00Z',
@@ -218,7 +216,6 @@ describe('the story', () => {
   test('the frame: the name, Skip goes to the summary, the tab bar steps aside and comes back', () => {
     const onClose = jest.fn();
     const r = mount(<WrappedStory c={c} still={false} poster={null} onClose={onClose} />);
-    expect(setTabBarShown).toHaveBeenLastCalledWith(false);
     expect(has(r, 'Maya')).toBe(true);
     expect(has(r, 'your sky is ready.')).toBe(true);
     expect(has(r, '1 of 12. Maya, your Aurora Wrapped.')).toBe(true);
@@ -232,7 +229,6 @@ describe('the story', () => {
     act(() => all.props.onPress());
     expect(onClose).toHaveBeenCalled();
     act(() => r.unmount());
-    expect(setTabBarShown).toHaveBeenLastCalledWith(true);
   });
   test('a chapter’s timed moments land on its own visit’s clock (the intervention deals its lines)', () => {
     jest.useFakeTimers();

@@ -9,7 +9,7 @@ import type {UpdateInfo} from './update';
 import {trail} from './trail'; // [report trail]
 
 type Overlay =
-  | {kind: 'peek'; item: HeroItem; onRemove?: (item: HeroItem) => void}
+  | ({kind: 'peek'; item: HeroItem; onRemove?: (item: HeroItem) => void} & Peek)
   | {kind: 'report'; hint?: string}
   | {kind: 'join'}
   | {kind: 'childMode'} // Children mode's sheet (the phone app; the TV has its own page, screens/ChildMode.tsx)
@@ -25,6 +25,10 @@ type Overlay =
   | {kind: 'recommend'; title: TitleLike; imdbId?: string | null}
   | {kind: 'panel'; panel: React.ReactElement} // a page's own panel (a Sheet), drawn above everything
   | null;
+
+// `removeLabel`: what onRemove is called there. `lead`: the title that carries the page, whose Play is
+// already on it.
+export type Peek = {removeLabel?: string; lead?: boolean};
 
 // One row of the actions sheet (an episode's long-press menu).
 // (uiId: [analytics] which control the row is — "actions.pick" when absent)
@@ -49,8 +53,8 @@ const openOverlay = (o: Exclude<Overlay, null>) => {
 export const closeOverlay = () => set(null);
 export const overlayOpen = () => current !== null;
 
-export const openPeek = (item: HeroItem, onRemove?: (item: HeroItem) => void) =>
-  openOverlay({kind: 'peek', item, onRemove});
+export const openPeek = (item: HeroItem, onRemove?: (item: HeroItem) => void, o?: Peek) =>
+  openOverlay({kind: 'peek', item, onRemove, ...o});
 export const openReport = (hint?: string) => openOverlay({kind: 'report', hint});
 export const openJoinParty = () => openOverlay({kind: 'join'});
 export const openChildMode = () => openOverlay({kind: 'childMode'});

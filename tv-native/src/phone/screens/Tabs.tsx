@@ -1,28 +1,19 @@
-// The stack's first screen: the five tabs of the bottom bar, side by side.
-// A tab is mounted the first time it is shown and then KEPT (its scroll, its
-// typed search), hidden while another tab is up — the way an Android app's
-// bottom navigation behaves. The hidden ones are frozen (react-native-screens'
-// Freeze): no renders, no timers' re-renders, while they are out of sight.
-// Two things an Android bottom navigation does (2026-12-11):
-// - the system Back on a tab other than Home goes to Home first, and only Home
-//   leaves the app (Android's "fixed start destination": before, Back on Movies
-//   or Search closed Aurora);
-// - a tab that is out of sight is out of TalkBack's and switch access's reach
-//   too (its posters were still in the accessibility tree, unseen).
+// The stack's first screen: the five places of the dock, side by side. A place is mounted the first time
+// it is shown and then kept (its scroll, what was typed), frozen while another one is up. Back goes to
+// Home first, and only Home leaves the app. What is out of sight is out of a screen reader's reach too.
 import React, {useEffect, useState} from 'react';
 import {BackHandler, StyleSheet, View} from 'react-native';
 import {useIsFocused} from '@react-navigation/native';
 import {Freeze} from 'react-freeze';
-import {setTab, Tab, TABS, useTab} from '../tabs';
-import {backOnTab} from '../tabBack';
+import {backOnTab, setTab, Tab, TABS, useTab} from '../tabs';
 import {LOW_END} from '../lowEnd';
 
 const SCREENS: Record<Tab, () => React.ComponentType> = {
   home: () => require('./Home').default,
-  movies: () => require('./Browse').MoviesTab,
-  shows: () => require('./Browse').ShowsTab,
+  browse: () => require('./Search').default,
   list: () => require('./MyList').default,
-  search: () => require('./Search').default,
+  downloads: () => require('./Downloads').default,
+  you: () => require('./You').default,
 };
 
 export default function Tabs() {

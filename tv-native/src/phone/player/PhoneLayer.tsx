@@ -24,7 +24,7 @@ import {WORDS as REPLACE_WORDS} from '../../replaceLogic';
 import {nextChoice, readStyle, styleLabel, SUB_STYLE_KEYS, SUB_STYLE_NAMES, SubStyleKey} from '../../subStyle';
 import theme from '../../theme';
 import {phoneNative} from '../native';
-import {E as GLASS, E_EDGE_THICK as EDGE} from '../theme';
+import {E as GLASS, E_EDGE_THICK as EDGE} from '../old/theme';
 import PhoneChrome from './PhoneChrome';
 import PhoneGestures from './PhoneGestures';
 import type {PhoneShell} from './usePhoneShell';

@@ -2,7 +2,6 @@
 // share with the website, and how a server answer, a socket word or an
 // answer's audience becomes "the account changed".
 import {ageWords, childModeChanged, fromAudience, fromWord, keepsLine, limitOf, onChildModeChanged, toastFor, validCode, AGES} from '../../src/childMode';
-import {moreEntries} from '../../src/phone/moreItems';
 
 test('the ages and their words are the website’s', () => {
   expect([...AGES]).toEqual([0, 7, 12, 16]);
@@ -47,13 +46,4 @@ test('a change reaches every listener, and a listener can leave', () => {
   off();
   childModeChanged({profileId: 'mum', kids: null});
   expect(got).toEqual([{profileId: 'mum', kids: {maxAge: 7}}]);
-});
-
-test('More while Children mode is on: its line reads Leave, and no downloads or signing a TV in', () => {
-  const on = moreEntries({ai: true, kids: true});
-  expect(on.find(e => e.key === 'children')?.label).toBe('Leave Children mode');
-  expect(on.some(e => e.key === 'downloads' || e.key === 'saved' || e.key === 'pair')).toBe(false);
-  const off = moreEntries({ai: true});
-  expect(off.find(e => e.key === 'children')).toMatchObject({label: 'Children mode', uiId: 'more.children', icon: 'child'});
-  expect(off.some(e => e.key === 'downloads')).toBe(true);
 });

@@ -158,6 +158,9 @@ android {
                 java.srcDirs += 'src/phone/java'
                 res.srcDirs += 'src/phone/res'
             }
+            // the pictures both apps have under one name, in a phone's shape (tools/gen_phone_sky.py)
+            debug.res.srcDirs += 'src/phone/own'
+            release.res.srcDirs += 'src/phone/own'
         }
     }
     buildFeatures {

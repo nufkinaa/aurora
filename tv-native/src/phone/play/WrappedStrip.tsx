@@ -11,7 +11,7 @@ import {tween, useCalm, useValue} from '../../play/anim';
 import {CURTAIN_SRC} from '../../play/Sky';
 import {Star} from '../../play/Star';
 import {PLAY} from '../../play/tokens';
-import {GUTTER} from '../theme';
+import {GUTTER} from '../old/theme';
 import {WRAPPED_SHORTCUT} from '../../wrappedSeason';
 import {AURORA, GOLDFILL} from './ui';
 

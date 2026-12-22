@@ -16,7 +16,7 @@
 import React, {forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState} from 'react';
 import {View} from 'react-native';
 import Svg, {Circle, ClipPath, Defs, Ellipse, G, Image as SvgImage, Line, LinearGradient, Polygon, RadialGradient, Rect, Stop, Text as SvgText} from 'react-native-svg';
-import {artSrc} from '../ui/Cards';
+import {artSrc} from '../old/Cards';
 import * as S from './storyWords';
 import type {Ctx} from './storyWords';
 

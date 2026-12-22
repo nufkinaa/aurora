@@ -6,11 +6,11 @@
 // Select all / Clear, the size once for all, the running total and the room, one Save.
 import React, {useEffect, useMemo, useState} from 'react';
 import {NativeModules, StyleSheet, Text, View} from 'react-native';
-import Sheet, {SheetButtons} from '../ui/Sheet';
+import Sheet, {SheetButtons} from '../old/Sheet';
 import Tap from '../ui/Tap';
-import WordTabs from '../ui/WordTabs';
-import {ChipButton, GlassButton, PrimaryButton} from '../ui/Buttons';
-import {colors, CTL, GUTTER, radius, RG_LINES, edgeAll} from '../theme';
+import WordTabs from '../old/WordTabs';
+import {ChipButton, GlassButton, PrimaryButton} from '../old/Buttons';
+import {colors, CTL, GUTTER, radius, RG_LINES, edgeAll} from '../old/theme';
 import {api} from '../../api';
 import {showToast} from '../../toast';
 import Mark, {AMBER, INK, MINT, RED} from './Mark';

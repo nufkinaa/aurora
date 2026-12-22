@@ -18,10 +18,10 @@ import {openActions} from '../../overlay';
 import {showToast} from '../../toast';
 import type {RootStackParamList} from '../../navigation';
 import {usePNav} from '../nav';
-import {GlassButton, PrimaryButton} from '../ui/Buttons';
-import {BackBar, useSolidBar} from '../ui/PageHead';
-import {useTabBarSpace} from '../ui/TabBar';
-import {colors, GUTTER, radius, edgeAll, RG_ROW} from '../theme';
+import {GlassButton, PrimaryButton} from '../old/Buttons';
+import {BackBar, useSolidBar} from '../old/PageHead';
+import {useDockSpace} from '../ui/Dock';
+import {colors, GUTTER, radius, edgeAll, RG_ROW} from '../old/theme';
 
 const QUALITY_COLOR: Record<string, string> = {'2160p': '#c084fc', '1080p': '#60a5fa', '720p': '#34d399', '480p': '#fbbf24', SD: '#9aa1b5'};
 const DL_ACTIVE = ['pending', 'approved', 'downloading'];
@@ -40,7 +40,7 @@ export default function Sources() {
   const navigation = usePNav();
   const {profileId} = useApp();
   const insets = useSafeAreaInsets();
-  const bottom = useTabBarSpace();
+  const bottom = useDockSpace();
   const [streams, setStreams] = useState<Stream[] | null>(null);
   const [release, setRelease] = useState<ReleaseStatus | null>(null);
   const [jobs, setJobs] = useState<Map<string, DownloadJob>>(new Map());

@@ -3,6 +3,7 @@ package com.auroratv
 import android.content.Intent
 import android.content.res.Configuration
 import android.os.Bundle
+import com.auroratv.phone.NightDrawable
 import com.auroratv.phone.PhoneModule
 import com.auroratv.phone.PhoneUpdaterModule
 import com.facebook.react.ReactActivity
@@ -41,6 +42,7 @@ class PhoneActivity : ReactActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     setEdgeToEdgeFeatureFlagOn()
     super.onCreate(null)
+    window.setBackgroundDrawable(NightDrawable(resources))
     PhoneModule.attach(this)
     // opened by the installer's answer (the update went through: this is the new version)
     if (PhoneUpdaterModule.onStatusIntent(this, intent)) return

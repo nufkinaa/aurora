@@ -42,15 +42,18 @@ module.exports = {
   "calendar.view": "wp", // the Month / List switch
   // card
   "card.open": "wtp",
+  "card.more": "p", // the dots under a wide card
   "card.remove": "w",
   "card.hh.add": "w", // household recommendations: the "+" on a recommended card
-  "menu.details": "t", // the menu of a card (hold OK)
-  "menu.dismiss": "t", // Not for me
-  "menu.mylist": "t",
-  "menu.play": "t",
-  "menu.recommend": "t",
-  "menu.remove": "t",
-  "menu.watched": "t",
+  "menu.details": "tp", // the menu of a card (hold OK)
+  "menu.dismiss": "tp", // Not for me
+  "menu.mylist": "tp",
+  "menu.play": "tp",
+  "menu.playontv": "p",
+  "menu.recommend": "tp",
+  "menu.mute": "p", // on a recommendation: "No more from Dana"
+  "menu.remove": "tp",
+  "menu.watched": "tp",
   // detail
   "detail.download.cancel": "wtp",
   "detail.download.device": "w",
@@ -113,57 +116,60 @@ module.exports = {
   "franchise.save": "wtp",
   // home
   "home.hero.details": "wtp",
-  "home.hero.more": "t", // the menu of the title on top
+  "home.hero.more": "tp", // the menu of the title on top
   "home.hero.mute": "w",
   "home.hero.party": "t",
   "home.hero.pick": "w",
   "home.hero.play": "wtp",
+  "home.party": "p", // Also watching
+  "home.choose": "p", // Help me choose, at the end of Home
   "home.retry": "wp",
-  "home.hh.all": "wt", // "Show all recommended"
+  "home.hh.all": "wtp", // "Show all recommended"
   "home.wrapped": "wtp", // the Wrapped season shortcut on Home: gone at 2027-01-01 Israel time (public/js/wrappedPromo.js, tv-native src/wrappedSeason.ts)
-  "home.wrapped.hide": "w",
+  "home.wrapped.hide": "wp",
   "home.switchprofile": "t",
   // mylist
   "mylist.filter": "p",
   "mylist.calendar": "t", // Coming up: the calendar
   // nav
   "nav.ai": "wt",
-  "nav.calendar": "wt", // the Calendar: the website's nav, the TV's rail (phones: More)
-  "nav.downloads": "w",
+  "nav.calendar": "wtp", // the Calendar: the website's nav, the TV's rail (phones: More)
+  "nav.downloads": "wp",
   "nav.getapps": "w", // the profile menu's "Get the apps" (/install)
   "nav.home": "wtp",
   "nav.movies": "wtp",
   "nav.mylist": "wtp",
-  "nav.more": "wp", // the More of the phone website's tab bar (js/navmore.js) and of the phone app
+  "nav.more": "w", // the More of the phone website's tab bar (js/navmore.js) and of the phone app
   "nav.new": "w",
-  "nav.profile": "wtp",
-  "nav.remote": "wp", // [phone-remote] (phone: the top bar's TV button while a TV is on)
+  "nav.profile": "wt",
+  "nav.remote": "w", // [phone-remote] (phone: the top bar's TV button while a TV is on)
   "nav.saved": "w",
   "nav.search": "wtp",
-  "nav.settings": "wtp",
+  "nav.settings": "wt",
   "nav.shows": "wtp",
+  "nav.you": "p", // your face in the bar
   // more (the menu behind the tab bar's More: the phone website's side menu, js/navmore.js, and the phone app's More sheet, the same lines)
-  "more.apps": "wp",
-  "more.calendar": "wp",
-  "more.children": "wp",
-  "more.downloads": "wp",
-  "more.home": "wp",
-  "more.household": "wp",
-  "more.list": "wp",
-  "more.movies": "wp",
-  "more.new": "wp",
-  "more.pair": "wp",
-  "more.party": "wp",
-  "more.pick": "wp",
-  "more.profile": "wp",
-  "more.remote": "wp",
-  "more.report": "wp",
-  "more.saved": "wp",
-  "more.search": "wp",
-  "more.settings": "wp",
-  "more.shows": "wp",
-  "more.taste": "wp",
-  "more.wrapped": "wp",
+  "more.apps": "w",
+  "more.calendar": "w",
+  "more.children": "w",
+  "more.downloads": "w",
+  "more.home": "w",
+  "more.household": "w",
+  "more.list": "w",
+  "more.movies": "w",
+  "more.new": "w",
+  "more.pair": "w",
+  "more.party": "w",
+  "more.pick": "w",
+  "more.profile": "w",
+  "more.remote": "w",
+  "more.report": "w",
+  "more.saved": "w",
+  "more.search": "w",
+  "more.settings": "w",
+  "more.shows": "w",
+  "more.taste": "w",
+  "more.wrapped": "w",
   // newpassword
   "newpassword.signout": "tp",
   "newpassword.submit": "tp",
@@ -487,6 +493,14 @@ module.exports = {
   "wrapped.story": "wp", // the page's Play the story
   // xray
   "xray.more": "w",
+  // the bar over the dock while your TV plays
+  "tvbar.open": "p",
+  "tvbar.playpause": "p",
+  // you (your page)
+  "you.new": "p",
+  "you.settings": "p",
+  "you.signout": "p",
+  "you.switch": "p",
   // phone — the Android phone app's own controls (tv-native/src/phone)
   "phone.browse.genre": "p", // Browse: the genre chip
   "phone.detail.episodes": "p", // a show's page: All episodes
@@ -496,16 +510,6 @@ module.exports = {
   "phone.edit.color": "p", // Edit profile: a colour of the colour picker
   "phone.edit.removepw": "p", // Edit profile: Remove password
   "phone.episode.more": "p", // a show's episode card: its round corner button (the choices)
-  "phone.home.remove": "p", // the x on a Continue Watching card
-  "phone.menu.apps": "p", // the profile menu: Get the apps (/install)
-  "phone.menu.calendar": "p", // the profile menu: Calendar
-  "phone.menu.downloads": "p", // the profile menu: Downloads
-  "phone.menu.party": "p", // the profile menu: Join a watch party
-  "phone.menu.remote": "p", // the profile menu: Remote
-  "phone.menu.report": "p", // the profile menu: Report a problem
-  "phone.menu.settings": "p", // the profile menu: Settings
-  "phone.menu.switch": "p", // the profile menu: Switch profile
-  "phone.menu.whatsnew": "p", // the profile menu: What's new
   "phone.mylist.browse": "p", // an empty My List: Browse movies
   "phone.pair.approve": "p", // Sign in a TV: Yes — sign it in
   "phone.pair.cancel": "p", // Sign in a TV: Cancel (the code field)
@@ -515,8 +519,6 @@ module.exports = {
   "phone.pair.retry": "p", // Sign in a TV: Try again (the server did not answer)
   "phone.pair.signin": "p", // Sign in a TV: Sign in to approve
   "phone.pair.type": "p", // Sign in a TV: Type a code (an expired one)
-  "phone.peek.details": "p", // the long-press sheet: Details
-  "phone.peek.recommend": "p", // the long-press sheet: Recommend
   "phone.player.fit": "p", // the player: Fit the picture / Fill the screen
   "phone.player.lock": "p", // the player: Lock the controls
   "phone.player.pip": "p", // the player: Picture in picture

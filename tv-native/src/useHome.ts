@@ -27,11 +27,9 @@ function snapshotFor(profileId: string, got: Primed | undefined): Snap | null {
   const audience = expectedAudience(profileId, audienceOf(profileId), got.lock);
   if (!usable(got.rec, {server: getBaseUrl(), profileId, audience, now: Date.now()})) return null;
   const home = snapshotHome<Home>(got.rec);
-  return home ? {home: shelves(home), audience: got.rec.audience, at: got.rec.at} : null;
+  return home ? {home, audience: got.rec.audience, at: got.rec.at} : null;
 }
 
-// (the server's picks for a billboard: Home has none, its first shelf leads)
-const shelves = (h: Home): Home => ({...h, hero: []});
 const without = (h: Home, id: string): Home => ({
   ...h,
   rows: h.rows.map(r => (r.id === CONTINUE ? {...r, items: r.items.filter(i => i.id !== id)} : r)),
@@ -119,8 +117,7 @@ export function useHome(profileId: string, live: boolean, look: React.RefObject<
 
   const savedText = useRef<string | null>(null);
   const take = useCallback(
-    (answer: Home) => {
-      const h = shelves(answer);
+    (h: Home) => {
       fresh.current = h;
       const aud = audienceOf(profileId) || null;
       const prev = dataRef.current;
@@ -133,7 +130,7 @@ export function useHome(profileId: string, live: boolean, look: React.RefObject<
       } else apply('quiet');
       shownAud.current = aud;
       if (firstAnswer) markLaunch('fresh', `merged=${prev ? 'yes' : 'no'} pending=${pending.current ? 'yes' : 'no'}`);
-      const text = keptHomeText(profileId, answer);
+      const text = keptHomeText(profileId, h);
       const server = getBaseUrl();
       if (text && server && text !== savedText.current) {
         savedText.current = text;
@@ -219,23 +216,36 @@ export function useHome(profileId: string, live: boolean, look: React.RefObject<
   // ---- off Continue Watching -------------------------------------------------------------------------------
   // Gone at once here, and put back when the server did not take it. The next episode of a show
   // ("up next") goes by its show: its own id has no saved place to clear.
+  // `undo`: the toast can take it back (a finger reaches a toast, a remote does not).
   const remove = useCallback(
-    (item: HeroItem) => {
+    (item: HeroItem, undo = false) => {
       if (!item.id || !dataRef.current) return;
       const at = dataRef.current.rows.find(r => r.id === CONTINUE)?.items.findIndex(i => i.id === item.id) ?? 0;
+      const putBack = () => {
+        if (fresh.current) fresh.current = withBack(fresh.current, item, at);
+        if (dataRef.current) put(withBack(dataRef.current, item, at));
+      };
+      const p = item.progress;
+      const takeBack = () => {
+        const {progress, upNext, ...stream} = item;
+        api
+          .saveProgress(profileId, item.id, p!.position, p!.duration, item.id.startsWith('torrent|') ? stream : undefined, {undo: true, ...(p!.updatedAt ? {at: p!.updatedAt} : {})})
+          .then(putBack, () => showToast("Couldn't undo that"));
+      };
       if (fresh.current) fresh.current = without(fresh.current, item.id);
       put(without(dataRef.current, item.id));
       const call = item.upNext && item.showId ? api.dismissUpNext(profileId, item.showId, item.id) : api.clearProgress(profileId, item.id);
       call.then(
         () => {
-          showToast('Removed from Continue Watching', '\u2713');
+          if (!undo) showToast('Removed from Continue Watching', '\u2713');
+          else if (item.upNext) showToast('Hidden until you watch it again');
+          else showToast('Removed', undefined, 5200, p && p.duration ? {label: 'Undo', onPress: takeBack} : undefined);
           readAt.current = 0;
           tellLauncher();
         },
         () => {
           showToast('That did not work. It is back in Continue Watching.');
-          if (fresh.current) fresh.current = withBack(fresh.current, item, at);
-          if (dataRef.current) put(withBack(dataRef.current, item, at));
+          putBack();
         },
       );
     },

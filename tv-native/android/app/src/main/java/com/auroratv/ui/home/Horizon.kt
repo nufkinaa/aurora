@@ -75,7 +75,7 @@ class Horizon {
       airPaint.alpha = 34
       canvas.drawRect(0f, airTop, w, h, airPaint)
       if (p > 0f && power > 0f) {
-        val soft = SOFT * dp
+        val soft = SOFT * w
         if (p < 1f) {
           val end = LinearGradient(x - soft, 0f, x + soft * .15f, 0f, Color.WHITE, Color.TRANSPARENT, Shader.TileMode.CLAMP)
           airPaint.shader = ComposeShader(a, end, PorterDuff.Mode.DST_IN)
@@ -108,6 +108,6 @@ class Horizon {
   companion object {
     private const val BAKED_BEND = 25f
     private const val SUN = 34f
-    private const val SOFT = 90f
+    private const val SOFT = .09f // of the width
   }
 }

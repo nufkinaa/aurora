@@ -59,16 +59,16 @@ import {registerProfileCache} from '../../profileScope';
 import {showToast} from '../../toast';
 import {useRouteShown} from '../../useRouteShown';
 import {usePNav} from '../nav';
-import {ChipButton, GlassButton} from '../ui/Buttons';
-import WordTabs from '../ui/WordTabs';
+import {ChipButton, GlassButton} from '../old/Buttons';
+import WordTabs from '../old/WordTabs';
 import Empty from '../ui/Empty';
-import {artSrc} from '../ui/Cards';
+import {artSrc} from '../old/Cards';
 import CalendarGrid from '../ui/CalendarGrid';
 import Icon from '../ui/Icon';
-import PageHead, {BackBar, useColumn, useSolidBar} from '../ui/PageHead';
-import {useTabBarSpace} from '../ui/TabBar';
+import PageHead, {BackBar, useColumn, useSolidBar} from '../old/PageHead';
+import {useDockSpace} from '../ui/Dock';
 import Tap from '../ui/Tap';
-import {colors, GUTTER, radius, RG_ROW, SLAB} from '../theme';
+import {colors, GUTTER, radius, RG_ROW, SLAB} from '../old/theme';
 
 const PIC_W = 52;
 // the site's .cal-badge.have / .partial / .saving / .waiting
@@ -130,7 +130,7 @@ export default function CalendarScreen() {
   const navigation = usePNav();
   const focused = useIsFocused();
   const {profileId} = useApp();
-  const bottom = useTabBarSpace();
+  const bottom = useDockSpace();
   const [cal, setCal] = useState<Cal | null>(null);
   const [failed, setFailed] = useState(false);
   const [tab, setTab] = useState<CalendarTab | null>(null);
@@ -285,7 +285,7 @@ export default function CalendarScreen() {
     </View>
   );
   const body = failed ? (
-    <Empty icon="calendar" line={FAILED_LINE} action={RETRY_WORD} actionIcon="refresh" onAction={retry} uiId="calendar.retry" />
+    <Empty small text={FAILED_LINE} action={{label: RETRY_WORD, uiId: 'calendar.retry', onPress: retry}} />
   ) : !cal || !view ? (
     <ActivityIndicator color={colors.text} style={{marginTop: 30}} />
   ) : month && picked ? (
@@ -297,7 +297,7 @@ export default function CalendarScreen() {
       <Text style={s.dayEmpty}>{dayEmptyLine(cal)}</Text>
     </View>
   ) : empty ? (
-    <Empty icon="calendar" line={empty} />
+    <Empty small text={empty} />
   ) : null;
 
   return (
