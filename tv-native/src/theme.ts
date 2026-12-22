@@ -89,6 +89,8 @@ const focus = {
   spring: { tension: 180, friction: 14, restDisplacementThreshold: 0.001 },
 };
 
+// Words that lie on a picture: they read on a bright one too, and the picture need not be darker for it.
+export const onPicture = {textShadowColor: 'rgba(3,3,10,0.8)', textShadowOffset: {width: 0, height: 0}, textShadowRadius: 9} as const;
 // What a focused card wears besides its ring: a deep shadow.
 export const cardAura = {shadow: '0 18px 36px rgba(0,0,0,0.6)'};
 

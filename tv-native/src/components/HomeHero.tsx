@@ -12,7 +12,7 @@ import {COL_TOP_ID} from '../homeLayout';
 import {itemKey} from '../homeMerge';
 import {imdbOf, leadWords} from '../leadWords';
 import {whenSettled} from '../settle';
-import theme, {EASE, useTvMetrics} from '../theme';
+import theme, {EASE, onPicture, useTvMetrics} from '../theme';
 
 const {colors, fontSize, spacing, motion} = theme;
 
@@ -229,14 +229,14 @@ export const HeroWords = React.memo(function HeroWordsBlock({
 export const styles = StyleSheet.create({
   art: {position: 'absolute', top: 0, left: 0, right: 0},
   words: {justifyContent: 'flex-end', paddingLeft: spacing.contentLeft, paddingRight: spacing.pageX, paddingBottom: 26 + GAP},
-  name: {color: colors.text, fontSize: fontSize.hero, lineHeight: 43, fontWeight: '800', letterSpacing: -1.3, maxWidth: 460},
+  name: {...onPicture, color: colors.text, fontSize: fontSize.hero, lineHeight: 43, fontWeight: '800', letterSpacing: -1.3, maxWidth: 460},
   nameLong: {fontSize: 32, lineHeight: 36},
   logoRoom: {height: LOGO.h, justifyContent: 'flex-end', alignItems: 'flex-start'},
   logoUnknown: {width: LOGO.w, height: LOGO.h},
-  small: {color: colors.text, fontSize: 16, lineHeight: 22, fontWeight: '600', marginTop: 10, maxWidth: 520},
+  small: {...onPicture, color: colors.text, fontSize: 16, lineHeight: 22, fontWeight: '600', marginTop: 10, maxWidth: 520},
   star: {color: colors.star},
-  big: {color: colors.text, fontSize: fontSize.title, lineHeight: 34, fontWeight: '700', letterSpacing: -0.7},
+  big: {...onPicture, color: colors.text, fontSize: fontSize.title, lineHeight: 34, fontWeight: '700', letterSpacing: -0.7},
   bigRow: {flexDirection: 'row', alignItems: 'baseline', gap: 12},
-  ends: {color: colors.text, fontSize: 17, lineHeight: 24, fontWeight: '600'},
+  ends: {...onPicture, color: colors.text, fontSize: 17, lineHeight: 24, fontWeight: '600'},
   actions: {flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 14},
 });

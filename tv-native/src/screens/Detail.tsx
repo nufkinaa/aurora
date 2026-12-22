@@ -33,7 +33,7 @@ import {warmItem} from '../prefetch';
 import {isEarly} from '../releaseWords';
 import {whenSettled} from '../settle';
 import {titleShown} from '../telemetry';
-import theme, {EASE, useTvMetrics} from '../theme';
+import theme, {EASE, onPicture, useTvMetrics} from '../theme';
 import {People, useBelow} from '../title/Below';
 import {airedOf, asCard, At, copiesOf, Ep, epCode, episodesOf, factsOf, fileOf, findEp, isWatched, likedOf, placeIn, playWord, progressOf} from '../title/data';
 import Episodes from '../title/Episodes';
@@ -542,7 +542,7 @@ const styles = StyleSheet.create({
   column: {position: 'absolute', top: 0, left: 0, right: 0},
   facts: {flexDirection: 'row', alignItems: 'center', gap: 16, height: 22, marginTop: 8},
   score: {flexDirection: 'row', alignItems: 'center', gap: 5},
-  fact: {color: colors.text, fontSize: 16, lineHeight: 22, fontWeight: '600'},
+  fact: {...onPicture, color: colors.text, fontSize: 16, lineHeight: 22, fontWeight: '600'},
   storyRoom: {minHeight: 52},
-  story: {color: colors.textDim, fontSize: 17, lineHeight: 23, maxWidth: 560, marginTop: 6},
+  story: {...onPicture, color: colors.text, fontSize: 17, lineHeight: 23, maxWidth: 560, marginTop: 6},
 });
