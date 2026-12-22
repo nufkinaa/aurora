@@ -20,6 +20,7 @@ import { runSearch, noResultsText } from "../searchflow.js";
 import { viewOf, added, isSure, isSentence, lineOf } from "../finds.js";
 import { leadOf, leadGhost } from "../lead.js";
 import { recents } from "../recents.js";
+import { land } from "../land.js";
 
 // Coming back to Search: the words, the results and the place.
 let searchMemory = null;
@@ -91,8 +92,13 @@ export const renderSearch = async (root) => {
   const open = () => remember();
   const kidsOff = !!(state.profile && state.profile.kids);
   const tidy = () => { if (parts) parts.grid.stop(); parts = null; };
+  // (Down goes to the answer at once, also to the old one: a new one drawn in its place takes the focus over)
+  const best = () => body.querySelector(".find-best .btn-primary") || body.querySelector(".focusable");
+  let held = false;
+  const holding = () => { held = body.contains(document.activeElement) || (held && document.activeElement === document.body); return held; };
   const paintFirst = (r, sentence) => {
     const v = viewOf(r, { sentence });
+    const on = holding();
     tidy();
     const grid = titleGrid({ make: (it, i) => card(it, { words, eager: i < 12 }) });
     parts = { lead: null, person: null, theirs: null, grid, tail: el("div"), films: el("div", { class: "find-films" }), note: el("div", { class: "find-note" }) };
@@ -105,15 +111,19 @@ export const renderSearch = async (root) => {
     grid.set(v.list);
     shown = { ...v, q };
     body.classList.remove("stale");
+    if (on) land(best());
+    held = false;
   };
   const paintMore = (r, sentence) => {
     const v = viewOf(r, { sentence });
     const a = added(shown, v);
     if (a.lead) {
       const node = leadOf(a.lead, { episode: v.episode, onLeave: open });
+      const on = parts.lead && parts.lead.contains(document.activeElement);
       if (parts.lead) parts.lead.replaceWith(node); else body.prepend(node);
       parts.lead = node;
       shown.lead = a.lead;
+      if (on) land(best());
     }
     if (parts.person && v.person && v.person.name === shown.person.name) { if (v.person.photo && !shown.person.photo) { shown.person = v.person; parts.person.paint(v.person); } }
     if (a.theirs.length) { parts.theirs.add(a.theirs); shown.theirs.push(...a.theirs); }
@@ -200,6 +210,7 @@ export const renderSearch = async (root) => {
     // the shape of an answer, when the first one takes its time or is empty
     const outline = () => {
       if (!live() || painted) return;
+      holding();
       tidy();
       shown = null;
       body.classList.remove("stale");
@@ -276,7 +287,7 @@ export const renderSearch = async (root) => {
   // Down from the field: what was meant, wherever on the screen the field is
   const onDown = (e) => {
     if (e.detail !== "down" || (document.activeElement !== own && document.activeElement !== bar)) return;
-    const first = body.querySelector(".find-best .btn-primary") || body.querySelector(".focusable");
+    const first = best();
     if (first) { e.preventDefault(); first.focus(); }
   };
   document.addEventListener("nav-move", onDown);
