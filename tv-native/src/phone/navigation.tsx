@@ -15,12 +15,14 @@ import {useFirstStop} from '../useFirstStop';
 import {frameScreen} from '../perfTier';
 import Tabs from './screens/Tabs';
 import Dock from './ui/Dock';
+import {heldNow} from './player/held';
 import TvBar from './remote/TvBar';
 import {usePlayingTv} from './remote/controller';
 import PhoneOverlays from './Overlays';
 import {useLinks} from './links';
 import {afterOfflinePlay} from './offline/lifecycle';
 import OfflinePill from './offline/OfflinePill';
+import {useAway} from './offline/reach';
 import {trailScreen} from '../trail'; // [report trail]
 import {colors, motion} from './theme';
 
@@ -52,7 +54,6 @@ export type PhoneStackParamList = RootStackParamList & {
 const SCREENS = {
   Detail: () => require('./screens/Detail').default,
   Player: () => require('./screens/Player').default,
-  Sources: () => require('./screens/Sources').default,
   Settings: () => require('./screens/Settings').default,
   Downloads: () => require('./screens/Downloads').default,
   Household: () => require('./screens/Household').default,
@@ -73,7 +74,7 @@ const SCREENS = {
 
 // evaluated one at a time after Home has had its first seconds (the TV's warmScreens)
 function warm() {
-  const todo = [SCREENS.Detail, SCREENS.Player, SCREENS.Sources, SCREENS.Settings];
+  const todo = [SCREENS.Detail, SCREENS.Player, SCREENS.Settings];
   let i = 0;
   let t: ReturnType<typeof setTimeout> | null = setTimeout(function next() {
     t = null;
@@ -90,7 +91,7 @@ function warm() {
 
 const Stack = createNativeStackNavigator<PhoneStackParamList>();
 const navTheme = {...DefaultTheme, dark: true, colors: {...DefaultTheme.colors, background: 'transparent', card: 'transparent', text: colors.text}};
-const FULL = {statusBarHidden: true, navigationBarHidden: true, orientation: 'landscape'} as const;
+const full = () => ({statusBarHidden: true, navigationBarHidden: true, orientation: heldNow().wide ? 'landscape' : 'portrait'}) as const;
 // no dock over these, nor anything that stands on it
 const FILM = ['Player', 'OfflinePlayer'];
 const NO_DOCK = [...FILM, 'Remote', 'Wrapped', 'PairTv'];
@@ -105,7 +106,9 @@ export default function PhoneNavigator() {
   const film = FILM.includes(route);
   const playing = usePlayingTv();
   const bare = stage || NO_DOCK.includes(route);
-  const tv = bare || route === 'Pick' ? null : playing; // (a page that does not scroll keeps its foot for itself)
+  const foot = !bare && route !== 'Pick'; // (a page that does not scroll keeps its foot for itself)
+  const away = useAway(); // (out of reach the TV's bar would show an old picture of it, and its pause would do nothing)
+  const tv = away || !foot ? null : playing;
   const arrived = () => {
     const r = navRef.getCurrentRoute();
     if (!r) return null;
@@ -143,7 +146,6 @@ export default function PhoneNavigator() {
           }}>
           <Stack.Screen name="Home" component={Tabs} />
           <Stack.Screen name="Detail" getComponent={SCREENS.Detail} />
-          <Stack.Screen name="Sources" getComponent={SCREENS.Sources} />
           <Stack.Screen name="Settings" getComponent={SCREENS.Settings} />
           <Stack.Screen name="Downloads" getComponent={SCREENS.Downloads} />
           <Stack.Screen name="Household" getComponent={SCREENS.Household} />
@@ -162,19 +164,19 @@ export default function PhoneNavigator() {
           <Stack.Screen
             name="OfflinePlayer"
             getComponent={SCREENS.OfflinePlayer}
-            options={FULL}
+            options={full}
           />
           <Stack.Screen
             name="Player"
             getComponent={SCREENS.Player}
-            options={FULL}
+            options={full}
           />
         </Stack.Navigator>
       </NavigationContainer>
       {bare ? null : <Dock routes={routes} />}
       {tv ? <TvBar tv={tv} /> : null}
-      <OfflinePill route={route} />
-      <PhoneOverlays film={film} tvBar={!!tv} />
+      {foot ? <OfflinePill route={route} /> : null}
+      <PhoneOverlays film={film} />
     </View>
   );
 }

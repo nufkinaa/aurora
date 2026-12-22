@@ -4,7 +4,7 @@
 import type {NavSection} from './navSection';
 
 /** Where "Try it" goes; a thing without it is only told. */
-export type NewsPlace = NavSection | 'Watched' | 'Wrapped' | 'GroupPick' | 'Downloads';
+export type NewsPlace = NavSection | 'Watched' | 'Wrapped' | 'GroupPick' | 'trip';
 type Thing = {title: string; what: string; to?: NewsPlace; /** said on one of the two only */ on?: 'tv' | 'phone'};
 
 const NOW: (Thing & {icon?: 'home' | 'sparkle' | 'clock'})[] = [
@@ -31,7 +31,7 @@ const NOW: (Thing & {icon?: 'home' | 'sparkle' | 'clock'})[] = [
     on: 'phone',
     title: 'Fill up for a trip',
     what: "Away for 2 hours, 5 hours or a week? Aurora puts that much of what you're watching on this phone, and it plays with no internet.",
-    to: 'Downloads',
+    to: 'trip',
   },
   {
     on: 'tv',
@@ -65,4 +65,4 @@ const here = (on: 'tv' | 'phone') => (t: Thing) => !t.on || t.on === on;
 export const nowFor = (on: 'tv' | 'phone') => NOW.filter(here(on));
 export const earlierFor = (on: 'tv' | 'phone') => EARLIER.filter(here(on));
 /** A child is not sent to choose with others, and saves nothing. */
-export const canTry = (t: {to?: NewsPlace}, kid: boolean) => !!t.to && !(kid && (t.to === 'GroupPick' || t.to === 'Downloads'));
+export const canTry = (t: {to?: NewsPlace}, kid: boolean) => !!t.to && !(kid && (t.to === 'GroupPick' || t.to === 'trip'));

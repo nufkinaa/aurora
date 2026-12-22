@@ -1,10 +1,5 @@
-// Saving to the phone — the rules, PURE (no React Native), tested.
-//
-// The website's offline copies (public/js/offline.js) are the model: the
-// server lays out what it can make for this file and this device, the person
-// picks (or their saved choice is used), the server prepares it, the phone
-// fetches it. The words are the site's (public/js/devicejobs.js):
-// one place "On this device", one action "Save to this device".
+// Saving a film or an episode onto this phone: the rules and the words, the website's (js/offline.js,
+// offlineUi.js). Pure.
 import {lengthWords} from '../../when';
 
 export type OfflineQuality = 'ask' | 'original' | '1080' | '720' | '480';
@@ -17,37 +12,35 @@ export const SIZES: {id: OfflineQuality; label: string; sub: string}[] = [
 /** The one that was chosen; none while every download asks. (1080 was a choice of its own once.) */
 export const sizeChosen = (q: OfflineQuality) => SIZES.find(s => s.id === (q === '1080' ? 'original' : q));
 
-// ---- the words (always these) ----
-export const PLACE = 'On this device';
-const SAVE = 'Save to this device';
-const SAVED = 'Saved on this device';
-const WAITING = "Waiting for the server's copy";
-
-export type Option = {quality: string; label: string; sizeBytes: number; instant?: boolean; estimated?: boolean; detail?: string; note?: string; ready?: boolean};
+/** What the server can make of a file. */
+export type Option = {quality: string; sizeBytes: number};
 export type Sound = {index: number; language?: string | null; title?: string | null; codec?: string | null; channels?: number; commentary?: boolean};
 
-/** The option a remembered choice stands for: that one, else the nearest smaller one, else
- *  the smallest there is (a 480p source has no 1080p; "original" may be unavailable). Null for
- *  'ask' (the sheet decides) or no options. */
+/** What a chosen size comes to for this file: that one, else the nearest smaller, else the smallest there is;
+ *  and never a copy that takes more room than the file itself. Null for 'ask', or when nothing can be made. */
 export function pickOption(options: Option[], pref: OfflineQuality): Option | null {
   if (!options.length || pref === 'ask') return null;
-  const exact = options.find(o => o.quality === pref);
-  if (exact) return exact;
-  const rank = (q: string) => (q === 'original' ? 9999 : Number(q) || 0);
-  const want = rank(pref);
-  const below = options.filter(o => rank(o.quality) <= want).sort((a, b) => rank(b.quality) - rank(a.quality));
-  if (below.length) return below[0];
-  return [...options].sort((a, b) => rank(a.quality) - rank(b.quality))[0];
+  const rank = (o: Option) => (o.quality === 'original' ? 9999 : Number(o.quality) || 0);
+  const down = [...options].sort((a, b) => rank(b) - rank(a));
+  const want = pref === 'original' ? 9999 : Number(pref);
+  const pick = down.find(o => rank(o) <= want) || down[down.length - 1];
+  return rank(down[0]) === 9999 && down[0].sizeBytes > 0 && down[0].sizeBytes <= pick.sizeBytes ? down[0] : pick;
 }
 
-export const fmtSize = (b: number): string => (b >= 1024 ** 3 ? `${(b / 1024 ** 3).toFixed(1)} GB` : `${Math.max(1, Math.round(b / 1024 ** 2))} MB`);
-/** "≈ 1.2 GB" for an estimate (the site's sign), the plain size otherwise. */
-export const sizeText = (o: Pick<Option, 'sizeBytes' | 'estimated' | 'instant'>) => (o.sizeBytes ? `${o.estimated && !o.instant ? '≈ ' : ''}${fmtSize(o.sizeBytes)}` : '');
+/** The sizes, each with the room it takes here. All of them, as the answer is for every download; none when
+ *  this file can only be had in one. */
+export function sizeRows(options: Option[], times = 1) {
+  const rows = SIZES.map(s => ({...s, copy: pickOption(options, s.id)}));
+  if (new Set(rows.map(r => r.copy?.quality)).size < 2) return [];
+  return rows.map(({id, label, sub, copy}) => ({id, label, sub: id === 'original' ? sub : null, size: copy!.sizeBytes ? fmtSize(copy!.sizeBytes * times) : ''}));
+}
 
-/** Is there room? The site's rule: the copy's size and 5% to spare. */
+export const fmtSize = (b: number): string => {
+  const gb = b / 1024 ** 3;
+  return gb >= 10 ? `${Math.round(gb)} GB` : gb >= 0.95 ? `${gb.toFixed(1)} GB` : `${Math.max(1, Math.round(b / 1024 ** 2))} MB`;
+};
+/** Is there room, with a little to spare? */
 export const roomFor = (sizeBytes: number, freeBytes: number): boolean => !(sizeBytes > 0 && freeBytes > 0 && sizeBytes * 1.05 > freeBytes);
-export const noRoomText = (sizeBytes: number, freeBytes: number) =>
-  `not enough room on this device — this copy needs about ${fmtSize(sizeBytes)} and ${fmtSize(freeBytes)} is free. Try a smaller size.`;
 
 // ---- the sound (one copy, one sound) ----
 const LANG2: Record<string, string> = {eng: 'en', heb: 'he', fre: 'fr', fra: 'fr', ger: 'de', deu: 'de', spa: 'es', ita: 'it', rus: 'ru', jpn: 'ja', kor: 'ko', chi: 'zh', zho: 'zh', por: 'pt', ara: 'ar', dut: 'nl', nld: 'nl', swe: 'sv', nor: 'no', dan: 'da', fin: 'fi', pol: 'pl', tur: 'tr', hin: 'hi', tha: 'th', ukr: 'uk', gre: 'el', ell: 'el', cze: 'cs', ces: 'cs', hun: 'hu', rum: 'ro', ron: 'ro'};
@@ -58,7 +51,7 @@ const langBase = (l?: string | null) => {
   if (x === 'iw') return 'he';
   return LANG2[x] || x;
 };
-const sameLang = (a?: string | null, b?: string | null) => !!a && !!b && a !== 'und' && b !== 'und' && langBase(a) === langBase(b);
+export const sameLang = (a?: string | null, b?: string | null) => !!a && !!b && a !== 'und' && b !== 'und' && langBase(a) === langBase(b);
 /** "English", "Hebrew · 5.1", "English · commentary" — a sound, in words (the site's soundLabel). */
 export function soundLabel(t: Sound | null | undefined): string {
   if (!t) return '';
@@ -98,45 +91,8 @@ export const ACTIVE_STATES: JobState[] = ['queued', 'preparing', 'saving', 'retr
 export const MOVING_STATES: JobState[] = ['queued', 'preparing', 'saving', 'retrying', 'paused'];
 
 export const pctOf = (p?: number) => Math.max(0, Math.min(100, Math.round((Number(p) || 0) * 100)));
-const timeLeft = (secs: number) => {
-  if (!(secs > 0)) return '';
-  if (secs < 60) return 'under a minute left';
-  return `about ${lengthWords(secs)} left`;
-};
-const speedText = (bps: number) => (bps > 0 ? `${bps >= 1024 ** 2 ? (bps / 1024 ** 2).toFixed(1) + ' MB' : Math.max(1, Math.round(bps / 1024)) + ' KB'}/s` : '');
 
-export type Tone = 'busy' | 'wait' | 'bad' | 'ok';
-type JobLook = {tone: Tone; head: string; line: string; bar: boolean; idle?: boolean};
-type JobLike = {state: JobState; pct?: number; note?: string | null; error?: string | null; sizeBytes?: number; waitingWifi?: boolean; waiting?: boolean; why?: 'user' | 'offline' | null; speed?: number; eta?: number};
-
-/** A save's row: its head (in the row's tone), the line under it, and whether it has a bar —
- *  the website's devicejobs.js statusOf, word for word (plus the phone's Wi-Fi only). */
-export function jobLook(j: JobLike): JobLook {
-  const p = pctOf(j.pct);
-  switch (j.state) {
-    case 'queued':
-      return {tone: 'wait', head: 'Waiting for its turn', line: j.note && j.note !== 'waiting for the server' ? j.note : '', bar: false};
-    case 'preparing':
-      return j.waiting
-        ? {tone: 'wait', head: p > 0 ? `Waiting for the server · ${p}%` : 'Waiting for the server', line: String(j.note || '').replace(/^waiting for the server(?: — )?/, ''), bar: true, idle: true}
-        : {tone: 'busy', head: `Preparing on the server · ${p}%`, line: j.note && j.note !== 'converting on the server' ? j.note : '', bar: true};
-    case 'saving':
-      if (j.waitingWifi) return {tone: 'wait', head: `Waiting for Wi-Fi · ${p}%`, line: 'it carries on by itself on Wi-Fi (Settings → On this device)', bar: true, idle: true};
-      return {tone: 'busy', head: `Saving to this device · ${p}%`, line: [speedText(j.speed || 0), timeLeft(j.eta || 0)].filter(Boolean).join(' · '), bar: true};
-    case 'retrying':
-      return {tone: 'wait', head: `Waiting for the connection · ${p}%`, line: j.note || 'it carries on by itself', bar: true, idle: true};
-    case 'paused':
-      return j.why === 'user'
-        ? {tone: 'wait', head: p > 0 ? `Paused at ${p}%` : 'Paused', line: 'What is saved stays here — press Resume to carry on', bar: p > 0, idle: true}
-        : {tone: 'wait', head: p > 0 ? `Paused at ${p}%` : 'Paused', line: 'What is saved stays here — it carries on by itself the next time Aurora is open with a connection, or press Resume', bar: p > 0, idle: true};
-    case 'failed':
-      return {tone: 'bad', head: "Didn't save", line: j.error || '', bar: false};
-    case 'done':
-      return {tone: 'ok', head: SAVED, line: j.sizeBytes ? fmtSize(j.sizeBytes) : '', bar: false};
-  }
-}
-
-/** The mark's state for a copy or a save. */
+/** Where a copy stands, for whoever draws it. */
 export type MarkState = 'none' | 'queued' | 'preparing' | 'saving' | 'retrying' | 'paused' | 'waiting' | 'failed' | 'saved';
 export const markOf = (j: {state: JobState; waitingWifi?: boolean} | null | undefined): MarkState => {
   if (!j) return 'none';
@@ -144,28 +100,39 @@ export const markOf = (j: {state: JobState; waitingWifi?: boolean} | null | unde
   if (j.state === 'saving' && j.waitingWifi) return 'retrying';
   return j.state;
 };
-/** The button's words for that state (the site's offlineUi words()). */
-export function markWords(st: MarkState, pct = 0, waitingServer = false): string {
+/** That, in a word. */
+export function markWords(st: MarkState, pct = 0): string {
   switch (st) {
     case 'saved':
-      return SAVED;
+      return 'On this device';
     case 'saving':
-      return `Saving ${pctOf(pct)}%`;
+      return `${pctOf(pct)}%`;
     case 'preparing':
-      return waitingServer ? 'Waiting for the server' : 'Getting ready';
+      return 'Getting ready';
     case 'queued':
-      return 'Waiting for its turn';
+      return 'Waiting';
     case 'retrying':
       return 'Waiting for the connection';
     case 'paused':
       return 'Paused';
     case 'failed':
-      return "Didn't save";
+      return 'Try again';
     case 'waiting':
-      return WAITING;
+      return "When it's ready";
     default:
-      return SAVE;
+      return 'Download';
   }
+}
+/** Why one did not come. */
+export const failWords = (error?: string | null) => (/room/i.test(error || '') ? 'Not enough room on this device' : "It didn't download");
+type JobLike = {state: JobState; pct?: number; error?: string | null; waitingWifi?: boolean; eta?: number};
+/** What is said under one on its way. */
+export function noteOf(j: JobLike): string {
+  if (j.state === 'failed') return failWords(j.error);
+  if (j.state !== 'saving') return markWords(markOf(j), j.pct);
+  if (j.waitingWifi) return 'Waiting for Wi-Fi';
+  if (!j.eta || j.eta < 0) return 'Coming onto this device';
+  return j.eta < 60 ? 'Less than a minute left' : `${lengthWords(j.eta)} left`;
 }
 
 // ---- the native saver's word → this app's ----
@@ -196,24 +163,6 @@ export function fromSaver(s: SaverStatus): {state: JobState | 'gone'; pct: numbe
   }
 }
 
-/** DownloadManager's word for where a save stands → this app's (saves begun by 1.1.2 and older). */
-export function fromNative(s: {status: string; bytes?: number; total?: number; reason?: number}): {state: JobState | 'gone'; pct: number; waitingWifi: boolean; error?: string} {
-  const pct = s.total && s.total > 0 ? Math.min(1, (s.bytes || 0) / s.total) : 0;
-  switch (s.status) {
-    case 'done':
-      return {state: 'done', pct: 1, waitingWifi: false};
-    case 'failed':
-      return {state: 'failed', pct, waitingWifi: false, error: `the download stopped (${s.reason ?? '?'})`};
-    case 'gone':
-      return {state: 'gone', pct, waitingWifi: false};
-    case 'paused':
-      // PAUSED_QUEUED_FOR_WIFI = 3, PAUSED_WAITING_FOR_NETWORK = 2
-      return {state: s.reason === 3 ? 'saving' : 'retrying', pct, waitingWifi: s.reason === 3};
-    default:
-      return {state: 'saving', pct, waitingWifi: false};
-  }
-}
-
 /** The saved episode after this one, among this phone's copies (Up next with no server). */
 export function nextSaved<T extends {showId?: string | null; season?: number | null; episode?: number | null; state: JobState}>(all: T[], cur: T): T | null {
   if (!cur.showId || cur.season == null || cur.episode == null) return null;
@@ -224,11 +173,11 @@ export function nextSaved<T extends {showId?: string | null; season?: number | n
   return later[0] || null;
 }
 
-/** "Show · S1 E2" for an episode, the title for a film. */
+/** "Silo S1 E2", or the film. */
 export const copyName = (it: {title: string; showTitle?: string | null; season?: number | null; episode?: number | null}) =>
-  it.showTitle && it.season != null && it.episode != null ? `${it.showTitle} · S${it.season} E${it.episode}` : it.title;
+  it.showTitle && it.season != null && it.episode != null ? `${it.showTitle} S${it.season} E${it.episode}` : it.title;
 
-// ---- where a saved copy begins (OfflinePlayer, cw-fix 2026-11-19) ----
+// ---- where a saved copy begins ----
 export type ServerRow = {position?: number; finished?: boolean; updatedAt?: number};
 /** How far apart the phone's clock and the server's may be before one spot is
  *  called newer than the other. */

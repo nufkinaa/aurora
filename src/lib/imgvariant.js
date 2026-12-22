@@ -335,12 +335,15 @@ const encode = (src, out, width, blur = 0) =>
           fs.unlink(tmp, () => {});
           return reject(new Error(r.timedOut ? "ffmpeg timed out" : `ffmpeg ${r.code}: ${String(r.stderr || r.error || "").trim().slice(-200)}`));
         }
-        fs.rename(tmp, out, (e) => {
+        // (Windows refuses while a virus scanner has the new file open: again in a moment)
+        const put = (left) => fs.rename(tmp, out, (e) => {
+          if (e && left && /^(EPERM|EBUSY|EACCES)$/.test(e.code)) return setTimeout(put, 60, left - 1);
           if (e) return reject(e);
           if (isAvif) { if (++avifWrites % 100 === 0) sweepAvif(); }
           else if (++writes % 100 === 0) sweep();
           resolve(out);
         });
+        put(8);
       });
   });
 

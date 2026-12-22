@@ -7,7 +7,7 @@ import {StyleSheet, Text, View} from 'react-native';
 import Focusable from './Focusable';
 import Icon from './Icon';
 import {artPath, artPx, imgSrc, HeroItem} from '../api';
-import {cardArt, CARD_W, CARD_H, WIDE_W, WIDE_H, COMPACT_W, COMPACT_H, FRAME_W, FRAME_H} from '../cardArt';
+import {cardArt, CARD_W, CARD_H, WIDE_W, WIDE_H, COMPACT_W, COMPACT_H, FRAME_W, FRAME_H, LYING_SCALE} from '../cardArt';
 import {onMessage} from '../realtime';
 import {trackError} from '../usage';
 import {blurOf, markDrawn, wasDrawn} from '../blur';
@@ -162,6 +162,7 @@ function Card({
   return (
     <Focusable uiId="card.open"
       light
+      scaleTo={frame || landscape ? LYING_SCALE : undefined}
       shadow={cardAura.shadow}
       hasTVPreferredFocus={hasTVPreferredFocus}
       ref={ref}

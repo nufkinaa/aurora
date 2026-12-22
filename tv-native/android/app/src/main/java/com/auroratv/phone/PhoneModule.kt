@@ -16,9 +16,12 @@ import android.media.AudioManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.text.format.DateFormat
 import android.util.Rational
 import android.view.HapticFeedbackConstants
+import android.view.OrientationEventListener
+import android.view.Surface
 import android.view.WindowManager
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -31,6 +34,7 @@ import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
 import com.facebook.react.bridge.ReadableMap
+import com.facebook.react.bridge.WritableMap
 import com.facebook.react.modules.core.DeviceEventManagerModule
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -44,10 +48,11 @@ import org.json.JSONObject
  * Registered only in the phone build (MainApplication: BuildConfig.PHONE); the TV never sees it.
  *
  *  - picture-in-picture: setPip(on, w, h) while a film plays (auto-enter on Android 12+,
- *    onUserLeaveHint before that), enterPip() on demand, `AuroraPip` {inPip} events;
+ *    onUserLeaveHint before that), enterPip() on demand, `AuroraPip` {inPip} events; `AuroraAway`
+ *    when the app is off the screen altogether;
  *  - the player's window: keepAwake, immersive (status + navigation bars hidden, a swipe from
  *    the edge shows them for a moment), brightness (this window only; -1 = the system's),
- *    orientation (auto / landscape / portrait);
+ *    orientation (auto / landscape / portrait), `AuroraTurn` {wide} when the phone is turned;
  *  - the music stream's volume (the player's right-side swipe), and a haptic tick;
  *  - a photo for the profile (Settings → Upload a photo): pickAndUploadPhoto(url, headers) opens
  *    Android's photo picker, makes the picture smaller (longest side 1024, JPEG, under 2 MB) and
@@ -165,7 +170,7 @@ class PhoneModule(private val ctx: ReactApplicationContext) : ReactContextBaseJa
       return
     }
     val sys = try {
-      android.provider.Settings.System.getInt(ctx.contentResolver, android.provider.Settings.System.SCREEN_BRIGHTNESS)
+      Settings.System.getInt(ctx.contentResolver, Settings.System.SCREEN_BRIGHTNESS)
     } catch (_: Throwable) {
       128
     }
@@ -179,6 +184,47 @@ class PhoneModule(private val ctx: ReactApplicationContext) : ReactContextBaseJa
       "landscape" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
       "portrait" -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
       else -> ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+    }
+  }
+
+  // The player opens on its side however the phone is held, so Android's own rotation is off there.
+  // This says when the hand turns the phone, and nothing while the person has rotation locked.
+  private var turns: OrientationEventListener? = null
+
+  @ReactMethod
+  fun watchTurns(on: Boolean) {
+    main.post {
+      turns?.disable()
+      turns = if (on) Turns().takeIf { it.canDetectOrientation() }?.apply { enable() } else null
+    }
+  }
+
+  private inner class Turns : OrientationEventListener(ctx) {
+    private var held: Boolean? = null // on its side, as it was last held still
+    private var since = 0L
+    private var next: Boolean? = null
+
+    override fun onOrientationChanged(degrees: Int) {
+      if (degrees == ORIENTATION_UNKNOWN) return // flat on a table
+      val off = degrees % 90
+      if (off in TILT..(90 - TILT)) return
+      val quarter = ((degrees + 45) / 90) % 2 == 1
+      val wide = quarter != naturallyWide()
+      val now = System.currentTimeMillis()
+      if (wide != next) { next = wide; since = now }
+      if (wide == held || now - since < STILL_MS) return
+      val first = held == null
+      held = wide
+      val free = Settings.System.getInt(ctx.contentResolver, Settings.System.ACCELEROMETER_ROTATION, 0) == 1
+      if (!first && free) emit("AuroraTurn", Arguments.createMap().apply { putBoolean("wide", wide) })
+    }
+
+    /** A tablet whose upright is on its side. */
+    private fun naturallyWide(): Boolean {
+      @Suppress("DEPRECATION")
+      val turned = (ctx.currentActivity ?: return false).windowManager.defaultDisplay.rotation.let { it == Surface.ROTATION_90 || it == Surface.ROTATION_270 }
+      val c = ctx.resources.configuration
+      return (c.screenWidthDp > c.screenHeightDp) != turned
     }
   }
 
@@ -531,11 +577,9 @@ class PhoneModule(private val ctx: ReactApplicationContext) : ReactContextBaseJa
   @ReactMethod fun addListener(@Suppress("UNUSED_PARAMETER") name: String) {}
   @ReactMethod fun removeListeners(@Suppress("UNUSED_PARAMETER") count: Double) {}
 
-  private fun emitPip(inPip: Boolean) {
+  private fun emit(name: String, what: WritableMap?) {
     try {
-      val m = Arguments.createMap()
-      m.putBoolean("inPip", inPip)
-      ctx.getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java).emit("AuroraPip", m)
+      ctx.getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java).emit(name, what)
     } catch (_: Throwable) {}
   }
 
@@ -588,7 +632,14 @@ class PhoneModule(private val ctx: ReactApplicationContext) : ReactContextBaseJa
     }
 
     fun onPipChanged(inPip: Boolean) {
-      current?.get()?.emitPip(inPip)
+      current?.get()?.emit("AuroraPip", Arguments.createMap().apply { putBoolean("inPip", inPip) })
     }
+
+    fun onAway() {
+      current?.get()?.emit("AuroraAway", null)
+    }
+
+    private const val TILT = 25 // degrees from upright, or from lying on its side, that still count as it
+    private const val STILL_MS = 350L
   }
 }

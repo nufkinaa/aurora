@@ -1,7 +1,6 @@
 // Getting a copy: which one fits best, and a few plain ones to choose from. Pure (the website's
 // js/title/get.js and versions.js). What is said while it is on its way: downloadsPage.ts.
 import type {Copy, MyDownload, Stream} from '../api';
-import {fmtBytes} from '../downloadsWords';
 import {isEarly, sourceBadge} from '../releaseWords';
 import type {At, Ep, Title} from './data';
 
@@ -55,7 +54,11 @@ const languages = (s: Stream) => {
   return l.length > 3 ? `${l.length} languages` : l.join(' and ');
 };
 const list = (words: (string | null | undefined | false)[]) => words.filter(Boolean).join(', ');
-export const sizeWords = (bytes?: number) => (bytes ? fmtBytes(bytes) : null);
+export const sizeWords = (bytes?: number) => {
+  if (!bytes) return null;
+  const gb = bytes / 1024 ** 3;
+  return gb >= 0.95 ? `${gb.toFixed(1)}\u00a0GB` : `${Math.round(bytes / 1024 ** 2)}\u00a0MB`;
+};
 /** Under one of the plain choices. */
 export const choiceWords = (s: Stream) => list([...(s.formats || []).slice(0, 2), languages(s)]);
 /** Under a file of the whole list (what tells two apart first: a line ends where the panel does). */

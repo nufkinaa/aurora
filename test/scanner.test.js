@@ -166,3 +166,14 @@ test("labels that don't collide are left exactly as they were", () => {
     ["Hebrew", "Hebrew 2", "English - SDH"],
   );
 });
+
+test("the show's own name in front of an episode's is not part of it", () => {
+  const name = scanner._internals.cleanEpisodeTitle;
+  assert.equal(name("Ted - Subways, Bicycles and Automobiles (1x4).mkv", "Ted"), "Subways, Bicycles and Automobiles");
+  assert.equal(name("The.Magicians.S01E02.The.Source.of.Magic.mkv", "The Magicians"), "The Source of Magic");
+  assert.equal(name("Silo (2023) S01E01 Freedom Day.mkv", "Silo"), "Freedom Day");
+  assert.equal(name("Silo S03E01.mkv", "Silo"), "", "a name of its own it has not");
+  assert.equal(name("House Arrest (2x03).mkv", "House"), "House Arrest", "a name that only begins like the show's stays");
+  assert.equal(name("S01E05 - Ted.mkv", "Ted"), "Ted");
+  assert.equal(name("Silo S03E01 (2).mkv", "Silo"), "", "a second copy's mark is no name");
+});

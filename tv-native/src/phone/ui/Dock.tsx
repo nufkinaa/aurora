@@ -8,6 +8,7 @@ import {StackActions} from '@react-navigation/native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import Svg, {Circle} from 'react-native-svg';
 import Face from './Face';
+import {useAboveDock} from './foot';
 import Icon, {IconName} from './Icon';
 import Tap from './Tap';
 import {useApp} from '../../AppContext';
@@ -37,7 +38,7 @@ const useDock = () => {
   return {width, flat, insets, h: (flat ? 50 : size.dock) + Math.max(insets.bottom, 8)};
 };
 /** The room a page leaves at its foot. */
-export const useDockSpace = () => useDock().h + 24;
+export const useDockSpace = () => useDock().h + 24 + useAboveDock();
 export const useDockHeight = () => useDock().h;
 
 export default function Dock({routes}: {/** the stack's screens, the tabs first */ routes: string[]}) {

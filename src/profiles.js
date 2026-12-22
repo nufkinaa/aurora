@@ -1927,11 +1927,12 @@ const setVersion = (profileId, key, itemId) => {
 // Hide the synthesized "up next" card for one show. clearProgress cannot do this:
 // the card's id is the NEXT episode's, while the progress row that spawns it lives
 // under the PREVIOUS one. Stored per (show, episode): watching past the dismissed
-// episode changes the candidate and un-hides it.
-const dismissUpNext = (profileId, showId, episodeId) => {
+// episode changes the candidate and un-hides it. `hidden` false: the way back.
+const dismissUpNext = (profileId, showId, episodeId, hidden = true) => {
   bumpSignals(profileId); // Continue Watching changes: the Home memo's stamp for this profile
   const state = stateFor(profileId);
-  state.upNextDismissed[String(showId)] = String(episodeId);
+  if (hidden) state.upNextDismissed[String(showId)] = String(episodeId);
+  else delete state.upNextDismissed[String(showId)];
   store.save();
 };
 

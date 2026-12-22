@@ -1,173 +1,142 @@
-// [household] "From people you know" — the Show all page on the
-// phone (the website's #/household, the TV's screens/Household.tsx):
-//
-//   For you   everything the household recommended to you, in the server's
-//             order, each with who it is from; a filter by person
-//   You sent  what you recommended, and what became of it for each person
-//
-// Opening the page counts everything as seen (the row's "2 new" goes).
-import React, {useCallback, useEffect, useState} from 'react';
-import {FlatList, Image, ScrollView, StyleSheet, Text, View, useWindowDimensions} from 'react-native';
-import {useIsFocused, useRoute, RouteProp} from '@react-navigation/native';
-import {api, artSrc, HeroItem, HouseholdSentCard} from '../../api';
+// "From people you know": what others told you to watch, with their faces and what they wrote; and what
+// you sent, with what came of it (../../useHousehold.ts).
+import React, {useCallback} from 'react';
+import {FlatList, StyleSheet, Text, View, useWindowDimensions} from 'react-native';
+import {RouteProp, useIsFocused, useRoute} from '@react-navigation/native';
+import type {HeroItem, HouseholdPerson, HouseholdSentCard} from '../../api';
 import {useApp} from '../../AppContext';
-import {openItem} from '../../openItem';
-import {track} from '../../usage';
-import {fromLine, filterOptions, sentLine, WORDS} from '../../householdRecs';
-import {householdChanged, noteShown, onHouseholdChanged} from '../../householdLive';
+import {fromLine, fromRight, iso, ltr, WORDS} from '../../householdRecs';
+import {canNavigate} from '../../navLock';
 import type {RootStackParamList} from '../../navigation';
+import {openItem} from '../../openItem';
+import {openPeek} from '../../overlay';
+import {became, TOLD_NOTHING, TOLD_WORDS, useHousehold} from '../../useHousehold';
 import {usePNav} from '../nav';
-import {PosterCard} from '../old/Cards';
-import {ChipButton} from '../old/Buttons';
-import PageHead, {BackBar, useSolidBar} from '../old/PageHead';
-import WordTabs from '../old/WordTabs';
-import Empty from '../ui/Empty';
-import {gridColumns} from '../ui/Grid';
+import Bone from '../ui/Bone';
+import Card from '../ui/Card';
 import {useDockSpace} from '../ui/Dock';
-import Tap from '../ui/Tap';
-import {colors, GUTTER, radius, RG_ROW} from '../old/theme';
+import Empty from '../ui/Empty';
+import Face from '../ui/Face';
+import Head from '../ui/Head';
+import Top, {useTop} from '../ui/Top';
+import Words from '../ui/Words';
+import {colors, radius, space, type} from '../theme';
 
-type Tab = 'forYou' | 'sent';
+const FACE = 38;
+const COLUMN = 300; // a card is never narrower
+const words = TOLD_WORDS.map(w => ({key: w.id, label: w.label}));
+type Entry = HeroItem | HouseholdSentCard;
 
 export default function Household() {
-  const bar = useSolidBar();
+  const nav = usePNav();
   const route = useRoute<RouteProp<RootStackParamList, 'Household'>>();
-  const navigation = usePNav();
   const {profileId} = useApp();
-  const isFocused = useIsFocused();
-  const bottom = useDockSpace();
-  const {width} = useWindowDimensions();
-  const cols = gridColumns(width);
-  const cardW = Math.floor((width - GUTTER * 2 - 10 * (cols - 1)) / cols);
-  const [tab, setTab] = useState<Tab>(route.params?.tab === 'sent' ? 'sent' : 'forYou');
-  const [from, setFrom] = useState('');
-  const [items, setItems] = useState<HeroItem[] | null>(null);
-  const [people, setPeople] = useState<{id: string; name: string}[]>([]);
-  const [sent, setSent] = useState<HouseholdSentCard[] | null>(null);
-  const [error, setError] = useState('');
-  const [reload, setReload] = useState(0);
+  const {page, setPage, list, failed, again, faces} = useHousehold(profileId, useIsFocused(), route.params?.tab);
+  const top = useTop();
+  const dock = useDockSpace();
+  const inner = useWindowDimensions().width - space.page * 2;
+  const cols = Math.max(1, Math.floor((inner + GAP) / (COLUMN + GAP)));
+  const width = Math.floor((inner - GAP * (cols - 1)) / cols);
+  const open = useCallback((i: HeroItem) => openItem(nav, i), [nav]);
+  const render = useCallback(({item}: {item: Entry}) => (page === 'got' ? <Got item={item} width={width} faces={faces} onPress={open} /> : <Sent item={item as HouseholdSentCard} width={width} onPress={open} />), [page, width, faces, open]);
 
-  useEffect(() => {
-    track('feat', {f: 'hhrec-all'});
-    api
-      .householdSeen(profileId)
-      .then(r => r && r.n && householdChanged())
-      .catch(() => {});
-  }, [profileId]);
-  useEffect(() => onHouseholdChanged(() => setReload(n => n + 1)), []);
-  useEffect(() => {
-    if (!isFocused) return;
-    let live = true;
-    setError('');
-    if (tab === 'forYou') {
-      api
-        .household(profileId, from || null)
-        .then(r => {
-          if (!live) return;
-          setItems(r.items || []);
-          setPeople(r.people || []);
-          noteShown(r.items as never);
-        })
-        .catch(() => live && setError('Could not load the recommendations.'));
-    } else {
-      api
-        .householdSent(profileId)
-        .then(r => live && setSent(r.items || []))
-        .catch(() => live && setError('Could not load what you sent.'));
-    }
-    return () => {
-      live = false;
-    };
-  }, [profileId, isFocused, tab, from, reload]);
-  const open = useCallback((it: HeroItem) => openItem(navigation, it), [navigation]);
-  const head = (
-    <View>
-      {/* the page's heading as on every page (it was a size of its own, 30); For you · You sent are
-          the page's two tabs - words, the one you are on lit; who it came from is a filter - chips */}
-      <PageHead title={WORDS.pageTitle} />
-      <View style={s.tabs}>
-        <WordTabs size={15.2} value={tab} onChange={setTab} tabs={[{key: 'forYou', label: WORDS.tabForYou}, {key: 'sent', label: WORDS.tabSent}]} />
-      </View>
-      {tab === 'forYou' && people.length ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}>
-          {filterOptions(people).map(o => (
-            <ChipButton key={o.id || 'all'} label={o.label} active={from === o.id} onPress={() => setFrom(o.id)} />
-          ))}
-        </ScrollView>
-      ) : null}
-      {error ? <Text style={s.empty}>{error}</Text> : null}
-    </View>
-  );
-  if (tab === 'sent') {
-    return (
-      <View style={s.root}>
-        <FlatList
-          onScroll={bar.onScroll}
-          scrollEventThrottle={32}
-          data={sent || []}
-          keyExtractor={(x, i) => `${x.hh.key}-${i}`}
-          ListHeaderComponent={head}
-          contentContainerStyle={{paddingBottom: bottom + 16}}
-          ListEmptyComponent={sent ? <Empty small text={WORDS.emptySent} /> : null}
-          renderItem={({item}) => {
-            const art = artSrc(item.cover || item.poster, 56).src;
-            return (
-              <Tap flat onPress={() => open(item)} style={s.sent} accessibilityRole="button" accessibilityLabel={item.title}>
-                <View style={s.thumb}>{art ? <Image source={art} style={StyleSheet.absoluteFill} resizeMode="cover" /> : null}</View>
-                <View style={{flex: 1}}>
-                  <Text style={s.sentTitle} numberOfLines={1}>
-                    {item.title}
-                    {item.year ? <Text style={s.year}>{`  ${item.year}`}</Text> : null}
-                  </Text>
-                  <Text style={s.sentWho} numberOfLines={3}>
-                    {sentLine(item.hh.to || [])}
-                  </Text>
-                </View>
-              </Tap>
-            );
-          }}
-        />
-        <BackBar solid={bar.solid} title={bar.solid ? WORDS.pageTitle : undefined} />
-      </View>
-    );
-  }
   return (
     <View style={s.root}>
       <FlatList
-        onScroll={bar.onScroll}
-        scrollEventThrottle={32}
-        key={`cols-${cols}`}
-        data={items || []}
+        key={`${page}${cols}`}
+        data={list || []}
         numColumns={cols}
-        keyExtractor={(x, i) => `${x.id || x.imdbId}-${i}`}
-        ListHeaderComponent={head}
-        columnWrapperStyle={{paddingHorizontal: GUTTER, gap: 10}}
-        contentContainerStyle={{paddingBottom: bottom + 16}}
-        ItemSeparatorComponent={() => <View style={{height: 14}} />}
-        ListEmptyComponent={items ? <Empty small text={WORDS.emptyForYou} /> : null}
-        renderItem={({item}) => (
-          <View style={{width: cardW}}>
-            <PosterCard item={item} width={cardW} onPress={open} />
-            <Text style={s.from} numberOfLines={2}>
-              {fromLine((item.hh?.from || []).map(f => f.name))}
-            </Text>
+        keyExtractor={(i, n) => i.hh?.key || `${n}`}
+        renderItem={render}
+        columnWrapperStyle={cols > 1 ? s.row : undefined}
+        contentContainerStyle={[s.list, {paddingBottom: dock}]}
+        onScroll={top.onScroll}
+        scrollEventThrottle={32}
+        showsVerticalScrollIndicator={false}
+        initialNumToRender={3}
+        windowSize={5}
+        ListHeaderComponent={
+          <View style={s.head}>
+            <Head title={WORDS.pageTitle}>
+              <Words words={words} value={page} onChange={setPage} uiId="household.tab" style={s.words} />
+            </Head>
           </View>
-        )}
+        }
+        ListEmptyComponent={
+          failed ? (
+            <Empty title="That did not come" text="The server didn't answer." action={{label: 'Try again', uiId: 'household.retry', onPress: again}} />
+          ) : list ? (
+            <Empty
+              title={TOLD_NOTHING[page].message}
+              text={TOLD_NOTHING[page].detail}
+              action={{label: 'Find something', uiId: 'mylist.browse', onPress: () => canNavigate(nav as never) && nav.push('Browse', {kind: 'movie'})}}
+            />
+          ) : (
+            <View style={s.waiting}>
+              {[0, 1, 2].map(i => (
+                <Bone key={i} w={width} h={(width * 9) / 16} r={radius.picture} />
+              ))}
+            </View>
+          )
+        }
       />
-      <BackBar solid={bar.solid} title={bar.solid ? WORDS.pageTitle : undefined} />
+      <Top bar={top} title={WORDS.pageTitle} />
     </View>
   );
 }
 
+type Props = {item: Entry; width: number; onPress: (i: HeroItem) => void};
+
+function Got({item, width, faces, onPress}: Props & {faces: Map<string, HouseholdPerson>}) {
+  const from = item.hh && 'from' in item.hh ? item.hh.from : [];
+  const notes = from.filter(f => f.note?.trim()).slice(0, 2);
+  return (
+    <View style={{width}}>
+      <Card item={{...item, hh: {...item.hh!, unseen: false}} as HeroItem} width={width} wide words={ltr(fromLine([...new Set(from.map(f => f.name))].map(iso)))} onPress={onPress} onMenu={openPeek} />
+      <View style={[s.faces, {top: (width * 9) / 16 - FACE - 11}]} pointerEvents="none">
+        {from.slice(0, 3).map((p, i) => (
+          <View key={p.id} style={[s.face, i > 0 && s.over]}>
+            <Face who={faces.get(p.id) || p} size={FACE} />
+          </View>
+        ))}
+      </View>
+      {notes.map(f => (
+        <Text key={f.id} style={[type.body, s.note, fromRight(f.note!) && s.right]}>
+          {f.note!.trim()}
+          {from.length > 1 ? <Text style={s.by}>{`  ${iso(f.name)}`}</Text> : null}
+        </Text>
+      ))}
+    </View>
+  );
+}
+
+// (what you sent is no recommendation to you: no "Not for me" in its menu)
+function Sent({item: {hh, ...item}, width, onPress}: Props & {item: HouseholdSentCard}) {
+  const [first, ...others] = [...hh.to.slice(0, 4).map(p => ltr(`${iso(p.name)} ${became(p)}`)), ...(hh.to.length > 4 ? [`and ${hh.to.length - 4} ${hh.to.length === 5 ? 'other' : 'others'}`] : [])];
+  return (
+    <View style={{width}}>
+      <Card item={item as HeroItem} width={width} wide words={first} onPress={onPress} onMenu={openPeek} />
+      {others.map((l, i) => (
+        <Text key={i} style={type.small}>
+          {l}
+        </Text>
+      ))}
+    </View>
+  );
+}
+
+const GAP = 24;
 const s = StyleSheet.create({
   root: {flex: 1},
-  tabs: {paddingHorizontal: GUTTER, marginBottom: 6},
-  chips: {paddingHorizontal: GUTTER, paddingTop: 2, paddingBottom: 12, gap: 8},
-  empty: {color: colors.textDim, fontSize: 15, padding: GUTTER},
-  from: {color: colors.textDim, fontSize: 12, marginTop: 6},
-  sent: {flexDirection: 'row', gap: 12, alignItems: 'center', marginHorizontal: GUTTER, marginBottom: 8, padding: 10, borderRadius: radius.l, backgroundColor: colors.glass, ...RG_ROW},
-  thumb: {width: 52, height: 78, borderRadius: 8, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.06)'},
-  sentTitle: {color: colors.text, fontSize: 15, fontWeight: '800'},
-  year: {color: colors.textDim, fontWeight: '600'},
-  sentWho: {color: colors.textDim, fontSize: 13, marginTop: 4, lineHeight: 18},
+  list: {paddingHorizontal: space.page, gap: GAP},
+  row: {gap: GAP},
+  head: {marginHorizontal: -space.page, marginBottom: 4 - GAP},
+  words: {marginHorizontal: -space.page, marginTop: 6, marginBottom: -6},
+  waiting: {gap: GAP},
+  faces: {position: 'absolute', left: 11, flexDirection: 'row'},
+  face: {borderRadius: FACE / 3.6 + 2, borderWidth: 2, borderColor: colors.bg, backgroundColor: colors.bg, margin: -2},
+  over: {marginLeft: -11},
+  note: {marginTop: 6},
+  right: {textAlign: 'right'},
+  by: {color: colors.textFaint},
 });

@@ -114,6 +114,9 @@ export const airedOf = (s: SeasonOf): Ep[] => {
   const air = airOf(s);
   return s.episodes.filter((_, i) => air[i] === 'aired');
 };
+/** Every episode up to this one (the specials are no part of the way there). */
+export const upTo = (t: Title, ep: Ep): Ep[] =>
+  t.seasons.filter(s => s.number > 0 && s.number <= ep.season).flatMap(s => airedOf(s).filter(e => s.number < ep.season || e.episode <= ep.episode));
 /** The file Play uses for a film, or for an episode. */
 export const fileOf = (t: Title, ep: Ep | null): {id: string; duration?: number} | null => (t.isShow ? ep && ep.local : t.lib);
 
@@ -127,6 +130,7 @@ export function progressOf(t: Title, s: ProfileState | null, ep: Ep | null): Pro
   if (!own || !other) return own || other || null;
   return (other.updatedAt || 0) > (own.updatedAt || 0) ? other : own;
 }
+const isBegun = (p?: Progress | null) => !!p && !p.finished && p.position > 10 && p.duration > 0;
 export const isWatched = (t: Title, s: ProfileState | null, ep: Ep | null) => !!progressOf(t, s, ep)?.finished;
 
 export type Place = {
@@ -180,7 +184,7 @@ export function placeIn(t: Title, s: ProfileState | null, want: At | null = null
     }
   } else done = isWatched(t, s, null);
   const p = done || (t.isShow && !ep) ? null : progressOf(t, s, ep);
-  const resume = !!p && !p.finished && p.position > 10 && p.duration > 0;
+  const resume = isBegun(p);
   return {
     ep,
     done,
@@ -212,11 +216,13 @@ export const LIKED: {stars: number; label: string; said: string}[] = [
 // (stars were given one by one before: any number of them reads as one of the three)
 export const likedOf = (stars = 0) => (stars >= 5 ? LIKED[0] : stars >= 3 ? LIKED[1] : stars > 0 ? LIKED[2] : null);
 
-/** The one button. */
-export const playWord = (t: Title, place: Place, asked: boolean): string => {
+/** The one button, until the page knows: the card it came from may say that it was begun. */
+export const firstWord = (card: HeroItem) => (isBegun(card.progress) ? 'Resume' : 'Play');
+/** The one button. `left`: with the time still to go (a phone says that among the facts). */
+export const playWord = (t: Title, place: Place, asked: boolean, left = true): string => {
   if (place.done) return 'Watch again';
   const which = place.ep && (place.begun || asked) ? ` ${epCode(place.ep)}` : '';
-  return place.resume ? `Resume${which}, ${lengthWords(place.minutes * 60)} left` : `Play${which}`;
+  return place.resume ? `Resume${which}${left ? `, ${lengthWords(place.minutes * 60)} left` : ''}` : `Play${which}`;
 };
 export const factsOf = (t: Title): string[] => {
   const seasons = t.seasons.filter(s => s.number > 0).length;
@@ -224,7 +230,19 @@ export const factsOf = (t: Title): string[] => {
   return [t.year ? String(t.year) : null, long, ...t.genres.slice(0, 2)].filter(Boolean) as string[];
 };
 
-export type EpCard = {ep: Ep; title: string; sub: string; share: number | null; seen: boolean};
+export type EpCard = {
+  ep: Ep;
+  title: string;
+  sub: string;
+  share: number | null;
+  seen: boolean;
+  /** Not out yet. */
+  waits: boolean;
+  /** Out, and not here while others are. */
+  away: boolean;
+  /** On its way. */
+  coming: boolean;
+};
 /** The cards of a season. `coming`: a download on its way; `canGet`: what is not here can be fetched. */
 export function epCards(t: Title, s: ProfileState | null, season: SeasonOf, coming: (ep: Ep) => {words: string; share: number} | null, canGet: boolean): EpCard[] {
   const air = airOf(season);
@@ -233,14 +251,19 @@ export function epCards(t: Title, s: ProfileState | null, season: SeasonOf, comi
     const p = progressOf(t, s, ep);
     const going = !!p && !p.finished && p.position > 10 && p.duration > 0;
     const job = coming(ep);
+    const waits = !job && air[i] !== 'aired';
+    const away = !job && !waits && !ep.local && (some || !canGet);
     const sub =
       job?.words ||
       (air[i] === 'upcoming' ? fmtAirDate(ep.released) : air[i] === 'tba' ? 'No date yet' : null) ||
       (p?.finished ? 'Watched' : going ? `${lengthWords(p!.duration - p!.position)} left` : null) ||
-      (!ep.local && (some || !canGet) ? 'Not here yet' : ep.local?.duration ? lengthWords(ep.local.duration) : '');
-    return {ep, title: epName(ep), sub, share: job ? job.share : going ? p!.position / p!.duration : null, seen: !!p?.finished};
+      (away ? 'Not here yet' : ep.local?.duration ? lengthWords(ep.local.duration) : t.runtime ? lengthWords(runtimeToSeconds(t.runtime) || 0) : '');
+    return {ep, title: epName(ep), sub, share: job ? job.share : going ? p!.position / p!.duration : null, seen: !!p?.finished, waits, away, coming: !!job};
   });
 }
+/** "Episodes 1 to 3, watched": what the fold holds. */
+export const foldWords = (t: Title, s: ProfileState | null, season: SeasonOf, n: number): string =>
+  `Episodes ${season.episodes[0].episode} to ${season.episodes[n - 1].episode}${season.episodes.slice(0, n).every(e => isWatched(t, s, e)) ? ', watched' : ''}`;
 /** Where a season opens: at the episode Play stands for, else at the first one not seen. What comes before
  *  it, when that is two or more, is one card. */
 export function foldAt(t: Title, s: ProfileState | null, season: SeasonOf, place: Place): number {

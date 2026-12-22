@@ -56,8 +56,9 @@ const langWords = (s) => {
   return l.length > 3 ? `${l.length} languages` : l.length ? l.join(" and ") : null;
 };
 
-// onChange(): the page draws itself again. onGet(job): something is on its way.
-export const openVersions = (t, ep, { onChange, onGet, all = false }) => {
+// onChange(): the page draws itself again. onGet(job): something is on its way. onPick(ep):
+// they came from the film for another one, so it goes on in the one they press.
+export const openVersions = (t, ep, { onChange, onGet, onPick, all = false }) => {
   const name = nameOf(t, ep);
   let page = all ? "all" : "main";
   let found = null;
@@ -86,7 +87,7 @@ export const openVersions = (t, ep, { onChange, onGet, all = false }) => {
       if (c.id === usedId()) return;
       const row = e.currentTarget;
       row.classList.add("busy");
-      try { await choose(t, ep, c.id); onChange(); if (open()) main(); land(d.body.querySelector("[aria-checked=true]")); } catch { row.classList.remove("busy"); toast("That didn't work. Try again."); }
+      try { await choose(t, ep, c.id); onChange(); if (onPick && open()) { d.close("picked"); return onPick(cur()); } if (open()) main(); land(d.body.querySelector("[aria-checked=true]")); } catch { row.classList.remove("busy"); toast("That didn't work. Try again."); }
     } }, el("span", {}, el("b", {}, tierOf(c)), el("small", { dir: "auto" }, wordsOf(c) || c.fileName || "")), el("span", { class: "version-tick", "aria-hidden": "true", html: on ? icons.check : "" }));
   };
   const getRow = ({ s, label }) => el("button", { type: "button", class: "line version focusable", "data-ui": "detail.source.download", onclick: (e) => get(s, e.currentTarget) },

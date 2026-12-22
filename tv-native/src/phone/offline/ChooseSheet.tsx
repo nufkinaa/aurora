@@ -1,24 +1,23 @@
-// "Choose episodes" on the phone — the website's sheet (public/js/offlineChoose.js), drawn
-// natively, the same words (rules: chooseRules.ts). A show's episodes, a season at a time:
-// a tick box each, its number, name, length and the size it will take; saved ones wear the
-// mint mark and can't be ticked; ones on their way show their percent; ones the server does not
-// have yet say "saves here when it arrives" (a wish). The next unwatched ones come ticked.
-// Select all / Clear, the size once for all, the running total and the room, one Save.
+// "Download episodes": a season at a time, a line an episode, the next three ticked, one button. The ones on
+// the server come now, one after another; the others when they are ready.
 import React, {useEffect, useMemo, useState} from 'react';
-import {NativeModules, StyleSheet, Text, View} from 'react-native';
-import Sheet, {SheetButtons} from '../old/Sheet';
-import Tap from '../ui/Tap';
-import WordTabs from '../old/WordTabs';
-import {ChipButton, GlassButton, PrimaryButton} from '../old/Buttons';
-import {colors, CTL, GUTTER, radius, RG_LINES, edgeAll} from '../old/theme';
-import {api} from '../../api';
+import {FlatList, StyleSheet, Text, View} from 'react-native';
+import {closeOverlay, openPanel} from '../../overlay';
 import {showToast} from '../../toast';
-import Mark, {AMBER, INK, MINT, RED} from './Mark';
-import {fmtSize} from './rules';
-import {CHOOSE_SIZES, ChooseEp, ChooseRow, firstSize, preTicked, rowWhat, saveWords, sizeAt, standing, tickable, totalLine, typicalSecs} from './chooseRules';
-import {offlinePrefs, saveOffline, useOffline} from './store';
+import Btn from '../ui/Btn';
+import Icon from '../ui/Icon';
+import Sheet, {useCloseSheet} from '../ui/Sheet';
+import Tap from '../ui/Tap';
+import Words from '../ui/Words';
+import {colors, radius, space, type} from '../theme';
+import {choose} from './choose';
+import {bytesAt, ChooseEp, ChooseRow, preTicked, standing, tickable, underName, usualSecs} from './chooseRules';
+import {batchOf} from './news';
+import {fmtSize, markOf, markWords, OfflineQuality} from './rules';
+import {freeSpace, offlinePrefs, saveSeveral, useOffline} from './store';
+import {sizeFor} from './wishAsk';
 import {addWish, useWishes} from './wishes';
-import {wishFor} from './wishRules';
+import {wishFor, wishOn} from './wishRules';
 
 type ChooseShow = {
   title: string;
@@ -26,248 +25,143 @@ type ChooseShow = {
   imdbId?: string | null;
   poster?: string | null;
   seasons: {number: number; episodes: ChooseEp[]}[];
-  /** the next episode to watch: its season opens, it is ticked first */
+  /** the next one to watch */
   from?: {season: number; episode: number} | null;
-  /** an episode finished already (not ticked by default) */
   finished?: (libId: string) => boolean;
 };
-
-let current: ChooseShow | null = null;
-let lastSize: string | null = null;
-const subs = new Set<() => void>();
-const emit = () => {
-  for (const fn of [...subs]) fn();
-};
-/** Open the sheet for a show. */
 export const openChooser = (show: ChooseShow) => {
-  current = show;
-  emit();
+  if (show.seasons.some(s => s.number > 0 && s.episodes.length)) openPanel(<Choose show={show} />);
+  else showToast('No episodes yet');
 };
-const close = () => {
-  current = null;
-  emit();
-};
-const N = (NativeModules as {AuroraOffline?: {space(): Promise<{free: number}>}}).AuroraOffline;
 
-// What Save does: the ones on the server saved one after another at the size chosen (each
-// fetched first: its subtitles, its running time); the others become wishes at that size.
-async function run(show: ChooseShow, picked: ChooseRow[], quality: string) {
-  const later = picked.filter(r => r.st === 'later');
-  const now = picked.filter(r => r.st === 'ready' && r.libId);
-  const of = ` of “${show.title}”`;
-  let wished = 0;
-  for (const r of later) {
-    if (!show.imdbId) break;
-    try {
-      await addWish({type: 'show', imdbId: show.imdbId, season: r.season, episode: r.episode, title: r.title, showTitle: show.title, poster: show.poster || null}, quality);
-      wished++;
-    } catch {}
-  }
-  if (wished) showToast(`${wished} episode${wished === 1 ? '' : 's'}${of} will be saved to this device when ${wished === 1 ? 'it arrives' : 'they arrive'}`, '📱');
-  if (!now.length) return;
-  showToast(`Saving ${now.length} episode${now.length === 1 ? '' : 's'}${of} to this device`, '📱');
-  for (const r of now) {
-    try {
-      const it = await api.item(r.libId!);
-      await saveOffline(
-        {
-          id: it.id,
-          title: it.title || r.title,
-          showId: show.showId || it.showId || null,
-          showTitle: show.title,
-          season: r.season,
-          episode: r.episode,
-          year: it.year ?? null,
-          cover: show.poster || it.cover || it.poster || null,
-          duration: it.duration || r.duration,
-          subtitles: (it.subtitles || []).filter(t => !!t.url).map(t => ({label: t.label, lang: t.lang, url: t.url as string})),
-          originalLanguage: it.originalLanguage || null,
-        },
-        async () => null,
-        {quality, quiet: true},
-      );
-    } catch {}
+async function run(show: ChooseShow, picked: ChooseRow[]) {
+  const later = picked.filter(r => r.st === 'later' && show.imdbId).map(r => ({type: 'show' as const, imdbId: show.imdbId!, season: r.season, episode: r.episode, title: r.title, showTitle: show.title, poster: show.poster}));
+  const wish = async (size: OfflineQuality) => {
+    for (const t of later) await addWish(t, size).catch(() => null);
+  };
+  const now = picked.filter(r => r.st === 'ready').map(r => ({id: r.libId!, title: r.title, showId: show.showId, showTitle: show.title, season: r.season, episode: r.episode, cover: show.poster, duration: r.duration}));
+  try {
+    if (now.length) return batchOf((await saveSeveral(now, choose, wish)) || [], 'episode', ` of ${show.title}`);
+    const size = later.length ? await sizeFor(later[0], later.length) : null;
+    if (!size) return;
+    await wish(size);
+    showToast(later.length === 1 ? "It downloads by itself when it's ready" : "They download by themselves when they're ready");
+  } catch {
+    showToast("That didn't work. Try again.");
   }
 }
 
-export default function ChooseSheet() {
-  const [, setN] = useState(0);
-  useEffect(() => {
-    const fn = () => setN(n => n + 1);
-    subs.add(fn);
-    return () => {
-      subs.delete(fn);
-    };
-  }, []);
-  const show = current;
+function Choose({show}: {show: ChooseShow}) {
   const copies = useOffline();
   const wishes = useWishes();
-  const [season, setSeason] = useState(0);
-  const [ticked, setTicked] = useState<Set<string>>(new Set());
-  const [quality, setQuality] = useState('720');
-  const [free, setFree] = useState(0);
-
-  const seasons = useMemo(() => (show?.seasons || []).filter(s => s.number > 0 && s.episodes.length), [show]);
-  const typical = useMemo(() => typicalSecs(seasons.flatMap(s => s.episodes)), [seasons]);
-  const rows: ChooseRow[] = useMemo(
+  const seasons = useMemo(() => show.seasons.filter(s => s.number > 0 && s.episodes.length), [show]);
+  const usual = useMemo(() => usualSecs(seasons.flatMap(s => s.episodes)), [seasons]);
+  const rows = useMemo(
     () =>
       seasons.flatMap(s =>
-        s.episodes.map(e => {
+        s.episodes.map((e): ChooseRow => {
           const c = e.libId ? copies.find(x => x.id === e.libId) : null;
-          const w = !e.libId && show?.imdbId ? wishFor(wishes, {type: 'show', imdbId: show.imdbId, season: e.season, episode: e.episode}) : null;
-          const job = !!c && c.state !== 'done' && c.state !== 'failed';
+          const w = !e.libId && show.imdbId ? wishFor(wishes, {type: 'show', imdbId: show.imdbId, season: e.season, episode: e.episode}) : null;
           return {
             ...e,
             key: `${e.season}x${e.episode}`,
-            st: standing({here: c?.state === 'done', job, wish: !!w && w.state !== 'failed', onServer: !!e.libId}),
-            pct: c?.pct || 0,
-            paused: c?.state === 'paused',
+            st: standing({here: c?.state === 'done', job: !!c && c.state !== 'done' && c.state !== 'failed', wish: wishOn(w), onServer: !!e.libId}),
+            word: c ? markWords(markOf(c), c.pct) : undefined,
+            seen: !!e.libId && !!show.finished?.(e.libId),
           };
         }),
       ),
     [seasons, copies, wishes, show],
   );
-  // a new show: its season, its ticks, the size to start on, the room
+  const [first] = useState(() => preTicked(rows, show.from));
+  const [season, setSeason] = useState(first.season);
+  const [ticked, setTicked] = useState(new Set(first.keys));
+  const [free, setFree] = useState(0);
   useEffect(() => {
-    if (!show) return;
-    const first = show.from ? rows.find(r => r.season === show.from!.season && r.episode === show.from!.episode) : null;
-    const fin = (r: ChooseRow) => !!(r.libId && show.finished && show.finished(r.libId));
-    const s0 = first ? first.season : (rows.find(r => tickable(r.st) && !fin(r)) || rows[0])?.season || seasons[0]?.number || 1;
-    setSeason(s0);
-    setTicked(new Set(preTicked(rows, {from: first || rows.find(r => r.season === s0) || null, finished: fin})));
-    setQuality(firstSize(offlinePrefs().quality, lastSize));
-    N?.space()
-      .then(sp => setFree(sp.free || 0))
-      .catch(() => {});
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [show]);
+    freeSpace().then(setFree);
+  }, []);
 
-  if (!show) return <Sheet visible={false} onClose={close} />;
-  const inSeason = rows.filter(r => r.season === season);
-  const picked = rows.filter(r => ticked.has(r.key) && tickable(r.st));
-  const bytes = picked.reduce((n, r) => n + sizeAt(r, quality, typical).bytes, 0);
-  const toggle = (k: string) =>
-    setTicked(t => {
-      const n = new Set(t);
-      if (n.has(k)) n.delete(k);
-      else n.add(k);
-      return n;
+  const mine = rows.filter(r => r.season === season);
+  const open = mine.filter(tickable);
+  const allOn = open.every(r => ticked.has(r.key));
+  const flip = (list: ChooseRow[], on: boolean) =>
+    setTicked(was => {
+      const next = new Set(was);
+      for (const r of list) if (on) next.add(r.key);
+      else next.delete(r.key);
+      return next;
     });
+  const picked = rows.filter(r => ticked.has(r.key) && tickable(r));
+  const known = offlinePrefs().quality;
+  const bytes = picked.reduce((n, r) => n + bytesAt(r, known === 'ask' ? '720' : known, usual), 0);
+  const full = free > 0 && bytes > free;
   return (
-    <Sheet
-      visible
-      onClose={close}
-      title="Save episodes"
-      sub={`“${show.title}” — tick the ones to save on this device. They play with no connection.`}
-      // the foot stays in view while the episodes scroll: what is picked, the room, and the buttons
-      // (the one main action is the white pill, as on every sheet; the mint stays what it means -
-      // saved, or about to be: the ticks)
-      footer={
-        <>
-          <Text style={s.total} accessibilityLiveRegion="polite">
-            {totalLine(picked, quality, typical)}
-          </Text>
-          {free ? <Text style={[s.room, bytes > free && {color: RED}]}>{`Room on this device: ≈ ${fmtSize(free)}${bytes > free ? ' — not enough for all of these' : ''}`}</Text> : null}
-          <SheetButtons style={{marginTop: 12}}>
-            <PrimaryButton
-              uiId="offline.choose.save"
-              label={saveWords(picked.length)}
-              disabled={!picked.length}
-              onPress={() => {
-                lastSize = quality;
-                const sh = show;
-                close();
-                run(sh, picked, quality);
-              }}
-            />
-            <GlassButton uiId="offline.choose.cancel" label="Not now" onPress={close} />
-          </SheetButtons>
-        </>
-      }>
-      {seasons.length > 1 ? (
-        // (a season is a TAB - where you are in the list - so it is a word with the lit mark, as on the
-        // show's own page; how many are ticked in it stays in the mint)
-        <WordTabs
-          uiId="offline.choose.season"
-          scroll
-          value={season}
-          onChange={setSeason}
-          style={s.seasons}
-          tabs={seasons.map(se => {
-            const n = rows.filter(r => r.season === se.number && ticked.has(r.key)).length;
-            return {key: se.number, label: `Season ${se.number}`, note: n ? ` · ${n}` : undefined, noteColor: MINT, a11yLabel: `Season ${se.number}${n ? `, ${n} ticked` : ''}`};
-          })}
-        />
-      ) : (
-        <Text style={s.only}>{`Season ${season}`}</Text>
-      )}
-      <View style={s.tools}>
-        <GlassButton uiId="offline.choose.all" size="S" label="Select all" onPress={() => setTicked(t => new Set([...t, ...inSeason.filter(r => tickable(r.st)).map(r => r.key)]))} />
-        <GlassButton uiId="offline.choose.clear" size="S" label="Clear" onPress={() => setTicked(t => new Set([...t].filter(k => !inSeason.some(r => r.key === k))))} />
+    <Sheet title="Download episodes" sub={show.title} scroll={false} onClose={closeOverlay} footer={<Foot n={picked.length} note={bytes ? `About ${fmtSize(bytes)}${full ? `. There is room for ${fmtSize(free)}.` : ''}` : ''} full={full} go={() => run(show, picked)} />}>
+      <View style={s.top}>
+        <Words uiId="offline.choose.season" words={seasons.map(x => ({key: x.number, label: `Season ${x.number}`}))} value={season} onChange={setSeason} style={s.words} />
+        {open.length > 1 ? <Btn small quiet uiId="offline.choose.all" label={allOn ? 'Take off all' : `All ${open.length}`} onPress={() => flip(open, !allOn)} style={s.all} /> : null}
       </View>
-      {inSeason.map(r => {
-        const can = tickable(r.st);
-        const on = can && ticked.has(r.key);
-        const sz = sizeAt(r, quality, typical);
-        const what = rowWhat(r);
-        const len = r.duration ? `${Math.max(1, Math.round(r.duration / 60))} min` : null;
-        const meta = [len, can && sz.bytes ? `${sz.estimated ? '≈ ' : ''}${fmtSize(sz.bytes)}` : null].filter(Boolean).join(' · ');
-        const body = (
-          <>
-            {can ? (
-              <View style={[s.box, on && s.boxOn]}>{on ? <Text style={s.boxTick}>✓</Text> : null}</View>
-            ) : (
-              <View style={s.boxSlot}>
-                <Mark state={r.st === 'saved' ? 'saved' : r.st === 'wished' ? 'waiting' : r.paused ? 'paused' : 'saving'} pct={r.pct} size={20} />
-              </View>
-            )}
-            <View style={{flex: 1}}>
-              <Text style={s.name} numberOfLines={1}>
-                <Text style={s.num}>{`E${r.episode} `}</Text>
-                {r.title}
-              </Text>
-              {meta ? <Text style={s.meta}>{meta}</Text> : null}
-              {what ? <Text style={[s.what, {color: r.st === 'saved' || r.st === 'saving' ? MINT : AMBER}]}>{what}</Text> : null}
-            </View>
-          </>
-        );
-        return can ? (
-          <Tap key={r.key} uiId="offline.choose.pick" flat onPress={() => toggle(r.key)} style={[s.row, on && s.rowOn]} accessibilityRole="checkbox" accessibilityState={{checked: on}} accessibilityLabel={`Episode ${r.episode}, ${r.title}${what ? `, ${what}` : ''}`}>
-            {body}
-          </Tap>
-        ) : (
-          <View key={r.key} style={[s.row, {opacity: 0.86}]} accessibilityLabel={`Episode ${r.episode}, ${r.title}, ${what}`}>
-            {body}
-          </View>
-        );
-      })}
-      <Text style={s.label}>Size</Text>
-      <View style={s.chips} accessibilityRole="radiogroup">
-        {CHOOSE_SIZES.map(z => {
-          const on = z.quality === quality;
-          return <ChipButton key={z.quality} uiId="offline.choose.size" role="radio" label={z.label} active={on} onPress={() => setQuality(z.quality)} />;
-        })}
-      </View>
+      <FlatList
+        key={season}
+        data={mine}
+        extraData={ticked}
+        keyExtractor={r => r.key}
+        renderItem={({item: r}) => <Episode r={r} on={ticked.has(r.key)} onPress={() => flip([r], !ticked.has(r.key))} />}
+        initialNumToRender={12}
+        nestedScrollEnabled
+        overScrollMode="never"
+        showsVerticalScrollIndicator={false}
+        style={s.list}
+      />
     </Sheet>
   );
 }
 
+function Foot({n, note, full, go}: {n: number; note: string; full: boolean; go: () => void}) {
+  const close = useCloseSheet();
+  return (
+    <View style={s.foot}>
+      <Text style={[type.small, s.note, full && s.bad]} accessibilityLiveRegion="polite">
+        {note || ' '}
+      </Text>
+      <Btn primary uiId="offline.choose.save" label={n ? `Download ${n}` : 'Download'} disabled={!n} onPress={() => close(go)} />
+    </View>
+  );
+}
+
+function Episode({r, on, onPress}: {r: ChooseRow; on: boolean; onPress: () => void}) {
+  const can = tickable(r);
+  const under = underName(r);
+  return (
+    <Tap flat uiId="offline.choose.pick" hitSlop={0} disabled={!can} onPress={onPress} accessibilityRole={can ? 'checkbox' : undefined} accessibilityState={can ? {checked: on} : undefined} accessibilityLabel={`Episode ${r.episode}, ${r.title}, ${under}`} style={s.line}>
+      <View style={s.about}>
+        <Text style={[type.name, !can && s.still]} numberOfLines={2}>{`${r.episode}. ${r.title}`}</Text>
+        {under ? <Text style={type.small}>{under}</Text> : null}
+      </View>
+      {can ? (
+        <View style={[s.tick, on && s.ticked]}>{on ? <Icon name="check" size={18} color={colors.onPrimary} /> : null}</View>
+      ) : (
+        <View style={s.mark}>
+          <Icon name={r.st === 'saved' ? 'check' : 'downloadDevice'} size={20} color={r.st === 'saved' ? colors.good : colors.textFaint} />
+        </View>
+      )}
+    </Tap>
+  );
+}
+
+const TICK = 26;
 const s = StyleSheet.create({
-  chips: {flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: GUTTER, marginTop: 4, marginBottom: 6},
-  seasons: {flexGrow: 0, marginBottom: 2},
-  only: {color: colors.textDim, fontSize: 14.4, fontWeight: '800', paddingHorizontal: GUTTER + 4, marginBottom: 4},
-  tools: {flexDirection: 'row', gap: 8, paddingHorizontal: GUTTER, marginBottom: 8},
-  row: {flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, marginHorizontal: GUTTER, marginBottom: 6, paddingHorizontal: 12, paddingVertical: 9, borderRadius: radius.l, backgroundColor: CTL.on, ...RG_LINES},
-  rowOn: {backgroundColor: 'rgba(110,231,183,0.1)', ...edgeAll('rgba(110,231,183,0.6)'), borderWidth: 1.5},
-  box: {width: 22, height: 22, borderRadius: 7, borderWidth: 1.6, borderColor: 'rgba(255,255,255,0.5)', alignItems: 'center', justifyContent: 'center'},
-  boxOn: {backgroundColor: MINT, borderColor: MINT},
-  boxTick: {color: INK, fontSize: 13, fontWeight: '900', lineHeight: 16},
-  boxSlot: {width: 22, alignItems: 'center'},
-  name: {color: colors.text, fontSize: 15, fontWeight: '700'},
-  num: {color: colors.textDim, fontWeight: '800'},
-  meta: {color: colors.textFaint, fontSize: 12.8, marginTop: 2},
-  what: {fontSize: 12.8, fontWeight: '700', marginTop: 2},
-  label: {color: colors.text, fontSize: 14.4, fontWeight: '800', paddingHorizontal: GUTTER + 4, marginTop: 10, marginBottom: 6},
-  total: {color: colors.text, fontSize: 15, fontWeight: '800', marginTop: 10},
-  room: {color: colors.textDim, fontSize: 13.5, marginTop: 4},
+  top: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12},
+  words: {flexShrink: 1, marginLeft: -space.page},
+  all: {marginRight: -12},
+  list: {flexGrow: 0, flexShrink: 1, marginHorizontal: -8},
+  line: {minHeight: 60, paddingVertical: 8, paddingHorizontal: 8, flexDirection: 'row', alignItems: 'center', gap: 16, borderRadius: radius.button, overflow: 'hidden'},
+  about: {flex: 1, minWidth: 0},
+  still: {color: colors.textFaint},
+  tick: {width: TICK, height: TICK, borderRadius: 9, borderWidth: 2, borderColor: colors.textFaint, alignItems: 'center', justifyContent: 'center'},
+  ticked: {backgroundColor: colors.primary, borderColor: colors.primary},
+  mark: {width: TICK, alignItems: 'center'},
+  foot: {gap: 10},
+  note: {textAlign: 'center'},
+  bad: {color: colors.bad},
 });

@@ -23,7 +23,7 @@ import {
   spaceLine,
   verifyFailure,
 } from '../../src/phone/update/rules';
-import {askerName, nextRating} from '../../src/phone/words';
+import {askerName} from '../../src/phone/words';
 
 const fs = require('fs');
 const path = require('path');
@@ -192,13 +192,5 @@ describe('the self-update decides', () => {
     expect(justUpdated('1.0.1', '1.0.1')).toBe(false);
     expect(justUpdated(null, '1.0.1')).toBe(false); // a first install: nothing to say
     expect(justUpdated('1.0.2', '1.0.1')).toBe(false);
-  });
-});
-
-describe('small pieces', () => {
-  test('stars: the lit one again clears it', () => {
-    expect(nextRating(0, 4)).toBe(4);
-    expect(nextRating(4, 4)).toBe(0);
-    expect(nextRating(4, 2)).toBe(2);
   });
 });

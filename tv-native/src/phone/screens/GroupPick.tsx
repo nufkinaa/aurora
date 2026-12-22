@@ -27,7 +27,7 @@ export default function GroupPick({navigation, route}: NativeStackScreenProps<Ph
       const to = routeFor(playTarget(card), card);
       if (!to || !navigation.isFocused()) return;
       if (to.screen === 'Player') navigation.replace('Player', to.params);
-      else navigation.replace('Detail', {item: to.params.item as never, play: true, save: true});
+      else navigation.replace('Detail', {item: to.params.item as never, save: true});
     },
     [navigation],
   );

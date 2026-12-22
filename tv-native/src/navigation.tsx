@@ -107,25 +107,10 @@ export type RootStackParamList = {
   Watched: undefined;
   // A show with `season` and `episode` opens at that episode. `save`: Play was pressed on a list, for that
   // episode or for the film; the page carries it out. `versions`: "Other versions" was, in the player: the
-  // page opens on them. `play` (the phone): it presses its own Play once.
-  Detail: {item: HeroItem; play?: boolean; save?: boolean; versions?: boolean};
+  // page opens on them.
+  Detail: {item: HeroItem; save?: boolean; versions?: boolean};
   // [franchise] a franchise's titles in order (Watch in order)
   Franchise: {id: string; name?: string};
-  // (the phone's alone)
-  Sources: {
-    type: 'movie' | 'series';
-    imdbId: string;
-    title: string;
-    year?: number | null;
-    season?: number | null;
-    episode?: number | null;
-    // The title's runtime, so the play item can give the player a real total
-    // length for a file that is still downloading.
-    runtime?: string | number | null;
-    // The poster, carried only so a torrent play-item can save a Continue
-    // Watching card that isn't blank (see TorrentPlayItem's card metadata).
-    poster?: string | null;
-  };
   // `stream` is set for torrent playback (playBest.ts streamPlayItem); library
   // items pass only id + title and the player fetches /api/item.
   // `restart` is the site's `?restart=1`: play from 0 and ignore the saved

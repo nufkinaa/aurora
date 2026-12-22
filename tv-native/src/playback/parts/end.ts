@@ -1,6 +1,6 @@
 // The end of a film, or of a show with nothing after it: "How was it?" in three words, who would like
 // it, and what to watch next: the next film of its series, or three like it. Over the credits first; the
-// whole screen when the picture has ended. (The phone keeps its one card, the next film.)
+// whole screen when the picture has ended.
 import {api, FranchiseNext, HouseholdPerson, How} from '../../api';
 import {entryItem, franchiseEndStep, isImdbId, planFranchiseEnd, readFranchiseNext} from '../../franchiseRules';
 import {sendTitle, titleKey} from '../../householdRecs';
@@ -57,20 +57,15 @@ export const addEnd = (p: Session) => {
   const offerSeries = () => {
     const how = plan();
     if (!next || !how) return;
-    // (over the credits it waits to be asked; the phone's card counts there, as it always has)
-    p.set({series: {next, plan: how, countdown: PHONE || p.s.ended ? how.countdown : null}, ...(PHONE ? {controls: true} : null)});
+    // (over the credits it waits to be asked)
+    p.set({series: {next, plan: how, countdown: p.s.ended ? how.countdown : null}});
     if (p.s.series?.countdown != null) p.count();
   };
   const begin = async () => {
     began = true;
-    if (PHONE) {
-      await ask();
-      if (!p.gone && began) offerSeries();
-      return;
-    }
     const [, may] = await Promise.all([ask(), unrated()]);
     if (p.gone || !began || p.s.ended) return;
-    if (may && !answered) p.set({how: 'ask', controls: false, panel: null, skip: null});
+    if (may && !answered) p.set({how: 'ask', skip: null, ...(PHONE ? null : {controls: false, panel: null})});
     else offerSeries();
   };
 
@@ -144,18 +139,16 @@ export const addEnd = (p: Session) => {
   p.filmOver = async () => {
     p.over = true;
     if (sleepsAfter(p)) return p.leave();
-    if (p.s.upNext || (PHONE && p.s.series)) {
-      const counts = (p.s.upNext || p.s.series)!.countdown != null;
-      if (!counts) return p.set({paused: true}); // it waits to be answered
-      return p.s.upNext ? p.goNext(p.s.upNext.next, true) : p.goSeries(true);
+    if (p.s.upNext) {
+      if (p.s.upNext.countdown == null) return p.set({paused: true}); // it waits to be answered
+      return p.goNext(p.s.upNext.next, true);
     }
-    if (p.s.next && !PHONE) {
+    if (p.s.next) {
       // offered once already, and the credits were chosen: offered again, now that they are over
       p.takeBackNext();
       p.set({paused: true});
       return p.offerNext();
     }
-    if (PHONE) return p.leave();
     p.set({ended: true, controls: false, panel: null, skip: null, series: null});
     const [, may] = await Promise.all([ask(), unrated()]);
     if (p.gone) return;

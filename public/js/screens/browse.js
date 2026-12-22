@@ -2,7 +2,7 @@
 // posters. What is popular leads, and titles that are on the server are woven in
 // among them with a green tick, so there is always something that plays at once.
 import { el, icons, emptyState, restoreScrollY, releaseInView, viewWidth } from "../ui.js";
-import { loadLibrary, watchState, audienceKey } from "../state.js";
+import { state, loadLibrary, watchState, audienceKey } from "../state.js";
 import { api } from "../api.js";
 import { card } from "../components.js";
 import { titleGrid, quickList, repaintQuick, glide } from "../grid.js";
@@ -19,6 +19,7 @@ const SORTS = [
 ];
 const ADDED = "+added"; // "Recently added" as a word beside the genres
 const WEAVE = 5; // after this many popular titles, one that is on the server
+const EMPTY = 4; // this many pages in a row with nothing new are the end (Children mode takes nearly all of them out)
 const TICK = (on) => (on ? icons.check : '<svg viewBox="0 0 24 24"></svg>');
 const bare = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[^\p{L}\p{N}]+/gu, "");
 
@@ -134,6 +135,7 @@ const browse = (type) => async (root) => {
 
   const nothing = () => emptyState(st.genre || st.unseen || st.here
     ? { title: "Nothing fits that", text: st.genre ? `No ${st.genre.toLowerCase()} ${oneOf} here with these filters.` : `No ${oneOf} left with these filters.`, action: { label: `Show all ${oneOf}`, ui: "browse.filter.clear", onclick: () => { Object.assign(st, { genre: "", unseen: false, here: false, sort: "popular", byWord: false }); paintGenres(); ask(); } } }
+    : state.profile && state.profile.kids ? { title: "Nothing for this age yet", text: `${title} that fit appear here by themselves.` }
     : { title: "Nothing here yet", text: `${title} appear here as soon as they are in the library.` });
 
   // The list from what is known now: another filter, or the first pages again.
@@ -153,8 +155,10 @@ const browse = (type) => async (root) => {
   // new ones are here.
   let seq = 0;
   let busy = false;
+  let empty = 0;
   const ask = () => {
     seq++;
+    empty = 0;
     busy = false;
     Object.assign(st, { got: [], page: -1, hasMore: true, failed: false });
     paintTune();
@@ -188,9 +192,10 @@ const browse = (type) => async (root) => {
     busy = false;
     if (!res) { st.failed = true; return trouble(); }
     st.page++;
-    st.hasMore = !!res.hasMore;
     const seen = new Set(st.got.map((i) => i.imdbId));
     const found = (res.items || []).filter((i) => i.imdbId && !seen.has(i.imdbId));
+    empty = found.length ? 0 : empty + 1;
+    st.hasMore = !!res.hasMore && empty < EMPTY;
     st.got.push(...found);
     grid.wait(0);
     if (first) { taken = new Set(); since = 0; grid.set(weave(found)); releaseInView(grid.box); } else grid.add(weave(found));

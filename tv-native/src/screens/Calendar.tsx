@@ -15,12 +15,12 @@ import {Empty, ErrorState} from '../components/States';
 import TitleLine from '../components/TitleLine';
 import {artSrc, ImgSource} from '../api';
 import {useApp} from '../AppContext';
-import {addDays, Calendar as Cal, CalendarCell, CalendarEntry, CalendarGrid, CAL_WORDS, canPlay, cellLabel, cellOf, firstPick, hasGrid, loadCalendar, monthInfo, monthKeys, monthOf, monthPick, monthWeeks} from '../calendar';
+import {Calendar as Cal, CalendarCell, CalendarEntry, CalendarGrid, CAL_WORDS, canPlay, cellLabel, cellOf, dayName, firstPick, fromDay, hasGrid, loadCalendar, monthInfo, monthKeys, monthOf, monthOpens, monthPick, monthWeeks, waitsWord} from '../calendar';
 import {noteOwnFocusMove, useFocusFallback, useIsLive, useTVKeys} from '../focus';
 import {goSection} from '../navSection';
 import {RootStackParamList} from '../navigation';
 import {openItem} from '../openItem';
-import {playFrom} from '../playFrom';
+import {playEntry} from '../playFrom';
 import {registerProfileCache} from '../profileScope';
 import theme from '../theme';
 import {track} from '../usage';
@@ -32,7 +32,6 @@ const CELL_H = 62;
 const PIC_W = 36;
 const GAP_X = 4;
 const GAP_Y = 5;
-const AFTER = 8; // titles listed from the chosen day on
 const PICK_AFTER_MS = 110; // a held direction does not redraw the list for every day it passes
 type Node = {requestTVFocus?: () => void} | null;
 type WithMonth = Cal & {grid: CalendarGrid};
@@ -65,13 +64,7 @@ export default function Calendar({navigation}: NativeStackScreenProps<RootStackP
   }, [live, read]);
 
   const open = useCallback((e: CalendarEntry) => openItem(navigation, e.item), [navigation]);
-  const play = useCallback(
-    (e: CalendarEntry) => {
-      const first = e.type === 'show' ? e.episodes?.[0] || {season: e.season, episode: e.episode} : null;
-      playFrom(navigation, profileId, {...e.item, imdbId: e.imdbId}, e.play ? {...first, ...e.play} : first);
-    },
-    [navigation, profileId],
-  );
+  const play = useCallback((e: CalendarEntry) => void playEntry(navigation, profileId, e), [navigation, profileId]);
 
   return (
     <View style={styles.root}>
@@ -168,8 +161,7 @@ function Month({cal, onOpen, onPlay}: {cal: WithMonth; onOpen: (e: CalendarEntry
       if (!to) return;
       settle();
       turned.current = inGrid.current;
-      const days = to === monthOf(today) ? [] : Object.keys(grid.byDay).filter(d => monthOf(d) === to && grid.byDay[d].items.length);
-      setPick(days.sort()[0] || monthPick(grid, now.current, to, today));
+      setPick(monthOpens(grid, now.current, to, today));
     },
     [months, grid, today],
   );
@@ -197,21 +189,7 @@ function Month({cal, onOpen, onPlay}: {cal: WithMonth; onOpen: (e: CalendarEntry
   );
 
   // ---- the chosen day, and what comes after it ----
-  const days = useMemo(() => {
-    const out = [{key: pick, items: grid.byDay[pick]?.items || []}];
-    let left = AFTER - out[0].items.length;
-    for (let d = addDays(pick, 1); left > 0 && grid.byDay[d]; d = addDays(d, 1)) {
-      const {items} = grid.byDay[d];
-      if (!items.length) continue;
-      out.push({key: d, items});
-      left -= items.length;
-    }
-    return out;
-  }, [grid, pick]);
-  const nameOf = (key: string) => {
-    const d = grid.byDay[key];
-    return d ? [d.label, d.date].filter(Boolean).join(', ') : key;
-  };
+  const days = useMemo(() => fromDay(grid, pick), [grid, pick]);
   let row = 0;
 
   return (
@@ -255,7 +233,7 @@ function Month({cal, onOpen, onPlay}: {cal: WithMonth; onOpen: (e: CalendarEntry
             {days.map(d => (
               <View key={d.key}>
                 <Text style={[styles.day, d.key !== pick && styles.later]} numberOfLines={1}>
-                  {nameOf(d.key)}
+                  {dayName(grid, d.key)}
                 </Text>
                 {d.items.length ? null : <Text style={styles.nothing}>Nothing out on this day.</Text>}
                 {d.items.map(e => (
@@ -314,9 +292,8 @@ const Day = memo(function CalendarDay({
   );
 });
 
-const WAITS: Record<string, string> = {saving: 'Getting ready', waiting: 'Asked for'};
 function Release({e, lineRef, onOpen, onPlay, onFocus}: {e: CalendarEntry; lineRef?: React.Ref<Node>; onOpen: (e: CalendarEntry) => void; onPlay: (e: CalendarEntry) => void; onFocus: (f: boolean) => void}) {
-  const waits = WAITS[e.state];
+  const waits = waitsWord(e);
   return (
     <View style={styles.release}>
       <TitleLine

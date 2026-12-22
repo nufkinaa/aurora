@@ -52,6 +52,15 @@ const openOverlay = (o: Exclude<Overlay, null>) => {
 };
 export const closeOverlay = () => set(null);
 export const overlayOpen = () => current !== null;
+/** Once: the panel that is up now, or is about to be, has gone. */
+export const whenClosed = (then: () => void) => {
+  const wait = (o: Overlay) => {
+    if (o) return;
+    subs.delete(wait);
+    then();
+  };
+  subs.add(wait);
+};
 
 export const openPeek = (item: HeroItem, onRemove?: (item: HeroItem) => void, o?: Peek) =>
   openOverlay({kind: 'peek', item, onRemove, ...o});

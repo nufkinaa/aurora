@@ -3,7 +3,7 @@
 // held OK opens the rest.
 import React, {useCallback, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore} from 'react';
 import {StyleSheet, Text, TVFocusGuideView, View} from 'react-native';
-import {FRAME_H, FRAME_W} from '../components/Card';
+import {FRAME_H, FRAME_W, LYING_SCALE} from '../cardArt';
 import Focusable from '../components/Focusable';
 import {Lead, makeLead} from '../components/HomeHero';
 import {styles as shelf} from '../components/Row';
@@ -15,7 +15,8 @@ import AuroraCard from '../specs/AuroraCardNativeComponent';
 import theme from '../theme';
 import {Ep, epCards, EpCard, foldAt, Title} from './data';
 import {jobOf} from './get';
-import {openEpisode, TitlePage} from './More';
+import {openEpisode} from './More';
+import type {TitlePage} from './usePage';
 
 const {cardAura, colors, radius, spacing} = theme;
 type Fold = {fold: true; from: number; to: number; seen: boolean};
@@ -42,12 +43,13 @@ const EpisodeCard = React.memo(function EpisodeCard({
   ref,
   focus,
   onFocus,
-}: Omit<EpCard, 'seen'> & CardProps & {page: {current: TitlePage}}) {
+}: Pick<EpCard, 'ep' | 'title' | 'sub' | 'share'> & CardProps & {page: {current: TitlePage}}) {
   const {src, sized, backup} = stillOf(page.current.t, ep);
   return (
     <Focusable
       uiId="detail.episode.play"
       light
+      scaleTo={LYING_SCALE}
       shadow={cardAura.shadow}
       ref={ref}
       hasTVPreferredFocus={focus}
@@ -139,6 +141,7 @@ export default function Episodes({
         <Focusable
           uiId="detail.sources.fold"
           light
+          scaleTo={LYING_SCALE}
           shadow={cardAura.shadow}
           ref={p.ref}
           edgeLeft

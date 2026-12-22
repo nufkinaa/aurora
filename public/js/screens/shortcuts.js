@@ -2,17 +2,17 @@
 import { el, openDialog } from "../ui.js";
 
 const SHORTCUTS = [
-  ["Arrows", "Move around (D-pad on remotes)"],
-  ["Enter", "Select / OK"],
-  ["Esc / Back", "Go back, close menus"],
-  ["Space, K", "Play or pause"],
-  ["← →", "Back or forward 10 seconds; keep pressing to go faster"],
+  ["Arrows", "Move around"],
+  ["Enter", "Choose"],
+  ["Esc", "Back, or close a menu"],
+  ["Space K", "Play or pause"],
+  ["← →", "10 seconds back or forward. Hold to go faster"],
   ["S", "Skip the intro"],
   ["N", "Next episode"],
   ["C", "Subtitles and sound"],
   ["M", "Sound off or on"],
   ["F", "Full screen"],
-  ["?", "This overlay"],
+  ["?", "This list"],
 ];
 
 let open = false;
@@ -21,21 +21,13 @@ export const showShortcutsOverlay = () => {
   if (open) return;
   open = true;
   // (the one dialog layout, ui.js openDialog)
-  const d = openDialog({
+  openDialog({
     title: "Keyboard shortcuts",
     size: "s",
-    cls: "shortcuts-dialog",
     body: [
-      el("div", { class: "shortcut-list" },
-        SHORTCUTS.map(([key, desc]) =>
-          el("div", { class: "shortcut-row" },
-            el("kbd", {}, key),
-            el("span", {}, desc)
-          )
-        )
-      ),
+      el("dl", { class: "keys" }, SHORTCUTS.flatMap(([keys, does]) =>
+        [el("dt", {}, keys.split(" ").map((k) => el("kbd", {}, k))), el("dd", {}, does)])),
     ],
-    actions: [el("button", { type: "button", class: "btn focusable", onclick: () => d.close() }, "Close")],
     onClose: () => { open = false; },
   });
 };

@@ -106,6 +106,8 @@ type ToolProps = Common & {
   solid?: boolean;
 };
 
+// (five of them stand in one row: at more than this "Download" would break in two)
+const TOOL_WORD = 1.1;
 export function Tool({icon, label, on, solid, onPress, onLongPress, uiId, says, disabled, busy, style, testID}: ToolProps) {
   const ink = on ? colors.good : colors.onPicture;
   return (
@@ -120,7 +122,7 @@ export function Tool({icon, label, on, solid, onPress, onLongPress, uiId, says, 
       onLongPress={onLongPress}
       style={[s.tool, disabled && s.off, style]}>
       {busy ? <ActivityIndicator size={23} color={ink} style={s.toolIcon} /> : <Icon name={icon} size={23} color={ink} on={solid} />}
-      <Text style={[type.tiny, {color: ink}, s.toolWord]} numberOfLines={2} maxFontSizeMultiplier={FIXED}>
+      <Text style={[type.tiny, {color: ink}, s.toolWord]} numberOfLines={2} maxFontSizeMultiplier={TOOL_WORD}>
         {label}
       </Text>
     </Tap>
@@ -148,6 +150,7 @@ const s = StyleSheet.create({
   icon: {width: size.iconButton, height: size.iconButton, borderRadius: radius.picture, alignItems: 'center', justifyContent: 'center'},
   tool: {minWidth: 74, paddingVertical: 7, paddingHorizontal: 6, alignItems: 'center', gap: 6, borderRadius: radius.picture},
   toolIcon: {width: 23, height: 23},
-  toolWord: {textAlign: 'center'},
+  // (into the edges: "Download" is wider than a fifth of a small phone)
+  toolWord: {textAlign: 'center', marginHorizontal: -6},
   stack: {gap: 10},
 });

@@ -239,13 +239,20 @@ const everyHits = (q, t) => {
   for (let i = 0; i < q.w.length; i++) if (bits(q.wm[i] & ~t.m) > budget(q.w[i].length) || !wordHits(q.w[i], q.wm[i], t)) return false;
   return true;
 };
+// "thexmen" in "All the X-Men": words run together, from the start of one. Not letters picked
+// up across several: "silo" is no part of "P.S. I Love You".
+const runTogether = (qq, t) => {
+  const edges = [0];
+  for (const w of t.w) edges.push(edges[edges.length - 1] + w.length);
+  return t.w.some((w, i) => t.q.startsWith(qq, edges[i]) && (w.length > 1 || edges.includes(edges[i] + qq.length)));
+};
 const tierInside = (q, t, fuzzy, L) => {
   if ((q.m & ~t.m) === 0) {
     // (every letter of the query is in the title: the only way these can hold)
     if (hasWords(t.s, q.s)) return 820;
     if (everyIsWord(q.w, t.w)) return 800;
     if (everyStarts(q.w, t.w)) return 760;
-    if (L >= 3 && (t.s.includes(q.s) || (L >= 4 && t.q.includes(q.q)))) return 700;
+    if (L >= 3 && (t.s.includes(q.s) || (L >= 4 && t.q.includes(q.q) && runTogether(q.q, t)))) return 700;
   }
   if (L < 3 || !fuzzy) return 0;
   const b = budget(L);

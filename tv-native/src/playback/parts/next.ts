@@ -78,7 +78,7 @@ export const addNext = (p: Session) => {
       found: creditsFound(p.dur, p.credits),
     });
     if (plan.still) track('feat', {f: 'still_watching_shown'});
-    p.set({upNext: {next, ...plan, scene: p.creditsScene}, ...(PHONE ? {controls: true} : {controls: false, panel: null, skip: null})});
+    p.set({upNext: {next, ...plan, scene: p.creditsScene}, skip: null, ...(PHONE ? null : {controls: false, panel: null})});
     if (plan.countdown != null) p.count();
   };
   p.takeBackNext = () => {

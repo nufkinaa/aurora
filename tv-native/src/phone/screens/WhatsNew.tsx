@@ -7,6 +7,7 @@ import {markNewSeen, useMe} from '../../navSection';
 import {canTry, earlierFor, NewsPlace, nowFor} from '../../news';
 import {APP_VERSION} from '../../update';
 import {goTab, pushPhone} from '../nav';
+import {openTrip} from '../offline/Trip';
 import Btn from '../ui/Btn';
 import {useDockSpace} from '../ui/Dock';
 import Head from '../ui/Head';
@@ -28,7 +29,8 @@ const AT: Partial<Record<NewsPlace, [name: string, params?: object]>> = {
 const go = (to: NewsPlace) => {
   const at = AT[to];
   if (at) pushPhone(...at);
-  else goTab(to === 'Downloads' ? 'downloads' : 'home');
+  else if (to === 'trip') openTrip();
+  else goTab('home');
 };
 
 export default function WhatsNew() {

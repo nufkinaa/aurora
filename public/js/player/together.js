@@ -5,7 +5,7 @@ import { state } from "../state.js";
 import { party, createParty, askMore, joinParty, leaveParty, sendPartyState, onPartyState, onPartyUpdate, onPartyEnded, onPartyItem, onPartyReact, serverNow, sendPartyBuffering, sendPartyReaction, partyInviteUrl, REACTIONS } from "../party.js";
 import { SYNC, targetOf, startsIn, decide, landTolerance, aheadOf, readyToGo, waitingWords } from "../partySync.js";
 import { track } from "../usage.js";
-import { askTogether } from "../recommend.js";
+import { askTogether, names } from "../recommend.js";
 import { button } from "./stage.js";
 import { heading } from "./panels.js";
 
@@ -159,14 +159,22 @@ export const addTogether = (player) => {
       // the party starts from where we are, in our state
       sendPartyState(!video.paused, effTime(), "sync");
       paintParty();
+      return true;
     } catch (e) {
       player.note(`That didn't work. ${e.message}`);
+      return false;
     }
   };
   // The people one picks hear of it at once; it is nobody else's business.
   const askIn = () => askTogether(item, {
     here: party.current ? party.current.members.map((m) => m.profileId) : [],
-    go: (people) => { const to = people.map((p) => p.id); return party.current ? askMore(to) : startParty(to); },
+    go: async (people) => {
+      const to = people.map((p) => p.id);
+      if (party.current) askMore(to);
+      else if (!(await startParty(to))) return;
+      player.closePanel(); // (back to the film: who comes in is said, and counted at the top)
+      player.note(`${names(people.map((p) => p.name))} ${people.length > 1 ? "have" : "has"} been asked in`);
+    },
   });
   const askButton = () => el("button", { type: "button", "data-ui": "player.party.ask", "data-key": "ask", class: "btn btn-primary focusable", onclick: askIn }, "Ask somebody in");
   const invitation = () => [

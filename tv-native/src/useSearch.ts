@@ -2,7 +2,7 @@
 // from what the server knows at once, a weak one held back a moment for the catalogue's, and from then
 // on only added to. A sentence is also asked of the recommender.
 import {useCallback, useEffect, useRef, useState} from 'react';
-import {api, HeroItem, SearchAnswer} from './api';
+import {api, HeroItem, SearchAnswer, SearchPerson} from './api';
 import {Finds, grown, isSentence, isSure, viewOf} from './finds';
 import {useMe} from './navSection';
 import {registerProfileCache} from './profileScope';
@@ -22,7 +22,7 @@ export type Found = {
   sent: boolean;
   finds: Finds;
   /** Under the rest: a person known only now, "More like …". */
-  tail: {title: string; items: HeroItem[]}[];
+  tail: {title: string; items: HeroItem[]; person?: SearchPerson}[];
   films: Films | null;
   /** What to say once nothing more comes (searchFlow.ts settleNote). */
   note: SettleNote;
@@ -78,10 +78,14 @@ export function useSearch(profileId: string) {
     },
     [profileId],
   );
-  const forget = useCallback(() => {
-    setRecent([]);
-    api.removeRecentSearch(profileId).catch(() => {});
-  }, [profileId]);
+  /** One of them, or all. */
+  const forget = useCallback(
+    (one?: string) => {
+      setRecent(r => (one ? r.filter(x => x !== one) : []));
+      api.removeRecentSearch(profileId, one).catch(() => {});
+    },
+    [profileId],
+  );
 
   const search = useCallback(
     async (text: string, live: () => boolean, sent: boolean, voice: boolean) => {
@@ -173,7 +177,7 @@ export function useSearch(profileId: string) {
       }
       const who = (late as ReturnType<typeof grown>['late']) || (r.person && !r.person.first && r.person.items?.length ? {person: r.person, items: r.person.items} : null);
       const tail = [
-        ...(who ? [{title: who.person.name, items: who.items as HeroItem[]}] : []),
+        ...(who ? [{title: who.person.name, items: who.items as HeroItem[], person: who.person as SearchPerson}] : []),
         ...(r.related?.length && r.relatedKind !== 'person' ? [{title: r.relatedLabel || 'More like that', items: r.related as HeroItem[]}] : []),
       ];
       const any = some(finds || viewOf(r)) || tail.length > 0;

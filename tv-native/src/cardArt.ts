@@ -12,6 +12,9 @@ export const COMPACT_H = 174;
 // Continue Watching: a frame of the film, 16:9.
 export const FRAME_W = 212;
 export const FRAME_H = 119;
+// How a lying card grows with the focus: by as many dp as a poster does, so that its ring too leaves a
+// strip of dark before the next card.
+export const LYING_SCALE = 1.03;
 
 type CardShape = {wide?: boolean; frame?: boolean; compact?: boolean};
 type CardArt = {

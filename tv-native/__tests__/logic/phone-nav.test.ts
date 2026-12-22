@@ -16,7 +16,7 @@ test('Back on a place goes Home first; only Home leaves the app', () => {
 
 test('the lit place: a page that belongs somewhere lights it, a title keeps the place it was opened from', () => {
   expect(placeOf('home', ['Home'])).toBe('home');
-  expect(placeOf('list', ['Home', 'Detail', 'Sources'])).toBe('list');
+  expect(placeOf('list', ['Home', 'Detail', 'Player'])).toBe('list');
   expect(placeOf('home', ['Home', 'Browse', 'Detail'])).toBe('browse');
   expect(placeOf('browse', ['Home', 'Calendar', 'Detail'])).toBe('list');
   expect(placeOf('home', ['Home', 'Settings', 'WhatsNew'])).toBe('you');

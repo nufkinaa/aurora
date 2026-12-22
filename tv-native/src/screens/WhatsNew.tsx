@@ -34,8 +34,8 @@ export default function WhatsNew({navigation}: NativeStackScreenProps<RootStackP
   useBack(older ? () => setOlder(false) : null);
 
   const go = (to?: NewsPlace) => {
-    if (!to) return;
-    if (to === 'Watched' || to === 'Wrapped' || to === 'GroupPick' || to === 'Downloads') navigation.push(to);
+    if (!to || to === 'trip') return; // (a trip is filled on a phone)
+    if (to === 'Watched' || to === 'Wrapped' || to === 'GroupPick') navigation.push(to);
     else goSection(navigation, 'settings', to);
   };
   const canTry = (t: {to?: NewsPlace}) => mayTry(t, kid);

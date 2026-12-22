@@ -57,7 +57,7 @@ const mergeSeasons = (lib, meta, chosen) => {
     for (const e of s.episodes || []) {
       const ep = at(+s.number, +e.episode);
       ep.files.push(e);
-      ep.title = ep.title || e.title || null;
+      ep.title = ep.title || named(e.title);
     }
   }
   const mine = new Set(chosen || []);

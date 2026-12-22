@@ -21,7 +21,7 @@ jest.mock('../../src/calendar', () => ({...jest.requireActual('../../src/calenda
 const mockOpen = jest.fn();
 const mockPlay = jest.fn();
 jest.mock('../../src/openItem', () => ({openItem: (...a: unknown[]) => mockOpen(...a)}));
-jest.mock('../../src/playFrom', () => ({playFrom: (...a: unknown[]) => mockPlay(...a)}));
+jest.mock('../../src/playFrom', () => ({playEntry: (...a: unknown[]) => mockPlay(...a)}));
 jest.mock('../../src/navSection', () => ({goSection: jest.fn()}));
 const mockKeys: {fn?: (evt: {eventType: string}) => void} = {};
 jest.mock('../../src/focus', () => ({
@@ -109,13 +109,11 @@ test('the day under the focus is the chosen one, once the remote rests; OK goes 
   expect(mockFocus).toHaveBeenLastCalledWith('Away');
 });
 
-test('Play: what is here by its file, what is not by its episode; OK opens the title', async () => {
+test('Play plays that line; OK opens its title', async () => {
   await mount();
   expect(by('calendar.play')).toHaveLength(2);
   act(() => by('calendar.play')[0].props.onPress());
-  expect(mockPlay.mock.calls[0][3]).toMatchObject({id: 'ep25', season: 2, episode: 5});
-  act(() => by('calendar.play')[1].props.onPress());
-  expect(mockPlay.mock.calls[1][3]).toEqual({season: 2, episode: 5});
+  expect(mockPlay.mock.calls[0][2]).toMatchObject({play: {id: 'ep25'}});
   act(() => by('calendar.open')[1].props.onPress());
   expect(mockOpen).toHaveBeenCalledWith(nav, AWAY.item);
 });

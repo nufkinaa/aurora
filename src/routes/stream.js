@@ -269,7 +269,7 @@ const extImgSweep = () =>
 const extImgInflight = new Map(); // url -> promise (a row of 20 cards must fetch once)
 // Negative cache: without it a CDN hiccup turns one home load (~300 distinct
 // posters, each with a client-side retry) into waves of 15s upstream fetches.
-const extImgFails = new Map(); // url -> failedAt
+const extImgFails = new Map(); // url -> { at, none }; none: the host said it has no such picture
 const EXT_FAIL_TTL = 5 * 60 * 1000;
 const EXT_WAIT_MS = 4000;
 const extImgBytes = async (url) => {
@@ -288,7 +288,7 @@ const extImgBytes = async (url) => {
     target = loc;
     res = null;
   }
-  if (!res || !res.ok) throw new Error(`upstream ${res ? res.status : "redirect loop"}`);
+  if (!res || !res.ok) throw Object.assign(new Error(`upstream ${res ? res.status : "redirect loop"}`), { none: !!res && (res.status === 404 || res.status === 410) });
   const len = parseInt(res.headers.get("content-length") || "0", 10);
   if (len > MAX_EXT_IMAGE_BYTES) throw new Error("image too large");
   const buf = Buffer.from(await res.arrayBuffer());
@@ -330,7 +330,7 @@ const fetchExtImage = (url, file) => {
       // has not said no: that picture is asked again at once next time)
       if (e && e.code === "busy") return;
       if (extImgFails.size > 2000) extImgFails.clear();
-      extImgFails.set(url, Date.now());
+      extImgFails.set(url, { at: Date.now(), none: !!(e && e.none) });
     },
   );
   return p;
@@ -378,8 +378,8 @@ router.get("/img/ext", async (req, res) => {
   const file = path.join(EXT_IMG_DIR, crypto.createHash("md5").update(backdrops().isOne(url) ? url + "#2" : url).digest("hex") + ".img");
   try {
     if (!validImageFile(file)) {
-      const failedAt = extImgFails.get(url) || 0;
-      if (Date.now() - failedAt < EXT_FAIL_TTL) throw new Error("recently failed");
+      const failed = extImgFails.get(url);
+      if (failed && Date.now() - failed.at < EXT_FAIL_TTL) throw Object.assign(new Error("recently failed"), { none: failed.none });
       // a picture that has to be FETCHED counts against the client's
       // allowance (lib/ratelimit.js); one already kept never does
       const rl = require("../lib/ratelimit").take("img-fetch", req);
@@ -407,7 +407,10 @@ router.get("/img/ext", async (req, res) => {
     // said out loud: a TV with no pictures is otherwise a silent 502 (2026-10-09)
     // (a picture the catalogue does not have is one line, not one per screen that asks again)
     if (!e || (e.message !== "recently failed" && e.message !== "still being fetched" && e.code !== "open" && e.code !== "busy")) console.warn(`[img] ext ${url.slice(0, 80)} w=${req.query.w || "-"} failed: ${(e && e.message) || e}`);
-    if (!res.headersSent) res.status(502).send("artwork unavailable");
+    if (res.headersSent) return;
+    // an unknown title's poster is simply not there: no fault of ours, and no use asking again soon
+    if (e && e.none) res.status(404).set("Cache-Control", "private, max-age=3600").send("no such picture");
+    else res.status(502).send("artwork unavailable");
   }
 });
 

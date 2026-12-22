@@ -73,6 +73,8 @@ export type MenuEntry = {
   label: string;
   icon?: IconName;
   sub?: string | null;
+  /** what it is set to, or how many there are, at its end */
+  value?: string | null;
   danger?: boolean;
   /** one of several, and this is the one */
   chosen?: boolean;
@@ -80,15 +82,16 @@ export type MenuEntry = {
   onPress: () => void;
 };
 
-export function MenuLine({label, icon, sub, danger, chosen, uiId, onPress}: MenuEntry) {
+export function MenuLine({label, icon, sub, value, danger, chosen, uiId, onPress}: MenuEntry) {
   const ink = danger ? colors.bad : colors.text;
   return (
-    <Tap flat uiId={uiId} hitSlop={0} onPress={onPress} accessibilityRole="menuitem" accessibilityLabel={sub ? `${label}, ${sub}` : label} accessibilityState={{selected: !!chosen}} style={s.menuLine}>
+    <Tap flat uiId={uiId} hitSlop={0} onPress={onPress} accessibilityRole="menuitem" accessibilityLabel={[label, value, sub].filter(Boolean).join(', ')} accessibilityState={{selected: !!chosen}} style={s.menuLine}>
       {icon ? <Icon name={icon} size={21} color={danger ? colors.bad : colors.textDim} /> : null}
       <View style={s.words}>
         <Text style={[type.name, {color: ink}]}>{label}</Text>
         {sub ? <Text style={type.small}>{sub}</Text> : null}
       </View>
+      {value ? <Text style={type.body}>{value}</Text> : null}
       {chosen ? <Icon name="check" size={20} color={colors.good} /> : null}
     </Tap>
   );
