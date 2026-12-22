@@ -148,6 +148,8 @@ test("the scoring table: one tier per kind of match, in this order", () => {
   assert.equal(t("club thursday", "The Thursday Murder Club"), 800); // whole words, any order
   assert.equal(t("thurs clu", "The Thursday Murder Club"), 760); // word starts
   assert.equal(t("ception", "Inception"), 700); // inside a word
+  assert.equal(t("spiderman", "The Amazing Spider-Man"), 700); // words run together
+  assert.equal(t("silo", "P.S. I Love You"), 0); // …not letters out of three of them
   assert.equal(t("incepton", "Inception"), 650); // one slip in the whole title
   assert.equal(t("intersteller", "Interstellar"), 650);
   assert.equal(t("murdr club thursday", "The Thursday Murder Club"), 600); // a slip in one word
