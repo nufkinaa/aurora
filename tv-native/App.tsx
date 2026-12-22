@@ -40,7 +40,7 @@ const TV_UI: RootUi = {
   Offline: ({onRetry}) => (
     <Door>
       <View style={styles.center}>
-        <ErrorState message="Aurora is out of reach" detail="Check that this TV is online. If it is, the server may be starting again: give it a moment." edgeLeft={false} onAction={onRetry} />
+        <ErrorState message="Can't reach Aurora" detail="Check your connection, or give it a moment. It comes back by itself." edgeLeft={false} onAction={onRetry} />
       </View>
     </Door>
   ),

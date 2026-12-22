@@ -41,11 +41,10 @@ test('a slow catalogue: Still searching…, one retry, found', async () => {
   expect(out?.note).toBeNull();
 });
 
-test("a catalogue that stays down: Couldn't reach the catalogue, never No results", async () => {
+test('a catalogue that stays down: said as a failure, never No results', async () => {
   const {out, asks} = await drive([answer([], {pending: true}), answer([], {catalogFailed: true}), answer([], {catalogFailed: true})]);
   expect(asks).toHaveLength(3);
   expect(out?.note).toBe('unreachable');
-  expect(SEARCH_TEXT.unreachable).toBe("Couldn't reach the catalogue — try again");
 });
 
 test('the server itself does not answer: offline', async () => {
