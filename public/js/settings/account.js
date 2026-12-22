@@ -95,7 +95,8 @@ const openEmail = (redraw) => {
   onEnter([box], () => save(box.value.trim()));
   const d = openDialog({
     title: "Email", sub: "Sign in with it, and get back in if you forget your password.", size: "s", body: [box, err], focus: box,
-    actions: [had ? button("Remove", () => save(""), { cls: "danger" }) : button("Cancel", () => d.close()), button("Save", () => save(box.value.trim()), { primary: true })],
+    // (somebody known by nothing but the email keeps it)
+    actions: [had && (state.user.username || state.user.hasGoogle) ? button("Remove", () => save(""), { cls: "danger" }) : button("Cancel", () => d.close()), button("Save", () => save(box.value.trim()), { primary: true })],
   });
 };
 

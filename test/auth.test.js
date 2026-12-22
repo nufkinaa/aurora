@@ -229,6 +229,23 @@ test("a Google signup request needs a password too (auth-round); sub uniqueness 
   assert.ok(again.error, "one Google identity, one profile");
 });
 
+test("on a closed server the only name somebody signs in with cannot be taken off", () => {
+  const settings = require("../src/lib/settings");
+  const { save } = settings, was = settings.data.authMode;
+  settings.save = () => {};
+  try {
+    settings.data.authMode = "closed";
+    assert.ok(profiles.setEmail(profiles.byEmail("only@example.com").id, "").error, "known by the email alone");
+    assert.equal(profiles.setEmail(profiles.byEmail("only@example.com").id, "only2@example.com").ok, true, "another email is fine");
+    assert.equal(profiles.setEmail(profiles.byEmail("new@example.com").id, "").ok, true, "a username is still a way in");
+    settings.data.authMode = "open";
+    assert.equal(profiles.setEmail(profiles.byEmail("only2@example.com").id, "").ok, true, "faces are picked freely there");
+  } finally {
+    settings.data.authMode = was;
+    settings.save = save;
+  }
+});
+
 test("adminSetPassword overwrites without the old one; setEmail validates", async () => {
   await profiles.adminSetPassword("p-elia", "fresh-start1");
   assert.ok((await profiles.login("elia", "bobo")).error, "old password dead");

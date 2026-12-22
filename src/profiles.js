@@ -229,6 +229,10 @@ const setEmail = (profileId, email) => {
   const e = normEmail(email);
   if (e && !validEmail(e)) return { error: "that email doesn't look right" };
   if (e && emailTaken(e) && byEmail(e) !== p) return { error: "that email is already in use" };
+  // Where everybody signs in, the only name somebody signs in with stays.
+  if (!e && !p.username && !p.googleSub && require("./lib/authmode").get() === "closed") {
+    return { error: "This email is how you sign in. You can change it, but not take it off." };
+  }
   if (e) p.email = e;
   else delete p.email;
   store.save();
