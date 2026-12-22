@@ -534,6 +534,8 @@ require("./src/media/introdetect");
 // The progress bar's preview pictures: made when a title lands, and for the
 // rest of the library in the quiet hours (media/scrubsprites.js).
 require("./src/media/scrubsprites").start();
+// …and the curves of its Dolby Vision profile 5 films (media/dv5.js).
+require("./src/media/dv5").start();
 // The daily round asks the outside world again: skip timestamps for the library and
 // recently streamed episodes, library metadata and art. Episode lists and catalogue
 // rows expire by themselves (6 to 24 h).

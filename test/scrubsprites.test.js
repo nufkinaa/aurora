@@ -50,6 +50,9 @@ test("the ffmpeg run: key frames only, one input read, low on threads, the chain
   // an HDR source's tone-map chain replaces the plain scale
   const hdr = argsFor("/m/hdr.mkv", "/out", planFor(600), { vf: "scale=240:-2,zscale=t=linear" }).join(" ");
   assert.match(hdr, /fps=1\/10:eof_action=pass,scale=240:-2,zscale=t=linear,tile=10x10/);
+  // Dolby Vision profile 5's goes by the film's clock (media/dv5.js): before fps, which resets it
+  const dv = argsFor("/m/dv.mkv", "/out", planFor(600), { vf: "scale=240:-2,sendcmd=f=x", film: true }).join(" ");
+  assert.match(dv, /-vf scale=240:-2,sendcmd=f=x,fps=1\/10:eof_action=pass,tile=10x10 /);
 });
 
 test("small readers: the CPU time from -benchmark, a JPEG's size, the quiet hours", () => {

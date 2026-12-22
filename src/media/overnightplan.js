@@ -222,7 +222,8 @@ const h264Height = (f) => (f && f.height > 0 ? Math.min(1080, f.height) : 1080);
 const h264Facts = (f, { tonemap = true, track = 0 } = {}) => {
   const v = f && f.video;
   if (!v || !v.codec) return null;
-  if (v.hdr === "dolby-vision" && (v.dvCompat === 0 || v.dvProfile === 5)) return null; // no base layer the filters can map
+  // no base layer: profile 5 has its own chain (media/dv5.js), the others none
+  if (v.hdr === "dolby-vision" && v.dvCompat === 0 && v.dvProfile !== 5) return null;
   if (v.hdr && !tonemap) return null; // a grey, washed-out copy is worse than the live encode
   const h = h264Height(f);
   const w = f.height > 0 && f.width > 0 ? Math.round((f.width * h) / f.height / 2) * 2 : Math.round((h * 16) / 9 / 2) * 2;

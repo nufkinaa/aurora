@@ -386,6 +386,12 @@ const ensure = (videoPath, id, opts = {}) => {
     soundOf(videoPath, Math.max(0, Math.min(31, parseInt(opts.audio, 10) || 0)), opts.snd).tag,
   );
   const live = jobs.get(dir);
+  // started while its Dolby Vision curves were still being read (media/dv5.js), and left
+  // since: made again, with all of them
+  if (live && live.early && !live.proc && Date.now() - live.lastAccess > IDLE_MS) {
+    jobs.delete(dir);
+    removeDir(dir);
+  }
   if ((live && live.proc) || fs.existsSync(path.join(dir, "index.m3u8"))) {
     return ensureJob(videoPath, id, opts, null);
   }
@@ -512,6 +518,7 @@ const ensureJob = (videoPath, id, { vcodec = "copy", ss = 0, seek = false, fmt =
         // another encode already running, here or on the torrent side: two tone-mapped 2160p
         // jobs at once make 1.1x real time each
         busy: activeTranscodes() + ladderEncodes() - handoff + torrentEncodes() > 0,
+        from: ss,
         label: path.basename(videoPath),
       })
     : null;
@@ -586,7 +593,7 @@ const ensureJob = (videoPath, id, { vcodec = "copy", ss = 0, seek = false, fmt =
   let stderr = "";
   proc.stderr.on("data", (d) => (stderr += d.toString()));
 
-  const job = { proc, done: false, heavy, cost, lastAccess: Date.now(), startedAt: Date.now(), dir, readSeg: -1, paused: false };
+  const job = { proc, done: false, heavy, cost, lastAccess: Date.now(), startedAt: Date.now(), dir, readSeg: -1, paused: false, early: !!(vf && hdrFacts.dv5 && hdrFacts.dv5.film.early) };
   job.ready = new Promise((resolve, reject) => {
     // resolve as soon as the playlist appears so playback starts immediately
     const started = Date.now();

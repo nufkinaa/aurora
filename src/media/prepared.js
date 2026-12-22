@@ -181,9 +181,9 @@ const vfFor = async ({ src, srcMtime, height, hdr }) => {
   if (!tm.enabled()) return null;
   const support = await tm.probeSupport().catch(() => null);
   if (!support || !support.ok) return null;
-  const f = await tm.sourceFacts(`${src}:${srcMtime}`, src);
+  const f = await tm.sourceFacts(`${src}:${srcMtime}`, src, { whole: true });
   if (!f || !tm.isHdr(f)) return null;
-  const d = tm.decide({ ...f, scale, outHeight: height, available: support, force: true });
+  const d = tm.decide({ ...f, scale, outHeight: height, available: support, force: true, from: 0 });
   return d && d.vf ? d.vf : null;
 };
 

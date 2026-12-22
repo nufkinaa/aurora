@@ -623,6 +623,7 @@ const warmStart = async (req, { entry, key, table, fmt, rungs = null, name = nul
       if (!input) return;
       hw = !!input.enc.hw;
       if (hw) dir += "-hw";
+      if (input.enc.early) dir += "-early";
     }
     jit.warmSegment(dir, jit.jobFor(dir, table, { enc: v !== "copy", hw }), input, k);
   } catch {}
@@ -790,6 +791,7 @@ router.get("/stream/transcode/:id/jit/:file", async (req, res) => {
       if (!input) return res.status(404).send("No such rendition of this file");
       hw = !!input.enc.hw;
       if (hw) dir += "-hw";
+      if (input.enc.early) dir += "-early"; // (a Dolby Vision film still being read: media/dv5.js)
     }
     const job = jit.jobFor(dir, table, { enc: v !== "copy", hw });
     // &warm=1: a start is coming (the pointer is on Play, or the player is
