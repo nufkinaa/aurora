@@ -7,7 +7,7 @@ import {useApp} from './AppContext';
 import {MyDownload} from './api';
 import {api, getBaseUrl} from './api';
 import {reportCaps} from './av'; // what this box can play (TV round 2026-10-19)
-import {askNotificationPermission, onDownloadLanded, setDownloadNotices, setPersonReadyNotice} from './homeScreen';
+import {onDownloadLanded, setDownloadNotices, setPersonReadyNotice} from './homeScreen';
 import {patchMe, useMe} from './navSection';
 import {enterPerson, leavePerson, onPersonPrefs, personNow, refreshPerson, setProfileReadSink} from './personSync';
 import {readyText} from './readyNotice';
@@ -55,11 +55,7 @@ export default function SessionWiring() {
     loadPrefs().then(p => {
       setUsageEnabled(p.usageStats !== false);
       track('app', {v: 'open'});
-      const notices = p.downloadNotices !== false;
-      setDownloadNotices(notices);
-      // Android 13+: the one-time ask, on first use of a build that can notify.
-      // (Android 12 and earlier: nothing to ask — this only reports.)
-      if (notices) askNotificationPermission(false);
+      setDownloadNotices(p.downloadNotices !== false);
     });
     connect();
     // [phone-remote] this TV can be played on / steered from the profile's phones

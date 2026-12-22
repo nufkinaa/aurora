@@ -302,6 +302,11 @@ export const setPersonReadyNotice = (on: boolean) => {
 export const askNotificationPermission = (force: boolean): Promise<boolean> =>
   native?.askNotificationPermission ? native.askNotificationPermission(force).catch(() => false) : Promise.resolve(false);
 
+/** Somebody has just asked for a download: now the question has a reason. Android asks it once. */
+export const askWithDownload = () => {
+  if (noticesOn) askNotificationPermission(false);
+};
+
 /** A profile leaves this TV: its rows leave the launcher with it. */
 export function clearHomeScreen() {
   lastNext = '';

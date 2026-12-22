@@ -6,6 +6,7 @@ import {api, Copy, LIST_ADDED, MyDownload, Stream} from '../api';
 import {useApp} from '../AppContext';
 import {fmtAirDate} from '../detailLogic';
 import {failedWords, shareOf, whenWords} from '../downloadsPage';
+import {askWithDownload} from '../homeScreen';
 import {householdChanged} from '../householdLive';
 import {titleKey, WORDS as HH} from '../householdRecs';
 import {onMyList, setMyList} from '../myList';
@@ -129,6 +130,7 @@ export function usePage(
     const job = r.job as MyDownload | undefined;
     if (!job) return showToast(r.error || (r.alreadyAvailable ? 'That one is here already' : FAILED));
     know.addJob(job);
+    askWithDownload();
     if (another) showToast(`Another one is on its way. ${whenWords(job, know.admin)}.`);
     else if (!quiet) waitFor(ep, job);
   };

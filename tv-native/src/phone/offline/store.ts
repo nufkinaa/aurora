@@ -5,6 +5,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {useEffect, useState} from 'react';
 import {AppState, NativeModules, Platform} from 'react-native';
 import {api, ApiError, artSrc, getActiveProfile, getBaseUrl, HeroItem, mediaHeaders} from '../../api';
+import {askWithDownload} from '../../homeScreen';
 import {showToast} from '../../toast';
 import {PHONE_APP_VERSION} from '../../update';
 import {knowHere} from './reach';
@@ -359,6 +360,7 @@ const add = (list: Saved[]) => {
   const keys = new Set(list.map(rk));
   items = [...items.filter(x => !keys.has(rk(x))), ...list];
   emit();
+  askWithDownload();
 };
 
 /** One film or episode of the server's onto this phone. */
