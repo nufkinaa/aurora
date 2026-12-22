@@ -91,7 +91,7 @@ export const card = (item, { wide = false, eager = false, onRemove = null, remov
       still
         ? posterImg(still, name, "card-poster", "card-fallback", { w: landscape ? 380 : 200, eager, backup: landscape ? artUrl(item.backdrop || item.cover || null, 380) : backupPosterUrl(item) })
         : el("div", { class: "card-fallback" }, name),
-      mark ? el("span", { class: "mark", "aria-hidden": "true" }, mark) : null,
+      mark ? el("span", { class: "mark", "aria-hidden": "true" }, landscape ? mark : mark.replace(/ episodes?$/i, "")) : null, // (a poster is narrow: "5 new")
       share !== null && share >= 0.05 ? el("div", { class: "track", style: `--p:${share.toFixed(4)}` }, el("i")) : null),
     landscape ? el("div", { class: "card-words", "aria-hidden": "true" },
       el("div", { class: "card-name", dir: "auto" }, name),
