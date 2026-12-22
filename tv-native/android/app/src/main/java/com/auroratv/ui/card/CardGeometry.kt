@@ -4,7 +4,7 @@ import kotlin.math.max
 
 /**
  * Where Yoga puts the boxes of Card.tsx's words, pills and progress bar — render switch
- * `cardtext` (CardDecor.kt; docs/qa/native-deep/DEVICE-PLAN.md §cardtext). Pure: no Android
+ * `cardtext` (CardDecor.kt). Pure: no Android
  * types, so the JVM tests (CardGeometryTest) pin it against hand-computed Yoga results.
  *
  * Everything is in the card's PADDING BOX (the native art view's own rect: absolute fill

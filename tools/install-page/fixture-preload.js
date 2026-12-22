@@ -2,7 +2,7 @@
 // fence (test/ui/support/server-preload.js: no outbound network at all). It
 // answers the two outside services Home is built from with the invented
 // catalogue (catalogue.js) and its painted artwork (make-art.py), exactly the
-// way tools/mobile-perf/fixture-preload.js does — but every title gets its
+// way tools/webperf/fixture-preload.js does — but every title gets its
 // OWN poster and backdrop, with its own name on it.
 //
 //   IP_ART_DIR     the folder make-art.py wrote

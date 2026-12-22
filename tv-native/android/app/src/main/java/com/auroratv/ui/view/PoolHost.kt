@@ -8,8 +8,7 @@ import com.auroratv.ui.pool.PoolMath
 import com.auroratv.ui.qa.AuroraQa
 
 /**
- * What a container of RECYCLED slots needs beyond holding them (docs/qa/native-lab/7-card-recycling-and-grid.md;
- * POOL-PLAN.md). Used by AuroraRowView under the `pool` render fix.
+ * What a container of RECYCLED slots needs beyond holding them. Used by AuroraRowView under the `pool` render fix.
  *
  * 1. PAINT ORDER. The slots are React children in SLOT order — fixed for the life of the
  *    container, which is the point: a window move must not add, remove or even reorder a

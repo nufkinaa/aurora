@@ -10,10 +10,9 @@ import org.junit.Test
 
 /**
  * The native rail's drawing arithmetic against the JS reference rail
- * (tools/gen-rail-fixtures.js → src/test/resources/rail-fixtures.json: every constant read
+ * (src/test/resources/rail-fixtures.json: every constant read
  * out of NavRail.tsx / theme.ts / qa.ts, colours through RN's normalize-colors, easings
- * through RN's Easing.js). Regenerate with `node tools/gen-rail-fixtures.js` after touching
- * NavRail.tsx's strip, panel or hues.
+ * through RN's Easing.js).
  */
 class RailMathTest {
   private val fx: JSONObject by lazy {

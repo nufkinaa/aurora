@@ -203,7 +203,7 @@ class AuroraSlideColumnView(context: Context) : ReactViewGroup(context) {
   }
 
   companion object {
-    /** PROTOCOL.md §4: the column's translateY, dp. The JS column traces the same id. */
+    /** The column's translateY, dp. The JS column traces the same id. */
     const val TRACE_ID = "hero.ty"
   }
 }

@@ -1,6 +1,6 @@
 // Aurora design tokens, transcribed from public/css/tokens.css.
 //
-// The values here are the PINNED ones (SPEC/99-open.md §A0.1), not the ones this
+// The values here are the PINNED ones, not the ones this
 // file shipped before: eight of them disagreed with the spec, and P10 forbids
 // quoting this file as corroboration for any of them — agreeing on one value out
 // of a block that disagrees on three is not a check.

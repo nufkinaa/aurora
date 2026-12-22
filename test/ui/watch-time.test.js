@@ -1,4 +1,4 @@
-// Real watch time, end to end in real Chrome (docs/watch-time.md): a film
+// Real watch time, end to end in real Chrome: a film
 // plays in the app while the admin's Activity is open in another tab of the
 // same browser. Playing counts; a pause does not; a hidden tab says so; a
 // page frozen by the browser (what a closed laptop lid does to it) counts

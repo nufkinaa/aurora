@@ -284,8 +284,8 @@ const hookExit = () => {
 //   config          extra keys merged into config.json
 //   waitForLibrary  (default true) resolve only once every file has been probed
 //   preload         extra files to `node -r` after the fence (absolute paths) — the
-//                   mobile-perf harness answers the catalogue's lookups with a
-//                   made-up one this way (tools/mobile-perf); the tests pass none
+//                   webperf rig answers the catalogue's lookups with a
+//                   made-up one this way (tools/webperf); the tests pass none
 //   env             extra environment for the instance (read by such a preload)
 //   ownCode         run on a copy of the code (srv.code), so the test may write into it
 //   verbose         echo the server's output

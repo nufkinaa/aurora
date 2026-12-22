@@ -1,4 +1,4 @@
-// The trail a problem report carries (docs/report-trail.md): what the viewer
+// The trail a problem report carries: what the viewer
 // did in the minutes before pressing Report, step by step. In memory only
 // (a ring of the last 60 steps; the last ten minutes of it are sent), and
 // sent ONLY inside a report the viewer chooses to send — not with the usage

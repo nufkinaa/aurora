@@ -32,7 +32,7 @@
 // (RECOVER_BYTES new bytes, or a burst of speed) — one stray piece from a
 // peer passing by must not flip it back and forth (hysteresis).
 //
-// What the numbers are based on (docs/downloads-v2.md has the research):
+// What the numbers are based on (docs/downloads.md has the research):
 //   * a healthy public swarm hands over a magnet's details in seconds and the
 //     first bytes within a minute; aria2 measured on this server's rig:
 //     details < 2 s, first byte < 3 s with one live seeder;

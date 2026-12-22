@@ -5,7 +5,7 @@ import com.facebook.react.bridge.WritableMap
 import com.facebook.react.uimanager.events.Event
 
 /**
- * The native card's picture events (01-architecture.md §2.2). `uri` is always the FIRST
+ * The native card's picture events. `uri` is always the FIRST
  * address (Card.tsx keys everything by `src.uri`); `shown` the address that loaded/failed.
  *
  *   onImageLoaded {uri, shown}                               → Card.tsx:260-264 markDrawn

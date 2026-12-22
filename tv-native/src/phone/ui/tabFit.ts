@@ -1,4 +1,4 @@
-// How the tab bar's words fit its width — PURE, tested (docs/android-phone/NAV.md §1).
+// How the tab bar's words fit its width — PURE, tested.
 //
 // The bar holds Home · Movies · Shows · My List · More and the Search icon. On a
 // 320–360 dp phone, or with the phone's font turned up, the words at their full

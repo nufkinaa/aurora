@@ -52,7 +52,7 @@ try {
 // All of them are found by ONE child process (lib/whichtools.js): the same
 // `where` / `command -v`, asked once for every program instead of once each.
 // Every question was a blocking process start before the server listened —
-// 0.8-1.1 s together on a two-core box (docs/qa/backend-efficiency).
+// 0.8-1.1 s together on a two-core box.
 const isWindows = process.platform === "win32";
 const TOOLS = ["ffmpeg", "ffprobe", "tesseract", "aria2c", "python", "python3"];
 let located = null;
@@ -174,7 +174,7 @@ module.exports = {
   // It thinks adaptively, and even at effort "low" that made a mood search
   // 17 s (median, nufurora 2026-11-29); so lib/llm.js turns thinking off and a
   // search is four short parallel calls: median 4.2 s, p90 4.9 s to the last
-  // byte (tools/ai-eval, 14 moods). It rejects temperature / top_p / top_k
+  // byte (14 moods). It rejects temperature / top_p / top_k
   // and assistant prefill, so nothing sends them.
   //
   // History — the 2025 shoot-out that picked Flash, same 14-item prompt,
@@ -244,7 +244,7 @@ module.exports = {
   // (the names are dlrace.DEFAULTS'). Passed through as written; dlrace's
   // resolveConfig() is what reads it.
   DOWNLOAD_RACE: userConfig.downloadRace,
-  // Downloads v2 (docs/downloads-v2.md). Each is an object of overrides by
+  // Downloads v2 (docs/downloads.md). Each is an object of overrides by
   // name, read by its module's resolveConfig(); unset = the defaults.
   //   downloadHealth    when a download is stalled / dead (media/dlhealth.js)
   //   downloadPriority  classes, ageing, pre-empting (media/dlprio.js)
@@ -254,7 +254,7 @@ module.exports = {
   DOWNLOAD_HEALTH: userConfig.downloadHealth,
   DOWNLOAD_PRIORITY: userConfig.downloadPriority,
   // The overnight preparation's clock and thresholds (media/overnightplan.js
-  // TIMING, by name — the tests and tools/overnight-rig run on a short one).
+  // TIMING, by name — the tests run on a short one).
   // Its switch, hours and disk budget are the admin's (settings.json "overnight").
   OVERNIGHT: userConfig.overnight && typeof userConfig.overnight === "object" ? userConfig.overnight : {},
   DOWNLOAD_ENGINE: userConfig.downloadEngine && typeof userConfig.downloadEngine === "object" ? userConfig.downloadEngine : {},

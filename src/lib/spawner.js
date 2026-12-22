@@ -4,8 +4,7 @@
 // antivirus looking at the new process) took 50–90 ms each on a loaded
 // two-core box, and a Home page seen for the first time makes a picture
 // variant per poster — 9–13 s of a three-minute window in which nobody else
-// was answered (server round 2026-10-18, tools/backend-perf/loopload.js
-// --profile; docs/qa/server-round/EVENTLOOP.md). Here the process is started
+// was answered (server round 2026-10-18). Here the process is started
 // from a worker thread: the blocking part happens there, and the server
 // hears back when the process has ended.
 //

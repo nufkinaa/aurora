@@ -1,42 +1,26 @@
-# Security Policy
+# Security
 
-## Aurora's security model, honestly stated
+## How Aurora protects itself
 
-Aurora is designed for a **trusted private LAN** (It can be used with offLan networks of course). Library browsing, streaming,
-and download requests are deliberately unauthenticated — the network boundary
-(your firewall) is the security boundary. The admin panel is always
-password-gated, the built-in web proxy refuses private/local addresses, and
-profile passwords are a courtesy lock between household members, not hardened
-auth. Do not expose an Aurora server to the public internet.
+Sign-in has three modes, set under **Admin → People → Sign-in**:
 
-## Reporting a vulnerability
+- **Open** (a new server): anyone who can reach it can browse, watch and ask for downloads. A profile's password only guards that profile. Use it on a home network only: the network is the protection.
+- **Transition**: the same, while everyone is invited to pick a username and a password.
+- **Closed**: every page, picture and stream needs a signed-in account. Use this for a server that can be reached from the internet, behind HTTPS.
 
-If you find something that breaks the model above — e.g. a way for an
-unauthenticated LAN client to reach admin functionality, an SSRF/path-traversal
-in any route, secret leakage, or anything exploitable even within the stated
-trust model — please report it privately:
+In every mode the admin panel needs its own password and has no default, passwords are stored as scrypt hashes, repeated wrong passwords are slowed down, and the server refuses to fetch private addresses on a visitor's behalf.
 
-- **Preferred:** GitHub → Security tab → "Report a vulnerability"
-  (private advisory).
-- Please don't open a public issue for exploitable bugs before a fix exists.
+## Reporting a problem
 
-You can expect an acknowledgement within a few days. This is a hobby project
-maintained by one person — fixes ship as fast as realistically possible, and
-reporters get credited in the fix commit unless they prefer otherwise.
+Please report it privately: on GitHub, **Security → Report a vulnerability**. Don't open a public issue before there is a fix. One person maintains this project; expect an answer within a few days.
 
-## In scope
+Reports we want:
 
-- Authentication/authorization bypasses (admin surfaces, profile gates)
-- SSRF, path traversal, injection in any server route
-- Anything that lets one household profile read another's private state
-- Secret handling problems (.env, config, session tokens)
+- getting past sign-in in Closed mode, or past the admin password in any mode
+- reading or changing another profile's private data
+- making the server fetch or read what it should not (SSRF, path traversal, injection)
+- secrets leaking (`.env`, `config.json`, sessions)
 
-## Out of scope
+Not a vulnerability: the API answering without sign-in in Open mode, and anything that needs control of the server's machine first.
 
-- "The API has no auth" — by design; see the model above
-- Issues requiring the attacker to already control the server or its machine
-- The legality of content users choose to stream (see the README's Legal note)
-
-## Supported versions
-
-The `master` branch. There are no maintained release branches yet.
+Only the newest release is supported.

@@ -1,5 +1,5 @@
 // Fuzzy title search over the library + the cached streaming catalog.
-// Measured before this existed (findings/search.md): any 1-character typo
+// Measured before this existed: any 1-character typo
 // returned zero library results, punctuation was load-bearing ("honey dont"
 // found nothing), and the catalog fallback cost 370–920ms of upstream per
 // keystroke. This index answers typo'd, half-typed and mis-spaced queries

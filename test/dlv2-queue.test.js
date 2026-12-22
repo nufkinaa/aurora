@@ -2,7 +2,7 @@
 // downloads stop holding a slot, a dead copy moves to the next-best one, a
 // fake is caught, the disk filling up holds instead of failing, a quick next
 // episode for someone watching pushes the others aside for a moment — and
-// what survives a restart. (docs/downloads-v2.md)
+// what survives a restart. (docs/downloads.md)
 //
 // Private server and fake download engine: test/support/home.js, fake-engine.js.
 const { test, before } = require("node:test");

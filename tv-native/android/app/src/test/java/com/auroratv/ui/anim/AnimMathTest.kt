@@ -8,13 +8,12 @@ import org.junit.Test
 
 /**
  * The animation-driver ports against values computed from React Native's own JS
- * (tools/gen-anim-fixtures.js → src/test/resources/anim-fixtures.json). Regenerate the
- * fixtures with `node tools/gen-anim-fixtures.js` after a react-native bump.
+ * (recorded in src/test/resources/anim-fixtures.json).
  *
  * Tolerances: the bezier and the pre-sampled frames are pure IEEE arithmetic in the same
  * order, so they must agree to the last bit (1e-15); the spring uses exp/sin/cos, where
  * V8's libm and the JVM's may differ by an ulp, so 1e-9 of the animated unit — the
- * device gate (02-verification.md §4.3) is 1e-3.
+ * device gate is 1e-3.
  */
 class AnimMathTest {
   private val fx: JSONObject by lazy {
@@ -54,7 +53,7 @@ class AnimMathTest {
       assertEquals("$name length", want.size, got.size)
       for (i in want.indices) assertEquals("$name[$i]", want[i], got[i], if (name == "sin8000") 1e-12 else 1e-15)
     }
-    // 160 ms → 10 samples + 1 (01-architecture.md §6.1)
+    // 160 ms → 10 samples + 1
     assertEquals(11, expectations["bezier160"]!!.size)
     assertEquals(18, expectations["bezier280"]!!.size)
   }

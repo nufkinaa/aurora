@@ -1,4 +1,4 @@
-// The `keyrate` switch (android/.../ui/input/KeyRepeatGate.kt; docs/qa/native-deep/DEVICE-PLAN.md)
+// The `keyrate` switch (android/.../ui/input/KeyRepeatGate.kt)
 // against the JS that reads held keys: the shelf window's "a held key leads further" rule
 // (rowWindow.ts nextRun / runMargins, tv-next) must still see ONE run while the gate paces a
 // hold, and the gate's pace must never be slower than that rule's gap.

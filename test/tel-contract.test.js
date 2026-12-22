@@ -4,8 +4,7 @@
 //   • whatever a client sends — here: a batch built to smuggle a title, a
 //     name, search text, an address, a token, a path — nothing of it reaches
 //     a store, a summary or the copied text, and no store grows a key that is
-//     not on its whitelist;
-//   • the document names every event, timing, kind and control there is.
+//     not on its whitelist.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");

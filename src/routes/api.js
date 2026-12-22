@@ -1031,7 +1031,7 @@ const homeWho = (req, res, next) => {
   //
   // authMode notes: the route stays 200 without a session in open AND
   // transition — old TV builds health-check this exact URL and treat non-ok
-  // as "server dead" (findings/auth.md §5). In closed mode a session is
+  // as "server dead". In closed mode a session is
   // demanded (updated clients resolve via /api/ping instead), and a profile
   // the session's account doesn't own degrades to the generic home, same as
   // a wrong profile-token does today.

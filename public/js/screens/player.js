@@ -7395,7 +7395,7 @@ export const renderPlayer = async (root, { id }) => {
   return () => {
     // Leaving by any way (Back in the browser, a link, the next episode): the
     // last seconds played, then "not watching" — without it the server heard
-    // "Watching" until the tab closed, and counted all of it (docs/watch-time.md)
+    // "Watching" until the tab closed, and counted all of it
     if (!exited) { report(); if (!item._local) reportActivity("Browsing"); }
     exited = true;
     clearTimeout(startSteps.subsTimer);

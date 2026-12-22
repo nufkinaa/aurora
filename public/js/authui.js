@@ -1,7 +1,6 @@
 // The sign-in screens' parts (auth-round, 2026-10-31): one look and one set
 // of behaviours for the sign-in, request-access, reset and new-password
-// screens (screens/login.js, resetwall.js). docs/auth-round.md has the words
-// and the practices this follows:
+// screens (screens/login.js, resetwall.js). The practices this follows:
 //   - a visible label above every field, help under it, the error IN PLACE of
 //     the help (aria-describedby, aria-invalid), never a cleared field;
 //   - the right autocomplete for password managers (username,

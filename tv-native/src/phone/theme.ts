@@ -3,7 +3,7 @@
 // 1.0.1 (2026-10-29, "closer to the mobile website, dimensions and all"):
 // every number here was MEASURED from the website's computed styles in Chrome's
 // mobile emulation at the Pixel 9's size (411 x 923 css px, scale 2.625, glass
-// look) — docs/android-phone/WEB-PARITY.md has the table. A css px on a phone
+// look). A css px on a phone
 // is a dp, so they carry over 1:1.
 //
 // Colours: the glass look's own (public/css/glass.css html[data-look="glass"]),

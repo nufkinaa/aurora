@@ -6,7 +6,7 @@
 // its own axis: LEFT from the leftmost thing on the page opens it, RIGHT or Back
 // closes it, and UP/DOWN never mean anything but "move a row".
 //
-// Two states, per SPEC/01-components.md §4.6:
+// Two states:
 //   collapsed 72dp — a PASSIVE strip. Nothing in it is focusable: the 26dp mark
 //     and one dot per section, the active one filled.
 //   expanded 240dp — the site's real word labels, drawn OVER the page. It does
@@ -17,8 +17,8 @@
 // only mark their leftmost focusables with `edgeLeft`; focus.ts turns that into
 // the one fact this handler reads.
 //
-// TWO IMPLEMENTATIONS OF THE DRAWING (render.ts `nativeOn.rail`, off by default;
-// docs/qa/native-lab/). Read once at startup, it picks either today's JS — the
+// TWO IMPLEMENTATIONS OF THE DRAWING (render.ts `nativeOn.rail`, off by default).
+// Read once at startup, it picks either today's JS — the
 // two Animated.Views below with their SVG scrim / feather, the gradient bodies
 // and RailHues, untouched but for the QA hooks (inert outside a QA variant) —
 // or the Fabric component AuroraRailPanel mounted in the
@@ -193,7 +193,7 @@ export default function NavRail({
   const [closing, setClosing] = useState(false);
   const closingRef = useRef(false);
   const slide = useRef(new Animated.Value(0)).current;
-  // QA traces (tools/tv-bench/tv-pixel-diff/PROTOCOL.md §4): `[anim] … rail.slide / rail.strip`
+  // QA traces: `[anim] … rail.slide / rail.strip`
   // while the receiver has tracing on. With nativeOn.rail the native strip writes them.
   useTraces(
     () => (nativeOn.rail ? [] : [traceValue('rail.slide', slide), traceDerived('rail.strip', slide, v => 1 - v)]),

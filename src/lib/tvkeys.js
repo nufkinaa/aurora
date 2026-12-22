@@ -2,8 +2,8 @@
 //
 // Why the TV asks: ExoPlayer seeks EXACTLY. To show the picture at a second
 // that is not a keyframe it decodes every frame from the keyframe before it,
-// unseen — on the Mi TV about 0.1 s per second of film (streaming round 2,
-// docs/qa/streaming-round-2/tv.md: a seek to 10.3 s past a keyframe 1.3 s,
+// unseen — on the Mi TV about 0.1 s per second of film (streaming round 2:
+// a seek to 10.3 s past a keyframe 1.3 s,
 // to the keyframe itself 0.11 s). The films here have keyframes up to ~10 s
 // apart, so a resume was often a second of black. A resume is already "a few
 // seconds before where you stopped" (episodeRules.ts: 4 s back); the TV lands

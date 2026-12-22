@@ -1,4 +1,4 @@
-// Home, built from 02-home.md.
+// Home.
 //
 // THE PAGE SCROLLS; THE HERO SCROLLS AWAY WITH IT AND NEVER SHRINKS.
 //
@@ -12,7 +12,7 @@
 //
 // The 0.42-height hero this screen used to draw, and the "budget" that argued for
 // it, are void — they reasoned about the previous app, not the site (RULES rule
-// 13 · SPEC/99-open.md §I.3). So is the compact caption that named the focused
+// 13). So is the compact caption that named the focused
 // card: the site puts labels on the cards that have them (wide, episode, up-next)
 // and nothing at all on a poster, and Card now does the same.
 import React, {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
@@ -230,8 +230,8 @@ const HeroArt = React.memo(function HeroArtLayer({
 });
 
 // =============================================================================
-// THE NATIVE BILLBOARD AND COLUMN (render.ts `nativeOn.hero`, off by default;
-// docs/qa/native-lab/). With the switch on, two Fabric views stand where the
+// THE NATIVE BILLBOARD AND COLUMN (render.ts `nativeOn.hero`, off by default).
+// With the switch on, two Fabric views stand where the
 // JS ones stand:
 //
 //   NativeHeroArt  one AuroraHeroArt view for HeroArt's five layers (same
@@ -1250,7 +1250,7 @@ export default function Home({
   useEffect(() => {
     if (NATIVE_HERO) syncTargets();
   }, [syncTargets]);
-  // QA traces (tools/tv-bench/tv-pixel-diff/PROTOCOL.md §4): `[anim] … hero.ty / hero.atTop /
+  // QA traces: `[anim] … hero.ty / hero.atTop /
   // hero.art / hero.swap` while the receiver has tracing on. With NATIVE_HERO the first three
   // come from the native views (same ids); the lockup's `swap` is JS in both.
   useTraces(
@@ -1968,7 +1968,7 @@ const EmptyHome = ({glyph, message, detail, actionLabel, onAction}: {glyph?: str
     <ErrorState message={message} detail={detail} actionLabel={actionLabel} onAction={onAction} />
   );
 
-// render switch `herotext` (docs/qa/native-deep/DEVICE-PLAN.md §herotext): the billboard's
+// render switch `herotext`: the billboard's
 // words in ONE native container that holds a hardware layer while it is drawn whole
 // (AuroraTextLayerView.kt), so their blurred text shadows are rendered once instead of on
 // every frame. A plain column: the four Texts keep their own margins and stretch as they

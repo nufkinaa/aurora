@@ -1,6 +1,6 @@
 # Aurora's usage stats — the contract
 
-What the website and the TV app tell the server about how they are used and what goes wrong on them; what is never told; how long it is kept; how a person switches it off; and how to add to it. `test/tel-contract.test.js` fails when this document and the code disagree about a name.
+What the website, the TV app and the phone app tell the server about how they are used and what goes wrong on them; what is never told; how long it is kept; how a person switches it off; and how to add to it. The lists themselves (timings, error kinds, controls) are code: `src/lib/tel/vocab.js` and `src/lib/tel/controls-vocab.js`; `test/tel-contract.test.js` checks that the clients only use what is on them.
 
 Everything here goes to **this household's own server** and nowhere else. It is read on the admin page: **Insights → Analytics** (screens, features, plays) and **Insights → App health** (errors, timings, most used).
 
@@ -26,7 +26,7 @@ One deliberate exception to "a session is required": while the server requires s
 - **Ids** — library ids, IMDb ids, session ids, tokens, cookies, passwords, PINs.
 - **Addresses** — full URLs, host names, IP addresses. A request is reported by its *shape*: `GET /img/:id?w=256 → 401`.
 - **File paths.**
-- **The profile** — the batch carries a profile id so the server can check the switch; it is used for the "active profiles per day" count of the older usage events and is **not** stored with error reports, timings or control counts.
+- **The profile** — the batch carries a profile id so the server can check the switch; it is used for the "active profiles per day" count of the usage events and is **not** stored with error reports, timings or control counts.
 - **A device fingerprint** — the website sends its browser family and major version and the system's family (`chrome 141`, `android`); the TV its model and Android level. The "install id" is a random number made on the device, tied to nothing, hashed again with a server-side salt and cut to six characters before it is stored — enough to count "three different devices", useless for anything else.
 
 How this is held, in order:
@@ -58,7 +58,7 @@ One `POST /api/usage` per batch, at most every 20 seconds while there is somethi
 }
 ```
 
-### Usage events (`events`, as before)
+### Usage events (`events`)
 
 | `n` | Fields | Meaning |
 |---|---|---|
@@ -89,15 +89,6 @@ One entry per **kind of thing that went wrong**, with a count — forty failed p
 
 The fingerprint — the id a kind is known by — is made **on the server**: `sha1(app | kind | reduced message | reduced location)`, ten characters. Because numbers, ids, hosts, paths and line numbers are gone before it is computed, the same fault from any device in any week is the same fingerprint, and a new release does not make every error "new".
 
-| Before (what the device saw) | After (what is stored) |
-|---|---|
-| `GET http://10.0.0.5:4000/img/3f9a2c1b7d4e?w=256` answered 401, 37 times | `image /img/:id?w=256 → 401` ×37, status 401 |
-| `Cannot read properties of undefined (reading 'duration')` at `http://10.0.0.5:4000/js/screens/player.js?v=ab12:onStall:120:33` | `Cannot read properties of undefined (reading 'duration')` @ `screens/player.js:onStall` |
-| `Could not open "The Example Film (1999)" from D:\Movies\The Example Film (1999)\The Example Film.mkv` | `Could not open '…' from <path>` |
-| `Request timed out after 30000 ms (attempt 3)` | `Request timed out after N ms (attempt N)` |
-| `token=abc123def456 rejected for anna@example.com` | `token=<redacted> rejected for <email>` |
-| `console.warn("[player] stalled", item.title)` | `[player] stalled <string>` |
-
 Client limits: one entry per kind (repeats count up), 40 kinds a session, 120 kinds a device a day, 20 entries a batch; a batch that did not get through keeps its reports for the next one; nothing is sent offline; everything held is forgotten when the switch is off.
 
 ### Timings (`tel.t`)
@@ -108,7 +99,7 @@ Client limits: one entry per kind (repeats count up), 40 kinds a session, 120 ki
 |---|---|---|
 | `app_start_home` | the page's navigation start / the TV bundle starting to run → **Home usable**: the first row's cards are in the layout and one frame has been drawn. Only when the app opened straight onto Home (no profile wall), in the foreground | – |
 | `gate_home` | a profile accepted at the wall (password and PIN already answered) → Home usable | – |
-| `nav_paint` | **navigation start → first content painted**: the route change is dispatched → the first frame after the destination screen has rendered its content. Website: the router's own clock around the screen's render. TV: ONE clock, `tv-native/src/routeTiming.ts` — the press that asked for the screen (or the navigator's state change when nothing was pressed) → the screen says its content is on (`useRouteShown`: its first list has arrived and is committed). The same number is the `route` event's `ms`, as on the website; a return to a screen that is still mounted is counted (`route` without `ms`) and not timed. **Not** the previous screen's dwell time — before 5.1.32 the TV's `route` event reported that as `ms` | screen pattern |
+| `nav_paint` | **navigation start → first content painted**: the route change is dispatched → the first frame after the destination screen has rendered its content. Website: the router's own clock around the screen's render. TV: ONE clock, `tv-native/src/routeTiming.ts` — the press that asked for the screen (or the navigator's state change when nothing was pressed) → the screen says its content is on (`useRouteShown`: its first list has arrived and is committed). The same number is the `route` event's `ms`, as on the website; a return to a screen that is still mounted is counted (`route` without `ms`) and not timed. | screen pattern |
 | `title_content` | a title page asked for → its hero block (title, buttons) laid out, plus a frame | `library` `catalogue` |
 | `title_backdrop` | a title page asked for → its backdrop picture loaded | `library` `catalogue` |
 | `grid_first_poster` | a screen with a grid or shelves asked for → the first card poster loaded | screen pattern |
@@ -232,7 +223,7 @@ Aggregates, not logs. Nothing below grows with use beyond its cap.
 
 | Store (under `data/usage/`) | Holds | Bounds |
 |---|---|---|
-| `events-YYYY-MM.jsonl` | the older usage events, one line per batch (no `tel`) | 30 MB a month, 3 months |
+| `events-YYYY-MM.jsonl` | the usage events, one line per batch (no `tel`) | 30 MB a month, 3 months |
 | `tel-errors.json` | per fingerprint: message, where, counts, versions, models, screens, sign-in mode, connection, context numbers, per-day and per-hour counts, hashed device ids per day, first seen / first version, known-or-ignored | 300 fingerprints (the stalest goes first), 30 days of days, 48 h of hours, 40 device ids a day, 12 values per breakdown; a fingerprint unseen for 30 days is dropped |
 | `tel-timings.json` | one histogram per metric × app × version × device class × connection × split: 140 buckets, each 15 % wider than the last (a percentile is within ±7 %) | 3000 histograms, the 4 newest versions per app, 45 days untouched |
 | `tel-controls.json` | per day × app × control: presses, sessions that used it, by screen, by input | 30 days |
@@ -254,26 +245,19 @@ One alert carries everything that qualified since the last one; at most one per 
 
 "Mark as known" keeps a kind in the lists and stops it being announced as new; "Ignore" keeps counting it but takes it out of the lists and the alerts. A few kinds are born ignored (`BENIGN` in `src/lib/tel/vocab.js`): the browser's "ResizeObserver loop" notice, "Script error." from another origin, aborted requests, refused autoplay, a cut-short page cross-fade, React Native's development notices, and a 401 / 403 / 429 answer to a password, PIN or code (somebody's slip, not a fault — still counted, and visible under Ignored, where a sign-in that broke for everyone would show as a very large number).
 
-## What it costs
+## Watch time and presence
 
-`node scripts/tel-bench.js` prints these on the machine it runs on (a TV box's CPU is roughly 10–30× slower than the laptop these are from):
+Kept apart from the usage stats (`src/lib/watchtime.js`, `data/watch-sessions.json`), and shown in the admin under Home → Activity and Insights.
 
-| | |
-|---|---|
-| a key press | one assignment (`lastInput = now`) — about 80 ns |
-| a press on a tagged control | two property reads and an increment, nothing allocated — about 20 ns; a million presses grow the heap by ~30 KB |
-| a repeat of a known error | a map lookup and an increment — about 0.4 µs |
-| a new error message | reduced and counted — about 6 µs, once per kind per session |
-| a batch on the wire | ~340 bytes ordinary, ~1.6 KB busy; an evening of browsing is a few dozen batches, ~20 KB |
-| a batch on the server | ~130 µs for a busy one (scrub, fingerprint, count) — thirty devices sending three a minute is 0.02 % of one core |
-| the timing middleware | ~0.2 µs on a request it does not watch, ~0.35 µs on one it does |
-| on disk | 30 devices × 30 days: ~170 KB in all, and it stops there — every store is a fixed-size aggregate |
-
-Nothing is written to storage per event on either client: the website writes one small `localStorage` entry when a batch with error reports goes out; the TV writes to AsyncStorage when the app comes to the front or leaves it, and when a batch with error reports goes out. Nothing is sent during a key-repeat burst or between a player's mount and its first frame: the sender asks `quiet()` first and tries again in 1.5 s.
+- **Watch time is media that really played**, times the server's clock allows: each report adds at most what the clock let through since the last one, never more than 60 seconds, and a session never counts more than twice the title's length plus five minutes. A paused player, a sleeping laptop and a device with a wrong clock add nothing.
+- **A session ends** after 45 seconds without a report, after 30 minutes on pause, or when the player closes; its end is the last moment something played.
+- **Two screens of one person on one title** count once. Two people count twice.
+- **A saved copy watched offline** is reported when the server can be reached again, one record per sitting.
+- **Connected** means the screen's socket answers. The server pings every 30 seconds; a client that says nothing for 150 seconds is gone. "Not answering" is a screen that said it was playing and then went quiet for 45 seconds.
 
 ## How to add
 
-**A control.** Tag it (`"data-ui": "area.thing"` / `uiId="area.thing"`), add the id to `src/lib/tel/controls-vocab.js` with the letters of the apps that have it — `"w"` the site, `"t"` the TV app, `"p"` the phone app (`"wt"`, `"tp"`, `"wtp"`…), add it to the table above. `npm test` fails until all three agree. Use an existing id when the other app already has the same control.
+**A control.** Tag it (`"data-ui": "area.thing"` / `uiId="area.thing"`), and add the id to `src/lib/tel/controls-vocab.js` with the letters of the apps that have it (`"wt"`, `"tp"`, `"wtp"`…). `npm test` fails until the two agree. Use an existing id when the other app already has the same control.
 
 **A timing.** Add it to `TIMINGS` in `src/lib/tel/vocab.js` (label, longest value kept, the split if any) and to the table above with its exact from → to; then one line where it ends: `tmStart("x")` … `tmEnd("x", split)` for a span, `sinceNav("x", split)` for "since this screen was asked for", `tmValue("x", ms, split)` for a value measured elsewhere. Define it once and use the same definition on both apps — a timing that means two things compares nothing.
 

@@ -8,9 +8,7 @@ import kotlin.math.tan
 /**
  * The nav rail's drawing arithmetic — every number of NavRail.tsx's strip, panel and hues
  * that AuroraRailPanelView draws or animates. Pure JVM; held to the JS by
- * tools/gen-rail-fixtures.js → src/test/resources/rail-fixtures.json → RailMathTest (the
- * generator reads the constants out of NavRail.tsx / theme.ts and refuses to write if an
- * expression changed).
+ * src/test/resources/rail-fixtures.json (RailMathTest).
  */
 object RailMath {
   // theme.ts nav = {rail: 72, railOpen: 240}; NavRail.tsx FEATHER = 48
@@ -130,6 +128,6 @@ object RailMath {
     return floatArrayOf(halfWidth - endX, halfHeight + endY, halfWidth + endX, halfHeight - endY)
   }
 
-  /** Yoga's pixel grid for an absolute edge: half up on the scaled value (01-architecture.md §8). */
+  /** Yoga's pixel grid for an absolute edge: half up on the scaled value. */
   fun px(dp: Double, density: Double): Int = Math.floor(dp * density + 0.5).toInt()
 }

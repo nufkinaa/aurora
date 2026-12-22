@@ -49,7 +49,7 @@ import com.facebook.react.views.view.ReactViewGroup
  *   not started when `lite`, held at phase 0.37 under the QA freeze (qa.ts runLoop).
  *
  * The rail's KEY LOGIC is not here: opening, closing, wrapping, traps, focus restore and
- * arm-to-switch stay in NavRail.tsx (00-plan.md P5); the items are its `Focusable`s.
+ * arm-to-switch stay in NavRail.tsx; the items are its `Focusable`s.
  *
  * DRAWN AS THE JS DRAWS IT.
  *  - The SVG gradients: react-native-svg rasterises into a software bitmap the size of the
@@ -435,7 +435,7 @@ class AuroraRailPanelView(context: Context) : ReactViewGroup(context), RailLink.
     const val PART_STRIP = "strip"
     const val PART_PANEL = "panel"
 
-    /** PROTOCOL.md §4. The JS rail traces the same ids. */
+    /** The JS rail traces the same ids. */
     const val TRACE_SLIDE = "rail.slide"
     const val TRACE_STRIP = "rail.strip"
 

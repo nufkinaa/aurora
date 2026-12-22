@@ -128,7 +128,7 @@ class AuroraRowView(context: Context) : ReactViewGroup(context) {
     return super.drawChild(canvas, child, drawingTime)
   }
 
-  // ---- render fix `pool` (PoolHost.kt; docs/qa/native-lab/7-card-recycling-and-grid.md): Row.tsx keeps its card
+  // ---- render fix `pool` (PoolHost.kt): Row.tsx keeps its card
   // slots mounted in SLOT order and rebinds them, so the track paints them in shelf order itself.
   // The mount count (`[pool]` lines while the QA focus log is on) is written with the switch off too:
   // it is how the two are compared.
@@ -184,7 +184,7 @@ class AuroraRowView(context: Context) : ReactViewGroup(context) {
   fun onDropped() = stop()
 
   companion object {
-    /** PROTOCOL.md §4: the shelf's translateX, dp. The JS row traces the same id. */
+    /** The shelf's translateX, dp. The JS row traces the same id. */
     const val TRACE_ID = "row.tx"
   }
 }

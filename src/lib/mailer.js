@@ -1,6 +1,6 @@
 // Email for password resets (auth-round, 2026-10-31). BUILT AND SWITCHED OFF:
 // nothing here sends a thing until the owner configures a mail account and
-// turns it on. docs/auth-round.md section 5 lists what that takes.
+// turns it on (docs/configuration.md).
 //
 // config.json:
 //   "publicUrl": "https://nufurora.com",           where the link in the email points

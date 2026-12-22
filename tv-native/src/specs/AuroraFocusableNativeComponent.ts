@@ -1,4 +1,4 @@
-// The native Focusable (P1 of docs/native-rewrite/00-plan.md). Fabric codegen
+// The native Focusable. Fabric codegen
 // reads this file (it must end in NativeComponent.ts) and generates the C++
 // ShadowNode / ComponentDescriptor plus the static view config the JS uses.
 // The Kotlin side is android/app/src/main/java/com/auroratv/ui/view/

@@ -14,7 +14,7 @@ import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.uimanager.ViewManager
 
 /**
- * The native rendering layer (docs/qa/native-lab/, docs/native-rewrite): the Fabric components
+ * The native rendering layer: the Fabric components
  * and the two small modules beside them — AuroraRender (which components and render fixes this
  * launch uses; all off unless switched on) and AuroraQA (the device harness's flags, inert in a
  * normal release). Registered in MainApplication.kt. A component that is switched off is never

@@ -8,7 +8,7 @@ import android.widget.TextView
 import com.facebook.react.views.view.ReactViewGroup
 
 /**
- * render switch `herotext` (AuroraRender.kt; docs/qa/native-deep/DEVICE-PLAN.md §herotext):
+ * render switch `herotext` (AuroraRender.kt):
  * Home's billboard words in one hardware layer while they are drawn whole.
  *
  * WHY. The lockup's four Texts carry blurred text shadows (kicker r 6, title r 16, facts and

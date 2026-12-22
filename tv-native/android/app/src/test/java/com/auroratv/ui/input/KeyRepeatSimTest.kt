@@ -11,8 +11,7 @@ import kotlin.math.sqrt
 
 /**
  * `keyrate` against today's behaviour on SYNTHETIC event streams: a press-to-move timing
- * model of the UI thread (docs/qa/native-deep/DEVICE-PLAN.md §keyrate quotes the table this
- * prints).
+ * model of the UI thread.
  *
  * The model. The remote: a press at t0, Android's repeats after the repeat timeout (400 ms)
  * every `repeatMs` (50 ms, optionally jittered as a Bluetooth remote does), the key-up at

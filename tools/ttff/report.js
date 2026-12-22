@@ -7,7 +7,7 @@
 //                                                      the request waterfall of the median run
 //   node tools/ttff/report.js --matrix baseline after  one line per title × mode, a column per line × label
 //        [--modes cold,warm] [--lines HL-LB,LL-LB] [--titles a,b] [--field rebufferMs]
-//   node tools/ttff/report.js baseline --md            Markdown (for docs/qa/ttff/REPORT.md)
+//   node tools/ttff/report.js baseline --md            as a Markdown table
 //
 // Every figure is the MEDIAN over the runs, with min–max beside it. Times are
 // milliseconds from the click (or from the address change, for an episode

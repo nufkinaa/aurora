@@ -16,7 +16,7 @@ import com.facebook.react.modules.core.DeviceEventManagerModule
  * focus fades the one that was lit, so a dropped blur event can never leave a ghost ring.
  *
  * In the mixed phase the JS registry still exists for JS Focusables. The two are joined
- * (01-architecture.md §5.2) without a call on the common path:
+ * without a call on the common path:
  *  - a native claim emits one device event `AuroraRingClear` — only if JS told us it has
  *    a lit ring (`jsClaimed`), which it only does after it has heard `AuroraRingLit` once;
  *  - a JS claim calls `AuroraRender.jsRingClaimed()` → [releaseAll] — only after a native

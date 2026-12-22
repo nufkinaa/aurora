@@ -1356,8 +1356,7 @@ html[data-look="glass"] .screen.taste-swipe > * { animation-fill-mode: backwards
 .suggest-genre .suggest-icon {
   border-radius: 8px;
 }
-/* Film or series, in search only (elia, 2026-11-11: the icon alone — option A
-   of docs/qa/search-icons/options). A title's suggestion row: the results'
+/* Film or series, in search only (elia, 2026-11-11: the icon alone). A title's suggestion row: the results'
    corner-tag glyph in its hue after the year; the word is there for a screen
    reader only. */
 .suggest-kind {
@@ -3535,7 +3534,7 @@ body:has(.player) #nav {
 }
 
 /* ---------- Sign-in, request access, reset (auth-round, 2026-10-31) ----------
-   docs/auth-round.md. The ground is Aurora's own night sky with the real
+   The ground is Aurora's own night sky with the real
    aurora painter; one glass panel carries the form. Calm and plain: a small
    Beam mark + wordmark (not a giant shining logo), visible labels, help under
    each field, the error in place of the help, one mint→violet button,
@@ -5399,7 +5398,7 @@ html[data-look="glass"] .saved-section .dl-row { border-radius: var(--g-radius);
 
 /* ==== offline-look (2026-11-10) — the buttons that put a title on this device
    (js/offlineButtons.js) and the size sheet's dress (js/offlineUi.js).
-   The mark itself: components.css. Values: docs/offline-look.md ==== */
+   The mark itself: components.css. ==== */
 /* the title page: mark + words (a tile with a caption on a phone, below) */
 .btn-dev {
   gap: 9px;
@@ -5539,7 +5538,7 @@ html[data-look="glass"] .saved-section .dl-row { border-radius: var(--g-radius);
 
 /* ==== offline-look (2026-11-10) — "On this device", the screen
    (js/screens/saved.js) and "Pack for a trip" (js/offlinePack.js).
-   Mint = here. Amber = waiting. Red = needs you. Values: docs/offline-look.md ==== */
+   Mint = here. Amber = waiting. Red = needs you. ==== */
 .dev-vh {
   position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
   overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0;
@@ -5822,7 +5821,7 @@ html:root .chip.trip-len.on { color: #0b0c14; background: #6ee7b7; border-color:
 /* ==== offline-look (2026-11-10) — no connection
    The one calm line (ws.js builds it), what rests while it is up
    (html.net-off), a title page that rests (js/offlineRest.js).
-   Amber = waiting, never an alarm. Values: docs/offline-look.md ==== */
+   Amber = waiting, never an alarm. ==== */
 #offline-banner {
   position: fixed;
   left: 0;
@@ -5965,7 +5964,7 @@ html.net-off #app .card:not([data-dev="saved"]):is(:hover, :focus-visible) { opa
 /* ==== offline-look (2026-11-10) — the sheet's choices, a paused save, what
    waits for the server's copy. The markup is the system lane's
    (offlinePicker.js, devicejobs.js); only the look is here.
-   Mint = chosen / here, amber = waiting. Values: docs/offline-look.md ==== */
+   Mint = chosen / here, amber = waiting. ==== */
 
 /* (the sheet never outgrows the screen: it is a dialog, whose body scrolls) */
 

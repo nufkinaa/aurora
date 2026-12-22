@@ -8,8 +8,8 @@
 // on what is being asked, so both are measured.
 //
 // THE UNIT is a thread-second per second of film: one logical CPU, busy for
-// one second, to produce one second of the film (docs/qa/capacity/REPORT.md
-// §2, where the costs below were measured — on the reference machine, an
+// one second, to produce one second of the film (the costs below
+// were measured on the reference machine, an
 // i7-10700K, with its sibling threads busy).
 //
 // WHAT A JOB COSTS (costOf): decoding the source (per megapixel; HEVC more

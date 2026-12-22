@@ -41,7 +41,7 @@ import com.facebook.react.uimanager.UIManagerHelper
 import kotlin.math.roundToInt
 
 /**
- * The native card's DRAWN layers (P2 of docs/native-rewrite/00-plan.md; 10c-spec-card-row.md).
+ * The native card's DRAWN layers.
  * Not a focusable and not a container: `Card.tsx`'s native wrapper mounts two instances of
  * this view inside the one `Focusable` the JS card also uses (P1's switch — the ring, scale,
  * lift, press, long-press and focus events are that component's, nothing is duplicated here):
@@ -54,7 +54,7 @@ import kotlin.math.roundToInt
  *                      by the Focusable): the brighten wash (white @0.055) and, on a card
  *                      with no permanent label, the poster shade.
  *
- * What stays RN and why (chosen for 1:1, 01-architecture.md §2.2 allowed either):
+ * What stays RN and why (chosen for 1:1):
  *  - every Text (labels, frame label, fallback title, "NEW", "✕"): text is RN's Text;
  *  - the NEW pill and the kind pill: their size comes from the Text/Icon inside, so the View
  *    that pads it is the exact RN View of Card.tsx (same StyleSheet entries);

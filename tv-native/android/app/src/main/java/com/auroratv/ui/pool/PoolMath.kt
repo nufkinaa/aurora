@@ -2,8 +2,8 @@ package com.auroratv.ui.pool
 
 /**
  * The recycling shelf and grid: which SLOT shows which ITEM — the Kotlin twin of
- * src/poolMath.ts. Pure JVM; held to the JS by tools/gen-pool-fixtures.js →
- * src/test/resources/pool-fixtures.json → PoolMathTest.
+ * src/poolMath.ts. Pure JVM; held to the JS by
+ * src/test/resources/pool-fixtures.json (PoolMathTest).
  *
  * Item `i` lives in slot `i mod pool`. A window is at most `pool` consecutive indices, so
  * its items never share a slot, and an item that stays in the window across a move keeps
@@ -11,11 +11,10 @@ package com.auroratv.ui.pool
  *
  * What the views use today: [paintOrder] (PoolHost: slots are painted in item order although
  * they are mounted in slot order). [gridIndexOf] served the lab's native grid, which is not
- * shipped (docs/qa/native-lab/7-card-recycling-and-grid.md); it stays for the fixtures. In
+ * shipped; it stays for the fixtures. In
  * production the shelf's slots are assigned by title in JS (src/shelfPool.ts). The assignment itself is still decided in JS, which
  * commits it as props; [slotItems], [poolAnchor], [gridWindow], [gridAnchor] and
- * [gridSlotItems] are here, tested, for the step that binds the slots natively
- * (docs/qa/native-lab/7-card-recycling-and-grid.md, "the further step").
+ * [gridSlotItems] are here, tested, for the step that binds the slots natively.
  */
 object PoolMath {
   const val GRID_BEHIND = 3

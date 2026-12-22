@@ -2,7 +2,7 @@
 // and the phone's (phone/screens/Gate.tsx): which profiles, in which order,
 // what a press on a tile does (straight in, the password, the household PIN,
 // leaving a kids profile), and what each answer from the server means. Moved
-// out of ProfileGate.tsx as it was (docs/android-phone/PLAN.md); the comments
+// out of ProfileGate.tsx as it was; the comments
 // below are the TV's and hold for both.
 //
 // KIDS PROFILES (2026-10-08). A kids profile wears a "Kids" badge. Entering
