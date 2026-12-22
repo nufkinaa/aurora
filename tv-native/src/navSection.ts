@@ -29,7 +29,6 @@ export const NAV_SECTIONS: {key: NavSection; label: string; icon: IconName; foot
   {key: 'shows', label: 'Shows', icon: 'tv'},
   {key: 'list', label: 'My List', icon: 'list'},
   {key: 'ai', label: 'Help me choose', icon: 'sparkle'},
-  {key: 'calendar', label: 'Calendar', icon: 'day'},
   {key: 'settings', label: 'Settings', icon: 'sliders', foot: true},
 ];
 

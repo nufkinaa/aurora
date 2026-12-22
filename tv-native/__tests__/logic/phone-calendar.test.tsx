@@ -97,6 +97,7 @@ jest.mock('../../src/phone/ui/Empty', () => {
 });
 
 import CalendarScreen from '../../src/phone/screens/Calendar';
+import {theme} from '../../src/theme';
 import type {Calendar, CalendarEntry} from '../../src/calendar';
 
 const entry = (o: Partial<CalendarEntry> & {key: string; title: string}): CalendarEntry => ({
@@ -199,7 +200,7 @@ test('`what` is in the accent, a premiere marked apart (the site\'s .kind-premie
   const flat = (st: unknown) => Object.assign({}, ...[].concat(st as never).flat(9).filter(Boolean));
   expect(str(what('New Show').props.children)).toBe('Series premiere');
   expect(flat(what('New Show').props.style).color).toBe('#ffd479');
-  expect(flat(what('Owned Show').props.style).color).toBe('#8b7bff');
+  expect(flat(what('Owned Show').props.style).color).toBe(theme.colors.accent);
   const head = (t: string) => r.root.find(x => (x.type as unknown) === 'Text' && str(x.props.children) === t);
   // (the phone theme's own white and dim grey: theme.ts colors.text / colors.textDim)
   expect(flat(head('Today · 9 Nov').props.style).color).toBe('#f3f4f8');

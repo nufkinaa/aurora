@@ -22,7 +22,7 @@ const SRC = path.join(__dirname, '../../src');
 
 // file (relative to src/) → the variables in it that belong to the profile
 const PROFILE: Record<string, string[]> = {
-  'api.ts': ['homeKept', 'libraryKept', 'homeFlight', 'memoStore', 'lastState'],
+  'api.ts': ['homeKept', 'libraryKept', 'shelves', 'homeFlight', 'memoStore', 'lastState'],
   'artPrefetch.ts': ['wants', 'queue', 'timer'],
   'homeSnapshot.ts': ['primed'],
   'homeScreen.ts': ['lastNext', 'lastChannel', 'lastConfig', 'lastRows', 'lastProfile', 'lastJobs', 'personNotices'],
@@ -49,7 +49,8 @@ const PROFILE: Record<string, string[]> = {
   'realtime.ts': ['identity', 'lastActivity', 'lastLibraryMsg'],
   // [phone-remote] this TV as the profile's target (device_leave when the profile is left)
   'remote/target.ts': ['session'],
-  'screens/CalendarMonth.tsx': ['lastPick'],
+  'screens/Calendar.tsx': ['lastPick'],
+  'screens/MyList.tsx': ['kept', 'view'],
   'screens/Pick.tsx': ['last'],
   // (telemetry's unsent books — errors, timings, control counts — are objects
   // this table's pattern does not see; its registration empties them: clear())
@@ -57,6 +58,8 @@ const PROFILE: Record<string, string[]> = {
   // [report trail] the last request timings (the steps themselves are a Trail object: emptied by the same registration)
   'trail.ts': ['reqs'],
   'trailers.ts': ['resolved', 'prepared'],
+  'useBrowse.ts': ['kept'],
+  'useSearch.ts': ['askable', 'answers'],
   'usage.ts': ['queue', 'profile', 'errors', 'profileAllows'],
 };
 
@@ -202,6 +205,7 @@ const DEVICE: Record<string, Record<string, string>> = {
   'homeScreen.ts': {noticesOn: 'this TV’s notifications: the box’s switch and the active person’s together', deviceNotices: 'a device-level setting (this TV’s notifications)', appRun: 'the runs of the app root (a new Activity), for the launch link'},
   'navLock.ts': {lastNav: 'a debounce stamp'},
   'navSection.ts': {newSeen: 'which release this TV has seen', newSubs: 'listeners', meSubs: 'listeners (who shows a profile record: told when it changes)'},
+  'myList.ts': {changedFns: 'listeners'},
   'overlay.ts': {current: 'the open sheet (unmounts with the navigator)', subs: 'listeners'},
   'playback/Player.tsx': {tunedBuffers: 'buffer settings by the server’s tuning — one object per setting, the same for everybody'},
   'playback/ScrubThumb.tsx': {warmed: 'scrub sheets already fetched ahead, by address — a picture is the box’s (the server gates the sheets)'},

@@ -3,7 +3,7 @@
 // picture, and reports back here. Words lie on the picture's foot, and only where the picture does
 // not say them itself: a landscape card, or a shelf that has something to add ("From Dana").
 import React from 'react';
-import {StyleSheet, Text, View} from 'react-native';
+import {Image, StyleSheet, Text, View} from 'react-native';
 import Focusable from './Focusable';
 import Icon from './Icon';
 import {artPath, artPx, imgSrc, HeroItem} from '../api';
@@ -49,9 +49,14 @@ type CardProps = {
   noPeek?: boolean;
   // [household] Draw the card's own line under its title (`item.meta`: "From Dana and Avi").
   caption?: boolean;
+  // A few words at the picture's foot ("New episode").
+  mark?: string | null;
+  // The green tick of a title that is here, where others are not.
+  tick?: boolean;
   // Forwarded to the Focusable (requestTVFocus).
   ref?: React.Ref<View>;
 };
+const HERE = require('../assets/here.png');
 
 // The tile at the end of a row that has more elsewhere: the household's, a series of films'.
 export const ALL_IN_ORDER = 'all-in-order';
@@ -94,6 +99,8 @@ function Card({
   compact,
   noPeek,
   caption,
+  mark,
+  tick,
   ref,
 }: CardProps) {
   // Which picture, at which address (cardArt.ts: the prefetcher asks for the same one).
@@ -116,8 +123,8 @@ function Card({
   // [household] the card's own line ("From Dana and 2 others"), when the shelf asks for it
   const line = caption && !frame && !isEpisode && item.meta ? cardLinesShown(String(item.meta), item.hh?.from).filter(Boolean).join(' ') : '';
   const says = !hideLabel && (landscape || item.upNext || !!line);
-  const title = says ? ltr(String((isEpisode && item.showTitle) || item.title || '')) : '';
-  const sub = !says ? '' : isEpisode ? `S${item.season} E${item.episode}${item.title && item.title !== item.showTitle ? ` · ${item.title}` : ''}` : line;
+  const title = says && !mark ? ltr(String((isEpisode && item.showTitle) || item.title || '')) : '';
+  const sub = mark ? ltr(mark) : !says ? '' : isEpisode ? `S${item.season} E${item.episode}${item.title && item.title !== item.showTitle ? ` · ${item.title}` : ''}` : line;
 
   // ---- the picture's life, as native reports it -----------------------------
   const art = React.useRef<React.ElementRef<typeof AuroraCard> | null>(null);
@@ -190,6 +197,7 @@ function Card({
         onImageFailed={onImageFailed}
         onImageRetry={onImageRetry}
       />
+      {tick ? <Image source={HERE} style={styles.here} fadeDuration={0} /> : null}
     </Focusable>
   );
 }
@@ -203,6 +211,7 @@ const styles = StyleSheet.create({
   cardWide: {width: WIDE_W, height: WIDE_H, borderRadius: radius.m, borderWidth: 0, backgroundColor: colors.picture},
   cardFrame: {width: FRAME_W, height: FRAME_H, borderRadius: radius.m, borderWidth: 0, backgroundColor: colors.picture},
   layer: {position: 'absolute', left: 0, top: 0, right: 0, bottom: 0},
+  here: {position: 'absolute', right: 8, top: 8, width: 24, height: 24},
   allTile: {alignItems: 'center', justifyContent: 'center', gap: 10, paddingHorizontal: 12, backgroundColor: colors.bgRaised},
   allText: {color: colors.text, fontSize: 16, lineHeight: 20, fontWeight: '700', textAlign: 'center'},
 });

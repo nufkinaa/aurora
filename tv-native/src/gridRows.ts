@@ -1,0 +1,25 @@
+// The rows of a wall of posters (components/Grid.tsx): where each one stands and what is on it. Pure.
+import type {HeroItem} from './api';
+import {CARD_H} from './cardArt';
+
+export const GAP = 16;
+export const TITLE_H = 56;
+export type GridGroup = {title?: string; items: HeroItem[]};
+export type GridRow = {key: string; title?: string; items: HeroItem[]; from: number; y: number; h: number};
+
+export function gridOf(groups: GridGroup[], cols: number): {rows: GridRow[]; items: HeroItem[]} {
+  const rows: GridRow[] = [];
+  let y = 0;
+  let from = 0;
+  const push = (row: Omit<GridRow, 'y'>) => {
+    rows.push({...row, y});
+    y += row.h;
+  };
+  groups.forEach((g, n) => {
+    if (!g.items.length) return;
+    if (g.title) push({key: `t${n}`, title: g.title, items: [], from, h: TITLE_H});
+    for (let i = 0; i < g.items.length; i += cols) push({key: `${n}.${i / cols}`, items: g.items.slice(i, i + cols), from: from + i, h: CARD_H + GAP});
+    from += g.items.length;
+  });
+  return {rows, items: groups.length === 1 ? groups[0].items : groups.flatMap(g => g.items)};
+}

@@ -6,14 +6,16 @@ module.exports = {
   // actions
   "actions.pick": "tp",
   // browse
-  "browse.category.pick": "wtp",
+  "browse.category.pick": "wp",
   "browse.chip.pick": "w",
   "browse.filter.clear": "wp",
   "browse.genre.open": "w",
+  "browse.genre.pick": "t", // a word over Movies and Shows
+  "browse.here": "t", // only what is on this server
   "browse.loadmore": "w",
-  "browse.option.pick": "w",
+  "browse.option.pick": "wt",
   "browse.retry": "tp",
-  "browse.sort.open": "w",
+  "browse.sort.open": "wt",
   "browse.surprise": "wtp",
   "browse.unwatched": "wtp",
   // children mode (the account's own switch: public/js/childmode.js, tv-native src/childMode.ts + its sheets — docs/children-mode.md)
@@ -26,14 +28,14 @@ module.exports = {
   // calendar (the Calendar screen: public/js/screens/calendar.js, tv-native screens/Calendar.tsx, phone/screens/Calendar.tsx)
   "calendar.day": "wtp", // a day of the month grid
   "calendar.month": "wtp", // the previous / next month arrows
-  "calendar.next": "wtp", // the Next up line
+  "calendar.next": "wp", // the Next up line
   "calendar.open": "wtp",
   "calendar.play": "wtp",
-  "calendar.retry": "wtp",
-  "calendar.save": "wtp",
-  "calendar.tab": "wtp",
+  "calendar.retry": "wp",
+  "calendar.save": "wp",
+  "calendar.tab": "wp",
   "calendar.today": "wtp", // back to today
-  "calendar.view": "wtp", // the Month / List switch
+  "calendar.view": "wp", // the Month / List switch
   // card
   "card.open": "wtp",
   "card.remove": "w",
@@ -83,14 +85,15 @@ module.exports = {
   // downloadpicker
   "downloadpicker.confirm": "w",
   // downloads
-  "downloads.another": "w",
-  "downloads.cancel": "w",
+  "downloads.another": "wt",
+  "downloads.all": "t", // the rest of a long list
+  "downloads.cancel": "wt",
   "downloads.offline.save": "wp", // a ready download saved to this device
   "downloads.offline.wish": "wp", // a download on its way: "This device too"
-  "downloads.open": "w",
+  "downloads.open": "wt",
   "downloads.play": "w",
-  "downloads.remove": "w",
-  "downloads.retry": "w",
+  "downloads.remove": "wt",
+  "downloads.retry": "wt",
   "downloads.row": "tp",
   // franchise (the franchise page, #/franchise/:id)
   "franchise.entry": "wtp",
@@ -109,7 +112,8 @@ module.exports = {
   "home.wrapped.hide": "w",
   "home.switchprofile": "t",
   // mylist
-  "mylist.filter": "tp",
+  "mylist.filter": "p",
+  "mylist.calendar": "t", // Coming up: the calendar
   // nav
   "nav.ai": "wt",
   "nav.calendar": "wt", // the Calendar: the website's nav, the TV's rail (phones: More)
@@ -245,7 +249,7 @@ module.exports = {
   "profile.save": "wp",
   "profile.unlock": "wtp",
   // household (the "Show all recommended" page)
-  "household.filter": "wt",
+  "household.filter": "w",
   "household.tab": "wt",
   // rating
   "rating.star": "wp",
@@ -321,9 +325,16 @@ module.exports = {
   "saved.wish.dismiss": "wp",
   // search
   "search.clear": "wp",
+  "search.best.more": "t", // the title that was meant, large
+  "search.best.mylist": "t",
+  "search.best.play": "t",
+  "search.choose": "t",
+  "search.example": "t", // a sentence to try
+  "search.person.open": "t",
+  "search.recent.forget": "t",
   "search.recent.pick": "wtp",
   "search.retry": "wtp",
-  "search.suggestion.pick": "wtp",
+  "search.suggestion.pick": "wp",
   "search.voice": "wtp",
   "search.voice.lang": "wtp",
   // settings

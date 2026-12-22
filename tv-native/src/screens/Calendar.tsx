@@ -1,501 +1,367 @@
-// The Calendar — what is coming up, and what just came out, for everything in
-// this person's My List, the shows they follow and the shows they watch (the
-// website's #/calendar: public/js/screens/calendar.js; the phone's
-// phone/screens/Calendar.tsx). The server makes the calendar and every word on
-// it (src/media/calendar.js); calendar.ts asks for it and says the screen's own
-// few words; this screen lays it out for the remote.
-//
-// TWO VIEWS, the Month / List chips at the top right (the choice stays on this
-// TV, calendar.ts loadCalendarView): Month is a real month, the picked day's
-// releases beside it (screens/CalendarMonth.tsx); List is the agenda below.
-// A server without the month grid in its answer gets the List only.
-//
-//   the tabs     "Coming up · 12" / "Recently out · 3" (opens on firstTab)
-//   a quiet line while some titles' dates are still being looked up
-//   the days     a heading ("Today · 9 Nov") and its entries: poster, title,
-//                what ("Season 2 premiere" lit), detail, why, the badge
-//                ("On the server"), Play when the server has it, Save & watch
-//                when it can ask for it. OK on the row opens the title.
-//
-// D-pad: the tabs on top; DOWN into the list; RIGHT from a row reaches its
-// buttons; UP from the first row comes back to the tab that is on (Android's
-// focus search often finds nothing above a list's first cell — MyList's
-// escape); LEFT at a row opens the rail; BACK leaves (the stack's own).
-//
-// Nothing starts without a press: Save & watch is the title page's own pick
-// and request (POST …/calendar/save), asked only when its button is pressed.
-import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {View, Text, Animated, FlatList, Image, StyleSheet} from 'react-native';
+// The calendar, opened from My List's "Coming up": a month with the pictures of what comes out on its
+// days, beside it the chosen day and the days after. The server makes the days and their words.
+//   The day under the focus is the chosen one. OK goes into its titles, LEFT comes back to it.
+//   The remote's rewind and fast-forward turn the month.
+import React, {memo, useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {Image, ScrollView, StyleSheet, Text, TVFocusGuideView, View} from 'react-native';
 import {NativeStackScreenProps} from '@react-navigation/native-stack';
-import {useIsFocused} from '@react-navigation/native';
 import Btn from '../components/Btn';
-import Chip from '../components/Chip';
 import Focusable from '../components/Focusable';
+import Icon from '../components/Icon';
 import NavRail from '../components/NavRail';
+import PageHead from '../components/Page';
 import Skeleton from '../components/Skeleton';
-import {Empty} from '../components/States';
-import {artSrc} from '../api';
-import CalendarMonth from './CalendarMonth';
-import {
-  afterSave,
-  CAL_WORDS,
-  CALENDAR_TABS,
-  CALENDAR_TITLE,
-  canPlay,
-  dayHeading,
-  emptyLine,
-  entryLabel,
-  FAILED_LINE,
-  firstTab,
-  hasGrid,
-  loadCalendar,
-  loadCalendarView,
-  PLAY_WORD,
-  RETRY_WORD,
-  SAVE_FAILED,
-  SAVE_WORD,
-  saveCalendarView,
-  saveFromCalendar,
-  SAVING_WORD,
-  tabLabel,
-  withEntry,
-} from '../calendar';
-import type {Calendar as CalendarData, CalendarEntry, CalendarTab, CalendarView} from '../calendar';
-import {openItem} from '../openItem';
-import {warmItem} from '../prefetch';
-import {goSection} from '../navSection';
-import {canNavigate} from '../navLock';
-import {noteOwnFocusMove, pressMovedFocus, railOpen, useFocusFallback, useListClaim, useTVKeys} from '../focus';
-import {useScreenIn} from '../motion';
+import {Empty, ErrorState} from '../components/States';
+import TitleLine from '../components/TitleLine';
+import {artSrc, ImgSource} from '../api';
 import {useApp} from '../AppContext';
-import {useRouteShown} from '../useRouteShown';
-import {showToast} from '../toast';
-import {track} from '../usage';
+import {addDays, Calendar as Cal, CalendarCell, CalendarEntry, CalendarGrid, CAL_WORDS, canPlay, cellLabel, cellOf, firstPick, hasGrid, loadCalendar, monthInfo, monthKeys, monthOf, monthPick, monthWeeks} from '../calendar';
+import {noteOwnFocusMove, useFocusFallback, useIsLive, useTVKeys} from '../focus';
+import {goSection} from '../navSection';
 import {RootStackParamList} from '../navigation';
-import theme, {useTvMetrics} from '../theme';
+import {openItem} from '../openItem';
+import {playFrom} from '../playFrom';
+import {registerProfileCache} from '../profileScope';
+import theme from '../theme';
+import {track} from '../usage';
+import {useRouteShown} from '../useRouteShown';
 
-const {colors, fontSize, spacing, radius, CLEARANCE} = theme;
+const {colors, radius, spacing} = theme;
+const CELL_W = 64;
+const CELL_H = 62;
+const PIC_W = 38;
+const GAP_X = 4;
+const GAP_Y = 5;
+const AFTER = 8; // titles listed from the chosen day on
+const PICK_AFTER_MS = 110; // a held direction does not redraw the list for every day it passes
+type Node = {requestTVFocus?: () => void} | null;
+type WithMonth = Cal & {grid: CalendarGrid};
 
-
-const POSTER_W = 54;
-const POSTER_H = 81; // 2:3
-const LIST_FADE = 36;
-const SKELETONS = 4;
-const ROW_MAX = 1000;
-// the "on the server" mint the title page gives a downloaded episode (Detail.tsx)
-const ON_SERVER = '#8cffbe';
-const BADGE_TONE: Record<string, string> = {
-  have: ON_SERVER,
-  partial: ON_SERVER,
-  saving: colors.accent,
-  waiting: colors.star,
-};
-
-type NodeRef = {requestTVFocus?: () => void} | null;
-const NO_REF = {current: null};
-type Row =
-  | {t: 'day'; key: string; text: string; today: boolean; first: boolean}
-  | {t: 'entry'; key: string; e: CalendarEntry; n: number};
-
-const EntryRow = React.memo(function CalendarEntryRow({
-  e,
-  n,
-  claim,
-  saving,
-  onOpen,
-  onPlay,
-  onSave,
-  onTop,
-}: {
-  e: CalendarEntry;
-  n: number;
-  claim: boolean;
-  saving: boolean;
-  onOpen: (e: CalendarEntry) => void;
-  onPlay: (e: CalendarEntry) => void;
-  onSave: (e: CalendarEntry) => void;
-  onTop: (top: boolean, e: CalendarEntry | null) => void;
-}) {
-  const rowRef = useRef<NodeRef>(null);
-  // The Save button goes once its answer is in: focus on it would be lost with
-  // it, so it lands on the row instead.
-  const saveFocused = useRef(false);
-  useEffect(() => {
-    if (!e.canSave && saveFocused.current) {
-      saveFocused.current = false;
-      rowRef.current?.requestTVFocus?.();
-    }
-  }, [e.canSave]);
-  const top = n === 0;
-  const art = artSrc(e.poster || e.item?.cover || null, POSTER_W).src;
-  const play = canPlay(e);
-  return (
-    <View style={styles.entry}>
-      <Focusable
-        uiId="calendar.open"
-        ref={rowRef as never}
-        scaleTo={1.01}
-        edgeLeft
-        hasTVPreferredFocus={claim}
-        highlightColor={colors.surfaceHover}
-        accessibilityLabel={entryLabel(e)}
-        onFocusChange={f => f && onTop(top, e)}
-        onPress={() => onOpen(e)}
-        style={styles.open}>
-        <View style={styles.poster}>
-          {art ? (
-            <Image source={art} style={styles.posterImg} resizeMode="cover" fadeDuration={0} />
-          ) : (
-            <Text style={styles.posterTitle} numberOfLines={3}>
-              {e.title}
-            </Text>
-          )}
-        </View>
-        <View style={styles.text}>
-          <Text style={styles.title} numberOfLines={1}>
-            {e.title}
-          </Text>
-          <Text style={[styles.what, e.kind === 'premiere' && styles.whatPremiere]} numberOfLines={1}>
-            {e.what}
-          </Text>
-          {e.detail ? (
-            <Text style={styles.detail} numberOfLines={1}>
-              {e.detail}
-            </Text>
-          ) : null}
-          <View style={styles.meta}>
-            {e.badge ? (
-              <View style={[styles.badge, {borderColor: BADGE_TONE[e.state] || colors.line}]}>
-                <View style={[styles.badgeDot, {backgroundColor: BADGE_TONE[e.state] || colors.textDim}]} />
-                <Text style={[styles.badgeText, {color: BADGE_TONE[e.state] || colors.textDim}]} numberOfLines={1}>
-                  {e.badge}
-                </Text>
-              </View>
-            ) : null}
-            {e.why ? (
-              <Text style={styles.why} numberOfLines={1}>
-                {e.why}
-              </Text>
-            ) : null}
-          </View>
-        </View>
-      </Focusable>
-      {play || e.canSave ? (
-        <View style={styles.actions}>
-          {play ? <Btn uiId="calendar.play" primary small label={PLAY_WORD} onFocusChange={f => f && onTop(top, null)} onPress={() => onPlay(e)} /> : null}
-          {e.canSave ? (
-            <Btn
-              uiId="calendar.save"
-              small
-              dim={saving}
-              label={saving ? SAVING_WORD : SAVE_WORD}
-              onFocusChange={f => {
-                saveFocused.current = f;
-                if (f) onTop(top, null);
-              }}
-              // disabled while asking: a second press does nothing
-              onPress={() => !saving && onSave(e)}
-            />
-          ) : null}
-        </View>
-      ) : null}
-    </View>
-  );
+// Back from a title: the same month and day.
+let lastPick: string | null = null;
+registerProfileCache('Calendar', () => {
+  lastPick = null;
 });
-
-function Failed({onRetry}: {onRetry: () => void}) {
-  const retry = useRef(null);
-  useFocusFallback(retry);
-  return (
-    <View style={styles.state}>
-      <Text style={styles.stateGlyph}>📡</Text>
-      <Text style={styles.stateLine}>{FAILED_LINE}</Text>
-      <Btn uiId="calendar.retry" ref={retry} small label={RETRY_WORD} hasTVPreferredFocus edgeLeft onPress={onRetry} />
-    </View>
-  );
-}
 
 export default function Calendar({navigation}: NativeStackScreenProps<RootStackParamList, 'Calendar'>) {
   const {profileId} = useApp();
-  const {safeBottom} = useTvMetrics();
-  const isFocused = useIsFocused();
-  const screenIn = useScreenIn();
-
-  const [cal, setCal] = useState<CalendarData | null>(null);
+  const live = useIsLive();
+  const [cal, setCal] = useState<WithMonth | null>(null);
   const [failed, setFailed] = useState(false);
-  const [tab, setTab] = useState<CalendarTab | null>(null);
-  const [saving, setSaving] = useState<Record<string, true>>({});
-  const [reload, setReload] = useState(0);
-  // Month or List (null until this TV's choice is read)
-  const [view, setView] = useState<CalendarView | null>(null);
+  useRouteShown(!!cal || failed);
   useEffect(() => {
-    let on = true;
-    loadCalendarView().then(v => on && setView(v));
-    return () => {
-      on = false;
-    };
-  }, []);
-  // usage stats: the first answer is on (routeTiming.ts → `tv:calendar`)
-  useRouteShown((cal !== null && view !== null) || failed);
-
-  const live = useRef(true);
-  useEffect(() => {
-    live.current = true;
     track('feat', {f: 'calendar'});
-    return () => {
-      live.current = false;
-    };
   }, []);
-
-  // Read on arrival and again on every return (a title page's Save & watch, or
-  // its My List button, changes what the calendar says). A failed re-read
-  // keeps what is on screen; only a calendar never read shows the failure.
-  const have = useRef(false);
+  // Read on every return (a title's page may have asked for one of these); what is shown stays until then.
+  const read = useCallback(() => {
+    setFailed(false);
+    return loadCalendar(profileId).then(
+      c => (hasGrid(c) ? setCal(c) : setFailed(true)),
+      () => setFailed(true),
+    );
+  }, [profileId]);
   useEffect(() => {
-    if (!isFocused) return;
-    let on = true;
-    loadCalendar(profileId)
-      .then(c => {
-        if (!on || !c) return;
-        have.current = true;
-        setCal(c);
-        setFailed(false);
-        setTab(t => t || firstTab(c));
-      })
-      .catch(() => {
-        if (on && !have.current) setFailed(true);
-      });
-    return () => {
-      on = false;
-    };
-  }, [profileId, isFocused, reload]);
-
-  const shownTab: CalendarTab = tab || 'upcoming';
-  const rows = useMemo<Row[]>(() => {
-    const out: Row[] = [];
-    let n = 0;
-    for (const d of (cal && cal[shownTab]) || []) {
-      out.push({t: 'day', key: `d:${d.day}`, text: dayHeading(d), today: d.label === 'Today', first: out.length === 0});
-      for (const e of d.items) out.push({t: 'entry', key: e.key, e, n: n++});
-    }
-    return out;
-  }, [cal, shownTab]);
-
-  // UP out of the list's first row (or its buttons) to the tab that is on.
-  const atTop = useRef(false);
-  const tabRef = useRef(null);
-  const viewRef = useRef(null);
-  const month = view === 'month' && hasGrid(cal);
-  useFocusFallback(tabRef);
-  // (the month view's own fallback is its picked day — screens/CalendarMonth.tsx)
-  useFocusFallback(month ? NO_REF : viewRef);
-  useTVKeys(
-    useCallback((evt: {eventType: string}) => {
-      if (evt.eventType !== 'up' || railOpen() || pressMovedFocus()) return;
-      if (!atTop.current) return;
-      noteOwnFocusMove();
-      (tabRef.current as NodeRef)?.requestTVFocus?.();
-    }, []),
-  );
-  const onTop = useCallback((top: boolean, e: CalendarEntry | null) => {
-    atTop.current = top;
-    if (e) warmItem(e.item);
-  }, []);
-  const leaveList = useCallback((f: boolean) => {
-    if (f) atTop.current = false;
-  }, []);
+    if (live) read();
+  }, [live, read]);
 
   const open = useCallback((e: CalendarEntry) => openItem(navigation, e.item), [navigation]);
   const play = useCallback(
     (e: CalendarEntry) => {
-      if (!e.play || !canNavigate(navigation)) return;
-      const p = e.play;
-      // an episode as the title page plays one ("Show · S2 E5"); a film by its name
-      const title = e.type === 'show' && p.season != null && p.episode != null ? `${e.title} · S${p.season} E${p.episode}` : e.title;
-      navigation.push('Player', {id: p.id, title});
+      const first = e.type === 'show' ? e.episodes?.[0] || {season: e.season, episode: e.episode} : null;
+      playFrom(navigation, profileId, {...e.item, imdbId: e.imdbId}, e.play ? {...first, ...e.play} : first);
     },
-    [navigation],
+    [navigation, profileId],
   );
-  const busy = useRef(new Set<string>());
-  const save = useCallback(
-    async (e: CalendarEntry) => {
-      if (!e.canSave || !e.save || busy.current.has(e.key)) return;
-      busy.current.add(e.key);
-      setSaving(s => ({...s, [e.key]: true}));
-      try {
-        const r = await saveFromCalendar(profileId, e);
-        if (r && r.line) showToast(r.line, r.ok ? '⬇️' : '🔍');
-        if (r && r.ok && live.current) setCal(c => (c ? withEntry(c, e.key, x => afterSave(x, r)) : c));
-      } catch (err) {
-        showToast((err instanceof Error && err.message) || SAVE_FAILED, '⚠️');
-      } finally {
-        busy.current.delete(e.key);
-        if (live.current)
-          setSaving(s => {
-            const next = {...s};
-            delete next[e.key];
-            return next;
-          });
-      }
-    },
-    [profileId],
-  );
-
-  // the first row takes focus once, on the first answer (focus.ts useListClaim):
-  // never again on a re-read or a tab switch — focus stays where you put it
-  // (nor after a tab press: an empty Coming up, then Recently out pressed, keeps the tab)
-  const tabbed = useRef(false);
-  const claims = useListClaim('calendar', rows.length > 0 && !tabbed.current);
-  const renderRow = useCallback(
-    ({item}: {item: Row}) =>
-      item.t === 'day' ? (
-        <Text style={[styles.day, item.first && styles.dayFirst, item.today && styles.dayToday]} numberOfLines={1}>
-          {item.text}
-        </Text>
-      ) : (
-        <EntryRow e={item.e} n={item.n} claim={claims(item.n)} saving={!!saving[item.key]} onOpen={open} onPlay={play} onSave={save} onTop={onTop} />
-      ),
-    [claims, saving, open, play, save, onTop],
-  );
-
-  const switchTab = (t: CalendarTab) => {
-    tabbed.current = true;
-    if (t !== shownTab) setTab(t);
-  };
-  const switchView = (v: CalendarView) => {
-    tabbed.current = true;
-    if (v === view) return;
-    setView(v);
-    saveCalendarView(v);
-  };
-  const retry = () => {
-    setFailed(false);
-    setReload(n => n + 1);
-  };
-
-  const pending = cal?.empty.pending || null;
-  const empty = emptyLine(cal, shownTab);
-  const other: CalendarTab = shownTab === 'upcoming' ? 'recent' : 'upcoming';
 
   return (
     <View style={styles.root}>
-      <Animated.View style={[styles.page, screenIn]}>
-        <View style={styles.head}>
-          <Text style={styles.h1}>{CALENDAR_TITLE}</Text>
-          {hasGrid(cal) && view ? (
-            <View style={styles.views}>
-              {(['month', 'list'] as const).map(v => (
-                <Chip
-                  uiId="calendar.view"
-                  key={v}
-                  small
-                  ref={v === view ? viewRef : undefined}
-                  label={CAL_WORDS[v]}
-                  on={v === view}
-                  onFocusChange={leaveList}
-                  onPress={() => switchView(v)}
-                />
-              ))}
-            </View>
-          ) : null}
-        </View>
-        {month ? null : (
-        <View style={styles.band}>
-          {CALENDAR_TABS.map((t, i) => (
-            <Chip
-              uiId="calendar.tab"
-              key={t.key}
-              ref={t.key === shownTab ? tabRef : undefined}
-              label={tabLabel(cal, t.key)}
-              on={t.key === shownTab}
-              edgeLeft={i === 0}
-              // while it loads the tab that is on holds the focus; the first row takes it on arrival
-              hasTVPreferredFocus={t.key === shownTab && !cal && !failed}
-              onFocusChange={leaveList}
-              onPress={() => switchTab(t.key)}
+      {cal && cal.counts.titles ? (
+        <Month cal={cal} onOpen={open} onPlay={play} />
+      ) : (
+        <>
+          <PageHead title="Calendar" />
+          {cal ? (
+            <Empty
+              message="Nothing to wait for yet"
+              detail="Add shows and films to My List, and the days they come out show up here."
+              actionLabel="Find something"
+              onAction={() => goSection(navigation, 'list', 'shows')}
             />
-          ))}
-        </View>
-        )}
-        {pending && !failed ? <Text style={styles.pending}>{pending}</Text> : null}
-
-        {failed ? (
-          <Failed onRetry={retry} />
-        ) : !cal || !view ? (
-          <View style={styles.skel}>
-            {Array.from({length: SKELETONS}, (_, i) => (
-              <Skeleton key={i} width={ROW_MAX - 240} height={POSTER_H + 16} />
-            ))}
-          </View>
-        ) : month ? (
-          <View style={[styles.monthBody, {paddingBottom: 18 + safeBottom}]}>
-            <CalendarMonth cal={cal} saving={saving} claimFocus={!tabbed.current} onOpen={open} onPlay={play} onSave={save} />
-          </View>
-        ) : empty ? (
-          cal.counts.titles && cal[other].length ? (
-            <Empty message={empty} actionLabel={tabLabel(cal, other)} claimFocus={!tabbed.current} onAction={() => switchTab(other)} />
-          ) : cal.counts.titles ? (
-            <Empty message={empty} actionLabel="Back" claimFocus={!tabbed.current} onAction={() => navigation.goBack()} />
+          ) : failed ? (
+            <ErrorState message="The calendar did not come" detail="The server didn't answer. Give it a moment." onAction={read} />
           ) : (
-            <Empty message={empty} actionLabel="Browse Movies" claimFocus={!tabbed.current} onAction={() => goSection(navigation, 'calendar', 'movies')} />
-          )
-        ) : (
-          <FlatList
-            data={rows}
-            key={shownTab}
-            style={styles.listFill}
-            fadingEdgeLength={LIST_FADE}
-            keyExtractor={r => r.key}
-            contentContainerStyle={[styles.list, {paddingBottom: CLEARANCE.below + safeBottom}]}
-            initialNumToRender={8}
-            maxToRenderPerBatch={6}
-            windowSize={5}
-            renderItem={renderRow}
-          />
-        )}
-      </Animated.View>
-      <NavRail active="calendar" />
+            <Waiting />
+          )}
+        </>
+      )}
+      <NavRail active="list" />
     </View>
   );
 }
 
-const frame = {paddingLeft: spacing.contentLeft, paddingRight: spacing.pageX};
+const Waiting = () => (
+  <View style={[styles.left, styles.waiting]}>
+    {[0, 1, 2, 3, 4].map(r => (
+      <View key={r} style={styles.week}>
+        {[0, 1, 2, 3, 4, 5, 6].map(c => (
+          <View key={c} style={styles.cell}>
+            {(r * 4 + c) % 5 ? null : (
+              <View style={styles.pic}>
+                <Skeleton width={PIC_W} height={PIC_W * 1.5} round={6} />
+              </View>
+            )}
+          </View>
+        ))}
+      </View>
+    ))}
+  </View>
+);
 
+function Month({cal, onOpen, onPlay}: {cal: WithMonth; onOpen: (e: CalendarEntry) => void; onPlay: (e: CalendarEntry) => void}) {
+  const {grid, today} = cal;
+  const months = useMemo(() => monthKeys(grid), [grid]);
+  const [pick, setPick] = useState(() => {
+    const p = lastPick && grid.byDay[lastPick] ? lastPick : firstPick(cal) || today;
+    return months.includes(monthOf(p)) ? p : monthPick(grid, p, months.includes(monthOf(today)) ? monthOf(today) : months[0], today);
+  });
+  lastPick = pick;
+  const now = useRef(pick);
+  now.current = pick;
+  const shown = monthOf(pick);
+  const at = months.indexOf(shown);
+  const info = monthInfo(grid, shown);
+  const weeks = useMemo(() => monthWeeks(shown, grid.weekStart).map(w => w.map(key => cellOf(grid, key, shown, today))), [shown, grid, today]);
+
+  // ---- the day under the focus ----
+  const dayRef = useRef<Node>(null);
+  const firstTitle = useRef<Node>(null);
+  useFocusFallback(dayRef);
+  const inGrid = useRef(false);
+  const claim = useRef(true); // (once: a day that takes the focus as it appears would pull it off an arrow)
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const settle = () => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+  };
+  useEffect(() => settle, []);
+  const onDay = useCallback((key: string, focused: boolean) => {
+    if (!focused) return;
+    claim.current = false;
+    inGrid.current = true;
+    settle();
+    if (key !== now.current) timer.current = setTimeout(() => setPick(key), PICK_AFTER_MS);
+  }, []);
+  const outside = useCallback((f: boolean) => {
+    if (f) inGrid.current = false;
+  }, []);
+  const onPressDay = useCallback((key: string) => {
+    settle();
+    setPick(key);
+    setTimeout(() => firstTitle.current?.requestTVFocus?.(), 0);
+  }, []);
+
+  // Another month opens on its first day that brings something (this one: today).
+  const turned = useRef(false);
+  const turn = useCallback(
+    (dir: -1 | 1) => {
+      const to = months[months.indexOf(monthOf(now.current)) + dir];
+      if (!to) return;
+      settle();
+      turned.current = inGrid.current;
+      const days = to === monthOf(today) ? [] : Object.keys(grid.byDay).filter(d => monthOf(d) === to && grid.byDay[d].items.length);
+      setPick(days.sort()[0] || monthPick(grid, now.current, to, today));
+    },
+    [months, grid, today],
+  );
+  // (the day that held the focus is gone with its month: the new one takes it, and once more after
+  // Android has handed it on by itself)
+  useEffect(() => {
+    if (!turned.current) return;
+    turned.current = false;
+    const take = () => {
+      noteOwnFocusMove();
+      dayRef.current?.requestTVFocus?.();
+    };
+    take();
+    const t = setTimeout(take, 150);
+    return () => clearTimeout(t);
+  }, [shown]);
+  useTVKeys(
+    useCallback(
+      evt => {
+        if (evt.eventType === 'fastForward') turn(1);
+        else if (evt.eventType === 'rewind') turn(-1);
+      },
+      [turn],
+    ),
+  );
+
+  // ---- the chosen day, and what comes after it ----
+  const days = useMemo(() => {
+    const out = [{key: pick, items: grid.byDay[pick]?.items || []}];
+    let left = AFTER - out[0].items.length;
+    for (let d = addDays(pick, 1); left > 0 && grid.byDay[d]; d = addDays(d, 1)) {
+      const {items} = grid.byDay[d];
+      if (!items.length) continue;
+      out.push({key: d, items});
+      left -= items.length;
+    }
+    return out;
+  }, [grid, pick]);
+  const nameOf = (key: string) => {
+    const d = grid.byDay[key];
+    return d ? [d.label, d.date].filter(Boolean).join(', ') : key;
+  };
+  let row = 0;
+
+  return (
+    <>
+      <PageHead title={info?.month || ''} fact={info && info.year !== today.slice(0, 4) ? info.year : null}>
+        {pick !== today && months.includes(monthOf(today)) ? <Btn uiId="calendar.today" small label={CAL_WORDS.today} onFocusChange={outside} onPress={() => setPick(today)} /> : null}
+        <Btn uiId="calendar.month" small label="" dim={at <= 0} leading={ink => <View style={styles.flip}><Icon name="arrow" size={18} color={ink} /></View>} onFocusChange={outside} onPress={() => turn(-1)} />
+        <Btn uiId="calendar.month" small label="" dim={at >= months.length - 1} icon="arrow" onFocusChange={outside} onPress={() => turn(1)} />
+      </PageHead>
+      <View style={styles.body}>
+        {/* (coming back lands on the day it was left from) */}
+        <TVFocusGuideView autoFocus style={styles.left}>
+          <View style={styles.week}>
+            {grid.weekdays.map((w, i) => (
+              <Text key={i} style={styles.weekday}>
+                {w.short}
+              </Text>
+            ))}
+          </View>
+          {weeks.map((w, r) => (
+            <View key={r} style={styles.week}>
+              {w.map((c, i) => (
+                <Day
+                  key={i}
+                  c={c}
+                  chosen={c.key === pick}
+                  edgeLeft={i === 0}
+                  claim={claim.current && c.key === pick}
+                  label={cellLabel(cal, c)}
+                  dayRef={c.key === pick ? dayRef : undefined}
+                  onFocus={onDay}
+                  onPress={onPressDay}
+                />
+              ))}
+            </View>
+          ))}
+        </TVFocusGuideView>
+        {/* (a new list for every day: RIGHT goes to its first title) */}
+        <TVFocusGuideView key={pick} autoFocus trapFocusRight style={styles.right}>
+          <ScrollView showsVerticalScrollIndicator={false} fadingEdgeLength={FADE} contentContainerStyle={styles.list}>
+            {days.map(d => (
+              <View key={d.key}>
+                <Text style={[styles.day, d.key !== pick && styles.later]} numberOfLines={1}>
+                  {nameOf(d.key)}
+                </Text>
+                {d.items.length ? null : <Text style={styles.nothing}>Nothing out on this day.</Text>}
+                {d.items.map(e => (
+                  <Release key={e.key} e={e} lineRef={row++ ? undefined : firstTitle} onOpen={onOpen} onPlay={onPlay} onFocus={outside} />
+                ))}
+              </View>
+            ))}
+            {cal.empty.pending ? <Text style={styles.nothing}>{cal.empty.pending}</Text> : null}
+          </ScrollView>
+        </TVFocusGuideView>
+      </View>
+    </>
+  );
+}
+
+const Day = memo(function CalendarDay({
+  c,
+  chosen,
+  edgeLeft,
+  claim,
+  label,
+  dayRef,
+  onFocus,
+  onPress,
+}: {
+  c: CalendarCell;
+  chosen: boolean;
+  edgeLeft: boolean;
+  claim: boolean;
+  label: string;
+  dayRef?: React.Ref<Node>;
+  onFocus: (key: string, focused: boolean) => void;
+  onPress: (key: string) => void;
+}) {
+  const first = c.inMonth ? c.items[0] : null;
+  const art = first ? artSrc(first.poster || first.item?.cover, PIC_W).src : null;
+  const more = c.inMonth ? c.items.length - 1 : 0;
+  return (
+    <Focusable
+      uiId="calendar.day"
+      ref={dayRef as never}
+      scaleTo={1.06}
+      edgeLeft={edgeLeft}
+      focusDisabled={!c.inMonth}
+      hasTVPreferredFocus={claim}
+      accessibilityLabel={label}
+      onFocusChange={f => onFocus(c.key, f)}
+      onPress={() => onPress(c.key)}
+      style={[styles.cell, chosen && styles.chosen]}>
+      <View style={[styles.num, c.today && styles.today]}>
+        <Text style={[styles.numText, !c.inMonth ? styles.other : c.today ? styles.lit : first ? null : styles.quiet]}>{c.n}</Text>
+      </View>
+      {more > 0 ? <Text style={styles.more}>{`+${more}`}</Text> : null}
+      {first ? <View style={[styles.pic, c.past && styles.past]}>{art ? <Image source={art as ImgSource} style={styles.art} fadeDuration={0} /> : null}</View> : null}
+    </Focusable>
+  );
+});
+
+const WAITS: Record<string, string> = {saving: 'Getting ready', waiting: 'Asked for'};
+function Release({e, lineRef, onOpen, onPlay, onFocus}: {e: CalendarEntry; lineRef?: React.Ref<Node>; onOpen: (e: CalendarEntry) => void; onPlay: (e: CalendarEntry) => void; onFocus: (f: boolean) => void}) {
+  const waits = WAITS[e.state];
+  return (
+    <View style={styles.release}>
+      <TitleLine
+        ref={lineRef}
+        title={e.title}
+        titleLines={1}
+        sub={waits || e.what}
+        detail={waits ? null : e.detail?.replace(' · ', ', ')}
+        poster={e.poster || e.item?.cover}
+        picW={44}
+        uiId="calendar.open"
+        onFocusChange={onFocus}
+        onPress={() => onOpen(e)}
+      />
+      {canPlay(e) || e.canSave ? <Btn uiId="calendar.play" small label="" icon="play" onFocusChange={onFocus} onPress={() => onPlay(e)} /> : null}
+    </View>
+  );
+}
+
+const FADE = {start: 0, end: 40};
 const styles = StyleSheet.create({
   root: {flex: 1},
-  page: {flex: 1},
-  head: {flexDirection: 'row', alignItems: 'center', gap: 16, paddingTop: 27, paddingBottom: 4, ...frame},
-  views: {flexDirection: 'row', gap: 6, marginLeft: 'auto'},
-  monthBody: {flex: 1, paddingTop: 4, ...frame},
-  h1: {color: colors.text, fontSize: fontSize.title, lineHeight: 39, fontWeight: '900', letterSpacing: -0.52},
-  band: {flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: 2, paddingBottom: 6, ...frame},
-  pending: {color: colors.textDim, fontSize: fontSize.small, paddingBottom: 4, ...frame},
-  listFill: {flex: 1},
-  list: {paddingTop: spacing.sm, ...frame},
-  skel: {gap: spacing.sm, paddingTop: spacing.sm, ...frame},
-  // a day's heading: quiet, Today lit
-  day: {color: colors.textDim, fontSize: fontSize.body, fontWeight: '800', paddingTop: spacing.lg, paddingBottom: spacing.sm},
-  dayFirst: {paddingTop: spacing.xs},
-  dayToday: {color: colors.text}, // (the website's .cal-day-head.today)
-  entry: {flexDirection: 'row', alignItems: 'center', gap: spacing.md, maxWidth: ROW_MAX, marginBottom: spacing.sm},
-  open: {flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: spacing.md, backgroundColor: colors.surface, borderRadius: radius.m, paddingVertical: 8, paddingHorizontal: 10},
-  poster: {width: POSTER_W, height: POSTER_H, borderRadius: radius.s, backgroundColor: colors.bgRaised, overflow: 'hidden', justifyContent: 'center'},
-  posterImg: {width: '100%', height: '100%'},
-  posterTitle: {color: colors.textDim, fontSize: 10, fontWeight: '700', textAlign: 'center', paddingHorizontal: 3},
-  text: {flex: 1, minWidth: 0, gap: 3},
-  title: {color: colors.text, fontSize: fontSize.body, fontWeight: '800'},
-  // the website's .cal-what: the accent; a premiere in gold
-  what: {color: colors.accent, fontSize: fontSize.small, fontWeight: '700'},
-  whatPremiere: {color: '#ffd479'},
-  detail: {color: colors.text, opacity: 0.88, fontSize: fontSize.small},
-  meta: {flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: 2},
-  why: {flexShrink: 1, color: colors.textFaint, fontSize: fontSize.small, fontWeight: '600'},
-  // the badge: a quiet pill, its dot and word in the state's colour
-  badge: {flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 2, paddingLeft: 8, paddingRight: 10, borderRadius: radius.pill, backgroundColor: 'rgba(255,255,255,0.06)', borderWidth: 1},
-  badgeDot: {width: 7, height: 7, borderRadius: 3.5},
-  badgeText: {fontSize: fontSize.small, fontWeight: '700'},
-  actions: {flexDirection: 'row', alignItems: 'center', gap: spacing.sm},
-  state: {alignItems: 'center', justifyContent: 'center', paddingVertical: 45, paddingHorizontal: spacing.pageX, gap: 14},
-  stateGlyph: {fontSize: 35, marginBottom: -2},
-  stateLine: {color: colors.textDim, fontSize: 16, textAlign: 'center'},
+  flip: {transform: [{scaleX: -1}]},
+  body: {flex: 1, flexDirection: 'row', gap: 26, paddingTop: 6, paddingLeft: spacing.contentLeft - 6, paddingRight: spacing.pageX},
+  waiting: {marginTop: 6 + 24, marginLeft: spacing.contentLeft - 6},
+  left: {width: CELL_W * 7 + GAP_X * 6},
+  week: {flexDirection: 'row', gap: GAP_X, marginBottom: GAP_Y},
+  weekday: {width: CELL_W, height: 19, paddingLeft: 6, color: colors.textFaint, fontSize: 14, lineHeight: 19, fontWeight: '600'},
+  cell: {width: CELL_W, height: CELL_H, borderRadius: 10},
+  chosen: {backgroundColor: colors.line},
+  num: {position: 'absolute', left: -2, top: -1, width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center'},
+  today: {backgroundColor: colors.accent},
+  numText: {color: colors.text, fontSize: 14, lineHeight: 18, fontWeight: '700'},
+  lit: {color: colors.bg},
+  quiet: {color: colors.textDim, fontWeight: '600'},
+  other: {color: colors.textFaint, opacity: 0.5, fontWeight: '600'},
+  more: {position: 'absolute', left: 0, bottom: 0, color: colors.textDim, fontSize: 14, lineHeight: 18, fontWeight: '600'},
+  // (2 from the edge, inside the ring's 3)
+  pic: {position: 'absolute', right: -1, top: -0.5, width: PIC_W, height: PIC_W * 1.5, borderRadius: 7, overflow: 'hidden', backgroundColor: colors.picture},
+  past: {opacity: 0.45},
+  art: {width: PIC_W, height: PIC_W * 1.5},
+  right: {flex: 1, minWidth: 0},
+  list: {paddingBottom: 40},
+  day: {color: colors.text, fontSize: 17, lineHeight: 24, fontWeight: '700', paddingLeft: 6, paddingBottom: 4},
+  later: {color: colors.textDim, paddingTop: 12},
+  nothing: {color: colors.textDim, fontSize: 15, lineHeight: 21, paddingLeft: 6, paddingTop: 2},
+  release: {flexDirection: 'row', alignItems: 'center', gap: 8, paddingRight: 4, borderRadius: radius.m},
 });
