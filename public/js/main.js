@@ -133,11 +133,12 @@ route("/party/:code", async (root, p) => {
   let party = null;
   try { party = await api.party(code); } catch {}
   if (!party || !party.item) {
-    toast("That party has ended.");
-    return navigate("#/");
+    toast("No party with that code");
+    return location.replace("#/");
   }
   if (String(party.item.id).startsWith("torrent|")) state.pendingItems[party.item.id] = party.item;
-  navigate(`#/play/${encodeURIComponent(party.item.id)}?party=${code}`);
+  // (in the place of this address: Back from the film must not join again)
+  location.replace(`#/play/${encodeURIComponent(party.item.id)}?party=${code}`);
 });
 route("/discover/:type/:id", (root, p) => titlePage(root, { source: "discover", type: p.type, address: p.id }));
 route("/preferences", (root, p) => import("./screens/preferences.js").then((m) => m.renderPreferences(root, p)));
