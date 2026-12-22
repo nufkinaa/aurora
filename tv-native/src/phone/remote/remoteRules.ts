@@ -33,7 +33,7 @@ export const pickerSub = (d: Device) => `${d.mine !== false || d.wall ? '' : `${
 export function newsOf(online: boolean, wanted: string | null, d: Device | null, anyOn: boolean): string {
   if (!online) return 'Reconnecting';
   if (d?.state?.appState === 'background') return `Aurora is not in front on ${d.name}. Open it there.`;
-  if (wanted && !d && anyOn) return "That one isn't on any more. Choose another above.";
+  if (wanted && !d && anyOn) return "That one isn't on any more. Choose another.";
   return '';
 }
 

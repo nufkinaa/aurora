@@ -13,7 +13,7 @@ import {PLAY_ON} from '../../remote/playOnWords';
 import {pushPhone, usePNav} from '../nav';
 import {devicesHeard, householdOn, useDevices, useDeviceState} from '../remote/controller';
 import Idle from '../remote/Idle';
-import {DeviceSheet, NameSheet, SoundSheet, SubtitleSheet} from '../remote/Lists';
+import {DeviceLines, DeviceSheet, NameSheet, SoundSheet, SubtitleSheet} from '../remote/Lists';
 import Pad from '../remote/Pad';
 import Playing from '../remote/Playing';
 import {continueHere} from '../remote/playOnTv';
@@ -101,7 +101,7 @@ export default function Remote() {
   const steers = !!d && d.caps?.navigate !== false;
   const pad = steers && (both || view === 'pad');
   const pair = {label: 'Sign in a TV', uiId: 'phone.remote.pair', onPress: () => pushPhone('PairTv', {code: null})};
-  const one = list.length < 2;
+  const one = !d || list.length < 2; // nothing to choose from up there
 
   return (
     <View style={[s.root, {paddingTop: safe.top, paddingBottom: Math.max(safe.bottom, 14)}]}>
@@ -133,13 +133,17 @@ export default function Remote() {
         <ScrollView contentContainerStyle={s.none}>
           <Empty title={looking ? 'Looking for your TVs' : 'No TV is on'} text={looking ? null : howToGetOne(me?.name || '', householdOn())} action={looking ? undefined : pair} />
         </ScrollView>
+      ) : !d ? (
+        <ScrollView contentContainerStyle={{paddingHorizontal: side - 13}}>
+          <DeviceLines list={list} onPick={choose} />
+        </ScrollView>
       ) : (
         <View style={[s.body, both && {gap: Math.round(width * 0.05), paddingHorizontal: side}]}>
           {both || !pad ? (
             <View style={s.half}>
               {now ? (
                 <Playing tv={tv} now={now} short={short} above={safe.top + head} width={both ? width / 2 : width} side={both ? 0 : side} onSubs={() => setAsks('subs')} onSound={() => setAsks('sound')} />
-              ) : d && profileId ? (
+              ) : profileId ? (
                 <Idle d={d} profileId={profileId} side={both ? 0 : side} />
               ) : null}
             </View>

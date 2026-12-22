@@ -108,14 +108,16 @@ export default function Playing({tv, now, short, above, width, side, onSubs, onS
       )}
       <View style={{paddingHorizontal: side}}>
         {short || !pics.length ? null : <View style={[s.under, {left: -side, right: -side}]} pointerEvents="none" />}
-        <Text style={short ? type.row : s.title} numberOfLines={2} accessibilityRole="header">
-          {now.showTitle || now.title}
-        </Text>
-        {sub ? (
-          <Text style={[type.body, s.sub]} numberOfLines={1}>
-            {sub}
+        <View style={short && s.oneLine}>
+          <Text style={short ? [type.row, s.shrinks] : s.title} numberOfLines={short ? 1 : 2} accessibilityRole="header">
+            {now.showTitle || now.title}
           </Text>
-        ) : null}
+          {sub ? (
+            <Text style={[type.body, short ? s.shrinks : s.sub]} numberOfLines={1}>
+              {sub}
+            </Text>
+          ) : null}
+        </View>
         <SeekLine tv={tv} can={now.canSeek && now.duration > 0} />
         <View style={[s.keys, short && s.keysShort]}>
           <IconBtn uiId="remote.skip" says="Back 10 seconds" onPress={() => tv.skip(-STEP_S)} style={s.jump}>
@@ -147,6 +149,8 @@ const s = StyleSheet.create({
   under: {position: 'absolute', top: 0, height: 170, experimental_backgroundImage: `linear-gradient(180deg, ${colors.bg}, rgba(7,7,13,0))`},
   title: {...type.sheet, marginTop: 12, fontSize: 26, lineHeight: 31, letterSpacing: -0.75},
   sub: {marginTop: 4},
+  oneLine: {flexDirection: 'row', alignItems: 'baseline', gap: 12},
+  shrinks: {flexShrink: 1},
   zone: {height: LINE.zone, justifyContent: 'center', marginTop: 4},
   times: {flexDirection: 'row', justifyContent: 'space-between', marginTop: -4},
   time: {color: colors.textDim, fontSize: 15.2, lineHeight: 20, fontVariant: ['tabular-nums']},

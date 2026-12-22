@@ -289,6 +289,15 @@ test('several TVs: the one that plays is shown, another can be chosen and is rem
   expect(store.get('aurora.phone.remote.last')).toBe('tv1');
 });
 
+test('the TV asked for has gone while another is on: it says so, and the other is there to press', async () => {
+  mockParams = {deviceId: 'a'};
+  await open(tv('b', 'Bedroom'));
+  expect(said()).toContain("That one isn't on any more");
+  await press('Bedroom, On Home');
+  expect(said()).toContain('Nothing is playing');
+  expect(said()).toContain('Bedroom');
+});
+
 test('more: on this phone, stop, another name, a TV to sign in', async () => {
   await open(tv('tv1', 'Living room TV', NOW));
   await press('More');

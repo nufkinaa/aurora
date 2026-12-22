@@ -5,7 +5,7 @@ import type {NowState} from '../../remote/protocol';
 import {colors, type} from '../theme';
 import Btn, {IconBtn} from '../ui/Btn';
 import Field from '../ui/Field';
-import {MenuLine} from '../ui/Line';
+import {MenuEntry, MenuLine} from '../ui/Line';
 import Menu from '../ui/Menu';
 import Sheet, {useCloseSheet} from '../ui/Sheet';
 import type {Device} from './controller';
@@ -68,12 +68,17 @@ export const SoundSheet = ({tv, now, ...on}: Of) => (
   />
 );
 
-export const DeviceSheet = ({list, value, onPick, ...on}: On & {list: Device[]; value: string | null; onPick: (id: string) => void}) => (
-  <Menu
-    {...on}
-    title="Your TVs"
-    lines={list.map(d => ({label: d.name, sub: pickerSub(d), icon: d.kind === 'tv' ? 'tv' : 'phone', chosen: d.deviceId === value, uiId: 'remote.device.pick', onPress: () => onPick(d.deviceId)}))}
-  />
+type Devices = {list: Device[]; value?: string | null; onPick: (id: string) => void};
+const linesOf = ({list, value, onPick}: Devices): MenuEntry[] =>
+  list.map(d => ({label: d.name, sub: pickerSub(d), icon: d.kind === 'tv' ? 'tv' : 'phone', chosen: d.deviceId === value, uiId: 'remote.device.pick', onPress: () => onPick(d.deviceId)}));
+export const DeviceSheet = ({visible, onClose, ...of}: On & Devices) => <Menu visible={visible} onClose={onClose} title="Your TVs" lines={linesOf(of)} />;
+/** The same on the page itself, when the TV that was asked for is gone and others are on. */
+export const DeviceLines = (of: Devices) => (
+  <>
+    {linesOf(of).map((l, i) => (
+      <MenuLine key={of.list[i].deviceId} {...l} />
+    ))}
+  </>
 );
 
 const Name = ({was, onSave}: {was: string; onSave: (name: string) => void}) => {

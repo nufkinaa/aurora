@@ -31,7 +31,7 @@ test('what is in the way is said once, and nothing when nothing is', () => {
   const a = tv('a');
   expect(R.newsOf(false, 'a', a, true)).toBe('Reconnecting');
   expect(R.newsOf(true, 'a', away('a'), true)).toBe('Aurora is not in front on TV a. Open it there.');
-  expect(R.newsOf(true, 'x', null, true)).toBe("That one isn't on any more. Choose another above.");
+  expect(R.newsOf(true, 'x', null, true)).toBe("That one isn't on any more. Choose another.");
   expect(R.newsOf(true, 'x', null, false)).toBe('');
   expect(R.newsOf(true, 'a', a, true)).toBe('');
 });
