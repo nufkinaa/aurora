@@ -136,8 +136,10 @@ function Rise({from, ms = 1100, style, children, ...coming}: Coming & {from: num
 
 // ---------- words ----------
 type Say = {look: Look; children: string};
+// (a phone is narrow: one long word is reason enough for the smaller size)
+const isLong = (words: string, narrow: boolean) => words.split('\n').some(l => l.length > 28) || (narrow && words.split(/\s/).some(w => w.length > 14));
 const Title = ({look, children}: Say) => (
-  <Text style={[styles.title, look.text.title, children.split('\n').some(l => l.length > 28) && look.text.long]} numberOfLines={3} textBreakStrategy={look.grow ? 'balanced' : undefined} maxFontSizeMultiplier={look.grow}>
+  <Text style={[styles.title, look.text.title, isLong(children, !!look.grow) && look.text.long]} numberOfLines={3} textBreakStrategy={look.grow ? 'balanced' : undefined} maxFontSizeMultiplier={look.grow}>
     {children}
   </Text>
 );
