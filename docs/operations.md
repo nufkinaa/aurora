@@ -10,11 +10,11 @@ server's own set-up is in [nufurora.md](nufurora.md).
 | --- | --- | --- |
 | Windows PC | `powershell -ExecutionPolicy Bypass -File deploy\windows\install-keeper-task.ps1` from an elevated PowerShell, stop the server that is running now, `Start-ScheduledTask Aurora` | It starts with Windows and restarts itself |
 | Linux server | copy `deploy/linux/aurora.service` to `/etc/systemd/system/`, edit its three marked lines, `sudo systemctl daemon-reload && sudo systemctl enable --now aurora` | It starts at boot and restarts itself |
-| pm2 | `pm2 start ecosystem.config.js && pm2 save` | pm2 restarts it when it dies, but not when it hangs |
+| pm2 | `pm2 start ecosystem.config.js && pm2 save` | pm2 restarts it when it dies, but not when it hangs. After a change to `ecosystem.config.js`: `pm2 delete aurora` first, a restart keeps the old settings |
 | Just trying it | `start-aurora.cmd`, or `node scripts/keeper.js` | It restarts itself, but not after a reboot |
 
 `node server.js` on its own works and is **not supervised**: a crash lasts
-until somebody starts it again. Admin → Server → Health says which it is.
+until somebody starts it again. Admin → Server says when it could not restart.
 
 **The keeper** (`scripts/keeper.js`, rules in `src/lib/keeper.js`) starts
 `server.js` as its child and:
@@ -28,8 +28,8 @@ until somebody starts it again. Admin → Server → Health says which it is.
   50 MB, two older copies kept;
 - writes `data/keeper-state.json`, which the admin page reads.
 
-Exit codes: `0` stopped on request, `3` the watchdog asked for a restart (memory
-over 1300 MB for a minute, or the loop stuck), `75` "restart me now" (the admin
+Exit codes: `0` stopped on request, `3` the watchdog asked for a restart (memory,
+see below, or the loop stuck), `75` "restart me now" (the admin
 page), anything else is a crash.
 
 **Restart and stop**
@@ -56,6 +56,28 @@ not fight over the port.
 **An outside monitor** can ask `GET /healthz` (no sign-in):
 `{ ok, uptime, version, loop }`, or `503` while the server is stopping.
 
+## Memory
+
+What Aurora may use follows the machine, or the container's limit
+(`src/lib/memlimits.js`). On 16 GB:
+
+| Above | What happens |
+| --- | --- |
+| 1.3 GB | caches are let go, garbage is collected |
+| 2.7 GB for half an hour | a restart once nobody has watched for ten minutes, at most twice a day |
+| 6.7 GB, or the machine itself is running out | a restart at once |
+| 7.7 GB | the supervisor's own limit (pm2's `max_memory_restart`) |
+
+A week of figures and every restart with its reason: `data/watchdog.json`.
+
+On Linux the C library's allocator needs three settings, or each of Node's ~45
+threads keeps freed memory to itself. `ecosystem.config.js` and the keeper set
+them; under anything else they must be in the environment before `node` starts:
+`MALLOC_ARENA_MAX=2 MALLOC_MMAP_THRESHOLD_=131072 MALLOC_TRIM_THRESHOLD_=131072`.
+
+The large caches are rows in `data/cache/cache.db`, with the last used ones in
+memory (`src/lib/rowstore.js`). It may be deleted while the server is stopped.
+
 ## The household's data
 
 Profiles, progress, lists, sign-ins and settings live in `data/`. Most are JSON
@@ -71,11 +93,11 @@ What protects them, without anyone doing anything:
   test restore every week.
 - A damaged file is repaired at start from the last-good copy, else the newest
   backup. The damaged one is kept as `<name>.corrupt-<time>`, and Admin →
-  Actions → Data safety says what happened.
+  Server → Checks says what happened.
 
 **Put the backups on a second disk**: `"backupMirrorDir": "D:\\aurora-backups"` in
-`config.json` (or `AURORA_BACKUP_MIRROR_DIR`), then restart. Admin → Actions →
-Backups → *Copies on every drive* also keeps a copy on each library drive
+`config.json` (or `AURORA_BACKUP_MIRROR_DIR`), then restart. Admin → Server →
+Backups → *Copies on the other drives too* also keeps a copy on each library drive
 (without the secrets of `config.json`, and without `.env`).
 
 **Safe mode.** When `profiles.json`, `sessions.json` or `settings.json` cannot be
@@ -135,11 +157,11 @@ is being encoded, and are paused (Linux) or stopped when viewers' encoders fall
 behind.
 
 **How many encodes at once** is worked out (`src/media/encbudget.js`) and
-explained in Admin → Server → Encoding: the machine is measured once, other
+shown in Admin → Server → Converting video: the machine is measured once, other
 programs' share of the CPU is taken off, each encode is weighed by what it costs,
 and viewers get 70 % of the machine and the free memory at most. When a request
 does not fit, a lower quality is offered, then a wait of up to three seconds,
-then `503` with `Retry-After`. To set a number yourself: *At once* on that card.
+then `503` with `Retry-After`. To set a number yourself: *People at the same time* there.
 
 `GET /api/admin/health` has the counters under `load`.
 
@@ -212,8 +234,8 @@ server {
 }
 ```
 
-Before opening a server to the internet, set Admin → People → Sign-in to
-**Closed**: every page and stream then needs an account.
+Before opening a server to the internet, set Admin → People → Signing in to
+**Everybody signs in**: every page and stream then needs an account.
 
 ## Optional sign-in extras
 
@@ -247,6 +269,6 @@ the address already on the profile, works once, for 30 minutes.
 read from the APK itself; `tv-version.json` and `phone-version.json` only add the
 notes. `/.well-known/assetlinks.json` lets links to this server open in the phone
 app; its fingerprint comes from the APK, or from `AURORA_PHONE_CERT_SHA256` when
-set. Admin → Server → Phone app shows what is published.
+set. Admin → Server → Apps shows what is published.
 
 `tools/release.js` makes a release from end to end (`--dry-run` shows the steps).

@@ -3518,7 +3518,7 @@ export default function Player({
   // them under), and never more than forty a film.
   const markCount = useRef(0);
   const mark = useCallback(
-    (name: string, extra: Record<string, string | number | boolean | null> = {}) => {
+    (name: string, extra: Record<string, string | number | boolean | null | undefined> = {}) => {
       // [report trail] (before the gates: a report carries the steps of a stream too)
       if (name === 'stall-end') trail('play', {e: 'stall', ms: extra.lasted as number, at: extra.at as number});
       else if (name !== 'mount') trail('play', {e: 'mark', mk: name, at: extra.at, why: extra.why, path: extra.path, to: extra.to, v: extra.v, stage: extra.stage, transcode: extra.transcode});
@@ -3550,7 +3550,7 @@ export default function Player({
         // (every one, short ones too: the App health timing — a seek's wait is its own timing)
         if (!bySeek && !pausedRef.current) playFreeze(stallClockFor(stallClock.current, now));
         const ms = stallClockOff(stallClock.current, now);
-        if (ms) mark('stall-end', {lasted: ms, at: Math.round(curRef.current || 0), app: APP_ID, seek: bySeek || undefined});
+        if (ms) mark('stall-end', {lasted: ms, at: Math.round(curRef.current || 0), app: APP_ID, ...(bySeek ? {seek: true} : {})});
         return;
       }
       stallBySeek.current = seeking();
@@ -3558,7 +3558,7 @@ export default function Player({
       stallTimer.current = setTimeout(() => {
         if (!playTracked.current || pausedRef.current || probing.current) return;
         const bySeek = stallBySeek.current;
-        mark('stall', {at: Math.round(curRef.current || 0), transcode: usingTranscodeRef.current, app: APP_ID, seek: bySeek || undefined});
+        mark('stall', {at: Math.round(curRef.current || 0), transcode: usingTranscodeRef.current, app: APP_ID, ...(bySeek ? {seek: true} : {})});
         track('feat', {f: bySeek ? 'seek_slow_tv' : 'stall_tv'});
       }, STALL_MARK_MS);
     },

@@ -29,7 +29,7 @@ a 512 MB heap).
 
 | File | What it is |
 | --- | --- |
-| `dataset.js` | Builds the household once. Bigger ones: `--films`, `--shows`, `--episodes`, `--profiles`, `--rows`. |
+| `dataset.js` | Builds the household once. `EFF_SIZE=3tb` in front of any of the tools: 2,500 films and 250 shows of 30 episodes (10,000 files, about 3 TB of real ones). |
 | `instance.js` | Starts a private server on that data, network out refused, ending with its parent. |
 | `probe.js` | Preloaded into it: blocking file calls, writes, timers, child processes, CPU profiles; runs a script inside the process. |
 | `inproc/` | The scripts run inside the server. |

@@ -30,29 +30,29 @@ export const HOLD_FIRST_STEP_S = TAP_STEP_S;
 export const HOLD_START_SPEED = 15;
 /** Its top speed: the title's length / this (a whole film in ~25 s at full
  *  speed), kept within [HOLD_VMAX_MIN, HOLD_VMAX_MAX]. */
-export const HOLD_VMAX_PER_LENGTH = 25;
-export const HOLD_VMAX_MIN = 60;
-export const HOLD_VMAX_MAX = 300;
+const HOLD_VMAX_PER_LENGTH = 25;
+const HOLD_VMAX_MIN = 60;
+const HOLD_VMAX_MAX = 300;
 /** How long the glide takes to reach top speed (smoothstep ease). */
-export const HOLD_RAMP_S = 2.5;
+const HOLD_RAMP_S = 2.5;
 /** On release the marker comes back this much of the speed it had — the time
  *  between seeing the right picture and the thumb letting go… */
-export const RELEASE_REACTION_S = 0.25;
+const RELEASE_REACTION_S = 0.25;
 /** …at most this many content seconds, and never behind where the hold began. */
-export const RELEASE_PULLBACK_MAX_S = 45;
+const RELEASE_PULLBACK_MAX_S = 45;
 /** The quiet after the last input before the one seek is made. */
 export const COMMIT_PAUSE_MS = 700;
 /** A hold with no release after this long stops by itself (a lost key-up). */
 export const HOLD_SAFETY_MS = 20000;
 /** After the seek the marker stays on the target until the player reports a
  *  position this close to it… */
-export const SETTLE_NEAR_S = 3;
+const SETTLE_NEAR_S = 3;
 /** …or this long has passed. */
 export const SETTLE_MAX_MS = 2500;
 /** How often the player redraws a glide (~30 a second). */
 export const SCRUB_TICK_MS = 33;
 
-export type Hold = {
+type Hold = {
   dir: 1 | -1;
   /** when the long press arrived (ms) */
   at: number;
@@ -76,7 +76,7 @@ export type ScrubSession = {
   sought?: number | null;
 };
 
-export type ScrubCtx = {now: number; position: number; duration: number};
+type ScrubCtx = {now: number; position: number; duration: number};
 
 export const scrubClosed = (): ScrubSession => ({open: false, origin: 0, target: 0, duration: 0, hold: null, lastInputAt: 0});
 
@@ -86,7 +86,7 @@ const limitOf = (duration: number) => (duration > 0 ? duration - 1 : Infinity);
 const clampT = (t: number, duration: number) => Math.max(0, Math.min(limitOf(duration), t));
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
 
-export const smoothstep = (x: number) => {
+const smoothstep = (x: number) => {
   const u = clamp01(x);
   return u * u * (3 - 2 * u);
 };

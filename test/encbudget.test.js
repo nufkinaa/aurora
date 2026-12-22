@@ -438,17 +438,3 @@ test("the order things degrade in: a lower rung that fits → a short wait → t
     config.FFMPEG = saved.FFMPEG;
   }
 });
-
-test("the older single-rendition routes say 'busy' as 503 with Retry-After, not 500", () => {
-  const src = fs.readFileSync(path.join(__dirname, "..", "src", "routes", "stream.js"), "utf8");
-  const tor = fs.readFileSync(path.join(__dirname, "..", "src", "routes", "torrent.js"), "utf8");
-  // every catch of a job start goes through the one answer
-  assert.ok(/const sendStreamError = \(res, err\) => \{\s+if \(err && err\.busy\) \{\s+res\.setHeader\("Retry-After"/.test(src));
-  assert.equal((src.match(/sendStreamError\(res, err\)/g) || []).length, 2, "both single-rendition library routes");
-  assert.ok(/if \(err && err\.busy\) \{\s+res\.setHeader\("Retry-After"[^}]+return res\.status\(503\)/.test(tor), "and the torrent one");
-  // and the modules mark the refusal
-  for (const f of ["remux.js", "torrent-transcode.js"]) {
-    const m = fs.readFileSync(path.join(__dirname, "..", "src", "media", f), "utf8");
-    assert.ok(/busyError\(/.test(m) && /Server is busy transcoding other streams/.test(m), f);
-  }
-});

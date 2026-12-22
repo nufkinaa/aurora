@@ -56,8 +56,8 @@ export const nextFile = (
 /** A torrent start going nowhere: nobody sharing the source after 25 s, or
  *  nothing at all after 45 s — the next source is tried (the site's
  *  playstart.js deadSource, the same numbers). */
-export const DEAD_SOURCE_PEERLESS_MS = 25000;
-export const DEAD_SOURCE_EMPTY_MS = 45000;
+const DEAD_SOURCE_PEERLESS_MS = 25000;
+const DEAD_SOURCE_EMPTY_MS = 45000;
 export const deadSource = ({elapsedMs = 0, peers = 0, progress = 0, everPlayed = false}: {elapsedMs?: number; peers?: number; progress?: number; everPlayed?: boolean}) =>
   !everPlayed && !(progress > 0) && ((elapsedMs >= DEAD_SOURCE_PEERLESS_MS && !(peers > 0)) || elapsedMs >= DEAD_SOURCE_EMPTY_MS);
 
@@ -67,7 +67,7 @@ export const UPNEXT_COUNTDOWN_SEC = 15;
  *  asked for (player.js :86 STILL_WATCHING_AFTER). */
 export const STILL_WATCHING_AFTER = 3;
 
-export type UpNextPlan = {
+type UpNextPlan = {
   /** the ordinary card, or "Still watching?" */
   card: 'upnext' | 'still';
   /** seconds to count down from; null = nothing starts by itself */
@@ -174,10 +174,10 @@ export const nextSkipStartIn = (
 // nothing said is nudged at 6 s, its source is handed over again at 20 s, and
 // at 45 s a card says so and offers a way out. The TV did this for repackaged
 // streams only; a file played as it is could sit on a spinner for ever.
-export const STALL_NUDGE_MS = 6000;
-export const STALL_REBUILD_MS = 20000;
-export const STALL_CARD_MS = 45000;
-export type StallStep = 'nudge' | 'rebuild' | 'card' | null;
+const STALL_NUDGE_MS = 6000;
+const STALL_REBUILD_MS = 20000;
+const STALL_CARD_MS = 45000;
+type StallStep = 'nudge' | 'rebuild' | 'card' | null;
 /** The next step for a stall that has lasted `ms`, given what was already
  *  done for THIS stall. One of each per stall, in order. */
 export const stallStep = (ms: number, done: {nudged: boolean; rebuilt: boolean; carded: boolean}): StallStep => {
@@ -192,7 +192,7 @@ export const stallStep = (ms: number, done: {nudged: boolean; rebuilt: boolean; 
 // The wait before the first frame is the start (the first-frame mark times
 // it): counting it made every slow start a "stall-end" as long as the wait.
 export const STALL_MARK_MS = 3000;
-export type StallClock = {tracked: boolean; since: number};
+type StallClock = {tracked: boolean; since: number};
 export const stallClockNew = (): StallClock => ({tracked: false, since: 0});
 /** The first picture showed: from here on buffering is a stall; nothing before carries over. */
 export const stallClockFirstFrame = (c: StallClock): void => {
@@ -231,7 +231,7 @@ export const nextAnswerChanged = (was: NextEp | null, now: NextEp | null): boole
  *  then navigation pops). 'pass' when this player is not the screen on top: a player
  *  left under a second one ate every Back with its own chrome, so the top one could
  *  never be left (Mi TV, 2026-10-18). */
-export type BackAction = 'pass' | 'closeMenu' | 'dismissUpNext' | 'hideChrome' | 'leave';
+type BackAction = 'pass' | 'closeMenu' | 'dismissUpNext' | 'hideChrome' | 'leave';
 export const backAction = (s: {onTop: boolean; menuOpen: boolean; upNext: boolean; chrome: boolean; playing: boolean}): BackAction => {
   if (!s.onTop) return 'pass';
   if (s.menuOpen) return 'closeMenu';

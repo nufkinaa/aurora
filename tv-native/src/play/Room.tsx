@@ -9,8 +9,8 @@ import React, {useEffect, useRef} from 'react';
 import {Animated, Image, StyleSheet, View} from 'react-native';
 import {tween, useTimers} from './anim';
 
-export const ROOM_SRC = require('../assets/play-room.png');
-export const GLOW_SRC = require('../assets/play-glow.png');
+const ROOM_SRC = require('../assets/play-room.png');
+const GLOW_SRC = require('../assets/play-glow.png');
 
 // where the five are, as parts of the screen (clear of the middle, where the cards are)
 const SPOTS: [number, number, number][] = [

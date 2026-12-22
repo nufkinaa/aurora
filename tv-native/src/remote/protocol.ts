@@ -36,7 +36,7 @@ export const KEYS = ['up', 'down', 'left', 'right', 'ok', 'back', 'home'] as con
 export const KEY_GAP_MS = 130;
 export type RemoteKey = (typeof KEYS)[number];
 
-export type RemoteTrack = {id: string; label: string; lang: string | null};
+type RemoteTrack = {id: string; label: string; lang: string | null};
 
 /** What is playing, as the remote draws it (server cleanState `now`). */
 export type NowState = {
@@ -113,7 +113,7 @@ export type CommandMsg = {
 };
 
 /** How a play_item went: playing, or the TV asks for the profile's PIN / password first. */
-export type PlayStatus = 'playing' | 'needs-pin' | 'needs-password';
+type PlayStatus = 'playing' | 'needs-pin' | 'needs-password';
 /** The answer: `message` is short, viewer-facing English (the phone shows it). */
 export type Ack = {type: 'remote_ack'; ref: string; ok: boolean; error?: string; message?: string; status?: PlayStatus};
 export type Outcome = {ok: boolean; error?: string; message?: string; status?: PlayStatus};

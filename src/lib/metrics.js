@@ -1,6 +1,6 @@
 // Why is the server slow? The numbers the admin needs to answer that, in one
 // place: GET /api/admin/metrics (admin only; JSON, or Prometheus text with
-// ?fmt=prom) and the admin page's Server → Health card.
+// ?fmt=prom) and the admin page (Server).
 //
 //   requests     per route GROUP — the request's shape ("/api/item/:id",
 //                lib/tel/scrub.js: a path word the server does not have is

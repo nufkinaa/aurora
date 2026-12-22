@@ -11,7 +11,7 @@ import type {HeroItem, ProfileState, Progress} from './api';
 
 export type Marks = {started: boolean; finished: boolean; at: number};
 
-export const NOT_WATCHED: Marks = {started: false, finished: false, at: 0};
+const NOT_WATCHED: Marks = {started: false, finished: false, at: 0};
 
 // `seasons` is read structurally rather than added to HeroItem: a library SHOW
 // carries the full `Season[]` and a watchlist entry may carry nothing, and

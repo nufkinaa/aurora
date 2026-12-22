@@ -971,9 +971,10 @@ export const openDialog = ({
     const t = pick();
     if (t) t.focus({ preventScroll: true });
     // (what opened it may still be settling its own focus — the wall lands on
-    // a tile a moment later: the dialog keeps the focus it chose)
+    // a tile a moment later: the dialog keeps the focus it chose, unless another
+    // one has opened over it)
     setTimeout(() => {
-      if (closed || wrap.contains(document.activeElement)) return;
+      if (closed || dialogStack[dialogStack.length - 1] !== me || wrap.contains(document.activeElement)) return;
       const again = pick();
       if (again) again.focus({ preventScroll: true });
     }, 80);

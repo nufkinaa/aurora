@@ -45,7 +45,7 @@ export type RemotePlayer = {
   setSubDelay: (seconds: number) => boolean;
 };
 
-export type RemoteVolume = {
+type RemoteVolume = {
   get: () => Promise<VolumeState | null>;
   set: (level: number) => Promise<unknown>;
   step: (dir: 1 | -1) => Promise<unknown>;

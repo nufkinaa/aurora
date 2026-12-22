@@ -124,6 +124,7 @@ const sweep = async ({ now = Date.now(), tight = isTight } = {}) => {
     return shows.get(imdbId);
   };
   const cleaned = [];
+  const gone = [];
   for (const job of jobs) {
     const requester = people.find((p) => job.profile === p.id || job.profile === p.name);
     if (!requester) continue;
@@ -142,6 +143,7 @@ const sweep = async ({ now = Date.now(), tight = isTight } = {}) => {
     if (!verdict.clean) continue;
     try {
       const r = libfiles.deleteVideoFile(job.destPath, roots, config.SUBTITLE_EXTENSIONS);
+      gone.push(job.destPath);
       cleaned.push({ job: job.id, label: job.label, freedBytes: r.freedBytes });
       console.log(`[smart] cleaned ${job.label || path.basename(job.destPath)} for ${requester.name} — freed ${Math.round(r.freedBytes / 1e6)} MB`);
     } catch (err) {
@@ -150,7 +152,7 @@ const sweep = async ({ now = Date.now(), tight = isTight } = {}) => {
     }
   }
   if (cleaned.length) {
-    scanner.scan();
+    scanner.scan(gone);
     downloads.pruneGone(); // the jobs whose files just left drop off every downloads page
     realtime.libraryUpdated();
   }

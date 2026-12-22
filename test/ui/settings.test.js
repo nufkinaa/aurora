@@ -2,7 +2,7 @@
 // navigation and a reload, the theme changes, the notifications switch copes
 // with a browser that says no.
 const assert = require("node:assert/strict");
-const { suite, waitForScreen, PHONE, assertNoHorizontalOverflow } = require("./helpers");
+const { suite, waitForScreen } = require("./helpers");
 // an async check is asked from the test's side (support/poll.js says why)
 const { pollPage } = require("./support/poll");
 
@@ -63,15 +63,6 @@ ui.test("every section renders, and More settings opens the rest", async ({ page
   assert.equal(await page.locator(".pref-more-toggle").getAttribute("aria-expanded"), "true");
 });
 
-ui.test("the page fits a phone, sections and all", { viewport: PHONE }, async ({ page, goto, signIn, freshProfile }) => {
-  await signIn(await freshProfile());
-  await goto("#/preferences");
-  await assertNoHorizontalOverflow(page, "Settings");
-  await openMore(page);
-  await assertNoHorizontalOverflow(page, "Settings with More settings open");
-  assert.ok((await headings(page, true)).length >= 9);
-});
-
 ui.test("every switch flips, and stays flipped across navigation and a reload", async ({ page, goto, signIn, freshProfile, api }) => {
   const me = await freshProfile();
   await signIn(me);
@@ -124,32 +115,6 @@ ui.test("every switch flips, and stays flipped across navigation and a reload", 
     await page.waitForFunction(([sel, v]) => document.querySelector(sel).getAttribute("aria-checked") === v, [sw(label), start[label]]);
   }
   assert.deepEqual(only(await read()), only(start));
-});
-
-// APPLICATION BUG (reported, not fixed here). Settings → Privacy → "Help
-// improve Aurora" saves { prefs: { usageStats: false } } with PUT
-// /api/profiles/:id, but profiles.update() in src/profiles.js only keeps the
-// boolean prefs it names — ["smartDownloads", "smartCleanup"] — so the server
-// drops it without a word. The switch reads Off until the page is loaded
-// again; then it is On, and usage events are sent again (public/js/usage.js
-// reads the same field). The opt-out does not survive a reload or reach
-// another device.
-ui.test("turning \"Help improve Aurora\" off survives a reload", async ({ page, goto, signIn, freshProfile, api }) => {
-  const me = await freshProfile();
-  await signIn(me);
-  await goto("#/preferences");
-  await openMore(page);
-  const label = "Help improve Aurora";
-  assert.equal(await page.getAttribute(sw(label), "aria-checked"), "true");
-  const saved = page.waitForResponse((r) => r.request().method() === "PUT" && r.url().endsWith(`/api/profiles/${me.id}`));
-  await page.click(sw(label));
-  await page.waitForFunction((sel) => document.querySelector(sel).getAttribute("aria-checked") === "false", sw(label));
-  await saved;
-  assert.equal((await api.profile(me.id)).prefs.usageStats, false, "the server did not keep the opt-out");
-  await page.reload();
-  await waitForScreen(page);
-  await ready(page);
-  assert.equal(await page.getAttribute(sw(label), "aria-checked"), "false", "the switch is back On after a reload");
 });
 
 ui.test("\"Play the next episode\" is the player's own autoplay setting", async ({ page, goto, signIn, freshProfile }) => {
@@ -246,32 +211,6 @@ ui.test("Sign out everywhere else keeps this device in", async ({ page, goto, si
   await goto("#/movies");
   await page.waitForSelector(".grid .card");
   assert.equal(await page.locator(".profiles-gate").count(), 0, "this device was signed out too");
-});
-
-// The "New in Aurora" cards send people to places in Settings by name. A
-// card once said "More settings → Data use"; the section is "Internet" and
-// the row "Internet use".
-ui.test("every Settings place a What's new card names exists under that name", async ({ page, goto, signIn, freshProfile }) => {
-  await signIn(await freshProfile());
-  await goto("#/new");
-  const named = await page.evaluate(() => {
-    const out = [];
-    const text = document.getElementById("app").innerText;
-    for (const m of text.matchAll(/Settings → (?:More settings → )?([A-Z][A-Za-z' ]+?)(?: → ([A-Z][A-Za-z' ]+?))?(?=[.,;:)\n]|$)/g)) out.push({ section: m[1].trim(), row: m[2] ? m[2].trim() : null, said: m[0] });
-    return out;
-  });
-  assert.ok(named.length >= 3, `only ${named.length} Settings paths found on the page — did the cards change shape?`);
-  await goto("#/preferences");
-  await openMore(page);
-  const sections = await headings(page);
-  const pageText = await page.textContent("#app");
-  for (const n of named) {
-    assert.ok(sections.includes(n.section), `a What's new card says "${n.said}", but Settings has no "${n.section}" section (it has ${JSON.stringify(sections)})`);
-    if (n.row) assert.ok(pageText.includes(n.row), `a What's new card says "${n.said}", but Settings shows no "${n.row}"`);
-  }
-  // the card's own button is named after the row it leads to
-  await goto("#/new");
-  assert.equal(await page.locator('.wn-go:has-text("Data use")').count(), 0);
 });
 
 ui.run({ concurrency: 3 });

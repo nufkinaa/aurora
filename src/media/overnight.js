@@ -36,7 +36,7 @@
 //                     longer hold (what is not wanted any more first).
 //
 // The admin's line: "Overnight: 6 episodes prepared, 3 downloaded ahead ·
-// next run 02:00" (Admin → Downloads → Overnight), with the switch, the hours
+// next run 02:00" (Admin → Library → Download rules), with the switch, the hours
 // and the budget behind its Details.
 "use strict";
 const path = require("path");

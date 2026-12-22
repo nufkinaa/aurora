@@ -63,9 +63,8 @@ type Native = {
   versionName: () => Promise<string>;
 };
 const native = NativeModules.AuroraUpdater as Native | undefined;
-export const updaterAvailable = () => !!native;
 
-export type Progress = {received: number; total: number};
+type Progress = {received: number; total: number};
 
 // Fetch the APK into the app's cache. `onProgress` fires a few times a second.
 export const downloadUpdate = async (url: string, onProgress: (p: Progress) => void): Promise<string> => {

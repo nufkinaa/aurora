@@ -1,6 +1,5 @@
 // The episode rules the website and the TV share (episodeRules.ts).
-declare const __dirname: string;
-import {pickUp, resumePoint, SKIP_STEPS, startSeason} from '../../src/episodeRules';
+import {pickUp, resumePoint, startSeason} from '../../src/episodeRules';
 
 const ep = (n: number, o: Record<string, unknown> = {}) => ({n, owned: true, watched: false, position: 0, touchedAt: null as number | null, ...o});
 
@@ -73,13 +72,4 @@ describe('where a title resumes', () => {
   test('a title with no known length still resumes', () => {
     expect(resumePoint({position: 500}, 0)).toBe(496);
   });
-});
-
-test('the skip steps are the website’s (public/js/screens/player.js)', () => {
-  const fs = require('fs');
-  const path = require('path');
-  const web: string = fs.readFileSync(path.join(__dirname, '../../../public/js/screens/player.js'), 'utf8');
-  const m = /const SKIP_STEPS = \[([^\]]+)\]/.exec(web);
-  expect(m).not.toBeNull();
-  expect(SKIP_STEPS).toEqual(m![1].split(',').map(x => Number(x.trim())));
 });

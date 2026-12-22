@@ -43,15 +43,15 @@
 //
 // A key the profile does not carry means "the default".
 
-import {readStyle, styleFromDevice, SubStyle, SUB_STYLE_DEFAULTS, SUB_STYLE_KEYS, SubStyleKey, validStyle} from './subStyle';
+import {styleFromDevice, SubStyle, SUB_STYLE_DEFAULTS, SUB_STYLE_KEYS, SubStyleKey, validStyle} from './subStyle';
 
 export type SubLang = 'any' | 'he' | 'en' | 'ru';
 export type VoiceLangPref = 'auto' | 'he' | 'en';
 // ---- picture and sound (TV round 2026-10-19: refresh-rate matching, passthrough) ----
 export type MatchFrameRate = 'auto' | 'off';
 export type Surround = 'auto' | 'stereo';
-export const MATCH_FRAME_RATES: MatchFrameRate[] = ['auto', 'off'];
-export const SURROUNDS: Surround[] = ['auto', 'stereo'];
+const MATCH_FRAME_RATES: MatchFrameRate[] = ['auto', 'off'];
+const SURROUNDS: Surround[] = ['auto', 'stereo'];
 // ---- end picture and sound ----
 export type PersonPrefs = {
   autoplayNext: boolean;
@@ -87,10 +87,9 @@ export const PERSON_DEFAULTS: PersonPrefs = {
   surround: 'auto',
 };
 export const PERSON_KEYS = Object.keys(PERSON_DEFAULTS) as PersonKey[];
-export const DEVICE_KEYS = ['cueSize', 'cueBackground', 'heroTrailers', 'downloadNotices'] as const;
 // (cueSize / cueBackground: kept on the box only as what the one-time move reads)
 export const SUB_LANGS: SubLang[] = ['any', 'he', 'en', 'ru'];
-export const VOICE_LANGS: VoiceLangPref[] = ['auto', 'he', 'en'];
+const VOICE_LANGS: VoiceLangPref[] = ['auto', 'he', 'en'];
 
 // the keys whose value is one of a closed set of words; the subtitle look's
 // keys are checked by subStyle.ts; every other key is on/off
@@ -106,8 +105,6 @@ const valid = (key: PersonKey, value: unknown): boolean => {
   if ((SUB_STYLE_KEYS as string[]).includes(key)) return validStyle(key as SubStyleKey, value);
   return typeof value === 'boolean';
 };
-/** The subtitle look out of a person's settings. */
-export const styleOf = (p: Partial<PersonPrefs>) => readStyle(p);
 
 /** The person-level keys out of anything (the server's `prefs`, a stored
  *  blob), keeping only values of the right kind. */
@@ -162,7 +159,7 @@ export const upgradeRecord = (rec: PersonRecord, box: unknown): PersonRecord => 
   return {v: v as Partial<PersonPrefs>, dirty: rec.dirty, gen: MOVE_GEN};
 };
 
-export type Resolved = {
+type Resolved = {
   /** what applies right now */
   effective: PersonPrefs;
   /** what to send to the profile (empty when there is nothing to send) */

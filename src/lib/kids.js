@@ -109,9 +109,6 @@ const allowed = (item, maxAge, certOf = ownCert) => {
   return age != null && age <= maxAge;
 };
 
-const filterItems = (list, maxAge, certOf = ownCert) =>
-  Array.isArray(list) ? list.filter((i) => allowed(i, maxAge, certOf)) : [];
-
 // ---------- what the PIN promises, said plainly ----------
 // Shown wherever the PIN is set (the admin's People tab, the kids setup in
 // the app). One sentence, and it must stay TRUE: in sign-in mode "open" and
@@ -596,7 +593,7 @@ const createGate = (deps) => {
 };
 
 module.exports = {
-  AGES, ageOf, cleanKids, validPin, makeCertOf, allowed, filterItems,
+  AGES, ageOf, cleanKids, validPin, makeCertOf, allowed,
   COOKIE, readLock, lockCookie, clearCookie, resolveKids, createGate,
   readRelease, releaseCookie, clearRelease, scopeNote,
 };

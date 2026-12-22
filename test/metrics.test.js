@@ -3,6 +3,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const http = require("http");
 const express = require("express");
+const until = require("./support/until");
 
 const metrics = require("../src/lib/metrics");
 
@@ -94,7 +95,7 @@ test("a stream the viewer leaves is counted as aborted, its time is the first by
     const reader = r.body.getReader();
     await reader.read();
     ctrl.abort();
-    await new Promise((res) => setTimeout(res, 100));
+    await until(() => (metrics.snapshot().requests.find((q) => q.group === "/stream/:id") || {}).aborted, "the abort is seen");
   });
   const st = metrics.snapshot().requests.find((r) => r.group === "/stream/:id");
   assert.equal(st.aborted, 1);

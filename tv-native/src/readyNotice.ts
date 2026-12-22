@@ -12,7 +12,7 @@
 export const READY_LABEL = "Tell me when it's ready";
 export const READY_NOTE = 'When something you asked for has downloaded, Aurora says so — on every device you use.';
 
-export type ReadyJob = {
+type ReadyJob = {
   status?: string;
   mine?: boolean;
   libraryId?: string | null;

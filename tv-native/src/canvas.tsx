@@ -24,7 +24,7 @@
 import React, {createContext, useContext, useMemo} from 'react';
 import {View, useWindowDimensions} from 'react-native';
 
-export const BASE_W = 960;
+const BASE_W = 960;
 
 type Canvas = {width: number; height: number; scale: number};
 const CanvasContext = createContext<Canvas | null>(null);

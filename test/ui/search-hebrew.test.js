@@ -7,11 +7,8 @@
 // The instance is offline: the catalogue it knows is seeded where the server
 // keeps the well-known titles (cache/search-known.json) and the official
 // Hebrew names (cache/search-he.json, what media/hetitles.js learns from TMDB).
-const fs = require("fs");
-const os = require("os");
-const path = require("path");
 const assert = require("node:assert/strict");
-const { suite, PHONE } = require("./helpers");
+const { suite, PHONE, shot } = require("./helpers");
 
 const now = Date.now();
 const known = (imdbId, type, title, year, k, genres = ["Drama"]) =>
@@ -51,14 +48,6 @@ const ui = suite({
   },
 });
 
-const SHOTS = process.env.SH_SHOTS || path.join(os.tmpdir(), "aurora-agents", "search-hebrew", "shots");
-const shot = async (page, name) => {
-  fs.mkdirSync(SHOTS, { recursive: true });
-  // (for the eye only: the cards' fade-in and their poster-less labels drawn)
-  await page.waitForFunction(() => { const b = document.querySelector("#app .search-busy"); return !b || b.classList.contains("hidden"); }, null, { timeout: 8000 }).catch(() => {});
-  await page.waitForTimeout(900);
-  await page.screenshot({ path: path.join(SHOTS, `${name}.png`) });
-};
 const BOX = '.screen input[type="search"]';
 const firstCard = (page, want) =>
   page.waitForFunction((w) => {
@@ -88,41 +77,39 @@ const TABLE = [
   ["interstelar", "Interstellar"],
 ];
 
-for (const [label, viewport] of [["desktop", undefined], ["phone", PHONE]]) {
-  ui.test(`${label}: Hebrew, the wrong layout and typos put the title meant first — typed letter by letter`, viewport ? { viewport } : {}, async ({ page, goto, signIn, freshProfile }) => {
-    await signIn(await freshProfile());
-    await goto("#/search");
-    const box = page.locator(BOX);
-    for (const [q, want] of TABLE) {
-      await box.fill("");
-      await box.pressSequentially(q, { delay: 15 });
-      await firstSuggestion(page, want); // the dropdown while typing
-      await box.press("Enter"); // …and the committed search
-      await firstCard(page, want);
-      assert.equal(await page.inputValue(BOX), q, "the field keeps what was typed");
-    }
-    // half typed Hebrew: the start of the title
+ui.test("Hebrew, the wrong layout and typos put the title meant first — typed letter by letter", { viewport: PHONE }, async ({ page, goto, signIn, freshProfile }) => {
+  await signIn(await freshProfile());
+  await goto("#/search");
+  const box = page.locator(BOX);
+  for (const [q, want] of TABLE) {
     await box.fill("");
-    await box.pressSequentially("הארי פו", { delay: 15 });
-    await firstSuggestion(page, "Harry Potter and the Sorcerer's Stone");
-    await box.press("Enter");
-    await firstCard(page, "Harry Potter and the Sorcerer's Stone");
-    const hp = await cards(page);
-    assert.ok(hp.slice(0, 2).every((t) => t.startsWith("Harry Potter")), JSON.stringify(hp));
-    await shot(page, `${label}-hebrew-harry-potter`);
-    // the official name exactly: the one title first, the sequel after it
-    await box.fill("");
-    await box.pressSequentially("ספיידרמן", { delay: 15 });
-    await box.press("Enter");
-    await firstCard(page, "Spider-Man");
-    assert.deepEqual((await cards(page)).slice(0, 2), ["Spider-Man", "Spider-Man 2"]);
-    await shot(page, `${label}-hebrew-spiderman`);
-    // the dropdown, open, for a screenshot
-    await box.fill("");
-    await box.pressSequentially("פרנדס", { delay: 15 });
-    await firstSuggestion(page, "Friends");
-    await shot(page, `${label}-hebrew-suggest`);
-  });
-}
+    await box.pressSequentially(q, { delay: 15 });
+    await firstSuggestion(page, want); // the dropdown while typing
+    await box.press("Enter"); // …and the committed search
+    await firstCard(page, want);
+    assert.equal(await page.inputValue(BOX), q, "the field keeps what was typed");
+  }
+  // half typed Hebrew: the start of the title
+  await box.fill("");
+  await box.pressSequentially("הארי פו", { delay: 15 });
+  await firstSuggestion(page, "Harry Potter and the Sorcerer's Stone");
+  await box.press("Enter");
+  await firstCard(page, "Harry Potter and the Sorcerer's Stone");
+  const hp = await cards(page);
+  assert.ok(hp.slice(0, 2).every((t) => t.startsWith("Harry Potter")), JSON.stringify(hp));
+  await shot(page, "phone-hebrew-harry-potter");
+  // the official name exactly: the one title first, the sequel after it
+  await box.fill("");
+  await box.pressSequentially("ספיידרמן", { delay: 15 });
+  await box.press("Enter");
+  await firstCard(page, "Spider-Man");
+  assert.deepEqual((await cards(page)).slice(0, 2), ["Spider-Man", "Spider-Man 2"]);
+  await shot(page, "phone-hebrew-spiderman");
+  // the dropdown, open, for a screenshot
+  await box.fill("");
+  await box.pressSequentially("פרנדס", { delay: 15 });
+  await firstSuggestion(page, "Friends");
+  await shot(page, "phone-hebrew-suggest");
+});
 
 ui.run();

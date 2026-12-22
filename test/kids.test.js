@@ -62,18 +62,6 @@ test("allowed: an UNRATED title is hidden, whatever the limit", () => {
   assert.equal(kids.allowed({ certificate: "ALL" }, undefined), false, "no limit given is not a pass");
 });
 
-test("filterItems keeps the order and never returns a non-array", () => {
-  const list = [
-    { id: "a", certificate: "ALL" }, { id: "b", certificate: "16+" }, { id: "c" },
-    { id: "d", certificate: "7+" }, { id: "e", certificate: "12+" },
-  ];
-  assert.deepEqual(kids.filterItems(list, 7).map((i) => i.id), ["a", "d"]);
-  assert.deepEqual(kids.filterItems(list, 12).map((i) => i.id), ["a", "d", "e"]);
-  assert.deepEqual(kids.filterItems(list, 16).map((i) => i.id), ["a", "b", "d", "e"]);
-  assert.deepEqual(kids.filterItems(null, 16), []);
-  assert.equal(list.length, 5, "the input is not mutated");
-});
-
 // ---------- where a rating comes from ----------
 
 // A tiny library + ratings cache: a film, a show with one episode, and a
