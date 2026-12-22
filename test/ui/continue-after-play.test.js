@@ -118,6 +118,24 @@ ui.test("watched on another device meanwhile: the card shows that device's spot,
   assert.ok(t >= 15 && t <= 22, `E2 started at ${t.toFixed(1)} s, not at the TV's 20 s (less the 4 s run-up)`);
 });
 
+ui.test("two devices open: what is taken off or saved on one moves on the other by itself", async ({ page, srv, context, api, lib, signIn, freshProfile, goto }) => {
+  const p = await freshProfile();
+  await save(api, p, lib.e2.id, 20, 45);
+  await save(api, p, lib.film1.id, 20, 60);
+  await signIn(p);
+  await goto("#/");
+  await rowIs(page, (ls) => ls.length === 2, "both");
+  const other = await context.newPage();
+  await other.goto(`${srv.url}/#/list`, { waitUntil: "domcontentloaded" });
+  await other.getByText("Nothing saved yet").waitFor();
+  const as = await api.as(p);
+  await api.call("DELETE", `/api/profiles/${p.id}/progress/${encodeURIComponent(lib.e2.id)}`, undefined, as);
+  await rowIs(page, (ls) => ls.length === 1 && /Test Film One/.test(ls[0]), "the episode is gone from the open Home");
+  await api.post(`/api/profiles/${p.id}/watchlist`, { itemId: lib.film2.id }, as);
+  await other.locator('.card[aria-label^="Test Film Two"]').waitFor({ timeout: 10000 });
+  await other.close();
+});
+
 ui.test("Remove from this row and its Undo: the card comes back in its place, and stays there", async ({ page, api, lib, signIn, freshProfile, goto }) => {
   const p = await freshProfile();
   await save(api, p, lib.e2.id, 20, 45);

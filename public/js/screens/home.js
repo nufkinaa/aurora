@@ -577,6 +577,8 @@ export const renderHome = async (root) => {
     } catch {}
   };
   cleanups.push(onMessage("library_updated", again));
+  // begun, finished or taken off on another device of yours
+  cleanups.push(onMessage("home_moved", (msg) => { if (msg.profile === pid && document.visibilityState === "visible") again(); }));
   // marked as watched from a menu here: the big one or its card moves on at once
   addEventListener("aurora-watched", refresh);
   cleanups.push(() => removeEventListener("aurora-watched", refresh));

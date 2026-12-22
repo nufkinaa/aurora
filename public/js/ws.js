@@ -112,6 +112,8 @@ document.addEventListener("visibilitychange", () => {
 const handle = (data) => {
   // (library_updated reaches its listeners from refreshNow, after the wait)
   if (data.type === "library_updated") return scheduleRefresh();
+  // Something was begun, finished or taken off on another device of yours
+  if (data.type === "home_moved") return refreshProgress().catch(() => {}).then(() => dispatch(data));
   // A download this profile asked for has landed: the library change that
   // follows is this tab's own — it is waiting for it, so it does not wait.
   if (data.type === "download_update" && data.job && data.job.mine && data.job.status === "done") causedUntil = Date.now() + 15000;

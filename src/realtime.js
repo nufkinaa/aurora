@@ -402,6 +402,21 @@ const tellPerson = (profileId, data) => {
   const p = profilesLib().list().find((x) => x.id === profileId);
   for (const c of clientsOfProfile(p)) sendTo(c.id, data);
 };
+// Something this person did on one device changes what their Home and My List hold: their
+// open devices read those again. Said once for a handful of changes, and only when there is
+// more than one device to say it to.
+const HOME_MOVED_MS = 1000;
+const homeMoving = new Map(); // profile id -> timer
+const homeMoved = (profileId) => {
+  if (homeMoving.has(profileId)) return;
+  const t = setTimeout(() => {
+    homeMoving.delete(profileId);
+    const open = clientsOfProfile(profilesLib().list().find((x) => x.id === profileId));
+    if (open.length > 1) for (const c of open) sendTo(c.id, { type: "home_moved", profile: profileId });
+  }, HOME_MOVED_MS);
+  if (t.unref) t.unref();
+  homeMoving.set(profileId, t);
+};
 // Has this person Aurora in front of them right now?
 const inFront = (profileId) => {
   const p = profilesLib().list().find((x) => x.id === profileId);
@@ -849,6 +864,7 @@ module.exports = {
   clients,
   clientsOfProfile,
   tellPerson,
+  homeMoved,
   inFront,
   devices,
   bye,

@@ -3,6 +3,7 @@
 import { api, forgetWarm } from "./api.js";
 import { state } from "./state.js";
 import { toast, listFailedLine } from "./ui.js";
+import { onMessage } from "./ws.js";
 
 let who = null; // the profile the set below was read for
 let have = new Map(); // key -> the title
@@ -30,9 +31,10 @@ const refOf = (item) => item.source === "stream"
 
 const tell = (item, on) => dispatchEvent(new CustomEvent("aurora-mylist", { detail: { item, on } }));
 
-// Changed meanwhile in another tab or on another device: seen when you come back to this one.
-document.addEventListener("visibilitychange", async () => {
-  if (document.hidden || writing || !state.profile || who !== state.profile.id || Date.now() - readAt < 15000) return;
+// Changed meanwhile in another tab or on another device: seen when that says so, or when you
+// come back to this one.
+const changedElsewhere = async (since) => {
+  if (document.hidden || writing || !state.profile || who !== state.profile.id || Date.now() - readAt < since) return;
   const was = have;
   forgetWarm(`/api/profiles/${who}/watchlist`);
   try { await loadMyList(); } catch { return; }
@@ -40,7 +42,9 @@ document.addEventListener("visibilitychange", async () => {
   const isIn = (map, item) => keysOf(item).some((k) => map.has(k));
   for (const item of new Set(was.values())) if (!isIn(have, item)) tell(item, false);
   for (const item of [...new Set(have.values())].reverse()) if (!isIn(was, item)) tell(item, true);
-});
+};
+document.addEventListener("visibilitychange", () => changedElsewhere(15000));
+onMessage("home_moved", () => changedElsewhere(0));
 
 // Said once, with the way back in it. -> true when it is done.
 export const setInMyList = async (item, on, { quiet = false } = {}) => {

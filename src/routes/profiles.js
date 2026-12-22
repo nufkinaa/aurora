@@ -596,6 +596,7 @@ router.post("/api/profiles/:id/progress/mark", gate, (req, res) => {
   const entries = raw.map(markEntry);
   if (entries.some((e) => !e)) return res.status(400).json({ error: "itemId required" });
   profiles.markProgress(req.params.id, entries);
+  realtime.homeMoved(req.params.id);
   res.json({ ok: true, count: entries.length });
 });
 
@@ -633,6 +634,8 @@ router.post("/api/profiles/:id/progress", gate, (req, res) => {
   // (older than what the history holds: nothing was written, and nothing downstream is told)
   if (saved === false) return res.json({ ok: true, stale: true });
   res.json({ ok: true });
+  // (begun, or seen to the end: the only saves that change what a Home holds)
+  if (!prev || prev.finished !== (duration > 0 && position / duration > 0.95)) realtime.homeMoved(req.params.id);
   untouchedLib().notePlay(req.params.id, itemId, prev, position, item);
   // a title with no Hebrew subtitles played by somebody who watches with Hebrew ones:
   // one is translated (media/subai.js; only with an AI key, and a title is queued
@@ -669,6 +672,7 @@ router.post("/api/profiles/:id/watched", gate, (req, res) => {
 
 router.delete("/api/profiles/:id/progress/:itemId", gate, (req, res) => {
   profiles.clearProgress(req.params.id, req.params.itemId);
+  realtime.homeMoved(req.params.id);
   res.json({ ok: true });
 });
 
@@ -722,6 +726,7 @@ router.post("/api/profiles/:id/watchlist", gate, (req, res) => {
   if (!item) return res.status(400).json({ error: "valid itemId or stream ref required" });
   const adding = add !== false;
   const watchlist = profiles.toggleWatchlist(req.params.id, item, adding);
+  realtime.homeMoved(req.params.id);
   res.json({ watchlist });
 });
 
@@ -733,6 +738,7 @@ router.post("/api/profiles/:id/upnext-dismiss", gate, (req, res) => {
     return res.status(400).json({ error: "showId and episodeId required" });
   }
   profiles.dismissUpNext(req.params.id, showId, episodeId, undo !== true);
+  realtime.homeMoved(req.params.id);
   res.json({ ok: true });
 });
 

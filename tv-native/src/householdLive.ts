@@ -91,10 +91,13 @@ export const startHouseholdLive = (profileId: string) => {
     if (String(d.profile || '') !== profile) return;
     check();
   });
+  // (begun, finished or taken off on another device: Home and My List read again)
+  const offMoved = onMessage('home_moved', d => void (String(d.profile || '') === profile && householdChanged()));
   const offLoved = onMessage('household_loved', d => void (String(d.profile || '') === profile && checkLoved()));
   return () => {
     off();
     offLoved();
+    offMoved();
     if (profile === profileId) profile = null;
   };
 };
