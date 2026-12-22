@@ -10,6 +10,8 @@ import {createNativeStackNavigator} from '@react-navigation/native-stack';
 import type {RootStackParamList} from '../navigation';
 import {navRef} from '../rootNav';
 import {routeStarted} from '../routeTiming';
+import {useApp} from '../AppContext';
+import {useFirstStop} from '../useFirstStop';
 import {frameScreen} from '../perfTier';
 import Tabs from './screens/Tabs';
 import Dock from './ui/Dock';
@@ -41,9 +43,11 @@ export type PhoneStackParamList = RootStackParamList & {
   OfflinePlayer: {id: string};
   PairTv: {code?: string | null} | undefined;
   EditProfile: undefined; // Settings → Edit profile & password
-  TasteList: undefined; // Edit list (#/taste/list); Taste itself is the TV's route name
   Wrapped: undefined;
-  GroupPick: {code?: string | null} | undefined; // "What do we watch tonight?" (a code from the TV's QR: joined at once)
+  // Choose together. `code`: from a QR, joined at once. `stage`: the cards are up, the dock is not
+  GroupPick: {code?: string | null; stage?: boolean} | undefined;
+  // `first`: somebody new's one page before their first Home
+  Taste: {first?: boolean; stage?: boolean} | undefined;
 };
 
 const SCREENS = {
@@ -64,7 +68,6 @@ const SCREENS = {
   EditProfile: () => require('./screens/EditProfile').default,
   WhatsNew: () => require('./screens/WhatsNew').default,
   Taste: () => require('./screens/Taste').default,
-  TasteList: () => require('./screens/Taste').TasteList,
   Wrapped: () => require('./screens/Wrapped').default,
   Pick: () => require('./screens/Pick').default,
   GroupPick: () => require('./screens/GroupPick').default,
@@ -97,22 +100,28 @@ const NO_DOCK = [...FILM, 'Remote', 'Wrapped'];
 export default function PhoneNavigator() {
   useEffect(() => warm(), []);
   useLinks();
+  const first = useFirstStop(useApp().profileId);
   const [routes, setRoutes] = useState<string[]>(['Home']);
+  const [stage, setStage] = useState(false);
   const route = routes[routes.length - 1];
   const film = FILM.includes(route);
   const playing = usePlayingTv();
-  const tv = NO_DOCK.includes(route) ? null : playing;
+  const bare = stage || NO_DOCK.includes(route);
+  const tv = bare || route === 'Pick' ? null : playing; // (a page that does not scroll keeps its foot for itself)
   const arrived = () => {
     const r = navRef.getCurrentRoute();
     if (!r) return null;
     routeStarted(`phone:${r.name.toLowerCase()}`, r.key);
     frameScreen(r.name.toLowerCase());
+    setStage(!!(r.params as {stage?: boolean} | undefined)?.stage);
     setRoutes((navRef.getRootState()?.routes || [r]).map(x => x.name));
     return r;
   };
+  if (first === null) return null;
   return (
     <View style={s.root}>
       <NavigationContainer
+        initialState={first ? {routes: [{name: 'Taste', params: {first: true, stage: true}}]} : undefined}
         ref={navRef as never}
         theme={navTheme}
         onReady={arrived}
@@ -150,7 +159,6 @@ export default function PhoneNavigator() {
           <Stack.Screen name="EditProfile" getComponent={SCREENS.EditProfile} />
           <Stack.Screen name="WhatsNew" getComponent={SCREENS.WhatsNew} />
           <Stack.Screen name="Taste" getComponent={SCREENS.Taste} />
-          <Stack.Screen name="TasteList" getComponent={SCREENS.TasteList} />
           <Stack.Screen name="Wrapped" getComponent={SCREENS.Wrapped} />
           <Stack.Screen name="Pick" getComponent={SCREENS.Pick} />
           <Stack.Screen name="GroupPick" getComponent={SCREENS.GroupPick} />
@@ -166,7 +174,7 @@ export default function PhoneNavigator() {
           />
         </Stack.Navigator>
       </NavigationContainer>
-      {NO_DOCK.includes(route) ? null : <Dock routes={routes} />}
+      {bare ? null : <Dock routes={routes} />}
       {tv ? <TvBar tv={tv} /> : null}
       <OfflinePill route={route} />
       <PhoneOverlays film={film} tvBar={!!tv} />

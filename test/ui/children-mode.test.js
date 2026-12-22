@@ -66,6 +66,7 @@ ui.test("turning on: the first time asks who is watching and a passcode; the sec
   await openFromMenu(page);
   await pin(page).fill("2468");
   await sheet(page).locator('[data-ui="child.off"]').click();
+  await sheet(page).waitFor({ state: "detached" });
   await told(page, /Children mode is off/);
   await openFromMenu(page);
   assert.equal(await pin(page).count(), 0, "the passcode is remembered — not asked again");

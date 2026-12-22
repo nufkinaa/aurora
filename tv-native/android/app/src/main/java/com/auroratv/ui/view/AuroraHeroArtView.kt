@@ -231,6 +231,8 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
 
   override fun dispatchDraw(canvas: Canvas) {
     if (width <= 0 || height <= 0) return super.dispatchDraw(canvas)
+    // no bend: only the picture, for a page that moves inside another one's edge
+    if (bend <= 0.0) return pictures(canvas)
     val density = PixelUtil.toPixelFromDIP(1f)
     horizon.layout(
       width.toFloat(), height.toFloat(), (bend * density).toFloat(), density,
@@ -238,12 +240,17 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
     )
     canvas.save()
     canvas.clipPath(horizon.above)
+    pictures(canvas)
+    canvas.restore()
+    horizon.draw(canvas, lit.toFloat(), glow.toFloat(), sun.toFloat())
+  }
+
+  private fun pictures(canvas: Canvas) {
     if (topAlpha < 1.0) picture(canvas, 1 - top, 255)
     picture(canvas, top, alpha8(topAlpha))
     super.dispatchDraw(canvas)
+    if (uri.isEmpty() && fallbackUri.isEmpty()) return
     AuroraBitmaps.raw(context, R.drawable.aurora_hero_scrim)?.let { canvas.drawBitmap(it, null, shade, AuroraImages.BITMAP_PAINT) }
-    canvas.restore()
-    horizon.draw(canvas, lit.toFloat(), glow.toFloat(), sun.toFloat())
   }
 
   private fun picture(canvas: Canvas, slot: Int, alpha: Int) {

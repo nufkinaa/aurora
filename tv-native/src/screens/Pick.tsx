@@ -1,6 +1,6 @@
 // Help me choose: one title on the whole screen, one honest line that says why, when it would end, and
 // two answers: Play, or "Not this". The one before it is a press away.
-import React, {useCallback, useEffect, useRef, useState} from 'react';
+import React, {useEffect, useRef} from 'react';
 import {Animated, StyleSheet, Text, TVFocusGuideView, View} from 'react-native';
 import {NativeStackScreenProps} from '@react-navigation/native-stack';
 import Btn from '../components/Btn';
@@ -11,18 +11,17 @@ import NavRail from '../components/NavRail';
 import Skeleton from '../components/Skeleton';
 import {Empty, ErrorState} from '../components/States';
 import Words from '../components/Words';
-import {api, DiscoverMeta, HeroItem} from '../api';
 import {useApp} from '../AppContext';
-import {Choice, choiceKey, heaps, Kind, nextChoice, TRENDING} from '../choose';
+import {choiceFacts, choiceKey, Kind} from '../choose';
 import {imdbOf} from '../leadWords';
 import {useMe} from '../navSection';
 import {RootStackParamList} from '../navigation';
 import {canNavigate} from '../navLock';
 import {openPeek} from '../overlay';
 import {warmItem} from '../prefetch';
-import {registerProfileCache} from '../profileScope';
 import theme, {EASE, useTvMetrics} from '../theme';
 import {track} from '../usage';
+import {useChoice} from '../useChoice';
 import {useRouteShown} from '../useRouteShown';
 import {lengthWords} from '../when';
 
@@ -33,75 +32,18 @@ const KINDS: {id: Kind; label: string}[] = [
   {id: 'show', label: 'A show'},
 ];
 
-// back from a title, the same one is there
-let last: {profileId: string; kind: Kind; past: Choice[]; seen: Set<string>} | null = null;
-registerProfileCache('Pick', () => {
-  last = null;
-});
-const minutes = (v: unknown) => {
-  const s = String(v || '');
-  const h = /(\d+)\s*h/i.exec(s);
-  const m = /(\d+)\s*m/i.exec(s);
-  return h || m ? (h ? +h[1] * 60 : 0) + (m ? +m[1] : 0) : parseInt(s, 10) || 0;
-};
-
 export default function Pick({navigation}: NativeStackScreenProps<RootStackParamList, 'Pick'>) {
   const {profileId} = useApp();
   const kid = !!useMe(profileId)?.kids;
   const {heroH, height, safeBottom} = useTvMetrics();
-  const back = last && last.profileId === profileId ? last : null;
-  const seen = useRef(back ? back.seen : new Set<string>());
-  const [kind, setKind] = useState<Kind>(back ? back.kind : '');
-  const [past, setPast] = useState<Choice[]>(back ? back.past : []); // (the one on screen is the last)
-  const [facts, setFacts] = useState<Record<string, DiscoverMeta | HeroItem | null>>({});
-  const [state, setState] = useState<'' | 'failed' | 'none'>('');
-  const all = useRef<Choice[][] | null>(null);
-  const now = past[past.length - 1] || null;
+  const choice = useChoice(profileId);
+  const {now, before, state, kind} = choice;
+  const it = now?.it;
+  const key = it ? choiceKey(it) : '';
   useRouteShown(!!now);
   useEffect(() => {
-    if (profileId && past.length) last = {profileId, kind, past, seen: seen.current};
-  }, [profileId, kind, past]);
-
-  const step = useCallback((k: Kind, from: Choice | null) => {
-    const c = all.current && nextChoice(all.current, seen.current, k, from);
-    if (!c) return setState('none');
-    setState('');
-    setPast(p => [...p.slice(-20), c]);
-  }, []);
-  const load = useCallback(async () => {
-    setState('');
-    try {
-      const found = heaps((await api.home(profileId)).rows || []);
-      if (found.flat().length < 3) {
-        const {items} = await api.catalog({type: 'movie', category: 'trending', page: 0});
-        found[2].push(...items.map(it => ({it, why: TRENDING})));
-      }
-      all.current = found;
-      if (!last || last.profileId !== profileId) step('', null);
-    } catch {
-      setState('failed');
-    }
-  }, [profileId, step]);
-  useEffect(() => {
-    load();
-  }, [load]);
-
-  // what the catalogue says about it: its story and how long it is
-  const key = now ? choiceKey(now.it) : '';
-  const it = now?.it;
-  useEffect(() => {
-    if (!it || key in facts) return;
-    let on = true;
-    const imdb = imdbOf(it);
-    (imdb ? api.discoverMeta(it.type === 'show' ? 'series' : 'movie', imdb) : api.item(it.inLibrary || it.id, profileId || undefined)).then(
-      m => on && setFacts(f => ({...f, [key]: m as DiscoverMeta})),
-      () => {},
-    );
-    warmItem(it);
-    return () => {
-      on = false;
-    };
-  }, [it, key, facts, profileId]);
+    if (it) warmItem(it);
+  }, [it]);
 
   const fade = useRef(new Animated.Value(1)).current;
   const shown = useRef(key);
@@ -116,7 +58,7 @@ export default function Pick({navigation}: NativeStackScreenProps<RootStackParam
     return (
       <View style={styles.middle}>
         {state === 'failed' ? (
-          <ErrorState message="Aurora is out of reach" detail="The server may be starting again. Give it a moment." onAction={load} />
+          <ErrorState message="Aurora is out of reach" detail="The server may be starting again. Give it a moment." onAction={choice.retry} />
         ) : (
           <Empty message="Nothing to suggest yet" detail="Watch or rate a few titles, and suggestions follow." actionLabel="Go to Home" onAction={() => navigation.navigate('Home')} />
         )}
@@ -124,36 +66,30 @@ export default function Pick({navigation}: NativeStackScreenProps<RootStackParam
       </View>
     );
   }
-  const m = facts[key];
-  const show = it?.type === 'show';
-  const score = it?.rating || m?.rating;
-  const long = show ? 0 : it?.duration || minutes((m as DiscoverMeta | undefined)?.runtime) * 60;
-  const seasons = show ? ((m as DiscoverMeta | undefined)?.seasons || []).filter(s => Number(s.number) > 0).length : 0;
-  const lines = [it?.year ? String(it.year) : null, show ? (seasons ? `${seasons} season${seasons === 1 ? '' : 's'}` : 'Show') : long ? lengthWords(long) : null].filter(Boolean) as string[];
-  const story = it?.synopsis || m?.synopsis;
-  const before = past[past.length - 2];
+  const f = now && choiceFacts(now.it, choice.known(now));
+  const lines = f ? [f.year, f.seasons || (f.long ? lengthWords(f.long) : null)].filter(Boolean) as string[] : [];
   const go = (save: boolean) => it && canNavigate(navigation as never) && navigation.push('Detail', {item: it, save});
 
   return (
     <View style={styles.root}>
       {it ? <HeroPicture item={it} share={0} /> : null}
       <View style={[hero.words, {height: heroH + GAP + 26}]}>
-        {now && it ? (
+        {now && it && f ? (
           <Animated.View style={{opacity: fade}}>
             <Name name={it.title} imdb={imdbOf(it)} />
             <View style={styles.facts}>
-              {score ? (
+              {f.score ? (
                 <View style={styles.score}>
                   <Icon name="star" size={15} color={colors.star} />
-                  <Text style={styles.fact}>{Number(score).toFixed(1)}</Text>
+                  <Text style={styles.fact}>{f.score}</Text>
                 </View>
               ) : null}
-              {lines.map(f => (
-                <Text key={f} style={styles.fact}>
-                  {f}
+              {lines.map(l => (
+                <Text key={l} style={styles.fact}>
+                  {l}
                 </Text>
               ))}
-              {long ? <Ends seconds={long} style={styles.fact} /> : null}
+              {f.long ? <Ends seconds={f.long} style={styles.fact} /> : null}
             </View>
             {now.why ? (
               <Text style={styles.why} numberOfLines={1}>
@@ -161,7 +97,7 @@ export default function Pick({navigation}: NativeStackScreenProps<RootStackParam
               </Text>
             ) : null}
             <Text style={styles.story} numberOfLines={2}>
-              {story || ''}
+              {f.story || ''}
             </Text>
           </Animated.View>
         ) : (
@@ -185,9 +121,8 @@ export default function Pick({navigation}: NativeStackScreenProps<RootStackParam
             uiId="choose.again"
             label="Not this"
             onPress={() => {
-              if (!all.current) return;
               track('feat', {f: 'choose_next'});
-              step(kind, now);
+              choice.again();
             }}
           />
           <Btn uiId="choose.open" label="Details" onPress={() => go(false)} />
@@ -200,15 +135,11 @@ export default function Pick({navigation}: NativeStackScreenProps<RootStackParam
           inset={spacing.contentLeft}
           words={KINDS}
           on={kind}
-          onPick={id => {
-            const k = id as Kind;
-            setKind(k);
-            if (k && it?.type !== k) step(k, now);
-          }}
+          onPick={id => choice.setKind(id as Kind) && choice.again()}
         />
         {state === 'none' ? <Text style={[styles.fact, styles.none]}>{kind === 'show' ? 'No show to suggest right now' : 'No film to suggest right now'}</Text> : null}
         <TVFocusGuideView autoFocus style={styles.quiet}>
-          {before ? <Btn uiId="choose.back" icon="back" label={`Back to ${before.it.title.length > 30 ? `${before.it.title.slice(0, 29)}\u2026` : before.it.title}`} edgeLeft onPress={() => setPast(p => p.slice(0, -1))} /> : null}
+          {before ? <Btn uiId="choose.back" icon="back" label={`Back to ${before.it.title.length > 30 ? `${before.it.title.slice(0, 29)}\u2026` : before.it.title}`} edgeLeft onPress={choice.back} /> : null}
           {kid ? null : <Btn uiId="choose.together" icon="people" label="Choose with others" edgeLeft={!before} onPress={() => navigation.push('GroupPick')} />}
         </TVFocusGuideView>
       </View>

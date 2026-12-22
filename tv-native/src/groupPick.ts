@@ -95,7 +95,6 @@ export type GroupSession = {
 export type GroupAiPick = {key: string; why: string; for: string[]; card: GroupCard};
 type GroupVibe = {id: string; label: string};
 export type GroupOptions = {
-  tutorialSeen: boolean;
   moods: {id: string; label: string}[];
   lengths: {id: string; label: string}[];
   kinds: {id: 'movie' | 'show' | 'both'; label: string}[];
@@ -107,107 +106,13 @@ export type GroupSearchHit = {key: string; id?: string; imdbId?: string; type: '
 
 // ---------- the words (the website's groupwords.js, to the letter) ----------
 export const WORDS = {
-  feature: 'What do we watch tonight?',
   entry: 'Pick together',
-  entryLine: 'Everyone votes on their phone, or on the TV with the remote. Aurora finds what you all want.',
-  startHere: 'Start',
-  joinCode: 'Join with a code',
-  codeLabel: 'The code on the screen',
-  codeHelp: 'Four letters, on the TV or on the screen of whoever started it.',
-  codeWrong: 'The code is four letters and numbers.',
-  join: 'Join',
-  joinTitle: 'Join in',
-  joinLine: 'Scan the code with your phone, or open Aurora and type it in.',
   waiting: 'Waiting for people to join…',
-  mood: 'Mood',
-  length: 'Length',
-  kind: 'Films or series',
-  time: 'Time to swipe',
-  startSwiping: 'Start swiping',
-  needSomeone: 'Someone has to join to start',
-  justShow: 'Only show the code and the result here',
-  yes: 'Yes',
-  maybe: 'Maybe',
-  no: 'No',
-  undo: 'Undo',
-  addTitle: 'Add a title',
-  searchPlaceholder: 'Search for a film or a series',
-  added: 'Added',
-  inDeck: 'In the deck',
-  addLine: 'Adding a title counts as your yes.',
-  addedSoFar: 'Added so far',
-  doneWaiting: "You're done — waiting for the others",
-  oneMore: 'One more minute',
-  showNow: 'Show the result now',
-  resultTitle: "Tonight's pick",
-  somethingElse: 'Something else',
-  firstPick: 'Back to the first pick',
   play: 'Play',
   playOnTv: 'Play on the TV',
   playOnScreen: 'Play on the big screen',
-  startingOnTv: 'Starting on the TV',
-  startingOnScreen: 'Starting on the big screen',
-  pressedPlay: 'pressed Play',
-  open: 'Open',
-  noMatch: 'No match this time',
-  again: 'Swipe another round',
-  onlyHost: 'Waiting for the person who started it',
-  enjoy: 'Enjoy the film',
-  ended: 'This session has ended',
   leave: 'Leave',
-  endAll: 'End for everyone',
-  howItWorks: 'How it works',
-  skip: 'Skip',
-  next: 'Next',
-  letsGo: "Let's go",
-  libBadge: 'On Aurora',
-  screenBadge: 'Screen',
-  hostBadge: 'Started it',
-  awayBadge: 'Away',
-  doneBadge: 'Done',
-  // TV additions
-  leaveAsk: 'Leave this session?',
-  leaveLine: 'The others can carry on without this screen.',
-  stay: 'Stay',
-  change: 'Change',
-  close: 'Close',
-  // phone additions
-  noReach: "Couldn't reach Aurora — try again.",
-  // 2026-11-22: the TV as a voting seat, more cards
-  voteHere: 'Vote here with the remote',
-  voteHereLine: 'No phone? The TV gets its own seat: Right is yes, Left is no, Down is maybe.',
-  tvVoting: 'This TV is voting',
-  needSomeoneTv: 'Join on a phone — or vote here with the remote',
-  moreCards: 'Deal more cards',
-  noMatchMore: 'Nobody said yes to the same thing. Deal more cards — none of these come back.',
-  // 2026-11-29: let Aurora pick (the AI reads everyone's taste and vibe)
-  aiPick: 'Let Aurora pick',
-  aiPickLine: 'Everyone says their vibe, and Aurora picks for all of you from your tastes.',
-  vibeTitle: "What's your vibe right now?",
-  vibeLine: 'Pick up to three.',
-  vibeTextLabel: 'Anything else? (optional)',
-  vibePlaceholder: 'e.g. nothing too long',
-  vibeDone: "That's my vibe",
-  vibeAny: 'Anything is fine',
-  vibeChange: 'Change my vibe',
-  vibeWaiting: "Waiting for everyone's vibe…",
-  vibeScreen: 'Everyone says their vibe on their phone — or here with the remote.',
-  askNow: 'Ask Aurora now',
-  thinking: 'Aurora is picking for all of you…',
-  aiTitle: "Aurora's picks",
-  changeVibe: 'Change the vibe',
-  swipeInstead: 'Swipe instead',
-  aiNone: 'Nothing to show this time.',
 } as const;
-
-// The first-time explanation: four steps, each a picture and a sentence.
-// `art` names the little drawing each app makes for it.
-export const TUTORIAL: {art: 'tv' | 'phones' | 'swipe' | 'result'; title: string; body: string}[] = [
-  {art: 'tv', title: 'Start it on the TV', body: 'Pick a mood and how long. A code and a QR code show on the screen.'},
-  {art: 'phones', title: 'Join on your phones', body: 'Scan the code or type it in. Everyone gets the same cards.'},
-  {art: 'swipe', title: 'Swipe yes, maybe or no', body: 'Each on your own phone, or on the TV with the remote, all at the same time. Nobody sees what you said. Want something? Add it with search.'},
-  {art: 'result', title: 'The pick shows on the TV', body: 'Aurora finds what you all said yes to. One press plays it — or ask for something else.'},
-];
 
 // ---------- the rules the screens share ----------
 const pad2 = (n: number) => String(n).padStart(2, '0');
@@ -225,12 +130,6 @@ export const secondsLeft = (s: Pick<GroupSession, 'deadline' | 'now'>, sinceMs =
 
 /** A seat's name: "Dana", or "Dana (TV)" / "Dana (phone)" when one profile votes on two devices. */
 export const seatName = (m: Pick<GroupMember, 'name' | 'label'> | null | undefined): string => (m && (m.label || m.name)) || '';
-/** "2 of 3 done" — the voting seats that have answered every card (every voting device is a seat). */
-export const progressLine = (s: Pick<GroupSession, 'members'>): string => {
-  const seats = s.members.filter(m => m.role === 'voter');
-  const done = seats.filter(m => m.done).length;
-  return seats.length ? `${done} of ${seats.length} done` : '';
-};
 /** "3 people are in" · "Dana is in" — the lobby's count, one name per voting seat. */
 export const joinedLine = (s: Pick<GroupSession, 'members'>): string => {
   const names: string[] = [];
@@ -273,13 +172,11 @@ export const seenLine = (names?: string[]): string => {
   return `${n.length} of you have seen it`;
 };
 export const addedLine = (name?: string): string => (name ? `Added by ${name}` : '');
-export const limitLabel = (sec: number): string => `${Math.round(sec / 60)} min`;
 
 /** The cards this member has not answered yet, in deck order. */
 export const unanswered = (s: Pick<GroupSession, 'deck' | 'mine'>): GroupCard[] => s.deck.filter(c => !s.mine[c.key]);
 
 // Which step a member is on — what their screen shows.
-//   tutorial  first time here (the app decides from GroupOptions.tutorialSeen)
 //   lobby     waiting to start (the host sees the choices and Start)
 //   swipe     cards left to answer
 //   waiting   all answered, the others are still at it (or: a screen)
@@ -327,8 +224,6 @@ export const playsHere = (s: GroupSession, pressedHere: boolean): boolean => {
 
 /** What the QR code holds: the website's join page for this code. */
 export const joinUrl = (base: string, code: string): string => `${String(base || '').replace(/\/+$/, '')}/#/group/${encodeURIComponent(code)}`;
-/** The address printed under the QR code ("nufurora.com"), for typing. */
-export const hostOf = (base: string): string => String(base || '').replace(/^https?:\/\//, '').replace(/\/+$/, '');
 /** A typed code, tidied: four letters and numbers, upper case (no I, O, 0, 1). */
 export const tidyCode = (raw: string): string => String(raw || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
 export const codeOk = (code: string): boolean => /^[ABCDEFGHJKLMNPQRSTUVWXYZ2-9]{4}$/.test(code);
@@ -338,8 +233,6 @@ export const newer = (had: GroupSession | null, next: GroupSession | null): bool
   !!next && (!had || had.code !== next.code || next.rev >= had.rev);
 
 // ---------- let Aurora pick (2026-11-29) ----------
-/** "2 of 3 ready" — the seats that have said their vibe. */
-export const vibedLine = (s: Pick<GroupSession, 'ai'>): string => (s.ai && s.ai.of ? `${s.ai.vibed} of ${s.ai.of} ready` : '');
 /** "Dana" · "Dana and Avi" · "Dana, Avi and Ben" */
 const namesLine = (names?: string[]): string => {
   const n = [...new Set((names || []).filter(Boolean))];

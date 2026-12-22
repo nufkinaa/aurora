@@ -1,10 +1,11 @@
-// "Choose together" on the TV: the room and what this box does in it. The room is made the moment the page
-// opens (or joined, with a code), with this TV as its screen. followGroup keeps it live, and every action's
-// own answer is taken at once, so the page never waits for the next poll to show what was just pressed.
+// "Choose together": the room and what this device does in it. The room is made the moment the page opens (or
+// joined, with a code): a TV is its screen, a phone answers. followGroup keeps it live, and every action's own
+// answer is taken at once, so the page never waits for the next poll to show what was just pressed.
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {GroupCard, GroupOptions, GroupSession, GroupSettings, GroupVerdict, tidyCode} from './groupPick';
+import {GroupCard, GroupOptions, GroupRole, GroupSession, GroupSettings, GroupVerdict, tidyCode} from './groupPick';
 import {followGroup, GroupFollow, groupApi} from './groupPickApi';
-import {autoStart, chosenKey, LocalVotes, roomStep, settleLocal, undoTarget, withMine} from './groupPickTv';
+import {autoStart, chosenKey, LocalVotes, roomStep, sessionLive, settleLocal, undoTarget, withMine} from './groupPickTv';
+import {registerProfileCache} from './profileScope';
 import {showToast} from './toast';
 
 const FIRST: GroupSettings = {kind: 'movie', mood: 'any', length: 'any', limitSec: 180};
@@ -12,10 +13,17 @@ export const wrongOf = (e: unknown): string => {
   const m = (e as {message?: string})?.message;
   return m && !/^\d{3} \//.test(m) && m !== 'Cannot reach server' ? m : "That didn't work. Try again.";
 };
+export const NOBODY = 'Nobody has that code now. Look at their screen again.';
 const statusOf = (e: unknown) => (e as {status?: number})?.status;
 
-/** `onStart`: this title starts on this TV now (once per chosen title, whoever pressed Play). */
-export function useGroup(linked: string | undefined, onStart: (card: GroupCard) => void) {
+// The room this phone answers in: going to another page does not leave it, and coming back lands in it.
+let mine: string | null = null;
+registerProfileCache('useGroup', () => {
+  mine = null;
+});
+
+/** `onStart`: this title starts here now (once per chosen title, whoever pressed Play). */
+export function useGroup(linked: string | undefined, onStart: (card: GroupCard) => void, role: GroupRole = 'screen') {
   const [options, setOptions] = useState<GroupOptions | null>(null);
   const [raw, setRaw] = useState<GroupSession | null>(null);
   const [lost, setLost] = useState<string | null>(null);
@@ -31,19 +39,21 @@ export function useGroup(linked: string | undefined, onStart: (card: GroupCard) 
   const enter = useCallback((s: GroupSession) => {
     follow.current?.stop();
     code.current = s.code;
+    if (role === 'voter') mine = s.code;
     setLost(null);
     setLocal({});
     setRaw(s);
     const f = followGroup(s.code, setRaw, why => setLost(why.status === 404 ? '' : why.message));
     follow.current = f;
     f.take(s);
-  }, []);
+  }, [role]);
   const begin = useCallback(
     async (join?: string) => {
       setFailed(null);
       groupApi.options().then(o => !gone.current && setOptions(o), () => {});
       try {
-        const {session} = await (join ? groupApi.join(join, 'screen') : groupApi.create(FIRST, 'screen'));
+        const had = join || !mine ? null : await groupApi.join(mine, role).catch(() => null);
+        const {session} = had && sessionLive(had.session, null) ? had : await (join ? groupApi.join(join, role) : groupApi.create(FIRST, role));
         // (left before it was there)
         if (gone.current) groupApi.leave(session.code).catch(() => {});
         else enter(session);
@@ -51,7 +61,7 @@ export function useGroup(linked: string | undefined, onStart: (card: GroupCard) 
         if (!gone.current) setFailed(join && statusOf(e) ? 'closed' : 'reach');
       }
     },
-    [enter],
+    [enter, role],
   );
   useEffect(() => {
     gone.current = false;
@@ -65,20 +75,21 @@ export function useGroup(linked: string | undefined, onStart: (card: GroupCard) 
   const join = useCallback(
     async (theirs: string): Promise<string | null> => {
       try {
-        const {session} = await groupApi.join(theirs, 'screen');
-        const mine = code.current;
-        if (mine && mine !== session.code) groupApi.leave(mine).catch(() => {});
+        const {session} = await groupApi.join(theirs, role);
+        const had = code.current;
+        if (had && had !== session.code) groupApi.leave(had).catch(() => {});
         enter(session);
         return null;
       } catch (e) {
-        return statusOf(e) === 404 ? 'Nobody has that code now. Look at their screen again.' : wrongOf(e);
+        return statusOf(e) === 404 ? NOBODY : wrongOf(e);
       }
     },
-    [enter],
+    [enter, role],
   );
   const leave = useCallback((all: boolean) => {
     follow.current?.stop();
     const c = code.current;
+    mine = null;
     if (c) (all ? groupApi.end(c) : groupApi.leave(c)).catch(() => {});
   }, []);
 
@@ -159,9 +170,14 @@ export function useGroup(linked: string | undefined, onStart: (card: GroupCard) 
     [run],
   );
 
+  const step = roomStep(session, lost);
+  useEffect(() => {
+    if (step === 'closed' || step === 'chosen') mine = null; // (that evening is decided)
+  }, [step]);
+
   return {
     session,
-    step: roomStep(session, lost),
+    step,
     options,
     failed,
     closedBecause: lost || session?.ended?.reason || '',

@@ -14,7 +14,7 @@
 //   https://nufurora.com/#/search/<words>         website's own form of it)
 //   https://nufurora.com/#/play/<id>              play it (the website's "… is ready" push)
 //   https://nufurora.com/#/new, #/household[/sent], #/saved
-//   #/wrapped, #/taste[/list]                     Your Aurora Wrapped, Swipe your taste (its Edit list)
+//   #/wrapped, #/taste, #/choose                  the year, Tap a few you loved, Help me choose
 //   #/pick                                        AI pick (shown when the server has AI)
 //   #/requests                                    a website-only page: said so, nothing opened
 //   https://nufurora.com/#/downloads, #/list, #/movies, #/shows, #/preferences
@@ -35,7 +35,7 @@ export type PhoneLink =
   | {kind: 'search'; q: string}
   | {kind: 'pair'; code: string | null}
   | {kind: 'play'; id: string}
-  | {kind: 'screen'; name: 'Remote' | 'Browse' | 'Calendar' | 'Settings' | 'WhatsNew' | 'Household' | 'Wrapped' | 'Taste' | 'TasteList' | 'Pick'; params?: Record<string, unknown>}
+  | {kind: 'screen'; name: 'Remote' | 'Browse' | 'Calendar' | 'Settings' | 'WhatsNew' | 'Household' | 'Wrapped' | 'Taste' | 'Pick'; params?: Record<string, unknown>}
   | {kind: 'web'; path: string}
   | {kind: 'tab'; tab: Tab}
   // [auth-round] the Custom Tab's way back after Google (aurora-phone://auth/google?code=… or
@@ -173,10 +173,11 @@ export function parsePhoneLink(url: string | null | undefined, hosts: string[] =
     case 'wrapped':
       return {kind: 'screen', name: 'Wrapped'};
     case 'taste':
-      return {kind: 'screen', name: parts[1] === 'list' ? 'TasteList' : 'Taste'};
+      return {kind: 'screen', name: 'Taste'};
     case 'reset':
       return parts[1] && RESET_TOKEN.test(parts[1]) ? {kind: 'resetLink', token: parts[1]} : null;
     case 'pick':
+    case 'choose':
       return {kind: 'screen', name: 'Pick'};
     case 'requests':
       return {kind: 'web', path: parts[0]};
