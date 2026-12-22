@@ -10,6 +10,7 @@ const path = require("path");
 const fs = require("fs");
 const assert = require("node:assert/strict");
 const { suite, DESKTOP, PHONE } = require("./helpers");
+const { opener, controlled, until, pick, listSaved } = require("./support/offline-page");
 
 const ui = suite({
   server: { preload: [path.join(__dirname, "support", "wish-stage.js")], env: { UI_WISH_STAGE: "1" } },
@@ -37,54 +38,16 @@ const hashOf = (s) => require("crypto").createHash("sha1").update(s + Date.now()
 const filmFile = (srv) => path.join(srv.media, "movies", "Test Film One (2020)", "Test Film One (2020).mp4");
 const episodeFile = (srv, e) => path.join(srv.media, "shows", "Test Show", "Season 1", `Test Show S01E0${e}.mp4`);
 
-const seedSignIn = async (page, profile) => {
-  await page.addInitScript(({ id }) => {
-    try {
-      if (sessionStorage.getItem("ui-test-seeded")) return;
-      sessionStorage.setItem("ui-test-seeded", "1");
-      localStorage.setItem("aurora-profile", id);
-      localStorage.setItem("aurora-kbd-hint", "1");
-    } catch {}
-  }, { id: profile.id });
-};
-const open = async (srv, profile, viewport, context = null) => {
-  const phone = viewport.width < 600;
-  const ctx = context || await ui.browser.newContext({ viewport, serviceWorkers: "allow", ...(phone ? { hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : {}) });
-  if (!context) await ctx.route((url) => url.origin !== srv.url && /^https?:$/.test(url.protocol), (route) => route.fulfill({ status: 404, body: "" }).catch(() => {}));
-  const page = await ctx.newPage();
-  page.setDefaultTimeout(20000);
-  const errors = [];
-  page.on("pageerror", (e) => errors.push(String((e && e.stack) || e)));
-  await seedSignIn(page, profile);
-  const go = async (hash, selector = "#app .screen") => {
-    if (!page.url().startsWith(srv.url)) await page.goto(`${srv.url}/${hash}`, { waitUntil: "domcontentloaded" });
-    else await page.evaluate((h) => { location.hash = h; }, hash);
-    await page.waitForSelector(selector, { timeout: 30000 });
-  };
-  return { context: ctx, page, errors, go };
-};
-const controlled = (page) => page.waitForFunction(() => !!navigator.serviceWorker.controller, null, { timeout: 30000 });
-const pick = async (page, label) => {
-  await page.waitForSelector(".offline-sheet .offline-opt");
-  await page.locator(".offline-sheet .offline-opt", { hasText: label }).first().click();
-  await page.waitForSelector(".offline-sheet", { state: "detached" });
-};
-const savedHere = (page, title) => page.evaluate(async (t) => (await (await import("/js/offline.js")).listSaved()).some((s) => s.title === t), title);
-const until = async (fn, what, ms = 60000) => {
-  const end = Date.now() + ms;
-  for (;;) {
-    if (await fn()) return;
-    if (Date.now() > end) throw new Error(`timed out: ${what}`);
-    await new Promise((r) => setTimeout(r, 300));
-  }
-};
+const open = opener(ui);
+const BG = { set: { "aurora-offline-bg": "1" } }; // (the browser may fetch the parts, as it does for people)
+const savedHere = async (page, title) => (await listSaved(page)).some((s) => s.title === title);
 const wishesOf = async (srv, profile) => (await srv.api.get(`/api/profiles/${profile.id}/offline-wishes`, await srv.api.as(profile))).wishes;
 
 ui.test("phone: a film on its way → 'This device too' on My downloads → it lands → saved here by itself, and plays with the network cut", { allow: [/Failed to load resource/, /ERR_INTERNET_DISCONNECTED/, /WebSocket/] }, async ({ srv, freshProfile }) => {
   const profile = await freshProfile();
   const hash = hashOf("film");
   await stage(srv, { op: "create", hash, src: filmFile(srv), fields: { type: "movie", imdbId: "tt9810001", title: "Wish Film", year: 2024, quality: "1080p", profile: profile.id } });
-  const { context, page, errors, go } = await open(srv, profile, PHONE);
+  const { context, page, errors, go } = await open(srv, profile, PHONE, BG);
   try {
     await go("#/downloads", '[data-ui="downloads.offline.wish"]');
     await controlled(page);
@@ -126,7 +89,7 @@ ui.test("desktop: the wish is made, the page is closed, the film lands — the n
   const profile = await freshProfile();
   const hash = hashOf("closed");
   await stage(srv, { op: "create", hash, src: filmFile(srv), fields: { type: "movie", imdbId: "tt9810002", title: "Later Film", year: 2024, quality: "720p", profile: profile.id } });
-  const first = await open(srv, profile, DESKTOP);
+  const first = await open(srv, profile, DESKTOP, BG);
   const { context } = first;
   try {
     await first.go("#/downloads", '[data-ui="downloads.offline.wish"]');
@@ -138,7 +101,7 @@ ui.test("desktop: the wish is made, the page is closed, the film lands — the n
     await stage(srv, { op: "land", hash });
     await until(async () => (await wishesOf(srv, profile))[0].state === "ready", "the wish to be ready on the server");
     // Aurora opened again, on Home: nothing to press
-    const again = await open(srv, profile, DESKTOP, context);
+    const again = await open(srv, profile, DESKTOP, { ...BG, context });
     await again.go("#/", "#app .screen");
     await until(() => savedHere(again.page, "Later Film"), "saved by itself on opening", 60000);
     await until(async () => (await wishesOf(srv, profile)).length === 0, "the wish to end");
@@ -152,7 +115,7 @@ ui.test("phone: 'and every new episode of season 1' — each episode that lands 
   const profile = await freshProfile();
   const h1 = hashOf("e1");
   await stage(srv, { op: "create", hash: h1, src: episodeFile(srv, 1), fields: { type: "show", imdbId: "tt9810004", title: "Wish Show", season: 1, episode: 1, quality: "720p", profile: profile.id } });
-  const { context, page, errors, go } = await open(srv, profile, PHONE);
+  const { context, page, errors, go } = await open(srv, profile, PHONE, BG);
   try {
     await go("#/downloads", '[data-ui="downloads.offline.wish"]');
     await controlled(page);
@@ -167,12 +130,12 @@ ui.test("phone: 'and every new episode of season 1' — each episode that lands 
     assert.equal(w.length, 1);
     assert.equal(w[0].scope, "season");
     await stage(srv, { op: "land", hash: h1 });
-    await until(() => page.evaluate(async () => (await (await import("/js/offline.js")).listSaved()).filter((s) => s.showTitle === "Wish Show").length === 1), "episode 1 saved by itself");
+    await until(() => listSaved(page).then((l) => l.filter((s) => s.showTitle === "Wish Show").length === 1), "episode 1 saved by itself");
     // a second episode, downloaded later by anybody, lands too
     const h2 = hashOf("e2");
     await stage(srv, { op: "create", hash: h2, src: episodeFile(srv, 2), fields: { type: "show", imdbId: "tt9810004", title: "Wish Show", season: 1, episode: 2, quality: "720p" } });
     await stage(srv, { op: "land", hash: h2 });
-    await until(() => page.evaluate(async () => (await (await import("/js/offline.js")).listSaved()).filter((s) => s.showTitle === "Wish Show").length === 2), "episode 2 saved by itself");
+    await until(() => listSaved(page).then((l) => l.filter((s) => s.showTitle === "Wish Show").length === 2), "episode 2 saved by itself");
     // the season wish waits on; Cancel ends it
     const season = page.locator('.device-wish[data-state="wish-season"]');
     await season.waitFor();

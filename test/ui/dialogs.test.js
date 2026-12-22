@@ -43,7 +43,7 @@ ui.test("a question over a dialog: Escape closes only the question, and the typi
   await page.evaluate(() => document.dispatchEvent(new Event("aurora-report")));
   const field = page.locator(".report-doing");
   await field.fill("It stopped");
-  await page.evaluate(async () => { (await import("/js/ui.js")).confirmSheet({ title: "Remove it?", text: "A question.", ok: "Remove", cancel: "Keep it" }); });
+  await page.evaluate(async () => { (await import("/js/ui.js")).confirmSheet({ title: "Remove it?", text: "A question.", ok: "Remove", cancel: "Keep it", danger: true }); });
   await page.waitForFunction(() => document.activeElement && document.activeElement.textContent.trim() === "Keep it");
   await page.keyboard.press("Escape");
   await page.waitForFunction(() => document.activeElement && document.activeElement.classList.contains("report-doing"));

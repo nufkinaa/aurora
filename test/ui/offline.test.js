@@ -20,46 +20,14 @@
 const path = require("path");
 const assert = require("node:assert/strict");
 const { suite, PHONE, shot } = require("./helpers");
+const { opener, controlled, pick } = require("./support/offline-page");
 
 const ui = suite({
   server: { preload: [path.join(__dirname, "support", "offline-busy.js")], env: { UI_OFFLINE_BUSY: "1" } },
 });
 const SMALL = { width: 375, height: 667 };
 
-const seedSignIn = async (page, profile) => {
-  await page.addInitScript(({ id }) => {
-    try {
-      if (sessionStorage.getItem("ui-test-seeded")) return;
-      sessionStorage.setItem("ui-test-seeded", "1");
-      localStorage.setItem("aurora-profile", id);
-      localStorage.setItem("aurora-kbd-hint", "1");
-    } catch {}
-  }, { id: profile.id });
-};
-
-// A page with its service worker, as a phone (touch, coarse pointer) or a computer.
-const open = async (srv, profile, viewport, { init = null } = {}) => {
-  const phone = viewport.width < 600;
-  const context = await ui.browser.newContext({ viewport, serviceWorkers: "allow", ...(phone ? { hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : {}) });
-  await context.route((url) => url.origin !== srv.url && /^https?:$/.test(url.protocol), (route) => route.fulfill({ status: 404, body: "" }).catch(() => {}));
-  const page = await context.newPage();
-  page.setDefaultTimeout(20000);
-  const errors = [];
-  page.on("pageerror", (e) => errors.push(String((e && e.stack) || e)));
-  await seedSignIn(page, profile);
-  if (init) await page.addInitScript(init);
-  const go = async (hash, selector = "#app .screen") => {
-    if (!page.url().startsWith(srv.url)) await page.goto(`${srv.url}/${hash}`, { waitUntil: "domcontentloaded" });
-    else await page.evaluate((h) => { location.hash = h; }, hash);
-    await page.waitForSelector(selector, { timeout: 30000 });
-  };
-  return { context, page, errors, go };
-};
-const controlled = (page) => page.waitForFunction(() => !!navigator.serviceWorker.controller, null, { timeout: 30000 });
-const pick = async (page, label) => {
-  await page.waitForSelector(".offline-sheet .offline-opt");
-  await page.locator(".offline-sheet .offline-opt", { hasText: label }).first().click();
-};
+const open = opener(ui);
 
 ui.test("the iPhone report: Original is saved in seconds while the server is busy with somebody's stream and a copy made ahead of time — never 'Preparing' for ever", async ({ srv, freshProfile }) => {
   const { context, page, errors, go } = await open(srv, await freshProfile(), PHONE);

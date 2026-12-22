@@ -171,7 +171,7 @@ ui.test("the admin: the steps as a timeline (escaped, the bad ones marked), the 
   assert.match(all, /Asia\/Jerusalem/);
   // Copy for Claude: the whole report as text
   await page.click("[data-do=claude]");
-  await page.waitForSelector(".toast");
+  await page.waitForSelector("#toast.on");
   const text = (await page.evaluate(() => navigator.clipboard.readText())).split("\r").join("");
   assert.match(text, /trail for the admin/);
   assert.match(text, /−0:40  !! GET \/api\/item\/abc → 500 in 3\.1 s/);

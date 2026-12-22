@@ -92,6 +92,16 @@ const onScreen = (page) =>
     }
     return out;
   });
+// ... once nothing moves any more (a focused card grows, pictures arrive)
+const atEase = async (page) => {
+  for (let last = null, same = 0, i = 0; ; i++) {
+    const now = await onScreen(page);
+    same = JSON.stringify(now) === JSON.stringify(last) ? same + 1 : 0;
+    if (same === 5 || i > 100) return now;
+    last = now;
+    await page.waitForTimeout(100);
+  }
+};
 const shelfTitles = (page, rowId) =>
   page.evaluate((id) => [...document.querySelectorAll(`#app [data-row-id="${id}"] .row-scroller > .card`)].map((c) => (c.getAttribute("aria-label") || "").split(",")[0]), rowId);
 const rowOrder = (page) => page.evaluate(() => [...document.querySelectorAll("#app [data-row-id]")].map((r) => r.dataset.rowId));
@@ -157,16 +167,14 @@ ui.test("Home paints from the kept copy before /api/home answers, and the new an
     c.focus({ preventScroll: true });
     return (c.getAttribute("aria-label") || "").split(",")[0];
   });
-  await page.waitForTimeout(500); // pictures, fonts and the focus ring settle
-  const before = await onScreen(page);
+  const before = await atEase(page);
   assert.ok(before.cards.length >= 3, `cards on screen: ${before.cards.length}`);
 
   // the server answers
   g.open();
   st.hold = null;
   await page.waitForFunction(() => /^(pending|merged)$/.test(document.querySelector("#app .screen").dataset.homeFresh || ""));
-  await page.waitForTimeout(300);
-  const after = await onScreen(page);
+  const after = await atEase(page);
 
   // nothing on screen moved: the same cards, in the same places
   assert.deepEqual(after.rows, before.rows, "the shelves on screen are where they were");

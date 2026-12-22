@@ -9,6 +9,7 @@
 // files on the server) is given by the test: the private instance has no way out.
 const assert = require("node:assert/strict");
 const { suite, PHONE, shot } = require("./helpers");
+const { opener, until, save, savedIds } = require("./support/offline-page");
 
 // the catalogue (cache/meta.json, discover.js): season 1 has a 4th episode the server does not
 // hold; season 2 is not out yet
@@ -22,49 +23,14 @@ const series = (imdbId, title, eps) => ({
   },
 });
 const ui = suite({ server: { seed: { "cache/meta.json": { "series|tt9000003": series("tt9000003", "Test Show", [[1, 1, day(-30)], [1, 2, day(-30)], [1, 3, day(-30)], [1, 4, day(-2)], [2, 1, day(300)]]) } } } });
-const until = async (fn, what, ms = 45000) => {
-  const end = Date.now() + ms;
-  for (;;) {
-    if (await fn().catch(() => false)) return;
-    if (Date.now() > end) throw new Error(`timed out: ${what}`);
-    await new Promise((r) => setTimeout(r, 200));
-  }
-};
-const open = async (srv, profile, viewport) => {
-  const phone = viewport.width < 600;
-  const context = await ui.browser.newContext({ viewport, serviceWorkers: "allow", ...(phone ? { hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : {}) });
-  await context.route((url) => url.origin !== srv.url && /^https?:$/.test(url.protocol), (route) => route.fulfill({ status: 404, body: "" }).catch(() => {}));
-  const page = await context.newPage();
-  page.setDefaultTimeout(20000);
-  const errors = [];
-  page.on("pageerror", (e) => errors.push(String((e && e.stack) || e)));
-  await page.addInitScript(({ id }) => {
-    try {
-      localStorage.setItem("aurora-offline-bg", "0");
-      if (sessionStorage.getItem("ui-test-seeded")) return;
-      sessionStorage.setItem("ui-test-seeded", "1");
-      localStorage.setItem("aurora-profile", id);
-      localStorage.setItem("aurora-kbd-hint", "1");
-    } catch {}
-  }, { id: profile.id });
-  await page.goto(`${srv.url}/#/saved`, { waitUntil: "domcontentloaded", timeout: 60000 });
-  await page.waitForSelector("#app .screen", { timeout: 30000 });
-  await page.waitForFunction(() => !!navigator.serviceWorker.controller, null, { timeout: 30000 });
-  return { context, page, errors };
-};
-const save = (page, id) => page.evaluate(async (x) => {
-  const o = await import("/js/offline.js");
-  const { api } = await import("/js/api.js");
-  return !!(await o.saveItem(await api.item(x), () => {}, async (opts) => (opts.some((q) => q.quality === "original") ? "original" : opts[0].quality)));
-}, id);
-const savedIds = (page) => page.evaluate(async () => (await (await import("/js/offline.js")).listSaved()).map((s) => s.id));
+const open = opener(ui);
 const rowText = (page, key) => page.locator(`.choose-row[data-key="${key}"]`).innerText();
 const ticked = (page) => page.$$eval(".choose-row.on", (rows) => rows.map((r) => r.dataset.key));
 
 ui.test("Choose episodes — saved, on the server, not yet; the next ones ticked; Select all / Clear; the size once; Save saves and wishes", async ({ srv, freshProfile }) => {
   const profile = await freshProfile();
   await srv.api.setProgress(profile, srv.lib.e1.id, 44, 45); // the first one watched
-  const { context, page, errors } = await open(srv, profile, PHONE);
+  const { context, page, errors } = await open(srv, profile, PHONE, { hash: "#/saved" });
   try {
     assert.ok(await save(page, srv.lib.e2.id), "E2 is on this device");
     await page.evaluate((id) => { location.hash = `#/show/${id}`; }, srv.lib.show.id);

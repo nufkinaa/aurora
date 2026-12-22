@@ -23,6 +23,12 @@ const server = require("../../scripts/ui-test-server");
 const ARTIFACTS = path.join(__dirname, "artifacts");
 const HEADED = !!process.env.HEADED && process.env.HEADED !== "0";
 
+// Midday in every test, whatever the hour: at night the server does its
+// night's work (02:00 to 07:00) beside the test, and "today" can end part-way.
+const utcHour = new Date().getUTCHours();
+const ZONE = utcHour === 12 ? "Etc/GMT" : `Etc/GMT${utcHour < 12 ? "-" : "+"}${Math.abs(12 - utcHour)}`; // (their sign is the other way round)
+process.env.TZ = ZONE; // (the private server has it too)
+
 const DESKTOP = { width: 1280, height: 720 };
 const PHONE = { width: 390, height: 844 };
 
@@ -242,6 +248,7 @@ const suite = (opts = {}) => {
       const { srv, browser } = ctx;
       const phone = viewport.width < 600;
       const context = await browser.newContext({
+        timezoneId: ZONE,
         viewport,
         // a phone is a touch device with a coarse pointer: the app branches on both
         ...(phone ? { hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : {}),

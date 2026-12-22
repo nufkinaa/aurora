@@ -144,8 +144,7 @@ ui.test("phone: a finger swipe answers (with a little rotation on the way), a qu
   const y0 = box.y + box.height / 2;
   await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: pt(x0, y0) });
   for (let i = 1; i <= 6; i++) { await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: pt(x0 + i * 15, y0) }); await page.waitForTimeout(16); }
-  const leaning = await page.evaluate((sel) => document.querySelector(sel).style.transform, TOP);
-  assert.match(leaning, /rotate\(4\.5deg\)/, leaning);
+  await page.waitForFunction((sel) => /rotate\(4\.5deg\)/.test(document.querySelector(sel).style.transform), TOP);
   const stamp = await page.evaluate((sel) => Number(document.querySelector(`${sel} .ts-stamp.love`).style.opacity), TOP);
   assert.ok(stamp > 0.5, `the LOVE stamp shows while dragging right (${stamp})`);
   for (let i = 7; i <= 14; i++) { await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: pt(x0 + i * 15, y0) }); await page.waitForTimeout(16); }
