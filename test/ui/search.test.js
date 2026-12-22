@@ -188,6 +188,13 @@ ui.test("what you looked for is yours on every device, runs again with a press, 
   await page.waitForFunction(() => document.querySelectorAll('[data-ui="search.recent.pick"]').length === 1);
   for (let i = 0; i < 40 && (await server()).length > 1; i++) await page.waitForTimeout(50);
   assert.deepEqual(await server(), ["test show"]);
+
+  // a child on the same account and browser is shown none of it, not even this browser's copy
+  await api.childMode(me, 12, PIN);
+  await page.reload();
+  await waitForScreen(page);
+  await page.waitForTimeout(600);
+  assert.deepEqual(await looked(), []);
 });
 
 ui.test("a child finds only what it may see", { allow: [/Failed to load resource.*403/] }, async ({ page, goto, signIn, profiles }) => {
