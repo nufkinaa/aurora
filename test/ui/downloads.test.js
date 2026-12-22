@@ -6,7 +6,7 @@
 // the queue's answer is stubbed in the browser: these are the exact fields
 // publicJob() sends. The queue itself is tested in test/dlrace-queue.test.js.
 const assert = require("node:assert/strict");
-const { suite } = require("./helpers");
+const { suite, shot } = require("./helpers");
 
 const ui = suite();
 
@@ -121,8 +121,6 @@ ui.test("the list is read again by itself after a failed read, and fills My down
 // on the card, "Waiting for a copy" between rounds, the server's own
 // time left (`etaSec`) — at desktop and phone width.
 ui.test("downloads v2: a stalled copy, another copy, held back, waiting for a copy — said in words on the card", async ({ page, goto, signIn, freshProfile }) => {
-  const shots = require("path").join(require("os").tmpdir(), "aurora-agents", "downloads-v2", "shots");
-  require("fs").mkdirSync(shots, { recursive: true });
   const jobs = [
     job({ id: "a1a1a1a1a1a1", title: "Stalled Film", label: "Stalled Film", phase: "starting", progress: 0, downloadSpeed: 0, peers: 0, note: "No one is sharing this copy right now — still looking", health: { state: "stalled", code: "no-peers", countsAsRunning: false } }),
     job({ id: "b2b2b2b2b2b2", title: "Switched Film", label: "Switched Film", progress: 0.31, note: "No one was sharing that copy — now trying another (1080p · 1.4 GB)", etaSec: 125 }),
@@ -149,12 +147,12 @@ ui.test("downloads v2: a stalled copy, another copy, held back, waiting for a co
   const list = page.locator('.dl-row[data-id="a1a1a1a1a1a1"]').locator("xpath=..");
   await list.scrollIntoViewIfNeeded();
   await page.waitForTimeout(800);
-  await page.screenshot({ path: require("path").join(shots, "downloads-v2-desktop.png") });
+  await shot(page, "downloads-v2-desktop");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.waitForTimeout(1200);
   await list.scrollIntoViewIfNeeded();
   await page.waitForTimeout(800);
-  await page.screenshot({ path: require("path").join(shots, "downloads-v2-phone.png") });
+  await shot(page, "downloads-v2-phone");
   // nothing wider than the phone
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), "no sideways scroll on a phone");
 });

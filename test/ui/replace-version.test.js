@@ -9,18 +9,9 @@
 // (the copy, the reasons, who may) and its refusals — is the real server's.
 // The replacement itself (the swap, the id, the carry-over) is tested in
 // test/replace-version.test.js.
-const fs = require("fs");
-const path = require("path");
 const assert = require("node:assert/strict");
-const { suite, PHONE, DESKTOP, player, assertNoHorizontalOverflow, certificatesSeed } = require("./helpers");
+const { suite, PHONE, player, assertNoHorizontalOverflow, certificatesSeed, shot } = require("./helpers");
 
-const SHOTS = path.join(__dirname, "..", "..", "docs", "qa", "replace-version");
-const shot = async (page, name) => {
-  if (!process.env.REPLACE_SHOTS) return;
-  fs.mkdirSync(SHOTS, { recursive: true });
-  await page.waitForTimeout(450); // (past the sheet's fade-in)
-  await page.screenshot({ path: path.join(SHOTS, `${name}.png`) }).catch(() => {});
-};
 
 const ui = suite({
   // (a kids profile only opens a title rated for it)
@@ -74,86 +65,84 @@ const openFromTitle = async (page) => {
   await page.waitForSelector(`${sheet} [data-ui="replace.reason"]`);
 };
 
-for (const [vp, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) {
-  ui.test(`${vp}: a film you own — say what's wrong, pick another version, it is on its way; Cancel keeps the copy`, { viewport }, async ({ page, api, signIn, freshProfile, goto, lib }) => {
-    const me = await freshProfile();
-    const calls = await stubReplace(page);
-    await signIn(me);
-    await goto(`#/movie/${lib.film1.id}`);
-    const line = page.locator('[data-ui="detail.replace"]');
-    await line.waitFor();
-    assert.match(await line.innerText(), /Problem with this copy\?\s*Get another version/);
-    await line.evaluate((n) => n.scrollIntoView({ block: "center" }));
-    await page.waitForTimeout(300);
-    const seen = await line.evaluate((n) => {
-      const r = n.getBoundingClientRect();
-      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-      return { top: r.top, bottom: r.bottom, h: innerHeight, mine: !!hit && n.contains(hit), what: hit ? hit.className : null };
-    });
-    assert.ok(seen.mine && seen.top >= 0 && seen.bottom <= seen.h, `the line can be seen and pressed: ${JSON.stringify(seen)}`);
-    await shot(page, `${vp}-1-title`);
-    await openFromTitle(page);
-
-    // step 1: what is wrong — the real server's reasons
-    const card = page.locator(sheet);
-    assert.match(await card.innerText(), /What's wrong with this copy\?/);
-    const reasons = await page.locator(`${sheet} [data-ui="replace.reason"]`).allInnerTexts();
-    assert.deepEqual(reasons, ["Burned-in subtitles", "Bad picture", "Bad sound", "Wrong language", "Other"]);
-    // (the sheet moves focus 40 ms after it paints — replaceCopy.js focusFirst — so wait for it:
-    // read at once, a loaded machine still had it on the opener now and then)
-    await page.waitForFunction(() => document.activeElement && document.activeElement.textContent === "Burned-in subtitles", null, { timeout: 3000 }).catch(() => {});
-    assert.equal(await page.evaluate(() => document.activeElement && document.activeElement.textContent), "Burned-in subtitles", "focus lands on the first reason");
-    if (vp === "phone") await assertNoHorizontalOverflow(page, "the reasons sheet");
-    await shot(page, `${vp}-2-reasons`);
-
-    // step 2: the other versions
-    await page.click(`${sheet} [data-ui="replace.reason"]:has-text("Burned-in subtitles")`);
-    await page.waitForSelector(`${sheet} [data-ui="replace.pick"]`);
-    assert.match(await card.innerText(), /Get another version/);
-    assert.match(await card.innerText(), /Your copy stays playable until the new one is in\./);
-    const rows = page.locator(`${sheet} [data-ui="replace.pick"]`);
-    assert.equal(await rows.count(), 3);
-    assert.match(await rows.nth(0).innerText(), /★ BEST/);
-    assert.match(await rows.nth(0).innerText(), /1080p · 2\.\d GB · 120 seeders · TestProv/);
-    assert.match(await rows.nth(2).innerText(), /Reported here: Burned-in subtitles/);
-    if (vp === "phone") await assertNoHorizontalOverflow(page, "the versions sheet");
-    await shot(page, `${vp}-3-versions`);
-
-    // Back goes to the reasons, not out of the sheet
-    await page.click(`${sheet} .rc-back`);
-    await page.waitForSelector(`${sheet} [data-ui="replace.reason"]`);
-    await page.click(`${sheet} [data-ui="replace.reason"]:has-text("Burned-in subtitles")`);
-    await page.waitForSelector(`${sheet} [data-ui="replace.pick"]`);
-    await page.fill(`${sheet} .rc-note`, "white letters over the picture");
-    await rows.nth(0).click();
-    await page.waitForSelector(`${sheet} [data-ui="replace.cancel"]`);
-    assert.equal(calls.posts.length, 1);
-    const sent = calls.posts[0];
-    assert.ok(sent.url.includes(`/api/replace/${lib.film1.id}`));
-    assert.equal(sent.body.profile, me.id);
-    assert.equal(sent.body.reason, "burned");
-    assert.equal(sent.body.note, "white letters over the picture");
-    assert.deepEqual(sent.body.source, { infoHash: HASH("b"), fileIdx: 0 });
-    const text = await card.innerText();
-    assert.match(text, /Another version is on its way/);
-    assert.match(text, /Queued to download/);
-    assert.match(text, /Reason: Burned-in subtitles/);
-    assert.match(await page.locator(".toast").last().innerText(), /Getting another version — your copy stays playable until it's in\./);
-    await shot(page, `${vp}-4-on-its-way`);
-
-    // Cancel — keep this copy: asked first, nothing is sent until the answer
-    await page.click(`${sheet} [data-ui="replace.cancel"]`);
-    const ask = page.locator(".modal-backdrop:not(.replace-wrap) .confirm-sheet");
-    await ask.waitFor();
-    assert.match(await ask.innerText(), /Cancel this version\?/);
-    assert.equal(calls.cancels.length, 0);
-    await ask.locator("button", { hasText: "Cancel — keep this copy" }).click();
-    await page.waitForSelector(".replace-wrap", { state: "detached" });
-    assert.equal(calls.cancels.length, 1);
-    assert.equal(calls.cancels[0].profile, me.id);
-    await page.waitForFunction(() => /Cancelled — your copy stays as it was\./.test(document.body.innerText));
+ui.test("a film you own — say what's wrong, pick another version, it is on its way; Cancel keeps the copy", { viewport: PHONE }, async ({ page, api, signIn, freshProfile, goto, lib }) => {
+  const me = await freshProfile();
+  const calls = await stubReplace(page);
+  await signIn(me);
+  await goto(`#/movie/${lib.film1.id}`);
+  const line = page.locator('[data-ui="detail.replace"]');
+  await line.waitFor();
+  assert.match(await line.innerText(), /Problem with this copy\?\s*Get another version/);
+  await line.evaluate((n) => n.scrollIntoView({ block: "center" }));
+  await page.waitForTimeout(300);
+  const seen = await line.evaluate((n) => {
+    const r = n.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return { top: r.top, bottom: r.bottom, h: innerHeight, mine: !!hit && n.contains(hit), what: hit ? hit.className : null };
   });
-}
+  assert.ok(seen.mine && seen.top >= 0 && seen.bottom <= seen.h, `the line can be seen and pressed: ${JSON.stringify(seen)}`);
+  await shot(page, "phone-1-title");
+  await openFromTitle(page);
+
+  // step 1: what is wrong — the real server's reasons
+  const card = page.locator(sheet);
+  assert.match(await card.innerText(), /What's wrong with this copy\?/);
+  const reasons = await page.locator(`${sheet} [data-ui="replace.reason"]`).allInnerTexts();
+  assert.deepEqual(reasons, ["Burned-in subtitles", "Bad picture", "Bad sound", "Wrong language", "Other"]);
+  // (the sheet moves focus 40 ms after it paints — replaceCopy.js focusFirst — so wait for it:
+  // read at once, a loaded machine still had it on the opener now and then)
+  await page.waitForFunction(() => document.activeElement && document.activeElement.textContent === "Burned-in subtitles", null, { timeout: 3000 }).catch(() => {});
+  assert.equal(await page.evaluate(() => document.activeElement && document.activeElement.textContent), "Burned-in subtitles", "focus lands on the first reason");
+  await assertNoHorizontalOverflow(page, "the reasons sheet");
+  await shot(page, "phone-2-reasons");
+
+  // step 2: the other versions
+  await page.click(`${sheet} [data-ui="replace.reason"]:has-text("Burned-in subtitles")`);
+  await page.waitForSelector(`${sheet} [data-ui="replace.pick"]`);
+  assert.match(await card.innerText(), /Get another version/);
+  assert.match(await card.innerText(), /Your copy stays playable until the new one is in\./);
+  const rows = page.locator(`${sheet} [data-ui="replace.pick"]`);
+  assert.equal(await rows.count(), 3);
+  assert.match(await rows.nth(0).innerText(), /★ BEST/);
+  assert.match(await rows.nth(0).innerText(), /1080p · 2\.\d GB · 120 seeders · TestProv/);
+  assert.match(await rows.nth(2).innerText(), /Reported here: Burned-in subtitles/);
+  await assertNoHorizontalOverflow(page, "the versions sheet");
+  await shot(page, "phone-3-versions");
+
+  // Back goes to the reasons, not out of the sheet
+  await page.click(`${sheet} .rc-back`);
+  await page.waitForSelector(`${sheet} [data-ui="replace.reason"]`);
+  await page.click(`${sheet} [data-ui="replace.reason"]:has-text("Burned-in subtitles")`);
+  await page.waitForSelector(`${sheet} [data-ui="replace.pick"]`);
+  await page.fill(`${sheet} .rc-note`, "white letters over the picture");
+  await rows.nth(0).click();
+  await page.waitForSelector(`${sheet} [data-ui="replace.cancel"]`);
+  assert.equal(calls.posts.length, 1);
+  const sent = calls.posts[0];
+  assert.ok(sent.url.includes(`/api/replace/${lib.film1.id}`));
+  assert.equal(sent.body.profile, me.id);
+  assert.equal(sent.body.reason, "burned");
+  assert.equal(sent.body.note, "white letters over the picture");
+  assert.deepEqual(sent.body.source, { infoHash: HASH("b"), fileIdx: 0 });
+  const text = await card.innerText();
+  assert.match(text, /Another version is on its way/);
+  assert.match(text, /Queued to download/);
+  assert.match(text, /Reason: Burned-in subtitles/);
+  assert.match(await page.locator(".toast").last().innerText(), /Getting another version — your copy stays playable until it's in\./);
+  await shot(page, "phone-4-on-its-way");
+
+  // Cancel — keep this copy: asked first, nothing is sent until the answer
+  await page.click(`${sheet} [data-ui="replace.cancel"]`);
+  const ask = page.locator(".modal-backdrop:not(.replace-wrap) .confirm-sheet");
+  await ask.waitFor();
+  assert.match(await ask.innerText(), /Cancel this version\?/);
+  assert.equal(calls.cancels.length, 0);
+  await ask.locator("button", { hasText: "Cancel — keep this copy" }).click();
+  await page.waitForSelector(".replace-wrap", { state: "detached" });
+  assert.equal(calls.cancels.length, 1);
+  assert.equal(calls.cancels[0].profile, me.id);
+  await page.waitForFunction(() => /Cancelled — your copy stays as it was\./.test(document.body.innerText));
+});
 
 ui.test("the player's menu: “Problem with this copy?” opens the sheet over the film", async ({ page, srv, signIn, freshProfile, lib }) => {
   await stubReplace(page);

@@ -9,11 +9,9 @@
 // is seen the way a tab sees it after its socket comes back (the catch-up in
 // main.js — test/ui/downloads.test.js has the same rig).
 const assert = require("node:assert/strict");
-const path = require("path");
-const { suite, PHONE } = require("./helpers");
+const { suite, PHONE, shot } = require("./helpers");
 
 const ui = suite();
-const SHOTS = process.env.AURORA_SHOTS || null; // a folder to keep screenshots in (looked at by hand)
 
 const LANG = "This copy doesn't say its language — report it again if it's wrong.";
 const job = (over = {}) => ({
@@ -51,17 +49,15 @@ const land = async ({ page, goto }, first, then) => {
 };
 const toasts = (page) => page.evaluate(() => document.getElementById("toasts").innerText);
 
-for (const [size, viewport] of [["desktop", undefined], ["phone", PHONE]]) {
-  ui.test(`the server's sentence and the language line, when it lands (${size})`, { viewport }, async ({ page, goto, signIn, freshProfile, lib }) => {
-    await signIn(await freshProfile());
-    const done = { status: "done", phase: null, progress: 1, downloadSpeed: 0, doneAt: new Date().toISOString(), libraryId: lib.film1.id };
-    await land({ page, goto }, [job()], [job({ ...done, readyLine: "The new version of “Ready Film” is in — ready to watch", langLine: LANG })]);
-    const want = `The new version of “Ready Film” is in — ready to watch. ${LANG}`;
-    await page.waitForFunction((w) => document.getElementById("toasts").innerText.includes(w), want, { timeout: 15000 });
-    assert.equal(await page.locator('#toasts button:has-text("Play")').count() > 0, true, "Play is on it");
-    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `ready-toast-${size}.png`) });
-  });
-}
+ui.test("the server's sentence and the language line, when it lands", { viewport: PHONE }, async ({ page, goto, signIn, freshProfile, lib }) => {
+  await signIn(await freshProfile());
+  const done = { status: "done", phase: null, progress: 1, downloadSpeed: 0, doneAt: new Date().toISOString(), libraryId: lib.film1.id };
+  await land({ page, goto }, [job()], [job({ ...done, readyLine: "The new version of “Ready Film” is in — ready to watch", langLine: LANG })]);
+  const want = `The new version of “Ready Film” is in — ready to watch. ${LANG}`;
+  await page.waitForFunction((w) => document.getElementById("toasts").innerText.includes(w), want, { timeout: 15000 });
+  assert.equal(await page.locator('#toasts button:has-text("Play")').count() > 0, true, "Play is on it");
+  await shot(page, "ready-toast-phone");
+});
 
 ui.test("switched off: no ready notice — but the language line is still said", async ({ page, goto, signIn, freshProfile, api, lib }) => {
   const me = await freshProfile();

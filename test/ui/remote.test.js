@@ -3,23 +3,14 @@
 // touch), against a simulated TV (test/ui/support/sim-tv.js: the TV app's
 // side of the protocol, in node, over a real socket). And the website as the
 // device being controlled ("Play on this computer"), from a second page.
-const fs = require("fs");
-const path = require("path");
 const assert = require("node:assert/strict");
-const { suite } = require("./helpers");
+const { suite, shot } = require("./helpers");
 const { SimTV } = require("./support/sim-tv");
 
 const ui = suite();
 const PHONE = { width: 390, height: 844 };
 const PHONE_LANDSCAPE = { width: 844, height: 390 };
 const DESKTOP = { width: 1280, height: 720 };
-const SHOTS = path.join(__dirname, "..", "..", "docs", "qa", "phone-remote");
-const shot = async (page, name) => {
-  if (process.env.REMOTE_SHOTS !== "1") return; // opt-in: a test run must not rewrite tracked files
-  fs.mkdirSync(SHOTS, { recursive: true });
-  await page.waitForTimeout(650); // (sheets and the art fade in)
-  await page.screenshot({ path: path.join(SHOTS, `${name}.png`) }).catch(() => {});
-};
 const until = async (what, fn, ms = 10000) => {
   const t0 = Date.now();
   for (;;) {
@@ -61,7 +52,7 @@ const tapAt = async (page, sel) => {
   await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 3);
 };
 
-ui.test(`phone: Play on TV from a title page, then the whole remote — pause, ±10/±30, scrub, subtitles and their timing, audio, touchpad swipes and taps, D-pad buttons, Back, volume, mute, Stop, Continue watching`, { viewport: PHONE }, async ({ page, srv, api, lib, signIn, freshProfile }) => {
+ui.test("phone: Play on TV from a title page, then the whole remote — pause, ±10/±30, scrub, subtitles and their timing, audio, touchpad swipes and taps, D-pad buttons, Back, volume, mute, Stop, Continue watching", { viewport: PHONE }, async ({ page, srv, api, lib, signIn, freshProfile }) => {
   const profile = await freshProfile();
   await api.setProgress(profile, lib.film1.id, 20, 60);
   const tv = new SimTV({ url: srv.url, profile, name: "Living room TV" });
@@ -72,7 +63,7 @@ ui.test(`phone: Play on TV from a title page, then the whole remote — pause, �
     // (the button is named for the TV; a phone's title-page tile says "Play on TV" on one line — tap-targets.test.js)
     assert.equal(await page.locator(".rm-playon").getAttribute("aria-label"), "Play on Living room TV");
     assert.match(await page.locator(".rm-playon").innerText(), /^Play on (Living room )?TV$/);
-    await shot(page, `phone-title-page`);
+    await shot(page, "phone-title-page");
     // the nav's Remote button is there while a TV is on
     assert.equal(await page.locator("#nav-remote").isVisible(), true);
 
@@ -89,7 +80,7 @@ ui.test(`phone: Play on TV from a title page, then the whole remote — pause, �
     assert.match(await page.locator(".rm-eyebrow").innerText(), /playing on living room tv/i);
     assert.match(await page.locator(".rm-pick-name").innerText(), /Living room TV/);
     await until("a tick a second while watched", () => tv.watched);
-    await shot(page, `phone-now-playing`);
+    await shot(page, "phone-now-playing");
 
     // pause / play
     await page.locator(".rm-play").click();
@@ -127,7 +118,7 @@ ui.test(`phone: Play on TV from a title page, then the whole remote — pause, �
     // subtitles: a track, then its timing
     await page.getByRole("button", { name: "Subtitles", exact: true }).click();
     await page.waitForSelector(".rm-sheet-wrap.on .rm-sheet-row");
-    await shot(page, `phone-subtitles-sheet`);
+    await shot(page, "phone-subtitles-sheet");
     const subs = tv.state().now.subs;
     assert.ok(subs.length >= 1, "the film has subtitle tracks");
     await page.locator(".rm-sheet-wrap.on .rm-sheet-row", { hasText: subs[0].label }).first().click();
@@ -149,7 +140,7 @@ ui.test(`phone: Play on TV from a title page, then the whole remote — pause, �
     // the pad: a swipe is an arrow, a tap is OK — a real finger
     await page.getByRole("tab", { name: "Touchpad" }).click();
     await page.waitForSelector(".rm-touch", { state: "visible" });
-    await shot(page, `phone-touchpad`);
+    await shot(page, "phone-touchpad");
     tv.keys.length = 0;
     await swipe(page, ".rm-touch", 160, 0);
     await until("right", () => tv.keys.includes("right"));
@@ -163,7 +154,7 @@ ui.test(`phone: Play on TV from a title page, then the whole remote — pause, �
     await until("several downs", () => tv.keys.slice(n0).filter((k) => k === "down").length >= 2);
     // the buttons
     await page.getByRole("tab", { name: "Buttons" }).click();
-    await shot(page, `phone-dpad-buttons`);
+    await shot(page, "phone-dpad-buttons");
     tv.keys.length = 0;
     for (const name of ["Left", "Down", "OK", "Back"]) await page.getByRole("button", { name, exact: true }).click();
     await until("the four keys", () => tv.keys.length === 4);
@@ -185,7 +176,7 @@ ui.test(`phone: Play on TV from a title page, then the whole remote — pause, �
     await until("the TV back home", () => tv.now === null);
     await page.waitForSelector('.remote-screen[data-state="idle"] .rm-cw-card');
     assert.match(await page.locator(".rm-idle .rm-title").innerText(), /Nothing playing on Living room TV/);
-    await shot(page, `phone-nothing-playing`);
+    await shot(page, "phone-nothing-playing");
     tv.log.length = 0;
     await page.locator(".rm-cw-card").first().click();
     await until("Continue watching played on the TV", () => lastCmd(tv, "play_item"));

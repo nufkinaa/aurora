@@ -53,10 +53,18 @@ ui.test("320 px: the bar's six places fit, and every place in More opens; a swip
   await signIn(await freshProfile());
   await goto("#/");
   const barFits = async (where) => {
-    const m = await page.evaluate(() => ({
-      sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-      items: [...document.querySelector(".nav-items").children].filter((e) => e.getClientRects().length).map((e) => ({ ui: e.dataset.ui, cut: e.scrollWidth > e.clientWidth + 1, left: e.getBoundingClientRect().left, right: e.getBoundingClientRect().right })),
-    }));
+    const m = await page.evaluate(() => {
+      // (the words themselves: the dot for news hangs over the edge on purpose)
+      const words = (e) => { const r = document.createRange(); r.selectNodeContents(e); const at = [...r.getClientRects()].filter((b) => b.width); return { left: Math.min(...at.map((b) => b.left)), right: Math.max(...at.map((b) => b.right)) }; };
+      const text = (e) => [...e.querySelectorAll("*"), e].filter((x) => [...x.childNodes].some((c) => c.nodeType === 3 && c.data.trim())).map(words);
+      return {
+        sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        items: [...document.querySelector(".nav-items").children].filter((e) => e.getClientRects().length).map((e) => {
+          const b = e.getBoundingClientRect();
+          return { ui: e.dataset.ui, cut: text(e).some((w) => w.left < b.left - 1 || w.right > b.right + 1), left: b.left, right: b.right };
+        }),
+      };
+    });
     assert.ok(m.sideways <= 1, `${where} scrolls sideways`);
     assert.deepEqual(m.items.map((i) => i.ui).sort(), ["nav.home", "nav.more", "nav.movies", "nav.mylist", "nav.search", "nav.shows"], where);
     assert.deepEqual(m.items.filter((i) => i.cut || i.left < -0.5 || i.right > 320.5), [], `${where}: a place in the bar is cut off`);

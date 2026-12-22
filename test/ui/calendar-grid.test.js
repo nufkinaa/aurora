@@ -8,22 +8,11 @@
 // load; nothing sideways or clipped at 320, 360 and 414 px.
 // Data: the showcase seed (support/calendar-showcase.js — titles with
 // posters, dates relative to today).
-//
-// CALG_SHOTS=1 also writes the QA pictures to docs/qa/calendar-grid/.
-const fs = require("fs");
-const path = require("path");
 const assert = require("node:assert/strict");
-const { suite, DESKTOP, assertNoHorizontalOverflow, certificatesSeed } = require("./helpers");
+const { suite, DESKTOP, assertNoHorizontalOverflow, certificatesSeed, shot } = require("./helpers");
 const show = require("./support/calendar-showcase");
 const base = require("./support/calendar-seed");
 
-const SHOTS = path.join(__dirname, "..", "..", "docs", "qa", "calendar-grid");
-const shot = async (page, name) => {
-  if (!process.env.CALG_SHOTS) return;
-  fs.mkdirSync(SHOTS, { recursive: true });
-  await page.waitForTimeout(1500); // (the entrance, the pictures)
-  await page.screenshot({ path: path.join(SHOTS, `${name}.png`) }).catch(() => {});
-};
 
 const ui = suite({
   server: { seed: { ...show.seed(), "cache/certificates.json": certificatesSeed({ film1: 0, film2: 18, show: 7 }) } },

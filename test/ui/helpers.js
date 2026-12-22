@@ -190,6 +190,15 @@ const watch = (page, origin, allowed) => {
   return { problems, lines };
 };
 
+// A picture of the page to look at by hand: with UI_SHOTS=1 it goes to
+// test/ui/artifacts/, otherwise nothing is done.
+const shot = async (page, name) => {
+  if (process.env.UI_SHOTS !== "1") return;
+  await page.waitForTimeout(700); // (screens, sheets and pictures fade in)
+  fs.mkdirSync(ARTIFACTS, { recursive: true });
+  await page.screenshot({ path: path.join(ARTIFACTS, `${path.basename(require.main ? require.main.filename : "ui", ".test.js")}-${name}.png`) }).catch(() => {});
+};
+
 const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 80);
 
 // ---------- the suite ----------
@@ -582,7 +591,7 @@ const openAdmin = async (page, srv, screen = "") => {
 };
 
 module.exports = {
-  suite, signIn, goto, waitForScreen, assertNoHorizontalOverflow, quietFor, player,
+  shot, suite, signIn, goto, waitForScreen, assertNoHorizontalOverflow, quietFor, player,
   launchBrowser, makeApi, describeLibrary, warmJit, openAdmin,
   DESKTOP, PHONE, ARTIFACTS,
   FILM_SECONDS: server.FILM_SECONDS, EPISODE_SECONDS: server.EPISODE_SECONDS, IDS: server.IDS, certificatesSeed: server.certificatesSeed,

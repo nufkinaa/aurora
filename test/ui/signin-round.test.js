@@ -8,19 +8,9 @@
 //   - "Forgot password?": ask the admin (the screen goes on by itself when
 //     approved), a reset code, Google; the wall's own "Forgot password?";
 //   - phone sizes and right-to-left without sideways scrolling.
-// AUTH_SHOTS=1 writes the screenshots in docs/qa/auth-round/after/.
-const fs = require("fs");
-const path = require("path");
 const assert = require("node:assert/strict");
-const { suite, waitForScreen, PHONE, assertNoHorizontalOverflow } = require("./helpers");
+const { suite, waitForScreen, PHONE, assertNoHorizontalOverflow, shot } = require("./helpers");
 
-const SHOTS = process.env.AUTH_SHOTS ? path.join(__dirname, "..", "..", "docs", "qa", "auth-round", "after") : null;
-const shot = async (page, name) => {
-  if (!SHOTS) return;
-  fs.mkdirSync(SHOTS, { recursive: true });
-  await page.waitForTimeout(350);
-  await page.screenshot({ path: path.join(SHOTS, `${name}.png`) });
-};
 
 const ui = suite({
   server: {

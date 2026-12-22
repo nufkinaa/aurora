@@ -4,11 +4,9 @@
 // says so, shows it under "See what will be sent", and the admin reads it as
 // a timeline (and in Copy for Claude).
 const assert = require("node:assert/strict");
-const path = require("path");
-const { suite, player, openAdmin } = require("./helpers");
+const { suite, player, openAdmin, shot } = require("./helpers");
 
 const ui = suite();
-const shot = (page, name) => page.screenshot({ path: path.join(__dirname, "artifacts", `report-trail-${name}.png`) }).catch(() => {});
 const SECRET = "hunter2Secret";
 const TYPED = "my-private-words";
 

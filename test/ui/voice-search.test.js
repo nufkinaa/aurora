@@ -6,13 +6,8 @@
 // person's language is the one listened in and the switch changes it for them
 // everywhere, and refusals and silences are said in words. Desktop and phone,
 // both looks.
-//
-// VOICE_SHOTS=<folder> keeps a screenshot of each look/size while listening
-// and after the answer (for a person to look at).
 const assert = require("node:assert/strict");
-const fs = require("fs");
-const path = require("path");
-const { suite, PHONE, DESKTOP } = require("./helpers");
+const { suite, PHONE, DESKTOP, shot } = require("./helpers");
 // an async check is asked from the test's side (support/poll.js says why)
 const { pollPage } = require("./support/poll");
 
@@ -20,7 +15,6 @@ const ui = suite();
 const BOX = '.screen input[type="search"]';
 const MIC = "#app .search-box .search-mic";
 const PANEL = "#app .voice-panel";
-const SHOTS = process.env.VOICE_SHOTS || "";
 
 // The fake: every recogniser the page makes is kept on window.__voice, and the
 // test says what it "hears".
@@ -76,11 +70,6 @@ const panelText = (page) => page.evaluate((sel) => {
   const p = document.querySelector(sel);
   return p && !p.classList.contains("hidden") ? p.querySelector(".voice-text").textContent : null;
 }, PANEL);
-const shot = async (page, name) => {
-  if (!SHOTS) return;
-  fs.mkdirSync(SHOTS, { recursive: true });
-  await page.screenshot({ path: path.join(SHOTS, `${name}.png`) });
-};
 
 for (const viewport of [DESKTOP, PHONE]) {
   const where = `${viewport === PHONE ? "phone" : "desktop"}`;

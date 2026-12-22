@@ -12,13 +12,12 @@
 // Windows-1255, an English .ass, subtitles named every which way, an MKV
 // whose video no browser decodes (MPEG-4 Part 2), one with AC-3 sound, a
 // file that is not a video at all, and a folder of a film and a season.
-// Screenshots land in test/ui/artifacts/local-play-*.png.
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const { spawnSync } = require("child_process");
 const assert = require("node:assert/strict");
-const { suite, player, goto, signIn: seedSignIn, assertNoHorizontalOverflow, DESKTOP, PHONE, ARTIFACTS } = require("./helpers");
+const { suite, player, goto, signIn: seedSignIn, assertNoHorizontalOverflow, DESKTOP, PHONE, shot } = require("./helpers");
 
 const RLM = "‏";
 const SECONDS = 60;
@@ -105,11 +104,6 @@ const MANY = [EP2, FILM, EP1, "The.Office.US.S01E01.720p.WEB-DL.x264-GRP.he.srt"
 
 const ui = suite();
 
-const shot = async (page, name) => {
-  fs.mkdirSync(ARTIFACTS, { recursive: true });
-  await page.waitForTimeout(700); // (a screen fades in: the picture after it)
-  return page.screenshot({ path: path.join(ARTIFACTS, `local-play-${name}.png`) }).catch(() => {});
-};
 
 // Every request the page makes to the server, for the "nothing is uploaded" checks.
 const recordRequests = (page, srv) => {

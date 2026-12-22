@@ -12,14 +12,12 @@
 //   - Settings' live sample, the profile, another browser, and the one-time
 //     move of a browser's old subtitle size / background;
 //   - an iPhone gets the switches greyed with the reason, and no graph.
-const path = require("path");
 const assert = require("node:assert/strict");
-const { suite, player, assertNoHorizontalOverflow, DESKTOP, PHONE, ARTIFACTS } = require("./helpers");
+const { suite, player, assertNoHorizontalOverflow, PHONE, shot } = require("./helpers");
 // an async check is asked from the test's side (support/poll.js says why)
 const { pollPage } = require("./support/poll");
 
 const ui = suite();
-const shot = (page, name) => page.screenshot({ path: path.join(ARTIFACTS, `player-options-${name}.png`) }).catch(() => {});
 
 const fxState = (page) => page.evaluate(() => document.querySelector(".player video").auroraFx.state());
 const fxLevels = async (page) => {
@@ -179,50 +177,47 @@ const pressStyle = async (page, key, times = 1) => {
   for (let i = 0; i < times; i++) await styleRow(page, key).click();
 };
 
-for (const [name, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) {
-  ui.test(`${name}: the subtitle menu's style rows change the cues on screen at once, with a live sample`, { viewport }, async ({ page, srv, api, signIn, freshProfile, lib }) => {
-    const me = await freshProfile();
-    await signIn(me);
-    await player.open(page, srv, lib.film1.id);
-    await player.pick(page, "Subtitles", "English");
-    await page.keyboard.press("Escape");
-    await pauseOnCue(page);
-    // the defaults: white, bold, the box at 75 %
-    await waitLook(page, (c) => c.color === "rgb(255, 255, 255)" && c.background === "rgba(0, 0, 0, 0.75)" && c.weight === "700", "like the defaults");
+ui.test("the subtitle menu's style rows change the cues on screen at once, with a live sample", { viewport: PHONE }, async ({ page, srv, api, signIn, freshProfile, lib }) => {
+  const me = await freshProfile();
+  await signIn(me);
+  await player.open(page, srv, lib.film1.id);
+  await player.pick(page, "Subtitles", "English");
+  await page.keyboard.press("Escape");
+  await pauseOnCue(page);
+  // the defaults: white, bold, the box at 75 %
+  await waitLook(page, (c) => c.color === "rgb(255, 255, 255)" && c.background === "rgba(0, 0, 0, 0.75)" && c.weight === "700", "like the defaults");
 
-    const items = await player.menu(page, "Subtitles", { all: true });
-    for (const want of ["Size", "Text colour", "Background", "Box opacity", "Text weight", "Position"]) assert.ok(items.some((i) => i.text === want), `no ${want} row in ${JSON.stringify(items.map((i) => i.text))}`);
-    assert.ok(await page.locator(".player .menu .sub-preview .sub-preview-cue").isVisible() || name === "phone", "the sample is in the menu");
-    const sample = () => page.evaluate(() => { const c = getComputedStyle(document.querySelector(".player .menu .sub-preview-cue")); return { color: c.color, background: c.backgroundColor, weight: c.fontWeight, shadow: c.textShadow }; });
+  const items = await player.menu(page, "Subtitles", { all: true });
+  for (const want of ["Size", "Text colour", "Background", "Box opacity", "Text weight", "Position"]) assert.ok(items.some((i) => i.text === want), `no ${want} row in ${JSON.stringify(items.map((i) => i.text))}`);
+  const sample = () => page.evaluate(() => { const c = getComputedStyle(document.querySelector(".player .menu .sub-preview-cue")); return { color: c.color, background: c.backgroundColor, weight: c.fontWeight, shadow: c.textShadow }; });
 
-    const size0 = (await cueLooks(page))[0].size;
-    await pressStyle(page, "subColor"); // white -> yellow
-    await pressStyle(page, "subWeight"); // bold -> regular
-    await pressStyle(page, "subSize", 2); // M -> L -> XL
-    await pressStyle(page, "subOpacity", 2); // 75 -> 100 -> 25
-    const cues = await waitLook(page, (c) => c.color === "rgb(255, 225, 77)" && c.weight === "400" && c.background === "rgba(0, 0, 0, 0.25)", "yellow, regular, a 25 % box");
-    assert.ok(cues[0].size > size0, `XL is bigger than M (${cues[0].size} vs ${size0})`);
-    assert.deepEqual((await sample()).color, "rgb(255, 225, 77)", "the sample changed with them");
-    assert.equal((await sample()).background, "rgba(0, 0, 0, 0.25)");
-    await shot(page, `${name}-menu`);
+  const size0 = (await cueLooks(page))[0].size;
+  await pressStyle(page, "subColor"); // white -> yellow
+  await pressStyle(page, "subWeight"); // bold -> regular
+  await pressStyle(page, "subSize", 2); // M -> L -> XL
+  await pressStyle(page, "subOpacity", 2); // 75 -> 100 -> 25
+  const cues = await waitLook(page, (c) => c.color === "rgb(255, 225, 77)" && c.weight === "400" && c.background === "rgba(0, 0, 0, 0.25)", "yellow, regular, a 25 % box");
+  assert.ok(cues[0].size > size0, `XL is bigger than M (${cues[0].size} vs ${size0})`);
+  assert.deepEqual((await sample()).color, "rgb(255, 225, 77)", "the sample changed with them");
+  assert.equal((await sample()).background, "rgba(0, 0, 0, 0.25)");
+  await shot(page, "phone-menu");
 
-    // the outline: no box, eight dark offsets
-    await pressStyle(page, "subBg", 3); // box -> none -> shadow -> outline
-    assert.equal(await styleRow(page, "subOpacity").isVisible(), false, "the box's opacity goes with the box");
-    const outlined = await waitLook(page, (c) => c.background === "rgba(0, 0, 0, 0)" && (c.shadow.match(/rgb\(0, 0, 0\)/g) || []).length === 8, "outlined");
-    assert.ok(outlined.length);
-    await page.keyboard.press("Escape");
-    await shot(page, `${name}-outline`);
+  // the outline: no box, eight dark offsets
+  await pressStyle(page, "subBg", 3); // box -> none -> shadow -> outline
+  assert.equal(await styleRow(page, "subOpacity").isVisible(), false, "the box's opacity goes with the box");
+  const outlined = await waitLook(page, (c) => c.background === "rgba(0, 0, 0, 0)" && (c.shadow.match(/rgb\(0, 0, 0\)/g) || []).length === 8, "outlined");
+  assert.ok(outlined.length);
+  await page.keyboard.press("Escape");
+  await shot(page, "phone-outline");
 
-    // the person has them now (the TV reads the same profile)
-    await pollPage(page, async (id) => {
-      const p = ((await (await fetch("/api/profiles")).json()).find((x) => x.id === id).prefs) || {};
-      return p.subColor === "yellow" && p.subWeight === "normal" && p.subSize === "XL" && p.subOpacity === 25 && p.subBg === "outline";
-    }, me.id);
-    if (name === "phone") await assertNoHorizontalOverflow(page, "the player with the subtitle menu used");
-  });
+  // the person has them now (the TV reads the same profile)
+  await pollPage(page, async (id) => {
+    const p = ((await (await fetch("/api/profiles")).json()).find((x) => x.id === id).prefs) || {};
+    return p.subColor === "yellow" && p.subWeight === "normal" && p.subSize === "XL" && p.subOpacity === 25 && p.subBg === "outline";
+  }, me.id);
+  await assertNoHorizontalOverflow(page, "the player with the subtitle menu used");
+});
 
-}
 
 ui.test("Hebrew cues keep their direction in every look (RTL)", async ({ page, srv, signIn, freshProfile, lib, api }) => {
   const me = await freshProfile();

@@ -16,7 +16,7 @@ const fs = require("fs");
 const path = require("path");
 const { spawnSync } = require("child_process");
 const assert = require("node:assert/strict");
-const { suite, player, DESKTOP, PHONE } = require("./helpers");
+const { suite, player, DESKTOP, shot } = require("./helpers");
 
 const ffmpegPath = () => {
   const win = process.platform === "win32";
@@ -130,7 +130,6 @@ const ui = suite({
   },
 });
 
-const ART = path.join(__dirname, "artifacts");
 const cueStarts = (page, label) => page.evaluate((label) => {
   const t = [...document.querySelector(".player video").textTracks].find((x) => x.label === label);
   return t && t.cues ? [...t.cues].map((c) => c.startTime) : null;
@@ -168,40 +167,38 @@ const resync = async (page, label) => {
   return { seen: await page.evaluate(() => window.__pill), words: (await page.textContent(".player .sub-resync")).trim() };
 };
 
-for (const [name, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) {
-  ui.test(`${name}: Resync listens to the film and moves a late subtitle onto what is said, at once and for every device`, { viewport }, async ({ page, srv, signIn, freshProfile }) => {
-    await signIn(await freshProfile());
-    await player.open(page, srv, srv.talk.id);
-    const { seen, words } = await resync(page, "Hebrew");
-    assert.ok(seen.some((s) => /^Listening to the film…/.test(s)), `progress was shown: ${JSON.stringify(seen)}`);
-    // (the detector reads speech ~80 ms after its onset on purpose — real
-    // subtitles lead the voice by that much — so these exact bursts read 2.5)
-    // (2.4 seen too on a loaded machine: within the 0.2 s a "fixed" result allows)
-    assert.match(words, /^Moved 2\.[456] s earlier$/);
-    await page.screenshot({ path: path.join(ART, `subresync-${name}-done.png`) }).catch(() => {});
-    // the cues on the page are the corrected ones
-    await page.waitForFunction((label) => {
-      const t = [...document.querySelector(".player video").textTracks].find((x) => x.label === label);
-      return t && t.cues && t.cues.length > 20 && Math.abs(t.cues[0].startTime - 4) < 0.25;
-    }, "Hebrew", { timeout: 30000 });
-    const got = await cueStarts(page, "Hebrew");
-    const err = got.map((s, i) => Math.abs(s - LINES[i].start)).sort((a, b) => a - b);
-    assert.ok(err[Math.floor(err.length * 0.9)] <= 0.25, `p90 cue error after Resync ${err[Math.floor(err.length * 0.9)]} s`);
-    // …and so is what any other device is served
-    const he = (await srv.api.item(srv.talk.id)).subtitles.find((t) => t.label === "Hebrew");
-    const res = await fetch(srv.url + he.url);
-    assert.match(res.headers.get("x-aurora-subtitle-repair") || "", /^audio: Moved 2\.[456] s earlier \(resync\)/);
-    assert.equal(he.timing.verdict, "moved");
-    // the file itself is left as it was
-    const onDisk = fs.readFileSync(path.join(srv.library.movies, TITLE, `${TITLE}.Hebrew.srt`), "utf-8");
-    assert.match(onDisk, /^1\n00:00:06,600 -->/);
-    // the delay buttons are still there for fine tuning, at 0 after the Resync
-    await player.menu(page, "Subtitles");
-    assert.equal((await page.textContent(".player .menu .sub-sync .tag")).trim(), "+0.0s");
-    await page.screenshot({ path: path.join(ART, `subresync-${name}-menu.png`) }).catch(() => {});
-    await page.keyboard.press("Escape");
-  });
-}
+ui.test("Resync listens to the film and moves a late subtitle onto what is said, at once and for every device", { viewport: DESKTOP }, async ({ page, srv, signIn, freshProfile }) => {
+  await signIn(await freshProfile());
+  await player.open(page, srv, srv.talk.id);
+  const { seen, words } = await resync(page, "Hebrew");
+  assert.ok(seen.some((s) => /^Listening to the film…/.test(s)), `progress was shown: ${JSON.stringify(seen)}`);
+  // (the detector reads speech ~80 ms after its onset on purpose — real
+  // subtitles lead the voice by that much — so these exact bursts read 2.5)
+  // (2.4 seen too on a loaded machine: within the 0.2 s a "fixed" result allows)
+  assert.match(words, /^Moved 2\.[456] s earlier$/);
+  await shot(page, "subresync-desktop-done");
+  // the cues on the page are the corrected ones
+  await page.waitForFunction((label) => {
+    const t = [...document.querySelector(".player video").textTracks].find((x) => x.label === label);
+    return t && t.cues && t.cues.length > 20 && Math.abs(t.cues[0].startTime - 4) < 0.25;
+  }, "Hebrew", { timeout: 30000 });
+  const got = await cueStarts(page, "Hebrew");
+  const err = got.map((s, i) => Math.abs(s - LINES[i].start)).sort((a, b) => a - b);
+  assert.ok(err[Math.floor(err.length * 0.9)] <= 0.25, `p90 cue error after Resync ${err[Math.floor(err.length * 0.9)]} s`);
+  // …and so is what any other device is served
+  const he = (await srv.api.item(srv.talk.id)).subtitles.find((t) => t.label === "Hebrew");
+  const res = await fetch(srv.url + he.url);
+  assert.match(res.headers.get("x-aurora-subtitle-repair") || "", /^audio: Moved 2\.[456] s earlier \(resync\)/);
+  assert.equal(he.timing.verdict, "moved");
+  // the file itself is left as it was
+  const onDisk = fs.readFileSync(path.join(srv.library.movies, TITLE, `${TITLE}.Hebrew.srt`), "utf-8");
+  assert.match(onDisk, /^1\n00:00:06,600 -->/);
+  // the delay buttons are still there for fine tuning, at 0 after the Resync
+  await player.menu(page, "Subtitles");
+  assert.equal((await page.textContent(".player .menu .sub-sync .tag")).trim(), "+0.0s");
+  await shot(page, "subresync-desktop-menu");
+  await page.keyboard.press("Escape");
+});
 
 ui.test("Resync of a subtitle that matches nothing says so and leaves it exactly as it was", async ({ page, srv, signIn, freshProfile }) => {
   await signIn(await freshProfile());

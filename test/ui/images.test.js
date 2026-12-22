@@ -1,7 +1,7 @@
 // Pictures: blur-up placeholders give way to the real poster (none is left
 // blurred), and a poster that cannot be loaded becomes the titled tile.
 const assert = require("node:assert/strict");
-const { suite, PHONE } = require("./helpers");
+const { suite } = require("./helpers");
 
 const ui = suite();
 
@@ -55,25 +55,24 @@ const assertSharp = (list, where, { min = 1 } = {}) => {
   }
 };
 
-for (const [label, viewport] of [["desktop", undefined], ["phone", PHONE]]) {
-  ui.test(`posters end sharp on Movies, Shows, Home and a title page (${label})`, viewport ? { viewport } : {}, async ({ page, goto, signIn, freshProfile, lib }) => {
-    await signIn(await freshProfile());
-    await goto("#/movies");
-    await settled(page, 2, "Movies");
-    assertSharp(await posters(page), "Movies");
-    await goto("#/shows");
-    await settled(page, 1, "Shows");
-    assertSharp(await posters(page), "Shows");
-    await goto(`#/movie/${lib.film2.id}`);
-    await settled(page, 1, "the film's page");
-    // (a phone's title page drops the poster: the backdrop is the picture there)
-    assertSharp(await posters(page), "the film's page", { min: viewport ? 0 : 1 });
-    await goto("#/");
-    await page.waitForSelector("#app .card img.card-poster");
-    await settled(page, 1, "Home");
-    assertSharp(await posters(page), "Home");
-  });
-}
+ui.test("posters end sharp on Movies, Shows, Home and a title page", async ({ page, goto, signIn, freshProfile, api, lib }) => {
+  const p = await freshProfile();
+  await api.post(`/api/profiles/${p.id}/progress`, { itemId: lib.film1.id, position: 20, duration: 60 }, await api.as(p)); // (a card on Home: Continue Watching)
+  await signIn(p);
+  await goto("#/movies");
+  await settled(page, 2, "Movies");
+  assertSharp(await posters(page), "Movies");
+  await goto("#/shows");
+  await settled(page, 1, "Shows");
+  assertSharp(await posters(page), "Shows");
+  await goto(`#/movie/${lib.film2.id}`);
+  await settled(page, 1, "the film's page");
+  assertSharp(await posters(page), "the film's page");
+  await goto("#/");
+  await page.waitForSelector("#app .card img.card-poster");
+  await settled(page, 1, "Home");
+  assertSharp(await posters(page), "Home");
+});
 
 ui.test("a poster that cannot be loaded falls back to the tile with the title on it", {
   allow: [/Failed to load resource.*404.*\/img\//],

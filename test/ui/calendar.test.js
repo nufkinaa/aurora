@@ -6,21 +6,10 @@
 // title; the empty calendar; a failed load and Try again. The data comes
 // from seeded caches (support/calendar-seed.js); the rules are pinned in
 // test/calendar.test.js and test/calendar-server.test.js.
-//
-// CAL_SHOTS=1 also writes the screenshots to docs/qa/calendar/.
-const fs = require("fs");
-const path = require("path");
 const assert = require("node:assert/strict");
-const { suite, DESKTOP, assertNoHorizontalOverflow, certificatesSeed } = require("./helpers");
+const { suite, DESKTOP, assertNoHorizontalOverflow, certificatesSeed, shot } = require("./helpers");
 const cal = require("./support/calendar-seed");
 
-const SHOTS = path.join(__dirname, "..", "..", "docs", "qa", "calendar");
-const shot = async (page, name, o = {}) => {
-  if (!process.env.CAL_SHOTS) return;
-  fs.mkdirSync(SHOTS, { recursive: true });
-  await page.waitForTimeout(1500); // (the screen's fade, pictures, toasts)
-  await page.screenshot({ path: path.join(SHOTS, `${name}.png`), ...o }).catch(() => {});
-};
 
 const ui = suite({
   server: { seed: { ...cal.seed(), "cache/certificates.json": certificatesSeed({ film1: 0, film2: 18, show: 7 }) } },

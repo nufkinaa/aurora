@@ -1,14 +1,14 @@
 // The progress bar's preview pictures and the Next episode card, end to end
 // on a private instance: the server makes the pictures of its little library
-// (media/scrubsprites.js, the admin's "make them now"), the player asks for
-// them, and the picture of the second under the pointer — mouse hover, mouse
+// (media/scrubsprites.js, as it does at night), the player asks for them, and the picture of the second under the pointer — mouse hover, mouse
 // drag, a finger's drag on a phone, the arrow keys — stands above the bar.
+const path = require("path");
 const assert = require("node:assert/strict");
 const { suite, player, PHONE, EPISODE_SECONDS } = require("./helpers");
 
 const ui = suite({
+  server: { preload: [path.join(__dirname, "support", "scrub-now.js")] },
   setup: async (srv) => {
-    await srv.api.adminPost("/api/admin/scrub/run");
     for (const id of [srv.lib.film1.id, srv.lib.e1.id, srv.lib.e2.id]) {
       for (let i = 0; !(await srv.api.get(`/api/scrub/${id}`)).ready; i++) {
         assert.ok(i < 300, "no pictures for the library");

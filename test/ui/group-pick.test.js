@@ -7,21 +7,13 @@
 // on, and Play on a phone starts the film on the big screen.
 //
 // The catalogue's well-known list is seeded with twenty films whose posters
-// are served by the instance itself (nothing leaves the machine). The
-// screenshots go to docs/qa/group-pick/ when UI_GROUP_SHOTS=1.
+// are served by the instance itself (nothing leaves the machine).
 "use strict";
 const fs = require("fs");
 const path = require("path");
 const assert = require("node:assert/strict");
-const { suite, PHONE, signIn, goto, assertNoHorizontalOverflow } = require("./helpers");
+const { suite, PHONE, signIn, goto, assertNoHorizontalOverflow, shot } = require("./helpers");
 
-const SHOTS = process.env.UI_GROUP_SHOTS === "1" ? path.join(__dirname, "..", "..", "docs", "qa", "group-pick") : null;
-const shot = async (page, name) => {
-  if (!SHOTS) return;
-  fs.mkdirSync(SHOTS, { recursive: true });
-  await page.waitForTimeout(450); // (the step's fade)
-  await page.screenshot({ path: path.join(SHOTS, `${name}.png`) });
-};
 
 const FILMS = [
   ["The Long Weekend", ["Comedy"], 2019], ["Paper Moons", ["Drama", "Romance"], 2016], ["North of Nowhere", ["Thriller"], 2021],

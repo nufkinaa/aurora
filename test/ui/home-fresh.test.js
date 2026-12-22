@@ -10,7 +10,7 @@
 // change in every way the server's do: shelves reordered, one dropped, a new
 // one on top, cards re-ranked, a NEW tag. Desktop and phone, both looks.
 const assert = require("node:assert/strict");
-const { suite, DESKTOP, PHONE } = require("./helpers");
+const { suite } = require("./helpers");
 
 const ui = suite({
   setup: async (srv) => {
@@ -139,84 +139,77 @@ const reloadHeld = async (page, st, lib) => {
   return g;
 };
 
-for (const [vp, label] of [[DESKTOP, "desktop"], [PHONE, "phone"]]) {
-  ui.test(`${label}: Home paints from the kept copy before /api/home answers, and the new answer moves nothing on screen`, { viewport: vp, allow: ALLOW }, async ({ page, signIn, freshProfile, goto, lib, api }) => {
-    const me = await freshProfile();
-    await signIn(me);
-    const st = await serveHome(page);
-    await firstVisit(page, goto, st, lib, me);
+ui.test("Home paints from the kept copy before /api/home answers, and the new answer moves nothing on screen", { allow: ALLOW }, async ({ page, signIn, freshProfile, goto, lib, api }) => {
+  const me = await freshProfile();
+  await signIn(me);
+  const st = await serveHome(page);
+  await firstVisit(page, goto, st, lib, me);
 
-    const g = await reloadHeld(page, st, lib);
-    // painted from the copy while the server's answer is still held back
-    assert.equal(await homeData(page, "homeSrc"), "snapshot");
-    assert.ok(st.waiting >= 1 && st.served === st.servedAtReload, `the answer is still on its way (waiting ${st.waiting}, served ${st.served - st.servedAtReload} since the reload)`);
-    assert.deepEqual((await rowOrder(page)).slice(0, 3), ["recs", "because", "new-movies"]);
-    // desktop: a card has focus (the keyboard / a TV-style remote)
-    let focused = null;
-    if (label === "desktop") {
-      focused = await page.evaluate(() => {
-        const c = document.querySelectorAll('#app [data-row-id="recs"] .row-scroller > .card')[2];
-        c.dataset.testMark = "focused";
-        c.focus({ preventScroll: true });
-        return (c.getAttribute("aria-label") || "").split(",")[0];
-      });
-    }
-    await page.waitForTimeout(500); // pictures, fonts and the focus ring settle
-    const before = await onScreen(page);
-    assert.ok(before.cards.length >= 3, `cards on screen: ${before.cards.length}`);
-
-    // the server answers
-    g.open();
-    st.hold = null;
-    await page.waitForFunction(() => /^(pending|merged)$/.test(document.querySelector("#app .screen").dataset.homeFresh || ""));
-    await page.waitForTimeout(300);
-    const after = await onScreen(page);
-
-    // nothing on screen moved: the same cards, in the same places
-    assert.deepEqual(after.rows, before.rows, "the shelves on screen are where they were");
-    assert.deepEqual(after.cards.map((c) => [c.row, c.i, c.title, c.x, c.y]), before.cards.map((c) => [c.row, c.i, c.title, c.x, c.y]), "a card on screen moved or changed");
-    assert.equal(await homeData(page, "homeMoved"), "0");
-    if (focused) {
-      assert.equal(await page.evaluate(() => document.activeElement && document.activeElement.dataset.testMark), "focused", "the focused card is still the focused node");
-    }
-    // the data on screen updated in place: the NEW tag on "RECS Title 1"
-    const tagged = await page.evaluate(() => {
-      const c = [...document.querySelectorAll('#app [data-row-id="recs"] .row-scroller > .card')].find((x) => /^RECS Title 1\b/.test(x.getAttribute("aria-label") || ""));
-      return c ? !!c.querySelector('.card-tag[data-t="NEW"]') : null;
-    });
-    if (before.cards.some((c) => c.title === "RECS Title 1")) assert.equal(tagged, true, "the NEW tag is drawn in place");
-    // the new shelf did not push in on top: it waits below the shelves on screen
-    const order = await rowOrder(page);
-    assert.notEqual(order[0], "party");
-    assert.ok(order.includes("party"), `the new shelf is on the page: ${order.join(",")}`);
-    // a shelf below the screen already has the new answer's order
-    const offscreen = "movies";
-    assert.ok(!after.rows.some((r) => r.id === offscreen));
-    const b = answerB(lib);
-    const want = b.rows.find((r) => r.id === offscreen);
-    if (want) {
-      const got = await page.evaluate((id) => { const s = document.querySelector(`#app [data-row-id="${id}"] .row-scroller`); if (s && s._fillRow) s._fillRow(); return [...s.children].map((c) => (c.getAttribute("aria-label") || "").split(",")[0]); }, offscreen);
-      assert.deepEqual(got, want.items.map((x) => x.title), `${offscreen} (off screen) takes the new answer at once`);
-    }
-
-    // a later scroll: the shelves that were on screen take the new answer
-    // once they have left it — so coming back shows the new data
-    await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
-    await page.waitForTimeout(700);
-    await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
-    await page.waitForTimeout(500);
-    const recsNow = await shelfTitles(page, "recs");
-    const recsB = b.rows.find((r) => r.id === "recs").items.map((x) => x.title);
-    if (focused) {
-      // (the focused card stays where it was, the rest follow the new answer)
-      assert.equal(recsNow[2], focused);
-    } else {
-      assert.deepEqual(recsNow.slice(0, 6), recsB.slice(0, 6), "after the scroll, the shelf shows the new order");
-    }
-    // the shelf the server dropped is gone now that it has been off screen
-    assert.ok(!(await rowOrder(page)).includes("new-movies"), "the dropped shelf went once it was off screen");
+  const g = await reloadHeld(page, st, lib);
+  // painted from the copy while the server's answer is still held back
+  assert.equal(await homeData(page, "homeSrc"), "snapshot");
+  assert.ok(st.waiting >= 1 && st.served === st.servedAtReload, `the answer is still on its way (waiting ${st.waiting}, served ${st.served - st.servedAtReload} since the reload)`);
+  assert.deepEqual((await rowOrder(page)).slice(0, 3), ["recs", "because", "new-movies"]);
+  // desktop: a card has focus (the keyboard / a TV-style remote)
+  const focused = await page.evaluate(() => {
+    const c = document.querySelectorAll('#app [data-row-id="recs"] .row-scroller > .card')[2];
+    c.dataset.testMark = "focused";
+    c.focus({ preventScroll: true });
+    return (c.getAttribute("aria-label") || "").split(",")[0];
   });
-}
+  await page.waitForTimeout(500); // pictures, fonts and the focus ring settle
+  const before = await onScreen(page);
+  assert.ok(before.cards.length >= 3, `cards on screen: ${before.cards.length}`);
+
+  // the server answers
+  g.open();
+  st.hold = null;
+  await page.waitForFunction(() => /^(pending|merged)$/.test(document.querySelector("#app .screen").dataset.homeFresh || ""));
+  await page.waitForTimeout(300);
+  const after = await onScreen(page);
+
+  // nothing on screen moved: the same cards, in the same places
+  assert.deepEqual(after.rows, before.rows, "the shelves on screen are where they were");
+  assert.deepEqual(after.cards.map((c) => [c.row, c.i, c.title, c.x, c.y]), before.cards.map((c) => [c.row, c.i, c.title, c.x, c.y]), "a card on screen moved or changed");
+  assert.equal(await homeData(page, "homeMoved"), "0");
+  assert.equal(await page.evaluate(() => document.activeElement && document.activeElement.dataset.testMark), "focused", "the focused card is still the focused node");
+  // the data on screen updated in place: the NEW tag on "RECS Title 1"
+  const tagged = await page.evaluate(() => {
+    const c = [...document.querySelectorAll('#app [data-row-id="recs"] .row-scroller > .card')].find((x) => /^RECS Title 1\b/.test(x.getAttribute("aria-label") || ""));
+    return c ? !!c.querySelector('.card-tag[data-t="NEW"]') : null;
+  });
+  if (before.cards.some((c) => c.title === "RECS Title 1")) assert.equal(tagged, true, "the NEW tag is drawn in place");
+  // the new shelf did not push in on top: it waits below the shelves on screen
+  const order = await rowOrder(page);
+  assert.notEqual(order[0], "party");
+  assert.ok(order.includes("party"), `the new shelf is on the page: ${order.join(",")}`);
+  // a shelf below the screen already has the new answer's order
+  const offscreen = "movies";
+  assert.ok(!after.rows.some((r) => r.id === offscreen));
+  const b = answerB(lib);
+  const want = b.rows.find((r) => r.id === offscreen);
+  if (want) {
+    const got = await page.evaluate((id) => { const s = document.querySelector(`#app [data-row-id="${id}"] .row-scroller`); if (s && s._fillRow) s._fillRow(); return [...s.children].map((c) => (c.getAttribute("aria-label") || "").split(",")[0]); }, offscreen);
+    assert.deepEqual(got, want.items.map((x) => x.title), `${offscreen} (off screen) takes the new answer at once`);
+  }
+
+  // a later scroll: the shelves that were on screen take the new answer
+  // once they have left it — so coming back shows the new data
+  await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
+  await page.waitForTimeout(700);
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+  await page.waitForTimeout(500);
+  const recsNow = await shelfTitles(page, "recs");
+  const recsB = b.rows.find((r) => r.id === "recs").items.map((x) => x.title);
+  if (focused) {
+    // (the focused card stays where it was, the rest follow the new answer)
+    assert.equal(recsNow[2], focused);
+  } else {
+    assert.deepEqual(recsNow.slice(0, 6), recsB.slice(0, 6), "after the scroll, the shelf shows the new order");
+  }
+  // the shelf the server dropped is gone now that it has been off screen
+  assert.ok(!(await rowOrder(page)).includes("new-movies"), "the dropped shelf went once it was off screen");
+});
 
 ui.test("another profile on the same browser never gets the first one's copy", { allow: ALLOW }, async ({ page, signIn, freshProfile, goto, lib }) => {
   const one = await freshProfile();

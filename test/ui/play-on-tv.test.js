@@ -6,24 +6,13 @@
 //   - Continue on this phone / computer: the TV is paused, this device plays
 //     the same title from the TV's second;
 //   - a TV that does not answer: "Living room TV didn't answer".
-// (Screenshots for docs/qa/play-on-tv only with PLAYONTV_SHOTS=1: a test run
-// must not rewrite tracked files.)
-const fs = require("fs");
-const path = require("path");
 const assert = require("node:assert/strict");
-const { suite } = require("./helpers");
+const { suite, shot } = require("./helpers");
 const { SimTV } = require("./support/sim-tv");
 
 const ui = suite();
 const PHONE = { width: 390, height: 844 };
 const DESKTOP = { width: 1280, height: 720 };
-const SHOTS = path.join(__dirname, "..", "..", "docs", "qa", "play-on-tv");
-const shot = async (page, name) => {
-  if (process.env.PLAYONTV_SHOTS !== "1") return;
-  fs.mkdirSync(SHOTS, { recursive: true });
-  await page.waitForTimeout(650);
-  await page.screenshot({ path: path.join(SHOTS, `${name}.png`) }).catch(() => {});
-};
 const until = async (what, fn, ms = 10000) => {
   const t0 = Date.now();
   for (;;) {

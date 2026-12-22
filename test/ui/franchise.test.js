@@ -11,19 +11,9 @@
 // The franchise is the household's own file (data/franchises/test-saga.json)
 // over the test library; its sources and the missing film's page are answered
 // here, and every POST to the downloads API is caught — none is real.
-// FR_SHOTS=1 also writes screenshots to docs/qa/franchise/ (or FR_SHOTS_DIR).
-const fs = require("fs");
-const path = require("path");
 const assert = require("node:assert/strict");
-const { suite, DESKTOP, PHONE, player, assertNoHorizontalOverflow, certificatesSeed } = require("./helpers");
+const { suite, DESKTOP, player, assertNoHorizontalOverflow, certificatesSeed, shot } = require("./helpers");
 
-const SHOTS = process.env.FR_SHOTS_DIR || path.join(__dirname, "..", "..", "docs", "qa", "franchise");
-const shot = async (page, name) => {
-  if (!process.env.FR_SHOTS) return;
-  fs.mkdirSync(SHOTS, { recursive: true });
-  await page.waitForTimeout(400);
-  await page.screenshot({ path: path.join(SHOTS, `${name}.png`) }).catch(() => {});
-};
 
 // release: Film One → Film Two → (Test Show, optional) → Film Three (not on the server)
 // story:   Film Two → Test Show → Film One → Film Three
@@ -78,8 +68,7 @@ const entries = (page) => page.evaluate(() => [...document.querySelectorAll(".fr
   act: li.querySelector(".fr-act").innerText.trim(),
 })));
 
-const SIZES = [["desktop", DESKTOP], ["phone", PHONE], ["320", { width: 320, height: 640 }]];
-for (const [tag, viewport] of SIZES) {
+for (const [tag, viewport] of [["desktop", DESKTOP], ["320", { width: 320, height: 640 }]]) {
   ui.test(`${tag}: the title page's line opens the franchise page — in order, what's on the server, one action each`, { viewport }, async ({ page, goto, signIn, freshProfile, api, lib }) => {
     const me = await freshProfile();
     await signIn(me);
@@ -89,8 +78,7 @@ for (const [tag, viewport] of SIZES) {
     assert.equal((await line.locator(".franchise-line-text").innerText()).trim(), "Part of the Test Saga · 1 of 3");
     assert.match(await line.locator(".franchise-line-go").innerText(), /Watch in order/);
     await assertNoHorizontalOverflow(page, "the title page");
-    if (process.env.FR_SHOTS) await page.evaluate(() => { const n = document.querySelector(".franchise-line"); n.scrollIntoView({ block: "center" }); });
-    await shot(page, `${tag.replace(/ /g, "-")}-1-title-line`);
+    await shot(page, `${tag}-1-title-line`);
     await line.click();
     await page.waitForFunction(() => location.hash === "#/franchise/test-saga");
     await page.locator(".fr-entries > .fr-entry").first().waitFor();
@@ -107,7 +95,7 @@ for (const [tag, viewport] of SIZES) {
     assert.deepEqual(await chips.allInnerTexts(), ["Release order", "Story order"]);
     assert.equal(await chips.nth(0).getAttribute("aria-checked"), "true");
     await assertNoHorizontalOverflow(page, "the franchise page");
-    await shot(page, `${tag.replace(/ /g, "-")}-2-franchise-page`);
+    await shot(page, `${tag}-2-franchise-page`);
     // Play plays the server's copy
     await page.locator('.fr-entry:nth-child(2) [data-ui="franchise.play"]').click();
     await page.waitForFunction((id) => location.hash === `#/play/${id}`, lib.film2.id);

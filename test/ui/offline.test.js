@@ -18,20 +18,13 @@
 // These pages have a service worker (it is what plays a saved copy), so they
 // make their own contexts instead of the suite's.
 const path = require("path");
-const fs = require("fs");
 const assert = require("node:assert/strict");
-const { suite, PHONE } = require("./helpers");
+const { suite, PHONE, shot } = require("./helpers");
 
 const ui = suite({
   server: { preload: [path.join(__dirname, "support", "offline-busy.js")], env: { UI_OFFLINE_BUSY: "1" } },
 });
 const SMALL = { width: 375, height: 667 };
-const SHOTS = path.join(__dirname, "..", "..", "docs", "qa", "phone-offline");
-const shot = async (page, name) => {
-  if (!process.env.UI_SHOTS) return;
-  fs.mkdirSync(SHOTS, { recursive: true });
-  await page.screenshot({ path: path.join(SHOTS, `test-${name}.png`) }).catch(() => {});
-};
 
 const seedSignIn = async (page, profile) => {
   await page.addInitScript(({ id }) => {
