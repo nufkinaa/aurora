@@ -29,7 +29,7 @@ jest.mock('react-native-safe-area-context', () => ({
 }));
 jest.mock('../../src/phone/ui/Icon', () => ({__esModule: true, default: () => null}));
 jest.mock('../../src/phone/ui/Pic', () => ({__esModule: true, default: () => null, posterArt: () => [], wideArt: () => []}));
-jest.mock('../../src/phone/ui/Hero', () => ({heroPictures: () => ({}), Name: ({name}: {name: string}) => name}));
+jest.mock('../../src/phone/ui/Hero', () => ({Art: () => null, Name: ({name}: {name: string}) => name}));
 jest.mock('../../src/phone/ui/Face', () => ({__esModule: true, default: () => null}));
 jest.mock('../../src/phone/remote/PlayOnTvSlot', () => ({__esModule: true, default: () => null}));
 jest.mock('../../src/phone/ui/Tap', () => {
