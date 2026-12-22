@@ -238,7 +238,7 @@ export const showProfileGate = (onChosen, { dismissable = false, pick = null } =
     if (find) find.addEventListener("input", () => {
       const q = find.value.trim().toLowerCase();
       const hits = q ? all.filter((p) => (p.name || "").toLowerCase().includes(q)) : rest;
-      page.node.classList.toggle("finding", !!q);
+      page.node.classList.toggle("looking", !!q);
       row.replaceChildren(...(hits.length ? hits.map((p) => face(p)) : [el("p", { class: "door-none" }, `Nobody here is called “${find.value.trim()}”.`)]));
     });
     page.set({
@@ -255,7 +255,7 @@ export const showProfileGate = (onChosen, { dismissable = false, pick = null } =
     early = "";
     page.only();
     say("");
-    page.node.classList.remove("finding");
+    page.node.classList.remove("looking");
     if (state.profiles.length) paint();
     await loadProfiles().catch(() => {});
     if (!chosen && page.open) paint();

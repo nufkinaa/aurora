@@ -49,7 +49,7 @@ const awardList = (list, after = 0, step = 0) => el("ol", { class: "awards" }, l
   el("span", {}, el("b", {}, a.title), el("span", { dir: "auto" }, a.line))))));
 const genreLines = (w) => {
   const all = R.genreShares(w).slice(0, 5);
-  return el("ul", { class: "genres" }, all.map((g, i) => el("li", { style: `--f:${(g.share / all[0].share).toFixed(3)};--d:${500 + i * 140}ms` }, el("span", {}, g.name), el("span", {}, `${Math.round(g.share * 100)}%`), el("i", {}))));
+  return el("ul", { class: "genre-bars" }, all.map((g, i) => el("li", { style: `--f:${(g.share / all[0].share).toFixed(3)};--d:${500 + i * 140}ms` }, el("span", {}, g.name), el("span", {}, `${Math.round(g.share * 100)}%`), el("i", {}))));
 };
 const weekBars = (w) => {
   const max = Math.max(1, ...w.byWeekday);

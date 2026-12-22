@@ -60,7 +60,7 @@ const press = (page, ui) => page.locator(`:is(.screen, .menu, .modal) [data-ui="
 const onlyShow = async (page) => { await page.click('.lobby [aria-label="More"]'); await press(page, "group.screen"); await page.waitForFunction(() => /Screen/.test(document.querySelector(".seats").innerText)); };
 const title = (page) => page.evaluate(() => document.querySelector(".deck-card.top") && document.querySelector(".deck-about h1").textContent);
 const next = (page, was) => page.waitForFunction((t) => !document.querySelector(".deck-card.top") || (document.querySelector(".deck-about h1") || {}).textContent !== t, was);
-const picked = (page, name) => page.waitForFunction((t) => (document.querySelector(".picked") || { innerText: "" }).innerText.includes(t), name);
+const picked = (page, name) => page.waitForFunction((t) => (document.querySelector(".tonight") || { innerText: "" }).innerText.includes(t), name);
 // Every card, as `say(title)` answers it
 const answerAll = async (page, say) => {
   for (let i = 0; i < 80; i++) {

@@ -192,7 +192,7 @@ const room = ({ page, pid, options, first, anew }) => {
   const paintTime = () => {
     const t = G.timeLeft(s, follow.since());
     if (time.textContent !== t) time.textContent = t;
-    time.classList.toggle("soon", !!t && G.secondsLeft(s, follow.since()) <= 20);
+    time.classList.toggle("hurry", !!t && G.secondsLeft(s, follow.since()) <= 20);
   };
   const tick = setInterval(paintTime, 1000);
   untilLeave(() => clearInterval(tick));
@@ -279,7 +279,7 @@ const room = ({ page, pid, options, first, anew }) => {
       ],
       after: tie(r) || seen ? el("p", { class: "hero-note" }, tie(r) ? "It was a tie. The stars decided." : seen) : null,
     };
-    if (shown && !arriving) shown.set(spec); else shown = hero(spec, { cls: `picked${arriving ? " arriving" : ""}` });
+    if (shown && !arriving) shown.set(spec); else shown = hero(spec, { cls: `tonight${arriving ? " arriving" : ""}` });
     if (arriving) {
       const { node } = shown;
       const light = rise();

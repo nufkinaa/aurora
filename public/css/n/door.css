@@ -29,7 +29,7 @@ html.door { overflow: hidden; } html.door #app { opacity: 0; }
 .door-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 26px 18px; margin-top: 44px; }
 .even .door-row { margin-top: 0; gap: 34px 26px; } .even .door-face:not(.big) { width: 136px; } .even .door-face:not(.big) .avatar { width: 116px; height: 116px; border-radius: 38px; font-size: 58px; }
 input[type="search"].door-find { width: min(320px, 100%); margin-top: 30px; text-align: center; } .many .door-row { margin-top: 26px; } .door-none { color: var(--ink-2); padding: 20px 0; }
-.finding .big { display: none; } .finding .door-find { margin-top: 0; }
+.looking .big { display: none; } .looking .door-find { margin-top: 0; }
 .door-note { min-height: 26px; margin-top: 22px; text-align: center; color: var(--ink); }
 
 /* one question */
