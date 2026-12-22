@@ -156,7 +156,7 @@ const s = StyleSheet.create({
   acts: {position: 'absolute', left: space.page, right: space.page, bottom: FOOT, flexDirection: 'row', flexWrap: 'wrap', gap: 10},
   actsBeside: {bottom: FOOT - 16, flexWrap: 'nowrap'},
   // (a row of its own; not a flexBasis, which keeps the old width when the phone is turned)
-  play: {minWidth: '100%'},
+  play: {width: '100%'},
   playBeside: {minWidth: 150},
   foot: {flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 4, paddingHorizontal: space.page, minHeight: 56},
   back: {flexShrink: 1},

@@ -102,7 +102,7 @@ export function Horizon({busy, share = 0}: {busy?: boolean; share?: number}) {
 }
 
 /** The first of three buttons: a line of its own, so that the words of the others fit. */
-export const FIRST = {minWidth: '100%'} as const; // (a flexBasis would keep the old width when the phone is turned)
+export const FIRST = {width: '100%'} as const; // (a flexBasis would keep the old width when the phone is turned)
 
 /** One thing said large, what it is about, the people, and what can be done. */
 export function Said({title, under, busy, children, foot, below}: {title: string; under?: React.ReactNode; busy?: boolean; children?: React.ReactNode; foot?: React.ReactNode; /** under the buttons */ below?: React.ReactNode}) {
