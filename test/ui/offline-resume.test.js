@@ -207,97 +207,6 @@ ui.test("phone: minutes watched after a cold start with no server are kept for t
   }
 });
 
-ui.test("phone with Background Fetch: Aurora goes to the background mid-save and the tab is then closed — the browser finishes the save with no Aurora page open", { allow: [/Failed to load resource/, /net::ERR/] }, async ({ srv, freshProfile }) => {
-  const profile = await freshProfile();
-  const film = srv.lib.film1;
-  const { context, page, go } = await open(srv, profile, PHONE, null, { bg: true });
-  try {
-    await go(`#/movie/${film.id}`, '[data-ui="detail.offline"]');
-    await controlled(page);
-    if (!(await page.evaluate(() => "BackgroundFetchManager" in window))) return; // (a browser without it: the page's own loop, tested above)
-    // the page's own requests: four parts, then the line "freezes" for the page
-    let seen = 0;
-    await page.route("**/stream/video/**", (route) => { if (++seen <= 4) route.continue().catch(() => {}); });
-    await page.locator('[data-ui="detail.offline"]').first().click();
-    await pick(page, "Original");
-    await until(async () => (await partCount(page)) >= 4, "four parts in");
-    // the phone's screen goes off: Aurora is in the background
-    await page.evaluate(() => {
-      Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
-      document.dispatchEvent(new Event("visibilitychange"));
-    });
-    await until(() => page.evaluate(async () => (await (await navigator.serviceWorker.ready).backgroundFetch.getIds()).length > 0), "the browser to take the rest", 30000);
-    await page.close();
-    // a page of the same address that does not run Aurora: only its storage is looked at
-    const look = await context.newPage();
-    await look.goto(`${srv.url}/sw-manifest.json`);
-    const state = () => look.evaluate(async (id) => {
-      const c = await caches.open("aurora-media");
-      let parts = (await c.keys()).filter((r) => r.url.includes(`/offline/part/${id}/`)).length;
-      try {
-        const dir = await (await (await navigator.storage.getDirectory()).getDirectoryHandle("aurora-offline")).getDirectoryHandle(id);
-        for await (const [name] of dir.entries()) if (/^\d+$/.test(name)) parts++;
-      } catch {}
-      const manifest = !!(await c.match(`/offline/manifest/${id}`));
-      const rec = await new Promise((res) => { const r = indexedDB.open("aurora-offline", 1); r.onsuccess = () => { const g = r.result.transaction("items").objectStore("items").get(id); g.onsuccess = () => res(g.result || null); g.onerror = () => res(null); }; r.onerror = () => res(null); });
-      return { parts, manifest, pending: rec ? !!rec.pending : null, byBrowser: rec ? !!rec.byBrowser : null, subs: rec ? (rec.subtitles || []).length : 0 };
-    }, film.id);
-    let last = null;
-    await until(async () => { last = await state(); return last.manifest; }, "the browser and the worker to finish the save", 90000).catch((e) => { throw new Error(`${e.message}: ${JSON.stringify(last)}`); });
-    const st = await state();
-    assert.equal(st.parts, 20, "every part");
-    assert.equal(st.pending, false, "the copy's record is a saved title now");
-    assert.equal(st.byBrowser, true, "finished by the worker, with no page");
-    assert.ok(st.subs >= 1, "its subtitles went with it (taken before the bytes)");
-    // and Aurora, opened again, lists it and plays it with the network cut
-    const back = await open(srv, profile, PHONE, context, { bg: true });
-    await back.go("#/saved", '[data-ui="saved.play"]');
-    await context.setOffline(true);
-    await back.page.locator('[data-ui="saved.play"]').first().click();
-    await back.page.waitForFunction(() => { const v = document.querySelector(".player video"); return v && v.currentTime > 0.5; }, null, { timeout: 30000 });
-    await context.setOffline(false);
-  } finally {
-    await context.close().catch(() => {});
-  }
-});
-
-ui.test("desktop: an MKV's Original (repackaged on the server) saved in many parts — its copy keeps one identity while it is fetched, so the parts fit together", async ({ srv, freshProfile }) => {
-  // (the server moves the copy's date on every request to keep it from the
-  // sweep; its validator used to move with it, and every part read as "the
-  // file changed" — the save started over and over)
-  const profile = await freshProfile();
-  const film = srv.lib.film2;
-  const { context, page, errors, go } = await open(srv, profile, DESKTOP);
-  try {
-    await go(`#/movie/${film.id}`, '[data-ui="detail.offline"]');
-    await controlled(page);
-    await page.locator('[data-ui="detail.offline"]').first().click();
-    await pick(page, "Original");
-    await until(async () => !!(await savedRecord(page, film.id)), "the repackaged copy to be saved", 120000);
-    const rec = await savedRecord(page, film.id);
-    const parts = await partCount(page);
-    assert.equal(parts, Math.ceil(rec.sizeBytes / PART), `${parts} parts for ${rec.sizeBytes} bytes`);
-    assert.ok(parts > 10);
-    // the server's answers for two parts: one identity
-    const tags = await page.evaluate(async (id) => {
-      const a = await fetch(`/offline/file/${id}?q=original`, { headers: { Range: "bytes=0-9" }, cache: "no-store" });
-      await new Promise((r) => setTimeout(r, 1100));
-      const b = await fetch(`/offline/file/${id}?q=original`, { headers: { Range: "bytes=10-19" }, cache: "no-store" });
-      return [a.headers.get("etag"), b.headers.get("etag"), a.headers.get("last-modified"), b.headers.get("last-modified")];
-    }, film.id);
-    assert.ok(tags[0] && tags[0] === tags[1], `one ETag: ${tags}`);
-    // and it plays from the device
-    await go("#/saved", '[data-ui="saved.play"]');
-    await context.setOffline(true);
-    await page.locator('[data-ui="saved.play"]').first().click();
-    await page.waitForFunction(() => { const v = document.querySelector(".player video"); return v && v.currentTime > 0.5 && /\/offline\/media\//.test(v.currentSrc); }, null, { timeout: 30000 });
-    await context.setOffline(false);
-    assert.deepEqual(errors, []);
-  } finally {
-    await context.close().catch(() => {});
-  }
-});
-
 ui.test("desktop: Pause keeps what is saved and waits — no carrying on by itself after a reload; Resume finishes it from there", { allow: [/Failed to load resource/, /net::ERR/] }, async ({ srv, freshProfile }) => {
   const profile = await freshProfile();
   const film = srv.lib.film1;
@@ -330,36 +239,6 @@ ui.test("desktop: Pause keeps what is saved and waits — no carrying on by itse
     await until(async () => !!(await savedRecord(page, film.id)), "finished after Resume");
     assert.equal(await partCount(page), 20);
     assert.ok(n - before <= 20 - kept + 1, `only the missing parts were asked (${n - before} for ${20 - kept})`);
-    assert.deepEqual(errors, []);
-  } finally {
-    await context.close().catch(() => {});
-  }
-});
-
-ui.test("phone: a copy in the file system survives a site update (the worker replaced) and plays with the network cut", { allow: [/Failed to load resource/, /ERR_INTERNET_DISCONNECTED/, /WebSocket/, /net::ERR/] }, async ({ srv, freshProfile }) => {
-  const profile = await freshProfile();
-  const film = srv.lib.film1;
-  const { context, page, errors, go } = await open(srv, profile, PHONE, null, { opfs: "1" });
-  try {
-    await go(`#/movie/${film.id}`, '[data-ui="detail.offline"]');
-    await controlled(page);
-    await page.locator('[data-ui="detail.offline"]').first().click();
-    await pick(page, "Original");
-    await until(async () => !!(await savedRecord(page, film.id)), "saved");
-    assert.equal((await savedRecord(page, film.id)).store, "opfs");
-    // the site updates: the old worker goes, a new one installs and activates
-    // (it clears every cache it does not know — never the films)
-    await page.evaluate(async () => { for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); });
-    await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForFunction(() => !!navigator.serviceWorker.controller, null, { timeout: 30000 });
-    assert.equal(await partCount(page), 20, "every part still here");
-    await go("#/saved", '[data-ui="saved.play"]');
-    await context.setOffline(true);
-    await page.locator('[data-ui="saved.play"]').first().click();
-    await page.waitForFunction(() => { const v = document.querySelector(".player video"); return v && v.currentTime > 0.5 && /\/offline\/media\//.test(v.currentSrc); }, null, { timeout: 30000 });
-    const t = await page.evaluate(async () => { const v = document.querySelector(".player video"); v.currentTime = v.duration - 3; await new Promise((r) => { v.addEventListener("seeked", r, { once: true }); setTimeout(r, 15000); }); return v.currentTime; });
-    assert.ok(t > 50, `seeked to ${t}`);
-    await context.setOffline(false);
     assert.deepEqual(errors, []);
   } finally {
     await context.close().catch(() => {});

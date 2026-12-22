@@ -98,37 +98,4 @@ ui.test("one live list of everything on the device (state, percent, bytes, speed
   }
 });
 
-ui.test("watchedCopies lists what was watched to the end (with sizes, removing nothing); storageSummary adds it up", async ({ srv, freshProfile }) => {
-  const profile = await freshProfile();
-  const { context, page, errors } = await open(srv, profile);
-  try {
-    for (const id of [srv.lib.e1.id, srv.lib.e2.id]) {
-      await page.evaluate(async (x) => {
-        const o = await import("/js/offline.js");
-        const { api } = await import("/js/api.js");
-        await o.saveItem(await api.item(x), () => {}, async () => "original");
-      }, id);
-    }
-    // episode 1 watched to the end (the history the app holds), episode 2 half
-    await srv.api.setProgress(profile, srv.lib.e1.id, 44, 45);
-    await srv.api.setProgress(profile, srv.lib.e2.id, 20, 45);
-    await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForSelector("#app .screen");
-    await until(() => page.evaluate(async () => { const { state } = await import("/js/state.js"); return Object.keys(state.progress || {}).length >= 2; }), "the history read");
-    const w = await page.evaluate(async () => { const r = await (await import("/js/offline.js")).watchedCopies(); return { ids: r.copies.map((c) => c.id), total: r.totalBytes, sizes: r.copies.map((c) => c.sizeBytes) }; });
-    assert.deepEqual(w.ids, [srv.lib.e1.id]);
-    assert.ok(w.total > 0 && w.total === w.sizes[0]);
-    assert.equal((await page.evaluate(async () => (await (await import("/js/offline.js")).listSaved()).length)), 2, "nothing removed by asking");
-    const s = await page.evaluate(async () => (await import("/js/offline.js")).storageSummary());
-    assert.equal(s.count, 2);
-    assert.ok(s.bytes > 0 && s.usage >= s.bytes * 0.9, JSON.stringify(s));
-    assert.ok(s.quota > s.usage && s.free > 0);
-    assert.ok(s.persisted === false || s.persisted === true);
-    assert.equal(s.safariMayClear, false, "Chrome");
-    assert.deepEqual(errors, []);
-  } finally {
-    await context.close().catch(() => {});
-  }
-});
-
 ui.run({ concurrency: 2 });

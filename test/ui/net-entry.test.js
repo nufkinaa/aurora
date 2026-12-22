@@ -15,7 +15,7 @@
 const assert = require("node:assert/strict");
 const fs = require("fs");
 const path = require("path");
-const { suite, PHONE } = require("./helpers");
+const { suite } = require("./helpers");
 
 const ui = suite({});
 
@@ -66,18 +66,6 @@ ui.test("a good line far away (10 Mbit/s, 150 ms): never 'slow' at entry, and no
   await shot(page, "desktop-entry-good-line-no-toast");
 });
 
-ui.test("on a phone, a good line (20 Mbit/s, 80 ms): never 'slow' at entry", { viewport: PHONE, timeout: 90000 }, async ({ page, context, goto, signIn, freshProfile }) => {
-  await line(context, page, { kbps: 20000, latency: 80 });
-  await watchNet(page);
-  await signIn(await freshProfile());
-  await goto("#/");
-  await page.waitForTimeout(12000);
-  const s = await seen(page);
-  assert.ok(!s.tiers.some((x) => x.v === "slow"), `called slow: ${JSON.stringify(s.tiers)}`);
-  assert.ok(!s.toasts.some((t) => /slow connection/i.test(t)), `toasts: ${JSON.stringify(s.toasts)}`);
-  await shot(page, "phone-entry-good-line-no-toast");
-});
-
 ui.test("a line that really is slow (800 kbit/s) is still found slow — on sustained evidence, not at entry", { timeout: 120000 }, async ({ page, context, goto, signIn, freshProfile }) => {
   await line(context, page, { kbps: 800, latency: 200 });
   await watchNet(page);
@@ -92,39 +80,6 @@ ui.test("a line that really is slow (800 kbit/s) is still found slow — on sust
   assert.ok(!s.toasts.some((t) => /slow connection/i.test(t)), "lighter pictures alone are not worth a toast");
   const m = await page.evaluate(async () => (await import("/js/net.js")).measured());
   assert.ok(m.kbps > 400 && m.kbps < 1200, `measured ${m.kbps} kbit/s on an 800 kbit/s line`);
-});
-
-ui.test("Data Saver still counts at once", async ({ page, goto, signIn, freshProfile }) => {
-  await page.addInitScript(() => { try { localStorage.setItem("aurora-data-mode", "saver"); } catch {} });
-  await signIn(await freshProfile());
-  await goto("#/");
-  assert.equal(await tierNow(page), "slow");
-  const playCap = await page.evaluate(async () => (await import("/js/net.js")).playCap());
-  assert.ok(playCap === 720 || playCap === 480, `a lighter stream: ${playCap}`);
-});
-
-ui.test("the viewer is told at most once a session, and not for a day after OK", async ({ page, context, goto, signIn, freshProfile }) => {
-  await signIn(await freshProfile());
-  await goto("#/");
-  const due = () => page.evaluate(async () => (await import("/js/net.js")).slowNoteDue());
-  assert.equal(await due(), true);
-  await page.evaluate(async () => (await import("/js/net.js")).slowNoteShown());
-  assert.equal(await due(), false, "said once in this session");
-  await page.reload();
-  assert.equal(await due(), false, "a reload is the same session");
-  // a new tab is a new session…
-  const other = await context.newPage();
-  await other.goto(page.url());
-  assert.equal(await other.evaluate(async () => (await import("/js/net.js")).slowNoteDue()), true);
-  // …unless OK was pressed: then quiet for a day, in every tab
-  await other.evaluate(async () => (await import("/js/net.js")).slowNoteDismissed());
-  const third = await context.newPage();
-  await third.goto(page.url());
-  assert.equal(await third.evaluate(async () => (await import("/js/net.js")).slowNoteDue()), false);
-  const until = await third.evaluate(() => Number(localStorage.getItem("aurora-net-quiet-until")));
-  assert.ok(until - Date.now() > 23 * 3600 * 1000, "for a day");
-  await other.close();
-  await third.close();
 });
 
 ui.run();

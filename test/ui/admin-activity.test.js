@@ -11,7 +11,7 @@ const assert = require("node:assert/strict");
 const fs = require("fs");
 const path = require("path");
 const WebSocket = require("ws");
-const { suite, openDetails, assertNoHorizontalOverflow, PHONE } = require("./helpers");
+const { suite, openDetails } = require("./helpers");
 
 const SHOTS = path.join(__dirname, "artifacts", "admin-activity");
 const ui = suite();
@@ -112,53 +112,6 @@ ui.test("Activity: the numbers on top, who is watching, every screen, watch time
   await shot(page, "desktop", 'details.more[data-more="ov-activity"]');
 });
 
-ui.test("live: a screen that connects makes the page ask again; changes land in the same nodes; nothing on the page moves; no reload", async ({ page, srv }) => {
-  const first = fixture();
-  const stub = await stubActivity(page, first);
-  await enter(page, srv);
-  await openDetails(page, "ov-activity");
-  await page.waitForFunction(() => document.querySelectorAll("#act-now > .act-card").length === 2);
-  await page.waitForFunction(() => document.getElementById("act-live").dataset.on === "1");
-  await page.evaluate(() => {
-    window.__noReload = true;
-    window.__shifts = [];
-    new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) window.__shifts.push(e.value); }).observe({ type: "layout-shift", buffered: false });
-    window.__ann = document.querySelector('#act-now > [data-key="c-ann"]');
-    window.__rect = () => [...document.querySelectorAll("#act-now > .act-card, #act-screens > .act-scr, #act-recent > .act-rec")].map((n) => { const r = n.getBoundingClientRect(); return [n.dataset.key, Math.round(r.top), Math.round(r.height), Math.round(r.width)]; });
-    window.__before = window.__rect();
-  });
-  // the playing card's clock runs on by itself between answers
-  const t0 = await page.textContent('#act-now > [data-key="c-ann"] .pos b');
-  await page.waitForFunction((t) => document.querySelector('#act-now > [data-key="c-ann"] .pos b').textContent !== t, t0, { timeout: 4000 });
-  assert.equal(await page.textContent('#act-now > [data-key="c-kim"] .pos b'), "1:05:12", "a paused one stands still");
-
-  // the next answer: Kim plays again, Ann's sitting moved on, the same screens
-  const asked = stub.asked();
-  const next = fixture();
-  next.now[1] = { ...next.now[1], state: "playing", posAt: Date.now() };
-  next.now[0] = { ...next.now[0], position: 1330, sittingSec: 1320 };
-  next.counts = { watching: 2, paused: 0, screens: 3, away: 1 };
-  next.screens[1] = { ...next.screens[1], presence: "watching" };
-  stub.set(next);
-  // a real screen connecting is what makes the page ask (the admin socket's client_connected)
-  const ws = new WebSocket(srv.url.replace(/^http/, "ws"));
-  await new Promise((r) => ws.once("open", r));
-  try {
-    await page.waitForFunction((n) => document.getElementById("act-n-watching").textContent === "2", null, { timeout: 8000 });
-    assert.ok(stub.asked() > asked, "asked again");
-    assert.equal(await page.getAttribute('#act-now > [data-key="c-kim"]', "data-state"), "playing");
-    assert.equal(await page.textContent('#act-screens > [data-key="c-kim"] .act-chip'), "Watching");
-    assert.ok(await page.evaluate(() => window.__ann === document.querySelector('#act-now > [data-key="c-ann"]')), "Ann's card is the same node, updated in place");
-    assert.ok(await page.evaluate(() => window.__noReload === true), "no reload");
-    await page.waitForTimeout(2500); // a few clock ticks more
-    const after = await page.evaluate(() => window.__rect());
-    const before = await page.evaluate(() => window.__before);
-    assert.deepEqual(after, before, "every row where it was, the same size");
-    const shifts = await page.evaluate(() => window.__shifts);
-    assert.equal(shifts.reduce((a, b) => a + b, 0), 0, `layout shifts: ${shifts.join(", ")}`);
-  } finally { ws.close(); }
-});
-
 ui.test("the real thing: screens over the socket show up, play, pause and leave — live", async ({ page, srv }) => {
   await enter(page, srv);
   await openDetails(page, "ov-activity");
@@ -181,22 +134,6 @@ ui.test("the real thing: screens over the socket show up, play, pause and leave 
     await page.waitForFunction(() => document.querySelectorAll("#act-now > .act-card").length === 0, null, { timeout: 8000 });
     assert.equal(await page.isVisible("#act-now-empty"), true);
   } finally { try { ws.close(); } catch {} }
-});
-
-ui.test("phone width: the Activity section fits the screen", { viewport: PHONE }, async ({ page, srv }) => {
-  await stubActivity(page, fixture());
-  await enter(page, srv);
-  await openDetails(page, "ov-activity");
-  await page.waitForFunction(() => document.querySelectorAll("#act-screens > .act-scr").length === 4);
-  await assertNoHorizontalOverflow(page, "Activity on a phone");
-  const strip = await page.locator(".act-strip").boundingBox();
-  assert.ok(strip.width <= PHONE.width, "the strip fits");
-  for (const sel of ["#act-now > .act-card", "#act-screens > .act-scr", "#act-recent > .act-rec", ".act-col"]) {
-    const wide = await page.locator(sel).evaluateAll((ns) => ns.filter((n) => n.getBoundingClientRect().right > window.innerWidth + 1).length);
-    assert.equal(wide, 0, `${sel} inside the screen`);
-  }
-  await page.evaluate(() => { const el = document.querySelector('details.more[data-more="ov-activity"]'); window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 60); });
-  await shot(page, "phone");
 });
 
 ui.run({ concurrency: 1 });

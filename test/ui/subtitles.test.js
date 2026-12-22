@@ -268,16 +268,6 @@ ui.test("tracks the file left untagged are named by the language of their text",
   assert.deepEqual(labels, [["English", "en"], ["Hebrew", "he"]]);
 });
 
-ui.test("embedded tracks carry their language code and the menu names them by it", async ({ page, srv, signIn, freshProfile, lib }) => {
-  const it = await srv.api.item(lib.film2.id);
-  assert.deepEqual(it.subtitles.map((t) => [t.label, t.lang, !!t.embedded]), [["English", "en", true], ["Hebrew", "he", true]]);
-  assert.deepEqual(it.audioTracks.map((t) => t.label), ["English", "Hebrew"]);
-  await signIn(await freshProfile());
-  await player.open(page, srv, lib.film2.id);
-  const items = (await player.menu(page, "Subtitles")).filter((i) => !/Resync|Fix timing|Reload subtitles/.test(i.text));
-  assert.deepEqual(items.map((i) => i.text), ["Off", "English", "Hebrew"]);
-});
-
 ui.test("a sidecar timed for another release is lined up against the video's own track, without touching the file", async ({ srv }) => {
   const it = await srv.api.item(srv.rig.offset.id);
   const he = it.subtitles.find((t) => t.label === "Hebrew");

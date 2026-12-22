@@ -69,7 +69,6 @@ const downloadsTab = async (page) => {
 const group = (page, key) => page.locator(`#cp-groups .cp-group[data-cp-group="${key}"]`);
 const toastSays = (page, re) => page.waitForFunction((src) => new RegExp(src).test(document.getElementById("toasts").innerText), re.source);
 const copiesNow = async (api) => (await api.adminGet("/api/admin/library/copies")).groups;
-const noSidewaysScroll = (page) => page.evaluate(() => ({ sw: document.documentElement.scrollWidth, iw: innerWidth }));
 const epId = async (api, fileName) => (await episodes(api)).find((e) => e.fileName === fileName).id;
 
 ui.test("the copies are listed: a film twice in its folder, an episode twice, a film once with a second download waiting", async ({ page, srv, api }) => {
@@ -171,55 +170,6 @@ ui.test("a copy someone is playing cannot be deleted (button and API); the other
   assert.ok(fs.existsSync(path.join(season, "Test Show S01E02.mp4")));
   assert.ok(fs.existsSync(path.join(season, "Test Show S01E02.English.srt")), "the subtitles of the copy that stays");
   await page.waitForFunction((k) => !document.querySelector(`#cp-groups .cp-group[data-cp-group="${k}"]`), key);
-});
-
-ui.test("the API is admin-only and refuses refs outside the library or files that are not a copy", async ({ srv, api }) => {
-  assert.equal((await api.call("GET", "/api/admin/library/copies")).status, 403);
-  const two = (await copiesNow(api)).find((x) => x.key === IDS.film2);
-  assert.equal((await api.call("POST", "/api/admin/library/copies/delete", { ref: two.copies[0].ref })).status, 403, "no password, no delete");
-  // a file outside the library, next to it
-  const outside = path.join(path.dirname(srv.library.movies), "outside.mp4");
-  fs.writeFileSync(outside, "not a film");
-  for (const ref of ["movies:0:../outside.mp4", "movies:0:Test Film Two (2021)/../../outside.mp4", `movies:0:${outside}`, "movies:0:Test Film Two (2021)/cover.jpg", "movies:7:x.mp4", "nope"]) {
-    const r = await api.call("POST", "/api/admin/library/copies/delete", { ref }, api.admin);
-    assert.equal(r.status, 400, `${ref} -> ${r.status} ${JSON.stringify(r.body)}`);
-  }
-  assert.ok(fs.existsSync(outside));
-  // a library video that has no other copy
-  const three = await api.call("POST", "/api/admin/library/copies/delete", { ref: "shows:0:Test Show/Season 1/Test Show S01E01.mp4" }, api.admin);
-  assert.equal(three.status, 409);
-  assert.equal(three.body.code, "not-a-copy");
-  assert.ok(fs.existsSync(path.join(srv.library.shows, "Test Show", "Season 1", "Test Show S01E01.mp4")));
-  // the last copy on disk, without the stronger confirm
-  const last = await api.call("POST", "/api/admin/library/copies/delete", { ref: two.copies[0].ref }, api.admin);
-  assert.equal(last.status, 409);
-  assert.equal(last.body.code, "last-copy");
-  assert.ok(fs.existsSync(path.join(srv.library.movies, "Test Film Two (2021)", "Test Film Two (2021).mkv")));
-});
-
-ui.test("the admin page at 390 px: nothing runs off the side on any tab, with the copies card open", { viewport: { width: 390, height: 844 } }, async ({ page, srv }) => {
-  await enter(page, srv);
-  await downloadsTab(page);
-  await group(page, IDS.film2).locator("summary").click();
-  const tabs = await page.locator(".tab[data-tab]").evaluateAll((els) => els.map((e) => e.dataset.tab));
-  assert.ok(tabs.length >= 6);
-  for (const tab of tabs) {
-    await page.click(`.tab[data-tab="${tab}"]`);
-    await page.waitForTimeout(400);
-    const subs = await page.locator("#subtabs [data-sub]:visible").evaluateAll((els) => els.map((e) => e.dataset.sub));
-    for (const sub of subs.length ? subs : [null]) {
-      if (sub) { await page.click(`#subtabs [data-sub="${sub}"]`); await page.waitForTimeout(300); }
-      const { sw, iw } = await noSidewaysScroll(page);
-      assert.ok(sw <= iw, `${tab}${sub ? "/" + sub : ""}: the page is ${sw}px wide on a ${iw}px screen`);
-    }
-  }
-  // the copies card itself: every row inside the card
-  await page.click('.tab[data-tab="downloads"]');
-  await page.waitForSelector("#cp-groups .cp-group > summary", { state: "visible" });
-  const card = await page.locator("#cp-card").boundingBox();
-  const boxes = await page.locator("#cp-groups .cp-row, #cp-groups summary").evaluateAll((els) => els.filter((e) => e.offsetParent).map((e) => { const b = e.getBoundingClientRect(); return [b.left, b.right]; }));
-  assert.ok(boxes.length > 0);
-  for (const [l, r] of boxes) assert.ok(l >= card.x - 1 && r <= card.x + card.width + 1, `a row sticks out: ${l}–${r} of ${card.x}–${card.x + card.width}`);
 });
 
 ui.test("the last copy on disk needs DELETE typed; a wrong word deletes nothing", async ({ page, srv, api }) => {

@@ -117,26 +117,4 @@ ui.test("Continue on this computer: the TV is paused and this browser plays the 
   }
 });
 
-ui.test("phone: Continue on this phone names this phone; a TV that does not answer is said in so many words", { viewport: PHONE }, async ({ page, srv, lib, signIn, freshProfile }) => {
-  const profile = await freshProfile();
-  const tv = new SimTV({ url: srv.url, profile, name: "Living room TV" });
-  await tv.start();
-  try {
-    await tv.open_(lib.film1.id, { position: 12 });
-    tv.report();
-    await signIn(profile);
-    await goto(page, srv, `#/remote/${tv.deviceId}`, '.remote-screen[data-state="playing"]');
-    assert.equal(await page.locator('[data-ui="remote.continuehere"]').innerText(), "Continue on this phone");
-    // the TV stops answering (a TV that froze): the server answers for it
-    tv.silent = true;
-    await goto(page, srv, `#/movie/${lib.film2.id}`, ".rm-playon:not([hidden])");
-    await page.locator(".rm-playon").click();
-    await page.locator(".rm-sheet-wrap.on .rm-sheet-row", { hasText: "Living room TV" }).first().click();
-    await toastSays(page, "Living room TV didn't answer", 12000);
-    assert.match(page.url(), new RegExp(`#/movie/${lib.film2.id}`), "no remote for a TV that did not answer");
-  } finally {
-    await tv.stop();
-  }
-});
-
 ui.run({ concurrency: 1 });

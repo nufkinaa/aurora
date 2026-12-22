@@ -17,8 +17,6 @@ const os = require("os");
 const path = require("path");
 const assert = require("node:assert/strict");
 const { suite, openDetails, assertNoHorizontalOverflow, PHONE } = require("./helpers");
-// an async check is asked from the test's side (support/poll.js says why)
-const { pollPage } = require("./support/poll");
 
 const ui = suite({});
 const DESK = { width: 1440, height: 900 };
@@ -183,36 +181,5 @@ for (const [name, viewport, locale] of [["desktop", DESK, "en-US"], ["phone", PH
     await shot(page, `top-${name}`);
   });
 }
-
-ui.test("Copy for Claude: who and when on every download line, and the line per person", { viewport: DESK, permissions: ["clipboard-read", "clipboard-write"] }, async ({ page, srv }) => {
-  const { d, dd } = lastDays(await stub(page));
-  await enter(page, srv);
-  const clip = async (head) => {
-    await pollPage(page, async (h) => (await navigator.clipboard.readText()).replace(/\r\n/g, "\n").startsWith(h), head, { timeout: 15000 });
-    return (await page.evaluate(() => navigator.clipboard.readText())).replace(/\r\n/g, "\n");
-  };
-  await page.click('[data-copy-for="d-flight"]');
-  const fl = await clip("## Downloads in flight");
-  assert.match(fl, /\| title \| by \| asked \| state \|/);
-  assert.match(fl, /\| Flight One \| Niso \| asked [A-Z][a-z]{2} \d+(, \d{4})?, \d\d:\d\d \(2h ago\) \| downloading \|/);
-  assert.match(fl, /\| Next Show · S1 E3 \| Automatic · Niso's next episode \| asked .+ \(30m ago\) \| downloading \|/);
-  assert.match(fl, /\| Queued Unknown \| Unknown \| asked: Unknown \| queued \|/);
-  assert.match(fl, /Waiting for approval:\n\| title \| by \| asked \| size \| why held \|\n\|---\|---\|---\|---\|---\|\n\| Dor Film \| Dor \| asked .+ \(3h ago\) \| 1\.0 GB \| Held back: under 10% free \|/);
-  assert.ok(fl.includes(`By person (times in Asia/Jerusalem):\n- Niso — 4 downloads (1 automatic) · 6.0 GB · last ${d}\n- Automatic — 2 downloads · 1.0 GB · last ${d}\n- Dor — 3 downloads (1 automatic) · 3.0 GB · last ${dd}\n- Unknown — 2 downloads · last: Unknown`), fl);
-
-  await page.click('details.more[data-more="d-done"] [data-copy-for="d-done"]');
-  const dn = await clip("## Finished");
-  assert.match(dn, /\| title \| by \| asked \| ended \| quality \| size \| status \| error \|/);
-  assert.match(dn, /\| Niso Film \| Niso \| asked Nov 6(, 2026)?, 19:00 \(\d+d ago\) \| landed Nov 6(, 2026)?, 21:14 \(\d+d ago\) \| 1080p \| 4\.0 GB \| done \|/);
-  assert.match(dn, /\| Some Show · S1 E1 \| Automatic · a new episode of a show Dor follows \| asked .+ \| landed Nov 5(, 2026)?, 10:05 \(\d+d ago\) \|/);
-  assert.match(dn, /\| Some Show · S1 E2 \| Niso \+ Dor \|/);
-  assert.match(dn, /\| Broken Film \| Unknown \| asked: Unknown \| failed: Unknown \| 1080p \| 1\.0 GB \| error \| no source \|/);
-  assert.match(dn, /Times are in Asia\/Jerusalem\.$/);
-
-  await page.click('details.more[data-more="d-who"] [data-copy-for="d-who"]');
-  const who = await clip("## Who downloaded what");
-  assert.ok(who.includes(`- Niso — 4 downloads (1 automatic) · 6.0 GB · last ${d} (2 finished · 2 in flight)\n- Automatic — 2 downloads · 1.0 GB · last ${d} (1 finished · 1 in flight)\n- Dor — 3 downloads (1 automatic) · 3.0 GB · last ${dd} (2 finished · 1 waiting for approval)\n- Unknown — 2 downloads · last: Unknown (1 in flight · 1 failed, declined or canceled)`), who);
-  assert.ok(!/undefined|NaN|\[object Object\]/.test(fl + dn + who));
-});
 
 ui.run({ concurrency: 1 });

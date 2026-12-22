@@ -1,0 +1,27 @@
+# Node, ffmpeg and the packages: what both test workflows need after a checkout.
+name: Set up
+description: Node 22, ffmpeg 6.0 and npm ci
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v6
+      with:
+        node-version: 22
+        cache: npm
+    # The static build of the version the servers run, kept in the Actions cache.
+    - uses: actions/cache@v5
+      with:
+        path: ~/ffmpeg
+        key: ffmpeg-static-b6.0-linux-x64-v1
+    - shell: bash
+      run: |
+        mkdir -p ~/ffmpeg/bin
+        for t in ffmpeg ffprobe; do
+          [ -x ~/ffmpeg/bin/$t ] && continue
+          curl -fsSL --retry 5 --max-time 180 "https://github.com/eugeneware/ffmpeg-static/releases/download/b6.0/$t-linux-x64.gz" | gunzip > ~/ffmpeg/bin/$t
+          chmod +x ~/ffmpeg/bin/$t
+        done
+        echo "$HOME/ffmpeg/bin" >> "$GITHUB_PATH"
+        ~/ffmpeg/bin/ffmpeg -version | head -1
+    - shell: bash
+      run: npm ci --no-audit --no-fund

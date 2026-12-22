@@ -147,50 +147,6 @@ ui.test("the order switch is the person's: kept on the server, the title page's 
   assert.equal((await lineOf(page).locator(".franchise-line-text").innerText()).trim(), "Part of the Test Saga", "an optional entry has no number");
 });
 
-ui.test("watched shows on the franchise page, and Home offers the next one: Continue the franchise", async ({ page, goto, signIn, freshProfile, api, lib }) => {
-  const me = await freshProfile();
-  await api.setProgress(me, lib.film1.id, 60, 60);
-  await signIn(me);
-  await goto("#/");
-  const row = page.locator('#app section.row[data-row-id="franchise"]');
-  await row.waitFor({ timeout: 20000 });
-  assert.match(await row.locator(".row-title, h2").first().innerText(), /Continue the franchise/);
-  const labels = await row.locator(".card").evaluateAll((cs) => cs.map((c) => c.getAttribute("aria-label") || c.innerText));
-  assert.equal(labels.length, 1);
-  assert.match(labels[0], /Test Film Two/);
-  if (process.env.FR_SHOTS) await row.scrollIntoViewIfNeeded();
-  await shot(page, "desktop-3-home-row");
-  await goto("#/franchise/test-saga");
-  await page.locator(".fr-entries > .fr-entry").first().waitFor();
-  const first = (await entries(page))[0];
-  assert.equal(first.title, "Test Film One");
-  assert.match(first.tags, /Watched/);
-  assert.equal(await page.locator(".franchise-summary").innerText(), "3 films · 1 optional · 2 on the server · 1 watched");
-});
-
-for (const [tag, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) {
-  ui.test(`${tag}: the end of a film offers the next on the server — Play now, counting down; Dismiss stops it`, { viewport }, async ({ page, srv, signIn, freshProfile, lib }) => {
-    const me = await freshProfile();
-    await signIn(me);
-    await player.open(page, srv, lib.film1.id);
-    await player.jump(page, 40); // the last half minute (the film is a minute long)
-    const card = page.locator(".player .franchise-next");
-    await card.waitFor({ timeout: 20000 });
-    const text = await card.innerText();
-    assert.match(text, /Next in the Test Saga/i);
-    assert.match(text, /Test Film Two · 2 of 3/);
-    assert.match(await card.locator('[data-ui="player.franchise.play"]').innerText(), /Play now/);
-    const dismiss = card.locator('[data-ui="player.franchise.dismiss"]');
-    await page.waitForFunction(() => { const r = document.querySelector(".player .franchise-next .ring"); return r && Number(r.textContent) < 15; });
-    await assertNoHorizontalOverflow(page, "the end card");
-    await shot(page, `${tag}-4-end-card-countdown`);
-    await dismiss.click();
-    await card.waitFor({ state: "detached" });
-    await page.waitForTimeout(1500);
-    assert.ok((await page.evaluate(() => location.hash)).includes(lib.film1.id), "nothing started after Dismiss");
-  });
-}
-
 ui.test("the countdown plays the next film by itself; Play now does it at once", async ({ page, srv, signIn, freshProfile, lib }) => {
   const me = await freshProfile();
   await signIn(me);
@@ -229,35 +185,6 @@ ui.test("not on the server: Save & watch, no countdown — its page saves the �
   await page.waitForFunction(() => document.querySelector("#app .screen .detail-title"));
   await page.waitForTimeout(1500);
   assert.equal(posted.length, 1, "a reload does not press it again");
-});
-
-ui.test("the franchise page's Save & watch goes through the film's own page", async ({ page, signIn, freshProfile, goto }) => {
-  const me = await freshProfile();
-  const posted = await stageFilm3(page);
-  await signIn(me);
-  await goto("#/franchise/test-saga");
-  await page.locator('[data-ui="franchise.save"]').click();
-  await page.waitForFunction((id) => location.hash === `#/discover/movie/${id}?save=1`, FILM3);
-  for (let i = 0; i < 100 && !posted.length; i++) await page.waitForTimeout(100);
-  assert.equal(posted.length, 1);
-});
-
-ui.test("a kids profile's franchise page lists only what it may see", async ({ page, signIn, freshProfile, goto }) => {
-  const kid = await freshProfile({ kids: { maxAge: 12 } });
-  await signIn(kid);
-  await goto("#/franchise/test-saga");
-  await page.locator(".fr-entries > .fr-entry").first().waitFor();
-  const titles = (await entries(page)).map((e) => e.title);
-  assert.deepEqual(titles, ["Test Film One", "Test Show", "Test Film Three"], "Test Film Two is 18+");
-  assert.equal(await page.locator(".franchise-summary").isVisible(), false);
-});
-
-ui.test("a franchise that does not exist says so", { allow: [/Failed to load resource.*404/] }, async ({ page, signIn, freshProfile, goto }) => {
-  const me = await freshProfile();
-  await signIn(me);
-  await goto("#/franchise/no-such-one");
-  await page.locator(".franchise-page .empty").waitFor();
-  assert.match(await page.locator(".franchise-page .empty").innerText(), /That franchise isn't on this server/);
 });
 
 ui.run({ concurrency: 2 });

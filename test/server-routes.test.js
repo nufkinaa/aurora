@@ -1,7 +1,7 @@
 // Four routes on one real (private) server: the Calendar, Home's remark, the
-// Clipwave Media Server API and a device's capability report. What they have
-// in common is the wall in front of them and the made library; the rules
-// themselves are in calendar.test.js, remarks.test.js and playpath.test.js.
+// Clipwave Media Server API and a device's capability report; then the limits
+// on requests. What they have in common is the wall in front of them and the
+// made library; the rules themselves are in calendar.test.js, remarks.test.js and playpath.test.js.
 // The library is made with ffmpeg: without it this is skipped.
 "use strict";
 const { test, before, after } = require("node:test");
@@ -526,4 +526,48 @@ test("POST /api/caps → an id; /api/item?caps= carries how the title plays on t
 
   // the server said so in its log, once
   assert.ok(srv.log().some((l) => /\[play\] .*→ direct \(ac3\)/.test(l)), "a [play] line in the log");
+});
+
+// ---------- what the server refuses ----------
+test("request bodies: too large is 413, not JSON is 400 — as JSON, without a stack in the log", { skip }, async () => {
+  const big = await fetch(`${srv.url}/api/usage`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ x: "y".repeat(200 * 1024) }) });
+  assert.equal(big.status, 413);
+  assert.deepEqual(await big.json(), { error: "request body too large" });
+  const auth = await fetch(`${srv.url}/api/auth/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: "a", password: "p".repeat(20 * 1024) }) });
+  assert.equal(auth.status, 413, "sign-in bodies are held to 16 kB");
+  const bad = await fetch(`${srv.url}/api/usage`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{not json" });
+  assert.equal(bad.status, 400);
+  await new Promise((r) => setTimeout(r, 200));
+  const log = srv.log().join("\n");
+  assert.match(log, /\[http\] refused a request body \(entity\.too\.large\)/);
+  assert.doesNotMatch(log, /PayloadTooLargeError: request entity too large\n\s+at /, "no stack trace");
+});
+
+// (the last one: it uses up this address's allowance)
+test("rate limits (enforced by default): a normal visit is never refused, a hammering client is — 429 with Retry-After", { skip }, async () => {
+  // a first visit: Home, the library, the catalogue rows, a search typed at 10 letters a second
+  const p = await api.createProfile("Visitor", { open: true });
+  const h = await api.as(p);
+  const visit = [`/api/home?profile=${p.id}`, "/api/library", "/api/catalog?type=movie&category=trending&page=0", "/api/catalog/genres?type=movie"];
+  const codes = [];
+  for (const u of visit) codes.push((await fetch(srv.url + u, { headers: h })).status);
+  for (let k = 1; k <= 10; k++) {
+    const q = encodeURIComponent("interstell".slice(0, k));
+    codes.push(...(await Promise.all([`/api/search?v=2&q=${q}`, `/api/search/suggest?v=2&q=${q}`].map(async (u) => (await fetch(srv.url + u, { headers: h })).status))));
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  // person sheets, one after another: the old limit (40 a minute per address,
+  // routes/api.js before this round) refused the 41st — and behind the site's
+  // reverse proxy every visitor shared it
+  for (let i = 0; i < 45; i++) codes.push((await fetch(`${srv.url}/api/person/${encodeURIComponent(`Some Person ${i}`)}`, { headers: h })).status);
+  assert.ok(!codes.includes(429), `normal use was refused: ${codes}`);
+  // a script: 400 X-Ray asks at once from one address (a LAN address: 4 x 60 allowed at once)
+  const many = await Promise.all(Array.from({ length: 400 }, (_, i) => fetch(`${srv.url}/api/xray?type=movie&imdbId=bad${i}`)));
+  const refused = many.filter((r) => r.status === 429);
+  assert.ok(refused.length > 0, "the hammer was refused");
+  assert.ok(Number(refused[0].headers.get("retry-after")) >= 1);
+  const m = await api.adminGet("/api/admin/metrics");
+  assert.equal(m.rateLimits.mode, "enforce");
+  const g = m.rateLimits.groups.find((x) => x.group === "xray");
+  assert.ok(g.refused >= refused.length, JSON.stringify(g));
 });

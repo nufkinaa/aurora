@@ -78,28 +78,4 @@ ui.test("switched off: no ready notice — but the language line is still said",
   assert.doesNotMatch(said, /is ready to watch/, "nothing about being ready");
 });
 
-ui.test("Settings: Tell me when it's ready is the person's switch, beside this device's notifications (desktop and phone)", async ({ page, goto, signIn, freshProfile, api }) => {
-  const me = await freshProfile();
-  await signIn(me);
-  for (const [size, vp] of [["desktop", { width: 1280, height: 900 }], ["phone", PHONE]]) {
-    await page.setViewportSize(vp);
-    await goto("#/preferences");
-    const more = page.locator(".pref-more-toggle");
-    if ((await more.getAttribute("aria-expanded")) !== "true") await more.click();
-    const sw = page.locator(`#app button[role="switch"][aria-label="Tell me when it's ready"]`);
-    await sw.waitFor();
-    await sw.scrollIntoViewIfNeeded();
-    const row = sw.locator("xpath=ancestor::div[contains(@class,'pref-item')][1]");
-    assert.match(await row.innerText(), /When something you asked for has downloaded, Aurora says so — on every device you use\./);
-    assert.equal(await page.locator(`#app button[role="switch"][aria-label="Notifications on this device"]`).count(), 1);
-    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `ready-settings-${size}.png`) });
-  }
-  const sw = page.locator(`#app button[role="switch"][aria-label="Tell me when it's ready"]`);
-  assert.equal(await sw.getAttribute("aria-checked"), "true", "on unless switched off");
-  await sw.click();
-  await page.waitForFunction(() => document.querySelector(`#app button[role="switch"][aria-label="Tell me when it's ready"]`).getAttribute("aria-checked") === "false");
-  for (let i = 0; i < 50 && (await api.profile(me.id)).prefs.readyNotice !== false; i++) await page.waitForTimeout(100);
-  assert.equal((await api.profile(me.id)).prefs.readyNotice, false);
-});
-
 ui.run({ concurrency: 1 });

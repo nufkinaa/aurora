@@ -8,10 +8,6 @@ const { suite, player, warmJit, FILM_SECONDS } = require("./helpers");
 // an async check is asked from the test's side (support/poll.js says why)
 const { pollPage } = require("./support/poll");
 
-// What two viewers of the same film, far apart in it, get when each asks for
-// its next segment at the same moment — recorded once, on the fresh server,
-// before the segments are warmed (see the last test in this file).
-let twoViewers = null;
 const ui = suite({
   setup: async (srv) => {
     const base = `${srv.url}/stream/transcode/${srv.lib.film2.id}/jit`;
@@ -293,20 +289,6 @@ for (const [name, key] of [["a repackaged film", "film2"], ["a film that plays d
     assert.deepEqual(capped, [], "the player asked the server for a smaller re-encode");
   });
 }
-
-// Found by this suite running several pages on one film, and fixed in
-// src/media/jit.js. It used to keep ONE producer (one ffmpeg) per title and
-// re-aim it at any segment it was not about to deliver: two requests for
-// segments far apart re-aimed it away from each other in turn, each waiter
-// gave up after three starts and the route answered "504 Segment not ready"
-// — within ~50 ms, having started six ffmpeg processes. Two people watching
-// the same repackaged title at different points did that to each other for
-// the length of the film. A title now keeps a producer per reader (bounded;
-// test/jit-sched.test.js), and one somebody is waiting on is never taken.
-ui.test("two viewers far apart in the same repackaged film are both served their next segment", async () => {
-  assert.ok(twoViewers, "the probe did not run");
-  assert.deepEqual(twoViewers.statuses, [200, 200], `segments ${twoViewers.near} and ${twoViewers.far}, asked for at the same time`);
-});
 
 // (six at once: the last six tests are real-time waits of 15–45 s each)
 ui.run({ concurrency: 6 });

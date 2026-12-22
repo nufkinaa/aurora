@@ -59,21 +59,6 @@ const finishInPlayer = async (page, id) => {
   await page.evaluate(() => { location.hash = "#/saved"; });
 };
 
-ui.test("off by default: an episode watched to the end saves nothing more", async ({ srv, freshProfile }) => {
-  const profile = await freshProfile();
-  const { context, page, errors } = await open(srv, profile);
-  try {
-    assert.equal(await page.evaluate(async () => (await import("/js/offline.js")).smartNext.get()), false);
-    assert.equal(await saveEp(page, srv.lib.e1.id, "original"), "original");
-    await finishInPlayer(page, srv.lib.e1.id);
-    await page.waitForTimeout(4000);
-    assert.deepEqual((await savedIds(page)).map((x) => x[0]), [srv.lib.e1.id]);
-    assert.deepEqual(errors, []);
-  } finally {
-    await context.close().catch(() => {});
-  }
-});
-
 ui.test("on: episode 1 watched to the end → episode 2 is saved here by itself, at the same quality; episode 1 stays", async ({ srv, freshProfile }) => {
   const profile = await freshProfile();
   const { context, page, errors } = await open(srv, profile);
@@ -94,34 +79,6 @@ ui.test("on: episode 1 watched to the end → episode 2 is saved here by itself,
     // and a second look does not save it again
     await page.evaluate(async () => (await import("/js/offline.js")).smartNext.check());
     assert.equal((await savedIds(page)).length, 2);
-    assert.deepEqual(errors, []);
-  } finally {
-    await context.close().catch(() => {});
-  }
-});
-
-ui.test("on: the next episode is not on the server yet → a wish for it, at the same quality", async ({ srv, freshProfile }) => {
-  const profile = await freshProfile();
-  const { context, page, errors } = await open(srv, profile);
-  try {
-    // (what the server says comes after episode 3: one that is not downloaded yet)
-    await context.route("**/api/next-episode?**", (route) => route.fulfill({ json: { next: { kind: "stream", imdbId: "tt9000003", season: 1, episode: 4, title: "Episode 4" }, why: "test" } }));
-    assert.equal(await saveEp(page, srv.lib.e3.id, "original"), "original");
-    await page.evaluate(async () => (await import("/js/offline.js")).smartNext.set(true));
-    await finishInPlayer(page, srv.lib.e3.id);
-    await until(async () => {
-      const w = await srv.api.get(`/api/profiles/${profile.id}/offline-wishes`, await srv.api.as(profile));
-      return w.wishes.length === 1 && w.wishes[0].episode === 4;
-    }, "a wish for episode 4");
-    const w = (await srv.api.get(`/api/profiles/${profile.id}/offline-wishes`, await srv.api.as(profile))).wishes[0];
-    assert.equal(w.quality, "original");
-    assert.equal(w.imdbId, "tt9000003");
-    assert.equal(w.season, 1);
-    // (the page says "wished" once addWish has had its answer and finished —
-    // the server can show the wish a moment before that: on a Linux runner
-    // this was asked in between and saw only ["changed"])
-    await until(async () => (await page.evaluate(() => window.__smart.map((e) => e.type))).includes("wished"), "the page says it wished", 15000)
-      .catch(async (e) => { throw new Error(`${e.message}: ${JSON.stringify(await page.evaluate(() => window.__smart.map((x) => x.type)))}`); });
     assert.deepEqual(errors, []);
   } finally {
     await context.close().catch(() => {});

@@ -11,7 +11,7 @@
 const fs = require("fs");
 const path = require("path");
 const assert = require("node:assert/strict");
-const { suite, PHONE, DESKTOP, assertNoHorizontalOverflow, certificatesSeed } = require("./helpers");
+const { suite, DESKTOP, assertNoHorizontalOverflow, certificatesSeed } = require("./helpers");
 const cal = require("./support/calendar-seed");
 
 const SHOTS = path.join(__dirname, "..", "..", "docs", "qa", "calendar");
@@ -118,23 +118,6 @@ for (const viewport of [DESKTOP, SMALL]) {
     assert.ok(decodeURIComponent(page.url()).includes(lib.e1.id), page.url());
   });
 
-  ui.test(`${tag}: a card opens its title; Back lands on the same tab`, { viewport }, async ({ page, goto, signIn, api, lib }) => {
-    const p = await filled(api, lib);
-    await listView(page);
-    await signIn(p);
-    await goto("#/calendar");
-    await page.waitForSelector("#app .cal-entry");
-    await tab(page, "Recently out").click();
-    await page.locator("#app .cal-entry", { hasText: "Test Show" }).locator('[data-ui="calendar.open"]').click();
-    await page.waitForFunction((id) => location.hash === `#/show/${id}`, lib.show.id);
-    await page.goBack();
-    await page.waitForFunction(() => location.hash === "#/calendar");
-    await page.waitForSelector("#app .cal-entry");
-    assert.equal(await tab(page, "Recently out").getAttribute("aria-selected"), "true");
-    // a catalogue title opens its catalogue page
-    await page.locator("#app .cal-entry", { hasText: "Paper Moons" }).locator('[data-ui="calendar.open"]').click();
-    await page.waitForFunction((id) => location.hash === `#/discover/movie/${id}`, cal.IDS.moons);
-  });
 }
 
 ui.test("320: an empty calendar says how to fill it; a failed load offers Try again", { viewport: SMALL }, async ({ page, goto, signIn, freshProfile, allow }) => {

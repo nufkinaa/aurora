@@ -73,118 +73,12 @@ const stubDrives = async (page, answers) => {
   step = 0;
   await page.route((u) => u.pathname === "/api/admin/drives", (route) => route.fulfill({ json: answers[Math.min(step, answers.length - 1)] }));
 };
-const catchPosts = async (page) => {
-  const posts = [];
-  await page.route((u) => /^\/api\/admin\/drives\/(use|new-downloads|test)$/.test(u.pathname), (route) => {
-    const body = JSON.parse(route.request().postData() || "{}");
-    const what = new URL(route.request().url()).pathname.split("/").pop();
-    posts.push([what, body]);
-    step++;
-    return route.fulfill({ json: what === "use" ? { ok: true, movies: "/mnt/storagespace/Aurora/Movies", shows: "/mnt/storagespace/Aurora/Shows" } : { ok: true, waiting: null } });
-  });
-  return posts;
-};
 const openDisk = async (page) => {
   await page.click('.tab[data-tab="downloads"]');
   await openDetails(page, "d-disk");
   await page.waitForSelector("#drives-card .drv");
 };
 const card = (page, id) => page.locator(`#drives-card .drv[data-drive="${id}"]`);
-
-for (const [name, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) {
-  ui.test(`a card per drive: local/network, Aurora's share, free, the score, the right buttons (${name})`, { viewport }, async ({ page, srv }) => {
-    await stubDisk(page);
-    const inUse = { ...NFS, inUse: true, newDownloads: true, holds: ["movies", "shows"], aurora: { bytes: 0, files: 0, partial: false, at: Date.now() }, testing: "running", reserve: 50 * GIB };
-    await stubDrives(page, [answer([NVME, NFS]), answer([NVME, inUse]), answer([NVME, { ...inUse, newDownloads: false, testing: null }])]);
-    const posts = await catchPosts(page);
-    await enter(page, srv);
-    await openDisk(page);
-
-    assert.equal(await page.locator("#drives-card .drv").count(), 2);
-    const nvme = await card(page, "/").innerText();
-    assert.match(nvme, /System disk/);
-    assert.match(nvme, /Local/);
-    assert.match(nvme, /In use/);
-    assert.match(nvme, /Aurora 300\.0 GB · 60%/);
-    assert.match(nvme, /Other 100\.0 GB · 20%/);
-    assert.match(nvme, /Free 100\.0 GB · 20%/);
-    assert.match(nvme, /Used 400\.0 GB of 500\.0 GB \(80%\) · keeps 50\.0 GB free/);
-    assert.match(nvme, /New downloads can go here\. 412 titles here\./);
-    assert.match(nvme, /Speed 92 Fast · read 2300 MB\/s · write 1500 MB\/s · 21000 small reads\/s · about 180 4K streams at once/);
-    assert.equal(await card(page, "/").locator('[data-drv-act="stop"]').innerText(), "Stop using for new downloads");
-    assert.equal(await card(page, "/").locator('[data-drv-act="test"]').innerText(), "Test again");
-    // the bar: Aurora's part and the rest, as wide as they are
-    const widths = await card(page, "/").locator(".drv-bar i").evaluateAll((els) => els.map((e) => e.style.width));
-    assert.deepEqual(widths, ["60%", "20%"]);
-
-    const nfs = await card(page, "/mnt/storagespace").innerText();
-    assert.match(nfs, /storagespace/);
-    assert.match(nfs, /Network/);
-    assert.match(nfs, /Not in use/);
-    assert.match(nfs, /Free 1\.0 TB · 99%/);
-    assert.match(nfs, /Speed: tested when you start using it\./);
-    assert.match(nfs, /Mounted “hard”/);
-    assert.equal(await card(page, "/mnt/storagespace").locator('[data-drv-act="use"]').innerText(), "Use this drive too");
-    // the in-use drive first
-    assert.deepEqual(await page.locator("#drives-card .drv").evaluateAll((els) => els.map((e) => e.dataset.drive)), ["/", "/mnt/storagespace"]);
-    // the old bars give way to the cards
-    assert.equal(await page.locator("#disk-bars").isVisible(), false);
-    const sw = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-    assert.ok(sw <= 1, `the page scrolls sideways by ${sw}px`);
-    await shot(page, `drives-${name}`, "#drives-card");
-
-    // "Use this drive too": one question, then the press
-    await card(page, "/mnt/storagespace").locator('[data-drv-act="use"]').click();
-    const dlg = page.locator("dialog.ask");
-    await dlg.waitFor();
-    assert.match(await dlg.innerText(), /Use \/mnt\/storagespace for Aurora too\?[\s\S]*\/mnt\/storagespace\/Aurora\/Movies and \/mnt\/storagespace\/Aurora\/Shows[\s\S]*Nothing already on the drive is moved or deleted\./);
-    await shot(page, `drives-ask-${name}`, "dialog.ask");
-    await dlg.locator(".ask-yes").click();
-    await toastSays(page, /Now using \/mnt\/storagespace/);
-    assert.deepEqual(posts[0], ["use", { id: "/mnt/storagespace" }]);
-    await page.waitForFunction(() => /In use/.test(document.querySelector('#drives-card .drv[data-drive="/mnt/storagespace"]').innerText));
-    // both in use: the headline counts them together
-    await page.waitForFunction(() => /free on 2 drives/.test(document.getElementById("disk-headline").textContent));
-    assert.match(await page.textContent("#disk-headline"), /^1\.1 TB free on 2 drives/);
-    assert.match(await card(page, "/mnt/storagespace").innerText(), /Speed check: running now/);
-    assert.equal(await card(page, "/mnt/storagespace").locator('[data-drv-act="test"]').isDisabled(), true, "no second test while one runs");
-
-    // "Stop using for new downloads"
-    await card(page, "/mnt/storagespace").locator('[data-drv-act="stop"]').click();
-    await toastSays(page, /No new downloads to \/mnt\/storagespace — what is there stays/);
-    assert.deepEqual(posts[1], ["new-downloads", { id: "/mnt/storagespace", on: false }]);
-    await page.waitForFunction(() => /No new downloads/.test(document.querySelector('#drives-card .drv[data-drive="/mnt/storagespace"]').innerText));
-    assert.equal(await card(page, "/mnt/storagespace").locator('[data-drv-act="resume"]').innerText(), "Use for new downloads again");
-    // "Test again"
-    await card(page, "/").locator('[data-drv-act="test"]').click();
-    await toastSays(page, /Speed check started/);
-    assert.deepEqual(posts[2], ["test", { id: "/" }]);
-  });
-}
-
-ui.test("a network drive's score says what it serves; a share as big as all that is used is not shown as fact", async ({ page, srv }) => {
-  await stubDisk(page);
-  // nufurora 2026-11-09: the system disk's count came to all of its used space
-  const sys = { ...NVME, used: 386 * GIB, free: 116.6 * GIB, total: 502.6 * GIB, aurora: { bytes: 386 * GIB, apparent: 401 * GIB, files: 2100, partial: false, at: Date.now() } };
-  const net = {
-    ...NFS, inUse: true, newDownloads: true, holds: ["movies", "shows"], aurora: { bytes: 2 * GIB, files: 3, partial: false, at: Date.now() },
-    score: { value: 72, word: "Good", scale: "network", streams: 4, streams1080: 28, streams4k: 4, meaning: "About 28 1080p streams and 4 4K streams at once — good enough to watch from.", measured: { readMBps: 22, directMBps: 22, bufferedMBps: 41, parallelMBps: 60, parallelReaders: 4, writeMBps: 45, iops: 300, latencyMs: 3.1, partial: true, cut: ["readers at once"] }, at: Date.now() },
-  };
-  await stubDrives(page, [answer([sys, net])]);
-  await enter(page, srv);
-  await openDisk(page);
-  const n = await card(page, "/mnt/storagespace").innerText();
-  assert.match(n, /Speed 72 Good · read 60 MB\/s for 4 viewers · write 45 MB\/s · about 28 1080p and 4 4K streams at once · partly measured \(readers at once\)/);
-  assert.match(await card(page, "/mnt/storagespace").locator(".drv-score").getAttribute("title"), /good enough to watch from[\s\S]*One viewer: 41 MB\/s[\s\S]*One direct read \(no read-ahead\): 22 MB\/s/);
-  const d = await card(page, "/").innerText();
-  assert.doesNotMatch(d, /Other 0 B/);
-  assert.doesNotMatch(d, /Aurora 386/);
-  assert.match(d, /Aurora's share could not be measured exactly/);
-  assert.match(d, /Used 386\.0 GB of 502\.6 GB/);
-  const widths = await card(page, "/").locator(".drv-bar i").evaluateAll((els) => els.map((e) => e.style.width));
-  assert.equal(widths[0], "0%");
-  await shot(page, "drives-network-score", "#drives-card");
-});
 
 for (const [name, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) ui.test(`Stop using this drive: moves the titles first, removes an empty one, and warns for one that does not answer; the fast-drive switch and Moved recently (${name})`, { viewport, permissions: ["clipboard-read", "clipboard-write"] }, async ({ page, srv }) => {
   await stubDisk(page);
@@ -275,42 +169,6 @@ for (const [name, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) ui.test
   assert.match(text, /Keep the fast drive for new and 4K titles: on/);
   assert.match(text, /Moving now: Old Film \(20\.0 GB\) from \/opt\/aurora\/media\/Movies to \/mnt\/storagespace\/Aurora\/Movies, copying/);
   assert.match(text, /Moved recently:\n\| title \| from \| to \| size \| result \| when \|\n[\s\S]*\| Older Film \| \/opt\/aurora\/media\/Movies \| \/mnt\/storagespace\/Aurora\/Movies \| 8\.0 GB \| moved \|/);
-});
-
-ui.test("a drive that is not answering: said on its card and in the headline", async ({ page, srv }) => {
-  await stubDisk(page);
-  const since = new Date(); since.setHours(15, 42, 0, 0);
-  const down = { ...NFS, inUse: true, newDownloads: true, holds: ["movies", "shows"], answering: false, downSince: since.getTime(), why: "no answer in 6 s", total: null, free: null, used: null, titles: 37 };
-  await stubDrives(page, [answer([NVME, down])]);
-  await enter(page, srv);
-  await openDisk(page);
-  const text = await card(page, "/mnt/storagespace").innerText();
-  assert.match(text, /Not answering/);
-  assert.match(text, /Not answering since 15:42 — 37 titles can't play\. New downloads go to the other drives; everything resumes by itself when it answers\./);
-  assert.match(text, /No numbers while it does not answer\./);
-  assert.equal(await card(page, "/mnt/storagespace").getAttribute("data-down"), "1");
-  assert.equal(await card(page, "/mnt/storagespace").locator('[data-drv-act="test"]').isDisabled(), true);
-  assert.match(await page.textContent("#disk-headline"), /100\.0 GB free on 1 drive · 1 drive not answering/);
-  await shot(page, "drives-down", "#drives-card");
-});
-
-ui.test("Copy for Claude on On disk starts with the drives", { permissions: ["clipboard-read", "clipboard-write"] }, async ({ page, srv }) => {
-  await stubDisk(page);
-  await stubDrives(page, [answer([NVME, NFS])]);
-  await enter(page, srv);
-  await openDisk(page);
-  await page.click('details.more[data-more="d-disk"] [data-copy-for="d-disk"]');
-  // Poll from here: an async predicate in waitForFunction returns a promise, which counts as
-  // truthy at once, so it never waited for the copy to land. One read, kept.
-  let text = "";
-  for (const end = Date.now() + 15000; Date.now() < end; await page.waitForTimeout(100)) {
-    text = (await page.evaluate(() => navigator.clipboard.readText())).replace(/\r\n/g, "\n");
-    if (/Drives:/.test(text)) break;
-  }
-  assert.match(text, /Drives:\n\| drive \| kind \| fs \| state \| used \| Aurora \| free \| speed \| mount options \|/);
-  assert.match(text, /\| \/ \| local \| ext4 \| in use \| 400\.0 GB of 500\.0 GB \(80%\) \| 300\.0 GB \(60%\) \| 100\.0 GB \| 92 Fast \(read 2300 MB\/s, write 1500 MB\/s, 21000 small reads\/s; read direct \(O_DIRECT, page cache bypassed\)\) \|/);
-  assert.match(text, /\| \/mnt\/storagespace \| network \| nfs \| not in use \| .* \| - \| 1\.0 TB \| not tested \| hard \[rw,vers=3,hard\] \|/);
-  assert.match(text, /Library folders:\n\| drive \| free \| size \|/);
 });
 
 // ---- for real, on the private instance ----

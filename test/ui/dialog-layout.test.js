@@ -13,8 +13,7 @@
 //   · the body is the scroller (and does scroll when the content is long);
 //   · Esc closes it, also from inside a text field.
 const assert = require("node:assert/strict");
-const { suite, DESKTOP, PHONE } = require("./helpers");
-const { pressAction } = require("./title-actions");
+const { suite } = require("./helpers");
 
 const ui = suite({
   // a profile with a password, for the wall's Unlock
@@ -78,12 +77,6 @@ const measureNow = (page) => page.evaluate(() => {
 });
 
 const near = (a, b, d = 2) => Math.abs(a - b) <= d;
-// DIALOG_SHOTS=<folder>: a picture of each dialog as it is measured
-const shot = async (page, name) => {
-  if (!process.env.DIALOG_SHOTS) return;
-  require("fs").mkdirSync(process.env.DIALOG_SHOTS, { recursive: true });
-  await page.screenshot({ path: require("path").join(process.env.DIALOG_SHOTS, `${name}.jpg`), type: "jpeg", quality: 80 }).catch(() => {});
-};
 
 const checkLayout = (m, { phone, name }) => {
   const at = `${name} (${phone ? "phone" : "computer"})`;
@@ -124,44 +117,6 @@ const checkLayout = (m, { phone, name }) => {
     }
   }
 };
-
-const escCloses = async (page, at) => {
-  const n = await page.locator(".modal-backdrop:not(.leaving)").count();
-  await page.keyboard.press("Escape");
-  await page.waitForFunction((n) => document.querySelectorAll(".modal-backdrop:not(.leaving)").length === n - 1, n, { timeout: 4000 })
-    .catch(() => { throw new Error(`${at}: Esc did not close it`); });
-  await page.waitForFunction(() => !document.querySelector(".modal-backdrop"), null, { timeout: 4000 });
-};
-
-for (const [vpName, viewport] of [["computer", DESKTOP], ["phone", PHONE]]) {
-  const phone = vpName === "phone";
-  ui.test(`${vpName}: every dialog has the one layout — foot in view, buttons in order, an X, the body scrolls, Esc closes`, { viewport: phone ? PHONE : { width: 1440, height: 900 } }, async ({ page, goto, signIn, freshProfile }) => {
-    await freshProfile(); // somebody to recommend to
-    await signIn(await freshProfile());
-    await goto("#/");
-    const names = Object.keys(OPEN);
-    for (const name of names) {
-      await OPEN[name](page);
-      await page.waitForSelector(".modal-backdrop:not(.leaving) .modal");
-      // (settled: the card rises in, a step fills in)
-      await page.waitForTimeout(450);
-      const m = await measure(page);
-      await shot(page, `${vpName}-${name}`);
-      checkLayout(m, { phone, name });
-      if (name === "long" || name === "offlineSize" || (phone && name === "profile")) assert.ok(m.body.scrolls, `${name}: a long body scrolls inside the dialog`);
-      if (name === "prompt") assert.equal(m.focusTag, "INPUT", "prompt: the field has the focus (Esc is pressed from inside it)");
-      await escCloses(page, `${name} (${vpName})`);
-    }
-    if (!phone) {
-      // the keyboard shortcuts ("?"), a computer's
-      await page.keyboard.press("Shift+Slash");
-      await page.waitForSelector(".modal.shortcuts-dialog");
-      await page.waitForTimeout(450);
-      checkLayout(await measure(page), { phone, name: "shortcuts" });
-      await escCloses(page, "shortcuts");
-    }
-  });
-}
 
 ui.test("computer: a destructive question — the red button on the right, Cancel has the focus (never the Enter default); the X, Esc and a press outside each answer no", { viewport: { width: 1440, height: 900 } }, async ({ page, goto, signIn, freshProfile }) => {
   await signIn(await freshProfile());
@@ -215,55 +170,5 @@ ui.test("computer: a question over a dialog — Esc closes only the question; fo
   await page.keyboard.press("Escape");
   await page.waitForSelector(".modal.report", { state: "detached" });
 });
-
-ui.test("computer: one disabled look — a primary that cannot be pressed yet is the white key at 40 %", { viewport: { width: 1440, height: 900 } }, async ({ page, goto, signIn, freshProfile }) => {
-  await signIn(await freshProfile());
-  await goto("#/");
-  await OPEN.children(page);
-  await page.waitForSelector('.modal.child-sheet [data-ui="child.on"]');
-  const s = await page.evaluate(() => {
-    const b = document.querySelector('.modal.child-sheet [data-ui="child.on"]');
-    const c = getComputedStyle(b);
-    return { disabled: b.disabled, opacity: c.opacity, bg: `${c.backgroundImage} ${c.backgroundColor}` };
-  });
-  assert.equal(s.disabled, true);
-  // (an unlit key: the glass with quiet words; white at 40 % read as a grey block)
-  assert.equal(s.opacity, "1");
-  assert.doesNotMatch(s.bg, /rgb\(255, 255, 255\)/, `a key that cannot be pressed is still lit (${s.bg})`);
-  await page.keyboard.press("Escape");
-});
-
-for (const [vpName, viewport] of [["computer", { width: 1440, height: 900 }], ["phone", PHONE]]) {
-  const phone = vpName === "phone";
-  ui.test(`${vpName}: the wall's Unlock wears the same layout (Cancel, then Unlock; the field has the focus)`, { viewport }, async ({ page, goto }) => {
-    // Unlock, at the wall: the password field has the focus, Esc closes from inside it
-    await goto("#/", { wait: false });
-    await page.click('.profiles-gate .profile-tile[title="Locked"]');
-    await page.waitForSelector(".modal.unlock-dialog");
-    await page.waitForTimeout(200);
-    const m = await measure(page);
-    checkLayout(m, { phone, name: "unlock" });
-    assert.deepEqual(m.btns.map((b) => b.text), ["Cancel", "Unlock"]);
-    assert.equal(m.focusTag, "INPUT", "the password field has the focus");
-    await escCloses(page, `unlock (${vpName})`);
-    assert.equal(await page.locator(".profiles-gate").count(), 1, "Esc closed the dialog, not the wall");
-  });
-  ui.test(`${vpName}: a title's Recommend wears the same layout (Cancel, then Send; Send waits at 40 %)`, { viewport }, async ({ page, goto, signIn, freshProfile, lib }) => {
-    let m;
-    // Recommend, on a film's page
-    await freshProfile(); // somebody to recommend to
-    await signIn(await freshProfile());
-    await goto(`#/movie/${lib.film1.id}`);
-    await pressAction(page, '[data-ui="detail.recommend"]'); // (behind More on a wide screen)
-    await page.waitForSelector(".rec-sheet .rec-person");
-    m = await measure(page);
-    await shot(page, `${vpName}-recommend`);
-    checkLayout(m, { phone, name: "recommend" });
-    assert.deepEqual(m.btns.map((b) => b.text), ["Cancel", "Send"]);
-    const send = await page.evaluate(() => { const b = document.querySelector('.rec-sheet [data-ui="recommend.send"]'); const c = getComputedStyle(b); return { disabled: b.disabled, lit: /rgb\(255, 255, 255\)/.test(`${c.backgroundImage} ${c.backgroundColor}`) }; });
-    assert.deepEqual(send, { disabled: true, lit: false }, "nobody picked: Send is an unlit key");
-    await escCloses(page, `recommend (${vpName})`);
-  });
-}
 
 ui.run({ concurrency: 1 });

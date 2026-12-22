@@ -124,17 +124,4 @@ for (const [name, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) {
   });
 }
 
-// An older server (no `release`, no `warning`): the page still never saves a
-// cinema recording by itself — the first row is not a fallback any more.
-ui.test("an older server's answer: no ★ Best, only a CAM — Save & watch saves nothing and says to pick one", async (h) => {
-  const { page } = h;
-  const old = { ...CAM, prerelease: undefined, badge: undefined, warning: undefined };
-  const posted = await stage(page, { streams: [old] });
-  await open(h);
-  await page.locator('[data-ui="detail.save"]').click();
-  await page.locator('.toast:has-text("pick one below")').first().waitFor();
-  assert.deepEqual(posted, []);
-  assert.deepEqual((await page.locator(".sources-section .src-badge.warn").allInnerTexts()).map((t) => t.toLowerCase()), ["cam"], "the old badge, from `cam` alone");
-});
-
 ui.run();

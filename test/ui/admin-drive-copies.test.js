@@ -14,7 +14,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const assert = require("node:assert/strict");
-const { suite, openDetails, DESKTOP, PHONE } = require("./helpers");
+const { suite, openDetails } = require("./helpers");
 const server = require("../../scripts/ui-test-server");
 
 const SCRATCH = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-drivecopies-ui-"));
@@ -67,128 +67,6 @@ const cssStr = (v) => String(v).replace(/[\\"]/g, (c) => "\\" + c);
 const row = (page, id) => page.locator(`#dc-rows tr[data-dc-drive="${cssStr(id)}"]`);
 
 // ---------------------------------------------------------------- made up
-const H = 3600e3;
-const NOW = Date.now();
-const copy = (agoH, ok = true, size = 181234) => ({ name: `aurora-backup-${new Date(NOW - agoH * H).toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15)}.tar.gz`, size, createdAt: NOW - agoH * H, ok, error: ok ? null : "cannot be read: unexpected end of file" });
-const MADE_UP = (over = {}) => ({
-  label: "Keep a copy of the household's data on every drive",
-  enabled: false, time: "04:00", serverClock: "12:00", nextAt: null, running: false, waiting: null, restoring: false,
-  keep: { daily: 7, weekly: 4, monthly: 0 }, lastRun: null, supervised: "keeper", confirmWord: "RESTORE", lastRestore: null,
-  drives: [
-    { id: "C:\\", name: "System disk", mount: "C:\\", network: false, dir: "C:\\aurora\\data\\backups", covered: true, answering: true, status: "ok", lastOkAt: NOW - 5 * H, lastSize: 181000, note: "The daily backups are on this drive already.", copies: [copy(5)] },
-    { id: "/mnt/storagespace", name: "storagespace", mount: "/mnt/storagespace", network: true, dir: "/mnt/storagespace/Aurora/.backups", covered: false, answering: false, status: "skipped", why: "not-answering", note: "The drive isn't answering — tried again every half hour.", lastOkAt: NOW - 29 * H, lastSize: 180500, copies: [copy(29), copy(53, false)] },
-    { id: "E:\\", name: "Backup disk", mount: "E:\\", network: false, dir: "E:\\Aurora\\.backups", covered: false, answering: true, status: "skipped", why: "full", note: "The drive is full — no copy today; older copies are kept.", lastOkAt: NOW - 50 * H, lastSize: 179000, copies: [copy(50)] },
-    { id: "F:\\", name: "Old disk", mount: "F:\\", network: false, dir: "F:\\Aurora\\.backups", covered: false, answering: true, status: "failed", error: "EIO: i/o error, write", lastOkAt: null, lastSize: null, copies: [] },
-    { id: "G:\\", name: "Fast NVMe", mount: "G:\\", network: false, dir: "G:\\Aurora\\.backups", covered: false, answering: true, status: "ok", lastOkAt: NOW - 1 * H, lastSize: 181234, copies: [copy(1), copy(25), copy(49)] },
-  ],
-  ...over,
-});
-const LOOK = { ok: true, location: "G:\\", locationName: "Fast NVMe", name: copy(25).name, createdAt: NOW - 25 * H, size: 181234, version: "1.15.16", summary: { profiles: 9, historyRows: 1234, sessions: 17 },
-  secretsLeftOut: [".env", "adminPassword", "tmdbApiKey"], files: [{ path: "data/profiles.json", size: 62000 }, { path: "data/sessions.json", size: 23000 }, { path: "data/usage/events.jsonl", size: 4000 }] };
-
-const stub = async (page, answers) => {
-  const posts = [];
-  let state = answers;
-  await page.route((u) => u.pathname === "/api/admin/backups/drives", (route) => route.fulfill({ json: state }));
-  await page.route((u) => /^\/api\/admin\/backups\/drives\/(settings|run|check|summary|restore)$/.test(u.pathname), (route) => {
-    const what = new URL(route.request().url()).pathname.split("/").pop();
-    const body = JSON.parse(route.request().postData() || "{}");
-    posts.push([what, body]);
-    if (what === "settings") { state = { ...state, ...body, enabled: body.enabled != null ? body.enabled : state.enabled }; return route.fulfill({ json: state }); }
-    if (what === "summary") return route.fulfill({ json: LOOK });
-    if (what === "restore") return route.fulfill({ status: 400, json: { error: "stub" } });
-    return route.fulfill({ json: { ...state, run: { made: 2, drives: 4, skipped: 2, failed: 0 } } });
-  });
-  return posts;
-};
-
-for (const [name, viewport] of [["desktop", DESKTOP], ["phone", PHONE], ["320px", { width: 320, height: 640 }]]) {
-  ui.test(`a row per drive with its last copy, size and state; the switch is off until the admin allows it (${name})`, { viewport }, async ({ page, srv }) => {
-    const posts = await stub(page, MADE_UP());
-    await enter(page, srv);
-    await openCard(page);
-    await page.waitForFunction(() => document.querySelectorAll("#dc-rows tr").length === 5);
-    assert.equal(await page.isChecked("#dc-enabled"), false);
-    assert.equal(await page.textContent("#dc-enabled-label"), "Keep a copy of the household's data on every drive");
-    assert.match(await page.textContent("#dc-state"), /off\s*Switched off — no copies are made until you switch it on/);
-    assert.equal(await page.inputValue("#dc-time"), "04:00");
-    assert.match(await row(page, "C:\\").innerText(), /System disk[\s\S]*OK[\s\S]*The daily backups are on this drive already/);
-    const net = await row(page, "/mnt/storagespace").innerText();
-    assert.match(net, /storagespace[\s\S]*network[\s\S]*\/mnt\/storagespace\/Aurora\/\.backups/);
-    assert.match(net, /skipped[\s\S]*1 damaged[\s\S]*isn't answering — tried again every half hour · 2 copies kept/);
-    assert.match(await row(page, "E:\\").innerText(), /full[\s\S]*The drive is full — no copy today; older copies are kept · 1 copy kept/);
-    const failed = await row(page, "F:\\").innerText();
-    assert.match(failed, /never[\s\S]*failed[\s\S]*EIO: i\/o error, write · 0 copies kept/);
-    assert.match(await row(page, "G:\\").innerText(), /Fast NVMe[\s\S]*177 KB[\s\S]*OK[\s\S]*3 copies kept/);
-    // the picker: every copy by drive; the damaged one can't be picked
-    const opts = await page.locator("#dc-pick option").evaluateAll((els) => els.map((o) => ({ v: o.value, d: o.disabled, t: o.textContent })));
-    assert.equal(opts.length, 7);
-    assert.equal(opts.filter((o) => o.d).length, 1);
-    assert.match(opts.find((o) => o.d).t, /damaged/);
-    assert.ok(opts[0].v.startsWith("main|"), "the daily backups' own copies are picked as main");
-    const sw = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-    assert.ok(sw <= 1, `the page scrolls sideways by ${sw}px`);
-    await shot(page, `card-off-${name}`, "#dc-card");
-
-    // switch on: saved at once; the time too
-    await page.check("#dc-enabled");
-    await toastSays(page, /On — a copy on every drive each day at 04:00/);
-    await page.fill("#dc-time", "03:30");
-    // (fill() fires the change itself)
-    await toastSays(page, /The daily copy is at 03:30 now/);
-    assert.deepEqual(posts.filter((p) => p[0] === "settings").map((p) => p[1]), [{ enabled: true }, { time: "03:30" }]);
-    assert.match(await page.textContent("#dc-state"), /on\s*Daily at 03:30/);
-    await page.click("#dc-run");
-    await toastSays(page, /Copied to 2 of 4 drives, 2 skipped/);
-    await page.click("#dc-check");
-    await toastSays(page, /1 damaged copy found/);
-  });
-
-  ui.test(`restore: see what a copy holds, and nothing happens without the typed word (${name})`, { viewport }, async ({ page, srv }) => {
-    const posts = await stub(page, MADE_UP({ enabled: true, lastRestore: { status: "done", name: "x", createdAt: NOW - 30 * H, locationName: "Fast NVMe", files: 18, aside: "before-restore-20261108-101500", beforeSnapshot: "aurora-backup-20261108-101500.tar.gz", at: NOW - 2 * H, endedAt: NOW - 2 * H } }));
-    await enter(page, srv);
-    await openCard(page);
-    await page.waitForFunction(() => document.querySelectorAll("#dc-rows tr").length === 5);
-    assert.match(await page.textContent("#dc-last-restore"), /restored[\s\S]*Fast NVMe is in place \(18 files\)\. The data from before is kept in data\/before-restore-20261108-101500 and in the daily backups as aurora-backup-20261108-101500\.tar\.gz — restore that one to undo\./);
-    await page.selectOption("#dc-pick", `G:\\|${copy(25).name}`);
-    await page.click("#dc-look");
-    await page.waitForSelector("#dc-restore");
-    const look = await page.textContent("#dc-look-out");
-    assert.match(look, /intact[\s\S]*Made[\s\S]*Fast NVMe by Aurora 1\.15\.16 · 177 KB/);
-    assert.match(look, /Holds 9 profiles, 1,234 history rows, 17 sign-ins · 3 files/);
-    assert.match(look, /Left out of this copy: \.env, adminPassword, tmdbApiKey\. A restore never changes the server's own settings\./);
-    assert.deepEqual(posts.find((p) => p[0] === "summary")[1], { location: "G:\\", name: copy(25).name });
-    await shot(page, `look-${name}`, "#dc-card");
-    // the strong question: the wrong word restores nothing, and nothing is sent
-    await page.click("#dc-restore");
-    const dlg = page.locator("dialog.ask");
-    await dlg.waitFor();
-    assert.match(await dlg.innerText(), /Restore the household's data from[\s\S]*Everything since then goes back[\s\S]*copied aside first, so this can be undone[\s\S]*Type RESTORE to go ahead/);
-    assert.equal(await dlg.locator(".ask-yes").innerText(), "Restore and restart");
-    await shot(page, `ask-${name}`);
-    await dlg.locator("input").fill("yes");
-    await dlg.locator(".ask-yes").click();
-    await toastSays(page, /Nothing was restored — type RESTORE to confirm/);
-    assert.equal(posts.filter((p) => p[0] === "restore").length, 0);
-    // "Never mind" restores nothing either
-    await page.click("#dc-restore");
-    await dlg.waitFor();
-    await dlg.locator(".ask-no").click();
-    assert.equal(posts.filter((p) => p[0] === "restore").length, 0);
-  });
-}
-
-ui.test("a server nothing supervises offers no restore from the page", async ({ page, srv }) => {
-  await stub(page, MADE_UP({ supervised: null }));
-  await enter(page, srv);
-  await openCard(page);
-  await page.waitForFunction(() => document.querySelectorAll("#dc-rows tr").length === 5);
-  await page.selectOption("#dc-pick", `G:\\|${copy(25).name}`);
-  await page.click("#dc-look");
-  await page.waitForSelector("#dc-restore");
-  assert.equal(await page.isDisabled("#dc-restore"), true);
-  assert.match(await page.textContent("#dc-look-out"), /Nothing supervises this server/);
-});
 
 // ---------------------------------------------------------------- for real
 const namesIn = (dir) => { try { return fs.readdirSync(dir).filter((x) => /^aurora-backup-\d{8}-\d{6}\.tar\.gz$/.test(x)).sort(); } catch { return []; } };

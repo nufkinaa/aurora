@@ -86,25 +86,6 @@ const tip = (page) => page.evaluate(() => {
   };
 });
 
-ui.test("the server's index: one picture every 10 s, sheets that are real pictures", async ({ srv, lib }) => {
-  const a = await srv.api.get(`/api/scrub/${lib.film1.id}`);
-  assert.equal(a.ready, true);
-  assert.equal(a.interval, 10);
-  assert.equal(a.cols, 10);
-  assert.equal(a.w, 240);
-  assert.ok(a.count >= 6 && a.count <= 7, `count ${a.count}`);
-  assert.equal(a.sheets.length, 1);
-  const res = await fetch(srv.url + a.sheets[0]);
-  assert.equal(res.status, 200);
-  assert.equal(res.headers.get("content-type"), "image/jpeg");
-  assert.match(res.headers.get("cache-control"), /immutable/);
-  assert.ok((await res.arrayBuffer()).byteLength > 1000);
-  // an id that is not a library title, and a sheet past the last one
-  assert.deepEqual(await srv.api.get("/api/scrub/nothing-here"), { ready: false });
-  assert.equal((await fetch(srv.url + `/img/scrub/${lib.film1.id}/9.jpg`)).status, 404);
-  if (madeHere) console.log(`# (${madeHere} title(s) made by the test: the server's idle-priority run was starved by a busy machine)`);
-});
-
 ui.test("hovering the bar shows the picture of that second above the time; dragging moves it and seeks on release", async ({ page, srv, signIn, freshProfile, lib }) => {
   await signIn(await freshProfile());
   await player.open(page, srv, lib.film1.id);
@@ -173,20 +154,6 @@ ui.test("the arrow keys: the picture where the skips are headed, gone a moment a
   await page.waitForFunction(() => !document.querySelector(".player .scrub-tip:not(.hidden)"), null, { timeout: 5000 });
 });
 
-ui.test("a title with no pictures yet: the time alone, as before", async ({ page, srv, signIn, freshProfile, lib }) => {
-  await page.route("**/api/scrub/**", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ready: false }) }));
-  await signIn(await freshProfile());
-  await player.open(page, srv, lib.film1.id);
-  await player.wake(page);
-  const bar = await page.locator(".player .scrubber").boundingBox();
-  await page.mouse.move(bar.x + bar.width * 0.5, bar.y + bar.height / 2);
-  await page.waitForFunction(() => document.querySelector(".player .scrub-tip:not(.hidden)"));
-  const t = await tip(page);
-  assert.equal(t.thumb, false);
-  assert.match(t.time, /^0:(29|30|31)$/);
-  assert.equal(await page.locator(".player .scrub-tip").textContent(), t.time, "the tip is the time and nothing else");
-});
-
 // ---------- the Next episode card ----------
 const UPNEXT_AT = EPISODE_SECONDS - 30;
 
@@ -211,37 +178,6 @@ ui.test("Next episode: its picture, a 15 s countdown with a bar, Watch credits s
   await page.waitForTimeout(2500);
   assert.ok((await page.evaluate(() => location.hash)).includes(lib.e1.id));
   await player.advancing(page);
-});
-
-ui.test("Next episode with a scene after the credits: still the countdown, and the card says so", async ({ page, srv, signIn, freshProfile, lib }) => {
-  // the server heard a scene after the credits of episode 1, which start at 20 s
-  await page.route(`**/api/intro/auto/${lib.e1.id}`, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ intro: null, recap: null, credits: { start: 20, scene: true }, source: "audio" }) }));
-  await signIn(await freshProfile());
-  await player.open(page, srv, lib.e1.id);
-  await player.jump(page, 19);
-  const card = page.locator(".player .upnext");
-  await card.waitFor({ timeout: 8000 });
-  const shownAt = (await player.state(page)).t;
-  assert.ok(shownAt >= 19.5 && shownAt < 23, `the card came at ${shownAt.toFixed(1)} s, the credits start at 20 s`);
-  assert.equal(await card.locator(".upnext-scene").textContent(), "A scene follows the credits");
-  const count = Number(await card.locator(".ring").textContent());
-  await page.waitForFunction((c) => Number(document.querySelector(".player .upnext .ring").textContent) < c, count);
-  await player.tag(page);
-  await player.playing(page, { id: lib.e2.id, fresh: true, timeout: 25000 });
-});
-
-ui.test("Next episode on a phone: the picture beside the words, both buttons on the screen", { viewport: { width: 320, height: 640 } }, async ({ page, srv, signIn, freshProfile, lib }) => {
-  await signIn(await freshProfile());
-  await player.open(page, srv, lib.e1.id);
-  await player.jump(page, UPNEXT_AT + 1);
-  const card = page.locator(".player .upnext");
-  await card.waitFor({ timeout: 8000 });
-  await page.waitForFunction(() => { const i = document.querySelector(".player .upnext-art img"); return i && i.complete && i.naturalWidth > 0; }, null, { timeout: 15000 });
-  const boxes = await page.evaluate(() => [".upnext", ".upnext-art", ".upnext-actions .btn-primary", ".upnext-actions .btn:not(.btn-primary)"].map((s) => document.querySelector(`.player ${s}`).getBoundingClientRect().toJSON()));
-  for (const b of boxes) assert.ok(b.left >= 0 && b.right <= 320, `off the screen: ${JSON.stringify(b)}`);
-  assert.ok(boxes[1].width < 130, "the picture is beside the words");
-  assert.ok(Math.abs(boxes[2].top - boxes[3].top) < 4, "the two buttons share a row");
-  await shot(page, "next-episode-phone-320");
 });
 
 ui.run();

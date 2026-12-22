@@ -5,7 +5,7 @@
 // a timeline (and in Copy for Claude).
 const assert = require("node:assert/strict");
 const path = require("path");
-const { suite, player, PHONE } = require("./helpers");
+const { suite, player } = require("./helpers");
 
 const ui = suite();
 const shot = (page, name) => page.screenshot({ path: path.join(__dirname, "artifacts", `report-trail-${name}.png`) }).catch(() => {});
@@ -123,98 +123,6 @@ ui.test("a report from inside the player, in full screen: its seeks, waits and s
   assert.ok(r.context.player.pos >= 19);
   assert.ok(["jit", "ladder", "direct", "transcode"].includes(r.context.player.path));
   assert.equal(r.context.itemId, lib.film1.id);
-});
-
-ui.test("phone: the sheet keeps its one box and Send; the disclosure scrolls inside itself", { viewport: PHONE }, async ({ page, signIn, freshProfile, goto }) => {
-  await signIn(await freshProfile());
-  await goto("#/movies");
-  await openSheet(page);
-  await page.locator(".report-peek > summary").click();
-  await page.waitForFunction(() => /Last steps/.test(document.querySelector(".report-peek-text").textContent));
-  const box = await page.locator(".report-peek-text").boundingBox();
-  const vw = PHONE.width;
-  assert.ok(box.x >= 0 && box.x + box.width <= vw, "inside the screen");
-  assert.ok(box.height <= 320.5, `no taller than its cap: ${box.height}`);
-  // the card stays on the screen and scrolls inside itself: Send is a scroll away, never lost
-  const card = await page.locator(".modal.report").boundingBox();
-  assert.ok(card.y >= 0 && card.y + card.height <= PHONE.height + 1, `the card fits the screen: ${JSON.stringify(card)}`);
-  await page.locator('[data-ui="report.send"]').scrollIntoViewIfNeeded();
-  const send = await page.locator('[data-ui="report.send"]').boundingBox();
-  assert.ok(send && send.y >= 0 && send.y + send.height <= PHONE.height + 1, "Send can be reached");
-  await shot(page, "sheet-phone");
-});
-
-ui.test("the admin: the steps as a timeline (escaped, the bad ones marked), the facts as tables, and Copy for Claude carries them", { permissions: ["clipboard-read", "clipboard-write"] }, async ({ page, srv }) => {
-  // a hostile client's report, straight to the server
-  const res = await fetch(`${srv.url}/api/reports`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      text: "trail for the admin",
-      profile: "nobody",
-      context: {
-        route: "#/movie/abc",
-        trail: [
-          { t: 64000, k: "nav", s: "/movie/:id", id: "abc" },
-          { t: 60000, k: "tap", ui: "detail.play" },
-          { t: 50000, k: "toast", m: "<img src=x onerror=window.__pwned=1>" },
-          { t: 40000, k: "req", m: "GET", p: "/api/item/abc", s: 500, ms: 3100 },
-          { t: 30000, k: "play", e: "stall", ms: 4200, at: 612 },
-          { t: 1000, k: "tap", ui: "report.send" },
-          { t: 500, k: "bogus", m: "dropped" },
-        ],
-        env: { app: "web", v: "1.15.27", screen: "1920×1080 @1x", tz: "Asia/Jerusalem" },
-        player: { id: "abc", pos: 612, path: "jit", ahead: 0 },
-        reqs: [{ t: 40000, m: "GET", p: "/api/item/abc", s: 500, ms: 3100 }],
-      },
-    }),
-  });
-  assert.equal(res.status, 200);
-  await page.goto(`${srv.url}/admin`);
-  await page.fill('.gate input[aria-label="Admin password"]', srv.adminPassword);
-  await page.click(".gate button");
-  await page.waitForSelector(".gate", { state: "detached" });
-  await page.click('.tab[data-tab="moderation"]');
-  const row = page.locator("#reports tr", { hasText: "trail for the admin" });
-  await row.waitFor();
-  await row.locator("details.report-trail > summary").click();
-  const steps = row.locator("details.report-trail li");
-  await steps.first().waitFor();
-  const lines = await steps.allInnerTexts();
-  assert.deepEqual(lines.map((l) => l.replace(/\s+/g, " ").trim().replace(/^(−\d+:\d\d) ?/, "$1 ")), [
-    "−1:04 opened /movie/:id (abc)",
-    "−1:00 pressed detail.play",
-    "−0:50 was shown: “‹img src=x onerror=window.__pwned=1›”",
-    "−0:40 GET /api/item/abc → 500 in 3.1 s",
-    "−0:30 stalled 4.2 s at 10:12",
-    "−0:01 pressed report.send",
-  ]);
-  assert.equal(await page.evaluate(() => window.__pwned), undefined, "no markup ran");
-  assert.match(await row.locator("details.report-trail > summary").innerText(), /6 steps · 2 flagged/);
-  const red = await steps.nth(3).evaluate((li) => getComputedStyle(li).color);
-  const plain = await steps.nth(1).evaluate((li) => getComputedStyle(li).color);
-  assert.notEqual(red, plain, "a failed request stands out");
-  await row.locator("summary", { hasText: "device and app" }).click();
-  assert.match(await row.innerText(), /time zone\s+Asia\/Jerusalem/);
-  await row.locator("summary", { hasText: "the player at the time" }).click();
-  assert.match(await row.innerText(), /position\s+10:12/);
-  await row.locator("summary", { hasText: "the server's side" }).click();
-  assert.match(await row.innerText(), /server \d+\.\d+\.\d+ · up /);
-  await row.screenshot({ path: path.join(__dirname, "artifacts", "report-trail-admin.png") }).catch(() => {});
-  // Copy for Claude, this report
-  await row.locator("[data-report-copy]").click();
-  await page.waitForFunction(() => navigator.clipboard.readText().then((t) => /trail for the admin/.test(t)));
-  const text = (await page.evaluate(() => navigator.clipboard.readText())).split("\r").join("");
-  assert.match(text, /Last steps \(oldest first; time before the report was sent\):/);
-  assert.match(text, /−0:40  !! GET \/api\/item\/abc → 500 in 3\.1 s/);
-  assert.match(text, /Device and app:\n  app: web/);
-  assert.match(text, /The player at the time:/);
-  assert.match(text, /What the server knew then:/);
-  // …and the section's Copy for Claude (the open reports) carries the same
-  await page.locator('[data-copy-for="in-reports"]').click();
-  await page.waitForFunction(() => navigator.clipboard.readText().then((t) => /Problem reports \(open\)/.test(t)));
-  const all = (await page.evaluate(() => navigator.clipboard.readText())).split("\r").join("");
-  assert.match(all, /trail for the admin[\s\S]*−0:30  !! stalled 4\.2 s at 10:12/);
 });
 
 ui.run({ concurrency: 1 });

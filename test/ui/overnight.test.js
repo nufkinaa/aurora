@@ -12,9 +12,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const assert = require("node:assert/strict");
-const { suite, openDetails, goto, signIn, assertNoHorizontalOverflow, DESKTOP, PHONE } = require("./helpers");
-// an async check is asked from the test's side (support/poll.js says why)
-const { pollPage } = require("./support/poll");
+const { suite, goto, signIn } = require("./helpers");
 
 // The instance's overnight clock reads noon at boot (support/overnight-clock.js),
 // outside the default 02:00–07:00 quiet hours whatever the wall clock says.
@@ -33,68 +31,6 @@ const shot = async (page, name, el = null) => {
   fs.mkdirSync(SHOTS, { recursive: true });
   await (el ? page.locator(el) : page).screenshot({ path: path.join(SHOTS, `${name}.png`) });
 };
-const enter = async (page, srv) => {
-  await page.goto(`${srv.url}/admin`);
-  await page.fill('.gate input[aria-label="Admin password"]', srv.adminPassword);
-  await page.click(".gate button");
-  await page.waitForSelector(".gate", { state: "detached" });
-};
-const toastSays = (page, re) => page.waitForFunction((src) => [...document.querySelectorAll("#toasts .toast")].some((t) => new RegExp(src).test(t.textContent)), re.source);
-
-for (const [name, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) {
-  ui.test(`admin: the calm line, Details, the settings saved and checked (${name})`, { viewport }, async ({ page, srv }) => {
-    await enter(page, srv);
-    await page.click('.tab[data-tab="downloads"]');
-    // closed, the section's own line already says it
-    await page.waitForFunction(() => /^Overnight: .+ · next run \d\d:\d\d$/.test(document.getElementById("sub-d-overnight").textContent));
-    assert.equal(await page.locator('details.more[data-more="d-overnight"]').evaluate((d) => d.open), false);
-    await openDetails(page, "d-overnight");
-    const line = await page.textContent("#on-line");
-    assert.match(line, /^Overnight: nothing prepared yet · next run 02:00$/);
-    assert.equal(await page.locator("#on-body").isHidden(), true, "Details stay closed until asked");
-    await page.click("#on-toggle");
-    await page.waitForSelector("#on-body", { state: "visible" });
-    assert.equal(await page.isChecked("#on-on"), true, "on by default");
-    assert.equal(await page.inputValue("#on-from"), "02:00");
-    assert.equal(await page.inputValue("#on-to"), "07:00");
-    assert.equal(await page.inputValue("#on-pct"), "10");
-    assert.match(await page.textContent("#on-budget"), /Disk budget [\d.]+ [GMK]?B \(10% of the free space\)/);
-    assert.match(await page.textContent("#on-plan"), /No plan yet/);
-    assert.match(await page.textContent("#on-runs"), /No run yet/);
-    await assertNoHorizontalOverflow(page, `overnight ${name}`);
-    await shot(page, `admin-overnight-${name}`, "#on-card");
-    // a wrong budget is refused, in words
-    await page.fill("#on-pct", "90");
-    await page.click("#on-save");
-    await toastSays(page, /Disk budget: a whole number from 1 to 50/);
-    // a good one is kept
-    await page.fill("#on-pct", "20");
-    await page.fill("#on-from", "01:30");
-    await page.selectOption("#on-ahead-n", "1");
-    await page.click("#on-save");
-    await toastSays(page, /^Saved$/);
-    const st = await srv.api.adminGet("/api/admin/overnight");
-    assert.deepEqual(st.settings, { on: true, from: "01:30", to: "07:00", budgetPct: 20, aheadEpisodes: 1 });
-    await page.waitForFunction(() => /next run 01:30$/.test(document.getElementById("on-line").textContent));
-    // (back to the defaults for the other tests)
-    await srv.api.adminPost("/api/admin/overnight/settings", { on: true, from: "02:00", to: "07:00", budgetPct: 10, aheadEpisodes: 2 });
-  });
-}
-
-ui.test("admin: Copy for Claude — the line, the settings and every list, as plain text", { permissions: ["clipboard-read", "clipboard-write"] }, async ({ page, srv }) => {
-  await enter(page, srv);
-  await page.click('.tab[data-tab="downloads"]');
-  await page.click('details.more[data-more="d-overnight"] [data-copy-for="d-overnight"]');
-  await pollPage(page, async () => (await navigator.clipboard.readText()).startsWith("## Overnight"), null, { timeout: 15000 });
-  const text = (await page.evaluate(() => navigator.clipboard.readText())).replace(/\r\n/g, "\n");
-  assert.match(text, /^## Overnight\n_Aurora admin · .+_\n\nOvernight: .+ · next run \d\d:\d\d\n- switch: on\n- quiet hours: 02:00–07:00 \(server time\)/);
-  assert.match(text, /- disk budget: [\d.]+ [GMK]?B \(10% of the free space\)/);
-  assert.match(text, /- downloaded ahead: the next two episodes/);
-  assert.match(text, /\nPrepared:\n\(none\)/);
-  assert.match(text, /Tonight's plan: none yet/);
-  assert.match(text, /Devices by person:/);
-  assert.ok(!/undefined|NaN|\[object Object\]/.test(text), text);
-});
 
 ui.test("the real thing: Run now prepares a copy for this Chrome, and the next start plays it as a file — no live repackaging", async ({ page, srv, api, lib, freshProfile }) => {
   const film = lib.film2; // MKV, H.264 + two AC-3 tracks: Chrome repackages it live

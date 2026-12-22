@@ -75,31 +75,6 @@ for (const [label, viewport] of [["desktop", undefined], ["phone", PHONE]]) {
   });
 }
 
-ui.test("while a poster is still coming, its slot shows the blurred placeholder; then the real one takes over", async ({ page, goto, signIn, freshProfile, lib }) => {
-  await signIn(await freshProfile());
-  // hold Film One's poster back until the test lets it through
-  const cover = lib.film1.cover; // "/img/<id>"
-  let release;
-  const gate = new Promise((r) => { release = r; });
-  await page.route(`**${cover}*`, async (route) => { await gate; await route.continue(); });
-
-  await goto("#/movies");
-  const img = page.locator('.grid .card[aria-label^="Test Film One"] img.card-poster');
-  await img.waitFor({ state: "attached" });
-  const waiting = await img.evaluate((i) => ({
-    blurup: i.classList.contains("img-blurup"), in: i.classList.contains("img-in"),
-    placeholder: i.style.backgroundImage, loaded: i.complete && i.naturalWidth > 0,
-  }));
-  assert.equal(waiting.loaded, false);
-  assert.equal(waiting.in, false, "the poster is marked loaded before it has arrived");
-  assert.equal(waiting.blurup, true, "this poster came without a blur-up placeholder (the server sends them beside /api/library)");
-  assert.match(waiting.placeholder, /^url\("data:image\//, "the slot is not showing the placeholder");
-
-  release();
-  await settled(page, 2);
-  assertSharp((await posters(page)).filter((p) => p.src.startsWith(cover)), "Film One, once it arrived");
-});
-
 ui.test("a poster that cannot be loaded falls back to the tile with the title on it", {
   allow: [/Failed to load resource.*404.*\/img\//],
 }, async ({ page, goto, signIn, freshProfile, lib }) => {

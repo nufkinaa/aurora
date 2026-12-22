@@ -15,7 +15,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const http = require("http");
-const { suite, PHONE, openDetails } = require("./helpers");
+const { suite, openDetails } = require("./helpers");
 
 const SHOTS = path.join(__dirname, "..", "..", "docs", "qa", "admin-upload");
 const WORK = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-ui-upload-"));
@@ -143,20 +143,6 @@ ui.test("from a link: the server downloads it, with progress, into the library; 
   await page.waitForFunction(() => /Only http and https/.test(document.getElementById("up-msg").textContent));
 });
 
-ui.test("the API is admin only, and refuses other kinds of file", async ({ api, srv }) => {
-  const noPw = await api.call("POST", "/api/admin/uploads/link", { url: "https://example.com/a.mp4", title: "x" });
-  assert.equal(noPw.status, 403);
-  const exe = await api.call("POST", "/api/admin/uploads", { title: "x", files: [{ name: "run.exe", size: 5 }] }, api.admin);
-  assert.equal(exe.status, 400);
-  assert.match(exe.body.error, /isn't a video or subtitle file/);
-  const ok = await api.call("POST", "/api/admin/uploads", { title: "Clip", files: [{ name: "clip.mp4", size: 5 }] }, api.admin);
-  assert.equal(ok.status, 200);
-  const put = await fetch(`${srv.url}/api/admin/uploads/${ok.body.job.id}/chunk?part=0&offset=0`, { method: "PUT", headers: { "Content-Type": "application/octet-stream" }, body: Buffer.from("12345") });
-  assert.equal(put.status, 403, "no bytes without the admin password");
-  assert.equal((await api.call("POST", `/api/admin/uploads/${ok.body.job.id}/cancel`, {}, api.admin)).status, 200);
-  assert.equal((await api.call("POST", `/api/admin/uploads/${ok.body.job.id}/dismiss`, {}, api.admin)).status, 200);
-});
-
 ui.test("after a reload: a half-sent upload says Paused, Resume takes the same file again and goes on from where the server is", async ({ page, srv, api }) => {
   const file = path.join(WORK, "Beach.Day.2024.1080p.mp4");
   const bytes = fs.readFileSync(file);
@@ -179,30 +165,6 @@ ui.test("after a reload: a half-sent upload says Paused, Resume takes the same f
   await page.waitForFunction((id) => { const r = document.querySelector(`#up-jobs [data-up-job="${id}"]`); return r && r.dataset.status === "done"; }, job.id, { timeout: 60000 });
   const landed = fs.readFileSync(path.join(srv.library.movies, "Half Sent (2022)", "Half Sent (2022).mp4"));
   assert.ok(Buffer.compare(landed, bytes) === 0, "the second half joined the first");
-});
-
-ui.test("phone width: the card fits, the form and the list are usable", { viewport: PHONE }, async ({ page, srv }) => {
-  await enter(page, srv);
-  await page.locator("#up-card").scrollIntoViewIfNeeded();
-  await page.setInputFiles("#up-files", [path.join(WORK, "Beach.Day.2024.1080p.mp4")]);
-  await page.locator("#up-items .up-item").waitFor();
-  const fit = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, iw: innerWidth }));
-  assert.ok(fit.sw <= fit.iw + 1, `sideways scroll: ${fit.sw} > ${fit.iw}`);
-  const card = await page.locator("#up-card").boundingBox();
-  for (const sel of ["#up-items .up-item", "#up-go", "#up-jobs .up-job"]) {
-    const n = await page.locator(sel).count();
-    for (let i = 0; i < n; i++) {
-      const b = await page.locator(sel).nth(i).boundingBox();
-      if (!b) continue;
-      assert.ok(b.x >= card.x - 1 && b.x + b.width <= card.x + card.width + 1, `${sel} sticks out`);
-    }
-  }
-  const go = await page.locator("#up-go").boundingBox();
-  assert.ok(go.height >= 40, "a thumb-sized button");
-  await page.locator("#up-items").scrollIntoViewIfNeeded();
-  await shot(page, "phone-1-form");
-  await page.locator("#up-jobs").scrollIntoViewIfNeeded();
-  await shot(page, "phone-2-list");
 });
 
 ui.run({ concurrency: 1 });

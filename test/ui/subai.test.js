@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 const { spawnSync } = require("child_process");
 const assert = require("node:assert/strict");
-const { suite, player, DESKTOP, PHONE } = require("./helpers");
+const { suite, player, PHONE } = require("./helpers");
 
 const ffmpegPath = () => {
   const win = process.platform === "win32";

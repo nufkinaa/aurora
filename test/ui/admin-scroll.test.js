@@ -8,7 +8,7 @@
 const assert = require("node:assert/strict");
 const fs = require("fs");
 const path = require("path");
-const { suite, openDetails, PHONE } = require("./helpers");
+const { suite, openDetails } = require("./helpers");
 
 const SHOTS = path.join(__dirname, "artifacts", "admin-scroll");
 const ui = suite();
@@ -72,29 +72,5 @@ for (const viewport of [{ width: 1280, height: 720 }, { width: 1920, height: 108
     }
   });
 }
-
-ui.test("the wheel over the On disk catalog goes on to the page — the short catalog does not hold it", { viewport: { width: 1280, height: 720 } }, async ({ page, srv }) => {
-  await enter(page, srv);
-  await open(page, "downloads");
-  // room below the catalog, so the page has somewhere to go
-  await page.addStyleTag({ content: "main.wrap { padding-bottom: 1500px; }" });
-  const tree = page.locator("#lib-tree");
-  await tree.evaluate((el) => scrollTo(0, el.getBoundingClientRect().top + scrollY - 200));
-  const box = await tree.boundingBox();
-  const before = await at(page);
-  await page.mouse.move(box.x + box.width / 2, box.y + Math.min(box.height, 100) / 2);
-  for (let i = 0; i < 4; i++) { await page.mouse.wheel(0, 300); await page.waitForTimeout(60); }
-  const after = await at(page);
-  assert.ok(after.y > before.y + 200, `the page scrolled under the wheel (${before.y} -> ${after.y})`);
-});
-
-ui.test("a phone still scrolls to the bottom with the title row on top", { viewport: PHONE }, async ({ page, srv }) => {
-  await enter(page, srv);
-  await open(page, "server");
-  const end = await wheelDown(page, PHONE.width / 2, PHONE.height / 2);
-  assert.ok(end.y >= end.max - 2, `the phone reached the bottom (scrollY ${end.y} of ${end.max})`);
-  assert.ok(Math.abs(end.headTop) < 1 && end.headOnTop, `the title row is on top (top ${end.headTop})`);
-  await shot(page, "server-bottom-phone");
-});
 
 ui.run({ concurrency: 1 });

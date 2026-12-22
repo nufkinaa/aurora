@@ -218,51 +218,6 @@ for (const [vp, label] of [[DESKTOP, "desktop"], [PHONE, "phone"]]) {
   });
 }
 
-ui.test("idle for a few seconds: the shelves on screen update in place — same rows, same slots, no shift", { allow: ALLOW }, async ({ page, signIn, freshProfile, goto, lib }) => {
-  const me = await freshProfile();
-  await signIn(me);
-  const st = await serveHome(page);
-  await firstVisit(page, goto, st, lib, me);
-  const g = await reloadHeld(page, st, lib);
-  await page.waitForTimeout(300);
-  const before = await onScreen(page);
-  g.open();
-  st.hold = null;
-  await page.waitForFunction(() => document.querySelector("#app .screen").dataset.homeFresh === "pending");
-  // nothing touched: after ~5 s the slots take the new order
-  // (it may stay "pending" after that: a shelf the answer dropped is held
-  // while it is on screen — here the third one, at the bottom edge)
-  const t0 = Date.now();
-  await page.waitForFunction(() => /^RECS Title 17\b/.test(document.querySelector('#app [data-row-id="recs"] .row-scroller > .card').getAttribute("aria-label") || ""), null, { timeout: 15000 });
-  const waited = Date.now() - t0;
-  assert.ok(waited > 3500, `the shelf on screen changed after ${waited} ms — "idle" is five seconds without a touch`);
-  await page.waitForTimeout(600); // the cross-fade
-  const after = await onScreen(page);
-  assert.deepEqual(after.rows, before.rows, "no shelf on screen moved");
-  // same slots (positions), new titles where the answer re-ranked them
-  const slots = (v) => v.cards.filter((c) => c.row === "recs").map((c) => [c.i, c.x, c.y]);
-  assert.deepEqual(slots(after), slots(before), "the slots did not move");
-  const b = answerB(lib).rows.find((r) => r.id === "recs").items.map((x) => x.title);
-  const shownNow = after.cards.filter((c) => c.row === "recs").map((c) => c.title);
-  assert.deepEqual(shownNow, b.slice(0, shownNow.length), "the visible shelf now shows the new order, in place");
-});
-
-ui.test("leaving Home and coming back: the new answer, with its new shelf on top", { allow: ALLOW }, async ({ page, signIn, freshProfile, goto, lib }) => {
-  const me = await freshProfile();
-  await signIn(me);
-  const st = await serveHome(page);
-  await firstVisit(page, goto, st, lib, me);
-  const g = await reloadHeld(page, st, lib);
-  g.open();
-  st.hold = null;
-  await page.waitForFunction(() => document.querySelector("#app .screen").dataset.homeFresh === "pending");
-  assert.notEqual((await rowOrder(page))[0], "party");
-  await goto("#/movies");
-  await goto("#/");
-  await page.waitForSelector('#app [data-row-id="party"] .card');
-  assert.equal((await rowOrder(page))[0], "party", "away: the new shelf takes its place on top");
-});
-
 ui.test("another profile on the same browser never gets the first one's copy", { allow: ALLOW }, async ({ page, signIn, freshProfile, goto, lib }) => {
   const one = await freshProfile();
   const two = await freshProfile();

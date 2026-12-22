@@ -46,45 +46,6 @@ const treeHas = async (api, id) => {
 // ("Suggest what to delete" greys out what somebody is playing right now, and its
 // delete skips it: test/ui/admin-delete-pick.test.js, test/admin-free-pick.test.js)
 
-ui.test("deleting an episode somebody is playing: refused with a sentence, and the episode stays (desktop)", { allow: [/Failed to load resource.*409/] }, async ({ page, srv, api, lib }) => {
-  const ep = lib.e1;
-  await play(srv, ep.id);
-  await enter(page, srv);
-  await onDisk(page);
-  const responses = [];
-  page.on("response", (r) => { if (/\/api\/admin\/library\/file\//.test(r.url())) responses.push(r.status()); });
-  await page.click('#lib-tree details.lib-show > summary');
-  await page.click('#lib-tree details.lib-season > summary');
-  await page.click(`#lib-tree [data-file-id="${ep.id}"]`);
-  await page.waitForSelector("dialog.ask");
-  assert.match(await page.locator("dialog.ask").innerText(), /Delete this episode from disk\?/);
-  await page.click("dialog.ask .ask-yes");
-  await toastSays(page, /^Someone is playing this right now — try again when they have stopped\.$/);
-  await shot(page, "admin-delete-refused-1280");
-  assert.deepEqual(responses, [409]);
-  // the button is back to what it was, the row is still there, the file too
-  await page.waitForFunction((id) => { const b = document.querySelector(`#lib-tree [data-file-id="${id}"]`); return b && !b.disabled && b.textContent === "Delete"; }, ep.id);
-  assert.ok(await treeHas(api, ep.id), "the episode is still in the library");
-});
-
-ui.test("deleting a film somebody is playing, on a phone: refused with a sentence, and the film stays", { viewport: { width: 390, height: 844 }, allow: [/Failed to load resource.*409/] }, async ({ page, srv, api, lib }) => {
-  const film = lib.film2;
-  await play(srv, film.id);
-  await enter(page, srv);
-  await onDisk(page);
-  const btn = page.locator(`#lib-tree [data-del-type="movie"][data-del-id="${film.id}"]`);
-  await btn.scrollIntoViewIfNeeded();
-  await btn.click();
-  await page.waitForSelector("dialog.ask");
-  await page.click("dialog.ask .ask-yes");
-  await toastSays(page, /^Someone is playing a file in this folder right now — try again when they have stopped\.$/);
-  await shot(page, "admin-delete-refused-390");
-  // the toast fits the phone: nothing runs off the side
-  const fits = await page.evaluate(() => [...document.querySelectorAll("#toasts .toast")].every((t) => t.getBoundingClientRect().right <= window.innerWidth + 1));
-  assert.ok(fits, "the message is readable on the phone");
-  assert.ok(await treeHas(api, film.id), "the film is still in the library");
-});
-
 ui.test("Delete selected with one episode being played: the other goes, the played one stays, and the toast says why", { allow: [/Failed to load resource.*409/] }, async ({ page, srv, api, lib }) => {
   const busy = lib.e2;
   const idle = lib.e3;

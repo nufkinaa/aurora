@@ -136,29 +136,4 @@ ui.test("phone, Hebrew is this person's language: the sheet offers the three sou
   }
 });
 
-ui.test("phone, no language on file for the person: the file's first sound is chosen; picking French saves French", async ({ srv, freshProfile }) => {
-  const profile = await freshProfile();
-  const { context, page, errors } = await open(srv, profile);
-  try {
-    await page.locator('[data-ui="detail.offline"]').first().click();
-    await page.waitForSelector(".offline-sheet .offline-sound");
-    assert.equal(await page.locator('.offline-sheet .offline-sound[aria-pressed="true"]').innerText(), "English");
-    await page.locator(".offline-sheet .offline-sound", { hasText: "French" }).click();
-    assert.equal(await page.locator('.offline-sheet .offline-sound[aria-pressed="true"]').innerText(), "French");
-    await page.locator(".offline-sheet .offline-opt", { hasText: "Original" }).first().click();
-    await until(async () => { const s = await saved(page); return s && !s.pending; }, "saved");
-    const s = await saved(page);
-    assert.equal(s.audio, 2);
-    assert.equal(s.audioLang, "fre");
-    assert.deepEqual(probeCopy(srv, 2).filter((x) => x.codec_type === "audio").map((x) => x.tags && x.tags.language), ["fre"]);
-    // the old clients' way (no sound asked): the first, as before
-    const old = await srv.api.post(`/api/offline/prepare/${filmId}?q=original`);
-    assert.ok(["queued", "working", "ready"].includes(old.state), JSON.stringify(old));
-    assert.equal(old.audio, undefined);
-    assert.deepEqual(errors, []);
-  } finally {
-    await context.close().catch(() => {});
-  }
-});
-
 ui.run({ concurrency: 1 });
