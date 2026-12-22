@@ -22,8 +22,9 @@ const spoken = require("../src/media/spoken");
 
 const real = global.fetch;
 let keep = null;
+const letGo = clearInterval; // (the real one: a test on the hurried clock still has the mock's here)
 test.beforeEach(() => { keep = setInterval(() => {}, 1000); }); // (upstream's timers are unref'd)
-test.afterEach(() => { global.fetch = real; upstream._internals._reset(); clearInterval(keep); });
+test.afterEach(() => { global.fetch = real; upstream._internals._reset(); letGo(keep); });
 
 const jsonRes = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 const refused = () => { throw new TypeError("fetch failed", { cause: { code: "ECONNREFUSED" } }); };

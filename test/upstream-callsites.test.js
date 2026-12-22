@@ -15,8 +15,9 @@ const discover = require("../src/media/discover");
 
 const real = global.fetch;
 let keep = null;
+const letGo = clearInterval; // (the real one: a test on the hurried clock still has the mock's here)
 test.beforeEach(() => { keep = setInterval(() => {}, 1000); }); // (upstream's own timers are unref'd, as a server's should be)
-test.afterEach(() => { global.fetch = real; upstream._internals._reset(); clearInterval(keep); });
+test.afterEach(() => { global.fetch = real; upstream._internals._reset(); letGo(keep); });
 
 const meta = (id) => ({ meta: { id, name: `Title ${id}`, releaseInfo: "2001", genres: ["Drama"], description: "x" } });
 const jsonRes = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });

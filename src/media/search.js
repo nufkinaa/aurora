@@ -146,7 +146,7 @@ const mkView = (words) => {
   const m = maskOf(q);
   const same = aw === words; // (no article: one string for both, not two)
   const aq = same ? q : aw.join("");
-  return { s, w: words, a: same ? s : aw.join(" "), q, aq, m, am: same ? m : maskOf(aq), wm: words.map(maskOf), d: q.replace(/\D+/g, "") };
+  return { s, w: words, a: same ? s : aw.join(" "), q, aq, m, am: same ? m : maskOf(aq), wm: words.map(maskOf), d: q.replace(/\D+/g, ""), slips: -1 };
 };
 // "se7" is the start of Se7en / Seven: the digit read as its letter, with the
 // word left a word (canonWord goes on to "7", which only a finished word can
@@ -180,6 +180,16 @@ const forms = (text) => {
 };
 
 const budget = (len) => (len >= 8 ? 2 : len >= 4 ? 1 : 0);
+// How many letters a title may lack and still be a typo of this query, over
+// every tier there is: a slip in each word, or in the whole of it.
+const slipsOf = (q) => {
+  if (q.slips < 0) {
+    let words = 0;
+    for (const w of q.w) words += budget(w.length);
+    q.slips = Math.max(words, budget(q.q.length), q.q.length >= 5 ? 1 : 0);
+  }
+  return q.slips;
+};
 
 // Damerau-Levenshtein "is the distance ≤ max?" — the same answer as
 // searchindex.js's editWithin (swapped letters count once), without
@@ -241,9 +251,9 @@ const tierView = (q, t, fuzzy = true) => {
   if (!q.s || !t.s) return 0;
   // Most titles are told apart here, before any string is compared: letters
   // the query has (its article aside) that the title does not — any at all
-  // rules out every tier but a typo, and a typo allows two a word at most.
+  // rules out every tier but a typo, and a typo allows only so many.
   const lacks = q.am & ~t.m;
-  if (lacks && (!fuzzy || bits(lacks) > 2 * q.w.length)) return 0;
+  if (lacks && (!fuzzy || bits(lacks) > slipsOf(q))) return 0;
   if (q.s === t.s || q.a === t.a || (q.q.length >= 3 && q.q === t.q)) return 1000;
   // (the TITLE's article never counts: "sopr" → The Sopranos. The QUERY's is
   // only set aside once three letters follow it — "the o" is the start of
@@ -379,6 +389,32 @@ const titleScore = (Q, tf, year) => {
   return TS;
 };
 
+// Every letter in any name of a title. Most titles are ruled out on this one
+// number, before their names are looked at one by one (3 TB of library is
+// ~10,000 titles here, on every key pressed). Asked only once the index is
+// built: the names no longer change then.
+const lettersOf = (d) => {
+  if (d.letters === undefined) {
+    let m = 0;
+    const add = (tf) => { m |= tf.raw.m | (tf.canon ? tf.canon.m : 0) | (tf.leet ? tf.leet.m : 0); };
+    add(d.tf);
+    for (const aka of d.akas) add(aka.tf);
+    d.letters = m;
+  }
+  return d.letters;
+};
+// Can any name of this title match at all? (A Hebrew query is also compared by sound.)
+const canName = (Q, d, exact = false) => {
+  if (Q.snd) return true;
+  if (!Q.spelled) Q.spelled = [Q.f, Q.base].flatMap((f) => (f ? [f.raw, f.canon, f.leet].filter(Boolean) : []));
+  const has = lettersOf(d);
+  for (const v of Q.spelled) {
+    const lacks = v.am & ~has;
+    if (!lacks || (!exact && bits(lacks) <= slipsOf(v))) return true;
+  }
+  return false;
+};
+
 const NOTHING = { tier: 0, ym: 0, lit: 0, kind: "title", label: null };
 const STOP = new Set("the a an of and in on at to for with from by is it as or be this that his her their about into".split(" "));
 const GENERIC_EPISODE = /^(episode|chapter|part|ep|pilot)?\s*\d*$/;
@@ -481,16 +517,19 @@ const inSynopsis = (Q, d) => {
 
 // Everything that can match in one document. Returns null for no match.
 const scoreDoc = (Q, d, titlesOnly = false) => {
-  const { tier, ym, lit } = titleScore(Q, d.tf, d.year);
-  const snd = Q.snd && tier < 1000 ? soundScore(Q, d) : 0;
-  let best = tier ? { tier, ym, lit, kind: "title", label: null } : NOTHING;
-  for (const aka of d.akas) {
-    const a = titleScore(Q, aka.tf, d.year);
-    const t = a.tier;
-    if (t > best.tier) best = { tier: t, ym: a.ym, lit: 0, kind: "aka", label: aka.title };
+  let best = NOTHING;
+  if (canName(Q, d)) {
+    const { tier, ym, lit } = titleScore(Q, d.tf, d.year);
+    const snd = Q.snd && tier < 1000 ? soundScore(Q, d) : 0;
+    if (tier) best = { tier, ym, lit, kind: "title", label: null };
+    for (const aka of d.akas) {
+      const a = titleScore(Q, aka.tf, d.year);
+      const t = a.tier;
+      if (t > best.tier) best = { tier: t, ym: a.ym, lit: 0, kind: "aka", label: aka.title };
+    }
+    // the English title spelled in Hebrew letters: under its official Hebrew name
+    if (snd > best.tier) best = { tier: snd, ym: 0, lit: 0, kind: "aka", label: null, sound: true };
   }
-  // the English title spelled in Hebrew letters: under its official Hebrew name
-  if (snd > best.tier) best = { tier: snd, ym: 0, lit: 0, kind: "aka", label: null, sound: true };
   if (titlesOnly) return best === NOTHING ? null : best;
   const L = Q.len;
   if (L >= 3 && best.tier < 520 && d.eps) {
@@ -1005,6 +1044,7 @@ const withLive = (idx, live) => {
 // better of its two scores. `make(LQ, d, match)` makes a candidate.
 // Only the matches LAYOUT_MIN lets through, without trying the looser tiers.
 const strongScore = (Q, d) => {
+  if (!canName(Q, d, true)) return null;
   let best = null;
   const t = titleScore(Q, d.tf, d.year);
   if (t.tier >= LAYOUT_MIN) best = { tier: t.tier, ym: t.ym, lit: t.lit, kind: "title", label: null };
