@@ -212,9 +212,9 @@ export default function AppNavigator() {
         <Stack.Screen name="Franchise" getComponent={SCREENS.Franchise} />
         <Stack.Screen name="Calendar" getComponent={SCREENS.Calendar} />
         <Stack.Screen name="ChildMode" getComponent={SCREENS.ChildMode} />
-        {/* No fade for the player: cross-fading a video surface is expensive
-            on a TV GPU and reads as a flicker rather than a transition. */}
-        <Stack.Screen name="Player" getComponent={SCREENS.Player} options={{animation: 'none'}} />
+        {/* The player fades in, so that it is drawn over the page it came from and not through it. It
+            leaves in one cut: a film does not fade with its page. */}
+        <Stack.Screen name="Player" getComponent={SCREENS.Player} listeners={({navigation}) => ({transitionEnd: () => navigation.setOptions({animation: 'none'})})} />
         </Stack.Navigator>
       </NavigationContainer>
       {/* Toasts and the one app-wide sheet, above every screen. */}
