@@ -762,6 +762,11 @@ router.delete("/api/profiles/:id/watch-history/:key", gate, notAChild, (req, res
   res.json({ ok: true, removed: profiles.forgetHistory(req.params.id, req.params.key) });
 });
 
+// What this person reported and the admin has closed since: each is told once.
+router.post("/api/profiles/:id/reports/told", gate, (req, res) => {
+  res.json({ reports: require("./reports").tell(req.params.id) });
+});
+
 router.post("/api/profiles/:id/watchlist", gate, (req, res) => {
   const { itemId, stream, add } = req.body || {};
   // Local library item (validated) OR a stream ref {imdbId, type, title, poster,

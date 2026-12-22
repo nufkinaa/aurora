@@ -20,7 +20,7 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 
-const ORDER = ["tokens", "base", "sky", "shell", "kit", "cards", "hero", "title", "browse", "player", "settings", "lists", "play", "door"].map((n) => `n/${n}.css`);
+const ORDER = ["tokens", "base", "sky", "shell", "kit", "cards", "hero", "title", "browse", "player", "settings", "lists", "remote", "play", "door"].map((n) => `n/${n}.css`);
 
 // Strip /* … */ comments and collapse layout whitespace. A small state machine
 // rather than a regex: a comment opener inside a string or a url() must be

@@ -1,13 +1,13 @@
-// Report a problem: a sheet with one box, and everything the server would
-// otherwise have to ask for (where you were, what was playing, which look,
-// which browser, the last client-side errors) attached by itself.
-import { el, toast, openDialog, reducedMotion } from "./ui.js";
+// Report a problem: one question, four answers and a line if you like. Everything the server
+// would otherwise have to ask for (where you were, what was playing, which browser, the last
+// client-side errors) goes along by itself.
+import { el, icons, toast, openDialog, reducedMotion } from "./ui.js";
 import { api } from "./api.js";
 import { state } from "./state.js";
 import { track, deviceClass } from "./usage.js";
 import { netInfo, dataMode } from "./net.js";
 import { trailTake, recentRequests, sessionMs } from "./trail.js";
-import { trailText, safeRoute, short } from "./trail-core.js";
+import { safeRoute, short } from "./trail-core.js";
 import { uaClass } from "./telemetry-core.js";
 
 // A small ring of the last client errors — window errors, unhandled
@@ -127,72 +127,56 @@ export const reportContext = async () => {
   };
 };
 
+const ANSWERS = ["It won't play", "It stops or stutters", "It's the wrong title", "Something else"];
 export const showReportSheet = ({ hint = "" } = {}) => {
-  if (document.querySelector(".report-wrap")) return;
-  const box = el("textarea", { class: "report-text focusable", rows: 5, placeholder: "What went wrong? What did you expect to happen?" });
-  const doing = el("input", { class: "report-doing focusable", placeholder: "What were you doing? (optional)" });
-  const status = el("div", { class: "report-status modal-foot-note" });
-  let dlg = null;
-  const close = () => { if (dlg) dlg.close(); };
+  if (document.querySelector(".report")) return;
+  let answer = null;
+  const about = playing && playing.title;
+  const box = el("textarea", { class: "in focusable", rows: 2, dir: "auto", "aria-label": "More about it", placeholder: about ? "Anything to add? (optional)" : "Which title? What did you see? (optional)" });
+  const trouble = el("p", { class: "set-trouble", role: "status" });
+  const picks = ANSWERS.map((label) => el("button", {
+    type: "button", class: "line focusable", role: "radio", "aria-checked": "false", "data-ui": "report.answer",
+    onclick: () => {
+      answer = label;
+      for (const [i, b] of picks.entries()) b.setAttribute("aria-checked", String(ANSWERS[i] === label));
+      if (label === "Something else") { box.placeholder = "What happened?"; box.focus(); }
+      ready();
+    },
+  }, el("span", { class: "line-words" }, el("b", {}, label)), el("span", { class: "tick", "aria-hidden": "true", html: icons.check })));
+  // ("something else" says nothing by itself: it needs the line)
+  const ready = () => { sendBtn.disabled = !answer || (answer === "Something else" && !box.value.trim()); };
   const send = async () => {
-    const text = box.value.trim();
-    if (!text) { box.focus(); return; }
+    const more = box.value.trim();
+    const text = answer === "Something else" ? more : more ? `${answer}: ${more}` : answer;
     sendBtn.disabled = true;
-    status.textContent = "Sending…";
-    // (what was shown under "See what will be sent" is what goes, if it was opened)
-    const context = shown || await reportContext();
+    trouble.textContent = "";
     try {
-      await api.report(`${text}${doing.value.trim() ? `\n\nDoing: ${doing.value.trim()}` : ""}${hint ? `\n\n(${hint})` : ""}`, context, state.profile ? state.profile.name : null);
-      toast("Sent — thank you. It landed with the admin.", "🛠️");
+      await api.report(`${text}${hint ? `\n\n(${hint})` : ""}`, await reportContext(), state.profile ? state.profile.name : null);
       track("feat", { f: "report" });
-      close();
+      dlg.close();
+      toast("Sent. You'll hear when it's fixed.");
     } catch (e) {
-      status.textContent = e.message || "Couldn't send it — try again in a moment";
+      trouble.textContent = (e && e.message) || "Couldn't send it. Try again in a moment.";
       sendBtn.disabled = false;
     }
   };
-  const sendBtn = el("button", { "data-ui": "report.send", class: "btn btn-primary focusable", onclick: send }, "Send report");
-  // "See what will be sent": gathered when opened (not before — the sheet stays as quick
-  // as it was), and exactly that goes when Send is pressed.
-  let shown = null;
-  const peekText = el("pre", { class: "report-peek-text", tabindex: "0" });
-  const peek = el("details", { class: "report-peek" }, el("summary", { "data-ui": "report.peek", class: "focusable" }, "See what will be sent"), peekText);
-  peek.addEventListener("toggle", async () => {
-    if (!peek.open || shown) return;
-    peekText.textContent = "Gathering…";
-    const ctx = await reportContext();
-    shown = ctx;
-    peekText.textContent = [
-      `Where: ${ctx.route || "#/"}${ctx.title ? ` · playing ${ctx.title}` : ""}`,
-      trailText({ trail: ctx.trail, env: ctx.env, player: ctx.player, reqs: ctx.reqs }),
-      ctx.errors.length ? `Errors this page saw:\n${ctx.errors.map((e) => `  ${e}`).join("\n")}` : "",
-    ].filter(Boolean).join("\n\n");
-  });
-  // (the one dialog layout, ui.js openDialog)
-  const coarse = matchMedia("(pointer: coarse)").matches;
-  dlg = openDialog({
-    title: "Report a problem",
-    icon: "🛠️",
-    label: "Report a problem",
-    size: "m",
-    cls: "report",
-    wrapCls: "report-wrap",
-    attrs: { tabindex: "-1" },
+  const sendBtn = el("button", { type: "button", class: "btn btn-primary focusable", "data-ui": "report.send", disabled: true, onclick: send }, "Send");
+  box.addEventListener("input", ready);
+  const dlg = openDialog({
+    title: "What went wrong?", sub: about || null, size: "s", cls: "pick-one report", focus: () => picks[0],
     body: [
-      // [report trail] the sheet tells the truth: what comes along, and (below) a look at it before it goes
-      el("p", { class: "modal-text report-lead" }, "A few words is enough. Where you are, what's playing, your last steps in the app and facts about this device come along by themselves — never anything you typed, except a search you ran."),
-      box,
-      doing,
-      el("div", { class: "report-ctx" },
-        `${safeRoute(location.hash)}${playing ? ` · ${playing.title}` : ""}${errors.length ? ` · ${errors.length} recent error${errors.length > 1 ? "s" : ""} attached` : ""}`),
-      peek,
+      el("div", { role: "radiogroup", "aria-label": "What went wrong?" }, picks), box, trouble,
+      el("p", { class: "set-hint" }, "Your last steps in Aurora and facts about this device go along. Nothing you typed, except a search."),
     ],
-    actions: [
-      status,
-      el("button", { type: "button", class: "btn focusable", onclick: close }, "Cancel"),
-      sendBtn,
-    ],
-    // a phone shouldn't get its keyboard shoved up before the sheet is read
-    focus: () => (coarse ? dlg.card : box),
+    actions: [sendBtn],
   });
+};
+
+// What you reported and the admin has since marked fixed: said once, on your next visit.
+export const sayFixed = async () => {
+  if (!state.profile || /^#\/(play|party)/.test(location.hash)) return;
+  const { reports = [] } = await api.reportsFixed(state.profile.id).catch(() => ({}));
+  if (!reports.length) return;
+  const say = reports[0].text.split("\n")[0];
+  toast(reports.length > 1 ? `${reports.length} things you reported are fixed. Thank you.` : `Fixed: “${say.length > 60 ? `${say.slice(0, 58)}…` : say}”. Thank you.`);
 };

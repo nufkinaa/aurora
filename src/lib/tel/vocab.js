@@ -103,6 +103,7 @@ const SEGMENTS = new Set((
   "bye tuning tv keyframes " + // (/api/tv/keyframes/:id, lib/tvkeys.js)
   "presence activity watched " + // watch time + presence (docs/watch-time.md): /api/presence/bye, /api/admin/activity, /api/profiles/:id/watched // the player's goodbye beacon (/stream/transcode/:id/jit/bye), /api/tv/tuning
   "air airplay " + // AirPlay links (/air/:token/stream/…, /api/airplay/link, /stream/airplay/:id/…)
+  "told " + // a report marked fixed, told to who sent it (/api/profiles/:id/reports/told)
   "stores accept ack drill encoding calibrate " +
   "copies delete " + // /api/admin/library/copies, …/copies/delete (media/copies.js)
   "freeup " + // admin "Free up space": /api/admin/library/freeup, …/freeup/delete (media/freespace.js)

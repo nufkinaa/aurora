@@ -78,6 +78,7 @@ const add = ({ text, profile = null, context = {}, ip = null, extra = null, quie
     status: "open",
     text: clean(text, 2000),
     profile: who,
+    by: profileId, // (told when it is closed: tell)
     context: {
       route: clean(ctx.route, 200).replace(/^(#\/(?:party|group|pair|reset|claim|invite)\/)[^/?]+/, "$1…"),
       title: clean(ctx.title, 200) || null,
@@ -147,6 +148,7 @@ router.post("/api/admin/reports/:id/status", adminOnly, (req, res) => {
   const r = store.data.reports.find((x) => x.id === req.params.id);
   if (!r) return res.status(404).json({ error: "not found" });
   r.status = (req.body || {}).status === "closed" ? "closed" : "open";
+  r.told = r.status === "open" || !r.by; // (closed: the person has not heard yet)
   store.save();
   res.json({ ok: true, report: r });
 });
@@ -158,8 +160,17 @@ router.delete("/api/admin/reports/:id", adminOnly, (req, res) => {
   res.json({ ok: true });
 });
 
+// What this person reported and is closed since: each is told once (routes/profiles.js).
+const tell = (profileId) => {
+  const news = store.data.reports.filter((r) => r.by === profileId && r.status === "closed" && r.told === false);
+  for (const r of news) r.told = true;
+  if (news.length) store.save();
+  return news.map((r) => ({ id: r.id, at: r.at, text: r.text.slice(0, 200) }));
+};
+
 const openCount = () => store.data.reports.filter((r) => r.status === "open").length;
 
 module.exports = router;
 module.exports.openCount = openCount;
 module.exports.add = add;
+module.exports.tell = tell;

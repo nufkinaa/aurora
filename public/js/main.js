@@ -319,7 +319,7 @@ document.addEventListener("ui-back", (e) => {
 // it learns whether a TV is on, and this computer becomes one the phone can
 // play on. Nothing of it is on the boot path.
 let remoteMod = null;
-const startRemote = () => import("./remote.js").then((m) => { remoteMod = m; m.initRemote(); m.onDevices(() => dispatchEvent(new Event("aurora-tvs"))); }).catch(() => {});
+const startRemote = () => import("./remote.js").then((m) => { remoteMod = m; m.initRemote(); m.onDevices(() => dispatchEvent(new Event("aurora-tvs"))); return import("./remotebar.js").then((b) => b.start()); }).catch(() => {});
 state.tvs = () => (remoteMod ? remoteMod.getDevices() : []); // (the menus ask)
 // [/phone-remote]
 

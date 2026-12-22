@@ -519,6 +519,7 @@ export const api = {
   subtitleResyncStatus: (body) => post("/api/subtitles/resync/status", body),
   subtitleResyncUndo: (body) => post("/api/subtitles/resync/undo", body),
   report: (text, context, profile) => post("/api/reports", { text, context, profile }),
+  reportsFixed: (id) => post(`/api/profiles/${id}/reports/told`, {}),
   profiles: () => json("/api/profiles"),
   // `pin`: the household PIN, which opens a grown-up's profile that has no
   // password once the house has a kids profile (the server answers

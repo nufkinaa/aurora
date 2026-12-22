@@ -7,7 +7,7 @@
 import { el, icons, posterImg, fmtBytes, toast, emptyState, openDialog } from "../ui.js";
 import { navigate, untilLeave } from "../router.js";
 import { api } from "../api.js";
-import { state, viewer, downloads, myDownloads, progressFor } from "../state.js";
+import { state, viewer, downloads, myDownloads, readyToWatch, progressFor } from "../state.js";
 import { onMessage } from "../ws.js";
 import { ls } from "../store.js";
 import { openMenu } from "../menu.js";
@@ -21,7 +21,6 @@ import { yourFilesSection } from "../localview.js";
 
 const DAY = 86400e3;
 const FAILED_FOR = 7 * DAY; // a failed one is forgotten
-const READY_FOR = 30 * DAY;
 const ENDED = ["error", "declined", "canceled"];
 const ms = (iso) => Date.parse(iso) || 0;
 const byAt = (a, b) => ms(a.at) - ms(b.at);
@@ -182,8 +181,7 @@ export const renderDownloads = async (root) => {
   const seasonEp = (j) => (j.season != null && j.episode != null ? `S${j.season} E${j.episode}` : "");
   const readyRows = () => {
     const groups = new Map();
-    for (const j of myDownloads()) {
-      if (j.smart || j.status !== "done" || !j.libraryId || Date.now() - ms(j.doneAt) > READY_FOR || (progressFor(j.libraryId) || {}).finished) continue;
+    for (const j of readyToWatch()) {
       const k = j.type === "show" ? j.imdbId || j.title : j.id;
       if (!groups.has(k)) groups.set(k, []);
       groups.get(k).push(j);
@@ -339,6 +337,10 @@ export const renderDownloads = async (root) => {
   let due = 0;
   const soon = () => { if (!due) due = requestAnimationFrame(() => { due = 0; if (screen.isConnected) paint(); }); };
   paint();
+  // (looked at: the dot on your face goes out)
+  const looked = () => { ls.set("aurora-ready-looked", String(Date.now())); dispatchEvent(new Event("aurora-news")); };
+  looked();
+  untilLeave(looked);
   await readCopies().catch(() => {});
   known = true;
   if (!screen.isConnected) return;

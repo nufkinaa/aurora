@@ -4,4 +4,7 @@ import { ls } from "./store.js";
 
 let version = null;
 export const isNews = () => !!version && ls.get("aurora-seen-version") !== version;
-export const askNews = () => api.version().then((d) => { version = (d && d.version) || null; dispatchEvent(new Event("aurora-news")); }).catch(() => {});
+export const askNews = () => {
+  import("./report.js").then((m) => m.sayFixed()).catch(() => {});
+  return api.version().then((d) => { version = (d && d.version) || null; dispatchEvent(new Event("aurora-news")); }).catch(() => {});
+};
