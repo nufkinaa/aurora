@@ -457,8 +457,11 @@ const analytics = (days = 14) => {
 //   latestStart the latest start after midnight (00:00–03:59) { h, m, title }
 const ABANDON_DAYS = 14;
 const WRAP_NIGHTS = 400;
-const wrappedFor = (profileName) => {
-  const mine = sessions.data.filter((s) => s.profile === profileName && s.watchedSec > 0);
+const showOf = (content) => String(content || "").replace(/\s*·\s*S\d+\s*E\d+.*$/i, "").trim() || "?";
+// `allows(title, isShow)`: Children mode's word on each title; what it refuses was never watched here.
+const wrappedFor = (profileName, allows = null) => {
+  let mine = sessions.data.filter((s) => s.profile === profileName && s.watchedSec > 0);
+  if (allows) mine = mine.filter((s) => allows(showOf(s.content), showOf(s.content) !== String(s.content || "").trim()));
   if (!mine.length) return { empty: true };
 
   const dayKey = (iso) => new Date(iso).toLocaleDateString("sv"); // YYYY-MM-DD, local
@@ -485,7 +488,7 @@ const wrappedFor = (profileName) => {
     totalSec += s.watchedSec;
     byDay.set(dayKey(s.startedAt), (byDay.get(dayKey(s.startedAt)) || 0) + s.watchedSec);
     // shows log as "Title · S1 E2" — fold episodes into their show
-    const title = String(s.content || "").replace(/\s*·\s*S\d+\s*E\d+.*$/i, "").trim() || "?";
+    const title = showOf(s.content);
     if (title !== String(s.content || "").trim()) shows.add(title);
     byTitle.set(title, (byTitle.get(title) || 0) + s.watchedSec);
     const started = new Date(s.startedAt);

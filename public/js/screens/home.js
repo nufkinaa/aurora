@@ -2,7 +2,7 @@
 // the rows. Nobody in progress: one title picked for you.
 import { el, emptyState, icons, fmtDuration, endsAt, scoreMark, restoreScrollY, releaseInView } from "../ui.js";
 import { api, forgetWarm } from "../api.js";
-import { state, watchState } from "../state.js";
+import { state, watchState, isKids } from "../state.js";
 import { hero, playButton, moreButton } from "../hero.js";
 import { openCardMenu, pageOf, warmMyList } from "../cardmenu.js";
 import { shelfRow, continueRow, letGo, goOn, placeIn, timeLeft, ensureRowFilled, patchShelf } from "../components.js";
@@ -264,7 +264,7 @@ export const renderHome = async (root) => {
 
   const rowsHost = el("div", { class: "home-rows" });
   const watched = [state.progress, state.streamProgress, state.episodeProgress].some((p) => p && Object.keys(p).length);
-  const promo = watched && wrappedPromo(state.profile); // the year, until 1 January; it stands after the first row
+  const promo = watched && !isKids() && wrappedPromo(state.profile); // the year, until 1 January; it stands after the first row
   if (promo) promo.classList.add("home-year");
   under.append(rowsHost, ...(promo ? [promo] : []), el("a", { class: "btn focusable home-choose", href: "#/choose", "data-ui": "home.choose" }, "Help me choose")); // (screens/choose.js)
 

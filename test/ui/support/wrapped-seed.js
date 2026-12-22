@@ -25,6 +25,7 @@
 "use strict";
 
 const showcase = require("./calendar-showcase");
+const { wordsOf: normalize } = require("../../../src/lib/util");
 
 // [title, type, genres, imdbId (null: no poster)]
 const TITLES = [
@@ -179,6 +180,11 @@ const onlineMeta = (pngs) => {
   return out;
 };
 
+// Everything here is for all ages, but for one film.
+const GROWN = "Blood Orchard";
+const ratings = () => Object.fromEntries([...TITLES, ["The Glass Orchard", "movie"], [GROWN, "movie"]].map(([title, t], i) =>
+  [`tt84${String(i).padStart(5, "0")}`, { c: title === GROWN ? "18+" : "ALL", a: title === GROWN ? 18 : 0, t, n: normalize(title), at: Date.now(), v: 2 }]));
+
 // The files to write into data/ before boot. `names`: { rich, tiny, huge, kids }
 // profile names (any may be left out). `pngs`: posters by IMDb id. Extra
 // files: `more`.
@@ -188,10 +194,10 @@ const seed = (names = {}, { pngs = {}, more = {}, field = {} } = {}) => {
     ...(names.rich ? richYear(names.rich) : []),
     ...(names.tiny ? tinyYear(names.tiny) : []),
     ...(names.huge ? hugeYear(names.huge) : []),
-    ...(names.kids ? richYear(names.kids) : []), // (a kids profile with the same year)
+    ...(names.kids ? [...richYear(names.kids), session(names.kids, GROWN, "movie", at(20, 21), 9 * 3600, "TV", null)] : []), // (a kids profile with the same year, and one film that is not for a child)
     ...Object.entries(field).flatMap(([name, hours]) => (hours > 0 ? fieldYear(name, hours) : [])),
   ].sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1)); // newest first, as the store keeps them
-  const files = { "watch-sessions.json": sessions, "online-metadata.json": onlineMeta(pngs), ...more };
+  const files = { "watch-sessions.json": sessions, "online-metadata.json": onlineMeta(pngs), ...(names.kids ? { "cache/certificates.json": ratings() } : {}), ...more };
   for (const [id, png] of Object.entries(pngs)) files[`cache/posters/${id}.png`] = png;
   return files;
 };
