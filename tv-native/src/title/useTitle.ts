@@ -266,8 +266,9 @@ export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnd
     retry: useCallback(() => {
       setGone(null);
       setCut(false);
+      if (!meta) setAsked(false);
       setTries(n => n + 1);
-    }, []),
+    }, [meta]),
     reread,
     readState,
     addJob,
