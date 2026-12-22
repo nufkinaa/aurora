@@ -28,7 +28,7 @@ import {profilePicked} from './telemetry'; // [analytics]
 export type OnChosen = (profileId: string, token: string | null, sid?: string | null, extra?: {mustReset?: boolean; typed?: string | null}) => void;
 /** What a press on a tile came to ([play-on-tv]: the TV tells the phone that
  *  sent a title): in, the password is asked for, the PIN is, or it went wrong. */
-export type Door = 'in' | 'password' | 'pin' | 'error';
+type Door = 'in' | 'password' | 'pin' | 'error';
 
 export function useProfileWall(onChosen: OnChosen) {
   const [profiles, setProfiles] = useState<Profile[] | null>(null);

@@ -9,10 +9,9 @@
 //   ask      the source was handed to ExoPlayer
 //   byte     ExoPlayer has opened it (onLoad: its first bytes are parsed)
 //   frame    the first frame (onReadyForDisplay)
-export const STEPS = ['open', 'item', 'history', 'probe', 'mount', 'decide', 'claim', 'ask', 'byte', 'frame'] as const;
-export const SLOW_START_MS = 6000;
+const STEPS = ['open', 'item', 'history', 'probe', 'mount', 'decide', 'claim', 'ask', 'byte', 'frame'] as const;
 
-export type Startup = {total: number; slow: string | null; slowMs: number; path: string | null; steps: [string, number][]};
+type Startup = {total: number; slow: string | null; slowMs: number; path: string | null; steps: [string, number][]};
 
 export const startupOf = (press: number, at: Partial<Record<string, number>>, path: string | null = null): Startup | null => {
   if (!Number.isFinite(press)) return null;

@@ -19,7 +19,6 @@ import {setTabBarShown} from './ui/tabBarShown';
 import Sky from './ui/Sky';
 import PhoneOverlays from './Overlays';
 import {useLinks} from './links';
-import {setPlayingOffline} from './offline/store';
 import {afterOfflinePlay} from './offline/lifecycle';
 import OfflinePill from './offline/OfflinePill';
 import {trailScreen} from '../trail'; // [report trail]
@@ -28,9 +27,7 @@ import {trailScreen} from '../trail'; // [report trail]
 // unless turned on) looks whether an episode was just finished. Once per screen.
 let lastPlayKey: string | null = null;
 function onPlayRoute(r: {key: string; name: string; params?: object}) {
-  const p = (r.params || {}) as {id?: string};
   const was = lastPlayKey;
-  setPlayingOffline(r.name === 'OfflinePlayer' ? p.id || null : null);
   if (r.name !== 'Player' && r.name !== 'OfflinePlayer') {
     if (was && was.startsWith('OfflinePlayer|')) afterOfflinePlay();
     lastPlayKey = null;

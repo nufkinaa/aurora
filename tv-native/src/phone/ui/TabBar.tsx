@@ -46,7 +46,7 @@ export const useTabBarSpace = () => {
 };
 /** Held sideways, the site's nav island sits at the TOP of the page, beside the logo — the
  *  phone's bar goes there too (the bottom of a landscape phone is the content's). */
-export const barAtTop = (width: number, height: number) => width > height;
+const barAtTop = (width: number, height: number) => width > height;
 /** The site's `bottom: max(10px, env(safe-area-inset-bottom) - 14px)`: the bar rides low,
  *  over the gesture strip rather than a whole inset above it — but clear of the gesture
  *  handle: at inset - 14 Android's handle (drawn 11–14 dp up a 24 dp strip) sat on the

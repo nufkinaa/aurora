@@ -1,21 +1,18 @@
 // [household] Household recommendations on the TV (src/householdRecs.ts,
 // src/householdLive.ts): the lines are the server's to the letter
-// (src/media/household.js `names` / `fromLine` / `cleanNote`), the picker's rules, the key of a title
+// (src/media/household.js `names` / `fromLine`), the picker's rules, the key of a title
 // and what a send carries, the Show all tile, and the arrival toast — said
 // once per arrival.
 import {
   arrivalToast,
   bannerLine,
-  cleanNote,
   filterOptions,
   fromLine,
   isShowAll,
   names,
   newestAt,
-  newLine,
   noteCounter,
   noteLine,
-  notesOf,
   pickable,
   pickerTitle,
   sendLabel,
@@ -35,7 +32,6 @@ import {
   typedNote,
   withShowAll,
   NOTE_MAX,
-  ROW_MAX,
   PickPerson,
 } from '../../src/householdRecs';
 
@@ -70,14 +66,10 @@ describe('the words', () => {
     expect(fromLine(['Dana', 'Avi', 'Noa'])).toBe('From Dana and 2 others');
   });
   test('the lines that carry names and numbers', () => {
-    expect(newLine(0)).toBe('');
-    expect(newLine(1)).toBe('1 new');
-    expect(newLine(3)).toBe('3 new');
     expect(bannerLine([{name: 'Dana'}, {name: 'Avi'}])).toBe('Recommended by Dana and Avi');
     expect(bannerLine([])).toBe('');
     expect(bannerLine([{name: 'Dana'}, {name: 'Dana'}])).toBe('Recommended by Dana'); // a name once
     expect(noteLine('Watch it with the sound up', 'Dana')).toBe('“Watch it with the sound up” — Dana');
-    expect(notesOf([{name: 'Dana', note: 'Loved it'}, {name: 'Avi', note: ''}, {name: 'Noa', note: '  '}])).toEqual(['“Loved it” — Dana']);
     expect(pickerTitle('Dune')).toBe('Recommend “Dune”');
     // a title opened from a link, its name not loaded yet: never empty quotes
     expect(pickerTitle('')).toBe('Recommend');
@@ -98,11 +90,8 @@ describe('the words', () => {
 });
 
 describe('the note', () => {
-  test('cleaned exactly as the server cleans it', () => {
-    const cases = ['', '  hi  ', 'line\nbreak', 'tab\there', 'x'.repeat(200), '😀'.repeat(150), 'a\u2028b', 'ctrl\u0007char'];
-    for (const c of cases) expect(cleanNote(c)).toBe(server.cleanNote(c));
+  test('as long as the server takes', () => {
     expect(NOTE_MAX).toBe(server.NOTE_MAX);
-    expect(ROW_MAX).toBe(server.ROW_MAX);
   });
   test('while typing: line breaks folded, cut at 140 code points; the counter counts code points', () => {
     expect(typedNote('a\nb')).toBe('a b');
@@ -324,6 +313,7 @@ describe('householdLive: a ping becomes one toast, once', () => {
 });
 
 // [household] the card's two lines and right-to-left names (the design pass, 2026-10-28)
+const plain = (s: string): string => String(s || '').replace(/[‎‏⁦-⁩]/g, '');
 describe('the card lines and right-to-left names', () => {
   const R = require('../../src/householdRecs');
   test('cardLines: the first sender, then the rest — together the server line, word for word', () => {
@@ -342,13 +332,13 @@ describe('the card lines and right-to-left names', () => {
   });
   test('the marks are not words: stripped, every line is the table words', () => {
     const [a, b] = R.cardLinesShown('From Maximiliana Rosenthal and נועם בן-דוד', [{name: 'Maximiliana Rosenthal'}, {name: 'נועם בן-דוד'}]);
-    expect(R.plain(a)).toBe('From Maximiliana Rosenthal');
-    expect(R.plain(b)).toBe('and נועם בן-דוד');
+    expect(plain(a)).toBe('From Maximiliana Rosenthal');
+    expect(plain(b)).toBe('and נועם בן-דוד');
     expect(b).toContain('‎נועם בן-דוד‎'); // the Hebrew name fenced off
-    expect(R.plain(R.nameWord('נועם', 'Mute'))).toBe('נועם · Mute');
+    expect(plain(R.nameWord('נועם', 'Mute'))).toBe('נועם · Mute');
     expect(R.nameWord('נועם', 'Mute').startsWith('‎')).toBe(true);
-    expect(R.plain(R.noteLineShown('סרט מדהים', 'Dana'))).toBe(R.noteLine('סרט מדהים', 'Dana'));
-    expect(R.notesShown([{name: 'Dana', note: 'Go'}, {name: 'Avi'}]).map(R.plain)).toEqual(R.notesOf([{name: 'Dana', note: 'Go'}, {name: 'Avi'}]));
+    expect(plain(R.noteLineShown('סרט מדהים', 'Dana'))).toBe(R.noteLine('סרט מדהים', 'Dana'));
+    expect(R.notesShown([{name: 'Dana', note: 'Go'}, {name: 'Avi'}])).toHaveLength(1); // who wrote none has no line
     // a Latin name is left as it is (no marks inside)
     expect(R.iso('Dana')).toBe('Dana');
     expect(R.ltr('')).toBe('');

@@ -8,9 +8,9 @@ import type {CodegenTypes as CT, HostComponent, ViewProps} from 'react-native';
 import type * as React from 'react';
 
 /** `index` is the shelf, or -1 when focus landed in the hero block. */
-export type RowFocusEvent = Readonly<{index: CT.Int32}>;
+type RowFocusEvent = Readonly<{index: CT.Int32}>;
 
-export interface NativeProps extends ViewProps {
+interface NativeProps extends ViewProps {
   // The column's resting translateY (dp, <= 0) with shelf i focused. A value > 0 means
   // "not measured yet": focus landing there does not slide.
   targets?: ReadonlyArray<CT.Double>;

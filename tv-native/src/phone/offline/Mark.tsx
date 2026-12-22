@@ -23,7 +23,7 @@ const R = 9.6;
 const LEN = 2 * Math.PI * R;
 
 /** How much of the ring is drawn, 0..100 (the site's arcOf). */
-export const arcOf = (st: MarkState, pct: number) =>
+const arcOf = (st: MarkState, pct: number) =>
   st === 'saving' || st === 'retrying' || st === 'paused' ? Math.max(4, Math.round(Math.max(0, Math.min(1, pct)) * 100)) : st === 'preparing' ? 26 : 0;
 
 const useCalm = () => {

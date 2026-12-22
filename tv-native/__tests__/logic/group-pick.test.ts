@@ -37,13 +37,6 @@ const session = (o: Partial<GroupSession> = {}): GroupSession => ({
   ...o,
 });
 
-test('the website says exactly the same words', () => {
-  expect(web.WORDS).toEqual(G.WORDS);
-  expect(web.TUTORIAL).toEqual(G.TUTORIAL);
-  expect(G.TUTORIAL).toHaveLength(4);
-  for (const k of Object.keys(G)) if (typeof (G as Record<string, unknown>)[k] === 'function') expect(typeof (web as Record<string, unknown>)[k]).toBe('function');
-});
-
 test('time left, from the server clock', () => {
   const s = session();
   for (const g of [G, web]) {

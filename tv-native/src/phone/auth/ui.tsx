@@ -47,7 +47,7 @@ export const A = {
 export const R = {control: 12, panel: 24};
 
 /** The person asked the phone for less motion: no press-in scale, nothing that slides. */
-export function useReducedMotion() {
+function useReducedMotion() {
   const [reduced, setReduced] = useState(false);
   useEffect(() => {
     let live = true;

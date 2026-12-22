@@ -16,10 +16,9 @@ export const OFFLINE_QUALITIES: {id: OfflineQuality; label: string}[] = [
 
 // ---- the words (docs/offline-look.md §1 — always these) ----
 export const PLACE = 'On this device';
-export const SAVE = 'Save to this device';
-export const SAVED = 'Saved on this device';
-export const REMOVE = 'Remove from this device';
-export const WAITING = "Waiting for the server's copy";
+const SAVE = 'Save to this device';
+const SAVED = 'Saved on this device';
+const WAITING = "Waiting for the server's copy";
 
 export type Option = {quality: string; label: string; sizeBytes: number; instant?: boolean; estimated?: boolean; detail?: string; note?: string; ready?: boolean};
 export type Sound = {index: number; language?: string | null; title?: string | null; codec?: string | null; channels?: number; commentary?: boolean};
@@ -38,14 +37,6 @@ export function pickOption(options: Option[], pref: OfflineQuality): Option | nu
   return [...options].sort((a, b) => rank(a.quality) - rank(b.quality))[0];
 }
 
-/** The website's qualityLike: the size asked for, else the next one down, else the first there is. */
-export function qualityLike(want: string, options: Pick<Option, 'quality'>[]): string | null {
-  if (options.some(o => o.quality === want)) return want;
-  const order = ['original', '1080', '720', '480'];
-  const from = Math.max(0, order.indexOf(want));
-  return order.slice(from).find(q => options.some(o => o.quality === q)) || options[0]?.quality || null;
-}
-
 export const fmtSize = (b: number): string => (b >= 1024 ** 3 ? `${(b / 1024 ** 3).toFixed(1)} GB` : `${Math.max(1, Math.round(b / 1024 ** 2))} MB`);
 /** "≈ 1.2 GB" for an estimate (the site's sign), the plain size otherwise. */
 export const sizeText = (o: Pick<Option, 'sizeBytes' | 'estimated' | 'instant'>) => (o.sizeBytes ? `${o.estimated && !o.instant ? '≈ ' : ''}${fmtSize(o.sizeBytes)}` : '');
@@ -59,12 +50,12 @@ export const noRoomText = (sizeBytes: number, freeBytes: number) =>
 const LANG2: Record<string, string> = {eng: 'en', heb: 'he', fre: 'fr', fra: 'fr', ger: 'de', deu: 'de', spa: 'es', ita: 'it', rus: 'ru', jpn: 'ja', kor: 'ko', chi: 'zh', zho: 'zh', por: 'pt', ara: 'ar', dut: 'nl', nld: 'nl', swe: 'sv', nor: 'no', dan: 'da', fin: 'fi', pol: 'pl', tur: 'tr', hin: 'hi', tha: 'th', ukr: 'uk', gre: 'el', ell: 'el', cze: 'cs', ces: 'cs', hun: 'hu', rum: 'ro', ron: 'ro'};
 const NAMES: Record<string, string> = {en: 'English', he: 'Hebrew', fr: 'French', de: 'German', es: 'Spanish', it: 'Italian', ru: 'Russian', ja: 'Japanese', ko: 'Korean', zh: 'Chinese', pt: 'Portuguese', ar: 'Arabic', nl: 'Dutch', sv: 'Swedish', no: 'Norwegian', da: 'Danish', fi: 'Finnish', pl: 'Polish', tr: 'Turkish', hi: 'Hindi', th: 'Thai', uk: 'Ukrainian', el: 'Greek', cs: 'Czech', hu: 'Hungarian', ro: 'Romanian'};
 /** "eng", "en", "en-US", "iw" → "en" / "he" (the site's sameAudio, by the base language). */
-export const langBase = (l?: string | null) => {
+const langBase = (l?: string | null) => {
   const x = String(l || '').toLowerCase().split(/[-_]/)[0];
   if (x === 'iw') return 'he';
   return LANG2[x] || x;
 };
-export const sameLang = (a?: string | null, b?: string | null) => !!a && !!b && a !== 'und' && b !== 'und' && langBase(a) === langBase(b);
+const sameLang = (a?: string | null, b?: string | null) => !!a && !!b && a !== 'und' && b !== 'und' && langBase(a) === langBase(b);
 /** "English", "Hebrew · 5.1", "English · commentary" — a sound, in words (the site's soundLabel). */
 export function soundLabel(t: Sound | null | undefined): string {
   if (!t) return '';
@@ -104,16 +95,16 @@ export const ACTIVE_STATES: JobState[] = ['queued', 'preparing', 'saving', 'retr
 export const MOVING_STATES: JobState[] = ['queued', 'preparing', 'saving', 'retrying', 'paused'];
 
 export const pctOf = (p?: number) => Math.max(0, Math.min(100, Math.round((Number(p) || 0) * 100)));
-export const timeLeft = (secs: number) => {
+const timeLeft = (secs: number) => {
   if (!(secs > 0)) return '';
   if (secs < 60) return 'under a minute left';
   if (secs < 3600) return `about ${Math.round(secs / 60)} min left`;
   return `about ${(secs / 3600).toFixed(1)} h left`;
 };
-export const speedText = (bps: number) => (bps > 0 ? `${bps >= 1024 ** 2 ? (bps / 1024 ** 2).toFixed(1) + ' MB' : Math.max(1, Math.round(bps / 1024)) + ' KB'}/s` : '');
+const speedText = (bps: number) => (bps > 0 ? `${bps >= 1024 ** 2 ? (bps / 1024 ** 2).toFixed(1) + ' MB' : Math.max(1, Math.round(bps / 1024)) + ' KB'}/s` : '');
 
 export type Tone = 'busy' | 'wait' | 'bad' | 'ok';
-export type JobLook = {tone: Tone; head: string; line: string; bar: boolean; idle?: boolean};
+type JobLook = {tone: Tone; head: string; line: string; bar: boolean; idle?: boolean};
 type JobLike = {state: JobState; pct?: number; note?: string | null; error?: string | null; sizeBytes?: number; waitingWifi?: boolean; waiting?: boolean; why?: 'user' | 'offline' | null; speed?: number; eta?: number};
 
 /** A save's row: its head (in the row's tone), the line under it, and whether it has a bar —
@@ -142,11 +133,6 @@ export function jobLook(j: JobLike): JobLook {
       return {tone: 'ok', head: SAVED, line: j.sizeBytes ? fmtSize(j.sizeBytes) : '', bar: false};
   }
 }
-/** One line for a toast or a sheet's subtitle. */
-export const stateLine = (j: JobLike) => {
-  const l = jobLook(j);
-  return l.line ? `${l.head} — ${l.line}` : l.head;
-};
 
 /** The mark's state for a copy or a save (docs/offline-look.md §3). */
 export type MarkState = 'none' | 'queued' | 'preparing' | 'saving' | 'retrying' | 'paused' | 'waiting' | 'failed' | 'saved';

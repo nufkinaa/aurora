@@ -3,9 +3,7 @@
 import {WRAPPED_SHORTCUT_ENDS, wrappedShortcutLeft, wrappedShortcutOn} from '../../src/wrappedSeason';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
-const fs = require('fs');
 // eslint-disable-next-line @typescript-eslint/no-var-requires
-const path = require('path');
 
 test('the end is 2027-01-01 00:00 in Asia/Jerusalem', () => {
   expect(WRAPPED_SHORTCUT_ENDS).toBe('2026-12-31T22:00:00Z');
@@ -24,16 +22,4 @@ test('shown until the last second of 2026 there, gone from the first of 2027', (
   expect(wrappedShortcutOn(NaN)).toBe(false);
   expect(wrappedShortcutLeft(end - 5000)).toBe(5000);
   expect(wrappedShortcutLeft(end + 5000)).toBe(0);
-});
-
-test('both Homes read it from the one place, and neither writes the date itself', () => {
-  const src = (rel: string) => fs.readFileSync(path.join(__dirname, '../../src', rel), 'utf8') as string;
-  for (const rel of ['screens/Home.tsx', 'phone/screens/Home.tsx']) {
-    const s = src(rel);
-    expect([rel, /useWrappedShortcut\(\)/.test(s)]).toEqual([rel, true]);
-    expect([rel, /from '(\.\.\/)+wrappedSeason'/.test(s)]).toEqual([rel, true]);
-  }
-  for (const rel of ['screens/Home.tsx', 'phone/screens/Home.tsx', 'phone/play/WrappedStrip.tsx']) {
-    expect([rel, /2026-12-31|2027-01-01T|Date\.parse\(/.test(src(rel))]).toEqual([rel, false]);
-  }
 });

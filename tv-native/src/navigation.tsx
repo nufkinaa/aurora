@@ -10,7 +10,6 @@ import Ambient from './components/Ambient';
 import Overlays from './components/Overlays';
 import {HeroItem, TorrentPlayItem} from './api';
 import {navRef} from './rootNav';
-import {track} from './usage';
 import {routeStarted} from './routeTiming';
 import {frameScreen} from './perfTier';
 import {focusJustMoved} from './focus';

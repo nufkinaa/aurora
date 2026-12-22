@@ -106,7 +106,6 @@ export const W = {
   deviceTitle: 'Continue with Google',
   deviceLine: (url: string) => `On a phone or computer, open ${url} and enter this code.`,
   deviceWaiting: 'This screen carries on by itself once you confirm.',
-  googleOpening: 'Opening Google…',
   googleFinishing: 'Finishing with Google…',
   back: 'Back',
   // errors (the contract's words first)
@@ -137,7 +136,7 @@ export const W = {
 
 export type Field = 'identifier' | 'password' | 'newPassword' | 'confirm' | 'name' | 'username' | 'email' | 'code' | 'current' | 'note';
 /** What a form shows: an error next to a field, or one for the whole form (`field` absent). */
-export type Problem = {field?: Field; text: string};
+type Problem = {field?: Field; text: string};
 export type Problems = Partial<Record<Field | 'form', string>>;
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -194,7 +193,7 @@ export const firstProblem = (p: Problems, order: Field[]): Field | null => order
 // ---------------- the server's refusals ----------------
 
 /** What an ApiError looks like to these screens (api.ts's, structurally). */
-export type Refusal = {status?: number; message?: string; field?: string; code?: string; retryAfter?: number};
+type Refusal = {status?: number; message?: string; field?: string; code?: string; retryAfter?: number};
 const SERVER_FIELDS: Record<string, Field> = {
   identifier: 'identifier',
   username: 'username',
@@ -245,7 +244,7 @@ export function googleRefusal(e: unknown): string {
 
 // ---------------- Google: which way, the hand-off kept across a cold start ----------------
 
-export type GoogleInfo = {googleApp?: boolean; googleDevice?: boolean} | null | undefined;
+type GoogleInfo = {googleApp?: boolean; googleDevice?: boolean} | null | undefined;
 /** 'tab' = a Custom Tab (the server says the web flow can return to the address this phone
  *  uses: a real domain, or the test mock); 'device' = a code on this screen, confirmed on
  *  another device (the TV's way); null = no Google button at all. The server decides: a
@@ -258,7 +257,7 @@ export function googleWay(info: GoogleInfo): 'tab' | 'device' | null {
 }
 
 export const PENDING_TTL_MS = 10 * 60 * 1000;
-export type GooglePending = {verifier: string; intent: GoogleIntent; startedAt: number};
+type GooglePending = {verifier: string; intent: GoogleIntent; startedAt: number};
 /** RFC 7636: 43 characters of base64url for 32 random bytes. */
 export const isVerifier = (v: unknown): v is string => typeof v === 'string' && /^[A-Za-z0-9_-]{43,128}$/.test(v);
 const INTENTS: GoogleIntent[] = ['signin', 'signup', 'reset'];
@@ -277,7 +276,7 @@ export function readPending(raw: string | null | undefined, now: number): Google
   }
 }
 
-export type GoogleOutcomeLike = {
+type GoogleOutcomeLike = {
   pending?: boolean;
   profile?: {id?: string} | null;
   profileToken?: string;
@@ -287,7 +286,7 @@ export type GoogleOutcomeLike = {
   reset?: {token?: string; name?: string} | null;
 };
 /** What a finished Google step means for the screens. */
-export type GoogleStep =
+type GoogleStep =
   | {kind: 'pending'}
   | {kind: 'signedIn'}
   | {kind: 'signup'; email: string; name: string; pollId: string}
@@ -304,14 +303,14 @@ export function googleStep(o: GoogleOutcomeLike | null | undefined): GoogleStep 
 
 // ---------------- password reset ----------------
 
-export type ResetWays = {google: boolean; admin: boolean; code: boolean; email: boolean};
+type ResetWays = {google: boolean; admin: boolean; code: boolean; email: boolean};
 /** Which ways the "Reset your password" screen offers (Google only where it can run here). */
 export function resetWays(opts: {google?: boolean; email?: boolean; admin?: boolean} | null | undefined, googleRuns: boolean): ResetWays {
   return {google: !!opts?.google && googleRuns, admin: opts ? opts.admin !== false : true, code: true, email: !!opts?.email};
 }
 
 /** The ask-the-admin wait, one status answer at a time. */
-export type AskStep = {kind: 'wait'} | {kind: 'approved'; token: string; name: string} | {kind: 'declined'} | {kind: 'expired'};
+type AskStep = {kind: 'wait'} | {kind: 'approved'; token: string; name: string} | {kind: 'declined'} | {kind: 'expired'};
 export function askStep(s: {status?: string; token?: string; name?: string} | null | undefined): AskStep {
   switch (s?.status) {
     case 'approved':

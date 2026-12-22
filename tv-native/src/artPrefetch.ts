@@ -19,7 +19,7 @@ let native: Native | undefined = (NativeModules as {AuroraArt?: Native}).AuroraA
 /** No focus move for this long = the remote is at rest. */
 export const IDLE_MS = 300;
 
-export type ArtLimits = {
+type ArtLimits = {
   /** Cards beyond the mounted window, along the focused shelf. */
   row: number;
   /** Shelves below the mounted ones whose first cards are fetched. */

@@ -14,10 +14,10 @@ export const FRAME_W = 224;
 export const FRAME_H = 140;
 
 // A cover-fitted 16:9 picture on the 16:10 frame card is height-bound: this is how wide it is drawn.
-export const FRAME_ART_W = Math.ceil((FRAME_H * 16) / 9);
+const FRAME_ART_W = Math.ceil((FRAME_H * 16) / 9);
 
-export type CardShape = {wide?: boolean; frame?: boolean; compact?: boolean};
-export type CardArt = {
+type CardShape = {wide?: boolean; frame?: boolean; compact?: boolean};
+type CardArt = {
   isEpisode: boolean;
   landscape: boolean;
   /** The server cuts the moment you stopped on (a frame card mid-way). */

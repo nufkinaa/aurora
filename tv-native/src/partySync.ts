@@ -43,7 +43,7 @@ export const startsIn = (st: SyncState, now: number): number => (st && st.playin
 
 // What to do about a gap (`drift` = mine − the party's, in seconds) at a
 // look. `due`: the 20-minute look is now. -> { act: 'seek' | 'none' }
-export type SyncAct = {act: 'seek' | 'none'};
+type SyncAct = {act: 'seek' | 'none'};
 export const decide = (
   drift: number,
   {heavy = false, sinceFixMs = Infinity, due = false}: {heavy?: boolean; sinceFixMs?: number; due?: boolean} = {},

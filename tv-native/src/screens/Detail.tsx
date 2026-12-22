@@ -34,9 +34,9 @@ const OWNED_GLOW = require('../assets/owned-glow.png');
 const UPNEXT_GLOW = require('../assets/upnext-glow.png');
 // Up next AND on disk: green at the foot rising into the accent (elia).
 const OWNED_UPNEXT_GLOW = require('../assets/owned-upnext-glow.png');
-import Card, {CARD_W, CARD_H} from '../components/Card';
+import Card, {CARD_W} from '../components/Card';
 import NavRail from '../components/NavRail';
-import {api, ApiError, artSrc, forgetMemo, imgSrc, ImgSource, Item, Episode, HeroItem, LIST_ADDED, Progress, StreamRef, DiscoverMeta, DownloadJob, MarkEntry, Stream} from '../api';
+import {api, ApiError, artSrc, forgetMemo, imgSrc, ImgSource, Item, Episode, HeroItem, LIST_ADDED, Progress, StreamRef, DiscoverMeta, DownloadJob, MarkEntry} from '../api';
 import {autoPlayStep, pickBest, playPress, SAVE_WATCH} from '../playBest';
 import FranchiseLine from '../components/FranchiseLine'; // [franchise]
 import {autoSaveStep, isImdbId} from '../franchiseRules'; // [franchise]
@@ -64,7 +64,6 @@ import theme, {useTvMetrics} from '../theme';
 // the page's pure helpers (shared with the phone's title page)
 import {
   fmtDuration,
-  fmtBytes,
   resBadge,
   unescapeHtml,
   fmtClock,
@@ -90,13 +89,6 @@ import {
 } from '../detailLogic';
 
 import {backdropShown, titleShown} from '../telemetry'; // [analytics] title page → content shown
-
-// tools/gen_side_scrim.py — the left-to-right and bottom-up ramps that let the
-// artwork stay ARTWORK while the title lockup sits on it (see DetailHero).
-const HERO_SIDE = require('../assets/hero-side.png');
-// The taller veil — Detail's hero runs further down the screen than Home's.
-// See the note in Home.tsx for why this is a veil and not an opaque ramp.
-const HERO_VEIL = require('../assets/ambient-veil-tall.png');
 
 const {colors, radius, fontSize, spacing} = theme;
 
@@ -124,19 +116,11 @@ const EP_ART_W = EP_W - (EP_EDGE + EP_PAD) * 2;
 const EP_ART_H = Math.round((EP_ART_W * 9) / 16);
 // The source panel's poster (styles.srcPoster).
 const SRC_POSTER_W = 190;
-// What the Focusable is given, so its CONTENT box is exactly the still.
-const EP_THUMB_H = EP_ART_H + (EP_EDGE + EP_PAD) * 2;
 const SEASON_H = 54;
 // The glass body under the still: kicker 14 + title 18 + two synopsis lines 32 +
 // their gaps 5 + the foot line 18 + its gap 6 + top padding 8 = 101, rounded.
 const EP_BODY_H = 102;
-// The film page's shelf: a poster row with its heading, the focus glow's room
-// above, and the safe inset added at render.
-// heading (26) + the rail's own padding (20 above for the focus glow, 8
-// below) + a poster; the safe inset is added at render on both sides.
-const LIKE_H = 26 + 20 + CARD_H + 8;
-// The whole dock: thumb + title + facts + padding, plus room for the focus glow.
-const RAIL_H = EP_THUMB_H + 62 + theme.CLEARANCE.above * 2;
+
 
 // .badge — the small outlined facts (certificate, resolution, CC).
 const Badge = ({text}: {text: string}) => (
@@ -3068,15 +3052,10 @@ const styles = StyleSheet.create({
   // ramps — the only overlay shape this box has drawn reliably.
   artMask: {position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, width: '100%', height: '100%'},
   art: {position: 'absolute', top: 0, left: 0, right: 0, bottom: 0},
-  artFallback: {position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.bgRaised},
   // Light. The site multiplies its backdrop down to 0.42 brightness because a
   // web page has to carry body text over it; here the ramps do that job on the
   // side the text is actually on, so the picture keeps its own life.
   artDim: {position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(6,7,14,0.18)'},
-  // 78% wide: the ramp is transparent by its own right edge, so the artwork's
-  // right side is untouched.
-  artSide: {position: 'absolute', top: 0, left: 0, bottom: 0, width: '84%', height: '100%'},
-  artVeil: {position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, width: '100%', height: '100%'},
 
   // ---- the lockup ---------------------------------------------------------
   // Bottom-anchored: the title sits low over the art, which is the Apple TV
@@ -3138,19 +3117,6 @@ const styles = StyleSheet.create({
   // Genres as a plain line, not chips. Five pills under a 52dp title is a second
   // row of furniture competing with the buttons for the eye.
   genreLine: {color: colors.textFaint, fontSize: fontSize.small, fontWeight: '700', marginTop: 6},
-  genreRow: {flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8},
-  genreChip: {
-    color: colors.textDim,
-    fontSize: 12,
-    fontWeight: '700',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.16)',
-    backgroundColor: 'rgba(255,255,255,0.06)',
-    borderRadius: 999,
-    paddingVertical: 3,
-    paddingHorizontal: 10,
-    overflow: 'hidden',
-  },
   synopsis: {color: 'rgba(243,244,248,0.86)', fontSize: fontSize.body, lineHeight: 22, marginTop: spacing.md},
   cast: {color: colors.textDim, fontSize: fontSize.small, marginTop: 6},
   castLabel: {color: colors.textFaint, fontWeight: '800'},
@@ -3210,8 +3176,6 @@ const styles = StyleSheet.create({
   hhBtnText: {color: colors.text, fontSize: fontSize.small, fontWeight: '700'},
   loading: {position: 'absolute', bottom: spacing.xl, left: spacing.contentLeft},
 
-  // ---- the season dock ----------------------------------------------------
-  bottomDock: {position: 'absolute', left: 0, right: 0, bottom: 0},
   seasonRow: {flexGrow: 0, height: SEASON_H},
   seasonTools: {flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingLeft: spacing.contentLeft, paddingRight: spacing.pageX, marginBottom: 4},
   seasonHint: {color: colors.textDim, fontSize: fontSize.small},
@@ -3300,32 +3264,6 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   epThumbImg: {position: 'absolute', top: 0, left: 0, right: 0, bottom: 0},
-  epNumOnArt: {
-    position: 'absolute',
-    left: 10,
-    top: 6,
-    color: colors.white,
-    fontSize: fontSize.row,
-    fontWeight: '900',
-    textShadowColor: 'rgba(0,0,0,0.85)',
-    textShadowOffset: {width: 0, height: 1},
-    textShadowRadius: 8,
-  },
-  // A green tick, not the old "✓ DOWNLOADED" slab: on a 230dp card the word was
-  // most of the picture.
-  epOwnedTag: {
-    position: 'absolute',
-    right: 8,
-    top: 6,
-    color: colors.bg,
-    backgroundColor: '#4ade80',
-    fontSize: 11,
-    fontWeight: '900',
-    borderRadius: 999,
-    paddingHorizontal: 6,
-    paddingVertical: 1,
-    overflow: 'hidden',
-  },
   epBar: {
     position: 'absolute',
     // Yoga places an absolute child against the padding box, so the glass

@@ -15,7 +15,7 @@ export type MoreKey =
   | 'children' | 'pair' | 'party' | 'report'
   | 'settings' | 'profile';
 
-export type MoreEntry = {
+type MoreEntry = {
   key: MoreKey;
   label: string;
   detail: string;

@@ -67,7 +67,7 @@ const decodeEntities = (s: string) =>
 // A cue's text as RN's <Text> can draw it: no markup. <i>/<b>/<c.class>/
 // <v Speaker>/<00:01.000> karaoke stamps, ASS override blocks {\an8}, and
 // ASS's \N / \n / \h. A visible "<i>" is worse than losing the italics.
-export const cleanCueText = (raw: string): string =>
+const cleanCueText = (raw: string): string =>
   decodeEntities(
     raw
       .replace(/<[^>]*>/g, '')

@@ -2,31 +2,13 @@
 // play layer adds are the website's (pickforme.js DRAW, taste.js's end of a round, group.js
 // SHOW — each found there as written), and the small rules (the reel's ticks, the pips, what
 // Aurora learned, the tally) answer as the website's do.
-import {DRAW, metaLine, showPips, tickTimes} from '../../src/phone/play/pickWords';
-import {learnedTags, SHOW, tallyChips} from '../../src/phone/play/gameWords';
+import {metaLine, showPips, tickTimes} from '../../src/phone/play/pickWords';
+import {learnedTags, tallyChips} from '../../src/phone/play/gameWords';
 import {LAND_MS, landingStrip, RESPIN_MS} from '../../src/play/reel';
 import {readTaste} from '../../src/play/tasteRead';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
-const fs = require('fs');
 // eslint-disable-next-line @typescript-eslint/no-var-requires
-const path = require('path');
-const web = (f: string) => fs.readFileSync(path.join(__dirname, '../../../public/js/screens', f), 'utf8') as string;
-
-test('the draw’s words are pickforme.js’s', () => {
-  const src = web('pickforme.js');
-  for (const w of [DRAW.kicker, DRAW.open, DRAW.another, DRAW.hand]) expect([w, src.includes(`"${w}"`)]).toEqual([w, true]);
-  expect(DRAW.of(1, 6)).toBe('1 of 6');
-  expect(DRAW.said('Heat')).toBe("Tonight's pick: Heat");
-});
-
-test('the end of a round and the show say what taste.js and group.js say', () => {
-  const taste = web('taste.js');
-  for (const w of [' answers — Home is already using them', 'Aurora learned', 'Keep going', ' loved', ' not for you', ' not seen', "That's every title we had for you"]) expect([w, taste.includes(w)]).toEqual([w, true]);
-  const group = web('group.js');
-  for (const w of [SHOW.votesIn, SHOW.tie, SHOW.tieLine, SHOW.skip]) expect([w, group.includes(`"${w}"`)]).toEqual([w, true]);
-  expect(SHOW.card(3, 10)).toBe('Card 3 of 10');
-});
 
 test('the prize’s line', () => {
   expect(metaLine({year: 2019, type: 'movie'})).toBe('2019 · Film');

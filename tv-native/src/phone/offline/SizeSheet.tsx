@@ -12,7 +12,7 @@ import {colors, CTL, CTL_ON, GUTTER, radius, RG_LINES} from '../theme';
 import {fmtSize, Option, sizeText, Sound, soundLabel} from './rules';
 import {MINT} from './Mark';
 
-export type SizeAsk = {
+type SizeAsk = {
   /** the title's name, shown in quotes under the heading */
   name: string;
   /** the sentence under it (a title not on the server yet says so) */
@@ -25,7 +25,7 @@ export type SizeAsk = {
   /** one more choice at most: a season / a whole show (a wish) */
   scopes?: {scope: 'season' | 'show'; label: string}[];
 };
-export type SizeAnswer = {quality: string; audio: number; always: boolean; scope: 'season' | 'show' | null};
+type SizeAnswer = {quality: string; audio: number; always: boolean; scope: 'season' | 'show' | null};
 
 let current: (SizeAsk & {resolve: (a: SizeAnswer | null) => void}) | null = null;
 const subs = new Set<() => void>();

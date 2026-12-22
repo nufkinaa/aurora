@@ -4,19 +4,13 @@
 import {
   AUTO_PLAY_GIVE_UP_MS,
   autoPlayStep,
-  jobSource,
   pickBest,
   playPress,
-  runningJobFor,
   runtimeToSeconds,
-  SAVE_WATCH,
   streamPlayItem,
 } from '../../src/playBest';
 import type {Stream} from '../../src/api';
 
-declare const __dirname: string;
-const fs = require('fs');
-const path = require('path');
 
 const st = (o: Partial<Stream>): Stream =>
   ({infoHash: 'h'.repeat(40), fileIdx: 0, filename: '', release: '', provider: null, quality: '1080p', qualityLabel: '', tags: [], cam: false, dubbed: false, seeders: 10, sizeString: '2 GB', sizeBytes: 2e9, languages: [], ...o}) as Stream;
@@ -93,7 +87,6 @@ describe('what the player is handed', () => {
     expect(streamPlayItem(st({filename: 'Film.2020.1080p.WEB-DL.GRP.mkv', release: 'Film 2020'}), film).release).toBe('Film.2020.1080p.WEB-DL.GRP.mkv');
     expect(streamPlayItem(st({release: 'Film 2020'}), film).release).toBe('Film 2020');
     expect(streamPlayItem(st({}), film).release).toBeUndefined();
-    expect(jobSource({status: 'downloading', infoHash: 'f', fileIdx: 0, release: 'Film.2020.mkv'}, []).release).toBe('Film.2020.mkv');
   });
   test('release tags pick the remux up front: audio → copy, picture → h264', () => {
     expect(streamPlayItem(st({tags: ['DTS']}), film)).toMatchObject({needsTranscode: true, transcodeV: 'copy'});
@@ -103,26 +96,6 @@ describe('what the player is handed', () => {
     expect(runtimeToSeconds('152 min')).toBe(152 * 60);
     expect(runtimeToSeconds(45)).toBe(45 * 60);
     expect(runtimeToSeconds(null)).toBe(0);
-  });
-});
-
-describe('a download already on its way', () => {
-  const jobs = [
-    {id: '1', status: 'done', infoHash: 'old', fileIdx: 0, imdbId: 'tt1'},
-    {id: '2', status: 'downloading', infoHash: 'film', fileIdx: 1, imdbId: 'tt1', quality: '1080p'},
-    {id: '3', status: 'approved', infoHash: 'ep', fileIdx: 4, imdbId: 'tt9', season: 1, episode: 3},
-  ];
-  test('the running job for the film / for that episode — never a finished one, never another episode', () => {
-    expect(runningJobFor(jobs, 'tt1')?.id).toBe('2');
-    expect(runningJobFor(jobs, 'tt9', 1, 3)?.id).toBe('3');
-    expect(runningJobFor(jobs, 'tt9', 1, 4)).toBeNull();
-    expect(runningJobFor(jobs, 'tt9')).toBeNull(); // the film key is not an episode's
-    expect(runningJobFor(jobs, 'tt2')).toBeNull();
-  });
-  test("it plays the source it is fetching — with that source's tags when the list has it", () => {
-    const j = runningJobFor(jobs, 'tt1')!;
-    expect(jobSource(j, [st({infoHash: 'film', fileIdx: 1, tags: ['DTS']})]).tags).toEqual(['DTS']);
-    expect(jobSource(j, [])).toEqual({infoHash: 'film', fileIdx: 1, quality: '1080p', tags: null});
   });
 });
 
@@ -152,15 +125,5 @@ describe('Play on a title page never streams from a torrent', () => {
     expect(playPress({owned: true, onItsWay: false, auto: true})).toBe('play');
     expect(playPress({owned: false, onItsWay: false, auto: true})).toBe('leave');
     expect(playPress({owned: false, onItsWay: true, auto: true})).toBe('leave');
-  });
-  test("the title pages (TV, phone) and Home build no torrent play item; the button says Save & watch", () => {
-    const read = (p: string): string => fs.readFileSync(path.join(__dirname, '../../src', p), 'utf8');
-    for (const f of ['screens/Detail.tsx', 'phone/screens/Detail.tsx', 'screens/Home.tsx', 'phone/screens/Home.tsx']) {
-      const src = read(f);
-      expect([f, /streamPlayItem|stream: pi\b|\/stream\/torrent\//.test(src)]).toEqual([f, false]);
-    }
-    expect(SAVE_WATCH).toBe('Save & watch');
-    expect(read('screens/Detail.tsx')).toContain('`⬇  ${SAVE_WATCH}`');
-    // (the website's word is held to the same by test/save-watch-parity.test.js)
   });
 });

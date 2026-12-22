@@ -95,5 +95,5 @@ registerProfileCache('householdLive', () => {
   asking = false;
 });
 
-/** Test-only. */
+/** for the tests */
 export const _householdLive = {check, state: () => ({profile, newest, asking})};

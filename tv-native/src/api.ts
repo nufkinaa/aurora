@@ -168,7 +168,7 @@ export type GoogleOutcome = Partial<SigninResult> & {
 };
 // [auth-round] The ways to reset a password this server offers (the same answer for everyone).
 export type ResetOptions = {google: boolean; email: boolean; admin: boolean; adminName?: string; codeLength?: number};
-export type ResetStatus = {status: 'pending' | 'approved' | 'declined' | 'expired' | 'used'; token?: string; name?: string};
+type ResetStatus = {status: 'pending' | 'approved' | 'declined' | 'expired' | 'used'; token?: string; name?: string};
 
 export type Profile = {
   id: string;
@@ -269,9 +269,9 @@ export type HeroItem = {
 };
 
 // [household] what a recommended card carries (docs/qa/household-recs/DESIGN.md "API")
-export type HouseholdFrom = {id: string; name: string; note?: string; at: number};
-export type HouseholdHh = {key: string; from: HouseholdFrom[]; count?: number; at?: number; unseen?: boolean; note?: string; noteBy?: string};
-export type HouseholdSentTo = {id: string; name: string; status: string; at: number; note?: string};
+type HouseholdFrom = {id: string; name: string; note?: string; at: number};
+type HouseholdHh = {key: string; from: HouseholdFrom[]; count?: number; at?: number; unseen?: boolean; note?: string; noteBy?: string};
+type HouseholdSentTo = {id: string; name: string; status: string; at: number; note?: string};
 export type HouseholdSentCard = HeroItem & {hh: {key: string; to: HouseholdSentTo[]; at: number}};
 export type HouseholdPerson = {
   id: string;
@@ -378,11 +378,11 @@ export type Season = { number: number; episodes: Episode[] };
 // shows carry seasons.
 // What the scanner recorded about the actual media streams. `compatible` is the
 // server's own verdict on whether the audio can be played as-is.
-export type AudioInfo = { codec?: string; channels?: number; compatible?: boolean };
+type AudioInfo = { codec?: string; channels?: number; compatible?: boolean };
 // One audio stream of a multi-dub file (scanner audioTracksOf; only when there
 // are two or more). `original` = in the title's own language (TMDB), set by
 // /api/item — the track every player starts on.
-export type AudioTrack = {
+type AudioTrack = {
   index: number;
   language?: string | null;
   title?: string | null;
@@ -393,7 +393,7 @@ export type AudioTrack = {
   channels?: number;
   original?: boolean;
 };
-export type VideoInfo = { codec?: string; bitDepth?: number; hdr?: string | null; fps?: number | null; profile?: string };
+type VideoInfo = { codec?: string; bitDepth?: number; hdr?: string | null; fps?: number | null; profile?: string };
 
 export type Item = HeroItem & {
   videoUrl?: string;
@@ -536,8 +536,8 @@ export type TorrentPlayItem = {
 // `id`: who this is to /api/person ("tmdb:525") — only some sources give one;
 // everyone else is asked for by name (components/PersonSheet.tsx).
 export type XrayPerson = {name: string; role?: string | null; job?: string | null; photo?: string | null; id?: string | null};
-export type XrayRating = {source: string; value: number | string; scale?: number; votes?: number};
-export type XrayEpisode = {
+type XrayRating = {source: string; value: number | string; scale?: number; votes?: number};
+type XrayEpisode = {
   season: number;
   episode: number;
   title: string;
@@ -631,7 +631,7 @@ export type DownloadJob = {
   doneAt?: string | number | null;
 };
 
-export type TorrentStatus = {
+type TorrentStatus = {
   ready: boolean;
   peers: number;
   progress: number;
@@ -641,7 +641,7 @@ export type TorrentStatus = {
 
 // Stream-show metadata from Cinemeta (episodes have no library id — they are
 // played by (season, episode) through the Sources screen).
-export type DiscoverEpisode = {
+type DiscoverEpisode = {
   season: number;
   episode: number;
   title?: string;
@@ -649,7 +649,7 @@ export type DiscoverEpisode = {
   thumbnail?: string | null;
   released?: string | null;
 };
-export type DiscoverSeason = { number: number; episodes: DiscoverEpisode[] };
+type DiscoverSeason = { number: number; episodes: DiscoverEpisode[] };
 export type DiscoverMeta = HeroItem & {
   // "152 min" / "1h 52min" as Cinemeta reports it. Needed for the torrent
   // scrubber's total length (see TorrentPlayItem.duration).
@@ -668,9 +668,9 @@ export type DiscoverMeta = HeroItem & {
 
 // A download job as /api/downloads lists it for the asker (publicJob + mine).
 // [android-phone] the server's offline copies (src/media/offline.js)
-export type OfflineOption = {quality: string; label: string; detail?: string; sizeBytes: number; estimated?: boolean; instant?: boolean; note?: string; ready?: boolean};
+type OfflineOption = {quality: string; label: string; detail?: string; sizeBytes: number; estimated?: boolean; instant?: boolean; note?: string; ready?: boolean};
 // One sound of a file, as /api/offline/options lists them (only when there are several).
-export type OfflineSound = {index: number; language?: string | null; title?: string | null; codec?: string | null; channels?: number; commentary?: boolean};
+type OfflineSound = {index: number; language?: string | null; title?: string | null; codec?: string | null; channels?: number; commentary?: boolean};
 // A wish (docs/offline-wishes.md): this device waits for a title the library does not hold yet.
 export type OfflineWish = {
   id: string;
@@ -699,7 +699,7 @@ export type OfflineWish = {
   updatedAt?: number;
   readyAt?: number | null;
 };
-export type OfflineWishBody = {
+type OfflineWishBody = {
   deviceId: string;
   deviceName?: string;
   scope: 'title' | 'season' | 'show';
@@ -714,7 +714,7 @@ export type OfflineWishBody = {
   quality: string;
   hevc?: boolean;
 };
-export type OfflineStatus = {
+type OfflineStatus = {
   state: 'idle' | 'queued' | 'working' | 'ready' | 'error' | 'unavailable' | string;
   quality?: string;
   progress?: number;
@@ -774,7 +774,7 @@ export type MyDownload = DownloadJob & {
 };
 
 // "Problem with this copy? → Get another version" (src/routes/replace.js).
-export type Replacement = {
+type Replacement = {
   id: string | null;
   libraryId: string | null;
   reason: string;
@@ -791,7 +791,7 @@ export type Replacement = {
   sizeBytes: number;
   release: string | null;
 };
-export type ReplaceCopy = {
+type ReplaceCopy = {
   infoHash: string | null;
   release: string | null;
   provider: string | null;
@@ -831,7 +831,7 @@ export type ReplaceStream = Stream & {
 };
 
 // A watch party as the server describes it (src/lib/party.js publicParty).
-export type PartyMember = {
+type PartyMember = {
   id: string;
   name: string;
   avatar?: string | null;
@@ -886,18 +886,18 @@ export type Segments = {
   /** the server is reading this episode now: ask again (AUTO_ASK_MS) */
   pending?: boolean;
 };
-export type TrailerAnswer =
+type TrailerAnswer =
   | {source: 'apple'; hls: string; id: string; quality?: number}
   | {source: 'youtube'; ids: string[]}
   | {source: 'none'; why?: string};
 export type Library = { movies: Item[]; shows: Item[] };
-export type Discover = { movies: HeroItem[]; shows: HeroItem[] };
+type Discover = { movies: HeroItem[]; shows: HeroItem[] };
 
 // /api/search?v=2 (src/media/search.js): one ranked list — library and
 // catalogue together — then a related tail. `key` identifies a card across
 // the two answers of one search; `meta` says why a card is there when its
 // title is not what matched ("S2 E5 · Pine Barrens", "With Tom Hardy").
-export type SearchCard = HeroItem & {key?: string; meta?: string};
+type SearchCard = HeroItem & {key?: string; meta?: string};
 export type SearchAnswer = {
   results: SearchCard[];
   related: SearchCard[];
@@ -959,7 +959,7 @@ class ApiError extends Error {
 // the calls that think (the recommender, a source lookup, a search) 90 s;
 // writes 30 s.
 const BIG_PATHS = /^\/api\/(ai\/recommend|torrents\/sources|replace\/[^/?]+\/sources|discover\/(search|catalog)|catalog|xray|home|library|browse)/;
-export const requestLimitMs = (path: string, options: RequestInit = {}) => {
+const requestLimitMs = (path: string, options: RequestInit = {}) => {
   if (BIG_PATHS.test(path)) return 90000;
   const m = String(options.method || 'GET').toUpperCase();
   return m === 'GET' ? 45000 : 30000;
@@ -1029,7 +1029,7 @@ const UNREADABLE = 'The server sent an answer the app could not read';
 // answers. Each says how long it waited (`queued`, seconds). A mark the
 // server refuses (4xx/5xx) is not held: sending it again changes nothing.
 export const MARKS_HELD_MAX = 30;
-export const MARKS_HELD_MAX_AGE_MS = 6 * 3600 * 1000;
+const MARKS_HELD_MAX_AGE_MS = 6 * 3600 * 1000;
 type HeldMark = {itemId: string; body: Record<string, unknown>; at: number};
 let heldMarks: HeldMark[] = [];
 let flushingMarks = false;
@@ -2005,8 +2005,6 @@ export const api = {
       needsApproval?: boolean;
     }>('/api/downloads', fields),
   // ---- sign-in (prompt 10) ----
-  // Tiny, always-open health check; also reports the auth mode.
-  pingInfo: () => request<{ ok: boolean; name: string; authMode: string }>('/api/ping'),
   serverInfo: () =>
     request<{
       adminName?: string;
@@ -2070,23 +2068,6 @@ export const api = {
       code,
       secret,
     }),
-  // Google on TV (the OAuth device flow). Gated on serverInfo.googleDevice.
-  googleStart: () =>
-    post<{
-      pollId: string;
-      userCode: string;
-      verificationUrl: string;
-      interval?: number;
-      expiresIn?: number;
-    }>('/api/auth/google/start', {}),
-  googlePoll: (pollId: string) =>
-    post<
-      Partial<SigninResult> & {
-        pending?: boolean;
-        signup?: { email?: string; name?: string };
-      }
-    >('/api/auth/google/poll', { pollId }),
-
   // ---- [auth-round] Google with an intent, the phone's Custom Tab, password reset ----
   // The device-code flow with a purpose: "signin" (default), "signup" or "reset".
   googleStartFor: (intent: 'signin' | 'signup' | 'reset') =>

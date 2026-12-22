@@ -44,7 +44,7 @@ export type Running = {versionName: string; versionCode: number};
  *              Server page says why); offering it would only loop
  *   none       nothing published / nothing readable
  */
-export type Decision = 'offer' | 'snoozed' | 'same' | 'downgrade' | 'badcode' | 'none';
+type Decision = 'offer' | 'snoozed' | 'same' | 'downgrade' | 'badcode' | 'none';
 export function decide(a: Announced | null | undefined, run: Running, snooze: Snooze, now: number): Decision {
   const v = a && typeof a.versionName === 'string' ? a.versionName.trim() : '';
   if (!v || !/^\d+(\.\d+)*$/.test(v)) return 'none';
@@ -64,7 +64,7 @@ export const resumeWanted = (wanted: {version: string; at: number} | null, annou
 
 /** Room for it: the file, Android's copy of it while installing, and some to spare.
  *  An unknown size or unknown free space never blocks (Android then says so itself). */
-export const SPARE_BYTES = 50 * 1024 ** 2;
+const SPARE_BYTES = 50 * 1024 ** 2;
 export const roomNeeded = (size: number | null | undefined) => (size && size > 0 ? Math.ceil(size * 2.5) + SPARE_BYTES : 0);
 export const hasRoom = (size: number | null | undefined, free: number | null | undefined) =>
   !(size && size > 0) || free == null || free < 0 || free >= roomNeeded(size);
