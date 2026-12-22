@@ -9,6 +9,7 @@ import theme from '../../theme';
 import {canLower} from '../parts/asks';
 import {HOW} from '../parts/end';
 import {at, seasonOf} from '../parts/label';
+import {stillOf} from '../parts/next';
 import {STOPPED} from '../recovery';
 import type {Session} from '../session';
 import Foot, {Answer, useHeard} from './Foot';
@@ -28,7 +29,7 @@ export function NextCard({p, first}: {p: Session; first: First}) {
     );
   }
   const season = seasonOf(p);
-  const art = next.kind === 'library' ? imgSrc(`/img/still/${encodeURIComponent(next.id)}`) : null;
+  const art = next.kind === 'library' ? imgSrc(stillOf(next.id)) : null;
   return (
     <Foot
       picture={art ? <Image source={art} style={styles.still} resizeMode="cover" fadeDuration={0} /> : null}

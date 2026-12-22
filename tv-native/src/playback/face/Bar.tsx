@@ -109,8 +109,9 @@ export default function Bar({p, hidden, trackRef}: {p: Session; hidden: boolean;
   };
   const {next} = s;
   return (
-    // (two views: a plain opacity in place of the animated one never reaches the screen)
-    <View style={[styles.bar, hidden && styles.gone]} pointerEvents="box-none">
+    // (two views: a plain opacity in place of the animated one never reaches the screen. Never collapsed:
+    // a view that comes and goes with the opacity moves its children, and the focus with them.)
+    <View collapsable={false} style={[styles.bar, hidden && styles.gone]} pointerEvents="box-none">
       <Animated.View style={[styles.bar, {opacity: come}]} pointerEvents="box-none">
         <View style={styles.shade} />
         <View style={styles.over}>

@@ -1,6 +1,7 @@
 // The next episode: which one it is, the card that offers it at the credits, and going there.
 import {useEffect} from 'react';
-import {api, assetUrl, mediaHeaders} from '../../api';
+import {api, assetUrl, imgSrc, mediaHeaders} from '../../api';
+import {artForget, artIdle} from '../../artPrefetch';
 import {party, setPartyItem} from '../../party';
 import {asleep, creditsFound, nextAnswerChanged, nextComes, nextFile, NEXT_REASK_BEFORE_END_S, planUpNext, readNext, upNextState} from '../../playerRules';
 import {onLibraryNews} from '../../realtime';
@@ -12,29 +13,39 @@ import {warmStart} from '../ahead';
 import {toTitle} from './asks';
 import {sleepsAfter} from './sleeping';
 
+/** An episode's own picture. */
+export const stillOf = (id: string) => `/img/still/${encodeURIComponent(id)}`;
 export const isGuest = () => !!party.current && party.role !== 'host';
 export const asleepNow = (p: Session) => asleep({lastTouch: p.lastTouch, now: Date.now(), together: !!party.current});
 
 export const addNext = (p: Session) => {
   // One clock for whatever counts down (the next episode, the next film of a series), once a second. It
   // stands still while someone is choosing who to tell.
-  let clock: ReturnType<typeof setInterval> | null = null;
+  let clock: ReturnType<typeof setTimeout> | null = null;
   p.stopCount = () => {
-    if (clock) clearInterval(clock);
+    if (clock) clearTimeout(clock);
     clock = null;
   };
   p.count = () => {
     p.stopCount();
-    clock = setInterval(() => {
+    // (by the clock, not by ticks: a slow TV would count nine seconds for eight)
+    let due = Date.now();
+    const again = () => {
+      due += 1000;
+      clock = setTimeout(second, Math.max(0, due - Date.now()));
+    };
+    const second = () => {
       const {upNext: u, series: f, how} = p.s;
       const left = u?.countdown ?? f?.countdown ?? null;
       if (p.gone || left == null) return p.stopCount();
+      if (how === 'people' || left > 1) again();
       if (how === 'people') return;
       if (left > 1) return p.set(u ? {upNext: {...u, countdown: left - 1}} : {series: {...f!, countdown: left - 1}});
       p.stopCount();
       if (u) p.goNext(u.next, true);
       else p.goSeries(true);
-    }, 1000);
+    };
+    again();
   };
 
   // The next one is about to be asked for: its record, the person's places and the file's first bytes
@@ -138,6 +149,8 @@ export const useNext = (p: Session) => {
       const was = p.s.next;
       p.nextKnown = true;
       p.set({next});
+      // its picture is there when the card comes
+      if (why === 'end' && !PHONE && next?.kind === 'library') artIdle('next', () => [imgSrc(stillOf(next.id))]);
       if (why === 'open' || !nextAnswerChanged(was, next)) return;
       console.log(`[player] next episode now ${next ? `${next.kind} ${next.label}` : 'none'} (${why})`);
       if (p.s.upNext) {
@@ -178,6 +191,7 @@ export const useNext = (p: Session) => {
     return () => {
       live = false;
       p.askNext = null;
+      artForget('next');
       off();
       if (soon) clearTimeout(soon);
     };

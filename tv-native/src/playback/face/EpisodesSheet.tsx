@@ -9,6 +9,7 @@ import Sheet, {LIST_FADE, Say, sheetStyles} from '../../components/Sheet';
 import Words from '../../components/Words';
 import theme from '../../theme';
 import {nameOf} from '../parts/label';
+import {stillOf} from '../parts/next';
 import type {Session} from '../session';
 import {Light} from './Light';
 
@@ -45,7 +46,7 @@ const Row = React.memo(function EpisodeRow({e, name, share, here, focus, onPick}
         )}
       />
       <View style={styles.still} pointerEvents="none">
-        <Image source={imgSrc(`/img/still/${encodeURIComponent(e.id)}`) || undefined} style={styles.picture} resizeMode="cover" fadeDuration={0} />
+        <Image source={imgSrc(stillOf(e.id)) || undefined} style={styles.picture} resizeMode="cover" fadeDuration={0} />
         {share > 0.02 && share < SEEN ? (
           <View style={styles.at}>
             <Light share={share} width={STILL.w - 12} height={4} />
