@@ -11,9 +11,13 @@ let lastNav = 0;
 /** When the last navigation was let through (routeTiming.ts times screens from it). */
 export const lastNavAt = () => lastNav;
 
+const GATE_MS = 350;
+/** How long until a navigation is let through again. */
+export const navWait = () => Math.max(0, lastNav + GATE_MS - Date.now());
+
 export const navReady = (): boolean => {
   const now = Date.now();
-  if (now - lastNav < 350) return false;
+  if (now - lastNav < GATE_MS) return false;
   lastNav = now;
   return true;
 };

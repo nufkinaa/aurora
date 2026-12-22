@@ -27,10 +27,10 @@ import {
   monthWeeks,
 } from '../../calendar';
 import type {Calendar, CalendarCell, CalendarGrid as Grid} from '../../calendar';
-import {artSrc} from './Cards';
+import {artSrc} from '../old/Cards';
 import Icon from './Icon';
 import Tap from './Tap';
-import {BTN, colors, CTL, DISABLED, edgeAll, GUTTER, radius, RG_DAY_HAS, RG_FOOT, RG_HAIR, RG_LINES, RG_PANE} from '../theme';
+import {BTN, colors, CTL, DISABLED, edgeAll, GUTTER, radius, RG_DAY_HAS, RG_FOOT, RG_HAIR, RG_LINES, RG_PANE} from '../old/theme';
 
 const GAP = 4;
 const MAX_W = 560; // a tablet / an unfolded phone: the month stays a phone's size
@@ -184,10 +184,10 @@ export default function CalendarGrid({
           {info ? info.month : shown} <Text style={s.year}>{info ? info.year : ''}</Text>
         </Text>
         <View style={s.nav}>
-          <Tap uiId="calendar.month" borderless disabled={i <= 0} onPress={() => onMonth(-1)} style={[s.arrow, i <= 0 && s.off]} accessibilityRole="button" accessibilityLabel={CAL_WORDS.prev}>
+          <Tap uiId="calendar.month" disabled={i <= 0} onPress={() => onMonth(-1)} style={[s.arrow, i <= 0 && s.off]} accessibilityRole="button" accessibilityLabel={CAL_WORDS.prev}>
             <Icon name="chevronLeft" size={22} color={colors.text} />
           </Tap>
-          <Tap uiId="calendar.month" borderless disabled={i >= months.length - 1} onPress={() => onMonth(1)} style={[s.arrow, i >= months.length - 1 && s.off]} accessibilityRole="button" accessibilityLabel={CAL_WORDS.next}>
+          <Tap uiId="calendar.month" disabled={i >= months.length - 1} onPress={() => onMonth(1)} style={[s.arrow, i >= months.length - 1 && s.off]} accessibilityRole="button" accessibilityLabel={CAL_WORDS.next}>
             <Icon name="chevronRight" size={22} color={colors.text} />
           </Tap>
         </View>

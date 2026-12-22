@@ -6,7 +6,7 @@ import React from 'react';
 import {StyleSheet, Text, View, useWindowDimensions} from 'react-native';
 import Meter from '../../play/Meter';
 import {PLAY} from '../../play/tokens';
-import {GUTTER} from '../theme';
+import {GUTTER} from '../old/theme';
 import {Chip, Eyebrow, Key, PlayCard, ty} from './ui';
 import {CardBack, CARD_H, CARD_W, Dial, GenreBars, NightSky, Poster, TiltCard, TypeFront, WeekBars} from './WrappedParts';
 import {AwardCard, LoyaltyCard} from './WrappedChapters';

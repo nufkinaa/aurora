@@ -16,18 +16,17 @@ import {byTitle, CATEGORIES, norm} from '../../listRules';
 import type {RootStackParamList} from '../../navigation';
 import {usePNav} from '../nav';
 import Grid from '../ui/Grid';
-import {ChipButton, GlassButton, PickerChip} from '../ui/Buttons';
-import SearchBox from '../ui/SearchBox';
+import {ChipButton, GlassButton, PickerChip} from '../old/Buttons';
+import SearchBox from '../old/SearchBox';
 import {showToast} from '../../toast';
-import PageHead, {BackBar, useSolidBar} from '../ui/PageHead';
-import TopBar from '../ui/TopBar';
-import {useTabBarSpace} from '../ui/TabBar';
-import Sheet from '../ui/Sheet';
-import ListRow from '../ui/Row';
+import PageHead, {BackBar, useSolidBar} from '../old/PageHead';
+import TopBar from '../old/TopBar';
+import Sheet from '../old/Sheet';
+import ListRow from '../old/Row';
 import Icon from '../ui/Icon';
 import Empty from '../ui/Empty';
 import {onReselect} from '../tabs';
-import {colors, GUTTER} from '../theme';
+import {colors, GUTTER} from '../old/theme';
 
 function BrowseScreen({kind, pushed}: {kind: 'movie' | 'show'; pushed?: boolean}) {
   const bar = useSolidBar();
@@ -35,7 +34,6 @@ function BrowseScreen({kind, pushed}: {kind: 'movie' | 'show'; pushed?: boolean}
   const {profileId} = useApp();
   const me = useMe(profileId);
   const kidsAge = me?.kids?.maxAge ?? null;
-  const bottom = useTabBarSpace();
   const [category, setCategory] = useState('all');
   const [genre, setGenre] = useState('');
   const [unwatched, setUnwatched] = useState(false);
@@ -203,9 +201,7 @@ function BrowseScreen({kind, pushed}: {kind: 'movie' | 'show'; pushed?: boolean}
     () =>
       pushed
         ? () => {}
-        : onReselect(t => {
-            if ((t === 'movies' && kind === 'movie') || (t === 'shows' && kind === 'show')) listRef.current?.scrollToOffset?.({offset: 0, animated: true});
-          }),
+        : onReselect(t => t === 'browse' && listRef.current?.scrollToOffset?.({offset: 0, animated: true})),
     [kind, pushed],
   );
 
@@ -274,7 +270,6 @@ function BrowseScreen({kind, pushed}: {kind: 'movie' | 'show'; pushed?: boolean}
         items={items}
         onPress={open}
         header={header}
-        bottomPad={bottom + 16}
         onEndReached={more}
         refreshControl={
           <RefreshControl
@@ -293,13 +288,13 @@ function BrowseScreen({kind, pushed}: {kind: 'movie' | 'show'; pushed?: boolean}
         footer={loading ? <ActivityIndicator color={colors.text} style={{margin: 24}} /> : null}
         empty={
           loading || lib === null ? null : err ? (
-            <Empty icon={kind === 'show' ? 'series' : 'film'} line="Couldn't load this list." action="Try again" actionIcon="refresh" uiId="browse.retry" onAction={() => setTryN(n => n + 1)} />
+            <Empty small title="Couldn't load this list" action={{label: 'Try again', uiId: 'browse.retry', onPress: () => setTryN(n => n + 1)}} />
           ) : (
-            <Empty icon={kind === 'show' ? 'series' : 'film'} line={empty.message} />
+            <Empty small text={empty.message} />
           )
         }
       />
-      {pushed ? <BackBar solid={bar.solid} title={bar.solid ? title : undefined} /> : <TopBar solid={bar.solid} />}
+      {pushed ? <BackBar solid={bar.solid} title={title} /> : <TopBar solid={bar.solid} />}
       <Sheet visible={genreSheet} onClose={() => setGenreSheet(false)} title="Genre">
         <ListRow
           title="All genres"
@@ -324,9 +319,6 @@ function BrowseScreen({kind, pushed}: {kind: 'movie' | 'show'; pushed?: boolean}
     </View>
   );
 }
-
-export const MoviesTab = () => <BrowseScreen kind="movie" />;
-export const ShowsTab = () => <BrowseScreen kind="show" />;
 
 /** The pushed route ("Show all" from somewhere, a link). */
 export default function Browse() {

@@ -1,9 +1,5 @@
 // Reading subtitle files and finding the cue on screen (playback/cues.ts).
 import {
-  CUE_BOTTOM_LIFTED_FALLBACK,
-  CUE_BOTTOM_PLAIN,
-  CUE_GAP_ABOVE_CHROME,
-  cueBottom,
   cueTextAt,
   parseTs,
   parseVtt,
@@ -154,24 +150,5 @@ describe('the cue on screen', () => {
     const many = Array.from({length: 2000}, (_, i) => ({start: i * 3, end: i * 3 + 2, text: `c${i}`}));
     expect(cueTextAt(many, 3 * 1234 + 1)).toBe('c1234');
     expect(cueTextAt(many, 3 * 1234 + 2.5)).toBe('');
-  });
-});
-
-describe('where the cue layer sits', () => {
-  test('chrome hidden: the plain position', () => {
-    expect(cueBottom(false, 140, 540)).toBe(CUE_BOTTOM_PLAIN);
-  });
-  test('chrome up: just above the measured bar', () => {
-    expect(cueBottom(true, 120, 540)).toBe(120 + CUE_GAP_ABOVE_CHROME);
-    expect(cueBottom(true, 180.4, 1080)).toBe(Math.round(180.4 + CUE_GAP_ABOVE_CHROME));
-  });
-  test('not measured yet: the old constant', () => {
-    expect(cueBottom(true, null, 540)).toBe(CUE_BOTTOM_LIFTED_FALLBACK);
-    expect(cueBottom(true, 0, 540)).toBe(CUE_BOTTOM_LIFTED_FALLBACK);
-    expect(cueBottom(true, NaN)).toBe(CUE_BOTTOM_LIFTED_FALLBACK);
-  });
-  test('a mis-measure never throws the cue off the picture', () => {
-    expect(cueBottom(true, 900, 540)).toBe(Math.round(540 * 0.55));
-    expect(cueBottom(true, 10, 540)).toBe(CUE_BOTTOM_PLAIN);
   });
 });

@@ -2,9 +2,12 @@ package com.auroratv.ui.view
 
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.Paint
+import android.graphics.PointF
+import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.drawable.Animatable
 import android.graphics.drawable.Drawable
+import android.net.Uri
 import android.view.View
 import com.auroratv.R
 import com.auroratv.ui.UiTheme
@@ -14,86 +17,109 @@ import com.auroratv.ui.anim.AuroraTiming
 import com.auroratv.ui.anim.alpha8
 import com.auroratv.ui.anim.mix
 import com.auroratv.ui.home.ColumnLink
+import com.auroratv.ui.home.Horizon
 import com.auroratv.ui.image.AuroraBitmaps
 import com.auroratv.ui.image.AuroraImages
+import com.auroratv.ui.image.PictureSense
 import com.facebook.drawee.backends.pipeline.Fresco
+import com.facebook.drawee.controller.BaseControllerListener
 import com.facebook.drawee.drawable.ScalingUtils
 import com.facebook.drawee.generic.GenericDraweeHierarchy
 import com.facebook.drawee.view.DraweeHolder
+import com.facebook.react.uimanager.PixelUtil
 import com.facebook.react.views.view.ReactViewGroup
 
 /**
- * "AuroraHeroArt": Home's billboard behind the words. Bottom to top: the REST picture, the SCROLLED
- * one (it fades in when focus goes down to the shelves), the React children (the trailer), the dim
- * and the scrim. Whether focus is in the hero, and how far the column has slid, come from the
- * AuroraSlideColumn that shares `link`, on the UI thread.
+ * "AuroraHeroArt": the picture that carries Home and a title's page, and the horizon where it ends.
+ * Bottom to top: the picture (the last one stays until the next has loaded, then they cross-fade),
+ * the React children (a trailer), the shade the words lie on, all cut along the planet's edge; then
+ * the light over it ([Horizon]), which slides from the last title's place to this one's.
  *
+ * On Home the art fades and falls behind as the AuroraSlideColumn that shares `link` slides away.
  * Pictures go through the request React Native's own `<Image>` would build ([AuroraImages]).
  */
 class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.Listener {
 
   // ---- props ---------------------------------------------------------------------------------
-  var restUri = ""
-  var restHeadersJson = ""
-  var restBlur = 0f
-  var scrolledUri = ""
-  var scrolledHeadersJson = ""
-  var scrolledBlur = 0f
-  var restDim = 0.0
-  var scrolledDim = 0.0
+  var uri = ""
+  var headersJson = ""
+  var fallbackUri = ""
+  var fallbackHeadersJson = ""
+  var fallbackBlur = 0f
+  var progress = 0.0
+  var power = 1.0
+  var bend = 0.0
   var fadeOutAt = 0.0
   var fadeInAt = 0.0
   var linkProp = ""
 
-  // ---- applied -----------------------------------------------------------------------------
-  private var appliedRest: String? = null
-  private var appliedScrolled: String? = null
+  // ---- the pictures: the one shown, and the one that comes ------------------------------------
+  private class Slot(val holder: DraweeHolder<GenericDraweeHierarchy>)
+  private val slots = Array(2) {
+    Slot(DraweeHolder.create(AuroraImages.hierarchy(context, ScalingUtils.ScaleType.FOCUS_CROP, 0), context))
+  }
+  private var top = 0          // the newer one
+  private var topAlpha = 1.0   // 0 while it loads
+  private var applied: String? = null
+  private var generation = 0
+  private var aim: ((then: () -> Unit) -> Unit)? = null
+
+  // ---- the light ------------------------------------------------------------------------------
+  private val horizon = Horizon()
+  private var lit = 0.0
+  private var glow = 0.0
+  private var sun = 0.0
+  private var placed = false
+
   private var linkKey = ""
   private var link: ColumnLink? = null
+  private var offset = 0.0
+  private var attachedToWindow = false
+  private val art = Rect()
+  private val shade = RectF()
 
-  private val restHolder: DraweeHolder<GenericDraweeHierarchy> =
-    DraweeHolder.create(AuroraImages.hierarchy(context, ScalingUtils.ScaleType.CENTER_CROP, UiTheme.heroFadeMs), context)
-  private val scrolledHolder: DraweeHolder<GenericDraweeHierarchy> =
-    DraweeHolder.create(AuroraImages.hierarchy(context, ScalingUtils.ScaleType.CENTER_CROP, 0), context)
-
-  // ---- atTop: 1 with focus in the hero, 0 with focus in the shelves ---------------------------
-  private var atTop = 1.0
-  private var atTopTarget = true
-  private var timing: AuroraTiming? = null
-  private val driver = object : AuroraDriver {
+  private inner class Move(private val frames: DoubleArray, private val to: Double, val get: () -> Double, val set: (Double) -> Unit) : AuroraDriver {
+    private val t = AuroraTiming(frames, to)
     override fun step(frameTimeNanos: Long): Boolean {
-      val d = timing ?: return true
-      atTop = d.step(frameTimeNanos, atTop)
+      set(t.step(frameTimeNanos, get()))
       invalidate()
-      if (d.finished) timing = null
-      return d.finished
+      return t.finished
     }
   }
-
-  private var offset = 0.0
-  private val rect = RectF()
-  private val dimPaint = Paint().apply { color = 0xFF000000.toInt() }
-  private var attachedToWindow = false
+  private val moves = HashMap<String, Move>()
+  private fun move(name: String, frames: DoubleArray, to: Double, get: () -> Double, set: (Double) -> Unit) {
+    moves.remove(name)?.let { AuroraClock.remove(it) }
+    if (get() == to) return
+    Move(frames, to, get, set).also { moves[name] = it; AuroraClock.add(it) }
+  }
+  private fun still() {
+    for (m in moves.values) AuroraClock.remove(m)
+    moves.clear()
+  }
 
   init {
     isFocusable = false
     isClickable = false
-    restHolder.topLevelDrawable?.callback = this
-    scrolledHolder.topLevelDrawable?.callback = this
+    for (s in slots) s.holder.topLevelDrawable?.callback = this
   }
 
-  // ---- props ---------------------------------------------------------------------------------------
-
   fun applyProps() {
-    val rest = "$restUri\n$restHeadersJson\n$restBlur"
-    if (rest != appliedRest) {
-      appliedRest = rest
-      submit(restHolder, restUri, restHeadersJson, restBlur)
+    val key = "$uri\n$headersJson\n$fallbackUri"
+    if (key != applied) {
+      applied = key
+      show()
     }
-    val scrolled = "$scrolledUri\n$scrolledHeadersJson\n$scrolledBlur"
-    if (scrolled != appliedScrolled) {
-      appliedScrolled = scrolled
-      submit(scrolledHolder, scrolledUri, scrolledHeadersJson, scrolledBlur)
+    val hasSun = progress > 0.0 && progress < 1.0
+    if (!placed) {
+      // the first title's light is there; it does not travel in from the edge
+      placed = true
+      lit = progress
+      glow = power
+      sun = if (hasSun) 1.0 else 0.0
+    } else {
+      move("lit", UiTheme.horizonFrames, progress, { lit }, { lit = it })
+      move("glow", UiTheme.horizonFrames, power, { glow }, { glow = it })
+      move("sun", UiTheme.slideFrames, if (hasSun) 1.0 else 0.0, { sun }, { sun = it })
     }
     if (linkProp != linkKey) {
       dropLink()
@@ -102,7 +128,6 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
         link = ColumnLink.links.acquire(linkKey).also {
           it.add(this)
           offset = it.offset
-          placeTop(it.atTop)
         }
       }
     }
@@ -110,18 +135,64 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
     invalidate()
   }
 
-  private fun submit(holder: DraweeHolder<GenericDraweeHierarchy>, uri: String, headersJson: String, blurDp: Float) {
-    if (uri.isEmpty()) {
+  private fun show() {
+    val gen = ++generation
+    aim = null
+    // Two titles stepped over before either loaded: the slot that was still empty is used again.
+    if (topAlpha > 0.0) {
+      top = 1 - top
+      topAlpha = 0.0
+    }
+    moves.remove("art")?.let { AuroraClock.remove(it) }
+    submit(gen, uri.ifEmpty { fallbackUri }, if (uri.isEmpty()) fallbackHeadersJson else headersJson, if (uri.isEmpty()) fallbackBlur else 0f)
+  }
+
+  private fun submit(gen: Int, address: String, headers: String, blurDp: Float) {
+    val holder = slots[top].holder
+    if (address.isEmpty()) {
       holder.controller = null
+      move("art", UiTheme.horizonFrames, 1.0, { topAlpha }, { topAlpha = it })
       return
     }
-    val req = AuroraImages.request(AuroraImages.uriOf(context, uri), AuroraImages.headersOf(headersJson), null, blurDp)
+    val at = AuroraImages.uriOf(context, address)
+    val req = AuroraImages.request(at, AuroraImages.headersOf(headers), null, blurDp)
+    val slot = top
+    val appear = { move("art", UiTheme.horizonFrames, 1.0, { topAlpha }, { topAlpha = it }) }
     holder.controller =
       Fresco.newDraweeControllerBuilder()
         .setImageRequest(req)
-        .setAutoPlayAnimations(true)
-        .setOldController(holder.controller)
+        .setControllerListener(object : BaseControllerListener<Any>() {
+          override fun onFinalImageSet(id: String?, imageInfo: Any?, animatable: Animatable?) {
+            if (gen != generation) return
+            aim = { then -> aimAt(gen, slot, at, headers, blurDp, then) }
+            aim?.invoke(appear)
+          }
+
+          override fun onFailure(id: String?, throwable: Throwable?) {
+            if (gen == generation && address != fallbackUri && fallbackUri.isNotEmpty()) {
+              post { if (gen == generation) submit(gen, fallbackUri, fallbackHeadersJson, fallbackBlur) }
+            }
+          }
+        })
         .build()
+  }
+
+  /** A window taller than wide shows a piece of the picture: the piece with the faces. */
+  private fun aimAt(gen: Int, slot: Int, at: Uri, headers: String, blurDp: Float, then: () -> Unit) {
+    fun look(x: Float, y: Float) {
+      slots[slot].holder.hierarchy?.setActualImageFocusPoint(PointF(x, y))
+      then()
+    }
+    val seen = if (height > 0) width * 9.0 / (height * 16.0) else 1.0
+    if (seen >= NARROW || blurDp > 0f) return look(.5f, .5f)
+    PictureSense.read(
+      context, at, AuroraImages.headersOf(headers), 72,
+      { px, w, h ->
+        val x = PictureSense.aim(px, w, h, seen).toFloat()
+        post { if (gen == generation) look(x, 0f) }
+      },
+      { post { if (gen == generation) then() } },
+    )
   }
 
   private fun dropLink() {
@@ -138,69 +209,59 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
     applyFade()
   }
 
-  override fun onColumnTop(atTop: Boolean) {
-    if (atTop == atTopTarget) return
-    atTopTarget = atTop
-    timing = AuroraTiming(UiTheme.slideFrames, if (atTop) 1.0 else 0.0)
-    AuroraClock.add(driver)
-  }
-
-  private fun placeTop(top: Boolean) {
-    timing = null
-    AuroraClock.remove(driver)
-    atTopTarget = top
-    atTop = if (top) 1.0 else 0.0
-  }
-
   /** The art is whole down to `fadeInAt`, gone at `fadeOutAt` (both <= 0; both 0 = it never fades). */
   private fun applyFade() {
     val a = if (fadeOutAt < fadeInAt) mix((offset - fadeOutAt) / (fadeInAt - fadeOutAt), 0.0, 1.0).toFloat() else 1f
     if (alpha != a) alpha = a
+    val y = if (fadeOutAt < fadeInAt) PixelUtil.toPixelFromDIP((offset * BEHIND).toFloat()) else 0f
+    if (translationY != y) translationY = y
   }
 
-  // ---- drawing: art → scrolled art → children → dim → scrim ----------------------------------------
+  // ---- drawing -------------------------------------------------------------------------------------
+
+  override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+    super.onSizeChanged(w, h, oldw, oldh)
+    // the picture fills the width; what does not fit is cut mostly from its foot, not from heads
+    val tall = maxOf(h, w * 9 / 16)
+    val up = ((tall - h) * HEADROOM).toInt()
+    art.set(0, -up, w, tall - up)
+    shade.set(0f, 0f, w.toFloat(), h.toFloat())
+    if (oldw > 0) aim?.invoke {} // (the phone was turned)
+  }
 
   override fun dispatchDraw(canvas: Canvas) {
-    val w = width
-    val h = height
-    if (w > 0 && h > 0) {
-      if (restUri.isNotEmpty()) {
-        restHolder.topLevelDrawable?.let { d ->
-          d.setBounds(0, 0, w, h)
-          d.draw(canvas)
-        }
-      }
-      if (scrolledUri.isNotEmpty()) {
-        val a = alpha8(1.0 - atTop)
-        if (a > 0) {
-          scrolledHolder.topLevelDrawable?.let { d ->
-            d.setBounds(0, 0, w, h)
-            d.alpha = a
-            d.draw(canvas)
-          }
-        }
-      }
-    }
+    if (width <= 0 || height <= 0) return super.dispatchDraw(canvas)
+    val density = PixelUtil.toPixelFromDIP(1f)
+    horizon.layout(
+      width.toFloat(), height.toFloat(), (bend * density).toFloat(), density,
+      AuroraBitmaps.raw(context, R.drawable.aurora_horizon_air), UiTheme.track, UiTheme.trackStops,
+    )
+    canvas.save()
+    canvas.clipPath(horizon.above)
+    if (topAlpha < 1.0) picture(canvas, 1 - top, 255)
+    picture(canvas, top, alpha8(topAlpha))
     super.dispatchDraw(canvas)
-    if (w > 0 && h > 0) {
-      rect.set(0f, 0f, w.toFloat(), h.toFloat())
-      dimPaint.alpha = alpha8(mix(atTop, scrolledDim, restDim))
-      canvas.drawRect(rect, dimPaint)
-      AuroraBitmaps.raw(context, R.drawable.aurora_hero_scrim)?.let { bmp ->
-        canvas.drawBitmap(bmp, null, rect, AuroraImages.BITMAP_PAINT)
-      }
-    }
+    AuroraBitmaps.raw(context, R.drawable.aurora_hero_scrim)?.let { canvas.drawBitmap(it, null, shade, AuroraImages.BITMAP_PAINT) }
+    canvas.restore()
+    horizon.draw(canvas, lit.toFloat(), glow.toFloat(), sun.toFloat())
+  }
+
+  private fun picture(canvas: Canvas, slot: Int, alpha: Int) {
+    val holder = slots[slot].holder
+    if (alpha <= 0 || holder.controller == null) return
+    val d = holder.topLevelDrawable ?: return
+    d.bounds = art
+    d.alpha = alpha
+    d.draw(canvas)
   }
 
   // ---- draweeHolder plumbing (what DraweeView does) ------------------------------------------------
 
-  override fun verifyDrawable(who: Drawable): Boolean =
-    who === restHolder.topLevelDrawable || who === scrolledHolder.topLevelDrawable || super.verifyDrawable(who)
+  private fun mine(d: Drawable) = slots.any { it.holder.topLevelDrawable === d }
 
-  override fun invalidateDrawable(drawable: Drawable) {
-    if (drawable === restHolder.topLevelDrawable || drawable === scrolledHolder.topLevelDrawable) invalidate()
-    else super.invalidateDrawable(drawable)
-  }
+  override fun verifyDrawable(who: Drawable): Boolean = mine(who) || super.verifyDrawable(who)
+
+  override fun invalidateDrawable(drawable: Drawable) = if (mine(drawable)) invalidate() else super.invalidateDrawable(drawable)
 
   override fun onAttachedToWindow() {
     super.onAttachedToWindow()
@@ -232,13 +293,7 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
   }
 
   private fun syncAttach() {
-    if (attachedToWindow && isShown) {
-      restHolder.onAttach()
-      scrolledHolder.onAttach()
-    } else {
-      restHolder.onDetach()
-      scrolledHolder.onDetach()
-    }
+    for (s in slots) if (attachedToWindow && isShown) s.holder.onAttach() else s.holder.onDetach()
   }
 
   // ---- lifecycle -----------------------------------------------------------------------------------
@@ -246,23 +301,29 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
   /** Fabric view recycling: nothing of the old node may survive. */
   fun resetForRecycle() {
     release()
-    restUri = ""; restHeadersJson = ""; restBlur = 0f
-    scrolledUri = ""; scrolledHeadersJson = ""; scrolledBlur = 0f
-    restDim = 0.0; scrolledDim = 0.0; fadeOutAt = 0.0; fadeInAt = 0.0; linkProp = ""
-    appliedRest = null; appliedScrolled = null
+    uri = ""; headersJson = ""; fallbackUri = ""; fallbackHeadersJson = ""; fallbackBlur = 0f
+    progress = 0.0; power = 1.0; bend = 0.0; fadeOutAt = 0.0; fadeInAt = 0.0; linkProp = ""
+    applied = null
+    top = 0
+    topAlpha = 1.0
+    placed = false
     offset = 0.0
-    atTop = 1.0
-    atTopTarget = true
     alpha = 1f
+    translationY = 0f
   }
 
   fun onDropped() = release()
 
   private fun release() {
-    timing = null
-    AuroraClock.remove(driver)
+    generation++
+    still()
     dropLink()
-    restHolder.controller = null
-    scrolledHolder.controller = null
+    for (s in slots) s.holder.controller = null
+  }
+
+  companion object {
+    private const val HEADROOM = .22f
+    private const val NARROW = .72 // (of the picture's width)
+    private const val BEHIND = -.55 // the art moves up at not quite half the column's speed
   }
 }

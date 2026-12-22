@@ -1,0 +1,285 @@
+// A title's page on the TV (src/screens/Detail.tsx) as the remote drives it: the copy a person chose is
+// the one that plays, what is not here is fetched and starts by itself, an episode's card opens at it.
+import React from 'react';
+import TestRenderer, {act} from 'react-test-renderer';
+
+jest.mock('react-native', () => ({
+  ...jest.requireActual('./rn-stub.js'),
+  ActivityIndicator: 'ActivityIndicator',
+  ScrollView: 'ScrollView',
+  FlatList: (p: {data: unknown[]; renderItem: (o: {item: unknown; index: number}) => unknown}) => p.data.map((item, index) => p.renderItem({item, index})),
+  BackHandler: {addEventListener: () => ({remove: () => {}})},
+}));
+jest.mock('../../src/components/Focusable', () => {
+  const R = jest.requireActual('react');
+  return {
+    __esModule: true,
+    default: ({ref, invert, children, ...p}: Record<string, unknown>) => {
+      R.useImperativeHandle(ref, () => ({requestTVFocus: () => {}}));
+      return R.createElement('Focusable', p, typeof invert === 'function' ? invert('#fff') : (children as never));
+    },
+  };
+});
+jest.mock('../../src/components/Icon', () => ({__esModule: true, default: () => null}));
+jest.mock('../../src/components/NavRail', () => ({__esModule: true, default: () => null}));
+jest.mock('../../src/components/WrongSheet', () => ({__esModule: true, default: () => null}));
+jest.mock('../../src/navigation', () => ({}));
+jest.mock('../../src/rootNav', () => ({rootNav: {isReady: () => false}, pushScreen: () => {}}));
+jest.mock('../../src/navLock', () => ({canNavigate: () => true, navWait: () => 0}));
+jest.mock('../../src/AppContext', () => ({useApp: () => ({profileId: 'p1'})}));
+jest.mock('../../src/telemetry', () => ({titleShown: () => {}, uiHit: () => {}, firstPoster: () => {}}));
+jest.mock('../../src/useRouteShown', () => ({useRouteShown: () => {}}));
+jest.mock('../../src/trailers', () => ({prepareTrailer: async () => {}}));
+jest.mock('../../src/usage', () => ({track: () => {}, trackError: () => {}}));
+jest.mock('../../src/settle', () => ({...jest.requireActual('../../src/settle'), whenSettled: (fn: () => void) => (fn(), () => {})}));
+jest.mock('../../src/myList', () => ({onMyList: async () => false, setMyList: async () => {}}));
+jest.mock('../../src/navSection', () => ({useMe: () => ({id: 'p1', follows: []}), patchMe: () => {}}));
+jest.mock('../../src/focus', () => ({
+  useFocusFallback: () => {},
+  useKeyTrap: () => {},
+  useTVKeys: () => {},
+  useIsLive: () => true,
+  pressMovedFocus: () => false,
+  requestRailOpen: () => {},
+  afterFocusLeaves: (fn: () => void) => fn(),
+}));
+const mockSocket: {hear: Record<string, (d: unknown) => void>} = {hear: {}};
+jest.mock('../../src/realtime', () => ({
+  isOpen: () => true,
+  onMessage: (type: string, fn: (d: unknown) => void) => {
+    mockSocket.hear[type] = fn;
+    return () => {};
+  },
+}));
+const mockToast = jest.fn();
+jest.mock('../../src/toast', () => ({showToast: (...a: unknown[]) => mockToast(...a)}));
+
+import {api} from '../../src/api';
+import {closeOverlay, useOverlay} from '../../src/overlay';
+import Detail from '../../src/screens/Detail';
+
+const DAY = 86400e3;
+const GB = 1e9;
+type Any = Record<string, unknown>;
+const server: {item: (id: string) => Any; shelf: Any[]; state: Any; streams: Any[]; jobs: Any[]; meta: Any} = {} as never;
+const calls: {chose: string[]; asked: Any[]} = {chose: [], asked: []};
+const nav = {push: jest.fn(), goBack: jest.fn(), canGoBack: () => true, popToTop: jest.fn(), isFocused: () => true};
+
+const version = (id: string, height: number) => ({id, height, width: Math.round(height * 1.78), sizeBytes: height * 1e6, fileName: `${id}.mkv`});
+const refused = (status: number, message: string) => Object.assign(new Error(message), {status});
+
+beforeEach(() => {
+  jest.useFakeTimers();
+  nav.push.mockClear();
+  nav.goBack.mockClear();
+  mockToast.mockClear();
+  mockSocket.hear = {};
+  calls.chose = [];
+  calls.asked = [];
+  Object.assign(server, {
+    item: () => {
+      throw refused(404, 'Not found');
+    },
+    shelf: [],
+    state: {progress: {}},
+    streams: [],
+    jobs: [],
+    meta: {type: 'movie', title: 'The Film', synopsis: 'A story.', seasons: []},
+  });
+  Object.assign(api, {
+    torrentsOff: async () => false,
+    item: async (id: string) => server.item(id),
+    shelf: async () => server.shelf,
+    state: async () => server.state,
+    discoverMeta: async () => server.meta,
+    myDownloads: async () => server.jobs,
+    serverInfo: async () => ({adminName: 'Elia'}),
+    torrentSources: async () => ({streams: server.streams, release: null}),
+    chooseVersion: async (_p: string, id: string) => void calls.chose.push(id),
+    requestDownload: async (wish: Any) => {
+      calls.asked.push(wish);
+      return {job: {id: 'j1', status: 'downloading', progress: 0.1, etaSec: 290, mine: true, imdbId: wish.imdbId, season: wish.season ?? undefined, episode: wish.episode ?? undefined}};
+    },
+    householdFor: async () => ({from: []}),
+    keyframes: async () => ({}),
+    xray: async () => ({cast: []}),
+    similar: async () => ({items: []}),
+    franchiseFor: async () => ({franchise: null}),
+    collection: async () => ({collection: null}),
+  });
+});
+
+// The panels a page opens, and a question's answers as plain lines.
+const Panels = () => {
+  const o = useOverlay();
+  if (o?.kind === 'panel') return o.panel;
+  if (o?.kind !== 'actions') return null;
+  return React.createElement(
+    'Question',
+    {title: o.title},
+    o.items.map(i => React.createElement('Focusable', {key: i.label, accessibilityLabel: i.label, onPress: () => (closeOverlay(), i.onPress())})),
+  );
+};
+let tree: TestRenderer.ReactTestRenderer;
+const flush = async (ms = 0) => {
+  for (let i = 0; i < 6; i++)
+    await act(async () => {
+      jest.advanceTimersByTime(ms / 6);
+      await Promise.resolve();
+    });
+};
+const open = async (item: Any, more: Any = {}) => {
+  await act(async () => {
+    tree = TestRenderer.create(
+      <>
+        <Detail navigation={nav as never} route={{key: 'd', name: 'Detail', params: {item, ...more}} as never} />
+        <Panels />
+      </>,
+    );
+  });
+  await flush();
+};
+afterEach(async () => {
+  await act(async () => {
+    closeOverlay();
+    tree.unmount();
+  });
+  jest.useRealTimers();
+});
+const words = () =>
+  tree.root
+    .findAll(n => (n.type as unknown) === 'Text')
+    .map(n => n.children.filter(c => typeof c === 'string').join(''))
+    .filter(Boolean);
+const pressable = (what: string) =>
+  tree.root.findAll(
+    n => (n.type as unknown) === 'Focusable' && (n.props.uiId === what || n.props.accessibilityLabel === what || n.findAll(x => (x.type as unknown) === 'Text' && x.children.join('') === what).length > 0),
+  );
+const press = async (what: string, index = 0) => {
+  const at = pressable(what)[index];
+  if (!at) throw new Error(`nothing to press called ${what}; the page says: ${words().join(' | ')}`);
+  await act(async () => {
+    at.props.onPress();
+  });
+  await flush();
+};
+
+describe('a film with three copies', () => {
+  let chosen: string;
+  beforeEach(() => {
+    chosen = 'best';
+    const versions = [version('best', 2160), version('mid', 1080), version('small', 720)];
+    // the server answers with the chosen file, whichever of them is asked for
+    server.item = () => ({...versions.find(v => v.id === chosen), type: 'movie', title: 'The Film', imdbId: 'tt1', duration: 6000, versions});
+    (api as never as Any).chooseVersion = async (_p: string, id: string) => {
+      calls.chose.push(id);
+      chosen = id;
+    };
+  });
+  test('the one that is pressed plays, and stays the one Play means', async () => {
+    await open({id: 'best', type: 'movie', title: 'The Film'});
+    await press('detail.more');
+    await press('Versions');
+    expect(pressable('detail.source.play')).toHaveLength(3);
+    await press('720p');
+    expect(calls.chose).toEqual(['small']);
+    expect(nav.push).toHaveBeenLastCalledWith('Player', expect.objectContaining({id: 'small'}));
+    await flush(300);
+    await press('detail.play');
+    expect(nav.push).toHaveBeenLastCalledWith('Player', expect.objectContaining({id: 'small'}));
+  });
+});
+
+describe('a film that is not here', () => {
+  const card = {id: 'tt1', imdbId: 'tt1', type: 'movie', title: 'The Film', source: 'stream'};
+  const good = {infoHash: 'a', fileIdx: 0, quality: '1080p', sizeBytes: 6 * GB, seeders: 80, recommended: true};
+  test('Play gets the good one, says how long, and it starts by itself', async () => {
+    server.streams = [good];
+    await open(card);
+    await press('detail.play');
+    expect(calls.asked).toEqual([expect.objectContaining({infoHash: 'a', imdbId: 'tt1', type: 'movie'})]);
+    expect(words()).toEqual(expect.arrayContaining(['Ready in about 5 minutes', 'Keep browsing']));
+    expect(nav.push).not.toHaveBeenCalled();
+    server.shelf = [{id: 'new', imdbId: 'tt1', title: 'The Film'}];
+    server.item = () => ({id: 'new', type: 'movie', title: 'The Film', imdbId: 'tt1', duration: 6000});
+    await act(async () => mockSocket.hear.download_update({job: {id: 'j1', status: 'done', imdbId: 'tt1'}}));
+    await flush(1500);
+    expect(nav.push).toHaveBeenCalledTimes(1);
+    expect(nav.push).toHaveBeenCalledWith('Player', expect.objectContaining({id: 'new'}));
+  });
+  test('only cinema recordings: nothing is fetched before a yes', async () => {
+    server.streams = [{...good, cam: true}];
+    await open(card);
+    await press('detail.play');
+    expect(calls.asked).toEqual([]);
+    await press('Get it anyway');
+    expect(calls.asked).toHaveLength(1);
+  });
+  test('one on its way already: the page waits for it, and nothing is asked twice', async () => {
+    server.streams = [good];
+    server.jobs = [{id: 'j9', status: 'pending', imdbId: 'tt1', progress: 0, mine: true}];
+    await open(card);
+    expect(words()).toEqual(expect.arrayContaining(['Waiting for Elia to say yes', 'Keep browsing']));
+    await press('detail.play');
+    expect(calls.asked).toEqual([]);
+    expect(nav.goBack).toHaveBeenCalled();
+  });
+});
+
+describe('a show with one episode here', () => {
+  const past = (n: number) => new Date(Date.now() - n * DAY).toISOString();
+  const card = {id: 's1', imdbId: 'tt7', type: 'show', title: 'The Show', season: 1, episode: 2};
+  const wish = (episode: number) => expect.objectContaining({type: 'show', imdbId: 'tt7', season: 1, episode});
+  beforeEach(() => {
+    server.meta = {type: 'show', title: 'The Show', seasons: [{number: 1, episodes: [1, 2, 3, 4].map(n => ({episode: n, title: `Name ${n}`, released: past(n === 4 ? -9 : 400 - n)}))}]};
+    server.item = () => ({id: 's1', type: 'show', title: 'The Show', imdbId: 'tt7', seasons: [{number: 1, episodes: [{id: 'e1', episode: 1, title: 'Name 1', duration: 3000}]}]});
+    server.streams = [{infoHash: 'b', fileIdx: 0, quality: '1080p', sizeBytes: GB, seeders: 9, recommended: true}];
+  });
+  test('an episode that is not here, opened from Continue Watching: Play means that one, and nothing is asked before', async () => {
+    await open({...card, id: 'stream|tt7|1|2', source: 'stream', away: true, showId: 's1'});
+    expect(words()).toContain('Play S1 E2');
+    expect(calls.asked).toEqual([]);
+    await press('detail.play');
+    expect(calls.asked).toEqual([wish(2)]);
+  });
+  test('Play on a list carries over: that episode is fetched, once, and the page waits for it', async () => {
+    await open(card, {save: true});
+    expect(calls.asked).toEqual([wish(2)]);
+    expect(words()).toEqual(expect.arrayContaining(['S1 E2, Name 2', 'Ready in about 5 minutes', 'Keep browsing']));
+    await flush(3000);
+    expect(calls.asked).toHaveLength(1);
+  });
+  test('…also one seen before; one that is here plays; one on its way is waited for; one not out says the day', async () => {
+    server.state = {progress: {}, episodeProgress: {'tt7:1:2': {position: 3000, duration: 3000, finished: true}}};
+    await open(card, {save: true});
+    expect(calls.asked).toEqual([wish(2)]);
+    await act(async () => tree.unmount());
+    await open({...card, episode: 1}, {save: true});
+    expect(nav.push).toHaveBeenLastCalledWith('Player', expect.objectContaining({id: 'e1'}));
+    await act(async () => tree.unmount());
+    server.jobs = [{id: 'j9', status: 'approved', imdbId: 'tt7', season: 1, episode: 3, mine: true}];
+    await open({...card, episode: 3}, {save: true});
+    expect(words()).toContain('Waiting for its turn');
+    await act(async () => tree.unmount());
+    await open({...card, episode: 4}, {save: true});
+    expect(mockToast).toHaveBeenLastCalledWith(expect.stringMatching(/^It comes out on /));
+    expect(calls.asked).toHaveLength(1);
+  });
+  test('…and never another in its place: one nobody has heard of only opens the page', async () => {
+    await open({...card, episode: 9}, {save: true});
+    await flush(3000);
+    expect(calls.asked).toEqual([]);
+    expect(nav.push).not.toHaveBeenCalled();
+    expect(pressable('detail.play')).toHaveLength(1);
+  });
+});
+
+test('closed to this profile: no Play, no way in, only the way home', async () => {
+  server.item = () => {
+    throw refused(403, 'Not for children');
+  };
+  await open({id: 'f1', type: 'movie', title: 'The Film', imdbId: 'tt1'});
+  expect(pressable('detail.play')).toHaveLength(0);
+  await press('Go to Home');
+  expect(nav.popToTop).toHaveBeenCalled();
+});

@@ -1,6 +1,6 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <!-- The phone app's theme (src/phone/AndroidManifest.xml). Aurora is always dark: the
-         night sky behind everything (drawable/phone_window_sky) (it is what shows in the cold-start moment before
+         night sky behind everything (drawable/phone_window_sky; it is what shows in the cold-start moment before
          React draws), light status / navigation bar icons, and the bars drawn over by the
          app (edge-to-edge, PhoneActivity). -->
     <style name="PhoneTheme" parent="Theme.AppCompat.NoActionBar">
@@ -14,7 +14,7 @@
         <!-- default: in portrait the cutout sits in the status bar the app draws under;
              in landscape the system keeps the app clear of it -->
         <item name="android:windowLayoutInDisplayCutoutMode">default</item>
-        <item name="colorAccent">#8b7bff</item>
+        <item name="colorAccent">#9d8cff</item>
         <item name="android:forceDarkAllowed">false</item>
         <!-- [auth-round] no grey veil over a whole page: with a hardware keyboard (or keys sent
              to the emulator) Android draws its default focus highlight over a focused scroll

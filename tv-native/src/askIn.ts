@@ -1,0 +1,58 @@
+// Asking people in to watch together: one press on a face and they are asked. Who this person shares
+// with most lately stands first. The first one asked starts the party.
+import {useEffect, useMemo, useState} from 'react';
+import {api, HouseholdPerson} from './api';
+import {lately, pickerOrder, titleKey, titleType} from './householdRecs';
+import {askMore, party} from './party';
+import type {Session} from './playback/session';
+import {track} from './usage';
+
+export type AskRow = {key: string; head?: string; p?: HouseholdPerson};
+
+export const askRows = (people: HouseholdPerson[], recent: ReadonlyMap<string, number>, here: string[]): AskRow[] => {
+  const all = people.filter(p => !here.includes(p.id));
+  const {near, rest} = pickerOrder(all.map(({might: _, ...p}) => p as HouseholdPerson), recent);
+  const heads = near.length > 0 && rest.length > 0;
+  return [
+    ...(heads ? [{key: 'near', head: 'You and them'}] : []),
+    ...near.map(p => ({key: p.id, p})),
+    ...(heads ? [{key: 'all', head: 'Everyone'}] : []),
+    ...rest.map(p => ({key: p.id, p})),
+  ];
+};
+
+export function useAskIn(p: Session) {
+  const [people, setPeople] = useState<HouseholdPerson[] | null>(null);
+  const [recent, setRecent] = useState<ReadonlyMap<string, number>>(() => new Map());
+  const [asked, setAsked] = useState<ReadonlySet<string>>(() => new Set());
+  // (as they were when the list was opened: nobody drops out of it under the finger)
+  const [here] = useState(() => (party.current?.members || []).map(m => m.profileId).filter((x): x is string => !!x));
+  useEffect(() => {
+    let live = true;
+    const it = p.titleLike();
+    Promise.all([
+      api.askable(p.profileId, titleKey(it) || '', titleType(it)).then(r => r.people || []),
+      Promise.all([api.household(p.profileId), api.householdSent(p.profileId)]).then(([got, sent]) => lately(got.items || [], sent.items || []), () => new Map<string, number>()),
+    ]).then(
+      ([list, at]) => {
+        if (!live) return;
+        setRecent(at);
+        setPeople(list);
+      },
+      () => live && setPeople([]),
+    );
+    return () => {
+      live = false;
+    };
+  }, [p]);
+  const rows = useMemo(() => askRows(people || [], recent, here), [people, recent, here]);
+  const ask = async (who: HouseholdPerson) => {
+    if (asked.has(who.id)) return;
+    setAsked(s => new Set(s).add(who.id));
+    track('feat', {f: 'party_ask'});
+    if (party.current) askMore([who.id]);
+    else await p.startParty([who.id]);
+    if (!party.current) setAsked(s => new Set([...s].filter(x => x !== who.id)));
+  };
+  return {rows, loading: !people, asked, ask};
+}

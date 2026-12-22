@@ -18,19 +18,8 @@ plain <Image> under a transform.
                     the gold flash behind a prize).
   play-ribbon.png   the aurora ribbon: green -> teal at 45% -> violet. The
                     meter's fill and the aurora key's face.
-  play-gold.png     the gold of a win (the website's --play-goldfill): light
-                    at the top left, deep at the bottom right. The gold key's
-                    face.
   play-meteor.png   one meteor: a bright head on the right, a tail fading to
                     the left. White, to be tinted, turned by its angle.
-  play-shade.png    the foot of a card: clear at the top, night at the bottom,
-                    so a title can sit on a poster.
-  play-back.png     the back of a play card (the reel turns these while it
-                    waits): the tile colours, a star and its ring.
-  play-face.png     the face of Wrapped's viewer-type card, under its
-                    constellation: night, a violet dome high up, a low band of
-                    aurora leaning across the foot, a few faint stars. (The
-                    card's gold edge is a plain border, drawn by the screen.)
 """
 import math
 import os
@@ -46,13 +35,10 @@ NIGHT0 = (3, 4, 12)
 NIGHT1 = (8, 10, 29)
 NIGHT2 = (18, 14, 52)
 NIGHT3 = (4, 20, 28)
-TILE = (23, 20, 58)
-TILE_HI = (34, 29, 82)
 GREEN = (92, 245, 184)
 TEAL = (58, 211, 230)
 VIOLET = (160, 131, 255)
 ROSE = (255, 134, 208)
-GOLD = (255, 209, 102)
 
 STAR = [(12, 1.8), (14.95, 8.4), (22.15, 9.15), (16.75, 14.0), (18.3, 21.1),
         (12, 17.4), (5.7, 21.1), (7.25, 14.0), (1.85, 9.15), (9.05, 8.4)]
@@ -210,20 +196,6 @@ def ribbon():
     save(img, 'play-ribbon.png')
 
 
-def gold():
-    W, H = 128, 32
-    HI, MID, DEEP = (255, 242, 194), (255, 209, 102), (240, 162, 58)
-    img = Image.new('RGB', (W, H))
-    p = img.load()
-    for y in range(H):
-        for x in range(W):
-            # 135deg on the stretched key: along the diagonal of the box
-            t = ((x + 0.5) / W + (y + 0.5) / H) / 2
-            c = stops(t, [(0, HI), (0.38, MID), (1, DEEP)])
-            p[x, y] = tuple(int(round(v)) for v in c)
-    save(img, 'play-gold.png')
-
-
 def meteor():
     W, H = 128, 16
     a = Image.new('L', (W, H), 0)
@@ -244,93 +216,9 @@ def meteor():
     save(white(a), 'play-meteor.png')
 
 
-def shade():
-    W, H = 4, 128
-    img = Image.new('RGBA', (W, H))
-    p = img.load()
-    for y in range(H):
-        t = (y + 0.5) / H
-        a = stops(t, [(0, 0.0), (0.35, 0.18), (0.7, 0.72), (1, 0.94)])
-        for x in range(W):
-            p[x, y] = (NIGHT0[0], NIGHT0[1], NIGHT0[2] + 4, int(round(255 * a)))
-    save(img, 'play-shade.png')
-
-
-def back():
-    W, H, SS = 200, 300, 2
-    w, h = W * SS, H * SS
-    img = Image.new('RGB', (w, h))
-    p = img.load()
-    for y in range(h):
-        for x in range(w):
-            t = (x / w * 0.35 + y / h * 0.65)
-            c = mix(TILE_HI, TILE, t)
-            # a soft light from the middle, the aurora's colours very low
-            d = math.hypot((x - w / 2) / (w * 0.62), (y - h * 0.46) / (h * 0.5))
-            c = over(c, mix(VIOLET, TEAL, y / h), 0.20 * max(0.0, 1 - d) ** 1.6)
-            p[x, y] = tuple(int(round(v)) for v in c)
-    layer = Image.new('RGBA', (w, h), (0, 0, 0, 0))
-    d = ImageDraw.Draw(layer)
-    cx, cy = w / 2, h * 0.46
-    # the ring and its small stars
-    R = w * 0.30
-    d.ellipse([cx - R, cy - R, cx + R, cy + R], outline=(232, 228, 255, 46), width=3)
-    R2 = w * 0.385
-    for i in range(12):
-        ang = math.pi * 2 * i / 12 - math.pi / 2
-        x, y = cx + math.cos(ang) * R2, cy + math.sin(ang) * R2
-        r = 4.2 if i % 3 == 0 else 2.6
-        d.ellipse([x - r, y - r, x + r, y + r], fill=(232, 228, 255, 110 if i % 3 == 0 else 64))
-    # the star
-    k = w * 0.34 / 24.0
-    pts = [(cx + (x - 12) * k, cy + (y - 11.4) * k) for x, y in STAR]
-    d.polygon(pts, fill=(247, 245, 255, 235))
-    d.line(pts + [pts[0]], fill=(247, 245, 255, 235), width=int(0.7 * k), joint='curve')
-    # an inner frame, the card's own edge
-    m = 14 * SS / 2
-    d.rounded_rectangle([m, m, w - m, h - m], radius=22, outline=(232, 228, 255, 34), width=3)
-    img = Image.alpha_composite(img.convert('RGBA'), layer).convert('RGB')
-    save(img.resize((W, H), Image.LANCZOS), 'play-back.png')
-
-
-def face():
-    W, H, SS = 160, 240, 2
-    w, h = W * SS, H * SS
-    img = Image.new('RGB', (w, h))
-    p = img.load()
-    for y in range(h):
-        ty = y / h
-        for x in range(w):
-            tx = x / w
-            c = stops(ty, [(0, NIGHT2), (0.55, NIGHT1), (1, NIGHT0)])
-            # the dome: a violet light behind where the constellation stands
-            d = math.hypot((tx - 0.5) / 0.62, (ty - 0.38) / 0.42)
-            c = over(c, VIOLET, 0.40 * max(0.0, 1 - d) ** 1.5)
-            # the aurora: a band low on the card, leaning up to the right
-            band = (ty - (0.74 - 0.12 * tx)) / 0.085
-            c = over(c, mix(GREEN, TEAL, tx), 0.34 * math.exp(-band * band))
-            # a second, fainter one under it
-            band = (ty - (0.86 - 0.07 * tx)) / 0.06
-            c = over(c, mix(TEAL, VIOLET, tx), 0.18 * math.exp(-band * band))
-            p[x, y] = tuple(int(round(v)) for v in c)
-    layer = Image.new('RGBA', (w, h), (0, 0, 0, 0))
-    d = ImageDraw.Draw(layer)
-    rnd = random.Random(11)
-    for _ in range(26):
-        x, y = rnd.uniform(0.07, 0.93) * w, rnd.uniform(0.05, 0.6) * h
-        r = rnd.choice([1.0, 1.0, 1.4, 1.9])
-        d.ellipse([x - r, y - r, x + r, y + r], fill=(232, 228, 255, rnd.randint(38, 96)))
-    img = Image.alpha_composite(img.convert('RGBA'), layer).convert('RGB')
-    save(img.resize((W, H), Image.LANCZOS), 'play-face.png')
-
-
 if __name__ == '__main__':
     room()
     star()
     glow()
     ribbon()
-    gold()
     meteor()
-    shade()
-    back()
-    face()

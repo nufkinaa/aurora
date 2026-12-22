@@ -1,0 +1,130 @@
+package com.auroratv.ui.card
+
+import android.content.res.Resources
+import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.RenderNode
+import android.graphics.Shader
+import android.os.Build
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextDirectionHeuristics
+import android.text.TextPaint
+import android.text.TextUtils
+import androidx.annotation.RequiresApi
+import com.auroratv.ui.UiTheme
+import com.facebook.react.uimanager.PixelUtil
+
+/** What a card shows over its picture. `pct`: 0 to 100, -1 = no bar. `tile`: the words of a card without a picture. */
+data class CardContent(val title: String = "", val sub: String = "", val pct: Int = -1, val tile: String = "") {
+  val any get() = title.isNotEmpty() || sub.isNotEmpty() || pct >= 0 || tile.isNotEmpty()
+}
+
+/**
+ * Draws a card's words and its bar. Recorded once per content into a RenderNode every card that
+ * shows the same draws, so a moving shelf replays pictures and never lays out text. UI thread only.
+ */
+object CardWords {
+  private val title by lazy { paint(16f, 700, UiTheme.ink) }
+  private val sub by lazy { paint(14f, 600, UiTheme.inkDim) }
+  private val tile by lazy { paint(15f, 700, UiTheme.inkDim) }
+  private val track = Paint(Paint.ANTI_ALIAS_FLAG)
+  private val light = Paint(Paint.ANTI_ALIAS_FLAG)
+  private val box = RectF()
+
+  private fun dp(v: Float) = PixelUtil.toPixelFromDIP(v)
+
+  private fun paint(sp: Float, weight: Int, ink: Int) = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
+    textSize = PixelUtil.toPixelFromSP(sp)
+    color = ink
+    typeface = UiTheme.face(weight)
+  }
+
+  private fun lay(text: String, paint: TextPaint, width: Int, lines: Int, centre: Boolean): StaticLayout {
+    // every title starts at the left like the rest of the screen, a Hebrew one too
+    val rtl = TextDirectionHeuristics.FIRSTSTRONG_LTR.isRtl(text, 0, text.length)
+    val align = if (centre) Layout.Alignment.ALIGN_CENTER else if (rtl) Layout.Alignment.ALIGN_OPPOSITE else Layout.Alignment.ALIGN_NORMAL
+    return StaticLayout.Builder.obtain(text, 0, text.length, paint, width)
+      .setAlignment(align)
+      .setTextDirection(TextDirectionHeuristics.FIRSTSTRONG_LTR)
+      .setIncludePad(false)
+      .setMaxLines(lines)
+      .setEllipsize(TextUtils.TruncateAt.END)
+      .build()
+  }
+
+  fun draw(canvas: Canvas, c: CardContent, w: Int, h: Int) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || !canvas.isHardwareAccelerated) return paintTo(canvas, c, w, h)
+    val key = "$w|$h|${PixelUtil.getDisplayMetricDensity()}|${Resources.getSystem().configuration.fontScale}|$c"
+    // (a cached node comes back EMPTY when no parent drew it for a while: recorded again)
+    val node = Nodes.map[key]?.takeIf { it.hasDisplayList() } ?: Nodes.record(key, w, h) { paintTo(it, c, w, h) }
+    canvas.drawRenderNode(node)
+  }
+
+  private fun paintTo(canvas: Canvas, c: CardContent, w: Int, h: Int) {
+    val pad = dp(11f)
+    val room = (w - 2 * pad).toInt()
+    if (room <= 0) return
+    if (c.tile.isNotEmpty()) {
+      val l = lay(c.tile, tile, room, 4, centre = true)
+      canvas.save()
+      canvas.translate(pad, (h - l.height) / 2f)
+      l.draw(canvas)
+      canvas.restore()
+      return
+    }
+    var foot = h - dp(10f)
+    if (c.pct >= 0) {
+      box.set(pad, foot - dp(4f), w - pad, foot)
+      bar(canvas, c.pct / 100f)
+      foot = box.top - dp(8f)
+    }
+    for ((text, paint) in arrayOf(c.sub to sub, c.title to title)) {
+      if (text.isEmpty()) continue
+      val l = lay(text, paint, room, 1, centre = false)
+      foot -= l.height
+      canvas.save()
+      canvas.translate(pad, foot)
+      l.draw(canvas)
+      canvas.restore()
+      foot -= dp(1f)
+    }
+  }
+
+  /** The light along the whole bar, shown up to `p`: the same place always has the same colour. */
+  private fun bar(canvas: Canvas, p: Float) {
+    val r = box.height() / 2
+    track.color = 0x4DFFFFFF
+    canvas.drawRoundRect(box, r, r, track)
+    if (p <= 0f) return
+    light.shader = (light.shader ?: LinearGradient(0f, 0f, 1f, 0f, UiTheme.track, UiTheme.trackStops, Shader.TileMode.CLAMP)).apply {
+      setLocalMatrix(Matrix().apply { setScale(box.width(), 1f); postTranslate(box.left, 0f) })
+    }
+    canvas.drawRoundRect(box.left, box.top, box.left + maxOf(box.height(), box.width() * p), box.bottom, r, r, light)
+  }
+
+  /** The least recently drawn goes first. */
+  @RequiresApi(Build.VERSION_CODES.Q)
+  private object Nodes {
+    private const val MAX = 96
+    val map = object : LinkedHashMap<String, RenderNode>(MAX, 0.75f, true) {
+      override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, RenderNode>?): Boolean = size > MAX
+    }
+
+    fun record(key: String, w: Int, h: Int, draw: (Canvas) -> Unit): RenderNode {
+      val node = RenderNode("AuroraCardWords")
+      node.setPosition(0, 0, w, h)
+      val rc = node.beginRecording(w, h)
+      try {
+        draw(rc)
+      } finally {
+        node.endRecording()
+      }
+      map[key] = node
+      return node
+    }
+  }
+}

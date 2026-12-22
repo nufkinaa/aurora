@@ -5,7 +5,7 @@ import React, {useMemo, useRef, useState} from 'react';
 import {PanResponder, StyleSheet, Text, View} from 'react-native';
 import {fmtClock, scrubAt, share} from './remoteRules';
 import {RM} from './rmLook';
-import {colors} from '../theme';
+import {colors} from '../old/theme';
 
 export default function Scrub({position, duration, disabled, buffering, compact, onDrag, onSeek}: {
   position: number;

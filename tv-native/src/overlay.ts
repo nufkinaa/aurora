@@ -1,6 +1,7 @@
 // Which app-wide sheet is up, and with what. The sheets themselves live in
 // components/Overlays.tsx, mounted once above the navigator; screens only
 // call open*(). One sheet at a time — a sheet over a sheet is never wanted.
+import type * as React from 'react';
 import {useEffect, useState} from 'react';
 import type {HeroItem, XrayQuery} from './api';
 import type {TitleLike} from './householdRecs';
@@ -8,7 +9,7 @@ import type {UpdateInfo} from './update';
 import {trail} from './trail'; // [report trail]
 
 type Overlay =
-  | {kind: 'peek'; item: HeroItem; onRemove?: (item: HeroItem) => void}
+  | ({kind: 'peek'; item: HeroItem; onRemove?: (item: HeroItem) => void} & Peek)
   | {kind: 'report'; hint?: string}
   | {kind: 'join'}
   | {kind: 'childMode'} // Children mode's sheet (the phone app; the TV has its own page, screens/ChildMode.tsx)
@@ -16,16 +17,25 @@ type Overlay =
   | {kind: 'updateReady'; info: UpdateInfo}
   | {kind: 'trailer'; ids: string[]; title: string; imdbId?: string | null; type: 'movie' | 'show'; year?: number | null}
   | {kind: 'actions'; title: string; sub?: string; body?: string; items: ActionItem[]}
+  | ({kind: 'choose'} & Choose)
   | {kind: 'xray'; query: XrayQuery; title: string; onClose?: () => void}
   | {kind: 'replace'; libraryId: string; title: string; context?: Record<string, unknown>; onClose?: () => void}
   // [household] the person picker: who should see this title (components/RecommendSheet.tsx).
   // `imdbId`: the page's own IMDb id when the title carries none (Detail's lookups).
   | {kind: 'recommend'; title: TitleLike; imdbId?: string | null}
+  | {kind: 'panel'; panel: React.ReactElement} // a page's own panel (a Sheet), drawn above everything
   | null;
+
+// `removeLabel`: what onRemove is called there. `lead`: the title that carries the page, whose Play is
+// already on it.
+export type Peek = {removeLabel?: string; lead?: boolean};
 
 // One row of the actions sheet (an episode's long-press menu).
 // (uiId: [analytics] which control the row is — "actions.pick" when absent)
 export type ActionItem = {label: string; tag?: string; danger?: boolean; uiId?: string; onPress: () => void};
+
+// One of several: a genre, an order, a person.
+export type Choose = {title: string; sub?: string; options: {id: string; label: string; sub?: string; value?: string}[]; value: string; onPick: (id: string) => void};
 
 let current: Overlay = null;
 const subs = new Set<(o: Overlay) => void>();
@@ -43,8 +53,8 @@ const openOverlay = (o: Exclude<Overlay, null>) => {
 export const closeOverlay = () => set(null);
 export const overlayOpen = () => current !== null;
 
-export const openPeek = (item: HeroItem, onRemove?: (item: HeroItem) => void) =>
-  openOverlay({kind: 'peek', item, onRemove});
+export const openPeek = (item: HeroItem, onRemove?: (item: HeroItem) => void, o?: Peek) =>
+  openOverlay({kind: 'peek', item, onRemove, ...o});
 export const openReport = (hint?: string) => openOverlay({kind: 'report', hint});
 export const openJoinParty = () => openOverlay({kind: 'join'});
 export const openChildMode = () => openOverlay({kind: 'childMode'});
@@ -61,11 +71,14 @@ export const openTrailer = (
 export const openUpdate = (info: UpdateInfo) => openOverlay({kind: 'update', info});
 export const openUpdateReady = (info: UpdateInfo) => openOverlay({kind: 'updateReady', info});
 export const openActions = (o: {title: string; sub?: string; body?: string; items: ActionItem[]}) => openOverlay({kind: 'actions', ...o});
+export const openChoose = (o: Choose) => openOverlay({kind: 'choose', ...o});
 export const openXray = (o: {query: XrayQuery; title: string; onClose?: () => void}) => openOverlay({kind: 'xray', ...o});
 // "Problem with this copy? → Get another version" for one library copy (a
 // film, or one episode) — components/ReplaceSheet.tsx.
 export const openReplace = (o: {libraryId: string; title: string; context?: Record<string, unknown>; onClose?: () => void}) =>
   openOverlay({kind: 'replace', ...o});
+
+export const openPanel = (panel: React.ReactElement) => openOverlay({kind: 'panel', panel});
 
 // [household] "Recommend" — from the title page, the hold-OK sheet (which
 // closes first: one sheet at a time) or the end of a film.

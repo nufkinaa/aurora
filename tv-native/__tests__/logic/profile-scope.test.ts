@@ -22,7 +22,8 @@ const SRC = path.join(__dirname, '../../src');
 
 // file (relative to src/) → the variables in it that belong to the profile
 const PROFILE: Record<string, string[]> = {
-  'api.ts': ['homeKept', 'libraryKept', 'homeFlight', 'memoStore', 'lastState'],
+  'phone/arrivals.ts': ['lookedAt'],
+  'api.ts': ['homeKept', 'libraryKept', 'shelves', 'homeFlight', 'memoStore', 'lastState'],
   'artPrefetch.ts': ['wants', 'queue', 'timer'],
   'homeSnapshot.ts': ['primed'],
   'homeScreen.ts': ['lastNext', 'lastChannel', 'lastConfig', 'lastRows', 'lastProfile', 'lastJobs', 'personNotices'],
@@ -49,8 +50,8 @@ const PROFILE: Record<string, string[]> = {
   'realtime.ts': ['identity', 'lastActivity', 'lastLibraryMsg'],
   // [phone-remote] this TV as the profile's target (device_leave when the profile is left)
   'remote/target.ts': ['session'],
-  'screens/CalendarMonth.tsx': ['lastPick'],
-  'screens/Detail.tsx': ['seasonPicks'],
+  'screens/Calendar.tsx': ['lastPick'],
+  'screens/MyList.tsx': ['kept', 'view'],
   'screens/Pick.tsx': ['last'],
   // (telemetry's unsent books — errors, timings, control counts — are objects
   // this table's pattern does not see; its registration empties them: clear())
@@ -58,16 +59,23 @@ const PROFILE: Record<string, string[]> = {
   // [report trail] the last request timings (the steps themselves are a Trail object: emptied by the same registration)
   'trail.ts': ['reqs'],
   'trailers.ts': ['resolved', 'prepared'],
+  'useBrowse.ts': ['kept'],
+  'useSearch.ts': ['askable', 'answers'],
   'usage.ts': ['queue', 'profile', 'errors', 'profileAllows'],
 };
 
 // file → variable → why it is NOT a profile's
 const DEVICE: Record<string, Record<string, string>> = {
   // children mode (2026-11-11)
+  'choose.ts': {SKIP: 'a constant (the rows Help me choose leaves out)'},
   'listRules.ts': {collator: 'a cache: how this device sorts titles'},
   'childMode.ts': {listeners: 'listeners (AppRoot: the account went into or out of children mode)'},
-  'phone/moreItems.ts': {NOT_IN_CHILD_MODE: 'a constant (the More lines Children mode leaves out)'},
   // [android-phone]
+  'when.ts': {hourCycle: 'how this device writes the time (12 or 24 hours)'},
+  'phone/arrivals.ts': {subs: 'listeners (the dock)'},
+  'phone/old/theme.ts': {E_WORDS: 'a constant (goes with the old names)'},
+  'phone/ui/Bone.tsx': {shown: 'how many waiting shapes are on the screen', loop: 'the one breath they all share'},
+  'phone/ui/Hero.tsx': {drawn: 'where the ink is in a drawn name, by its picture address'},
   'phone/tabs.ts': {subs: 'listeners (the tab bar, the tab host)', reselect: 'listeners (a tab scrolls to its top)'},
   'phone/offline/store.ts': {
     items: 'the copies saved on this phone — each tagged with its profile, and a profile is shown only its own',
@@ -99,8 +107,6 @@ const DEVICE: Record<string, Record<string, string>> = {
     stateSubs: 'listeners',
   },
   'phone/ui/Icon.tsx': {MIRRORED: 'a constant (the icons that point along the line of reading)'},
-  'phone/ui/tabBarShown.ts': {shown: 'whether the tab bar is out (the screen’s, not a profile’s)', subs: 'listeners (the tab bar)'},
-  'phone/ui/whereAmI.ts': {MORE_PLACES: 'the route names that have no tab (a fixed list)', under: 'whether the page on show was reached through More (the navigator’s stack: the screen’s, fed on every route change - a profile switch resets the stack)', subs: 'listeners (the tab bar)'},
   'phone/update/store.ts': {
     state: 'the update sheet (the phone app’s own build — the device’s, not a profile’s)',
     subs: 'listeners (the update sheet)',
@@ -125,8 +131,6 @@ const DEVICE: Record<string, Record<string, string>> = {
   },
   'phone/auth/state.ts': {setupFor: 'which profile a sign-in just said has no password yet (keyed by that profile id; read by the set-a-password screen)'},
   'passRules.ts': {COMMON: 'a constant (the common passwords the strength hint calls weak)'},
-  'phone/moreMenu.ts': {open: 'whether the More sheet is up (the screen’s; every line closes it first)', subs: 'listeners (the More sheet, the tab bar)'},
-  'phone/profileMenu.ts': {switchFn: "the app's one handler (AppContext's switchProfile)", nameOf: "the app's one handler (reads the current profile's name)", kidsOf: "the app's one handler (reads whether Children mode is on; wired again when the profile changes)", open: 'whether the menu panel is up (the screen’s; every line closes it first)', subs: 'listeners (the menu panel)'},
   // "What do we watch tonight?": this box as a session member (person + device); a session itself lives on the server
   'groupPickApi.ts': {deviceId: 'this box, as a member of a group-pick session (person + device)'},
   'party.ts': {deviceId: 'this TV, as a party member (person + device)', clockOffset: "the server's clock as this box sees it", samples: 'the clock pings behind it', rejoining: 'a rejoin in flight (the party itself is the profile’s and is left with it)'},
@@ -173,9 +177,12 @@ const DEVICE: Record<string, Record<string, string>> = {
   },
   'components/Focusable.tsx': {rings: 'which elements can light a ring (the phone)', litRing: 'the one lit ring'},
   'components/NavRail.tsx': {railLinks: 'an id counter (the native rail’s link)'},
+  'holdHint.ts': {known: 'whether this TV has said that a card can be held (AsyncStorage)', done: 'the same, once known', withdraw: 'how to take back the words that wait'},
   'components/Row.tsx': {pinShelf: 'which mounted shelf last held focus (shelfPin.ts) — a view’s identity, let go when that shelf unmounts'},
-  'components/Card.tsx': {DECOR: 'Card.tsx’s own styles as JSON, the same for everyone'},
-  'screens/Home.tsx': {columnLinks: 'an id counter (the native column’s link)'},
+  'components/HomeHero.tsx': {logos: 'the titles’ drawn names and their sizes, the same for everyone'},
+  'screens/Detail.tsx': {columnLinks: 'an id counter (the native column’s link)'},
+  'title/useTitle.ts': {before: 'the place a mark put away, keyed by that profile and only ever read for it (marked back, it is there again)'},
+  'screens/Home.tsx': {columnLinks: 'an id counter (the native column’s link)', NO_ROWS: 'an empty list'},
   'errors.ts': {ring: 'the last errors of this run, for a report', playing: 'set and cleared by the player while it is mounted'},
   'focus.ts': {
     held: 'focus engine',
@@ -201,8 +208,10 @@ const DEVICE: Record<string, Record<string, string>> = {
   'homeScreen.ts': {noticesOn: 'this TV’s notifications: the box’s switch and the active person’s together', deviceNotices: 'a device-level setting (this TV’s notifications)', appRun: 'the runs of the app root (a new Activity), for the launch link'},
   'navLock.ts': {lastNav: 'a debounce stamp'},
   'navSection.ts': {newSeen: 'which release this TV has seen', newSubs: 'listeners', meSubs: 'listeners (who shows a profile record: told when it changes)'},
+  'myList.ts': {changedFns: 'listeners'},
   'overlay.ts': {current: 'the open sheet (unmounts with the navigator)', subs: 'listeners'},
-  'playback/Player.tsx': {tunedBuffers: 'buffer settings by the server’s tuning — one object per setting, the same for everybody'},
+  'playback/parts/source.ts': {tunedBuffers: 'buffer settings by the server’s tuning — one object per setting, the same for everybody'},
+  'playback/parts/together.ts': {syncs: 'one entry for each open player, gone with it'},
   'playback/ScrubThumb.tsx': {warmed: 'scrub sheets already fetched ahead, by address — a picture is the box’s (the server gates the sheets)'},
   'playback/subDelay.ts': {chain: 'the queue of writes to this box’s subtitle delays (per title and track, not per person)'},
   'playback/tuning.ts': {current: 'what the server said about how a film starts (the admin’s, not a person’s)', asked: 'a debounce stamp'},

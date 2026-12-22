@@ -30,7 +30,7 @@ function Screen({seen}: {tick: number; seen: (item: HeroItem, row: number) => vo
   return (
     <>
       {ROWS.map((r, i) => (
-        <Row key={i} title={`row ${i}`} items={r} onSelect={onSelect} onItemFocus={one} rowIndex={i} showKind />
+        <Row key={i} title={`row ${i}`} items={r} onSelect={onSelect} onItemFocus={one} rowIndex={i} />
       ))}
     </>
   );

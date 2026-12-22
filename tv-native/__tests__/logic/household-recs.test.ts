@@ -74,9 +74,10 @@ describe('the words', () => {
     // a title opened from a link, its name not loaded yet: never empty quotes
     expect(pickerTitle('')).toBe('Recommend');
     expect(pickerTitle('  ')).toBe('Recommend');
-    expect(sendLabel(0)).toBe('Send');
-    expect(sendLabel(1)).toBe('Send to 1');
-    expect(sendLabel(3)).toBe('Send to 3');
+    expect(sendLabel([])).toBe('Send');
+    expect(sendLabel(['Dana'])).toBe('Send to Dana');
+    expect(sendLabel(['A very long name here'])).toBe('Send to 1');
+    expect(sendLabel(['a', 'b', 'c'])).toBe('Send to 3');
   });
   test('the sent statuses (server: sent · seen · added · watching · watched)', () => {
     expect(['sent', 'seen', 'added', 'watching', 'watched'].map(statusWord)).toEqual(['Sent', 'Seen', 'In their list', 'Watching', 'Watched']);
@@ -215,10 +216,10 @@ describe('the arrival toast', () => {
     title,
     hh: {key: title, unseen, from: from.map(([name, at]) => ({id: name, name, at}))},
   });
-  test('one new: "Dana recommended Dune"; several: "N new recommendations from your household"', () => {
+  test('one new: "Dana recommended Dune"; several: "N new recommendations for you"', () => {
     const items = [card('Dune', [['Dana', 200]]), card('Heat', [['Avi', 50]])];
     expect(arrivalToast(items, 100)).toBe('Dana recommended Dune');
-    expect(arrivalToast([...items, card('Arrival', [['Noa', 300]])], 100)).toBe('2 new recommendations from your household');
+    expect(arrivalToast([...items, card('Arrival', [['Noa', 300]])], 100)).toBe('2 new recommendations for you');
   });
   test('the newest sender of the new one is named', () => {
     expect(arrivalToast([card('Dune', [['Avi', 300], ['Dana', 50]])], 100)).toBe('Avi recommended Dune');
@@ -342,5 +343,36 @@ describe('the card lines and right-to-left names', () => {
     // a Latin name is left as it is (no marks inside)
     expect(R.iso('Dana')).toBe('Dana');
     expect(R.ltr('')).toBe('');
+  });
+});
+
+describe('the picker for a household of sixty', () => {
+  const {lately, pickerOrder} = require('../../src/householdRecs');
+  const person = (id: string, name = id) => ({id, name, state: 'ok'});
+  test('who sent something and who got something count, by the newest time', () => {
+    const at = lately([{hh: {from: [{id: 'dana', at: 5}, {id: 'avi', at: 2}]}}], [{hh: {to: [{id: 'avi', at: 9}]}}, {}]);
+    expect([...at]).toEqual([['dana', 5], ['avi', 9]]);
+  });
+  test('the ones shared with lately first, at most eight, then everyone by name, nobody twice', () => {
+    const people = Array.from({length: 60}, (_, i) => person(`p${String(i).padStart(2, '0')}`));
+    const at = new Map(people.slice(40, 52).map((p, i) => [p.id, i + 1]));
+    const {near, rest} = pickerOrder(people, at);
+    expect(near.map((p: {id: string}) => p.id)).toEqual(['p51', 'p50', 'p49', 'p48', 'p47', 'p46', 'p45', 'p44']);
+    expect(rest).toHaveLength(52);
+    expect(rest[0].id).toBe('p00');
+  });
+  test('who might love it stands between them, the surest first, at most five, nobody twice', () => {
+    const people = Array.from({length: 20}, (_, i) => ({...person(`p${String(i).padStart(2, '0')}`), ...(i > 11 ? {might: (20 - i) / 100} : {})}));
+    const {near, might, rest} = pickerOrder(people, new Map([['p19', 1]]));
+    expect(near.map((p: {id: string}) => p.id)).toEqual(['p19']);
+    expect(might.map((p: {id: string}) => p.id)).toEqual(['p18', 'p17', 'p16', 'p15', 'p14']);
+    expect(rest).toHaveLength(14);
+    expect(pickerOrder(people.slice(13), new Map()).might).toEqual([]);
+  });
+  test('what they loved is one line', () => {
+    const {lovedToast} = require('../../src/householdRecs');
+    expect(lovedToast([])).toBe('');
+    expect(lovedToast([{line: 'Dana loved Arrival'}])).toBe('Dana loved Arrival');
+    expect(lovedToast([{line: 'Dana loved Arrival'}, {line: 'x'}, {line: 'y'}])).toBe('Dana loved Arrival, and 2 more');
   });
 });

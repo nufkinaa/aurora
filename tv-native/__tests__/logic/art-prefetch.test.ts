@@ -34,8 +34,8 @@ describe('the address is the card\'s', () => {
 
   test('Continue Watching: the landscape art at the frame card\'s step; a resume frame as it is', () => {
     const it = {...poster(2), backdrop: 'https://images.metahub.space/background/medium/tt1002/img'} as HeroItem;
-    // 140dp tall × 16/9 = 249dp → 498px → the 640 step
-    expect(prefetchable(it, {wide: true, frame: true})!.uri).toBe(`${BASE}/img/ext?u=${encodeURIComponent(it.backdrop!)}&w=640`);
+    // 140dp tall × 16/9 = 249dp → 498px → the 480 step
+    expect(prefetchable(it, {wide: true, frame: true})!.uri).toBe(`${BASE}/img/ext?u=${encodeURIComponent(it.backdrop!)}&w=480`);
     const lib = {id: 'lib1', title: 'x', type: 'movie', cover: '/img/lib1', progress: {position: 300, duration: 6000}} as HeroItem;
     const f = prefetchable(lib, {wide: true, frame: true})!;
     expect(f.uri).toBe(`${BASE}/img/frame/lib1?t=300`);

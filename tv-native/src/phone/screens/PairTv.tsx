@@ -21,15 +21,15 @@ import {useApp} from '../../AppContext';
 import {useMe} from '../../navSection';
 import {saveAuthSession} from '../../storage';
 import {replacePhone, usePNav} from '../nav';
-import {BackBar, useColumn, usePageTop} from '../ui/PageHead';
-import Glass from '../ui/Glass';
+import {BackBar, useColumn, usePageTop} from '../old/PageHead';
+import Glass from '../old/Glass';
 import Field from '../ui/Field';
-import Avatar from '../ui/Avatar';
-import {GlassButton, PrimaryButton} from '../ui/Buttons';
+import Avatar from '../old/Avatar';
+import {GlassButton, PrimaryButton} from '../old/Buttons';
 import {pairCode, PAIR_CODE_LEN, typedPairCode} from '../linkParse';
 import {askerName} from '../words';
-import {colors, GUTTER, radius} from '../theme';
-import {useTabBarSpace} from '../ui/TabBar';
+import {colors, GUTTER, radius} from '../old/theme';
+import {useDockSpace} from '../ui/Dock';
 
 const TOO_MANY = 'Too many tries from this device — wait a few minutes, then try again.';
 const NO_REACH = "Couldn't reach Aurora — try again.";
@@ -64,7 +64,7 @@ export default function PairTv() {
   const route = useRoute();
   const nav = usePNav();
   const top = usePageTop();
-  const bottom = useTabBarSpace(); // the floating tab bar is over this page too
+  const bottom = useDockSpace(); // the floating tab bar is over this page too
   const column = useColumn();
   const {profileId} = useApp();
   const me = useMe(profileId);
@@ -242,7 +242,7 @@ export default function PairTv() {
       body = (
         <Card glyph="📡" title="Couldn't reach Aurora">
           <Text style={s.sub}>Check this phone's connection, then try again.</Text>
-          <PrimaryButton uiId="phone.pair.retry" label="Try again" icon="refresh" onPress={look} style={s.btn} />
+          <PrimaryButton uiId="phone.pair.retry" label="Try again" icon="replay" onPress={look} style={s.btn} />
           <GlassButton uiId="phone.pair.done" label="Back to Aurora" onPress={back} style={s.btn} />
         </Card>
       );

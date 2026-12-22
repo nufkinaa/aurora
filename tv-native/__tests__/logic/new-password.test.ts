@@ -17,8 +17,8 @@ test('after QR pairing or Google: /api/me says which screen it is', () => {
 });
 
 test('a refused save, by what the server said, next to its field', () => {
-  expect(saveRefusal({status: 401, message: 'wrong password'})).toEqual({field: 'current', words: "That isn't your current password."});
-  expect(saveRefusal({status: 400, code: 'same', message: 'x'})).toEqual({field: 'newPassword', words: 'That is the old password. Pick a different one.'});
+  expect(saveRefusal({status: 401, message: 'wrong password'})).toEqual({field: 'current', words: "That's not it. Try again."});
+  expect(saveRefusal({status: 400, code: 'same', message: 'x'})).toEqual({field: 'newPassword', words: "That's the old password. Choose a different one."});
   expect(saveRefusal({status: 400, code: 'short', message: 'x', field: 'newPassword'})).toEqual({field: 'newPassword', words: 'Use at least 4 characters.'});
   expect(saveRefusal({status: 400, message: 'pick a new password — this profile cannot go without one right now'}).words).toBe(
     'Pick a new password — this profile cannot go without one right now.',

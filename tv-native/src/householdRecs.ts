@@ -19,7 +19,7 @@ export const WORDS = {
   emptySent: "You haven't recommended anything yet. Press Recommend on any film or show.",
   recommend: 'Recommend',
   pickerLine: 'Pick who should see it',
-  notePlaceholder: 'Add a note (optional)',
+  notePlaceholder: 'Add a note',
   send: 'Send',
   addToList: 'Add to My List',
   inList: 'In My List',
@@ -110,26 +110,10 @@ export const cardLinesShown = (meta: string | null | undefined, from?: {name?: s
 /** The picker's title: Recommend “Dune”. */
 /** (never 'Recommend “”': a title opened from a link has no name until its record loads) */
 export const pickerTitle = (title: string): string => (title.trim() ? `Recommend “${title}”` : 'Recommend');
-/** The send button: "Send" (nobody picked — and then it does nothing) · "Send to N". */
-export const sendLabel = (picked: number): string => (picked > 0 ? `Send to ${picked}` : WORDS.send);
+/** The send button: "Send", "Send to Dana", "Send to 3". */
+export const sendLabel = (picked: string[]): string =>
+  picked.length === 1 && Array.from(picked[0]).length <= 12 ? `Send to ${iso(picked[0])}` : picked.length ? `Send to ${picked.length}` : WORDS.send;
 
-// ---- the note field and the D-pad (RecommendSheet.tsx) ----
-// JS hears a D-pad press only when its key comes UP, after the focus engine moved on the
-// key-DOWN — later by however long the key was held — and a focus event can also reach JS
-// a moment after its own key event (an injected key). So which press a key event is, is
-// read from the ORDER of events, with slack for the late focus event: on the Mi TV a focus
-// event reached JS more than 80 ms after its own (injected) key event, and the next press
-// was then read as one made in the field (DOWN from the faces jumped to Send).
-export const NOTE_SAME_PRESS_MS = 300;
-/** A key event while the picker is up: 'arrived' (this press brought focus to the field —
- *  done), 'elsewhere' (not the field's press), or 'field' (made in the field: the sheet
- *  sends DOWN to Send and UP to the faces itself, Android's search from the cursor being
- *  wrong for a long note). */
-export const notePress = (o: {inField: boolean; gotAt: number; leftAt: number; prevKeyAt: number}): 'arrived' | 'elsewhere' | 'field' => {
-  const before = o.prevKeyAt + NOTE_SAME_PRESS_MS;
-  if (o.inField) return o.gotAt > before ? 'arrived' : 'field';
-  return o.leftAt > before ? 'field' : 'elsewhere';
-};
 /** What the field holds while typing: line breaks folded, cut at NOTE_MAX code points (spaces kept). */
 export const typedNote = (v: string): string =>
   // eslint-disable-next-line no-control-regex
@@ -138,6 +122,23 @@ export const typedNote = (v: string): string =>
 export const noteCounter = (v: string): string => `${Array.from(String(v || '')).length}/${NOTE_MAX}`;
 
 // ---------- the person picker ----------
+/** Who sent this person something, or got something from them, and when last. */
+export const lately = (got: {hh?: {from?: {id: string; at: number}[]}}[], sent: {hh?: {to?: {id: string; at: number}[]}}[]): Map<string, number> => {
+  const at = new Map<string, number>();
+  const note = (id: string, when: number) => when > (at.get(id) || 0) && at.set(id, when);
+  for (const i of got) for (const f of i.hh?.from || []) note(f.id, f.at || 0);
+  for (const i of sent) for (const f of i.hh?.to || []) note(f.id, f.at || 0);
+  return at;
+};
+/**
+ * The picker's order for a household of sixty: the eight this person shares with most lately, the five likeliest
+ * to love it (`might`, the server's guess), then everyone by name.
+ */
+export const pickerOrder = <P extends {id: string; name: string; might?: number}>(people: P[], recent: ReadonlyMap<string, number>): {near: P[]; might: P[]; rest: P[]} => {
+  const near = people.filter(p => recent.has(p.id)).sort((a, b) => recent.get(b.id)! - recent.get(a.id)!).slice(0, 8);
+  const might = people.length < 9 ? [] : people.filter(p => p.might !== undefined && !near.includes(p)).sort((a, b) => a.might! - b.might!).slice(0, 5);
+  return {near, might, rest: people.filter(p => !near.includes(p) && !might.includes(p)).sort((a, b) => a.name.localeCompare(b.name))};
+};
 type PickState = 'ok' | 'sent' | 'seen' | 'kids' | 'off' | 'limit';
 export type PickPerson = {
   id: string;
@@ -313,6 +314,9 @@ export type HhCard = {
   title?: string;
   hh?: {key: string; from: {id: string; name: string; note?: string; at: number}[]; unseen?: boolean; at?: number};
 };
+/** What people you recommended something to loved, as one line; '' when there is nothing. */
+export const lovedToast = (items: {line: string}[] | null | undefined): string =>
+  !items || !items.length ? '' : items.length === 1 ? items[0].line : `${items[0].line}, and ${items.length - 1} more`;
 /** The newest recommendation time a list holds (server clock), 0 when none. */
 export const newestAt = (items: HhCard[] | null | undefined): number => {
   let m = 0;
@@ -333,5 +337,5 @@ export const arrivalToast = (items: HhCard[] | null | undefined, since: number):
     const f = [...(it.hh!.from || [])].filter(x => Number(x.at) > since).sort((a, b) => b.at - a.at)[0];
     return `${f.name} recommended ${it.title || ''}`.trim();
   }
-  return `${fresh.length} new recommendations from your household`;
+  return `${fresh.length} new recommendations for you`;
 };

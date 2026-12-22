@@ -1,324 +1,234 @@
-// [household] "From people you know" — the Show all page (the
-// website's #/household).
-//
-//   For you   every title the household recommended to this profile, in the
-//             server's order (how many different people, then the newest), as
-//             a grid of cards with their "From Dana…" line; a filter by person
-//             ("Everyone" · Dana · Avi). OK opens the title, hold OK the sheet
-//             (Add to My List, Not for me, Recommend).
-//   You sent  what this profile recommended, newest first, and per person what
-//             became of it: Sent · Seen · In their list · Watching · Watched.
-//
-// Opening the page counts everything as looked at (POST /household/seen): the
-// row's "2 new" goes. Reached from the tile at the end of Home's row (only when
-// there are more than 15) and from Settings → Recommendations → What you sent.
-import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {View, Text, Animated, FlatList, Image, ScrollView, StyleSheet} from 'react-native';
-import {NativeStackScreenProps} from '@react-navigation/native-stack';
+// "From people you know": what others told you to watch, with their face and what they wrote; and what
+// you sent, with what came of it. A title a line, so there is room for the words. Watching it, or "Not
+// for me" (hold OK), takes it off.
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {FlatList, StyleSheet, Text, TVFocusGuideView, View} from 'react-native';
 import {useIsFocused} from '@react-navigation/native';
-import Chip from '../components/Chip';
-import Focusable from '../components/Focusable';
+import {NativeStackScreenProps} from '@react-navigation/native-stack';
+import Card, {FRAME_H, FRAME_W} from '../components/Card';
+import Face from '../components/Face';
 import NavRail from '../components/NavRail';
+import PageHead from '../components/Page';
 import Skeleton from '../components/Skeleton';
 import {Empty, ErrorState} from '../components/States';
-import Card, {CARD_W} from '../components/Card';
-import {api, artSrc, HeroItem, HouseholdSentCard} from '../api';
-import {openItem} from '../openItem';
-import {warmItem} from '../prefetch';
-import {noteOwnFocusMove, pressMovedFocus, railOpen, useFocusFallback, useListClaim, useTVKeys} from '../focus';
-import {useScreenIn} from '../motion';
+import Words from '../components/Words';
+import {api, HeroItem, HouseholdPerson, HouseholdSentCard} from '../api';
 import {useApp} from '../AppContext';
-import {useRouteShown} from '../useRouteShown';
-import {RootStackParamList} from '../navigation';
-import {filterOptions, iso, ltr, nameWord, statusWord, WORDS} from '../householdRecs';
+import {useListClaim} from '../focus';
 import {householdChanged, noteShown, onHouseholdChanged} from '../householdLive';
+import {fromLine, iso, ltr, WORDS} from '../householdRecs';
+import {useListFocus} from '../listFocus';
+import {canNavigate} from '../navLock';
+import {goSection} from '../navSection';
+import {RootStackParamList} from '../navigation';
+import {warmItem} from '../prefetch';
+import theme from '../theme';
 import {track} from '../usage';
-import theme, {useTvMetrics} from '../theme';
+import {useRouteShown} from '../useRouteShown';
 
-const {colors, fontSize, spacing, radius, CLEARANCE} = theme;
-
-const GRID_GAP = 13;
-const STRIP_FADE = 64;
-const GRID_FADE = 36;
-const SKELETONS = 12;
-const THUMB_W = 48;
-const THUMB_H = 72;
-
-// [household] what became of a recommendation, per person, in the colours the app already
-// gives those states: a plain "Sent", a lit "Seen", the household's violet for "In their list",
-// the series cyan for "Watching", the progress mint for "Watched".
-const TONE: Record<string, string> = {
-  sent: colors.textFaint,
-  seen: colors.textDim,
-  added: colors.accent,
-  watching: colors.kindSeries,
-  watched: '#8cffbe',
+const {colors, fontSize, spacing} = theme;
+const HEAD_H = 73 + 48 + 14;
+const GAP = 24;
+const LINE_H = FRAME_H + GAP;
+const REST = 76; // (components/Grid.tsx)
+const FACE = 28;
+const WORDS_OF = [
+  {id: 'got', label: WORDS.tabForYou},
+  {id: 'sent', label: WORDS.tabSent},
+];
+const NOTHING = {
+  got: {message: 'Nothing here yet', detail: 'When someone tells you to watch something, it waits for you here.'},
+  sent: {message: 'You have not sent anything yet', detail: 'When you love something, send it to someone from its page.'},
+};
+const BECAME: Record<string, string> = {
+  sent: 'has not looked yet',
+  seen: 'has looked at it',
+  added: 'has it in their list',
+  watching: 'is watching it',
+  watched: 'has watched it',
 };
 
-type Tab = 'forYou' | 'sent';
+type Page = 'got' | 'sent';
+type Entry = {key: string; item: HeroItem; who: {id: string; name: string}[]; line: string; notes: string[]};
 
-const SentRow = React.memo(function HouseholdSentRow({
-  item,
-  first,
-  onOpen,
-}: {
-  item: HouseholdSentCard;
-  first: boolean;
+const gotOf = (item: HeroItem): Entry => {
+  const from = item.hh?.from || [];
+  const said = from.filter(f => f.note?.trim());
+  return {
+    key: item.hh?.key || item.id,
+    item,
+    who: from,
+    line: ltr(fromLine([...new Set(from.map(f => f.name))].map(iso))),
+    notes: said.slice(0, 2).map(f => (from.length > 1 ? ltr(`${iso(f.name)}: ${iso(f.note!.trim())}`) : f.note!.trim())),
+  };
+};
+// (what you sent is no recommendation to you: no "Not for me" in its menu)
+const sentOf = ({hh, ...item}: HouseholdSentCard): Entry => {
+  const to = hh.to || [];
+  const rest = to.length - 4;
+  return {
+    key: hh.key,
+    item,
+    who: to,
+    line: '',
+    notes: [ltr([...to.slice(0, 4).map(t => `${iso(t.name)} ${t.loved ? 'loved it' : BECAME[t.status] || BECAME.sent}`), ...(rest > 0 ? [`and ${rest} ${rest === 1 ? 'other' : 'others'}`] : [])].join(', '))],
+  };
+};
+
+const Told = React.memo(function OneTitle({entry, faces, index, claim, nodeAt, onOpen, onFocus}: {
+  entry: Entry;
+  faces: Map<string, HouseholdPerson>;
+  index: number;
+  claim: boolean;
+  nodeAt: (index: number) => (n: View | null) => void;
   onOpen: (item: HeroItem) => void;
+  onFocus: (item: HeroItem, index: number) => void;
 }) {
-  const art = artSrc(item.cover || item.poster, THUMB_W).src;
-  const to = item.hh.to || [];
-  // the note you sent (the same to everyone you picked at once; the newest one otherwise)
-  const note = (to.find(t => t.note && t.note.trim()) || {note: ''}).note || '';
+  const {item, who, line, notes} = entry;
   return (
-    <Focusable scaleTo={1.01} edgeLeft hasTVPreferredFocus={first} highlightColor={colors.surfaceHover} onPress={() => onOpen(item)} style={styles.sentRow}>
-      <View style={styles.thumb}>
-        {art ? (
-          <Image source={art} style={styles.thumbImg} resizeMode="cover" fadeDuration={0} />
-        ) : (
-          <Text style={styles.thumbTitle} numberOfLines={3}>
-            {item.title}
-          </Text>
-        )}
-      </View>
-      <View style={styles.sentText}>
-        <Text style={styles.sentTitle} numberOfLines={1}>
+    <View style={styles.told}>
+      <Card frame item={item} index={index} ref={nodeAt(index)} edgeLeft hasTVPreferredFocus={claim} onPress={onOpen} onFocus={onFocus} />
+      <View style={styles.words}>
+        <Text style={styles.title} numberOfLines={1}>
           {ltr(iso(String(item.title || '')))}
-          {item.year ? <Text style={styles.sentYear}>{`  ${item.year}`}</Text> : null}
         </Text>
-        {note ? (
-          <Text style={styles.sentNote} numberOfLines={1}>
-            {/* “note” — you: the sender's own words, as the title page shows them */}
-            {ltr(`“${iso(note.trim())}”`)}
-          </Text>
-        ) : null}
-        <View style={styles.sentWho}>
-          {to.map(t => (
-            <View key={t.id} style={styles.status}>
-              <View style={[styles.statusDot, {backgroundColor: TONE[t.status] || TONE.sent}]} />
-              <Text style={[styles.statusText, t.status !== 'sent' && t.status !== 'seen' && {color: TONE[t.status]}]} numberOfLines={1}>
-                {nameWord(t.name, statusWord(t.status))}
-              </Text>
-            </View>
-          ))}
+        <View style={styles.who}>
+          {who.slice(0, 3).map(p => {
+            const f = faces.get(p.id);
+            return <Face key={p.id} name={p.name} uri={f?.avatarImage} emoji={f?.avatar} color={f?.color} size={FACE} />;
+          })}
+          {line ? (
+            <Text style={styles.line} numberOfLines={1}>
+              {line}
+            </Text>
+          ) : null}
         </View>
+        {notes.map((n, i) => (
+          <Text key={i} style={line ? styles.note : styles.line} numberOfLines={notes.length > 1 ? 1 : 2}>
+            {n}
+          </Text>
+        ))}
       </View>
-    </Focusable>
+    </View>
   );
 });
 
 export default function Household({route, navigation}: NativeStackScreenProps<RootStackParamList, 'Household'>) {
   const {profileId} = useApp();
-  const {width, safeBottom} = useTvMetrics();
-  const isFocused = useIsFocused();
-  const screenIn = useScreenIn();
-  const cols = Math.max(3, Math.floor((width - spacing.contentLeft - spacing.pageX + GRID_GAP) / (CARD_W + GRID_GAP)));
+  const onTop = useIsFocused();
+  const [page, setPage] = useState<Page>(route.params?.tab === 'sent' ? 'sent' : 'got');
+  const [lists, setLists] = useState<{[P in Page]?: Entry[]}>({});
+  const [failed, setFailed] = useState(false);
+  const [asked, setAsked] = useState(0);
+  const again = useCallback(() => setAsked(n => n + 1), []);
+  const list = lists[page];
+  useRouteShown(!!list);
 
-  const [tab, setTab] = useState<Tab>(route.params?.tab === 'sent' ? 'sent' : 'forYou');
-  const [from, setFrom] = useState('');
-  const [items, setItems] = useState<HeroItem[] | null>(null);
-  const [people, setPeople] = useState<{id: string; name: string}[]>([]);
-  const [sent, setSent] = useState<HouseholdSentCard[] | null>(null);
-  const [error, setError] = useState('');
-  const [reload, setReload] = useState(0);
-  useRouteShown(tab === 'forYou' ? items !== null : sent !== null);
-
-  // once per visit: the page was opened, and everything on it is now "seen"
+  // Opening the page counts as having seen them all.
   useEffect(() => {
     track('feat', {f: 'hhrec-all'});
-    api
-      .householdSeen(profileId)
-      .then(r => {
-        if (r && r.n) householdChanged(); // Home's "2 new" goes
-      })
-      .catch(() => {});
+    api.householdSeen(profileId).then(r => r?.n && householdChanged(), () => {});
   }, [profileId]);
+  useEffect(() => onHouseholdChanged(again), [again]);
 
-  // a recommendation arrived (or one was hidden from the sheet) while this page is up
-  useEffect(() => onHouseholdChanged(() => setReload(n => n + 1)), []);
-
-  // Read again on every return (a title was just added to My List from its page,
-  // so it left the list) and whenever the tab or the filter changes.
+  // Read again on every return: watching it, or adding it, takes a title off.
   useEffect(() => {
-    if (!isFocused) return;
+    if (!onTop) return;
     let live = true;
-    setError('');
-    if (tab === 'forYou') {
-      api
-        .household(profileId, from || null)
-        .then(r => {
-          if (!live) return;
-          setItems(r.items || []);
-          setPeople(r.people || []);
-          noteShown(r.items as never);
-        })
-        .catch(() => live && setError('Could not load the recommendations.'));
-    } else {
-      api
-        .householdSent(profileId)
-        .then(r => live && setSent(r.items || []))
-        .catch(() => live && setError('Could not load what you sent.'));
-    }
+    setFailed(false);
+    const got = page === 'got' ? api.household(profileId).then(r => (noteShown(r.items as never), (r.items || []).map(gotOf))) : api.householdSent(profileId).then(r => (r.items || []).map(sentOf));
+    got.then(
+      entries => live && setLists(l => ({...l, [page]: entries})),
+      () => live && setFailed(true),
+    );
     return () => {
       live = false;
     };
-  }, [profileId, isFocused, tab, from, reload]);
+  }, [profileId, onTop, page, asked]);
 
-  // UP out of the grid's top row, to the band above (MyList's escape: Android's
-  // focus search often finds nothing above a top-row card).
-  const inGrid = useRef(false);
-  const gridIdx = useRef(0);
-  const leaveGrid = useCallback((f: boolean) => {
-    if (f) inGrid.current = false;
-  }, []);
-  const tabRef = useRef(null);
-  const filterRef = useRef(null);
-  useFocusFallback(tabRef);
-  useTVKeys(
-    useCallback(
-      (evt: {eventType: string}) => {
-        if (evt.eventType !== 'up' || railOpen() || pressMovedFocus()) return;
-        if (!inGrid.current || gridIdx.current >= cols) return;
-        noteOwnFocusMove();
-        const target = (filterRef.current as {requestTVFocus?: () => void} | null) || (tabRef.current as {requestTVFocus?: () => void} | null);
-        target?.requestTVFocus?.();
-      },
-      [cols],
-    ),
+  const [faces, setFaces] = useState<Map<string, HouseholdPerson>>(new Map());
+  useEffect(() => {
+    let live = true;
+    api.recommendPeople(profileId, '', 'movie').then(r => live && setFaces(new Map(r.people.map(p => [p.id, p]))), () => {});
+    return () => {
+      live = false;
+    };
+  }, [profileId]);
+
+  const flat = useRef<FlatList<Entry>>(null);
+  const {nodeAt, at} = useListFocus(1, () => flat.current?.scrollToOffset({offset: 0, animated: false}));
+  const claims = useListClaim('household', !!list?.length);
+  const claimFirst = claims(0);
+  const open = useCallback((item: HeroItem) => canNavigate(navigation) && navigation.push('Detail', {item}), [navigation]);
+  const onFocus = useCallback(
+    (item: HeroItem, index: number) => {
+      at.current = index;
+      warmItem(item);
+    },
+    [at],
   );
-  const onCardFocus = useCallback((item: HeroItem, index: number) => {
-    warmItem(item);
-    inGrid.current = true;
-    gridIdx.current = index;
-  }, []);
-  const open = useCallback((item: HeroItem) => openItem(navigation, item), [navigation]);
-  // one claim per tab, NOT per filter (focus.ts useListClaim): a chip pressed keeps the focus, as
-  // on the website — keyed on the filter too, the new list took it and it fell to the tabs (Mi TV)
-  const claims = useListClaim(`hh-${tab}`, tab === 'forYou' && !!items && items.length > 0);
-  const renderCard = useCallback(
-    ({item, index}: {item: HeroItem; index: number}) => (
-      <Card item={item} index={index} caption onPress={open} onFocus={onCardFocus} edgeLeft={index % cols === 0} hasTVPreferredFocus={claims(index)} />
-    ),
-    [open, cols, claims, onCardFocus],
+  const renderItem = useCallback(
+    ({item, index}: {item: Entry; index: number}) => <Told entry={item} faces={faces} index={index} claim={claimFirst && index === 0} nodeAt={nodeAt} onOpen={open} onFocus={onFocus} />,
+    [faces, claimFirst, nodeAt, open, onFocus],
   );
 
-  const switchTab = (t: Tab) => {
-    if (t === tab) return;
-    setTab(t);
-    setError('');
-  };
-  const options = filterOptions(people);
-  const list = tab === 'forYou' ? items : sent;
-  const count = list ? `${list.length} title${list.length === 1 ? '' : 's'}` : '';
-
+  const head = useMemo(
+    () => (
+      <View style={styles.head}>
+        <PageHead title={WORDS.pageTitle} />
+        <TVFocusGuideView autoFocus>
+          <Words words={WORDS_OF} on={page} onPick={id => setPage(id as Page)} inset={spacing.contentLeft} uiId="household.tab" />
+        </TVFocusGuideView>
+      </View>
+    ),
+    [page],
+  );
+  const empty = list ? (
+    <Empty {...NOTHING[page]} actionLabel="Find something" claimFocus={!lists[page === 'got' ? 'sent' : 'got']} onAction={() => goSection(navigation, 'home', 'movies')} />
+  ) : failed ? (
+    <ErrorState message="That did not come" detail="The server didn't answer." onAction={again} />
+  ) : (
+    <>
+      {[0, 1, 2].map(i => (
+        <View key={i} style={styles.told}>
+          <Skeleton width={FRAME_W} height={FRAME_H} />
+        </View>
+      ))}
+    </>
+  );
   return (
     <View style={styles.root}>
-      <Animated.View style={[styles.page, screenIn]}>
-        <View style={styles.head}>
-          <Text style={styles.h1}>{WORDS.pageTitle}</Text>
-          {count ? <Text style={styles.count}>{count}</Text> : null}
-        </View>
-        <View style={styles.band}>
-          {/* the focus fallback (and UP out of the list) is the tab that is on: opened on You sent
-              (Settings → What you sent), focus used to wait on For you — OK there left the page */}
-          <Chip uiId="household.tab" ref={tab === 'forYou' ? tabRef : undefined} label={WORDS.tabForYou} on={tab === 'forYou'} edgeLeft onFocusChange={leaveGrid} onPress={() => switchTab('forYou')} />
-          <Chip uiId="household.tab" ref={tab === 'sent' ? tabRef : undefined} label={WORDS.tabSent} on={tab === 'sent'} onFocusChange={leaveGrid} onPress={() => switchTab('sent')} />
-        </View>
-        {tab === 'forYou' && people.length > 0 ? (
-          // One line that scrolls with the focus, however many people there are: wrapped, a big
-          // household took two or three lines and left the grid one row of room (Mi TV).
-          // fadingEdgeLength: Android keeps a focused chip that far from the strip's ends when it
-          // scrolls it into view (else it stopped on the panel's edge, its ring cut — Mi TV), and
-          // fades the chips out there. Native: a JS scrollTo on every focus swallowed presses.
-          <ScrollView horizontal style={styles.strip} contentContainerStyle={styles.stripIn} showsHorizontalScrollIndicator={false} fadingEdgeLength={STRIP_FADE}>
-            {options.map((o, i) => (
-              // UP out of the grid comes back to the person the page is filtered by
-              <Chip uiId="household.filter" key={o.id || 'all'} ref={from === o.id ? filterRef : undefined} label={o.id ? ltr(iso(o.label)) : o.label} on={from === o.id} small edgeLeft={i === 0} onFocusChange={leaveGrid} onPress={() => setFrom(o.id)} />
-            ))}
-          </ScrollView>
-        ) : null}
-
-        {error ? (
-          <ErrorState
-            message={error}
-            onAction={() => {
-              setError('');
-              setReload(n => n + 1);
-            }}
-          />
-        ) : list === null ? (
-          <View style={styles.skelGrid}>
-            {Array.from({length: SKELETONS}, (_, i) => (
-              <Skeleton key={i} />
-            ))}
-          </View>
-        ) : list.length === 0 ? (
-          <Empty glyph="💌" message={tab === 'forYou' ? WORDS.emptyForYou : WORDS.emptySent} actionLabel="Back" onAction={() => navigation.goBack()} />
-        ) : tab === 'forYou' ? (
-          <FlatList
-            data={items || []}
-            key={`cols-${cols}`}
-            style={styles.listFill}
-            // the focused row is kept this far off the panel's foot (Android scrolls a focused cell
-            // only just into view: the last row sat on the edge, outside the safe area), and the
-            // grid fades out under the filter instead of being cut there
-            fadingEdgeLength={GRID_FADE}
-            numColumns={cols}
-            keyExtractor={it => it.id || it.imdbId || it.title}
-            columnWrapperStyle={styles.rowGap}
-            contentContainerStyle={[styles.grid, {paddingBottom: CLEARANCE.below + safeBottom}]}
-            initialNumToRender={18}
-            maxToRenderPerBatch={12}
-            windowSize={3}
-            removeClippedSubviews
-            renderItem={renderCard}
-          />
-        ) : (
-          <FlatList
-            data={sent || []}
-            style={styles.listFill}
-            fadingEdgeLength={GRID_FADE}
-            keyExtractor={it => it.hh.key}
-            contentContainerStyle={[styles.sentList, {paddingBottom: CLEARANCE.below + safeBottom}]}
-            initialNumToRender={8}
-            windowSize={5}
-            renderItem={({item, index}) => <SentRow item={item} first={index === 0} onOpen={open} />}
-          />
-        )}
-      </Animated.View>
+      <FlatList
+        ref={flat}
+        data={list || []}
+        renderItem={renderItem}
+        keyExtractor={keyOf}
+        getItemLayout={layoutOf}
+        ListHeaderComponent={head}
+        ListEmptyComponent={empty}
+        style={styles.root}
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+        fadingEdgeLength={{start: 0, end: REST}}
+        initialNumToRender={4}
+        maxToRenderPerBatch={2}
+        windowSize={5}
+      />
       <NavRail active="home" />
     </View>
   );
 }
-
-const frame = {paddingLeft: spacing.contentLeft, paddingRight: spacing.pageX};
+const keyOf = (e: Entry) => e.key;
+const layoutOf = (_: unknown, index: number) => ({index, length: LINE_H, offset: HEAD_H + index * LINE_H});
 
 const styles = StyleSheet.create({
   root: {flex: 1},
-  page: {flex: 1},
-  head: {flexDirection: 'row', alignItems: 'baseline', gap: 16, paddingTop: 27, paddingBottom: 4, ...frame},
-  h1: {color: colors.text, fontSize: fontSize.title, lineHeight: 39, fontWeight: '900', letterSpacing: -0.52},
-  count: {color: colors.textFaint, fontSize: 16, lineHeight: 24, fontWeight: '600'},
-  band: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, paddingTop: 2, paddingBottom: 6, ...frame},
-  // the filter: one scrolling line; its padding is room for the focused chip's ring and scale
-  strip: {flexGrow: 0},
-  stripIn: {flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: 4, paddingBottom: 8, ...frame},
-  listFill: {flex: 1},
-  grid: {paddingTop: CLEARANCE.above, ...frame},
-  rowGap: {gap: GRID_GAP, marginBottom: GRID_GAP},
-  skelGrid: {flexDirection: 'row', flexWrap: 'wrap', gap: GRID_GAP, paddingTop: CLEARANCE.above, ...frame},
-  sentList: {paddingTop: spacing.sm, gap: spacing.sm, ...frame},
-  sentRow: {flexDirection: 'row', alignItems: 'center', gap: spacing.md, backgroundColor: colors.surface, borderRadius: radius.m, paddingVertical: 8, paddingHorizontal: 10, maxWidth: 1000},
-  thumb: {width: THUMB_W, height: THUMB_H, borderRadius: radius.s, backgroundColor: colors.bgRaised, overflow: 'hidden', justifyContent: 'center'},
-  thumbImg: {width: '100%', height: '100%'},
-  thumbTitle: {color: colors.textDim, fontSize: 10, fontWeight: '700', textAlign: 'center', paddingHorizontal: 3},
-  sentText: {flex: 1, minWidth: 0, gap: 5},
-  sentTitle: {color: colors.text, fontSize: fontSize.body, fontWeight: '800'},
-  sentYear: {color: colors.textFaint, fontWeight: '600'},
-  sentNote: {color: colors.textDim, fontSize: fontSize.small, fontStyle: 'italic'},
-  sentWho: {flexDirection: 'row', flexWrap: 'wrap', gap: 6},
-  // a status: a quiet pill, its dot in the state's colour
-  status: {flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 3, paddingLeft: 8, paddingRight: 10, borderRadius: radius.pill, backgroundColor: 'rgba(255,255,255,0.06)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)'},
-  statusDot: {width: 7, height: 7, borderRadius: 3.5},
-  statusText: {color: colors.textDim, fontSize: fontSize.small, fontWeight: '700'},
+  head: {height: HEAD_H},
+  content: {paddingBottom: REST},
+  told: {height: LINE_H, flexDirection: 'row', gap: 24, paddingLeft: spacing.contentLeft, paddingRight: spacing.pageX},
+  words: {flex: 1, minWidth: 0, height: FRAME_H, justifyContent: 'center', gap: 4},
+  title: {color: colors.text, fontSize: fontSize.row, lineHeight: 26, fontWeight: '700', letterSpacing: -0.3},
+  who: {flexDirection: 'row', alignItems: 'center', gap: 6},
+  line: {flexShrink: 1, color: colors.textDim, fontSize: 16, lineHeight: 22, fontWeight: '600'},
+  note: {color: colors.text, fontSize: 17, lineHeight: 23, fontWeight: '500'},
 });

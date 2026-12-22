@@ -1,101 +1,120 @@
-// The phone app's icons: the website's set (components/Icon.tsx, ported
-// path-for-path from public/js/ui.js) plus the handful a phone needs that the
-// TV never drew (tabs, lock, share, picture-in-picture…), in the same 24×24
-// filled style (Material paths).
+// Every icon of the phone app, the website's drawings (public/js/icons.js): 24 by 24, a 1.9 line with
+// round ends, filled only where it is a shape by nature. `on`: you are here, the shape is filled.
 import React from 'react';
 import {I18nManager, View} from 'react-native';
-import Svg, {Circle, Path} from 'react-native-svg';
-import TvIcon, {IconName as TvIconName} from '../../components/Icon';
+import Svg, {Circle, G, Path, Rect, Text as SvgText} from 'react-native-svg';
+import {FAMILY} from '../../typeface';
 
-const EXTRA = {
-  home: 'M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z',
-  // Children mode: a child's face
-  child:
-    'M9 11.75a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5zm6 0a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5zM12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8 0-.29.02-.58.05-.86 2.36-1.05 4.23-2.98 5.21-5.37C11.07 8.33 14.05 10 17.42 10c.78 0 1.53-.09 2.25-.26.21.71.33 1.47.33 2.26 0 4.41-3.59 8-8 8z',
-  bookmark: 'M17 3H7c-1.1 0-2 .9-2 2v16l7-3 7 3V5c0-1.1-.9-2-2-2z',
-  cast:
-    'M1 18v3h3c0-1.66-1.34-3-3-3zm0-4v2c2.76 0 5 2.24 5 5h2c0-3.87-3.13-7-7-7zm0-4v2c4.97 0 9 4.03 9 9h2c0-6.08-4.93-11-11-11zm20-7H3c-1.1 0-2 .9-2 2v3h2V5h18v14h-7v2h7c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2z',
-  lock:
-    'M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z',
-  lockOpen:
-    'M12 17c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm6-9h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6h1.9c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm0 12H6V10h12v10z',
-  share:
-    'M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92 1.61 0 2.92-1.31 2.92-2.92s-1.31-2.92-2.92-2.92z',
-  trash: 'M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z',
-  pip: 'M19 11h-8v6h8v-6zm4 8V4.98C23 3.88 22.1 3 21 3H3c-1.1 0-2 .88-2 1.98V19c0 1.1.9 2 2 2h18c1.1 0 2-.9 2-2zm-2 .02H3V4.97h18v14.05z',
-  chevronLeft: 'M14.7 5.3 8 12l6.7 6.7 1.4-1.4L10.8 12l5.3-5.3z',
-  chevronRight: 'M9.3 5.3 7.9 6.7 13.2 12l-5.3 5.3 1.4 1.4L16 12z',
-  star: 'M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z',
-  more: 'M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z',
-  // the tab bar's More when the word does not fit (three dots, side by side)
-  moreH: 'M6 10c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm12 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm-6 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z',
-  // Your TVs (the top bar's button while one is on)
-  tv: 'M21 3H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h5v2h8v-2h5c1.1 0 1.99-.9 1.99-2L23 5c0-1.1-.9-2-2-2zm0 14H3V5h18v12z',
-  // Get the apps
-  apps: 'M4 8h4V4H4v4zm6 12h4v-4h-4v4zm-6 0h4v-4H4v4zm0-6h4v-4H4v4zm6 0h4v-4h-4v4zm6-10v4h4V4h-4zm-6 4h4V4h-4v4zm6 6h4v-4h-4v4zm0 6h4v-4h-4v4z',
-  person: 'M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z',
-  bell: 'M12 22c1.1 0 2-.9 2-2h-4c0 1.1.89 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z',
-  brightness:
-    'M20 8.69V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12 20 8.69zM12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6 6 2.69 6 6-2.69 6-6 6zm0-10c-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4-1.79-4-4-4z',
-  remote:
-    'M15 9H9c-.55 0-1 .45-1 1v12c0 .55.45 1 1 1h6c.55 0 1-.45 1-1V10c0-.55-.45-1-1-1zm-3 6c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zM7.05 6.05l1.41 1.41C9.37 6.56 10.62 6 12 6s2.63.56 3.54 1.46l1.41-1.41C15.68 4.78 13.93 4 12 4s-3.68.78-4.95 2.05zM12 0C8.96 0 6.21 1.23 4.22 3.22l1.41 1.41C7.26 3.01 9.51 2 12 2s4.74 1.01 6.36 2.64l1.41-1.41C17.79 1.23 15.04 0 12 0z',
-  aspect:
-    'M19 12h-2v3h-3v2h5v-5zM7 9h3V7H5v5h2V9zm14-6H3c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h18c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16.01H3V4.99h18v14.02z',
-  phone: 'M17 1.01L7 1c-1.1 0-2 .9-2 2v18c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V3c0-1.1-.9-1.99-2-1.99zM17 19H7V5h10v14z',
-  logout: 'M17 7l-1.41 1.41L18.17 11H8v2h10.17l-2.58 2.58L17 17l5-5zM4 5h8V3H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h8v-2H4V5z',
-  swap: 'M16 17.01V10h-2v7.01h-3L15 21l4-3.99h-3zM9 3L5 6.99h3V14h2V6.99h3L9 3z',
-  next: 'M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z',
-  downloadDevice:
-    'M21 2H3a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h7v2H7v2h10v-2h-3v-2h7a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2zm0 14H3V4h18v12zM11 6h2v3.2h2.2L12 13 8.8 9.2H11V6z',
-  edit: 'M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a.996.996 0 0 0 0-1.41l-2.34-2.34a.996.996 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z',
-  storage: 'M2 20h20v-4H2v4zm2-3h2v2H4v-2zM2 4v4h20V4H2zm4 3H4V5h2v2zm-4 7h20v-4H2v4zm2-3h2v2H4v-2z',
-  rotate:
-    'M16.48 2.52c3.27 1.55 5.61 4.72 5.97 8.48h1.5C23.44 4.84 18.29 0 12 0l-.66.03 3.81 3.81 1.33-1.32zm-6.25-.77c-.59-.59-1.54-.59-2.12 0L1.75 8.11c-.59.59-.59 1.54 0 2.12l12.02 12.02c.59.59 1.54.59 2.12 0l6.36-6.36c.59-.59.59-1.54 0-2.12L10.23 1.75zm4.6 19.44L2.81 9.17l6.36-6.36 12.02 12.02-6.36 6.36zm-7.31.29C4.25 19.94 1.91 16.76 1.55 13H.05C.56 19.16 5.71 24 12 24l.66-.03-3.81-3.81-1.33 1.32z',
-};
+const TEN = 'ten';
+type Part = string | [number, number, number] | [number, number, number, number, number] | typeof TEN;
+// a path, a circle [x, y, r], a rounded box [x, y, w, h, r]
+const LINES = {
+  back10: ['M4.5 12a7.5 7.5 0 1 0 2.6-5.7L4.5 8.5M4.5 4v4.5H9', TEN],
+  forward10: ['M19.5 12a7.5 7.5 0 1 1-2.6-5.7l2.6 2.2M19.5 4v4.5H15', TEN],
+  replay: ['M4.5 12a7.5 7.5 0 1 0 2.6-5.7L4.5 8.5M4.5 4v4.5H9'],
+  cc: [[3, 5, 18, 14, 3], 'M7 11h3M13 11h4M7 15h6M16 15h1'],
+  speed: ['M5.6 18.4a9 9 0 1 1 12.8 0M12 13l4-4', [12, 13, 1.2]],
+  volume: ['M4 9.5v5h3.2L12 18.5v-13L7.2 9.5zM15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11'],
+  volumeOff: ['M4 9.5v5h3.2L12 18.5v-13L7.2 9.5zM16 9.5l5 5M21 9.5l-5 5'],
+  fullscreen: ['M4 9V6a2 2 0 0 1 2-2h3M15 4h3a2 2 0 0 1 2 2v3M20 15v3a2 2 0 0 1-2 2h-3M9 20H6a2 2 0 0 1-2-2v-3'],
+  pip: [[3, 5, 18, 14, 3], [12, 11.5, 6, 4.5, 1]],
+  cast: [[3, 5, 18, 14, 3], 'M7 15.5h.01M7 12.2a3.3 3.3 0 0 1 3.3 3.3M7 9a6.5 6.5 0 0 1 6.5 6.5'],
+  xray: ['M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2', [12, 9.8, 2.2], 'M8 16.5c.6-2 2-3 4-3s3.4 1 4 3'],
+  episodes: ['M4 7h16M4 12h16M4 17h10'],
+  gear: [
+    [12, 12, 3],
+    'M10.3 5.75a1.8 1.8 0 0 1 3.4 0l.4 1.2 1.3.7 1.2-.3a1.8 1.8 0 0 1 1.7 3l-.8.9v1.5l.8.9a1.8 1.8 0 0 1-1.7 3l-1.2-.3-1.3.7-.4 1.2a1.8 1.8 0 0 1-3.4 0l-.4-1.2-1.3-.7-1.2.3a1.8 1.8 0 0 1-1.7-3l.8-.9v-1.5l-.8-.9a1.8 1.8 0 0 1 1.7-3l1.2.3 1.3-.7z',
+  ],
+  brightness: [[12, 12, 3.8], 'M12 3v1.8M12 19.2V21M3 12h1.8M19.2 12H21M5.6 5.6l1.3 1.3M17.1 17.1l1.3 1.3M18.4 5.6l-1.3 1.3M6.9 17.1l-1.3 1.3'],
+  aspect: [[3, 5, 18, 14, 3], 'M7 12V9.5h3M17 12v2.5h-3'],
+  rotate: ['M4.5 12a7.5 7.5 0 0 1 12.8-5.3l2.2 2.1M19.5 4.3v4.5H15M19.5 12a7.5 7.5 0 0 1-12.8 5.3l-2.2-2.1M4.5 19.7v-4.5H9'],
+  // places
+  home: ['M10.7 3.6a2 2 0 0 1 2.6 0l6.5 5.6a2 2 0 0 1 .7 1.5V18a2.3 2.3 0 0 1-2.3 2.3H5.8A2.3 2.3 0 0 1 3.5 18v-7.3a2 2 0 0 1 .7-1.5z'],
+  search: [[11, 11, 6.5], 'm16 16 4.5 4.5'],
+  list: ['M6.5 4h11a1 1 0 0 1 1 1v15.2L12 15.6l-6.5 4.6V5a1 1 0 0 1 1-1z'],
+  download: ['M12 4v10.5m0 0 4.2-4.2M12 14.5l-4.2-4.2M5 19.5h14'],
+  downloadDevice: [[6.5, 2.8, 11, 18.4, 2.6], 'M12 7v6.5m0 0 2.5-2.5M12 13.5 9.5 11M10.5 17.8h3'],
+  film: [[3.5, 5, 17, 14, 2.5], 'M8 5v14M16 5v14M3.5 12h17'],
+  series: [[3, 7, 18, 12.5, 2.5], 'm8 3 4 4 4-4'],
+  calendar: [[4, 5.5, 16, 14.5, 3], 'M4 10h16M8.5 3.5v4M15.5 3.5v4'],
+  person: [[12, 8, 4], 'M4.5 20.5c.8-4 3.6-6 7.5-6s6.7 2 7.5 6'],
+  people: [[9, 8.5, 3.5], 'M2.8 19.5c.7-3.5 3-5.2 6.2-5.2s5.5 1.7 6.2 5.2M15.5 5.3a3.5 3.5 0 0 1 0 6.4M17.8 14.8c1.8.7 2.9 2.2 3.4 4.7'],
+  tv: [[3, 4.5, 18, 12.5, 2.5], 'M8.5 20.5h7'],
+  phone: [[6.5, 2.8, 11, 18.4, 2.6], 'M10.5 17.8h3'],
+  switch: ['M4 8.5h14l-3.5-3.5M20 15.5H6l3.5 3.5'],
+  out: ['M10 4H7a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h3M15 8l4 4-4 4M19 12H9.5'],
+  new: ['M12 3.5l2.1 5.9 5.9 2.1-5.9 2.1L12 19.5l-2.1-5.9L4 11.5l5.9-2.1z'],
+  child: [[12, 12, 8.5], 'M9 10h.01M15 10h.01M8.5 14c1 1.5 2.1 2.2 3.5 2.2s2.5-.7 3.5-2.2'],
+  storage: [[4, 4.5, 16, 6.5, 2], [4, 13, 16, 6.5, 2], 'M8 7.8h.01M8 16.3h.01'],
+  // doing
+  plus: ['M12 5v14M5 12h14'],
+  minus: ['M5 12h14'],
+  check: ['m5 12.5 4.6 4.6L19 7.5'],
+  close: ['M6 6l12 12M18 6 6 18'],
+  back: ['M19 12H5.5M11 5.5 4.5 12l6.5 6.5'],
+  chevronLeft: ['m14.5 5.5-6.5 6.5 6.5 6.5'],
+  chevronRight: ['m9.5 5.5 6.5 6.5-6.5 6.5'],
+  chevronDown: ['m5.5 9.5 6.5 6.5 6.5-6.5'],
+  recommend: ['M20.5 3.5 10.3 13.7M20.5 3.5l-6.3 17-3.9-6.8-6.8-3.9z'],
+  share: ['M12 15V4m0 0L8 8m4-4 4 4M6 11.5H5.5A1.5 1.5 0 0 0 4 13v5.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V13a1.5 1.5 0 0 0-1.5-1.5H18'],
+  clapper: ['M4 10.5h16v7.3a2.2 2.2 0 0 1-2.2 2.2H6.2A2.2 2.2 0 0 1 4 17.8zM4 10.5 3.2 7.2 18.7 3.4l.8 3.3zM8.2 5.9l2.2 3.2M13 4.7l2.2 3.2'],
+  info: [[12, 12, 8.5], 'M12 11v5M12 7.8h.01'],
+  report: ['M5.5 21V4.5M5.5 5c4-2.5 8 2.5 13 0v9.5c-5 2.5-9-2.5-13 0'],
+  sort: ['M4 7h16M7 12h10M10 17h4'],
+  trash: ['M4.5 6.5h15M9.5 6.5V5A1.5 1.5 0 0 1 11 3.5h2A1.5 1.5 0 0 1 14.5 5v1.5M6.5 6.5l.8 12a2 2 0 0 0 2 1.9h5.4a2 2 0 0 0 2-1.9l.8-12M10.2 10.5v6M13.8 10.5v6'],
+  versions: [[8, 8, 12, 12, 2.5], 'M16 4.5H7A2.5 2.5 0 0 0 4.5 7v9'],
+  eye: ['M2.8 12S6 5.8 12 5.8 21.2 12 21.2 12 18 18.2 12 18.2 2.8 12 2.8 12z', [12, 12, 2.8]],
+  eyeOff: ['M4 4l16 16M9.6 6.1A9.4 9.4 0 0 1 12 5.8c6 0 9.2 6.2 9.2 6.2a16 16 0 0 1-2.6 3.3M6.3 7.9A15.6 15.6 0 0 0 2.8 12S6 18.2 12 18.2a9.3 9.3 0 0 0 4-.9M10 10.1a2.8 2.8 0 0 0 3.9 3.9'],
+  heart: ['M12 20S3.5 15 3.5 9.2A4.7 4.7 0 0 1 12 6.5a4.7 4.7 0 0 1 8.5 2.7C20.5 15 12 20 12 20z'],
+  thumb: ['M7.5 10.5 11 3.8c1.6 0 2.7 1.2 2.4 2.8l-.6 3.1h5.1a2 2 0 0 1 2 2.4l-1.2 6a2.2 2.2 0 0 1-2.2 1.8h-9zM7.5 10.5H4v9.4h3.5'],
+  bell: ['M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15zM10 20.5h4'],
+  lock: [[5, 10.5, 14, 10, 2.8], 'M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5'],
+  lockOpen: [[5, 10.5, 14, 10, 2.8], 'M8.5 10.5V7.6a3.5 3.5 0 0 1 6.7-1.4'],
+  mic: [[9, 3.2, 6, 11, 3], 'M5.8 11.5a6.2 6.2 0 0 0 12.4 0M12 17.7v3'],
+  edit: ['M4.5 19.5 5.4 15.6 15.9 5.1a2 2 0 0 1 2.8 0l.2.2a2 2 0 0 1 0 2.8L8.4 18.6zM14.2 6.8l3 3'],
+  warn: ['M12 4 2.8 19.5h18.4zM12 10v4.5M12 17h.01'],
+  help: [[12, 12, 8.5], 'M9.5 9.5a2.5 2.5 0 1 1 3.7 2.2c-.8.5-1.2 1-1.2 1.8M12 16.5h.01'],
+  clock: [[12, 12, 8.2], 'M12 7.4V12l3 1.8'],
+  link: ['M10 14a4 4 0 0 0 5.7 0l3-3A4 4 0 0 0 13 5.3l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1'],
+} as const satisfies Record<string, readonly Part[]>;
 
-// The website's line icons (public/index.html's nav): drawn with a stroke, not filled.
-const LINE: Record<string, {w: number; circle?: [number, number, number]; d: string}> = {
-  // the top bar's settings (feather "settings", stroke 2)
-  navGear: {
-    w: 2,
-    circle: [12, 12, 3],
-    d: 'M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z',
-  },
-  // the tab bar's search (stroke 2.4)
-  navSearch: {w: 2.4, circle: [11, 11, 7], d: 'M21 21l-4.3-4.3'},
-  // the sign-in card's fields (feather user / lock / eye, stroke 2)
-  lineUser: {w: 2, circle: [12, 7, 4], d: 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2'},
-  lineLock: {w: 2, d: 'M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM7 11V7a5 5 0 0 1 10 0v4'},
-  eye: {w: 2, circle: [12, 12, 3], d: 'M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z'},
-  eyeOff: {w: 2, d: 'M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24M1 1l22 22'},
-};
+const SOLID = {
+  play: ['M7 5.3c0-1.3 1.4-2.1 2.5-1.4l10.1 6.5a1.9 1.9 0 0 1 0 3.2L9.5 20.1C8.4 20.8 7 20 7 18.7z'],
+  pause: [[6, 4.5, 4.3, 15, 1.5], [13.7, 4.5, 4.3, 15, 1.5]],
+  next: ['M5 6.2c0-1 1.1-1.5 1.9-1l8.4 5.9a1.1 1.1 0 0 1 0 1.8l-8.4 5.9c-.8.5-1.9 0-1.9-1z', [17, 5, 2.6, 14, 1.3]],
+  more: [[5, 12, 1.9], [12, 12, 1.9], [19, 12, 1.9]],
+  star: ['M12 2.8l2.8 5.9 6.4.9-4.7 4.5 1.2 6.4L12 17.4l-5.7 3.1 1.2-6.4L2.8 9.6l6.4-.9z'],
+} as const satisfies Record<string, readonly Part[]>;
 
-export type PhoneIconName = TvIconName | keyof typeof EXTRA | 'navGear' | 'navSearch' | 'lineUser' | 'lineLock' | 'eye' | 'eyeOff';
+export type IconName = keyof typeof LINES | keyof typeof SOLID;
 
-// Icons that point somewhere along the line of reading: mirrored when the phone
-// reads right to left (Hebrew), as Android mirrors its own. Play, forward/back 10 s
-// and media icons keep their direction (they point along time, not the page).
-const MIRRORED = new Set<string>(['back', 'chevronLeft', 'chevronRight', 'send']);
+// pointing left is "back" only where one reads from the left
+const MIRRORED = new Set<string>(['back', 'chevronLeft', 'chevronRight', 'recommend', 'out']);
 
-export default function Icon({name, size = 24, color = '#fff'}: {name: PhoneIconName; size?: number; color?: string}) {
-  const line = LINE[name];
-  if (line) {
+const draw = (p: Part, i: number, color: string) => {
+  if (p === TEN)
     return (
-      <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={line.w} strokeLinecap="round" strokeLinejoin="round">
-        {line.circle ? <Circle cx={line.circle[0]} cy={line.circle[1]} r={line.circle[2]} /> : null}
-        <Path d={line.d} />
-      </Svg>
+      <SvgText key={i} x={12} y={15.4} textAnchor="middle" fontSize={7.6} fontWeight="700" fontFamily={FAMILY} fill={color} stroke="none">
+        10
+      </SvgText>
     );
-  }
-  const d = (EXTRA as Record<string, string>)[name];
-  const drawn = !d ? (
-    <TvIcon name={name as TvIconName} size={size} color={color} />
-  ) : (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill={color}>
-      <Path d={d} />
+  if (typeof p === 'string') return <Path key={i} d={p} />;
+  return p.length === 3 ? <Circle key={i} cx={p[0]} cy={p[1]} r={p[2]} /> : <Rect key={i} x={p[0]} y={p[1]} width={p[2]} height={p[3]} rx={p[4]} />;
+};
+
+function Icon({name, size = 24, color = '#fff', on}: {name: IconName; size?: number; color?: string; on?: boolean}) {
+  const line = (LINES as Record<string, readonly Part[]>)[name];
+  const parts = line || (SOLID as Record<string, readonly Part[]>)[name];
+  const drawn = (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <G fill={!line || on ? color : 'none'} stroke={line ? color : 'none'} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
+        {parts.map((p, i) => draw(p, i, color))}
+      </G>
     </Svg>
   );
   return I18nManager.isRTL && MIRRORED.has(name) ? <View style={FLIP}>{drawn}</View> : drawn;
 }
+
+export default React.memo(Icon);
 
 const FLIP = {transform: [{scaleX: -1}]};

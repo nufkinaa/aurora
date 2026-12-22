@@ -1,16 +1,13 @@
 // Children mode (2026-11-11, src/childMode.ts): the words the TV and the phone
 // share with the website, and how a server answer, a socket word or an
 // answer's audience becomes "the account changed".
-import {ageWords, childModeChanged, fromAudience, fromWord, keepsLine, limitOf, onChildModeChanged, toastFor, validCode, WORDS, AGES} from '../../src/childMode';
-import {moreEntries} from '../../src/phone/moreItems';
+import {ageWords, childModeChanged, fromAudience, fromWord, keepsLine, limitOf, onChildModeChanged, toastFor, validCode, AGES} from '../../src/childMode';
 
 test('the ages and their words are the website’s', () => {
   expect([...AGES]).toEqual([0, 7, 12, 16]);
-  expect(AGES.map(ageWords)).toEqual(['All ages', '7+', '12+', '16+']);
-  expect(keepsLine(0)).toBe('Only titles rated for all ages.');
-  expect(keepsLine(12)).toBe('Only titles rated 12+ and under.');
-  expect(WORDS.enterToLeave).toBe('Enter the passcode to leave Children mode');
-  expect(WORDS.who).toBe('Who is watching?');
+  expect(AGES.map(ageWords)).toEqual(['All ages', 'Up to 7', 'Up to 12', 'Up to 16']);
+  expect(keepsLine(0)).toBe('Only films and shows made for all ages.');
+  expect(keepsLine(12)).toBe('Only films and shows rated 12 and under.');
 });
 
 test('a passcode is 4 to 6 digits', () => {
@@ -19,8 +16,8 @@ test('a passcode is 4 to 6 digits', () => {
 });
 
 test('the toast every device shows', () => {
-  expect(toastFor(null, 7)).toEqual(['Children mode is on — 7+', '🧸']);
-  expect(toastFor(7, 0)).toEqual(['Children mode — All ages', '🧸']);
+  expect(toastFor(null, 7)).toEqual(['Children mode is on: up to 7', '🧸']);
+  expect(toastFor(7, 0)).toEqual(['Children mode is on: all ages', '🧸']);
   expect(toastFor(12, null)).toEqual(['Children mode is off', '✅']);
   expect(toastFor(12, null, 'You choose a new passcode next time.')).toEqual(['Children mode is off. You choose a new passcode next time.', '✅']);
   expect(toastFor(7, 7)).toBeNull();
@@ -49,13 +46,4 @@ test('a change reaches every listener, and a listener can leave', () => {
   off();
   childModeChanged({profileId: 'mum', kids: null});
   expect(got).toEqual([{profileId: 'mum', kids: {maxAge: 7}}]);
-});
-
-test('More while Children mode is on: its line reads Leave, and no downloads or signing a TV in', () => {
-  const on = moreEntries({ai: true, kids: true});
-  expect(on.find(e => e.key === 'children')?.label).toBe('Leave Children mode');
-  expect(on.some(e => e.key === 'downloads' || e.key === 'saved' || e.key === 'pair')).toBe(false);
-  const off = moreEntries({ai: true});
-  expect(off.find(e => e.key === 'children')).toMatchObject({label: 'Children mode', uiId: 'more.children', icon: 'child'});
-  expect(off.some(e => e.key === 'downloads')).toBe(true);
 });

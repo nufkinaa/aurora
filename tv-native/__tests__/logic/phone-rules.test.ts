@@ -1,12 +1,10 @@
 // The phone app's pure rules: what a finger means
 // on the player, what a link opens, how a save to the phone is picked and
-// described, Home's greeting.
+// described.
 import {decideDrag, deltaLabel, levelAfter, pinchVerdict, seekTarget, zoneOf, SEEK_SPAN_S} from '../../src/phone/player/gestures';
 import {parsePhoneLink, shareLink} from '../../src/phone/linkParse';
 import {defaultSound, fromNative, fromSaver, jobLook, markOf, markWords, nextSaved, noRoomText, pickOption, roomFor, sizeText, soundLabel} from '../../src/phone/offline/rules';
-import {greeting} from '../../src/phone/greeting';
 import {isWeakPhone} from '../../src/phone/lowEnd';
-import {HIDE_AFTER, nextShown, STEP} from '../../src/phone/ui/tabBarShown';
 import {progressLine, shouldOffer, SNOOZE_MS} from '../../src/phone/update/rules';
 
 describe('player gestures', () => {
@@ -174,17 +172,6 @@ describe('saving to this device (the phone)', () => {
   });
 });
 
-describe('Home’s greeting (the website’s words)', () => {
-  test('the part of the day, and the day’s line', () => {
-    expect(greeting('Dana', new Date(2026, 9, 28, 9)).line).toBe('Good morning, Dana');
-    expect(greeting('Dana', new Date(2026, 9, 28, 14)).line).toBe('Good afternoon, Dana');
-    expect(greeting('Dana', new Date(2026, 9, 28, 21)).line).toBe('Good evening, Dana');
-    expect(greeting('Dana', new Date(2026, 9, 28, 2)).line).toBe('Up late, Dana?');
-    expect(greeting('Dana', new Date(2026, 9, 30, 20)).sub).toBe('Friday. Movie night is legally required.');
-    expect(greeting('Dana', new Date(2026, 9, 31, 12)).sub).toBe('Weekend. A double feature is fully justified.');
-  });
-});
-
 describe('a weak phone (lowEnd.ts)', () => {
   const GB = 1024 ** 3;
   test('Android or perfTier says low-RAM, under 3.5 GB, or Android 8.1 and older', () => {
@@ -196,17 +183,6 @@ describe('a weak phone (lowEnd.ts)', () => {
     // nothing known about the memory: not weak on that alone
     expect(isWeakPhone(false, undefined, 35)).toBe(false);
     expect(isWeakPhone(false, 0, 'ios')).toBe(false);
-  });
-});
-
-describe('the tab bar steps aside while a page scrolls down (ui/tabBarShown.ts)', () => {
-  test('down past the top hides it, any real step up brings it back, the top always shows it', () => {
-    expect(nextShown(true, 0, 40)).toBe(true); // near the top
-    expect(nextShown(true, 200, 260)).toBe(false); // scrolling down, well in
-    expect(nextShown(false, 260, 262)).toBe(false); // a finger resting
-    expect(nextShown(false, 600, 560)).toBe(true); // up again
-    expect(nextShown(false, 300, HIDE_AFTER / 2)).toBe(true); // back at the top
-    expect(nextShown(true, 100, 100 + STEP + 1)).toBe(true); // not yet past HIDE_AFTER
   });
 });
 

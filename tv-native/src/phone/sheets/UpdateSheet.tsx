@@ -5,10 +5,10 @@
 // what's new here, once.
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import Sheet, {SheetButtons} from '../ui/Sheet';
-import { GlassButton, PrimaryButton } from '../ui/Buttons';
-import { Bar } from '../ui/Cards';
-import { colors, GUTTER } from '../theme';
+import Sheet, {SheetButtons} from '../old/Sheet';
+import { GlassButton, PrimaryButton } from '../old/Buttons';
+import { Bar } from '../old/Cards';
+import { colors, GUTTER } from '../old/theme';
 import { allowInstalls, dismissUpdated, later, running, updateNow, useUpdate } from '../update/store';
 
 export default function UpdateSheet() {

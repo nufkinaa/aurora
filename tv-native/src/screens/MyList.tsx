@@ -1,328 +1,180 @@
-// My List — the site's `myListScreen` (public/js/screens/browse.js:143-260).
-//
-// The page where how far you got with each title IS the point: a list you keep
-// adding to is only useful if you can ask it "what haven't I started", "what did
-// I leave half-watched", "what did I pull onto this laptop last week". So it
-// carries a genre picker, a sort picker and up to seven either/or chips — none of
-// which this screen had before.
-//
-// One sort is dropped: "Saved to device" reads `localStorage` on the site
-// (`downloadPicker.js:49-52`), which has no meaning on a TV that never downloads
-// to itself. Seven, not eight (§3.7.1).
+// My List: what comes out next, then what was saved. A show with a new episode leads; what was watched
+// to the end stands at the bottom (listOrder.ts).
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {View, Text, Animated, FlatList, StyleSheet} from 'react-native';
+import {StyleSheet, View} from 'react-native';
 import {NativeStackScreenProps} from '@react-navigation/native-stack';
-import {useIsFocused} from '@react-navigation/native';
-import Chip from '../components/Chip';
+import Btn from '../components/Btn';
+import Grid, {GridHandle, GridWaiting} from '../components/Grid';
+import Line from '../components/Line';
 import NavRail from '../components/NavRail';
-import Picker from '../components/Picker';
-import Skeleton from '../components/Skeleton';
+import PageHead from '../components/Page';
+import Sheet from '../components/Sheet';
+import Soon, {SOON_H} from '../components/Soon';
 import {Empty, ErrorState} from '../components/States';
-import Card, {CARD_W} from '../components/Card';
 import {api, HeroItem, ProfileState} from '../api';
-import {openItem} from '../openItem';
-import {warmItem} from '../prefetch';
-import {Filter, FILTERS, SORTS} from '../listRules';
-import {goSection} from '../navSection';
-import {noteOwnFocusMove, pressMovedFocus, railOpen, useFocusFallback, useListClaim, useTVKeys} from '../focus';
-import {useScreenIn} from '../motion';
-import {watchStateFor, Marks} from '../watchState';
 import {useApp} from '../AppContext';
-import {useRouteShown} from '../useRouteShown';
+import {Calendar, CalendarEntry, loadComingUp} from '../calendar';
+import {afterFocusLeaves, useIsLive} from '../focus';
+import {onHouseholdChanged} from '../householdLive';
+import {finishedOf, freshShows, LIST_KINDS, LIST_SORTS, ListView, ordered, saysOfList, soonDays, SORT_FROM} from '../listOrder';
+import {onListChanged, sameTitle} from '../myList';
+import {canNavigate} from '../navLock';
+import {goSection} from '../navSection';
 import {RootStackParamList} from '../navigation';
-import theme, {useTvMetrics} from '../theme';
+import {openItem} from '../openItem';
+import {registerProfileCache} from '../profileScope';
+import {useRouteShown} from '../useRouteShown';
 
-const {colors, fontSize, spacing, CLEARANCE} = theme;
+const HEAD_H = 73 + 10;
+// The first look waits this long for the days; later ones are there the next time.
+const CALENDAR_WAIT = 2000;
+const CALENDAR_KEPT = 10 * 60 * 1000;
 
-const GRID_GAP = 13;
-const SKELETONS = 18;
+type Data = {items: HeroItem[]; state: ProfileState | null; cal: Calendar | null; calAt: number};
+// For this visit: the page is there at once, and read again behind it.
+let kept: Data | null = null;
+let view: ListView = {sort: 'added', kind: null};
+registerProfileCache('MyList', () => {
+  kept = null;
+  view = {sort: 'added', kind: null};
+});
 
-export default function MyList({
-  navigation,
-}: NativeStackScreenProps<RootStackParamList, 'MyList'>) {
-  const {profileId} = useApp();
-  const {width, safeBottom} = useTvMetrics();
-  const isFocused = useIsFocused();
-  const screenIn = useScreenIn();
-  const cols = Math.max(
-    3,
-    Math.floor((width - spacing.contentLeft - spacing.pageX + GRID_GAP) / (CARD_W + GRID_GAP)),
-  );
-
-  const [items, setItems] = useState<HeroItem[] | null>(null);
-  // usage stats: this screen's content is on (routeTiming.ts)
-  useRouteShown(items !== null);
-  const [state, setState] = useState<ProfileState | null>(null);
-  const [error, setError] = useState('');
-  const [genre, setGenre] = useState('');
-  const [sortId, setSortId] = useState('listed');
-  const [picked, setPicked] = useState<Record<string, string | null>>({});
-  const [pickerOpen, setPickerOpen] = useState(false);
-  const [reload, setReload] = useState(0);
-  // Where focus goes if it is ever lost: this screen refetches on every return
-  // (a title just removed from the list unmounts its own focused card), and the
-  // Sort picker is the one control present whenever the grid is. The Empty and
-  // Error states register their own.
-  const sortRef = useRef(null);
-  useFocusFallback(sortRef);
-  // UP OUT OF THE GRID, DETERMINISTICALLY — same platform failure and same fix
-  // as Browse: Android's focus search regularly finds nothing above a top-row
-  // card, so UP died there. When the native search does work, the focus change
-  // clears inGrid before this handler runs and it is a no-op.
-  const inGrid = useRef(false);
-  const gridIdx = useRef(0);
-  const leaveGrid = useCallback((f: boolean) => {
-    if (f) inGrid.current = false;
-  }, []);
-  // The band directly above the grid is the chips row when it exists; only a
-  // list with no live chips escapes straight to the Sort picker.
-  const firstChipRef = useRef(null);
-  useTVKeys(
-    useCallback(
-      (evt: {eventType: string}) => {
-        if (evt.eventType !== 'up') return;
-        // Never while the nav rail's panel is up (see Browse's escape).
-        if (railOpen()) return;
-        // not on the release of the UP that carried focus INTO the top row
-        // (focus.ts pressMovedFocus) — that one press would climb two bands
-        if (pressMovedFocus()) return;
-        if (!inGrid.current || gridIdx.current >= cols) return;
-        noteOwnFocusMove();
-        const target =
-          (firstChipRef.current as {requestTVFocus?: () => void} | null) ||
-          (sortRef.current as {requestTVFocus?: () => void} | null);
-        target?.requestTVFocus?.();
-      },
-      [cols],
-    ),
-  );
-  const onCardFocus = useCallback((item: HeroItem, index: number) => {
-    warmItem(item);
-    inGrid.current = true;
-    gridIdx.current = index;
-  }, []);
-
-  // Re-fetch whenever this screen comes back into focus: the viewer very likely
-  // just went into a title and added or removed it, and a stale grid would show
-  // something they know they just deleted.
+function useMyList(profileId: string) {
+  const [data, setData] = useState(kept);
+  const [failed, setFailed] = useState(false);
+  const live = useIsLive();
+  const alive = useRef(true);
   useEffect(() => {
-    if (!isFocused) return;
-    let live = true;
-    setError('');
-    api
-      .watchlist(profileId)
-      .then(w => live && setItems(w.items || []))
-      .catch(() => live && setError('Could not load your list.'));
-    api.state(profileId).then(s => live && setState(s)).catch(() => {});
+    alive.current = true;
     return () => {
-      live = false;
+      alive.current = false;
     };
-  }, [profileId, isFocused, reload]);
-
-  // Memoised per list: resolving a series walks its whole episode tree, which is
-  // not something to redo on every comparison.
-  const mark = useMemo(() => {
-    const resolve = watchStateFor(state);
-    const marks = new Map<HeroItem, Marks>();
-    for (const i of items || []) marks.set(i, resolve(i));
-    return (i: HeroItem) => marks.get(i) || resolve(i);
-  }, [items, state]);
-
-  const genres = useMemo(
-    () => [...new Set((items || []).flatMap(i => i.genres || []))].sort(),
-    [items],
-  );
-
-  // A chip that can only ever empty the grid is a trap, and a group with one
-  // live chip is not a choice — so an all-streamable list offers no Downloaded
-  // toggle, and a list of films says nothing about Series.
-  const chipDefs = useMemo(() => {
-    const all = items || [];
-    const live = FILTERS.filter(f => all.some(i => f.keep(i, mark(i))));
-    return live.filter(f => live.filter(o => o.group === f.group).length > 1);
-  }, [items, mark]);
-
-  // sorted once per list and sort: a filter keeps the order
-  const sorted = useMemo(() => {
-    const cmp = SORTS.find(s => s.id === sortId)?.cmp;
-    return cmp ? [...(items || [])].sort(cmp(mark)) : items || [];
-  }, [items, sortId, mark]);
-  const shown = useMemo(() => {
-    let list = sorted;
-    if (genre) list = list.filter(i => (i.genres || []).includes(genre));
-    for (const f of chipDefs) {
-      if (picked[f.group] === f.id) list = list.filter(i => f.keep(i, mark(i)));
+  }, []);
+  const show = useCallback((d: Data) => {
+    kept = d;
+    if (alive.current) setData(d);
+  }, []);
+  const read = useCallback(async () => {
+    setFailed(false);
+    const old = kept && Date.now() - kept.calAt < CALENDAR_KEPT ? kept.cal : null;
+    const days = old ? Promise.resolve(old) : loadComingUp(profileId).catch(() => null);
+    // (too late for this look: kept for the next one, nothing on screen moves)
+    if (!old) days.then(cal => cal && kept && (kept = {...kept, cal, calAt: Date.now()}));
+    try {
+      const [list, state, now] = await Promise.all([
+        api.watchlist(profileId),
+        api.state(profileId).catch(() => null),
+        kept ? null : Promise.race([days, new Promise<null>(r => setTimeout(() => r(null), CALENDAR_WAIT))]),
+      ]);
+      const was = kept || {cal: now, calAt: now ? Date.now() : 0};
+      show({items: list.items || [], state, cal: was.cal, calAt: was.calAt});
+    } catch {
+      if (alive.current && !kept) setFailed(true);
     }
-    return list;
-  }, [sorted, genre, chipDefs, picked, mark]);
-
-  const openDetail = useCallback((item: HeroItem) => openItem(navigation, item), [navigation]);
-
-  const claims = useListClaim('list', shown.length > 0);
-  const renderCard = useCallback(
-    ({item, index}: {item: HeroItem; index: number}) => (
-      <Card
-        item={item}
-        index={index}
-        onPress={openDetail}
-        onFocus={onCardFocus}
-        edgeLeft={index % cols === 0}
-        hasTVPreferredFocus={claims(index)}
-      />
-    ),
-    [openDetail, cols, claims, onCardFocus],
+  }, [profileId, show]);
+  // on every return: a title's page may have changed the list, or watched some of it
+  useEffect(() => {
+    if (live) read();
+  }, [live, read]);
+  useEffect(() => onHouseholdChanged(read), [read]);
+  useEffect(
+    () =>
+      onListChanged((i, on) => {
+        if (on || !kept) return void read();
+        show({...kept, items: kept.items.filter(x => !sameTitle(x, i as HeroItem))});
+      }),
+    [read, show],
   );
+  return {data, failed, read};
+}
 
-  const total = items?.length ?? 0;
-  const count =
-    shown.length === total
-      ? `${total} title${total === 1 ? '' : 's'}`
-      : `${shown.length} of ${total}`;
+export default function MyList({navigation}: NativeStackScreenProps<RootStackParamList, 'MyList'>) {
+  const {profileId} = useApp();
+  const {data, failed, read} = useMyList(profileId);
+  useRouteShown(!!data);
+  const [pick, setPick] = useState(view);
+  const grid = useRef<GridHandle>(null);
 
-  const toggle = (f: Filter) =>
-    setPicked(p => ({...p, [f.group]: p[f.group] === f.id ? null : f.id}));
+  const days = useMemo(() => soonDays(data?.cal ?? null), [data?.cal]);
+  const fresh = useMemo(() => freshShows(data?.cal ?? null, data?.state ?? null), [data?.cal, data?.state]);
+  const groups = useMemo(() => {
+    if (!data) return [];
+    const {next, seen} = ordered(data.items, pick, fresh, finishedOf(data.state));
+    const progress = data.state?.progress || {};
+    // how far a film is, on its poster
+    const far = (i: HeroItem) => (i.type !== 'show' && progress[i.id] && !progress[i.id].finished ? {...i, progress: progress[i.id]} : i);
+    return [{items: next.map(far)}, {title: 'Watched', items: seen}];
+  }, [data, pick, fresh]);
+  const markOf = useCallback((i: HeroItem) => (i.type === 'show' && i.imdbId && fresh.has(i.imdbId) ? 'New episode' : null), [fresh]);
+
+  const open = useCallback((i: HeroItem) => openItem(navigation, i), [navigation]);
+  const openEntry = useCallback((e: CalendarEntry) => openItem(navigation, e.item), [navigation]);
+  const openCalendar = useCallback(() => {
+    if (canNavigate(navigation)) navigation.push('Calendar');
+  }, [navigation]);
+
+  // ---- the panel ----
+  const [panel, setPanel] = useState(false);
+  const openPanel = useCallback(() => setPanel(true), []);
+  const closePanel = useCallback(() => setPanel(false), []);
+  const change = (patch: Partial<ListView>) => {
+    closePanel();
+    afterFocusLeaves(() => {
+      grid.current?.top();
+      setPick((view = {...pick, ...patch}));
+    });
+  };
+
+  const total = data?.items.length ?? 0;
+  const sortable = total >= SORT_FROM;
+  const empty = failed ? (
+    <ErrorState message="Your list did not come" detail="The server didn't answer. Nothing is lost." onAction={read} />
+  ) : !data ? (
+    <GridWaiting />
+  ) : !total ? (
+    <Empty message="Nothing saved yet" detail="Add what you want to watch, and it waits for you here." actionLabel="Find something" onAction={() => goSection(navigation, 'list', 'movies')} />
+  ) : (
+    <Empty message={pick.kind === 'show' ? 'No shows on your list' : 'No movies on your list'} actionLabel="Show all" onAction={() => setPick((view = {...pick, kind: null}))} />
+  );
 
   return (
     <View style={styles.root}>
-      <Animated.View style={[styles.page, screenIn]}>
-        <View style={styles.head}>
-          <Text style={styles.h1}>My List</Text>
-          {items ? <Text style={styles.count}>{count}</Text> : null}
-        </View>
-
-        {error ? (
-          <ErrorState
-            message={error}
-            onAction={() => {
-              setItems(null);
-              setError('');
-              setReload(n => n + 1);
-            }}
-          />
-        ) : items === null ? (
-          <View style={styles.skelGrid}>
-            {Array.from({length: SKELETONS}, (_, i) => (
-              <Skeleton key={i} />
-            ))}
-          </View>
-        ) : total === 0 ? (
-          // Deviation 4 (§6.2): the site's `.empty` has no focusable element,
-          // which on a remote is a dead screen.
-          <Empty
-            glyph="🍿"
-            message="My List is empty. Hit + on anything that catches your eye."
-            actionLabel="Browse Movies"
-            onAction={() => goSection(navigation, 'list', 'movies')}
-          />
-        ) : (
+      <Grid
+        ref={grid}
+        head={
           <>
-            {/* .filter-bar.tools — the genre picker only if there is more than
-                nothing to pick (browse.js:152), the sort picker always. */}
-            <View style={styles.tools}>
-              {genres.length > 0 ? (
-                <Picker
-                  edgeLeft
-                  label="Genre"
-                  value={genre}
-                  options={[
-                    {label: 'All genres', value: ''},
-                    ...genres.map(g => ({label: g, value: g})),
-                  ]}
-                  onPick={setGenre}
-                  onOpenChange={setPickerOpen}
-                  onFocusChange={leaveGrid}
-                />
-              ) : null}
-              <Picker
-                ref={sortRef}
-                edgeLeft={genres.length === 0}
-                label="Sort"
-                value={sortId}
-                options={SORTS.map(s => ({label: s.label, value: s.id}))}
-                onPick={setSortId}
-                onOpenChange={setPickerOpen}
-                onFocusChange={leaveGrid}
-              />
-            </View>
-
-            {chipDefs.length > 0 ? (
-              <View style={styles.chips}>
-                {chipDefs.map((f, at) => (
-                  <React.Fragment key={f.id}>
-                    {/* Hairline between groups: seven chips in an even row read
-                        as seven unrelated toggles rather than three either/or
-                        choices (screens.css:470-476). */}
-                    {at > 0 && chipDefs[at - 1].group !== f.group ? (
-                      <View style={styles.sep} />
-                    ) : null}
-                    <Chip uiId="mylist.filter"
-                      ref={at === 0 ? firstChipRef : undefined}
-                      label={f.label}
-                      on={picked[f.group] === f.id}
-                      edgeLeft={at === 0}
-                      onFocusChange={leaveGrid}
-                      onPress={() => toggle(f)}
-                    />
-                  </React.Fragment>
-                ))}
-              </View>
-            ) : null}
-
-            {shown.length === 0 ? (
-              <Empty
-                glyph="🍿"
-                message="Nothing matches. Try fewer filters?"
-                actionLabel="Clear filters"
-                onAction={() => {
-                  setGenre('');
-                  setPicked({});
-                }}
-              />
-            ) : (
-              <FlatList
-                data={shown}
-                key={`cols-${cols}`}
-                style={styles.listFill}
-                numColumns={cols}
-                keyExtractor={it => it.id || it.imdbId || it.title}
-                columnWrapperStyle={styles.rowGap}
-                contentContainerStyle={[styles.grid, {paddingBottom: CLEARANCE.below + safeBottom}]}
-                initialNumToRender={24}
-                maxToRenderPerBatch={12}
-                // See Browse: keeping every mounted cell attached is what made
-                // the app degrade to a 750ms frame the longer you browsed.
-                windowSize={3}
-                removeClippedSubviews
-                renderItem={renderCard}
-              />
-            )}
+            <PageHead title="My List" fact={saysOfList(pick)}>
+              {sortable ? <Btn uiId="browse.sort.open" small label="" icon="sliders" edgeLeft onPress={openPanel} /> : null}
+            </PageHead>
+            <View style={styles.air} />
+            {days.length ? <Soon days={days} onOpen={openEntry} onCalendar={openCalendar} /> : null}
           </>
-        )}
-      </Animated.View>
-
-      <NavRail active="list" disabled={pickerOpen} />
+        }
+        headH={HEAD_H + (days.length ? SOON_H : 0)}
+        groups={groups}
+        empty={empty}
+        markOf={markOf}
+        onOpen={open}
+        onRight={sortable ? openPanel : undefined}
+      />
+      <NavRail active="list" disabled={panel} />
+      {panel ? (
+        <Sheet title="My List" onClose={closePanel}>
+          {LIST_SORTS.map(s => (
+            <Line key={s.id} label={s.label} on={pick.sort === s.id} focus={pick.sort === s.id} uiId="browse.option.pick" onPress={() => change({sort: s.id})} />
+          ))}
+          <View style={styles.gap} />
+          {LIST_KINDS.map(k => (
+            <Line key={k.id} label={k.label} on={pick.kind === k.id} uiId="browse.option.pick" onPress={() => change({kind: pick.kind === k.id ? null : k.id})} />
+          ))}
+        </Sheet>
+      ) : null}
     </View>
   );
 }
 
-const frame = {paddingLeft: spacing.contentLeft, paddingRight: spacing.pageX};
-
 const styles = StyleSheet.create({
-  // No backgroundColor: android:windowBackground already paints it.
   root: {flex: 1},
-  page: {flex: 1},
-  head: {flexDirection: 'row', alignItems: 'baseline', gap: 16, paddingTop: 27, paddingBottom: 4, ...frame},
-  h1: {color: colors.text, fontSize: fontSize.title, lineHeight: 39, fontWeight: '900', letterSpacing: -0.52},
-  count: {color: colors.textFaint, fontSize: 16, lineHeight: 24, fontWeight: '600'},
-  // Both bands are `.filter-bar.tools`. They differ only in stacking: the picker
-  // row must out-stack the chip row BELOW it, or an open panel is painted over by
-  // chips that come later in the tree — measured, "In progress" and "Watched"
-  // showed through the sort panel.
-  tools: {flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: 2, paddingBottom: 6, zIndex: 20, ...frame},
-  chips: {flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: 2, paddingBottom: 6, zIndex: 10, ...frame},
-  sep: {width: 1, height: 18, marginHorizontal: 4, backgroundColor: colors.line},
-  listFill: {flex: 1},
-  grid: {paddingTop: CLEARANCE.above, ...frame},
-  rowGap: {gap: GRID_GAP, marginBottom: GRID_GAP},
-  skelGrid: {flexDirection: 'row', flexWrap: 'wrap', gap: GRID_GAP, paddingTop: CLEARANCE.above, ...frame},
+  air: {height: 10},
+  gap: {height: 14},
 });

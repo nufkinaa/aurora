@@ -3,8 +3,7 @@
 // warnings; Save (to the server's library — the row's main action) and Stream
 // (play it now from the swarm). A copy made before the film is out at home
 // asks first, in the site's words (releaseWords.ts EARLY_CONFIRM). A row that
-// is downloading, queued or already saved says so and sorts to the top, as on
-// the TV (screens/Sources.tsx, whose rules these are).
+// is downloading, queued or already saved says so and sorts to the top.
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {ActivityIndicator, FlatList, StyleSheet, Text, View} from 'react-native';
 import {useRoute, RouteProp} from '@react-navigation/native';
@@ -14,15 +13,15 @@ import {useApp} from '../../AppContext';
 import {cancelQuestion} from '../../downloadsLogic';
 import {fallbackSources, streamPlayItem} from '../../playBest';
 import {EARLY_CONFIRM, heroRelease, isEarly, ReleaseStatus, sourceBadge} from '../../releaseWords';
-import {FormatPills, wordsTags} from '../../components/FormatPills';
+import {FormatPills, wordsTags} from '../ui/FormatPills';
 import {openActions} from '../../overlay';
 import {showToast} from '../../toast';
 import type {RootStackParamList} from '../../navigation';
 import {usePNav} from '../nav';
-import {GlassButton, PrimaryButton} from '../ui/Buttons';
-import {BackBar, useSolidBar} from '../ui/PageHead';
-import {useTabBarSpace} from '../ui/TabBar';
-import {colors, GUTTER, radius, edgeAll, RG_ROW} from '../theme';
+import {GlassButton, PrimaryButton} from '../old/Buttons';
+import {BackBar, useSolidBar} from '../old/PageHead';
+import {useDockSpace} from '../ui/Dock';
+import {colors, GUTTER, radius, edgeAll, RG_ROW} from '../old/theme';
 
 const QUALITY_COLOR: Record<string, string> = {'2160p': '#c084fc', '1080p': '#60a5fa', '720p': '#34d399', '480p': '#fbbf24', SD: '#9aa1b5'};
 const DL_ACTIVE = ['pending', 'approved', 'downloading'];
@@ -41,7 +40,7 @@ export default function Sources() {
   const navigation = usePNav();
   const {profileId} = useApp();
   const insets = useSafeAreaInsets();
-  const bottom = useTabBarSpace();
+  const bottom = useDockSpace();
   const [streams, setStreams] = useState<Stream[] | null>(null);
   const [release, setRelease] = useState<ReleaseStatus | null>(null);
   const [jobs, setJobs] = useState<Map<string, DownloadJob>>(new Map());
@@ -213,7 +212,7 @@ export default function Sources() {
           {'  '}
           <Text style={{color: seedColor, fontWeight: '800'}}>{`▲ ${s.seeders}`}</Text>
         </Text>
-        <FormatPills formats={s.formats} size="phone" />
+        <FormatPills formats={s.formats} />
         {wordsTags(s.tags, s.formats).length ? (
           <Text style={st.tags} numberOfLines={1}>
             {wordsTags(s.tags, s.formats).join(' · ')}

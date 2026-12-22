@@ -22,17 +22,17 @@ import {showToast} from '../../toast';
 import {AVATARS, COLORS, EDIT, editPlan, editRow, kidsLabel, MAX, newPasswordPlaceholder, passwordLabel, PHOTO, photoAnswer, photoRow, profileLine, refusal} from '../profiles';
 import {phoneNative} from '../native';
 import {pushPhone, usePNav} from '../nav';
-import {BackBar, useColumn, usePageTop, useSolidBar} from '../ui/PageHead';
-import Avatar from '../ui/Avatar';
+import {BackBar, useColumn, usePageTop, useSolidBar} from '../old/PageHead';
+import Avatar from '../old/Avatar';
 import Field from '../ui/Field';
-import Glass from '../ui/Glass';
-import ListRow from '../ui/Row';
+import Glass from '../old/Glass';
+import ListRow from '../old/Row';
 import Tap from '../ui/Tap';
-import {GlassButton, PrimaryButton} from '../ui/Buttons';
-import {useTabBarSpace} from '../ui/TabBar';
+import {GlassButton, PrimaryButton} from '../old/Buttons';
+import {useDockSpace} from '../ui/Dock';
 import {Check, TextLink} from '../auth/ui';
 import {W} from '../auth/rules';
-import {colors, GUTTER} from '../theme';
+import {colors, GUTTER} from '../old/theme';
 
 const msgOf = (e: unknown) => (e instanceof Error ? e.message : '');
 
@@ -123,7 +123,7 @@ export default function EditProfile() {
   const bar = useSolidBar();
   const pageTop = usePageTop();
   const column = useColumn();
-  const bottom = useTabBarSpace();
+  const bottom = useDockSpace();
   const nav = usePNav();
   const {profileId: id} = useApp();
   const cached = useMe(id);
@@ -309,7 +309,7 @@ export default function EditProfile() {
             <Text style={s.label}>{EDIT.color}</Text>
             <View style={s.pick}>
               {COLORS.map(c => (
-                <Tap key={c} uiId="phone.edit.color" borderless accessibilityRole="button" accessibilityLabel={c} accessibilityState={{selected: c === color}} onPress={() => setColor(c)} style={[s.dot, {backgroundColor: c}, c === color && s.dotOn]} />
+                <Tap key={c} uiId="phone.edit.color" accessibilityRole="button" accessibilityLabel={c} accessibilityState={{selected: c === color}} onPress={() => setColor(c)} style={[s.dot, {backgroundColor: c}, c === color && s.dotOn]} />
               ))}
             </View>
           </View>

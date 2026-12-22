@@ -21,27 +21,15 @@ export type NavSection =
   | 'search'
   | 'settings';
 
-// index.html:56-72, in order. AI (`#nav-pick`) is `display: none` there and
-// focus.js:33 never collects it, so it is not here either. The gear and the
-// profile pill sit after the spacer and the rail pushes them to the bottom.
-export const NAV_SECTIONS: {
-  key: NavSection;
-  label: string;
-  icon?: IconName;
-  iconSize?: number;
-  foot?: boolean;
-}[] = [
-  {key: 'search', label: 'Search', icon: 'search', iconSize: 18},
-  {key: 'home', label: 'Home'},
-  {key: 'movies', label: 'Movies'},
-  {key: 'shows', label: 'Shows'},
-  {key: 'list', label: 'My List'},
-  // AI sits where New was (elia, 2026-10-06); the New page is still under
-  // Settings → What's new, and its unseen dot now lives on that row.
-  {key: 'ai', label: 'AI'},
-  // the Calendar (screens/Calendar.tsx): what is coming up and just out for this person's titles
-  {key: 'calendar', label: 'Calendar'},
-  {key: 'settings', label: 'Settings', icon: 'gear', iconSize: 19, foot: true},
+// The website's order. Settings and the profile stand at the foot.
+export const NAV_SECTIONS: {key: NavSection; label: string; icon: IconName; foot?: boolean}[] = [
+  {key: 'home', label: 'Home', icon: 'home'},
+  {key: 'search', label: 'Search', icon: 'find'},
+  {key: 'movies', label: 'Movies', icon: 'reel'},
+  {key: 'shows', label: 'Shows', icon: 'tv'},
+  {key: 'list', label: 'My List', icon: 'list'},
+  {key: 'ai', label: 'Help me choose', icon: 'sparkle'},
+  {key: 'settings', label: 'Settings', icon: 'sliders', foot: true},
 ];
 
 // The "New" dot: on until this release's page has been opened on this TV.

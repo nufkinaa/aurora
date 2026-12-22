@@ -316,7 +316,7 @@ const startedAt = Date.now(); // the bundle began to run
 export const setScreen = (pattern: string, back = false) => {
   screen = pattern;
   navAt = Date.now();
-  navOnce = back ? {title_content: 1, title_backdrop: 1, grid_first_poster: 1} : {};
+  navOnce = back ? {title_content: 1, grid_first_poster: 1} : {};
   if (pattern === 'tv:player') {
     playAt = Date.now();
     if (active) markRun('play');
@@ -368,7 +368,6 @@ export const titleShown = (catalogue: boolean) => {
     sinceNav('title_content', titleDim);
   });
 };
-export const backdropShown = () => sinceNav('title_backdrop', titleDim);
 /** The first poster of a grid has loaded. */
 export const firstPoster = () => sinceNav('grid_first_poster', screen || '?');
 

@@ -1,5 +1,4 @@
-// The TV's one text-button scale (src/components/Btn.tsx): 46dp, 39dp small,
-// and the sheet pair on the same 46 — so two buttons side by side never differ.
+// The TV's one text button (src/components/Btn.tsx): 46 dp, 38 small. White means focused, and only that.
 import React from 'react';
 import TestRenderer from 'react-test-renderer';
 import {StyleSheet} from 'react-native';
@@ -17,36 +16,31 @@ jest.mock('react-native-svg', () => {
 // eslint-disable-next-line import/first
 import Btn from '../../src/components/Btn';
 // eslint-disable-next-line import/first
-import {SHEET_BTN_H} from '../../src/components/SheetButtons';
+import theme from '../../src/theme';
 
-const RING = 3; // Focusable's reserved border, each side
-const box = (el: React.ReactElement) => {
+const props = (el: React.ReactElement) => {
   let r!: TestRenderer.ReactTestRenderer;
   TestRenderer.act(() => {
     r = TestRenderer.create(el);
   });
-  const f = r.root.findByType('Focusable' as never);
-  const st = StyleSheet.flatten(f.props.style) as Record<string, number>;
-  const label = r.root.findAll(n => (n.type as unknown) === 'Text').pop()!;
-  const lh = (StyleSheet.flatten(label.props.style) as Record<string, number>).lineHeight;
-  return {height: st.paddingVertical * 2 + lh + RING * 2, props: f.props};
+  return r.root.findByType('Focusable' as never).props as {style: never; invert: (ink: string) => React.ReactElement};
 };
+const style = (el: React.ReactElement) => StyleSheet.flatten(props(el).style) as Record<string, number | string>;
 
-test('a button is 46dp, the sheet pair too', () => {
-  expect(box(<Btn label="Details" onPress={() => {}} />).height).toBe(46);
-  expect(box(<Btn primary label="Play" onPress={() => {}} />).height).toBe(46);
-  expect(SHEET_BTN_H).toBe(46);
+test('a button is 46 dp; small is 38; an icon alone is a square', () => {
+  expect(style(<Btn label="Details" onPress={() => {}} />).minHeight).toBe(46);
+  expect(style(<Btn primary label="Play" onPress={() => {}} />).minHeight).toBe(46);
+  expect(style(<Btn small label="Try again" onPress={() => {}} />).minHeight).toBe(38);
+  expect(style(<Btn label="" icon="more" onPress={() => {}} />).width).toBe(46);
+  expect(style(<Btn small label="" icon="more" onPress={() => {}} />).width).toBe(38);
 });
 
-test('small is 39dp', () => {
-  expect(box(<Btn small label="Try again" onPress={() => {}} />).height).toBe(39);
-});
-
-test('only the white key takes the violet ring off the fill', () => {
-  const p = box(<Btn primary label="Play" onPress={() => {}} />).props;
-  expect(p.light).toBe(true);
-  expect(p.ring).toBe('violet');
-  const g = box(<Btn label="Details" onPress={() => {}} />).props;
-  expect(g.light).toBeFalsy();
-  expect(g.ring).toBe('white');
+test('no button is white at rest, the primary one neither; its words are drawn in the ink they are given', () => {
+  for (const el of [<Btn label="Details" onPress={() => {}} />, <Btn primary label="Play" onPress={() => {}} />]) expect(style(el).backgroundColor).not.toBe(theme.colors.white);
+  const {invert} = props(<Btn label="Play" onPress={() => {}} />);
+  let words!: TestRenderer.ReactTestRenderer;
+  TestRenderer.act(() => {
+    words = TestRenderer.create(invert('#123456'));
+  });
+  expect((StyleSheet.flatten(words.root.findByType('Text' as never).props.style) as {color: string}).color).toBe('#123456');
 });

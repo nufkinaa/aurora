@@ -10,11 +10,11 @@ import {track} from '../../usage';
 import {showToast} from '../../toast';
 import {reportContext, reportPeek, ReportContext} from '../../clientContext';
 import {pushScreen, rootNav} from '../../rootNav';
-import Sheet, {SheetButtons} from '../ui/Sheet';
+import Sheet, {SheetButtons} from '../old/Sheet';
 import Field from '../ui/Field';
-import {GlassButton, PrimaryButton} from '../ui/Buttons';
+import {GlassButton, PrimaryButton} from '../old/Buttons';
 import Tap from '../ui/Tap';
-import {CTL, GUTTER, RG_LINES} from '../theme';
+import {CTL, GUTTER, RG_LINES} from '../old/theme';
 
 
 export function JoinPartySheet({onClose}: {onClose: () => void}) {
@@ -89,7 +89,7 @@ export function ReportSheet({hint, onClose}: {hint?: string; onClose: () => void
       sub="A few words is enough. Where you are, what is playing, your last steps in the app and facts about this phone come along by themselves — never anything you typed, except a search you ran."
       footer={
         <SheetButtons>
-          <PrimaryButton uiId="report.send" label="Send report" icon="send" onPress={send} busy={busy} disabled={!text.trim()} />
+          <PrimaryButton uiId="report.send" label="Send report" icon="recommend" onPress={send} busy={busy} disabled={!text.trim()} />
           <GlassButton label="Cancel" onPress={onClose} />
         </SheetButtons>
       }>

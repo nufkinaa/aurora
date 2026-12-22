@@ -30,7 +30,6 @@ class AuroraSlideColumnView(context: Context) : ReactViewGroup(context) {
   /** translateY, dp. */
   private var value = 0.0
   private var spring: AuroraSpring? = null
-  private var atTop = true
   /** The target last slid to: the same one again starts nothing. */
   private var lastTarget = 0.0
 
@@ -58,10 +57,7 @@ class AuroraSlideColumnView(context: Context) : ReactViewGroup(context) {
     dropLink()
     linkKey = k
     if (k.isNotEmpty()) {
-      link = ColumnLink.links.acquire(k).also {
-        it.publishOffset(value)
-        it.publishTop(atTop)
-      }
+      link = ColumnLink.links.acquire(k).also { it.publishOffset(value) }
     }
   }
 
@@ -78,7 +74,6 @@ class AuroraSlideColumnView(context: Context) : ReactViewGroup(context) {
     super.requestChildFocus(child, focused)
     val marker = markerAbove(focused)
     if (marker == HomeMath.NONE) return
-    setTop(marker == HomeMath.TOP)
     slideTo(HomeMath.targetFor(targets, marker))
     emit("topRowFocus") { putInt("index", marker) }
   }
@@ -92,12 +87,6 @@ class AuroraSlideColumnView(context: Context) : ReactViewGroup(context) {
       cur = cur.parent as? View
     }
     return HomeMath.NONE
-  }
-
-  private fun setTop(next: Boolean) {
-    if (next == atTop) return
-    atTop = next
-    link?.publishTop(next)
   }
 
   /** Also the `slideTo` command. NaN = not measured yet: no slide. */
@@ -130,7 +119,6 @@ class AuroraSlideColumnView(context: Context) : ReactViewGroup(context) {
     onDropped()
     value = 0.0
     translationY = 0f
-    atTop = true
     lastTarget = 0.0
     targets = DoubleArray(0)
   }

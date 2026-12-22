@@ -3,7 +3,7 @@
 // react-native-svg here, so the light screens do not load it.
 import React, {useState} from 'react';
 import {Image, StyleSheet, Text, View} from 'react-native';
-import {artSrc} from '../ui/Cards';
+import {artSrc} from '../old/Cards';
 import {Star} from '../../play/Star';
 import {PLAY} from '../../play/tokens';
 import {hashHue} from './storyWords';

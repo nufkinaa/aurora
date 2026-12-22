@@ -51,7 +51,7 @@ jest.mock('../../src/useRouteShown', () => ({useRouteShown: () => {}}));
 const mockNav = {push: jest.fn(), isFocused: () => true};
 jest.mock('../../src/phone/nav', () => ({usePNav: () => mockNav}));
 // the phone's ui pieces: hosts that keep their props (uiId, label, onPress, disabled)
-jest.mock('../../src/phone/ui/Buttons', () => {
+jest.mock('../../src/phone/old/Buttons', () => {
   const R = jest.requireActual('react');
   return {ChipButton: (p: object) => R.createElement('ChipButton', p), GlassButton: (p: object) => R.createElement('GlassButton', p)};
 });
@@ -63,8 +63,8 @@ jest.mock('../../src/phone/ui/Icon', () => {
   const R = jest.requireActual('react');
   return {__esModule: true, default: (p: object) => R.createElement('Icon', p)};
 });
-jest.mock('../../src/phone/ui/Cards', () => ({artSrc: (p: string | null) => ({src: p ? {uri: `https://srv${p}?w=104`, headers: {'X-Session': 's'}} : null})}));
-jest.mock('../../src/phone/ui/PageHead', () => {
+jest.mock('../../src/phone/old/Cards', () => ({artSrc: (p: string | null) => ({src: p ? {uri: `https://srv${p}?w=104`, headers: {'X-Session': 's'}} : null})}));
+jest.mock('../../src/phone/old/PageHead', () => {
   const R = jest.requireActual('react');
   return {
     __esModule: true,
@@ -75,10 +75,10 @@ jest.mock('../../src/phone/ui/PageHead', () => {
     useSolidBar: () => ({solid: false, onScroll: () => {}}),
   };
 });
-jest.mock('../../src/phone/ui/TabBar', () => ({useTabBarSpace: () => 80}));
+jest.mock('../../src/phone/ui/Dock', () => ({useDockSpace: () => 80}));
 // the tabs are words (ui/WordTabs.tsx, 2026-12-11): one host a word, keeping what these tests read -
 // the row's uiId, the word, whether it is the lit one, its press
-jest.mock('../../src/phone/ui/WordTabs', () => {
+jest.mock('../../src/phone/old/WordTabs', () => {
   const R = jest.requireActual('react');
   return {
     __esModule: true,
@@ -91,8 +91,7 @@ jest.mock('../../src/phone/ui/Empty', () => {
   const R = jest.requireActual('react');
   return {
     __esModule: true,
-    default: (p: {icon: string; line: string; action?: string; onAction?: () => void; uiId?: string}) =>
-      R.createElement(R.Fragment, null, R.createElement('Icon', {name: p.icon}), R.createElement('Text', null, p.line), p.action ? R.createElement('GlassButton', {uiId: p.uiId, label: p.action, onPress: p.onAction}) : null),
+    default: (p: {text: string; action?: {label: string; uiId: string; onPress: () => void}}) => R.createElement(R.Fragment, null, R.createElement('Text', null, p.text), p.action ? R.createElement('GlassButton', p.action) : null),
   };
 });
 
@@ -193,17 +192,12 @@ test('opens on Coming up: the tabs with their counts, each day under its heading
   expect(rowOf(r, 'A Film').findByType('Icon' as never).props.name).toBe('film');
 });
 
-test('`what` is in the accent, a premiere marked apart (the site\'s .kind-premiere gold); today\'s heading is lit', async () => {
+test('a premiere is named, and never in the colour of the rest', async () => {
   await mount();
   const what = (title: string) => rowOf(r, title).findAll(x => (x.type as unknown) === 'Text')[1];
-  const flat = (st: unknown) => Object.assign({}, ...[].concat(st as never).flat(9).filter(Boolean));
+  const color = (title: string) => Object.assign({}, ...[].concat(what(title).props.style as never).flat(9).filter(Boolean)).color;
   expect(str(what('New Show').props.children)).toBe('Series premiere');
-  expect(flat(what('New Show').props.style).color).toBe('#ffd479');
-  expect(flat(what('Owned Show').props.style).color).toBe('#8b7bff');
-  const head = (t: string) => r.root.find(x => (x.type as unknown) === 'Text' && str(x.props.children) === t);
-  // (the phone theme's own white and dim grey: theme.ts colors.text / colors.textDim)
-  expect(flat(head('Today · 9 Nov').props.style).color).toBe('#f3f4f8');
-  expect(flat(head('Thursday · 12 Nov').props.style).color).toBe('#c2c7d6');
+  expect(color('New Show')).not.toBe(color('Owned Show'));
 });
 
 test('Recently out: its day and row, and the tab is lit', async () => {
@@ -338,7 +332,6 @@ test('empty: no titles at all says how to fill it; an empty tab says its own lin
   mockLoad.mockResolvedValue(CAL({upcoming: [], recent: [], counts: {upcoming: 0, recent: 0, titles: 0}}));
   await mount();
   expect(texts(r)).toContain('Add films and shows to My List.');
-  expect(r.root.findAll(x => (x.type as unknown) === 'Icon' && x.props.name === 'calendar')).toHaveLength(1);
   act(() => r.unmount());
   mockLoad.mockResolvedValue(CAL({recent: [], counts: {upcoming: 3, recent: 0, titles: 4}}));
   await mount();

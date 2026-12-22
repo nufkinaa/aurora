@@ -1,0 +1,92 @@
+// What the TV draws over the film. While it plays: nothing. An arrow brings the bar; a panel stands at
+// the right and leaves the film in view; at most one question stands at the foot. Exactly one thing
+// always holds the focus, because without it no key reaches the app.
+import React, {useLayoutEffect, useRef} from 'react';
+import Focusable from '../../components/Focusable';
+import {noteOwnFocusMove, useFocusFallback} from '../../focus';
+import {overlayOpen} from '../../overlay';
+import type {Session} from '../session';
+import Bar from './Bar';
+import {HowCard, NextCard, SeriesCard, StopCard} from './cards';
+import EndScreen from './EndScreen';
+import EpisodesSheet from './EpisodesSheet';
+import GearSheet from './GearSheet';
+import {Busy, Flash, News, Reactions, SkipButton, WaitingFor} from './over';
+import {CARD_TOP, HIGH, LOW} from './place';
+import SoundSheet from './SoundSheet';
+import Stage from './Stage';
+
+type Node = {requestTVFocus?: () => void};
+
+const cardOf = (p: Session) => {
+  const s = p.s;
+  return s.stop ? StopCard : s.upNext ? NextCard : s.how ? HowCard : s.series ? SeriesCard : null;
+};
+const beforeFilm = (p: Session) => !p.s.pictured || !!p.s.error || !!p.s.loadErr;
+
+/** How far the subtitles stand from the foot of the picture. */
+export const cueRoom = (p: Session) => (cardOf(p) ? CARD_TOP : p.s.controls && !p.s.panel ? HIGH : p.s.note || p.s.skip ? LOW + 60 : 48);
+/** What a panel takes of the picture's width: the subtitles stay beside it. */
+export const PANEL_W = 400;
+
+export default function Face({p, fxWhy}: {p: Session; fxWhy: string | null}) {
+  const s = p.s;
+  const track = useRef<Node>(null);
+  const skip = useRef<Node>(null);
+  const main = useRef<Node>(null); // the first answer of whatever asks
+  const rest = useRef<Node>(null);
+  const Card = cardOf(p);
+  const before = beforeFilm(p);
+  const bar = s.controls && !Card && !s.ended && !before;
+  const canSkip = !!s.skip && !Card && !s.panel && !s.ended && !before;
+
+  // Lost, when what held it went away.
+  const held = useRef<Node>({});
+  held.current = {
+    requestTVFocus: () => {
+      if (overlayOpen() || s.panel) return;
+      noteOwnFocusMove();
+      const to = Card || before ? main : bar ? track : canSkip ? skip : rest;
+      (to.current || rest.current)?.requestTVFocus?.();
+    },
+  };
+  useFocusFallback(held);
+  // What comes takes the focus by itself: no press moved it, so the next press is not told it did.
+  useLayoutEffect(() => noteOwnFocusMove(), [bar, canSkip, Card, before, s.panel]);
+
+  if (s.ended) return <EndScreen p={p} />;
+  const said = s.note || (s.timing?.done && s.panel !== 'sound' ? s.timing : null);
+  return (
+    <>
+      {bar || canSkip ? null : (
+        <Focusable
+          ref={rest as never}
+          ring="none"
+          noScale
+          hasTVPreferredFocus={!Card && !s.panel}
+          onFocusChange={on => {
+            if (on) p.zone = null;
+          }}
+          style={REST}
+        />
+      )}
+      {before ? (
+        <Stage p={p} first={main as never} />
+      ) : (
+        <>
+          {s.buffering && !Card ? <Busy p={p} /> : null}
+          {s.flash ? <Flash key={s.flash.n} paused={s.flash.paused} /> : null}
+          <WaitingFor p={p} />
+          <Reactions p={p} />
+          {bar ? <Bar p={p} hidden={!!s.panel} trackRef={track} /> : null}
+          {canSkip ? <SkipButton key={s.skip === 'ask' ? 'ask' : 'skip'} p={p} bar={bar} btn={skip} /> : null}
+          {said && !Card ? <News key={s.note?.n || 'timing'} p={p} bar={bar && !s.panel} text={said.text} /> : null}
+          {Card ? <Card p={p} first={main as never} /> : null}
+          {s.panel === 'sound' ? <SoundSheet p={p} fxWhy={fxWhy} /> : s.panel === 'gear' ? <GearSheet p={p} /> : s.panel === 'episodes' ? <EpisodesSheet p={p} /> : null}
+        </>
+      )}
+    </>
+  );
+}
+
+const REST = {position: 'absolute', left: '50%', top: '40%', width: 6, height: 6} as const;

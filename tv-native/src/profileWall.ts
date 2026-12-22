@@ -78,7 +78,7 @@ export function useProfileWall(onChosen: OnChosen) {
           setLock(null);
         }
       })
-      .catch(() => live && setLoadError('Could not load profiles from the server.'));
+      .catch(() => live && setLoadError("Can't reach Aurora. Check your connection and try again."));
     return () => {
       live = false;
     };
@@ -125,7 +125,7 @@ export function useProfileWall(onChosen: OnChosen) {
         onChosen(p.id, res.token, res.session || null, res.mustReset ? {mustReset: true, typed: pw} : undefined);
         return 'in';
       } else {
-        setPwError(res.error === 'wrong password' ? 'Wrong password' : 'Could not unlock');
+        setPwError(res.error === 'wrong password' ? "That's not it. Try again." : "That didn't work. Try again.");
       }
     } catch (e) {
       // The household PIN is wanted (a profile with no password, in a house
@@ -148,10 +148,10 @@ export function useProfileWall(onChosen: OnChosen) {
       else {
         const show = pw || pwFor ? setPwError : setLoadError;
         if (e instanceof ApiError && e.status === 429) show(e.message);
-        else if (e instanceof ApiError && e.status === 401) show('Wrong password');
+        else if (e instanceof ApiError && e.status === 401) show("That's not it. Try again.");
         else if (e instanceof ApiError && e.status === 403) {
-          show('This profile has been locked by an admin');
-        } else show('Could not reach the server');
+          show(`${p.name} is locked. Ask the admin.`);
+        } else show("Can't reach Aurora. Check your connection and try again.");
       }
     } finally {
       setBusy(false);
@@ -230,7 +230,7 @@ export function useProfileWall(onChosen: OnChosen) {
 
   const onTile = async (p: Profile): Promise<Door> => {
     if (p.locked) {
-      setLoadError(`"${p.name}" has been locked by an admin.`);
+      setLoadError(`${p.name} is locked. Ask the admin.`);
       return 'error';
     }
     setLoadError('');
@@ -265,7 +265,7 @@ export function useProfileWall(onChosen: OnChosen) {
     if (!pinFor || busy) return;
     const typed = pin.trim();
     if (!/^\d{4,6}$/.test(typed)) {
-      setPinError('The PIN is 4 to 6 digits.');
+      setPinError('The passcode is 4 to 6 digits.');
       return;
     }
     const target = pinFor.profile;
@@ -292,7 +292,7 @@ export function useProfileWall(onChosen: OnChosen) {
     } catch (e) {
       // 401 "That's not the PIN." / 429 "too many attempts — try again in a
       // few minutes": the server's words, as they are.
-      const msg = e instanceof ApiError && e.status ? e.message : 'Could not reach the server';
+      const msg = e instanceof ApiError && e.status ? e.message : "Can't reach Aurora. Check your connection and try again.";
       console.log('[kids] PIN refused:', e instanceof ApiError ? e.status : 0, msg);
       setPinError(msg);
       setPin('');
