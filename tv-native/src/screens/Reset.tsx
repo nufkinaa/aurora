@@ -6,9 +6,9 @@ import Btn from '../components/Btn';
 import Line from '../components/Line';
 import {api, ApiError, ResetOptions, SigninResult} from '../api';
 import {adminWord, cap, normalizeCode, refusalWords, RESET_POLL_MS, resetBack, resetStatusNext, ResetStep, ResetWay, resetWays, WORDS} from '../authFlow';
+import ChooseSecret, {passwordRules} from './ChooseSecret';
 import {Ask, Door, Tell, useBack} from './door';
 import GoogleDevice from './GoogleDevice';
-import NewPasswordAsk from './NewPasswordAsk';
 
 export type Who = string | {profileId: string; name: string};
 
@@ -224,10 +224,10 @@ export default function Reset({admin, googleDevice, who, onSignedIn, onExit}: {
     );
   }
   return (
-    <NewPasswordAsk
+    <ChooseSecret
       title="Choose a new password"
       sub={token.name ? `For ${token.name}` : null}
-      personal={[token.name]}
+      rules={passwordRules([token.name])}
       go="Save and sign in"
       goId="reset.new.save"
       onSave={async pw => {

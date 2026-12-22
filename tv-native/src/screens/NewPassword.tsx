@@ -7,8 +7,8 @@ import Btn from '../components/Btn';
 import {api, ApiError} from '../api';
 import {adminWord, cap, WORDS} from '../authFlow';
 import {newPasswordMode, saveRefusal} from '../newPassword';
+import ChooseSecret, {passwordRules} from './ChooseSecret';
 import {Ask, Door, useBack} from './door';
-import NewPasswordAsk from './NewPasswordAsk';
 
 type Me = {passwordSetup?: boolean; resetProfile?: {id: string; name: string} | null};
 
@@ -105,16 +105,15 @@ export default function NewPassword({profileId, current, onDone, onSignOut}: {
           {out}
         </Ask>
       ) : (
-        <NewPasswordAsk
+        <ChooseSecret
           title={mode === 'setup' ? 'Choose a password' : 'Choose a new password'}
           sub={mode === 'setup' ? "You sign in with Google. A password lets you in where Google can't." : forWhom}
-          personal={[name]}
-          current={mode === 'setup' ? null : knows}
+          rules={passwordRules([name], mode === 'setup' ? null : knows)}
           go="Save"
           goId="newpassword.submit"
           onSave={save}>
           {out}
-        </NewPasswordAsk>
+        </ChooseSecret>
       )}
     </Door>
   );
