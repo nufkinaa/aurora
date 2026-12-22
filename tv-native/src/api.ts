@@ -897,11 +897,19 @@ type Discover = { movies: HeroItem[]; shows: HeroItem[] };
 // catalogue together — then a related tail. `key` identifies a card across
 // the two answers of one search; `meta` says why a card is there when its
 // title is not what matched ("S2 E5 · Pine Barrens", "With Tom Hardy").
-type SearchCard = HeroItem & {key?: string; meta?: string};
+// One result: how well it fits what was typed (the server's media/search.js) and, when that is not its
+// name, why it is here.
+export type SearchItem = HeroItem & {key?: string; match?: {tier: number; kind?: string}; why?: string};
+export type SearchPerson = {id?: string | null; name: string; photo?: string | null; dept?: string | null; first?: boolean; count?: number; items?: SearchItem[]};
+// "breaking bad s2e5"
+export type SearchEpisode = {key?: string; season: number; episode?: number | null; title?: string | null; play?: {id: string} | null};
 export type SearchAnswer = {
-  results: SearchCard[];
-  related: SearchCard[];
+  results: SearchItem[];
+  related: SearchItem[];
   relatedLabel: string | null;
+  relatedKind?: string | null;
+  person?: SearchPerson | null;
+  episode?: SearchEpisode | null;
   pending: boolean;
   catalogFailed?: boolean;
   // what was searched for — with `voice`, the tidied words (media/spoken.js:

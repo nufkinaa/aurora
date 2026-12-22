@@ -15,7 +15,23 @@ export const onMyList = async (profileId: string, i: Listed): Promise<boolean> =
   return (w.items || []).some(x => (!!x.id && x.id === id) || (!!imdb && x.imdbId === imdb));
 };
 
-export const setMyList = (profileId: string, i: Listed, on: boolean) => {
+// Who shows the list hears of a change made anywhere (the hold menu over it).
+type Changed = (i: Listed, on: boolean) => void;
+const changedFns = new Set<Changed>();
+export const onListChanged = (fn: Changed) => {
+  changedFns.add(fn);
+  return () => {
+    changedFns.delete(fn);
+  };
+};
+export const sameTitle = (a: Listed, b: Listed) => (!!a.id && a.id === b.id) || (!!a.imdbId && a.imdbId === b.imdbId);
+
+export const setMyList = async (profileId: string, i: Listed, on: boolean) => {
+  const r = await send(profileId, i, on);
+  for (const fn of [...changedFns]) fn(i, on);
+  return r;
+};
+const send = (profileId: string, i: Listed, on: boolean) => {
   if (isEpisode(i)) return api.toggleWatchlist(profileId, i.showId!, on);
   if (here(i)) return api.toggleWatchlist(profileId, i.id, on);
   const ref: StreamRef = {

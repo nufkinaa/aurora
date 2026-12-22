@@ -51,7 +51,7 @@ type CardProps = {
   caption?: boolean;
   // A few words at the picture's foot ("New episode").
   mark?: string | null;
-  // The green tick of a title that is here, where others are not.
+  // The green tick of a title that is here, where others are not (not under words or a bar).
   tick?: boolean;
   // Forwarded to the Focusable (requestTVFocus).
   ref?: React.Ref<View>;
@@ -196,7 +196,7 @@ function Card({
         onImageFailed={onImageFailed}
         onImageRetry={onImageRetry}
       />
-      {tick ? <Image source={HERE} style={styles.here} fadeDuration={0} /> : null}
+      {tick && !title && pct === null ? <Image source={HERE} style={styles.here} fadeDuration={0} /> : null}
     </Focusable>
   );
 }

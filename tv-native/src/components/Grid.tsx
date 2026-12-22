@@ -3,13 +3,13 @@
 // cells are their PLACES: another genre hands the cards on screen new titles instead of building new
 // cards, and the focus stays where it is.
 import React, {useCallback, useEffect, useImperativeHandle, useMemo, useRef} from 'react';
-import {FlatList, StyleSheet, Text, TVFocusGuideView, useWindowDimensions, View} from 'react-native';
+import {BackHandler, FlatList, StyleSheet, Text, TVFocusGuideView, useWindowDimensions, View} from 'react-native';
 import Card, {CARD_H, CARD_W} from './Card';
 import Skeleton from './Skeleton';
 import type {HeroItem} from '../api';
 import {artForget, artIdle, limits} from '../artPrefetch';
 import {prefetchable} from '../cardArt';
-import {atRightEdge, focusJustMoved, noteOwnFocusMove, pressMovedFocus, railOpen, useFocusFallback, useListClaim, useTVKeys} from '../focus';
+import {atRightEdge, focusJustMoved, noteOwnFocusMove, pressMovedFocus, railOpen, useFocusFallback, useIsLive, useListClaim, useTVKeys} from '../focus';
 import {GAP, GridGroup, gridOf, GridRow, TITLE_H} from '../gridRows';
 import {isLowRam} from '../perfTier';
 import {warmItem} from '../prefetch';
@@ -32,10 +32,6 @@ const NEAR_END = 3;
 export type GridHandle = {
   /** The first row and its first card. */
   top: () => void;
-  /** Focus is below the first row. */
-  deep: () => boolean;
-  /** Focus went to something in the page's head: show all of it. */
-  head: () => void;
 };
 type Node = {requestTVFocus?: () => void} | null;
 
@@ -58,10 +54,9 @@ type RowProps = {
   markOf?: (item: HeroItem) => string | null;
   onOpen: (item: HeroItem) => void;
   onFocus: (item: HeroItem, index: number) => void;
-  onRemove?: (item: HeroItem) => void;
 };
 const Cards = React.memo(
-  function CardsOfARow({row, gap, cols, dim, tick, claim, nodeAt, markOf, onOpen, onFocus, onRemove}: RowProps) {
+  function CardsOfARow({row, gap, cols, dim, tick, claim, nodeAt, markOf, onOpen, onFocus}: RowProps) {
     if (row.title != null) return <Text style={styles.title}>{row.title}</Text>;
     return (
       // (LEFT and RIGHT end at the row's ends: there they belong to the rail and to the page's panel)
@@ -74,7 +69,6 @@ const Cards = React.memo(
             ref={nodeAt(row.from + i)}
             onPress={onOpen}
             onFocus={onFocus}
-            onRemove={onRemove}
             tick={tick && item.source !== 'stream'}
             mark={markOf?.(item)}
             edgeLeft={i === 0}
@@ -103,7 +97,6 @@ export default function Grid({
   claim = true,
   markOf,
   onOpen,
-  onRemove,
   onRight,
   onEnd,
 }: {
@@ -123,7 +116,6 @@ export default function Grid({
   claim?: boolean;
   markOf?: (item: HeroItem) => string | null;
   onOpen: (item: HeroItem) => void;
-  onRemove?: (item: HeroItem) => void;
   // RIGHT from the end of a row.
   onRight?: () => void;
   // A few rows are left.
@@ -166,19 +158,25 @@ export default function Grid({
   );
   useFocusFallback(nearest as React.RefObject<Node>);
 
-  useImperativeHandle(
-    ref,
-    () => ({
-      top: () => {
-        list.current?.scrollToOffset({offset: 0, animated: false});
-        noteOwnFocusMove();
-        nodes.get(0)?.requestTVFocus?.();
-      },
-      deep: () => at.current >= cols,
-      head: () => list.current?.scrollToOffset({offset: 0, animated: true}),
-    }),
-    [cols, nodes],
-  );
+  const top = useCallback(() => {
+    list.current?.scrollToOffset({offset: 0, animated: false});
+    noteOwnFocusMove();
+    nodes.get(0)?.requestTVFocus?.();
+  }, [nodes]);
+  useImperativeHandle(ref, () => ({top}), [top]);
+
+  // Back from below the first row goes to the top; from there it leaves.
+  const live = useIsLive();
+  const firstRow = rows.find(r => r.items.length)?.items.length ?? 0;
+  useEffect(() => {
+    if (!live) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (at.current < firstRow) return false;
+      top();
+      return true;
+    });
+    return () => sub.remove();
+  }, [live, firstRow, top]);
 
   const now = useRef({items, onEnd});
   now.current = {items, onEnd};
@@ -211,9 +209,9 @@ export default function Grid({
   const claimFirst = claims(0);
   const renderItem = useCallback(
     ({item: row}: {item: GridRow}) => (
-      <Cards row={row} gap={gap} cols={cols} dim={dim} tick={tick} claim={claimFirst} nodeAt={nodeAt} markOf={markOf} onOpen={onOpen} onFocus={onFocus} onRemove={onRemove} />
+      <Cards row={row} gap={gap} cols={cols} dim={dim} tick={tick} claim={claimFirst} nodeAt={nodeAt} markOf={markOf} onOpen={onOpen} onFocus={onFocus} />
     ),
-    [gap, cols, dim, tick, claimFirst, nodeAt, markOf, onOpen, onFocus, onRemove],
+    [gap, cols, dim, tick, claimFirst, nodeAt, markOf, onOpen, onFocus],
   );
   const layoutOf = useCallback(
     (data: ArrayLike<GridRow> | null | undefined, index: number) => ({index, length: data![index].h, offset: headH + data![index].y}),

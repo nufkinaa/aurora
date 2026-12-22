@@ -1,7 +1,7 @@
 // Movies and Shows: the word, the genres as words, then posters. RIGHT from the end of a row opens the
 // panel with the order and what to leave out. What is on it, and in which order: browse.ts, useBrowse.ts.
 import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {BackHandler, StyleSheet, Text, TVFocusGuideView, View} from 'react-native';
+import {StyleSheet, Text, TVFocusGuideView, View} from 'react-native';
 import {NativeStackScreenProps} from '@react-navigation/native-stack';
 import Btn from '../components/Btn';
 import Grid, {GridHandle, GridWaiting} from '../components/Grid';
@@ -15,7 +15,7 @@ import Words from '../components/Words';
 import {api, HeroItem} from '../api';
 import {useApp} from '../AppContext';
 import {ADDED, genreOf, hereOnly, ORDERS, PLAIN, saysOf, View as BrowseView} from '../browse';
-import {afterFocusLeaves, useIsLive} from '../focus';
+import {afterFocusLeaves} from '../focus';
 import {canNavigate} from '../navLock';
 import {useMe} from '../navSection';
 import {RootStackParamList} from '../navigation';
@@ -50,16 +50,6 @@ export default function Browse({route, navigation}: NativeStackScreenProps<RootS
   }, [kind]);
 
   const grid = useRef<GridHandle>(null);
-  const live = useIsLive();
-  useEffect(() => {
-    if (!live) return;
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (!grid.current?.deep()) return false;
-      grid.current.top();
-      return true;
-    });
-    return () => sub.remove();
-  }, [live]);
 
   const openTitle = useCallback((item: HeroItem) => canNavigate(navigation) && navigation.push('Detail', {item}), [navigation]);
 
