@@ -105,6 +105,18 @@ class PhoneActivity : ReactActivity() {
     PhoneModule.onPipChanged(inPip)
   }
 
+  /**
+   * The player's library sends the app away with every film that goes while the window is small: it
+   * would close between two episodes. It stays for the next one, and closes when none is left.
+   */
+  override fun moveTaskToBack(nonRoot: Boolean): Boolean {
+    if (!small()) return super.moveTaskToBack(nonRoot)
+    window.decorView.postDelayed({
+      if (small() && !PhoneModule.hasFilm()) super.moveTaskToBack(nonRoot)
+    }, BETWEEN_MS)
+    return true
+  }
+
   /** On its way into the small window (Android 15+): the buttons are gone before it is small. */
   @RequiresApi(35)
   override fun onPictureInPictureUiStateChanged(state: PictureInPictureUiState) {
@@ -146,5 +158,6 @@ class PhoneActivity : ReactActivity() {
 
   private companion object {
     const val STOPS_MS = 600L
+    const val BETWEEN_MS = 400L
   }
 }

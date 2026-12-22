@@ -95,6 +95,12 @@ class PhoneModule(private val ctx: ReactApplicationContext) : ReactContextBaseJa
     onUi { applyPipParams(it) }
   }
 
+  /** A film's page came, or went (the next one's comes as this one's goes). */
+  @ReactMethod
+  fun filmPage(on: Boolean) {
+    main.post { films = if (on) films + 1 else maxOf(0, films - 1) }
+  }
+
   @ReactMethod
   fun enterPip(promise: Promise) {
     val act = ctx.currentActivity ?: activity?.get()
@@ -588,6 +594,11 @@ class PhoneModule(private val ctx: ReactApplicationContext) : ReactContextBaseJa
     private var activity: WeakReference<Activity>? = null
     @Volatile private var pipWanted = false
     @Volatile private var pipAspect: Rational = Rational(16, 9)
+    private var films = 0
+
+    /** A film's page is open. */
+    fun hasFilm() = films > 0
+
     private const val PHOTO_REQUEST = 0x5A71 // the photo picker's answer (VoiceModule's is 4711)
     private const val PHOTO_SIDE = 1024 // the server keeps a 256 px square; this leaves it room to crop
     private const val PHOTO_MAX = 2_000_000 // under the route's 2 MB raw-body limit (2 097 152)

@@ -21,7 +21,7 @@ jest.mock('../../src/phone/native', () => {
     onTurn: hears('turn'),
     onAway: hears('away'),
     onSeen: hears('seen'),
-    phoneNative: Object.assign({isInPip: async () => mockInPip.on}, Object.fromEntries(['setPip', 'setKeepAwake', 'setImmersive', 'setBrightness', 'getBrightness', 'setOrientation', 'getVolume', 'setVolume', 'haptic'].map(n => [n, says(n)]))),
+    phoneNative: Object.assign({isInPip: async () => mockInPip.on}, Object.fromEntries(['setPip', 'filmPage', 'setKeepAwake', 'setImmersive', 'setBrightness', 'getBrightness', 'setOrientation', 'getVolume', 'setVolume', 'haptic'].map(n => [n, says(n)]))),
   };
 });
 jest.mock('../../src/formFactor', () => ({isPhone: () => true, appId: () => 'phone', markPhone: () => {}}));

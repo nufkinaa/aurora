@@ -47,6 +47,7 @@ export const usePhoneShell = (p: Session) => {
 
   useEffect(() => {
     hold(p, keep.current);
+    phoneNative.filmPage(true);
     phoneNative.setKeepAwake(true);
     phoneNative.setImmersive(true);
     if (keep.current.light >= 0) phoneNative.setBrightness(keep.current.light);
@@ -83,6 +84,7 @@ export const usePhoneShell = (p: Session) => {
       front.remove();
       for (const stop of off) stop();
       letGo(p);
+      phoneNative.filmPage(false);
       phoneNative.setPip(false);
       phoneNative.setKeepAwake(false);
       phoneNative.setImmersive(false);

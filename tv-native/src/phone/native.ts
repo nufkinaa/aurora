@@ -8,6 +8,7 @@ export type Ink = {left: number; right: number; bottom: number};
 
 type Native = {
   setPip(on: boolean, w: number, h: number): void;
+  filmPage?(on: boolean): void;
   enterPip(): Promise<boolean>;
   isInPip(): Promise<boolean>;
   setKeepAwake(on: boolean): void;
@@ -44,6 +45,8 @@ export const phoneNative = {
     }
   },
   setPip: (on: boolean, w = 16, h = 9) => N?.setPip(on, w, h),
+  /** The film's page came, or went: with none left the small window closes. */
+  filmPage: (on: boolean) => N?.filmPage?.(on),
   enterPip: async () => (N ? N.enterPip().catch(() => false) : false),
   isInPip: async () => (N ? N.isInPip().catch(() => false) : false),
   setKeepAwake: (on: boolean) => N?.setKeepAwake(on),
