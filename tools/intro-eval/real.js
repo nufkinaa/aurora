@@ -195,7 +195,7 @@ const askAll = async (imdb, season, episode, duration) => {
         timings.push({ ep: e.rel, decodeMs: t1 - t0, fingerprintMs: t2 - t1, matchMs: Date.now() - t2, found: !!r });
       }
     }
-    // credits and Up next (the file's own audio; the picture pass is measured by tools/credits-eval)
+    // credits and Up next (the file's own audio)
     for (const e of present) {
       const t = await tailOf(e.rel, e.file, e.duration);
       if (!t) continue;

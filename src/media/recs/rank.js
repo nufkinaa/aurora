@@ -16,13 +16,14 @@
 //                             own mix — 60% drama / 30% sci-fi in, about that
 //                             out (Steck, "Calibrated Recommendations", 2018)
 //              and never two from one franchise.
-//   rows       Recommended for You · Because you finished X · More <theme> ·
+//   rows       Picked for you · Because you finished X · More <theme> ·
 //              From the director of X · Something different. No title appears
 //              in two of them, none has been watched, and each card says why.
 //
 // Pure. Deterministic for a given (model, candidates, seed).
 const features = require("./features");
 const tax = require("./taxonomy");
+const { rand01 } = require("../../lib/util");
 
 // taste-vector block weights (people and franchise matter more to a person
 // than to "these two titles are alike": you follow a director; a sequel to
@@ -44,21 +45,6 @@ const MIX = { taste: 0.6, nearest: 0.4, dislike: 0.6, quality: 0.3, fresh: 0.02,
 const NEAR_POOL = 500;
 const COLD_MASS = 1.5; // below this much evidence there is no taste to speak of
 
-// mulberry32 over a string seed -> deterministic 0..1 per (seed, id)
-const hash = (str) => {
-  let h = 2166136261;
-  for (let i = 0; i < str.length; i++) {
-    h ^= str.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return h >>> 0;
-};
-const rand01 = (seed, id) => {
-  let t = (hash(`${seed}|${id}`) + 0x6d2b79f5) | 0;
-  t = Math.imul(t ^ (t >>> 15), 1 | t);
-  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-};
 
 const tasteScore = (model, v, weights = W_TASTE) => {
   let s = 0;
@@ -317,7 +303,7 @@ const buildRows = (model, cands, opts = {}) => {
     const items = rerank(scored, { size: sizes.recommended, target, lambdaCal: 0.4 });
     if (items.length >= 4) {
       rows.push({
-        id: "recommended", title: "Recommended for You", items,
+        id: "recommended", title: "Picked for you", items,
         reason: "From the genres you picked and what this household watches",
         sub: liked.size ? "From the genres you picked" : "Popular in this household",
       });
@@ -328,7 +314,7 @@ const buildRows = (model, cands, opts = {}) => {
   const scored = scoreAll(model, fresh, { seed, household, mix: opts.mix, simWeights: opts.simWeights, tasteWeights: opts.tasteWeights });
   const byId = new Map(scored.map((s) => [s.id, s]));
 
-  // 1. Recommended for You — the calibrated, diversified best
+  // 1. Picked for you — the calibrated, diversified best
   const forYou = rerank(scored, {
     size: sizes.recommended, target: model.genreShare, exclude: used,
     lambdaDiv: opts.lambdaDiv ?? 0.25, lambdaCal: opts.lambdaCal ?? 0.8, simWeights: opts.simWeights,
@@ -336,7 +322,7 @@ const buildRows = (model, cands, opts = {}) => {
   for (const s of forYou) s.why = whyFor(s, model);
   if (forYou.length >= 4) {
     rows.push({
-      id: "recommended", title: "Recommended for You", items: forYou,
+      id: "recommended", title: "Picked for you", items: forYou,
       reason: "Picked from what you watch, finish and rate", sub: "From what you watch, finish and rate",
     });
     take(forYou);
@@ -470,7 +456,7 @@ const buildRows = (model, cands, opts = {}) => {
       s.why = `Something different: highly rated${g ? ` ${g}` : ""} you haven't tried`;
     }
     rows.push({
-      id: "stretch", title: "Something Different", items: stretchItems,
+      id: "stretch", title: "Something different", items: stretchItems,
       reason: "Well-made titles outside what you usually watch", sub: "Well made, and outside your usual",
     });
     take(stretchItems);
@@ -480,6 +466,6 @@ const buildRows = (model, cands, opts = {}) => {
 };
 
 module.exports = {
-  scoreAll, rerank, buildRows, genreMix, klDivergence, rand01,
+  scoreAll, rerank, buildRows, genreMix, klDivergence,
   W_TASTE, MIX, COLD_MASS,
 };

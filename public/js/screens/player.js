@@ -486,8 +486,7 @@ const FILE_SILENT_MS = 4000;
 const FILE_KICK_EVERY_MS = 15000;
 const FILE_KICK_HOLD_MS = 30000;
 // Off unless localStorage["aurora-seek-hold"] = "1": no encoder and the film's own picture
-// after a far seek, but the seek itself takes longer. Not decided yet
-// (docs/qa/streaming-round-2/web.md).
+// after a far seek, but the seek itself takes longer. Not decided yet.
 const seekHoldOn = () => ls.get("aurora-seek-hold") === "1";
 // the two-codec ladder held too: an experiment, OFF (aurora-seek-hold-mixed=1; playstart.js seekHold)
 const seekHoldMixed = () => ls.get("aurora-seek-hold-mixed") === "1";
@@ -4654,7 +4653,7 @@ export const renderPlayer = async (root, { id }) => {
     video.currentTime = Math.max(0, at - clockBase);
     updateScrubber();
   };
-  // PROTOTYPE, OFF, not decided yet (docs/qa/streaming-round-2/web.md); on with
+  // PROTOTYPE, OFF, not decided yet; on with
   // localStorage["aurora-seek-snap"] = "1". A click outside the buffer lands on the start of
   // the segment that holds the spot (at most SEEK_SNAP_MAX_S earlier), so the first frame needs
   // only its head.
@@ -6905,7 +6904,7 @@ export const renderPlayer = async (root, { id }) => {
     }, 250);
   });
 
-  // Real watch time (docs/watch-time.md): the clock adds only what PLAYED, each report carries
+  // Real watch time: the clock adds only what PLAYED, each report carries
   // it, and the server credits no more than that.
   const watchClock = createWatchClock();
   const reallyPlaying = () => !video.paused && !video.seeking && !video.ended && video.readyState >= 3;

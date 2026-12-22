@@ -194,7 +194,7 @@ const homeRow = (profileId, { slim = false } = {}) => {
   const unseen = r.items.filter((g) => g.unseen).length;
   return {
     id: "household",
-    title: "Recommended by your household",
+    title: "From people you know",
     ...(unseen ? { sub: unseen === 1 ? "1 new" : `${unseen} new` } : {}),
     items: r.items.slice(0, household.ROW_MAX).map((g) => recCard(g, slim)),
     total: r.total,

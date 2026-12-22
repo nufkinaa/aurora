@@ -23,8 +23,7 @@
 // subtitle, then a fresh link, then the H.264 encode, then a word. When AirPlay stops, the
 // player returns to what it played, at the TV's position.
 // 
-// NOT TESTED ON AN APPLE DEVICE: the logic is tested with WebKit's API stubbed;
-// docs/qa/airplay/ has the steps for a real one.
+// NOT TESTED ON AN APPLE DEVICE: the logic is tested with WebKit's API stubbed.
 
 // ---------- what the receiver can play ----------
 const APPLE_AUDIO = new Set(["aac", "mp3", "ac3", "eac3", "alac"]);
