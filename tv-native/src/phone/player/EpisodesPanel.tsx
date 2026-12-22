@@ -41,7 +41,7 @@ const Row = React.memo(function EpisodeRow({e, name, share, here, onPick}: RowPr
         <Text style={type.name} numberOfLines={2}>
           {name}
         </Text>
-        <Text style={type.small} numberOfLines={1}>
+        <Text style={type.small} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
           {here ? 'You are watching this one' : `Episode ${e.episode}`}
         </Text>
       </View>
