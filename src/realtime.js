@@ -465,6 +465,9 @@ const handleMessage = (client, data, ws) => {
       } else if (data.app === "web") client.app = "web";
       seenOn(client, ws);
       broadcastAdmins({ type: "client_update", client: publicClient(client) });
+      try {
+        if (client.profileId && client.visible !== false && require("./media/household").instance().hasLoved(client.profileId)) send(ws, JSON.stringify({ type: "household_loved", profile: client.profileId }));
+      } catch {}
       break;
     }
 

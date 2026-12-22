@@ -12,6 +12,7 @@ import { warmMyList } from "../cardmenu.js";
 
 const lastY = {}; // per page, for Back from a title
 const BECAME = { sent: "has not looked yet", seen: "has looked at it", added: "has it in their list", watching: "is watching it", watched: "has watched it" };
+const became = (p) => (p.loved ? "loved it" : BECAME[p.status] || BECAME.sent);
 const EMPTY = {
   got: { title: "Nothing here yet", text: "When someone tells you to watch something, it waits for you here." },
   sent: { title: "You have not sent anything yet", text: "When you love something, send it to someone from its page." },
@@ -50,9 +51,9 @@ export const renderHousehold = async (root, params = {}) => {
     const node = card(page === "sent" ? { ...plain, meta: " " } : { ...plain, hh: { ...hh, unseen: false }, meta: fromLine(names) }, { wide: true, eager: i < 6 });
     const words = node.querySelector(".card-words");
     if (page === "sent") {
-      words.querySelector(".card-meta").replaceWith(...people.slice(0, 4).map((p) => el("div", { class: "card-meta" }, `${iso(p.name)} ${BECAME[p.status] || BECAME.sent}`)),
+      words.querySelector(".card-meta").replaceWith(...people.slice(0, 4).map((p) => el("div", { class: "card-meta" }, `${iso(p.name)} ${became(p)}`)),
         ...(people.length > 4 ? [el("div", { class: "card-meta" }, `and ${people.length - 4} others`)] : []));
-      node.setAttribute("aria-label", `${item.title}: ${people.map((p) => `${p.name} ${BECAME[p.status] || BECAME.sent}`).join(", ")}`);
+      node.setAttribute("aria-label", `${item.title}: ${people.map((p) => `${p.name} ${became(p)}`).join(", ")}`);
     } else {
       node.querySelector(".card-pic").append(el("span", { class: "hh-faces", "aria-hidden": "true" }, ...people.slice(0, 3).map((p) => face({ ...p, ...faces.get(p.id) }))));
       const said = people.filter((p) => p.note);

@@ -82,4 +82,21 @@ ui.test("something arrives — a toast with Show, and the row takes it in", { vi
   await page.waitForFunction((id) => window.__hashes.some((h) => h.includes(id)), c.imdbId);
 });
 
+ui.test("in a big household: who might love it stands above everyone; what they loved is said in one line", { viewport: PHONE }, async ({ page, goto, signIn, api, lib }) => {
+  const avi = await person(api, "Avi");
+  await signIn(avi);
+  const people = Array.from({ length: 12 }, (_, i) => ({ id: `x${i}`, name: `Person ${String.fromCharCode(76 - i)}`, avatar: "🙂", state: "ok", line: "", waitMin: 0, ...(i === 3 ? { might: 0.04 } : i === 7 ? { might: 0.01 } : {}) }));
+  await page.route("**/recommend/people*", (r) => r.fulfill({ json: { people, noteMax: 140, perPerson: 4, perHour: 12 } }));
+  await page.route("**/household/loved", (r) => r.fulfill({ json: { items: [{ key: "tt1", title: "Arrival", who: ["Dana"], line: "Dana loved Arrival" }] } }));
+  await goto(`#/movie/${lib.film1.id}`);
+  await page.locator('[data-ui="detail.recommend"]').click();
+  await page.waitForSelector('.share-people [data-pid="x7"]');
+  assert.deepEqual(await page.locator(".share-people h3").allInnerTexts(), ["Might love it", "Everyone"]);
+  assert.deepEqual((await page.locator(".share-people .person b").allInnerTexts()).slice(0, 5), ["Copy link", "Person E", "Person I", "Person A", "Person B"]);
+  await shot(page, "phone-15-might-love");
+  await page.keyboard.press("Escape");
+  await page.evaluate(async (profile) => (await import("/js/ws.js")).emit({ type: "household_loved", profile }), avi.id);
+  await toastSays(page, /Dana loved Arrival/);
+});
+
 ui.run();
