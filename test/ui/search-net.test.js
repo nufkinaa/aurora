@@ -78,7 +78,6 @@ ui.test("a catalogue that stays down: 'Couldn't reach the catalogue — try agai
   assert.equal(await fail.locator(".empty-title").textContent(), "Couldn't reach the catalogue — try again");
   const retry = page.locator('#app .screen > .search-status [data-ui="search.retry"]');
   assert.equal(await retry.textContent(), "Try again");
-  await page.waitForTimeout(1200); // (the message fades in)
   await shot(page, "phone-catalogue-down");
   let words = await said(page);
   assert.ok(!words.some((t) => /No results/.test(t)), `a failure is never "No results" — said: ${JSON.stringify(words)}`);
@@ -110,7 +109,6 @@ ui.test("the library answers while the catalogue is down: its cards stay up, and
   // (a library_updated push re-runs the search on screen: the line comes back with it)
   await page.waitForTimeout(4000);
   await hint.waitFor({ timeout: 15000 });
-  await page.waitForTimeout(1200); // (the line fades in)
   await shot(page, "desktop-library-catalogue-down");
 });
 

@@ -146,7 +146,7 @@ ui.test("the pick is drawn: card backs while it thinks, the reel lands on the fi
 
   // away: nothing of the game is left behind — no stage, no sky, nothing still moving
   await goto("#/movies");
-  await page.waitForTimeout(400);
+  await page.waitForFunction(() => !document.querySelector(".pg-draw, .play-burst, .play-room, .pg-room"));
   assert.deepEqual(await leftovers(page), { nodes: 0, anims: [] });
 
   // and back: the pick that was showing, as it was left — no spin, no reward

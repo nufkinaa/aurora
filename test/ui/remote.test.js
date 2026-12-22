@@ -223,8 +223,7 @@ ui.test("phone: an episode plays on the TV from the show's page, Next episode mo
     await until("the phone says so", async () => /^S1 E2/.test(await page.locator(".rm-playing .rm-subtitle").innerText()));
     await shot(page, "phone-glass-episode");
     await page.setViewportSize(PHONE_LANDSCAPE);
-    await page.waitForTimeout(300);
-    assert.equal(await page.locator(".rm-touch").isVisible(), true, "landscape: the pad beside the transport");
+    await page.locator(".rm-touch").waitFor(); // landscape: the pad beside the transport
     assert.equal(await page.locator(".rm-play").isVisible(), true);
     const m = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, iw: innerWidth }));
     assert.ok(m.sw <= m.iw + 1);

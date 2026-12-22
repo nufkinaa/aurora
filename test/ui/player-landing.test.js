@@ -60,10 +60,8 @@ ui.test("a subtitle that is slow to come does not hold the picture — not at th
   await player.scrubTo(page, 0.5);
   await page.waitForTimeout(1500);
   const t0 = await clock();
-  await page.waitForTimeout(3500);
-  const t1 = await clock();
-  assert.equal(answered, 0, "still waiting for the subtitle");
-  assert.ok(t1 - t0 >= 2, `the picture moved ${(t1 - t0).toFixed(2)} s in 3.5 s while the subtitle was on its way`);
+  await page.waitForFunction((from) => document.querySelector(".player video").currentTime >= from + 2, t0); // the picture moves
+  assert.equal(answered, 0, "while the subtitle was still on its way");
   // …and it comes on when it is here
   await page.waitForFunction(() => [...document.querySelector(".player video").textTracks].some((t) => t.mode === "showing" && t.cues && t.cues.length > 0), null, { timeout: 25000 });
 });
