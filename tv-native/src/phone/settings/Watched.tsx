@@ -135,7 +135,7 @@ export default function Watched({profileId, kid, head, onScroll}: Props) {
           {list.length && kid === null ? (
             <View style={s.top}>
               <Text style={[type.small, s.words]}>Only you see this.</Text>
-              <Btn quiet small danger label="Clear everything" uiId="settings.history.clear" onPress={clear} style={s.end} />
+              <Btn quiet small label="Clear everything" uiId="settings.history.clear" onPress={clear} style={s.end} />
             </View>
           ) : null}
         </>

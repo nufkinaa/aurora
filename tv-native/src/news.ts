@@ -6,7 +6,7 @@ import type {NavSection} from './navSection';
 export type NewsPlace = NavSection | 'Watched' | 'Wrapped' | 'GroupPick' | 'Downloads';
 type Thing = {title: string; what: string; to?: NewsPlace; /** said on one of the two only */ on?: 'tv' | 'phone'};
 
-export const NOW: (Thing & {icon: 'home' | 'sparkle' | 'clock'})[] = [
+const NOW: (Thing & {icon?: 'home' | 'sparkle' | 'clock'})[] = [
   {
     icon: 'home',
     title: 'A whole new Aurora',
@@ -14,6 +14,13 @@ export const NOW: (Thing & {icon: 'home' | 'sparkle' | 'clock'})[] = [
     to: 'home',
   },
   {
+    on: 'phone',
+    title: 'Fill up for a trip',
+    what: "Away for 2 hours, 5 hours or a week? Aurora puts that much of what you're watching on this phone, and it plays with no internet.",
+    to: 'Downloads',
+  },
+  {
+    on: 'tv',
     icon: 'sparkle',
     title: 'Help me choose',
     what: 'Three that fit you, each with a line why. None of them? Three others. Or choose together with whoever is on the sofa.',
@@ -42,6 +49,8 @@ const EARLIER: Thing[] = [
   {on: 'phone', title: 'Search in Hebrew', what: 'Type a title the way you say it, and Aurora finds it.', to: 'search'},
   {title: 'Say what is wrong with a copy', what: 'Wrong language or a bad picture: Aurora looks for a better one.'},
 ];
-export const earlierFor = (on: 'tv' | 'phone') => EARLIER.filter(t => !t.on || t.on === on);
-/** A child is not sent to choose with others. */
-export const canTry = (t: {to?: NewsPlace}, kid: boolean) => !!t.to && !(kid && t.to === 'GroupPick');
+const here = (on: 'tv' | 'phone') => (t: Thing) => !t.on || t.on === on;
+export const nowFor = (on: 'tv' | 'phone') => NOW.filter(here(on));
+export const earlierFor = (on: 'tv' | 'phone') => EARLIER.filter(here(on));
+/** A child is not sent to choose with others, and saves nothing. */
+export const canTry = (t: {to?: NewsPlace}, kid: boolean) => !!t.to && !(kid && (t.to === 'GroupPick' || t.to === 'Downloads'));

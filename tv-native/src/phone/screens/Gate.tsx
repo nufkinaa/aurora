@@ -42,7 +42,7 @@ function Person({p, size: face, width, big, busy, onPress}: PersonProps) {
         <Face who={p} size={face} />
       </View>
       <View style={s.names}>
-        <Text style={big ? [s.bigName, short && s.bigNameShort] : s.name} numberOfLines={2} maxFontSizeMultiplier={big ? undefined : FIXED}>
+        <Text style={big ? [s.bigName, short && s.bigNameShort] : s.name} numberOfLines={2} textBreakStrategy="simple" maxFontSizeMultiplier={big ? undefined : FIXED}>
           {broken(p.name)}
         </Text>
         {p.kids ? <Text style={s.child}>Children</Text> : null}
@@ -245,7 +245,8 @@ const s = StyleSheet.create({
   person: {alignItems: 'center', gap: 9, minWidth: size.tap},
   locked: {opacity: DISABLED},
   busy: {opacity: 0.5},
-  names: {alignSelf: 'stretch', alignItems: 'center'},
+  // (a name may use the room between two faces)
+  names: {alignSelf: 'stretch', alignItems: 'center', marginHorizontal: -4},
   name: {color: colors.textDim, fontSize: 14.4, lineHeight: 18, fontWeight: '600', textAlign: 'center'},
   bigName: {color: colors.text, fontSize: 26, lineHeight: 33, fontWeight: '700', letterSpacing: -0.7, textAlign: 'center', marginTop: 3},
   bigNameShort: {fontSize: 19.2, lineHeight: 25, marginTop: 0},

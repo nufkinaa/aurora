@@ -1,7 +1,7 @@
 // The phone's Settings: what it makes of the server's answers, and the choices it shares with the TV.
 import {OfflineQuality, sizeChosen, SIZES} from '../../src/phone/offline/rules';
 import {groupDevices, photoAnswer, SessionRow} from '../../src/phone/settings/rules';
-import {canTry, earlierFor, NOW} from '../../src/news';
+import {canTry, earlierFor, nowFor} from '../../src/news';
 
 const at = (h: number) => 1_800_000_000_000 + h * 3600_000;
 const web = (key: string, browser: string, os: string, h: number, current = false): SessionRow => ({key, kind: 'web', current, lastSeenAt: at(h), device: {browser, os, device: 'Other'}});
@@ -38,8 +38,8 @@ test('every size a download was ever kept at has its line, and a phone that asks
 });
 
 test("What's new: three things, the older ones each in this app's words, none that sends a child to choose with others", () => {
-  expect(NOW).toHaveLength(3);
   for (const on of ['tv', 'phone'] as const) {
+    expect(nowFor(on)).toHaveLength(3);
     const titles = earlierFor(on).map(t => t.title);
     expect(new Set(titles).size).toBe(titles.length);
   }

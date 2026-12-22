@@ -11,7 +11,7 @@ import PageHead from '../components/Page';
 import {useApp} from '../AppContext';
 import {goSection, markNewSeen, useMe} from '../navSection';
 import {RootStackParamList} from '../navigation';
-import {canTry as mayTry, earlierFor, NewsPlace, NOW} from '../news';
+import {canTry as mayTry, earlierFor, NewsPlace, nowFor} from '../news';
 import theme, {useTvMetrics} from '../theme';
 import {APP_VERSION} from '../update';
 import {useRouteShown} from '../useRouteShown';
@@ -19,6 +19,7 @@ import {useBack} from './door';
 
 const {colors, fontSize, spacing} = theme;
 
+const NOW = nowFor('tv');
 const EARLIER = earlierFor('tv');
 
 export default function WhatsNew({navigation}: NativeStackScreenProps<RootStackParamList, 'WhatsNew'>) {
@@ -58,7 +59,7 @@ export default function WhatsNew({navigation}: NativeStackScreenProps<RootStackP
           <TVFocusGuideView autoFocus style={styles.things}>
             {NOW.map((t, i) => (
               <View key={t.title} style={styles.thing}>
-                <Icon name={t.icon} size={28} color={colors.text} />
+                <Icon name={t.icon || 'sparkle'} size={28} color={colors.text} />
                 <Text style={styles.title}>{t.title}</Text>
                 <Text style={styles.what}>{t.what}</Text>
                 <View style={styles.try}>

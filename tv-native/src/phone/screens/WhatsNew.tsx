@@ -4,9 +4,9 @@ import React, {useEffect, useState} from 'react';
 import {ScrollView, StyleSheet, Text, View} from 'react-native';
 import {useApp} from '../../AppContext';
 import {markNewSeen, useMe} from '../../navSection';
-import {canTry, earlierFor, NewsPlace, NOW} from '../../news';
+import {canTry, earlierFor, NewsPlace, nowFor} from '../../news';
 import {APP_VERSION} from '../../update';
-import {goHome, pushPhone} from '../nav';
+import {goTab, pushPhone} from '../nav';
 import Btn from '../ui/Btn';
 import {useDockSpace} from '../ui/Dock';
 import Head from '../ui/Head';
@@ -14,6 +14,7 @@ import Line from '../ui/Line';
 import Top, {useTop} from '../ui/Top';
 import {colors, space, type} from '../theme';
 
+const NOW = nowFor('phone');
 const EARLIER = earlierFor('phone');
 const AT: Partial<Record<NewsPlace, [name: string, params?: object]>> = {
   ai: ['Pick'],
@@ -27,12 +28,14 @@ const AT: Partial<Record<NewsPlace, [name: string, params?: object]>> = {
 const go = (to: NewsPlace) => {
   const at = AT[to];
   if (at) pushPhone(...at);
-  else goHome();
+  else goTab(to === 'Downloads' ? 'downloads' : 'home');
 };
 
 export default function WhatsNew() {
   const {profileId} = useApp();
   const kid = !!useMe(profileId)?.kids;
+  // (nobody is sent Home by the first thing it tells: that is where they came from)
+  const tries = NOW.filter(t => t.to !== 'home' && canTry(t, kid));
   const [older, setOlder] = useState(false);
   const top = useTop();
   useEffect(() => markNewSeen(APP_VERSION), []);
@@ -46,7 +49,7 @@ export default function WhatsNew() {
               {t.title}
             </Text>
             <Text style={[type.body, s.what]}>{t.what}</Text>
-            {canTry(t, kid) ? <Btn uiId="whatsnew.go" primary={i === 0} label="Try it" says={`Try it: ${t.title}`} onPress={() => go(t.to!)} style={s.try} /> : null}
+            {tries.includes(t) ? <Btn uiId="whatsnew.go" primary={t === tries[0]} label="Try it" says={`Try it: ${t.title}`} onPress={() => go(t.to!)} style={s.try} /> : null}
           </View>
         ))}
         {older ? (

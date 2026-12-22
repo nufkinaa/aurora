@@ -53,6 +53,9 @@ type Props = {
 };
 
 const PAD = 20;
+// a field that is typed in stands this far over the keyboard: its word under it and the button's top
+const OVER_KEYS = 64;
+type Placed = {getBoundingClientRect?: () => {top: number; bottom: number}} | null;
 const WIDEST = 560;
 
 export default function Sheet({visible = true, onClose, title, sub, children, scroll = true, footer, pad = PAD}: Props) {
@@ -102,6 +105,21 @@ export default function Sheet({visible = true, onClose, title, sub, children, sc
     };
   }, [up]);
 
+  // Android moves what is typed in into the sheet's view, and part of that is under the keyboard
+  const body = useRef<ScrollView>(null);
+  const at = useRef(0);
+  const reveal = useCallback(() => {
+    const field = (TextInput.State.currentlyFocusedInput() as unknown as Placed)?.getBoundingClientRect?.();
+    const view = (body.current?.getNativeScrollRef() as unknown as Placed)?.getBoundingClientRect?.();
+    if (!keys || !field || !view) return;
+    const hidden = field.bottom + OVER_KEYS - (view.bottom - keys - insets.bottom);
+    if (hidden > 0) body.current?.scrollTo({y: at.current + Math.min(hidden, field.top - view.top)});
+  }, [keys, insets.bottom]);
+  useEffect(() => {
+    const t = setTimeout(reveal, 80);
+    return () => clearTimeout(t);
+  }, [reveal]);
+
   if (!up) return null;
   const foot = keys ? keys + insets.bottom + 10 : insets.bottom + 14;
   const inside = {paddingHorizontal: pad, paddingBottom: now.footer ? 8 : foot};
@@ -125,7 +143,17 @@ export default function Sheet({visible = true, onClose, title, sub, children, sc
               <View style={s.noHead} />
             )}
             {scroll ? (
-              <ScrollView style={s.body} contentContainerStyle={inside} nestedScrollEnabled keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} overScrollMode="never">
+              <ScrollView
+                ref={body}
+                onScroll={e => void (at.current = e.nativeEvent.contentOffset.y)}
+                scrollEventThrottle={16}
+                onFocus={() => void setTimeout(reveal, 80)}
+                style={s.body}
+                contentContainerStyle={inside}
+                nestedScrollEnabled
+                keyboardShouldPersistTaps="handled"
+                showsVerticalScrollIndicator={false}
+                overScrollMode="never">
                 {now.children}
               </ScrollView>
             ) : (

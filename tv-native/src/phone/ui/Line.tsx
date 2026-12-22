@@ -46,14 +46,14 @@ export default function Line({label, sub, icon, lead, value, on, go, right, onPr
       accessibilityState={isSwitch ? {checked: on, disabled: !!disabled} : {disabled: !!disabled}}
       accessibilityLabel={says || [label, value, sub].filter(Boolean).join(', ')}
       style={[s.line, last && s.last, disabled && s.off, style]}>
-      {lead}
+      {lead ? <View style={s.lead}>{lead}</View> : null}
       {icon ? <Icon name={icon} size={24} color={danger ? colors.bad : colors.textDim} /> : null}
       <View style={s.words}>
         <Text style={[type.name, danger && s.danger]}>{label}</Text>
         {sub ? <Text style={type.small}>{sub}</Text> : null}
       </View>
       {value ? (
-        <Text style={[type.body, s.value]} numberOfLines={2}>
+        <Text style={[type.body, s.value, !sub && s.wide]} numberOfLines={2}>
           {value}
         </Text>
       ) : null}
@@ -98,7 +98,10 @@ const s = StyleSheet.create({
   last: {borderBottomWidth: 0},
   words: {flex: 1, minWidth: 0},
   value: {flexShrink: 1, maxWidth: '45%', textAlign: 'right'},
+  wide: {maxWidth: '62%'},
   go: {marginLeft: -8, marginRight: -4},
+  // (a face is wider than an icon: the words beside both start at one place)
+  lead: {width: 24, alignItems: 'center'},
   danger: {color: colors.bad},
   off: {opacity: DISABLED},
   menuLine: {minHeight: size.menuLine, paddingVertical: 6, paddingHorizontal: 13, flexDirection: 'row', alignItems: 'center', gap: 13, borderRadius: radius.picture, overflow: 'hidden'},
