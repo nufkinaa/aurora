@@ -46,6 +46,8 @@ object HeadStart : RNVExoplayerPlugin {
   /** The player gives a request up right after it has read the head: no new one is opened within this. */
   private const val PAUSE_MS = 400L
   private const val LOOK_MS = 250L
+  /** Read in one go, this much is the film; a head or an index is less. */
+  private const val FILM = 256 * 1024L
   private val main = Handler(Looper.getMainLooper())
 
   private class Held(val url: String, val size: Long, val rate: Long) {
@@ -54,6 +56,7 @@ object HeadStart : RNVExoplayerPlugin {
     @Volatile var skipped: LongRange = LongRange.EMPTY
     val calls = mutableListOf<Call>()
     val since = SystemClock.elapsedRealtime()
+    @Volatile var asked = since
     val line = Line()
     // what the player did with it
     @Volatile var openedAt = 0L
@@ -65,6 +68,11 @@ object HeadStart : RNVExoplayerPlugin {
     @Synchronized fun came() = stretches.sumOf { it.came }
     @Synchronized fun running() = stretches.any { !it.ended }
     @Synchronized fun at(pos: Long) = stretches.firstOrNull { it.holds(pos) }
+    @Synchronized fun run(pos: Long) = Stretch.run(pos, stretches)
+    /** What none of `parts` asks for any more goes (the place was a guess, and another one). */
+    @Synchronized fun only(parts: List<LongArray>) = stretches.removeAll { s ->
+      parts.none { it[0] < s.to && s.from < it[1] }.also { if (it) s.letGo() }
+    }
     @Synchronized fun letGo() {
       for (s in stretches) s.letGo()
       for (c in calls) try { c.cancel() } catch (_: Throwable) {}
@@ -111,7 +119,7 @@ object HeadStart : RNVExoplayerPlugin {
   }
 
   /** The last start, for the start-up line: when each thing was there (wall clock), and what came from here. */
-  class Times {
+  class Times(val url: String = "") {
     @Volatile var byte = 0L
     @Volatile var tracks = 0L
     @Volatile var sound = 0L
@@ -163,7 +171,10 @@ object HeadStart : RNVExoplayerPlugin {
       held = h
     }
     h.skipped = skipped
+    h.asked = SystemClock.elapsedRealtime()
+    h.only(parts)
     askDecoders()
+    main.postDelayed({ if (held === h && h.openedAt == 0L && SystemClock.elapsedRealtime() - h.asked >= KEEP_MS) release(h, "nobody came") }, KEEP_MS)
     for (p in parts) for (m in Stretch.missing(p[0], minOf(p[1], size), synchronized(h) { h.stretches.toList() })) {
       val s = Stretch(m[0], m[1])
       synchronized(h) { h.stretches.add(s) }
@@ -212,56 +223,96 @@ object HeadStart : RNVExoplayerPlugin {
     } finally {
       s.end()
       if (!h.running()) h.line.rest()
-      if (!h.running()) main.postDelayed({ if (held === h && h.openedAt == 0L) release(h, "nobody came") }, KEEP_MS)
     }
   }
 
   // ---- react-native-video's plugin calls --------------------------------------------------------------
 
   override fun overrideMediaDataSourceFactory(source: Source, mediaDataSourceFactory: DataSource.Factory): DataSource.Factory? {
-    times = Times()
+    val url = source.uri.toString()
+    times = Times(url)
     val h = held ?: return null
-    if (h.openedAt > 0 || source.uri?.toString() != h.url) {
+    if (h.openedAt > 0 || url != h.url) {
       if (h.openedAt > 0) release(h, "another way")
       return null
     }
-    return DataSource.Factory { Ahead(h, mediaDataSourceFactory.createDataSource()) }
+    return DataSource.Factory { Ahead(h, mediaDataSourceFactory) }
   }
+
+  /** What this player plays (a trailer has its own). */
+  private fun urlOf(player: Player) = player.currentMediaItem?.localConfiguration?.uri?.toString()
 
   override fun onInstanceCreated(id: String, player: ExoPlayer) {
     player.addAnalyticsListener(object : AnalyticsListener {
-      override fun onTracksChanged(t: EventTime, tracks: Tracks) { if (!tracks.isEmpty && times.tracks == 0L) times.tracks = wall(t.realtimeMs) }
-      override fun onAudioTrackInitialized(t: EventTime, config: AudioSink.AudioTrackConfig) { if (times.sound == 0L) times.sound = wall(t.realtimeMs) }
-      override fun onRenderedFirstFrame(t: EventTime, output: Any, renderTimeMs: Long) { if (times.picture == 0L) times.picture = wall(t.realtimeMs) }
-      override fun onPlaybackStateChanged(t: EventTime, state: Int) { if (state == Player.STATE_READY) onPlays() }
+      private fun start() = times.takeIf { it.url == urlOf(player) }
+      override fun onTracksChanged(t: EventTime, tracks: Tracks) { start()?.let { if (!tracks.isEmpty && it.tracks == 0L) it.tracks = wall(t.realtimeMs) } }
+      override fun onAudioTrackInitialized(t: EventTime, config: AudioSink.AudioTrackConfig) { start()?.let { if (it.sound == 0L) it.sound = wall(t.realtimeMs) } }
+      override fun onRenderedFirstFrame(t: EventTime, output: Any, renderTimeMs: Long) { start()?.let { if (it.picture == 0L) it.picture = wall(t.realtimeMs) } }
+      override fun onPlaybackStateChanged(t: EventTime, state: Int) { if (state == Player.STATE_READY) start()?.let { onPlays(it) } }
     })
   }
 
   override fun onInstanceRemoved(id: String, player: ExoPlayer) {
-    held?.let { if (it.openedAt > 0) release(it, "left") }
+    held?.let { if (it.openedAt > 0 && it.url == urlOf(player)) release(it, "left") }
   }
 
   private fun wall(realtimeMs: Long) = System.currentTimeMillis() - (SystemClock.elapsedRealtime() - realtimeMs)
 
-  private fun onPlays() {
-    val t = times
+  private fun onPlays(t: Times) {
     val first = DataSourceUtil.auroraFirstTransferMs
     if (t.byte == 0L && first > 1) t.byte = wall(first)
     val h = held ?: return
-    if (h.plays || h.openedAt == 0L) return
+    if (h.plays || h.openedAt == 0L || h.url != t.url) return
     h.playing()
     Log.i(TAG, "plays: ${h.served / 1024} KB of it were here, asked for ${h.openedAt - h.since} ms before the player")
     if (h.reading == null) release(h, "read")
   }
 
+  /** The player's own connection for what follows the held bytes, opened before they run out. */
+  private class Next(private val own: DataSource, private val spec: DataSpec) {
+    private var open: Boolean? = null // null: being opened
+    private var unwanted = false
+    private val worker = thread(name = "aurora-ahead") {
+      val ok = try { own.open(spec); true } catch (_: Throwable) { false }
+      synchronized(this) {
+        open = ok
+        (this as Object).notifyAll()
+        if (unwanted || !ok) try { own.close() } catch (_: Throwable) {}
+      }
+    }
+
+    /** Waits for it; null: it could not be opened, or begins elsewhere (a request broke off). */
+    @Synchronized
+    fun take(at: Long): DataSource? {
+      if (at != spec.position) {
+        drop()
+        return null
+      }
+      while (open == null) (this as Object).wait()
+      return if (open == true) own else null
+    }
+
+    @Synchronized
+    fun drop() {
+      unwanted = true
+      if (open == true) try { own.close() } catch (_: Throwable) {} else worker.interrupt()
+    }
+  }
+
   /** The player's way to the film: out of memory where it is here, over its own connection where it is not. */
-  private class Ahead(private val h: Held, private val own: DataSource) : DataSource {
+  private class Ahead(private val h: Held, private val factory: DataSource.Factory) : DataSource {
+    private val listeners = mutableListOf<TransferListener>()
+    private var own = factory.createDataSource()
+    private var next: Next? = null
     private var spec = DataSpec(Uri.EMPTY)
     private var pos = 0L
     private var end = 0L
     private var here = false
 
-    override fun addTransferListener(l: TransferListener) = own.addTransferListener(l)
+    override fun addTransferListener(l: TransferListener) {
+      listeners.add(l)
+      own.addTransferListener(l)
+    }
     override fun getUri(): Uri? = if (here) spec.uri else own.uri
     override fun getResponseHeaders(): Map<String, List<String>> =
         if (here) h.type?.let { mapOf("Content-Type" to listOf(it)) } ?: emptyMap() else own.responseHeaders
@@ -294,10 +345,13 @@ object HeadStart : RNVExoplayerPlugin {
             if (times.byte == 0L) times.byte = System.currentTimeMillis()
             h.tellLine()
           }
+          goOn()
           return n
         }
         if (!h.plays && pos in h.skipped) unlessStopped { Thread.sleep(PAUSE_MS) }
-        own.open(spec.subrange(pos - spec.position))
+        val open = unlessStopped { next?.take(pos) }
+        next = null
+        if (open != null) own = open else own.open(spec.subrange(pos - spec.position))
         leave()
       }
       val n = own.read(buffer, offset, length)
@@ -308,7 +362,19 @@ object HeadStart : RNVExoplayerPlugin {
       return n
     }
 
+    /** It reads the film, and nearly all of what was asked for has come: what follows is asked for now. */
+    private fun goOn() {
+      if (next != null || pos - spec.position < FILM) return
+      val (to, coming) = h.run(pos) ?: return
+      if (to >= end || coming > maxOf(FILM, h.line.quarter())) return
+      val more = factory.createDataSource()
+      for (l in listeners) more.addTransferListener(l)
+      next = Next(more, spec.subrange(to - spec.position))
+    }
+
     override fun close() {
+      next?.drop()
+      next = null
       own.close()
       if (here) leave()
     }

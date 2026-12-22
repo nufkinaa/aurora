@@ -46,6 +46,10 @@ class Line {
     else all.fast(filmBytesPerSec, percent, LOOK_MS, silent)
   }
 
+  /** What it brings in a quarter of a second, as far as is known. */
+  @Synchronized
+  fun quarter(): Long = (if (steady.ms >= STEADY_MS) steady else all).let { if (it.ms > 0) it.bytes * 250 / it.ms else 0 }
+
   private companion object {
     const val EASE_MS = 250L
     const val STEADY_MS = 400L

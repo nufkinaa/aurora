@@ -104,6 +104,23 @@ class Stretch(val from: Long, val to: Long) {
   companion object {
     const val PIECE = 64 * 1024
 
+    /**
+     * The end of what follows `pos` without a gap, and how much of that is still on its way; null when
+     * the byte at `pos` will not come from here.
+     */
+    fun run(pos: Long, held: List<Stretch>): LongArray? {
+      var end = pos
+      var coming = 0L
+      while (true) {
+        val s = held.firstOrNull { it.holds(end) } ?: break
+        val came = s.from + s.came
+        if (s.ended && came < s.to) return longArrayOf(came, coming) // (its request broke off)
+        coming += s.to - maxOf(end, came)
+        end = s.to
+      }
+      return if (end > pos) longArrayOf(end, coming) else null
+    }
+
     /** What of [from, to) none of `held` holds or is bringing. */
     fun missing(from: Long, to: Long, held: List<Stretch>): List<LongArray> {
       var left = if (to > from) listOf(longArrayOf(from, to)) else emptyList()

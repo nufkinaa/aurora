@@ -6,6 +6,7 @@ import kotlin.concurrent.thread
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -118,5 +119,20 @@ class StretchTest {
     assertEquals(listOf(0L to 10L, 20L to 30L, 50L to 100L), ask(0, 100, 10L to 20L, 30L to 50L))
     assertEquals(listOf(0L to 100L), ask(0, 100, 100L to 200L))
     assertEquals(emptyList<Pair<Long, Long>>(), ask(5, 5))
+  }
+
+  @Test fun whatFollowsAPlaceWithoutAGap() {
+    val a = Stretch(0, 100)
+    val b = Stretch(100, 300)
+    val far = Stretch(500, 600)
+    a.put(ByteArray(100), 100)
+    b.put(ByteArray(50), 50)
+    val all = listOf(far, b, a)
+    assertArrayEquals("150 of it are still on their way", longArrayOf(300, 150), Stretch.run(10, all))
+    assertArrayEquals("read ahead of what has come", longArrayOf(300, 100), Stretch.run(200, all))
+    b.end()
+    assertArrayEquals("the request broke off", longArrayOf(150, 0), Stretch.run(10, all))
+    assertNull(Stretch.run(200, all))
+    assertNull(Stretch.run(400, all))
   }
 }
