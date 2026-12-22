@@ -285,7 +285,7 @@ test('closed to this profile: no Play, no way in, only the way home', async () =
   expect(nav.popToTop).toHaveBeenCalled();
 });
 
-test('no answer at all: the page knows it was cut off, and asked again it has everything', async () => {
+test('no answer at all: the page knows it was cut off, and asked again it has everything, also how far one was', async () => {
   const card = {id: 'f1', type: 'movie', title: 'The Film', imdbId: 'tt1'} as never;
   let page: ReturnType<typeof useTitle>;
   const Probe = () => ((page = useTitle(card, 'p1', true, () => {})), null);
@@ -293,15 +293,16 @@ test('no answer at all: the page knows it was cut off, and asked again it has ev
     throw new TypeError('Network request failed');
   };
   server.item = lost;
-  Object.assign(api, {discoverMeta: async () => lost()});
+  Object.assign(api, {discoverMeta: async () => lost(), state: async () => lost()});
   await act(async () => {
     tree = TestRenderer.create(<Probe />);
   });
   await flush();
   expect([page!.cut, page!.ready]).toEqual([true, false]);
   server.item = () => ({id: 'f1', type: 'movie', title: 'The Film', imdbId: 'tt1', duration: 6000});
-  Object.assign(api, {discoverMeta: async () => server.meta});
+  server.state = {progress: {f1: {position: 600, duration: 6000, finished: false}}};
+  Object.assign(api, {discoverMeta: async () => server.meta, state: async () => server.state});
   await act(async () => page!.retry());
   await flush();
-  expect([page!.cut, page!.gone, page!.ready, page!.t.story]).toEqual([false, null, true, 'A story.']);
+  expect([page!.cut, page!.gone, page!.ready, page!.t.story, page!.state]).toEqual([false, null, true, 'A story.', server.state]);
 });

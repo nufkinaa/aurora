@@ -61,20 +61,15 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
   const away = useNoConnection();
   const saved = useOffline();
   const seen = useRef(false);
-  if (ready && !away && !cut && !gone) seen.current = true;
+  if (ready && !cut && !gone) seen.current = true;
   const rested = useRef(false); // (it goes on resting while it asks again)
   const rests = !t.lib && !seen.current && (away || cut || (rested.current && !ready && !gone));
   rested.current = rests;
-  const wasAway = useRef(away);
   useEffect(() => {
-    if (wasAway.current && !away && !seen.current) retry();
-    wasAway.current = away;
-  }, [away, retry]);
-  useEffect(() => {
-    if (!cut || away || !live) return;
+    if (!cut || !live) return;
     const again = setTimeout(retry, AGAIN_MS);
     return () => clearTimeout(again);
-  }, [cut, away, live, retry]);
+  }, [cut, live, retry]);
 
   // ---- the episodes ------------------------------------------------------------------------------------------------
   const [open, setOpen] = useState<number | null>(null); // the season whose fold is open
@@ -137,19 +132,20 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
   // ---- the words over the picture --------------------------------------------------------------------------------------
   const left = place.resume ? place.minutes * 60 : 0;
   const seasons = t.seasons.filter(x => x.number > 0).length;
-  const ends = !t.isShow && !place.done && !line && !waiting ? left || t.length : 0;
-  const long = t.isShow ? (seasons ? `${seasons} season${seasons === 1 ? '' : 's'}` : null) : left ? `${lengthWords(left)} left` : t.length ? lengthWords(t.length) : null;
+  const inLine = !!left && (!t.isShow || (beside && large)); // (lying down with large letters there is no height for a line of its own)
+  const ends = place.done || line || waiting ? 0 : inLine ? left : t.isShow ? 0 : t.length;
+  const long = inLine ? `${lengthWords(left)} left` : t.isShow ? (seasons ? `${seasons} season${seasons === 1 ? '' : 's'}` : null) : t.length ? lengthWords(t.length) : null;
   const room = beside ? 5 : large ? 3 : 4; // (as many as fit in one line)
   const facts: (Fact | null)[] = [
     t.score ? {score: Number(t.score).toFixed(1)} : null,
-    t.year && !(large && ends) ? String(t.year) : null,
+    t.year && !(large && ends && !beside) ? String(t.year) : null,
     long,
     ends ? {ends} : null,
     ...(ends ? [] : t.genres.slice(0, 2)),
   ];
   const small = waiting
     ? waiting.ep && [epCode(waiting.ep), waiting.ep.name].filter(Boolean).join(' · ')
-    : t.lib?.unavailable?.message || line || (left && t.isShow ? `${lengthWords(left)} left, ${endsWords(left)}` : null);
+    : t.lib?.unavailable?.message || line || (left && !inLine ? `${lengthWords(left)} left, ${endsWords(left)}` : null);
   const beginning = !waiting && !place.begun && ready && t.trailers.length > 0;
 
   return (

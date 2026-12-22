@@ -151,13 +151,16 @@ export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnd
           setState(s);
           setStateKnown(true);
         },
-        () => setStateKnown(true),
+        (e: Refused) => {
+          if (!e?.status) setCut(true);
+          setStateKnown(true);
+        },
       ),
     [profileId],
   );
   useEffect(() => {
     if (live) readState();
-  }, [live, readState]);
+  }, [live, readState, tries]);
 
   // ---- what is on its way --------------------------------------------------------------------------------------
   const [jobs, setJobs] = useState<MyDownload[]>([]);
