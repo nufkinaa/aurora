@@ -3,7 +3,7 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {ScrollView, StyleSheet, Text, View, useWindowDimensions} from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
-import {Clock, Said, Seats} from './Room';
+import {Clock, FIRST, Said, Seats} from './Room';
 import {getBaseUrl, HeroItem} from '../../api';
 import {cardMeta, currentPick, forLine, GroupCard, GroupSession, GroupSettings, hasNextPick, joinedLine, joinUrl, playLabel, seenLine, toggleVibe} from '../../groupPick';
 import {groupApi} from '../../groupPickApi';
@@ -85,7 +85,7 @@ export function Lobby({g, s, guest, colours, onCode, onMore}: {g: Group; s: Grou
   const {busy, run, options} = g;
   const dock = useDockSpace();
   const top = useBarBottom();
-  const {width, height} = useWindowDimensions();
+  const {width, height, fontScale} = useWindowDimensions();
   const beside = width > height && !guest;
   const title = (
     <Text style={[type.page, st.centre]} accessibilityRole="header">
@@ -128,7 +128,7 @@ export function Lobby({g, s, guest, colours, onCode, onMore}: {g: Group; s: Grou
           </Text>
           {s?.added.length ? <Text style={[type.body, st.centre]}>{`Added: ${s.added.map(a => a.title).join(', ')}`}</Text> : null}
           <View style={st.acts}>
-            {guest ? null : <Btn primary wide label="Start" uiId="group.deal" disabled={!s?.voters} busy={busy === 'start'} onPress={() => run('start', groupApi.start)} />}
+            {guest ? null : <Btn primary wide label="Start" uiId="group.deal" disabled={!s?.voters} busy={busy === 'start'} onPress={() => run('start', groupApi.start)} style={options?.ai && fontScale > 1.1 && FIRST} />}
             {!guest && options?.ai && s?.voters ? <Btn wide label="Let Aurora choose" uiId="group.ai" busy={busy === 'ai'} onPress={() => run('ai', groupApi.ai)} /> : null}
             <Btn icon="more" says="More" uiId="group.more" disabled={!s} onPress={onMore} />
           </View>
@@ -174,7 +174,7 @@ export function Result({g, s, onMore}: {g: Group; s: GroupSession; onMore: (line
         story={c.line}
         after={note ? <Text style={[type.body, st.note]}>{note}</Text> : null}>
         <View style={st.pickActs}>
-          <Btn primary wide icon="play" label={label} uiId="group.play" busy={g.busy === 'play'} onPress={armed(() => g.play(pick.key))} style={label.length > 6 && st.whole} />
+          <Btn primary wide icon="play" label={label} uiId="group.play" busy={g.busy === 'play'} onPress={armed(() => g.play(pick.key))} style={label.length > 6 && FIRST} />
           {next ? (
             <Btn wide label="Something else" uiId="group.next" busy={g.busy === 'next'} onPress={() => g.run('next', code => groupApi.pick(code, r.index + 1))} />
           ) : (
@@ -276,7 +276,7 @@ export function Found({g, s, onMore}: {g: Group; s: GroupSession; onMore: () => 
         under={s.ai?.note}
         foot={
           <>
-            <Btn primary wide label="Another mood" uiId="group.ai" busy={g.busy === 'ai'} onPress={mood} />
+            <Btn primary wide label="Another mood" uiId="group.ai" busy={g.busy === 'ai'} onPress={mood} style={FIRST} />
             <Btn wide label="Answer films instead" uiId="group.swipe" busy={g.busy === 'again'} onPress={() => g.run('again', groupApi.again)} />
           </>
         }
@@ -303,7 +303,7 @@ export function Found({g, s, onMore}: {g: Group; s: GroupSession; onMore: () => 
         ))}
       </View>
       <View style={[st.acts, st.foundActs]}>
-        <Btn wide label="Something else" uiId="group.ask" busy={g.busy === 'ask'} onPress={() => g.run('ask', groupApi.ask)} />
+        <Btn wide label="Something else" uiId="group.ask" busy={g.busy === 'ask'} onPress={() => g.run('ask', groupApi.ask)} style={FIRST} />
         <Btn wide label="Another mood" uiId="group.ai" busy={g.busy === 'ai'} onPress={mood} />
         <Btn icon="more" says="More" uiId="group.more" onPress={onMore} />
       </View>
@@ -331,11 +331,10 @@ const st = StyleSheet.create({
   people: {alignItems: 'center', justifyContent: 'center', minHeight: 118, marginTop: 10},
   peopleBeside: {minHeight: 96, marginTop: 0},
   who: {minHeight: 24, marginTop: 8},
-  acts: {flexDirection: 'row', gap: 10, marginTop: 16},
+  acts: {flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 16},
   theirs: {alignSelf: 'center', marginTop: 22},
 
   pickActs: {flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: 10},
-  whole: {flexBasis: '100%'},
   note: {marginTop: 12, textAlign: 'center'},
   also: {marginTop: 22},
 

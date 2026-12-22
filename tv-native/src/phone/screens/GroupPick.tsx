@@ -11,7 +11,7 @@ import {canNavigate} from '../../navLock';
 import {showToast} from '../../toast';
 import {useGroup} from '../../useGroup';
 import {Found, Lobby, Mood, Result} from '../group/Pages';
-import {Clock, Said, Seats, useColours} from '../group/Room';
+import {Clock, FIRST, Said, Seats, useColours} from '../group/Room';
 import {AddSheet, CodeSheet} from '../group/Sheets';
 import VoteDeck from '../group/VoteDeck';
 import type {PhoneStackParamList} from '../navigation';
@@ -79,7 +79,7 @@ export default function GroupPick({navigation, route}: NativeStackScreenProps<Ph
             under={clock}
             foot={
               <>
-                {host ? <Btn primary wide label="Show it now" uiId="group.finish" busy={g.busy === 'finish'} onPress={() => run('finish', groupApi.finish)} /> : null}
+                {host ? <Btn primary wide label="Show it now" uiId="group.finish" busy={g.busy === 'finish'} onPress={() => run('finish', groupApi.finish)} style={FIRST} /> : null}
                 {host ? <Btn wide label="One more minute" uiId="group.extend" busy={g.busy === 'extend'} onPress={() => run('extend', groupApi.extend)} /> : null}
                 {!host && g.canUndo ? <Btn label="Undo" uiId="group.undo" onPress={g.undo} /> : null}
                 {dots([host && g.canUndo && {label: 'Undo', icon: 'replay', uiId: 'group.undo', onPress: g.undo}, add])}
@@ -97,7 +97,7 @@ export default function GroupPick({navigation, route}: NativeStackScreenProps<Ph
             under="Nobody said yes to the same one."
             foot={
               <>
-                <Btn primary wide label="More films" uiId="group.again" busy={g.busy === 'again'} onPress={() => run('again', groupApi.again)} />
+                <Btn primary wide label="More films" uiId="group.again" busy={g.busy === 'again'} onPress={() => run('again', groupApi.again)} style={g.options?.ai && FIRST} />
                 {g.options?.ai ? <Btn wide label="Let Aurora choose" uiId="group.ai" busy={g.busy === 'ai'} onPress={letAurora} /> : null}
                 {dots([])}
               </>
@@ -113,7 +113,7 @@ export default function GroupPick({navigation, route}: NativeStackScreenProps<Ph
             under={clock}
             foot={
               <>
-                {host ? <Btn primary wide label="Don't wait" uiId="group.ask" busy={g.busy === 'ask'} onPress={() => run('ask', groupApi.ask)} /> : null}
+                {host ? <Btn primary wide label="Don't wait" uiId="group.ask" busy={g.busy === 'ask'} onPress={() => run('ask', groupApi.ask)} style={FIRST} /> : null}
                 <Btn wide label="Change my mood" uiId="group.vibe.change" onPress={() => setAgain(s.ai?.round ?? null)} />
                 {dots([films])}
               </>

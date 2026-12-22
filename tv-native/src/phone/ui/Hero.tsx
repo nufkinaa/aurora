@@ -114,7 +114,7 @@ export function Say({item, facts, small, big, ends, story}: Pick<Props, 'item' |
       <Name key={`${item.showId || item.id} ${imdbOf(item)}`} name={item.showTitle || item.title || ''} imdb={imdbOf(item)} left={beside} />
       {shown.length ? <Facts of={shown} left={beside} /> : null}
       {small ? (
-        <Text style={[type.name, s.small, beside && s.left]} numberOfLines={2}>
+        <Text style={[type.name, s.small, beside && s.left]} numberOfLines={2} textBreakStrategy="balanced">
           {small}
         </Text>
       ) : null}

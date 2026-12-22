@@ -102,6 +102,9 @@ export function Horizon({busy, share = 0}: {busy?: boolean; share?: number}) {
 }
 
 /** One thing said large, what it is about, the people, and what can be done. */
+/** The first of three buttons: a line of its own, so that the words of the others fit. */
+export const FIRST = {flexBasis: '100%'} as const;
+
 export function Said({title, under, busy, children, foot}: {title: string; under?: React.ReactNode; busy?: boolean; children?: React.ReactNode; foot?: React.ReactNode}) {
   const dock = useDockHeight();
   const top = useBarBottom();
@@ -140,5 +143,5 @@ const st = StyleSheet.create({
   centre: {textAlign: 'center'},
   title: {maxWidth: 340},
   under: {marginTop: 12, maxWidth: 360},
-  acts: {alignSelf: 'stretch', flexDirection: 'row', justifyContent: 'center', gap: 10, marginTop: 40},
+  acts: {alignSelf: 'center', width: '100%', maxWidth: 480, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 10, marginTop: 40},
 });

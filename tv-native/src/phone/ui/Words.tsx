@@ -37,7 +37,8 @@ const s = StyleSheet.create({
   scroller: {flexGrow: 0},
   row: {gap: 26, paddingHorizontal: space.page, alignItems: 'center'},
   tab: {minHeight: size.tap, justifyContent: 'center'},
-  word: {color: colors.textFaint, fontSize: 16.8, lineHeight: 24, fontWeight: '600'},
+  // (the hair at the end: a width that is rounded down would break the last word off)
+  word: {color: colors.textFaint, fontSize: 16.8, lineHeight: 24, fontWeight: '600', paddingEnd: 1},
   over: {color: colors.onPicture, textShadowColor: 'rgba(0,0,0,0.7)', textShadowRadius: 10},
   on: {color: colors.primary, fontWeight: '700'},
 });
