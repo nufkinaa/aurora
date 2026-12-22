@@ -69,9 +69,10 @@ export const readyToGo = ({ readyState = 0, ahead = 0, heavy = false, ended = fa
   (readyState >= 3 && ahead >= (heavy ? SYNC.readyAheadHeavy : SYNC.readyAhead)) ||
   (readyState >= 3 && waitedMs >= SYNC.readyWaitMs);
 
-// "Waiting for Dana…", "Waiting for Dana and Kim…", "Waiting for 3 people…"
-export const waitingWords = (names = []) => {
-  const n = names.filter(Boolean);
+// "Waiting for Dana…", "Waiting for you and Kim…", "Waiting for 3 people…". `me`: whose screen says it.
+export const waitingWords = (names = [], me = null) => {
+  const n = names.filter((x) => x && x !== me);
+  if (me && names.includes(me)) n.unshift("you");
   if (!n.length) return "";
   if (n.length === 1) return `Waiting for ${n[0]}…`;
   if (n.length === 2) return `Waiting for ${n[0]} and ${n[1]}…`;

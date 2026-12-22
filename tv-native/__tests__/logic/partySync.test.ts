@@ -20,5 +20,5 @@ test('where the film is, when it starts, what to do about a gap', () => {
 test('the clock, the waiting words', () => {
   for (const c of cases.clock) expect(clockFrom(c.t0, c.t1, c.now)).toEqual({rtt: c.rtt, offset: c.offset});
   expect(bestClock([{rtt: 90, offset: 1}, {rtt: 30, offset: 2}, null, {rtt: -1, offset: 9}])).toEqual({rtt: 30, offset: 2});
-  for (const c of cases.waitingWords) expect(waitingWords(c.names)).toBe(c.want);
+  for (const c of cases.waitingWords) expect(waitingWords(c.names, c.me)).toBe(c.want);
 });

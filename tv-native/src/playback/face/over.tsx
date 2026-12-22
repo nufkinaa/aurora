@@ -4,6 +4,7 @@ import React, {useEffect, useRef} from 'react';
 import {ActivityIndicator, Animated, StyleSheet, Text, TVFocusGuideView, View} from 'react-native';
 import Btn from '../../components/Btn';
 import Icon from '../../components/Icon';
+import {myPartyName} from '../../party';
 import {waitingWords} from '../../partySync';
 import theme, {EASE} from '../../theme';
 import {swarmNow} from '../parts/swarm';
@@ -11,7 +12,7 @@ import type {Session} from '../session';
 import {HIGH, LOW, useZone} from './place';
 import {Hearing, useHeard} from './Foot';
 
-const {colors, fontSize, motion, radius, spacing} = theme;
+const {colors, fontSize, motion, spacing} = theme;
 
 const Come = ({children, style}: {children: React.ReactNode; style: object}) => {
   const a = useRef(new Animated.Value(0)).current;
@@ -110,7 +111,7 @@ export const WaitingFor = ({p}: {p: Session}) =>
   p.s.waiting.length && p.s.party ? (
     <View style={styles.wait} pointerEvents="none">
       <Text style={styles.waitText} numberOfLines={1}>
-        {waitingWords(p.s.waiting)}
+        {waitingWords(p.s.waiting, myPartyName())}
       </Text>
     </View>
   ) : null;
@@ -144,8 +145,8 @@ const styles = StyleSheet.create({
   },
   middle: {position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', gap: spacing.md},
   flash: {width: 104, height: 104, borderRadius: 52, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center'},
-  wait: {position: 'absolute', top: '22%', alignSelf: 'center', paddingVertical: 10, paddingHorizontal: 22, borderRadius: radius.pill, backgroundColor: colors.surface},
-  waitText: {color: colors.white, fontSize: fontSize.body, fontWeight: '700'},
+  wait: {position: 'absolute', top: 112, left: spacing.pageX},
+  waitText: {color: colors.white, fontSize: 21, lineHeight: 28, fontWeight: '700', textShadowColor: 'rgba(0,0,0,0.8)', textShadowRadius: 8},
   react: {position: 'absolute', bottom: '22%', alignItems: 'center'},
   emoji: {fontSize: 54},
   by: {color: colors.white, fontSize: fontSize.small, fontWeight: '700'},

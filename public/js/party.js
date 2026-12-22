@@ -81,6 +81,8 @@ const ask = (msg) =>
     send(msg);
   });
 
+/** What the others call you: the name you went in with. */
+export const myPartyName = () => ((party.current && party.current.members.find((m) => m.id === party.me)) || {}).name || null;
 const roleOf = (p) => (p && p.host && p.you && p.host.id === p.you ? "host" : "guest");
 
 // `to`: the people asked in (ids); they, whoever is in and whoever has the link see it.

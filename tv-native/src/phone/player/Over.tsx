@@ -2,6 +2,7 @@
 // a face from the room, and the button that opens the lock.
 import React, {useEffect, useRef} from 'react';
 import {Animated, Easing, StyleSheet, Text, View} from 'react-native';
+import {myPartyName} from '../../party';
 import {waitingWords} from '../../partySync';
 import type {Session} from '../../playback/session';
 import {FIXED, type} from '../theme';
@@ -57,7 +58,7 @@ export const WaitingFor = ({p, place}: {p: Session; place: Place}) =>
   p.s.waiting.length && p.s.party ? (
     <View style={[s.wait, {top: place.top + KEY + 14, left: place.side, right: place.side}]} pointerEvents="none">
       <Text style={[type.name, ON_FILM]} numberOfLines={1} accessibilityLiveRegion="polite">
-        {waitingWords(p.s.waiting)}
+        {waitingWords(p.s.waiting, myPartyName())}
       </Text>
     </View>
   ) : null;

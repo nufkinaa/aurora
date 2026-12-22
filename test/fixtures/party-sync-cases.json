@@ -259,6 +259,28 @@
     {
       "names": [],
       "want": ""
+    },
+    {
+      "names": [
+        "Dana"
+      ],
+      "me": "Dana",
+      "want": "Waiting for you…"
+    },
+    {
+      "names": [
+        "Kim",
+        "Dana"
+      ],
+      "me": "Dana",
+      "want": "Waiting for you and Kim…"
+    },
+    {
+      "names": [
+        "Kim"
+      ],
+      "me": "Dana",
+      "want": "Waiting for Kim…"
     }
   ],
   "landTolerance": [

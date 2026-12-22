@@ -92,6 +92,8 @@ const ask = (msg: Record<string, unknown>) =>
     send(msg);
   });
 
+/** What the others call you: the name you went in with. */
+export const myPartyName = (): string | null => party.current?.members.find(m => m.id === party.me)?.name || null;
 const roleOf = (p: Party | null) => (p && p.host && p.you && p.host.id === p.you ? 'host' : 'guest');
 
 // `to`: the people asked in (ids). They, whoever is in and whoever has the code see it.

@@ -27,5 +27,5 @@ test("partySync: the clock, buffered-ahead, ready, the waiting words", async () 
   assert.deepEqual(s.bestClock([{ rtt: 90, offset: 1 }, { rtt: 30, offset: 2 }, null, { rtt: -1, offset: 9 }]), { rtt: 30, offset: 2 });
   for (const c of cases.aheadOf) near(s.aheadOf(c.ranges, c.t), c.want, `aheadOf ${JSON.stringify(c)}`);
   for (const c of cases.readyToGo) assert.equal(s.readyToGo(c.o), c.want, `readyToGo ${JSON.stringify(c)}`);
-  for (const c of cases.waitingWords) assert.equal(s.waitingWords(c.names), c.want);
+  for (const c of cases.waitingWords) assert.equal(s.waitingWords(c.names, c.me), c.want);
 });

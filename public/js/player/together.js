@@ -2,7 +2,7 @@
 // loading, and the panel with the invitation.
 import { el, icons, fmtClock } from "../ui.js";
 import { state } from "../state.js";
-import { party, createParty, askMore, joinParty, leaveParty, sendPartyState, onPartyState, onPartyUpdate, onPartyEnded, onPartyItem, onPartyReact, serverNow, sayAside, backInParty, sendPartyBuffering, sendPartyReaction, partyInviteUrl, REACTIONS } from "../party.js";
+import { party, createParty, askMore, joinParty, leaveParty, sendPartyState, onPartyState, onPartyUpdate, onPartyEnded, onPartyItem, onPartyReact, serverNow, sayAside, backInParty, sendPartyBuffering, sendPartyReaction, partyInviteUrl, myPartyName, REACTIONS } from "../party.js";
 import { SYNC, targetOf, startsIn, decide, landTolerance, aheadOf, readyToGo, waitingWords } from "../partySync.js";
 import { track } from "../usage.js";
 import { askTogether, names } from "../recommend.js";
@@ -68,7 +68,7 @@ export const addTogether = (player) => {
     if (r && r.catch) r.catch((e) => { if (e && e.name === "NotAllowedError" && inParty()) tapJoin.classList.remove("hidden"); });
   };
   const showWaiting = (names) => {
-    waitLine.textContent = waitingWords(names || []) || "";
+    waitLine.textContent = waitingWords(names || [], myPartyName());
   };
   const applyPartyState = (st, announce) => {
     // nobody else is in it any more: the party is where this film is

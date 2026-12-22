@@ -138,10 +138,10 @@ export const addPlace = (player) => {
       const at = stepBack(prog);
       if (at > 0) {
         video.currentTime = at;
-        player.resumed(at);
+        if (!player.inParty()) player.resumed(at); // (in a party it stands where the others are)
       }
     } else if (player.usingTranscode && resumeAt > 0) {
-      player.resumed(resumeAt);
+      if (!player.inParty()) player.resumed(resumeAt);
     }
     // Put the chosen subtitle track back: a restart re-attaches the media element, which
     // disables every text track. selectTrack also anchors the cues to the new streamOffset.

@@ -64,9 +64,10 @@ export const clockFrom = (t0: number, t1: number, now: number): ClockSample => (
 export const bestClock = (samples: (ClockSample | null | undefined)[]): ClockSample | null =>
   (samples.filter(s => !!s && s.rtt >= 0) as ClockSample[]).reduce<ClockSample | null>((a, s) => (!a || s.rtt < a.rtt ? s : a), null);
 
-// "Waiting for Dana…", "Waiting for Dana and Kim…", "Waiting for 3 people…"
-export const waitingWords = (names: (string | null | undefined)[] = []): string => {
-  const n = names.filter(Boolean);
+// "Waiting for Dana…", "Waiting for you and Kim…", "Waiting for 3 people…". `me`: whose screen says it.
+export const waitingWords = (names: (string | null | undefined)[] = [], me: string | null = null): string => {
+  const n = names.filter(x => x && x !== me);
+  if (me && names.includes(me)) n.unshift("you");
   if (!n.length) return "";
   if (n.length === 1) return `Waiting for ${n[0]}…`;
   if (n.length === 2) return `Waiting for ${n[0]} and ${n[1]}…`;
