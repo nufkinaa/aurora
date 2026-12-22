@@ -60,8 +60,6 @@ type Props = {
   noScale?: boolean;
   // Per-element focus scale (a card 1.055, a full-width row 1.01).
   scaleTo?: number;
-  // Rise toward the viewer, in dp, on the same spring as the scale.
-  lift?: number;
   // Override the ring's drop shadow: `<x> <y> <blur> <color>`.
   shadow?: string;
   accessibilityLabel?: string;
@@ -130,7 +128,6 @@ function TouchFocusable({
   light,
   noScale,
   scaleTo,
-  lift,
   ring: ringProp = 'white',
   shadow,
   accessibilityLabel,
@@ -195,10 +192,6 @@ function TouchFocusable({
   const to = scaleTo ?? focus.scale;
   // (past 1, so the spring's overshoot is not clipped)
   const scale = useMemo(() => springAnim.interpolate({inputRange: [0, 1, 2], outputRange: [1, to, to * 2 - 1]}), [springAnim, to]);
-  const translateY = useMemo(
-    () => (lift ? springAnim.interpolate({inputRange: [0, 1, 2], outputRange: [0, -lift, -lift * 2]}) : null),
-    [springAnim, lift],
-  );
 
   return (
     <AnimatedPressable
@@ -233,7 +226,7 @@ function TouchFocusable({
         styles.base,
         round && {borderRadius: radius.pill},
         style,
-        !noScale && {transform: translateY ? [{scale}, {translateY}] : [{scale}]},
+        !noScale && {transform: [{scale}]},
       ]}>
       {highlightColor ? (
         <Animated.View
@@ -308,7 +301,6 @@ function NativeFocusable({
   light,
   noScale,
   scaleTo,
-  lift,
   ring: ringProp = 'white',
   shadow,
   accessibilityLabel,
@@ -395,7 +387,6 @@ function NativeFocusable({
       highlightColor={highlightColor}
       scaleTo={scaleTo ?? focus.scale}
       noScale={!!noScale}
-      lift={lift ?? 0}
       edgeLeft={!!edgeLeft}
       edgeRight={!!edgeRight}
       holdLeft={!!holdLeft}

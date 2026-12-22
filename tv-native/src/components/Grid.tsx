@@ -211,5 +211,5 @@ const styles = StyleSheet.create({
   content: {paddingBottom: REST},
   row: {flexDirection: 'row', height: CARD_H + GAP, paddingLeft: spacing.contentLeft},
   dim: {opacity: 0.35},
-  title: {height: TITLE_H, paddingTop: 14, paddingLeft: spacing.contentLeft, color: colors.text, fontSize: fontSize.row, lineHeight: 26, fontWeight: '700', letterSpacing: -0.3},
+  title: {height: TITLE_H, paddingTop: 10, paddingLeft: spacing.contentLeft, color: colors.text, fontSize: fontSize.row, lineHeight: 26, fontWeight: '700', letterSpacing: -0.3},
 });

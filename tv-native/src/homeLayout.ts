@@ -11,7 +11,7 @@ export const colRowId = (index: number): string => `aurora-col-row-${index}`;
 export const EST_SHELF_H = 257;
 export const EST_WIDE_H = 190;
 /** What a shelf's height ends in: the air before the next one (Row.tsx), of which some always shows. */
-export const ROW_GAP = 27;
+export const ROW_GAP = 21;
 const AIR = 19;
 
 export type Layout = {

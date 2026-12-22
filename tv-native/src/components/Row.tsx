@@ -366,8 +366,8 @@ function Row({
 export default React.memo(Row);
 
 export const styles = StyleSheet.create({
-  // Two poster shelves fill the screen exactly when one rests at the page's inset: heading 24, 7 + 5 to
-  // the cards, 186, 8, and this gap make 257 (homeLayout.ts EST_*).
+  // Two poster shelves fill the screen exactly when one rests at the page's inset: heading 24, 13 + 5 to
+  // the cards (the ring of a focused one takes 13), 186, 8, and this gap make 257 (homeLayout.ts EST_*).
   row: {marginBottom: ROW_GAP},
   title: {
     color: colors.text,
@@ -375,7 +375,7 @@ export const styles = StyleSheet.create({
     lineHeight: 24,
     fontWeight: '700',
     letterSpacing: -0.3,
-    marginBottom: 7,
+    marginBottom: 13,
     paddingLeft: spacing.contentLeft,
     paddingRight: spacing.pageX,
   },

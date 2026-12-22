@@ -61,7 +61,6 @@ const ShowAllTile = ({index, onPress, onFocus, hasTVPreferredFocus, edgeRight, i
   <Focusable
     uiId={item.id === ALL_IN_ORDER ? 'detail.franchise' : 'home.hh.all'}
     light
-    lift={cardAura.lift}
     shadow={cardAura.shadow}
     hasTVPreferredFocus={hasTVPreferredFocus}
     ref={ref}
@@ -163,7 +162,6 @@ function Card({
   return (
     <Focusable uiId="card.open"
       light
-      lift={cardAura.lift}
       shadow={cardAura.shadow}
       hasTVPreferredFocus={hasTVPreferredFocus}
       ref={ref}

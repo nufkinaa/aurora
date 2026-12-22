@@ -48,7 +48,6 @@ const EpisodeCard = React.memo(function EpisodeCard({
     <Focusable
       uiId="detail.episode.play"
       light
-      lift={cardAura.lift}
       shadow={cardAura.shadow}
       ref={ref}
       hasTVPreferredFocus={focus}
@@ -140,7 +139,6 @@ export default function Episodes({
         <Focusable
           uiId="detail.sources.fold"
           light
-          lift={cardAura.lift}
           shadow={cardAura.shadow}
           ref={p.ref}
           edgeLeft

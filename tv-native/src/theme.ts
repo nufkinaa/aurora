@@ -89,13 +89,13 @@ const focus = {
   spring: { tension: 180, friction: 14, restDisplacementThreshold: 0.001 },
 };
 
-// What a focused card wears besides its ring: a deep shadow and a small rise.
-export const cardAura = {shadow: '0 18px 36px rgba(0,0,0,0.6)', lift: 3};
+// What a focused card wears besides its ring: a deep shadow.
+export const cardAura = {shadow: '0 18px 36px rgba(0,0,0,0.6)'};
 
 // The ground of a card without a picture, top to bottom.
 export const card = {tile: ["#1b1930", "#100f1c"]};
 
-// What a clipping container must leave around a focused card (its scale, rise and shadow). Too much costs
+// What a clipping container must leave around a focused card (its scale and shadow). Too much costs
 // some height; too little cuts the ring. Nothing sideways: a clipped dark shadow does not show.
 const CLEARANCE = {above: 28, below: 61};
 
