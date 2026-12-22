@@ -221,7 +221,7 @@ const recommend = (plain, scored, also, opts) => {
   const saga = (s) => (s.c.rec.col ? s.c.rec.col[0] : null);
   const stay = row.filter((s) => !also.knows(s.id));
   const sagas = new Set(stay.map(saga).filter(Boolean));
-  const films = rerank(scored.filter((s) => also.knows(s.id) && !sagas.has(saga(s))), opts);
+  const films = rerank(scored.filter((s) => also.knows(s.id) && !sagas.has(saga(s))), { ...opts, size: row.length - stay.length });
   return row.map((s) => (stay.includes(s) ? s : films.shift())).filter(Boolean);
 };
 

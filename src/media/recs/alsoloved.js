@@ -13,7 +13,8 @@
 // list keeps as many famous, little-known and new titles as it had, in the
 // same places; a title the ratings have never heard of (a series, a film newer
 // than the ratings) stays exactly where it was. Measured in tools/recs-eval/
-// alsoloved.js; numbers and how it was chosen: docs/recommender.md.
+// alsoloved.js; the numbers, and why not "critics who rate like you":
+// docs/recommender.md.
 const fs = require("fs");
 const path = require("path");
 
