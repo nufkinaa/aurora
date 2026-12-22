@@ -140,11 +140,12 @@ export default function TrailerFrame({
     [src, hero],
   );
 
-  if (stopped) return <View style={[styles.wrap, style]} pointerEvents="none" />;
+  // (Home's: nothing of it is left, the picture stands behind it)
+  if (stopped) return hero ? null : <View style={[styles.wrap, style]} pointerEvents="none" />;
   return (
     // pointerEvents none + not focusable: the D-pad never lands on the video —
     // the app's own buttons stay in charge.
-    <View style={[styles.wrap, style]} pointerEvents="none">
+    <View style={[styles.wrap, hero && styles.clear, style]} pointerEvents="none">
       <Video
         key={src.uri}
         source={source}
@@ -179,5 +180,6 @@ export default function TrailerFrame({
 
 const styles = StyleSheet.create({
   wrap: {overflow: 'hidden', backgroundColor: '#000'},
+  clear: {backgroundColor: 'transparent'},
   video: {position: 'absolute', top: 0, left: 0, right: 0, bottom: 0},
 });
