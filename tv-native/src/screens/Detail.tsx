@@ -8,7 +8,7 @@ import Btn from '../components/Btn';
 import {ALL_IN_ORDER} from '../components/Card';
 import Column, {ColumnApi} from '../components/Column';
 import Ends from '../components/Ends';
-import {GAP, HeroPicture, Name, styles as hero} from '../components/HomeHero';
+import {Acts, GAP, HeroPicture, Name, styles as hero} from '../components/HomeHero';
 import Icon from '../components/Icon';
 import NavRail from '../components/NavRail';
 import Row from '../components/Row';
@@ -475,34 +475,38 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
               </Animated.View>
             </>
           )}
-          <View style={hero.actions}>
-            {/* one and the same button whatever it says, so that focus stays on it */}
-            <Btn
-              uiId="detail.play"
-              ref={playRef as never}
-              primary
-              icon={waiting || nothing ? undefined : 'play'}
-              label={waiting ? 'Keep browsing' : nothing || (ready ? playWord(t, place, !!asked) : 'Play')}
-              busy={asking || eager}
-              dim={!!nothing}
-              hasTVPreferredFocus
-              edgeLeft
-              onFocusChange={on => {
-                onPlay.current = on;
-                onHero(on);
-              }}
-              onPress={() => (waiting ? leave() : sure ? play(place.ep) : setEager(true))}
-            />
-            {waiting ? (
-              job && job.mine !== false ? <Btn key="stop" uiId="detail.download.cancel" label="Stop" onFocusChange={onHero} onPress={stop} /> : null
-            ) : (
+          <Acts main={playRef}>
+            {first => (
               <>
-                {season ? <Btn key="episodes" uiId="detail.season.open" label="Episodes" onFocusChange={onHero} onPress={() => strip.current?.focus()} /> : null}
-                <Btn key="list" uiId="detail.mylist" label="" icon={listed ? 'check' : 'plus'} onFocusChange={onHero} onPress={() => list(!listed)} />
-                <Btn key="more" uiId="detail.more" label="" icon="more" onFocusChange={onHero} onPress={() => openMore(page)} />
+                {/* one and the same button whatever it says, so that focus stays on it */}
+                <Btn
+                  uiId="detail.play"
+                  ref={first as never}
+                  primary
+                  icon={waiting || nothing ? undefined : 'play'}
+                  label={waiting ? 'Keep browsing' : nothing || (ready ? playWord(t, place, !!asked) : 'Play')}
+                  busy={asking || eager}
+                  dim={!!nothing}
+                  hasTVPreferredFocus
+                  edgeLeft
+                  onFocusChange={on => {
+                    onPlay.current = on;
+                    onHero(on);
+                  }}
+                  onPress={() => (waiting ? leave() : sure ? play(place.ep) : setEager(true))}
+                />
+                {waiting ? (
+                  job && job.mine !== false ? <Btn key="stop" uiId="detail.download.cancel" label="Stop" onFocusChange={onHero} onPress={stop} /> : null
+                ) : (
+                  <>
+                    {season ? <Btn key="episodes" uiId="detail.season.open" label="Episodes" onFocusChange={onHero} onPress={() => strip.current?.focus()} /> : null}
+                    <Btn key="list" uiId="detail.mylist" label="" icon={listed ? 'check' : 'plus'} onFocusChange={onHero} onPress={() => list(!listed)} />
+                    <Btn key="more" uiId="detail.more" label="" icon="more" onFocusChange={onHero} onPress={() => openMore(page)} />
+                  </>
+                )}
               </>
             )}
-          </View>
+          </Acts>
         </View>
         {rows.map((key, i) => (
           <View

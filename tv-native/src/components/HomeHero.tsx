@@ -2,8 +2,8 @@
 // horizon lit as far as you are through it. The FIRST shelf drives it: rest on a card there and the
 // picture, the words and the sun move to that title. It lives beside Home, not in it: a title
 // changing here re-renders two small components and no shelf.
-import React, {useEffect, useRef, useState, useSyncExternalStore} from 'react';
-import {Animated, Image, StyleSheet, Text, View} from 'react-native';
+import React, {useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore} from 'react';
+import {Animated, Image, StyleSheet, Text, TVFocusGuideView, View} from 'react-native';
 import AuroraHeroArt from '../specs/AuroraHeroArtNativeComponent';
 import Btn from './Btn';
 import Ends from './Ends';
@@ -137,6 +137,23 @@ export function Name({name, imdb}: {name: string; imdb: string | null}) {
 // ---- the words and the buttons -------------------------------------------------------------------------
 // between the horizon and the first shelf
 export const GAP = 4;
+/** The row of buttons. Focus that comes up from any card goes to the first one, not to the one above the card. */
+export function Acts({main, children}: {main: React.Ref<unknown>; children: (first: React.Ref<unknown>) => React.ReactNode}) {
+  const [node, setNode] = useState<unknown>(null);
+  const first = useCallback(
+    (v: unknown) => {
+      if (typeof main === 'function') main(v);
+      else if (main) (main as {current: unknown}).current = v;
+      if (v) setNode((was: unknown) => was || v);
+    },
+    [main],
+  );
+  return (
+    <TVFocusGuideView destinations={useMemo(() => (node ? [node as never] : []), [node])} style={styles.actions}>
+      {children(first)}
+    </TVFocusGuideView>
+  );
+}
 type Press = (item: HeroItem) => void;
 export const HeroWords = React.memo(function HeroWordsBlock({
   lead,
@@ -192,15 +209,19 @@ export const HeroWords = React.memo(function HeroWordsBlock({
           </View>
         ) : null}
       </Animated.View>
-      <View style={styles.actions}>
-        <Btn uiId="home.hero.play" primary ref={playRef} icon={w.act === 'Have a look' ? undefined : 'play'} label={w.act} hasTVPreferredFocus edgeLeft onFocusChange={onFocus} onPress={() => onPlay(item)} />
-        {w.page ? <Btn uiId="home.hero.details" label={w.page} onFocusChange={onFocus} onPress={() => onPage(item)} /> : null}
-        <Btn uiId="home.hero.more" label="" icon="more" onFocusChange={onFocus} onPress={() => onMore(item)} />
-        {parties.slice(0, 2).map(p => (
-          <Btn uiId="home.hero.party" key={p.code} label={`${p.mine ? 'Join' : `Join ${p.host}`}: ${p.title.length > 22 ? `${p.title.slice(0, 21)}\u2026` : p.title}`} onFocusChange={onFocus} onPress={() => onJoin(p)} />
-        ))}
-        {children}
-      </View>
+      <Acts main={playRef}>
+        {first => (
+          <>
+            <Btn uiId="home.hero.play" primary ref={first} icon={w.act === 'Have a look' ? undefined : 'play'} label={w.act} hasTVPreferredFocus edgeLeft onFocusChange={onFocus} onPress={() => onPlay(item)} />
+            {w.page ? <Btn uiId="home.hero.details" label={w.page} onFocusChange={onFocus} onPress={() => onPage(item)} /> : null}
+            <Btn uiId="home.hero.more" label="" icon="more" onFocusChange={onFocus} onPress={() => onMore(item)} />
+            {parties.slice(0, 2).map(p => (
+              <Btn uiId="home.hero.party" key={p.code} label={`${p.mine ? 'Join' : `Join ${p.host}`}: ${p.title.length > 22 ? `${p.title.slice(0, 21)}\u2026` : p.title}`} onFocusChange={onFocus} onPress={() => onJoin(p)} />
+            ))}
+            {children}
+          </>
+        )}
+      </Acts>
     </View>
   );
 });
