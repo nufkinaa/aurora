@@ -24,6 +24,7 @@ const scanner = require("../media/scanner");
 const identity = require("../media/identity");
 const household = require("../media/household");
 const lazy = require("../lib/lazy");
+const profiles = lazy(require, "../profiles");
 const profilesRoutes = lazy(require, "./profiles");
 const apiRoutes = lazy(require, "./api");
 const recs = lazy(require, "../media/recs");
@@ -184,7 +185,8 @@ router.get("/api/profiles/:id/household/sent", gate, (req, res) => {
 
 // What the people you recommended something to loved: each said once.
 router.get("/api/profiles/:id/household/loved", gate, (req, res) => {
-  res.json({ items: hh().takeLoved(req.params.id) });
+  // (not in Children mode: a child would read what the parent recommended, and the parent never)
+  res.json({ items: profiles().kidsOf(req.params.id) ? [] : hh().takeLoved(req.params.id) });
 });
 
 router.get("/api/profiles/:id/household/settings", gate, (req, res) => {

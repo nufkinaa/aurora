@@ -1068,7 +1068,10 @@ router.get("/api/profiles/:id/remark", gate, (req, res) => {
 router.post("/api/profiles/:id/follow", gate, (req, res) => {
   const { imdbId, title, on } = req.body || {};
   if (!/^tt\d{5,10}$/.test(String(imdbId || ""))) return res.status(400).json({ error: "bad title id" });
-  if (on !== false) profiles.toggleWatchlist(req.params.id, { stream: true, imdbId, type: "show", title: String(title || "").slice(0, 120) }, true);
+  if (on !== false) {
+    const m = discoverLib().metaCached("series", imdbId) || {};
+    profiles.toggleWatchlist(req.params.id, { stream: true, imdbId, type: "show", title: m.title || String(title || "").slice(0, 120), poster: m.poster || null, year: m.year || null }, true);
+  }
   res.json({ ok: true, follows: on !== false ? [imdbId] : [] });
 });
 
@@ -1122,13 +1125,14 @@ router.post("/api/profiles/:id/calendar/save", gate, async (req, res) => {
 //   GET    → { items: ["dune", …] }      newest first
 //   POST   { q }  → remembers one        (a search that found something)
 //   DELETE { q }  → forgets one;  DELETE with no q → forgets them all
+// In Children mode the list is neither shown nor added to: it is the parent's.
 router.get("/api/profiles/:id/searches", gate, (req, res) => {
-  res.json({ items: profiles.searchesOf(req.params.id) });
+  res.json({ items: profiles.kidsOf(req.params.id) ? [] : profiles.searchesOf(req.params.id) });
 });
 router.post("/api/profiles/:id/searches", gate, (req, res) => {
   const q = (req.body || {}).q;
   if (typeof q !== "string" || q.trim().length < 2) return res.status(400).json({ error: "q required" });
-  res.json({ items: profiles.addSearch(req.params.id, q) });
+  res.json({ items: profiles.kidsOf(req.params.id) ? [] : profiles.addSearch(req.params.id, q) });
 });
 router.delete("/api/profiles/:id/searches", gate, (req, res) => {
   const q = (req.body || {}).q != null ? (req.body || {}).q : req.query.q;

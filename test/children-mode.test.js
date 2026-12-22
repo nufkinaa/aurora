@@ -50,6 +50,7 @@ const childmode = require("../src/lib/childmode");
 const authRouter = require("../src/routes/auth");
 const apiRouter = require("../src/routes/api");
 const profilesRouter = require("../src/routes/profiles");
+const householdRouter = require("../src/routes/household");
 const adminRouter = require("../src/routes/admin");
 const { fails } = authRouter._internals;
 
@@ -98,6 +99,7 @@ const boot = async () => {
   app.use(authRouter);
   app.use(apiRouter);
   app.use(profilesRouter);
+  app.use(householdRouter);
   app.use(adminRouter);
   const server = http.createServer(app);
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
@@ -253,6 +255,40 @@ test("on: every device of the account is filtered (session, token, header, query
   assert.deepEqual(phone.at(-1), { type: "child_mode", profileId: "mum", childMode: null });
   assert.equal(jar.aurora_kid, undefined, "the lock cookie is taken off this browser");
   assert.deepEqual(ids((await srv.call("GET", "/api/library", null, { "X-Profile": "mum" })).body), LIB.map((m) => m.id));
+}));
+
+test("a parent's account in children mode keeps the parent's own to itself: what they watched, searched for, and recommended", withServer("closed", async (srv) => {
+  await family();
+  const S = signIn("mum");
+  const seen = (finished) => ({ position: 50, duration: 100, finished, updatedAt: 1000 });
+  profiles._internals.store.data.state.mum = { progress: { "m-18": seen(true), "m-all": seen(false) }, searches: [{ q: "horror", at: 1 }] };
+  const loved = require("../src/media/household").instance();
+  const was = loved.takeLoved;
+  let taken = 0;
+  loved.takeLoved = () => { taken++; return [{ key: "k", title: "Horror", who: ["dad"], line: "dad loved Horror" }]; };
+  try {
+    const all = async () => {
+      const [h, s, l] = [await srv.call("GET", "/api/profiles/mum/watch-history", null, S), await srv.call("GET", "/api/profiles/mum/searches", null, S), await srv.call("GET", "/api/profiles/mum/household/loved", null, S)];
+      return [h.body.items.map((i) => i.title).sort(), s.body.items, l.body.items.length];
+    };
+    assert.deepEqual(await all(), [["Cartoon", "Horror"], ["horror"], 1]);
+    await srv.call("POST", "/api/profiles/mum/child-mode", { maxAge: 7, newPasscode: "2468" }, S);
+    assert.deepEqual((await srv.call("GET", "/api/profiles/mum/searches", null, S)).body.items, []);
+    assert.deepEqual((await srv.call("POST", "/api/profiles/mum/searches", { q: "peppa" }, S)).body.items, []);
+    assert.deepEqual((await srv.call("GET", "/api/profiles/mum/household/loved", null, S)).body.items, []);
+    assert.equal(taken, 1, "the news waits for the parent");
+    const h = await srv.call("GET", "/api/profiles/mum/watch-history", null, S);
+    assert.equal(h.body.items.some((i) => i.title === "Horror"), false);
+    assert.deepEqual(profiles.searchesOf("mum"), ["horror"], "a child's search is not kept with the parent's");
+  } finally { loved.takeLoved = was; }
+}));
+
+test("closed sign-in: a dead cookie beside a live X-Session does not lift the age limit (a TV that was paired again)", withServer("closed", async (srv) => {
+  await family();
+  const S = signIn("mum");
+  await srv.call("POST", "/api/profiles/mum/child-mode", { maxAge: 7, newPasscode: "2468" }, S);
+  const asked = await srv.call("GET", "/api/library", null, { ...S, Cookie: `aurora_session=${"d".repeat(64)}` });
+  assert.deepEqual([ids(asked.body), asked.kids], [["m-all"], "7"]);
 }));
 
 test("closed sign-in: the session is the person — every device signed in to the account is filtered, whatever else it says", withServer("closed", async (srv) => {

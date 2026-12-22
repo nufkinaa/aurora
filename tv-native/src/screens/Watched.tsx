@@ -75,7 +75,7 @@ export default function Watched({navigation}: NativeStackScreenProps<RootStackPa
     const known = !!(one.libraryId || one.imdbId);
     if (kid) return known && open(one);
     openActions({
-      title: one.title || 'No longer on the server',
+      title: one.title,
       sub: 'Removed, Aurora forgets where you stopped, on every device.',
       items: [
         ...(known ? [{label: 'Open', uiId: 'settings.history.open', onPress: () => open(one)}] : []),
@@ -134,7 +134,7 @@ export default function Watched({navigation}: NativeStackScreenProps<RootStackPa
                 edgeLeft
                 focus={claim(index)}
                 uiId="settings.history.open"
-                label={one.title || 'No longer on the server'}
+                label={one.title}
                 sub={one.type === 'show' ? `${one.episodes} episode${one.episodes === 1 ? '' : 's'}` : one.finished ? null : 'Not finished'}
                 value={capital(sinceWords(one.at))}
                 leading={<View style={styles.poster}>{pic ? <Image source={pic} style={StyleSheet.absoluteFill} fadeDuration={0} /> : null}</View>}

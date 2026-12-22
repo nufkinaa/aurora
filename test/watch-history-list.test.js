@@ -44,6 +44,17 @@ test("removing a show takes all its episodes, wherever they were played from, an
   assert.deepEqual(s.dismissed, {});
 });
 
+test("an episode whose file was tidied away stays with its show, and goes with it; what nothing can name is left out", () => {
+  const s = {
+    progress: { old1: row(40), old2: row(41), ghost: row(50) },
+    streamItems: {},
+    titles: { "tt1:1:3": { ...row(40), itemId: "old1" }, "tt1:1:4": { ...row(41), itemId: "old2" } },
+  };
+  assert.deepEqual(history.list(s, deps).map((l) => [l.title, l.episodes]), [["Silo", 2]]);
+  history.forget(s, "tt1", deps);
+  assert.deepEqual([Object.keys(s.progress), Object.keys(s.titles)], [["ghost"], []]);
+});
+
 test("clear everything leaves nothing, and nothing else", () => {
   const s = { ...state(), watchlist: ["x"], ratings: { tt2: 5 } };
   history.forgetAll(s);

@@ -219,7 +219,7 @@ export type SaidTitle = {id?: string; imdbId?: string; title: string; type?: 'mo
 export type WatchedTitle = {
   key: string;
   type: 'movie' | 'show';
-  title: string | null; // null: no longer on the server
+  title: string;
   year: number | null;
   cover: string | null;
   libraryId: string | null;

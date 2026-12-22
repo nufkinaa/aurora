@@ -406,11 +406,13 @@ test("gate: library, search, catalogue, discover, similar, popular, watchlist li
   const sug = run({ path: "/api/search/suggest" }, (q, res) => res.json({ suggestions: [...cards, LIB.m1] }));
   assert.deepEqual(sug.body.suggestions.map((i) => i.title), ["A", "Cartoon"]);
 
-  for (const path of ["/api/catalog", "/api/popular", "/api/discover/similar/movie/tt0000001", "/api/profiles/kid/watchlist"]) {
+  for (const path of ["/api/catalog", "/api/popular", "/api/discover/similar/movie/tt0000001", "/api/profiles/kid/watchlist", "/api/profiles/kid/watch-history"]) {
     const r = run({ path }, (q, res) => res.json({ items: cards, hasMore: true }));
     assert.deepEqual(r.body.items.map((i) => i.title), ["A"], path);
     assert.equal(r.body.hasMore, true);
   }
+  const taste = run({ path: "/api/profiles/kid/taste" }, (q, res) => res.json({ liked: cards, disliked: [cards[1]], counts: { love: 3 } }));
+  assert.deepEqual([taste.body.liked.map((i) => i.title), taste.body.disliked, taste.body.counts], [["A"], [], { love: 3 }]);
   for (const path of ["/api/discover", "/api/discover/search"]) {
     const r = run({ path }, (q, res) => res.json({ movies: cards, shows: [{ title: "S", imdbId: "tt0000004" }] }));
     assert.deepEqual(r.body.movies.map((i) => i.title), ["A"], path);

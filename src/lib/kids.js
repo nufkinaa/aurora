@@ -342,7 +342,9 @@ const createGate = (deps) => {
         if ((method === "DELETE" && rest === "") || (method === "POST" && /^\/(password|email|signout-everywhere)$/.test(rest))) {
           return deny("Children mode is on — that can't be changed now.");
         }
-        if (method === "GET" && rest === "/watchlist") return fields("items");
+        // (on a parent's account in Children mode these hold the parent's own titles)
+        if (method === "GET" && (rest === "/watchlist" || rest === "/watch-history")) return fields("items");
+        if (method === "GET" && rest === "/taste") return fields("liked", "disliked");
         // what the household recommended to it, and what it sent (media/household.js
         // already leaves out what it may not see; this is the gate's own word)
         if (method === "GET" && (rest === "/household" || rest === "/household/sent")) return fields("items");

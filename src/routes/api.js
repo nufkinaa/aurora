@@ -37,8 +37,10 @@ const { listEntry, tidy } = require("../lib/util");
 const kidsDeps = {
   closed: () => authmodeLib().get() === "closed",
   session: (req) => {
-    const sid = authzLib().readCookie(req) || req.headers["x-session"] || null;
-    const row = sid ? sessionsLib().get(String(sid)) : null;
+    // the first LIVE one, as the login wall reads it (lib/authz.js): a TV that was paired again
+    // still sends the dead cookie, and "nobody asks" would mean "no age limit"
+    const live = (sid) => (sid ? sessionsLib().get(String(sid)) : null);
+    const row = live(authzLib().readCookie(req)) || live(req.headers["x-session"]);
     return row ? { profileId: row.profileId, createdAt: row.createdAt } : null;
   },
   // a live token's profile — or, for a token that died with a restart, the

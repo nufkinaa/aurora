@@ -34,7 +34,7 @@ const open = (one: WatchedTitle) =>
 
 type SeenProps = {one: WatchedTitle; onRemove: ((one: WatchedTitle) => void) | null};
 const Seen = React.memo(function Seen({one, onRemove}: SeenProps) {
-  const name = one.title || 'No longer on the server';
+  const name = one.title;
   const known = !!(one.libraryId || one.imdbId);
   return (
     <View style={s.line}>

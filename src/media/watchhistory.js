@@ -11,12 +11,20 @@ const lineOf = (itemId, meta, d) => {
   if (lib) return lib.showId || lib.id;
   return String(itemId);
 };
+// An episode whose file was tidied away has no library entry any more, but its title's row still
+// names the copy it was last played from: with that it stays with its show.
+const withGone = (state, d) => {
+  const by = new Map();
+  for (const [key, row] of Object.entries(state.titles || {})) if (row && row.itemId) by.set(String(row.itemId), key);
+  return { ...d, titleKey: (id, meta) => d.titleKey(id, meta) || (d.libraryItem(id) ? null : by.get(String(id)) || null) };
+};
 // (a stream's row is called "Silo · S1 E2")
 const bare = (t) => String(t || "").replace(/\s·\sS\d+.*$/, "") || null;
 const counts = (r) => !!r && (r.finished || r.position > 0);
 
 // -> [{ key, type, title, year, cover, libraryId, imdbId, episodes, finished, at }], newest first
-const list = (state, d) => {
+const list = (state, deps) => {
+  const d = withGone(state, deps);
   const lines = new Map();
   const put = (key, row, one, meta) => {
     let l = lines.get(key);
@@ -59,12 +67,14 @@ const list = (state, d) => {
       at: l.at,
     });
   }
-  return out.sort((a, b) => b.at - a.at);
+  // (one that nothing can name any more says nothing to anybody; "Clear everything" takes it too)
+  return out.filter((l) => l.title).sort((a, b) => b.at - a.at);
 };
 
 // Every stored row one line stands for, gone. Not a verdict on the title: nothing is noted for
 // the recommender, and what was noted before goes too. -> how many rows went
-const forget = (state, key, d) => {
+const forget = (state, key, deps) => {
+  const d = withGone(state, deps);
   let n = 0;
   for (const itemId of Object.keys(state.progress || {})) {
     if (lineOf(itemId, state.streamItems && state.streamItems[itemId], d) !== key) continue;

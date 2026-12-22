@@ -74,16 +74,15 @@ export const watched = async () => {
   const remove = (item, line) => {
     line.hidden = true;
     going.set(item.key, setTimeout(() => { drop(item.key); items = items.filter((x) => x !== item); line.remove(); if (!items.length) box.replaceChildren(nothing()); }, UNDO_MS));
-    toast(`Removed ${item.title || "it"}`, null, { label: "Undo", onClick: () => { clearTimeout(going.get(item.key)); going.delete(item.key); line.hidden = false; } });
+    toast(`Removed ${item.title}`, null, { label: "Undo", onClick: () => { clearTimeout(going.get(item.key)); going.delete(item.key); line.hidden = false; } });
   };
   const line = (item) => {
     const words = [item.type === "show" ? `${item.episodes} episode${item.episodes === 1 ? "" : "s"}` : item.finished ? null : "Not finished", item.at ? sinceWords(item.at).replace(/^./, (c) => c.toUpperCase()) : null].filter(Boolean).join(" · ");
-    const title = item.title || "No longer on the server";
     const open = item.libraryId || item.imdbId ? () => openItem(item.libraryId ? { id: item.libraryId, type: item.type } : { source: "stream", type: item.type, imdbId: item.imdbId }) : null;
-    const pic = el("span", { class: "seen-pic" }, item.cover ? posterImg(item.cover, title, "card-poster", "card-fallback", { w: 120 }) : null);
+    const pic = el("span", { class: "seen-pic" }, item.cover ? posterImg(item.cover, item.title, "card-poster", "card-fallback", { w: 120 }) : null);
     const node = el("div", { class: "line" },
-      el(open ? "button" : "div", { class: `seen-go${open ? " focusable" : ""}`, type: open ? "button" : null, "data-ui": open ? "settings.history.open" : null, onclick: open }, pic, el("span", { class: "line-words" }, el("b", { dir: "auto" }, title), el("small", {}, words))),
-      kid ? null : el("button", { type: "button", class: "icon-btn focusable", "aria-label": `Remove ${title}`, title: "Remove", "data-ui": "settings.history.remove", html: icons.close, onclick: () => remove(item, node) }));
+      el(open ? "button" : "div", { class: `seen-go${open ? " focusable" : ""}`, type: open ? "button" : null, "data-ui": open ? "settings.history.open" : null, onclick: open }, pic, el("span", { class: "line-words" }, el("b", { dir: "auto" }, item.title), el("small", {}, words))),
+      kid ? null : el("button", { type: "button", class: "icon-btn focusable", "aria-label": `Remove ${item.title}`, title: "Remove", "data-ui": "settings.history.remove", html: icons.close, onclick: () => remove(item, node) }));
     return node;
   };
   let shown = 0;
