@@ -38,8 +38,9 @@ const STAT_EXTS = () => {
   return statExts;
 };
 
-// id -> { path, kind } used by streaming/image endpoints
-const registry = new Map();
+// id -> { path, kind } used by streaming/image endpoints. (`let`: a build
+// fills NEW maps and puts them in place only when it finished — see build.)
+let registry = new Map();
 
 const index = {
   movies: [],
@@ -90,7 +91,7 @@ const relTo = (from, to) => {
   return r;
 };
 
-const byPath = new Map(); // absPath -> id (the downloads queue asks "what did my file become?")
+let byPath = new Map(); // absPath -> id (the downloads queue asks "what did my file become?")
 // A replaced file keeps the id of the file it replaced (media/idpins.js):
 // the pins in force for the build that is running, by normalised path.
 let pinsNow = null;
@@ -108,7 +109,7 @@ const idForPath = (absPath) => byPath.get(absPath) || null;
 
 // movie id -> the other video files in its folder, which are not indexed
 // (absolute paths, as the last scan saw them). Only movies with more than one.
-const siblingVideos = new Map();
+let siblingVideos = new Map();
 const otherVideosOf = (movieId) => siblingVideos.get(movieId) || [];
 
 // (One collator for every comparison: a.localeCompare(b, undefined, options)
@@ -440,10 +441,14 @@ const subtitleDownloadName = (videoAbs, subAbs) => {
   return `${videoBase}.${label}${path.extname(subFile)}`;
 };
 
-const buildSubtitleTracks = (videoAbs, videoRel, videoFile, dir, extraDirs) => {
+// videoId: the id the video was REGISTERED under — its own, or the id of the
+// file it replaced (media/idpins.js). The embedded tracks' and the sidecars'
+// download addresses carry it: with the path's own id instead, a replaced
+// file's addresses named an id the registry does not hold (/stream/embedded
+// answered 404 and Resync refused the track as "another video's").
+const buildSubtitleTracks = (videoAbs, videoRel, videoFile, dir, extraDirs, videoId = makeId("video", videoRel)) => {
   const tracks = [];
   const sidecarPaths = new Map(); // track -> its file
-  const videoId = makeId("video", videoRel);
 
   for (const sub of findSubtitleFiles(dir, videoFile, extraDirs)) {
     const subAbs = path.join(sub.dir, sub.file);
@@ -737,7 +742,7 @@ const scanMovies = () => {
         audioTracks: audioTracksOf(meta),
         sizeBytes: stat ? stat.size : 0,
         addedAt: stat ? stat.mtimeMs : 0,
-        subtitles: buildSubtitleTracks(videoAbs, videoRel, videoFile, dir, []),
+        subtitles: buildSubtitleTracks(videoAbs, videoRel, videoFile, dir, [], id),
       });
     }
   }
@@ -795,7 +800,7 @@ const scanShows = () => {
               audioTracks: audioTracksOf(meta),
               sizeBytes: stat ? stat.size : 0,
               addedAt: stat ? stat.mtimeMs : 0,
-              subtitles: buildSubtitleTracks(abs, rel, e.name, dir, extraDirs),
+              subtitles: buildSubtitleTracks(abs, rel, e.name, dir, extraDirs, id),
             });
           } else if (hasExt(e.name, config.EXTRA_EXTENSIONS)) {
             const rel = relTo(root, abs);
@@ -1018,10 +1023,18 @@ const syncWalkOpts = () => ({
 
 // The build: the index from a snapshot, no filesystem call (statsnap: the
 // subtitle passes' dates come from it too). -> { movies, shows }
+// The id maps are built NEW and put in place only when the build finished:
+// a build that throws half-way (a store answering garbage, a bug) used to
+// leave the registry cleared and half filled while the index kept the last
+// good listing — every title past the failure listed tracks and files whose
+// ids resolved to nothing (a Resync of a listed subtitle answered "that
+// subtitle is not one of this title's"; its stream 404) until a later build
+// got through. Now a failed build changes nothing.
 const build = (snap) => {
-  registry.clear();
-  byPath.clear();
-  siblingVideos.clear();
+  const was = { registry, byPath, siblingVideos };
+  registry = new Map();
+  byPath = new Map();
+  siblingVideos = new Map();
   const lookup = snapLookup(snap);
   building = { snap, lists: new Map(), lookup };
   try { pinsNow = idpins.active(lookup); } catch { pinsNow = null; }
@@ -1031,6 +1044,9 @@ const build = (snap) => {
       const shows = scanShows();
       return { movies, shows };
     });
+  } catch (e) {
+    ({ registry, byPath, siblingVideos } = was);
+    throw e;
   } finally {
     building = null;
     pinsNow = null;
@@ -1448,6 +1464,45 @@ const findById = (id) => {
 
 const resolve = (id) => registry.get(id) || null;
 
+// The id a library video's path has of its own — what its addresses carried
+// before a pin (media/idpins.js) gave the file the title's old id. -> id | null
+const ownIdOf = (videoAbs) => {
+  if (!videoAbs) return null;
+  const libroots = require("../lib/libroots");
+  for (const root of [...(config.LIBRARIES.movies || []), ...(config.LIBRARIES.shows || [])]) {
+    if (libroots.isUnder(videoAbs, [root])) return makeId("video", relTo(root, videoAbs));
+  }
+  return null;
+};
+
+// A library video's subtitle FILES as the disk has them now — by the very
+// rules the listing is built with (findSubtitleFiles: named after the video,
+// a single-video folder's own subtitles, the show folder's name-matched ones
+// for an episode in a season folder) — each with the id its address carries.
+// For a question about ONE title that must not depend on the last build
+// (routes/subtitles.js: is this track this title's?). -> [{ id, path }]
+const subtitleFilesOf = (videoAbs) => {
+  if (!videoAbs || building) return [];
+  const dir = path.dirname(videoAbs);
+  const extraDirs = [];
+  const libroots = require("../lib/libroots");
+  for (const root of config.LIBRARIES.shows || []) {
+    if (!libroots.isUnder(videoAbs, [root])) continue;
+    const rel = relTo(root, dir);
+    const first = rel.split(path.sep)[0];
+    if (first && first !== rel) extraDirs.push(path.join(root, first));
+    break;
+  }
+  try {
+    return findSubtitleFiles(dir, path.basename(videoAbs), extraDirs).map((f) => {
+      const abs = path.join(f.dir, f.file);
+      return { id: makeId("subtitle", relTo(config.ROOT, abs)), path: abs };
+    });
+  } catch {
+    return [];
+  }
+};
+
 module.exports = {
   index,
   events,
@@ -1463,6 +1518,8 @@ module.exports = {
   isEnriching: () => enriching,
   enrichedChanged,
   resolve,
+  subtitleFilesOf,
+  ownIdOf,
   idForPath,
   otherVideosOf,
   findById,

@@ -160,32 +160,48 @@ const refused = (id, track, item, why) => {
   }
   return { error: "that subtitle is not one of this title's", status: 404 };
 };
+// Is the track this title's? The listing in hand says so for nearly every
+// call. When it does not, the FILES decide — never only a build of the
+// library that may be older than the files or (before 2026-12-07) half made:
+//   * a sidecar: one of the video's own subtitle files as the disk has them
+//     now (scanner.subtitleFilesOf: the listing's own rules), found by the id
+//     its address carries — even when the registry does not hold that id;
+//   * a track inside the file: of THIS file (its registered id, or the id
+//     its path had before a "Get another version" pinned it to the title's),
+//     a text stream the probe of the file knows.
+// A track of another title, a file that is no subtitle, a made-up id: still
+// refused. (2026-10-20: while a title PLAYED, every Resync / status / undo of
+// its tracks was refused and worked again once playback stopped.)
 const subOf = (id, track) => {
-  const item = scanner.findById(id);
   const entry = scanner.resolve(id);
-  if (!item || !entry || !entry.path) return { error: "not in the library", status: 404 };
+  if (!entry || !entry.path || entry.kind !== "video") return { error: "not in the library", status: 404 };
+  const item = scanner.findById(id) || { id, subtitles: [] };
   const want = trackPathOf(track);
   const listed = (item.subtitles || []).find((t) => trackPathOf(t.url) === want);
   const emb = /^\/stream\/embedded\/([^/]+)\/(\d+)$/.exec(want);
   if (emb) {
     // the video's own text track: by its stream index, of THIS file
-    if (emb[1] !== id && scanner.resolve(emb[1]) !== entry) return refused(id, track, item, "another video's track");
-    if (!listed) return refused(id, track, item, "not listed");
-    return { videoPath: entry.path, sub: { kind: "emb", video: entry.path, index: Number(emb[2]) }, item, track: listed };
+    const index = Number(emb[2]);
+    const same = emb[1] === id || (scanner.resolve(emb[1]) || {}).path === entry.path || emb[1] === scanner.ownIdOf(entry.path);
+    if (!same) return refused(id, track, item, "another video's track");
+    if (!listed) {
+      const meta = require("../media/metadata").getCached(entry.path);
+      const known = ((meta && meta.subtitleStreams) || []).some((s) => s && s.text && s.index === index);
+      if (!known) return refused(id, track, item, "not listed");
+    }
+    return { videoPath: entry.path, sub: { kind: "emb", video: entry.path, index }, item, track: listed || { url: want, embedded: true } };
   }
   const ext = /^\/stream\/subtitle\/([^/]+)$/.exec(want);
-  const file = ext && scanner.resolve(ext[1]);
+  if (!ext) return refused(id, track, item, "not a subtitle address");
+  const file = scanner.resolve(ext[1]);
+  if (listed && file && file.kind === "subtitle" && file.path) {
+    return { videoPath: entry.path, sub: { kind: "file", path: file.path }, item, track: listed };
+  }
+  // the files decide: one of this video's subtitle files, by the id it carries
+  const own = scanner.subtitleFilesOf(entry.path).find((f) => f.id === ext[1]);
+  if (own) return { videoPath: entry.path, sub: { kind: "file", path: own.path }, item, track: listed || { url: want } };
   if (!file || file.kind !== "subtitle" || !file.path) return refused(id, track, item, "no such subtitle file");
-  // listed for this title — or, when the listing in hand is not (yet) the one
-  // the files say, a sidecar of this very video (same folder, named after it)
-  const path = require("path");
-  const sidecarOf = (sub, video) => {
-    if (path.dirname(sub).toLowerCase() !== path.dirname(video).toLowerCase()) return false;
-    const base = path.basename(video, path.extname(video)).toLowerCase();
-    return path.basename(sub).toLowerCase().startsWith(base);
-  };
-  if (!listed && !sidecarOf(file.path, entry.path)) return refused(id, track, item, "not this title's");
-  return { videoPath: entry.path, sub: { kind: "file", path: file.path }, item, track: listed || { url: want } };
+  return refused(id, track, item, "not this title's");
 };
 const audioOf = (item, audio) => {
   const n = Number(audio);
