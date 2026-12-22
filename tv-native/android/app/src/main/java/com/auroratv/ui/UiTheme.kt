@@ -1,7 +1,10 @@
 package com.auroratv.ui
 
+import android.content.Context
 import android.graphics.Typeface
 import android.os.Build
+import androidx.core.content.res.ResourcesCompat
+import com.auroratv.R
 import com.auroratv.ui.anim.AuroraTiming
 import com.auroratv.ui.anim.Bezier
 import com.auroratv.ui.anim.SpringSpec
@@ -50,11 +53,17 @@ object UiTheme {
   val ink by lazy { json.getInt("ink") }
   val inkDim by lazy { json.getInt("inkDim") }
   private val faces = HashMap<Int, Typeface>()
+  private var family: Typeface? = null
+
+  /** The app's typeface (res/font/aurora.xml), read once, before any view. */
+  fun letters(context: Context): Typeface? =
+      family ?: ResourcesCompat.getFont(context, R.font.aurora).also { family = it }
 
   /** The app's typeface at this weight. UI thread. */
   fun face(weight: Int): Typeface = faces.getOrPut(weight) {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) Typeface.create(Typeface.DEFAULT, weight, false)
-    else if (weight >= 600) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+    val own = family ?: Typeface.DEFAULT
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) Typeface.create(own, weight, false)
+    else Typeface.create(own, if (weight >= 600) Typeface.BOLD else Typeface.NORMAL)
   }
 
   // a picture card

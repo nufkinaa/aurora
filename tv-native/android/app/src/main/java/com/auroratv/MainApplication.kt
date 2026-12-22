@@ -6,6 +6,7 @@ import com.auroratv.audio.AudioFx
 import com.auroratv.audio.AudioFxPackage
 import com.auroratv.phone.PhonePackage
 import com.auroratv.ui.AuroraUiPackage
+import com.auroratv.ui.UiTheme
 import com.facebook.common.memory.MemoryTrimType
 import com.facebook.common.memory.MemoryTrimmable
 import com.facebook.common.memory.MemoryTrimmableRegistry
@@ -15,6 +16,7 @@ import com.facebook.react.ReactApplication
 import com.facebook.react.ReactHost
 import com.facebook.react.ReactNativeApplicationEntryPoint.loadReactNative
 import com.facebook.react.bridge.BridgeReactContext
+import com.facebook.react.common.assets.ReactFontManager
 import com.facebook.react.defaults.DefaultReactHost.getDefaultReactHost
 import com.facebook.react.modules.fresco.FrescoModule
 import com.facebook.react.shell.MainPackageConfig
@@ -70,6 +72,7 @@ class MainApplication : Application(), ReactApplication {
     // react-native-video hands every ExoPlayer to this plugin (night mode, dialogue boost)
     AudioFx.install()
     loadReactNative(this)
+    ReactFontManager.getInstance().addCustomFont("Aurora", UiTheme.letters(this)) // src/typeface.ts
   }
 
   /**
