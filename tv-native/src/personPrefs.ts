@@ -202,5 +202,3 @@ export const afterPush = (rec: PersonRecord, sent: Partial<PersonPrefs>, answer:
   }
   return {v: v as Partial<PersonPrefs>, dirty: rec.dirty.filter(k => !settled.includes(k)), gen: rec.gen};
 };
-
-// ---- the subtitle language, in words ----

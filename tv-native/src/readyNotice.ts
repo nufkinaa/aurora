@@ -1,3 +1,14 @@
+// "Tell me when it's ready": what the TV and the phone say when a download a
+// person asked for lands (SessionWiring.tsx). PURE — no imports. The website's
+// side is public/js/readyNotice.js, word for word (test/ready-notice.test.js
+// in the server's tests holds the two together). The sentences themselves come
+// from the server (publicJob readyLine / langLine, media/downloads.js); the
+// fallback is for a server from before them.
+//
+//   on   the person's "Tell me when it's ready" (personPrefs.ts readyNotice,
+//        on unless switched off — it follows them to every device)
+// → the toast's text, or null (nothing to say). What the language check found
+// (langLine) is said even with the switch off: it is about what they asked for.
 
 type ReadyJob = {
   status?: string;
