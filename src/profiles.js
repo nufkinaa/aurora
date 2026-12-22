@@ -6,9 +6,8 @@ const { promisify } = require("util");
 const config = require("./config");
 const scanner = require("./media/scanner");
 const { JsonStore } = require("./lib/jsonstore");
-// Imports that have to stay inside functions (circular), asked for once
-// instead of on every call — lib/lazy.js has the why.
-// (titleKeyOf runs per history row.)
+// Imports that have to stay inside functions (circular), asked for once instead of
+// on every call (lib/lazy.js): titleKeyOf runs per history row.
 const lazy = require("./lib/lazy");
 const identityLib = lazy(require, "./media/identity");
 const imdbLib = lazy(require, "./media/imdb");
@@ -18,9 +17,8 @@ const watchHistoryLib = lazy(require, "./media/watchhistory");
 const introdetectLib = lazy(require, "./media/introdetect");
 const skipsegmentsLib = lazy(require, "./media/skipsegments");
 
-// profiles.json is written whole on every change except a playback tick;
-// ticks go to the watch journal between full writes (lib/watchjournal.js has
-// the whole story, and why).
+// profiles.json is written whole on every change except a playback tick; ticks go to
+// the watch journal between full writes (lib/watchjournal.js).
 let journal = null;
 const store = new JsonStore(path.join(config.DATA_DIR, "profiles.json"), () => ({
   profiles: [
@@ -39,7 +37,7 @@ if (!store.data.access || typeof store.data.access !== "object") store.data.acce
 
 const stateFor = (profileId) => {
   const s = store.data.state[profileId] || (store.data.state[profileId] = {});
-  // Backfill keys so older profiles.json files gain new fields transparently.
+  // Older profiles.json files gain new fields here.
   if (!s.progress) s.progress = {};
   if (!s.watchlist) s.watchlist = [];
   if (!s.ratings) s.ratings = {};          // itemKey (id or imdbId) -> 1..5
@@ -63,17 +61,15 @@ const stateFor = (profileId) => {
   require("./lib/jsonstore").beforeFlushAll(() => journal.beforeShutdown());
 }
 
-// A watchlist entry is either a local library id (string) or a stream ref
-// object {stream:true, imdbId, type, title, poster, year}. This key identifies
-// either for dedupe/removal.
+// A watchlist entry is a local library id (string) or a stream ref {stream:true,
+// imdbId, type, title, poster, year}. This key identifies either.
 const entryKey = (entry) =>
   typeof entry === "string" ? entry : "disc:" + entry.imdbId;
 
-// Two stored forms can denote ONE title: a library id, and a stream ref of
-// the same film added from Discover before (or after) it was downloaded.
-// sameIdentity makes membership checks and removal treat them as one; the
-// shared identity matcher does the heavy lifting. `deps` is injectable so
-// tests never touch the live store or the scanner.
+// Two stored forms can denote ONE title: a library id, and a stream ref of the same
+// film added from Discover. sameIdentity makes membership checks and removal treat
+// them as one. `deps` is injectable, so tests never touch the live store or the
+// scanner.
 const sameIdentity = (a, b, deps = null) => {
   if (entryKey(a) === entryKey(b)) return true;
   const str = typeof a === "string" ? a : typeof b === "string" ? b : null;
@@ -86,9 +82,9 @@ const sameIdentity = (a, b, deps = null) => {
   return !!lib && lib.id === str;
 };
 
-// The age limit on a stored profile: children mode on the account
-// (`childMode: { maxAge, since }`), or — fail closed — the kids field of a
-// profile written before children mode (an old backup restored). null = not limited.
+// The age limit on a stored profile: children mode on the account (`childMode: {
+// maxAge, since }`), or, to fail closed, the kids field of a profile written before
+// children mode (an old backup restored). null = not limited.
 const limitOfRaw = (p) => {
   if (!p) return null;
   if (p.childMode && typeof p.childMode.maxAge === "number") return { maxAge: p.childMode.maxAge, since: p.childMode.since || 0 };
@@ -105,28 +101,26 @@ const pub = (p) => ({
   avatar: p.avatar,
   theme: p.theme || null, // appearance rides the profile across devices
   accent: p.accent || null,
-  look: "glass", lookNoticeSeen: true, // constants: a website copy cached before the classic look was removed asks for them
-  // A processed image under /avatars/, or null. Kept SEPARATE from `avatar`
-  // (emoji): the TV renders `avatar` as literal text, so it stays the
-  // universal fallback and never carries a path.
+  look: "glass", lookNoticeSeen: true, // constants: old cached copies of the website ask for them
+  // A processed image under /avatars/, or null. SEPARATE from `avatar` (emoji): the TV
+  // renders `avatar` as literal text, so that one never carries a path.
   avatarImage: p.avatarImage || null,
   prefs: p.prefs || {}, // small per-profile switches (smartDownloads …)
   follows: (p.follows || []).map((f) => f.imdbId), // shows whose new episodes download by themselves
   hasPassword: !!p.passwordHash,
   locked: !!p.locked,
-  // CHILDREN MODE (2026-11-11, docs/children-mode.md): the account's own
-  // switch. `kids` is kept as its mirror — { maxAge } while children mode is
-  // on — so the apps released before children mode (TV <= 5.9.4, phone
-  // <= 1.1.x) treat the account as the kids profile they know: filtered,
-  // badged, locked, a PIN to leave. null for everyone else.
+  // CHILDREN MODE (docs/children-mode.md): the account's own switch. `kids` mirrors
+  // it, { maxAge } while it is on, so that apps older than children mode (TV <= 5.9.4,
+  // phone <= 1.1.x) treat the account as the kids profile they know. null for everyone
+  // else.
   kids: limitOfRaw(p) ? { maxAge: limitOfRaw(p).maxAge } : null,
   childMode: limitOfRaw(p) ? { maxAge: limitOfRaw(p).maxAge, since: limitOfRaw(p).since || null } : null,
 });
 
-// ---------- sign-in identity (prompt 10: ACCOUNT = PROFILE) ----------
-// elia's model, second iteration: there is no separate accounts layer. The
-// profile IS the account — username, optional email, optional Google, and
-// ONE password (the profile's own). "Claimed" = this profile can sign in.
+// ---------- sign-in identity: ACCOUNT = PROFILE ----------
+// There is no separate accounts layer: a username, an optional email, an optional
+// Google identity, and ONE password (the profile's own). "Claimed" = this profile
+// can sign in.
 const normUsername = (u) =>
   String(u || "").trim().toLowerCase().replace(/[^a-z0-9._-]/g, "").slice(0, 24);
 const normEmail = (e) => String(e || "").trim().toLowerCase().slice(0, 80);
@@ -163,10 +157,9 @@ const signinPub = (p) => ({
   claimed: isClaimed(p),
 });
 
-// Sign in with username OR email + the profile's password. Same dummy-hash
-// trick as unlock: unknown identifiers still cost one scrypt, so timing
-// doesn't reveal which usernames exist. An unclaimed or password-less
-// profile can never log in.
+// Sign in with username OR email + the profile's password. An unknown identifier
+// still costs one scrypt, so timing does not reveal which usernames exist. An
+// unclaimed or password-less profile can never sign in.
 const login = async (identifier, password) => {
   const p = byUsername(identifier) || byEmail(identifier);
   const ok =
@@ -178,9 +171,8 @@ const login = async (identifier, password) => {
   return { ok: true, profileId: p.id, user: signinPub(p), profile: pub(p), mustReset: resetDue(p.id) };
 };
 
-// Can this profile still be claimed? Seeds the claim UI: a free suggested
-// username, and whether a password already exists (then the claim never asks
-// for one — the profile password IS the sign-in password).
+// Can this profile still be claimed? For the claim form: a free suggested username,
+// and whether a password exists (then the claim never asks for one).
 const claimableFor = (profileId) => {
   const p = getRaw(profileId);
   if (!p || p.locked || isClaimed(p)) return null;
@@ -191,9 +183,8 @@ const claimableFor = (profileId) => {
   return { suggestedUsername: suggestion, hasPassword: !!p.passwordHash, name: p.name };
 };
 
-// The one-time claim: attach a username (+ optional email) to the profile,
-// and set the password IF it doesn't have one yet. Only possible while the
-// profile is unclaimed — afterwards changes go through the signed-in paths.
+// The one-time claim: attach a username (+ optional email), and set the password IF
+// there is none yet. Afterwards changes go through the signed-in paths.
 const claimSignin = async ({ profileId, username, email, password }) => {
   const p = getRaw(profileId);
   if (!p) return { error: "no such profile" };
@@ -242,9 +233,8 @@ const setEmail = (profileId, email) => {
   return { ok: true, user: signinPub(p) };
 };
 
-// Admin knob: hand a profile a fresh password without knowing the old one
-// (someone forgot theirs; a passwordless profile needs one before Closed).
-// Live unlock tokens die with the old password, same as setPassword.
+// Admin: give a profile a new password without knowing the old one. Live unlock
+// tokens end with the old password, as in setPassword.
 const adminSetPassword = async (profileId, newPassword) => {
   const p = getRaw(profileId);
   if (!p) return { error: "not found" };
@@ -257,16 +247,15 @@ const adminSetPassword = async (profileId, newPassword) => {
   store.save();
   return { ok: true };
 };
-// (auth-round) A password set without the current one, after the person
-// proved who they are another way (a reset token, a trusted signed-in device:
-// routes/auth.js decides that, never this). The same as the admin's knob.
+// A password set without the current one, after the person proved who they are
+// another way (a reset token, a trusted signed-in device). routes/auth.js decides
+// that, never this.
 const resetPassword = (profileId, newPassword) => adminSetPassword(profileId, newPassword);
 
-// (auth-round) A profile that signs in with Google ONLY owes a password: the
-// next Google sign-in sets this, and from then on its credentials are
-// restricted ones until a password is saved (resetDue below, lib/resetgate.js)
-// — elia: signing up with Google without a password "is not good at all".
-// Not for a kids profile (it could not meet it) or one that has a password.
+// A profile that signs in with Google ONLY owes a password: the next Google sign-in
+// sets this, and until a password is saved its credentials are restricted ones
+// (resetDue below, lib/resetgate.js). Not for a kids profile (it could not meet it)
+// or one that has a password.
 const requirePasswordSetup = (id) => {
   const p = getRaw(id);
   if (!p || p.passwordHash || limitOfRaw(p)) return false;
@@ -287,15 +276,10 @@ const isProtected = (id) => !!getRaw(id)?.passwordHash;
 const isLocked = (id) => !!getRaw(id)?.locked;
 
 // ---------- password hashing (scrypt) + unlock tokens ----------
-// A casual household lock, not hardened auth: passwords are salted+hashed so
-// they're never stored in the clear, and access to a protected profile's data
-// requires a short-lived token issued on unlock. Tokens live in memory only,
-// so a server restart simply requires re-entering the password.
-// scrypt is deliberately expensive: measured 78ms per call on this machine.
-// scryptSync spends all of that ON THE EVENT LOOP, so every profile unlock or
-// creation froze the whole server for ~78ms — every other viewer's stream
-// requests, websocket traffic and API calls included. The async form does the
-// same work on libuv's threadpool instead, leaving the loop free.
+// Passwords are salted and hashed. A protected profile's data needs a token issued
+// on unlock; tokens live in memory only, so after a restart the password is asked
+// again. scrypt takes about 78 ms: always the async form (libuv's threadpool),
+// because scryptSync would hold every other viewer's requests that long.
 const scrypt = promisify(crypto.scrypt);
 
 const hashPassword = async (password) => {
@@ -312,14 +296,11 @@ const verifyHash = async (password, salt, hash) => {
 };
 
 const tokens = new Map(); // token -> profileId
-// A token issued to a KIDS profile says so in its own text: "kid.<id>.<hex>".
-// Tokens live in RAM, so after a restart a stored one resolves to nothing —
-// and "nothing" used to mean "not a kids request": a TV or tab that kept
-// going on its old token got the unfiltered library until the profile was
-// entered again (found 2026-10-08). The prefix lets the kids gate still read
-// WHICH profile a dead token was for (kidsTokenProfile). It proves nothing
-// and opens nothing — tokenValid still wants the live entry — it only ever
-// keeps a request filtered.
+// A token issued to a KIDS profile says so in its own text: "kid.<id>.<hex>". After
+// a restart a stored token resolves to nothing, and without the prefix a TV or tab
+// going on with it would get the unfiltered library. The prefix lets the kids gate
+// read WHICH profile a dead token was for (kidsTokenProfile). It opens nothing
+// (tokenValid wants the live entry); it only keeps a request filtered.
 const issueToken = (id) => {
   const rand = crypto.randomBytes(24).toString("hex");
   const t = kidsOf(id) ? `kid.${id}.${rand}` : rand;
@@ -327,12 +308,10 @@ const issueToken = (id) => {
   return t;
 };
 const tokenValid = (id, token) => !!token && tokens.get(token) === id;
-// Tokens the ADMIN ended (People → Kick, Reset password), remembered for a
-// while after they died. A dead token is otherwise just "no token", and in
-// sign-in modes "open" and "transition" a request with no token is a
-// visitor's: a TV whose profile had been signed out went on showing Home,
-// minus the personal rows. A request that still presents one of these is
-// told to sign in again (lib/resetgate.js). RAM only, like the tokens.
+// Tokens the ADMIN ended (People → Kick, Reset password), remembered for a while. In
+// sign-in modes "open" and "transition" a request with a dead token would pass as a
+// visitor's, and a signed-out TV would go on showing Home. One that still presents
+// one of these is told to sign in again (lib/resetgate.js). RAM only.
 const endedTokens = new Map(); // token -> when it was ended
 const ENDED_TTL = 30 * 24 * 3600 * 1000;
 const ENDED_MAX = 2000;
@@ -355,24 +334,21 @@ const revokeToken = (token) => (token ? tokens.delete(String(token)) : false);
 // Which profile an unlock token belongs to (null for an unknown one) — the
 // kids gate reads it to know who is asking on routes that name no profile.
 const tokenProfile = (token) => (token && tokens.get(String(token))) || null;
-// The kids profile a token was issued to, read off the token itself — alive
-// or dead. Null for any other token, and for a profile that is no longer a
-// kids one.
+// The kids profile a token was issued to, read off the token itself, alive or dead.
+// Null for any other token, and for a profile no longer a kids one.
 const kidsTokenProfile = (token) => {
   const m = /^kid\.([\w-]{1,40})\.[a-f0-9]{48}$/.exec(String(token || ""));
   return m && kidsOf(m[1]) ? m[1] : null;
 };
 
 // ---------- kids profiles + the household PIN ----------
-// `kids: { maxAge }` on a profile turns the age-rating gate on for it
-// (lib/kids.js has the rules, routes/api.js the gate). It is NOT one of the
-// fields update() accepts: the profile's own password must not be enough to
-// switch it off — only the household PIN (routes/profiles.js) or the admin
-// (routes/admin.js) reach setChildMode.
+// `kids: { maxAge }` turns the age-rating gate on (rules in lib/kids.js, the gate in
+// routes/api.js). update() does NOT accept it: the profile's own password must not
+// be enough to switch it off. Only the household PIN (routes/profiles.js) or the
+// admin (routes/admin.js) reach setChildMode.
 const kidsRules = require("./lib/kids");
-// { maxAge } while the profile is limited (children mode, or an old kids
-// profile), else null. EVERY age check on the server reads this —
-// the gate, remarks, Wrapped, household, group pick, sign-in rules.
+// { maxAge } while the profile is limited (children mode, or an old kids profile),
+// else null. EVERY age check on the server reads this.
 const kidsOf = (id) => {
   const k = limitOfRaw(getRaw(id));
   return k ? { maxAge: k.maxAge } : null;
@@ -385,12 +361,11 @@ const childSince = (id) => {
 // Is any account limited? (the gate's one array scan per request)
 const anyLimited = () => store.data.profiles.some((p) => !!limitOfRaw(p));
 
-// ---------- children mode (2026-11-11, docs/children-mode.md) ----------
-// Per ACCOUNT (account = profile): `childMode: { maxAge, since }` while on,
-// and the account's passcode `childPass: { salt, hash, setAt, from? }` —
-// scrypt like a password, never in clear, never logged, and KEPT when
-// children mode goes off: the parent chose it once, it is not asked again.
-// Like the old kids field, neither is one of the fields update() accepts.
+// ---------- children mode (docs/children-mode.md) ----------
+// Per ACCOUNT: `childMode: { maxAge, since }` while on, and the passcode `childPass:
+// { salt, hash, setAt, from? }`, scrypt like a password, never logged, and KEPT when
+// children mode goes off, so the parent is not asked to choose one again. update()
+// accepts neither.
 const childModeOf = (id) => {
   const p = getRaw(id);
   const k = limitOfRaw(p);
@@ -411,8 +386,8 @@ const setChildMode = (id, maxAge) => {
   } else {
     if (!kidsRules.AGES.includes(maxAge)) return { error: `the age is one of ${kidsRules.AGES.join(", ")}` };
     const was = limitOfRaw(p);
-    // (0 for a kids profile carried over by the migration: it has been on
-    // since before there was a "since", and its devices' locks stand)
+    // (0 for a kids profile carried over by the migration: it has been on since before
+    // there was a "since", and its devices' locks stand)
     const since = was ? was.since || 0 : Date.now();
     p.childMode = { maxAge, since, ...(p.childMode && p.childMode.migrated ? { migrated: true, migratedAt: p.childMode.migratedAt } : {}) };
     delete p.kids;
@@ -429,9 +404,9 @@ const setChildPass = async (id, code) => {
   store.save();
   return { ok: true };
 };
-// The passcode gone. Children mode can't stand without one (nobody could
-// leave it), so it goes off with it: the admin's "Clear passcode" and the
-// account's own "Forgot the passcode?" both end here.
+// The passcode gone. Children mode can't stand without one (nobody could leave it),
+// so it goes off too: the admin's "Clear passcode" and the account's own "Forgot the
+// passcode?" both end here.
 const clearChildPass = (id) => {
   const p = getRaw(id);
   if (!p) return { error: "not found" };
@@ -441,9 +416,9 @@ const clearChildPass = (id) => {
   store.save();
   return { ok: true, profile: pub(p) };
 };
-// Is this the account's passcode? A profile still carrying the OLD kids
-// field answers to the household PIN, as it did. No
-// passcode: always false, after the same scrypt (timing says nothing).
+// Is this the account's passcode? A profile still carrying the OLD kids field
+// answers to the household PIN. No passcode: always false, after the same scrypt
+// (timing says nothing).
 const verifyChildPass = async (id, code) => {
   const p = getRaw(id);
   if (p && p.childPass && p.childPass.hash && kidsRules.validPin(code)) {
@@ -453,17 +428,15 @@ const verifyChildPass = async (id, code) => {
   await hashPassword("0000");
   return false;
 };
-// Does anything still lean on the household PIN? A passcode the migration
-// copied from it and nobody has changed since, or a kids profile not
-// migrated yet. Until neither is left the admin page does not offer to
-// remove the PIN (it is never removed by itself).
+// Does anything still lean on the household PIN: a passcode the migration copied
+// from it and nobody has changed since, or a kids profile not migrated yet? Until
+// neither is left the admin page does not offer to remove the PIN.
 const householdPinNeeded = () =>
   store.data.profiles.some((p) => (p.kids && typeof p.kids.maxAge === "number") ||
     (p.childPass && p.childPass.from === "household-pin"));
 
-// ONE PIN for the household, 4–6 digits, kept the way passwords are: salted
-// scrypt, never in clear, never logged. It guards switching kids mode on or
-// off from the app and leaving a kids profile.
+// ONE PIN for the household, 4–6 digits: salted scrypt, never logged. It guards
+// switching kids mode on or off from the app and leaving a kids profile.
 const kidsPinSet = () => !!(store.data.kidsPin && store.data.kidsPin.hash);
 const setKidsPin = async (pin) => {
   if (!kidsRules.validPin(pin)) return { error: "The PIN is 4 to 6 digits." };
@@ -482,13 +455,11 @@ const clearKidsPin = () => {
   store.save();
   return { ok: true };
 };
-// THE PIN ALSO STANDS IN FOR A MISSING PASSWORD (2026-10-08). Once the house
-// has a PIN and a kids profile, a grown-up's profile with NO password is the
-// obvious way round both: one tap at the wall and the child is in it. From
-// then on such a profile opens with the household PIN (routes/profiles.js
+// THE PIN ALSO STANDS IN FOR A MISSING PASSWORD. Once the house has a PIN and a kids
+// profile, a grown-up's profile with NO password is the way round both: one tap at
+// the wall. Such a profile then opens with the household PIN (routes/profiles.js
 // asks for it wherever an unlock token is handed out). Kids profiles and
-// password-protected ones are untouched; with no PIN or no kids profile,
-// nothing changes for anyone.
+// password-protected ones are untouched.
 const kidsGuard = () => kidsPinSet() && store.data.profiles.some((p) => !!limitOfRaw(p));
 const needsKidsPin = (id) => {
   if (!kidsGuard()) return false;
@@ -496,9 +467,8 @@ const needsKidsPin = (id) => {
   return !!p && !p.passwordHash && !limitOfRaw(p);
 };
 
-// With no PIN set there is nothing to match: always false (the routes decide
-// what an unset PIN means; this never "passes by default"). A wrong-shaped
-// guess still costs one scrypt, so timing says nothing about the PIN.
+// With no PIN set: always false (the routes decide what an unset PIN means). A
+// wrong-shaped guess still costs one scrypt, so timing says nothing.
 const verifyKidsPin = async (pin) => {
   const k = store.data.kidsPin;
   if (!k || !k.hash || !kidsRules.validPin(pin)) {
@@ -508,10 +478,7 @@ const verifyKidsPin = async (pin) => {
   return verifyHash(pin, k.salt, k.hash);
 };
 
-// Verify a password and, on success, hand back an access token. Profiles with
-// no password unlock freely. An admin-locked profile never unlocks — not even
-// with the right password.
-// (auth-round) Is this the profile's current password? No token, no side effect.
+// Is this the profile's current password? No token, no side effect.
 const checkPassword = async (id, password) => {
   const p = getRaw(id);
   return !!(p && p.passwordHash && (await verifyHash(password, p.passwordSalt, p.passwordHash)));
@@ -521,7 +488,7 @@ const unlock = async (id, password) => {
   const p = getRaw(id);
   if (!p) return { error: "not found" };
   if (p.locked) return { error: "locked by admin" };
-  // (auth-round: a Google-only profile asked for a first password stays asked here too)
+  // no password: it opens freely (a Google-only one is still asked for its first password)
   if (!p.passwordHash) return { ok: true, token: issueToken(id), mustReset: resetDue(id), ...(setupDue(id) ? { passwordSetup: true } : {}) };
   if (!(await verifyHash(password, p.passwordSalt, p.passwordHash))) {
     return { error: "wrong password" };
@@ -529,9 +496,9 @@ const unlock = async (id, password) => {
   return { ok: true, token: issueToken(id), mustReset: resetDue(id) };
 };
 
-// Admin lockdown: a locked profile can't be entered, unlocked, edited, or used
-// for any per-profile data until an admin unlocks it. Locking revokes every
-// live session token immediately.
+// Admin lockdown: a locked profile can't be entered, unlocked, edited, or used for
+// any per-profile data until an admin unlocks it. Locking ends every live unlock
+// token at once.
 const setLocked = (id, locked) => {
   const p = getRaw(id);
   if (!p) return null;
@@ -545,27 +512,19 @@ const setLocked = (id, locked) => {
   return pub(p);
 };
 
-// Admin: a new password is REQUIRED (People → "Reset password"). From the
-// moment the flag is set the profile's sessions and unlock tokens are
-// RESTRICTED credentials: the current password still signs in — that is how
-// the person proves who they are — but what it yields opens nothing except
-// the route that saves a new password (lib/resetgate.js has the rule and the
-// list). Saving one clears the flag (setPassword), as does the admin choosing
-// a password for them (adminSetPassword).
+// Admin: a new password is REQUIRED (People → "Reset password"). While the flag is
+// set, the profile's sessions and unlock tokens are RESTRICTED: the current password
+// still signs in, but opens nothing except the route that saves a new one
+// (lib/resetgate.js). Saving one clears the flag (setPassword), as does the admin
+// choosing one (adminSetPassword).
 //
-// "Reset" means THE PROFILE'S PASSWORD and nothing else. A profile with no
-// password — one that signs in with Google only, or one that opens freely or
-// with the household PIN — has nothing to reset: the flag is not set and the
-// answer says so (`noPassword`); routes/admin.js still signs it out
-// everywhere. The household PIN is a different secret (setKidsPin) and is
-// never touched from here.
-//
-// A KIDS profile is not asked either (`kidsProfile`), password or not: a
-// child may not change the profile's password — that is the kids rule
-// (lib/kids.js refuses it from inside a kids profile, so a child cannot lock
-// the family out) — and a requirement nobody is allowed to meet would shut
-// the profile for good. A grown-up gives a kids profile its new password:
-// the admin's "Set password". It is signed out everywhere all the same.
+// The flag is not set, and the answer says why, in two cases (routes/admin.js still
+// signs the profile out everywhere):
+//   noPassword   there is nothing to reset. The household PIN is a different secret
+//                (setKidsPin), never touched from here.
+//   kidsProfile  a child may not change the profile's password (lib/kids.js), and a
+//                requirement nobody can meet would shut the profile for good. A grown-up
+//                sets it: the admin's "Set password".
 const setMustReset = (id, on) => {
   const p = getRaw(id);
   if (!p) return null;
@@ -573,9 +532,9 @@ const setMustReset = (id, on) => {
   if (on && kidsOf(id)) return { ...pub(p), kidsProfile: true };
   if (on) {
     p.mustReset = true;
-    // every unlock of the profile ends with the request (and is remembered as
-    // ended by the admin — see tokenEnded). Withdrawing ends nothing: what
-    // was opened meanwhile was opened with the right password.
+    // every unlock of the profile ends with the request (remembered: see tokenEnded).
+    // Withdrawing ends nothing: what was opened meanwhile was opened with the right
+    // password.
     revokeTokensFor(id, { remember: true });
   } else {
     delete p.mustReset;
@@ -583,19 +542,17 @@ const setMustReset = (id, on) => {
   store.save();
   return pub(p);
 };
-// Is a new password due on this profile? Only a profile that HAS a password
-// can owe one (a flag left on a password-less profile by an older build means
-// nothing) — and never a kids profile, which could not meet it (above): one
-// that is made a kids profile while a reset is pending stops owing it.
+// Is a new password due on this profile? Only one that HAS a password can owe one,
+// and never a kids profile, which could not meet it.
 const resetDue = (id) => {
   const p = getRaw(id);
   if (!p || limitOfRaw(p)) return false;
-  // (auth-round) or a first password, owed by a Google-only profile
+  // or a first password, owed by a Google-only profile
   return !!((p.mustReset && p.passwordHash) || (p.mustSetPassword && !p.passwordHash));
 };
-// Admin "kick": every unlock token of this profile, gone. (Sign-in sessions
-// are lib/sessions' business; routes/admin.js revokes both.) `remember`:
-// a request that still shows one of them is told to sign in again.
+// Admin "kick": every unlock token of this profile, gone (routes/admin.js revokes
+// the sign-in sessions too). `remember`: a request that still shows one of them is
+// told to sign in again.
 const revokeTokensFor = (id, { remember = false } = {}) => {
   for (const [t, pid] of tokens) {
     if (pid !== id) continue;
@@ -623,9 +580,8 @@ const setFollow = (id, imdbId, on, title) => {
   return { ok: true, follows: list.map((f) => f.imdbId) };
 };
 
-// Recent searches: the profile's own, kept here (not in a browser's storage)
-// so the phone, the laptop and the TV show the same list. Newest first, one
-// entry per query whatever its capitals, 12 at most.
+// Recent searches, kept on the profile so every device shows the same list. Newest
+// first, one entry per query whatever its capitals, 12 at most.
 const MAX_SEARCHES = 12;
 const cleanSearch = (q) => String(q == null ? "" : q).replace(/\s+/g, " ").trim().slice(0, 80);
 // The pure halves, over one profile's state (pinned in test/search-recents.test.js).
@@ -669,8 +625,7 @@ const setPassword = async (id, newPassword, currentPassword) => {
   if (p.passwordHash && !(await verifyHash(currentPassword, p.passwordSalt, p.passwordHash))) {
     return { error: "wrong password" };
   }
-  // A forced reset asks for a NEW password: not none, and not the old one
-  // typed again (the old one may be the very thing that leaked).
+  // A forced reset asks for a NEW password: the old one may be the very thing that leaked.
   if (resetDue(id)) {
     if (!newPassword) return { error: "Choose a password. This profile can't be used without one now.", code: "needed", field: "newPassword" };
     if (await verifyHash(String(newPassword), p.passwordSalt, p.passwordHash)) {
@@ -678,9 +633,8 @@ const setPassword = async (id, newPassword, currentPassword) => {
     }
   }
   if (!newPassword) {
-    // A claimed profile's password IS its sign-in credential — removing it
-    // would brick the login forever (claiming is one-time, and login refuses
-    // password-less profiles). Change it, don't delete it.
+    // A claimed profile's password IS its sign-in credential: removing it would end the
+    // sign-in for good (claiming is one-time, and login refuses password-less profiles).
     if (isClaimed(p)) {
       return { error: "this password is your sign-in now — you can change it, but not remove it" };
     }
@@ -699,10 +653,9 @@ const setPassword = async (id, newPassword, currentPassword) => {
 };
 
 // ---------- new-profile requests (admin approval) ----------
-// A stranger on the LAN can reach the profile gate, so "add profile" is a
-// REQUEST, not a creation: nothing enters `profiles` until an admin approves it.
-// The password is hashed here, at request time, so approval never needs — and
-// the server never stores — the plaintext.
+// A stranger on the LAN can reach the profile gate, so "add profile" is a REQUEST:
+// nothing enters `profiles` until an admin approves it. The password is hashed at
+// request time; the plaintext is never stored.
 const MAX_PENDING = 40;
 
 // What the admin is shown. Same rule as pub(): the hash and salt never leave.
@@ -729,10 +682,9 @@ const nameTaken = (name) => {
   );
 };
 
-// Two doors feed this queue: the profile wall's "Add profile" (today's flow —
-// name + password, no sign-in identity) and the login screen's "Request
-// access" (which also carries username / email / a server-verified Google
-// identity). Either way it's a REQUEST until the admin approves it.
+// Two doors feed this queue: the profile wall's "Add profile" (name + password) and
+// the login screen's "Request access" (also username / email / a server-verified
+// Google identity).
 const requestProfile = async ({ name, color, avatar, password, realName, note, ip, device, username, email, googleSub, googleEmail }) => {
   const clean = String(name || "").trim().slice(0, 24);
   if (!clean) return { error: "Enter your name.", field: "name" };
@@ -745,10 +697,8 @@ const requestProfile = async ({ name, color, avatar, password, realName, note, i
   if (e && !validEmail(e)) return { error: "That email doesn't look right.", field: "email" };
   if (e && emailTaken(e)) return { error: "That email is already used by a profile.", field: "email", code: "taken" };
   if (googleSub && byGoogleSub(googleSub)) return { error: "That Google account is already linked to a profile. Sign in with it instead." };
-  // A password is what makes the profile private, and it is REQUIRED — for a
-  // Google request too (auth-round: elia, "you can sign up without putting in
-  // a password if you sign in with google that's not good at all"). The
-  // rule is lib/passrules.js, the same as every new password.
+  // A password is what makes the profile private: REQUIRED, for a Google request too.
+  // The rule is lib/passrules.js, as for every new password.
   const bad = require("./lib/passrules").check(password);
   if (bad) return bad;
   // Without a cap, anyone who can reach the gate could fill the store with
@@ -779,9 +729,9 @@ const requestProfile = async ({ name, color, avatar, password, realName, note, i
 
 const pendingList = () => store.data.pending.map(pendingPub);
 
-// Promote a request into a real profile, password hash and all. Idempotency
-// matters: two clicks on Approve must not create two profiles, so the request is
-// spliced out before anything else can see it.
+// Promote a request into a real profile, password hash and all. The request is
+// spliced out before anything else can see it: two clicks on Approve must not create
+// two profiles.
 const approveRequest = (reqId) => {
   const i = store.data.pending.findIndex((r) => r.id === reqId);
   if (i === -1) return null;
@@ -824,11 +774,9 @@ const rejectRequest = (reqId) => {
 };
 
 // ---------- per-profile device / IP log ----------
-// Who has been getting into each profile, deduped per (IP, device) so the list
-// stays a roster rather than a firehose. Rewriting the store on every request
-// would be absurd, so an existing row's `last` is only persisted every few
-// minutes; a brand-new row or a failed password is saved immediately (those are
-// exactly the events an admin wants to see straight away).
+// Who has been getting into each profile, deduped per (IP, device). An existing
+// row's `last` is only persisted every few minutes; a new row or a failed password
+// is saved at once, since those are what an admin wants to see.
 const ACCESS_MAX_ROWS = 30;
 const ACCESS_TOUCH_MS = 5 * 60 * 1000;
 
@@ -869,9 +817,8 @@ const recordAccess = (profileId, { ip, device, failed = false } = {}) => {
 const accessFor = (profileId) =>
   [...rowsFor(profileId)].sort((a, b) => b.last - a.last);
 
-// When this profile was last used from ANY device, before right now. Read-only
-// over the same access rows the admin panel shows — call it BEFORE
-// recordAccess() or you'll just get the current moment back.
+// When this profile was last used from ANY device, before right now. Call it BEFORE
+// recordAccess(), or you just get the current moment back.
 const lastSeenBefore = (profileId) => {
   let last = 0;
   for (const r of rowsFor(profileId)) if ((r.last || 0) > last) last = r.last;
@@ -880,17 +827,16 @@ const lastSeenBefore = (profileId) => {
 
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 const THEMES = ["aurora", "oled", "warm"];
-// The on/off choices a profile carries (see `update` for what each one is).
+// The on/off choices a profile carries (see `update` for each).
 // (groupTutorialSeen: "What do we watch tonight?" has shown this person its
-// first-time explanation — on any device, so it is not shown again on another.
-// tasteAsked: "Tap a few you loved" has been offered once, before the first Home)
+// first-time explanation. tasteAsked: "Tap a few you loved" has been offered once,
+// before the first Home.)
 const PREF_SWITCHES = ["smartDownloads", "smartCleanup", "usageStats", "autoplayNext", "subsDefault", "readyNotice", "groupTutorialSeen", "tasteAsked", "skipIntros"];
-// Player options that follow the person (2026-10-19), each a closed set:
+// Player options that follow the person, each a closed set:
 //   nightMode, dialogueBoost   the sound (default off)
 //   subSize … subPos           how subtitles look (defaults: M, white, box,
 //                              75 % box, bold, lower)
-// (The subtitle DELAY is not here: it belongs to one title's one track, on
-// the device — the delay that fixes one file is wrong for the next.)
+// (The subtitle DELAY is not here: it belongs to one title's one track, on the device.)
 const PLAYER_OPTIONS = {
   nightMode: [true, false],
   dialogueBoost: [true, false],
@@ -914,13 +860,11 @@ const update = (id, fields) => {
   if (typeof fields.avatar === "string" && fields.avatar.length > 0 && fields.avatar.length <= 8) {
     p.avatar = fields.avatar;
   }
-  // Appearance follows the profile to every device (additive fields — old
-  // profiles and the TV keep working without them).
+  // Appearance follows the profile to every device.
   if (typeof fields.theme === "string" && THEMES.includes(fields.theme)) p.theme = fields.theme;
   if (typeof fields.accent === "string" && HEX_COLOR.test(fields.accent)) p.accent = fields.accent;
   if (fields.accent === null) delete p.accent; // back to the default violet
-  // Boolean switches only, by name — nothing arbitrary lands in the store.
-  //
+  // Boolean switches only, by name: nothing arbitrary lands in the store.
   // WHAT LIVES HERE FOLLOWS THE PERSON to every device (website, every TV):
   //   smartDownloads  get the next episode ready            default on
   //   smartCleanup    tidy up after watching                default on
@@ -938,10 +882,9 @@ const update = (id, fields) => {
   //   audioLang, subPick   what was last picked in the player
   //   nightMode, dialogueBoost, subSize, subColor, subBg, subOpacity,
   //   subWeight, subPos    the player options (PLAYER_OPTIONS above)
-  // A key that is absent means "the default". What belongs to the SCREEN
-  // stays on the device and is never stored here: trailers on the home
-  // billboard, a TV's download notices (and the old device-only subtitle
-  // keys, cueSize / cueBackground, which the clients move to subSize / subBg).
+  // A key that is absent means "the default". What belongs to the SCREEN stays on the
+  // device and is never stored here: trailers on the home billboard, a TV's download
+  // notices.
   if (fields.prefs && typeof fields.prefs === "object") {
     p.prefs = p.prefs || {};
     for (const k of PREF_SWITCHES) {
@@ -950,23 +893,23 @@ const update = (id, fields) => {
     // The subtitle language is a closed set, so it can ride along too.
     if (["any", "he", "en", "ru"].includes(fields.prefs.subLang)) p.prefs.subLang = fields.prefs.subLang;
     if (["none", "he", "en", "ru"].includes(fields.prefs.subLang2)) p.prefs.subLang2 = fields.prefs.subLang2;
-    // ---- player options (2026-10-19): sound and the look of subtitles ----
-    // Closed sets too, by name (PLAYER_OPTIONS above; the same table is
-    // public/js/subStyle.js + audiofx.js on the site and tv-native/src/
-    // subStyle.ts + audioFx.ts on the TV — test/player-options.test.js holds
-    // the three together). A value outside its set changes nothing.
+    // ---- player options: sound and the look of subtitles ----
+    // Closed sets too (PLAYER_OPTIONS above). The same table is public/js/subStyle.js +
+    // audiofx.js on the site and tv-native/src/subStyle.ts + audioFx.ts on the TV;
+    // test/player-options.test.js holds the three together. A value outside its set
+    // changes nothing.
     for (const [k, allowed] of Object.entries(PLAYER_OPTIONS)) {
       if (Object.hasOwn(fields.prefs, k) && allowed.includes(fields.prefs[k])) p.prefs[k] = fields.prefs[k];
     }
     // The language voice search listens in (the site's and the TV's mic):
     // "auto" follows the device's own language. A closed set too.
     if (["auto", "he", "en"].includes(fields.prefs.voiceLang)) p.prefs.voiceLang = fields.prefs.voiceLang;
-    // ---- picture and sound on the TV (TV round 2026-10-19; closed sets) ----
+    // ---- picture and sound on the TV (closed sets) ----
     //   matchFrameRate  the TV switches its screen to the film's frame rate
     //                   while it plays: "auto" (default) | "off"
     //   surround        the TV passes Dolby / DTS sound to the TV or soundbar
     //                   as it is when they take it: "auto" (default) |
-    //                   "stereo" (always decoded / made stereo) — the server's
+    //                   "stereo" (always decoded / made stereo). The server's
     //                   play decision reads it too (routes/avcaps.js)
     // Browsers can do neither; the website shows both under "On the TV".
     if (["auto", "off"].includes(fields.prefs.matchFrameRate)) p.prefs.matchFrameRate = fields.prefs.matchFrameRate;
@@ -977,22 +920,19 @@ const update = (id, fields) => {
       const ids = fields.prefs.skipShows.filter((x) => typeof x === "string" && /^[\w-]{1,80}$/.test(x));
       p.prefs.skipShows = [...new Set(ids)].slice(0, 200);
     }
-    // What the viewer last picked in the player, so it follows the profile to
-    // every title and device (2026-10-07): an audio language tag ("he", "en",
-    // "ru", or another dub's tag as the file carries it — "fre"). A short
-    // plain string; null clears.
+    // What the viewer last picked in the player, so it follows the profile: an audio
+    // language tag ("he", "en", "ru", or another dub's tag as the file carries it,
+    // "fre"). A short plain string; null clears.
     {
       const v = fields.prefs.audioLang;
       if (v === null) delete p.prefs.audioLang;
       else if (typeof v === "string" && /^[\w .()\-֐-׿]{1,40}$/.test(v)) p.prefs.audioLang = v;
     }
-    // The subtitle pick is a closed set: "off" | "he" | "en" | "ru" (2026-10-08
-    // — it used to be the track's label, "Hebrew 2", which matched nothing on
-    // the next episode). What an older client still sends — a tag ("eng"), a
-    // label ("English - SDH", "Hebrew [Forced]") — is folded to its language by
-    // the players' own rule (public/js/lang.js normPick); a pick in any other
-    // language changes nothing, as in the players. A label an older build left
-    // in the store is folded, or dropped, on the way past. null clears.
+    // The subtitle pick is a closed set: "off" | "he" | "en" | "ru". What an older
+    // client still sends, a tag ("eng") or a label ("English - SDH", "Hebrew [Forced]"),
+    // is folded to its language by the players' own rule (public/js/lang.js normPick);
+    // any other language changes nothing. A label an older build left in the store is
+    // folded, or dropped, on the way past. null clears.
     {
       const subPick = (v) => {
         if (typeof v !== "string" || v.length > 80) return null;
@@ -1017,17 +957,15 @@ const update = (id, fields) => {
       else delete p.prefs.subPick;
     }
   }
-  // Home row composition: {order: [rowIds], hidden: [rowIds]}. Ids are
-  // opaque strings (generated rows like liked-<genre> included) — bounded,
-  // never interpreted. Empty prefs delete the field (back to defaults).
+  // Home row composition: {order: [rowIds], hidden: [rowIds]}. Ids are opaque strings,
+  // bounded and never interpreted. Empty prefs delete the field (back to defaults).
   store.save();
   return pub(p);
 };
 
-// Franchise order (2026-11-09): which order this person watches a franchise
-// in ("release" | "story"), per franchise — the franchise page's order
-// switch, followed by the title page's "12 of 34", the end card's next title
-// and Continue the franchise on every device. Bounded: franchise ids are
+// Franchise order: which order this person watches a franchise in ("release" |
+// "story"), per franchise. The franchise page's switch, the title page's "12 of 34",
+// the end card's next title and Continue the franchise all follow it. Ids are
 // [a-z0-9-], at most 200 kept; "release" (the default) is stored as nothing.
 const FRANCHISE_ORDERS = ["release", "story"];
 const franchiseOrderOf = (id, franchiseId) => {
@@ -1051,28 +989,26 @@ const setFranchiseOrder = (id, franchiseId, order) => {
   return order;
 };
 
-// Monotonic per-profile stamp, bumped whenever a taste signal changes — the
-// recommender caches its model against this, so a fresh rating reshapes the
-// rows on the next home load without recomputing per request.
+// Moves whenever a taste signal changes. The recommender caches its model against
+// it, so a fresh rating reshapes the rows on the next home load.
 const signalStamps = new Map();
 const bumpSignals = (profileId) =>
   signalStamps.set(profileId, (signalStamps.get(profileId) || 0) + 1);
 const signalsStamp = (profileId) => signalStamps.get(profileId) || 0;
 
-// A stamp for everything about the household that is NOT one profile's watch
-// state: who the profiles are, their names, kids limits, locks, row
-// preferences, the kids PIN, pending requests. It moves when any of that
-// changes and stays put through the progress writes of somebody watching —
-// what the Home memo (routes/api.js) needs to know "is this answer still
-// right?" without comparing answers. Worked out lazily: a save marks it
-// stale, the next reader compares a serialisation of those few kilobytes.
-// What one profile's /state answer is built from, as a stamp (the kept
-// answer in routes/profiles.js keys on it — perf-server 2026-11-10): every
-// write of profiles.json moves it (savedRev, any profile), and so does every
-// playback save of THIS profile, which goes to the watch journal instead
-// (stateRevs); the library and the IMDb ids decide the title rows a library
-// id is filled from (ensureTitles). Conservative by design: a write that does
-// not touch this profile still moves it.
+// Two stamps, for "is this kept answer still right?" without comparing answers.
+//
+// shapeStamp: everything about the household that is NOT one profile's watch state
+// (profiles, names, kids limits, locks, row preferences, the kids PIN, pending
+// requests). The writes of somebody watching do not move it; the Home memo
+// (routes/api.js) needs that. Worked out lazily: a save marks it stale, the next
+// reader compares a serialisation of a few kilobytes.
+//
+// stateStamp: what one profile's /state answer is built from (routes/profiles.js).
+// Every write of profiles.json moves it (savedRev), and every playback save of THIS
+// profile, which goes to the watch journal (stateRevs); the library and the IMDb ids
+// decide the title rows a library id is filled from (ensureTitles). A write that
+// does not touch this profile still moves it.
 let savedRev = 0;
 const stateRevs = new Map(); // profile id -> playback saves (bounded by the profiles there are)
 const bumpState = (profileId) => {
@@ -1102,9 +1038,9 @@ const shapeStamp = () => {
   return shapeN;
 };
 
-// Taste signals: titles the person SAID they love (the onboarding picker).
-// Stronger than inferred signals; prompt 9's recommender consumes these
-// alongside likedGenres. Bounded and validated — stored forever.
+// Taste signals: titles the person SAID they love (the onboarding picker). Stronger
+// than inferred signals; the recommender reads them beside likedGenres. Bounded and
+// validated.
 const setLikedTitles = (profileId, list) => {
   bumpSignals(profileId);
   const state = stateFor(profileId);
@@ -1128,12 +1064,10 @@ const setLikedTitles = (profileId, list) => {
 };
 const getLikedTitles = (profileId) => stateFor(profileId).likedTitles || [];
 
-// The swipe picker's three answers (2026-10-17). One title has at most ONE
-// answer: "Love" is an entry in likedTitles (above — so everything that
-// already reads the picks keeps working), "Not for me" an entry in
-// `dislikedTitles` (a small negative signal: recs/person.js), "Haven't seen"
-// an entry in `tasteSkipped` (no signal at all — only so the picker does not
-// ask about it again). Bounded like the picks; the oldest go first.
+// The swipe picker's three answers. One title has at most ONE: "Love" is an entry in
+// likedTitles, "Not for me" one in `dislikedTitles` (a small negative signal:
+// recs/person.js), "Haven't seen" one in `tasteSkipped` (no signal, only so the
+// picker does not ask again). Bounded; the oldest go first.
 const TASTE_MAX = { liked: 100, disliked: 300, skipped: 500 };
 const TASTE_VERDICTS = new Set(["love", "nope", "skip"]);
 const verdictOf = (profileId, key) => {
@@ -1206,18 +1140,16 @@ const remove = (id) => {
   return true;
 };
 
-// `meta` (optional) is the play-item for a torrent stream, stored so Continue
-// Watching can render + resume it (torrent ids aren't in the scanner).
+// `meta` (optional): the play-item for a torrent stream, stored so Continue Watching
+// can render + resume it (torrent ids aren't in the scanner).
 //
-// `opts.at` (cw-fix, 2026-11-19): when the position was really reached, for a
-// save delivered late — a copy watched with no server, its minutes queued on
-// the device and sent once the server is back. Such a save was stamped "now"
-// and so beat everything watched since on other devices: Continue Watching
-// jumped back to the episode from the plane, a finished title came back
-// unfinished. Now a late save older than what this title's history already
-// holds is dropped, and a newer one keeps its own time (never later than now).
-// `opts.undo`: the Undo of a ✕ on Continue Watching — the series that ✕ took
-// off the row comes back with the row (hideSeries, below).
+// `opts.at`: when the position was really reached, for a save delivered late (a copy
+// watched with no server, its minutes queued on the device). Stamped "now" it would
+// beat everything watched since on other devices, so a late save older than what
+// this title's history holds is dropped, and a newer one keeps its own time (never
+// later than now).
+// `opts.undo`: the Undo of a ✕ on Continue Watching: the series comes back with the
+// row (hideSeries, below).
 // -> false when the save was dropped as older than the history.
 const setProgress = (profileId, itemId, position, duration, meta, opts = {}) => {
   const state = stateFor(profileId);
@@ -1225,11 +1157,9 @@ const setProgress = (profileId, itemId, position, duration, meta, opts = {}) => 
   let stamp = now;
   const at = Number(opts && opts.at);
   if (Number.isFinite(at) && at > 0) {
-    // `sentAt`: the device's clock when it sent this — `at` is on the same
-    // clock, so how long ago it was watched is sentAt − at, whatever the
-    // device's clock is off by (a phone running minutes behind the server
-    // had its real offline progress dropped as "older"). Without it, `at`
-    // is taken as it is.
+    // `sentAt`: the device's clock when it sent this. `at` is on the same clock, so how
+    // long ago it was watched is sentAt − at, whatever that clock is off by. Without it,
+    // `at` is taken as it is.
     const sentAt = Number(opts && opts.sentAt);
     stamp = Number.isFinite(sentAt) && sentAt > 0
       ? now - Math.max(0, Math.floor(sentAt - at))
@@ -1249,17 +1179,16 @@ const setProgress = (profileId, itemId, position, duration, meta, opts = {}) => 
   };
 
   const urgent = !isPlaybackTick(state.progress[itemId], row);
-  // A rewatch: this title was FINISHED by watching it (not by a mark), at
-  // least six hours ago, and is now being played from the first half again.
-  // Counted once per return and carried on the row from then on — the
-  // recommender reads it as "liked enough to come back to" (recs/person.js).
+  // A rewatch: this title was FINISHED by watching it (not by a mark), at least six
+  // hours ago, and is played from the first half again. Counted once per return and
+  // carried on the row; the recommender reads it as "liked enough to come back to"
+  // (recs/person.js).
   const plays = rewatchCount(state.progress[itemId], row);
   if (plays > 0) row.plays = plays;
   state.progress[itemId] = row;
-  // `torrent|…` is something that was actually played; `stream|…` is a title
-  // marked watched by hand without ever playing it here (you saw it elsewhere).
-  // Both need their meta kept, because that is what streamEpisodeProgress reads
-  // to answer "have I seen this episode?" for a title that isn't in the library.
+  // `torrent|…` was actually played; `stream|…` is a title marked watched by hand
+  // without playing it here. Both keep their meta: streamEpisodeProgress reads it to
+  // answer "have I seen this episode?" for a title that isn't in the library.
   let metaKept = false;
   if (meta && typeof meta === "object" && /^(torrent|stream)\|/.test(itemId)) {
     state.streamItems[itemId] = meta;
@@ -1273,16 +1202,14 @@ const setProgress = (profileId, itemId, position, duration, meta, opts = {}) => 
   // Not a rewrite of profiles.json: the journal (lib/watchjournal.js).
   bumpState(profileId);
   journal.note(profileId, { progress: [itemId], titles: titled ? [key] : [], streamItems: metaKept ? [itemId] : [] }, { urgent });
-  // (an Undo lifted the ✕'s hidden stamp, which the journal does not carry:
-  // profiles.json is written now, or a restart before the next full write
-  // brought the hide back — newer than the row Undo restored at its old time)
+  // (an Undo lifted the ✕'s hidden stamp, which the journal does not carry: without a
+  // full write now, a restart would bring the hide back)
   if (opts && opts.undo) store.save();
   return true;
 };
 
-// Is this save one more tick of steady playback of the same title? Not when
-// it starts (no row, or the last one is older than a pause), seeks (the
-// position is not where playback would have it), or finishes. Pure.
+// Is this save one more tick of steady playback of the same title? Not when it
+// starts (no row, or the last one is older than a pause), seeks or finishes. Pure.
 const TICK_GAP_MS = 90 * 1000;
 const TICK_SLACK_SEC = 30;
 const isPlaybackTick = (prev, next) => {
@@ -1295,9 +1222,9 @@ const isPlaybackTick = (prev, next) => {
   return moved >= -5 && moved <= gapMs / 1000 + TICK_SLACK_SEC;
 };
 
-// The player of a device signed in to this profile stopped, or the device
-// went away (realtime.js): the journal is written now, and so is the
-// player's last save if it follows straight on.
+// The player of a device signed in to this profile stopped, or the device went away
+// (realtime.js): the journal is written now, and so is the player's last save if it
+// follows straight on.
 const noteStop = (profileId) => { if (journal) journal.noteStop(profileId); };
 
 // Pure: how many times the title under `prev` has been come back to, once
@@ -1314,13 +1241,11 @@ const rewatchCount = (prev, next) => {
 };
 
 // ---------- one history per title ----------
-//
 // `state.progress` is keyed by what was PLAYED (library id, torrent file,
-// hand-ticked stream key). `state.titles` is keyed by what it WAS — the IMDb
-// id, plus season+episode for an episode — and holds the freshest row across
-// every alias. The player, Continue Watching and the watched flags read the
-// title, so a show streamed on Monday and downloaded on Tuesday is one
-// history, and dismissing it dismisses it everywhere.
+// hand-ticked stream key). `state.titles` is keyed by what it WAS, the IMDb id plus
+// season+episode for an episode, and holds the freshest row across every alias. The
+// player, Continue Watching and the watched flags read the title: a show streamed on
+// Monday and downloaded on Tuesday is one history.
 const titleKeyOf = (itemId, meta) => identityLib().titleKeyFor(itemId, meta);
 
 const writeTitle = (state, key, row, itemId) => {
@@ -1339,11 +1264,10 @@ const writeTitle = (state, key, row, itemId) => {
   return true;
 };
 
-// Fold every progress row of one profile into its title rows (newest wins).
-// Pure over the state + a key resolver so tests can pin it; the live caller
-// runs it whenever the library or the IMDb cache changes, since either can
-// make a row resolvable that wasn't before (a show's id learned, a download
-// landed) — and that is also the migration for stores written before titles.
+// Fold every progress row of one profile into its title rows (newest wins). Pure
+// over the state + a key resolver. Run whenever the library or the IMDb cache
+// changes, since either can make a row resolvable (a show's id learned, a download
+// landed); it is also the migration for stores written before titles.
 const foldTitles = (state, keyFor) => {
   let changed = false;
   for (const [itemId, prog] of Object.entries(state.progress || {})) {
@@ -1354,10 +1278,9 @@ const foldTitles = (state, keyFor) => {
   return changed;
 };
 
-// The progress map a client should see: the raw alias rows, plus every
-// library item filled in from its title row when that is what's freshest —
-// so `progress[libraryId]` answers for a title first watched as a stream.
-// Read-only: nothing here is written back.
+// The progress map a client should see: the raw alias rows, plus every library item
+// filled in from its title row when that is the freshest, so `progress[libraryId]`
+// answers for a title first watched as a stream. Read-only: nothing is written back.
 const pickRow = (t) => ({ position: t.position, duration: t.duration, finished: !!t.finished, updatedAt: t.updatedAt });
 const materializeProgress = (state, titleKeys) => {
   const out = { ...(state.progress || {}) };
@@ -1386,9 +1309,9 @@ const clearTitle = (state, itemId, keyFor) => {
   }
 };
 
-// Keep every profile's title rows current with the library and the IMDb
-// cache. Memoized on the same stamp identity.js uses, so it is a no-op on the
-// hot path and a full fold exactly when something changed.
+// Keep every profile's title rows current with the library and the IMDb cache.
+// Memoized on identity.js's stamp: a no-op on the hot path, a full fold when
+// something changed.
 let titlesFor = null;
 const ensureTitles = () => {
   const identity = identityLib();
@@ -1397,8 +1320,7 @@ const ensureTitles = () => {
   const stamp = `${scanner.index.version}|${imdb.version()}`;
   if (stamp === titlesFor) return keys;
   let changed = false;
-  // (only the profiles there are: a state left behind by an old version for
-  // an id that is no profile is not folded again on every library change)
+  // (only the profiles there are, not a state left behind for an id that is no profile)
   for (const profileId of Object.keys(store.data.state || {})) {
     if (!exists(profileId)) continue;
     if (foldTitles(stateFor(profileId), identity.titleKeyFor)) changed = true;
@@ -1417,18 +1339,15 @@ scanner.events.on("scanned", () => {
 // read this so a title is never counted twice.
 const getProgress = (profileId) => stateFor(profileId).progress;
 
-// The whole stored state of one profile, for the recommender (recs/person.js
-// reads titles, ratings, My List, picks and dismissals in one pass). Read-only
-// by contract: callers never write to it.
+// The whole stored state of one profile, for the recommender (recs/person.js reads
+// it in one pass). Read-only by contract: callers never write to it.
 const stateOf = (profileId) => stateFor(profileId);
 
 // The client-facing view: raw rows plus library ids filled from their title.
 const getProgressView = (profileId) => materializeProgress(stateFor(profileId), ensureTitles());
 
 // Title rows split the way the browser reads them: episodes keyed
-// "imdbId:season:episode", films keyed by IMDb id. Covers library-played
-// titles too (the stamp gives library ids their IMDb identity), so a show's
-// episode bars on the Discover page know about the copies on disk as well.
+// "imdbId:season:episode", films keyed by IMDb id. Covers library-played titles too.
 const titleRows = (profileId, wantEpisodes) => {
   ensureTitles();
   const out = {};
@@ -1440,8 +1359,8 @@ const titleRows = (profileId, wantEpisodes) => {
 };
 
 // The history as the apps get it (GET …/state). A stop in the end credits is
-// "finished" here by the rule Home's row has (continuerow.isDone), so a title's
-// page and Home always name the same episode. The stored rows stay as they are.
+// "finished" here by the same rule as Home's row (continuerow.isDone), so a title's
+// page and Home name the same episode. The stored rows stay as they are.
 const clientHistory = (profileId) => {
   const { isDone } = continueRowLib();
   const state = stateFor(profileId);
@@ -1475,23 +1394,20 @@ const getTitleRow = (profileId, key) => {
   return stateFor(profileId).titles[key] || null;
 };
 
-// The stored play-item for a streamed title (used to rebuild a torrent item
-// after a page refresh, when the client's in-memory pendingItems is gone).
+// The stored play-item for a streamed title: it rebuilds a torrent item after a page
+// refresh, when the client's in-memory pendingItems is gone.
 const getStreamItem = (profileId, itemId) => stateFor(profileId).streamItems[itemId] || null;
 
 // The whole map. Home needs it to turn `torrent|<hash>|<idx>` progress keys back
-// into IMDb ids, which is the only way to tell whether a streamed title has been
-// watched — the key itself names a torrent, not a title.
+// into IMDb ids: the key names a torrent, not a title.
 const getStreamItems = (profileId) => stateFor(profileId).streamItems;
 
 // Raw watchlist entries (local id strings / stream refs), for callers that need
 // the entry rather than the rendered card watchlistItems() returns.
 const getWatchlist = (profileId) => stateFor(profileId).watchlist;
 
-// Keyed "imdbId:season:episode", so the Discover show page can draw a progress
-// bar per episode regardless of which source (or file) was used.
-// One show in one person's history, episode by episode (media/smartclean.js).
-// A mark by hand counts from the moment it was made.
+// One show in one person's history, episode by episode (media/smartclean.js). A mark
+// by hand counts from the moment it was made.
 const showHistory = (profileId, imdbId) => {
   ensureTitles();
   const out = [];
@@ -1505,21 +1421,20 @@ const showHistory = (profileId, imdbId) => {
 };
 const streamEpisodeProgress = (profileId) => titleRows(profileId, true);
 
-// The film counterpart, keyed by IMDb id: what the browser needs to tell whether
-// a streamable title has been watched, which no amount of looking at
-// `progress[item.id]` can answer (see watchState in public/js/state.js).
+// Watched flags for streamed films, keyed by IMDb id (streamEpisodeProgress, above:
+// keyed "imdbId:season:episode"). `progress[item.id]` cannot answer this for a
+// streamable title (see watchState in public/js/state.js).
 const streamTitleProgress = (profileId) => titleRows(profileId, false);
 
 // `item` is a local id string or a stream ref object (see entryKey).
 const toggleWatchlist = (profileId, item, add) => {
   bumpSignals(profileId);
   const state = stateFor(profileId);
-  // Adds dedupe on the EXACT stored key only — an identity twin in the OTHER
-  // form is welcome, because each form carries keys the other lacks (the
-  // stream ref holds imdbId/genres that New Episodes and the genre filter
-  // need; the library id survives the stream cache expiring). The read path
-  // (materializeWatchlist) collapses twins to one card, and removal is
-  // identity-aware so one remove takes every costume of the title with it.
+  // Dedupe on the EXACT stored key only: an identity twin in the OTHER form is
+  // welcome, because each carries what the other lacks (the stream ref holds
+  // imdbId/genres that New Episodes and the genre filter need; the library id survives
+  // the stream cache expiring). materializeWatchlist collapses twins to one card, and
+  // removal is identity-aware, so one remove takes both.
   const exact = state.watchlist.some((e) => entryKey(e) === entryKey(item));
   if (add && !exact) state.watchlist.push(item);
   if (!add) {
@@ -1547,15 +1462,14 @@ const setRating = (profileId, itemId, stars) => {
 
 const getRatings = (profileId) => stateFor(profileId).ratings;
 
-// The one question at the end of a film or a season: "Loved it / It was good /
-// Not for me". The answer is kept as stars, so everything that reads a rating
-// understands it. A title is asked about ONCE, on whichever screen gets there
-// first, and never when it already has stars.
+// The one question at the end of a film or a season: "Loved it / It was good / Not
+// for me". Kept as stars, so everything that reads a rating understands it. Asked
+// ONCE per title, and never when it already has stars.
 const VERDICT_STARS = { loved: 5, good: 4, notforme: 1 };
 const ASKED_MAX = 2000;
-// What was playing (an episode, a stream, a file) -> the title it belongs to:
-// every id its stars may be kept under, the one they are WRITTEN under first
-// (the library's own id when we have the title — what its page reads).
+// What was playing (an episode, a stream, a file) -> the title it belongs to: every
+// id its stars may be kept under, the one they are WRITTEN under first (the
+// library's own id when we have the title: what its page reads).
 const titleIdsOf = (profileId, itemId) => {
   const identity = identityLib();
   const tt = (v) => (/^tt\d{4,12}/.exec(String(v || "")) || [null])[0];
@@ -1597,9 +1511,8 @@ const setLikedGenres = (profileId, genres) => {
 
 const getLikedGenres = (profileId) => stateFor(profileId).likedGenres;
 
-// Items for the Continue Watching row: in-progress videos, most recent first,
-// one card per series (its newest episode, or the next one not yet finished),
-// nothing finished. The rules live in media/continuerow.js.
+// Items for the Continue Watching row: in-progress videos, most recent first, one
+// card per series, nothing finished. The rules live in media/continuerow.js.
 const continueWatching = (profileId) => {
   const state = stateFor(profileId);
   // The title view: a library episode first watched as a stream shows up
@@ -1656,9 +1569,9 @@ const continueDeps = (state, view = null) => {
   };
 };
 
-// Where a library episode's end credits start, as measured on its file — when
-// the row's length is that file's (a row carried over from a stream of
-// another cut is not timed by this file's credits).
+// Where a library episode's end credits start, as measured on its file, when the
+// row's length is that file's (another cut's row is not timed by this file's
+// credits).
 const libraryCreditsAt = (episodeId, showId, prog) => {
   try {
     const ep = scanner.findById(episodeId);
@@ -1683,11 +1596,9 @@ const streamCreditsAt = (meta, prog) => {
   }
 };
 
-// A library episode whose file carried no name is "Episode 3" in the scanner;
-// the title page shows its real name from Cinemeta, and the Continue Watching
-// card and the player's header said "Episode 3" beside it (the Mi TV pass,
-// 2026-10-06). When the show's metadata is already in memory — never a fetch
-// from here — the card gets the real name too.
+// A library episode whose file carried no name is "Episode 3" in the scanner. When
+// the show's metadata is already in memory (never a fetch from here) the card gets
+// the real name, as the title page does.
 const realEpisodeName = (entry) => {
   try {
     if (!entry || !entry.showId || !/^Episode \d+$/.test(entry.title || "")) return entry;
@@ -1711,16 +1622,13 @@ const nextEpisode = (showId, episodeId) => {
   return { ...flat[i + 1], showId: show.id, showTitle: show.title, cover: show.cover };
 };
 
-// Resolve watchlist entries to renderable card items: local ids via the
-// scanner, stream refs normalised to a card shape that opens the Discover page.
-// Pure materializer (deps injected; tests use fakes): stored entries → cards.
-// One title, one card (elia's item 11): a stream ref whose title the library
-// now OWNS becomes the LIBRARY card — its own cover — carrying BOTH keys
-// (id + imdbId) so both detail pages' membership checks recognize it, plus
-// `listKey` (the ORIGINAL stored key). Deliberately NO source:"stream" on a
-// library-backed card: that is exactly what makes openItem route it to the
-// library page instead of Discover. Read-time only — stored entries are
-// never rewritten here.
+// Resolve watchlist entries to card items: local ids via the scanner, stream refs
+// normalised to a card that opens the Discover page. Pure (deps injected).
+// One title, one card: a stream ref whose title the library OWNS becomes the LIBRARY
+// card, carrying BOTH keys (id + imdbId) so both detail pages recognize it, plus
+// `listKey` (the ORIGINAL stored key). It gets NO source:"stream": that is what
+// makes openItem route it to the library page. Stored entries are never rewritten
+// here.
 const materializeWatchlist = (entries, deps) => {
   const out = [];
   const seen = new Set();
@@ -1758,10 +1666,9 @@ const materializeWatchlist = (entries, deps) => {
         };
       }
     }
-    // Collapse twins WITHIN the list (both forms stored by design now) — safe
-    // because removal is identity-aware and takes both. imdbId joins the seen
-    // set only for STREAM-STORED entries: two distinct library items whose
-    // cached IMDb lookups ever collide must both stay visible.
+    // Collapse twins WITHIN the list (removal takes both). imdbId joins the seen set
+    // only for STREAM-STORED entries: two distinct library items whose cached IMDb
+    // lookups collide must both stay visible.
     const fromStream = card.listKey.startsWith("disc:");
     if (seen.has(card.id) || (fromStream && card.imdbId && seen.has(card.imdbId)))
       continue;
@@ -1782,9 +1689,8 @@ const watchlistItems = (profileId) => {
   });
 };
 
-// Clears the TITLE: every alias of it goes too (the torrent it was streamed
-// from, the file it was later downloaded as), or the card would come straight
-// back from whichever row was left behind.
+// Clears the TITLE: every alias goes too (the torrent it was streamed from, the file
+// it was later downloaded as), or the card would come straight back.
 const clearProgress = (profileId, itemId) => {
   bumpSignals(profileId);
   const state = stateFor(profileId);
@@ -1821,10 +1727,10 @@ const forgetHistory = (profileId, key = null) => {
   return n;
 };
 
-// The ✕ on an episode's card takes its WHOLE series off Continue Watching
-// (one card per series — without this an older episode of it took the
-// card's place): stamped now, read by media/continuerow.js, which shows the
-// series again once something of it is watched after the stamp. Bounded.
+// The ✕ on an episode's card takes its WHOLE series off Continue Watching (else an
+// older episode of it takes the card's place): stamped now, read by
+// media/continuerow.js, which shows the series again once something of it is watched
+// after the stamp. Bounded.
 const CW_HIDDEN_MAX = 200;
 const hideSeries = (state, itemId, now = Date.now()) => {
   let key = null;
@@ -1860,11 +1766,10 @@ const unhideSeries = (state, itemId) => {
   } catch {}
 };
 
-// Removing a title from Continue Watching deletes its history — and with it
-// the only trace that the person did NOT want to go on with it. That trace is
-// kept here: title id (the show's, for an episode) -> when. Only for something
-// left unfinished (taking a finished film off the row says nothing), bounded,
-// and read by the recommender alone (recs/person.js), which ignores it once
+// Removing a title from Continue Watching deletes its history, and with it the only
+// trace that the person did NOT want to go on with it. That trace is kept here:
+// title id (the show's, for an episode) -> when. Only for something left unfinished,
+// bounded, and read by the recommender alone (recs/person.js), which ignores it once
 // the title has been watched again.
 const DISMISSED_MAX = 200;
 const noteDismissed = (state, itemId, keyFor, now = Date.now()) => {
@@ -1882,22 +1787,19 @@ const noteDismissed = (state, itemId, keyFor, now = Date.now()) => {
 };
 
 // ---------- marked watched, not watched ----------
+// "Mark watched" is a statement about the PAST, not playback: it must never look
+// like "finished it just now". A mark sets the finished flag and nothing else that
+// watching drives: no smart download (media/smartdl.js), no smart cleanup, no
+// telemetry, no fresh updatedAt (Continue Watching, "Because you watched",
+// /api/popular and taste recency all sort on it). A row it creates carries the
+// title's existing stamp, or 0.
 //
-// "Mark watched" is a statement about the PAST ("I've seen it"), not playback:
-// it must never look like "finished it just now". So a mark sets the finished
-// flag and nothing else that the watching path drives — no smart download
-// (media/smartdl.js), no smart cleanup, no fresh updatedAt (Continue Watching,
-// "Because you watched", /api/popular and taste recency all sort on it), no
-// telemetry. A row it creates carries the title's existing stamp, or 0.
-//
-// And it is reversible: the first mark of a row keeps what was there in
-// `prior` ({position, duration, finished, updatedAt}, or null when the mark
-// created the row), so unmarking puts it back — a half-watched episode keeps
-// its resume point through a season mark + unmark. A row that is finished
-// from real watching (no prior) unmarks by clearing the flag only; its
-// position stays, unless it sits in the credits (>95%), where it goes to 0 —
-// there is nothing to resume at the end. Real progress after a mark replaces
-// the row wholesale (setProgress / writeTitle), which drops the mark with it.
+// It is reversible: the first mark of a row keeps what was there in `prior`
+// ({position, duration, finished, updatedAt}, or null when the mark created the
+// row), and unmarking puts it back. A row finished by real watching (no prior)
+// unmarks by clearing the flag; its position stays, unless it sits in the credits
+// (>95%), where it goes to 0. Real progress after a mark replaces the row wholesale
+// (setProgress / writeTitle), mark included.
 const snapRow = (r) =>
   r ? { position: r.position || 0, duration: r.duration || 0, finished: !!r.finished, updatedAt: r.updatedAt || 0 } : null;
 
@@ -1978,10 +1880,10 @@ const markTitle = (state, itemId, watched, opts, keyFor) => {
   if (key && state.titles[key] && unmarkRow(state.titles[key])) delete state.titles[key];
 };
 
-// Unmark, then lay the client's own snapshot (what it saw before it marked)
-// over the row it names — the snapshot wins for that row; the server's
-// `prior` rule covers every alias. A null snapshot means "nothing was there",
-// which the prior rule already handles (a mark-created row has prior null).
+// Unmark, then lay the client's own snapshot (what it saw before it marked) over the
+// row it names: the snapshot wins for that row, the server's `prior` rule covers
+// every alias. A null snapshot means "nothing was there", which the prior rule
+// already handles.
 const restoreTitle = (state, itemId, snap, opts, keyFor) => {
   markTitle(state, itemId, false, opts, keyFor);
   if (!snap || typeof snap !== "object") return;
@@ -2022,11 +1924,10 @@ const setVersion = (profileId, key, itemId) => {
   store.save();
 };
 
-// Hide the synthesized "up next" card for one show. clearProgress cannot do
-// this — the card's id is the NEXT episode's, while the progress row that
-// spawns it lives under the PREVIOUS one, so deleting by the card's id was a
-// silent no-op and the card came straight back. Stored per (show, episode):
-// watching past the dismissed episode changes the candidate and un-hides it.
+// Hide the synthesized "up next" card for one show. clearProgress cannot do this:
+// the card's id is the NEXT episode's, while the progress row that spawns it lives
+// under the PREVIOUS one. Stored per (show, episode): watching past the dismissed
+// episode changes the candidate and un-hides it.
 const dismissUpNext = (profileId, showId, episodeId) => {
   bumpSignals(profileId); // Continue Watching changes: the Home memo's stamp for this profile
   const state = stateFor(profileId);

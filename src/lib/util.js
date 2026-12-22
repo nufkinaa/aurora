@@ -35,9 +35,8 @@ const pathKey = (p) => {
 const wordsOf = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 // …with apostrophes dropped first (don't -> dont, not "don t"): titles.
 const titleKey = (s) => wordsOf(String(s || "").replace(/['’]/g, ""));
-// A library folder and a title are the same thing with or without "(2005)":
-// a show folder made by hand usually says just "<Title>", and an episode must
-// not start a second copy of it.
+// A library folder and a title are the same thing with or without "(2005)": a show
+// folder made by hand often lacks it, and an episode must not start a second copy.
 const folderKey = (name) => String(name || "").replace(/\s*\((?:19|20)\d{2}\)\s*$/, "").toLowerCase().replace(/[^a-z0-9]+/g, "");
 // A string from a client: no control characters, at most n long.
 const tidy = (v, n) => String(v == null ? "" : v).replace(/[\x00-\x1f\x7f]/g, "").slice(0, n);

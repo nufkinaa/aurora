@@ -8,9 +8,8 @@ const telemetry = require("./telemetry");
 const { JsonStore } = require("./lib/jsonstore");
 const netaddr = require("./lib/netaddr");
 const { deviceWord } = require("./lib/util");
-// Imports that have to stay inside functions (circular), asked for once
-// instead of on every call — lib/lazy.js has the why.
-// (One ran per socket per broadcast, another per WebSocket message.)
+// Imports that have to stay inside functions (circular), asked for once instead of
+// on every call (lib/lazy.js): one runs per socket per broadcast.
 const lazy = require("./lib/lazy");
 const authmodeLib = lazy(require, "./lib/authmode");
 const resetgateLib = lazy(require, "./lib/resetgate");
@@ -30,25 +29,18 @@ const stats = {
 let wss = null;
 
 // ---------- staying healthy (WebSocket hygiene) ----------
-// A socket is a promise of memory and a timer on this one thread, so each
-// one is held to four rules:
-//   MESSAGES ARE SMALL: at most maxMessageKb (64 kB; the biggest real one, a
-//     party's state, is under 1 kB). ws's own default was 100 MB.
-//   A DEAD PEER IS NOTICED: every HEARTBEAT_MS each socket is pinged; one
-//     that has not answered the previous ping (browsers and the TV's OkHttp
-//     answer by themselves) is ended. A phone that left the house without
-//     closing used to count as "connected" until the OS gave up, hours later.
-//   A SLOW READER DOES NOT GROW MEMORY: what is waiting to go out to a socket
-//     (bufferedAmount) is looked at before each send. Above SEND_SKIP_BYTES
-//     a broadcast is skipped for that socket (it is a "something changed"
-//     message; the next one, or the client's own reconnect, catches it up);
-//     above SEND_CLOSE_BYTES the socket is ended.
-//   A CHATTY CLIENT IS SLOWED: MSG_RATE messages a second (MSG_BURST at once)
-//     are read; past that they are dropped, and a socket that keeps on is
-//     closed (1008).
-// Plus at most maxPerAddress (64) sockets from one address (LAN addresses four
-// times that) — counted and logged in "log" mode, refused in "enforce"
-// (config "ws": { "mode" }, else "rateLimits"'s mode), like the HTTP limits.
+//   MESSAGES ARE SMALL: at most maxMessageKb (64 kB; the biggest real one is under
+//     1 kB; ws's own default is 100 MB).
+//   A DEAD PEER IS NOTICED: every HEARTBEAT_MS each socket is pinged; one that has not
+//     answered the previous ping is ended (browsers and OkHttp answer by themselves).
+//   A SLOW READER DOES NOT GROW MEMORY: bufferedAmount is looked at before each send.
+//     Above SEND_SKIP_BYTES a broadcast is skipped for that socket (it only says
+//     "something changed"; the next one catches it up); above SEND_CLOSE_BYTES it is ended.
+//   A CHATTY CLIENT IS SLOWED: MSG_RATE messages a second (MSG_BURST at once) are read,
+//     the rest dropped, and a socket that keeps on is closed (1008).
+// Plus at most maxPerAddress (64) sockets from one address (LAN addresses four times
+// that): counted and logged in "log" mode, refused in "enforce" (config "ws": {
+// "mode" }, else "rateLimits"'s mode).
 const wsCfg = () => (config.WS && typeof config.WS === "object" ? config.WS : {});
 const HEARTBEAT_MS = 30 * 1000;
 const SEND_SKIP_BYTES = 1024 * 1024;
@@ -129,8 +121,8 @@ const publicClient = (c) => ({
   streamReady: c.streamReady,
   connectedAt: c.connectedAt,
   lastSeen: c.lastSeen,
-  // presence: what the screen is doing, as the server
-  // last heard it, and whether this client keeps a heartbeat at all (old ones don't)
+  // what the screen is doing as last heard, and whether this client keeps a heartbeat
+  // at all (old ones don't)
   presence: presenceOf(c),
   playState: c.playState || null,
   visible: c.visible !== false,
@@ -141,12 +133,10 @@ const publicClient = (c) => ({
 
 // ---------- presence: who is really there ----------
 // A client is CONNECTED while its socket is open AND it keeps answering:
-//   - every socket is pinged every HEARTBEAT_MS (below); one that misses a
-//     ping is ended (a device switched off, a laptop asleep, Wi-Fi gone)
-//   - a client that said it keeps a heartbeat (hello `hb`, seconds: web
-//     1.15.11+, TV 5.8.4+, phone 1.0.4+) and then says NOTHING for
-//     BEAT_MISSES heartbeats is ended too — its page is frozen or its app
-//     killed while the operating system kept the socket half open
+//   - every socket is pinged every HEARTBEAT_MS; one that misses a ping is ended
+//   - a client that said it keeps a heartbeat (hello `hb`, seconds) and then says NOTHING
+//     for BEAT_MISSES heartbeats is ended too: its page is frozen or its app killed while
+//     the operating system kept the socket half open
 // What it is doing (presenceOf):
 //   watching   the player is open and playing (playState from the session)
 //   paused     the player is open, not playing (paused, buffering, end screen)
@@ -157,9 +147,8 @@ const ADMIN_EVERY_MS = 20 * 1000; // a watching client's position, to the admins
 const BEAT_MISSES = 2.5; // heartbeats missed before a client counts as gone
 const BEAT_MIN_SEC = 30;
 const BEAT_MAX_SEC = 300;
-//   quiet      the player said "Watching" but has sent nothing for SILENT_MS
-//              (its page frozen, a laptop asleep with the socket not yet
-//              dropped): not counted as watching; gone at the heartbeat deadline
+//   quiet      the player said "Watching" but has sent nothing for SILENT_MS:
+//              not counted as watching; gone at the heartbeat deadline
 const SILENT_MS = 45 * 1000;
 const presenceOf = (c, nowMs = Date.now()) => {
   if (c.activity === "Watching" && c.lastMsgAt && nowMs - c.lastMsgAt > SILENT_MS) return "quiet";
@@ -175,23 +164,20 @@ const broadcastAll = (data) => {
   if (!wss) return;
   const msg = JSON.stringify(data);
   wss.clients.forEach((ws) => {
-    // authMode "closed": broadcasts can carry member data (download_update
-    // has title names), so unauthenticated sockets don't get them. ws.authed
-    // is stamped at upgrade time in attach(). Open/transition: everyone.
+    // authMode "closed": broadcasts can carry member data (download_update has title
+    // names), so unauthenticated sockets don't get them. ws.authed is stamped at upgrade
+    // time in attach().
     if (authmodeLib().get() === "closed" && !ws.authed && !ws.isAdmin) return;
     send(ws, msg, true);
   });
 };
 
-// "Something changed — ask again": a message that makes EVERY device refetch
-// (library_updated: the library list, its state, Home). A scan, the probes
-// finishing, a download landing and the admin's rescan can each say it within
-// the same second, and each one used to go out — a rescan alone sent two, so
-// 100 devices made 600 requests and the server stood still for 4–8 s
-// (measured). These are now collected: one message goes out once things have
-// been quiet for QUIET_MS, and at the latest MAX_MS after the first — never
-// one per cause. Nothing is lost by the wait: the message carries no data,
-// only "ask again", and the clients spread their asking out on top of this.
+// "Something changed, ask again": a message that makes EVERY device refetch
+// (library_updated). A scan, the probes finishing, a download landing and a rescan
+// can each say it within the same second: 100 devices then make 600 requests and the
+// server stands still for 4–8 s. So one message goes out once things have been quiet
+// for QUIET_MS, at the latest MAX_MS after the first. It carries no data, so nothing
+// is lost by the wait, and the clients spread their asking out on top.
 const QUIET_MS = 1500;
 const MAX_MS = 5000;
 const soon = new Map(); // type -> { data, firstAt, timer, n }
@@ -219,9 +205,8 @@ const broadcastSoon = (data) => {
 // The one every caller means.
 const libraryUpdated = () => broadcastSoon({ type: "library_updated" });
 
-// One payload PER CLIENT (fn(client) → data, or null to skip that socket):
-// for messages whose shape depends on who is listening — download updates
-// say "mine" to the requester and nothing about who asked to everyone else.
+// One payload PER CLIENT (fn(client) → data, or null to skip that socket): download
+// updates say "mine" to the requester and nothing about who asked to everyone else.
 const broadcastEach = (fn) => {
   if (!wss) return;
   const closed = authmodeLib().get() === "closed";
@@ -262,11 +247,10 @@ const askIn = (client, to) => {
   return r;
 };
 
-// ---------- [phone-remote] "Your TVs": the devices channel (lib/devices.js) ----------
-// Which profile a socket may act as, PROVEN: its sign-in session; else (a
-// server that is not "closed") the profile it names, if that profile has no
-// password, or with that profile's unlock token. Never a locked profile, never
-// a socket of a profile that owes a new password.
+// ---------- "Your TVs": the devices channel (lib/devices.js) ----------
+// Which profile a socket may act as, PROVEN: its sign-in session; else (a server
+// that is not "closed") the profile it names, if that has no password, or with its
+// unlock token. Never a locked profile, never one that owes a new password.
 const devices = require("./lib/devices");
 const proveProfile = (client, claimed, token) => {
   const ws = client && client.ws;
@@ -285,9 +269,9 @@ const proveProfile = (client, claimed, token) => {
   } catch {}
   return null;
 };
-// A TV on its profile wall ("Play on TV" to a TV nobody is signed in to yet):
-// never a must-reset socket; a signed-in one always; on a "closed" server
-// nothing else (there is no wall there — the sign-in screen is the way in).
+// A TV on its profile wall ("Play on TV" to a TV nobody is signed in to yet): never
+// a must-reset socket; a signed-in one always; on a "closed" server nothing else
+// (there the sign-in screen is the way in).
 const proveWall = (client) => {
   const ws = client && client.ws;
   if (!ws || ws.restricted) return false;
@@ -311,10 +295,10 @@ devices.configure({
 // ---------- [/phone-remote] ----------
 
 // ---------- "What do we watch tonight?" (lib/grouppick.js, routes/group.js) ----------
-// A member's socket watches its session: it is told `group_update { code,
-// rev }` whenever the session changed, and asks the route again (which is
-// where who may see what is decided). The watch is also the member's
-// presence: a socket that closes makes them "away" after the grace.
+// A member's socket watches its session: it is told `group_update { code, rev }`
+// when the session changed, and asks the route again (which decides who may see
+// what). The watch is also the member's presence: a socket that closes makes them
+// "away" after the grace.
 const grouppick = require("./lib/grouppick");
 const groupWatchers = new Map(); // code -> Set(clientId)
 const groupUnwatch = (client) => {
@@ -354,11 +338,11 @@ const broadcastAdmins = (data) => {
 };
 
 // Admin access requires the password from AURORA_ADMIN_PASSWORD in `.env` (or
-// "adminPassword" in config.json). With none configured, every admin surface
-// stays locked — there is no default and no localhost bypass.
+// "adminPassword" in config.json). With none configured every admin surface stays
+// locked: no default, no localhost bypass.
 // The password is NEVER remembered server-side (no cookie). It rides on each
-// request: an `X-Admin-Password` header (admin panel API calls) or a `?pw=`
-// query. The panel keeps it in page memory only, so a refresh forces re-entry.
+// request, an `X-Admin-Password` header or a `?pw=` query, and the panel keeps it in
+// page memory only.
 const validAdminPassword = (pw) => {
   if (!config.ADMIN_PASSWORD || typeof pw !== "string" || !pw) return false;
   // Hash both sides so the comparison is constant-time regardless of length.
@@ -374,15 +358,13 @@ const isAdmin = (req) => {
 const adminOnly = (req, res, next) =>
   (module.exports.isAdmin(req) ? next() : res.status(403).json({ error: "Admin access required" }));
 
-// Who is this socket? Read once, when it connects, from the session the
-// upgrade request carries (browsers send their cookie on a same-origin
-// upgrade; the TV sets X-Session). Lazy require: authz pulls profiles, and
-// realtime loads very early at boot.
-// A session of a profile that owes a new password (lib/resetgate.js) is a
-// RESTRICTED credential here as everywhere: the socket is a stranger's — not
-// signed in, in no profile — and what it says is dropped, until the password
-// is saved and the device connects again. `ws.restricted` keeps the profile's
-// id so the socket can still be found when that profile is signed out.
+// Who is this socket? Read once, when it connects, from the session the upgrade
+// request carries (a browser's cookie; the TV's X-Session). Lazy require: authz
+// pulls profiles, and realtime loads very early at boot.
+// A session of a profile that owes a new password (lib/resetgate.js) is a RESTRICTED
+// credential here too: the socket is a stranger's, and what it says is dropped,
+// until the password is saved and the device connects again. `ws.restricted` keeps
+// the profile's id, so the socket is still found when that profile is signed out.
 const stampSocket = (ws, req) => {
   ws.authed = false;
   ws.profileId = null;
@@ -399,9 +381,8 @@ const stampSocket = (ws, req) => {
   } catch {}
 };
 
-// Every open socket that is this profile's: by what it said hello as (name or
-// id), by the session it connected with, or by the must-reset session it
-// connected with.
+// Every open socket that is this profile's: by what it said hello as (name or id),
+// by the session it connected with, or by a must-reset session.
 const clientsOfProfile = (p) => {
   const out = [];
   if (!p) return out;
@@ -448,9 +429,8 @@ const handleMessage = (client, data, ws) => {
     try { due = profilesLib().resetDue(ws.restricted); } catch {}
     if (due) return;
   }
-  // authMode "closed": an unauthenticated socket may still ASK to become
-  // admin, but its hello/activity writes (presence, telemetry, watch history)
-  // are dropped — signed-in devices only.
+  // authMode "closed": an unauthenticated socket may still ASK to become admin, but
+  // its hello/activity writes (presence, telemetry, watch history) are dropped.
   if (
     data.type !== "admin_subscribe" &&
     !ws.authed && !ws.isAdmin &&
@@ -482,11 +462,9 @@ const handleMessage = (client, data, ws) => {
       client.profileId = ws.authed && ws.profileId
         ? ws.profileId
         : String(data.profileId || "").slice(0, 24) || null;
-      // The TV app's socket carries no browser user-agent (it read as
-      // "Desktop · Other · Other"), so the app says what it is: a TV, which
-      // build, which set. Only the app's own shape is accepted, tidied.
-      // The phone app the same way: a phone ("Mobile", the admin's word for
-      // one), which build ("Aurora phone 1.0.0"), which handset.
+      // The TV and phone apps' sockets carry no browser user-agent, so the app says what
+      // it is: a TV or a phone ("Mobile", the admin's word for one), which build, which
+      // set or handset. Only the app's own shape is accepted, tidied.
       if (data.app === "tv" || data.app === "phone") {
         client.device = data.app === "tv"
           ? { device: "TV", browser: deviceWord(data.build, 24) || "Aurora TV", os: deviceWord(data.model, 40) || "Android TV" }
@@ -501,10 +479,9 @@ const handleMessage = (client, data, ws) => {
       break;
     }
 
-    // The heartbeat (every ~60 s), and a change of visibility at once: the
-    // page hidden or shown, the app sent to the background or back, a page
-    // frozen by the browser. Carries nothing else; any message counts as a
-    // beat (lastMsgAt is stamped in the socket's message handler).
+    // The heartbeat (every ~60 s), and at once when the page is hidden or shown, or the
+    // app goes to the background or back. Any message counts as a beat (lastMsgAt is
+    // stamped in the socket's message handler).
     case "presence": {
       const was = presenceOf(client);
       if (typeof data.visible === "boolean") client.visible = data.visible;
@@ -522,21 +499,19 @@ const handleMessage = (client, data, ws) => {
       client.details = data.details ? String(data.details).slice(0, 120) : null;
       client.position = typeof data.position === "number" ? data.position : null;
       client.mediaDuration = typeof data.duration === "number" ? data.duration : null;
-      // Diagnostics: what the DEVICE's own player believes (see the player's
-      // report). Lets an iPhone's real state be read off the admin API instead
-      // of guessed at from here.
+      // Diagnostics: what the DEVICE's own player believes, so an iPhone's real state can
+      // be read off the admin API.
       client.streamDuration = typeof data.streamDuration === "number" ? data.streamDuration : null;
       client.streamReady = typeof data.streamReady === "number" ? data.streamReady : null;
       client.lastSeen = new Date().toISOString();
-      // Paused: the players go on reporting "Watching" every 5 s, paused or
-      // not, with the position standing still — the progress journal is
-      // written at once rather than at its 30 s cadence.
+      // Paused: the players go on reporting "Watching" every 5 s with the position
+      // standing still. The progress journal is written at once, not at its 30 s cadence.
       if (client.activity === "Watching" && wasWatching && typeof client.position === "number" && typeof client.prevPosition === "number" &&
           Math.abs(client.position - client.prevPosition) < 0.5) stoppedOn(client);
       client.prevPosition = client.activity === "Watching" ? client.position : null;
       if (client.activity === "Watching" && client.details) {
-        // New clients add what they PLAYED since their last report, their
-        // player's state and speed (lib/watchtime.js reads old ones by position).
+        // Newer clients add what they PLAYED since their last report, their player's state
+        // and speed (lib/watchtime.js reads older ones by position).
         const res = telemetry.onWatch(client, client.details, {
           position: client.position, duration: client.mediaDuration,
           played: data.played, state: data.state, rate: data.rate,
@@ -551,9 +526,9 @@ const handleMessage = (client, data, ws) => {
           stoppedOn(client);
         }
       }
-      // The admins hear of a change of what is shown (title, playing/paused)
-      // at once; the 5-second position reports only every ADMIN_EVERY_MS
-      // (their page moves the time on by itself between them).
+      // The admins hear of a change of what is shown (title, playing/paused) at once;
+      // position reports only every ADMIN_EVERY_MS (their page moves the time on by
+      // itself).
       const nowMs = Date.now();
       if (`${client.activity}|${client.details}|${client.playState}` !== prevShown || !client.adminToldAt || nowMs - client.adminToldAt >= ADMIN_EVERY_MS) {
         client.adminToldAt = nowMs;
@@ -563,8 +538,8 @@ const handleMessage = (client, data, ws) => {
     }
 
     // ---------- watch parties (lib/party.js) ----------
-    // (a member is a person + a device: the signed-in session names the
-    // person even before the socket's hello has)
+    // (a member is a person + a device: the session names the person even before the
+    // socket's hello has)
     case "party_create": {
       if (!client.profileId && ws.profileId) client.profileId = ws.profileId;
       const r = party.create(client, data.item, sendTo, { device: data.device, to: data.to });
@@ -608,8 +583,8 @@ const handleMessage = (client, data, ws) => {
       break;
     }
     case "party_state": {
-      // a member whose socket is no longer in the party is told, not
-      // silently ignored: its client re-joins (or says the party is over)
+      // a member whose socket is no longer in the party is told: its client re-joins (or
+      // says the party is over)
       const r = party.setState(client, data, sendTo);
       if (r.error) send(ws, JSON.stringify({ type: "party_error", message: r.error, lost: true }));
       break;
@@ -660,9 +635,8 @@ const handleMessage = (client, data, ws) => {
       break;
 
     case "admin_subscribe":
-      // The password rides in the subscribe message (page memory only, never a
-      // cookie) — browsers can't set WS headers, so this is how the live
-      // dashboard proves admin. No localhost bypass.
+      // The password rides in the subscribe message: browsers can't set WS headers. Page
+      // memory only, never a cookie; no localhost bypass.
       if (validAdminPassword(data.pw)) {
         ws.isAdmin = true;
         send(ws, JSON.stringify({ type: "admin_ok" }));
@@ -671,9 +645,8 @@ const handleMessage = (client, data, ws) => {
   }
 };
 
-// Clients that promised a heartbeat and went quiet are ended: the close
-// handler then does what a clean close does (the session is closed at its
-// last report, the admins are told). Returns how many.
+// Clients that promised a heartbeat and went quiet are ended; the close handler then
+// does what a clean close does. Returns how many.
 const missedBeats = (nowMs = Date.now()) => {
   let n = 0;
   for (const c of clients.values()) {
@@ -687,10 +660,10 @@ const missedBeats = (nowMs = Date.now()) => {
   return n;
 };
 
-// The page is going away (pagehide → navigator.sendBeacon, POST
-// /api/presence/bye): its viewing ends now and its socket is closed, rather
-// than when a close frame that may never leave a phone arrives. The client
-// id is the socket's own, known only to that page. Returns whether one was found.
+// The page is going away (pagehide → navigator.sendBeacon, POST /api/presence/bye):
+// its viewing ends now and its socket is closed, since a phone's close frame may
+// never arrive. The client id is the socket's own, known only to that page. Returns
+// whether one was found.
 const bye = (clientId, why = "left") => {
   const c = clients.get(String(clientId || ""));
   if (!c) return false;
@@ -841,9 +814,9 @@ const wsStatus = () => {
   };
 };
 
-// The server is going away (lib/shutdown.js): say so to every socket, then
-// close it with a code that means "come back" (1012, service restart). The
-// clients reconnect after a random delay. Returns how many were told.
+// The server is going away (lib/shutdown.js): say so to every socket, then close it
+// with 1012 (service restart: "come back"). Clients reconnect after a random delay.
+// Returns how many were told.
 const closeAll = (data, code = 1012) => {
   if (!wss) return 0;
   const msg = data ? JSON.stringify(data) : null;

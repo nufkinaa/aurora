@@ -1,61 +1,48 @@
-// The watch journal: where playback progress goes between full writes of
-// profiles.json (server round 2026-10-18, STORAGE).
+// The watch journal: where playback progress goes between full writes of profiles.json.
 //
-// WHY. Every player reports its position every 5 s, and each report used to
-// rewrite the WHOLE profiles.json (every profile, every history row): about
-// 720 rewrites per viewer-hour; on a household with a year or two of history
-// that is gigabytes an hour and saves of a second or more on the event loop.
+// WHY. Every player reports its position every 5 s. Rewriting the WHOLE
+// profiles.json for each report would be about 720 rewrites per viewer-hour: with a
+// year or two of history, gigabytes an hour and saves of a second or more.
 //
-// WHAT. profiles.json is unchanged: the same file, the same format, every
-// profile's whole state in it — so an older build reads it as it always did.
-// It is just written less: on every change that is not a playback tick
-// (exactly as before), at a CHECKPOINT once a row has waited CHECKPOINT_MS
-// (15 min) for it, and at a graceful shutdown. A playback tick changes the
-// profile's rows of three kinds — progress (what was played), titles (the
-// shared history row) and streamItems (a torrent's play-item) — in MEMORY at
-// once (every device reads memory, so nothing anyone sees changes or waits)
-// and is noted here. This file, data/watch-journal.json, holds every row
-// changed since the last full write of profiles.json:
+// WHAT. profiles.json keeps its format and every profile's whole state; it is
+// written on every change that is not a playback tick, at a CHECKPOINT once a row
+// has waited CHECKPOINT_MS (15 min) for it, and at a graceful shutdown. A tick
+// changes the profile's rows of three kinds, progress (what was played), titles (the
+// shared history row) and streamItems (a torrent's play-item), in MEMORY at once and
+// is noted here. data/watch-journal.json holds every row changed since the last full
+// write:
 //   { v: 1, base: <md5 of that profiles.json>, at, rows: { <profileId>: {
 //       progress: { <itemId>: row | null }, titles: {…}, streamItems: {…} } } }
-// (null: the row was removed meanwhile.) It is small — the rows being watched
-// — and is a JsonStore like any other: temp file, fsync, rename, last-good
-// copies, recovery from a damaged file, the recovery record.
+// (null: the row was removed meanwhile.) It is a JsonStore like any other.
 //
-// WHEN IT IS WRITTEN. Within the store debounce (1.5 s) when something
-// happened that matters if the power went now — a title started or resumed
-// after a pause, a seek, a title finished, the player paused or stopped
-// (realtime.js sees both in the activity reports and tells noteStop) — and
-// otherwise at most every ROUTINE_MS (30 s, the owner's figure). A hard kill
-// loses at most that much of a resume position; a graceful stop nothing.
+// WHEN IT IS WRITTEN. Within the store debounce (1.5 s) when something happened that
+// matters if the power went now: a title started or resumed after a pause, a seek, a
+// title finished, the player paused or stopped (realtime.js tells noteStop).
+// Otherwise at most every ROUTINE_MS (30 s). A hard kill loses at most that much of
+// a resume position; a graceful stop nothing.
 //
 // AT BOOT the journal is laid over profiles.json:
-//   - its `base` is the md5 of the profiles.json just read: profiles.json is
-//     exactly the file the journal was built on, so the journal is applied as
-//     it stands (rows set, nulls removed);
-//   - anything else — profiles.json was put back from a last-good copy or a
-//     backup, edited by hand, or written by an OLDER build that ran in
-//     between — its rows are MERGED: a row is taken only when it is newer
-//     (updatedAt) than the one in profiles.json, or there is none; nothing is
-//     removed. Then a checkpoint is written at once. So a downgrade followed
-//     by an upgrade loses nothing that either build saw.
-// A profiles.json in safe mode takes nothing from the journal, and the
-// journal is left as it is on disk.
+//   - its `base` is the md5 of the profiles.json just read: applied as it stands (rows
+//     set, nulls removed);
+//   - anything else (profiles.json was put back from a copy, edited by hand, or written by
+//     an OLDER build that ran in between): MERGED. A row is taken only when it is newer
+//     (updatedAt) than the one in profiles.json, or there is none; nothing is removed. Then
+//     a checkpoint is written at once. So a downgrade and an upgrade lose nothing.
+// A profiles.json in safe mode takes nothing from the journal, which is left as it is on disk.
 //
-// AT A FULL WRITE of profiles.json (afterWrite): every row is in it, so the
-// journal is emptied, re-based on the new file's md5, and — when the file on
-// disk still holds rows — written at once, in the same tick.
+// AT A FULL WRITE of profiles.json (afterWrite) the journal is emptied, re-based on
+// the new file's md5, and, when the file on disk still holds rows, written at once.
 //
-// BACKUPS read this file BEFORE profiles.json (lib/backup.js), so a snapshot
-// taken across a checkpoint holds an older journal over a newer profiles.json
-// — which the merge rule above reads correctly.
+// BACKUPS read this file BEFORE profiles.json (lib/backup.js): a snapshot taken
+// across a checkpoint holds an older journal over a newer profiles.json, which the
+// merge rule reads correctly.
 "use strict";
 const path = require("path");
 const { JsonStore, md5, SHAPES } = require("./jsonstore");
 
 const FILE = "watch-journal.json";
 const KINDS = ["progress", "titles", "streamItems"];
-const ROUTINE_MS = 30 * 1000; // an ordinary playback tick waits at most this long (owner, 2026-10-18)
+const ROUTINE_MS = 30 * 1000; // an ordinary playback tick waits at most this long
 const CHECKPOINT_MS = 15 * 60 * 1000;
 const STOP_WINDOW_MS = 15 * 1000; // a save this soon after a stop is the player's last word
 const BAD_KEYS = new Set(["__proto__", "constructor", "prototype"]);
@@ -69,9 +56,8 @@ const countRows = (rows) => {
   return n;
 };
 
-// Pure: lay one profile's journal rows over its state. exact: as written
-// (nulls remove). Otherwise newest-wins, nothing removed. Returns how many
-// rows were taken.
+// Pure: lay one profile's journal rows over its state. exact: as written (nulls
+// remove). Otherwise newest-wins, nothing removed. Returns how many rows were taken.
 const applyRows = (state, rows, exact) => {
   let taken = 0;
   for (const kind of KINDS) {
@@ -175,10 +161,10 @@ class WatchJournal {
       else this.stopping.delete(pid);
     }
     if (urgent) this.stats.urgent++;
-    // time for profiles.json to catch up (its afterWrite empties the journal);
-    // the journal is written all the same, in case that write cannot be done
-    // (counted from the oldest row waiting, not from the last full write: the
-    // first tick after a quiet evening is not a reason to rewrite the file)
+    // time for profiles.json to catch up (its afterWrite empties the journal); the
+    // journal is written all the same, in case that write cannot be done (counted from
+    // the oldest row waiting, not from the last full write: the first tick after a quiet
+    // evening is no reason to rewrite the file)
     if (this.waitingSince && this.now() - this.waitingSince >= CHECKPOINT_MS) this.main.save();
     if (urgent) this.store.save();
     else this.store.save({ within: ROUTINE_MS });
@@ -210,9 +196,9 @@ class WatchJournal {
     this.store.data = { v: 1, base: this.base, at: this.now(), rows };
   }
 
-  // profiles.json was just written whole (or found already holding `text`):
-  // every row noted up to `upTo` (the gen when its text was taken — the
-  // write itself happened off the loop, and ticks went on meanwhile) is in it.
+  // profiles.json was just written whole (or found already holding `text`): every row
+  // noted up to `upTo` is in it (the gen when its text was taken: the write happened
+  // off the loop, and ticks went on meanwhile).
   mainWritten(text, upTo) {
     if (this.disabled) return;
     this.base = md5(text);
@@ -235,8 +221,8 @@ class WatchJournal {
     }
   }
 
-  // Shutdown: profiles.json is written whole when anything is waiting here,
-  // so an older build started next finds it all in the file it knows.
+  // Shutdown: profiles.json is written whole when anything is waiting here, so an
+  // older build started next finds it all in the file it knows.
   beforeShutdown() {
     if (this.disabled) return;
     if (this.dirty.size || this.diskRows > 0) this.main.dirty = true;
