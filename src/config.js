@@ -308,23 +308,14 @@ module.exports = {
   AUTH_MODE: ["open", "transition", "closed", "hybrid", "required"].includes(userConfig.authMode)
     ? userConfig.authMode
     : "open",
-  // An MP4 whose index is at the end of the file is served with it in front
-  // (media/faststart.js — nothing on disk changes). "serveFaststart": false
-  // serves every file byte for byte as it is.
-  SERVE_FASTSTART: userConfig.serveFaststart !== false,
-  // AVIF picture variants for the browsers that ask for them (lib/imgvariant.js;
-  // tools/avif-bench; crops in docs/qa/avif). Made in the background, WebP until then; the TV
-  // and phone apps never ask. false (or AURORA_IMG_AVIF=0): WebP for everyone.
-  IMG_AVIF: process.env.AURORA_IMG_AVIF !== "0" && userConfig.imgAvif !== false,
   // What kind of disk a library root is, when the OS's answer is wrong or
   // missing (lib/disktype.js): { "<path prefix>": "hdd" | "ssd" | "network" }.
   DISK_TYPES: userConfig.diskTypes && typeof userConfig.diskTypes === "object" ? userConfig.diskTypes : null,
   // Hardware video encoding for the quality ladder (media/hwenc.js): "auto"
   // (the default: a graphics card whose boot check passed and whose picture
   // was measured as good as the CPU's — NVENC — while a session is free),
-  // "on" (any card whose check passed) or "off". AURORA_HWENC overrides; the
-  // admin's setting outranks both.
-  HW_ENCODE: process.env.AURORA_HWENC || userConfig.hwEncode || "auto",
+  // "on" (any card whose check passed) or "off". The admin's setting outranks it.
+  HW_ENCODE: userConfig.hwEncode || "auto",
   // How many hardware encodes at once (the card's driver has its own limit;
   // other programs may use some). Unset: what the boot check opened at once.
   HW_ENCODE_SESSIONS: userConfig.hwEncodeSessions || null,
@@ -335,12 +326,6 @@ module.exports = {
   // what remote viewers' streams go out on). Unset: 512. -1: no cap.
   TORRENT_UPLOAD_KBPS: userConfig.torrentUploadKBps != null && Number.isFinite(Number(userConfig.torrentUploadKBps)) ? Number(userConfig.torrentUploadKBps) : -1, // (default OFF = no cap, as before; owner 2026-10-18: "No cap on downloads at all" — a cap applies only when the admin sets one here)
   JIT_CACHE_GB: Number(userConfig.jitCacheGB) > 0 ? Number(userConfig.jitCacheGB) : 0,
-  // The TV player's start-up tuning, handed to the app as it is asked for
-  // (lib/tvtuning.js — checked there). Nothing set: the app's own values.
-  TV_PLAYER: userConfig.tvPlayer || null,
-  // The TV's rendering switches (native components, render fixes), per TV
-  // model if wanted (lib/tvtuning.js — checked there). Nothing set: all off.
-  TV_RENDER: userConfig.tvRender || null,
   // ---- staying healthy (srv-resilience) ----
   // Per-client rate limits on the public endpoints that cost something
   // (lib/ratelimit.js): "log" (default: count what would be refused, refuse
@@ -359,7 +344,6 @@ module.exports = {
   WS: userConfig.ws && typeof userConfig.ws === "object" ? userConfig.ws : {},
   FFMPEG,
   FFPROBE,
-  TESSERACT,
   get PYTHON() { return python(); },
   ARIA2,
   aria2Available: !!ARIA2,

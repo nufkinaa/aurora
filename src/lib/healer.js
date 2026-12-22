@@ -41,7 +41,6 @@
 // or setting if it needs a human.
 const fs = require("fs");
 const path = require("path");
-const os = require("os");
 const util = require("./healer-checks/util");
 const repairs = require("./healer-checks/repairs");
 const logChecks = require("./healer-checks/logs");

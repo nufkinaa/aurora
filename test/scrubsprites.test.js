@@ -11,7 +11,7 @@ const { spawnSync } = require("child_process");
 const config = require("../src/config");
 const media = require("./support/media");
 const sprites = require("../src/media/scrubsprites");
-const { planFor, tileAt, argsFor, cpuMsOf, jpegSize, parseQuiet, inQuiet, keyOf, deps } = sprites._internals;
+const { planFor, tileAt, argsFor, cpuMsOf, jpegSize, inQuiet, keyOf, deps } = sprites._internals;
 deps.walkedStat = () => null; // (the dates from the disk: no scanner in this process)
 
 test("plan: one picture every 10 s, 100 to a sheet; a very long file gets a wider step, never more sheets", () => {
@@ -56,16 +56,11 @@ test("small readers: the CPU time from -benchmark, a JPEG's size, the quiet hour
   assert.equal(cpuMsOf("frame=  4\nbench: utime=19.750s stime=3.781s rtime=21.798s\nbench: maxrss=1kB"), 23531);
   assert.equal(cpuMsOf("nothing"), null);
   assert.equal(jpegSize(Buffer.from([1, 2, 3])), null);
-  assert.deepEqual(parseQuiet(""), { from: 2, to: 7 });
-  assert.deepEqual(parseQuiet("22-6"), { from: 22, to: 6 });
   const at = (h) => new Date(2026, 10, 9, h, 30);
-  assert.equal(inQuiet({ from: 2, to: 7 }, at(1)), false);
-  assert.equal(inQuiet({ from: 2, to: 7 }, at(2)), true);
-  assert.equal(inQuiet({ from: 2, to: 7 }, at(6)), true);
-  assert.equal(inQuiet({ from: 2, to: 7 }, at(7)), false);
-  assert.equal(inQuiet({ from: 22, to: 6 }, at(23)), true);
-  assert.equal(inQuiet({ from: 22, to: 6 }, at(3)), true);
-  assert.equal(inQuiet({ from: 22, to: 6 }, at(12)), false);
+  assert.equal(inQuiet(at(1)), false);
+  assert.equal(inQuiet(at(2)), true);
+  assert.equal(inQuiet(at(6)), true);
+  assert.equal(inQuiet(at(7)), false);
   // a changed file (another date) is another folder
   assert.notEqual(keyOf("/a.mkv", 1), keyOf("/a.mkv", 2));
 });

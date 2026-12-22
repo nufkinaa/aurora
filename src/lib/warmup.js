@@ -24,7 +24,6 @@ const MODULES = [
   "./internalpass", // the server reading its own pictures (blur-up)
   "../media/stills", // the first Home
   "./playprep", // the first title page
-  "./tvtuning", // the TV's /api/tv/tuning
   "../media/similar", // More like this
   "../media/calendar", // the Calendar
 ];

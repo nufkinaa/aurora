@@ -733,7 +733,6 @@ const scanMovies = () => {
         duration: meta ? meta.duration : 0,
         width: meta ? meta.width : 0,
         height: meta ? meta.height : 0,
-        container: path.extname(videoFile).slice(1).toLowerCase(),
         video: (meta && meta.video) || null,
         audio:
           meta && meta.audioStreams && meta.audioStreams[0]

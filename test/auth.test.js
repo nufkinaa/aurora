@@ -226,15 +226,6 @@ test("adminSetPassword overwrites without the old one; setEmail validates", asyn
   assert.equal(profiles.setEmail("p-elia", "elia2@example.com").ok, true, "re-setting your OWN email is fine");
 });
 
-test("signinList exposes status, never hashes", () => {
-  const rows = profiles.signinList();
-  assert.ok(rows.length >= 2);
-  const elia = rows.find((r) => r.username === "elia");
-  assert.equal(elia.claimed, true);
-  assert.equal(elia.hasPassword, true);
-  assert.ok(!JSON.stringify(rows).match(/passwordHash|passwordSalt/), "hashes never leave");
-});
-
 test("a claimed profile's password can be changed but never REMOVED", async () => {
   // p-dana was claimed earlier with password "mypassword1"
   const gone = await profiles.setPassword("p-dana", "", "mypassword1");

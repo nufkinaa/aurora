@@ -541,7 +541,7 @@ const _reset = () => {
 
 module.exports = {
   start, calibrate, refine, capacity, costFor, costOf, memOf, unit, reserve, slots, admit, progress, forget, overloaded, explain, override, ownShare,
-  HEADROOM, COST_REF, REF_CAL, MAX_FIXED,
+  REF_CAL, MAX_FIXED,
   presetNow,
   _internals: { SLOW_PRESET_MS, deps, state, measure, calArgs, outDims, memBudgetMb, speed, sampleCpu, sampleOther, otherShare, _reset, BEHIND_FOR_MS, OVERLOAD_HOLD_MS, UNKNOWN_SPEED, MEM_RESERVE_MB },
 };

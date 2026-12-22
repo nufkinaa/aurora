@@ -273,10 +273,6 @@ const importMap = (publicDir) => {
   }
   return imports;
 };
-const versioned = (publicDir, url) => {
-  const a = asset(publicDir, url);
-  return a ? `${url}?v=${a.hash}` : url;
-};
 
 // LINE NUMBERS. A re-printed module is one long line: a stack trace reads
 // "ui.js:1:48211" where the file as written says line 1322. (esbuild has no
@@ -331,4 +327,4 @@ const serve = (publicDir) => (req, res, next) => {
   send(req, res, `js:${a.hash}`, a.body);
 };
 
-module.exports = { serve, asset, within, list, closure, importMap, importsOf, versioned, minify, sourceMap, send, pack, accepts, warm, _minifier: minifier, _internals: { assets } };
+module.exports = { serve, asset, within, list, closure, importMap, importsOf, minify, send, accepts, warm, _minifier: minifier, _internals: { assets } };

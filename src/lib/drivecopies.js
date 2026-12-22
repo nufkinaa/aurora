@@ -64,6 +64,7 @@ const lazy = require("./lazy");
 const backup = require("./backup");
 
 const configLib = lazy(require, "../config");
+const { readJson } = require("./util");
 
 const SEC = 1000;
 const MIN = 60 * SEC;
@@ -384,7 +385,6 @@ const mainCopies = async (dir) => {
   }
   return out;
 };
-const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return null; } };
 
 const status = async () => {
   const s = getSettings();
@@ -512,8 +512,8 @@ const restore = async ({ location, name, confirm } = {}) => {
 };
 
 module.exports = {
-  start, stop, tick, run, runNow, status, check, inspect, restore, getSettings, setSettings,
-  SWITCH_LABEL, CONFIRM_WORD, KEEP,
+  start, stop, tick, run, runNow, status, check, inspect, restore, setSettings,
+  SWITCH_LABEL, KEEP,
   deps,
   _internals: { live, latestScheduled, nextScheduled, isDue, dirFor, stripSecrets, targets, stage, copyTo, loadState, judge, RETRY_MS, PENDING_FILE, LAST_FILE, PENDING_DIR, reset: () => { live.state = null; live.running = null; live.waiting = null; live.restoring = null; } },
 };

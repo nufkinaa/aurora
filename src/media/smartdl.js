@@ -197,4 +197,4 @@ const ahead = async (profile, { imdbId, anchor, depth = 2, now = Date.now() } = 
 
 // episodeOf is shared with media/smartclean.js — one answer to "which
 // episode is this progress about?" for both halves of the feature.
-module.exports = { onProgress, episodeOf, ahead, queueEpisode, _internals: { nextEpisode, pickSource, episodeOf, THRESHOLD, tried } };
+module.exports = { onProgress, episodeOf, ahead, _internals: { nextEpisode, pickSource, episodeOf, THRESHOLD, tried } };

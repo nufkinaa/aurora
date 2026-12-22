@@ -31,7 +31,7 @@
 // chapters, the audio and the databases.
 const fs = require("fs");
 const path = require("path");
-const { execFile, execFileSync } = require("child_process");
+const { execFile } = require("child_process");
 const config = require("../config");
 const scanner = require("./scanner");
 const metadata = require("./metadata");
@@ -298,25 +298,6 @@ const refineCreditsByCard = async (file, start, threads = null) => {
     return null;
   }
 };
-
-const framesToSec = (f) => (f * HOP) / SR;
-const secToFrames = (s) => Math.round((s * SR) / HOP);
-
-// ---------- decoding ----------
-const decode = (file, startSec, lengthSec, maxBuffer = 64 * 1024 * 1024) =>
-  new Promise((resolve) => {
-    const args = ["-v", "error", "-nostdin"];
-    if (startSec > 0) args.push("-ss", String(startSec));
-    args.push("-i", file, "-t", String(lengthSec), "-vn", "-ac", "1", "-ar", String(SR), "-f", "s16le", "-");
-    const chunks = [];
-    const child = execFile(config.FFMPEG, args, { encoding: "buffer", maxBuffer, windowsHide: true, timeout: Math.max(60000, lengthSec * 100) }, (err, stdout) => {
-      if (err && !stdout) return resolve(null);
-      const buf = stdout && stdout.length ? stdout : Buffer.concat(chunks);
-      resolve(new Int16Array(buf.buffer, buf.byteOffset, Math.floor(buf.length / 2)));
-    });
-    child.stdout && child.stdout.on("data", (d) => chunks.push(d));
-    cpuwork.background.lower(child);
-  });
 
 // Titled chapters, when the release carries them.
 const chaptersOf = (file) =>

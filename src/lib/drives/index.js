@@ -28,6 +28,7 @@ const rules = require("./rules");
 const run = require("./run");
 const lazy = require("../lazy");
 const configLib = lazy(require, "../../config");
+const { clockOf: clock } = require("../util");
 
 const SEC = 1000;
 const MIN = 60 * SEC;
@@ -434,7 +435,6 @@ const check = async (drive, { force = false } = {}) => {
 };
 
 // ---------- the alert to the admin ----------
-const clock = (t) => { const d = new Date(t); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
 const stepAlert = (drive) => {
   const inUse = dirsOn(drive).some((d) => d.kind === "movies" || d.kind === "shows");
   if (!inUse) return;
@@ -1096,7 +1096,7 @@ const summaryFacts = () => {
 
 module.exports = {
   start, stop, list, use, setNewDownloads, testAgain, recountSoon, pickRoot, setKeepFast, stopUsing, moverView, mover, candidatesFor, onPath, confirm, isDown, spaceOf, rootReadable, guard, unavailableFor, summaryFacts,
-  VIEWER_MESSAGE, PAUSED_MESSAGE, CODE,
+  VIEWER_MESSAGE, PAUSED_MESSAGE,
   deps, limits,
   // for lib/drives/tune.js
   tuneSeams: { live, data, save, stateOf, check, refreshMounts, measureSpeed, testDirFor, dirsOn, pause, unpause, isPaused },

@@ -36,6 +36,8 @@
 // output (Gemini 2.5 Flash was about half a cent). Identical
 // questions from the same person are kept for a day.
 const config = require("../config");
+const { wordsOf: norm } = require("../lib/util");
+
 // (discover and the scanner are asked for when a search runs, not at load:
 // tools/ai-eval loads this file for its prompt and must not open the stores)
 
@@ -483,11 +485,6 @@ const clean = (arr) => {
 };
 
 // ---------------------------------------------------------------- resolution
-const norm = (s) =>
-  String(s || "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
 
 // Best candidate for a proposed title: same type, title match, year close by.
 const bestMatch = (suggestion, results) => {

@@ -93,7 +93,7 @@ router.get("/stream/video/:id", async (req, res) => {
   // fewer before a player can show a frame. null = as it is on disk.
   // (looked at off the event loop: the index is megabytes — lib/faststart.js buildAsync)
   let plan = null;
-  if (configLib().SERVE_FASTSTART) { try { plan = await faststart.planForAsync(entry.path, stat); } catch { plan = null; } }
+  try { plan = await faststart.planForAsync(entry.path, stat); } catch { plan = null; }
   if (res.destroyed || res.writableEnded) return;
   const etag = rangeserve.etagOf(stat, plan ? "fs" : "");
   const lastModified = rangeserve.lastModifiedOf(stat);
@@ -349,7 +349,7 @@ const artCache = (opts, long) =>
   // (the original sent because the variant queue was full is kept for a
   // minute only: the variant is asked for again once the rush is over)
   opts.shed ? "public, max-age=60" : opts.avifPending ? `public, max-age=${AVIF_PENDING_S}` : `public, max-age=${long}`;
-const sendArt = async (res, file, width, blur, fmt) => {
+const sendArt = async (res, file, width, blur) => {
   const opts = artOpts(res.req, res);
   const v = width || blur ? await imgVariant(file, width, opts) : null;
   const out = v || file;
@@ -386,7 +386,7 @@ router.get("/img/ext", async (req, res) => {
         throw new Error("still being fetched");
       }
     }
-    await sendArt(res, file, req.query.w, req.query.blur, req.query.fmt);
+    await sendArt(res, file, req.query.w, req.query.blur);
   } catch (e) {
     // said out loud: a TV with no pictures is otherwise a silent 502 (2026-10-09)
     // (a picture the catalogue does not have is one line, not one per screen that asks again)
@@ -427,7 +427,7 @@ router.get("/img/poster/:imdbId", async (req, res) => {
     }
     const file = name && require("../media/online").posterFile(name);
     if (!file) return res.status(404).send("No poster");
-    await sendArt(res, file, req.query.w, req.query.blur, req.query.fmt);
+    await sendArt(res, file, req.query.w, req.query.blur);
   } catch {
     if (!res.headersSent) res.status(404).send("No poster");
   }
@@ -439,7 +439,7 @@ router.get("/img/meta/:name", async (req, res) => {
   const file = online.posterFile(req.params.name);
   if (!file) return res.status(404).send("Not found");
   try {
-    await sendArt(res, file, req.query.w, req.query.blur, req.query.fmt); // ?w= as on /img/:id
+    await sendArt(res, file, req.query.w, req.query.blur); // ?w= as on /img/:id
   } catch {
     if (!res.headersSent) res.status(404).send("Not found");
   }

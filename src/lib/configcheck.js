@@ -94,10 +94,6 @@ const SCHEMA = {
   healthPingUrl: [(v) => (typeof v === "string" && /^https?:\/\//.test(v) ? null : "must be an http(s) address in quotes"), "no ping", true],
   pushHosts: [T.strList, "the built-in push services only"],
   authMode: [T.oneOf("open", "transition", "closed", "hybrid", "required"), '"open" (the admin page\'s setting wins once saved)'],
-  serveFaststart: [T.bool, "true"],
-  imgAvif: [T.bool, "true (AVIF pictures for the browsers that ask for them)"],
-  tvPlayer: [T.objOrNull, "the TV app's own values"],
-  tvRender: [T.objOrNull, "all off"],
   aria2Path: [T.str, "found on PATH / winget"],
   aria2Port: [T.int(1, 65535), "6801"],
   // ---- srv-resilience ----

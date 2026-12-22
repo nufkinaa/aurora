@@ -22,7 +22,6 @@
 // This module is the arithmetic and the text: which rungs, what each one
 // costs on the wire, the playlist, the encoder's arguments. The producing,
 // the grouping and the checking are jit.js.
-const os = require("os");
 const config = require("../config");
 const tonemap = require("./tonemap");
 
@@ -636,7 +635,6 @@ module.exports = {
   encFor,
   costFor,
   useHw,
-  hwSource,
   HW_COST,
   dirName,
   renditionFromQuery,

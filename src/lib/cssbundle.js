@@ -142,4 +142,4 @@ const compressed = (cssDir, encoding) => {
   return null;
 };
 
-module.exports = { ORDER, minify, get, compressed, RECHECK_MS, _internals: { lookAgain: () => { lookedAt = 0; } } };
+module.exports = { ORDER, minify, get, compressed, _internals: { lookAgain: () => { lookedAt = 0; } } };

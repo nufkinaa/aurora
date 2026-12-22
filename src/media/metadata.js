@@ -226,4 +226,4 @@ const clearCache = () => {
   store.flush();
 };
 
-module.exports = { probe, probeAsync, getCached, needsProbe, clearCache, TEXT_SUBTITLE_CODECS, _store: store };
+module.exports = { probe, probeAsync, getCached, needsProbe, clearCache, _store: store };

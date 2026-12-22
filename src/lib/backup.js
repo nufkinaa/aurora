@@ -131,6 +131,7 @@ const path = require("path");
 const zlib = require("zlib");
 const crypto = require("crypto");
 const { promisify } = require("util");
+const { pad2 } = require("./util");
 
 const gzip = promisify(zlib.gzip);
 const gunzip = promisify(zlib.gunzip);
@@ -245,7 +246,6 @@ const tarUnpack = (buf) => {
 
 // ------------------------------------------------------------- naming
 
-const pad2 = (n) => String(n).padStart(2, "0");
 const nameFor = (ms) => {
   const d = new Date(ms);
   return `aurora-backup-${d.getUTCFullYear()}${pad2(d.getUTCMonth() + 1)}${pad2(d.getUTCDate())}-${pad2(d.getUTCHours())}${pad2(d.getUTCMinutes())}${pad2(d.getUTCSeconds())}.tar.gz`;
