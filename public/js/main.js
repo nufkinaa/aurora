@@ -148,7 +148,7 @@ route("/taste", lazy("./screens/taste.js", "renderTaste"));
 route("/taste/list", lazy("./screens/taste.js", "renderTasteList"));
 route("/choose", lazy("./screens/choose.js", "renderChoose")); // "Help me choose": three, each with why
 // (addresses from before: the AI page's questions are asked in Search now)
-for (const [was, now] of [["/pick", "#/choose"], ["/surprise", "#/choose"], ["/ai", "#/search"]]) route(was, () => location.replace(now));
+for (const [was, now] of [["/pick", "#/choose"], ["/surprise", "#/choose"], ["/ai", "#/search"], ["/settings", "#/preferences"]]) route(was, () => location.replace(now));
 route("/new", lazy("./screens/whatsnew.js", "renderWhatsNew"));
 route("/group", lazy("./screens/group.js", "renderGroup")); // "What do we watch tonight?" — start or join
 route("/group/:code", (root, p) => import("./screens/group.js").then((m) => m.renderGroup(root, p))); // where the TV's QR code lands a phone

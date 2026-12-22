@@ -575,11 +575,9 @@ router.get("/api/profiles/:id/state", gate, (req, res) => {
   const blur = req.get("X-Blur") === "1" ? "blur" : "";
   if (stateKept.begin(req, res, { key: `state|${id}|${kid}|${blur}`, stamp: () => profiles.stateStamp(id) })) return;
   res.json({
-    progress: profiles.getProgressView(req.params.id),
+    ...profiles.clientHistory(req.params.id),
     ratings: profiles.getRatings(req.params.id),
     likedGenres: profiles.getLikedGenres(req.params.id),
-    episodeProgress: profiles.streamEpisodeProgress(req.params.id),
-    streamProgress: profiles.streamTitleProgress(req.params.id),
   });
 });
 
@@ -595,6 +593,19 @@ router.post("/api/profiles/:id/rating", gate, (req, res) => {
   if (badItemId(itemId)) return res.status(400).json({ error: "itemId required" });
   const ratings = profiles.setRating(req.params.id, itemId, stars);
   res.json({ ratings });
+});
+
+// The question at the end of a film or a season. itemId: whatever was playing
+// (a film, an episode, a stream) or the title itself.
+//   { itemId, ask: true }                                  -> { ask } true at most once per title: show it now
+//   { itemId, verdict: "loved" | "good" | "notforme" | null } -> { itemId, stars, ratings } (null = undo)
+router.post("/api/profiles/:id/verdict", gate, (req, res) => {
+  const { itemId, ask, verdict } = req.body || {};
+  if (badItemId(itemId)) return res.status(400).json({ error: "itemId required" });
+  if (ask === true) return res.json({ ask: profiles.askVerdict(req.params.id, itemId) });
+  const done = verdict === undefined ? null : profiles.setVerdict(req.params.id, itemId, verdict);
+  if (!done) return res.status(400).json({ error: "a title Aurora knows, and loved, good, notforme or null" });
+  res.json({ ...done, ratings: profiles.getRatings(req.params.id) });
 });
 
 // Liked genres for recommendations.

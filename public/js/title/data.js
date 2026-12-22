@@ -143,6 +143,8 @@ export const isWatched = (t, ep = null) => !!progressOf(t, ep)?.finished;
 const underWay = (p) => !!p && !p.finished && p.position > 10 && p.duration > 0;
 
 const AGAIN_MS = 14 * 86400e3; // seen this long before the one just finished: a second round
+// Opened for a moment is not watching it (src/media/continuerow.js has the same two rules)
+const peeked = (p) => !p.finished && p.position < Math.min(120, p.duration > 0 ? p.duration / 4 : 120);
 // What Play means here: this film, or the episode this person is at (`want`:
 // the one the address named). -> { ep, p: 0..1, resume, again, done, minutes }
 export const placeIn = (t, want = null) => {
@@ -155,11 +157,10 @@ export const placeIn = (t, want = null) => {
       // The one touched last; of those ticked in one go, the furthest. When it is
       // finished: the next one not seen, as Home has it (src/media/continuerow.js).
       const when = (p) => (p && p.updatedAt) || 0;
+      const seen = all.map((e) => ({ e, p: progressOf(t, e) })).filter(({ p }) => p && (p.finished || p.position > 10));
+      const watched = seen.filter(({ p }) => !peeked(p));
       let last = null;
-      for (const e of all) {
-        const p = progressOf(t, e);
-        if (p && when(p) >= (last ? when(last.p) - 2000 : 0)) last = { e, p };
-      }
+      for (const x of watched.length ? watched : seen) if (when(x.p) >= (last ? when(last.p) - 2000 : 0)) last = x;
       const again = (p) => !p.marked && when(p) > 0 && when(last.p) - when(p) > AGAIN_MS;
       ep = !last ? all[0] : !last.p.finished ? last.e : all.slice(all.indexOf(last.e) + 1).find((e) => { const p = progressOf(t, e); return !p || !p.finished || again(p); });
       if (!ep && all.length) { ep = all.find((e) => !isWatched(t, e)) || null; done = !ep; ep = ep || all[0]; }

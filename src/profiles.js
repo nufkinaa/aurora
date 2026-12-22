@@ -1438,6 +1438,35 @@ const titleRows = (profileId, wantEpisodes) => {
   return out;
 };
 
+// The history as the apps get it (GET …/state). A stop in the end credits is
+// "finished" here by the rule Home's row has (continuerow.isDone), so a title's
+// page and Home always name the same episode. The stored rows stay as they are.
+const clientHistory = (profileId) => {
+  const { isDone } = continueRowLib();
+  const state = stateFor(profileId);
+  const said = (rows, what) => {
+    for (const [id, p] of Object.entries(rows)) {
+      if (!p || p.finished || !(p.duration > 0) || p.position < p.duration * 0.6) continue;
+      const { episode, creditsAt } = what(id, p);
+      if (isDone(p, { episode, creditsAt })) rows[id] = { ...p, finished: true };
+    }
+    return rows;
+  };
+  const stream = (meta, p) => ({ episode: !!meta && meta.season != null && meta.season !== "", creditsAt: streamCreditsAt(meta, p) });
+  return {
+    progress: said(getProgressView(profileId), (id, p) => {
+      if (/^(torrent|stream)\|/.test(id)) return stream(state.streamItems[id], p);
+      const it = scanner.findById(id);
+      return it && it.showId ? { episode: true, creditsAt: libraryCreditsAt(id, it.showId, p) } : { episode: false, creditsAt: null };
+    }),
+    episodeProgress: said(titleRows(profileId, true), (key, p) => {
+      const [imdbId, season, episode] = key.split(":");
+      return stream({ imdbId, season: Number(season), episode: Number(episode) }, p);
+    }),
+    streamProgress: said(titleRows(profileId, false), (imdbId, p) => stream({ imdbId }, p)),
+  };
+};
+
 // One title's shared history row as stored ("tt123" / "tt123:1:4"), marks
 // and all. Null when this profile has no history of it.
 const getTitleRow = (profileId, key) => {
@@ -1516,6 +1545,46 @@ const setRating = (profileId, itemId, stars) => {
 };
 
 const getRatings = (profileId) => stateFor(profileId).ratings;
+
+// The one question at the end of a film or a season: "Loved it / It was good /
+// Not for me". The answer is kept as stars, so everything that reads a rating
+// understands it. A title is asked about ONCE, on whichever screen gets there
+// first, and never when it already has stars.
+const VERDICT_STARS = { loved: 5, good: 4, notforme: 1 };
+const ASKED_MAX = 2000;
+// What was playing (an episode, a stream, a file) -> the title it belongs to:
+// every id its stars may be kept under, the one they are WRITTEN under first
+// (the library's own id when we have the title — what its page reads).
+const titleIdsOf = (profileId, itemId) => {
+  const identity = identityLib();
+  const tt = (v) => (/^tt\d{4,12}/.exec(String(v || "")) || [null])[0];
+  let lib = scanner.findById(itemId);
+  if (lib && lib.showId) lib = scanner.findById(lib.showId);
+  const imdbId = tt(itemId) || tt(titleKeyOf(itemId, stateFor(profileId).streamItems[itemId])) || (lib && identity.imdbIdFor(lib)) || null;
+  if (!lib && imdbId) lib = identity.findLibraryFor({ imdbId });
+  return [...new Set([lib && lib.id, imdbId].filter(Boolean))];
+};
+// May this title be asked about now? A yes counts as asked.
+const askVerdict = (profileId, itemId) => {
+  const state = stateFor(profileId);
+  const ids = titleIdsOf(profileId, itemId);
+  const asked = state.verdictAsked || {};
+  if (!ids.length || kidsOf(profileId) || ids.some((id) => state.ratings[id] || asked[id])) return false;
+  const kept = Object.entries(asked).sort((a, b) => a[1] - b[1]).slice(-(ASKED_MAX - 1));
+  state.verdictAsked = Object.fromEntries([...kept, [ids[ids.length - 1], Date.now()]]);
+  store.save();
+  return true;
+};
+// The answer (null takes it back). -> { itemId, stars } or null
+const setVerdict = (profileId, itemId, verdict) => {
+  const ids = titleIdsOf(profileId, itemId);
+  if (!ids.length || (verdict !== null && !Object.hasOwn(VERDICT_STARS, verdict))) return null;
+  const { ratings } = stateFor(profileId);
+  for (const id of ids) delete ratings[id];
+  const stars = verdict === null ? 0 : VERDICT_STARS[verdict];
+  setRating(profileId, ids[0], stars);
+  return { itemId: ids[0], stars };
+};
 
 const setLikedGenres = (profileId, genres) => {
   bumpSignals(profileId);
@@ -2036,6 +2105,7 @@ module.exports = {
   getProgress,
   stateOf,
   getProgressView,
+  clientHistory,
   getStreamItem,
   getTitleRow,
   getStreamItems,
@@ -2055,6 +2125,8 @@ module.exports = {
   realEpisodeName,
   setRating,
   getRatings,
+  askVerdict,
+  setVerdict,
   setLikedGenres,
   getLikedGenres,
   // sign-in identity (prompt 10: account = profile)

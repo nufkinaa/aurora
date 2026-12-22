@@ -80,7 +80,8 @@ export const openMore = (anchor, ctx, keys) => {
     !t.isShow && t.lib && canOfferReplace() && { icon: icons.warn, label: COPY_PROBLEM, do: () => openReplaceSheet({ libraryId: t.lib.id, title: t.title, onAll: () => versions(true) }), ui: "detail.replace" }, // data-ui
     "-",
     file && !kids && { icon: icons.people, label: "Watch together", do: () => together(file, from), ui: "detail.party" }, // data-ui
-    t.meta && (t.meta.trailers || []).length > 0 && { icon: icons.clapper, label: "Trailer", do: () => openTrailer(t), ui: "detail.trailer" }, // data-ui
+    // (on the picture itself until they have begun it)
+    place.begun && t.meta && (t.meta.trailers || []).length > 0 && { icon: icons.clapper, label: "Trailer", do: () => openTrailer(t), ui: "detail.trailer" }, // data-ui
     t.lib && (t.lib.extras || []).length > 0 && { icon: icons.film, label: "Extras", do: () => openExtras(t) },
     !t.isShow && t.lib && t.lib.downloadUrl && !matchMedia("(pointer: coarse)").matches && { icon: icons.computer, label: "Save the file to this computer", do: () => showDownloadPicker({ title: t.title, keys: [t.lib.id, t.imdbId].filter(Boolean), files: [{ videoUrl: t.lib.downloadUrl, sizeBytes: t.lib.sizeBytes, subtitles: t.lib.subtitles || [] }] }), ui: "detail.download.device" }, // data-ui
     !file && t.canGet && !kids && (!t.isShow || ep) && { icon: icons.play, label: "Play without waiting", sub: "It may stop now and then", do: async () => { const r = await look(t, ep); if (r.best) playFile(t, ep, r.best, r.streams); else versions(true); }, ui: "detail.source.play" }, // data-ui
