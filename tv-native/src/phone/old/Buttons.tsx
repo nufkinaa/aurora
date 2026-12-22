@@ -47,17 +47,6 @@ export function ChipButton({label, icon, onPress, active, style, disabled, uiId,
     </Tap>
   );
 }
-export const PickerChip = ({label, value, onPress, uiId}: {label: string; value: string; onPress?: () => void; uiId?: string; on?: boolean}) => (
-  <Tap uiId={uiId} accessibilityRole="button" accessibilityLabel={`${label}: ${value}`} accessibilityHint="Opens the list" onPress={onPress} style={s.chip}>
-    <Text style={[type.buttonSmall, s.faint]} maxFontSizeMultiplier={FIXED}>
-      {label}
-    </Text>
-    <Text style={type.buttonSmall} numberOfLines={1} maxFontSizeMultiplier={FIXED}>
-      {value}
-    </Text>
-    <Icon name="chevronDown" size={15} color={colors.textFaint} />
-  </Tap>
-);
 
 export const ActionWidth = createContext<number | null>(null);
 export function ActionCircle({icon, a11yLabel, tint: _t, lines: _l, on, ...b}: Base & {on?: boolean; tint?: string; lines?: number}) {
@@ -69,6 +58,5 @@ const s = StyleSheet.create({
   chip: {minHeight: 42, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 14, borderRadius: radius.small, backgroundColor: colors.fill},
   chipOn: {backgroundColor: colors.fillStrong},
   rest: {color: colors.textDim},
-  faint: {color: colors.textFaint},
   off: {opacity: 0.45},
 });

@@ -324,8 +324,6 @@ describe('the card lines and right-to-left names', () => {
     expect(plain(a)).toBe('From Maximiliana Rosenthal');
     expect(plain(b)).toBe('and נועם בן-דוד');
     expect(b).toContain('‎נועם בן-דוד‎'); // the Hebrew name fenced off
-    expect(plain(R.nameWord('נועם', 'Mute'))).toBe('נועם · Mute');
-    expect(R.nameWord('נועם', 'Mute').startsWith('‎')).toBe(true);
     expect(plain(R.noteLineShown('סרט מדהים', 'Dana'))).toBe(R.noteLine('סרט מדהים', 'Dana'));
     expect(R.notesShown([{name: 'Dana', note: 'Go'}, {name: 'Avi'}])).toHaveLength(1); // who wrote none has no line
     // a Latin name is left as it is (no marks inside)

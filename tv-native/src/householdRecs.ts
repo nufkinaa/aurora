@@ -52,8 +52,6 @@ export const noteLineShown = (note: string, by: string): string => ltr(`“${iso
 /** notesOf as drawn. */
 export const notesShown = (from: {name: string; note?: string | null}[]): string[] =>
   from.filter(f => f.note && String(f.note).trim()).map(f => noteLineShown(String(f.note).trim(), f.name));
-/** "<name> · <word>" (a mute chip, a You sent status) as drawn. */
-export const nameWord = (name: string, word: string): string => ltr(`${iso(name)} · ${word}`);
 // ---------- right-to-left names in a left-to-right app ----------
 // Android sets a line's direction from its FIRST strong letter: "נועם recommended Dune" became a
 // right-to-left line, its English words drawn on the wrong side of the name ("recommended Dune

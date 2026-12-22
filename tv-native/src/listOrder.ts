@@ -2,7 +2,10 @@
 // finished at the end; and the days of "Coming up". Pure (the website's js/screens/mylist.js).
 import type {HeroItem, ProfileState} from './api';
 import type {Calendar, CalendarEntry} from './calendar';
-import {byTitle} from './listRules';
+
+// (one collator for the whole app: Hermes builds a new one inside every localeCompare, seconds for a big list)
+let collator: Intl.Collator | undefined;
+const byTitle = (a: HeroItem, b: HeroItem) => (collator ??= new Intl.Collator()).compare(a.title || '', b.title || '');
 
 type Sort = {id: string; label: string; by?: (a: HeroItem, b: HeroItem) => number};
 export const LIST_SORTS: Sort[] = [

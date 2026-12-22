@@ -360,8 +360,7 @@ export type Progress = {
   finished?: boolean;
   // ticked by hand, not watched
   marked?: boolean;
-  // When it was last touched. `profiles.js:356` sends it on every entry; My
-  // List's "Last watched" sort and `watchState`'s `at` are the two readers.
+  // when it was last touched
   updatedAt?: number;
 };
 export type MarkEntry = {
@@ -376,7 +375,7 @@ export type ProfileState = {
   progress: Record<string, Progress>;
   // The two maps a downloaded-only `progress` lookup misses entirely
   // (`profiles.js:138-139`): streamed EPISODES keyed `imdbId:season:episode`,
-  // and streamed FILMS keyed by imdbId. See watchState.ts.
+  // and streamed FILMS keyed by imdbId.
   episodeProgress?: Record<string, Progress>;
   streamProgress?: Record<string, Progress>;
   // The genres this profile said it likes; Home's server-side ranking uses them
