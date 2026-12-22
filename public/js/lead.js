@@ -1,6 +1,6 @@
 // One title, large: what it is and Play. The best match of a search, the next
 // film of a franchise.
-import { el, icons, posterImg, backupPosterUrl, viewWidth } from "./ui.js";
+import { el, icons, posterImg, backupPosterUrl, scoreMark, viewWidth } from "./ui.js";
 import { navigate } from "./router.js";
 import { landscapeOf } from "./components.js";
 import { openCardMenu } from "./cardmenu.js";
@@ -38,7 +38,7 @@ export const leadOf = (item, { episode = null, small = null, label = "Best match
   const more = moreButton(null, { "data-ui": ui.more });
   more.onclick = (e) => openCardMenu(more, item, {}, { keys: e.detail === 0 });
   const facts = [
-    item.rating ? el("span", { class: "score", html: `${icons.star}<span>${item.rating}</span>` }) : null,
+    scoreMark(item.rating),
     el("span", {}, show ? "Show" : "Film"),
     item.year ? el("span", {}, String(item.year)) : null,
     ...(phone ? [] : (item.genres || []).slice(0, 2).map((g) => el("span", {}, g))),

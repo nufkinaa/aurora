@@ -255,6 +255,8 @@ document.addEventListener("mousemove", (e) => { mouseAt = placeOf(e); }, { passi
 document.addEventListener("mouseover", (e) => {
   if (touchOnly() || placeOf(e) === mouseAt) return;
   const target = e.target.closest && e.target.closest(".focusable");
+  // (a field is pressed, not pointed at; and who is typing keeps the field)
+  if (inTextInput(target) || inTextInput(document.activeElement)) return;
   if (target && currentScope().contains(target) && document.activeElement !== target) {
     target.focus({ preventScroll: true, focusVisible: false });
   }

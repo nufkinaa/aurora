@@ -584,6 +584,9 @@ export const fmtDuration = (seconds) => {
   return h ? (m ? `${h}h ${m}m` : `${h}h`) : `${m} min`;
 };
 
+// The public score, wherever a title says its facts: "8.0" beside a gold star.
+export const scoreMark = (n) => (+n > 0 ? el("span", { class: "score", role: "img", "aria-label": `Rated ${(+n).toFixed(1)} of 10`, html: `${icons.star}<span>${(+n).toFixed(1)}</span>` }) : null);
+
 // "ends 22:41": what a start now would mean for the evening. It follows the clock.
 const endWords = (seconds) => `ends ${new Date(Date.now() + seconds * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
 let endClock = 0;

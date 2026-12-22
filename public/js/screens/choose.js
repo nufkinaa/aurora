@@ -1,7 +1,7 @@
 // Help me choose: one title that fills the screen, one honest line that says
 // why, when it would end, and two answers: Play, or "Not this". Nothing comes
 // twice until everything was shown, and the one before is a press away.
-import { el, icons, emptyState, fmtDuration, endsAt, viewWidth } from "../ui.js";
+import { el, icons, emptyState, fmtDuration, endsAt, scoreMark, viewWidth } from "../ui.js";
 import { api } from "../api.js";
 import { state, watchState, audienceKey } from "../state.js";
 import { navigate } from "../router.js";
@@ -97,7 +97,7 @@ export const renderChoose = async (root) => {
       item: { ...it, id: it.imdbId || it.id },
       p: 0,
       facts: [
-        score ? el("span", { class: "score", html: `${icons.star}<span>${Number(score).toFixed(1)}</span>` }) : null,
+        scoreMark(score),
         it.year ? el("span", {}, String(it.year)) : null,
         show ? el("span", {}, seasons ? `${seasons} season${seasons === 1 ? "" : "s"}` : "Show") : mins ? el("span", {}, fmtDuration(mins)) : null,
         mins ? endsAt(mins) : null,

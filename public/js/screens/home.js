@@ -1,6 +1,6 @@
 // Home: what you are watching, with the horizon lit as far as you are, then
 // the rows. Nobody in progress: one title picked for you.
-import { el, emptyState, icons, fmtDuration, endsAt, restoreScrollY, releaseInView } from "../ui.js";
+import { el, emptyState, icons, fmtDuration, endsAt, scoreMark, restoreScrollY, releaseInView } from "../ui.js";
 import { api, forgetWarm } from "../api.js";
 import { state } from "../state.js";
 import { hero, playButton, moreButton } from "../hero.js";
@@ -164,7 +164,7 @@ const pickSpec = (item, { onMore }) => {
     item,
     p: 0,
     facts: [
-      item.rating ? el("span", { class: "score", html: `${icons.star}<span>${item.rating}</span>` }) : null,
+      scoreMark(item.rating),
       item.year ? el("span", {}, String(item.year)) : null,
       item.duration ? el("span", {}, fmtDuration(item.duration)) : null,
       item.duration && item.type !== "show" ? endsAt(item.duration) : null,

@@ -63,8 +63,9 @@ const evenEdge = (img) => {
   } catch {}
 };
 
+const titleOf = (item) => item.showTitle || item.title || "";
 const nameOf = (item, tag) => {
-  const title = item.showTitle || item.title || "";
+  const title = titleOf(item);
   const typed = () => el(tag, { class: `hero-name logo-words${title.length > 26 ? " long" : ""}`, dir: "auto" }, title);
   const id = imdbOf(item);
   if (!id || plain.has(id)) return typed();
@@ -142,7 +143,11 @@ export const hero = (first, { tag = "h1", cls = "" } = {}) => {
   const set = (spec) => {
     const same = shown && imdbOf(shown.item) === imdbOf(spec.item) && (shown.item.showId || shown.item.id) === (spec.item.showId || spec.item.id);
     if (!same) paintArt(spec.item, !!shown);
-    const name = same ? say.querySelector(".hero-name") : nameOf(spec.item, tag);
+    // (a drawn name that is on the page stays; one that was typed before the title was known is typed again)
+    const had = same && say.querySelector(".hero-name");
+    const drawn = had && had.querySelector(".logo-art.in");
+    if (drawn) had.setAttribute("aria-label", titleOf(spec.item));
+    const name = had && (drawn || titleOf(shown.item) === titleOf(spec.item)) ? had : nameOf(spec.item, tag);
     // (a button in the keyboard's focus keeps it when the words round it change)
     const at = say.contains(document.activeElement) && document.activeElement.matches(":focus-visible") ? [...say.querySelectorAll(".hero-do > *")].indexOf(document.activeElement) : -1;
     say.replaceChildren(...[
