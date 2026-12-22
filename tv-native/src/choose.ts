@@ -68,6 +68,8 @@ export const choiceFacts = (it: HeroItem, m: DiscoverMeta | HeroItem | null) => 
     year: it.year ? String(it.year) : null,
     /** seconds; 0 for a show, or not known */
     long: it.type === 'show' ? 0 : it.duration || minutes(d?.runtime) * 60,
+    /** plays now; one that has to come first ends nobody knows when */
+    here: it.source !== 'stream' || !!it.inLibrary,
     seasons: it.type !== 'show' ? null : seasons ? `${seasons} season${seasons === 1 ? '' : 's'}` : 'Show',
     genre: (it.genres || m?.genres || [])[0] || null,
     story: it.synopsis || m?.synopsis || null,

@@ -133,7 +133,7 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
   const left = place.resume ? place.minutes * 60 : 0;
   const seasons = t.seasons.filter(x => x.number > 0).length;
   const inLine = !!left && (!t.isShow || (beside && large)); // (lying down with large letters there is no height for a line of its own)
-  const ends = place.done || line || waiting ? 0 : inLine ? left : t.isShow ? 0 : t.length;
+  const ends = place.done || line || waiting ? 0 : inLine ? left : t.isShow || !t.lib ? 0 : t.length;
   const long = inLine ? `${lengthWords(left)} left` : t.isShow ? (seasons ? `${seasons} season${seasons === 1 ? '' : 's'}` : null) : t.length ? lengthWords(t.length) : null;
   const room = beside ? 5 : large ? 3 : 4; // (as many as fit in one line)
   const facts: (Fact | null)[] = [

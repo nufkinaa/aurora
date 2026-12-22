@@ -100,7 +100,7 @@ export const renderChoose = async (root) => {
         scoreMark(score),
         it.year ? el("span", {}, String(it.year)) : null,
         show ? el("span", {}, seasons ? `${seasons} season${seasons === 1 ? "" : "s"}` : "Show") : mins ? el("span", {}, fmtDuration(mins)) : null,
-        mins ? endsAt(mins) : null,
+        mins && (it.source !== "stream" || it.inLibrary) ? endsAt(mins) : null,
         ...(it.genres || m.genres || []).slice(0, 1).map((g) => el("span", {}, g)),
       ].filter(Boolean),
       small: why,

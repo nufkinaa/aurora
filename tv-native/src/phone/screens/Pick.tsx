@@ -136,7 +136,7 @@ const Title = React.memo(function Title({role, of, known}: {role: 'card' | 'unde
       <Art item={of.it} bend={0} />
       {beside ? <Shade /> : null}
       <View style={[s.say, beside && s.sayBeside]}>
-        <Say item={of.it} facts={[f.score ? {score: f.score} : null, f.year, f.seasons || (f.long ? lengthWords(f.long) : null), f.long ? {ends: f.long} : f.genre]} small={of.why} story={beside ? null : f.story || (known ? null : '\n')} />
+        <Say item={of.it} facts={[f.score ? {score: f.score} : null, f.year, f.seasons || (f.long ? lengthWords(f.long) : null), f.long && f.here ? {ends: f.long} : f.genre]} small={of.why} story={beside ? null : f.story || (known ? null : '\n')} />
       </View>
     </View>
   );

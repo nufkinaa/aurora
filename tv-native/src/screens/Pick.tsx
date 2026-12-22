@@ -89,7 +89,7 @@ export default function Pick({navigation}: NativeStackScreenProps<RootStackParam
                   {l}
                 </Text>
               ))}
-              {f.long ? <Ends seconds={f.long} style={styles.fact} /> : null}
+              {f.long && f.here ? <Ends seconds={f.long} style={styles.fact} /> : null}
             </View>
             {now.why ? (
               <Text style={styles.why} numberOfLines={1}>

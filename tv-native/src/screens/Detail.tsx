@@ -181,7 +181,7 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
                     {f}
                   </Text>
                 ))}
-                {place.resume || (!t.isShow && t.length && !place.done && !line) ? <Ends seconds={place.resume ? place.minutes * 60 : t.length} style={styles.fact} /> : null}
+                {place.resume || (!t.isShow && t.lib && t.length && !place.done && !line) ? <Ends seconds={place.resume ? place.minutes * 60 : t.length} style={styles.fact} /> : null}
               </View>
               {/* (its room is kept until it is known: the name does not jump) */}
               <Animated.View style={[!ready && styles.storyRoom, {opacity: come}]}>
