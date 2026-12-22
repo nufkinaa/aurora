@@ -19,10 +19,13 @@ export const picksOf = (home) => {
   return (home.hero || []).filter((x) => !names(x).some((k) => mine.has(k))).slice(0, PICKS);
 };
 
-export const openOn = (home, { keep = null, turned = null, full = false } = {}) => {
+// `on`: the pick on show, by its item. A new answer draws its picks anew and may leave it out: it stays,
+// under the finger of somebody who is reading it, unless they have begun to watch it.
+export const openOn = (home, { keep = null, turned = null, on = null, full = false } = {}) => {
   const items = cwOf(home);
   const picks = picksOf(home);
-  const to = (turned && picks.find((x) => itemKey(x) === turned)) || null;
+  const stays = on && turned && itemKey(on) === turned && !items.some((x) => names(x).some((k) => names(on).includes(k)));
+  const to = (turned && picks.find((x) => itemKey(x) === turned)) || (stays ? on : null);
   const lead = to ? null : (keep && items.find((x) => itemKey(x) === keep)) || items[0] || null;
   return {
     ...home, lead, pick: lead ? null : to || picks[0] || null, turned: to && turned, full, hero: [], heroKept: home.hero,

@@ -470,11 +470,11 @@ object HomeScreenRows {
 
   private val IMDB = Regex("tt\\d+")
 
-  // A resume entry's picture, as homeScreen.ts picks it: the catalogue's wide art, the title's own, its
+  // A resume entry's picture, as homeScreen.ts picks it: the title's own, the catalogue's wide art, its
   // cover, or its show's.
   private fun resumeArt(o: JSONObject): String? =
-    IMDB.find("${text(o, "imdbId") ?: ""} ${text(o, "seriesKey") ?: ""}")?.let { "https://images.metahub.space/background/medium/${it.value}/img" }
-      ?: firstText(o, "backdrop", "cover", "poster")
+    text(o, "backdrop") ?: IMDB.find("${text(o, "imdbId") ?: ""} ${text(o, "seriesKey") ?: ""}")?.let { "https://images.metahub.space/background/medium/${it.value}/img" }
+      ?: firstText(o, "cover", "poster")
       ?: text(o, "showId")?.let { "/img/$it" }
 
   private fun itemsOf(row: JSONObject?, max: Int): List<JSONObject> {

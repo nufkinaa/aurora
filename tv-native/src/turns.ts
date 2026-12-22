@@ -3,6 +3,7 @@
 // (The website's twin: public/js/homeLead.js and screens/home.js.)
 import {useCallback, useEffect, useRef} from 'react';
 import {AccessibilityInfo, AppState} from 'react-native';
+import {readsAloud} from './perfTier';
 import type {HeroItem, Home} from './api';
 import {itemKey} from './homeMerge';
 import {overlayOpen} from './overlay';
@@ -25,6 +26,16 @@ export function nextOf(picks: HeroItem[], now: string | null, own: string | null
   const ring = [null, ...picks.filter(i => itemKey(i) !== own)];
   if (ring.length < 2) return undefined;
   return ring[(ring.findIndex(i => (i && itemKey(i)) === now) + 1) % ring.length];
+}
+
+/** The pick on show when a new answer comes. The server draws its picks anew and may leave it out: it stays,
+ *  under the button of somebody who is reading it, unless they have begun to watch it. */
+export function stays(on: HeroItem | null, home: Home | null | undefined): HeroItem | null {
+  if (!on || !home) return null;
+  const same = picksOf(home).find(i => itemKey(i) === itemKey(on));
+  if (same) return same;
+  const begun = (home.rows.find(r => r.id === CONTINUE)?.items || []).some(i => names(i).some(k => names(on).includes(k)));
+  return begun ? null : on;
 }
 
 type Turns = {
@@ -70,7 +81,7 @@ export function useTurns(turns: Turns) {
     // (not for somebody who asked their device for stillness, or has the screen read out)
     const no = () => false;
     let on = true;
-    Promise.all([AccessibilityInfo.isReduceMotionEnabled().catch(no), AccessibilityInfo.isScreenReaderEnabled().catch(no)]).then(([calm, read]) => on && !calm && !read && wait());
+    Promise.all([AccessibilityInfo.isReduceMotionEnabled().catch(no), readsAloud().catch(no)]).then(([calm, read]) => on && !calm && !read && wait());
     return () => {
       on = false;
       clearTimeout(timer.current);

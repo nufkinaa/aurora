@@ -457,7 +457,7 @@ export const renderHome = async (root) => {
     rememberHome(pid, raw);
     const was = shown.lead || shown.pick;
     const hold = touched && scrollY < innerHeight * 0.7 && was && itemKey(was) !== null;
-    fresh = openOn(raw, { keep: hold && shown.lead ? itemKey(shown.lead) : null, turned: shown.turned, full: shown.full });
+    fresh = openOn(raw, { keep: hold && shown.lead ? itemKey(shown.lead) : null, turned: shown.turned, on: shown.pick, full: shown.full });
     if (hold && shown.pick && !shown.turned && fresh.pick) fresh.pick = shown.pick;
     if (!screen.isConnected) return;
     paintTop(fresh);
@@ -507,6 +507,7 @@ export const renderHome = async (root) => {
   for (const t of STOPS) document.addEventListener(t, stopTurns, { passive: true, capture: true });
   const onMouse = () => { if (turnTimer) waitTurn(); }; // (somebody is there, reading)
   document.addEventListener("mousemove", onMouse, { passive: true });
+  screen.addEventListener("focusin", (e) => { if (e.target.closest(".hero")) stopTurns(); }); // (a screen reader's own keys never come here)
   cleanups.push(() => {
     for (const t of STOPS) document.removeEventListener(t, stopTurns, { capture: true });
     document.removeEventListener("mousemove", onMouse);
@@ -515,13 +516,15 @@ export const renderHome = async (root) => {
   });
   // A press in the very moment it turned was meant for the title that stood there.
   screen.addEventListener("click", (e) => {
-    const ui = e.isTrusted && Date.now() - turnedAt < 450 && e.target.closest(".hero-do [data-ui]")?.dataset.ui;
-    if (!ui) return;
+    const button = e.isTrusted && Date.now() - turnedAt < 450 && e.target.closest(".hero-do [data-ui]");
+    if (!button) return;
+    // (the white one is "Resume" on one title and "Have a look" on another)
+    const same = button.matches(".btn-primary") ? ".hero-do .btn-primary" : `[data-ui="${button.dataset.ui}"]`;
     e.preventDefault();
     e.stopImmediatePropagation();
     turnedAt = 0;
     turnTo(turnedFrom);
-    top.node.querySelector(`[data-ui="${ui}"]`)?.click();
+    top.node.querySelector(same)?.click();
   }, { capture: true });
   waitTurn();
 

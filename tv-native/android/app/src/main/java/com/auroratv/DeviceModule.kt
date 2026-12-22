@@ -1,5 +1,6 @@
 package com.auroratv
 
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.ActivityManager
 import android.content.ComponentCallbacks2
 import android.content.Context
@@ -11,6 +12,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.Window
+import android.view.accessibility.AccessibilityManager
 import androidx.metrics.performance.FrameData
 import androidx.metrics.performance.FrameDataApi31
 import androidx.metrics.performance.JankStats
@@ -135,6 +137,12 @@ class DeviceModule(private val ctx: ReactApplicationContext) :
   }
 
   // ---- memory -------------------------------------------------------------
+
+  @ReactMethod
+  fun readsAloud(promise: Promise) {
+    val am = ctx.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
+    promise.resolve(am != null && A11yServices.enabledList(am, AccessibilityServiceInfo.FEEDBACK_SPOKEN).isNotEmpty())
+  }
 
   @ReactMethod
   fun clearMemoryCaches() {

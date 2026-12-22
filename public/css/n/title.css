@@ -1,5 +1,5 @@
 /* A title's page (js/screens/title.js, js/title/*) and the sheets it opens */
-.title-page .hero-say { max-width: 640px; } .title-page .hero-story { max-width: 580px; }
+.title-page .hero-say { max-width: 640px; } .title-page .hero-story { max-width: clamp(400px, 37vw, 580px); }
 .title-page .hero-do { gap: 10px 16px; min-height: 62px; } .title-page .hero-do .btn { min-width: 152px; } .of-show .hero-do :is(.btn-primary, .btn-bone) { min-width: 212px; }
 .title-page .tool.mine { color: #fff; } .tool:disabled { opacity: .38; cursor: default; }
 .title-story { display: none; }

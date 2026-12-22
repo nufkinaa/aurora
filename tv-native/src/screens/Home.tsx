@@ -38,7 +38,7 @@ import {overHome} from '../remote/open';
 import {restWindow} from '../rowWindow';
 import {homeUsable} from '../telemetry';
 import theme, {useTvMetrics} from '../theme';
-import {nextOf, picksOf, useTurns} from '../turns';
+import {nextOf, picksOf, stays, useTurns} from '../turns';
 import {track} from '../usage';
 import {useHome} from '../useHome';
 import {useParties} from '../useParties';
@@ -154,23 +154,25 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
   const own = useCallback((): HeroItem | null => (firstItems && (firstItems.find(i => itemKey(i) === leadKey.current) || firstItems.find(i => !i.cta))) || null, [firstItems]);
   // While nobody touches the remote it goes on to a few titles picked for them, and back (turns.ts).
   const onButtons = useRef(false); // focus is on one of the first screen's
+  const mayTurn = useRef(false); // and on one that every title has
   const picks = useMemo(() => picksOf(data), [data]);
-  const turnedTo = useRef<string | null>(null); // the pick on show, by its key
+  const turnedTo = useRef<HeroItem | null>(null); // the pick on show
   useLayoutEffect(() => {
-    const pick = picks.find(i => itemKey(i) === turnedTo.current);
-    if (!pick) turnedTo.current = null;
-    lead.set(pick || own());
-  }, [own, picks, lead]);
+    turnedTo.current = stays(turnedTo.current, data);
+    lead.set(turnedTo.current || own());
+  }, [own, data, lead]);
   const {stop, meant} = useTurns({
     live,
-    next: () => (onButtons.current && !railOpen() ? nextOf(picks, turnedTo.current, itemKey(own())) : undefined),
+    next: () => (mayTurn.current && !railOpen() ? nextOf(picks, turnedTo.current && itemKey(turnedTo.current), itemKey(own())) : undefined),
     now: lead.get,
     soon: i => artIdle('lead', () => [heroArt(i)]),
     go: i => {
-      turnedTo.current = i && itemKey(i);
+      turnedTo.current = i;
       lead.set(i || own());
     },
   });
+
+  const picked = useCallback((i: HeroItem) => i === turnedTo.current || picks.includes(i), [picks]);
 
   // ---- the column ----------------------------------------------------------------------------------------------
   const link = useRef(`home-${++columnLinks}`).current;
@@ -275,8 +277,9 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
 
   // UP from the buttons opens the rail, as LEFT from the first one does.
   const onHero = useCallback(
-    (on: boolean) => {
+    (on: boolean, own?: boolean) => {
       onButtons.current = on;
+      mayTurn.current = on && !own;
       if (!on) return;
       focusRow.current = -1;
       slide(0);
@@ -371,7 +374,7 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
             if (focusRow.current >= 0) toRow(focusRow.current);
           }
         }}>
-        <HeroWords lead={lead} picks={picks} meant={meant} playRef={escape} onPlay={play} onPage={openPage} onMore={more} onFocus={onHero} parties={parties} onJoin={join} />
+        <HeroWords lead={lead} picked={picked} meant={meant} playRef={escape} onPlay={play} onPage={openPage} onMore={more} onFocus={onHero} parties={parties} onJoin={join} />
         {rows.slice(0, reach + 1).map(renderRow)}
         <View style={{height: safeBottom}} />
       </Column>

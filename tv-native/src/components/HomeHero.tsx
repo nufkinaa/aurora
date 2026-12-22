@@ -163,7 +163,7 @@ export function Acts({main, children}: {main: React.Ref<unknown>; children: (fir
 type Press = (item: HeroItem) => void;
 export const HeroWords = React.memo(function HeroWordsBlock({
   lead,
-  picks,
+  picked,
   meant,
   playRef,
   onPlay,
@@ -174,8 +174,8 @@ export const HeroWords = React.memo(function HeroWordsBlock({
   onJoin,
 }: {
   lead: Lead;
-  // the titles picked for this person: it says so when it shows one
-  picks: HeroItem[];
+  // is it one picked for this person: it says so
+  picked: (item: HeroItem) => boolean;
   // the title a press was for (turns.ts)
   meant: (item: HeroItem) => HeroItem;
   // the first button: where focus goes when it is lost
@@ -183,8 +183,8 @@ export const HeroWords = React.memo(function HeroWordsBlock({
   onPlay: Press;
   onPage: Press;
   onMore: Press;
-  // focus came to one of the buttons, or left it
-  onFocus: (on: boolean) => void;
+  // focus came to one of the buttons, or left it (`own`: a button not every title has)
+  onFocus: (on: boolean, own?: boolean) => void;
   parties: PartySummary[];
   onJoin: (p: PartySummary) => void;
 }) {
@@ -207,7 +207,7 @@ export const HeroWords = React.memo(function HeroWordsBlock({
         <Name name={w.name} imdb={w.imdb} />
         {w.score || w.small ? (
           <Text style={styles.small} numberOfLines={1}>
-            {picks.includes(item) ? 'Picked for you \u00b7 ' : null}
+            {picked(item) ? 'Picked for you \u00b7 ' : null}
             {w.score ? <Text style={styles.star}>{'\u2605 '}</Text> : null}
             {[w.score, w.small].filter(Boolean).join(' \u00b7 ')}
           </Text>
@@ -223,7 +223,7 @@ export const HeroWords = React.memo(function HeroWordsBlock({
         {first => (
           <>
             <Btn uiId="home.hero.play" primary ref={first} icon={w.act === 'Have a look' ? undefined : 'play'} label={w.act} hasTVPreferredFocus edgeLeft onFocusChange={onFocus} onPress={() => onPlay(meant(item))} />
-            {w.page ? <Btn uiId="home.hero.details" label={w.page} onFocusChange={onFocus} onPress={() => onPage(meant(item))} /> : null}
+            {w.page ? <Btn uiId="home.hero.details" label={w.page} onFocusChange={on => onFocus(on, true)} onPress={() => onPage(meant(item))} /> : null}
             <Btn uiId="home.hero.more" label="" icon="more" onFocusChange={onFocus} onPress={() => onMore(meant(item))} />
             {parties.slice(0, 2).map(p => (
               <Btn uiId="home.hero.party" key={p.code} label={`${p.mine ? 'Join' : `Join ${p.host}`}: ${p.title.length > 22 ? `${p.title.slice(0, 21)}\u2026` : p.title}`} onFocusChange={onFocus} onPress={() => onJoin(p)} />

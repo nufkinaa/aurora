@@ -53,6 +53,7 @@ type FrameStats = {frames: number; p50: number; p90: number; jank: number};
 type DeviceNative = Partial<DeviceInfo> & {
   getConstants?: () => DeviceInfo;
   glRenderer: () => Promise<string>;
+  readsAloud: () => Promise<boolean>;
   clearMemoryCaches: () => void;
   dropWindowBackground: () => void;
   restoreWindowBackground: () => void;
@@ -121,6 +122,15 @@ export function measureOnce() {
 }
 
 // ---- the decoded-picture caches ---------------------------------------------
+
+/** Is the screen read out? (React Native's own question is whether a finger explores it, which on a TV none does.) */
+export const readsAloud = async (): Promise<boolean> => {
+  try {
+    return !!(await native?.readsAloud());
+  } catch {
+    return false;
+  }
+};
 
 /** Empty Fresco's memory caches (pictures a view is drawing are kept). */
 export const clearImageMemory = () => {

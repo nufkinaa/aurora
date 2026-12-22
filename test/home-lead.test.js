@@ -37,6 +37,12 @@ test("nobody touches it: the picks one after another and back, and nothing you a
   assert.deepEqual(seen, ["p", "q", "a", "p"]);
   // begun meanwhile, or no longer offered: the page's own title again
   assert.equal(openOn(home(["p", "a"], ["q"]), { turned: shown.turned, full: true }).lead.id, "p");
+  // a new answer drew its picks anew, without the one on show: it stays, under the finger of who reads it
+  const p = openOn(whole(shown), { turned: "p", on: film("p"), full: true });
+  const anew = openOn(home(["a"], ["q", "r"]), { turned: p.turned, on: p.pick, full: true });
+  assert.deepEqual([anew.lead, anew.pick.id, anew.turned], [null, "p", "p"]);
+  assert.equal(nextOf(anew), null); // (and from there it goes on as ever)
+  assert.equal(openOn(home(["p"], ["q"]), { turned: "p", on: p.pick, full: true }).lead.id, "p"); // (begun meanwhile)
   // the page opened on the first pick: the others follow; a single one stays
   assert.equal(nextOf(openOn(home([], ["p", "q"]))).id, "q");
   assert.equal(nextOf(openOn(home([], ["p"]))), undefined);

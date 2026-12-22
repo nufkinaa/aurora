@@ -6,12 +6,14 @@ import {itemKey} from '../../src/homeMerge';
 let mockOpen = false;
 jest.mock('../../src/overlay', () => ({overlayOpen: () => mockOpen}));
 jest.mock('react-native', () => ({
-  AccessibilityInfo: {isReduceMotionEnabled: async () => mockCalm, isScreenReaderEnabled: async () => false},
+  AccessibilityInfo: {isReduceMotionEnabled: async () => mockCalm},
   AppState: {currentState: 'active'},
 }));
+jest.mock('../../src/perfTier', () => ({readsAloud: async () => mockRead}));
+let mockRead = false;
 let mockCalm = false;
 
-import {nextOf, picksOf, TURN_MS, useTurns} from '../../src/turns';
+import {nextOf, picksOf, stays, TURN_MS, useTurns} from '../../src/turns';
 
 const film = (id: string, more: object = {}) => ({id, title: id, type: 'movie', source: 'downloaded', ...more}) as any;
 const home = (watching: object[], picks: object[]) => ({hero: picks, rows: [{id: 'continue', title: '', items: watching}, {id: 'new', title: '', items: [film('n')]}]}) as any;
@@ -33,6 +35,16 @@ test('the round: your own title, the picks, and back', () => {
   expect(nextOf(picks, null, key('a'))?.id).toBe('b');
   expect(nextOf([picks[0]], null, key('a'))).toBeUndefined();
   expect(nextOf([], null, key('mine'))).toBeUndefined();
+});
+
+test('a new answer without the pick on show: it stays, unless it was begun meanwhile', () => {
+  const p = film('p', {imdbId: 'tt9'});
+  expect(stays(null, home([], [p]))).toBeNull();
+  expect(stays(p, null)).toBeNull();
+  expect(stays(p, home([film('a')], ['q', 'r'].map(i => film(i))))).toBe(p);
+  const newer = film('p', {imdbId: 'tt9', year: 2020});
+  expect(stays(p, home([film('a')], [newer]))).toBe(newer);
+  expect(stays(p, home([film('e1', {type: 'episode', showId: 'p'})], []))).toBeNull();
 });
 
 describe('the waiting', () => {
@@ -65,7 +77,7 @@ describe('the waiting', () => {
     jest.useFakeTimers();
     shown = null;
     went = [];
-    mockOpen = mockCalm = false;
+    mockOpen = mockCalm = mockRead = false;
   });
   afterEach(() => jest.useRealTimers());
 

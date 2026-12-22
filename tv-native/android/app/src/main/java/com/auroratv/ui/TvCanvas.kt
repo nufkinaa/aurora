@@ -27,7 +27,10 @@ internal object TvCanvas {
       val m = base.resources.displayMetrics
       dpi = (max(m.widthPixels, m.heightPixels) * 160f / WIDTH).roundToInt()
     }
-    return base.createConfigurationContext(Configuration().apply { densityDpi = dpi })
+    return base.createConfigurationContext(Configuration().apply {
+      fontScale = 0f // (as the TV has it; Android 7 would set it to 1)
+      densityDpi = dpi
+    })
   }
 
   /**

@@ -50,9 +50,10 @@ const linkFor = (action: 'play' | 'detail', item: HeroItem) =>
 
 const isEpisode = (i: HeroItem) => !!i.showId && i.type !== 'show';
 
-// A resume entry's picture is the app's own Continue Watching card's. An episode
-// from /api/home often carries none of its own at all: its show's then.
-const resumeArt = (i: HeroItem): string | null => lyingPictures(i)[0] || (i.showId ? `/img/${i.showId}` : null);
+// A resume entry's picture is the app's own Continue Watching card's, but what the title itself has comes
+// first: the launcher has no second choice when the catalogue knows no picture. An episode from /api/home
+// often carries none of its own at all: its show's then.
+const resumeArt = (i: HeroItem): string | null => i.backdrop || lyingPictures(i)[0] || (i.showId ? `/img/${i.showId}` : null);
 
 let lastNext = '';
 let lastChannel = '';

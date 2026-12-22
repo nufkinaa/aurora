@@ -95,10 +95,45 @@ const aim = (img) => {
   } catch {}
 };
 
+// In a wide window the picture stands at the right, and its light goes on behind
+// the words (elia, 2026-12-22): the colours of its left side, mirrored so that
+// they meet where it ends. Four by eight of them, so that no shape is left; the
+// stylesheet stretches and blurs them (.hero-flow), and the stars lie over it.
+const flowOf = (img, shade) => {
+  const W = 64, H = 32, w = 4, h = 8;
+  const c = el("canvas", { class: "hero-flow", width: w, height: h, "aria-hidden": "true" });
+  try {
+    const small = Object.assign(document.createElement("canvas"), { width: W, height: H }).getContext("2d", { willReadFrequently: true });
+    small.imageSmoothingQuality = "high";
+    small.drawImage(img, 0, 0, img.naturalWidth * 0.6, img.naturalHeight, 0, 0, W, H);
+    const px = small.getImageData(0, 0, W, H).data;
+    const mean = (x0, x1, y0, y1) => {
+      const sum = [0, 0, 0], n = (x1 - x0) * (y1 - y0);
+      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) for (let k = 0; k < 3; k++) sum[k] += px[(y * W + x) * 4 + k] / n;
+      return sum;
+    };
+    const luma = ([r, g, b]) => 0.3 * r + 0.59 * g + 0.11 * b;
+    const g = c.getContext("2d"), out = g.createImageData(w, h);
+    let top = 0, low = 0;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const of = mean((w - 1 - x) * (W / w), (w - x) * (W / w), y * (H / h), (y + 1) * (H / h));
+      out.data.set([...of, 255], (y * w + x) * 4);
+      top = Math.max(top, luma(of));
+      if (y > 2 && x > 1) low = Math.max(low, luma(of)); // (what the words reach over)
+    }
+    g.putImageData(out, 0, 0);
+    // a picture with a dark edge gives all its light, a bright one only as much as words can stand on
+    c.style.setProperty("--flow", Math.max(0.3, Math.min(0.8, 80 / (luma(mean(0, 30, 0, H)) + 1), 175 / (top + 1))).toFixed(2));
+    shade.style.opacity = Math.max(0, Math.min(0.75, (low - 125) / 110)).toFixed(2);
+  } catch {} // (a picture that may not be read: the plain night)
+  return c;
+};
+
 // spec: { item, small, big, facts: [nodes], story, actions: [nodes], p, sun, dim }
 export const hero = (first, { tag = "h1", cls = "" } = {}) => {
   const stars = starsBeside();
-  const art = el("div", { class: "hero-art over-horizon" }, stars);
+  const shade = el("div", { class: "hero-shade" });
+  const art = el("div", { class: "hero-art over-horizon" }, stars, shade);
   const say = el("div", { class: "hero-say" });
   const node = el("section", { class: `hero ${cls}`.trim() }, art, say);
   let line = null;
@@ -111,7 +146,8 @@ export const hero = (first, { tag = "h1", cls = "" } = {}) => {
     const img = el("img", { class: "hero-img", alt: "", decoding: "async" });
     img.fetchPriority = "high";
     newest = img;
-    const alone = () => { for (const old of [...art.children]) if (old !== img && old !== stars) { old.classList.remove("in"); setTimeout(() => old.remove(), 700); } };
+    let flow = null;
+    const alone = () => { for (const old of [...art.children]) if (old !== img && old !== stars && old !== shade && old !== flow) { old.classList.remove("in"); setTimeout(() => old.remove(), 700); } };
     const next = () => {
       const src = tries.shift();
       if (!src) { if (img === newest) alone(); return img.remove(); } // (no picture is better than another title's)
@@ -122,10 +158,14 @@ export const hero = (first, { tag = "h1", cls = "" } = {}) => {
     img.addEventListener("load", () => {
       if (img !== newest) return img.remove();
       aim(img);
+      flow = flowOf(img, shade);
+      stars.before(flow);
+      void flow.offsetWidth; // (so that it comes up with the picture)
       img.classList.add("in");
+      flow.classList.add("in");
       alone();
     });
-    art.append(img);
+    shade.before(img);
     next();
     if (!swap) pictureWait(img);
   };
