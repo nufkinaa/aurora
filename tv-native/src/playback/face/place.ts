@@ -18,6 +18,7 @@ export const NAMES_AT = LINE_AT + REACH + 8;
 const BAR_TOP = NAMES_AT + 52; // the sub line and the name over it
 export const LOW = 40; // a button or a line of news with no bar under it
 export const HIGH = BAR_TOP + 14;
+export const NEWS_H = 60; // that button, and room above it
 // a card at the foot, with its buttons
 export const CARD_TOP = 176;
 

@@ -12,7 +12,7 @@ import EndScreen from './EndScreen';
 import EpisodesSheet from './EpisodesSheet';
 import GearSheet from './GearSheet';
 import {Busy, Flash, News, Reactions, SkipButton, WaitingFor} from './over';
-import {CARD_TOP, HIGH, LOW} from './place';
+import {CARD_TOP, HIGH, LOW, NEWS_H} from './place';
 import SoundSheet from './SoundSheet';
 import Stage from './Stage';
 
@@ -25,7 +25,11 @@ const cardOf = (p: Session) => {
 const beforeFilm = (p: Session) => !p.s.pictured || !!p.s.error || !!p.s.loadErr;
 
 /** How far the subtitles stand from the foot of the picture. */
-export const cueRoom = (p: Session) => (cardOf(p) ? CARD_TOP : p.s.controls && !p.s.panel ? HIGH : p.s.note || p.s.skip ? LOW + 60 : 48);
+export const cueRoom = (p: Session) => {
+  if (cardOf(p)) return CARD_TOP;
+  const over = p.s.note || p.s.skip ? NEWS_H : 0; // above a line of news too, wherever that stands
+  return p.s.controls && !p.s.panel ? HIGH + over : over ? LOW + over : 48;
+};
 /** What a panel takes of the picture's width, with the most of its soft edge: the subtitles stay beside
  *  it, no larger than fits there. (Where their size is chosen they show it as it is.) */
 export const cueBeside = (p: Session, size: number) => {
