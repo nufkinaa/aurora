@@ -4,7 +4,7 @@ import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import type {RootStackParamList} from '../navigation';
 
-export type PNav = NativeStackNavigationProp<RootStackParamList, 'Home'>;
+type PNav = NativeStackNavigationProp<RootStackParamList, 'Home'>;
 export const usePNav = () => useNavigation<PNav>();
 
 /** Push (or swap to) a phone-only screen (Remote, OfflinePlayer) — routes the TV's list does not name. */

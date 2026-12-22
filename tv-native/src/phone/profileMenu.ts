@@ -19,7 +19,7 @@ export const wireProfileMenu = (o: {switchProfile: () => void; name: () => strin
   kidsOf = o.kids || (() => false);
 };
 
-export type MenuItem = {label: string; uiId: string; onPress: () => void};
+type MenuItem = {label: string; uiId: string; onPress: () => void};
 
 /** The menu's lines, in the site's order and words (main.js profile menu); "Your TVs" is the
  *  phone's own, "Get the apps" is the website's /install page (in the browser). */

@@ -18,7 +18,7 @@ import {skyLayout} from '../../play/wrappedRules';
 export {Poster, CardBack} from './art';
 
 // ---------- a viewer type's own constellation ----------
-export function Glyph({type, size, color = '#ffffff', line = 'rgba(255,255,255,0.65)'}: {type: Pick<ViewerType, 'stars' | 'lines'>; size: number; color?: string; line?: string}) {
+function Glyph({type, size, color = '#ffffff', line = 'rgba(255,255,255,0.65)'}: {type: Pick<ViewerType, 'stars' | 'lines'>; size: number; color?: string; line?: string}) {
   const k = size / 100;
   return (
     <Svg width={size} height={size} viewBox="0 0 100 100">
@@ -79,7 +79,7 @@ export function TiltCard({children, w, h, still}: {children: React.ReactNode; w:
         onStartShouldSetPanResponder: () => true,
         onMoveShouldSetPanResponder: () => true,
         onPanResponderTerminationRequest: () => true,
-        onPanResponderMove: (e, g) => {
+        onPanResponderMove: (_e, g) => {
           const x = Math.max(-1, Math.min(1, g.dx / (w * 0.6)));
           const y = Math.max(-1, Math.min(1, g.dy / (h * 0.6)));
           ry.setValue(x);

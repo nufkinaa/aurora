@@ -14,7 +14,7 @@ export const SHOW = {
   card: (n: number, of: number) => `Card ${n} of ${of}`,
 } as const;
 
-export type GroupVerdictKey = 'yes' | 'no' | 'maybe';
+type GroupVerdictKey = 'yes' | 'no' | 'maybe';
 
 // The deck on the TV is driven like Taste's: the card holds the focus and the
 // answer is the direction it is thrown. RIGHT (or OK on the card) = Yes,

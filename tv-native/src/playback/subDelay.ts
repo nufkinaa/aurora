@@ -22,7 +22,7 @@ export const MAX_ENTRIES = 300;
  *  hundred times is a remote resting on the sofa, not a real track). */
 export const MAX_DELAY_SEC = 600;
 
-export type DelayMap = Record<string, number>;
+type DelayMap = Record<string, number>;
 
 export const delayKey = (itemId: string, trackUrl: string) => `${itemId}|${trackUrl}`;
 

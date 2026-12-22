@@ -20,7 +20,7 @@ import {offlinePrefs, saveOffline, useOffline} from './store';
 import {addWish, useWishes} from './wishes';
 import {wishFor} from './wishRules';
 
-export type ChooseShow = {
+type ChooseShow = {
   title: string;
   showId?: string | null;
   imdbId?: string | null;

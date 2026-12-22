@@ -82,7 +82,7 @@ export const hoursFelt = (sec: number) => {
 
 export const weekendShare = (w: WrappedStats) =>
   share(sum((w.byWeekday || []).filter((_, i) => i === 0 || i >= 5)), sum(w.byWeekday));
-export const lateShare = (w: WrappedStats) => share(sum((w.byHour || []).slice(0, 5)), sum(w.byHour));
+const lateShare = (w: WrappedStats) => share(sum((w.byHour || []).slice(0, 5)), sum(w.byHour));
 // the hour most of the watching starts in, or null without the data
 export const primeHour = (w: WrappedStats): number | null => {
   const b = w.byHour || [];

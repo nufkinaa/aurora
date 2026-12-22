@@ -3550,7 +3550,7 @@ export default function Player({
         // (every one, short ones too: the App health timing — a seek's wait is its own timing)
         if (!bySeek && !pausedRef.current) playFreeze(stallClockFor(stallClock.current, now));
         const ms = stallClockOff(stallClock.current, now);
-        if (ms) mark('stall-end', {lasted: ms, at: Math.round(curRef.current || 0), app: APP_ID, seek: bySeek || undefined});
+        if (ms) mark('stall-end', {lasted: ms, at: Math.round(curRef.current || 0), app: APP_ID, ...(bySeek ? {seek: true} : {})});
         return;
       }
       stallBySeek.current = seeking();
@@ -3558,7 +3558,7 @@ export default function Player({
       stallTimer.current = setTimeout(() => {
         if (!playTracked.current || pausedRef.current || probing.current) return;
         const bySeek = stallBySeek.current;
-        mark('stall', {at: Math.round(curRef.current || 0), transcode: usingTranscodeRef.current, app: APP_ID, seek: bySeek || undefined});
+        mark('stall', {at: Math.round(curRef.current || 0), transcode: usingTranscodeRef.current, app: APP_ID, ...(bySeek ? {seek: true} : {})});
         track('feat', {f: bySeek ? 'seek_slow_tv' : 'stall_tv'});
       }, STALL_MARK_MS);
     },

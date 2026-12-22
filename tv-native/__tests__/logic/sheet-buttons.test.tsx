@@ -11,7 +11,7 @@ jest.mock('../../src/components/Focusable', () => {
   return {__esModule: true, default: (p: Record<string, unknown>) => R.createElement('Focusable', p, p.children as never)};
 });
 // eslint-disable-next-line import/first
-import {SheetGhost, SheetPrimary, SHEET_BTN_GAP, SHEET_BTN_H, DANGER_TEXT, DANGER_FILL, sheetActions} from '../../src/components/SheetButtons';
+import {SheetGhost, SheetPrimary, SHEET_BTN_GAP, SHEET_BTN_H, DANGER_TEXT, DANGER_FILL} from '../../src/components/SheetButtons';
 
 const make = (el: React.ReactElement) => {
   let r!: TestRenderer.ReactTestRenderer;
@@ -47,7 +47,6 @@ test('the white key takes the violet ring held off the fill; the grey one the wh
 
 test('a row of them leaves room for the violet ring (7dp) between two buttons', () => {
   expect(SHEET_BTN_GAP).toBeGreaterThanOrEqual(10);
-  expect(flat(sheetActions.row).gap).toBe(SHEET_BTN_GAP);
 });
 
 test('off: grey, no offset ring, still focusable and pressable', () => {

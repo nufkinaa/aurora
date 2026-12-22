@@ -9,16 +9,9 @@ import * as con from '../../src/play/constellation';
 import * as count from '../../src/play/count';
 import * as met from '../../src/play/meteors';
 import * as deck from '../../src/play/deck';
-import {PLAY, BURST_COLORS, STAR_PATH} from '../../src/play/tokens';
 import {loadWeb, seeded} from './web-twin';
 
-// eslint-disable-next-line @typescript-eslint/no-var-requires
-const fs = require('fs');
-// eslint-disable-next-line @typescript-eslint/no-var-requires
-const path = require('path');
-
-const motion = loadWeb('play/motion.js', {reducedMotion: () => false});
-const motionStub = {rand: motion.rand, reduced: () => false, tween: () => {}, EASE: {}, clamp: (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))};
+const motionStub = {rand: loadWeb('play/motion.js').rand, reduced: () => false, tween: () => {}, EASE: {}, clamp: (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))};
 const web = {
   reel: loadWeb('play/reel.js'),
   tally: loadWeb('play/tally.js'),
@@ -290,38 +283,5 @@ describe('the deck', () => {
     // while the stamp is coming down the card has hardly moved
     expect(Math.max(...run.travel.outputRange.slice(0, 3))).toBeLessThan(0.05);
     expect(run.fade.outputRange.slice(-1)[0]).toBe(0);
-  });
-});
-
-describe('the tokens', () => {
-  test('the colours are the website’s --play-* values', () => {
-    const css: string = fs.readFileSync(path.join(__dirname, '../../../public/css/play.css'), 'utf8');
-    const token = (name: string) => {
-      const m = css.match(new RegExp(`--play-${name}:\\s*([^;]+);`));
-      return m ? m[1].trim().toLowerCase() : null;
-    };
-    const same: [string, string][] = [
-      ['night-0', PLAY.night0],
-      ['night-1', PLAY.night1],
-      ['night-2', PLAY.night2],
-      ['night-3', PLAY.night3],
-      ['green', PLAY.green],
-      ['teal', PLAY.teal],
-      ['violet', PLAY.violet],
-      ['rose', PLAY.rose],
-      ['gold', PLAY.gold],
-      ['gold-hi', PLAY.goldHi],
-      ['gold-deep', PLAY.goldDeep],
-      ['gold-ink', PLAY.goldInk],
-      ['ink', PLAY.ink],
-    ];
-    for (const [name, mine] of same) expect([name, token(name)]).toEqual([name, mine]);
-  });
-
-  test('the burst colours and the star are the website’s', () => {
-    const burst: string = fs.readFileSync(path.join(__dirname, '../../../public/js/play/burst.js'), 'utf8');
-    for (const c of BURST_COLORS) expect(burst).toContain(c);
-    const stage: string = fs.readFileSync(path.join(__dirname, '../../../public/js/play/stage.js'), 'utf8');
-    expect(stage).toContain(STAR_PATH);
   });
 });

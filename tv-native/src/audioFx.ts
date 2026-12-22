@@ -14,9 +14,8 @@
 //   - an app build without the native side (the browser sandbox).
 import {DeviceEventEmitter, NativeModules} from 'react-native';
 
-export type AudioFxKey = 'nightMode' | 'dialogueBoost';
+type AudioFxKey = 'nightMode' | 'dialogueBoost';
 export const AUDIO_FX_KEYS: AudioFxKey[] = ['nightMode', 'dialogueBoost'];
-export const AUDIO_FX_DEFAULTS: Record<AudioFxKey, boolean> = {nightMode: false, dialogueBoost: false};
 export const AUDIO_FX_NAMES: Record<AudioFxKey, string> = {nightMode: 'Night mode', dialogueBoost: 'Dialogue boost'};
 export const AUDIO_FX_NOTES: Record<AudioFxKey, string> = {
   nightMode: 'Loud bursts come down, quiet voices come up.',
@@ -50,7 +49,6 @@ type Native = {
   status: () => Promise<AudioFxStatus>;
 };
 const native = (NativeModules as {AuroraAudioFx?: Native}).AuroraAudioFx;
-export const hasNativeFx = () => !!native;
 
 /** The person's two switches, for every player now and later. */
 export const setAudioFx = (o: Partial<Record<AudioFxKey, boolean>>) => {

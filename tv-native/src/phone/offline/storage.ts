@@ -55,23 +55,12 @@ export type Copy = {
   at: number;
 };
 
-/** What the copies on this phone take, or will once they are down. A failed one takes nothing. */
-export const usedBytes = (all: Copy[]) => all.filter(c => c.state !== 'failed').reduce((n, c) => n + (c.sizeBytes || 0), 0);
-
 /** The server's own rule for "finished" (src/profiles.js): past 95 %. */
 export const FINISHED_AT = 0.95;
 export const isWatched = (c: Pick<Copy, 'finishedAt' | 'position' | 'duration'>) => !!c.finishedAt || (c.duration > 0 && (c.position || 0) / c.duration > FINISHED_AT);
 
 /** "Remove watched": the profile's saved copies watched to the end (here, or as the server says). */
 export const watchedCopies = <C extends Copy>(all: C[], profileId: string): C[] => all.filter(c => c.profileId === profileId && c.state === 'done' && isWatched(c));
-
-/** When a copy was finished, from what the server says of the profile's progress (watched on
- *  the TV, the website or streamed here counts as much as the saved copy played here). */
-export function finishedFrom(p: {position?: number; duration?: number; finished?: boolean; updatedAt?: number} | null | undefined, now: number): number | null {
-  if (!p) return null;
-  const done = p.finished === true || (!!p.duration && p.duration > 0 && (p.position || 0) / p.duration > FINISHED_AT);
-  return done ? Math.min(p.updatedAt || now, now) : null;
-}
 
 /** "6.2 GB saved here · room for ≈ 18 GB more" (On this device, under its heading). */
 export const roomLine = (savedBytes: number, freeBytes: number, fmt: (b: number) => string) =>
@@ -101,7 +90,7 @@ export function smartCandidates<C extends Copy>(
 }
 
 /** What /api/next-episode answers, read: a library episode to save, or one on its way to wish for. */
-export type NextAnswer = {kind: 'library'; id: string} | {kind: 'stream'; imdbId: string; season: number; episode: number; title?: string | null} | null;
+type NextAnswer = {kind: 'library'; id: string} | {kind: 'stream'; imdbId: string; season: number; episode: number; title?: string | null} | null;
 export function readNext(r: unknown): NextAnswer {
   const n = (r as {next?: Record<string, unknown>} | null)?.next;
   if (!n || typeof n !== 'object') return null;
@@ -112,7 +101,7 @@ export function readNext(r: unknown): NextAnswer {
 }
 
 // ---- the place: "Saved for offline" ----
-export type Group<C extends Copy> = {kind: 'film'; copy: C} | {kind: 'show'; showId: string; showTitle: string; episodes: C[]; bytes: number; watched: number; next: C | null};
+type Group<C extends Copy> = {kind: 'film'; copy: C} | {kind: 'show'; showId: string; showTitle: string; episodes: C[]; bytes: number; watched: number; next: C | null};
 /** Films as rows, a show as one group with its episodes in order and the next one not finished. */
 export function groupSaved<C extends Copy>(copies: C[]): Group<C>[] {
   const out: Group<C>[] = [];

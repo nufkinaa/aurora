@@ -10,11 +10,11 @@
 //
 // Each activity report takes what played since the last one (`take`); the
 // server holds every report to its own clock as well (src/lib/watchtime.js).
-export const MAX_STEP_SEC = 5;
+const MAX_STEP_SEC = 5;
 const SPEED_SLACK = 1.5;
 const POS_SLACK_SEC = 0.5;
 
-export type WatchClock = {
+type WatchClock = {
   tick(pos: number, o?: {playing?: boolean; rate?: number}): void;
   reset(): void;
   take(): number;
@@ -58,7 +58,7 @@ export const createWatchClock = (now: () => number = () => Date.now()): WatchClo
 };
 
 /** The player's state, as the server's sessions and the admin's "watching now" read it. */
-export type PlayState = 'playing' | 'paused' | 'buffering' | 'ended';
+type PlayState = 'playing' | 'paused' | 'buffering' | 'ended';
 export const playStateOf = (o: {paused: boolean; buffering: boolean; ended?: boolean; progressAgeMs: number; foreground: boolean}): PlayState => {
   if (o.ended) return 'ended';
   if (o.paused) return 'paused';

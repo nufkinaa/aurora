@@ -52,7 +52,7 @@ import {
   verifyFailure,
 } from './rules';
 
-export type Phase =
+type Phase =
   | 'hidden'
   | 'offer' // "Update ready" — Update / Later
   | 'permission' // Android must allow installing apps first
@@ -63,8 +63,8 @@ export type Phase =
   | 'notInstalled' // Cancel in Android's question: offered again, the file kept
   | 'failed'
   | 'updated'; // this run is the new version: what's new, once
-export type UpdateInfo = {version: string; notes?: string | null; sizeBytes?: number | null; sha256?: string | null; versionCode?: number | null};
-export type UpdateState = {phase: Phase; info: UpdateInfo | null; line: string; pct: number; error: string};
+type UpdateInfo = {version: string; notes?: string | null; sizeBytes?: number | null; sha256?: string | null; versionCode?: number | null};
+type UpdateState = {phase: Phase; info: UpdateInfo | null; line: string; pct: number; error: string};
 
 type Native = {
   getConstants?: () => {versionName: string; versionCode: number};
@@ -82,7 +82,6 @@ type Native = {
   install(path: string): Promise<'session' | 'viewer'>;
 };
 const N = (NativeModules as {AuroraPhoneUpdater?: Native}).AuroraPhoneUpdater;
-export const updaterAvailable = () => !!N;
 
 /** What is running: the installed package's own version (the truth), else the constant. */
 export const running = (): Running => {
@@ -104,7 +103,6 @@ const set = (p: Partial<UpdateState>) => {
   state = {...state, ...p};
   subs.forEach(f => f());
 };
-export const updateState = () => state;
 export const useUpdate = () =>
   useSyncExternalStore(
     f => {
@@ -126,7 +124,7 @@ const writeJson = (k: string, v: unknown) => AsyncStorage.setItem(k, JSON.string
 const drop = (k: string) => AsyncStorage.removeItem(k).catch(() => {});
 
 // ---------------------------------------------------------------- the check
-export type CheckResult = {kind: 'update'; info: UpdateInfo} | {kind: 'latest'} | {kind: 'none'} | {kind: 'refused'; why: 'downgrade' | 'badcode'} | {kind: 'error'; why: 'offline' | 'server'};
+type CheckResult = {kind: 'update'; info: UpdateInfo} | {kind: 'latest'} | {kind: 'none'} | {kind: 'refused'; why: 'downgrade' | 'badcode'} | {kind: 'error'; why: 'offline' | 'server'};
 
 /** Ask the server what is published, and decide (snoozes aside: `ignoreSnooze`). */
 export async function check(ignoreSnooze = false): Promise<CheckResult> {
@@ -416,13 +414,3 @@ export const allowInstalls = async () => {
 /** Done with "what's new": the sheet goes. */
 export const dismissUpdated = () => set({phase: 'hidden'});
 
-// (tests) the state machine, from the start
-export const __reset = () => {
-  stopFollowing();
-  state = {phase: 'hidden', info: null, line: '', pct: 0, error: ''};
-  dlId = null;
-  dlFile = null;
-  retried = false;
-  started = false;
-  lastCheckAt = 0;
-};

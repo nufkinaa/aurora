@@ -16,7 +16,7 @@
 // card: the site puts labels on the cards that have them (wide, episode, up-next)
 // and nothing at all on a poster, and Card now does the same.
 import React, {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
-import {View, Text, Image, StyleSheet, ActivityIndicator, Animated, AppState, PixelRatio} from 'react-native';
+import {View, Text, StyleSheet, ActivityIndicator, Animated, AppState, PixelRatio} from 'react-native';
 import {NativeStackScreenProps} from '@react-navigation/native-stack';
 import Btn from '../components/Btn';
 import {Star} from '../play/Star';
@@ -429,7 +429,7 @@ export default function Home({
   }, [data]);
 
   const openDetail = useCallback((item: HeroItem) => openItem(navigation, item), [navigation]);
-  // [household] a card of "Recommended by your household" opens its title; the
+  // [household] a card of "From people you know" opens its title; the
   // trailing tile opens the Show all page
   const openHousehold = useCallback(
     (item: HeroItem) => {
@@ -1659,7 +1659,6 @@ const styles = StyleSheet.create({
   // is baked against the window (tools/gen_ambient.py), so shrinking this would
   // compress the dissolve away from the stops it was baked at.
   artLayer: {position: 'absolute', top: 0, left: 0, right: 0},
-  artFade: {position: 'absolute', top: 0, left: 0, right: 0, bottom: 0},
   // ---- the column ---------------------------------------------------------
   column: {position: 'absolute', top: 0, left: 0, right: 0},
   // The artwork stays full-bleed under the rail; only the type moves right.

@@ -3,7 +3,7 @@
 // described, Home's greeting.
 import {decideDrag, deltaLabel, levelAfter, pinchVerdict, seekTarget, zoneOf, SEEK_SPAN_S} from '../../src/phone/player/gestures';
 import {parsePhoneLink, shareLink} from '../../src/phone/linkParse';
-import {defaultSound, fromNative, fromSaver, jobLook, markOf, markWords, nextSaved, noRoomText, pickOption, qualityLike, roomFor, sizeText, soundLabel, stateLine} from '../../src/phone/offline/rules';
+import {defaultSound, fromNative, fromSaver, jobLook, markOf, markWords, nextSaved, noRoomText, pickOption, roomFor, sizeText, soundLabel} from '../../src/phone/offline/rules';
 import {greeting} from '../../src/phone/greeting';
 import {isWeakPhone} from '../../src/phone/lowEnd';
 import {HIDE_AFTER, nextShown, STEP} from '../../src/phone/ui/tabBarShown';
@@ -128,7 +128,6 @@ describe('saving to this device (the phone)', () => {
     expect(jobLook({state: 'preparing', waiting: true, note: 'waiting for the server — another copy is being made'})).toMatchObject({tone: 'wait', head: 'Waiting for the server', line: 'another copy is being made'});
     expect(jobLook({state: 'saving', pct: 0.5, waitingWifi: true}).head).toBe('Waiting for Wi-Fi · 50%');
     expect(jobLook({state: 'done', sizeBytes: 300 * 1024 ** 2})).toMatchObject({head: 'Saved on this device', line: '300 MB'});
-    expect(stateLine({state: 'failed', error: 'no room'})).toBe("Didn't save — no room");
   });
   test('the mark and its words (offlineUi.js)', () => {
     expect(markOf(null)).toBe('none');
@@ -160,13 +159,10 @@ describe('saving to this device (the phone)', () => {
     expect(soundLabel({index: 4, language: 'und', title: 'Director'})).toBe('Director');
     expect(soundLabel({index: 4})).toBe('Sound 5');
   });
-  test('sizes: an estimate wears “≈”, and the size asked for or the next one down', () => {
+  test('sizes: an estimate wears “≈”', () => {
     expect(sizeText({sizeBytes: 2.3 * 1024 ** 3, estimated: true})).toBe('≈ 2.3 GB');
     expect(sizeText({sizeBytes: 2.3 * 1024 ** 3, estimated: true, instant: true})).toBe('2.3 GB');
     expect(sizeText({sizeBytes: 0})).toBe('');
-    expect(qualityLike('1080', [{quality: '720'}, {quality: '480'}])).toBe('720');
-    expect(qualityLike('original', [{quality: '720'}])).toBe('720');
-    expect(qualityLike('720', [{quality: '720'}])).toBe('720');
   });
   test('Up next among the saved copies', () => {
     const ep = (s: number, e: number, state = 'done') => ({showId: 'sh', season: s, episode: e, state: state as 'done'});

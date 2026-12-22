@@ -90,7 +90,7 @@ export const audioTitleExtra = (title: unknown, lang: string, tag?: unknown): st
   return t;
 };
 
-export type AudioLike = {index: number; language?: string | null; title?: string | null; label?: string | null};
+type AudioLike = {index: number; language?: string | null; title?: string | null; label?: string | null};
 
 /** The fallback name of a dub (a server that sends no `label`): the language,
  *  the track's own title when it adds something ("English · Commentary"),
@@ -109,7 +109,7 @@ export const audioName = (t: AudioLike): string => {
 };
 
 // ------------------------------------------------------------- subtitle tracks
-export type SubLike = {
+type SubLike = {
   label: string;
   url: string;
   lang?: string;
@@ -188,7 +188,7 @@ export const rememberedPick = (prefs: PickPrefs, profileId: string | null | unde
   return langOf({lang: prefs.lastSubLang, label: prefs.lastSubLabel});
 };
 
-export type AutoPick = {
+type AutoPick = {
   /** the track to switch on, -1 for none */
   index: number;
   /** a language this title has no track in YET that would win if one
