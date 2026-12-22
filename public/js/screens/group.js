@@ -106,7 +106,7 @@ export const renderGroup = async (root, params = {}) => {
   const pid = state.profile.id;
   const asked = G.tidyCode(params.code || "");
   const anew = () => { sess.drop(ROOM); navigate("#/group"); };
-  const failed = (title, text) => page.replaceChildren(emptyState({ title, text, action: { label: "Start one here", onClick: anew } }));
+  const failed = (title, text) => page.replaceChildren(emptyState({ title, text, action: { label: "Start one here", onclick: anew } }));
   let first = null;
   let options = null;
   try {
@@ -348,7 +348,7 @@ const room = ({ page, pid, options, first, anew }) => {
   };
   const ended = () => {
     sess.drop(ROOM);
-    return emptyState({ title: "This room is closed", text: (s.ended && s.ended.reason) || "", action: { label: "Start a new one", onClick: anew } });
+    return emptyState({ title: "This room is closed", text: (s.ended && s.ended.reason) || "", action: { label: "Start a new one", onclick: anew } });
   };
 
   // ---------- drawing ----------

@@ -27,7 +27,7 @@ export const renderTaste = async (root) => {
 
   let deck, had;
   try { [deck, had] = await Promise.all([api.tasteDeck(pid, { n: MANY }), api.taste(pid)]); }
-  catch { return page.append(emptyState({ title: "Can't reach Aurora", text: "Check your connection.", action: { label: "Try again", onClick: () => { page.remove(); renderTaste(root); } } })); }
+  catch { return page.append(emptyState({ title: "Can't reach Aurora", text: "Check your connection.", action: { label: "Try again", onclick: () => { page.remove(); renderTaste(root); } } })); }
   if (!page.isConnected) return;
 
   // ---------- what was said: key -> { t, was } ----------

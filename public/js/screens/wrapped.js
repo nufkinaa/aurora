@@ -297,9 +297,9 @@ export const renderWrapped = async (root) => {
   const { profile } = state;
   let w;
   try { w = await api.wrapped(profile.id); }
-  catch { return screen.append(emptyState({ title: "Can't reach Aurora", text: "Check your connection.", action: { label: "Try again", onClick: () => { screen.remove(); renderWrapped(root); } } })); }
+  catch { return screen.append(emptyState({ title: "Can't reach Aurora", text: "Check your connection.", action: { label: "Try again", onclick: () => { screen.remove(); renderWrapped(root); } } })); }
   if (!screen.isConnected) return;
-  if (!w || w.empty) return screen.append(emptyState({ title: "Your sky is still dark", text: "Watch a few things, and your year shows up here.", action: { label: "Find something", onClick: () => navigate("#/") } }));
+  if (!w || w.empty) return screen.append(emptyState({ title: "Your sky is still dark", text: "Watch a few things, and your year shows up here.", action: { label: "Find something", onclick: () => navigate("#/") } }));
 
   const kids = isKids();
   let stop = null;
