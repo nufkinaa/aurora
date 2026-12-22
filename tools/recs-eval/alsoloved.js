@@ -8,6 +8,7 @@
 //   node tools/recs-eval/alsoloved.js <folder with ratings.csv and links.csv>
 //        [--index data/cache/recs-titles.json] [--people 2000] [--films 3,5,10,20,40]
 //        [--as history,stars] [--when any|next|old] [--set test|tune]
+//        [--from 2000]   test on people no earlier run has looked at
 //
 // --when   any   the shown films are any of theirs
 //          next  shown: the last ones before 12 Oct 2022; answer: the year after
@@ -25,7 +26,7 @@
 //   spread  how many different films all the lists together show
 //   row     ndcg of the Home row as shown (varied and balanced by rank.rerank)
 //   others  series and films newer than the ratings in the Home row, of 16
-// Low memory is 2 GB; the ratings are read once.
+// Needs 2 GB of memory; about a minute to read, then 50 ms a person and case.
 const fs = require("fs");
 const path = require("path");
 const build = require("../alsoloved/build");
@@ -98,8 +99,9 @@ const main = async () => {
     if (when.then ? rows.length - answers.length >= 10 && loved >= 3 : rows.length >= 40 && loved >= 15) all.push(u);
   }
   const TUNE = 400; // settings were chosen on these, never on the others
-  const held = shuffled(all, 42).slice(0, TUNE + Number(arg("people", 2000)));
-  const people = (arg("set", "test") === "tune" ? held.slice(0, TUNE) : held.slice(TUNE)).map(personOf);
+  const from = TUNE + Number(arg("from", 0));
+  const held = shuffled(all, 42).slice(0, from + Number(arg("people", 2000)));
+  const people = (arg("set", "test") === "tune" ? held.slice(0, TUNE) : held.slice(from)).map(personOf);
   const skip = new Uint8Array(data.users);
   for (const u of held) skip[u] = 1;
   const buf = build.make(data, imdbOf, { skip, before: when.until || Infinity });

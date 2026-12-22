@@ -74,7 +74,7 @@ const refresh = async (file = fileOf()) => {
 // ---------- the change of places ----------
 const MIN_LOVED = 3; // fewer liked films than this in the file: nothing to go by
 const W_LOVED = 2.5; // against 1 for the score rank.js gave
-const W_PUBLIC = 1.5;
+const W_PUBLIC = 0.5; // more of it shows everybody the same few films
 const BANDS = 8; // of fame: the top 1/64 of the films, then twice as many each time
 
 const scale = (a) => {

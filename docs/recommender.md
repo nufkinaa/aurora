@@ -4,9 +4,10 @@ How Aurora decides what to put in "Recommended for You", "Because you finished �
 "More like this" and the rows around them. One engine on the server
 (`src/media/recs/`); the website and the TV app both read its output.
 
-No training, no model file, no new dependency: titles are described by sparse
-feature vectors built from catalogue data, a person by a signed sum of the
-vectors of what they watched, and every score can be broken down and read.
+No training, no new dependency: titles are described by sparse feature vectors
+built from catalogue data, a person by a signed sum of the vectors of what they
+watched, and every score can be broken down and read. One optional file,
+[made by hand](#people-who-loved-this-also-loved), adds what other people loved.
 
 ## Layers
 
@@ -17,6 +18,7 @@ vectors of what they watched, and every score can be broken down and read.
 | `recs/features.js` | A title as eight unit vectors; similarity between two titles. |
 | `recs/person.js` | A profile's stored history as per-title evidence; the taste model. |
 | `recs/rank.js` | Scoring, the diversity + calibration re-rank, the rows. |
+| `recs/alsoloved.js` | "People who loved this also loved …", from an optional file. |
 | `recs/index.js` | Glue: caches, `/api/home` rows, the per-profile re-order of "More like this", the daily sync. `ALGO` lives here. |
 | `recs/tmdb.js` | The one door to TMDB: paced (~9 requests/s), retried once, counted. |
 | `vibe.js`, `similar.js` | "More like this" (the vibe ranker, v5) and its row cache. |
@@ -93,6 +95,20 @@ three "no"s at the far end of the order leave the row alone (>= 85%). With the
 full weight on every block a far-away "no" reshuffled up to 45% of a row.
 "Haven't seen" is stored (`tasteSkipped`) only so the picker does not ask
 again; it is not a signal.
+
+**The question at the end of a film or a season** ("Loved it / It was good /
+Not for me") is kept as 5, 4 or 1 stars, so it is a rating like any other and
+the rows hear it within a minute. One route, for every screen:
+
+```
+POST /api/profiles/:id/verdict   { itemId, ask: true }  -> { ask }
+     true = show the question now. Said once per title and person, whichever
+     screen asks first; never for a title with stars, never in children mode.
+POST /api/profiles/:id/verdict   { itemId, verdict: "loved" | "good" | "notforme" | null }
+     -> { itemId, stars, ratings }    null takes the answer back
+```
+
+`itemId` is whatever was playing (a film, an episode, a stream) or the title.
 
 Time works on two scales at once: weight × (0.65 · half-life 180 days + 0.35 ·
 half-life 14 days). Undated signals count 0.7.
