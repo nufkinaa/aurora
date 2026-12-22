@@ -115,9 +115,15 @@ const findPython = () => {
   }
 };
 
+// The server times this machine by itself after a start: how fast it encodes,
+// what its graphics card can do, how fast its drives are. Off (AURORA_MEASURE=0)
+// in the tests' servers, which it would only slow down and disturb.
+const MEASURE = process.env.AURORA_MEASURE !== "0";
+
 module.exports = {
   ROOT,
   HOME,
+  MEASURE,
   DATA_DIR,
   CACHE_DIR,
   PORT: userConfig.port || 4000,

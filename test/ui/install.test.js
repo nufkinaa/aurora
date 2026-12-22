@@ -23,11 +23,12 @@ const PEOPLE = ["Zelphine", "Quorrow"];
 const NOTE_KEPT = "The remote now remembers the last TV it controlled.";
 
 const ui = suite({
+  server: { ownCode: true }, // (builds and a release note are put into its public/ and CHANGELOG)
   setup: async (srv) => {
     // the published TV build, as the live server has it (the instance leaves the 45 MB file out)
-    fs.copyFileSync(APK, path.join(srv.root, "public", "aurora-tv.apk"));
+    fs.copyFileSync(APK, path.join(srv.code, "public", "aurora-tv.apk"));
     for (const name of PEOPLE) srv.profiles[name] = await srv.api.createProfile(name, { open: true });
-    const log = path.join(srv.root, "CHANGELOG.md");
+    const log = path.join(srv.code, "CHANGELOG.md");
     const text = fs.readFileSync(log, "utf8");
     const note = [
       "## 99.0.0 — 2099-01-01",
@@ -75,14 +76,14 @@ const settled = async (srv, ids = ["tv"]) => {
 const tiles = (page) => page.$$eval("#dl-grid > .dl", (els) => els.map((e) => ({ id: e.dataset.id, here: e.classList.contains("here") })));
 // an Android phone build on the instance (any APK: the version is read out of the file)
 const publishPhone = async (srv) => {
-  fs.copyFileSync(APK, path.join(srv.root, "public", "aurora-phone.apk"));
-  fs.writeFileSync(path.join(srv.root, "public", "phone-version.json"), JSON.stringify({ date: "2099-02-03" }));
+  fs.copyFileSync(APK, path.join(srv.code, "public", "aurora-phone.apk"));
+  fs.writeFileSync(path.join(srv.code, "public", "phone-version.json"), JSON.stringify({ date: "2099-02-03" }));
   await new Promise((r) => setTimeout(r, 2100)); // (the page is kept two seconds)
   await settled(srv, ["tv", "phone"]);
 };
 const unpublishPhone = async (srv) => {
-  fs.rmSync(path.join(srv.root, "public", "aurora-phone.apk"), { force: true });
-  fs.rmSync(path.join(srv.root, "public", "phone-version.json"), { force: true });
+  fs.rmSync(path.join(srv.code, "public", "aurora-phone.apk"), { force: true });
+  fs.rmSync(path.join(srv.code, "public", "phone-version.json"), { force: true });
   await new Promise((r) => setTimeout(r, 2100));
 };
 
@@ -192,8 +193,8 @@ for (const width of [360, 390, 430, 820]) {
 }
 
 ui.test("the phone slot lights up by itself once an Android phone build is published", async ({ page, srv }) => {
-  const apk = path.join(srv.root, "public", "aurora-phone.apk");
-  const json = path.join(srv.root, "public", "phone-version.json");
+  const apk = path.join(srv.code, "public", "aurora-phone.apk");
+  const json = path.join(srv.code, "public", "phone-version.json");
   fs.copyFileSync(APK, apk); // (any APK: the version is read out of the file)
   fs.writeFileSync(json, JSON.stringify({ date: "2099-02-03" }));
   try {
@@ -211,7 +212,7 @@ ui.test("the phone slot lights up by itself once an Android phone build is publi
 
 ui.test("Download: a tile for each release of the one list that can be had today, the rest on one quiet line", async ({ srv }) => {
   const html = await settled(srv);
-  const live = releases.list({ root: srv.root }).filter((r) => r.state === "available").map((r) => r.id);
+  const live = releases.list({ root: srv.code }).filter((r) => r.state === "available").map((r) => r.id);
   assert.deepEqual(live, ["tv", "ios", "web"], "no phone build on this instance yet");
   const shown = [...html.matchAll(/<li class="dl" data-id="([\w-]+)"/g)].map((m) => m[1]);
   assert.deepEqual(shown, live, "the tiles, in the list's order (the page moves the visitor's own first)");

@@ -298,7 +298,7 @@ app.use(require("./src/routes/proxy"));
 
 // Processed profile avatars (re-encoded 256px JPEGs — see routes/profiles.js).
 // Immutable long-cache is safe: re-uploads change the ?v the clients use.
-app.use("/avatars", express.static(path.join(__dirname, "data", "avatars"), {
+app.use("/avatars", express.static(path.join(config.DATA_DIR, "avatars"), {
   maxAge: "365d",
   immutable: true,
   fallthrough: false,

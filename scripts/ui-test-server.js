@@ -9,31 +9,26 @@
 //   node scripts/ui-test-server.js  // the same instance by hand, for poking at:
 //                                   // prints the address, CTRL-C tears it down
 //
-// WHY IT LOOKS LIKE THIS. src/config.js resolves everything from the folder
-// the code sits in: <root>/config.json, <root>/.env, <root>/data, and
-// server.js serves <root>/public and <root>/data/avatars. There is no env var
-// or flag for the port, the data dir or the config file. So instead of
-// touching the app, the app is given a different <root>:
+// The working tree's own server.js, src/ and public/, on a home of its own
+// (AURORA_HOME, src/config.js):
 //
 //   <tmp>/aurora-ui-XXXXXX/
-//     ui-instance.js                          server.js, copied under another name
-//     ui-preload.js                           test/ui/support/server-preload.js, copied
-//     package.json, CHANGELOG.md              copied from the repo
-//     src/, public/                           copied (a snapshot of the working tree
-//                                             as it is right now; the 45 MB TV APK is left out)
-//     node_modules                            a junction/symlink to the repo's
-//     config.json                             written here: a free port, the library
-//                                             below, a made-up admin password, every
-//                                             online feature that has a switch turned off
-//     data/                                   empty (plus whatever a test seeds)
-//     media/movies, media/shows               a tiny library made with ffmpeg
-//     tmp/                                    the instance's TEMP, so nothing it
-//                                             stages or sweeps is the real server's
+//     config.json                  a free port, the library below, a made-up admin
+//                                  password, every online feature switched off
+//     data/                        empty (plus whatever a test seeds)
+//     media/movies, media/shows    a tiny library made with ffmpeg
+//     tmp/                         the instance's TEMP, so nothing it stages or
+//                                  sweeps is the real server's
+//
+// With { ownCode: true } it runs on a copy of the code (srv.code, inside
+// test/ui/.cache so that it finds node_modules), for a test that puts files
+// into public/.
 //
 // Nothing of the owner's is read: not config.json, not .env, not data/. The
 // live server on port 4000 is never contacted. On top of that the process is
 // started with test/ui/support/server-preload.js, which refuses every
-// outbound connection and makes the instance die with its parent.
+// outbound connection and makes the instance die with its parent, and git
+// finds no repository (an instance never updates the tree it runs from).
 const fs = require("fs");
 const os = require("os");
 const net = require("net");
@@ -46,8 +41,7 @@ const REPO = path.join(__dirname, "..");
 const PRELOAD = path.join(REPO, "test", "ui", "support", "server-preload.js");
 const MEDIA_CACHE = path.join(REPO, "test", "ui", ".cache");
 const PREFIX = "aurora-ui-";
-const ENTRY = "ui-instance.js"; // server.js, under a name that is not the live server's
-const LINKS = ["node_modules"]; // links INTO the repo: removed by hand, never followed
+const ENTRY = "ui-instance.js"; // (the command line never says "server.js": see start())
 
 // ---------- the library ----------
 // Bump when a recipe below changes: the cache is keyed by it.
@@ -215,28 +209,16 @@ const pidAlive = (pid) => {
 
 const sleepSync = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
-// Remove an instance folder. The links into the repo go first, by rmdir /
-// unlink (neither can ever delete what a link points at), and the recursive
-// delete only runs once no link is left in the folder's top level.
+const codeDirOf = (root) => path.join(MEDIA_CACHE, `code-${path.basename(root)}`);
 const removeRoot = (root) => {
-  if (!root || !path.basename(root).startsWith(PREFIX) || !fs.existsSync(root)) return true;
-  for (const name of LINKS) {
-    const p = path.join(root, name);
-    let st = null;
-    try { st = fs.lstatSync(p); } catch { continue; }
-    if (!st.isSymbolicLink()) throw new Error(`${p} is not a link: refusing to delete it`);
-    try { fs.rmdirSync(p); } catch { fs.unlinkSync(p); }
-  }
-  for (const e of fs.readdirSync(root, { withFileTypes: true })) {
-    if (e.isSymbolicLink()) throw new Error(`unexpected link ${path.join(root, e.name)}: refusing to delete through it`);
-  }
+  if (!root || !path.basename(root).startsWith(PREFIX)) return true;
   // Windows lets go of a killed process's files a beat late.
   for (let i = 0; i < 40; i++) {
-    try { fs.rmSync(root, { recursive: true, force: true }); } catch {}
+    for (const dir of [codeDirOf(root), root]) try { fs.rmSync(dir, { recursive: true, force: true }); } catch {}
     if (!fs.existsSync(root)) return true;
     sleepSync(150);
   }
-  return !fs.existsSync(root);
+  return false;
 };
 
 // Folders left by a run that was killed before it could clean up.
@@ -305,6 +287,7 @@ const hookExit = () => {
 //                   mobile-perf harness answers the catalogue's lookups with a
 //                   made-up one this way (tools/mobile-perf); the tests pass none
 //   env             extra environment for the instance (read by such a preload)
+//   ownCode         run on a copy of the code (srv.code), so the test may write into it
 //   verbose         echo the server's output
 //   keeper          run the instance under its keeper (scripts/keeper.js), as
 //                   an installed server runs: true, or { set: { probeEveryMs: 500, … } }
@@ -330,29 +313,22 @@ const start = async (opts = {}) => {
   };
 
   try {
-    for (const f of ["package.json", "CHANGELOG.md"]) {
-      if (fs.existsSync(path.join(REPO, f))) fs.copyFileSync(path.join(REPO, f), path.join(root, f));
+    let code = REPO;
+    if (opts.ownCode) {
+      code = codeDirOf(root);
+      for (const f of ["server.js", "package.json", "CHANGELOG.md", "src", "public"]) {
+        fs.cpSync(path.join(REPO, f), path.join(code, f), { recursive: true, filter: (src) => !/\.apk$/i.test(src) });
+      }
     }
-    // server.js and the preload go in under other names, and the process is
-    // started from inside the folder with relative paths, so its command line
+    // Started from inside its folder with relative paths, so its command line
     // reads `node -r ./ui-preload.js ui-instance.js`: nothing in it says
     // "server.js" or "aurora". That is deliberate. Restarting the real server
     // by "stop every node whose command line mentions server.js" is a common
     // habit, and it took a private instance down mid-test twice (exit code
     // 0xFFFFFFFF, the mark of PowerShell's Stop-Process) before this.
-    fs.copyFileSync(path.join(REPO, "server.js"), path.join(root, ENTRY));
-    fs.copyFileSync(PRELOAD, path.join(root, "ui-preload.js"));
-    const extraPreloads = (opts.preload || []).map((file, i) => {
-      const name = `ui-preload-${i + 1}.js`;
-      fs.copyFileSync(file, path.join(root, name));
-      return name;
-    });
-    fs.cpSync(path.join(REPO, "src"), path.join(root, "src"), { recursive: true });
-    fs.cpSync(path.join(REPO, "public"), path.join(root, "public"), {
-      recursive: true,
-      filter: (src) => !/\.apk$/i.test(src),
-    });
-    fs.symlinkSync(path.join(REPO, "node_modules"), path.join(root, "node_modules"), "junction");
+    const loads = (name, file) => { fs.writeFileSync(path.join(root, name), `require(${JSON.stringify(file)});\n`); return `./${name}`; };
+    loads(ENTRY, path.join(code, "server.js"));
+    const preloads = [PRELOAD, ...(opts.preload || [])].map((file, i) => loads(`ui-preload${i ? `-${i}` : ""}.js`, file));
 
     const library = { movies: path.join(root, "media", "movies"), shows: path.join(root, "media", "shows") };
     fs.cpSync(path.join(media, "movies"), library.movies, { recursive: true });
@@ -397,12 +373,17 @@ const start = async (opts = {}) => {
       if (/^(TMDB_|OPENROUTER_|GOOGLE_|AURORA_|VAPID_|TELEGRAM_|NTFY_|pm_|PM2_)/i.test(k) || ["NODE_OPTIONS", "NODE_TEST_CONTEXT", "INVOCATION_ID"].includes(k)) delete env[k];
     }
     Object.assign(env, {
+      AURORA_HOME: root,
       AURORA_UI_PARENT_PID: String(process.pid),
+      ...(process.env.AURORA_TOOLS ? { AURORA_TOOLS: process.env.AURORA_TOOLS } : {}), // (npm test has looked them up)
+      UI_CODE: code, // (where the preloads of test/ui/support find the app's modules)
+      GIT_DIR: path.join(root, "no-git"),
+      AURORA_MEASURE: "0", // (no speed tests of this machine beside the test)
+      AURORA_QUICK_PACK: "1",
       TEMP: path.join(root, "tmp"), TMP: path.join(root, "tmp"), TMPDIR: path.join(root, "tmp"),
       ...(opts.env || {}),
     });
 
-    const preloads = ["./ui-preload.js", ...extraPreloads.map((n) => `./${n}`)];
     const keeperArgs = opts.keeper
       ? [path.join(REPO, "scripts", "keeper.js"), "--script", path.join(root, ENTRY), "--data", dataDir, "--no-alert",
           ...preloads.flatMap((f) => ["--node-arg", "-r", "--node-arg", f]),
@@ -447,7 +428,7 @@ const start = async (opts = {}) => {
     }
 
     return {
-      url, port, root, dataDir, library, adminPassword, media,
+      url, port, root, code, dataDir, library, adminPassword, media,
       extras: path.join(media, "extras"),
       log: () => log.slice(),
       pid: child.pid,

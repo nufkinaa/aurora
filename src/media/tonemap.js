@@ -344,7 +344,7 @@ const recalibrate = async () => {
 // machine busy scanning would measure itself slow.
 let warmed = false;
 const warmUp = () => {
-  if (warmed || !enabled() || !config.FFMPEG) return;
+  if (warmed || !enabled() || !config.FFMPEG || !config.MEASURE) return;
   warmed = true;
   setTimeout(() => { probeSupport(); }, 15000).unref?.();
   for (const ms of [90000, 300000]) setTimeout(() => { recalibrate().catch(() => {}); }, ms).unref?.();

@@ -505,11 +505,6 @@ const start = () => {
   const bootAt = deps.now();
   let fresh = false; // measured during this boot (as opposed to read from the kept file)
   const later = (ms, fn) => { const t = setTimeout(() => { Promise.resolve().then(fn).catch(() => {}); }, ms); t.unref?.(); };
-  // after the boot's own work; also notices a changed ffmpeg or CPU
-  later(25 * 1000, async () => { const cal = await calibrate(); fresh = !!cal && cal.at >= bootAt; });
-  // a boot that had viewers at once gets its measurement here; a measurement
-  // made today is timed once more, and the faster one kept
-  later(10 * 60 * 1000, async () => { if (!state.cal || !state.cal.at) return calibrate(); if (fresh) return refine(); });
   // what the rest of the machine is doing, looked at while we encode nothing
   if (!state.otherTimer) {
     state.otherTimer = setInterval(() => {
@@ -520,6 +515,12 @@ const start = () => {
     state.otherTimer.unref?.();
   }
   console.log(`[encode] ${explain().sentence}`);
+  if (!require("../config").MEASURE) return;
+  // after the boot's own work; also notices a changed ffmpeg or CPU
+  later(25 * 1000, async () => { const cal = await calibrate(); fresh = !!cal && cal.at >= bootAt; });
+  // a boot that had viewers at once gets its measurement here; a measurement
+  // made today is timed once more, and the faster one kept
+  later(10 * 60 * 1000, async () => { if (!state.cal || !state.cal.at) return calibrate(); if (fresh) return refine(); });
 };
 
 const _reset = () => {

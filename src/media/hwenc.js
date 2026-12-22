@@ -299,7 +299,7 @@ const probe = ({ force = false } = {}) => {
 
 let started = false;
 const start = (delayMs = 40 * 1000) => {
-  if (started) return;
+  if (started || !config.MEASURE) return;
   started = true;
   const t = setTimeout(() => { probe().catch(() => {}); }, delayMs);
   t.unref?.();

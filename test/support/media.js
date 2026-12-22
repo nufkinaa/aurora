@@ -36,6 +36,9 @@ const AC3 = ["-c:a", "ac3", "-b:a", "96k"];
 // 90 s, a keyframe every 3 s: 15 segments of 6 s
 const steady = () => film("steady.mkv", [...picture(90), ...tone(90), "-map", "0:v", "-map", "1:a", ...x264(72), ...AC3]);
 
+// a minute at 320x180 with AAC sound, a keyframe every 2 s
+const minute = () => film("minute.mkv", [...picture(60, "320x180", "24", "testsrc2"), ...tone(60), ...x264(48), "-c:a", "aac"]);
+
 // 44 s, keyframes at irregular times (some closer together than a segment,
 // some further apart), two sound tracks of different pitch, and a line of
 // subtitles every second (their cue points are in the index too)
@@ -67,4 +70,4 @@ const packets = (file) => {
 // A stopped ffmpeg keeps its files open until it has really exited.
 const remove = (dir) => fs.promises.rm(dir, { recursive: true, force: true, maxRetries: 40, retryDelay: 50 });
 
-module.exports = { skip, ff, film, picture, tone, x264, AC3, steady, irregular, KEYS, rangeOf, probe, packets, remove };
+module.exports = { skip, ff, film, picture, tone, x264, AC3, steady, minute, irregular, KEYS, rangeOf, probe, packets, remove };
