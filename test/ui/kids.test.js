@@ -22,10 +22,8 @@ const ui = suite({
     available = status.status === 200 && Array.isArray(status.body.ages);
     if (!available) return;
     srv.profiles.parent = await srv.api.createProfile("Parent");
-    srv.profiles.kid = await srv.api.createProfile("Kiddo", { open: true });
+    srv.profiles.kid = await srv.api.createProfile("Kiddo", { open: true, kids: { maxAge: 7 } });
     await srv.api.adminPost("/api/admin/kids-pin", { pin: PIN });
-    await srv.api.adminPost(`/api/admin/profiles/${srv.profiles.kid.id}/kids`, { kids: { maxAge: 7 } });
-    srv.profiles.kid.kids = { maxAge: 7 };
     // more kids profiles, for hopping between them: stricter (all ages),
     // the same limit, looser (12+), and a stricter one with its own password
     srv.profiles.tiny = await srv.api.createProfile("Tiny", { open: true, kids: { maxAge: 0 } });
@@ -152,7 +150,7 @@ const openLeave = async (page) => {
 };
 
 kidsTest("leaving Children mode asks for the passcode: a wrong one is refused, the right one turns it off for the account", { allow: [REFUSED, /Failed to load resource.*401/] }, async ({ page, goto, signIn, freshProfile }) => {
-  const kid = await freshProfile({ kids: { maxAge: 7 } }); // its passcode: the household PIN
+  const kid = await freshProfile({ kids: { maxAge: 7 } });
   await signIn(kid);
   await goto("#/movies");
   await gridIs(page, ["Test Film One"]);

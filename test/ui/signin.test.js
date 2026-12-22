@@ -352,13 +352,10 @@ ui.test("the tab that presses \"Sign out everywhere else\" stays signed in; the 
     const tv = await otherDevice(api, p);
     assert.ok((await api.get("/api/me", tv.headers)).user, "the other device is signed in");
 
-    await goto("#/preferences");
-    const more = page.locator(".pref-more-toggle");
-    if ((await more.getAttribute("aria-expanded")) !== "true") await more.click();
-    const button = page.locator('#app button:has-text("Sign out everywhere else")');
-    await button.scrollIntoViewIfNeeded();
-    await button.click();
-    await toastSays(page, "Signed out");
+    await goto("#/preferences/devices");
+    await page.click('[data-ui="settings.signout.all"]');
+    await page.click('.modal .btn:has-text("Sign out")');
+    await toastSays(page, "Only this device is signed in now");
     assert.equal((await api.get("/api/me", tv.headers)).user, null, "the other device's session is gone");
 
     // this tab: no sign-in screen, no reload, and its requests still go through

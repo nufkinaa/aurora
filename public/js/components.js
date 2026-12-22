@@ -113,7 +113,6 @@ export const card = (item, { wide = false, eager = false, onRemove = null, remov
     const intent = () => warmTitle(item);
     for (const t of ["pointerenter", "focus", "pointerdown"]) node.addEventListener(t, intent, { passive: true });
   }
-  if (state.cardMark) state.cardMark(node, item); // saved on this device (offlineUi.js)
   return node;
 };
 

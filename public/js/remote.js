@@ -9,7 +9,8 @@
 //               take the real keyboard path (focus.js)
 import { state } from "./state.js";
 import { send, onMessage } from "./ws.js";
-import { el, toast } from "./ui.js";
+import { el, icons, toast, confirmSheet } from "./ui.js";
+import { pickOne } from "./pickOne.js";
 import { navigate } from "./router.js";
 import { PLAY_ON, playOnResult, playOnTitle } from "./playOnWords.js"; // [play-on-tv] the same words as the phone app
 import { ls } from "./store.js";
@@ -289,7 +290,7 @@ const handle = async (d) => {
   const a = d.args || {};
   if (d.first) {
     const who = whoFrom(d.from);
-    if (!fromSeen.has(who)) { fromSeen.add(who); toast(`Controlled from ${who}`, "📱"); }
+    if (!fromSeen.has(who)) { fromSeen.add(who); toast(`Controlled from ${who}`); }
   }
   try {
     switch (d.cmd) {
@@ -368,34 +369,12 @@ export const initRemote = () => {
     if (document.visibilityState === "visible" && announced) announce();
     else report(true);
   });
-  onDevices(paintNav);
   refresh();
 };
 
-// ---------------------------------------------------------------- the look's pieces
-// The remote's own stylesheet, loaded the first time anything of it shows.
-let cssP = null;
-export const ensureRemoteCss = () => {
-  if (cssP) return cssP;
-  cssP = new Promise((resolve) => {
-    if (document.querySelector('link[data-remote-css]')) return resolve();
-    const v = (document.querySelector('link[href^="/css/aurora.css"]')?.getAttribute("href") || "").split("?v=")[1] || "";
-    const link = el("link", { rel: "stylesheet", href: `/css/remote.css${v ? `?v=${v}` : ""}`, "data-remote-css": "" });
-    link.addEventListener("load", () => resolve(), { once: true });
-    link.addEventListener("error", () => resolve(), { once: true });
-    document.head.append(link);
-  });
-  return cssP;
-};
-
-export const ICONS = {
-  tv: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 20h8M12 17v3"/></svg>',
-  computer: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2.5 19h19"/></svg>',
-  tablet: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M11 18h2"/></svg>',
-  remote: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="3"/><circle cx="12" cy="8" r="2"/><path d="M10 13h.01M14 13h.01M10 16.5h.01M14 16.5h.01"/></svg>',
-  cast: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9V7a2 2 0 012-2h14a2 2 0 012 2v10a2 2 0 01-2 2h-6"/><path d="M3 13a6 6 0 016 6M3 16.5A2.5 2.5 0 015.5 19M3 19h.01"/></svg>',
-};
-export const deviceIcon = (d) => ICONS[d && d.kind === "tv" ? "tv" : d && d.form === "tablet" ? "tablet" : "computer"];
+// ---------------------------------------------------------------- what the screens show
+export const ICONS = { cast: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9V7a2 2 0 012-2h14a2 2 0 012 2v10a2 2 0 01-2 2h-6"/><path d="M3 13a6 6 0 016 6M3 16.5A2.5 2.5 0 015.5 19M3 19h.01"/></svg>' };
+export const deviceIcon = (d) => (d && d.kind === "tv" ? icons.tv : d && d.form === "tablet" ? icons.phone : icons.computer);
 
 // A short line about what a device is doing ("Playing Arrival", "On Home").
 export const deviceLine = (d) => {
@@ -410,46 +389,18 @@ export const deviceLine = (d) => {
   return s.screen === "home" ? "On Home" : "Ready";
 };
 
-// Pick a device: a sheet, or straight through when there is one. -> the device or null.
-// `confirm`: Play on TV shows the sheet even with one device, as a confirmation; `what` is the
-// title it names.
+// Pick a device: a list, or straight through when there is one. -> the device or null.
+// `confirm`: Play on TV asks even with one device; `what` is the title it names.
 export const chooseDevice = async (title = PLAY_ON.pick, { always = false, confirm = false, what = "" } = {}) => {
   const list = getDevices();
   if (!list.length) return null;
-  if (list.length === 1 && !always && !confirm) return list[0];
-  if (list.length === 1 && confirm) title = PLAY_ON.confirm(list[0].name, what);
-  await ensureRemoteCss();
-  return new Promise((resolve) => {
-    let done = false;
-    const finish = (v) => {
-      if (done) return;
-      done = true;
-      document.removeEventListener("ui-back", onBack, true);
-      document.removeEventListener("keydown", onKey);
-      wrap.classList.remove("on");
-      setTimeout(() => wrap.remove(), 220);
-      resolve(v);
-    };
-    // (captured, and kept from the screen under it: Back closes the sheet only)
-    const onBack = (e) => { e.preventDefault(); e.stopImmediatePropagation(); finish(null); };
-    const onKey = (e) => { if (e.key === "Escape") finish(null); };
-    const sheet = el("div", { class: "rm-sheet", role: "dialog", "aria-modal": "true", "aria-label": title },
-      el("div", { class: "rm-sheet-grip", "aria-hidden": "true" }),
-      el("div", { class: "rm-sheet-title" }, title),
-      ...list.map((d) =>
-        el("button", { class: "rm-sheet-row focusable", "data-ui": "remote.device.pick", onclick: () => finish(d) },
-          el("span", { class: "rm-sheet-ico", html: deviceIcon(d) }),
-          el("span", { class: "rm-sheet-text" },
-            el("span", { class: "rm-sheet-name" }, d.name),
-            el("span", { class: "rm-sheet-sub" }, `${d.mine || d.wall ? "" : `${d.profile && d.profile.name ? d.profile.name : "Someone"} · `}${deviceLine(d)}`)))),
-      el("button", { class: "rm-sheet-row rm-sheet-cancel focusable", onclick: () => finish(null) }, "Cancel"),
-    );
-    const wrap = el("div", { class: "rm-sheet-wrap ui-overlay", onclick: (e) => e.target === wrap && finish(null) }, sheet);
-    document.body.append(wrap);
-    document.addEventListener("ui-back", onBack, true);
-    document.addEventListener("keydown", onKey);
-    requestAnimationFrame(() => wrap.classList.add("on"));
-    setTimeout(() => sheet.querySelector(".rm-sheet-row")?.focus({ preventScroll: true }), 40);
+  if (list.length === 1 && !always) {
+    if (!confirm) return list[0];
+    return (await confirmSheet({ title: PLAY_ON.confirm(list[0].name, what), ok: "Play" })) ? list[0] : null;
+  }
+  return pickOne({
+    title,
+    rows: list.map((d) => ({ value: d, label: d.name, icon: deviceIcon(d), sub: `${d.mine || d.wall ? "" : `${d.profile && d.profile.name ? d.profile.name : "Someone"} · `}${deviceLine(d)}`, ui: "remote.device.pick" })),
   });
 };
 
@@ -490,10 +441,10 @@ export const playOn = async (device, item, { position = null, restart = false, s
   const words = playOnResult(res, device.name, playOnTitle(item));
   if (res.ok) {
     const asks = res.status === "needs-pin" || res.status === "needs-password";
-    toast(words, asks ? "🔒" : "📺", null, { quiet: !asks });
+    toast(words, null, null, { quiet: !asks });
     if (open) navigate(`#/remote/${encodeURIComponent(device.deviceId)}`);
   } else {
-    toast(words, "⚠️");
+    toast(words);
   }
   return res;
 };
@@ -503,8 +454,8 @@ export const playOn = async (device, item, { position = null, restart = false, s
 // device's player opens with the TV's position, subtitles and audio.
 export const continueHere = async (device) => {
   const n = device && device.state ? device.state.now : null;
-  if (!n) { toast(PLAY_ON.nothingThere(device ? device.name : "the TV"), "📺"); return { ok: false }; }
-  if (String(n.id).startsWith("torrent|")) { toast(PLAY_ON.streamHere, "ℹ️"); return { ok: false }; }
+  if (!n) { toast(PLAY_ON.nothingThere(device ? device.name : "the TV")); return { ok: false }; }
+  if (String(n.id).startsWith("torrent|")) { toast(PLAY_ON.streamHere); return { ok: false }; }
   // where it is NOW: the last report, moved on by the time since
   const since = device.heardAt ? Math.max(0, (performance.now() - device.heardAt) / 1000) : 0;
   const position = Math.max(0, (n.position || 0) + (n.paused || n.buffering ? 0 : since));
@@ -512,85 +463,40 @@ export const continueHere = async (device) => {
   const audio = ((n.audios || []).find((t) => t.id === n.audio) || {}).lang || null;
   if (!n.paused) await command(device.deviceId, "pause");
   handoff = { id: n.id, position, subLang: sub, audioLang: audio, at: Date.now() };
-  toast(PLAY_ON.continued(device.name), "📱", null, { quiet: true });
+  toast(PLAY_ON.continued(device.name), null, null, { quiet: true });
   navigate(`#/play/${encodeURIComponent(n.id)}`);
   return { ok: true, position };
 };
 
-// The Play-on buttons on screen, repainted when the list changes. Held WEAKLY: a left title
-// page must not stay in memory for its button (test/ui/leaks.test.js).
-const buttons = new Set();
-const keepButton = (btn) => buttons.add(typeof WeakRef === "function" ? new WeakRef(btn) : { deref: () => btn, strong: true });
-const pruneButtons = () => {
-  for (const r of buttons) {
-    const btn = r.deref();
-    if (!btn || (r.strong && !btn.isConnected)) buttons.delete(r);
-  }
-};
+// A "Play on Living room" button: there only while a TV of yours is on. Its word is the
+// device's name when there is one, "Play on TV" when there are more. `bare`: the icon alone.
+// `getItem()` -> the library item to play (or null), `opts()` -> playOn options.
+const buttons = new Set(); // (held weakly: a page that was left must not stay in memory for its button)
 onDevices((list) => {
   for (const r of buttons) {
     const btn = r.deref();
-    if (!btn) { buttons.delete(r); continue; }
-    if (btn.isConnected || !r.strong) btn._rmPaint(list);
+    if (btn) btn._paint(list);
+    else buttons.delete(r);
   }
 });
-if (typeof window !== "undefined") window.addEventListener("hashchange", () => setTimeout(pruneButtons, 0));
-
-// A "Play on TV" button for a title page / an episode row / a sheet. Hidden
-// while no device is on; says the device's name when there is one.
-// `getItem()` -> the library item to play (or null), `opts()` -> playOn options.
-export const playOnButton = ({ getItem, opts = () => ({}), compact = false, bare = false, className = "", ui = "detail.playontv", labelOf = (t) => t } = {}) => { // data-ui
-  // two words for the label: the device's name, and the short one a phone's tile shows so it
-  // stays one line
-  const long = el("span", { class: "rm-long" }, PLAY_ON.button);
-  const label = el("span", { class: "rm-words" }, long, el("span", { class: "rm-short", "aria-hidden": "true" }, PLAY_ON.button));
+export const playOnButton = ({ getItem, opts = () => ({}), bare = false, className = bare ? "" : "btn", ui = "detail.playontv", labelOf = (t) => t } = {}) => { // data-ui
+  const label = bare ? null : el("span", {});
   const b = el("button", {
-    class: `${bare ? "" : "btn "}focusable rm-playon ${compact && !bare ? "rm-playon-compact" : ""} ${className}`.replace(/\s+/g, " ").trim(),
-    "data-ui": ui,
-    type: "button",
-    html: ICONS.cast,
+    type: "button", class: `focusable rm-playon ${className}`, "data-ui": ui,
     onclick: async (e) => {
       e.stopPropagation();
       const item = getItem && getItem();
-      if (!item) return;
-      const d = await chooseDevice(PLAY_ON.pick, { confirm: true, what: playOnTitle(item) });
+      const d = item && await chooseDevice(PLAY_ON.pick, { confirm: true, what: playOnTitle(item) });
       if (d) await playOn(d, item, opts() || {});
     },
-  });
-  if (!compact && !bare) b.append(label);
-  b._rmPaint = (list) => {
-    const n = list.length;
-    b.hidden = n === 0;
-    const text = n === 1 ? PLAY_ON.buttonFor(list[0].name) : PLAY_ON.button;
-    long.textContent = text;
+  }, el("span", { class: "line-icon", "aria-hidden": "true", html: ICONS.cast }), label);
+  b._paint = (list) => {
+    const text = list.length === 1 ? PLAY_ON.buttonFor(list[0].name) : PLAY_ON.button;
+    b.hidden = !list.length;
+    if (label) label.textContent = text;
     b.setAttribute("aria-label", labelOf(text));
-    b.title = labelOf(text);
   };
-  b._rmPaint(getDevices());
-  keepButton(b);
-  if (getDevices().length) ensureRemoteCss();
+  b._paint(getDevices());
+  buttons.add(new WeakRef(b));
   return b;
 };
-
-// The nav's Remote button: there while a device is on (glass and classic).
-const paintNav = (list) => {
-  const nav = document.getElementById("nav");
-  if (!nav) return;
-  let b = document.getElementById("nav-remote");
-  navOn = list.length > 0;
-  if (!list.length) { if (b) b.hidden = true; return; }
-  const css = ensureRemoteCss();
-  if (!b) {
-    // (made hidden: its round glass lives in remote.css, and a page opened
-    // straight on a title showed a bare icon in the bar until that arrived)
-    b = el("a", { id: "nav-remote", class: "nav-remote focusable", href: "#/remote", "data-nav": "", "data-ui": "nav.remote", "aria-label": "Your TVs", title: "Your TVs", html: ICONS.remote, hidden: true });
-    const anchor = document.getElementById("nav-dl") || nav.querySelector(".nav-gear");
-    if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(b, anchor);
-    else nav.append(b);
-  }
-  const playing = list.find((d) => d.state && d.state.now);
-  b.classList.toggle("live", !!playing);
-  const btn = b;
-  css.then(() => { if (navOn) btn.hidden = false; });
-};
-let navOn = false;

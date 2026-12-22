@@ -12,7 +12,9 @@ import { canOfferReplace, openReplaceSheet, COPY_PROBLEM } from "../replaceCopy.
 import { progressOf, isWatched, asEpisode, nameOf, lengthOf, airedOf } from "./data.js";
 import { jobOf, readyWords, shareOf } from "./get.js";
 import { markWatched } from "./watched.js";
-import { save, saveState, saveLater } from "./tools.js";
+import { downloadLine } from "../offlineButtons.js";
+import { wishFor, removeWish } from "../offlineWish.js";
+import { saveLater } from "./tools.js";
 import { openVersions, copiesOf } from "./versions.js";
 
 const seasonName = (n) => (n ? `Season ${n}` : "Specials");
@@ -38,15 +40,17 @@ export const episodeList = (ctx) => {
     const here = !!ep.local;
     const aired = airedOf(season()).filter((e) => e.episode <= ep.episode);
     const earlier = t.seasons.filter((s) => s.number > 0 && s.number < ep.season).flatMap(airedOf);
-    const s = here ? saveState(ep.local.id) : null;
     const mark = (eps, on, line) => markWatched(t, eps, on, ctx.changed, line);
+    const wish = !here && wishFor({ type: "show", imdbId: t.imdbId, season: ep.season, episode: ep.episode });
     const head = el("div", { class: "ep-head" }, el("b", { dir: "auto" }, nameIn(ep)), ep.overview ? el("p", { dir: "auto" }, ep.overview) : null);
     openMenu(anchor, [
       p && !seen && p.position > 10 && { icon: icons.replay, label: "Start from the beginning", do: () => ctx.play(ep, { restart: true }), ui: "detail.restart" }, // data-ui
       state.profile && { icon: icons.eye, label: seen ? "Mark as not watched" : "Mark as watched", do: () => mark([ep], !seen), ui: "detail.episode.watched" }, // data-ui
       state.profile && ep.season > 0 && ep.episode > 1 && { icon: icons.check, label: "Watched up to here", do: () => mark([...earlier, ...aired], true, `Watched up to S${ep.season} E${ep.episode}`), ui: "detail.season.watched" }, // data-ui
       "-",
-      offline.available() && (here || t.canGet) && { icon: icons.downloadDevice, label: s && s.on ? s.word : "Download", sub: "Onto this device", do: async () => { if (here) return save(asEpisode(t, ep), nameOf(t, ep)); if (await saveLater(t, ep)) ctx.get(ep, { quiet: true }); }, ui: "detail.episode.offline" }, // data-ui
+      here ? downloadLine(asEpisode(t, ep), anchor)
+        : wish ? wish.scope === "title" && { icon: icons.close, label: "Don't download it", sub: "It comes when it's ready", do: () => removeWish(wish.id), ui: "detail.episode.wish" } // data-ui
+        : offline.available() && t.canGet && { icon: icons.downloadDevice, label: "Download", sub: "To watch without internet", do: async () => { if (await saveLater(t, ep)) ctx.get(ep, { quiet: true }); }, ui: "detail.episode.offline" }, // data-ui
       here && ctx.onTv(asEpisode(t, ep), p && !seen ? p.position : 0),
       (t.canGet || copiesOf(t, ep).length > 1) && { icon: icons.versions, label: "Versions", note: ep.files.length > 1 ? String(ep.files.length) : null, do: () => openVersions(t, ep, { onChange: ctx.changed, onGet: ctx.got }), ui: "detail.episode.download" }, // data-ui
       here && canOfferReplace() && { icon: icons.warn, label: COPY_PROBLEM, do: () => openReplaceSheet({ libraryId: ep.local.id, title: nameOf(t, ep), onAll: () => openVersions(t, ep, { all: true, onChange: ctx.changed, onGet: ctx.got }) }), ui: "detail.episode.replace" }, // data-ui
@@ -59,7 +63,7 @@ export const episodeList = (ctx) => {
     const files = s.episodes.filter((ep) => ep.local && ep.local.downloadUrl).map((ep) => ep.local);
     openMenu(dots, [
       state.profile && aired.length && { icon: icons.eye, label: all ? "Mark the season as not watched" : "Mark the season as watched", do: () => markWatched(t, aired, !all, ctx.changed, `${seasonName(s.number)}: ${all ? "not watched" : "watched"}`), ui: "detail.watched" }, // data-ui
-      offline.available() && { icon: icons.downloadDevice, label: "Download episodes", sub: "Onto this device", do: () => ctx.chooseEpisodes(s), ui: "detail.offline.choose" }, // data-ui
+      offline.available() && { icon: icons.downloadDevice, label: "Download episodes", sub: "To watch without internet", do: () => ctx.chooseEpisodes(s), ui: "detail.offline.choose" }, // data-ui
       files.length > 0 && !matchMedia("(pointer: coarse)").matches && { icon: icons.computer, label: "Save the files to this computer", do: () => showDownloadPicker({ title: `${t.title}, ${seasonName(s.number)}`, keys: [t.lib.id, t.imdbId].filter(Boolean), files: files.map((f) => ({ videoUrl: f.downloadUrl, sizeBytes: f.sizeBytes, subtitles: f.subtitles || [] })) }), ui: "detail.download.device" }, // data-ui
     ], { label: seasonName(s.number), title: seasonName(s.number), keys: e.detail === 0 });
   };

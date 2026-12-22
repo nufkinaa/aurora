@@ -469,7 +469,7 @@ export const posterImg = (src, title, cls = "card-poster", fallbackCls = "card-f
   }
   let retried = false;
   img.onerror = () => {
-    if (!retried) {
+    if (!retried && navigator.onLine !== false) {
       retried = true;
       setTimeout(() => {
         if (img.isConnected)
@@ -839,6 +839,7 @@ export const toast = (message, icon = "ℹ️", action = null, { quiet = false }
   }
   setTimeout(() => node.classList.add("hide"), quiet ? 2200 : 5200);
   setTimeout(() => node.remove(), quiet ? 2800 : 5800);
+  return node;
 };
 
 // ---------- one dialog layout (ui-dialogs, 2026-12-11) ----------
@@ -1012,7 +1013,7 @@ export const confirmSheet = ({ title, text, ok = "OK", cancel = "Cancel", icon =
 export const promptSheet = ({ title, text, placeholder = "", value = "", type = "text", ok = "Save", cancel = "Cancel", icon = null }) =>
   new Promise((resolve) => {
     let answer = null;
-    const input = el("input", { class: "focusable sheet-input", type, placeholder, value, autocomplete: "off", spellcheck: "false", autocapitalize: "off", "aria-label": title });
+    const input = el("input", { class: "in focusable sheet-input", type, placeholder, value, autocomplete: "off", spellcheck: "false", autocapitalize: "off", "aria-label": title });
     const submit = () => { answer = input.value.trim() || null; d.close("ok"); };
     input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); submit(); } });
     const d = openDialog({

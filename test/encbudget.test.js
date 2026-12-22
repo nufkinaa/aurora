@@ -243,7 +243,8 @@ test("the measurement: taken once, kept on disk, taken again only when the CPU o
       // ffmpeg that cannot run the job: the limit stays what it was
       B.deps.run = async () => null;
       const speedNow = B.state.cal.speed;
-      await budget.calibrate({ force: true });
+      version = "ffmpeg version 9.0";
+      await budget.calibrate();
       assert.equal(B.state.cal.speed, speedNow);
     });
   } finally {

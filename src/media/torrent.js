@@ -1576,7 +1576,6 @@ module.exports = {
   pickVideoFile,
   scopeToFile,
   recoveringStream,
-  removeTorrent,
   listTorrents,
   torrentSubtitles,
   clearCache,

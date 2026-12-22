@@ -137,38 +137,26 @@ const HOME = () => ({
 
 // ---------- the profile field ----------
 
-test("cleanKids accepts exactly { maxAge: one of AGES } or an off value", () => {
-  assert.deepEqual(kids.AGES, [0, 7, 12, 16]);
-  for (const a of kids.AGES) assert.deepEqual(kids.cleanKids({ maxAge: a }), { maxAge: a });
-  assert.deepEqual(kids.cleanKids({ maxAge: 12, admin: true, pin: "1" }), { maxAge: 12 }, "extra keys are dropped");
-  assert.equal(kids.cleanKids(null), null);
-  assert.equal(kids.cleanKids(false), null);
-  assert.equal(kids.cleanKids({ maxAge: null }), null);
-  for (const bad of [undefined, true, 12, "12", [], [12], {}, { maxAge: "12" }, { maxAge: 13 }, { maxAge: 18 }, { maxAge: -1 }, { maxAge: 7.5 }, { maxAge: NaN }, { max: 12 }])
-    assert.equal(kids.cleanKids(bad), undefined, JSON.stringify(bad));
-});
-
-test("setKids stores only the clean shape, shows it in the public view, and can switch it off", () => {
+test("children mode takes only one of the ages, shows in the public view as `kids`, and can switch off", () => {
   seed("kid", "Noa");
   assert.equal(profiles.pub(store().profiles.find((p) => p.id === "kid")).kids, null);
   assert.equal(profiles.kidsOf("kid"), null);
 
-  const on = profiles.setKids("kid", { maxAge: 7, sneaky: "x" });
+  const on = profiles.setChildMode("kid", 7);
   assert.equal(on.ok, true);
   assert.deepEqual(on.profile.kids, { maxAge: 7 });
-  // (children mode, 2026-11-11: the switch is children mode on the account; `kids` is its public mirror)
   assert.equal(store().profiles.find((p) => p.id === "kid").childMode.maxAge, 7);
   assert.equal("kids" in store().profiles.find((p) => p.id === "kid"), false);
   assert.deepEqual(profiles.kidsOf("kid"), { maxAge: 7 });
   assert.deepEqual(profiles.publicList().find((p) => p.id === "kid").kids, { maxAge: 7 });
 
-  for (const bad of [{ maxAge: 13 }, { maxAge: "7" }, "yes", 7, {}, undefined]) {
-    assert.ok(profiles.setKids("kid", bad).error, JSON.stringify(bad));
+  for (const bad of [13, 18, -1, 7.5, NaN, "7", { maxAge: 7 }, true, false, undefined]) {
+    assert.ok(profiles.setChildMode("kid", bad).error, JSON.stringify(bad));
     assert.deepEqual(profiles.kidsOf("kid"), { maxAge: 7 }, "a refused value changes nothing");
   }
-  assert.equal(profiles.setKids("nobody", { maxAge: 7 }).error, "not found");
+  assert.equal(profiles.setChildMode("nobody", 7).error, "not found");
 
-  const off = profiles.setKids("kid", null);
+  const off = profiles.setChildMode("kid", null);
   assert.equal(off.profile.kids, null);
   assert.equal("kids" in store().profiles.find((p) => p.id === "kid"), false);
   assert.equal("childMode" in store().profiles.find((p) => p.id === "kid"), false);
@@ -855,7 +843,7 @@ test("a kids profile's unlock token names its profile even after it has died (se
   assert.equal(profiles.kidsTokenProfile("kid.nobody." + "0".repeat(48)), null);
   for (const junk of ["", null, undefined, "kid.kd1.", "kid..abc", "kd1", "kid.kd1.xyz"]) assert.equal(profiles.kidsTokenProfile(junk), null, String(junk));
   // kids mode switched off: the old token stops naming it
-  profiles.setKids("kd1", null);
+  profiles.setChildMode("kd1", null);
   assert.equal(profiles.kidsTokenProfile(tok), null);
   assert.equal(kidsFor(reqOf({ path: "/api/library", headers: { "x-profile-token": tok } })), null);
 });
@@ -1001,7 +989,7 @@ test("unlock of a password-free grown-up's profile: no PIN is a question, a wron
   assert.equal(await kidsPinGuard(guardReq({ body: { pin: "4826" }, ip: "10.9.0.4" }), "open2"), null, "another device is not locked out");
 
   // no kids profile left in the house: the rule is off again
-  profiles.setKids("kid2", null);
+  profiles.setChildMode("kid2", null);
   assert.equal(await kidsPinGuard(guardReq({ ip: "10.9.0.5" }), "open2"), null);
   profiles.clearKidsPin();
 });

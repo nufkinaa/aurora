@@ -9,32 +9,34 @@ const { suite, player } = require("./helpers");
 
 const ui = suite();
 
-const activity = (srv) => fetch(`${srv.url}/api/admin/activity`, { headers: { "X-Admin-Password": srv.adminPassword } }).then((r) => r.json());
-const sessionsOf = (srv, name) => fetch(`${srv.url}/api/admin/sessions?profile=${encodeURIComponent(name)}`, { headers: { "X-Admin-Password": srv.adminPassword } }).then((r) => r.json());
+const admin = (srv, what) => fetch(`${srv.url}/api/admin/${what}`, { headers: { "X-Admin-Password": srv.adminPassword } }).then((r) => r.json());
+const sessionsOf = (srv, name) => admin(srv, `sessions?profile=${encodeURIComponent(name)}`);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 ui.test("play, pause, hide, freeze, close: only the playing seconds count, and the admin follows live", { timeout: 180000 }, async ({ page, context, srv, signIn, freshProfile, lib }) => {
   const who = await freshProfile();
   await signIn(who);
-  // what the admin's Home shows as "Watching now", and every open screen
-  const until = async (what, ok, ms) => { const end = Date.now() + ms; for (;;) { const a = await activity(srv); if (ok(a)) return; assert.ok(Date.now() < end, `${what}: ${JSON.stringify({ now: a.now, screens: a.screens })}`); await sleep(300); } };
-  const mineNow = (state) => (a) => a.now.some((r) => r.profile === who.name && r.state === state);
-  const screenOf = (a) => a.screens.find((x) => x.profile === who.name);
+  const until = async (what, ok, ms) => { const end = Date.now() + ms; for (let said; !(said = await ok()).ok; await sleep(300)) assert.ok(Date.now() < end, `${what}: ${JSON.stringify(said.saw)}`); };
+  // what the admin's Home shows as "Watching now", this person's open screen, and the viewing's played seconds
+  const mineNow = async () => (await admin(srv, "home")).now.filter((r) => r.profile === who.name);
+  const inState = (state) => async () => { const saw = await mineNow(); return { ok: saw.some((r) => r.state === state), saw }; };
+  const screenOf = async () => (await admin(srv, "people")).clients.find((c) => c.profile === who.name);
+  const playedSec = async () => (await sessionsOf(srv, who.name)).find((s) => s.live).watchedSec;
 
   // 1. playing
   await player.open(page, srv, lib.film1.id);
   const startedAt = Date.now();
-  await until("playing", mineNow("playing"), 15000);
+  await until("playing", inState("playing"), 15000);
   await sleep(10000);
   const playedFor = (Date.now() - startedAt) / 1000;
 
   // 2. paused: the card says so, and the time stands still
   await page.evaluate(() => document.querySelector(".player video").pause());
-  await until("paused", mineNow("paused"), 15000);
-  const atPause = (await activity(srv)).now.find((r) => r.profile === who.name).sittingSec;
+  await until("paused", inState("paused"), 15000);
+  const atPause = await playedSec();
   assert.ok(atPause >= playedFor - 6 && atPause <= playedFor + 2, `about ${Math.round(playedFor)} s played, the server says ${atPause}`);
   await sleep(6000);
-  const afterPause = (await activity(srv)).now.find((r) => r.profile === who.name).sittingSec;
+  const afterPause = await playedSec();
   assert.ok(afterPause - atPause <= 1, `a pause counts nothing (${atPause} → ${afterPause})`);
 
   // 3. the tab hidden (as when another tab is chosen — headless Chrome keeps
@@ -47,8 +49,7 @@ ui.test("play, pause, hide, freeze, close: only the playing seconds count, and t
   }, v);
   await setVisible(false);
   await sleep(1500);
-  const clients = await fetch(`${srv.url}/api/admin/people`, { headers: { "X-Admin-Password": srv.adminPassword } }).then((r) => r.json());
-  const mine = clients.clients.find((c) => c.profile === who.name);
+  const mine = await screenOf();
   assert.equal(mine.visible, false, "the hidden tab said so");
   assert.equal(mine.hb, 60, "and it keeps a heartbeat");
   await setVisible(true);
@@ -65,8 +66,8 @@ ui.test("play, pause, hide, freeze, close: only the playing seconds count, and t
   await cdp.send("Debugger.pause");
   const frozenAt = Date.now();
   // the server stops counting: the viewing goes quiet, then is closed at its last report
-  await until("quiet", (a) => screenOf(a) && screenOf(a).presence === "quiet", 70000);
-  assert.ok(!(await activity(srv)).now.some((r) => r.profile === who.name), "not in Watching now while it is not answering");
+  await until("quiet", async () => { const saw = await screenOf(); return { ok: !!saw && saw.presence === "quiet", saw }; }, 70000);
+  assert.deepEqual(await mineNow(), [], "not in Watching now while it is not answering");
   // (45 s without a word closes it)
   let closed = null;
   while (Date.now() - frozenAt < 70000 && !(closed && !closed.live)) {
@@ -82,9 +83,9 @@ ui.test("play, pause, hide, freeze, close: only the playing seconds count, and t
   await cdp.send("Debugger.disable");
 
   // 5. the tab closes: the screen is gone from the admin, live
-  await until("back", (a) => !!screenOf(a), 20000);
+  await until("back", async () => ({ ok: !!(await screenOf()) }), 20000);
   await page.close();
-  await until("gone", (a) => !screenOf(a), 20000);
+  await until("gone", async () => { const saw = await screenOf(); return { ok: !saw, saw }; }, 20000);
   const all = await sessionsOf(srv, who.name);
   const sum = all.reduce((a, s) => a + (s.watchedSec || 0), 0);
   const wall = (Date.now() - startedAt) / 1000;

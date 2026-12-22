@@ -7,7 +7,7 @@
 // Safe to remove means all of:
 //   * somebody FINISHED it, and every profile that started it finished it
 //     ("started" = finished, or more than 60 s in — the rule the rest of the
-//     admin uses for part-way, media/freeup.js and media/copies.js);
+//     admin uses for part-way);
 //   * it is on nobody's My List (a show counts for its episodes);
 //   * it has been in the library at least `days` days (the file's date);
 //   * plus the EXTRA copies of a title held more than once (media/copies.js):

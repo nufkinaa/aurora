@@ -628,24 +628,5 @@ router.get("/api/torrents/status/:infoHash", async (req, res) => {
   }
 });
 
-// ---------- admin: streaming-client visibility + manual evict ----------
-const realtime = require("../realtime");
-const adminOnly = (req, res, next) => {
-  if (!realtime.isAdmin(req)) return res.status(403).json({ error: "Admin access required" });
-  next();
-};
-
-// What the streaming client is holding right now (find stray giants).
-router.get("/api/admin/torrents", adminOnly, (req, res) => {
-  res.json(torrent.listTorrents());
-});
-
-// Drop a stream torrent immediately (frees CPU/RAM/staging without waiting
-// for the 30-min idle eviction).
-router.post("/api/admin/torrents/:infoHash/remove", adminOnly, async (req, res) => {
-  const ok = await torrent.removeTorrent(req.params.infoHash);
-  res.json({ removed: ok });
-});
-
 module.exports = router;
 module.exports._internals = { offGate };

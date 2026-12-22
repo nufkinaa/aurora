@@ -693,72 +693,10 @@
 .pref-section .row-title { margin-bottom: 6px; }
 .pref-section .pref-note { margin-bottom: 12px; }
 .pref-section .page-pad { padding-left: 0; padding-right: 0; }
-/* the home-row editor ends 18px short of the card edge (its own padding +
-   the scrollbar lane); the settings rows' buttons stop on the same line —
-   on a page that has that editor. On the others the rows run to the card's
-   own padding, the same on both sides (they stopped 38px short on the right
-   and 20px on the left, 2026-12-10). */
-.pref-grid:has(.rows-editor) .pref-section .pref-list { padding-right: 18px; }
+
 /* the genre chips start where the card's words start: the page-wide filter
    bar's side padding indented them 64px inside the card */
 .pref-section .filter-bar { padding: 6px 0 2px; }
-
-/* Home-row editor: a quietly scrollable list that never eats the screen */
-.rows-editor {
-  max-height: 340px;
-  overflow-y: auto;
-  overflow-x: hidden; /* rows never scroll sideways — the toggle must never clip */
-  scrollbar-width: thin;
-  scrollbar-color: var(--surface-hover) transparent;
-  padding-right: 6px;
-  /* content fades at the bottom edge so "there's more" reads at a glance */
-  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 26px), transparent);
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 26px), transparent);
-}
-.rows-editor::-webkit-scrollbar { width: 8px; }
-.rows-editor::-webkit-scrollbar-thumb { background: var(--surface-hover); border-radius: 99px; }
-.rows-editor::-webkit-scrollbar-track { background: transparent; }
-.rows-editor .pref-item { padding: 8px 4px; }
-/* the Shown/Hidden toggle beside the arrows: a small pill, not bare text */
-.rows-editor .mini {
-  padding: 6px 10px;
-  border-radius: 999px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  color: var(--text-dim);
-  font-size: 0.8rem;
-  font-weight: 700;
-  white-space: nowrap;
-  transition: background var(--t-fast), color var(--t-fast), box-shadow var(--t-fast);
-}
-.rows-editor .mini:hover { background: var(--surface-hover); color: var(--text); }
-.rows-editor .mini:focus { box-shadow: var(--focus-ring); }
-.row-grip {
-  color: var(--text-faint);
-  letter-spacing: 2px;
-  margin-right: 10px;
-  font-size: 0.85rem;
-  user-select: none;
-}
-.row-move {
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  color: var(--text-dim);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  transition: background var(--t-fast), color var(--t-fast), transform var(--t-fast);
-}
-.row-move:hover:not(:disabled) { background: var(--surface-hover); color: var(--text); transform: translateY(-1px); }
-.row-move:disabled { opacity: 0.3; }
-.row-move:focus { box-shadow: var(--focus-ring); }
-.pref-item.row-moved {
-  animation: row-pop 500ms var(--ease);
-  border-radius: 10px;
-}
 @keyframes row-pop {
   0% { background: rgba(var(--accent-rgb), 0.22); }
   100% { background: transparent; }
@@ -3519,7 +3457,6 @@ body:has(.player) #nav {
      fixed 236px fits comfortably at this width anyway. */
   .pfm-go { width: 100%; padding: 15px 0; }
 }
-
 
 /* Account section in Preferences (prompt 10) */
 .account-devices { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }

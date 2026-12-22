@@ -8,7 +8,8 @@ import { openMenu } from "../menu.js";
 import { canList, inMyList, loadMyList, setInMyList } from "../mylist.js";
 import { canRecommend, openRecommend } from "../recommend.js";
 import * as offline from "../offline.js";
-import { pickSize, copyHere, whenIndexed, pctOf, ACTIVE } from "../offlineUi.js";
+import { pctOf, words } from "../offlineUi.js";
+import { lookOf, onDownloads, pressDownload } from "../offlineButtons.js";
 import { openChooser } from "../offlineChoose.js";
 import { askWish, wishFor, onWishes, removeWish } from "../offlineWish.js";
 import { asItem, starsOf, nameOf } from "./data.js";
@@ -45,26 +46,10 @@ export const openRate = (anchor, t, onChange, keys) => {
 };
 
 // ----- Download: onto this device -----
-// One file (a film, an episode). -> "Download", "38%", "Downloaded"
-export const saveState = (id) => {
-  const j = id && offline.jobFor(id);
-  if (j && j.state && j.state !== "failed") return { on: j.state, word: j.state === "saving" ? `${pctOf(j.pct)}%` : j.state === "paused" ? "Paused" : "Waiting" };
-  return id && copyHere(id) ? { on: "saved", word: "Downloaded" } : { on: null, word: "Download" };
-};
-export const save = async (item, name) => {
-  const s = saveState(item.id);
-  if (s.on === "saved") return toast(`${name} is on this device`, null, { label: "Remove", onClick: () => offline.removeSaved(item.id).then(() => toast("Removed from this device")).catch(() => {}) });
-  if (ACTIVE(s.on)) return toast(`Downloading ${name}`, null, { label: "Stop", onClick: () => offline.cancelJob(item.id) });
-  try {
-    await (offline.jobFor(item.id) ? offline.retryJob(item.id, (o) => pickSize(o, { title: name })) : offline.saveItem(item, () => {}, (o) => pickSize(o, { title: name })));
-  } catch (err) {
-    if (!err || err.name === "AbortError") return;
-    if (err.pause === "offline") return toast(`No connection. ${name} goes on when it is back.`);
-    toast(/not enough room/i.test(err.message || "") ? "There isn't enough room on this device" : `${name} could not be saved. Try again.`, null, { label: "Downloads", onClick: () => { location.hash = "#/saved"; } });
-  }
-};
+// (what a press does, and every state in words: offlineButtons.js; the tool has room for one short word)
+const shortly = ({ st, pct }) => (!st ? "Download" : st === "saved" ? "Downloaded" : st === "saving" ? `${pctOf(pct)}%` : st === "paused" ? "Paused" : st === "failed" ? "Try again" : "Waiting");
 // Not here yet: it comes onto this device by itself when it lands.
-export const saveLater = (t, ep) => askWish({ type: t.isShow ? "show" : "movie", imdbId: t.imdbId, title: ep ? ep.title || nameOf(t, ep) : t.title, ...(ep ? { season: ep.season, episode: ep.episode, showTitle: t.title } : {}), poster: t.poster || undefined, duration: t.length || t.runtime || undefined }, nameOf(t, ep));
+export const saveLater = (t, ep) => askWish({ type: t.isShow ? "show" : "movie", imdbId: t.imdbId, title: ep ? ep.title || nameOf(t, ep) : t.title, ...(ep ? { season: ep.season, episode: ep.episode, showTitle: t.title } : {}), poster: t.poster || undefined, duration: t.length || t.runtime || undefined });
 
 // ----- the row of five -----
 // ctx: { t(): the title or null while it is loading, ready: a promise of it, place(), openMore(anchor, keys), get(ep), changed() }
@@ -76,7 +61,7 @@ export const toolRow = (ctx) => {
   const list = tool(icons.plus, "My List", { "data-ui": "detail.mylist", onclick: when((e, t) => { setInMyList(asItem(t), !inMyList(asItem(t)), { quiet: true }).then(paint); paint(); }) });
   const down = canSave && tool(icons.download, "Download", { "data-ui": "detail.offline", onclick: when(async (e, t) => {
     if (t.isShow) return openChooser({ title: t.title, id: t.lib && t.lib.id, imdbId: t.imdbId, poster: t.poster, seasons: t.seasons }, { from: ctx.place().ep ? { season: ctx.place().ep.season, episode: ctx.place().ep.episode } : null });
-    if (t.lib) return save(t.lib, t.title);
+    if (t.lib) return pressDownload(t.lib, down);
     const w = wishFor({ type: "movie", imdbId: t.imdbId });
     if (w) return toast(`${t.title} comes onto this device when it is ready`, null, { label: "Undo", onClick: () => removeWish(w.id) });
     if (await saveLater(t, null)) ctx.get(null, { quiet: true });
@@ -99,15 +84,17 @@ export const toolRow = (ctx) => {
     rateIt.classList.toggle("mine", !!word);
     share.disabled = !canRecommend(item);
     if (down) {
-      const s = t.isShow ? { on: null, word: "Download" } : t.lib ? saveState(t.lib.id) : wishFor({ type: "movie", imdbId: t.imdbId }) ? { on: "wish", word: "When ready" } : { on: null, word: "Download" };
-      down.show(s.on === "saved" ? icons.check : icons.download, s.word, s.on === "saved");
+      const s = t.lib && !t.isShow ? lookOf(t.lib.id) : { st: null };
+      const wished = !t.isShow && !t.lib && !!wishFor({ type: "movie", imdbId: t.imdbId });
+      down.show(s.st === "saved" ? icons.check : icons.download, wished ? "When ready" : shortly(s), s.st === "saved");
+      down.setAttribute("aria-label", wished ? "Downloads when it's ready" : s.st ? `Download: ${words(s.st, s.pct, s.why)}` : "Download to this device");
       down.disabled = !t.lib && !t.canGet;
     }
   };
   const stops = [];
   addEventListener("aurora-mylist", paint);
   stops.push(() => removeEventListener("aurora-mylist", paint));
-  if (canSave) { stops.push(offline.onJobs(paint), offline.onIndex(paint), onWishes(paint)); whenIndexed().then(paint); }
+  if (canSave) { stops.push(onDownloads(paint), onWishes(paint)); }
   if (state.profile) loadMyList().then(paint).catch(() => {});
   return { node, paint, more, stop: () => stops.forEach((f) => f()) };
 };

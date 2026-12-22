@@ -245,15 +245,15 @@ document.addEventListener(
 // still draws it), while the pointer's own cue is the hover look (2026-12-11:
 // a mouse used to leave a white ring on every button it passed over and on
 // the one it pressed). A browser that does not know the option ignores it.
+// And only a pointer that MOVED: a browser also says "mouseover" when the page
+// changes under a mouse that lies still (a sheet closes, the arrows scroll),
+// and the keyboard's place was lost to whatever came to lie there.
 const touchOnly = () => matchMedia("(hover: none)").matches;
-// A page that changes under a mouse at rest also says "mouseover": that is not
-// the mouse arriving. (Results drawn under it took the focus out of the search
-// field, and the next space pressed a poster.) A real one is at a new place:
-// its "mousemove" comes after it.
-let rest = null;
-document.addEventListener("mousemove", (e) => { rest = [e.screenX, e.screenY]; }, { passive: true });
+let mouseAt = "";
+const placeOf = (e) => `${e.screenX},${e.screenY}`;
+document.addEventListener("mousemove", (e) => { mouseAt = placeOf(e); }, { passive: true, capture: true });
 document.addEventListener("mouseover", (e) => {
-  if (touchOnly() || (rest && rest[0] === e.screenX && rest[1] === e.screenY)) return;
+  if (touchOnly() || placeOf(e) === mouseAt) return;
   const target = e.target.closest && e.target.closest(".focusable");
   if (target && currentScope().contains(target) && document.activeElement !== target) {
     target.focus({ preventScroll: true, focusVisible: false });

@@ -1,6 +1,6 @@
 // Recommendations between the people of a house, where they meet the rest of
-// the website: the switches in Settings, the toast when one arrives, and the
-// end of a film. (The Share sheet: title.test.js. The page with what you got
+// the website: one person muted, the switches in Settings, the toast when one
+// arrives, and the end of a film. (The Share sheet: title.test.js. The page with what you got
 // and what you sent: people.test.js. The rules: test/household.test.js.)
 const assert = require("node:assert/strict");
 const { suite, PHONE, DESKTOP, certificatesSeed, player, shot } = require("./helpers");
@@ -23,33 +23,41 @@ const send = (api, from, to, title, note = "") => api.post(`/api/profiles/${from
 const toastSays = (page, re) => page.waitForFunction((src) => [...document.querySelectorAll("#toasts .toast")].some((t) => new RegExp(src).test(t.innerText.replace(/\s+/g, " "))), re.source, { timeout: 15000 });
 const HH_ROW = '#app section.row[data-row-id="household"]';
 
-ui.test("Settings → Recommendations: mute, off, What you sent", { viewport: DESKTOP }, async ({ page, goto, signIn, api }) => {
+ui.test("a recommendation's own menu: No more from Avi, taken back with Undo; the next one from Avi does not come", { viewport: PHONE }, async ({ page, goto, signIn, api, lib }) => {
   const dana = await person(api, "Dana");
   const avi = await person(api, "Avi");
+  const muted = async () => (await api.get(`/api/profiles/${dana.id}/household/settings`)).people.find((p) => p.id === avi.id).muted;
+  const until = async (fn) => { for (let i = 0; i < 100; i++) { if (await fn()) return; await page.waitForTimeout(100); } throw new Error("never"); };
+  await send(api, avi, [dana], { id: lib.film1.id }, "Watch this");
   await signIn(dana);
-  await goto("#/preferences");
-  const more = page.locator(".pref-more-toggle");
-  if ((await more.getAttribute("aria-expanded")) !== "true") await more.click();
-  const section = page.locator(".pref-section", { has: page.locator(".hh-prefs") });
-  await section.scrollIntoViewIfNeeded();
-  assert.match(await section.innerText(), /Recommendations from the household/);
-  assert.match(await section.innerText(), /Mute someone and their recommendations stop reaching you\. They aren't told\./);
-  // mute Avi
-  await section.locator('[data-ui="settings.hh.mute"]', { hasText: avi.name }).click();
-  await page.waitForFunction((name) => [...document.querySelectorAll('.hh-prefs [data-ui="settings.hh.mute"]')].some((b) => b.textContent === `${name} · Muted`), avi.name);
-  const s1 = await api.get(`/api/profiles/${dana.id}/household/settings`);
-  assert.ok(s1.people.find((p) => p.id === avi.id).muted);
-  await shot(page, "desktop-12-settings");
-  // off, and on again
-  const sw = section.locator('[role="switch"]');
+  await goto("#/household");
+  const card = page.locator("#app .card", { hasText: "Test Film One" }).first();
+  const mute = async () => { await card.locator(".card-more").click(); await page.locator(".menu-line", { hasText: `No more from ${avi.name}` }).click(); await card.waitFor({ state: "detached" }); };
+  await mute();
+  await until(muted);
+  await page.locator("#toasts .toast button", { hasText: "Undo" }).click();
+  await until(async () => !(await muted()));
+  await card.waitFor();
+  await mute();
+  await until(muted);
+});
+
+ui.test("Settings: recommendations off and on again, and somebody muted is heard from again", { viewport: PHONE }, async ({ page, goto, signIn, api }) => {
+  const dana = await person(api, "Dana");
+  const avi = await person(api, "Avi");
+  const settings = () => api.get(`/api/profiles/${dana.id}/household/settings`);
+  const until = async (fn) => { for (let i = 0; i < 100; i++) { if (await fn()) return; await page.waitForTimeout(100); } throw new Error("never"); };
+  await api.post(`/api/profiles/${dana.id}/household/settings`, { muted: [avi.id] });
+  await signIn(dana);
+  await goto("#/preferences/watching");
+  const sw = page.locator('[data-ui="settings.recommend"]');
   await sw.click();
-  await page.waitForFunction(() => document.querySelector('.hh-prefs [role="switch"]').getAttribute("aria-checked") === "false");
-  assert.equal((await api.get(`/api/profiles/${dana.id}/household/settings`)).on, false);
+  await until(async () => (await settings()).on === false);
   await sw.click();
-  await page.waitForFunction(() => document.querySelector('.hh-prefs [role="switch"]').getAttribute("aria-checked") === "true");
-  // What you sent (the page itself: people.test.js)
-  await section.locator(".pref-link", { hasText: "What you sent" }).click();
-  await page.waitForFunction(() => location.hash === "#/household/sent");
+  await until(async () => (await settings()).on === true);
+  await page.locator('[data-ui="settings.link"]', { hasText: "People you muted" }).click();
+  await page.locator(".modal", { hasText: avi.name }).locator('[data-ui="settings.hh.mute"]').click();
+  await until(async () => !(await settings()).people.find((p) => p.id === avi.id).muted);
 });
 
 ui.test("something arrives — a toast with Show, and the row takes it in", { viewport: PHONE }, async ({ page, goto, signIn, api }) => {

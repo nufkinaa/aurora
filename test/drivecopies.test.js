@@ -133,7 +133,7 @@ test("verification: a copy damaged later on the drive is listed as damaged, hold
   const victim = backup._internals.nameFor(t0 + 6 * DAY);
   const abs = path.join(drive, victim);
   const b = fs.readFileSync(abs); b[Math.floor(b.length / 2)] ^= 0x55; fs.writeFileSync(abs, b);
-  const list = ops.backupList({ dir: drive }).copies;
+  const list = ops._internals.copiesIn(drive);
   const bad = list.find((c) => c.name === victim);
   assert.equal(bad.ok, false);
   assert.ok(bad.error);
@@ -507,8 +507,6 @@ test("in its own process (lib/drives/run.js, the lowest priority): the copy land
   assert.equal(res.ok, true, JSON.stringify(res));
   assert.equal(res.result.name, st.name);
   assert.equal(res.result.copies[0].ok, true);
-  const list = await run.ask("backupList", { dir: path.join(drive, "Aurora", ".backups") }, { timeoutMs: 30000 });
-  assert.equal(list.result.copies.length, 1);
   const hung = tmp("hung");
   const t0 = Date.now();
   const h = await run.ask("backupCopy", { dir: path.join(hung, "Aurora", ".backups"), src: st.path, sha256: st.sha256, size: st.size }, { timeoutMs: 1500, env: { ...process.env, AURORA_DRIVES_FAKE_HANG: hung } });

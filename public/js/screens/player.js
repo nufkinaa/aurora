@@ -2116,7 +2116,7 @@ export const renderPlayer = async (root, { id }) => {
   const wholeRefused = new Set(); // the heights this file has no such playlist for (0: the full encode)
   const noSuchHeight = () => capH > 0 && !!item.video && item.video.height > 0 && item.video.height <= capH; // (no 480p of a film 360 lines high)
   const nativeWhole = (v) => nativeHlsOnly && !isTorrent && !!item.id && !item._local && !item._offline && !noSuchHeight() && !wholeRefused.has(capH || 0) && (v === "h264" || capH > 0);
-  const wholeUrl = () => `/stream/transcode/${item.id}/jit/index.m3u8?v=h264${capH ? `-${capH}` : ""}&seg=fmp4${audioIdx > 0 ? `&a=${audioIdx}` : ""}`;
+  const wholeUrl = () => `/stream/transcode/${item.id}/jit/index.m3u8?v=h264${capH ? `-${capH}` : ""}&seg=fmp4${audioIdx > 0 ? `&a=${audioIdx}` : ""}${sndParam(item, audioIdx, lineKbps()) ? "&snd=mc" : ""}`;
   // The piece of that playlist that holds `sec`, once the server has made it
   // (HEAD: nothing is downloaded twice on what may be a thin line).
   const wholePiece = async (text, url, sec, ms) => {

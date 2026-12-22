@@ -188,13 +188,13 @@ ui.test("kids rules: no link for a title the kids profile may not see; a grown-u
   const link = await ask(grown, `/stream/transcode/${lib.film2.id}/jit/index.m3u8?seg=fmp4`);
   assert.equal(link.status, 200);
   assert.equal((await fetch(srv.url + link.body.url)).status, 200);
-  await api.adminPost(`/api/admin/profiles/${grown.id}/kids`, { kids: { maxAge: 7 } });
+  await api.childMode(grown, 7);
   try {
     const r = await fetch(srv.url + link.body.url);
     assert.equal(r.status, 403, "judged by the profile's rules NOW");
     assert.equal((await r.json()).kids, true);
   } finally {
-    await api.adminPost(`/api/admin/profiles/${grown.id}/kids`, { kids: null });
+    await api.childMode(grown, null);
   }
   assert.equal((await fetch(srv.url + link.body.url)).status, 200);
 });

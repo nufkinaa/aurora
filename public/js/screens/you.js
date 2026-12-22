@@ -28,6 +28,5 @@ export const renderYou = (root) => {
       el("h1", {}, p.name || "You")),
     list));
   addEventListener("aurora-news", paint);
-  addEventListener("aurora-tvs", paint);
-  untilLeave(() => { removeEventListener("aurora-news", paint); removeEventListener("aurora-tvs", paint); });
+  untilLeave(() => removeEventListener("aurora-news", paint));
 };
