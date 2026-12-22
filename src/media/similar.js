@@ -13,20 +13,26 @@
 // (recs.personaliseSimilar), which is why a row keeps more items than it shows. Rows cache for a week (a row costs ~30
 // TMDB calls to build), keyed by algorithm version so a better ranker
 // replaces old rows as they're next viewed.
+const fs = require("fs");
 const path = require("path");
 const config = require("../config");
 const discover = require("./discover");
 const { JsonStore } = require("../lib/jsonstore");
+const { RowStore } = require("../lib/rowstore");
 
-// A cache of ~640 KB, rewritten whole for every title page it learns a row
-// for: written at most once a minute instead (memory answers meanwhile; a
-// hard kill loses at most a minute of rows, which are fetched again).
-const SAVE_WITHIN_MS = 60 * 1000;
-const store = new JsonStore(path.join(config.CACHE_DIR, "similar.json"), {
-  v: 1,
-  ids: {}, // imdbId -> {tmdbId, at} — permanent, an id can't change
-  rows: {}, // "movie|tt123" -> {items, source, at}
-});
+// "movie|tt123" -> { items, source, at } and "coll|movie|tt123" -> the
+// franchise and maker shelves: some 10 KB each, on disk as rows
+// (lib/rowstore.js), the last used in memory.
+const OLD_FILE = path.join(config.CACHE_DIR, "similar.json"); // both, before 2026-12-22
+const rows = new RowStore("similar", { dir: config.CACHE_DIR, max: 5000, keepBytes: 3 * 1048576, legacy: { file: OLD_FILE, rows: (d) => d.rows } });
+// imdbId -> TMDB id. For good: an id does not change.
+const ids = new JsonStore(path.join(config.CACHE_DIR, "tmdb-ids.json"), {});
+if (!Object.keys(ids.data).length) {
+  try {
+    for (const [k, v] of Object.entries(JSON.parse(fs.readFileSync(OLD_FILE, "utf8")).ids || {})) if (v && v.tmdbId) ids.data[k] = v.tmdbId;
+    ids.save({ within: 60 * 1000 });
+  } catch {}
+}
 const ROW_TTL = 7 * 24 * 3600 * 1000;
 const MISS_TTL = 24 * 3600 * 1000; // an empty answer is retried the next day
 // The vibe build FAILED (TMDB timed out, say) and the genre fallback stood
@@ -54,8 +60,7 @@ let tmdbFailures = 0;
 // imdbId -> TMDB id via /find, movie AND tv aware (availability.js's own
 // resolver is movie-only). Cached forever.
 const tmdbIdFor = async (imdbId, type) => {
-  const hit = store.data.ids[imdbId];
-  if (hit) return hit.tmdbId;
+  if (ids.data[imdbId]) return ids.data[imdbId];
   const data = await tmdb(`find/${imdbId}`, "&external_source=imdb_id");
   const found =
     type === "series"
@@ -63,8 +68,8 @@ const tmdbIdFor = async (imdbId, type) => {
       : (data.movie_results || [])[0];
   const tmdbId = found ? found.id : null;
   if (tmdbId) {
-    store.data.ids[imdbId] = { tmdbId, at: Date.now() };
-    store.save({ within: SAVE_WITHIN_MS });
+    ids.data[imdbId] = tmdbId;
+    ids.save({ within: 60 * 1000 });
   }
   return tmdbId;
 };
@@ -151,7 +156,7 @@ const genreFallback = async (type, imdbId) => {
 // block /api/home on network, so it consumes only rows that already exist.
 // `type` is "movie" | "series" (the same key similar() writes).
 const similarCached = (type, imdbId) => {
-  const hit = store.data.rows[`${type}|${imdbId}`];
+  const hit = rows.get(`${type}|${imdbId}`);
   return hit && Array.isArray(hit.items) ? hit.items : null;
 };
 
@@ -176,14 +181,14 @@ const warmSimilar = (type, imdbId, tmdbHint) => {
   // an EMPTY cached row (a failed fetch's miss entry) is truthy — length is
   // the real question, or the 24h retry inside similar() is unreachable. A
   // row from an older algorithm counts as missing too.
-  const hit = store.data.rows[`${type}|${imdbId}`];
+  const hit = rows.get(`${type}|${imdbId}`);
   if (hit && (hit.items || []).length && fresh(hit)) return;
   similar(type, imdbId, tmdbHint).catch(() => {});
 };
 
 const similar = async (type, imdbId, tmdbHint) => {
   const key = `${type}|${imdbId}`;
-  const hit = store.data.rows[key];
+  const hit = rows.get(key);
   if (fresh(hit)) {
     return { items: hit.items, source: hit.source };
   }
@@ -219,14 +224,13 @@ const similar = async (type, imdbId, tmdbHint) => {
     } catch {}
   }
 
-  store.data.rows[key] = {
+  rows.set(key, {
     items: result.items,
     source: result.source,
     at: Date.now(),
     algo: ALGO,
     ...(failed || tmdbFailures !== f0 ? { failed: true } : {}),
-  };
-  store.save({ within: SAVE_WITHIN_MS });
+  });
   return result;
 };
 
@@ -237,7 +241,7 @@ const collection = async (type, imdbId, tmdbHint) => {
   if (type === "series") return seriesShelves(imdbId, tmdbHint);
   if (!config.TMDB_KEY) return { collection: null, director: null };
   const key = `coll|movie|${imdbId}`;
-  const hit = store.data.rows[key];
+  const hit = rows.get(key);
   if (hit && Date.now() - hit.at < (hit.collection || hit.director ? ROW_TTL : MISS_TTL)) {
     return { collection: hit.collection || null, director: hit.director || null };
   }
@@ -269,8 +273,7 @@ const collection = async (type, imdbId, tmdbHint) => {
       }
     }
   } catch {}
-  store.data.rows[key] = { ...out, at: Date.now() };
-  store.save({ within: SAVE_WITHIN_MS });
+  rows.set(key, { ...out, at: Date.now() });
   return out;
 };
 
@@ -283,7 +286,7 @@ const seriesShelves = async (imdbId, tmdbHint) => {
   const empty = { collection: null, director: null, creator: null, network: null };
   if (!config.TMDB_KEY) return empty;
   const key = `coll|series|${imdbId}`;
-  const hit = store.data.rows[key];
+  const hit = rows.get(key);
   if (hit && Date.now() - hit.at < (hit.creator || hit.network ? ROW_TTL : MISS_TTL)) {
     return { ...empty, creator: hit.creator || null, network: hit.network || null };
   }
@@ -313,15 +316,14 @@ const seriesShelves = async (imdbId, tmdbHint) => {
       }
     }
   } catch {}
-  store.data.rows[key] = { creator: out.creator, network: out.network, at: Date.now() };
-  store.save({ within: SAVE_WITHIN_MS });
+  rows.set(key, { creator: out.creator, network: out.network, at: Date.now() });
   return out;
 };
 
 // The franchise / director shelves already built for a film, or null — sync,
 // cache only (search's related tail must not wait on TMDB for these).
 const collectionCached = (imdbId) => {
-  const hit = store.data.rows[`coll|movie|${imdbId}`];
+  const hit = rows.get(`coll|movie|${imdbId}`);
   return hit ? { collection: hit.collection || null, director: hit.director || null } : null;
 };
 

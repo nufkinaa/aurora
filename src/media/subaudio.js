@@ -116,7 +116,7 @@ const save = (sub, videoPath, audio, source, result, ms) => {
   };
   // a background job's result: a burst of them is one write (at most 30 s
   // late; a hard kill loses at most that much, and it is worked out again)
-  store.save({ within: 30 * 1000 });
+  store.save({ within: 30 * 1000, keys: [keyOf(sub)] });
 };
 
 // ---------- the Resync button ----------
