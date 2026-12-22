@@ -186,7 +186,7 @@ ui.test("a TV that asks who is watching: it is told what to play and as whom, th
 
 ui.test("Play on the TV from a card's menu: one press, one question, and the remote opens", { viewport: DESKTOP }, withTv({}, async ({ page, goto, lib, tv }) => {
   await goto("#/movies");
-  await page.locator(".card", { hasText: "Test Film Two" }).first().click({ button: "right" });
+  await page.locator('.card[aria-label^="Test Film Two"]').first().click({ button: "right" });
   await page.click('[data-ui="menu.playontv"]');
   await page.waitForFunction(() => /Play “Test Film Two” on Living room TV\?/.test(document.querySelector(".modal")?.innerText || ""));
   assert.equal(last(tv, "play_item"), null, "nothing before the answer");

@@ -22,7 +22,8 @@ ui.test("each one on its way says when it is ready, in words anyone knows; nothi
     job("c", "Searching Film", { progress: 0, phase: "starting", peers: 0, note: "No one is sharing this copy right now — still looking" }),
     job("d", "Held Film", { heldBack: { since: now(), for: "Show · S1 E3" }, note: "Paused for a moment — an episode someone is watching goes first" }),
     job("e", "No Copy Film", { status: "approved", phase: null, progress: 0, retryAt: now(), note: "No one is sharing any copy of this right now (3 copies tried)" }),
-    job("f", "Someone Else's Idea", { smart: true }),
+    job("f", "Aurora's Own Idea", { smart: true }),
+    job("g", "Somebody Else's Film", { mine: false, by: "Dor" }),
   ]);
   await signIn(await freshProfile());
   await goto("#/downloads");
@@ -34,7 +35,7 @@ ui.test("each one on its way says when it is ready, in words anyone knows; nothi
   assert.equal(await words("d"), "Waiting a moment for something being watched");
   assert.equal(await words("e"), "No copy yet. Aurora keeps looking.");
   assert.equal(await row(page, "b").locator('[role="progressbar"]').getAttribute("aria-valuenow"), "50");
-  assert.equal(await page.locator(".dl-row").count(), 5, "what Aurora fetches by itself is not yours to follow");
+  assert.equal(await page.locator(".dl-row").count(), 5, "what Aurora fetches by itself and what others asked for are not yours to follow");
   assert.doesNotMatch(await page.innerText("#app"), /MB\/s|source|sharing|peers|%|1080p/);
   await assertNoHorizontalOverflow(page, "Downloads");
 });
@@ -43,8 +44,9 @@ ui.test("Stop getting it asks first, and tells the server", async ({ page, goto,
   let jobs = [job("a", "Quick Film", { etaSec: 125 })];
   const asked = [];
   await queue(page, () => jobs);
-  await page.route(/\/api\/downloads\/a+\/cancel/, (r) => { asked.push(r.request().method()); jobs = []; return r.fulfill({ json: { ok: true, removed: true } }); });
-  await signIn(await freshProfile());
+  await page.route(/\/api\/downloads\/a+\/cancel/, (r) => { asked.push(r.request().postDataJSON()); jobs = []; return r.fulfill({ json: { ok: true, removed: true } }); });
+  const me = await freshProfile();
+  await signIn(me);
   await goto("#/downloads");
   await row(page, "a").locator('[data-ui="downloads.more"]').click();
   await page.click('[data-ui="downloads.cancel"]');
@@ -52,7 +54,7 @@ ui.test("Stop getting it asks first, and tells the server", async ({ page, goto,
   assert.equal(asked.length, 0);
   await page.click(".modal .btn.danger, .modal .btn-primary");
   await row(page, "a").waitFor({ state: "detached" });
-  assert.deepEqual(asked, ["POST"]);
+  assert.deepEqual(asked.map((b) => b.profile), [me.id]);
 });
 
 ui.test("one that failed is one line with Try again; an old one is forgotten; the x takes it off for good", async ({ page, goto, signIn, freshProfile }) => {
@@ -85,6 +87,7 @@ ui.test("a download that landed while the connection was down is caught up by it
   });
   let jobs = [job("e", "Test Film One", { progress: 0.4 }), job("f", "Removed Film", { status: "pending", phase: null, progress: 0 })];
   await queue(page, () => jobs);
+  await page.route(/\/api\/downloads\/e+\/seen/, (r) => r.fulfill({ json: { ok: true } }));
   await signIn(await freshProfile());
   await goto("#/downloads");
   await row(page, "f").waitFor();
@@ -106,7 +109,7 @@ ui.test("a first read that fails is said, never shown as an empty page, and read
   await page.waitForFunction(() => /Couldn't load your downloads/.test(document.querySelector(".empty")?.innerText || ""));
   failing = false;
   await row(page, "9").waitFor({ timeout: 25000 });
-  assert.equal(await page.locator(".empty").count(), 0);
+  assert.equal(await page.locator(".empty").isVisible(), false);
 });
 
 ui.run({ concurrency: 1 });

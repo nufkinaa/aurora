@@ -847,6 +847,7 @@ export const toast = (message, icon = "ℹ️", action = null, { quiet = false }
   }
   setTimeout(() => node.classList.add("hide"), quiet ? 2200 : 5200);
   setTimeout(() => node.remove(), quiet ? 2800 : 5800);
+  return node;
 };
 
 // ---------- one dialog layout (ui-dialogs, 2026-12-11) ----------

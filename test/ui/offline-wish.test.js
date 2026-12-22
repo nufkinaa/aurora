@@ -63,7 +63,6 @@ ui.test("a phone: a film on its way → Download when it's ready → it lands �
     await stage(srv, { op: "land", hash });
     await card(page, "Wish Film").waitFor({ timeout: 60000 });
     await until(async () => (await wishesOf(srv, profile)).length === 0, "the wish to end");
-    await page.locator("#toasts .toast", { hasText: "is on this device" }).first().waitFor();
     await context.setOffline(true);
     await card(page, "Wish Film").click();
     await plays(page);

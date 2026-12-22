@@ -103,11 +103,18 @@ const before = new Map(); // id -> { state, title } of the saves seen last time
 // ids that land as part of a batch: the batch says it once
 export const hush = new Set();
 const auto = new Set(); // the ones "Keep the next episode with me" started
+let note = null; // the last line said, and how many it speaks of
 const landed = (id, title) => {
   keepCover((copyHere(id) || {}).cover);
   if (hush.has(id) || (location.hash || "").startsWith(`#/play/${id}`)) return;
   const own = auto.delete(id);
-  toast(`${title || "It"} is on this device`, mark("saved"), { label: "Play", onClick: () => { location.hash = `#/play/${id}?offline=1`; } });
+  if (!location.hash.startsWith("#/downloads")) { // (there, its picture appears)
+    const n = note && note.node.isConnected && !note.node.classList.contains("hide") ? note.n + 1 : 1;
+    if (n > 1) note.node.remove();
+    note = { n, node: n > 1
+      ? toast(`${n} downloads are on this device`, mark("saved"), { label: "Open", onClick: () => { location.hash = "#/downloads"; } })
+      : toast(`${title || "It"} is on this device`, mark("saved"), { label: "Play", onClick: () => { location.hash = `#/play/${id}?offline=1`; } }) };
+  }
   const c = copyHere(id);
   if (!own && c && c.showId && c.episode != null) setTimeout(nudgeNext, 6200);
 };

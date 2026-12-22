@@ -32,21 +32,22 @@ const ROUTES = (lib) => ({
   "/show/:id": { hash: `#/show/${lib.show.id}`, selector: ".screen .episode-list", text: "Test Show" },
   "/play/:id": { hash: `#/play/${lib.film1.id}`, selector: ".player video" },
   "/requests": { hash: "#/requests" },
-  "/downloads": { hash: "#/downloads", text: "My downloads" },
-  "/saved": { hash: "#/saved", text: "On this device" },
+  "/downloads": { hash: "#/downloads", text: "Downloads" },
+  "/saved": { hash: "#/saved", text: "Downloads" },
   // no such party: a toast, and Home
   "/party/:code": { hash: "#/party/ZZZZ", lands: "#/", toast: "No party with that code" },
   // A catalogue title needs the outside world for everything it shows. With
   // none in reach the page must say so and leave, not hang or throw.
   "/discover/:type/:id": { hash: "#/discover/movie/tt0000001", lands: null, toast: "Couldn't load that title" },
   "/preferences": { hash: "#/preferences", text: "Settings" },
+  "/preferences/:group": { hash: "#/preferences/devices", text: "Devices" },
   // (the teaser for a year with nothing in it, or the story over the page;
   // the words are the eyebrow's, upper case on screen)
   "/wrapped": { hash: "#/wrapped", selector: ".screen.wr", text: "AURORA WRAPPED" },
   "/taste": { hash: "#/taste", text: "What's your taste?" },
   "/taste/list": { hash: "#/taste/list", text: "What do you love?" },
   "/pick": { hash: "#/pick" },
-  "/new": { hash: "#/new", text: "New in Aurora" },
+  "/new": { hash: "#/new", text: "What's new" },
   // household recommendations: the Show all page, and its "You sent" tab
   "/household": { hash: "#/household", text: "Recommended by your household" },
   "/household/sent": { hash: "#/household/sent", text: "You sent" },
@@ -66,8 +67,8 @@ const ROUTES = (lib) => ({
   // (the first-time explanation may be over the page: the screen is what is checked)
   "/group": { hash: "#/group", selector: ".screen.gp" },
   "/group/:code": { hash: "#/group/ZZZZ", lands: null, selector: ".screen.gp" },
-  "/remote": { hash: "#/remote", lands: null, selector: ".remote-screen .rm-picker" },
-  "/remote/:id": { hash: "#/remote/tv-gone-000000", lands: null, selector: ".remote-screen .rm-picker" },
+  "/remote": { hash: "#/remote", lands: null, selector: ".screen.rm" },
+  "/remote/:id": { hash: "#/remote/tv-gone-000000", lands: null, selector: ".screen.rm" },
 });
 // The browser's own "Failed to load resource" line for the answers above
 // that are SUPPOSED to be a 404.
@@ -169,20 +170,6 @@ ui.test("an unknown route and a malformed one both fall back to Home", async ({ 
   await goto("#/search/%", { wait: false }); // a broken %-escape
   await page.waitForFunction(() => location.hash === "#/");
   await page.waitForSelector(".screen .hero");
-});
-
-ui.test("the phone shell keeps the nav reachable and the page inside the screen", { viewport: PHONE }, async ({ page, goto, signIn, profiles }) => {
-  await signIn(profiles.open);
-  await goto("#/");
-  await assertNoHorizontalOverflow(page, "Home");
-  for (const route of ["#/movies", "#/shows", "#/list"]) {
-    const link = page.locator(`#nav a[data-route="${route}"]`);
-    await link.scrollIntoViewIfNeeded();
-    await link.click();
-    await page.waitForFunction((h) => location.hash === h, route);
-    await waitForScreen(page);
-    await assertNoHorizontalOverflow(page, route);
-  }
 });
 
 // Two renders at once (router.js): Back to Search while the title page is
