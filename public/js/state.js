@@ -164,6 +164,14 @@ export const refreshPersonPrefs = async () => {
 // Is the active profile a kids one ({ maxAge } on its public view)?
 export const isKids = () => !!(state.profile && state.profile.kids);
 
+// The unlock token of the profile that is open, come after the door (main.js).
+export const adoptToken = (id, token) => {
+  if (!token || !state.profile || state.profile.id !== id) return;
+  state.token = token;
+  setAuthToken(token);
+  rememberProfile(id, token);
+};
+
 const enterProfile = async (profile, token = null) => {
   const changed = !state.profile || state.profile.id !== profile.id;
   // Kids mode switched on, off or to another limit on the profile that is
@@ -180,10 +188,10 @@ const enterProfile = async (profile, token = null) => {
   if (relist) forgetWarm();
   document.documentElement.toggleAttribute("data-kids", !!profile.kids);
   // index.html asks for watch state and Home before any code loads, when this says it may:
-  // "open" (no password) or "token". Not for a kids profile (its door has to run first) or a
+  // "open" (no password), "session" (this browser is signed in as it) or "token". Not for a kids profile (its door has to run first) or a
   // locked one.
   if (profile.kids || profile.locked) ls.drop("aurora-early");
-  else ls.set("aurora-early", profile.hasPassword ? "token" : "open");
+  else ls.set("aurora-early", !profile.hasPassword ? "open" : state.user && state.user.profileId === profile.id ? "session" : "token");
   if (profile.kids) {
     try { await api.kidsEnter(profile.id); } catch {}
   }

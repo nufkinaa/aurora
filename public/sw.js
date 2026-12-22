@@ -53,6 +53,7 @@ const precache = async () => {
   const stamp = await c.match("/__shell-version");
   if (stamp && (await stamp.text()) === manifest.version) return;
   const files = (manifest.files || []).slice();
+  const have = [];
   let failed = 0;
   const worker = async () => {
     while (files.length) {
@@ -64,7 +65,7 @@ const precache = async () => {
       const from = typeof f === "string" ? f : f.from || f.url;
       try {
         const r = await fetch(new Request(from, { cache: /[?&]v=/.test(from) ? "default" : "no-cache", priority: "low" }));
-        if (r.ok) await c.put(key, r);
+        if (r.ok) { await c.put(key, r); have.push(from); }
         else failed++;
       } catch { failed++; }
     }
@@ -72,6 +73,15 @@ const precache = async () => {
   await Promise.all(Array.from({ length: PRECACHE_AT_ONCE }, worker));
   // (a copy with holes is not stamped: the next load tries again)
   if (!failed) await c.put("/__shell-version", new Response(manifest.version));
+  await c.put("/__shell-files", new Response(JSON.stringify(have)));
+  shellFiles = null;
+};
+// The content-addressed addresses the shell's copy was made from. A page load asks for some sixty
+// files; the ones the copy has are not written into it again.
+let shellFiles = null;
+const inShell = (address) => {
+  shellFiles = shellFiles || caches.open(SHELL).then((c) => c.match("/__shell-files")).then((r) => (r ? r.json() : [])).then((l) => new Set(l)).catch(() => new Set());
+  return shellFiles.then((s) => s.has(address));
 };
 
 self.addEventListener("install", (e) => {
@@ -82,7 +92,10 @@ self.addEventListener("activate", (e) => {
   e.waitUntil(
     caches.keys().then((keys) =>
       Promise.all(keys.filter((k) => k !== SHELL && k !== API && k !== IMG && k !== MEDIA).map((k) => caches.delete(k))),
-    ).then(() => self.clients.claim()),
+    )
+      // The page itself is asked for while the worker is still starting, not after.
+      .then(() => self.registration.navigationPreload && self.registration.navigationPreload.enable().catch(() => {}))
+      .then(() => self.clients.claim()),
   );
 });
 
@@ -388,7 +401,7 @@ self.addEventListener("fetch", (e) => {
   };
   if (p.startsWith("/img/")) {
     e.respondWith(
-      caches.match(req).then((hit) => {
+      caches.open(IMG).then((c) => c.match(req)).then((hit) => {
         // A cached poster is good for a week (the server says the same in its
         // own Cache-Control). Older than that it is fetched again, so a cover
         // the metadata refresh replaced does show up — the cache used to be
@@ -409,9 +422,12 @@ self.addEventListener("fetch", (e) => {
   }
 
   // the shell: html, css, js — fresh when the server is there, cached when not
+  const early = req.mode === "navigate" ? Promise.resolve(e.preloadResponse).catch(() => null) : null;
   e.respondWith(
-    fetch(req)
-      .then((res) => {
+    (early ? early.then((r) => r || fetch(req)) : fetch(req))
+      .then(async (res) => {
+        const address = p + url.search;
+        if (/[?&]v=/.test(url.search) && (await inShell(address))) return res;
         if (res.ok && (req.mode === "navigate" || /\.(js|css|html)$/.test(p) || p === "/")) {
           const copy = res.clone();
           // A content-addressed file (…?v=<hash>) is kept under its plain

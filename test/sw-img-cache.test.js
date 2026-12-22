@@ -31,10 +31,10 @@ const worker = ({ online = true } = {}) => {
   };
   vm.createContext(sandbox);
   vm.runInContext(SRC, sandbox, { filename: "sw.js" });
-  const ask = async (url) => {
+  const ask = async (url, more = {}) => {
     let answer = null;
-    const req = new Request(url);
-    handlers.fetch({ request: req, respondWith: (p) => { answer = p; }, waitUntil: () => {} });
+    const req = more.request || new Request(url);
+    handlers.fetch({ ...more, request: req, respondWith: (p) => { answer = p; }, waitUntil: () => {} });
     assert.ok(answer, `the worker answers ${url}`);
     const res = await answer;
     return { res, text: await res.clone().text() };
@@ -86,4 +86,26 @@ test("no connection: a poster kept in one size answers for another, and never fo
   assert.equal((await w.ask(`${here}/img/ext?u=https%3A%2F%2Fpics%2Fdune.jpg&w=240`)).text, "cached", "a picture from outside");
   assert.equal((await w.ask(`${here}/img/ext?u=https%3A%2F%2Fpics%2Fheat.jpg&w=240`)).res.type, "error", "another film's: no picture");
   assert.equal((await w.ask(`${here}/img/99ff?w=360`)).res.type, "error");
+});
+
+test("a file of the app that the kept copy already has is not written into it again", async () => {
+  const w = worker();
+  w.store.set("/__shell-files", new Response(JSON.stringify(["/js/a.js?v=1"])));
+  await w.ask("https://aurora.test/js/a.js?v=1");
+  await new Promise((r) => setTimeout(r, 5));
+  assert.ok(!w.store.has("/js/a.js"), "the same version: nothing written");
+  await w.ask("https://aurora.test/js/a.js?v=2");
+  await new Promise((r) => setTimeout(r, 5));
+  assert.ok(w.store.has("/js/a.js"), "a new one: kept for the day there is no server");
+});
+
+test("the page is answered with what the browser asked for while the worker was starting", async () => {
+  const w = worker();
+  const request = { url: "https://aurora.test/", method: "GET", mode: "navigate", headers: new Headers() };
+  const { text } = await w.ask(request.url, { request, preloadResponse: Promise.resolve(new Response("early")) });
+  assert.equal(text, "early");
+  assert.deepEqual(w.net, [], "not asked twice");
+  const off = worker({ online: false });
+  off.store.set("https://aurora.test/", new Response("kept page"));
+  assert.equal((await off.ask(request.url, { request, preloadResponse: Promise.reject(new TypeError("no line")) })).text, "kept page");
 });
