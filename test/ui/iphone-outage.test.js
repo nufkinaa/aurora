@@ -50,7 +50,7 @@ ui.test("the server away for ten seconds under an iPhone: the same stream at the
   assert.equal(await srcOf(page), plain, "the same stream (no offset job, no encode)");
   assert.deepEqual(encodes, [], "nothing asked of the full encode");
   assert.equal(marks.all.filter((m) => m.name === "media-error" && m.did === "h264").length, 0, JSON.stringify(marks.all));
-  assert.equal(await page.locator("#toasts .toast", { hasText: "re-encoding" }).count(), 0);
+  assert.equal(await page.locator(".player-error").count(), 0, "no error card is left on it");
 });
 
 // The same on a computer, with a film played as the file itself. Before: the first error of
