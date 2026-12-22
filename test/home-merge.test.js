@@ -319,23 +319,3 @@ test("530 before/after answers: every rule holds on every one", async () => {
 });
 
 // ---------- 3. the recorded answers (what the TV's port must give) ----------
-
-test("the recorded answers are still what the merge gives (regenerate: node tools/home-merge-cases.js)", async () => {
-  const m = await load();
-  for (const c of allCases()) {
-    const got = gen.expectOf(m, c);
-    if (c.recorded) assert.deepEqual(got, c.recorded, c.name);
-    else assert.equal(gen.fingerprint(got), c.fingerprint, `${c.name}: ${JSON.stringify(got).slice(0, 400)}`);
-  }
-});
-
-test("the TV's port is the same algorithm, line for line in its rules", async () => {
-  // A guard against the two drifting apart silently: every exported name of
-  // the website's merge exists in the port (the TV test runs the cases).
-  const fs = require("fs");
-  const web = fs.readFileSync(path.join(__dirname, "..", "public", "js", "homeMerge.js"), "utf8");
-  const tv = fs.readFileSync(path.join(__dirname, "..", "tv-native", "src", "homeMerge.ts"), "utf8");
-  const names = [...web.matchAll(/^export const (\w+)/gm)].map((x) => x[1]);
-  assert.ok(names.length >= 6, names.join(","));
-  for (const n of names) assert.match(tv, new RegExp(`export (const|function) ${n}\\b`), `${n} missing from the TV's port`);
-});

@@ -1,23 +1,18 @@
-// The recommender through the real routes, in a PRIVATE copy of the server
-// (the same trick as test/mylistdl-queue.test.js): src/ is copied to a temp
-// root with its own config.json and data/, so the repo's data/ and the live
-// server are out of reach, and every outside request is refused.
+// The recommender through the real routes, on a private server
+// (test/support/home.js) with no TMDB key: it works from what it holds.
 //
 // What is pinned here is what the unit tests cannot see: /api/home keeps its
 // shape for clients that know nothing about the recommender, the new rows and
 // fields are additive, a kids profile's rows hold only what it may watch, and
 // /api/discover/similar is one row for the website and the TV — personal when
 // a profile is named, plain when not.
-const { test, before, after } = require("node:test");
+const { test, before } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
-const http = require("http");
+const home = require("./support/home");
 
-const REPO = path.join(__dirname, "..");
-let root, server, base, S, recs, profiles;
-const realFetch = global.fetch;
+let root, base, S, recs, profiles;
 const DAY = 86400000;
 
 const KINDS = {
@@ -31,7 +26,7 @@ const TITLES = {}; // kind -> [imdbId]
 const idOf = (n) => `tt${String(n).padStart(7, "0")}`;
 
 const get = async (url, headers = {}) => {
-  const r = await realFetch(base + url, { headers });
+  const r = await fetch(base + url, { headers });
   return { status: r.status, body: await r.json().catch(() => null) };
 };
 const PERSONAL = /^(recommended|because-|theme-|person-|stretch$)/;
@@ -40,23 +35,10 @@ const finished = (ids, start = 2) =>
   Object.fromEntries(ids.map((id, i) => [id, { position: 6000, duration: 6000, finished: true, updatedAt: Date.now() - (start + i * 4) * DAY }]));
 
 before(async () => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-recs-api-"));
-  fs.cpSync(path.join(REPO, "src"), path.join(root, "src"), { recursive: true });
-  fs.copyFileSync(path.join(REPO, "package.json"), path.join(root, "package.json"));
-  fs.symlinkSync(path.join(REPO, "node_modules"), path.join(root, "node_modules"), "junction");
-  fs.mkdirSync(path.join(root, "data", "cache"), { recursive: true });
-  fs.writeFileSync(path.join(root, "config.json"), JSON.stringify({
-    port: 0, libraries: { movies: [], shows: [] }, onlineMetadata: false, skipDatabases: false,
-    autoOcrSubtitles: false, notifications: {}, authMode: "open",
-  }));
-  delete process.env.TMDB_API_KEY; // no key: the recommender must work from what it holds
-  global.fetch = async (url, ...rest) => {
-    if (String(url).startsWith("http://127.0.0.1:")) return realFetch(url, ...rest);
-    throw new Error("network is not allowed in this test");
-  };
-  S = (p) => require(path.join(root, "src", p));
+  const H = home({ libraries: { movies: [], shows: [] } });
+  root = H.root;
+  S = H.S;
   const config = S("config");
-  assert.ok(config.DATA_DIR.startsWith(root), "the private root is in use, not the repo's data/");
   assert.equal(config.TMDB_KEY, null);
 
   // a title index of 150 synthetic titles, written the way sync() leaves it
@@ -104,20 +86,7 @@ before(async () => {
   Object.assign(profiles.stateOf("p-kid").titles, finished(TITLES.family.slice(6, 12)), finished(TITLES.ghost.slice(6, 9), 3));
 
   recs = S("media/recs");
-  const express = require(path.join(root, "node_modules", "express"));
-  const app = express();
-  app.use(express.json());
-  app.use(S("routes/api"));
-  app.use(S("routes/requests"));
-  server = http.createServer(app);
-  await new Promise((r) => server.listen(0, "127.0.0.1", r));
-  base = `http://127.0.0.1:${server.address().port}`;
-});
-
-after(() => {
-  global.fetch = realFetch;
-  if (server) server.close();
-  try { fs.rmSync(root, { recursive: true, force: true }); } catch {}
+  base = await H.listen("routes/api", "routes/requests");
 });
 
 test("before the index is in memory /api/home answers at once, from the old path, in the old shape", async () => {

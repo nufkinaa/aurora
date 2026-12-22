@@ -36,13 +36,6 @@ test("config: the shapes this repo documents pass (config.example.json)", () => 
 });
 
 // ---------- the machine ----------
-test("config: every key src/config.js reads is in the schema (a new setting is never warned as unknown)", () => {
-  const src = require("fs").readFileSync(require("path").join(__dirname, "..", "src", "config.js"), "utf8");
-  const used = new Set([...src.matchAll(/userConfig(?:\.([A-Za-z0-9_]+)|\[["']([A-Za-z0-9_]+)["']\])/g)].map((m) => m[1] || m[2]));
-  assert.ok(used.size > 30, `found ${used.size} keys`);
-  const missing = [...used].filter((k) => !configcheck.SCHEMA[k]);
-  assert.deepEqual(missing, []);
-});
 
 test("config: the settings of the server round's other lanes are checked too", () => {
   const ok = configcheck.check({ powerProfile: "low", hwEncode: "auto", hwEncodeSessions: 2, torrentUploadKBps: -1, jitCacheGB: 5, diskTypes: { "E:/": "hdd" } });

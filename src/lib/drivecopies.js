@@ -234,7 +234,7 @@ const stage = async (now) => {
     now,
     version: deps.version(),
     previousSummary: loadState().lastSummary || null,
-    configFiles: [{ abs: path.join(cfg.ROOT, "config.json"), as: "config/config.json", transform: (raw) => { const r = stripSecrets(raw); left = [...left, ...r.left]; return r.buf; } }],
+    configFiles: [{ abs: path.join(cfg.HOME, "config.json"), as: "config/config.json", transform: (raw) => { const r = stripSecrets(raw); left = [...left, ...r.left]; return r.buf; } }],
     manifestExtra: {
       kind: "drive-copy",
       get secretsLeftOut() { return left; },

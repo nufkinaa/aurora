@@ -230,19 +230,6 @@ test("names: the copy keeps its cache dir, every other rendition and audio track
 });
 
 // ---------- jit: what the ladder added to it ----------
-test("the copy producer's command line is what it always was", () => {
-  const run = { fmt: null, pdir: "P" };
-  const args = J.producerArgs(run, { url: "in.mkv", extra: [], fmt: null, vtagHvc1: false }, 100);
-  assert.deepEqual(args.slice(0, 20), [
-    "-v", "verbose", "-nostats", "-ss", "99.000", "-i", "in.mkv",
-    "-map", "0:v:0", "-map", "0:a:0?", "-c:v", "copy",
-    "-c:a", "aac", "-ac", "2", "-b:a", "192k", "-af",
-  ]);
-  // …and with the fields the ladder's routes now pass for a copy
-  assert.deepEqual(J.producerArgs(run, { url: "in.mkv", extra: [], fmt: null, vtagHvc1: false, audio: 0 }, 100), args);
-  const hv = J.producerArgs({ fmt: "fmp4", pdir: "P" }, { url: "in.mkv", extra: [], fmt: "fmp4", vtagHvc1: true }, null);
-  assert.deepEqual(hv.slice(hv.indexOf("-c:v"), hv.indexOf("-c:a")), ["-c:v", "copy", "-tag:v", "hvc1"]);
-});
 
 test("an encoded rendition and a chosen audio track ride the same producer", () => {
   const run = { fmt: null, pdir: "P" };

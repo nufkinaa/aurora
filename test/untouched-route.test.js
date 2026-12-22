@@ -9,23 +9,20 @@
 //   POST /api/admin/library/keep             the Keep pin
 //   POST /api/admin/library/freeup/settings  days, uploads, My List
 // and the proof that listing — any number of times — never removes a file.
-const { test, before, after } = require("node:test");
+const { test, before } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
-const http = require("http");
+const home = require("./support/home");
 
-const REPO = path.join(__dirname, "..");
 const ADMIN = "private-test-admin";
 const DAY = 86400e3;
-let root, server, base;
+let base;
 let S, scanner, profiles, untouched, busyfiles;
-const realFetch = global.fetch;
 const admin = { "X-Admin-Password": ADMIN };
 
 const call = async (method, url, { body, headers = admin } = {}) => {
-  const r = await realFetch(base + url, {
+  const r = await fetch(base + url, {
     method,
     headers: { ...(body !== undefined ? { "Content-Type": "application/json" } : {}), ...headers },
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -54,42 +51,17 @@ const ids = {};
 let movies, shows;
 
 before(async () => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-untouched-"));
-  fs.cpSync(path.join(REPO, "src"), path.join(root, "src"), { recursive: true });
-  fs.copyFileSync(path.join(REPO, "package.json"), path.join(root, "package.json"));
-  fs.symlinkSync(path.join(REPO, "node_modules"), path.join(root, "node_modules"), "junction");
-  movies = path.join(root, "media", "movies");
-  shows = path.join(root, "media", "shows");
-  fs.mkdirSync(movies, { recursive: true });
-  fs.mkdirSync(shows, { recursive: true });
-  fs.mkdirSync(path.join(root, "data", "cache"), { recursive: true });
-  fs.writeFileSync(path.join(root, "config.json"), JSON.stringify({
-    port: 0, libraries: { movies: [movies], shows: [shows] }, adminPassword: ADMIN,
-    onlineMetadata: false, skipDatabases: false, prewarmStreams: false, autoOcrSubtitles: false,
-    preconvert: false, notifications: {}, downloadMinFreePercent: 0, authMode: "open",
-  }));
-  global.fetch = async (url, ...rest) => {
-    if (String(url).startsWith("http://127.0.0.1:")) return realFetch(url, ...rest);
-    throw new Error("network is not allowed in this test");
-  };
-
-  S = (p) => require(path.join(root, "src", p));
+  const H = home({ adminPassword: ADMIN });
+  movies = H.movies;
+  shows = H.shows;
+  S = H.S;
   const config = S("config");
-  assert.ok(config.DATA_DIR.startsWith(root), "the private root is in use, not the repo's data/");
   scanner = S("media/scanner");
   profiles = S("profiles");
   untouched = S("media/untouched");
   busyfiles = S("lib/busyfiles");
 
-  const express = require(path.join(root, "node_modules", "express"));
-  const app = express();
-  app.use(express.json());
-  app.use(S("routes/stream"));
-  app.use(S("routes/admin"));
-  app.use(S("routes/profiles"));
-  server = http.createServer(app);
-  await new Promise((r) => server.listen(0, "127.0.0.1", r));
-  base = `http://127.0.0.1:${server.address().port}`;
+  base = await H.listen("routes/stream", "routes/admin", "routes/profiles");
 
   paths.played = writeVideo(path.join(movies, "Played Long Ago (2001)", "Played Long Ago (2001).mkv"), 1, 50000, 120);
   paths.never = writeVideo(path.join(movies, "Never Played (2002)", "Never Played (2002).mkv"), 2, 40000, 90);
@@ -119,20 +91,6 @@ before(async () => {
   d.lastSeen["p-maya"] = Date.now() - 80 * DAY;
 });
 
-after(async () => {
-  global.fetch = realFetch;
-  await new Promise((r) => server.close(r));
-  await new Promise((r) => setTimeout(r, 200));
-  try { fs.rmdirSync(path.join(root, "node_modules")); } catch { try { fs.unlinkSync(path.join(root, "node_modules")); } catch {} }
-  if (!fs.existsSync(path.join(root, "node_modules"))) {
-    for (let i = 0; i < 20 && fs.existsSync(root); i++) {
-      try { fs.rmSync(root, { recursive: true, force: true }); } catch {}
-      if (fs.existsSync(root)) await new Promise((r) => setTimeout(r, 150));
-    }
-  }
-  setTimeout(() => process.exit(process.exitCode || 0), 50).unref();
-});
-
 test("admin only", async () => {
   assert.equal((await call("POST", "/api/admin/library/keep", { body: { id: "x", on: true }, headers: {} })).status, 403);
   assert.equal((await call("POST", "/api/admin/library/freeup/settings", { body: { untouchedDays: 10 }, headers: {} })).status, 403);
@@ -153,7 +111,7 @@ test("the groups, with why — and listing never removes a file", async () => {
   let d;
   for (let i = 0; i < 5; i++) d = await list();
   for (const [k, p] of Object.entries(paths)) assert.equal(fs.existsSync(p) && fs.statSync(p).size, before[k], `${k} is still there after five listings`);
-  assert.deepEqual(keysOf(d.idle), [`x:${ids.played}`]);
+  assert.deepEqual(keysOf(d.idle), [`x:${ids.played}`], JSON.stringify(d));
   assert.equal(d.idle[0].why.replace(/on \w+ \d+(, \d{4})?/, "on <day>"), "Nobody watched for 100 days · last played by Ann on <day>");
   assert.deepEqual(keysOf(d.never), [`x:${ids.never}`, `x:${ids.e1}`, `x:${ids.e2}`, `x:${ids.e3}`, `x:${ids.pinned}`, `x:${ids.busy}`].sort());
   assert.match(d.never.find((r) => r.id === ids.never).why, /^Never played · arrived \w+ \d+(, \d{4})?$/);

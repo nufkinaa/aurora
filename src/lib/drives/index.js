@@ -111,7 +111,7 @@ const deps = {
       return Promise.resolve(scanner.scanAsync({ force: true })).then(() => { try { require("../../realtime").libraryUpdated(); } catch {} }).catch(() => {});
     } catch { return Promise.resolve(); }
   },
-  configFile: () => path.join(configLib().ROOT, "config.json"),
+  configFile: () => path.join(configLib().HOME, "config.json"),
   titlesUnder: (dirs) => {
     // titles (a film, a show) with a file under one of `dirs` — from the index, no disk
     try {

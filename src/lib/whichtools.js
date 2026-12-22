@@ -57,6 +57,14 @@ const locate = (names) => {
   const list = [...new Set(names)].filter((n) => SAFE_NAME.test(n));
   const none = Object.fromEntries(names.map((n) => [n, null]));
   if (!list.length) return none;
+  // (already looked up by the process that started this one: `npm test` asks
+  // once for its few hundred test files — test/support/setup.js)
+  if (process.env.AURORA_TOOLS) {
+    try {
+      const known = JSON.parse(process.env.AURORA_TOOLS);
+      if (list.every((n) => n in known)) return { ...none, ...Object.fromEntries(list.map((n) => [n, known[n]])) };
+    } catch {}
+  }
   try {
     if (isWindows) {
       let text = "";

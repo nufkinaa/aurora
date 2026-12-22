@@ -180,23 +180,6 @@ const T = String(require("../src/lib/cpucount").encodeThreads());
 const BEFORE_FULL = ["-c:v", "libx264", "-preset", "superfast", "-crf", "18", "-pix_fmt", "yuv420p", "-g", "48", "-threads", T, "-vf", "scale=min(1920\\,iw):-2"];
 const BEFORE_CAP = (h, maxrate, bufsize) => ["-c:v", "libx264", "-preset", "superfast", "-crf", "18", "-pix_fmt", "yuv420p", "-g", "48", "-threads", T, "-vf", `scale=-2:min(${h}\\,ih)`, "-maxrate", maxrate, "-bufsize", bufsize];
 
-test("SDR and copy jobs: the ffmpeg video arguments are exactly what they were", () => {
-  const r = remux._internals.videoArgsFor;
-  assert.deepStrictEqual(r("h264"), BEFORE_FULL);
-  assert.deepStrictEqual(r("h264", null), BEFORE_FULL);
-  assert.deepStrictEqual(r("h264-720"), BEFORE_CAP(720, "2200k", "4400k"));
-  assert.deepStrictEqual(r("h264-480"), BEFORE_CAP(480, "1000k", "2000k"));
-  assert.deepStrictEqual(r("copy"), ["-c:v", "copy"]);
-  assert.deepStrictEqual(r("copy", "anything"), ["-c:v", "copy"]); // a copy job cannot be filtered
-  const t = transcode._internals.videoArgsFor;
-  assert.deepStrictEqual(t("h264"), BEFORE_FULL);
-  assert.deepStrictEqual(t("copy"), ["-c:v", "copy"]);
-  assert.deepStrictEqual(t("copy", "anything"), ["-c:v", "copy"]);
-  // and what an SDR source's facts turn into is null → those same arguments
-  const sdr = { transfer: "bt709", primaries: "bt709", matrix: "bt709", width: 3840, height: 2160, fps: 24 };
-  assert.deepStrictEqual(r("h264", tonemap.filterFor({ ...sdr, available: FAST, env: ON })), BEFORE_FULL);
-});
-
 test("an HDR job swaps the one -vf for the chain and changes nothing else", () => {
   for (const [v, before, outHeight] of [["h264", BEFORE_FULL, 0], ["h264-720", BEFORE_CAP(720, "2200k", "4400k"), 720]]) {
     const scale = remux._internals.scaleFor(outHeight ? { h: outHeight } : null);

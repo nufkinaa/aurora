@@ -772,8 +772,8 @@ const liveOpts = () => {
     mirrorDir: config.BACKUP_MIRROR_DIR || null,
     version,
     configFiles: [
-      { abs: path.join(config.ROOT, "config.json"), as: "config/config.json" },
-      { abs: path.join(config.ROOT, ".env"), as: "config/.env" },
+      { abs: path.join(config.HOME, "config.json"), as: "config/config.json" },
+      { abs: path.join(config.HOME, ".env"), as: "config/.env" },
     ],
   };
 };
@@ -1192,7 +1192,7 @@ if (require.main === module) {
         });
         if (String(answer).trim().toLowerCase() !== "restore") { console.log("Nothing was changed."); return; }
       }
-      const r = await restoreLive({ archivePath: archive, dataDir: config.DATA_DIR, backupDir: config.BACKUP_DIR, root: config.ROOT, withConfig, version: liveOpts().version });
+      const r = await restoreLive({ archivePath: archive, dataDir: config.DATA_DIR, backupDir: config.BACKUP_DIR, root: config.HOME, withConfig, version: liveOpts().version });
       console.log(`Restored ${r.restored} data file(s)${r.configRestored ? ` and ${r.configRestored} config file(s)` : ""} from ${r.snapshot}.`);
       console.log(`The state from before is in ${r.preRestore} — restore that one to undo this. Start Aurora now.`);
     } else {

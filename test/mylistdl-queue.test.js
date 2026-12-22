@@ -1,8 +1,6 @@
 // My List — the add, and what the removed auto-download left behind — end to
-// end, through the real routes, the real queue and the real deletion path — in a PRIVATE copy of the server (the same trick as
-// test/dlrace-queue.test.js): src/ is copied to a temp root with its own
-// config.json, data/ and library and required from there, so the repo's
-// data/, the live server and its files are out of reach.
+// end, through the real routes, the real queue and the real deletion path 
+// (a private server: test/support/home.js).
 //
 //   * the download engine is a stub that accepts a job and never moves it —
 //     no aria2 process, no torrent, not one byte fetched
@@ -14,20 +12,17 @@
 // cannot see: an add to My List starts nothing (elia 2026-10-26), "by hand"
 // taking a leftover job over, the admin's routes, the library tree's stale
 // mark, and a real file leaving a real (temp) library.
-const { test, before, after } = require("node:test");
+const { test, before } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
-const http = require("http");
+const home = require("./support/home");
 
-const REPO = path.join(__dirname, "..");
 const ADMIN = "private-test-admin";
-let root, server, base;
+let root, base;
 let S, config, downloads, D, profiles, mylist, scanner, settings;
 let T = Date.UTC(2026, 9, 1, 12);
 let lookups = [];
-const realFetch = global.fetch;
 const DAY = 24 * 3600 * 1000;
 
 const HASH = (c) => String(c).repeat(40).slice(0, 40);
@@ -35,7 +30,7 @@ const FILM = (n) => ({ imdbId: `tt88000${n}`, type: "movie", title: `List Film $
 const SHOW = { imdbId: "tt8900001", type: "show", title: "List Show", year: 2020, poster: null };
 
 const call = async (method, url, body, headers = {}) => {
-  const r = await realFetch(base + url, {
+  const r = await fetch(base + url, {
     method,
     headers: { "Content-Type": "application/json", ...headers },
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -48,30 +43,12 @@ const admin = { "X-Admin-Password": ADMIN };
 const jobs = () => downloads.rawJobs();
 
 before(async () => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-mylq-"));
-  fs.cpSync(path.join(REPO, "src"), path.join(root, "src"), { recursive: true });
-  fs.copyFileSync(path.join(REPO, "package.json"), path.join(root, "package.json"));
-  fs.symlinkSync(path.join(REPO, "node_modules"), path.join(root, "node_modules"), "junction");
-  const movies = path.join(root, "media", "movies");
-  const shows = path.join(root, "media", "shows");
-  fs.mkdirSync(movies, { recursive: true });
-  fs.mkdirSync(shows, { recursive: true });
-  fs.mkdirSync(path.join(root, "data", "cache"), { recursive: true });
-  fs.writeFileSync(path.join(root, "config.json"), JSON.stringify({
-    port: 0, libraries: { movies: [movies], shows: [shows] }, adminPassword: ADMIN,
-    onlineMetadata: false, skipDatabases: false, prewarmStreams: false, autoOcrSubtitles: false,
-    preconvert: false, notifications: {}, downloadMinFreePercent: 0, authMode: "open",
-  }));
-  // nothing leaves this machine: only the private instance itself may be called
-  global.fetch = async (url, ...rest) => {
-    if (String(url).startsWith("http://127.0.0.1:")) return realFetch(url, ...rest);
-    throw new Error("network is not allowed in this test");
-  };
-
-  S = (p) => require(path.join(root, "src", p));
+  const H = home({ adminPassword: ADMIN });
+  root = H.root;
+  const shows = H.shows;
+  S = H.S;
   config = S("config");
-  assert.ok(config.DATA_DIR.startsWith(root), "the private root is in use, not the repo's data/");
-  assert.deepEqual(require(path.join(root, "src", "lib", "notify")).channels?.() || [], [], "no alert channel: nobody's phone rings");
+  assert.deepEqual(require("../src/lib/notify").channels?.() || [], [], "no alert channel: nobody's phone rings");
   downloads = S("media/downloads");
   D = downloads._internals;
   profiles = S("profiles");
@@ -106,30 +83,7 @@ before(async () => {
     { id: "aaaaaaaaaaa3", name: "Kiddo", color: "#112233", avatar: "K", kids: { maxAge: 7 } },
   );
 
-  const express = require(path.join(root, "node_modules", "express"));
-  const app = express();
-  app.use(express.json());
-  app.use(S("routes/profiles"));
-  app.use(S("routes/downloads"));
-  app.use(S("routes/admin"));
-  server = http.createServer(app);
-  await new Promise((r) => server.listen(0, "127.0.0.1", r));
-  base = `http://127.0.0.1:${server.address().port}`;
-});
-
-after(async () => {
-  global.fetch = realFetch;
-  await new Promise((r) => server.close(r));
-  await new Promise((r) => setTimeout(r, 200));
-  try { fs.rmdirSync(path.join(root, "node_modules")); } catch { try { fs.unlinkSync(path.join(root, "node_modules")); } catch {} }
-  if (!fs.existsSync(path.join(root, "node_modules"))) {
-    for (let i = 0; i < 20 && fs.existsSync(root); i++) {
-      try { fs.rmSync(root, { recursive: true, force: true }); } catch {}
-      if (fs.existsSync(root)) await new Promise((r) => setTimeout(r, 150));
-    }
-  }
-  // (the copied modules hold timers of their own — the scanner, the stores)
-  setTimeout(() => process.exit(process.exitCode || 0), 50).unref();
+  base = await H.listen("routes/profiles", "routes/downloads", "routes/admin");
 });
 
 const reset = async () => {
@@ -199,7 +153,6 @@ test("a leftover job is left alone by an add or a remove of its title, and clien
   assert.equal(mine[0].held, undefined, "and no 'on hold'");
   assert.equal(mine[0].profile, undefined);
 });
-
 
 test("pressing Download by hand on the source being fetched takes the job over: it is nobody's to clean up", async () => {
   await reset();

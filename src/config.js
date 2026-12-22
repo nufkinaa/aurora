@@ -4,7 +4,10 @@ const path = require("path");
 const { execSync } = require("child_process");
 
 const ROOT = path.join(__dirname, "..");
-const DATA_DIR = path.join(ROOT, "data");
+// Where config.json, .env and data/ live: beside the code, or in AURORA_HOME
+// (the tests run on a temp folder this way).
+const HOME = process.env.AURORA_HOME ? path.resolve(process.env.AURORA_HOME) : ROOT;
+const DATA_DIR = path.join(HOME, "data");
 const CACHE_DIR = path.join(DATA_DIR, "cache");
 
 for (const dir of [DATA_DIR, CACHE_DIR]) {
@@ -15,7 +18,7 @@ for (const dir of [DATA_DIR, CACHE_DIR]) {
 // needs to be committed. Plain KEY=VALUE lines, # comments; real environment
 // variables always win over the file.
 try {
-  for (const line of fs.readFileSync(path.join(ROOT, ".env"), "utf-8").split(/\r?\n/)) {
+  for (const line of fs.readFileSync(path.join(HOME, ".env"), "utf-8").split(/\r?\n/)) {
     if (/^\s*#/.test(line)) continue;
     const m = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/);
     if (!m) continue;
@@ -26,7 +29,7 @@ try {
 
 let userConfig = {};
 try {
-  userConfig = JSON.parse(fs.readFileSync(path.join(ROOT, "config.json"), "utf-8"));
+  userConfig = JSON.parse(fs.readFileSync(path.join(HOME, "config.json"), "utf-8"));
 } catch (err) {
   console.warn("config.json missing or invalid, using defaults:", err.message);
 }
@@ -96,7 +99,11 @@ const ARIA2 = (() => {
   return candidates.find((p) => fs.existsSync(p)) || null;
 })();
 
-const PYTHON = (() => {
+// Asked for when something first wants it (subtitle OCR): starting python only
+// to read its version held up every boot.
+let pythonPath;
+const python = () => (pythonPath === undefined ? (pythonPath = findPython()) : pythonPath);
+const findPython = () => {
   // `python` is often absent on Linux (only `python3` exists); try both.
   const p = resolveExe("python") || resolveExe("python3");
   if (!p) return null;
@@ -106,10 +113,11 @@ const PYTHON = (() => {
   } catch {
     return null;
   }
-})();
+};
 
 module.exports = {
   ROOT,
+  HOME,
   DATA_DIR,
   CACHE_DIR,
   PORT: userConfig.port || 4000,
@@ -255,13 +263,13 @@ module.exports = {
   // a mistake but NOT against losing the disk — point "backupDir" (or
   // AURORA_BACKUP_DIR) at another drive, a NAS share or a synced folder for
   // that. `"backups": false` switches the daily snapshot off.
-  BACKUP_DIR: path.resolve(ROOT, process.env.AURORA_BACKUP_DIR || userConfig.backupDir || path.join(DATA_DIR, "backups")),
+  BACKUP_DIR: path.resolve(HOME, process.env.AURORA_BACKUP_DIR || userConfig.backupDir || path.join(DATA_DIR, "backups")),
   // A SECOND place every snapshot is copied to (and verified in): another
   // drive, a NAS share, a synced folder. With the default backup folder
   // beside the data, this is what survives the disk. "backupMirrorDir" in
   // config.json, or AURORA_BACKUP_MIRROR_DIR. Unset = no second copy.
   BACKUP_MIRROR_DIR: (process.env.AURORA_BACKUP_MIRROR_DIR || userConfig.backupMirrorDir)
-    ? path.resolve(ROOT, process.env.AURORA_BACKUP_MIRROR_DIR || userConfig.backupMirrorDir)
+    ? path.resolve(HOME, process.env.AURORA_BACKUP_MIRROR_DIR || userConfig.backupMirrorDir)
     : null,
   BACKUPS: userConfig.backups !== false,
   // How many snapshots are kept: { "daily": 7, "weekly": 4, "monthly": 3 }.
@@ -346,13 +354,13 @@ module.exports = {
   FFMPEG,
   FFPROBE,
   TESSERACT,
-  PYTHON,
+  get PYTHON() { return python(); },
   ARIA2,
   aria2Available: !!ARIA2,
   // RPC port for our own aria2c instance. Only bound on localhost.
   ARIA2_PORT: userConfig.aria2Port || 6801,
   ffmpegAvailable: !!(FFMPEG && FFPROBE),
-  ocrAvailable: !!(FFMPEG && FFPROBE && TESSERACT && PYTHON),
+  get ocrAvailable() { return !!(FFMPEG && FFPROBE && TESSERACT && python()); },
   VIDEO_EXTENSIONS: [".mp4", ".mkv", ".webm", ".avi", ".mov", ".m4v"],
   SUBTITLE_EXTENSIONS: [".srt", ".vtt"],
   IMAGE_EXTENSIONS: [".jpg", ".jpeg", ".png", ".webp"],

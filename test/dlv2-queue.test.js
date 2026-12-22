@@ -4,17 +4,14 @@
 // episode for someone watching pushes the others aside for a moment — and
 // what survives a restart. (docs/downloads-v2.md)
 //
-// Nothing here touches the real server, its data/ or the network: src/ is
-// copied into a temp folder with its own config.json and data/ and required
-// from there (the same private root as test/dlrace-queue.test.js); the engine
-// is an in-memory fake; fetch is refused.
-const { test, before, after } = require("node:test");
+// Private server and fake download engine: test/support/home.js, fake-engine.js.
+const { test, before } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
+const home = require("./support/home");
+const makeEngine = require("./support/fake-engine");
 
-const REPO = path.join(__dirname, "..");
 let root;
 let downloads, D, config, settings, badreleases, monoDefault;
 let engine;
@@ -23,7 +20,6 @@ let load = { watching: 0, streams: 0 };
 let sources = {};
 let lookups = 0;
 let probes = {};             // file path → what "ffprobe" says
-const realFetch = global.fetch;
 const MIN = 60 * 1000;
 
 const HASH = (c) => String(c).repeat(40).slice(0, 40);
@@ -37,131 +33,19 @@ const until = async (fn, what, ms = 15000) => {
   }
 };
 
-// ---------- the fake engine ----------
-const makeEngine = (stagingRoot, fileProgress) => {
-  const torrents = new Map();
-  const byGid = new Map();
-  const log = { added: [], removed: [], purged: [], deselected: [], selected: [], limits: [] };
-  let seq = 0;
-  const get = (h) => torrents.get(h);
-  const eng = {
-    log,
-    // `reported`: the length the engine SAYS each file has (a big film
-    // without writing gigabytes to the test's disk)
-    define(infoHash, { files = 1, length = 100000, meta = true, ext = ".mkv", names = null, lengths = null, reported = null } = {}) {
-      const dir = path.join(stagingRoot, infoHash);
-      fs.mkdirSync(dir, { recursive: true });
-      const list = [];
-      const n = names ? names.length : files;
-      for (let i = 1; i <= n; i++) {
-        const p = path.join(dir, names ? names[i - 1] : `file${i}${ext}`);
-        fs.mkdirSync(path.dirname(p), { recursive: true });
-        const len = lengths ? lengths[i - 1] : length;
-        fs.writeFileSync(p, Buffer.alloc(len, i));
-        list.push({ index: i, path: p, length: reported || len, completed: 0, selected: false });
-      }
-      torrents.set(infoHash, { infoHash, gid: null, files: list, speed: 0, seeders: 0, connections: 0, state: "active", meta, waiters: [], error: null, errorCode: null });
-    },
-    set(infoHash, fileIndex, completed, { speed, seeders, connections, state, error, errorCode } = {}) {
-      const t = get(infoHash);
-      const f = t.files.find((x) => x.index === fileIndex);
-      if (completed != null) f.completed = completed === "all" ? f.length : completed;
-      if (speed != null) t.speed = speed;
-      if (seeders != null) t.seeders = seeders;
-      if (connections != null) t.connections = connections;
-      if (state) t.state = state;
-      if (error) t.error = error;
-      if (errorCode != null) t.errorCode = errorCode;
-    },
-    meta(infoHash) { const t = get(infoHash); t.meta = true; for (const w of t.waiters.splice(0)) w.resolve(); },
-    isLive: (infoHash) => { const t = get(infoHash); return !!(t && t.gid && byGid.has(t.gid)); },
-    gidOf: (infoHash) => (get(infoHash) || {}).gid,
-    selectedOf: (infoHash) => get(infoHash).files.filter((f) => f.selected).map((f) => f.index),
-    reset() { torrents.clear(); byGid.clear(); for (const k of Object.keys(log)) log[k].length = 0; },
-    // the wrapper's surface
-    available: () => true,
-    running: () => true,
-    stagingDir: (h) => path.join(stagingRoot, h),
-    fileProgress,
-    add(magnet, infoHash, fileIndex) {
-      const t = get(infoHash);
-      if (!t) return Promise.reject(new Error(`unknown torrent ${infoHash}`));
-      log.added.push(`${infoHash}#${fileIndex}`);
-      const ready = () => {
-        if (!t.gid || !byGid.has(t.gid)) { t.gid = `gid${++seq}`; byGid.set(t.gid, t); t.state = "active"; t.error = null; t.errorCode = null; }
-        t.files.find((f) => f.index === fileIndex).selected = true;
-        return t.gid;
-      };
-      if (t.meta) return Promise.resolve().then(ready);
-      return new Promise((resolve, reject) => t.waiters.push({ resolve: () => resolve(ready()), reject }));
-    },
-    async status(gid) {
-      const t = byGid.get(gid);
-      if (!t) throw new Error(`aria2.tellStatus: GID ${gid} is not found`);
-      return {
-        state: t.state, error: t.error, errorCode: t.errorCode, downloadSpeed: t.speed, peers: t.seeders || t.connections,
-        seeders: t.seeders, connections: t.connections, infoHash: t.infoHash,
-        pieceLength: 16384, numPieces: 10, bitfield: "000",
-        files: t.files.map((f) => ({ ...f })),
-      };
-    },
-    async select(gid, fileIndex, wanted) {
-      const t = byGid.get(gid);
-      if (!t) throw new Error("gone");
-      t.files.find((f) => f.index === fileIndex).selected = !!wanted;
-      (wanted ? log.selected : log.deselected).push(`${t.infoHash}#${fileIndex}`);
-      return true;
-    },
-    async limit(gid, bps) { log.limits.push(`${gid}:${bps}`); return "OK"; },
-    async peers() { return []; },
-    async remove(gid) {
-      const t = byGid.get(gid);
-      if (!t) return;
-      byGid.delete(gid);
-      log.removed.push(t.infoHash);
-    },
-    async removeByInfoHash(infoHash) {
-      const t = get(infoHash);
-      if (!t) return 0;
-      for (const w of t.waiters.splice(0)) w.reject(new Error("the download was removed before its details arrived"));
-      if (t.gid && byGid.has(t.gid)) { byGid.delete(t.gid); log.removed.push(infoHash); }
-      return 1;
-    },
-    async purge(infoHash) {
-      log.purged.push(infoHash);
-      fs.rmSync(path.join(stagingRoot, infoHash), { recursive: true, force: true });
-    },
-    applyEnginePlan: async () => ({ applied: true }),
-  };
-  return eng;
-};
-
 // ---------- the private root ----------
 before(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-dlv2-"));
-  fs.cpSync(path.join(REPO, "src"), path.join(root, "src"), { recursive: true });
-  fs.copyFileSync(path.join(REPO, "package.json"), path.join(root, "package.json"));
-  fs.symlinkSync(path.join(REPO, "node_modules"), path.join(root, "node_modules"), "junction");
-  const movies = path.join(root, "media", "movies");
-  const shows = path.join(root, "media", "shows");
-  fs.mkdirSync(movies, { recursive: true });
-  fs.mkdirSync(shows, { recursive: true });
-  fs.mkdirSync(path.join(root, "data", "cache"), { recursive: true });
-  fs.writeFileSync(path.join(root, "config.json"), JSON.stringify({
-    port: 0, libraries: { movies: [movies], shows: [shows] },
-    onlineMetadata: false, skipDatabases: false, prewarmStreams: false, autoOcrSubtitles: false,
-    preconvert: false, notifications: {}, downloadMinFreePercent: 0, authMode: "open",
-  }));
-  global.fetch = async () => { throw new Error("network is not allowed in this test"); };
-  const S = (p) => require(path.join(root, "src", p));
+  const H = home();
+  root = H.root;
+  const shows = H.shows;
+  const { S } = H;
   config = S("config");
-  assert.ok(config.DATA_DIR.startsWith(root), "the private root is in use, not the repo's data/");
   downloads = S("media/downloads");
   settings = S("lib/settings");
   badreleases = S("media/badreleases");
   D = downloads._internals;
   monoDefault = D.seams.clock;
-  engine = makeEngine(path.join(root, "staging"), S("media/aria2").fileProgress);
+  engine = makeEngine({ staging: H.staging, fileProgress: S("media/aria2").fileProgress });
   D.setEngine(engine);
   D.seams.auto = false;
   D.seams.clock = () => T;
@@ -170,19 +54,6 @@ before(() => {
   D.seams.streaming = () => new Set();
   D.seams.probe = async (file) => probes[file] || null;
   D.seams.findSources = async (job) => { lookups++; const s = sources[job.imdbId]; if (!s) throw new Error("no such title"); return { imdbId: job.imdbId, streams: badreleases.apply(job.type === "show" ? `${job.imdbId}:${job.season}:${job.episode}` : job.imdbId, s) }; };
-});
-
-after(async () => {
-  global.fetch = realFetch;
-  await new Promise((r) => setTimeout(r, 200));
-  try { fs.rmdirSync(path.join(root, "node_modules")); } catch { try { fs.unlinkSync(path.join(root, "node_modules")); } catch {} }
-  if (!fs.existsSync(path.join(root, "node_modules"))) {
-    for (let i = 0; i < 20 && fs.existsSync(root); i++) {
-      try { fs.rmSync(root, { recursive: true, force: true }); } catch {}
-      if (fs.existsSync(root)) await new Promise((r) => setTimeout(r, 150));
-    }
-  }
-  setTimeout(() => process.exit(process.exitCode || 0), 50).unref();
 });
 
 // ---------- helpers ----------
