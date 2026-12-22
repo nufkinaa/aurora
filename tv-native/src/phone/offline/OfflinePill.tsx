@@ -1,4 +1,4 @@
-// The one calm line with no connection (docs/offline-look.md §7, the website's ws.js banner): a
+// The one calm line with no connection (the website's ws.js banner): a
 // pill above the tab bar — the amber no-signal sign, "No connection" (or "Can't reach Aurora —
 // trying again…"), a hairline, then "On this device" in mint. Not an alarm: what is saved here
 // still plays, and the line leads there. On the place itself its link gives way; over a player

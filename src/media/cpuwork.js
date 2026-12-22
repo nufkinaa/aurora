@@ -389,4 +389,4 @@ const _reset = () => {
   for (const k of Object.keys(stats)) stats[k] = 0;
 };
 
-module.exports = { viewer, background, speculative, status, PRIORITY, QUIET_MS, BUDGET, SMALL_THREADS, budget, budgetWhy, WEIGHTS, _internals: { deps, jobs, viewers, waiters, stats, drain, _reset } };
+module.exports = { viewer, background, speculative, status, PRIORITY, QUIET_MS, budget, budgetWhy, _internals: { deps, jobs, viewers, waiters, stats, drain, _reset } };

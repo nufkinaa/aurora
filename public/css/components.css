@@ -115,19 +115,6 @@
 .nav.solid .nav-spacer {
   opacity: 1;
 }
-/* The aurora canvas (js/aurora.js paints it — real curtains: bright green
-   base edge, rays thinning upward into a violet fringe, slow folds). It
-   only paints while the nav is solid and the tab is visible. */
-.nav-aurora {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  /* No filter here on purpose: js/aurora.js paints sharp and applies its own
-     Gaussian to the finished frame. A second blur at this level would smear
-     the result (and stack with the painter's own fallback on old browsers). */
-}
-
 /* Live download pill — quiet, informative, gone when idle */
 .nav-dl {
   flex: none;
@@ -818,12 +805,6 @@
   flex-direction: column;
   gap: 10px;
   pointer-events: none;
-}
-/* the classic look's player: above its dock, whatever its height (player.js
-   --player-dock-h) — they sat on it, over Settings and full screen, and an
-   Undo toast took the clicks meant for them (the glass look has its own) */
-html:not([data-look="glass"]) body:has(.player) #toasts {
-  bottom: calc(var(--player-dock-h, 104px) + 12px);
 }
 .toast {
   display: flex;
@@ -1676,61 +1657,10 @@ html:not([data-look="glass"]) body:has(.player) #toasts {
   background: #c7bfff;
   color: #0b0c14;
 }
-/* Look picker (Preferences → Appearance) */
-.look-pick {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 12px 14px;
-  min-width: 170px;
-  border-radius: 12px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  text-align: left;
-}
-.look-pick.on {
-  border-color: var(--accent);
-  box-shadow: inset 0 0 0 1px var(--accent);
-}
-.look-pick:focus {
-  box-shadow: var(--focus-ring);
-}
 /* a phone: the look and theme cards in one even column (each was as wide
    as its own words — 190, 272 and 214px one under the other at 320px) */
 @media (max-width: 480px) {
-  .look-pick,
   .theme-pick { flex: 1 1 100%; }
-}
-.look-pick-swatch {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  width: 100%;
-  height: 54px;
-  padding: 6px;
-  border-radius: 8px;
-  background: #0b0c14;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-}
-.look-pick-swatch i {
-  display: block;
-  border-radius: 3px;
-  background: rgba(255, 255, 255, 0.12);
-}
-.look-pick-nav { height: 7px; width: 60%; }
-.look-pick-hero { height: 18px; width: 100%; background: linear-gradient(90deg, rgba(139,123,255,0.5), rgba(78,163,255,0.25)) !important; }
-.look-pick-row { height: 9px; width: 85%; }
-.look-pick.glass-preview .look-pick-swatch {
-  background: radial-gradient(80% 60% at 30% 30%, rgba(60, 235, 150, 0.35), transparent 60%), radial-gradient(60% 50% at 70% 60%, rgba(150, 120, 255, 0.4), transparent 65%), #070811;
-}
-.look-pick.glass-preview .look-pick-swatch i {
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.22);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5);
-}
-.look-pick.glass-preview .look-pick-hero {
-  border-radius: 7px;
-  background: rgba(255, 255, 255, 0.14) !important;
 }
 
 /* ---------- the one-time "new look" note ---------- */
@@ -1759,34 +1689,10 @@ html:not([data-look="glass"]) body:has(.player) #toasts {
   animation: modal-in var(--t-med) var(--ease);
   text-align: center;
 }
-.look-notice-glyph {
-  width: 54px;
-  height: 54px;
-  margin: 0 auto 14px;
-  border-radius: 16px;
-  background: conic-gradient(from 210deg, #6c58ff, #b76cff, #4ea3ff, #6c58ff);
-  box-shadow: 0 0 30px rgba(124, 100, 255, 0.55);
-}
-/* (in the "new look" dialog's title, the glyph is the size of a letter) */
-.modal-icon > .look-notice-glyph {
-  display: inline-block;
-  width: 22px;
-  height: 22px;
-  margin: 0;
-  border-radius: 7px;
-  vertical-align: -3px;
-  box-shadow: 0 0 14px rgba(124, 100, 255, 0.5);
-}
 .look-notice-title {
   font-size: 1.3rem;
   font-weight: 900;
   letter-spacing: -0.02em;
-}
-.look-notice-text {
-  margin: 10px 0 18px;
-  color: var(--text-dim);
-  line-height: 1.5;
-  text-wrap: pretty;
 }
 .look-notice-actions {
   display: flex;
@@ -1802,8 +1708,6 @@ html:not([data-look="glass"]) body:has(.player) #toasts {
 }
 
 /* ---- the confirm sheet (ui.confirmSheet) rides the look-notice card ---- */
-.look-notice.sheet .look-notice-text { margin-top: 8px; }
-.sheet-icon { font-size: 2rem; line-height: 1; margin-bottom: 10px; }
 /* short "nothing here" lines inside cards (Preferences) */
 .empty-note { color: var(--text-dim); font-size: 0.92rem; padding: 6px 0; }
 
@@ -3003,7 +2907,7 @@ html[data-look="glass"] .calg-arrow { background: rgba(255, 255, 255, 0.07); box
 
 /* ==================================================================
    offline-look (2026-11-10) — "on this device", one mark everywhere
-   js/offlineUi.js draws it; docs/offline-look.md lists the values.
+   js/offlineUi.js draws it.
    The mark is one <i class="dev-mark" data-state="…"> holding one svg:
      none      a thin ring and an arrow landing on a line (can be saved)
      queued    the ring dotted (waiting for its turn)
@@ -3207,8 +3111,7 @@ html:root :is(
   box-shadow: var(--focus-ring);
 }
 /* …violet, held off the edge, on a white key (a white ring on white is no ring) */
-html:root :is(.btn-primary, .src-save:not(.on), .pg-tool--solid, .pg-chip.on, .play-btn--gold, .play-btn--aurora):focus-visible,
-html:not([data-look="glass"]):root :is(.chip.on, .cat-pill.on, .season-pill.active, .source-filter.active):focus-visible {
+html:root :is(.btn-primary, .src-save:not(.on), .pg-tool--solid, .pg-chip.on, .play-btn--gold, .play-btn--aurora):focus-visible {
   box-shadow: var(--focus-ring-light);
 }
 /* disabled */

@@ -2,25 +2,20 @@
 // person replaces a bad copy in the library with another source of the same
 // title — no admin, no delete.
 //
-// Played out like test/dlrace-queue.test.js: src/ is copied into a temp root
-// with its own config.json, data/ and library and required from THERE; the
-// download engine is an in-memory fake (downloads._internals.setEngine), the
-// source lookups and "is somebody playing it" are seams, and fetch is
-// refused. Nothing here touches the real server, its data/ or the network.
-const { test, before, after } = require("node:test");
+// Private server and fake download engine: test/support/home.js, fake-engine.js.
+const { test, before } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
+const home = require("./support/home");
+const makeEngine = require("./support/fake-engine");
 
-const REPO = path.join(__dirname, "..");
 let root, S;
 let downloads, D, replace, R, badreleases, idpins, scanner, profiles, imdb, smartdl, config, reports;
 let engine;
 let T = Date.now();
 let sources = {};       // "<imdbId>[:s:e]" → streams
 let playing = new Set(); // paths somebody is "playing"
-const realFetch = global.fetch;
 
 const HASH = (c) => String(c).repeat(40).slice(0, 40);
 const flush = async (n = 6) => { for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)); };
@@ -31,48 +26,6 @@ const until = async (fn, what, ms = 15000) => {
     if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);
     await new Promise((r) => setTimeout(r, 15));
   }
-};
-
-// ---------- a fake engine (the subset of test/dlrace-queue.test.js's) ----------
-const makeEngine = (stagingRoot, fileProgress) => {
-  const torrents = new Map();
-  const byGid = new Map();
-  let seq = 0;
-  return {
-    define(infoHash, { length = 4096, ext = ".mkv" } = {}) {
-      const dir = path.join(stagingRoot, infoHash);
-      fs.mkdirSync(dir, { recursive: true });
-      const p = path.join(dir, `release${ext}`);
-      fs.writeFileSync(p, Buffer.alloc(length, 7));
-      torrents.set(infoHash, { infoHash, gid: null, files: [{ index: 1, path: p, length, completed: 0, selected: false }], speed: 0, state: "active", error: null });
-    },
-    finish(infoHash) { const t = torrents.get(infoHash); t.files[0].completed = t.files[0].length; t.speed = 1000; },
-    fail(infoHash, error) { const t = torrents.get(infoHash); t.state = "error"; t.error = error; },
-    reset() { torrents.clear(); byGid.clear(); },
-    available: () => true,
-    running: () => true,
-    stagingDir: (h) => path.join(stagingRoot, h),
-    fileProgress,
-    add(magnet, infoHash, fileIndex) {
-      const t = torrents.get(infoHash);
-      if (!t) return Promise.reject(new Error(`unknown torrent ${infoHash}`));
-      return Promise.resolve().then(() => {
-        if (!t.gid || !byGid.has(t.gid)) { t.gid = `gid${++seq}`; byGid.set(t.gid, t); }
-        t.files[fileIndex - 1].selected = true;
-        return t.gid;
-      });
-    },
-    async status(gid) {
-      const t = byGid.get(gid);
-      if (!t) throw new Error(`GID ${gid} is not found`);
-      return { state: t.state, error: t.error, downloadSpeed: t.speed, peers: 3, seeders: 3, connections: 3, infoHash: t.infoHash, files: t.files.map((f) => ({ ...f })) };
-    },
-    async select() { return true; },
-    async remove(gid) { byGid.delete(gid); },
-    async removeByInfoHash() { return 1; },
-    async purge(infoHash) { fs.rmSync(path.join(stagingRoot, infoHash), { recursive: true, force: true }); },
-    applyEnginePlan: async () => ({ applied: true }),
-  };
 };
 
 // ---------- the private root ----------
@@ -93,26 +46,14 @@ const SHOW_ID = "tt8800002";
 let moviesRoot, showsRoot;
 
 before(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-replace-"));
-  fs.cpSync(path.join(REPO, "src"), path.join(root, "src"), { recursive: true });
-  fs.copyFileSync(path.join(REPO, "package.json"), path.join(root, "package.json"));
-  fs.symlinkSync(path.join(REPO, "node_modules"), path.join(root, "node_modules"), "junction");
-  moviesRoot = path.join(root, "media", "movies");
-  showsRoot = path.join(root, "media", "shows");
-  fs.mkdirSync(moviesRoot, { recursive: true });
+  const H = home();
+  root = H.root;
+  moviesRoot = H.movies;
+  showsRoot = H.shows;
   fs.mkdirSync(showsRoot, { recursive: true });
-  fs.mkdirSync(path.join(root, "data", "cache"), { recursive: true });
   fs.writeFileSync(path.join(root, "data", "profiles.json"), JSON.stringify(PROFILES));
-  fs.writeFileSync(path.join(root, "config.json"), JSON.stringify({
-    port: 0, libraries: { movies: [moviesRoot], shows: [showsRoot] },
-    onlineMetadata: false, skipDatabases: false, prewarmStreams: false, autoOcrSubtitles: false,
-    preconvert: false, notifications: {}, downloadMinFreePercent: 0, authMode: "open",
-  }));
-  global.fetch = async () => { throw new Error("network is not allowed in this test"); };
-
-  S = (p) => require(path.join(root, "src", p));
+  S = H.S;
   config = S("config");
-  assert.ok(config.DATA_DIR.startsWith(root), "the private root is in use, not the repo's data/");
   downloads = S("media/downloads");
   replace = S("media/replace");
   badreleases = S("media/badreleases");
@@ -124,7 +65,7 @@ before(() => {
   reports = S("routes/reports");
   D = downloads._internals;
   R = replace._internals;
-  engine = makeEngine(path.join(root, "staging"), S("media/aria2").fileProgress);
+  engine = makeEngine({ staging: H.staging, fileProgress: S("media/aria2").fileProgress, people: 3, length: 4096, fill: 7 });
   D.setEngine(engine);
   D.seams.auto = false;
   D.seams.probe = async () => null; // (the fake files are not films: ffprobe would call them fakes — test/dlv2-queue.test.js covers that)
@@ -141,19 +82,6 @@ before(() => {
   R.seams.inUse = (p) => playing.has(path.resolve(p));
   R.seams.waitMs = 20;
   R.seams.busyMs = 5;
-});
-
-after(async () => {
-  global.fetch = realFetch;
-  await new Promise((r) => setTimeout(r, 200));
-  try { fs.rmdirSync(path.join(root, "node_modules")); } catch { try { fs.unlinkSync(path.join(root, "node_modules")); } catch {} }
-  if (!fs.existsSync(path.join(root, "node_modules"))) {
-    for (let i = 0; i < 20 && fs.existsSync(root); i++) {
-      try { fs.rmSync(root, { recursive: true, force: true }); } catch {}
-      if (fs.existsSync(root)) await new Promise((r) => setTimeout(r, 150));
-    }
-  }
-  setTimeout(() => process.exit(process.exitCode || 0), 50).unref();
 });
 
 // Downloads v2: a copy that fails moves to the next copy, and with none left

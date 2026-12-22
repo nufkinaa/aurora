@@ -347,8 +347,7 @@ const decodeStaged = async ({ key, videoPath, audio, stream, dur, priority, conc
 // is stopped and hands its callers the urgent result.
 const jobs = new Map();
 
-// How many parts an urgent decode is split into (tools/subsync-eval and
-// docs/qa/subtitle-sync/REPORT.md "Speed": the parts run side by side; the
+// How many parts an urgent decode is split into (measured: the parts run side by side; the
 // disk, not the CPU, is what a 2-hour file waits on).
 const URGENT_PARTS = 4;
 const URGENT_PARTS_BUSY = 2; // while a viewer's stream is being encoded
@@ -507,4 +506,4 @@ const alignInWorker = async (speech, cues, opts = {}) => {
   }
 };
 
-module.exports = { timeline, cached, alignInWorker, filterFor, V, URGENT_PARTS, _internals: { deps, keyOf, memo, jobs, DIR, decodePart, decodeStaged, SEGMENT_S } };
+module.exports = { timeline, cached, alignInWorker, filterFor, V, _internals: { deps, keyOf, memo, jobs, DIR, decodePart, decodeStaged, SEGMENT_S } };

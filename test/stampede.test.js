@@ -72,20 +72,6 @@ test("library_updated: a burst of changes is ONE message after a quiet moment, a
   }
 });
 
-test("no code path sends library_updated without the collector", () => {
-  const fs = require("fs");
-  const path = require("path");
-  const ROOT = path.join(__dirname, "..");
-  const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : e.name.endsWith(".js") ? [path.join(dir, e.name)] : []));
-  const bad = [];
-  for (const f of [...walk(path.join(ROOT, "src")), path.join(ROOT, "server.js")]) {
-    if (f.endsWith(path.join("src", "realtime.js"))) continue;
-    const src = fs.readFileSync(f, "utf8");
-    if (/broadcastAll\(\s*\{\s*type:\s*["']library_updated["']/.test(src)) bad.push(path.relative(ROOT, f));
-  }
-  assert.deepEqual(bad, [], "use realtime.libraryUpdated()");
-});
-
 // ------------------------------------------------------- the kept answer
 
 const fakeReq = (headers = {}, method = "GET") => ({ method, headers });

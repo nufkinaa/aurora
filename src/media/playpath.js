@@ -17,8 +17,7 @@
 // The website and the TV both ask this table (parity): a browser that
 // decodes HEVC in hardware gets the HEVC, a TV that passes E-AC-3 through
 // gets the E-AC-3. PURE — no requires, no clock: the tests run it as it is
-// over many file × device combinations (test/playpath.test.js), and
-// tools/playpath-count.js counts a whole library with it.
+// over many file × device combinations (test/playpath.test.js).
 //
 // Each answer carries `why`: one short line per thing that decided it, for
 // the logs, the admin and the device checks.
@@ -269,4 +268,4 @@ const decide = (facts, caps, opts = {}) => {
   return out;
 };
 
-module.exports = { decide, factsOfItem, factsOfRelease, videoVerdict, audioVerdict, neededProfile, hdrVerdict, audioName, COPYABLE };
+module.exports = { decide, factsOfItem, factsOfRelease, audioName, COPYABLE };

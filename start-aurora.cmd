@@ -12,7 +12,7 @@ rem   start-aurora.cmd          the server under the keeper (recommended)
 rem   start-aurora.cmd --bare   the server alone, as before: nothing restarts it
 rem
 rem Optional: set the AURORA_NODE environment variable to a specific node.exe
-rem to pin a Node version (e.g. `setx AURORA_NODE C:\node20\node.exe`);
+rem to pin a Node version (e.g. `setx AURORA_NODE C:\node22\node.exe`);
 rem otherwise the system node is used.
 cd /d "%~dp0"
 set "AURORA_ENTRY=scripts\keeper.js"

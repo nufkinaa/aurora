@@ -1,6 +1,6 @@
 // Where people are TALKING in a film's audio: a voice-activity detector in
 // plain JavaScript, for lining subtitles up with what is said (media/subsync
-// audio alignment, docs/qa/subtitle-sync/REPORT.md).
+// audio alignment).
 //
 // Input: mono 16-bit PCM at 8 kHz (ffmpeg decodes the film's centre channel
 // where the layout has one — that is where dialogue is mixed — else the
@@ -21,7 +21,7 @@
 // ±50 ms … ±1 s), and a logistic regression over those 25 features turns
 // them into a probability.
 //
-// WHAT IT WAS FITTED ON (tools/subsync-eval/train-vad.js, 2026-10-17): the
+// WHAT IT WAS FITTED ON (2026-10-17): the
 // label is "a line of the item's own embedded English subtitle is on
 // screen", every 5th frame of SIX library items — Avatar: Fire and Ash,
 // Eternity, Project Hail Mary (stereo), Regretting You, The Thursday Murder
@@ -29,13 +29,11 @@
 // others it never saw — Caught Stealing, Inception, Knives Out, The Ministry
 // of Ungentlemanly Warfare, The Roses, Silo S03E01/E02/E05, Ted 1x1/1x2
 // (stereo)/S02E06: area under the ROC curve against their own subtitles
-// 0.900 on average (0.827-0.963), where the plain energy gate (`energyProb`,
-// kept as the baseline) gets 0.669, the speech-band energy (`bandProb`)
-// 0.678, and the hand-written weights this file had before 0.835. The same
+// 0.900 on average (0.827-0.963), where a plain energy gate gets 0.669, the
+// speech-band energy 0.678, and the hand-written weights this file had before 0.835. The same
 // fit the other way round (on the eleven, checked on the six) gets 0.894:
 // the numbers do not depend on which films it saw. What matters more — how
-// well subtitles are lined up with it — is in docs/qa/subtitle-sync/REPORT.md
-// ("Speech detection"): of the five detectors it lines up the most and
+// well subtitles are lined up with it — was measured too: of the five detectors it lines up the most and
 // refuses nothing it should match.
 // `delay`: the probability leads the subtitles it was fitted to by 0.08 s
 // (the median over the six, lines taken as the aligner takes them: their
@@ -106,7 +104,6 @@ const LAG_MAX = Math.ceil(RATE / 80);
 
 // Raw per-frame numbers.
 const RAW = 10; // [logE, band0..5, flatness, voicing, flux]
-const ROWS_V = 1; // the raw rows' version: bump when the extractor changes (eval caches)
 const EPS = 1e-3;
 
 // One frame pair's spectra -> raw rows. `w1`/`w2`: windowed frames.
@@ -155,7 +152,6 @@ const createExtractor = () => {
   let rows = new Float32Array(RAW * 4096);
   let frames = 0;
   const prev1 = new Float64Array(6).fill(Math.log10(EPS));
-  const pending = []; // a frame waiting for its pair: start offset in buf
 
   const ensureRows = (n) => {
     if ((frames + n) * RAW <= rows.length) return;
@@ -391,12 +387,10 @@ const features = (rows) => {
   return out;
 };
 
-// The model: standardisation, then a logistic regression ({ w, b }) — or,
-// for the evaluation's sake, one hidden layer ({ W1, b1, w2, b2 }, tanh;
-// measured, not better: see the report). Written by
-// tools/subsync-eval/train-vad.js — see the top of this file for what it
-// was fitted on.
-// MODEL-BEGIN (train-vad.js --write replaces this block)
+// The model: standardisation, then a logistic regression ({ w, b }) — or one
+// hidden layer ({ W1, b1, w2, b2 }, tanh; measured, not better). See the top
+// of this file for what it was fitted on.
+// MODEL-BEGIN
 // fitted 2026-10-17, logistic, on Avatar_Fire_and_Ash_2025_, Eternity, Project_Hail_Mary_2026_, Regretting_You, The_Thursday_Murder_Club, Spider_Noir_S01E01 (901288 frames)
 const MODEL = {"mean":[1.0954,1.0953,1.0953,1.0172,1.0171,1.2052,0.2474,0.2474,0.2474,0.4671,0.4672,0.4672,0.3853,-0.9405,-0.9405,-0.782,-0.7086,-0.7736,-1.1527,-1.3976,-1.6933,0.4918,0.4918,0.4514,1.0953],"std":[1.0307,0.9737,0.8513,0.9839,0.7923,1.0482,0.2053,0.2326,0.1839,0.2088,0.1676,0.1515,0.3419,0.8892,0.8067,0.821,0.51,0.498,0.6584,0.76,0.854,0.3024,0.1943,0.3519,0.6908],"w":[0.3793,0.3388,-1.153,-0.1843,1.0983,0.1846,-0.1456,0.1481,2.0743,0.0077,0.2353,0.0281,-0.2121,-0.0602,-0.1341,-0.0271,0.088,0.0105,-0.2123,0.1593,0.0725,0.0177,-0.2118,-0.1719,0.1861],"b":0.2142,"delay":8};
 // MODEL-END
@@ -439,43 +433,4 @@ const probabilities = (rows, model = MODEL) => {
   return out;
 };
 
-// The baseline: level over the local noise floor, nothing else.
-const energyProb = (rows) => {
-  const E = col(rows, 0);
-  const { F, C } = floorCeil(E);
-  const n = E.length;
-  const out = new Uint8Array(n);
-  for (let i = 0; i < n; i++) {
-    const span = Math.max(0.3, C[i] - F[i]);
-    out[i] = Math.round(sigmoid(((E[i] - F[i]) / span - 0.5) * 8) * 255);
-  }
-  return out;
-};
-
-// The second baseline: the SPEECH BAND's level (200-2500 Hz, where most of
-// a voice's energy is) over its own local floor — energy, band-limited.
-const bandProb = (rows) => {
-  const n = rows.length / RAW;
-  const S = new Float32Array(n);
-  for (let i = 0; i < n; i++) {
-    const o = i * RAW;
-    S[i] = Math.log10(Math.pow(10, rows[o + 2]) + Math.pow(10, rows[o + 3]) + Math.pow(10, rows[o + 4]) + Math.pow(10, rows[o + 5]) + EPS);
-  }
-  const { F, C } = floorCeil(S);
-  const out = new Uint8Array(n);
-  for (let i = 0; i < n; i++) {
-    const span = Math.max(0.3, C[i] - F[i]);
-    out[i] = Math.round(sigmoid(((S[i] - F[i]) / span - 0.5) * 8) * 255);
-  }
-  return out;
-};
-
-// Whole PCM in, probabilities out (tests, the eval tools).
-const analyse = (pcm, { model = MODEL, baseline = false } = {}) => {
-  const x = createExtractor();
-  x.push(pcm);
-  const rows = x.end();
-  return baseline ? energyProb(rows) : probabilities(rows, model);
-};
-
-module.exports = { RATE, HOP, WIN, RAW, ROWS_V, FEATS, FEATURE_NAMES, MODEL, createExtractor, features, probabilities, energyProb, bandProb, analyse, smooth, _internals: { fft, floorCeil, col, score } };
+module.exports = { RATE, HOP, RAW, FEATS, FEATURE_NAMES, MODEL, createExtractor, features, probabilities, smooth, _internals: { fft, floorCeil, col, score } };

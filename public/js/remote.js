@@ -1,50 +1,39 @@
-// "Your TVs": the phone as a remote, Play on TV — and this browser as a
-// device other devices can play on ("Play on this computer").
-//
-// The protocol is the server's (src/lib/devices.js has it in full). This file
-// is both sides of it for the website:
-//
-//   CONTROLLER — every signed-in tab subscribes, so it knows whether a TV is
-//     on: the "Play on TV" buttons and the Remote entries appear only then.
-//     The remote screen (screens/remote.js) WATCHES one device: the server then
-//     sends its position every second.
-//   TARGET — a computer or a tablet (not a phone: a phone is the remote)
-//     announces itself, unless "Let my other devices play here" is off
-//     (Preferences, this device only). Commands drive the player through the
-//     controller the player registers while it is up (registerPlayerTarget —
-//     screens/player.js, the [phone-remote] block); arrows, OK and Back go
-//     through the same keyboard path as a real keyboard or TV remote
-//     (focus.js), so they move exactly what a key would.
+// "Your TVs": the phone as a remote, Play on TV, and this browser as a device others can play
+// on. The protocol: src/lib/devices.js. Both sides are here:
+//   CONTROLLER  every signed-in tab subscribes, so Play on TV and the Remote
+//               appear only while a TV is on; screens/remote.js watches one
+//               device and gets its position every second
+//   TARGET      a computer or tablet (never a phone) announces itself, unless
+//               switched off in Settings. Commands drive the player through
+//               registerPlayerTarget (screens/player.js); arrows, OK and Back
+//               take the real keyboard path (focus.js)
 import { state } from "./state.js";
 import { send, onMessage } from "./ws.js";
 import { el, toast } from "./ui.js";
 import { navigate } from "./router.js";
 import { PLAY_ON, playOnResult, playOnTitle } from "./playOnWords.js"; // [play-on-tv] the same words as the phone app
+import { ls } from "./store.js";
 
 // ---------------------------------------------------------------- this device
 const KEY_ID = "aurora-device-id";
 const KEY_NAME = "aurora-device-name";
 const KEY_TARGET = "aurora-device-target"; // "0": this device is not offered to the others
 
-const store = {
-  get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
-  set: (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch {} },
-};
 let memId = null;
 export const deviceId = () => {
-  let id = store.get(KEY_ID);
+  let id = ls.get(KEY_ID);
   if (!id || !/^[A-Za-z0-9_-]{8,48}$/.test(id)) {
     const rnd = (crypto && crypto.getRandomValues) ? [...crypto.getRandomValues(new Uint8Array(9))].map((b) => b.toString(16).padStart(2, "0")).join("") : Math.random().toString(16).slice(2, 20);
     id = memId || `web-${rnd}`;
     memId = id;
-    store.set(KEY_ID, id);
+    ls.set(KEY_ID, id);
   }
   return id;
 };
 
 const ua = () => (typeof navigator !== "undefined" ? navigator.userAgent || "" : "");
 // What this device is, in the word the TV shows ("Controlled from Elia's iPad").
-export const deviceWord = () => {
+const deviceWord = () => {
   const u = ua();
   if (/iPhone|iPod/.test(u)) return "iPhone";
   if (/iPad/.test(u) || (/Macintosh/.test(u) && navigator.maxTouchPoints > 1)) return "iPad";
@@ -74,17 +63,17 @@ export const defaultDeviceName = () => {
   const w = deviceWord();
   return w === "iPad" || w === "Android tablet" ? w : `${browserName()} on ${w === "computer" ? "this computer" : w}`;
 };
-export const deviceName = () => (store.get(KEY_NAME) || "").trim() || defaultDeviceName();
+export const deviceName = () => (ls.get(KEY_NAME) || "").trim() || defaultDeviceName();
 export const setDeviceName = (name) => {
   const v = String(name || "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 40);
-  store.set(KEY_NAME, v || null);
+  (v ? ls.set(KEY_NAME, v) : ls.drop(KEY_NAME));
   announce();
   return deviceName();
 };
 export const targetAllowed = () => formOf() !== "phone";
-export const targetEnabled = () => targetAllowed() && store.get(KEY_TARGET) !== "0";
+export const targetEnabled = () => targetAllowed() && ls.get(KEY_TARGET) !== "0";
 export const setTargetEnabled = (on) => {
-  store.set(KEY_TARGET, on ? null : "0");
+  (on ? ls.drop(KEY_TARGET) : ls.set(KEY_TARGET, "0"));
   announce();
 };
 
@@ -421,12 +410,9 @@ export const deviceLine = (d) => {
   return s.screen === "home" ? "On Home" : "Ready";
 };
 
-// ---------------------------------------------------------------- pick a device
-// A sheet listing the devices (or straight through when there is one).
-// Resolves the chosen device, or null.
-// [play-on-tv] `confirm`: Play on TV — with one device on, the sheet still
-// comes up, as "Play “Arrival” on Living room TV?" with that one row: a
-// single press, and a confirmation (`what` is the title it names).
+// Pick a device: a sheet, or straight through when there is one. -> the device or null.
+// `confirm`: Play on TV shows the sheet even with one device, as a confirmation; `what` is the
+// title it names.
 export const chooseDevice = async (title = PLAY_ON.pick, { always = false, confirm = false, what = "" } = {}) => {
   const list = getDevices();
   if (!list.length) return null;
@@ -476,7 +462,7 @@ const remembered = () => {
 };
 
 /** What a library item / episode looks like on the wire (the item the TV opens). */
-export const wireItem = (it) => ({
+const wireItem = (it) => ({
   id: it.id,
   title: it.title || "",
   showTitle: it.showTitle || null,
@@ -489,12 +475,8 @@ export const wireItem = (it) => ({
   duration: it.duration || null,
 });
 
-// Play it there: the command, a word on how it went, and (by default) the
-// remote screen for that device.
-// [play-on-tv] The answer says how it went: playing, or — a TV on "Who's
-// watching?" whose profile has a door — the TV asks for the PIN / password
-// ("Enter your PIN on Living room TV to play Arrival"). Either way the
-// remote screen is the next place: the TV comes into the profile there.
+// Play it there: the command, a word on how it went (playing, or the TV asks for the PIN or
+// password), and by default the remote screen for that device.
 export const playOn = async (device, item, { position = null, restart = false, subLang, audioLang, open = true } = {}) => {
   if (!device || !item) return { ok: false };
   const r = remembered();
@@ -535,10 +517,8 @@ export const continueHere = async (device) => {
   return { ok: true, position };
 };
 
-// The Play-on buttons on screen, painted on every change of the list. Held
-// WEAKLY: a title page that was left must not stay in memory because its
-// button is on this list (test/ui/leaks.test.js). Where WeakRef is missing,
-// the ones no longer in the page are let go on each route change.
+// The Play-on buttons on screen, repainted when the list changes. Held WEAKLY: a left title
+// page must not stay in memory for its button (test/ui/leaks.test.js).
 const buttons = new Set();
 const keepButton = (btn) => buttons.add(typeof WeakRef === "function" ? new WeakRef(btn) : { deref: () => btn, strong: true });
 const pruneButtons = () => {
@@ -560,10 +540,8 @@ if (typeof window !== "undefined") window.addEventListener("hashchange", () => s
 // while no device is on; says the device's name when there is one.
 // `getItem()` -> the library item to play (or null), `opts()` -> playOn options.
 export const playOnButton = ({ getItem, opts = () => ({}), compact = false, bare = false, className = "", ui = "detail.playontv", labelOf = (t) => t } = {}) => { // data-ui
-  // two words for the label: the device's name ("Play on Chrome on PC") and
-  // the short one ("Play on TV"), which a phone's title-page tile shows so it
-  // stays one line like the tiles beside it (the name is in its aria-label,
-  // its tooltip and the confirm sheet)
+  // two words for the label: the device's name, and the short one a phone's tile shows so it
+  // stays one line
   const long = el("span", { class: "rm-long" }, PLAY_ON.button);
   const label = el("span", { class: "rm-words" }, long, el("span", { class: "rm-short", "aria-hidden": "true" }, PLAY_ON.button));
   const b = el("button", {

@@ -1,6 +1,6 @@
 // [auth-round] The phone's sign-in screens: Google's way back into the app, the hand-off kept
 // across a cold start, which Google way runs, the forms' checks and the server's refusals in
-// the contract's words (docs/auth-round.md), and the ask-the-admin wait.
+// the contract's words, and the ask-the-admin wait.
 export {};
 declare const __dirname: string;
 import {isAuthLink, parseGoogleAuth, parsePhoneLink} from '../../src/phone/linkParse';

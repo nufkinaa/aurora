@@ -416,12 +416,11 @@ const get = (code) => {
   return p ? publicParty(p) : null;
 };
 const list = () => [...parties.values()].map(publicSummary);
-const codeFor = (clientId) => byClient.get(clientId) || null;
 const configure = (o = {}) => {
   for (const k of ["graceMs", "startLeadMs", "waitGiveUpMs"]) if (Number.isFinite(o[k])) opts[k] = o[k];
 };
 
 module.exports = {
-  create, join, leave, drop, setItem, setState, setBuffering, react, get, list, codeFor, configure, REACTIONS,
+  create, join, leave, drop, setItem, setState, setBuffering, react, get, list, configure,
   _internals: { parties, byClient, keyOfClient, sanitizeItem, publicParty, memberKey, opts },
 };

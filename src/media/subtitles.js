@@ -426,4 +426,4 @@ const clearCache = () => {
   } catch {}
 };
 
-module.exports = { serveExternal, serveEmbedded, vttText, clearCache, extractAll, cacheFileFor, decodeSubtitle, srtToVtt, playable, _deps: deps, _inflight: inflight };
+module.exports = { serveExternal, serveEmbedded, vttText, clearCache, extractAll, decodeSubtitle, srtToVtt, playable, _deps: deps };

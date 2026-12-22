@@ -173,7 +173,7 @@ const probe = (videoPath) => {
 // server WAITS for instead of one it blocks on. The library enricher uses
 // this one — a blocking probe froze every request, picture and video segment
 // for the length of each ffprobe run (160 ms a file on a two-core box, 300 new
-// files = 48 s of freezes; docs/qa/backend-efficiency). Same question, same
+// files = 48 s of freezes). Same question, same
 // answer, same cache entry; a file is still probed one at a time.
 const probeAsync = async (videoPath) => {
   if (!config.ffmpegAvailable) return null;
@@ -226,4 +226,4 @@ const clearCache = () => {
   store.flush();
 };
 
-module.exports = { probe, probeAsync, getCached, needsProbe, clearCache, TEXT_SUBTITLE_CODECS, _store: store };
+module.exports = { probe, probeAsync, getCached, needsProbe, clearCache, _store: store };

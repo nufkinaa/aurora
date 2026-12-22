@@ -133,7 +133,7 @@ Cold start (almost no history): the Settings genre picks + what other profiles
 in the household have liked in the last 90 days + quality. No picks and no
 household: no personalised rows; the generic home is served as before.
 
-Kids profiles: candidates are filtered by the same rule as the kids gate
+Children mode: candidates are filtered by the same rule as the kids gate
 before ranking (so the rows are full, not filtered down), and the gate in front
 of the router still has the last word.
 

@@ -68,6 +68,10 @@ test("the AVIF encode: the measured settings (tools/avif-bench; crops in docs/qa
 
 // ---- the real thing (skipped where this ffmpeg cannot make an AVIF) --------
 
+// The server's waits are unref'd timers: something has to keep this process up.
+const alive = setInterval(() => {}, 1000);
+test.after(() => clearInterval(alive));
+
 const has = (what) => {
   if (!config.FFMPEG) return false;
   const r = spawnSync(config.FFMPEG, ["-hide_banner", what], { windowsHide: true, encoding: "utf8" });
@@ -185,35 +189,27 @@ test("a picture with see-through parts (logo art) is never an AVIF: it has no al
   }
 });
 
-test("AVIF switched off (config) or not possible: the WebP, nothing pending, nothing queued", { skip: !CAN }, async () => {
+test("AVIF not possible: the WebP, nothing pending, nothing queued", { skip: !CAN }, async () => {
   await probeLanded();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-avif-off-"));
   const made = new Set();
-  const was = config.IMG_AVIF;
   try {
     const src = picture(dir);
-    config.IMG_AVIF = false;
-    assert.equal(iv.hasAvif(), false);
-    const o = { avif: true, maxWaitMs: MADE };
-    const out = await iv.variant(src, 360, o);
-    made.add(out);
-    assert.match(out, /-w360\.webp$/);
-    assert.equal(o.avifPending, undefined);
-    assert.equal(iv._internals.avifInflight.size, 0);
-    config.IMG_AVIF = was;
     // an ffmpeg without the avif muxer
     const p = iv._internals.probe.get();
     iv._internals.probe.set({ avifMux: false });
     try {
       assert.equal(iv.hasAvif(), false);
-      const o2 = { avif: true };
-      assert.equal(await iv.variant(src, 360, o2), out);
-      assert.equal(o2.avifPending, undefined);
+      const o = { avif: true, maxWaitMs: MADE };
+      const out = await iv.variant(src, 360, o);
+      made.add(out);
+      assert.match(out, /-w360\.webp$/);
+      assert.equal(o.avifPending, undefined);
+      assert.equal(iv._internals.avifInflight.size, 0);
     } finally {
       iv._internals.probe.set(p);
     }
   } finally {
-    config.IMG_AVIF = was;
     await cleanUp(dir, made);
   }
 });
@@ -307,7 +303,9 @@ test("routes: Vary: Accept, a short life for the WebP while the AVIF is made, th
   try {
     assert.ok(require("../src/lib/imghosts").extAllowed(url), "a listed picture host");
     // the TV: no Accept → the WebP, a week, and Vary: Accept (the address answers by it)
-    const tv = await get("&w=480");
+    // (on a machine too busy to make it in time the route sends the original: asked again)
+    let tv = await get("&w=480");
+    for (let i = 0; i < 20 && tv.type === "image/jpeg"; i++) tv = await get("&w=480");
     assert.equal(tv.status, 200);
     assert.equal(tv.type, "image/webp");
     assert.equal(tv.cache, "public, max-age=604800");

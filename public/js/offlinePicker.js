@@ -7,11 +7,10 @@
 // as the standing preference (Preferences → Offline changes it back to Ask).
 import { el, fmtBytes, openDialog } from "./ui.js";
 import { preferredQuality, setPreferredQuality, soundLabel } from "./offline.js";
+import { ls } from "./store.js";
 
 const LAST_KEY = "aurora-offline-last";
-const lastPicked = () => {
-  try { return localStorage.getItem(LAST_KEY) || ""; } catch { return ""; }
-};
+const lastPicked = () => ls.get(LAST_KEY) || "";
 
 // Resolves the chosen quality ("original" | "1080" | "720" | "480"), or null.
 // A standing preference that this file can honour skips the sheet.
@@ -32,7 +31,7 @@ export const pickOfflineQuality = (options, { title = "", lead = "", toggle = nu
       done = true;
       if (dlg) dlg.close(q ? "ok" : "cancel");
       if (q) {
-        try { localStorage.setItem(LAST_KEY, q); } catch {}
+        ls.set(LAST_KEY, q);
         if (always) setPreferredQuality(q);
       }
       resolve(q);

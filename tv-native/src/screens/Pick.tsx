@@ -1,5 +1,5 @@
 // The AI tab — the site's "Pick for me" (screens/pickforme.js), on a remote,
-// in the Aurora Play look: "The Draw" (docs/play/tv.md).
+// in the Aurora Play look: "The Draw".
 //
 // Describe the mood, pick Movies or Shows and two taste dials, press Find, and
 // the server (src/media/ai.js) answers with titles and a line on why each one

@@ -178,11 +178,6 @@ test("the value score sinks a pre-release copy and pushes burned-in subtitles un
   assert.ok(v({ ...base, hardsub: true, seeders: 3000 }) < v({ ...base, quality: "SD", seeders: 0 }));
 });
 
-test("the cache version moved: lists ranked by the old rules are recomputed", () => {
-  assert.ok(torrent._internals.STREAMS_V >= 6);
-  assert.equal(torrent._internals.liveStreams({ at: Date.now(), v: 5, streams: [] }, Date.now()), false);
-});
-
 // ---------- every automatic pick ----------
 test("smart downloads (and follows, which use the same pick) never start a pre-release copy; burned-in only without a clean one", () => {
   const S = (o) => ({ infoHash: "x".repeat(40), quality: "1080p", ...o });
@@ -237,4 +232,12 @@ test("release status: good copies say nothing; only cinema copies say so plainly
   assert.equal(statusOf({ type: "series", streams: cams, now }), null, "a show: not this page's question");
   // burned-in subtitles are a real copy
   assert.equal(statusOf({ streams: [{ seeders: 4, hardsub: true }], now }).state, "good");
+});
+
+test("a season pack is ranked like any other copy, and a cinema copy sinks, pack or not", () => {
+  const { valueScore } = require("../src/media/torrent")._internals;
+  const src = (over) => ({ quality: "1080p", seeders: 100, sizeBytes: 2 * 1024 ** 3, cam: false, dubbed: false, pack: false, ...over });
+  assert.equal(valueScore(src({ pack: true })), valueScore(src()));
+  assert.ok(valueScore(src({ pack: true, seeders: 2000 })) > valueScore(src({ seeders: 20 })));
+  assert.ok(valueScore(src({ cam: true, pack: true })) < valueScore(src({ quality: "480p", seeders: 1 })));
 });

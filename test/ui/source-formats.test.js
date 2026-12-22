@@ -37,11 +37,10 @@ const stage = async (page) => {
 
 const SHOTS = process.env.FMT_SHOTS || null;
 
-for (const [name, viewport, look] of [["desktop", DESKTOP, "glass"], ["desktop classic", DESKTOP, "legacy"], ["phone", PHONE, "glass"], ["phone classic", PHONE, "legacy"]]) {
+for (const [name, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) {
   ui.test(`${name}: each source wears its picture and sound formats as badges`, { viewport }, async ({ page, goto, signIn, freshProfile, api }) => {
     await stage(page);
     const me = await freshProfile();
-    if (look === "legacy") await api.ok("PUT", `/api/profiles/${me.id}`, { look: "legacy" }, await api.as(me));
     await signIn(me);
     await goto(`#/discover/movie/${FILM}`, { selector: "#app .screen .detail-title" });
     const cards = page.locator(".sources-section .src-card");

@@ -18,8 +18,8 @@
 // nobody added to for 45 days is dropped.
 "use strict";
 const fs = require("fs");
-const path = require("path");
 const { TIMINGS, DIM_RE, DEVICES, NET_TIERS } = require("./vocab");
+const { cmpVer } = require("./errors");
 
 const RATIO = 1.15;
 const BUCKETS = 140;
@@ -41,13 +41,6 @@ let dirty = false;
 
 const keyOf = (metric, app, v, device, net, dim) => `${metric}|${app}|${v}|${device}|${net}|${dim}`;
 const parseKey = (k) => { const [metric, app, v, device, net, ...rest] = k.split("|"); return { metric, app, v, device, net, dim: rest.join("|") }; };
-
-const cmpVer = (a, b) => {
-  const pa = String(a).split(/[.+-]/).map((x) => parseInt(x, 10) || 0);
-  const pb = String(b).split(/[.+-]/).map((x) => parseInt(x, 10) || 0);
-  for (let i = 0; i < Math.max(pa.length, pb.length); i++) { const d = (pa[i] || 0) - (pb[i] || 0); if (d) return d; }
-  return 0;
-};
 
 const add = (key, ms, now) => {
   let h = hists[key];

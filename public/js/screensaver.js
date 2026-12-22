@@ -4,7 +4,7 @@
 // wakes it instantly. Never over a film that is playing (a paused one is
 // fine), never in a hidden tab, never under a sheet or the profile door, and
 // reduced-motion holds one still image instead of crossfading.
-import { el, artUrl } from "./ui.js";
+import { el, artUrl, reducedMotion } from "./ui.js";
 import { api } from "./api.js";
 import { state } from "./state.js";
 
@@ -99,7 +99,7 @@ const start = async () => {
     };
   };
   show(pool[0]);
-  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const calm = reducedMotion();
   if (!calm && pool.length > 1) {
     slideTimer = setInterval(() => {
       at = (at + 1) % pool.length;
@@ -129,14 +129,6 @@ const onVisibility = () => {
   hiddenAt = 0;
   poke();
   if (away >= AWAY_MS) start();
-};
-
-// test hooks: QA can trigger the saver without waiting out the idle timer,
-// or replay a return from another tab after `awayMs`
-export const _screensaver = {
-  start,
-  stop,
-  returned: (awayMs) => { hiddenAt = Date.now() - awayMs; const away = Date.now() - hiddenAt; hiddenAt = 0; poke(); if (away >= AWAY_MS) return start(); },
 };
 
 export const initScreensaver = () => {

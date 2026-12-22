@@ -1,12 +1,12 @@
 // tools/release.js: the one-command release. Pure parts first, then whole runs in a
 // throwaway repository (a bare "remote", a live clone on master, a release worktree),
 // pushing to that fake remote only. App builds (gradle, signing) are not run here.
-const test = require("node:test");
+const { test, describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { spawnSync } = require("node:child_process");
+const { spawnSync, execFile } = require("node:child_process");
 
 const R = require("../tools/release");
 
@@ -189,12 +189,15 @@ const gitIn = (dir, ...args) => {
 };
 const write = (file, text) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); };
 
-function sandbox() {
+// The remote and the live clone with its branches, made once and copied.
+let template = null;
+test.after(() => template && fs.rmSync(template, { recursive: true, force: true }));
+function made() {
+  if (template) return template;
   const t = fs.mkdtempSync(path.join(os.tmpdir(), "rel-sandbox-"));
   const remote = path.join(t, "remote.git");
   const seed = path.join(t, "seed");
   const live = path.join(t, "live");
-  const repo = path.join(t, "rel");
   spawnSync("git", ["init", "-q", "--bare", "-b", "master", remote]);
   fs.mkdirSync(seed);
   gitIn(seed, "init", "-q", "-b", "master");
@@ -203,11 +206,9 @@ function sandbox() {
   write(path.join(seed, "CHANGELOG.md"), "# Changelog\n\nNewest first.\n\n## 1.0.0 — 2026-01-01\n\n- First.\n");
   write(path.join(seed, ".gitignore"), "config.json\nnode_modules/\n");
   write(path.join(seed, "a.txt"), "a\n");
-  // the release tests: one of them prints the admin password, which must come out masked
+  // one of the tests prints the admin password, which must come out masked
   write(path.join(seed, "test", "tvapp.test.js"), `const t=require("node:test");const fs=require("fs");t("tv",()=>{console.log("pw is "+JSON.parse(fs.readFileSync(__dirname+"/../config.json","utf8")).adminPassword);});\n`);
-  write(path.join(seed, "test", "phoneapp.test.js"), `require("node:test")("phone",()=>{});\n`);
   write(path.join(seed, "test", "other.test.js"), `require("node:test")("other",()=>{});\n`);
-  for (const f of ["ci-tests.js", "select-tests.js"]) write(path.join(seed, "tools", "ci", f), fs.readFileSync(path.join(ROOT, "tools", "ci", f)));
   gitIn(seed, "add", "-A");
   gitIn(seed, "commit", "-q", "-m", "seed");
   gitIn(seed, "remote", "add", "origin", remote);
@@ -242,6 +243,15 @@ function sandbox() {
   gitIn(live, "add", "-A");
   gitIn(live, "commit", "-qm", "flaky test");
   gitIn(live, "checkout", "-q", "master");
+  template = t;
+  return t;
+}
+
+function sandbox() {
+  const t = fs.mkdtempSync(path.join(os.tmpdir(), "rel-sandbox-"));
+  fs.cpSync(made(), t, { recursive: true });
+  const [remote, live, repo] = ["remote.git", "live", "rel"].map((d) => path.join(t, d));
+  gitIn(live, "remote", "set-url", "origin", remote);
   gitIn(live, "worktree", "add", "-q", "--detach", repo);
   write(path.join(repo, "config.json"), JSON.stringify({ adminPassword: SECRET }));
   const notes = path.join(t, "notes.md");
@@ -249,10 +259,10 @@ function sandbox() {
   return { t, remote, live, repo, notes, cleanup: () => fs.rmSync(t, { recursive: true, force: true }) };
 }
 
-const runTool = (s, args) => {
-  const r = spawnSync(process.execPath, [TOOL, "--repo", s.repo, "--live", s.live, "--remote", "origin", "--map", "none", "--staging", path.join(s.t, "staging"), "--date", "2026-11-06", ...args], { encoding: "utf8", env: { ...process.env, ...ID }, timeout: 120000 });
-  return { status: r.status, out: (r.stdout || "") + (r.stderr || "") };
-};
+const runTool = (s, args) => new Promise((resolve) => {
+  execFile(process.execPath, [TOOL, "--repo", s.repo, "--live", s.live, "--remote", "origin", "--staging", path.join(s.t, "staging"), "--date", "2026-11-06", ...args],
+    { env: { ...process.env, ...ID }, timeout: 120000, maxBuffer: 1 << 24 }, (e, out, err) => resolve({ status: e ? e.code : 0, out: `${out}${err}` }));
+});
 const snapshot = (s) => ({
   remote: gitIn(s.remote, "for-each-ref", "--format=%(refname) %(objectname)"),
   live: gitIn(s.live, "rev-parse", "HEAD"),
@@ -261,96 +271,98 @@ const snapshot = (s) => ({
   branches: gitIn(s.live, "for-each-ref", "--format=%(refname) %(objectname)", "refs/heads", "refs/tags"),
 });
 
-test("sandbox: a dry run prints every step and changes nothing; the real run merges, commits, tests, tags and pushes", { timeout: 240000 }, () => {
-  const s = sandbox();
-  try {
-    const before = snapshot(s);
-    const dry = runTool(s, ["--version", "1.0.1", "--branches", "a,b", "--notes-file", s.notes, "--tag", "--push", "--dry-run", "--trailer", "Co-Authored-By: Test <t@t>"]);
-    assert.equal(dry.status, 0, dry.out);
-    for (const step of ["Checks (read-only)", "Fetch origin", "Branch rel-1.0.1", "Merge 2 branch(es)", "CHANGELOG entry", "Version 1.0.1", "Commit", "Tests", "Fast-forward the live tree", "Tag", "Push", "Restart the live server", "QA TV variant", "CI"]) {
-      assert.ok(dry.out.includes(step), `dry run names "${step}"`);
-    }
-    assert.match(dry.out, /merge --no-edit a\b/);
-    assert.match(dry.out, /merge --no-edit origin\/b\b/, "a branch only on the remote is merged from there");
-    assert.match(dry.out, /push origin refs\/tags\/server-1\.0\.1-stable/);
-    assert.match(dry.out, /Dry run done: nothing was changed/);
-    assert.deepEqual(snapshot(s), before, "the dry run changed nothing");
-    assert.ok(!dry.out.includes(SECRET));
+// (each in a sandbox of its own: side by side)
+describe("a whole release in a sandbox", { concurrency: true }, () => {
+  it("a dry run prints every step and changes nothing; the real run merges, commits, tests, tags and pushes", { timeout: 240000 }, async () => {
+    const s = sandbox();
+    try {
+      const before = snapshot(s);
+      const dry = await runTool(s, ["--version", "1.0.1", "--branches", "a,b", "--notes-file", s.notes, "--tag", "--push", "--dry-run", "--trailer", "Co-Authored-By: Test <t@t>"]);
+      assert.equal(dry.status, 0, dry.out);
+      for (const step of ["Checks (read-only)", "Fetch origin", "Branch rel-1.0.1", "Merge 2 branch(es)", "CHANGELOG entry", "Version 1.0.1", "Commit", "Tests", "Fast-forward the live tree", "Tag", "Push", "Restart the live server", "QA TV variant", "CI"]) {
+        assert.ok(dry.out.includes(step), `dry run names "${step}"`);
+      }
+      assert.match(dry.out, /merge --no-edit a\b/);
+      assert.match(dry.out, /merge --no-edit origin\/b\b/, "a branch only on the remote is merged from there");
+      assert.match(dry.out, /push origin refs\/tags\/server-1\.0\.1-stable/);
+      assert.match(dry.out, /Dry run done: nothing was changed/);
+      assert.deepEqual(snapshot(s), before, "the dry run changed nothing");
+      assert.ok(!dry.out.includes(SECRET));
 
-    const real = runTool(s, ["--version", "1.0.1", "--branches", "a,b", "--notes-file", s.notes, "--tag", "--push", "--trailer", "Co-Authored-By: Test <t@t>"]);
-    assert.equal(real.status, 0, real.out);
-    assert.ok(!real.out.includes(SECRET), "the admin password printed by a test is masked");
-    const log = fs.readFileSync(path.join(s.t, "staging", "release-tests.log"), "utf8");
-    assert.match(log, /pw is \*\*\*/, "the test's output is kept in the staging log, masked");
-    assert.ok(!log.includes(SECRET));
-    assert.match(real.out, /\d+ tests: \d+ pass, 0 fail/);
-    assert.match(real.out, /Running ALL/, "no map: the whole suite runs");
-    const head = gitIn(s.remote, "rev-parse", "refs/heads/master");
-    assert.equal(gitIn(s.remote, "rev-parse", "refs/tags/server-1.0.1-stable"), head);
-    assert.equal(gitIn(s.remote, "log", "-1", "--format=%s", head), "1.0.1: sandbox release");
-    assert.match(gitIn(s.remote, "log", "-1", "--format=%b", head), /Co-Authored-By: Test <t@t>/);
-    const cl = gitIn(s.remote, "show", `${head}:CHANGELOG.md`);
-    assert.ok(cl.indexOf("## 1.0.1 — 2026-11-06") > 0 && cl.indexOf("## 1.0.1") < cl.indexOf("## 1.0.0"));
-    assert.equal(JSON.parse(gitIn(s.remote, "show", `${head}:package.json`)).version, "1.0.1");
-    assert.equal(JSON.parse(gitIn(s.remote, "show", `${head}:package-lock.json`)).version, "1.0.1");
-    assert.equal(gitIn(s.remote, "show", `${head}:a.txt`), "a changed");
-    assert.equal(gitIn(s.remote, "show", `${head}:b.txt`), "b");
-    assert.equal(gitIn(s.live, "rev-parse", "HEAD"), head, "the live tree was fast-forwarded");
-    assert.equal(JSON.parse(fs.readFileSync(path.join(s.live, "package.json"), "utf8")).version, "1.0.1");
+      const real = await runTool(s, ["--version", "1.0.1", "--branches", "a,b", "--notes-file", s.notes, "--tag", "--push", "--trailer", "Co-Authored-By: Test <t@t>"]);
+      assert.equal(real.status, 0, real.out);
+      assert.ok(!real.out.includes(SECRET), "the admin password printed by a test is masked");
+      const log = fs.readFileSync(path.join(s.t, "staging", "tests.log"), "utf8");
+      assert.match(log, /pw is \*\*\*/, "the test's output is kept in the staging log, masked");
+      assert.ok(!log.includes(SECRET));
+      assert.match(real.out, /\d+ tests: \d+ pass, 0 fail/);
+      const head = gitIn(s.remote, "rev-parse", "refs/heads/master");
+      assert.equal(gitIn(s.remote, "rev-parse", "refs/tags/server-1.0.1-stable"), head);
+      assert.equal(gitIn(s.remote, "log", "-1", "--format=%s", head), "1.0.1: sandbox release");
+      assert.match(gitIn(s.remote, "log", "-1", "--format=%b", head), /Co-Authored-By: Test <t@t>/);
+      const cl = gitIn(s.remote, "show", `${head}:CHANGELOG.md`);
+      assert.ok(cl.indexOf("## 1.0.1 — 2026-11-06") > 0 && cl.indexOf("## 1.0.1") < cl.indexOf("## 1.0.0"));
+      assert.equal(JSON.parse(gitIn(s.remote, "show", `${head}:package.json`)).version, "1.0.1");
+      assert.equal(JSON.parse(gitIn(s.remote, "show", `${head}:package-lock.json`)).version, "1.0.1");
+      assert.equal(gitIn(s.remote, "show", `${head}:a.txt`), "a changed");
+      assert.equal(gitIn(s.remote, "show", `${head}:b.txt`), "b");
+      assert.equal(gitIn(s.live, "rev-parse", "HEAD"), head, "the live tree was fast-forwarded");
+      assert.equal(JSON.parse(fs.readFileSync(path.join(s.live, "package.json"), "utf8")).version, "1.0.1");
 
-    // the same version again is refused before anything changes
-    const again = snapshot(s);
-    const twice = runTool(s, ["--version", "1.0.1", "--notes-file", s.notes]);
-    assert.equal(twice.status, 1);
-    assert.match(twice.out, /not newer|already exists/);
-    assert.deepEqual(snapshot(s), again);
-  } finally { s.cleanup(); }
-});
+      // the same version again is refused before anything changes
+      const again = snapshot(s);
+      const twice = await runTool(s, ["--version", "1.0.1", "--notes-file", s.notes]);
+      assert.equal(twice.status, 1);
+      assert.match(twice.out, /not newer|already exists/);
+      assert.deepEqual(snapshot(s), again);
+    } finally { s.cleanup(); }
+  });
 
-test("sandbox: a merge conflict and a failing test each stop the release with nothing pushed or moved", { timeout: 240000 }, () => {
-  const s = sandbox();
-  try {
-    const before = snapshot(s);
-    const conflict = runTool(s, ["--version", "1.0.1", "--branches", "a,c", "--notes-file", s.notes, "--push"]);
-    assert.equal(conflict.status, 1, conflict.out);
-    assert.match(conflict.out, /STOPPED: merging c into rel-1\.0\.1 failed \(conflicts in: a\.txt\)/);
-    assert.ok(!fs.existsSync(path.join(gitIn(s.repo, "rev-parse", "--absolute-git-dir"), "MERGE_HEAD")), "the merge was aborted");
-    assert.equal(gitIn(s.repo, "status", "--porcelain", "--untracked-files=no"), "");
-    assert.equal(snapshot(s).remote, before.remote, "nothing pushed");
-    assert.equal(snapshot(s).live, before.live, "the live tree did not move");
+  it("a merge conflict and a failing test each stop the release with nothing pushed or moved", { timeout: 240000 }, async () => {
+    const s = sandbox();
+    try {
+      const before = snapshot(s);
+      const conflict = await runTool(s, ["--version", "1.0.1", "--branches", "a,c", "--notes-file", s.notes, "--push"]);
+      assert.equal(conflict.status, 1, conflict.out);
+      assert.match(conflict.out, /STOPPED: merging c into rel-1\.0\.1 failed \(conflicts in: a\.txt\)/);
+      assert.ok(!fs.existsSync(path.join(gitIn(s.repo, "rev-parse", "--absolute-git-dir"), "MERGE_HEAD")), "the merge was aborted");
+      assert.equal(gitIn(s.repo, "status", "--porcelain", "--untracked-files=no"), "");
+      assert.equal(snapshot(s).remote, before.remote, "nothing pushed");
+      assert.equal(snapshot(s).live, before.live, "the live tree did not move");
 
-    const red = runTool(s, ["--version", "1.0.1", "--branches", "a,broken", "--notes-file", s.notes, "--push", "--tag"]);
-    assert.equal(red.status, 1, red.out);
-    assert.match(red.out, /not ok: broken  \(test\/broken\.test\.js\)/);
-    assert.match(red.out, /running test\/broken\.test\.js again, alone/);
-    assert.match(red.out, /STOPPED: root-tests: test\/broken\.test\.js failed again when run alone \(1 of 1\): a real failure\. The release commit is only on rel-1\.0\.1/);
-    assert.equal(snapshot(s).remote, before.remote, "nothing pushed");
-    assert.equal(snapshot(s).live, before.live, "the live tree did not move");
-    assert.equal(gitIn(s.live, "tag", "-l", "server-*"), "", "no tag");
-    assert.match(gitIn(s.repo, "log", "-1", "--format=%s"), /^1\.0\.1: /, "the commit stays on the release branch for a look");
+      const red = await runTool(s, ["--version", "1.0.1", "--branches", "a,broken", "--notes-file", s.notes, "--push", "--tag"]);
+      assert.equal(red.status, 1, red.out);
+      assert.match(red.out, /not ok: broken  \(test\/broken\.test\.js\)/);
+      assert.match(red.out, /running test\/broken\.test\.js again, alone/);
+      assert.match(red.out, /STOPPED: test\/broken\.test\.js failed again when run alone \(1 of 1\): a real failure\. The release commit is only on rel-1\.0\.1/);
+      assert.equal(snapshot(s).remote, before.remote, "nothing pushed");
+      assert.equal(snapshot(s).live, before.live, "the live tree did not move");
+      assert.equal(gitIn(s.live, "tag", "-l", "server-*"), "", "no tag");
+      assert.match(gitIn(s.repo, "log", "-1", "--format=%s"), /^1\.0\.1: /, "the commit stays on the release branch for a look");
 
-    // a dirty release worktree is refused up front
-    write(path.join(s.repo, "a.txt"), "local edit\n");
-    const dirty = runTool(s, ["--version", "1.0.2", "--notes-file", s.notes]);
-    assert.equal(dirty.status, 1);
-    assert.match(dirty.out, /the release worktree has uncommitted changes/);
-  } finally { s.cleanup(); }
-});
+      // a dirty release worktree is refused up front
+      write(path.join(s.repo, "a.txt"), "local edit\n");
+      const dirty = await runTool(s, ["--version", "1.0.2", "--notes-file", s.notes]);
+      assert.equal(dirty.status, 1);
+      assert.match(dirty.out, /the release worktree has uncommitted changes/);
+    } finally { s.cleanup(); }
+  });
 
-test("sandbox: a file that fails in the big run and passes alone is reported as flaky, and the release goes on", { timeout: 240000 }, () => {
-  const s = sandbox();
-  try {
-    const r = runTool(s, ["--version", "1.0.1", "--branches", "flaky", "--notes-file", s.notes, "--push", "--no-tag"]);
-    assert.equal(r.status, 0, r.out);
-    assert.match(r.out, /not ok: flaky  \(test\/flaky\.test\.js\)/);
-    assert.match(r.out, /FLAKY: test\/flaky\.test\.js failed in the big run and passed alone \(1 of 1\); going on/);
-    assert.match(r.out, /NOTE: flaky under load \(failed in the big run, passed alone\): test\/flaky\.test\.js/);
-    assert.equal(gitIn(s.remote, "log", "-1", "--format=%s", "refs/heads/master"), "1.0.1: sandbox release");
-    assert.equal(gitIn(s.remote, "tag", "-l"), "", "--no-tag: no tag");
-    // --no-retry: the same first failure stops it
-    fs.rmSync(path.join(s.repo, ".flaky-ran"), { force: true });
-    const strict = runTool(s, ["--version", "1.0.2", "--branches", "flaky", "--notes-file", s.notes, "--no-retry"]);
-    assert.equal(strict.status, 1, strict.out);
-    assert.match(strict.out, /STOPPED: root-tests: tests failed\./);
-  } finally { s.cleanup(); }
+  it("a file that fails in the big run and passes alone is reported as flaky, and the release goes on", { timeout: 240000 }, async () => {
+    const s = sandbox();
+    try {
+      const r = await runTool(s, ["--version", "1.0.1", "--branches", "flaky", "--notes-file", s.notes, "--push", "--no-tag"]);
+      assert.equal(r.status, 0, r.out);
+      assert.match(r.out, /not ok: flaky  \(test\/flaky\.test\.js\)/);
+      assert.match(r.out, /FLAKY: test\/flaky\.test\.js failed in the big run and passed alone \(1 of 1\); going on/);
+      assert.match(r.out, /NOTE: flaky under load \(failed in the big run, passed alone\): test\/flaky\.test\.js/);
+      assert.equal(gitIn(s.remote, "log", "-1", "--format=%s", "refs/heads/master"), "1.0.1: sandbox release");
+      assert.equal(gitIn(s.remote, "tag", "-l"), "", "--no-tag: no tag");
+      // --no-retry: the same first failure stops it
+      fs.rmSync(path.join(s.repo, ".flaky-ran"), { force: true });
+      const strict = await runTool(s, ["--version", "1.0.2", "--branches", "flaky", "--notes-file", s.notes, "--no-retry"]);
+      assert.equal(strict.status, 1, strict.out);
+      assert.match(strict.out, /STOPPED: tests failed\./);
+    } finally { s.cleanup(); }
+  });
 });

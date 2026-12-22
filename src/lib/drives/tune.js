@@ -24,10 +24,9 @@
 // was (new downloads included) and the card says before → after.
 "use strict";
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
-const { execFile } = require("child_process");
 const lazy = require("../lazy");
+const sudohelper = require("../sudohelper");
 const run = require("./run");
 
 const drivesLib = lazy(require, "./index");
@@ -56,24 +55,10 @@ const deps = {
   now: () => Date.now(),
   sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
   helperInstalled: () => { try { return fs.statSync(HELPER).isFile(); } catch { return false; } },
-  // sudo -n never asks for a password: without the sudoers line it fails at once.
-  // execFile, never a shell; the helper's arguments are a mount point from the
-  // mount list and a fixed word. A timeout sends SIGTERM (sudo passes it on;
-  // the helper puts the old line back when it was half-way).
-  helper: (args, timeoutMs) => new Promise((resolve) => {
-    execFile("sudo", ["-n", HELPER, ...args], { timeout: timeoutMs, killSignal: "SIGTERM", windowsHide: true, maxBuffer: 1 << 20 }, (err, stdout, stderr) => {
-      resolve({
-        code: err ? (typeof err.code === "number" ? err.code : 1) : 0,
-        spawnError: err && typeof err.code === "string" ? err.code : null,
-        killed: !!(err && err.killed),
-        stdout: String(stdout || ""),
-        stderr: String(stderr || ""),
-      });
-    });
-  }),
-  user: () => { try { return os.userInfo().username; } catch { return process.env.USER || ""; } },
+  helper: (args, timeoutMs) => sudohelper.run(HELPER, args, timeoutMs),
+  user: sudohelper.serverUser,
   repoHelper: () => REPO_HELPER,
-  repoVersion: () => { try { const m = /^VERSION=(\d+)/m.exec(fs.readFileSync(REPO_HELPER, "utf8")); return m ? Number(m[1]) : null; } catch { return null; } },
+  repoVersion: () => sudohelper.versionOf(sudohelper.textOf(REPO_HELPER)),
   settled: (key, ms) => run.settled(key, ms),
 };
 
@@ -88,37 +73,13 @@ const movingOn = (D, id) => {
 const supported = (drive) => deps.platform() === "linux" && !!drive && !!drive.network && /^nfs4?$/.test(String(drive.fstype || ""));
 
 // ---------- the one-time setup ----------
-const shq = (p) => (/^[A-Za-z0-9._/-]+$/.test(p) ? p : `'${String(p).replace(/'/g, "'\\''")}'`);
-const setupFor = () => {
-  const u = deps.user();
-  const user = /^[a-z_][a-z0-9_.-]{0,31}$/i.test(u) ? u : "elia";
-  return {
-    user,
-    commands: [
-      `sudo install -o root -g root -m 0755 ${shq(deps.repoHelper())} ${HELPER}`,
-      `t=$(mktemp) && echo '${user} ALL=(root) NOPASSWD: ${HELPER}' > "$t" && sudo visudo -cf "$t" && sudo install -o root -g root -m 0440 "$t" ${SUDOERS}; rm -f "$t"`,
-    ],
-  };
-};
+const setupFor = () => sudohelper.setup({ user: deps.user(), from: deps.repoHelper(), helper: HELPER, sudoers: SUDOERS });
 
 // ---------- asking the helper ----------
-const parse = (stdout) => {
-  const lines = String(stdout || "").trim().split(/\r?\n/);
-  for (let i = lines.length - 1; i >= 0; i--) {
-    try { const o = JSON.parse(lines[i]); if (o && typeof o === "object" && "ok" in o) return o; } catch {}
-  }
-  return null;
-};
 // -> { ok: true, json } | { ok: false, json?, error, code? } | { missing: "helper"|"sudo", error }
 const askHelper = async (args, ms) => {
   if (!deps.helperInstalled()) return { missing: "helper", error: `${HELPER} is not installed.` };
-  const r = await deps.helper(args, ms);
-  const j = parse(r.stdout);
-  if (j) return j.ok ? { ok: true, json: j } : { ok: false, json: j, code: j.code || null, error: j.error || "the helper refused" };
-  if (r.spawnError === "ENOENT") return { missing: "sudo", error: "sudo is not on this server." };
-  if (/password is required|not allowed to|may not run|a terminal is required|not in the sudoers/i.test(r.stderr)) return { missing: "sudo", error: "The sudo rule for the helper is not installed." };
-  if (r.killed) return { ok: false, error: `the helper did not finish in ${Math.round(ms / SEC)} s` };
-  return { ok: false, error: (r.stderr.trim().split(/\r?\n/).pop() || `the helper gave no answer (exit ${r.code})`).slice(0, 300) };
+  return sudohelper.answerOf(await deps.helper(args, ms), ms);
 };
 const splitOpts = (s) => String(s || "").split(",").map((x) => x.trim()).filter(Boolean);
 
@@ -388,8 +349,8 @@ const recover = () => {
 };
 
 module.exports = {
-  preview, start, cardFacts, recover, setupFor,
-  HELPER, SUDOERS, PAUSE_NOTE, WATCHING,
+  preview, start, cardFacts, recover,
+  WATCHING,
   deps, limits,
-  _internals: { askHelper, parse, isBetter, figures, helperMessage, current: () => current, reset: () => { current = null; } },
+  _internals: { askHelper, parse: sudohelper.parse, isBetter, figures, helperMessage, current: () => current, reset: () => { current = null; } },
 };

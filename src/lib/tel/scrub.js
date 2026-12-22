@@ -199,4 +199,4 @@ const label = (v, max = 24, strip = /[^A-Za-z0-9 ._+/()-]/g) => {
   return s && !sensitive(s) ? s : "";
 };
 
-module.exports = { normMessage, urlPattern, normLocation, fingerprint, sensitive, safe, label, setDictionary, MSG_MAX, LOC_MAX };
+module.exports = { normMessage, urlPattern, normLocation, fingerprint, sensitive, safe, label, setDictionary };

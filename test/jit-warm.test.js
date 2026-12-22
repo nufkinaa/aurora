@@ -12,10 +12,9 @@ const assert = require("node:assert");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
-const { execFileSync } = require("child_process");
 
-const config = require("../src/config");
 const jit = require("../src/media/jit");
+const media = require("./support/media");
 const J = jit._internals;
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-jitwarm-"));
@@ -284,24 +283,6 @@ test("warm-up is rationed: no more than a handful of starts a minute across the 
 });
 
 // ---------- the real thing ----------
-const haveX264 = () => {
-  if (!config.ffmpegAvailable) return false;
-  try {
-    return /libx264/.test(execFileSync(config.FFMPEG, ["-hide_banner", "-encoders"], { stdio: ["ignore", "pipe", "ignore"] }).toString());
-  } catch { return false; }
-};
-// 90s, a keyframe every 3s: 15 segments of 6s.
-const makeFilm = (dir) => {
-  const file = path.join(dir, "film.mkv");
-  execFileSync(config.FFMPEG, [
-    "-v", "error", "-f", "lavfi", "-i", "testsrc=duration=90:size=160x90:rate=24",
-    "-f", "lavfi", "-i", "sine=frequency=440:duration=90:sample_rate=48000",
-    "-map", "0:v", "-map", "1:a",
-    "-c:v", "libx264", "-preset", "ultrafast", "-bf", "2", "-g", "72", "-keyint_min", "72", "-sc_threshold", "0", "-pix_fmt", "yuv420p",
-    "-c:a", "ac3", "-b:a", "96k", file,
-  ]);
-  return file;
-};
 const until = async (fn, ms = 20000) => {
   const t0 = Date.now();
   while (Date.now() - t0 < ms) {
@@ -311,30 +292,17 @@ const until = async (fn, ms = 20000) => {
   return false;
 };
 
-// A killed ffmpeg keeps its files open until it has really exited, and on a
-// busy Windows box a below-normal one can take tens of seconds to. Removal
-// polls (never blocking the event loop) for a bounded while.
-const rmWhenFree = async (d, ms = 120000) => {
-  const t0 = Date.now();
-  for (;;) {
-    try { return fs.rmSync(d, { recursive: true, force: true }); } catch (e) {
-      if (!["EBUSY", "EPERM", "ENOTEMPTY", "EACCES"].includes(e.code) || Date.now() - t0 > ms) throw e;
-      await new Promise((r) => setTimeout(r, 100));
-    }
-  }
-};
 const segs = (d) => fs.readdirSync(d).filter((f) => /^seg\d{5}\.ts$/.test(f)).sort();
 
-test("real ffmpeg: a warm-up makes the start and stops by itself; the viewer's request is then a file read", async (t) => {
-  if (!haveX264()) return t.skip("no ffmpeg with libx264 on this machine");
+test("real ffmpeg: a warm-up makes the start and stops by itself; the viewer's request is then a file read", { skip: media.skip }, async () => {
   forget();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-jitwarm-real-"));
   J.setDeclinedFile(path.join(dir, "declined.json"));
   const d = path.join(dir, "warm");
   try {
-    const file = makeFilm(dir);
+    const file = media.steady();
     const buf = fs.readFileSync(file);
-    const entry = await jit.tableFor(`warm-${Date.now()}`, async (s, l) => buf.subarray(s, s + l), buf.length);
+    const entry = await jit.tableFor(`warm-${Date.now()}`, media.rangeOf(buf), buf.length);
     assert.ok(entry && entry.table.length >= 12, "the film has a table");
     const input = { url: file, extra: [], fmt: null, vtagHvc1: false };
     const job = jit.jobFor(d, entry);
@@ -363,21 +331,20 @@ test("real ffmpeg: a warm-up makes the start and stops by itself; the viewer's r
     assert.equal(job.gen, 1, "no second producer was needed for it");
   } finally {
     J.dropJob(d);
-    await rmWhenFree(dir);
+    await media.remove(dir);
     forget();
   }
 });
 
-test("real ffmpeg: a viewer who arrives while the warm-up is running keeps its producer — it plays on past the warm-up's bound", async (t) => {
-  if (!haveX264()) return t.skip("no ffmpeg with libx264 on this machine");
+test("real ffmpeg: a viewer who arrives while the warm-up is running keeps its producer — it plays on past the warm-up's bound", { skip: media.skip }, async () => {
   forget();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-jitwarm-real2-"));
   J.setDeclinedFile(path.join(dir, "declined.json"));
   const d = path.join(dir, "warm");
   try {
-    const file = makeFilm(dir);
+    const file = media.steady();
     const buf = fs.readFileSync(file);
-    const entry = await jit.tableFor(`warm2-${Date.now()}`, async (s, l) => buf.subarray(s, s + l), buf.length);
+    const entry = await jit.tableFor(`warm2-${Date.now()}`, media.rangeOf(buf), buf.length);
     const input = { url: file, extra: [], fmt: null, vtagHvc1: false };
     const job = jit.jobFor(d, entry);
     assert.equal(jit.warmSegment(d, job, input, 0), "started");
@@ -392,14 +359,14 @@ test("real ffmpeg: a viewer who arrives while the warm-up is running keeps its p
     assert.equal(job.broken, null);
   } finally {
     J.dropJob(d);
-    await rmWhenFree(dir);
+    await media.remove(dir);
     forget();
   }
 });
 
 // ---------- an encoder a viewer is waiting on is not starved ----------
-test("real ffmpeg: an encoder runs at normal priority until the segment it was started for is out, then yields; a warm-up yields from the start", async (t) => {
-  if (!haveX264()) return t.skip("no ffmpeg with libx264 on this machine");
+test("real ffmpeg: an encoder runs at normal priority until the segment it was started for is out, then yields; a warm-up yields from the start", { skip: media.skip }, async () => {
+  require("./support/setup").realPriorities();
   forget();
   J.setOutsideEncodes(() => 0);
   const ladder = require("../src/media/ladder");
@@ -410,10 +377,10 @@ test("real ffmpeg: an encoder runs at normal priority until the segment it was s
   J.setDeclinedFile(path.join(dir, "declined.json"));
   const dirs = [];
   try {
-    const file = makeFilm(dir);
+    const file = media.steady();
     const buf = fs.readFileSync(file);
     const key = `prio-${Date.now()}`;
-    const entry = await jit.tableFor(key, async (s, l) => buf.subarray(s, s + l), buf.length);
+    const entry = await jit.tableFor(key, media.rangeOf(buf), buf.length);
     const base = { url: file, extra: [], fmt: null, vtagHvc1: false, audio: 0 };
     // (the full encode: the test film is too small to have a 480p rung under it)
     const input = await ladder.encInput(base, { key, name: "h264", fmt: null, audio: 0, jit });
@@ -451,15 +418,14 @@ test("real ffmpeg: an encoder runs at normal priority until the segment it was s
     for (const d of dirs) J.dropJob(d);
     const cw = require("../src/media/cpuwork");
     await until(() => cw.viewer.count() === 0 && cw.speculative.count() === 0, 120000);
-    await rmWhenFree(dir);
+    await media.remove(dir);
     J.setDeclinedFile(path.join(os.tmpdir(), "aurora-jit-declined-test.json"));
     forget();
   }
 });
 
 // ---------- the first segment fast ----------
-test("real ffmpeg: an encode a viewer waits on makes its first segment at ultrafast, then hands over to the ladder's preset from the next one", async (t) => {
-  if (!haveX264()) return t.skip("no ffmpeg with libx264 on this machine");
+test("real ffmpeg: an encode a viewer waits on makes its first segment at ultrafast, then hands over to the ladder's preset from the next one", { skip: media.skip }, async () => {
   forget();
   J.setOutsideEncodes(() => 0);
   const ladder = require("../src/media/ladder");
@@ -467,10 +433,10 @@ test("real ffmpeg: an encode a viewer waits on makes its first segment at ultraf
   J.setDeclinedFile(path.join(dir, "declined.json"));
   const d = path.join(dir, "viewer");
   try {
-    const file = makeFilm(dir);
+    const file = media.steady();
     const buf = fs.readFileSync(file);
     const key = `fast-${Date.now()}`;
-    const entry = await jit.tableFor(key, async (s, l) => buf.subarray(s, s + l), buf.length);
+    const entry = await jit.tableFor(key, media.rangeOf(buf), buf.length);
     const base = { url: file, extra: [], fmt: null, vtagHvc1: false, audio: 0 };
     const input = await ladder.encInput(base, { key, name: "h264", fmt: null, audio: 0, jit });
     assert.ok(input && input.enc);
@@ -491,7 +457,7 @@ test("real ffmpeg: an encode a viewer waits on makes its first segment at ultraf
     assert.equal(J.FAST_PRESET, "ultrafast");
   } finally {
     J.dropJob(d);
-    await rmWhenFree(dir);
+    await media.remove(dir);
     forget();
   }
 });

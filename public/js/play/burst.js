@@ -13,14 +13,8 @@
 //       seed (tested)
 //
 // The canvas paints at most at 2x the CSS pixels, only while the burst runs.
-import { reduced } from "./motion.js";
-
-const rand = (seed) => () => {
-  seed |= 0; seed = (seed + 0x6d2b79f5) | 0;
-  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-};
+import { reducedMotion } from "../ui.js";
+import { rand } from "./motion.js";
 
 export const meteors = (count = 42, seed = 1) => {
   const r = rand(seed);
@@ -43,7 +37,7 @@ export const meteors = (count = 42, seed = 1) => {
 
 export const meteorBurst = (host, { x = 0.5, y = 0.5, count = 42, colors = ["#ffe08a", "#7ef7c9", "#b9a6ff", "#ffffff"], ms = 1700, seed = Date.now() % 9973 } = {}) =>
   new Promise((resolve) => {
-    if (!host || reduced() || document.hidden) return resolve();
+    if (!host || reducedMotion() || document.hidden) return resolve();
     const box = host.getBoundingClientRect();
     if (!box.width || !box.height) return resolve();
     const dpr = Math.min(2, window.devicePixelRatio || 1);

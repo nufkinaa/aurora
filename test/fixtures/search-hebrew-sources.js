@@ -1,6 +1,5 @@
 // A search corpus → the engine's sources (search.js _setSources), with no
-// network and no disk. Shared by test/search-hebrew.test.js and
-// tools/search-eval/hebrew-eval.js.
+// network and no disk. Used by test/search-hebrew.test.js.
 //
 // corpus: {
 //   library:  [{ id, type, title, year, imdbId, genres, rating }]
