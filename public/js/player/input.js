@@ -143,7 +143,9 @@ export const addInput = (player) => {
   };
   const onKey = player.onKey = (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey || (document.activeElement !== volSlider && busyElsewhere())) return;
-    const key = e.key === " " || e.keyCode === 32 ? " " : String(e.key).toLowerCase();
+    // (a Hebrew or Russian keyboard: the key by its place, not by the letter it types)
+    const place = /^Key[A-Z]$/.test(e.code || "") && !/^[a-z]$/i.test(e.key) ? e.code.slice(3) : e.key;
+    const key = e.key === " " || e.keyCode === 32 ? " " : String(place).toLowerCase();
     if (key === "enter" || e.keyCode === 13) {
       if (!controlsHidden() || player.panelOpen() || (document.activeElement && document.activeElement.matches(".player-card *, .skip-intro, .note-act, .player-end *"))) return;
       togglePlay();
