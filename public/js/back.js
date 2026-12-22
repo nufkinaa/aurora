@@ -57,6 +57,13 @@ export const goTo = (hash) => {
   } else location.hash = hash;
 };
 
+// Loading the page again right after something closed: our step back would land
+// on top of it and call it off, so that lands first.
+export const reload = (tries = 50) => {
+  if (tries && (going || (spent && spent === idOf()))) setTimeout(() => reload(tries - 1), 20);
+  else location.reload();
+};
+
 if (typeof window !== "undefined" && window.addEventListener) {
   if (idOf()) history.replaceState(null, ""); // reloaded with a sheet open
   window.addEventListener("popstate", () => {

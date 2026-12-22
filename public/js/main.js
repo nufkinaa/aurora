@@ -14,6 +14,7 @@ import { openFaceMenu } from "./face.js";
 import { askNews } from "./news.js";
 import { watchDownloads } from "./arrivals.js";
 import { route, startRouter, navigate } from "./router.js";
+import { reload } from "./back.js";
 import { state, loadProfiles, setProfile, adoptToken, refreshPersonPrefs, isKids } from "./state.js";
 import { api, setAuthToken, forgetWarm, trustEarly } from "./api.js";
 import { connect, reconnect, onMessage } from "./ws.js";
@@ -290,7 +291,7 @@ const signOutHere = async () => {
   try { await api.logout(); } catch {}
   // forget the device's shortcuts back in
   forgetProfile(state.profile && state.profile.id);
-  location.reload();
+  reload();
 };
 document.addEventListener("aurora-sign-out", () => signOutHere());
 

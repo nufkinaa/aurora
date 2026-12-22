@@ -126,6 +126,7 @@ ui.test("no room on the device: said before anything is fetched, with a way on; 
   await row(page, lib.film1.id).filter({ hasText: "Not enough room" }).waitFor();
   await menu(page, row(page, lib.film1.id), "Stop");
   await page.evaluate(() => sessionStorage.removeItem("tight"));
+  await page.waitForFunction(() => !(history.state && history.state.over)); // (the menu's own step back has landed)
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.waitForSelector("#app .screen");
   await page.route("**/stream/video/**", () => {}); // never answered
