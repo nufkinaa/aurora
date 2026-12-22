@@ -11,7 +11,7 @@
 .set-part > h3 { font-size: .95rem; font-weight: 620; letter-spacing: 0; color: var(--ink-3); }
 .set .line { padding: 13px 0; } .set .line:last-child { border-bottom-color: transparent; } .set-part > div > .line:last-child, .set-under > .line:last-child { border-bottom-color: var(--line); } .set-part > :last-child > .line:last-child { border-bottom-color: transparent; }
 .line-words { overflow-wrap: anywhere; }
-.line .val { flex: none; max-width: 46%; text-align: end; } .line-go { display: block; margin-inline-end: -4px; color: var(--ink-3); } [dir="rtl"] .line-go { transform: scaleX(-1); }
+.line .val { flex: none; max-width: 46%; text-align: end; } .line-go { flex: none; display: block; margin-inline-end: -4px; color: var(--ink-3); } [dir="rtl"] .line-go { transform: scaleX(-1); }
 .line .val.done { color: var(--green); } .line.danger b { color: var(--red); }
 .line[aria-expanded="true"] .val { color: #fff; }
 .set .line .btn.small { flex: none; margin-inline-end: -12px; }
@@ -27,7 +27,7 @@
 .face-top { display: flex; align-items: center; gap: 20px; margin-bottom: 22px; } .face-side { flex: 1; min-width: 0; display: grid; gap: 10px; } .face-photo { display: flex; flex-wrap: wrap; gap: 6px; }
 .face-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(50px, 1fr)); gap: 4px; }
 .face-grid button { aspect-ratio: 1; display: grid; place-items: center; font-size: 1.62rem; border-radius: 15px; corner-shape: squircle; transition: background 160ms; } .face-grid button:hover { background: var(--fill); } .face-grid [aria-checked="true"] { background: var(--fill-2); box-shadow: inset 0 0 0 2px #fff; }
-.face-colours { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 20px; } .face-colours button { width: 36px; height: 36px; border-radius: 12px; corner-shape: squircle; } .face-colours [aria-checked="true"] { box-shadow: 0 0 0 3px #16142a, 0 0 0 5px #fff; }
+.face-colours { display: grid; grid-template-columns: repeat(8, minmax(0, 36px)); gap: 10px; margin-top: 20px; } .face-colours button { aspect-ratio: 1; border-radius: 12px; corner-shape: squircle; } .face-colours [aria-checked="true"] { box-shadow: 0 0 0 3px #16142a, 0 0 0 5px #fff; }
 .set-field { display: grid; gap: 7px; margin-bottom: 14px; } .set-field > span { font-weight: 600; color: var(--ink-2); font-size: .95rem; }
 .modal .set-hint { padding: 0 0 14px; } .modal .link-btn { margin: -4px 0 16px; padding: 4px 0; }
 .set-trouble { min-height: 1.5em; margin-top: 8px; color: var(--red); font-size: .95rem; }

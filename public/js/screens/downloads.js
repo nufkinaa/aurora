@@ -18,9 +18,11 @@ import { onDownloads, linesOf } from "../offlineButtons.js";
 import { leaving, removeCopies, keepCopies, words, failWords } from "../offlineUi.js";
 import { askCancelDownload } from "../dlcancel.js";
 import { yourFilesSection } from "../localview.js";
+import { sinceWords } from "../settings/lines.js";
 
 const DAY = 86400e3;
 const FAILED_FOR = 7 * DAY; // a failed one is forgotten
+const FEW = 6; // on their way, before "All 40"
 const ENDED = ["error", "declined", "canceled"];
 const ms = (iso) => Date.parse(iso) || 0;
 const byAt = (a, b) => ms(a.at) - ms(b.at);
@@ -88,6 +90,7 @@ const setMoving = (n, r) => {
   n._row = r;
   if (n._note.textContent !== r.note) n._note.textContent = r.note;
   n._track.style.setProperty("--p", r.share.toFixed(4));
+  n._track.classList.toggle("idle", !r.share); // (not started: no empty bar, its place kept)
   n._track.setAttribute("aria-valuenow", String(Math.round(r.share * 100)));
 };
 
@@ -118,7 +121,7 @@ const setCard = (n, r) => {
 // ---------- a failed one: one line, and what to do ----------
 const failedLine = (j) => {
   const name = nameOfJob(j);
-  if (j.replaces) return `Couldn't get another version of ${name}. Yours stays.`;
+  if (j.replaces) return `No other version of ${name} yet`;
   if (j.status === "declined") return `${state.adminName || "The admin"} said no to ${name}`;
   if (j.status === "canceled") return `${state.adminName || "The admin"} stopped ${name}`;
   return `Couldn't find ${name}`;
@@ -147,6 +150,9 @@ export const renderDownloads = async (root) => {
   const down = el("p", { class: "dl-note", role: "status", hidden: true }, "No connection. What's on this device still plays. ", el("button", { type: "button", class: "link-btn focusable", onclick: () => location.reload() }, "Try again"));
   const failed = el("div", { class: "dl-failed" });
   const moving = section("On its way", "dl-list");
+  let folded = true; // the first few, until all are asked for
+  const all = el("button", { type: "button", class: "btn small quiet focusable set-all", hidden: true, "data-ui": "downloads.all", onclick: () => { folded = false; paint(); } });
+  moving.body.after(all);
   const ready = section("Ready to watch", "dl-cards");
   const clear = el("button", { type: "button", class: "link-btn focusable", hidden: true, "data-ui": "downloads.clearwatched" });
   const here = section("On this device", "dl-cards", clear);
@@ -163,7 +169,7 @@ export const renderDownloads = async (root) => {
     el("div", { class: "dl-page" }, down, moving.node, failed, ready.node, here.node, nothing, files));
 
   // ---------- what the server fetches ----------
-  const serverRows = () => myDownloads().filter((j) => !j.smart && (["pending", "approved", "downloading"].includes(j.status) || (j.status === "done" && !j.libraryId))).sort(byAt).map((j) => ({
+  const serverRows = () => myDownloads().filter((j) => !j.smart && (["pending", "approved", "downloading"].includes(j.status) || (j.status === "done" && !j.libraryId))).sort((a, b) => (b.status === "downloading") - (a.status === "downloading") || byAt(a, b)).map((j) => ({
     key: `s:${j.id}`, name: nameOfJob(j), cover: j.poster, note: when(j), share: shareOf(j),
     lines: () => [
       can && j.imdbId && !wishes.wishFor(wanted(j)) && { icon: icons.downloadDevice, label: "Download when it's ready", sub: "Onto this device", do: () => wishes.askWish(wanted(j)).catch(() => toast("That didn't work. Try again.")), ui: "downloads.offline.wish" },
@@ -180,6 +186,7 @@ export const renderDownloads = async (root) => {
     note: w.state === "failed" ? "It didn't download" : w.scope === "title" ? "Downloads when it's ready" : "New episodes download by themselves",
     lines: () => [{ icon: icons.close, label: "Stop", do: () => wishes.removeWish(w.id), ui: "download.unwish" }],
   }));
+  const came = (at) => { const w = sinceWords(ms(at)); return w.charAt(0).toUpperCase() + w.slice(1); };
   const seasonEp = (j) => (j.season != null && j.episode != null ? `S${j.season} E${j.episode}` : "");
   const readyRows = () => {
     const groups = new Map();
@@ -196,7 +203,7 @@ export const renderDownloads = async (root) => {
       const ep = seasonEp(j);
       return {
         key: k, at: Math.max(...js.map((x) => ms(x.doneAt))), name: j.type === "show" ? j.title : nameOfJob(j), cover: j.poster, ui: "downloads.play", open: play,
-        meta: js.length > 1 ? `${js.length} episodes` : ep || (p && p.position > 10 ? "" : "Ready"), share: p && p.duration > 0 && p.position > 10 ? p.position / p.duration : 0,
+        meta: js.length > 1 ? `${js.length} episodes` : ep || (p && p.position > 10 ? "" : came(j.doneAt)), share: p && p.duration > 0 && p.position > 10 ? p.position / p.duration : 0,
         lines: () => [
           { icon: icons.play, label: js.length > 1 ? `Play ${ep}` : "Play", do: play, ui: "downloads.play" },
           titlePage(j) && { icon: icons.info, label: "About this title", to: titlePage(j), ui: "downloads.open" },
@@ -310,9 +317,12 @@ export const renderDownloads = async (root) => {
     const net = online();
     if (trip) trip.hidden = !(net && state.profile);
     down.hidden = net;
-    const going = [...(state.noServer ? [] : serverRows()), ...(can ? copyRows() : []), ...(can && !state.noServer ? wishRows() : [])];
+    const going = [...(can ? copyRows() : []), ...(state.noServer ? [] : serverRows()), ...(can && !state.noServer ? wishRows() : [])];
     moving.node.hidden = !going.length;
-    keep(moving.body, going, makeMoving, setMoving);
+    const few = folded && going.length > FEW + 2 ? going.slice(0, FEW) : going;
+    all.hidden = few === going;
+    all.textContent = `All ${going.length}`;
+    keep(moving.body, few, makeMoving, setMoving);
     const dead = state.noServer ? [] : myDownloads().filter((j) => !j.smart && ENDED.includes(j.status) && !(j.status === "canceled" && j.canceledBy !== "admin") && Date.now() - ms(j.resolvedAt || j.doneAt || j.at) < FAILED_FOR).sort(byAt);
     keep(failed, dead.map((j) => ({ key: j.id, j })), ({ j }) => el("div", { class: "line", role: "status" }, el("span", { class: "line-words", dir: "auto" }, failedLine(j)),
       j.status !== "declined" && el("button", { type: "button", class: "btn small quiet focusable", "data-ui": "downloads.retry", onclick: (e) => { e.currentTarget.disabled = true; again(j); } }, j.replaces ? "Choose another" : "Try again"),

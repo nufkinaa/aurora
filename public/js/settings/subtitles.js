@@ -64,7 +64,7 @@ export const subtitles = () => {
   });
   const pickSecond = () => { second.hidden = playerPrefs.get("subLang", "any") === "any"; };
   const first = choiceLine({
-    label: "Your language", note: "If a title has none in it, Aurora goes and gets them.", options: [["any", "Whatever there is"], ...LANGS], value: () => playerPrefs.get("subLang", "any"), ui: "settings.sublang",
+    label: "Your language", note: "Aurora finds them when a title has none.", options: [["any", "Whatever there is"], ...LANGS], value: () => playerPrefs.get("subLang", "any"), ui: "settings.sublang",
     set: (v) => { set({ subLang: v }); if (v !== "any" && prefNow("subLang2") === v) savePref({ subLang2: "none" }).then(second.refresh).catch(() => {}); pickSecond(); },
   });
   pickSecond();
@@ -75,7 +75,7 @@ export const subtitles = () => {
   const why = fxBlocked({ ua: navigator.userAgent, hasCtx: !!(window.AudioContext || window.webkitAudioContext) });
   return [
     part(null,
-      switchLine({ label: "Subtitles on by themselves", on: playerPrefs.get("subsDefault", true), ui: "settings.subs", set: (on) => set({ subsDefault: on }) }),
+      switchLine({ label: "Start with subtitles on", on: playerPrefs.get("subsDefault", true), ui: "settings.subs", set: (on) => set({ subsDefault: on }) }),
       first, second),
     part("How they look", sample.box, ...lines),
     part("Sound", choiceLine({

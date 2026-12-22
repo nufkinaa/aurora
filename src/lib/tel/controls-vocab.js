@@ -340,6 +340,7 @@ module.exports = {
   "downloads.trip.go": "w",
   "report.answer": "w",
   "saved.episodes": "w",
+  "downloads.all": "w",
   "settings.apps": "w",
   "settings.back": "w",
   "settings.delete": "w",

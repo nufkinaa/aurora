@@ -41,7 +41,7 @@ export const downloads = () => {
       }), closed),
     part("On this device",
       here && choiceLine({
-        label: "Size of a download", options: SIZES.map((s) => [s.quality, s.label, s.sub]), other: "Asked once", ui: "settings.dlsize",
+        label: "Size of a download", options: SIZES.map((s) => [s.quality, s.label, s.sub]), other: "Not chosen yet", ui: "settings.dlsize",
         value: () => (offline.preferredQuality() === "1080" ? "original" : offline.preferredQuality()), set: (v) => offline.setPreferredQuality(v),
       }),
       here && offline.wifiOnly.known() && switchLine({ label: "Only on Wi-Fi", note: "Downloads wait while you are on mobile data.", on: offline.wifiOnly.get(), ui: "settings.wifi", set: (on) => { haptic(8); offline.wifiOnly.set(on); } }),

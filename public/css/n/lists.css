@@ -7,7 +7,7 @@
 .dl-row { display: flex; align-items: center; gap: 18px; min-height: 92px; }
 .dl-pic { position: relative; flex: none; width: 52px; aspect-ratio: 2 / 3; border-radius: 10px; corner-shape: squircle; overflow: hidden; background: var(--pic); } .dl-pic .card-fallback { padding: 3px; font-size: 0; }
 .dl-words { flex: 1; min-width: 0; } .dl-words b { display: block; font-weight: 620; font-size: 1.04rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .dl-words small { display: block; color: var(--ink-2); font-size: .95rem; font-variant-numeric: tabular-nums; } .dl-words .track { display: block; margin-top: 9px; }
-.dl-row .icon-btn { margin-inline-end: -11px; }
+.dl-row .icon-btn { margin-inline-end: -11px; } .dl-row .track.idle { visibility: hidden; }
 .dl-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 26px 18px; } .dl-cards .card { width: auto; align-self: start; } .dl-cards .card-name, .dl-words b { text-align: left; } .dl-cards .card-pic { display: block; }
 .dl-failed { margin: -22px 0 38px; } .dl-failed:empty { display: none; } .dl-failed .line { min-height: 60px; padding: 6px 0; max-width: 680px; gap: 4px; } .dl-failed .icon-btn { margin-inline-end: -11px; }
 .dl-room { display: flex; align-items: center; gap: 18px; margin: -2px 0 22px; color: var(--ink-2); } .dl-room .track { flex: none; width: 220px; }

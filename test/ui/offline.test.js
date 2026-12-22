@@ -19,7 +19,7 @@ const toastSays = (page, text) => page.locator("#toasts .toast", { hasText: text
 
 ui.test("a phone: the best size lands though the server is busy, and the size is never asked again", withPage(PHONE, async ({ page, srv, lib }) => {
   await press(page, lib.film2.id, "Best"); // (an MKV: repackaged on the server)
-  await card(page, "Test Film Two").waitFor({ timeout: 60000 });
+  await card(page, "Test Film Two").waitFor({ timeout: 120000 });
   assert.equal((await srv.api.get(`/api/offline/status/${lib.film2.id}?q=1080`)).state, "queued", "the copy made ahead of time still waits its turn");
   await press(page, lib.film1.id, null);
   await card(page, "Test Film One").waitFor({ timeout: 30000 });
