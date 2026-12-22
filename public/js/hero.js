@@ -1,0 +1,108 @@
+// The picture that carries a page, with its name, its one big fact, its one
+// button, and the horizon where it ends. Home's first screen and a title's page.
+import { el, icons, artUrl, pictureWait } from "./ui.js";
+import { horizon } from "./horizon.js";
+import { ls } from "./store.js";
+
+const imdbOf = (item) => {
+  const m = /tt\d+/.exec(String(item.imdbId || "")) || /tt\d+/.exec(String(item.seriesKey || ""));
+  return m ? m[0] : null;
+};
+const HUB = "https://images.metahub.space";
+
+// The pictures to try, best first: the catalogue's artwork, then what the
+// title itself has (a frame of the file), then its poster.
+const picturesFor = (item, wide) => {
+  const id = imdbOf(item);
+  return [id && `${HUB}/background/${wide > 1280 ? "large" : "medium"}/${id}/img`, item.backdrop, item.cover || item.poster].filter(Boolean);
+};
+
+// How wide the picture has to be to fill the box, on this screen.
+const widthFor = (box) => {
+  const w = box.clientWidth || innerWidth;
+  const h = box.clientHeight || innerHeight * 0.74;
+  return Math.min(1920, Math.ceil(Math.max(w, (h * 16) / 9) / 80) * 80);
+};
+
+// Titles known to have no drawn name: theirs is typed at once, no waiting.
+const NO_LOGO = "aurora-nologo";
+const plain = new Set(ls.json(NO_LOGO, []));
+const forgetLogo = (id) => {
+  plain.add(id);
+  ls.setJson(NO_LOGO, [...plain].slice(-300));
+};
+
+const nameOf = (item, tag) => {
+  const title = item.showTitle || item.title || "";
+  const typed = () => el(tag, { class: `hero-name logo-words${title.length > 26 ? " long" : ""}`, dir: "auto" }, title);
+  const id = imdbOf(item);
+  if (!id || plain.has(id)) return typed();
+  const h = el(tag, { class: "hero-name", "aria-label": title });
+  const img = el("img", { class: "logo-art", alt: "", src: artUrl(`${HUB}/logo/medium/${id}/img`, 440), decoding: "async" });
+  img.addEventListener("load", () => img.classList.add("in"));
+  img.addEventListener("error", () => { if (navigator.onLine !== false) forgetLogo(id); h.replaceWith(typed()); }, { once: true });
+  h.append(img);
+  return h;
+};
+
+// spec: { item, small, big, facts: [nodes], story, actions: [nodes], p, sun, dim }
+export const hero = (first, { tag = "h1", cls = "" } = {}) => {
+  const art = el("div", { class: "hero-art over-horizon" });
+  const say = el("div", { class: "hero-say" });
+  const node = el("section", { class: `hero ${cls}`.trim() }, art, say);
+  let line = null;
+  let shown = null;
+
+  const paintArt = (item, swap) => {
+    const box = node.isConnected ? node : { clientWidth: innerWidth, clientHeight: innerHeight * 0.74 };
+    const w = widthFor(box);
+    const dpr = Math.min(2, devicePixelRatio || 1);
+    const tries = picturesFor(item, w * dpr);
+    const img = el("img", { class: "hero-img", alt: "", decoding: "async" });
+    img.fetchPriority = "high";
+    const next = () => {
+      const src = tries.shift();
+      if (!src) return img.remove();
+      img.classList.toggle("soft", !tries.length && src === (item.cover || item.poster));
+      img.src = artUrl(src, w);
+    };
+    img.addEventListener("error", next);
+    img.addEventListener("load", () => {
+      img.classList.add("in");
+      for (const old of [...art.children]) if (old !== img) { old.classList.remove("in"); setTimeout(() => old.remove(), 700); }
+    });
+    art.append(img);
+    next();
+    if (!swap) pictureWait(img);
+  };
+
+  const set = (spec) => {
+    const same = shown && imdbOf(shown.item) === imdbOf(spec.item) && (shown.item.showId || shown.item.id) === (spec.item.showId || spec.item.id);
+    if (!same) paintArt(spec.item, !!shown);
+    const name = same ? say.querySelector(".hero-name") : nameOf(spec.item, tag);
+    // (a button in the keyboard's focus keeps it when the words round it change)
+    const at = say.contains(document.activeElement) ? [...say.querySelectorAll(".hero-do > *")].indexOf(document.activeElement) : -1;
+    say.replaceChildren(...[
+      name,
+      spec.facts && spec.facts.length ? el("div", { class: "facts" }, spec.facts) : null,
+      spec.small ? el("div", { class: "hero-small", dir: "auto" }, spec.small) : null,
+      spec.big ? el("div", { class: "hero-big" }, spec.big) : null,
+      spec.story ? el("p", { class: "hero-story", dir: "auto" }, spec.story) : null,
+      el("div", { class: "hero-do" }, spec.actions),
+      spec.after || null,
+    ].filter(Boolean));
+    if (at >= 0) say.querySelectorAll(".hero-do > *")[at]?.focus({ preventScroll: true });
+    const now = horizon(spec.p || 0, { sun: spec.sun, dim: spec.dim });
+    if (line) line.replaceWith(now); else node.append(now);
+    line = now;
+    if (shown && !same) { say.classList.remove("fresh"); void say.offsetWidth; say.classList.add("fresh"); }
+    shown = spec;
+  };
+  set(first);
+  return { node, set, get item() { return shown.item; } };
+};
+
+export const playButton = (label, onclick, attrs = {}) =>
+  el("button", { type: "button", class: "btn btn-primary focusable", onclick, html: `${icons.play}<span>${label}</span>`, ...attrs });
+export const moreButton = (onclick, attrs = {}) =>
+  el("button", { type: "button", class: "btn btn-icon focusable", "aria-label": "More", "aria-haspopup": "menu", html: icons.more, onclick, ...attrs });

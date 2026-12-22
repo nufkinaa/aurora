@@ -18,7 +18,8 @@ p { text-wrap: pretty; }
 /* A page */
 #app { min-height: 100vh; min-height: 100dvh; padding-bottom: var(--dock-h); }
 .screen { min-height: 100vh; min-height: 100dvh; padding-bottom: 88px; }
-.page-pad { padding-left: var(--x); padding-right: var(--x); }
+.page-pad { padding: calc(var(--bar-h) + 26px) var(--x) 88px; }
+hr { height: 0; border: 0; margin: 26px 0 0; }
 .page-head { padding: calc(var(--bar-h) + 52px) var(--x) 26px; display: flex; align-items: end; flex-wrap: wrap; gap: 14px 22px; }
 .page-title { font-size: 2.62rem; font-weight: 720; letter-spacing: -.035em; line-height: 1; }
 .page-sub { color: var(--ink-2); max-width: 62ch; }

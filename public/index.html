@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-look="glass">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
@@ -14,7 +14,7 @@
   <!-- iOS turns anything that looks like a phone number (a year range, an
        episode code) into a tappable link unless told not to. -->
   <meta name="format-detection" content="telephone=no" />
-  <meta name="theme-color" content="#070811" />
+  <meta name="theme-color" content="#07070d" />
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="apple-touch-icon" href="/icon-180.png" />
   <title>Aurora</title>
@@ -25,37 +25,6 @@
        any more: first-ever fetches happen server-side, everything after is
        same-origin at LAN speed. -->
 
-  <!-- Theme boot: the profile's theme + accent are mirrored in localStorage
-       and applied HERE, before the stylesheets, so a cold load never flashes
-       the default look. The server-side profile record is the source of
-       truth; state.js re-syncs both on profile entry. -->
-  <script>
-    (() => {
-      try {
-        const t = localStorage.getItem("aurora-theme");
-        if (t === "oled" || t === "warm") document.documentElement.dataset.theme = t;
-        // An iPhone with the Dynamic Island (14 Pro and later): the top
-        // controls sit a little lower (tokens.css --top-gap). From the Home
-        // Screen the top inset says so by itself; in a Safari tab it is 0 on
-        // every iPhone, so the screen tells: the island phones are 852, 874,
-        // 912, 932 or 956 points tall, the notch ones 812, 844, 896 or 926,
-        // the older ones less (a phone set to Display Zoom counts as smaller).
-        if (/iPhone/.test(navigator.userAgent)) {
-          const tall = Math.max(screen.width, screen.height);
-          if (tall >= 852 && tall !== 896 && tall !== 926) document.documentElement.classList.add("ios-island");
-        }
-        const a = localStorage.getItem("aurora-accent");
-        if (a && /^#[0-9a-f]{6}$/i.test(a)) {
-          const s = document.documentElement.style;
-          s.setProperty("--accent", a);
-          s.setProperty("--accent-strong", a);
-          s.setProperty("--progress", a);
-          s.setProperty("--accent-rgb",
-            [1, 3, 5].map((i) => parseInt(a.slice(i, i + 2), 16)).join(", "));
-        }
-      } catch {}
-    })();
-  </script>
   <!-- Boot's first questions, asked NOW. The app cannot draw its first
        screen before it knows who is signed in, which profiles exist, this
        profile's watch state and what Home holds — and it used to ask them
@@ -136,9 +105,8 @@
       location.reload();
     });
   </script>
-  <!-- The six sheets (tokens, base, components, screens, responsive, glass —
-       in that order) as one minified file, built and hashed by the server
-       (src/lib/cssbundle.js). One render-blocking request instead of six. -->
+  <link rel="preload" href="/fonts/mona-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <!-- One sheet, put together and named by its content (src/lib/cssbundle.js) -->
   <link rel="stylesheet" href="/css/aurora.css" />
   <!-- Aurora Play (js/play/room.js): inert until a play screen clones it in; here so the server versions it --><template id="play-css"><link rel="stylesheet" href="/css/play.css" /></template>
 
@@ -154,45 +122,32 @@
        import tree unfolds. -->
 </head>
 <body>
-  <!-- the sky: a full-viewport aurora behind every page (js/aurora-sky.js) -->
-  <canvas class="glass-sky" id="glass-sky" aria-hidden="true"></canvas>
-  <nav class="nav" id="nav">
-    <a class="nav-logo" href="#/" data-nav tabindex="-1" aria-hidden="true">
-      <span class="logo-mark"></span>
-      <span>Aurora</span>
-    </a>
-    <div class="nav-items">
-    <a class="nav-item focusable" href="#/search" data-route="#/search" data-ui="nav.search" data-nav aria-label="Search">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" style="vertical-align:-3px"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
-    </a>
-    <a class="nav-item focusable" href="#/" data-route="#/" data-ui="nav.home" data-nav>Home</a>
-    <a class="nav-item focusable" href="#/movies" data-route="#/movies" data-ui="nav.movies" data-nav>Movies</a>
-    <a class="nav-item focusable" href="#/shows" data-route="#/shows" data-ui="nav.shows" data-nav>Shows</a>
-    <a class="nav-item focusable" href="#/list" data-route="#/list" data-ui="nav.mylist" data-nav>My List</a>
-    <a class="nav-item focusable hidden" id="nav-pick" href="#/pick" data-route="#/pick" data-ui="nav.ai" data-nav>AI</a>
-    <a class="nav-item focusable" id="nav-calendar" href="#/calendar" data-route="#/calendar" data-ui="nav.calendar" data-nav>Calendar</a>
-    <a class="nav-item focusable" id="nav-new" href="#/new" data-route="#/new" data-ui="nav.new" data-nav>New<i class="nav-new-dot" aria-hidden="true"></i></a>
-    <a class="nav-item focusable hidden" id="nav-saved" href="#/saved" data-route="#/saved" data-ui="nav.saved" data-nav aria-label="On this device" title="On this device — saved titles, saves under way, a video from this device"><span class="nav-dev-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M21 2H3a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h7v2H7v2h10v-2h-3v-2h7a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2zm0 14H3V4h18v12z"/><path d="M11 6h2v3.2h2.2L12 13 8.8 9.2H11V6z"/></svg></span><span class="nav-saved-word">On this device</span></a>
-    <!-- phones only: every screen the bar has no room for (js/navmore.js) -->
-    <button class="nav-item nav-more focusable" id="nav-more" type="button" data-ui="nav.more" aria-label="More" aria-haspopup="dialog" aria-expanded="false"><span class="nav-more-word">More</span><svg class="nav-more-dots" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><i class="nav-new-dot" aria-hidden="true"></i></button>
-    </div>
-    <span class="nav-spacer" aria-hidden="true"></span>
-    <!-- live download pill: hidden when idle, "⬇ 2 · 47%" while the server
-         pulls something down; tapping it opens the requests/downloads page -->
-    <a class="nav-dl focusable hidden" id="nav-dl" href="#/downloads" data-ui="nav.downloads" data-nav title="Downloads in progress"></a>
-    <a class="nav-item nav-gear focusable" href="#/preferences" data-route="#/preferences" data-ui="nav.settings" data-nav title="Settings" aria-label="Settings">
-      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-4px"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-    </a>
-    <button class="nav-profile focusable" id="nav-profile" data-ui="nav.profile" title="Profile menu" aria-haspopup="menu" aria-expanded="false">
-      <span class="avatar" id="nav-avatar">🍿</span>
-      <span id="nav-profile-name">Profile</span>
-    </button>
-  </nav>
+  <header class="bar" id="bar">
+    <a class="brand focusable" href="#/" aria-label="Aurora, home" tabindex="-1"><img src="/icon-180.png" alt="" width="28" height="28">Aurora</a>
+    <nav class="tabs" id="tabs" aria-label="Main">
+      <a class="focusable" href="#/" data-place="home" data-ui="nav.home" data-t="Home">Home</a>
+      <a class="focusable" href="#/movies" data-place="movies" data-ui="nav.movies" data-t="Movies">Movies</a>
+      <a class="focusable" href="#/shows" data-place="shows" data-ui="nav.shows" data-t="Shows">Shows</a>
+      <a class="focusable" href="#/list" data-place="list" data-ui="nav.mylist" data-t="My List">My List</a>
+    </nav>
+    <span class="bar-gap"></span>
+    <label class="find" data-ui="nav.search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><input class="focusable" id="find" type="search" placeholder="Search" aria-label="Search" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"><kbd aria-hidden="true">/</kbd></label>
+    <button class="face focusable" id="face" type="button" data-ui="nav.profile" aria-label="You" aria-haspopup="menu" aria-expanded="false"><span class="avatar"></span><svg class="ring" viewBox="0 0 34 34" aria-hidden="true"><circle cx="17" cy="17" r="15.9"/><circle cx="17" cy="17" r="15.9" pathLength="100"/></svg></button>
+  </header>
 
   <main id="app"></main>
 
+  <!-- phones: five places at the thumb (js/shell.js) -->
+  <nav class="dock" id="dock" aria-label="Main">
+    <a class="focusable" href="#/" data-place="home" data-ui="nav.home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true"><path d="M10.7 3.6a2 2 0 0 1 2.6 0l6.5 5.6a2 2 0 0 1 .7 1.5V18a2.3 2.3 0 0 1-2.3 2.3H5.8A2.3 2.3 0 0 1 3.5 18v-7.3a2 2 0 0 1 .7-1.5z"/></svg>Home</a>
+    <a class="focusable" href="#/search" data-place="browse" data-ui="nav.search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>Browse</a>
+    <a class="focusable" href="#/list" data-place="list" data-ui="nav.mylist"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 4h11a1 1 0 0 1 1 1v15.2L12 15.6l-6.5 4.6V5a1 1 0 0 1 1-1z"/></svg>My List</a>
+    <a class="focusable" href="#/downloads" data-place="downloads" data-ui="nav.downloads"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v10.5m0 0 4.2-4.2M12 14.5l-4.2-4.2M5 19.5h14"/></svg>Downloads</a>
+    <a class="focusable" href="#/you" data-place="you" data-ui="nav.you"><span class="face"><span class="avatar"></span><svg class="ring" viewBox="0 0 34 34" aria-hidden="true"><circle cx="17" cy="17" r="15.9"/><circle cx="17" cy="17" r="15.9" pathLength="100"/></svg></span>You</a>
+  </nav>
+
   <div id="overlay-root"></div>
-  <div id="toasts"></div>
+  <div id="toasts" role="status" aria-live="polite"></div>
 
   <script type="module" src="/js/main.js"></script>
 </body>

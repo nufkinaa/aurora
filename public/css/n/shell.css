@@ -19,7 +19,9 @@
 .pool::before { content: ""; position: absolute; left: -24px; right: -24px; bottom: -16px; height: 46px; background: radial-gradient(50% 100% at 50% 100%, rgba(92, 240, 178, .55), rgba(120, 140, 255, .32) 46%, transparent 74%); }
 .pool.lit { opacity: 1; }
 .bar-gap { flex: 1; }
-.find { display: flex; align-items: center; gap: 10px; height: 42px; width: 232px; padding: 0 13px; border-radius: 13px; corner-shape: squircle; background: rgba(20, 18, 36, .50); box-shadow: var(--glass-edge); color: rgba(244, 243, 250, .74); font-size: .96rem; transition: background 160ms, color 160ms; }
+.find { display: flex; align-items: center; gap: 10px; height: 42px; width: 232px; padding: 0 13px; border-radius: 13px; corner-shape: squircle; background: rgba(20, 18, 36, .50); box-shadow: var(--glass-edge); color: rgba(244, 243, 250, .74); font-size: .96rem; transition: width 320ms var(--ease), background 160ms, color 160ms; }
+.find input { flex: 1; min-width: 0; height: 100%; background: none; border: 0; outline: 0; color: var(--ink); font: 500 .96rem var(--font); } .find input::placeholder { color: rgba(244, 243, 250, .74); } .find input::-webkit-search-cancel-button { display: none; }
+.find { cursor: text; } .find:focus-within { width: 320px; background: rgba(30, 27, 52, .82); box-shadow: 0 0 0 2px rgba(255, 255, 255, .85); color: #fff; } .find:focus-within kbd { opacity: 0; }
 .find:hover { background: rgba(46, 42, 74, .62); color: #fff; }
 .find svg { width: 18px; height: 18px; flex: none; }
 .find kbd { margin-left: auto; font: 600 .74rem var(--font); color: var(--ink-3); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
@@ -36,9 +38,10 @@
 
 /* The dock: five places, words always there */
 .dock { display: none; }
+@media (max-width: 980px) { .bar { gap: 12px; } .bar .brand { font-size: 0; gap: 0; } .tabs a { padding: 12px 11px; } .find { width: 170px; } .find:focus-within { width: 210px; } .find kbd { display: none; } }
 @media (max-width: 760px) {
   .bar { gap: 12px; } .bar .tabs, .bar .find, .bar .face { display: none; }
-  .brand { font-size: 1.06rem; }
+  .bar .brand { font-size: 1.06rem; gap: 10px; }
   .dock { position: fixed; z-index: 40; inset: auto 0 0; height: var(--dock-h); padding: 0 calc(6px + var(--safe-r)) max(var(--safe-b), 8px) calc(6px + var(--safe-l)); display: flex; overflow: hidden; background: rgba(12, 11, 22, .80); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); box-shadow: inset 0 1px 0 var(--line); }
   .dock a, .dock button { position: relative; flex: 1; min-width: 0; display: grid; place-items: center; align-content: center; gap: 4px; font-size: .72rem; font-weight: 600; color: rgba(244, 243, 250, .64); transition: color 160ms, transform var(--t-press); }
   .dock a:active { transform: scale(.94); }

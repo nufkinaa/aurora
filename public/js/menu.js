@@ -24,7 +24,7 @@ const trim = (lines) => {
 };
 
 // `keys`: opened with the keyboard or a remote, so the first line takes the focus.
-export const openMenu = (anchor, lines, { label = "Menu", head = null, keys = false } = {}) => {
+export const openMenu = (anchor, lines, { label = "Menu", title = null, head = null, at = null, keys = false } = {}) => {
   if (open) {
     const same = open.anchor === anchor;
     open.close(same);
@@ -48,7 +48,7 @@ export const openMenu = (anchor, lines, { label = "Menu", head = null, keys = fa
     // (what was chosen takes the focus, so the button is not given it back)
     return el("button", { ...attrs, type: "button", onclick: () => { close(!l.to); if (l.to) navigate(l.to); else l.do(); } }, ...kids);
   };
-  const panel = el("div", { class: "panel menu", role: "menu", tabindex: "-1", "aria-label": label }, head, ...trim(lines).map(line));
+  const panel = el("div", { class: "panel menu", role: "menu", tabindex: "-1", "aria-label": label }, head || (title && phone ? el("div", { class: "menu-title" }, title) : null), ...trim(lines).map(line));
   const wrap = el("div", { class: "menu-wrap ui-overlay", onpointerdown: (e) => { if (e.target === wrap) { e.preventDefault(); close(true); } } }, panel);
 
   const items = () => [...panel.querySelectorAll(".menu-line")];
@@ -89,7 +89,8 @@ export const openMenu = (anchor, lines, { label = "Menu", head = null, keys = fa
   anchor.setAttribute("aria-expanded", "true");
   if (!phone) {
     // Under the button, their edges on one line; above it when there is no room.
-    const a = anchor.getBoundingClientRect();
+    // (`at`: where a card was held or right-clicked)
+    const a = at ? { left: at.x, right: at.x, top: at.y, bottom: at.y - 8 } : anchor.getBoundingClientRect();
     const w = panel.offsetWidth;
     const h = panel.offsetHeight;
     const right = a.left + w > innerWidth - 12;

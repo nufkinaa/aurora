@@ -1,0 +1,5 @@
+/* You (phones): what the menu behind your face holds on a computer */
+.you-head { display: flex; align-items: center; gap: 16px; margin-bottom: 14px; } .you-head h1 { font-size: 1.9rem; }
+.avatar.big { width: 58px; height: 58px; border-radius: 17px; font-size: 1.9rem; } .avatar.big img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
+.you .line { min-height: 62px; }
+.you .menu-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--green); }

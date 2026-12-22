@@ -114,7 +114,7 @@ const avatarOf = (p) =>
   el("span", { class: "rec-face", style: p.color ? { background: p.color } : null, "aria-hidden": "true" },
     p.avatarImage ? el("img", { src: p.avatarImage, alt: "" }) : (p.avatar || "🙂"));
 
-const openRecommend = async (item) => {
+export const openRecommend = async (item) => {
   if (!canRecommend(item) || openWrap) return;
   const pid = state.profile.id;
   const key = recKeyOf(item);

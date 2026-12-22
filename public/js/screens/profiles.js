@@ -545,8 +545,6 @@ export const showProfileGate = (onChosen, opts = {}) => {
     onChosen(p);
     // Everything below is decoration. It runs last and cannot throw into the
     // entry path — being greeted rudely is never worth failing a sign-in.
-    narrator.call("onEnterProfile", meta || {});
-    narrator.call("checkTodaysWatchTime");
   };
 
   // Transition-mode onboarding happens HERE, at the door (elia's spec: the

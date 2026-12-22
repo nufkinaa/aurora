@@ -92,3 +92,11 @@ button.line:hover b, a.line:hover b { color: #fff; }
 
 .mini-spinner { display: inline-block; width: 18px; height: 18px; border-radius: 50%; border: 2.5px solid rgba(226, 222, 255, .22); border-top-color: currentColor; animation: spin 800ms linear infinite; } @keyframes spin { to { transform: rotate(360deg); } }
 .empty { display: grid; justify-items: center; gap: 8px; max-width: 440px; margin: 9vh auto; padding: 0 var(--x); text-align: center; } .empty-art { color: var(--ink-3); } .empty-art svg { width: 44px; height: 44px; } .empty-title { font-size: 1.36rem; } .empty-text { color: var(--ink-2); } .empty-hint { color: var(--ink-3); font-size: .93rem; } .empty-actions { display: flex; gap: 10px; margin-top: 14px; }
+.menu:focus, .menu:focus-visible { outline: none; }
+.menu-title { padding: 8px 13px 10px; font-weight: 700; font-size: 1.1rem; letter-spacing: -.02em; }
+/* one line that wants a word with you: somebody is watching, your year is ready */
+.note { display: flex; align-items: center; margin: 0 var(--x) 30px; border-bottom: 1px solid var(--line); }
+.note-go { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 52px; text-align: start; font-weight: 560; color: var(--ink-2); } .note-go:hover { color: var(--ink); } .note-go b { color: var(--ink); font-weight: 680; }
+.note-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .note-icon { flex: none; color: var(--violet); } .note-icon svg { width: 21px; height: 21px; display: block; }
+.note-x { flex: none; width: 44px; height: 44px; display: grid; place-items: center; margin-inline-end: -13px; color: var(--ink-3); border-radius: 12px; } .note-x:hover { color: #fff; } .note-x svg { width: 17px; height: 17px; }
+.line-icon { flex: none !important; width: 24px; height: 24px; color: var(--ink-2); } .line-icon svg { width: 24px; height: 24px; display: block; } .line .line-icon + b { flex: 1; }

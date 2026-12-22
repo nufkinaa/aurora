@@ -3,7 +3,7 @@
 // its way. The markup is in index.html, so it is there with the first paint;
 // this file makes it answer.
 import { $, $$ } from "./ui.js";
-import { track } from "./telemetry.js";
+import { track } from "./usage.js";
 
 const bar = $("#bar");
 const dock = $("#dock");
@@ -88,6 +88,15 @@ export const paintBusy = ({ share = null, news = false, label = "" } = {}) => {
   for (const n of $$("[data-busy-label]")) n.textContent = label;
 };
 
+// ---------- the search field in the bar ----------
+// The search screen listens to it (`aurora-find` {q} while typing,
+// `aurora-find-go` {q} on Enter) and writes into it; phones have the screen's
+// own field instead.
+const find = $("#find");
+const send = (name, q) => dispatchEvent(new CustomEvent(name, { detail: { q } }));
+const onSearch = () => /^#\/search/.test(location.hash);
+export const wideField = () => (find && find.offsetParent !== null ? find : null);
+
 export const initShell = ({ onFace }) => {
   light($("#tabs"));
   light(dock);
@@ -102,10 +111,23 @@ export const initShell = ({ onFace }) => {
   addEventListener("hashchange", () => { setPlace(); showBar(); });
   // "/" is the search, from anywhere that is not a field
   document.addEventListener("keydown", (e) => {
-    if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || "") || document.querySelector(".ui-overlay")) return;
+    if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || "") || document.querySelector(".ui-overlay, .player")) return;
     e.preventDefault();
-    location.hash = "#/search";
+    if (wideField()) { find.focus(); find.select(); } else location.hash = "#/search";
   });
+  // Typing in the bar opens the search with the first letter; a press on the
+  // field opens it at once (what others look for is worth seeing). Reaching
+  // it with Tab alone goes nowhere.
+  const word = () => find.value;
+  const toSearch = () => { if (!onSearch()) location.hash = "#/search"; };
+  find.addEventListener("input", () => { toSearch(); send("aurora-find", word()); });
+  find.addEventListener("pointerup", toSearch);
+  find.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); toSearch(); send("aurora-find-go", word()); }
+    else if (e.key === "Escape" && find.value) { e.preventDefault(); e.stopPropagation(); find.value = ""; send("aurora-find", ""); }
+    else if (e.key === "Escape") find.blur();
+  });
+  addEventListener("hashchange", () => { if (!onSearch()) { find.value = ""; if (document.activeElement === find) find.blur(); } });
   // a phone's keyboard is up: the dock steps aside
   const typing = (on) => document.documentElement.classList.toggle("typing", on);
   document.addEventListener("focusin", (e) => { if (e.target.matches("input:not([type=checkbox]):not([type=range]), textarea")) typing(true); });
