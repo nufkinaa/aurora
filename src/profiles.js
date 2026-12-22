@@ -1488,6 +1488,19 @@ const getWatchlist = (profileId) => stateFor(profileId).watchlist;
 
 // Keyed "imdbId:season:episode", so the Discover show page can draw a progress
 // bar per episode regardless of which source (or file) was used.
+// One show in one person's history, episode by episode (media/smartclean.js).
+// A mark by hand counts from the moment it was made.
+const showHistory = (profileId, imdbId) => {
+  ensureTitles();
+  const out = [];
+  for (const [key, t] of Object.entries(stateFor(profileId).titles)) {
+    if (!t || !key.startsWith(`${imdbId}:`)) continue;
+    const [, season, episode] = key.split(":").map(Number);
+    if (!Number.isFinite(season) || !Number.isFinite(episode)) continue;
+    out.push({ season, episode, position: t.position || 0, finished: !!t.finished, updatedAt: (t.marked && t.markedAt) || t.updatedAt || 0 });
+  }
+  return out;
+};
 const streamEpisodeProgress = (profileId) => titleRows(profileId, true);
 
 // The film counterpart, keyed by IMDb id: what the browser needs to tell whether
@@ -1574,6 +1587,12 @@ const continueDeps = (state, view = null) => {
       } catch { return null; }
     },
     progressOf: (id) => (view ? view[id] : state.progress[id]) || null,
+    progressOfTitle: (imdbId, season, episode) => (imdbId && state.titles[`${imdbId}:${season}:${episode}`]) || null,
+    // The show's real episode list, when the catalogue's answer is in memory
+    // (never asked for from here).
+    seasonsOf: (imdbId) => {
+      try { const m = imdbId ? discoverLib().metaCached("series", imdbId) : null; return (m && m.seasons) || null; } catch { return null; }
+    },
     creditsLibrary: (episodeId, showId, prog) => libraryCreditsAt(episodeId, showId, prog),
     creditsStream: (meta, prog) => streamCreditsAt(meta, prog),
     upNextDismissed: state.upNextDismissed,
@@ -2058,6 +2077,7 @@ module.exports = {
   getStreamItems,
   getWatchlist,
   streamEpisodeProgress,
+  showHistory,
   streamTitleProgress,
   clearProgress,
   markProgress,

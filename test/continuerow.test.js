@@ -363,3 +363,56 @@ test("cw-fix: a server that plays no streams shows no stream card — an episode
   assert.deepEqual(ids(items), ["silo-s1e3"], "no card that could not be played: E3 from the disk instead, the film gone");
   assert.equal(items[0].upNext, true);
 });
+
+// ---------- elia, 2026-12-22: "the latest episode of a show you watched and
+// not the newest episode you watched some time ago" ----------
+const DAY = 86400e3;
+const NOW = Date.parse("2026-12-22T20:00:00Z");
+const ago = (days) => NOW - days * DAY;
+const at = (view, extra = {}) => cr.pick(Object.entries(view), { ...deps(view), ...extra }, { now: NOW });
+
+test("watching a show again: the next one is the next one, not the one after a year-old end", () => {
+  const view = Object.fromEntries(["silo-s1e1", "silo-s1e2", "silo-s1e3", "silo-s1e4", "silo-s1e5"].map((id, i) => [id, row(3000, 3000, ago(400 - i))]));
+  view["silo-s1e1"] = row(2990, 3000, ago(0.1));
+  assert.deepEqual(ids(at(view)), ["silo-s1e2"]);
+  view["silo-s1e2"] = row(2990, 3000, ago(0.05));
+  assert.deepEqual(ids(at(view)), ["silo-s1e3"], "and so on, episode by episode");
+  // …and one ticked by hand is still "seen elsewhere"
+  view["silo-s1e3"] = { ...row(3000, 3000, ago(400)), marked: true };
+  assert.deepEqual(ids(at(view)), ["silo-s1e4"]);
+});
+
+test("a peek does not take the card from the episode being watched", () => {
+  const view = { "silo-s1e4": row(1500, 3000, ago(2)), "silo-s1e1": row(45, 3000, ago(1)) };
+  assert.deepEqual(ids(at(view)), ["silo-s1e4"], "E1 opened for 45 s: E4 stays");
+  view["silo-s1e1"] = row(130, 3000, ago(1));
+  assert.deepEqual(ids(at(view)), ["silo-s1e1"], "two minutes in: that is what they are watching");
+  const next = { "silo-s1e4": row(3000, 3000, ago(2)), "silo-s1e5": row(40, 3000, ago(1.9)) };
+  assert.deepEqual(at(next).map((c) => [c.id, !!c.upNext]), [["silo-s1e5", true]], "the one that started by itself: up next, from its beginning");
+  assert.deepEqual(ids(at({ "silo-s1e1": row(45, 3000, ago(1)) })), ["silo-s1e1"], "nothing else watched: it is the card");
+});
+
+const REAL = [1, 2].map((number) => ({
+  number,
+  episodes: Array.from({ length: 8 }, (_, i) => ({ season: number, episode: i + 1, title: `Name ${number}.${i + 1}`, released: number === 2 && i > 3 ? "2027-03-01" : "2024-01-01" })),
+}));
+const real = { seasonsOf: (id) => (id === "tt14688458" ? REAL : null) };
+
+test("the next episode is not here: it is offered, nothing is jumped over", () => {
+  // on disk: S1 E1–E6, S2 E1–E3. After S1 E6 comes E7, not S2 E1.
+  const [card] = at({ "silo-s1e6": row(3000, 3000, ago(1)) }, real);
+  assert.deepEqual([card.id, card.source, card.season, card.episode, card.upNext, card.showId], ["stream|tt14688458|1|7", "stream", 1, 7, true, "silo"]);
+  assert.equal(card.seriesKey, "s:tt14688458", "the same card for every screen");
+  assert.deepEqual(ids(at({ "silo-s1e6": row(3000, 3000, ago(1)) })), ["silo-s2e1"], "no answer from the catalogue: the next file, as before");
+  assert.deepEqual(ids(at({ "silo-s1e6": row(3000, 3000, ago(45)) }, real)), ["silo-s2e1"], "a month later nothing is fetched for a show left alone");
+});
+
+test("not out yet: the show leaves the row, and an episode seen as a stream is stepped over", () => {
+  assert.deepEqual(ids(at({ "silo-s2e3": row(3000, 3000, ago(1)) }, { ...real, progressOfTitle: (i, s, e) => (s === 2 && e === 4 ? row(3000, 3000, ago(0.5)) : null) })), []);
+  assert.deepEqual(ids(at({ "silo-s2e3": row(3000, 3000, ago(1)) }, real)), ["stream|tt14688458|2|4"]);
+});
+
+test("taking such a card off holds until the next one", () => {
+  const view = { "silo-s1e6": row(3000, 3000, ago(1)) };
+  assert.deepEqual(ids(at(view, { ...real, upNextDismissed: { silo: "stream|tt14688458|1|7" } })), []);
+});

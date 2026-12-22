@@ -147,22 +147,19 @@ const fakeRes = () => {
 };
 const withStubs = async (fn) => {
   const smartdl = require("../src/media/smartdl");
-  const smartclean = require("../src/media/smartclean");
   const saved = {
-    dl: smartdl.onProgress, clean: smartclean.onProgress,
+    dl: smartdl.onProgress,
     set: profiles.setProgress, mark: profiles.markProgress,
   };
-  const calls = { dl: [], clean: [], set: [], mark: [] };
+  const calls = { dl: [], set: [], mark: [] };
   smartdl.onProgress = async (...a) => { calls.dl.push(a); };
-  smartclean.onProgress = async (...a) => { calls.clean.push(a); return { cleaned: [] }; };
   profiles.setProgress = (...a) => { calls.set.push(a); };
   profiles.markProgress = (...a) => { calls.mark.push(a); };
   try {
     await fn(calls);
   } finally {
     smartdl.onProgress = saved.dl;
-    smartclean.onProgress = saved.clean;
-    profiles.setProgress = saved.set;
+      profiles.setProgress = saved.set;
     profiles.markProgress = saved.mark;
   }
 };
@@ -182,7 +179,6 @@ test("route: /progress/mark marks a whole season in one write and never calls sm
     assert.equal(calls.mark[0][1].length, 2);
     assert.equal(calls.mark[0][1][1].meta.imdbId, "tt9");
     assert.equal(calls.dl.length, 0, "smartdl.onProgress is not called for a mark");
-    assert.equal(calls.clean.length, 0);
     assert.equal(calls.set.length, 0);
   });
 });
@@ -224,6 +220,5 @@ test("route: a progress POST flagged `marked` takes the mark path, a plain one s
     assert.equal(calls.set.length, 1);
     assert.equal(calls.dl.length, 1, "real watching still queues the next episode");
     assert.deepEqual(calls.dl[0].slice(0, 4), ["p1", "ep2", 2900, 3000]);
-    assert.equal(calls.clean.length, 1);
   });
 });
