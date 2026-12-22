@@ -7,7 +7,7 @@ import {trail} from './trail'; // [report trail] the words of every toast shown
 // `action`: one press on the toast itself (the phone's Undo after a Remove — the TV draws
 // toasts without it)
 export type ToastAction = {label: string; onPress: () => void};
-export type Toast = {id: number; text: string; glyph?: string; action?: ToastAction};
+type Toast = {id: number; text: string; glyph?: string; action?: ToastAction};
 let list: Toast[] = [];
 let nextId = 1;
 const subs = new Set<(t: Toast[]) => void>();

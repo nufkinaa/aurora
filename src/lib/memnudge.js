@@ -46,5 +46,14 @@ const check = (now = Date.now(), limitMb = LIMIT_MB) => {
   runs++;
   return true;
 };
+// A full collection now -> how long it took (ms), or null when V8 gives none
+// (the watchdog, when the JavaScript heap is what is large).
+const collect = () => {
+  const fn = getGc();
+  if (!fn) return null;
+  const t0 = Date.now();
+  fn();
+  return Date.now() - t0;
+};
 const stats = () => ({ runs, lastMs, available: !!getGc() });
-module.exports = { check, stats };
+module.exports = { check, collect, stats };

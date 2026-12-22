@@ -471,9 +471,6 @@ export const addStream = (player) => {
   // playlist during that window — the server would recreate that job and
   // supersede the one the seek is waiting for (see startTranscodeAt).
   player.probing = false;
-  // Which run of the offset job this stream reads (X-Aurora-Job, see pingJob).
-  player.jobStamp = null;
-  const stampOf = player.stampOf = (res) => (res && res.ok && res.headers.get("X-Aurora-Job")) || null;
   // What a seek is waiting for, and since when — the buffering overlay reports
   // this so a slow skip reads as "working on it", not as a dead player.
   player.seekWait = null; // {at, target}
@@ -532,9 +529,8 @@ export const addStream = (player) => {
     const snd = !isTorrent && sndParam(item, player.audioIdx, lineKbps()) ? "&snd=mc" : "";
     return `${item.transcodeBase}/${Math.max(0, Math.floor(ss || 0))}/index.m3u8?v=${vv}${cap}${seg}${vtag}${a}${snd}`;
   };
-  player.startTranscode = (offset, v, { claimed = false, clock = null, startAt = 0, stamp = null } = {}) => {
+  player.startTranscode = (offset, v, { claimed = false, clock = null, startAt = 0 } = {}) => {
     if (onAir()) return;
-    player.jobStamp = stamp;
     player.streamOffset = Math.max(0, Math.floor(offset || 0));
     player.usingTranscode = true;
     // Any offset job means we've LEFT the jit world (e.g. the media-error
@@ -585,7 +581,7 @@ export const addStream = (player) => {
     // request (`claimed`).
     if (claimed) return begin(clock);
     if (!isCopySeek) {
-      fetch(`${url}&seek=1`, { cache: "no-store" }).then((res) => { if (player.usingTranscode && !player.jitMode && transcodeUrl(player.streamOffset, player.currentV) === url) player.jobStamp = player.jobStamp || stampOf(res); }).catch(() => {});
+      fetch(`${url}&seek=1`, { cache: "no-store" }).catch(() => {});
       return begin(null);
     }
     // A resume at boot has not claimed it yet: the claim's answer carries the clock headers.

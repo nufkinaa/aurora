@@ -78,8 +78,9 @@ export const addPlace = (player) => {
     // point there. The last good save stands until the picture is back.
     if (stall.hold && stall.hold.gen === player.hlsGen && (video.currentTime || 0) < stall.hold.pos - 2) return;
     // Save the EFFECTIVE content time (transcode offset + clock) so resume lands
-    // where the viewer actually stopped, not where the transcode session began.
-    const pos = effTime();
+    // where the viewer actually stopped, not where the transcode session began. A stream being
+    // opened again after an error has no clock yet: where the film was last seen moving.
+    const pos = video.readyState < 1 && (player.errorPausedAt || !player.usingTranscode) ? player.backTo() : effTime();
     api
       .saveProgress(state.profile.id, item.id, pos, d, streamMeta())
       .then(() => {

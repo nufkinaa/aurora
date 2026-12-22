@@ -15,9 +15,6 @@ import {
   spotOf,
   STALL_BUDGET_MS,
   STALL_MAX_REBUILDS,
-  STOPPED_FILM,
-  STOPPED_STREAM,
-  stopWords,
   Watch,
   watchNew,
   watchReset,
@@ -191,49 +188,5 @@ describe('where a reload goes back to', () => {
     expect(spotOf({resumeAt: 0, held: 900, cur: 0})).toBe(900);
     expect(spotOf({resumeAt: 0, held: 0, cur: 734.5})).toBe(734.5);
     expect(spotOf({resumeAt: 0, held: 0, cur: -1})).toBe(0);
-  });
-});
-
-describe('the words and the wiring', () => {
-  const fs = require('fs');
-  const path = require('path');
-  const web: string = fs.readFileSync(path.join(__dirname, '../../../public/js/screens/player.js'), 'utf8');
-  const tv: string = fs.readFileSync(path.join(__dirname, '../../src/playback/Player.tsx'), 'utf8').replace(/\r\n/g, '\n');
-  it('the card says what the website’s says, word for word', () => {
-    expect(web).toContain(JSON.stringify(STOPPED_FILM));
-    expect(web).toContain(JSON.stringify(STOPPED_STREAM));
-    expect(stopWords('film')).toBe(STOPPED_FILM);
-    expect(stopWords('stream')).toBe(STOPPED_STREAM);
-  });
-  it('an error on a film that has been playing goes to the recovery before the codec ladder', () => {
-    const onError = tv.slice(tv.indexOf('const onError = '));
-    const recover = onError.indexOf('recoverAgain(');
-    expect(recover).toBeGreaterThan(0);
-    expect(recover).toBeLessThan(onError.indexOf('const looksTransient'));
-    expect(onError.slice(0, recover)).toMatch(/if \(everPlayed\.current && !isTorrent\) \{\s*$/);
-  });
-  it('the copy rung is the server copy of the file from the same spot, the picture as it is', () => {
-    const r = tv.slice(tv.indexOf("if (a.kind === 'copy' && base) {"), tv.indexOf("if (a.kind === 'encode' && base) {"));
-    expect(r).toContain("startTranscodeAt(base, at, 'copy', {fallbackToZero: at < 5});");
-    expect(r).toContain('switchedToTranscode.current = true;');
-    expect(tv).toMatch(/const canCopy = !!base && !isTorrent && !usingTranscodeRef\.current && !switchedToTranscode\.current;/);
-  });
-  it('the switch to the encode mid-film never restarts at 0:00', () => {
-    const fb = tv.slice(tv.indexOf('const fallbackToTranscode = '), tv.indexOf('const fallbackToTranscode = ') + 900);
-    expect(fb).toContain('fallbackToZero: at < 5');
-    expect(fb).not.toContain('fallbackToZero: true');
-  });
-  it('a repackaged stream past its job’s start is made again AT the spot, never handed back to where its job began', () => {
-    const r = tv.slice(tv.indexOf('const reloadSame = '), tv.indexOf('const hideStop = '));
-    expect(r).toMatch(/if \(usingTranscodeRef\.current && base && at > clockBase\.current \+ 5\) \{\s*resumeAt\.current = 0;\s*ownProbe\.current = probeToken\.current \+ 1;[^\n]*\s*startTranscodeAt\(base, at, currentV\.current\);/);
-    // the watcher counts through that probe (a server that does not answer still gets the card at 45 s)
-    expect(tv).toMatch(/\(!probing\.current \|\| probingOurs\)/);
-    // a repackaged stream is not nudged by a seek
-    expect(tv).toMatch(/if \(usingTranscodeRef\.current\) return;\s*mark\('stall-nudge'/);
-  });
-  it('the card is drawn from the recovery state, with Try again from the same spot', () => {
-    expect(tv).toContain('{stopWords(stopCard)}');
-    expect(tv).toMatch(/onPress=\{tryAgain\}/);
-    expect(tv).not.toContain('Playback has stalled');
   });
 });

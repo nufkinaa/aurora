@@ -22,7 +22,7 @@
 //   switchedToast   the auto pick moved to the ★ track: say why
 
 // ---------------------------------------------------------------- types
-export type TimingVerdict = 'in-time' | 'moved' | 'parts' | 'unmatched' | 'original';
+type TimingVerdict = 'in-time' | 'moved' | 'parts' | 'unmatched' | 'original';
 export type SubTiming = {
   verdict: TimingVerdict | string;
   by?: 'audio' | 'track' | string;
@@ -30,7 +30,7 @@ export type SubTiming = {
   r?: number;
   resync?: boolean;
 };
-export type JobState = 'listening' | 'matching' | 'done' | 'failed' | 'none';
+type JobState = 'listening' | 'matching' | 'done' | 'failed' | 'none';
 // POST /api/subtitles/resync and /resync/status
 export type ResyncAnswer = {
   state: JobState | string;
@@ -45,7 +45,7 @@ export type ResyncAnswer = {
 };
 export type ResyncBody = {id: string; track: string; audio: number};
 
-export type Outcome =
+type Outcome =
   // the server moved the cues and serves them at the same url: reload, delay → 0
   | {kind: 'applied'; words: string}
   // the audio says the file is already in time: what is served is the file's
@@ -186,13 +186,13 @@ export type ResyncDeps = {
   /** each answer while it runs — the progress line */
   onProgress?: (line: string, a: ResyncAnswer) => void;
 };
-export const RESYNC_POLL_MS = 1000;
+const RESYNC_POLL_MS = 1000;
 // The listening reads the whole film's audio once (cached after): minutes on
 // a long film while other work runs. Past this the press stops waiting; the
 // job goes on and `subtitle_sync` reloads the track when it lands.
-export const RESYNC_MAX_MS = 15 * 60 * 1000;
+const RESYNC_MAX_MS = 15 * 60 * 1000;
 // Polls in a row that may fail (a Wi-Fi blink) before the press gives up.
-export const RESYNC_MAX_MISSES = 6;
+const RESYNC_MAX_MISSES = 6;
 
 /** Start (or join) the server's job for one track, poll it about once a
  *  second, and settle on how it ended. Never throws. */
@@ -321,7 +321,7 @@ export const reloadAfterSync = (curUrl: string | null | undefined, fresh: Sub[] 
 // The Resync's own end and the `subtitle_sync` it causes arrive about a
 // second apart, in either order; by the first of them the server already
 // serves the new timing, so one reload covers both.
-export const RELOAD_DEDUPE_MS = 4000;
+const RELOAD_DEDUPE_MS = 4000;
 export const reloadDue = (last: {url: string; at: number} | null, url: string, now: number, windowMs = RELOAD_DEDUPE_MS): boolean =>
   !last || last.url !== url || now - last.at >= windowMs;
 

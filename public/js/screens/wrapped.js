@@ -1,5 +1,5 @@
-// Aurora Wrapped: your viewing as a story in the night sky, with a roast
-// (docs/play/wrapped.md). It says "since <date>" because the session store is a ring buffer.
+// Aurora Wrapped: your viewing as a story in the night sky, with a roast.
+// It says "since <date>" because the session store is a ring buffer.
 // 
 // #/wrapped is "All the numbers", every stat as text. On arrival the STORY plays over it
 // (js/play/story.js); a chapter without data is skipped (wrappedrules.js chaptersFor). Reduced

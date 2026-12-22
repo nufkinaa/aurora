@@ -14,18 +14,89 @@ const BUSY_WAIT_MAX_S = 5;
 
 export const addBegin = (player) => {
   const { restart, entryHash, item, isTorrent, mark, video, audioNeedsRemux, videoNeedsTranscode,
-    nativeHlsOnly, codecCopyable, onAir, stall, startDirect, startHls, ladderNative, stampOf,
+    nativeHlsOnly, codecCopyable, onAir, stall, startDirect, startHls, ladderNative,
     remoteStart, canCap, fileKbps, transcodeUrl, startTranscode, fileDirectOk, backToFile,
     clockFromHeaders } = player;
+  let probeToken = 0; // (which question about a new stream is the latest)
+  // An encode on an iPhone comes as the whole film's playlist (jit: each piece made when it is
+  // asked for, at any height). The offset job's list has no end while ffmpeg runs, and Apple's
+  // player takes that for a live stream: once it stops growing (the encoder sleeps when it is
+  // well ahead) the player stops asking, plays out what it holds and stands still for good. A
+  // complete list cannot run dry, gives the phone the whole film to seek in, and survives a
+  // restart and a locked phone. The offset job stays for a file with no usable index, and for a
+  // server that refuses.
+  const wholeRefused = player.wholeRefused = new Set(); // the heights this file has no such playlist for (0: the full encode)
+  const noSuchHeight = () => player.capH > 0 && !!item.video && item.video.height > 0 && item.video.height <= player.capH; // (no 480p of a film 360 lines high)
+  const nativeWhole = (v) => nativeHlsOnly && !isTorrent && !!item.id && !item._local && !item._offline && !noSuchHeight() && !wholeRefused.has(player.capH || 0) && (v === "h264" || player.capH > 0);
+  const wholeUrl = () => `/stream/transcode/${item.id}/jit/index.m3u8?v=h264${player.capH ? `-${player.capH}` : ""}&seg=fmp4${player.audioIdx > 0 ? `&a=${player.audioIdx}` : ""}`;
+  // The piece of that playlist that holds `sec`, once the server has made it
+  // (HEAD: nothing is downloaded twice on what may be a thin line).
+  const wholePiece = async (text, url, sec, ms) => {
+    let t = 0;
+    let dur = 0;
+    for (const line of text.split("\n")) {
+      const m = /^#EXTINF:([\d.]+)/.exec(line);
+      if (m) { dur = parseFloat(m[1]) || 0; continue; }
+      if (!line || line[0] === "#") continue;
+      if (t + dur > sec) {
+        try { await fetch(new URL(line, new URL(url, location.href)), { method: "HEAD", signal: AbortSignal.timeout(ms) }); } catch {}
+        return;
+      }
+      t += dur;
+    }
+  };
+  // true: the encode is on its way from `target` (or the player moved on
+  // meanwhile); false: not to be had this way, nothing was changed.
+  // `live`: the film plays on while the first piece of the new stream is made.
+  const wholeAt = async (target, { live = false } = {}) => {
+    const token = ++probeToken;
+    player.probing = true;
+    player.seekWait = { at: Date.now(), target };
+    try {
+      const url = wholeUrl();
+      const r = await preflight(url, { fresh: true, hint: `at=${Math.max(0, Math.round(target))}` });
+      if (player.exited || token !== probeToken) return true;
+      if (!r.ok) {
+        if (r.status === 404) wholeRefused.add(player.capH || 0); // (not asked again)
+        return false;
+      }
+      const moving = live && !video.paused && !video.seeking && video.readyState >= 3;
+      if (moving) {
+        await wholePiece(r.text, url, target + 1, 8000);
+        if (player.exited || token !== probeToken) return true;
+      }
+      const at = moving ? player.effTime() : target;
+      if (live) player.holdNext = true;
+      mark("path", { path: "jit", v: `h264${player.capH ? `-${player.capH}` : ""}`, from: Math.round(at) });
+      player.usingTranscode = true;
+      player.jitMode = true;
+      player.jitFallback = null;
+      player.currentV = "h264";
+      player.streamOffset = 0;
+      player.clockBase = 0;
+      player.windowStart = 0;
+      startHls(url, Math.max(0, at));
+      return true;
+    } finally {
+      if (token === probeToken) {
+        player.probing = false;
+        player.seekWait = null;
+      }
+    }
+  };
+
   // Restarts the transcode at a content time, but probes the playlist first: a point the server
   // cannot serve yet leaves the current playback alone. -> true when it switched.
-  let probeToken = 0;
   const startTranscodeAt = player.startTranscodeAt = async (
     target,
     v,
     { fallbackToZero = false, quiet = false, live = false } = {},
   ) => {
     if (onAir()) return false; // the TV plays its own stream (see `air`)
+    if (nativeWhole(v || player.currentV)) {
+      if (!quiet) player.busy(true);
+      if (await wholeAt(target, { live })) return true;
+    }
     // `live`: a quality change onto an encode. The film plays on; the new stream begins three
     // seconds AHEAD and takes over when the playhead gets there. A paused or stalled film
     // changes on the spot.
@@ -77,7 +148,7 @@ export const addBegin = (player) => {
         if (!(startAt > 0 && startAt < 30)) startAt = 0;
         player.holdNext = true;
       }
-      startTranscode(ss, v, { claimed: true, clock, startAt, stamp: stampOf(res) });
+      startTranscode(ss, v, { claimed: true, clock, startAt });
       return true;
     } catch {
       if (player.exited || token !== probeToken) return true;
@@ -261,15 +332,20 @@ export const addBegin = (player) => {
       // after 25 s (the server itself abandons a job that hasn't started in 20).
       const ctl = new AbortController();
       const giveUp = setTimeout(() => ctl.abort(), 25000);
-      try {
+      const capped = () => {
+        mark("decision", { why: `slow line (${netTier()}) → ${player.capH}p` });
+        cappedStart = true;
+        track("feat", { f: `quality_auto_${player.capH}` });
+        tellSlowLine();
+      };
+      // an iPhone: the whole film's playlist at that height (wholeAt)
+      try { if (nativeWhole("h264") && await wholeAt(resumeAt) && !player.exited && location.hash === entryHash) capped(); } catch {}
+      if (!cappedStart && !player.exited && location.hash === entryHash) try {
         const res = await fetch(`${transcodeUrl(ss, "h264")}&seek=1`, { cache: "no-store", signal: ctl.signal });
         if (location.hash !== entryHash) { clearTimeout(giveUp); return; }
         if (res.ok && !player.exited) {
-          mark("decision", { why: `slow line (${netTier()}) → ${player.capH}p` });
-          startTranscode(ss, "h264", { claimed: true, stamp: stampOf(res) });
-          cappedStart = true;
-          track("feat", { f: `quality_auto_${player.capH}` });
-          tellSlowLine();
+          startTranscode(ss, "h264", { claimed: true });
+          capped();
         }
       } catch {}
       clearTimeout(giveUp);
@@ -327,7 +403,8 @@ export const addBegin = (player) => {
       // one (the whole film on one timeline, lighter rungs under it), else the
       // offset job as always.
       const ladOk = !jitOk && !prepared && !copyOk && ladderEligible() ? await tryJitSwitch(resumeAt) : false;
-      if (!jitOk && !prepared && !ladOk) startTranscode(resumeAt, copyOk ? "copy" : "h264");
+      const wholeOk = !jitOk && !prepared && !ladOk && !copyOk && nativeWhole("h264") ? await wholeAt(resumeAt) : false;
+      if (!jitOk && !prepared && !ladOk && !wholeOk && !player.exited) startTranscode(resumeAt, copyOk ? "copy" : "h264");
     } else if (!isTorrent && usingRemux) {
       // Only the AUDIO cannot be decoded. Jit first (every seek native); a file without a usable
       // index (503) takes the offset copy, which also fixes the sound.

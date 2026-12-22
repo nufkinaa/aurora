@@ -202,14 +202,13 @@ export const renderPlayer = async (root, { id }) => {
     player.exited = true;
     document.documentElement.classList.remove("film");
     for (const stop of [player.stopWaiting, player.stopSubs, player.clearNote, player.stopSkips, player.stopEnd, player.stopInput]) did(stop);
-    for (const t of [...(player.scrubTimers || []), player.skipHideTimer, startSteps.startupTimer, player.partyStartTimer, player.partyLandTimer, player.pingAgain, player.rebufferTimer, player.seekDebounce, player.hlsRecoverTimer, player.controlsTimer]) clearTimeout(t);
+    for (const t of [...(player.scrubTimers || []), player.skipHideTimer, startSteps.startupTimer, player.partyStartTimer, player.partyLandTimer, player.rebufferTimer, player.seekDebounce, player.hlsRecoverTimer, player.controlsTimer]) clearTimeout(t);
     playGone(); // [analytics]
     for (const t of [player.saveTimer, player.partySync, player.partyDrift, player.torrentPoll, player.statusPoll, player.stallTimer, player.audioProbe, player.keepAlive, player.stallWatch, player.fileKick]) clearInterval(t);
     for (const undo of player.unsubParty || []) did(undo);
     // a host who walks out leaves it running for the others
     if (!player.keepParty) leaveParty({ handover: party.role === "host" && !!party.current && party.current.members.length > 1 });
     setPlayingContext(null);
-    did(player.aliveOff && (() => player.aliveOff.abort()));
     did(player.air && (() => player.air.destroy()));
     did(player.msRelease); // now, before the next player claims the lock screen
     did(player.prefetchCtrl && (() => player.prefetchCtrl.abort()));

@@ -23,6 +23,7 @@
 // Pure. Deterministic for a given (model, candidates, seed).
 const features = require("./features");
 const tax = require("./taxonomy");
+const { rand01 } = require("../../lib/util");
 
 // taste-vector block weights (people and franchise matter more to a person
 // than to "these two titles are alike": you follow a director; a sequel to
@@ -44,21 +45,6 @@ const MIX = { taste: 0.6, nearest: 0.4, dislike: 0.6, quality: 0.3, fresh: 0.02,
 const NEAR_POOL = 500;
 const COLD_MASS = 1.5; // below this much evidence there is no taste to speak of
 
-// mulberry32 over a string seed -> deterministic 0..1 per (seed, id)
-const hash = (str) => {
-  let h = 2166136261;
-  for (let i = 0; i < str.length; i++) {
-    h ^= str.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return h >>> 0;
-};
-const rand01 = (seed, id) => {
-  let t = (hash(`${seed}|${id}`) + 0x6d2b79f5) | 0;
-  t = Math.imul(t ^ (t >>> 15), 1 | t);
-  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-};
 
 const tasteScore = (model, v, weights = W_TASTE) => {
   let s = 0;
@@ -480,6 +466,6 @@ const buildRows = (model, cands, opts = {}) => {
 };
 
 module.exports = {
-  scoreAll, rerank, buildRows, genreMix, klDivergence, rand01,
+  scoreAll, rerank, buildRows, genreMix, klDivergence,
   W_TASTE, MIX, COLD_MASS,
 };

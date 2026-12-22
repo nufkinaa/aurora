@@ -280,7 +280,6 @@ const s = StyleSheet.create({
   tileFirst: {backgroundColor: 'rgba(255,255,255,0.07)', ...G_EDGE},
   avatar: {alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)'},
   avatarFirst: {transform: [{scale: 1.07}], marginVertical: 3},
-  doorFace: {width: 88, height: 88, borderRadius: 20, alignSelf: 'center'},
   kids: {position: 'absolute', bottom: 6, alignSelf: 'center', backgroundColor: '#86efac', borderRadius: 999, paddingHorizontal: 6, paddingVertical: 1},
   kidsText: {color: '#0b1a12', fontSize: 11, fontWeight: '900', letterSpacing: 0.5},
   name: {color: colors.textDim, fontSize: 14.4, fontWeight: '700', lineHeight: 21.6},

@@ -4,7 +4,7 @@ import { decodeStalled } from "../playstart.js";
 
 export const addRescue = (player) => {
   const { item, isTorrent, reportMark, mark, video, audioNeedsRemux, videoNeedsTranscode,
-    nativeHlsOnly, codecCopyable, onAir, stampOf, transcodeUrl, startTranscodeAt, tryJitSwitch,
+    codecCopyable, onAir, transcodeUrl, startTranscodeAt, tryJitSwitch,
     applyProbe } = player;
   // Falls back to the server's transcode when direct playback cannot be decoded: a hard error,
   // or data ahead with the clock frozen. Resumes from here. (needsTranscode torrents start on
@@ -43,7 +43,9 @@ export const addRescue = (player) => {
     let lastCT = -1,
       stalls = 0;
     player.stallTimer = setInterval(() => {
-      if (player.exited || player.switchedToTranscode || onAir()) return; // (the TV's clock is not this device's decoder)
+      // (the TV's clock is not this device's decoder; after an error the clock stands still
+      // until the retry, with what was loaded still there)
+      if (player.exited || player.switchedToTranscode || onAir() || player.errorPausedAt) return;
       const ct = video.currentTime;
       const ranges = [];
       for (let i = 0; i < video.buffered.length; i++) ranges.push([video.buffered.start(i), video.buffered.end(i)]);
@@ -62,54 +64,15 @@ export const addRescue = (player) => {
   // for anything: a torrent is evicted after 30 min untouched, and ffmpeg stops 2.5 min after
   // its last segment request. Asking for the playlist marks the job in use and revives a reaped
   // one.
-  let aliveTick = 0;
-  const aliveOff = player.aliveOff = new AbortController(); // (off with the player)
   player.keepAlive = setInterval(() => {
     if (player.exited) return;
-    // (an iPhone's offset stream is asked about every 20 s — see pingJob;
-    // everything else once a minute)
-    const minute = ++aliveTick % 3 === 0;
-    if (minute && isTorrent && item.infoHash)
+    if (isTorrent && item.infoHash)
       fetch(`/api/torrents/status/${item.infoHash}`).catch(() => {});
-    if (minute || nativeOffset()) pingJob();
-  }, 20000);
-  // An iPhone on an offset job of a library film: its own player reads the
-  // job's growing playlist, and nothing here sees what it was given.
-  const nativeOffset = player.nativeOffset = () => nativeHlsOnly && !player.hls && !isTorrent && player.usingTranscode && !player.jitMode && !onAir();
-  // THE JOB IS NOT THE ONE THIS STREAM WAS READING. A server that restarted,
-  // or a phone that was locked for a few minutes, loses the job; the next
-  // request makes it again — from its first segment, minutes behind the
-  // viewer — and the phone waits for pieces that do not exist: the picture
-  // stops once its buffer is played out. The answer says which run of the job
-  // it is, so this is known while there is still film in hand: a new job at
-  // the playhead, taken over from without a gap (startTranscodeAt, live).
-  // (An encode only: a copy is written in seconds and catches up by itself.)
-  player.pingAgain = null;
-  const pingJob = async () => {
     // Never ping the old offset mid-seek — that request would supersede the
     // job the seek is waiting on.
-    if (player.exited || !player.usingTranscode || player.probing || player.jitMode) return;
-    const gen = player.hlsGen;
-    let res = null;
-    try { res = await fetch(transcodeUrl(player.streamOffset, player.currentV), { cache: "no-store" }); } catch {}
-    if (player.exited || gen !== player.hlsGen || player.probing || !nativeOffset()) return;
-    if (!res || res.status >= 500) {
-      // the server is away for a moment: ask again soon, the buffer is running
-      clearTimeout(player.pingAgain);
-      player.pingAgain = setTimeout(pingJob, 3000);
-      return;
-    }
-    const stamp = stampOf(res);
-    if (!stamp) return;
-    if (!player.jobStamp) { player.jobStamp = stamp; return; }
-    // (paused: left as it is — a new stream would start playing. The next Play asks again.)
-    if (stamp === player.jobStamp || video.paused || player.currentV !== "h264") return;
-    mark("job-renewed", { why: "lost", at: Math.round(player.effTime()) });
-    startTranscodeAt(player.effTime(), player.currentV, { quiet: true, live: true });
-  };
-  // back from the lock screen or another app, or Play after a pause: ask now
-  document.addEventListener("visibilitychange", () => { if (!document.hidden && nativeOffset()) pingJob(); }, { signal: aliveOff.signal });
-  video.addEventListener("play", () => { if (nativeOffset() && player.jobStamp) pingJob(); });
+    if (player.usingTranscode && !player.probing && !player.jitMode)
+      fetch(transcodeUrl(player.streamOffset, player.currentV), { cache: "no-store" }).catch(() => {});
+  }, 60000);
 
   // Silent-audio watchdog: AC-3/DTS nobody advertised plays without sound. No decoded audio
   // bytes after ~6 s of playing: switch to the audio-only transcode, same position.

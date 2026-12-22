@@ -1,4 +1,4 @@
-// [household] "Recommended by your household" — the Show all page on the
+// [household] "From people you know" — the Show all page on the
 // phone (the website's #/household, the TV's screens/Household.tsx):
 //
 //   For you   everything the household recommended to you, in the server's

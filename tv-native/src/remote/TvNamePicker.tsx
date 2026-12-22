@@ -65,7 +65,7 @@ export default function TvNamePicker({current, onClose}: {current: string | null
   }, []);
   return (
     <View style={styles.list}>
-      {names.map((n, i) => (
+      {names.map(n => (
         <Focusable uiId="settings.tvname.pick"
           key={n}
           ref={n === tickedName ? (ticked as unknown as React.Ref<View>) : undefined}

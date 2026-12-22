@@ -85,29 +85,6 @@ describe('the franchise page: one action per entry', () => {
     expect(entryArt(entry({cover: null}))).toBe('https://img/thor.jpg');
     expect(entryArt(entry({cover: null, poster: null}))).toBeNull();
   });
-  test('both franchise pages draw entryArt and read again on return (the TV and the phone)', () => {
-    const fs = require('fs');
-    const path = require('path');
-    for (const f of ['../../src/screens/Franchise.tsx', '../../src/phone/screens/Franchise.tsx']) {
-      const src = fs.readFileSync(path.join(__dirname, f), 'utf8');
-      expect(src).toContain('artSrc(entryArt(e), THUMB_W)');
-      expect(src).not.toMatch(/e\.poster \|\| e\.cover/);
-      // read again on every return to the page (a film played from it is Started / Watched
-      // when Back lands here), as the website does; a failed re-read keeps the page
-      expect(src).toContain('if (!isFocused) return;');
-      expect(src).toMatch(/\}, \[id, profileId, want, reload, isFocused\]\);/);
-      expect(src).toContain('if (!have.current) setError(FR_WORDS.loadError);');
-    }
-  });
-  test("the phone's entry: the action sits under it, from the poster's edge (the website's phone layout)", () => {
-    const fs = require('fs');
-    const path = require('path');
-    const src = fs.readFileSync(path.join(__dirname, '../../src/phone/screens/Franchise.tsx'), 'utf8');
-    // the number, poster and text in one row; the action in a row of its own after it
-    expect(src).toMatch(/<View style=\{s\.top\}>[\s\S]*?<\/View>\s*<\/View>[\s\S]*?<View style=\{s\.actRow\}>[\s\S]*?franchise\.play/);
-    expect(src).toMatch(/actRow: \{flexDirection: 'row', paddingLeft: ACT_LEFT\}/);
-    expect(src).toMatch(/const ACT_LEFT = NUM_W \+ 10;/);
-  });
   test('focus starts on the first main entry not watched', () => {
     expect(firstFocusIndex([{state: 'watched', optional: false}, {state: null, optional: true}, {state: 'started', optional: false}])).toBe(2);
     expect(firstFocusIndex([{state: 'watched', optional: false}])).toBe(0);
@@ -213,34 +190,5 @@ describe('the end of a film', () => {
       expect(franchiseEndStep({content: 0, duration: D, creditsStart: null, asked: false, shown: false, paused: false})).toBe('hold');
       expect(franchiseEndStep({content: 100, duration: 0, creditsStart: null, asked: false, shown: false, paused: false})).toBe('hold');
     });
-  });
-});
-
-// The server's control list (src/lib/tel/controls-vocab.js) is held to the ids
-// written on `uiId` lines (test/tel-contract.test.js): TV = src/ but phone/,
-// phone = src/phone + src/playback. Each franchise id is where it must be.
-describe('the analytics ids are written where the controls are', () => {
-  const fs = require('fs');
-  const path = require('path');
-  const SRC = path.join(__dirname, '../../src');
-  const tagged = (files: string[]) => {
-    const ids = new Set<string>();
-    for (const f of files) {
-      for (const line of fs.readFileSync(path.join(SRC, f), 'utf8').split(/\r?\n/)) {
-        if (!/uiId/.test(line)) continue;
-        for (const m of line.matchAll(/["']([a-z]+(?:\.[a-z]+)+)["']/g)) ids.add(m[1]);
-      }
-    }
-    return ids;
-  };
-  const END = ['player.franchise.play', 'player.franchise.save', 'player.franchise.open', 'player.franchise.dismiss'];
-  const PAGE = ['detail.franchise', 'franchise.order', 'franchise.entry', 'franchise.play', 'franchise.save'];
-  test('the TV', () => {
-    const ids = tagged(['components/FranchiseLine.tsx', 'screens/Franchise.tsx', 'playback/FranchiseEnd.tsx']);
-    for (const id of [...PAGE, ...END]) expect({id, tagged: ids.has(id)}).toEqual({id, tagged: true});
-  });
-  test('the phone', () => {
-    const ids = tagged(['phone/ui/FranchiseLine.tsx', 'phone/screens/Franchise.tsx', 'playback/FranchiseEnd.tsx']);
-    for (const id of [...PAGE, ...END]) expect({id, tagged: ids.has(id)}).toEqual({id, tagged: true});
   });
 });

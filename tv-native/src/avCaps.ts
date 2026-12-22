@@ -38,7 +38,7 @@ export type NativeAv = {
  *  "codec" or "codec:profile" ("hevc:main10"). */
 export type Lies = {passthrough?: string[]; decode?: string[]; video?: string[]};
 
-export type CapsReport = {
+type CapsReport = {
   client: 'tv' | 'phone';
   model?: string;
   sdk?: number;

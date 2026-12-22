@@ -4,7 +4,7 @@
 // were level (then the reveal tells it as a tie-break).
 export const MAX_MARKS = 12;
 
-export type Mark = 'yes' | 'maybe' | 'no';
+type Mark = 'yes' | 'maybe' | 'no';
 export type Votes = {yes?: number; maybe?: number; no?: number; missing?: number; of?: number; everyone?: boolean};
 
 const count = (v: unknown) => Math.max(0, Math.floor(Number(v) || 0));

@@ -26,7 +26,7 @@ export const artSrc = (path: string | null | undefined, dp: number) =>
 const isShow = (it: HeroItem) => it.type === 'show' || (it as {type?: string}).type === 'series';
 
 /** Watched fraction 0..1 of an item's saved position (null: none). */
-export const progressOf = (it: HeroItem): number | null => {
+const progressOf = (it: HeroItem): number | null => {
   const p = it.progress;
   if (!p || !p.duration || p.finished) return null;
   const f = p.position / p.duration;

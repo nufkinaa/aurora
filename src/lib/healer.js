@@ -133,7 +133,7 @@ const checkProcess = async () => {
   let status = "ok";
   const notes = [];
   if (n.rss > t.hardRss) { status = "fail"; notes.push("memory over the restart line"); }
-  else if (n.rss > t.softRss) { status = "warn"; notes.push("memory high"); }
+  else if (n.rss > t.restRss) { status = "warn"; notes.push(w.waiting ? "memory high — it restarts itself when nobody is watching" : "memory high"); }
   if (n.lagMs > t.hardLagMs) { status = "fail"; notes.push("event loop stuck"); }
   else if (n.lagMs > t.softLagMs && status === "ok") { status = "warn"; notes.push("event loop sluggish"); }
   // (more than the encoder limit allows, plus the copies and helpers that ride beside it — the limit follows the machine: media/encbudget.js)

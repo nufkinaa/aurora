@@ -5,7 +5,7 @@ import { reportError } from "../telemetry.js";
 
 export const addStall = (player) => {
   const { item, isTorrent, reportMark, mark, video, nativeHlsOnly, onAir, airSrc, stall, ladderNow,
-    startHls, startTranscodeAt, canFallback, fallbackToTranscode, nativeOffset, repoint, effTime,
+    startHls, startTranscodeAt, canFallback, fallbackToTranscode, wholeRefused, repoint, effTime,
     inParty, hideErrorCard, showErrorCard, localRefused } = player;
   // A stream that silently stops: the picture freezes and nothing errors. The media clock is
   // watched once a second; a second counts as stalled only when the film has really played on
@@ -42,8 +42,6 @@ export const addStall = (player) => {
   let stSeenUser = 0;
   let stNudgedAt = 0;
   const stRebuilds = [];
-  let stBufEndWas = null;
-  const bufEndOf = (v) => { try { return v.buffered.length ? v.buffered.end(v.buffered.length - 1) : 0; } catch { return 0; } };
   const stReset = () => {
     stStalled = 0;
     stStage = 0;
@@ -147,8 +145,6 @@ export const addStall = (player) => {
     if ((video.seeking && stStage < 3) || now < player.excuseUntil || now < stGraceUntil) return;
 
     stStalled++;
-    if (stStalled === 1) stBufEndWas = bufEndOf(video); // (is anything arriving while it stands still?)
-    const stBufEnd = bufEndOf(video);
 
     if (stStage === 0 && stStalled >= STALL_NUDGE_S) {
       stStage = 1;
@@ -171,12 +167,7 @@ export const addStall = (player) => {
         const p = video.play();
         if (p && p.catch) p.catch(() => {});
       } catch {}
-      // An iPhone on an offset job with nothing arriving: the job this stream
-      // reads is gone, or Apple's player has given the playlist up. The same
-      // address again brings neither back — a new job where the film stands does.
-      if (nativeOffset() && !inParty() && stBufEnd === stBufEndWas) did = "renew";
       stNote("nudge", ct, { did });
-      if (did === "renew") startTranscodeAt(stContent(ct), player.currentV, { quiet: true });
       return;
     }
 
@@ -268,6 +259,10 @@ export const addStall = (player) => {
   // offset copy): the proof that it decodes the file's video as it is (see
   // the "error" listener below).
   let copyPlayed = 0;
+  let filePlayed = 0; // …and of the file itself, played as it is
+  let wholePlayed = 0; // …and of an encode on the whole film's playlist (wholeAt)
+  const onWhole = () => nativeHlsOnly && player.jitMode && player.currentV === "h264";
+  const played = () => (!player.usingTranscode ? filePlayed : onWhole() ? wholePlayed : copyPlayed);
   let copyLastT = null;
   // Where the film was last seen MOVING, in content time. After a native
   // stream errors, the element's own clock is not to be trusted: a reload
@@ -275,9 +270,13 @@ export const addStall = (player) => {
   let lastGood = null;
   video.addEventListener("timeupdate", () => {
     const t = video.currentTime || 0;
-    if (copyLastT != null && player.usingTranscode && player.currentV === "copy" && !video.paused && !onAir()) {
+    if (copyLastT != null && !video.paused && !onAir()) {
       const d = t - copyLastT;
-      if (d > 0 && d < 2) copyPlayed += d;
+      if (d > 0 && d < 2) {
+        if (!player.usingTranscode && !player.hls) filePlayed += d;
+        else if (player.usingTranscode && player.currentV === "copy") copyPlayed += d;
+        else if (onWhole()) wholePlayed += d;
+      }
     }
     if (copyLastT != null && !video.paused && !video.seeking && t > 0.5) {
       const d = t - copyLastT;
@@ -287,29 +286,45 @@ export const addStall = (player) => {
   });
   // The content position to come back to: the playhead while it is real,
   // else where the film was last seen moving.
-  const backTo = () => ((video.currentTime || 0) > 0.5 || lastGood == null ? effTime() : lastGood);
+  const backTo = player.backTo = () => ((video.currentTime || 0) > 0.5 || lastGood == null ? effTime() : lastGood);
   // The same native stream again where it stopped, each try later than the last: a minute in
-  // all, at most six in five minutes, which outlasts a server restart or a Wi-Fi hand-over.
-  // false when that is spent (then the escalation or the card below).
+  // all, at most six in five minutes, which outlasts a server restart or a Wi-Fi hand-over —
+  // and at once when a server that was away answers again. A minute of film played since the
+  // last try starts the count over. false when it is spent (then the card below).
   const NATIVE_RETRY_S = [1, 2, 4, 8, 15, 30];
   let nativeBeat = null; // the card's background retry (below): off the moment the film plays
   video.addEventListener("playing", () => { clearTimeout(nativeBeat); nativeBeat = null; });
   const nativeRetries = [];
+  let nativePlayed = 0; // (what had been played at the last try)
   const nativeAgain = () => {
     const now = Date.now();
+    if (copyPlayed + filePlayed - nativePlayed >= 60) nativeRetries.length = 0;
+    nativePlayed = copyPlayed + filePlayed;
     while (nativeRetries.length && now - nativeRetries[0] > 5 * 60000) nativeRetries.shift();
     const src = video.getAttribute("src");
     if (nativeRetries.length >= NATIVE_RETRY_S.length || !src || player.hls) return false;
     nativeRetries.push(now);
     const mediaPos = Math.max(0, backTo() - (player.usingTranscode ? player.clockBase : 0));
     const n = nativeRetries.length;
-    mark("media-error", { did: "again", n, at: Math.round(effTime()), played: Math.round(copyPlayed) });
+    mark("media-error", { did: "again", n, at: Math.round(effTime()), played: Math.round(played()) });
     player.busy(true);
     const gen = player.hlsGen;
-    setTimeout(() => {
+    const due = now + 1000 * NATIVE_RETRY_S[n - 1];
+    let away = false;
+    const step = async () => {
+      const left = due - Date.now();
+      if (left > 0) {
+        const up = await Promise.race([
+          fetch("/healthz", { cache: "no-store" }).then((res) => res.ok, () => false),
+          new Promise((done) => setTimeout(done, Math.min(left, 3000), false)),
+        ]);
+        if (!up) away = true;
+        if (!up || !away) return void setTimeout(step, Math.max(0, Math.min(1000, due - Date.now())));
+      }
       if (player.exited || onAir() || gen !== player.hlsGen) return;
       repoint(airSrc(src), { mediaPos, play: true });
-    }, 1000 * NATIVE_RETRY_S[n - 1]);
+    };
+    step();
     return true;
   };
   // The same hls.js stream again, here, when the media pipeline under it failed: a fresh
@@ -389,26 +404,21 @@ export const addStall = (player) => {
     if (player.air && player.air.recover()) return;
     // a file from this device: no server to convert it — say why, once
     if (item._local) return void localRefused("file");
-    // A decode/format error on a direct torrent stream → try the transcode
-    // before giving up.
-    if (canFallback && !player.switchedToTranscode) {
-      fallbackToTranscode();
-      return;
-    }
-    // A copy can be refused by the device: then the h264 encode, from here, is the one thing
-    // every device decodes.
-    // ...but not a copy it has played for half a minute: on an iPhone the element's error is
-    // also how a dropped connection or a server restart ends. That stream again first, here, a
-    // few times.
-    if (nativeHlsOnly && player.usingTranscode && player.currentV === "copy" && copyPlayed >= 30) {
+    // The element's error is also how a dropped connection or a server restart ends. What this
+    // device has been playing — the file itself, or on an iPhone a copy — it does not refuse:
+    // the same again first, here, a few times. (3: the picture could not be decoded.)
+    const code = video.error ? video.error.code : 0;
+    const playedHere = player.usingTranscode
+      ? nativeHlsOnly && (player.currentV === "copy" || onWhole()) && played() >= 30
+      : !player.hls && !isTorrent && code !== 3 && (filePlayed >= 10 || code === 2);
+    if (playedHere) {
       if (nativeAgain()) return;
-      // Still failing after a minute, but this device has played this copy: the server or the
-      // line is away, and an encode would not help. Say so, keep trying, let the viewer try
-      // now.
+      // Still failing after a minute: the server or the line is away, and an encode would not
+      // help. Say so, keep trying, let the viewer try now.
       const src = video.getAttribute("src");
       const pos = backTo();
       player.busy(false);
-      mark("media-error", { did: "card", at: Math.round(pos), played: Math.round(copyPlayed) });
+      mark("media-error", { did: "card", at: Math.round(pos), played: Math.round(played()) });
       const again = () => {
         if (player.exited || onAir() || !src) return;
         nativeRetries.length = 0;
@@ -419,6 +429,20 @@ export const addStall = (player) => {
       nativeBeat = setTimeout(again, 30000);
       return;
     }
+    // A decode or format error on a direct stream → the transcode, before giving up.
+    if (canFallback && !player.switchedToTranscode) {
+      fallbackToTranscode();
+      return;
+    }
+    // An encode on the whole film's playlist that will not start here: the offset job.
+    if (onWhole() && !wholeRefused.has(player.capH || 0)) {
+      wholeRefused.add(player.capH || 0);
+      mark("media-error", { did: "offset", played: Math.round(played()) });
+      startTranscodeAt(backTo(), "h264", { fallbackToZero: true });
+      return;
+    }
+    // A copy refused by the device: the h264 encode, from here, is the one thing every device
+    // decodes.
     if (player.usingTranscode && player.currentV === "copy" && !player.switchedToTranscode) {
       player.switchedToTranscode = true;
       player.copyRefused = true; // remember: no later "upgrade" may ping-pong back to copy
@@ -427,6 +451,7 @@ export const addStall = (player) => {
       startTranscodeAt(backTo(), "h264", { fallbackToZero: true });
       return;
     }
+    mark("media-error", { did: "card", why: `code${code}`, at: Math.round(backTo()), played: Math.round(played()) });
     showErrorCard(
       "This device can't play the file as it is. Try again and Aurora prepares it for this device.",
       () => {

@@ -45,7 +45,7 @@ export const addSteady = (player) => {
   // picture is left: the file is opened again here (backToFile, a new connection), at most
   // every 15 s, and no step-down meanwhile.
   let fileProgressAt = Date.now();
-  video.addEventListener("progress", () => { fileProgressAt = Date.now(); });
+  for (const heard of ["progress", "loadstart"]) video.addEventListener(heard, () => { fileProgressAt = Date.now(); });
   const fileAhead = () => {
     try {
       const b = video.buffered;
@@ -64,7 +64,7 @@ export const addSteady = (player) => {
     if (!fileSilent() || now - fileKickAt < FILE_KICK_EVERY_MS || !fileDirectOk()) return;
     fileKickAt = now;
     fileProgressAt = now; // (a fresh start for the next look)
-    const at = video.currentTime || 0;
+    const at = player.backTo(); // (the clock reads 0 while a file is being opened again)
     // the same address first; a second kick under a new one (the browser keeps
     // one loader per address, and that one may be the dead one)
     mark("file-kick", { at: Math.round(at), n: fileKickN + 1 });

@@ -796,7 +796,7 @@ export default function ChapterView({id, c, api}: {id: Chapter; c: Ctx; api: Cha
   }
 }
 
-export const cs = StyleSheet.create({
+const cs = StyleSheet.create({
   center: {flex: 1, alignItems: 'center', justifyContent: 'center'},
   stretch: {alignSelf: 'stretch'},
   row: {flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center'},
