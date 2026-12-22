@@ -31,3 +31,20 @@ export async function playFrom<R extends keyof RootStackParamList>(nav: Nav<R>, 
     page();
   }
 }
+
+/** What that Play will do, in words: "Play", "Resume", "Play S3 E4". Only what is here can say more. */
+export async function playWordFor(profileId: string, item: HeroItem): Promise<string> {
+  const copy = copyOf(item);
+  if (!copy) return 'Play';
+  try {
+    const [show, state] = await Promise.all([item.type === 'show' ? api.item(copy, profileId) : null, api.state(profileId)]);
+    const all = state.progress || {};
+    const next = show && nextEpisode(show, all);
+    const p = all[show ? next?.id || '' : copy];
+    const word = p && !p.finished && p.position > 10 ? 'Resume' : 'Play';
+    const begun = word === 'Resume' || (show?.seasons || []).some(s => (s.episodes || []).some(e => all[e.id]?.finished));
+    return next && begun ? `${word} S${next.season} E${next.episode}` : word;
+  } catch {
+    return 'Play';
+  }
+}

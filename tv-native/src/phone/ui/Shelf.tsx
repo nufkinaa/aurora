@@ -10,6 +10,8 @@ import {colors, space, type} from '../theme';
 
 type Props = {
   title: string;
+  /** stands in the title's place: somebody's face and name */
+  heading?: React.ReactElement;
   items: HeroItem[];
   wide?: boolean;
   /** the line under each poster's name; without it posters have no words */
@@ -24,7 +26,7 @@ type Props = {
   uiIdAll?: string;
 };
 
-function Shelf({title, items, wide, words, onPress, onMenu, seen, id, onAll, uiIdAll}: Props) {
+function Shelf({title, heading, items, wide, words, onPress, onMenu, seen, id, onAll, uiIdAll}: Props) {
   const {width} = useWindowDimensions();
   const w = cardWidth(width, wide);
   const render = useCallback(
@@ -37,9 +39,11 @@ function Shelf({title, items, wide, words, onPress, onMenu, seen, id, onAll, uiI
   return (
     <View style={s.row}>
       <View style={s.head}>
-        <Text style={[type.row, s.title]} accessibilityRole="header">
-          {title}
-        </Text>
+        {heading || (
+          <Text style={[type.row, s.title]} accessibilityRole="header">
+            {title}
+          </Text>
+        )}
         {onAll ? (
           <Tap uiId={uiIdAll} flat hitSlop={12} onPress={onAll} accessibilityRole="button" accessibilityLabel={`See all, ${title}`} style={s.all}>
             <Text style={[type.buttonSmall, s.allWord]}>See all</Text>

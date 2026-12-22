@@ -1,5 +1,5 @@
-// Tabs are words: the one you are on is white. A row that is too long scrolls.
-import React from 'react';
+// Tabs are words: the one you are on is white. A row that is too long scrolls, and keeps it in view.
+import React, {useCallback, useEffect, useRef} from 'react';
 import {ScrollView, StyleProp, StyleSheet, Text, ViewStyle} from 'react-native';
 import Tap from './Tap';
 import {colors, FIXED, size, space} from '../theme';
@@ -8,8 +8,30 @@ type Word<T> = {key: T; label: string; says?: string};
 type Props<T> = {words: Word<T>[]; value: T; onChange: (key: T) => void; uiId?: string; style?: StyleProp<ViewStyle>};
 
 export default function Words<T extends string | number>({words, value, onChange, uiId, style}: Props<T>) {
+  const row = useRef<ScrollView>(null);
+  const wide = useRef(0);
+  const at = useRef(new Map<T, {x: number; w: number}>()).current;
+  const centre = useCallback(
+    (animated: boolean) => {
+      const p = at.get(value);
+      if (p && wide.current) row.current?.scrollTo({x: Math.max(0, p.x + p.w / 2 - wide.current / 2), animated});
+    },
+    [at, value],
+  );
+  useEffect(() => centre(true), [centre]);
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={[s.scroller, style]} contentContainerStyle={s.row} accessibilityRole="tablist" keyboardShouldPersistTaps="handled">
+    <ScrollView
+      ref={row}
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      style={[s.scroller, style]}
+      contentContainerStyle={s.row}
+      onLayout={e => {
+        wide.current = e.nativeEvent.layout.width;
+        centre(false);
+      }}
+      accessibilityRole="tablist"
+      keyboardShouldPersistTaps="handled">
       {words.map(w => {
         const on = w.key === value;
         return (
@@ -21,6 +43,10 @@ export default function Words<T extends string | number>({words, value, onChange
             accessibilityState={{selected: on}}
             accessibilityLabel={w.says || w.label}
             onPress={() => onChange(w.key)}
+            onLayout={e => {
+              at.set(w.key, {x: e.nativeEvent.layout.x, w: e.nativeEvent.layout.width});
+              if (on) centre(false);
+            }}
             style={s.tab}>
             <Text style={[s.word, on && s.on]} maxFontSizeMultiplier={FIXED}>
               {w.label}

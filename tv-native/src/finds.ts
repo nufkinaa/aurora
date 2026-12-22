@@ -69,8 +69,8 @@ export function grown(shown: Finds, next: Finds): Finds & {late: {person: Search
 }
 
 /** The line under a result: why it is here, else "Film, 2021". */
-export const lineOf = (i: SearchItem) =>
-  i.why || ((i.match?.kind === 'episode' || i.match?.kind === 'role') && i.meta) || [i.type === 'show' ? 'Show' : 'Film', i.year].filter(Boolean).join(', ');
+export const lineOf = (i: SearchItem, between = ', ') =>
+  i.why || ((i.match?.kind === 'episode' || i.match?.kind === 'role') && i.meta) || [i.type === 'show' ? 'Show' : 'Film', i.year].filter(Boolean).join(between);
 
 type Ep = {id?: string; season?: number; episode?: number; title?: string};
 /** A show that is here: the episode you are in the middle of, else the first one after the last you

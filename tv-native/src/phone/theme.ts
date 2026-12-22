@@ -33,6 +33,8 @@ export const colors = {
   // panels: a sheet, a toast
   panel: '#151425',
   toast: '#1b1930',
+  // a field that stays while the page scrolls behind it
+  over: 'rgba(38,34,62,0.96)',
   // the page behind a sheet
   scrim: 'rgba(4,4,9,0.62)',
 };

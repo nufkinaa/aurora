@@ -5,7 +5,8 @@
 import type {HeroItem, ProfileState} from './api';
 
 export type Kind = 'movie' | 'show';
-export type Order = 'popular' | 'foryou' | 'new' | 'top';
+// 'added': what came here last, of one genre (without a genre that is the word ADDED).
+export type Order = 'popular' | 'foryou' | 'added' | 'new' | 'top';
 export type View = {
   // one of the words over the page: a genre, ADDED, or '' for all
   word: string;
@@ -24,12 +25,13 @@ export const ORDERS: {id: Order; label: string}[] = [
 ];
 export const sameView = (a: View, b: View) => a.word === b.word && a.order === b.order && a.unseen === b.unseen && a.here === b.here;
 export const genreOf = (v: View) => (v.word === ADDED ? '' : v.word);
+export const byAdded = (v: View) => v.word === ADDED || v.order === 'added';
 // Only what is here: nothing to ask the catalogue for.
-export const hereOnly = (v: View) => v.here || v.word === ADDED;
+export const hereOnly = (v: View) => v.here || byAdded(v);
 export const catalogueOf = (v: View) => (v.order === 'new' || v.order === 'top' ? v.order : 'trending');
 /** What the panel has set, in words. */
 export const saysOf = (v: View) =>
-  [v.word !== ADDED && v.order !== 'popular' && ORDERS.find(o => o.id === v.order)!.label, v.unseen && 'Not watched yet', v.here && 'On this server'].filter(Boolean).join(', ');
+  [v.word !== ADDED && v.order !== 'popular' && (v.order === 'added' ? 'Recently added' : ORDERS.find(o => o.id === v.order)!.label), v.unseen && 'Not watched yet', v.here && 'On this server'].filter(Boolean).join(', ');
 
 type Wanted = (i: HeroItem) => boolean;
 /** Has this person seen it? A film watched to the end; a show, once an episode of it was. */
@@ -54,6 +56,7 @@ const latest = (a: HeroItem, b: HeroItem) => (b.addedAt || 0) - (a.addedAt || 0)
 const LOCAL: Record<Order, (a: HeroItem, b: HeroItem) => number> = {
   popular: latest,
   foryou: latest,
+  added: latest,
   new: (a, b) => (b.year || 0) - (a.year || 0) || latest(a, b),
   top: (a, b) => (b.rating || 0) - (a.rating || 0),
 };

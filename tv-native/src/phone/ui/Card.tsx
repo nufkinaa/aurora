@@ -51,22 +51,26 @@ type Props = {
   wide?: boolean;
   /** a line under the name of a poster; without it a poster has no words */
   words?: string | null;
+  /** choosing several: is it chosen (left out: nobody is choosing) */
+  picked?: boolean;
   onPress: (i: HeroItem) => void;
   onMenu?: (i: HeroItem) => void;
 };
 
-function Card({item, width, wide, words, onPress, onMenu}: Props) {
+function Card({item, width, wide, words, picked, onPress, onMenu}: Props) {
   const land = wide || isEpisode(item);
   const w = cardWords(item);
   const lit = w.share !== null && w.share >= 0.05; // (less than that is a speck, not a place)
   const fact = words !== undefined ? words : w.fact;
-  const menu = onMenu && (() => onMenu(item));
+  const choosing = picked !== undefined;
+  const menu = onMenu && !choosing ? () => onMenu(item) : undefined;
   return (
     <Tap
       uiId="card.open"
       give={0.975}
       hitSlop={0}
-      accessibilityRole="button"
+      accessibilityRole={choosing ? 'checkbox' : 'button'}
+      accessibilityState={choosing ? {checked: picked} : undefined}
       accessibilityLabel={[w.name, fact, w.mark].filter(Boolean).join(', ')}
       accessibilityActions={menu ? MENU : undefined}
       onAccessibilityAction={menu}
@@ -80,18 +84,24 @@ function Card({item, width, wide, words, onPress, onMenu}: Props) {
       }
       delayLongPress={420}
       style={{width}}>
-      <View style={[s.pic, {height: Math.round(land ? (width * 9) / 16 : width * 1.5)}]}>
+      <View style={[s.pic, {height: Math.round(land ? (width * 9) / 16 : width * 1.5)}, picked && s.small]}>
         <Pic from={land ? wideArt(item) : posterArt(item)} width={width} name={w.name} radius={radius.picture} />
         <View style={[s.rim, lit && s.foot]} pointerEvents="none" />
         {w.mark ? <Mark text={w.mark} /> : null}
         {lit ? <Track share={w.share!} style={s.track} /> : null}
+        {picked ? <View style={s.shade} pointerEvents="none" /> : null}
+        {choosing ? (
+          <View style={[s.pick, picked && s.picked]} pointerEvents="none">
+            {picked ? <Icon name="check" size={17} color={colors.onPrimary} /> : null}
+          </View>
+        ) : null}
       </View>
       {land || words !== undefined ? (
         <View style={[s.words, land && !!menu && s.room]}>
-          <Text style={type.name} numberOfLines={1}>
+          <Text style={type.name} numberOfLines={land ? 1 : 2}>
             {w.name}
           </Text>
-          <Text style={[type.small, s.fact]} numberOfLines={1}>
+          <Text style={[type.small, s.fact]} numberOfLines={land ? 1 : 2}>
             {fact || ' '}
           </Text>
           {land && menu ? (
@@ -120,6 +130,10 @@ const s = StyleSheet.create({
   foot: {experimental_backgroundImage: ramp.cardFoot},
   track: {position: 'absolute', left: 12, right: 12, bottom: 11},
   mark: {position: 'absolute', left: 9, bottom: 9, maxWidth: '86%', height: 26, paddingHorizontal: 9, borderRadius: radius.mark, justifyContent: 'center', backgroundColor: 'rgba(9,8,18,0.82)'},
+  small: {transform: [{scale: 0.94}]},
+  shade: {...StyleSheet.absoluteFill, borderRadius: radius.picture, backgroundColor: 'rgba(7,7,13,0.5)'},
+  pick: {position: 'absolute', top: 8, right: 8, width: 27, height: 27, borderRadius: 14, borderWidth: 2, borderColor: colors.primary, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(9,8,18,0.5)'},
+  picked: {backgroundColor: colors.primary},
   words: {marginTop: 10},
   room: {paddingRight: 34},
   fact: {marginTop: -1},
