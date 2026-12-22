@@ -2,7 +2,7 @@
 // the rows. Nobody in progress: one title picked for you.
 import { el, emptyState, icons, fmtDuration, endsAt, scoreMark, restoreScrollY, releaseInView } from "../ui.js";
 import { api, forgetWarm } from "../api.js";
-import { state } from "../state.js";
+import { state, watchState } from "../state.js";
 import { hero, playButton, moreButton } from "../hero.js";
 import { openCardMenu, pageOf, warmMyList } from "../cardmenu.js";
 import { shelfRow, continueRow, letGo, goOn, placeIn, timeLeft, ensureRowFilled, patchShelf } from "../components.js";
@@ -197,7 +197,10 @@ export const renderHome = async (root) => {
     ...[0, 1].map(() => el("section", { class: "row" }, el("div", { class: "row-scroller" },
       ...Array.from({ length: 9 }, () => el("div", { class: "card" }, el("div", { class: "card-pic skeleton" })))))));
 
+  // (what somebody told them to watch and they have begun since is not waiting any more)
+  const waits = (r) => (r.id === "household" ? { ...r, items: (r.items || []).filter((x) => !watchState(x).started) } : r);
   let answer = lastHome(pid);
+  if (answer) answer = { ...answer, rows: answer.rows.map(waits) };
   const painted = !!answer; // from what this device kept: asked again below
   screen.dataset.homeSrc = painted ? "snapshot" : "network"; // (tests, timing bench)
   if (!answer) {

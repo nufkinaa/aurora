@@ -84,6 +84,15 @@ ui.test("three people watch together: land on join, calm while watching, every a
   await page.locator(`.share-people [data-pid="${guestA.id}"]`).click();
   await shot(page, "party-ask");
   await page.locator('[data-ui="party.ask.send"]').click();
+  // back to the film, which says who was asked; the panel is a press away, and Space is still the film's
+  await page.waitForFunction(() => /been asked in/.test(document.querySelector(".player .player-note").innerText));
+  await page.waitForSelector(".player .player-panel", { state: "detached", timeout: 3000 });
+  for (const paused of [true, false]) {
+    await page.keyboard.press("Space");
+    await page.waitForFunction((p) => document.querySelector(".player video").paused === p, paused, { timeout: 5000 });
+  }
+  await page.mouse.move(500, 300);
+  await page.click('.player [data-ui="player.party"]');
   await page.waitForSelector(".player .party-code");
   const code = (await page.textContent(".player .party-code b")).trim();
   assert.match(code, /^[A-Z0-9]{4}$/);
