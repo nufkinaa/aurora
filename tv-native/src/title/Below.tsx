@@ -126,7 +126,7 @@ export function People({people, t, onFocus}: {people: XrayPerson[]; t: Title; on
 
 const styles = StyleSheet.create({
   cell: {width: CELL},
-  face: {width: FACE, height: FACE, borderRadius: FACE / 2},
+  face: {width: FACE, height: FACE, borderRadius: FACE / 2, borderWidth: 0},
   name: {color: colors.text, fontSize: 15, lineHeight: 19, fontWeight: '600', marginTop: 8},
   role: {color: colors.textDim, fontSize: 14, lineHeight: 18, marginTop: 1},
 });

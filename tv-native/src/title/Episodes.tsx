@@ -186,7 +186,7 @@ export default function Episodes({
 const styles = StyleSheet.create({
   // (32: the feet of its letters are gone too when the next shelf rests at the top)
   block: {marginBottom: 32},
-  card: {width: FRAME_W, height: FRAME_H, borderRadius: radius.m, backgroundColor: colors.picture},
+  card: {width: FRAME_W, height: FRAME_H, borderRadius: radius.m, borderWidth: 0, backgroundColor: colors.picture},
   face: {position: 'absolute', left: 0, top: 0, right: 0, bottom: 0},
   fold: {alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface},
   foldName: {color: colors.text, fontSize: 17, lineHeight: 23, fontWeight: '700'},

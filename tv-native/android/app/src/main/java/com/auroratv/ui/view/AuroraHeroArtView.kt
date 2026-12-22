@@ -35,7 +35,7 @@ import com.facebook.react.views.view.ReactViewGroup
  * the React children (a trailer), the shade the words lie on, all cut along the planet's edge; then
  * the light over it ([Horizon]), which slides from the last title's place to this one's.
  *
- * On Home the art fades and falls behind as the AuroraSlideColumn that shares `link` slides away.
+ * The art goes with the AuroraSlideColumn that shares `link`, and fades as it leaves.
  * Pictures go through the request React Native's own `<Image>` would build ([AuroraImages]).
  */
 class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.Listener {
@@ -213,7 +213,7 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
   private fun applyFade() {
     val a = if (fadeOutAt < fadeInAt) mix((offset - fadeOutAt) / (fadeInAt - fadeOutAt), 0.0, 1.0).toFloat() else 1f
     if (alpha != a) alpha = a
-    val y = if (fadeOutAt < fadeInAt) PixelUtil.toPixelFromDIP((offset * BEHIND).toFloat()) else 0f
+    val y = if (fadeOutAt < fadeInAt) PixelUtil.toPixelFromDIP(offset.toFloat()) else 0f
     if (translationY != y) translationY = y
   }
 
@@ -324,6 +324,5 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
   companion object {
     private const val HEADROOM = .22f
     private const val NARROW = .72 // (of the picture's width)
-    private const val BEHIND = .45 // the art goes up with the column, at not quite half its speed
   }
 }
