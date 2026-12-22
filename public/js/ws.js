@@ -32,7 +32,7 @@ export const reportActivity = (action, details = null, extra = null) =>
 // Visibility is said at once when it changes (hidden → the admin's "away");
 // a page the browser freezes says so first; a page that goes away says
 // goodbye with a beacon (the socket's close may never leave a phone).
-export const BEAT_MS = 60 * 1000;
+const BEAT_MS = 60 * 1000;
 const ANSWER_MS = 15 * 1000;
 let beatTimer = null;
 let answerTimer = null;
@@ -41,7 +41,7 @@ let beatsAsked = 0;
 let beatsAnswered = 0;
 let serverBeats = false; // (its welcome says it answers them)
 const visibleNow = () => document.visibilityState !== "hidden";
-export const helloMsg = () => ({
+const helloMsg = () => ({
   type: "hello",
   profile: state.profile ? state.profile.name : null,
   profileId: state.profile ? state.profile.id : null,
@@ -62,8 +62,6 @@ const beat = () => {
     if (serverBeats && state.ws === ws && beatsAnswered < asked) { try { ws.close(); } catch {} }
   }, ANSWER_MS);
 };
-// (the tests read these)
-export const _presence = { beat, get asked() { return beatsAsked; }, get answered() { return beatsAnswered; } };
 document.addEventListener("visibilitychange", () => {
   if (state.ws && state.ws.readyState === WebSocket.OPEN) beat();
   else if (visibleNow() && !state.ws) connect(); // back in front with no socket: now, not after the backoff

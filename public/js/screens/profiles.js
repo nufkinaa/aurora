@@ -4,13 +4,14 @@
 // picks (and unlocks) a profile.
 import { el, icons, toast, confirmSheet, openDialog } from "../ui.js";
 import { api, setAuthToken } from "../api.js";
-import { state, setProfile, loadProfiles, recentProfileIds, savedToken } from "../state.js";
+import { state, setProfile, loadProfiles, recentProfileIds } from "../state.js";
 import { pushScope, popScope } from "../focus.js";
 import * as narrator from "../narrator.js";
 import { showClaimModal } from "../claim.js";
 import { showLoginScreen } from "./login.js";
 import { showResetWall } from "../resetwall.js";
 import { profilePicked } from "../telemetry.js"; // [analytics]
+import { rememberProfile, forgetProfile, savedToken } from "../store.js";
 
 const AVATARS = [
   "🍿", "🎬", "🦊", "🐼", "🚀", "🌵", "🦖", "👾", "🐳", "🌙", "⚡", "🔥",
@@ -40,7 +41,7 @@ const modal = (build, onClose = null) => {
 };
 
 // Ask for a profile's password; calls onSuccess(token) when it unlocks.
-export const passwordPrompt = (profile, onSuccess) => {
+const passwordPrompt = (profile, onSuccess) => {
   // (the label is tied to the field and the error is read with it: auth-round)
   const input = el("input", {
     type: "password", class: "focusable", placeholder: "Password", autocomplete: "off",
@@ -48,7 +49,7 @@ export const passwordPrompt = (profile, onSuccess) => {
   });
   const err = el("div", { class: "pw-error hidden", id: "wall-pw-err", role: "alert" }, "Not quite. Try again.");
 
-  const { close } = modal((close) => {
+  modal((close) => {
     const submit = async () => {
       err.classList.add("hidden");
       input.removeAttribute("aria-invalid");
@@ -65,10 +66,7 @@ export const passwordPrompt = (profile, onSuccess) => {
         // saving returns. Remembered meanwhile, so a reload lands on the same
         // screen (boot asks /api/me with it) rather than back at the wall.
         if (res.mustReset) {
-          try {
-            localStorage.setItem("aurora-profile", profile.id);
-            if (res.token) sessionStorage.setItem(`aurora-token-${profile.id}`, res.token);
-          } catch {}
+          rememberProfile(profile.id, res.token);
           const fresh = await showResetWall({ profile, currentPassword: typed, token: res.token || null, passwordSetup: !!res.passwordSetup });
           res = { ...res, mustReset: false, token: fresh.token, ...(fresh.user ? { user: fresh.user } : {}) };
         }
@@ -379,7 +377,7 @@ export const profileModal = (existing, onDone) => {
           el("span", {}, el("span", { class: "kids-badge" }, "Kids"), ` Children mode · ${kidsLabel(wasKids)}`)))
     : null;
 
-  const { close } = modal((close) => {
+  modal((close) => {
     onDoneClose = () => { close(); onDone(); };
     const save = async () => {
       const name = nameInput.value.trim();
@@ -497,7 +495,7 @@ export const profileModal = (existing, onDone) => {
                 // Deleting the profile you're currently using would leave the
                 // app with no active profile — reset to the picker cleanly.
                 if (state.profile?.id === existing.id) {
-                  try { localStorage.removeItem("aurora-profile"); sessionStorage.removeItem(`aurora-token-${existing.id}`); } catch {}
+                  forgetProfile(existing.id);
                   location.reload();
                   return;
                 }

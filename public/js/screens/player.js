@@ -1,8 +1,8 @@
 // Full-screen player with Apple TV-style controls: auto-hiding UI, scrubber,
 // ±10s, subtitle + speed menus, Up Next auto-advance, server-side resume.
-import { el, icons, fmtClock, toast, formatRow } from "../ui.js";
+import { el, icons, fmtClock, toast, formatRow, escapeHtml } from "../ui.js";
 import { api, forgetWarm } from "../api.js";
-import { state, progressFor, titleProgressFor, refreshProgress, progressAge, readyDownloads, setPersonPref } from "../state.js";
+import { state, progressFor, titleProgressFor, refreshProgress, progressAge, readyDownloads, setPersonPref, viewer } from "../state.js";
 import { navigate, cameFrom, navStartedAt } from "../router.js";
 import { startupOf, stepsText, serverSide, firstMedia, SLOW_START_MS } from "../startline.js";
 import { pushScope, popScope } from "../focus.js";
@@ -35,6 +35,7 @@ import { audioFxFor, AUDIO_FX_KEYS, AUDIO_FX_NAMES, AUDIO_FX_NOTES } from "../au
 import { recommendButton, canRecommend } from "../recommend.js";
 import { entryAction } from "../franchise.js";
 import { readScrubIndex, thumbCss, thumbLeft } from "../scrubPreview.js";
+import { ls, sess, playerPrefs } from "../store.js";
 
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 
@@ -56,10 +57,10 @@ const AUDIO_LANG_NAMES = {
 // device — starts the way the last one was left (2026-10-07).
 const profilePick = (key) => {
   const p = (state.profile && state.profile.prefs) || {};
-  return p[key] != null ? p[key] : prefs.get(key, null);
+  return p[key] != null ? p[key] : playerPrefs.get(key, null);
 };
 const rememberPick = (key, value) => {
-  prefs.set(key, value);
+  playerPrefs.set(key, value);
   if (!state.profile) return;
   state.profile.prefs = { ...(state.profile.prefs || {}), [key]: value };
   api.updateProfile(state.profile.id, { prefs: { [key]: value } }).catch(() => {});
@@ -84,35 +85,12 @@ const audioTrackName = (t, i) => {
 const SKIP_STEPS = [10, 10, 10, 30, 60, 60, 120, 180];
 const SKIP_CHAIN_MS = 900;
 
-const prefs = {
-  get: (key, fallback) => {
-    try {
-      const all = JSON.parse(localStorage.getItem("aurora-player") || "{}");
-      return key in all ? all[key] : fallback;
-    } catch {
-      return fallback;
-    }
-  },
-  set: (key, value) => {
-    try {
-      const all = JSON.parse(localStorage.getItem("aurora-player") || "{}");
-      all[key] = value;
-      localStorage.setItem("aurora-player", JSON.stringify(all));
-    } catch {}
-  },
-};
-
-// Device-local player settings, shared with the Preferences screen (which is a
-// far better place to find "subtitles on by default" than a menu you can only
-// open while something is already playing).
-export const playerPrefs = prefs;
-
 // ---- [player-options] the look of subtitles: the PERSON's (subStyle.js) ----
 // state.js lays the profile's choices into this browser's player settings
 // (subSize … subPos); these read them back as one style.
 const styleNow = () => {
   const o = {};
-  for (const k of SUB_STYLE_KEYS) o[k] = prefs.get(k, undefined);
+  for (const k of SUB_STYLE_KEYS) o[k] = playerPrefs.get(k, undefined);
   return readStyle(o);
 };
 // A share of the window's width per size (CUE_VW), and never smaller than
@@ -158,18 +136,12 @@ const STILL_WATCHING_AFTER = 3;
 const UPNEXT_COUNTDOWN_SEC = 15;
 const autoRun = {
   read: (id) => {
-    try {
-      const r = JSON.parse(sessionStorage.getItem(AUTO_RUN_KEY) || "null");
-      return r && String(r.to) === String(id) && r.n > 0 ? Math.floor(r.n) : 0;
-    } catch {
-      return 0;
-    }
+    const r = sess.json(AUTO_RUN_KEY);
+    return r && String(r.to) === String(id) && r.n > 0 ? Math.floor(r.n) : 0;
   },
   write: (n, to) => {
-    try {
-      if (n > 0) sessionStorage.setItem(AUTO_RUN_KEY, JSON.stringify({ n, to: String(to), at: Date.now() }));
-      else sessionStorage.removeItem(AUTO_RUN_KEY);
-    } catch {}
+    if (n > 0) sess.setJson(AUTO_RUN_KEY, { n, to: String(to), at: Date.now() });
+    else sess.drop(AUTO_RUN_KEY);
   },
 };
 
@@ -221,17 +193,17 @@ const serverPlay = (item) => (item && item.play && /^(direct|remux|transcode)$/.
 // in place of the file (no live encode, every seek native); only when it
 // carries the audio track this start plays (one track is in it). The TV
 // app's rule, to the letter (tv-native/src/avCaps.ts preparedFor).
-export const preparedFor = (item, audioIdx = 0) => {
+const preparedFor = (item, audioIdx = 0) => {
   const p = item && !item._offline && !item._local && !item._isTorrent ? item.prepared : null;
   if (!p || typeof p.url !== "string" || !/^\/stream\/prepared\/[^/?]+\?k=(copy|h264)$/.test(p.url)) return null;
   if (p.kind !== "copy" && p.kind !== "h264") return null;
   return (Number(p.audioIndex) || 0) === (Number(audioIdx) || 0) ? p : null;
 };
 // iPhone: HLS through Safari's NATIVE pipeline, never MSE (see startHls).
-export const nativeHlsFor = (video) =>
+const nativeHlsFor = (video) =>
   /iPhone|iPod/.test(navigator.userAgent) && !!video.canPlayType("application/vnd.apple.mpegurl");
 // AC-3 / E-AC-3 / DTS audio is silent in most desktop browsers (fine on TVs).
-export const audioRemuxFor = (item, video) => {
+const audioRemuxFor = (item, video) => {
   const codec = item.audio && item.audio.codec;
   if (!codec || item.audio.compatible) return false;
   const sp = serverPlay(item);
@@ -245,7 +217,7 @@ export const audioRemuxFor = (item, video) => {
   );
 };
 // HEVC/AV1/10-bit video decodes fine on TVs but not on most phones/desktops.
-export const videoTranscodeFor = (item, video) => {
+const videoTranscodeFor = (item, video) => {
   const v = item.video;
   if (!v || !v.codec || !item.transcodeBase) return false;
   // (the server's decision — see serverPlay: the picture plays as it is when
@@ -354,12 +326,8 @@ const masterVariants = (text, masterUrl) => variantsOf(text, absUrl(masterUrl));
 // hls.js still calls the mode experimental, so it has a switch:
 //   localStorage["aurora-hls-progressive"] = "0"  off      "1"  on
 // and is off by itself where the browser has no streaming fetch.
-const PROGRESSIVE_DEFAULT = true;
 const progressiveOn = () => {
-  let v = null;
-  try { v = localStorage.getItem("aurora-hls-progressive"); } catch {}
-  if (v === "0") return false;
-  if (v !== "1" && !PROGRESSIVE_DEFAULT) return false;
+  if (ls.get("aurora-hls-progressive") === "0") return false;
   try { return !!(self.fetch && self.AbortController && self.ReadableStream && self.Request); } catch { return false; }
 };
 
@@ -372,17 +340,13 @@ const progressiveOn = () => {
 const LINE_KEY = "aurora-line-kbps";
 const LINE_TTL_MS = 14 * 24 * 3600 * 1000;
 export const lineKbps = () => {
-  try {
-    const j = JSON.parse(localStorage.getItem(LINE_KEY) || "null");
-    return j && j.kbps > 0 && Date.now() - j.at < LINE_TTL_MS ? j.kbps : 0;
-  } catch {
-    return 0;
-  }
+  const j = ls.json(LINE_KEY);
+  return j && j.kbps > 0 && Date.now() - j.at < LINE_TTL_MS ? j.kbps : 0;
 };
 const rememberLine = (kbps) => {
   if (!(kbps > 0) || !Number.isFinite(kbps)) return;
   // (a segment read back from the browser's own cache "arrives" at gigabits)
-  try { localStorage.setItem(LINE_KEY, JSON.stringify({ kbps: Math.round(Math.min(kbps, 500000)), at: Date.now() })); } catch {}
+  ls.setJson(LINE_KEY, { kbps: Math.round(Math.min(kbps, 500000)), at: Date.now() });
 };
 // Where a title picks up: this exact file first, else the title's shared
 // history (the same episode watched from another source resumes where it
@@ -416,8 +380,8 @@ const resumePoint = (item, restart = false) => {
 // a Silo episode). So the player fetches the text itself and hands the
 // element a blob: URL that loads at once; the picture never waits for a
 // subtitle. data-src keeps the real address (the track's identity).
-export const trackSrcOf = (trackEl) => (trackEl ? trackEl.getAttribute("data-src") || trackEl.getAttribute("src") || null : null);
-export const armTrackSrc = (trackEl, signal = null) => {
+const trackSrcOf = (trackEl) => (trackEl ? trackEl.getAttribute("data-src") || trackEl.getAttribute("src") || null : null);
+const armTrackSrc = (trackEl, signal = null) => {
   if (!trackEl || trackEl.hasAttribute("src") || trackEl._arming) return false;
   const url = trackEl.getAttribute("data-src");
   if (!url) return false;
@@ -607,9 +571,9 @@ const FILE_KICK_HOLD_MS = 30000;
 // trade it makes — no encoder and the film's own picture, against a far seek that
 // waits on the copy's bigger segments (8 Mbit/s: 3.6–5.5 s → 6–8.4 s) — is a change a
 // viewer would feel, so it waits for elia's yes; docs/qa/streaming-round-2/web.md
-const seekHoldOn = () => { try { return localStorage.getItem("aurora-seek-hold") === "1"; } catch { return false; } };
+const seekHoldOn = () => ls.get("aurora-seek-hold") === "1";
 // the two-codec ladder held too: an experiment, OFF (aurora-seek-hold-mixed=1; playstart.js seekHold)
-const seekHoldMixed = () => { try { return localStorage.getItem("aurora-seek-hold-mixed") === "1"; } catch { return false; } };
+const seekHoldMixed = () => ls.get("aurora-seek-hold-mixed") === "1";
 // the segment of level `li` that holds media time `t`: { dur, at } — its length and
 // how far into it `t` is (0 / -1: not known)
 const fragAt = (h, li, t) => {
@@ -725,7 +689,7 @@ const streamBeatsFile = (item, nativeHls) => {
 // renditions come only from the step-down, when the stall rule would have
 // taken the viewer there anyway. A known fast line keeps the file. Off on
 // this device with localStorage["aurora-ladder-first"] = "0".
-const copyFirstOn = () => { try { return localStorage.getItem("aurora-ladder-first") !== "0"; } catch { return true; } };
+const copyFirstOn = () => ls.get("aurora-ladder-first") !== "0";
 const copyBeatsFile = (item, nativeHls) => {
   if (nativeHls || !copyFirstOn()) return false;
   if (!item || !item.transcodeBase || !item.id || item._offline) return false;
@@ -740,7 +704,7 @@ const copyBeatsFile = (item, nativeHls) => {
 // 8 Mbit/s line on a 720p ENCODE of a 3.2 Mbit/s HEVC film for good: more
 // bytes than the film's own 1080p, a worse picture, an encoder running. Off
 // on this device with localStorage["aurora-ladder-avg"] = "0".
-const ladderAvgOn = () => { try { return localStorage.getItem("aurora-ladder-avg") !== "0"; } catch { return true; } };
+const ladderAvgOn = () => ls.get("aurora-ladder-avg") !== "0";
 const rungNeedsOf = (level, ahead, est = 0) =>
   rungNeeds({
     peak: (level && level.bitrate) || 0,
@@ -770,8 +734,7 @@ export const startPlan = (item) => {
   const isHevc = !!(item.video && item.video.codec === "hevc") || item.videoCodecHint === "hevc";
   const hevcMkv = !nativeHls && isHevc && /mkv|matroska/i.test(item.container || "") && copyable;
   const audioIdx = startAudioIdx(item);
-  let ladderNative = false;
-  try { ladderNative = localStorage.getItem("aurora-ladder-native") === "1"; } catch {}
+  const ladderNative = ls.get("aurora-ladder-native") === "1";
   const undecodable = needV && !copyable;
   const top = undecodable ? "h264" : "copy";
   let useLadder = !nativeHls || ladderNative;
@@ -987,7 +950,7 @@ export const renderPlayer = async (root, { id }) => {
   } else if (offlineMode) {
     let saved = await offline.getSaved(itemId).catch(() => null);
     // a kids profile plays only what it saved itself (offline.js listSavedFor)
-    const who = state.profile ? { id: state.profile.id, kids: !!state.profile.kids } : offline.lastWho();
+    const who = viewer();
     if (saved && who && who.kids && saved.profileId !== who.id) saved = null;
     if (saved && saved.pending) saved = null; // its parts are still landing
     if (!saved) {
@@ -2171,8 +2134,7 @@ export const renderPlayer = async (root, { id }) => {
   let copyFirstUrl = null;
   let ladderOn = false;
   let ladderPick = "auto";
-  let ladderNative = false;
-  try { ladderNative = localStorage.getItem("aurora-ladder-native") === "1"; } catch {}
+  const ladderNative = ls.get("aurora-ladder-native") === "1";
   // True while a seek is probing a new offset. Nothing may request the OLD
   // playlist during that window — the server would recreate that job and
   // supersede the one the seek is waiting for (see startTranscodeAt).
@@ -2450,9 +2412,6 @@ export const renderPlayer = async (root, { id }) => {
       if (!auto) toast("On AirPlay the TV gets the full picture — quality is back here when AirPlay ends", "📺");
       return;
     }
-    // A file this device plays as it is: "Original" is plain direct play,
-    // ladder or no ladder (further down).
-    const directOk = !!item.videoUrl && audioIdx === 0 && !videoNeedsTranscode() && !audioNeedsRemux();
     // ON THE LADDER a quality is a level of the stream that is playing: no
     // rebuild, no gap. (What cannot be a level — Original on a file that
     // direct-plays, a rung the server took away — goes on below.)
@@ -3501,13 +3460,13 @@ export const renderPlayer = async (root, { id }) => {
     class: "vol-slider focusable",
     min: "0",
     max: "100",
-    value: String(Math.round(prefs.get("volume", 1) * 100)),
+    value: String(Math.round(playerPrefs.get("volume", 1) * 100)),
     "aria-label": "Volume",
   });
-  video.volume = prefs.get("volume", 1);
+  video.volume = playerPrefs.get("volume", 1);
   // muted stays muted into the next episode and the next film (it used to be
   // forgotten on every new playback while the volume was kept)
-  if (prefs.get("muted", false)) video.muted = true;
+  if (playerPrefs.get("muted", false)) video.muted = true;
 
   const menuHost = el("div");
   // what the subtitle Resync is doing, and what it found (resyncSubs below)
@@ -3603,15 +3562,7 @@ export const renderPlayer = async (root, { id }) => {
   // Up next, Skip intro, the resume card) positions against this in CSS
   // instead of against a fixed offset tuned for the one-row desktop dock.
   const dockEl = overlay.querySelector(".player-bottom");
-  // (…and on the page as --player-dock-h, for what is not inside the player:
-  // the toasts, which in the classic look sat ON the dock — an Undo toast
-  // took the taps meant for Next episode or Settings. Read only while a
-  // player is on the page — body:has(.player) — so it is never cleared.)
-  const paintDockH = () => {
-    const h = `${dockEl.offsetHeight || 0}px`;
-    overlay.style.setProperty("--dock-h", h);
-    if (dockEl.offsetHeight) document.documentElement.style.setProperty("--player-dock-h", h);
-  };
+  const paintDockH = () => overlay.style.setProperty("--dock-h", `${dockEl.offsetHeight || 0}px`);
   const dockRO = window.ResizeObserver ? new ResizeObserver(paintDockH) : null;
   if (dockRO) dockRO.observe(dockEl);
   else window.addEventListener("resize", paintDockH);
@@ -3864,21 +3815,13 @@ export const renderPlayer = async (root, { id }) => {
   // 2.4s of nothing moving and the chrome steps aside; any motion — mouse,
   // finger, wheel, key, remote — brings it straight back.
   const CONTROLS_IDLE_MS = 2400;
-  // (The glass's lens on a paused film rests after ten seconds of nothing
-  // moving — glass.css "Real glass": the page behind the player still draws
-  // frames, and the lens would be worked out again for each. Any motion
-  // brings it back with the controls.)
-  const GLASS_REST_MS = 10000;
-  let glassRestTimer = 0;
   const showControls = () => {
     // (the player has been closed: its last `pause` arrives after the clean-up —
     // new timers here would hold the closed player and its <video> for ten seconds)
     if (exited) return;
-    overlay.classList.remove("controls-hidden", "hide-cursor", "glass-rest");
+    overlay.classList.remove("controls-hidden", "hide-cursor");
     clearTimeout(controlsTimer);
     controlsTimer = setTimeout(hideControls, CONTROLS_IDLE_MS);
-    clearTimeout(glassRestTimer);
-    glassRestTimer = setTimeout(() => { if (video.paused) overlay.classList.add("glass-rest"); }, GLASS_REST_MS);
     liftCues(true);
   };
   const hideControls = () => {
@@ -4017,10 +3960,10 @@ export const renderPlayer = async (root, { id }) => {
   // rows. audiofx.js has the sound, subStyle.js the look.
   const fx = audioFxFor(video);
   video.auroraFx = fx; // (for the browser tests: the graph and its live values)
-  const fxNow = () => ({ nightMode: prefs.get("nightMode", false) === true, dialogueBoost: prefs.get("dialogueBoost", false) === true });
+  const fxNow = () => ({ nightMode: playerPrefs.get("nightMode", false) === true, dialogueBoost: playerPrefs.get("dialogueBoost", false) === true });
   fx.apply(fxNow());
   const setOption = (key, value) => {
-    prefs.set(key, value);
+    playerPrefs.set(key, value);
     setPersonPref(key, value); // the profile carries it to every device
     applyPlayerOptions();
   };
@@ -4038,7 +3981,7 @@ export const renderPlayer = async (root, { id }) => {
   const appendFxRows = (menu, rebuild) => {
     const why = fx.blocked();
     for (const k of AUDIO_FX_KEYS) {
-      const on = prefs.get(k, false) === true;
+      const on = playerPrefs.get(k, false) === true;
       menu.append(
         el(
           "button",
@@ -4287,14 +4230,14 @@ export const renderPlayer = async (root, { id }) => {
   };
   const toggleMute = () => {
     video.muted = !video.muted;
-    prefs.set("muted", video.muted);
+    playerPrefs.set("muted", video.muted);
     paintVolume();
   };
   volSlider.addEventListener("input", () => {
     video.muted = false;
-    prefs.set("muted", false);
+    playerPrefs.set("muted", false);
     video.volume = volSlider.value / 100;
-    prefs.set("volume", video.volume);
+    playerPrefs.set("volume", video.volume);
     paintVolume();
   });
 
@@ -4338,7 +4281,7 @@ export const renderPlayer = async (root, { id }) => {
     // asked for just now, so one goes on — the remembered or the Settings
     // language when it is among them, else the first one picked.
     if (item._local && (item.subtitles || []).some((t) => t.local)) {
-      const want = last && last !== "off" ? last : prefs.get("subLang", "any");
+      const want = last && last !== "off" ? last : playerPrefs.get("subLang", "any");
       const i = bestTrackIndex(item.subtitles || [], want);
       return i >= 0 ? i : Math.max(0, (item.subtitles || []).findIndex((t) => t.local));
     }
@@ -4347,8 +4290,8 @@ export const renderPlayer = async (root, { id }) => {
       const i = bestTrackIndex(item.subtitles || [], last);
       if (i >= 0) return i;
     }
-    if (!prefs.get("subsDefault", true)) return -1;
-    const want = prefs.get("subLang", "any");
+    if (!playerPrefs.get("subsDefault", true)) return -1;
+    const want = playerPrefs.get("subLang", "any");
     if (SUB_LANG_TEST[want]) {
       // the same rule as a remembered pick: the best track in that language
       // (a full one before SDH before forced — the server now names and flags
@@ -4540,20 +4483,6 @@ export const renderPlayer = async (root, { id }) => {
     if (wasShowing) fresh.track.mode = "showing";
     if (wasArmed) armTrackSrc(fresh, subsAbort && subsAbort.signal);
     return fresh;
-  };
-  // readyState 2 = LOADED, 3 = ERROR — both "settled"; zero cues then means
-  // the fetch produced nothing usable. (Still-loading tracks are left alone.)
-  const reloadEmptyActiveTracks = () => {
-    let n = 0;
-    for (const trackEl of [...video.querySelectorAll("track")]) {
-      const tt = trackEl.track;
-      if (!tt || tt.mode === "disabled") continue;
-      if (settledEmpty(trackEl)) {
-        reloadTrackEl(trackEl);
-        n++;
-      }
-    }
-    return n;
   };
 
   // The OLD Resync, still what a torrent stream or an offline copy gets (the
@@ -4985,10 +4914,10 @@ export const renderPlayer = async (root, { id }) => {
         if (!item._local) menu.append(
           entry(
             "Autoplay next episode",
-            prefs.get("autoplayNext", true) ? "On" : "Off",
+            playerPrefs.get("autoplayNext", true) ? "On" : "Off",
             () => {
-              const on = !prefs.get("autoplayNext", true);
-              prefs.set("autoplayNext", on);
+              const on = !playerPrefs.get("autoplayNext", true);
+              playerPrefs.set("autoplayNext", on);
               setPersonPref("autoplayNext", on); // the profile carries it to every device
               rebuild();
             },
@@ -5339,7 +5268,7 @@ export const renderPlayer = async (root, { id }) => {
       const f = frags[k];
       const next = frags[k + 1];
       if (next && f.start + f.duration - t < SEEK_EDGE_S) return next.start + clockBase + 0.02;
-      if (click && localStorage.getItem("aurora-seek-snap") === "1" && t - f.start <= SEEK_SNAP_MAX_S) return f.start + clockBase + 0.05;
+      if (click && ls.get("aurora-seek-snap") === "1" && t - f.start <= SEEK_SNAP_MAX_S) return f.start + clockBase + 0.05;
     } catch {}
     return target;
   };
@@ -6151,7 +6080,7 @@ export const renderPlayer = async (root, { id }) => {
     // streamed next episode needs a source picked — never auto-pick a torrent.
     // A guest never advances on its own — the host's party_item does that
     // for everyone, so two countdowns can't race and drop the guest out.
-    const autoplay = !next._stream && prefs.get("autoplayNext", true) && !(inParty() && party.role === "guest");
+    const autoplay = !next._stream && playerPrefs.get("autoplayNext", true) && !(inParty() && party.role === "guest");
     // "Still watching?" — three episodes have started by themselves with no
     // one touching anything in between: this one waits to be asked for.
     // Never in a watch party (the room decides together), and only where an
@@ -6318,16 +6247,14 @@ export const renderPlayer = async (root, { id }) => {
   }
 
   // ---------- skip intro ----------
-  // A per-SHOW intro range anyone in the household marks once from the
-  // settings menu; every episode then offers this button inside the range.
-  // Stored server-side (/api/intro) so it works on every device and profile.
+  // The button over the film while an intro (or a "Previously on…") plays. A
+  // range marked by hand (/api/intro, per show) beats the detected one.
   const introKey = isEpisode
     ? `show:${item.showId}`
     : isStreamEpisode
       ? `imdb:${item.imdbId}`
       : null;
   let intro = null; // {start, end} seconds, content-absolute
-  let introMarkStart = null; // first half of an in-progress marking
   // Detected from the file (chapters, or the audio every episode of the
   // season shares): the skip range when nobody marked one by hand, and where
   // the credits start — Up Next then appears exactly there instead of at a
@@ -6366,20 +6293,6 @@ export const renderPlayer = async (root, { id }) => {
       })
       .catch(() => {});
   }
-  // A detected intro the household says is wrong stays ignored for that
-  // show on this device (the manual marks, saved on the server, always win).
-  const IGNORE_KEY = "aurora-intro-ignore";
-  const ignoredIntros = () => {
-    try { return JSON.parse(localStorage.getItem(IGNORE_KEY) || "[]"); } catch { return []; }
-  };
-  const introIgnored = () => !!introKey && ignoredIntros().includes(introKey);
-  const ignoreAutoIntro = () => {
-    if (!introKey) return;
-    try { localStorage.setItem(IGNORE_KEY, JSON.stringify([...new Set([...ignoredIntros(), introKey])])); } catch {}
-    autoIntro = null;
-    autoRecap = null;
-    skipIntroBtn.classList.add("hidden");
-  };
   // One shape from both doors: a library episode asks by file id (its own
   // detection first, the public databases under it); a STREAMED episode has
   // no file to analyse and asks by identity — which is what finally gives
@@ -6387,8 +6300,8 @@ export const renderPlayer = async (root, { id }) => {
   const applyAutoSegments = (r) => {
     if (!r) return;
     const ok = (x) => x && isFinite(x.start) && isFinite(x.end) && x.end > x.start;
-    if (ok(r.intro) && !introIgnored()) autoIntro = r.intro;
-    if (ok(r.recap) && !introIgnored()) autoRecap = r.recap;
+    if (ok(r.intro)) autoIntro = r.intro;
+    if (ok(r.recap)) autoRecap = r.recap;
     if (r.credits && isFinite(r.credits.start)) {
       creditsStart = r.credits.start;
       creditsScene = !!r.credits.scene;
@@ -6436,36 +6349,6 @@ export const renderPlayer = async (root, { id }) => {
     const i = activeIntro();
     if (inside(i)) return { kind: "intro", range: i };
     return null;
-  };
-  // While an intro is being marked, a chip on the video carries the second
-  // press ("ends here") so nobody has to find the gear menu again. Shared
-  // with the menu's "Mark intro end (save)" entry through saveIntroEnd.
-  let markChip = null;
-  const hideMarkChip = () => { if (markChip) markChip.remove(); markChip = null; };
-  const saveIntroEnd = async () => {
-    const end = Math.floor(effTime());
-    if (end <= introMarkStart) return toast("The end has to come after the start", "⏭");
-    try {
-      await api.setIntro(introKey, introMarkStart, end);
-      intro = { start: introMarkStart, end };
-      toast("Saved — every episode of this show now offers Skip intro", "⏭");
-    } catch (e) {
-      toast(e.message || "Couldn't save the intro", "⚠️");
-    }
-    introMarkStart = null;
-    hideMarkChip();
-  };
-  const showMarkChip = () => {
-    hideMarkChip();
-    if (!overlay) return;
-    markChip = el(
-      "div",
-      { class: "mark-chip" },
-      el("span", { class: "mark-chip-k" }, `Intro starts ${fmtClock(introMarkStart)}`),
-      el("button", { class: "btn small btn-primary focusable", onclick: () => { saveIntroEnd(); } }, "Ends here ✓"),
-      el("button", { class: "btn small focusable", "aria-label": "Cancel marking", onclick: () => { introMarkStart = null; hideMarkChip(); }, html: icons.close }),
-    );
-    overlay.append(markChip);
   };
   let skipLabel = "intro";
   let skipSoon = null;
@@ -6593,7 +6476,7 @@ export const renderPlayer = async (root, { id }) => {
   const showFranchiseNext = (next) => {
     const e = next.entry;
     const owned = !!(e.onServer && e.onServer.id && e.onServer.type !== "show");
-    const autoplay = owned && prefs.get("autoplayNext", true) && !(inParty() && party.role === "guest");
+    const autoplay = owned && playerPrefs.get("autoplayNext", true) && !(inParty() && party.role === "guest");
     const counting = autoplay && !(!inParty() && autoRunN >= STILL_WATCHING_AFTER);
     let remaining = 15;
     const ring = el("span", { class: "ring" }, counting ? String(remaining) : "");
@@ -6631,7 +6514,7 @@ export const renderPlayer = async (root, { id }) => {
               const act = entryAction(e);
               const save = act.kind === "save";
               return el("button", { "data-ui": save ? "player.franchise.save" : "player.franchise.open", class: "btn btn-primary focusable",
-                html: (save ? icons.download : icons.play) + `<span>${act.label.replace(/&/g, "&amp;")}</span>`,
+                html: (save ? icons.download : icons.play) + `<span>${escapeHtml(act.label)}</span>`,
                 onclick: () => {
                   noteInput();
                   track("feat", { f: save ? "franchise_next_save" : "franchise_next_open" });
@@ -7941,7 +7824,7 @@ export const renderPlayer = async (root, { id }) => {
         0,
         Math.min(1, video.volume + (dir === "up" ? 0.1 : -0.1)),
       );
-      prefs.set("volume", video.volume);
+      playerPrefs.set("volume", video.volume);
       paintVolume();
       e.preventDefault();
     }
@@ -8078,8 +7961,8 @@ export const renderPlayer = async (root, { id }) => {
   // and this file doesn't carry it — the server fetches one from the
   // subtitle providers, writes it next to the file (for everyone, for good),
   // and it switches on here the moment it lands.
-  if (!isTorrent && !item._offline && prefs.get("subsDefault", true)) {
-    const want = prefs.get("subLang", "any");
+  if (!isTorrent && !item._offline && playerPrefs.get("subsDefault", true)) {
+    const want = playerPrefs.get("subLang", "any");
     const test = SUB_LANG_TEST[want];
     // (lang.js: a "he" / "heb" / "iw" tag, or a label in any of its spellings)
     const matches = (t) => !!test && langOf(t) === want;
@@ -8150,8 +8033,8 @@ export const renderPlayer = async (root, { id }) => {
         // (the language this viewer's subtitles follow: the last pick by
         // hand, else Settings — autoTrackIndex)
         const last = normPick(profilePick("subPick"));
-        const want = awaitingAi || (SUB_LANG_TEST[last] ? last : prefs.get("subLang", "any"));
-        if ((awaitingAi || SUB_LANG_TEST[last] || prefs.get("subsDefault", true)) && SUB_LANG_TEST[want] && added.some((t) => langOf(t) === want)) {
+        const want = awaitingAi || (SUB_LANG_TEST[last] ? last : playerPrefs.get("subLang", "any"));
+        if ((awaitingAi || SUB_LANG_TEST[last] || playerPrefs.get("subsDefault", true)) && SUB_LANG_TEST[want] && added.some((t) => langOf(t) === want)) {
           awaitingAi = null;
           const t = added.find((x) => langOf(x) === want);
           switchToWanted(want, t.ai ? "Hebrew subtitles translated with AI — switched on" : `${SUB_LANG_NAME[want] || "Matching"} subtitles found — switched on`);
@@ -8359,8 +8242,8 @@ export const renderPlayer = async (root, { id }) => {
     volume: ({ level, step }) => {
       video.muted = false;
       video.volume = Math.max(0, Math.min(1, level != null ? level : video.volume + step * 0.1));
-      prefs.set("volume", video.volume);
-      prefs.set("muted", false);
+      playerPrefs.set("volume", video.volume);
+      playerPrefs.set("muted", false);
       paintVolume();
     },
     mute: (on) => { if (!!on !== video.muted) toggleMute(); },
@@ -8429,7 +8312,6 @@ export const renderPlayer = async (root, { id }) => {
     clearTimeout(seekDebounce);
     clearTimeout(hlsRecoverTimer);
     clearTimeout(controlsTimer);
-    clearTimeout(glassRestTimer);
     clearTimeout(franchiseAsk); // (a timer holds the whole player until it fires)
     clearInterval(filmEndTimer);
     franchiseAtEnd = null;

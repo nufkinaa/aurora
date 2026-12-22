@@ -340,7 +340,6 @@ module.exports = {
   "settings.hh.sent": "tp", // Recommendations: What you sent (the site's is settings.link)
   "settings.hh.toggle": "tp", // Recommendations from the household (the site's is settings.toggle)
   "settings.link": "w",
-  "settings.look": "w",
   "settings.notices": "t",
   "settings.party": "tp",
   "settings.ready": "tp", // Tell me when it's ready (the person's; the site's is settings.toggle)

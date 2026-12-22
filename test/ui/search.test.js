@@ -394,30 +394,26 @@ const gridShape = (page, sel) => page.evaluate((s) => {
   };
 }, sel);
 for (const viewport of [{ width: 360, height: 780 }, { width: 390, height: 844 }, { width: 1280, height: 720 }]) {
-  for (const look of ["glass", "legacy"]) {
-    ui.test(`the results grid is the Movies grid at ${viewport.width}px (${look}): same columns, gaps and card size, each card filling its column`, { viewport }, async ({ page, goto, signIn, freshProfile, api }) => {
-      const me = { ...(await freshProfile()), pin: PIN };
-      if (look === "legacy") await api.ok("PUT", `/api/profiles/${me.id}`, { look: "legacy" }, await api.as(me));
-      await signIn(me);
-      await goto("#/movies");
-      await page.waitForSelector("#app .screen .grid .card");
-      assert.equal(await page.evaluate(() => document.documentElement.dataset.look || "legacy"), look);
-      const movies = await gridShape(page, "#app .screen .grid");
+  ui.test(`the results grid is the Movies grid at ${viewport.width}px: same columns, gaps and card size, each card filling its column`, { viewport }, async ({ page, goto, signIn, freshProfile, api }) => {
+    const me = { ...(await freshProfile()), pin: PIN };
+    await signIn(me);
+    await goto("#/movies");
+    await page.waitForSelector("#app .screen .grid .card");
+    const movies = await gridShape(page, "#app .screen .grid");
 
-      await goto("#/search");
-      await page.locator(BOX).fill("test");
-      await page.locator(BOX).press("Enter");
-      await resultsAre(page, ["Test Show", "Test Film Two", "Test Film One"]);
-      const search = await gridShape(page, "#app .screen > .grid");
+    await goto("#/search");
+    await page.locator(BOX).fill("test");
+    await page.locator(BOX).press("Enter");
+    await resultsAre(page, ["Test Show", "Test Film Two", "Test Film One"]);
+    const search = await gridShape(page, "#app .screen > .grid");
 
-      const colGap = parseFloat(search.gap.split(" ")[1]);
-      assert.deepEqual({ ...search, between: undefined }, { ...movies, between: undefined }, "the search grid differs from the Movies grid");
-      assert.equal(search.card, search.track, "a card does not fill its column");
-      assert.deepEqual(search.between, [colGap], "cards are spaced by more (or less) than the column gap");
-      if (viewport.width < 600) assert.equal(search.cols, 3, "a phone's grid is three across");
-      else assert.ok(search.cols >= 6, `${search.cols} columns at ${viewport.width}px`);
-    });
-  }
+    const colGap = parseFloat(search.gap.split(" ")[1]);
+    assert.deepEqual({ ...search, between: undefined }, { ...movies, between: undefined }, "the search grid differs from the Movies grid");
+    assert.equal(search.card, search.track, "a card does not fill its column");
+    assert.deepEqual(search.between, [colGap], "cards are spaced by more (or less) than the column gap");
+    if (viewport.width < 600) assert.equal(search.cols, 3, "a phone's grid is three across");
+    else assert.ok(search.cols >= 6, `${search.cols} columns at ${viewport.width}px`);
+  });
 }
 
 ui.run();

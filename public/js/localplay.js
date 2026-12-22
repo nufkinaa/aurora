@@ -23,11 +23,11 @@
 // by its name and size.
 import { decodeSubtitle, toVtt, cueCount, textLang, SUB_EXT, sniffCodecs, failureSentence } from "./localsubs.js";
 import { parseName, subInfo, subLabel, matchSubs, normKey, episodeCode } from "./localnames.js";
+import { ls } from "./store.js";
 
-export const VIDEO_EXT = /\.(mp4|m4v|mkv|mk3d|webm|mov|ogv|ogg|avi|ts|m2ts|mts|3gp|wmv|flv|mpg|mpeg)$/i;
-export const isVideoFile = (f) => !!f && (VIDEO_EXT.test(f.name || "") || /^video\//.test(f.type || ""));
-export const isSubFile = (f) => !!f && SUB_EXT.test(f.name || "");
-export const isLocalId = (id) => /^local-/.test(String(id || ""));
+const VIDEO_EXT = /\.(mp4|m4v|mkv|mk3d|webm|mov|ogv|ogg|avi|ts|m2ts|mts|3gp|wmv|flv|mpg|mpeg)$/i;
+const isVideoFile = (f) => !!f && (VIDEO_EXT.test(f.name || "") || /^video\//.test(f.type || ""));
+const isSubFile = (f) => !!f && SUB_EXT.test(f.name || "");
 
 const fileKey = (f) => `${f.name}|${f.size}`;
 const hash = (s) => {
@@ -210,7 +210,7 @@ const attach = (e, s, how) => {
   return true;
 };
 let batchN = 0;
-export const newBatchDir = (kind = "pick") => `${kind}:${Date.now().toString(36)}${(++batchN).toString(36)}`;
+const newBatchDir = (kind = "pick") => `${kind}:${Date.now().toString(36)}${(++batchN).toString(36)}`;
 
 // batch: [{ file, handle?, dir? }] — files from one pick, drop or folder
 //   to: a title's key — the subtitles in the batch go to that one
@@ -506,8 +506,6 @@ const probeSoon = () => {
     }
   }, 0);
 };
-// (for the tests and the screen: every file open here has been looked at)
-export const probesDone = () => !probing && ![...entries.values()].some((e) => files.has(e.key) && (e.status == null || e.status === "checking"));
 
 // ---------- the player's side ----------
 const open = new Map(); // id -> { url, subUrls }
@@ -582,22 +580,18 @@ export const localNext = async (item) => {
 // ---------- where each file was left (this device only) ----------
 const POS_KEY = "aurora-local-positions";
 const POS_MAX = 200;
-const readPositions = () => {
-  try { return JSON.parse(localStorage.getItem(POS_KEY) || "{}") || {}; } catch { return {}; }
-};
+const readPositions = () => ls.json(POS_KEY, {});
 export const localPosition = (key) => {
   const p = readPositions()[key];
   return p && p.position > 0 ? p : null;
 };
 export const saveLocalPosition = (key, position, duration) => {
   if (!key || !(duration > 0)) return;
-  try {
-    const all = readPositions();
-    all[key] = { position: Math.floor(position), duration: Math.floor(duration), finished: position / duration > 0.95, at: Date.now() };
-    const keys = Object.keys(all).sort((a, b) => all[b].at - all[a].at);
-    for (const k of keys.slice(POS_MAX)) delete all[k];
-    localStorage.setItem(POS_KEY, JSON.stringify(all));
-  } catch {}
+  const all = readPositions();
+  all[key] = { position: Math.floor(position), duration: Math.floor(duration), finished: position / duration > 0.95, at: Date.now() };
+  const keys = Object.keys(all).sort((a, b) => all[b].at - all[a].at);
+  for (const k of keys.slice(POS_MAX)) delete all[k];
+  ls.setJson(POS_KEY, all);
   // the title's length, when the probe could not tell (an MKV without one)
   const e = entries.get(key);
   if (e && !e.duration && duration > 0) { e.duration = duration; keep(e); }
@@ -607,7 +601,7 @@ export const saveLocalPosition = (key, position, duration) => {
 // A dropped or picked folder is walked for videos and subtitles, its
 // subfolders too — with a sane cap (a whole drive dropped by mistake must not
 // hang the page). "Sample" clips and hidden files are left out.
-export const WALK_CAP = { files: 400, visits: 4000, depth: 6 };
+const WALK_CAP = { files: 400, visits: 4000, depth: 6 };
 const skipName = (name) => /^\./.test(name) || /^(?:__macosx|\$recycle\.bin|system volume information|sample|samples|extras?|featurettes?)$/i.test(name);
 const sampleClip = (f) => /(?:^|[.\-_ ])sample(?:[.\-_ ]|$)/i.test(f.name) && f.size < 200 * 1024 * 1024;
 const keepFile = (f) => (isVideoFile(f) && !sampleClip(f)) || isSubFile(f);
@@ -707,12 +701,3 @@ export const fromInput = (list) => {
   return { batch: out, capped };
 };
 
-// (tests: the whole list forgotten, as a fresh browser would have it)
-export const _forgetAll = async () => {
-  entries.clear();
-  files.clear();
-  loose = [];
-  for (const id of [...open.keys()]) releaseOpen(id);
-  try { await store("files", "readwrite", (s) => s.clear()); await store("loose", "readwrite", (s) => s.clear()); } catch {}
-  emit();
-};

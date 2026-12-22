@@ -432,14 +432,14 @@ const assertNoOverlap = async (page, where) => {
   const problems = await page.evaluate(overlapReport);
   assert.deepEqual(problems, [], `${where}:\n  ${problems.join("\n  ")}`);
 };
-const sweepSizes = async (page, look) => {
+const sweepSizes = async (page) => {
   const body = page.locator(`${sheet} .person-body`);
   for (const size of SIZES) {
     await page.setViewportSize(size);
     await body.evaluate((b) => { b.scrollTop = 0; });
-    await assertNoOverlap(page, `${look} ${size.width}x${size.height}, top`);
+    await assertNoOverlap(page, `${size.width}x${size.height}, top`);
     await body.evaluate((b) => { b.scrollTop = b.scrollHeight; });
-    await assertNoOverlap(page, `${look} ${size.width}x${size.height}, end of the list`);
+    await assertNoOverlap(page, `${size.width}x${size.height}, end of the list`);
   }
 };
 // the server's own answer for Nora Chris, made as crowded as a person gets
@@ -448,40 +448,36 @@ const crowdedPerson = (page) => page.route("**/api/person/**", async (route) => 
   await route.fulfill({ json: crowded(await res.json()) });
 });
 
-for (const look of ["glass", "legacy"]) {
-  ui.test(`layout (${look} look): a long name, twenty photos, sixty long titles without posters — nothing overlaps and nothing leaves the sheet, from 1920 wide down to 360, and on a phone on its side`, async (h) => {
-    const { page, signIn, freshProfile, api } = h;
-    const me = await freshProfile();
-    if (look === "legacy") await api.ok("PUT", `/api/profiles/${me.id}`, { look: "legacy" }, await api.as(me));
-    await signIn(me);
-    await pictures(page);
-    await crowdedPerson(page);
-    await openXrayOnFilm(h);
-    assert.equal(await page.evaluate(() => document.documentElement.dataset.look || "legacy"), look);
-    await pressPerson(page, "Nora Chris", "Director");
-    await page.locator(`${sheet} .person-section`).first().waitFor();
-    assert.equal(await page.locator(`${sheet} .person-name`).textContent(), LONG_NAME);
-    assert.equal(await page.locator(`${sheet} .person-photo`).count(), 20);
-    assert.equal(await page.locator(`${sheet} .pt`).count(), 60);
-    // (a part-watched card has its watch bar: the flag must stand clear of it)
-    assert.ok(await page.locator(`${sheet} .pt-card.pt-progress .card-progress`).count() > 0);
-    // no posters: the titled tiles stand in (after the picture and its backup failed)
-    await page.waitForFunction(() => document.querySelectorAll(".person-wrap .pt-card .card-fallback").length >= 6);
-    await sweepSizes(page, look);
-    // the enlarged photo: on a phone, on its side, and on a desktop
-    for (const size of [{ width: 390, height: 844 }, { width: 844, height: 390 }, { width: 1280, height: 720 }]) {
-      await page.setViewportSize(size);
-      await page.locator(`${sheet} .person-body`).evaluate((b) => { b.scrollTop = 0; });
-      await page.locator(`${sheet} .person-photo`).nth(1).click();
-      await page.locator(`${sheet} .person-viewer`).waitFor();
-      await page.waitForFunction(() => document.querySelector(".person-viewer-count")?.textContent === "2 / 20");
-      await page.waitForTimeout(450); // (the strip glides to the photo)
-      await assertNoOverlap(page, `${look} enlarged photo at ${size.width}x${size.height}`);
-      await page.keyboard.press("Escape");
-      await page.locator(`${sheet} .person-viewer`).waitFor({ state: "detached" });
-    }
-  });
-}
+ui.test(`layout: a long name, twenty photos, sixty long titles without posters — nothing overlaps and nothing leaves the sheet, from 1920 wide down to 360, and on a phone on its side`, async (h) => {
+  const { page, signIn, freshProfile, api } = h;
+  const me = await freshProfile();
+  await signIn(me);
+  await pictures(page);
+  await crowdedPerson(page);
+  await openXrayOnFilm(h);
+  await pressPerson(page, "Nora Chris", "Director");
+  await page.locator(`${sheet} .person-section`).first().waitFor();
+  assert.equal(await page.locator(`${sheet} .person-name`).textContent(), LONG_NAME);
+  assert.equal(await page.locator(`${sheet} .person-photo`).count(), 20);
+  assert.equal(await page.locator(`${sheet} .pt`).count(), 60);
+  // (a part-watched card has its watch bar: the flag must stand clear of it)
+  assert.ok(await page.locator(`${sheet} .pt-card.pt-progress .card-progress`).count() > 0);
+  // no posters: the titled tiles stand in (after the picture and its backup failed)
+  await page.waitForFunction(() => document.querySelectorAll(".person-wrap .pt-card .card-fallback").length >= 6);
+  await sweepSizes(page);
+  // the enlarged photo: on a phone, on its side, and on a desktop
+  for (const size of [{ width: 390, height: 844 }, { width: 844, height: 390 }, { width: 1280, height: 720 }]) {
+    await page.setViewportSize(size);
+    await page.locator(`${sheet} .person-body`).evaluate((b) => { b.scrollTop = 0; });
+    await page.locator(`${sheet} .person-photo`).nth(1).click();
+    await page.locator(`${sheet} .person-viewer`).waitFor();
+    await page.waitForFunction(() => document.querySelector(".person-viewer-count")?.textContent === "2 / 20");
+    await page.waitForTimeout(450); // (the strip glides to the photo)
+    await assertNoOverlap(page, `enlarged photo at ${size.width}x${size.height}`);
+    await page.keyboard.press("Escape");
+    await page.locator(`${sheet} .person-viewer`).waitFor({ state: "detached" });
+  }
+});
 
 ui.test("layout on a phone: the placeholders while the person loads sit side by side, and the titles that replace them too; no photo and one photo leave no hole", { viewport: { width: 360, height: 780 } }, async (h) => {
   const { page, signIn, freshProfile } = h;

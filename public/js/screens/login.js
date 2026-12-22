@@ -14,7 +14,7 @@
 // summoned voluntarily (opts.skippable adds a way out). opts.view:
 // "signup" (the wall's Add profile), "forgot" (with opts.profile: the wall's
 // "Forgot password?"), "reset" (opts.token: an emailed link).
-import { el, toast } from "../ui.js";
+import { el, toast, reducedMotion } from "../ui.js";
 import { api } from "../api.js";
 import { state } from "../state.js";
 import { pushScope, popScope } from "../focus.js";
@@ -24,6 +24,7 @@ import { passwordProblem } from "../passrules.js";
 import {
   GOOGLE_G, cap, field, passwordField, primaryButton, googleButton, formError, placeError, brand, holdPage,
 } from "../authui.js";
+import { rememberProfile } from "../store.js";
 
 export { GOOGLE_G };
 
@@ -68,10 +69,7 @@ export const showLoginScreen = (opts = {}) =>
       // opens nothing else on the server, so nothing else is shown — the
       // blocking screen (resetwall.js), for every way of signing in.
       if (res && res.mustReset && res.profile) {
-        try {
-          localStorage.setItem("aurora-profile", res.profile.id);
-          if (res.profileToken) sessionStorage.setItem(`aurora-token-${res.profile.id}`, res.profileToken);
-        } catch {}
+        rememberProfile(res.profile.id, res.profileToken);
         const { showResetWall } = await import("../resetwall.js");
         const fresh = await showResetWall({
           profile: res.profile, currentPassword: typed, token: res.profileToken || null, passwordSetup: !!res.passwordSetup,
@@ -100,7 +98,7 @@ export const showLoginScreen = (opts = {}) =>
       api.resetOptions().then((o) => (resetInfo = o)).catch(() => null),
     ]);
 
-    const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const calm = reducedMotion();
     // One step on screen at a time. `focusEl`: where the keyboard starts.
     // (The app's focus scope lands on the panel's first control, the Sign in
     // tab, and a re-drawn panel gets a focus put back by position; neither is

@@ -26,6 +26,7 @@ import { state, loadLibrary, progressFor } from "./state.js";
 import * as offline from "./offline.js";
 import { mark, bagIcon, deviceIcon, whenIndexed, copyHere } from "./offlineUi.js";
 import { saveSeveral, sayBatch } from "./offlineButtons.js";
+import { ls } from "./store.js";
 
 const FILM_SECS = 110 * 60; // a film / an episode whose length nobody told us
 const EP_SECS = 45 * 60;
@@ -197,8 +198,7 @@ export const openTrip = async () => {
   let done = false;
   let rows = null; // the candidates, when they are in
   const picked = new Set();
-  let length = LENGTHS[1];
-  try { length = LENGTHS.find((l) => l.key === localStorage.getItem(LEN_KEY)) || length; } catch {}
+  let length = LENGTHS.find((l) => l.key === ls.get(LEN_KEY)) || LENGTHS[1];
 
   let dlg = null;
   const finish = () => {
@@ -220,7 +220,7 @@ export const openTrip = async () => {
     "aria-pressed": l === length ? "true" : "false",
     onclick: () => {
       length = l;
-      try { localStorage.setItem(LEN_KEY, l.key); } catch {}
+      ls.set(LEN_KEY, l.key);
       chips.forEach((c, i) => { const on = LENGTHS[i] === l; c.classList.toggle("on", on); c.setAttribute("aria-pressed", on ? "true" : "false"); });
       fill();
     },

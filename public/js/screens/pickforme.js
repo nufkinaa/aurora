@@ -21,16 +21,16 @@
 // first pick, and that one is presented as the prize — with "Another one" to
 // walk the rest in the server's order. Every pick is still listed underneath
 // ("The whole hand"), the same cards with the same reasons.
-import { el, toast, artUrl, backupPosterUrl, haptic } from "../ui.js";
+import { el, toast, artUrl, backupPosterUrl, haptic, reducedMotion } from "../ui.js";
 import { card, openItem } from "../components.js";
 import { api } from "../api.js";
-import { state } from "../state.js";
-import { navigate } from "../router.js";
+import { state, audienceKey } from "../state.js";
+import { navigate, screenTimers } from "../router.js";
 import { WORDS as GROUP } from "../groupwords.js";
 import { mountPlay, star } from "../play/stage.js";
 import { pressable } from "../play/press.js";
 import { meteorBurst } from "../play/burst.js";
-import { tween, reduced as calm } from "../play/motion.js";
+import { tween } from "../play/motion.js";
 import { landingStrip, respinStrip, reelPos, cellAt, nextDraw, stripShift, handCols, nudge, LAND_MS, RESPIN_MS, HOLD_MS } from "../play/reel.js";
 
 const EXAMPLES = [
@@ -105,14 +105,12 @@ let last = null;
 // search.js stamps its memory (a kids limit changing on the same profile is a
 // different audience too), dropped on a switch, and checked again on the way
 // in, because an answer can land after the switch.
-const whose = () =>
-  state.profile ? `${state.profile.id}${state.profile.kids ? `~k${state.profile.kids.maxAge}` : ""}` : "";
 window.addEventListener("aurora-profile", (e) => {
   if (e.detail && e.detail.relist) last = null;
 });
 
 export const renderPickForMe = async (root) => {
-  if (last && last.owner !== whose()) last = null;
+  if (last && last.owner !== audienceKey()) last = null;
   const screen = el("div", { class: "screen pfm pg-pick" });
   const play = mountPlay(screen, { seed: 23 });
 
@@ -210,8 +208,7 @@ export const renderPickForMe = async (root) => {
   let draw = 0;        // which of them is drawn
   let run = 0;         // every ask and every draw gets a number; an old one's steps stop
   let stopTween = null;
-  const timers = new Set();
-  const later = (fn, ms) => { const t = setTimeout(() => { timers.delete(t); fn(); }, ms); timers.add(t); return t; };
+  const { later, none } = screenTimers();
 
   const strip = el("div", { class: "pg-reel-strip" });
   const flash = el("i", { class: "pg-reel-flash" });
@@ -259,7 +256,7 @@ export const renderPickForMe = async (root) => {
     const { top, bottom } = band();
     const r = node.getBoundingClientRect();
     const dy = nudge(top, bottom, r.top, r.bottom, centre);
-    if (Math.abs(dy) > 2) window.scrollBy({ top: dy, behavior: calm() ? "auto" : "smooth" });
+    if (Math.abs(dy) > 2) window.scrollBy({ top: dy, behavior: reducedMotion() ? "auto" : "smooth" });
   };
   // The prize can be taller than the wait was: the whole stage in view when it
   // fits, else the words and their keys (never under a bar).
@@ -313,8 +310,7 @@ export const renderPickForMe = async (root) => {
   const halt = () => {
     run++;
     if (stopTween) { stopTween(); stopTween = null; }
-    timers.forEach(clearTimeout);
-    timers.clear();
+    none();
   };
   // one strip rolling to its last cell: a tick for every poster that passes
   const roll = (cells, ms, then) => {
@@ -447,7 +443,7 @@ export const renderPickForMe = async (root) => {
   // first pick; a beat; the prize. (Less motion asked for: the prize, at once.)
   const land = async (statusText) => {
     const mine = ++run;
-    if (calm()) {
+    if (reducedMotion()) {
       setStrip([face(items[draw])]);
       paintHand(statusText);
       win(false, { still: true });
@@ -480,7 +476,7 @@ export const renderPickForMe = async (root) => {
     draw = nextDraw(draw, items.length);
     if (last && last.items === items) last.draw = draw;
     const mine = ++run;
-    if (calm()) {
+    if (reducedMotion()) {
       setStrip([face(items[draw])]);
       win(false, { still: true });
       return;
@@ -516,11 +512,11 @@ export const renderPickForMe = async (root) => {
     goBtn.disabled = true;
     clearAnswer();
     ticker = startWaiting();
-    const asker = whose(); // an answer belongs to whoever asked
+    const asker = audienceKey(); // an answer belongs to whoever asked
 
     try {
       const res = await api.aiRecommend(vibe, kind.mix, era, length, state.profile ? state.profile.id : null);
-      if (asker !== whose()) return; // the profile changed while it was thinking: not theirs to see
+      if (asker !== audienceKey()) return; // the profile changed while it was thinking: not theirs to see
       const got = res.items || [];
       if (!got.length) {
         if (!gone) {

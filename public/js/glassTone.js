@@ -30,7 +30,7 @@ const context = () => {
 
 // Brightness → how strong the dark layer should be. Dark scenes get none;
 // from mid-grey up it grows, to a firm floor over white.
-export const underFor = (luma, { min = 0, max = 0.72 } = {}) => {
+const underFor = (luma, { min = 0, max = 0.72 } = {}) => {
   if (luma == null || Number.isNaN(luma)) return null;
   const v = (luma - 0.22) * 1.25;
   return Math.round(Math.max(min, Math.min(max, v)) * 100) / 100;
@@ -147,7 +147,7 @@ export const toneNavFromImage = (url) => {
   // (nothing on screen depends on it: after the pictures on screen — ui.js)
   afterPictures(() => { if (token === navToken) img.src = url; });
 };
-export const clearNavTone = () => toneNavFromImage(null);
+const clearNavTone = () => toneNavFromImage(null);
 
 if (typeof window !== "undefined") {
   let raf = 0;

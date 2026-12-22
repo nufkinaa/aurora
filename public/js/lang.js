@@ -14,7 +14,7 @@
 const CODES = { he: "he", heb: "he", iw: "he", en: "en", eng: "en", ru: "ru", rus: "ru" };
 
 // "eng" → "en", "en-US" → "en", "HEB" → "he"; null for every other language.
-export const langCode = (tag) => {
+const langCode = (tag) => {
   if (typeof tag !== "string") return null;
   const c = tag.trim().toLowerCase().split(/[-_]/)[0];
   return Object.prototype.hasOwnProperty.call(CODES, c) ? CODES[c] : null;

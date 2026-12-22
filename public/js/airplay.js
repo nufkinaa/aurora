@@ -76,7 +76,7 @@
 
 // ---------- what the receiver can play ----------
 const APPLE_AUDIO = new Set(["aac", "mp3", "ac3", "eac3", "alac"]);
-export const appleVideo = (v) => !!v && ((v.codec === "h264" && (v.bitDepth || 8) <= 8) || v.codec === "hevc");
+const appleVideo = (v) => !!v && ((v.codec === "h264" && (v.bitDepth || 8) <= 8) || v.codec === "hevc");
 const fileBox = (c) => /^(mp4|m4v|mov)$/i.test(c || "") || /mov,mp4/i.test(c || "");
 const mkvBox = (c) => /mkv|matroska/i.test(c || "");
 const isTorrent = (item) => !!item && (String(item.id || "").startsWith("torrent|") || !!item._isTorrent);

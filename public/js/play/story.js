@@ -11,7 +11,7 @@
 //                             itself; `hold` never moves on by itself (a
 //                             finale). build() draws the chapter into
 //                             `stage` and may return { enter(), leave() }.
-//     start = 0, still = reduced(),
+//     start = 0, still = reducedMotion(),
 //                             still: no auto-advance and no motion (the
 //                             person moves on by hand; every chapter is drawn
 //                             at its final state)
@@ -50,9 +50,8 @@
 // inside a chapter (buttons, links, [data-no-tap]) keep their own presses.
 // The frame's own buttons are tagged story.* for the usage stats (the screen
 // they were pressed on says which story).
-import { el } from "../ui.js";
+import { el, reducedMotion } from "../ui.js";
 import { pushScope, popScope } from "../focus.js";
-import { reduced } from "./motion.js";
 import { pressable } from "./press.js";
 
 const ICON = {
@@ -69,7 +68,7 @@ const LEAVE_MS = 420;
 
 const CARRY_MS = 760;
 
-export const createStory = ({ host, label = "Story", chapters, start = 0, still = reduced(), top = null, onExit, onSkip, onEnd, onChapter, skipLabel = "Skip to the summary" }) => {
+export const createStory = ({ host, label = "Story", chapters, start = 0, still = reducedMotion(), top = null, onExit, onSkip, onEnd, onChapter, skipLabel = "Skip to the summary" }) => {
   let index = -1;
   let userPaused = false;
   let holding = false;

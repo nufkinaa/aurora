@@ -2,6 +2,7 @@
 import { api, setAuthToken, forgetWarm } from "./api.js";
 import { personPrefsFor, boxFrom } from "./personprefs.js";
 import { playerOptionsFor } from "./playerOptions.js"; // [player-options]
+import { ls, playerPrefs, rememberProfile } from "./store.js";
 
 export const state = {
   profile: null,        // active profile object
@@ -22,7 +23,7 @@ export const state = {
   // false on a server with "torrents": false in config.json — nothing that
   // streams or downloads from sources is offered then. The last answer is
   // remembered on the device so a reload knows before /api/server-info lands.
-  torrents: (() => { try { return localStorage.getItem("aurora-torrents-off") !== "1"; } catch { return true; } })(),
+  torrents: ls.get("aurora-torrents-off") !== "1",
   authMode: "open",     // "open" | "transition" | "closed" (from /api/me at boot)
   user: null,           // signed-in account {id, username, name, profileIds, hasGoogle} or null
 };
@@ -59,17 +60,24 @@ export const loadProfiles = async () => {
     try { safeModeBanner(!!(info && info.safeMode)); } catch {}
     if (info) {
       state.torrents = info.torrents !== false;
-      try {
-        if (state.torrents) localStorage.removeItem("aurora-torrents-off");
-        else localStorage.setItem("aurora-torrents-off", "1");
-      } catch {}
+      if (state.torrents) ls.drop("aurora-torrents-off");
+      else ls.set("aurora-torrents-off", "1");
     }
   }).catch(() => {});
   state.profiles = await api.profiles();
-  const savedId = localStorage.getItem("aurora-profile");
+  const savedId = ls.get("aurora-profile");
   state.profile = state.profiles.find((p) => p.id === savedId) || null;
   return state.profiles;
 };
+
+// Who is watching on this device: the open profile or, with no server, the
+// last one that was in (offline.js rememberWho). -> { id, kids } or null
+export const viewer = () =>
+  state.profile ? { id: state.profile.id, kids: !!state.profile.kids } : ls.json("aurora-offline-who");
+// A profile AND the audience it has now: what a screen remembers for one is
+// never shown to the other (children mode on, or its age limit changed).
+export const audienceKey = () =>
+  state.profile ? `${state.profile.id}${state.profile.kids ? `~k${state.profile.kids.maxAge}` : ""}` : "";
 
 // ---------- per-device profile recency ----------
 // With a large household the picker can't be a flat wall of 50 tiles, so each
@@ -80,20 +88,12 @@ const RECENTS_KEY = "aurora-recent-profiles";
 const MAX_RECENTS = 10;
 
 export const recentProfileIds = () => {
-  try {
-    const raw = JSON.parse(localStorage.getItem(RECENTS_KEY) || "[]");
-    return Array.isArray(raw) ? raw.filter((x) => typeof x === "string") : [];
-  } catch {
-    return [];
-  }
+  const kept = ls.json(RECENTS_KEY);
+  return Array.isArray(kept) ? kept.filter((x) => typeof x === "string") : [];
 };
 
-const rememberRecentProfile = (id) => {
-  try {
-    const next = [id, ...recentProfileIds().filter((x) => x !== id)].slice(0, MAX_RECENTS);
-    localStorage.setItem(RECENTS_KEY, JSON.stringify(next));
-  } catch {}
-};
+const rememberRecentProfile = (id) =>
+  ls.setJson(RECENTS_KEY, [id, ...recentProfileIds().filter((x) => x !== id)].slice(0, MAX_RECENTS));
 
 // `token` is the unlock token for a password-protected profile (from
 // api.unlockProfile). Kept in memory only — never persisted — so a reload of a
@@ -103,19 +103,6 @@ const rememberRecentProfile = (id) => {
 // look before the stylesheets on the next cold load — no flash.
 export const applyAppearance = (profile) => {
   const theme = profile && (profile.theme === "oled" || profile.theme === "warm") ? profile.theme : null;
-  // The look: glass is the default; "legacy" is the classic design. No
-  // profile yet (the door) also shows glass.
-  const look = profile && profile.look === "legacy" ? null : "glass";
-  {
-    const root = document.documentElement;
-    const was = root.dataset.look || null;
-    if (look) root.dataset.look = look;
-    else delete root.dataset.look;
-    try {
-      localStorage.setItem("aurora-look", look || "legacy");
-    } catch {}
-    if (was !== look) window.dispatchEvent(new CustomEvent("aurora-look", { detail: { look } }));
-  }
   const accent = profile && /^#[0-9a-f]{6}$/i.test(profile.accent || "") ? profile.accent : null;
   const root = document.documentElement;
   if (theme) root.dataset.theme = theme;
@@ -130,12 +117,7 @@ export const applyAppearance = (profile) => {
     for (const v of ["--accent", "--accent-strong", "--progress", "--accent-rgb"])
       root.style.removeProperty(v);
   }
-  try {
-    if (theme) localStorage.setItem("aurora-theme", theme);
-    else localStorage.removeItem("aurora-theme");
-    if (accent) localStorage.setItem("aurora-accent", accent);
-    else localStorage.removeItem("aurora-accent");
-  } catch {}
+  for (const [key, v] of [["aurora-theme", theme], ["aurora-accent", accent]]) v ? ls.set(key, v) : ls.drop(key);
 };
 
 // ---- settings that follow the person (personprefs.js has the rule) ----
@@ -144,14 +126,9 @@ export const applyAppearance = (profile) => {
 // (when it was a real choice) is offered to their profile.
 const MOVED_KEY = "aurora-prefs-moved"; // profile ids the one-time move is done for
 const BOX_KEY = "aurora-player-box"; // this browser's own old choices, kept once
-const readJson = (key, fallback) => {
-  try {
-    const v = JSON.parse(localStorage.getItem(key) || "null");
-    return v == null ? fallback : v;
-  } catch {
-    return fallback;
-  }
-};
+// a one-time move, remembered per profile on this browser
+const movedList = (key) => { const kept = ls.json(key); return Array.isArray(kept) ? kept : []; };
+const markMoved = (key, id) => { const kept = movedList(key); if (!kept.includes(id)) ls.setJson(key, [...kept, id].slice(-60)); };
 // [player-options] Night mode, dialogue boost and the subtitle look
 // (playerOptions.js has the rule): laid over this browser's player settings
 // the same way, with their own one-time move — this browser's old subtitle
@@ -159,19 +136,10 @@ const readJson = (key, fallback) => {
 const MOVED_OPTIONS_KEY = "aurora-options-moved";
 const applyPlayerOptions = (profile) => {
   try {
-    const local = readJson("aurora-player", {});
-    const movedList = readJson(MOVED_OPTIONS_KEY, []);
-    const moved = Array.isArray(movedList) && movedList.includes(profile.id);
-    const r = playerOptionsFor({ prefs: profile.prefs, local, moved });
-    if (r.changed) localStorage.setItem("aurora-player", JSON.stringify(r.local));
-    const done = () => {
-      try {
-        const list = readJson(MOVED_OPTIONS_KEY, []);
-        if (Array.isArray(list) && !list.includes(profile.id)) {
-          localStorage.setItem(MOVED_OPTIONS_KEY, JSON.stringify([...list, profile.id].slice(-60)));
-        }
-      } catch {}
-    };
+    const moved = movedList(MOVED_OPTIONS_KEY).includes(profile.id);
+    const r = playerOptionsFor({ prefs: profile.prefs, local: playerPrefs.all(), moved });
+    if (r.changed) ls.setJson("aurora-player", r.local);
+    const done = () => markMoved(MOVED_OPTIONS_KEY, profile.id);
     if (!moved) {
       if (!Object.keys(r.owed).length) done();
       else {
@@ -183,28 +151,20 @@ const applyPlayerOptions = (profile) => {
     if (r.changed) window.dispatchEvent(new CustomEvent("aurora:player-options"));
   } catch {}
 };
-export const applyPersonPrefs = (profile) => {
+const applyPersonPrefs = (profile) => {
   if (!profile || !profile.id) return;
   applyPlayerOptions(profile);
   try {
-    const local = readJson("aurora-player", {});
-    let box = readJson(BOX_KEY, null);
+    const local = playerPrefs.all();
+    let box = ls.json(BOX_KEY);
     if (!box || typeof box !== "object") {
       box = boxFrom(local);
-      localStorage.setItem(BOX_KEY, JSON.stringify(box));
+      ls.setJson(BOX_KEY, box);
     }
-    const movedList = readJson(MOVED_KEY, []);
-    const moved = Array.isArray(movedList) && movedList.includes(profile.id);
+    const moved = movedList(MOVED_KEY).includes(profile.id);
     const r = personPrefsFor({ prefs: profile.prefs, local, box, moved });
-    if (r.changed) localStorage.setItem("aurora-player", JSON.stringify(r.local));
-    const done = () => {
-      try {
-        const list = readJson(MOVED_KEY, []);
-        if (Array.isArray(list) && !list.includes(profile.id)) {
-          localStorage.setItem(MOVED_KEY, JSON.stringify([...list, profile.id].slice(-60)));
-        }
-      } catch {}
-    };
+    if (r.changed) ls.setJson("aurora-player", r.local);
+    const done = () => markMoved(MOVED_KEY, profile.id);
     if (moved) return;
     if (!Object.keys(r.owed).length) return done();
     profile.prefs = { ...(profile.prefs || {}), ...r.owed };
@@ -263,10 +223,8 @@ const enterProfile = async (profile, token = null) => {
   // any code loads — when this says it may, and how: "open" (no password) or
   // "token" (with the tab's unlock token). Not for a kids profile (its door
   // has to run first) or an admin-locked one.
-  try {
-    if (profile.kids || profile.locked) localStorage.removeItem("aurora-early");
-    else localStorage.setItem("aurora-early", profile.hasPassword ? "token" : "open");
-  } catch {}
+  if (profile.kids || profile.locked) ls.drop("aurora-early");
+  else ls.set("aurora-early", profile.hasPassword ? "token" : "open");
   if (profile.kids) {
     try { await api.kidsEnter(profile.id); } catch {}
   }
@@ -285,16 +243,8 @@ const enterProfile = async (profile, token = null) => {
   // subtitles on by themselves) land in this device's player settings — the
   // player and Preferences read those — so every device agrees.
   applyPersonPrefs(profile);
-  // storage can be unavailable (private mode, restrictive embeds) — losing
-  // the remember-me must never abort profile entry itself
-  try { localStorage.setItem("aurora-profile", profile.id); localStorage.setItem("aurora-profile-name", JSON.stringify(profile.name || null)); } catch {}
+  rememberProfile(profile.id, token);
   rememberRecentProfile(profile.id);
-  // Remember the unlock token for THIS browser session only (sessionStorage
-  // clears when the browser closes) so reloads/navigation don't re-prompt, but
-  // a fresh session still requires the password.
-  try {
-    if (token) sessionStorage.setItem(`aurora-token-${profile.id}`, token);
-  } catch {}
   await refreshProgress();
   if (state.ws && state.ws.readyState === WebSocket.OPEN) {
     // (the same hello ws.js sends: the heartbeat promise and visibility ride along)
@@ -313,10 +263,6 @@ export const setProfile = async (profile, token = null) => {
   try { return await enterProfile(profile, token); } finally { state.switching = false; }
 };
 
-// A previously-unlocked token for this profile in this browser session, if any.
-export const savedToken = (profileId) => {
-  try { return sessionStorage.getItem(`aurora-token-${profileId}`); } catch { return null; }
-};
 
 // When the profile's history was last READ from the server (and whose it
 // was): a screen that has just read it need not make the next one wait for

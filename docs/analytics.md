@@ -47,7 +47,7 @@ One `POST /api/usage` per batch, at most every 20 seconds while there is somethi
   "iid": "9f3c…", "app": "tv", "v": "5.1.31",    // random install id · web | tv · app version
   "model": "Xiaomi MiTV-MSSP3", "os": "android 30", // web: "chrome 141", "android"
   "net": "ok", "auth": "closed",                 // slow | ok | fast · open | transition | closed (the sign-in mode the client saw)
-  "flags": ["lite", "lowram"],                   // ≤ 6: look:glass, installed, sw, lite, lowram, impl:…, exp:…
+  "flags": ["lite", "lowram"],                   // ≤ 6: installed, sw, lite, lowram, impl:…, exp:…
   "events": [ { "n": "route", "t": 1760000000000, "p": { "r": "/movie/:id", "ms": 412 } } ],
   "tel": {
     "s": 1,                                      // this session's first batch
@@ -171,7 +171,7 @@ The vocabulary (`src/lib/tel/controls-vocab.js`) — 508 ids: 324 on the website
 | row | `row.arrow` | – | – |
 | saved | `saved.clear.watched` `saved.next.save` `saved.offer.save` `saved.pack` `saved.pack.go` `saved.pack.length` `saved.pack.pick` `saved.play` `saved.play.next` `saved.remove` `saved.remove.show` `saved.rest.open` `saved.rest.play` `saved.rest.retry` `saved.smartnext` `saved.wish.cancel` `saved.wish.dismiss` | – | – |
 | search | `search.clear` | – | `search.recent.pick` `search.suggestion.pick` `search.voice` `search.voice.lang` `search.retry` |
-| settings | `settings.accent` `settings.done` `settings.link` `settings.look` `settings.rows.hide` `settings.theme` `settings.toggle` | `settings.audio.dialogue` `settings.audio.night` `settings.autoplay` `settings.av.fps` `settings.av.surround` `settings.downloads` `settings.genre` `settings.notices` `settings.party` `settings.ready` `settings.report` `settings.signout` `settings.taste` `settings.wrapped` `settings.subs.auto` `settings.subs.bg` `settings.subs.color` `settings.subs.lang` `settings.subs.opacity` `settings.subs.pos` `settings.subs.size` `settings.subs.weight` `settings.trailers` `settings.tvname` `settings.tvname.pick` `settings.update` `settings.usagestats` `settings.whatsnew` `settings.hh.sent` `settings.hh.toggle` | `settings.hh.mute` |
+| settings | `settings.accent` `settings.done` `settings.link` `settings.rows.hide` `settings.theme` `settings.toggle` | `settings.audio.dialogue` `settings.audio.night` `settings.autoplay` `settings.av.fps` `settings.av.surround` `settings.downloads` `settings.genre` `settings.notices` `settings.party` `settings.ready` `settings.report` `settings.signout` `settings.taste` `settings.wrapped` `settings.subs.auto` `settings.subs.bg` `settings.subs.color` `settings.subs.lang` `settings.subs.opacity` `settings.subs.pos` `settings.subs.size` `settings.subs.weight` `settings.trailers` `settings.tvname` `settings.tvname.pick` `settings.update` `settings.usagestats` `settings.whatsnew` `settings.hh.sent` `settings.hh.toggle` | `settings.hh.mute` |
 | taste | `taste.back` `taste.edit` `taste.key` `taste.swipe` `taste.unnope` | – | `taste.done` `taste.love` `taste.more` `taste.nope` `taste.skip` `taste.undo` |
 | signin | `signin.getapps` | `signin.mode.google` `signin.submit` | – |
 | state | – | `state.action` | – |

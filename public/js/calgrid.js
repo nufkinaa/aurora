@@ -28,7 +28,7 @@ export const KINDS = ["premiere", "episode", "cinema", "home"];
 
 const DAY_MS = 86400000;
 const keyMs = (key) => Date.parse(`${key}T00:00:00.000Z`);
-export const addDays = (key, n) => new Date(keyMs(key) + n * DAY_MS).toISOString().slice(0, 10);
+const addDays = (key, n) => new Date(keyMs(key) + n * DAY_MS).toISOString().slice(0, 10);
 export const monthOf = (key) => key.slice(0, 7);
 const weekday = (key) => new Date(keyMs(key)).getUTCDay(); // 0 Sunday
 

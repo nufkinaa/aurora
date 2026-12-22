@@ -47,6 +47,8 @@
 //
 // No imports: everything else imports this.
 
+import { ls, sess } from "./store.js";
+
 const MODE_KEY = "aurora-data-mode"; // "auto" | "saver" | "full"
 const LAST_KEY = "aurora-net-last"; // the last tier, so a reload starts on it
 const LAST_TTL_MS = 30 * 60 * 1000;
@@ -56,7 +58,7 @@ const LAST_TTL_MS = 30 * 60 * 1000;
 export const SLOW_KBPS = 1500;
 export const FAST_KBPS = 6000;
 export const RECOVER_KBPS = 2800; // leaving "slow" takes more than entering it
-export const SLOW_RTT_MS = 900;
+const SLOW_RTT_MS = 900;
 const MIN_BYTES = 10 * 1024; // smaller transfers measure latency, not the line
 export const BURST_MIN_BYTES = 96 * 1024; // a burst smaller than this: the round trip, not the line
 const BURST_IDLE_MS = 1200; // a burst is over once nothing has arrived for this long
@@ -76,15 +78,8 @@ const listeners = new Set();
 let tier = "ok";
 let source = "default";
 
-const read = (k) => {
-  try { return localStorage.getItem(k); } catch { return null; }
-};
-const write = (k, v) => {
-  try { localStorage.setItem(k, v); } catch {}
-};
-
 export const dataMode = () => {
-  const m = read(MODE_KEY);
+  const m = ls.get(MODE_KEY);
   return m === "saver" || m === "full" ? m : "auto";
 };
 
@@ -187,7 +182,7 @@ const decide = (fresh = null) => {
   const prev = tier;
   tier = next.tier;
   if (typeof document !== "undefined") document.documentElement.dataset.net = tier;
-  write(LAST_KEY, JSON.stringify({ tier, at: Date.now() }));
+  ls.setJson(LAST_KEY, { tier, at: Date.now() });
   for (const fn of listeners) {
     try { fn(tier, prev); } catch {}
   }
@@ -371,7 +366,6 @@ export const probe = async ({ kb = PROBE_KB } = {}) => {
 
 // ---------- the public face ----------
 export const netTier = () => tier;
-export const netSource = () => source;
 // "be lighter": smaller pictures, no prefetch, no trailers
 export const lite = () => tier === "slow";
 export const fastNet = () => tier === "fast";
@@ -392,7 +386,7 @@ export const playCap = () => {
 };
 
 export const setDataMode = (mode) => {
-  write(MODE_KEY, mode === "saver" || mode === "full" ? mode : "auto");
+  ls.set(MODE_KEY, mode === "saver" || mode === "full" ? mode : "auto");
   decide();
 };
 
@@ -418,22 +412,16 @@ const QUIET_KEY = "aurora-net-quiet-until"; // localStorage: OK pressed, quiet u
 export const SLOW_NOTE_QUIET_MS = 24 * 3600 * 1000;
 // PURE: (said this session?, quiet until, now) → may it be said?
 export const slowNoteAllowed = (toldThisSession, quietUntil, now) => !toldThisSession && !(quietUntil > now);
-const session = {
-  get: (k) => { try { return sessionStorage.getItem(k); } catch { return null; } },
-  set: (k, v) => { try { sessionStorage.setItem(k, v); } catch {} },
-};
-export const slowNoteDue = () => slowNoteAllowed(session.get(TOLD_KEY) === "1", Number(read(QUIET_KEY)) || 0, Date.now());
-export const slowNoteShown = () => session.set(TOLD_KEY, "1");
-export const slowNoteDismissed = () => write(QUIET_KEY, String(Date.now() + SLOW_NOTE_QUIET_MS));
+export const slowNoteDue = () => slowNoteAllowed(sess.get(TOLD_KEY) === "1", Number(ls.get(QUIET_KEY)) || 0, Date.now());
+export const slowNoteShown = () => sess.set(TOLD_KEY, "1");
+export const slowNoteDismissed = () => ls.set(QUIET_KEY, String(Date.now() + SLOW_NOTE_QUIET_MS));
 
 // ---------- boot ----------
 if (typeof window !== "undefined" && typeof document !== "undefined") {
   // start on the last known tier, so the first screenful of posters is
   // already the right size on a line that was slow a minute ago
-  try {
-    const last = JSON.parse(read(LAST_KEY) || "null");
-    if (last && Date.now() - last.at < LAST_TTL_MS && ["slow", "ok", "fast"].includes(last.tier)) tier = last.tier;
-  } catch {}
+  const last = ls.json(LAST_KEY);
+  if (last && Date.now() - last.at < LAST_TTL_MS && ["slow", "ok", "fast"].includes(last.tier)) tier = last.tier;
   document.documentElement.dataset.net = tier;
   decide();
   try {

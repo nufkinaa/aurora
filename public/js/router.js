@@ -79,6 +79,16 @@ export const untilLeave = (undo) => {
   if (typeof undo === "function") leaving.add(undo);
   return undo;
 };
+// Timeouts that never outlive the screen: later(fn, ms) -> t, never(t) drops
+// one, none() drops them all.
+export const screenTimers = () => {
+  const live = new Set();
+  const later = (fn, ms) => { const t = setTimeout(() => { live.delete(t); fn(); }, ms); live.add(t); return t; };
+  const never = (t) => { clearTimeout(t); live.delete(t); };
+  const none = () => { for (const t of live) clearTimeout(t); live.clear(); };
+  untilLeave(none);
+  return { later, never, none };
+};
 const leave = () => {
   for (const undo of [...leaving]) {
     leaving.delete(undo);

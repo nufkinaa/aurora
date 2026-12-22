@@ -997,7 +997,6 @@ html[data-look="glass"] .screen.taste-swipe > * { animation-fill-mode: backwards
   padding: 0 12px;
 }
 .ts-end h2 { margin: 0; font-size: 1.35rem; max-width: 420px; }
-.ts-end-glyph { font-size: 2.6rem; }
 .ts-end-tally { margin: 0; color: var(--text-dim); }
 .ts-end-actions { display: flex; gap: 12px; margin-top: 8px; flex-wrap: wrap; justify-content: center; }
 .taste-back-swipe { margin: 0 0 16px; }
@@ -1134,16 +1133,6 @@ html[data-look="glass"] .screen.taste-swipe > * { animation-fill-mode: backwards
 
 /* the pick */
 .gp-result { position: relative; }
-/* the picture under a wash of the page's own colour, fading out at every edge
-   (no opacity here: the glass look's entrance animates opacity) */
-.gp-result-bg {
-  position: absolute; inset: -40px calc(var(--page-x) * -1) auto; height: 460px; pointer-events: none;
-  background:
-    linear-gradient(to bottom, rgba(var(--bg-rgb), 0.55), rgba(var(--bg-rgb), 0.92) 75%, rgb(var(--bg-rgb))),
-    linear-gradient(to right, rgb(var(--bg-rgb)), rgba(var(--bg-rgb), 0.6) 25%, rgba(var(--bg-rgb), 0.6) 75%, rgb(var(--bg-rgb))),
-    var(--gp-art) center 25% / cover no-repeat;
-  filter: blur(6px);
-}
 .gp-result-card { position: relative; display: grid; grid-template-columns: minmax(160px, 300px) minmax(0, 1fr); gap: 28px; align-items: center; max-width: 980px; margin: 0 auto; }
 .gp-result-poster { width: 100%; aspect-ratio: 2 / 3; object-fit: cover; border-radius: var(--radius-l); box-shadow: 0 22px 50px rgba(0, 0, 0, 0.55); display: block; }
 .gp-poster-fallback { display: flex; align-items: center; justify-content: center; background: var(--bg-raised); font-weight: 800; padding: 16px; text-align: center; }
@@ -2087,252 +2076,15 @@ html:root .screen .search-grid .card-tag.kind svg {
   padding-bottom: 40px;
 }
 
-/* The compact sources box: bounded height, quality filters as a fixed
-   header, rows scrolling inside — the list used to run the whole page. */
-.source-box {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  max-height: min(50vh, 560px);
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--bg-raised);
-  padding: 10px;
-}
-.source-box .source-filters {
-  margin-bottom: 10px;
-}
-.source-box .source-list {
-  overflow-y: auto;
-  min-height: 0;
-  -webkit-overflow-scrolling: touch;
-  /* room so a focused row's ring isn't sheared by the scroll clip */
-  padding: 4px;
-  scroll-padding-block: 56px;
-  /* source CARDS flow into columns on wide screens instead of one sparse
-     row per source with half the page empty */
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(430px, 100%), 1fr));
-  gap: 10px;
-}
-/* the ★ BEST pick is the featured card: full row, gold-washed. It scrolls
-   with the rest of the list (elia: it used to stay pinned on top, which ate a
-   third of the box on a phone and hid the rows under it). */
-.source-box .best-pinned {
-  grid-column: 1 / -1;
-  border-color: rgba(245, 197, 66, 0.38);
-  background:
-    linear-gradient(100deg, rgba(245, 197, 66, 0.10), rgba(108, 88, 255, 0.06) 45%, var(--surface) 75%),
-    var(--bg-raised);
-}
-/* the phone's "Show all N sources" — a full-width row at the end of the list */
-.source-more {
-  grid-column: 1 / -1;
-  justify-content: center;
-  width: 100%;
-}
-@media (max-width: 720px) {
-  /* no list-inside-a-page scrolling on a phone: the box grows, the page scrolls */
-  .source-box {
-    max-height: none;
-  }
-  .source-box .source-list {
-    overflow: visible;
-  }
-}
-/* The Stream pill: the side door on a source card (the card itself saves) */
-.source-stream {
-  flex: none;
-  align-self: center;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0 8px 0 2px;
-  padding: 7px 12px 7px 9px;
-  border-radius: 999px;
-  font-size: 0.7rem;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--text-dim);
-  background: transparent;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
-  transition: background var(--t-fast), color var(--t-fast), box-shadow var(--t-fast);
-}
-.source-stream-ic {
-  display: inline-flex;
-}
-.source-stream svg {
-  width: 13px;
-  height: 13px;
-}
-.source-stream:hover,
-.source-stream:focus {
-  color: var(--text);
-  background: rgba(255, 255, 255, 0.1);
-  box-shadow: var(--focus-ring);
-}
-/* the SAVE rail is the card's main press now — it wears the accent */
-.source-dl {
-  background: rgba(var(--accent-rgb, 139, 123, 255), 0.14);
-  color: var(--text);
-}
-.source-dl .dl-cap {
-  color: var(--text);
-}
-.source-dl:hover,
-.source-dl:focus {
-  background: rgba(var(--accent-rgb, 139, 123, 255), 0.3);
-}
-/* a card that is OWNED wears green at card level (badge + gradient carry it
-   where :has isn't supported) */
-.source-row-wrap:has(> .source-row.owned) {
-  border-color: rgba(74, 222, 128, 0.45);
-}
-
-/* Quality filter bar above the sources list */
-.source-filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 12px;
-}
-.source-filter {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 7px 14px;
-  border-radius: 999px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  font-weight: 700;
-  font-size: 0.82rem;
-  color: var(--text-dim);
-  white-space: nowrap;
-  transition:
-    background var(--t-fast),
-    color var(--t-fast),
-    box-shadow var(--t-fast);
-}
-@media (hover: hover) {
-  .source-filter:hover {
-    background: var(--surface-hover);
-    color: var(--text);
-  }
-}
-.source-filter.active {
-  background: #fff;
-  color: #0b0c14;
-  border-color: #fff;
-}
-.source-filter:focus-visible {
-  box-shadow: var(--focus-ring);
-}
-.source-filter-count {
-  font-size: 0.72rem;
-  font-weight: 800;
-  padding: 1px 7px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.09);
-  color: var(--text-faint);
-}
-.source-filter.active .source-filter-count {
-  background: rgba(0, 0, 0, 0.12);
-  color: #0b0c14;
-}
-.source-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
 /* ---- The source CARD: one unified surface per source, Aurora-washed ----
    The play area and the SAVE rail live INSIDE one card (they used to be two
    detached buttons — nobody could tell which did what). */
-.source-row-wrap {
-  display: flex;
-  align-items: stretch;
-  gap: 0;
-  border-radius: 14px;
-  border: 1px solid var(--line);
-  background:
-    linear-gradient(155deg, rgba(108, 88, 255, 0.10), rgba(78, 163, 255, 0.05) 40%, var(--surface) 75%);
-  transition:
-    border-color var(--t-fast),
-    box-shadow var(--t-fast),
-    transform var(--t-fast);
-}
-.source-row-wrap:hover {
-  border-color: rgba(124, 100, 255, 0.45);
-  box-shadow: 0 6px 26px rgba(108, 88, 255, 0.16);
-  transform: translateY(-2px);
-}
-.source-row-wrap .source-row {
-  flex: 1;
-  min-width: 0;
-}
-.source-dl {
-  flex: none;
-  /* Wide enough for the progress ring with a percentage inside it. */
-  width: 66px;
-  border-radius: 0 13px 13px 0;
-  background: rgba(255, 255, 255, 0.03);
-  border: none;
-  border-left: 1px solid var(--line);
-  color: var(--text-dim);
-  font-size: 1.05rem;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-  transition:
-    background var(--t-fast),
-    box-shadow var(--t-fast),
-    color var(--t-fast);
-}
 /* the rail says what it does — the whole "which button is which" fix */
 .dl-cap {
   font-size: 0.64rem;
   font-weight: 900;
   letter-spacing: 0.09em;
   color: var(--text-faint);
-}
-.source-dl.has-ring .dl-cap {
-  display: none; /* the ring + % is the caption while a download runs */
-}
-.source-dl.done .dl-cap {
-  color: #4ade80;
-}
-/* The torrent rows' button draws a glyph at font size; the owned row's draws an
-   icon, which needs saying out loud or it fills the 84px button. */
-.source-dl svg {
-  width: 22px;
-  height: 22px;
-}
-.source-dl:hover,
-.source-dl:focus {
-  background: var(--surface-hover);
-  box-shadow: var(--focus-ring);
-  color: var(--text);
-}
-.source-dl.on {
-  color: var(--accent);
-  border-color: rgba(255, 255, 255, 0.28);
-}
-.source-dl.done {
-  color: #4ade80;
-  border-color: rgba(74, 222, 128, 0.4);
-  cursor: default;
-}
-.source-dl.failed {
-  color: #f87171;
-  border-color: rgba(248, 113, 113, 0.45);
-}
-/* Live download progress: a ring around the percentage, so the button reports
-   what the server is doing instead of showing a sand-clock forever. */
-.source-dl {
-  position: relative;
 }
 .dl-face {
   position: relative;
@@ -2347,10 +2099,6 @@ html:root .screen .search-grid .card-tag.kind svg {
 @media (hover: none), (pointer: coarse) {
   .src-filters .src-filter { position: relative; }
   .src-filters .src-filter::after { content: ""; position: absolute; left: 0; right: 0; top: calc(50% - 20px); bottom: calc(50% - 20px); }
-}
-.source-dl.has-ring .dl-face {
-  font-size: 0.8rem;
-  font-weight: 800;
 }
 /* "Working on it": three bouncing dots. A static ⋯ next to a 0% that hasn't
    moved for twenty seconds reads as a frozen button — motion is the whole
@@ -2399,167 +2147,6 @@ html:root .screen .search-grid .card-tag.kind svg {
 .dl-ring {
   display: none;
 }
-.source-dl.has-ring .dl-ring {
-  display: block;
-  position: absolute;
-  /* A circle centred in the button, not stretched to its corners. */
-  width: 44px;
-  height: 44px;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  border-radius: 50%;
-  background: conic-gradient(
-    var(--accent, #60a5fa) calc(var(--dl-pct, 0) * 1%),
-    rgba(255, 255, 255, 0.14) 0
-  );
-  /* Punch the middle out so it reads as a ring, not a pie. */
-  -webkit-mask: radial-gradient(farthest-side, transparent 63%, #000 65%);
-  mask: radial-gradient(farthest-side, transparent 63%, #000 65%);
-  transition: background var(--t-fast);
-}
-
-.source-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  text-align: left;
-  padding: 12px 14px;
-  border-radius: 13px 0 0 13px;
-  background: none;
-  border: none;
-  transition:
-    background var(--t-fast),
-    box-shadow var(--t-fast),
-    transform var(--t-fast);
-}
-.source-row:hover,
-.source-row:focus {
-  background: rgba(255, 255, 255, 0.05);
-  box-shadow: var(--focus-ring);
-}
-.source-quality {
-  width: 58px;
-  flex-shrink: 0;
-  text-align: center;
-  padding: 6px 0;
-  border-radius: 8px;
-  border: 1px solid;
-  font-size: 0.72rem;
-  font-weight: 900;
-  letter-spacing: -0.01em;
-}
-.source-info {
-  flex: 1;
-  min-width: 0;
-}
-/* Badges have to survive a long release name: the NAME ellipsizes, they don't
-   (they used to get cut off, which is how a "✓ DOWNLOADED · ★ BEST" row lost
-   its BEST). */
-.source-title {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  font-size: 0.9rem;
-  font-weight: 700;
-  color: var(--text);
-}
-.source-title > :not(.source-name) {
-  flex: none;
-}
-.source-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.source-meta {
-  display: flex;
-  gap: 12px;
-  margin-top: 3px;
-  font-size: 0.75rem;
-  color: var(--text-faint);
-  flex-wrap: wrap;
-  align-items: center;
-}
-.source-seeds.good {
-  color: #4ade80;
-}
-.source-seeds.ok {
-  color: #fbbf24;
-}
-.source-seeds.low {
-  color: #ff7a7a;
-}
-.source-provider {
-  opacity: 0.7;
-}
-.source-cam {
-  margin-left: 8px;
-  font-size: 0.6rem;
-  font-weight: 900;
-  letter-spacing: 0.08em;
-  color: #ff7a7a;
-  border: 1px solid rgba(255, 122, 122, 0.4);
-  border-radius: 4px;
-  padding: 0 5px;
-  vertical-align: middle;
-}
-/* Multi-movie collection torrent: weak swarms, slow starts — down-ranked */
-.source-pack {
-  margin-left: 8px;
-  font-size: 0.6rem;
-  font-weight: 900;
-  letter-spacing: 0.08em;
-  color: #fbbf24;
-  border: 1px solid rgba(251, 191, 36, 0.4);
-  border-radius: 4px;
-  padding: 0 5px;
-  vertical-align: middle;
-}
-/* Plain-language guidance: the best pick's one-liner is always on; the
-   "vs ★ BEST" line of every other row appears when the row is focused
-   (D-pad) or hovered, so 40 rows don't turn into 40 paragraphs. */
-.source-guidance {
-  margin-top: 5px;
-  font-size: 0.74rem;
-  color: #f5c542;
-  opacity: 0.95;
-}
-.source-why {
-  display: none;
-  margin-top: 5px;
-  font-size: 0.72rem;
-  color: var(--text-faint);
-}
-.source-row:hover .source-why,
-.source-row:focus .source-why,
-.source-row-wrap:focus-within .source-why {
-  display: block;
-}
-.source-best {
-  margin-left: 8px;
-  font-size: 0.66rem;
-  font-weight: 900;
-  letter-spacing: 0.08em;
-  color: #0b0c14;
-  background: #f5c542;
-  border-radius: 4px;
-  padding: 1px 6px;
-  vertical-align: middle;
-}
-.source-last {
-  margin-left: 8px;
-  font-size: 0.66rem;
-  font-weight: 900;
-  letter-spacing: 0.08em;
-  color: #0b0c14;
-  background: #60a5fa;
-  border-radius: 4px;
-  padding: 1px 6px;
-  vertical-align: middle;
-}
 /* "You already have this." Filled green, same weight as ★ BEST, because it
    outranks every torrent below it. */
 .source-owned {
@@ -2573,33 +2160,6 @@ html:root .screen .search-grid .card-tag.kind svg {
   padding: 1px 6px;
   vertical-align: middle;
   white-space: nowrap;
-}
-/* Download in flight (or waiting on the admin) — informative, not a trophy */
-.source-getting {
-  margin-left: 8px;
-  font-size: 0.66rem;
-  font-weight: 900;
-  letter-spacing: 0.08em;
-  color: #60a5fa;
-  border: 1px solid rgba(96, 165, 250, 0.45);
-  border-radius: 4px;
-  padding: 0 5px;
-  vertical-align: middle;
-  white-space: nowrap;
-}
-/* The owned row itself, and any source row already saved to the library */
-.source-row.owned {
-  border-color: rgba(74, 222, 128, 0.45);
-  background: linear-gradient(90deg, rgba(74, 222, 128, 0.12), var(--surface) 60%);
-}
-.source-quality.owned-chip {
-  color: #4ade80;
-  border-color: rgba(74, 222, 128, 0.4);
-  background: rgba(74, 222, 128, 0.12);
-}
-.owned-note {
-  color: #4ade80;
-  font-weight: 600;
 }
 /* Downloaded episode in the Discover episode list */
 .episode.owned {
@@ -2621,9 +2181,6 @@ html:root .screen .search-grid .card-tag.kind svg {
   padding: 1px 6px;
   vertical-align: middle;
 }
-.source-langs {
-  letter-spacing: 0.04em;
-}
 
 /* Load-more button under browse grids */
 .load-more-host {
@@ -2644,19 +2201,6 @@ html:root .screen .search-grid .card-tag.kind svg {
   .load-more.busy:hover {
     transform: none;
   }
-}
-.source-hint {
-  color: var(--text-faint);
-  font-size: 0.82rem;
-  line-height: 1.45;
-  margin-bottom: 12px;
-  max-width: 760px;
-}
-/* Already-downloaded note above the stream sources */
-.source-hint.owned {
-  color: #4ade80;
-  font-weight: 600;
-  font-size: 0.9rem;
 }
 /* Download call-to-action: has to catch the eye between the hints and rows */
 .dl-callout {
@@ -2700,22 +2244,6 @@ html:root .screen .search-grid .card-tag.kind svg {
   line-height: 1.55;
   margin: 0;
 }
-.source-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  margin-top: 5px;
-}
-.source-tag {
-  font-size: 0.68rem;
-  font-weight: 800;
-  letter-spacing: 0.03em;
-  color: var(--text-dim);
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  padding: 2px 6px;
-}
 
 /* Cast line + sources section on the full detail page */
 .detail-cast {
@@ -2726,30 +2254,6 @@ html:root .screen .search-grid .card-tag.kind svg {
 .detail-cast .cast-label {
   color: var(--text-faint);
   font-weight: 700;
-}
-.source-play {
-  width: 30px;
-  height: 30px;
-  flex-shrink: 0;
-  border-radius: 50%;
-  background: var(--surface-hover);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--text-dim);
-}
-.source-play svg {
-  width: 15px;
-  height: 15px;
-}
-.source-row:focus .source-play {
-  background: #fff;
-  color: #0b0c14;
-}
-/* the play chip lights up in Aurora colors when the card is under the cursor */
-.source-row-wrap:hover .source-play {
-  background: linear-gradient(135deg, #6c58ff, #4ea3ff);
-  color: #fff;
 }
 
 .sources-loading,
@@ -3279,22 +2783,6 @@ body:has(.player) #nav {
   border-radius: 3px;
   box-shadow: 0 0 12px rgba(255, 255, 255, 0.35);
 }
-.scrubber-time {
-  display: flex;
-  justify-content: space-between;
-  font-size: 0.85rem;
-  font-weight: 700;
-  color: var(--text-dim);
-  font-variant-numeric: tabular-nums;
-  margin-top: 6px;
-}
-/* Buffered % sits centred between the two timestamps; fades in only while
-   the video is still filling. */
-.scrubber-time .buffer-pct {
-  color: var(--text-faint);
-  font-weight: 600;
-  letter-spacing: 0.01em;
-}
 
 .player-controls {
   display: flex;
@@ -3761,151 +3249,10 @@ body:has(.player) #nav {
 }
 
 /* ---------- Games ---------- */
-.game-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 16px;
-  padding: 14px var(--page-x) 30px;
-}
-.game-card {
-  position: relative;
-  border-radius: var(--radius);
-  padding: 22px 18px;
-  background: linear-gradient(
-    150deg,
-    var(--surface),
-    rgba(255, 255, 255, 0.02)
-  );
-  border: 1px solid var(--line);
-  text-align: left;
-  transition:
-    transform var(--t-med) var(--ease),
-    box-shadow var(--t-med),
-    background var(--t-fast);
-}
-.game-card:hover,
-.game-card:focus {
-  transform: scale(1.045);
-  box-shadow: var(--focus-ring);
-  background: var(--surface-hover);
-}
-.game-card .g-icon {
-  font-size: 2rem;
-  margin-bottom: 10px;
-}
-.game-card .g-name {
-  font-weight: 800;
-  margin-bottom: 2px;
-}
-.game-card .g-desc {
-  font-size: 0.82rem;
-  color: var(--text-dim);
-}
-.game-card .g-score {
-  margin-top: 10px;
-  font-size: 0.75rem;
-  font-weight: 700;
-  color: var(--accent);
-}
-
-.game-stage {
-  position: fixed;
-  inset: 0;
-  background: #05060c;
-  z-index: 200;
-  display: flex;
-  flex-direction: column;
-}
-.game-head {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-  padding: 16px var(--page-x);
-  background: var(--glass);
-  box-shadow: 0 1px 0 var(--line);
-}
-.game-head .title {
-  font-weight: 800;
-  font-size: 1.1rem;
-}
-.game-head .score {
-  color: var(--accent);
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-}
-.game-body {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  position: relative;
-}
 #game-canvas {
   max-width: 100%;
   max-height: 100%;
   border-radius: var(--radius);
-}
-.game-overlay {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 18px;
-  background: rgba(5, 6, 12, 0.82);
-  text-align: center;
-  padding: 24px;
-}
-.game-overlay h2 {
-  font-size: 2rem;
-  font-weight: 900;
-}
-.game-overlay p {
-  color: var(--text-dim);
-  max-width: 420px;
-}
-
-.name-input-modal {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(5, 6, 12, 0.85);
-  z-index: 10;
-}
-
-.leaderboard-entry {
-  display: flex;
-  gap: 12px;
-  padding: 8px 14px;
-  border-radius: var(--radius-s);
-  font-weight: 600;
-  font-size: 0.95rem;
-}
-.leaderboard-entry:nth-child(odd) {
-  background: var(--surface);
-}
-.leaderboard-rank {
-  color: var(--accent);
-  font-weight: 800;
-  width: 34px;
-}
-.leaderboard-name {
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.leaderboard-score {
-  font-variant-numeric: tabular-nums;
-  font-weight: 800;
-}
-.leaderboard-empty {
-  color: var(--text-faint);
-  padding: 10px 14px;
-  text-align: center;
 }
 
 /* ---------- Pick For Me (AI recommender) ---------- */
@@ -4126,27 +3473,7 @@ body:has(.player) #nav {
    a flicker. Re-triggered from JS by restarting the animation. */
 @keyframes pfm-fade-up { from { opacity: 0; transform: translateY(7px); } }
 .pfm-wait-msg.in { animation: pfm-fade-up 420ms var(--ease); }
-.pfm-wait-bar {
-  width: min(430px, 60vw);
-  height: 4px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.1);
-  overflow: hidden;
-}
-.pfm-wait-bar::after {
-  content: "";
-  display: block;
-  height: 100%;
-  width: 38%;
-  border-radius: 999px;
-  background: linear-gradient(90deg, transparent, var(--accent), transparent);
-  animation: pfm-sweep 1.5s var(--ease) infinite;
-}
-@keyframes pfm-sweep { from { transform: translateX(-105%); } to { transform: translateX(370%); } }
 .pfm-wait-hint { color: var(--text-faint); font-size: 0.87rem; }
-/* Poster-shaped placeholders in the real grid, so results land into a layout
-   that already has their shape instead of shoving the page around. */
-.pfm-skel { aspect-ratio: 2 / 3; border-radius: var(--radius); }
 
 /* ---- results ---- */
 /* These sit in the site's own .grid. A bespoke copy of it was the whole reason
@@ -5213,24 +4540,6 @@ html:not([data-fx="lite"]) .trailer-frame iframe {
   transform: translateY(6px);
   transition: opacity 0.3s ease, transform 0.3s ease;
 }
-.resume-card-frame {
-  height: 64px;
-  aspect-ratio: 16 / 9;
-  object-fit: cover;
-  border-radius: 8px;
-  display: block;
-}
-.resume-card-k {
-  font-size: 0.7rem;
-  color: var(--text-faint);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-.resume-card-t {
-  font-size: 1.05rem;
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-}
 @keyframes resume-in {
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: none; }
@@ -5240,9 +4549,6 @@ html:not([data-fx="lite"]) .trailer-frame iframe {
     left: 12px;
     right: 12px;
     bottom: 96px;
-  }
-  .resume-card-frame {
-    height: 48px;
   }
 }
 
@@ -5263,7 +4569,6 @@ html:not([data-fx="lite"]) .trailer-frame iframe {
 .party-pill:focus {
   box-shadow: var(--focus-ring);
 }
-.player-btn.active,
 .player .btn.active {
   color: #93c5fd;
 }
@@ -5468,11 +4773,6 @@ html:not([data-fx="lite"]) .trailer-frame iframe {
   border: 1px solid rgba(255, 255, 255, 0.14);
   background: rgba(255, 255, 255, 0.05);
   color: inherit;
-}
-.party-join-actions {
-  display: flex;
-  gap: 8px;
-  justify-content: flex-end;
 }
 /* Wrapped season (until 2027-01-01, public/js/wrappedPromo.js): the shortcut
    above the shelves. The aurora drifts by transform only (no blur, no
@@ -5717,23 +5017,6 @@ html:not([data-fx="lite"]) .trailer-frame iframe {
 .pair-card a:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 
 /* ---- intro marking chip: the second press lives on the video, not in a menu ---- */
-.player .mark-chip {
-  position: absolute;
-  right: 40px;
-  bottom: 130px;
-  z-index: 5;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 8px 8px 14px;
-  border-radius: 999px;
-  background: rgba(12, 13, 20, 0.88);
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  font-weight: 700;
-  font-size: 0.9rem;
-  animation: screen-in 0.3s ease both;
-}
-.player .mark-chip-k { white-space: nowrap; }
 
 /* ---- double-tap ripple (phone): a soft disc where the finger landed ---- */
 .player .tap-ripple {
@@ -5828,7 +5111,8 @@ html[data-kids] #nav-profile .avatar { box-shadow: 0 0 0 2px #86efac; }
 html[data-look="glass"] .kids-field { background: rgba(255, 255, 255, 0.05); border-color: rgba(255, 255, 255, 0.1); }
 .kids-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-weight: 700; }
 .kids-ages { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-.kids-ages.hidden, .kids-controls.hidden, .kids-row.hidden { display: none; }
+.kids-ages.hidden,
+.kids-row.hidden { display: none; }
 .kids-field .field-hint { margin-top: 10px; }
 .kids-pin-input { letter-spacing: 0.35em; font-variant-numeric: tabular-nums; }
 /* Edit profile's Delete: the red button at the far left of the dialog's foot,
@@ -5866,7 +5150,6 @@ html[data-look="glass"] .kids-field { background: rgba(255, 255, 255, 0.05); bor
 }
 .saved-section .row-title .count:empty { display: none; }
 .saved-section .saved-head { flex-wrap: wrap; row-gap: 2px; }
-@media (max-width: 600px) { .saved-section .saved-total { flex-basis: 100%; } }
 .lf-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .lf-tools .btn svg { width: 18px; height: 18px; }
 .lf-busy { color: var(--text-dim); font-size: 0.85rem; font-weight: 600; }
@@ -6073,7 +5356,6 @@ html[data-look="glass"] .saved-section .dl-row { border-radius: var(--g-radius);
   display: inline-grid; place-items: center; min-width: 24px; height: 22px; padding: 0 7px;
   border-radius: 999px; font-size: 0.74rem; font-weight: 800; color: var(--text-dim); background: rgba(255, 255, 255, 0.1);
 }
-.saved-total { color: var(--text-faint); font-size: 0.85rem; font-weight: 600; }
 .device-jobs { margin: 6px 0 22px; }
 .device-job .dl-why {
   margin-top: 4px;
@@ -6170,14 +5452,6 @@ html[data-look="glass"] .saved-section .dl-row { border-radius: var(--g-radius);
 
 /* a sources card's action column */
 .src-act .rail-dev { --dm: 19px; }
-/* the season bar */
-.season-pill.season-dev {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-}
-.season-dev .pill-dev { --dm: 17px; }
-.season-dev.busy { color: var(--text); }
 
 /* the size sheet, dressed */
 .offline-sheet .modal-icon .sheet-dev { --dm: 22px; color: var(--text-dim); vertical-align: -3px; }
@@ -6623,9 +5897,6 @@ html:root body:has(.player[data-here]) #offline-banner { display: none; }
 }
 @media (max-width: 720px) {
   html.net-off:root[data-look="glass"] body:not(:has(.player)) #toasts { bottom: calc(122px + env(safe-area-inset-bottom, 0px)); }
-}
-@media (max-width: 600px) {
-  html.net-off:root:not([data-look="glass"]) body:not(:has(.player)) #toasts { bottom: calc(98px + env(safe-area-inset-bottom, 0px)); }
 }
 
 /* what is not on this device rests while there is no connection */

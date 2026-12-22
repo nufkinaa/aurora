@@ -12,13 +12,14 @@ import { el, icons, debounce, restoreScrollY, emptyState } from "../ui.js";
 import { api } from "../api.js";
 import { track } from "../usage.js";
 import { tmStart, tmLap } from "../telemetry.js"; // [analytics]
-import { state, loadLibrary } from "../state.js";
+import { state, loadLibrary, audienceKey } from "../state.js";
 import { navigate, untilLeave } from "../router.js";
 import { onMessage } from "../ws.js";
 import { card } from "../components.js";
 import { attachSuggest, suggestHref } from "../suggest.js";
 import { attachVoice } from "../voice.js";
 import { runSearch, SEARCH_TEXT, noResultsText, shortText } from "../searchflow.js";
+import { ls } from "../store.js";
 
 // Session-lived: coming BACK to Search restores the query, its results and
 // the scroll offset — it used to start blank every time.
@@ -26,8 +27,6 @@ let searchMemory = null;
 // The next profile does not come back to the last one's search (2026-10-08).
 // The memory is stamped with whose it is: the Search page that was open under
 // the profile wall writes it again when the router leaves it — after the switch.
-const whose = () =>
-  state.profile ? `${state.profile.id}${state.profile.kids ? `~k${state.profile.kids.maxAge}` : ""}` : "";
 window.addEventListener("aurora-profile", (e) => {
   if (e.detail && e.detail.relist) searchMemory = null;
 });
@@ -43,17 +42,12 @@ const RECENT_KEY = "aurora-recent-searches";
 const pid = () => (state.profile && state.profile.id) || "";
 const recentKey = () => (pid() ? `${RECENT_KEY}:${pid()}` : RECENT_KEY);
 const readLocal = () => {
-  try {
-    const own = localStorage.getItem(recentKey());
-    if (own != null) return JSON.parse(own) || [];
-    if (state.profile && state.profile.kids) return [];
-    return JSON.parse(localStorage.getItem(RECENT_KEY) || "[]");
-  } catch {
-    return [];
-  }
+  const own = ls.json(recentKey());
+  if (own) return own;
+  return state.profile && state.profile.kids ? [] : ls.json(RECENT_KEY, []);
 };
 const writeLocal = (list) => {
-  try { localStorage.setItem(recentKey(), JSON.stringify(list.slice(0, 12))); } catch {}
+  ls.setJson(recentKey(), list.slice(0, 12));
 };
 const recents = {
   get: () => readLocal(),
@@ -62,15 +56,13 @@ const recents = {
     if (!pid()) return readLocal();
     const local = readLocal();
     let { items } = await api.recentSearches(pid());
-    let moved = false;
-    try { moved = localStorage.getItem(`${recentKey()}:moved`) === "1"; } catch {}
-    if (!moved) {
+    if (ls.get(`${recentKey()}:moved`) !== "1") {
       if (!items.length && local.length) {
         for (const q of [...local].reverse()) {
           try { ({ items } = await api.addRecentSearch(pid(), q)); } catch {}
         }
       }
-      try { localStorage.setItem(`${recentKey()}:moved`, "1"); } catch {}
+      ls.set(`${recentKey()}:moved`, "1");
     }
     writeLocal(items);
     return items;
@@ -101,11 +93,11 @@ const touch = () => matchMedia("(hover: none)").matches;
 
 // #/search/<words> (an X-Ray cast card links there): open Search on them.
 export const presetSearch = (q) => {
-  if (q && q.trim()) searchMemory = { q: q.trim().slice(0, 80), scrollY: 0, owner: whose() };
+  if (q && q.trim()) searchMemory = { q: q.trim().slice(0, 80), scrollY: 0, owner: audienceKey() };
 };
 
 export const renderSearch = async (root) => {
-  const owner = whose(); // whoever this page was opened for
+  const owner = audienceKey(); // whoever this page was opened for
   const results = el("div", { class: "grid search-grid" });
   // the related tail: its own heading and grid, under the matches
   const relatedTitle = el("h2", { class: "row-title" });
@@ -432,7 +424,7 @@ export const renderSearch = async (root) => {
   }));
 
   let stopRestore = () => {};
-  if (searchMemory && searchMemory.owner !== whose()) searchMemory = null; // somebody else's
+  if (searchMemory && searchMemory.owner !== audienceKey()) searchMemory = null; // somebody else's
   if (searchMemory && searchMemory.q) {
     input.value = searchMemory.q;
     paintClear();

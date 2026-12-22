@@ -4,11 +4,12 @@
 // changelog stays under Settings → More settings → What's new); the cards from the
 // newest release carry a NEW ribbon, and the nav's dot goes out once you've
 // been here on this version.
-import { el, toast } from "../ui.js";
+import { el } from "../ui.js";
 import { api } from "../api.js";
 import { state } from "../state.js";
 import { navigate } from "../router.js";
 import { showReportSheet } from "../report.js";
+import { ls } from "../store.js";
 
 // `since`: the release a feature landed in — everything from NEW_FROM on
 // carries the ribbon (move it forward when a new batch arrives, so the ribbon
@@ -609,7 +610,7 @@ const cmpVersion = (a, b) => {
   return 0;
 };
 
-export const NEW_SEEN_KEY = "aurora-new-seen";
+const NEW_SEEN_KEY = "aurora-new-seen";
 
 export const renderWhatsNew = async (root) => {
   const screen = el("div", { class: "screen whatsnew" });
@@ -623,7 +624,7 @@ export const renderWhatsNew = async (root) => {
     const cut = title.lastIndexOf(" ");
     return [title.slice(0, cut + 1), el("span", { class: "wn-tail" }, title.slice(cut + 1), " ", el("span", { class: "wn-ribbon" }, "New"))];
   };
-  try { if (version) localStorage.setItem(NEW_SEEN_KEY, version); } catch {}
+  if (version) ls.set(NEW_SEEN_KEY, version);
   document.getElementById("nav-new")?.classList.remove("has-new");
 
   const act = (f) => {
@@ -666,8 +667,6 @@ export const paintNewDot = async () => {
   if (!nav) return;
   try {
     const { version } = await api.version();
-    let seen = null;
-    try { seen = localStorage.getItem(NEW_SEEN_KEY); } catch {}
-    nav.classList.toggle("has-new", !!version && seen !== version);
+    nav.classList.toggle("has-new", !!version && ls.get(NEW_SEEN_KEY) !== version);
   } catch {}
 };

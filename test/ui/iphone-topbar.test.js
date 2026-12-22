@@ -85,59 +85,52 @@ const near = (a, b, what) => assert.ok(Math.abs(a - b) <= 1, `${what}: ${a} (exp
 // inset, no gap) — it runs first
 const REF = "14 (notch), Safari tab";
 const ordered = [CASES.find((c) => c[0] === REF), ...CASES.filter((c) => c[0] !== REF)];
-const headings = {};
-const profiles = {};
+let refHeading = null;
+let me = null;
 
-for (const look of ["glass", "legacy"]) {
-  for (const [name, width, height, inset, userAgent, wantGap] of ordered) {
-    const device = { screen: { width, height }, deviceScaleFactor: 3, userAgent };
-    ui.test(`${look}, ${name}: the top controls ${wantGap ? "sit lower" : "keep their place"}, the page under them moves with them`, { viewport: { width, height }, device }, async ({ page, context, api, signIn, freshProfile, goto }) => {
-      if (!profiles[look]) {
-        const me = await freshProfile();
-        if (look === "legacy") await api.ok("PUT", `/api/profiles/${me.id}`, { look: "legacy" }, await api.as(me));
-        profiles[look] = me;
-      }
-      const cdp = await context.newCDPSession(page);
-      await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: inset, topMax: inset, bottom: inset ? 34 : 0, bottomMax: inset ? 34 : 0 } });
-      await signIn(profiles[look]);
-      await goto("#/list");
-      await page.waitForTimeout(300);
-      const m = await measure(page);
-      if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `${look}-${name.replace(/[^a-z0-9]+/gi, "-").replace(/-$/, "").toLowerCase()}.png`), clip: { x: 0, y: 0, width, height: 200 } }).catch(() => {});
+for (const [name, width, height, inset, userAgent, wantGap] of ordered) {
+  const device = { screen: { width, height }, deviceScaleFactor: 3, userAgent };
+  ui.test(`${name}: the top controls ${wantGap ? "sit lower" : "keep their place"}, the page under them moves with them`, { viewport: { width, height }, device }, async ({ page, context, api, signIn, freshProfile, goto }) => {
+    me = me || (await freshProfile());
+    const cdp = await context.newCDPSession(page);
+    await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: inset, topMax: inset, bottom: inset ? 34 : 0, bottomMax: inset ? 34 : 0 } });
+    await signIn(me);
+    await goto("#/list");
+    // (measured once the page's entrance is over: the heading is still)
+    let m = await measure(page);
+    for (let still = 0, tries = 0; still < 3 && tries < 40; tries++) {
+      await page.waitForTimeout(100);
+      const n = await measure(page);
+      still = n.heading !== null && n.heading === m.heading ? still + 1 : 0;
+      m = n;
+    }
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `${name.replace(/[^a-z0-9]+/gi, "-").replace(/-$/, "").toLowerCase()}.png`), clip: { x: 0, y: 0, width, height: 200 } }).catch(() => {});
 
-      near(m.sat, inset, "the emulated top inset");
-      near(m.gap, wantGap, "the island gap");
-      assert.equal(m.island, userAgent === IPHONE && wantGap > 0, "html.ios-island");
-      assert.ok(m.sw <= m.vw + 1, `the page scrolls sideways (${m.sw} > ${m.vw})`);
-      // nothing of the top controls under the status bar (or beside the island)
-      for (const k of ["logo", "gear", "profile"]) {
-        assert.ok(m[k], `${k} is not on screen`);
-        assert.ok(m[k].top >= inset + wantGap, `${k} starts at ${m[k].top}, under the status bar (${inset}) + gap (${wantGap})`);
-      }
-      if (look === "glass") {
-        // the pills: max(10, inset) down, plus the gap
-        near(m.navPadTop, Math.max(10, inset) + wantGap, "the nav's top padding");
-        near(m.logo.top, Math.max(10, inset) + 2 + wantGap, "the logo's top (level with the gear)");
-        near(m.gear.top, Math.max(10, inset) + 2 + wantGap, "the gear's top");
-        near(m.profile.top, Math.max(10, inset) + 3 + wantGap, "the avatar's top");
-        // an iOS rasterisation guard: the glass phone nav is not a scroll box
-        assert.equal(m.navOverflow, "visible", "the glass phone nav is a scroll box again");
-      } else {
-        // the classic bar starts at the top and pads itself under the status bar
-        near(m.navTop, 0, "the bar's top");
-        near(m.navPadTop, inset + wantGap, "the bar's top padding");
-      }
-      // the other guard: the logo mark is drawn without a filter, its glow is a layer under it
-      assert.equal(m.markFilter, "none", `the logo mark itself is filtered (${m.markFilter})`);
-      assert.match(m.glowFilter, /drop-shadow/, "the logo's glow is gone");
-      // the page heading moves with the controls: classic, the bar pads itself
-      // under the status bar; glass, the pills come down by (inset - 10) from
-      // the Home Screen, and the heading with them (iphone-content-clear.test.js)
-      assert.ok(m.heading !== null, "no page heading");
-      if (name === REF) headings[look] = m.heading;
-      else if (headings[look] != null) near(m.heading, headings[look] + wantGap + (look === "legacy" ? inset : Math.max(0, inset - 10)), "the page heading's top");
-    });
-  }
+    near(m.sat, inset, "the emulated top inset");
+    near(m.gap, wantGap, "the island gap");
+    assert.equal(m.island, userAgent === IPHONE && wantGap > 0, "html.ios-island");
+    assert.ok(m.sw <= m.vw + 1, `the page scrolls sideways (${m.sw} > ${m.vw})`);
+    // nothing of the top controls under the status bar (or beside the island)
+    for (const k of ["logo", "gear", "profile"]) {
+      assert.ok(m[k], `${k} is not on screen`);
+      assert.ok(m[k].top >= inset + wantGap, `${k} starts at ${m[k].top}, under the status bar (${inset}) + gap (${wantGap})`);
+    }
+    // the pills: max(10, inset) down, plus the gap
+    near(m.navPadTop, Math.max(10, inset) + wantGap, "the nav's top padding");
+    near(m.logo.top, Math.max(10, inset) + 2 + wantGap, "the logo's top (level with the gear)");
+    near(m.gear.top, Math.max(10, inset) + 2 + wantGap, "the gear's top");
+    near(m.profile.top, Math.max(10, inset) + 3 + wantGap, "the avatar's top");
+    // an iOS rasterisation guard: the glass phone nav is not a scroll box
+    assert.equal(m.navOverflow, "visible", "the glass phone nav is a scroll box again");
+    // the other guard: the logo mark is drawn without a filter, its glow is a layer under it
+    assert.equal(m.markFilter, "none", `the logo mark itself is filtered (${m.markFilter})`);
+    assert.match(m.glowFilter, /drop-shadow/, "the logo's glow is gone");
+    // from the Home Screen the pills come down by (inset - 10), and the page
+    // heading with them (iphone-content-clear.test.js)
+    assert.ok(m.heading !== null, "no page heading");
+    if (name === REF) refHeading = m.heading;
+    else if (refHeading != null) near(m.heading, refHeading + wantGap + Math.max(0, inset - 10), "the page heading's top");
+  });
 }
 
 ui.run({ concurrency: 1 });

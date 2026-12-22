@@ -40,29 +40,11 @@
   .nav-spacer {
     width: 4px;
   }
-  .nav-aurora {
-    display: none; /* no empty stretch to light up on the swipe-strip */
-  }
   #nav-profile-name {
     display: none; /* avatar alone identifies the profile */
   }
   .nav-profile {
     padding: 5px 6px;
-  }
-
-  /* Swipe affordance: fade the edge where items are clipped off-screen
-     (classes maintained by main.js from the strip's scroll position) */
-  .nav.clip-right {
-    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent);
-    mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent);
-  }
-  .nav.clip-left {
-    -webkit-mask-image: linear-gradient(to right, transparent, #000 48px);
-    mask-image: linear-gradient(to right, transparent, #000 48px);
-  }
-  .nav.clip-left.clip-right {
-    -webkit-mask-image: linear-gradient(to right, transparent, #000 48px, #000 calc(100% - 48px), transparent);
-    mask-image: linear-gradient(to right, transparent, #000 48px, #000 calc(100% - 48px), transparent);
   }
 }
 
@@ -190,41 +172,6 @@
   /* the KIDS badge hangs 9px under the avatar: room before the name */
   .profile-tile { gap: 14px; }
   .profiles-gate.compact .profile-tile { gap: 12px; }
-
-  /* Source rows: keep the download button reachable but slimmer */
-  /* Narrow screens still need room for the progress ring + percentage. */
-  .source-dl {
-    width: 62px;
-  }
-  .source-dl.has-ring .dl-ring {
-    width: 38px;
-    height: 38px;
-  }
-  /* Give the release name the room it needs: on a phone the padding, the gap
-     and a play chevron were eating two thirds of the row, leaving "How I M…". */
-  .source-row {
-    gap: 10px;
-    padding: 10px;
-  }
-  .source-row .source-play {
-    display: none; /* the whole row is the play button here */
-  }
-  /* The YOURS chip and the green edge already say it — the badge only left
-     "Arri…" of the title on a 375px row. */
-  .source-row.owned .source-owned {
-    display: none;
-  }
-  /* the Stream pill is an icon on a phone — the row is tight already */
-  .source-stream {
-    padding: 0;
-    width: 36px;
-    height: 36px;
-    justify-content: center;
-    margin: 0 6px 0 0;
-  }
-  .source-stream-t {
-    display: none;
-  }
   /* Search suggestions: the IN LIBRARY word-badge took 90px of a 343px row
      and truncated every title; a green tick says the same thing in 22px. */
   .suggest-item .disc-tag.have {
@@ -240,14 +187,6 @@
     content: "✓";
     font-size: 12px;
     font-weight: 900;
-  }
-  .source-quality {
-    min-width: 42px;
-    padding: 2px 4px;
-    font-size: 0.62rem;
-  }
-  .source-meta {
-    gap: 8px;
   }
 
   /* Episode rows: same squeeze, same cure — but this row carries far more than a
@@ -507,9 +446,6 @@
   .card:not(.wide):not(.has-label):hover .card-shade {
     opacity: 0;
   }
-  .source-row-wrap:hover {
-    transform: none;
-  }
   /* Hover-revealed affordances must be always-visible on touch — and big
      enough for a finger (30px next to the card's own tap area mis-tapped). */
   .card-remove {
@@ -523,7 +459,6 @@
   .chip,
   .cat-pill,
   .season-pill,
-  .source-filter,
   .picker-btn {
     min-height: 40px;
   }
@@ -570,57 +505,6 @@
    next (wrapping again rather than running off when a phone has more of
    them), and the menu spanning the screen with a margin, above the dock's
    real height (--dock-h, set by player.js). Glass has its own rules. */
-@media (max-width: 720px) {
-  html:not([data-look="glass"]) .player-controls {
-    flex-wrap: wrap;
-    justify-content: center;
-    row-gap: 4px;
-  }
-  html:not([data-look="glass"]) .player-controls .pc-transport {
-    flex: 1 0 100%;
-    justify-content: center;
-  }
-  html:not([data-look="glass"]) .player-controls .player-spacer {
-    display: none;
-  }
-  html:not([data-look="glass"]) .player-controls .pc-tools {
-    flex: 1 0 100%;
-    flex-wrap: wrap;
-    justify-content: center;
-  }
-  html:not([data-look="glass"]) .player .menu {
-    left: 10px;
-    right: 10px;
-    bottom: calc(var(--dock-h, 160px) + 12px);
-    min-width: 0;
-    max-height: min(46vh, calc(100vh - var(--dock-h, 160px) - 130px));
-  }
-  html:not([data-look="glass"]) .player .sub-sync {
-    flex-wrap: wrap;
-    justify-content: center;
-  }
-  /* the tools stay one row (Fullscreen sat alone on a third row at 320px):
-     the buttons give a little width instead, never under 32px */
-  html:not([data-look="glass"]) .player-controls .pc-tools { flex-wrap: nowrap; }
-  html:not([data-look="glass"]) .player-controls .pc-tools > .pbtn { flex: 0 1 42px; min-width: 32px; }
-  /* Up next and Skip intro ride above the dock's real height, as the menu
-     does: Up next (320px wide, 36px from the right) ran off the left edge
-     of a 320px phone over the scrubber, Skip intro sat on the time labels */
-  html:not([data-look="glass"]) .upnext {
-    left: 10px;
-    right: 10px;
-    width: auto;
-    bottom: calc(var(--dock-h, 160px) + 12px);
-  }
-  html:not([data-look="glass"]) .player .skip-intro,
-  html:not([data-look="glass"]) .player .mark-chip {
-    right: 16px;
-    bottom: calc(var(--dock-h, 160px) + 12px);
-  }
-  html:not([data-look="glass"]) .player.controls-hidden .skip-intro {
-    bottom: max(28px, env(safe-area-inset-bottom));
-  }
-}
 
 /* ---------- The nav on a phone, classic look (2026-10-20) ----------
    The swipe strip needed ~500 px for the logo, Search, Home, Movies, Shows,
@@ -630,72 +514,6 @@
    Search). As in the glass look, the sections move to a tab bar at the
    bottom, in thumb reach, and the top keeps the logo, Settings and the
    profile. Flat, like the rest of the classic look. Glass has its own. */
-@media (max-width: 600px) {
-  /* From the Home Screen the page runs under the status bar: the bar starts
-     under it (and a little lower on an island iPhone — tokens.css), and
-     --nav-h, which the headings and the rest are placed from, grows with it.
-     env() is 0 in a Safari tab and on everything that is not an iPhone. */
-  html:not([data-look="glass"]) {
-    --nav-h: calc(56px + env(safe-area-inset-top, 0px) + var(--top-gap, 0px));
-  }
-  html:not([data-look="glass"]) .nav {
-    padding-top: calc(env(safe-area-inset-top, 0px) + var(--top-gap, 0px));
-    -webkit-mask-image: none;
-    mask-image: none;
-  }
-  /* Settings and the profile at the right, where the glass look has them */
-  html:not([data-look="glass"]) .nav-gear {
-    margin-left: auto;
-  }
-  html:not([data-look="glass"]) .nav-items {
-    display: flex;
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 100;
-    justify-content: space-around;
-    gap: 0;
-    padding: 4px 4px env(safe-area-inset-bottom, 0px);
-    background: rgba(12, 13, 22, 0.97);
-    border-top: 1px solid var(--line);
-  }
-  html:not([data-look="glass"]) .nav-items .nav-item {
-    flex: 1;
-    min-width: 0;
-    text-align: center;
-    padding: 15px 4px; /* 6px taller (2026-11-10, as the glass bar) */
-    font-size: 0.78rem;
-    font-weight: 700;
-    white-space: nowrap;
-  }
-  html:not([data-look="glass"]) .nav-items .nav-item.hidden {
-    display: none;
-  }
-  /* Search last in the bar, as in the glass look */
-  html:not([data-look="glass"]) .nav-items > .nav-item[data-route="#/search"] {
-    order: 9;
-  }
-  html:not([data-look="glass"]) #app {
-    padding-bottom: 70px; /* room under the last row for the tab bar */
-  }
-  html:not([data-look="glass"]) #toasts {
-    bottom: calc(70px + env(safe-area-inset-bottom, 0px));
-  }
-  html:not([data-look="glass"]) #offline-banner {
-    bottom: calc(58px + env(safe-area-inset-bottom, 0px));
-  }
-  /* the player owns the screen */
-  html:not([data-look="glass"]) body:has(.player) .nav-items {
-    display: none;
-  }
-  html:not([data-look="glass"]) body:has(.player) #toasts {
-    bottom: calc(var(--player-dock-h, 160px) + 12px); /* above the two-row dock (it includes the home indicator) */
-  }
-  html:not([data-look="glass"]) body:has(.player) #offline-banner {
-    bottom: 0;
-  }
-}
 
 /* ---------- The phone tab bar's More, and its side menu (2026-11-06/09) ----------
    elia: "do we have a way to reach all screens on smaller phone screens?",
@@ -870,42 +688,4 @@
 .nav-more-profile .nav-more-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) {
   .nav-more-wrap, .nav-more-wrap.leaving, .nav-more-sheet, .nav-more-wrap.leaving .nav-more-sheet { animation: none; }
-}
-/* the classic bar: AI, New and Saved make way for More (the menu has them) */
-@media (max-width: 600px) {
-  html:not([data-look="glass"]) .nav-items > #nav-pick,
-  html:not([data-look="glass"]) .nav-items > #nav-new,
-  html:not([data-look="glass"]) .nav-items > #nav-saved {
-    display: none;
-  }
-  html:not([data-look="glass"]) .nav-items > .nav-more {
-    display: block;
-    order: 8; /* the last word, right before Search */
-  }
-  html:not([data-look="glass"]) .nav-more:focus:not(:focus-visible) {
-    color: var(--text-dim);
-    background: none;
-    box-shadow: none;
-  }
-  html:not([data-look="glass"]) .nav-more.open,
-  html:not([data-look="glass"]) .nav-more.open:focus:not(:focus-visible) {
-    color: var(--text);
-    background: var(--surface);
-  }
-  html:not([data-look="glass"]) .nav-more.has-new .nav-new-dot {
-    display: block;
-    position: absolute;
-    top: 8px;
-    left: calc(50% + 15px); /* at the word's shoulder */
-    width: 6px;
-    height: 6px;
-    border-radius: 999px;
-    background: var(--accent);
-  }
-  /* the words fit, measured (js/navmore.js fitBar, NAV.md section 1):
-     narrower sides, then smaller words, then More as the menu's three lines */
-  html:not([data-look="glass"]) .nav-items.fit-pad .nav-item { padding-left: 2px; padding-right: 2px; }
-  html:not([data-look="glass"]) .nav-items.fit-small .nav-item { font-size: 10.5px; }
-  html:not([data-look="glass"]) .nav-items.fit-dots .nav-more-word { display: none; }
-  html:not([data-look="glass"]) .nav-items.fit-dots .nav-more-dots { display: inline-block; }
 }

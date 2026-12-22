@@ -24,13 +24,15 @@
 // (its validator moved) starts again from zero.
 import { api } from "./api.js";
 import { sameAudio } from "./lang.js";
+import { ls, playerPrefs } from "./store.js";
 
 const DB = "aurora-offline";
 const MEDIA = "aurora-media";
 // (the browser tests save their short films in many small parts:
 // localStorage "aurora-offline-part-bytes", 64 KB at the least)
-export const PART_BYTES = (() => {
-  try { const n = Number(localStorage.getItem("aurora-offline-part-bytes")); if (n >= 65536) return n; } catch {}
+const PART_BYTES = (() => {
+  const n = Number(ls.get("aurora-offline-part-bytes"));
+  if (n >= 65536) return n;
   return 16 * 1024 * 1024;
 })();
 const PARTS_AT_ONCE = 3; // parts in flight for one save (a far server: several streams fill the line)
@@ -77,16 +79,14 @@ const getAll = (store) => tx(store, "readonly", (s) => s.getAll());
 const WHO_KEY = "aurora-offline-who";
 export const rememberWho = (profile) => {
   if (!profile || !profile.id) return;
-  try { localStorage.setItem(WHO_KEY, JSON.stringify({ id: profile.id, name: profile.name || "", kids: !!profile.kids })); } catch {}
+  ls.setJson(WHO_KEY, { id: profile.id, name: profile.name || "", kids: !!profile.kids });
 };
-export const lastWho = () => {
-  try { return JSON.parse(localStorage.getItem(WHO_KEY) || "null"); } catch { return null; }
-};
+const lastWho = () => ls.json(WHO_KEY);
 const visibleTo = (who) => (it) => !who || !who.kids || it.profileId === who.id;
 
 // (a copy whose parts are still landing is `pending`: not a saved title yet)
 export const listSaved = async () => (available() ? (await getAll("items")).filter((it) => !it.pending).sort((a, b) => b.savedAt - a.savedAt) : []);
-// What THIS person may see and play (`who`: { id, kids } — the profile, or lastWho()).
+// What THIS person may see and play (`who`: { id, kids } — state.js viewer()).
 export const listSavedFor = async (who) => (await listSaved()).filter(visibleTo(who));
 export const getSaved = async (id) => (available() ? tx("items", "readonly", (s) => s.get(id)) : null);
 export const isSaved = async (id) => { const it = await getSaved(id); return !!(it && !it.pending); };
@@ -140,12 +140,8 @@ export const canHevc = () => {
 // The quality to save at: "ask" (the default — a sheet with sizes), or one
 // of original / 1080 / 720 / 480 remembered from Preferences or the sheet.
 const QUALITY_KEY = "aurora-offline-quality";
-export const preferredQuality = () => {
-  try { return localStorage.getItem(QUALITY_KEY) || "ask"; } catch { return "ask"; }
-};
-export const setPreferredQuality = (q) => {
-  try { localStorage.setItem(QUALITY_KEY, q); } catch {}
-};
+export const preferredQuality = () => ls.get(QUALITY_KEY) || "ask";
+export const setPreferredQuality = (q) => ls.set(QUALITY_KEY, q);
 
 // The page must be CONTROLLED by the worker for a saved copy to play (the
 // worker is what answers /offline/media/…). A first visit registers it but
@@ -183,6 +179,7 @@ export const persistState = async () => {
 };
 
 const fmtGb = (b) => (b >= 1024 ** 3 ? `${(b / 1024 ** 3).toFixed(1)} GB` : `${Math.max(1, Math.round(b / 1024 ** 2))} MB`);
+const bail = () => { const e = new Error("cancelled"); e.name = "AbortError"; throw e; };
 
 // ---------- saves in progress ----------
 // Every save to this device, wherever it was started (a title page's button,
@@ -203,9 +200,7 @@ const jobs = new Map(); // id -> { id, title, cover, item, quality, state, pct, 
 const jobCtl = new Map(); // id -> the AbortController of a save running in THIS tab
 const jobSubs = new Set();
 export const ACTIVE_JOB = new Set(["queued", "preparing", "saving", "retrying"]);
-const readJobs = () => {
-  try { return JSON.parse(localStorage.getItem(JOBS_KEY) || "[]").filter((j) => j && j.id && j.item); } catch { return []; }
-};
+const readJobs = () => { const kept = ls.json(JOBS_KEY); return Array.isArray(kept) ? kept.filter((j) => j && j.id && j.item) : []; };
 for (const j of readJobs()) {
   // nothing runs across a page load: what was under way stopped — and its
   // parts are still here, so it is paused, not lost ("interrupted" was the
@@ -221,7 +216,7 @@ const jobItem = (item) => ({
   subtitles: (item.subtitles || []).filter((t) => t && t.url).slice(0, 64).map((t) => ({ label: t.label, lang: t.lang, url: t.url })),
 });
 const emitJobs = (store = true) => {
-  if (store) { try { localStorage.setItem(JOBS_KEY, JSON.stringify([...jobs.values()])); } catch {} }
+  if (store) ls.setJson(JOBS_KEY, [...jobs.values()]);
   const list = listJobs();
   for (const fn of [...jobSubs]) { try { fn(list); } catch {} }
 };
@@ -423,7 +418,7 @@ const defaultSound = async (item, sounds) => {
     const { state } = await import("./state.js");
     liked = (state.profile && state.profile.prefs && state.profile.prefs.audioLang) || null;
   } catch {}
-  if (!liked) { try { liked = JSON.parse(localStorage.getItem("aurora-player") || "{}").audioLang || null; } catch {} } // (the player keeps it here too)
+  if (!liked) liked = playerPrefs.get("audioLang", null); // (the player keeps it here too)
   const fit = (t) => t && !t.commentary;
   if (liked) {
     const i = sounds.findIndex((t) => fit(t) && sameAudio(t.language, liked));
@@ -456,7 +451,6 @@ export const soundLabel = (t) => {
 const saveOne = async (item, onProgress, choose, signal) => {
   if (!available()) throw new Error("offline copies need a secure (https) address");
   const aborted = () => !!(signal && signal.aborted);
-  const bail = () => { const e = new Error("cancelled"); e.name = "AbortError"; throw e; };
   const nap = (ms) => new Promise((r) => {
     const done = () => { clearTimeout(t); if (signal) signal.removeEventListener("abort", done); r(); };
     const t = setTimeout(done, ms);
@@ -653,7 +647,7 @@ const partsHere = async (id) => {
 const OPFS_DIR = "aurora-offline";
 export const opfsUsed = () => {
   try {
-    const k = localStorage.getItem("aurora-offline-opfs");
+    const k = ls.get("aurora-offline-opfs");
     if (k === "0") return false;
     const has = typeof navigator !== "undefined" && navigator.storage && typeof navigator.storage.getDirectory === "function" &&
       typeof FileSystemFileHandle !== "undefined" && "createWritable" in FileSystemFileHandle.prototype && "move" in FileSystemFileHandle.prototype;
@@ -708,11 +702,11 @@ const opfsDelete = async (id, n) => {
 // (re-made, replaced) is a different file — its old parts are useless.
 const validatorOf = (res) => res.headers.get("ETag") || res.headers.get("Last-Modified") || "";
 const SAVES_KEY = "aurora-offline-saves"; // id -> { url, size, validator } of a save under way
-const savesMeta = () => { try { return JSON.parse(localStorage.getItem(SAVES_KEY) || "{}"); } catch { return {}; } };
+const savesMeta = () => ls.json(SAVES_KEY, {});
 const setSaveMeta = (id, m) => {
   const all = savesMeta();
   if (m) all[id] = m; else delete all[id];
-  try { localStorage.setItem(SAVES_KEY, JSON.stringify(all)); } catch {}
+  ls.setJson(SAVES_KEY, all);
 };
 
 // The parts: a few in flight, each retried while the line is away (it waits
@@ -727,7 +721,6 @@ const transfer = async (id, st, onProgress, signal, opts = {}) => {
   let inner = freshSwitch();
   let fatal = null;
   const aborted = () => !!(signal && signal.aborted);
-  const bail = () => { const e = new Error("cancelled"); e.name = "AbortError"; throw e; };
   let handoff = false; // (set below: the page went to the background on a phone)
   let restarting = false; // (the file changed on the server: every part in flight stops, the save starts over)
   const stopped = () => {
@@ -980,7 +973,7 @@ const transfer = async (id, st, onProgress, signal, opts = {}) => {
 // one fetch for everything that is missing, not batches.)
 // The id carries what the worker needs:
 //   aurora-save~<item id>~<part bytes>~<size>~<validator hash>~<n>~<url>~<title>
-const bgKnob = () => { try { return localStorage.getItem("aurora-offline-bg"); } catch { return null; } };
+const bgKnob = () => ls.get("aurora-offline-bg");
 const bgAvailable = () => {
   if (typeof window === "undefined" || !("BackgroundFetchManager" in window) || !("serviceWorker" in navigator)) return false;
   const k = bgKnob(); // "0" never, "1" always (tests), else phones only
@@ -1178,7 +1171,7 @@ export const flushProgress = async () => {
   return n;
 };
 
-export const storageEstimate = async () => {
+const storageEstimate = async () => {
   try {
     return await navigator.storage.estimate();
   } catch {
@@ -1257,9 +1250,6 @@ export const stateOf = (id) => {
   return wishStates.get(id) || null;
 };
 export const onIndex = (fn) => { indexSubs.add(fn); return () => indexSubs.delete(fn); };
-// The wish state of a title that is not in the library yet (an episode card
-// on its way): stateOfTitle({ imdbId, season, episode }) → "waiting" | "failed" | null
-export const stateOfTitle = (t) => (t && t.imdbId ? wishStates.get(`${t.imdbId}|${t.season ?? ""}|${t.episode ?? ""}`) || null : null);
 // (offlineWish.js tells this device's wishes)
 let lastWishes = [];
 export const _noteWishList = (list) => {
@@ -1385,20 +1375,18 @@ const SMART_AT_KEY = "aurora-offline-smartnext-at";
 const SMART_DONE_KEY = "aurora-offline-smartnext-done";
 const smartSubs = new Set();
 const smartTell = (e) => { for (const fn of [...smartSubs]) { try { fn(e); } catch {} } };
-const smartDone = () => { try { return new Set(JSON.parse(localStorage.getItem(SMART_DONE_KEY) || "[]")); } catch { return new Set(); } };
+const smartDone = () => { const kept = ls.json(SMART_DONE_KEY); return new Set(Array.isArray(kept) ? kept : []); };
 const smartMark = (id, on = true) => {
   const d = smartDone();
   if (on) d.add(id); else d.delete(id);
-  try { localStorage.setItem(SMART_DONE_KEY, JSON.stringify([...d].slice(-400))); } catch {}
+  ls.setJson(SMART_DONE_KEY, [...d].slice(-400));
 };
 let smartChecking = false;
 export const smartNext = {
-  get: () => { try { return localStorage.getItem(SMART_KEY) === "1"; } catch { return false; } },
+  get: () => ls.get(SMART_KEY) === "1",
   set: (on) => {
-    try {
-      localStorage.setItem(SMART_KEY, on ? "1" : "0");
-      if (on) localStorage.setItem(SMART_AT_KEY, String(Date.now()));
-    } catch {}
+    ls.set(SMART_KEY, on ? "1" : "0");
+    if (on) ls.set(SMART_AT_KEY, String(Date.now()));
     smartTell({ type: "changed", on: !!on });
     if (on) setTimeout(() => { smartNext.check().catch(() => {}); }, 0);
   },
@@ -1408,7 +1396,7 @@ export const smartNext = {
     smartChecking = true;
     let n = 0;
     try {
-      const since = Number(localStorage.getItem(SMART_AT_KEY)) || 0;
+      const since = Number(ls.get(SMART_AT_KEY)) || 0;
       const h = await historyNow();
       const done = smartDone();
       // finished after it was switched on: the history's own date, or minutes watched here offline

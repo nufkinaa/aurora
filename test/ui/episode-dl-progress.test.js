@@ -113,10 +113,9 @@ const where = (page) => page.evaluate(() => {
   return { y: Math.round(window.scrollY), x: Math.round(list.scrollLeft), ep: document.activeElement && document.activeElement.dataset.ep };
 });
 
-for (const [name, viewport, look] of [["desktop", DESKTOP, "glass"], ["desktop classic", DESKTOP, "legacy"], ["phone", PHONE, "glass"], ["phone classic", PHONE, "legacy"]]) {
+for (const [name, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) {
   ui.test(`${name}: download progress repaints the episode card in place — no rebuild, no picture reload, nothing moves; the landed episode turns into Play`, { viewport }, async ({ page, goto, signIn, freshProfile, api, lib }) => {
     const me = await freshProfile();
-    if (look === "legacy") await api.ok("PUT", `/api/profiles/${me.id}`, { look: "legacy" }, await api.as(me));
     const landed = await stage(page, lib, [job(5, 0.1), job(7, 0.2)]);
     await signIn(me);
     await goto(`#/show/${lib.show.id}`, { selector: '#app .screen .episode-list .episode[data-ep="1x10"]' });
@@ -127,7 +126,7 @@ for (const [name, viewport, look] of [["desktop", DESKTOP, "glass"], ["desktop c
     // the page has settled (late metadata, the library's own answer) before anything is counted
     await settle(page);
     const phoneRail = await page.evaluate(() => getComputedStyle(document.querySelector(".episode-list")).flexDirection === "row");
-    if (look === "glass" && viewport === PHONE) assert.ok(phoneRail, "the phone's glass look has its episode rail");
+    if (viewport === PHONE) assert.ok(phoneRail, "the phone has its episode rail");
 
     // somewhere down the page / along the rail, the focus on a card, as a person would be
     await card(page, "1x6").evaluate((c) => c.scrollIntoView({ block: "center", inline: "center" }));

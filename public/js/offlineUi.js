@@ -17,8 +17,9 @@
 // asked about (state.cardMark) while this device holds a copy, a save or a
 // wish; the answer is three Map lookups; a card that has nothing gets no node.
 import { el, icons, toast, fmtBytes } from "./ui.js";
-import { state } from "./state.js";
+import { state, viewer } from "./state.js";
 import * as offline from "./offline.js";
+import { ls } from "./store.js";
 
 // ---------- the icon ----------
 export const deviceIcon = icons.downloadDevice;
@@ -102,9 +103,8 @@ export const pop = (node) => {
 };
 
 // ---------- who is looking (the kids rule: a kids profile sees its own copies only) ----------
-const who = () => (state.profile ? { id: state.profile.id, kids: !!state.profile.kids } : offline.lastWho());
 let index = null; // offline.js's live Map id -> copy summary (refreshIndex hands it out)
-const mine = (copy) => { const w = who(); return !w || !w.kids || (copy && copy.profileId === w.id); };
+const mine = (copy) => { const w = viewer(); return !w || !w.kids || (copy && copy.profileId === w.id); };
 // The index, asked for once and shared (offline.js keeps it fresh after that).
 let indexed = null;
 export const whenIndexed = () =>
@@ -314,31 +314,29 @@ const watchLandings = () => {
 // and the last one's name with whose it was) so the "On this device" screen
 // can say so: "Saved by itself: Show · S2 E5".
 const AUTO_KEY = "aurora-offline-auto";
-const readAuto = () => { try { const v = JSON.parse(localStorage.getItem(AUTO_KEY) || "null"); return v && Array.isArray(v.ids) ? v : { ids: [], last: null }; } catch { return { ids: [], last: null }; } };
+const readAuto = () => { const v = ls.json(AUTO_KEY); return v && Array.isArray(v.ids) ? v : { ids: [], last: null }; };
 const noteAuto = (id, name) => {
   const v = readAuto();
   if (id && !v.ids.includes(id)) v.ids = [id, ...v.ids].slice(0, 60);
-  const w = who();
+  const w = viewer();
   v.last = { name, at: Date.now(), who: w ? w.id : null };
-  try { localStorage.setItem(AUTO_KEY, JSON.stringify(v)); } catch {}
+  ls.setJson(AUTO_KEY, v);
 };
 // was this copy saved by itself?
 export const savedByItself = (id) => readAuto().ids.includes(id);
 // the last one, when it was this person's: { name, at } or null
-export const lastByItself = () => { const v = readAuto().last; const w = who(); return v && (!v.who || !w || v.who === w.id) ? v : null; };
+export const lastByItself = () => { const v = readAuto().last; const w = viewer(); return v && (!v.who || !w || v.who === w.id) ? v : null; };
 // Offered once on a device, when an episode lands and the switch is off:
 // one press turns it on. Never over something that is playing — it waits
 // for the next episode that lands — and never over an open sheet (Choose
 // episodes, the size sheet…): it waits for the sheet to close, then says it
 // once, so it never covers a sheet's total or its Save button.
 const NUDGE_KEY = "aurora-offline-next-asked";
-export const sheetUp = () => !!document.querySelector(".ui-overlay:not(.leaving), .modal-backdrop:not(.leaving)");
+const sheetUp = () => !!document.querySelector(".ui-overlay:not(.leaving), .modal-backdrop:not(.leaving)");
 let nudgeWait = null;
 const nudgeNext = () => {
   if (document.querySelector("#app .player")) return;
-  try {
-    if (offline.smartNext.get() || localStorage.getItem(NUDGE_KEY)) return;
-  } catch { return; }
+  if (offline.smartNext.get() || ls.get(NUDGE_KEY)) return;
   if (sheetUp()) {
     if (nudgeWait) return;
     const until = Date.now() + 30 * 60 * 1000;
@@ -350,7 +348,7 @@ const nudgeNext = () => {
     }, 500);
     return;
   }
-  try { localStorage.setItem(NUDGE_KEY, "1"); } catch { return; }
+  if (!ls.set(NUDGE_KEY, "1")) return; // (it could not be remembered: it would be asked for ever)
   toast("Want the next episode saved here by itself when you finish one?", mark("none"), {
     label: "Turn on",
     onClick: () => { offline.smartNext.set(true); toast("Done — the next episode is kept ready on this device", mark("saved"), null, { quiet: true }); },
@@ -412,7 +410,7 @@ export const start = () => {
     soon();
   }).catch(() => {});
   // another profile on the same device: the kids rule may change what shows
-  window.addEventListener("hashchange", () => { if (armed) { const w = who(); const k = w ? `${w.id}|${w.kids}` : ""; if (k !== start._who) { start._who = k; dirty = true; soon(); } } });
+  window.addEventListener("hashchange", () => { if (armed) { const w = viewer(); const k = w ? `${w.id}|${w.kids}` : ""; if (k !== start._who) { start._who = k; dirty = true; soon(); } } });
   // "Keep the next episode ready" says what it did, once
   offline.smartNext.on((e) => {
     const n = e && e.next;

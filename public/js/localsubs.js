@@ -118,7 +118,7 @@ const fmtSec = (sec) => {
   const ms = Math.max(0, Math.round(sec * 1000));
   return `${pad(Math.floor(ms / 3600000))}:${pad(Math.floor(ms / 60000) % 60)}:${pad(Math.floor(ms / 1000) % 60)}.${pad(ms % 1000, 3)}`;
 };
-export const assToVtt = (text) => {
+const assToVtt = (text) => {
   const lines = String(text || "").replace(/\r\n?/g, "\n").split("\n");
   let inEvents = false;
   let fields = null;
@@ -152,7 +152,7 @@ const LEAD = /^([.,!?:;…]+)(\s*)(?=[֐-׿؀-ۿ"'])/;
 // START (".שלום"): put it back at the end when such lines are common — the
 // server's repair (src/media/subsync.js fixRtlPunctuation), here for files
 // that never reach it.
-export const fixRtlPunctuation = (lines) => {
+const fixRtlPunctuation = (lines) => {
   const rtl = lines.filter((l) => RTL_CHAR.test(l));
   if (rtl.length < 20) return lines;
   const reversed = rtl.filter((l) => LEAD.test(l.replace(/<[^>]*>/g, "").trim()) || /[֐-׿؀-ۿ]\s*-\s*$/.test(l)).length;
@@ -173,7 +173,7 @@ export const fixRtlPunctuation = (lines) => {
 // dialogue dash where a Hebrew reader expects them — even when the cue opens
 // with an English word or a number, or sits under an English line.
 const RLM = "‏";
-export const markRtl = (vtt) => {
+const markRtl = (vtt) => {
   const lines = String(vtt).split("\n");
   const fixed = fixRtlPunctuation(lines);
   return fixed

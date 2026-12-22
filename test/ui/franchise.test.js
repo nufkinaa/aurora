@@ -70,7 +70,6 @@ const stageFilm3 = async (page) => {
   });
   return posted;
 };
-const setLook = async (api, p, look) => { if (look === "legacy") await api.ok("PUT", `/api/profiles/${p.id}`, { look: "legacy" }, await api.as(p)); };
 const lineOf = (page) => page.locator('#app [data-ui="detail.franchise"]');
 const entries = (page) => page.evaluate(() => [...document.querySelectorAll(".fr-entries > .fr-entry")].map((li) => ({
   pos: li.querySelector(".fr-pos").textContent.trim(),
@@ -79,11 +78,10 @@ const entries = (page) => page.evaluate(() => [...document.querySelectorAll(".fr
   act: li.querySelector(".fr-act").innerText.trim(),
 })));
 
-const SIZES = [["desktop", DESKTOP, "glass"], ["phone", PHONE, "glass"], ["desktop classic", DESKTOP, "legacy"], ["phone classic", PHONE, "legacy"], ["320", { width: 320, height: 640 }, "glass"]];
-for (const [tag, viewport, look] of SIZES) {
+const SIZES = [["desktop", DESKTOP], ["phone", PHONE], ["320", { width: 320, height: 640 }]];
+for (const [tag, viewport] of SIZES) {
   ui.test(`${tag}: the title page's line opens the franchise page — in order, what's on the server, one action each`, { viewport }, async ({ page, goto, signIn, freshProfile, api, lib }) => {
     const me = await freshProfile();
-    await setLook(api, me, look);
     await signIn(me);
     await goto(`#/movie/${lib.film1.id}`);
     const line = lineOf(page);

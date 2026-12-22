@@ -6,7 +6,7 @@ import { loadLibrary, loadProfiles, state, applyAppearance, setPersonPref } from
 import { api, setAuthToken } from "../api.js";
 import { navigate, untilLeave } from "../router.js";
 import { profileModal, kidsLabel } from "./profiles.js";
-import { playerPrefs, applyCueStyle, cuePreview, paintCuePreview } from "./player.js";
+import { applyCueStyle, cuePreview, paintCuePreview } from "./player.js";
 // [player-options] sound + the look of subtitles, the person's (2026-10-19)
 import { readStyle, nextChoice, styleLabel, SUB_STYLE_KEYS, SUB_STYLE_SETTINGS } from "../subStyle.js";
 import { AUDIO_FX_KEYS, AUDIO_FX_NAMES, AUDIO_FX_NOTES, fxBlocked } from "../audiofx.js";
@@ -18,6 +18,7 @@ import * as push from "../push.js";
 import * as remote from "../remote.js"; // [phone-remote]
 import { iso } from "../recommend.js";
 import { READY_LABEL, READY_NOTE } from "../readyNotice.js";
+import { ls, playerPrefs, rememberProfile } from "../store.js";
 
 // One settings row: label + explanation on the left, a button cycling the value
 // on the right. Every row here drives behaviour that already exists in the
@@ -220,11 +221,9 @@ const THEME_DEFS = [
   { id: "warm", name: "Dim warm", note: "candle-lit, easy late at night", bg: "#131009", raised: "#1c1710" },
 ];
 const ACCENTS = ["#8b7bff", "#4ea3ff", "#3ddc97", "#f0b132", "#e05f2c", "#f472b6", "#ff7a7a", "#7fd1e8"];
-// Two looks: the classic design, and the glass one (elia's name for it).
-const LOOK_DEFS = [
-  { id: "legacy", name: "Legacy", note: "the classic Aurora look" },
-  { id: "glass", name: "Apple Horror", note: "glass over a living sky, big radii, the new rows" },
-];
+
+// this browser's "ready to watch" notifications: switched on here, and allowed
+const notifyOn = () => ls.get("aurora-notify-ready") === "1" && "Notification" in window && Notification.permission === "granted";
 
 const appearanceSection = () => {
   const host = el("div", { class: "page-pad", style: { display: "flex", flexDirection: "column", gap: "12px" } });
@@ -240,28 +239,11 @@ const appearanceSection = () => {
       toast("Couldn't save the look", "⚠️");
     }
   };
-  const lookRow = el("div", { style: { display: "flex", gap: "10px", flexWrap: "wrap" } });
   const themeRow = el("div", { style: { display: "flex", gap: "10px", flexWrap: "wrap" } });
   const accentRow = el("div", { style: { display: "flex", gap: "10px", flexWrap: "wrap", alignItems: "center" } });
   const paint = () => {
     const curTheme = state.profile.theme || "aurora";
     const curAccent = state.profile.accent || null;
-    const curLook = state.profile.look === "glass" ? "glass" : "legacy";
-    lookRow.innerHTML = "";
-    for (const l of LOOK_DEFS) {
-      lookRow.append(el("button", { "data-ui": "settings.look",
-        class: "focusable look-pick" + (l.id === curLook ? " on" : "") + (l.id === "glass" ? " glass-preview" : ""),
-        onclick: () => saveAppearance({ look: l.id }),
-      },
-        el("span", { class: "look-pick-swatch" },
-          el("i", { class: "look-pick-nav" }),
-          el("i", { class: "look-pick-hero" }),
-          el("i", { class: "look-pick-row" }),
-        ),
-        el("span", { style: { fontWeight: "800", fontSize: "0.9rem", color: "#f3f4f8" } }, l.name),
-        el("span", { style: { fontSize: "0.75rem", color: "#9aa1b5" } }, l.note),
-      ));
-    }
     themeRow.innerHTML = "";
     for (const t of THEME_DEFS) {
       themeRow.append(el("button", { "data-ui": "settings.theme",
@@ -301,9 +283,7 @@ const appearanceSection = () => {
   };
   paint();
   host.append(
-    el("div", { class: "pref-note", style: { padding: 0, margin: "0 0 -4px" } }, "Look"),
-    lookRow,
-    el("div", { class: "pref-note", style: { padding: 0, margin: "6px 0 -4px" } }, "Theme and accent"),
+    el("div", { class: "pref-note", style: { padding: 0, margin: "0 0 -4px" } }, "Theme and accent"),
     themeRow,
     accentRow,
   );
@@ -735,7 +715,7 @@ export const renderPreferences = async (root) => {
               // the fresh one goes on the very next request (it used to be
               // stored for the next reload only — a profile with a password
               // and no sign-in was refused everything until then)
-              if (r.token) { state.token = r.token; setAuthToken(r.token); try { sessionStorage.setItem(`aurora-token-${state.profile.id}`, r.token); } catch {} }
+              if (r.token) { state.token = r.token; setAuthToken(r.token); rememberProfile(state.profile.id, r.token); }
               paintDevices();
               toast(r.ended ? `Signed out ${r.ended} other device${r.ended === 1 ? "" : "s"}` : "Every other device is signed out", "🔒");
             } catch (e) {
@@ -803,7 +783,7 @@ export const renderPreferences = async (root) => {
     let data = null;
     try { data = await api.changelog(); } catch {}
     if (!data) return null;
-    try { localStorage.setItem("aurora-seen-version", data.version); } catch {}
+    ls.set("aurora-seen-version", data.version);
     window.dispatchEvent(new Event("aurora-version-seen"));
     const releases = data.releases || [];
     const latest = releases[0];
@@ -847,8 +827,7 @@ export const renderPreferences = async (root) => {
   // The fold for the less-used sections. Open or shut is remembered per device.
   const MORE_KEY = "aurora-prefs-more";
   const moreSettings = (...sections) => {
-    let open = false;
-    try { open = localStorage.getItem(MORE_KEY) === "1"; } catch {}
+    let open = ls.get(MORE_KEY) === "1";
     const grid = el("div", { class: "pref-grid" }, ...sections.filter(Boolean));
     const chev = el("span", { class: "pref-more-chev" }, "›");
     const btn = el("button", { class: "pref-more-toggle focusable", "aria-expanded": String(open) },
@@ -862,7 +841,7 @@ export const renderPreferences = async (root) => {
       open = !open;
       wrap.classList.toggle("open", open);
       btn.setAttribute("aria-expanded", String(open));
-      try { localStorage.setItem(MORE_KEY, open ? "1" : "0"); } catch {}
+      ls.set(MORE_KEY, open ? "1" : "0");
     };
     return wrap;
   };
@@ -964,16 +943,10 @@ export const renderPreferences = async (root) => {
           prefRow(
             "Notifications on this device",
             "Also as a notification on this device, even when Aurora is in the background.",
-            () => {
-              let on = false;
-              try { on = localStorage.getItem("aurora-notify-ready") === "1"; } catch {}
-              return on && "Notification" in window && Notification.permission === "granted" ? "On" : "Off";
-            },
+            () => (notifyOn() ? "On" : "Off"),
             async () => {
-              let on = false;
-              try { on = localStorage.getItem("aurora-notify-ready") === "1"; } catch {}
-              if (on && "Notification" in window && Notification.permission === "granted") {
-                try { localStorage.setItem("aurora-notify-ready", "0"); } catch {}
+              if (notifyOn()) {
+                ls.set("aurora-notify-ready", "0");
                 push.disable();
                 return;
               }
@@ -983,7 +956,7 @@ export const renderPreferences = async (root) => {
               if (push.supported() || push.needsInstall()) {
                 try {
                   await push.enable();
-                  try { localStorage.setItem("aurora-notify-ready", "1"); } catch {}
+                  ls.set("aurora-notify-ready", "1");
                   toast("Notifications are on for this device", "🔔");
                 } catch (e) {
                   toast(e.message || "Couldn't switch notifications on", "⚠️");
@@ -993,7 +966,7 @@ export const renderPreferences = async (root) => {
               if (!("Notification" in window)) return toast("This browser can't show notifications", "⚠️");
               const p = Notification.permission === "granted" ? "granted" : await Notification.requestPermission().catch(() => "denied");
               if (p !== "granted") return toast("Notifications are blocked for Aurora in this browser's settings", "⚠️");
-              try { localStorage.setItem("aurora-notify-ready", "1"); } catch {}
+              ls.set("aurora-notify-ready", "1");
             }
           ),
           prefRow(

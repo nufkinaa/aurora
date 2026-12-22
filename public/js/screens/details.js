@@ -1,7 +1,7 @@
 // Shared pieces of the detail page: the hero block and the library-side
 // "My List" button. The page itself lives in discover-detail.js, which serves
 // library titles and streamable titles as one screen.
-import { el, icons, resBadge, toast, LIST_ADDED, LIST_REMOVED, listFailedLine, posterImg, artUrl, formatRow, heroArtWidth, heroCover, heroShowsPoster, smooth, haptic } from "../ui.js";
+import { el, icons, toast, LIST_ADDED, LIST_REMOVED, listFailedLine, posterImg, artUrl, formatRow, heroArtWidth, heroCover, heroShowsPoster, smooth, haptic, reducedMotion } from "../ui.js";
 import { upgradeArt } from "../artUpgrade.js";
 import { blurOf } from "../blur.js";
 import { api } from "../api.js";
@@ -11,10 +11,10 @@ import { titleShown } from "../telemetry.js"; // [analytics]
 import { untilLeave } from "../router.js";
 import { edgeFade } from "../edgefade.js";
 import { pushScope, popScope } from "../focus.js";
-// Exported for the unified detail page (discover-detail.js), which uses this
-// variant whenever the title has a library copy — the stream variant keys the
-// watchlist by IMDb id, this one by library id.
-export const watchlistButton = (item) => {
+// My List, on or off. `ref` is what the server keeps: a library id, or a
+// title's reference (imdbId, type, title…) when the library has no copy.
+export const watchlistButton = (ref) => {
+  const mine = (x, libraryId) => (typeof ref === "string" ? libraryId === ref : x.imdbId === ref.imdbId);
   let inList = false;
   const btn = el("button", { "data-ui": "detail.mylist", class: "btn focusable" });
 
@@ -24,7 +24,7 @@ export const watchlistButton = (item) => {
 
   if (state.profile) {
     api.watchlist(state.profile.id).then(({ items }) => {
-      inList = items.some((x) => x.id === item.id);
+      inList = items.some((x) => mine(x, x.id));
       paint();
     }).catch(() => {});
   }
@@ -32,7 +32,7 @@ export const watchlistButton = (item) => {
   // the same title put on (or taken off) the list from a person's sheet
   const onElsewhere = (e) => {
     if (!btn.isConnected) return window.removeEventListener("aurora-watchlist", onElsewhere);
-    if (e.detail && e.detail.libraryId === item.id) { inList = !!e.detail.inList; paint(); }
+    if (e.detail && mine(e.detail, e.detail.libraryId)) { inList = !!e.detail.inList; paint(); }
   };
   window.addEventListener("aurora-watchlist", onElsewhere);
   untilLeave(() => window.removeEventListener("aurora-watchlist", onElsewhere)); // (the event may never come: router.js)
@@ -43,7 +43,7 @@ export const watchlistButton = (item) => {
     haptic(8);
     paint();
     try {
-      await api.toggleWatchlist(state.profile.id, item.id, inList);
+      await api.toggleWatchlist(state.profile.id, ref, inList);
       toast(inList ? LIST_ADDED : LIST_REMOVED, inList ? "➕" : "➖");
     } catch {
       // it did not happen: the button goes back, and says so
@@ -92,7 +92,7 @@ export const heroBlock = (item, actions, metaParts, { rateKey = null, serverInfo
 // passive scroll listener, one frame per change, gone with the hero. Skipped
 // for reduced motion.
 const coverDrift = (hero) => {
-  if (window.innerWidth > 720 || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  if (window.innerWidth > 720 || reducedMotion()) return;
   let raf = 0;
   const paint = () => {
     raf = 0;

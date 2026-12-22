@@ -10,42 +10,12 @@
 //                                     searched by title for a copy you own
 //
 // Local episodes play straight away; anything you don't have offers sources.
-import {
-  el,
-  icons,
-  fmtDuration,
-  fmtClock,
-  fmtBytes,
-  fmtAirDate,
-  resolveAirStates,
-  toast,
-  LIST_ADDED,
-  LIST_REMOVED,
-  listFailedLine,
-  artUrl,
-  formatBadges,
-  formatPills,
-  restoreScrollY,
-  rerenderInPlace,
-  keptScrollFor,
-  smooth,
-  haptic,
-  openDialog,
-  setBusy,
-  emptyState,
-} from "../ui.js";
+import { el, icons, fmtDuration, fmtClock, fmtBytes, fmtAirDate, resolveAirStates, toast, artUrl, formatBadges, formatPills, restoreScrollY, rerenderInPlace, keptScrollFor, smooth, haptic, openDialog, setBusy, emptyState, reducedMotion } from "../ui.js";
 import { api, forgetWarm } from "../api.js";
 import { playOnButton } from "../remote.js"; // [phone-remote]
 import { track } from "../usage.js";
 import { dropdown } from "./browse.js";
-import {
-  state,
-  refreshProgress,
-  episodeProgressFor,
-  progressFor,
-  loadLibrary,
-  serverFacts,
-} from "../state.js";
+import { state, refreshProgress, episodeProgressFor, progressFor, loadLibrary, serverFacts } from "../state.js";
 import { navigate, untilLeave } from "../router.js";
 import { edgeFade } from "../edgefade.js";
 import * as offline from "../offline.js";
@@ -68,69 +38,9 @@ import { recommendButton, recBanner } from "../recommend.js";
 import { fallbackSources } from "../playstart.js";
 import { franchiseLine } from "../franchise.js";
 
-// "My List" toggle for a streamable (Discover) title — stores a stream ref.
 import * as surprise from "../surprise.js";
 import { lite } from "../net.js";
-const streamWatchlistButton = (meta) => {
-  let inList = false;
-  const btn = el("button", { "data-ui": "detail.mylist", class: "btn focusable" });
-  const paint = () => {
-    btn.innerHTML =
-      (inList ? icons.check : icons.plus) +
-      `<span>${inList ? "In My List" : "My List"}</span>`;
-  };
-  if (state.profile) {
-    api
-      .watchlist(state.profile.id)
-      .then(({ items }) => {
-        inList = items.some((x) => x.imdbId === meta.imdbId);
-        paint();
-      })
-      .catch(() => {});
-  }
-  paint();
-  // the same title put on (or taken off) the list from a person's sheet
-  const onElsewhere = (e) => {
-    if (!btn.isConnected) return window.removeEventListener("aurora-watchlist", onElsewhere);
-    if (e.detail && e.detail.imdbId === meta.imdbId) { inList = !!e.detail.inList; paint(); }
-  };
-  window.addEventListener("aurora-watchlist", onElsewhere);
-  untilLeave(() => window.removeEventListener("aurora-watchlist", onElsewhere)); // (the event may never come: router.js)
-  btn.addEventListener("click", async () => {
-    if (!state.profile) return;
-    inList = !inList;
-    haptic(8);
-    paint();
-    try {
-      await api.toggleWatchlist(
-        state.profile.id,
-        {
-          imdbId: meta.imdbId,
-          type: meta.type === "show" ? "show" : "movie",
-          title: meta.title,
-          poster: meta.poster || null,
-          year: meta.year || null,
-          // Stored with the ref so My List's genre filter and rating sort can
-          // see streamable entries (the server keeps only what it is sent).
-          genres: meta.genres || [],
-          rating: meta.rating || null,
-        },
-        inList,
-      );
-      toast(
-        inList ? LIST_ADDED : LIST_REMOVED,
-        inList ? "➕" : "➖",
-      );
-    } catch {
-      // it did not happen: the button goes back, and says so
-      const adding = inList;
-      inList = !inList;
-      paint();
-      toast(listFailedLine(adding), "⚠️");
-    }
-  });
-  return btn;
-};
+import { ls } from "../store.js";
 
 const QUALITY_COLOR = {
   "2160p": "#c084fc",
@@ -295,16 +205,6 @@ const paintDl = (btn, job) => {
   }
 };
 
-// The badge a source carries when it already has a download job. Saying it on
-// the row itself is the whole point: a downloaded episode used to look exactly
-// like the 40 torrents around it, so people re-streamed what they already had.
-const DL_BADGE = {
-  done: { text: "✓ DOWNLOADED", class: "source-owned" },
-  downloading: { text: "⬇ DOWNLOADING", class: "source-getting" },
-  approved: { text: "⏳ QUEUED", class: "source-getting" },
-  pending: { text: "⏳ NEEDS APPROVAL", class: "source-getting" },
-};
-
 // ---------- plain-language guidance for the sources list ----------
 // The ★ BEST pick gets one honest line ("starts in about 6s · 1080p · 2.1 GB
 // · 340 seeders"); every other row can say, on focus, what it gives up
@@ -413,7 +313,7 @@ const sourceRow = (stream, onPlay, onDownload, job, best = null) => {
     ? "Play your copy"
     : stream.recommended
       ? guidanceFor(stream)
-      : best
+      : best && best !== stream
         ? `Compared with the best pick: ${whyNotBest(stream, best).join(" · ")}`
         : "Save to the library";
   const main = el(
@@ -618,13 +518,9 @@ const sourceItem = (stream, base, label, season, episode) => {
 // Build the item the player will receive for a chosen source
 const playStream = (stream, base, label, season, episode, alts = []) => {
   // Remember this pick so it can be surfaced first next time.
-  try {
-    localStorage.setItem(
-      lastStreamKey(base.imdbId, season, episode),
-      stream.infoHash,
-    );
-  } catch {}
+  ls.set(lastStreamKey(base.imdbId, season, episode), stream.infoHash);
   const item = sourceItem(stream, base, label, season, episode);
+  const { id } = item;
   // The next sources, best first: the player moves on to them by itself when
   // this one turns out to have nobody sharing it (playstart.js deadSource).
   item._alts = (alts || []).map((a) => sourceItem(a, base, label, season, episode));
@@ -914,19 +810,13 @@ const loadSources = async (
 
     // Surface the last source the user played for this title/episode: flag it
     // and float it to the top so "continue with the same source" is one tap.
-    try {
-      const lastHash = localStorage.getItem(
-        lastStreamKey(imdbId, season, episode),
-      );
-      if (lastHash) {
-        const i = streams.findIndex((s) => s.infoHash === lastHash);
-        if (i > 0) {
-          const [s] = streams.splice(i, 1);
-          s.lastChosen = true;
-          streams.unshift(s);
-        } else if (i === 0) streams[0].lastChosen = true;
-      }
-    } catch {}
+    const lastHash = ls.get(lastStreamKey(imdbId, season, episode));
+    const lastAt = lastHash ? streams.findIndex((s) => s.infoHash === lastHash) : -1;
+    if (lastAt >= 0) {
+      const [s] = streams.splice(lastAt, 1);
+      s.lastChosen = true;
+      streams.unshift(s);
+    }
 
     // Sources that already have a download job go to the very top, saved ones
     // first: whatever the list is sorted by, "you already have this" outranks
@@ -1035,7 +925,9 @@ const loadSources = async (
     );
     renderList(streams);
     return { streams, best, jobs: dlStates, release };
-  } catch {
+  } catch (e) {
+    // (a fault of this page's own is not the provider's: say so where it is counted)
+    if (e instanceof TypeError || e instanceof ReferenceError) console.warn("the source list could not be drawn", e);
     host.innerHTML = "";
     // the copy you own stays playable when the provider is down
     host.append(...ownedRows(owned));
@@ -1578,7 +1470,16 @@ export const renderDetail = async (root, { source, type, id, jump = null, save =
     );
   }
   if (state.profile) {
-    actions.push(lib ? watchlistButton(lib) : streamWatchlistButton(meta));
+    actions.push(watchlistButton(lib ? lib.id : {
+      imdbId: meta.imdbId,
+      type: meta.type === "show" ? "show" : "movie",
+      title: meta.title,
+      poster: meta.poster || null,
+      year: meta.year || null,
+      // for My List's genre filter and rating sort (the server keeps only what it is sent)
+      genres: meta.genres || [],
+      rating: meta.rating || null,
+    }));
   }
   // Recommend it to people of the household (js/recommend.js): the library
   // copy by its id, a catalogue title as it is described here
@@ -2228,7 +2129,7 @@ export const renderDetail = async (root, { source, type, id, jump = null, save =
 
   // ---------- shows ----------
   const seasonKey = `aurora-season-${imdbId || (lib && lib.id)}`;
-  const savedSeason = parseInt(localStorage.getItem(seasonKey) || "", 10);
+  const savedSeason = parseInt(ls.get(seasonKey) || "", 10);
   const hasSaved = seasons.some((s) => s.number === savedSeason);
   let activeSeason = hasSaved
     ? savedSeason
@@ -2534,7 +2435,6 @@ export const renderDetail = async (root, { source, type, id, jump = null, save =
       const watched = !!(p && p.finished);
       const job = epJobs.get(epJobKey(row.season, row.episode)) || null;
       const jobPct = job ? Math.round((job.progress || 0) * 100) : 0;
-      const hd = !!(local && (local.height >= 1000 || local.width >= 1900));
 
       const epBtn = el(
         "button",
@@ -2753,7 +2653,7 @@ export const renderDetail = async (root, { source, type, id, jump = null, save =
         setTimeout(() => {
           if (!target.isConnected) return;
           target.scrollIntoView({
-            behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+            behavior: reducedMotion()
               ? "auto"
               : "smooth",
             block: "center",
@@ -2764,9 +2664,7 @@ export const renderDetail = async (root, { source, type, id, jump = null, save =
 
   const pickSeason = (n) => {
     activeSeason = n;
-    try {
-      localStorage.setItem(seasonKey, String(n));
-    } catch {}
+    ls.set(seasonKey, String(n));
     smooth(() => renderEpisodes(true));
   };
   // The season picker is rebuilt when late metadata changes the season
@@ -3184,7 +3082,7 @@ const trailerButton = (ytIds, title) =>
 // title watched has to record it somewhere, and there is no library id to hang
 // it on — so it hangs on the IMDb id (plus season/episode for a show), which is
 // the only stable identity a streamed title has.
-export const streamProgressKey = (imdbId, season, episode) =>
+const streamProgressKey = (imdbId, season, episode) =>
   season ? `stream|${imdbId}|${season}|${episode}` : `stream|${imdbId}`;
 
 const libNorm = (s) => (s || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
