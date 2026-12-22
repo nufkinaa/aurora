@@ -7,7 +7,6 @@ import {SafeAreaProvider} from 'react-native-safe-area-context';
 import AppRoot, {RootUi} from '../AppRoot';
 import SessionWiring from '../SessionWiring';
 import {useApp} from '../AppContext';
-import {setClock24} from '../leadWords';
 import Gate from './screens/Gate';
 import SignIn from './screens/SignIn';
 import NewPassword from './screens/NewPassword';
@@ -19,6 +18,7 @@ import './remote/controller'; // the profile's TVs, heard from the first socket 
 import {LOW_END} from './lowEnd';
 import {checkOnStart} from './update/store';
 import {deviceInfo} from '../perfTier';
+import {setClock24} from '../when';
 import {phoneNative} from './native';
 import {colors, space, type} from './theme';
 

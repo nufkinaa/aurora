@@ -260,7 +260,6 @@ export default function Search({navigation, route}: NativeStackScreenProps<RootS
         empty={empty}
         foot={foot}
         dim={phase === 'stale'}
-        tick={!start}
         claim={false}
         markOf={start ? undefined : lineOf}
         onOpen={open}

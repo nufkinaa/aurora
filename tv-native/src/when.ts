@@ -18,3 +18,9 @@ export const lengthWords = (seconds: number): string => {
   const m = Math.max(1, Math.round(seconds / 60));
   return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`;
 };
+let hourCycle: 'h23' | 'h12' | undefined;
+/** The device's own clock counts to 24, or to 12. Not said: as its language does. */
+export const setClock24 = (on?: boolean) => void (hourCycle = on === undefined ? undefined : on ? 'h23' : 'h12');
+/** What a start now means for the evening: "ends 22:41". */
+export const endsWords = (seconds: number, now = Date.now()): string =>
+  `ends ${new Date(now + seconds * 1000).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit', hourCycle}).replace(/\u202f/g, ' ')}`;

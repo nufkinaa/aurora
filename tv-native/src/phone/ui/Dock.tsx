@@ -1,6 +1,7 @@
-// The dock: five places at the foot of the screen, their words always there. The light rests on the edge
-// over the place you are in, slides to the one under the finger and comes back. Your face carries a ring while something you asked for is on
-// its way, and a dot when something is new.
+// The dock: five places at the foot of the screen, their words always there (four in Children mode, which
+// has no Downloads). The light rests on the edge over the place you are in, slides to the one under the
+// finger and comes back. Your face carries a ring while something you asked for is on its way, and a dot
+// when something is new.
 import React, {useCallback, useEffect, useRef} from 'react';
 import {Animated, StyleSheet, Text, View, useWindowDimensions} from 'react-native';
 import {StackActions} from '@react-navigation/native';
@@ -17,13 +18,14 @@ import {Arrivals, useArrivals} from '../arrivals';
 import {placeOf, setTab, Tab, useTab} from '../tabs';
 import {colors, EASE, motion, ramp, size} from '../theme';
 
-const PLACES: {tab: Tab; label: string; icon?: IconName; uiId: string}[] = [
+const ALL: {tab: Tab; label: string; icon?: IconName; uiId: string}[] = [
   {tab: 'home', label: 'Home', icon: 'home', uiId: 'nav.home'},
   {tab: 'browse', label: 'Browse', icon: 'search', uiId: 'nav.search'},
   {tab: 'list', label: 'My List', icon: 'list', uiId: 'nav.mylist'},
   {tab: 'downloads', label: 'Downloads', icon: 'download', uiId: 'nav.downloads'},
   {tab: 'you', label: 'You', uiId: 'nav.you'},
 ];
+const FEWER = ALL.filter(p => p.tab !== 'downloads');
 const SIDE = 6;
 const LINGERS = 420;
 
@@ -43,11 +45,17 @@ export default function Dock({routes}: {/** the stack's screens, the tabs first 
   const {profileId} = useApp();
   const me = useMe(profileId);
   const busy = useArrivals(profileId);
-  const place = placeOf(useTab(), routes);
-  const slot = (width - SIDE * 2 - insets.left - insets.right) / PLACES.length;
+  const tab = useTab();
+  const place = placeOf(tab, routes);
+  const kids = !!me?.kids;
+  const places = kids ? FEWER : ALL;
+  const slot = (width - SIDE * 2 - insets.left - insets.right) / places.length;
+  useEffect(() => {
+    if (kids && tab === 'downloads') setTab('home');
+  }, [kids, tab]);
 
   // the light: only its place and its glow change
-  const here = PLACES.findIndex(p => p.tab === place);
+  const here = Math.max(0, places.findIndex(p => p.tab === place));
   const home = useRef(here); // (a press is over after the place has changed)
   home.current = here;
   const x = useRef(new Animated.Value(here)).current;
@@ -81,7 +89,7 @@ export default function Dock({routes}: {/** the stack's screens, the tabs first 
         <View style={s.mark} />
         <Animated.View style={[s.pool, {opacity: near}]} />
       </Animated.View>
-      {PLACES.map((p, i) => {
+      {places.map((p, i) => {
         const on = p.tab === place;
         const ink = on ? colors.primary : QUIET;
         return (
@@ -129,7 +137,7 @@ function You({who, on, busy}: {who: ReturnType<typeof useMe>; on: boolean; busy:
 
 const QUIET = 'rgba(244,243,250,0.64)';
 const s = StyleSheet.create({
-  dock: {position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', overflow: 'hidden', backgroundColor: colors.bar, },
+  dock: {position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', overflow: 'hidden', backgroundColor: colors.bar},
   edge: {position: 'absolute', left: 0, right: 0, top: 0, height: 1, backgroundColor: colors.line},
   place: {flex: 1, alignItems: 'center', justifyContent: 'center', gap: 4},
   flat: {flexDirection: 'row', gap: 8},

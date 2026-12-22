@@ -8,7 +8,8 @@ import {HeroItem, HomeRow, PartySummary} from '../../api';
 import {useApp} from '../../AppContext';
 import {itemKey, Look} from '../../homeMerge';
 import {markLaunch} from '../../homeSnapshot';
-import {leadWords, lengthWords} from '../../leadWords';
+import {leadWords} from '../../leadWords';
+import {lengthWords} from '../../when';
 import {canNavigate} from '../../navLock';
 import {useMe} from '../../navSection';
 import {openItem} from '../../openItem';
@@ -220,7 +221,7 @@ function First({item, mine, onPlay, onPage, onMore}: {item: HeroItem; mine: bool
       facts={about || undefined}
       small={mine ? (episode ? w.small : [item.year, item.genres?.[0]].filter(Boolean).join(' · ')) : null}
       big={mine ? w.big : null}
-      ends={w.runs}
+      ends={w.left}
       story={mine ? null : item.synopsis}>
       <Btn primary wide icon={w.act === 'Have a look' ? undefined : 'play'} label={w.act} uiId="home.hero.play" onPress={() => onPlay(item)} />
       {mine && w.page ? <Btn label={w.page} uiId="home.hero.details" onPress={() => onPage(item)} /> : null}

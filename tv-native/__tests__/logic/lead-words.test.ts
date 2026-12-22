@@ -7,7 +7,7 @@ const say = (i: Partial<HeroItem>) => leadWords(i as HeroItem);
 
 test('an episode in the middle: which one, how long is left, Resume, and its show behind it', () => {
   expect(say({id: 'e5', showId: 's1', showTitle: 'Severance', title: 'Memory', season: 3, episode: 5, seriesKey: 's:tt11280740', progress: at(1200, 3600)})).toEqual({
-    name: 'Severance', imdb: 'tt11280740', small: 'S3 E5 \u00b7 Memory', big: '40 min left', share: 1 / 3, act: 'Resume', opens: false, page: 'Episodes',
+    name: 'Severance', imdb: 'tt11280740', small: 'S3 E5 \u00b7 Memory', big: '40 min left', left: 2400, share: 1 / 3, act: 'Resume', opens: false, page: 'Episodes',
   });
 });
 test('the next episode: Play, no sun; one without a name of its own is only its number', () => {

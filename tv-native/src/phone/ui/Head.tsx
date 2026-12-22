@@ -8,7 +8,7 @@ type Props = {title: string; sub?: string | null; /** at the end of the title's 
 
 export default function Head({title, sub, right, children}: Props) {
   return (
-    <View style={[s.head, {paddingTop: useBarBottom() + 14}]}>
+    <View style={[s.head, {paddingTop: useBarBottom() + 8}]}>
       <View style={s.line}>
         <Text style={[type.page, s.title]} accessibilityRole="header">
           {title}

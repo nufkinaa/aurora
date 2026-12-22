@@ -7,7 +7,7 @@ import Pic, {posterArt, wideArt} from './Pic';
 import Tap from './Tap';
 import Track from './Track';
 import {HeroItem} from '../../api';
-import {lengthWords} from '../../leadWords';
+import {lengthWords} from '../../when';
 import {phoneNative} from '../native';
 import {colors, radius, ramp, size, type} from '../theme';
 

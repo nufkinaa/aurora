@@ -6,6 +6,7 @@ import React, {useEffect, useRef, useState, useSyncExternalStore} from 'react';
 import {Animated, Image, StyleSheet, Text, View} from 'react-native';
 import AuroraHeroArt from '../specs/AuroraHeroArtNativeComponent';
 import Btn from './Btn';
+import Ends from './Ends';
 import {artPath, imgSrc, HeroItem, ImgSource, PartySummary} from '../api';
 import {COL_TOP_ID} from '../homeLayout';
 import {itemKey} from '../homeMerge';
@@ -183,7 +184,12 @@ export const HeroWords = React.memo(function HeroWordsBlock({
             {w.small}
           </Text>
         ) : null}
-        {w.big ? <Text style={styles.big}>{w.big}</Text> : null}
+        {w.big ? (
+          <View style={styles.bigRow}>
+            <Text style={styles.big}>{w.big}</Text>
+            {w.left ? <Ends seconds={w.left} style={styles.ends} /> : null}
+          </View>
+        ) : null}
       </Animated.View>
       <View style={styles.actions}>
         <Btn uiId="home.hero.play" primary ref={playRef} icon={w.act === 'Have a look' ? undefined : 'play'} label={w.act} hasTVPreferredFocus edgeLeft onFocusChange={onFocus} onPress={() => onPlay(item)} />
@@ -207,5 +213,7 @@ export const styles = StyleSheet.create({
   logoUnknown: {width: LOGO.w, height: LOGO.h},
   small: {color: colors.text, fontSize: 16, lineHeight: 22, fontWeight: '600', marginTop: 10, maxWidth: 520},
   big: {color: colors.text, fontSize: fontSize.title, lineHeight: 34, fontWeight: '700', letterSpacing: -0.7},
+  bigRow: {flexDirection: 'row', alignItems: 'baseline', gap: 12},
+  ends: {color: colors.text, fontSize: 17, lineHeight: 24, fontWeight: '600'},
   actions: {flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 14},
 });

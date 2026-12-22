@@ -2,13 +2,15 @@
 // button, and the light along the edge as far as you are through it. Home's first screen, a title's page.
 // Put another title in and the picture, the words and the light move over to it.
 import React, {useEffect, useRef, useState} from 'react';
-import {Animated, Image, StyleProp, StyleSheet, Text, TextStyle, View, useWindowDimensions} from 'react-native';
+import {Animated, Image, StyleSheet, Text, View, useWindowDimensions} from 'react-native';
 import {useDockHeight} from './Dock';
 import Icon from './Icon';
 import {logoArt} from './Pic';
 import {artPath, HeroItem, imgSrc, ImgSource} from '../../api';
-import {endsWords, imdbOf} from '../../leadWords';
+import Ends from '../../components/Ends';
+import {imdbOf} from '../../leadWords';
 import AuroraHeroArt from '../../specs/AuroraHeroArtNativeComponent';
+import {endsWords} from '../../when';
 import {Ink, phoneNative} from '../native';
 import {colors, EASE, ramp, size, space, type} from '../theme';
 
@@ -96,6 +98,7 @@ export default function Hero({item, share = 0, power, facts, small, big, ends, s
         {big ? (
           <Text style={[type.fact, s.big, beside && s.left]}>
             {big}
+            {ends ? '\u2002\u2005' : null}
             {ends ? <Ends seconds={ends} style={s.ends} /> : null}
           </Text>
         ) : null}
@@ -109,16 +112,6 @@ export default function Hero({item, share = 0, power, facts, small, big, ends, s
       </Animated.View>
     </View>
   );
-}
-
-/** When it would be over; it follows the clock. */
-function Ends({seconds, style}: {seconds: number; style?: StyleProp<TextStyle>}) {
-  const [, setNow] = useState(0);
-  useEffect(() => {
-    const t = setInterval(() => setNow(n => n + 1), 20000);
-    return () => clearInterval(t);
-  }, []);
-  return <Text style={style}>{`${style === s.ends ? '\u2002\u2005' : ''}${endsWords(seconds)}`}</Text>;
 }
 
 const said = (f: Fact) => (typeof f === 'string' ? f : 'ends' in f ? endsWords(f.ends) : `Score ${f.score}`);

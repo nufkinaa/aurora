@@ -15,6 +15,7 @@ import {closeOverlay, openRecommend} from '../overlay';
 import {currentRouteName, pushScreen, rootNav} from '../rootNav';
 import {showToast} from '../toast';
 import {track} from '../usage';
+import {lengthWords} from '../when';
 import theme from '../theme';
 
 const {colors, fontSize} = theme;
@@ -42,7 +43,7 @@ export default function TitleMenu({item, onRemove}: {item: HeroItem; onRemove?: 
 
   const words = leadWords(item);
   const p = item.progress;
-  const left = p && !p.finished && p.duration > 0 && p.position > 10 ? Math.max(1, Math.round((p.duration - p.position) / 60)) : 0;
+  const left = p && !p.finished && p.duration > 0 && p.position > 10 ? p.duration - p.position : 0;
   const art = artSrc(item.backdrop || item.cover || item.poster, 128).src;
   const about = episode ? `Season ${item.season}, episode ${item.episode}` : [item.year, item.type === 'show' ? 'Show' : item.type ? 'Film' : null].filter(Boolean).join(', ');
   const from = item.hh?.from?.length ? item.hh : null;
@@ -100,7 +101,7 @@ export default function TitleMenu({item, onRemove}: {item: HeroItem; onRemove?: 
     inList && mine,
     onRemove && <Line key="x" icon="close" label="Remove from Continue Watching" uiId="menu.remove" onPress={then(() => onRemove(item))} />,
     from && <Line key="n" icon="close" label="Not for me" uiId="menu.dismiss" onPress={notForMe} />,
-    plays && <Line key="p" icon="play" label={left ? 'Resume' : 'Play'} value={left ? `${left} min left` : null} uiId="menu.play" onPress={play} />,
+    plays && <Line key="p" icon="play" label={left ? 'Resume' : 'Play'} value={left ? `${lengthWords(left)} left` : null} uiId="menu.play" onPress={play} />,
     <Line key="d" icon={episode ? 'list' : 'info'} label={episode ? 'All episodes' : 'About this title'} uiId="menu.details" onPress={page} />,
     !inList && mine,
     plays && seen !== null && <Line key="w" icon="xray" label={seen ? 'Mark as not watched' : 'Mark as watched'} uiId="menu.watched" onPress={watched} />,
