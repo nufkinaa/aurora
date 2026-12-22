@@ -21,6 +21,7 @@ const BIG = 196;
 const SIZE = 84;
 const RING = 4;
 const COLS = 7;
+const FADE = {start: 28, end: 40};
 
 const Choice = React.memo(function Choice({f, first, onSee, onTake}: {f: Character; first: boolean; onSee: (f: Character) => void; onTake: (f: Character) => void}) {
   return (
@@ -61,6 +62,7 @@ export default function YourFace({navigation}: NativeStackScreenProps<RootStackP
           keyExtractor={f => f.id}
           initialNumToRender={Math.max(4, Math.ceil(offered.indexOf(start) / COLS) + 1)}
           windowSize={5}
+          fadingEdgeLength={FADE}
           showsVerticalScrollIndicator={false}
           contentContainerStyle={[styles.grid, {paddingBottom: safeBottom + spacing.lg}]}
           renderItem={({item}) => <Choice f={item} first={item === start} onSee={setSeen} onTake={take} />}
