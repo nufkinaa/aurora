@@ -82,6 +82,9 @@ export function useBelow(t: Title, ready: boolean, profileId: string): Below {
 // (under the picture there is room for a face, a name on two lines and the part, to the last dp)
 const FACE = 74;
 const CELL = 112;
+// The words are narrower than the column: two names beside each other never read as one.
+const WORDS = CELL - 6;
+const longWord = (name: string) => /\S{13}/.test(name);
 const nameOf = (p: XrayPerson) => p.name;
 
 const Actor = React.memo(function Actor({p, of, type, index, ref, focus, onFocus}: CardProps & {p: XrayPerson; of: string | null; type: 'movie' | 'series'}) {
@@ -101,7 +104,7 @@ const Actor = React.memo(function Actor({p, of, type, index, ref, focus, onFocus
         style={styles.face}>
         <Face name={p.name} uri={p.photo} size={FACE} />
       </Focusable>
-      <Text style={styles.name} numberOfLines={2}>
+      <Text style={[styles.name, longWord(p.name) && styles.longName]} numberOfLines={2}>
         {p.name}
       </Text>
       {p.role ? (
@@ -127,6 +130,8 @@ export function People({people, t, onFocus}: {people: XrayPerson[]; t: Title; on
 const styles = StyleSheet.create({
   cell: {width: CELL},
   face: {width: FACE, height: FACE, borderRadius: FACE / 2, borderWidth: 0},
-  name: {color: colors.text, fontSize: 15, lineHeight: 19, fontWeight: '600', marginTop: 10},
-  role: {color: colors.textDim, fontSize: 14, lineHeight: 18, marginTop: 1},
+  name: {width: WORDS, color: colors.text, fontSize: 15, lineHeight: 19, fontWeight: '600', marginTop: 10},
+  // ("Schwarzenegger" is whole)
+  longName: {width: CELL + 3, fontSize: 14},
+  role: {width: WORDS, color: colors.textDim, fontSize: 14, lineHeight: 18, marginTop: 1},
 });
