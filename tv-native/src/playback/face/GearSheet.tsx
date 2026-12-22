@@ -6,7 +6,7 @@ import {useAskIn} from '../../askIn';
 import Face from '../../components/Face';
 import Focusable from '../../components/Focusable';
 import Line from '../../components/Line';
-import Sheet, {Group, Say, sheetStyles} from '../../components/Sheet';
+import Sheet, {LIST_FADE, Group, Say, sheetStyles} from '../../components/Sheet';
 import Words, {Word} from '../../components/Words';
 import {nextHost, party, REACTIONS, sendPartyReaction} from '../../party';
 import theme from '../../theme';
@@ -58,7 +58,7 @@ const Ask = ({p}: {p: Session}) => {
       keyExtractor={r => r.key}
       contentContainerStyle={sheetStyles.body}
       showsVerticalScrollIndicator={false}
-      fadingEdgeLength={28}
+      fadingEdgeLength={LIST_FADE}
       initialNumToRender={10}
       windowSize={9}
       renderItem={({item: {p: who, head, key}}) =>

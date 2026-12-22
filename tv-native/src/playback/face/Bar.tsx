@@ -109,39 +109,43 @@ export default function Bar({p, hidden, trackRef}: {p: Session; hidden: boolean;
   };
   const {next} = s;
   return (
-    <Animated.View style={[styles.bar, {opacity: hidden ? 0 : come}]} pointerEvents="box-none">
-      <View style={styles.shade} />
-      <View style={styles.over}>
-        <Live value={p.marker}>{m => (m?.thumb ? <Aim p={p} t={m.t} width={width} /> : <Names p={p} />)}</Live>
-      </View>
-      <TVFocusGuideView trapFocusLeft trapFocusRight style={styles.track}>
-        <Focusable
-          ref={trackRef as never}
-          uiId="player.scrub"
-          noScale
-          ring="none"
-          hasTVPreferredFocus
-          accessibilityLabel={`${nameOf(p)}, ${s.paused ? 'paused' : 'playing'}`}
-          onFocusChange={onTrack}
-          onPress={p.scrubOk}
-          style={styles.reach}
-          focusOverlay={<Track p={p} width={width} on />}>
-          <Track p={p} width={width} />
-        </Focusable>
-      </TVFocusGuideView>
-      <TVFocusGuideView autoFocus trapFocusLeft trapFocusRight style={styles.row}>
-        {hasEpisodes(p) ? <Btn small uiId="player.episodes.open" icon="series" label="Episodes" onFocusChange={inRow} onPress={() => p.open('episodes')} /> : null}
-        {next ? <Btn small uiId="player.next" icon="skip" label="Next episode" onFocusChange={inRow} onPress={() => p.goNext(next, false)} /> : null}
-        <Btn small uiId="player.subtitles.open" icon="cc" label="Subtitles and sound" onFocusChange={inRow} onPress={() => p.open('sound')} />
-        <Btn small uiId="player.settings.open" icon="gear" label="Settings" onFocusChange={inRow} onPress={() => p.open('gear')} />
-        {s.paused && s.item ? <Btn small uiId="player.xray" icon="people" label="Who is this?" onFocusChange={inRow} onPress={() => whoIsThis(p)} /> : null}
-      </TVFocusGuideView>
-    </Animated.View>
+    // (two views: a plain opacity in place of the animated one never reaches the screen)
+    <View style={[styles.bar, hidden && styles.gone]} pointerEvents="box-none">
+      <Animated.View style={[styles.bar, {opacity: come}]} pointerEvents="box-none">
+        <View style={styles.shade} />
+        <View style={styles.over}>
+          <Live value={p.marker}>{m => (m?.thumb ? <Aim p={p} t={m.t} width={width} /> : <Names p={p} />)}</Live>
+        </View>
+        <TVFocusGuideView trapFocusLeft trapFocusRight style={styles.track}>
+          <Focusable
+            ref={trackRef as never}
+            uiId="player.scrub"
+            noScale
+            ring="none"
+            hasTVPreferredFocus
+            accessibilityLabel={`${nameOf(p)}, ${s.paused ? 'paused' : 'playing'}`}
+            onFocusChange={onTrack}
+            onPress={p.scrubOk}
+            style={styles.reach}
+            focusOverlay={<Track p={p} width={width} on />}>
+            <Track p={p} width={width} />
+          </Focusable>
+        </TVFocusGuideView>
+        <TVFocusGuideView autoFocus trapFocusLeft trapFocusRight style={styles.row}>
+          {hasEpisodes(p) ? <Btn small uiId="player.episodes.open" icon="series" label="Episodes" onFocusChange={inRow} onPress={() => p.open('episodes')} /> : null}
+          {next ? <Btn small uiId="player.next" icon="skip" label="Next episode" onFocusChange={inRow} onPress={() => p.goNext(next, false)} /> : null}
+          <Btn small uiId="player.subtitles.open" icon="cc" label="Subtitles and sound" onFocusChange={inRow} onPress={() => p.open('sound')} />
+          <Btn small uiId="player.settings.open" icon="gear" label="Settings" onFocusChange={inRow} onPress={() => p.open('gear')} />
+          {s.paused && s.item ? <Btn small uiId="player.xray" icon="people" label="Who is this?" onFocusChange={inRow} onPress={() => whoIsThis(p)} /> : null}
+        </TVFocusGuideView>
+      </Animated.View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   bar: {position: 'absolute', left: 0, right: 0, bottom: 0, height: 320},
+  gone: {opacity: 0},
   shade: {position: 'absolute', left: 0, right: 0, bottom: 0, height: 250, experimental_backgroundImage: SHADE},
   over: {position: 'absolute', left: spacing.pageX, right: spacing.pageX, bottom: NAMES_AT},
   names: {flexDirection: 'row', alignItems: 'flex-end', gap: spacing.xl},

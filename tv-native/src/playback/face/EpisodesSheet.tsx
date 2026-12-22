@@ -5,7 +5,7 @@ import {api, Episode, imgSrc, Item, ProfileState} from '../../api';
 import Focusable from '../../components/Focusable';
 import Icon from '../../components/Icon';
 import Line from '../../components/Line';
-import Sheet, {Say, sheetStyles} from '../../components/Sheet';
+import Sheet, {LIST_FADE, Say, sheetStyles} from '../../components/Sheet';
 import Words from '../../components/Words';
 import theme from '../../theme';
 import {nameOf} from '../parts/label';
@@ -129,13 +129,13 @@ export default function EpisodesSheet({p}: {p: Session}) {
             data={list}
             keyExtractor={e => e.id}
             initialScrollIndex={Math.max(0, at - 1)}
-            getItemLayout={(_, i) => ({length: ROW, offset: ROW * i, index: i})}
+            getItemLayout={(_, i) => ({length: ROW, offset: LIST_FADE.start + ROW * i, index: i})}
             initialNumToRender={7}
             windowSize={5}
             style={styles.list}
             contentContainerStyle={styles.listIn}
             showsVerticalScrollIndicator={false}
-            fadingEdgeLength={28}
+            fadingEdgeLength={LIST_FADE}
             renderItem={({item: e, index}) => (
               <Row
                 e={e}
@@ -156,7 +156,7 @@ export default function EpisodesSheet({p}: {p: Session}) {
 const styles = StyleSheet.create({
   wait: {alignSelf: 'flex-start', marginVertical: 14},
   list: {flexGrow: 0, flexShrink: 1},
-  listIn: {paddingHorizontal: 13},
+  listIn: {paddingHorizontal: 13, paddingTop: LIST_FADE.start, paddingBottom: LIST_FADE.end},
   row: {height: ROW, justifyContent: 'center'},
   press: {marginHorizontal: -13, height: ROW - 4, flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 13 + STILL.w + 14 - 6, paddingRight: 13, borderRadius: 14},
   words: {flex: 1, minWidth: 0},

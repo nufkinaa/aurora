@@ -85,10 +85,9 @@ export default function Player({route, navigation}: NativeStackScreenProps<RootS
         cues={s.cues}
         time={p.time}
         late={on ? s.delays[on.url] || 0 : 0}
-        sizePx={CUE_PX[style.subSize]}
         look={cueLook(style)}
         bottom={cueBottomFor(style.subPos, room, height)}
-        right={!PHONE && s.panel ? face().PANEL_W : 0}
+        {...(PHONE ? {right: 0, sizePx: CUE_PX[style.subSize]} : face().cueBeside(p, CUE_PX[style.subSize]))}
       />
     ) : null;
   return (
