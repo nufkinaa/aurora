@@ -26,6 +26,26 @@ ui.test("a phone: the best size lands though the server is busy, and the size is
   assert.match(await page.innerText(".dl-room"), /used, room for/);
 }));
 
+ui.test("from a title's page: Download, its progress on the button, then Downloaded, where Remove is; an episode from its own menu", withPage(PHONE, async ({ page, go, lib }) => {
+  const tool = page.locator('[data-ui="detail.offline"]');
+  let release;
+  const held = new Promise((r) => { release = r; });
+  await page.route("**/stream/video/**", async (route) => { await held; route.continue().catch(() => {}); });
+  await go(`#/movie/${lib.film1.id}`, '[data-ui="detail.offline"]:not([disabled])');
+  await tool.click();
+  await page.locator('[data-ui="download.size"]', { hasText: /^Best/ }).click();
+  await tool.filter({ hasText: "%" }).waitFor();
+  release();
+  await tool.filter({ hasText: "Downloaded" }).waitFor({ timeout: 30000 });
+  await tool.click();
+  await page.locator(".menu-line", { hasText: "Remove from this device" }).click();
+  await tool.filter({ hasText: /^Download$/ }).waitFor();
+  await go(`#/show/${lib.show.id}`, '[data-ep="1x1"]');
+  await page.locator('[data-ep="1x1"] .icon-btn').click();
+  await page.locator(".menu-line", { hasText: "Download" }).click();
+  await until(async () => (await all(page)).includes(lib.e1.id), "the episode is here");
+}));
+
 ui.test("one that has to wait is there from the first second, says so in plain words, and Stop stops it on the server too", withPage(PHONE, async ({ page, srv, lib }) => {
   // an encode: it waits behind somebody's stream
   await page.evaluate(async (id) => {
