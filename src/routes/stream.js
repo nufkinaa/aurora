@@ -840,7 +840,7 @@ router.get("/stream/transcode/:id/:ss/index.m3u8", async (req, res) => {
     const audio = Math.max(0, Math.min(31, parseInt(req.query.a, 10) || 0)); // which audio stream (multi-dub)
     // &snd=mc: the film's own channels (remux.soundOf); rides every segment URI below
     const snd = soundLib.wantFromQuery(req.query.snd) && remux.soundOf(entry.path, audio, "mc").tag ? "mc" : null;
-    const dir = await timed(res, "job", () => remux.ensure(entry.path, req.params.id, { vcodec: v, ss, seek: req.query.seek === "1", fmt, vtag, audio, snd }));
+    const dir = await timed(res, "job", () => remux.ensure(entry.path, req.params.id, { vcodec: v, ss, seek: req.query.seek === "1", fmt, vtag, audio, snd, viewer: viewerOf(req) }));
     remux.noteViewer(dir, viewerOf(req)); // whose goodbye may stop it (the bye route below)
     // Segment URIs carry ?v= (and &seg= for fMP4 jobs, &a= for a chosen audio
     // stream, EXT-X-MAP included) so the segment route can resolve this

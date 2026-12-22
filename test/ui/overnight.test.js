@@ -1,11 +1,8 @@
-// Overnight (src/media/overnight.js) in the real browser, on a private
-// instance:
-//   - Admin → Library → Download rules: the switch, the hours, the room it
-//     may use and the downloads ahead are saved by the press itself.
-//   - The real thing: this Chrome is seen with a person, the person is in the
-//     middle of "Test Film Two" (MKV, two AC-3 tracks: Chrome repackages it
-//     live), Run now prepares a copy for this browser, and the next start
-//     plays that copy as a file — no live repackaging, no encoder.
+// Overnight (src/media/overnight.js) in the real browser, on a private instance:
+// this Chrome is seen with a person, the person is in the
+// middle of "Test Film Two" (MKV, two AC-3 tracks: Chrome repackages it
+// live), Run now prepares a copy for this browser, and the next start
+// plays that copy as a file — no live repackaging, no encoder.
 const path = require("path");
 const assert = require("node:assert/strict");
 const { suite, openAdmin, goto, signIn, PHONE } = require("./helpers");
@@ -64,7 +61,7 @@ ui.test("the real thing: Run now prepares a copy for this Chrome, and the next s
   const st = await until(async () => {
     const s = await api.adminGet("/api/admin/overnight");
     return s.prepared.some((p) => p.id === film.id) && !s.making ? s : null;
-  }, "the copy prepared (the lowest priority there is: on a loaded machine it waits for idle cores)", 300000);
+  }, "the copy prepared", 120000);
   const prep = st.prepared.find((p) => p.id === film.id);
   assert.equal(prep.kind, "copy", "the picture copied, the sound made AAC: Chrome decodes H.264");
   assert.equal(prep.reason, "continue");

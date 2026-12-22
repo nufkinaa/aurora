@@ -15,6 +15,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
+const until = require("./support/until");
 
 const loadWeb = () => import("../public/js/searchflow.js");
 let tvFile;
@@ -163,8 +164,7 @@ both("'Searching the catalogue…' becomes 'Still searching…' when the catalog
   const slow = new Promise((resolve) => { release = resolve; });
   const r = rig(m, [answer(["Test Film One"], { pending: true }), () => slow], { stillAfterMs: 20 });
   const done = r.run();
-  await new Promise((res) => setTimeout(res, 60));
-  assert.equal(r.said.at(-1), "Still searching…");
+  await until(() => r.said.at(-1) === "Still searching…", "Still searching…");
   release(answer(["Test Film One", "La Cocina"]));
   const out = await done;
   assert.equal(out.note, null);

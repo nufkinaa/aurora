@@ -1,27 +1,73 @@
-// A far seek fetches only the segment it needs (streaming round 3,
-// 2026-11-29; the patches at the top of
-// public/js/vendor/hls.min.js).
-//
-// With segments played as they arrive (progressive loading), a seek that cut
-// a segment's load short left that load's last, half-made frame in hls.js's
-// video parser. The next segment (the one the seek wanted) then began with a
-// frame from the OLD spot in the film: hls.js saw "a missing keyframe",
-// computed its first keyframe hundreds of seconds away, and went back for the
-// WHOLE previous segment before asking for the wanted one again — two or
-// three segments for every far seek on a real line.
-//
-// …and a seek BACK let the load for the old spot run to its end before the
-// wanted segment was asked for (hls.js cancelled a load only on a seek
-// forward): seconds of a thin line spent on a segment nobody will watch.
-//
-// Here the line is a throttle in front of the test server, slow enough that
-// a segment is still arriving when the click lands.
+// Seeks in a film that is repackaged as it plays (hls.js, Test Film Two):
+// inside what is buffered they land at once, and far away only the segment
+// that is wanted is fetched.
 const assert = require("node:assert/strict");
 const { suite, player, warmJit, goto, FILM_SECONDS } = require("./helpers");
 const throttle = require("../../tools/throttle-proxy");
 
 const ui = suite({ setup: async (srv) => { await warmJit(srv, srv.lib.film2.id); } });
 
+// ---------- inside the buffer ----------
+// ms from the trusted input to the element's own "seeking"
+const armSeekClock = (page) => page.evaluate(() => {
+  const v = document.querySelector(".player video");
+  window.__seekLag = [];
+  let at = 0;
+  const t = (e) => { if (e.isTrusted) at = performance.now(); };
+  addEventListener("keydown", t, true);
+  addEventListener("pointerup", t, true);
+  v.addEventListener("seeking", () => { if (at) window.__seekLag.push(performance.now() - at); at = 0; });
+});
+const lags = (page) => page.evaluate(() => window.__seekLag.slice());
+const fullyBuffered = (page) => page.waitForFunction(() => {
+  const v = document.querySelector(".player video");
+  // (hls.js holds 45 s ahead: the 60-s film, nearly all of it)
+  return v && v.buffered.length && v.buffered.start(0) <= v.currentTime && v.buffered.end(0) >= Math.min(v.duration - 1, v.currentTime + 40);
+}, null, { timeout: 30000 });
+
+ui.test("a skip inside what is buffered lands at once, and three in a row add up", async ({ page, srv, signIn, freshProfile, lib }) => {
+  await signIn(await freshProfile());
+  await player.open(page, srv, lib.film2.id, { min: 1 });
+  await fullyBuffered(page);
+  await armSeekClock(page);
+  await page.evaluate(() => document.activeElement && document.activeElement.blur());
+
+  const before = (await player.state(page)).t;
+  await page.keyboard.press("ArrowRight");
+  await page.waitForFunction(() => window.__seekLag.length >= 1);
+  const [lag] = await lags(page);
+  // (it used to wait out a 250 ms debounce before touching the element)
+  assert.ok(lag < 150, `the skip reached the element ${Math.round(lag)} ms after the press`);
+  const at = (await player.state(page)).t;
+  assert.ok(Math.abs(at - (before + 10)) < 2, `after one skip at ${at}, expected ${before + 10}`);
+
+  // a burst still adds up: 10 + 10 + 10
+  await page.waitForTimeout(1500);
+  const b2 = (await player.state(page)).t;
+  for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowRight");
+  await page.waitForFunction((want) => Math.abs(document.querySelector(".player video").currentTime - want) < 2.5, b2 + 30, { timeout: 5000 });
+  await player.advancing(page);
+  assert.ok(b2 + 30 < FILM_SECONDS);
+});
+
+ui.test("a click on the timeline lands at once", async ({ page, srv, signIn, freshProfile, lib }) => {
+  await signIn(await freshProfile());
+  await player.open(page, srv, lib.film2.id, { min: 1 });
+  await fullyBuffered(page);
+  await armSeekClock(page);
+  await player.scrubTo(page, 0.7);
+  await page.waitForFunction(() => window.__seekLag.length >= 1);
+  const [lag] = await lags(page);
+  assert.ok(lag < 150, `the click reached the element ${Math.round(lag)} ms after the release`);
+  await page.waitForFunction((want) => Math.abs(document.querySelector(".player video").currentTime - want) < 3, FILM_SECONDS * 0.7);
+  await player.advancing(page);
+});
+
+// ---------- far away, on a slow line ----------
+// With segments played as they arrive, a seek that cut a load short left its
+// half-made frame in hls.js, which then fetched the whole previous segment
+// before the wanted one; and a seek back let the old spot's load run to its
+// end first (the patches at the top of public/js/vendor/hls.min.js).
 // The film through a slow line (600 kbit/s: a ~420 kB segment takes seconds),
 // with every load hls.js starts, finishes and appends recorded. The page
 // itself loads at full speed first (its code is then in the browser's cache).

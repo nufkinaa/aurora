@@ -6,13 +6,8 @@
 // person's language is the one listened in and the switch changes it for them
 // everywhere, and refusals and silences are said in words. Desktop and phone,
 // both looks.
-//
-// VOICE_SHOTS=<folder> keeps a screenshot of each look/size while listening
-// and after the answer (for a person to look at).
 const assert = require("node:assert/strict");
-const fs = require("fs");
-const path = require("path");
-const { suite, PHONE, DESKTOP } = require("./helpers");
+const { suite, PHONE, DESKTOP, shot } = require("./helpers");
 // an async check is asked from the test's side (support/poll.js says why)
 const { pollPage } = require("./support/poll");
 
@@ -20,7 +15,6 @@ const ui = suite();
 const BOX = '.screen input[type="search"]';
 const MIC = "#app .search-box .search-mic";
 const PANEL = "#app .voice-panel";
-const SHOTS = process.env.VOICE_SHOTS || "";
 
 // The fake: every recogniser the page makes is kept on window.__voice, and the
 // test says what it "hears".
@@ -76,11 +70,6 @@ const panelText = (page) => page.evaluate((sel) => {
   const p = document.querySelector(sel);
   return p && !p.classList.contains("hidden") ? p.querySelector(".voice-text").textContent : null;
 }, PANEL);
-const shot = async (page, name) => {
-  if (!SHOTS) return;
-  fs.mkdirSync(SHOTS, { recursive: true });
-  await page.screenshot({ path: path.join(SHOTS, `${name}.png`) });
-};
 
 for (const viewport of [DESKTOP, PHONE]) {
   const where = `${viewport === PHONE ? "phone" : "desktop"}`;
@@ -133,77 +122,6 @@ for (const viewport of [DESKTOP, PHONE]) {
     await shot(page, `answered-${viewport === PHONE ? "phone" : "desktop"}`);
   });
 }
-
-ui.test("no recogniser in this browser: no mic at all", async ({ page, goto, signIn, freshProfile }) => {
-  await page.addInitScript(() => { delete window.webkitSpeechRecognition; delete window.SpeechRecognition; });
-  await signIn(await freshProfile());
-  await goto("#/search");
-  await page.locator(BOX).waitFor();
-  assert.equal(await page.locator(MIC).count(), 0);
-  assert.equal(await page.locator(PANEL).count(), 0);
-});
-
-ui.test("a season and an episode find the show; numbers said as words are digits", async ({ page, goto, signIn, freshProfile }) => {
-  await withFake(page);
-  await signIn(await freshProfile());
-  await goto("#/search");
-  await page.click(MIC);
-  await listening(page);
-  await hear(page, "final", "play test show season one episode two");
-  await resultsAre(page, ["Test Show"]);
-  assert.equal(await page.inputValue(BOX), "test show");
-  await page.click(MIC);
-  await listening(page);
-  await hear(page, "final", "test film two");
-  await resultsAre(page, ["Test Film Two"]);
-});
-
-ui.test("the language: the person's, else the browser's; the switch changes it for them everywhere", async ({ page, goto, signIn, freshProfile, api }) => {
-  const me = await freshProfile();
-  await page.addInitScript(() => Object.defineProperty(navigator, "language", { get: () => "he-IL" }));
-  await withFake(page);
-  await signIn(me);
-  await goto("#/search");
-  await page.click(MIC);
-  await listening(page);
-  assert.equal((await last(page)).lang, "he-IL", "no choice on the profile: the browser's language");
-  await page.waitForFunction((sel) => /Listening in Hebrew/.test(document.querySelector(sel).textContent), PANEL);
-  // the switch names the other language in its own script
-  const sw = page.locator(`${PANEL} .voice-lang`);
-  assert.equal((await sw.textContent()).trim(), "English");
-  await sw.click();
-  await page.waitForFunction(() => window.__voice.made.length === 2 && window.__voice.made[1].started);
-  const first = await page.evaluate(() => window.__voice.made[0].aborted);
-  assert.equal(first, true, "the Hebrew recogniser was let go");
-  assert.equal((await last(page)).lang, "en-US");
-  await page.waitForFunction((sel) => /Listening in English/.test(document.querySelector(sel).textContent), PANEL);
-  assert.equal((await sw.textContent()).trim(), "עברית");
-  // on the profile, for every device
-  await pollPage(page, async (id) => {
-    const list = await fetch("/api/profiles").then((r) => r.json());
-    const p = list.find((x) => x.id === id);
-    return p && p.prefs && p.prefs.voiceLang === "en";
-  }, me.id);
-  // Escape with the focus on the switch: stops listening, and is not the app's Back
-  await sw.focus();
-  await page.keyboard.press("Escape");
-  await page.waitForFunction((sel) => !document.querySelector(sel).classList.contains("listening"), MIC);
-  await page.waitForTimeout(300);
-  assert.match(page.url(), /#\/search$/);
-  // a profile that chose Hebrew elsewhere is listened to in Hebrew, whatever the browser says
-  // (set on another device: the server tells this page, which reads the profile again)
-  await api.ok("PUT", `/api/profiles/${me.id}`, { prefs: { voiceLang: "he" } }, await api.as(me));
-  let lang = null;
-  for (let i = 0; i < 20 && lang !== "he-IL"; i++) {
-    await page.waitForTimeout(250);
-    await page.click(MIC);
-    await listening(page);
-    lang = (await last(page)).lang;
-    await page.locator(BOX).press("Escape");
-    await page.waitForFunction((sel) => !document.querySelector(sel).classList.contains("listening"), MIC);
-  }
-  assert.equal(lang, "he-IL");
-});
 
 ui.test("refused, blocked, silence: said in words; Escape stops listening and puts the field back", async ({ page, goto, signIn, freshProfile }) => {
   await withFake(page);

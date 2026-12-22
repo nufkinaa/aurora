@@ -23,6 +23,12 @@ const server = require("../../scripts/ui-test-server");
 const ARTIFACTS = path.join(__dirname, "artifacts");
 const HEADED = !!process.env.HEADED && process.env.HEADED !== "0";
 
+// Midday in every test, whatever the hour: at night the server does its
+// night's work (02:00 to 07:00) beside the test, and "today" can end part-way.
+const utcHour = new Date().getUTCHours();
+const ZONE = utcHour === 12 ? "Etc/GMT" : `Etc/GMT${utcHour < 12 ? "-" : "+"}${Math.abs(12 - utcHour)}`; // (their sign is the other way round)
+process.env.TZ = ZONE; // (the private server has it too)
+
 const DESKTOP = { width: 1280, height: 720 };
 const PHONE = { width: 390, height: 844 };
 
@@ -190,6 +196,15 @@ const watch = (page, origin, allowed) => {
   return { problems, lines };
 };
 
+// A picture of the page to look at by hand: with UI_SHOTS=1 it goes to
+// test/ui/artifacts/, otherwise nothing is done.
+const shot = async (page, name) => {
+  if (process.env.UI_SHOTS !== "1") return;
+  await page.waitForTimeout(700); // (screens, sheets and pictures fade in)
+  fs.mkdirSync(ARTIFACTS, { recursive: true });
+  await page.screenshot({ path: path.join(ARTIFACTS, `${path.basename(require.main ? require.main.filename : "ui", ".test.js")}-${name}.png`) }).catch(() => {});
+};
+
 const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 80);
 
 // ---------- the suite ----------
@@ -233,6 +248,7 @@ const suite = (opts = {}) => {
       const { srv, browser } = ctx;
       const phone = viewport.width < 600;
       const context = await browser.newContext({
+        timezoneId: ZONE,
         viewport,
         // a phone is a touch device with a coarse pointer: the app branches on both
         ...(phone ? { hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : {}),
@@ -582,7 +598,7 @@ const openAdmin = async (page, srv, screen = "") => {
 };
 
 module.exports = {
-  suite, signIn, goto, waitForScreen, assertNoHorizontalOverflow, quietFor, player,
+  shot, suite, signIn, goto, waitForScreen, assertNoHorizontalOverflow, quietFor, player,
   launchBrowser, makeApi, describeLibrary, warmJit, openAdmin,
   DESKTOP, PHONE, ARTIFACTS,
   FILM_SECONDS: server.FILM_SECONDS, EPISODE_SECONDS: server.EPISODE_SECONDS, IDS: server.IDS, certificatesSeed: server.certificatesSeed,

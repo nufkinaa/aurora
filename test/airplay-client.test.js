@@ -659,7 +659,8 @@ test("the address changes for the TV and Safari lets go of it for a moment: that
 });
 
 test("AirPlay ended moments after it began: the phone's stream comes back once things have settled", async (t) => {
-  const { air, video, log } = await harness({ envOverride: env({ settleMs: 80 }) });
+  let clock = 0;
+  const { air, video, log } = await harness({ envOverride: env({ settleMs: 20, now: () => clock }) });
   t.after(() => air.destroy());
   video.src = "blob:https://tv.example/x";
   fire(video, "webkitplaybacktargetavailabilitychanged", { availability: "available" });
@@ -670,7 +671,8 @@ test("AirPlay ended moments after it began: the phone's stream comes back once t
   video.webkitCurrentPlaybackTargetIsWireless = false;
   fire(video, "webkitcurrentplaybacktargetiswirelesschanged");
   assert.ok(air.active(), "not yet: this may be our own change of address");
-  await wait(200);
+  clock = 20;
+  await wait(100);
   assert.equal(air.active(), false);
   assert.equal(log.filter((l) => l[0] === "back").length, 1);
   air.destroy();

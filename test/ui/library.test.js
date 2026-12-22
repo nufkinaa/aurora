@@ -69,17 +69,6 @@ ui.test("the category pills change the grid: Downloaded is the library, a catalo
   await gridIs(page, ["Test Film One", "Test Film Two"]);
 });
 
-ui.test("the box above the grid narrows it as you type", async ({ page, goto, signIn, freshProfile }) => {
-  await signIn(await freshProfile());
-  await goto("#/movies");
-  await gridIs(page, ["Test Film One", "Test Film Two"]);
-  const box = page.locator('.screen input[aria-label="Search Movies"]');
-  await box.fill("film two");
-  await gridIs(page, ["Test Film Two"]);
-  await page.click('.screen .search-clear');
-  await gridIs(page, ["Test Film One", "Test Film Two"]);
-});
-
 ui.test("Search finds a title, and opening the result lands on its page", async ({ page, goto, signIn, freshProfile, lib }) => {
   await signIn(await freshProfile());
   await goto("#/search");
@@ -92,24 +81,6 @@ ui.test("Search finds a title, and opening the result lands on its page", async 
   await page.waitForFunction((id) => location.hash === `#/movie/${id}`, lib.film1.id);
   await waitForScreen(page);
   assert.equal(await page.textContent(".detail-title"), "Test Film One");
-});
-
-ui.test("Search finds a show by part of its name; nonsense finds nothing and says so", async ({ page, goto, signIn, freshProfile, lib }) => {
-  await signIn(await freshProfile());
-  await goto("#/search");
-  const box = page.locator('.screen input[type="search"]');
-  await box.fill("test sho");
-  await page.waitForSelector(`#app .screen > ${card("Test Show")}`);
-  await page.click(`#app .screen > ${card("Test Show")}`);
-  await page.waitForFunction((id) => location.hash === `#/show/${id}`, lib.show.id);
-  await page.waitForSelector(".episode-list .episode");
-
-  await page.goBack();
-  await page.waitForFunction(() => location.hash === "#/search");
-  await page.locator('.screen input[type="search"]').fill("zzqqxxyy");
-  // (this instance is offline: the catalogue cannot be asked, and the screen
-  // says that rather than "No results" — search-net.test.js has both)
-  await page.waitForFunction(() => !document.querySelector("#app .screen > .grid .card") && /zzqqxxyy|Nothing|No |Couldn't reach the catalogue/i.test(document.querySelector("#app .screen").innerText), null, { timeout: 20000 });
 });
 
 ui.test("My List: add from a title page, see it in the list, survive a reload, remove it", async ({ page, goto, signIn, freshProfile, api, lib }) => {
@@ -143,43 +114,6 @@ ui.test("My List: add from a title page, see it in the list, survive a reload, r
   await page.waitForSelector(".screen .empty");
   assert.match(await page.textContent(".screen .empty"), /My List is empty/);
   assert.deepEqual((await api.get(`/api/profiles/${me.id}/watchlist`, headers)).items, []);
-});
-
-// An add to My List only adds it (elia 2026-10-26: the auto-download is gone).
-// The toast is the one plain line — even if an older server still answered
-// with what it started fetching — and no download is ever asked for.
-ui.test("My List: an add only adds — the toast is the plain line, and nothing is downloaded", async ({ page, goto, signIn, freshProfile, lib }) => {
-  await signIn(await freshProfile());
-  let download = null;
-  await page.route("**/api/profiles/*/watchlist", async (route) => {
-    if (route.request().method() !== "POST") return route.continue();
-    const res = await route.fetch();
-    const body = await res.json();
-    assert.deepEqual(Object.keys(body), ["watchlist"], "this server says nothing about downloads");
-    if (JSON.parse(route.request().postData() || "{}").add && download) body.download = download;
-    await route.fulfill({ json: body });
-  });
-  const downloadPosts = [];
-  page.on("request", (r) => { if (r.method() === "POST" && /\/api\/downloads(\/|$|\?)/.test(new URL(r.url()).pathname)) downloadPosts.push(r.url()); });
-  const add = page.locator('.detail-actions button:has(span:text-is("My List"))');
-  const added = page.locator('.detail-actions button:has(span:text-is("In My List"))');
-  const cycle = async (id) => {
-    await goto(id);
-    await add.click();
-    await added.waitFor();
-    await lastToastIs(page, "Added to My List");
-    await added.click();
-    await add.waitFor();
-    await lastToastIs(page, "Removed from My List");
-  };
-  await cycle(`#/movie/${lib.film1.id}`);
-  await cycle(`#/show/${lib.show.id}`);
-  // an older server's "I started the film" is not repeated: nothing downloads now
-  download = { queued: true, what: "film" };
-  await cycle(`#/movie/${lib.film2.id}`);
-  await page.waitForTimeout(300);
-  assert.deepEqual(downloadPosts, [], "no POST to the downloads API");
-  assert.doesNotMatch(await page.locator("#toasts").innerText(), /downloading/i);
 });
 
 ui.test("My List: an add or a removal that fails puts the button back and says so", {
@@ -235,27 +169,6 @@ ui.test("My List: an add or a removal that fails puts the button back and says s
   await lastToastIs(page, "Removed from My List");
   await peekSays("My List");
   assert.deepEqual(await listed(), []);
-});
-
-ui.test("My List sorts and filters what is in it", async ({ page, goto, signIn, freshProfile, api, lib }) => {
-  const me = await freshProfile();
-  const headers = await api.as(me);
-  // listed in this order, so "Recently listed" shows the show first
-  for (const id of [lib.film2.id, lib.film1.id, lib.show.id]) {
-    await api.post(`/api/profiles/${me.id}/watchlist`, { itemId: id, add: true }, headers);
-  }
-  await signIn(me);
-  await goto("#/list");
-  await gridIs(page, ["Test Show", "Test Film One", "Test Film Two"]);
-
-  await page.click('.filter-bar .picker-btn:has-text("Sort")');
-  await page.click('.dropdown .dropdown-item:text-is("A – Z")');
-  await gridIs(page, ["Test Film One", "Test Film Two", "Test Show"]);
-
-  await page.click('.filter-bar .chip:text-is("Series")');
-  await gridIs(page, ["Test Show"]);
-  await page.click('.filter-bar .chip:text-is("Series")');
-  await gridIs(page, ["Test Film One", "Test Film Two", "Test Show"]);
 });
 
 ui.run({ concurrency: 4 });

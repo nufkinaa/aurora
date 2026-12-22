@@ -25,15 +25,15 @@ ui.test("play, pause, hide, freeze, close: only the playing seconds count, and t
   await player.open(page, srv, lib.film1.id);
   const startedAt = Date.now();
   await until("playing", mineNow("playing"), 15000);
-  await sleep(12000);
+  await sleep(10000);
   const playedFor = (Date.now() - startedAt) / 1000;
 
-  // 2. paused for 15 s: the card says so, and the time stands still
+  // 2. paused: the card says so, and the time stands still
   await page.evaluate(() => document.querySelector(".player video").pause());
   await until("paused", mineNow("paused"), 15000);
   const atPause = (await activity(srv)).now.find((r) => r.profile === who.name).sittingSec;
-  assert.ok(atPause >= playedFor - 7 && atPause <= playedFor + 2, `about ${Math.round(playedFor)} s played, the server says ${atPause}`);
-  await sleep(15000);
+  assert.ok(atPause >= playedFor - 6 && atPause <= playedFor + 2, `about ${Math.round(playedFor)} s played, the server says ${atPause}`);
+  await sleep(6000);
   const afterPause = (await activity(srv)).now.find((r) => r.profile === who.name).sittingSec;
   assert.ok(afterPause - atPause <= 1, `a pause counts nothing (${atPause} → ${afterPause})`);
 
@@ -53,7 +53,7 @@ ui.test("play, pause, hide, freeze, close: only the playing seconds count, and t
   assert.equal(mine.hb, 60, "and it keeps a heartbeat");
   await setVisible(true);
 
-  // 4. playing again, then the page's JavaScript STOPPED for 50 s — what a
+  // 4. playing again, then the page's JavaScript STOPPED — what a
   // closed lid (or Chrome freezing a background tab) does to it: no timers,
   // no reports, while the socket stays open (the debugger holds the page;
   // headless Chrome does not freeze a tab it shows)
@@ -67,13 +67,17 @@ ui.test("play, pause, hide, freeze, close: only the playing seconds count, and t
   // the server stops counting: the viewing goes quiet, then is closed at its last report
   await until("quiet", (a) => screenOf(a) && screenOf(a).presence === "quiet", 70000);
   assert.ok(!(await activity(srv)).now.some((r) => r.profile === who.name), "not in Watching now while it is not answering");
-  await sleep(Math.max(0, 50000 - (Date.now() - frozenAt)));
-  const closed = (await sessionsOf(srv, who.name)).find((s) => s.content === "Test Film One" || /Test Film One/i.test(s.content));
+  // (45 s without a word closes it)
+  let closed = null;
+  while (Date.now() - frozenAt < 70000 && !(closed && !closed.live)) {
+    closed = (await sessionsOf(srv, who.name)).find((s) => /Test Film One/i.test(s.content));
+    await sleep(500);
+  }
   assert.ok(closed, "the viewing is on record");
   assert.equal(closed.live, false, "closed by the server while the page was frozen");
   assert.equal(closed.endReason, "silent");
   const totalFrozen = closed.watchedSec;
-  assert.ok(totalFrozen <= playedFor + 12, `the frozen 50 s did not count (${totalFrozen} s on record)`);
+  assert.ok(totalFrozen <= playedFor + 12, `the frozen time did not count (${totalFrozen} s on record)`);
   await cdp.send("Debugger.resume");
   await cdp.send("Debugger.disable");
 

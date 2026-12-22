@@ -380,6 +380,7 @@ const start = async (opts = {}) => {
       GIT_DIR: path.join(root, "no-git"),
       AURORA_MEASURE: "0", // (no speed tests of this machine beside the test)
       AURORA_QUICK_PACK: "1",
+      AURORA_NO_LOWER: "1", // (as in the preload, for the worker that starts processes)
       TEMP: path.join(root, "tmp"), TMP: path.join(root, "tmp"), TMPDIR: path.join(root, "tmp"),
       ...(opts.env || {}),
     });
