@@ -3,13 +3,6 @@
 import {lengthWords} from '../../when';
 
 export type OfflineQuality = 'ask' | 'original' | '1080' | '720' | '480';
-export const OFFLINE_QUALITIES: {id: OfflineQuality; label: string}[] = [
-  {id: 'ask', label: 'Ask each time'},
-  {id: 'original', label: 'Original'},
-  {id: '1080', label: '1080p'},
-  {id: '720', label: '720p'},
-  {id: '480', label: '480p'},
-];
 /** How big a download is, in words: the website's (offlinePicker.js). */
 export const SIZES: {id: OfflineQuality; label: string; sub: string}[] = [
   {id: 'original', label: 'Best', sub: 'As good as the film itself. Takes the most room.'},

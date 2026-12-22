@@ -54,7 +54,11 @@ const languages = (s: Stream) => {
   return l.length > 3 ? `${l.length} languages` : l.join(' and ');
 };
 const list = (words: (string | null | undefined | false)[]) => words.filter(Boolean).join(', ');
-export {fmtSize as sizeWords} from '../replaceLogic';
+export const sizeWords = (bytes?: number) => {
+  if (!bytes) return null;
+  const gb = bytes / 1024 ** 3;
+  return gb >= 1 ? `${gb.toFixed(1)}\u00a0GB` : `${Math.round(bytes / 1024 ** 2)}\u00a0MB`;
+};
 /** Under one of the plain choices. */
 export const choiceWords = (s: Stream) => list([...(s.formats || []).slice(0, 2), languages(s)]);
 /** Under a file of the whole list (what tells two apart first: a line ends where the panel does). */
