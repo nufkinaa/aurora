@@ -4,6 +4,7 @@ const assert = require("node:assert/strict");
 const fs = require("fs");
 const path = require("path");
 const { suite, DESKTOP, PHONE } = require("./helpers");
+const { SimTV } = require("./support/sim-tv");
 
 const ui = suite();
 const play = (page) => page.locator('[data-ui="detail.play"]');
@@ -257,6 +258,28 @@ ui.test("somebody recommended it: who, and what they wrote, on its page; Not for
   await said.getByRole("button", { name: "Not for me" }).click();
   await said.waitFor({ state: "hidden" });
   assert.ok(!(await api.get(`/api/profiles/${avi.id}/household`)).items.some((i) => i.id === lib.film1.id));
+});
+
+ui.test("a TV of yours is on: More plays it there, from where you stopped, after one question", { viewport: PHONE }, async ({ page, srv, goto, signIn, freshProfile, api, lib }) => {
+  const me = await freshProfile();
+  await api.setProgress(me, lib.film2.id, 40, lib.film2.duration);
+  const tv = new SimTV({ url: srv.url, profile: me, name: "Living room TV" });
+  await tv.start();
+  try {
+    await signIn(me);
+    await goto(`#/movie/${lib.film2.id}`);
+    await play(page).waitFor();
+    await page.evaluate(async () => { const { state } = await import("/js/state.js"); while (!state.tvs || !state.tvs().length) await new Promise((r) => setTimeout(r, 100)); });
+    await more(page, "Play on Living room TV");
+    const yes = page.locator(".modal .btn-primary").or(page.locator(".rm-sheet-wrap.on .rm-sheet-row", { hasText: "Living room TV" })).first();
+    await yes.waitFor();
+    const told = () => tv.log.filter((l) => l.cmd === "play_item").pop();
+    assert.equal(told(), undefined, "nothing before the answer");
+    await yes.click();
+    await until(() => told());
+    assert.equal(told().args.item.id, lib.film2.id);
+    assert.ok(Math.abs(told().args.position - 36) <= 2, `from where it stopped: ${told().args.position}`);
+  } finally { await tv.stop(); }
 });
 
 ui.test("a title that is gone says so and leads Home", { allow: [/Failed to load resource.*404/] }, async ({ page, goto, signIn, freshProfile }) => {

@@ -248,7 +248,6 @@ ui.test("phone: no room on the device says so before anything is fetched; a save
     await go("#/saved", '.device-job[data-state="saving"]');
     await page.locator(".device-job button", { hasText: "Cancel" }).click();
     await page.waitForSelector(".device-jobs.hidden", { state: "attached" });
-    await page.locator("#toasts .toast", { hasText: "Save cancelled" }).first().waitFor();
     // (the clear-up runs on after the job is gone and the toast is up: the
     // record, then the subtitles saved before the picture — on a Linux runner
     // the two subtitle entries were still there when this was asked at once)

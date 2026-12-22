@@ -85,4 +85,24 @@ ui.test("a dialog with steps goes one step back, then closes", { viewport: DESKT
   assert.match(page.url(), /#\/movie\//);
 });
 
+ui.test("a page opened the moment a sheet closes stays open, and Back from it leads to where the sheet was", async ({ page, goto, signIn, freshProfile }) => {
+  await signIn(await freshProfile());
+  await goto("#/new");
+  for (const wait of [-1, 0, 0, 1, 1, 2, 4, 12]) {
+    await page.evaluate(async (ms) => {
+      const { openDialog } = await import("/js/ui.js");
+      const d = openDialog({ title: "A sheet", body: [] });
+      await new Promise((r) => setTimeout(r, 150));
+      d.close();
+      if (ms >= 0) await new Promise((r) => setTimeout(r, ms));
+      location.hash = "#/list";
+    }, wait);
+    await page.waitForTimeout(700);
+    assert.equal(await page.evaluate(() => location.hash), "#/list", `${wait} ms after the sheet`);
+    await page.goBack();
+    await page.waitForFunction(() => location.hash === "#/new");
+    await page.waitForTimeout(150);
+  }
+});
+
 ui.run({ concurrency: 2 });
