@@ -138,14 +138,14 @@ const summarize = (list, now = Date.now(), sinceMs = 24 * 3600 * 1000) => {
 // none of the others), bounded like them. The admin's App health → Slow
 // starts reads them: how long starts take by path, and for the slow ones,
 // WHICH STEP took the time.
-const STEPS = ["open", "item", "history", "probe", "mount", "decide", "claim", "ask", "byte", "frame"];
+const STEPS = ["open", "item", "history", "probe", "mount", "decide", "claim", "ask", "byte", "tracks", "sound", "picture", "frame"];
 const SLOW_START_MS = 6000;
 const MAX_STARTS = 600;
 const starts = []; // oldest first
 const parseSteps = (text) => {
   const out = [];
   let prev = 0;
-  for (const part of String(text || "").split(",").slice(0, 12)) {
+  for (const part of String(text || "").split(",").slice(0, 14)) {
     const [n, v] = part.split(":");
     const ms = parseInt(v, 10);
     if (!STEPS.includes(n) || !Number.isFinite(ms) || ms < 0 || ms > 3600000) continue;
@@ -180,6 +180,7 @@ const recordStart = ({ id, extra = {}, ip = "", ua = "", srvSide = null, now = D
     total, slow, slowMs, steps,
     seg: Number.isFinite(parseInt(extra.seg, 10)) ? parseInt(extra.seg, 10) : null,
     pl: Number.isFinite(parseInt(extra.pl, 10)) ? parseInt(extra.pl, 10) : null,
+    ahead: Math.max(0, parseInt(extra.ahead, 10) || 0), // KB the TV's head start had brought (tv-native playback/ahead.ts)
     srvSide: srvOf(srvSide),
   };
   starts.push(s);
@@ -191,7 +192,10 @@ const startSummary = (list = starts, now = Date.now(), sinceMs = 24 * 3600 * 100
   const win = list.filter((s) => now - s.at <= sinceMs);
   const totals = win.map((s) => s.total);
   const byPath = {};
-  for (const s of win) (byPath[s.path || "?"] = byPath[s.path || "?"] || []).push(s.total);
+  for (const s of win) {
+    const way = (s.path || "?") + (s.ahead ? "+ahead" : "");
+    (byPath[way] = byPath[way] || []).push(s.total);
+  }
   const gaps = {};
   for (const s of win) {
     let prev = 0;

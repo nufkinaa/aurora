@@ -5241,7 +5241,7 @@
     }
     // A play's start-up (public/js/startline.js): "12.4 s from the press, mostly
     // the first byte (11.1 s) — open 0.0 · item 0.1 · … · frame 12.4 · segment made in 10.9 s"
-    const STEP_WORDS = { open: "player opened", item: "title known", history: "progress read", probe: "torrent probed", mount: "player built", decide: "way chosen", claim: "encode answered", ask: "film asked for", byte: "first byte", frame: "first frame" };
+    const STEP_WORDS = { open: "player opened", item: "title known", history: "progress read", probe: "torrent probed", mount: "player built", decide: "way chosen", claim: "encode answered", ask: "film asked for", byte: "first byte", tracks: "file opened", sound: "sound output ready", picture: "first picture decoded", frame: "first frame" };
     const startSecs = (ms) => `${(ms / 1000).toFixed(ms >= 10000 ? 0 : 1)} s`;
     // What the server did for the start (src/lib/starttrace.js): "first segment
     // (136) out 0.4 s after the playlist, 0.3 s of it made here · 6 segments, none slow"
@@ -5271,7 +5271,7 @@
       if (!has) { $("#tel-starts-line").textContent = ""; $("#tel-starts-steps").innerHTML = ""; $("#tel-starts-recent").innerHTML = ""; return; }
       const paths = Object.entries(st.byPath || {}).sort((a, b) => b[1].n - a[1].n).map(([k, v]) => `${k} ${telMs(v.p50)} / ${telMs(v.p90)} (${v.n})`).join(" · ");
       $("#tel-starts-line").textContent = `${st.n} starts · median ${telMs(st.p50)}, p90 ${telMs(st.p90)} · ${st.slow.n} slow (${Math.round(st.slow.overMs / 1000)} s or more)${paths ? ` · by way played (median / p90): ${paths}` : ""}`;
-      const order = ["open", "item", "history", "probe", "mount", "decide", "claim", "ask", "byte", "frame"];
+      const order = ["open", "item", "history", "probe", "mount", "decide", "claim", "ask", "byte", "tracks", "sound", "picture", "frame"];
       $("#tel-starts-steps").innerHTML = order.filter((k) => st.stepP50[k]).map((k) => {
         const n = st.slow.byStep[k] || 0;
         return `<tr><td>${esc(STEP_WORDS[k] || k)}<div class="muted" style="font-size:0.74rem">${esc(k)}</div></td><td style="white-space:nowrap">${telMs(st.stepP50[k].p50)}</td><td style="white-space:nowrap">${telMs(st.stepP50[k].p90)}</td><td>${n ? `<span class="pill bad">${n}</span>` : ""}</td></tr>`;
