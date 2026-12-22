@@ -41,6 +41,7 @@ const SCREENS = {
   Search: () => require('./screens/Search').default,
   MyList: () => require('./screens/MyList').default,
   Settings: () => require('./screens/Settings').default,
+  Watched: () => require('./screens/Watched').default,
   Downloads: () => require('./screens/Downloads').default,
   Pick: () => require('./screens/Pick').default,
   WhatsNew: () => require('./screens/WhatsNew').default,
@@ -100,6 +101,8 @@ export type RootStackParamList = {
   Calendar: undefined;
   // Children mode (childMode.ts): turn it on, change who is watching, leave it
   ChildMode: undefined;
+  // Settings: what you've watched
+  Watched: undefined;
   // `play`: the page presses its own Play once it knows what that means (Home's
   // hero — one press from the sofa to the film; playBest.ts autoPlayStep).
   // [franchise] `save`: the page presses its own Save & watch once, for a film
@@ -193,6 +196,7 @@ export default function AppNavigator() {
         <Stack.Screen name="Browse" getComponent={SCREENS.Browse} />
         <Stack.Screen name="MyList" getComponent={SCREENS.MyList} />
         <Stack.Screen name="Settings" getComponent={SCREENS.Settings} />
+        <Stack.Screen name="Watched" getComponent={SCREENS.Watched} />
         <Stack.Screen name="Search" getComponent={SCREENS.Search} />
         <Stack.Screen name="WhatsNew" getComponent={SCREENS.WhatsNew} />
         <Stack.Screen name="Pick" getComponent={SCREENS.Pick} />

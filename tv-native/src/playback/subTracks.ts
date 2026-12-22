@@ -164,6 +164,8 @@ export const buildTracks = <T extends SubLike>(subs: T[]): Track<T>[] => {
 export type PickPrefs = {
   subsDefault: boolean;
   subLang: string;
+  // the language after it ('none': any)
+  subLang2?: string;
   lastSubSet: boolean;
   lastSubLang: string | null;
   lastSubLabel: string | null;
@@ -207,8 +209,8 @@ type AutoPick = {
  *      track before SDH before forced, among equals the first listed);
  *   2. the title has nothing in that language, or nothing was ever picked:
  *      Settings — "subtitles on by themselves" (subsDefault) in the chosen
- *      language (subLang), and with "First available" or a title that has
- *      nothing in that language, the first track. */
+ *      language (subLang), then the one after it (subLang2), and with
+ *      neither, the first track. */
 export const autoPick = (
   tracks: SubLike[],
   prefs: PickPrefs,
@@ -229,6 +231,8 @@ export const autoPick = (
     const i = bestTrackIndex(tracks, want);
     if (i >= 0) return {index: i, upgradeTo, why: 'setting'};
     upgradeTo = upgradeTo || want;
+    const next = bestTrackIndex(tracks, langCode(prefs.subLang2));
+    if (next >= 0) return {index: next, upgradeTo, why: 'setting'};
   }
   if (!tracks.length) return {index: -1, upgradeTo, why: 'none'};
   // the first track's language, its best track: the server's ★ ("Matches this

@@ -208,6 +208,19 @@ export type ChildModeView = {
   forgot?: {password: boolean; google: boolean};
 };
 
+// One line of "What you've watched".
+export type WatchedTitle = {
+  key: string;
+  type: 'movie' | 'show';
+  title: string | null; // null: no longer on the server
+  year: number | null;
+  cover: string | null;
+  libraryId: string | null;
+  imdbId: string | null;
+  episodes: number;
+  finished: boolean;
+  at: number;
+};
 export type HeroItem = {
   id: string;
   // Optional because Continue Watching sends EPISODES, and an episode row from
@@ -1870,6 +1883,10 @@ export const api = {
   // (null = there was none). One call for a whole season.
   markWatched: (profileId: string, items: MarkEntry[]) =>
     historyWrite(post<{ok: boolean; count: number}>(`/api/profiles/${profileId}/progress/mark`, {items})),
+  // Everything this person has watched, one line per film or show; one line gone, or (no key) all of it.
+  watchHistory: (profileId: string) => request<{items: WatchedTitle[]}>(`/api/profiles/${profileId}/watch-history`),
+  forgetHistory: (profileId: string, key?: string) =>
+    historyWrite(request<{ok: boolean}>(`/api/profiles/${profileId}/watch-history${key ? `/${encodeURIComponent(key)}` : ''}`, {method: 'DELETE'})),
   // What a saved copy played with no server (phone/offline/store.ts): the
   // server records each sitting once (by reportId), bounded (telemetry.addOfflinePlay).
   reportWatched: (
