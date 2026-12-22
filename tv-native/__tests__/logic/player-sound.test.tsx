@@ -2,7 +2,7 @@
 // the server is asked only for what this box does not take (src/playback/way.ts, parts/stream.ts).
 import {act} from 'react-test-renderer';
 import {activePlayer} from '../../src/remote/player';
-import {film, key, mockServer, mockVideo, open, report, said, settle} from './player-rig';
+import {film, key, mockServer, mockVideo, open, report, said, settle, wait} from './player-rig';
 
 const {NativeModules} = jest.requireMock('react-native') as {NativeModules: Record<string, unknown>};
 const of = (index: number, language: string, label: string, sound: string, more: object = {}) => ({index, language, label, sound, original: language === 'eng', ...more});
@@ -85,6 +85,33 @@ test('…or sees other sounds in the file', async () => {
   await open(dubbed);
   await loads(1, 4);
   expect(now()[0]).toMatch(/v=copy&a=1/);
+});
+
+// the picture is there and seconds of film are, and nothing moves: the clock of a film is its sound
+const standsStill = async () => {
+  await act(async () => mockVideo.props.onReadyForDisplay());
+  for (let i = 0; i < 6; i++) {
+    await report(0);
+    await wait(1000);
+  }
+};
+const without = {...play, tracks: [{index: 0, audio: 'passthrough', form: 'ac3'}, {index: 1, audio: 'convert', best: 0}, ...play.tracks.slice(2)]};
+
+test('an amplifier that does not take the sound: another sound of the same file, never another picture', async () => {
+  let asked = 0;
+  await open(dubbed, {}, () => ({...dubbed, play: asked++ ? without : play}));
+  await loads(1);
+  await standsStill();
+  expect(now()[0]).toMatch(/stream\/file\/f1\?g=/);
+  expect(now()[1]).toBe(0);
+});
+test('…and when nothing of it fits, the copy with its sound made to fit', async () => {
+  let asked = 0;
+  const one = {...film, play: {...play, form: 'truehd', tracks: [{index: 0, audio: 'passthrough', form: 'truehd'}]}};
+  await open(one, {}, () => (asked++ ? {...one, play: {...play, mode: 'remux', audio: 'convert', tracks: [{index: 0, audio: 'convert'}]}} : one));
+  await loads(0, 1);
+  await standsStill();
+  expect(now()[0]).toMatch(/hls\/f1\/\d+\/index\.m3u8\?v=copy/);
 });
 
 test('one made overnight carries the film’s channels beside the stereo', async () => {

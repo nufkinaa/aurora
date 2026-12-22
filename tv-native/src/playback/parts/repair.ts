@@ -4,7 +4,8 @@
 // started walks down a ladder instead: the file, the server's copy, the encode.
 import {useEffect} from 'react';
 import type {VideoRef} from 'react-native-video';
-import {noteLie} from '../../av';
+import {api} from '../../api';
+import {noteHung, noteLie} from '../../av';
 import {dolbyRefused, lieFrom} from '../../avCaps';
 import {party} from '../../party';
 import {fallbackFrom} from '../../startline';
@@ -14,6 +15,7 @@ import {toMedia} from '../clock';
 import {againStep, CARD_RETRY_MS, REFUSED_UNDER_S, sameSpot, spotOf, watchNew, watchReset, watchTick} from '../recovery';
 import {APP_ID, PHONE, Session} from '../session';
 import {tuning} from '../tuning';
+import {dubFor, wayOf} from '../way';
 
 const MAX_RECOVERIES = 4;
 const RECOVERY_WINDOW_MS = 30000;
@@ -117,6 +119,42 @@ export const addRepair = (p: Session) => {
       p.switched = false;
       p.stopped('film');
     });
+  };
+  // The picture is there, seconds of film are too, and nothing moves: a film goes by the clock of its
+  // sound, so it is the sound output that does not take what it said it takes. The film stays as it is;
+  // another of its sounds plays, or this one made to fit.
+  const stuckWith = new Set<string>();
+  p.soundStuck = () => {
+    const {item, pictured, onServer} = p.s;
+    const base = p.streamBase();
+    if (!pictured || !item || !base || p.isTorrent) return false;
+    if (onServer) return p.madeDolby() && p.noDolby(spot());
+    const form = p.decision?.audio === 'passthrough' ? p.decision.form : null;
+    if (!form || stuckWith.has(form)) return false;
+    stuckWith.add(form);
+    const at = spot();
+    const g = p.gen;
+    p.mark('decision', {mode: 'direct', why: 'sound stuck', form});
+    p.tell('This sound does not come through. Trying another');
+    p.set({buffering: true});
+    noteHung(form)
+      .then(() => api.item(item.id, p.profileId, true))
+      .then(it => it.play, () => null)
+      .then(play => {
+        if (p.gone || p.gen !== g) return;
+        const now = {...item, play: play || undefined};
+        const dub = p.audioChosen ? p.s.audioIdx : dubFor(p.profileId, now);
+        const way = wayOf(now, dub);
+        p.set({item: now, audioIdx: dub});
+        if (play && way.kind === 'direct') {
+          p.believe(way.play);
+          return p.playFile(anew(way.url), at, way.heard);
+        }
+        p.decision = null;
+        p.switched = true;
+        p.startStreamAt(base, at, way.kind === 'server' ? way.v : 'copy', {fallbackToZero: at < 5});
+      });
+    return true;
   };
   // A lighter picture, from the same second; the lightest when the line is the trouble.
   p.lower = (v = 'h264-480') => {
@@ -317,6 +355,8 @@ export const useRepair = (p: Session) => {
         // a reader that gave up starts again at a seek; a server stream only loses what was arriving
         p.mark('stall-nudge', {at: Math.round(ct), app: APP_ID});
         (p.video.current as VideoRef | null)?.seek(toMedia(p.clockBase, ct));
+      } else if (step === 'rebuild' && p.buf - ct > 3 && p.soundStuck()) {
+        watchReset(p.stall);
       } else if (step === 'rebuild') {
         p.mark('stall-rebuild', {at: Math.round(ct), app: APP_ID});
         p.reload();
@@ -328,8 +368,8 @@ export const useRepair = (p: Session) => {
     return () => clearInterval(iv);
   }, [p]);
 
-  // Seconds of film are there and the picture does not move, on a file this device has hardly played: it
-  // cannot decode it, whatever it said. (More than a wait's own threshold, or a wait would count.)
+  // Seconds of film are there and the picture does not move, on a file this device has hardly played: its
+  // sound does not get out, or it cannot decode the picture, whatever it said. (More than a wait's own threshold, or a wait would count.)
   const mayEncode = !onServer && !!(item?.transcodeBase || p.stream?.transcodeBase) && !(p.isTorrent && p.stream?.needsTranscode);
   useEffect(() => {
     if (!mayEncode) return;
@@ -341,7 +381,9 @@ export const useRepair = (p: Session) => {
       const ahead = p.buf - p.cur > (t.realBuffer ? Math.max(3, t.rebufferMs / 1000 + 2) : 3);
       n = !p.s.paused && ahead && p.cur === was ? n + 1 : 0;
       was = p.cur;
-      if (n >= 3 && p.pathPlayed < REFUSED_UNDER_S) p.toEncode();
+      if (p.pathPlayed >= REFUSED_UNDER_S) return;
+      if (n === 2 && p.soundStuck()) n = 0;
+      else if (n >= 3) p.toEncode();
     }, 2000);
     return () => clearInterval(iv);
   }, [p, mayEncode]);

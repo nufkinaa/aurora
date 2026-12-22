@@ -272,6 +272,7 @@ type Does = {
   toEncode: () => void;
   formFor: (dub: number) => VCodec;
   lower: (v?: VCodec) => void;
+  soundStuck: () => boolean;
   keepWaiting: () => void;
   failed: (e?: {error?: {errorString?: string; errorException?: string; errorCode?: string}}) => void;
   madeDolby: () => boolean;

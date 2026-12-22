@@ -103,10 +103,14 @@ const loadLies = async (): Promise<Lies> => {
   }
 };
 
+// A format the output takes by its own word and then stands still with: an amplifier that is off, a TV
+// asleep, or a lie. Left out until the outputs change or the app starts again.
+let hung: Lies = {};
+
 const LESS_AGAIN_MS = 5000;
 const read = async (n: AvNative) => {
   const [caps, lies] = await Promise.all([n.getCapabilities(), loadLies()]);
-  return buildReport(caps, lies, isPhone() ? 'phone' : 'tv');
+  return buildReport(caps, mergeLies(lies, hung), isPhone() ? 'phone' : 'tv');
 };
 let said: Awaited<ReturnType<typeof read>> | null = null;
 
@@ -134,7 +138,10 @@ const watchOutputs = (n: AvNative) => {
   if (watching || !n.watchOutputs) return;
   watching = true;
   n.watchOutputs();
-  DeviceEventEmitter.addListener('AuroraAvOutputs', lookAgain);
+  DeviceEventEmitter.addListener('AuroraAvOutputs', () => {
+    hung = {};
+    lookAgain();
+  });
   AppState.addEventListener('change', s => s === 'active' && lookAgain());
 };
 
@@ -180,6 +187,14 @@ export const noteLie = async (lie: Lies | null) => {
     console.log('[av] a capability did not hold:', JSON.stringify(lie));
   } catch {}
   if (lastPost && reportedFor) reportCaps(lastPost, reportedFor, true);
+};
+
+/** The sound output stands still with this format: the server hears of it before it is asked again. */
+export const noteHung = async (form: string) => {
+  hung = mergeLies(hung, {passthrough: [form]});
+  if (form === 'ac3') dolby = false;
+  console.log('[av] the sound output stands still with:', form);
+  if (lastPost && reportedFor) await reportCaps(lastPost, reportedFor, true);
 };
 
 // ---------------------------------------------------------------- the screen
