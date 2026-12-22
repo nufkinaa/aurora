@@ -292,7 +292,8 @@ test("a Drive link: the confirm page is followed, a dropped connection resumes w
   assert.ok(Buffer.compare(fs.readFileSync(dest), FILM) === 0, "the whole film, in order");
   assert.equal(seen[0].q.confirm, "t");
   assert.ok(seen.some((s) => s.q.uuid === "fresh-uuid"), "followed the virus-scan form");
-  assert.ok(seen.some((s) => s.range === `bytes=${200 * 1024}-`), `resumed where it broke off: ${JSON.stringify(seen)}`);
+  const from = Number(/bytes=(\d+)-$/.exec(seen.at(-1).range || "")?.[1]); // (what had arrived of the first 200 KB)
+  assert.ok(from > 0 && from <= 200 * 1024, `resumed where it broke off: ${JSON.stringify(seen)}`);
 });
 
 test("a direct link: progress to the end, named by its address", async () => {
