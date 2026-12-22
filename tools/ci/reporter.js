@@ -21,11 +21,13 @@ module.exports = async function* reporter(events) {
   const failed = new Map(); // file → [{ name, why }]
   const seconds = {};
   const open = []; // the suites around the test being reported
+  const late = {}; // file → errors that came once their test was over: node fails the file for them and says no more
   let pending = []; // failures of the file being reported: its name comes with its summary
   let counts = null, took = 0;
   for await (const { type, data } of events) {
     if (type === "test:start") { open.length = data.nesting; open[data.nesting] = data.name; }
     if (type === "test:stderr" || type === "test:stdout") { if (process.env.TEST_VERBOSE) yield data.message; }
+    if (type === "test:diagnostic" && /asynchronous activity/.test(data.message)) (late[path.basename(data.file || "")] ||= []).push(data.message);
     if (type === "test:fail" && !data.todo) {
       const why = data.details && data.details.error;
       const names = [...open.slice(0, data.nesting), data.name].filter((n, k, all) => all.length === 1 || !/\.test\.js$/.test(n));
@@ -42,7 +44,7 @@ module.exports = async function* reporter(events) {
       yield `${failed.has(file) ? "FAILED" : "ok    "} ${(data.duration_ms / 1000).toFixed(1).padStart(6)} s  ${file}\n`;
     }
   }
-  for (const f of pending.filter(Boolean)) failed.set(short(path.resolve(f.name)), [f]);
+  for (const f of pending.filter(Boolean)) failed.set(short(path.resolve(f.name)), [{ ...f, why: [f.why, ...(late[path.basename(f.name)] || [])].join("\n") }]);
   for (const [file, tests] of failed) {
     yield `\n${file}\n${tests.map((t) => `  ✖ ${t.name}\n    ${t.why.split("\n").join("\n    ")}`).join("\n")}\n`;
     if (GITHUB) yield `::error title=Failed: ${file}::${oneLine(tests.map((t) => `✖ ${t.name}\n${t.why}`).join("\n").slice(0, 6000))}\n`;

@@ -21,13 +21,19 @@ const until = async (fn, what, ms = 10000) => {
     await new Promise((r) => setTimeout(r, 120));
   }
 };
-// Home's real answer, with something changed in it
-const homeSays = (page, change) => page.route("**/api/admin/home", async (route) => {
-  const res = await route.fetch();
-  const body = await res.json();
-  change(body);
-  await route.fulfill({ response: res, json: body });
-});
+// Home's real answer, with something changed in it (`says.change`), or none at all (`says.down`)
+const homeSays = async (page, change) => {
+  const says = { change, down: false };
+  await page.route("**/api/**", async (route) => {
+    if (says.down) return route.abort();
+    if (!route.request().url().endsWith("/api/admin/home")) return route.continue();
+    const res = await route.fetch();
+    const body = await res.json();
+    says.change(body);
+    return route.fulfill({ response: res, json: body });
+  });
+  return says;
+};
 const calm = (d) => { d.summary.needs = []; d.summary.minor = []; d.summary.waiting = { people: [], resets: [], downloads: [], update: null }; d.reports = []; d.requests = []; d.now = []; d.counts.watching = 0; };
 
 ui.test("getting in: nothing is asked before the password, a wrong one is refused, a reload asks again", { allow: [refused] }, async ({ page, srv }) => {
@@ -50,11 +56,10 @@ ui.test("getting in: nothing is asked before the password, a wrong one is refuse
 });
 
 ui.test("Home's verdict: all well, one thing wrong with its button, and a server that does not answer", { allow: [/Failed to load resource/], viewport: PHONE }, async ({ page, srv }) => {
-  await homeSays(page, calm);
+  const says = await homeSays(page, calm);
   await openAdmin(page, srv);
   assert.equal(await page.textContent(".verdict h1"), "Everything works");
-  await page.unroute("**/api/admin/home");
-  await homeSays(page, (d) => { calm(d); d.summary.needs = [{ id: "disk", area: "disk", title: "A drive is almost full", why: "4 GB free.", fix: { label: "Make room", kind: "open", to: "library/room" } }]; });
+  says.change = (d) => { calm(d); d.summary.needs = [{ id: "disk", area: "disk", title: "A drive is almost full", why: "4 GB free.", fix: { label: "Make room", kind: "open", to: "library/room" } }]; };
   await page.click(".dock [data-place=people]");
   await page.waitForSelector("[data-at=people] .body:not(.early)");
   await page.click(".dock [data-place='']");
@@ -63,10 +68,9 @@ ui.test("Home's verdict: all well, one thing wrong with its button, and a server
   await page.waitForFunction(() => location.hash === "#/library/room");
   await page.click(".dock [data-place='']");
   await page.waitForSelector(".verdict.bad");
-  await page.unroute("**/api/admin/home");
-  await page.route("**/api/**", (route) => route.abort());
+  says.down = true;
   await page.getByRole("heading", { name: "Aurora is not answering" }).waitFor({ timeout: 30000 });
-  await page.unroute("**/api/**");
+  says.down = false;
   await page.waitForFunction(() => !/not answering/.test(document.querySelector(".verdict h1").textContent), null, { timeout: 15000 });
 });
 
