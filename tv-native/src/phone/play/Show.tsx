@@ -2,7 +2,7 @@
 // back, a swipe does either, and a finger that stays holds the show until it leaves. The buttons on the planet
 // do the same.
 import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
-import {AccessibilityInfo, Animated, AppState, GestureResponderEvent, StyleSheet, Text, View} from 'react-native';
+import {AccessibilityInfo, Animated, AppState, GestureResponderEvent, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTimers, useValue} from '../../play/anim';
 import type {Look} from '../../play/wrapped/look';
@@ -50,6 +50,7 @@ export default function Show({story, words, look, calm, front, card, busy, onSha
   const {page, idx, count, beat, ending, held, setHeld, run, sun, next, prev, again} = useShow(story, calm, looking);
   const timers = useTimers();
   const {width} = look;
+  const large = useWindowDimensions().fontScale > 1.1; // (three buttons with large words are wider than a phone)
 
   // nobody touches the phone while it plays
   const plays = !!page && looking && !ending && !calm;
@@ -128,7 +129,7 @@ export default function Show({story, words, look, calm, front, card, busy, onSha
           </Text>
           <View style={[s.acts, beside && s.actsBeside]}>
             <Btn primary label="Share" uiId="wrapped.share" busy={busy} onPress={onShare} style={s.act} />
-            <Btn label="Play again" uiId="wrapped.replay" onPress={again} style={s.act} />
+            <Btn icon={large ? 'replay' : undefined} label={large ? undefined : 'Play again'} says="Play again" uiId="wrapped.replay" onPress={again} style={large ? undefined : s.act} />
             <Btn label="The numbers" uiId="wrapped.all" onPress={onNumbers} style={s.act} />
           </View>
         </View>

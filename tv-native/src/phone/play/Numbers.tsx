@@ -103,7 +103,7 @@ export default function Numbers({year, of, story, look, onShow, onShare, busy}: 
 const s = StyleSheet.create({
   fill: {flex: 1},
   since: {marginTop: 4},
-  acts: {flexDirection: 'row', gap: 10, marginTop: 22, marginBottom: 36, maxWidth: WIDEST},
+  acts: {flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 22, marginBottom: 36, maxWidth: WIDEST},
   two: {flexDirection: 'row', gap: APART},
   part: {marginBottom: 40},
   title: {marginBottom: 6},

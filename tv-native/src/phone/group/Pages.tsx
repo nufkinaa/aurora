@@ -86,7 +86,12 @@ export function Lobby({g, s, guest, colours, onCode, onMore}: {g: Group; s: Grou
   const dock = useDockSpace();
   const top = useBarBottom();
   const {width, height} = useWindowDimensions();
-  const beside = width > height;
+  const beside = width > height && !guest;
+  const title = (
+    <Text style={[type.page, st.centre]} accessibilityRole="header">
+      {guest ? "You're in" : 'Choose together'}
+    </Text>
+  );
   const code = (
     <View style={[st.code, guest && st.codeGuest]}>
       {guest ? null : <View style={[st.qr, !s && st.qrWait]}>{s ? <QRCode value={joinUrl(getBaseUrl(), s.code)} size={QR} backgroundColor={colors.primary} color={colors.bg} /> : null}</View>}
@@ -99,19 +104,26 @@ export function Lobby({g, s, guest, colours, onCode, onMore}: {g: Group; s: Grou
     </View>
   );
   return (
-    <ScrollView contentContainerStyle={[st.lobby, {paddingTop: top + 6, paddingBottom: dock, minHeight: height}]} showsVerticalScrollIndicator={false}>
-      <Text style={[type.page, st.centre]} accessibilityRole="header">
-        {guest ? "You're in" : 'Choose together'}
-      </Text>
-      <Text style={[type.body, st.centre, st.intro]} textBreakStrategy="balanced">
-        {guest ? `${s?.host?.name || 'Whoever opened it'} starts when everybody is here.` : 'Everybody says yes or no to the same films, each on their own phone. What you all like wins.'}
-      </Text>
+    <ScrollView contentContainerStyle={[st.lobby, {paddingTop: beside ? top - size.bar + 6 : top + 6, paddingBottom: dock, minHeight: height}]} showsVerticalScrollIndicator={false}>
+      {beside ? null : (
+        <>
+          {title}
+          <Text style={[type.body, st.centre, st.intro]} textBreakStrategy="balanced">
+            {guest ? `${s?.host?.name || 'Whoever opened it'} starts when everybody is here.` : 'Everybody says yes or no to the same films, each on their own phone. What you all like wins.'}
+          </Text>
+        </>
+      )}
       <View style={beside ? st.halves : null}>
-        {guest ? null : code}
+        {guest ? null : (
+          <View style={beside ? st.half : null}>
+            {beside ? title : null}
+            {code}
+          </View>
+        )}
         <View style={beside ? st.half : null}>
           {s ? <Wish g={g} s={s} leads={!guest} /> : <View style={st.wish} />}
-          <View style={st.people}>{s ? <Seats s={s} colours={colours} /> : <Bone w={58} h={58} r={29} />}</View>
-          <Text style={[type.body, st.centre, st.who]} accessibilityLiveRegion="polite">
+          <View style={[st.people, beside && st.peopleBeside]}>{s ? <Seats s={s} colours={colours} /> : <Bone w={58} h={58} r={29} />}</View>
+          <Text style={[type.body, st.centre, st.who]} textBreakStrategy="balanced" accessibilityLiveRegion="polite">
             {guest ? '' : s && s.members.length > 1 ? joinedLine(s) : 'Waiting for the others'}
           </Text>
           {s?.added.length ? <Text style={[type.body, st.centre]}>{`Added: ${s.added.map(a => a.title).join(', ')}`}</Text> : null}
@@ -317,6 +329,7 @@ const st = StyleSheet.create({
   wishTap: {flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: size.tap},
   wishSaid: {color: colors.textDim, lineHeight: size.tap},
   people: {alignItems: 'center', justifyContent: 'center', minHeight: 118, marginTop: 10},
+  peopleBeside: {minHeight: 96, marginTop: 0},
   who: {minHeight: 24, marginTop: 8},
   acts: {flexDirection: 'row', gap: 10, marginTop: 16},
   theirs: {alignSelf: 'center', marginTop: 22},

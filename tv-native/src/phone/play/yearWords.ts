@@ -2,7 +2,7 @@
 // Pure. The words are the website's (public/js/screens/wrapped.js, wrappedcard.js); the numbers are
 // ../../play/wrappedRules.ts.
 import {Award, awardsFor, DAYS, fmtH, hourLabel, hoursFelt, interventionFor, ordinal, primeDay, primeHour, rankFor, share, viewerType, WrappedStats} from '../../play/wrappedRules';
-import {day, many} from '../../play/wrapped/story';
+import {count, day, many} from '../../play/wrapped/story';
 
 export type Fact = {label: string; note?: string | null; value?: string; poster?: string | null};
 export type Part = {id: 'time' | 'most' | 'genres' | 'when' | 'you' | 'awards' | 'said'; title: string; facts?: Fact[]; awards?: Award[]; said?: string[]};
@@ -26,7 +26,7 @@ export const partsOf = ({w, name, kids}: Year): Part[] => {
       title: 'Time',
       facts: facts([
         {label: 'Watched', value: fmtH(w.totalSec || 0), note: hoursFelt(w.totalSec || 0).lines[0]},
-        {label: 'Sittings', value: String(w.plays || 0)},
+        {label: 'Sittings', value: count(w.plays || 0)},
         {label: 'Nights', value: String(w.activeDays || 0)},
         (w.bestStreak || 0) > 1 && {label: 'Longest streak', value: many(w.bestStreak!, 'night'), note: w.streak ? `${day(w.streak.from)} to ${day(w.streak.to)}` : null},
         w.longestSession && {label: 'Longest sitting', value: fmtH(w.longestSession.watchedSec), note: w.longestSession.title},
