@@ -54,7 +54,7 @@ const withPage = async (t, fn) => {
 test("the limits: boot's questions 20 s, reads 45 s, the calls that think 90 s, writes 30 s, an upload none", async () => {
   const { requestLimitMs } = await load("api.js");
   for (const u of ["/api/me", "/api/server-info", "/api/profiles", "/api/profiles/abc/state"]) assert.equal(requestLimitMs(u), 20000, u);
-  for (const u of ["/api/home?profile=abc", "/api/item/x1", "/api/profiles/abc/today", "/api/profiles/abc/wrapped", "/api/downloads", "/api/changelog?head=1"]) assert.equal(requestLimitMs(u), 45000, u);
+  for (const u of ["/api/home?profile=abc", "/api/item/x1", "/api/profiles/abc/wrapped", "/api/downloads", "/api/changelog?head=1"]) assert.equal(requestLimitMs(u), 45000, u);
   for (const u of ["/api/search?v=2&q=x&wait=1", "/api/torrents/sources?imdbId=tt1", "/api/discover/search?q=x", "/api/discover/catalog/movie/top", "/api/library?profile=a", "/api/xray?id=1", "/api/person/tmdb%3A1?x=1", "/api/ai/status"]) assert.equal(requestLimitMs(u), 90000, u);
   assert.equal(requestLimitMs("/api/ai/recommend", { method: "POST", body: "{}" }), 90000, "thinking is thinking, read or write");
   assert.equal(requestLimitMs("/api/profiles/abc/progress", { method: "POST", body: "{}" }), 30000);

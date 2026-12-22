@@ -15,15 +15,16 @@ import { askNews } from "./news.js";
 import { watchDownloads } from "./arrivals.js";
 import { route, startRouter, navigate } from "./router.js";
 import { reload } from "./back.js";
-import { state, loadProfiles, setProfile, adoptToken, refreshPersonPrefs, isKids } from "./state.js";
+import { state, loadProfiles, setProfile, refreshPersonPrefs, isKids } from "./state.js";
 import { api, setAuthToken, forgetWarm, trustEarly } from "./api.js";
 import { connect, reconnect, onMessage } from "./ws.js";
-import { appRunning, onSigninRequired, onSignedOut } from "./session.js";
+import { appRunning, bringToken, onSigninRequired, onSignedOut } from "./session.js";
 import { showResetWall, resetWallUp } from "./resetwall.js";
 import { renderHome } from "./screens/home.js";
 import { showProfileGate } from "./screens/profiles.js";
+import { openDoor, firstStop } from "./door.js";
 import { showLoginScreen } from "./screens/login.js";
-import { showClaimModal } from "./claim.js";
+import { showClaim } from "./claim.js";
 import { showShortcutsOverlay } from "./screens/shortcuts.js";
 import { initPrefetch } from "./prefetch.js";
 import { track } from "./usage.js";
@@ -145,8 +146,7 @@ route("/preferences/:group", (root, p) => import("./screens/preferences.js").the
 route("/you", lazy("./screens/you.js", "renderYou"));
 route("/wrapped", lazy("./screens/wrapped.js", "renderWrapped"));
 route("/taste", lazy("./screens/taste.js", "renderTaste"));
-route("/taste/list", lazy("./screens/taste.js", "renderTasteList"));
-route("/choose", lazy("./screens/choose.js", "renderChoose")); // "Help me choose": three, each with why
+route("/choose", lazy("./screens/choose.js", "renderChoose")); // "Help me choose": one title, and why
 // (addresses from before: the AI page's questions are asked in Search now)
 for (const [was, now] of [["/pick", "#/choose"], ["/surprise", "#/choose"], ["/ai", "#/search"], ["/settings", "#/preferences"]]) route(was, () => location.replace(now));
 route("/new", lazy("./screens/whatsnew.js", "renderWhatsNew"));
@@ -322,7 +322,7 @@ state.tvs = () => (remoteMod ? remoteMod.getDevices() : []); // (the menus ask)
 // line, the socket's word from another device of the account, and an answer
 // that says the account changed while this tab was not looking.
 const childMod = () => import("./childmode.js");
-const openChildMode = () => childMod().then((m) => m.openChildMode()).catch(() => toast("Couldn't open Children mode", "⚠️"));
+const openChildMode = () => childMod().then((m) => m.openChildMode()).catch(() => toast("Couldn't open Children mode"));
 document.addEventListener("aurora-child-mode", () => openChildMode());
 window.addEventListener("aurora-kids-answer", (e) => {
   const said = e.detail ? e.detail.kids : null;
@@ -356,7 +356,7 @@ const raiseResetWall = async () => {
     // screen here would reload the page under them the moment it is saved.
     if (resetWallUp()) return;
     await showResetWall({ profile: me.resetProfile, token: state.token, passwordSetup: !!me.passwordSetup });
-    location.reload();
+    reload();
   } catch {
     // no answer: nothing is known — the next refusal asks again
   } finally {
@@ -410,7 +410,7 @@ const boot = async () => {
     const link = /^#\/reset\/([A-Za-z0-9_-]{20,200})$/.exec(location.hash || "");
     if (link) {
       try { history.replaceState(history.state, "", "#/"); } catch {}
-      const res = await showLoginScreen({ view: "reset", token: link[1] });
+      const res = await showLoginScreen({ view: "reset", token: link[1], stay: true });
       if (res && res.profile) {
         state.user = res.user || null;
         loginEntry = res;
@@ -421,7 +421,7 @@ const boot = async () => {
       // the next load asks nothing early as the remembered profile (it would
       // only be refused — index.html; setProfile says when it may again).
       ls.drop("aurora-early");
-      const res = await showLoginScreen();
+      const res = await showLoginScreen({ stay: true });
       state.user = (res && res.user) || null;
       if (res && res.profile) loginEntry = res;
     }
@@ -437,11 +437,15 @@ const boot = async () => {
     // (replaceState: no hashchange — setting location.hash here fired one
     // AFTER startRouter's own first render, and the screen was built twice)
     try { history.replaceState(history.state, "", "#/downloads"); } catch { location.hash = "#/downloads"; }
+    openDoor();
     startRouter(document.getElementById("app"));
     return;
   }
 
-  const start = () => {
+  const start = async () => {
+    const stop = await firstStop();
+    if (stop) history.replaceState(history.state, "", stop);
+    openDoor(); // (nobody was asked anything: the app simply shows)
     paintFace(state.profile);
     startRouter(document.getElementById("app"));
     appRunning(); // from here on, losing the sign-in is session.js's business
@@ -456,18 +460,18 @@ const boot = async () => {
 
   // Transition-mode migration must also reach devices that AUTO-enter a
   // remembered profile (they never touch the wall, so the wall's claim step
-  // would never fire for them). Same one-time modal, same rules; cancelling
-  // drops back to the wall. setProfile has already run here, so the profile
-  // token is attached for the claimable check.
+  // would never fire for them). Same question, same rules; Back is the faces, and
+  // nobody is kept. setProfile has already run here, so the profile token is
+  // attached for the claimable check.
   const claimGateThenStart = async (p) => {
-    if (state.authMode === "transition" && !state.user) {
+    if (state.authMode === "transition" && !(state.user && state.user.claimed)) {
       let claimable = null;
       try { claimable = (await api.claimable(p.id)).claimable; } catch {}
       if (claimable) {
-        showClaimModal(claimable, () => start(), {
-          required: true,
+        showClaim(claimable, {
           profileId: p.id,
-          onCancel: () => showProfileGate(start),
+          onDone: () => start(),
+          onCancel: () => { if (state.user) api.logout().catch(() => {}); state.user = null; showProfileGate(start); },
         });
         return;
       }
@@ -491,13 +495,12 @@ const boot = async () => {
   // SIGNED-IN account is this profile.
   const enterProtectedWithToken = async (p, afterReset = false) => {
     // Signed in as this very profile: the cookie opens everything of it, so nothing is waited for.
-    // The unlock token (the socket and the phone remote carry it) follows by itself.
+    // The unlock token follows by itself.
     if (state.user && state.user.profileId === p.id) {
       trustEarly();
-      const tok = savedToken(p.id);
-      await setProfile(p, tok);
-      start();
-      if (!tok) api.sessionProfileToken().then((r) => adoptToken(r.profileId, r.token)).catch(() => {});
+      await setProfile(p, savedToken(p.id));
+      bringToken();
+      await claimGateThenStart(p);
       return true;
     }
     const tok = savedToken(p.id);

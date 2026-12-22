@@ -6,6 +6,7 @@ const path = require("path");
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const { suite, waitForScreen, assertNoHorizontalOverflow, DESKTOP, PHONE } = require("./helpers");
+const { title } = require("./support/door");
 
 const ui = suite({
   setup: async (srv) => {
@@ -39,13 +40,11 @@ const ROUTES = (lib) => ({
   // none in reach the page must say so, with a way on; not hang or throw.
   "/discover/:type/:id": { hash: "#/discover/movie/tt0000001", selector: ".screen.title-page .empty .btn" },
   "/preferences": { hash: "#/preferences", text: "Settings" },
-  "/you": { hash: "#/you", text: "Settings" },
+  "/settings": { hash: "#/settings", lands: "#/preferences", text: "Settings" },
+  "/you": { hash: "#/you", lands: null, text: "Settings" }, // (on a wide screen: Settings itself)
   "/preferences/:group": { hash: "#/preferences/devices", text: "Devices" },
-  // (the teaser for a year with nothing in it, or the story over the page;
-  // the words are the eyebrow's, upper case on screen)
-  "/wrapped": { hash: "#/wrapped", selector: ".screen.wr", text: "AURORA WRAPPED" },
-  "/taste": { hash: "#/taste", text: "What's your taste?" },
-  "/taste/list": { hash: "#/taste/list", text: "What do you love?" },
+  "/wrapped": { hash: "#/wrapped", selector: ".screen.wrapped" }, // (an empty year, or the show)
+  "/taste": { hash: "#/taste", text: "Tap a few you loved" },
   "/choose": { hash: "#/choose", text: "Help me choose" },
   "/pick": { hash: "#/pick", lands: "#/choose" },
   "/surprise": { hash: "#/surprise", lands: "#/choose" },
@@ -58,18 +57,17 @@ const ROUTES = (lib) => ({
   "/franchise/:id": { hash: "#/franchise/toy-story", selector: ".screen .grids .card", text: "Toy Story 2" },
   // the Calendar: a profile with nothing in its list says how to fill it
   "/calendar": { hash: "#/calendar", text: "Add shows and films to My List" },
-  // a pairing code nobody issued
-  "/pair/:code": { hash: "#/pair/ABCD12", text: "That code expired" },
+  // a pairing code nobody issued (these two are on the door, not in the app)
+  "/pair/:code": { hash: "#/pair/ABCD12", door: "That code has ended" },
   // {host}/link with no code: the field to type the TV's code into
-  "/pair": { hash: "#/pair", selector: ".screen .pair-code-input", text: "Sign in a TV" },
+  "/pair": { hash: "#/pair", door: "Sign in a TV" },
   // the phone as a remote [phone-remote]. (The walks run side by side as the
   // same profile, so the other walk's desktop page can be a device in the
   // list — the remote then picks it and names it in the address: no fixed
   // landing and no fixed words.)
   // "What do we watch tonight?": start or join; a code nobody issued goes back to the start
-  // (the first-time explanation may be over the page: the screen is what is checked)
-  "/group": { hash: "#/group", selector: ".screen.gp" },
-  "/group/:code": { hash: "#/group/ZZZZ", lands: null, selector: ".screen.gp" },
+  "/group": { hash: "#/group", lands: null, selector: ".screen .lobby" },
+  "/group/:code": { hash: "#/group/ZZZZ", text: "That room is closed" },
   "/remote": { hash: "#/remote", lands: null, selector: ".screen.rm" },
   "/remote/:id": { hash: "#/remote/tv-gone-000000", lands: null, selector: ".screen.rm" },
 });
@@ -96,6 +94,12 @@ const walk = (viewport, label) =>
       try {
         // each from a known place, so "the page left" is distinguishable
         await goto("#/new");
+        if (r.door) {
+          await goto(r.hash, { wait: false });
+          await title(page, r.door);
+          await assertNoHorizontalOverflow(page, pattern);
+          continue;
+        }
         await goto(r.hash, { selector: `#app ${r.selector || ".screen"}` });
         if (r.toast) await page.waitForFunction((t) => document.getElementById("toasts").innerText.includes(t), r.toast);
         const lands = r.lands === undefined ? r.hash : r.lands;

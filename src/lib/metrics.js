@@ -43,7 +43,7 @@ let scrub = null;
 const groupOf = (req) => {
   const p = req.path || req.url || "/";
   // the shells and the static files are one group each: their names are not routes
-  if (p === "/" || p === "/admin" || p === "/web" || p === "/link") return `page ${p}`;
+  if (p === "/" || p === "/admin" || p === "/link") return `page ${p}`;
   if (/^\/(css|js|vendor)\//.test(p) || /\.(js|css|png|ico|webmanifest|svg|woff2|json|html|txt|apk)$/i.test(p)) {
     if (!/^\/(api|stream|img)\//.test(p)) return "static";
   }

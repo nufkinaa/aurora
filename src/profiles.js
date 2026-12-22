@@ -882,8 +882,9 @@ const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 const THEMES = ["aurora", "oled", "warm"];
 // The on/off choices a profile carries (see `update` for what each one is).
 // (groupTutorialSeen: "What do we watch tonight?" has shown this person its
-// first-time explanation — on any device, so it is not shown again on another)
-const PREF_SWITCHES = ["smartDownloads", "smartCleanup", "usageStats", "autoplayNext", "subsDefault", "readyNotice", "groupTutorialSeen", "skipIntros"];
+// first-time explanation — on any device, so it is not shown again on another.
+// tasteAsked: "Tap a few you loved" has been offered once, before the first Home)
+const PREF_SWITCHES = ["smartDownloads", "smartCleanup", "usageStats", "autoplayNext", "subsDefault", "readyNotice", "groupTutorialSeen", "tasteAsked", "skipIntros"];
 // Player options that follow the person (2026-10-19), each a closed set:
 //   nightMode, dialogueBoost   the sound (default off)
 //   subSize … subPos           how subtitles look (defaults: M, white, box,

@@ -27,7 +27,9 @@ export const setPlace = (hash = location.hash) => {
     if (on) a.setAttribute("aria-current", "page");
     else a.removeAttribute("aria-current");
   }
+  for (const home of homes) home();
 };
+const homes = []; // the light of the bar and of the dock, sent back to the place you are in
 
 // ---------- the bar leaves while you read down, and returns when you turn ----------
 let last = 0;
@@ -44,14 +46,14 @@ addEventListener("scroll", () => { if (!queued) { queued = true; requestAnimatio
 export const showBar = () => { bar.classList.remove("away"); last = Math.max(0, scrollY); };
 
 // ---------- the light ----------
-// It lies under what you point at or press, springs from one to the next, and
-// goes when you leave. Only transform and opacity, so it never waits.
+// It lies under the place you are in, slides to what you point at or press,
+// and comes back when you leave.
 const light = (box) => {
   const pool = document.createElement("i");
   pool.className = "pool";
   box.prepend(pool);
   let off = 0;
-  const go = (a) => {
+  const go = (a, near = true) => {
     clearTimeout(off);
     const fresh = !pool.classList.contains("lit");
     if (fresh) pool.style.transition = "opacity 200ms";
@@ -59,8 +61,16 @@ const light = (box) => {
     pool.style.transform = `translateX(${a.offsetLeft}px)`;
     if (fresh) { void pool.offsetWidth; pool.style.transition = ""; }
     pool.classList.add("lit");
+    pool.classList.toggle("near", near);
   };
-  const away = (ms) => { clearTimeout(off); off = setTimeout(() => pool.classList.remove("lit"), ms); };
+  const home = () => {
+    const a = box.querySelector("[aria-current]");
+    if (a && a.offsetWidth) go(a, false); else pool.classList.remove("lit", "near");
+  };
+  const away = (ms) => { clearTimeout(off); off = setTimeout(home, ms); };
+  homes.push(home);
+  // (the letters arrive, the window changes: the words are elsewhere)
+  new ResizeObserver(home).observe(box);
   const item = (e) => e.target.closest("a, button");
   box.addEventListener("pointerover", (e) => { if (e.pointerType === "mouse" && item(e)) go(item(e)); });
   box.addEventListener("pointerdown", (e) => { if (item(e)) go(item(e)); });
@@ -71,6 +81,7 @@ const light = (box) => {
 
 // ---------- your face, and what is on its way ----------
 export const paintFace = (profile) => {
+  dock.classList.toggle("kids", !!profile?.kids); // (Children mode has no downloads)
   for (const a of $$(".face .avatar")) {
     a.replaceChildren();
     if (!profile) continue;

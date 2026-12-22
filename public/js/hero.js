@@ -46,6 +46,23 @@ const forgetLogo = (id) => {
   ls.setJson(NO_LOGO, [...plain].slice(-300));
 };
 
+// Drawn names come with an empty margin of their own, so they would stand to the
+// right of the words under them. Read once, small; the picture is moved by it.
+const evenEdge = (img) => {
+  try {
+    const w = 96, h = Math.max(1, Math.round((w * img.naturalHeight) / img.naturalWidth));
+    const g = Object.assign(document.createElement("canvas"), { width: w, height: h }).getContext("2d", { willReadFrequently: true });
+    g.drawImage(img, 0, 0, w, h);
+    const px = g.getImageData(0, 0, w, h).data;
+    let x0 = w, x1 = -1, y1 = -1;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (px[(y * w + x) * 4 + 3] > 40) { if (x < x0) x0 = x; if (x > x1) x1 = x; y1 = y; }
+    if (x1 < x0) return;
+    img.style.setProperty("--l", (x0 / w).toFixed(3));
+    img.style.setProperty("--mid", ((x0 + x1 + 1) / 2 / w - 0.5).toFixed(3));
+    img.style.setProperty("--b", (1 - (y1 + 1) / h).toFixed(3));
+  } catch {}
+};
+
 const nameOf = (item, tag) => {
   const title = item.showTitle || item.title || "";
   const typed = () => el(tag, { class: `hero-name logo-words${title.length > 26 ? " long" : ""}`, dir: "auto" }, title);
@@ -55,10 +72,41 @@ const nameOf = (item, tag) => {
   const img = el("img", { class: "logo-art", alt: "", src: artUrl(`${HUB}/logo/medium/${id}/img`, 440), decoding: "async" });
   // (a slow line: the name is typed in the drawing's place until it comes)
   const slow = setTimeout(() => h.append(el("span", { class: `logo-words${title.length > 26 ? " long" : ""}`, dir: "auto" }, title)), 900);
-  img.addEventListener("load", () => { clearTimeout(slow); h.querySelector(".logo-words")?.remove(); img.classList.add("in"); });
+  img.addEventListener("load", () => { clearTimeout(slow); h.querySelector(".logo-words")?.remove(); evenEdge(img); img.classList.add("in"); });
   img.addEventListener("error", () => { clearTimeout(slow); if (navigator.onLine !== false) forgetLogo(id); h.replaceWith(typed()); }, { once: true });
   h.append(img);
   return h;
+};
+
+// A wide picture in a tall window shows a third of itself. Which third: the one
+// with the faces (skin, and detail in the upper half), not simply the middle.
+const aim = (img) => {
+  const seen = (img.clientWidth / img.clientHeight) / (img.naturalWidth / img.naturalHeight);
+  if (!(seen > 0 && seen < 0.72)) return;
+  try {
+    const W = 72, H = 40, g = Object.assign(document.createElement("canvas"), { width: W, height: H }).getContext("2d", { willReadFrequently: true });
+    g.drawImage(img, 0, 0, W, H);
+    const px = g.getImageData(0, 0, W, H).data;
+    const cols = new Float32Array(W);
+    for (let y = 1; y < H * 0.72; y++) for (let x = 1; x < W; x++) {
+      const i = (y * W + x) * 4, r = px[i], gr = px[i + 1], b = px[i + 2];
+      const light = 0.3 * r + 0.59 * gr + 0.11 * b;
+      const near = (j) => Math.abs(light - (0.3 * px[j] + 0.59 * px[j + 1] + 0.11 * px[j + 2]));
+      const cb = 128 - 0.169 * r - 0.331 * gr + 0.5 * b, cr = 128 + 0.5 * r - 0.419 * gr - 0.081 * b;
+      const skin = light > 50 && cb > 80 && cb < 124 && cr > 136 && cr < 172;
+      cols[x] += (skin ? 26 : 0) + Math.min(40, near(i - 4) + near(i - W * 4)) * 0.35;
+    }
+    const wide = Math.max(4, Math.round(seen * W));
+    let best = -1, at = 0;
+    for (let x = 0; x + wide <= W; x++) {
+      let sum = 0;
+      for (let k = 0; k < wide; k++) sum += cols[x + k] * (1 - 0.5 * Math.abs((2 * k + 1) / wide - 1)); // (what matters stands in the middle of the window)
+      const off = Math.abs((x + wide / 2) / W - 0.5);
+      sum *= 1 - 0.24 * off;
+      if (sum > best) { best = sum; at = x; }
+    }
+    img.style.objectPosition = `${((100 * at) / Math.max(1, W - wide)).toFixed(1)}% 0`;
+  } catch {}
 };
 
 // spec: { item, small, big, facts: [nodes], story, actions: [nodes], p, sun, dim }
@@ -82,6 +130,7 @@ export const hero = (first, { tag = "h1", cls = "" } = {}) => {
     };
     img.addEventListener("error", next);
     img.addEventListener("load", () => {
+      aim(img);
       img.classList.add("in");
       for (const old of [...art.children]) if (old !== img) { old.classList.remove("in"); setTimeout(() => old.remove(), 700); }
     });

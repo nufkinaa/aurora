@@ -158,32 +158,43 @@ ui.test("My List on a phone: Edit takes several off at once, with one Undo", { v
   await are(page, ["Test Show", "Test Film One", "Test Film Two"]);
 });
 
-ui.test("Help me choose: three titles with a reason and a Play each, three others at a press, and the same three after Back", async ({ page, goto, signIn, freshProfile }) => {
+ui.test("Help me choose: one title with its reason, another at a press, the one before it again, and the same one after Back", async ({ page, goto, signIn, freshProfile }) => {
+  const show = (i) => ({ ...film(200 + i), type: "show", title: `Series ${i}` });
+  await page.route(/\/img\/x\.jpg/, (route) => route.fulfill({ contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="9"/>' }));
   await page.route(/\/api\/profiles\/[^/]+\/home|\/api\/home/, async (route) => {
     const res = await route.fetch();
     const body = await res.json();
+    const put = (it) => ({ ...it, id: `disc:${it.imdbId}`, source: "stream", cover: "/img/x.jpg", duration: it.type === "show" ? null : 5400 });
     body.rows = [
-      { id: "because-1", title: "Because you watched Heat", items: Array.from({ length: 6 }, (_, i) => ({ ...film(i), id: `disc:${film(i).imdbId}`, source: "stream", cover: "/img/x.jpg" })) },
-      { id: "trending-movie", title: "Popular", items: Array.from({ length: 6 }, (_, i) => ({ ...film(100 + i), id: `disc:${film(100 + i).imdbId}`, source: "stream", cover: "/img/x.jpg" })) },
+      { id: "because-1", title: "Because you watched Heat", items: Array.from({ length: 6 }, (_, i) => put(film(i))) },
+      { id: "trending-movie", title: "Popular", items: [...Array.from({ length: 3 }, (_, i) => put(film(100 + i))), put(show(1)), put(show(2))] },
     ];
     await route.fulfill({ json: body });
   });
   await signIn(await freshProfile());
   await goto("#/choose");
-  await page.waitForSelector(".choice .choice-name");
-  const three = () => page.locator(".choice-name").allTextContents();
-  const first = await three();
-  assert.equal(first.length, 3);
-  assert.equal(await page.locator(".choice .btn").count(), 3);
-  assert.ok((await page.locator(".choice-why").allTextContents()).every((t) => t.trim()), "each says why it is here");
-  await page.click('[data-ui="choose.again"]');
-  await page.waitForFunction((was) => document.querySelector(".choice-name").textContent !== was, first[0]);
-  const second = await three();
-  assert.equal(second.filter((t) => first.includes(t)).length, 0, "nothing comes twice before everything was shown");
+  await page.waitForSelector(".choose-hero .hero-do .btn-primary");
+  const name = () => page.evaluate(() => document.querySelector(".choose-hero [data-ui='choose.play']").getAttribute("aria-label").slice(5));
+  const changes = (was) => page.waitForFunction((w) => !document.querySelector("[data-ui='choose.play']").getAttribute("aria-label").endsWith(w), was);
+  const had = [await name()];
+  assert.match(await page.textContent(".choose-hero .hero-small"), /Because you watched Heat|Many people are watching it now/);
+  assert.match(await page.textContent(".choose-hero .facts"), /1h 30m.*ends \d/);
+  for (let i = 0; i < 5; i++) {
+    await page.click('[data-ui="choose.again"]');
+    await changes(had[had.length - 1]);
+    had.push(await name());
+  }
+  assert.equal(new Set(had).size, had.length, "nothing comes twice before everything was shown");
+  await page.click('[data-ui="choose.back"]');
+  await changes(had[5]);
+  assert.equal(await name(), had[4], "the one before is a press away");
+  await page.click('.choose-kinds button:has-text("A show")');
+  await page.waitForFunction(() => /Series/.test(document.querySelector("[data-ui='choose.play']").getAttribute("aria-label")));
+  const last = await name();
   await goto("#/list");
   await page.goBack();
-  await page.waitForSelector(".choice .choice-name");
-  assert.deepEqual(await three(), second);
+  await page.waitForSelector(".choose-hero .hero-do .btn-primary");
+  assert.equal(await name(), last);
 });
 
 ui.test("the old addresses lead to Help me choose and to Search", async ({ page, goto, signIn, freshProfile }) => {

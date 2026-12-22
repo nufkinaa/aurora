@@ -4,12 +4,12 @@
 .hero-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 22%; opacity: 0; transition: opacity 600ms; } .hero-img.in { opacity: 1; } .hero-img.soft { filter: blur(28px) saturate(1.2); transform: scale(1.12); }
 .hero-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(7, 7, 13, .82), rgba(7, 7, 13, .46) 34%, transparent 64%), linear-gradient(0deg, rgba(7, 7, 13, .66), transparent 44%); }
 .hero-say { position: absolute; z-index: 2; left: calc(var(--x) + var(--safe-l)); right: var(--x); bottom: calc(var(--bend) + 58px); max-width: 600px; }
-.logo-art { opacity: 0; transition: opacity 260ms; height: 128px; width: auto; max-width: min(440px, 100%); object-fit: contain; object-position: 0 100%; filter: drop-shadow(0 4px 22px rgba(0, 0, 0, .55)); } .logo-art.in { opacity: 1; }
+.logo-art { opacity: 0; transition: opacity 260ms; height: 128px; width: auto; max-width: min(440px, 100%); object-fit: contain; object-position: 0 100%; filter: drop-shadow(0 4px 22px rgba(0, 0, 0, .55)); } .logo-art.in { opacity: 1; transform: translate(calc(var(--l, 0) * -100%), calc(var(--b, 0) * 100%)); }
 .hero-name { position: relative; } .hero-name > .logo-words { position: absolute; left: 0; bottom: 0; }
 .hero-say.fresh { animation: say-in 420ms var(--ease); } @keyframes say-in { from { opacity: 0; transform: translateY(10px); } }
 .logo-words { font-size: clamp(2.4rem, 4.6vw, 4rem); font-weight: 760; letter-spacing: -.04em; line-height: .98; text-shadow: 0 4px 24px rgba(0, 0, 0, .5); max-width: 13ch; text-wrap: balance; } .logo-words.long { font-size: clamp(1.9rem, 3.3vw, 2.9rem); max-width: 17ch; }
 .hero-small { margin-top: 20px; font-weight: 580; color: #dcdaea; }
-.hero-big { margin-top: 1px; font-size: 1.95rem; font-weight: 690; letter-spacing: -.028em; line-height: 1.15; }
+.hero-big .ends { margin-inline-start: 12px; font-size: 1.02rem; font-weight: 580; letter-spacing: 0; color: #dcdaea; } .hero-big { margin-top: 1px; font-size: 1.95rem; font-weight: 690; letter-spacing: -.028em; line-height: 1.15; }
 .facts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 20px; font-weight: 580; color: #dcdaea; } .facts > * + *::before { content: ""; display: inline-block; vertical-align: middle; width: 3px; height: 3px; margin-inline-end: 12px; border-radius: 50%; background: currentColor; opacity: .5; }
 .score { color: var(--gold); display: inline-flex; align-items: center; gap: 5px; } .score svg { width: 15px; height: 15px; }
 .hero-story { margin-top: 8px; color: #d5d3e4; font-size: 1.04rem; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -17,11 +17,11 @@
 .under-hero { position: relative; z-index: 1; padding-top: 22px; }
 @media (max-width: 760px) {
   .hero { height: min(74svh, 620px); }
-  .hero-img { object-position: 50% 0; } .hero-art::after { background: linear-gradient(0deg, rgba(7, 7, 13, .90) 8%, rgba(7, 7, 13, .40) 48%, transparent 72%); }
+  .hero-img { object-position: 50% 0; } .hero-art::after { background: linear-gradient(0deg, rgba(7, 7, 13, .92) 8%, rgba(7, 7, 13, .52) 46%, transparent 74%); }
   .hero-say { right: 18px; bottom: calc(var(--bend) + 40px); max-width: none; display: grid; justify-items: center; text-align: center; }
-  .logo-art { opacity: 0; transition: opacity 260ms; height: 104px; max-width: 280px; object-position: 50% 100%; } .logo-words { font-size: 2.5rem; } .logo-words.long { font-size: 2rem; }
+  .logo-art.in { transform: translate(calc(var(--mid, 0) * -100%), calc(var(--b, 0) * 100%)); } .logo-art { height: 104px; max-width: 280px; object-position: 50% 100%; } .logo-words { font-size: 2.5rem; } .logo-words.long { font-size: 2rem; }
   .hero-name > .logo-words { left: 50%; transform: translateX(-50%); width: max-content; max-width: min(17ch, calc(100vw - 36px)); }
-  .hero-small { margin-top: 14px; } .hero-big { font-size: 1.62rem; } .facts { justify-content: center; margin-top: 14px; font-size: .95rem; }
+  .hero-small { margin-top: 14px; } .hero-big { font-size: 1.62rem; } .facts { justify-content: center; margin-top: 14px; font-size: .95rem; } .facts > .ends ~ * { display: none; }
   .hero-do { width: 100%; margin-top: 18px; } .hero-do .btn-primary { flex: 1; }
 }
 .no-hero { padding-top: calc(var(--bar-h) + 20px); }

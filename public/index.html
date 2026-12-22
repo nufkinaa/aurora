@@ -75,6 +75,9 @@
         if (named) {
           try { mine = sessionStorage.getItem("aurora-token-" + id); } catch {}
         }
+        // Nobody is kept signed in here: the door is next, so the bar does not show first
+        // (js/door.js; main.js takes the class off if there was nothing to ask).
+        if (!mine && how !== "open" && !JSON.parse(localStorage.getItem("aurora-keep") || "{}")[id]) document.documentElement.classList.add("door");
         ask("/api/me", mine);
         ask("/api/server-info");
         const known = named && (how === "open" || how === "token" || how === "session");
@@ -109,7 +112,6 @@
   <link rel="preload" href="/fonts/mona-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
   <!-- One sheet, put together and named by its content (src/lib/cssbundle.js) -->
   <link rel="stylesheet" href="/css/aurora.css" />
-  <!-- Aurora Play (js/play/room.js): inert until a play screen clones it in; here so the server versions it --><template id="play-css"><link rel="stylesheet" href="/css/play.css" /></template>
 
   <!-- The eager module graph. Without this the browser has to fetch main.js,
        parse it, discover its imports, fetch those, parse them, discover the

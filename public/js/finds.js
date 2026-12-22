@@ -30,7 +30,8 @@ export const viewOf = (r, { sentence = false } = {}) => {
   const all = (r && r.results) || [];
   const person = (r && r.person) || null;
   const theirs = person && person.first ? all.slice(0, person.count) : [];
-  let rest = all.slice(theirs.length);
+  // (a name with neither a picture nor a year says nothing to choose by)
+  let rest = all.slice(theirs.length).filter((it) => it.cover || it.poster || it.year || it.inLibrary);
   // (in a sentence, a title that shares a word or two is noise)
   if (sentence) rest = rest.filter((it) => tierOf(it) >= PART);
   const lead = !theirs.length && (r.episode || (byName(rest[0]) && tierOf(rest[0]) >= PLACED)) ? rest.shift() || null : null;
@@ -72,15 +73,4 @@ export const pageHref = (it, episode = null) => {
   if (episode && it.imdbId) return `#/discover/series/${it.imdbId}?s=${episode.season}&e=${episode.episode || 1}`;
   if (it.inLibrary) return `#/${it.type === "show" ? "show" : "movie"}/${it.inLibrary}`;
   return `#/discover/${it.type === "show" ? "series" : "movie"}/${it.imdbId}`;
-};
-
-// A show that is here: the one you are in the middle of, else the first you
-// have not finished after the last you did, else the first.
-export const nextEpisode = (show, progress) => {
-  const all = ((show && show.seasons) || []).filter((s) => s.number !== 0).flatMap((s) => s.episodes || []).filter((e) => e && e.id);
-  const p = (e) => progress[e.id] || {};
-  const going = all.filter((e) => !p(e).finished && p(e).position > 10).sort((a, b) => (p(b).updatedAt || 0) - (p(a).updatedAt || 0))[0];
-  if (going) return going;
-  const last = all.findLastIndex((e) => p(e).finished);
-  return all.slice(last + 1).find((e) => !p(e).finished) || all[0] || null;
 };

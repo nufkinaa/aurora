@@ -148,7 +148,7 @@ test("the shell: an import map, the preload script ahead of the stylesheet, a ve
   assert.equal(old[0], map["/js/main.js"], "the entry is versioned for every browser");
   assert.ok(old.slice(1).every((h) => !h.includes("?")), "a browser without import maps preloads what its imports will ask for");
   // a shell without the app's entry script is left alone
-  const other = fs.readFileSync(path.join(PUBLIC, "browser.html"), "utf-8");
+  const other = fs.readFileSync(path.join(PUBLIC, "admin", "index.html"), "utf-8");
   assert.equal(assetver.withModules(other, PUBLIC), other);
 });
 

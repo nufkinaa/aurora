@@ -177,6 +177,13 @@ export const placeIn = (t, want = null) => {
   };
 };
 
+// The one button's words, wherever the title stands: "Resume S3 E4"
+export const playWord = (now, want = null) => {
+  if (now.done) return "Watch again";
+  const which = now.ep && (now.begun || want) ? ` S${now.ep.season} E${now.ep.episode}` : "";
+  return `${now.resume ? "Resume" : "Play"}${which}`;
+};
+
 export const starsOf = (t) => ratingFor(t.imdbId) || ratingFor(t.lib && t.lib.id) || 0;
 
 // ----- the same title, as the rest of the site knows it -----

@@ -163,10 +163,10 @@ export const openRecommend = async (item) => {
     const rest = people.filter((p) => !near.includes(p)).sort(by);
     const heads = near.length > 0 && rest.length > 0;
     list.replaceChildren(...[
+      copy,
       heads && el("h3", {}, "You and them"), ...near.map(lineOf),
       heads && el("h3", {}, "Everyone"), ...rest.map(lineOf),
       !people.length && el("p", { class: "modal-text share-none" }, "There is nobody else here yet."),
-      copy,
     ].filter(Boolean));
   };
   find.addEventListener("input", () => { query = find.value; paint(); list.parentNode.scrollTop = 0; });

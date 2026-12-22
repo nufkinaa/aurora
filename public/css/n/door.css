@@ -1,0 +1,93 @@
+/* The door (js/door.js): the night, the planet's edge, and one question at a time */
+html.door { overflow: hidden; } html.door #app { opacity: 0; }
+.door { position: fixed; z-index: 50; inset: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; --ground: calc(78px + var(--safe-b)); --bend: 74px; --high: 24dvh; }
+/* (a short window takes from the sky above, before anything goes behind the planet) */
+.door-stage { height: 100%; display: grid; grid-template-rows: minmax(calc(var(--bar-h) + 8px), var(--high)) auto minmax(calc(var(--ground) + var(--bend) + 30px), 1fr); justify-items: center; padding: 0 var(--x); } .door-stage::after { content: ""; grid-row: 3; }
+.door-stage:has(.lots) { --high: 13dvh; }
+.door-top { position: fixed; z-index: 2; inset: 0 0 auto; height: var(--bar-h); display: flex; align-items: center; gap: 8px; padding: var(--safe-t) calc(var(--x) + var(--safe-r)) 0 calc(var(--x) + var(--safe-l)); pointer-events: none; }
+.door-top .icon-btn { pointer-events: auto; margin-inline-start: -12px; color: var(--ink); } .door-top [hidden] { display: none; } .door-top .brand { position: absolute; left: 50%; transform: translateX(-50%); } .door:has(.lots) .door-top { position: absolute; }
+
+/* the planet: whatever is long goes down behind its edge */
+.door-ground { position: fixed; z-index: 1; inset: auto 0 0; height: calc(var(--ground) + var(--bend)); pointer-events: none; }
+.door-ground::before { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, #08080f, #050509);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1000 100' preserveAspectRatio='none'%3E%3Cpath d='M0 100Q500 -100 1000 100Z'/%3E%3C/svg%3E") top / 100% var(--bend) no-repeat, linear-gradient(#000 0 0) bottom / 100% calc(100% - var(--bend) + 1px) no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1000 100' preserveAspectRatio='none'%3E%3Cpath d='M0 100Q500 -100 1000 100Z'/%3E%3C/svg%3E") top / 100% var(--bend) no-repeat, linear-gradient(#000 0 0) bottom / 100% calc(100% - var(--bend) + 1px) no-repeat; }
+.door-ground .horizon { bottom: var(--ground); } .door-ground .air { opacity: 1; } .door-ground .edge { stroke: rgba(226, 222, 255, .42); }
+.door-foot { position: absolute; inset: auto 0 var(--safe-b); height: 78px; display: flex; justify-content: center; align-items: center; gap: 28px; }
+.door-foot > * { pointer-events: auto; min-height: 44px; padding: 0 10px; } .door-foot > a { display: grid; place-items: center; }
+
+/* the faces */
+.door-name small { display: block; margin-top: 2px; font-size: .84rem; font-weight: 540; letter-spacing: 0; color: var(--ink-3); }
+.door-page { grid-row: 2; width: 100%; max-width: 980px; display: grid; justify-items: center; } .door-page[hidden] { display: none; } .door-page:focus { outline: none; }
+.door-face { display: grid; justify-items: center; align-content: start; gap: 12px; width: 124px; border-radius: 22px; color: var(--ink-2); transition: color 160ms; }
+.door-face .avatar { width: 92px; height: 92px; border-radius: 30px; font-size: 46px; transition: transform 260ms var(--ease), box-shadow 200ms; }
+.door-face.big { width: auto; max-width: 100%; color: var(--ink); } .door-face.big .avatar { width: 148px; height: 148px; border-radius: 48px; font-size: 76px; }
+.door-name { max-width: 100%; font-weight: 580; line-height: 1.25; text-align: center; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.door-face.big .door-name, .door-ask .door-face + h1 { font-size: 1.62rem; font-weight: 690; letter-spacing: -.028em; }
+.door-face:focus { outline: none; } .door-face:hover, .keys .door-face:focus { color: #fff; } .door-face:hover .avatar, .keys .door-face:focus .avatar { transform: scale(1.05); }
+.keys .door-face:focus .avatar { box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px #fff; } .door-face:active .avatar { transform: scale(.97); }
+.door-face.locked { opacity: .38; } .door-face.busy .avatar { animation: face-wait 900ms ease-in-out infinite alternate; } @keyframes face-wait { to { opacity: .5; } }
+.door-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 26px 18px; margin-top: 44px; }
+.even .door-row { margin-top: 0; gap: 34px 26px; } .even .door-face:not(.big) { width: 136px; } .even .door-face:not(.big) .avatar { width: 116px; height: 116px; border-radius: 38px; font-size: 58px; }
+input[type="search"].door-find { width: min(320px, 100%); margin-top: 30px; text-align: center; } .many .door-row { margin-top: 26px; } .door-none { color: var(--ink-2); padding: 20px 0; }
+.looking .big { display: none; } .looking .door-find { margin-top: 0; }
+.door-note { min-height: 26px; margin-top: 22px; text-align: center; color: var(--ink); }
+
+/* one question */
+.door-page.narrow { max-width: 420px; }
+.door-ask { width: 100%; max-width: 420px; display: grid; justify-items: center; text-align: center; }
+.door-ask h1 { font-size: 2.05rem; font-weight: 710; letter-spacing: -.035em; line-height: 1.1; overflow-wrap: anywhere; }
+.door-face + h1 { margin-top: 12px; line-height: 1.25; }
+.door-sub { margin-top: 10px; color: var(--ink-2); font-size: 1.04rem; }
+.ask { width: 100%; margin-top: 26px; } .faces .ask { margin-top: 18px; max-width: 360px; }
+.ask-box { position: relative; } .ask-box input.in:focus { background: rgba(30, 27, 52, .72); } .ask-box input.in { min-height: 58px; padding-inline: 20px; font-size: 1.08rem; border-radius: 19px; background: rgba(20, 18, 36, .62); } .ask.arrow input.in { padding-right: 66px; } .ask.secret input.in { padding-right: 122px; }
+.ask-go { position: absolute; right: 7px; top: 7px; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 14px; corner-shape: squircle; background: #fff; color: #0b0a16; transition: transform var(--t-press); } .ask-go svg { transform: scaleX(-1); width: 22px; height: 22px; } .ask-go:active { transform: scale(.94); }
+.ask-go.busy svg { visibility: hidden; } .ask-go.busy::after { content: ""; position: absolute; width: 18px; height: 18px; border-radius: 50%; border: 2.5px solid rgba(11, 10, 22, .22); border-top-color: #0b0a16; animation: spin 800ms linear infinite; }
+.ask-eye { position: absolute; right: 58px; top: 7px; height: 44px; padding: 0 8px; color: var(--ink-3); font-weight: 600; font-size: .93rem; } .ask-eye:hover { color: #fff; } .ask:not(.arrow) .ask-eye { right: 12px; } .ask.secret:not(.arrow) input.in { padding-right: 74px; }
+.ask-note { min-height: 24px; margin-top: 8px; color: var(--ink-2); font-size: .95rem; } .ask.no .ask-note { color: var(--ink); }
+.ask.no .ask-box { animation: ask-no 300ms var(--ease); } @keyframes ask-no { 25% { transform: translateX(-7px); } 55% { transform: translateX(5px); } 80% { transform: translateX(-2px); } }
+.in.code { text-align: center; font-weight: 680; letter-spacing: .14em; } .in.code::placeholder { font-weight: 500; }
+.faces .door-keep { max-width: 360px; } .door-keep { width: 100%; min-height: 48px; display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 4px; text-align: start; color: var(--ink-2); font-size: .98rem; cursor: pointer; }
+.door-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 26px; margin-top: 10px; } .door-links .link-btn { min-height: 44px; }
+.door-more { display: grid; justify-items: center; width: 100%; } .door-more .btn { margin-top: 14px; } .door-ask > .btn { width: 100%; margin-top: 18px; }
+.door-a { color: #fff; font-weight: 640; text-decoration: underline; text-underline-offset: 3px; }
+.door-code { margin-top: 26px; font-size: 2.7rem; font-weight: 700; letter-spacing: .09em; }
+.door-wait { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 26px; color: var(--ink-2); } .door-wait i { width: 9px; height: 9px; flex: none; border-radius: 50%; background: var(--green); animation: breathe 1.4s ease-in-out infinite alternate; } .door-wait.ended i { display: none; } .door-wait.ended { color: var(--ink); }
+
+/* the other faces of this device, in the menu under yours */
+.menu-icon .avatar, .line-icon .avatar { width: 26px; height: 26px; margin: 0 -2.5px; border-radius: 9px; font-size: 14px; }
+
+/* Children mode's sheet (js/childmode.js) */
+.ages { display: grid; grid-template-columns: 1.5fr 1fr 1fr 1fr; gap: 4px; padding: 4px; border-radius: 17px; corner-shape: squircle; background: rgba(226, 222, 255, .07); }
+.ages button { min-height: 46px; border-radius: 13px; corner-shape: squircle; font-weight: 640; color: var(--ink-2); transition: background 160ms, color 160ms; } .ages button:hover { color: #fff; } .ages [aria-checked="true"] { background: var(--fill-2); color: #fff; box-shadow: var(--glass-edge); }
+.child-sees { display: grid; gap: 7px; margin: 18px 0 4px; color: var(--ink-2); } .child-sees li { padding-inline-start: 18px; position: relative; } .child-sees li::before { content: ""; position: absolute; left: 2px; top: .62em; width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
+.child-code { margin-top: 20px; font-size: 1.04rem; } .child-sheet .ask { margin-top: 12px; } .child-forgot { min-height: 44px; }
+
+/* coming and going */
+.door-page.narrow.fresh .door-ask { animation: ask-in var(--t-in) var(--ease); } .faces.fresh .door-ask > :not(.door-face, h1), .faces.fresh .door-row, .faces.fresh .door-find { animation: ask-in var(--t-in) var(--ease); }
+@keyframes ask-in { from { opacity: 0; transform: translateY(10px); } }
+.door-foot > * { animation: fade-in var(--t-in); }
+.door.closing { opacity: 0; transition: opacity var(--t-out); }
+/* right: the edge of the planet lights once, and the app is behind it */
+.door.opening { pointer-events: none; } .door.opening :is(.door-stage, .door-top, .door-foot) { opacity: 0; transition: opacity var(--t-out); }
+.door.opening .rise { height: 62%; } .door.opening .rise i { animation: dawn-up 1300ms var(--ease) both; animation-delay: calc(var(--n, 0) * 60ms); } @keyframes dawn-up { from { opacity: 0; transform: scaleY(.2) skewX(-8deg); } to { opacity: .85; transform: scaleY(1) skewX(5deg); } } .door.open { opacity: 0; transition: opacity 860ms var(--ease); }
+
+@media (max-height: 700px) and (min-width: 761px) {
+  .door { --ground: calc(62px + var(--safe-b)); --bend: 46px; } .door-foot { height: 62px; }
+  .door-face.big .avatar { width: 104px; height: 104px; border-radius: 34px; font-size: 54px; } .door-ask .door-face + h1 { margin-top: 6px; }
+}
+@media (max-width: 760px) {
+  .door { --ground: calc(62px + var(--safe-b)); --bend: 26px; --high: 16svh; }
+  .door-foot { height: 62px; }
+  .door-face { width: calc((100vw - 2 * var(--x) - 24px) / 4); gap: 9px; font-size: .9rem; } .door-face .avatar { width: 66px; height: 66px; border-radius: 22px; font-size: 33px; }
+  .door-face.big .avatar { width: 116px; height: 116px; border-radius: 38px; font-size: 58px; } .door-row { gap: 20px 8px; margin-top: 34px; }
+  .even .door-row { gap: 26px 10px; } .even .door-face:not(.big) { width: calc((100vw - 2 * var(--x) - 20px) / 3); } .even .door-face:not(.big) .avatar { width: 88px; height: 88px; border-radius: 29px; font-size: 44px; }
+  .door-ask h1 { font-size: 1.8rem; }
+}
+
+/* a phone on its side */
+@media (max-height: 480px) {
+  .door { --ground: calc(48px + var(--safe-b)); --bend: 16px; --high: 0px; } .door-foot { height: 48px; } .door-page { margin-top: -8px; }
+  .door-face.big .avatar { width: 62px; height: 62px; border-radius: 21px; font-size: 32px; } .even .door-face:not(.big) .avatar { width: 74px; height: 74px; border-radius: 25px; font-size: 38px; } .door-face.big .door-name, .door-ask .door-face + h1 { font-size: 1.2rem; margin-top: 2px; }
+  .door-row { margin-top: 18px; } .even .door-row { gap: 18px; } .ask, .faces .ask { margin-top: 12px; } .ask-note { margin-top: 4px; } .door-ask h1 { font-size: 1.5rem; } .door-links { margin-top: 0; }
+}

@@ -1,18 +1,21 @@
-// Help me choose: three films or shows, each with one line that says why it is
-// here, and Play on each. "Three others" deals again; nothing comes twice until
-// everything was shown.
-import { el, icons, emptyState, posterImg, backupPosterUrl, fmtDuration, viewWidth } from "../ui.js";
+// Help me choose: one title that fills the screen, one honest line that says
+// why, when it would end, and two answers: Play, or "Not this". Nothing comes
+// twice until everything was shown, and the one before is a press away.
+import { el, icons, emptyState, fmtDuration, endsAt, viewWidth } from "../ui.js";
 import { api } from "../api.js";
 import { state, watchState, audienceKey } from "../state.js";
 import { navigate } from "../router.js";
-import { attachMenu, warmMyList } from "../cardmenu.js";
+import { hero, playButton, moreButton, warmPicture } from "../hero.js";
+import { openCardMenu, warmMyList } from "../cardmenu.js";
+import { warmTitle } from "../prefetch.js";
 import { playNow, placed } from "../playnow.js";
 import { pageHref } from "../finds.js";
-import { landscapeOf } from "../components.js";
+import { track } from "../usage.js";
 
-let kept = null; // { owner, hand, seen }: back from a title, the same three are there
-const keyOf = (it) => it.imdbId || it.id;
+const KINDS = [["", "Anything"], ["movie", "A film"], ["show", "A show"]];
 const SKIP = new Set(["continue", "upcoming", "new-episodes", "household", "movies", "shows"]);
+const keyOf = (it) => it.imdbId || it.id;
+let kept = null; // { owner, kind, past, seen }: back from a title, the same one is there
 
 // Home's own suggestions, in three heaps: what fits you, what is here already,
 // what is a little different.
@@ -26,68 +29,129 @@ const heaps = (rows) => {
       const it = placed(raw);
       if ((it.season != null && it.type !== "show") || had.has(keyOf(it)) || !(it.cover || it.poster) || watchState(raw).finished) continue;
       had.add(keyOf(it));
-      const why = it.why || (named ? row.title : null) || (/^(trending|new)/.test(row.id) ? (row.id.startsWith("new") ? "New, and well liked" : "Many people are watching it now") : null);
-      const entry = { it, why: why || (it.inLibrary ? "Here, and you have not seen it" : (it.genres || []).slice(0, 2).join(" and ") || "Something new") };
-      if (row.id === "stretch" || row.id.startsWith("trending")) other.push(entry);
-      else if (it.inLibrary) here.push(entry);
-      else fits.push(entry);
+      // (a reason, or nothing: "it is here" is not one)
+      const why = it.why || (named ? row.title : null) || (row.id.startsWith("trending") ? "Many people are watching it now" : row.id.startsWith("new") ? "New, and well liked" : null);
+      (row.id === "stretch" || row.id.startsWith("trending") ? other : it.inLibrary ? here : fits).push({ it, why });
     }
   }
   return [fits, here, other];
 };
-const shuffled = (list) => {
-  const a = [...list];
-  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
-  return a;
-};
-// one from each heap; a heap that is empty is filled from the others
-const deal = (all, seen) => {
-  const left = all.map((h) => h.filter((e) => !seen.has(keyOf(e.it))));
-  // (the best of what fits come first in the first hands, then further down)
-  const hand = left.map((h) => shuffled(h.slice(0, 8))[0]).filter(Boolean);
-  for (const e of shuffled(left.flat())) { if (hand.length >= 3) break; if (!hand.includes(e)) hand.push(e); }
-  if (hand.length < 3 && seen.size) { seen.clear(); return deal(all, seen); }
-  for (const e of hand) seen.add(keyOf(e.it));
-  return shuffled(hand);
+// The next one: twice from what fits, once from what is here, once from what is
+// different; from the front of its heap, never in the same order.
+const TURN = [0, 1, 0, 2];
+const nextOf = (all, seen, kind, n) => {
+  const left = all.map((h) => h.filter((e) => !seen.has(keyOf(e.it)) && (!kind || e.it.type === kind)));
+  if (!left.flat().length) return null;
+  for (let i = 0; i < TURN.length; i++) {
+    const heap = left[TURN[(n + i) % TURN.length]].slice(0, 6);
+    if (heap.length) return heap[Math.floor(Math.random() * heap.length)];
+  }
+  return null;
 };
 
 export const renderChoose = async (root) => {
   const owner = audienceKey();
   const back = kept && kept.owner === owner ? kept : null;
   const seen = back ? back.seen : new Set();
-  let hand = back ? back.hand : null;
+  let kind = back ? back.kind : "";
+  let past = back ? back.past : []; // what was shown, the one on screen last
   let all = null;
+  let ahead = null; // the one after, its picture already asked for
+  const facts = new Map(); // key -> what the catalogue says about it
 
-  const box = el("div", { class: "choices" });
-  const again = el("button", { type: "button", class: "btn btn-primary focusable", "data-ui": "choose.again", onclick: () => { hand = deal(all, seen); paint(true); } }, "Three others");
-  const foot = el("div", { class: "choose-foot" }, again,
-    state.profile && state.profile.kids ? null : el("a", { class: "btn focusable", href: "#/group", "data-ui": "choose.together" }, el("span", { html: icons.people, "aria-hidden": "true" }), "Choose with others"));
-  const screen = el("div", { class: "screen browse choose" },
-    el("header", { class: "browse-head" }, el("h1", { class: "page-title" }, "Help me choose")), box, foot);
+  const words = el("div", { class: "words choose-kinds", role: "tablist", "aria-label": "What kind" });
+  const screen = el("div", { class: "screen choosing" }, el("h1", { class: "sr" }, "Help me choose"), words);
   root.append(screen);
   warmMyList();
+  let top = null;
+  const foot = el("div", { class: "choose-foot" });
 
-  const ghost = () => el("div", { class: "choice", "aria-hidden": "true" }, el("div", { class: "choice-art skeleton" }), el("div", { class: "choice-say" }));
-  const one = ({ it, why }, i, fresh) => {
-    const page = pageHref(it);
-    const phone = viewWidth() <= 760;
-    const src = (phone ? null : landscapeOf(it)) || it.cover || it.poster;
-    const play = el("button", { type: "button", class: "btn small focusable", "data-ui": "choose.play", "aria-label": `Play ${it.title}`, onclick: () => playNow(it, { button: play }), html: `${icons.play}<span>Play</span>` });
-    const facts = [it.type === "show" ? "Show" : "Film", it.year, it.duration ? fmtDuration(it.duration) : null].filter(Boolean).join(" \u00b7 ");
-    const node = el("article", { class: `choice${fresh ? " fresh" : ""}`, style: `--i:${i}` },
-      el("a", { class: "choice-art focusable", href: page, "data-ui": "choose.open", "aria-label": it.title },
-        posterImg(src, it.title, "card-poster", "card-fallback", { w: phone ? 110 : 440, eager: true, backup: phone ? backupPosterUrl(it) : it.cover || it.poster })),
-      el("div", { class: "choice-say" },
-        el("h2", { class: "choice-name", dir: "auto" }, it.title),
-        el("div", { class: "card-meta" }, facts),
-        el("p", { class: "choice-why", dir: "auto" }, why),
-        play));
-    attachMenu(node.firstChild, it);
-    return node;
+  const take = () => {
+    let e = nextOf(all, seen, kind, seen.size);
+    if (!e && seen.size) { // everything was shown: from the start
+      for (const k of all.flat()) if (!kind || k.it.type === kind) seen.delete(keyOf(k.it));
+      const now = past[past.length - 1];
+      if (now && all.flat().length > 1) seen.add(keyOf(now.it));
+      e = nextOf(all, seen, kind, seen.size);
+    }
+    return e;
   };
-  const paint = (fresh = false) => box.replaceChildren(...hand.map((e, i) => one(e, i, fresh)));
+  const lookAhead = () => { ahead = take(); if (ahead) { warmPicture(ahead.it); learn(ahead.it); } };
+  const learn = async (it) => {
+    if (facts.has(keyOf(it))) return;
+    facts.set(keyOf(it), null);
+    const got = await (it.imdbId ? api.discoverMeta(it.type === "show" ? "show" : "movie", it.imdbId) : api.item(it.inLibrary)).catch(() => null);
+    facts.set(keyOf(it), got);
+    if (got && screen.isConnected && past.length && past[past.length - 1].it === it) paint();
+  };
 
-  if (hand) paint(); else { box.append(ghost(), ghost(), ghost()); foot.classList.add("wait"); }
+  const spec = ({ it, why }) => {
+    const m = facts.get(keyOf(it)) || {};
+    const show = it.type === "show";
+    const score = it.rating || m.rating;
+    const mins = show ? 0 : it.duration || (parseInt(m.runtime, 10) || 0) * 60;
+    const seasons = show ? (m.seasons || []).filter((s) => +s.number > 0).length : 0;
+    const more = moreButton((e) => openCardMenu(more, it, { paged: true }, { keys: e.detail === 0 }), { "data-ui": "choose.more" });
+    const go = playButton("Play", () => { track("feat", { f: "choose_play" }); playNow(it, { button: go }); }, { "data-ui": "choose.play", "aria-label": `Play ${it.title}` });
+    return {
+      item: { ...it, id: it.imdbId || it.id },
+      p: 0,
+      facts: [
+        score ? el("span", { class: "score", html: `${icons.star}<span>${Number(score).toFixed(1)}</span>` }) : null,
+        it.year ? el("span", {}, String(it.year)) : null,
+        show ? el("span", {}, seasons ? `${seasons} season${seasons === 1 ? "" : "s"}` : "Show") : mins ? el("span", {}, fmtDuration(mins)) : null,
+        mins ? endsAt(mins) : null,
+        ...(it.genres || m.genres || []).slice(0, 1).map((g) => el("span", {}, g)),
+      ].filter(Boolean),
+      small: why,
+      story: it.synopsis || m.synopsis || null,
+      actions: [go,
+        el("button", { type: "button", class: "btn focusable", "data-ui": "choose.again", onclick: () => { track("feat", { f: "choose_next" }); step(); } }, "Not this"),
+        el("a", { class: "btn focusable choose-details", href: pageHref(it), "data-ui": "choose.open" }, "Details"),
+        more],
+    };
+  };
+  const paint = () => {
+    const e = past[past.length - 1];
+    if (!top) { top = hero(spec(e), { tag: "h2", cls: "choose-hero" }); screen.querySelector(".choose-hero")?.remove(); words.after(top.node); } else top.set(spec(e));
+    const before = past[past.length - 2];
+    foot.replaceChildren(...[
+      before && el("button", { type: "button", class: "btn quiet small focusable", "data-ui": "choose.back", onclick: () => { past.pop(); ahead = e; paint(); } }, el("span", { html: icons.back, "aria-hidden": "true" }), el("span", { dir: "auto" }, `Back to ${before.it.title}`)),
+      !(state.profile && state.profile.kids) && el("a", { class: "btn quiet small focusable", href: "#/group", "data-ui": "choose.together" }, el("span", { html: icons.people, "aria-hidden": "true" }), viewWidth() <= 760 && before ? "With others" : "Choose with others"),
+    ].filter(Boolean));
+  };
+  const step = () => {
+    const e = ahead || take();
+    if (!e) return none();
+    seen.add(keyOf(e.it));
+    past = [...past.slice(-20), e];
+    paint();
+    learn(e.it);
+    warmTitle(e.it);
+    lookAhead();
+  };
+  const none = () => {
+    top = null;
+    screen.querySelector(".choose-hero")?.remove();
+    screen.querySelector(".empty")?.remove();
+    words.after(emptyState({ title: `No ${kind === "show" ? "show" : "film"} to suggest yet`, text: "Watch or rate a few titles, and suggestions follow." }));
+  };
+  const paintKinds = () => words.replaceChildren(...KINDS.map(([k, label]) => el("button", { type: "button", class: "focusable", role: "tab", "aria-selected": String(k === kind), "data-ui": "choose.kind", onclick: () => {
+    if (k === kind) return;
+    kind = k;
+    ahead = null;
+    paintKinds();
+    screen.querySelector(".empty")?.remove();
+    const now = past[past.length - 1];
+    if (now && (!kind || now.it.type === kind)) return lookAhead();
+    if (all) step();
+  } }, label)));
+
+  paintKinds();
+  if (past.length) paint();
+  else words.after(el("section", { class: "hero choose-hero", "aria-hidden": "true" }, el("div", { class: "hero-art over-horizon" }), el("div", { class: "hero-say" },
+    el("div", { class: "skeleton", style: "width:min(340px,70vw);height:84px" }), el("div", { class: "skeleton", style: "width:210px;height:22px;margin-top:22px" }), el("div", { class: "skeleton", style: "width:240px;height:54px;margin-top:22px" }))));
+  screen.append(foot);
   try {
     const { rows } = await api.home(state.profile && state.profile.id);
     all = heaps(rows || []);
@@ -96,14 +160,9 @@ export const renderChoose = async (root) => {
       all[2].push(...items.map((it) => ({ it: placed(it), why: "Many people are watching it now" })));
     }
   } catch {
-    if (!hand) {
-      foot.remove();
-      box.replaceWith(emptyState({ title: "Aurora is out of reach", text: "The server may be starting again. Give it a moment.", action: { label: "Try again", ui: "choose.retry", onclick: () => navigate("#/choose") } }));
-      return;
-    }
-    again.hidden = true;
+    if (!past.length) screen.replaceChildren(emptyState({ title: "Aurora is out of reach", text: "The server may be starting again. Give it a moment.", action: { label: "Try again", ui: "choose.retry", onclick: () => navigate("#/choose") } }));
+    all = all || [[], [], []];
   }
-  foot.classList.remove("wait");
-  if (!hand) { hand = deal(all, seen); paint(true); }
-  return () => { kept = { owner, hand, seen }; };
+  if (screen.isConnected && all.flat().length) { if (past.length) { learn(past[past.length - 1].it); lookAhead(); } else step(); }
+  return () => { kept = { owner, kind, past, seen }; };
 };

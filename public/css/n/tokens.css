@@ -19,11 +19,12 @@
   /* The light. Its colours belong to a whole track: green is just started, violet nearly done. */
   --track: linear-gradient(90deg, #46f0a6, #43d3c4 35%, #6f8dff 62%, #a56bff);
 
-  /* Dark glass: it darkens what is behind it, so words on it always read */
-  --glass: linear-gradient(180deg, rgba(38, 34, 62, .52), rgba(18, 16, 32, .60));
+  /* Clear glass: what is behind it, soft and a little darker, with light on its upper edge */
+  --glass: rgba(214, 208, 255, .115);
+  --glass-panel: linear-gradient(180deg, rgba(38, 34, 62, .52), rgba(18, 16, 32, .60)); /* what is read on it, not only pressed */
   --glass-solid: linear-gradient(180deg, #1c1a2d, #131220);
-  --glass-edge: inset 0 1px 0 rgba(255, 255, 255, .18), inset 0 0 0 1px rgba(226, 222, 255, .10);
-  --blur: blur(22px) saturate(1.7) brightness(.72);
+  --glass-edge: inset 0 1px 0 rgba(255, 255, 255, .34), inset 0 0 0 1px rgba(226, 222, 255, .12);
+  --blur: blur(16px) saturate(1.8) brightness(.8);
   --lift: 0 24px 60px -24px rgba(0, 0, 0, .85);
 
   --r: 14px;                   /* pictures, fields, small things */
@@ -51,5 +52,5 @@
   :root { --x: 18px; --bar-h: calc(58px + var(--safe-t)); --dock-h: calc(64px + max(var(--safe-b), 8px)); --bend: 13px; }
 }
 /* A weak device, or one that asked for less: no live blur, no light that moves */
-[data-fx="low"] { --glass: var(--glass-solid); --blur: none; }
-@media (prefers-reduced-transparency: reduce) { :root { --glass: var(--glass-solid); --blur: none; } }
+[data-fx="low"] { --glass: var(--glass-solid); --glass-panel: var(--glass-solid); --blur: none; }
+@media (prefers-reduced-transparency: reduce) { :root { --glass: var(--glass-solid); --glass-panel: var(--glass-solid); --blur: none; } }

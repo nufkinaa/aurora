@@ -100,15 +100,6 @@ export const WORDS = {
   aiNone: 'Nothing to show this time.',
 };
 
-// The first-time explanation: four steps, each a picture and a sentence.
-// `art` names the little drawing each app makes for it.
-export const TUTORIAL = [
-  {art: 'tv', title: 'Start it on the TV', body: 'Pick a mood and how long. A code and a QR code show on the screen.'},
-  {art: 'phones', title: 'Join on your phones', body: 'Scan the code or type it in. Everyone gets the same cards.'},
-  {art: 'swipe', title: 'Swipe yes, maybe or no', body: 'Each on your own phone, or on the TV with the remote, all at the same time. Nobody sees what you said. Want something? Add it with search.'},
-  {art: 'result', title: 'The pick shows on the TV', body: 'Aurora finds what you all said yes to. One press plays it — or ask for something else.'},
-];
-
 // ---------- the rules the screens share ----------
 const pad2 = (n) => String(n).padStart(2, '0');
 

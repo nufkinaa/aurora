@@ -589,6 +589,14 @@ export const fmtDuration = (seconds) => {
   return h ? (m ? `${h}h ${m}m` : `${h}h`) : `${m} min`;
 };
 
+// "ends 22:41": what a start now would mean for the evening. It follows the clock.
+const endWords = (seconds) => `ends ${new Date(Date.now() + seconds * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
+let endClock = 0;
+export const endsAt = (seconds) => {
+  endClock ||= setInterval(() => { if (!document.hidden) for (const n of document.querySelectorAll(".ends")) n.textContent = endWords(+n.dataset.left); }, 20000);
+  return el("span", { class: "ends", "data-left": String(Math.round(seconds)) }, endWords(seconds));
+};
+
 export const fmtClock = (seconds) => {
   seconds = Math.max(0, Math.floor(seconds || 0));
   const h = Math.floor(seconds / 3600);

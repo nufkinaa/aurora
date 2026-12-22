@@ -7,7 +7,7 @@ import { openCardMenu } from "./cardmenu.js";
 import { inMyList, setInMyList, canList } from "./mylist.js";
 import { playButton, moreButton } from "./hero.js";
 import { pageHref } from "./finds.js";
-import { playNow } from "./playnow.js";
+import { playNow, playWordOf } from "./playnow.js";
 
 const LEAD_W = 640;
 const UI = { // what its controls are called, by where it stands
@@ -24,6 +24,7 @@ export const leadOf = (item, { episode = null, small = null, label = "Best match
   const open = () => { onLeave(item); navigate(page); };
   const art = phone ? item.cover || item.poster || backupPosterUrl(item) : landscapeOf(item) || item.cover || item.poster;
   const play = playButton("Play", () => { onLeave(item); playNow(item, { episode, button: play }); }, { "data-ui": ui.play });
+  if (!episode) playWordOf(item).then((word) => { if (word) play.lastElementChild.textContent = word; });
   const list = canList(item) && el("button", { type: "button", class: "btn btn-icon focusable", "data-ui": ui.list, onclick: () => setInMyList(item, !inMyList(item)) });
   const paintList = () => {
     if (!list) return;

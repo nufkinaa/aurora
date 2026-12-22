@@ -29,3 +29,5 @@
   .row { margin-bottom: 28px; } .row-title { font-size: 1.18rem; margin-bottom: 6px; } .row-scroller { gap: 11px; padding-top: 6px; }
   .card { width: 30.5vw; } .card.wide { width: 66vw; } .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 11px; }
 }
+/* Home: what is said once a year stands after the first row, never above it */
+.home > .under-hero { display: flex; flex-direction: column; align-items: stretch; } .home-rows { display: contents; } .home-rows > * { order: 2; min-width: 0; } .home-rows > :first-child { order: 0; } .home-year { order: 1; } .home-choose { order: 3; }

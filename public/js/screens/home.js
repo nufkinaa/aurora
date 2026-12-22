@@ -1,11 +1,11 @@
 // Home: what you are watching, with the horizon lit as far as you are, then
 // the rows. Nobody in progress: one title picked for you.
-import { el, emptyState, icons, fmtDuration, restoreScrollY, releaseInView } from "../ui.js";
+import { el, emptyState, icons, fmtDuration, endsAt, restoreScrollY, releaseInView } from "../ui.js";
 import { api, forgetWarm } from "../api.js";
 import { state } from "../state.js";
 import { hero, playButton, moreButton } from "../hero.js";
 import { openCardMenu, pageOf, warmMyList } from "../cardmenu.js";
-import { shelfRow, continueRow, letGo, openItem, placeIn, minutesLeft, ensureRowFilled, patchShelf } from "../components.js";
+import { shelfRow, continueRow, letGo, openItem, placeIn, timeLeft, ensureRowFilled, patchShelf } from "../components.js";
 import { itemKey, locksFor, mergeHome, visibleMoves } from "../homeMerge.js";
 import { navigate } from "../router.js";
 import { onMessage } from "../ws.js";
@@ -148,7 +148,7 @@ const leadSpec = (item, { onMore }) => {
     item,
     p: share,
     small: episode ? `${item.upNext ? "Up next \u00b7 " : ""}S${item.season} E${item.episode}${item.showTitle && item.title && item.title !== item.showTitle ? ` \u00b7 ${item.title}` : ""}` : [item.year, (item.genres || [])[0]].filter(Boolean).join(" \u00b7 "),
-    big: share > 0 ? `${minutesLeft(p)} min left` : length ? fmtDuration(length) : null,
+    big: length ? [share > 0 ? timeLeft(p) : fmtDuration(length), endsAt(share > 0 ? length - p.position : length)] : null,
     actions: [
       playButton(share > 0 && p.position > 10 ? "Resume" : "Play", () => openItem(item), { "data-ui": "home.hero.play" }),
       page && el("a", { class: "btn focusable", href: page, "data-ui": "home.hero.details" }, episode ? "Episodes" : "Details"),
@@ -167,6 +167,7 @@ const pickSpec = (item, { onMore }) => {
       item.rating ? el("span", { class: "score", html: `${icons.star}<span>${item.rating}</span>` }) : null,
       item.year ? el("span", {}, String(item.year)) : null,
       item.duration ? el("span", {}, fmtDuration(item.duration)) : null,
+      item.duration && item.type !== "show" ? endsAt(item.duration) : null,
       ...(item.genres || []).slice(0, 2).map((g) => el("span", {}, g)),
     ].filter(Boolean),
     story: item.synopsis || null,
@@ -219,8 +220,8 @@ export const renderHome = async (root) => {
   // ----- the first screen -----
   let top = null;
   const onMore = (item, live) => (anchor, keys) => openCardMenu(anchor, item, live
-    ? { removeLabel: "Stop watching this", onRemove: () => letGo(item, (on) => (on ? refresh() : dropLead(item))) }
-    : {}, { keys });
+    ? { paged: true, removeLabel: "Stop watching this", onRemove: () => letGo(item, (on) => (on ? refresh() : dropLead(item))) }
+    : { paged: true }, { keys });
   const specOf = (home) => home.lead ? leadSpec(home.lead, { onMore: onMore(home.lead, true) })
     : home.pick ? pickSpec(home.pick, { onMore: onMore(home.pick, false) }) : null;
   const paintTop = (home) => {
@@ -253,11 +254,10 @@ export const renderHome = async (root) => {
   api.parties().then((d) => paintParties(d.parties)).catch(() => {});
   cleanups.push(onMessage("party_list", ({ parties: list }) => paintParties(list)));
 
-  const promo = wrappedPromo(state.profile); // the year, until 1 January
-  if (promo) under.append(promo);
-
-  const rowsHost = el("div");
-  under.append(rowsHost, el("a", { class: "btn focusable home-choose", href: "#/choose", "data-ui": "home.choose" }, "Help me choose")); // (screens/choose.js)
+  const rowsHost = el("div", { class: "home-rows" });
+  const promo = wrappedPromo(state.profile); // the year, until 1 January; it stands after the first row
+  if (promo) promo.classList.add("home-year");
+  under.append(rowsHost, ...(promo ? [promo] : []), el("a", { class: "btn focusable home-choose", href: "#/choose", "data-ui": "home.choose" }, "Help me choose")); // (screens/choose.js)
 
   // Progressive render: the first few shelves fill the space under the hero
   // and paint immediately; the rest (offscreen) are appended one-per-frame so

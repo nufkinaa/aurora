@@ -11,10 +11,12 @@ const pid = () => (state.profile && state.profile.id) || "";
 const key = () => (pid() ? `${RECENT_KEY}:${pid()}` : RECENT_KEY);
 const read = () => ls.json(key()) || (state.profile && state.profile.kids ? [] : ls.json(RECENT_KEY, []));
 const write = (list) => ls.setJson(key(), list.slice(0, 12));
+// ("arr" on the way to "arrival" was not a search)
+const cut = (x, all) => all.some((y) => y.length > x.length && y.toLowerCase().startsWith(x.toLowerCase()));
 const without = (q) => read().filter((x) => x.toLowerCase() !== q.toLowerCase());
 
 export const recents = {
-  get: read,
+  get: () => read().filter((x, i, all) => !cut(x, all)),
   load: async () => {
     if (!pid()) return read();
     const local = read();

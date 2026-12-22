@@ -3,7 +3,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 
-const it = (key, tier, over = {}) => ({ key, title: key, type: "movie", imdbId: `tt-${key}`, match: { tier, kind: "title" }, ...over });
+const it = (key, tier, over = {}) => ({ key, title: key, type: "movie", year: 2020, imdbId: `tt-${key}`, match: { tier, kind: "title" }, ...over });
 const keys = (l) => l.map((x) => x.key);
 const load = () => import("../public/js/finds.js");
 
@@ -15,6 +15,7 @@ test("the title that was typed stands large, the rest under it", async () => {
   assert.deepEqual(keys(v.list), ["dune2", "drifter"]);
   assert.equal(isSure(r), true);
   assert.equal(isSure({ results: [it("x", 650)] }), false);
+  assert.deepEqual(keys(viewOf({ results: [it("dune", 1000), it("nameless", 900, { year: null }), it("drawn", 900, { year: null, cover: "/x.jpg" })] }).list), ["drawn"], "a name with neither a picture nor a year is left out");
   assert.equal(viewOf({ results: [it("x", 200, { match: { tier: 200, kind: "synopsis" } })] }).lead, null, "a word in a story is not the title that was meant");
 });
 
@@ -47,15 +48,6 @@ test("Play: what is here plays, what is not opens its page with Play pressed; an
   assert.equal(playHref({ type: "show", imdbId: "tt2" }, { season: 2, episode: 5, play: null }), "#/discover/series/tt2?s=2&e=5&save=1");
   assert.equal(playHref({ type: "show", imdbId: "tt2", inLibrary: "s1" }, { season: 2, episode: 5, play: { id: "e9" } }), "#/play/e9");
   assert.equal(pageHref({ type: "show", imdbId: "tt2", inLibrary: "s1" }, { season: 2, episode: null }), "#/discover/series/tt2?s=2&e=1");
-});
-
-test("a show's next episode: the one half seen, else after the last one finished, else the first", async () => {
-  const { nextEpisode } = await load();
-  const show = { seasons: [{ number: 0, episodes: [{ id: "x" }] }, { number: 1, episodes: [{ id: "a" }, { id: "b" }, { id: "c" }] }] };
-  assert.equal(nextEpisode(show, {}).id, "a");
-  assert.equal(nextEpisode(show, { a: { finished: true } }).id, "b");
-  assert.equal(nextEpisode(show, { a: { finished: true }, c: { position: 90, updatedAt: 5 } }).id, "c");
-  assert.equal(nextEpisode(show, { c: { finished: true } }).id, "a", "all seen: from the start");
 });
 
 test("what nobody knows comes after what people know, and only a little of it; an episode stands alone", async () => {

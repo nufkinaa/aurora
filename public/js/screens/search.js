@@ -94,12 +94,12 @@ export const renderSearch = async (root) => {
   const paintFirst = (r, sentence) => {
     const v = viewOf(r, { sentence });
     tidy();
-    const grid = titleGrid({ make: (it, i) => card(it, { tick: true, words, eager: i < 12 }) });
+    const grid = titleGrid({ make: (it, i) => card(it, { words, eager: i < 12 }) });
     parts = { lead: null, person: null, theirs: null, grid, tail: el("div"), films: el("div", { class: "find-films" }), note: el("div", { class: "find-note" }) };
     if (v.lead) parts.lead = leadOf(v.lead, { episode: v.episode, onLeave: open });
     if (v.person) {
       parts.person = personHead(v.person, true);
-      parts.theirs = rowOf(parts.person.head, v.theirs, { tick: true, words });
+      parts.theirs = rowOf(parts.person.head, v.theirs, { words });
     }
     body.replaceChildren(...[parts.lead, parts.theirs && parts.theirs.node, grid.node, parts.tail, parts.films, parts.note].filter(Boolean));
     grid.set(v.list);
@@ -125,8 +125,8 @@ export const renderSearch = async (root) => {
   const paintTail = (r) => {
     const p = lateRow || (r.person && !r.person.first && r.person.items && r.person.items.length ? { person: r.person, items: r.person.items } : null);
     const rows = [];
-    if (p) rows.push(rowOf(personHead(p.person, false).head, p.items, { tick: true, words }).node);
-    if ((r.related || []).length && r.relatedKind !== "person") rows.push(rowOf(el("h2", { class: "row-title", dir: "auto" }, r.relatedLabel), r.related, { tick: true }).node);
+    if (p) rows.push(rowOf(personHead(p.person, false).head, p.items, { words }).node);
+    if ((r.related || []).length && r.relatedKind !== "person") rows.push(rowOf(el("h2", { class: "row-title", dir: "auto" }, r.relatedLabel), r.related, {}).node);
     parts.tail.replaceChildren(...rows);
   };
 
@@ -137,7 +137,7 @@ export const renderSearch = async (root) => {
     const host = parts.films;
     if (host.childElementCount) return true; // (asked already)
     const known = answers.get(text);
-    const grid = titleGrid({ make: (it, i) => card(it, { tick: true, words, eager: i < 8 }) });
+    const grid = titleGrid({ make: (it, i) => card(it, { words, eager: i < 8 }) });
     host.replaceChildren(el("h2", { class: "find-heading" }, /\b(show|shows|series|tv)\b/i.test(text) ? "Shows like that" : "Films like that"), grid.node);
     if (!known) grid.wait(viewWidth() <= 760 ? 6 : 7);
     try {
@@ -165,7 +165,7 @@ export const renderSearch = async (root) => {
   let saveTimer = 0;
   const saveSoon = (text, now) => {
     clearTimeout(saveTimer);
-    if (now) recents.add(text); else saveTimer = setTimeout(() => { if (q === text) recents.add(text); }, 1200);
+    if (now) recents.add(text); else saveTimer = setTimeout(() => { if (q === text) recents.add(text); }, 2500);
   };
   const remember = () => { if (shown && shown.q) recents.add(shown.q); };
   const search = async (text, { committed = false, voice = false } = {}) => {
@@ -294,7 +294,7 @@ export const renderSearch = async (root) => {
     shown = null;
     body.classList.remove("stale");
     const mine = (start = {});
-    const looked = el("section", { class: "find-list" });
+    const looked = el("section", { class: "find-list find-looked" });
     const paintLooked = () => {
       const list = recents.get().slice(0, 6);
       looked.hidden = !list.length;
@@ -313,7 +313,7 @@ export const renderSearch = async (root) => {
     recents.load().then(() => { if (start === mine) paintLooked(); }).catch(() => {});
     if (!kidsOff) askable().then((on) => { if (start === mine) ask.hidden = !on; });
     api.popular(pid()).then(({ items }) => {
-      if (start === mine && items && items.length) house.replaceChildren(rowOf(el("h2", { class: "row-title" }, "Popular in this house"), items, { tick: true }).node);
+      if (start === mine && items && items.length) house.replaceChildren(rowOf(el("h2", { class: "row-title" }, "Popular in this house"), items, {}).node);
     }).catch(() => {});
   };
 

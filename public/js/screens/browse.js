@@ -132,7 +132,7 @@ const browse = (type) => async (root) => {
   };
 
   const grid = titleGrid({
-    make: (item, i) => quickList(card(item, { tick: !hereOnly(), eager: i < 12 }), item),
+    make: (item, i) => quickList(card(item, { eager: i < 12 }), item),
     more: () => { if (!hereOnly()) next(); },
   });
 
