@@ -829,7 +829,7 @@ router.delete("/api/profiles/:id/avatar-image", gate, (req, res) => {
 // picker (to show current picks) and by prompt 9's recommender.
 // ?new=1 -> { fresh }: nothing watched, saved or said yet, and enough posters to ask with.
 router.get("/api/profiles/:id/taste", gate, (req, res) => {
-  if (req.query.new) {
+  if (req.query && req.query.new) {
     const { love, nope, skip } = profiles.tasteCounts(req.params.id);
     return res.json({ fresh: !love && !nope && !skip && !tasteExclude(req.params.id).size && tastePool().length >= 12 });
   }

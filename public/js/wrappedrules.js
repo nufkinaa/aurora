@@ -37,6 +37,8 @@ const sum = (a) => (a || []).reduce((n, v) => n + (v || 0), 0);
 export const share = (part, whole) => (whole > 0 ? part / whole : 0);
 const pct = (x) => Math.round(x * 100);
 const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
+// 1st, 2nd, 3rd, 11th, 22nd
+export const ordinal = (n) => `${n}${["th", "st", "nd", "rd"][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || "th"}`;
 const fmtNum = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 
 // The big number of the Hours chapter, and what it feels like.
