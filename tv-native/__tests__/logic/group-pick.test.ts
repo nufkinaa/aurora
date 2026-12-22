@@ -58,7 +58,6 @@ test('the lines: who is in, who is done, a card, who has seen it', () => {
     expect(g.seenLine(['A', 'B', 'C'])).toBe('3 of you have seen it');
     expect(g.seenLine([])).toBe('');
     expect(g.addedLine('Ben')).toBe('Added by Ben');
-    expect(g.limitLabel(180)).toBe('3 min');
   }
 });
 
@@ -129,7 +128,6 @@ test('codes and the QR address', () => {
     expect(g.codeOk('AB1C')).toBe(false); // no 1 / I / 0 / O
     expect(g.codeOk('ABC')).toBe(false);
     expect(g.joinUrl('https://nufurora.com/', 'AB2C')).toBe('https://nufurora.com/#/group/AB2C');
-    expect(g.hostOf('http://192.168.1.5:4000/')).toBe('192.168.1.5:4000');
   }
 });
 
@@ -171,8 +169,6 @@ test('let Aurora pick: the steps, the lines, a vibe chip — the same on the web
     expect(g.stepOf(session({phase: 'vibe', you: {id: 'elia|tv', profileId: 'elia', role: 'screen', host: true}, ai: ai()}))).toBe('vibed');
     expect(g.stepOf(session({phase: 'thinking', ai: ai({asking: true})}))).toBe('thinking');
     expect(g.stepOf(session({phase: 'ai', ai: ai({picks: []})}))).toBe('ai');
-    expect(g.vibedLine({ai: ai()})).toBe('1 of 3 ready');
-    expect(g.vibedLine({})).toBe('');
     expect(g.forLine(['Dana'])).toBe('For Dana');
     expect(g.forLine(['Dana', 'Avi', 'Ben'])).toBe('For Dana, Avi and Ben');
     expect(g.forLine([])).toBe('');

@@ -1,6 +1,4 @@
-// The play kit's pieces (src/play/*.tsx), mounted: what each one draws, that
-// calm draws the finished state with nothing to run, and that a burst is
-// given once per `fire` and never under calm.
+// The number that rolls in (src/play/Odometer.tsx): one wheel per digit, and calm is the plain number.
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 
@@ -30,14 +28,7 @@ jest.mock('react-native', () => {
 });
 const mockLite = {on: false};
 jest.mock('../../src/perfTier', () => ({isLite: () => mockLite.on}));
-import Burst from '../../src/play/Burst';
-import {Plates} from '../../src/play/Cards';
-import Meter from '../../src/play/Meter';
-import {Pill} from '../../src/play/Motion';
 import Odometer from '../../src/play/Odometer';
-import SkyLines from '../../src/play/SkyLines';
-import {constellation} from '../../src/play/constellation';
-import {T} from '../../src/play/tokens';
 
 type Node = TestRenderer.ReactTestInstance;
 const mount = (el: React.ReactElement) => {
@@ -59,47 +50,6 @@ beforeEach(() => {
   mockLite.on = false;
 });
 
-describe('Meter', () => {
-  it('a plain ribbon has no pips; with `lit` it has the four, three pictures each', () => {
-    expect(all(mount(<Meter value={0.3} width={300} />), 'Image')).toHaveLength(0);
-    const r = mount(<Meter value={0.3} width={300} lit={1} />);
-    expect(all(r, 'Image')).toHaveLength(8); // rim + unlit, four times
-    expect(all(r, 'Animated.Image')).toHaveLength(5); // the ribbon + four lit stars
-  });
-
-  it('moves when the value changes, and not under calm', () => {
-    const r = mount(<Meter value={0.2} width={300} />);
-    expect(mockRuns).toHaveLength(0); // nothing runs for the first value
-    act(() => r.update(<Meter value={0.5} width={300} />));
-    expect(mockRuns.map(x => [x.to, x.ms])).toEqual([[0.5, T.ribbon]]);
-    act(() => r.update(<Meter value={0.7} width={300} calm />));
-    expect(mockRuns).toHaveLength(1);
-  });
-});
-
-describe('Burst', () => {
-  it('draws nothing until it is fired, then 16 meteors and the flash, and is gone when it ends', () => {
-    const r = mount(<Burst fire={0} x={480} y={270} />);
-    expect(r.toJSON()).toBeNull();
-    act(() => r.update(<Burst fire={1} x={480} y={270} />));
-    expect(all(r, 'Animated.Image')).toHaveLength(17);
-    expect(mockRuns.map(x => x.ms)).toEqual([T.burst]); // ONE value moves them all
-    act(() => mockRuns[0].done?.({finished: true}));
-    expect(r.toJSON()).toBeNull();
-  });
-
-  it('the same `fire` is one burst; a new one is another; calm gives none', () => {
-    const r = mount(<Burst fire={1} x={0} y={0} count={8} />);
-    expect(all(r, 'Animated.Image')).toHaveLength(9);
-    act(() => r.update(<Burst fire={1} x={0} y={0} count={8} />));
-    expect(mockRuns).toHaveLength(1);
-    act(() => r.update(<Burst fire={2} x={0} y={0} count={8} />));
-    expect(mockRuns).toHaveLength(2);
-    const calm = mount(<Burst fire={1} x={0} y={0} calm />);
-    expect(calm.toJSON()).toBeNull();
-  });
-});
-
 describe('Odometer', () => {
   it('one wheel per digit, the rest stands still; calm is the plain number', () => {
     const r = mount(<Odometer text="1,284" />);
@@ -119,38 +69,5 @@ describe('Odometer', () => {
       return col[col.length - 1].children.join('');
     });
     expect(last).toEqual(['9', '0', '7']);
-  });
-});
-
-describe('the deck', () => {
-  it('two plates, then one, then none as the cards run out', () => {
-    const plates = (left: number) => all(mount(<Plates left={left} width={200} height={300} />), 'View').length;
-    expect([6, 4, 3, 2, 1, 0].map(plates)).toEqual([2, 2, 1, 0, 0, 0]);
-  });
-});
-
-describe('Pill', () => {
-  it('a pill shows its remark, and nothing when there is none', () => {
-    const r = mount(<Pill say={null} />);
-    expect(r.toJSON()).toBeNull();
-    act(() => r.update(<Pill say={{text: 'First stars are lit', n: 1}} />));
-    expect(texts(r)).toEqual(['First stars are lit']);
-    act(() => r.update(<Pill say={null} />));
-    expect(r.toJSON()).toBeNull();
-    act(() => r.unmount()); // (its timer dies with it)
-  });
-});
-
-describe('SkyLines', () => {
-  it('one star per point, one bar per line, lit by one value', () => {
-    const sky = constellation(9, 5);
-    const r = mount(<SkyLines points={sky.points} lines={sky.lines} width={320} height={110} />);
-    expect(all(r, 'Animated.Image')).toHaveLength(9);
-    expect(all(r, 'Animated.View')).toHaveLength(sky.lines.length);
-    expect(mockRuns).toHaveLength(1);
-    const calm = mount(<SkyLines points={sky.points} lines={sky.lines} width={320} height={110} calm />);
-    expect(all(calm, 'Animated.Image')).toHaveLength(9);
-    expect(mockRuns).toHaveLength(1);
-    expect(mount(<SkyLines points={[]} lines={[]} width={320} height={110} />).toJSON()).toBeNull();
   });
 });

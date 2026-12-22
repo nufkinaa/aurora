@@ -26,13 +26,14 @@ module.exports = {
   "child.on": "wtp", // Turn on
   "child.open": "wtp", // the line that opens it (menu, More, Settings)
   // choose (Help me choose)
-  "choose.again": "t", // Help me choose: Not this
-  "choose.back": "t", // the one before it
-  "choose.kind": "t", // anything, a film, a show
-  "choose.more": "t",
-  "choose.open": "t",
-  "choose.play": "t",
-  "choose.together": "t", // Choose with others
+  "choose.again": "tp", // Help me choose: Not this
+  "choose.back": "tp", // the one before it
+  "choose.kind": "tp", // anything, a film, a show
+  "choose.more": "tp",
+  "choose.open": "tp",
+  "choose.play": "tp",
+  "choose.retry": "p",
+  "choose.together": "tp", // Choose with others
   // calendar (the Calendar screen: public/js/screens/calendar.js, tv-native screens/Calendar.tsx, phone/screens/Calendar.tsx)
   "calendar.day": "wtp", // a day of the month grid
   "calendar.month": "wtp", // the previous / next month arrows
@@ -203,11 +204,11 @@ module.exports = {
   "peek.playontv": "w", // [phone-remote]
   "peek.remove": "w",
   // pick
-  "pick.another": "wp",
-  "pick.example": "wp",
-  "pick.go": "wp",
-  "pick.open": "wp",
-  "pick.option": "wp",
+  "pick.another": "w",
+  "pick.example": "w",
+  "pick.go": "w",
+  "pick.open": "w",
+  "pick.option": "w",
   // player
   "player.airplay": "w",
   "player.audio.dialogue": "wtp",
@@ -418,8 +419,8 @@ module.exports = {
   "settings.whatsnew": "t",
   // taste (the swipe picker, #/taste)
   // "What do we watch tonight?" (screens/group.js, TV and phone GroupPick.tsx)
-  "group.open": "wp",
-  "group.start": "wp",
+  "group.open": "w",
+  "group.start": "w",
   "group.join": "wtp",
   "group.option": "wtp",
   "group.deal": "wtp",
@@ -429,7 +430,7 @@ module.exports = {
   "group.undo": "wtp",
   "group.add": "wtp",
   "group.also": "t", // You also liked
-  "group.more": "t", // the lobby's More
+  "group.more": "tp", // the lobby's More
   "group.extend": "wtp",
   "group.finish": "wtp",
   "group.play": "wtp",
@@ -437,9 +438,9 @@ module.exports = {
   "group.again": "wtp",
   "group.leave": "wtp",
   "group.end": "wtp",
-  "group.howto": "wp",
-  "group.tutorial.next": "wp",
-  "group.tutorial.skip": "wp",
+  "group.howto": "w",
+  "group.tutorial.next": "w",
+  "group.tutorial.skip": "w",
   "group.screen": "w", // a big screen: swipe here too / only show the code and the result
   "group.votehere": "wt", // the room's screen takes a seat of its own (the TV: vote with the remote)
   // "Let Aurora pick" (2026-11-29: the AI reads everyone's taste and vibe)
@@ -450,17 +451,17 @@ module.exports = {
   "group.vibe.change": "wtp", // Change my vibe (said already)
   "group.ask": "wtp", // Ask Aurora now (host) / Something else (the AI's picks)
   "group.swipe": "wtp", // Swipe instead
-  "taste.back": "wp",
+  "taste.back": "w",
   "taste.done": "wtp",
-  "taste.edit": "wp",
+  "taste.edit": "w",
   "taste.key": "w",
   "taste.love": "wtp",
   "taste.more": "wtp",
-  "taste.nope": "wp",
+  "taste.nope": "w",
   "taste.search": "t", // Look for one
-  "taste.skip": "wp",
-  "taste.swipe": "wp",
-  "taste.undo": "wp",
+  "taste.skip": "w",
+  "taste.swipe": "w",
+  "taste.undo": "w",
   "taste.unnope": "wp",
   // signin
   "signin.getapps": "w", // "Get the apps" at the foot of the sign-in / request-access card
@@ -473,10 +474,10 @@ module.exports = {
   // story (the Aurora Play story frame: public/js/play/story.js — Wrapped and any other story;
   // on the TV the same three moves of screens/Wrapped.tsx: Right or OK, Play/Pause, Left)
   "story.close": "wp",
-  "story.next": "wt",
+  "story.next": "wtp",
   "story.pause": "wtp",
-  "story.prev": "wt",
-  "story.skip": "wp", // Skip to the summary
+  "story.prev": "wtp",
+  "story.skip": "w", // Skip to the summary
   // toast
   "toast.action": "p", // the button on a toast (Undo after a Remove)
   // update
@@ -492,7 +493,7 @@ module.exports = {
   "wrapped.browse": "w", // Back to browsing / Find something to watch
   "wrapped.done": "t", // the TV story's finale (and its empty page): Done
   "wrapped.replay": "wtp",
-  "wrapped.retry": "wt",
+  "wrapped.retry": "wtp",
   "wrapped.share": "wp", // Share / Save the picture (the summary card)
   "wrapped.story": "wp", // the page's Play the story
   // xray
@@ -544,14 +545,11 @@ module.exports = {
   "phone.settings.saveto": "p", // Saved on this phone: Save to (this phone / SD card)
   "phone.settings.switch": "p", // Settings: Switch profile / Sign out
   "phone.settings.wrapped": "p", // Settings: Your Aurora Wrapped
-  "phone.taste.retry": "p", // Swipe your taste / Edit list: Try again (titles did not load)
   "phone.update.allow": "p", // the update: Allow in Settings (install unknown apps)
   "phone.update.done": "p", // the update: Got it (what's new, after the update)
   "phone.whatsnew.apps": "p", // What's new: every app and its changes (/install/changes)
   "phone.whatsnew.older": "p", // What's new: Show older
   "phone.whatsnew.retry": "p", // What's new: Try again
-  "phone.wrapped.browse": "p", // Wrapped: Back to browsing / Find something to watch
-  "phone.wrapped.retry": "p", // Wrapped: Try again (stats did not load)
   // ---- the sign-in round (auth-round, 2026-10-31): sign in / request access / reset / new password ----
   "phone.auth.device.back": "p",
   "phone.auth.device.retry": "p",

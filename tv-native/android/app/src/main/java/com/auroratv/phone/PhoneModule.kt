@@ -472,47 +472,59 @@ class PhoneModule(private val ctx: ReactApplicationContext) : ReactContextBaseJa
   }
 
   /**
-   * [play-phone] Aurora Wrapped's share card: a PNG (base64, no "data:" prefix) written to the
-   * app's cache (cache/shared/, offered through the FileProvider — res/xml/phone_file_paths.xml)
-   * and handed to Android's share sheet with the words. Resolves true when the sheet opened,
-   * false when nothing could take it (the caller then shares the words alone).
+   * A view as a picture `width` pixels wide (its words drawn again at that size, not stretched), handed to
+   * Android's share sheet with its words. False when it could not be drawn or nothing could take it.
    */
   @ReactMethod
-  fun sharePicture(base64: String, fileName: String, title: String, text: String, promise: Promise) {
-    Thread {
-      try {
-        val bytes = android.util.Base64.decode(base64.substringAfter("base64,"), android.util.Base64.DEFAULT)
-        val dir = java.io.File(ctx.cacheDir, "shared")
-        dir.mkdirs()
-        // one picture at a time: the previous share's file goes
-        dir.listFiles()?.forEach { it.delete() }
-        val safe = fileName.replace(Regex("[^A-Za-z0-9._-]"), "-").ifBlank { "aurora-wrapped.png" }
-        val file = java.io.File(dir, if (safe.endsWith(".png")) safe else "$safe.png")
-        file.writeBytes(bytes)
-        val uri = androidx.core.content.FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", file)
-        val send = Intent(Intent.ACTION_SEND).apply {
-          type = "image/png"
-          putExtra(Intent.EXTRA_STREAM, uri)
-          putExtra(Intent.EXTRA_TEXT, text)
-          putExtra(Intent.EXTRA_TITLE, title)
-          clipData = android.content.ClipData.newUri(ctx.contentResolver, title, uri)
-          addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        val chooser = Intent.createChooser(send, title).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+  fun shareView(tag: Double, width: Double, fileName: String, title: String, text: String, promise: Promise) {
+    main.post {
+      val picture = try { drawn(tag.toInt(), width.toInt()) } catch (t: Throwable) { null }
+      if (picture == null) {
+        promise.resolve(false)
+        return@post
+      }
+      Thread {
+        val sheet = try { shareSheet(picture, fileName, title, text) } catch (t: Throwable) { null }
+        picture.recycle()
         main.post {
           try {
             val act = ctx.currentActivity ?: activity?.get()
-            if (act != null) act.startActivity(chooser)
-            else ctx.startActivity(chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            if (act != null) act.startActivity(sheet!!)
+            else ctx.startActivity(sheet!!.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             promise.resolve(true)
           } catch (t: Throwable) {
             promise.resolve(false)
           }
         }
-      } catch (t: Throwable) {
-        promise.resolve(false)
-      }
-    }.start()
+      }.start()
+    }
+  }
+
+  private fun drawn(tag: Int, width: Int): android.graphics.Bitmap? {
+    val view = com.facebook.react.uimanager.UIManagerHelper.getUIManagerForReactTag(ctx, tag)?.resolveView(tag) ?: return null
+    if (view.width == 0) return null
+    val k = width / view.width.toFloat()
+    val picture = android.graphics.Bitmap.createBitmap(width, Math.round(view.height * k), android.graphics.Bitmap.Config.ARGB_8888)
+    view.draw(android.graphics.Canvas(picture).apply { scale(k, k) })
+    return picture
+  }
+
+  private fun shareSheet(picture: android.graphics.Bitmap, fileName: String, title: String, text: String): Intent {
+    val dir = java.io.File(ctx.cacheDir, "shared")
+    dir.mkdirs()
+    dir.listFiles()?.forEach { it.delete() } // one picture at a time
+    val file = java.io.File(dir, fileName)
+    file.outputStream().use { picture.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+    val uri = androidx.core.content.FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", file)
+    val send = Intent(Intent.ACTION_SEND).apply {
+      type = "image/png"
+      putExtra(Intent.EXTRA_STREAM, uri)
+      putExtra(Intent.EXTRA_TEXT, text)
+      putExtra(Intent.EXTRA_TITLE, title)
+      clipData = android.content.ClipData.newUri(ctx.contentResolver, title, uri)
+      addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    return Intent.createChooser(send, title).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
   }
 
   // RN's NativeEventEmitter wants these two on Android
