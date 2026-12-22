@@ -1,12 +1,12 @@
-// The line of the film: how far it is, in the light's own colours, which belong to the whole of it and
-// are uncovered as it goes. A finger on it, or one drawn sideways over the picture, moves its marker, with
-// the picture of that second above. Only transforms move.
+// The line of the film. A finger on it, or one drawn sideways over the picture, moves its marker, with the
+// picture of that second above.
 import React, {useEffect, useMemo, useRef, useState, useSyncExternalStore} from 'react';
 import {AccessibilityActionEvent, Animated, PanResponder, StyleSheet, Text, View} from 'react-native';
 import ScrubThumb, {thumbOuterWidth} from '../../playback/ScrubThumb';
 import {fmt, Session} from '../../playback/session';
-import {FIXED, ramp} from '../theme';
+import {FIXED} from '../theme';
 import {Drag, landmarks} from './drag';
+import LightLine from './LightLine';
 import {LINE, ON_FILM} from './look';
 
 const STEP_S = 10;
@@ -85,8 +85,6 @@ export default function Scrubber({p, drag}: {p: Session; drag: Drag}) {
     p.show();
   };
   const share = (sec: number) => (duration ? Math.max(0, Math.min(1, sec / duration)) : 0);
-  const out = x.interpolate({inputRange: [0, 1], outputRange: [-wide, 0]});
-  const back = x.interpolate({inputRange: [0, 1], outputRange: [wide, 0]});
   return (
     <View style={s.row}>
       <Time drag={drag} sec={current} says={fmt} />
@@ -100,14 +98,14 @@ export default function Scrubber({p, drag}: {p: Session; drag: Drag}) {
         accessibilityActions={[{name: 'increment'}, {name: 'decrement'}]}
         onAccessibilityAction={act}
         {...pan.panHandlers}>
-        <View style={s.line} pointerEvents="none">
-          <View style={[s.whole, s.ready, {transform: [{translateX: wide * (share(buffered) - 1)}]}]} />
-          <Animated.View style={[s.whole, s.done, {transform: [{translateX: out}]}]}>
-            <Animated.View style={[s.whole, s.light, {transform: [{translateX: back}]}]} />
-          </Animated.View>
-          {marks >= 0 && duration ? landmarks(p).map(t => <View key={t} style={[s.mark, {left: share(t) * wide - 1.5}]} />) : null}
-        </View>
-        <Animated.View pointerEvents="none" style={[s.dot, {transform: [{translateX: Animated.add(Animated.multiply(x, wide), -LINE.dot / 2)}]}]} />
+        <LightLine
+          x={x}
+          wide={wide}
+          height={LINE.line}
+          dot={LINE.dot}
+          under={<View style={[s.ready, {transform: [{translateX: wide * (share(buffered) - 1)}]}]} />}
+          over={marks >= 0 && duration ? landmarks(p).map(t => <View key={t} style={[s.mark, {left: share(t) * wide - 1.5}]} />) : null}
+        />
         <Tip p={p} drag={drag} x={x} wide={wide} />
       </View>
       <Time drag={drag} sec={current} says={at => (duration ? `−${fmt(Math.max(0, duration - at))}` : '')} end />
@@ -121,13 +119,8 @@ const s = StyleSheet.create({
   time: {minWidth: 46, fontSize: 14.8, lineHeight: 20, fontWeight: '600', fontVariant: ['tabular-nums']},
   end: {textAlign: 'right'},
   track: {flex: 1, height: LINE.touch, marginVertical: (LINE.tall - LINE.touch) / 2, justifyContent: 'center'},
-  line: {height: LINE.line, borderRadius: LINE.line, overflow: 'hidden', backgroundColor: 'rgba(226,222,255,0.24)'},
-  whole: {...StyleSheet.absoluteFill},
-  ready: {backgroundColor: 'rgba(226,222,255,0.26)'},
-  done: {overflow: 'hidden'},
-  light: {experimental_backgroundImage: ramp.track},
+  ready: {...StyleSheet.absoluteFill, backgroundColor: 'rgba(226,222,255,0.26)'},
   mark: {position: 'absolute', top: 0, bottom: 0, width: 3, backgroundColor: 'rgba(4,4,9,0.92)'},
-  dot: {position: 'absolute', left: 0, width: LINE.dot, height: LINE.dot, borderRadius: LINE.dot, backgroundColor: '#ffffff', boxShadow: '0 1px 6px rgba(0,0,0,0.5)'},
   tip: {position: 'absolute', left: 0, bottom: LINE.touch, alignItems: 'center', gap: 4},
   tipTime: {fontSize: 16, lineHeight: 22, fontWeight: '700', fontVariant: ['tabular-nums']},
 });
