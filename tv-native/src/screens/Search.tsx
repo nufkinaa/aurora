@@ -2,7 +2,7 @@
 // under it, and what comes later is added below: nothing that is on screen moves (finds.ts,
 // useSearch.ts). Before a word is typed: what was looked for, a few things to say, what others watch.
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {StyleSheet, Text, View} from 'react-native';
+import {Keyboard, StyleSheet, Text, View} from 'react-native';
 import {NativeStackScreenProps} from '@react-navigation/native-stack';
 import Btn from '../components/Btn';
 import Face from '../components/Face';
@@ -116,7 +116,9 @@ export default function Search({navigation, route}: NativeStackScreenProps<RootS
     if (openedWith == null) return;
     navigation.setParams({q: undefined});
     // (on a TV those words were mostly spoken: tidied like the microphone's)
-    if (openedWith) send(openedWith, true);
+    if (!openedWith) return;
+    Keyboard.dismiss(); // (it may be open here already, over the answer)
+    send(openedWith, true);
   }, [openedWith, navigation, send]);
 
   // ---- opening things ----

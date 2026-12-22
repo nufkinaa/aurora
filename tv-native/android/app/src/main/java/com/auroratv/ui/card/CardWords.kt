@@ -84,7 +84,8 @@ object CardWords {
     }
     for ((text, paint) in arrayOf(c.sub to sub, c.title to title)) {
       if (text.isEmpty()) continue
-      val l = lay(text, paint, room, 1, centre = false)
+      // (a poster has the height for a name on two lines, and not the width for one)
+      val l = lay(text, paint, room, if (paint === title && h > w) 2 else 1, centre = false)
       foot -= l.height
       canvas.save()
       canvas.translate(pad, foot)

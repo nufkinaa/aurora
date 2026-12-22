@@ -1,5 +1,5 @@
 // What a search's answer becomes on the page (src/finds.ts): the rules of the website's js/finds.js.
-import {grown, isSentence, isSure, nextEpisode, viewOf} from '../../src/finds';
+import {grown, isSentence, isSure, lineOf, nextEpisode, viewOf} from '../../src/finds';
 import type {SearchItem} from '../../src/api';
 
 const it_ = (key: string, tier: number, over: object = {}) => ({key, id: key, title: key, type: 'movie', imdbId: `tt-${key}`, match: {tier, kind: 'title'}, ...over}) as unknown as SearchItem;
@@ -54,4 +54,12 @@ test("a show's next episode: the one half seen, else after the last one finished
   expect(next({a: {finished: true}})).toBe('b');
   expect(next({a: {finished: true}, c: {position: 90, updatedAt: 5}})).toBe('c');
   expect(next({c: {finished: true}})).toBe('a');
+});
+
+test('the line of a result: a reason in words, else what it is and when', () => {
+  const film = {id: 'a', type: 'movie', title: 'Paycheck', year: 2003} as SearchItem;
+  expect(lineOf({...film, why: 'Memory, chase and doubt'})).toBe('Memory, chase and doubt');
+  // (a title related to the best one carries its reason as data)
+  expect(lineOf({...film, why: {kind: 'genre', label: 'Action'} as never})).toBe('Film, 2003');
+  expect(lineOf({...film, type: 'show', meta: 'Neo', match: {tier: 1, kind: 'role'}})).toBe('Neo');
 });
