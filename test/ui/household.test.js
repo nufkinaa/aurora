@@ -13,6 +13,8 @@ const path = require("path");
 const assert = require("node:assert/strict");
 const { suite, PHONE, DESKTOP, assertNoHorizontalOverflow, certificatesSeed, player } = require("./helpers");
 const { pressAction } = require("./title-actions");
+// an async check is asked from the test's side (support/poll.js says why)
+const { pollPage } = require("./support/poll");
 
 const SHOTS = path.join(__dirname, "..", "..", "docs", "qa", "household-recs");
 const shot = async (page, name) => {
@@ -148,7 +150,7 @@ for (const [look, viewport] of LOOKS) {
     assert.ok(!(await api.get(`/api/profiles/${avi.id}/household`)).items.some((i) => i.id === lib.film1.id));
     await shot(page, `${tag}-7-not-for-me`);
     await page.locator("#toasts .toast", { hasText: "Hidden from your recommendations" }).locator(".toast-act").click();
-    await page.waitForFunction(async (u) => (await (await fetch(u)).json()).items.some((i) => /^Test Film One$/.test(i.title)), `/api/profiles/${avi.id}/household`);
+    await pollPage(page, async (u) => (await (await fetch(u)).json()).items.some((i) => /^Test Film One$/.test(i.title)), `/api/profiles/${avi.id}/household`);
     await page.waitForFunction((sel) => [...document.querySelectorAll(`${sel} .row-scroller > .card`)].some((x) => /^Test Film One/.test(x.getAttribute("aria-label"))), HH_ROW);
 
     // the title page: who, the note, Not for me
@@ -351,7 +353,7 @@ for (const [look, viewport] of LOOKS) {
     assert.equal((await page.locator("#app .screen.household .browse-head .count").innerText()).trim(), "17");
     assert.equal(await page.locator("#app .screen.household .hh-grid .card").count(), 17);
     // looked at: nothing is new any more
-    await page.waitForFunction(async (u) => (await (await fetch(u)).json()).unseen === 0, `/api/profiles/${avi.id}/household`);
+    await pollPage(page, async (u) => (await (await fetch(u)).json()).unseen === 0, `/api/profiles/${avi.id}/household`);
     await assertNoHorizontalOverflow(page, "the Show all page");
     await shot(page, `${tag}-10-show-all-page`);
     // one person

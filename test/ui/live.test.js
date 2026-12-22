@@ -7,6 +7,8 @@ const fs = require("fs");
 const path = require("path");
 const assert = require("node:assert/strict");
 const { suite } = require("./helpers");
+// an async check is asked from the test's side (support/poll.js says why)
+const { pollPage } = require("./support/poll");
 
 const ui = suite();
 const FOLDER = "Test Film Three (2022)";
@@ -25,7 +27,7 @@ const gridIs = (page, want) =>
     const got = [...document.querySelectorAll("#app .screen > .grid .card")].map((c) => (c.getAttribute("aria-label") || "").split(",")[0]);
     return JSON.stringify(got) === JSON.stringify(w);
   }, want);
-const socketUp = (page) => page.waitForFunction(async () => (await import("/js/state.js")).state.ws?.readyState === 1);
+const socketUp = (page) => pollPage(page, async () => (await import("/js/state.js")).state.ws?.readyState === 1);
 
 ui.test("a film added to the library appears in the open Movies grid, filter kept, no reload; removed, it goes", async ({ page, srv, goto, signIn, freshProfile, api, lib }) => {
   const me = await freshProfile();

@@ -12,6 +12,8 @@ const assert = require("node:assert/strict");
 const fs = require("fs");
 const path = require("path");
 const { suite, openDetails, PHONE, DESKTOP } = require("./helpers");
+// an async check is asked from the test's side (support/poll.js says why)
+const { pollPage } = require("./support/poll");
 
 const SHOTS = path.join(__dirname, "artifacts", "admin-simple");
 const ui = suite();
@@ -215,7 +217,7 @@ ui.test("Copy for Claude: the state, one section, and everything — plain markd
   const toasted = (re) => page.waitForFunction((src) => new RegExp(src).test(document.getElementById("toasts").innerText), re.source);
   // the clipboard once it holds a text that starts with this heading
   const clipStarting = async (head) => {
-    await page.waitForFunction(async (h) => (await navigator.clipboard.readText()).replace(/\r\n/g, "\n").startsWith(h), head, { timeout: 30000 });
+    await pollPage(page, async (h) => (await navigator.clipboard.readText()).replace(/\r\n/g, "\n").startsWith(h), head, { timeout: 30000 });
     return clip();
   };
 

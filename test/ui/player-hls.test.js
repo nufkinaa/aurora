@@ -5,6 +5,8 @@
 // switching and stall recovery live on.
 const assert = require("node:assert/strict");
 const { suite, player, warmJit, FILM_SECONDS } = require("./helpers");
+// an async check is asked from the test's side (support/poll.js says why)
+const { pollPage } = require("./support/poll");
 
 // What two viewers of the same film, far apart in it, get when each asks for
 // its next segment at the same moment — recorded once, on the fresh server,
@@ -123,7 +125,7 @@ ui.test("the Audio menu switches track, the film carries on from the same place,
   await page.waitForSelector(".player .menu .menu-title");
   assert.deepEqual((await audio()).map((a) => [a.name, a.active]), [["English", false], ["Hebrew", true]]);
   await page.keyboard.press("Escape");
-  await page.waitForFunction(async (id) => !!((await (await fetch("/api/profiles")).json()).find((p) => p.id === id).prefs || {}).audioLang, me.id);
+  await pollPage(page, async (id) => !!((await (await fetch("/api/profiles")).json()).find((p) => p.id === id).prefs || {}).audioLang, me.id);
   assert.match(String((await api.profile(me.id)).prefs.audioLang), /^he/i);
 
   // the next time the title opens it starts on that language

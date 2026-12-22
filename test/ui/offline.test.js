@@ -21,6 +21,8 @@ const path = require("path");
 const fs = require("fs");
 const assert = require("node:assert/strict");
 const { suite, DESKTOP, PHONE } = require("./helpers");
+// an async check is asked from the test's side (support/poll.js says why)
+const { pollPage } = require("./support/poll");
 
 const ui = suite({
   server: { preload: [path.join(__dirname, "support", "offline-busy.js")], env: { UI_OFFLINE_BUSY: "1" } },
@@ -128,7 +130,7 @@ ui.test("a save that has to wait says why — on the title, My downloads and On 
     assert.equal(status.wait.reason, "viewers");
     await row.locator("button", { hasText: "Cancel" }).click();
     await page.waitForSelector(".device-jobs.hidden", { state: "attached" });
-    await page.waitForFunction(async (id) => (await (await fetch(`/api/offline/status/${id}?q=480`)).json()).state === "idle", film.id, { timeout: 10000 });
+    await pollPage(page, async (id) => (await (await fetch(`/api/offline/status/${id}?q=480`)).json()).state === "idle", film.id, { timeout: 10000 });
     assert.ok(srv.log().some((l) => new RegExp(`${film.id} at 480: cancelled`).test(l)), "the server was told");
     assert.deepEqual(errors, []);
   } finally {

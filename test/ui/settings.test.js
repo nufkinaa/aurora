@@ -3,6 +3,8 @@
 // with a browser that says no.
 const assert = require("node:assert/strict");
 const { suite, waitForScreen, PHONE, assertNoHorizontalOverflow } = require("./helpers");
+// an async check is asked from the test's side (support/poll.js says why)
+const { pollPage } = require("./support/poll");
 
 const ui = suite();
 
@@ -98,7 +100,7 @@ ui.test("every switch flips, and stays flipped across navigation and a reload", 
   const only = (o) => Object.fromEntries(labels.map((l) => [l, o[l]]));
 
   // the two that live on the profile reached the server
-  await page.waitForFunction(async (id) => {
+  await pollPage(page, async (id) => {
     const p = ((await (await fetch("/api/profiles")).json()).find((x) => x.id === id).prefs) || {};
     return p.smartDownloads === false && p.readyNotice === false;
   }, me.id);
@@ -185,7 +187,7 @@ ui.test("Subtitle language cycles, and is saved on the profile", async ({ page, 
 
   // settle on Hebrew and check it rode to the server
   for (let i = 0; i < 6 && !/Hebrew/i.test(await value.textContent()); i++) await value.click();
-  await page.waitForFunction(async (id) => ((await (await fetch("/api/profiles")).json()).find((x) => x.id === id).prefs || {}).subLang === "he", me.id);
+  await pollPage(page, async (id) => ((await (await fetch("/api/profiles")).json()).find((x) => x.id === id).prefs || {}).subLang === "he", me.id);
   assert.equal((await api.profile(me.id)).prefs.subLang, "he");
 });
 

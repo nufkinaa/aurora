@@ -7,6 +7,8 @@
 // 15 s before it starts the next one.
 const assert = require("node:assert/strict");
 const { suite, player, EPISODE_SECONDS } = require("./helpers");
+// an async check is asked from the test's side (support/poll.js says why)
+const { pollPage } = require("./support/poll");
 
 const ui = suite();
 const UPNEXT_AT = EPISODE_SECONDS - 30;
@@ -186,7 +188,7 @@ ui.test("the subtitle picked on one episode is on for the next", async ({ page, 
   await player.open(page, srv, lib.e1.id);
   await player.pick(page, "Subtitles", "Hebrew");
   await page.waitForFunction(() => [...document.querySelector(".player video").textTracks].some((t) => t.label === "Hebrew" && t.mode === "showing"));
-  await page.waitForFunction(async (id) => ((await (await fetch("/api/profiles")).json()).find((p) => p.id === id).prefs || {}).subPick === "he", me.id);
+  await pollPage(page, async (id) => ((await (await fetch("/api/profiles")).json()).find((p) => p.id === id).prefs || {}).subPick === "he", me.id);
   assert.equal((await api.profile(me.id)).prefs.subPick, "he");
 
   await page.waitForSelector(`${next}:not(.hidden)`, { state: "attached" });

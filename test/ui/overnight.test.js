@@ -13,6 +13,8 @@ const os = require("os");
 const path = require("path");
 const assert = require("node:assert/strict");
 const { suite, openDetails, goto, signIn, assertNoHorizontalOverflow, DESKTOP, PHONE } = require("./helpers");
+// an async check is asked from the test's side (support/poll.js says why)
+const { pollPage } = require("./support/poll");
 
 // The instance's overnight clock reads noon at boot (support/overnight-clock.js),
 // outside the default 02:00–07:00 quiet hours whatever the wall clock says.
@@ -83,7 +85,7 @@ ui.test("admin: Copy for Claude — the line, the settings and every list, as pl
   await enter(page, srv);
   await page.click('.tab[data-tab="downloads"]');
   await page.click('details.more[data-more="d-overnight"] [data-copy-for="d-overnight"]');
-  await page.waitForFunction(async () => (await navigator.clipboard.readText()).startsWith("## Overnight"), null, { timeout: 15000 });
+  await pollPage(page, async () => (await navigator.clipboard.readText()).startsWith("## Overnight"), null, { timeout: 15000 });
   const text = (await page.evaluate(() => navigator.clipboard.readText())).replace(/\r\n/g, "\n");
   assert.match(text, /^## Overnight\n_Aurora admin · .+_\n\nOvernight: .+ · next run \d\d:\d\d\n- switch: on\n- quiet hours: 02:00–07:00 \(server time\)/);
   assert.match(text, /- disk budget: [\d.]+ [GMK]?B \(10% of the free space\)/);
