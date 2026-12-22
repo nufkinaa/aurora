@@ -59,6 +59,16 @@ test('a resume: from the last known place at once, from where it really is when 
   expect(begin.mock.calls.pop()![0].parts[1][0]).toBe(600 * MB);
 });
 
+test('a film left days ago starts twenty seconds back, and those are the bytes that set out', async () => {
+  const old = {progress: {f1: {position: 616, duration: 6000, updatedAt: Date.now() - 3 * 86400000}}};
+  mockServer.stateKept = old;
+  mockServer.stateIfFresh = old;
+  await open(direct);
+  expect(begin.mock.calls.map(c => c[0].parts[1][0])).toEqual(begin.mock.calls.map(() => 595 * MB)); // (596)
+  await settles();
+  expect(source()).toMatchObject({startPosition: 595000});
+});
+
 test('without the bytes known in time the film starts as it is', async () => {
   mockServer.start = () => new Promise(() => {});
   match.mockImplementationOnce(() => Promise.resolve({switched: false}) as never);
