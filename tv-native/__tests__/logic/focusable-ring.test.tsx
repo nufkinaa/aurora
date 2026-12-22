@@ -123,3 +123,17 @@ test('a second focus event on the lit element is passed through unchanged', () =
   expect(mockStarts.map(s => `${s.kind}:${s.to}`)).toEqual(['timing:1', 'spring:1']);
   unmount();
 });
+
+test('the white copy of an inverting element lies exactly on it: nothing that places the element is said twice', () => {
+  let r!: TestRenderer.ReactTestRenderer;
+  act(() => {
+    r = TestRenderer.create(
+      <Focusable invert={ink => ink} style={{marginHorizontal: -13, marginTop: 4, minHeight: 50, flexDirection: 'row', paddingHorizontal: 13, borderRadius: 13, opacity: 0.6}} />,
+    );
+  });
+  const flat = (st: unknown): Record<string, unknown> => Object.assign({}, ...[st].flat(9).filter(Boolean));
+  const white = r.root.findAll(n => typeof n.type === 'string').map(n => flat(n.props.style)).find(st => st.backgroundColor === '#ffffff')!;
+  expect(white).toMatchObject({position: 'absolute', left: -(white.borderWidth as number), right: -(white.borderWidth as number), flexDirection: 'row', paddingHorizontal: 13, borderRadius: 13});
+  expect(Object.keys(white).filter(k => /^(margin|min|opacity)/.test(k))).toEqual([]);
+  act(() => r.unmount());
+});

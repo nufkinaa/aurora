@@ -104,9 +104,11 @@ type Props = {
 const rings = new Map<object, () => void>();
 let litRing: object | null = null;
 
-// The white copy of an inverting element, over its whole box (the border included).
+// The white copy of an inverting element, over its whole box (the border included). It has the look and
+// the inner layout of the element, and none of what places the element among its neighbours.
+const OUTER = /^(margin|min|max|width$|height$|flex(Grow|Shrink|Basis)?$|alignSelf|aspectRatio|boxShadow|borderColor|opacity|transform)/;
 const White = ({style, children}: {style: ViewStyle; children: React.ReactNode}) => {
-  const {margin, marginTop, marginBottom, marginLeft, marginRight, alignSelf, flex, flexGrow, flexShrink, width, height, minHeight, minWidth, maxWidth, boxShadow, borderColor, ...inner} = style as Record<string, unknown> & ViewStyle;
+  const inner = Object.fromEntries(Object.entries(style).filter(([k]) => !OUTER.test(k))) as ViewStyle;
   const out = -((style.borderWidth as number) || 0);
   return <View style={[inner, styles.white, {top: out, left: out, right: out, bottom: out}]}>{children}</View>;
 };
