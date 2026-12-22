@@ -571,11 +571,17 @@ const badItemId = (itemId) =>
   typeof itemId !== "string" || !itemId || itemId.length > 300 ||
   ["__proto__", "constructor", "prototype"].includes(itemId);
 
+// Whoever recommended it hears that it was loved (media/household.js).
+const toldLoved = (id, itemId, yes) => {
+  try { require("../media/household").instance().loved(id, profiles.titleIdsOf(id, itemId).map((k) => (/^tt\d{4,12}$/.test(k) ? k : `lib:${k}`)), yes); } catch {}
+};
+
 // 1..5 stars (0/null clears). itemId is a library id or an IMDb id.
 router.post("/api/profiles/:id/rating", gate, (req, res) => {
   const { itemId, stars } = req.body || {};
   if (badItemId(itemId)) return res.status(400).json({ error: "itemId required" });
   const ratings = profiles.setRating(req.params.id, itemId, stars);
+  toldLoved(req.params.id, itemId, Number(stars) === 5);
   res.json({ ratings });
 });
 
@@ -589,6 +595,7 @@ router.post("/api/profiles/:id/verdict", gate, (req, res) => {
   if (ask === true) return res.json({ ask: profiles.askVerdict(req.params.id, itemId) });
   const done = verdict === undefined ? null : profiles.setVerdict(req.params.id, itemId, verdict);
   if (!done) return res.status(400).json({ error: "a title Aurora knows, and loved, good, notforme or null" });
+  toldLoved(req.params.id, itemId, verdict === "loved");
   res.json({ ...done, ratings: profiles.getRatings(req.params.id) });
 });
 

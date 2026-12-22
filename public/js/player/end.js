@@ -84,7 +84,9 @@ export const addEnd = (player) => {
     if (verdict === "loved" && !(state.profile && state.profile.kids)) {
       const rk = recKeyOf(item);
       const r = rk ? await api.recommendPeople(state.profile.id, rk, isShow ? "show" : "movie").catch(() => null) : null;
-      people = ((r && r.people) || []).filter((p) => p.state === "ok").slice(0, 3);
+      // the server's guess of who might love it first (the smaller the surer)
+      const might = (p) => (p.might === undefined ? 1 : p.might);
+      people = ((r && r.people) || []).filter((p) => p.state === "ok").sort((a, b) => might(a) - might(b)).slice(0, 3);
       if (people.length) step = "who";
     }
     if (!player.exited) afterAnswer();

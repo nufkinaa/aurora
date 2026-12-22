@@ -35,13 +35,12 @@ export const names = (list) => {
   return `${n[0]} and ${n.length - 1} others`;
 };
 export const fromLine = (list) => ((list || []).length ? `From ${names(list)}` : "");
-export const STATUS_WORDS = { sent: "Sent", seen: "Seen", added: "In their list", watching: "Watching", watched: "Watched" };
 export const ROW_TITLE = "From people you know";
 const HIDDEN_LINE = "Hidden from your recommendations";
 export const arrivalLine = (unseen) =>
   unseen.length === 1
     ? `${iso(unseen[0].hh.from[0].name)} recommended ${iso(unseen[0].title)}`
-    : `${unseen.length} new recommendations from your household`;
+    : `${unseen.length} new recommendations for you`;
 
 // ---------- which title ----------
 const isEpisode = (item) => !!item && !!item.showId && item.type !== "show";
@@ -98,8 +97,9 @@ export const recommendButton = (item, { ui = "detail.recommend", className = "bt
 // ---------- the sheet ----------
 // Made for a household of sixty: a search field, then the people this person
 // shares with most lately ("You and them"), then everyone by name. A press
-// marks; the note and Send stay in view.
+// marks; the note and Send stay in view. Between the two: who might love it (the server's guess).
 const TOP = 8;
+const MIGHT = 5;
 const plain = (v) => String(v || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const faceOf = (p) => el("span", { class: "person-face", style: p.color && !p.avatarImage ? { background: p.color } : null, "aria-hidden": "true" }, p.avatarImage ? el("img", { src: p.avatarImage, alt: "", loading: "lazy" }) : p.avatar || (p.name || "?")[0]);
 // Who sent something to this person, or got something from them: id -> when, the newest
@@ -135,7 +135,7 @@ export const openRecommend = async (item) => {
     send.textContent = n === 1 && iso([...chosen.values()][0].name).length <= 12 ? `Send to ${iso([...chosen.values()][0].name)}` : n ? `Send to ${n}` : "Send";
     send.disabled = !n;
   };
-  const lineOf = (p) => {
+  const lineOf = (p, i, among) => {
     const can = p.state === "ok" || p.state === "sent";
     const row = el("button", { type: "button", class: "line person focusable", "data-ui": "recommend.person", "data-pid": p.id, "aria-pressed": String(chosen.has(p.id)), disabled: !can, onclick: () => {
       if (chosen.has(p.id)) chosen.delete(p.id); else chosen.set(p.id, p);
@@ -145,7 +145,7 @@ export const openRecommend = async (item) => {
       paintSend();
       // found by name: the field is ready for the next one
       if (query && chosen.has(p.id)) { find.value = query = ""; paint(); if (matchMedia("(hover: hover)").matches) find.focus(); }
-    } }, faceOf(p), el("span", {}, el("b", { dir: "auto" }, p.name), p.line ? el("small", {}, p.line) : null), el("span", { class: "person-tick", "aria-hidden": "true", html: icons.check }));
+    } }, faceOf(p), el("span", {}, el("b", { dir: "auto" }, p.name), p.line || (p.might !== undefined && among !== "might") ? el("small", {}, p.line || "Might love it") : null), el("span", { class: "person-tick", "aria-hidden": "true", html: icons.check }));
     return row;
   };
   const copy = el("button", { type: "button", class: "line person focusable", "data-ui": "recommend.link", onclick: async () => {
@@ -160,11 +160,13 @@ export const openRecommend = async (item) => {
       return list.replaceChildren(...(hit.length ? hit.map(lineOf) : [el("p", { class: "modal-text share-none" }, `Nobody called \u201c${query.trim()}\u201d`)]));
     }
     const near = people.filter((p) => recent.has(p.id)).sort((a, b) => recent.get(b.id) - recent.get(a.id)).slice(0, TOP);
-    const rest = people.filter((p) => !near.includes(p)).sort(by);
-    const heads = near.length > 0 && rest.length > 0;
+    const might = people.length < 9 ? [] : people.filter((p) => p.might !== undefined && !near.includes(p)).sort((a, b) => a.might - b.might).slice(0, MIGHT);
+    const rest = people.filter((p) => !near.includes(p) && !might.includes(p)).sort(by);
+    const heads = near.length + might.length > 0 && rest.length > 0;
     list.replaceChildren(...[
       copy,
-      heads && el("h3", {}, "You and them"), ...near.map(lineOf),
+      heads && near.length && el("h3", {}, "You and them"), ...near.map(lineOf),
+      might.length && el("h3", {}, "Might love it"), ...might.map((p) => lineOf(p, 0, "might")),
       heads && el("h3", {}, "Everyone"), ...rest.map(lineOf),
       !people.length && el("p", { class: "modal-text share-none" }, "There is nobody else here yet."),
     ].filter(Boolean));
@@ -287,7 +289,16 @@ export const recNote = async (item) => {
 // names no title (it rides a socket), so the list is asked for here, and
 // each arrival is told once per tab.
 const told = new Set();
+// Somebody loved what you sent: one quiet line, once.
+const toldLoved = async () => {
+  const p = state.profile;
+  const r = p && (await api.householdLoved(p.id).catch(() => null));
+  const items = (r && r.items) || [];
+  if (!items.length) return;
+  toast(items.length === 1 ? items[0].line : `${items[0].line}, and ${items.length - 1} more`, null, { label: "Show", onClick: () => navigate("#/household/sent") });
+};
 export const watchArrivals = () => {
+  onMessage("household_loved", (msg) => { if (state.profile && (!msg.profile || msg.profile === state.profile.id)) toldLoved(); });
   onMessage("household_recs", async (msg) => {
     const p = state.profile;
     if (!p || (msg && msg.profile && msg.profile !== p.id)) return;
@@ -298,7 +309,7 @@ export const watchArrivals = () => {
     if (!fresh.length) return;
     for (const i of fresh) told.add(`${p.id}|${i.hh.key}|${i.hh.at}`);
     track("feat", { f: "hhrec-toast" });
-    toast(arrivalLine(fresh), "📨", {
+    toast(arrivalLine(fresh), null, {
       label: "Show",
       onClick: () => {
         if (fresh.length === 1) {

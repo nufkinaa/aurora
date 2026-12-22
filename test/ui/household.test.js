@@ -84,18 +84,38 @@ ui.test("something arrives — a toast with Show, and the row takes it in", { vi
 
 ui.test("a film somebody loved: who would like it, and one press tells them", { viewport: DESKTOP }, async ({ page, signIn, api, lib, srv }) => {
   const dana = await person(api, "Dana");
-  await person(api, "Avi");
+  for (const n of ["Avi", "Ben", "Gil", "Zoe"]) await person(api, n);
   await signIn(dana);
+  // (the server's guess: Zoe first)
+  await page.route("**/recommend/people*", async (r) => { const got = await (await r.fetch()).json(); for (const p of got.people) if (p.name.startsWith("Zoe")) p.might = 0.02; await r.fulfill({ json: got }); });
   await player.open(page, srv, lib.film1.id);
   await player.jump(page, 40); // the last half minute (the film is a minute long)
   await page.locator(".player .end-words button", { hasText: "Loved it" }).click({ timeout: 20000 });
   const faces = page.locator(".player .end-face");
   await faces.first().waitFor();
   assert.ok((await faces.count()) <= 3);
+  assert.match(await faces.first().textContent(), /Zoe/);
   await shot(page, "desktop-15-who-would-like-it");
   await faces.first().click();
   await page.waitForFunction(() => /Sent/.test(document.querySelector(".player .end-face").textContent));
   assert.ok(await page.locator(".player video").count(), "the player is still there");
+});
+
+ui.test("in a big household: who might love it stands above everyone; what they loved is said in one line", { viewport: PHONE }, async ({ page, goto, signIn, api, lib }) => {
+  const avi = await person(api, "Avi");
+  await signIn(avi);
+  const people = Array.from({ length: 12 }, (_, i) => ({ id: `x${i}`, name: `Person ${String.fromCharCode(76 - i)}`, avatar: "🙂", state: "ok", line: "", waitMin: 0, ...(i === 3 ? { might: 0.04 } : i === 7 ? { might: 0.01 } : {}) }));
+  await page.route("**/recommend/people*", (r) => r.fulfill({ json: { people, noteMax: 140, perPerson: 4, perHour: 12 } }));
+  await page.route("**/household/loved", (r) => r.fulfill({ json: { items: [{ key: "tt1", title: "Arrival", who: ["Dana"], line: "Dana loved Arrival" }] } }));
+  await goto(`#/movie/${lib.film1.id}`);
+  await page.locator('[data-ui="detail.recommend"]').click();
+  await page.waitForSelector('.share-people [data-pid="x7"]');
+  assert.deepEqual(await page.locator(".share-people h3").allInnerTexts(), ["Might love it", "Everyone"]);
+  assert.deepEqual((await page.locator(".share-people .person b").allInnerTexts()).slice(0, 5), ["Copy link", "Person E", "Person I", "Person A", "Person B"]);
+  await shot(page, "phone-15-might-love");
+  await page.keyboard.press("Escape");
+  await page.evaluate(async (profile) => (await import("/js/ws.js")).emit({ type: "household_loved", profile }), avi.id);
+  await toastSays(page, /Dana loved Arrival/);
 });
 
 ui.run();

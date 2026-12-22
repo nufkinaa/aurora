@@ -411,6 +411,52 @@ const personaliseSimilar = (items, profileId, { now = Date.now(), limit = 14 } =
   return { items: ranked.slice(0, limit).map((r) => r.item), personalised: true };
 };
 
+// ---------- who would love this? ----------
+// A person "might love" a title that stands among the best MIGHT of the MIGHT_AMONG best-known
+// ones, in their own order. Asked of 500 MovieLens raters (tools/recs-eval) the marked films were
+// loved in 7 of 10 cases against 5 of 10 of all they rated, and disliked half as often.
+// Their order of the well-known ones is worked out once a day (20 ms a person, one at a time).
+const MIGHT = 0.1;
+const MIGHT_AMONG = 300;
+const orders = new Map(); // profile|kind -> { day, list: [{ id, score }] }
+const orderOf = (pid, kind, now) => {
+  const key = `${pid}|${kind}`;
+  const hit = orders.get(key);
+  if (hit && hit.day === dayOf(now) && hit.gen === state.gen) return hit.list;
+  let list = null;
+  const model = modelFor(pid, now);
+  if (model.mass >= rank.COLD_MASS) {
+    const famous = cached(`famous|${kind}`, () => state.list.filter((e) => e.rec.k === kind && !e.rec.lite).sort((a, b) => (b.rec.vc || 0) - (a.rec.vc || 0)).slice(0, MIGHT_AMONG));
+    const { titles } = eventsFor(pid, now);
+    list = rank.scoreAll(model, famous.filter((e) => !titles.has(e.id)), {}).map((s) => ({ id: s.id, score: s.score }));
+  }
+  if (orders.size > 400) orders.clear();
+  orders.set(key, { day: dayOf(now), gen: state.gen, list });
+  return list;
+};
+// -> Map(profileId -> how near the top, 0 to MIGHT) of those who might, for as many as `ms` allows
+const mightLove = async (imdbId, profileIds, { now = Date.now(), ms = 350 } = {}) => {
+  const out = new Map();
+  const e = ready() ? state.entries.get(imdbId) : null;
+  if (!e || e.rec.lite) return out;
+  const until = Date.now() + ms;
+  for (const pid of profileIds) {
+    if (Date.now() > until) break;
+    try {
+      const list = orderOf(pid, e.rec.k, now);
+      if (list && list.length >= MIGHT_AMONG / 3) {
+        const model = modelFor(pid, now);
+        const [own] = rank.scoreAll(model, [e], {});
+        const all = [...list.filter((s) => s.id !== imdbId), { id: imdbId, score: own.score }].sort((a, b) => b.score - a.score);
+        const at = alsoloved.reorder(all, model).findIndex((s) => s.id === imdbId) / list.length;
+        if (own.dislike < 0.3 && at < MIGHT) out.set(pid, at);
+      }
+    } catch {}
+    await yieldLoop();
+  }
+  return out;
+};
+
 // The neighbours of one title from the index alone — the fallback when the
 // vibe ranker cannot reach TMDB. Same curation rules as the vibe row:
 // animation stays with animation, documentaries with documentaries, the
@@ -729,6 +775,7 @@ const status = () => ({
 });
 
 module.exports = {
+  mightLove,
   ALGO, homeRows, personaliseSimilar, localSimilar, tasteSummary, sync, warm, prepare, ready, status, cardOf,
   _internals: { state, modelFor, eventsFor, candidatesFor, householdFor, recommendable, BUDGET, caches, dep, evidenceWants },
 };

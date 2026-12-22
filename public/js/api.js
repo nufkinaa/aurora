@@ -635,6 +635,7 @@ export const api = {
   householdDismiss: (id, key, undo = false) => post(`/api/profiles/${encodeURIComponent(id)}/household/dismiss`, { key, ...(undo ? { undo: true } : {}) }),
   householdSeen: (id) => post(`/api/profiles/${encodeURIComponent(id)}/household/seen`, {}),
   householdSent: (id) => json(`/api/profiles/${encodeURIComponent(id)}/household/sent`),
+  householdLoved: (id) => json(`/api/profiles/${encodeURIComponent(id)}/household/loved`),
   householdSettings: (id) => json(`/api/profiles/${encodeURIComponent(id)}/household/settings`),
   setHouseholdSettings: (id, body) => post(`/api/profiles/${encodeURIComponent(id)}/household/settings`, body),
   setPreferences: (id, likedGenres) => post(`/api/profiles/${id}/preferences`, { likedGenres }),
