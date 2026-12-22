@@ -1,0 +1,115 @@
+// The frame round every screen: the bar (desktop), the dock (phone), the light
+// that follows your pointer or finger, your face with the ring of what is on
+// its way. The markup is in index.html, so it is there with the first paint;
+// this file makes it answer.
+import { $, $$ } from "./ui.js";
+import { track } from "./telemetry.js";
+
+const bar = $("#bar");
+const dock = $("#dock");
+
+// ---------- which place this is ----------
+// The first word of the address, and the place it belongs to.
+const PLACES = {
+  "": "home", movies: "movies", movie: "movies", shows: "shows", show: "shows", list: "list", calendar: "list",
+  search: "search", discover: "search", person: "search", downloads: "downloads", saved: "downloads",
+  you: "you", preferences: "you", new: "you", wrapped: "you", taste: "you", household: "you", group: "you", pick: "search",
+};
+const IN_DOCK = { movies: "browse", shows: "browse", search: "browse" };
+let place = null;
+export const setPlace = (hash = location.hash) => {
+  const word = hash.replace(/^#\/?/, "").split(/[/?]/)[0];
+  // (a title or a person opened from somewhere keeps that place lit)
+  if (word === "discover" || word === "movie" || word === "show" || word === "person") { if (place) return; }
+  place = PLACES[word] ?? place ?? "home";
+  for (const a of $$("[data-place]")) {
+    const on = a.dataset.place === place || (a.closest("#dock") && a.dataset.place === (IN_DOCK[place] || place));
+    if (on) a.setAttribute("aria-current", "page");
+    else a.removeAttribute("aria-current");
+  }
+};
+
+// ---------- the bar leaves while you read down, and returns when you turn ----------
+let last = 0;
+let queued = false;
+const onScroll = () => {
+  queued = false;
+  const y = Math.max(0, scrollY);
+  bar.classList.toggle("moved", y > 40);
+  if (Math.abs(y - last) < 8) return;
+  bar.classList.toggle("away", y > last && y > 360);
+  last = y;
+};
+addEventListener("scroll", () => { if (!queued) { queued = true; requestAnimationFrame(onScroll); } }, { passive: true });
+export const showBar = () => { bar.classList.remove("away"); last = Math.max(0, scrollY); };
+
+// ---------- the light ----------
+// It lies under what you point at or press, springs from one to the next, and
+// goes when you leave. Only transform and opacity, so it never waits.
+const light = (box) => {
+  const pool = document.createElement("i");
+  pool.className = "pool";
+  box.prepend(pool);
+  let off = 0;
+  const go = (a) => {
+    clearTimeout(off);
+    const fresh = !pool.classList.contains("lit");
+    if (fresh) pool.style.transition = "opacity 200ms";
+    pool.style.width = `${a.offsetWidth}px`;
+    pool.style.transform = `translateX(${a.offsetLeft}px)`;
+    if (fresh) { void pool.offsetWidth; pool.style.transition = ""; }
+    pool.classList.add("lit");
+  };
+  const away = (ms) => { clearTimeout(off); off = setTimeout(() => pool.classList.remove("lit"), ms); };
+  const item = (e) => e.target.closest("a, button");
+  box.addEventListener("pointerover", (e) => { if (e.pointerType === "mouse" && item(e)) go(item(e)); });
+  box.addEventListener("pointerdown", (e) => { if (item(e)) go(item(e)); });
+  box.addEventListener("pointerup", (e) => { if (e.pointerType !== "mouse") away(420); });
+  box.addEventListener("pointercancel", () => away(0));
+  box.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") away(60); });
+};
+
+// ---------- your face, and what is on its way ----------
+export const paintFace = (profile) => {
+  for (const a of $$(".face .avatar")) {
+    a.replaceChildren();
+    if (!profile) continue;
+    if (profile.avatarImage) { const img = new Image(); img.src = profile.avatarImage; img.alt = ""; a.append(img); }
+    else { a.textContent = profile.avatar || ""; a.style.background = profile.color || ""; }
+  }
+};
+// share: 0..1 of everything on its way, or null; news: something landed or is new
+export const paintBusy = ({ share = null, news = false, label = "" } = {}) => {
+  for (const f of $$(".face")) {
+    f.classList.toggle("busy", share !== null);
+    if (share !== null) f.querySelector(".ring").style.setProperty("--done", Math.max(0.03, share));
+    f.classList.toggle("news", !!news);
+  }
+  for (const n of $$("[data-busy-label]")) n.textContent = label;
+};
+
+export const initShell = ({ onFace }) => {
+  light($("#tabs"));
+  light(dock);
+  $("#face").addEventListener("click", (e) => onFace(e.currentTarget, e.isTrusted && e.detail === 0));
+  for (const box of [bar, dock]) box.addEventListener("click", (e) => {
+    const a = e.target.closest("[data-place]");
+    if (!a) return;
+    track("nav", { to: a.getAttribute("href") });
+    // The place you are already in: back to its top, as every phone app does.
+    if (a.getAttribute("href") === (location.hash || "#/")) { e.preventDefault(); scrollTo({ top: 0, behavior: "smooth" }); }
+  });
+  addEventListener("hashchange", () => { setPlace(); showBar(); });
+  // "/" is the search, from anywhere that is not a field
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || "") || document.querySelector(".ui-overlay")) return;
+    e.preventDefault();
+    location.hash = "#/search";
+  });
+  // a phone's keyboard is up: the dock steps aside
+  const typing = (on) => document.documentElement.classList.toggle("typing", on);
+  document.addEventListener("focusin", (e) => { if (e.target.matches("input:not([type=checkbox]):not([type=range]), textarea")) typing(true); });
+  document.addEventListener("focusout", () => typing(false));
+  setPlace();
+  onScroll();
+};

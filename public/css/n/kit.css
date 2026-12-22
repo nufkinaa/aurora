@@ -45,11 +45,21 @@ button.line:hover b, a.line:hover b { color: #fff; }
 /* Panels: a menu beside its button, a dialog in the middle, a sheet on a phone */
 .panel, .modal { background: var(--glass); -webkit-backdrop-filter: blur(34px) saturate(1.6) brightness(.6); backdrop-filter: blur(34px) saturate(1.6) brightness(.6); box-shadow: var(--glass-edge), var(--lift); border-radius: var(--r-panel); corner-shape: squircle; }
 [data-fx="low"] .panel, [data-fx="low"] .modal { -webkit-backdrop-filter: none; backdrop-filter: none; }
-.menu { position: fixed; z-index: 60; min-width: 248px; padding: 8px; animation: menu-in 200ms var(--ease); transform-origin: var(--from, 100% 0); }
-@keyframes menu-in { from { opacity: 0; transform: scale(.96) translateY(-6px); } }
-.menu > a, .menu > button { width: 100%; display: flex; align-items: center; gap: 13px; min-height: 46px; padding: 0 13px; border-radius: 14px; corner-shape: squircle; font-weight: 580; text-align: start; } .menu svg { width: 20px; height: 20px; color: var(--ink-2); }
-.menu > :is(a, button):is(:hover, :focus-visible) { background: var(--fill-2); outline: none; } .menu hr { border: 0; height: 1px; margin: 7px 13px; background: var(--line); }
-.menu .end { margin-inline-start: auto; color: var(--ink-3); font-size: .9rem; }
+.menu-wrap { position: fixed; z-index: 60; inset: 0; }
+.menu { position: absolute; min-width: 252px; max-width: min(360px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto; scrollbar-width: none; padding: 8px; transform-origin: var(--from, 100% 0); animation: menu-in 200ms var(--ease); }
+@keyframes menu-in { from { opacity: 0; transform: scale(.96); } }
+.menu-wrap.leaving { pointer-events: none; } .menu-wrap.leaving .menu { opacity: 0; transform: scale(.98); transition: 140ms; }
+.menu-line { width: 100%; display: flex; align-items: center; gap: 13px; min-height: 46px; padding: 6px 13px; border-radius: 14px; corner-shape: squircle; font-weight: 580; text-align: start; }
+.menu-line:is(:hover, :focus-visible) { background: var(--fill-2); outline: none; } .menu-line:active { background: rgba(226, 222, 255, .2); }
+.menu-icon { flex: none; color: var(--ink-2); } .menu-icon svg { width: 21px; height: 21px; } .menu-words { flex: 1; min-width: 0; } .menu-words small { display: block; color: var(--ink-3); font-size: .88rem; font-weight: 500; }
+.menu-line.danger, .menu-line.danger .menu-icon { color: var(--red); } .menu-line[aria-checked="true"] .menu-icon { color: var(--green); }
+.menu .end { color: var(--ink-3); font-size: .9rem; } .menu-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--green); } .menu hr { border: 0; height: 1px; margin: 7px 13px; background: var(--line); }
+@media (max-width: 760px) {
+  .menu-wrap { background: rgba(4, 4, 9, .55); animation: fade-in 180ms; }
+  .menu { left: 0 !important; right: 0; top: auto !important; bottom: 0; max-width: none; max-height: 82dvh; padding: 12px 12px calc(12px + var(--safe-b)); border-radius: var(--r-panel) var(--r-panel) 0 0; animation-name: sheet-in; animation-duration: 280ms; }
+  .menu-wrap.leaving { opacity: 0; transition: opacity 180ms; } .menu-wrap.leaving .menu { opacity: 1; transform: translateY(100%); transition: transform 180ms; }
+  .menu-line { min-height: 54px; font-size: 1.04rem; }
+}
 .modal-backdrop { position: fixed; z-index: 70; inset: 0; display: grid; place-items: center; padding: 24px; background: rgba(4, 4, 9, .62); animation: fade-in 200ms; }
 @keyframes fade-in { from { opacity: 0; } }
 .modal { width: 100%; max-width: 560px; max-height: min(760px, 100%); display: flex; flex-direction: column; animation: modal-in var(--t-in) var(--ease); }
