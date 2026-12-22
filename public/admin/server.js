@@ -6,7 +6,7 @@ import { restart, run, update } from "/admin/actions.js";
 const soft = (path, fallback = null) => call(path).catch((e) => { if (e.status === 403 || !e.status) throw e; return fallback; });
 
 // ---------- the place ----------
-const up = (sec) => (sec < 3600 ? `${Math.max(1, Math.round(sec / 60))} minutes` : sec < 2 * 86400 ? `${Math.round(sec / 3600)} hours` : `${Math.floor(sec / 86400)} days`);
+const up = (sec) => (sec < 5400 ? n(Math.max(1, Math.round(sec / 60)), "minute") : sec < 2 * 86400 ? `${Math.round(sec / 3600)} hours` : `${Math.floor(sec / 86400)} days`);
 const checksSay = (last) => {
   if (!last) return "The first round is still running";
   const bad = last.checks.filter((c) => c.status === "fail" || c.status === "warn").length;

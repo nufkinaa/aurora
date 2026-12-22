@@ -13,8 +13,7 @@ export const stateOf = (p) => {
   if (w) return h`Watching ${nm(w.details)}`;
   if (p.live.length) return "Here now";
   if (p.mustReset) return "Has to choose a new password";
-  if (!p.claimed) return "Has never signed in";
-  return p.lastSeen ? `Last here ${ago(p.lastSeen)}` : "Never been here";
+  return p.lastSeen ? `Last here ${ago(p.lastSeen)}` : p.claimed ? "Never been here" : "Has never signed in";
 };
 const personRow = (p) => row({ to: `people/${p.id}`, lead: h`<span class="face-spot ${p.live.length ? "on" : ""}">${face(p)}</span>`, name: nm(p.name), note: h`${stateOf(p)}${p.childMode && p.childMode.on ? ". Children's mode" : ""}` });
 

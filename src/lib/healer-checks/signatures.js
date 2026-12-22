@@ -99,7 +99,7 @@ const SIGNATURES = [
     id: "ffmpeg-failed", title: "Converting keeps failing", level: "warn", min: 3,
     // media/jit.js, media/remux.js, media/torrent-transcode.js, media/subtitles.js, media/ocr.js, media/offline.js
     re: /^\[jit\] |^Remux failed for |^\[torrent-transcode\] (?:ffmpeg exited \d+|input starved)|^ffmpeg failed extracting track |^Auto-OCR failed for |^\[offline\] failed /,
-    means: "ffmpeg keeps failing while converting video. One odd file does this now and then (it is named under “Repeat offenders”); several different files at once means ffmpeg itself is not well.",
+    means: "ffmpeg keeps failing while converting video. One odd file does this now and then (it is named under “The same error again and again”); several different files at once means ffmpeg itself is not well.",
     press: "stream-test",
   },
   // ---- downloads ----

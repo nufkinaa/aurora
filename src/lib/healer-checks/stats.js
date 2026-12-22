@@ -274,7 +274,7 @@ const judgeDownloads = (n) => {
   const findings = [];
   const all = n.done + n.failed;
   if (n.failed >= 3 && n.failed / all >= 0.4) {
-    findings.push({ level: "warn", title: "Many downloads are failing", text: `${n.failed} of the last ${all} downloads failed${n.lastError ? ` — the most recent said: ${n.lastError}` : ""}.`, evidence: `${pc(n.failed / all)} failed over 7 days`, setting: "Downloads tab: the failed ones say why; “Try again” picks another source." });
+    findings.push({ level: "warn", title: "Many downloads are failing", text: `${n.failed} of the last ${all} downloads failed${n.lastError ? ` — the most recent said: ${n.lastError}` : ""}.`, evidence: `${pc(n.failed / all)} failed over 7 days`, setting: "Library → All downloads → Stopped: each says why, and “Try again” picks another source." });
   }
   if (n.pendingOld > 0) {
     findings.push({ level: "warn", title: "Requests are waiting for you", text: `${plural(n.pendingOld, "download request has", "download requests have")} been waiting more than a day for your approval; the oldest for ${fmtAge(n.oldestPendingMs)}.`, evidence: `${n.pending} waiting in all`, setting: "Home → Waiting for you: Allow or No." });

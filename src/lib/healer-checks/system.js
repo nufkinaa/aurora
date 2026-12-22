@@ -652,10 +652,10 @@ const judgeSupervisor = (x) => {
   if (x.lastExitWords) bits.push(`last: ${x.lastExitWords}`);
   if (x.state === "parked") {
     status = "fail";
-    findings.push({ level: "fail", title: "Aurora keeps crashing", text: `The keeper gave up on quick restarts because the server kept dying${x.lastExitWords ? ` (it last ${x.lastExitWords})` : ""}. It is up now from a slow retry and may go down again.`, evidence: `${x.crashesLastDay == null ? "several" : x.crashesLastDay} crashes or hangs in the last day`, setting: "Read the end of data/server-stderr.log (or the Logs tab) for the error that repeats." });
+    findings.push({ level: "fail", title: "Aurora keeps crashing", text: `The keeper gave up on quick restarts because the server kept dying${x.lastExitWords ? ` (it last ${x.lastExitWords})` : ""}. It is up now from a slow retry and may go down again.`, evidence: `${x.crashesLastDay == null ? "several" : x.crashesLastDay} crashes or hangs in the last day`, setting: "Read the end of data/server-stderr.log (or Server → What the server wrote) for the error that repeats." });
   } else if ((x.crashesLastDay || 0) >= RESTARTS_WARN) {
     status = "warn";
-    findings.push({ level: "warn", title: "Aurora has been restarted after crashes", text: `The server crashed or stopped answering ${x.crashesLastDay} times in the last day and was started again each time${x.lastExitWords ? ` (it last ${x.lastExitWords})` : ""}. Viewers were interrupted for a few seconds each time.`, evidence: `${x.crashesLastDay} crashes or hangs in 24 h`, setting: "The Logs tab, filtered to errors, shows what happens just before each restart." });
+    findings.push({ level: "warn", title: "Aurora has been restarted after crashes", text: `The server crashed or stopped answering ${x.crashesLastDay} times in the last day and was started again each time${x.lastExitWords ? ` (it last ${x.lastExitWords})` : ""}. Viewers were interrupted for a few seconds each time.`, evidence: `${x.crashesLastDay} crashes or hangs in 24 h`, setting: "Server → What the server wrote → Errors shows what happens just before each restart." });
   }
   if (x.by === "keeper" && x.survivesReboot === false) {
     findings.push({ level: "info", title: "The keeper was started by hand", text: "Aurora restarts after a crash or a hang, but nothing starts it after the machine reboots.", setting: "Install the Scheduled Task (Windows) or the systemd unit (Linux): docs/operations.md." });

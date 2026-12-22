@@ -14,7 +14,7 @@ const videoView = (d) => {
       ${row({ name: "People at the same time", note: d.setting === "auto" ? `Aurora works it out from this computer. Now ${d.limit}.` : `Always ${d.limit}.`, act: pick("max", d.setting, [["auto", "Automatic"], ...Array.from({ length: d.maxFixed }, (_, i) => [i + 1, `${i + 1}`])], "People at the same time") })}
       ${row({ name: "The graphics card", note: hw.sentence ? hw.sentence.replace(/^Hardware encoding: /, "").replace(/^\w/, (c) => c.toUpperCase()) : "", act: pick("card", hw.mode, [["auto", "Automatic"], ["on", "Use it"], ["off", "Off"]], "The graphics card") })}</div>
     ${section("Room for", h`<dl>${Object.entries(d.examples || {}).map(([k, v]) => h`<div class="wide"><dt>${k.replace(/ → /g, " to ")}</dt><dd>${n(v, "person", "people")}</dd></div>`)}</dl>`)}
-    ${jobs.length ? section("Busy with", h`<div class="rows">${jobs.map((j) => row({ k: `${j.id}`, name: nm(j.label || j.kind), note: `${j.paused ? "Paused" : "Since"} ${j.paused ? "for somebody who is watching" : when(j.since)}` }))}</div>`) : ""}`;
+    ${jobs.length ? section("In the background", h`<div class="rows">${jobs.map((j) => row({ k: `${j.id}`, name: nm(j.label || j.kind), note: `${j.paused ? "Paused" : "Since"} ${j.paused ? "for somebody who is watching" : when(j.since)}` }))}</div>`) : ""}`;
 };
 
 // ---------- the network ----------
