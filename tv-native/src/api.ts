@@ -1165,7 +1165,9 @@ async function send(path: string, options: RequestInit = {}, allow304 = false, q
 }
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const res = await send(path, options);
+  return readJson<T>(await send(path, options));
+}
+async function readJson<T>(res: Response): Promise<T> {
   // A 200 that is not JSON — a captive portal's sign-in page, a proxy's error
   // page — used to throw the parser's own SyntaxError, and a screen printed
   // "JSON Parse error: Unexpected character: <" as its detail. It is the same
@@ -1266,6 +1268,22 @@ const readLibrary = (): Promise<Library> =>
   readKept<Library>('/api/library', libraryKept, k => {
     libraryKept = k;
   });
+// The posters of one kind (the server's `?slim=1`): what a list draws, sorts and filters by. Asked again
+// it is a 304, so ten thousand titles are carried and read once, and kept once.
+const shelves = new Map<string, {who: string | null; etag: string | null; items: HeroItem[]}>();
+async function readShelf(kind: 'movie' | 'show'): Promise<HeroItem[]> {
+  const who = activeProfile;
+  const kept = shelves.get(kind);
+  const mine = kept && kept.who === who ? kept : null;
+  const path = `/api/library?slim=1&type=${kind}`;
+  const res = mine?.etag ? await send(path, {headers: {'If-None-Match': mine.etag}}, true).catch(() => send(path)) : await send(path);
+  if (mine && res.status === 304) return mine.items;
+  const l = await readJson<{movies?: HeroItem[]; shows?: HeroItem[]}>(res);
+  const items = (kind === 'show' ? l.shows : l.movies) || [];
+  for (const i of items) i.source = 'downloaded';
+  shelves.set(kind, {who, etag: res.headers.get('etag'), items});
+  return items;
+}
 async function readKept<T>(path: string, last: Kept<T> | null, keep: (k: Kept<T>) => void): Promise<T> {
   const who = activeProfile;
   const kept = last && last.path === path && last.who === who ? last : null;
@@ -1373,6 +1391,7 @@ registerProfileCache('api', () => {
   memoStore.clear();
   homeKept = null;
   libraryKept = null;
+  shelves.clear();
   homeFlight = null;
   lastState = null;
 });
@@ -1663,6 +1682,7 @@ export const api = {
   home: (profileId: string) =>
     readHome(`/api/home?slim=1&profile=${encodeURIComponent(profileId)}`),
   library: (fresh = false) => memo('library', 60000, readLibrary, fresh),
+  shelf: (kind: 'movie' | 'show', fresh = false) => memo(`library:${kind}`, 60000, () => readShelf(kind), fresh),
   setPreferences: (profileId: string, likedGenres: string[]) =>
     post<{ ok: boolean }>(`/api/profiles/${profileId}/preferences`, { likedGenres }),
   // The swipe taste picker (screens/Taste.tsx; server: routes/profiles.js).

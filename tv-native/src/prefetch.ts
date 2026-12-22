@@ -35,7 +35,8 @@ export const warmSections = () => {
   warmedSections = true;
   // Well after Home's own paint, one at a time — never in front of a keypress.
   const steps: (() => Promise<unknown>)[] = [
-    () => api.library(),
+    () => api.shelf('movie'),
+    () => api.shelf('show'),
     () => api.catalog({type: 'movie', category: 'trending', page: 0}),
     () => api.catalog({type: 'show', category: 'trending', page: 0}),
     () => api.catalogGenres('movie'),
@@ -56,7 +57,7 @@ export const warmSections = () => {
     });
   };
   // each read STARTS at rest: the gap has passed AND focus is not moving
-  // (the library list is ~90 KB to parse — not something to begin mid-run)
+  // (a big library's list is work to read: never mid-run)
   const rested = () => {
     idleTimer = null;
     idleRest = whenSettled(next);
