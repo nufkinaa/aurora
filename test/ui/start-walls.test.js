@@ -12,6 +12,7 @@ const assert = require("node:assert/strict");
 const fs = require("fs");
 const path = require("path");
 const { suite, player, signIn: signInAs, goto: gotoOn, certificatesSeed, IDS } = require("./helpers");
+const { answer } = require("./support/door");
 const { seed: personSeed } = require("./support/person-seed");
 
 const xray = personSeed()["cache/xray.json"][`t|movie|${IDS.film1}`];
@@ -127,10 +128,8 @@ ui.test("sign-in required: a start from the title page — the requests sent ahe
 
     // somebody: sign in (the cookie is all the page's media requests carry)
     await goto("#/", { wait: false });
-    await page.waitForSelector('.login-card input[name="identifier"]');
-    await page.fill('.login-card input[name="identifier"]', profiles.member.username);
-    await page.fill('.login-card input[name="password"]', profiles.member.password);
-    await page.click(".login-card .af-btn.primary");
+    await answer(page, "username", profiles.member.username);
+    await answer(page, "password", profiles.member.password);
     await page.waitForSelector("#app .screen");
     const seen = streams(page);
     const marks = player.marks(page);
