@@ -126,6 +126,7 @@ const listFor = (profileId) =>
       createdAt: r.createdAt,
       lastSeenAt: r.lastSeenAt,
       device: r.device,
+      kind: r.kind || null,
       ip: r.ip,
     }))
     .sort((a, b) => b.lastSeenAt - a.lastSeenAt);

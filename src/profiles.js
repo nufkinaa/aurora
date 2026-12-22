@@ -14,6 +14,7 @@ const identityLib = lazy(require, "./media/identity");
 const imdbLib = lazy(require, "./media/imdb");
 const discoverLib = lazy(require, "./media/discover");
 const continueRowLib = lazy(require, "./media/continuerow");
+const watchHistoryLib = lazy(require, "./media/watchhistory");
 const introdetectLib = lazy(require, "./media/introdetect");
 const skipsegmentsLib = lazy(require, "./media/skipsegments");
 
@@ -1016,7 +1017,7 @@ const THEMES = ["aurora", "oled", "warm"];
 // The on/off choices a profile carries (see `update` for what each one is).
 // (groupTutorialSeen: "What do we watch tonight?" has shown this person its
 // first-time explanation — on any device, so it is not shown again on another)
-const PREF_SWITCHES = ["smartDownloads", "smartCleanup", "usageStats", "autoplayNext", "subsDefault", "readyNotice", "groupTutorialSeen"];
+const PREF_SWITCHES = ["smartDownloads", "smartCleanup", "usageStats", "autoplayNext", "subsDefault", "readyNotice", "groupTutorialSeen", "skipIntros"];
 // Player options that follow the person (2026-10-19), each a closed set:
 //   nightMode, dialogueBoost   the sound (default off)
 //   subSize … subPos           how subtitles look (defaults: M, white, box,
@@ -1062,7 +1063,10 @@ const update = (id, fields) => {
   //   subsDefault     subtitles on by themselves            default on
   //   readyNotice     tell me when a download is ready (the
   //                   in-app notice and Web Push; media/downloads.js) default on
+  //   skipIntros      skip intros and recaps by itself       default off
   //   subLang         subtitle language (any|he|en|ru)      default any
+  //   subLang2        the language after it, for a title that has nothing
+  //                   in the first (none|he|en|ru)          default none
   //   voiceLang       voice search listens in (auto|he|en)  default auto
   //   audioLang, subPick   what was last picked in the player
   //   nightMode, dialogueBoost, subSize, subColor, subBg, subOpacity,
@@ -1078,6 +1082,7 @@ const update = (id, fields) => {
     }
     // The subtitle language is a closed set, so it can ride along too.
     if (["any", "he", "en", "ru"].includes(fields.prefs.subLang)) p.prefs.subLang = fields.prefs.subLang;
+    if (["none", "he", "en", "ru"].includes(fields.prefs.subLang2)) p.prefs.subLang2 = fields.prefs.subLang2;
     // ---- player options (2026-10-19): sound and the look of subtitles ----
     // Closed sets too, by name (PLAYER_OPTIONS above; the same table is
     // public/js/subStyle.js + audiofx.js on the site and tv-native/src/
@@ -1887,6 +1892,32 @@ const clearProgress = (profileId, itemId) => {
   store.save();
 };
 
+// ---------- what you've watched (Settings, Watching; media/watchhistory.js) ----------
+const historyDeps = () => {
+  const identity = identityLib();
+  const maps = identity._internals.libraryMaps();
+  return {
+    titleKey: titleKeyOf,
+    libraryItem: (id) => scanner.findById(id) || null,
+    byImdb: (id) => maps.byImdb.get(id) || null,
+    catalogue: (type, id) => { try { return discoverLib().metaCached(type === "show" ? "series" : "movie", id); } catch { return null; } },
+  };
+};
+const watchHistory = (profileId) => {
+  ensureTitles();
+  return watchHistoryLib().list(stateFor(profileId), historyDeps());
+};
+// One line of it (a film, or a show with all its episodes), or all of it with no key.
+const forgetHistory = (profileId, key = null) => {
+  ensureTitles();
+  const state = stateFor(profileId);
+  const n = key ? watchHistoryLib().forget(state, key, historyDeps()) : watchHistoryLib().forgetAll(state);
+  if (!n) return 0;
+  bumpSignals(profileId);
+  store.save();
+  return n;
+};
+
 // The ✕ on an episode's card takes its WHOLE series off Continue Watching
 // (one card per series — without this an older episode of it took the
 // card's place): stamped now, read by media/continuerow.js, which shows the
@@ -2174,6 +2205,8 @@ module.exports = {
   clearProgress,
   markProgress,
   dismissUpNext,
+  watchHistory,
+  forgetHistory,
   toggleWatchlist,
   continueWatching,
   watchlistItems,
