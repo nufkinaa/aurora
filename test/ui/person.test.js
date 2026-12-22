@@ -105,8 +105,12 @@ ui.test("X-Ray → press a person → their sheet, titles by department; press a
   }
 
   // Escape: the sheet goes, X-Ray stays, focus is back on the person pressed
+  // (and stays there, though the mouse lies still over another button)
+  const other = await page.locator(".xray-panel .xr-close").boundingBox();
+  await page.mouse.move(other.x + other.width / 2, other.y + other.height / 2);
   await page.keyboard.press("Escape");
   await page.locator(".person-wrap").waitFor({ state: "detached" });
+  await page.waitForTimeout(400); // (the browser tells a still mouse what it is over now)
   assert.equal(await page.locator(".xray-panel").count(), 1, "X-Ray closed with the sheet");
   assert.equal(await page.evaluate(() => document.activeElement.querySelector(".xr-name")?.textContent), "Nora Chris");
   assert.equal(await page.evaluate(() => location.hash), hashBefore);

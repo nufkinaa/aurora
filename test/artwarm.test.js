@@ -8,6 +8,10 @@ const imgvariant = require("../src/lib/imgvariant");
 const cpuwork = require("../src/media/cpuwork");
 const artwarm = require("../src/media/artwarm");
 
+// (its pauses do not keep a process up: something here has to)
+const alive = setInterval(() => {}, 1000);
+test.after(() => clearInterval(alive));
+
 test("each cover once, in every size; one that could not be made is tried again; a title without one is passed over", async (t) => {
   const { WIDTHS, done } = artwarm._internals;
   const asked = [];

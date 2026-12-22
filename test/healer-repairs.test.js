@@ -337,3 +337,13 @@ test("the alert names what the healer did and the exact button", () => {
   });
   assert.match(body, /1 known problem\nA drive is full: Aurora could not write a file\.\nDid: tried 4 times today, needs you — Tidy stream leftovers\nPress: Tidy stream leftovers/);
 });
+
+test("a round asked for while one is under way answers with that one, not with an older report", async () => {
+  let checked = 0;
+  const checks = [["slow", "Slow", "Outside world", () => new Promise((r) => setTimeout(() => { checked++; r({ status: "ok", summary: "well" }); }, 50))]];
+  const send = () => {};
+  const [a, b] = await Promise.all([healer.run({ checks, send }), healer.run({ checks, send })]);
+  assert.equal(checked, 1);
+  assert.equal(b, a);
+  assert.equal(b.checks[0].id, "slow");
+});
