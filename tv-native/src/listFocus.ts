@@ -50,11 +50,11 @@ export function useListFocus(firstRow: number, toStart: () => void) {
   useEffect(() => {
     if (!live) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (at.current < firstRow) return false;
+      if (!nodes.size || at.current < firstRow) return false; // (an empty list has no top to go to)
       top();
       return true;
     });
     return () => sub.remove();
-  }, [live, firstRow, top]);
+  }, [live, firstRow, nodes, top]);
   return {nodeAt, at, top};
 }
