@@ -68,7 +68,7 @@ const measure = () => {
     return b;
   };
   let controls = 0;
-  for (const sel of ["#bar .brand", "#bar .face"]) {
+  for (const sel of ["#bar .brand img", "#bar .face"]) {
     const el = document.querySelector(sel);
     const b = el && visible(el);
     if (b) controls = Math.max(controls, b.bottom);
