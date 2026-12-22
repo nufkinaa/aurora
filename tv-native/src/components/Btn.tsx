@@ -1,8 +1,9 @@
 // The app's one button: dark glass at rest, white while it holds focus. `primary` is the answer a
 // view expects (one per view): it is a little lighter at rest, never white, or it would look
-// selected beside the button that is. 46 dp tall; `small` (38) is for a button inside a row.
+// selected beside the button that is. 46 dp tall; `small` (38) is for a button inside a row, `wide`
+// fills a panel, the words at its start.
 import React from 'react';
-import {Text, StyleSheet} from 'react-native';
+import {ActivityIndicator, Text, StyleSheet} from 'react-native';
 import Focusable from './Focusable';
 import {trail} from '../trail'; // [report trail]
 import Icon, {IconName} from './Icon';
@@ -17,6 +18,9 @@ export default function Btn({
   leading,
   primary,
   small,
+  wide,
+  danger,
+  busy,
   dim,
   hasTVPreferredFocus,
   edgeLeft,
@@ -36,7 +40,12 @@ export default function Btn({
   leading?: React.ReactNode | ((ink: string) => React.ReactNode);
   primary?: boolean;
   small?: boolean;
-  // Still focusable, reads as busy.
+  wide?: boolean;
+  // Ends or removes something.
+  danger?: boolean;
+  // The press landed: a spinner in place of the icon; presses do nothing.
+  busy?: boolean;
+  // Still focusable, reads as not ready.
   dim?: boolean;
   hasTVPreferredFocus?: boolean;
   edgeLeft?: boolean;
@@ -46,6 +55,7 @@ export default function Btn({
   ref?: React.Ref<unknown>;
 }) {
   const text = [styles.label, small && styles.labelSmall];
+  const inkOf = (ink: string) => (danger && ink === colors.text ? colors.bad : ink);
   return (
     <Focusable
       ref={ref as never}
@@ -57,18 +67,18 @@ export default function Btn({
       onFocusChange={onFocusChange}
       onLongPress={onLongPress}
       // (an untagged button is named in a report's trail by its label)
-      onPress={uiId ? onPress : () => {
+      onPress={busy ? undefined : uiId ? onPress : () => {
         trail('tap', {r: 'button', l: label.slice(0, 40)}); // [report trail]
         onPress();
       }}
-      style={[styles.btn, small && styles.small, !label && (small ? styles.squareSmall : styles.square), primary && styles.primary]}
+      style={[styles.btn, small && styles.small, !label && (small ? styles.squareSmall : styles.square), wide && styles.wide, primary && styles.primary]}
       invert={ink => (
         <>
           {typeof leading === 'function' ? leading(ink) : leading}
-          {icon ? <Icon name={icon} size={small ? 16 : 19} color={ink} /> : null}
+          {busy ? <ActivityIndicator size={19} color={ink} /> : icon ? <Icon name={icon} size={small ? 16 : 19} color={inkOf(ink)} /> : null}
           {glyph ? <Text style={[text, {color: ink}]}>{glyph}</Text> : null}
           {label ? (
-            <Text style={[text, {color: ink}, dim && styles.dim]} numberOfLines={1}>
+            <Text style={[text, {color: inkOf(ink)}, dim && styles.dim]} numberOfLines={1}>
               {label}
             </Text>
           ) : null}
@@ -93,6 +103,7 @@ const styles = StyleSheet.create({
   small: {minHeight: 38, paddingHorizontal: 13, borderRadius: 12},
   square: {width: 46, paddingHorizontal: 0},
   squareSmall: {width: 38, paddingHorizontal: 0},
+  wide: {alignSelf: 'stretch', justifyContent: 'flex-start'},
   primary: {backgroundColor: 'rgba(70,66,104,0.92)'},
   label: {fontSize: 17, lineHeight: 23, fontWeight: '700'},
   labelSmall: {fontSize: 15, lineHeight: 20},
