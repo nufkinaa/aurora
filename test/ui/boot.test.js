@@ -420,4 +420,15 @@ ui.test("a part of the site is lost on the way: it is loaded again by itself; lo
   await page.waitForSelector('#app .empty-title:text-is("This page didn\'t open")');
 });
 
+ui.test("phone: the styles are lost for good: the words and the way on are on the screen", { viewport: PHONE, allow: [/Failed to (load resource|fetch)/] }, async ({ page, srv, signIn, freshProfile }) => {
+  await signIn(await freshProfile());
+  await page.route(/\/css\/aurora\.css/, (route) => route.abort());
+  await page.goto(`${srv.url}/#/`, { waitUntil: "domcontentloaded" });
+  await page.waitForSelector("#not-whole button", { timeout: 30000 });
+  await page.waitForTimeout(1500); // (the site itself draws on, without its styles)
+  const at = await page.locator("#not-whole button").boundingBox();
+  assert.ok(at.x > 0 && at.x + at.width < PHONE.width && at.y + at.height < PHONE.height, JSON.stringify(at));
+  assert.equal(await page.evaluate(() => innerWidth), PHONE.width);
+});
+
 ui.run({ concurrency: 1 });

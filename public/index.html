@@ -118,8 +118,8 @@
         go.style.cssText = "min-height:50px;padding:0 28px;border:0;border-radius:14px;background:#fff;color:#0b0a14;font:inherit;cursor:pointer";
         go.onclick = () => location.reload();
         box.append(navigator.onLine === false ? "No connection" : "Aurora didn't load all the way", go);
-        for (const n of document.body.children) n.style.display = "none";
-        document.body.append(box);
+        document.body.style.display = "none"; // (what the site still draws, without its styles, is wider than a phone)
+        document.documentElement.append(box);
         addEventListener("online", () => location.reload(), { once: true });
       };
       addEventListener("error", (e) => {
