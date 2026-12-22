@@ -106,8 +106,9 @@ export type RootStackParamList = {
   // Settings: what you've watched
   Watched: undefined;
   // A show with `season` and `episode` opens at that episode. `save`: Play was pressed on a list, for that
-  // episode or for the film; the page carries it out. `play` (the phone): it presses its own Play once.
-  Detail: {item: HeroItem; play?: boolean; save?: boolean};
+  // episode or for the film; the page carries it out. `versions`: "Other versions" was, in the player: the
+  // page opens on them. `play` (the phone): it presses its own Play once.
+  Detail: {item: HeroItem; play?: boolean; save?: boolean; versions?: boolean};
   // [franchise] a franchise's titles in order (Watch in order)
   Franchise: {id: string; name?: string};
   // (the phone's alone)
@@ -132,13 +133,12 @@ export type RootStackParamList = {
   // `party` is a watch-party code to join once the player is up.
   // `epTitle` is the episode's real name from the page that launched it (the
   // library record may only know "Episode 1").
-  // `autoRun`: how many episodes in a row have started BY THEMSELVES (Up
-  // next's countdown ran out) up to and including this one — what "Still
-  // watching?" counts (playerRules.ts). Absent = a person opened it.
+  // `lastTouch`: when the remote was last touched, carried over by a film that started by itself ("Still
+  // watching?", playerRules.ts). `sleepAt`: when it is to stop, chosen in the film before.
   // [phone-remote] `remote`: opened by "Play on TV" — where to start (`position`, s) and the
   // remote's subtitle / audio language ('off' | a code; absent = the TV's own default);
   // remote/playItem.ts makes it, Player.tsx applies it. [/phone-remote]
-  Player: {id: string; title: string; epTitle?: string; stream?: TorrentPlayItem; restart?: boolean; party?: string; autoRun?: number; remote?: {position?: number; subLang?: string | null; audioLang?: string | null}};
+  Player: {id: string; title: string; epTitle?: string; stream?: TorrentPlayItem; restart?: boolean; party?: string; lastTouch?: number; sleepAt?: number; remote?: {position?: number; subLang?: string | null; audioLang?: string | null}};
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();

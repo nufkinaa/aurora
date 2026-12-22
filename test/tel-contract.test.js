@@ -52,7 +52,9 @@ test("controls: the same for the TV app", () => {
 });
 
 test("controls: the same for the phone app — its own screens, and the player it shares with the TV", () => {
-  const files = [...walk(path.join(ROOT, "tv-native", "src", "phone"), /\.tsx?$/), ...walk(path.join(ROOT, "tv-native", "src", "playback"), /\.tsx?$/)];
+  // (playback/face is what the TV alone draws over the film)
+  const tvFace = path.join(ROOT, "tv-native", "src", "playback", "face") + path.sep;
+  const files = [...walk(path.join(ROOT, "tv-native", "src", "phone"), /\.tsx?$/), ...walk(path.join(ROOT, "tv-native", "src", "playback"), /\.tsx?$/).filter((f) => !f.startsWith(tvFace))];
   const tagged = tagsIn(files, /uiId|uiHit\(/);
   const listed = Object.keys(vocab.CONTROLS).filter((id) => vocab.CONTROLS[id].includes("p"));
   for (const [id, file] of tagged) assert.ok(vocab.CONTROLS[id] && vocab.CONTROLS[id].includes("p"), `${id} (tagged in ${file}) is not in src/lib/tel/controls-vocab.js for the phone`);

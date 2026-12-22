@@ -4,6 +4,7 @@
 // profile gate re-appears — never a hard error.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {PERSON_DEFAULTS, PERSON_KEYS, PersonPrefs, PersonRecord, readRecord} from './personPrefs';
+import type {SkipRun} from './playback/skipRules';
 
 const KEYS = {
   serverUrl: 'aurora.serverUrl',
@@ -214,23 +215,27 @@ const NEW_SEEN_KEY = 'aurora.newSeen';
 export const loadNewSeen = () => AsyncStorage.getItem(NEW_SEEN_KEY).catch(() => null);
 export const saveNewSeen = (v: string) => AsyncStorage.setItem(NEW_SEEN_KEY, v).catch(() => {});
 
-// Detected intros the household said were wrong, per show key.
-const INTRO_IGNORE_KEY = 'aurora.introIgnore';
-export async function loadIgnoredIntros(): Promise<string[]> {
+// ---- what the player remembers of a person on this TV ----
+const readJson = async <T>(key: string, none: T): Promise<T> => {
   try {
-    const raw = await AsyncStorage.getItem(INTRO_IGNORE_KEY);
-    const list = raw ? JSON.parse(raw) : [];
-    return Array.isArray(list) ? list : [];
+    const raw = await AsyncStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : none;
   } catch {
-    return [];
+    return none;
   }
-}
-export async function ignoreIntro(key: string) {
-  const list = await loadIgnoredIntros();
-  if (!list.includes(key)) list.push(key);
-  try {
-    await AsyncStorage.setItem(INTRO_IGNORE_KEY, JSON.stringify(list));
-  } catch {}
+};
+const writeJson = (key: string, value: unknown) => AsyncStorage.setItem(key, JSON.stringify(value)).catch(() => {});
+// The presses on Skip intro, for "Always skip for this show?" (playback/skipRules.ts).
+export const loadSkipRun = (profileId: string) => readJson<Partial<SkipRun> | null>(`aurora.skips.${profileId}`, null);
+export const saveSkipRun = (profileId: string, run: SkipRun) => writeJson(`aurora.skips.${profileId}`, run);
+// The titles "How was it?" was asked about: once each, ever. True the first time.
+export async function firstAsk(profileId: string, title: string): Promise<boolean> {
+  const key = `aurora.asked.${profileId}`;
+  const got = await readJson<unknown>(key, []);
+  const list = Array.isArray(got) ? (got as string[]) : [];
+  if (list.includes(title)) return false;
+  writeJson(key, [title, ...list].slice(0, 400));
+  return true;
 }
 
 // ---------- [phone-remote] this TV as a device the phone can control (remote/identity.ts) ----------

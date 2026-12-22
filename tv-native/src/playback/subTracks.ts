@@ -1,16 +1,7 @@
-// Subtitle and audio tracks as the player shows and picks them. PURE apart
-// from lang.ts (itself pure) — the logic tests run it as it is.
-//
-//   buildTracks   the server's subtitle list → the menu's tracks (unique key,
-//                 a readable label)
-//   autoPick      which subtitle track switches on by itself, and which
-//                 language a later-arriving track should still switch it to
-//   audioName     a dub's name for the menu
+// Subtitle and sound tracks: their names, and which subtitles go on by themselves.
 import {bestTrackIndex, langCode, langOf, Lang, normPick, SubPick} from '../lang';
 
-// ------------------------------------------------------------- languages
-// ISO 639-1 and both 639-2 forms (bibliographic / terminology), plus the old
-// "iw" for Hebrew. What is not here is shown as its code, in capitals.
+// (what is not here is shown as its code, in capitals)
 const NAMES: Record<string, string> = {
   en: 'English', eng: 'English', he: 'Hebrew', heb: 'Hebrew', iw: 'Hebrew', fr: 'French', fre: 'French', fra: 'French',
   de: 'German', ger: 'German', deu: 'German', es: 'Spanish', spa: 'Spanish', it: 'Italian', ita: 'Italian',
@@ -35,12 +26,8 @@ const NAMES: Record<string, string> = {
   uz: 'Uzbek', uzb: 'Uzbek', lat: 'Latin', la: 'Latin', cy: 'Welsh', wel: 'Welsh', cym: 'Welsh', ga: 'Irish', gle: 'Irish',
 };
 const NO_LANGUAGE = /^(und|mis|zxx|mul|unk|unknown|none|qaa)$/i;
-// (a fixed table, not state: an array, so profile-scope.test.ts does not ask whose it is)
 const KNOWN_NAMES: readonly string[] = Object.values(NAMES).map(n => n.toLowerCase());
 
-/** A language tag as a name: "heb" / "he" / "iw" / "he-IL" → "Hebrew", an
- *  unknown 2-3 letter code → that code in capitals, a name written out
- *  ("english") → "English", nothing / "und" → ''. */
 export const langName = (tag: unknown): string => {
   if (typeof tag !== 'string') return '';
   const raw = tag.trim();
@@ -52,13 +39,8 @@ export const langName = (tag: unknown): string => {
   return '';
 };
 
-// ------------------------------------------------------------- audio names
-// Words an audio stream's TITLE is often made of that say nothing a viewer
-// needs: the codec, the channel layout, "Track 1". (The menu's tag already
-// shows the codec and the channels.)
+// Words in the name of a sound track that say nothing to a viewer, and capitals that do (a dub's kind).
 const TECH = /^(?:stereo|mono|surround|dual|\d(?:\.\d)?(?:ch)?|\d+ch|ch|channels?|aac(?:-?lc)?|he-?aac|ac-?3|e-?ac-?3|ddp?\+?(?:\d(?:\.\d)?)?|dolby|digital|plus|dts(?:-?hd)?|hd|ma|hra|es|x|truehd|true|atmos|flac|pcm|lpcm|opus|vorbis|mp[23]|lossless|\d+\s*kbps|kbps|\d+k|audio|track|sound|stream|default|main|#?\d+)$/i;
-// All-capital short words that DO mean something (audio description, Russian
-// voice-over kinds, a dub).
 const KEEP_CAPS = /^(?:AD|SDH|MVO|DVO|AVO|VO|DUB|DUBBED|ORIGINAL)$/;
 const allTech = (s: string) => {
   const words = s.split(/[\s,/|·:;()[\]{}_]+/).filter(Boolean);
@@ -66,9 +48,7 @@ const allTech = (s: string) => {
   const techWord = (w: string) => TECH.test(w) || (w.includes('-') && w.split('-').every(p => !p || TECH.test(p)));
   return words.length > 0 && words.every(techWord);
 };
-// A release group or a scene tag: one word, no spaces, made of dotted /
-// dashed parts ("YTS.MX", "x264-SPARKS"), bracketed ("[RARBG]"), or a
-// short all-capitals tag ("FGT").
+// The mark of whoever made the file.
 const releaseTag = (s: string) => {
   if (/\s/.test(s)) return false;
   if (/^[[(].*[\])]$/.test(s)) return true;
@@ -76,8 +56,7 @@ const releaseTag = (s: string) => {
   return /^[A-Z0-9]{2,10}$/.test(s) && !KEEP_CAPS.test(s) && /[A-Z]/.test(s);
 };
 
-/** What an audio stream's own title adds to its language, or '' when it adds
- *  nothing ("Track 1", "Stereo", "5.1", "AC3 5.1", "English", "FGT"). */
+/** What a track's own title adds to its language: "Commentary", but not "Stereo" or "English". */
 export const audioTitleExtra = (title: unknown, lang: string, tag?: unknown): string => {
   const t = typeof title === 'string' ? title.trim() : '';
   if (!t || allTech(t) || releaseTag(t)) return '';
@@ -92,23 +71,18 @@ export const audioTitleExtra = (title: unknown, lang: string, tag?: unknown): st
 
 type AudioLike = {index: number; language?: string | null; title?: string | null; label?: string | null};
 
-/** The fallback name of a dub (a server that sends no `label`): the language,
- *  the track's own title when it adds something ("English · Commentary"),
- *  else "Track N". */
 export const audioLabel = (t: AudioLike): string => {
   const lang = langName(t.language);
   const extra = audioTitleExtra(t.title, lang, t.language);
   if (lang && extra) return extra.toLowerCase().includes(lang.toLowerCase()) ? extra : `${lang} · ${extra}`;
   return lang || extra || `Track ${t.index + 1}`;
 };
-/** A dub's name for the menu: the server's `label` (final and unique) when it
- *  sends one, else audioLabel. */
+/** A dub's name: the server's when it sends one. */
 export const audioName = (t: AudioLike): string => {
   const l = typeof t.label === 'string' ? t.label.trim() : '';
   return l || audioLabel(t);
 };
 
-// ------------------------------------------------------------- subtitle tracks
 type SubLike = {
   label: string;
   url: string;
@@ -116,19 +90,14 @@ type SubLike = {
   embedded?: boolean;
   forced?: boolean;
   sdh?: boolean;
-  // the server's ★ — "Matches this release" (lang.ts bestTrackIndex prefers it)
+  // (made for this very file)
   star?: boolean;
 };
 export type Track<T extends SubLike = SubLike> = T & {key: string};
 
-// A label that names no language: an older server's "Track 4" for an
-// untagged embedded stream, the scanner's "Subtitles" for a sidecar with the
-// video's own name.
 const GENERIC_LABEL = /^(?:track\s*\d*|subtitles?|subs?|text\s*\d*|\d+)$/i;
 
-/** The label a track is shown with: the server's, except where it names no
- *  language and the track's `lang` does ("Track 4" + lang "fr" → "French";
- *  with the forced / sdh flags, "French (Forced)"). */
+/** The server's name, except where that names no language and the track does. */
 export const subLabel = (t: SubLike, i: number): string => {
   const label = typeof t.label === 'string' ? t.label.trim() : '';
   if (label && !GENERIC_LABEL.test(label)) return label;
@@ -137,11 +106,8 @@ export const subLabel = (t: SubLike, i: number): string => {
   return label || `Track ${i + 1}`;
 };
 
-/** The menu's tracks: one per file (the same url twice is noise), each with a
- *  stable unique `key`. Two tracks that would read the same are numbered —
- *  "English", "English (2)" — on screen as well as in the key, so the menu
- *  never shows two identical rows. Appending tracks never changes the keys of
- *  the ones already there (the current selection is a key). */
+/** One for each file, with a `key` of its own that never changes when more tracks arrive: what is on
+ *  is known by it. */
 export const buildTracks = <T extends SubLike>(subs: T[]): Track<T>[] => {
   const seen = new Map<string, number>();
   const out: Track<T>[] = [];
@@ -158,9 +124,7 @@ export const buildTracks = <T extends SubLike>(subs: T[]): Track<T>[] => {
   return out;
 };
 
-// ------------------------------------------------------------- the auto pick
-// The person's settings and this box's memory of a hand pick (storage.ts
-// Prefs has these fields).
+// The person's settings, and this device's memory of a choice made by hand.
 export type PickPrefs = {
   subsDefault: boolean;
   subLang: string;
@@ -172,16 +136,9 @@ export type PickPrefs = {
   lastSubProfile: string | null;
 };
 
-/** The last subtitle choice made BY HAND, as a language — "off", "he", "en",
- *  "ru" — or null for nothing remembered.
- *  The profile's own memory first (`subPick` on the server: every pick, here,
- *  on the website or on another TV, lands there). This box's copy (lastSub*)
- *  only when the profile says nothing — AND only when it was made by the
- *  person who is watching: it is one copy for the whole box, so without that
- *  check whoever last pressed "Off" on this TV switched subtitles off for
- *  everyone whose profile had no pick of its own (Dor, 2026-10-17: "on Android
- *  TV subtitles are not working", default language set). A copy from a build
- *  before `lastSubProfile` existed names nobody, and is not used. */
+/** The last choice made by hand, as a language or "off"; null for none. The profile's own memory first;
+ *  this device's only when it was made by the person who is watching, or one person's "Off" would
+ *  switch the subtitles off for everyone. */
 export const rememberedPick = (prefs: PickPrefs, profileId: string | null | undefined, profileSub?: string | null): SubPick | null => {
   const fromProfile = normPick(profileSub);
   if (fromProfile) return fromProfile;
@@ -193,24 +150,14 @@ export const rememberedPick = (prefs: PickPrefs, profileId: string | null | unde
 type AutoPick = {
   /** the track to switch on, -1 for none */
   index: number;
-  /** a language this title has no track in YET that would win if one
-   *  arrived (a remembered pick, else the Settings language) — tracks keep
-   *  arriving after the start (OpenSubtitles, a torrent's own files, the
-   *  server's fetch), and the pick follows them until the viewer picks by
-   *  hand. null: nothing better can come. */
+  /** a language that would win if a track in it arrived: they keep arriving after the start, and the
+   *  pick follows them until someone picks by hand */
   upgradeTo: Lang | null;
   why: 'off' | 'remembered' | 'setting' | 'first' | 'none' | 'subs-off';
 };
 
-/** Which subtitle track switches on by itself — the website's
- *  autoTrackIndex (public/js/screens/player.js), same precedence:
- *   1. the last pick made BY HAND (rememberedPick): "off" stays off; a
- *      language finds its best track again (lang.ts bestTrackIndex: a full
- *      track before SDH before forced, among equals the first listed);
- *   2. the title has nothing in that language, or nothing was ever picked:
- *      Settings — "subtitles on by themselves" (subsDefault) in the chosen
- *      language (subLang), then the one after it (subLang2), and with
- *      neither, the first track. */
+/** Which one goes on by itself: the last choice made by hand ("off" stays off; a language finds its best
+ *  track again), else the settings (the language chosen, then the one after it), else the first there is. */
 export const autoPick = (
   tracks: SubLike[],
   prefs: PickPrefs,
@@ -235,23 +182,14 @@ export const autoPick = (
     if (next >= 0) return {index: next, upgradeTo, why: 'setting'};
   }
   if (!tracks.length) return {index: -1, upgradeTo, why: 'none'};
-  // the first track's language, its best track: the server's ★ ("Matches this
-  // release") or a full one over a forced / SDH one listed first (device pass:
-  // with no language set, "English (SDH)" was shown over the ★ "English 4")
+  // (the best track of the first one's language, not simply the first)
   const firstLang = langOf(tracks[0]);
   const best = firstLang ? bestTrackIndex(tracks, firstLang) : -1;
   return {index: best >= 0 ? best : 0, upgradeTo, why: 'first'};
 };
 
-/** What the player does with a fresh autoPick, given what is on now
- *  (`cur`: the track key on screen, null for none; `curUsable`: it is still
- *  in the list and has not failed to load).
- *    first decision → exactly the pick, off included;
- *    afterwards     → only ever ON, or to a different track (the language
- *                     the pick was waiting for, or past a track that failed);
- *                     never off by itself, except away from a failed track.
- *  `announce`: say "… found — switched on" (not after a failure, which said
- *  its own thing already). */
+/** What a fresh pick changes: the first one everything, a later one only ever on, or to a better track;
+ *  never off by itself, except away from a track that failed (`curUsable`). */
 export const followPick = (o: {first: boolean; cur: string | null; curUsable: boolean; pickKey: string | null}): {
   change: boolean;
   key: string | null;
@@ -264,7 +202,5 @@ export const followPick = (o: {first: boolean; cur: string | null; curUsable: bo
   return {change: true, key: o.pickKey, announce: !curBad};
 };
 
-/** Whether the file already has a track in `lang` (the auto-fetch asks the
- *  server for one only when it does not). */
 export const hasLang = (tracks: SubLike[] | null | undefined, lang: string | null | undefined): boolean =>
   bestTrackIndex(tracks || [], lang) >= 0;

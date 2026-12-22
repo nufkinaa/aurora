@@ -15,7 +15,7 @@ const SRC = path.join(__dirname, '../../src');
 
 const EXEMPT: Record<string, string> = {
   'focus.ts': 'the hook itself',
-  'playback/Player.tsx': 'acts on what was pressed, never on where focus is',
+  'playback/parts/keys.ts': 'acts on what was pressed, never on where focus is',
   'screens/Calendar.tsx': 'rewind / fast-forward turn the month: acts on what was pressed, never on where focus is (and neither key moves focus)',
 };
 

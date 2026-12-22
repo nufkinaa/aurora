@@ -1,0 +1,99 @@
+// This player as the phone that holds the remote sees it: what is playing, and what each of its buttons
+// does. ("Play on TV"; the wire is the website's: public/js/remote.js.)
+import {useEffect} from 'react';
+import {langOf} from '../../lang';
+import {notifyRemote, registerRemotePlayer} from '../../remote/player';
+import type {NowState} from '../../remote/protocol';
+import type {Session} from '../session';
+import {audioName} from '../subTracks';
+import {episodeOf, seasonOf} from './label';
+import {trackOn} from './subtitles';
+
+const place = (p: Session) => p.pendingSeek ?? p.s.seekPreview ?? p.cur;
+
+const now = (p: Session): NowState | null => {
+  const {item: it, audioIdx, next, tracks, subKey, uri} = p.s;
+  if (!it) return null; // still loading the title
+  const showTitle = it.showTitle || null;
+  const episode = episodeOf(p);
+  // an episode: the show, and the episode's own name as the title
+  const name = p.epTitle || (showTitle && it.title && it.title !== showTitle ? it.title : null);
+  const dubs = it.audioTracks || [];
+  const on = trackOn(p);
+  return {
+    id: it.id || p.id,
+    title: showTitle ? name || (episode != null ? `Episode ${episode}` : showTitle) : it.title || p.title,
+    showTitle,
+    epTitle: name || null,
+    season: seasonOf(p),
+    episode,
+    poster: it.cover || it.poster || p.stream?.cover || null,
+    backdrop: it.backdrop || p.stream?.backdrop || null,
+    duration: p.dur,
+    position: place(p),
+    paused: p.s.paused,
+    buffering: p.s.buffering,
+    canSeek: !!uri && p.dur > 0,
+    hasNext: !!next,
+    nextLabel: next ? next.label : null,
+    subs: tracks.map(t => ({id: t.key, label: t.label, lang: t.lang || langOf(t) || null})),
+    sub: subKey,
+    audios: dubs.map(t => ({id: String(t.index), label: audioName(t), lang: t.language || null})),
+    audio: dubs.length ? String(audioIdx) : null,
+    subDelay: on ? p.s.delays[on.url] || 0 : 0,
+  };
+};
+
+export const useRemote = (p: Session) => {
+  useEffect(() => {
+    const touched = <T,>(run: () => T) => {
+      p.lastTouch = Date.now();
+      return run();
+    };
+    const go = (sec: number, seek: (sec: number) => void) =>
+      touched(() => {
+        p.show();
+        p.looseSeek = true;
+        seek(sec);
+      });
+    return registerRemotePlayer({
+      now: () => now(p),
+      play: () => touched(() => p.s.paused && p.toggle()),
+      pause: () => touched(() => !p.s.paused && p.toggle()),
+      toggle: () => touched(p.toggle),
+      stop: () => {
+        p.save();
+        p.navigation.goBack();
+      },
+      position: () => place(p),
+      seekTo: sec => go(sec, p.seekTo),
+      // one place for each time the finger lifts: nothing to gather
+      seekNow: sec => go(sec, p.seekNow),
+      next: () => {
+        const {next} = p.s;
+        if (next) touched(() => p.goNext(next, false));
+        return !!next;
+      },
+      setSub: key => {
+        const t = key == null ? null : p.s.tracks.find(x => x.key === key);
+        if (t === undefined) return false;
+        touched(() => p.pickSub(t));
+        return true;
+      },
+      setAudio: key => {
+        const t = (p.s.item?.audioTracks || []).find(x => String(x.index) === key);
+        if (t) touched(() => p.switchAudio(t.index, audioName(t)));
+        return !!t;
+      },
+      subDelay: () => now(p)?.subDelay ?? 0,
+      setSubDelay: v => {
+        const t = trackOn(p);
+        if (t) touched(() => p.setDelay(t.url, v));
+        return !!t;
+      },
+    });
+  }, [p]);
+  // what it shows has changed: told at once
+  const {paused, buffering, subKey, audioIdx, next, tracks, item, delays, duration, uri} = p.s;
+  useEffect(() => notifyRemote(), [paused, buffering, subKey, audioIdx, next, tracks, item, delays, duration, uri]);
+};

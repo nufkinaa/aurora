@@ -130,7 +130,7 @@ test("hidden for a kids profile and while torrents are off (the website's canOff
   // both places pass the gate (the profile's kids, the server's torrents switch)
   const read = (p: string): string => fs.readFileSync(path.join(__dirname, '../../src', p), 'utf8');
   expect(read('title/More.tsx')).toContain('replaceOffered({libraryId: id, kids: page.kids, torrentsOff: page.torrentsOff})');
-  expect(read('playback/Player.tsx')).toContain('isTorrent, kids: me?.kids, torrentsOff})');
+  expect(read('playback/parts/asks.ts')).toContain('isTorrent: p.isTorrent, kids: me?.kids, torrentsOff: off})');
 });
 
 test('My downloads: a replacement held back says so instead of its phase', () => {

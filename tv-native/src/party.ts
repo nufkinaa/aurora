@@ -255,3 +255,9 @@ export const resolvePartyRoute = async (
   }
   return {id: it.id, title};
 };
+
+/** Who leads when this one goes: someone who is there, else anyone. */
+export const nextHost = () => {
+  const others = (party.current?.members || []).filter(m => m.id !== party.me);
+  return others.find(m => !m.away) || others[0] || null;
+};

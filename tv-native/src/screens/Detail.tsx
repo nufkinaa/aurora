@@ -52,7 +52,7 @@ type Wait = {at: At | null; id: string; since: number; landed?: boolean};
 let columnLinks = 0;
 
 export default function Detail({route, navigation}: NativeStackScreenProps<RootStackParamList, 'Detail'>) {
-  const {item: card, save} = route.params;
+  const {item: card, save, versions} = route.params;
   const {profileId: who} = useApp();
   const profileId = who || '';
   const live = useIsLive();
@@ -232,6 +232,15 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
     }, navWait());
     return () => clearTimeout(soon);
   }, [eager, can, aim]);
+  const [toList, setToList] = useState(!!versions);
+  useEffect(() => {
+    if (!toList || !ready || (at && !named && !know.whole)) return;
+    const soon = setTimeout(() => {
+      setToList(false);
+      if (!overlayOpen()) openVersions(now.current, named);
+    }, navWait());
+    return () => clearTimeout(soon);
+  });
   // One on its way already as the page opens: it waits for it at once.
   const opened = useRef(false);
   useEffect(() => {

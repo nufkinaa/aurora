@@ -28,6 +28,7 @@ import {
   PersonRecord,
   readPerson,
   resolvePerson,
+  sameValue,
   seedFromBox,
 } from './personPrefs';
 import {registerProfileCache} from './profileScope';
@@ -57,7 +58,7 @@ export const onPersonPrefs = (fn: (p: PersonPrefs) => void) => {
  *  the box has not been read yet). */
 export const personNow = (): PersonPrefs | null => (active ? active.effective : null);
 
-const same = (a: PersonPrefs, b: PersonPrefs) => (Object.keys(a) as PersonKey[]).every(k => a[k] === b[k]);
+const same = (a: PersonPrefs, b: PersonPrefs) => (Object.keys(a) as PersonKey[]).every(k => sameValue(a[k], b[k]));
 const apply = (id: string, rec: PersonRecord, effective: PersonPrefs) => {
   const changed = !active || active.id !== id || !same(active.effective, effective);
   active = {id, rec, effective};
