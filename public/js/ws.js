@@ -148,21 +148,18 @@ const handle = (data) => {
       // `reset`: the admin asked this profile for a new password — it is
       // signed out everywhere, and the next sign-in is met by resetwall.js
       backToSignIn(data.reset
-        ? `${state.adminName} asked for a new password — sign in again to choose one`
-        : `${state.adminName} pulled the plug on this session`, data.reset ? "🔑" : "🚫");
+        ? "It's time for a new password. Sign in to choose one."
+        : "You were signed out. Sign in again.");
       break;
     // "Sign out everywhere else", pressed on another device of this profile
     case "profile_signed_out":
       onProfileSignedOut(data.profileId);
       break;
     case "banned": {
-      document.body.innerHTML =
-        `<div style="display:flex;align-items:center;justify-content:center;height:100vh;text-align:center">` +
-        `<div><div style="font-size:3rem">🚫</div><h2>Access denied</h2>` +
-        `<p style="color:#9aa1b5;margin-top:8px"></p></div></div>`;
+      document.body.innerHTML = '<main class="empty"><h2>This device has no access</h2><p></p></main>';
       // textContent, not markup — the reason is admin-typed free text.
       document.body.querySelector("p").textContent =
-        data.reason || "You have been banned from this server.";
+        data.reason || "Ask whoever runs this Aurora.";
       break;
     }
   }

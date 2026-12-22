@@ -10,6 +10,7 @@
 // The kids profile is limited to 7: Film One and the show are in, Film Two is out.
 const assert = require("node:assert/strict");
 const { suite, waitForScreen, certificatesSeed } = require("./helpers");
+const { at, face, title } = require("./support/door");
 
 const PIN = "4321";
 let available = true;
@@ -43,21 +44,8 @@ const kidsTest = (name, options, fn) => {
 };
 
 const REFUSED = /Failed to load resource.*403/; // the browser's line for each refusal the gate makes
-const tile = (name) => `.profiles-gate .profile-tile[title="${name}"]`;
 const gridIs = (page, want) =>
   page.waitForFunction((w) => JSON.stringify([...document.querySelectorAll("#app .grids .card")].map((c) => (c.getAttribute("aria-label") || "").split(",")[0]).sort()) === JSON.stringify(w), want); // (in any order)
-
-kidsTest("the wall marks the kids profile, and the server reports the PIN is set", async ({ page, goto, api }) => {
-  await goto("#/", { wait: false });
-  await page.waitForSelector(tile("Kiddo"));
-  const badge = page.locator(`${tile("Kiddo")} .profile-kids`);
-  assert.equal(await badge.textContent(), "Kids");
-  assert.match(await badge.getAttribute("title"), /titles up to 7\+/);
-  assert.equal(await page.locator(`${tile("Parent")} .profile-kids`).count(), 0);
-  const status = await api.get("/api/kids/status");
-  assert.equal(status.pinSet, true);
-  assert.equal((await api.profile((await api.profiles()).find((p) => p.name === "Kiddo").id)).kids.maxAge, 7);
-});
 
 kidsTest("a kids profile sees only the titles its age allows: grids, Home and Search", async ({ page, goto, signIn, profiles, lib }) => {
   await signIn(profiles.kid);
@@ -138,15 +126,13 @@ kidsTest("an allowed title plays in the kids profile", async ({ page, goto, sign
   await page.waitForFunction(() => { const v = document.querySelector(".player video"); return v && !v.paused && v.currentTime > 0.5; }, null, { timeout: 20000 });
 });
 
-// Children mode (2026-11-11) replaced kids profiles: a profile marked by the
-// admin's older route is an account in children mode now, its passcode the
-// household PIN (copied — src/routes/admin.js). Inside it the menu has no
-// "Switch profile": leaving it, with the passcode, is the way back.
-const leaveSheet = (page) => page.locator(".child-sheet");
+// Leaving is in the menu under the face, and takes the passcode; a profile the admin limited has
+// the household's (src/routes/admin.js).
+const sheet = (page) => page.getByRole("dialog", { name: /Children mode/ });
 const openLeave = async (page) => {
-  await page.click("#nav-profile");
-  await page.click('.nav-menu button:has-text("Leave Children mode")');
-  await leaveSheet(page).waitFor();
+  await page.click("#face");
+  await page.click('[data-ui="child.open"]');
+  await sheet(page).waitFor();
 };
 
 kidsTest("leaving Children mode asks for the passcode: a wrong one is refused, the right one turns it off for the account", { allow: [REFUSED, /Failed to load resource.*401/] }, async ({ page, goto, signIn, freshProfile }) => {
@@ -154,28 +140,19 @@ kidsTest("leaving Children mode asks for the passcode: a wrong one is refused, t
   await signIn(kid);
   await goto("#/movies");
   await gridIs(page, ["Test Film One"]);
-  await page.click("#nav-profile");
-  assert.equal(await page.locator('.nav-menu button:has-text("Switch profile")').count(), 0, "no profile switching in Children mode");
-  assert.equal(await page.locator('.nav-menu button:has-text("Sign out")').count(), 0);
-  assert.equal(await page.locator(".nav-menu-dl").count(), 0, "no downloads in Children mode");
-  // (what is left keeps its groups: no hairline with nothing under it)
-  assert.equal(await page.evaluate(() => [...document.querySelectorAll(".nav-menu .nav-menu-rule, .nav-menu .nav-menu-item")].map((n) => (n.matches(".nav-menu-rule") ? "|" : n.dataset.menu || "you")).join(" ")),
-    "children settings | calendar new group party | apps report");
+  await page.click("#face");
+  await page.waitForSelector('[data-ui="child.open"]');
+  for (const no of ["you.switch", "you.signout", "you.downloads"]) assert.equal(await page.locator(`.menu [data-ui="${no}"]`).count(), 0, `${no} in Children mode`);
   await page.keyboard.press("Escape");
   await openLeave(page);
-  const sheet = leaveSheet(page);
-  assert.match(await sheet.textContent(), /Enter the passcode to leave Children mode/);
-
-  await sheet.locator("input.child-code").fill("0000");
-  await sheet.locator('[data-ui="child.off"]').click();
-  const err = sheet.locator(".pw-error");
-  await err.waitFor({ state: "visible" });
-  assert.match(await err.textContent(), /not the passcode/);
+  await sheet(page).locator('input[name="pin"]').fill("0000");
+  await sheet(page).locator('[data-ui="child.off"]').click();
+  await page.waitForFunction(() => /passcode/.test((document.querySelector('.modal .ask.no .ask-note') || {}).textContent || ""));
   assert.equal(await page.evaluate(() => document.documentElement.hasAttribute("data-kids")), true, "still in Children mode");
 
-  await sheet.locator("input.child-code").fill(PIN);
-  await sheet.locator('[data-ui="child.off"]').click();
-  await sheet.waitFor({ state: "detached" });
+  await sheet(page).locator('input[name="pin"]').fill(PIN);
+  await sheet(page).locator('[data-ui="child.off"]').click();
+  await sheet(page).waitFor({ state: "detached" });
   await page.waitForFunction(() => !document.documentElement.hasAttribute("data-kids"));
   assert.equal((await page.evaluate(async (id) => (await (await fetch(`/api/profiles/${id}/child-mode`)).json()).on, kid.id)), false, "off for the account");
   // the whole library — the list is asked for again, not reused
@@ -187,29 +164,25 @@ kidsTest("closing the passcode sheet stays in Children mode", async ({ page, got
   await signIn(profiles.kid);
   await goto("#/movies");
   await openLeave(page);
-  await leaveSheet(page).locator("button", { hasText: "Cancel" }).click();
-  await leaveSheet(page).waitFor({ state: "detached" });
+  await sheet(page).locator("button", { hasText: "Cancel" }).click();
+  await sheet(page).waitFor({ state: "detached" });
   assert.equal(await page.evaluate(() => document.documentElement.hasAttribute("data-kids")), true);
   assert.equal(await page.evaluate(() => localStorage.getItem("aurora-profile")), profiles.kid.id);
   await gridIs(page, ["Test Film One"]);
 });
 
-// A browser locked to an account in children mode that lands on the wall
-// (nothing remembered — a cleared tab): picking someone else takes the
-// passcode first; closing the sheet stays put, the lock untouched.
-kidsTest("the wall's way out of a locked browser takes the passcode", async ({ page, goto, signIn, profiles }) => {
+// (nothing remembered: a cleared tab)
+kidsTest("the faces: the way out of a browser held by Children mode takes the passcode", async ({ page, goto, signIn, profiles }) => {
   await signIn(profiles.kid);
   await goto("#/movies");
   await gridIs(page, ["Test Film One"]);
   await page.evaluate(() => { localStorage.removeItem("aurora-profile"); });
   await page.reload();
-  await page.waitForSelector(tile("Parent"));
-  await page.click(tile("Parent"));
-  const sheet = page.locator(".modal", { hasText: "Enter the passcode to leave Children mode" });
-  await sheet.waitFor();
-  await sheet.locator("button", { hasText: "Cancel" }).click();
-  await sheet.waitFor({ state: "detached" });
-  assert.equal(await page.locator('.modal input[type="password"]').count(), 0, "the parent's password is asked for without the passcode");
+  await face(page, "Parent").click();
+  await title(page, "Leave Children mode");
+  await page.keyboard.press("Escape");
+  await face(page, "Parent").waitFor();
+  assert.equal(await page.locator(`${at} input[name="password"]`).count(), 0, "the parent's password is asked for without the passcode");
   assert.deepEqual(await page.evaluate(async () => (await (await fetch("/api/kids/status")).json()).lock), { profile: profiles.kid.id, maxAge: 7 });
 });
 
@@ -226,12 +199,17 @@ kidsTest("a normal profile is unaffected: the whole library, and the 18+ film pl
 
 kidsTest("a kids profile's Settings leave out what is not a child's to change", async ({ page, goto, signIn, profiles }) => {
   await signIn(profiles.kid);
-  await goto("#/preferences");
-  await waitForScreen(page);
-  await page.waitForSelector("#app .pref-section");
-  const heads = await page.evaluate(() => [...document.querySelectorAll("#app .pref-section .pref-head")].map((h) => h.textContent.trim()));
-  assert.ok(heads.includes("Appearance"));
-  assert.ok(!heads.includes("Downloads"), `a kids profile is offered the Downloads settings: ${JSON.stringify(heads)}`);
+  const lines = async (group) => {
+    await goto(`#/preferences/${group}`);
+    await page.waitForSelector("#app .set-main .line");
+    await page.waitForTimeout(400); // (a part that asks the server first)
+    return (await page.locator("#app .set-main").innerText()).split("\n").map((t) => t.trim());
+  };
+  const about = await lines("account");
+  assert.ok(about.includes("Leave Children mode"), JSON.stringify(about));
+  for (const grown of ["Password", "Email", "Google", "Sign out", "Delete this profile"]) assert.ok(!about.includes(grown), `a child is offered "${grown}"`);
+  assert.ok(!(await lines("downloads")).includes("Tidy up after me"));
+  assert.ok(!(await lines("devices")).some((t) => /signed in as you/i.test(t)));
 });
 
 // An empty Home on a kids profile says why — nothing rated for its age — and

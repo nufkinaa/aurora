@@ -1,6 +1,5 @@
-// Aurora Wrapped on the phone (src/phone/play/storyWords.ts): the story's words are the
-// website's (public/js/screens/wrapped.js — each sentence is found there as written), the
-// chapters and their clocks follow the website's, the kids rule holds (no roasts, whatever the
+// Aurora Wrapped on the phone (src/phone/play/storyWords.ts): the story's words, the
+// chapters and their clocks, the kids rule holds (no roasts, whatever the
 // server sends), the story's touch rules, and the share card's words and measuring.
 import * as S from '../../src/phone/play/storyWords';
 import type {PhoneWrapped} from '../../src/phone/play/storyWords';
@@ -40,7 +39,7 @@ const YEAR: PhoneWrapped = {
   roasts: ['You finished "Signal Lost" at 4 in the morning. Nobody needs to know. I already do.', '', 'A second one.'],
 };
 
-describe('the words are the website’s', () => {
+describe('the words', () => {
   const c = S.ctxOf(YEAR, 'Maya', false);
   test('the chapters and their words for a rich year', () => {
     expect(c.chapters).toEqual(['opening', 'hours', 'top', 'podium', 'genres', 'night', 'streak', 'longest', 'stamps', 'type', 'roasts', 'finale']);

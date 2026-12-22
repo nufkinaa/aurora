@@ -77,7 +77,6 @@ const routesFor = (srv) => {
     { name: "party", path: "/api/party", c: "tv" },
     { name: "tv tuning", path: "/api/tv/tuning", c: "tv" },
     { name: "kids status", path: "/api/kids/status", c: "web tv" },
-    { name: "today", path: `/api/profiles/${P}/today`, c: "web tv" },
     { name: "searches", path: `/api/profiles/${P}/searches`, c: "web tv phone" },
     { name: "push pending", path: `/api/push/pending`, c: "web" },
     { name: "household for", path: `/api/profiles/${P}/household/for`, c: "web tv phone" },

@@ -164,14 +164,6 @@ export const refreshPersonPrefs = async () => {
 // Is the active profile a kids one ({ maxAge } on its public view)?
 export const isKids = () => !!(state.profile && state.profile.kids);
 
-// The unlock token of the profile that is open, come after the door (main.js).
-export const adoptToken = (id, token) => {
-  if (!token || !state.profile || state.profile.id !== id) return;
-  state.token = token;
-  setAuthToken(token);
-  rememberProfile(id, token);
-};
-
 const enterProfile = async (profile, token = null) => {
   const changed = !state.profile || state.profile.id !== profile.id;
   // Kids mode switched on, off or to another limit on the profile that is

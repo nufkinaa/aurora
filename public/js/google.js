@@ -21,14 +21,14 @@ export const googleFlavor = (info) => {
 //   {ok, user, profile, profileToken}  — a known Google identity, signed in
 //   {ok, linked, user}                 — intent "link" completed
 //   {ok, signup: {email, name}, pollId} — verified but unknown → request access
-export const googleWebFlow = (intent = "login") =>
+export const googleWebFlow = (intent = "login", keep = undefined) =>
   new Promise((resolve, reject) => {
     const w = window.open(
       `/api/auth/google/web-start?intent=${encodeURIComponent(intent)}`,
       "aurora-google",
       "width=480,height=680,menubar=no,toolbar=no",
     );
-    if (!w) return reject(new Error("The browser blocked the popup — allow popups for Aurora and try again."));
+    if (!w) return reject(new Error("The browser blocked Google's window. Allow it and try again."));
     let settled = false;
     let got = false;
     const cleanup = () => {
@@ -45,7 +45,7 @@ export const googleWebFlow = (intent = "login") =>
       if (e.origin !== location.origin || !e.data || !e.data.auroraGoogle) return;
       got = true;
       try {
-        finish(resolve, await api.googleWebFinish(e.data.auroraGoogle.state));
+        finish(resolve, await api.googleWebFinish(e.data.auroraGoogle.state, keep));
       } catch (err) {
         finish(reject, err);
       }

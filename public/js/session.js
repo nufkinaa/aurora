@@ -4,19 +4,37 @@
 // boot path already knows where a tab without a sign-in belongs (the sign-in
 // screen when the server requires one, the profile wall otherwise).
 import { toast } from "./ui.js";
-import { api } from "./api.js";
+import { api, setAuthToken } from "./api.js";
 import { state } from "./state.js";
-import { ls } from "./store.js";
+import { ls, rememberProfile } from "./store.js";
+import { reload } from "./back.js";
 
 let leaving = false;
-export const backToSignIn = (message, glyph = "🔒") => {
+export const backToSignIn = (message) => {
   if (leaving) return;
   leaving = true;
   // (the reload must not ask early as the profile that has just been put
   // out: index.html reads this before any code runs)
   ls.drop("aurora-early");
-  toast(message, glyph);
-  setTimeout(() => location.reload(), 1500);
+  toast(message);
+  setTimeout(() => reload(), 1500);
+};
+
+// Signed in as the profile that has just been opened: the cookie let them in at once, and the
+// unlock token (the phone remote carries it) follows here (main.js, screens/profiles.js). Faces may
+// have stood open for hours: a sign-in that has ended meanwhile, or is another person's by now,
+// is found out here.
+export const bringToken = async () => {
+  const p = state.profile;
+  if (!p || state.token || !p.hasPassword || !state.user || state.user.profileId !== p.id) return;
+  let r = {};
+  try { r = await api.sessionProfileToken(); }
+  catch (e) { if (!e || e.status !== 401 || e.signinRequired || e.signedOut) return; }
+  if (state.token || !state.profile || state.profile.id !== p.id) return;
+  if (r.profileId !== p.id) return backToSignIn("Your sign-in ended. Sign in again.");
+  state.token = r.token;
+  setAuthToken(r.token);
+  rememberProfile(p.id, r.token);
 };
 
 // main.js sets this once the app is up. Before that, boot is the one
@@ -37,7 +55,7 @@ export const onProfileSignedOut = async (profileId) => {
   try {
     await api.profileState(profileId);
   } catch (e) {
-    if (e && e.status === 401) backToSignIn("This profile was signed out from another device");
+    if (e && e.status === 401) backToSignIn("You signed out here from another device.");
   } finally {
     checkingOut = false;
   }
@@ -50,7 +68,7 @@ export const onProfileSignedOut = async (profileId) => {
 // no socket at that moment.
 export const onSignedOut = () => {
   if (!running || leaving) return;
-  backToSignIn(`${state.adminName} signed this profile out — sign in again`);
+  backToSignIn("You were signed out. Sign in again.");
 };
 
 // A request was refused with 401 { signinRequired } (api.js raises
@@ -70,9 +88,9 @@ export const onSigninRequired = async () => {
     if (!me.user) {
       state.authMode = "closed";
       state.user = null;
-      backToSignIn("Aurora needs you to sign in again");
+      backToSignIn("Your sign-in ended. Sign in again.");
     } else if (state.profile && me.user.profileId !== state.profile.id) {
-      backToSignIn("Aurora needs you to sign in again");
+      backToSignIn("Your sign-in ended. Sign in again.");
     }
   } catch {
     // no answer: nothing is known, nothing is done

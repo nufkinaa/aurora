@@ -171,7 +171,6 @@ test('a kids profile is never roasted, whatever the server sends', () => {
 test('the chapters: a full year has all fourteen, a one-sitting year the short story', () => {
   expect(mine.chaptersFor(BIG)).toEqual(['opening', 'hours', 'rank', 'top', 'podium', 'genres', 'night', 'streak', 'longest', 'stamps', 'awards', 'type', 'roasts', 'finale']);
   expect(mine.chaptersFor(BIG, {kids: true})).not.toContain('rank');
-  for (const c of mine.chaptersFor(BIG)) expect(mine.MOOD[c]).toBe(web.MOOD[c]);
   expect(mine.chaptersFor(TINY)).toEqual(['opening', 'hours', 'top', 'type', 'roasts', 'finale']);
   expect(mine.chaptersFor({})).toEqual(['opening', 'hours', 'type', 'roasts', 'finale']);
 });

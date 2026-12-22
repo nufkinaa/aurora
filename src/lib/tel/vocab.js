@@ -102,7 +102,7 @@ const SEGMENTS = new Set((
   "child-mode forgot off " + // children mode, per account: /api/profiles/:id/child-mode[/off|/forgot], /api/admin/profiles/:id/child-mode (docs/children-mode.md)
   "scrub " + // the progress bar's preview pictures: /api/scrub/:id, /img/scrub/:id/:n.jpg (media/scrubsprites.js)
   "bye tuning tv keyframes " + // (/api/tv/keyframes/:id, lib/tvkeys.js)
-  "presence watched " + // /api/presence/bye, /api/profiles/:id/watched, the player's goodbye beacon (/stream/transcode/:id/jit/bye), /api/tv/tuning
+  "presence watched watch-history " + // /api/presence/bye, /api/profiles/:id/watched, the player's goodbye beacon (/stream/transcode/:id/jit/bye), /api/tv/tuning
   "air airplay " + // AirPlay links (/air/:token/stream/…, /api/airplay/link, /stream/airplay/:id/…)
   "watch-history " + // what you have watched, and forgetting it (/api/profiles/:id/watch-history)
   "told " + // a report marked fixed, told to who sent it (/api/profiles/:id/reports/told)

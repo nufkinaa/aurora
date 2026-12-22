@@ -1,175 +1,23 @@
-// Profile picker (shown before the app) and the create/edit sheet with its optional password.
-// The gate only picks and unlocks; editing is done at creation or in Settings.
-import { el, icons, toast, confirmSheet, openDialog } from "../ui.js";
-import { api, setAuthToken } from "../api.js";
+// Who is watching: the faces, and the password of the one you press, in its place. The person who
+// used this device last stands first and larger. The page is js/door.js.
+import { el, icons, reducedMotion } from "../ui.js";
+import { api, setAuthToken, trustEarly } from "../api.js";
 import { state, setProfile, loadProfiles, recentProfileIds } from "../state.js";
-import { pushScope, popScope } from "../focus.js";
-import * as narrator from "../narrator.js";
-import { showClaimModal } from "../claim.js";
+import { doorPage, faceOf, ask, question, quiet, keepSwitch, whyNot, cap } from "../door.js";
+import { rememberProfile, savedToken, keepHere, setKeep } from "../store.js";
+import { showClaim } from "../claim.js";
 import { showLoginScreen } from "./login.js";
 import { showResetWall } from "../resetwall.js";
+import { bringToken } from "../session.js";
 import { profilePicked } from "../telemetry.js"; // [analytics]
-import { rememberProfile, forgetProfile, savedToken } from "../store.js";
 
-const AVATARS = [
-  "🍿", "🎬", "🦊", "🐼", "🚀", "🌵", "🦖", "👾", "🐳", "🌙", "⚡", "🔥",
-  // the expanded set (prompt 8): more personalities to pick from
-  "🐱", "🐶", "🦉", "🐸", "🦄", "🐧", "🍕", "🍩", "☕", "🌈", "🎧", "🎮",
-  "🏀", "⚽", "🌊", "🍁", "🎃", "❄️", "💜", "🛸", "🧠", "🕶️", "👑", "🧸",
-];
-const COLORS = ["#e05f2c", "#8b7bff", "#2c9fe0", "#38b26c", "#d94f8a", "#e0b52c", "#7a5cd6", "#4ec3c9"];
+// From this many faces on, a field to find one
+const SEARCH_FROM = 13;
 
-// Shortest password accepted when creating a profile (mirrored server-side in
-// routes/profiles.js — keep the two in step).
-const MIN_PW = 4;
-// Above this many profiles the gate switches from "a row of tiles" to a
-// searchable, recents-first grid with compact tiles.
-const SEARCH_FROM = 7;
-const COMPACT_FROM = 13;
-
-// The site's one dialog layout (ui.js openDialog): `build(close)` returns
-// its { title, sub, body, actions, size, focus } — Back, Esc, the X and a
-// press outside close it, with the focus scope and focus return.
-const modal = (build, onClose = null) => {
-  let d = null;
-  const close = () => d && d.close();
-  const spec = build(close);
-  d = openDialog({ ...spec, onClose: () => { if (onClose) onClose(); } });
-  return { close, box: d.card };
-};
-
-// Ask for a profile's password; calls onSuccess(token) when it unlocks.
-const passwordPrompt = (profile, onSuccess) => {
-  // (the label is tied to the field and the error is read with it: auth-round)
-  const input = el("input", {
-    type: "password", class: "focusable", placeholder: "Password", autocomplete: "off",
-    id: "wall-pw", enterkeyhint: "go",
-  });
-  const err = el("div", { class: "pw-error hidden", id: "wall-pw-err", role: "alert" }, "Not quite. Try again.");
-
-  modal((close) => {
-    const submit = async () => {
-      err.classList.add("hidden");
-      input.removeAttribute("aria-invalid");
-      input.removeAttribute("aria-describedby");
-      try {
-        const typed = input.value;
-        let res = await api.unlockProfile(profile.id, typed);
-        close();
-        narrator.call("onGoodPassword");
-        // The admin asked this profile for a new password: the old one proved who this is and
-        // opens nothing else. resetwall.js first; the profile is entered with the unlock that
-        // saving returns. Remembered, so a reload lands on the same screen.
-        if (res.mustReset) {
-          rememberProfile(profile.id, res.token);
-          const fresh = await showResetWall({ profile, currentPassword: typed, token: res.token || null, passwordSetup: !!res.passwordSetup });
-          res = { ...res, mustReset: false, token: fresh.token, ...(fresh.user ? { user: fresh.user } : {}) };
-        }
-        onSuccess(res.token, res);
-      } catch (e) {
-        // Say what happened: the server stopped taking guesses, the admin locked the profile,
-        // or there is no server. None of those is a wrong password.
-        const status = e && e.status;
-        const wrong = status === 401;
-        err.textContent =
-          wrong ? "Not quite. Try again."
-          : status === 429 ? `${String(e.message || "Too many attempts").replace(/^./, (c) => c.toUpperCase())}.`
-          : status === 403 ? `This profile has been locked. Take it up with ${state.adminName}.`
-          : "Couldn't reach Aurora. Try again in a moment.";
-        err.classList.remove("hidden");
-        input.setAttribute("aria-invalid", "true");
-        // (only while it shows: a hidden line named here would still be read)
-        input.setAttribute("aria-describedby", "wall-pw-err");
-        if (wrong) {
-          input.value = "";
-          narrator.call("onWrongPassword");
-        }
-        input.focus();
-      }
-    };
-    input.addEventListener("keydown", (e) => { if (e.key === "Enter") submit(); });
-    // (auth-round) the same "Forgot password?" as the sign-in screen, for this profile
-    const forgot = el("button", {
-      type: "button", class: "link-btn focusable pw-forgot", "data-ui": "profile.forgot",
-      onclick: async () => {
-        close();
-        const res = await showLoginScreen({ view: "forgot", profile });
-        if (res && (res.profileToken || res.token)) onSuccess(res.profileToken || res.token, res);
-      },
-    }, "Forgot password?");
-    return {
-      title: profile.name, icon: profile.avatar, size: "s", cls: "unlock-dialog",
-      body: [el("div", { class: "field" }, el("label", { for: "wall-pw" }, "Enter password"), input, err, forgot)],
-      actions: [
-        el("button", { type: "button", class: "btn focusable", onclick: close }, "Cancel"),
-        el("button", { type: "button", "data-ui": "profile.unlock", class: "btn btn-primary focusable", onclick: submit }, "Unlock"),
-      ],
-      focus: input,
-    };
-  });
-};
-
-// ---------- kids profiles: the household PIN ----------
-export const kidsLabel = (kids) =>
-  !kids ? "" : kids.maxAge === 0 ? "all-ages titles only" : `titles up to ${kids.maxAge}+`;
-
-// Asks for the household PIN (`choose`: a new one, typed twice). `action(pin)` does the work
-// and throws the server's message when it is wrong; the sheet stays for another try. true once
-// it went through, false when closed.
-export const pinPrompt = ({ title, note, choose = false, ok = "Continue", action }) =>
-  new Promise((resolve) => {
-    let done = false;
-    const pinInput = (placeholder) => el("input", {
-      type: "password", class: "focusable kids-pin-input", placeholder,
-      inputmode: "numeric", pattern: "[0-9]*", maxlength: "6", autocomplete: "off",
-    });
-    const input = pinInput(choose ? "New PIN (4–6 digits)" : "Passcode");
-    const again = choose ? pinInput("Once more") : null;
-    const err = el("div", { class: "pw-error hidden" }, "");
-    const fail = (msg) => { err.textContent = msg; err.classList.remove("hidden"); };
-    let busy = false;
-    modal((close) => {
-      const submit = async () => {
-        if (busy) return;
-        err.classList.add("hidden");
-        const pin = input.value.trim();
-        if (!/^\d{4,6}$/.test(pin)) return fail(choose ? "The PIN is 4 to 6 digits." : "The passcode is 4 to 6 digits.");
-        if (again && again.value.trim() !== pin) return fail("Those two don't match.");
-        busy = true;
-        try {
-          await action(pin);
-          done = true;
-          close();
-        } catch (e) {
-          fail((e && e.message) || "That didn't work. Try again.");
-          input.value = "";
-          if (again) again.value = "";
-          input.focus();
-        } finally {
-          busy = false;
-        }
-      };
-      input.addEventListener("keydown", (e) => { if (e.key === "Enter") (again ? again.focus() : submit()); });
-      if (again) again.addEventListener("keydown", (e) => { if (e.key === "Enter") submit(); });
-      return {
-        title, sub: note || null, size: "s", cls: "pin-dialog",
-        body: [el("div", { class: "field" }, el("label", {}, choose ? "Household PIN" : "Enter the passcode"), input, again, err)],
-        actions: [
-          el("button", { type: "button", class: "btn focusable", onclick: close }, "Cancel"),
-          el("button", { type: "button", class: "btn btn-primary focusable", onclick: submit }, ok),
-        ],
-        focus: input,
-      };
-    }, () => resolve(done));
-  });
-
-// This browser is locked to a kids profile and another profile was picked: the household PIN
-// first, when the pick is a way OUT. Free are the kids profile it is locked to and another KIDS
-// profile at least as strict (same rule: POST /api/kids/enter, the TV app). true when it may go
-// on. The server is what counts, so an older one or a blip enforces nothing here. `got.pin`
-// keeps the accepted PIN, so opening the profile does not ask again. The profile's own password
-// is a separate question (openProfile).
-const leaveKidsFirst = async (target, got = {}) => {
+// Children mode holds this browser and somebody else was pressed: its passcode first, unless the
+// way leads to a profile at least as strict (the rule of POST /api/kids/enter). true: go on.
+// The server is what counts, so no answer holds nobody here. `got.pin` keeps the accepted code.
+const leaveKidsFirst = async (target, got) => {
   let st = null;
   try { st = await api.kidsStatus(); } catch { return true; }
   const lock = st && st.lock;
@@ -177,570 +25,260 @@ const leaveKidsFirst = async (target, got = {}) => {
   const limit = target.kids && typeof target.kids.maxAge === "number" ? target.kids.maxAge : null;
   if (limit !== null && typeof lock.maxAge === "number" && limit <= lock.maxAge) return true;
   const from = state.profiles.find((x) => x.id === lock.profile);
-  const lift = async (pin) => {
-    await api.kidsExit(pin);
-    if (pin) got.pin = pin;
-    // the kids profile's unlock token must not ride the next profile's requests
-    setAuthToken(null);
-  };
-  // (children mode: the passcode of the account this browser is locked to;
-  // an account with no passcode is left only by the admin — the server says so)
-  return pinPrompt({
-    title: "Children mode",
-    note: `Enter the passcode to leave Children mode${from ? ` on “${from.name}”` : ""}.`,
-    ok: "Unlock",
-    action: lift,
+  return askCode({
+    title: "Leave Children mode",
+    sub: `Its passcode, please${from ? ` (${from.name})` : ""}.`,
+    act: async (pin) => {
+      await api.kidsExit(pin);
+      got.pin = pin;
+      setAuthToken(null); // (the child's unlock must not ride the next person's requests)
+    },
   });
 };
 
-// A profile with NO password: whether that is still true, and whether it may be entered at all,
-// is ASKED of the server, whose answer also gives this device its token.
-// 
-// FAILS CLOSED: no answer is not a yes (openProfile shows why, and offers another try). Where
-// the house has a PIN the server answers `pinRequired` and this asks for it. -> the unlock
-// answer, or null when the PIN sheet was closed.
-const unlockOpenProfile = async (p, pin = "") => {
-  try { return await api.unlockProfile(p.id, "", pin); }
+// Four to six digits, on a page of its own. true once `act` took them, false on Back.
+const askCode = ({ title, sub, act }) => new Promise((resolve) => {
+  let ok = false;
+  const f = ask({ key: "pin", type: "password", inputmode: "numeric", pattern: "[0-9]*", maxlength: "6", placeholder: "Passcode" });
+  const page = doorPage({
+    cls: "narrow", label: title, back: () => page.close(), onGone: () => resolve(ok), focus: f.input,
+    body: [question({ title, sub, field: f, onGo: async () => {
+      const pin = f.value().trim();
+      if (!/^\d{4,6}$/.test(pin)) return f.say("The passcode is 4 to 6 digits.");
+      f.busy(true);
+      try { await act(pin); ok = true; page.close(); }
+      catch (e) { f.again(whyNot(e)); }
+      finally { f.busy(false); }
+    } })],
+  });
+});
+
+// A profile with no password: the server is asked all the same, and only its yes opens it. Where
+// the house has a code it answers `pinRequired`. -> its answer, or null on Back.
+const unlockOpen = async (p, pin = "") => {
+  try { return await api.unlockProfile(p.id, "", pin, null); }
   catch (e) { if (!(e && e.pinRequired)) throw e; }
   let meta = null;
-  const ok = await pinPrompt({
-    title: "Grown-ups only",
-    note: `“${p.name}” has no password, so the household PIN opens it.`,
-    ok: "Open",
-    action: async (typed) => { meta = await api.unlockProfile(p.id, "", typed); },
+  await askCode({
+    title: "Grown-ups only", sub: `${p.name} has no password, so the household passcode opens it.`,
+    act: async (typed) => { meta = await api.unlockProfile(p.id, "", typed, null); },
   });
-  return ok && meta ? meta : null;
+  return meta;
 };
 
-// Shown once a new-profile request is filed. Creating a profile isn't instant
-// any more (an admin approves it), so the viewer needs to be told that clearly —
-// and lightly, so it doesn't read like a rejection.
-const requestSentModal = (name, onDone) => {
-  modal((close) => ({
-    title: "Request sent!", icon: "🍿", size: "s", cls: "request-sent-dialog",
-    body: [el("div", { class: "request-sent-body" },
-      el("p", {},
-        `Congratulations. “${name}” is now on the pile of things ${state.adminName} has to deal with. It'll get looked at eventually — `,
-        el("strong", {}, "if you want it faster, go ask in person."),
-      ),
-      el("p", { class: "field-hint" },
-        "If it gets approved — and that part is genuinely out of our hands — your profile turns up right here. Password included, since you worked so hard on it."
-      ),
-    )],
-    // (a remote has nothing else to land on: the primary takes the focus)
-    actions: [
-      el("button", {
-        type: "button", class: "btn btn-primary focusable",
-        onclick: () => { close(); onDone(); },
-      }, "Got it"),
-    ],
-  }));
-};
-
-// Create (existing=null) or edit an existing profile, including its password.
-export const profileModal = (existing, onDone) => {
-  let avatar = existing?.avatar || AVATARS[Math.floor(Math.random() * AVATARS.length)];
-  let color = existing?.color || COLORS[Math.floor(Math.random() * COLORS.length)];
-
-  const nameInput = el("input", { type: "text", class: "focusable", value: existing?.name || "", placeholder: "Name", maxlength: "24", dir: "auto" });
-  // A kids profile's sheet has no password, email or delete (the server
-  // refuses those from inside a kids profile; the admin's People tab has them).
-  const wasKids = existing && existing.kids ? existing.kids : null;
-
-  // Email — EDIT mode only (creation goes through the request-access flow).
-  // Prefilled only for the signed-in profile: emails never ride the public
-  // wall data, so another profile's email simply starts blank here.
-  const ownEmail = existing && state.user && state.user.profileId === existing.id ? state.user.email || "" : "";
-  const emailInput = existing && !wasKids
-    ? el("input", {
-        type: "email", class: "focusable", value: ownEmail,
-        placeholder: "Email (optional)", maxlength: "80", autocomplete: "email",
-        "data-initial": ownEmail,
-      })
-    : null;
-
-  // Approval fields — only when REQUESTING a new profile. Editing an existing
-  // one is unchanged: these never appear and are never sent.
-  const realNameInput = el("input", {
-    type: "text", class: "focusable", placeholder: "e.g. Dana Cohen", maxlength: "60", autocomplete: "name", dir: "auto",
-  });
-  const noteInput = el("input", {
-    type: "text", class: "focusable", placeholder: "Optional — a bribe, an explanation, or a fun fact", maxlength: "200", dir: "auto",
-  });
-
-  const avatarPick = el("div", { class: "avatar-pick" },
-    AVATARS.map((a) => el("button", {
-      class: `focusable ${a === avatar ? "on" : ""}`,
-      onclick: (e) => { avatar = a; avatarPick.querySelectorAll("button").forEach((b) => b.classList.remove("on")); e.currentTarget.classList.add("on"); },
-    }, a)));
-  const colorPick = el("div", { class: "color-pick" },
-    COLORS.map((c) => el("button", {
-      class: `focusable ${c === color ? "on" : ""}`, style: { background: c }, "aria-label": c,
-      onclick: (e) => { color = c; colorPick.querySelectorAll("button").forEach((b) => b.classList.remove("on")); e.currentTarget.classList.add("on"); },
-    })));
-
-  // Password fields. New profile: password + confirm, both REQUIRED (a profile
-  // is private by default; see MIN_PW). Existing: current (only if it already
-  // has a password) + new (blank = leave/keep, or set).
-  const isNew = !existing;
-  const hasPw = !!existing?.hasPassword;
-  const curPw = el("input", { type: "password", class: "focusable", placeholder: "Current password", autocomplete: "off" });
-  const newPw = el("input", {
-    type: "password", class: "focusable", autocomplete: "new-password",
-    placeholder: hasPw ? "New password (optional)" : isNew ? `Password (at least ${MIN_PW} characters)` : "Password (optional)",
-  });
-  // Confirm only on creation: a mistyped password can't be removed without
-  // knowing it, so a typo here would need an admin to delete the profile.
-  const confirmPw = el("input", { type: "password", class: "focusable", placeholder: "Repeat password", autocomplete: "new-password" });
-  const pwErr = el("div", { class: "pw-error hidden" });
-  // (auth-round) "Forgot your current password?": a session the server trusts
-  // (this browser, signed in by the person within 30 days — never a TV) may set
-  // a new one without it; every other device is signed out then.
-  let forgotMode = false;
-  const forgotNote = el("p", { class: "field-hint", hidden: true },
-    "You're signed in on this device, so you can set a new password without the old one. Your other devices will be signed out.");
-  const forgotLink = el("button", {
-    type: "button", class: "pw-forgot focusable", hidden: true, "data-ui": "profile.forgotcurrent",
-    onclick: () => {
-      forgotMode = true;
-      curPw.hidden = true;
-      forgotLink.hidden = true;
-      forgotNote.hidden = false;
-      newPw.focus();
-    },
-  }, "Forgot your current password?");
-  if (hasPw && existing && state.user && state.user.profileId === existing.id) {
-    api.passwordOptions().then((o) => { if (o && !o.needsCurrent) forgotLink.hidden = false; }).catch(() => {});
-  }
-
-  const pwSection = wasKids ? null : el("div", {},
-    el("label", {}, isNew || hasPw ? "Password" : "Password (optional)"),
-    hasPw ? curPw : "",
-    hasPw ? forgotLink : "",
-    hasPw ? forgotNote : "",
-    newPw,
-    isNew ? confirmPw : "",
-    isNew ? el("div", { class: "field-hint" }, "Every profile gets a password — so nobody else can blame you for your watch history.") : "",
-    hasPw ? el("button", {
-      class: "btn small focusable", style: { marginTop: "8px", color: "#ff7a7a" },
-      onclick: async () => {
-        pwErr.classList.add("hidden");
-        try {
-          await api.setPassword(existing.id, "", curPw.value);
-          toast("Password removed — living dangerously", "🔓");
-          onDoneClose();
-        } catch { showPwErr("That's not the current password."); }
-      },
-    }, "Remove password") : ""
-  );
-
-  const showPwErr = (m) => { pwErr.textContent = m; pwErr.classList.remove("hidden"); };
-  let onDoneClose = () => {};
-
-  // Inside children mode this sheet only says so in one line; the switch is js/childmode.js.
-  const kidsSection = wasKids
-    ? el("div", { class: "field kids-field" },
-        el("div", { class: "kids-row" },
-          el("span", {}, el("span", { class: "kids-badge" }, "Kids"), ` Children mode · ${kidsLabel(wasKids)}`)))
-    : null;
-
-  modal((close) => {
-    onDoneClose = () => { close(); onDone(); };
-    const save = async () => {
-      const name = nameInput.value.trim();
-      if (!name) return nameInput.focus();
-      pwErr.classList.add("hidden");
-      try {
-        if (existing) {
-          await api.updateProfile(existing.id, { name, avatar, color });
-          // Email (a sign-in identifier) lives here with the rest of the
-          // profile's identity. Only sent when it actually changed.
-          if (emailInput && emailInput.value.trim() !== (emailInput.dataset.initial || "")) {
-            try {
-              const r = await api.setProfileEmail(existing.id, emailInput.value.trim());
-              if (state.user && state.user.profileId === existing.id) state.user = r.user;
-            } catch (e) {
-              return showPwErr(e.message || "Couldn't save that email.");
-            }
-          }
-          if (newPw.value && !wasKids && forgotMode) {
-            // no current password: the signed-in device's own change (all other devices signed out)
-            const r = await api.changePassword(newPw.value, undefined, true);
-            if (state.profile?.id === existing.id && r && r.token) await setProfile(state.profile, r.token);
-            toast(`New password saved${r && r.signedOutOthers ? ". Your other devices were signed out" : ""}`, "🔒");
-          } else if (newPw.value && !wasKids) {
-            await api.setPassword(existing.id, newPw.value, hasPw ? curPw.value : "");
-            // Changing the password invalidates old tokens — re-unlock and
-            // persist the fresh one (via setProfile) so this session, AND the
-            // next reload, stay signed in.
-            if (state.profile?.id === existing.id) {
-              try {
-                const { token } = await api.unlockProfile(existing.id, newPw.value);
-                await setProfile(state.profile, token);
-              } catch {
-                toast("Password changed — please switch back into this profile", "⚠️");
-              }
-            }
-            toast("New password locked in", "🔒");
-          }
-        } else {
-          // Mandatory password on creation, validated before the round-trip so
-          // we never create a profile that then fails to get its password.
-          if (newPw.value.length < MIN_PW) {
-            return showPwErr(`${MIN_PW} characters. Four. We lowered the bar to the floor and you still tripped.`);
-          }
-          if (newPw.value !== confirmPw.value) {
-            return showPwErr("Those two don't match. Happens to the best of us.");
-          }
-          const realName = realNameInput.value.trim();
-          if (realName.length < 2) {
-            return showPwErr(`Add your real name — ${state.adminName} can't approve a mystery.`);
-          }
-          // Files a REQUEST — the server hashes the password now, so the profile
-          // is protected the moment it's approved and never exists unprotected.
-          await api.createProfile({
-            name, avatar, color, password: newPw.value, realName, note: noteInput.value.trim(),
-          });
-          // Don't drop them back into a picker that won't show the profile yet.
-          close();
-          requestSentModal(name, onDone);
-          return;
-        }
-        onDoneClose();
-      } catch (e) {
-        // The server's own message when it sent one (a duplicate name, a full queue, an expired
-        // token): each needs a different answer.
-        showPwErr(
-          (e && e.message) ||
-            (existing ? "Couldn't save that profile." : "Couldn't send that request — is the server awake?")
-        );
-      }
-    };
-    return {
-      title: existing ? "Edit profile" : "New profile",
-      sub: isNew ? `Every new profile needs ${state.adminName}'s approval. Yes, even yours. Especially yours.` : null,
-      size: "m", cls: "profile-dialog", focus: nameInput,
-      body: [
-      el("div", { class: "field" }, el("label", {}, "Name"), nameInput),
-      emailInput && el("div", { class: "field" },
-        el("label", {}, "Email"),
-        emailInput,
-        el("div", { class: "field-hint" }, "Optional — sign in with it instead of your username. Blank removes it.")),
-      isNew && el("div", { class: "field" },
-        el("label", {}, "Your real name"),
-        realNameInput,
-        el("div", { class: "field-hint" }, "Your actual name. Not your gamertag. Whoever runs this server has to know who they're letting in.")
-      ),
-      isNew && el("div", { class: "field" }, el("label", {}, "Note"), noteInput),
-      el("div", { class: "field" }, el("label", {}, "Avatar"), avatarPick),
-      el("div", { class: "field" }, el("label", {}, "Color"), colorPick),
-      kidsSection,
-      el("div", { class: "field" }, pwSection, pwErr),
-      ],
-      // Delete (when there is one) on the far left, away from Save
-      actions: [
-        existing && !wasKids && state.profiles.length > 1 &&
-          el("button", {
-            type: "button", class: "btn danger focusable profile-delete",
-            onclick: async () => {
-              // One tap used to delete a profile — watch history, list,
-              // ratings, gone, no question asked.
-              const sure = await confirmSheet({
-                title: `Delete “${existing.name}”?`,
-                text: "Its watch history, My List and ratings go with it. There is no undo.",
-                ok: "Delete profile",
-                cancel: "Keep it",
-                icon: "🗑",
-                danger: true,
-              });
-              if (!sure) return;
-              try {
-                await api.deleteProfile(existing.id);
-                // Deleting the profile you're currently using would leave the
-                // app with no active profile — reset to the picker cleanly.
-                if (state.profile?.id === existing.id) {
-                  forgetProfile(existing.id);
-                  location.reload();
-                  return;
-                }
-                onDoneClose();
-              } catch { showPwErr("Couldn't delete that one — locked, maybe?"); }
-            },
-          }, "Delete profile"),
-        el("button", { type: "button", class: "btn focusable", onclick: close }, "Cancel"),
-        el("button", { type: "button", "data-ui": "profile.save", class: "btn btn-primary focusable", onclick: save }, existing ? "Save" : "Create"),
-      ],
-    };
-  });
-};
-
-// Full-screen gate; resolves when a profile is chosen and unlocked. For households of 50+: this
-// DEVICE's profiles on top, the rest alphabetical, and a name search; fewer than SEARCH_FROM
-// profiles is a plain row. opts.dismissable: opened over a RUNNING app, so Back, Escape and the
-// cross return to it.
-export const showProfileGate = (onChosen, opts = {}) => {
-  const host = el("div", { class: "profiles-gate" });
-  const wrap = el("div", { class: "ui-overlay", style: { position: "fixed", inset: 0, background: "var(--bg)", zIndex: 250, overflowY: "auto" } }, host);
-
-  if (opts.dismissable) {
-    const onBack = (e) => { e.preventDefault(); cleanup(); };
-    document.addEventListener("ui-back", onBack);
-    wrap.append(el("button", { "data-ui": "profile.gate.close",
-      class: "gate-close focusable", "aria-label": "Close",
-      onclick: () => cleanup(),
-      html: icons.close,
-    }));
-    wrap._onBack = onBack; // removed in cleanup
-  }
+// `onChosen(profile)` once somebody is in: it opens the door (openDoor). `dismissable`: over the
+// running app, so Back returns to it. `pick`: whose password to ask for straight away.
+export const showProfileGate = (onChosen, { dismissable = false, pick = null } = {}) => {
+  let chosen = null; // whose password is being asked
+  let busy = false;
+  let early = ""; // typed on the last person's face, before the field was there
+  let last = null; // the person in the first place
+  let kept = state.user; // who is kept signed in on this browser
+  let lock; // Children mode's hold on this browser, once the server has said
+  const leave = dismissable ? () => page.close() : null;
+  const page = doorPage({ cls: "faces", label: "Who is watching?", back: leave });
+  const note = el("p", { class: "door-note", role: "alert" });
+  const say = (text, again = null) => note.replaceChildren(text, ...(again ? [" ", el("button", { type: "button", class: "link-btn focusable", onclick: again }, "Try again")] : []));
 
   const enter = async (p, token, meta) => {
-    // Unlocking a claimed profile signs the device in as a side effect (the
-    // server just verified the same password) — keep the client in step.
-    if (meta && meta.user) state.user = meta.user;
-    profilePicked(); // [analytics] profile accepted → Home usable, as a timing
+    state.user = (meta && meta.user) || null; // (an unlock may keep this device signed in)
+    profilePicked(); // [analytics] a face accepted -> Home usable
     await setProfile(p, token);
-    cleanup();
+    bringToken();
     onChosen(p);
-    // Everything below is decoration. It runs last and cannot throw into the
-    // entry path — being greeted rudely is never worth failing a sign-in.
   };
-
-  // Transition mode: "confirm your username / email / Google" is asked HERE, once. Straight
-  // through when the unlock already signed the device in or there is nothing to claim.
-  const maybeClaimThenEnter = async (p, token, meta) => {
-    if (state.authMode === "transition" && !(meta && meta.user) && !state.user) {
-      setAuthToken(token || null); // the claim check needs the profile's proof
+  // Where sign-ins are being set up: a name to sign in with, once. Back: nothing is kept.
+  const enterNamed = async (p, token, meta) => {
+    if (state.authMode === "transition" && !(meta && meta.user && meta.user.claimed)) {
+      setAuthToken(token || null);
       let claimable = null;
       try { claimable = (await api.claimable(p.id)).claimable; } catch {}
       if (claimable) {
-        showClaimModal(claimable, () => enter(p, token, meta), {
-          required: true,
-          profileId: p.id,
-          onCancel: () => setAuthToken(null), // back to the wall, nothing kept
+        return showClaim(claimable, {
+          profileId: p.id, name: p.name,
+          onDone: (u) => enter(p, token, { ...meta, user: u }),
+          onCancel: () => { if (meta && meta.user) api.logout().catch(() => {}); state.user = null; setAuthToken(null); faces(); },
         });
-        return;
       }
     }
-    enter(p, token, meta);
+    return enter(p, token, meta);
   };
 
-  // Why a profile did not open, said at the wall itself, with "Try again"
-  // where trying again can help. Gone on the next pick.
-  const notice = el("div", { class: "profiles-notice hidden", role: "alert" });
-  const clearNotice = () => { notice.classList.add("hidden"); notice.innerHTML = ""; };
-  const showNotice = (text, retry = null) => {
-    notice.innerHTML = "";
-    notice.append(el("span", {}, text));
-    if (retry) {
-      const again = el("button", { class: "btn small focusable", type: "button", onclick: retry }, "Try again");
-      notice.append(again);
-      setTimeout(() => again.focus({ preventScroll: true }), 30);
-    }
-    notice.classList.remove("hidden");
+  // ---------- the password, in the face's place ----------
+  const askPassword = (p) => {
+    chosen = p;
+    const f = ask({ key: "password", label: `Password for ${p.name}`, type: "password", autocomplete: "current-password", placeholder: "Password", go: "Open", value: early, ui: "profile.unlock" });
+    early = "";
+    let keep = keepHere(p.id);
+    let sending = false;
+    const go = async () => {
+      const typed = f.value();
+      if (sending) return;
+      if (!typed) return f.say("Type your password.");
+      sending = true;
+      f.busy(true);
+      try {
+        let res = await api.unlockProfile(p.id, typed, "", p.kids ? null : keep);
+        if (!p.kids) setKeep(p.id, keep);
+        // The admin asked for a new password: the old one proved who this is and opens nothing
+        // else. Remembered, so a reload lands on the same question.
+        if (res.mustReset) {
+          rememberProfile(p.id, res.token);
+          const fresh = await showResetWall({ profile: p, currentPassword: typed, token: res.token || null, passwordSetup: !!res.passwordSetup });
+          res = { ...res, mustReset: false, token: fresh.token, ...(fresh.user ? { user: fresh.user } : {}) };
+        }
+        await enterNamed(p, res.token, res);
+      } catch (e) {
+        const wrong = e && e.status === 401;
+        if (wrong) return f.again("That's not it. Try again.");
+        f.say(e && e.status === 403 ? `${p.name} is locked. Ask ${state.adminName}.` : whyNot(e));
+      } finally { sending = false; f.busy(false); }
+    };
+    const others = state.profiles.length > 1;
+    page.set({
+      back: !others || (leave && p === pick) ? leave : faces, label: p.name, // (picked in the menu: Back is the page it was opened over)
+      body: [question({
+        title: el("span", { dir: "auto" }, p.name), face: el("div", { class: "door-face big" }, faceOf(p)), field: f, onGo: go, hiddenName: p.name,
+        under: [
+          p.kids ? null : keepSwitch(keep, (on) => { keep = on; }),
+          el("div", { class: "door-links" },
+            quiet("Forgot your password?", async () => {
+              const res = await showLoginScreen({ view: "forgot", profile: p, stay: true });
+              if (res && (res.profileToken || res.token)) enterNamed(p, res.profileToken || res.token, res);
+            }, { ui: "profile.forgot" }),
+            others ? quiet("Someone else", () => faces()) : null),
+        ],
+      })],
+      foot: others ? [] : [add()], focus: f.input,
+    });
+    return f;
   };
-  // The unlock of a password-less profile was not answered with a yes.
-  const refuseOpen = async (p, e) => {
+
+  const add = () => quiet("New here? Ask for a profile", async () => {
+    const r = await showLoginScreen({ view: "signup", stay: true });
+    if (r && r.user && r.profile) return enter(r.profile, r.profileToken || null, { user: r.user }); // (Google knew them)
+    faces();
+  }, { ui: "profile.add" });
+
+  // ---------- pressing a face ----------
+  const refused = async (p, e) => {
     const status = e && e.status;
     const said = String((e && e.message) || "");
-    if (status === 401 && /wrong password/i.test(said)) {
-      // it has a password now (set since this wall was drawn): ask for it
-      await render();
+    if (status === 401 && /wrong password/i.test(said)) { // it has one now
+      await faces();
       const now = state.profiles.find((x) => x.id === p.id);
-      if (now && now.hasPassword) return openProfile(now);
-      return showNotice(`Couldn't open “${p.name}”.`, () => openProfile(now || p));
+      return now && now.hasPassword ? open(now) : say(`Couldn't open ${p.name}.`, () => open(now || p));
     }
-    if (status === 404) {
-      await render();
-      return showNotice(`“${p.name}” isn't there any more.`);
-    }
-    if (status === 403 && /locked by admin/i.test(said)) {
-      await render(); // the tile shows the lock from here on
-      return showNotice(`“${p.name}” has been locked. Take it up with ${state.adminName}.`);
-    }
-    // the server's own words where it gave a reason a person can act on
-    if (status === 403 || status === 429) {
-      return showNotice(said ? said.replace(/^./, (c) => c.toUpperCase()) + (/[.!?]$/.test(said) ? "" : ".") : `Couldn't open “${p.name}”.`,
-        status === 429 ? () => openProfile(p) : null);
-    }
-    // a refusal the app already acts on (sign in again, pick a new password)
-    if (e && (e.signinRequired || e.passwordResetRequired || e.signedOut)) return;
-    // no answer at all, or the server fell over
-    showNotice("Can't reach the server — try again.", () => openProfile(p));
+    if (status === 404) { await faces(); return say(`${p.name} isn't here any more.`); }
+    if (status === 403 && /locked by admin/i.test(said)) { await faces(); return say(`${p.name} is locked. Ask ${state.adminName}.`); }
+    if (e && (e.signinRequired || e.passwordResetRequired || e.signedOut)) return; // (the app acts on these)
+    if (status === 403) return say(`${cap(said || `Couldn't open ${p.name}`).replace(/[.!?]?$/, ".")}`);
+    say(whyNot(e), () => open(p));
   };
-
-  const openProfile = async (p) => {
-    clearNotice();
-    // Admin-locked: no way in, not even with the password.
-    if (p.locked) return toast(`That profile's been locked. Take it up with ${state.adminName}.`, "🚫");
-    // Leaving a kids profile for a less restricted one: the household PIN
-    // first (leaveKidsFirst has the rule).
-    const got = {};
-    if (!(await leaveKidsFirst(p, got))) return;
-    // Signed in as this profile? The session was minted by the same password
-    // — convert it to an unlock token instead of prompting again.
-    if (p.hasPassword && state.user && state.user.profileId === p.id) {
-      try {
-        const r = await api.sessionProfileToken();
-        if (r.token && r.profileId === p.id) return enter(p, r.token, {});
-      } catch {}
-    }
-    // This browser session may still hold a valid unlock token (boot uses it;
-    // the gate should too) — re-entering your own profile from "Switch
-    // profile" must not demand the password again.
-    if (p.hasPassword) {
+  const place = (p, from) => {
+    const was = from && from.isConnected && from.querySelector(".avatar").getBoundingClientRect();
+    askPassword(p);
+    if (was) glide(page.node.querySelector(".door-face .avatar"), was);
+  };
+  const open = async (p, from = null) => {
+    if (busy) return;
+    say("");
+    if (p.locked) return say(`${p.name} is locked. Ask ${state.adminName}.`);
+    // (at once, inside the press: a phone opens its keyboard only then)
+    if (p.hasPassword && lock === null && !savedToken(p.id) && !(kept && kept.profileId === p.id)) return place(p, from);
+    busy = true;
+    if (from) from.classList.add("busy");
+    try {
+      const got = {};
+      if (!(await leaveKidsFirst(p, got))) return;
+      if (!p.hasPassword) {
+        let meta = null;
+        try { meta = await unlockOpen(p, got.pin || ""); } catch (e) { return await refused(p, e); }
+        if (meta) await enterNamed(p, meta.token || null, meta);
+        return;
+      }
+      // Kept signed in here, or this tab still holds the unlock: nothing to type, and for
+      // somebody signed in nothing to wait for (session.js bringToken).
+      if (kept && kept.profileId === p.id) {
+        trustEarly();
+        return await enterNamed(p, savedToken(p.id), { user: kept });
+      }
       const tok = savedToken(p.id);
       if (tok) {
         setAuthToken(tok);
-        try {
-          await api.profileState(p.id); // 200 = token still valid
-          return maybeClaimThenEnter(p, tok, {});
-        } catch {
-          setAuthToken(null);
-        }
+        try { await api.profileState(p.id); return await enterNamed(p, tok, {}); } catch { setAuthToken(null); }
       }
-      return passwordPrompt(p, (token, meta) => maybeClaimThenEnter(p, token, meta));
-    }
-    // No password to type, but the server is still asked (see unlockOpenProfile) and only its
-    // yes opens the profile. Closing the PIN sheet stays at the wall.
-    let meta = null;
-    try { meta = await unlockOpenProfile(p, got.pin || ""); }
-    catch (e) { return refuseOpen(p, e); }
-    if (!meta) return;
-    maybeClaimThenEnter(p, meta.token || null, meta);
+      place(p, from);
+    } finally { busy = false; if (from) from.classList.remove("busy"); }
+  };
+  // the pressed face goes to the place where its password is asked
+  const glide = (node, was) => {
+    if (!node || reducedMotion()) return;
+    const now = node.getBoundingClientRect();
+    node.animate([
+      { transform: `translate(${was.left + was.width / 2 - now.left - now.width / 2}px, ${was.top + was.height / 2 - now.top - now.height / 2}px) scale(${was.width / now.width})` },
+      { transform: "none" },
+    ], { duration: 380, easing: "cubic-bezier(.22, .8, .24, 1)" });
   };
 
-  const tile = (p) =>
-    el("button", { "data-ui": "profile.pick",
-      class: "profile-tile focusable" + (p.locked ? " is-locked" : ""),
-      style: p.locked ? { opacity: "0.45" } : {},
-      title: p.name,
-      onclick: () => openProfile(p),
-    },
-      el("div", { class: "big-avatar", style: { background: p.color } },
-        // uploaded photo when there is one; the emoji stays the fallback
-        p.avatarImage
-          ? el("img", { class: "avatar-photo", src: p.avatarImage, alt: "" })
-          : p.avatar,
-        (p.locked || p.hasPassword) && el("span", { class: "profile-lock" }, p.locked ? "🚫" : "🔒"),
-        p.kids && el("span", { class: "profile-kids", title: `Children mode — ${kidsLabel(p.kids)}` }, "Kids")
-      ),
-      // (dir auto: a Hebrew name is cut at its own end, not at its first word)
-      el("div", { class: "name", dir: "auto" }, p.name)
-    );
+  // ---------- the faces ----------
+  const face = (p, big = false) => el("button", {
+    type: "button", class: `door-face focusable${big ? " big" : ""}${p.locked ? " locked" : ""}`, "data-ui": "profile.pick",
+    onclick: (e) => open(p, e.currentTarget),
+  }, faceOf(p), el("span", { class: "door-name", dir: "auto" }, p.name));
 
-  // "Add profile" opens the modern request-access flow (name, sign-in
-  // identity, password — avatar and colors come later, in Preferences).
-  // The old create-modal survives only as the EDIT modal.
-  const addTile = () =>
-    el("button", { "data-ui": "profile.add",
-      class: "profile-tile add focusable",
-      onclick: async () => {
-        const r = await showLoginScreen({ view: "signup" });
-        // the Google path can resolve a full SIGN-IN (a known Google identity
-        // used the button) — honor it instead of dumping them back at the wall
-        if (r && r.user && r.profile) {
-          return enter(r.profile, r.profileToken || null, { user: r.user });
-        }
-        render();
-      },
-    },
-      el("div", { class: "big-avatar" }, "＋"),
-      el("div", { class: "name" }, "Add profile")
-    );
-
-  const searchInput = el("input", {
-    type: "search", class: "focusable", placeholder: "Search profiles",
-    autocomplete: "off", "aria-label": "Search profiles", enterkeyhint: "search",
-  });
-
-  const body = el("div", { class: "profiles-body" });
-
-  const section = (label, tiles) =>
-    el("div", { class: "profiles-section" },
-      label && el("div", { class: "profiles-section-label" }, label),
-      el("div", { class: "profiles-row" }, tiles)
-    );
-
-  // Repaints the tiles only — never the header — so typing in the search box
-  // can't steal focus from it mid-keystroke.
   const paint = () => {
-    const all = state.profiles;
-    const query = searchInput.value.trim().toLowerCase();
-    body.innerHTML = "";
-    // (searching pins the page to the top: as the matches shrank, the centred
-    // page slid down under the typing — the title moved 220px on a phone)
-    host.classList.toggle("searching", !!query);
-
-    if (query) {
-      const hits = all.filter((p) => (p.name || "").toLowerCase().includes(query));
-      body.append(
-        hits.length
-          ? section(`${hits.length} ${hits.length === 1 ? "match" : "matches"}`, hits.map(tile))
-          : el("div", { class: "profiles-none" }, `No profile matches “${searchInput.value.trim()}”.`)
-      );
-      return;
-    }
-
-    const byName = [...all].sort((a, b) => (a.name || "").localeCompare(b.name || ""));
-    const recent = recentProfileIds()
-      .map((id) => all.find((p) => p.id === id))
-      .filter(Boolean)
-      .slice(0, 8);
-
-    // Only worth splitting into bands once the flat row stops being scannable.
-    if (recent.length && all.length >= SEARCH_FROM) {
-      const recentIds = new Set(recent.map((p) => p.id));
-      const rest = byName.filter((p) => !recentIds.has(p.id));
-      body.append(section("Recently used on this device", recent.map(tile)));
-      body.append(section(rest.length ? "Other profiles" : "All profiles", [...rest.map(tile), addTile()]));
-    } else {
-      body.append(el("div", { class: "profiles-row" }, [...byName.map(tile), addTile()]));
-    }
-  };
-
-  const focusFirstTile = () => {
-    // (not a profile the admin locked: it lit up as "picked" and pressing it only says no)
-    const first = body.querySelector(".profile-tile:not(.is-locked)") || body.querySelector(".profile-tile");
+    const all = [...state.profiles].sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+    const recent = recentProfileIds().map((id) => all.find((p) => p.id === id)).filter(Boolean);
+    // (one person in the house: nothing to choose)
+    if (all.length === 1 && all[0].hasPassword && !all[0].locked && !(kept && kept.profileId === all[0].id)) return void askPassword(all[0]);
+    last = recent.find((p) => !p.locked) || (all.length === 1 ? all[0] : null);
+    const rest = [...recent, ...all.filter((p) => !recent.includes(p))].filter((p) => p !== last);
+    const row = el("div", { class: "door-row" }, rest.map((p) => face(p)));
+    const find = all.length < SEARCH_FROM ? null : el("input", { class: "in door-find focusable", type: "search", placeholder: "Find your name", "aria-label": "Find your name", autocomplete: "off", dir: "auto" });
+    if (find) find.addEventListener("input", () => {
+      const q = find.value.trim().toLowerCase();
+      const hits = q ? all.filter((p) => (p.name || "").toLowerCase().includes(q)) : rest;
+      page.node.classList.toggle("looking", !!q);
+      row.replaceChildren(...(hits.length ? hits.map((p) => face(p)) : [el("p", { class: "door-none" }, `Nobody here is called “${find.value.trim()}”.`)]));
+    });
+    page.set({
+      back: leave, label: "Who is watching?", foot: [add()],
+      cls: `faces${last ? "" : " even"}${all.length > 8 ? " lots" : ""}${all.length >= SEARCH_FROM ? " many" : ""}`,
+      body: [el("h1", { class: "sr" }, "Who is watching?"), last ? face(last, true) : null, find, row, note],
+    });
+    // (a face, never the search field: a remote should not open a keyboard to pick one)
+    const first = page.node.querySelector(".door-face:not(.locked)");
     if (first) first.focus({ preventScroll: true });
   };
-
-  const render = async () => {
-    await loadProfiles();
-    host.innerHTML = "";
-    host.classList.toggle("compact", state.profiles.length >= COMPACT_FROM);
-    host.append(
-      el("div", { class: "profiles-head" },
-        el("h1", {}, "Who's watching?"),
-        // The migration heads-up (transition mode only): one friendly line so
-        // nobody is surprised by the one-time username step, plus the email
-        // nudge — an email is just a username you already can't forget.
-        state.authMode === "transition" &&
-          el("p", { class: "profiles-note" },
-            "🔑 Heads up: Aurora is moving to real sign-ins. Pick a username you'll actually remember — and add an email too. It works exactly like a username, except your brain already keeps it safe."),
-        state.profiles.length >= SEARCH_FROM &&
-          el("label", { class: "profiles-search" },
-            el("span", { class: "profiles-search-icon", html: icons.search }),
-            searchInput
-          )
-      ),
-      notice,
-      body
-    );
-    paint();
-    // Land on a profile, never the search field — a remote shouldn't open a
-    // keyboard just to pick a tile.
-    focusFirstTile();
+  const faces = async () => {
+    chosen = null;
+    early = "";
+    page.only();
+    say("");
+    page.node.classList.remove("looking");
+    if (state.profiles.length) paint();
+    await loadProfiles().catch(() => {});
+    if (!chosen && page.open) paint();
   };
 
-  searchInput.addEventListener("input", paint);
+  // On a computer the last person can simply start typing their password; in a full house,
+  // with nobody known, the letters are a name.
+  page.node.addEventListener("keydown", (e) => {
+    page.node.classList.add("keys"); // (from here on the face that has the keyboard shows it)
+    if (chosen || e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1 || e.key === " ") return;
+    const on = document.activeElement;
+    if (!on || !on.matches(".door-face")) return;
+    const find = page.node.querySelector(".door-find");
+    if (find && !on.matches(".big")) return find.focus(); // (the letter lands in it)
+    if (!on.matches(".big") || !last || !last.hasPassword) return;
+    e.preventDefault();
+    early += e.key;
+    open(last, on);
+  });
+  api.kidsStatus().then((st) => { lock = (st && st.lock) || null; }).catch(() => {});
+  if (dismissable) api.me().then((m) => { kept = m.user || null; }).catch(() => {});
 
-  const cleanup = () => {
-    if (wrap._onBack) document.removeEventListener("ui-back", wrap._onBack);
-    popScope(wrap);
-    wrap.remove();
-  };
-
-  document.body.append(wrap);
-  pushScope(wrap);
-  render();
+  if (pick) open(pick);
+  else faces();
 };
