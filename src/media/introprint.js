@@ -1,28 +1,19 @@
-// The intro's own fingerprint and matcher (introdetect.js runs it).
+// The intro's own fingerprint and matcher (introdetect.js runs it): the classic
+// band-energy one (Haitsma & Kalker). introdetect's single frequencies agree on only
+// 10-65 % of the frames of two copies of the SAME theme, and break at every soft
+// passage.
 //
-// Why a second fingerprint: the first one (introdetect's, 16 single
-// frequencies per 128 ms) agrees on only 10-65 % of the frames of two copies
-// of the SAME theme — measured on this house's library: Silo's intro, whose
-// waveforms correlate at 0.93-0.99, matched in pieces of 10-73 s out of 109;
-// Ted's 21-second song, waveforms at 0.9, in pieces of 2-8 s. A run broke at
-// every soft passage, so the button came 35 s into Silo's titles (S03E04) or
-// never (most of Silo, all of Ted season 1, every short title card).
+// The energy of 33 log-spaced bands, 250 Hz-3 kHz, over 256 ms windows every 64 ms;
+// bit m of frame n says whether the step between bands m and m+1 grew or shrank
+// since the frame before. Two copies of one recording differ in 5-25 % of the bits;
+// unrelated audio, steady noise and room tone in 50 %, so quiet passages cannot fake
+// a match. Near-silence is marked invalid and counts for nothing.
 //
-// This one is the classic band-energy fingerprint (Haitsma & Kalker): the
-// energy of 33 log-spaced bands, 250 Hz-3 kHz, over 256 ms windows every
-// 64 ms; bit m of frame n says whether the step between bands m and m+1
-// grew or shrank since the frame before. Two copies of one recording differ
-// in 5-25 % of the bits; unrelated audio in 50 %, and so does steady noise or
-// room tone — quiet passages cannot fake a match. Near-silence is marked
-// invalid and counts for nothing either way.
-//
-// Matching: every 16-bit half of every frame votes for the offset at which it
-// meets the same half in the other file, so the alignment is found at any
-// distance (a cold open of one minute in one episode and nine in another) in
-// a few milliseconds, instead of a search limited to +-3 minutes. At the best
-// offsets the shared stretch is where the bit error rate, over a 2-second
-// window, stays low; its edges are then placed from half-second windows, to
-// about a tenth of a second.
+// Matching: every 16-bit half of every frame votes for the offset at which it meets
+// the same half in the other file, so the alignment is found at any distance in a
+// few milliseconds. The shared stretch is where the bit error rate over a 2-second
+// window stays low; its edges are placed from half-second windows, to about a tenth
+// of a second.
 "use strict";
 
 const SR = 8000;
@@ -101,9 +92,8 @@ const bands = (pcm, base) => {
 const frameCount = (len) => Math.max(0, Math.floor((len - N) / HOP) + 1);
 
 // The fingerprint of `pcm` (8 kHz mono Int16), frames [from, to).
-// Returns { codes: Uint32Array, valid: Uint8Array } for every frame (those
-// outside [from, to) are left 0 / invalid) — the cooperative wrapper fills a
-// slice at a time.
+// Returns { codes: Uint32Array, valid: Uint8Array } for every frame (those outside
+// [from, to) are left 0 / invalid): the cooperative wrapper fills a slice at a time.
 const PREV = new Float64Array(NB);
 const fillFrames = (pcm, out, from, to) => {
   let prevOk = false;
@@ -157,8 +147,8 @@ const FPS = SR / HOP;
 
 // ---------- where two fingerprints line up ----------
 // The offsets o (B[i + o] is A[i]) with the most exact 16-bit half matches,
-// strongest first: [{ offset, score }]. A half that occurs very often in B
-// is no evidence of anything and does not vote.
+// strongest first: [{ offset, score }]. A half that occurs very often in B is no
+// evidence of anything and does not vote.
 const offsets = (A, B, k = 3) => {
   const nA = A.codes.length;
   const nB = B.codes.length;
@@ -248,11 +238,10 @@ const stretches = (A, B, offset) => {
     }
   }
   if (start >= 0) out.push({ start, end: last });
-  // Edges, from half-second windows: from a point well inside the stretch,
-  // walk outwards for as long as the next (previous) half second still
-  // agrees at EDGE_BER, then settle on a frame that itself agrees. Walked,
-  // not searched: a stray moment of likeness a second past the end (two
-  // room tones, a shared sting) is not reached across the gap before it.
+  // Edges, from half-second windows: from a point well inside the stretch, walk
+  // outwards for as long as the next half second still agrees at EDGE_BER, then settle
+  // on a frame that itself agrees. Walked, not searched: a stray moment of likeness
+  // past the end is not reached across the gap before it.
   const w = Math.max(3, Math.round(EDGE_S * FPS));
   const aheadOk = (i) => i >= 0 && C[Math.min(n, i + w)] - C[i] >= w / 2 && rate(i, Math.min(n, i + w)) <= EDGE_BER;
   const behindOk = (i) => i < n && C[i + 1] - C[Math.max(0, i + 1 - w)] >= w / 2 && rate(Math.max(0, i + 1 - w), i + 1) <= EDGE_BER;
@@ -270,11 +259,10 @@ const stretches = (A, B, offset) => {
   }).filter((r) => r.end > r.start);
 };
 
-// Every shared stretch of at least `minS` seconds between A and B, in A's
-// clock (seconds): [{ start, end, offset, score }], longest first.
-// Two stretches at the very same offset with a short gap between them are
-// one recording with a pause in it (a narrator's silence over hiss, a beat
-// of dead air): the alignment to the frame is not a coincidence.
+// Every shared stretch of at least `minS` seconds between A and B, in A's clock
+// (seconds): [{ start, end, offset, score }], longest first.
+// Two stretches at the very same offset with a short gap between them are one
+// recording with a pause in it: the alignment to the frame is no coincidence.
 const MERGE_GAP_S = 4;
 const match = (A, B, { minS = 8, peaks = 3 } = {}) => {
   const found = [];
@@ -295,15 +283,11 @@ const match = (A, B, { minS = 8, peaks = 3 } = {}) => {
 };
 
 // ---------- the same recording ----------
-// Two copies of ONE episode (a byte-identical copy under another name, the
-// other version of a replaced file, a re-encode) share everything, not just
-// the intro: compared, they say nothing about where the intro ends — the
-// scene after it is shared too, so the "intro" ran on into it (Avatar: The
-// Last Airbender S1E4 against its own copy: 10 s past the title card). Two
-// episodes share at most an intro (and a recap, at another offset): at one
-// offset, `minS` seconds of shared sound is far more than any intro — and
-// so is nine tenths of all the sound the two have side by side (a short
-// episode's head is a minute; its intro never fills it).
+// Two copies of ONE episode (another name, a re-encode) share everything, not just
+// the intro: compared, they say nothing about where the intro ends, and it runs on
+// into the scene after it. Two episodes share at most an intro: `minS` seconds of
+// shared sound at one offset is far more than any intro, and so is nine tenths of
+// all the sound the two have side by side (a short episode's head is a minute).
 const SAME_RECORDING_S = 200;
 const SAME_RECORDING_SHARE = 0.9;
 const sameRecording = (A, B, minS = SAME_RECORDING_S) => {
@@ -320,18 +304,16 @@ const sameRecording = (A, B, minS = SAME_RECORDING_S) => {
 };
 
 // ---------- what several comparisons agree on ----------
-// `lists`: one entry per comparison — { found: [candidates], trusted } —
-// where a trusted comparison is a known intro (a template). Returns
-// { start, end, support } or null.
-//   - stretches agree when they start within AGREE_S of each other (an
-//     episode whose intro is the short version still starts it on time);
+// `lists`: one entry per comparison, { found: [candidates], trusted }, where a
+// trusted one is a known intro (a template). Returns { start, end, support } or
+// null.
+//   - stretches agree when they start within AGREE_S of each other;
 //   - the answer is the group the most comparisons share; it needs two of
-//     them, or a trusted one, or — when only one comparison found anything
-//     at all — a long enough lone answer;
+//     them, or a trusted one, or, when only one comparison found anything at
+//     all, a long enough lone answer;
 //   - its start is the earliest of the group's, its end the latest: a
-//     comparison only ever finds what BOTH files have, so each one is a
-//     lower bound on this episode's intro (the full theme in an episode
-//     compared with one that has the short version is found short there).
+//     comparison only ever finds what BOTH files have, so each one is a lower
+//     bound (the full theme is found short against a short version of it).
 const AGREE_S = 2.5;
 const agree = (lists, { minS = 8, loneMinS = 15, limitS = Infinity } = {}) => {
   const all = [];
@@ -371,11 +353,10 @@ const agree = (lists, { minS = 8, loneMinS = 15, limitS = Infinity } = {}) => {
 
 // ---------- the credits ----------
 // The end theme is the stretch a season's tails share. From one comparison:
-// candidates { start, end } — each shared stretch of at least `minS`, as the
-// start of everything shared from there on (a scene in the middle of the
-// credits splits them in two, at different offsets; the credits still start
-// at the first part), its end the last shared second. agree() then takes
-// the earliest start the most comparisons share.
+// candidates { start, end }, each shared stretch of at least `minS` as the start of
+// everything shared from there on (a scene in the middle of the credits splits them
+// in two; they still start at the first part), its end the last shared second.
+// agree() then takes the earliest start the most comparisons share.
 const creditsCandidates = (A, B, { minS = 8, totalMinS = 20 } = {}) => {
   const parts = match(A, B, { minS, peaks: 4 }).sort((x, y) => x.start - y.start);
   const out = [];
@@ -387,9 +368,9 @@ const creditsCandidates = (A, B, { minS = 8, totalMinS = 20 } = {}) => {
   }
   return out;
 };
-// Seconds of sound in A after `fromS` at least as loud as `minDb` (a scene
-// after the credits is talked or scored at the episode's own level; the
-// black at the end of a file has none — at most hiss or room tone).
+// Seconds of sound in A after `fromS` at least as loud as `minDb`: a scene after the
+// credits is talked or scored at the episode's own level, the black at the end of a
+// file has at most hiss.
 const audibleAfter = (A, fromS, minDb = 0) => {
   let n = 0;
   for (let f = Math.max(0, frameAt(fromS)); f < A.codes.length; f++) if (A.valid[f] && (!A.level || A.level[f] >= minDb)) n++;
@@ -405,8 +386,8 @@ const loudness = (A, fromS, toS) => {
 };
 
 // ---------- a recap: the episode before, heard again ----------
-// How much of [startS, endS) of A is sound out of B (at any offsets — a
-// recap is clips, each from somewhere else): { covered (s), clips }.
+// How much of [startS, endS) of A is sound out of B, at any offsets (a recap is
+// clips, each from somewhere else): { covered (s), clips }.
 const reheard = (A, B, startS, endS, { clipS = 2, peaks = 12 } = {}) => {
   const win = cut(A, startS, endS);
   if (!win.codes.length) return { covered: 0, clips: 0 };
@@ -425,9 +406,9 @@ const reheard = (A, B, startS, endS, { clipS = 2, peaks = 12 } = {}) => {
 };
 
 // ---------- templates: a show's intro, kept ----------
-// A slice of an episode's fingerprint around its intro, so a new episode can
-// be matched on its own — the one that just landed while the rest of the
-// season was cleaned away, the first of a new season, a season of one.
+// A slice of an episode's fingerprint around its intro, so a new episode can be
+// matched on its own: the rest of the season cleaned away, the first of a new
+// season, a season of one.
 const cut = (fp, startS, endS) => {
   const a = Math.max(0, frameAt(startS));
   const b = Math.min(fp.codes.length, frameAt(endS) + 1);

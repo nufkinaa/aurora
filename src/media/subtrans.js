@@ -1,27 +1,20 @@
-// Translating a subtitle's cues with a language model — the PURE half of
-// "Hebrew subtitles for anything" (media/subai.js does the I/O: which track,
-// the model call, the file, the queue).
+// Translating a subtitle's cues with a language model: the PURE half of the Hebrew
+// subtitles (media/subai.js does the I/O).
 //
 // What it must not break, and how:
-//   TIMING   every cue keeps its start and end exactly: the model only ever
-//            sees text keyed by the cue's number, and its answer is put back
-//            on the same cue. A cue it left out is asked for again, alone;
-//            still missing, it keeps the source text (counted: too many and
-//            the whole translation is thrown away, media/subai.js).
+//   TIMING   the model only ever sees text keyed by the cue's number, and its
+//            answer is put back on the same cue. A cue it left out is asked
+//            for again, alone; still missing, it keeps the source text (too
+//            many and the whole translation is thrown away, media/subai.js).
 //   LINES    at most two lines of LINE_MAX characters; a two-speaker cue
 //            ("- Hi.\n- Hello.") keeps one line per speaker.
-//   TAGS     <i> <b> <u> are kept (a cue that is italic as a whole comes back
-//            italic as a whole); anything else — <font>, <c.x>, <v Name>,
-//            SubStation {\…} overrides, a {\an8} position too — is dropped:
-//            no player of ours reads them; the website and the TV would print "{\an8}" as text.
-//   RTL      a Hebrew line that would START with a Latin word ("OK, בוא נלך")
-//            is laid out left-to-right by every renderer that takes the
-//            direction from the first strong letter (browsers' WebVTT, Android),
-//            and its punctuation lands at the wrong end. Such a line gets a
-//            RIGHT-TO-LEFT MARK in front; a line that starts in Hebrew needs
-//            nothing and gets nothing.
-//
-// PURE: no requires of the server, no I/O (test/subtrans.test.js).
+//   TAGS     <i> <b> <u> are kept; anything else (<font>, <c.x>, <v Name>,
+//            SubStation {\…} overrides) is dropped: the website and the TV
+//            would print "{\an8}" as text.
+//   RTL      a Hebrew line that STARTS with a Latin word ("OK, בוא נלך") is
+//            laid out left-to-right by every renderer that goes by the first
+//            strong letter, and its punctuation lands at the wrong end: it
+//            gets a RIGHT-TO-LEFT MARK in front.
 "use strict";
 
 const LINE_MAX = 40;
@@ -124,9 +117,8 @@ const wrap = (text, max = LINE_MAX) => {
   return `${s.slice(0, best)}\n${s.slice(best + 1)}`;
 };
 
-// The first strong letter of a line (tags and marks aside) is Latin while the
-// line has Hebrew in it: a mark in front makes every renderer lay it out
-// right to left. A line that starts in Hebrew gets nothing.
+// The first strong letter of a line (tags and marks aside) is Latin while the line
+// has Hebrew in it: a mark in front makes every renderer lay it out right to left.
 const rtlLine = (line) => {
   const p = plain(line);
   if (!RTL_CHAR.test(p)) return line;
@@ -164,9 +156,9 @@ const finish = (answer, prep, { max = LINE_MAX } = {}) => {
 
 // ---------- batches ----------
 
-// Cues to send, in batches of at most `size` cues and `chars` characters of
-// text, each with the few lines before it as context (for meaning only — a
-// pronoun's gender, who "he" is; they are not translated again).
+// Cues to send, in batches of at most `size` cues and `chars` characters of text,
+// each with the few lines before it as context (a pronoun's gender, who "he" is;
+// they are not translated again).
 //   items: [{ id, send }] (only the ones with text)
 const batches = (items, { size = 40, chars = 2400, context = 3 } = {}) => {
   const out = [];
@@ -194,12 +186,10 @@ const batches = (items, { size = 40, chars = 2400, context = 3 } = {}) => {
 const LANG_NAMES = { en: "English", ru: "Russian", es: "Spanish", fr: "French", de: "German", it: "Italian", pt: "Portuguese", ar: "Arabic", tr: "Turkish", nl: "Dutch", ja: "Japanese", ko: "Korean", zh: "Chinese" };
 const langName = (code) => LANG_NAMES[String(code || "").toLowerCase()] || "the original language";
 
-// The instructions. The same bytes for every batch of every film from one
-// language — the first cached piece of every request (lib/llm.js), so
-// nothing per-film or per-batch may ever be added here. ~3,000 characters
-// with the examples, some of them Hebrew (more tokens a character than
-// English): roughly 750-850 tokens, past Claude Haiku 5.5's 512-token cache
-// minimum on its own.
+// The instructions: the same bytes for every batch of every film from one language,
+// the first cached piece of every request (lib/llm.js), so nothing per-film or
+// per-batch may ever be added here. Roughly 750-850 tokens, past the model's
+// 512-token cache minimum on its own.
 const SYSTEM = (from) =>
   [
     `You translate film and TV subtitles from ${from} into Hebrew, the way a professional Israeli subtitler would: ` +
@@ -244,9 +234,8 @@ const SYSTEM = (from) =>
     "-> {\"lines\": [{\"id\": 90, \"text\": \"♪ הלילה ארוך והדרך שלי ♪\"}, {\"id\": 91, \"text\": \"אז, אה... אתה רוצה...\"}]}",
   ].join("\n");
 
-// The reply's schema (lib/llm.js: response_format, strict). An array of
-// {id, text} rather than {id: text}: strict structured outputs take no
-// free-form keys.
+// The reply's schema (response_format, strict). An array of {id, text} rather than
+// {id: text}: strict structured outputs take no free-form keys.
 const LINES_SCHEMA = {
   name: "subtitle_lines",
   schema: {
@@ -268,9 +257,9 @@ const LINES_SCHEMA = {
 };
 
 // ---------- the film, as context ----------
-// Proper names worth a fixed Hebrew spelling: capitalised words that turn up
-// at least `min` times and NOT only at the start of a sentence (where every
-// word is capitalised). Common sentence-starters are left out. PURE.
+// Proper names worth a fixed Hebrew spelling: capitalised words that turn up at
+// least `min` times and NOT only at the start of a sentence. Common
+// sentence-starters are left out. PURE.
 const NOT_NAMES = new Set((
   "I I'm I'll I've I'd OK Okay Yes No Oh Hey Hi Hello Well What Why Who Where When How Come Look Listen Please Thank Thanks " +
   "Sorry Mr Mrs Ms Miss Dr Sir Mom Mum Dad God Jesus Christ Lord Yeah Yep Nope Uh Um Ah Wow Man Guys The A An And But So " +
@@ -290,9 +279,9 @@ const namesOf = (texts, { min = 3, max = 40 } = {}) => {
       any.set(w, (any.get(w) || 0) + 1);
       const prev = i ? words[i - 1] : "";
       const start = !i || /[.!?:"]$/.test(prev) || /^[-–—]$/.test(prev);
-      // a capital mid-sentence is a name; so is one spoken TO at the start
-      // ("Walter, listen.") — the common words that open a sentence that way
-      // ("Look," "Well,") are in NOT_NAMES
+      // a capital mid-sentence is a name; so is one spoken TO at the start ("Walter,
+      // listen."): the common words that open a sentence that way ("Look,") are in
+      // NOT_NAMES
       const vocative = start && /^[A-Za-z']+[,!]$/.test(words[i].replace(/^[^A-Za-z]+/, ""));
       if (!start || vocative) mid.set(w, (mid.get(w) || 0) + 1);
     }
@@ -329,9 +318,9 @@ const glossaryPrompt = (names, from, title = "") => ({
     "If a word is not a name of a person, place or thing in the story, leave it out.",
   variable: JSON.stringify({ ...(title ? { film: title } : {}), names }),
 });
-// The answer -> [{ name, hebrew }]: only names it was given, only Hebrew,
-// short, sorted by name (the film block's bytes must not depend on the
-// order the model happened to answer in).
+// The answer -> [{ name, hebrew }]: only names it was given, only Hebrew, short,
+// sorted by name (the film block's bytes must not depend on the order the model
+// answered in).
 const glossaryOf = (json, names) =>
   (json && Array.isArray(json.names) ? json.names : [])
     .filter((x) => x && names.includes(x.name) && typeof x.hebrew === "string" && HEB.test(x.hebrew) && x.hebrew.trim().length <= 40)
@@ -339,11 +328,10 @@ const glossaryOf = (json, names) =>
     .filter((x, i, all) => all.findIndex((y) => y.name === x.name) === i)
     .sort((x, y) => (x.name < y.name ? -1 : x.name > y.name ? 1 : 0));
 
-// The second cached piece: this film. Built ONCE per film and sent unchanged
-// with every batch, so after the first batch it is read from the cache at a
-// tenth of the price. The whole track goes in when it fits (SCRIPT_MAX: a
-// three-hour film is ~120,000 characters, ~30,000 tokens — far below where
-// Haiku 5.5's price for long prompts starts, 100,000 tokens).
+// The second cached piece: this film. Built ONCE and sent unchanged with every
+// batch, so later batches read it from the cache at a tenth of the price. The whole
+// track goes in when it fits (a three-hour film is ~120,000 characters, ~30,000
+// tokens, far below the 100,000 where long prompts cost more).
 //   film: { title, names: [{ name, hebrew }], items: [{ id, send }] }
 const SCRIPT_MAX = 140000;
 const filmContext = (film) => {
@@ -361,7 +349,7 @@ const filmContext = (film) => {
 };
 
 // The request for one batch, as lib/llm.js takes it:
-//   stable    [the instructions, this film] — the same bytes for every batch
+//   stable    [the instructions, this film], the same bytes for every batch
 //   variable  the lines (and the few before them), never cached
 const promptFor = (batch, from, context = "") => ({
   stable: [SYSTEM(langName(from)), context].filter(Boolean),
@@ -371,8 +359,7 @@ const promptFor = (batch, from, context = "") => ({
   }),
 });
 
-// The messages for one batch (without the film: the old shape, kept for
-// what reads it).
+// The messages for one batch, without the film.
 const messagesFor = (batch, from) => {
   const p = promptFor(batch, from);
   return [
@@ -381,9 +368,9 @@ const messagesFor = (batch, from) => {
   ];
 };
 
-// The model's reply -> { id: text }. Models wrap JSON in a fence or prose
-// however often they are told not to, and a cut-off reply still has whole
-// pairs in it: those are kept.
+// The model's reply -> { id: text }. Models wrap JSON in a fence or prose however
+// often they are told not to, and a cut-off reply still has whole pairs in it: those
+// are kept.
 const parseReply = (text) => {
   let raw = String(text || "").trim();
   const fence = raw.match(/```(?:json)?\s*([\s\S]*?)```/i);
@@ -434,17 +421,12 @@ const acceptable = (answer, src) => {
 
 // ---------- cost ----------
 
-// What a translation of these cues should cost, before it is made — on the
-// cautious side, as a budget check should be. Assumed, not yet measured
-// against a real model (no key on the machine this was built on): English in
-// at ~3.6 characters a token with its JSON keys; Hebrew out at ~0.62 tokens
-// per character of English (Hebrew text is ~0.85 the length, ~2.5 characters
-// a token), plus THINK_TOKENS a call for the model's thinking at low effort.
-// The stable part of every call — the instructions (SYSTEM_TOKENS) and the
-// film (`contextTokens`: its names and whole track) — is written to the
-// cache once and read back by every later batch at a tenth of the price.
-// A 1,500-line film with its track as context: ~$0.05 at Claude Haiku 5.5
-// prices ($0.10 in, $0.50 out, $0.01 cached, $0.125 written, per million).
+// What a translation of these cues should cost, before it is made, on the cautious
+// side: English in at ~3.6 characters a token with its JSON keys, Hebrew out at
+// ~0.62 tokens per character of English, plus THINK_TOKENS a call. The stable part
+// of every call (SYSTEM_TOKENS and the film's `contextTokens`) is written to the
+// cache once and read back by every later batch at a tenth of the price. A
+// 1,500-line film with its track as context: ~$0.05.
 const SYSTEM_TOKENS = 850;
 const THINK_TOKENS = 300;
 const estimate = (items, { batchCount = 1, priceIn = 0.1, priceOut = 0.5, priceRead = null, priceWrite = null, contextTokens = 0 } = {}) => {

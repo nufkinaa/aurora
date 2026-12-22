@@ -1,47 +1,36 @@
-// Hardware video encoding: what this machine's graphics can do, found out
-// safely, and the ffmpeg arguments that use it for the quality ladder.
+// Hardware video encoding: what this machine's graphics can do, found out safely,
+// and the ffmpeg arguments that use it for the quality ladder.
 //
-// FOUND OUT, NEVER REQUIRED. A while after the server starts, ffmpeg is
-// asked which hardware encoders it was built with, and each family that
-// exists here is TRIED, every try with a time limit, at the lowest priority:
+// FOUND OUT, NEVER REQUIRED. A while after the start, each family ffmpeg was built
+// with is TRIED, with a time limit, at the lowest priority:
 //   1. the encoder opens at all (a second of generated picture);
-//   2. which sources the card DECODES: a short H.264, HEVC and 10-bit HEVC
-//      clip is made and decoded → scaled → encoded on the card;
-//   3. the exact arguments the ladder would use (argsFor) are run once on a
-//      generated clip — the probe proves the very command a viewer gets.
-// Whatever fails is simply "not available": no card, no driver, no
-// /dev/dri, a build of ffmpeg without the encoder — ordinary answers on most
-// machines. Only a family whose step 3 passed is ever used. The result is on
-// the admin page (Server → Encoding) and in GET /api/admin/encoding.
+//   2. which sources the card DECODES (H.264, HEVC and 10-bit HEVC clips);
+//   3. the exact arguments the ladder would use (argsFor) on a generated clip.
+// Whatever fails is simply "not available". Only a family whose step 3 passed is
+// ever used. See Server → Encoding and GET /api/admin/encoding.
 //
 // FAMILIES, in order of preference:
 //   nvenc  NVIDIA (Windows, Linux): NVDEC decode, scale_cuda, h264_nvenc.
-//          The only one measured (the house server's RTX 3090).
+//          The only one measured (an RTX 3090).
 //   vaapi  Intel / AMD on Linux (/dev/dri/renderD128): VA-API decode,
-//          scale_vaapi, h264_vaapi. DESIGNED, NOT TESTED on real hardware
-//          here — the probe's step 3 is what stands between it and a viewer.
+//          scale_vaapi, h264_vaapi. NOT TESTED on real hardware: step 3 is
+//          what stands between it and a viewer.
 //   qsv    Intel Quick Sync (Windows, Linux): CPU decode, hwupload, h264_qsv.
-//          DESIGNED, NOT TESTED here (this PC's Intel graphics is off).
+//          NOT TESTED on real hardware either.
 // macOS VideoToolbox is detected and reported only.
 //
-// USED WHERE IT IS BETTER (owner, 2026-10-18: "if we have a graphics card we
-// should use it if and when we can and if and when it's better"). `hwEncode`
-// in config.json, or the admin's setting of the same name:
-//   "auto" (the default) — a family whose probe passed AND whose picture was
-//          measured at least as good as x264's at the same ceilings
-//          (QUALITY_PROVEN: NVENC, every rung), while one of
-//          its sessions is free; anything else is encoded on the CPU, as before
-//   "on"   — any family whose probe passed, measured or not
-//   "off"  — never
+// `hwEncode` in config.json, or the admin's setting of the same name:
+//   "auto" (the default)  a family whose probe passed AND whose picture is at
+//          least as good as x264's at the same ceilings (QUALITY_PROVEN),
+//          while one of its sessions is free; anything else on the CPU
+//   "on"   any family whose probe passed
+//   "off"  never
 //
-// WHAT FOR, when on: the ENCODED renditions of the quality ladder (jit
-// producers, ladder.js). An HDR source keeps the software path (tone mapping
-// is a CPU filter in this ffmpeg); a source the card cannot decode is decoded
-// by the CPU and only encoded on the card. A hardware rendition lives in its
-// own job dir ("-hw"); a boundary it misses is held against the card's
-// encodes of that file only. When the card refuses a session (the driver's
-// limit, another program), the hardware path is put aside for a while and
-// the next rendition is encoded in software, as before.
+// It makes the ENCODED renditions of the quality ladder (jit producers, ladder.js),
+// in job dirs of their own ("-hw"). An HDR source keeps the software path (tone
+// mapping is a CPU filter in this ffmpeg); a source the card cannot decode is
+// decoded by the CPU. When the card refuses a session, the hardware path is put
+// aside for a while.
 "use strict";
 const fs = require("fs");
 const os = require("os");
@@ -49,18 +38,17 @@ const path = require("path");
 const { execFile } = require("child_process");
 const config = require("../config");
 
-// Sessions the card may hold at once, by default. GeForce drivers allow 5
-// (8 on recent ones — measured on this PC), professional cards
-// and Intel more; another program may hold some. config `hwEncodeSessions`.
+// Sessions the card may hold at once, by default. GeForce drivers allow 5 (8 on
+// recent ones), professional cards and Intel more; another program may hold some.
+// config `hwEncodeSessions`.
 const DEFAULT_SESSIONS = 3;
 const REFUSED_HOLD_MS = 60 * 1000; // after the card refused: software only, this long
 const PROBE_TIMEOUT_MS = 20 * 1000;
 const RETRY_PROBE_MS = 10 * 60 * 1000;
 const RENDER_NODE = "/dev/dri/renderD128";
-// constant quality the encoders aim at (under the rung's ceiling); chosen by
-// measurement against x264 superfast crf 18: at 19 the full
-// 1080p rung spends about what x264 does and scores higher; the 720p / 480p
-// rungs are held by their ceilings whatever it is
+// constant quality the encoders aim at (under the rung's ceiling): at 19 the full
+// 1080p rung spends about what x264 superfast crf 18 does and scores higher; the
+// 720p / 480p rungs are held by their ceilings whatever it is
 const CQ = 19;
 
 const state = {
@@ -106,10 +94,9 @@ const mode = () => {
   if (v === "on" || v === "true" || v === "force") return "on";
   return "auto";
 };
-// Families whose picture was measured at least as good as libx264 superfast
-// crf 18 at the ladder's own ceilings, on every rung (VMAF higher on all 12
-// clip × rung pairs, SSIM within 0.001, at 15-90x less CPU).
-// "auto" uses only these; "on" uses any family whose probe passed.
+// Families whose picture is at least as good as libx264 superfast crf 18 at the
+// ladder's own ceilings, on every rung (VMAF higher on all 12 clip × rung pairs,
+// SSIM within 0.001, at 15-90x less CPU). "auto" uses only these.
 const QUALITY_PROVEN = new Set(["nvenc"]);
 
 const firstLine = (s) => String(s || "").split(/\r?\n/).map((l) => l.replace(/^\[[^\]]*\]\s*/, "").trim()).filter(Boolean).slice(-1)[0] || null;
@@ -125,13 +112,13 @@ const listEncoders = (text) => {
 const testSrc = (w, h, secs = 1) => ["-f", "lavfi", "-i", `testsrc2=s=${w}x${h}:r=24`, "-t", String(secs)];
 
 // ---------- the arguments, per family ----------
-// The same contract as ladder.encVideoArgs's libx264: a keyframe exactly
-// where the source has one (-force_key_frames source; the family's own
-// "make it an IDR" switch), every frame's own timestamp (-fps_mode
-// passthrough, -enc_time_base -1), the rendition's size, its ceiling, the
-// level the playlist states, High profile, 8-bit 4:2:0.
-// `dims` { w, h } (ladder.dimsFor) · `rate` { maxrate, bufsize } kbit/s ·
-// `level` 31, 40… · `onCard`: the card decodes this source.
+// The same contract as ladder.encVideoArgs's libx264: a keyframe exactly where the
+// source has one (-force_key_frames source; the family's own "make it an IDR"
+// switch), every frame's own timestamp (-fps_mode passthrough, -enc_time_base -1),
+// the rendition's size, its ceiling, the level the playlist states, High profile,
+// 8-bit 4:2:0.
+// `dims` { w, h } (ladder.dimsFor) · `rate` { maxrate, bufsize } kbit/s · `level`
+// 31, 40… · `onCard`: the card decodes this source.
 // → { inputArgs (before -i), videoArgs }
 const common = (level, fmt) => [
   "-profile:v", "high",
@@ -150,12 +137,11 @@ const ARGS = {
     // up on the card's decoder here — "hwaccel initialisation returned error")
     inputArgs: onCard ? ["-hwaccel", "cuda", "-hwaccel_output_format", "cuda", "-extra_hw_frames", "4"] : [],
     videoArgs: [
-      // lanczos: scale_cuda's default (bilinear) cost 1–3 VMAF points on the
-      // 720p and 480p rungs against the CPU's own scaler (measured)
+      // lanczos: scale_cuda's default (bilinear) costs 1-3 VMAF points on the 720p and 480p rungs
       "-vf", onCard ? `scale_cuda=${dims.w}:${dims.h}:interp_algo=lanczos:format=yuv420p` : `scale=${dims.w}:${dims.h},format=yuv420p`,
       "-c:v", "h264_nvenc",
-      // (p6 with two passes, a 20-frame look-ahead and temporal AQ was
-      // measured too: no better on these ceilings — VMAF within ±0.3)
+      // p6 with two passes, a 20-frame look-ahead and temporal AQ is no better on these
+      // ceilings (VMAF within ±0.3)
       "-preset", "p4", "-tune", "hq",
       "-rc", "vbr", "-cq", String(cq), "-b:v", "0",
       "-maxrate", `${rate.maxrate}k`, "-bufsize", `${rate.bufsize}k`,
@@ -207,11 +193,9 @@ const OPEN = {
   videotoolbox: () => [...testSrc(1280, 720), "-c:v", "h264_videotoolbox", "-f", "null", "-"],
 };
 
-// A probe step that got no word from ffmpeg at all ran out of time (the
-// probe runs at the lowest priority, and a busy machine starves it): once
-// more, with three times as long. Seen on this PC under load: the decode
-// tests timing out made a card that decodes everything look like one that
-// decodes nothing (every encode then decoded on the CPU).
+// A probe step that got no word from ffmpeg at all ran out of time: the probe runs
+// at the lowest priority, and a busy machine starves it. Once more, with three times
+// as long, or a card that decodes everything looks like one that decodes nothing.
 const tryRun = async (args) => {
   const r = await deps.run(args);
   if (r.ok || firstLine(r.err)) return r;
@@ -313,10 +297,9 @@ const family = () => {
   return null;
 };
 const busy = () => state.sessions.size;
-// How many hardware encodes at once: the admin's number; else what the boot
-// check opened at once (PROBE_PARALLEL tried; all of them → SESSIONS_CAP, a
-// driver limit below that → one fewer than it, one kept for other programs);
-// else DEFAULT_SESSIONS.
+// How many hardware encodes at once: the admin's number; else what the boot check
+// opened at once (all PROBE_PARALLEL → SESSIONS_CAP; a driver limit below that → one
+// fewer, kept for other programs); else DEFAULT_SESSIONS.
 const PROBE_PARALLEL = 7;
 const SESSIONS_CAP = 6; // 6 × 4K → 1080p at once made 3.7× real time each on the RTX 3090
 const capacity = () => {
@@ -337,9 +320,9 @@ const sessionsWhy = () => {
   return " (a cautious default)";
 };
 
-// May a NEW hardware rendition be started for this source? (one already being
-// made in hardware stays in hardware — ladder.useHw)
-// → { ok, why } — `why` is said on the admin page beside the running job.
+// May a NEW hardware rendition be started for this source? (one already being made
+// in hardware stays there: ladder.useHw)
+// → { ok, why }: `why` is said on the admin page beside the running job.
 const decide = (f) => {
   const m = mode();
   if (m === "off") return { ok: false, why: "hardware encoding is switched off" };

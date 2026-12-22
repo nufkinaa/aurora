@@ -1,47 +1,28 @@
-// "What do we watch tonight?" — let the AI pick for the room (2026-11-29).
+// "What do we watch tonight?": let the AI pick for the room, beside the
+// swipe-and-vote deck (media/groupdeck.js). Every voting seat says its vibe right
+// now (VIBES, or a short line in its own words), and ONE model call reads every
+// seat's vibe and taste and picks about three titles, each with a reason that says
+// who it suits.
 //
-// elia: "for the pick together let's put an option to let the ai select for
-// us based on everyone's algorithm and what they like and based on what vibe
-// they have at the moment".
+// THE MODEL NEVER INVENTS A TITLE. It is handed a numbered list the route has
+// already filtered by the room's rules (routes/group.js) and answers with those
+// numbers. Every answer is checked again in code (`validate`); what is missing is
+// filled from the same list (`fill`). If the model is off, slow or wrong, the room
+// still gets picks and is told so (`FALLBACK_NOTE`).
 //
-// Beside the swipe-and-vote deck (media/groupdeck.js), the room can ask the
-// model instead: every voting seat says its vibe right now (a few quick
-// choices, VIBES, and on the website and the phone an optional short line in
-// its own words), and ONE model call reads, for every seat, that vibe and the
-// person's taste (the recommender's person model, media/recs) and picks about
-// three titles for the room, each with one short reason that says who it
-// suits and how.
-//
-// THE MODEL NEVER INVENTS A TITLE. It is handed a numbered list of candidates
-// the route has already filtered by the room's rules (routes/group.js: the
-// household's pool, films / series, length, the strictest kids limit, never a
-// title this room was dealt before, never one anybody here has probably seen)
-// and it answers with those numbers. Every answer is then checked again in
-// code (`validate`): the number must be on the list, the title must still
-// pass the room's check (kids, type, seen, dealt), no title twice. Whatever is
-// missing after that is filled from the same list (`fill`), with a reason
-// written here. If the model is off, slow or wrong, the room still gets picks
-// from the list and is told so in plain words (`FALLBACK_NOTE`).
-//
-// COST. One call per ask, in three parts, most stable first (lib/llm.js puts
-// a cache breakpoint at the end of each stable piece):
+// COST. One call per ask, in three parts, most stable first (lib/llm.js puts a cache
+// breakpoint at the end of each stable piece):
 //   1. STABLE      the instructions: the same bytes in every call, well over
-//                  the 512 tokens Haiku 5.5 needs before it caches anything;
+//                  the 512 tokens the model needs before it caches anything;
 //   2. peoplePart  the room's people and their tastes: the same bytes for
-//                  every ask of one room (Something else, Change the vibe);
-//   3. variablePart  last, never cached: the rules of the room, everyone's
-//                  vibe right now, the numbered list.
-// The names of the people never leave the server: the model sees P1, P2…
-// and writes its reasons with those; the names are put in here.
+//                  every ask of one room;
+//   3. variablePart  last, never cached: the room's rules, everyone's vibe
+//                  right now, the numbered list.
+// Names never leave the server: the model sees P1, P2…, and the names are put in here.
 //
-// THE HELPER. The model is reached through the shared helper
-// `ask({ stable, variable, schema, effort, maxTokens, tag, timeoutMs })` of
-// lib/llm.js (OpenRouter, Claude Haiku 5.5 with a fallback model, caching,
-// strict JSON, the cost in the log). No key: the option is off
-// (`enabled()`), and swiping is as it was. The test aid AURORA_AI_MOCK=1
-// answers from the list itself (never set it in production); tests put their
-// own stub in with `_setAsk`. A person's taste comes from the recommender's
-// tasteSummary (media/recs), put into one line here (`tasteLine`).
+// No key: the option is off (`enabled()`). The test aid AURORA_AI_MOCK=1 answers
+// from the list itself (never set it in production); tests put their own stub in
+// with `_setAsk`.
 "use strict";
 
 const lazy = require("../lib/lazy");
@@ -54,10 +35,9 @@ const profilesLib = lazy(require, "../profiles");
 const { pad2 } = require("../lib/util");
 
 // ---------- the vibes ----------
-// A seat picks up to MAX_VIBES. `genres` / `themes` / `not` work like the
-// deck's moods (groupdeck.moodMatch): they say which candidates suit the vibe
-// (the route builds the list from them, and `fill` prefers them); the model
-// is given the label and the room's own words.
+// A seat picks up to MAX_VIBES. `genres` / `themes` / `not` work like the deck's
+// moods (groupdeck.moodMatch): they say which candidates suit the vibe; the model is
+// given the label and the room's own words.
 const VIBES = [
   { id: "funny", label: "Funny", genres: ["Comedy"], themes: ["witty-comedy", "light-fun", "romcom", "satire", "dark-comedy"], not: ["Horror"] },
   { id: "cozy", label: "Cozy", genres: ["Family", "Animation", "Romance"], themes: ["feel-good", "found-family", "small-town", "holiday"], not: ["Horror", "War"] },
@@ -147,9 +127,8 @@ const enabled = () => {
 };
 
 // ---------- a person's taste, in a line ----------
-// The shared helper's own per-person summary when it has one; until then the
-// recommender's person model, read here: what they watch most (its genre
-// shares), the titles that speak loudest for them, and what they turned down.
+// The fallback when the recommender's tasteSummary has nothing: the person model
+// read here (genre shares, the titles that speak loudest, what they turned down).
 const joinShort = (list) => list.filter(Boolean).join(", ");
 const localTaste = (pid) => {
   const profiles = profilesLib();
@@ -172,9 +151,8 @@ const localTaste = (pid) => {
   if (neg.length) parts.push(`not for them: ${joinShort(neg)}`);
   return parts.join("; ") || "no clear taste yet";
 };
-// The recommender's tasteSummary (media/recs: plain data in a fixed order,
-// so the same history gives the same bytes — it sits in a cached piece) as
-// one line for the model.
+// The recommender's tasteSummary as one line for the model. Plain data in a fixed
+// order, so the same history gives the same bytes: it sits in a cached piece.
 const tasteLine = (t) => {
   if (!t || typeof t !== "object") return "";
   const titles = (list, n) => (list || []).slice(0, n).map((x) => x && x.title).filter(Boolean);
@@ -206,8 +184,8 @@ const tasteOf = (pid) => {
 
 // ---------- the prompt ----------
 // The part that never changes: first in every call, so it is read from the
-// provider's cache after the first ask. (Kept well above 512 tokens; a test
-// pins its length and that nothing in it changes between calls.)
+// provider's cache after the first ask. Kept well above 512 tokens; a test pins its
+// length and that nothing in it changes between calls.
 const STABLE = [
   "You are the film and TV night picker inside Aurora, a family's own streaming app.",
   "A few people are sitting together and want to watch ONE thing tonight. Your job is to choose about three titles that this whole group will be glad to watch together, and to say in one short line why each one suits them.",
@@ -279,8 +257,8 @@ const themesWord = (c) => {
 const fitLetter = (p) => (p == null ? "?" : p >= 2 / 3 ? "H" : p >= 1 / 3 ? "M" : "L");
 const oneLine = (s, max) => String(s || "").replace(/\s+/g, " ").trim().slice(0, max);
 
-// The room's people and their tastes: the second cached piece (the same
-// bytes for every ask of this room while the same seats are in it).
+// The room's people and their tastes: the second cached piece (the same bytes while
+// the same seats are in the room).
 //   seats     [{ token, taste, sameAs? }]
 const peoplePart = (seats = []) => [
   `People (${seats.length}):`,
@@ -325,8 +303,8 @@ const variablePart = ({ settings = {}, seats = [], cands = [], kids = false } = 
 };
 
 // ---------- the answer ----------
-// The helper may hand back the parsed object, a string of JSON (in a fence,
-// or with words around it), or a wrapper ({ json }, { data }, { text }).
+// The helper may hand back the parsed object, a string of JSON (in a fence, or with
+// words around it), or a wrapper ({ json }, { data }, { text }).
 const parseAnswer = (raw) => {
   let v = raw;
   // lib/llm.js: { text, json, refused, … } — a refusal is no answer
@@ -375,8 +353,8 @@ const nameReason = (why, nameOf) => {
   return s.charAt(0).toUpperCase() + s.slice(1);
 };
 
-// The checks before anything is shown. `cands` carry `cid`; `check(card)` is
-// the room's rule (kids, kind, seen, dealt) asked once more of each title.
+// The checks before anything is shown. `cands` carry `cid`; `check(card)` is the
+// room's rule (kids, kind, seen, dealt) asked once more of each title.
 // -> [{ cand, why, for: [token] }]
 const validate = (answer, { cands = [], tokens = [], check = () => true, nameOf = () => null } = {}) => {
   const byId = new Map(cands.map((c) => [c.cid, c]));
@@ -491,9 +469,8 @@ const pickFor = async ({ seats = [], cands = [], settings = {}, kids = false, ch
         stable: [STABLE, peoplePart(seats)],
         variable: variablePart({ settings, seats, cands, kids }),
         schema: SCHEMA,
-        // No thinking (1.15.50): the live eval on nufurora measured thinking at even "low"
-        // spending 750-4,000 tokens a call (searches 17 s, answers cut off); the picks are
-        // numbers from a list the server built and checks again, so no rule rides on it.
+        // No thinking: even "low" spends 750-4,000 tokens a call (17 s, answers cut off),
+        // and the picks are numbers from a list the server built and checks again.
         effort: "none",
         maxTokens: 1200,
         timeoutMs,
