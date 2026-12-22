@@ -12,6 +12,7 @@
 "use strict";
 
 const fs = require("fs");
+const lazy = require("./lazy");
 const { parseMkvIndex } = require("../media/mkvindex");
 const { parseMp4Index } = require("../media/mp4index");
 const faststart = require("../media/faststart");
@@ -64,7 +65,9 @@ const indexOf = async (filePath, st) => {
   p.then((v) => { if (v == null) cache.delete(key); });
   return p;
 };
-const statOf = (filePath) => fs.promises.stat(filePath).catch(() => null);
+// (a network drive that does not answer is not touched: such a call never comes back)
+const drives = lazy(require, "./drives");
+const statOf = async (filePath) => (drives().isDown(filePath) ? null : fs.promises.stat(filePath).catch(() => null));
 
 /** The keyframe times (seconds, ascending) of the file at `filePath`, or null. */
 const keyframesOf = async (filePath) => {

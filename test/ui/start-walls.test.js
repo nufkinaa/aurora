@@ -139,6 +139,7 @@ ui.test("sign-in required: a start from the title page — the requests sent ahe
       [`${base}/seg00000.ts?v=copy`],
       [`${base}/bye`, { method: "POST" }],
       ["/api/tv/tuning"],
+      [`/api/tv/start/${id}?at=0`],
     ]) assert.equal(await nobody(url, init), "401 signin", url);
     // …and a session that does not exist is nobody
     assert.equal(await nobody(`${base}/bye`, { method: "POST", headers: { Cookie: "aurora_session=not-a-session", "X-Session": "not-a-session" } }), "401 signin");
