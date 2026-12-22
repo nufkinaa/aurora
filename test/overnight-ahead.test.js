@@ -30,8 +30,9 @@ const META = {
   title: "Night Show", year: 2024, poster: null,
   seasons: [{ number: 1, episodes: [1, 2, 3, 4, 5].map((e) => ({ season: 1, episode: e, title: `E${e}`, released: "2024-01-0" + e })) }],
 };
+let sharers = {}; // episode -> how many people share it (50 unless said)
 const SOURCES = (s, e) => [
-  { infoHash: `${String(e).repeat(40)}`.slice(0, 40), fileIdx: 0, quality: "1080p", seeders: 50, sizeBytes: 9e8, provider: "test", recommended: true, release: `Night.Show.S0${s}E0${e}.1080p` },
+  { infoHash: `${String(e).repeat(40)}`.slice(0, 40), fileIdx: 0, quality: "1080p", seeders: sharers[e] ?? 50, sizeBytes: 9e8, provider: "test", recommended: true, release: `Night.Show.S0${s}E0${e}.1080p` },
 ];
 
 const saved = [];
@@ -39,7 +40,9 @@ const patch = (obj, name, fn) => { saved.push([obj, name, obj[name]]); obj[name]
 let onDisk = new Set();
 let queue = [];
 let created = [];
+let history = []; // what the person has of the show already (profiles.showHistory)
 test.before(() => {
+  patch(profiles, "showHistory", () => history);
   patch(torrentgate, "enabled", () => true);
   patch(discover, "meta", async (kind, id) => (id === SHOW ? META : null));
   patch(discover, "metaCached", () => null);
@@ -51,7 +54,7 @@ test.before(() => {
   patch(downloads, "create", (f) => { created.push(f); const job = { id: `job${created.length}`, ...f, status: "approved" }; queue.push(job); return { job }; });
 });
 test.after(() => { for (const [obj, name, fn] of saved.reverse()) obj[name] = fn; });
-test.beforeEach(() => { onDisk = new Set(); queue = []; created = []; smartdl._internals.tried.clear?.(); });
+test.beforeEach(() => { onDisk = new Set(); queue = []; created = []; sharers = {}; history = []; smartdl._internals.tried.clear?.(); });
 
 const ME = { id: "p1", name: "Pat", prefs: {} };
 
@@ -146,4 +149,36 @@ test("the plan: the next episodes, the top of Continue watching, what was asked 
     overnight._internals.setState(null);
     void store;
   }
+});
+
+// ---------- while an episode plays ----------
+const playing = (episode, position) => smartdl.onProgress("p1", `torrent|x${episode}|0`, position, 3000, { imdbId: SHOW, season: 1, episode, quality: "1080p" });
+const asked = () => created.map((c) => [c.episode, c.auto]);
+test("watching: the next one is asked for three minutes in, once; the one after only when few share", async () => {
+  patch(profiles, "list", () => [ME]);
+  history = [{ season: 1, episode: 1, finished: true, position: 3000, updatedAt: 1 }];
+  await playing(2, 120);
+  assert.deepEqual(asked(), [], "two minutes in: not yet");
+  await playing(2, 185);
+  await playing(2, 190);
+  assert.deepEqual(asked(), [[3, "next"]], "plenty of people share it: the one after can wait");
+});
+test("watching: few share the next one, so the one after it follows right behind", async () => {
+  history = [{ season: 1, episode: 1, finished: true, position: 3000, updatedAt: 1 }];
+  sharers = { 3: 4 };
+  await playing(2, 185);
+  assert.deepEqual(asked(), [[3, "next"], [4, "ahead"]]);
+});
+test("watching: the next one is here already, but the one after is hard to get", async () => {
+  history = [{ season: 1, episode: 1, finished: true, position: 3000, updatedAt: 1 }];
+  onDisk = new Set(["1:3"]);
+  sharers = { 4: 2 };
+  await playing(2, 185);
+  assert.deepEqual(asked(), [[4, "ahead"]]);
+});
+test("watching: the first episode anybody tries of a show waits until a third of it", async () => {
+  await playing(1, 200);
+  assert.deepEqual(asked(), []);
+  await playing(1, 1000);
+  assert.deepEqual(asked(), [[2, "next"]]);
 });

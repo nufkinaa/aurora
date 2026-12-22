@@ -14,7 +14,6 @@ const router = express.Router();
 const lazy = require("../lib/lazy");
 const authmodeLib = lazy(require, "../lib/authmode");
 const smartdlLib = lazy(require, "../media/smartdl");
-const smartcleanLib = lazy(require, "../media/smartclean");
 const untouchedLib = lazy(require, "../media/untouched");
 const sessionsLib = lazy(require, "../lib/sessions");
 const apiRoutes = lazy(require, "./api");
@@ -712,11 +711,6 @@ router.post("/api/profiles/:id/progress", gate, (req, res) => {
   smartdlLib()
     .onProgress(req.params.id, itemId, position, duration, item)
     .catch((e) => console.warn("[smart] failed:", e && e.message ? e.message : e));
-  // …and the other half: a smart-downloaded episode this person has finished
-  // and moved past leaves the disk (media/smartclean.js).
-  smartcleanLib()
-    .onProgress(req.params.id, itemId, position, duration, item)
-    .catch((e) => console.warn("[smart] cleanup failed:", e && e.message ? e.message : e));
 });
 
 // What a saved copy PLAYED while there was no server (the phone's offline

@@ -197,21 +197,22 @@ test("smart cleanup postpones a watched episode someone is playing, and cleans i
   pstore.data.profiles.push({ id: "p-alice", name: "Alice", prefs: {} });
   pstore.data.state = pstore.data.state || {};
   pstore.data.state["p-alice"] = {
-    progress: { "torrent|bbb|0": { position: 2650, duration: 2700, finished: true, updatedAt: 2 } },
-    streamItems: { "torrent|bbb|0": { imdbId: "tt0903799", season: 1, episode: 3 } },
+    progress: {}, streamItems: {},
+    titles: {
+      "tt0903799:1:3": { position: 2650, duration: 2700, finished: true, updatedAt: 2, itemId: "torrent|bbb|0" },
+      "tt0903799:1:4": { position: 300, duration: 2700, finished: false, updatedAt: 3, itemId: "torrent|ccc|0" },
+    },
   };
   // Alice finished E3 and is well into E4 — but somebody (another device,
   // signed in as nobody) is playing E3 right now.
   await play(id3);
-  smartclean._internals.lastRun.clear();
-  let r = await smartclean.onProgress("p-alice", "torrent|ccc|0", 300, 2700, { imdbId: "tt0903799", season: 1, episode: 4 });
+  let r = await smartclean.sweep();
   assert.deepEqual(r.cleaned, []);
   assert.equal(fs.existsSync(ep3), true, "not from under a viewer");
 
-  // later: nobody on it any more, the next check (after the throttle) cleans it
+  // later: nobody on it any more, the next hourly look cleans it
   stopPlaying(id3);
-  smartclean._internals.lastRun.clear();
-  r = await smartclean.onProgress("p-alice", "torrent|ccc|0", 330, 2700, { imdbId: "tt0903799", season: 1, episode: 4 });
+  r = await smartclean.sweep();
   assert.equal(r.cleaned.length, 1);
   assert.equal(fs.existsSync(ep3), false);
 });
