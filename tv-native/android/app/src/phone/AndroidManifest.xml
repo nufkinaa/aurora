@@ -4,10 +4,8 @@
          src/main's — the TV one. Same code, same modules; what differs is what the
          system is told: a phone launcher icon (no leanback), both orientations,
          picture-in-picture, links that open the app, and none of the TV's
-         launcher rows / global search / boot job. -->
+         launcher rows / global search. -->
 
-    <!-- (that job stays after a restart of the phone) -->
-    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Wi-Fi-only saving to the phone (the offline downloads) asks what the line is -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -17,6 +15,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- the in-app updater hands a downloaded APK to the system installer -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- HomeScreenJob stays after the phone was switched off and on -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- voice search (VoiceModule.kt): asked the first time the mic is tapped -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- the player's notification / lock-screen controls (react-native-video's media3
