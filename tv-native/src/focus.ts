@@ -147,6 +147,14 @@ export const noteKey = (evt: unknown) => {
   lastKeyAt = Date.now();
 };
 
+/** Where on the screen the element in focus stands. False: nothing has it, and `then` is not called. */
+export const focusedBox = (then: (x: number, y: number, w: number, h: number) => void): boolean => {
+  const node = held as {measureInWindow?: (fn: typeof then) => void} | null;
+  if (!node?.measureInWindow) return false;
+  node.measureInWindow(then);
+  return true;
+};
+
 /** Snapshot who holds focus now and get back a function that returns it. The
  *  rail takes focus when it opens and has to hand it back on close; letting the
  *  platform decide instead sent focus to the topmost focusable on the page. */

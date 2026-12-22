@@ -1,7 +1,7 @@
 // The layer above the navigator: the words that pass (toasts) and the one panel that may be open
 // (overlay.ts says which). Screens never draw these themselves.
 import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {ActivityIndicator, BackHandler, Linking, StyleSheet, Text, TVFocusGuideView, View} from 'react-native';
+import {ActivityIndicator, BackHandler, Linking, StyleSheet, Text, TVFocusGuideView, useWindowDimensions, View} from 'react-native';
 import Btn from './Btn';
 import Field from './Field';
 import Line from './Line';
@@ -14,23 +14,48 @@ import {UpdateReadySheet, UpdateSheet} from './UpdateSheet';
 import WrongSheet from './WrongSheet';
 import {api} from '../api';
 import {ReportContext, reportContext, reportPeek} from '../clientContext';
-import {useKeyTrap} from '../focus';
+import {focusedBox, useKeyTrap} from '../focus';
 import type {ActionItem, Choose} from '../overlay';
 import {closeOverlay, useOverlay} from '../overlay';
 import {resolvePartyRoute} from '../party';
 import {pushScreen, rootNav} from '../rootNav';
+import {onMove, whenSettled} from '../settle';
 import {showToast, useToasts} from '../toast';
 import {prepareTrailer, ResolvedTrailer} from '../trailers';
 import {track} from '../usage';
 import theme from '../theme';
 
 const {colors, spacing} = theme;
+// Lower than this share of the screen, a focused element reaches into the toasts' place at the foot.
+const TOAST_FOOT = 0.84;
+const REST_MS = 120;
 
+// At the foot of the screen, or at its top while what has the focus is down there: words never lie on it.
 function Toasts() {
   const list = useToasts();
-  if (!list.length) return null;
+  const [high, setHigh] = useState<boolean | null>(null);
+  const {height} = useWindowDimensions();
+  const up = list.length > 0;
+  useEffect(() => {
+    if (!up) return;
+    const place = () => {
+      if (!focusedBox((_x, y, _w, h) => setHigh(y + h > height * TOAST_FOOT))) setHigh(false);
+    };
+    place();
+    let off = () => {};
+    const stop = onMove(() => {
+      off();
+      off = whenSettled(place, REST_MS);
+    });
+    return () => {
+      stop();
+      off();
+      setHigh(null);
+    };
+  }, [up, height]);
+  if (!up || high == null) return null;
   return (
-    <View style={styles.toasts} pointerEvents="none">
+    <View style={[styles.toasts, high ? styles.toastsHigh : styles.toastsLow]} pointerEvents="none">
       {list.map(t => (
         <View key={t.id} style={styles.toast}>
           <Text style={styles.toastText} numberOfLines={2}>
@@ -291,7 +316,9 @@ export default function Overlays() {
 
 const full = {position: 'absolute', top: 0, left: 0, right: 0, bottom: 0} as const;
 const styles = StyleSheet.create({
-  toasts: {position: 'absolute', left: 0, right: 0, bottom: 30, alignItems: 'center', gap: 8, zIndex: 600, elevation: 600},
+  toasts: {position: 'absolute', left: 0, right: 0, alignItems: 'center', gap: 8, zIndex: 600, elevation: 600},
+  toastsLow: {bottom: 30},
+  toastsHigh: {top: 30},
   toast: {maxWidth: '70%', paddingVertical: 11, paddingHorizontal: 20, borderRadius: 14, backgroundColor: 'rgba(26,24,44,0.97)', boxShadow: '0 14px 40px rgba(0,0,0,0.5)'},
   toastText: {color: colors.text, fontSize: 17, lineHeight: 23, fontWeight: '600'},
   report: {minHeight: 92, textAlignVertical: 'top'},
