@@ -1,0 +1,27 @@
+<defs>
+<filter id="clay" x="-15%" y="-15%" width="130%" height="130%" color-interpolation-filters="sRGB">
+<feGaussianBlur in="SourceAlpha" stdDeviation="17" result="soft"/>
+<feTurbulence type="fractalNoise" baseFrequency=".022" numOctaves="3" seed="7" result="n"/>
+<feColorMatrix in="n" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .9 0 0 0 0" result="na"/>
+<feComposite in="soft" in2="na" operator="arithmetic" k1=".10" k2=".95" result="bump"/>
+<feDiffuseLighting in="bump" surfaceScale="26" diffuseConstant="1.22" lighting-color="#fff6ea" result="d"><feDistantLight azimuth="238" elevation="52"/></feDiffuseLighting>
+<feComposite in="d" in2="SourceGraphic" operator="arithmetic" k1=".92" k3=".12" result="lit"/>
+<feSpecularLighting in="bump" surfaceScale="20" specularConstant=".55" specularExponent="22" lighting-color="#fff" result="s"><feDistantLight azimuth="238" elevation="50"/></feSpecularLighting>
+<feComposite in="lit" in2="s" operator="arithmetic" k2="1" k3=".55" result="sum"/>
+<feComposite in="sum" in2="SourceAlpha" operator="in"/>
+</filter>
+<filter id="small" x="-30%" y="-30%" width="160%" height="160%" color-interpolation-filters="sRGB">
+<feGaussianBlur in="SourceAlpha" stdDeviation="5" result="soft"/>
+<feDiffuseLighting in="soft" surfaceScale="9" diffuseConstant="1.2" lighting-color="#fff6ea" result="d"><feDistantLight azimuth="238" elevation="54"/></feDiffuseLighting>
+<feComposite in="d" in2="SourceGraphic" operator="arithmetic" k1=".95" k3=".1" result="lit"/>
+<feSpecularLighting in="soft" surfaceScale="7" specularConstant=".7" specularExponent="26" lighting-color="#fff" result="s"><feDistantLight azimuth="238" elevation="52"/></feSpecularLighting>
+<feComposite in="lit" in2="s" operator="arithmetic" k2="1" k3=".6" result="sum"/>
+<feComposite in="sum" in2="SourceAlpha" operator="in"/>
+</filter>
+<filter id="blur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="14"/></filter>
+<filter id="blurS" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6"/></filter>
+<radialGradient id="stage" cx=".5" cy=".36" r=".72"><stop offset="0" stop-color="#fff" stop-opacity=".34"/><stop offset=".55" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#0a0520" stop-opacity=".34"/></radialGradient>
+<radialGradient id="cheek"><stop offset="0" stop-color="#ff7f8f" stop-opacity=".75"/><stop offset="1" stop-color="#ff7f8f" stop-opacity="0"/></radialGradient>
+<radialGradient id="iris" cx=".42" cy=".34" r=".75"><stop offset="0" stop-color="#4a3a52"/><stop offset=".6" stop-color="#1c1424"/><stop offset="1" stop-color="#0c0812"/></radialGradient>
+</defs>
+<rect width="512" height="512" fill="url(#stage)"/>

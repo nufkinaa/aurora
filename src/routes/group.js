@@ -71,7 +71,7 @@ const gate = (req, res, next) => profilesRoutes()._internals.gate(req, res, next
 
 const actorOf = (req) => {
   const p = profiles.list().find((x) => x.id === req.params.id);
-  return { profileId: req.params.id, name: (p && p.name) || "Someone", avatar: (p && p.avatar) || null, avatarImage: (p && p.avatarImage) || null };
+  return { profileId: req.params.id, name: (p && p.name) || "Someone", avatar: (p && p.avatar) || null, avatarImage: (p && p.avatarImage) || null, color: (p && p.color) || null };
 };
 const deviceOf = (req) => String((req.body && req.body.device) || req.query.device || "").slice(0, 40);
 const send = (res, r) => {

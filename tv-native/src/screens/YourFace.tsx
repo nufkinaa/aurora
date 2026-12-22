@@ -1,0 +1,81 @@
+// Your face: Aurora's own characters, each in its art. The one in focus looks at you, large; OK takes it, on every device.
+import React, {useCallback, useState} from 'react';
+import {FlatList, StyleSheet, Text, View} from 'react-native';
+import {NativeStackScreenProps} from '@react-navigation/native-stack';
+import Face from '../components/Face';
+import Focusable from '../components/Focusable';
+import NavRail from '../components/NavRail';
+import PageHead from '../components/Page';
+import {useApp} from '../AppContext';
+import {characterOf} from '../character';
+import {Character, FACES} from '../faceList';
+import {saveFace} from '../faceSave';
+import {useMe} from '../navSection';
+import {RootStackParamList} from '../navigation';
+import theme, {useTvMetrics} from '../theme';
+import {showToast} from '../toast';
+import {useRouteShown} from '../useRouteShown';
+
+const {colors, fontSize, spacing} = theme;
+const BIG = 196;
+const SIZE = 84;
+const RING = 4;
+const COLS = 7;
+
+const Choice = React.memo(function Choice({f, first, onSee, onTake}: {f: Character; first: boolean; onSee: (f: Character) => void; onTake: (f: Character) => void}) {
+  return (
+    <Focusable uiId="settings.face.save" scaleTo={1.08} hasTVPreferredFocus={first} accessibilityLabel={`${f.says}, ${f.look}`} onFocusChange={on => on && onSee(f)} onPress={() => onTake(f)} style={styles.choice}>
+      <Face name={f.says} emoji={f.id} color={f.colour} size={SIZE} />
+    </Focusable>
+  );
+});
+
+export default function YourFace({navigation}: NativeStackScreenProps<RootStackParamList, 'YourFace'>) {
+  const {profileId} = useApp();
+  const {safeBottom} = useTvMetrics();
+  const me = useMe(profileId);
+  const [start] = useState(() => (me?.avatarImage ? null : characterOf(me?.avatar)) || FACES[0]);
+  const [offered] = useState(() => FACES.filter(f => !(f.grown && me?.kids)));
+  const [seen, setSeen] = useState(start);
+  useRouteShown(true);
+  const take = useCallback(
+    (f: Character) => {
+      navigation.goBack();
+      saveFace(profileId, {avatar: f.id, color: f.colour}, !!me?.avatarImage).catch(() => showToast("Couldn't save that. Try again."));
+    },
+    [navigation, profileId, me?.avatarImage],
+  );
+  return (
+    <View style={styles.root}>
+      <NavRail active="settings" />
+      <PageHead title="Your face" fact="The one you pick goes with you to every device." />
+      <View style={styles.body}>
+        <View style={styles.side}>
+          <Face name={seen.says} emoji={seen.id} color={seen.colour} size={BIG} alive />
+          <Text style={styles.says}>{seen.says}</Text>
+          <Text style={styles.look}>{seen.look}</Text>
+        </View>
+        <FlatList
+          data={offered}
+          numColumns={COLS}
+          keyExtractor={f => f.id}
+          initialNumToRender={Math.max(4, Math.ceil(offered.indexOf(start) / COLS) + 1)}
+          windowSize={5}
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={[styles.grid, {paddingBottom: safeBottom + spacing.lg}]}
+          renderItem={({item}) => <Choice f={item} first={item === start} onSee={setSeen} onTake={take} />}
+        />
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: {flex: 1},
+  body: {flex: 1, flexDirection: 'row', paddingLeft: spacing.contentLeft},
+  side: {width: BIG + 46, alignItems: 'center', paddingRight: 46, paddingTop: 92},
+  says: {color: colors.text, fontSize: 24, lineHeight: 30, fontWeight: '700', letterSpacing: -0.4, marginTop: 16, textAlign: 'center'},
+  look: {color: colors.textDim, fontSize: fontSize.body, lineHeight: 22, marginTop: 1},
+  grid: {paddingTop: spacing.lg, paddingHorizontal: 10},
+  choice: {padding: RING, margin: 3, borderRadius: SIZE / 2 + RING + 3},
+});

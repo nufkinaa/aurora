@@ -1,0 +1,31 @@
+<defs>
+<filter id="glow" filterUnits="userSpaceOnUse" x="-90" y="-90" width="692" height="692" color-interpolation-filters="sRGB">
+<feGaussianBlur in="SourceGraphic" stdDeviation="36" result="w0"/><feComponentTransfer in="w0" result="w"><feFuncA type="linear" slope="1.6"/></feComponentTransfer>
+<feGaussianBlur in="SourceGraphic" stdDeviation="13" result="m0"/><feComponentTransfer in="m0" result="m"><feFuncA type="linear" slope="1.05"/></feComponentTransfer>
+<feGaussianBlur in="SourceGraphic" stdDeviation="4.5" result="s"/>
+<feMerge><feMergeNode in="w"/><feMergeNode in="m"/><feMergeNode in="s"/></feMerge>
+</filter>
+<filter id="near" filterUnits="userSpaceOnUse" x="-40" y="-40" width="592" height="592" color-interpolation-filters="sRGB">
+<feGaussianBlur in="SourceGraphic" stdDeviation="11" result="m0"/><feComponentTransfer in="m0" result="m"><feFuncA type="linear" slope=".8"/></feComponentTransfer><feGaussianBlur in="SourceGraphic" stdDeviation="4" result="s"/>
+<feMerge><feMergeNode in="m"/><feMergeNode in="s"/></feMerge>
+</filter>
+<filter id="glass" filterUnits="userSpaceOnUse" x="-20" y="-20" width="552" height="552"><feGaussianBlur stdDeviation=".9"/></filter>
+<filter id="hot" filterUnits="userSpaceOnUse" x="-20" y="-20" width="552" height="552"><feGaussianBlur stdDeviation="1.8"/></filter>
+<filter id="soft" filterUnits="userSpaceOnUse" x="-60" y="-60" width="632" height="632"><feGaussianBlur stdDeviation="6"/></filter>
+<filter id="paint" filterUnits="userSpaceOnUse" x="0" y="0" width="512" height="512" color-interpolation-filters="sRGB">
+<feTurbulence type="fractalNoise" baseFrequency=".035 .06" numOctaves="4" seed="11" result="n"/>
+<feDiffuseLighting in="n" surfaceScale="5" diffuseConstant="1.1" lighting-color="#fff" result="l"><feDistantLight azimuth="250" elevation="42"/></feDiffuseLighting>
+<feColorMatrix in="l" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0.04  -1.5 0 0 0 1.12"/>
+</filter>
+<pattern id="bricks" width="116" height="92" patternUnits="userSpaceOnUse" x="-24" y="-6">
+<g fill="#fff"><rect x="3" y="3" width="110" height="40" rx="4" fill-opacity=".07"/><rect x="-55" y="49" width="110" height="40" rx="4" fill-opacity=".04"/><rect x="61" y="49" width="110" height="40" rx="4" fill-opacity=".04"/>
+<path d="M6 5h104M-55 51h108M64 51h60" stroke="#fff" stroke-opacity=".17" stroke-width="2.5"/></g>
+<path d="M0 0h116M0 46h116M0 46V0M116 0v46M58 46v46M0 92h116" fill="none" stroke="#04020c" stroke-opacity=".5" stroke-width="5"/>
+</pattern>
+<radialGradient id="night" cx=".5" cy=".47" r=".72"><stop offset="0" stop-color="#0a0618" stop-opacity=".36"/><stop offset=".5" stop-color="#090516" stop-opacity=".48"/><stop offset="1" stop-color="#05030d" stop-opacity=".78"/></radialGradient>
+<linearGradient id="metal" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5b5270"/><stop offset=".28" stop-color="#d9d2ea"/><stop offset=".5" stop-color="#6a6080"/><stop offset="1" stop-color="#1c1528"/></linearGradient>
+<linearGradient id="dead" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6d6483"/><stop offset=".3" stop-color="#9f96b8"/><stop offset=".55" stop-color="#3b3150"/><stop offset="1" stop-color="#1d1630"/></linearGradient>
+<g id="cap"><path d="M0-10h20a10 10 0 0 1 0 20H0z" fill="url(#dead)"/><rect x="-3" y="-12" width="8" height="24" rx="3" fill="url(#metal)"/></g>
+<g id="clip"><rect x="-5.5" y="-16" width="11" height="32" rx="5" fill="#120b20"/><path d="M-1.5-11v20" stroke="#cfc6e6" stroke-opacity=".55" stroke-width="2.5" stroke-linecap="round"/></g>
+</defs>
+<rect width="512" height="512" fill="url(#night)"/><rect width="512" height="512" fill="url(#bricks)"/><rect width="512" height="512" filter="url(#paint)" opacity=".5"/>

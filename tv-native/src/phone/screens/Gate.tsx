@@ -41,7 +41,7 @@ function Person({p, size: face, width, big, busy, onPress}: PersonProps) {
       onPress={() => onPress(p, rectOf(at.current))}
       style={[s.person, {width}, p.locked ? s.locked : busy && s.busy]}>
       <View ref={at} collapsable={false}>
-        <Face who={p} size={face} />
+        <Face who={p} size={face} alive={big} />
       </View>
       <View style={s.names}>
         <Text style={big ? [s.bigName, short && s.bigNameShort] : s.name} numberOfLines={2} textBreakStrategy="simple" maxFontSizeMultiplier={big ? undefined : LONG.test(p.name || '') ? 1 : FIXED}>

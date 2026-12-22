@@ -22,10 +22,11 @@ import {
   TVFocusGuideView,
 } from 'react-native';
 import {useNavigation} from '@react-navigation/native';
+import Face from './Face';
 import Focusable from './Focusable';
 import Icon, {IconName} from './Icon';
 import {useApp} from '../AppContext';
-import {getAuthMode, imgSrc} from '../api';
+import {getAuthMode} from '../api';
 import {afterFocusLeaves, atLeftEdge, captureFocus, clearRailOpener, focusJustMoved, noteOwnFocusMove, noteRail, pressMovedFocus, setRailOpener, useTVKeys} from '../focus';
 import {goSection, useMe, useNewUnseen, NAV_SECTIONS, NavSection} from '../navSection';
 import {canNavigate} from '../navLock';
@@ -237,7 +238,7 @@ export default function NavRail({
     else (navigation as {navigate: (name: string) => void}).navigate('ChildMode');
   };
 
-  const face = {avatar: me?.avatar || '\u{1F37F}', image: me?.avatarImage || null, color: me?.color, kids: !!me?.kids};
+  const face = {name: me?.name || '', emoji: me?.avatar, uri: me?.avatarImage, color: me?.color, kids: !!me?.kids};
   const rowFor = (it: Item) => {
     const i = rows.indexOf(it);
     const profile = it.key === 'profile';
@@ -274,7 +275,7 @@ export default function NavRail({
           item={it =>
             it.key === 'profile' ? (
               <View key={it.key} style={styles.row}>
-                <Face {...face} />
+                <MyFace {...face} />
               </View>
             ) : (
               <View key={it.key} style={styles.row}>
@@ -312,13 +313,10 @@ const Layout = ({rows, item, word}: {rows: Item[]; item: (it: Item) => React.Rea
   </View>
 );
 
-const Face = ({avatar, image, color, kids}: {avatar: string; image: string | null; color?: string | null; kids: boolean}) => (
-  <View style={[styles.avatar, {backgroundColor: color || colors.surfaceHover}, kids && styles.avatarKids]}>
-    {image ? (
-      <Image source={imgSrc(image) || undefined} style={styles.avatarImg} resizeMode="cover" fadeDuration={0} />
-    ) : (
-      <Text style={styles.avatarGlyph}>{avatar}</Text>
-    )}
+// (Children mode: a green ring)
+const MyFace = ({kids, ...who}: React.ComponentProps<typeof Face> & {kids: boolean}) => (
+  <View style={[styles.avatar, kids && styles.avatarKids]}>
+    <Face {...who} size={kids ? 24 : 28} />
   </View>
 );
 
@@ -341,7 +339,7 @@ function NavItem({
 }: {
   label: string;
   icon?: IconName;
-  face?: React.ComponentProps<typeof Face>;
+  face?: React.ComponentProps<typeof MyFace>;
   // "There is something new here".
   dot?: boolean;
   on?: boolean;
@@ -367,7 +365,7 @@ function NavItem({
       style={styles.item}
       invert={ink => (
         <>
-          {face ? <Face {...face} /> : <View style={styles.icon}><Icon name={icon!} size={22} color={ink} /></View>}
+          {face ? <MyFace {...face} /> : <View style={styles.icon}><Icon name={icon!} size={22} color={ink} /></View>}
           <Text style={[styles.word, {color: ink}, !on && ink !== colors.bg && styles.wordOff]} numberOfLines={1}>
             {label}
           </Text>
@@ -418,8 +416,6 @@ const styles = StyleSheet.create({
   wordOff: {color: colors.textDim, fontWeight: '600'},
   newDot: {width: 7, height: 7, borderRadius: 4, backgroundColor: colors.accentStrong},
   avatar: {width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center'},
-  avatarGlyph: {fontSize: 15},
-  avatarImg: {width: '100%', height: '100%', borderRadius: 14},
   // Children mode: the mint ring and the word
   avatarKids: {borderWidth: 2, borderColor: '#86efac'},
   kids: {color: '#86efac', fontSize: 14, lineHeight: 20, fontWeight: '600'},

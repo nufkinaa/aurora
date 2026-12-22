@@ -15,6 +15,7 @@ const authmodeLib = lazy(require, "./lib/authmode");
 const resetgateLib = lazy(require, "./lib/resetgate");
 const authzLib = lazy(require, "./lib/authz");
 const profilesLib = lazy(require, "./profiles");
+const colourOf = (id) => { try { return profilesLib().list().find((p) => p.id === id)?.color || null; } catch { return null; } };
 const untouchedLib = lazy(require, "./media/untouched");
 
 const bans = new JsonStore(path.join(config.DATA_DIR, "bans.json"), {});
@@ -627,6 +628,7 @@ const handleMessage = (client, data, ws) => {
       // presence knows the name; the party chips want the face too
       client.avatar = String(data.avatar || "").slice(0, 8) || null;
       client.avatarImage = typeof data.avatarImage === "string" && data.avatarImage.startsWith("/avatars/") ? data.avatarImage.slice(0, 200) : null;
+      client.color = colourOf(client.profileId);
       break;
 
     // ---------- the devices channel (lib/devices.js has the protocol) ----------

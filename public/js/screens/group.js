@@ -19,7 +19,7 @@ import { qrSvg } from "../qr.js";
 import { openMenu } from "../menu.js";
 import { hero, playButton, moreButton } from "../hero.js";
 import { rise } from "../horizon.js";
-import { faceOf } from "../door.js";
+import { avatarOf } from "../avatar.js";
 import { ls, sess } from "../store.js";
 import { voteDeck } from "../votedeck.js";
 import * as G from "../groupwords.js";
@@ -170,7 +170,7 @@ const room = ({ page, pid, options, first, anew }) => {
   const row = el("div", { class: "seats", role: "list" });
   const seatOf = (m) => {
     const face = el("span", { class: "seat-face", html: '<svg class="ring" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="16.5" pathLength="100"/><circle cx="18" cy="18" r="16.5" pathLength="100"/></svg>' });
-    face.append(faceOf({ ...m, color: (state.profiles || []).find((p) => p.id === m.profileId)?.color }));
+    face.append(avatarOf({ ...m, color: m.color || (state.profiles || []).find((p) => p.id === m.profileId)?.color }, { px: 58 }));
     return el("div", { class: "seat", role: "listitem" }, face, el("span", { class: "seat-name", dir: "auto" }, m.name), el("small", {}));
   };
   const paintSeats = () => {

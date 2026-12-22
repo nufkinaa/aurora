@@ -1,6 +1,8 @@
 // The admin's shared pieces: talking to the server, painting without flicker,
 // words for numbers and times, messages, dialogs.
 
+import { FACES, FACES_V } from "/js/facelist.js";
+
 // ---------- html ----------
 class Html { constructor(s) { this.s = s; } toString() { return this.s; } }
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -219,7 +221,13 @@ export const pic = (src) => {
   return h`<img alt="" data-pic="${src}"${pics.get(src) ? h` src="${pics.get(src)}"` : ""}>`;
 };
 export const cover = (src) => h`<span class="cover">${icon("film")}${src ? pic(src) : ""}</span>`;
-export const face = (p) => h`<span class="face">${p.avatarImage ? pic(p.avatarImage) : p.avatar || (p.name || "?").slice(0, 1).toUpperCase()}</span>`;
+// (the characters are the website's own: public/js/facelist.js)
+const plain = (s) => String(s || "").replace(/\uFE0F/g, "");
+export const face = (p) => {
+  const art = !p.avatarImage && FACES.find((f) => plain(f.id) === plain(p.avatar));
+  const inside = p.avatarImage ? pic(p.avatarImage) : art ? h`<img alt="" src="/faces/${art.name}-s.webp?v=${FACES_V}">` : p.avatar || (p.name || "?").slice(0, 1).toUpperCase();
+  return h`<span class="face" ${art ? h`style="background:${p.color || art.colour}"` : ""}>${inside}</span>`;
+};
 
 // ---------- pieces ----------
 // A line of a list. `to` makes the whole line lead somewhere; `act` puts buttons at its

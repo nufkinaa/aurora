@@ -44,6 +44,7 @@ const SCREENS = {
   MyList: () => require('./screens/MyList').default,
   Settings: () => require('./screens/Settings').default,
   Watched: () => require('./screens/Watched').default,
+  YourFace: () => require('./screens/YourFace').default,
   Downloads: () => require('./screens/Downloads').default,
   Pick: () => require('./screens/Pick').default,
   WhatsNew: () => require('./screens/WhatsNew').default,
@@ -103,8 +104,9 @@ export type RootStackParamList = {
   Calendar: undefined;
   // Children mode (childMode.ts): turn it on, change who is watching, leave it
   ChildMode: undefined;
-  // Settings: what you've watched
+  // Settings: what you've watched, and your face
   Watched: undefined;
+  YourFace: undefined;
   // A show with `season` and `episode` opens at that episode. `save`: Play was pressed on a list, for that
   // episode or for the film; the page carries it out. `versions`: "Other versions" was, in the player: the
   // page opens on them.
@@ -185,6 +187,7 @@ export default function AppNavigator() {
         <Stack.Screen name="MyList" getComponent={SCREENS.MyList} />
         <Stack.Screen name="Settings" getComponent={SCREENS.Settings} />
         <Stack.Screen name="Watched" getComponent={SCREENS.Watched} />
+        <Stack.Screen name="YourFace" getComponent={SCREENS.YourFace} />
         <Stack.Screen name="Search" getComponent={SCREENS.Search} />
         <Stack.Screen name="WhatsNew" getComponent={SCREENS.WhatsNew} />
         <Stack.Screen name="Pick" getComponent={SCREENS.Pick} />

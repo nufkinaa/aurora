@@ -73,7 +73,7 @@ export default function You() {
     <View style={s.root}>
       <ScrollView onScroll={top.onScroll} scrollEventThrottle={32} contentContainerStyle={{paddingTop: useBarBottom() + 14, paddingBottom: useDockSpace(), paddingHorizontal: space.page}}>
         <View style={s.head}>
-          <Face who={me} size={64} />
+          <Face who={me} size={64} alive />
           <Text style={[type.page, s.name]} numberOfLines={2} accessibilityRole="header">
             {me?.name || 'You'}
           </Text>

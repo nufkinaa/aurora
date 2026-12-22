@@ -4,6 +4,7 @@ import React, {useEffect, useRef, useState} from 'react';
 import {FlatList, StyleSheet, Text, TVFocusGuideView, View} from 'react-native';
 import {NativeStackScreenProps} from '@react-navigation/native-stack';
 import Btn from '../components/Btn';
+import Face from '../components/Face';
 import Icon from '../components/Icon';
 import Line from '../components/Line';
 import NavRail from '../components/NavRail';
@@ -24,7 +25,8 @@ const EARLIER = earlierFor('tv');
 
 export default function WhatsNew({navigation}: NativeStackScreenProps<RootStackParamList, 'WhatsNew'>) {
   const {profileId} = useApp();
-  const kid = !!useMe(profileId)?.kids;
+  const me = useMe(profileId);
+  const kid = !!me?.kids;
   const {safeBottom} = useTvMetrics();
   const [older, setOlder] = useState(false);
   // (back from the older ones: focus on the button that opened them)
@@ -35,7 +37,7 @@ export default function WhatsNew({navigation}: NativeStackScreenProps<RootStackP
 
   const go = (to?: NewsPlace) => {
     if (!to || to === 'trip') return; // (a trip is filled on a phone)
-    if (to === 'Watched' || to === 'Wrapped' || to === 'GroupPick') navigation.push(to);
+    if (to === 'Watched' || to === 'Wrapped' || to === 'GroupPick' || to === 'YourFace') navigation.push(to);
     else goSection(navigation, 'settings', to);
   };
   const canTry = (t: {to?: NewsPlace}) => mayTry(t, kid);
@@ -59,7 +61,7 @@ export default function WhatsNew({navigation}: NativeStackScreenProps<RootStackP
           <TVFocusGuideView autoFocus style={styles.things}>
             {NOW.map((t, i) => (
               <View key={t.title} style={styles.thing}>
-                <Icon name={t.icon || 'sparkle'} size={28} color={colors.text} />
+                <View style={styles.mark}>{t.icon === 'face' ? <Face name={me?.name || ''} emoji={me?.avatar} uri={me?.avatarImage} color={me?.color} size={46} alive /> : <Icon name={t.icon || 'sparkle'} size={28} color={colors.text} />}</View>
                 <Text style={styles.title}>{t.title}</Text>
                 <Text style={styles.what}>{t.what}</Text>
                 <View style={styles.try}>
@@ -92,6 +94,7 @@ const styles = StyleSheet.create({
   page: {flex: 1, paddingLeft: spacing.contentLeft, paddingRight: spacing.pageX, paddingTop: 46},
   things: {flexDirection: 'row', gap: 36},
   thing: {flex: 1},
+  mark: {height: 46, justifyContent: 'center', alignItems: 'flex-start'},
   // (two lines of a title keep the three texts and the three buttons level)
   title: {color: colors.text, fontSize: 22, lineHeight: 28, minHeight: 56, fontWeight: '700', letterSpacing: -0.4, marginTop: spacing.md},
   what: {color: colors.textDim, fontSize: fontSize.body, lineHeight: 24, minHeight: 144, marginTop: spacing.sm},

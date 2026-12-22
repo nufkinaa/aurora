@@ -316,7 +316,7 @@ export const Code = ({children}: {children: string | null}) => (
 
 /** Whose password it is. */
 export const FACE = {big: 116, bigShort: 62};
-export const BigFace = ({who}: Pick<React.ComponentProps<typeof Face>, 'who'>) => <Face who={who} size={useRoom().short ? FACE.bigShort : FACE.big} />;
+export const BigFace = ({who}: Pick<React.ComponentProps<typeof Face>, 'who'>) => <Face who={who} size={useRoom().short ? FACE.bigShort : FACE.big} alive />;
 
 /** Something somebody else has to do first. */
 export function Wait({children}: {children: string}) {

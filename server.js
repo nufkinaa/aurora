@@ -375,13 +375,13 @@ app.get("/.well-known/assetlinks.json", require("./src/lib/assetlinks").handler)
 app.get(/^\/js\/.+\.js(?:\.map)?$/, require("./src/lib/jsassets").serve(path.join(__dirname, "public")));
 
 // Code revalidates on every load so updates land at once; images cache for a day. A
-// stylesheet asked for with its ?v= content hash is immutable.
+// stylesheet or a face asked for with its ?v= content hash is immutable.
 app.use(
   express.static(path.join(__dirname, "public"), {
     setHeaders: (res, filePath) => {
       // A typeface that changes gets another file name, so it is immutable too. The
       // version files must always revalidate, or a TV hears of a release a day late.
-      if (/\.woff2$/i.test(filePath) || (/\.css$/i.test(filePath) && /[?&]v=/.test((res.req && res.req.originalUrl) || ""))) {
+      if (/\.woff2$/i.test(filePath) || (/\.css$|[\\/]faces[\\/]/i.test(filePath) && /[?&]v=/.test((res.req && res.req.originalUrl) || ""))) {
         res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
       } else if (/\.(js|css|html)$/i.test(filePath) || /(tv|phone)-version\.json$/i.test(filePath)) {
         res.setHeader("Cache-Control", "no-cache");

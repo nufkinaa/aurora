@@ -25,6 +25,7 @@ const AT: Partial<Record<NewsPlace, [name: string, params?: object]>> = {
   Wrapped: ['Wrapped'],
   GroupPick: ['GroupPick'],
   Watched: ['Settings', {page: 'watched'}],
+  YourFace: ['Settings', {page: 'account'}],
 };
 const go = (to: NewsPlace) => {
   const at = AT[to];

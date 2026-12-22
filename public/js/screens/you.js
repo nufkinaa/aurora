@@ -1,5 +1,6 @@
 // You: on a phone, what the menu behind your face holds on a computer.
 import { el, viewWidth } from "../ui.js";
+import { avatarOf, alive } from "../avatar.js";
 import { state } from "../state.js";
 import { navigate } from "../router.js";
 import { faceLines, voiceLine } from "../face.js";
@@ -23,9 +24,9 @@ export const renderYou = (root) => {
   };
   paint();
   root.append(el("div", { class: "screen page-pad you" },
-    el("header", { class: "you-head" },
-      el("span", { class: "avatar big", style: p.avatarImage ? null : { background: p.color || "" } }, p.avatarImage ? el("img", { src: p.avatarImage, alt: "" }) : p.avatar || ""),
-      el("h1", {}, p.name || "You")),
+    alive(el("header", { class: "you-head" },
+      avatarOf(p, { cls: "avatar big", px: 64 }),
+      el("h1", {}, p.name || "You"))),
     list,
     state.profile && voiceLine()));
   addEventListener("aurora-news", paint);

@@ -104,11 +104,11 @@ ui.test("the name and the face change everywhere at once", async (h) => {
   await open(h, "account");
   await page.click('[data-ui="settings.face"]');
   await page.fill(".face-dialog input", "Noa");
-  await page.click('.face-grid button:has-text("🐼")');
+  await page.click('.face-grid button[aria-label^="Panda"]');
   await page.click('[data-ui="settings.face.save"]');
   await page.waitForSelector(".face-dialog", { state: "detached" });
   assert.match(await page.innerText(".set-main .who"), /Noa/);
-  assert.equal((await page.innerText("#bar .avatar")).trim(), "🐼");
+  assert.equal(await page.getAttribute("#bar .avatar", "data-art"), "panda");
 });
 
 ui.test("a new password: the old one is asked, a wrong one is said on the spot, and this device stays in", { allow: [/401/] }, async (h) => {

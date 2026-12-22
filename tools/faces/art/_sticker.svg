@@ -1,0 +1,10 @@
+<defs>
+<filter id="drop" x="-60" y="-60" width="640" height="640" filterUnits="userSpaceOnUse"><feGaussianBlur stdDeviation="11"/></filter>
+<filter id="near" x="-60" y="-60" width="640" height="640" filterUnits="userSpaceOnUse"><feGaussianBlur stdDeviation="3.5"/></filter>
+<filter id="lifted" x="-60" y="-60" width="640" height="640" filterUnits="userSpaceOnUse"><feGaussianBlur stdDeviation="7"/></filter>
+<radialGradient id="stage" cx=".4" cy=".3" r=".9"><stop offset="0" stop-color="#fff" stop-opacity=".34"/><stop offset=".5" stop-color="#fff" stop-opacity=".04"/><stop offset="1" stop-color="#1c0a38" stop-opacity=".3"/></radialGradient>
+<linearGradient id="sheen" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".5"/><stop offset="1" stop-color="#fff" stop-opacity=".12"/></linearGradient>
+<path id="star" d="M0-24C3-7 7-3 24 0C7 3 3 7 0 24C-3 7-7 3-24 0C-7-3-3-7 0-24z"/>
+</defs>
+<rect width="512" height="512" fill="url(#stage)"/>
+<path d="M-20 300L330-50H440L-20 410zM-20 440L470-50H494L-20 464z" fill="#fff" opacity=".07"/><path d="M60 532L532 60V96L96 532z" fill="#1c0a38" opacity=".05"/>

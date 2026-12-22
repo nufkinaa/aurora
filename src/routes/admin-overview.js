@@ -101,7 +101,7 @@ const watchersOf = (ids) => {
         last = { at: x.updatedAt || 0, episode: about, finished: !!x.finished, position: x.position || 0, duration: x.duration || 0 };
       }
     }
-    if (last) rows.push({ id: p.id, name: p.name, avatar: p.avatar || null, avatarImage: p.avatarImage || null, finished: done, last });
+    if (last) rows.push({ id: p.id, name: p.name, avatar: p.avatar || null, avatarImage: p.avatarImage || null, color: p.color || null, finished: done, last });
   }
   return rows.sort((a, b) => b.last.at - a.last.at);
 };

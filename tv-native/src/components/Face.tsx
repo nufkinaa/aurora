@@ -1,17 +1,20 @@
-// A person as a circle: their picture, their emoji, or the first letters of their name.
+// A person as a circle: their picture, the character they chose, or the first letters of their name.
 import React, {useState} from 'react';
 import {Image, StyleSheet, Text, View} from 'react-native';
 import {artSrc, ImgSource} from '../api';
+import CharacterPic, {characterOf} from '../character';
 import theme from '../theme';
 
 const initials = (name: string) => name.split(/\s+/).map(w => w[0]).filter(Boolean).slice(0, 2).join('').toUpperCase();
 
-export default function Face({name, uri, emoji, color, size = 40}: {name: string; uri?: string | null; emoji?: string | null; color?: string | null; size?: number}) {
+export default function Face({name, uri, emoji, color, size = 40, alive}: {name: string; uri?: string | null; emoji?: string | null; color?: string | null; size?: number; alive?: boolean}) {
   const [broken, setBroken] = useState(false);
   const pic = uri && !broken ? artSrc(uri, size) : null;
+  const art = pic ? null : characterOf(emoji);
+  const ground = pic ? null : color || art?.colour;
   return (
-    <View style={[styles.face, {width: size, height: size, borderRadius: size / 2}, !!color && !pic && {backgroundColor: color}]}>
-      <Text style={[styles.letters, {fontSize: Math.round(size * (emoji ? 0.5 : 0.36))}]}>{emoji || initials(name)}</Text>
+    <View style={[styles.face, {width: size, height: size, borderRadius: size / 2}, !!ground && {backgroundColor: ground}]}>
+      {art ? <CharacterPic of={art} size={size} alive={alive} /> : <Text style={[styles.letters, {fontSize: Math.round(size * (emoji ? 0.5 : 0.36))}]}>{emoji || initials(name)}</Text>}
       {pic && pic.src ? (
         <Image
           source={pic.src as ImgSource}

@@ -336,9 +336,9 @@ module.exports = {
   "settings.downloads": "t",
   "settings.email": "wp",
   "settings.email.save": "p",
-  "settings.face": "wp", // Name and face
+  "settings.face": "wtp", // Name and face; the TV: Your face
   "settings.face.photo": "p",
-  "settings.face.save": "wp",
+  "settings.face.save": "wtp",
   "settings.google": "wp",
   "settings.group": "wtp", // a group in the list at the left
   "settings.history": "wtp", // What you've watched

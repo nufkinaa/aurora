@@ -178,6 +178,7 @@ function Account({prefs, save, kid, navigation}: Shared) {
       />
       {kid === null ? (
         <>
+          <Row uiId="settings.face" label="Your face" sub="One of Aurora's characters, or another." onPress={() => navigation.navigate('YourFace')} />
           <Switch uiId="settings.usagestats" label="Help improve Aurora" sub="Shares which buttons you use. Never what you watch, search or type." on={prefs.usageStats} set={usageStats => save({usageStats})} />
           {getSession() ? (
             <Row
@@ -196,7 +197,7 @@ function Account({prefs, save, kid, navigation}: Shared) {
               }
             />
           ) : null}
-          <Text style={styles.hint}>Your name, face and password: on your phone or the website.</Text>
+          <Text style={styles.hint}>Your name, a photo and your password: on your phone or the website.</Text>
         </>
       ) : null}
     </>

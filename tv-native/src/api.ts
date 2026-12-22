@@ -889,6 +889,7 @@ type PartyMember = {
   name: string;
   avatar?: string | null;
   avatarImage?: string | null;
+  color?: string | null;
   profileId?: string | null;
   away?: boolean; // the socket is gone; the place is kept for a while
 };

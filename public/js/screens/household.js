@@ -2,6 +2,7 @@
 // face on it and what they wrote; and what you sent, with what came of it.
 // It is reached from the row on Home; watching one, or "Not for me", clears it.
 import { el, emptyState, restoreScrollY } from "../ui.js";
+import { avatarOf } from "../avatar.js";
 import { api } from "../api.js";
 import { state } from "../state.js";
 import { card } from "../components.js";
@@ -17,7 +18,7 @@ const EMPTY = {
   got: { title: "Nothing here yet", text: "When someone tells you to watch something, it waits for you here." },
   sent: { title: "You have not sent anything yet", text: "When you love something, send it to someone from its page." },
 };
-const face = (p) => el("span", { class: "hh-face", title: p.name, style: p.color ? { background: p.color } : null }, p.avatarImage ? el("img", { src: p.avatarImage, alt: "" }) : p.avatar || (p.name || "?")[0]);
+const face = (p) => avatarOf(p, { cls: "hh-face", title: p.name });
 
 export const renderHousehold = async (root, params = {}) => {
   if (!state.profile) { navigate("#/"); return; }

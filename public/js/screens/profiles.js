@@ -3,7 +3,8 @@
 import { el, reducedMotion } from "../ui.js";
 import { api, setAuthToken, trustEarly } from "../api.js";
 import { state, setProfile, loadProfiles, recentProfileIds } from "../state.js";
-import { doorPage, faceOf, ask, question, quiet, keepSwitch, whyNot, cap } from "../door.js";
+import { avatarOf, alive } from "../avatar.js";
+import { doorPage, ask, question, quiet, keepSwitch, whyNot, cap } from "../door.js";
 import { rememberProfile, savedToken, keepHere, setKeep } from "../store.js";
 import { showClaim } from "../claim.js";
 import { showLoginScreen } from "./login.js";
@@ -139,7 +140,7 @@ export const showProfileGate = (onChosen, { dismissable = false, pick = null } =
     page.set({
       back: !others || (leave && p === pick) ? leave : faces, label: p.name, // (picked in the menu: Back is the page it was opened over)
       body: [question({
-        title: el("span", { dir: "auto" }, p.name), face: el("div", { class: "door-face big" }, faceOf(p)), field: f, onGo: go, hiddenName: p.name,
+        title: el("span", { dir: "auto" }, p.name), face: el("div", { class: "door-face big" }, avatarOf(p, { px: 148 })), field: f, onGo: go, hiddenName: p.name,
         under: [
           p.kids ? null : keepSwitch(keep, (on) => { keep = on; }),
           el("div", { class: "door-links" },
@@ -226,7 +227,7 @@ export const showProfileGate = (onChosen, { dismissable = false, pick = null } =
   const face = (p, big = false) => el("button", {
     type: "button", "data-of": p.id, class: `door-face focusable${big ? " big" : ""}${p.locked ? " locked" : ""}`, "data-ui": "profile.pick",
     onclick: (e) => open(p, e.currentTarget),
-  }, faceOf(p), el("span", { class: "door-name", dir: "auto" }, p.name, p.kids ? el("small", {}, "Children") : null));
+  }, avatarOf(p, { px: big ? 148 : 116, lazy: !big }), el("span", { class: "door-name", dir: "auto" }, p.name, p.kids ? el("small", {}, "Children") : null));
 
   const paint = () => {
     const all = [...state.profiles].sort((a, b) => (a.name || "").localeCompare(b.name || ""));
@@ -264,6 +265,7 @@ export const showProfileGate = (onChosen, { dismissable = false, pick = null } =
     if (!chosen && page.open) paint();
   };
 
+  alive(page.node);
   // On a computer the last person can simply start typing their password; in a full house,
   // with nobody known, the letters are a name.
   page.node.addEventListener("keydown", (e) => {

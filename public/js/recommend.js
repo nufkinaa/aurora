@@ -10,6 +10,7 @@
 //   muteFrom(item, who)     No more from Dana (with Undo)
 //   watchArrivals()         the toast when something new arrives (main.js, once)
 import { el, icons, toast, haptic, openDialog } from "./ui.js";
+import { avatarOf } from "./avatar.js";
 import { api } from "./api.js";
 import { state } from "./state.js";
 import { navigate } from "./router.js";
@@ -85,7 +86,7 @@ export const canRecommend = (item) => !!state.profile && !!recRefOf(item) && !!r
 const TOP = 8;
 const MIGHT = 5;
 const plain = (v) => String(v || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-const faceOf = (p) => el("span", { class: "person-face", style: p.color && !p.avatarImage ? { background: p.color } : null, "aria-hidden": "true" }, p.avatarImage ? el("img", { src: p.avatarImage, alt: "", loading: "lazy" }) : p.avatar || (p.name || "?")[0]);
+const faceOf = (p) => avatarOf(p, { cls: "person-face", lazy: true });
 // Who sent something to this person, or got something from them: id -> when, the newest
 const lately = async (pid) => {
   const at = new Map();

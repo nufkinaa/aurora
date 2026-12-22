@@ -3,19 +3,16 @@ import { el, toast, openDialog, confirmSheet } from "../ui.js";
 import { state, setProfile, loadProfiles } from "../state.js";
 import { api } from "../api.js";
 import { paintFace } from "../shell.js";
+import { avatarOf, characterOf, alive } from "../avatar.js";
+import { FACES } from "../facelist.js";
 import { reload } from "../back.js";
 import { forgetProfile, ls } from "../store.js";
 import { goLine, switchLine, part, prefNow, savePref } from "./lines.js";
 
-const FACES = [
-  "🍿", "🎬", "🦊", "🐼", "🚀", "🌵", "🦖", "👾", "🐳", "🌙", "⚡", "🔥", "🐱", "🐶", "🦉", "🐸", "🦄", "🐧", "🍕", "🍩",
-  "☕", "🌈", "🎧", "🎮", "🏀", "⚽", "🌊", "🍁", "🎃", "❄️", "💜", "🛸", "🧠", "🕶️", "👑", "🧸",
-];
 const COLOURS = [["#e05f2c", "Orange"], ["#8b7bff", "Violet"], ["#2c9fe0", "Blue"], ["#38b26c", "Green"], ["#d94f8a", "Pink"], ["#e0b52c", "Yellow"], ["#7a5cd6", "Purple"], ["#4ec3c9", "Teal"]];
 const MIN_PASSWORD = 4; // (the server's rule: src/routes/profiles.js)
 const PHOTO_MAX = 2 * 1024 * 1024;
 
-const face = (p, cls = "avatar big") => el("span", { class: cls, style: p.avatarImage ? null : { background: p.color || "" } }, p.avatarImage ? el("img", { src: p.avatarImage, alt: "" }) : p.avatar || "");
 const button = (label, onclick, { primary = false, cls = "", ui = null } = {}) => el("button", { type: "button", class: `btn focusable${primary ? " btn-primary" : ""}${cls ? ` ${cls}` : ""}`, "data-ui": ui, onclick }, label);
 const field = (label, input, hint = null) => el("label", { class: "set-field" }, el("span", {}, label), input, hint ? el("small", {}, hint) : null);
 const input = (attrs) => el("input", { class: "in focusable", type: "text", autocomplete: "off", ...attrs });
@@ -27,21 +24,36 @@ const onEnter = (nodes, fn) => { for (const n of nodes) n.addEventListener("keyd
 const openFace = (redraw) => {
   const p = state.profile;
   const pick = { name: p.name, avatar: p.avatar, color: p.color, avatarImage: p.avatarImage || null, file: null };
+  let ownColour = false; // (a character brings the colour it was drawn for, until one is chosen here)
   const name = input({ value: p.name, maxlength: "24", dir: "auto", "aria-label": "Name" });
-  const big = el("div", { class: "face-now" });
+  const big = alive(el("div", { class: "face-now" }));
   const faces = el("div", { class: "face-grid", role: "radiogroup", "aria-label": "Face" });
   const colours = el("div", { class: "face-colours", role: "radiogroup", "aria-label": "Colour" });
   const noPhoto = button("Use a face instead", () => { pick.avatarImage = null; pick.file = null; paint(); }, { cls: "small quiet" });
   const err = trouble();
+  const offered = FACES.filter((f) => !(f.grown && p.kids));
   const paint = () => {
-    big.replaceChildren(face(pick, "avatar huge"));
+    big.replaceChildren(avatarOf(pick, { cls: "avatar huge", px: 112 }));
     noPhoto.hidden = !pick.avatarImage;
-    for (const b of faces.children) b.setAttribute("aria-checked", String(!pick.avatarImage && b.textContent === pick.avatar));
+    const mine = pick.avatarImage ? null : characterOf(pick.avatar);
+    offered.forEach((f, i) => {
+      const b = faces.children[i];
+      b.setAttribute("aria-checked", String(f === mine));
+      b.firstChild.style.background = f === mine ? pick.color : f.colour;
+    });
     for (const b of colours.children) b.setAttribute("aria-checked", String(b.dataset.colour === pick.color));
     colours.hidden = !!pick.avatarImage;
   };
-  for (const f of FACES) faces.append(el("button", { type: "button", class: "focusable", role: "radio", onclick: () => { pick.avatar = f; pick.avatarImage = null; pick.file = null; paint(); } }, f));
-  for (const [c, word] of COLOURS) colours.append(el("button", { type: "button", class: "focusable", role: "radio", "aria-label": word, "data-colour": c, style: { background: c }, onclick: () => { pick.color = c; paint(); } }));
+  for (const f of offered) {
+    faces.append(el("button", { type: "button", class: "focusable", role: "radio", "aria-label": `${f.says}, ${f.look}`, title: `${f.says}, ${f.look.toLowerCase()}`, onclick: () => {
+      pick.avatar = f.id;
+      if (!ownColour) pick.color = f.colour;
+      pick.avatarImage = null;
+      pick.file = null;
+      paint();
+    } }, avatarOf({ avatar: f.id, color: f.colour }, { px: 62, lazy: true })));
+  }
+  for (const [c, word] of COLOURS) colours.append(el("button", { type: "button", class: "focusable", role: "radio", "aria-label": word, "data-colour": c, style: { background: c }, onclick: () => { pick.color = c; ownColour = true; paint(); } }));
   const photo = () => {
     const f = el("input", { type: "file", accept: "image/jpeg,image/png,image/webp" });
     f.onchange = () => {
@@ -73,7 +85,7 @@ const openFace = (redraw) => {
   paint();
   const d = openDialog({
     title: "Name and face", cls: "face-dialog", focus: matchMedia("(pointer: coarse)").matches ? big : name,
-    body: [el("div", { class: "face-top" }, big, el("div", { class: "face-side" }, name, el("div", { class: "face-photo" }, button("Use a photo", photo, { cls: "small" }), noPhoto))), faces, colours, err],
+    body: [el("div", { class: "face-top" }, big, el("div", { class: "face-side" }, name, el("div", { class: "face-photo" }, button("Use a photo", photo, { cls: "small" }), noPhoto))), colours, faces, err],
     actions: [button("Cancel", () => d.close()), button("Save", save, { primary: true, ui: "settings.face.save" })],
     onClose: () => { if (pick.file && pick.avatarImage) URL.revokeObjectURL(pick.avatarImage); },
   });
@@ -239,7 +251,7 @@ export const account = async ({ redraw }) => {
   const kid = p.kids || null;
   const connect = !!(u && !kid && !u.hasGoogle && (await canGoogle()));
   const who = el("button", { type: "button", class: "line who focusable", "data-ui": "settings.face", onclick: () => openFace(redraw) },
-    face(p), el("span", { class: "line-words" }, el("b", { dir: "auto" }, p.name), u && u.username ? el("small", {}, `@${u.username}`) : null),
+    avatarOf(p, { cls: "avatar big", px: 64 }), el("span", { class: "line-words" }, el("b", { dir: "auto" }, p.name), u && u.username ? el("small", {}, `@${u.username}`) : null),
     el("span", { class: "val" }, "Change"));
   return [
     who,

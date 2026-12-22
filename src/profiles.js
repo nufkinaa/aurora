@@ -6,6 +6,7 @@ const { promisify } = require("util");
 const config = require("./config");
 const scanner = require("./media/scanner");
 const { JsonStore } = require("./lib/jsonstore");
+const { freshFace } = require("./lib/faces");
 // Imports that have to stay inside functions (circular), asked for once instead of
 // on every call (lib/lazy.js): titleKeyOf runs per history row.
 const lazy = require("./lib/lazy");
@@ -714,11 +715,12 @@ const requestProfile = async ({ name, color, avatar, password, realName, note, i
     return { error: `The list of requests is full. Ask ${config.ADMIN_NAME} to go through it, then try again.` };
   }
   const hashed = password ? await hashPassword(String(password)) : null;
+  const face = freshFace(store.data.profiles.map((p) => p.avatar));
   const req = {
     id: crypto.randomBytes(6).toString("hex"),
     name: clean,
-    color: color || "#e05f2c",
-    avatar: avatar || "🙂",
+    color: color || face.colour,
+    avatar: avatar || face.id,
     realName: String(realName || "").trim().slice(0, 60),
     note: String(note || "").trim().slice(0, 200),
     requestedAt: Date.now(),

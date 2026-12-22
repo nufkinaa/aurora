@@ -59,6 +59,7 @@ const memberOf = (client, key) => ({
   name: client.profile || "Someone",
   avatar: client.avatar || null,
   avatarImage: client.avatarImage || null,
+  color: client.color || null,
   profileId: client.profileId || null,
   away: null, // { since, timer } while the socket is gone
   aside: false, // connected, but their film is out of sight and stands
@@ -69,6 +70,7 @@ const publicMember = (m) => ({
   name: m.name,
   avatar: m.avatar,
   avatarImage: m.avatarImage,
+  color: m.color,
   profileId: m.profileId,
   away: !isHere(m),
 });
@@ -261,6 +263,7 @@ const join = (client, code, send, { device, aside = false } = {}) => {
     if (client.profile) known.name = client.profile;
     if (client.avatar) known.avatar = client.avatar;
     if (client.avatarImage) known.avatarImage = client.avatarImage;
+    if (client.color) known.color = client.color;
     byClient.set(client.id, p.code);
     keyOfClient.set(client.id, key);
     if (wasAway && isHere(known)) sendMembers(p, (m) => ({ type: "party_update", party: publicParty(p, m.key), back: known.name }), send, key);

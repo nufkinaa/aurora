@@ -39,6 +39,7 @@ export type GroupMember = {
   on?: string; // "TV" / "phone" / "browser 2" — the same, the device word alone
   avatar?: string | null;
   avatarImage?: string | null;
+  color?: string | null;
   role: GroupRole;
   app: 'tv' | 'phone' | 'web';
   host: boolean;

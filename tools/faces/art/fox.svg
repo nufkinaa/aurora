@@ -1,0 +1,24 @@
+<svg viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg">
+<g filter="url(#grain)">
+<g filter="url(#cut)"><path d="M330 560C392 536 400 486 396 446C392 402 414 366 456 336C462 372 492 404 484 456C476 510 430 560 380 570z" fill="#f2752c"/></g>
+<g filter="url(#snip)"><path d="M456 336C461 368 484 394 485 432L466 418L456 442L440 420L424 440L412 416L399 424C398 392 422 360 456 336z" fill="#fff2de"/></g>
+<g filter="url(#cut)"><path d="M112 560C108 452 172 398 256 398S404 452 400 560z" fill="#d6551f"/></g>
+<g filter="url(#snip)"><path d="M168 400L180 446L196 432L206 474L224 456L234 500L252 478L262 512L276 478L292 500L298 456L316 472L324 430L340 444L346 400z" fill="#fff2de"/></g>
+<g transform="rotate(-5 256 320)">
+<g transform="rotate(30 372 134)"><g filter="url(#cut)"><rect x="284" y="123" width="150" height="24" fill="#ffc936"/></g><path d="M284 139h150v8H284z" fill="#e09a1c"/><path d="M284 123h150v7H284z" fill="#ffe07a"/><path d="M434 123L470 135L434 147z" fill="#f6d9a8"/><path d="M458 131L470 135L458 139z" fill="#3d1f2b"/><path d="M270 123h16v24h-16z" fill="#c9d3dc"/><path d="M274 123h3v24h-3zM280 123h3v24h-3z" fill="#8e9bab"/><path d="M270 123h-10a10 10 0 0 0-10 10v4a10 10 0 0 0 10 10h10z" fill="#f78da2"/></g>
+<g filter="url(#cut)"><path d="M100 252L84 98C83 84 94 80 103 88L236 176z" fill="#d6551f"/></g><path d="M94 196L84 98C83 84 94 80 103 88L163 128L148 132L146 150L130 146L126 168L110 166z" fill="#3d1f2b"/><g filter="url(#snip)"><path d="M120 232L116 146C116 138 122 136 128 141L204 190z" fill="#ffc9a3"/></g><g transform="translate(512 0) scale(-1 1)"><g filter="url(#cut)"><path d="M100 252L84 98C83 84 94 80 103 88L236 176z" fill="#d6551f"/></g><path d="M94 196L84 98C83 84 94 80 103 88L163 128L148 132L146 150L130 146L126 168L110 166z" fill="#3d1f2b"/><g filter="url(#snip)"><path d="M120 232L116 146C116 138 122 136 128 141L204 190z" fill="#ffc9a3"/></g></g>
+<g filter="url(#cut)"><path d="M256 148C222 148 202 158 176 166C140 178 116 212 104 250L58 302L96 306L76 344L122 344L114 378C160 398 210 408 256 430C302 408 352 398 398 378L390 344L436 344L416 306L454 302L408 250C396 212 372 178 336 166C310 158 290 148 256 148z" fill="#f2752c"/></g>
+<path d="M256 148C222 148 202 158 176 166C140 178 116 212 104 250L58 302L96 306L76 344L122 344L114 378C160 398 210 408 256 430z" fill="#ff9447" opacity=".55"/>
+<g filter="url(#snip)"><path d="M256 424C210 402 164 392 122 374L132 338L90 338L108 302L74 298C120 282 162 300 186 322C210 340 236 340 256 346z" fill="#fff2de"/></g>
+<g filter="url(#snip)"><path d="M256 424C302 402 348 392 390 374L380 338L422 338L404 302L438 298C392 282 350 300 326 322C302 340 276 340 256 346z" fill="#f7e2c8"/></g>
+<g fill="#d6551f"><path d="M250 150L256 206L262 150z"/><path d="M222 154L236 194L238 151z"/><path d="M290 154L276 194L274 151z"/></g>
+<g class="open">
+<g filter="url(#snip)"><circle cx="176" cy="288" r="38" fill="#ffc23d"/></g><g filter="url(#snip)"><circle cx="180" cy="289" r="30" fill="#3d1f2b"/></g><circle cx="170" cy="279" r="10" fill="#fff"/><circle cx="191" cy="301" r="4.6" fill="#fff" opacity=".9"/><g filter="url(#snip)"><path d="M130 254C144 222 204 228 220 272C194 254 162 248 130 254z" fill="#d6551f"/></g>
+<g filter="url(#snip)"><circle cx="336" cy="288" r="38" fill="#ffc23d"/></g><g filter="url(#snip)"><circle cx="340" cy="289" r="30" fill="#3d1f2b"/></g><circle cx="330" cy="279" r="10" fill="#fff"/><circle cx="351" cy="301" r="4.6" fill="#fff" opacity=".9"/><g filter="url(#snip)"><path d="M294 256C308 222 370 220 382 258C354 246 322 246 294 256z" fill="#d6551f"/></g>
+</g>
+<g class="shut" fill="#3d1f2b"><path d="M138 282C152 318 200 320 216 286C196 303 158 303 138 282z"/><path d="M374 282C360 318 312 320 296 286C316 303 354 303 374 282z"/></g>
+<ellipse cx="156" cy="354" rx="21" ry="13" fill="#ff9a7c" opacity=".75"/><ellipse cx="356" cy="354" rx="21" ry="13" fill="#ff9a7c" opacity=".7"/>
+<path d="M256 370V382C250 394 234 395 226 387M256 382C264 400 302 398 320 368" fill="none" stroke="#3d1f2b" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
+<g filter="url(#snip)"><path d="M256 376C240 368 224 352 226 340C228 330 284 330 286 340C288 352 272 368 256 376z" fill="#3d1f2b"/></g><path d="M236 341C240 336 254 335 262 336L254 346C246 348 236 348 236 341z" fill="#8a5a66"/>
+</g></g>
+</svg>

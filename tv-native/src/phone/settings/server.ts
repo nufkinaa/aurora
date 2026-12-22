@@ -2,7 +2,7 @@
 // in. A changed password ends every sign-in it opened, this phone's with it: `stayIn` keeps this one.
 import {useCallback, useEffect, useState} from 'react';
 import {useFocusEffect} from '@react-navigation/native';
-import {api, apiOwnHeaders, apiPost, ApiError, apiRequest, getBaseUrl, getSession, Profile, setSession, setToken, SigninUser} from '../../api';
+import {api, apiOwnHeaders, apiPost, ApiError, apiRequest, getBaseUrl, getSession, setSession, setToken, SigninUser} from '../../api';
 import {WORDS} from '../../authFlow';
 import {loadMe, patchMe} from '../../navSection';
 import {registerProfileCache} from '../../profileScope';
@@ -41,11 +41,6 @@ export function useUser(profileId: string) {
 /** This profile as the server has it now, each time the page is in front. */
 export const useFreshMe = (profileId: string) => useFocusEffect(useCallback(() => void loadMe(profileId, 0), [profileId]));
 
-export const saveFace = async (id: string, face: {name: string; avatar: string; color: string}, dropPhoto: boolean) => {
-  const p = await apiRequest<Profile>(of(id), {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(face)});
-  if (dropPhoto) await apiRequest(of(id, '/avatar-image'), {method: 'DELETE'});
-  patchMe(id, {name: p.name, avatar: p.avatar, color: p.color, ...(dropPhoto ? {avatarImage: null} : {})});
-};
 /** Android's own picker, then straight to the server. Null: nothing was picked. */
 export const pickPhoto = async (id: string): Promise<string | null> => {
   const text = await phoneNative.pickAndUploadPhoto(`${getBaseUrl()}${of(id, '/avatar-image')}`, apiOwnHeaders());

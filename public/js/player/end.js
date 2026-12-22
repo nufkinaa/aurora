@@ -2,6 +2,7 @@
 // would like it, and what to watch next. Small over the credits; when the picture ends, the
 // whole screen.
 import { el, artUrl, setBusy } from "../ui.js";
+import { avatarOf } from "../avatar.js";
 import { api } from "../api.js";
 import { state } from "../state.js";
 import { track } from "../usage.js";
@@ -108,7 +109,7 @@ export const addEnd = (player) => {
           b.querySelector("small").textContent = ok ? "Sent" : (r && r.refused && r.refused[0] && r.refused[0].line) || "Try again";
         },
       },
-      el("span", { class: "avatar", style: p.avatarImage ? null : { background: p.color || "" } }, p.avatarImage ? el("img", { src: p.avatarImage, alt: "" }) : p.avatar || ""),
+      avatarOf(p, { px: 64 }),
       el("b", { dir: "auto" }, p.name), el("small", {}, "")))));
 
   const nextFilm = () => {

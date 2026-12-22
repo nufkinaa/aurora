@@ -28,7 +28,32 @@ const SMALL = 92;
 const CELL = 123;
 const RING = 4;
 
-const FaceOf = ({p, size}: {p: Profile; size: number}) => <Face name={p.name} uri={p.avatarImage} emoji={p.avatar} color={p.color} size={size} />;
+const FaceOf = ({p, size, alive}: {p: Profile; size: number; alive?: boolean}) => <Face name={p.name} uri={p.avatarImage} emoji={p.avatar} color={p.color} size={size} alive={alive} />;
+
+// Somebody of the house. The face in focus looks back.
+function Person({p, size, claim, onFocus, onPress}: {p: Profile; size: number; claim: boolean; onFocus?: () => void; onPress: (p: Profile) => void}) {
+  const [here, setHere] = useState(false);
+  return (
+    <View style={[{width: size === BIG ? undefined : CELL}, styles.person, p.locked && styles.locked]}>
+      <Focusable
+        uiId="profile.pick"
+        scaleTo={1.07}
+        hasTVPreferredFocus={claim}
+        accessibilityLabel={p.kids ? `${p.name}, children mode` : p.name}
+        onFocusChange={on => {
+          setHere(on);
+          if (on) onFocus?.();
+        }}
+        onPress={() => onPress(p)}
+        style={{padding: RING, borderRadius: size / 2 + RING + 3}}>
+        <FaceOf p={p} size={size} alive={here} />
+      </Focusable>
+      <Text style={[styles.name, size === BIG && styles.nameBig]} numberOfLines={1}>
+        {p.name}
+      </Text>
+    </View>
+  );
+}
 
 export default function ProfileGate({onChosen, notice}: {
   // `sid`: the session a claimed profile's unlock mints. `extra.mustReset`: a new password is due.
@@ -175,23 +200,7 @@ export default function ProfileGate({onChosen, notice}: {
   const cols = Math.floor((width - 2 * spacing.pageX) / CELL);
   const backAt = promptFor.current ? list.findIndex(p => p.id === promptFor.current) : 0;
   const start = Math.max(0, backAt);
-  const face = (p: Profile, size: number, claim: boolean) => (
-    <View style={[{width: size === BIG ? undefined : CELL}, styles.person, p.locked && styles.locked]}>
-      <Focusable
-        uiId="profile.pick"
-        scaleTo={1.07}
-        hasTVPreferredFocus={claim}
-        accessibilityLabel={p.kids ? `${p.name}, children mode` : p.name}
-        onFocusChange={size === BIG ? on => on && listRef.current?.scrollToOffset({offset: 0, animated: true}) : undefined}
-        onPress={() => press(p)}
-        style={{padding: RING, borderRadius: size / 2 + RING + 3}}>
-        <FaceOf p={p} size={size} />
-      </Focusable>
-      <Text style={[styles.name, size === BIG && styles.nameBig]} numberOfLines={1}>
-        {p.name}
-      </Text>
-    </View>
-  );
+  const toTop = () => listRef.current?.scrollToOffset({offset: 0, animated: true});
   return (
     <Door>
       {loadError && profiles === null ? (
@@ -219,10 +228,10 @@ export default function ProfileGate({onChosen, notice}: {
               <Text style={[styles.say, !!loadError && styles.bad]} numberOfLines={1}>
                 {loadError || notice || ' '}
               </Text>
-              {first ? face(first, BIG, start === 0) : <Skeleton width={BIG} height={BIG} round={BIG / 2} />}
+              {first ? <Person p={first} size={BIG} claim={start === 0} onFocus={toTop} onPress={press} /> : <Skeleton width={BIG} height={BIG} round={BIG / 2} />}
             </View>
           }
-          renderItem={({item, index}) => face(item, SMALL, index + 1 === start)}
+          renderItem={({item, index}) => <Person p={item} size={SMALL} claim={index + 1 === start} onPress={press} />}
         />
       )}
     </Door>

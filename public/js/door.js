@@ -183,10 +183,6 @@ export const firstStop = async ({ anywhere = false } = {}) => {
   return (state.firstVisit = !!(r && r.fresh)) ? "#/taste" : null;
 };
 
-// A person's picture, whoever draws them
-export const faceOf = (p) => el("span", { class: "avatar", "aria-hidden": "true", style: p.avatarImage ? null : { background: p.color || "" } },
-  p.avatarImage ? el("img", { src: p.avatarImage, alt: "" }) : p.avatar || (p.name || "").slice(0, 1));
-
 // ---------- a question ----------
 let seq = 0;
 export const cap = (s) => String(s || "").replace(/^./, (c) => c.toUpperCase());

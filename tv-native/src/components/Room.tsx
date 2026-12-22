@@ -42,7 +42,7 @@ const Seat = React.memo(function Seat({m, share, rings, size, bare, note}: {m: G
             {share > 0 ? <Circle cx={box / 2} cy={box / 2} r={r} fill="none" stroke="url(#light)" strokeWidth={2.5} strokeLinecap="round" strokeDasharray={[whole * share, whole]} /> : null}
           </Svg>
         ) : null}
-        <Face name={m.name} emoji={m.avatar} uri={m.avatarImage} size={size} />
+        <Face name={m.name} emoji={m.avatar} uri={m.avatarImage} color={m.color} size={size} />
       </View>
       {bare ? null : (
         <Text style={styles.name} numberOfLines={1}>

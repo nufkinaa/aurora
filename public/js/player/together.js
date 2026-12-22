@@ -1,6 +1,7 @@
 // Watching together: play, pause and jumps are shared, everyone waits for whoever is still
 // loading, and the panel with the invitation.
 import { el, icons, fmtClock } from "../ui.js";
+import { avatarOf } from "../avatar.js";
 import { state } from "../state.js";
 import { party, createParty, askMore, joinParty, leaveParty, sendPartyState, onPartyState, onPartyUpdate, onPartyEnded, onPartyItem, onPartyReact, serverNow, sayAside, backInParty, sendPartyBuffering, sendPartyReaction, partyInviteUrl, myPartyName, REACTIONS } from "../party.js";
 import { SYNC, targetOf, startsIn, decide, landTolerance, aheadOf, readyToGo, waitingWords } from "../partySync.js";
@@ -192,7 +193,7 @@ export const addTogether = (player) => {
     return [
       heading("Watching together"),
       el("ul", { class: "party-people" }, p.members.map((m) => el("li", { class: m.away ? "away" : "" },
-        el("span", { class: "avatar" }, m.avatarImage ? el("img", { src: m.avatarImage, alt: "" }) : m.avatar || ""),
+        avatarOf(m),
         el("b", { dir: "auto" }, m.id === party.me ? "You" : m.name),
         el("small", {}, m.away ? "Coming back" : p.host && p.host.id === m.id ? "Started it" : "Here")))),
       askButton(),

@@ -4,10 +4,10 @@
 import type {NavSection} from './navSection';
 
 /** Where "Try it" goes; a thing without it is only told. */
-export type NewsPlace = NavSection | 'Watched' | 'Wrapped' | 'GroupPick' | 'trip';
+export type NewsPlace = NavSection | 'Watched' | 'Wrapped' | 'GroupPick' | 'YourFace' | 'trip';
 type Thing = {title: string; what: string; to?: NewsPlace; /** said on one of the two only */ on?: 'tv' | 'phone'};
 
-const NOW: (Thing & {icon?: 'home' | 'sparkle' | 'clock'})[] = [
+const NOW: (Thing & {icon?: 'home' | 'sparkle' | 'face'})[] = [
   {
     icon: 'home',
     title: 'A whole new Aurora',
@@ -29,19 +29,21 @@ const NOW: (Thing & {icon?: 'home' | 'sparkle' | 'clock'})[] = [
   },
   {
     on: 'phone',
-    title: 'Fill up for a trip',
-    what: "Away for 2 hours, 5 hours or a week? Aurora puts that much of what you're watching on this phone, and it plays with no internet.",
-    to: 'trip',
+    title: 'Your face came to life',
+    what: 'Forty-three little characters, drawn for Aurora in clay, neon, cut paper, crayon and ten more kinds of art. Yours is already one of them, and it blinks. Another suits you better? Take it.',
+    to: 'YourFace',
   },
   {
     on: 'tv',
-    icon: 'clock',
-    title: "What you've watched, in one list",
-    what: 'Everything you watched, newest first. Take one off, or all of it. Only you see it.',
-    to: 'Watched',
+    icon: 'face',
+    title: 'Your face came to life',
+    what: 'Forty-three little characters, drawn for Aurora in clay, neon, cut paper and more. Yours is already one of them. Pick another, if you like.',
+    to: 'YourFace',
   },
 ];
 const EARLIER: Thing[] = [
+  {on: 'phone', title: 'Fill up for a trip', what: "Away for 2 hours, 5 hours or a week? Aurora puts that much of what you're watching on this phone, and it plays with no internet.", to: 'trip'},
+  {on: 'tv', title: "What you've watched, in one list", what: 'Everything you watched, newest first. Take one off, or all of it. Only you see it.', to: 'Watched'},
   {title: 'Home shows you more', what: 'Leave Home alone for a moment and it goes on to titles picked for you, one at a time. Touch anything and it stays.', to: 'home'},
   {on: 'phone', title: 'The small window goes on', what: 'It keeps playing into the next episode, with subtitles, also after you lock the phone.'},
   {on: 'tv', title: 'The film as it is', what: '4K, HDR, Dolby Vision, Atmos and DTS go to your TV and sound system untouched. Only what they cannot play is converted.'},
@@ -69,4 +71,4 @@ const here = (on: 'tv' | 'phone') => (t: Thing) => !t.on || t.on === on;
 export const nowFor = (on: 'tv' | 'phone') => NOW.filter(here(on));
 export const earlierFor = (on: 'tv' | 'phone') => EARLIER.filter(here(on));
 /** A child is not sent to choose with others, and saves nothing. */
-export const canTry = (t: {to?: NewsPlace}, kid: boolean) => !!t.to && !(kid && (t.to === 'GroupPick' || t.to === 'trip'));
+export const canTry = (t: {to?: NewsPlace}, kid: boolean) => !!t.to && !(kid && (t.to === 'GroupPick' || t.to === 'YourFace' || t.to === 'trip'));

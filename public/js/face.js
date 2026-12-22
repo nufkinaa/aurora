@@ -1,6 +1,7 @@
 // Your face: the menu behind it on a computer, the same lines as a page
 // (#/you) on a phone. One list for both.
-import { el, icons, escapeHtml } from "./ui.js";
+import { el, icons } from "./ui.js";
+import { avatarOf } from "./avatar.js";
 import { api } from "./api.js";
 import { state, myDownloads, readyToWatch, recentProfileIds } from "./state.js";
 import { navigate } from "./router.js";
@@ -34,7 +35,7 @@ const downloadsNote = () => {
 const others = () => recentProfileIds()
   .map((id) => id !== state.profile?.id && (state.profiles || []).find((p) => p.id === id && !p.locked)).filter(Boolean).slice(0, 3)
   .map((p) => ({
-    icon: `<span class="avatar small" ${p.avatarImage ? "" : `style="background:${escapeHtml(p.color || "")}"`}>${p.avatarImage ? `<img src="${escapeHtml(p.avatarImage)}" alt="">` : escapeHtml(p.avatar || "")}</span>`,
+    icon: avatarOf(p, { cls: "avatar small", px: 26 }).outerHTML,
     label: p.name, ui: "you.switch", do: () => switchProfile(p),
   }));
 

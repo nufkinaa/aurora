@@ -11,6 +11,7 @@ const crypto = require("crypto");
 const config = require("../config");
 const profiles = require("../profiles");
 const sessions = require("../lib/sessions");
+const { freshFace } = require("../lib/faces");
 const realtime = require("../realtime");
 const {
   readCookie, setSessionCookie, visitOnly, clearSessionCookie, sessionFor, appKind, trustedForReset,
@@ -164,8 +165,6 @@ router.post("/api/auth/logout", (req, res) => {
 // with sign-in identity attached: username and/or email + password, plus
 // (optionally) a server-verified Google identity (the pollId a finished Google step
 // left). A password is required either way.
-const AVATARS = ["🍿", "🎬", "🦊", "🐼", "🚀", "🌵", "🦖", "👾", "🐳", "🌙", "⚡", "🔥"];
-const COLORS = ["#e05f2c", "#8b7bff", "#2c9fe0", "#38b26c", "#d94f8a", "#e0b52c", "#7a5cd6", "#4ec3c9"];
 
 router.post("/api/auth/signup", async (req, res) => {
   const { name, username, email, password, note, pollId } = req.body || {};
@@ -193,6 +192,7 @@ router.post("/api/auth/signup", async (req, res) => {
   if (!goog && !String(username || "").trim() && !String(email || "").trim()) {
     return res.status(400).json({ error: "Choose a username, or give an email to sign in with.", field: "username" });
   }
+  const face = freshFace(profiles.list().map((p) => p.avatar)); // (one that few people have)
   const result = await profiles.requestProfile({
     name,
     realName: name, // the display name IS who they are — one field, less form
@@ -202,8 +202,8 @@ router.post("/api/auth/signup", async (req, res) => {
     note,
     googleSub: goog ? goog.sub : null,
     googleEmail: goog ? goog.email : null,
-    color: COLORS[Math.floor(Math.random() * COLORS.length)],
-    avatar: AVATARS[Math.floor(Math.random() * AVATARS.length)],
+    color: face.colour,
+    avatar: face.id,
     ip,
     device: deviceOf(req),
   });

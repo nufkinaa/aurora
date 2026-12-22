@@ -99,7 +99,7 @@ const Together = ({p, asking, onAsk}: {p: Session; asking: boolean; onAsk: () =>
     <>
       {one.members.map(m => (
         <View key={m.id} style={[styles.member, m.away && styles.away]}>
-          <Face name={m.name} uri={m.avatarImage} emoji={m.avatar} size={34} />
+          <Face name={m.name} uri={m.avatarImage} emoji={m.avatar} color={m.color} size={34} />
           <Text style={styles.name} numberOfLines={1}>
             {m.id === party.me ? 'You' : m.name}
           </Text>

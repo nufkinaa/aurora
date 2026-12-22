@@ -2,6 +2,7 @@
 // one. One question at a time, on the door (js/door.js). A profile IS the account, so a sign-in
 // answers with the profile and its unlock: nothing else is asked after it.
 import { el } from "../ui.js";
+import { avatarOf } from "../avatar.js";
 import { api } from "../api.js";
 import { state } from "../state.js";
 import { googleFlavor, googleWebFlow } from "../google.js";
@@ -95,7 +96,7 @@ export const showLoginScreen = ({ view = "signin", profile = null, token = null,
       label: "Your password", back: known ? null : () => signin(as), focus: f.input, foot: known ? [askAccess()] : [],
       body: [question({
         title: known ? el("span", { dir: "auto" }, known.name) : "Your password", field: f, onGo: go, hiddenName: as,
-        face: known ? el("div", { class: "door-face big" }, el("span", { class: "avatar", "aria-hidden": "true", style: { background: known.color || "" } }, known.avatar || "")) : null,
+        face: known ? el("div", { class: "door-face big" }, avatarOf(known, { px: 148 })) : null,
         sub: known ? null : el("span", { dir: "auto" }, as),
         under: [
           keepSwitch(keep, (on) => { keep = on; }),

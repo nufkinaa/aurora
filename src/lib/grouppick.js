@@ -182,6 +182,7 @@ const view = (s, key) => {
     ...(labels.has(m.key) ? labels.get(m.key) : {}), // { label: "Dana (TV)", on: "TV" }
     avatar: m.avatar,
     avatarImage: m.avatarImage,
+    color: m.color,
     role: m.role,
     app: m.app,
     host: m.key === s.hostKey,
@@ -374,6 +375,7 @@ const memberOf = (actor, device, role, app) => ({
   name: actor.name || "Someone",
   avatar: actor.avatar || null,
   avatarImage: actor.avatarImage || null,
+  color: actor.color || null,
   device: tidyDevice(device),
   role: roleOf(role),
   app: appOf(app),
@@ -440,6 +442,7 @@ const join = (actor, code, { device, role, app } = {}) => {
     if (actor.name) known.name = actor.name;
     if (actor.avatar) known.avatar = actor.avatar;
     if (actor.avatarImage) known.avatarImage = actor.avatarImage;
+    if (actor.color) known.color = actor.color;
     s.touchedAt = now();
     bump(s);
     return { session: view(s, key), rejoined: true };

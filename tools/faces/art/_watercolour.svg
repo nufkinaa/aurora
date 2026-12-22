@@ -1,0 +1,49 @@
+<defs>
+<filter id="wash" x="-40" y="-40" width="592" height="592" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feTurbulence type="fractalNoise" baseFrequency="0.013" numOctaves="4" seed="3" result="n"/>
+<feDisplacementMap in="SourceGraphic" in2="n" scale="17" xChannelSelector="R" yChannelSelector="G"/><feGaussianBlur stdDeviation=".55" result="w"/>
+<feGaussianBlur in="w" stdDeviation="4.5"/><feOffset dx="-1.75" dy="-3.5"/><feComponentTransfer result="e"><feFuncR type="discrete" tableValues="0"/><feFuncG type="discrete" tableValues="0"/><feFuncB type="discrete" tableValues="0"/><feFuncA type="table" tableValues="1 .95 .6 .2 .06 0"/></feComponentTransfer>
+<feColorMatrix in="n" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1.32 0 -0.160" result="v"/>
+<feTurbulence type="fractalNoise" baseFrequency=".3" numOctaves="2" seed="8"/><feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.32 0 0 0 -0.16" result="g"/>
+<feComposite in="e" in2="v" operator="arithmetic" k1="-.35" k2="0.95" k3="1"/><feComposite in2="g" operator="arithmetic" k2="1" k3="1" result="p"/>
+<feComposite in="w" in2="p" operator="in"/>
+</filter>
+<filter id="washS" x="-40" y="-40" width="592" height="592" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="4" seed="11" result="n"/>
+<feDisplacementMap in="SourceGraphic" in2="n" scale="8" xChannelSelector="R" yChannelSelector="G"/><feGaussianBlur stdDeviation=".55" result="w"/>
+<feGaussianBlur in="w" stdDeviation="2.6"/><feOffset dx="-1" dy="-2"/><feComponentTransfer result="e"><feFuncR type="discrete" tableValues="0"/><feFuncG type="discrete" tableValues="0"/><feFuncB type="discrete" tableValues="0"/><feFuncA type="table" tableValues="1 .95 .6 .2 .06 0"/></feComponentTransfer>
+<feColorMatrix in="n" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1.20 0 0.0" result="v"/>
+<feTurbulence type="fractalNoise" baseFrequency=".3" numOctaves="2" seed="8"/><feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.24 0 0 0 -0.12" result="g"/>
+<feComposite in="e" in2="v" operator="arithmetic" k1="-.35" k2="0.95" k3="1"/><feComposite in2="g" operator="arithmetic" k2="1" k3="1" result="p"/>
+<feComposite in="w" in2="p" operator="in"/>
+</filter>
+<filter id="bleed" x="-40" y="-40" width="592" height="592" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feTurbulence type="fractalNoise" baseFrequency=".02" numOctaves="5" seed="21" result="n"/>
+<feDisplacementMap in="SourceGraphic" in2="n" scale="44" xChannelSelector="R" yChannelSelector="B" result="w"/><feGaussianBlur in="w" stdDeviation="5.5" result="b"/>
+<feColorMatrix in="n" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1.6 0 0 -.1" result="v"/><feComposite in="b" in2="v" operator="in"/>
+</filter>
+<filter id="reserve" x="-40" y="-40" width="592" height="592" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feTurbulence type="fractalNoise" baseFrequency=".011" numOctaves="3" seed="5" result="n"/>
+<feDisplacementMap in="SourceGraphic" in2="n" scale="34" xChannelSelector="R" yChannelSelector="G"/><feGaussianBlur stdDeviation="1" result="w"/>
+<feMorphology in="w" operator="dilate" radius="1.4"/><feGaussianBlur stdDeviation=".9"/><feColorMatrix type="matrix" values="0 0 0 0 .05 0 0 0 0 .03 0 0 0 0 .2 0 0 0 .34 0" result="line"/>
+<feGaussianBlur in="w" stdDeviation="8"/><feOffset dy="4"/><feColorMatrix type="matrix" values="0 0 0 0 .05 0 0 0 0 .03 0 0 0 0 .2 0 0 0 .42 0" result="halo"/>
+<feMerge result="dark"><feMergeNode in="halo"/><feMergeNode in="line"/></feMerge><feComposite in="dark" in2="w" operator="out" result="out"/>
+<feGaussianBlur in="w" stdDeviation="16"/><feColorMatrix type="matrix" values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .5 .28"/><feComposite in2="w" operator="in" result="pale"/>
+<feMerge result="all"><feMergeNode in="out"/><feMergeNode in="pale"/></feMerge>
+<feTurbulence type="fractalNoise" baseFrequency=".0085" numOctaves="3" seed="33"/><feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 5.2 0 0 -1.75" result="lost"/><feComposite in="all" in2="lost" operator="in"/>
+</filter>
+<filter id="nib" x="-40" y="-40" width="592" height="592" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feTurbulence type="fractalNoise" baseFrequency=".09" numOctaves="2" seed="4" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="2.6" xChannelSelector="R" yChannelSelector="G"/><feGaussianBlur stdDeviation=".4" result="w"/>
+<feTurbulence type="fractalNoise" baseFrequency=".03 .04" numOctaves="3" seed="9"/><feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 3 0 0 -.4" result="v"/>
+<feComposite in="w" in2="v" operator="in" result="a"/><feComponentTransfer in="w" result="b"><feFuncA type="linear" slope=".7"/></feComponentTransfer><feMerge><feMergeNode in="b"/><feMergeNode in="a"/></feMerge>
+</filter>
+<filter id="mottle" x="-40" y="-40" width="592" height="592" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency=".0055 .007" numOctaves="3" seed="14"/><feColorMatrix type="matrix" values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 2.8 0 0 0 -1.05"/></filter>
+<filter id="drying" x="-40" y="-40" width="592" height="592" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency=".0055 .007" numOctaves="3" seed="14"/><feColorMatrix type="matrix" values="0 0 0 0 .05 0 0 0 0 .03 0 0 0 0 .2 1 0 0 0 0"/><feComponentTransfer><feFuncA type="table" tableValues="0 0 0 0 0 0 0 0 0 0 0 0 0 .02 .04 .07 .1 .15 .3 0 0 0 0 0 .02 .05 .1 .22 0 0 0 0 0 0 0 0 0 0 0 0 0"/></feComponentTransfer><feGaussianBlur stdDeviation="1.1"/></filter>
+<filter id="tooth" x="-40" y="-40" width="592" height="592" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency=".13" numOctaves="4" seed="2" result="t"/><feDiffuseLighting in="t" surfaceScale="1.3" diffuseConstant="1.05" lighting-color="#fff"><feDistantLight azimuth="235" elevation="62"/></feDiffuseLighting><feColorMatrix type="matrix" values="0 0 0 0 .1 0 0 0 0 .07 0 0 0 0 .2 -2.4 0 0 0 2.2"/></filter>
+<filter id="soft" x="-40" y="-40" width="592" height="592" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="2.4"/></filter>
+<radialGradient id="room" cx=".5" cy=".42" r=".74"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset=".6" stop-color="#fff" stop-opacity=".05"/><stop offset="1" stop-color="#0a0628" stop-opacity=".2"/></radialGradient>
+<g id="grain"><rect x="-10" y="-10" width="532" height="532" filter="url(#tooth)" opacity=".2"/></g>
+</defs>
+<rect width="512" height="512" fill="url(#room)"/>
+<rect width="512" height="512" filter="url(#mottle)" opacity=".42"/>
+<rect width="512" height="512" filter="url(#drying)" opacity=".85"/>

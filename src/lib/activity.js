@@ -89,7 +89,7 @@ const gather = () => {
   const { movies, shows } = require("../media/scanner").index;
   const personOf = (id, name) => {
     const p = people.find((x) => (id ? x.id === id : x.name === name));
-    return p ? { id: p.id, avatar: p.avatar || null, avatarImage: p.avatarImage || null } : null;
+    return p ? { id: p.id, avatar: p.avatar || null, avatarImage: p.avatarImage || null, color: p.color || null } : null;
   };
   const titleOf = (title, isEpisode) => {
     const t = (isEpisode ? shows : movies).find((x) => x.title === title);

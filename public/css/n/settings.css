@@ -23,11 +23,11 @@
 
 /* who you are */
 .line.who { gap: 18px; padding: 16px 0 20px; } .line.who > :first-child { flex: none; } .line.who .line-words { flex: 1; } .line.who b { font-size: 1.24rem; font-weight: 680; letter-spacing: -.018em; }
-.avatar.huge { width: 96px; height: 96px; border-radius: 30px; font-size: 3.1rem; }
+.avatar.huge { width: 112px; height: 112px; border-radius: 36px; font-size: 3.5rem; }
 .face-top { display: flex; align-items: center; gap: 20px; margin-bottom: 22px; } .face-side { flex: 1; min-width: 0; display: grid; gap: 10px; } .face-photo { display: flex; flex-wrap: wrap; gap: 6px; }
-.face-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(50px, 1fr)); gap: 4px; }
-.face-grid button { aspect-ratio: 1; display: grid; place-items: center; font-size: 1.62rem; border-radius: 15px; corner-shape: squircle; transition: background 160ms; } @media (hover: hover) { .face-grid button:hover { background: var(--fill); } } .face-grid [aria-checked="true"] { background: var(--fill-2); box-shadow: inset 0 0 0 2px #fff; }
-.face-colours { display: grid; grid-template-columns: repeat(8, minmax(0, 36px)); gap: 10px; margin-top: 20px; } .face-colours button { aspect-ratio: 1; border-radius: 12px; corner-shape: squircle; } .face-colours [aria-checked="true"] { box-shadow: 0 0 0 3px #16142a, 0 0 0 5px #fff; }
+.face-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 9px; }
+.face-grid button { aspect-ratio: 1; border-radius: 21px; corner-shape: squircle; transition: transform 200ms var(--ease); } .face-grid .avatar { width: 100%; height: 100%; border-radius: inherit; } @media (hover: hover) { .face-grid button:hover { transform: scale(1.07); } } .face-grid [aria-checked="true"] { box-shadow: 0 0 0 3px #16142a, 0 0 0 5px #fff; }
+.face-colours { display: grid; grid-template-columns: repeat(8, minmax(0, 36px)); gap: 10px; margin-bottom: 24px; } .face-colours button { aspect-ratio: 1; border-radius: 12px; corner-shape: squircle; } .face-colours [aria-checked="true"] { box-shadow: 0 0 0 3px #16142a, 0 0 0 5px #fff; }
 .set-field { display: grid; gap: 7px; margin-bottom: 14px; } .set-field > span { font-weight: 600; color: var(--ink-2); font-size: .95rem; }
 .modal .set-hint { padding: 0 0 14px; } .modal .link-btn { margin: -4px 0 16px; padding: 4px 0; }
 .set-trouble { min-height: 1.5em; margin-top: 8px; color: var(--red); font-size: .95rem; }

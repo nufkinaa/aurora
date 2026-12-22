@@ -3,6 +3,7 @@
 // its way. The markup is in index.html, so it is there with the first paint;
 // this file makes it answer.
 import { $, $$ } from "./ui.js";
+import { fillAvatar } from "./avatar.js";
 import { track } from "./usage.js";
 
 const bar = $("#bar");
@@ -83,10 +84,8 @@ const light = (box) => {
 export const paintFace = (profile) => {
   dock.classList.toggle("kids", !!profile?.kids); // (Children mode has no downloads)
   for (const a of $$(".face .avatar")) {
-    a.replaceChildren();
-    if (!profile) continue;
-    if (profile.avatarImage) { const img = new Image(); img.src = profile.avatarImage; img.alt = ""; a.append(img); }
-    else { a.textContent = profile.avatar || ""; a.style.background = profile.color || ""; }
+    if (profile) fillAvatar(a, profile);
+    else a.replaceChildren();
   }
 };
 // share: 0..1 of everything on its way, or null; news: something landed or is new
