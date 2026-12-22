@@ -25,6 +25,7 @@ node --test --test-name-pattern="Up next" test/ui/player-episodes.test.js
 HEADED=1 node --test test/ui/wall.test.js        # watch it in a window
 UI_VERBOSE=1 node --test test/ui/live.test.js    # with the private server's log
 UI_BROWSER=msedge npm run test:ui                # Edge instead of Chrome
+UI_SHOTS=1 node --test test/ui/calendar.test.js  # also write the tests' pictures to test/ui/artifacts/
 ```
 
 (In PowerShell: `$env:HEADED = "1"; node --test test/ui/wall.test.js`.)
