@@ -145,7 +145,7 @@ const judgeSessions = (recent, base) => {
   const r = rate(recent.abnormal, recent.ended);
   const b = base && base.ended >= 10 ? rate(base.abnormal, base.ended) : 0.05;
   if (recent.abnormal >= 3 && r >= Math.max(0.2, 2 * b + 0.1)) {
-    return [{ level: "warn", title: "Viewers are being cut off", text: `${recent.abnormal} of the last ${recent.ended} viewings ended in the middle of the film right after a stall or an error — people gave up, or the player did.`, evidence: `${pc(r)} ended abnormally (usual: ${base && base.ended >= 10 ? pc(b) : "no baseline yet"})`, setting: "The Playback line and Server → Logs (filter: play) say which titles." }];
+    return [{ level: "warn", title: "Viewers are being cut off", text: `${recent.abnormal} of the last ${recent.ended} viewings ended in the middle of the film right after a stall or an error — people gave up, or the player did.`, evidence: `${pc(r)} ended abnormally (usual: ${base && base.ended >= 10 ? pc(b) : "no baseline yet"})`, setting: "The Playback line and Server → What the server wrote (find: play) say which titles." }];
   }
   return [];
 };
@@ -274,10 +274,10 @@ const judgeDownloads = (n) => {
   const findings = [];
   const all = n.done + n.failed;
   if (n.failed >= 3 && n.failed / all >= 0.4) {
-    findings.push({ level: "warn", title: "Many downloads are failing", text: `${n.failed} of the last ${all} downloads failed${n.lastError ? ` — the most recent said: ${n.lastError}` : ""}.`, evidence: `${pc(n.failed / all)} failed over 7 days`, setting: "Downloads tab: the failed ones say why; “Try again” picks another source." });
+    findings.push({ level: "warn", title: "Many downloads are failing", text: `${n.failed} of the last ${all} downloads failed${n.lastError ? ` — the most recent said: ${n.lastError}` : ""}.`, evidence: `${pc(n.failed / all)} failed over 7 days`, setting: "Library → All downloads → Stopped: each says why, and “Try again” picks another source." });
   }
   if (n.pendingOld > 0) {
-    findings.push({ level: "warn", title: "Requests are waiting for you", text: `${plural(n.pendingOld, "download request has", "download requests have")} been waiting more than a day for your approval; the oldest for ${fmtAge(n.oldestPendingMs)}.`, evidence: `${n.pending} waiting in all`, setting: "Downloads tab → Approve or Decline." });
+    findings.push({ level: "warn", title: "Requests are waiting for you", text: `${plural(n.pendingOld, "download request has", "download requests have")} been waiting more than a day for your approval; the oldest for ${fmtAge(n.oldestPendingMs)}.`, evidence: `${n.pending} waiting in all`, setting: "Home → Waiting for you: Allow or No." });
   }
   return findings;
 };
@@ -393,7 +393,7 @@ const checkHelpers = async (ctx = {}) => {
     });
   }
   if (orphans == null) orphans = 0;
-  if (orphans > 0) findings.push({ level: "warn", title: "The download engine has work nobody asked for", text: `The download engine is busy with ${plural(orphans, "download")} that no job in the queue owns. Their staging folders are purged by the Staging check after an hour.`, evidence: `${orphans} unowned`, setting: "If they stay: Server → Actions → Restart Aurora." });
+  if (orphans > 0) findings.push({ level: "warn", title: "The download engine has work nobody asked for", text: `The download engine is busy with ${plural(orphans, "download")} that no job in the queue owns. Their staging folders are purged by the Staging check after an hour.`, evidence: `${orphans} unowned`, setting: "If they stay: Server → Restart." });
   return {
     status: findings.length ? "warn" : "ok",
     summary: helpers.length ? `${plural(helpers.length, "converter")} running, ${stuck.length ? `${stuck.length} with nobody watching` : "all with a viewer"}` : "no helper processes running",

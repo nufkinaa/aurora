@@ -84,7 +84,7 @@ const startOnce = async (opts = {}) => {
       fs.copyFileSync(path.join(REPO, "server.js"), path.join(root, "ui-instance.js"));
       fs.cpSync(path.join(REPO, "src"), path.join(root, "src"), { recursive: true });
     }
-    fs.copyFileSync(path.join(REPO, "test", "ui", "support", "server-preload.js"), path.join(root, "ui-preload.js"));
+    fs.writeFileSync(path.join(root, "ui-preload.js"), `require(${JSON.stringify(path.join(REPO, "test", "ui", "support", "server-preload.js"))});\n`);
     fs.copyFileSync(path.join(__dirname, "probe.js"), path.join(root, "eff-probe.js"));
     if (opts.script) fs.copyFileSync(opts.script, path.join(root, "eff-script.js"));
     fs.cpSync(path.join(REPO, "public"), path.join(root, "public"), { recursive: true, filter: (src) => !/\.apk$/i.test(src) });

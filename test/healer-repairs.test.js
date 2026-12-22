@@ -179,8 +179,8 @@ test("attempt: runs, counts per (repair, subject), waits out the cooldown, then 
   w.clock.now += 31 * MIN;
   const over = go();
   assert.deepEqual([over.ran, over.state, over.tried], [false, "limit", 4]);
-  assert.equal(over.sentence, "tried 4 times today, needs you — Server → Actions → Tidy stream leftovers");
-  assert.deepEqual(over.press, { action: "sweep-streams", label: "Server → Actions → Tidy stream leftovers" });
+  assert.equal(over.sentence, "tried 4 times today, needs you — Tidy stream leftovers");
+  assert.deepEqual(over.press, { action: "sweep-streams", label: "Tidy stream leftovers" });
   assert.equal(w.fake.calls.filter((c) => c.subject === "stuck helpers").length, 4);
   // the counters are in the store (so a restart does not reset them)…
   assert.equal(w.st.data.repairs["sweep-streams|stuck helpers"].length, 4);
@@ -220,7 +220,7 @@ test("config: \"healer\": { \"autoRepair\": false } switches every automatic rep
   let w = wire({ healer: { autoRepair: false } });
   const r = repairs.attempt("backup-now", { subject: "stale", why: "old" });
   assert.deepEqual([r.ran, r.state], [false, "off"]);
-  assert.match(r.sentence, /automatic repair is switched off in config\.json — press Server → Actions → Back up now/);
+  assert.match(r.sentence, /automatic repair is switched off in config\.json — press Back up now/);
   assert.equal(w.fake.calls.length, 0);
   w = wire({ healer: { off: ["backup-now"] } });
   assert.equal(repairs.attempt("backup-now", { subject: "stale", why: "old" }).state, "off");
@@ -294,7 +294,7 @@ test("with autoRepair off the checks still run and the finding names the button 
   const r = await healer.run({ checks, send: () => {} });
   assert.equal(w.fake.calls.length, 0);
   assert.equal(r.checks[0].status, "warn", "the check ran");
-  assert.equal(r.checks[0].findings[0].press.label, "Server → Actions → Tidy stream leftovers");
+  assert.equal(r.checks[0].findings[0].press.label, "Tidy stream leftovers");
   assert.equal(healer.status().autoRepair.on, true, "status() reads the real config, where repairs are on by default");
   unwire();
 });
@@ -339,7 +339,7 @@ test("alerts: a new finding class pages at most once per cooldown, sends 'recove
 test("the alert names what the healer did and the exact button", () => {
   const body = healer._internals.alertBody({
     status: "fail", summary: "1 error, 0 warnings in the last 15 min · 1 known problem",
-    findings: [{ level: "fail", title: "A drive is full", text: "A drive is full: Aurora could not write a file.", did: "tried 4 times today, needs you — Server → Actions → Tidy stream leftovers", press: { action: "sweep-streams", label: "Server → Actions → Tidy stream leftovers" } }],
+    findings: [{ level: "fail", title: "A drive is full", text: "A drive is full: Aurora could not write a file.", did: "tried 4 times today, needs you — Tidy stream leftovers", press: { action: "sweep-streams", label: "Tidy stream leftovers" } }],
   });
-  assert.match(body, /1 known problem\nA drive is full: Aurora could not write a file\.\nDid: tried 4 times today, needs you — Server → Actions → Tidy stream leftovers\nPress: Server → Actions → Tidy stream leftovers/);
+  assert.match(body, /1 known problem\nA drive is full: Aurora could not write a file\.\nDid: tried 4 times today, needs you — Tidy stream leftovers\nPress: Tidy stream leftovers/);
 });

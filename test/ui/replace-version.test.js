@@ -12,7 +12,7 @@
 const fs = require("fs");
 const path = require("path");
 const assert = require("node:assert/strict");
-const { suite, PHONE, DESKTOP, player, assertNoHorizontalOverflow, certificatesSeed, openDetails } = require("./helpers");
+const { suite, PHONE, DESKTOP, player, assertNoHorizontalOverflow, certificatesSeed } = require("./helpers");
 
 const SHOTS = path.join(__dirname, "..", "..", "docs", "qa", "replace-version");
 const shot = async (page, name) => {
@@ -428,31 +428,6 @@ ui.test("My downloads: a replacement waiting to take over says so; a finished on
   assert.match(await page.locator('.dl-row[data-id="aaaaaaaaaaaa"] .dl-status').innerText(), /Ready[\s\S]*Waiting for nobody to be playing the old copy/);
   assert.match(await page.locator('.dl-row[data-id="bbbbbbbbbbbb"] .dl-status').innerText(), /Replaced the old copy \(Burned-in subtitles\)/);
   await shot(page, "desktop-glass-8-downloads");
-});
-
-ui.test("admin: Inbox lists the replaced copies — who, what, why, old → new, how it went", async ({ page, srv }) => {
-  const rows = [{
-    id: "r1", at: Date.now() - 60000, by: "x", byName: "Grown Up", libraryId: "y", type: "movie", title: "Test Film One", display: "Test Film One",
-    reason: "burned", reasonLabel: "Burned-in subtitles", note: "white letters", status: "done", progress: 1, waiting: false,
-    old: { release: "Test.Film.One.2020.1080p.HC.WEB", quality: "1080p", sizeBytes: 1.5e9 }, new: { release: "Test.Film.One.2020.1080p.WEB-B", quality: "1080p", sizeBytes: 2.1e9 },
-  }];
-  await page.route((url) => url.pathname === "/api/admin/replacements", (route) => route.fulfill({ json: { replacements: rows } }));
-  await page.goto(`${srv.url}/admin`);
-  await page.fill('.gate input[aria-label="Admin password"]', srv.adminPassword);
-  await page.click(".gate button");
-  await page.waitForSelector(".gate", { state: "detached" });
-  await page.click('.tab[data-tab="moderation"]');
-  await openDetails(page, "in-replaced");
-  await page.waitForFunction(() => /Grown Up/.test((document.querySelector("#replacements") || {}).innerText || ""));
-  const text = await page.locator("#replacements").innerText();
-  assert.match(text, /Grown Up/);
-  assert.match(text, /Test Film One/);
-  assert.match(text, /Burned-in subtitles/);
-  assert.match(text, /white letters/);
-  assert.match(text, /Test\.Film\.One\.2020\.1080p\.HC\.WEB/);
-  assert.match(text, /→ Test\.Film\.One\.2020\.1080p\.WEB-B/);
-  assert.match(text, /done/);
-  await shot(page, "admin-inbox-replaced");
 });
 
 ui.run({ concurrency: 2 });

@@ -67,7 +67,7 @@ there is room.
 | Next episode | smart downloads, for later |
 | Background | a followed show's new episode |
 
-- "Downloads at once" (Admin → Downloads, 1-6, 2 while someone watches) counts
+- "Downloads at once" (Admin → Library → Download rules, 1-6, 2 while someone watches) counts
   downloads that are alive. One torrent counts once, however many of its episodes
   are wanted. At most three per person.
 - A waiting job moves up a class every 30 minutes, never past "Asked for".

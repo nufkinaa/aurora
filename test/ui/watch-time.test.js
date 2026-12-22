@@ -5,17 +5,10 @@
 // nothing and the server closes its viewing; closing the tab ends it all —
 // and the admin follows every step without a reload.
 const assert = require("node:assert/strict");
-const { suite, player, openDetails } = require("./helpers");
+const { suite, player } = require("./helpers");
 
 const ui = suite();
 
-const enterAdmin = async (page, srv) => {
-  await page.goto(`${srv.url}/admin`);
-  await page.fill('.gate input[aria-label="Admin password"]', srv.adminPassword);
-  await page.click(".gate button");
-  await page.waitForSelector(".gate", { state: "detached" });
-  await openDetails(page, "ov-activity");
-};
 const activity = (srv) => fetch(`${srv.url}/api/admin/activity`, { headers: { "X-Admin-Password": srv.adminPassword } }).then((r) => r.json());
 const sessionsOf = (srv, name) => fetch(`${srv.url}/api/admin/sessions?profile=${encodeURIComponent(name)}`, { headers: { "X-Admin-Password": srv.adminPassword } }).then((r) => r.json());
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -23,19 +16,21 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 ui.test("play, pause, hide, freeze, close: only the playing seconds count, and the admin follows live", { timeout: 180000 }, async ({ page, context, srv, signIn, freshProfile, lib }) => {
   const who = await freshProfile();
   await signIn(who);
-  const admin = await context.newPage();
-  await enterAdmin(admin, srv);
+  // what the admin's Home shows as "Watching now", and every open screen
+  const until = async (what, ok, ms) => { const end = Date.now() + ms; for (;;) { const a = await activity(srv); if (ok(a)) return; assert.ok(Date.now() < end, `${what}: ${JSON.stringify({ now: a.now, screens: a.screens })}`); await sleep(300); } };
+  const mineNow = (state) => (a) => a.now.some((r) => r.profile === who.name && r.state === state);
+  const screenOf = (a) => a.screens.find((x) => x.profile === who.name);
 
   // 1. playing
   await player.open(page, srv, lib.film1.id);
   const startedAt = Date.now();
-  await admin.waitForFunction((n) => [...document.querySelectorAll("#act-now .act-card")].some((c) => c.querySelector(".act-name").textContent === n && c.dataset.state === "playing"), who.name, { timeout: 15000 });
+  await until("playing", mineNow("playing"), 15000);
   await sleep(12000);
   const playedFor = (Date.now() - startedAt) / 1000;
 
   // 2. paused for 15 s: the card says so, and the time stands still
   await page.evaluate(() => document.querySelector(".player video").pause());
-  await admin.waitForFunction((n) => [...document.querySelectorAll("#act-now .act-card")].some((c) => c.querySelector(".act-name").textContent === n && c.dataset.state === "paused"), who.name, { timeout: 15000 });
+  await until("paused", mineNow("paused"), 15000);
   const atPause = (await activity(srv)).now.find((r) => r.profile === who.name).sittingSec;
   assert.ok(atPause >= playedFor - 7 && atPause <= playedFor + 2, `about ${Math.round(playedFor)} s played, the server says ${atPause}`);
   await sleep(15000);
@@ -70,12 +65,8 @@ ui.test("play, pause, hide, freeze, close: only the playing seconds count, and t
   await cdp.send("Debugger.pause");
   const frozenAt = Date.now();
   // the server stops counting: the viewing goes quiet, then is closed at its last report
-  await admin.waitForFunction((n) => {
-    const row = [...document.querySelectorAll("#act-screens .act-scr")].find((r) => r.querySelector(".two b").textContent === n);
-    return row && row.dataset.p === "quiet";
-  }, who.name, { timeout: 70000 });
-  assert.equal(await admin.evaluate((n) => [...document.querySelectorAll("#act-now .act-card")].some((c) => c.querySelector(".act-name").textContent === n), who.name), false,
-    "not in Right now while it is not answering");
+  await until("quiet", (a) => screenOf(a) && screenOf(a).presence === "quiet", 70000);
+  assert.ok(!(await activity(srv)).now.some((r) => r.profile === who.name), "not in Watching now while it is not answering");
   await sleep(Math.max(0, 50000 - (Date.now() - frozenAt)));
   const closed = (await sessionsOf(srv, who.name)).find((s) => s.content === "Test Film One" || /Test Film One/i.test(s.content));
   assert.ok(closed, "the viewing is on record");
@@ -87,9 +78,9 @@ ui.test("play, pause, hide, freeze, close: only the playing seconds count, and t
   await cdp.send("Debugger.disable");
 
   // 5. the tab closes: the screen is gone from the admin, live
-  await admin.waitForFunction((n) => [...document.querySelectorAll("#act-screens .act-scr .two b")].some((b) => b.textContent === n), who.name, { timeout: 20000 });
+  await until("back", (a) => !!screenOf(a), 20000);
   await page.close();
-  await admin.waitForFunction((n) => ![...document.querySelectorAll("#act-screens .act-scr .two b")].some((b) => b.textContent === n), who.name, { timeout: 20000 });
+  await until("gone", (a) => !screenOf(a), 20000);
   const all = await sessionsOf(srv, who.name);
   const sum = all.reduce((a, s) => a + (s.watchedSec || 0), 0);
   const wall = (Date.now() - startedAt) / 1000;

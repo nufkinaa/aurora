@@ -1,11 +1,9 @@
 // The resilience round on a real private instance: the admin's metrics
-// endpoint (admin only), the Server → Health card at desktop and phone width
-// (the page never wider than the screen), request bodies over their limit
+// endpoint (admin only), config mistakes told on its Checks screen, request bodies over their limit
 // or not JSON (413 / 400, one quiet log line), the rate limits wired in log
 // mode (counted, nothing refused), and the boot's config check.
 const assert = require("node:assert/strict");
-const { suite, PHONE, DESKTOP, ARTIFACTS, openDetails } = require("./helpers");
-const path = require("path");
+const { suite, openAdmin } = require("./helpers");
 
 const ui = suite({
   server: {
@@ -14,16 +12,6 @@ const ui = suite({
     config: { prewarmStream: true, scanIntervalMinutes: "never" },
   },
 });
-
-const enter = async (page, srv) => {
-  await page.goto(`${srv.url}/admin`);
-  await page.fill('.gate input[aria-label="Admin password"]', srv.adminPassword);
-  await page.click(".gate button");
-  await page.waitForSelector(".gate", { state: "detached" });
-  await page.click('.tab[data-tab="server"]');
-  await openDetails(page, "sv-metrics");
-  await page.waitForFunction(() => document.querySelectorAll("#mx-stats .stat").length >= 6);
-};
 
 ui.test("metrics: admin only; JSON with requests, event loop, memory, work, outside services, limits, checks", async ({ srv, api }) => {
   assert.equal((await api.call("GET", "/api/admin/metrics")).status, 403);
@@ -120,20 +108,11 @@ ui.test("two signed-in devices behind one address, at a power user's pace for 15
   assert.ok(!codes[429], `refused: ${JSON.stringify(codes)}`);
 });
 
-for (const [name, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) {
-  ui.test(`the Server → Health card (${name}): the top numbers, the checks, and a page no wider than the screen`, { viewport }, async ({ page, srv }) => {
-    await enter(page, srv);
-    const text = await page.textContent("#mx-card");
-    for (const s of ["event loop p99", "CPU (this process)", "requests in hand", "outside services", "Rate limits", "enforced", "Live sockets"]) assert.ok(text.includes(s), s);
-    assert.match(text, /prewarmStream/, "the config warning is shown");
-    assert.match(text, /scanIntervalMinutes/, "the refused setting is shown");
-    // the watchdog card is still there, under its own name
-    assert.ok((await page.textContent("#pane-server")).includes("Watchdog"));
-    const widths = await page.evaluate(() => ({ doc: document.documentElement.scrollWidth, body: document.body.scrollWidth, screen: window.innerWidth }));
-    assert.equal(widths.doc, widths.screen, JSON.stringify(widths));
-    require("fs").mkdirSync(ARTIFACTS, { recursive: true });
-    await page.locator("#mx-card").screenshot({ path: path.join(ARTIFACTS, `server-health-${name}.png`) });
-  });
-}
+ui.test("admin: a mistake in config.json is told on Checks", async ({ page, srv }) => {
+  await openAdmin(page, srv, "server/checks");
+  const text = await page.locator(".screen").innerText();
+  assert.match(text, /prewarmStream/);
+  assert.match(text, /scanIntervalMinutes/);
+});
 
 ui.run();

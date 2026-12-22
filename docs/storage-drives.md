@@ -1,7 +1,7 @@
 # Storage drives
 
 Aurora can spread its library over several drives. The code is
-`src/lib/drives/`; the admin's side is Admin → Downloads → On disk, one card per
+`src/lib/drives/`; the admin's side is Admin → Library → Drives, one screen per
 drive with its space, Aurora's share, a speed score and its buttons.
 
 **Which drives show.** Linux: real file systems and network shares from the mount

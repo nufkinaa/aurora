@@ -15,7 +15,7 @@ const iv = require("../src/lib/imgvariant");
 
 // An ask that must come back with the variant waits for the encode however
 // long a loaded machine takes (ffmpeg's own 20 s timeout bounds it): with the
-// default MAX_WAIT_MS (2.5 s) a slow encode hands back the original or the
+// default wait (0.4 s) a slow encode hands back the original or the
 // nearest size instead -- the last test's subject, not these.
 const MADE = 60000;
 // The encoder probe (webp or jpeg) answers asynchronously at load, within its
@@ -35,14 +35,11 @@ const cleanUp = async (dir) => {
 };
 
 test("the ladder snaps up, never down, and knows the TV card widths", () => {
-  assert.deepEqual(iv.LADDER, [240, 256, 352, 360, 448, 480, 640, 800, 960, 1280, 1600, 1920]);
-  assert.equal(iv.snap(248), 256); // poster, 124 dp × 2
-  assert.equal(iv.snap(256), 256);
-  assert.equal(iv.snap(352), 352); // landscape card, 176 dp × 2
-  assert.equal(iv.snap(353), 360);
-  assert.equal(iv.snap(448), 448); // Continue Watching, 224 dp × 2
-  assert.equal(iv.snap(240), 240); // the blur-up placeholder's size is untouched
-  assert.equal(iv.snap(176), 240);
+  assert.deepEqual(iv.LADDER, [256, 360, 480, 640, 800, 960, 1280, 1600, 1920]);
+  assert.equal(iv.snap(176), 256);
+  assert.equal(iv.snap(248), 256); // a TV's poster, 124 dp x 2
+  assert.equal(iv.snap(352), 360); // its wide card, 176 dp x 2
+  assert.equal(iv.snap(400), 480); // a poster on a sharp screen
   assert.equal(iv.snap(1280), 1280);
   assert.equal(iv.snap(1281), 1600); // the website's hero on a desktop monitor
   assert.equal(iv.snap(1920), 1920);
@@ -151,13 +148,13 @@ test("blur=N matches Android's blurRadius postprocessor and is cached under its 
     // width + blur: its own file, the width honoured
     const both = await iv.variant(src, 100, { blur: 1, maxWaitMs: MADE });
     made.push(both);
-    assert.match(path.basename(both), /-w240-b1\.jpg$/); // 100 → 240, never wider than the source
+    assert.match(path.basename(both), /-w256-b1\.jpg$/); // 100 → 256, never wider than the source
     // the unblurred variant keeps the name it always had
     const plain = await iv.variant(src, 100, { maxWaitMs: MADE });
     made.push(plain);
     const st = fs.statSync(src);
-    const key = crypto.createHash("md5").update(`${src}|${st.mtimeMs}|${st.size}|240`).digest("hex");
-    assert.match(path.basename(plain), new RegExp(`^${key}-w240\\.(webp|jpg)$`));
+    const key = crypto.createHash("md5").update(`${src}|${st.mtimeMs}|${st.size}|256`).digest("hex");
+    assert.match(path.basename(plain), new RegExp(`^${key}-w256\\.(webp|jpg)$`));
   } finally {
     for (const f of made) {
       try {
