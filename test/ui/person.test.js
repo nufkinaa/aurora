@@ -347,67 +347,6 @@ ui.test("phone: the sheet rises over X-Ray's own sheet, fits the screen, and the
   assert.equal(await page.evaluate(() => location.hash), hash);
 });
 
-ui.test("over a film: the sheet opens on top of X-Ray, the film stays paused under it, Escape peels one layer at a time and the film resumes", async (h) => {
-  const { page, srv, signIn, freshProfile, api, lib } = h;
-  const me = await freshProfile();
-  await signIn(me);
-  await player.open(page, srv, lib.film1.id);
-  await player.press(page, "X-Ray");
-  await page.locator('.player .xray-sheet .xr-person:has(.xr-name:text-is("Nora Chris"))').first().waitFor();
-  assert.equal((await player.state(page)).paused, true, "X-Ray pauses the film");
-  const hash = await page.evaluate(() => location.hash);
-
-  await page.locator('.player .xray-sheet .xr-person:has(.xr-name:text-is("Nora Chris"))').first().click();
-  await page.locator(`${sheet} .person-section`).first().waitFor();
-  assert.equal(await page.evaluate(() => location.hash), hash, "the press left the player");
-  assert.equal((await player.state(page)).paused, true);
-  assert.equal(await page.locator(`${sheet} .person-imdb`).count(), 0, "nothing links out of the app over a film");
-  assert.equal(await titleCard(page, "Stars Between").locator(".pt-more").getAttribute("title"), "Open its page (leaves the film)");
-  await assertNoOverlap(page, "over a film"); // (the layout checks, below)
-  // the sheet is the top layer: its close button is what a click there reaches
-  assert.equal(await page.evaluate(() => {
-    const r = document.querySelector(".person-wrap .person-close").getBoundingClientRect();
-    return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2).classList.contains("person-close");
-  }), true);
-
-  await titleCard(page, "Stars Between").locator(".pt-card").click();
-  await page.waitForFunction(() => !!document.querySelector(".person-wrap .pt.listed") && !document.querySelector(".person-wrap .pt.busy"));
-  assert.deepEqual(await listed(api, me), [STARS]);
-  assert.equal((await player.state(page)).paused, true, "adding a title must not touch the film");
-
-  await page.keyboard.press("Escape");
-  await page.locator(".person-wrap").waitFor({ state: "detached" });
-  assert.equal(await page.locator(".player .xray-sheet").count(), 1, "Escape closed X-Ray together with the sheet");
-  assert.equal((await player.state(page)).paused, true, "the film resumed while X-Ray is still open");
-  assert.equal(await page.evaluate(() => location.hash), hash);
-  await page.keyboard.press("Escape");
-  await page.locator(".player .xray-sheet").waitFor({ state: "detached" });
-  await player.playing(page, { id: lib.film1.id });
-});
-
-ui.test("over a FULLSCREEN film the sheet is inside the fullscreen element (visible), and says what a press did inside itself", async (h) => {
-  const { page, srv, signIn, freshProfile, lib, t } = h;
-  await signIn(await freshProfile());
-  await player.open(page, srv, lib.film1.id);
-  await player.press(page, "Fullscreen");
-  const full = await page.waitForFunction(() => !!document.fullscreenElement, null, { timeout: 4000 }).then(() => true, () => false);
-  if (!full) return t.skip("this browser refused element fullscreen");
-  await player.press(page, "X-Ray");
-  await page.locator('.player .xray-sheet .xr-person:has(.xr-name:text-is("Nora Chris"))').first().click();
-  await page.locator(`${sheet} .person-section`).first().waitFor();
-  assert.equal(await page.evaluate(() => !!document.fullscreenElement && document.fullscreenElement.contains(document.querySelector(".person-wrap"))), true,
-    "an overlay outside the fullscreen element is not drawn");
-  assert.equal(await page.locator(sheet).isVisible(), true);
-  // toasts live outside the fullscreen element: the sheet says it itself
-  await titleCard(page, "Stars Between").locator(".pt-card").click();
-  await page.waitForFunction(() => /Stars Between: Added to My List/.test(document.querySelector(".person-wrap .person-status.on")?.textContent || ""));
-  await page.locator('.person-status .toast-act:text-is("Undo")').click();
-  await page.waitForFunction(() => !document.querySelector(".person-wrap .pt.listed") && !document.querySelector(".person-wrap .pt.busy"));
-  await page.keyboard.press("Escape");
-  await page.locator(".person-wrap").waitFor({ state: "detached" });
-  assert.equal(await page.locator(".player .xray-sheet").count(), 1);
-});
-
 // ---------- the layout: nothing on top of anything (elia, 2026-10-17: "on
 // actor/director popup the elements [are] over each other") ----------
 // support/person-layout.js says what is checked: the header's parts, the

@@ -85,7 +85,7 @@ export const addChoose = (player) => {
     const lines = (list) => list.flatMap((g) => {
       const here = g.at.includes(on);
       return [
-        choice({ key: g.name, words: g.name, on: here, ui: "player.subtitles.pick", run: () => { if (!here) { timing = false; pick(g.at[0]); } } }),
+        choice({ key: g.name, words: g.name, small: tracks[here ? on : g.at[0]].ai ? "Translated by AI" : null, on: here, ui: "player.subtitles.pick", run: () => { if (!here) { timing = false; pick(g.at[0]); } } }),
         here ? timingPart(g) : null,
       ];
     });

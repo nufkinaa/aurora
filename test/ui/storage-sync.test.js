@@ -56,10 +56,10 @@ ui.test("watched on a desktop, picked up on a phone at the same second; the tick
     const state = await api.state(me);
     assert.equal(state.progress[lib.film1.id].position, atStop.position, "the phone is served the very position the desktop stopped at");
     await player.open(p2, srv, lib.film1.id, { min: 5 });
-    const pill = await p2.textContent(".player .resume-pill");
+    const pill = await p2.textContent(".player .player-note");
     await p2.screenshot({ path: path.join(ARTIFACTS, "storage-sync--phone-resumed.png") });
-    const m = /Resumed at (\d+):(\d\d)/.exec(pill || "");
-    assert.ok(m, `a resume pill (${pill})`);
+    const m = /From (\d+):(\d\d)/.exec(pill || "");
+    assert.ok(m, `it says where it picked up (${pill})`);
     const at = +m[1] * 60 + +m[2];
     // the player resumes four seconds early (see player-episodes)
     assert.ok(Math.abs(at - (atStop.position - 4)) <= 1, `resumed at ${at} s for a stop at ${atStop.position} s`);

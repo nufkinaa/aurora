@@ -28,8 +28,8 @@ ui.test("pressing Play: the start-up mark names every step in order, from the pr
   assert.ok(Number(m.total) >= ff.ms, `total ${m.total} ≥ first-frame ${ff.ms}`);
 
   // a problem report from the player carries it
-  await player.press(page, "Settings");
-  await page.locator(".player .menu .menu-item", { hasText: "Report a problem" }).click();
+  await player.pick(page, "Settings", "Something wrong with this one?");
+  await player.pick(page, "Settings", "Something else");
   await page.fill(".report-text", "it took long to start");
   await page.click('[data-ui="report.send"]');
   await page.waitForSelector(".report-wrap", { state: "detached" });

@@ -78,10 +78,10 @@ ui.test("three people watch together: land on join, calm while watching, every a
   await signIn(host);
   await player.open(page, srv, film.id);
   await player.advancing(page);
-  await player.press(page, "Watch together");
+  await player.pick(page, "Settings", "Watch together");
   await page.click('.player [data-ui="player.party.start"]');
   await page.waitForSelector(".player .party-code");
-  const code = (await page.textContent(".player .party-code")).replace(/\s/g, "");
+  const code = (await page.textContent(".player .party-code b")).trim();
   assert.match(code, /^[A-Z0-9]{4}$/);
   assert.ok(await page.locator('.player [data-ui="player.party.share"]').isVisible(), "the invite can be shared");
 
@@ -109,7 +109,7 @@ ui.test("three people watch together: land on join, calm while watching, every a
     // by the invite link
     for (const p of [pageA, pageB]) {
       await gotoOn(p, srv, `#/party/${code}`, { selector: "#app .player video" });
-      await p.waitForFunction(() => /Joined/.test(document.getElementById("toasts").innerText), null, { timeout: 20000 });
+      await p.waitForFunction(() => /You are watching with/.test(document.querySelector(".player .player-note").innerText), null, { timeout: 20000 });
     }
     const pages = [page, pageA, pageB];
     const guests = [pageA, pageB];
@@ -161,7 +161,7 @@ ui.test("three people watch together: land on join, calm while watching, every a
     assert.ok(Math.max(...frames) - Math.min(...frames) < 0.1, `paused on one frame: ${frames}`);
 
     // ---- the phone presses play: the others follow at once
-    await pageB.$eval('.player .pbtn[aria-label="Play/Pause"]', (b) => b.click());
+    await pageB.$eval(".player .player-keys .big", (b) => b.click());
     const playMs = await followed([page, pageA], isPlaying);
     await settle(3000);
     const afterPlay = await errorsNow();
@@ -183,14 +183,14 @@ ui.test("three people watch together: land on join, calm while watching, every a
     const pattern = (url) => /\/stream\//.test(url.pathname) || /\.(mp4|m4s|ts)$/.test(url.pathname);
     await pageA.route(pattern, (route) => { held.push(route); });
     await player.scrubTo(page, 0.75);
-    await until(page, () => { const w = document.querySelector(".player .party-wait"); return w && !w.classList.contains("hidden") && /Waiting for/.test(w.textContent); });
+    await until(page, () => { const w = document.querySelector(".player .party-wait"); return w && /Waiting for/.test(w.textContent); });
     assert.match(await page.textContent(".player .party-wait"), new RegExp(`Waiting for ${guestA.name}`));
     await Promise.all([page, pageB].map((p) => until(p, isPaused, 8000)));
     await settle(2500);
     await pageA.unroute(pattern);
     for (const r of held.splice(0)) r.continue().catch(() => {});
     await Promise.all(pages.map((p) => until(p, isPlaying)));
-    await until(page, () => document.querySelector(".player .party-wait").classList.contains("hidden"));
+    await until(page, () => !document.querySelector(".player .party-wait").textContent);
     await settle(3000);
     const afterStall = await errorsNow();
     note(`after the stall everyone started together: ${afterStall.map((x) => ms(x)).join(" / ")} from the line`);
@@ -211,7 +211,7 @@ ui.test("three people watch together: land on join, calm while watching, every a
 
     // ---- the host leaves the player: the party goes on, guest A hosts
     await gotoOn(page, srv, "#/movies");
-    await until(pageA, () => /host now/.test(document.getElementById("toasts").innerText));
+    await until(pageA, () => /follow you now/.test(document.getElementById("toasts").innerText));
     const after = await srv.api.get(`/api/party/${code}`);
     assert.equal(after.host.name, guestA.name);
     assert.equal(after.members.length, 2);

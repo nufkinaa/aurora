@@ -112,7 +112,15 @@ export const addStage = (player) => {
       text ? el("span", {}, text) : null,
       text !== null && label ? el("button", { type: "button", "data-ui": ui, class: "note-act focusable", onclick: () => { player.note(null); run(); } }, label) : null,
     ].filter(Boolean));
-    if (text !== null && ms) newsOff = setTimeout(() => news.replaceChildren(), ms);
+    if (text !== null && ms) newsOff = setTimeout(() => player.note(null), ms);
+    player.settle();
+  };
+  // News, the skip button and the next card stand just above the controls. On a narrow screen
+  // there is one place for them: news goes on top of the other (css), and the subtitles above all.
+  player.settle = () => {
+    const other = [...overlay.querySelectorAll(".player-skipspot, .player-card")].reduce((h, n) => Math.max(h, n.offsetHeight), 0);
+    overlay.style.setProperty("--over", `${other ? other + 10 : 0}px`);
+    if (player.placeAllCues) player.placeAllCues();
   };
   player.clearNote = () => clearTimeout(newsOff);
 

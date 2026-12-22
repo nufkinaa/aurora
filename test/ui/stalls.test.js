@@ -88,7 +88,7 @@ ui.test("the history read never answers: boot goes on after 20 s instead of a bl
   await page.waitForFunction(() => document.getElementById("toasts").innerText.includes("Couldn't read your watch history"));
   assert.ok(history.count - before >= 2, `the read is tried again before giving up (${history.count - before} read(s) on opening)`);
   await player.playing(page, { id: lib.film1.id });
-  assert.equal(await page.locator(".player .resume-pill").count(), 0, "nothing to resume from");
+  assert.equal(await page.locator(".player .player-note", { hasText: "From" }).count(), 0, "nothing to resume from");
   assert.ok((await player.state(page)).t < 15, "started near the beginning");
 
   // watch past a save tick, pause (which saves), and leave (which saves)

@@ -7,11 +7,11 @@
 //     and quiet speech, narrows the loudness range; the boost lifts the voice
 //     band and a 5.1 centre; a switch mid-sound makes no click;
 //   - the look reaches Chrome's own cue boxes (computed style, read through
-//     the user-agent shadow DOM), on desktop and phone, in both looks; Raised
-//     moves them up and the lift above the timeline still works;
+//     the user-agent shadow DOM), on desktop and phone; Raised moves them up
+//     and the lift above the timeline still works;
 //   - Settings' live sample, the profile, another browser, and the one-time
 //     move of a browser's old subtitle size / background;
-//   - an iPhone gets the switches greyed with the reason, and no graph.
+//   - an iPhone is not offered the switches in the player, and gets no graph.
 const path = require("path");
 const assert = require("node:assert/strict");
 const { suite, player, waitForScreen, assertNoHorizontalOverflow, DESKTOP, PHONE, ARTIFACTS } = require("./helpers");
@@ -35,26 +35,23 @@ const fxLevels = async (page) => {
   const avg = (k) => reads.reduce((a, r) => a + r[k], 0) / reads.length;
   return { in: avg("in"), out: avg("out") };
 };
-const fxRow = (page, key) => page.locator(`.player .menu [data-fx="${key}"]`);
 const serverPrefs = async (api, me) => ((await api.profile(me.id)).prefs || {});
 
 // ---------------------------------------------------------------- the sound, live
-ui.test("night mode and dialogue boost: the switches build the graph on the real <video> and set its values", async ({ page, srv, api, signIn, freshProfile, lib }) => {
+ui.test("Quiet night and Clear voices: a choice builds the graph on the real <video> and sets its values", async ({ page, srv, api, signIn, freshProfile, lib }) => {
   const me = await freshProfile();
   await signIn(me);
   await player.open(page, srv, lib.film1.id);
   // nobody asked: the browser's own sound path, untouched
   assert.equal((await fxState(page)).built, false);
 
-  const items = await player.menu(page, "Settings", { all: true });
-  const names = items.map((i) => i.text);
-  for (const want of ["Night mode", "Dialogue boost"]) assert.ok(names.some((n) => n.startsWith(want)), `no ${want} in ${JSON.stringify(names)}`);
-  // the Audio section has them even with one dub (and no dub list)
-  assert.equal(await page.locator('.player .menu [data-ui="player.audio.pick"]').count(), 0);
-  assert.equal(await fxRow(page, "nightMode").getAttribute("aria-checked"), "false");
-  await shot(page, "gear-menu");
+  // one sound track, so only the three voices; "Normal" is on
+  const voices = await player.menu(page, "Sound");
+  assert.deepEqual(voices.map((i) => i.text), ["Normal", "Clear voices", "Quiet night"]);
+  const on = async () => (await player.menu(page, "Sound")).filter((i) => i.active).map((i) => i.text);
+  assert.deepEqual(await on(), ["Normal"]);
 
-  await fxRow(page, "nightMode").click();
+  await player.pick(page, "Sound", "Quiet night");
   // the night compressor takes over the mix (it is set once, to its values,
   // and crossfaded in against the same sound delayed by its look-ahead)
   await page.waitForFunction(() => {
@@ -70,7 +67,7 @@ ui.test("night mode and dialogue boost: the switches build the graph on the real
   assert.ok(Math.abs(st.night.delay - 0.006) < 1e-6, "the dry path is delayed by the compressor's look-ahead");
   assert.ok(Math.abs(st.limiter.threshold + 1) < 1e-6 && Math.abs(st.limiter.ratio - 20) < 1e-6);
   assert.equal(st.peak.gain, 0, "night mode alone leaves the EQ flat");
-  assert.equal(await fxRow(page, "nightMode").getAttribute("aria-checked"), "true");
+  assert.deepEqual(await on(), ["Quiet night"]);
   await pollPage(page, async (id) => ((await (await fetch("/api/profiles")).json()).find((p) => p.id === id).prefs || {}).nightMode === true, me.id);
 
   // the sound through it: Film One is a steady 440 Hz tone at about -24 dB
@@ -78,10 +75,11 @@ ui.test("night mode and dialogue boost: the switches build the graph on the real
   const night = await fxLevels(page);
   assert.ok(night.out - night.in > 0.4 && night.out - night.in < 1.6, `night: in ${night.in.toFixed(2)} out ${night.out.toFixed(2)}`);
 
-  await fxRow(page, "dialogueBoost").click();
+  // the other one instead of it
+  await player.pick(page, "Sound", "Clear voices");
   await page.waitForFunction(() => {
     const s = document.querySelector(".player video").auroraFx.state();
-    return Math.abs(s.peak.gain - 6) < 0.05 && Math.abs(s.low.gain + 4) < 0.05;
+    return Math.abs(s.peak.gain - 6) < 0.05 && Math.abs(s.low.gain + 4) < 0.05 && s.night.mix < 0.005;
   });
   st = await fxState(page);
   assert.equal(st.peak.type, "peaking");
@@ -91,9 +89,8 @@ ui.test("night mode and dialogue boost: the switches build the graph on the real
   assert.equal(st.low.frequency, 200);
   assert.ok(Math.abs(st.centre - 0.2917) < 0.01, `centre ${st.centre}`);
 
-  // both off: every stage back to neutral, and the sound is the film's own
-  await fxRow(page, "nightMode").click();
-  await fxRow(page, "dialogueBoost").click();
+  // Normal: every stage back to neutral, and the sound is the film's own
+  await player.pick(page, "Sound", "Normal");
   await page.waitForFunction(() => {
     const s = document.querySelector(".player video").auroraFx.state();
     return s.night.mix < 0.005 && s.night.dry > 0.995 && Math.abs(s.peak.gain) < 0.02 && Math.abs(s.low.gain) < 0.02 &&
@@ -119,8 +116,7 @@ ui.test("a person who left night mode on gets it on the next film, in another br
   }, null, { timeout: 15000 });
   const lv = await fxLevels(page);
   assert.ok(Number.isFinite(lv.out) && lv.out > -60, `sound comes out of the graph on hls.js (${lv.out.toFixed(1)} dB)`);
-  await player.menu(page, "Settings");
-  assert.equal(await fxRow(page, "nightMode").getAttribute("aria-checked"), "true");
+  assert.deepEqual((await player.menu(page, "Sound")).filter((i) => i.active).map((i) => i.text), ["English", "Quiet night"]);
 });
 
 // ------------------------------------------- the chain itself, measured offline
@@ -318,86 +314,46 @@ const pauseOnCue = async (page, at = 10.5) => {
     return t && t.activeCues && t.activeCues.length > 0;
   });
 };
-const styleRow = (page, key) => page.locator(`.player .menu [data-style="${key}"]`);
-const pressStyle = async (page, key, times = 1) => {
-  for (let i = 0; i < times; i++) await styleRow(page, key).click();
-};
-
 for (const [name, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) {
-  ui.test(`${name}: the subtitle menu's style rows change the cues on screen at once, with a live sample`, { viewport }, async ({ page, srv, api, signIn, freshProfile, lib }) => {
+  ui.test(`${name}: the look a person chose in Settings is on the lines, and the player makes them larger at once`, { viewport }, async ({ page, srv, api, signIn, freshProfile, lib }) => {
     const me = await freshProfile();
+    await api.ok("PUT", `/api/profiles/${me.id}`, { prefs: { subPick: "en", subColor: "yellow", subWeight: "normal", subOpacity: 25 } }, await api.as(me));
     await signIn(me);
     await player.open(page, srv, lib.film1.id);
-    await player.pick(page, "Subtitles", "English");
-    await page.keyboard.press("Escape");
     await pauseOnCue(page);
-    // the defaults: white, bold, the box at 75 %
-    await waitLook(page, (c) => c.color === "rgb(255, 255, 255)" && c.background === "rgba(0, 0, 0, 0.75)" && c.weight === "700", "like the defaults");
-
-    const items = await player.menu(page, "Subtitles", { all: true });
-    for (const want of ["Size", "Text colour", "Background", "Box opacity", "Text weight", "Position"]) assert.ok(items.some((i) => i.text === want), `no ${want} row in ${JSON.stringify(items.map((i) => i.text))}`);
-    assert.ok(await page.locator(".player .menu .sub-preview .sub-preview-cue").isVisible() || name === "phone", "the sample is in the menu");
-    const sample = () => page.evaluate(() => { const c = getComputedStyle(document.querySelector(".player .menu .sub-preview-cue")); return { color: c.color, background: c.backgroundColor, weight: c.fontWeight, shadow: c.textShadow }; });
+    await waitLook(page, (c) => c.color === "rgb(255, 225, 77)" && c.weight === "400" && c.background === "rgba(0, 0, 0, 0.25)", "yellow, regular, a 25 % box");
 
     const size0 = (await cueLooks(page))[0].size;
-    await pressStyle(page, "subColor"); // white -> yellow
-    await pressStyle(page, "subWeight"); // bold -> regular
-    await pressStyle(page, "subSize", 2); // M -> L -> XL
-    await pressStyle(page, "subOpacity", 2); // 75 -> 100 -> 25
-    const cues = await waitLook(page, (c) => c.color === "rgb(255, 225, 77)" && c.weight === "400" && c.background === "rgba(0, 0, 0, 0.25)", "yellow, regular, a 25 % box");
-    assert.ok(cues[0].size > size0, `XL is bigger than M (${cues[0].size} vs ${size0})`);
-    assert.deepEqual((await sample()).color, "rgb(255, 225, 77)", "the sample changed with them");
-    assert.equal((await sample()).background, "rgba(0, 0, 0, 0.25)");
-    await shot(page, `${name}-menu`);
-
-    // the outline: no box, eight dark offsets
-    await pressStyle(page, "subBg", 3); // box -> none -> shadow -> outline
-    assert.equal(await styleRow(page, "subOpacity").isVisible(), false, "the box's opacity goes with the box");
-    const outlined = await waitLook(page, (c) => c.background === "rgba(0, 0, 0, 0)" && (c.shadow.match(/rgb\(0, 0, 0\)/g) || []).length === 8, "outlined");
-    assert.ok(outlined.length);
-    await page.keyboard.press("Escape");
-    await shot(page, `${name}-outline`);
-
-    // the person has them now (the TV reads the same profile)
-    await pollPage(page, async (id) => {
-      const p = ((await (await fetch("/api/profiles")).json()).find((x) => x.id === id).prefs) || {};
-      return p.subColor === "yellow" && p.subWeight === "normal" && p.subSize === "XL" && p.subOpacity === 25 && p.subBg === "outline";
-    }, me.id);
-    if (name === "phone") await assertNoHorizontalOverflow(page, "the player with the subtitle menu used");
+    await player.menu(page, "Subtitles");
+    await page.click('.player-panel [aria-label="Larger subtitles"]');
+    await waitLook(page, (c) => c.size > size0, "larger");
+    await pollPage(page, async (id) => ((await (await fetch("/api/profiles")).json()).find((x) => x.id === id).prefs || {}).subSize === "L", me.id);
+    if (name === "phone") await assertNoHorizontalOverflow(page, "the player with the subtitles panel open");
   });
 
-  ui.test(`${name}: Raised lifts the cues up the picture, and they still step above the timeline when it shows`, { viewport }, async ({ page, srv, api, signIn, freshProfile, lib }) => {
+  ui.test(`${name}: Raised lifts the lines up the picture, and they still step above the track when it shows`, { viewport }, async ({ page, srv, api, signIn, freshProfile, lib }) => {
     const me = await freshProfile();
+    await api.ok("PUT", `/api/profiles/${me.id}`, { prefs: { subPick: "en" } }, await api.as(me));
     await signIn(me);
+    const quiet = () => page.waitForFunction(() => document.querySelector(".player").classList.contains("quiet"), null, { timeout: 15000 });
     await player.open(page, srv, lib.film1.id);
-    await player.pick(page, "Subtitles", "English");
-    await page.keyboard.press("Escape");
-    // hidden controls, lower: where the browser puts it
-    await page.mouse.move(2, 2);
-    await page.waitForFunction(() => document.querySelector(".player").classList.contains("controls-hidden"), null, { timeout: 15000 });
+    await quiet();
     const lower = await waitLook(page, () => true, "drawn");
-    // raised, from the menu (the pointer brought back over the picture first:
-    // on a phone the helper's own wake point is off the screen)
-    await page.mouse.move(150, 300);
-    await page.mouse.move(160, 320);
-    await page.waitForFunction(() => !document.querySelector(".player").classList.contains("controls-hidden"));
-    await player.menu(page, "Subtitles");
-    await pressStyle(page, "subPos");
-    await page.keyboard.press("Escape");
-    await page.evaluate(() => document.querySelector(".player video").play());
-    await page.mouse.move(2, 2);
-    await page.waitForFunction(() => document.querySelector(".player").classList.contains("controls-hidden"), null, { timeout: 15000 });
+    // the controls come up: clear of the track
+    await pauseOnCue(page);
+    await player.wake(page);
+    const trackTop = await page.evaluate(() => document.querySelector(".player .track-row").getBoundingClientRect().top);
+    await waitLook(page, (c) => c.bottom <= trackTop, "above the track");
+
+    await api.ok("PUT", `/api/profiles/${me.id}`, { prefs: { subPos: "raised" } }, await api.as(me));
+    await page.reload();
+    await waitForScreen(page);
+    await page.evaluate(() => { const v = document.querySelector(".player video"); if (v && v.paused) v.play(); });
+    await player.playing(page);
+    await quiet();
     const v = await page.evaluate(() => { const r = document.querySelector(".player video").getBoundingClientRect(); return { top: r.top, h: r.height }; });
     const raised = await waitLook(page, (c) => c.bottom <= v.top + v.h * 0.8 + 8, "raised");
     assert.ok(raised[0].bottom < lower[0].bottom - 5, `raised (${raised[0].bottom.toFixed(0)}) is above lower (${lower[0].bottom.toFixed(0)})`);
-    await shot(page, `${name}-raised`);
-    // the controls come up: still clear of the dock
-    await pauseOnCue(page);
-    await player.wake(page);
-    const dockTop = await page.evaluate(() => document.querySelector(".player .player-bottom").getBoundingClientRect().top);
-    const lifted = await waitLook(page, (c) => c.bottom <= dockTop, "above the dock");
-    assert.ok(lifted.length);
-    assert.equal((await api.profile(me.id)).prefs.subPos, "raised");
   });
 }
 
@@ -496,28 +452,19 @@ ui.test("the one-time move: this browser's old subtitle size and background beco
 
 // ---------------------------------------------------------------- iPhone
 const IPHONE_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
-ui.test("iPhone: the sound switches are there, greyed, with the reason — and the film keeps its own sound path", { viewport: PHONE }, async ({ page, srv, signIn, freshProfile, lib, api, goto }) => {
+ui.test("iPhone: the voices are not offered in the player, and the film keeps its own sound path", { viewport: PHONE }, async ({ page, srv, signIn, freshProfile, lib, api }) => {
   const me = await freshProfile();
   await api.ok("PUT", `/api/profiles/${me.id}`, { prefs: { nightMode: true } }, await api.as(me));
   await signIn(me);
   await page.addInitScript((ua) => { Object.defineProperty(navigator, "userAgent", { get: () => ua }); }, IPHONE_UA);
   await player.open(page, srv, lib.film1.id);
-  await player.menu(page, "Settings");
-  const row = fxRow(page, "nightMode");
-  assert.equal(await row.getAttribute("aria-disabled"), "true");
-  assert.match(await row.textContent(), /Not on iPhone, iPad or Safari/);
-  await row.click({ force: true }); // aria-disabled, but a real button: a press says why again
+  await player.menu(page, "Subtitles");
+  assert.equal(await page.locator('.player-panel [aria-label="Sound"]').count(), 0);
   const st = await fxState(page);
   assert.equal(st.built, false, "no Web Audio graph on an iPhone");
   assert.match(st.blocked, /iPhone/);
   // the person's choice is kept for their other devices
   assert.equal((await api.profile(me.id)).prefs.nightMode, true);
-  await shot(page, "iphone-gear");
-  await page.keyboard.press("Escape");
-  await goto("#/preferences");
-  const pref = page.locator('.pref-item[data-fx="nightMode"]');
-  assert.match(await pref.textContent(), /Not here/);
-  assert.ok(await pref.evaluate((n) => n.classList.contains("disabled")));
 });
 
 ui.run({ concurrency: 2 });

@@ -393,7 +393,7 @@ ui.test("desktop: the remote side by side; the web player hands its film to the 
     await goto(page, srv, `#/play/${lib.film1.id}`, ".player video");
     await page.waitForFunction(() => { const v = document.querySelector(".player video"); return v && v.currentTime > 2; }, null, { timeout: 20000 });
     await page.mouse.move(640, 400);
-    const tvBtn = page.locator(".player .tv-btn");
+    const tvBtn = page.locator('.player [data-ui="player.playontv"]');
     await until("the Play on TV button in the player", async () => !(await tvBtn.evaluate((n) => n.classList.contains("hidden"))));
     await tvBtn.click();
     await confirmOn(page, "Living room TV", "Test Film One");

@@ -354,15 +354,12 @@ ui.test("an episode you own: hold it, and its sources carry “Problem with this
   assert.deepEqual(calls.posts[0].body.source, { infoHash: HASH("c"), fileIdx: 0 });
 });
 
-ui.test("the player's menu: “Problem with this copy?” opens the sheet over the film", async ({ page, srv, signIn, freshProfile, lib }) => {
+ui.test("the player: something wrong with this one, and the sheet that finds another version opens over the film", async ({ page, srv, signIn, freshProfile, lib }) => {
   await stubReplace(page);
   await signIn(await freshProfile());
   await player.open(page, srv, lib.film1.id);
-  const items = await player.menu(page, "Settings");
-  const entry = items.find((i) => i.text === "Problem with this copy?");
-  assert.ok(entry, `the menu has the entry: ${JSON.stringify(items.map((i) => i.text))}`);
-  assert.equal(entry.tag, "Get another version");
-  await page.click('.player .menu [data-ui="player.replace"]');
+  await player.pick(page, "Settings", "Something wrong with this one?");
+  await player.pick(page, "Settings", "The picture, the sound or the subtitles");
   await page.waitForSelector(`${sheet} [data-ui="replace.reason"]`);
   assert.match(await page.locator(sheet).innerText(), /Test Film One/);
   await shot(page, "desktop-glass-7-player");

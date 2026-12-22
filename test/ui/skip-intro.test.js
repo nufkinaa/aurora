@@ -16,7 +16,7 @@ const config = require("../../src/config");
 const SHOW = "Theme Show";
 const SR = 48000;
 const INTRO_S = 25;
-const LENGTH = 60;
+const LENGTH = 95; // (the credits card comes 30 s before the end: well after the theme)
 const COLD = { 1: 6, 2: 14, 3: 9, 4: 30 }; // where the theme starts in each episode (E4: added during a test)
 const MATAN_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6.1 Mobile/15E148 Safari/604.1";
 
@@ -82,14 +82,14 @@ const makeShow = async (showsDir, which = [1, 2, 3]) => {
 const watchButton = (page) => page.evaluate(() => {
   window.__skip = [];
   const btn = () => document.querySelector(".player .skip-intro");
-  const shownNow = () => { const b = btn(); return !!b && !b.classList.contains("hidden"); };
+  const shownNow = () => !!btn();
   let shown = shownNow();
   const look = () => {
     const v = document.querySelector(".player video");
     const now = shownNow();
     if (now !== shown) {
       shown = now;
-      const el = document.querySelector(".player .scrub-row > span");
+      const el = document.querySelector(".player .track-time");
       const clock = el ? el.textContent.trim().split(":").map(Number).reduce((a, n) => a * 60 + n, 0) : null;
       window.__skip.push({ shown: now, t: v ? v.currentTime : NaN, clock });
     }
@@ -140,9 +140,9 @@ ui.test("the server finds the shared theme in every episode, where it starts", a
 const CASES = [
   ["a file (MP4)", 2, false, null, 0],
   ["the repackaged stream (MKV, hls.js)", 3, false, null, 0],
-  ["an encode (480p, hls.js) started part-way", 2, false, "480p", 11],
+  ["an encode (Less data, hls.js) started part-way", 2, false, "Less data", 11],
   ["an iPhone (its own HLS player)", 3, true, null, 0],
-  ["an iPhone, an encode started part-way", 2, true, "480p", 11],
+  ["an iPhone, an encode started part-way", 2, true, "Less data", 11],
   ["an iPhone, a file", 1, true, null, 0],
 ];
 for (const [name, e, iphone, quality, resume] of CASES) {
@@ -156,10 +156,8 @@ for (const [name, e, iphone, quality, resume] of CASES) {
     await player.open(page, srv, ep.id, { min: 0.2 });
     if (quality) {
       // (an encode: the stream starts again where the film is)
-      const items = await player.menu(page, "Settings");
-      await page.keyboard.press("Escape");
-      if (!items.some((i) => i.text === quality)) throw new Error(`no ${quality} in ${JSON.stringify(items.map((i) => i.text))}`);
-      await player.pick(page, "Settings", quality);
+      await player.pick(page, "Quality", quality);
+      await player.closePanel(page);
       await page.waitForFunction(() => /jit|m3u8|blob:/.test(document.querySelector(".player video").currentSrc), null, { timeout: 30000 });
       await player.advancing(page, { timeout: 60000 }); // (an encode on a busy machine can take a while to start)
     }
@@ -170,8 +168,8 @@ for (const [name, e, iphone, quality, resume] of CASES) {
     const t0 = await player.clock(page);
     if (t0 < intro.start - 1) {
       await player.waitClock(page, Math.floor(intro.start) - 1, Math.floor(intro.start) - 1, 30000);
-      assert.equal(await page.locator(".player .skip-intro:not(.hidden)").count(), 0, "the button came before the theme");
-      await page.locator(".player .skip-intro:not(.hidden)").waitFor({ timeout: 30000 });
+      assert.equal(await page.locator(".player .skip-intro").count(), 0, "the button came before the theme");
+      await page.locator(".player .skip-intro").waitFor({ timeout: 30000 });
       const at = await shownAt(page);
       assert.ok(at, "the button was seen appearing");
       if (!quality) near(at.t, intro.start, 0.3, 1.0, "the button appeared at");
@@ -182,10 +180,10 @@ for (const [name, e, iphone, quality, resume] of CASES) {
       // theme: the button is there at once (the clock is the film's)
       assert.ok(!quality || t0 < intro.end - 3, `the stream came in at ${t0} s, past the theme (${intro.start}–${intro.end})`);
       if (!quality) assert.fail(`the film is already at ${t0} s (the theme starts at ${intro.start})`);
-      await page.locator(".player .skip-intro:not(.hidden)").waitFor({ timeout: 1500 });
+      await page.locator(".player .skip-intro").waitFor({ timeout: 1500 });
     }
     if (process.env.UI_SHOTS_DIR) await page.screenshot({ path: path.join(process.env.UI_SHOTS_DIR, `skip-intro-${name.replace(/[^a-z0-9]+/gi, "-")}.png`) }).catch(() => {});
-    await page.locator(".player .skip-intro:not(.hidden)").click();
+    await page.locator(".player .skip-intro").click();
     // (an encode restarts at the segment that holds the target: up to a
     // segment early — the player's seek on an encode, not Skip intro's)
     const early = quality ? 4.5 : 1.5;
@@ -219,11 +217,52 @@ ui.test("an episode played the moment it lands still gets Skip intro when its th
   await signIn(await freshProfile());
   await player.open(page, srv, ep4.id, { min: 0.2 });
   await watchButton(page);
-  await page.locator(".player .skip-intro:not(.hidden)").waitFor({ timeout: 60000 });
+  await page.locator(".player .skip-intro").waitFor({ timeout: 60000 });
   const at = await shownAt(page);
   near(at.t, COLD[4], 0.3, 1.0, "the button appeared at");
   if (answers.some((a) => a.pending)) assert.ok(answers.length >= 2, "a pending answer was asked again");
   console.log(`[skip-intro] answers for the new episode: ${answers.map((a) => (a.pending ? "pending" : a.intro ? "intro" : "none")).join(", ")}`);
+});
+
+// A phone, the controls away: the first tap on the button is the skip (a first tap on the
+// picture only brings the controls). Two in a row: it asks once, and from then on it skips by
+// itself and offers the way back, but never on the first episode of a season.
+ui.test("a phone: the first tap skips; after two it asks; then it skips by itself, except on a first episode", { timeout: 240000, viewport: { width: 390, height: 844 } }, async ({ page, srv, signIn, freshProfile, api }) => {
+  const me = await freshProfile();
+  await signIn(me);
+  const quiet = () => page.waitForFunction(() => document.querySelector(".player").classList.contains("quiet"), null, { timeout: 15000 });
+  for (const e of [2, 3]) {
+    const ep = eps.find((x) => x.episode === e);
+    await api.setProgress(me, ep.id, auto[e].intro.start + 5, LENGTH); // (it picks up four seconds before)
+    await page.reload();
+    await player.open(page, srv, ep.id, { min: 0.2 });
+    await page.locator(".player .skip-intro").waitFor();
+    await quiet();
+    const box = await page.locator(".player .skip-intro").boundingBox();
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    await player.waitClock(page, Math.floor(auto[e].intro.end) - 2, Math.floor(auto[e].intro.end) + 3, 15000);
+    if (e === 2) assert.equal(await page.locator(".skip-ask").count(), 0, "it asked after the first one");
+  }
+  await page.locator(".skip-ask").waitFor();
+  await page.locator(".player-skipspot button", { hasText: "Always" }).tap();
+  await page.waitForFunction(() => !document.querySelector(".skip-ask"));
+
+  // by itself now, with the way back
+  const two = eps.find((x) => x.episode === 2);
+  await api.setProgress(me, two.id, auto[2].intro.start + 3, LENGTH);
+  await player.open(page, srv, two.id, { min: 0.2 });
+  await player.waitClock(page, Math.floor(auto[2].intro.end) - 2, Math.floor(auto[2].intro.end) + 3, 20000);
+  await page.locator(".player-note button", { hasText: "Watch it" }).tap();
+  await player.waitClock(page, Math.floor(auto[2].intro.start) - 1, Math.floor(auto[2].intro.start) + 4, 10000);
+  await page.locator(".player .skip-intro").waitFor(); // it stays: this one is wanted
+
+  // the first episode of a season keeps its opening
+  const one = eps.find((x) => x.episode === 1);
+  await api.setProgress(me, one.id, auto[1].intro.start + 5, LENGTH);
+  await player.open(page, srv, one.id, { min: 0.2 });
+  await page.locator(".player .skip-intro").waitFor();
+  await player.advancing(page, { by: 2 });
+  assert.ok((await player.clock(page)) < auto[1].intro.end - 5, "the first episode's opening was skipped");
 });
 
 ui.run({ concurrency: 1 });

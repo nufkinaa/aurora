@@ -73,14 +73,9 @@ let wakeX = 150;
 const wake = async (page) => {
   wakeX = wakeX === 150 ? 170 : 150;
   await page.mouse.move(wakeX, 300);
-  await page.waitForFunction(() => { const p = document.querySelector(".player"); return !!p && !p.classList.contains("controls-hidden"); });
+  await page.waitForFunction(() => { const p = document.querySelector(".player"); return !!p && !p.classList.contains("quiet") && !p.classList.contains("waiting"); });
 };
 const press = async (page, label) => { await wake(page); await page.click(player.ctrl(label)); };
-const pick = async (page, label, text) => {
-  await press(page, label);
-  await page.waitForSelector(".player .menu .menu-item");
-  await page.locator(".player .menu .menu-item").filter({ hasText: text }).first().click();
-};
 const uris = (m3u8) => m3u8.split(/\r?\n/).filter((l) => l && !l.startsWith("#"));
 // signed in the way a browser is on a closed server: the session cookie
 const cookieSignIn = async (srv, context, p) => {
@@ -151,7 +146,7 @@ ui.test("an iPhone on a server that requires sign-in: on the link's twin as soon
     await player.advancing(page, { by: 1, timeout: 20000 });
     const after = await player.clock(page);
     assert.ok(after >= before - 1, `went on from ${before}s, at ${after}s`);
-    assert.equal(await page.locator(".player .resume-card, .player .player-error").count(), 0);
+    assert.equal(await page.locator(".player .player-error").count(), 0);
     // what the TV will fetch: no cookie, no header — and it plays
     const media = await bare(viaSrv(srv, twin));
     assert.equal(media.status, 200, media.text);
@@ -188,7 +183,7 @@ ui.test("an iPhone on a server that requires sign-in: on the link's twin as soon
     await page.waitForFunction(() => !document.querySelector("#toasts .toast"), null, { timeout: 10000 });
 
     // ---- subtitles off, AirPlay again: nothing on the element changes ----
-    await pick(page, "Subtitles", "Off");
+    await player.pick(page, "Subtitles", "Off");
     const twinNow = await srcOf(page);
     await wireless(page, true);
     const toastAct = page.locator("#toasts .toast", { hasText: "Playing on the TV." }).locator("button.toast-act");

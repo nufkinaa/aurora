@@ -3,7 +3,7 @@ import { RAISED_PCT } from "../subStyle.js";
 import { styleNow, cueFontPx } from "./cuelook.js";
 
 export const addCues = (player) => {
-  const { video, dockEl } = player;
+  const { video, overlay, dockEl } = player;
   // Subtitles step above the controls: while the dock is up, every default-placed cue sits just
   // above its real top. Cues the file positioned itself are never touched, nor iOS's own
   // fullscreen captions.
@@ -18,7 +18,9 @@ export const addCues = (player) => {
     const v = video.getBoundingClientRect();
     const d = dockEl && dockEl.getBoundingClientRect();
     if (!v.height || !d || !d.height) return null;
-    const bottom = Math.min(v.bottom, d.top - 12);
+    // (a phone upright: news, the skip button and the next card take the width above the controls)
+    const over = v.width > 760 ? [] : [...overlay.querySelectorAll(".player-note, .player-skipspot, .player-card")].map((n) => n.getBoundingClientRect()).filter((r) => r.height);
+    const bottom = Math.min(v.bottom, d.top - 12, ...over.map((r) => r.top - 12));
     return { pct: Math.max(8, Math.min(96, ((bottom - v.top) / v.height) * 100)), w: v.width, h: v.height };
   };
   // Where a cue's top goes so its bottom sits on `at.pct` (no lineAlign).

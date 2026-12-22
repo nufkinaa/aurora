@@ -93,6 +93,7 @@ export const addSkips = (player) => {
     if (shown === what) return;
     shown = what;
     spot.replaceChildren(...nodes);
+    player.settle();
   };
   const skipNow = player.skipIntro = () => {
     const seg = nowIn();
@@ -126,7 +127,8 @@ export const addSkips = (player) => {
   const look = player.maybeSkipIntro = () => {
     if (!activeIntro() && !player.autoRecap) return;
     const seg = video.paused ? null : nowIn();
-    if (seg && alone(seg) && !video.seeking) {
+    // (not before the picture is there: what it says would be gone under "From 12:10")
+    if (seg && alone(seg) && !video.seeking && !player.waiting()) {
       left.add(seg.kind);
       track("feat", { f: "skip_alone" });
       seekTo(seg.range.end);

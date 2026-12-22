@@ -3,9 +3,8 @@
 //   · the franchise page: every entry in order, what is on the server, what
 //     this person watched, Play / Save & watch / Open, the order switch (kept
 //     for the person, followed by the title page's "2 of 3")
-//   · the end of a film: "Next in the Test Saga" — on the server, Play now
-//     counting down; not on the server, Save & watch (its page presses its own
-//     Save & watch once — the ★ Best, nothing else) and no countdown
+//   · the end of a film: how it was, then the next one of the series — on the server, Play
+//     (counting down once the picture has ended); not on the server, its page and no countdown
 //   · Home's "Continue the franchise"
 //   · a kids profile's franchise page shows only what it may see
 // The franchise is the household's own file (data/franchises/test-saga.json)
@@ -168,67 +167,67 @@ ui.test("watched shows on the franchise page, and Home offers the next one: Cont
   assert.equal(await page.locator(".franchise-summary").innerText(), "3 films · 1 optional · 2 on the server · 1 watched");
 });
 
+// ---------- the end of a film: how it was, and the next one of the series ----------
 for (const [tag, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) {
-  ui.test(`${tag}: the end of a film offers the next on the server — Play now, counting down; Dismiss stops it`, { viewport }, async ({ page, srv, signIn, freshProfile, lib }) => {
+  ui.test(`${tag}: over the credits it asks how it was, once for a title; then it offers the next film of the series, and Watch the credits stops it`, { viewport }, async ({ page, srv, signIn, freshProfile, api, lib }) => {
     const me = await freshProfile();
     await signIn(me);
     await player.open(page, srv, lib.film1.id);
     await player.jump(page, 40); // the last half minute (the film is a minute long)
-    const card = page.locator(".player .franchise-next");
-    await card.waitFor({ timeout: 20000 });
-    const text = await card.innerText();
-    assert.match(text, /Next in the Test Saga/i);
-    assert.match(text, /Test Film Two · 2 of 3/);
-    assert.match(await card.locator('[data-ui="player.franchise.play"]').innerText(), /Play now/);
-    const dismiss = card.locator('[data-ui="player.franchise.dismiss"]');
-    await page.waitForFunction(() => { const r = document.querySelector(".player .franchise-next .ring"); return r && Number(r.textContent) < 15; });
+    await page.locator(".player .end-card h2", { hasText: "How was it?" }).waitFor({ timeout: 20000 });
     await assertNoHorizontalOverflow(page, "the end card");
-    await shot(page, `${tag}-4-end-card-countdown`);
-    await dismiss.click();
+    await shot(page, `${tag}-4-how-was-it`);
+    await page.locator(".player .end-words button", { hasText: "It was good" }).click();
+    const card = page.locator(".player .player-card", { hasText: "Test Film Two" });
+    await card.waitFor();
+    assert.match(await card.innerText(), /Next in the series, 2 of 3/);
+    assert.deepEqual(Object.values((await api.state(me)).ratings), [4]);
+    await shot(page, `${tag}-5-next-film`);
+    await card.locator('[data-ui="player.franchise.dismiss"]').click();
     await card.waitFor({ state: "detached" });
     await page.waitForTimeout(1500);
-    assert.ok((await page.evaluate(() => location.hash)).includes(lib.film1.id), "nothing started after Dismiss");
+    assert.ok((await page.evaluate(() => location.hash)).includes(lib.film1.id), "something started by itself over the credits");
+
+    // the same film another time: it is not asked again
+    await player.press(page, "Back");
+    await page.waitForSelector(".player", { state: "detached" });
+    await player.open(page, srv, lib.film1.id, { query: "?restart=1" });
+    await player.jump(page, 40);
+    await card.waitFor({ timeout: 20000 });
+    assert.equal(await page.locator(".player .end-how").count(), 0);
   });
 }
 
-ui.test("the countdown plays the next film by itself; Play now does it at once", async ({ page, srv, signIn, freshProfile, lib }) => {
+ui.test("the picture ended: the next film of the series counts down and plays by itself; Play does it at once", async ({ page, srv, signIn, freshProfile, lib }) => {
   const me = await freshProfile();
   await signIn(me);
   await player.open(page, srv, lib.film1.id);
-  await player.jump(page, 36);
-  await page.locator(".player .franchise-next").waitFor({ timeout: 20000 });
+  await player.jump(page, 56);
+  const end = page.locator(".player .player-end");
+  await end.waitFor({ timeout: 20000 });
+  assert.match(await end.innerText(), /How was it\?[\s\S]*2 of 3 in the series[\s\S]*Test Film Two/);
+  await shot(page, "desktop-6-end");
   await page.waitForFunction((id) => location.hash === `#/play/${id}`, lib.film2.id, { timeout: 25000 });
-  // and Play now, from the start of the next run
-  await player.open(page, srv, lib.film1.id);
-  await player.jump(page, 40);
-  await page.locator(".player .franchise-next").waitFor({ timeout: 20000 });
+  await player.open(page, srv, lib.film1.id, { query: "?restart=1" });
+  await player.jump(page, 56);
+  await end.waitFor({ timeout: 20000 });
   await page.locator('[data-ui="player.franchise.play"]').click();
   await page.waitForFunction((id) => location.hash === `#/play/${id}`, lib.film2.id);
 });
 
-ui.test("not on the server: Save & watch, no countdown — its page saves the ★ Best once, and only once", async ({ page, srv, signIn, freshProfile, api, lib, goto }) => {
+ui.test("the next one is not on the server: nothing counts, and Open it goes to its page", async ({ page, srv, signIn, freshProfile, api, lib }) => {
   const me = await freshProfile();
   await api.post(`/api/franchises/test-saga/order`, { profile: me.id, order: "story" });
-  const posted = await stageFilm3(page);
+  await stageFilm3(page);
   await signIn(me);
   await player.open(page, srv, lib.film1.id);
-  await player.jump(page, 40);
-  const card = page.locator(".player .franchise-next");
-  await card.waitFor({ timeout: 20000 });
-  assert.match(await card.innerText(), /Test Film Three · 3 of 3/);
-  assert.equal(await card.locator(".ring").innerText().catch(() => ""), "", "no countdown");
-  await shot(page, "desktop-5-end-card-save");
-  await card.locator('[data-ui="player.franchise.save"]').click();
-  await page.waitForFunction((id) => location.hash === `#/discover/movie/${id}?save=1`, FILM3);
-  for (let i = 0; i < 100 && !posted.length; i++) await page.waitForTimeout(100);
-  assert.equal(posted.length, 1, "Save & watch was pressed for the person, once");
-  assert.equal(posted[0].infoHash, H("a"));
-  await page.waitForFunction(() => /Queued|Starting|Waiting|Downloading/.test((document.querySelector('[data-ui="detail.save"]') || {}).innerText || ""));
-  // Back and forward again, a reload: never a second time
-  await page.reload();
-  await page.waitForFunction(() => document.querySelector("#app .screen .detail-title"));
-  await page.waitForTimeout(1500);
-  assert.equal(posted.length, 1, "a reload does not press it again");
+  await player.jump(page, 56);
+  const end = page.locator(".player .player-end");
+  await end.waitFor({ timeout: 20000 });
+  assert.match(await end.innerText(), /3 of 3 in the series[\s\S]*Test Film Three/);
+  assert.equal(await end.locator(".card-count").count(), 0);
+  await end.locator('[data-ui="player.franchise.open"]').click();
+  await page.waitForFunction((id) => location.hash.startsWith(`#/discover/movie/${id}`), FILM3);
 });
 
 ui.test("the franchise page's Save & watch goes through the film's own page", async ({ page, signIn, freshProfile, goto }) => {

@@ -1,8 +1,6 @@
-// The subtitle Resync button that REALLY syncs (2026-10-17):
-//   "Subs resync btn: this btn was broken because it did not use a real
-//    method of trying to match what was said to a text in the subs track…
-//    it needs to really sync the subs." (the owner)
-// and the menu's ★ — one track per language, "Matches this release".
+// "Not in time?" in the player, "Match them to the sound": the subtitles are
+// really lined up with what is said (and which subtitle of a language is the
+// one that is offered: the one that matches this film).
 //
 // A generated film whose sound has voice-like bursts (a buzzing pitch with
 // syllable-rate swells) at known times, with a burst of noise and a held
@@ -135,41 +133,43 @@ const cueStarts = (page, label) => page.evaluate((label) => {
   const t = [...document.querySelector(".player video").textTracks].find((x) => x.label === label);
   return t && t.cues ? [...t.cues].map((c) => c.startTime) : null;
 }, label);
-// every text the Resync pill shows, from the moment of the press
-const watchPill = (page) => page.evaluate(() => {
-  window.__pill = [];
-  const p = document.querySelector(".player .sub-resync");
-  new MutationObserver(() => { if (!p.classList.contains("hidden")) window.__pill.push(p.textContent); })
-    .observe(p, { childList: true, characterData: true, subtree: true, attributes: true });
-});
-// pick the track by its exact name ("Hebrew", not "Hebrew 2")
+// one line for a language; the other ones of it behind "Try another one"
+const CAN = { Hebrew: "Hebrew", "Hebrew 2": "Hebrew", English: "English" };
+const showing = (page) => page.evaluate(() => ([...document.querySelector(".player video").textTracks].find((t) => t.mode === "showing") || {}).label || null);
 const pickExact = async (page, label) => {
   const items = await player.menu(page, "Subtitles");
-  const i = items.findIndex((x) => x.text === label);
-  assert.ok(i >= 0, `${label} is in the menu: ${JSON.stringify(items.map((x) => x.text))}`);
-  await page.locator(".player .menu .menu-item").nth(i).click();
+  if (!items.find((i) => i.text === CAN[label]).active) await player.pick(page, "Subtitles", CAN[label]);
+  await openTiming(page);
+  for (let i = 0; i < 2 && (await showing(page)) !== label; i++) await page.click('.player [data-ui="player.subtitles.another"]');
+  assert.equal(await showing(page), label);
+};
+const openTiming = async (page) => {
+  await player.menu(page, "Subtitles");
+  const more = page.locator('.player [data-ui="player.subtitles.timing"]');
+  if (await more.count()) await more.click();
 };
 const resync = async (page, label) => {
   await pickExact(page, label);
   await page.waitForFunction((label) => { const t = [...document.querySelector(".player video").textTracks].find((x) => x.label === label); return t && t.cues && t.cues.length > 20; }, label);
-  await watchPill(page);
-  await player.menu(page, "Subtitles");
-  // pressed WHILE the film plays (2026-10-20: the server once refused every
-  // track of a playing title — "that subtitle is not one of this title's")
+  // every line it says, from the moment of the press
+  await page.evaluate(() => {
+    window.__said = [];
+    new MutationObserver(() => { const n = document.querySelector(".player .timing-said"); if (n && window.__said.at(-1) !== n.textContent) window.__said.push(n.textContent); })
+      .observe(document.querySelector(".player"), { childList: true, characterData: true, subtree: true });
+  });
+  // pressed WHILE the film plays (the server once refused every track of a playing title)
   assert.equal(await page.evaluate(() => { const v = document.querySelector(".player video"); return !v.paused && !v.ended && v.currentTime > 0; }), true, "the film is playing at the press");
   const answer = page.waitForResponse((r) => /\/api\/subtitles\/resync$/.test(new URL(r.url()).pathname) && r.request().method() === "POST");
-  await page.click('.player .menu [data-ui="player.subtitles.resync"]');
+  await page.click('.player [data-ui="player.subtitles.resync"]');
   const started = await answer;
-  assert.equal(started.status(), 202, `Resync during playback was answered ${started.status()}: ${await started.text().catch(() => "")}`);
-  await page.waitForFunction(() => {
-    const p = document.querySelector(".player .sub-resync");
-    return p && p.classList.contains("done");
-  }, null, { timeout: 180000 }); // (the urgent decode runs below normal priority: a loaded box starves it)
-  return { seen: await page.evaluate(() => window.__pill), words: (await page.textContent(".player .sub-resync")).trim() };
+  assert.equal(started.status(), 202, `during playback it was answered ${started.status()}: ${await started.text().catch(() => "")}`);
+  await page.waitForFunction(() => window.__said.some((t) => /^(Moved|Already|Couldn't|They )/.test(t)), null, { timeout: 180000 }); // (the urgent decode runs below normal priority: a loaded box starves it)
+  const seen = await page.evaluate(() => window.__said);
+  return { seen, words: seen.at(-1).trim() };
 };
 
 for (const [name, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) {
-  ui.test(`${name}: Resync listens to the film and moves a late subtitle onto what is said, at once and for every device`, { viewport }, async ({ page, srv, signIn, freshProfile }) => {
+  ui.test(`${name}: a late subtitle is matched to what is said, at once and for every device`, { viewport }, async ({ page, srv, signIn, freshProfile }) => {
     await signIn(await freshProfile());
     await player.open(page, srv, srv.talk.id);
     const { seen, words } = await resync(page, "Hebrew");
@@ -195,48 +195,41 @@ for (const [name, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) {
     // the file itself is left as it was
     const onDisk = fs.readFileSync(path.join(srv.library.movies, TITLE, `${TITLE}.Hebrew.srt`), "utf-8");
     assert.match(onDisk, /^1\n00:00:06,600 -->/);
-    // the delay buttons are still there for fine tuning, at 0 after the Resync
-    await player.menu(page, "Subtitles");
-    assert.equal((await page.textContent(".player .menu .sub-sync .tag")).trim(), "+0.0s");
+    // earlier and later are still there for fine tuning, from nothing
+    await player.closePanel(page);
+    await openTiming(page);
+    assert.equal((await page.textContent(".player .timing-now")).trim(), "As it came");
     await page.screenshot({ path: path.join(ART, `subresync-${name}-menu.png`) }).catch(() => {});
-    await page.keyboard.press("Escape");
+    await player.closePanel(page);
   });
 }
 
-// "Fix timing" (2026-11-09): the row's words, and the file's own timing as a
-// choice once a track is served moved — pressed, it is back for everyone;
-// Fix timing again moves it again.
-ui.test("the menu says Fix timing; after a fix the file's own timing is a choice — back for everyone, and fixed again", async ({ page, srv, signIn, freshProfile }) => {
+// After a match the file's own timing is a choice: back for everyone, and matched again.
+ui.test("after a match the way back to how they came, for everyone; and matched again", async ({ page, srv, signIn, freshProfile }) => {
   await signIn(await freshProfile());
   await player.open(page, srv, srv.talk.id);
   await pickExact(page, "Hebrew");
   await page.waitForFunction(() => { const t = [...document.querySelector(".player video").textTracks].find((x) => x.label === "Hebrew"); return t && t.cues && t.cues.length > 20 && Math.abs(t.cues[0].startTime - 4) < 0.25; }, null, { timeout: 30000 });
-  let items = (await player.menu(page, "Subtitles")).map((x) => x.text);
-  assert.equal(items[0], "⟲ Fix timing");
-  assert.equal(items[1], "↺ Use the file's own timing", JSON.stringify(items));
-  await page.screenshot({ path: path.join(ART, "subresync-fix-undo-menu.png") }).catch(() => {});
-  await watchPill(page);
-  await page.click('.player .menu [data-ui="player.subtitles.undo"]');
-  await page.waitForFunction(() => window.__pill.includes("Back to the file's own timing"), null, { timeout: 15000 });
+  const undo = page.locator('.player [data-ui="player.subtitles.undo"]');
+  await undo.click();
+  await page.locator(".player .timing-said", { hasText: "Back to the file's own timing" }).waitFor();
   // the cues are the file's own again (2.6 s late), here and for every device
   await page.waitForFunction((late) => { const t = [...document.querySelector(".player video").textTracks].find((x) => x.label === "Hebrew"); return t && t.cues && t.cues.length > 20 && Math.abs(t.cues[0].startTime - (4 + late)) < 0.05; }, LATE, { timeout: 30000 });
   const he = (await srv.api.item(srv.talk.id)).subtitles.find((t) => t.label === "Hebrew");
   assert.equal(he.timing.verdict, "original");
   const res = await fetch(srv.url + he.url);
   assert.doesNotMatch(res.headers.get("x-aurora-subtitle-repair") || "", /audio/);
-  items = (await player.menu(page, "Subtitles")).map((x) => x.text);
-  assert.equal(items.includes("↺ Use the file's own timing"), false, JSON.stringify(items));
-  await page.keyboard.press("Escape");
-  // and Fix timing lines it up again
+  assert.equal(await undo.count(), 0);
+  // and matched again
   const { words } = await resync(page, "Hebrew");
   assert.match(words, /^Moved 2\.[456] s earlier$/);
   await page.waitForFunction(() => { const t = [...document.querySelector(".player video").textTracks].find((x) => x.label === "Hebrew"); return t && t.cues && t.cues.length > 0 && Math.abs(t.cues[0].startTime - 4) < 0.25; }, null, { timeout: 30000 });
 });
 
-ui.test("Resync of a subtitle that matches nothing says so and leaves it exactly as it was", async ({ page, srv, signIn, freshProfile }) => {
+ui.test("a subtitle that matches nothing says so and leaves it exactly as it was", async ({ page, srv, signIn, freshProfile }) => {
   await signIn(await freshProfile());
   await player.open(page, srv, srv.talk.id);
-  await pickExact(page, "Hebrew 2");
+  await pickExact(page, "Hebrew 2"); // (behind "Try another one")
   await page.waitForFunction(() => { const t = [...document.querySelector(".player video").textTracks].find((x) => x.label === "Hebrew 2"); return t && t.cues && t.cues.length > 20; });
   const before = await cueStarts(page, "Hebrew 2");
   const { words } = await resync(page, "Hebrew 2");
@@ -245,7 +238,7 @@ ui.test("Resync of a subtitle that matches nothing says so and leaves it exactly
   assert.deepEqual(await cueStarts(page, "Hebrew 2"), before);
 });
 
-ui.test("the embedded track: Resync finds it in time; the menu marks ONE ★ per language, and the ★ Hebrew is the one switched on", async ({ page, srv, signIn, freshProfile, api }) => {
+ui.test("the embedded track is found in time; of two in Hebrew the one that matches the film is switched on, and is the one the line stands for", async ({ page, srv, signIn, freshProfile, api }) => {
   // (the late Hebrew file is lined up by now — by the Resync above or by the
   // background on its own; the other matches nothing)
   const deadline = Date.now() + 90000;
@@ -265,34 +258,13 @@ ui.test("the embedded track: Resync finds it in time; the menu marks ONE ★ per
   await player.open(page, srv, srv.talk.id);
   await page.waitForFunction(() => [...document.querySelector(".player video").textTracks].some((t) => t.mode === "showing"));
   assert.equal(await page.evaluate(() => [...document.querySelector(".player video").textTracks].find((t) => t.mode === "showing").label), "Hebrew");
-  const items = await player.menu(page, "Subtitles");
-  const starred = await page.evaluate(() => [...document.querySelectorAll(".player .menu .menu-item.starred")].map((b) => b.textContent));
-  assert.equal(starred.length, 2, JSON.stringify(items));
-  assert.ok(starred.every((t) => /★Matches this release/.test(t)), JSON.stringify(starred));
-  assert.ok(!(await page.evaluate(() => [...document.querySelectorAll(".player .menu .menu-item")].find((b) => b.textContent.startsWith("Hebrew 2")).classList.contains("starred"))));
+  assert.deepEqual((await player.menu(page, "Subtitles")).map((i) => [i.text, i.active]), [["Off", false], ["Hebrew", true], ["English", false]]);
+  await openTiming(page);
+  assert.match(await page.textContent('.player [data-ui="player.subtitles.another"]'), /1 of 2 in Hebrew/);
   await page.screenshot({ path: path.join(ART, "subresync-star-menu.png") }).catch(() => {});
-  await page.keyboard.press("Escape");
 
   const { words } = await resync(page, "English");
   assert.equal(words, "Already in time — nothing to move");
-});
-
-ui.test("phone: the ★ and its words fit the subtitle menu", { viewport: PHONE }, async ({ page, srv, signIn, freshProfile }) => {
-  await signIn(await freshProfile());
-  await player.open(page, srv, srv.talk.id);
-  await player.menu(page, "Subtitles");
-  const fit = await page.evaluate(() => {
-    const m = document.querySelector(".player .menu");
-    const r = m.getBoundingClientRect();
-    const rows = [...m.querySelectorAll(".menu-item.starred")].map((b) => {
-      const s = b.querySelector(".sub-star").getBoundingClientRect();
-      return { right: s.right, inside: s.right <= b.getBoundingClientRect().right + 0.5 };
-    });
-    return { left: r.left, right: r.right, vw: innerWidth, rows };
-  });
-  assert.ok(fit.left >= 0 && fit.right <= fit.vw, `the menu is on screen: ${JSON.stringify(fit)}`);
-  assert.ok(fit.rows.length >= 1 && fit.rows.every((r) => r.inside), `the ★ is inside its row: ${JSON.stringify(fit.rows)}`);
-  await page.screenshot({ path: path.join(ART, "subresync-phone-star.png") }).catch(() => {});
 });
 
 ui.run({ concurrency: 1 });

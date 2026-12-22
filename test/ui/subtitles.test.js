@@ -132,8 +132,8 @@ const cueBoxes = async (page) => {
     await cdp.detach().catch(() => {});
   }
 };
-const dockTop = (page) => page.evaluate(() => document.querySelector(".player .player-bottom").getBoundingClientRect().top);
-const controlsShown = (page) => page.evaluate(() => !document.querySelector(".player").classList.contains("controls-hidden"));
+const dockTop = (page) => page.evaluate(() => document.querySelector(".player .track-row").getBoundingClientRect().top);
+const controlsShown = (page) => page.evaluate(() => !document.querySelector(".player").classList.contains("quiet"));
 
 // Film One paused on a cue, the controls up: the cue's box must end above the dock.
 const pauseOnCue = async (page, at = 10.5) => {
@@ -160,7 +160,7 @@ for (const [name, viewport] of [["desktop", DESKTOP], ["phone", PHONE], ["phone-
     await signIn(await freshProfile());
     await player.open(page, srv, lib.film1.id);
     await player.pick(page, "Subtitles", "English");
-    await page.keyboard.press("Escape");
+    await player.closePanel(page);
     await pauseOnCue(page);
     await player.wake(page);
     assert.ok(await controlsShown(page));
@@ -189,10 +189,10 @@ for (const [name, viewport] of [["desktop", DESKTOP], ["phone", PHONE], ["phone-
     // (measured while it plays — a pause would bring the controls back)
     await page.evaluate(() => document.querySelector(".player video").play());
     await page.mouse.move(2, 2);
-    await page.waitForFunction(() => document.querySelector(".player").classList.contains("controls-hidden"), null, { timeout: 15000 });
+    await page.waitForFunction(() => document.querySelector(".player").classList.contains("quiet"), null, { timeout: 15000 });
     let low = [];
     for (let i = 0; i < 30 && !low.length; i++) { low = await cueBoxes(page); if (!low.length) await page.waitForTimeout(100); }
-    assert.ok(await page.evaluate(() => document.querySelector(".player").classList.contains("controls-hidden")));
+    assert.ok(await page.evaluate(() => document.querySelector(".player").classList.contains("quiet")));
     assert.ok(low.length, "a cue is drawn with the controls hidden");
     assert.ok(low[0].bottom > top, `with the controls hidden the cue is back near the bottom (${low[0].bottom.toFixed(0)}px, the dock began at ${top.toFixed(0)}px)`);
   });
@@ -205,21 +205,19 @@ const firstCueStart = (page, label) => page.evaluate((label) => {
   return c ? c.startTime : null;
 }, label);
 
-ui.test("the timing buttons move the cues at once, the delay is remembered for that title and track, and Reset forgets it", async ({ page, srv, signIn, freshProfile, lib }) => {
+ui.test("the timing buttons move the cues at once, the delay is remembered for that title and track, and back at nothing it is forgotten", async ({ page, srv, signIn, freshProfile, lib }) => {
   await signIn(await freshProfile());
   await player.open(page, srv, lib.film1.id);
   await player.pick(page, "Subtitles", "English");
   await page.waitForFunction(() => { const t = [...document.querySelector(".player video").textTracks].find((x) => x.label === "English"); return t && t.cues && t.cues.length > 5; });
   assert.equal(await firstCueStart(page, "English"), 10, "cue 6 begins at 10 s in the file");
 
-  await player.menu(page, "Subtitles");
-  await page.click('.player .menu [aria-label="Subtitles later"]');
-  await page.click('.player .menu [aria-label="Subtitles later"]');
-  assert.equal((await page.textContent(".player .menu .sub-sync .tag")).trim(), "+1.0s");
+  await page.click('.player [data-ui="player.subtitles.timing"]'); // "Not in time?"
+  await page.click('.player [aria-label="Subtitles later"]');
+  await page.click('.player [aria-label="Subtitles later"]');
+  assert.equal((await page.textContent(".player .timing-now")).trim(), "1.0 s later");
   assert.equal(await firstCueStart(page, "English"), 11, "+1.0 s, applied to the cues at once");
-  // no toast on top of the buttons while the menu shows the value itself
-  assert.equal(await page.locator("#toasts .toast", { hasText: "Subtitle delay" }).count(), 0);
-  await page.keyboard.press("Escape");
+  await player.closePanel(page);
 
   // a fresh page: the same title and track come back with the delay
   await page.reload({ waitUntil: "domcontentloaded" });
@@ -231,15 +229,14 @@ ui.test("the timing buttons move the cues at once, the delay is remembered for t
     const c = t && t.cues && [...t.cues].find((x) => x.text === "EN cue 6");
     return c && Math.abs(c.startTime - 11) < 0.001;
   }, null, { timeout: 10000 });
-  await page.waitForSelector("#toasts .toast >> text=as you left it");
-  assert.equal((await player.menu(page, "Subtitles")).length > 0, true);
-  assert.equal((await page.textContent(".player .menu .sub-sync .tag")).trim(), "+1.0s");
-  // …the other track is not touched
-  await page.click('.player .menu [aria-label="Reset subtitle timing"]');
+  await page.click('.player [data-ui="player.subtitles.timing"]');
+  assert.equal((await page.textContent(".player .timing-now")).trim(), "1.0 s later");
+  await page.click('.player [aria-label="Subtitles earlier"]');
+  await page.click('.player [aria-label="Subtitles earlier"]');
+  assert.equal((await page.textContent(".player .timing-now")).trim(), "As it came");
   assert.equal(await firstCueStart(page, "English"), 10);
   const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("aurora-subdelay") || "{}"));
-  assert.deepEqual(Object.keys(stored), [], "Reset forgets it");
-  await page.keyboard.press("Escape");
+  assert.deepEqual(Object.keys(stored), [], "back at nothing, it is forgotten");
 });
 
 ui.test("the timing buttons work on the repackaged (hls.js) stream as well", async ({ page, srv, signIn, freshProfile, lib }) => {
@@ -248,11 +245,11 @@ ui.test("the timing buttons work on the repackaged (hls.js) stream as well", asy
   await player.pick(page, "Subtitles", "English");
   await page.waitForFunction(() => { const t = [...document.querySelector(".player video").textTracks].find((x) => x.label === "English"); return t && t.cues && t.cues.length > 5; });
   const before = await firstCueStart(page, "English");
-  await player.menu(page, "Subtitles");
-  await page.click('.player .menu [aria-label="Subtitles 5 seconds earlier"]');
-  await page.keyboard.press("Escape");
+  await page.click('.player [data-ui="player.subtitles.timing"]');
+  for (let i = 0; i < 4; i++) await page.click('.player [aria-label="Subtitles earlier"]');
+  await player.closePanel(page);
   const after = await firstCueStart(page, "English");
-  assert.ok(Math.abs(after - (before - 5)) < 0.001, `${before} -> ${after}`);
+  assert.ok(Math.abs(after - (before - 2)) < 0.001, `${before} -> ${after}`);
 });
 
 // ---------- names ----------
@@ -274,7 +271,7 @@ ui.test("embedded tracks carry their language code and the menu names them by it
   assert.deepEqual(it.audioTracks.map((t) => t.label), ["English", "Hebrew"]);
   await signIn(await freshProfile());
   await player.open(page, srv, lib.film2.id);
-  const items = (await player.menu(page, "Subtitles")).filter((i) => !/Resync|Fix timing|Reload subtitles/.test(i.text));
+  const items = await player.menu(page, "Subtitles");
   assert.deepEqual(items.map((i) => i.text), ["Off", "English", "Hebrew"]);
 });
 
@@ -311,7 +308,7 @@ const timed = async (page, srv, { key, kind, block = false, resume = 0 }, signIn
   await signIn(me);
   await player.open(page, srv, item.id, { min: 0.2 });
   await player.pick(page, "Subtitles", track.label);
-  await page.keyboard.press("Escape");
+  await player.closePanel(page);
   await page.mouse.move(3, 3);
   await page.waitForTimeout(1200);
   return page.evaluate(measure, { label: track.label, frames: 25 });

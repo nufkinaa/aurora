@@ -99,8 +99,8 @@ ui.test("a report from inside the player, in full screen: its seeks, waits and s
   await page.waitForFunction(() => !!document.fullscreenElement).catch(() => {});
   await page.evaluate(() => { const v = document.querySelector(".player video"); v.currentTime = Math.min(v.duration - 5, 20); });
   await player.playing(page, { min: 20 });
-  await player.press(page, "Settings");
-  await page.locator(".player .menu .menu-item", { hasText: "Report a problem" }).click();
+  await player.pick(page, "Settings", "Something wrong with this one?");
+  await player.pick(page, "Settings", "Something else");
   await page.waitForSelector(".report-wrap .report");
   const inFs = await page.evaluate(() => !!document.fullscreenElement && document.fullscreenElement.contains(document.querySelector(".report-wrap")));
   await page.locator(".report-peek > summary").click();

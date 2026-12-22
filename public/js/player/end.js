@@ -142,12 +142,10 @@ export const addEnd = (player) => {
 
   // ---------- over the credits ----------
   const small = () => {
-    player.dismissUpNext();
     const put = step === "how" ? how() : step === "who" ? who() : null;
-    if (!put) return;
-    player.upNextEl = el("div", { class: "player-card upnext end-card" }, put,
-      el("button", { type: "button", "data-ui": "player.upnext.dismiss", class: "btn quiet focusable", onclick: () => { player.noteInput(); step = null; afterAnswer(); } }, step === "how" ? "Not now" : "Done"));
-    overlay.append(player.upNextEl);
+    if (!put) return player.dismissUpNext();
+    player.showCard(el("div", { class: "player-card upnext end-card" }, put,
+      el("button", { type: "button", "data-ui": "player.upnext.dismiss", class: "btn quiet focusable", onclick: () => { player.noteInput(); step = null; afterAnswer(); } }, step === "how" ? "Not now" : "Done")));
   };
   const afterAnswer = () => {
     if (whole) return paint();

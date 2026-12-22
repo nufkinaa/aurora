@@ -432,6 +432,7 @@ const CTRL = (label) => (label === "Play/Pause" ? ".player .player-keys .big" : 
 const CHOICES = {
   Subtitles: ["Subtitles and sound", '[aria-label="Subtitles"] [role=menuitemradio]'],
   Sound: ["Subtitles and sound", '[aria-label="Sound"] [role=menuitemradio]'],
+  "Sound language": ["Subtitles and sound", '[aria-label="Sound"] [aria-label="Language"] [role=menuitemradio]'],
   Quality: ["Settings", '[aria-label="Quality"] [role=radio]'],
   Speed: ["Settings", '[aria-label="Speed"] [role=radio]'],
   Settings: ["Settings", ".menu-line"],

@@ -11,12 +11,6 @@ const ui = suite({
   setup: async (srv) => { await warmJit(srv, srv.lib.film2.id); },
 });
 
-const menuPick = async (page, label) => {
-  await player.press(page, "Settings");
-  await page.waitForSelector(".player .menu .menu-title");
-  await page.locator(".player .menu .menu-item", { hasText: label }).first().click();
-};
-
 ui.test("two sound switches in a row, the second before the first stream has landed: the film stays where it was", async ({ page, srv, signIn, freshProfile, lib }) => {
   await signIn(await freshProfile());
   // the second track's segments are slow to come: its stream lands late
@@ -30,11 +24,11 @@ ui.test("two sound switches in a row, the second before the first stream has lan
   const at = await page.evaluate(() => document.querySelector(".player video").currentTime);
   assert.ok(at > FILM_SECONDS * 0.4, `playing at ${at}`);
 
-  await menuPick(page, "Hebrew");
+  await player.pick(page, "Sound", "Hebrew");
   // (the new stream is on the element and has not landed: its clock reads 0)
   await page.waitForFunction(() => (document.querySelector(".player video").currentTime || 0) < 0.5, null, { timeout: 5000 });
   asked.length = 0;
-  await menuPick(page, "English");
+  await player.pick(page, "Sound", "English");
   await player.playing(page, { timeout: 30000, min: 0.3 });
   const now = await page.evaluate(() => document.querySelector(".player video").currentTime);
   assert.ok(Math.abs(now - at) < 15, `after the second switch the film plays at ${now.toFixed(1)} s — it was at ${at.toFixed(1)} s`);
@@ -49,15 +43,15 @@ ui.test("only the subtitle that is on is fetched — at the start and after the 
   await player.open(page, srv, lib.film2.id, { min: 1 });
   const showing = async () => (await player.state(page)).showing;
   // a rebuild of the stream (the other sound track), with a subtitle on or off
-  await menuPick(page, "Hebrew");
+  await player.pick(page, "Sound", "Hebrew");
   await player.playing(page, { timeout: 30000, min: 0.3 });
   await page.waitForTimeout(1500);
   const on = await showing();
   assert.ok(new Set(subs).size <= on.length, `fetched tracks ${JSON.stringify([...new Set(subs)])} with ${JSON.stringify(on)} on`);
   // switching one on fetches it
-  const items = (await player.menu(page, "Subtitles")).filter((i) => !/Resync|Fix timing|Reload subtitles|Off/.test(i.text));
+  const items = (await player.menu(page, "Subtitles")).filter((i) => i.text !== "Off");
   const other = items.find((i) => !on.includes(i.text));
-  await page.locator(".player .menu .menu-item", { hasText: other.text }).click();
+  await player.pick(page, "Subtitles", other.text);
   await page.waitForFunction((label) => {
     const t = [...document.querySelector(".player video").textTracks].find((x) => x.label === label);
     return t && t.mode === "showing" && t.cues && t.cues.length > 0;

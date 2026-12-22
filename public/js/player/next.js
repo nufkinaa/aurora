@@ -72,17 +72,15 @@ export const addNext = (player) => {
   player.nextAtEnd = null; // the film ends before the count does: it goes on to this one then
   let counting = null;
   player.nextCard = ({ kicker, title, art = null, scene = false, count = 0, go, going = "Play", goUi = "player.upnext.play", icon = icons.play, stay = "Watch the credits", stayUi = "player.upnext.dismiss", onStay = null, big = false }) => {
-    player.dismissUpNext();
     const said = el("span", { class: "card-count", role: "timer" });
     const light = el("i");
-    const card = player.upNextEl = el("div", { class: `player-card upnext${big ? " big" : ""}` },
+    player.showCard(el("div", { class: `player-card upnext${big ? " big" : ""}` },
       art ? el("div", { class: "card-art" }, el("img", { src: art, alt: "", decoding: "async", onerror: (e) => e.target.parentNode && e.target.parentNode.remove() })) : null,
       el("div", { class: "card-words" }, el("small", {}, kicker), el("b", { dir: "auto" }, title), scene ? el("small", {}, "There is a scene after the credits") : null),
       el("div", { class: "card-do" },
         el("button", { type: "button", "data-ui": goUi, class: "btn btn-primary focusable", onclick: () => { player.noteInput(); go(false); } }, el("span", { class: "card-icon", "aria-hidden": "true", html: icon }), el("span", {}, going), count ? said : null),
         el("button", { type: "button", "data-ui": stayUi, class: "btn quiet focusable", onclick: () => { player.noteInput(); player.dismissUpNext(); if (onStay) onStay(); } }, stay)),
-      count ? el("div", { class: "card-bar", "aria-hidden": "true" }, light) : null);
-    overlay.append(card);
+      count ? el("div", { class: "card-bar", "aria-hidden": "true" }, light) : null));
     if (!count) return;
     let left = count;
     said.textContent = String(left);
@@ -98,8 +96,16 @@ export const addNext = (player) => {
   player.dismissUpNext = () => {
     clearInterval(counting);
     player.nextAtEnd = null;
-    if (player.upNextEl) player.upNextEl.remove();
+    if (!player.upNextEl) return;
+    player.upNextEl.remove();
     player.upNextEl = null;
+    player.settle();
+  };
+  player.showCard = (card) => {
+    player.dismissUpNext();
+    player.upNextEl = card;
+    overlay.append(card);
+    player.settle();
   };
   // Two and a half hours without a touch: it waits to be asked.
   player.stillThere = (go) => {

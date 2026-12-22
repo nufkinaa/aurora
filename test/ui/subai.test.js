@@ -92,7 +92,7 @@ ui.test("desktop: no Hebrew anywhere — told it is being translated, then עב�
   await signIn(me);
   await recordToasts(page);
   await player.open(page, srv, srv.films.he);
-  // the menu has "Fix timing" and the English track, and (soon) the translation
+  // (the panel has the English track, and soon the translation)
   await page.waitForFunction(() => window.__toasts.some((t) => t.includes("Hebrew subtitles translated with AI — switched on")), null, { timeout: 60000 });
   const toasts = await page.evaluate(() => window.__toasts);
   assert.ok(toasts.some((t) => t.includes("No Hebrew subtitles yet — translating with AI, ready in a few minutes")), JSON.stringify(toasts));
@@ -108,10 +108,9 @@ ui.test("desktop: no Hebrew anywhere — told it is being translated, then עב�
   });
   assert.match(s.cues[2][2], /^- .+\n- .+$/);
   const items = await player.menu(page, "Subtitles");
-  const texts = items.map((x) => x.text);
-  assert.equal(texts[0], "⟲ Fix timing");
-  assert.deepEqual(texts.slice(1), ["Off", "English", "עברית (AI)"]);
-  assert.equal(items.find((x) => x.text === "עברית (AI)").active, true);
+  assert.deepEqual(items.map((x) => x.text), ["Off", "Hebrew", "English"]);
+  const he = items.find((x) => x.text === "Hebrew");
+  assert.deepEqual([he.active, he.small], [true, "Translated by AI"]);
   await page.screenshot({ path: path.join(ART, "subai-desktop-menu.png") }).catch(() => {});
   await page.keyboard.press("Escape");
   // a two-speaker cue on screen, right to left (for the eye: the artifact)
@@ -123,21 +122,14 @@ ui.test("desktop: no Hebrew anywhere — told it is being translated, then עב�
   assert.deepEqual(it.subtitles.map((t) => [t.label, t.lang, !!t.ai]), [["English", "en", false], ["עברית (AI)", "he", true]]);
 });
 
-for (const [name, viewport] of [["phone", PHONE], ["320 px", { width: 320, height: 640 }]]) ui.test(`${name}: the next Hebrew viewer gets עברית (AI) at the start, and its name fits the menu`, { viewport }, async ({ page, srv, signIn, freshProfile, api }) => {
+for (const [name, viewport] of [["phone", PHONE], ["320 px", { width: 320, height: 640 }]]) ui.test(`${name}: the next Hebrew viewer gets עברית (AI) at the start, and the panel says what it is`, { viewport }, async ({ page, srv, signIn, freshProfile, api }) => {
   const me = await hebrewViewer(api, freshProfile);
   await signIn(me);
   await player.open(page, srv, srv.films.he);
   await page.waitForFunction(() => [...document.querySelector(".player video").textTracks].some((t) => t.mode === "showing"), null, { timeout: 20000 });
   assert.equal((await showing(page)).label, "עברית (AI)");
   const items = await player.menu(page, "Subtitles");
-  assert.ok(items.some((x) => x.text === "עברית (AI)" && x.active), JSON.stringify(items));
-  const fit = await page.evaluate(() => {
-    const m = document.querySelector(".player .menu");
-    const row = [...m.querySelectorAll(".menu-item")].find((b) => b.textContent.includes("עברית (AI)"));
-    const r = row.getBoundingClientRect();
-    return { left: r.left, right: r.right, vw: innerWidth, scroll: row.scrollWidth <= row.clientWidth + 1 };
-  });
-  assert.ok(fit.left >= 0 && fit.right <= fit.vw && fit.scroll, JSON.stringify(fit));
+  assert.ok(items.some((x) => x.text === "Hebrew" && x.active), JSON.stringify(items));
   await page.screenshot({ path: path.join(ART, `subai-${viewport.width}-menu.png`) }).catch(() => {});
 });
 

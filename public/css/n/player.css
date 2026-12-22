@@ -140,10 +140,9 @@ html.film { overflow: hidden; }
   .player { --side: 16px; --deck: 116px; } .player-top { gap: 6px; padding-left: 8px; padding-right: 8px; padding-top: calc(8px + var(--safe-t)); } .player-name { font-size: 1.1rem; } .player-sub { font-size: .96rem; }
   .player-controls { padding-bottom: calc(8px + var(--safe-b)); } .player-tools { gap: 0; } .track-row { gap: 10px; } .track-time { font-size: .92rem; min-width: 2.9em; }
   .player-ring { width: 104px; height: 104px; margin: -52px; }
-  /* one above the other: both at once do not fit beside each other */
-  .player:has(.player-skipspot > *) .player-note { bottom: calc(var(--deck) + var(--safe-b) + 60px); }
+  .player-note { bottom: calc(var(--deck) + var(--safe-b) + var(--over, 0px)); }
   .player-panel, .player-panel.sound, .player-panel.episodes { left: 0; right: 0; bottom: 0; width: auto; max-width: none; max-height: 68dvh; padding: 14px 10px calc(16px + var(--safe-b)); border-radius: var(--r-panel) var(--r-panel) 0 0; animation-name: sheet-in; animation-duration: 280ms; } .player-panel.sound { display: block; } .player-panel.sound > section:nth-child(n) { width: auto; } .sound > section + section { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
-  .player-panel.leaving { opacity: 1; transform: translateY(100%); }
+  .player-panel.leaving { opacity: 1; transform: translateY(100%); } .seasons { margin-left: -10px; margin-right: -10px; padding-left: 23px; padding-right: 23px; }
   .player-card { grid-template-columns: auto 1fr; padding: 14px; } .card-art { width: 108px; } .end-poster { width: 104px; } .end-title { width: 104px; } .end-row { gap: 12px; } .end-next { gap: 18px; } .end-body { gap: 38px; } .end-words .btn { padding: 0 14px; font-size: .97rem; min-height: 48px; }
   .wait-logo { height: 96px; }
 }

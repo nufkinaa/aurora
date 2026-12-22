@@ -190,23 +190,23 @@ ui.test("a title with no pictures yet: the time alone, as before", async ({ page
 // ---------- the Next episode card ----------
 const UPNEXT_AT = EPISODE_SECONDS - 30;
 
-ui.test("Next episode: its picture, a 15 s countdown with a bar, Watch credits stops it", async ({ page, srv, signIn, freshProfile, lib }) => {
+ui.test("Next episode: its picture, a countdown of 15 s with a bar, Watch the credits stops it", async ({ page, srv, signIn, freshProfile, lib }) => {
   await signIn(await freshProfile());
   await player.open(page, srv, lib.e1.id);
   await player.jump(page, UPNEXT_AT + 1);
   const card = page.locator(".player .upnext");
   await card.waitFor({ timeout: 8000 });
-  assert.equal(await card.locator(".k").textContent(), "Next episode");
-  assert.match(await card.locator(".t").textContent(), /S1 E2/);
-  assert.match(await card.locator(".upnext-count").textContent(), /^Starts in \d+$/);
+  assert.equal(await card.locator(".card-words small").textContent(), "Next episode");
+  assert.match(await card.locator(".card-words b").textContent(), /S1 E2/);
+  assert.match(await card.locator(".card-count").textContent(), /^1[0-5]$/);
   // the next episode's own picture, loaded
-  await page.waitForFunction(() => { const i = document.querySelector(".player .upnext-art img"); return i && i.complete && i.naturalWidth > 0; }, null, { timeout: 15000 });
-  assert.match(await card.locator(".upnext-art img").getAttribute("src"), new RegExp(`/img/still/${lib.e2.id}`));
+  await page.waitForFunction(() => { const i = document.querySelector(".player .card-art img"); return i && i.complete && i.naturalWidth > 0; }, null, { timeout: 15000 });
+  assert.match(await card.locator(".card-art img").getAttribute("src"), new RegExp(`/img/still/${lib.e2.id}`));
   // the bar is filling
-  await page.waitForFunction(() => { const i = document.querySelector(".player .upnext-bar i"); return i && new DOMMatrix(getComputedStyle(i).transform).a > 0.05; });
+  await page.waitForFunction(() => { const i = document.querySelector(".player .card-bar i"); return i && new DOMMatrix(getComputedStyle(i).transform).e > -i.offsetWidth * 0.95; });
   await shot(page, "next-episode-desktop");
-  // Watch credits: the card goes, nothing starts, the credits play on
-  await card.locator("button", { hasText: "Watch credits" }).click();
+  // Watch the credits: the card goes, nothing starts, the credits play on
+  await card.locator("button", { hasText: "Watch the credits" }).click();
   await card.waitFor({ state: "detached" });
   await page.waitForTimeout(2500);
   assert.ok((await page.evaluate(() => location.hash)).includes(lib.e1.id));
@@ -223,9 +223,9 @@ ui.test("Next episode with a scene after the credits: still the countdown, and t
   await card.waitFor({ timeout: 8000 });
   const shownAt = (await player.state(page)).t;
   assert.ok(shownAt >= 19.5 && shownAt < 23, `the card came at ${shownAt.toFixed(1)} s, the credits start at 20 s`);
-  assert.equal(await card.locator(".upnext-scene").textContent(), "A scene follows the credits");
-  const count = Number(await card.locator(".ring").textContent());
-  await page.waitForFunction((c) => Number(document.querySelector(".player .upnext .ring").textContent) < c, count);
+  assert.match(await card.locator(".card-words").textContent(), /There is a scene after the credits/);
+  const count = Number(await card.locator(".card-count").textContent());
+  await page.waitForFunction((c) => Number(document.querySelector(".player .upnext .card-count").textContent) < c, count);
   await player.tag(page);
   await player.playing(page, { id: lib.e2.id, fresh: true, timeout: 25000 });
 });
@@ -236,8 +236,8 @@ ui.test("Next episode on a phone: the picture beside the words, both buttons on 
   await player.jump(page, UPNEXT_AT + 1);
   const card = page.locator(".player .upnext");
   await card.waitFor({ timeout: 8000 });
-  await page.waitForFunction(() => { const i = document.querySelector(".player .upnext-art img"); return i && i.complete && i.naturalWidth > 0; }, null, { timeout: 15000 });
-  const boxes = await page.evaluate(() => [".upnext", ".upnext-art", ".upnext-actions .btn-primary", ".upnext-actions .btn:not(.btn-primary)"].map((s) => document.querySelector(`.player ${s}`).getBoundingClientRect().toJSON()));
+  await page.waitForFunction(() => { const i = document.querySelector(".player .card-art img"); return i && i.complete && i.naturalWidth > 0; }, null, { timeout: 15000 });
+  const boxes = await page.evaluate(() => [".upnext", ".card-art", ".card-do .btn-primary", ".card-do .btn:not(.btn-primary)"].map((s) => document.querySelector(`.player ${s}`).getBoundingClientRect().toJSON()));
   for (const b of boxes) assert.ok(b.left >= 0 && b.right <= 320, `off the screen: ${JSON.stringify(b)}`);
   assert.ok(boxes[1].width < 130, "the picture is beside the words");
   assert.ok(Math.abs(boxes[2].top - boxes[3].top) < 4, "the two buttons share a row");

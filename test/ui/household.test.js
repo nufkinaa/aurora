@@ -424,23 +424,20 @@ for (const viewport of [DESKTOP, PHONE]) {
   });
 }
 
-ui.test("desktop: a film's credits — Enjoyed it? Recommend", { viewport: DESKTOP }, async ({ page, signIn, api, lib, srv }) => {
+ui.test("a film somebody loved: who would like it, and one press tells them", { viewport: DESKTOP }, async ({ page, signIn, api, lib, srv }) => {
   const dana = await person(api, "Dana");
-  await person(api, "Avi");
+  const avi = await person(api, "Avi");
   await signIn(dana);
   await player.open(page, srv, lib.film1.id);
-  // into the last half minute (the test film is a minute long)
-  await page.evaluate(() => { const v = document.querySelector(".player video"); v.currentTime = 40; });
-  await page.waitForSelector(".player .film-end", { timeout: 20000 });
-  const card = await page.locator(".player .film-end").innerText();
-  assert.match(card, /Enjoyed it\?/i); // (the card's small heading is drawn in capitals)
-  assert.match(card, /Recommend “Test Film One” to someone in your household/);
-  await shot(page, "desktop-glass-15-credits-card");
-  await page.locator('.player [data-ui="player.recommend"]').click();
-  await page.waitForSelector(".rec-sheet .rec-person");
-  await shot(page, "desktop-glass-16-credits-sheet");
-  await page.keyboard.press("Escape");
-  await page.waitForSelector(".rec-sheet", { state: "detached" });
+  await player.jump(page, 40); // the last half minute (the film is a minute long)
+  await page.locator(".player .end-words button", { hasText: "Loved it" }).click({ timeout: 20000 });
+  const faces = page.locator(".player .end-face");
+  await faces.first().waitFor();
+  assert.ok((await faces.count()) <= 3);
+  await shot(page, "desktop-15-who-would-like-it");
+  const one = page.locator(".player .end-face", { hasText: avi.name });
+  await one.click();
+  await page.waitForFunction((name) => [...document.querySelectorAll(".player .end-face")].some((b) => b.textContent.includes(name) && /Sent/.test(b.textContent)), avi.name);
   assert.ok(await page.locator(".player video").count(), "the player is still there");
 });
 
