@@ -1,9 +1,8 @@
-// "breaking bad s2e5", "2x05", "season 2 episode 5", "fargo season 2",
-// "שובר שורות עונה 2 פרק 5": the show's name, and which episode of it.
+// "breaking bad s2e5", "2x05", "season 2 episode 5", "שובר שורות עונה 2 פרק 5": the
+// show's name, and which episode of it. The long forms are read by spoken.js, as the
+// microphone's are; the short ones are written out as long ones first.
 //
 // ask(text) → { title, season, episode } or null when no episode is named.
-// The long forms are spoken.js's (a microphone hears the same sentences);
-// the short ones are written out as the long ones first.
 "use strict";
 const { normalize } = require("./spoken");
 

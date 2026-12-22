@@ -1,19 +1,15 @@
-// When a "Skip recap" may be shown at all — the rules that need no sound.
-// A Skip recap where there is no recap skips part of the episode (elia, on
-// Avatar: The Last Airbender), so a recap is shown only when it is likely to
-// be one; a missed recap costs a few seconds of "Previously on…".
+// When a "Skip recap" may be shown at all: the rules that need no sound. A Skip
+// recap where there is none skips part of the episode; a missed one costs a few
+// seconds.
 //
-// introdetect.js first checks a library episode's recap against its sound
-// (is it the episode before, heard again?) and decides by that when it can;
-// these rules are for everything else — a streamed episode, a library one
-// whose episode before is not on disk:
-//   - never in the first episode of a show (there is nothing to recap);
-//   - a recap opens an episode: it starts within the first four minutes;
+// introdetect.js decides a library episode's recap by its sound when it can (is it
+// the episode before, heard again?). These rules are for everything else:
+//   - never in the first episode of a show;
+//   - it starts within the first four minutes;
 //   - it is not the intro under another name (half of it or more inside the
 //     intro), nor something a minute or more after the intro;
-//   - and both databases named it, within a few seconds of each other
-//     (skipsegments.merge `agreed.recap`) — a single crowd entry is not
-//     enough on its own.
+//   - both databases named it, within a few seconds of each other
+//     (skipsegments.merge `agreed.recap`): one crowd entry is not enough.
 "use strict";
 
 const RECAP_MAX_START_S = 240;

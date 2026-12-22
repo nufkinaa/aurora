@@ -1,27 +1,18 @@
-// Play-ready copies, made ahead of time — but only where they will be used.
+// Play-ready copies, made ahead of time, but only where they will be used.
 //
-// A file whose video a device can't decode is re-encoded while it plays
-// (remux.js, the "library/h264" path). On this server that start is slow —
-// the household's own numbers say a minute to the first frame on a phone —
-// because the encode begins when Play is pressed. The fix is to have a
-// playable copy already made: the player asks for one before it starts a
-// live encode, and plays it directly if it is there (instant start, every
-// seek native, no CPU while watching).
+// A file whose video a device can't decode is re-encoded while it plays (remux.js),
+// and that start is slow. With a copy already made the player opens it directly:
+// instant start, native seeks, no CPU while watching.
 //
-// The catch is disk. A copy is the film again, on a server whose disk is
-// small. So a copy is made only when ALL of this holds:
+// A copy is the film again, on a small disk, so one is made only when ALL of this holds:
 //   - the download just landed (this runs once, from the download queue);
 //   - its video is not plain 8-bit H.264 (which every device plays as it is);
-//   - this household has actually used the live-encode path this month —
-//     if every device here plays HEVC, nothing is ever made;
+//   - this household has used the live-encode path this month;
 //   - the copies folder is under three quarters of its cap, and the disk
 //     has room (offline.js checks both again before starting).
-// The copy lives in the same temporary folder as the phone copies, kept for
-// six days (long enough to watch what was just downloaded) and then cleared
-// like everything else there. `"preconvert": false` in config.json turns it
-// off. One conversion at a time in offline.js's own queue, as BACKGROUND
-// work (cpuwork.js): the lowest priority, half the machine's threads, never
-// started — and paused — while somebody's stream is being encoded.
+// It lives with the phone copies for six days and is then cleared like them.
+// `"preconvert": false` in config.json turns it off. Runs as background work
+// (cpuwork.js) in offline.js's own queue.
 const fs = require("fs");
 const config = require("../config");
 

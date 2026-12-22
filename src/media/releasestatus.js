@@ -1,22 +1,16 @@
-// "Has it really come out, and is there a good copy?" — for one film's title
-// page, from what the server already knows: the source list (each copy read
-// by media/releasekind.js) and the release dates TMDB gave media/
-// availability.js (theatrical vs digital / physical / TV).
+// "Has it really come out, and is there a good copy?" for a film's title page, from
+// the source list (media/releasekind.js) and TMDB's release dates
+// (media/availability.js). The words are made HERE so the website and the TV app
+// print the same ones.
 //
-// The answer is one plain sentence, made HERE so the website and the TV app
-// say exactly the same words (they print `line` and `note` as they are):
-//
-//   good          a real copy exists (anything but a pre-release copy, with
-//                 people sharing it) — nothing is said, the page is as always
+//   good          a real copy exists (not a pre-release copy, with people
+//                 sharing it): nothing is said
 //   early-only    every copy anyone shares is a cinema recording / screener /
-//                 HC: "Not out in good quality yet — only cinema recordings
-//                 so far" — and the page offers no big download button
-//   not-out       no copy at all, and TMDB says it is not out at home yet:
-//                 "Not out to watch at home yet"
+//                 HC: the page says so and offers no big download button
+//   not-out       no copy at all, and TMDB says it is not out at home yet
 //   null          nothing worth saying (a show, no copies and no dates, …)
 //
-// `note` adds the dates when TMDB has them: "In cinemas since 3 Oct 2026",
-// "Out to stream or buy from 14 Nov 2026", "Out to stream or buy since …".
+// `note` adds the dates when TMDB has them: "In cinemas since 3 Oct 2026".
 "use strict";
 
 const CINEMA = new Set(["cam", "telesync", "telecine"]);

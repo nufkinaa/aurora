@@ -1,30 +1,21 @@
-// Subtitles lined up with the FILM'S AUDIO, kept per file + subtitle on the
-// server, so every device gets the corrected timing.
+// Subtitles lined up with the FILM'S AUDIO, kept per file + subtitle on the server,
+// so every device gets the corrected timing.
 //
-// "Subs resync btn: this btn was broken because it did not use a real
-// method of trying to match what was said to a text in the subs track… it
-// needs to really sync the subs." / "Hebrew subs out of sync: can't we adapt
-// them for the release that was downloaded?" (the owner, 2026-10-17)
+//   resync()   the player's Resync button: the subtitle on screen against the
+//              audio track playing, now (media/speech.js urgent). The result
+//              is applied at once for everyone, and may be undone.
+//   enqueue()  the background: every sidecar of a library file, Hebrew first,
+//              once per file + mtime. Applied only when confident
+//              (media/audiosync.js verdicts). Embedded tracks are only SCORED
+//              (which one matches this release, for the menu's ★).
 //
-// Two ways in:
-//   resync()   the player's Resync button: the subtitle on screen against
-//              the audio track playing, now (media/speech.js urgent), with
-//              progress for the menu; the result is applied at once for
-//              everyone (and may be undone).
-//   enqueue()  the background: every sidecar of a library file — Hebrew
-//              first, the household's language — once per file + mtime,
-//              through the background budget. Applied only when confident
-//              (media/audiosync.js verdicts). Embedded tracks are SCORED here
-//              (which one matches this release, for the menu's ★) but never
-//              moved by the background: only a Resync moves them.
-//
-// What is kept (data/sub-audiosync.json), per subtitle key —
+// What is kept (data/sub-audiosync.json), per subtitle key
 //   "file:<sidecar path>"  or  "emb:<video path>#<subtitle stream index>":
 //   { v, subMtime, video, videoMtime, audio, source: "resync"|"auto"|"undo",
 //     at, ms, result: { verdict, apply, plan, words, r, z, rAfter, … } }
-// An entry is stale (ignored) once the subtitle or the video changes.
-// The FILES are never touched: media/subtitles.js applies the plan when the
-// subtitle is served (X-Aurora-Subtitle-Repair says so).
+// An entry is stale (ignored) once the subtitle or the video changes. The FILES are
+// never touched: media/subtitles.js applies the plan when the subtitle is served
+// (X-Aurora-Subtitle-Repair says so).
 "use strict";
 const fs = require("fs");
 const path = require("path");
@@ -74,10 +65,9 @@ const planFor = (sub) => {
   return { plan: e.result.plan, words: e.result.words || audiosync.describe(e.result), source: e.source };
 };
 
-// May the OTHER correction (lined up with the video's own text track,
-// media/sublang.js) still be applied? Not once the audio has the last word:
-// the audio found the file in time as it is, or somebody chose the file's
-// own timing (undo).
+// May the OTHER correction (against the video's own text track, media/sublang.js)
+// still be applied? Not once the audio found the file in time as it is, or somebody
+// chose the file's own timing (undo).
 const trackSyncAllowed = (sub) => {
   const e = entryFor(sub);
   if (!e) return true;
@@ -155,9 +145,8 @@ const resync = ({ videoPath, sub, audio = 0 }) => {
       job.result = result;
       job.words = audiosync.describe(result);
       job.ms = deps.now() - t0;
-      // a refusal leaves whatever was there before (a background result, the
-      // file as it is) — the button never makes things worse; with nothing
-      // there before, the refusal is kept (the background need not ask again)
+      // A refusal leaves whatever was there before: the button never makes things worse.
+      // With nothing there, the refusal is kept, so the background need not ask again.
       if (result.verdict !== "unmatched" || !entryFor(sub)) save(sub, videoPath, audio, "resync", result, job.ms);
       job.state = "done";
       job.progress = 1;

@@ -1,19 +1,16 @@
-// Warm what the detail page needs for titles ON DISK, ahead of anyone
-// opening them: the IMDb id (so a library title is recognised as the same
-// title everywhere, and lists its other versions), and the Cinemeta metadata
-// (backdrop, cast, episode titles) that used to cost the page a 5-10 second
-// wait the first time. Runs after every scan, one title at a time with a
-// breath between requests, and skips anything already cached — so a settled
-// library costs nothing and a new download costs two requests.
+// Fetches what the detail page needs for titles ON DISK before anyone opens them:
+// the IMDb id (so a library title is recognised everywhere and lists its other
+// versions) and Cinemeta's metadata, a wait of 5-10 seconds otherwise. Runs after
+// every scan, one title at a time with a pause between requests, and skips what is
+// cached.
 const scanner = require("./scanner");
 const imdb = require("./imdb");
 const discover = require("./discover");
 
 const SPACING_MS = 400;
-// How old a title on disk's metadata may get before the warmer asks again.
-// (It was every 12 hours — the meta cache's freshness — after every rescan:
-// each title on disk asked about twice a day, and a title Cinemeta did not
-// answer, six times an hour.)
+// How old a title's metadata may get before it is asked for again. Titles on disk
+// hardly change; a shorter time means the whole library asked about after every
+// rescan.
 const WARM_EVERY_MS = 7 * 24 * 3600 * 1000;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -37,9 +34,8 @@ const pass = async () => {
       await sleep(SPACING_MS);
     }
     if (!imdbId) continue;
-    // once a week per title on disk (a title page that is opened refreshes
-    // its own answer after 12 hours: discover.js, stale while revalidate);
-    // one Cinemeta would not answer waits out its back-off
+    // a title page that is opened refreshes its own answer sooner (discover.js); one
+    // Cinemeta would not answer waits out its back-off
     const age = discover.metaAge ? discover.metaAge(type, imdbId) : null;
     if ((age == null || age > WARM_EVERY_MS) && !(discover.metaRecentlyFailed && discover.metaRecentlyFailed(type, imdbId))) {
       await discover.meta(type, imdbId).catch(() => null);

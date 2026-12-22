@@ -1,27 +1,16 @@
-// A poster for a title that has none, by IMDb id — the backup behind every
-// other source.
+// A poster for a title that has none, by IMDb id. A library title is matched to its
+// metadata BY NAME, so the match can fail or have no picture; a catalogue card
+// carries one poster URL, which can be missing. identity.js usually knows the IMDb
+// id by then.
 //
-// Why covers go missing (the few grey tiles elia sees):
-//   * a library title is matched to its metadata BY NAME (TVMaze for shows,
-//     TMDB or Wikipedia for films). A name the provider doesn't recognise, or
-//     a match whose record simply has no image, leaves the title without a
-//     poster — and nothing ever tried another source, even though identity.js
-//     usually knows the title's IMDb id by then;
-//   * a catalogue card carries one poster URL (Cinemeta's image host). When
-//     that one image is missing or the host hiccups past the client's retry,
-//     the card falls back to a titled tile.
-//
-// This resolves an IMDb id to a poster through a chain, first one that turns
-// out to be a real image wins, and the file is cached with the others
-// (online.js's poster cache — validated bytes, atomic writes):
-//   1. Cinemeta's image host at medium size (a different rendition from the
-//      small one cards ask for — often there when the small one isn't)
+// A chain, first one that turns out to be a real image wins, kept in online.js's poster cache:
+//   1. Cinemeta's image host at medium size (often there when the small
+//      rendition cards ask for isn't)
 //   2. the poster URL in Cinemeta's own metadata record
 //   3. TVMaze, looked up BY IMDb id (shows)
 //   4. TMDB, found by IMDb id (when a key is configured)
 //   5. iTunes, searched by title + year (the last resort; needs the title)
-// "Nothing anywhere" is remembered for a week so a title that truly has no
-// art doesn't cost five lookups on every page.
+// "Nothing anywhere" is remembered for a week, or every page costs five lookups.
 const path = require("path");
 const config = require("../config");
 const { JsonStore } = require("../lib/jsonstore");
@@ -79,9 +68,8 @@ const candidates = async function* ({ imdbId, type, title, year }, fetchJson = g
   }
 };
 
-// A search that ended while an outside provider was failing (down, its
-// breaker open, too slow) is not "no poster anywhere": it is remembered for
-// FAILED_TTL only, not the week a real miss is.
+// A search that ended while an outside provider was failing is not "no poster
+// anywhere": it is remembered this long, not the week a real miss is.
 const FAILED_TTL = 10 * 60 * 1000;
 const missTtl = (hit) => (hit && hit.failed ? FAILED_TTL : MISS_TTL);
 

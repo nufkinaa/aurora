@@ -1,21 +1,13 @@
-// "About 40 days until full at this week's pace" (admin → Downloads, and the
-// Disk line of the admin's summary). nufurora's disk is 512 GB; this says how
-// long the space that is left lasts at the rate the library has been growing.
+// "About 40 days until full at this week's pace" (admin → Downloads, and the Disk
+// line of the admin's summary).
 //
-// Pace = the bytes that came INTO the library over the last 7 days: every
-// finished download (data/downloads.json — status "done", doneAt, sizeBytes)
-// and every finished "Add your own file" (data/uploads.json — status "done",
-// finishedAt, size). Nothing is subtracted: deletions are not recorded
-// anywhere cheap to read, so the pace is the honest upper bound (a download
-// whose file was deleted again drops out by itself — the queue prunes a
-// finished job whose file is gone).
+// Pace = the bytes that came INTO the library over the last 7 days: finished
+// downloads (data/downloads.json) and finished uploads (data/uploads.json). Nothing
+// is subtracted, as deletions are not recorded, so the pace is an upper bound.
 //
-// History: how far back the records go is the oldest job of either kind.
-// Under a day of records says so instead of guessing; under 7 days uses what
-// there is and says how many days that was. No growth is "no growth this
-// week", never "infinite days".
-//
-// forecast() is pure (test/diskforecast.test.js); measure() reads the queues.
+// Under a day of records says so instead of guessing; under 7 days uses what there
+// is and says how many days that was. No growth is "no growth this week", never
+// "infinite days". forecast() is pure; measure() reads the queues.
 "use strict";
 const { fmtGb } = require("../lib/util");
 

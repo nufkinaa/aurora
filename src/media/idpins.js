@@ -1,24 +1,19 @@
 // A library id that stays with a TITLE when its file is replaced.
 //
 // A library id is a pure function of the file's path (scanner.js makeId), and
-// everything a person has — watch progress, My List, ratings, Up Next, the
-// page they have bookmarked, a copy saved offline on a phone — is filed under
-// it. "Get another version" (media/replace.js) swaps a bad copy for a new
-// file, and the new file usually has another path: another container
-// ("Film.mkv" for "Film.mp4"). So the new file is PINNED to the old id:
+// everything a person has (progress, My List, ratings, a saved copy on a phone) is
+// filed under it. "Get another version" (media/replace.js) puts a new file on
+// another path, so that path is PINNED to the old id and the scanner registers it
+// under that:
 //
-//   data/idpins.json   { "<new file's path>": { id: "<old id>", from: "<old file's path>", at } }
+//   data/idpins.json   { "<new path, normalised>": { id: "<old id>", path, from: "<old path>", at } }
 //
-// and the scanner registers that path under that id instead of its own.
-// Everything the server keeps ABOUT the file's bytes is keyed by the id and
-// the file's date together (the jit tables, the HLS and offline copies, the
-// stills, the probes) or by its path, so none of it carries the old copy's
-// answers over: the new file is a new mtime.
+// What the server keeps ABOUT the bytes is keyed by the file's date or path too, so
+// none of it carries the old copy's answers over.
 //
-// A pin is used only while the file it replaced is NOT on disk (an old copy
-// that comes back takes its own id back, and the pin waits), and it is
-// dropped once its own file is gone from a folder the walk could read (an
-// unplugged drive is not a deleted file).
+// A pin counts only while the file it replaced is NOT on disk (an old copy that
+// comes back takes its id back), and it is dropped once its own file is gone from a
+// folder the walk could read (an unplugged drive is not a deleted file).
 "use strict";
 const path = require("path");
 const config = require("../config");
@@ -45,7 +40,7 @@ const pin = (newPath, id, fromPath, now = Date.now()) => {
   store.save();
 };
 
-// No pin for this id any more (its file is back on its own path).
+// No pin for this id: its file is back on its own path.
 const unpinId = (id) => {
   const d = data();
   let n = 0;
@@ -54,12 +49,11 @@ const unpinId = (id) => {
   return n > 0;
 };
 
-// The pins in force for one walk, as a Map(normalised path → id). `lookup`
-// is the walk's own view of a path (scanner.js snapLookup: a stat, null when
-// the folder was read and the file is not in it, undefined when the walk did
-// not look). A pin whose own file is gone is dropped here — never in its
-// first hour: a walk that set out before the swap still sees the old file
-// and not the new one, and must not take the pin away.
+// The pins in force for one walk, as a Map(normalised path → id). `lookup` is the
+// walk's own view of a path (scanner.js snapLookup: a stat, null when the folder was
+// read and the file is not in it, undefined when the walk did not look). A pin whose
+// own file is gone is dropped here, but never in its first hour: a walk that set out
+// before the swap still sees the old file and not the new one.
 const SETTLE_MS = 60 * 60 * 1000;
 const active = (lookup, now = Date.now()) => {
   const d = data();

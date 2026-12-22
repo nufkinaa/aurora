@@ -1,17 +1,15 @@
-// What the library folders hold: every folder listing and the size and date of every file the index
-// is made from, read in one pass, as plain data. The scanner then builds the index from this
-// snapshot without a filesystem call. It runs in a worker thread (media/scanworker.js), so the event
-// loop keeps serving while the disk is read; `patch` is the quick way for one title that changed.
+// What the library folders hold: every folder listing and the size and date of every
+// file the index is made from, as plain data. The scanner builds the index from this
+// snapshot without a filesystem call. Runs in a worker thread (media/scanworker.js).
 //
 //   walk({ movies, shows, statExts, prev, skipUnchanged }) -> snapshot
 //     movies, shows   the library roots
 //     statExts        the file extensions whose size and date are kept (videos, extras, subtitles)
 //     prev, skipUnchanged
-//                     a folder whose date has not moved since prev and that lists exactly the same
-//                     entries keeps its files' sizes and dates from prev: one stat for the folder
-//                     instead of one per file. The listing itself is always read, so a file system
-//                     that does not date folders (FAT) still shows a new file at once. What it cannot
-//                     see is a file rewritten in place under the same name: every few walks are full.
+//                     a folder whose date and entries have not changed since prev keeps its files'
+//                     sizes and dates: one stat for the folder instead of one per file. The listing
+//                     itself is always read, as some file systems do not date folders (FAT). A file
+//                     rewritten in place under the same name is missed: every few walks are full.
 //
 //   patch(prev, { movies, shows, statExts, folders }) -> snapshot
 //     prev again, with only the title folders in `folders` (any path inside one will do) read anew,
@@ -26,8 +24,9 @@
 //     hash:  the digest of all of them (equal: nothing on disk changed)
 //     calls: { readdir, stat }, reused: folders taken from prev
 //   }
-// Which folders are read is exactly what the scanner reads: each root; under a films root every
-// folder one level down (hidden ones skipped); under a shows root every folder at any depth.
+// Which folders are read is exactly what the scanner reads: each root; under a films
+// root every folder one level down (hidden ones skipped); under a shows root every
+// folder at any depth.
 "use strict";
 const fs = require("fs");
 const path = require("path");

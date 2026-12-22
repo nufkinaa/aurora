@@ -1,12 +1,7 @@
-// THE VERSIONS OF ONE TITLE: the files the library holds of one film or one
-// episode, and which of them a person chose.
-//
-// elia: "when there are more than two copies, it always loads the 'best' copy
-// and not the one we choose". A film's second file had no id at all, an
-// episode's was one of several with nothing to tell which — so whatever was
-// pressed, one and the same file played. Now every file can be named, and the
-// one a person chose is kept with the title: Play, Resume and the next
-// episode open it on every device (GET /api/item/:id answers with it).
+// THE VERSIONS OF ONE TITLE: the files the library holds of one film or one episode,
+// and which of them a person chose. The choice is kept with the title, so Play,
+// Resume and the next episode open it on every device (GET /api/item/:id answers
+// with it).
 const lazy = require("../lib/lazy");
 const scannerLib = lazy(require, "./scanner");
 const identityLib = lazy(require, "./identity");
@@ -81,7 +76,7 @@ const forItem = (itemId, profileId = null) => {
 const choose = (profileId, itemId) => {
   const g = group(itemId);
   if (!g) return false;
-  // (the only file there is needs no choice — and an old one is forgotten)
+  // the only file there is needs no choice, and an old one is forgotten
   require("../profiles").setVersion(profileId, g.key, g.ids.length > 1 ? itemId : null);
   return true;
 };

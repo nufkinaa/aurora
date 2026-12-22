@@ -1,18 +1,11 @@
-// The well-known titles: what the search can suggest before anyone here has
-// searched for it.
+// The well-known titles: what the typeahead can suggest before anyone here has
+// searched for it. The first 3,000 films and 2,000 series of Cinemeta's "top"
+// catalogue, each a compact card with its first-billed cast. Their place in that
+// list is the popularity signal search.js ranks by.
 //
-// The typeahead only knew the library, the ~400 trending titles and whatever
-// an earlier search had brought back — so "du" offered Dune: Part Two and not
-// Dune (2021) until the live catalogue answered. This keeps the catalogue's
-// own popularity list on disk: the first 3,000 films and 2,000 series of
-// Cinemeta's "top" catalogue, in its order (their place in that list is the
-// popularity signal search.js ranks and judges "notable" by), each as a
-// compact card with its first-billed cast.
-//
-// Fetched OFF the request path: a few minutes after boot when the file is
-// missing or a week old, one page at a time with a pause between pages
-// (100 small requests a week). A failed round keeps the old file. Memory:
-// one object of ~5,000 small records (about 1.5 MB on disk).
+// Fetched OFF the request path: a few minutes after boot when the file is missing or
+// a week old, one page at a time with a pause between (100 small requests a week). A
+// failed round keeps the old file, about 1.5 MB on disk.
 const path = require("path");
 const config = require("../config");
 const { JsonStore } = require("../lib/jsonstore");
@@ -100,9 +93,9 @@ const refresh = ({ pause = PAUSE_MS, depth = DEPTH, fetchPage: page = fetchPage 
 };
 
 let version = 0;
-// Sync, no network: the records as they are on disk, and a stamp that
-// changes when they do (search.js rebuilds its index on it).
-// A file written before the names were decoded is decoded once as it is read.
+// Sync, no network: the records as they are on disk, and a stamp that changes when
+// they do (search.js rebuilds its index on it). A file written with encoded names in
+// it is decoded once as it is read.
 let plainOf = null;
 let plainList = [];
 const plainRec = (r) => {
