@@ -148,9 +148,28 @@ export const delivered = (n) => {
 };
 
 let started = false;
+// ---------- no connection: what can't play now rests (html.net-off, lists.css) ----------
+const isHere = (item) => !item || !!copyHere(item.id) || (index ? [...index.values()] : []).some((c) => mine(c) && ((c.showId && (c.showId === item.id || c.showId === item.showId && !item.episode)) || (c.imdbId && c.imdbId === item.imdbId && (c.season == null || item.type === "show"))));
+let resting = null;
+const rest = () => {
+  const app = document.getElementById("app");
+  const root = document.documentElement;
+  if (resting || !app) return;
+  const look = () => {
+    if (!root.classList.contains("net-off")) { resting.disconnect(); resting = null; return; }
+    for (const c of app.querySelectorAll(".card")) if (c._item) c.toggleAttribute("data-rest", !isHere(c._item));
+  };
+  resting = new MutationObserver(look); // (rows are built as they are scrolled to)
+  resting.observe(app, { childList: true, subtree: true });
+  resting.observe(root, { attributes: true, attributeFilter: ["class"] });
+  whenIndexed().then(look, look);
+};
 export const start = () => {
-  if (started || !offline.available()) return;
+  if (started) return;
   started = true;
+  addEventListener("aurora-net-off", rest);
+  if (document.documentElement.classList.contains("net-off")) rest();
+  if (!offline.available()) return;
   let timer = 0;
   offline.onJobs(() => { if (!timer) timer = setTimeout(() => { timer = 0; watchLandings(); }, 120); });
   whenIndexed().then(() => {

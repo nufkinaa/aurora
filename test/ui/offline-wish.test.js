@@ -46,7 +46,7 @@ const waits = (page, title) => page.locator('.dl-row[data-key^="w:"]', { hasText
 // "Download when it's ready", from the menu of a film on its way
 const wish = async (page, title, size = "Best") => {
   await menu(page, onItsWay(page, title), "Download when it's ready");
-  await page.locator('[data-ui="download.size"]', { hasText: size }).click();
+  await page.locator('[data-ui="download.size"]', { hasText: new RegExp(`^${size}`) }).click();
   await waits(page, title).waitFor();
 };
 
