@@ -142,19 +142,18 @@ for (const [name, viewport] of [["phone", PHONE], ["computer", DESKTOP]]) {
     const { context, page, errors, go } = await open(srv, await freshProfile(), viewport);
     try {
       const has = (ui) => page.locator(`.menu [data-ui="${ui}"]`).count();
+      const menu = async (button) => { await page.locator(button).click(); await page.locator(".menu").waitFor(); };
+      const shut = async () => { await page.keyboard.press("Escape"); await page.locator(".menu").waitFor({ state: "detached" }); };
       await go(`#/show/${srv.lib.show.id}`, "[data-ep]");
-      await page.locator('[data-ep="1x1"] .icon-btn').click();
-      await page.locator(".menu").waitFor();
+      await menu('[data-ep="1x1"] .icon-btn');
       assert.equal(await has("detail.episode.offline"), 1);
-      await page.keyboard.press("Escape");
-      await page.locator('[data-ui="detail.season.open"]').click();
-      await page.locator(".menu").waitFor();
+      await shut();
+      await menu('[data-ui="detail.season.open"]');
       assert.equal(await has("detail.offline.choose"), 1);
       assert.equal(await has("detail.download.device"), phone ? 0 : 1);
-      await page.keyboard.press("Escape");
+      await shut();
       await go(`#/movie/${srv.lib.film1.id}`, '[data-ui="detail.offline"]:not([disabled])');
-      await page.locator('[data-ui="detail.more"]').click();
-      await page.locator(".menu").waitFor();
+      await menu('[data-ui="detail.more"]');
       assert.equal(await has("detail.download.device"), phone ? 0 : 1);
       assert.deepEqual(errors, []);
     } finally {

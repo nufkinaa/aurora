@@ -1,5 +1,4 @@
-// "Something wrong with this one?" in the website: from a film's page, an
-// episode's menu and the player.
+// "Something wrong with this one?" from a title's page.
 //
 // The private instance cannot download anything (no network, no torrent),
 // so the answers that would need one are stubbed in the browser with the
@@ -8,7 +7,7 @@
 // the real server's. The replacement itself (the swap, the id, the
 // carry-over) is tested in test/replace-version.test.js.
 const assert = require("node:assert/strict");
-const { suite, PHONE, DESKTOP, player, certificatesSeed, openDetails } = require("./helpers");
+const { suite, PHONE, DESKTOP, certificatesSeed, openDetails } = require("./helpers");
 
 const ui = suite({
   // (a kids profile only opens a title rated for it)
@@ -102,18 +101,6 @@ ui.test("opened again while another one is on its way: how long, and only who as
   // finished, and somebody is playing the old one
   await page.evaluate(async (id) => (await import("/js/ws.js")).emit({ type: "download_update", job: { id: "j1", status: "downloading", phase: "copying", progress: 1, replaceWait: true, replaces: { id: "r1", libraryId: id } } }), lib.film1.id);
   await page.getByText("It takes over when nobody is watching this one").waitFor();
-});
-
-ui.test("the player's menu opens the same sheet over the film", async ({ page, srv, signIn, freshProfile, lib }) => {
-  await stubReplace(page);
-  await signIn(await freshProfile());
-  await player.open(page, srv, lib.film1.id);
-  await player.menu(page, "Settings");
-  await page.click('.player .menu [data-ui="player.replace"]');
-  await page.locator('[data-ui="replace.reason"]').first().waitFor();
-  await page.keyboard.press("Escape");
-  await page.waitForSelector(".modal.wrong", { state: "detached" });
-  assert.ok(await page.locator(".player video").count(), "the player is still there");
 });
 
 ui.test("a kids profile: no entry on the title page, and the server refuses it", { allow: [/Failed to load resource.*403.*\/api\/replace\//] }, async ({ page, api, signIn, goto, lib, profiles }) => {

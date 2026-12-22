@@ -102,7 +102,7 @@ ui.test("the version you choose is the one that plays, there and after a reload"
   await play(page).click();
   await page.waitForFunction((id) => location.hash === `#/play/${id}`, film.versions[2].id);
   await goto("#/");
-  await page.reload();
+  await page.reload({ waitUntil: "domcontentloaded" });
   await goto(`#/movie/${film.id}`);
   await play(page).click();
   await page.waitForFunction((id) => location.hash === `#/play/${id}`, film.versions[2].id);
@@ -233,7 +233,7 @@ ui.test("My List: on and off from the page, kept on the server; when it fails th
   await says(true);
   await until(async () => (await listed()).length === 1);
   assert.deepEqual(await listed(), [lib.film2.id]);
-  await page.reload();
+  await page.reload({ waitUntil: "domcontentloaded" });
   await says(true);
   fail = true;
   await button.click();

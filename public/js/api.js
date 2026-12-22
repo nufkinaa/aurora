@@ -316,7 +316,7 @@ export const api = {
     // ?caps=: how the file plays in THIS browser comes back with it (`play`)
     const caps = capsIdNow ? `${profile ? "&" : "?"}caps=${capsIdNow}` : "";
     // (a party watches one and the same file: the version you chose for yourself waits)
-    const same = /[?&]party=/.test(location.hash) ? `${profile || caps ? "&" : "?"}exact=1` : "";
+    const same = /[?&]party=/.test(globalThis.location?.hash || "") ? `${profile || caps ? "&" : "?"}exact=1` : "";
     return warmed(`/api/item/${encodeURIComponent(id)}${profile ? `?profile=${encodeURIComponent(profile)}` : ""}${caps}${same}`, 60 * 1000, { low });
   },
   // This copy is the one Play uses for its title, from now on and everywhere.
