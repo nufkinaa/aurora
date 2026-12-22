@@ -175,4 +175,5 @@ test("the show's own name in front of an episode's is not part of it", () => {
   assert.equal(name("Silo S03E01.mkv", "Silo"), "", "a name of its own it has not");
   assert.equal(name("House Arrest (2x03).mkv", "House"), "House Arrest", "a name that only begins like the show's stays");
   assert.equal(name("S01E05 - Ted.mkv", "Ted"), "Ted");
+  assert.equal(name("Silo S03E01 (2).mkv", "Silo"), "", "a second copy's mark is no name");
 });

@@ -1,7 +1,7 @@
 // "Subtitles and sound": one line for each language, the version of it that fits best, a tick
 // on the one that is on. Under it "Not in time?". Beside it the sound.
 import { el, icons } from "../ui.js";
-import { langOf, pickOf, byLanguage } from "../lang.js";
+import { pickOf, byLanguage } from "../lang.js";
 import { AUDIO_FX_KEYS } from "../audiofx.js";
 import { SUB_STYLE_CHOICES } from "../subStyle.js";
 import { playerPrefs } from "../store.js";

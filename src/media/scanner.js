@@ -222,7 +222,7 @@ const cleanEpisodeTitle = (fileName, showTitle = "") => {
     .replace(/\(?\d{1,2}x\d{1,3}\)?/g, "")
     .replace(/[\s._-]+/g, " ")
     .trim();
-  return cleaned;
+  return /^\(\d\)$/.test(cleaned) ? "" : cleaned; // ("S01E02 (2)": a second copy's mark, no name)
 };
 
 const seasonFromFolder = (relDir) => {
