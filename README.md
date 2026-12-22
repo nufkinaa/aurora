@@ -80,7 +80,7 @@ To keep it running after a crash or a reboot, start it through its keeper: [docs
 
 ### Before you open it to the internet
 
-A new server is *Open*: anyone who can reach it can browse and watch. Set **Admin → People → Sign-in** to *Closed* first. See [SECURITY.md](SECURITY.md).
+A new server is *Open*: anyone who can reach it can browse and watch. Set **Admin → People → Signing in** to *Everybody signs in* first. See [SECURITY.md](SECURITY.md).
 
 ## How it is built
 

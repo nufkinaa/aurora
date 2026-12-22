@@ -270,7 +270,7 @@ const deleteLibraryFile = async (id, { rescan = true } = {}) => {
     }
   }
   if (rescan) {
-    scanner.scan();
+    scanner.scan(entry.path);
     realtime.libraryUpdated();
   }
   console.log(`[admin] deleted file ${id} → ${result.deleted.join(", ")} (${result.freedBytes} bytes)`);
@@ -333,7 +333,7 @@ const deleteLibraryTitle = (type, id, { rescan = true } = {}) => {
     return R(500, { error: `Delete failed: ${err.message}` });
   }
   if (rescan) {
-    scanner.scan();
+    scanner.scan(folder);
     realtime.libraryUpdated();
   }
   console.log(`[admin] deleted ${type} "${id}" → ${folder}`);
@@ -434,7 +434,7 @@ router.post("/api/admin/library/suggest/delete", async (req, res) => {
     }
   }
   if (deleted.length) {
-    scanner.scan();
+    await scanner.scanAsync({ force: true });
     realtime.libraryUpdated();
   }
   noteRemoved(removed);
@@ -493,7 +493,7 @@ const deleteCopy = (ref, confirmLast, { rescan = true } = {}) => {
     if (!downloads.remove(j.id).error) jobsRemoved.push(j.id);
   }
   if (rescan) {
-    scanner.scan();
+    scanner.scan(where.abs);
     realtime.libraryUpdated();
   }
   console.log(`[admin] deleted copy of "${hit.grp.title}"${hit.grp.kind === "episode" ? ` S${hit.grp.season}E${hit.grp.episode}` : ""} → ${result.deleted.join(", ")} (${result.freedBytes} bytes)${hit.grp.files <= 1 ? " — it was the last copy" : ""}${jobsRemoved.length ? `; removed download ${jobsRemoved.join(", ")}` : ""}`);
@@ -624,7 +624,7 @@ router.post("/api/admin/library/freeup/delete", async (req, res) => {
     }
   }
   if (deleted.length) {
-    scanner.scan();
+    await scanner.scanAsync({ force: true });
     realtime.libraryUpdated();
   }
   noteRemoved(removed);
@@ -1202,8 +1202,8 @@ router.post("/api/admin/broadcast", (req, res) => {
   res.json({ ok: true });
 });
 
-router.post("/api/admin/rescan", (req, res) => {
-  scanner.scan();
+router.post("/api/admin/rescan", async (req, res) => {
+  await scanner.scanAsync({ force: true, full: true });
   scanner.enrich();
   realtime.libraryUpdated();
   res.json({ ok: true, scannedAt: scanner.index.scannedAt });

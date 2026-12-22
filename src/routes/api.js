@@ -660,8 +660,15 @@ const householdRev = (profileId) => { try { return householdLib().instance().sta
 const homeStamp = (profileId) =>
   `${libraryStamp()}.${hero.poolStamp()}.${availability.stamp()}.${recsRev()}.${settingsLib().rev}.${profiles.shapeStamp()}.${profileId ? profiles.signalsStamp(profileId) : 0}.${profileId ? householdRev(profileId) : 0}.${dayNumber()}`;
 
+// `?slim=1&type=movie|show`: one kind, and of a title only what a wall of posters draws, sorts and
+// filters by. Ten thousand titles are then 3 MB in a television's memory, not 20.
+const kindOf = (req) => (req.query.type === "movie" || req.query.type === "show" ? req.query.type : null);
+const slimEntry = ({ id, type, title, year, cover, backdrop, genres, rating, certificate, imdbId, addedAt, duration }) =>
+  ({ id, type, title, year, cover, backdrop, genres, rating, certificate, imdbId, addedAt, duration });
+
 const libraryKept = (req, res, next) => {
-  if (answermemo.begin(req, res, { key: `library|${kidKey(req)}|${blurKey(req)}`, stamp: libraryStamp })) return;
+  const shape = req.query.slim === "1" ? `slim-${kindOf(req) || "all"}` : "";
+  if (answermemo.begin(req, res, { key: `library|${shape}|${kidKey(req)}|${blurKey(req)}`, stamp: libraryStamp })) return;
   next();
 };
 // After waiting its turn: the same answer may have been composed meanwhile
@@ -675,9 +682,11 @@ router.get("/api/library", libraryKept, heavy.middleware(), keptMeanwhile, (req,
   // Library items carry the IMDb id we already know for them (identity.js
   // stamps the index; a no-op unless the library or the id cache changed).
   identity.ensureStamped();
+  const slim = req.query.slim === "1";
+  const kind = slim ? kindOf(req) : null;
   res.json({
-    movies: scanner.index.movies,
-    shows: scanner.index.shows.map(listEntry),
+    movies: kind === "show" ? [] : slim ? scanner.index.movies.map(slimEntry) : scanner.index.movies,
+    shows: kind === "movie" ? [] : scanner.index.shows.map(slim ? slimEntry : listEntry),
     // (when what the library holds last changed: a rescan that found nothing
     // new leaves this answer — and its validator — as it was)
     scannedAt: scanner.index.changedAt || scanner.index.scannedAt,
@@ -1165,6 +1174,6 @@ const tvStrip = (i) => {
   return card;
 };
 
-router._internals = { homeStamp, libraryStamp, kidsFor, kidsGate, kidsCertOf, kidsSession: kidsDeps.session, tvStrip, cardStrip, personCredit, personOverBudget };
+router._internals = { slimEntry, homeStamp, libraryStamp, kidsFor, kidsGate, kidsCertOf, kidsSession: kidsDeps.session, tvStrip, cardStrip, personCredit, personOverBudget };
 
 module.exports = router;

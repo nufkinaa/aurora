@@ -116,9 +116,10 @@ const buildLibrary = ({ films, shows, episodes }) => {
 
 // ---------- the data folder ----------
 const build = (opts = {}) => {
-  const films = +(opts.films ?? 1200);
-  const shows = +(opts.shows ?? 60);
-  const episodes = +(opts.episodes ?? 10);
+  const size = process.env.EFF_SIZE === "3tb" ? { films: 2500, shows: 250, episodes: 30 } : { films: 1200, shows: 60, episodes: 10 };
+  const films = +(opts.films ?? size.films);
+  const shows = +(opts.shows ?? size.shows);
+  const episodes = +(opts.episodes ?? size.episodes);
   const nProfiles = +(opts.profiles ?? 8);
   const rows = +(opts.rows ?? 1500);
   const usageMb = +(opts.usageMb ?? 0.5);

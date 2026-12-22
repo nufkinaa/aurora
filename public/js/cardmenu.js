@@ -38,6 +38,7 @@ const setWatched = async (item, watched) => {
   }
 };
 
+export const OFF_LIST = "Remove from My List"; // (in My List itself that is the row, so it comes first)
 // onRemove(item): takes it off the row it is in. open: what a press on the card does.
 export const linesFor = (item, { onRemove = null, removeLabel = "Remove from this row", open = null, card = false } = {}) => {
   const p = progressFor(item.id) || item.progress || null;
@@ -53,7 +54,7 @@ export const linesFor = (item, { onRemove = null, removeLabel = "Remove from thi
     card && canPlay(item) && { icon: icons.play, label: p && !watched && p.position > 10 ? "Resume" : "Play", do: () => playItem(item), ui: "menu.play" },
     page ? { icon: isEpisode(item) ? icons.episodes : icons.info, label: isEpisode(item) ? "All episodes" : "About this title", to: page, ui: "menu.details" }
       : open && { icon: icons.info, label: "Open", do: () => open(item), ui: "menu.details" },
-    canList(whole) && { icon: listed ? icons.minus : icons.plus, label: listed ? "Remove from My List" : "Add to My List", do: () => setInMyList(whole, !listed), ui: "menu.mylist" },
+    canList(whole) && !(onRemove && listed && removeLabel === OFF_LIST) && { icon: listed ? icons.minus : icons.plus, label: listed ? OFF_LIST : "Add to My List", do: () => setInMyList(whole, !listed), ui: "menu.mylist" },
     canPlay(item) && !isStream(item) && state.profile && { icon: icons.eye, label: watched ? "Mark as not watched" : "Mark as watched", do: () => setWatched(item, !watched), ui: "menu.watched" },
     canPlay(item) && !isStream(item) && tvs.length > 0 && {
       icon: icons.tv, label: tvs.length === 1 ? `Play on ${tvs[0].name}` : "Play on a TV", ui: "menu.playontv",

@@ -83,7 +83,7 @@ const sentence = (r, s) => {
 const alertBody = (items, s) => {
   const lines = items.slice(0, 5).map((r) => sentence(r, s));
   if (items.length > 5) lines.push(`…and ${items.length - 5} more`);
-  lines.push("Admin → Insights → App health → Errors");
+  lines.push("Admin → Activity → How well it plays");
   return lines.join("\n").slice(0, 1200);
 };
 
@@ -141,7 +141,7 @@ const checkClientErrors = async (ctx) => {
       text: sentence(h, r.settings).replace(/\n\s*/, " — "),
       evidence: `fingerprint ${h.fp} · ${h.kind}${h.loc ? ` · ${h.loc}` : ""}`,
       did: r.sent ? "one alert" : r.settings.alert ? "queued for the next alert" : "alerts for this are switched off",
-      setting: "Admin → Insights → App health → Errors (mark it known or ignore it there)",
+      setting: "Activity → How well it plays: press “I know about it” or “Hide it” there.",
     });
   }
   if (r.sent && ctx && ctx.note) ctx.note("client-errors", `alert sent: ${r.sent.items} kind${r.sent.items === 1 ? "" : "s"}`);

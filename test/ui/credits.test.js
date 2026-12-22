@@ -4,8 +4,7 @@
 // The server's own background pass reads the picture, the player asks
 // /api/intro/auto as always, and Up next must appear at 30 s — not at the
 // runtime-scaled guess (30 s before the end: 50 s) it used before — with the
-// scrubber's credits tick at the same place. Screenshots go to
-// docs/qa/credits/ when UI_SHOTS is set.
+// scrubber's credits tick at the same place.
 const fs = require("fs");
 const path = require("path");
 const { spawn } = require("child_process");
@@ -17,7 +16,6 @@ const SHOW = "Credits Show";
 const SCENE_S = 30; // the story, then the credits
 const CREDITS_S = 50;
 const LENGTH = SCENE_S + CREDITS_S;
-const SHOTS = process.env.UI_SHOTS ? path.join(__dirname, "..", "..", "docs", "qa", "credits") : null;
 
 // A roll of "names" (glyph-like strokes in lines, bright on black), moving
 // up 7 rows a picture, two pictures a second — what creditscv.js looks for.
@@ -118,23 +116,12 @@ ui.test("Up next appears where the picture says the credits start, and the scrub
   await player.jump(page, SCENE_S - 3);
   await page.waitForFunction((t) => document.querySelector(".player video").currentTime >= t, SCENE_S - 3);
   assert.equal(await page.locator(".player .upnext").count(), 0, "Up next came before the credits");
-  if (SHOTS) {
-    fs.mkdirSync(SHOTS, { recursive: true });
-    await player.wake(page);
-    await page.screenshot({ path: path.join(SHOTS, "before-credits-no-upnext.png") });
-  }
 
   const card = page.locator(".player .upnext");
   await card.waitFor({ timeout: 10000 });
   const shownAt = (await player.state(page)).t;
   assert.ok(shownAt >= SCENE_S - 0.5 && shownAt <= SCENE_S + 2.5, `Up next appeared at ${shownAt.toFixed(1)} s, expected ${SCENE_S} s (the old guess was ${LENGTH - 30} s)`);
   assert.match(await card.locator(".card-words b").textContent(), /S1 E2/);
-  if (SHOTS) {
-    // (a moment in, so the names are on screen behind the card)
-    await page.waitForFunction((t) => document.querySelector(".player video").currentTime >= t, SCENE_S + 3);
-    await player.wake(page);
-    await page.screenshot({ path: path.join(SHOTS, "upnext-at-picture-credits.png") });
-  }
   // …and from there a countdown of eight (the credits were found), then episode 2 by itself
   const count = Number(await card.locator(".card-count").textContent());
   assert.ok(count > 0 && count <= 8, `it counts from eight: ${count}`);

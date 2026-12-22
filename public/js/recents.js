@@ -1,0 +1,39 @@
+// What this person searched for lately: kept on the server, so every device
+// shows the same; the browser's copy is there to paint at once. A list from
+// before the move is handed over once. The old list shared by the whole device
+// is never offered to a kids profile.
+import { api } from "./api.js";
+import { state } from "./state.js";
+import { ls } from "./store.js";
+
+const RECENT_KEY = "aurora-recent-searches";
+const pid = () => (state.profile && state.profile.id) || "";
+const key = () => (pid() ? `${RECENT_KEY}:${pid()}` : RECENT_KEY);
+const read = () => ls.json(key()) || (state.profile && state.profile.kids ? [] : ls.json(RECENT_KEY, []));
+const write = (list) => ls.setJson(key(), list.slice(0, 12));
+const without = (q) => read().filter((x) => x.toLowerCase() !== q.toLowerCase());
+
+export const recents = {
+  get: read,
+  load: async () => {
+    if (!pid()) return read();
+    const local = read();
+    let { items } = await api.recentSearches(pid());
+    if (ls.get(`${key()}:moved`) !== "1") {
+      if (!items.length) for (const q of [...local].reverse()) { try { ({ items } = await api.addRecentSearch(pid(), q)); } catch {} }
+      ls.set(`${key()}:moved`, "1");
+    }
+    write(items);
+    return items;
+  },
+  add: (q) => {
+    if (!q || q.length < 2) return;
+    if ((read()[0] || "").toLowerCase() === q.toLowerCase()) return;
+    write([q, ...without(q)]);
+    if (pid()) api.addRecentSearch(pid(), q).then(({ items }) => write(items)).catch(() => {});
+  },
+  remove: (q) => {
+    write(without(q));
+    if (pid()) api.removeRecentSearch(pid(), q).catch(() => {});
+  },
+};

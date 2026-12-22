@@ -24,8 +24,8 @@ const remove = async (srv) => {
 };
 const gridIs = (page, want) =>
   page.waitForFunction((w) => {
-    const got = [...document.querySelectorAll("#app .screen > .grid .card")].map((c) => (c.getAttribute("aria-label") || "").split(",")[0]);
-    return JSON.stringify(got) === JSON.stringify(w);
+    const got = [...document.querySelectorAll("#app .grids .card")].map((c) => (c.getAttribute("aria-label") || "").split(",")[0]);
+    return JSON.stringify(got.sort()) === JSON.stringify(w);
   }, want);
 const socketUp = (page) => pollPage(page, async () => (await import("/js/state.js")).state.ws?.readyState === 1);
 
@@ -35,8 +35,9 @@ ui.test("a film added to the library appears in the open Movies grid, filter kep
   await signIn(me);
   await goto("#/movies");
   await socketUp(page);
-  const chip = page.locator('.filter-bar .chip:has-text("Unwatched")');
-  await chip.click();
+  const filter = async (words) => { await page.click('[data-ui="browse.sort.open"]'); await page.click(`.menu [role^="menuitem"]:has-text("${words}")`); };
+  await filter("On this server");
+  await filter("Not watched yet");
   await gridIs(page, ["Test Film Two"]);
   await page.evaluate(() => { window.__sameDocument = true; });
 
@@ -45,13 +46,12 @@ ui.test("a film added to the library appears in the open Movies grid, filter kep
     await api.rescan();
     await gridIs(page, ["Test Film Three", "Test Film Two"]);
     assert.equal(await page.evaluate(() => window.__sameDocument), true, "the page was reloaded to show the new film");
-    assert.ok(await page.locator('.filter-bar .chip:has-text("Unwatched")').evaluate((c) => c.classList.contains("on")), "the Unwatched filter was dropped by the update");
+    assert.match(await page.getAttribute('[data-ui="browse.sort.open"]', "aria-label"), /Not watched yet, On this server/, "the filters were dropped by the update");
     assert.equal(await page.evaluate(() => location.hash), "#/movies");
 
     // with the filter off, all three — the watched one included
-    await page.locator('.filter-bar .chip:has-text("Unwatched")').click();
+    await filter("Not watched yet");
     await gridIs(page, ["Test Film One", "Test Film Three", "Test Film Two"]);
-    assert.match(await page.textContent(".browse-head .count"), /^3 downloaded/);
   } finally {
     await remove(srv);
     await api.rescan();
@@ -83,23 +83,34 @@ ui.test("a grid whose own titles did not change is left alone", async ({ page, s
 });
 
 ui.test("Home takes the new film in as well, without a reload", async ({ page, srv, goto, signIn, freshProfile, api }) => {
-  await signIn(await freshProfile());
+  // a film they were in the middle of, gone from the library and back again
+  const me = await freshProfile();
+  try {
+    add(srv);
+    await api.rescan();
+    const film = (await api.library()).movies.find((m) => m.title === "Test Film Three");
+    await api.setProgress(me, film.id, 20, 60);
+  } finally {
+    await remove(srv);
+    await api.rescan();
+  }
+  await signIn(me);
   await goto("#/");
   await socketUp(page);
-  await page.waitForSelector(".screen .hero-title");
+  await page.waitForSelector("#app .screen .btn-primary");
   await page.evaluate(() => { window.__sameDocument = true; });
-  const has = () => page.evaluate(() => [...document.querySelectorAll('#app .card[aria-label^="Test Film Three"]')].length);
+  const has = () => page.evaluate(() => [...document.querySelectorAll('#app .card[aria-label^="Test Film Three"], #app .hero-name[aria-label="Test Film Three"]')].length);
   assert.equal(await has(), 0);
   try {
     add(srv);
     await api.rescan();
-    await page.waitForFunction(() => document.querySelectorAll('#app .card[aria-label^="Test Film Three"]').length > 0);
+    await page.waitForFunction(() => document.querySelectorAll('#app .card[aria-label^="Test Film Three"], #app .hero-name[aria-label="Test Film Three"]').length > 0);
     assert.equal(await page.evaluate(() => window.__sameDocument), true);
   } finally {
     await remove(srv);
     await api.rescan();
   }
-  await page.waitForFunction(() => document.querySelectorAll('#app .card[aria-label^="Test Film Three"]').length === 0);
+  await page.waitForFunction(() => document.querySelectorAll('#app .card[aria-label^="Test Film Three"], #app .hero-name[aria-label="Test Film Three"]').length === 0);
 });
 
 // ---------- not all at once (the stampede) ----------
@@ -141,7 +152,7 @@ ui.test("a tab with Home on its screen does not wait; a hidden tab waits until i
   await signIn(await freshProfile());
   await goto("#/");
   await socketUp(page);
-  await page.waitForSelector(".screen .hero-title");
+  await page.waitForSelector("#app .screen .btn-primary");
   await watch(page);
   await api.rescan();
   await page.waitForFunction(() => window.__lu.heard.length >= 1, null, { timeout: 20000 });

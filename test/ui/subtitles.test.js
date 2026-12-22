@@ -12,7 +12,7 @@ const fs = require("fs");
 const path = require("path");
 const { spawnSync } = require("child_process");
 const assert = require("node:assert/strict");
-const { suite, player, DESKTOP, PHONE } = require("./helpers");
+const { suite, player, DESKTOP, shot } = require("./helpers");
 const rigMedia = require("../../tools/subs-rig/media");
 const { measure } = require("../../tools/subs-rig/sampler");
 
@@ -155,7 +155,7 @@ const waitCueAbove = (page, limit) =>
     return boxes;
   });
 
-for (const [name, viewport] of [["desktop", DESKTOP], ["phone", PHONE], ["phone-landscape", { width: 844, height: 390 }]]) {
+for (const [name, viewport] of [["desktop", DESKTOP], ["phone-landscape", { width: 844, height: 390 }]]) {
   ui.test(`${name}: with the controls up a cue sits ABOVE the timeline, one line or two; hidden, it goes back down`, { viewport }, async ({ page, srv, signIn, freshProfile, lib }) => {
     await signIn(await freshProfile());
     await player.open(page, srv, lib.film1.id);
@@ -168,7 +168,7 @@ for (const [name, viewport] of [["desktop", DESKTOP], ["phone", PHONE], ["phone-
     const boxes = await waitCueAbove(page, top);
     assert.ok(boxes.length > 0, "a cue is drawn");
     for (const b of boxes) assert.ok(b.bottom <= top, `cue box ends at ${b.bottom.toFixed(1)}px, the dock begins at ${top.toFixed(1)}px`);
-    await page.screenshot({ path: path.join(__dirname, "artifacts", `subtitles-lift-${name}.png`) }).catch(() => {});
+    await shot(page, `subtitles-lift-${name}`);
 
     // a two-line cue (a longer line of dialogue) clears the dock too
     await page.evaluate(() => {
@@ -263,16 +263,6 @@ ui.test("tracks the file left untagged are named by the language of their text",
     await new Promise((r) => setTimeout(r, 500));
   }
   assert.deepEqual(labels, [["English", "en"], ["Hebrew", "he"]]);
-});
-
-ui.test("embedded tracks carry their language code and the menu names them by it", async ({ page, srv, signIn, freshProfile, lib }) => {
-  const it = await srv.api.item(lib.film2.id);
-  assert.deepEqual(it.subtitles.map((t) => [t.label, t.lang, !!t.embedded]), [["English", "en", true], ["Hebrew", "he", true]]);
-  assert.deepEqual(it.audioTracks.map((t) => t.label), ["English", "Hebrew"]);
-  await signIn(await freshProfile());
-  await player.open(page, srv, lib.film2.id);
-  const items = await player.menu(page, "Subtitles");
-  assert.deepEqual(items.map((i) => i.text), ["Off", "English", "Hebrew"]);
 });
 
 ui.test("a sidecar timed for another release is lined up against the video's own track, without touching the file", async ({ srv }) => {

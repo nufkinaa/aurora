@@ -5,6 +5,7 @@
 const test = require("node:test");
 const assert = require("node:assert");
 const http = require("http");
+const until = require("./support/until");
 
 const shutdown = require("../src/lib/shutdown");
 const supervisor = require("../src/lib/supervisor");
@@ -119,8 +120,7 @@ test("a hook that hangs is cut off by the hard deadline, and the stores are stil
   shutdown.register("stuck", () => new Promise(() => {}));
   // no server, so only the hook is waited for; grace longer than the hard line
   const p = shutdown.run({ reason: "unit test", code: 3, graceMs: 60000, hardMs: 250, deps: { ...r.deps, server: null } });
-  await new Promise((res) => setTimeout(res, 600));
-  assert.ok(r.order.includes("exit:3"), "gone at the hard deadline");
+  await until(() => r.order.includes("exit:3"), "gone at the hard deadline");
   assert.equal(r.order.filter((s) => s === "flush").length, 2);
   void p;
   shutdown._internals._reset();

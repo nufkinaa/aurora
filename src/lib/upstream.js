@@ -49,7 +49,7 @@
 // `res.json()`, `res.headers.get()`. globalThis.fetch is looked up on every
 // call, so tests that stub it keep working.
 //
-// status() feeds the admin's /api/admin/metrics and Server → Health card:
+// status() feeds the admin's /api/admin/metrics:
 // per host, calls, failures, timeouts, breaker state, in flight, queued,
 // cache hits and latency.
 "use strict";

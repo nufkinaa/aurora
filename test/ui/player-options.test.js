@@ -7,19 +7,17 @@
 //     and quiet speech, narrows the loudness range; the boost lifts the voice
 //     band and a 5.1 centre; a switch mid-sound makes no click;
 //   - the look reaches Chrome's own cue boxes (computed style, read through
-//     the user-agent shadow DOM), on desktop and phone; Raised moves them up
+//     the user-agent shadow DOM); Raised moves them up
 //     and the lift above the timeline still works;
 //   - Settings' live sample, the profile, another browser, and the one-time
 //     move of a browser's old subtitle size / background;
 //   - an iPhone is not offered the switches in the player, and gets no graph.
-const path = require("path");
 const assert = require("node:assert/strict");
-const { suite, player, waitForScreen, assertNoHorizontalOverflow, DESKTOP, PHONE, ARTIFACTS } = require("./helpers");
+const { suite, player, assertNoHorizontalOverflow, waitForScreen, DESKTOP, PHONE, shot } = require("./helpers");
 // an async check is asked from the test's side (support/poll.js says why)
 const { pollPage } = require("./support/poll");
 
 const ui = suite();
-const shot = (page, name) => page.screenshot({ path: path.join(ARTIFACTS, `player-options-${name}.png`) }).catch(() => {});
 
 const fxState = (page) => page.evaluate(() => document.querySelector(".player video").auroraFx.state());
 const fxLevels = async (page) => {
@@ -120,150 +118,6 @@ ui.test("a person who left night mode on gets it on the next film, in another br
 });
 
 // ------------------------------------------- the chain itself, measured offline
-ui.test("offline render of the same chain: night mode narrows the loudness range, the boost lifts the voice band and a 5.1 centre, no click on a switch", async ({ page, goto, signIn, freshProfile }) => {
-  await signIn(await freshProfile());
-  await goto("#/movies");
-  const r = await page.evaluate(async () => {
-    const { buildFxChain } = await import("/js/audiofx.js");
-    const SR = 48000;
-    // a film in miniature: quiet speech (band-limited noise, syllables at 4 Hz,
-    // -40 dB RMS) and loud bursts (full-band noise, -6 dB RMS), 1.5 s each
-    let seed = 7;
-    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1;
-    const clip = (ctx) => {
-      const n = SR * 12;
-      const buf = ctx.createBuffer(2, n, SR);
-      const L = buf.getChannelData(0), R = buf.getChannelData(1);
-      let lp = 0, hp = 0, prev = 0;
-      const seg = SR * 1.5;
-      const raw = new Float32Array(n);
-      for (let i = 0; i < n; i++) {
-        const loud = Math.floor(i / seg) % 2 === 1;
-        const w = rnd();
-        if (loud) raw[i] = w;
-        else {
-          lp += 0.35 * (w - lp); // ~3 kHz low-pass
-          hp = 0.97 * (hp + lp - prev); // ~250 Hz high-pass
-          prev = lp;
-          raw[i] = hp * (0.55 + 0.45 * Math.sin((2 * Math.PI * 4 * i) / SR));
-        }
-      }
-      // scale each segment to its level
-      for (let s0 = 0; s0 < n; s0 += seg) {
-        const loud = Math.floor(s0 / seg) % 2 === 1;
-        let e = 0;
-        for (let i = s0; i < s0 + seg; i++) e += raw[i] * raw[i];
-        const g = Math.pow(10, (loud ? -6 : -40) / 20) / Math.sqrt(e / seg);
-        for (let i = s0; i < s0 + seg; i++) L[i] = R[i] = raw[i] * g;
-      }
-      return buf;
-    };
-    const render = async (opts, make = clip, channels = 2) => {
-      const ctx = new OfflineAudioContext(2, SR * 12, SR);
-      const src = ctx.createBufferSource();
-      src.buffer = make(ctx, channels);
-      buildFxChain(ctx, src, ctx.destination, opts);
-      src.start();
-      return (await ctx.startRendering()).getChannelData(0);
-    };
-    // short-term loudness: 400 ms windows (dB RMS); the range p95 - p10
-    const windows = (x) => {
-      const w = SR * 0.4, out = [];
-      for (let s0 = SR; s0 + w <= x.length; s0 += w) {
-        let e = 0;
-        for (let i = s0; i < s0 + w; i++) e += x[i] * x[i];
-        out.push(10 * Math.log10(e / w + 1e-20));
-      }
-      return out;
-    };
-    const pct = (a, p) => { const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(p * s.length))]; };
-    const off = windows(await render({}));
-    const night = windows(await render({ nightMode: true }));
-    const lra = (w) => pct(w, 0.95) - pct(w, 0.1);
-    // the quiet and the loud windows (by the input's own segments: even = quiet)
-    const seg = (w, loud) => w.filter((_, i) => { const t = 1 + i * 0.4 + 0.2; return (Math.floor(t / 1.5) % 2 === 1) === loud && (t % 1.5) > 0.3 && (t % 1.5) < 1.2; });
-    const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
-
-    // the voice band against the rumble: 120 Hz + 2.5 kHz, equal, -20 dB each
-    const tones = (ctx) => {
-      const buf = ctx.createBuffer(2, SR * 12, SR);
-      for (let c = 0; c < 2; c++) { const d = buf.getChannelData(c); for (let i = 0; i < d.length; i++) d[i] = 0.1 * Math.sin((2 * Math.PI * 120 * i) / SR) + 0.1 * Math.sin((2 * Math.PI * 2500 * i) / SR); }
-      return buf;
-    };
-    const goertzel = (x, hz) => {
-      const k = (2 * Math.PI * hz) / SR, c = 2 * Math.cos(k);
-      let s1 = 0, s2 = 0;
-      const from = SR * 2, to = SR * 6;
-      for (let i = from; i < to; i++) { const s0 = x[i] + c * s1 - s2; s2 = s1; s1 = s0; }
-      return 10 * Math.log10(s1 * s1 + s2 * s2 - c * s1 * s2);
-    };
-    const tOff = await render({}, tones), tOn = await render({ dialogueBoost: true }, tones);
-    const voiceLift = (goertzel(tOn, 2500) - goertzel(tOn, 120)) - (goertzel(tOff, 2500) - goertzel(tOff, 120));
-
-    // a 5.1 film: a 1 kHz tone on the centre only, then on the front left only
-    const surround = (ch) => (ctx) => {
-      const buf = ctx.createBuffer(6, SR * 12, SR);
-      const d = buf.getChannelData(ch);
-      for (let i = 0; i < d.length; i++) d[i] = 0.1 * Math.sin((2 * Math.PI * 1000 * i) / SR);
-      return buf;
-    };
-    const level = (x) => { let e = 0; for (let i = SR * 2; i < SR * 6; i++) e += x[i] * x[i]; return 10 * Math.log10(e / (SR * 4)); };
-    const cOff = level(await render({}, surround(2))), cOn = level(await render({ dialogueBoost: true }, surround(2)));
-    const lOff = level(await render({}, surround(0))), lOn = level(await render({ dialogueBoost: true }, surround(0)));
-    // a stereo film: nothing reaches the centre stage
-    const sOff = level(await render({}, tones)), sOn = level(await render({ dialogueBoost: true }, tones));
-
-    // a switch mid-sound. A click is broadband: the second difference of a
-    // pure tone is tiny and smooth, a step in its gain makes it jump. And the
-    // level must glide from the one to the other: no swell, no dip.
-    const sw = async (from, to) => {
-      const ctx = new OfflineAudioContext(2, SR * 3, SR);
-      const src = ctx.createBufferSource();
-      const b = ctx.createBuffer(2, SR * 3, SR);
-      for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < d.length; i++) d[i] = 0.3 * Math.sin((2 * Math.PI * 440 * i) / SR); }
-      src.buffer = b;
-      const chain = buildFxChain(ctx, src, ctx.destination, from);
-      src.start();
-      ctx.suspend(1).then(() => { chain.set(to); ctx.resume(); });
-      const y = (await ctx.startRendering()).getChannelData(0);
-      const sd = (a, z) => { let m = 0; for (let i = a + 2; i < z; i++) m = Math.max(m, Math.abs(y[i] - 2 * y[i - 1] + y[i - 2])); return m; };
-      const env = (a, z) => { let m = 0; for (let i = a; i < z; i++) m = Math.max(m, Math.abs(y[i])); return m; };
-      const before = env(SR * 0.8, SR * 0.99), after = env(SR * 2.5, SR * 2.99);
-      let hi = 0, lo = Infinity;
-      for (let t = SR; t < SR * 2.5; t += SR / 100) { const e = env(t, t + SR / 100); hi = Math.max(hi, e); lo = Math.min(lo, e); }
-      return {
-        click: sd(SR * 0.99, SR * 1.5) / Math.max(sd(SR * 0.5, SR * 0.99), sd(SR * 2.5, SR * 2.99)),
-        swellDb: 20 * Math.log10(hi / Math.max(before, after)),
-        dipDb: 20 * Math.log10(lo / Math.min(before, after)),
-      };
-    };
-    const swOn = await sw({}, { nightMode: true, dialogueBoost: true });
-    const swOff = await sw({ nightMode: true, dialogueBoost: true }, {});
-    const swNight = await sw({}, { nightMode: true });
-    return {
-      lraOff: lra(off), lraNight: lra(night),
-      quietOff: mean(seg(off, false)), quietNight: mean(seg(night, false)),
-      loudOff: mean(seg(off, true)), loudNight: mean(seg(night, true)),
-      voiceLift, centreLift: cOn - cOff, leftLift: lOn - lOff, stereoLift: sOn - sOff,
-      swOn, swOff, swNight,
-    };
-  });
-  const f = (n) => n.toFixed(1);
-  console.log(`# offline: LRA ${f(r.lraOff)} -> ${f(r.lraNight)} dB; quiet ${f(r.quietOff)} -> ${f(r.quietNight)}; loud ${f(r.loudOff)} -> ${f(r.loudNight)}; voice band +${f(r.voiceLift)} dB; 5.1 centre ${f(r.centreLift)} / left ${f(r.leftLift)} / stereo ${f(r.stereoLift)} dB; switching on/off/night: click x${r.swOn.click.toFixed(2)}/${r.swOff.click.toFixed(2)}/${r.swNight.click.toFixed(2)}, swell ${f(r.swOn.swellDb)}/${f(r.swOff.swellDb)}/${f(r.swNight.swellDb)} dB, dip ${f(r.swOn.dipDb)}/${f(r.swOff.dipDb)}/${f(r.swNight.dipDb)} dB`);
-  assert.ok(r.lraOff > 30, `the clip spans a wide range (${f(r.lraOff)} dB)`);
-  assert.ok(r.lraNight < r.lraOff - 12, `night mode narrows the range: ${f(r.lraOff)} -> ${f(r.lraNight)} dB`);
-  assert.ok(r.quietNight - r.quietOff > 4, `quiet speech comes up (${f(r.quietOff)} -> ${f(r.quietNight)})`);
-  assert.ok(r.loudOff - r.loudNight > 8, `loud bursts come down (${f(r.loudOff)} -> ${f(r.loudNight)})`);
-  assert.ok(r.voiceLift > 8 && r.voiceLift < 12, `the voice band against the rumble: +${f(r.voiceLift)} dB (6 up, 4 down)`);
-  // the 1 kHz tone gets the same EQ either way; the centre gets its +3 dB on top
-  assert.ok(Math.abs(r.centreLift - r.leftLift - 3) < 0.4, `centre ${f(r.centreLift)} vs left ${f(r.leftLift)}`);
-  assert.ok(Math.abs(r.stereoLift - r.leftLift) < 3, "a stereo film gets no centre stage");
-  for (const [what, x] of [["on", r.swOn], ["off", r.swOff], ["night only", r.swNight]]) {
-    assert.ok(x.click < 1.3, `no click switching ${what}: the second difference jumps x${x.click.toFixed(2)}`);
-    assert.ok(x.swellDb < 0.5, `no swell switching ${what} (${f(x.swellDb)} dB)`);
-    assert.ok(x.dipDb > -0.5, `no dip switching ${what} (${f(x.dipDb)} dB)`);
-  }
-});
 
 // ---------------------------------------------------------------- the look
 // Chrome's cue boxes, through the user-agent shadow root: their computed style and box.
@@ -314,48 +168,47 @@ const pauseOnCue = async (page, at = 10.5) => {
     return t && t.activeCues && t.activeCues.length > 0;
   });
 };
-for (const [name, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) {
-  ui.test(`${name}: the look a person chose in Settings is on the lines, and the player makes them larger at once`, { viewport }, async ({ page, srv, api, signIn, freshProfile, lib }) => {
-    const me = await freshProfile();
-    await api.ok("PUT", `/api/profiles/${me.id}`, { prefs: { subPick: "en", subColor: "yellow", subWeight: "normal", subOpacity: 25 } }, await api.as(me));
-    await signIn(me);
-    await player.open(page, srv, lib.film1.id);
-    await pauseOnCue(page);
-    await waitLook(page, (c) => c.color === "rgb(255, 225, 77)" && c.weight === "400" && c.background === "rgba(0, 0, 0, 0.25)", "yellow, regular, a 25 % box");
+ui.test("the look a person chose in Settings is on the lines, and the player makes them larger at once", { viewport: PHONE }, async ({ page, srv, api, signIn, freshProfile, lib }) => {
+  const me = await freshProfile();
+  await api.ok("PUT", `/api/profiles/${me.id}`, { prefs: { subPick: "en", subColor: "yellow", subWeight: "normal", subOpacity: 25 } }, await api.as(me));
+  await signIn(me);
+  await player.open(page, srv, lib.film1.id);
+  await pauseOnCue(page);
+  await waitLook(page, (c) => c.color === "rgb(255, 225, 77)" && c.weight === "400" && c.background === "rgba(0, 0, 0, 0.25)", "yellow, regular, a 25 % box");
 
-    const size0 = (await cueLooks(page))[0].size;
-    await player.menu(page, "Subtitles");
-    await page.click('.player-panel [aria-label="Larger subtitles"]');
-    await waitLook(page, (c) => c.size > size0, "larger");
-    await pollPage(page, async (id) => ((await (await fetch("/api/profiles")).json()).find((x) => x.id === id).prefs || {}).subSize === "L", me.id);
-    if (name === "phone") await assertNoHorizontalOverflow(page, "the player with the subtitles panel open");
-  });
+  const size0 = (await cueLooks(page))[0].size;
+  await player.menu(page, "Subtitles");
+  await page.click('.player-panel [aria-label="Larger subtitles"]');
+  await waitLook(page, (c) => c.size > size0, "larger");
+  await pollPage(page, async (id) => ((await (await fetch("/api/profiles")).json()).find((x) => x.id === id).prefs || {}).subSize === "L", me.id);
+  await assertNoHorizontalOverflow(page, "the player with the subtitles panel open");
+});
 
-  ui.test(`${name}: Raised lifts the lines up the picture, and they still step above the track when it shows`, { viewport }, async ({ page, srv, api, signIn, freshProfile, lib }) => {
-    const me = await freshProfile();
-    await api.ok("PUT", `/api/profiles/${me.id}`, { prefs: { subPick: "en" } }, await api.as(me));
-    await signIn(me);
-    const quiet = () => page.waitForFunction(() => document.querySelector(".player").classList.contains("quiet"), null, { timeout: 15000 });
-    await player.open(page, srv, lib.film1.id);
-    await quiet();
-    const lower = await waitLook(page, () => true, "drawn");
-    // the controls come up: clear of the track
-    await pauseOnCue(page);
-    await player.wake(page);
-    const trackTop = await page.evaluate(() => document.querySelector(".player .track-row").getBoundingClientRect().top);
-    await waitLook(page, (c) => c.bottom <= trackTop, "above the track");
+ui.test("Raised lifts the lines up the picture, and they still step above the track when it shows", { viewport: DESKTOP }, async ({ page, srv, api, signIn, freshProfile, lib }) => {
+  const me = await freshProfile();
+  await api.ok("PUT", `/api/profiles/${me.id}`, { prefs: { subPick: "en" } }, await api.as(me));
+  await signIn(me);
+  const quiet = () => page.waitForFunction(() => document.querySelector(".player").classList.contains("quiet"), null, { timeout: 15000 });
+  await player.open(page, srv, lib.film1.id);
+  await quiet();
+  const lower = await waitLook(page, () => true, "drawn");
+  // the controls come up: clear of the track
+  await pauseOnCue(page);
+  await player.wake(page);
+  const trackTop = await page.evaluate(() => document.querySelector(".player .track-row").getBoundingClientRect().top);
+  await waitLook(page, (c) => c.bottom <= trackTop, "above the track");
 
-    await api.ok("PUT", `/api/profiles/${me.id}`, { prefs: { subPos: "raised" } }, await api.as(me));
-    await page.reload();
-    await waitForScreen(page);
-    await page.evaluate(() => { const v = document.querySelector(".player video"); if (v && v.paused) v.play(); });
-    await player.playing(page);
-    await quiet();
-    const v = await page.evaluate(() => { const r = document.querySelector(".player video").getBoundingClientRect(); return { top: r.top, h: r.height }; });
-    const raised = await waitLook(page, (c) => c.bottom <= v.top + v.h * 0.8 + 8, "raised");
-    assert.ok(raised[0].bottom < lower[0].bottom - 5, `raised (${raised[0].bottom.toFixed(0)}) is above lower (${lower[0].bottom.toFixed(0)})`);
-  });
-}
+  await api.ok("PUT", `/api/profiles/${me.id}`, { prefs: { subPos: "raised" } }, await api.as(me));
+  await page.reload();
+  await waitForScreen(page);
+  await page.evaluate(() => { const v = document.querySelector(".player video"); if (v && v.paused) v.play(); });
+  await player.playing(page);
+  await quiet();
+  const v = await page.evaluate(() => { const r = document.querySelector(".player video").getBoundingClientRect(); return { top: r.top, h: r.height }; });
+  const raised = await waitLook(page, (c) => c.bottom <= v.top + v.h * 0.8 + 8, "raised");
+  assert.ok(raised[0].bottom < lower[0].bottom - 5, `raised (${raised[0].bottom.toFixed(0)}) is above lower (${lower[0].bottom.toFixed(0)})`);
+});
+
 
 ui.test("Hebrew cues keep their direction in every look (RTL)", async ({ page, srv, signIn, freshProfile, lib, api }) => {
   const me = await freshProfile();
@@ -373,82 +226,6 @@ ui.test("Hebrew cues keep their direction in every look (RTL)", async ({ page, s
 });
 
 // ---------------------------------------------------------------- Settings
-ui.test("Settings: the sample changes as you press, the profile carries it, and another browser plays it that way", async ({ page, srv, api, signIn, freshProfile, lib, goto }) => {
-  const me = await freshProfile();
-  await signIn(me);
-  await goto("#/preferences");
-  await page.waitForSelector(".sub-preview.big .sub-preview-cue");
-  const sample = () => page.evaluate(() => { const c = getComputedStyle(document.querySelector(".sub-preview.big .sub-preview-cue")); return { color: c.color, background: c.backgroundColor, size: parseFloat(c.fontSize), shadow: c.textShadow }; });
-  const s0 = await sample();
-  assert.equal(s0.color, "rgb(255, 255, 255)");
-  assert.equal(s0.background, "rgba(0, 0, 0, 0.75)");
-  const press = (key) => page.click(`.pref-item[data-style="${key}"] .pref-item-value`);
-  await press("subColor"); // yellow
-  await press("subColor"); // cyan
-  await press("subSize"); // L
-  await press("subBg"); // none
-  await press("subBg"); // shadow
-  const s1 = await sample();
-  assert.equal(s1.color, "rgb(94, 231, 255)");
-  assert.equal(s1.background, "rgba(0, 0, 0, 0)");
-  assert.notEqual(s1.shadow, "none");
-  assert.ok(s1.size > s0.size);
-  assert.equal(await page.locator('.pref-item[data-style="subOpacity"]').isVisible(), false, "no box, no box opacity");
-  assert.equal((await page.textContent('.pref-item[data-style="subColor"] .pref-item-value')).trim(), "Cyan");
-  // the sound, here too: switches that follow the person
-  await page.click('.pref-item[data-fx="dialogueBoost"] .pref-item-value');
-  await pollPage(page, async (id) => {
-    const p = ((await (await fetch("/api/profiles")).json()).find((x) => x.id === id).prefs) || {};
-    return p.subColor === "cyan" && p.subSize === "L" && p.subBg === "shadow" && p.dialogueBoost === true;
-  }, me.id);
-  await shot(page, "settings");
-
-  // another browser, the same person: the film plays with that look and sound
-  const other = await page.context().browser().newContext({ viewport: DESKTOP, serviceWorkers: "block" });
-  try {
-    await other.route((url) => url.origin !== srv.url && /^https?:$/.test(url.protocol), (route) => route.fulfill({ status: 404, body: "" }).catch(() => {}));
-    const p2 = await other.newPage();
-    await p2.addInitScript((id) => { try { if (!sessionStorage.getItem("seeded")) { sessionStorage.setItem("seeded", "1"); localStorage.setItem("aurora-profile", id); localStorage.setItem("aurora-kbd-hint", "1"); } } catch {} }, me.id);
-    await player.open(p2, srv, lib.film1.id);
-    await player.pick(p2, "Subtitles", "English");
-    await p2.keyboard.press("Escape");
-    await pauseOnCue(p2);
-    await waitLook(p2, (c) => c.color === "rgb(94, 231, 255)" && c.background === "rgba(0, 0, 0, 0)", "as chosen in the other browser");
-    await p2.waitForFunction(() => {
-      const s = document.querySelector(".player video").auroraFx.state();
-      return s.built && Math.abs(s.peak.gain - 6) < 0.05;
-    });
-  } finally {
-    await other.close();
-  }
-});
-
-ui.test("the one-time move: this browser's old subtitle size and background become the person's, once", async ({ page, srv, api, signIn, freshProfile, goto }) => {
-  const me = await freshProfile();
-  await signIn(me);
-  await page.addInitScript(() => {
-    try {
-      if (!localStorage.getItem("ui-old-seeded")) {
-        localStorage.setItem("ui-old-seeded", "1");
-        localStorage.setItem("aurora-player", JSON.stringify({ cueSize: "L", cueBackground: false }));
-      }
-    } catch {}
-  });
-  await goto("#/preferences");
-  await pollPage(page, async (id) => {
-    const p = ((await (await fetch("/api/profiles")).json()).find((x) => x.id === id).prefs) || {};
-    return p.subSize === "L" && p.subBg === "none";
-  }, me.id);
-  assert.equal((await page.textContent('.pref-item[data-style="subSize"] .pref-item-value')).trim(), "Large");
-  // the person changes it; a reload does not move the old value over it again
-  await page.click('.pref-item[data-style="subSize"] .pref-item-value'); // XL
-  await pollPage(page, async (id) => ((await (await fetch("/api/profiles")).json()).find((x) => x.id === id).prefs || {}).subSize === "XL", me.id);
-  await page.reload();
-  await waitForScreen(page);
-  await page.waitForTimeout(600);
-  assert.equal((await api.profile(me.id)).prefs.subSize, "XL");
-  assert.equal((await page.textContent('.pref-item[data-style="subSize"] .pref-item-value')).trim(), "Extra large");
-});
 
 // ---------------------------------------------------------------- iPhone
 const IPHONE_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";

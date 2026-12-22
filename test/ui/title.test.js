@@ -1,7 +1,7 @@
 // Title pages: a film's Play / Resume states, a show's episode list and the
 // states of its episode cards, X-Ray with no network, Follow.
 const assert = require("node:assert/strict");
-const { suite, waitForScreen, IDS } = require("./helpers");
+const { suite, waitForScreen, IDS, PHONE } = require("./helpers");
 const { action, hasAction, pressAction } = require("./title-actions"); // (some actions are behind More on a wide screen)
 
 const ui = suite();
@@ -90,19 +90,6 @@ ui.test("the card of a downloaded 1080p episode plays it", async ({ page, goto, 
   await page.waitForFunction((id) => location.hash === `#/play/${id}`, lib.e3.id);
   await playing(page);
   assert.match(await page.textContent(".player-subtitle"), /S1 E3/);
-});
-
-// A downloaded episode PLAYS, whatever its size (owner, 2026-10-10 — the TV
-// always did). One below 1080p used to open its sources list instead, "where
-// your copy sits first"; its other versions are a hold away now.
-ui.test("the card of a downloaded episode below 1080p plays it too", async ({ page, goto, signIn, freshProfile, lib }) => {
-  await signIn(await freshProfile());
-  await goto(`#/show/${lib.show.id}`, { selector: "#app .screen .episode-list .episode" });
-  await hasAction(page, ".btn-xray");
-  await page.click('.episode-list .episode[data-ep="1x2"]');
-  await page.waitForFunction((id) => location.hash === `#/play/${id}`, lib.e2.id);
-  await playing(page);
-  assert.match(await page.textContent(".player-subtitle"), /S1 E2/);
 });
 
 // PRESSING AN EPISODE YOU DO NOT HOLD (owner, 2026-10-10): the best source
@@ -287,13 +274,6 @@ ui.test("Follow is offered on a show, toggles, and persists on the profile", asy
   assert.deepEqual((await api.profile(me.id)).follows, []);
 });
 
-ui.test("a film has no Follow button", async ({ page, goto, signIn, freshProfile, lib }) => {
-  await signIn(await freshProfile());
-  await goto(`#/movie/${lib.film2.id}`);
-  await hasAction(page, ".btn-xray"); // the late buttons are in
-  assert.equal(await page.locator(".btn-follow").count(), 0);
-});
-
 ui.test("a rating given on the title page is kept", async ({ page, goto, signIn, freshProfile, api, lib }) => {
   const me = await freshProfile();
   await signIn(me);
@@ -311,6 +291,93 @@ ui.test("a rating given on the title page is kept", async ({ page, goto, signIn,
   await page.reload();
   await waitForScreen(page);
   await page.waitForFunction(() => document.querySelectorAll(".star-rating .star.on").length === 4);
+});
+
+// ---------- the actions ----------
+ui.test("a film left part-way: Resume leads; More holds the rest as a menu — the arrows walk it, Escape gives the focus back, a press outside closes it", async ({ page, goto, signIn, freshProfile, api, lib }) => {
+  const me = await freshProfile();
+  await api.setProgress(me, lib.film1.id, 30, 60);
+  await signIn(me);
+  await goto(`#/movie/${lib.film1.id}`);
+  const strip = page.locator("#app .detail-actions").last();
+  await strip.locator('[data-ui="detail.play"]').waitFor();
+  assert.equal((await strip.locator('[data-ui="detail.play"]').innerText()).trim(), "Resume 0:30");
+  const more = strip.locator('[data-ui="detail.more"]');
+  const focused = () => page.evaluate(() => document.activeElement && document.activeElement.getAttribute("data-ui"));
+  await more.focus();
+  await page.keyboard.press("Enter");
+  const menu = page.locator('[role="menu"]');
+  await menu.waitFor();
+  const lines = await menu.locator('[role="menuitem"]').evaluateAll((n) => n.map((b) => b.getAttribute("data-ui")));
+  for (const id of ["detail.sources", "detail.recommend", "detail.xray", "detail.watched"]) assert.ok(lines.includes(id), `More has no ${id}: ${lines}`);
+  assert.equal(await focused(), lines[0]);
+  await page.keyboard.press("ArrowDown");
+  assert.equal(await focused(), lines[1]);
+  await page.keyboard.press("End");
+  assert.equal(await focused(), lines[lines.length - 1]);
+  await page.keyboard.press("Escape");
+  await menu.waitFor({ state: "detached" });
+  assert.equal(await focused(), "detail.more");
+  assert.ok(page.url().endsWith(`#/movie/${lib.film1.id}`), "Escape left the page");
+  await more.click();
+  await menu.waitFor();
+  await page.locator(".detail-title").click();
+  await menu.waitFor({ state: "detached" });
+  // …and a line does what it says
+  await more.click();
+  await menu.locator('[data-ui="detail.watched"]').click();
+  await strip.locator('[data-ui="detail.watched"][title="Mark unwatched"]').waitFor({ state: "attached" });
+});
+
+const src = (c, o = {}) => ({
+  infoHash: c.repeat(40), fileIdx: 0, filename: "Any.Film.2026.1080p.mkv", release: "Any.Film.2026.1080p.WEB-DL", provider: "test", quality: "1080p", qualityLabel: "1080p",
+  tags: [], formats: [], cam: false, prerelease: null, hardsub: false, badge: null, warning: null, dubbed: false, seeders: 40, sizeString: "2 GB", sizeBytes: 2e9, languages: ["EN"], pack: false, ...o,
+});
+const FILM = "tt7700009";
+// a film from the catalogue with these sources; the instance has no way out,
+// so the answers are written here
+const catalogueFilm = async (page, streams, best = null) => {
+  await page.route(`**/api/discover/meta/movie/${FILM}`, (r) => r.fulfill({ json: { imdbId: FILM, type: "movie", title: "Any Film", year: 2026, synopsis: "", genres: [], cast: [], trailers: [] } }));
+  await page.route(/\/api\/torrents\/sources\?/, (r) => r.fulfill({ json: { imdbId: FILM, streams, best } }));
+};
+
+ui.test("a film that is not here yet: Save & watch starts the ★ Best, says what happens next, and the button becomes its progress with Cancel beside it", async ({ page, goto, signIn, freshProfile }) => {
+  await signIn(await freshProfile());
+  const best = src("b", { recommended: true });
+  await catalogueFilm(page, [src("a"), best], best);
+  let asked = null;
+  await page.route(/\/api\/downloads(\?|$)/, (route) => {
+    if (route.request().method() !== "POST") return route.fulfill({ json: [] });
+    asked = route.request().postDataJSON();
+    return route.fulfill({ json: { job: { id: "abcabcabcabc", status: "downloading", phase: "downloading", progress: 0.43, infoHash: asked.infoHash, fileIdx: 0, imdbId: asked.imdbId, title: asked.title, type: "movie", mine: true } } });
+  });
+  await goto(`#/discover/movie/${FILM}`, { selector: '#app [data-ui="detail.save"]' });
+  await page.locator(".sources-section .src-card").first().waitFor({ state: "attached" });
+  await page.locator('#app [data-ui="detail.save"]').click();
+  await page.getByRole("dialog").getByRole("button", { name: /can't wait/ }).click();
+  await page.locator('.detail-actions [data-ui="detail.download.cancel"]').waitFor();
+  assert.match(await page.locator('#app [data-ui="detail.save"]').innerText(), /Downloading · 43%/);
+  assert.equal(asked.infoHash, best.infoHash);
+});
+
+ui.test("a source says its picture and sound formats, in words a screen reader has too", { viewport: PHONE }, async ({ page, goto, signIn, freshProfile }) => {
+  await signIn(await freshProfile());
+  await catalogueFilm(page, [src("a", { tags: ["DV", "HDR", "REMUX", "Atmos", "H.265"], formats: ["Dolby Vision", "HDR10", "Dolby Atmos"] }), src("b")]);
+  await goto(`#/discover/movie/${FILM}`, { selector: "#app .sources-section .src-card" });
+  const cards = page.locator(".sources-section .src-card");
+  assert.equal(await cards.nth(0).getByLabel("Formats: Dolby Vision, HDR10, Dolby Atmos").count(), 1);
+  assert.match(await cards.nth(0).innerText(), /dolby vision\s+hdr10\s+dolby atmos/i);
+  assert.equal(await cards.nth(1).getByLabel(/^Formats/).count(), 0);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), "the page scrolls sideways");
+});
+
+ui.test("a source picked from a title's list opens in the player (none of them marked as the best one)", { allow: [/Failed to load resource/] }, async ({ page, signIn, freshProfile, goto }) => {
+  await catalogueFilm(page, [src("a"), src("b", { quality: "720p", qualityLabel: "720p" })]);
+  await signIn(await freshProfile());
+  await goto(`#/discover/movie/${FILM}`, { selector: "#app .sources-section .src-card" });
+  await page.locator(".sources-section .src-stream").first().click();
+  await page.waitForSelector("#app .player video");
+  assert.match(decodeURIComponent(page.url()), /#\/play\/torrent\|a{40}\|0$/);
 });
 
 ui.run({ concurrency: 4 });

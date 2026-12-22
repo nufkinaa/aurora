@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 const { spawnSync } = require("child_process");
 const assert = require("node:assert/strict");
-const { suite, player, DESKTOP, PHONE } = require("./helpers");
+const { suite, player, shot } = require("./helpers");
 
 const ffmpegPath = () => {
   const win = process.platform === "win32";
@@ -65,7 +65,6 @@ const ui = suite({
   },
 });
 
-const ART = path.join(__dirname, "artifacts");
 // every toast the page shows, from the start
 const recordToasts = (page) => page.addInitScript(() => {
   window.__toasts = [];
@@ -111,18 +110,18 @@ ui.test("desktop: no Hebrew anywhere — told it is being translated, then עב�
   assert.deepEqual(items.map((x) => x.text), ["Off", "Hebrew", "English"]);
   const he = items.find((x) => x.text === "Hebrew");
   assert.deepEqual([he.active, he.small], [true, "Translated by AI"]);
-  await page.screenshot({ path: path.join(ART, "subai-desktop-menu.png") }).catch(() => {});
+  await shot(page, "subai-desktop-menu");
   await page.keyboard.press("Escape");
   // a two-speaker cue on screen, right to left (for the eye: the artifact)
   await player.jump(page, LINES[2].start + 0.5);
   await page.waitForTimeout(700);
-  await page.screenshot({ path: path.join(ART, "subai-desktop-cue.png") }).catch(() => {});
+  await shot(page, "subai-desktop-cue");
   // what any other device is told: the same name, Hebrew, after the English
   const it = await srv.api.item(srv.films.he);
   assert.deepEqual(it.subtitles.map((t) => [t.label, t.lang, !!t.ai]), [["English", "en", false], ["עברית (AI)", "he", true]]);
 });
 
-for (const [name, viewport] of [["phone", PHONE], ["320 px", { width: 320, height: 640 }]]) ui.test(`${name}: the next Hebrew viewer gets עברית (AI) at the start, and the panel says what it is`, { viewport }, async ({ page, srv, signIn, freshProfile, api }) => {
+ui.test("320 px: the next Hebrew viewer gets עברית (AI) at the start, and the panel says what it is", { viewport: { width: 320, height: 640 } }, async ({ page, srv, signIn, freshProfile, api }) => {
   const me = await hebrewViewer(api, freshProfile);
   await signIn(me);
   await player.open(page, srv, srv.films.he);
@@ -130,7 +129,7 @@ for (const [name, viewport] of [["phone", PHONE], ["320 px", { width: 320, heigh
   assert.equal((await showing(page)).label, "עברית (AI)");
   const items = await player.menu(page, "Subtitles");
   assert.ok(items.some((x) => x.text === "Hebrew" && x.active), JSON.stringify(items));
-  await page.screenshot({ path: path.join(ART, `subai-${viewport.width}-menu.png`) }).catch(() => {});
+  await shot(page, "320-menu");
 });
 
 ui.test("a viewer whose subtitles are English causes no translation", async ({ page, srv, signIn, freshProfile, api }) => {

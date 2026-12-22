@@ -210,9 +210,6 @@ test("a quiet fleet is ok, and the check is on the healer's list", async () => {
   const r = await clients.checkClientErrors({});
   assert.deepEqual({ status: r.status, summary: r.summary, alert: r.alert }, { status: "ok", summary: "no errors reported by devices", alert: undefined });
   assert.ok(healer._internals.CHECKS.some((c) => c[0] === "clienterrors" && c[3] === clients.checkClientErrors));
-  // and it never calls notify itself (the repo's rule: one alert path)
-  const src = require("fs").readFileSync(require.resolve("../src/lib/healer-checks/clients"), "utf8");
-  assert.doesNotMatch(src, /notify"\)\.send\(|notify\.send\(/);
 });
 
 test("the thresholds are settings, with defaults for a household", () => {

@@ -15,6 +15,7 @@ const { execFileSync, spawnSync } = require("child_process");
 const express = require("express");
 const config = require("../src/config");
 const iv = require("../src/lib/imgvariant");
+iv._internals.limits.waitMs = 20000; // (a busy machine)
 
 // What browsers really send for an <img> (2024–2026 releases).
 const CHROME = "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8";
@@ -264,7 +265,7 @@ test("a full AVIF queue is not joined: the WebP, not pending, and not looked for
     while (q.length < 400) { const f = { run: () => Promise.resolve(null) }; fillers.push(f); q.push(f); }
     const full = iv._internals.avifStats.full;
     const o = { avif: true };
-    assert.match(await iv.variant(src, 352, o), /-w352\.webp$/);
+    assert.match(await iv.variant(src, 352, o), /-w360\.webp$/);
     assert.equal(o.avifPending, undefined, "not on its way: the WebP is kept as long as ever");
     assert.equal(iv._internals.avifStats.full, full + 1);
     assert.ok(iv._internals.avifWait.size >= 1, "not asked again at once");

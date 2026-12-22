@@ -278,6 +278,7 @@ app.use(require("./src/routes/stream"));
 app.use(require("./src/routes/airplay"));
 app.use(require("./src/routes/ai"));
 app.use(require("./src/routes/admin"));
+app.use(require("./src/routes/admin-overview")); // what the admin screens open with
 app.use(require("./src/routes/uploads")); // admin "Add your own file": uploads and Drive/Dropbox/web links (media/uploads.js)
 app.use(require("./src/routes/requests"));
 app.use(require("./src/routes/torrent"));
@@ -351,7 +352,7 @@ app.get("/admin", (req, res) => {
   // and makes NO admin API/WS calls until the password is entered; every one
   // of those is gated server-side (realtime.isAdmin). The password lives only
   // in page memory, so a refresh re-shows the prompt — nothing is remembered.
-  shell(res, "admin.html");
+  res.sendFile(path.join(__dirname, "public", "admin", "index.html"), { headers: { "Cache-Control": "no-cache" } });
 });
 
 app.get("/web", (req, res) => shell(res, "browser.html"));
@@ -616,6 +617,7 @@ scanner.events.on("scanned", () => online.enrich(scanner.allItems()));
 // IMDb ids + Cinemeta metadata for what is on disk, so a detail page never
 // waits on a provider for a title we already have.
 require("./src/media/librarywarm");
+if (config.FFMPEG) require("./src/media/artwarm");
 // Intros and credits, detected from the files themselves (chapters, then
 // audio that repeats across a season) — the skip button and Up Next timing.
 require("./src/media/introdetect");

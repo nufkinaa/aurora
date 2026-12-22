@@ -107,7 +107,7 @@ const lazy = (file, name) => withSkeleton((root, p) => import(file).then((m) => 
 route("/", renderHome);
 route("/movies", lazy("./screens/browse.js", "renderMovies"));
 route("/shows", lazy("./screens/browse.js", "renderShows"));
-route("/list", lazy("./screens/browse.js", "renderMyList"));
+route("/list", lazy("./screens/mylist.js", "renderMyList"));
 route("/search", lazy("./screens/search.js", "renderSearch"));
 // a search someone else started for you (a cast member's card in X-Ray)
 route("/search/:q", (root, p) => import("./screens/search.js").then((m) => {
@@ -153,7 +153,9 @@ route("/you", lazy("./screens/you.js", "renderYou"));
 route("/wrapped", lazy("./screens/wrapped.js", "renderWrapped"));
 route("/taste", lazy("./screens/taste.js", "renderTaste"));
 route("/taste/list", lazy("./screens/taste.js", "renderTasteList"));
-route("/pick", lazy("./screens/pickforme.js", "renderPickForMe"));
+route("/choose", lazy("./screens/choose.js", "renderChoose")); // "Help me choose": three, each with why
+// (addresses from before: the AI page's questions are asked in Search now)
+for (const [was, now] of [["/pick", "#/choose"], ["/surprise", "#/choose"], ["/ai", "#/search"]]) route(was, () => location.replace(now));
 route("/new", lazy("./screens/whatsnew.js", "renderWhatsNew"));
 route("/group", lazy("./screens/group.js", "renderGroup")); // "What do we watch tonight?" — start or join
 route("/group/:code", (root, p) => import("./screens/group.js").then((m) => m.renderGroup(root, p))); // where the TV's QR code lands a phone
@@ -597,7 +599,7 @@ firstScreen.then(async () => {
   for (const f of [
     "./screens/browse.js", "./screens/search.js", "./screens/discover-detail.js",
     "./screens/player.js", "./screens/preferences.js",
-    "./screens/wrapped.js", "./screens/taste.js", "./screens/pickforme.js",
+    "./screens/wrapped.js", "./screens/taste.js", "./screens/mylist.js", "./screens/choose.js",
   ]) {
     await whenIdle();
     await import(f).catch(() => {});
