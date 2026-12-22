@@ -29,7 +29,7 @@
 .list-tools { grid-column: -2 / -1; display: flex; align-items: center; gap: 6px; }
 .btn.edit { font-weight: 640; color: var(--ink); padding: 0; min-width: 52px; justify-content: flex-end; }
 @media (hover: hover) { .btn.edit { display: none; } }
-.row-link { display: inline-flex; align-items: center; gap: 5px; border-radius: 8px; } .row-link svg { width: 19px; height: 19px; color: var(--ink-3); transition: transform 200ms var(--ease); } .row-link:hover svg { color: #fff; transform: translateX(3px); }
+.row-link { display: inline-flex; align-items: center; gap: 5px; padding: 9px 0; margin: -9px 0; border-radius: 8px; } .row-link svg { width: 19px; height: 19px; color: var(--ink-3); transition: transform 200ms var(--ease); } .row-link:hover svg { color: #fff; transform: translateX(3px); }
 .soon { margin-bottom: 30px; contain-intrinsic-size: auto 170px; } .soon .row-scroller { gap: 30px; padding-top: 0; padding-bottom: 6px; scroll-snap-type: none; }
 .soon-day { flex: none; } .soon-when { margin-bottom: 9px; font-size: .92rem; font-weight: 600; color: var(--ink-3); } .soon-when.now { color: var(--ink); }
 .soon-list { display: flex; gap: 22px; }

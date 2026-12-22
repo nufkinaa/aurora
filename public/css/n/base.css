@@ -8,6 +8,8 @@ a { color: inherit; text-decoration: none; }
 ul, ol { list-style: none; }
 h1, h2, h3, h4 { font-weight: 680; letter-spacing: -.018em; line-height: 1.2; text-wrap: balance; }
 p { text-wrap: pretty; }
+/* A Hebrew name stands where every name stands, beside its picture; a paragraph keeps its own side */
+:where([dir="auto"]:not(p, input, textarea, .ep-story)) { text-align: -webkit-match-parent; text-align: match-parent; }
 .hidden, [hidden] { display: none !important; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 ::selection { background: rgba(157, 140, 255, .5); }
