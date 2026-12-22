@@ -4,6 +4,7 @@ import { trailToast } from "./trail.js"; // [report trail] the words of every to
 import { blurOf } from "./blur.js";
 import { warmOffer, warmReset, warmGo } from "./warm.js";
 import { icons } from "./icons.js";
+import { holdBack } from "./back.js";
 export { icons };
 
 export const $ = (sel, root = document) => root.querySelector(sel);
@@ -592,9 +593,10 @@ export const keptScrollFor = (hash) => {
 
 export const fmtDuration = (seconds) => {
   if (!seconds || seconds <= 0) return "";
-  const h = Math.floor(seconds / 3600);
-  const m = Math.round((seconds % 3600) / 60);
-  return h > 0 ? `${h}h ${m}m` : `${m}m`;
+  const min = Math.max(1, Math.round(seconds / 60));
+  const h = Math.floor(min / 60);
+  const m = min % 60;
+  return h > 0 ? (m ? `${h}h ${m}m` : `${h}h`) : `${m} min`;
 };
 
 export const fmtClock = (seconds) => {
@@ -894,6 +896,7 @@ export const openDialog = ({
   const close = (reason = "close") => {
     if (closed) return;
     closed = true;
+    letGo();
     const at = dialogStack.lastIndexOf(me);
     if (at >= 0) dialogStack.splice(at, 1);
     document.removeEventListener("ui-back", onBack, true);
@@ -951,6 +954,9 @@ export const openDialog = ({
     else close("esc");
   };
   window.addEventListener("keydown", onKey, true);
+  // The browser's Back: one step back inside the dialog, or it closes. (One
+  // that must be answered holds nothing.)
+  const letGo = dismissible ? holdBack(() => { if (back) back(); else close("esc"); return !closed; }) : () => {};
   const wrap = el("div", {
     class: `modal-backdrop ui-overlay${wrapCls ? ` ${wrapCls}` : ""}`,
     onclick: (e) => { if (e.target === wrap && dismissible) close("outside"); },

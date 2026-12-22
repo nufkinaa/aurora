@@ -7,6 +7,7 @@
 import { el } from "./ui.js";
 import { navigate } from "./router.js";
 import { pushScope, popScope } from "./focus.js";
+import { holdBack } from "./back.js";
 
 let open = null; // { anchor, close }
 export const closeMenu = (back = false) => open && open.close(back);
@@ -69,6 +70,7 @@ export const openMenu = (anchor, lines, { label = "Menu", title = null, head = n
   const close = (back) => {
     if (!open || open.wrap !== wrap) return;
     open = null;
+    letGo();
     window.removeEventListener("keydown", onKey, true);
     document.removeEventListener("ui-back", onBack, true);
     window.removeEventListener("hashchange", onAway);
@@ -80,6 +82,7 @@ export const openMenu = (anchor, lines, { label = "Menu", title = null, head = n
     if (back) anchor.focus({ preventScroll: true });
   };
   open = { anchor, wrap, close };
+  const letGo = holdBack(() => { close(true); });
   window.addEventListener("keydown", onKey, true);
   document.addEventListener("ui-back", onBack, true);
   window.addEventListener("hashchange", onAway);

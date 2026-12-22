@@ -1,6 +1,7 @@
 // Hash router. Routes render into #app; overlays (player) stack on top so
 // Back works naturally on TVs.
 import { $$ } from "./ui.js";
+import { goTo } from "./back.js";
 
 const routes = []; // {pattern: RegExp, render: fn(params)}
 let appRoot;
@@ -34,7 +35,7 @@ export const cameFrom = () => cameFromHash;
 export const navigate = (hash) => {
   navAt = performance.now();
   if (location.hash === hash) render();
-  else location.hash = hash;
+  else goTo(hash);
 };
 // When the screen now being drawn was asked for (performance.now()): a press
 // on Play is the moment the player's start-up is counted from (startline.js).
