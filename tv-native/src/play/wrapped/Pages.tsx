@@ -137,12 +137,12 @@ function Rise({from, ms = 1100, style, children, ...coming}: Coming & {from: num
 // ---------- words ----------
 type Say = {look: Look; children: string};
 const Title = ({look, children}: Say) => (
-  <Text style={[styles.title, look.text.title, children.split('\n').some(l => l.length > 28) && look.text.long]} numberOfLines={3} textBreakStrategy="balanced" maxFontSizeMultiplier={look.grow}>
+  <Text style={[styles.title, look.text.title, children.split('\n').some(l => l.length > 28) && look.text.long]} numberOfLines={3} textBreakStrategy={look.grow ? 'balanced' : undefined} maxFontSizeMultiplier={look.grow}>
     {children}
   </Text>
 );
 const Line = ({look, children}: Say) => (
-  <Text style={[styles.line, look.text.line]} numberOfLines={3} textBreakStrategy="balanced" maxFontSizeMultiplier={look.grow}>
+  <Text style={[styles.line, look.text.line]} numberOfLines={3} textBreakStrategy={look.grow ? 'balanced' : undefined} maxFontSizeMultiplier={look.grow}>
     {children}
   </Text>
 );
@@ -419,7 +419,7 @@ export default function YearPage({page: p, beat, calm, story: s, look, end}: Pro
             <View style={{width: Math.min(740, room), marginTop: gap[0], gap: grow ? gap[1] : 13}}>
               {lines.map((l, i) => (
                 <Come key={i} on={beat >= i + 1} calm={calm}>
-                  <Text style={[styles.saying, text.saying]} numberOfLines={beside ? 2 : 4} textBreakStrategy="balanced" maxFontSizeMultiplier={grow}>
+                  <Text style={[styles.saying, text.saying]} numberOfLines={beside ? 2 : 4} textBreakStrategy={grow ? 'balanced' : undefined} maxFontSizeMultiplier={grow}>
                     {l}
                   </Text>
                 </Come>

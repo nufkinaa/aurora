@@ -93,9 +93,11 @@ function StageView({at, light, byHour, calm, look, children}: {
         }}>
         {light > 0 ? <Rays byHour={byHour} look={look} /> : null}
       </Animated.View>
-      <Animated.View style={sun}>
-        <Image source={GLOW_SRC} fadeDuration={0} style={[styles.glow, {width: glow, height: glow}]} />
-      </Animated.View>
+      {glow ? (
+        <Animated.View style={sun}>
+          <Image source={GLOW_SRC} fadeDuration={0} style={[styles.glow, {width: glow, height: glow}]} />
+        </Animated.View>
+      ) : null}
       <Image source={EDGE_SRC} fadeDuration={0} resizeMode="stretch" style={[picture, {top, opacity: 0.22}]} />
       {/* the lit part: a window that slides in from the left, its picture sliding back to stay in place */}
       <Animated.View style={[picture, styles.window, {top, transform: moves.window}]}>
@@ -109,9 +111,11 @@ function StageView({at, light, byHour, calm, look, children}: {
       {children}
       <Image source={GROUND_SRC} fadeDuration={0} resizeMode="stretch" style={[picture, {top}]} />
       <View style={[styles.ground, {top: Math.floor(top + TALL * v) - 1}]} />
-      <Animated.View style={sun}>
-        <View style={styles.dot} />
-      </Animated.View>
+      {glow ? (
+        <Animated.View style={sun}>
+          <View style={styles.dot} />
+        </Animated.View>
+      ) : null}
     </View>
   );
 }

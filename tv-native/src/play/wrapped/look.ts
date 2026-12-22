@@ -17,6 +17,7 @@ export type Look = {
   fall: number;
   tall: number;
   under: number;
+  // the size of the sun's glow; 0: there is no sun
   sun: number;
   // the widest the words may be
   room: number;

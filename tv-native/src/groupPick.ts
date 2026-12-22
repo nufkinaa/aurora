@@ -95,7 +95,6 @@ export type GroupSession = {
 export type GroupAiPick = {key: string; why: string; for: string[]; card: GroupCard};
 type GroupVibe = {id: string; label: string};
 export type GroupOptions = {
-  tutorialSeen: boolean;
   moods: {id: string; label: string}[];
   lengths: {id: string; label: string}[];
   kinds: {id: 'movie' | 'show' | 'both'; label: string}[];
@@ -184,7 +183,6 @@ export const addedLine = (name?: string): string => (name ? `Added by ${name}` :
 export const unanswered = (s: Pick<GroupSession, 'deck' | 'mine'>): GroupCard[] => s.deck.filter(c => !s.mine[c.key]);
 
 // Which step a member is on — what their screen shows.
-//   tutorial  first time here (the app decides from GroupOptions.tutorialSeen)
 //   lobby     waiting to start (the host sees the choices and Start)
 //   swipe     cards left to answer
 //   waiting   all answered, the others are still at it (or: a screen)

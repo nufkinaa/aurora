@@ -1,7 +1,7 @@
 // The show: a page at a time over the light of this person's own year. A tap goes on, a tap on the left goes
 // back, a swipe does either, and a finger that stays holds the show until it leaves. The buttons on the planet
 // do the same.
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {AccessibilityInfo, Animated, AppState, GestureResponderEvent, StyleSheet, Text, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTimers, useValue} from '../../play/anim';
@@ -70,6 +70,8 @@ export default function Show({story, words, look, calm, front, card, busy, onSha
 
   // ---------- the finger ----------
   const pull = useValue(0);
+  // (the page that was pulled away stays there; the next one stands in the middle)
+  useLayoutEffect(() => pull.setValue(0), [idx, pull]);
   const back = () => Animated.timing(pull, {toValue: 0, duration: motion.out, easing: EASE, useNativeDriver: true}).start();
   const down = useRef({x: 0, y: 0, was: false, held: false, off: () => {}});
   const turn = (on: boolean) => {
@@ -95,7 +97,7 @@ export default function Show({story, words, look, calm, front, card, busy, onSha
     const d = down.current;
     const [dx, dy] = [e.nativeEvent.pageX - d.x, e.nativeEvent.pageY - d.y];
     d.off();
-    if (Math.abs(dx) > SWIPE && turn(dx < 0)) return pull.setValue(0);
+    if (Math.abs(dx) > SWIPE && turn(dx < 0)) return;
     back();
     if (d.held) return setHeld(d.was);
     if (Math.abs(dx) < TAP && Math.abs(dy) < TAP && !ending) {
