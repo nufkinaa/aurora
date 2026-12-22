@@ -81,7 +81,9 @@ const sessionFor = (req) => {
 // unlock token: a sign-in session, or nothing.
 //   keep true   a session for 90 days, whether the profile has a username or not
 //   keep false  none where faces are picked freely (every new tab asks again);
-//               one for this visit where the server is closed (it needs one)
+//               one for this visit where the server is closed (it needs one).
+//               Whoever was kept on this browser before is not any more: it
+//               is one person's at a time, so no request speaks for two
 //   not said    a session when the profile has a sign-in of its own (the apps)
 // Never for an unnamed profile in Children mode: nothing of a child's is kept
 // that was not kept before. -> { session, user } or null
@@ -91,7 +93,7 @@ const wallSession = (req, res, p, { via, ...about } = {}) => {
   const old = readCookie(req);
   const row = old ? sessions.get(old) : null;
   if (keep === false && !closed) {
-    if (row && row.profileId === p.id) { sessions.revoke(old); clearSessionCookie(req, res); }
+    if (old) { sessions.revoke(old); clearSessionCookie(req, res); }
     return null;
   }
   if (!p.passwordHash) return null;

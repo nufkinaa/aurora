@@ -286,7 +286,7 @@ router.post("/api/auth/claim", async (req, res) => {
   // claiming signs you in on the spot — unless this device was asked not to
   // keep anybody (authz.wallSession): the tab's unlock is all it has then
   const old = readCookie(req);
-  if (old && (sessions.get(old) || {}).profileId === result.profileId) sessions.revoke(old);
+  if (old) sessions.revoke(old);
   const sid = visitOnly(req) ? null : newSession(req, result.profileId, "claim");
   if (sid) setSessionCookie(req, res, sid);
   res.json({ ok: true, user: result.user, profile: result.profile, session: sid, mustReset: !!result.mustReset });

@@ -67,7 +67,7 @@ test("kept: the next visit is signed in, with or without a username, for 90 days
   }
 }));
 
-test("not kept: nothing stays on the device, and what was kept for that person before goes", () => run(async (browser) => {
+test("not kept: nothing stays on the device, and whoever was kept there before goes too", () => run(async (browser) => {
   const b = browser();
   const first = await b.unlock("ann", { keep: false });
   assert.ok(first.token, "this tab is in");
@@ -75,9 +75,7 @@ test("not kept: nothing stays on the device, and what was kept for that person b
   assert.equal(await b.me(), null);
   await b.unlock("ann", { keep: true });
   await b.unlock("bob", { keep: false });
-  assert.equal((await b.me()).profileId, "ann", "somebody else's stays");
-  await b.unlock("ann", { keep: false });
-  assert.equal(await b.me(), null);
+  assert.equal(await b.me(), null, "a browser is one person's at a time: nothing bob does is ann's");
   assert.equal(rowOf("ann"), undefined);
 }));
 
