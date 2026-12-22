@@ -203,6 +203,7 @@ const thumbsDrawn = (page) => page.evaluate(() => [...document.querySelectorAll(
 for (const [name, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) {
   ui.test(`${name}: three videos and four subtitles in one pick become a library — paired by name and episode, cleaned titles, the episodes in order, thumbnails, attach by hand, remove, add more without doubles, Next episode in the player`, { viewport }, async ({ page, srv, api, signIn, freshProfile }) => {
     const profile = await freshProfile();
+    await signIn(profile);
     const reqs = recordRequests(page, srv);
     await goto(page, srv, "#/saved");
     // the empty page: a header, the big drop zone that is a button, the sections
