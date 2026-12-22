@@ -343,7 +343,7 @@ test("the offline worker's list (/sw-manifest.json) is the page, the stylesheet 
     assert.deepEqual(modules.map(key).sort(), jsassets.list(PUBLIC));
     const map = jsassets.importMap(PUBLIC);
     for (const f of modules) assert.equal(f.from, map[f.url], `${f.url} is copied from the address the import map gives it`);
-    assert.deepEqual(manifest.files.filter((f) => !key(f).startsWith("/js/")).map(key), ["/", "/index.html", "/css/aurora.css"]);
+    assert.deepEqual(manifest.files.filter((f) => !key(f).startsWith("/js/")).map(key), ["/", "/index.html", "/fonts/mona-sans-latin.woff2", "/css/aurora.css"]);
     assert.match(manifest.version, /^\d+-[0-9a-f]{8}$/);
   } finally {
     server.closeAllConnections();
