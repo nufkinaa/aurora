@@ -11,8 +11,7 @@
 // MODES (config.json "rateLimits"): "enforce" (the default: 429 with Retry-After;
 // the apps wait and ask again by themselves), "log" (nothing is refused; what WOULD
 // have been is counted and shown on the admin Health card), "off". Per group:
-//   "rateLimits": { "mode": "enforce", "groups": { "search": { "rate": 8, "burst":
-//   40, "mode": "log" } } }
+//   "rateLimits": { "mode": "enforce", "groups": { "search": { "rate": 8, "burst": 40, "mode": "log" } } }
 //
 // lib/admission.js is a different thing: it orders the heavy requests already
 // admitted. This decides whether a client gets to make that many.

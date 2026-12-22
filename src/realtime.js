@@ -292,7 +292,6 @@ devices.configure({
   household: () => { try { return require("./lib/settings").data.remoteHousehold === true; } catch { return false; } },
   mode: () => wsMode(),
 });
-// ---------- [/phone-remote] ----------
 
 // ---------- "What do we watch tonight?" (lib/grouppick.js, routes/group.js) ----------
 // A member's socket watches its session: it is told `group_update { code, rev }`
@@ -600,7 +599,7 @@ const handleMessage = (client, data, ws) => {
       client.avatarImage = typeof data.avatarImage === "string" && data.avatarImage.startsWith("/avatars/") ? data.avatarImage.slice(0, 200) : null;
       break;
 
-    // ---------- [phone-remote] the devices channel (lib/devices.js has the protocol) ----------
+    // ---------- the devices channel (lib/devices.js has the protocol) ----------
     case "device_announce": {
       const r = devices.announce(client, data);
       // (`now`: the server's clock, so the TV can tell a command that reached it too late)
@@ -625,7 +624,6 @@ const handleMessage = (client, data, ws) => {
     case "remote_ack":
       devices.ack(client, data);
       break;
-    // ---------- [/phone-remote] ----------
 
     case "group_watch":
       send(ws, JSON.stringify({ type: "group_watching", code: String(data.code || "").slice(0, 8), ok: groupWatch(client, data) }));
@@ -786,7 +784,7 @@ const attach = (server) => {
       // a dropped socket does not leave its party: the member is away for a
       // grace period and takes its place again on reconnect (lib/party.js)
       if (party.drop(client, sendTo)) tellParties();
-      devices.dropClient(client.id); // [phone-remote] a TV / a remote that went away
+      devices.dropClient(client.id); // a TV / a remote that went away
       groupUnwatch(client); // "What do we watch tonight?": the member is away after the grace
       clients.delete(client.id);
       broadcastAdmins({ type: "client_disconnected", clientId: client.id });
@@ -850,7 +848,7 @@ module.exports = {
   clientsOfProfile,
   tellPerson,
   inFront,
-  devices, // [phone-remote]
+  devices,
   bye,
   presenceOf,
   _internals: { proveProfile, proveWall, stampSocket, handleMessage, soon, clock, coalesced, QUIET_MS, MAX_MS, send, hygiene, heartbeat, missedBeats, beatDeadlineMs, ADMIN_EVERY_MS },

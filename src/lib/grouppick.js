@@ -60,7 +60,7 @@ const opts = {
   maxMembers: 12,
   maxAddsEach: 5,
   deckMax: 40,
-  vibeSec: 90, // how long the room waits for everyone's vibe (a minute was short for a remote on the Mi TV)
+  vibeSec: 90, // how long the room waits for everyone's vibe (typing with a TV remote is slow)
   thinkMs: 40 * 1000, // a model call that never came back: the room is not left waiting
   wrongCodes: 12, // wrong codes one person may type …
   wrongWindowMs: 5 * 60 * 1000, // … in this long
@@ -184,7 +184,7 @@ const view = (s, key) => {
     id: m.key,
     profileId: m.profileId,
     name: m.name,
-    ...(labels.has(m.key) ? labels.get(m.key) : {}), // { label: "Elia (TV)", on: "TV" }
+    ...(labels.has(m.key) ? labels.get(m.key) : {}), // { label: "Dana (TV)", on: "TV" }
     avatar: m.avatar,
     avatarImage: m.avatarImage,
     role: m.role,

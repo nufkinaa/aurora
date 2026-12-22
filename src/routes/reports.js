@@ -3,6 +3,10 @@
 // browser, the last client-side errors, the app version). Stored in
 // data/reports.json, pushed to the admin's phone (notify) and to the admin panel
 // live.
+//
+// add(): `extra` is what a feature adds to a report (a "Get another version" request
+// carries `replace`: media/replace.js); `quiet` skips the admin's phone (the feature
+// has told them already).
 const express = require("express");
 const path = require("path");
 const crypto = require("crypto");

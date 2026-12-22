@@ -31,7 +31,7 @@ const repairs = require("./healer-checks/repairs");
 const logChecks = require("./healer-checks/logs");
 const statChecks = require("./healer-checks/stats");
 const sysChecks = require("./healer-checks/system");
-const clientChecks = require("./healer-checks/clients"); // [analytics] errors reported by people's devices
+const clientChecks = require("./healer-checks/clients"); // errors reported by people's devices
 
 const CHECK_MS = 60 * 1000;
 const UPSTREAM_MS = 5 * 60 * 1000; // outside reachability, less often
@@ -544,7 +544,7 @@ const CHECKS = [
   ["newerrors", "New errors", "Logs", logChecks.checkNewErrors],
   ["offenders", "The same error again and again", "Logs", logChecks.checkOffenders],
   ["errtrend", "How many errors", "Logs", logChecks.checkErrorTrend],
-  ["clienterrors", "Errors on people's devices", "Logs", clientChecks.checkClientErrors], // [analytics] lib/tel + its own alert
+  ["clienterrors", "Errors on people's devices", "Logs", clientChecks.checkClientErrors], // lib/tel + its own alert
 
   ["playback", "Playing films", "Playback", statChecks.checkPlayback],
   ["sessions", "People watching", "Playback", statChecks.checkSessions],

@@ -291,7 +291,7 @@ const verifyHash = async (password, salt, hash) => {
   if (!salt || !hash) return false;
   const test = await scrypt(String(password), salt, 64);
   const b = Buffer.from(hash, "hex");
-  // Constant-time compare, as before — never a plain === on secrets.
+  // Constant-time compare: never a plain === on secrets.
   return test.length === b.length && crypto.timingSafeEqual(test, b);
 };
 
@@ -2032,7 +2032,7 @@ module.exports = {
   titleIdsOf,
   setLikedGenres,
   getLikedGenres,
-  // sign-in identity (prompt 10: account = profile)
+  // sign-in identity (account = profile)
   pub,
   signinPub,
   byUsername,

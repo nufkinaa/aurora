@@ -430,7 +430,7 @@ router.get("/stream/torrent/hls/:infoHash/:fileIdx/:ss/index.m3u8", async (req, 
     // never carry it). Only that may re-create an offset we just retired: see `retired`
     // in torrent-transcode.js.
     const seek = req.query.seek === "1";
-    const fmt = req.query.seg === "fmp4" ? "fmp4" : null; // Apple's HEVC-in-HLS format (S4)
+    const fmt = req.query.seg === "fmp4" ? "fmp4" : null; // Apple's HEVC-in-HLS format
     const vtag = req.query.vtag === "hvc1"; // Apple-mandated HEVC sample tag
     const audio = Math.max(0, Math.min(31, parseInt(req.query.a, 10) || 0)); // which audio stream (multi-dub)
     const t0 = Date.now();

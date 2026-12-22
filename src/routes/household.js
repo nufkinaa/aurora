@@ -3,8 +3,7 @@
 // like that profile's own data (routes/profiles.js `gate`).
 //
 //   GET  /api/profiles/:id/recommend/people?key=tt…|lib:…&type=movie|show
-//        -> { people: [{ id, name, avatar, avatarImage, color, kids, state, line,
-//        waitMin, note?, might? }],
+//        -> { people: [{ id, name, avatar, avatarImage, color, kids, state, line, waitMin, note?, might? }],
 //             noteMax, perPerson, perHour }
 //        &together=1: who can be asked in to watch it (state ok | off | kids)
 //   POST /api/profiles/:id/recommend { to: [ids], title: { id } | { imdbId, type, title, … }, note }
@@ -15,10 +14,8 @@
 //        (the person is looking at the title: what they got for it counts as seen)
 //   POST /api/profiles/:id/household/dismiss { key, undo? }  -> { ok }
 //   POST /api/profiles/:id/household/seen                     -> { ok }
-//   GET  /api/profiles/:id/household/sent?slim=1 -> { items: [card + { to: [{ id,
-//   name, status, at, note, loved? }] }] }
-//   GET  /api/profiles/:id/household/loved  -> { items: [{ key, title, who: [names],
-//   line }] }, each once
+//   GET  /api/profiles/:id/household/sent?slim=1 -> { items: [card + { to: [{ id, name, status, at, note, loved? }] }] }
+//   GET  /api/profiles/:id/household/loved  -> { items: [{ key, title, who: [names], line }] }, each once
 //   GET  /api/profiles/:id/household/settings    -> { on, people: [{ id, name, …, muted }] }
 //   POST /api/profiles/:id/household/settings { on?, muted? } -> the same
 "use strict";

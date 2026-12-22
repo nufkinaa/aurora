@@ -1,13 +1,10 @@
 // "Problem with this copy? → Get another version": the routes. The rules are
 // media/replace.js; this only says who is asking.
 //
-//   GET  /api/replace/:id?profile=     what the sheet needs: the copy, the reasons,
-//   a replacement on its way
-//   GET  /api/replace/:id/sources?profile=&reason=   the title's other sources (the
-//   copy being replaced left out;
+//   GET  /api/replace/:id?profile=     what the sheet needs: the copy, the reasons, a replacement on its way
+//   GET  /api/replace/:id/sources?profile=&reason=   the title's other sources (the copy being replaced left out;
 //                                      reason "language": the same wrong language left out too)
-//   POST /api/replace/:id              { profile, reason, note, source: { infoHash,
-//   fileIdx }, context }
+//   POST /api/replace/:id              { profile, reason, note, source: { infoHash, fileIdx }, context }
 //   POST /api/replace/:id/cancel       { profile }
 const express = require("express");
 const replace = require("../media/replace");

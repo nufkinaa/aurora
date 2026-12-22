@@ -215,7 +215,7 @@ app.use(require("./src/lib/resetgate").middleware);
 // (lib/ratelimit.js). After the wall and the reset gate: a signed-in device is
 // counted by its session, anyone else by address.
 app.use(require("./src/lib/ratelimit").middleware);
-// [analytics] how long the heavy endpoints take to answer (lib/tel/timings.js)
+// how long the heavy endpoints take to answer (lib/tel/timings.js)
 app.use(require("./src/lib/tel/timings").middleware);
 // On a first start (no saved library yet) what needs the library waits for the first
 // walk, 20 s at most, instead of answering from an empty one.

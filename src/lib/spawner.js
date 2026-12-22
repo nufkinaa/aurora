@@ -3,8 +3,7 @@
 // for the first time makes a picture variant per poster. Here a worker thread starts
 // it, and the server hears back when it has ended.
 //
-//   run(file, args, { timeoutMs, input, maxBuffer, name }) -> Promise<{ code,
-//   signal, stdout, stderr, timedOut }>
+//   run(file, args, { timeoutMs, input, maxBuffer, name }) -> Promise<{ code, signal, stdout, stderr, timedOut }>
 //     stdout: a Buffer (at most maxBuffer, default 8 MB); stderr: its last 4 KB as text
 //     input:  a Buffer written to the process's stdin (then closed)
 //     It never rejects for the process's own failure: look at code / error.

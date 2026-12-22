@@ -6,38 +6,25 @@
 // as themselves. `device` (body or query) tells one device of a person from another;
 // `app` is "tv" | "phone" | "web".
 //
-//   GET  /api/profiles/:id/group/options                 -> { tutorialSeen, moods,
-//   lengths, kinds, limits }
-//   POST /api/profiles/:id/group/tutorial { seen }       -> { tutorialSeen }   the
-//   first-time explanation, once per person
+//   GET  /api/profiles/:id/group/options                 -> { tutorialSeen, moods, lengths, kinds, limits }
+//   POST /api/profiles/:id/group/tutorial { seen }       -> { tutorialSeen }   the first-time explanation, once per person
 //   POST /api/profiles/:id/group        { settings, device, role, app }  -> { session }   start one
 //   POST /api/profiles/:id/group/join   { code, device, role, app }      -> { session }
 //   GET  /api/profiles/:id/group/:code?device=                           -> { session }
 //   POST /api/profiles/:id/group/:code/settings { device, settings }     -> { session }   host, lobby
-//   POST /api/profiles/:id/group/:code/role     { device, role }         -> {
-//   session }   "Swipe on the TV too"
-//   POST /api/profiles/:id/group/:code/start    { device }               -> {
-//   session }   host: deal the deck
+//   POST /api/profiles/:id/group/:code/role     { device, role }         -> { session }   "Swipe on the TV too"
+//   POST /api/profiles/:id/group/:code/start    { device }               -> { session }   host: deal the deck
 //   POST /api/profiles/:id/group/:code/vote     { device, key, verdict } -> { ok, answered, of }
-//   GET  /api/profiles/:id/group/:code/search?q=&device=                 -> {
-//   results: [card + { inDeck }] }
+//   GET  /api/profiles/:id/group/:code/search?q=&device=                 -> { results: [card + { inDeck }] }
 //   POST /api/profiles/:id/group/:code/add      { device, title }        -> { ok, key, already? }
-//   POST /api/profiles/:id/group/:code/finish   { device }               -> {
-//   session }   host: result now
-//   POST /api/profiles/:id/group/:code/extend   { device }               -> {
-//   session }   host: one more minute
-//   POST /api/profiles/:id/group/:code/pick     { device, index }        -> {
-//   session }   "Something else"
-//   POST /api/profiles/:id/group/:code/again    { device }               -> {
-//   session }   anyone: another round
-//   POST /api/profiles/:id/group/:code/choose   { device, key }          -> {
-//   session }   Play was pressed
-//   POST /api/profiles/:id/group/:code/ai       { device }               -> {
-//   session }   "Let Aurora pick": the vibes
-//   POST /api/profiles/:id/group/:code/vibe     { device, moods, text }  -> {
-//   session }   this seat's vibe right now
-//   POST /api/profiles/:id/group/:code/ask      { device }               -> {
-//   session }   host: ask now · anyone: something else
+//   POST /api/profiles/:id/group/:code/finish   { device }               -> { session }   host: result now
+//   POST /api/profiles/:id/group/:code/extend   { device }               -> { session }   host: one more minute
+//   POST /api/profiles/:id/group/:code/pick     { device, index }        -> { session }   "Something else"
+//   POST /api/profiles/:id/group/:code/again    { device }               -> { session }   anyone: another round
+//   POST /api/profiles/:id/group/:code/choose   { device, key }          -> { session }   Play was pressed
+//   POST /api/profiles/:id/group/:code/ai       { device }               -> { session }   "Let Aurora pick": the vibes
+//   POST /api/profiles/:id/group/:code/vibe     { device, moods, text }  -> { session }   this seat's vibe right now
+//   POST /api/profiles/:id/group/:code/ask      { device }               -> { session }   host: ask now · anyone: something else
 //   POST /api/profiles/:id/group/:code/leave    { device }               -> { ok }
 //   POST /api/profiles/:id/group/:code/end      { device }               -> { ok }        host
 //

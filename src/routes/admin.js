@@ -981,7 +981,7 @@ router.post("/api/admin/rescan", async (req, res) => {
   res.json({ ok: true, scannedAt: scanner.index.scannedAt });
 });
 
-// ---------- prompt 7: operator capabilities ----------
+// ---------- updates, restart, speed caps ----------
 
 // Update checker: read-only, cached an hour, silent when offline. ?force=1
 // refreshes the cache (the button in the Server tab).
@@ -1157,8 +1157,7 @@ const encodingView = () => {
   let hardware = null;
   try { hardware = require("../media/hwenc").status(); } catch {}
   const ex = budget.explain();
-  // (cpuModel: explain()'s `cpu` is the processor's name, and `cpu` below is
-  // what is running — the card showed "[object Object]" for the model)
+  // (cpuModel: explain()'s `cpu` is the processor's name, and `cpu` below is what is running)
   return { ...ex, cpuModel: ex.cpu, running: load, cpu, maxFixed: budget.MAX_FIXED, hardware };
 };
 router.get("/api/admin/encoding", (req, res) => res.json(encodingView()));
@@ -1205,7 +1204,6 @@ router.post("/api/admin/remote", (req, res) => {
   console.log(`[remote] household control ${v ? "on" : "off"} (admin page)`);
   res.json({ ok: true, household: v, ...require("../lib/devices").status() });
 });
-// ---------- [/phone-remote] ----------
 
 // ---------- data safety (lib/jsonstore.js) ----------
 // Every store: saved or not, in safe mode or not; and what was recovered at

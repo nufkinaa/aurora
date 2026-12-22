@@ -1,7 +1,6 @@
 // Franchise order (media/franchises has the list and the rules):
 //   GET  /api/franchises/for/:imdbId?profile=&type=&tmdbId=   the title page's line
-//        → { franchise: { id, name, the, line, action, position, total, optional,
-//        order } | null, others: [...] }
+//        → { franchise: { id, name, the, line, action, position, total, optional, order } | null, others: [...] }
 //   GET  /api/franchises/next/:imdbId?profile=                 the end card's next title
 //        → { next: { franchise, kicker, order, position, total, entry } | null }
 //   GET  /api/franchises/:id?profile=&order=                   the franchise page

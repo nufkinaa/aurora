@@ -120,8 +120,7 @@ let sqliteVersion = null;
 // ------------------------------------------------------------- the codec
 // Pure functions: data <-> { head, rows }. `state` carries what the last write left
 // on disk, so a write can be just the difference:
-//   { ids: Map(coll -> WeakMap(obj -> key)), rows: Map(coll -> Map(key -> { p:
-//   print, n: length, pos })),
+//   { ids: Map(coll -> WeakMap(obj -> key)), rows: Map(coll -> Map(key -> { p: print, n: length, pos })),
 //     head, nextKey, count, bytes }
 // Only a row's print is kept, not its text: every store would be in memory twice.
 const ck = (coll, k) => `${coll}\u0001${k}`;
