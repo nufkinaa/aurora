@@ -4,7 +4,7 @@
 // leaving takes the passcode. "Forgot it?" takes the account's own password (or Google).
 // The same words as the TV app (tv-native/src/childMode.ts). Loaded when first needed.
 import { el, toast, openDialog } from "./ui.js";
-import { api } from "./api.js";
+import { api, forgetWarm } from "./api.js";
 import { state, setProfile } from "./state.js";
 import { navigate } from "./router.js";
 import { ask, whyNot } from "./door.js";
@@ -31,10 +31,15 @@ const applyProfile = async (pub, { note = "" } = {}) => {
   // passcode is asked for a lock that no longer means anything)
   if (now === null) { try { await api.kidsExit(""); } catch {} }
   await setProfile({ ...state.profile, kids: pub.kids || null, childMode: pub.childMode || null }, state.token);
-  if (!location.hash.startsWith("#/play/")) { // (the player finds out on its next request)
+  const film = /^#\/play\/([^?]+)/.exec(location.hash);
+  if (!film) {
     document.getElementById("app").replaceChildren(); // the page of before goes at once, not when Home is there
     navigate("#/");
     window.dispatchEvent(new HashChangeEvent("hashchange"));
+  } else if (now !== null) {
+    // a film goes on only when it suits the age: what is loaded ahead would play for minutes
+    forgetWarm("/api/item/");
+    api.item(decodeURIComponent(film[1])).catch((e) => { if (e && e.status >= 400 && e.status < 500) navigate("#/"); });
   }
   if (now === null) toast(`Children mode is off${note ? `. ${note}` : ""}`);
   else toast(`Children mode is on: ${ageWords(now).toLowerCase()}`);
