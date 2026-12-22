@@ -235,6 +235,7 @@ ui.test("a phone: the first tap skips; after two it asks; then it skips by itsel
     if (e === 2) assert.equal(await page.locator(".skip-ask").count(), 0, "it asked after the first one");
   }
   await page.locator(".skip-ask").waitFor();
+  await page.waitForTimeout(1500); // (it stays: the old clock during the jump once took it away)
   await page.locator(".player-skipspot button", { hasText: "Always" }).tap();
   await page.waitForFunction(() => !document.querySelector(".skip-ask"));
 

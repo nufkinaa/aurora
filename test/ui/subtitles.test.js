@@ -12,7 +12,7 @@ const fs = require("fs");
 const path = require("path");
 const { spawnSync } = require("child_process");
 const assert = require("node:assert/strict");
-const { suite, player, DESKTOP, shot } = require("./helpers");
+const { suite, player, DESKTOP, PHONE, shot } = require("./helpers");
 const rigMedia = require("../../tools/subs-rig/media");
 const { measure } = require("../../tools/subs-rig/sampler");
 
@@ -198,6 +198,24 @@ for (const [name, viewport] of [["desktop", DESKTOP], ["phone-landscape", { widt
   });
 }
 
+ui.test("a phone held upright: the lines stand under the picture, and stay there when the controls come and go", { viewport: PHONE }, async ({ page, srv, signIn, freshProfile, lib }) => {
+  await signIn(await freshProfile());
+  await player.open(page, srv, lib.film1.id);
+  await player.pick(page, "Subtitles", "English");
+  await player.closePanel(page);
+  await pauseOnCue(page);
+  await player.wake(page);
+  // (the picture itself, not the black around it)
+  const foot = await page.evaluate(() => { const v = document.querySelector(".player video"); const r = v.getBoundingClientRect(); return r.top + r.height / 2 + (r.width * v.videoHeight / v.videoWidth) / 2; });
+  const shown = await waitCueAbove(page, await dockTop(page));
+  assert.ok(shown.length && shown[0].top >= foot - 2 && shown[0].top < foot + 40, `under the picture (ends at ${foot.toFixed(0)}): ${JSON.stringify(shown)}`);
+  await page.evaluate(() => document.querySelector(".player video").play());
+  await page.waitForFunction(() => document.querySelector(".player").classList.contains("quiet"), null, { timeout: 15000 });
+  let hidden = [];
+  for (let i = 0; i < 40 && !hidden.length; i++) { hidden = await cueBoxes(page); if (!hidden.length) await page.waitForTimeout(100); }
+  assert.ok(hidden.length && Math.abs(hidden[0].top - shown[0].top) < 3, `it moved: ${JSON.stringify([shown, hidden])}`);
+});
+
 // ---------- the timing buttons ----------
 const firstCueStart = (page, label) => page.evaluate((label) => {
   const t = [...document.querySelector(".player video").textTracks].find((x) => x.label === label);
@@ -297,7 +315,11 @@ const timed = async (page, srv, { key, kind, block = false, resume = 0 }, signIn
   if (resume) await srv.api.setProgress(me, item.id, resume, item.duration);
   await signIn(me);
   await player.open(page, srv, item.id, { min: 0.2 });
-  await player.pick(page, "Subtitles", track.label);
+  // one line for a language; the other ones of it behind "Not in time?", "Try another one"
+  await player.pick(page, "Subtitles", track.label.replace(/ \d+$/, ""));
+  const on = () => page.evaluate(() => ([...document.querySelector(".player video").textTracks].find((t) => t.mode === "showing") || {}).label);
+  if ((await on()) !== track.label) await page.click('.player [data-ui="player.subtitles.timing"]');
+  for (let i = 0; i < 3 && (await on()) !== track.label; i++) await page.click('.player [data-ui="player.subtitles.another"]');
   await player.closePanel(page);
   await page.mouse.move(3, 3);
   await page.waitForTimeout(1200);

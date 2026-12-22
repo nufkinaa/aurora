@@ -44,7 +44,7 @@ export const addFace = (player) => {
   // A TV of yours that is on comes first; then AirPlay is a line in the gear.
   const cast = { tvs: [], air: false, onAir: false };
   const castBtn = button("Play on a TV", icons.tv, "player.playontv", () => player.playOnTv(), "player-cast hidden");
-  const airBtn = player.airBtn = button("AirPlay", icons.airplay, "player.airplay", () => { if (player.air) player.air.pick(); }, "player-cast hidden");
+  const airBtn = button("AirPlay", icons.airplay, "player.airplay", () => { if (player.air) player.air.pick(); }, "player-cast hidden");
   player.topBar.append(castBtn, airBtn);
   player.paintCast = (now) => {
     Object.assign(cast, now);

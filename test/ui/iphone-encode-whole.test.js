@@ -64,6 +64,7 @@ ui.test("a lighter picture on an iPhone: the whole film's playlist, from the sam
   assert.match(list, /#EXT-X-ENDLIST/, "a list with an end: nothing for the phone to wait on");
   assert.ok(marks.all.some((m) => m.name === "path" && m.path === "jit" && m.v === "h264-480"), JSON.stringify(marks.all.filter((m) => m.name === "path")));
   // and the whole film is there to seek in
+  await player.closePanel(page);
   await player.scrubTo(page, 0.8);
   await player.advancing(page, { by: 1, timeout: 30000 }).catch(async (e) => { throw new Error(`the seek: ${e.message} ${JSON.stringify(await player.state(page))} ${JSON.stringify(marks.all.slice(-6))}`); });
   assert.ok((await player.clock(page)) > 40);

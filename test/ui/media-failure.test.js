@@ -108,4 +108,17 @@ ui.test("the element's own error, twice, on a stream it has been playing (the el
   assert.deepEqual(encodes, [], "it went to the full encode");
 });
 
+// A server that answers every request for the picture with an error: the released player
+// waited for ever without a word.
+ui.test("the picture refused from the start: a card within half a minute, and Try again plays once the server answers", { allow: [/Failed to load resource/], timeout: 120000 }, async ({ page, srv, signIn, freshProfile, lib }) => {
+  await signIn(await freshProfile());
+  await page.route("**/stream/**", (route) => route.fulfill({ status: 500, body: "" }));
+  await page.goto(`${srv.url}/#/play/${lib.film1.id}`);
+  await page.locator(".player .player-error").waitFor({ timeout: 30000 });
+  await page.unroute("**/stream/**");
+  await page.locator(".player .player-error .btn-primary").click();
+  await player.playing(page, { id: lib.film1.id, timeout: 30000 });
+  assert.equal(await cardShown(page), false);
+});
+
 ui.run({ concurrency: 1 });

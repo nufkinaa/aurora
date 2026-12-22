@@ -46,7 +46,6 @@ export const addStage = (player) => {
   const say = el("div", { class: "wait-say" }, line);
   const wait = el("div", { class: "player-wait" }, sky, edge, say);
   overlay.prepend(wait);
-  player.waitWords = (words) => { line.textContent = words || ""; };
   // The title's own picture, the one the page before this showed (so it is there at once).
   player.paintArt = () => {
     const { item } = player;

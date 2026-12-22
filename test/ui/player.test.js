@@ -219,6 +219,16 @@ ui.test("leaving returns to the screen you came from: the Back button, and the B
   await page.keyboard.press("Escape");
   await page.waitForFunction(() => location.hash === "#/shows");
   await page.waitForSelector(".player", { state: "detached" });
+
+  // the browser's own Back (a phone's swipe): an open panel first, then the film
+  await player.open(page, srv, lib.film1.id);
+  await player.menu(page, "Subtitles");
+  await page.goBack();
+  await page.waitForSelector(".player .player-panel", { state: "detached" });
+  await player.advancing(page);
+  await page.goBack();
+  await page.waitForFunction(() => location.hash === "#/shows");
+  await page.waitForSelector(".player", { state: "detached" });
 });
 
 ui.test("Media Session carries the title and a picture; AirPlay is not offered", async ({ page, srv, signIn, freshProfile, lib }) => {
