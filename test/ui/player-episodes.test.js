@@ -53,8 +53,8 @@ ui.test("Up next appears near the end of episode 1, counts down, and starts epis
   await card.waitFor({ timeout: 8000 });
   const shownAt = (await player.state(page)).t;
   assert.ok(shownAt >= UPNEXT_AT - 0.5 && shownAt <= UPNEXT_AT + 3, `Up next appeared at ${shownAt.toFixed(1)}s, expected about ${UPNEXT_AT}s`);
-  assert.equal(await card.locator(".card-words small").textContent(), "Next episode");
-  assert.match(await card.locator(".card-words b").textContent(), /S1 E2/);
+  assert.equal(await card.locator(".next-words small").textContent(), "Next episode");
+  assert.match(await card.locator(".next-words b").textContent(), /S1 E2/);
   const count = Number(await card.locator(".card-count").textContent());
   assert.ok(count >= 12 && count <= 15, `the countdown reads ${count}`);
   // ...and it is counting
@@ -144,7 +144,7 @@ ui.test("Still watching? after two and a half hours without a touch: nothing sta
 
   const card = page.locator(".player .upnext");
   await card.waitFor({ timeout: 8000 });
-  assert.equal(await card.locator(".card-words b").textContent(), "Still watching?");
+  assert.equal(await card.locator(".next-words b").textContent(), "Still watching?");
   assert.equal(await card.locator(".card-count").count(), 0, "it counts down on Still watching?");
   await page.waitForTimeout(4000);
   assert.ok((await page.evaluate(() => location.hash)).includes(lib.e2.id));
@@ -174,7 +174,7 @@ ui.test("the episodes of the season, inside the player: it opens at this one, an
   assert.equal(eps.length, 3);
   assert.equal(await page.evaluate(() => document.activeElement.getAttribute("aria-current")), "true", "it does not open at the episode that plays");
   await player.tag(page);
-  await page.locator(".player .ep-line").nth(2).click();
+  await page.locator(".player .epi").nth(2).click();
   await player.playing(page, { id: lib.e3.id, fresh: true });
   assert.match(await page.textContent(".player-sub"), /^S1 E3/);
 });

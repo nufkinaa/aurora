@@ -67,7 +67,7 @@ export const addPanels = (player) => {
   player.openPanel = (kind) => {
     if (player.exited || !kinds[kind]) return;
     if (open) close({ toButton: false });
-    const node = el("div", { class: `panel player-panel ${kind}`, role: "dialog", "aria-label": kinds[kind].label });
+    const node = el("div", { class: `panel player-panel at-${kind}`, role: "dialog", "aria-label": kinds[kind].label });
     open = { kind, node, letGo: holdBack(() => { close(); }) };
     if (kinds[kind].start) kinds[kind].start();
     markButton(kind, true);

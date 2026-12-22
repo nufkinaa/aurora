@@ -46,16 +46,16 @@ export const addSeason = (player) => {
     const title = bare(e.title) ? known.get(`${e.season}x${e.episode}`) : e.title;
     return el("button", {
       type: "button", "data-ui": "player.episodes.pick", "data-key": e.id, "data-here": here ? "1" : null, "aria-current": here ? "true" : null,
-      class: "ep-line focusable",
+      class: "epi focusable",
       onclick: () => { player.closePanel(); if (!here) player.goNext(e); },
     },
-    el("span", { class: "ep-still" },
+    el("span", { class: "epi-still" },
       el("img", { src: `/img/still/${encodeURIComponent(e.id)}`, alt: "", loading: "lazy", decoding: "async", onerror: (x) => x.target.remove() }),
-      share > 0.02 && share < 0.95 ? el("i", { class: "ep-at" }, el("i", { style: { transform: `translateX(${share * 100 - 100}%)` } }, el("i", { style: { transform: `translateX(${100 - share * 100}%)` } }))) : null),
-    el("span", { class: "ep-words" },
+      share > 0.02 && share < 0.95 ? el("i", { class: "epi-at" }, el("i", { style: { transform: `translateX(${share * 100 - 100}%)` } }, el("i", { style: { transform: `translateX(${100 - share * 100}%)` } }))) : null),
+    el("span", { class: "epi-words" },
       el("b", { dir: "auto" }, title || `Episode ${e.episode}`),
       el("small", {}, here ? "You are watching this one" : `Episode ${e.episode}`)),
-    !here && p && (p.finished || share >= 0.95) ? el("span", { class: "ep-seen", role: "img", "aria-label": "Watched", html: icons.check }) : null);
+    !here && p && (p.finished || share >= 0.95) ? el("span", { class: "epi-seen", role: "img", "aria-label": "Watched", html: icons.check }) : null);
   };
   player.panels.episodes = {
     label: "Episodes",
@@ -66,7 +66,7 @@ export const addSeason = (player) => {
       player.show().then((s) => { show = s; }).catch(() => { failed = true; }).then(() => {
         if (!player.panelOpen("episodes")) return;
         player.paintPanel();
-        const node = player.overlay.querySelector(".player-panel.episodes");
+        const node = player.overlay.querySelector(".player-panel.at-episodes");
         const at = node && node.querySelector("[data-here]");
         if (at) { at.focus({ preventScroll: true }); node.scrollTop = at.offsetTop - node.clientHeight / 2 + at.offsetHeight / 2; }
         names().then((m) => { known = m; if (m.size && player.panelOpen("episodes")) player.paintPanel(); });
@@ -78,10 +78,10 @@ export const addSeason = (player) => {
       const now = seasons.find((s) => (s.number != null ? s.number : s.episodes[0].season) === season) || seasons[0];
       const numberOf = (s) => (s.number != null ? s.number : s.episodes[0].season);
       return [
-        el("div", { class: "words seasons", role: "tablist", "aria-label": "Season" }, seasons.map((s) =>
+        el("div", { class: "words season-row", role: "tablist", "aria-label": "Season" }, seasons.map((s) =>
           el("button", { type: "button", role: "tab", "data-ui": "player.episodes.season", "data-key": `s${numberOf(s)}`, class: "focusable", "aria-selected": String(s === now), onclick: () => { season = numberOf(s); player.paintPanel(); } },
             numberOf(s) ? `Season ${numberOf(s)}` : "Specials"))),
-        el("div", { class: "ep-list" }, now ? oneEach(now.episodes).map(episode) : null),
+        el("div", {}, now ? oneEach(now.episodes).map(episode) : null),
       ];
     },
   };

@@ -463,7 +463,7 @@ const CHOICES = {
   Quality: ["Settings", '[aria-label="Quality"] [role=radio]'],
   Speed: ["Settings", '[aria-label="Speed"] [role=radio]'],
   Settings: ["Settings", ".menu-line"],
-  Episodes: ["Episodes", ".ep-line"],
+  Episodes: ["Episodes", ".epi"],
 };
 const player = {
   ctrl: CTRL,

@@ -76,7 +76,7 @@ export const addNext = (player) => {
     const light = el("i");
     player.showCard(el("div", { class: `player-card upnext${big ? " big" : ""}` },
       art ? el("div", { class: "card-art" }, el("img", { src: art, alt: "", decoding: "async", onerror: (e) => e.target.parentNode && e.target.parentNode.remove() })) : null,
-      el("div", { class: "card-words" }, el("small", {}, kicker), el("b", { dir: "auto" }, title), scene ? el("small", {}, "There is a scene after the credits") : null),
+      el("div", { class: "next-words" }, el("small", {}, kicker), el("b", { dir: "auto" }, title), scene ? el("small", {}, "There is a scene after the credits") : null),
       el("div", { class: "card-do" },
         el("button", { type: "button", "data-ui": goUi, class: "btn btn-primary focusable", onclick: () => { player.noteInput(); go(false); } }, el("span", { class: "card-icon", "aria-hidden": "true", html: icon }), el("span", {}, going), count ? said : null),
         el("button", { type: "button", "data-ui": stayUi, class: "btn quiet focusable", onclick: () => { player.noteInput(); player.dismissUpNext(); if (onStay) onStay(); } }, stay)),
