@@ -64,7 +64,7 @@ const makeShow = async (showsDir, which = [1, 2, 3]) => {
     // E3 is an MKV: the browser cannot play it as it is (the jit copy)
     const out = path.join(dir, `${SHOW} S01E0${e}.${e === 3 ? "mkv" : "mp4"}`);
     await ffmpeg([
-      "-f", "lavfi", "-i", `testsrc2=size=640x360:rate=24:duration=${LENGTH}`, "-i", a,
+      "-f", "lavfi", "-i", `testsrc2=size=960x540:rate=24:duration=${LENGTH}`, "-i", a,
       "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-g", "48",
       "-c:a", "aac", "-b:a", "128k", "-ac", "2", ...(e === 3 ? [] : ["-movflags", "+faststart"]), "-shortest", out,
     ]);
