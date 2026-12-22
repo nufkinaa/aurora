@@ -1568,7 +1568,6 @@ module.exports = {
   servedFileProgress,
   touchTorrent,
   warmTorrent,
-  resolveId,
   getSources,
   getSubtitles,
   getSubtitleSources,
@@ -1581,7 +1580,6 @@ module.exports = {
   listTorrents,
   torrentSubtitles,
   clearCache,
-  VIDEO_EXT,
   CACHE_DIR,
   // Test-only: the metadata-cache mechanics (see test/torrent-metadata-cache).
   _internals: {

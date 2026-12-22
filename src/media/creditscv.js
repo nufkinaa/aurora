@@ -355,7 +355,7 @@ const mean = (xs, a, b) => {
 const MIN_CREDITS_S = 12;
 const STORY_LOOK_S = 60; // how far before the names the picture must look like story
 const WALK_BACK_S = 90; // at most this much black / empty background is taken in before the names
-const estimate = (feats, duration) => {
+const estimate = (feats) => {
   if (!feats || feats.length < 8) return null;
   const scores = feats.map(score);
   const seg = bestSegment(scores);
@@ -474,13 +474,13 @@ const detect = async (file, duration, opts = {}) => {
   if (samples.length < 8) return null;
   if (opts.debug) {
     const feats = features(samples);
-    const est = estimate(feats, duration);
+    const est = estimate(feats);
     opts.debug({ feats, est, wallMs });
     return est ? { ...est, window: Math.round(win.length) } : null;
   }
   // the analysis itself off the event loop (media/creditscv-worker.js); the
   // same functions here if a worker cannot be had
-  const est = await estimateOffLoop(samples, duration);
+  const est = await estimateOffLoop(samples);
   return est ? { ...est, window: Math.round(win.length) } : null;
 };
 
@@ -510,15 +510,15 @@ const unpack = (p) => {
   }
   return samples;
 };
-const estimateOffLoop = (samples, duration) =>
+const estimateOffLoop = (samples) =>
   new Promise((resolve) => {
-    const inThread = () => resolve(estimate(features(samples), duration));
+    const inThread = () => resolve(estimate(features(samples)));
     let w;
     try {
       const { Worker } = require("worker_threads");
       const packed = pack(samples);
       const transfer = [packed.t.buffer, packed.coarse.buffer, ...FIELDS16.map((f) => packed[f].buffer)];
-      w = new Worker(require("path").join(__dirname, "creditscv-worker.js"), { workerData: { packed, duration }, transferList: transfer, execArgv: [] });
+      w = new Worker(require("path").join(__dirname, "creditscv-worker.js"), { workerData: { packed }, transferList: transfer, execArgv: [] });
     } catch {
       return inThread();
     }
@@ -526,7 +526,7 @@ const estimateOffLoop = (samples, duration) =>
     const finish = (fn) => { if (done) return; done = true; w.terminate().catch(() => {}); fn(); };
     w.once("message", (m) => finish(() => (m && !m.error ? resolve(m.est) : inThread())));
     w.once("error", () => finish(inThread));
-    w.once("exit", (code) => { if (!done) finish(inThread); });
+    w.once("exit", () => { if (!done) finish(inThread); });
   });
 
 module.exports = { detect, estimate, features, rowStats, tailWindow, sample, _internals: { estimateOffLoop, pack, unpack, W, H, FPS, score, isBlack, isEmptyLight, bestSegment, boxedPicture, pillarBars, bestShift, activeRows, coarseDiff } };

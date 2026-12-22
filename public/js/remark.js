@@ -6,6 +6,7 @@
 // when it cannot (offline). Every local line is also in the server's bank
 // (test/remarks.test.js checks), so the voice is the same either way.
 import { api } from "./api.js";
+import { ls, sess } from "./store.js";
 
 const HOLD_MS = 10 * 60 * 1000;
 const SEEN_MAX = 40;
@@ -52,8 +53,6 @@ const LOCAL = {
 };
 export const LOCAL_LINES = Object.values(LOCAL).flat();
 
-const read = (key, dflt) => { try { const v = JSON.parse(localStorage.getItem(key)); return v == null ? dflt : v; } catch { return dflt; } };
-const write = (key, v) => { try { localStorage.setItem(key, JSON.stringify(v)); } catch {} };
 const heldKey = (id) => `aurora.remark.${id}`;
 const seenKey = (id) => `aurora.remarkSeen.${id}`;
 
@@ -63,23 +62,22 @@ const partOf = (h) => (h >= 5 && h < 12 ? "morning" : h >= 12 && h < 17 ? "after
 // tab showed last.
 export const localRemark = (now = new Date(), rng = Math.random) => {
   const pool = [...LOCAL[partOf(now.getHours())], ...LOCAL.any];
-  let last = null;
-  try { last = sessionStorage.getItem("aurora.remarkLocal"); } catch {}
+  const last = sess.get("aurora.remarkLocal");
   const choices = pool.filter((t) => t !== last);
   const text = choices[Math.floor(rng() * choices.length) % choices.length];
-  try { sessionStorage.setItem("aurora.remarkLocal", text); } catch {}
+  sess.set("aurora.remarkLocal", text);
   return text;
 };
 
 // The server's line this device was given less than ten minutes ago, if any.
 export const heldRemark = (profileId, now = Date.now()) => {
-  const h = read(heldKey(profileId), null);
+  const h = ls.json(heldKey(profileId), null);
   return h && typeof h.text === "string" && now - h.at >= 0 && now - h.at < HOLD_MS ? h : null;
 };
 
 // Ask the server. Resolves { id, text, kind } or null (offline, 204, an old server).
 export const fetchRemark = async (profileId) => {
-  const seen = read(seenKey(profileId), []);
+  const seen = ls.json(seenKey(profileId), []);
   const q = new URLSearchParams({ tzo: String(new Date().getTimezoneOffset()) });
   try { const tz = Intl.DateTimeFormat().resolvedOptions().timeZone; if (tz) q.set("tz", tz); } catch {}
   if (Array.isArray(seen) && seen.length) q.set("seen", seen.slice(-SEEN_MAX).join(","));
@@ -92,10 +90,10 @@ export const fetchRemark = async (profileId) => {
 // The line was put on screen: hold it here, and remember its id.
 export const noteShown = (profileId, r, now = Date.now()) => {
   if (!r || !r.id) return;
-  const held = read(heldKey(profileId), null);
-  if (!held || held.id !== r.id) write(heldKey(profileId), { id: r.id, text: r.text, kind: r.kind, at: now });
-  const seen = read(seenKey(profileId), []);
+  const held = ls.json(heldKey(profileId), null);
+  if (!held || held.id !== r.id) ls.setJson(heldKey(profileId), { id: r.id, text: r.text, kind: r.kind, at: now });
+  const seen = ls.json(seenKey(profileId), []);
   const list = (Array.isArray(seen) ? seen : []).filter((x) => x !== r.id);
   list.push(r.id);
-  write(seenKey(profileId), list.slice(-SEEN_MAX));
+  ls.setJson(seenKey(profileId), list.slice(-SEEN_MAX));
 };

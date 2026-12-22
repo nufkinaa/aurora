@@ -90,8 +90,6 @@
   /* (2026-12-11) a press lands in 90 ms; sheets and full-screen changes take
      the slow one; what leaves accelerates away (Material's "accelerate") */
   --t-press: 90ms;
-  --t-slow: 400ms;
-  --ease-exit: cubic-bezier(0.3, 0, 1, 1);
 
   /* Words that stand straight on the moving sky (a page's title and its
      sub-line, a row's title, an empty page's words, a title's cast line):

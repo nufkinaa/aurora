@@ -4,16 +4,17 @@
 // A viewer can put it away (×) on this browser, per profile.
 import { el, icons } from "./ui.js";
 import { navigate } from "./router.js";
+import { ls } from "./store.js";
 
 // 2027-01-01 00:00 Asia/Jerusalem (UTC+2 in winter)
-export const WRAPPED_PROMO_UNTIL = Date.UTC(2026, 11, 31, 22, 0, 0);
+const WRAPPED_PROMO_UNTIL = Date.UTC(2026, 11, 31, 22, 0, 0);
 
-export const wrappedPromoOn = (now = Date.now()) => now < WRAPPED_PROMO_UNTIL;
+const wrappedPromoOn = (now = Date.now()) => now < WRAPPED_PROMO_UNTIL;
 
 const hideKey = (pid) => `aurora.wrappedPromo.hidden.${pid || "-"}`;
 // (".all": the browser tests' switch, test/ui/helpers.js)
-const hidden = (pid) => { try { return localStorage.getItem(hideKey(pid)) === "1" || localStorage.getItem("aurora.wrappedPromo.hidden.all") === "1"; } catch { return false; } };
-const hide = (pid) => { try { localStorage.setItem(hideKey(pid), "1"); } catch {} };
+const hidden = (pid) => ls.get(hideKey(pid)) === "1" || ls.get("aurora.wrappedPromo.hidden.all") === "1";
+const hide = (pid) => ls.set(hideKey(pid), "1");
 
 // The strip, or null when the season is over or this profile put it away.
 export function wrappedPromo(profile, now = Date.now()) {

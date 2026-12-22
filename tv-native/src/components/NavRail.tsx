@@ -1,47 +1,28 @@
-// The LEFT NAV RAIL — Deviation 1. Replaces the top bar on every screen except
-// the profile gate.
+// The left nav rail, on every screen but the profile gate.
 //
-// Structural, not cosmetic. A top bar had to share the UP key with "move a row",
-// and that ambiguity is what sent focus to the nav for no reason. The rail owns
-// its own axis: LEFT from the leftmost thing on the page opens it, RIGHT or Back
-// closes it, and UP/DOWN never mean anything but "move a row".
+// It owns its own axis: LEFT from the leftmost thing on the page opens it, RIGHT
+// or Back closes it, and UP/DOWN never mean anything but "move a row".
+//   collapsed: a passive strip, the mark and one dot per section. Nothing in it
+//     is focusable.
+//   open: the words, drawn OVER the page. It never reflows content, which would
+//     move the focused item out from under its ring.
 //
-// Two states:
-//   collapsed 72dp — a PASSIVE strip. Nothing in it is focusable: the 26dp mark
-//     and one dot per section, the active one filled.
-//   expanded 240dp — the site's real word labels, drawn OVER the page. It does
-//     not reflow content (PINS P1: a full relayout per D-pad press, and it would
-//     move the focused item out from under the ring mid-animation).
+// The LEFT gesture is bound here, once. Screens only mark their leftmost
+// focusables with `edgeLeft`; focus.ts turns that into the one fact read here.
 //
-// The LEFT gesture is bound HERE, once, at screen level — not per row. Screens
-// only mark their leftmost focusables with `edgeLeft`; focus.ts turns that into
-// the one fact this handler reads.
-//
-// TWO IMPLEMENTATIONS OF THE DRAWING (render.ts `nativeOn.rail`, off by default).
-// Read once at startup, it picks either today's JS — the
-// two Animated.Views below with their SVG scrim / feather, the gradient bodies
-// and RailHues, untouched but for the QA hooks (inert outside a QA variant) —
-// or the Fabric component AuroraRailPanel mounted in the
-// same two places (src/specs/AuroraRailPanelNativeComponent.ts →
-// AuroraRailPanelView.kt): it draws the scrim, the body, the hues and the
-// feather itself and runs the 280 ms slide and the hue loops on the UI thread,
-// from this component's own `open` / `closing` state. EVERYTHING ELSE IS THIS
-// FILE IN BOTH: the key logic (LEFT-at-edge, RIGHT, the wrap, focusJustMoved),
-// the traps, focus capture / restore, arm-to-switch, and the items — the same
-// `NavItem`s inside the same focus guide, the same mark and dots.
+// The drawing and the slide are native (AuroraRailPanelView.kt, mounted twice:
+// the strip and the panel), driven by this component's `open` / `closing`. The
+// keys, the traps, focus capture and restore, and the items are this file's.
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {
   View,
   Text,
   Image,
   StyleSheet,
-  Animated,
-  Easing,
   BackHandler,
   TVFocusGuideView,
 } from 'react-native';
 import {useNavigation} from '@react-navigation/native';
-import Svg, {Defs, LinearGradient, Rect, Stop} from 'react-native-svg';
 import Focusable from './Focusable';
 import Icon, {IconName} from './Icon';
 import {useApp} from '../AppContext';
@@ -49,13 +30,10 @@ import {imgSrc} from '../api';
 import {atLeftEdge, captureFocus, clearRailOpener, focusJustMoved, noteOwnFocusMove, noteRail, pressMovedFocus, setRailOpener, useTVKeys} from '../focus';
 import {goSection, useMe, useNewUnseen, NAV_SECTIONS, NavSection} from '../navSection';
 import {isLite} from '../perfTier';
-import {isMid, runLoop, traceValue} from '../qa';
-import {traceDerived, useTraces} from '../qaExtra';
-import {nativeOn} from '../render';
 import AuroraRailPanel, {SlideEndEvent} from '../specs/AuroraRailPanelNativeComponent';
 import theme from '../theme';
 
-const {colors, focus, motion, nav, radius, spacing} = theme;
+const {colors, nav, spacing} = theme;
 
 // `.nav-logo .logo-mark` — a conic gradient, so it is baked (tools/gen_logo.py).
 // Two files per density (@1x-@4x), each rendered at exactly the pixels the
@@ -63,13 +41,9 @@ const {colors, focus, motion, nav, radius, spacing} = theme;
 const LOGO = require('../assets/logo-mark.png');
 const LOGO_OPEN = require('../assets/logo-mark-open.png');
 
-const EASE = Easing.bezier(...(focus.ease as unknown as [number, number, number, number]));
-
 // Vertical safe inset, 5% of a 540dp panel (PINS P2). Both states use it, so the
 // mark sits at the same y whether the rail is open or shut.
 const PAD_Y = 27;
-// How far the panel's right edge bleeds into the page before it is gone.
-const FEATHER = 48;
 // `.nav-item` 0.95rem = 15.2px, reading tier x1.0 (components.css:53).
 const ITEM_TEXT = 15;
 
@@ -98,74 +72,8 @@ const FOOT_FROM = NAV_SECTIONS.findIndex(s => s.foot);
 
 type NodeRef = {requestTVFocus?: () => void} | null;
 
-// nativeOn.rail: one link per mounted rail, shared by its strip and its panel.
+// One link per mounted rail, shared by its strip and its panel.
 let railLinks = 0;
-
-// The rail's hue, moving (elia, 2026-10-07: "make them move a bit and be
-// dynamic"). Two soft glows — the violet high on the left, the green low —
-// each one baked disc tinted and drifted by transforms on the native driver:
-// a slow figure, 16 s and 21 s, so the two never repeat together. Nothing is
-// repainted; the box composites two textures. Mounted only while the panel
-// is, and still on a box the perf tier judged slow.
-const GLOW = require('../assets/glow.png');
-function RailHues() {
-  const a = useRef(new Animated.Value(0)).current;
-  const b = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    if (isLite()) return;
-    const run = (v: Animated.Value, ms: number) =>
-      Animated.loop(
-        Animated.sequence([
-          Animated.timing(v, {toValue: 1, duration: ms, easing: Easing.inOut(Easing.sin), useNativeDriver: true, isInteraction: false}),
-          Animated.timing(v, {toValue: 0, duration: ms, easing: Easing.inOut(Easing.sin), useNativeDriver: true, isInteraction: false}),
-        ]),
-      );
-    // (`freeze on` from the QA receiver holds both at phase 0.37 — qa.ts)
-    const sa = runLoop(a, run(a, 8000));
-    const sb = runLoop(b, run(b, 10500));
-    return () => {
-      sa();
-      sb();
-    };
-  }, [a, b]);
-  return (
-    <View style={styles.hues} pointerEvents="none">
-      <Animated.Image
-        source={GLOW}
-        fadeDuration={0}
-        style={[
-          styles.hueViolet,
-          {
-            opacity: a.interpolate({inputRange: [0, 1], outputRange: [0.26, 0.46]}),
-            transform: [
-              {translateX: a.interpolate({inputRange: [0, 1], outputRange: [-14, 26]})},
-              {translateY: b.interpolate({inputRange: [0, 1], outputRange: [-10, 34]})},
-              {scale: a.interpolate({inputRange: [0, 1], outputRange: [1, 1.14]})},
-            ],
-          },
-        ]}
-      />
-      <Animated.Image
-        source={GLOW}
-        fadeDuration={0}
-        style={[
-          styles.hueGreen,
-          {
-            opacity: b.interpolate({inputRange: [0, 1], outputRange: [0.18, 0.36]}),
-            transform: [
-              {translateX: b.interpolate({inputRange: [0, 1], outputRange: [22, -18]})},
-              {translateY: a.interpolate({inputRange: [0, 1], outputRange: [16, -30]})},
-              {scale: b.interpolate({inputRange: [0, 1], outputRange: [1.08, 0.96]})},
-            ],
-          },
-        ]}
-      />
-      {/* back to the panel's own colour at the right edge, so the feather
-          beside it still melts into the page without a seam */}
-      <View style={styles.huesEdge} />
-    </View>
-  );
-}
 
 export default function NavRail({
   active,
@@ -192,13 +100,6 @@ export default function NavRail({
   // to the page BEFORE the slide starts.
   const [closing, setClosing] = useState(false);
   const closingRef = useRef(false);
-  const slide = useRef(new Animated.Value(0)).current;
-  // QA traces: `[anim] … rail.slide / rail.strip`
-  // while the receiver has tracing on. With nativeOn.rail the native strip writes them.
-  useTraces(
-    () => (nativeOn.rail ? [] : [traceValue('rail.slide', slide), traceDerived('rail.strip', slide, v => 1 - v)]),
-    [slide],
-  );
   const link = useRef(`rail-${++railLinks}`).current;
   // Who had focus before the rail took it, so closing can give it straight back.
   const restore = useRef<(() => void) | null>(null);
@@ -229,22 +130,9 @@ export default function NavRail({
     // Focus goes home FIRST: the page owns the remote for the whole exit.
     restore.current?.();
     restore.current = null;
-    // (nativeOn.rail: the native strip runs the slide out from `closing`, then onSlideEnd)
-    if (nativeOn.rail) return;
-    Animated.timing(slide, {
-      toValue: 0,
-      duration: motion.med,
-      easing: EASE,
-      useNativeDriver: true,
-      isInteraction: false,
-    }).start(() => {
-      closingRef.current = false;
-      setClosing(false);
-      setOpen(false);
-    });
-  }, [slide, disarmSwitch]);
+    // (the strip slides out from `closing`, then calls onSlideEnd)
+  }, [disarmSwitch]);
 
-  // nativeOn.rail: what the timing's callback above does, when the native slide has run out.
   const onSlideEnd = useCallback((e: {nativeEvent: SlideEndEvent}) => {
     if (e.nativeEvent.open || !closingRef.current) return;
     closingRef.current = false;
@@ -258,8 +146,7 @@ export default function NavRail({
     closingRef.current = false;
     setClosing(false);
     setOpen(false);
-    slide.setValue(0);
-  }, [slide]);
+  }, []);
 
   // Announce the open panel to focus.ts, so per-screen key handlers (the grid
   // up-escapes) go quiet while the rail owns the remote. Effect-based, so every
@@ -269,25 +156,6 @@ export default function NavRail({
     noteRail(true);
     return () => noteRail(false);
   }, [open, closing]);
-
-  useEffect(() => {
-    if (!open || closing) return;
-    // (nativeOn.rail: the native strip runs the slide in from `open`)
-    if (nativeOn.rail) return;
-    // Slides in over --t-med; close() runs the mirror image out.
-    // (QA `freeze on,mid`: the slide in stops half way, to be captured still)
-    if (isMid()) {
-      Animated.timing(slide, {toValue: 0.5, duration: motion.med, easing: EASE, useNativeDriver: true, isInteraction: false}).start();
-      return;
-    }
-    Animated.timing(slide, {
-      toValue: 1,
-      duration: motion.med,
-      easing: EASE,
-      useNativeDriver: true,
-      isInteraction: false,
-    }).start();
-  }, [open, slide]);
 
   const onTV = useCallback(
     (evt: {eventType: string}) => {
@@ -409,18 +277,6 @@ export default function NavRail({
     else goSection(navigation as never, active, key);
   };
 
-  // The strip's mark and dots, and the panel's focus guide with the items: the
-  // same elements in both implementations; only the views that hold them differ.
-  const marks = (
-    <>
-      <Image source={LOGO} style={styles.mark} />
-      <View style={styles.dots}>
-        {NAV_SECTIONS.map(s => (
-          <View key={s.key} style={[styles.dot, s.key === active && styles.dotOn]} />
-        ))}
-      </View>
-    </>
-  );
   // autoFocus alone is NOT enough — a focus guide only redirects focus
   // that is already entering it, it does not claim focus on mount. The
   // claim below lands on the active section, which is both the site's
@@ -494,78 +350,22 @@ export default function NavRail({
     </TVFocusGuideView>
   );
 
-  if (nativeOn.rail) {
-    return (
-      <>
-        <AuroraRailPanel part="strip" link={link} open={open} closing={closing} onSlideEnd={onSlideEnd} pointerEvents="none" style={[styles.strip]}>
-          {marks}
-        </AuroraRailPanel>
-        {open ? (
-          <AuroraRailPanel part="panel" link={link} lite={isLite()} style={styles.panel}>
-            {guide}
-          </AuroraRailPanel>
-        ) : null}
-      </>
-    );
-  }
-
   return (
     <>
-      {/* Collapsed: passive artwork, no focus targets, fading out as the panel
-          arrives so the two marks never both read at once. */}
-      <Animated.View
-        pointerEvents="none"
-        style={[styles.strip, {opacity: slide.interpolate({inputRange: [0, 1], outputRange: [1, 0]})}]}>
-        <Scrim width={nav.rail} />
-        {marks}
-      </Animated.View>
-
+      <AuroraRailPanel part="strip" link={link} open={open} closing={closing} onSlideEnd={onSlideEnd} pointerEvents="none" style={styles.strip}>
+        <Image source={LOGO} style={styles.mark} />
+        <View style={styles.dots}>
+          {NAV_SECTIONS.map(s => (
+            <View key={s.key} style={[styles.dot, s.key === active && styles.dotOn]} />
+          ))}
+        </View>
+      </AuroraRailPanel>
       {open ? (
-        <Animated.View
-          style={[
-            styles.panel,
-            {transform: [{translateX: slide.interpolate({inputRange: [0, 1], outputRange: [-(nav.railOpen + FEATHER), 0]})}]},
-          ]}>
-          {/* The opaque body, then the feather that melts its edge into the
-              page — the panel View itself paints nothing. */}
-          <View style={styles.panelBody} />
-          {/* The panel's body: its hue fades in on the same `slide` value that
-              moves the panel (native driver), so it lands with the nav. */}
-          <Animated.View pointerEvents="none" style={[styles.panelBody, {opacity: slide}]}>
-            <RailHues />
-          </Animated.View>
-          <Svg pointerEvents="none" style={styles.panelFeather} width={FEATHER} height="100%">
-            <Defs>
-              <LinearGradient id="railFeather" x1="0" y1="0" x2="1" y2="0">
-                <Stop offset="0" stopColor="#0a0b14" stopOpacity="1" />
-                <Stop offset="0.45" stopColor="#0a0b14" stopOpacity="0.55" />
-                <Stop offset="1" stopColor="#0a0b14" stopOpacity="0" />
-              </LinearGradient>
-            </Defs>
-            <Rect x="0" y="0" width={FEATHER} height="100%" fill="url(#railFeather)" />
-          </Svg>
+        <AuroraRailPanel part="panel" link={link} lite={isLite()} style={styles.panel}>
           {guide}
-        </Animated.View>
+        </AuroraRailPanel>
       ) : null}
     </>
-  );
-}
-
-// `.nav`'s scrim (components.css:15-19), the same two stops with the axis rotated
-// 90°: it has to fade away from the edge it hangs on.
-function Scrim({width}: {width: number}) {
-  return (
-    <View style={StyleSheet.absoluteFill} pointerEvents="none">
-    <Svg width="100%" height="100%">
-      <Defs>
-        <LinearGradient id="railScrim" x1="0" y1="0" x2="1" y2="0">
-          <Stop offset="0" stopColor="#080910" stopOpacity="0.9" />
-          <Stop offset="1" stopColor="#080910" stopOpacity="0" />
-        </LinearGradient>
-      </Defs>
-      <Rect x="0" y="0" width={width} height="100%" fill="url(#railScrim)" />
-    </Svg>
-    </View>
   );
 }
 
@@ -721,50 +521,8 @@ const styles = StyleSheet.create({
     left: 0,
     bottom: 0,
     // railOpen of opaque body + the feather that bleeds it into the page.
-    width: nav.railOpen + FEATHER,
+    width: nav.railOpen + nav.feather,
     zIndex: 101,
-  },
-  // `.nav.solid` (components.css:25-26), rotated onto the edge the rail hangs
-  // on. OPAQUE rather than 0.97: measured on the Streamer, 3% of a 243-white
-  // shelf heading still reads as ghost text on a near-black panel. The 1px
-  // hairline the site draws is gone — instead of a hard cut the body hands
-  // off to `panelFeather`, a gradient that melts the edge into the app
-  // (elia: "fade into and blend into the rest, for a clean look").
-  panelBody: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    bottom: 0,
-    width: nav.railOpen,
-    backgroundColor: '#0a0b14',
-    // The room's hue instead of the moving aurora curtains (elia,
-    // 2026-10-07: "ditch our attempt of the aurora effect and just add the
-    // hues we put in other places"): the menus' violet from the top-left and
-    // green from the foot, still — nothing animates, nothing to pay for. The
-    // first layer brings the right edge back to the panel's own colour so the
-    // feather beside it still melts into the page without a seam.
-    experimental_backgroundImage:
-      'linear-gradient(165deg, rgba(104,86,226,0.20) 0%, rgba(10,11,20,0) 46%, rgba(70,200,150,0.12) 100%)',
-    overflow: 'hidden',
-  },
-  // the moving glows live inside the body and are clipped to it
-  hues: {position: 'absolute', top: 0, left: 0, bottom: 0, width: nav.railOpen},
-  huesEdge: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    width: Math.round(nav.railOpen * 0.5),
-    experimental_backgroundImage: 'linear-gradient(90deg, rgba(10,11,20,0) 0%, rgba(10,11,20,1) 100%)',
-  },
-  hueViolet: {position: 'absolute', top: -150, left: -170, width: 440, height: 440, tintColor: '#6856e2'},
-  hueGreen: {position: 'absolute', bottom: -190, left: -150, width: 460, height: 460, tintColor: '#46c896'},
-  panelFeather: {
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-    left: nav.railOpen,
-    width: FEATHER,
   },
   // Expanded insets its content to the 48dp safe edge, so no label and nothing
   // focusable is ever inside the action-safe band (§4.6).

@@ -3,25 +3,14 @@ package com.auroratv.ui.card
 import kotlin.math.max
 
 /**
- * Where Yoga puts the boxes of Card.tsx's words, pills and progress bar — render switch
- * `cardtext` (CardDecor.kt). Pure: no Android
- * types, so the JVM tests (CardGeometryTest) pin it against hand-computed Yoga results.
+ * Where Yoga would put the boxes of a card's words, pills and progress bar, in the card's padding box.
  *
- * Everything is in the card's PADDING BOX (the native art view's own rect: absolute fill
- * inside the card's 1 dp border), with that box's origin taken as Yoga's absolute origin. On a
- * canvas where the card sits on the pixel grid (density 2 on the Mi TV: every dp of these
- * styles is a whole pixel) that is exact; elsewhere a box may land one pixel off, which the
- * device's pixel diff would show.
- *
- * Fabric's Yoga rounds every node like this (yoga/algorithm/PixelGrid.cpp; Fabric never marks
- * a node as text, so no forced ceil/floor): a node's position RELATIVE to its parent is
- * rounded half-up, its size is round(absolute right) − round(absolute left). Android then
- * places each view at the rounded relative position, so the drawn absolute position is the
- * SUM of the rounded relative positions along the chain.
+ * Yoga rounds a node's position relative to its parent half up, and its size is round(absolute
+ * right) − round(absolute left); what is drawn is the sum of the rounded positions along the chain.
  */
 object CardGeometry {
 
-  /** yoga::roundValueToPixelGrid(value, scale, false, false), returning PIXELS. */
+  /** Yoga's roundValueToPixelGrid, in PIXELS. */
   fun roundPx(dp: Double, scale: Double): Double {
     var scaled = dp * scale
     var fract = scaled % 1.0
@@ -65,9 +54,8 @@ object CardGeometry {
   class Line(val hPx: Int, val marginTopDp: Double)
 
   /**
-   * `.card-label` / the frame card's label: an absolute column with `left`, `right` and
-   * `bottom` set, its Text children stretched to its width, stacked with their margins.
-   * Returns [label, line 0, line 1, …].
+   * An absolute column with `left`, `right` and `bottom`, its lines stretched to its width and
+   * stacked with their margins. Returns [column, line 0, line 1, …].
    */
   fun stack(root: Node, rootWdp: Double, rootHdp: Double, left: Double, right: Double, bottom: Double, lines: List<Line>, s: Double): List<Node> {
     val w = rootWdp - left - right
@@ -86,9 +74,8 @@ object CardGeometry {
   }
 
   /**
-   * A pill: an absolute View with `top` and `left` (or `right`), sized by its content (the
-   * Text's measured px, or the 11 dp icon) plus padding and border. Returns [pill, content].
-   * `contentWdp` / `contentHdp` in dp.
+   * An absolute box with `top` and `left` (or `right`), sized by its content plus padding and border.
+   * Returns [pill, content]. dp.
    */
   fun pill(
     root: Node, rootWdp: Double, top: Double, left: Double?, right: Double?,
@@ -103,11 +90,7 @@ object CardGeometry {
     return listOf(p, c)
   }
 
-  /**
-   * `.card-progress`: the track (absolute, left/right/bottom/height), the fill (`width: pct%`,
-   * height 100 %) and the bead (absolute right −3 top −2, 8 × 8 inside the fill).
-   * Returns [track, fill, head].
-   */
+  /** The bar: its track, the fill (`pct` % of it) and the bead at the fill's end. Returns [track, fill, bead]. */
   fun progress(
     root: Node, rootWdp: Double, rootHdp: Double, left: Double, right: Double, bottom: Double, height: Double,
     pct: Int, headRight: Double, headTop: Double, headW: Double, headH: Double, s: Double,
@@ -120,10 +103,7 @@ object CardGeometry {
     return listOf(track, fill, head)
   }
 
-  /**
-   * A Text centred in a box (`alignItems/justifyContent: center`, padding `pad`), the box at
-   * (bx, by) dp, bw × bh dp (the fallback tile's title, the ✕). Returns [box, text].
-   */
+  /** A Text centred in a padded box at (bx, by). Returns [box, text]. */
   fun centred(root: Node, bx: Double, by: Double, bwDp: Double, bhDp: Double, pad: Double, textWpx: Int, textHpx: Int, s: Double): List<Node> {
     val box = place(root, bx, by, bwDp, bhDp, s)
     val tw = textWpx / s

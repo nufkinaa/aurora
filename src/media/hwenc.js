@@ -298,7 +298,7 @@ const probe = ({ force = false } = {}) => {
 
 let started = false;
 const start = (delayMs = 40 * 1000) => {
-  if (started) return;
+  if (started || !config.MEASURE) return;
   started = true;
   const t = setTimeout(() => { probe().catch(() => {}); }, delayMs);
   t.unref?.();
@@ -372,8 +372,6 @@ const argsFor = (f, { dims, rate, level, fmt = null, cq = CQ, fam = family() } =
   const onCard = gpuDecodes(f, fam);
   return { ...ARGS[fam]({ dims, rate, level, fmt, cq, onCard }), onCard, family: fam };
 };
-// (the NVIDIA arguments by name: the bench and the tests)
-const nvencArgs = (f, opts = {}) => argsFor(f, { ...opts, fam: "nvenc" });
 
 const track = (run, proc) => {
   state.sessions.add(run);
@@ -434,7 +432,7 @@ const status = () => ({
 });
 
 module.exports = {
-  start, probe, mode, family, decide, canUse, QUALITY_PROVEN, LABEL, gpuDecodes, argsFor, nvencArgs, track, noteExit, busy, capacity, status, sentence,
+  start, probe, mode, family, decide, canUse, LABEL, gpuDecodes, argsFor, track, noteExit, busy, capacity, status, sentence,
   CQ, DEFAULT_SESSIONS,
   _internals: { deps, state, listEncoders, REFUSAL_RE, firstLine, ARGS,
     reset: () => { state.result = null; state.probing = null; state.refusedUntil = 0; state.sessions.clear(); state.used = 0; state.fallbacks = 0; started = false; },

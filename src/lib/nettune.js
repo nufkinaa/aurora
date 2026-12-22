@@ -17,9 +17,10 @@
 //   start()    a sample of the TCP counters every minute (Linux only)
 "use strict";
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
-const { execFile } = require("child_process");
+const sudohelper = require("./sudohelper");
+
+const { parse, versionOf } = sudohelper;
 
 const HELPER = "/usr/local/sbin/aurora-net-helper";
 const SUDOERS = "/etc/sudoers.d/aurora-net";
@@ -27,28 +28,15 @@ const REPO_HELPER = path.join(__dirname, "..", "..", "scripts", "nufurora", "aur
 const SAMPLE_MS = 60 * 1000;
 const KEEP = 61; // an hour of minutes
 
-const versionOf = (text) => { const m = /^VERSION=(\d+)/m.exec(String(text || "")); return m ? Number(m[1]) : null; };
-
 const deps = {
   platform: () => process.platform,
   now: () => Date.now(),
   readProc: (rel) => fs.readFileSync(path.join("/proc", rel), "utf8"),
-  helperText: () => { try { return fs.readFileSync(HELPER, "utf8"); } catch { return null; } },
-  repoText: () => { try { return fs.readFileSync(REPO_HELPER, "utf8"); } catch { return null; } },
+  helperText: () => sudohelper.textOf(HELPER),
+  repoText: () => sudohelper.textOf(REPO_HELPER),
   repoHelper: () => REPO_HELPER,
-  user: () => { try { return os.userInfo().username; } catch { return process.env.USER || ""; } },
-  // sudo -n never asks for a password: without the sudoers line it fails at once
-  helper: (args, timeoutMs) => new Promise((resolve) => {
-    execFile("sudo", ["-n", HELPER, ...args], { timeout: timeoutMs, killSignal: "SIGTERM", windowsHide: true, maxBuffer: 1 << 20 }, (err, stdout, stderr) => {
-      resolve({
-        code: err ? (typeof err.code === "number" ? err.code : 1) : 0,
-        spawnError: err && typeof err.code === "string" ? err.code : null,
-        killed: !!(err && err.killed),
-        stdout: String(stdout || ""),
-        stderr: String(stderr || ""),
-      });
-    });
-  }),
+  user: sudohelper.serverUser,
+  helper: (args, timeoutMs) => sudohelper.run(HELPER, args, timeoutMs),
 };
 
 // ---------- the TCP counters (/proc/net/snmp) ----------
@@ -93,29 +81,12 @@ const start = () => {
 };
 
 // ---------- the helper ----------
-const shq = (p) => (/^[A-Za-z0-9._/-]+$/.test(p) ? p : `'${String(p).replace(/'/g, "'\\''")}'`);
-const setupCommand = () => {
-  const u = deps.user();
-  const user = /^[a-z_][a-z0-9_.-]{0,31}$/i.test(u) ? u : "elia";
-  return `sudo install -o root -g root -m 0755 ${shq(deps.repoHelper())} ${HELPER} && t=$(mktemp) && echo '${user} ALL=(root) NOPASSWD: ${HELPER}' > "$t" && sudo visudo -cf "$t" && sudo install -o root -g root -m 0440 "$t" ${SUDOERS}; rm -f "$t"`;
-};
-const parse = (stdout) => {
-  const lines = String(stdout || "").trim().split(/\r?\n/);
-  for (let i = lines.length - 1; i >= 0; i--) {
-    try { const o = JSON.parse(lines[i]); if (o && typeof o === "object" && "ok" in o) return o; } catch {}
-  }
-  return null;
-};
+const setupCommand = () =>
+  sudohelper.setup({ user: deps.user(), from: deps.repoHelper(), helper: HELPER, sudoers: SUDOERS }).commands.join(" && ");
 // -> { ok: true, json } | { ok: false, error } | { missing: "helper"|"sudo", error }
 const askHelper = async (verb, ms) => {
   if (deps.helperText() == null) return { missing: "helper", error: `${HELPER} is not installed yet.` };
-  const r = await deps.helper([verb], ms);
-  const j = parse(r.stdout);
-  if (j) return j.ok ? { ok: true, json: j } : { ok: false, error: j.error || "the helper refused" };
-  if (r.spawnError === "ENOENT") return { missing: "sudo", error: "sudo is not on this server." };
-  if (/password is required|not allowed to|may not run|a terminal is required|not in the sudoers/i.test(r.stderr)) return { missing: "sudo", error: "The sudo rule for the helper is not installed." };
-  if (r.killed) return { ok: false, error: `the helper did not finish in ${Math.round(ms / 1000)} s` };
-  return { ok: false, error: (r.stderr.trim().split(/\r?\n/).pop() || `the helper gave no answer (exit ${r.code})`).slice(0, 300) };
+  return sudohelper.answerOf(await deps.helper([verb], ms), ms);
 };
 
 // ---------- what the admin sees ----------
@@ -169,4 +140,4 @@ const run = async (verb) => {
   } finally { busy = false; }
 };
 
-module.exports = { status, run, start, HELPER, SUDOERS, _internals: { deps, snmpTcp, lossNow, parse, setupCommand, versionOf, reset: () => { samples = []; busy = false; if (timer) clearInterval(timer); timer = null; } } };
+module.exports = { status, run, start, _internals: { deps, snmpTcp, lossNow, parse, setupCommand, versionOf, reset: () => { samples = []; busy = false; if (timer) clearInterval(timer); timer = null; } } };

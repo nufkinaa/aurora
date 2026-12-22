@@ -61,7 +61,7 @@ const same = (a, b) => {
 
 // Whole-word occurrences of other profiles' names → "someone".
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-export const scrubNames = (text, names) => {
+const scrubNames = (text, names) => {
   let out = String(text);
   for (const name of names || []) {
     const n = String(name || "").trim();

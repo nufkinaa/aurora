@@ -209,7 +209,7 @@ ui.test("a picture that lands in front of the person comes into focus, and nothi
   });
   release();
   await page.waitForFunction((i) => i.classList.contains("img-in"), await img.elementHandle());
-  const landed = await img.evaluate((i) => ({ now: i.classList.contains("img-now"), look: document.documentElement.dataset.look || "" }));
+  const landed = await img.evaluate((i) => ({ now: i.classList.contains("img-now")}));
   assert.equal(landed.now, false, "a poster that arrived late, in view, was shown without coming into focus");
   // the effect runs, ends, and leaves nothing behind: no animation still
   // holding a filter (which kept every poster on a layer of its own)
@@ -223,7 +223,6 @@ ui.test("a picture that lands in front of the person comes into focus, and nothi
   // hairline — is kept, by name: glass.css `img-late`)
   assert.equal(end.late, true, "a poster that arrived late is not marked as late");
   assert.equal(end.isolation, "isolate");
-  assert.equal(landed.look, "glass");
   assert.deepEqual(end.names, ["blurup-in"], "the poster did not sharpen in");
 });
 

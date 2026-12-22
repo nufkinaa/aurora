@@ -111,4 +111,4 @@ const situationsFor = (facts, clock, { kids = false } = {}) => {
   return out;
 };
 
-module.exports = { clockOf, situationsFor, partOfDay, holidayOf, DAY_NAMES };
+module.exports = { clockOf, situationsFor, DAY_NAMES };

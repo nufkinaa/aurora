@@ -138,4 +138,4 @@ const serverFacts = ({ profileId = null, clientId = null, app = null, now = Date
   return out;
 };
 
-module.exports = { cleanTrail, cleanEnv, cleanPlayer, cleanReqs, serverFacts, scrubber, LIMITS, KINDS };
+module.exports = { cleanTrail, cleanEnv, cleanPlayer, cleanReqs, serverFacts, LIMITS };

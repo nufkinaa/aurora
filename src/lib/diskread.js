@@ -128,4 +128,4 @@ const stats = () => {
   return out;
 };
 
-module.exports = { createReadStream, DiskReadStream, stats, policyFor, limitFor, POLICY, READ_BYTES, PER_DISK };
+module.exports = { createReadStream, stats, policyFor, limitFor };

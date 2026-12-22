@@ -9,7 +9,7 @@ import {playingContext, recentErrors} from './errors';
 import {isPhone} from './formFactor';
 import {isLowRam} from './perfTier';
 import {isOpen} from './realtime';
-import {versionCode} from './render';
+import {versionCode} from './nativeUi';
 import {appFacts, clientFields} from './reportFields';
 import {currentRouteName, rootNav} from './rootNav';
 import {recentRequests, sessionMs, trailTake} from './trail';

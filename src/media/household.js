@@ -582,13 +582,11 @@ module.exports = {
   make,
   cleanTitle,
   cleanNote,
-  keyOf,
   names,
   fromLine,
   PAIR_PER_HOUR,
   SENDER_PER_HOUR,
   NOTE_MAX,
   ROW_MAX,
-  KEEP_DAYS,
   instance,
 };

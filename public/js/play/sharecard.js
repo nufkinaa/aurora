@@ -18,6 +18,7 @@
 //       browser can share files, else the picture downloaded
 //
 // The card a feature paints is its own (screens/wrapped.js paints Wrapped's).
+import { rand } from "./motion.js";
 
 export const wrapLines = (measure, text, maxWidth, maxLines = 2) => {
   const words = String(text || "").split(/\s+/).filter(Boolean);
@@ -83,13 +84,6 @@ export const drawCover = (ctx, img, x, y, w, h, r = 0) => {
   ctx.clip();
   ctx.drawImage(img, x + (w - iw) / 2, y + (h - ih) / 2, iw, ih);
   ctx.restore();
-};
-
-const rand = (seed) => () => {
-  seed |= 0; seed = (seed + 0x6d2b79f5) | 0;
-  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 };
 
 export const paintStars = (ctx, w, h, { seed = 3, count = 160, color = "255,255,255" } = {}) => {

@@ -14,6 +14,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 
+const hurry = require("./support/clock");
 const upstream = require("../src/lib/upstream");
 const discover = require("../src/media/discover");
 const engine = require("../src/media/search");
@@ -58,7 +59,8 @@ const useRealCatalogue = () =>
     remember: () => {},
   });
 
-test("a catalogue slower than the page waits: a failure the screen can retry, never 'no results' — and the retry finds it", async () => {
+test("a catalogue slower than the page waits: a failure the screen can retry, never 'no results' — and the retry finds it", async (t) => {
+  hurry(t);
   useRealCatalogue();
   const q = fresh("la cocina");
   let asked = 0;
@@ -134,7 +136,8 @@ test("voice search: nothing found while a spelling could not reach the catalogue
   assert.equal(r.catalogFailed, true);
 });
 
-test("typing into a slow catalogue does not shut it off: a search past the page's wait is not a sign the host is down", async () => {
+test("typing into a slow catalogue does not shut it off: a search past the page's wait is not a sign the host is down", async (t) => {
+  hurry(t);
   // Each pause in the typing asks the catalogue for what is in the box ("la c",
   // "la coc", "la cocin" — the page stops waiting for the older ones, the
   // server's calls go on). Five calls past the page deadline, none answered,

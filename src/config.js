@@ -4,7 +4,10 @@ const path = require("path");
 const { execSync } = require("child_process");
 
 const ROOT = path.join(__dirname, "..");
-const DATA_DIR = path.join(ROOT, "data");
+// Where config.json, .env and data/ live: beside the code, or in AURORA_HOME
+// (the tests run on a temp folder this way).
+const HOME = process.env.AURORA_HOME ? path.resolve(process.env.AURORA_HOME) : ROOT;
+const DATA_DIR = path.join(HOME, "data");
 const CACHE_DIR = path.join(DATA_DIR, "cache");
 
 for (const dir of [DATA_DIR, CACHE_DIR]) {
@@ -15,7 +18,7 @@ for (const dir of [DATA_DIR, CACHE_DIR]) {
 // needs to be committed. Plain KEY=VALUE lines, # comments; real environment
 // variables always win over the file.
 try {
-  for (const line of fs.readFileSync(path.join(ROOT, ".env"), "utf-8").split(/\r?\n/)) {
+  for (const line of fs.readFileSync(path.join(HOME, ".env"), "utf-8").split(/\r?\n/)) {
     if (/^\s*#/.test(line)) continue;
     const m = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/);
     if (!m) continue;
@@ -26,7 +29,7 @@ try {
 
 let userConfig = {};
 try {
-  userConfig = JSON.parse(fs.readFileSync(path.join(ROOT, "config.json"), "utf-8"));
+  userConfig = JSON.parse(fs.readFileSync(path.join(HOME, "config.json"), "utf-8"));
 } catch (err) {
   console.warn("config.json missing or invalid, using defaults:", err.message);
 }
@@ -96,7 +99,11 @@ const ARIA2 = (() => {
   return candidates.find((p) => fs.existsSync(p)) || null;
 })();
 
-const PYTHON = (() => {
+// Asked for when something first wants it (subtitle OCR): starting python only
+// to read its version held up every boot.
+let pythonPath;
+const python = () => (pythonPath === undefined ? (pythonPath = findPython()) : pythonPath);
+const findPython = () => {
   // `python` is often absent on Linux (only `python3` exists); try both.
   const p = resolveExe("python") || resolveExe("python3");
   if (!p) return null;
@@ -106,10 +113,17 @@ const PYTHON = (() => {
   } catch {
     return null;
   }
-})();
+};
+
+// The server times this machine by itself after a start: how fast it encodes,
+// what its graphics card can do, how fast its drives are. Off (AURORA_MEASURE=0)
+// in the tests' servers, which it would only slow down and disturb.
+const MEASURE = process.env.AURORA_MEASURE !== "0";
 
 module.exports = {
   ROOT,
+  HOME,
+  MEASURE,
   DATA_DIR,
   CACHE_DIR,
   PORT: userConfig.port || 4000,
@@ -255,13 +269,13 @@ module.exports = {
   // a mistake but NOT against losing the disk — point "backupDir" (or
   // AURORA_BACKUP_DIR) at another drive, a NAS share or a synced folder for
   // that. `"backups": false` switches the daily snapshot off.
-  BACKUP_DIR: path.resolve(ROOT, process.env.AURORA_BACKUP_DIR || userConfig.backupDir || path.join(DATA_DIR, "backups")),
+  BACKUP_DIR: path.resolve(HOME, process.env.AURORA_BACKUP_DIR || userConfig.backupDir || path.join(DATA_DIR, "backups")),
   // A SECOND place every snapshot is copied to (and verified in): another
   // drive, a NAS share, a synced folder. With the default backup folder
   // beside the data, this is what survives the disk. "backupMirrorDir" in
   // config.json, or AURORA_BACKUP_MIRROR_DIR. Unset = no second copy.
   BACKUP_MIRROR_DIR: (process.env.AURORA_BACKUP_MIRROR_DIR || userConfig.backupMirrorDir)
-    ? path.resolve(ROOT, process.env.AURORA_BACKUP_MIRROR_DIR || userConfig.backupMirrorDir)
+    ? path.resolve(HOME, process.env.AURORA_BACKUP_MIRROR_DIR || userConfig.backupMirrorDir)
     : null,
   BACKUPS: userConfig.backups !== false,
   // How many snapshots are kept: { "daily": 7, "weekly": 4, "monthly": 3 }.
@@ -294,23 +308,14 @@ module.exports = {
   AUTH_MODE: ["open", "transition", "closed", "hybrid", "required"].includes(userConfig.authMode)
     ? userConfig.authMode
     : "open",
-  // An MP4 whose index is at the end of the file is served with it in front
-  // (media/faststart.js — nothing on disk changes). "serveFaststart": false
-  // serves every file byte for byte as it is.
-  SERVE_FASTSTART: userConfig.serveFaststart !== false,
-  // AVIF picture variants for the browsers that ask for them (lib/imgvariant.js;
-  // tools/avif-bench; crops in docs/qa/avif). Made in the background, WebP until then; the TV
-  // and phone apps never ask. false (or AURORA_IMG_AVIF=0): WebP for everyone.
-  IMG_AVIF: process.env.AURORA_IMG_AVIF !== "0" && userConfig.imgAvif !== false,
   // What kind of disk a library root is, when the OS's answer is wrong or
   // missing (lib/disktype.js): { "<path prefix>": "hdd" | "ssd" | "network" }.
   DISK_TYPES: userConfig.diskTypes && typeof userConfig.diskTypes === "object" ? userConfig.diskTypes : null,
   // Hardware video encoding for the quality ladder (media/hwenc.js): "auto"
   // (the default: a graphics card whose boot check passed and whose picture
   // was measured as good as the CPU's — NVENC — while a session is free),
-  // "on" (any card whose check passed) or "off". AURORA_HWENC overrides; the
-  // admin's setting outranks both.
-  HW_ENCODE: process.env.AURORA_HWENC || userConfig.hwEncode || "auto",
+  // "on" (any card whose check passed) or "off". The admin's setting outranks it.
+  HW_ENCODE: userConfig.hwEncode || "auto",
   // How many hardware encodes at once (the card's driver has its own limit;
   // other programs may use some). Unset: what the boot check opened at once.
   HW_ENCODE_SESSIONS: userConfig.hwEncodeSessions || null,
@@ -321,12 +326,6 @@ module.exports = {
   // what remote viewers' streams go out on). Unset: 512. -1: no cap.
   TORRENT_UPLOAD_KBPS: userConfig.torrentUploadKBps != null && Number.isFinite(Number(userConfig.torrentUploadKBps)) ? Number(userConfig.torrentUploadKBps) : -1, // (default OFF = no cap, as before; owner 2026-10-18: "No cap on downloads at all" — a cap applies only when the admin sets one here)
   JIT_CACHE_GB: Number(userConfig.jitCacheGB) > 0 ? Number(userConfig.jitCacheGB) : 0,
-  // The TV player's start-up tuning, handed to the app as it is asked for
-  // (lib/tvtuning.js — checked there). Nothing set: the app's own values.
-  TV_PLAYER: userConfig.tvPlayer || null,
-  // The TV's rendering switches (native components, render fixes), per TV
-  // model if wanted (lib/tvtuning.js — checked there). Nothing set: all off.
-  TV_RENDER: userConfig.tvRender || null,
   // ---- staying healthy (srv-resilience) ----
   // Per-client rate limits on the public endpoints that cost something
   // (lib/ratelimit.js): "log" (default: count what would be refused, refuse
@@ -345,14 +344,13 @@ module.exports = {
   WS: userConfig.ws && typeof userConfig.ws === "object" ? userConfig.ws : {},
   FFMPEG,
   FFPROBE,
-  TESSERACT,
-  PYTHON,
+  get PYTHON() { return python(); },
   ARIA2,
   aria2Available: !!ARIA2,
   // RPC port for our own aria2c instance. Only bound on localhost.
   ARIA2_PORT: userConfig.aria2Port || 6801,
   ffmpegAvailable: !!(FFMPEG && FFPROBE),
-  ocrAvailable: !!(FFMPEG && FFPROBE && TESSERACT && PYTHON),
+  get ocrAvailable() { return !!(FFMPEG && FFPROBE && TESSERACT && python()); },
   VIDEO_EXTENSIONS: [".mp4", ".mkv", ".webm", ".avi", ".mov", ".m4v"],
   SUBTITLE_EXTENSIONS: [".srt", ".vtt"],
   IMAGE_EXTENSIONS: [".jpg", ".jpeg", ".png", ".webp"],

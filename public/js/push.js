@@ -7,6 +7,7 @@
 // says so, so the settings row can explain instead of failing.
 import { api } from "./api.js";
 import { state } from "./state.js";
+import { ls } from "./store.js";
 
 const FLAG = "aurora-push";
 
@@ -37,9 +38,7 @@ export const isOn = async () => {
 
 // The cheap, synchronous answer for code that must not await (main.js decides
 // whether to raise its own in-tab notification).
-export const flagOn = () => {
-  try { return localStorage.getItem(FLAG) === "1"; } catch { return false; }
-};
+const flagOn = () => ls.get(FLAG) === "1";
 
 export const enable = async () => {
   if (!supported()) throw new Error(needsInstall() ? "Add Aurora to your Home Screen first (Share → Add to Home Screen), then switch this on from there" : "This browser can't receive notifications");
@@ -51,12 +50,12 @@ export const enable = async () => {
   let sub = await reg.pushManager.getSubscription();
   if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(publicKey) });
   await api.pushSet(state.profile.id, { endpoint: sub.endpoint, test: true });
-  try { localStorage.setItem(FLAG, "1"); } catch {}
+  ls.set(FLAG, "1");
   return true;
 };
 
 export const disable = async () => {
-  try { localStorage.setItem(FLAG, "0"); } catch {}
+  ls.set(FLAG, "0");
   if (!supported()) return;
   try {
     const reg = await registration();

@@ -1,18 +1,12 @@
-// THE FILM'S OWN CHANNELS (streaming round 3, 2026-11-29 — elia: "we should
-// never sacrifice sound quality").
-//
-// A stream the server makes (the jit copy, the quality ladder's encodes, the
-// offset copy) folded every film's sound into stereo. With `snd=mc` on its URL
-// the server keeps the film's own channels instead — 5.1 as 5.1, 192k per
-// pair (src/media/sound.js). This module says when the URL carries it:
-//   • the track that will play has more than two channels (the library's
-//     probe: item.audio / item.audioTracks), and
-//   • this browser decodes multichannel AAC — asked of the browser itself:
-//     MediaSource (hls.js) or the native HLS player takes AAC-LC, and
-//     mediaCapabilities.decodingInfo does not say no to six channels of it.
-// A browser on two speakers downmixes the 5.1 itself, with the same matrix
-// ffmpeg's stereo used: the same loudness as before (measured, sound.js).
-// localStorage aurora-surround=0 keeps a device on stereo (an off switch).
+// The film's own channels. With `snd=mc` on a stream's URL the server keeps 5.1 as 5.1
+// (src/media/sound.js) instead of folding it into stereo. The URL carries it when:
+//  - the track that will play has more than two channels, and
+//  - this browser decodes multichannel AAC (asked: MediaSource or native HLS,
+//    and mediaCapabilities does not say no to six channels)
+// A browser on two speakers downmixes it as ffmpeg did. localStorage aurora-surround=0 keeps a
+// device on stereo.
+import { ls } from "./store.js";
+
 const AAC = 'audio/mp4; codecs="mp4a.40.2"';
 
 let refused = false; // decodingInfo said no to six channels
@@ -41,18 +35,14 @@ const aacDecodes = () => {
   }
 };
 
-// Apple's players (an iPhone's native HLS, Safari, an AirPlay receiver):
-// AVPlayer's own decoder, which nothing on the test rig can run — kept on
-// stereo until a real iPhone has played a 5.1 stream (aurora-surround=1
-// turns it on there, for that check). Measured: Chrome (desktop and Android
-// emulation), whose MSE plays the server's 5.1 AAC.
+// Apple's players: kept on stereo until a real iPhone has played a 5.1 stream
+// (aurora-surround=1 turns it on there, for that check).
 export const appleWebKit = (ua = (typeof navigator !== "undefined" && navigator.userAgent) || "") =>
   /iPhone|iPad|iPod/.test(ua) || (/AppleWebKit/.test(ua) && /Safari\//.test(ua) && !/Chrome|Chromium|CriOS|Edg|Android/.test(ua));
 
 /** Does this browser take more than two channels? */
-export const surroundOk = () => {
-  let pref = null;
-  try { pref = localStorage.getItem("aurora-surround"); } catch {}
+const surroundOk = () => {
+  const pref = ls.get("aurora-surround");
   if (pref === "0") return false;
   if (appleWebKit() && pref !== "1") return false;
   return !refused && aacDecodes();
@@ -67,21 +57,11 @@ export const trackChannels = (item, audioIdx = 0) => {
   return a && a.channels > 0 && !(audioIdx > 0) ? a.channels : 2;
 };
 
-// …and only on a line with room for it. 5.1 at 192k per pair is 288 kbit/s
-// more than the stereo the stream otherwise carries, and the rig measured
-// what that costs where the line is close to the film's own rate (5 Mbit/s,
-// a 3 Mbit/s MP4 with AAC 5.1, played as the stream: 10 encoder starts and
-// 38 s of stops over two plays of four far seeks, against none and 28 s in
-// stereo) — the extra rate tips the stream onto a lighter, encoded rung. So
-// the film's own channels go out where the line this device last measured
-// (lineKbps, what it carried the last time a film played here) carries the
-// film and the extra sound SURROUND_LINE_RATIO times over; on a thinner line
-// the stream stays as it was (stereo 192k).
-// A device that has measured no line yet: the film's own channels (the
-// household's median line is 14 Mbit/s). (2.5, not 2: at twice over, the 5.1
-// HEVC film on 8 Mbit/s got 5.1, and its copy, 311k heavier at its busiest,
-// no longer fitted the start rule's 80 % — the server warmed a 720p encode
-// instead of the copy and the first frame came at 0.88 s instead of 0.54.)
+// ...and only on a line with room for it. 5.1 is 288 kbit/s more than stereo, which tips a
+// stream onto a lighter, encoded rung when the line is close to the film's own rate. So the
+// line this device last measured must carry the film and the extra sound SURROUND_LINE_RATIO
+// times over (2 was too little: docs/qa/streaming-round-3/web.md). No line measured yet: the
+// film's own channels.
 export const SURROUND_LINE_RATIO = 2.5;
 export const SURROUND_EXTRA_KBPS = 288;
 export const lineRoom = ({ lineKbps = 0, fileKbps = 0 } = {}) => !(lineKbps > 0) || !(fileKbps > 0) || lineKbps >= SURROUND_LINE_RATIO * (fileKbps + SURROUND_EXTRA_KBPS);

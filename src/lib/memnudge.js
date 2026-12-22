@@ -47,4 +47,4 @@ const check = (now = Date.now(), limitMb = LIMIT_MB) => {
   return true;
 };
 const stats = () => ({ runs, lastMs, available: !!getGc() });
-module.exports = { check, stats, LIMIT_MB };
+module.exports = { check, stats };

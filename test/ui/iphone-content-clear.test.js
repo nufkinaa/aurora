@@ -143,14 +143,10 @@ const measure = () => {
 };
 
 const report = {};
-const profiles = {};
-const setupProfile = async ({ api, freshProfile }, look) => {
-  if (profiles[look]) return profiles[look];
-  const me = await freshProfile();
-  const h = await api.as(me);
-  if (look === "legacy") await api.ok("PUT", `/api/profiles/${me.id}`, { look: "legacy" }, h);
-  profiles[look] = me;
-  return me;
+let profile = null;
+const setupProfile = async ({ freshProfile }) => {
+  profile = profile || (await freshProfile());
+  return profile;
 };
 const emulate = async (page, context, inset) => {
   const cdp = await context.newCDPSession(page);
@@ -163,56 +159,54 @@ const settle = async (page) => {
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 };
 
-for (const look of ["glass", "legacy"]) {
-  for (const [name, width, height, inset, userAgent] of CASES) {
-    const device = { screen: { width, height }, deviceScaleFactor: 3, userAgent };
-    ui.test(`${look}, ${name}: every screen starts at least ${MIN_GAP}px under the top controls`, { viewport: { width, height }, device }, async (h) => {
-      const { page, context, lib, signIn, goto } = h;
-      const me = await setupProfile(h, look);
-      await emulate(page, context, inset);
-      await signIn(me);
-      const rows = [];
-      for (const [screen, route] of SCREENS(lib)) {
-        await goto(route);
-        await page.evaluate(() => window.scrollTo(0, 0));
-        await settle(page);
-        // (a screen that has not drawn yet — Settings, Wrapped on a busy PC —
-        // is waited for, up to five seconds, before it counts as "nothing"; so is one
-        // that shows only its loading placeholder)
-        let m = await page.evaluate(measure);
-        for (let i = 0; i < 12 && (!m.first || /skeleton/.test(m.first.what || "")); i++) { await page.waitForTimeout(400); m = await page.evaluate(measure); }
-        assert.ok(Math.abs(m.sat - inset) <= 1, `the emulated inset is ${m.sat}, not ${inset}`);
-        rows.push({ screen, ...m, gap: m.first ? Math.round((m.first.top - m.controls) * 10) / 10 : null });
-        if (SHOTS) {
-          const file = `${look}-${name}-${screen}`.replace(/[^a-z0-9]+/gi, "-").toLowerCase();
-          await page.screenshot({ path: path.join(SHOTS, `${file}.png`), clip: { x: 0, y: 0, width, height: Math.min(height, 360) } }).catch(() => {});
-        }
+for (const [name, width, height, inset, userAgent] of CASES) {
+  const device = { screen: { width, height }, deviceScaleFactor: 3, userAgent };
+  ui.test(`${name}: every screen starts at least ${MIN_GAP}px under the top controls`, { viewport: { width, height }, device }, async (h) => {
+    const { page, context, lib, signIn, goto } = h;
+    const me = await setupProfile(h);
+    await emulate(page, context, inset);
+    await signIn(me);
+    const rows = [];
+    for (const [screen, route] of SCREENS(lib)) {
+      await goto(route);
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await settle(page);
+      // (a screen that has not drawn yet — Settings, Wrapped on a busy PC —
+      // is waited for, up to five seconds, before it counts as "nothing"; so is one
+      // that shows only its loading placeholder)
+      let m = await page.evaluate(measure);
+      for (let i = 0; i < 12 && (!m.first || /skeleton/.test(m.first.what || "")); i++) { await page.waitForTimeout(400); m = await page.evaluate(measure); }
+      assert.ok(Math.abs(m.sat - inset) <= 1, `the emulated inset is ${m.sat}, not ${inset}`);
+      rows.push({ screen, ...m, gap: m.first ? Math.round((m.first.top - m.controls) * 10) / 10 : null });
+      if (SHOTS) {
+        const file = `${name}-${screen}`.replace(/[^a-z0-9]+/gi, "-").toLowerCase();
+        await page.screenshot({ path: path.join(SHOTS, `${file}.png`), clip: { x: 0, y: 0, width, height: Math.min(height, 360) } }).catch(() => {});
       }
-      // the profile menu opens under the avatar, not over it
-      await page.click("#nav-profile");
-      await page.waitForSelector(".nav-menu", { state: "visible" });
-      // (it drops in: measured once its animation is over)
-      await page.waitForFunction(() => document.querySelector(".nav-menu-wrap, .nav-menu").parentElement
-        .getAnimations({ subtree: true })
-        .every((a) => a.playState !== "running" || !a.effect || a.effect.getComputedTiming().iterations === Infinity));
-      await page.waitForTimeout(100);
-      const menu = await page.evaluate(() => ({
-        top: document.querySelector(".nav-menu").getBoundingClientRect().top,
-        avatar: document.querySelector(".nav-profile").getBoundingClientRect().bottom,
-      }));
-      await page.keyboard.press("Escape").catch(() => {});
-      rows.push({ screen: "the profile menu", controls: Math.round(menu.avatar * 10) / 10, first: { top: Math.round(menu.top * 10) / 10, what: ".nav-menu" }, gap: Math.round((menu.top - menu.avatar) * 10) / 10 });
-      report[`${look} | ${name}`] = rows;
-      if (REPORT) {
-        console.log(`\n== ${look} | ${name} (inset ${inset})`);
-        for (const r of rows) console.log(`  ${r.screen.padEnd(20)} controls ${String(r.controls).padStart(6)}  first ${String(r.first && r.first.top).padStart(6)}  gap ${String(r.gap).padStart(6)}  ${r.first ? r.first.what : "-"}`);
-      }
-      const bad = rows.filter((r) => r.first == null || r.gap < (r.screen === "the profile menu" ? 0 : MIN_GAP));
-      assert.deepEqual(bad.map((r) => `${r.screen}: ${r.first ? `${r.first.what} at ${r.first.top}, controls end at ${r.controls} (gap ${r.gap})` : "nothing on screen"}`), [],
-        "screens whose first content is not clear of the top controls");
-      for (const r of rows) if (r.sw != null) assert.ok(r.sw <= r.vw + 1, `${r.screen} scrolls sideways (${r.sw} > ${r.vw})`);
-    });
-  }
+    }
+    // the profile menu opens under the avatar, not over it
+    await page.click("#nav-profile");
+    await page.waitForSelector(".nav-menu", { state: "visible" });
+    // (it drops in: measured once its animation is over)
+    await page.waitForFunction(() => document.querySelector(".nav-menu-wrap, .nav-menu").parentElement
+      .getAnimations({ subtree: true })
+      .every((a) => a.playState !== "running" || !a.effect || a.effect.getComputedTiming().iterations === Infinity));
+    await page.waitForTimeout(100);
+    const menu = await page.evaluate(() => ({
+      top: document.querySelector(".nav-menu").getBoundingClientRect().top,
+      avatar: document.querySelector(".nav-profile").getBoundingClientRect().bottom,
+    }));
+    await page.keyboard.press("Escape").catch(() => {});
+    rows.push({ screen: "the profile menu", controls: Math.round(menu.avatar * 10) / 10, first: { top: Math.round(menu.top * 10) / 10, what: ".nav-menu" }, gap: Math.round((menu.top - menu.avatar) * 10) / 10 });
+    report[`${name}`] = rows;
+    if (REPORT) {
+      console.log(`\n== ${name} (inset ${inset})`);
+      for (const r of rows) console.log(`  ${r.screen.padEnd(20)} controls ${String(r.controls).padStart(6)}  first ${String(r.first && r.first.top).padStart(6)}  gap ${String(r.gap).padStart(6)}  ${r.first ? r.first.what : "-"}`);
+    }
+    const bad = rows.filter((r) => r.first == null || r.gap < (r.screen === "the profile menu" ? 0 : MIN_GAP));
+    assert.deepEqual(bad.map((r) => `${r.screen}: ${r.first ? `${r.first.what} at ${r.first.top}, controls end at ${r.controls} (gap ${r.gap})` : "nothing on screen"}`), [],
+      "screens whose first content is not clear of the top controls");
+    for (const r of rows) if (r.sw != null) assert.ok(r.sw <= r.vw + 1, `${r.screen} scrolls sideways (${r.sw} > ${r.vw})`);
+  });
 }
 
 // From the Home Screen, the page moves exactly as far as the controls do:
@@ -220,21 +214,19 @@ for (const look of ["glass", "legacy"]) {
 // the screens whose first words sit at the foot of a picture or in the
 // middle of the screen: those follow the screen's height, not the top.)
 const NOT_FROM_THE_TOP = new Set(["Home", "a film", "a show", "Taste list"]);
-for (const look of ["glass", "legacy"]) {
-  for (const [home, tab] of [["island, Home Screen", "island, Safari tab"], ["notch, Home Screen", "notch, Safari tab"]]) {
-    ui.test(`${look}: ${home} keeps every screen's gap from the ${tab}`, async () => {
-      const a = report[`${look} | ${home}`];
-      const b = report[`${look} | ${tab}`];
-      assert.ok(a && b, "the cases above did not run");
-      const off = [];
-      for (const r of a) {
-        if (NOT_FROM_THE_TOP.has(r.screen)) continue;
-        const s = b.find((x) => x.screen === r.screen);
-        if (s && r.gap != null && s.gap != null && Math.abs(r.gap - s.gap) > 2) off.push(`${r.screen}: ${r.gap} from the Home Screen, ${s.gap} in a tab`);
-      }
-      assert.deepEqual(off, []);
-    });
-  }
+for (const [home, tab] of [["island, Home Screen", "island, Safari tab"], ["notch, Home Screen", "notch, Safari tab"]]) {
+  ui.test(`${home} keeps every screen's gap from the ${tab}`, async () => {
+    const a = report[`${home}`];
+    const b = report[`${tab}`];
+    assert.ok(a && b, "the cases above did not run");
+    const off = [];
+    for (const r of a) {
+      if (NOT_FROM_THE_TOP.has(r.screen)) continue;
+      const s = b.find((x) => x.screen === r.screen);
+      if (s && r.gap != null && s.gap != null && Math.abs(r.gap - s.gap) > 2) off.push(`${r.screen}: ${r.gap} from the Home Screen, ${s.gap} in a tab`);
+    }
+    assert.deepEqual(off, []);
+  });
 }
 
 // ---------- the toast and the tab bar over a bright poster ----------
@@ -332,47 +324,45 @@ const addPoster = async (page) => {
 
 const TOAST_TEXT = "Saving — the episode shows its progress";
 
-for (const look of ["glass", "legacy"]) {
-  // (and a desktop window: the same glass toast, in the corner over the rows)
-  for (const width of [320, 375, 393, 430, 1280]) {
-    const phone = width < 600;
-    ui.test(`${look}, ${width}px: the toast's words wrap inside it and read over a bright poster`, { viewport: { width, height: 800 }, device: phone ? { deviceScaleFactor: 2, userAgent: IPHONE } : null }, async (h) => {
-      const { page, signIn, goto } = h;
-      const me = await setupProfile(h, look);
-      await signIn(me);
-      await goto("#/search/Test");
-      await addPoster(page);
-      await page.evaluate(async (text) => { const { toast } = await import("/js/ui.js"); toast(text, "⬇️"); }, TOAST_TEXT);
-      const t = await page.waitForSelector(".toast:not(.hide)");
-      await page.waitForTimeout(500); // the toast's slide-in
-      const m = await t.evaluate((node) => {
-        const words = [...node.children].find((c) => c.textContent.includes("Saving"));
-        const r = document.createRange(); r.selectNodeContents(words);
-        const lines = [...r.getClientRects()];
-        const b = node.getBoundingClientRect();
-        const wb = words.getBoundingClientRect();
-        const cs = getComputedStyle(node);
-        return {
-          box: { top: b.top, bottom: b.bottom, left: b.left, right: b.right },
-          text: { top: Math.min(...lines.map((x) => x.top)), bottom: Math.max(...lines.map((x) => x.bottom)), right: Math.max(...lines.map((x) => x.right)) },
-          padRight: parseFloat(cs.paddingRight),
-          overflow: words.scrollWidth > words.clientWidth + 1,
-          lineTops: new Set(lines.map((x) => Math.round(x.top))).size,
-          spanRight: wb.right,
-          color: getComputedStyle(words).color,
-          vw: document.documentElement.clientWidth,
-        };
-      });
-      assert.ok(m.box.left >= 0 && m.box.right <= m.vw, `the toast runs off the screen (${m.box.left}..${m.box.right} of ${m.vw})`);
-      assert.ok(m.text.right <= m.box.right - m.padRight + 1, `the words run out of the toast (they end at ${m.text.right}, its inside ends at ${m.box.right - m.padRight})`);
-      assert.ok(!m.overflow, "the words overflow their line");
-      const ground = groundOf(await shot(page), m.box, m.text);
-      const c = ratio(over(parseColor(m.color), ground), ground);
-      if (REPORT) console.log(`  toast ${look} ${width}px: ${m.lineTops} line(s), ground rgb(${ground.join(",")}), contrast ${c.toFixed(2)}`);
-      if (SHOTS && (width === 393 || width === 1280)) await page.screenshot({ path: path.join(SHOTS, `${look}-toast-${width}.png`) }).catch(() => {});
-      assert.ok(c >= 4.5, `the toast's words: contrast ${c.toFixed(2)} over rgb(${ground.join(",")}) (AA wants 4.5)`);
+// (and a desktop window: the same glass toast, in the corner over the rows)
+for (const width of [320, 375, 393, 430, 1280]) {
+  const phone = width < 600;
+  ui.test(`${width}px: the toast's words wrap inside it and read over a bright poster`, { viewport: { width, height: 800 }, device: phone ? { deviceScaleFactor: 2, userAgent: IPHONE } : null }, async (h) => {
+    const { page, signIn, goto } = h;
+    const me = await setupProfile(h);
+    await signIn(me);
+    await goto("#/search/Test");
+    await addPoster(page);
+    await page.evaluate(async (text) => { const { toast } = await import("/js/ui.js"); toast(text, "⬇️"); }, TOAST_TEXT);
+    const t = await page.waitForSelector(".toast:not(.hide)");
+    await page.waitForTimeout(500); // the toast's slide-in
+    const m = await t.evaluate((node) => {
+      const words = [...node.children].find((c) => c.textContent.includes("Saving"));
+      const r = document.createRange(); r.selectNodeContents(words);
+      const lines = [...r.getClientRects()];
+      const b = node.getBoundingClientRect();
+      const wb = words.getBoundingClientRect();
+      const cs = getComputedStyle(node);
+      return {
+        box: { top: b.top, bottom: b.bottom, left: b.left, right: b.right },
+        text: { top: Math.min(...lines.map((x) => x.top)), bottom: Math.max(...lines.map((x) => x.bottom)), right: Math.max(...lines.map((x) => x.right)) },
+        padRight: parseFloat(cs.paddingRight),
+        overflow: words.scrollWidth > words.clientWidth + 1,
+        lineTops: new Set(lines.map((x) => Math.round(x.top))).size,
+        spanRight: wb.right,
+        color: getComputedStyle(words).color,
+        vw: document.documentElement.clientWidth,
+      };
     });
-  }
+    assert.ok(m.box.left >= 0 && m.box.right <= m.vw, `the toast runs off the screen (${m.box.left}..${m.box.right} of ${m.vw})`);
+    assert.ok(m.text.right <= m.box.right - m.padRight + 1, `the words run out of the toast (they end at ${m.text.right}, its inside ends at ${m.box.right - m.padRight})`);
+    assert.ok(!m.overflow, "the words overflow their line");
+    const ground = groundOf(await shot(page), m.box, m.text);
+    const c = ratio(over(parseColor(m.color), ground), ground);
+    if (REPORT) console.log(`  toast ${width}px: ${m.lineTops} line(s), ground rgb(${ground.join(",")}), contrast ${c.toFixed(2)}`);
+    if (SHOTS && (width === 393 || width === 1280)) await page.screenshot({ path: path.join(SHOTS, `toast-${width}.png`) }).catch(() => {});
+    assert.ok(c >= 4.5, `the toast's words: contrast ${c.toFixed(2)} over rgb(${ground.join(",")}) (AA wants 4.5)`);
+  });
 }
 
 // The brightest grounds a tab's word can land on: the striped poster above,
@@ -381,63 +371,61 @@ for (const look of ["glass", "legacy"]) {
 // that happens to lie under it. (2026-11-12: "More" read 4.65-4.85 over the
 // stripes — barely over AA; the glass look keeps every word at 5 or more.)
 const FILLS = ["#ffffff", "#fff36b", "#7af7ff", "#ff9cf4", "#b8ff9a"];
-const BAR_MIN = { glass: 5, legacy: 4.5 };
-for (const look of ["glass", "legacy"]) {
-  ui.test(`${look}: the tab bar's words read over a bright poster`, { viewport: { width: 393, height: 852 }, device: { screen: { width: 393, height: 852 }, deviceScaleFactor: 3, userAgent: IPHONE } }, async (h) => {
-    const { page, signIn, goto } = h;
-    const me = await setupProfile(h, look);
-    await signIn(me);
-    await goto("#/list");
-    await addPoster(page);
-    const low = [];
-    let worst = Infinity;
-    for (const fill of [null, ...FILLS]) {
-      if (fill) {
-        await page.evaluate((bg) => {
-          document.getElementById("bright-poster").style.background = bg;
-          document.dispatchEvent(new Event("scroll"));
-        }, fill);
-        await page.waitForTimeout(900);
-      }
-      const bar = await page.evaluate(() => {
-        const b = document.querySelector(".nav-items").getBoundingClientRect();
-        const items = [...document.querySelectorAll(".nav-items > .nav-item")].filter((a) => a.getBoundingClientRect().width > 0 && a.textContent.trim());
-        return {
-          bottom: b.bottom,
-          items: items.map((a) => {
-            const ib = a.getBoundingClientRect();
-            const r = document.createRange(); r.selectNodeContents(a);
-            const tb = r.getBoundingClientRect();
-            return {
-              label: a.textContent.trim(), active: a.classList.contains("active"), tone: a.dataset.tone || "",
-              box: { top: ib.top, bottom: ib.bottom, left: ib.left, right: ib.right },
-              text: { top: tb.top, bottom: tb.bottom, left: tb.left, right: tb.right },
-              color: getComputedStyle(a).color,
-            };
-          }),
-        };
-      });
-      assert.ok(bar.bottom > 600, "the tab bar is not at the bottom");
-      assert.ok(bar.items.length >= 4, "the tab bar's words are not on screen");
-      const png = await shot(page);
-      for (const it of bar.items) {
-        // the ground right above and below each label, inside its own pill (as
-        // wide as the word: the lit pill's rim light curves down at its ends)
-        // (2026-12-11: the lit tab is a word with a small lit mark under it,
-        // no capsule of its own — its ground is the bar's, like the others';
-        // the mark's own band at the foot of the item is not ground)
-        const ground = it.active
-          ? groundOf(png, { ...it.box, left: it.text.left, right: it.text.right, bottom: it.box.bottom - 6 }, it.text, 0)
-          : groundOf(png, { ...it.box, left: it.text.left, right: it.text.right }, it.text, 0);
-        const c = ratio(over(parseColor(it.color), ground), ground);
-        worst = Math.min(worst, c);
-        if (REPORT) console.log(`  tab bar ${look} ${fill || "stripes"} ${it.label}${it.active ? " (lit)" : ""}${it.tone ? ` tone=${it.tone}` : ""}: ground rgb(${ground.join(",")}), words ${it.color}, contrast ${c.toFixed(2)}`);
-        if (c < BAR_MIN[look]) low.push(`${it.label} over ${fill || "the stripes"}: ${c.toFixed(2)} over rgb(${ground.join(",")})`);
-      }
-      if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `${look}-tabbar-${(fill || "stripes").replace("#", "")}.png`), clip: { x: 0, y: 852 - 140, width: 393, height: 140 } }).catch(() => {});
+const BAR_MIN = 5;
+ui.test(`the tab bar's words read over a bright poster`, { viewport: { width: 393, height: 852 }, device: { screen: { width: 393, height: 852 }, deviceScaleFactor: 3, userAgent: IPHONE } }, async (h) => {
+  const { page, signIn, goto } = h;
+  const me = await setupProfile(h);
+  await signIn(me);
+  await goto("#/list");
+  await addPoster(page);
+  const low = [];
+  let worst = Infinity;
+  for (const fill of [null, ...FILLS]) {
+    if (fill) {
+      await page.evaluate((bg) => {
+        document.getElementById("bright-poster").style.background = bg;
+        document.dispatchEvent(new Event("scroll"));
+      }, fill);
+      await page.waitForTimeout(900);
     }
-    assert.deepEqual(low, [], `the tab bar's words under ${BAR_MIN[look]}; the worst is ${worst.toFixed(2)}`);
-  });
-}
+    const bar = await page.evaluate(() => {
+      const b = document.querySelector(".nav-items").getBoundingClientRect();
+      const items = [...document.querySelectorAll(".nav-items > .nav-item")].filter((a) => a.getBoundingClientRect().width > 0 && a.textContent.trim());
+      return {
+        bottom: b.bottom,
+        items: items.map((a) => {
+          const ib = a.getBoundingClientRect();
+          const r = document.createRange(); r.selectNodeContents(a);
+          const tb = r.getBoundingClientRect();
+          return {
+            label: a.textContent.trim(), active: a.classList.contains("active"), tone: a.dataset.tone || "",
+            box: { top: ib.top, bottom: ib.bottom, left: ib.left, right: ib.right },
+            text: { top: tb.top, bottom: tb.bottom, left: tb.left, right: tb.right },
+            color: getComputedStyle(a).color,
+          };
+        }),
+      };
+    });
+    assert.ok(bar.bottom > 600, "the tab bar is not at the bottom");
+    assert.ok(bar.items.length >= 4, "the tab bar's words are not on screen");
+    const png = await shot(page);
+    for (const it of bar.items) {
+      // the ground right above and below each label, inside its own pill (as
+      // wide as the word: the lit pill's rim light curves down at its ends)
+      // (2026-12-11: the lit tab is a word with a small lit mark under it,
+      // no capsule of its own — its ground is the bar's, like the others';
+      // the mark's own band at the foot of the item is not ground)
+      const ground = it.active
+        ? groundOf(png, { ...it.box, left: it.text.left, right: it.text.right, bottom: it.box.bottom - 6 }, it.text, 0)
+        : groundOf(png, { ...it.box, left: it.text.left, right: it.text.right }, it.text, 0);
+      const c = ratio(over(parseColor(it.color), ground), ground);
+      worst = Math.min(worst, c);
+      if (REPORT) console.log(`  tab bar ${fill || "stripes"} ${it.label}${it.active ? " (lit)" : ""}${it.tone ? ` tone=${it.tone}` : ""}: ground rgb(${ground.join(",")}), words ${it.color}, contrast ${c.toFixed(2)}`);
+      if (c < BAR_MIN) low.push(`${it.label} over ${fill || "the stripes"}: ${c.toFixed(2)} over rgb(${ground.join(",")})`);
+    }
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `tabbar-${(fill || "stripes").replace("#", "")}.png`), clip: { x: 0, y: 852 - 140, width: 393, height: 140 } }).catch(() => {});
+  }
+  assert.deepEqual(low, [], `the tab bar's words under ${BAR_MIN}; the worst is ${worst.toFixed(2)}`);
+});
 
 ui.run({ concurrency: 1 });

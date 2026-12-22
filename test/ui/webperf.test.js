@@ -12,52 +12,48 @@ const ui = suite();
 // never ends. ui.js holdWhileOffscreen holds it while the greeting is a
 // screen away and gives it back its own start time when it comes near again.
 for (const [name, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) {
-  for (const look of ["glass", "legacy"]) {
-    ui.test(`${name}, ${look} look: the greeting's shine rests while scrolled a screen away and is back at its own phase before it comes into view`, { viewport }, async ({ page, goto, signIn, freshProfile, api }) => {
-      const me = await freshProfile();
-      if (look === "legacy") await api.ok("PUT", `/api/profiles/${me.id}`, { look: "legacy" }, await api.as(me));
-      await signIn(me);
-      await goto("#/");
-      await page.locator(".greet-name").waitFor();
-      assert.equal(await page.evaluate(() => document.documentElement.dataset.look || "legacy"), look);
-      const shine = () => page.evaluate(() => {
-        const a = document.querySelector(".greet-name").getAnimations().find((x) => x.animationName === "greet-shine");
-        return a ? { state: a.playState, start: a.startTime, current: a.currentTime, now: document.timeline.currentTime } : null;
-      });
-      await page.waitForFunction(() => {
-        const a = document.querySelector(".greet-name").getAnimations()[0];
-        return a && a.playState === "running" && a.startTime != null;
-      });
-      const before = await shine();
-      assert.equal(before.state, "running");
-      // the test library's Home is short: room to scroll the greeting far away
-      await page.evaluate(() => {
-        const pad = document.createElement("div");
-        pad.id = "ui-pad";
-        pad.style.height = `${innerHeight * 4}px`;
-        document.querySelector("#app .screen").append(pad);
-        window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" });
-      });
-      await page.waitForFunction(() => document.querySelector(".greet-name").getAnimations()[0].playState === "paused");
-      await page.waitForTimeout(700);
-      // back up to half a screen below it: inside the margin, so it is
-      // running again already, while still out of view above the screen
-      await page.evaluate(() => {
-        const g = document.querySelector(".greet-name");
-        window.scrollTo({ top: window.scrollY + g.getBoundingClientRect().bottom + innerHeight * 0.5, behavior: "instant" });
-      });
-      await page.waitForFunction(() => document.querySelector(".greet-name").getAnimations()[0].playState === "running");
-      const back = await shine();
-      const bottom = await page.evaluate(() => document.querySelector(".greet-name").getBoundingClientRect().bottom / innerHeight);
-      assert.ok(bottom < 0, `the greeting is still out of view when its shine runs again (its bottom at ${bottom.toFixed(2)} screens)`);
-      assert.equal(back.start, before.start, "the same start time: the shine is where it would have been had it never stopped");
-      assert.ok(Math.abs(back.current - (back.now - back.start)) < 1, `phase ${back.current} = time since its start ${back.now - back.start}`);
-      // leaving Home lets the watcher go (nothing left behind to throw)
-      await goto("#/movies");
-      await goto("#/");
-      await page.locator(".greet-name").waitFor();
+  ui.test(`${name}: the greeting's shine rests while scrolled a screen away and is back at its own phase before it comes into view`, { viewport }, async ({ page, goto, signIn, freshProfile, api }) => {
+    const me = await freshProfile();
+    await signIn(me);
+    await goto("#/");
+    await page.locator(".greet-name").waitFor();
+    const shine = () => page.evaluate(() => {
+      const a = document.querySelector(".greet-name").getAnimations().find((x) => x.animationName === "greet-shine");
+      return a ? { state: a.playState, start: a.startTime, current: a.currentTime, now: document.timeline.currentTime } : null;
     });
-  }
+    await page.waitForFunction(() => {
+      const a = document.querySelector(".greet-name").getAnimations()[0];
+      return a && a.playState === "running" && a.startTime != null;
+    });
+    const before = await shine();
+    assert.equal(before.state, "running");
+    // the test library's Home is short: room to scroll the greeting far away
+    await page.evaluate(() => {
+      const pad = document.createElement("div");
+      pad.id = "ui-pad";
+      pad.style.height = `${innerHeight * 4}px`;
+      document.querySelector("#app .screen").append(pad);
+      window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" });
+    });
+    await page.waitForFunction(() => document.querySelector(".greet-name").getAnimations()[0].playState === "paused");
+    await page.waitForTimeout(700);
+    // back up to half a screen below it: inside the margin, so it is
+    // running again already, while still out of view above the screen
+    await page.evaluate(() => {
+      const g = document.querySelector(".greet-name");
+      window.scrollTo({ top: window.scrollY + g.getBoundingClientRect().bottom + innerHeight * 0.5, behavior: "instant" });
+    });
+    await page.waitForFunction(() => document.querySelector(".greet-name").getAnimations()[0].playState === "running");
+    const back = await shine();
+    const bottom = await page.evaluate(() => document.querySelector(".greet-name").getBoundingClientRect().bottom / innerHeight);
+    assert.ok(bottom < 0, `the greeting is still out of view when its shine runs again (its bottom at ${bottom.toFixed(2)} screens)`);
+    assert.equal(back.start, before.start, "the same start time: the shine is where it would have been had it never stopped");
+    assert.ok(Math.abs(back.current - (back.now - back.start)) < 1, `phase ${back.current} = time since its start ${back.now - back.start}`);
+    // leaving Home lets the watcher go (nothing left behind to throw)
+    await goto("#/movies");
+    await goto("#/");
+    await page.locator(".greet-name").waitFor();
+  });
 }
 
 // The glass sky paints every 33–83 ms (aurora-sky-core.js, by what a paint
@@ -140,28 +136,6 @@ ui.test("glass look: a sky worker that fails to start leaves the sky painting on
   const { t } = await paints(page, 2000);
   assert.equal(await inWorker(page), false);
   assert.ok(t.length >= 10, `${t.length} paints in 2 s`);
-});
-
-// A canvas goes to a worker once and for good: leaving the glass look puts
-// that worker to sleep, coming back wakes the same one.
-ui.test("glass look: the sky's worker rests in the classic look and paints again when glass is back", async ({ page, goto, signIn, freshProfile }) => {
-  await watchSky(page);
-  await signIn(await freshProfile());
-  await goto("#/");
-  await paints(page, 300);
-  const look = (name) => page.evaluate((name) => {
-    document.documentElement.dataset.look = name;
-    window.dispatchEvent(new Event("aurora-look"));
-  }, name);
-  await look("legacy");
-  await page.waitForTimeout(400); // (a paint already under way lands)
-  await page.evaluate(() => { window.__skyPaints.length = 0; });
-  await page.waitForTimeout(1500);
-  assert.equal(await page.evaluate(() => window.__skyPaints.length), 0, "no paint while the sky is not shown");
-  await look("glass");
-  const { t } = await paints(page, 2000);
-  assert.equal(await inWorker(page), true);
-  assert.ok(t.length >= 10, `${t.length} paints in 2 s after coming back`);
 });
 
 // A playing story (Wrapped: .play-story) covers the whole window with a night

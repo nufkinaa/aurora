@@ -56,8 +56,7 @@
 //   "Why" is counted, never named: "3 of 3 said yes", "2 of 3 said yes · 1
 //   maybe". Who said no is nobody's business at a sofa.
 "use strict";
-
-const tax = require("./recs/taxonomy");
+const { plural, rand01 } = require("../lib/util");
 
 const DECK_SIZE = 20;
 const LIB_SHARE = 0.5;
@@ -141,15 +140,6 @@ const percentiles = (values) => {
     r = e + 1;
   }
   return out;
-};
-const rand01 = (seed, id) => {
-  let h = 2166136261;
-  const str = `${seed}|${id}`;
-  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
-  let t = (h + 0x6d2b79f5) | 0;
-  t = Math.imul(t ^ (t >>> 15), 1 | t);
-  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 };
 const keyOf = (c) => c.key || (c.id ? `lib:${c.id}` : c.imdbId);
 
@@ -289,7 +279,6 @@ const groupScore = (verdicts, fit = 0) => {
   return { score: Math.round(score * 10000) / 10000, yes, maybe, no, missing, of: n, everyone: yes === n };
 };
 
-const plural = (k, one, many) => `${k} ${k === 1 ? one : many}`;
 // The short "why" under the pick. Counted, never named.
 const whyOf = (t) => {
   if (t.of === 1) return t.yes ? "You said yes" : t.maybe ? "You said maybe" : "Nobody said no";
@@ -329,6 +318,6 @@ const results = ({ deck = [], voters = [], ballots = new Map() } = {}) => {
 
 module.exports = {
   buildDeck, groupScore, results, whyOf, cleanSettings, moodMatch, lengthOk,
-  MOODS, LENGTHS, KINDS, VERDICTS, DECK_SIZE, VOTE_VALUE, MISSING, NEW_SHARE, FAMOUS_POP,
+  MOODS, LENGTHS, KINDS, VERDICTS, NEW_SHARE,
   _internals: { percentiles, rand01, keyOf },
 };

@@ -137,17 +137,13 @@ for (const btn of $$("[data-copy]")) {
 }
 
 // ---------- the sky ----------
-// The app's own painter, as the glass look runs it (main.js): only once the
-// page is idle — never in the way of the first paint — and not in the
-// classic look. It stops by itself when the tab hides; reduced motion and
-// weak devices get one still frame (aurora-sky.js).
-if (document.documentElement.dataset.look !== "legacy") {
-  (window.requestIdleCallback || ((fn) => setTimeout(fn, 900)))(() => {
-    import("./aurora-sky.js").then((m) => {
-      const canvas = $("#sky");
-      if (!canvas) return;
-      m.initAuroraSky(canvas, { pace: 0.8 });
-      canvas.classList.add("on");
-    }).catch(() => {});
-  }, { timeout: 2500 });
-}
+// The app's own painter, once the page is idle: never in the way of the first
+// paint. It stops by itself when the tab hides (aurora-sky.js).
+(window.requestIdleCallback || ((fn) => setTimeout(fn, 900)))(() => {
+  import("./aurora-sky.js").then((m) => {
+    const canvas = $("#sky");
+    if (!canvas) return;
+    m.initAuroraSky(canvas, { pace: 0.8 });
+    canvas.classList.add("on");
+  }).catch(() => {});
+}, { timeout: 2500 });

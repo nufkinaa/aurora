@@ -1,22 +1,11 @@
-// Aurora Wrapped — your viewing, told as a story in the night sky, and lovingly
-// roasted. Year-round (elia's spec: "playful and insulting"), and honest about
-// its window: it says "since <date>" because the session store is a ring
-// buffer.
-//
-// The page at #/wrapped is "All the numbers" — every stat, plainly, as text.
-// On arrival the STORY plays over it (js/play/story.js): chapters with the
-// segments of progress on top, each one skipped when its data is missing
-// (wrappedrules.js chaptersFor). Closing the story (X, Esc, the summary's
-// "All the numbers") shows the page underneath; Back leaves.
-// Reduced motion: the page first, with "Play the story" — which then plays
-// still (final states, no auto-advance, moved by hand).
-// Nothing watched yet: a teaser of the story instead (the face-down card).
-// Kids profiles: the same story, kinder words, no roasts.
-//
-// The words and rules are pure, in ../wrappedrules.js. The share card is
-// painted here on a canvas (paintShareCard): the profile's own name and
-// stats, nothing else.
-import { el as uiEl, artUrl, haptic, toast } from "../ui.js";
+// Aurora Wrapped: your viewing as a story in the night sky, with a roast
+// (docs/play/wrapped.md). It says "since <date>" because the session store is a ring buffer.
+// 
+// #/wrapped is "All the numbers", every stat as text. On arrival the STORY plays over it
+// (js/play/story.js); a chapter without data is skipped (wrappedrules.js chaptersFor). Reduced
+// motion: the page first, with "Play the story". Nothing watched yet: a teaser. The share card
+// is painted here on a canvas and carries this profile's own name and stats only.
+import { el as uiEl, artUrl, haptic, toast, reducedMotion } from "../ui.js";
 import { api } from "../api.js";
 import { state, isKids } from "../state.js";
 import { navigate } from "../router.js";
@@ -27,7 +16,7 @@ import { createStory } from "../play/story.js";
 import { odometer } from "../play/count.js";
 import { tilt } from "../play/tilt.js";
 import { pressAll } from "../play/press.js";
-import { reduced, cssVars } from "../play/motion.js";
+import { cssVars } from "../play/motion.js";
 import { wrapLines, fitSize, roundRect, loadImage, drawCover, paintStars, shareOrSave } from "../play/sharecard.js";
 import * as R from "../wrappedrules.js";
 
@@ -224,11 +213,9 @@ const genreBars = (w) => {
     }));
 };
 
-// The sky of nights: every night a star on a calendar (a canvas, painted
-// once), and the best streak's nights rising out of it into a constellation
-// (elements, so they move by transform: each star starts where its night
-// sits on the calendar — --fx/--fy — and flies to its place; then the lines
-// are drawn between them, one by one).
+// The sky of nights: a canvas painted once, and the best streak's stars as elements, each
+// flying from its night on the calendar (--fx/--fy) to its place in the constellation; then the
+// lines.
 const skyChart = (w, { still = false, wide = true } = {}) => {
   const lay = R.skyLayout(w, wide);
   const box = el("div", { class: `wr-sky${wide ? " is-wide" : " is-tall"}`, style: { "--weeks": String(Math.max(1, lay.weeks)) } });
@@ -1118,7 +1105,7 @@ export const renderWrapped = async (root) => {
       label: "Aurora Wrapped",
       chapters,
       start,
-      still: reduced(),
+      still: reducedMotion(),
       top: el("span", { class: "play-chip wr-story-chip" }, el("span", { class: "wr-story-dot", html: STAR }), el("span", { dir: "auto" }, name)),
       onChapter: (i, c) => { sky.setMood(R.MOOD[c.id]); sky.pan(chapters.length > 1 ? i / (chapters.length - 1) : 0); },
       onExit: () => ctx.closeStory(),
@@ -1127,21 +1114,18 @@ export const renderWrapped = async (root) => {
     });
     story.el.classList.add("wr-story");
     story.el.prepend(storyRoom.el);
-    // (the share card is painted at the intervention — a calm chapter whose
-    // motion is all on the compositor — so it is ready by the finale without
-    // a long task landing in the middle of the deal or the reveal)
-    // the top five's pictures, fetched now: they are dealt in the third chapter
+    // (the share card is painted at the intervention, a calm chapter, so no long task lands in
+    // the deal or the reveal) the top five's pictures, fetched now: they are dealt in the third
+    // chapter
     for (const t of (w.topTitles || []).slice(0, 5)) if (t.poster) { const i = new Image(); i.decoding = "async"; i.src = artUrl(t.poster, 260); }
   };
   ctx.openStory = () => openStory(0);
   ctx.closeStory = closeStory;
   cleanups.push(() => closeStory());
 
-  // The page is drawn when it is to be seen: under a playing story it would
-  // be a full first layout (posters, the sky, the card — measured at ~0.5 s
-  // on a throttled phone) in the middle of the opening, for a page nobody can
-  // see yet. Until then the screen holds its name, for screen readers and
-  // the route's own check. Reduced motion: the page at once.
+  // The page is drawn when it is to be seen: under a playing story its first layout would land
+  // in the middle of the opening. Until then the screen holds its name, for screen readers and
+  // the route's check.
   let undoPage = null;
   const holder = el("div", { class: "wr-holder" }, el("h1", { class: "play-eyebrow play-sr" }, "Aurora Wrapped"));
   screen.append(holder);
@@ -1153,7 +1137,7 @@ export const renderWrapped = async (root) => {
   cleanups.push(() => { if (undoPage) undoPage(); });
   const close = ctx.closeStory;
   ctx.closeStory = () => { drawPage(); close(); };
-  if (!reduced()) openStory(0);
+  if (!reducedMotion()) openStory(0);
   else drawPage();
   return cleanup;
 };

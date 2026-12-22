@@ -19,7 +19,7 @@
 //   frame    the first frame of the film is on the screen
 // A step's own time is the gap since the step before it; the SLOW step is the
 // longest of those gaps.
-export const STEPS = ["open", "item", "history", "probe", "mount", "decide", "ask", "byte", "frame"];
+const STEPS = ["open", "item", "history", "probe", "mount", "decide", "ask", "byte", "frame"];
 export const SLOW_START_MS = 6000;
 
 const num = (v) => (Number.isFinite(v) ? Math.max(0, Math.round(v)) : null);

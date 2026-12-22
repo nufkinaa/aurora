@@ -115,7 +115,7 @@ const profileAllowed = (req, profileId) => {
 };
 
 module.exports = {
-  appKind, trustedForReset, RECENT_PROOF_MS, TRUSTED_DAYS,
+  appKind, trustedForReset,
   COOKIE,
   isHttps,
   readCookie,

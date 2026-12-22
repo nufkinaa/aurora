@@ -6,23 +6,13 @@ import com.facebook.react.uimanager.SimpleViewManager
 import com.facebook.react.uimanager.ThemedReactContext
 import com.facebook.react.uimanager.annotations.ReactProp
 
-/**
- * The ViewManager of "AuroraCard" (src/specs/AuroraCardNativeComponent.ts). A leaf view, so
- * `SimpleViewManager` + BaseViewManager's setters (style, opacity, nativeID — which is what
- * `layout <nativeId>` reads) — the card props are plain @ReactProp setters like P1's
- * Focusable; the codegen spec still generates the Fabric ComponentDescriptor and the static
- * view config. The focus treatment is not here: the JS wrapper puts this view INSIDE the
- * one `Focusable` component the JS card uses (see AuroraCardView's header).
- */
+/** src/specs/AuroraCardNativeComponent.ts. */
 @ReactModule(name = AuroraCardManager.NAME)
 class AuroraCardManager : SimpleViewManager<AuroraCardView>() {
 
   override fun getName() = NAME
 
-  override fun createViewInstance(context: ThemedReactContext): AuroraCardView {
-    com.auroratv.ui.qa.AuroraQa.viewMade(1)
-    return AuroraCardView(context)
-  }
+  override fun createViewInstance(context: ThemedReactContext): AuroraCardView = AuroraCardView(context)
 
   // ---- props -------------------------------------------------------------------------
 
@@ -55,8 +45,6 @@ class AuroraCardManager : SimpleViewManager<AuroraCardView>() {
 
   @ReactProp(name = "tile")
   fun setTile(view: AuroraCardView, v: Boolean) { view.tile = v }
-
-  // ---- render switch `cardtext` (Card.tsx DeepCard; CardDecor.kt) -----------------------
 
   @ReactProp(name = "decor")
   fun setDecor(view: AuroraCardView, v: String?) { view.decorJson = v ?: "" }
@@ -101,13 +89,10 @@ class AuroraCardManager : SimpleViewManager<AuroraCardView>() {
 
   // ---- events / commands ---------------------------------------------------------------
 
-  override fun getExportedCustomDirectEventTypeConstants(): MutableMap<String, Any> {
-    val m: MutableMap<String, Any> = super.getExportedCustomDirectEventTypeConstants()?.toMutableMap() ?: HashMap()
-    m[CardImageEvent.LOADED] = mapOf("registrationName" to "onImageLoaded")
-    m[CardImageEvent.FAILED] = mapOf("registrationName" to "onImageFailed")
-    m[CardImageEvent.RETRY] = mapOf("registrationName" to "onImageRetry")
-    return m
-  }
+  override fun getExportedCustomDirectEventTypeConstants(): MutableMap<String, Any> =
+    super.getExportedCustomDirectEventTypeConstants().withEvents(
+      "topImageLoaded" to "onImageLoaded", "topImageFailed" to "onImageFailed", "topImageRetry" to "onImageRetry",
+    )
 
   override fun receiveCommand(view: AuroraCardView, commandId: String, args: ReadableArray?) {
     when (commandId) {
@@ -124,7 +109,6 @@ class AuroraCardManager : SimpleViewManager<AuroraCardView>() {
   }
 
   override fun onDropViewInstance(view: AuroraCardView) {
-    com.auroratv.ui.qa.AuroraQa.viewDropped(1)
     view.onDropped()
     super.onDropViewInstance(view)
   }

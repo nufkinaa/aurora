@@ -1,33 +1,12 @@
-// THE RECYCLING SHELF (render switch `pool`).
+// The recycling shelf: which title each mounted card SLOT holds. A slot whose title left the
+// window (rowWindow.ts) is handed the title that came in, so a held key rebinds views instead of
+// deleting and creating ~33 of them a card. The native track (PoolHost.kt) paints the slots in
+// shelf order.
 //
-// A shelf mounts the cards of its window (rowWindow.ts). With the switch off,
-// each card is keyed by its TITLE: a card leaving the window is unmounted (its
-// ~33 views deleted) and one entering is mounted (33 created) — measured in the
-// lab as the long frames of a held key. With the switch on, the cards sit in
-// SLOTS keyed by slot number, and a slot whose title left is handed the title
-// that came in: new props on views that already exist, no Fabric mount at all.
-// The native track (AuroraRowView + PoolHost.kt) paints the slots in shelf order,
-// so the picture is the keyed shelf's.
-//
-// What this keeps of the keyed shelf, exactly:
-//   - WHICH cards are mounted where: the window is rowWindow.ts's, unchanged;
-//     a title stays in its slot for as long as it is in the window — also when
-//     the shelf is re-read and reordered (Continue Watching: the slot's `left`
-//     moves, the views stay, focus stays on the title);
-//   - the focused title (the newest focus the shelf heard of) never loses its
-//     slot, even if a late commit's window left it out.
-// What it adds: up to SPARES cards that LEFT the window stay mounted where they
-// were (off screen, beyond the window's margins — a card there is exactly what
-// a wider window would show), so the next window move hands them on instead of
-// mounting. The lab's pool held the same three (9 slots for a window of 6–9).
-// The production window grows while a key is held and is cut back when the
-// remote rests (rowWindow.ts heldWindow), so the spares are what the NEXT hold
-// starts from; a move that drops and adds cards in one commit (a held window
-// past HELD_MAX, a re-read) rebinds directly.
-//
-// Pure, no React: __tests__/logic/shelf-pool.test.ts.
+// Must hold: a title keeps its slot while it is in the window, also when the shelf is reordered
+// (or focus jumps to another title), and the focused title never loses its slot.
 
-/** Cards that left the window kept mounted as spares (each holds its decoded picture). */
+/** Cards that left the window kept mounted, to be handed on next (each holds its decoded picture). */
 export const SPARES = 3;
 
 /** slot → the title key it holds, or null for an empty slot (nothing mounted there). */

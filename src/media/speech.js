@@ -506,4 +506,4 @@ const alignInWorker = async (speech, cues, opts = {}) => {
   }
 };
 
-module.exports = { timeline, cached, alignInWorker, filterFor, V, URGENT_PARTS, _internals: { deps, keyOf, memo, jobs, DIR, decodePart, decodeStaged, SEGMENT_S } };
+module.exports = { timeline, cached, alignInWorker, filterFor, V, _internals: { deps, keyOf, memo, jobs, DIR, decodePart, decodeStaged, SEGMENT_S } };

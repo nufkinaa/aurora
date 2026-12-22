@@ -75,4 +75,4 @@ const forItem = async (id, resolve = (x) => require("../media/scanner").resolve(
   return { v: 1, keys: await keyframesOf(entry.path) };
 };
 
-module.exports = { keyframesOf, forItem, _cache: cache };
+module.exports = { keyframesOf, forItem };

@@ -1,86 +1,41 @@
 // A titled horizontal shelf of poster cards.
 //
-// THE ROW SLIDES; THE HIGHLIGHT DOES NOT WANDER; AND IT CATCHES UP RATHER THAN
-// TELEPORTING.
+// The focused card holds a fixed slot and the shelf slides under it (Apple TV's
+// way), so the eye never moves. The track is a native view (AuroraRowView.kt)
+// that starts the slide itself, on the UI thread, in the call that moved focus:
+// one retargetable spring, so a held key bends a single journey instead of
+// restarting it. Nothing on that path waits for JS.
 //
-// Three separate problems, solved in that order over three rounds:
-//
-// 1. Left to itself the platform scrolls a focused child into view by the
-//    MINIMUM amount needed, so the highlight walks to the right edge of the
-//    screen before the row moves at all. Apple TV instead holds the focused card
-//    at a fixed slot and slides the shelf underneath it, so the eye never moves
-//    and a forty-item row feels like a four-item one.
-//
-// 2. Doing that with FlatList.scrollToOffset({animated:true}) fixed the resting
-//    positions but broke the movement, and this is the interesting one. RN
-//    Android implements animated scroll with a REUSED ValueAnimator
-//    (ReactScrollViewHelper.smoothScrollTo, 250ms). Calling start() on a running
-//    ValueAnimator restarts it from t=0 with the new endpoints and DISCARDS
-//    velocity — and its start value comes from the previous animation's TARGET,
-//    not from where the content actually is. Android TV repeats a held key ~20x
-//    a second, i.e. every 50ms against a 250ms curve, so each animation was
-//    killed at a fifth of its travel and relaunched from a position that had
-//    never been drawn. The result is the "jump straight to where the focus
-//    ended up" that this row used to do: the intermediate motion was computed
-//    and thrown away.
-//
-//    There is no way to retarget that animator, so the scroll view is gone. The
-//    shelf is a translated Animated.View on a retargetable spring — motion.ts
-//    owns that now, and its header is where the reasoning lives.
-//
-// 3. Losing FlatList means losing virtualization, so the windowing is done here
-//    — rowWindow.ts: the cards that can be on screen for this focus, plus a
-//    margin, following focus ONE card per press. (It used to move in blocks of
-//    three so that two presses in three rendered nothing; the price was that
-//    the right-most cards on screen did not exist until the block moved, and
-//    then three mounted at once in view.) A press now re-renders this Row —
-//    eleven memoised cards that bail out — and mounts one card, off screen.
-//
-// THE RENDER SWITCHES (render.ts), all off by default:
-//   `row`   the track is the Fabric view AuroraRow (AuroraRowView.kt) instead of
-//           the Animated.View: it starts the slide itself, on the UI thread, in
-//           the call that moved focus (the same spring, the same target), so
-//           focusCard below does everything but `tx.to`. Same tree otherwise.
-//   `pool`  (with `row` and `card`) the cards sit in recycled SLOTS
-//           (shelfPool.ts) instead of being keyed by title.
-import React, {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
-import {View, Text, Image, StyleSheet, Animated, TVFocusGuideView, useWindowDimensions} from 'react-native';
+// Without a FlatList the windowing is done here (rowWindow.ts): the cards that
+// can be on screen for this focus plus a margin, following focus one card per
+// press. The cards sit in recycled SLOTS (shelfPool.ts), so a step hands a
+// mounted card a new title instead of building one.
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {View, Text, Image, StyleSheet, TVFocusGuideView, useWindowDimensions} from 'react-native';
 import Card, {CARD_W, CARD_H, FRAME_W, FRAME_H} from './Card';
 import {HeroItem} from '../api';
-import {defer, useSlide} from '../motion';
-import {aheadOf, heldWindow, nextRun, restWindow, rowWindow, runMargins, slideFor, visibleRange, Dir, Margins, MARGINS, MARGINS_LOW, Run, RowGeom, SETTLE_MS} from '../rowWindow';
+import {defer} from '../motion';
+import {aheadOf, heldWindow, nextRun, restWindow, rowWindow, runMargins, visibleRange, Dir, Margins, MARGINS, MARGINS_LOW, Run, RowGeom, SETTLE_MS} from '../rowWindow';
 import {prefetchable} from '../cardArt';
 import {artIdle, limits} from '../artPrefetch';
 import {isLowRam} from '../perfTier';
-import {fixOn, nativeOn} from '../render';
 import {assignSlots, outside} from '../shelfPool';
 import {pinFocused, Pin} from '../shelfPin';
-import {isFocusLogging} from '../qa';
 import AuroraRow from '../specs/AuroraRowNativeComponent';
 import theme from '../theme';
 
 // The page colour melting to clear over the row's left margin, so a card that
-// has slid past the edge fades out instead of ending in a cut (elia,
-// 2026-10-07). Baked by tools/gen_ambient.py; a stretched PNG always draws on
-// the Mi TV where a gradient style did not.
+// has slid past the edge fades out instead of ending in a cut. A baked PNG: a
+// gradient style did not draw on the Mi TV.
 const ROW_FADE = require('../assets/row-fade.png');
 
 const {colors, fontSize, spacing, CLEARANCE, CANCEL} = theme;
 
-// How many cards sit to the LEFT of the focused one once the row is sliding.
-// Zero pins focus hard against the page margin, which looks mechanical and hides
-// the fact that there is anything behind you; one leaves a card visible on the
-// left so the row reads as a strip you are moving along. Apple TV sits at about
-// the same place.
+// Cards to the LEFT of the focused one once the row slides: one, so the row
+// reads as a strip with something behind you.
 const LEAD = 1;
 
-// The render switches (read once at startup, never flip while mounted).
-const NATIVE_ROW = nativeOn.row;
-const POOL = NATIVE_ROW && nativeOn.card && fixOn.pool;
-// The track: AuroraRow takes the geometry as props and slides itself; the
-// Animated.View is moved by `tx`.
-const Track = (NATIVE_ROW ? AuroraRow : Animated.View) as React.ComponentType<Record<string, unknown>>;
-// What identifies a card on the shelf (the keyed shelf's React key).
+// What identifies a card on the shelf (shelfPool.ts).
 const keyOf = (item: HeroItem, index: number) => item.id || item.imdbId || `${item.title}-${index}`;
 // The same identity without the index, for shelfPin.ts (a title that moved
 // must still be found).
@@ -103,23 +58,9 @@ export const shelfGeom = (wide: boolean, viewportW: number): RowGeom => ({
   lead: LEAD,
 });
 
-// What a shelf remembers while it is not mounted (Home's vertical window,
-// homeWindow.ts): the card focus was on, and which way it was travelling.
-// From those two the shelf comes back exactly as it was left — the same slide
-// offset, the same cards mounted, and focus returning to that card.
-export type ShelfMemory = {f: number; dir: Dir};
-
-// THE MOUNTED WINDOW, IN NUMBERS (960dp canvas; rowWindow.ts has the rule).
-// Posters (step 138): cards f-2 … f+5 intersect the viewport around focus f;
-// with two ahead and one behind that is f-3 … f+7 — 11 cards (it was 9, at
-// [anchor-3, anchor+5] with the anchor up to 2 behind focus). Continue
-// Watching (step 238): f-2 … f+2 visible, 8 mounted (was 9). A shelf nobody
-// has focused holds only what shows: 7 posters / 4 frames (was 6 / 6 — the
-// seventh poster's 48dp at the right edge did not exist).
-// Every mounted card holds a decoded picture and 11–14 views, and Home keeps
-// every shelf you have passed, so this stays a margin, not a second screen:
-// v46 measured 9/5 (15 cards) against 5/3 and Home's frames went 53 → 650 ms
-// over four bursts. A low-memory box keeps one ahead and none behind (9).
+// A shelf nobody has focused holds only what shows: 7 posters or 4 frames. The
+// focused one adds a margin (rowWindow.ts) that stays small on purpose: every
+// mounted card holds a decoded picture, and Home keeps every shelf you passed.
 function Row({
   title,
   items,
@@ -129,8 +70,6 @@ function Row({
   showKind,
   wide,
   onRemove,
-  store,
-  storeKey,
   caption,
   holdsFocus,
 }: {
@@ -153,12 +92,6 @@ function Row({
   wide?: boolean;
   // Continue Watching only — draws the ✕ and binds long-press OK to removal.
   onRemove?: (item: HeroItem) => void;
-  // Given by a caller that may unmount this shelf and mount it again (Home's
-  // vertical window): where this shelf's ShelfMemory is kept, and under which
-  // key. Written on every card focus (no render); read ONCE, at mount. Without
-  // it the shelf is what it always was.
-  store?: Map<string, ShelfMemory>;
-  storeKey?: string;
   // Whether focus is on this shelf now (Home's own record, one function for
   // every row): a Continue Watching title that left the row under the focus
   // hands it to the card now at its index only then — never pulling focus
@@ -172,24 +105,11 @@ function Row({
   // known size (Card.tsx owns the geometry), so the row states it outright.
   const cardH = wide ? FRAME_H : CARD_H;
   const n = items ? items.length : 0;
-  // MOUNTED AGAIN (a shelf Home had replaced with a spacer): it starts where
-  // it was left, in its first commit —
-  //   • the slide already at that card's offset (no travel to see),
-  //   • the same cards mounted as when focus was last here,
-  //   • and the focus guide pointed at that card (below): a new guide has no
-  //     "last focused child", and would hand focus to its first card.
-  const kept = store && storeKey != null && n > 0 ? store.get(storeKey) : undefined;
-  // (a copy: the kept one is written on every focus)
-  const back = useRef(kept ? {f: kept.f, dir: kept.dir} : undefined).current;
-  const backF = back ? Math.max(0, Math.min(back.f, n - 1)) : -1;
-  const tx = useSlide(back ? -slideFor(backF, geom) : 0);
   // Where focus is and which way it is travelling: what the window is derived
   // from. `m` null = nobody has focused this shelf yet (it holds what shows).
   // `keep`: what stays mounted while the slide is still travelling (rowWindow.ts
   // heldWindow) — null once the remote has rested.
-  const [at, setAt] = useState<{f: number; dir: Dir; m: Margins | null; keep: {from: number; to: number} | null}>(() =>
-    back ? {f: backF, dir: back.dir, m: isLowRam() ? MARGINS_LOW : MARGINS, keep: null} : {f: 0, dir: 1, m: null, keep: null},
-  );
+  const [at, setAt] = useState<{f: number; dir: Dir; m: Margins | null; keep: {from: number; to: number} | null}>({f: 0, dir: 1, m: null, keep: null});
   const resting = at.m ? rowWindow(Math.max(0, Math.min(at.f, n - 1)), at.dir, n, geom, at.m) : restWindow(n, geom);
   const win = at.keep ? {from: Math.max(0, Math.min(at.keep.from, resting.from)), to: Math.min(n, Math.max(at.keep.to, resting.to))} : resting;
   const settle = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -206,7 +126,7 @@ function Row({
   useEffect(() => {
     shown.current = {from, to};
   }, [from, to]);
-  const lastIdx = useRef(back ? backF : 0);
+  const lastIdx = useRef(0);
   // RE-READ UNDER FOCUS (shelfPin.ts): the title focus was on stays at the
   // index focus was on, so the window, the slide and the pool — all derived
   // from that index — still hold it, and the card is not unmounted under the
@@ -264,7 +184,6 @@ function Row({
     let fn = refFns.get(index);
     if (!fn) {
       fn = (el: View | null) => {
-        if (index === backF) backCard.current = el;
         if (el) cardEls.set(index, el as unknown as {requestTVFocus?: () => void});
         else cardEls.delete(index);
       };
@@ -288,49 +207,19 @@ function Row({
   // new onFocus (and a re-render) each time Home's data is replaced.
   const itemsRef = useRef(list);
   itemsRef.current = list;
-  const dirRef = useRef<Dir>(back ? back.dir : 1);
+  const dirRef = useRef<Dir>(1);
   // the run of presses this one belongs to (rowWindow.ts runMargins)
   const runRef = useRef<Run | null>(null);
-  // The focus guide, and the card it is pointed at until focus has come in
-  // once. `destinations` outranks the guide's own memory (ReactViewGroup
-  // .requestFocus), so it is taken away again on the first focus inside:
-  // from then on the guide remembers by itself, as it does on a shelf that
-  // was never unmounted.
-  const guide = useRef<React.ComponentRef<typeof TVFocusGuideView> | null>(null);
-  const backCard = useRef<View | null>(null);
-  const aimed = useRef(false);
-  useLayoutEffect(() => {
-    if (!back || !backCard.current || !guide.current?.setDestinations) return;
-    guide.current.setDestinations([backCard.current]);
-    aimed.current = true;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
   const focusCard = useCallback(
     (item: HeroItem, index: number) => {
       onItemFocus?.(item, rowIndex ?? 0);
       pinShelf = me;
       focusKey.current = pinKey(item);
       focusItem.current = item;
-      if (isFocusLogging()) console.log(`[row] focus row=${rowIndex ?? 0} idx=${index} card=${pinKey(item)}`);
-      if (aimed.current) {
-        aimed.current = false;
-        guide.current?.setDestinations?.([]);
-      }
-
-      // Moves the TARGET of the spring that is already running (motion.ts).
-      // (The native track has already started it, inside the focus change.)
-      if (!NATIVE_ROW) tx.to(-slideFor(index, geom));
 
       if (index !== lastIdx.current) dirRef.current = index > lastIdx.current ? 1 : -1;
       lastIdx.current = index;
       const dir = dirRef.current;
-      if (store && storeKey != null) {
-        const mem = store.get(storeKey);
-        if (mem) {
-          mem.f = index;
-          mem.dir = dir;
-        } else store.set(storeKey, {f: index, dir});
-      }
       // a held key leads further, either way (rowWindow.ts runMargins)
       runRef.current = nextRun(runRef.current, dir, Date.now());
       const m = runMargins(isLowRam() ? MARGINS_LOW : MARGINS, runRef.current.n);
@@ -378,7 +267,7 @@ function Row({
         return aheadOf(w, dir, count, limits().row).map(i => prefetchable(list[i], {wide, frame: wide}));
       });
     },
-    [onItemFocus, rowIndex, geom, tx, wide, store, storeKey, me],
+    [onItemFocus, rowIndex, geom, wide, me],
   );
 
   const window = useMemo(() => list.slice(from, to), [list, from, to]);
@@ -398,10 +287,9 @@ function Row({
     }, REFOCUS_MS);
     return () => clearTimeout(t);
   }, [list, cardEls, rowIndex]);
-  // (`pool`) the slots: which title each one shows, and where on the shelf.
+  // The slots: which title each one shows, and where on the shelf.
   const slotKeys = useRef<(string | null)[]>([]);
-  const slotted = useMemo(() => {
-    if (!POOL) return null;
+  const slots = useMemo(() => {
     const at = new Map<string, number>();
     list.forEach((it, i) => at.set(keyOf(it, i), i));
     const focusedItem = list[lastIdx.current];
@@ -431,31 +319,19 @@ function Row({
           bypass a focus guide entirely (react-native-tvos#1087), and there is no
           longer a scroller in the way. */}
       <TVFocusGuideView
-        ref={guide}
         autoFocus
         trapFocusLeft
         trapFocusRight
         trapFocusUp={false}
         trapFocusDown={false}
         style={styles.viewport}>
-        <Track
-          style={[styles.track, {height: cardH}, NATIVE_ROW ? null : {transform: [{translateX: tx.value}]}]}
-          {...(NATIVE_ROW
-            ? {step: geom.step, lead: geom.lead, contentLeft: geom.contentLeft, count: n, initialIndex: backF > 0 ? backF : 0}
-            : null)}>
-          {(slotted ? slotted.items : window).map((item, i) => {
+        <AuroraRow style={[styles.track, {height: cardH}]} step={geom.step} lead={geom.lead} contentLeft={geom.contentLeft} count={n}>
+          {slots.items.map((item, i) => {
             if (!item) return null;
-            const index = slotted ? slotted.index[i] : from + i;
+            const index = slots.index[i];
             return (
               <View
-                // Keyed by IDENTITY, not position. Home refetches on focus
-                // regain, and Continue Watching reorders (the just-watched
-                // title moves to the front): with the index in the key, every
-                // key in the window changed and React REMOUNTED every card —
-                // including the focused one, whose loss threw focus to the
-                // hero. With identity keys React moves the mounted subtree;
-                // the slot's `left` updates in place and focus stays put.
-                key={slotted ? `slot-${i}` : keyOf(item, index)}
+                key={`slot-${i}`}
                 // Absolute, so a card entering or leaving the window can never
                 // reflow the ones already on screen — with a flex row, mounting
                 // a card at the front would shove every other card sideways
@@ -480,7 +356,7 @@ function Row({
               </View>
             );
           })}
-        </Track>
+        </AuroraRow>
         <View style={styles.fade} pointerEvents="none">
           <Image source={ROW_FADE} style={styles.fadeImg} resizeMode="stretch" fadeDuration={0} />
         </View>

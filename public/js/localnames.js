@@ -87,7 +87,7 @@ const join = (toks) =>
   undot(toks.join(" ")).replace(/\s+-\s*$|^\s*-\s+/g, "").replace(/\s{2,}/g, " ").replace(/^[\s\-–—,:]+|[\s\-–—,:]+$/g, "").trim();
 
 // A film's name → { title, year }
-export const cleanTitle = (base) => {
+const cleanTitle = (base) => {
   const toks = tokensOf(prep(base));
   if (!toks.length) return { title: String(base || "").trim(), year: null };
   const { cut, year } = cutAt(toks);
@@ -350,5 +350,3 @@ export const matchSubs = (videos, subs) => {
 };
 
 // ---------- the order of a show's episodes ----------
-export const byEpisode = (a, b) =>
-  (a.season ?? 0) - (b.season ?? 0) || (a.episode ?? 0) - (b.episode ?? 0) || String(a.name || "").localeCompare(String(b.name || ""));

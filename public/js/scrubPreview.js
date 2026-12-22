@@ -18,7 +18,7 @@ export const readScrubIndex = (answer) => {
 };
 
 // The picture for second t: { i, sheet, x, y, w, h } (sheet pixels), or null.
-export const tileAt = (index, t) => {
+const tileAt = (index, t) => {
   if (!index || !(index.count > 0) || !(index.interval > 0)) return null;
   const per = index.cols * index.rows;
   const i = Math.max(0, Math.min(index.count - 1, Math.round((Number(t) || 0) / index.interval)));

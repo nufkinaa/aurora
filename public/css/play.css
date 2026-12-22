@@ -52,8 +52,6 @@
   --play-r: 22px;
   --play-r-l: 30px;
   --play-font: ui-rounded, "SF Pro Rounded", "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
-  --play-fs-mega: clamp(5rem, 24vw, 13rem);
-  --play-fs-xxl: clamp(3rem, 12vw, 7.5rem);
   --play-fs-xl: clamp(2.2rem, 7.4vw, 4.6rem);
   --play-fs-l: clamp(1.6rem, 4.6vw, 2.8rem);
   --play-fs-m: clamp(1.08rem, 2.4vw, 1.4rem);
@@ -74,8 +72,6 @@
 @media (min-width: 1800px) and (min-height: 1000px) { .play-story { --play-scale: 1.3; } }
 @media (min-width: 2300px) and (min-height: 1300px) { .play-story { --play-scale: 1.65; } }
 .play-story.play-surface {
-  --play-fs-mega: clamp(5rem, 24vw, calc(13rem * var(--play-scale)));
-  --play-fs-xxl: clamp(3rem, 12vw, calc(7.5rem * var(--play-scale)));
   --play-fs-xl: clamp(2.2rem, 7.4vw, calc(4.6rem * var(--play-scale)));
   --play-fs-l: clamp(1.6rem, 4.6vw, calc(2.8rem * var(--play-scale)));
   --play-fs-m: clamp(1.08rem, 2.4vw, calc(1.4rem * var(--play-scale)));
@@ -651,10 +647,6 @@ html.play-story-open body { overflow: hidden; }
   from { transform: translate3d(-120%, 0, 0) skewX(-18deg); }
   to { transform: translate3d(220%, 0, 0) skewX(-18deg); }
 }
-@keyframes play-float {
-  from { transform: translate3d(0, -6px, 0); }
-  to { transform: translate3d(0, 6px, 0); }
-}
 .play-burst { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 4; }
 
 /* ---------- 10. reduced motion ---------- */
@@ -1104,7 +1096,6 @@ html.play-story-open .wr-room { visibility: hidden; }
 .wr-type-card { width: clamp(180px, min(58vw, 38vh), calc(300px * var(--play-scale, 1))); container-type: inline-size; }
 .wr-flip { position: absolute; inset: 0; transform-style: preserve-3d; transform: rotateY(180deg); }
 .wr-type-card.is-revealed .wr-flip { transform: none; }
-.wr-type-name { font-size: clamp(2rem, 6.4vw, calc(3.6rem * var(--play-scale, 1))); }
 .wr-type-verdict { max-width: 24ch; margin: 0; text-wrap: balance; }
 @media (prefers-reduced-motion: no-preference) {
   .wr-story:not(.is-still) .play-chapter.is-in .wr-type-card .wr-flip { animation: wr-reveal 3s var(--play-in-out) both; }

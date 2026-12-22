@@ -11,7 +11,7 @@ const realtime = require("../realtime");
 const nettune = require("../lib/nettune");
 
 const router = express.Router();
-const adminOnly = (req, res, next) => (realtime.isAdmin(req) ? next() : res.status(403).json({ error: "Admin access required" }));
+const { adminOnly } = realtime;
 
 nettune.start();
 

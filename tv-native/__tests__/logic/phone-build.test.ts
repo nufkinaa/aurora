@@ -38,7 +38,7 @@ test('the phone manifest claims nothing the TV app claims (both install side by 
 });
 
 test('the phone module is registered only in the phone build', () => {
-  expect(read('android/app/src/main/java/com/auroratv/MainApplication.kt')).toMatch(/if \(BuildConfig\.PHONE\) add\(com\.auroratv\.phone\.PhonePackage\(\)\)/);
+  expect(read('android/app/src/main/java/com/auroratv/MainApplication.kt')).toMatch(/if \(BuildConfig\.PHONE\) add\(PhonePackage\(\)\)/);
 });
 
 test('a QA address is never committed', () => {

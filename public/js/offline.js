@@ -1,36 +1,25 @@
-// Offline copies on THIS device: what's saved (IndexedDB), the bytes (the
-// service worker's media cache), and watch progress made while offline
-// (queued here, flushed to the server when it's back).
-//
-// Needs a secure context: service workers and the Cache API are only
-// available over https or localhost — `available()` says whether this
-// address qualifies, and the UI explains when it doesn't.
-//
-// HOW A COPY IS KEPT (2026-11-10). A saved film used to
-// be ONE cache entry, written by one long download: any interruption — a
-// reload, a closed tab, a phone that froze the page, a few seconds without a
-// line, a server restart — threw every byte away, and Chrome then spent
-// minutes at "99%" committing a multi-gigabyte entry. Now a copy is PARTS:
-//   /offline/part/<id>/<n>     PART_BYTES each (the last one shorter), each a
-//                              Range request of the file, put into the cache
-//                              only once it is whole
-//   /offline/manifest/<id>     { v: 2, size, part, count, type } — written last:
-//                              a copy is playable only once every part is in
-// The service worker answers /offline/media/<id> (with Range) from the parts,
-// or from the one entry of a copy saved before this. A save that stops for
-// any reason keeps its parts and carries on from the first missing one:
-// by itself when the line comes back, when the page is opened again, when the
-// app comes back to the front; a file that changed on the server meanwhile
-// (its validator moved) starts again from zero.
+// Offline copies on THIS device: what is saved (IndexedDB), the bytes, and progress watched
+// offline (queued, sent when the server is back). Needs https or localhost: available().
+// 
+// A copy is PARTS, so an interrupted save keeps what it has:
+//   /offline/part/<id>/<n>   PART_BYTES each, a Range request of the file, kept
+//                            only once it is whole
+//   /offline/manifest/<id>   { v: 2, size, part, count, type }, written last:
+//                            playable only once every part is in
+// The service worker answers /offline/media/<id> (with Range) from the parts, or from the
+// single entry of an older copy. A stopped save carries on from the first missing part; a file
+// that changed on the server (its validator moved) starts again.
 import { api } from "./api.js";
 import { sameAudio } from "./lang.js";
+import { ls, playerPrefs } from "./store.js";
 
 const DB = "aurora-offline";
 const MEDIA = "aurora-media";
 // (the browser tests save their short films in many small parts:
 // localStorage "aurora-offline-part-bytes", 64 KB at the least)
-export const PART_BYTES = (() => {
-  try { const n = Number(localStorage.getItem("aurora-offline-part-bytes")); if (n >= 65536) return n; } catch {}
+const PART_BYTES = (() => {
+  const n = Number(ls.get("aurora-offline-part-bytes"));
+  if (n >= 65536) return n;
   return 16 * 1024 * 1024;
 })();
 const PARTS_AT_ONCE = 3; // parts in flight for one save (a far server: several streams fill the line)
@@ -67,26 +56,19 @@ const tx = async (store, mode, fn) => {
 };
 const getAll = (store) => tx(store, "readonly", (s) => s.getAll());
 
-// ---------- whose copies ----------
-// Every copy says which profile saved it (and whether that was a kids
-// profile). "On this device" shows a kids profile only what it saved itself
-// — a child used to be shown, and could play, every film anybody had saved on
-// the family tablet. A grown-up sees all of the device's copies. With no
-// server in reach the app may not know who is watching: the last profile seen
-// here online stands in (WHO_KEY).
+// Every copy says which profile saved it. A kids profile sees only its own; a grown-up sees all
+// of the device's. With no server, the last profile seen here online stands in (WHO_KEY).
 const WHO_KEY = "aurora-offline-who";
 export const rememberWho = (profile) => {
   if (!profile || !profile.id) return;
-  try { localStorage.setItem(WHO_KEY, JSON.stringify({ id: profile.id, name: profile.name || "", kids: !!profile.kids })); } catch {}
+  ls.setJson(WHO_KEY, { id: profile.id, name: profile.name || "", kids: !!profile.kids });
 };
-export const lastWho = () => {
-  try { return JSON.parse(localStorage.getItem(WHO_KEY) || "null"); } catch { return null; }
-};
+const lastWho = () => ls.json(WHO_KEY);
 const visibleTo = (who) => (it) => !who || !who.kids || it.profileId === who.id;
 
 // (a copy whose parts are still landing is `pending`: not a saved title yet)
 export const listSaved = async () => (available() ? (await getAll("items")).filter((it) => !it.pending).sort((a, b) => b.savedAt - a.savedAt) : []);
-// What THIS person may see and play (`who`: { id, kids } — the profile, or lastWho()).
+// What THIS person may see and play (`who`: { id, kids } — state.js viewer()).
 export const listSavedFor = async (who) => (await listSaved()).filter(visibleTo(who));
 export const getSaved = async (id) => (available() ? tx("items", "readonly", (s) => s.get(id)) : null);
 export const isSaved = async (id) => { const it = await getSaved(id); return !!(it && !it.pending); };
@@ -140,12 +122,8 @@ export const canHevc = () => {
 // The quality to save at: "ask" (the default — a sheet with sizes), or one
 // of original / 1080 / 720 / 480 remembered from Preferences or the sheet.
 const QUALITY_KEY = "aurora-offline-quality";
-export const preferredQuality = () => {
-  try { return localStorage.getItem(QUALITY_KEY) || "ask"; } catch { return "ask"; }
-};
-export const setPreferredQuality = (q) => {
-  try { localStorage.setItem(QUALITY_KEY, q); } catch {}
-};
+export const preferredQuality = () => ls.get(QUALITY_KEY) || "ask";
+export const setPreferredQuality = (q) => ls.set(QUALITY_KEY, q);
 
 // The page must be CONTROLLED by the worker for a saved copy to play (the
 // worker is what answers /offline/media/…). A first visit registers it but
@@ -160,12 +138,9 @@ const workerControls = async () => {
   });
 };
 
-// With no server in reach the app boots from the worker's kept answers: the
-// profiles and this person's history must be among them, or the player has
-// nobody to save progress for and no resume point (audit 2026-11-10: a phone
-// that opened Aurora once, saved a film and went offline lost every minute
-// watched on the plane). Asked once a copy is saved, through the worker,
-// which keeps them (sw.js API_KEEP).
+// Offline the app boots from the worker's kept answers: the profiles and this person's history
+// must be among them (sw.js API_KEEP), or nothing watched there can be saved. Asked for once a
+// copy is saved.
 const warmForOffline = async (profileId) => {
   if (!navigator.serviceWorker.controller) return;
   const urls = ["/api/profiles", "/api/server-info", ...(profileId ? [`/api/profiles/${encodeURIComponent(profileId)}/state`] : [])];
@@ -183,29 +158,23 @@ export const persistState = async () => {
 };
 
 const fmtGb = (b) => (b >= 1024 ** 3 ? `${(b / 1024 ** 3).toFixed(1)} GB` : `${Math.max(1, Math.round(b / 1024 ** 2))} MB`);
+const bail = () => { const e = new Error("cancelled"); e.name = "AbortError"; throw e; };
 
-// ---------- saves in progress ----------
-// Every save to this device, wherever it was started (a title page's button,
-// "Save the next 3", a wish the server made ready), is a JOB here:
-//   queued      waiting for the save before it (one lands at a time)
-//   preparing   the server converts (its own percentage, and why it waits)
-//   saving      parts landing, with the speed and the time left
-//   retrying    the line or the server went away: it carries on by itself
-//   paused      stopped (the page was closed, or the line stayed away) — the
-//               parts already here stay; it carries on by itself the next
-//               time Aurora is open with a line, or with Resume
-//   failed      with the reason in plain words, and Retry
-// Kept in localStorage, so every screen and every tab shows the same list.
-//   listJobs() / jobFor(id) / onJobs(fn) -> unsubscribe
-//   cancelJob(id) · dismissJob(id) · retryJob(id, choose) · queueJob(item) · resumeSaves()
+// Saves in progress. Every save, wherever it was started, is a JOB here:
+//   queued      waiting for the save before it (one at a time)
+//   preparing   the server converts
+//   saving      parts landing, with speed and time left
+//   retrying    the line or the server went away; carries on by itself
+//   paused      stopped; the parts stay, and it carries on when Aurora is next
+//               open with a line, or with Resume
+//   failed      with the reason, and Retry
+// Kept in localStorage, so every screen and tab shows the same list.
 const JOBS_KEY = "aurora-offline-jobs";
 const jobs = new Map(); // id -> { id, title, cover, item, quality, state, pct, note, speed, eta, error, at, … }
 const jobCtl = new Map(); // id -> the AbortController of a save running in THIS tab
 const jobSubs = new Set();
 export const ACTIVE_JOB = new Set(["queued", "preparing", "saving", "retrying"]);
-const readJobs = () => {
-  try { return JSON.parse(localStorage.getItem(JOBS_KEY) || "[]").filter((j) => j && j.id && j.item); } catch { return []; }
-};
+const readJobs = () => { const kept = ls.json(JOBS_KEY); return Array.isArray(kept) ? kept.filter((j) => j && j.id && j.item) : []; };
 for (const j of readJobs()) {
   // nothing runs across a page load: what was under way stopped — and its
   // parts are still here, so it is paused, not lost ("interrupted" was the
@@ -221,7 +190,7 @@ const jobItem = (item) => ({
   subtitles: (item.subtitles || []).filter((t) => t && t.url).slice(0, 64).map((t) => ({ label: t.label, lang: t.lang, url: t.url })),
 });
 const emitJobs = (store = true) => {
-  if (store) { try { localStorage.setItem(JOBS_KEY, JSON.stringify([...jobs.values()])); } catch {} }
+  if (store) ls.setJson(JOBS_KEY, [...jobs.values()]);
   const list = listJobs();
   for (const fn of [...jobSubs]) { try { fn(list); } catch {} }
 };
@@ -245,13 +214,8 @@ export const listJobs = () => [...jobs.values()].sort((a, b) => a.at - b.at);
 export const jobFor = (id) => jobs.get(id) || null;
 export const onJobs = (fn) => { jobSubs.add(fn); return () => jobSubs.delete(fn); };
 export const dismissJob = (id) => { if (jobs.delete(id)) emitJobs(); };
-// The saves that landed in this tab, for js/offlineUi.js to say so
-// (takeLandings empties the list). offlineUi starts in an idle moment after
-// the first screen — seconds after the page opens on a busy phone — and
-// only learnt of a landing by seeing its job go: a save that landed before
-// it started (one resumed at boot, a small episode saved at once) was never
-// announced, nor followed by the one-time "keep the next episode ready"
-// offer. Kept short, and only for a minute.
+// The saves that landed in this tab, for offlineUi.js to announce (takeLandings empties it).
+// offlineUi starts seconds after the page and would miss the ones that land before.
 const landings = []; // { id, item, title, at }
 const noteLanding = (item) => {
   const j = jobs.get(item.id);
@@ -375,10 +339,9 @@ export const saveItem = async (item, onProgress = () => {}, choose = null, signa
   }
 };
 
-// Every save that stopped (paused, or cut off by a reload) carries on — one
-// after another, quietly. Called when Aurora opens, when the line comes back,
-// when the app returns to the front and when the socket reconnects (main.js).
-// A save running in another tab is left to it (withLock).
+// Every stopped save carries on, one after another. Called when Aurora opens, comes back to the
+// front, or gets its line or socket back (main.js). One running in another tab is left to it
+// (withLock).
 let resuming = false;
 export const resumeSaves = async () => {
   // (and keep the next episode ready, where that is switched on — below)
@@ -423,7 +386,7 @@ const defaultSound = async (item, sounds) => {
     const { state } = await import("./state.js");
     liked = (state.profile && state.profile.prefs && state.profile.prefs.audioLang) || null;
   } catch {}
-  if (!liked) { try { liked = JSON.parse(localStorage.getItem("aurora-player") || "{}").audioLang || null; } catch {} } // (the player keeps it here too)
+  if (!liked) liked = playerPrefs.get("audioLang", null); // (the player keeps it here too)
   const fit = (t) => t && !t.commentary;
   if (liked) {
     const i = sounds.findIndex((t) => fit(t) && sameAudio(t.language, liked));
@@ -446,17 +409,12 @@ export const soundLabel = (t) => {
   return [name, ...extra].join(" · ");
 };
 
-// Save one library item. `onProgress({phase, pct, note, speed, eta})` keeps the
-// button honest: "preparing" (the server converts, with its own percentage),
-// "saving" (parts landing), "retrying" (no line — it carries on by itself).
-// `choose(options)` picks the quality — the server lays out what it can make
-// for this file and this device, sizes included; resolve null to stop.
-// `signal` cancels at any point; a cancelled save's parts are thrown away.
-// (Called through saveItem above.)
+// Saves one library item. onProgress({phase, pct, note, speed, eta}); choose(options) picks the
+// quality from what the server offers, null stops; a save cancelled by `signal` throws its
+// parts away. (Called through saveItem above.)
 const saveOne = async (item, onProgress, choose, signal) => {
   if (!available()) throw new Error("offline copies need a secure (https) address");
   const aborted = () => !!(signal && signal.aborted);
-  const bail = () => { const e = new Error("cancelled"); e.name = "AbortError"; throw e; };
   const nap = (ms) => new Promise((r) => {
     const done = () => { clearTimeout(t); if (signal) signal.removeEventListener("abort", done); r(); };
     const t = setTimeout(done, ms);
@@ -543,13 +501,9 @@ const saveOne = async (item, onProgress, choose, signal) => {
     }
     if (aborted()) bail();
     if (st.state !== "ready") throw new Error(st.error || "the server couldn't prepare it");
-    // 2. what goes with the picture, while the server is in reach: the
-    // subtitles that exist as text tracks (stored under /offline/subs/… —
-    // the worker serves that prefix from this cache) and what the player asks
-    // the server for while a film runs (see extrasFor). Then the copy's
-    // record, marked `pending` until every part is in: a save the browser
-    // finishes in the background (Background Fetch, below) is complete on
-    // this device even if Aurora is next opened with no line at all.
+    // 2. what goes with the picture: the text subtitles (under /offline/subs/…) and what the
+    // player asks the server for (extrasFor). Then the record, `pending` until every part is
+    // in: a save the browser finishes in the background is complete even with no line.
     const c = await caches.open(MEDIA);
     const had = await getSaved(item.id).catch(() => null);
     let subtitles = had && had.pending && had.quality === quality && (had.audio || 0) === audio ? had.subtitles || [] : null;
@@ -636,24 +590,15 @@ const partsHere = async (id) => {
   return out;
 };
 
-// ---------- the faster store: the browser's own file system (OPFS) ----------
-// Round 2, measured on the 2.7 GB film on this PC (same page, same server,
-// twice each): parts into the Cache API 124–138 s (20–22 MB/s); the same
-// parts as files of the Origin Private File System 34–52 s (52–80 MB/s) —
-// 2.7–3.7× — because the Cache API writes every byte twice. A copy saved this
-// way is the same parts (one file each, `aurora-offline/<id>/<n>`, written to
-// a temporary name and moved in once whole) with the same manifest in the
-// cache saying `store: "opfs"`; the worker serves its Range from those files
-// (sw.js). Only for NEW saves, and only where it was proven here: Chromium
-// (desktop Chrome, Android Chrome). Safari and Firefox keep the cache. Copies
-// saved before stay where they are and keep playing; a save that began in the
-// cache carries on in the cache; parts the browser fetched in the background
-// (Background Fetch) land in the cache — the worker reads either.
-// (localStorage "aurora-offline-opfs": "0" never, "1" always — the tests)
+// The faster store: the browser's own file system (OPFS), about 3x the Cache API, which writes
+// every byte twice. The same parts as files (aurora-offline/<id>/<n>, moved in once whole), the
+// manifest says `store: "opfs"`, sw.js serves them. New saves in Chromium only; older copies
+// and Background Fetch stay in the cache, and the worker reads either. localStorage
+// "aurora-offline-opfs": "0" never, "1" always.
 const OPFS_DIR = "aurora-offline";
 export const opfsUsed = () => {
   try {
-    const k = localStorage.getItem("aurora-offline-opfs");
+    const k = ls.get("aurora-offline-opfs");
     if (k === "0") return false;
     const has = typeof navigator !== "undefined" && navigator.storage && typeof navigator.storage.getDirectory === "function" &&
       typeof FileSystemFileHandle !== "undefined" && "createWritable" in FileSystemFileHandle.prototype && "move" in FileSystemFileHandle.prototype;
@@ -708,11 +653,11 @@ const opfsDelete = async (id, n) => {
 // (re-made, replaced) is a different file — its old parts are useless.
 const validatorOf = (res) => res.headers.get("ETag") || res.headers.get("Last-Modified") || "";
 const SAVES_KEY = "aurora-offline-saves"; // id -> { url, size, validator } of a save under way
-const savesMeta = () => { try { return JSON.parse(localStorage.getItem(SAVES_KEY) || "{}"); } catch { return {}; } };
+const savesMeta = () => ls.json(SAVES_KEY, {});
 const setSaveMeta = (id, m) => {
   const all = savesMeta();
   if (m) all[id] = m; else delete all[id];
-  try { localStorage.setItem(SAVES_KEY, JSON.stringify(all)); } catch {}
+  ls.setJson(SAVES_KEY, all);
 };
 
 // The parts: a few in flight, each retried while the line is away (it waits
@@ -727,7 +672,6 @@ const transfer = async (id, st, onProgress, signal, opts = {}) => {
   let inner = freshSwitch();
   let fatal = null;
   const aborted = () => !!(signal && signal.aborted);
-  const bail = () => { const e = new Error("cancelled"); e.name = "AbortError"; throw e; };
   let handoff = false; // (set below: the page went to the background on a phone)
   let restarting = false; // (the file changed on the server: every part in flight stops, the save starts over)
   const stopped = () => {
@@ -895,12 +839,8 @@ const transfer = async (id, st, onProgress, signal, opts = {}) => {
       if (fatal) throw fatal;
     } catch (e) {
       document.removeEventListener("visibilitychange", onHidden);
-      // Promise.all gives up at the FIRST failing part, while the other
-      // parts in flight may still be writing. Clearing up under them left
-      // parts behind for good (the file system will not remove a folder
-      // with a file open for writing; a part that finished after the clear-up
-      // stayed): a save that ran out of room, or was cancelled, kept some of
-      // its parts on the device. So the others are stopped, and waited for.
+      // Promise.all gives up at the FIRST failing part while others still write, and clearing
+      // up under them leaves parts behind for good: stop them and wait.
       inner.abort();
       await settled();
       if (e && e.name === "QuotaExceededError") { await dropBytes(id); setSaveMeta(id, null); throw new Error(plain(e)); }
@@ -939,10 +879,9 @@ const transfer = async (id, st, onProgress, signal, opts = {}) => {
   setSaveMeta(id, null);
   return { size, store };
 
-  // A part's own patience: the line away → wait for it (and say so), the
-  // server gone → ask again with a growing pause; a copy swept from the
-  // server → prepared again. Gives up (pauses the save) after RETRY_FOR_MS
-  // without any part landing.
+  // A part's patience: line away, wait; server gone, ask again with a growing pause; copy swept
+  // from the server, prepare again. After RETRY_FOR_MS without a part landing, the save is
+  // paused.
   async function withRetry(fn) {
     for (let attempt = 0; ; attempt++) {
       try { return await fn(); } catch (e) {
@@ -965,22 +904,12 @@ const transfer = async (id, st, onProgress, signal, opts = {}) => {
   }
 };
 
-// ---------- Background Fetch (phones) ----------
-// A phone stops a page soon after the screen goes off or another app comes to
-// the front. Where the browser has Background Fetch (Android Chrome), the
-// moment Aurora goes to the background in the middle of a save, every part
-// still missing is handed to the BROWSER, which fetches them with the page
-// frozen or closed (its own notification shows the progress; it waits out a
-// lost line by itself), and the service worker stores them as they come in
-// (sw.js). While Aurora is on screen the page's own loop is used: it is about
-// four times faster (the browser holds a background fetch whole before handing
-// it over — measured on this PC: 2.7 GB in 13 min against 3 min). A computer
-// keeps the page's loop (a reload carries on anyway).
-// (A worker may not START a background fetch — Chrome refuses it — so it is
-// one fetch for everything that is missing, not batches.)
-// The id carries what the worker needs:
+// Background Fetch (Android Chrome): a phone stops a page soon after it leaves the screen, so
+// then every missing part is handed to the BROWSER and the worker stores them (sw.js). On
+// screen the page's own loop is used, about four times faster. One fetch for everything, since
+// a worker may not start one. The id carries what the worker needs:
 //   aurora-save~<item id>~<part bytes>~<size>~<validator hash>~<n>~<url>~<title>
-const bgKnob = () => { try { return localStorage.getItem("aurora-offline-bg"); } catch { return null; } };
+const bgKnob = () => ls.get("aurora-offline-bg");
 const bgAvailable = () => {
   if (typeof window === "undefined" || !("BackgroundFetchManager" in window) || !("serviceWorker" in navigator)) return false;
   const k = bgKnob(); // "0" never, "1" always (tests), else phones only
@@ -1069,17 +998,12 @@ const waitForLine = (ms, signal) => new Promise((resolve) => {
   if (signal) signal.addEventListener("abort", done, { once: true });
 });
 
-// THE EXTRAS. A saved copy used to be the picture, the sound and the
-// subtitles — and nothing else: no Skip intro, no Up next at the credits, no
-// X-Ray, because the player asks the server for each of those as it starts.
-// They are small answers, so they are fetched when the copy is saved and kept
-// in its record:
-//   segments   the detected intro / recap / credits of this episode
-//   introMark  the household's hand-marked intro for the show, if any
-//   xray       cast, crew and ratings for this film or this one episode (the
-//              text; portraits need the server and fall back to initials)
-// Best effort, each on its own: a title with no IMDb match simply has no
-// X-Ray. `extrasAt` says it was tried, so backfill doesn't ask forever.
+// The extras: small answers the player asks the server for, fetched with the copy and kept in
+// its record:
+//   segments   the detected intro / recap / credits
+//   introMark  the household's hand-marked intro
+//   xray       cast, crew and ratings (text only)
+// Best effort. `extrasAt` says it was tried, so backfill does not ask forever.
 export const extrasFor = async (item) => {
   const out = {};
   const show = !!item.showId;
@@ -1178,7 +1102,7 @@ export const flushProgress = async () => {
   return n;
 };
 
-export const storageEstimate = async () => {
+const storageEstimate = async () => {
   try {
     return await navigator.storage.estimate();
   } catch {
@@ -1199,14 +1123,11 @@ export const registerWorker = () => {
     .catch((e) => { import("./telemetry.js").then((t) => t.reportError("sw", `service worker did not register: ${(e && e.name) || "error"}`)).catch(() => {}); }); // [analytics]
 };
 
-// ---------- one in-memory index of this device's copies (2026-11-10, round 2) ----------
-// Screens ask "is this saved here?" for every card of a shelf: answered from
-// memory (a Map kept fresh by every save, removal and the other tabs), never
-// an IndexedDB round trip per card.
-//   savedNow(id)  → true | false              (sync)
-//   stateOf(id)   → "saved" | "queued" | "preparing" | "saving" | "retrying" |
-//                   "paused" | "failed" | "waiting" (a wish: not on the server yet) | null   (sync)
-//   onIndex(fn)   → unsubscribe; fn() whenever any of that may have changed
+// One in-memory index of this device's copies, so a shelf asks for every card without an
+// IndexedDB trip:
+//   savedNow(id)  -> true | false
+//   stateOf(id)   -> "saved", a job's state, "waiting" (a wish) or null
+//   onIndex(fn)   -> unsubscribe
 const index = new Map(); // id -> a copy's summary (slim below)
 let indexReady = false;
 const indexSubs = new Set();
@@ -1257,9 +1178,6 @@ export const stateOf = (id) => {
   return wishStates.get(id) || null;
 };
 export const onIndex = (fn) => { indexSubs.add(fn); return () => indexSubs.delete(fn); };
-// The wish state of a title that is not in the library yet (an episode card
-// on its way): stateOfTitle({ imdbId, season, episode }) → "waiting" | "failed" | null
-export const stateOfTitle = (t) => (t && t.imdbId ? wishStates.get(`${t.imdbId}|${t.season ?? ""}|${t.episode ?? ""}`) || null : null);
 // (offlineWish.js tells this device's wishes)
 let lastWishes = [];
 export const _noteWishList = (list) => {
@@ -1273,11 +1191,11 @@ export const _noteWishList = (list) => {
   tellIndex();
 };
 
-// ---------- everything on this device, live ----------
-// watchSaves(fn) → unsubscribe. fn(rows) at once and whenever anything moves:
-//   rows: [{ id, kind, title, showTitle, season, episode, cover, state, pct, bytes, totalBytes, speed, eta, note, error, quality }]
-//   kind "save" (under way or stopped), "copy" (saved here), "wish" (waiting for the server's copy)
-//   state as stateOf(); pct 0..1; bytes / totalBytes in bytes (0 while not known); speed bytes/s; eta seconds
+// Everything on this device, live. watchSaves(fn) -> unsubscribe; fn(rows) at once and whenever
+// anything moves:
+//   { id, kind, title, showTitle, season, episode, cover, state, pct (0..1),
+//     bytes, totalBytes, speed (bytes/s), eta (s), note, error, quality }
+//   kind: "save" (under way or stopped), "copy" (here), "wish" (not on the server)
 const rowsNow = () => {
   const rows = [];
   for (const j of listJobs()) {
@@ -1362,43 +1280,29 @@ export const storageSummary = async () => {
   };
 };
 
-// ---------- keep the next episode ready (2026-11-10, round 2) ----------
-// Opt-in, per device, off by default. When an episode saved here has been
-// watched to the end (the server's rule: past 95 %), the next episode of the
-// show is saved by itself at the same quality — or, when the server does not
-// have it yet, wished for (offlineWish.js: saved here by itself when it
-// lands). It only ADDS: nothing is ever removed by itself.
-//   smartNext.get() → true | false
-//   smartNext.set(on)
-//   smartNext.on(fn) → unsubscribe; fn({ type, from, next, error?, on? }):
-//     "saving"  the next episode is being saved here (next: { id, title, showTitle, season, episode })
-//     "saved"   it is here now
-//     "wished"  not on the server yet — saved here by itself when it arrives (next: { imdbId, season, episode, title, showTitle })
-//     "failed"  it could not be saved (error: the reason)
-//     "changed" the setting changed (on)
-//   smartNext.check() → looks now (Aurora opening / coming back / reconnecting
-//     call it through resumeSaves; leaving the player through hashchange)
-// Only episodes finished AFTER it was switched on count — switching it on is
-// not a flood of every episode watched before.
+// Keep the next episode ready: opt-in, per device. An episode saved here and watched to the end
+// saves the next one at the same quality, or wishes for it (offlineWish.js). Only adds, never
+// removes; only episodes finished AFTER it was switched on count.
+//   smartNext.get() / set(on) / check()
+//   smartNext.on(fn) -> unsubscribe; fn({ type, from, next, error?, on? }),
+//     type "saving" | "saved" | "wished" | "failed" | "changed"
 const SMART_KEY = "aurora-offline-smartnext";
 const SMART_AT_KEY = "aurora-offline-smartnext-at";
 const SMART_DONE_KEY = "aurora-offline-smartnext-done";
 const smartSubs = new Set();
 const smartTell = (e) => { for (const fn of [...smartSubs]) { try { fn(e); } catch {} } };
-const smartDone = () => { try { return new Set(JSON.parse(localStorage.getItem(SMART_DONE_KEY) || "[]")); } catch { return new Set(); } };
+const smartDone = () => { const kept = ls.json(SMART_DONE_KEY); return new Set(Array.isArray(kept) ? kept : []); };
 const smartMark = (id, on = true) => {
   const d = smartDone();
   if (on) d.add(id); else d.delete(id);
-  try { localStorage.setItem(SMART_DONE_KEY, JSON.stringify([...d].slice(-400))); } catch {}
+  ls.setJson(SMART_DONE_KEY, [...d].slice(-400));
 };
 let smartChecking = false;
 export const smartNext = {
-  get: () => { try { return localStorage.getItem(SMART_KEY) === "1"; } catch { return false; } },
+  get: () => ls.get(SMART_KEY) === "1",
   set: (on) => {
-    try {
-      localStorage.setItem(SMART_KEY, on ? "1" : "0");
-      if (on) localStorage.setItem(SMART_AT_KEY, String(Date.now()));
-    } catch {}
+    ls.set(SMART_KEY, on ? "1" : "0");
+    if (on) ls.set(SMART_AT_KEY, String(Date.now()));
     smartTell({ type: "changed", on: !!on });
     if (on) setTimeout(() => { smartNext.check().catch(() => {}); }, 0);
   },
@@ -1408,7 +1312,7 @@ export const smartNext = {
     smartChecking = true;
     let n = 0;
     try {
-      const since = Number(localStorage.getItem(SMART_AT_KEY)) || 0;
+      const since = Number(ls.get(SMART_AT_KEY)) || 0;
       const h = await historyNow();
       const done = smartDone();
       // finished after it was switched on: the history's own date, or minutes watched here offline

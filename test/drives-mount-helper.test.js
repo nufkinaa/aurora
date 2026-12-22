@@ -3,9 +3,6 @@
 // mode: a fake fstab, a fake state folder, and stub mount / umount / findmnt
 // / systemctl that keep "what is mounted" in a file. Nothing real is mounted;
 // the helper's line editing, its refusals and its way back are what is held.
-//
-// Needs bash (Linux CI; Git Bash on Windows). Without one the file is skipped
-// and says why.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
@@ -15,19 +12,7 @@ const { spawnSync } = require("child_process");
 
 const HELPER = path.join(__dirname, "..", "scripts", "nufurora", "aurora-mount-helper");
 const WIN = process.platform === "win32";
-
-const findBash = () => {
-  const c = WIN
-    ? [path.join(process.env.ProgramFiles || "C:\\Program Files", "Git", "bin", "bash.exe"), path.join(process.env.ProgramFiles || "C:\\Program Files", "Git", "usr", "bin", "bash.exe")]
-    : ["/bin/bash", "/usr/bin/bash"];
-  return c.find((p) => { try { return fs.statSync(p).isFile(); } catch { return false; } }) || null;
-};
-const BASH = findBash();
-const ROOT_USER = typeof process.getuid === "function" && process.getuid() === 0;
-const SKIP = !BASH ? "no bash on this machine (Git Bash on Windows, /bin/bash on Linux) — the helper is a bash script"
-  : ROOT_USER ? "running as root: the helper refuses its test mode as root (by design)" : false;
-// a path as bash sees it (Git Bash: /c/Users/...)
-const bashPath = (p) => (WIN ? p.replace(/^([A-Za-z]):/, (_, d) => `/${d.toLowerCase()}`).replace(/\\/g, "/") : p);
+const { BASH, SKIP_AS_ROOT: SKIP, bashPath } = require("./support/bash");
 
 const FSTAB_TEXT = [
   "# /etc/fstab: static file system information.",

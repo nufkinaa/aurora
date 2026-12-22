@@ -20,15 +20,14 @@
 const scanner = require("./scanner");
 const profiles = require("../profiles");
 const inuse = require("../lib/inuse");
+const { pad2: pad } = require("../lib/util");
 
 // The library as a deletable tree: movies and shows → seasons → episodes,
 // every row with its size on disk and the numbers that answer "is it safe to
 // delete" — watched: how many profiles FINISHED it; midway: how many are
 // PART-WAY through it (deleting it would take it from under them);
 // lastWatched: when it was last finished; streaming: somebody is playing it
-// right now; mylist: a copy the removed My List downloads fetched that nobody
-// has watched yet ({ state: "fresh" | "stale", why, by, addedAt, staleAt,
-// deleteAt } — media/mylistdl.js).
+// right now.
 const tree = () => {
   const watchedBy = new Map();
   const midway = new Map();
@@ -43,17 +42,12 @@ const tree = () => {
       } else if ((pr.position || 0) > 60) midway.set(itemId, (midway.get(itemId) || 0) + 1);
     }
   }
-  let marks = new Map();
-  try { marks = require("./mylistdl").libraryMarks(); } catch (e) {
-    console.warn("[mylist] pass failed:", e && e.message ? e.message : e);
-  }
   const movies = scanner.index.movies.map((m) => ({
     id: m.id,
     title: m.title,
     year: m.year,
     cover: m.cover || null,
     addedAt: m.addedAt || 0,
-    mylist: marks.get(m.id) || null,
     watched: watchedBy.get(m.id) || 0,
     midway: midway.get(m.id) || 0,
     streaming: inuse.streamingNow(m.id),
@@ -71,7 +65,6 @@ const tree = () => {
         title: e.title,
         fileName: e.fileName,
         addedAt: e.addedAt || 0,
-        mylist: marks.get(e.id) || null,
         watched: watchedBy.get(e.id) || 0,
         midway: midway.get(e.id) || 0,
         streaming: inuse.streamingNow(e.id),
@@ -105,27 +98,21 @@ const agoText = (t, now = Date.now()) => {
   return y === 1 ? "over a year ago" : `over ${y} years ago`;
 };
 const people = (n) => (n === 1 ? "1 person" : `${n} people`);
-const pad = (n) => String(n || 0).padStart(2, "0");
 
 // Every suggestion, in the order they are offered. Each: { id, kind: "movie" |
 // "episode", name, title, year?, cover, show?: { id, title, cover }, season?,
-// episode?, sizeBytes, reason: "mylist" | "finished", why, inUse }.
+// episode?, sizeBytes, reason: "finished", why, inUse }.
 // `extra`: the 45-day rule's rows (media/untouched.js: nobody watched it for
-// N days, or never played), offered after the stale My List copies and before
-// what was finished; `exclude`: library ids never offered (the admin's Keep
+// N days, or never played), offered before what was finished; `exclude`: library ids never offered (the admin's Keep
 // pins, the last title of someone who is away, uploads).
 const candidates = (t, now = Date.now(), { extra = [], exclude = new Set() } = {}) => {
-  const stale = [];
   const done = [];
   const extraIds = new Set(extra.map((x) => x.id));
-  const isStale = (x) => x.mylist && x.mylist.state === "stale" && !x.midway && !x.watched && x.sizeBytes > 0;
   const isDone = (x) => x.watched > 0 && !x.midway && x.sizeBytes > 0;
   const add = (x, base) => {
     if (exclude.has(x.id) || extraIds.has(x.id)) return;
     const inUse = !!x.streaming;
-    if (isStale(x)) {
-      stale.push({ ...base, reason: "mylist", why: `My List download — ${x.mylist.why}`, inUse, addedAt: x.mylist.addedAt || 0 });
-    } else if (isDone(x)) {
+    if (isDone(x)) {
       const last = agoText(x.lastWatched, now);
       done.push({ ...base, reason: "finished", why: `Finished by ${people(x.watched)}${last ? `, last watched ${last}` : ""} · nobody is part-way through`, inUse, lastWatched: x.lastWatched || 0 });
     }
@@ -140,14 +127,13 @@ const candidates = (t, now = Date.now(), { extra = [], exclude = new Set() } = {
       sizeBytes: e.sizeBytes,
     });
   }
-  stale.sort((a, b) => a.addedAt - b.addedAt);
   done.sort((a, b) => a.lastWatched - b.lastWatched || b.sizeBytes - a.sizeBytes);
   const more = extra.filter((x) => !exclude.has(x.id)).map((x) => ({
     id: x.id, kind: x.kind, name: x.name, title: x.title || "", ...(x.kind === "movie" ? { year: null } : {}),
     cover: x.cover || null, ...(x.show ? { show: x.show, season: x.season, episode: x.episode } : {}),
     sizeBytes: x.fileBytes || x.sizeBytes || 0, reason: x.group === "never" ? "never" : "untouched", why: x.why, inUse: !!x.inUse,
   }));
-  return [...stale, ...more, ...done];
+  return [...more, ...done];
 };
 
 // Just enough of them, in order, to reach `targetBytes`. One being played
@@ -175,4 +161,4 @@ const nameOf = (t, id) => {
   return null;
 };
 
-module.exports = { tree, candidates, suggest, nameOf, agoText };
+module.exports = { tree, candidates, suggest, nameOf };

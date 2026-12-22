@@ -48,14 +48,13 @@ test("with no live owner (a dead pid), writes go ahead as before", async () => {
   }
 });
 
-test("loading profiles.js arms no write (the ghost-state move is the server's boot step)", () => {
+test("loading profiles.js arms no write", () => {
   const r = spawnSync(process.execPath, ["-e", `
     const p = require(${JSON.stringify(path.join(ROOT, "src", "profiles.js"))});
     const st = p._internals.store;
-    process.stdout.write(JSON.stringify({ timer: !!st.saveTimer, dirty: !!st.dirty, boot: typeof p.bootMaintenance }));
+    process.stdout.write(JSON.stringify({ timer: !!st.saveTimer, dirty: !!st.dirty }));
   `], { encoding: "utf8", timeout: 60000, env: { ...process.env, AURORA_DATA_DIR: tmp() } });
   const out = JSON.parse((r.stdout || "").trim().split("\n").pop());
-  assert.equal(out.boot, "function");
   assert.equal(out.timer, false, "no save armed at load");
   assert.equal(out.dirty, false);
 });

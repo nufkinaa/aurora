@@ -67,10 +67,6 @@ code {
   transition: opacity 1.6s var(--ease);
 }
 .sky.on { opacity: 0.85; }
-html[data-look="legacy"] .sky { display: none; }
-html[data-look="legacy"] body {
-  background-image: var(--bg-wash);
-}
 html[data-theme="oled"] { --glass-fill: rgba(8, 8, 14, 0.78); }
 html[data-theme="warm"] { --glass-fill: rgba(28, 23, 16, 0.7); }
 

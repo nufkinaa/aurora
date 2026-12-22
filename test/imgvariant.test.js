@@ -69,32 +69,6 @@ test("fmt is webp or nothing", () => {
     assert.equal(iv.fmtOf(bad), "", `fmt ${JSON.stringify(bad)} is ignored`);
 });
 
-test("fmt=webp changes only the blurred chain's last step and its encoder", () => {
-  // default (and any fmt that is not webp): today's chain, to the character
-  assert.equal(iv.filterFor(1280, 2), "format=gbrp,boxblur=lr=2:lp=2:cr=2:cp=2,scale='min(1280,iw)':-2,format=yuvj444p");
-  assert.equal(iv.filterFor(1280, 2, ""), iv.filterFor(1280, 2));
-  assert.equal(iv.filterFor(1280, 2, "jpg"), iv.filterFor(1280, 2));
-  // webp: the same blur and the same downscale
-  const w = iv.filterFor(1280, 2, "webp");
-  assert.ok(w.startsWith(`${iv.blurChain(1280, 2)},format=`));
-  assert.ok(iv.filterFor(1280, 2).startsWith(`${iv.blurChain(1280, 2)},format=`));
-  assert.doesNotMatch(w, /yuvj444p/);
-  // unblurred: fmt means nothing
-  assert.equal(iv.filterFor(480, 0, "webp"), "scale='min(480,iw)':-2");
-  // the encoders: the JPEG's is untouched, the WebP's is libwebp
-  assert.deepEqual(iv.codecFor("x-w1280-b1.jpg", 1280, 1), ["-q:v", "2"]);
-  assert.equal(iv.codecFor("x-w1280-b1.webp", 1280, 1)[1], "libwebp");
-  assert.deepEqual(iv.codecFor("x-w480.webp", 480, 0), ["-c:v", "libwebp", "-quality", "78", "-compression_level", "4"]);
-  assert.deepEqual(iv.codecFor("x-w1920.webp", 1920, 0), ["-c:v", "libwebp", "-quality", "84", "-compression_level", "4"]);
-  assert.deepEqual(iv.codecFor("x-w480.jpg", 480, 0), ["-q:v", "4"]);
-});
-
-test("without blur the filter chain is exactly the old one", () => {
-  assert.equal(iv.filterFor(480, 0), "scale='min(480,iw)':-2");
-  assert.equal(iv.filterFor(1280, 2), "format=gbrp,boxblur=lr=2:lp=2:cr=2:cp=2,scale='min(1280,iw)':-2,format=yuvj444p");
-  assert.equal(iv.filterFor(null, 1), "format=gbrp,boxblur=lr=1:lp=2:cr=1:cp=2,format=yuvj444p");
-});
-
 test("no width and no blur: no variant (the original is served)", async () => {
   assert.equal(await iv.variant(__filename, undefined), null);
   assert.equal(await iv.variant(__filename, "nope", { blur: "0" }), null);

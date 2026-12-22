@@ -79,9 +79,9 @@ if (process.env.UI_WISH_STAGE === "1" && !process.send && require("worker_thread
   const t = setInterval(async () => {
     try {
       if (!downloads) {
-        downloads = require(path.join(root, "src", "media", "downloads"));
+        downloads = require(path.join(process.env.UI_CODE, "src", "media", "downloads"));
         D = downloads._internals;
-        engine.fileProgress = require(path.join(root, "src", "media", "aria2")).fileProgress;
+        engine.fileProgress = require(path.join(process.env.UI_CODE, "src", "media", "aria2")).fileProgress;
         D.setEngine(engine);
         D.seams.findSources = async () => { throw new Error("no second sources here"); };
         D.seams.probe = async () => null; // (a short test video is not "a sample, not the film" here)

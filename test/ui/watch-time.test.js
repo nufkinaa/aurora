@@ -52,8 +52,8 @@ ui.test("play, pause, hide, freeze, close: only the playing seconds count, and t
   }, v);
   await setVisible(false);
   await sleep(1500);
-  const clients = await fetch(`${srv.url}/api/admin/clients`, { headers: { "X-Admin-Password": srv.adminPassword } }).then((r) => r.json());
-  const mine = clients.find((c) => c.profile === who.name);
+  const clients = await fetch(`${srv.url}/api/admin/people`, { headers: { "X-Admin-Password": srv.adminPassword } }).then((r) => r.json());
+  const mine = clients.clients.find((c) => c.profile === who.name);
   assert.equal(mine.visible, false, "the hidden tab said so");
   assert.equal(mine.hb, 60, "and it keeps a heartbeat");
   await setVisible(true);

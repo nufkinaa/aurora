@@ -196,7 +196,7 @@ const vfFor = async ({ src, srcMtime, height, hdr }) => {
   if (!support || !support.ok) return null;
   const f = await tm.sourceFacts(`${src}:${srcMtime}`, src);
   if (!f || !tm.isHdr(f)) return null;
-  const d = tm.decide({ ...f, scale, outHeight: height, available: support, env: { ...process.env, AURORA_TONEMAP: "force" } });
+  const d = tm.decide({ ...f, scale, outHeight: height, available: support, force: true });
   return d && d.vf ? d.vf : null;
 };
 

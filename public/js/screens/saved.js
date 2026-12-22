@@ -22,7 +22,7 @@
 // Only THIS device's copies; a kids profile sees only its own.
 import { el, icons, fmtBytes, toast, emptyState } from "../ui.js";
 import { navigate, untilLeave } from "../router.js";
-import { state, progressFor } from "../state.js";
+import { state, progressFor, viewer } from "../state.js";
 import { api } from "../api.js";
 import * as offline from "../offline.js";
 import { yourFilesSection } from "../localview.js";
@@ -30,6 +30,7 @@ import { deviceJobsSection } from "../devicejobs.js";
 import { mark, deviceIcon, trashIcon, restIcon, bagIcon, savedByItself, lastByItself } from "../offlineUi.js";
 import { saveButton } from "../offlineButtons.js";
 import { chooseButton } from "../offlineChoose.js";
+import { ls } from "../store.js";
 
 // (an episode whose only name is its file's — "Show S01E02" — is not named twice)
 const epName = (it) => (it.title && it.title !== it.showTitle && !/^.+ S\d+E\d+$/i.test(it.title) ? it.title : "");
@@ -49,7 +50,7 @@ const UNDO_MS = 6000; // as long as the line with Undo is up (ui.js toast)
 // the note about the browser clearing copies: beside the room until the person
 // says "Got it" (once per device), under the titles after that
 const NOTE_KEY = "aurora-offline-note-seen";
-const noteSeen = () => { try { return localStorage.getItem(NOTE_KEY) === "1"; } catch { return false; } };
+const noteSeen = () => ls.get(NOTE_KEY) === "1";
 
 export const renderSaved = async (root) => {
   const screen = el("div", { class: "screen saved-screen dev-home" });
@@ -187,7 +188,7 @@ export const renderSaved = async (root) => {
       el("span", {}, safari
         ? "Safari may clear these after a week without a visit. Add Aurora to the Home Screen (Share → Add to Home Screen) and they stay until you remove them."
         : "This browser may clear these if the device runs very short of space. Install Aurora (the browser's Install, or “Add to Home screen”) and they stay until you remove them."));
-    if (fresh) p.append(el("button", { class: "btn small focusable dev-note-ok", onclick: () => { try { localStorage.setItem(NOTE_KEY, "1"); } catch {} paint(); } }, "Got it"));
+    if (fresh) p.append(el("button", { class: "btn small focusable dev-note-ok", onclick: () => { ls.set(NOTE_KEY, "1"); paint(); } }, "Got it"));
     return p;
   };
   // under the titles: "Keep the next episode ready" — the switch, and what it did last
@@ -247,7 +248,7 @@ export const renderSaved = async (root) => {
   const paint = async () => {
     const mine = ++gen;
     // a kids profile sees only what it saved itself (offline.js listSavedFor)
-    const who = state.profile ? { id: state.profile.id, kids: !!state.profile.kids } : offline.lastWho();
+    const who = viewer();
     const [all, sum, kept, seen, queued] = await Promise.all([
       offline.listSavedFor(who),
       offline.storageSummary().catch(() => null),

@@ -14,7 +14,7 @@
 //       on a resize), and a few stars that twinkle. Put `el` first inside the
 //       play surface; destroy() when the screen goes.
 import { paintStars } from "./sharecard.js";
-import { reduced } from "./motion.js";
+import { reducedMotion } from "../ui.js";
 
 let cssReady = null;
 export const loadPlayCss = () => {
@@ -60,7 +60,7 @@ export const room = ({ seed = 11 } = {}) => {
   const onResize = () => { clearTimeout(t); t = setTimeout(paint, 150); };
   requestAnimationFrame(paint);
   window.addEventListener("resize", onResize);
-  if (reduced()) el.classList.add("is-still");
+  if (reducedMotion()) el.classList.add("is-still");
   return {
     el,
     destroy: () => { clearTimeout(t); window.removeEventListener("resize", onResize); el.remove(); },

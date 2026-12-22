@@ -25,10 +25,10 @@
 // the night sky, people as seats, the deck of js/play/deck.js, and the reveal
 // as the one reward. Only the look and the motion live here; the rules, the
 // words (groupwords.js) and the server's answers are as they were.
-import { el, icons, posterImg, artUrl, toast, haptic, debounce, openDialog, emptyState } from "../ui.js";
+import { el, icons, posterImg, artUrl, toast, haptic, debounce, openDialog, emptyState, reducedMotion } from "../ui.js";
 import { api } from "../api.js";
 import { state } from "../state.js";
-import { navigate, untilLeave } from "../router.js";
+import { navigate, untilLeave, screenTimers } from "../router.js";
 import { send, onMessage } from "../ws.js";
 import { pushScope, popScope, currentScope } from "../focus.js";
 import { uiHit } from "../telemetry.js"; // [analytics]
@@ -39,6 +39,7 @@ import { pullOf, setPull, depthOf, slam, SLAM_MS } from "../play/deck.js";
 import { pressable } from "../play/press.js";
 import { meteorBurst } from "../play/burst.js";
 import { tallyOf, isTie, tieJumps } from "../play/tally.js";
+import { ls } from "../store.js";
 
 const W = G.WORDS;
 // the words only this page says (the show around the result, the hand's count)
@@ -49,14 +50,12 @@ const SHOW = {
   skip: "Skip",
   card: (n, of) => `Card ${n} of ${of}`,
 };
-const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const DEVICE_KEY = "aurora-group-device";
 const deviceId = (() => {
-  let id = null;
-  try { id = localStorage.getItem(DEVICE_KEY); } catch {}
+  let id = ls.get(DEVICE_KEY);
   if (!id || !/^[\w-]{6,40}$/.test(id)) {
     id = `web${Math.random().toString(36).slice(2, 12)}`;
-    try { localStorage.setItem(DEVICE_KEY, id); } catch {}
+    ls.set(DEVICE_KEY, id);
   }
   return id;
 })();
@@ -172,7 +171,7 @@ const openSheet = (cls, label, children, { onClose } = {}) => {
 };
 
 // ---------- the first-time explanation ----------
-export const showTutorial = (pid, { onDone } = {}) => new Promise((resolve) => {
+const showTutorial = (pid, { onDone } = {}) => new Promise((resolve) => {
   let i = 0;
   const pic = el("div", { class: "gp-tut-art" });
   const title = el("h2", { class: "gp-tut-title" });
@@ -206,7 +205,7 @@ export const showTutorial = (pid, { onDone } = {}) => new Promise((resolve) => {
     [...dots.children].forEach((d, k) => d.classList.toggle("on", k === i));
     nextBtn.textContent = i === G.TUTORIAL.length - 1 ? W.letsGo : W.next;
     skipBtn.classList.toggle("hidden", i === G.TUTORIAL.length - 1);
-    if (!calm()) requestAnimationFrame(() => step.classList.add("in"));
+    if (!reducedMotion()) requestAnimationFrame(() => step.classList.add("in"));
     else step.classList.add("in");
   };
   go(0);
@@ -282,10 +281,8 @@ export const renderGroup = async (root, params = {}) => {
   screen.append(body);
   // the night sky behind the party; the page shows once its styles are in
   const play = mountPlay(screen, { seed: 47 });
-  const timers = new Set(); // the page's own short waits (pops, the show): none outlives the screen
-  const later = (fn, ms) => { const t = setTimeout(() => { timers.delete(t); fn(); }, ms); timers.add(t); return t; };
-  const never = (t) => { clearTimeout(t); timers.delete(t); };
-  untilLeave(() => { play.destroy(); for (const t of timers) clearTimeout(t); timers.clear(); });
+  const { later, never } = screenTimers();
+  untilLeave(() => play.destroy());
   // The room the page keeps under itself for a phone's tab bar is the
   // stylesheet's (#app's bottom padding). The swipe stage and the show stand
   // clear of the bar by that much; no height of the bar is written here.
@@ -712,7 +709,7 @@ export const renderGroup = async (root, params = {}) => {
 
       result: () => {
         const node = el("div", { class: `gp-result pg-prize${isScreen() ? " screen" : ""}` });
-        const reveal = sawVote && !calm(); // this page watched the votes come in: it gets the show
+        const reveal = sawVote && !reducedMotion(); // this page watched the votes come in: it gets the show
         let drawn = ""; // what is on the page (an update that changes nothing leaves it be)
         let lastKey = null;
         let shown = false;
@@ -1131,7 +1128,7 @@ export const renderGroup = async (root, params = {}) => {
         n.classList.add("leaving");
         n.tabIndex = -1;
         const w = Math.max(vw, 600);
-        if (calm()) { n.style.transition = "opacity 140ms linear"; n.style.opacity = "0"; }
+        if (reducedMotion()) { n.style.transition = "opacity 140ms linear"; n.style.opacity = "0"; }
         else {
           const dx = from ? from.dx : 0;
           const dy = from ? from.dy : 0;
@@ -1155,12 +1152,12 @@ export const renderGroup = async (root, params = {}) => {
           stamp?.style.setProperty("opacity", "1");
           go();
         }
-        setTimeout(() => n.remove(), calm() ? 160 : 320);
+        setTimeout(() => n.remove(), reducedMotion() ? 160 : 320);
       };
       // the key that matches the answer lights for a moment (arrows teach the buttons)
       const flashKey = (verdict) => {
         const k = answers.querySelector(`.ts-answer.${verdict}`);
-        if (!k || calm()) return;
+        if (!k || reducedMotion()) return;
         k.classList.add("is-hit");
         later(() => k.classList.remove("is-hit"), 260);
       };
@@ -1191,7 +1188,7 @@ export const renderGroup = async (root, params = {}) => {
           }
           follow.refresh();
         });
-        if (!queue.length) setTimeout(() => paint(), from || calm() ? 340 : SLAM_MS + 340); // (the last card is seen leaving)
+        if (!queue.length) setTimeout(() => paint(), from || reducedMotion() ? 340 : SLAM_MS + 340); // (the last card is seen leaving)
       };
       const undo = () => {
         const last = answeredHere.pop();
@@ -1247,7 +1244,7 @@ export const renderGroup = async (root, params = {}) => {
           }
           if (verdict) { uiHit(VERDICT_UI[verdict]); answer(verdict, { dx, dy }); return; } // [analytics]
           setPull(deck, 0);
-          n.style.transition = calm() ? "none" : "transform 260ms cubic-bezier(.2,.9,.3,1.2)";
+          n.style.transition = reducedMotion() ? "none" : "transform 260ms cubic-bezier(.2,.9,.3,1.2)";
           n.style.transform = "";
           for (const st of n.querySelectorAll(".ts-stamp")) st.style.opacity = "";
         };
