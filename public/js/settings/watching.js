@@ -42,7 +42,7 @@ const recommendations = async () => {
 export const watching = () => {
   const kid = !!state.profile.kids;
   const like = part("What you like",
-    goLine({ label: "Tap a few you loved", note: "Home learns from them.", to: "#/taste", ui: "settings.taste" }),
+    goLine({ label: "Pick a few you loved", note: "Home learns from them.", to: "#/taste", ui: "settings.taste" }),
     goLine({ label: "What you've watched", to: "#/preferences/watched", ui: "settings.history" }));
   return [
     part(null,

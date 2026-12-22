@@ -1,4 +1,4 @@
-// "Tap a few you loved": twelve posters, and a press says "loved it"; a second press takes it back. Every
+// "Pick a few you loved": twelve posters, and a press says "loved it"; a second press takes it back. Every
 // press is saved at once, and Home learns from it. Somebody new meets this page once, before Home; later it
 // is under Settings, Watching, with what was said before underneath.
 import React, {useCallback, useRef, useState} from 'react';
@@ -87,7 +87,7 @@ export default function Taste({navigation, route}: NativeStackScreenProps<RootSt
           </View>
         ) : (
           <TVFocusGuideView autoFocus>
-            <PageHead rail={false} title="Tap a few you loved" fact={n ? `${n} loved` : 'Home learns from them.'}>
+            <PageHead rail={false} title="Pick a few you loved" fact={n ? `${n} loved` : 'Home learns from them.'}>
               <Btn uiId="taste.search" icon="find" label="Look for one" hasTVPreferredFocus={looked.current} onPress={() => setLooking(true)} />
               <Btn uiId="taste.more" label="Show me others" busy={asking} onPress={others} />
               <Btn uiId="taste.done" primary={!first || said} label={first && !said ? 'Skip' : 'Done'} onPress={leave} />

@@ -171,7 +171,7 @@ export const openDoor = () => {
   setTimeout(show, 1500);
 };
 
-// Somebody new sees one page before their first Home: "Tap a few you loved" (screens/taste.js).
+// Somebody new sees one page before their first Home: "Pick a few you loved" (screens/taste.js).
 // -> its address, or null. Asked of the server once per person, and never makes anybody wait long.
 export const firstStop = async ({ anywhere = false } = {}) => {
   // (the door's own step in the history goes before any address is written)

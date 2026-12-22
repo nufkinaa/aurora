@@ -14,7 +14,7 @@
 //   https://nufurora.com/#/search/<words>         website's own form of it)
 //   https://nufurora.com/#/play/<id>              play it (the website's "… is ready" push)
 //   https://nufurora.com/#/new, #/household[/sent], #/saved
-//   #/wrapped, #/taste, #/choose                  the year, Tap a few you loved, Help me choose
+//   #/wrapped, #/taste, #/choose                  the year, Pick a few you loved, Help me choose
 //   #/pick                                        AI pick (shown when the server has AI)
 //   #/requests                                    a website-only page: said so, nothing opened
 //   https://nufurora.com/#/downloads, #/list, #/movies, #/shows, #/preferences

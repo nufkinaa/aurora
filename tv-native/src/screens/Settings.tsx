@@ -217,7 +217,7 @@ function Watching({prefs, save, kid, navigation, people}: Shared & {people: Retu
         <Switch uiId="settings.smartnext" label="Have the next episode ready" sub="Aurora fetches it while you watch, so it starts at once." on={prefs.smartDownloads} set={smartDownloads => save({smartDownloads})} />
       ) : null}
       <Group>What you like</Group>
-      <Row uiId="settings.taste" label="Tap a few you loved" sub="Home learns from them." onPress={() => navigation.push('Taste')} />
+      <Row uiId="settings.taste" label="Pick a few you loved" sub="Home learns from them." onPress={() => navigation.push('Taste')} />
       <Row uiId="settings.history" label="What you've watched" onPress={() => navigation.push('Watched')} />
       {house && kid === null ? (
         <>

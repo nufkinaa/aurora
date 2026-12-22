@@ -15,7 +15,7 @@ export default function Watching({prefs, save, kid, profileId}: Shared) {
         {kid === null ? <Toggle uiId="settings.smartnext" label="Have the next episode ready" sub="Aurora fetches it while you watch, so it starts at once." on={prefs.smartDownloads} set={smartDownloads => save({smartDownloads})} /> : null}
       </Part>
       <Part title="What you like">
-        <Go uiId="settings.taste" label="Tap a few you loved" sub="Home learns from them." onPress={() => pushPhone('Taste')} />
+        <Go uiId="settings.taste" label="Pick a few you loved" sub="Home learns from them." onPress={() => pushPhone('Taste')} />
         <Go uiId="settings.history" label="What you've watched" onPress={() => pushPhone('Settings', {page: 'watched'})} />
         {house && kid === null ? <Toggle uiId="settings.hh.toggle" label="Let people recommend to you" sub="Films and shows from the others here, on your Home." on={house.on} set={recommend} /> : null}
         {house?.on && muted.length ? (

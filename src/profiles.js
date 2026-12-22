@@ -836,7 +836,7 @@ const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 const THEMES = ["aurora", "oled", "warm"];
 // The on/off choices a profile carries (see `update` for each).
 // (groupTutorialSeen: "What do we watch tonight?" has shown this person its
-// first-time explanation. tasteAsked: "Tap a few you loved" has been offered once,
+// first-time explanation. tasteAsked: "Pick a few you loved" has been offered once,
 // before the first Home.)
 const PREF_SWITCHES = ["smartDownloads", "smartCleanup", "usageStats", "autoplayNext", "subsDefault", "readyNotice", "groupTutorialSeen", "tasteAsked", "skipIntros"];
 // Player options that follow the person, each a closed set:

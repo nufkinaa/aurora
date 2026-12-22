@@ -1,4 +1,4 @@
-// "Help me choose" and "Tap a few you loved": which titles stand there.
+// "Help me choose" and "Pick a few you loved": which titles stand there.
 import {Choice, choiceKey, heaps, nextChoice} from '../../src/choose';
 import {dealTwelve} from '../../src/tasteTwelve';
 import type {HeroItem, HomeRow} from '../../src/api';

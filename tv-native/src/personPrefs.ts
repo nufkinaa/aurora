@@ -28,7 +28,7 @@ export type PersonPrefs = {
   smartDownloads: boolean;
   smartCleanup: boolean;
   readyNotice: boolean;
-  // "Tap a few you loved" has been offered once
+  // "Pick a few you loved" has been offered once
   tasteAsked: boolean;
   nightMode: boolean;
   dialogueBoost: boolean;

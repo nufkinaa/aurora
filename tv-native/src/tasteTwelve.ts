@@ -1,4 +1,4 @@
-// "Tap a few you loved": which posters stand on the page, and somebody new's one stop before Home. The
+// "Pick a few you loved": which posters stand on the page, and somebody new's one stop before Home. The
 // website's twin is public/js/screens/taste.js.
 export const MANY = 12;
 export type TasteCard = {

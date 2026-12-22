@@ -1,4 +1,4 @@
-// "Tap a few you loved": twelve posters, and a tap says "loved it"; a second one takes it back. Every tap is
+// "Pick a few you loved": twelve posters, and a tap says "loved it"; a second one takes it back. Every tap is
 // saved at once (useTwelve.ts, shared with the TV), and Home learns from it. Somebody new meets this page once,
 // before Home; later it is under Settings, with what was said before underneath.
 import React, {useCallback, useEffect, useRef} from 'react';
@@ -92,7 +92,7 @@ export default function Taste({navigation, route}: NativeStackScreenProps<PhoneS
         keyboardDismissMode="on-drag"
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{paddingBottom: under + FOOT + 12}}>
-        <Head title="Tap a few you loved" sub="Home learns from them." right={flat ? field : null}>
+        <Head title="Pick a few you loved" sub="Home learns from them." right={flat ? field : null}>
           {flat ? null : field}
         </Head>
         <View style={[s.grid, {columnGap: gap.across, rowGap: gap.across, minHeight: looking ? card * 1.5 : 0}]}>
@@ -112,7 +112,7 @@ export default function Taste({navigation, route}: NativeStackScreenProps<PhoneS
         {looking ? null : <Btn wide={!flat} label="Show me others" uiId="taste.more" busy={t.asking} disabled={!t.twelve} onPress={others} style={s.solid} />}
         <Btn wide={!flat} primary={!first || t.said} label={first && !t.said ? 'Skip' : 'Done'} uiId="taste.done" onPress={leave} style={first && !t.said ? s.solid : undefined} />
       </View>
-      <Top bar={bar} title="Tap a few you loved" />
+      <Top bar={bar} title="Pick a few you loved" />
     </View>
   );
 }

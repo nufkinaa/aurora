@@ -1,4 +1,4 @@
-// "Tap a few you loved" (#/taste): a tap says so and is saved at once, another takes it back,
+// "Pick a few you loved" (#/taste): a tap says so and is saved at once, another takes it back,
 // others come on asking and any title can be looked up, and somebody new meets the page once,
 // before Home. The private server is given a well-known list of its own
 // (data/cache/search-known.json), its posters drawn here.

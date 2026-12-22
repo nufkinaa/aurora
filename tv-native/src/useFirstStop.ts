@@ -1,4 +1,4 @@
-// Somebody new meets one page before their first Home: "Tap a few you loved". The server is asked once per
+// Somebody new meets one page before their first Home: "Pick a few you loved". The server is asked once per
 // person whether anything is known of them, and never makes anybody wait long.
 import {useEffect, useState} from 'react';
 import {api} from './api';

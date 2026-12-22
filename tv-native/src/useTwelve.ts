@@ -1,4 +1,4 @@
-// "Tap a few you loved", as a screen uses it: the twelve posters, what was said about them, and a title one
+// "Pick a few you loved", as a screen uses it: the twelve posters, what was said about them, and a title one
 // has in mind. Every press is saved at once and put back when that failed. The TV and the phone share it.
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {api} from './api';

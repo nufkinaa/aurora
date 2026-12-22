@@ -4,7 +4,7 @@
 // every second while this page is open.
 import { state } from "../state.js";
 import { api } from "../api.js";
-import { el, icons, toast, fmtClock, emptyState, openDialog } from "../ui.js";
+import { el, icons, toast, fmtClock, emptyState, openDialog, artUrl } from "../ui.js";
 import { navigate, untilLeave } from "../router.js";
 import { openMenu } from "../menu.js";
 import { pushScope, popScope } from "../focus.js";
@@ -204,7 +204,7 @@ export const renderRemote = async (root, params = {}) => {
           line.removeAttribute("aria-busy");
         },
       },
-      el("span", { class: "rm-thumbnail" }, src ? el("img", { src, alt: "", loading: "lazy", decoding: "async" }) : null, going ? el("span", { class: "track", style: { "--p": going.position / going.duration } }, el("i")) : null),
+      el("span", { class: "rm-thumbnail" }, src ? el("img", { src: artUrl(src, 260), alt: "", loading: "lazy", decoding: "async", onerror: (e) => e.target.remove() }) : null, going ? el("span", { class: "track", style: { "--p": going.position / going.duration } }, el("i")) : null),
       el("span", { class: "line-words" }, el("b", { dir: "auto" }, it.showTitle || it.title), it.showId ? el("small", {}, seOf(it)) : null));
       return line;
     }));

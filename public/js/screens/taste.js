@@ -1,4 +1,4 @@
-// "Tap a few you loved" (#/taste): twelve posters, and a tap says "loved it". Home learns from
+// "Pick a few you loved" (#/taste): twelve posters, and a tap says "loved it". Home learns from
 // them. Every tap is saved at once (POST …/taste/answer, "love"); a second tap takes it back.
 // Somebody new meets it once, before Home (door.js firstStop); later it is under Settings,
 // Watching, where what was said before stands under the posters and can be taken back too.
@@ -115,7 +115,7 @@ export const renderTaste = async (root) => {
   const row = (title, said, verdict) => (said.size ? el("section", { class: "row" }, el("h2", { class: "row-title" }, title),
     el("div", { class: "row-scroller" }, [...said.values()].reverse().map((x) => tile(x.t, said, verdict)))) : null);
   page.append(
-    el("header", { class: "page-head" }, el("div", {}, el("h1", { class: "page-title" }, "Tap a few you loved"), el("p", { class: "page-sub" }, "Home learns from them.")), input),
+    el("header", { class: "page-head" }, el("div", {}, el("h1", { class: "page-title" }, "Pick a few you loved"), el("p", { class: "page-sub" }, "Home learns from them.")), input),
     el("div", { class: "loved-grid" }, grid, none, el("div", { class: "loved-foot" }, others, done, count)),
     ...[row("You loved", loves, "love"), row("Not for you", nopes, "nope")].filter(Boolean));
   deal(deck.cards);
