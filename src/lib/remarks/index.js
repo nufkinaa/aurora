@@ -1,12 +1,9 @@
-// Home's remark and Wrapped's roasts, one source of truth for every app.
+// Home's remark and Wrapped's roasts, one source for every app.
 //
-// Memory is per profile and in this process only — no disk write per request.
-// After a restart it starts empty, and two things keep the promise of "not
-// the same thing again": the apps send back the ids they were shown lately
-// (`seen`, ids only), which become the oldest part of the no-repeat window,
-// and they keep the line they were given for the ten-minute hold themselves.
-// What is lost on a restart is only which lines of a kind were used since it
-// last ran dry — a fresh lap of that kind, minus the lines the app sent back.
+// Memory is per profile and in this process only. After a restart the apps keep the
+// promise of "not the same thing again": they send back the ids they were shown
+// lately (`seen`), the oldest part of the no-repeat window, and hold the current
+// line for its ten minutes themselves.
 "use strict";
 
 const { pick, newMemory, absorbSeen, RECENT } = require("./picker");

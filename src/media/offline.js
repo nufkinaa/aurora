@@ -1,57 +1,16 @@
-// Offline copies: a browser-playable file per library video, at the quality
-// the person asked for.
-//
-// A device that saves a title for the plane needs an MP4 it can decode on its
-// own — most library files are MKV/HEVC/AC-3, which no browser plays without
-// the server's help. So "prepare" makes one, once, cached under
-// data/cache/offline and served with Range support by /offline/file/:id.
-//
-// Four qualities, and three ways of getting there, cheapest first:
-//
-//   original   the file as it is. Already an MP4 with H.264 + AAC/MP3: served
-//              directly, nothing to prepare. Otherwise, when the VIDEO is one
-//              the device decodes (H.264 anywhere; HEVC where the device says
-//              it can), a REMUX — the video copied untouched into an MP4, only
-//              the audio re-encoded to AAC. That runs at disk speed (seconds,
-//              not the length of the film) and keeps full picture quality.
-//   1080 / 720 / 480
-//              a real re-encode to H.264 at that height (never upscaled),
-//              stereo AAC. Slow, small, plays everywhere.
-//
-// The old behaviour was "720p re-encode, always" — a laptop waited through a
-// full encode to get a worse picture than the file it could have had in
-// seconds. `options()` lays the choices out with honest sizes so the client
-// can ask (elia: "we should ask the user what resolution he prefers").
-//
-// TWO LANES, one ffmpeg in each (a phone can wait; the streaming server can't
-// be starved), progress parsed from ffmpeg's own -progress stream:
-//   copy     the repackagings ("original" with the video copied): the disk's
-//            speed, seconds — never held back by anything heavy;
-//   encode   the real re-encodes, which wait for their place (cpuwork.js).
-// Before (2026-10-20, elia on his iPhone: "choosing Original just says
-// 'Preparing on the server' and does not start"), there was ONE slot for
-// both: a play-ready copy made ahead of time (preconvert.js, after every
-// download) took it — and kept it while it waited for viewers to stop, or sat
-// paused under one — and a person's ten-second repackaging queued behind an
-// hour of somebody else's encode, saying nothing. Now:
-//   - a repackaging never waits for an encode (its own lane);
-//   - a person's own request goes ahead of every copy made ahead of time —
-//     one waiting for its place is passed, one already running is SET ASIDE
-//     (stopped, and queued again behind the person's);
-//   - a job that waits says why (status().wait: behind another copy, the
-//     server busy with somebody's stream, paused), and the log says so too;
-//   - a person can cancel (cancel()), a failed copy can be asked for again,
-//     a copy the sweep removed is made again, and a conversion that stops
-//     producing anything for STALL_MS is stopped as failed instead of
-//     "working" for ever.
-//
-// These are BACKGROUND jobs (cpuwork.js): they run at the lowest priority on
-// half the machine's threads; an ENCODE is not started while somebody's
-// stream is being encoded, is paused when one starts (Linux/macOS; on Windows
-// the idle priority class does the yielding), and can be shed back into this
-// queue. A copy somebody asked for goes ahead of the play-ready copies made
-// after a download. (Before, they ran at normal priority on every thread —
-// above the viewers' own encoders.)
+// Offline copies: an MP4 a device can decode on its own, per library video, at the
+// quality the person asked for. Made once, cached under data/cache/offline, served
+// by /offline/file/:id. Cheapest way first:
+//   original   the file as it is; else, when the device decodes the VIDEO, a
+//              REMUX (the video copied into an MP4, only the audio re-encoded)
+//   1080 / 720 / 480   a re-encode to H.264 at that height (never upscaled)
+// TWO LANES, one ffmpeg in each: the repackagings (the disk's speed), and the
+// re-encodes, which wait for their place (cpuwork.js: BACKGROUND work, paused or
+// shed under a viewer's encode).
+// A person's own request goes ahead of every copy made ahead of time
+// (preconvert.js): a waiting one is passed, a running one SET ASIDE. A job that
+// waits says why (status().wait); one that produces nothing for STALL_MS is stopped
+// as failed.
 const fs = require("fs");
 const path = require("path");
 const { spawn } = require("child_process");
@@ -67,12 +26,10 @@ const QUALITIES = ["original", "1080", "720", "480"];
 // anything is made (kbit/s, video + stereo AAC). An estimate, said as one.
 const KBPS = { 1080: 4200 + 128, 720: 2100 + 128, 480: 950 + 128 };
 
-// The server's disk is small and these copies are DUPLICATES of files it
-// already holds (an "original" copy is the whole film again). A copy exists
-// for one purpose — a device fetching it — so it is kept only as long as that
-// takes: removed half a day after it was last asked for, the oldest go first
-// once the folder passes its cap, and nothing is made when the disk has no
-// room for it. Making one again later costs seconds (remux) or one encode.
+// The server's disk is small and these copies are DUPLICATES of files it already
+// holds, for a device to fetch: removed half a day after a copy was last asked for,
+// the oldest go first once the folder passes its cap, and nothing is made when the
+// disk has no room for it.
 const KEEP_MS = 12 * 3600 * 1000;
 const MAX_BYTES = Math.max(1, Number(config.offlineCacheGb) || 8) * 1024 ** 3;
 const IN_USE_MS = 30 * 60 * 1000;
@@ -88,12 +45,10 @@ const lanes = { copy: null, encode: null }; // the job key running in each lane
 let encodeAsk = null; // a place at cpuwork's gate is being asked for (which job gets it is chosen when it comes)
 const STALL_MS = 10 * 60 * 1000; // no word from ffmpeg for this long (not paused): it is stuck
 
-// A copy is a quality AND a sound (2026-11-10 round 2: one copy = one
-// language). The sound rides in the quality as a VARIANT — "720~a1" is 720p
-// with the file's second audio stream — so everything keyed by the quality
-// (jobs, the queue, the file name, /offline/file?q=) keeps working, and a
-// plain "720" is the first audio stream, as it always was (the phone app
-// 1.1.2 and older never send one).
+// A copy is a quality AND a sound. The sound rides in the quality as a VARIANT
+// ("720~a1" is 720p with the file's second audio stream), so everything keyed by the
+// quality (jobs, the queue, the file name, /offline/file?q=) covers it. A plain
+// "720" is the first audio stream (older apps send nothing else).
 //   normQuality(q, a?) → "720" | "720~a2" …   splitV(v) → { q: "720", a: 2 }
 const VARIANT_RE = /^(original|1080|720|480)~a(\d{1,2})$/;
 const normQuality = (q, a = 0) => {
@@ -119,14 +74,13 @@ const mtimeOf = (p) => {
   try { return Math.floor(fs.statSync(p).mtimeMs); } catch { return 0; }
 };
 
-// 720 keeps the pre-quality file name, so copies prepared before this
-// existed are still found.
+// 720 has no quality in its file name: older copies are still found.
 const outFileFor = (id, srcPath, q = "720") =>
   path.join(DIR, `${id}-${mtimeOf(srcPath)}${q === "720" ? "" : `-${String(q).replace("~", "-")}`}.mp4`);
 
-// Can a browser play the file as it is? Only when we KNOW the codecs are
-// H.264 + AAC/MP3 in an MP4-family container; an unprobed MP4 is assumed
-// fine (ffprobe missing means no transcode is possible anyway).
+// Can a browser play the file as it is? Only when we KNOW the codecs are H.264 +
+// AAC/MP3 in an MP4-family container; an unprobed MP4 is assumed fine (ffprobe
+// missing means no transcode is possible anyway).
 const isDirect = (srcPath) => {
   const ext = path.extname(srcPath).slice(1).toLowerCase();
   if (!DIRECT_CONTAINERS.has(ext)) return false;
@@ -139,9 +93,9 @@ const isDirect = (srcPath) => {
   return true;
 };
 
-// How "original" is reached for this file on this device: served as is,
-// remuxed (video copied), or not at all (the device can't decode the video).
-// `caps.hevc`: the client says its browser plays HEVC in MP4.
+// How "original" is reached for this file on this device: served as is, remuxed
+// (video copied), or not at all (the device can't decode the video). `caps.hevc`:
+// the client says its browser plays HEVC in MP4.
 const originalMode = (srcPath, caps = {}) => {
   if (isDirect(srcPath)) return "direct";
   const m = metadata.getCached(srcPath);
@@ -188,9 +142,9 @@ const toRemove = (copies, { now = Date.now(), keepMs = KEEP_MS, maxBytes = MAX_B
   }
   for (const c of kept) { // oldest use first
     if (total <= maxBytes) break;
-    // asked for in the last half hour: a device is probably fetching it
-    // right now — a copy bigger than the whole cap must still get delivered
-    // (a copy dated in the future is a kept one, not one in use: the cap still wins)
+    // asked for in the last half hour: a device is probably fetching it right now, and a
+    // copy bigger than the whole cap must still get delivered (a copy dated in the
+    // future is a kept one, not one in use)
     if (now >= c.usedAt && now - c.usedAt < IN_USE_MS) continue;
     gone.push(c);
     total -= c.size;
@@ -215,9 +169,8 @@ const sweep = () => {
   return freed;
 };
 
-// A copy that is being fetched stays: every request for it moves its date.
-// (Never backwards: a play-ready copy made ahead of time carries a date in
-// the future — its keep-until — and being played must not shorten that.)
+// A copy that is being fetched stays: every request for it moves its date. Never
+// backwards: a copy made ahead of time carries a date in the future, its keep-until.
 const touchCopy = (file) => {
   try {
     const now = new Date();
@@ -234,10 +187,9 @@ const roomFor = (bytes) => {
   } catch { return null; }
 };
 
-// What a repackaging costs, honestly (audit 2026-11-10): the picture is
-// copied in seconds, but a sound the device can't play (AC-3, DTS, E-AC-3 —
-// most films) is converted, at roughly 20× real time on a busy server: a
-// 2-hour film is minutes, not the "seconds" this used to promise.
+// What a repackaging costs: the picture is copied in seconds, but a sound the device
+// can't play (AC-3, DTS, E-AC-3: most films) is converted, at roughly 20× real time
+// on a busy server. A 2-hour film is minutes.
 const AUDIO_SPEED = 20;
 const repackNote = (srcPath, duration) => {
   const m = metadata.getCached(srcPath);
@@ -297,11 +249,10 @@ const options = (id, caps = {}) => {
 };
 
 // The choices for a title that is NOT in the library yet (a device's wish,
-// offlinewish.js). Nothing is known about the file but what the download
-// says: its size (the original), its resolution label; the re-encodes are
-// estimated from the running time when the client knows it. The picture's
-// codec is unknown until it lands — Original says what happens if this
-// device cannot play it.
+// offlinewish.js). All that is known is what the download says: its size (the
+// original) and its resolution label; the re-encodes are estimated from the running
+// time when the client knows it. The picture's codec is unknown until it lands, so
+// Original says what happens if this device cannot play it.
 const wishOptions = ({ type, imdbId, season, episode, duration = 0 } = {}) => {
   let job = null;
   try {
@@ -341,8 +292,8 @@ const wishOptions = ({ type, imdbId, season, episode, duration = 0 } = {}) => {
   return { options: out, duration: secs, ffmpeg: !!config.ffmpegAvailable, download: job ? { id: job.id, status: job.status, progress: job.progress || 0 } : null };
 };
 
-// Why a job that is not running yet (or is paused) is not making progress —
-// for the person looking at "Preparing…" (status().wait) and the log.
+// Why a job that is not running yet (or is paused) makes no progress, for the person
+// looking at "Preparing…" (status().wait) and the log.
 //   → { reason: "behind" | "viewers" | "busy" | "paused", text, before } or null
 const waitOf = (key, job) => {
   if (!job) return null;
@@ -388,8 +339,8 @@ const status = (id, quality, caps = {}) => {
   const file = outFileFor(id, e.path, q);
   const key = jobKey(id, q);
   let job = jobs.get(key);
-  // made once, then cleared by the sweep (or by hand): it is made again —
-  // "ready" with no file behind it used to send a device to a 404 for good
+  // made once, then cleared by the sweep (or by hand): it is made again, or "ready"
+  // with no file behind it sends a device to a 404 for good
   if (job && job.state === "ready" && !fs.existsSync(file)) { jobs.delete(key); job = null; }
   if (fs.existsSync(file) && (!job || job.state !== "working")) {
     return { state: "ready", quality: base, ...(audio ? { audio } : {}), direct: false, url: `/offline/file/${id}?q=${encodeURIComponent(q)}`, sizeBytes: fs.statSync(file).size };
@@ -402,19 +353,17 @@ const status = (id, quality, caps = {}) => {
   return { state: "idle", quality: base };
 };
 
-// `keepMs`: keep the finished copy at least this long (preconvert.js) —
-// stamped as a date in the future, which the sweep reads as "used then".
-// A request WITHOUT keepMs is a person's: it goes ahead of every copy made
-// ahead of time, and one of those running in its lane is set aside for it.
-// `person: true` with a keepMs: somebody's request whose copy is still kept
-// that long — a device's wish (offlinewish.js): it waits for the phone to come
-// back, and it goes ahead of the copies made ahead of time like any person's.
+// `keepMs`: keep the finished copy at least this long (preconvert.js), stamped as a
+// date in the future, which the sweep reads as "used then".
+// A request WITHOUT keepMs is a person's: it goes ahead of every copy made ahead of
+// time, and one of those running in its lane is set aside for it. `person: true`
+// with a keepMs: a device's wish (offlinewish.js), kept until the phone comes back
+// and still ahead of the copies made ahead of time.
 const prepare = (id, quality, caps = {}, { keepMs = 0, person: asPerson = null } = {}) => {
   const q = normQuality(quality);
   const key = jobKey(id, q);
   const person = asPerson != null ? !!asPerson : !(keepMs > 0);
-  // a copy that failed before is tried again when somebody asks again (it
-  // used to answer the old error until the server restarted)
+  // a copy that failed before is tried again when somebody asks again
   const old = jobs.get(key);
   if (old && old.state === "error") jobs.delete(key);
   const st = status(id, q, caps);
@@ -440,8 +389,8 @@ const prepare = (id, quality, caps = {}, { keepMs = 0, person: asPerson = null }
     return st;
   }
   if (st.state === "unavailable" || st.state === "error") return st;
-  // Room first: clear what is no longer needed, then refuse rather than fill
-  // the disk the library and the downloads live on.
+  // Room first: clear what is not needed, then refuse rather than fill the disk the
+  // library and the downloads live on.
   sweep();
   const e = entryFor(id);
   const opt = (options(id, caps).options || []).find((o) => o.quality === splitV(q).q);
@@ -474,9 +423,8 @@ const makeRoomFor = (key) => {
   try { holder.child.kill("SIGKILL"); } catch {}
 };
 
-// A person no longer wants the copy (the phone's Cancel). It stops when
-// nobody else is waiting for it; a copy that is also being made ahead of
-// time goes back to being that.
+// A person's Cancel. The copy stops when nobody else is waiting for it; one that is
+// also being made ahead of time goes back to being that.
 const cancel = (id, quality) => {
   const q = normQuality(quality);
   const key = jobKey(id, q);
@@ -502,10 +450,9 @@ const cancel = (id, quality) => {
   return { state: "idle", quality: splitV(q).q, cancelled: true };
 };
 
-// The ffmpeg arguments for one job. Exported for tests: this is where
-// "original" becomes a copy instead of an encode.
-// `threads` (the background cap, cpuwork.js): decoder, filters and encoder
-// alike — without it ffmpeg takes every core for each.
+// The ffmpeg arguments for one job: this is where "original" becomes a copy instead
+// of an encode. `threads` (the background cap, cpuwork.js) is set on decoder,
+// filters and encoder alike, or ffmpeg takes every core for each.
 const argsFor = (srcPath, tmp, v, caps = {}, { threads = 0 } = {}) => {
   const { q, a: audio } = splitV(v);
   const m = metadata.getCached(srcPath);
@@ -532,10 +479,8 @@ const argsFor = (srcPath, tmp, v, caps = {}, { threads = 0 } = {}) => {
     "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", ...cap,
     "-vf", `scale=-2:'min(${target},ih)'`,
     "-pix_fmt", "yuv420p",
-    // the sound: stereo AAC at 192k — no longer 128k (elia 2026-11-29, "we
-    // should never sacrifice sound quality"). Still two channels: this copy is
-    // one file for every phone of the house, an iPhone's AVPlayer included,
-    // which no rig here can check with 5.1
+    // the sound: stereo AAC at 192k, never lower. Two channels because this copy is one
+    // file for every phone of the house, and 5.1 is unchecked on an iPhone's AVPlayer.
     "-c:a", "aac", "-b:a", "192k", "-ac", "2",
     ...tail,
   ];
@@ -602,9 +547,9 @@ const pumpCopy = () => {
   }
 };
 
-// Encodes: one at a time, each when cpuwork gives it a place. WHICH job
-// gets the place is chosen when the place comes — so a person who asks while
-// a copy made ahead of time waits for viewers to stop is not behind it.
+// Encodes: one at a time, each when cpuwork gives it a place. WHICH job gets the
+// place is chosen when the place comes, so a person who asks while a copy made ahead
+// of time waits is not behind it.
 const pumpEncode = () => {
   if (lanes.encode || encodeAsk || nextIndex("encode") < 0) return;
   const peek = () => { const at = nextIndex("encode"); return at < 0 ? null : queue[at]; };
@@ -676,10 +621,9 @@ const start = ({ id, q, ahead, e, job, place }) => {
   );
   job.child = child;
   if (place) place.attach(child);
-  // a repackaging: quick, and nobody's stream. Made ahead of time, nobody
-  // waits for it: the lowest priority. A person's (Original on a phone): at
-  // the viewers' level — at the lowest it starved behind any stream being
-  // encoded on every core, and the phone said "Preparing" for minutes.
+  // a repackaging: quick, and nobody's stream. Made ahead of time: the lowest
+  // priority. A person's: at the viewers' level, or it starves behind any stream being
+  // encoded on every core.
   else if (ahead) cpuwork.background.lower(child);
   else cpuwork.viewer.level(child);
   let buf = "";
@@ -751,8 +695,8 @@ const start = ({ id, q, ahead, e, job, place }) => {
 const readyListeners = new Set();
 const onReady = (fn) => { readyListeners.add(fn); return () => readyListeners.delete(fn); };
 
-// Nothing from ffmpeg for STALL_MS, and not paused on purpose: stopped, as a
-// failure the phone can show (it used to say "Preparing" for ever).
+// Nothing from ffmpeg for STALL_MS, and not paused on purpose: stopped, as a failure
+// the phone can show.
 const checkStalls = (now = Date.now()) => {
   const stopped = [];
   for (const key of [lanes.copy, lanes.encode]) {
@@ -783,9 +727,9 @@ const fileFor = (id, quality) => {
 setTimeout(sweep, 60 * 1000).unref();
 setInterval(sweep, 3600 * 1000).unref();
 
-// For the healer: the conversion in progress (if any) and what is queued.
-// (the encode first: that is the one that can run long; `waiting`: the oldest
-// request still in the queue, so a job that never starts is seen too)
+// For the healer: the conversion in progress (if any; the encode first, the one that
+// can run long) and what is queued. `waiting`: the oldest request still in the
+// queue, so a job that never starts is seen too.
 const load = () => {
   const running = lanes.encode || lanes.copy;
   const j = running ? jobs.get(running) : null;

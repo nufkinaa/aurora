@@ -38,13 +38,29 @@ test('expired entries leave when the next one comes in', async () => {
   let now = 1_000_000;
   jest.spyOn(Date, 'now').mockImplementation(() => now);
   queue(ok({id: 'a'}), ok({id: 'b'}));
-  await api.item('a'); // 45 s
+  await api.item('a'); // answers for 45 s, and for ten minutes to a player that opens
   await api.item('b');
   expect(_memoInternals.keys()).toEqual(['/api/item/a', '/api/item/b']);
-  now += 46_000;
+  now += 600_000;
   queue(ok({trailers: []}));
   await api.discoverMeta('movie', 'tt9');
   expect(_memoInternals.keys()).toEqual(['meta:movie:tt9']);
+});
+
+test('a player that opens takes what a page read within ten minutes, if it can be played', async () => {
+  let now = 1_500_000;
+  jest.spyOn(Date, 'now').mockImplementation(() => now);
+  queue(ok({id: 'a', videoUrl: '/stream/video/a'}), ok({id: 'b', videoUrl: null}));
+  await api.item('a', 'p1');
+  await api.item('b', 'p1');
+  now += 500_000;
+  await expect(api.itemToPlay('a', 'p1')).resolves.toMatchObject({videoUrl: '/stream/video/a'});
+  expect(sent).toHaveLength(2);
+  queue(ok({id: 'b', videoUrl: '/stream/video/b'}));
+  await expect(api.itemToPlay('b', 'p1')).resolves.toMatchObject({videoUrl: '/stream/video/b'});
+  forgetLibraryReads();
+  queue(ok({id: 'a', videoUrl: '/stream/video/other'}));
+  await expect(api.itemToPlay('a', 'p1')).resolves.toMatchObject({videoUrl: '/stream/video/other'});
 });
 
 test('a key asked again after it expired moves to the young end', async () => {

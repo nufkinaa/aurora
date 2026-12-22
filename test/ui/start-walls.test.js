@@ -12,6 +12,7 @@ const assert = require("node:assert/strict");
 const fs = require("fs");
 const path = require("path");
 const { suite, player, signIn: signInAs, goto: gotoOn, certificatesSeed, IDS } = require("./helpers");
+const { answer } = require("./support/door");
 const { seed: personSeed } = require("./support/person-seed");
 
 const xray = personSeed()["cache/xray.json"][`t|movie|${IDS.film1}`];
@@ -35,7 +36,7 @@ const ui = suite({
   },
 });
 
-const PRIMARY = ".detail-actions > .btn-primary";
+const PRIMARY = '[data-ui="detail.play"]';
 const REFUSED_403 = /Failed to load resource.*403/;
 const WALL_401 = /Failed to load resource.*401/;
 
@@ -121,16 +122,15 @@ ui.test("sign-in required: a start from the title page — the requests sent ahe
       [`${base}/seg00000.ts?v=copy`],
       [`${base}/bye`, { method: "POST" }],
       ["/api/tv/tuning"],
+      [`/api/tv/start/${id}?at=0`],
     ]) assert.equal(await nobody(url, init), "401 signin", url);
     // …and a session that does not exist is nobody
     assert.equal(await nobody(`${base}/bye`, { method: "POST", headers: { Cookie: "aurora_session=not-a-session", "X-Session": "not-a-session" } }), "401 signin");
 
     // somebody: sign in (the cookie is all the page's media requests carry)
     await goto("#/", { wait: false });
-    await page.waitForSelector('.login-card input[name="identifier"]');
-    await page.fill('.login-card input[name="identifier"]', profiles.member.username);
-    await page.fill('.login-card input[name="password"]', profiles.member.password);
-    await page.click(".login-card .af-btn.primary");
+    await answer(page, "username", profiles.member.username);
+    await answer(page, "password", profiles.member.password);
     await page.waitForSelector("#app .screen");
     const seen = streams(page);
     const marks = player.marks(page);
@@ -173,6 +173,28 @@ ui.test("sign-in required: a start from the title page — the requests sent ahe
 // ---------- the usage-statistics switch ----------
 
 // ---------- the person sheet, around a start ----------
+ui.test("a repackaged film paused right at its start stays paused, with “Who is this?” over it, and plays on when it is asked to", async ({ page, srv, signIn, freshProfile, lib }) => {
+  const me = await freshProfile();
+  await signIn(me);
+  const marks = player.marks(page);
+  await player.open(page, srv, lib.film2.id, { min: 0.2 });
+  assert.equal(await page.locator(".player .player-who").isVisible(), false, "it is asked only while the film is paused");
+  await player.press(page, "Play/Pause");
+  await page.click(".player .player-who");
+  await page.locator(".player .who-list li", { hasText: "Nora Chris" }).first().waitFor();
+  const at = (await player.state(page)).t;
+  // the first seconds of a start are when the player acts on its own (the
+  // start watch, the resume playhead, the first frame's bookkeeping, the
+  // line watcher waking up): none of it may move a film the viewer paused
+  await page.waitForTimeout(7000);
+  const later = await player.state(page);
+  assert.equal(later.paused, true, "the film started playing under the panel");
+  assert.ok(Math.abs(later.t - at) < 0.3, `the film moved under the panel: ${at} → ${later.t}`);
+  assert.equal(marks.named("first-frame").length, 1, "one first frame, however long the film then stood paused");
+  await player.closePanel(page);
+  await player.press(page, "Play/Pause");
+  await player.playing(page, { id: lib.film2.id });
+});
 
 // ---------- subtitles that come on by themselves ----------
 ui.test("subtitles on by default: a repackaged film starts with its embedded track showing, and the track's extraction does not hold the first frame up", async ({ page, goto, signIn, freshProfile, lib }) => {
@@ -212,12 +234,12 @@ ui.test("the server is busy at a start (503 + Retry-After): the player waits and
   await goto("#/movies");
   const t0 = Date.now();
   await page.evaluate((h) => { location.hash = h; }, `#/play/${lib.film2.id}`);
-  // while it waits: a spinner, not a black page with nothing on it
-  await page.waitForSelector("#app .player-starting .spinner", { timeout: 1800 });
+  // while it waits: the waiting screen, not a black page with nothing on it
+  await page.waitForSelector("#app .player.waiting .player-wait", { timeout: 1800 });
   await page.waitForSelector("#app .player video");
   await player.playing(page, { id: lib.film2.id });
   await firstFrame(marks);
-  assert.equal(await page.locator("#app .player-starting").count(), 0, "the waiting spinner is gone once the player is up");
+  await page.locator("#app .player-wait").waitFor({ state: "detached", timeout: 3000 });
   assert.ok(Date.now() - t0 >= 1900, "it did not wait for the server");
   assert.deepEqual(marks.named("busy-wait").map((m) => m.n), [1, 2]);
   assert.equal(asked, 3, "asked again exactly when told to, then served");
@@ -235,10 +257,10 @@ ui.test("a watch party on a repackaged film: the guest joins where the host is, 
   await player.open(page, srv, id);
   await player.jump(page, 14);
   await player.advancing(page);
-  await player.press(page, "Watch together");
+  await player.pick(page, "Settings", "Watch together");
   await page.click('.player [data-ui="player.party.start"]');
   await page.waitForSelector(".player .party-code");
-  const code = (await page.textContent(".player .party-code")).trim();
+  const code = (await page.textContent(".player .party-code b")).trim();
   assert.match(code, /^[A-Z0-9]{4}$/);
 
   const ctx2 = await context.browser().newContext({ viewport: { width: 1280, height: 720 }, serviceWorkers: "block" });
@@ -252,7 +274,7 @@ ui.test("a watch party on a repackaged film: the guest joins where the host is, 
     await signInAs(page2, srv, guest);
     await gotoOn(page2, srv, "#/movies");
     await gotoOn(page2, srv, `#/play/${id}?party=${code}`, { selector: "#app .player video" });
-    await page2.waitForFunction(() => /Joined/.test(document.getElementById("toasts").innerText), null, { timeout: 15000 });
+    await page2.waitForFunction(() => /You are watching with/.test(document.querySelector(".player .player-note").innerText), null, { timeout: 15000 });
     await player.playing(page2, { id });
     await firstFrame(marks2);
     const clocks = async () => {

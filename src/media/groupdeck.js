@@ -1,60 +1,24 @@
-// "What do we watch tonight?" — the deck and the group score (2026-11-09).
-//
-// A few people in a room swipe yes / maybe / no on their own phones; this is
-// the pure part: which titles go in the deck, and how the answers become one
-// pick everyone can live with.
+// "What do we watch tonight?": the deck and the group score. The pure part;
+// routes/group.js gathers the data.
 //
 // THE DECK (buildDeck)
-//   FROM          the household's own candidates: the library (always), the
-//                 recommender's index and the well-known catalogue (the "Swipe
-//                 your taste" pool, media/tastedeck.js) — gathered by the
-//                 route (routes/group.js), handed in here.
-//   FILTERED      by the starter's choices: films / series / both, a mood
-//                 (MOODS: genres, plus the taxonomy's themes when the index
-//                 knows them), a length ("under 2 h" — a film's runtime, a
-//                 series' episode length), and the strictest kids limit in
-//                 the room (the `allow` predicate).
-//   SEEN          (2026-11-22, elia: "introduce new content the user has
-//                 probably not seen") a title ANYONE in the room (the voters
-//                 and the room's screen) has probably seen is out — while the
-//                 deck can still be filled without it. Only when the unseen
-//                 titles run short do the seen-by-some fill the rest, last,
-//                 each saying so ("Dana has seen it"), and the room is told
-//                 (`seenFill` on the result). A title everyone has seen is
-//                 never dealt. "Probably seen" is the route's seenOf (watch
-//                 history, Continue Watching, ratings, loves, "Not for me",
-//                 My List, follows — the recommender's own "seen" set); and a
-//                 very famous catalogue title (FAMOUS_POP: the top of the
-//                 well-known list) is presumed seen and sinks, unless the
-//                 person said "Haven't seen" to it in Swipe your taste.
-//   FAIR FIT      each voter's own fit for every candidate (the recommender's
-//                 person model, routes/group.js) is turned into a PERCENTILE
-//                 among the candidates, so a person with a long history (big
-//                 raw scores) does not outvote a person with a short one. The
-//                 group fit is 0.6 x the average + 0.4 x the lowest: a title
-//                 one person would hate does not get in on the others' love.
-//   ON THE SERVER a library title scores higher (it plays now, no download):
-//                 and at least LIB_SHARE of the deck is the library while the
-//                 library has enough that fits.
-//   NEW           at least NEW_SHARE of the deck is from this year or last
-//                 while the candidates have enough of them (2026-11-22: decks
-//                 were the same famous old titles every night).
-//   VARIED        a genre already in the deck counts a little less each time,
-//                 so twenty cards are not twenty thrillers; a random share of
-//                 every score (JITTER) changes which good titles come up.
-//   NEVER AGAIN   what this room was dealt before is not a candidate at all
-//                 (`exclude`; the route adds the household's memory,
-//                 lib/groupdealt.js).
+//   SEEN          a title ANYONE in the room has probably seen is out while the
+//                 deck can be filled without it, then fills the rest, last, and
+//                 the room is told (`seenFill`). Seen by everyone: never dealt.
+//                 A very famous one (FAMOUS_POP) is presumed seen.
+//   FAIR FIT      each voter's fit is a PERCENTILE among the candidates, so a
+//                 long history does not outvote a short one. Group fit = 0.6 x
+//                 the average + 0.4 x the lowest.
+//   ON THE SERVER at least LIB_SHARE of the deck is the library while enough fits
+//   NEW           at least NEW_SHARE is from this year or last
+//   VARIED        a genre already in the deck counts a little less each time
+//   NEVER AGAIN   what this room was dealt before is no candidate (`exclude`)
 //
 // THE GROUP SCORE (groupScore / results)
 //   yes = 1, maybe = 0.6, no = 0, not answered = 0.45 (a shrug)
 //   score = 0.55 x average + 0.45 x lowest  (+ 0.04 x the deck's group fit, a tie-break)
-//   The average says "most of us want it"; the lowest is the least-misery
-//   rule — one "no" pulls a title down hard, but is not an absolute veto when
-//   nothing else got through. A title needs at least one yes to be picked.
-//   Everyone-said-yes titles come first, whatever their score.
-//   "Why" is counted, never named: "3 of 3 said yes", "2 of 3 said yes · 1
-//   maybe". Who said no is nobody's business at a sofa.
+// One "no" pulls a title down hard but is not a veto. A title needs at least one
+// yes; everyone-said-yes titles come first. "Why" is counted, never named.
 "use strict";
 const { plural, rand01 } = require("../lib/util");
 
@@ -67,10 +31,9 @@ const VOTE_VALUE = { yes: 1, maybe: 0.6, no: 0 };
 const MISSING = 0.45;
 const VERDICTS = ["yes", "maybe", "no"];
 
-// The moods the starter can pick. `genres`: any one of them is a match;
-// `themes`: the taxonomy's slugs (taxonomy.json), a match too when the index
-// knows the title's themes; `not`: genres that rule a title out of the mood
-// (a "feel-good" horror is not).
+// The moods the starter can pick. `genres`: any one of them is a match; `themes`:
+// the taxonomy's slugs, a match too when the index knows the title's themes; `not`:
+// genres that rule a title out of the mood (a "feel-good" horror is not).
 const MOODS = [
   { id: "any", label: "Anything" },
   { id: "funny", label: "Funny", genres: ["Comedy"], themes: ["light-fun", "witty-comedy", "romcom", "satire"], not: ["Horror"] },
@@ -144,17 +107,17 @@ const percentiles = (values) => {
 const keyOf = (c) => c.key || (c.id ? `lib:${c.id}` : c.imdbId);
 
 // ---------- the deck ----------
-// pool      [{ key?, id?, imdbId?, type, title, year, poster, genres, themes?, runtime?, rating?, lib, pop? }]
+// pool      [{ key?, id?, imdbId?, type, title, year, poster, genres, themes?,
+// runtime?, rating?, lib, pop? }]
 // voters    [profileId]
+// room      [profileId] everyone in the room: whose "seen" counts (default: voters)
 // fitOf     (profileId, candidate) -> number | null   (bigger = fits better; null = no idea)
 // seenOf    (profileId) -> Set of ids / imdbIds that person has seen
+// unseenOf  (profileId) -> Set of imdbIds that person said "Haven't seen" to (Swipe your taste)
 // settings  cleanSettings()
 // allow     optional predicate (the strictest kids limit in the room)
 // exclude   Set of keys never to show (an earlier round's cards)
-// n, seed
 // -> [candidate + { key, groupFit, seenBy: [profileId] }], best first
-// room      [profileId] everyone in the room (voters and screens): whose "seen" counts (default: voters)
-// unseenOf  (profileId) -> Set of imdbIds that person said "Haven't seen" to (Swipe your taste)
 const buildDeck = ({ pool = [], voters = [], room = null, fitOf = () => null, seenOf = () => new Set(), unseenOf = () => new Set(), settings = {}, allow = null, exclude = new Set(), n = DECK_SIZE, seed = "", newFrom = new Date().getFullYear() - 1 } = {}) => {
   const s = cleanSettings(settings);
   const people = room && room.length ? [...new Set([...room, ...voters])] : voters;
@@ -253,9 +216,9 @@ const buildDeck = ({ pool = [], voters = [], room = null, fitOf = () => null, se
     for (const g of best.genres || []) genreCount.set(g, (genreCount.get(g) || 0) + 1);
     out.push(best);
   }
-  // shuffle lightly so the deck does not open with all the library titles,
-  // but keep the strongest few near the top (people decide early)
-  // (a card someone has seen stays at the back)
+  // shuffle lightly so the deck does not open with all the library titles, but keep
+  // the strongest few near the top (people decide early) and a card someone has seen
+  // at the back
   return out.map((c, i) => ({ c, o: i + 4 * rand01(`${seed}|order`, c.key) + (c.seenBy.length ? 1000 : 0) }))
     .sort((a, b) => a.o - b.o)
     .map(({ c }) => { const { _v, _new, known, ...rest } = c; return rest; });

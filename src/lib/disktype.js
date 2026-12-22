@@ -1,21 +1,16 @@
-// What kind of disk a library file lives on — asked of the OS, once per
-// disk, in the background. Direct play (lib/diskread.js) makes viewers take
-// turns on a spinning disk and lets them read freely from an SSD.
+// What kind of disk a library file lives on, asked of the OS once per disk, in the
+// background. lib/diskread.js makes viewers take turns on a spinning disk.
 //
-//   "hdd"      a spinning disk: reads take turns (measured on the house
-//              server's 7,200 rpm disk: 13 → 45 viewers at 12 Mbit/s)
-//   "ssd"      SATA SSD / NVMe: no turns — a flash disk wants many reads in
-//              flight, and there is no head to move
+//   "hdd"      a spinning disk: reads take turns
+//   "ssd"      SATA SSD / NVMe: no turns, a flash disk wants many reads in flight
 //   "network"  a share (SMB/NFS/…): a middle setting
 //   "unknown"  not asked yet, or the OS would not say: the middle setting
 //
 // Windows: the volume's partition → its physical disk → MediaType and BusType
-// (PowerShell's storage cmdlets; a mapped or UNC share is DriveType Network).
-// Linux: the device's /sys/dev/block/<major>:<minor> (its parent disk for a
-// partition) → queue/rotational; a path on an nfs/cifs/smb/sshfs mount
-// (/proc/mounts) is a share. Anywhere else: unknown.
-// Overridable per library root in config ("diskTypes": { "E:\\": "hdd" } —
-// a prefix of the file's path → kind).
+// (PowerShell; a mapped or UNC share is DriveType Network). Linux:
+// /sys/dev/block/<major>:<minor> → queue/rotational; a path on an nfs/cifs/smb/sshfs
+// mount is a share. Anywhere else: unknown. config.json overrides it: "diskTypes": {
+// "E:\\": "hdd" }.
 "use strict";
 const fs = require("fs");
 const path = require("path");
@@ -109,10 +104,8 @@ const askLinux = async (file, dev) => {
   return { kind: "hdd", why: `${name} is a spinning disk (rotational)` };
 };
 
-// Which disk a file is on, as a key: the device number on Linux and macOS;
-// on Windows the drive (C:\, E:\, \server\share\) — Node reports
-// st.dev as 0 for NTFS volumes there (seen on this PC for both C: and E:),
-// so the device number cannot tell two disks apart.
+// Which disk a file is on, as a key: the device number on Linux and macOS, the drive
+// or \\server\share on Windows, where Node reports st.dev as 0 for NTFS volumes.
 const diskKey = (file, dev) => {
   const P = deps.platform() === "win32" ? path.win32 : path;
   if (deps.platform() === "win32" || dev == null || dev === 0) return `root:${P.parse(P.resolve(String(file))).root.toUpperCase()}`;

@@ -1,18 +1,14 @@
-// "More like this": per-title similar/recommended rows for the detail page —
-// ONE row for the website and the TV app (both call
-// /api/discover/similar/:type/:id; the TV used to build its own from the
-// genre catalogue).
-// Primary source: the VIBE ranker (media/vibe.js) — TMDB recommendations,
-// /similar and a keyword-discover pool, re-ranked on shared keywords, themes,
-// makers, genre, era and quality. Needs a TMDB key; without one — or when
-// TMDB cannot be reached — the row comes from the recommender's own title
-// index (media/recs: item-to-item similarity over everything the server has
-// learned), and only if that knows nothing either from genre overlap over the
-// cached Discover trending pool. Both fallbacks cost no network.
-// The cached row is the same for everyone; the route re-orders it per profile
-// (recs.personaliseSimilar), which is why a row keeps more items than it shows. Rows cache for a week (a row costs ~30
-// TMDB calls to build), keyed by algorithm version so a better ranker
-// replaces old rows as they're next viewed.
+// "More like this" on the detail page: ONE row for the website and the TV app
+// (/api/discover/similar/:type/:id).
+//
+// The VIBE ranker (media/vibe.js) builds it, with a TMDB key. Without one, or when
+// TMDB cannot be reached, the row comes from the recommender's title index
+// (media/recs), and only if that knows nothing from genre overlap over the cached
+// trending pool; both cost no network.
+//
+// The cached row is the same for everyone and keeps more items than it shows, as the
+// route re-orders it per profile (recs.personaliseSimilar). Kept a week (a row costs
+// about 30 TMDB calls), keyed by algorithm version.
 const fs = require("fs");
 const path = require("path");
 const config = require("../config");
@@ -20,10 +16,9 @@ const discover = require("./discover");
 const { JsonStore } = require("../lib/jsonstore");
 const { RowStore } = require("../lib/rowstore");
 
-// "movie|tt123" -> { items, source, at } and "coll|movie|tt123" -> the
-// franchise and maker shelves: some 10 KB each, on disk as rows
-// (lib/rowstore.js), the last used in memory.
-const OLD_FILE = path.join(config.CACHE_DIR, "similar.json"); // both, before 2026-12-22
+// "movie|tt123" -> { items, source, at } and "coll|movie|tt123" -> the franchise and
+// maker shelves: some 10 KB each, on disk as rows (lib/rowstore.js).
+const OLD_FILE = path.join(config.CACHE_DIR, "similar.json"); // where an older version kept both
 const rows = new RowStore("similar", { dir: config.CACHE_DIR, max: 5000, keepBytes: 3 * 1048576, legacy: { file: OLD_FILE, rows: (d) => d.rows } });
 // imdbId -> TMDB id. For good: an id does not change.
 const ids = new JsonStore(path.join(config.CACHE_DIR, "tmdb-ids.json"), {});
@@ -35,14 +30,12 @@ if (!Object.keys(ids.data).length) {
 }
 const ROW_TTL = 7 * 24 * 3600 * 1000;
 const MISS_TTL = 24 * 3600 * 1000; // an empty answer is retried the next day
-// The vibe build FAILED (TMDB timed out, say) and the genre fallback stood
-// in: that is a stopgap, not an answer — try again soon, not next week.
+// The vibe build FAILED and the genre fallback stood in: a stopgap, tried again soon.
 const FAIL_TTL = 30 * 60 * 1000;
 
 const TMDB = "https://api.themoviedb.org/3";
-// (lib/upstream.js: timeout, fair share, breaker; a person is waiting on the
-// "More like this" row — 2.5 s per call at most, a slower answer kept for
-// the next ask; a build that failed is kept FAIL_TTL only, below)
+// lib/upstream.js: timeout, fair share, breaker. A person is waiting on this row:
+// 2.5 s per call at most, a slower answer kept for the next ask.
 const tmdb = async (pathname, params = "") => {
   try {
     return await require("../lib/upstream").json(`${TMDB}/${pathname}?api_key=${config.TMDB_KEY}${params}`, {
@@ -96,9 +89,9 @@ const mapItems = (results, type) =>
       tmdbId: m.id,
     }));
 
-// TMDB recommendations carry no IMDb id, and the client card navigates by
-// IMDb id — one batched external_ids pass attaches them (concurrency 6,
-// misses dropped). Paid once per title per week thanks to the row cache.
+// TMDB recommendations carry no IMDb id, and the client card navigates by it: one
+// external_ids pass attaches them (concurrency 6, misses dropped), once per title
+// per week thanks to the row cache.
 const addImdbIds = async (items, type) => {
   const kind = type === "series" ? "tv" : "movie";
   const out = [];
@@ -152,23 +145,16 @@ const genreFallback = async (type, imdbId) => {
   return { items, source: "genre" };
 };
 
-// Sync, cache-only read for the recommender: the taste model must NEVER
-// block /api/home on network, so it consumes only rows that already exist.
-// `type` is "movie" | "series" (the same key similar() writes).
+// Sync, cache-only read for the recommender: the taste model must NEVER block
+// /api/home on network. `type` is "movie" | "series" (the key similar() writes).
 const similarCached = (type, imdbId) => {
   const hit = rows.get(`${type}|${imdbId}`);
   return hit && Array.isArray(hit.items) ? hit.items : null;
 };
 
-// Fire-and-forget population for the recommender's anchors: fills the cache
-// in the background so the NEXT home render has rows to read. Silent on
-// failure — a missing row just means no "because you loved" candidates yet.
-// The row algorithm's version. A TMDB row built by an older algorithm is
-// stale regardless of age — it gets rebuilt the next time anyone asks.
-// v2 = the vibe ranker (media/vibe.js); every row carries the version,
-// genre fallbacks included (an old fallback used to outlive the upgrade).
-// v5 (2026-10-10): themes + makers in the vibe ranker, 24 items kept for the
-// per-profile re-order, the title-index fallback.
+// The row algorithm's version: bump it when the ranker changes, and rows built by an
+// older one are rebuilt the next time anyone asks. Every row carries it, genre
+// fallbacks included, or an old fallback outlives the upgrade.
 const ALGO = 5;
 const ROW_KEEP = 24; // stored per row; a response shows the best SHOW_MAX
 const SHOW_MAX = 14;
@@ -178,9 +164,8 @@ const fresh = (hit) =>
   Date.now() - hit.at < (hit.failed ? FAIL_TTL : (hit.items || []).length ? ROW_TTL : MISS_TTL);
 
 const warmSimilar = (type, imdbId, tmdbHint) => {
-  // an EMPTY cached row (a failed fetch's miss entry) is truthy — length is
-  // the real question, or the 24h retry inside similar() is unreachable. A
-  // row from an older algorithm counts as missing too.
+  // An EMPTY cached row (a failed fetch's miss entry) is truthy: its length is the
+  // real question, or the 24 h retry inside similar() is unreachable.
   const hit = rows.get(`${type}|${imdbId}`);
   if (hit && (hit.items || []).length && fresh(hit)) return;
   similar(type, imdbId, tmdbHint).catch(() => {});
@@ -207,9 +192,8 @@ const similar = async (type, imdbId, tmdbHint) => {
       failed = true;
     }
   }
-  // No vibe row (no key, TMDB down, or it knows nothing): what the server's
-  // own title index says is alike — keywords, themes, makers, genre — which
-  // beats a genre match over this week's trending by a distance.
+  // No vibe row: what the server's own title index says is alike (keywords, themes,
+  // makers, genre) beats a genre match over this week's trending by a distance.
   if (!result.items.length) {
     try {
       const items = require("./recs").localSimilar(imdbId, { limit: ROW_KEEP });
@@ -235,8 +219,8 @@ const similar = async (type, imdbId, tmdbHint) => {
 };
 
 // ---------- collections: the franchise, and the director's other films ----------
-// TMDB-only (Cinemeta has neither); without a key both rows are empty and
-// the page shows nothing for them. Cached a week under "coll|movie|tt…".
+// TMDB-only (Cinemeta has neither); without a key both rows are empty. Cached a week
+// under "coll|movie|tt…".
 const collection = async (type, imdbId, tmdbHint) => {
   if (type === "series") return seriesShelves(imdbId, tmdbHint);
   if (!config.TMDB_KEY) return { collection: null, director: null };
@@ -278,10 +262,9 @@ const collection = async (type, imdbId, tmdbHint) => {
 };
 
 // ---------- series: the creator's other shows, and the network's ----------
-// Same TMDB-only, cached-a-week deal as the film shelves. "Creator" is
-// TMDB's created_by (the showrunner credit), whose other series come from
-// their tv credits; the network is the first one listed, and its shelf is a
-// popularity-sorted discover query.
+// TMDB-only and cached a week, like the film shelves. "Creator" is TMDB's created_by
+// (the showrunner credit), whose other series come from their tv credits; the
+// network is the first one listed.
 const seriesShelves = async (imdbId, tmdbHint) => {
   const empty = { collection: null, director: null, creator: null, network: null };
   if (!config.TMDB_KEY) return empty;

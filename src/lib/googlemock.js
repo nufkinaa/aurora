@@ -1,24 +1,16 @@
-// A STAND-IN FOR GOOGLE, for private test instances only (auth-round,
-// 2026-10-31). No test can sign in to a real Google account, so a private
-// instance answers Google's four calls itself (lib/googleauth.js asks here
-// first) and serves Google's two pages: the account chooser the browser and
-// the phone's Custom Tab are sent to, and the "enter the code" page of the
-// TV's device flow. Everything else in the sign-in routes runs exactly as on
-// the real server: the state, the hand-off codes, the outcomes.
+// A STAND-IN FOR GOOGLE, for private test instances only: it answers Google's four
+// calls (lib/googleauth.js asks here first) and serves its two pages, the account
+// chooser and the "enter the code" page of the TV's flow. Everything else in the
+// sign-in routes runs as on the real server.
 //
-// IT CAN NEVER BE ON IN PRODUCTION. active() is true only when EVERY one of
-// these holds, checked once:
+// IT CAN NEVER BE ON IN PRODUCTION. active() is true only when EVERY one of these holds, checked once:
 //   1. AURORA_GOOGLE_MOCK=1 in the environment;
 //   2. NODE_ENV is not "production";
-//   3. the process runs as "ui-instance.js" — the name scripts/ui-test-server.js
-//      gives its private copy of server.js (the real server runs server.js);
-//   4. the instance's root holds ".owner-pid", which only ui-test-server.js
-//      writes (the root of a private copy in the temp folder);
-//   5. the port is not 4000 (the household server's);
-//   6. no real Google client secret is configured (a .env that holds one is
-//      a real server's).
-// test/googlemock.test.js proves each condition alone turns it off, and that
-// the live tree (server.js on port 4000) could never pass.
+//   3. the process runs as "ui-instance.js", the name scripts/ui-test-server.js gives
+//      its private copy of server.js;
+//   4. the instance's root holds ".owner-pid", which only ui-test-server.js writes;
+//   5. the port is not 4000;
+//   6. no real Google client secret is configured.
 "use strict";
 const fs = require("fs");
 const path = require("path");

@@ -1,26 +1,13 @@
-// Smart cleanup: the other half of smart downloads (media/smartdl.js). An
-// episode that smart downloads fetched FOR someone leaves the disk once that
-// person is done with it, so a binge does not fill the drive with episodes
-// nobody plays twice.
-//
-// elia, 2026-12-22: "we need more merciful system for episodes you watched,
-// not by much, but not delete them right after a user finished the episode,
-// and … not delete the episode if another user watches the same show and will
-// get to that episode soon." So, looked at once an hour, an episode goes only
-// when ALL of this holds:
-//   - smart downloads fetched it (never a file somebody asked for, never
-//     anything that was already in the library, never one somebody ALSO asked
-//     for by hand);
-//   - the person it was fetched for finished it two days ago or longer
-//     (KEEP_MS; half a day when the disk is nearly full) and has gone on to a
-//     later episode;
-//   - nobody else is on their way to it: no one is part-way through it, and
-//     no one who watched the show in the last three weeks is within eight
-//     episodes before it (COMING_*);
+// Smart cleanup: an episode that smart downloads (media/smartdl.js) fetched FOR
+// someone leaves the disk once that person is done with it. Looked at once an hour;
+// it goes only when ALL of this holds:
+//   - smart downloads fetched it (never a file somebody also asked for by hand);
+//   - the person finished it KEEP_MS ago (KEEP_TIGHT_MS when the disk is nearly
+//     full) and has gone on to a later episode;
+//   - nobody else is part-way through it, or a few episodes before it (COMING_*);
 //   - nobody is playing the file right now (lib/fileinuse.js);
 //   - the person did not switch this off (prefs.smartCleanup === false).
-// Deletion goes through libfiles.deleteVideoFile, which refuses anything
-// outside a library root and takes the episode's sidecar subtitles with it.
+// Deletion goes through libfiles.deleteVideoFile, which refuses anything outside a library root.
 const path = require("path");
 const fs = require("fs");
 const config = require("../config");
@@ -46,9 +33,8 @@ const before = (a, b) => a.season < b.season || (a.season === b.season && a.epis
 const same = (a, b) => a.season === b.season && a.episode === b.episode;
 const watched = (r) => r.finished || r.position >= WATCHED_S;
 
-// How many episodes lie between `a` (watched) and `b` (the file), by the
-// show's real list when it is known; without it a new season counts as near
-// only at its start.
+// How many episodes lie between `a` (watched) and `b` (the file), by the show's real
+// list when it is known; without it a new season counts as near only at its start.
 const apart = (a, b, order) => {
   const at = (x) => (order || []).findIndex((e) => Number(e.season) === x.season && Number(e.episode) === x.episode);
   const i = at(a);
@@ -59,8 +45,7 @@ const apart = (a, b, order) => {
 };
 
 // The whole rulebook, pure: every input is handed in.
-//   job          the smart download as stored
-//   requester    { id, name, prefs }
+//   job, requester  the smart download as stored; { id, name, prefs }
 //   mine         the requester's rows of this show:
 //                [{ season, episode, position, finished, updatedAt }]
 //   others       [rows] of every other person who has any of this show

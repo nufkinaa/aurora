@@ -1,25 +1,19 @@
-// External subtitle tracks — HEBREW, ENGLISH AND RUSSIAN ONLY, from two providers.
+// External subtitle tracks, HEBREW, ENGLISH AND RUSSIAN ONLY, from two providers:
+//   OpenSubtitles (via the Stremio v3 addon)  broad, all three languages
+//   Wizdom (wizdom.xyz)                       the Israeli catalogue, Hebrew only
+//                                             and far better at it
 //
-//   OpenSubtitles (via the Stremio v3 addon) — broad, all three languages.
-//   Wizdom (wizdom.xyz)                     — the Israeli catalogue, Hebrew only
-//                                             and far better at it, especially
-//                                             for older and local content.
+// No other language is ever returned, a deliberate product decision: everything
+// below keys off LANGS, so adding one is a one-line change and nothing leaks in.
 //
-// No other language is ever returned. That is a deliberate product decision, not
-// a filter that happens to be applied at the end: everything below keys off
-// LANGS, so adding a language is a one-line change and nothing leaks in by
-// accident.
-//
-// Encoding matters here more than anywhere else in the app. Hebrew subtitle
-// files are routinely Windows-1255, and reading those as UTF-8 gives a screen of
-// question marks — decode() sniffs and converts, so callers always get text.
+// Hebrew subtitle files are routinely Windows-1255: decode() sniffs and converts, so
+// callers always get text.
 const zlib = require("zlib");
 
 const OPENSUBS_BASE = "https://opensubtitles-v3.strem.io";
 const WIZDOM_SEARCH = "https://wizdom.xyz/api/search";
-// The download endpoint. NOT zip.wizdom.xyz — that subdomain is dead (it fails
-// to resolve), which is worth writing down because it's the URL most guides and
-// old addons still use.
+// The download endpoint. NOT zip.wizdom.xyz, the URL most guides and old addons use:
+// that subdomain does not resolve.
 const WIZDOM_FILE = "https://wizdom.xyz/api/files/sub";
 
 // The only languages this server offers.
@@ -37,9 +31,8 @@ const langOf = (code) => {
   return LANGS.find((l) => l.codes.includes(c)) || null;
 };
 
-// (lib/upstream.js: timeout, fair share, breaker. The player's subtitle menu
-// waits SEARCH_WAIT_MS at most; a slower answer is still fetched and kept
-// for half an hour, so the next open of the menu has it at once.)
+// The player's subtitle menu waits this long at most; a slower answer is still
+// fetched and kept for half an hour, so the next open of the menu has it at once.
 const SEARCH_WAIT_MS = 4000;
 const fetchJson = async (url, ms = 12000) => {
   try {
@@ -69,9 +62,8 @@ const fromOpenSubtitles = async (ttType, imdbId, season, episode) => {
   for (const s of data.subtitles || []) {
     const lang = langOf(s.lang);
     if (!lang || !s.url) continue;
-    // The addon says which release each file was timed for, and at what
-    // frame rate — everything the ranking below needs, and all of it ignored
-    // until 2026-10-17 (the addon's own order put a Telesync first).
+    // The addon says which release each file was timed for, and at what frame rate: what
+    // the ranking below needs (the addon's own order puts a Telesync first).
     const release = String(s.movieReleaseName || s.subtitleFileName || "").replace(/\.(srt|sub|ass|ssa|vtt)$/i, "");
     const fps = Number(s.fpsMilli) > 0 ? Number(s.fpsMilli) / 1000 : null;
     out.push({
@@ -87,9 +79,9 @@ const fromOpenSubtitles = async (ttType, imdbId, season, episode) => {
   return out;
 };
 
-// Wizdom, the Hebrew source. Its search is by IMDb id (season/episode 0 for a
-// film) and every result is Hebrew, so there is nothing to filter — but the file
-// arrives zipped, which is why tracks carry a provider instead of a plain URL.
+// Wizdom, the Hebrew source. Its search is by IMDb id (season/episode 0 for a film)
+// and every result is Hebrew. The file arrives zipped, which is why tracks carry a
+// provider instead of a plain URL.
 const fromWizdom = async (ttType, imdbId, season, episode) => {
   const qs = new URLSearchParams({
     action: "by_id",
@@ -122,14 +114,10 @@ const fromWizdom = async (ttType, imdbId, season, episode) => {
 // ---------- which release a file was timed for ----------
 //
 // A subtitle is in time for the release it was made on and, usually, for the
-// releases cut from the same master: the same group, the same source (a
-// BluRay and every BDRip of it; one streaming service's WEB-DL and the WEBRips
-// of it), the same edition. Wizdom lists every Hebrew file it has under the
-// release name it was made for, in no useful order (every "score" is 0), and
-// OpenSubtitles' own order put CAM/Telesync files first (Inception: both of
-// its Hebrew files are Telesyncs at 25 fps) — taking the first two of each is
-// what made "subs are almost always out of sync, especially in Hebrew". So the
-// candidates are RANKED against the release being watched.
+// releases cut from the same master: the same group, the same source (a BluRay and
+// every BDRip of it; one service's WEB-DL and its WEBRips), the same edition. Wizdom
+// lists its files in no useful order and OpenSubtitles puts CAM/Telesync files
+// first, so the candidates are RANKED against the release being watched.
 
 const tokens = (name) =>
   String(name || "").toLowerCase().replace(/\.(mkv|mp4|avi|m4v|srt)$/i, "").split(/[\s._\-[\]()+,]+/).filter(Boolean);
@@ -181,11 +169,9 @@ const releaseScore = (target, cand, { targetFps = null, candFps = null } = {}) =
 // ---------- the merged list ----------
 
 // Hebrew, English and Russian tracks for a title, best-first, capped per language.
-// `opts.release`: the name of the release being watched (the file name the
-// torrent had); `opts.fps`: its frame rate. With a release, each language's
-// candidates are ranked by how well their own release fits it; without one,
-// CAM/Telesync files still go to the back. Ties keep the providers'
-// interleaved order (Wizdom first for Hebrew — the better catalogue).
+// `opts.release`: the name of the release being watched; `opts.fps`: its frame rate.
+// Without a release, CAM/Telesync files still go to the back. Ties keep the
+// providers' interleaved order (Wizdom first for Hebrew).
 const list = async (type, imdbId, season, episode, opts = {}) => {
   if (!/^tt\d+$/i.test(imdbId || "")) return [];
   const ttType = type === "series" || type === "show" ? "series" : "movie";
@@ -232,12 +218,10 @@ const rank = (os, wz, { release = null, fps = null } = {}) => {
 
 // ---------- fetching one track ----------
 
-// Text out of bytes. Hebrew subtitles are as likely to be Windows-1255 as
-// UTF-8, Russian ones as likely to be Windows-1251, and the only reliable tell
-// is whether the bytes decode as valid UTF-8 at all. When they don't, both
-// legacy code pages are tried and the one that yields real letters of its
-// own script wins — the same byte range is Hebrew in 1255 and Cyrillic in
-// 1251, so a wrong guess is a screen of the other alphabet.
+// Text out of bytes. The only reliable tell is whether the bytes decode as valid
+// UTF-8 at all. When they don't, both legacy code pages are tried and the one that
+// yields real letters of its own script wins: the same byte range is Hebrew in
+// Windows-1255 and Cyrillic in Windows-1251.
 const decode = (buf) => {
   try {
     const text = new TextDecoder("utf-8", { fatal: true }).decode(buf);
@@ -251,9 +235,8 @@ const decode = (buf) => {
   }
 };
 
-// Pull the first subtitle out of a ZIP, using the central directory (the only
-// part of the format that reliably knows each entry's size and location).
-// Wizdom ships one .srt per archive; this copes with more.
+// Pull the first subtitle out of a ZIP, using the central directory (the only part
+// of the format that reliably knows each entry's size and location).
 const SUB_IN_ZIP = /\.(srt|sub|ass|ssa|vtt)$/i;
 const firstSubtitleInZip = (buf) => {
   // End of central directory: signature, scanning back over the comment.
@@ -320,16 +303,11 @@ const fetchSrt = async (track) => {
 
 // ---------- making sure it's actually a usable subtitle ----------
 //
-// Providers hand back three things that look fine until someone tries to watch
-// them, all found in a single pass over a real library:
-//
-//   * a different FORMAT with an .srt name — MicroDVD ("{45}{75}text") and
-//     SubStation ("[Script Info]"). Real subtitles, but no player of ours parses
-//     them, so they must be converted rather than stored as-is.
-//   * a different LANGUAGE than the one advertised. One track tagged Hebrew was
-//     Turkish. This server offers two languages and that promise has to survive
-//     a provider being wrong.
-//   * near-empty files — a two-cue "signs only" track offered as a full one.
+// Providers hand back three things that look fine until someone tries to watch them:
+//   * a different FORMAT with an .srt name, MicroDVD ("{45}{75}text") or
+//     SubStation ("[Script Info]"): converted, as no player of ours parses them;
+//   * a different LANGUAGE than the one advertised (a "Hebrew" track in Turkish);
+//   * near-empty files: a two-cue "signs only" track offered as a full one.
 const MIN_CUES = 5;
 
 const isSrt = (t) => /\d{1,2}:\d{2}:\d{2}[,.]\d{1,3}\s*-->/.test(t);
@@ -344,9 +322,8 @@ const srtTime = (totalMs) => {
   return `${h}:${m}:${s},${String(ms % 1000).padStart(3, "0")}`;
 };
 
-// MicroDVD is frame-based, so it needs a frame rate. The format's own
-// convention is to declare it in the first cue; 23.976 is the near-universal
-// fallback for the releases these were timed against.
+// MicroDVD is frame-based, so it needs a frame rate. The format's convention is to
+// declare it in the first cue; 23.976 is the near-universal fallback.
 const microDvdToSrt = (text) => {
   const lines = text.split(/\r?\n/).filter((l) => l.trim());
   let fps = 23.976;
@@ -437,11 +414,9 @@ const rejectReason = (srt, langKey) => {
 // Fetch every track and write the DISTINCT ones next to a video, named so the
 // scanner labels them ("<video>.Hebrew.srt", "<video>.Hebrew 2.srt", …).
 //
-// Deduplicating by content is the whole point of doing it here rather than in
-// list(): a title's Hebrew entries are often the same file re-listed under
-// several release names (measured on Inception — four ids, one file), and
-// writing it four times fills the subtitle menu with identical choices. Distinct
-// files only, numbered in the order they arrive.
+// Deduplicated by content here, not in list(): a title's Hebrew entries are often
+// the same file re-listed under several release names, which would fill the subtitle
+// menu with identical choices.
 const writeSidecars = async (tracks, videoPath, opts = {}) => {
   const fs = require("fs");
   const path = require("path");
@@ -461,12 +436,10 @@ const writeSidecars = async (tracks, videoPath, opts = {}) => {
       // usable subtitle in the language it claims (see rejectReason).
       let text = toSrt(raw);
       if (rejectReason(text, t.lang)) return null;
-      // The timing repairs that can be made from evidence (media/subsync.js):
-      // a frame rate the provider declared, a track that runs past the film's
-      // end, and the punctuation of Hebrew/Arabic files authored for renderers
-      // without bidi. (Lining a track up against one the video itself carries
-      // happens later, in the background — media/sublang.js — because that
-      // track has to be extracted first.)  opts.facts: { fps, duration }.
+      // The timing repairs that can be made from evidence (media/subsync.js). Lining a
+      // track up against one the video carries happens later, in the background
+      // (media/sublang.js), because that track has to be extracted first.  opts.facts: {
+      // fps, duration }.
       const facts = opts.facts || {};
       const fixed = require("./subsync").repair(text, { fps: facts.fps, duration: facts.duration, subFps: t.fps });
       if (fixed.how.length) console.log(`[subs] ${t.langName} (${t.release || t.ref}): ${fixed.how.join("; ")}`);
@@ -489,9 +462,8 @@ const writeSidecars = async (tracks, videoPath, opts = {}) => {
     counts[langName] = (counts[langName] || 0) + 1;
     const label = safe(langName + (counts[langName] > 1 ? ` ${counts[langName]}` : ""));
     const file = path.join(dir, `${base}.${label}.srt`);
-    // A sidecar with this label may already exist under another subtitle
-    // extension — the scanner reads .srt AND .vtt, so writing our .srt beside an
-    // existing .vtt puts the same label in the menu twice.
+    // The scanner reads .srt AND .vtt: writing our .srt beside an existing .vtt puts the
+    // same label in the menu twice.
     const already = [".srt", ".vtt"].some((ext) =>
       fs.existsSync(path.join(dir, `${base}.${label}${ext}`))
     );
@@ -505,16 +477,7 @@ const writeSidecars = async (tracks, videoPath, opts = {}) => {
 };
 
 // SRT (or anything close to it) as WebVTT, for the browser player.
-const toVtt = (text) => {
-  if (text.startsWith("WEBVTT")) return text;
-  return (
-    "WEBVTT\n\n" +
-    text
-      .replace(/\r\n/g, "\n")
-      .replace(/\r/g, "\n")
-      .replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, "$1.$2")
-  );
-};
+const toVtt = (text) => (text.startsWith("WEBVTT") ? text : require("./subtitles").srtToVtt(text));
 
 module.exports = {
   list, rank, fetchSrt, toVtt, writeSidecars, LANGS, PER_LANG, releaseScore,

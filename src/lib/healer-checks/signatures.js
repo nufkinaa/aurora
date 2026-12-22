@@ -1,19 +1,15 @@
-// The errors Aurora KNOWS — what each one means in a sentence a person can
-// act on, how bad it is, and where to press.
+// The errors Aurora KNOWS: what each one means in a sentence a person can act on,
+// how bad it is, and where to press.
 //
-// Two kinds of evidence, one table:
-//   re       a pattern over a warning/error line of the server's own log. The
-//            patterns are written against the strings the code really prints
-//            (the file each comes from is named beside it) — when a message
-//            is reworded there, the test in test/healer-signatures.test.js
-//            that feeds the real string through here fails.
-//   signal   a count from lib/signals.js, for the things that go wrong
-//            WITHOUT a log line: a provider answering 429, a rejected key, a
-//            refused sign-in, a flood of connections.
+//   re       a pattern over a warning/error line of the server's own log, written
+//            against the string the code really prints (its file is named beside it);
+//            test/healer-signatures.test.js feeds the real strings through here.
+//   signal   a count from lib/signals.js, for what goes wrong WITHOUT a log line: a
+//            provider answering 429, a rejected key, a flood of connections.
 //
 // level   "fail"   something is broken now          (goes red, may alert)
 //         "warn"   needs a look                      (amber)
-//         "quiet"  routine — counted, never a finding, never a "new error"
+//         "quiet"  routine: counted, never a finding, never a "new error"
 // min     how many in the window before it is a finding (default 1)
 // press   an Actions id: the button a person is sent to (never run from here)
 // setting where else to go, in words
@@ -235,9 +231,8 @@ const classify = (msg) => {
   return null;
 };
 
-// The counted rows. `byKey(kind, windowMs)` answers a Map key -> n (that is
-// lib/signals.js byKey; a test hands in its own). Returns one hit per row —
-// or, for a per-key row, one per offending key.
+// The counted rows. `byKey(kind, windowMs)` answers a Map key -> n (lib/signals.js).
+// One hit per row or, for a per-key row, one per offending key.
 const signalHits = (byKey) => {
   const hits = [];
   for (const s of SIGNAL_SIGS) {

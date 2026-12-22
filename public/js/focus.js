@@ -6,6 +6,7 @@
 // "media-key" events the player listens for. Pointer remotes (LG magic
 // remote) focus on hover, so both input styles stay in sync.
 
+import { land } from "./land.js";
 import { trail } from "./trail.js"; // [report trail] a sheet opened / closed
 
 const BACK_KEYS = new Set(["Escape", "GoBack", "XF86Back", "BrowserBack"]);
@@ -26,7 +27,7 @@ export const pushScope = (element) => {
   scopes.push(element);
   trail("sheet", { s: scopeName(element), on: true });
   const first = firstFocusable(element);
-  if (first) first.focus({ preventScroll: true });
+  land(first);
 };
 
 export const popScope = (element) => {
@@ -56,11 +57,13 @@ const firstFocusable = (scope) => {
   return list.length ? list[0].node : null;
 };
 
-export const focusFirst = (selector) => {
-  const scope = currentScope();
-  const target = selector ? scope.querySelector(selector) : firstFocusable(scope);
-  if (target) target.focus({ preventScroll: true });
-  return !!target;
+// Where the arrows begin when nothing has the focus: the page's own button,
+// then whatever comes first in it; the bar only when the page has nothing.
+const firstIn = (scope) => {
+  const page = scope === document.body && document.getElementById("app");
+  if (!page) return firstFocusable(scope);
+  const main = page.querySelector(".btn-primary.focusable");
+  return isVisible(main) && main.getBoundingClientRect().top < innerHeight ? main : firstFocusable(page) || firstFocusable(scope);
 };
 
 const center = (rect) => ({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
@@ -71,6 +74,10 @@ const findNext = (from, dir) => {
   const entries = collect();
   const fromRect = from.getBoundingClientRect();
   const fromC = center(fromRect);
+  // (the bar stays on screen while the page scrolls under it: for the arrows it
+  // lies above the page's top, so Up goes through what is hidden above first)
+  const bar = document.querySelector(".bar");
+  const above = bar && !bar.contains(from) ? window.scrollY || 0 : 0;
 
   let best = null;
   let bestScore = Infinity;
@@ -78,6 +85,8 @@ const findNext = (from, dir) => {
   for (const { node, rect } of entries) {
     if (node === from) continue;
     const c = center(rect);
+    const over = dir === "up" && bar && !bar.contains(from) && bar.contains(node);
+    if (above && bar.contains(node)) c.y -= above;
     const dx = c.x - fromC.x;
     const dy = c.y - fromC.y;
 
@@ -96,7 +105,8 @@ const findNext = (from, dir) => {
         : Math.min(fromRect.right, rect.right) - Math.max(fromRect.left, rect.left);
     const aligned = overlap > 0;
 
-    const score = main + cross * (aligned ? 1.2 : 4) + (aligned ? 0 : 800);
+    // (the bar is where Up ends, after everything of the page)
+    const score = main + cross * (aligned ? 1.2 : 4) + (aligned ? 0 : 800) + (over ? 1e5 : 0);
     if (score < bestScore) {
       bestScore = score;
       best = node;
@@ -118,14 +128,14 @@ const moveFocus = (dir) => {
   const active = document.activeElement;
   const from = isVisible(active) ? active : null;
 
-  const target = from ? findNext(from, dir) : firstFocusable(currentScope());
+  const target = from ? findNext(from, dir) : firstIn(currentScope());
   if (target) {
     target.focus({ preventScroll: true });
     // Centering the hero's or nav's controls would leave the page half-way
     // into the billboard - snap fully to the top instead. Detail pages'
     // action buttons (Play / Stream / My List) live inside .detail-hero and
     // need the same treatment, or the hero creeps up leaving a gap.
-    if (target.closest(".hero, .nav, .detail-hero")) {
+    if (target.closest(".hero, .bar, .detail-hero")) {
       // body is the real scroll container (body{overflow:auto} in standards
       // mode) — window.scrollTo alone is a silent no-op here.
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -249,6 +259,8 @@ document.addEventListener("mousemove", (e) => { mouseAt = placeOf(e); }, { passi
 document.addEventListener("mouseover", (e) => {
   if (touchOnly() || placeOf(e) === mouseAt) return;
   const target = e.target.closest && e.target.closest(".focusable");
+  // (a field is pressed, not pointed at; and who is typing keeps the field)
+  if (inTextInput(target) || inTextInput(document.activeElement)) return;
   if (target && currentScope().contains(target) && document.activeElement !== target) {
     target.focus({ preventScroll: true, focusVisible: false });
   }

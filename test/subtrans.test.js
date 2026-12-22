@@ -71,13 +71,13 @@ test("batches: by count and by length, every cue once and in order, with the lin
   const first = b[1].items[0].id;
   assert.deepEqual(b[1].context, items.slice(first - 4, first - 1).map((x) => x.send));
   // the request: ids as keys, the context under "before", the language named
-  const m = T.messagesFor(b[1], "en");
-  assert.match(m[0].content, /from English into Hebrew/);
-  const body = JSON.parse(m[1].content);
+  const p = T.promptFor(b[1], "en");
+  assert.match(p.stable[0], /from English into Hebrew/);
+  const body = JSON.parse(p.variable);
   assert.deepEqual(Object.keys(body.lines), b[1].items.map((x) => String(x.id)));
   assert.equal(body.before.length, 3);
-  assert.match(T.messagesFor(b[0], "fr")[0].content, /from French/);
-  assert.equal("before" in JSON.parse(T.messagesFor(b[0], "en")[1].content), false);
+  assert.match(T.promptFor(b[0], "fr").stable[0], /from French/);
+  assert.equal("before" in JSON.parse(T.promptFor(b[0], "en").variable), false);
 });
 
 // ---------- what comes back ----------

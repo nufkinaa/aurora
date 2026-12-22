@@ -1,240 +1,81 @@
-// "Download to this device" — pick the video and which subtitle tracks come
-// with it, then hand each file to the browser.
-//
-// Files go out one at a time instead of as a zip: the video keeps its resumable
-// direct download with a real progress bar, and each .srt lands in the same
-// folder under a matching name, which is how desktop players find sidecars.
+// "Save the file to this computer": the video and the subtitles that come with it, each handed
+// to the browser as a file of its own. Not a zip: the video keeps a download that can go on
+// after a break, and every .srt lands beside it under a matching name, where a desktop player
+// looks for it.
 import { el, icons, fmtBytes, toast, openDialog } from "./ui.js";
+import { byLanguage } from "./lang.js";
 import { ls } from "./store.js";
 
-// Remembering the chosen languages matters most for a series — nobody wants to
-// tick "Hebrew" again for every episode of a season.
+// The languages they took last time: a season is saved episode by episode.
 const PREF_KEY = "aurora-download-subs";
-
 const readPref = () => { const kept = ls.json(PREF_KEY); return Array.isArray(kept) ? kept : []; };
-const writePref = (labels) => ls.setJson(PREF_KEY, [...labels]);
 
-// When this device last pulled a copy of a title down, so My List can order by
-// it. Device-local on purpose: "I have this on my laptop" is a fact about the
-// laptop, not about the account, and the household's other screens have their own
-// answer. Filed under every id the title answers to (library id, IMDb id),
-// because a list entry can be either kind.
-const DEVICE_KEY = "aurora-device-downloads";
-let deviceCache = null;
-
-const deviceDownloads = () => (deviceCache = deviceCache || ls.json(DEVICE_KEY, {}));
-
-// 0 when this device has never taken a copy.
-export const deviceDownloadedAt = (item) => {
-  const map = deviceDownloads();
-  return Math.max((item && map[item.id]) || 0, (item && item.imdbId && map[item.imdbId]) || 0);
-};
-
-const rememberDevice = (keys) => {
-  if (!keys || keys.length === 0) return;
-  const map = deviceDownloads();
-  for (const key of keys) map[key] = Date.now();
-  ls.setJson(DEVICE_KEY, map);
-};
-
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-const triggerDownload = (url) => {
-  const link = el("a", { href: url, download: "", style: { display: "none" } });
-  document.body.append(link);
-  link.click();
-  link.remove();
-};
-
-// Subtitles go first: they are a few KB each and finish instantly rather than
-// waiting behind gigabytes of video for a connection slot.
-const startDownloads = async (files, wantedLabels, withVideo, keys) => {
-  const subs = [];
-  const videos = [];
-  for (const file of files) {
-    if (withVideo) videos.push(file.videoUrl);
-    for (const track of file.subtitles) {
-      if (wantedLabels.has(track.label)) subs.push(track.downloadUrl);
-    }
-  }
-  const urls = [...subs, ...videos];
-  if (urls.length === 0) return;
-  rememberDevice(keys);
-
-  const parts = [
-    videos.length && `${videos.length} video file${videos.length > 1 ? "s" : ""}`,
-    subs.length && `${subs.length} subtitle file${subs.length > 1 ? "s" : ""}`,
-  ].filter(Boolean);
-  toast(
-    urls.length > 1
-      ? `Downloading ${parts.join(" + ")} — allow multiple files if your browser asks`
-      : `Downloading ${parts.join(" + ")}`,
-    "⬇️",
-  );
-
+const saveFiles = async (files, wanted, withVideo) => {
+  // subtitles first: a few KB each, done before the video takes the line
+  const subs = files.flatMap((f) => f.subtitles.filter((t) => wanted.has(t.name)).map((t) => t.downloadUrl));
+  const urls = [...subs, ...(withVideo ? files.map((f) => f.videoUrl) : [])];
+  toast(urls.length > 1 ? `Saving ${urls.length} files. If your browser asks, allow them all.` : "Saving to your computer");
   for (const url of urls) {
-    triggerDownload(url);
-    // Downloads fired in the same tick get dropped; a small gap keeps them all.
-    await sleep(300);
+    const link = el("a", { href: url, download: "", style: { display: "none" } });
+    document.body.append(link);
+    link.click();
+    link.remove();
+    await new Promise((r) => setTimeout(r, 300)); // (several in one moment get dropped)
   }
 };
 
-// Every distinct subtitle language across the selection, with how many of the
-// files actually carry it — a season is rarely subtitled evenly.
-const subtitleOptions = (files) => {
+// files: [{ videoUrl, sizeBytes, subtitles: [{ label, lang, downloadUrl }] }]
+export const showDownloadPicker = ({ title, files }) => {
+  const ready = (files || []).filter((f) => f && f.videoUrl).map((f) => {
+    // one of each language, the best one (what lies inside the video has no file of its own)
+    const subs = (f.subtitles || []).filter((t) => t.downloadUrl);
+    return { videoUrl: f.videoUrl, sizeBytes: f.sizeBytes || 0, subtitles: byLanguage(subs).map((g) => ({ name: g.name, downloadUrl: subs[g.at[0]].downloadUrl })) };
+  });
+  if (!ready.length) { toast("Nothing to save yet"); return; }
+
   const counts = new Map();
-  for (const file of files) {
-    for (const track of file.subtitles) {
-      counts.set(track.label, (counts.get(track.label) || 0) + 1);
-    }
-  }
-  return [...counts].map(([label, count]) => ({ label, count }));
-};
+  for (const f of ready) for (const t of f.subtitles) counts.set(t.name, (counts.get(t.name) || 0) + 1);
+  // nothing to choose between: the file at once
+  if (!counts.size) { saveFiles(ready, new Set(), true); return; }
 
-const optionRow = (name, meta, isOn, toggle, onChange) => {
-  const row = el(
-    "button",
-    {
-      type: "button",
-      role: "checkbox",
-      class: "dl-opt focusable",
-      "aria-checked": String(isOn()),
-      "aria-label": name,
-    },
-    el("span", { class: "dl-opt-box", html: icons.check }),
-    el(
-      "span",
-      { class: "dl-opt-body" },
-      el("span", { class: "dl-opt-name" }, name),
-      meta && el("span", { class: "dl-opt-meta" }, meta),
-    ),
-  );
-  row.sync = () => row.setAttribute("aria-checked", String(isOn()));
-  const handleToggle = () => {
-    toggle();
-    row.sync();
-    onChange();
+  // what they took last time, or every language the first time
+  const last = new Set(readPref());
+  const picked = new Set([...counts.keys()].some((n) => last.has(n)) ? [...counts.keys()].filter((n) => last.has(n)) : counts.keys());
+  const VIDEO = ready.length > 1 ? `${ready.length} videos` : "The video";
+  picked.add(VIDEO);
+
+  const go = el("button", { type: "button", "data-ui": "downloadpicker.confirm", class: "btn btn-primary focusable" });
+  const sum = () => {
+    const n = (picked.has(VIDEO) ? ready.length : 0) + ready.reduce((k, f) => k + f.subtitles.filter((t) => picked.has(t.name)).length, 0);
+    go.textContent = n > 1 ? `Save ${n} files` : "Save";
+    go.disabled = !n;
   };
-  row.addEventListener("click", handleToggle);
-  return row;
-};
+  const row = (key, name, about) => el("button", {
+    type: "button", role: "checkbox", class: "line focusable", "aria-checked": String(picked.has(key)),
+    onclick: (e) => { if (!picked.delete(key)) picked.add(key); e.currentTarget.setAttribute("aria-checked", String(picked.has(key))); sum(); },
+  },
+    el("span", { class: "line-words" }, el("b", {}, name), about ? el("small", {}, about) : null),
+    el("i", { class: "tick", html: icons.check, "aria-hidden": "true" }));
 
-// files: [{ videoUrl, sizeBytes, subtitles: [{ label, downloadUrl }] }]
-// keys:  ids the title answers to, stamped once the download actually starts.
-export const showDownloadPicker = ({ title, files, keys }) => {
-  const ready = (files || [])
-    .filter((file) => file && file.videoUrl)
-    .map((file) => ({
-      videoUrl: file.videoUrl,
-      sizeBytes: file.sizeBytes || 0,
-      // Embedded tracks live inside the container and have no file to send.
-      subtitles: (file.subtitles || []).filter((track) => track.downloadUrl),
-    }));
-
-  if (ready.length === 0) {
-    toast("Nothing downloaded here yet", "🤷");
-    return;
-  }
-
-  const options = subtitleOptions(ready);
-  // Nothing to choose between — don't stand an empty dialog between the viewer
-  // and their file.
-  if (options.length === 0) {
-    startDownloads(ready, new Set(), true, keys);
-    return;
-  }
-
-  const remembered = new Set(readPref());
-  const selected = new Set(
-    options.filter((option) => remembered.has(option.label)).map((option) => option.label),
-  );
-  // First download, or a title that has none of the remembered languages: take
-  // the lot rather than quietly sending a bare video.
-  if (selected.size === 0) for (const option of options) selected.add(option.label);
-
-  let withVideo = true;
-  const totalBytes = ready.reduce((sum, file) => sum + file.sizeBytes, 0);
-
-  const selectedCount = () =>
-    (withVideo ? ready.length : 0) +
-    ready.reduce(
-      (n, file) => n + file.subtitles.filter((track) => selected.has(track.label)).length,
-      0,
-    );
-
-  const confirm = el("button", { "data-ui": "downloadpicker.confirm", class: "btn btn-primary focusable" });
-  // A title can carry a dozen tracks (every alternative the source offered), so
-  // the header doubles as an all-or-nothing switch.
-  const toggleAll = el("button", { class: "dl-picker-all focusable" });
-  const repaint = () => {
-    const count = selectedCount();
-    confirm.textContent =
-      count === 0 ? "Nothing selected" : `Download ${count} file${count > 1 ? "s" : ""}`;
-    toggleAll.textContent = selected.size === options.length ? "Clear all" : "Select all";
+  const bytes = ready.reduce((n, f) => n + f.sizeBytes, 0);
+  const rows = [
+    row(VIDEO, VIDEO, bytes ? fmtBytes(bytes) : null),
+    ...[...counts].map(([name, n]) => row(name, `${name} subtitles`, n < ready.length ? `For ${n} of ${ready.length} episodes` : null)),
+  ];
+  sum();
+  const dlg = openDialog({
+    title: "Save to this computer", sub: title, size: "s", cls: "pick-many",
+    body: [el("div", { class: "pick-list", role: "group", "aria-label": "Files" }, rows)],
+    actions: [go],
+    focus: go,
+    onClose: () => window.removeEventListener("hashchange", shut),
+  });
+  // (it hangs on <body>: another screen must not find it still there)
+  const shut = () => dlg.close();
+  window.addEventListener("hashchange", shut);
+  go.onclick = () => {
+    ls.setJson(PREF_KEY, [...counts.keys()].filter((n) => picked.has(n)));
+    shut();
+    saveFiles(ready, picked, picked.has(VIDEO));
   };
-
-  toggleAll.addEventListener("click", () => {
-    const selectAll = selected.size < options.length;
-    selected.clear();
-    if (selectAll) for (const option of options) selected.add(option.label);
-    for (const row of subtitleRows) row.sync();
-    repaint();
-  });
-
-  let dlg = null;
-  const close = () => dlg && dlg.close();
-  // The dialog hangs off <body>, so a route change (or a page re-render firing
-  // its own hashchange) would otherwise leave it floating over the new screen.
-  window.addEventListener("hashchange", close);
-
-  confirm.addEventListener("click", () => {
-    if (selectedCount() === 0) return toast("Pick at least one file", "🤷");
-    writePref(selected);
-    close();
-    startDownloads(ready, selected, withVideo, keys);
-  });
-
-  const videoRow = optionRow(
-    ready.length > 1 ? `Video files (${ready.length})` : "Video file",
-    totalBytes ? fmtBytes(totalBytes) : null,
-    () => withVideo,
-    () => {
-      withVideo = !withVideo;
-    },
-    repaint,
-  );
-
-  const subtitleRows = options.map((option) =>
-    optionRow(
-      option.label,
-      ready.length > 1 ? `${option.count} of ${ready.length} episodes` : null,
-      () => selected.has(option.label),
-      () => {
-        if (selected.has(option.label)) selected.delete(option.label);
-        else selected.add(option.label);
-      },
-      repaint,
-    ),
-  );
-  repaint();
-
-  // (the one dialog layout, ui.js openDialog)
-  dlg = openDialog({
-    title: "Download to this device",
-    sub: title,
-    size: "m",
-    cls: "dl-picker",
-    body: [
-      el(
-        "div",
-        { class: "dl-picker-list" },
-        videoRow,
-        el("div", { class: "dl-picker-head" }, el("span", {}, "Subtitles"), toggleAll),
-        subtitleRows,
-      ),
-    ],
-    actions: [el("button", { type: "button", class: "btn focusable", onclick: close }, "Cancel"), confirm],
-    focus: videoRow,
-    onClose: () => window.removeEventListener("hashchange", close),
-  });
 };

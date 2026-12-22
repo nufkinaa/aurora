@@ -4,7 +4,7 @@ import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {ActivityIndicator, FlatList, Image, StyleSheet, Text, View} from 'react-native';
 import Face from './Face';
 import Line from './Line';
-import Sheet, {Group, Say, sheetStyles} from './Sheet';
+import Sheet, {LIST_FADE, Group, Say, sheetStyles} from './Sheet';
 import {artSrc, HeroItem, ImgSource, LIST_ADDED, PersonCredit, XrayPerson, XrayQuery} from '../api';
 import {useFocusFallback} from '../focus';
 import {setMyList} from '../myList';
@@ -146,7 +146,7 @@ export function PersonSheet({who, of, type, onClose}: Who & {onClose: () => void
           keyExtractor={(c, i) => `${c.key}${i}`}
           contentContainerStyle={sheetStyles.body}
           showsVerticalScrollIndicator={false}
-          fadingEdgeLength={28}
+          fadingEdgeLength={LIST_FADE}
           initialNumToRender={9}
           windowSize={7}
           renderItem={({item, index}) => <Title c={item} listed={on(item)} focus={index === 0} first={index ? undefined : first} onPress={toggle} />}

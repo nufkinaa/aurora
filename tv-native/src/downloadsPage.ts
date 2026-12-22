@@ -92,3 +92,9 @@ export function readyOf(jobs: MyDownload[], progress: ProfileState['progress'] |
     .sort((a, b) => b.at - a.at)
     .map(g => g.item);
 }
+
+/** The page in a line, for Settings: exactly what stands on it. */
+export const pageLine = (jobs: MyDownload[], progress?: ProfileState['progress'], now = Date.now()): string => {
+  const [moving, ready, lost] = [movingOf(jobs).length, readyOf(jobs, progress, now).length, failedOf(jobs, now).length];
+  return [moving && `${moving} on the way`, ready && `${ready} ready`, lost && `${lost} not found`].filter(Boolean).join(', ');
+};

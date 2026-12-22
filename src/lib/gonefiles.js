@@ -1,11 +1,8 @@
-// What is remembered about files that are no longer there.
-//
-// The subtitle stores keep an entry per file path, and a library whose titles
-// are replaced and tidied away leaves its entries behind: on the production
-// server more than half of 26,000 were for files long gone (2026-12-22).
-// Once a day each path is looked for, off the loop. A file missing for
-// KEEP_MS is forgotten; a library folder that cannot be read says nothing
-// about its files (lib/libroots.js), and neither does one that seems empty.
+// Forgetting files that are gone. The subtitle stores keep an entry per file path,
+// and a library whose titles are replaced leaves its entries behind (more than half
+// of 26,000 on one server). Once a day each path is looked for, off the loop; a file
+// missing for KEEP_MS is forgotten. A library folder that cannot be read, or seems
+// empty, says nothing about its files (lib/libroots.js).
 "use strict";
 const fs = require("fs");
 
@@ -13,8 +10,8 @@ const KEEP_MS = 14 * 24 * 3600 * 1000;
 const AT_ONCE = 8;
 
 // entries: a store's map; fileOf(key, entry) -> the path an entry is about.
-// -> { gone: how many are missing, forgotten: [keys], changed: [keys] } —
-// entries are marked (`gone`: since when) and deleted in place.
+// -> { gone: how many are missing, forgotten: [keys], changed: [keys] }; entries are
+// marked (`gone`: since when) and deleted in place.
 const sweep = async (entries, fileOf, { now = Date.now(), stat = fs.promises.stat, roots = require("./libroots") } = {}) => {
   const keys = Object.keys(entries);
   const seen = new Map(); // key -> is it there? (undefined: cannot say)

@@ -4,6 +4,39 @@ Shown inside the app under What's new. Newest first; one "## version — date"
 heading per release, plain bullets under it. Releases before 1.15.31 are in this
 file's git history.
 
+## 1.16.0 — 2026-12-23 (TV 6.0.0, phone 2.0.0)
+
+**A whole new Aurora**, on the website, the TV and the phone at once. elia: "make big changes, dont be afraid to try or experiment… something that looks and feels a lot better and not just small changes", "remove the auroras from the background lets just do subtle stars", "I still want the green purple aurora vibe".
+
+- **The horizon.** The picture ends on the edge of a planet; its line is lit green to violet as far as you have watched, with a small sun where you stopped. The player's timeline is the same line. Behind everything: a still sky of small stars. One white button that plays, clear glass or plain words for the rest, no box in a box. Letters: Mona Sans.
+- **The website was written again**: a quiet bar on a computer (Home, Movies, Shows, My List, search, your face), a dock of five on a phone, Home that opens on what you are watching, one menu for every card, one sheet for every question, Settings in five plain groups, search with one answer that never moves, a player with two panels instead of nine menus. A fifth of the old style code (175 KB for 830 KB).
+- **The TV app**: one panel instead of seven kinds of dialog, five places at the left, title pages with one button and five quiet tools, a player with everything in one gear.
+- **The phone app** has the website's pages, made by hand for a phone: five places, sheets pulled down with a finger, episodes and trips saved with one question.
+- **Critic matching.** elia: "match the ratings and the stuff that someone liked to a few critics that also rated it about the same". Tested on 32 million ratings (MovieLens, GroupLens, University of Minnesota): people whose taste matches yours above 80 were too few to answer for most films, so Aurora asks the same question film by film: what did the people who loved what you loved also love, and what did they dislike. A verdict at the end of a film (Loved it, It was good, Not for me) counts at once. The server needs `data/alsoloved.bin` for it.
+- **Help me choose** offers one title at a time and says why; **Choose together** is one room that is still there when you come back.
+- **The copy you choose is the copy that plays**, on every app (it used to play the "best" one).
+- **Watch together is for the people you ask in.** Pick them from the title or from inside the player; nobody else sees it. A link still works.
+- **Recommending**: the people you send to and hear from come first, then who might love it, with a search field for a long list. When they loved it, you hear so once.
+- **Finds you again**: a film left for more than a day starts 20 seconds earlier; a film's end time is on its page ("ends 22:41"); what you have watched is one list you can clean.
+- **Downloads** that found nothing keep looking for 14 days and say so; what nobody watched for 60 days is offered for removal, never taken.
+- **Faster.** On a slow phone with a 3 TB library, against 1.15.55: Movies opens in 0.43 s (3.4 s), a scroll runs at 99 frames a second (32), a page takes 10 MB (23). On the TV the film is loaded while the screen changes to 24 frames, which was the longest wait at a start.
+- **The right film.** A folder's name alone was a guess: "Avatar Movie" on disk was shown as James Cameron's Avatar, and is Avatar Aang. A film that is clearly longer or shorter than the one it was taken for is now looked up again, and the one as long as the file wins. The large picture behind a title is full HD and no longer has the film's name printed in it a second time.
+- **The admin page, second try** (elia: "its too simplified and without icons… the live exact progress of what people watch now was good and you removed it"): see 1.15.57.
+- The x on Continue Watching cards is gone: take a title off from its menu.
+- Gone with the old look: 24 routes, the Aurora Browser page, the old stylesheets, and every setting that asked something Aurora can decide by itself.
+
+## 1.15.57 — 2026-12-22
+
+The admin page only; the TV and phone apps stay at 5.9.17 and 1.1.14. elia: "its too simplified and without icons which makes things hard to find stuff and navigate around. also the live exact progress of what people watch now was good and you removed it."
+
+- **Everything can be found.** On a computer a menu at the left shows all five places and all twenty pages, each with its icon and a number where something waits. On a phone the search button opens the same map, and every place shows its pages as tiles. Each place has its own colour.
+- **Who watches what, to the second.** Poster, episode, person, device, the running clock ("20:31 / 51:00"), how long they have been at it and when it ends. It moves by itself and a pause shows at once. First on Home, whole on Activity, and on the person's own page.
+- **Activity is live**: under the viewers, every other screen that has Aurora open and what it is doing. Press one for its device and address. The charts moved to Watch time.
+- **Home says what waits for you**, then the house in numbers: watched today, how fast a film starts, downloads, free space, converting, running time.
+- Restart and Update say who is watching and until when before they do it.
+- People shows who is here and who came last, the rest when asked. "Help them sign in" has the three ways in one place.
+- A problem is named in words ("The newest backup could not be put back", not "backup-drill").
+
 ## 1.15.56 — 2026-12-22
 
 The server and the website; the TV and phone apps stay at 5.9.17 and 1.1.14. Nothing new to look at yet: this is what the coming redesign stands on.

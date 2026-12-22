@@ -281,7 +281,12 @@ class AuroraCardView(context: Context) : View(context) {
     RoundClip.draw(this, canvas, rect, radius) {
       if (blurShown) blurHolder.topLevelDrawable?.let { it.setBounds(0, 0, w, h); it.draw(canvas) }
       if (loaded) pictureHolder.topLevelDrawable?.let { it.setBounds(0, 0, w, h); it.draw(canvas) }
-      if (shade != null) canvas.drawBitmap(shade, null, rect, AuroraImages.BITMAP_PAINT)
+      if (shade != null) {
+        // it reaches further up behind a poster's name, which may take two lines
+        if (h > w && words.title.isNotEmpty()) rect.top = -0.25f * h
+        canvas.drawBitmap(shade, null, rect, AuroraImages.BITMAP_PAINT)
+        rect.top = 0f
+      }
     }
     if (words.any) CardWords.draw(canvas, words, w, h)
   }

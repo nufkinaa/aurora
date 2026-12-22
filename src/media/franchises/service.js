@@ -1,13 +1,11 @@
-// FRANCHISE ORDER for one person — what the routes (routes/franchises.js) and
-// Home's "Next for you" row hand to the website, the TV and the
-// phone. The rules are logic.js's; this file gathers what they need:
-//   · the franchises: the curated list (index.js, shipped + data/franchises)
-//     first, a TMDB collection (tmdb.js) for a film the list does not cover;
-//   · what this person has watched: the shared title history (profiles.js
-//     streamTitleProgress / streamEpisodeProgress — a film played from the
-//     library, from a torrent or ticked off all count, by IMDb id);
-//   · what the server holds: identity.findLibraryFor (by IMDb id, then by
-//     title and year — never a copy whose own IMDb id says it is another film);
+// FRANCHISE ORDER for one person: what routes/franchises.js and Home's "Next for
+// you" hand to the clients. The rules are logic.js's; this file gathers what they
+// need:
+//   · the franchises: the curated list (index.js) first, a TMDB collection
+//     (tmdb.js) for a film the list does not cover;
+//   · what this person has watched, by IMDb id, from wherever it was played;
+//   · what the server holds: identity.findLibraryFor (by IMDb id, then by title
+//     and year, never a copy whose own IMDb id says it is another film);
 //   · the order the person chose per franchise (profiles.franchiseOrderOf).
 // Every word a client shows comes from here, so the three say the same.
 "use strict";
@@ -102,9 +100,8 @@ const onServerOf = () => {
 };
 
 // ---------- which franchises a title is in ----------
-// Curated first (best priority first); a TMDB collection only for a film the
-// curated list does not have — and not when its collection is one a curated
-// franchise already covers and lists this film in.
+// Curated first (best priority first); a TMDB collection only for a film the curated
+// list does not have, and not when a curated franchise already covers it.
 const franchisesFor = async (imdbId, { network = true, tmdbHint = null, type = "movie" } = {}) => {
   const cat = D.catalogue();
   const curated = cat.byTitle.get(imdbId) || [];
@@ -209,9 +206,9 @@ const nextFor = async (imdbId, profileId, opts = {}) => {
 };
 
 // Home's "Next for you": cache only, no network (Home never waits).
-// → [card…], most recently watched franchise first; each card is the library
-// item when the server holds it (it plays from its card like any other), the
-// catalogue title otherwise, and carries `franchise` (the row's small print).
+// → [card…], most recently watched franchise first. A card is the library item when
+// the server holds it, so it plays from its card like any other, else the catalogue
+// title; it carries `franchise` (the row's small print).
 const homeRow = (profileId, { limit = 12, used = null } = {}) => {
   if (!profileId) return [];
   const person = personOf(profileId);

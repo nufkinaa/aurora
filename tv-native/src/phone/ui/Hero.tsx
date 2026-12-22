@@ -58,9 +58,6 @@ type Props = {
 export default function Hero({item, share = 0, power, facts, small, big, ends, story, children, after, waiting}: Props) {
   const h = useHeroHeight();
   const beside = useSideways();
-  const first = sized(imdbOf(item) ? `${HUB}/background/medium/${imdbOf(item)}/img` : item.backdrop, ART_PX);
-  const poster = item.cover || item.poster;
-  const second = sized(item.backdrop || poster, item.backdrop ? ART_PX : 480);
   const key = item.showId || item.id || item.imdbId;
 
   // the words of another title come up in the place of the last ones
@@ -73,46 +70,16 @@ export default function Hero({item, share = 0, power, facts, small, big, ends, s
     Animated.timing(up, {toValue: 1, duration: 420, easing: EASE, useNativeDriver: true}).start();
   }, [key, up]);
 
-  const shown = (facts || []).filter((f): f is Fact => !!f);
   return (
     <View style={{height: h}}>
-      <AuroraHeroArt
-        style={StyleSheet.absoluteFill}
-        pointerEvents="none"
-        uri={first?.uri || ''}
-        headersJson={headers(first)}
-        fallbackUri={second?.uri || ''}
-        fallbackHeadersJson={headers(second)}
-        // a poster stretched over the screen is only its colours
-        fallbackBlur={item.backdrop ? 0 : 18}
-        progress={share}
-        power={power}
-        bend={size.bend}>
+      <Art item={item} share={share} power={power} bend={size.bend}>
         {beside ? null : after || waiting ? <View style={[StyleSheet.absoluteFill, s.deep]} /> : null}
         {waiting ? <View style={[StyleSheet.absoluteFill, s.rest]} /> : null}
         {waiting ? <Rise /> : null}
-      </AuroraHeroArt>
-      {beside ? <View pointerEvents="none" style={s.shade} /> : null}
+      </Art>
+      {beside ? <Shade /> : null}
       <Animated.View style={[s.say, !!(after || waiting) && s.sayLow, beside && s.sayBeside, beside && !!after && s.sayWide, {opacity: up, transform: [{translateY: up.interpolate({inputRange: [0, 1], outputRange: [10, 0]})}]}]}>
-        <Name key={`${key} ${imdbOf(item)}`} name={item.showTitle || item.title || ''} imdb={imdbOf(item)} left={beside} />
-        {shown.length ? <Facts of={shown} left={beside} /> : null}
-        {small ? (
-          <Text style={[type.name, s.small, beside && s.left]} numberOfLines={2}>
-            {small}
-          </Text>
-        ) : null}
-        {big ? (
-          <Text style={[type.fact, s.big, !small && shown.length > 0 && s.apart, beside && s.left]}>
-            {big}
-            {ends ? '\u2002\u2005' : null}
-            {ends ? <Ends seconds={ends} style={s.ends} /> : null}
-          </Text>
-        ) : null}
-        {story ? (
-          <Text style={[type.body, s.story, beside && s.left]} numberOfLines={2}>
-            {story}
-          </Text>
-        ) : null}
+        <Say item={item} facts={facts} small={small} big={big} ends={ends} story={story} />
         {beside && after ? (
           // (there is no height for two rows of them)
           <View style={s.oneRow}>
@@ -130,14 +97,77 @@ export default function Hero({item, share = 0, power, facts, small, big, ends, s
   );
 }
 
+/** A title's picture, the shade its words lie on, and the horizon it ends at (`bend` 0: no edge of its own). */
+export function Art({item, share = 0, power, bend, children}: {item: HeroItem; share?: number; power?: number; bend: number; /** lies on it, cut along its edge */ children?: React.ReactNode}) {
+  const first = sized(imdbOf(item) ? `${HUB}/background/medium/${imdbOf(item)}/img` : item.backdrop, ART_PX);
+  const poster = item.cover || item.poster;
+  const second = sized(item.backdrop || poster, item.backdrop ? ART_PX : 480);
+  return (
+    <AuroraHeroArt
+      style={StyleSheet.absoluteFill}
+      pointerEvents="none"
+      uri={first?.uri || ''}
+      headersJson={headers(first)}
+      fallbackUri={second?.uri || ''}
+      fallbackHeadersJson={headers(second)}
+      // a poster stretched over the screen is only its colours
+      fallbackBlur={item.backdrop ? 0 : 18}
+      progress={share}
+      power={power}
+      bend={bend}>
+      {children}
+    </AuroraHeroArt>
+  );
+}
+
+/** Under words that stand beside the picture's middle. */
+export const Shade = () => <View pointerEvents="none" style={s.shade} />;
+
+/** Its name, its facts and a line or two about it. */
+export function Say({item, facts, small, big, ends, story}: Pick<Props, 'item' | 'facts' | 'small' | 'big' | 'ends' | 'story'>) {
+  const beside = useSideways();
+  const shown = (facts || []).filter((f): f is Fact => !!f);
+  return (
+    <>
+      <Name key={`${item.showId || item.id} ${imdbOf(item)}`} name={item.showTitle || item.title || ''} imdb={imdbOf(item)} left={beside} />
+      {shown.length ? <Facts of={shown} left={beside} /> : null}
+      {small ? (
+        <Text style={[type.name, s.small, beside && s.left]} numberOfLines={2} textBreakStrategy="balanced">
+          {small}
+        </Text>
+      ) : null}
+      {big ? (
+        <Text style={[type.fact, s.big, !small && shown.length > 0 && s.apart, beside && s.left]}>
+          {big}
+          {ends ? '\u2002\u2005' : null}
+          {ends ? <Ends seconds={ends} style={s.ends} /> : null}
+        </Text>
+      ) : null}
+      {story ? (
+        <Text style={[type.body, s.story, beside && s.left]} numberOfLines={2}>
+          {story}
+        </Text>
+      ) : null}
+    </>
+  );
+}
+
 const said = (f: Fact) => (typeof f === 'string' ? f : 'ends' in f ? endsWords(f.ends) : `Score ${f.score}`);
 /** What there is to know at a glance, a dot between each: the score with its star, the year, the length. */
 export function Facts({of, left}: {of: Fact[]; /** beside something, not in the middle */ left?: boolean}) {
+  // where each one stands: the first of a second line has no dot before it (its place stays, or the lines would change)
+  const [rows, setRows] = useState<number[]>([]);
   return (
     <View style={[s.facts, left && s.factsLeft]} accessible accessibilityLabel={of.map(said).join(', ')}>
       {of.map((f, i) => (
-        <View key={i} style={s.fact}>
-          {i ? <View style={s.dot} /> : null}
+        <View
+          key={i}
+          style={s.fact}
+          onLayout={e => {
+            const {y} = e.nativeEvent.layout;
+            if (rows[i] !== y) setRows(r => Object.assign([...r], {[i]: y}));
+          }}>
+          {i ? <View style={[s.dot, rows[i] > rows[i - 1] + 8 && s.noDot]} /> : null}
           {typeof f === 'string' ? (
             <Text style={[type.buttonSmall, s.onPicture]}>{f}</Text>
           ) : 'ends' in f ? (
@@ -242,6 +272,7 @@ const s = StyleSheet.create({
   factsLeft: {justifyContent: 'flex-start'},
   fact: {flexDirection: 'row', alignItems: 'center', gap: 5},
   dot: {width: 3, height: 3, borderRadius: 2, marginRight: 7, backgroundColor: colors.onPicture, opacity: 0.5},
+  noDot: {opacity: 0},
   onPicture: {color: colors.onPicture},
   score: {color: colors.star},
   small: {color: colors.onPicture, textAlign: 'center', marginTop: 14, fontSize: 16},

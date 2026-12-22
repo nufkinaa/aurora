@@ -5,9 +5,15 @@ import org.junit.Test
 
 class RowMathTest {
   @Test fun theTrackKeepsOneCardOnTheLeft() {
-    assertEquals(0.0, RowMath.slideTarget(0, 136.0, 1), 0.0)
-    assertEquals(0.0, RowMath.slideTarget(1, 136.0, 1), 0.0)
-    assertEquals(-272.0, RowMath.slideTarget(3, 136.0, 1), 0.0)
+    assertEquals(0.0, RowMath.slideTarget(0, 136.0, 1, 14), 0.0)
+    assertEquals(0.0, RowMath.slideTarget(1, 136.0, 1, 14), 0.0)
+    assertEquals(-272.0, RowMath.slideTarget(3, 136.0, 1, 14), 0.0)
+  }
+
+  @Test fun theTrackStopsWithItsLastCardAtTheRight() {
+    assertEquals(-14 * 136.0, RowMath.slideTarget(15, 136.0, 1, 14), 0.0)
+    assertEquals(-14 * 136.0, RowMath.slideTarget(19, 136.0, 1, 14), 0.0)
+    assertEquals(0.0, RowMath.slideTarget(3, 136.0, 1, 0), 0.0) // all of it fits
   }
 
   @Test fun aSlotKnowsItsCardByItsLeftEdge() {

@@ -1,8 +1,5 @@
-// Aurora Play — numbers that arrive (pure). A port of wheelPlan from
-// public/js/play/count.js: which wheels a text needs and how far each one
-// travels. Each digit is a wheel that rolls up to its value; the units wheel
-// spins the most laps, the leading digit the fewest, so the number lands left
-// to right like a fruit machine. Anything that is not a digit stands still.
+// Numbers that arrive (pure): which wheels a text needs and how far each one travels. The units wheel spins the
+// most laps, the leading digit the fewest, so a number lands left to right; what is not a digit stands still.
 export type Wheel = {char: string} | {digit: number; steps: number};
 
 export const wheelPlan = (text: string | number, laps = 2): Wheel[] => {
@@ -20,6 +17,6 @@ export const wheelPlan = (text: string | number, laps = 2): Wheel[] => {
 };
 
 // How long wheel k of n takes when the whole number takes `ms`: the leftmost
-// lands first, each next a beat later (count.js's `--odo-ms`).
+// lands first, each next a beat later.
 export const wheelMs = (ms: number, k: number, n: number) =>
   Math.round(ms * (0.62 + 0.38 * (n > 1 ? k / (n - 1) : 1)));

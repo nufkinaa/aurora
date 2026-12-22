@@ -1,4 +1,4 @@
-// The TV's Focusable (AuroraFocusableView.kt): ring, scale, lift, press and focus in one view.
+// The TV's Focusable (AuroraFocusableView.kt): ring, scale, press and focus in one view.
 // Colours are ColorValue and the ring's shadow arrives parsed by RN's processBoxShadow, so native
 // has no style parser of its own.
 import {codegenNativeCommands, codegenNativeComponent} from 'react-native';
@@ -32,7 +32,6 @@ interface NativeProps extends ViewProps {
   highlightColor?: ColorValue;
   scaleTo?: CT.WithDefault<CT.Double, 1.055>;
   noScale?: CT.WithDefault<boolean, false>;
-  lift?: CT.WithDefault<CT.Double, 0>;
   edgeLeft?: CT.WithDefault<boolean, false>;
   edgeRight?: CT.WithDefault<boolean, false>;
   // nextFocusLeft = self.

@@ -195,6 +195,17 @@ router.get("/api/tv/keyframes/:id", async (req, res) => {
   }
 });
 
+// Which bytes of a library file a start at ?at=<second> reads (lib/tvkeys.js), so the TV asks
+// for them early and side by side. {v: 1, reads: null} for a file it cannot say it of.
+router.get("/api/tv/start/:id", async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  try {
+    res.json(await require("../lib/tvkeys").forStart(req.params.id, req.query.at));
+  } catch {
+    res.json({ v: 1, reads: null });
+  }
+});
+
 // ---------- trailers for the TV (media/trailers.js) ----------
 // Which trailer a TV should play: Apple's HLS when the title has one, else the
 // YouTube keys for the TV to resolve itself, else none. The site keeps its
@@ -543,7 +554,7 @@ router.get("/sw-manifest.json", (req, res) => {
     // `url`, fetched from `from` — the content-addressed address the page
     // itself loaded (lib/jsassets.js), so the browser's cache answers and the
     // worker's copy costs no second download.
-    const files = ["/", "/index.html"];
+    const files = ["/", "/index.html", "/fonts/aurora-text-latin.woff2"];
     let stamp = 0;
     let made = "";
     try {
@@ -613,7 +624,8 @@ router.post("/api/offline/cancel/:id", (req, res) => {
 // Watch parties: what's on right now (the Home strip), and one party by
 // code (the join route needs the item before it can open the player).
 router.get("/api/party", (req, res) => {
-  res.json({ parties: require("../lib/party").list() });
+  const sess = require("../lib/authz").sessionFor(req);
+  res.json({ parties: require("../lib/party").list(sess ? sess.profile.id : String(req.query.profile || "") || null) });
 });
 router.get("/api/party/:code", (req, res) => {
   const p = require("../lib/party").get(req.params.code);
@@ -742,7 +754,7 @@ const withOriginalAudio = (item) => {
 };
 
 router.get("/api/item/:id", (req, res) => {
-  const id = req.params.id;
+  let id = req.params.id;
 
   // Torrent items are handed to the player directly by the Discover page. On a
   // page refresh the client's in-memory item is gone — rebuild it from the
@@ -775,9 +787,23 @@ router.get("/api/item/:id", (req, res) => {
   }
 
   identity.ensureStamped(); // so the item carries its imdbId
+  // Which file of it (media/versions.js): with several of one title in the
+  // library, the one this person chose answers for all of them — Play, Resume
+  // and the next episode open it whatever id they were given. ?exact=1: this
+  // very file (a watch party plays what the host plays).
+  const versions = require("../media/versions");
+  const sess = authzLib().sessionFor(req);
+  const who = sess ? sess.profile.id : authzLib().profileAllowed(req, req.query.profile) ? String(req.query.profile || "") : null;
+  const several = versions.forItem(id, who);
+  if (several && several.chosen && req.query.exact !== "1") id = several.chosen;
   const item = scanner.findById(id);
   if (!item) return res.status(404).json({ error: "Not found" });
-  let out = withOriginalAudio(item);
+  let out = withOriginalAudio(profiles.realEpisodeName(item)); // ("Episode 5": its real name, when it is known)
+  if (several) out = { ...out, versions: several.ids.map(versions.brief).filter(Boolean) };
+  else if (item.seasons) {
+    const chosen = versions.chosenIn(item, who);
+    if (chosen.length) out = { ...out, chosenVersions: chosen };
+  }
   // A file that can be played (a film, an episode — not a show's page): what
   // is known about how it will start, and its start made ready (lib/playprep.js).
   if (out.videoUrl) {

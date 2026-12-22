@@ -1,30 +1,12 @@
-// What the home screen puts on its billboard.
+// What the home screen puts on its billboard. The candidate pool rotates by the day,
+// so the same handful of titles does not come back forever.
 //
-// This used to live inline in /api/home and had three problems worth naming,
-// because the fixes below only make sense against them:
-//
-//   1. It never excluded what you had watched. The filter was
-//      `progress[item.id].finished`, but a streamable title has no library `id`
-//      — so the lookup was `progress[undefined]` for every trending candidate
-//      and the check silently did nothing. Watch history is keyed by things like
-//      `stream|tt0903747|1|1`, so the ids have to be resolved, not indexed.
-//
-//   2. The candidate pool was one fixed catalogue page, ranked, and sampled with
-//      `Math.random() ** 2` — a hard front bias over a static list, which is a
-//      recipe for showing the same handful of titles forever.
-//
-//   3. Taste was a Set of genres: one 4-star rating made a genre "liked" as
-//      strongly as ten, and a profile with a single liked category got a hero
-//      made entirely of that category.
-//
-// The pool rotates on BREADTH, not depth. Paging deeper is the tempting way to
-// rotate and it quietly rots: measured against Cinemeta on 2026-07-28, the
-// popularity catalogue averages year 2019 on page 0, 2009 by page 2 and 2008 by
-// page 6, while the average rating stays flat around 7.4. So depth does not buy
-// worse titles, it buys OLDER ones, and a monotonically advancing offset ends up
-// parked in the back catalogue a few months from now. Instead: 19 movie genres +
-// 22 series genres x 3 catalogues is 123 source combinations, nearly all of them
-// a fresh page 0, and the depth we do use is capped and wraps.
+// It rotates on BREADTH, not depth. Paging deeper does not buy worse titles but
+// OLDER ones: Cinemeta's popularity catalogue averages year 2019 on page 0 and 2009
+// by page 2, at a flat rating. A steadily advancing offset ends up parked in the
+// back catalogue. 19 movie genres + 22 series genres x 3 catalogues is 123 source
+// combinations, nearly all of them a fresh page 0; the depth we do use is capped and
+// wraps.
 const discover = require("./discover");
 const scanner = require("./scanner");
 const availability = require("./availability");
@@ -35,19 +17,16 @@ const dayIndex = (now) => Math.floor(now / DAY_MS);
 
 // ---------- the candidate pool ----------
 
-// Never page deeper than this. Page 2 is already averaging 2009 (see above), so
-// this is the point where "more variety" turns into "a wall of old films".
+// Never page deeper than this: page 2 already averages 2009.
 const MAX_PAGE = 2;
 const PER_TYPE_DRAWS = 4;
 const CATALOG_IDS = ["trending", "top", "new"];
 const DRAW_BATCH = 4;
 const POOL_TTL = 6 * 3600 * 1000;
 
-// Always drawn, every day. These are the self-refreshing part of the pool: the
-// `new` catalogue's page 0 changes on its own as films come out, and popularity
-// page 0 shifts week to week behind a 24h cache. That is what keeps the pool
-// current months from now WITHOUT moving any offset — the rotation below only
-// has to supply variety, not freshness.
+// Always drawn, every day: the self-refreshing part of the pool. The `new`
+// catalogue's page 0 changes as films come out, and popularity page 0 shifts week to
+// week, so the rotation below only has to supply variety, not freshness.
 const ANCHORS = [
   { type: "movie", category: "new", genre: null, page: 0 },
   { type: "series", category: "new", genre: null, page: 0 },
@@ -55,12 +34,10 @@ const ANCHORS = [
   { type: "series", category: "trending", genre: null, page: 0 },
 ];
 
-// A contiguous window of the genre list, rotated by the day.
-//
-// Contiguous matters. The obvious `(day * n + i) % len` with a stride only
-// reaches indices that share a factor with the length: 4 draws stepping through
-// 22 series genres by 4 a day never lands on 11 of them. Consecutive windows are
-// adjacent, so they tile the whole ring whatever the two numbers are.
+// A contiguous window of the genre list, rotated by the day. Contiguous matters:
+// `(day * n + i) % len` with a stride only reaches indices that share a factor with
+// the length (4 draws a day never land on 11 of 22 genres), while adjacent windows
+// tile the whole ring.
 const genreWindow = (list, day, count) => {
   if (!list || !list.length) return [];
   const take = Math.min(count, list.length);
@@ -92,9 +69,8 @@ const sourcePlan = (now, movieGenres, seriesGenres) => {
 let pool = { at: 0, day: -1, items: [] };
 let warming = null;
 
-// Whatever pool is already in memory. Home is a cache-only read path, so this is
-// what select() actually gets; an empty pool just means it falls back to the
-// trending cache for this one response.
+// Whatever pool is already in memory: Home is a cache-only read path. An empty pool
+// falls back to the trending cache for this one response.
 const poolCached = () => pool.items;
 // Moves when the pool is refilled (lib/answermemo.js keys on it).
 const poolStamp = () => `${pool.day || 0}.${pool.at || 0}.${pool.items.length}`;
@@ -150,22 +126,19 @@ const titleKey = (item) => (item.title || "").trim().toLowerCase();
 // 3 stars is "it was fine", so it moves nothing. Below pushes a genre away.
 const RATING_PIVOT = 3;
 // Divides by count + this, so a genre resting on one rating is pulled toward
-// neutral while one backed by eight keeps most of its mean. Without it a single
-// 5-star obscurity outranks a genre you have liked repeatedly.
+// neutral. Without it a single 5-star obscurity outranks a genre you have liked
+// repeatedly.
 const SHRINK = 1;
 // Finishing something says less than deliberately rating it.
 const IMPLICIT_WEIGHT = 0.35;
-// Liked categories are a nudge, not a gate. This is deliberately about the size
-// of one 4-star rating: it tilts the ranking without letting a profile that
-// picked a single category get a hero made of nothing else.
+// Liked categories are a nudge, not a gate: about the size of one 4-star rating, so
+// a profile that picked a single category does not get a hero made of nothing else.
 const LIKED_PRIOR = 0.4;
 
-// genre -> signed affinity. Positive means "more of this", negative means "less".
+// genre -> signed affinity: positive "more of this", negative "less".
 //
-// The mean, not the sum. On the current test profile the sum reads Drama 9 /
-// Comedy 5, which looks like a clear preference but is really just Drama turning
-// up in 8 of 15 rated titles; per rating it is Comedy 1.25 / Drama 1.0. Summing
-// hands the whole hero to whichever genre is most common in the catalogue.
+// The mean, not the sum. Summing hands the whole hero to whichever genre is most
+// common in the catalogue: Drama turns up in half of what anyone rates.
 const affinityMap = ({ ratings = {}, likedGenres = [], catalogue, watchedGenres = [] }) => {
   const sum = new Map();
   const count = new Map();
@@ -227,10 +200,9 @@ const recencyTerm = (item, now) => {
   return 1 / (1 + age / RECENCY_HALF_LIFE);
 };
 
-// Everything except taste. This is both the ranking for a profile with no signal
-// yet AND the pool the affinity-blind hero slots are drawn from, which is why
-// recency lives here rather than being bolted onto the taste path alone: without
-// it an all-time classic outranks anything from this year on every path.
+// Everything except taste: the ranking for a profile with no signal yet AND the pool
+// the affinity-blind slots are drawn from. Recency lives here because without it an
+// all-time classic outranks anything from this year on every path.
 const blindScore = (item, now) =>
   ratingTerm(item) * W_RATING +
   recencyTerm(item, now) * W_RECENCY +
@@ -240,9 +212,8 @@ const tasteScore = (item, affinity, now) =>
   tasteTerm(item, affinity) * W_TASTE + blindScore(item, now);
 
 // Best score first, each title scored ONCE. The same order as sorting with
-// `(a, b) => scoreOf(b) - scoreOf(a)` (the sort is stable and the differences
-// are the same numbers) — without working the score out again for both sides
-// of every comparison: 1,600 titles are about 17,000 comparisons.
+// `scoreOf(b) - scoreOf(a)` (the sort is stable), without scoring both sides of
+// every comparison: 1,600 titles are about 17,000 comparisons.
 const byScoreDesc = (items, scoreOf) =>
   items
     .map((item) => ({ item, s: scoreOf(item) }))
@@ -258,9 +229,8 @@ const BLIND_SLOTS = 2;
 // Caps how many picks may share a primary genre. Two lets a genuine preference
 // show without the whole billboard becoming one shelf.
 const MAX_PER_GENRE = 2;
-// Sampling curve. `random() ** 2` (the old value) is a hard front bias, which
-// over a static ranked list is why the same titles kept coming back; ~1 is
-// uniform. This keeps a slight lean toward the better fits and nothing more.
+// Sampling curve: ~1 is uniform, 2 a hard front bias that brings the same titles
+// back every time. This keeps a slight lean toward the better fits.
 const FRONT_BIAS = 1.15;
 
 // Draw `n` items across two rankings, honouring the genre cap.
@@ -305,9 +275,8 @@ const sample = (tasteRanked, blindRanked, n, random) => {
     if (!item) break;
     out.push(item);
   }
-  // Short because the genre cap bit harder than the pool could absorb — a thin
-  // library with everything tagged Drama. Better a repeated genre than a hero
-  // with three slots.
+  // Short because the genre cap bit harder than the pool could absorb: a thin library
+  // with everything tagged Drama. Better a repeated genre than three slots.
   for (const item of overflow) {
     if (out.length >= n) break;
     const key = titleKey(item);
@@ -375,11 +344,9 @@ const taste = ({ local, streamAll, ratings, likedGenres, progress, streamItems }
 
 // Having rated something means having seen it.
 //
-// This is not the same check as the watch history, and it catches what that one
-// cannot: makeIsSeen has to fail open when it does not know how many episodes a
-// show has, so a series finished long ago — before its meta was ever cached —
-// reads as unwatched. A star rating is the profile saying outright that it has
-// been watched, whatever the number is.
+// This catches what the watch history cannot: makeIsSeen fails open when it does not
+// know how many episodes a show has, so a series finished before its meta was ever
+// cached reads as unwatched.
 const ratedBy = (ratings) => (item) => !!(ratings[item.id] || ratings[item.imdbId]);
 
 // A film still only in cinemas is a poster you cannot act on.

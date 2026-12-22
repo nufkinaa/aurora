@@ -1,15 +1,11 @@
-// How long the event loop has been keeping everyone waiting — measured
-// continuously (perf_hooks.monitorEventLoopDelay), read in windows.
+// How long the event loop has been keeping everyone waiting, measured continuously
+// (perf_hooks.monitorEventLoopDelay) and read in windows. GET /healthz reports the
+// last finished window, so the keeper learns not only "it answered" but "it has been
+// blocked for N ms at a time".
 //
-// GET /healthz reports the last finished window, so whoever probes from
-// outside (the keeper, an uptime monitor) learns not only "it answered" but
-// "it has been blocked for N ms at a time". A loop that is stuck outright
-// cannot answer at all; that is the keeper's other signal.
-//
-// The figures are delays ABOVE the quietest reading of the window: the
-// sampling timer itself never fires exactly on time (on Windows a 20 ms
-// timer lands on the 15.6 ms clock tick, about 31 ms), and that is the
-// machine's clock, not a busy loop.
+// The figures are delays ABOVE the quietest reading of the window: the sampling
+// timer itself never fires on time (a 20 ms timer on Windows lands at about 31 ms),
+// and that is the machine's clock, not a busy loop.
 "use strict";
 const { monitorEventLoopDelay } = require("perf_hooks");
 

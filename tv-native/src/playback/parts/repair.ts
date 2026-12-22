@@ -32,7 +32,8 @@ export const addRepair = (p: Session) => {
   p.stall = watchNew();
 
   const spot = () => spotOf({resumeAt: p.resumeAt, held: p.heldAt, cur: p.cur});
-  const again = (url: string) => p.set({uri: `${url}${url.includes('?') ? '&' : '?'}g=${++p.gen}`});
+  const anew = (url: string) => `${url}${url.includes('?') ? '&' : '?'}g=${++p.gen}`;
+  const again = (url: string) => p.set({uri: anew(url)});
   const stopTimers = () => {
     if (againTimer) clearTimeout(againTimer);
     if (quiet) clearTimeout(quiet);
@@ -57,9 +58,15 @@ export const addRepair = (p: Session) => {
       p.startStreamAt(base, at, p.codec);
       return;
     }
-    if (at > (p.s.onServer ? p.clockBase : 0) + 5) p.resumeAt = at;
-    p.set({buffering: true});
-    again(uri.replace(/[?&]g=\d+$/, ''));
+    const url = anew(uri.replace(/[?&]g=\d+$/, ''));
+    if (at > (p.s.onServer ? p.clockBase : 0) + 5) {
+      // (a file is opened at the place: its first picture is never seen on the way)
+      if (!p.s.onServer && !p.isTorrent && tuning().resumeAtSource) {
+        p.startAt = {uri: url, ms: Math.round(at * 1000)};
+        p.resumeAt = 0;
+      } else p.resumeAt = at;
+    }
+    p.set({buffering: true, uri: url});
   };
 
   p.stopped = kind => {

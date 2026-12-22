@@ -1,17 +1,12 @@
-// config.json, checked at boot.
-//
-// Every key the server reads is listed here with what it must be and what
-// happens without it. At boot (src/config.js):
-//   - an UNKNOWN key is a warning ("did you mean …?") — a typo used to be a
-//     setting that silently did nothing;
-//   - a key with a BAD VALUE is refused: it is taken out before the rest of
-//     the server reads it, so the default applies, and the log says which
-//     key, what was wrong and what the default is. The server still starts —
-//     a typo in a setting must never become a crash loop.
-// The problems are kept for the admin's Health card and /api/admin/metrics.
-// A value is never repeated back for a key that holds a secret.
-//
-// PURE apart from the one log line per problem (check() returns them).
+// config.json, checked at boot. Every key the server reads is listed here with what
+// it must be and what happens without it.
+//   - an UNKNOWN key is a warning ("did you mean …?");
+//   - a key with a BAD VALUE is taken out before the rest of the server reads it, so
+//     its default applies, and the log says which key, what was wrong and what the
+//     default is. A typo in a setting must never become a crash loop.
+// The problems are kept for the admin's Health card and /api/admin/metrics. A value
+// is never repeated back for a key that holds a secret. PURE apart from the log line
+// per problem.
 "use strict";
 
 const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
@@ -71,7 +66,7 @@ const SCHEMA = {
     if (v.telegram != null && !(isObj(v.telegram) && typeof v.telegram.botToken === "string" && (typeof v.telegram.chatId === "string" || typeof v.telegram.chatId === "number"))) return 'telegram must be { "botToken": "…", "chatId": "…" }';
     return null;
   }, "no alerts are sent anywhere", true],
-  // ---- auth-round: password reset by email (lib/mailer.js), off unless set ----
+  // ---- password reset by email (lib/mailer.js), off unless set ----
   publicUrl: [(v) => (typeof v === "string" && /^https?:\/\/[^/\s]+\/?$/.test(v) ? null : 'must be the address of the site in quotes: "https://example.com"'), "none: no emailed links"],
   passwordReset: [(v) => {
     if (!isObj(v)) return "must be an object { … }";
@@ -145,7 +140,7 @@ const suggest = (key) => {
 const show = (v) => { try { const s = JSON.stringify(v); return s.length > 60 ? s.slice(0, 57) + "…" : s; } catch { return String(v); } };
 
 // check(userConfig) -> { problems: [{ key, level: "warn"|"refused", message }], refused: [keys] }
-// With `apply`, refused keys are deleted from the object (their defaults apply).
+// With `apply`, refused keys are deleted from the object.
 const check = (cfg, { apply = false, log = true } = {}) => {
   const problems = [];
   const refused = [];

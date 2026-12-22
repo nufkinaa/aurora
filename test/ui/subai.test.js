@@ -65,14 +65,13 @@ const ui = suite({
   },
 });
 
-// every toast the page shows, from the start
-const recordToasts = (page) => page.addInitScript(() => {
-  window.__toasts = [];
+// every line of news the player shows, from the start
+const recordNews = (page) => page.addInitScript(() => {
+  window.__news = [];
   const watch = () => {
-    const root = document.getElementById("toasts");
-    if (!root) return setTimeout(watch, 50);
-    new MutationObserver(() => { for (const n of root.children) { const t = n.textContent; if (!window.__toasts.includes(t)) window.__toasts.push(t); } })
-      .observe(root, { childList: true, subtree: true });
+    if (!document.documentElement) return setTimeout(watch, 20);
+    new MutationObserver(() => { const n = document.querySelector(".player .player-note"); if (n && n.textContent && !window.__news.includes(n.textContent)) window.__news.push(n.textContent); })
+      .observe(document.documentElement, { childList: true, subtree: true });
   };
   watch();
 });
@@ -89,12 +88,12 @@ const hebrewViewer = async (api, freshProfile) => {
 ui.test("desktop: no Hebrew anywhere — told it is being translated, then עברית (AI) arrives while the film plays and switches on", async ({ page, srv, signIn, freshProfile, api }) => {
   const me = await hebrewViewer(api, freshProfile);
   await signIn(me);
-  await recordToasts(page);
+  await recordNews(page);
   await player.open(page, srv, srv.films.he);
-  // the menu has "Fix timing" and the English track, and (soon) the translation
-  await page.waitForFunction(() => window.__toasts.some((t) => t.includes("Hebrew subtitles translated with AI — switched on")), null, { timeout: 60000 });
-  const toasts = await page.evaluate(() => window.__toasts);
-  assert.ok(toasts.some((t) => t.includes("No Hebrew subtitles yet — translating with AI, ready in a few minutes")), JSON.stringify(toasts));
+  // (the panel has the English track, and soon the translation)
+  await page.waitForFunction(() => window.__news.some((t) => t.includes("Hebrew subtitles are here")), null, { timeout: 60000 });
+  const news = await page.evaluate(() => window.__news);
+  assert.ok(news.some((t) => t.includes("No Hebrew subtitles yet.")), JSON.stringify(news));
   // still playing — nothing reloaded
   assert.equal(await page.evaluate(() => !document.querySelector(".player video").paused), true);
   await page.waitForFunction(() => { const t = [...document.querySelector(".player video").textTracks].find((x) => x.mode === "showing"); return t && t.cues && t.cues.length >= 40; }, null, { timeout: 20000 });
@@ -107,10 +106,9 @@ ui.test("desktop: no Hebrew anywhere — told it is being translated, then עב�
   });
   assert.match(s.cues[2][2], /^- .+\n- .+$/);
   const items = await player.menu(page, "Subtitles");
-  const texts = items.map((x) => x.text);
-  assert.equal(texts[0], "⟲ Fix timing");
-  assert.deepEqual(texts.slice(1), ["Off", "English", "עברית (AI)"]);
-  assert.equal(items.find((x) => x.text === "עברית (AI)").active, true);
+  assert.deepEqual(items.map((x) => x.text), ["Off", "Hebrew", "English"]);
+  const he = items.find((x) => x.text === "Hebrew");
+  assert.deepEqual([he.active, he.small], [true, "Translated by AI"]);
   await shot(page, "subai-desktop-menu");
   await page.keyboard.press("Escape");
   // a two-speaker cue on screen, right to left (for the eye: the artifact)
@@ -121,21 +119,14 @@ ui.test("desktop: no Hebrew anywhere — told it is being translated, then עב�
   assert.deepEqual(it.subtitles.map((t) => [t.label, t.lang, !!t.ai]), [["English", "en", false], ["עברית (AI)", "he", true]]);
 });
 
-ui.test("320 px: the next Hebrew viewer gets עברית (AI) at the start, and its name fits the menu", { viewport: { width: 320, height: 640 } }, async ({ page, srv, signIn, freshProfile, api }) => {
+ui.test("320 px: the next Hebrew viewer gets עברית (AI) at the start, and the panel says what it is", { viewport: { width: 320, height: 640 } }, async ({ page, srv, signIn, freshProfile, api }) => {
   const me = await hebrewViewer(api, freshProfile);
   await signIn(me);
   await player.open(page, srv, srv.films.he);
   await page.waitForFunction(() => [...document.querySelector(".player video").textTracks].some((t) => t.mode === "showing"), null, { timeout: 20000 });
   assert.equal((await showing(page)).label, "עברית (AI)");
   const items = await player.menu(page, "Subtitles");
-  assert.ok(items.some((x) => x.text === "עברית (AI)" && x.active), JSON.stringify(items));
-  const fit = await page.evaluate(() => {
-    const m = document.querySelector(".player .menu");
-    const row = [...m.querySelectorAll(".menu-item")].find((b) => b.textContent.includes("עברית (AI)"));
-    const r = row.getBoundingClientRect();
-    return { left: r.left, right: r.right, vw: innerWidth, scroll: row.scrollWidth <= row.clientWidth + 1 };
-  });
-  assert.ok(fit.left >= 0 && fit.right <= fit.vw && fit.scroll, JSON.stringify(fit));
+  assert.ok(items.some((x) => x.text === "Hebrew" && x.active), JSON.stringify(items));
   await shot(page, "320-menu");
 });
 

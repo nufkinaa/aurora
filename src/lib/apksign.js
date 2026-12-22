@@ -1,10 +1,7 @@
-// Who signed an APK: the SHA-256 of its signing certificate, read out of the
-// file itself — the fingerprint Android's App Links check compares against
-// /.well-known/assetlinks.json (server.js), so a server that hands out the
-// phone app also vouches for it without anyone copying a fingerprint by hand.
+// Who signed an APK: the SHA-256 of its signing certificate, read from the file.
+// Android's App Links check compares it with /.well-known/assetlinks.json.
 //
-// Where it is: APK Signature Scheme v2/v3 put an "APK Signing Block" just
-// before the zip's central directory:
+// APK Signature Scheme v2/v3 put an "APK Signing Block" just before the zip's central directory:
 //
 //   uint64 size (of what follows, this field excluded)
 //   ID-value pairs: uint64 length, uint32 id, value (length - 4 bytes)
@@ -12,12 +9,10 @@
 //   "APK Sig Block 42"                                   ← ends at the central directory
 //
 // The v2 (0x7109871a) and v3 (0xf05368c0) values are a length-prefixed list of
-// signers; a signer starts with its length-prefixed "signed data", which
-// starts with a length-prefixed list of digests and then a length-prefixed
-// list of certificates (each a length-prefixed X.509 DER). Every length is a
-// little-endian uint32. The first signer's first certificate is the one.
-//
-// No dependencies, and only the few kilobytes of the block are read.
+// signers; a signer starts with its length-prefixed "signed data": a length-prefixed
+// list of digests, then one of certificates (each a length-prefixed X.509 DER).
+// Every length is a little-endian uint32. The first signer's first certificate is
+// the one.
 "use strict";
 const fs = require("fs");
 const crypto = require("crypto");

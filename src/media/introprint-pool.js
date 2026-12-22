@@ -1,9 +1,6 @@
 // Helper processes that decode and fingerprint for introdetect.js
-// (introprint-child.js): up to cpuwork's intro slots of them, each at the
-// lowest CPU priority, started when wanted and gone after a minute idle.
-// An urgent read (somebody pressed Play) has a lane of its own.
-// Should a helper not start (or die), the read happens here instead, the
-// old way — decode, then the cooperative fingerprint.
+// (introprint-child.js), started when wanted and gone after a minute idle. Should a
+// helper not start (or die), the read happens in this process instead.
 //   read(file, start, length, { urgent }) -> { codes, valid } | null
 "use strict";
 const path = require("path");
@@ -15,11 +12,10 @@ const introprint = require("./introprint");
 const IDLE_MS = 60 * 1000;
 const CHILD = path.join(__dirname, "introprint-child.js");
 
-// Two lanes: the background one (up to cpuwork's intro slots, the lowest
-// priority) and the urgent one (somebody pressed Play on an episode with no
-// answer: one helper, one step below normal — still under the server and
-// level with the viewers' own encoders, so it is done in seconds, not
-// starved behind whatever else the machine is doing).
+// Two lanes: the background one (up to cpuwork's intro slots, the lowest priority)
+// and the urgent one, for somebody who pressed Play on an episode with no answer:
+// one helper, one step below normal, level with the viewers' own encoders, so it is
+// done in seconds.
 const lanes = {
   background: { helpers: [], queue: [], max: () => { try { return cpuwork.background.introSlots(); } catch { return 1; } }, lower: (child) => cpuwork.background.lower(child, "intro-print") },
   urgent: { helpers: [], queue: [], max: () => 1, lower: (child) => { try { require("os").setPriority(child.pid, require("os").constants.priority.PRIORITY_BELOW_NORMAL); } catch {} } },
@@ -101,7 +97,7 @@ const pump = (lane) => {
   if (broken) while (lane.queue.length) lane.queue.shift().local();
 };
 
-// The old way, here: decode at the lowest priority, fingerprint cooperatively.
+// Without a helper: decode at the lowest priority, fingerprint cooperatively.
 const readHere = (file, start, length) =>
   new Promise((resolve) => {
     const args = ["-v", "error", "-nostdin"];

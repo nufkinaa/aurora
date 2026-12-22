@@ -1,30 +1,12 @@
-// MP4 index reader: the exact total duration and the keyframe map of an
-// MP4 / M4V / MOV file, read from its own `moov` box — the same thing
-// mkvindex.js reads from a Matroska file's Cues, in the same shape, so the
-// jit full-timeline stream (jit.js) can serve MP4s too.
-//
-// WHY. An MP4 plays in a browser as the file itself — after the browser has
-// the WHOLE index: every sample's size, time and place, 2–5 MB for a film
-// (measured 2026-10-10 on the owner's library: 2.5 MB for an hour). On a
-// home LAN that is nothing. On a 3 Mbit/s line it is seven seconds of
-// download before the first frame, and at the END of the file — as half of
-// those MP4s have it — two more round trips to find it. The same film as an
-// HLS stream starts on a playlist of a few kB and the first few hundred kB
-// of a segment. So on a thin line an MP4 is better played through jit — and
-// jit needs to know where its keyframes are.
-//
-// What is read: the first VIDEO track's sync-sample table (stss), its sample
-// times (stts + ctts) and its edit list (elst) — the presentation time of
-// every keyframe exactly as ffmpeg's demuxer will report it, which is what
-// jit checks every segment boundary against — and the file offset of each
-// of those samples (stsc + stsz + stco/co64), for the bitrate figures.
-//
-// Paranoid like its sibling: any structural surprise (a fragmented file, an
-// edit list that is more than a start offset, a table that does not add up)
-// returns null and the caller carries on without jit. And nothing read here
-// is ever trusted on its own — jit publishes a segment only when a real
-// keyframe sits on each of its declared boundaries (jit.js, "the contract").
-//
+// MP4 index reader: the exact total duration and the keyframe map of an MP4 / M4V /
+// MOV file, from its own `moov` box, in the same shape as mkvindex.js, so jit.js can
+// serve MP4s too. (A browser needs the WHOLE index of an MP4 before the first frame:
+// 2-5 MB for a film, seven seconds on a 3 Mbit/s line.)
+// Read from the first VIDEO track: sync samples (stss), sample times (stts + ctts)
+// and edit list (elst), so the time of every keyframe is exactly what ffmpeg's
+// demuxer will report; and the samples' file offsets (stsc + stsz + stco/co64), for
+// the bitrate figures. Any structural surprise returns null and the caller carries
+// on without jit.
 // I/O is `readRange(start, length) -> Promise<Buffer>`, as in mkvindex.js.
 "use strict";
 
@@ -103,9 +85,9 @@ const readTrack = (moov, trak) => {
   const stco = box("stco");
   const co64 = box("co64");
   if (!stts || !stsc || !stsz || !(stco || co64)) return null; // (stz2: compact sizes — not seen in the wild for video)
-  // The edit list: only "start here" is understood — an optional empty edit
-  // (a delay before the picture starts), then ONE edit that plays the track
-  // from a media time to its end. Anything else is another film.
+  // The edit list: only an optional empty edit (a delay before the picture starts),
+  // then ONE edit that plays the track from a media time to its end. Anything else is
+  // another film.
   let mediaStart = 0; // media time (track timescale) shown at presentation time `delay`
   let delay = 0; // seconds of empty edit before it
   const edts = child(moov, trak, "edts");
@@ -267,8 +249,8 @@ const parseMp4Index = async (readRange, fileSize) => {
     if (keys.length < 2) return null;
 
     // ---- presentation times, as ffmpeg's demuxer reports them ----
-    // The edit list moves the track so that media time `mediaStart` is shown
-    // at `delay`; with no edit list the times are the file's own.
+    // The edit list moves the track so that media time `mediaStart` is shown at `delay`;
+    // with no edit list the times are the file's own.
     const delaySec = tr.delayMovie / movieScale;
     const cues = [];
     for (const k of keys) {

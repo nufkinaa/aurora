@@ -22,6 +22,7 @@ class AuroraRowView(context: Context) : ReactViewGroup(context) {
   var lead = 1
   var contentLeft = 0.0
   var count = 0
+  var most = Int.MAX_VALUE
 
   /** translateX, dp. */
   private var value = 0.0
@@ -45,7 +46,7 @@ class AuroraRowView(context: Context) : ReactViewGroup(context) {
     if (step <= 0) return
     val left = PixelUtil.toDIPFromPixel(child.left.toFloat()).toDouble()
     val index = RowMath.indexOfLeft(left, contentLeft, step, count)
-    spring = AuroraSpring(UiTheme.slideSpring, RowMath.slideTarget(index, step, lead))
+    spring = AuroraSpring(UiTheme.slideSpring, RowMath.slideTarget(index, step, lead, most))
     AuroraClock.add(driver)
   }
 
@@ -81,6 +82,7 @@ class AuroraRowView(context: Context) : ReactViewGroup(context) {
     lead = 1
     contentLeft = 0.0
     count = 0
+    most = Int.MAX_VALUE
   }
 
   fun onDropped() {

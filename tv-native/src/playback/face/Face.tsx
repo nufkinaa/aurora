@@ -26,8 +26,12 @@ const beforeFilm = (p: Session) => !p.s.pictured || !!p.s.error || !!p.s.loadErr
 
 /** How far the subtitles stand from the foot of the picture. */
 export const cueRoom = (p: Session) => (cardOf(p) ? CARD_TOP : p.s.controls && !p.s.panel ? HIGH : p.s.note || p.s.skip ? LOW + 60 : 48);
-/** What a panel takes of the picture's width: the subtitles stay beside it. */
-export const PANEL_W = 400;
+/** What a panel takes of the picture's width, with the most of its soft edge: the subtitles stay beside
+ *  it, no larger than fits there. (Where their size is chosen they show it as it is.) */
+export const cueBeside = (p: Session, size: number) => {
+  const {panel} = p.s;
+  return panel ? {right: (panel === 'episodes' ? 480 : 424) + 48, sizePx: panel === 'sound' ? size : Math.min(size, 24)} : {right: 0, sizePx: size};
+};
 
 export default function Face({p, fxWhy}: {p: Session; fxWhy: string | null}) {
   const s = p.s;

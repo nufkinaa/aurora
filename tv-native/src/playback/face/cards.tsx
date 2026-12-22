@@ -9,6 +9,7 @@ import theme from '../../theme';
 import {canLower} from '../parts/asks';
 import {HOW} from '../parts/end';
 import {at, seasonOf} from '../parts/label';
+import {stillOf} from '../parts/next';
 import {STOPPED} from '../recovery';
 import type {Session} from '../session';
 import Foot, {Answer, useHeard} from './Foot';
@@ -28,7 +29,7 @@ export function NextCard({p, first}: {p: Session; first: First}) {
     );
   }
   const season = seasonOf(p);
-  const art = next.kind === 'library' ? imgSrc(`/img/still/${encodeURIComponent(next.id)}`) : null;
+  const art = next.kind === 'library' ? imgSrc(stillOf(next.id)) : null;
   return (
     <Foot
       picture={art ? <Image source={art} style={styles.still} resizeMode="cover" fadeDuration={0} /> : null}
@@ -48,10 +49,11 @@ export function NextCard({p, first}: {p: Session; first: First}) {
   );
 }
 
+const FACE = 64;
 const Who = ({p, person, first}: {p: Session; person: HouseholdPerson; first?: First}) => (
   <View style={styles.person}>
     <Focusable ref={first as never} round uiId="player.end.tell" hasTVPreferredFocus={!!first} accessibilityLabel={`Tell ${person.name}`} onPress={useHeard()(() => p.tellPerson(person))}>
-      <Face name={person.name} uri={person.avatarImage} emoji={person.avatar} color={person.color} size={64} />
+      <Face name={person.name} uri={person.avatarImage} emoji={person.avatar} color={person.color} size={FACE} />
     </Focusable>
     <Text style={styles.name} numberOfLines={1}>
       {p.s.told[person.id] || person.name}
@@ -70,6 +72,9 @@ export const PeopleAnswers = ({p, first}: {p: Session; first: First}) => (
     {p.s.people.map((x, i) => (
       <Who key={x.id} p={p} person={x} first={i ? undefined : first} />
     ))}
+    <View style={styles.beside}>
+      <Answer uiId="player.upnext.dismiss" label="Done" onPress={p.afterHow} />
+    </View>
   </>
 );
 export function HowCard({p, first}: {p: Session; first: First}) {
@@ -77,7 +82,6 @@ export function HowCard({p, first}: {p: Session; first: First}) {
     return (
       <Foot key="people" title="Who would like it?">
         <PeopleAnswers p={p} first={first} />
-        <Answer uiId="player.upnext.dismiss" label="Done" onPress={p.afterHow} />
       </Foot>
     );
   }
@@ -114,5 +118,7 @@ export function StopCard({p, first}: {p: Session; first: First}) {
 const styles = StyleSheet.create({
   still: {width: 176, height: 99, borderRadius: 12, backgroundColor: colors.picture},
   person: {width: 92, alignItems: 'center'},
+  // level with the faces, not with the names under them
+  beside: {alignSelf: 'flex-start', height: FACE + 6, justifyContent: 'center'},
   name: {color: colors.text, fontSize: fontSize.small, lineHeight: 19, fontWeight: '600', marginTop: 6, maxWidth: 92, textAlign: 'center'},
 });

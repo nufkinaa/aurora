@@ -75,7 +75,8 @@ const styles = StyleSheet.create({
   foot: {position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: spacing.pageX, paddingBottom: spacing.pageY + 8},
   shade: {position: 'absolute', left: 0, right: 0, bottom: 0, height: 270, experimental_backgroundImage: SHADE},
   in: {flexDirection: 'row', alignItems: 'flex-end', gap: 18, marginBottom: 20},
-  words: {flex: 1, minWidth: 0},
+  // (a title alone stands level with the buttons beside it)
+  words: {flex: 1, minWidth: 0, minHeight: 46, justifyContent: 'center'},
   small: {color: colors.textDim, fontSize: fontSize.body, lineHeight: 22, fontWeight: '500'},
   title: {color: colors.text, fontSize: 24, lineHeight: 30, fontWeight: '700'},
   answers: {flexDirection: 'row', alignItems: 'flex-end', gap: 10},

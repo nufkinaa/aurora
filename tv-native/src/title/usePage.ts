@@ -14,13 +14,14 @@ import type {RootStackParamList} from '../navigation';
 import {canNavigate, navWait} from '../navLock';
 import {openActions, overlayOpen} from '../overlay';
 import {fallbackSources, streamPlayItem} from '../playBest';
+import {dropAhead, warmStart} from '../playback/ahead';
 import {isEarly} from '../releaseWords';
 import {whenSettled} from '../settle';
 import {titleShown} from '../telemetry';
 import {showToast} from '../toast';
 import {prepareTrailer} from '../trailers';
 import {track} from '../usage';
-import {airedOf, asCard, At, copiesOf, Ep, epCode, episodesOf, fileOf, findEp, isWatched, likedOf, Place, placeIn, playWord, SeasonOf} from './data';
+import {airedOf, asCard, At, copiesOf, Ep, epCode, episodesOf, fileOf, findEp, isWatched, likedOf, Place, placeIn, playWord, progressOf, SeasonOf} from './data';
 import {jobOf, waited, wishOf} from './get';
 import {FAILED, look, useTitle} from './useTitle';
 
@@ -64,6 +65,8 @@ type Doors = {
   onWait?: () => void;
   /** the button leaves out the time still to go */
   brief?: boolean;
+  /** Play is in focus: the film's first bytes may be asked for ahead */
+  onPlay?: () => boolean;
 };
 
 export function usePage(
@@ -360,13 +363,27 @@ export function usePage(
       on = false;
     };
   }, [missing]);
+  const begun = useRef<string | null>(null);
+  const saved = progressOf(t, state, place.ep);
+  const savedNow = useRef(saved);
+  savedNow.current = saved;
+  const left = place.resume ? saved?.position : 0;
+  const inFocus = useRef(doors.onPlay);
+  inFocus.current = doors.onPlay;
   useEffect(() => {
-    if (!ready || !file) return;
+    if (!ready || !file || !live || !profileId) return;
     return whenSettled(() => {
-      api.item(file.id, profileId).catch(() => {});
-      if (place.resume) api.keyframes(file.id).catch(() => {});
+      warmStart(file.id, profileId, savedNow.current, !!inFocus.current?.()).then(url => {
+        if (url) begun.current = url;
+      });
     }, 600);
-  }, [ready, file, place.resume, profileId]);
+  }, [ready, file, live, left, profileId]);
+  useEffect(
+    () => () => {
+      if (begun.current) dropAhead(begun.current);
+    },
+    [],
+  );
   useEffect(() => {
     if (!t.imdbId || !t.trailers.length) return;
     return whenSettled(() => {

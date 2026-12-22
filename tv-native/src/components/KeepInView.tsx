@@ -23,10 +23,14 @@ const KEEP_BOTTOM = 30;
 
 export function useKeepInView(scrollRef: React.RefObject<ScrollView | null>, top = KEEP_TOP, bottom = KEEP_BOTTOM) {
   const {height} = useTvMetrics();
-  const at = useRef(0);
-  const onScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    at.current = e.nativeEvent.contentOffset.y;
-  }, []);
+  // where which list is: a page that puts another list in its place (Settings' groups) starts at 0 again
+  const at = useRef<{list: ScrollView | null; y: number}>({list: null, y: 0});
+  const onScroll = useCallback(
+    (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+      at.current = {list: scrollRef.current, y: e.nativeEvent.contentOffset.y};
+    },
+    [scrollRef],
+  );
   const reveal = useCallback<Reveal>(
     box => {
       const sv = scrollRef.current as (ScrollView & {getInnerViewRef?: () => unknown}) | null;
@@ -36,7 +40,8 @@ export function useKeepInView(scrollRef: React.RefObject<ScrollView | null>, top
         box.measureLayout(
           inner as never,
           (_x: number, y: number, _w: number, h: number) => {
-            const to = keepInViewTarget(at.current, y, h, height, top, bottom);
+            const cur = at.current.list === sv ? at.current.y : 0;
+            const to = keepInViewTarget(cur, y, h, height, top, bottom);
             if (to != null) sv.scrollTo({y: to, animated: true});
           },
           () => {},

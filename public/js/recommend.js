@@ -5,11 +5,11 @@
 //
 //   recommendButton(item)   "Recommend" (title pages, the peek sheet, the end of a film)
 //   openRecommend(item)     the sheet: pick people (faces), an optional note, Send
-//   recBanner(item)         "Recommended by Dana" + the notes + Not for me (title pages)
-//   addFromRec(item)        one press to My List from a recommendation
+//   recNote(item)           "From Dana", the notes, Not for me (title pages)
 //   dismissRec(item)        Not for me (with Undo)
+//   muteFrom(item, who)     No more from Dana (with Undo)
 //   watchArrivals()         the toast when something new arrives (main.js, once)
-import { el, icons, toast, LIST_ADDED, listFailedLine, haptic, openDialog } from "./ui.js";
+import { el, icons, toast, haptic, openDialog } from "./ui.js";
 import { api } from "./api.js";
 import { state } from "./state.js";
 import { navigate } from "./router.js";
@@ -35,32 +35,18 @@ export const names = (list) => {
   return `${n[0]} and ${n.length - 1} others`;
 };
 export const fromLine = (list) => ((list || []).length ? `From ${names(list)}` : "");
-// The same words in two parts, for a card: "From Dana" · "and 2 others".
-// Where the line is too narrow, the second part wraps whole under the first
-// and only the NAME is cut — never the count ("From Maximiliana J… / and 2
-// others", not "From Maximiliana Josephine and 2…").
-export const fromParts = (list) => {
-  const n = (list || []).filter(Boolean).map(iso);
-  if (!n.length) return null;
-  return [`From ${n[0]}`, n.length === 1 ? "" : n.length === 2 ? `and ${n[1]}` : `and ${n.length - 1} others`];
-};
-const byLine = (list) => `Recommended by ${names(list)}`;
-const sendLabel = (n) => (n > 0 ? `Send to ${n}` : "Send");
-export const STATUS_WORDS = { sent: "Sent", seen: "Seen", added: "In their list", watching: "Watching", watched: "Watched" };
-export const ROW_TITLE = "Recommended by your household";
-export const SHOW_ALL = "Show all recommended";
+export const ROW_TITLE = "From people you know";
 const HIDDEN_LINE = "Hidden from your recommendations";
-export const arrivalLine = (unseen) =>
+const arrivalLine = (unseen) =>
   unseen.length === 1
     ? `${iso(unseen[0].hh.from[0].name)} recommended ${iso(unseen[0].title)}`
-    : `${unseen.length} new recommendations from your household`;
-const noteLen = (s) => Array.from(String(s || "")).length;
+    : `${unseen.length} new recommendations for you`;
 
 // ---------- which title ----------
 const isEpisode = (item) => !!item && !!item.showId && item.type !== "show";
 // The key the server keeps a title under: its IMDb id, else its library id
 // (an episode stands for its show).
-const recKeyOf = (item) => {
+export const recKeyOf = (item) => {
   if (!item) return null;
   if (/^tt\d{4,12}$/.test(String(item.imdbId || "")) && !isEpisode(item)) return item.imdbId;
   if (isEpisode(item)) return item.showId ? `lib:${item.showId}` : null;
@@ -70,7 +56,7 @@ const recKeyOf = (item) => {
 };
 // What is sent: a library title by id (the server looks it up), a catalogue
 // title described (the same shape My List keeps for it).
-const recRefOf = (item) => {
+export const recRefOf = (item) => {
   if (!item) return null;
   if (isEpisode(item)) return item.showId ? { id: item.showId } : null;
   const id = String(item.id || "");
@@ -91,219 +77,157 @@ const titleOf = (item) => (isEpisode(item) ? item.showTitle || item.title : item
 export const canRecommend = (item) => !!state.profile && !!recRefOf(item) && !!recKeyOf(item);
 
 // ---------- the button ----------
-export const recommendButton = (item, { ui = "detail.recommend", className = "btn focusable", label = "Recommend", onOpen = null } = {}) => { // data-ui
-  if (!canRecommend(item)) return null;
-  const b = el("button", {
-    "data-ui": ui,
-    type: "button",
-    class: `${className} btn-recommend`,
-    "aria-haspopup": "dialog",
-    html: icons.recommend + `<span>${label}</span>`,
-    onclick: (e) => {
-      e.stopPropagation();
-      if (onOpen) onOpen();
-      openRecommend(item);
-    },
-  });
-  return b;
-};
 
 // ---------- the sheet ----------
-let openWrap = null;
-const avatarOf = (p) =>
-  el("span", { class: "rec-face", style: p.color ? { background: p.color } : null, "aria-hidden": "true" },
-    p.avatarImage ? el("img", { src: p.avatarImage, alt: "" }) : (p.avatar || "🙂"));
+// Made for a household of sixty: a search field, then the people this person
+// shares with most lately ("You and them"), then everyone by name. A press
+// marks; the note and Send stay in view. Between the two: who might love it (the server's guess).
+const TOP = 8;
+const MIGHT = 5;
+const plain = (v) => String(v || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const faceOf = (p) => el("span", { class: "person-face", style: p.color && !p.avatarImage ? { background: p.color } : null, "aria-hidden": "true" }, p.avatarImage ? el("img", { src: p.avatarImage, alt: "", loading: "lazy" }) : p.avatar || (p.name || "?")[0]);
+// Who sent something to this person, or got something from them: id -> when, the newest
+const lately = async (pid) => {
+  const at = new Map();
+  const note = (who, when) => { const t = Date.parse(when) || +when || 0; if (who && t > (at.get(who) || 0)) at.set(who, t); };
+  const [got, sent] = await Promise.all([api.household(pid).catch(() => null), api.householdSent(pid).catch(() => null)]);
+  for (const i of (got && got.items) || []) for (const f of (i.hh && i.hh.from) || []) note(f.id, f.at);
+  for (const i of (sent && sent.items) || []) for (const f of (i.hh && i.hh.to) || []) note(f.id, f.at);
+  return at;
+};
+const linkOf = (item) => `${location.origin}${location.pathname}#/${/^tt/.test(item.imdbId || "") ? `discover/${typeOf(item) === "show" ? "series" : "movie"}/${item.imdbId}` : `${typeOf(item)}/${item.showId || item.id}`}`;
 
-const openRecommend = async (item) => {
-  if (!canRecommend(item) || openWrap) return;
+// The sheet itself. `load` gives the people ({ id, name, state, line, might? }), `go` is told who was
+// picked: it answers with words to show (nothing went out), or with nothing (done, the sheet closes).
+let openNow = null;
+const peopleSheet = async ({ title, sub, tags, extra = null, foot = [], word, load: ask, go, onOpen }) => {
   const pid = state.profile.id;
-  const key = recKeyOf(item);
-  const ref = recRefOf(item);
-  const title = titleOf(item);
-  const chosen = new Set();
-  let people = [];
+  const chosen = new Map(); // id -> person
+  let people = null;
+  let recent = new Map();
+  let query = "";
 
-  let dlg = null;
-  const close = () => { if (dlg) dlg.close(); };
+  const find = el("input", { type: "search", class: "in focusable", placeholder: "Find someone", "aria-label": "Find someone", autocomplete: "off", spellcheck: "false" });
+  const search = el("div", { class: "share-find hidden" }, find);
+  const list = el("div", { class: "share-people" }, Array.from({ length: 5 }, () => el("div", { class: "line person", "aria-hidden": "true" }, el("span", { class: "person-face skeleton" }), el("span", {}, el("i", { class: "skeleton", style: "display:block;width:130px;height:16px" })))));
+  const send = el("button", { type: "button", class: "btn btn-primary focusable", "data-ui": tags.send, disabled: true }, word([]));
+  const said = el("p", { class: "share-said hidden", role: "status" });
+  const say = (text) => { said.textContent = text || ""; said.classList.toggle("hidden", !text); };
 
-  const list = el("div", { class: "rec-people", role: "group", "aria-label": "People" },
-    el("div", { class: "rec-loading" }, "…"));
-  // many people: the faces scroll between the fixed title and Send; a soft
-  // fade on the side where more of them wait
-  const edges = () => {
-    const more = list.scrollHeight - list.clientHeight > 2;
-    list.classList.toggle("more-above", more && list.scrollTop > 2);
-    list.classList.toggle("more-below", more && list.scrollTop < list.scrollHeight - list.clientHeight - 2);
-  };
-  list.addEventListener("scroll", edges, { passive: true });
-  const status = el("div", { class: "rec-status modal-foot-note", role: "status", "aria-live": "polite" });
-  const note = el("textarea", {
-    class: "rec-note focusable",
-    rows: 2,
-    maxlength: String(NOTE_MAX * 2), // (code points are counted below; this only stops a paste of a novel)
-    placeholder: "Add a note (optional)",
-    "aria-label": "Add a note (optional)",
-  });
-  const counter = el("span", { class: "rec-count" }, `0/${NOTE_MAX}`);
-  const sendBtn = el("button", { "data-ui": "recommend.send", type: "button", class: "btn btn-primary focusable", disabled: true }, sendLabel(0));
   const paintSend = () => {
-    sendBtn.textContent = sendLabel(chosen.size);
-    sendBtn.disabled = chosen.size === 0;
+    send.textContent = word([...chosen.values()]);
+    send.disabled = !chosen.size;
   };
-  // the note grows with what is typed (up to a few lines — CSS max-height),
-  // so a long one is read whole rather than scrolled inside two lines
-  const fitNote = () => {
-    note.style.height = "";
-    if (note.scrollHeight > note.clientHeight + 1) note.style.height = `${note.scrollHeight + 2}px`;
+  const lineOf = (p, i, among) => {
+    const can = p.state === "ok" || p.state === "sent";
+    const row = el("button", { type: "button", class: "line person focusable", "data-ui": tags.person, "data-pid": p.id, "aria-pressed": String(chosen.has(p.id)), disabled: !can, onclick: () => {
+      if (chosen.has(p.id)) chosen.delete(p.id); else chosen.set(p.id, p);
+      row.setAttribute("aria-pressed", String(chosen.has(p.id)));
+      haptic(6);
+      say("");
+      paintSend();
+      // found by name: the field is ready for the next one
+      if (query && chosen.has(p.id)) { find.value = query = ""; paint(); if (matchMedia("(hover: hover)").matches) find.focus(); }
+    } }, faceOf(p), el("span", {}, el("b", { dir: "auto" }, p.name), p.line || (p.might !== undefined && among !== "might") ? el("small", {}, p.line || "Might love it") : null), el("span", { class: "person-tick", "aria-hidden": "true", html: icons.check }));
+    return row;
   };
-  note.addEventListener("input", () => {
-    const chars = Array.from(note.value);
-    if (chars.length > NOTE_MAX) {
-      note.value = chars.slice(0, NOTE_MAX).join("");
+  const paint = () => {
+    const by = (a, b) => a.name.localeCompare(b.name);
+    const q = plain(query).trim();
+    if (q) {
+      const hit = people.filter((p) => plain(p.name).includes(q)).sort((a, b) => (plain(b.name).startsWith(q) - plain(a.name).startsWith(q)) || by(a, b));
+      return list.replaceChildren(...(hit.length ? hit.map(lineOf) : [el("p", { class: "modal-text share-none" }, `Nobody called \u201c${query.trim()}\u201d`)]));
     }
-    counter.textContent = `${noteLen(note.value)}/${NOTE_MAX}`;
-    fitNote();
-  });
-  // Enter sends (Shift+Enter is a space: the note is one line)
-  note.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") { e.preventDefault(); if (!sendBtn.disabled) sendBtn.click(); }
-  });
-
-  const paintPeople = () => {
-    list.innerHTML = "";
-    sheet.classList.toggle("nobody", !people.length);
-    if (!people.length) {
-      list.append(el("div", { class: "rec-empty" }, "There's nobody else on this server yet."));
-      return;
-    }
-    for (const p of people) {
-      const pickable = p.state === "ok" || p.state === "sent";
-      const on = chosen.has(p.id);
-      const b = el("button", {
-        "data-ui": "recommend.person",
-        type: "button",
-        class: `rec-person focusable${on ? " on" : ""}${pickable ? "" : " off"}`,
-        "aria-pressed": on ? "true" : "false",
-        "aria-disabled": pickable ? "false" : "true",
-        "aria-label": `${p.name}${p.line ? `, ${p.line}` : ""}`,
-        onclick: () => {
-          if (!pickable) return;
-          if (chosen.has(p.id)) chosen.delete(p.id); else chosen.add(p.id);
-          haptic(6);
-          paintPeople();
-          paintSend();
-          list.querySelector(`[data-pid="${CSS.escape(p.id)}"]`)?.focus({ preventScroll: true });
-        },
-      },
-      avatarOf(p),
-      el("span", { class: "rec-check", "aria-hidden": "true", html: icons.check }),
-      el("span", { class: "rec-name" }, p.name),
-      p.line && el("span", { class: "rec-line" }, p.line));
-      b.dataset.pid = p.id;
-      list.append(b);
-    }
+    const near = people.filter((p) => recent.has(p.id)).sort((a, b) => recent.get(b.id) - recent.get(a.id)).slice(0, TOP);
+    const might = people.length < 9 ? [] : people.filter((p) => p.might !== undefined && !near.includes(p)).sort((a, b) => a.might - b.might).slice(0, MIGHT);
+    const rest = people.filter((p) => !near.includes(p) && !might.includes(p)).sort(by);
+    const heads = near.length + might.length > 0 && rest.length > 0;
+    list.replaceChildren(...[
+      extra,
+      heads && near.length && el("h3", {}, "You and them"), ...near.map(lineOf),
+      might.length && el("h3", {}, "Might love it"), ...might.map((p) => lineOf(p, 0, "might")),
+      heads && el("h3", {}, "Everyone"), ...rest.map(lineOf),
+      !people.length && el("p", { class: "modal-text share-none" }, "There is nobody else here yet."),
+    ].filter(Boolean));
   };
-
-  sendBtn.addEventListener("click", async () => {
-    if (!chosen.size) return;
-    sendBtn.disabled = true;
-    status.textContent = "";
+  find.addEventListener("input", () => { query = find.value; paint(); list.parentNode.scrollTop = 0; });
+  find.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); list.querySelector(".person:not(:disabled)")?.click(); } });
+  send.addEventListener("click", async () => {
+    send.disabled = true;
     try {
-      const r = await api.recommend(pid, [...chosen], ref, note.value);
-      track("feat", { f: "hhrec-send" });
-      const refused = (r.refused || []).map((x) => x.line).filter(Boolean);
-      if ((r.sent || []).length) {
-        close();
-        // (the server's words, with the names kept whole: iso)
-        const sentLine = `Recommended to ${names(r.sent.map((x) => x.name))}`;
-        toast([sentLine, ...refused].join(" · "), "📨");
-        return;
-      }
-      status.textContent = refused.join(" · ") || r.line || "Nothing was sent";
-      // what changed (a limit, someone turning it off): the faces say so now
-      await loadPeople();
-      for (const id of [...chosen]) {
-        const p = people.find((x) => x.id === id);
-        if (!p || (p.state !== "ok" && p.state !== "sent")) chosen.delete(id);
-      }
-      paintPeople();
-      paintSend();
-      edges();
-    } catch (e) {
-      status.textContent = (e && e.message) || "Couldn't send that — try again";
-      paintSend();
-    }
+      const words = await go([...chosen.values()]);
+      if (!words) return d.close("sent");
+      say(words);
+      await load();
+      for (const id of [...chosen.keys()]) { const p = people.find((x) => x.id === id); if (!p || (p.state !== "ok" && p.state !== "sent")) chosen.delete(id); }
+      paint();
+    } catch (err) { say((err && err.message) || "That didn't work. Try again."); }
+    paintSend();
   });
 
-  // (the one dialog layout, ui.js openDialog: the faces and the note scroll,
-  // Cancel and Send stay in view)
-  dlg = openDialog({
-    title: `Recommend “${iso(title)}”`,
-    sub: "Pick who should see it",
-    label: `Recommend “${title}”`,
-    size: "m",
-    cls: "rec-sheet",
-    closeUi: "recommend.close", // data-ui (the X)
-    body: [
-      list,
-      el("label", { class: "rec-note-wrap" }, note, counter),
-    ],
-    actions: [
-      status,
-      el("button", { type: "button", class: "btn focusable", onclick: () => close() }, "Cancel"),
-      sendBtn,
-    ],
-    focus: () => list.querySelector(".rec-person:not(.off)") || dlg.head.querySelector(".modal-x"),
-    onClose: () => { if (openWrap === wrap) openWrap = null; },
+  const d = openDialog({
+    title, sub, size: "s", cls: "share", closeUi: tags.close,
+    body: list, actions: [said, ...foot, send], focus: () => d.head.querySelector(".modal-x"),
+    onClose: () => { openNow = null; },
   });
-  const sheet = dlg.card;
-  const wrap = dlg.wrap;
-  openWrap = wrap;
+  openNow = d;
+  d.body.before(search); // (above what scrolls: always in reach)
+  const load = async () => { people = ((await ask()) || {}).people || []; };
+  try { [, recent] = await Promise.all([load(), lately(pid)]); } catch (err) { people = []; say((err && err.message) || "That didn't work. Try again."); }
+  if (openNow !== d) return;
+  if (people.length >= 9) { search.classList.remove("hidden"); d.card.classList.add("many"); }
+  if (onOpen) onOpen(people);
+  paint();
+  if (people.length >= 9 && matchMedia("(hover: hover)").matches) find.focus({ preventScroll: true });
+};
+
+export const openRecommend = (item) => {
+  if (!canRecommend(item) || openNow) return;
+  const pid = state.profile.id;
+  const note = el("input", { type: "text", class: "in focusable", placeholder: "Add a note", "aria-label": "Add a note", dir: "auto", autocomplete: "off" });
+  note.addEventListener("input", () => { const c = Array.from(note.value); if (c.length > NOTE_MAX) note.value = c.slice(0, NOTE_MAX).join(""); });
+  note.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); note.parentNode.querySelector(".btn-primary:not(:disabled)")?.click(); } });
   track("feat", { f: "hhrec-open" });
+  return peopleSheet({
+    title: `Share ${iso(titleOf(item))}`, tags: { person: "recommend.person", send: "recommend.send", close: "recommend.close" }, // data-ui
+    extra: el("button", { type: "button", class: "line person focusable", "data-ui": "recommend.link", onclick: async () => {
+      const url = linkOf(item);
+      try { await navigator.clipboard.writeText(url); toast("Link copied"); } catch { window.prompt("The link", url); }
+    } }, el("span", { class: "person-face plain", html: icons.link, "aria-hidden": "true" }), el("span", {}, el("b", {}, "Copy link"))),
+    foot: [note],
+    word: (who) => (who.length === 1 && iso(who[0].name).length <= 12 ? `Send to ${iso(who[0].name)}` : who.length ? `Send to ${who.length}` : "Send"),
+    load: () => api.recommendPeople(pid, recKeyOf(item), typeOf(item)),
+    onOpen: (people) => {
+      const mine = people.find((p) => p.state === "sent" && p.note);
+      if (mine) note.value = mine.note; // what they already have from you, to change
+    },
+    go: async (who) => {
+      const r = await api.recommend(pid, who.map((p) => p.id), recRefOf(item), note.value);
+      const refused = (r.refused || []).map((x) => x.line).filter(Boolean);
+      if (!(r.sent || []).length) return refused.join(". ") || r.line || "Nothing was sent";
+      track("feat", { f: "hhrec-send" });
+      toast([`Sent to ${names(r.sent.map((x) => x.name))}`, ...refused].join(". "));
+      return null;
+    },
+  });
+};
 
-  const loadPeople = async () => {
-    const r = await api.recommendPeople(pid, key, typeOf(item));
-    people = (r && r.people) || [];
-  };
-  try {
-    await loadPeople();
-  } catch (e) {
-    people = [];
-    status.textContent = (e && e.message) || "Couldn't load the household — try again";
-  }
-  if (openWrap !== wrap) return;
-  // the note a person already has from you, offered back to edit
-  const mine = people.find((p) => p.state === "sent" && p.note);
-  if (mine && !note.value) {
-    note.value = mine.note;
-    counter.textContent = `${noteLen(note.value)}/${NOTE_MAX}`;
-  }
-  paintPeople();
-  paintSend();
-  fitNote();
-  edges();
-  (list.querySelector(".rec-person:not(.off)") || sendBtn).focus({ preventScroll: true });
+// Watching together: who to ask in. `here`: the ids of those who are in already; `link`: start
+// with nobody asked, for somebody who gets the link another way.
+export const askTogether = (item, { here = [], go, link = null }) => {
+  if (openNow) return;
+  return peopleSheet({
+    title: "Watch together", sub: here.length ? null : "They see it at once, on their Home or on their phone.",
+    tags: { person: "party.ask.person", send: "party.ask.send", close: "party.ask.close" }, // data-ui
+    extra: link && el("button", { type: "button", class: "line person focusable", "data-ui": "party.ask.link", onclick: () => { openNow.close(); link(); } },
+      el("span", { class: "person-face plain", html: icons.link, "aria-hidden": "true" }), el("span", {}, el("b", {}, "Start with a link"), el("small", {}, "Send it to anyone who has Aurora"))),
+    word: (who) => (who.length === 1 && iso(who[0].name).length <= 12 ? `Ask ${iso(who[0].name)} in` : who.length ? `Ask ${who.length} in` : "Ask them in"),
+    load: async () => ({ people: ((await api.recommendPeople(state.profile.id, recKeyOf(item) || "", typeOf(item), true)) || {}).people.filter((p) => !here.includes(p.id)) }),
+    go: async (who) => { await go(who); track("feat", { f: "party_ask" }); return null; },
+  });
 };
 
 // ---------- receiving ----------
-// One press to My List from a recommendation. -> true when it went
-export const addFromRec = async (item) => {
-  if (!state.profile) return false;
-  const ref = item.source === "stream"
-    ? { imdbId: item.imdbId, type: item.type === "show" ? "show" : "movie", title: item.title, poster: item.cover || null, year: item.year || null, genres: item.genres || [], rating: item.rating || null }
-    : item.id;
-  try {
-    await api.toggleWatchlist(state.profile.id, ref, true);
-    toast(LIST_ADDED, "➕");
-    track("feat", { f: "hhrec-add" });
-    window.dispatchEvent(new CustomEvent("aurora-watchlist", { detail: { imdbId: item.imdbId || null, libraryId: item.source === "stream" ? null : item.id, inList: true } }));
-    return true;
-  } catch {
-    toast(listFailedLine(true), "⚠️");
-    return false;
-  }
-};
-
 // Not for me: the title leaves this person's recommendations (from every
 // sender; nobody is told). `onUndo` is called if they take it back.
 export const dismissRec = async (item, { onDone = null, onUndo = null } = {}) => {
@@ -313,21 +237,39 @@ export const dismissRec = async (item, { onDone = null, onUndo = null } = {}) =>
   try {
     await api.householdDismiss(pid, key);
   } catch {
-    toast("Couldn't hide that — try again", "⚠️");
+    toast("Couldn't hide that — try again");
     return false;
   }
   track("feat", { f: "hhrec-dismiss" });
   if (onDone) onDone();
-  toast(HIDDEN_LINE, "🙈", {
+  toast(HIDDEN_LINE, null, {
     label: "Undo",
     onClick: async () => {
       try {
         await api.householdDismiss(pid, key, true);
         if (onUndo) onUndo();
-      } catch { toast("Couldn't undo that", "⚠️"); }
+      } catch { toast("Couldn't undo that"); }
     },
   });
   return true;
+};
+
+// No more from Dana: her recommendations stop reaching this person (she isn't told). Taken back
+// here, or later in Settings, Watching, "People you muted".
+export const muteFrom = async (item, who) => {
+  const pid = state.profile && state.profile.id;
+  if (!pid || !who.id) return;
+  const keep = async (on) => {
+    const now = ((await api.householdSettings(pid)).people || []).filter((x) => x.muted && x.id !== who.id).map((x) => x.id);
+    await api.setHouseholdSettings(pid, { muted: on ? [...now, who.id] : now });
+  };
+  try { await keep(true); } catch { toast("Couldn't do that. Try again."); return; }
+  const alone = (item.hh.from || []).length < 2;
+  if (alone && item._onDismissed) item._onDismissed();
+  toast(`No more from ${who.name}`, null, {
+    label: "Undo",
+    onClick: () => keep(false).then(() => { if (alone && item._onUndismissed) item._onUndismissed(); }, () => toast("Couldn't undo that. Try again.")),
+  });
 };
 
 // “note” — Dana, as one line in the page's direction with the note and the
@@ -338,41 +280,24 @@ export const dismissRec = async (item, { onDone = null, onUndo = null } = {}) =>
 // line: right-aligned, the name at its end, the marks curling round it the
 // way they do round an English one.
 const RTL_FIRST = /^[^A-Za-z\u00C0-\u024F\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]*[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/;
-export const noteLine = (note, name, cls) => {
+const noteLine = (note, name, cls) => {
   const rtl = RTL_FIRST.test(String(note || ""));
   return el("div", { class: cls, ...(rtl ? { dir: "rtl" } : {}) }, rtl ? "”" : "“", el("bdi", {}, note), rtl ? "“" : "”", name ? " " : "",
     name ? el("span", { style: { whiteSpace: "nowrap" } }, "— ", el("bdi", {}, name)) : "");
 };
 
-// The title page's line: who recommended it, the notes, and Not for me.
-// Fills itself in (and counts the title as seen); stays empty when nobody did.
-export const recBanner = (item) => {
-  if (!state.profile) return null;
-  const key = recKeyOf(item);
+// The title page's lines: who recommended it, what they wrote, and Not for me.
+// (The title counts as seen.) -> the node, or null when nobody did.
+export const recNote = async (item) => {
+  const key = state.profile && recKeyOf(item);
   if (!key) return null;
-  const node = el("div", { class: "rec-banner page-pad hidden" });
-  api.householdFor(state.profile.id, key).then((r) => {
-    const from = (r && r.from) || [];
-    if (!from.length || r.dismissed) return;
-    const nameList = [...new Set(from.map((f) => f.name))];
-    node.append(
-      el("div", { class: "rec-banner-body" },
-        el("span", { class: "rec-banner-icon", "aria-hidden": "true", html: icons.recommend }),
-        el("div", {},
-          el("div", { class: "rec-banner-head" }, byLine(nameList)),
-          ...from.filter((f) => f.note).map((f) => noteLine(f.note, f.name, "rec-banner-note"))),
-        el("button", {
-          "data-ui": "detail.hh.dismiss",
-          type: "button",
-          class: "btn small focusable rec-banner-no",
-          onclick: () => dismissRec({ hh: { key } }, {
-            onDone: () => node.classList.add("hidden"),
-            onUndo: () => node.classList.remove("hidden"),
-          }),
-        }, "Not for me")),
-    );
-    node.classList.remove("hidden");
-  }).catch(() => {});
+  const r = await api.householdFor(state.profile.id, key);
+  const from = (r && r.from) || [];
+  if (!from.length || r.dismissed) return null;
+  const node = el("div", { class: "note from-them" },
+    el("span", { class: "note-icon", "aria-hidden": "true", html: icons.recommend }),
+    el("div", { class: "note-body" }, el("b", { dir: "auto" }, `From ${names([...new Set(from.map((f) => f.name))])}`), ...from.filter((f) => f.note).map((f) => noteLine(f.note, from.length > 1 ? f.name : null, "from-words"))),
+    el("button", { type: "button", class: "btn small quiet focusable", "data-ui": "detail.hh.dismiss", onclick: () => dismissRec({ hh: { key } }, { onDone: () => node.classList.add("hidden"), onUndo: () => node.classList.remove("hidden") }) }, "Not for me"));
   return node;
 };
 
@@ -380,7 +305,21 @@ export const recBanner = (item) => {
 // names no title (it rides a socket), so the list is asked for here, and
 // each arrival is told once per tab.
 const told = new Set();
+// Somebody loved what you sent: one quiet line, once.
+const toldLoved = async () => {
+  const p = state.profile;
+  const r = p && (await api.householdLoved(p.id).catch(() => null));
+  const items = (r && r.items) || [];
+  if (!items.length) return;
+  toast(items.length === 1 ? items[0].line : `${items[0].line}, and ${items.length - 1} more`, null, { label: "Show", onClick: () => navigate("#/household/sent") });
+};
 export const watchArrivals = () => {
+  // asked in to watch together
+  onMessage("party_invite", ({ party: p, by }) => {
+    if (!state.profile || !p || location.hash.includes(p.code)) return;
+    toast(`${by} is watching ${p.title}. Come along?`, null, { label: "Join", onClick: () => navigate(`#/party/${p.code}`) });
+  });
+  onMessage("household_loved", (msg) => { if (state.profile && (!msg.profile || msg.profile === state.profile.id)) toldLoved(); });
   onMessage("household_recs", async (msg) => {
     const p = state.profile;
     if (!p || (msg && msg.profile && msg.profile !== p.id)) return;
@@ -391,7 +330,7 @@ export const watchArrivals = () => {
     if (!fresh.length) return;
     for (const i of fresh) told.add(`${p.id}|${i.hh.key}|${i.hh.at}`);
     track("feat", { f: "hhrec-toast" });
-    toast(arrivalLine(fresh), "📨", {
+    toast(arrivalLine(fresh), null, {
       label: "Show",
       onClick: () => {
         if (fresh.length === 1) {

@@ -1,11 +1,6 @@
-// HTML-escaped text from outside catalogues, made plain.
-//
-// Cinemeta (and a few other sources) hand back names and synopses with HTML
-// entities in them — "Josh O&apos;Connor". A browser decodes those for free
-// only when the text goes in as HTML; every place that shows them here puts
-// them in as TEXT (the website's textContent, the TV's <Text>), so the swipe
-// deck's line read "… with Josh O&apos;Connor" on both (2026-10-18). Decoded
-// once, where the text enters, so no screen has to remember to.
+// HTML entities in names and synopses from outside catalogues ("Josh
+// O&apos;Connor"), made plain. Every screen puts them in as TEXT, so they are
+// decoded once, where they enter.
 const NAMED = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", ndash: "–", mdash: "—", hellip: "…", rsquo: "’", lsquo: "‘", rdquo: "”", ldquo: "“" };
 
 const plainText = (s) => {

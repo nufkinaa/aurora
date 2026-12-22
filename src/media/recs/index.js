@@ -1,46 +1,38 @@
 // The recommender, as the rest of the server sees it.
-//
 //   homeRows()            the personalised rows of /api/home, for web and TV
 //   personaliseSimilar()  "More like this", re-ordered for whoever is asking
 //   localSimilar()        "More like this" from the index alone (TMDB down, no key)
 //   sync()                the daily round: learn the titles people touched,
 //                         widen the pool along what they like
 //   prepare()             build the in-memory vectors (background, chunked)
+// The request path is cache-only and synchronous; it answers null until the first
+// prepare() has finished (a second or two after boot).
 //
-// The request path is cache-only and synchronous, like everything else
-// /api/home reads: it uses whatever index and vectors are already in memory.
-// Until the first prepare() has finished (a second or two after boot) it
-// answers null, and Home has no personal rows for that moment.
-//
-// Layers, each pure and tested on its own:
-//   titleindex.js  what is known about a title (disk, TMDB)
-//   taxonomy.js    keywords -> themes; canonical genres
-//   features.js    a title as vectors; similarity
-//   person.js      a profile's history as evidence; the taste model
-//   rank.js        scoring, diversity + calibration re-rank, the rows
+// Layers: titleindex.js (what is known about a title), taxonomy.js (themes, genres),
+// features.js (vectors), person.js (the taste model), alsoloved.js, rank.js (scoring
+// and the rows).
 const titleindex = require("./titleindex");
 const features = require("./features");
 const person = require("./person");
+const alsoloved = require("./alsoloved");
 const rank = require("./rank");
 const tax = require("./taxonomy");
 const tmdb = require("./tmdb");
 
-// THE ALGO BUMP RULE. Bump this whenever ranking changes — weights, signals,
-// features, the taxonomy's meaning, row rules. It is part of every cache key
-// here (models, rows), so no list built by an older algorithm is ever served
-// by a newer one. (More-like-this rows on disk have their own ALGO in
-// similar.js, same rule: bump it when vibe.js or the blend changes.)
-//   1  2026-10-10  first version of the feature/person/rank engine
-//   2  2026-10-17  the taste picker's "Not for me" is a signal (person.js W.notForMe)
-const ALGO = 2;
+// THE ALGO BUMP RULE. Bump this whenever ranking changes: weights, signals,
+// features, the taxonomy's meaning, row rules. It is part of every cache key here
+// (models, rows), so no list built by an older algorithm is served by a newer one.
+// More-like-this rows on disk have their own ALGO in similar.js: bump it when
+// vibe.js or the blend changes.
+const ALGO = 3;
 
 const DAY = 86400000;
 const dayOf = (now) => Math.floor(now / DAY);
 
 // ---------- lazy deps (this module must load in tests without the server) ----------
-// (Each is asked for ONCE, lib/lazy.js: homeRows calls dep.scanner() per id
-// it is handed — 1,736 times for one Home request of a long history, and a
-// require() from inside a function costs 40 µs a call here, not 1.)
+// Each is asked for ONCE (lib/lazy.js): homeRows calls dep.scanner() per id it is
+// handed, over a thousand times for a long history, and a require() inside a
+// function costs 40 µs.
 const lazy = require("../../lib/lazy");
 const dep = {
   scanner: lazy(require, "../scanner"),
@@ -52,8 +44,8 @@ const dep = {
 };
 
 // ---------- vectors ----------
-// One entry per index record: { id, rec, v }. Rebuilt in the background when
-// the index has changed; the request path only ever reads `state.entries`.
+// One entry per index record: { id, rec, v }. Rebuilt in the background when the
+// index has changed; the request path only ever reads `state.entries`.
 const state = {
   entries: new Map(), // imdbId -> { id, rec, v }
   list: [],
@@ -66,10 +58,9 @@ const state = {
 };
 const ready = () => state.gen > 0;
 
-// What the recommender scores. Every title it knows — or, on a low-power
-// machine (lib/power.js), the LOW_POWER_TITLES most-voted plus every title
-// the household itself has (the keep set: watched, listed, in the library):
-// each scored title holds a feature vector in memory.
+// What the recommender scores: every title it knows, or, on a low-power machine
+// (lib/power.js), the LOW_POWER_TITLES most-voted plus every title the household
+// itself has. Each scored title holds a feature vector in memory.
 const LOW_POWER_TITLES = 2000;
 const scored = (all) => {
   let low = false;
@@ -112,6 +103,7 @@ const prepare = async ({ force = false } = {}) => {
       state.stamp = stamp;
       state.gen++;
       state.builtAt = Date.now();
+      await alsoloved.refresh();
       caches.clear();
     } finally {
       state.building = null;
@@ -127,9 +119,9 @@ const prepareSoon = () => {
 };
 
 // ---------- cards ----------
-// A candidate as a client card. A title the library holds is the LIBRARY
-// card (its own cover, plays from disk); everything else is a stream card
-// that opens the Discover page by IMDb id, exactly like a catalogue card.
+// A candidate as a client card. A title the library holds is the LIBRARY card (its
+// own cover, plays from disk); everything else is a stream card that opens the
+// Discover page by IMDb id.
 let libMap = { at: null, byImdb: new Map() };
 const libraryByImdb = () => {
   const scanner = dep.scanner();
@@ -234,10 +226,9 @@ const eventsFor = (profileId, now = Date.now()) => {
   });
 };
 
-// The signals stamp moves on every playback heartbeat (a progress write every
-// few seconds while somebody watches). Taste does not change that fast: a
-// value built less than HOLD_MS ago is reused even though the stamp moved, so
-// a home screen opened during a film costs a map lookup, not a re-rank.
+// The signals stamp moves on every playback heartbeat, and taste does not change
+// that fast: a value built less than HOLD_MS ago is reused all the same, so a home
+// screen opened during a film costs a map lookup, not a re-rank.
 const HOLD_MS = 45 * 1000;
 const held = (key, stamp, build, now = Date.now()) => {
   const hit = caches.get(key);
@@ -259,9 +250,8 @@ const modelFor = (profileId, now = Date.now()) => {
   }, now);
 };
 
-// How many OTHER profiles clearly liked each title — the household's own
-// popularity, for cold starts and as a small prior. A kids profile only
-// counts what it may see (the caller's `allow` filters candidates anyway).
+// How many OTHER profiles clearly liked each title: the household's own popularity,
+// for cold starts and as a small prior. The caller's `allow` filters for kids.
 const householdFor = (profileId, now = Date.now()) => {
   const profiles = dep.profiles();
   const stamps = profiles.list().map((p) => profiles.signalsStamp(p.id)).join(",");
@@ -294,14 +284,12 @@ const candidatesFor = (now, allow) => {
 
 // ---------- the home rows ----------
 //   profileId   whose home
-//   used        ids (IMDb or library) already on the page above the rows:
-//               the hero, Continue Watching, My List
+//   used        ids (IMDb or library) already on the page above the rows
 //   allow       optional predicate over a card (kids profiles); `allowKey`
 //               names the rule (the age limit) for the cache
-// Returns null when there is nothing personal to say yet (not built, or a
-// profile with no history, no genre picks and no household to borrow from) —
-// the caller keeps its old behaviour. Otherwise:
-//   { rows: [{ id, title, reason, items: [card + why] }], cold, usedKeys:Set, scoreOf(card) }
+// Returns { rows: [{ id, title, reason, items: [card + why] }], cold, usedKeys:Set,
+// scoreOf(card) }, or null when there is nothing personal to say yet (not built, or
+// a profile with no history, no genre picks and no household to borrow from).
 const homeRows = ({ profileId, used = [], allow = null, allowKey = "", now = Date.now() } = {}) => {
   if (!ready()) { prepareSoon(); return null; }
   prepareSoon();
@@ -329,6 +317,7 @@ const homeRows = ({ profileId, used = [], allow = null, allowKey = "", now = Dat
       seed: `${profileId}|${day}`,
       household: householdFor(profileId, now),
       used: usedIds,
+      also: allow ? null : alsoloved, // not for children: grown-ups' ratings
       personName: (key2) => personNames.get(key2) || null,
     });
     return { out, model };
@@ -372,9 +361,9 @@ const personNames = {
 // ---------- more like this ----------
 const CONSUMED = /^(finished|rewatch|mostly|devoted|regular|binge|marked|rated\d|dismissed|abandoned|dropped)$/;
 
-// Re-order a "More like this" row for one person: what they have already
-// watched (or walked out of) goes, the rest keep the row's own order nudged
-// by how well each fits their taste. `items` are client cards with imdbId.
+// Re-order a "More like this" row for one person: what they have watched (or walked
+// out of) goes, the rest keep the row's own order nudged by how well each fits their
+// taste. `items` are client cards with imdbId.
 const personaliseSimilar = (items, profileId, { now = Date.now(), limit = 14 } = {}) => {
   const list = Array.isArray(items) ? items : [];
   if (!profileId || !ready() || list.length < 2) return { items: list.slice(0, limit), personalised: false };
@@ -406,10 +395,56 @@ const personaliseSimilar = (items, profileId, { now = Date.now(), limit = 14 } =
   return { items: ranked.slice(0, limit).map((r) => r.item), personalised: true };
 };
 
-// The neighbours of one title from the index alone — the fallback when the
-// vibe ranker cannot reach TMDB. Same curation rules as the vibe row:
-// animation stays with animation, documentaries with documentaries, the
-// title's own franchise is left to the franchise shelf.
+// ---------- who would love this? ----------
+// A person "might love" a title that stands among the best MIGHT of the MIGHT_AMONG
+// best-known ones, in their own order. Of 500 MovieLens raters (tools/recs-eval) the
+// marked films were loved in 7 of 10 cases against 5 of 10 of all they rated, and
+// disliked half as often. The order is worked out once a day (20 ms a person, one at
+// a time).
+const MIGHT = 0.1;
+const MIGHT_AMONG = 300;
+const orders = new Map(); // profile|kind -> { day, list: [{ id, score }] }
+const orderOf = (pid, kind, now) => {
+  const key = `${pid}|${kind}`;
+  const hit = orders.get(key);
+  if (hit && hit.day === dayOf(now) && hit.gen === state.gen) return hit.list;
+  let list = null;
+  const model = modelFor(pid, now);
+  if (model.mass >= rank.COLD_MASS) {
+    const famous = cached(`famous|${kind}`, () => state.list.filter((e) => e.rec.k === kind && !e.rec.lite).sort((a, b) => (b.rec.vc || 0) - (a.rec.vc || 0)).slice(0, MIGHT_AMONG));
+    const { titles } = eventsFor(pid, now);
+    list = rank.scoreAll(model, famous.filter((e) => !titles.has(e.id)), {}).map((s) => ({ id: s.id, score: s.score }));
+  }
+  if (orders.size > 400) orders.clear();
+  orders.set(key, { day: dayOf(now), gen: state.gen, list });
+  return list;
+};
+// -> Map(profileId -> how near the top, 0 to MIGHT) of those who might, for as many as `ms` allows
+const mightLove = async (imdbId, profileIds, { now = Date.now(), ms = 350 } = {}) => {
+  const out = new Map();
+  const e = ready() ? state.entries.get(imdbId) : null;
+  if (!e || e.rec.lite) return out;
+  const until = Date.now() + ms;
+  for (const pid of profileIds) {
+    if (Date.now() > until) break;
+    try {
+      const list = orderOf(pid, e.rec.k, now);
+      if (list && list.length >= MIGHT_AMONG / 3) {
+        const model = modelFor(pid, now);
+        const [own] = rank.scoreAll(model, [e], {});
+        const all = [...list.filter((s) => s.id !== imdbId), { id: imdbId, score: own.score }].sort((a, b) => b.score - a.score);
+        const at = alsoloved.reorder(all, model).findIndex((s) => s.id === imdbId) / list.length;
+        if (own.dislike < 0.3 && at < MIGHT) out.set(pid, at);
+      }
+    } catch {}
+    await yieldLoop();
+  }
+  return out;
+};
+
+// The neighbours of one title from the index alone, when the vibe ranker cannot
+// reach TMDB. Same curation rules: animation stays with animation, documentaries
+// with documentaries, the title's own franchise is left to the franchise shelf.
 const NO_LIBRARY = new Map();
 const localSimilar = (imdbId, { limit = 14, now = Date.now() } = {}) => {
   if (!ready()) { prepareSoon(); return []; }
@@ -613,9 +648,9 @@ const sync = async ({ budget = null } = {}) => {
   return out;
 };
 
-// A profile just touched something the index has never heard of: learn those
-// few titles now (a dozen calls at most, at most once per ten minutes per
-// profile) so tomorrow's rows are not blind to today's watch.
+// A profile just touched something the index has never heard of: learn those few
+// titles now (a dozen calls at most, at most once per ten minutes per profile), so
+// tomorrow's rows are not blind to today's watch.
 const learning = new Map();
 const learnSoon = (profileId) => {
   if (!tmdb.hasKey()) return;
@@ -640,22 +675,14 @@ const warm = async () => {
 };
 
 // ---------- a person's taste, in words ----------
-// What a language model is told about one person (media/ai.js, the mood
-// picks; Pick together merges several people's). Plain data, built from the
-// same model the home rows use:
-//   loved      the strongest liked titles, each with the reason it counts
-//              ("you rated Arrival 5★") — newest evidence counts more, as
-//              everywhere in person.js
-//   disliked   the strongest dislikes, with theirs ("you gave up on X")
-//   themes     the taxonomy's themes they lean toward / away from
-//   genres     their genres, most-watched first; picked: the Settings picks
-//   seen       IMDb ids never to suggest again (watched, rated, given up,
-//              removed, "not for me" — the CONSUMED rule of More like this),
-//              sorted; seenTitles the ones the index can name, by title
-// No scores, no dates, every list in a fixed order: it is sent inside a
-// cached prompt prefix, where one changed byte is a cache miss — the same
-// history gives the same bytes. null before the index is built or without
-// a profile.
+// What a language model is told about one person (media/ai.js, groupai.js):
+//   loved, disliked  the strongest titles, each with the reason it counts
+//   themes           the taxonomy's themes they lean toward / away from
+//   genres, picked   their genres, most-watched first; the Settings picks
+//   seen             IMDb ids never to suggest again; seenTitles, by title
+// No scores, no dates, every list in a fixed order: it is sent inside a cached
+// prompt prefix, where one changed byte is a cache miss. null before the index is
+// built or without a profile.
 const NEG_WHY = [
   ["rated1", (t) => `you rated ${t} 1★`],
   ["rated2", (t) => `you rated ${t} 2★`],
@@ -724,6 +751,7 @@ const status = () => ({
 });
 
 module.exports = {
+  mightLove,
   ALGO, homeRows, personaliseSimilar, localSimilar, tasteSummary, sync, warm, prepare, ready, status, cardOf,
   _internals: { state, modelFor, eventsFor, candidatesFor, householdFor, recommendable, BUDGET, caches, dep, evidenceWants },
 };

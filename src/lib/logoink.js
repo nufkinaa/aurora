@@ -1,0 +1,63 @@
+// The drawn names of films and shows are made for any ground, some for paper:
+// "Severance" comes in black, "Contact" in dark blue, unreadable on Aurora's night.
+// Such a picture is made readable once, when it is first asked for: a black one
+// white, a dark one lighter. What reads well stays as it was drawn (a deep red
+// does).
+"use strict";
+const fs = require("fs");
+const config = require("../config");
+const spawner = require("./lazy")(require, "./spawner");
+
+const LOOK = 96; // px: enough to judge it by
+const WHITE = "lutrgb=r=255:g=255:b=255";
+const LIGHTER = "lutrgb=r='min(255,val*1.6+14)':g='min(255,val*1.6+14)':b='min(255,val*1.6+14)'";
+
+// What its opaque pixels (RGBA) say: null (fine), or the filter it needs.
+const inkOf = (px) => {
+  let n = 0, light = 0, colour = 0, bright = 0;
+  for (let i = 0; i + 3 < px.length; i += 4) {
+    if (px[i + 3] < 200) continue;
+    const r = px[i], g = px[i + 1], b = px[i + 2];
+    const l = 0.3 * r + 0.59 * g + 0.11 * b;
+    n++;
+    light += l;
+    colour += Math.max(r, g, b) - Math.min(r, g, b);
+    if (l > 120) bright++;
+  }
+  if (!n || bright / n >= 0.12 || light / n >= 70) return null;
+  return light / n < 52 && colour / n < 40 ? WHITE : LIGHTER;
+};
+
+const ffmpeg = (args, maxBuffer) => spawner().run(config.FFMPEG, ["-v", "error", "-y", ...args], { timeoutMs: 15000, name: "drawn name", maxBuffer, lower: true });
+
+// Beside the picture: `<file>.ink`, empty when it is fine as it is, else the readable one.
+const done = new Map(); // file -> promise of the path to send
+const MAX = 4000;
+const look = async (file) => {
+  const own = `${file}.ink`;
+  try {
+    const [a, b] = await Promise.all([fs.promises.stat(own), fs.promises.stat(file)]);
+    if (a.mtimeMs >= b.mtimeMs) return a.size ? own : file;
+  } catch {}
+  const seen = await ffmpeg(["-i", file, "-vf", `scale=${LOOK}:-1:flags=area,format=rgba`, "-frames:v", "1", "-f", "rawvideo", "-"], LOOK * LOOK * 16);
+  if (seen.code !== 0 || !seen.stdout.length) return file;
+  const how = inkOf(seen.stdout);
+  if (!how) { await fs.promises.writeFile(own, ""); return file; }
+  const tmp = `${own}.tmp.png`;
+  const made = await ffmpeg(["-i", file, "-vf", `format=rgba,${how}`, "-frames:v", "1", tmp], 1024);
+  if (made.code !== 0) { fs.unlink(tmp, () => {}); return file; }
+  await fs.promises.rename(tmp, own);
+  return own;
+};
+const readable = (file) => {
+  let p = done.get(file);
+  if (!p) {
+    p = look(file).catch(() => file);
+    if (done.size >= MAX) done.clear();
+    done.set(file, p);
+  }
+  return p;
+};
+const isLogo = (url) => /\/logo\/\w+\/tt\d+\//.test(url);
+
+module.exports = { readable, isLogo, inkOf, WHITE, LIGHTER };

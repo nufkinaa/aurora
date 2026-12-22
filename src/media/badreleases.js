@@ -1,24 +1,14 @@
-// Releases a person said were BAD here — burned-in subtitles, a bad picture,
-// the wrong dub — remembered per title so nothing automatic picks one of
-// them again: smart downloads, follows (smartdl.pickSource)
-// and the second-source race skip them, and the ★ BEST mark never lands on
-// one. A person choosing by hand still sees them, at the foot of the list,
-// marked "Reported here" with the reason.
+// Releases a person said were BAD here (burned-in subtitles, a bad picture, the
+// wrong dub), remembered per title so nothing automatic picks one again. A person
+// choosing by hand still sees them, at the foot of the list, marked "Reported here".
 //
 //   data/badreleases.json
 //   { "<imdbId>[:<season>:<episode>]": [
 //       { h: "<infoHash>"|null, r: "<release name>"|null, why: "burned", at, by, byName, rid } ] }
 //
-// Written by "Get another version" (media/replace.js) when the request is
-// made; a CANCELLED replacement takes its entry back out (cancel leaves
-// everything as it was), a failed one keeps it (the copy was still bad).
-// A person's entries do not expire: a release with subtitles burned into the
-// picture does not get better. The download queue files copies too, by
-// itself (`auto: true`, AUTO_REASONS): a fake or broken file for good, a copy
-// nobody was sharing ("dead") for DEAD_DAYS (`exp`) — swarms come back.
-// And a finished copy whose sound turned out to be in the wrong language
-// (media/langcheck.js) is filed under the person's own reason, "language"
-// (`auto: true`, for good: a file does not change its language).
+// Written by "Get another version" (media/replace.js) when the request is made; a
+// CANCELLED replacement takes its entry back out, a failed one keeps it. The server
+// files copies too (`auto: true`, AUTO_REASONS). A person's entries do not expire.
 "use strict";
 const path = require("path");
 const config = require("../config");
@@ -36,10 +26,9 @@ const REASONS = [
   { id: "language", label: "Wrong language" },
   { id: "other", label: "Other" },
 ];
-// What the SERVER files by itself when a copy will not download
-// (media/downloads.js, media/dlfallback.js) — never offered to a person as a
-// reason to pick. A dead swarm can come back, so "dead" expires (DEAD_DAYS);
-// a fake or broken file does not get better.
+// What the SERVER files by itself when a copy will not download (media/downloads.js,
+// media/dlfallback.js), never offered to a person as a reason. A dead swarm can come
+// back, so "dead" expires (DEAD_DAYS); a fake or broken file does not get better.
 const AUTO_REASONS = [
   { id: "dead", label: "No one was sharing it" },
   { id: "fake", label: "Fake or broken file" },
@@ -50,9 +39,8 @@ const validReason = (id) => REASONS.some((r) => r.id === id);
 const validAutoReason = (id) => AUTO_REASONS.some((r) => r.id === id);
 
 const lc = (s) => String(s || "").toLowerCase();
-// Release names compare without case, dots, dashes or spaces — the same
-// release is listed as "Film.2020.1080p.WEB" by one provider and
-// "Film 2020 1080p WEB" by another.
+// Release names compare without case, dots, dashes or spaces: providers list the
+// same release as "Film.2020.1080p.WEB" and "Film 2020 1080p WEB".
 const relKey = (s) => lc(s).replace(/[^a-z0-9]+/g, "");
 const data = () => (store.data && typeof store.data === "object" && !Array.isArray(store.data) ? store.data : (store.data = {}));
 
@@ -69,8 +57,7 @@ const match = (key, src) => {
   return list.find((e) => (e.h && h && e.h === h) || (e.r && r && e.r === r)) || null;
 };
 
-// `auto`: the server filing a copy that would not download ("dead", "fake");
-// a person's report never passes it.
+// `auto`: the server filing a copy that would not download ("dead", "fake").
 const record = (key, { infoHash, release, reason, by, byName, rid, auto = false } = {}, now = Date.now()) => {
   if (!key || (!infoHash && !release)) return false;
   const why = auto && validAutoReason(reason) ? reason : validReason(reason) ? reason : "other";
@@ -79,8 +66,7 @@ const record = (key, { infoHash, release, reason, by, byName, rid, auto = false 
   const list = Array.isArray(d[k]) ? d[k] : [];
   const h = infoHash ? lc(infoHash) : null;
   const r = release ? relKey(release) : null;
-  // A person's report is never overwritten by the server's own "dead" mark
-  // (theirs says more, and does not expire).
+  // A person's report is never overwritten by the server's own "dead" mark: theirs does not expire.
   const prev = list.find((e) => (h && e.h === h) || (r && e.r === r));
   if (auto && prev && live(prev, now) && !prev.auto) return false;
   const rest = list.filter((e) => !((h && e.h === h) || (r && e.r === r)) && live(e, now));
@@ -114,14 +100,12 @@ const unrecord = (key, rid) => {
   return true;
 };
 
-// A ranked source list with this title's bad releases marked (`badHere`)
-// and moved below the others — below the copies with burned-in subtitles
-// too; pre-release copies (CAM, TS, TC, screener: media/releasekind.js) still
-// last of all. The ★ pick moves to the first source that may be picked for
-// someone (releasekind.pickable: no pre-release copy, no dub) and is not
-// bad here, a clean one before one with burned-in subtitles — the same rule
-// as torrent.js markBest. A list with no bad release in it comes back as it
-// was given — same array, same order.
+// A ranked source list with this title's bad releases marked (`badHere`) and moved
+// below the others, below burned-in subtitles too; pre-release copies still last of
+// all. The ★ pick moves to the first source that may be picked for someone
+// (releasekind.pickable) and is not bad here, a clean one before one with burned-in
+// subtitles: the same rule as torrent.js markBest. A list with no bad release in it
+// comes back as given: same array, same order.
 const apply = (key, streams) => {
   if (!Array.isArray(streams) || !streams.length || !forTitle(key).length) return streams;
   const marks = streams.map((s) => match(key, s));

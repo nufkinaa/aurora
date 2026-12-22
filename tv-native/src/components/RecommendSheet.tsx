@@ -5,7 +5,7 @@ import {ActivityIndicator, FlatList, StyleSheet, Text, TextInput, TVFocusGuideVi
 import Btn from './Btn';
 import Face from './Face';
 import Line from './Line';
-import Sheet, {Group, Say, sheetStyles, Wrong} from './Sheet';
+import Sheet, {LIST_FADE, Group, Say, sheetStyles, Wrong} from './Sheet';
 import type {HouseholdPerson} from '../api';
 import {closeOverlay} from '../overlay';
 import {iso, ltr, pickable, pickerTitle, sendLabel, titleName, WORDS, TitleLike} from '../householdRecs';
@@ -53,7 +53,7 @@ export default function RecommendSheet({title, imdbId}: {title: TitleLike; imdbI
           style={styles.people}
           contentContainerStyle={sheetStyles.body}
           showsVerticalScrollIndicator={false}
-          fadingEdgeLength={28}
+          fadingEdgeLength={LIST_FADE}
           initialNumToRender={10}
           windowSize={9}
           renderItem={({item: r}) => (r.p ? <Person p={r.p} line={r.line} on={picked.has(r.p.id)} focus={r.key === first} onPress={toggle} /> : <Group>{r.head!}</Group>)}

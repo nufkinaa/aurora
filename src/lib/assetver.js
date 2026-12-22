@@ -1,18 +1,8 @@
-// Content-addressed stylesheet URLs, so CSS can long-cache without ever going
-// stale. The HTML shells are rewritten at serve time: every /css/*.css href
-// gains ?v=<content hash>, and the static mount serves *versioned* CSS
-// requests with an immutable year-long cache (see server.js). A changed file
-// changes the hash, the always-fresh HTML points at the new URL, and every
-// old cached copy is simply never asked for again.
-//
-// (This file used to say "CSS only": a ?v on a <script> names a different
-// resource than the unversioned `import "./ui.js"` inside the modules, so
-// every module would have been downloaded twice. An import map removes that
-// objection — see "the app shell's JavaScript" below and src/lib/jsassets.js.)
-//
-// The hash is re-checked per request via statSync (mtime+size), so editing a
-// stylesheet with the server running takes effect on the next reload — same
-// dev loop as before versioning existed.
+// Content-addressed addresses for the HTML shells: every /css/*.css href gains
+// ?v=<content hash> as the shell is served, and versioned requests are cached for a
+// year (server.js). A changed file changes the hash, and the always-fresh HTML
+// points at the new address. Files are re-checked by mtime + size, so an edit shows
+// on the next reload.
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
@@ -53,38 +43,26 @@ const readShell = (abs) => {
 };
 
 // ---------- the app shell's JavaScript ----------
-// (index.html only — it is the one shell that loads modules.) Three things
-// are written into it, all from src/lib/jsassets.js:
+// Written into index.html, all from src/lib/jsassets.js:
 //
 //   an import map       every module -> its content-addressed, immutable URL
-//   the preload list    the modules boot needs, so they are all fetched at
-//                       once instead of being discovered level by level. It
-//                       is WALKED from main.js's static imports on every
-//                       change — the hand-kept list in index.html had fallen
-//                       four modules behind (net, blur, artUpgrade, glassTone:
-//                       two extra round trips before boot could start), and
-//                       it now only stands in if this rewrite cannot be made.
+//   the preload list    the modules boot needs, fetched at once instead of level by
+//                       level. WALKED from main.js's static imports on every change;
+//                       the list in index.html only stands in if this cannot be made.
 //   the entry script    main.js under its own versioned URL
 //
-// The preload links are added by a small inline script rather than written as
-// tags, because their URLs depend on the browser: one that understands import
-// maps preloads the versioned addresses (what its imports will resolve to),
-// one that does not preloads the plain ones (what its imports will ask for) —
-// the wrong kind would download every module twice. The script sits ahead of
-// the stylesheet so it never waits for it.
+// The preload links are added by a small inline script, because their URLs depend on
+// the browser: one that understands import maps needs the versioned addresses, one
+// that does not the plain ones, and the wrong kind would download every module
+// twice. The script sits ahead of the stylesheet so it never waits for it.
 //
-// Beside main.js's own graph, two modules boot imports dynamically are on the
-// list: offline.js (awaited before the first screen can build — state.js
-// refreshProgress) and aurora-sky.js (the glass look's sky; it was on the
-// hand-kept list too).
-const BOOT_ENTRIES = ["/js/main.js", "/js/offline.js", "/js/aurora-sky.js"];
-// Address (location.hash) -> the screen module main.js loads for it. READ
-// FROM main.js's own route table (`route("/movies", lazy("./screens/browse.js"
-// …))`) every time the file changes — this was a table kept by hand here, and
-// a table kept by hand is how the preload list fell behind. A hint only: a
-// route written in a shape this does not read costs the round trip it always
-// cost and nothing else (test/jsassets.test.js says which shapes are read,
-// and fails when a route that loads a screen is not among them).
+// offline.js is on the list though boot imports it dynamically: it is awaited before
+// the first screen can build.
+const BOOT_ENTRIES = ["/js/main.js", "/js/offline.js"];
+// Address (location.hash) -> the screen module main.js loads for it, READ FROM
+// main.js's own route table whenever that file changes: a table kept by hand falls
+// behind. A hint only: a route in a shape this does not read costs one round trip
+// (test/jsassets.test.js fails when a screen's route is not read).
 //   -> [[pattern (a RegExp source, tested against location.hash), module URL], …]
 const routeTables = new Map(); // main.js's asset stamp -> entries
 const routeEntries = (publicDir) => {
@@ -101,7 +79,7 @@ const routeEntries = (publicDir) => {
   }
   const toUrl = (spec) => path.posix.normalize(path.posix.join("/js", spec));
   // helpers that stand for one screen: `const renderDetailLazy = (root, opts) =>
-  //   import("./screens/discover-detail.js")…`
+  //   import("./screens/title.js")…`
   const helpers = new Map();
   for (const m of source.matchAll(/^const (\w+) = \([^)]*\) =>\s*import\("(\.\/[^"]+\.js)"\)/gm)) helpers.set(m[1], toUrl(m[2]));
   const byModule = new Map(); // module URL -> [address patterns]
@@ -140,10 +118,9 @@ const withModules = (html, publicDir) => {
   const pair = (url) => [url, map[url].split("?v=")[1]];
   const bootUrls = jsassets.closure(publicDir, BOOT_ENTRIES);
   const boot = bootUrls.map(pair);
-  // The screen the address names, when it is not Home: its module and what
-  // that imports join the list, so a page opened (or reloaded, or restored by
-  // the phone) on a title, a grid or Search does not find out only after boot
-  // that it needs another round trip or two of code.
+  // The screen the address names, when it is not Home, joins the list with what it
+  // imports: a page opened on a title or Search then needs no further round trip for
+  // code.
   const routes = routeEntries(publicDir)
     .map(([pattern, entry]) => [pattern, jsassets.closure(publicDir, [entry]).filter((url) => !bootUrls.includes(url)).map(pair)])
     .filter(([, list]) => list.length);
@@ -165,15 +142,10 @@ const withModules = (html, publicDir) => {
     .replace(ENTRY, `<script type="module" src="${map["/js/main.js"]}"></script>`);
 };
 
-// Serve an HTML shell from public/ with versioned stylesheet hrefs.
-//
-// The finished shell is kept for SHELL_RECHECK_MS. Writing it means asking
-// every module and stylesheet whether it changed (the import map, the
-// preload closure, the route table): 318 blocking file calls and 34 ms of a
-// two-core box's CPU for EVERY page load (server round, 2026-10-18).
-// Kept two seconds, an edit still shows
-// on the next reload, and a burst of page loads (a household opening the app
-// after a release) costs one.
+// Serve an HTML shell from public/ with versioned stylesheet hrefs. The finished
+// shell is kept for SHELL_RECHECK_MS: writing it asks every module and stylesheet
+// whether it changed (318 blocking file calls, 34 ms on two cores). An edit still
+// shows on the next reload.
 const SHELL_RECHECK_MS = 2000;
 const finished = new Map(); // abs path -> { at, html }
 const renderShell = (publicDir, name) => {
@@ -196,9 +168,8 @@ const sendShell = (publicDir) => (res, name) => {
   let hit = finished.get(abs);
   if (!hit || now - hit.at > SHELL_RECHECK_MS) {
     try {
-      // (the window starts when the shell is written, not when it was asked
-      // for: a cold first render on a busy box takes seconds, and stamping
-      // the ask made it stale before it was even kept — rendered twice)
+      // The window starts when the shell is written, not when it was asked for: a cold
+      // first render takes seconds and would be stale before it was kept.
       const html = renderShell(publicDir, name);
       hit = { at: Date.now(), html };
     } catch {

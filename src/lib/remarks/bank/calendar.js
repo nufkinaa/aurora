@@ -1,7 +1,6 @@
-// Home's remarks for what the clock and the calendar say. Which days are the
-// weekend comes from the viewer's zone (situations.js): the lines that depend
-// on it never name a day themselves — "{day}" is filled in.
-// (ids: see everyday.js — never reorder, retire with null)
+// Home's remarks for what the clock and the calendar say. Which days are the weekend
+// comes from the viewer's zone (situations.js), so the lines never name a day
+// themselves: "{day}" is filled in. Never reorder a line (see everyday.js).
 "use strict";
 
 module.exports = {

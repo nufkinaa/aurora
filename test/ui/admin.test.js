@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const fs = require("fs");
 const http = require("http");
 const path = require("path");
-const { suite, openAdmin, assertNoHorizontalOverflow, PHONE } = require("./helpers");
+const { suite, openAdmin, signIn, player, assertNoHorizontalOverflow, PHONE } = require("./helpers");
 
 const ui = suite();
 const refused = /Failed to load resource.*403.*\/api\/admin\//;
@@ -93,6 +93,28 @@ ui.test("somebody asks to join while Home is open: Undo takes a No back, Let in 
   await row.waitFor({ state: "detached" });
 });
 
+ui.test("what somebody watches, to the second: the clock runs by itself, a pause shows at once", async ({ page, srv, lib, freshProfile }) => {
+  const who = await freshProfile();
+  await openAdmin(page, srv);
+  const live = page.locator(".live", { hasText: lib.film1.title });
+  const clock = () => live.locator(".clock b").textContent();
+  const viewer = await page.context().newPage();
+  await signIn(viewer, srv, who);
+  await player.open(viewer, srv, lib.film1.id);
+  await live.locator(".state", { hasText: "Playing" }).waitFor();
+  assert.ok((await live.textContent()).includes(who.name));
+  const first = await clock();
+  assert.match(first, /^\d+:\d\d$/);
+  await until(async () => (await clock()) !== first, "the clock moves");
+  await page.click(".side a[href='#/activity']");
+  await live.locator("[data-do=screen]").click();
+  await page.locator("dialog", { hasText: `Watching ${lib.film1.title}` }).locator("[data-do=close]").click();
+  await player.press(viewer, "Play/Pause");
+  await live.locator(".state", { hasText: "Paused" }).waitFor();
+  await viewer.close();
+  await live.waitFor({ state: "detached" });
+});
+
 ui.test("a forgotten password: the code Home gives lets the person choose a new one", async ({ page, srv, api }) => {
   const p = await api.createProfile("Dora");
   await api.post("/api/auth/claim", { profileId: p.id, username: "dora" }, await api.as(p));
@@ -108,7 +130,8 @@ ui.test("a forgotten password: the code Home gives lets the person choose a new 
 ui.test("a person's page: a new password works at once, the old one no longer does", async ({ page, srv, api }) => {
   const p = await api.createProfile("Eli");
   await openAdmin(page, srv, `people/${p.id}`);
-  await page.click("[data-do=setpw]");
+  await page.click("[data-do=help]");
+  await page.click("dialog [data-do=setpw]");
   await page.fill("dialog input", "brand-new-1");
   await page.click("dialog [data-do=yes]");
   await page.waitForSelector("dialog", { state: "detached" });
@@ -154,7 +177,7 @@ ui.test("every screen on a phone, on the real server: it opens, says something a
   await api.setProgress(who, lib.film1.id, 20, 60);
   const drive = (await api.adminGet("/api/admin/drives")).drives[0];
   const screens = ["", "reports", "requests", "people", "people/signin", "people/blocked", `people/${who.id}`, "library", `library/title/${lib.film1.id}`, `library/title/${lib.show.id}`, "library/downloads", "library/rules", "library/room", "library/drives", `library/drives/${encodeURIComponent(drive.id)}`, "library/add",
-    "activity", "activity/play", "activity/used", "server", "server/checks", "server/repairs", "server/backups", "server/video", "server/network", "server/apps", "server/clipwave", "server/log"];
+    "activity", "activity/time", "activity/play", "activity/used", "server", "server/checks", "server/repairs", "server/backups", "server/video", "server/network", "server/apps", "server/clipwave", "server/log"];
   await openAdmin(page, srv);
   for (const to of screens) {
     await page.evaluate((h) => { location.hash = h; }, `#/${to}`);
@@ -162,6 +185,12 @@ ui.test("every screen on a phone, on the real server: it opens, says something a
     assert.equal(await page.locator("[data-k=error]").count(), 0, `${to || "home"} did not open`);
     assert.ok((await page.locator(".screen").innerText()).trim().length > 20, `${to} is blank`);
     await assertNoHorizontalOverflow(page, to || "home");
+  }
+  // every page of a place has its tile there, and every place its tab
+  for (const [place, some] of [["server", "server/log"], ["library", "library/add"], ["people", "people/blocked"], ["activity", "activity/time"]]) {
+    await page.click(`.dock [data-place="${place}"]`);
+    await page.click(`.tiles a[href="#/${some}"]`);
+    await page.waitForSelector(`.screen[data-at="${some}"]`);
   }
   // an address of the old page still leads somewhere
   await page.evaluate(() => { location.hash = "#profiles"; });
@@ -202,7 +231,7 @@ ui.test("adding a film: a file with its subtitles lands in the library, a link t
 });
 
 ui.test("the admin's own answers are for the admin only", async ({ api, lib }) => {
-  for (const u of ["/api/admin/home", "/api/admin/titles", `/api/admin/titles/${lib.show.id}`]) assert.equal((await api.call("GET", u)).status, 403, u);
+  for (const u of ["/api/admin/home", "/api/admin/activity", "/api/admin/titles", `/api/admin/titles/${lib.show.id}`]) assert.equal((await api.call("GET", u)).status, 403, u);
   assert.equal((await api.call("GET", "/api/admin/titles/nope", undefined, api.admin)).status, 404);
   const show = await api.adminGet(`/api/admin/titles/${lib.show.id}`);
   assert.equal(show.list[0].episodes.length, lib.show.seasons[0].episodes.length);

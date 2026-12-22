@@ -1,161 +1,64 @@
-// Home: is everything all right, what waits for you, who is watching.
-import { h, nm, call, post, shared, forget, useClock, row, btn, buttons, section, arc, track, sheet, later, toast, copy, n, bytes, dur, ago, when, list, line } from "/admin/core.js";
+// Home: is everything all right, the house in numbers, what waits for you, who is watching.
+import { h, nm, call, shared, useClock, row, section, arc, numbers, n, bytes, dur, ago, list, line } from "/admin/core.js";
+import { answers, open, joinRow, resetRow, downloadRow, problems, fixing } from "/admin/waits.js";
+import { stamp, nowList, screenButtons, hearLive, liveNews } from "/admin/live.js";
+import { jobRow, hearJobs, stop, speed, underway } from "/admin/downloads.js";
+import { fill, tiles } from "/admin/places.js";
 
-// ---------- answering what waits ----------
-// (People shows the same rows; both screens drop a row the moment it is answered)
-const answered = new Set();
-export const open = (rows) => rows.filter((r) => !answered.has(r.id));
-const drop = (id, s) => { answered.add(id); s.draw(); };
-const back = (id) => (s) => { answered.delete(id); if (s.live) s.draw(); };
-
-const label = (j) => (j.label || j.title || "A download");
-const small = (cls = "") => `small ${cls}`;
-
-export const joinRow = (p) => row({
-  k: `join-${p.id}`, name: h`${nm(p.name)} wants to join`, note: h`${p.realName && p.realName !== p.name ? h`${nm(p.realName)}, ` : ""}asked ${ago(p.requestedAt)}`,
-  act: h`${btn("join", "Look", { id: p.id, cls: small("quiet") })}${btn("letin", "Let in", { id: p.id, cls: small("glass") })}`,
-});
-export const resetRow = (r) => row({
-  k: `reset-${r.id}`, name: h`${nm(r.name)} forgot the password`, note: `Asked ${ago(r.requestedAt)}`,
-  act: h`${btn("noreset", "No", { id: r.id, cls: small("quiet"), name: r.name })}${btn("givecode", "Give a code", { id: r.id, cls: small("glass"), name: r.name })}`,
-});
-export const downloadRow = (j) => row({
-  k: `dl-${j.id}`, name: h`${j.by ? h`${nm(j.by)} wants ` : ""}${nm(label(j))}`, note: h`${j.sizeBytes ? `${bytes(j.sizeBytes)}. ` : ""}${j.holdReason || ""}`,
-  act: h`${btn("nodownload", "No", { id: j.id, cls: small("quiet"), name: label(j) })}${btn("download", "Allow", { id: j.id, cls: small("glass"), name: label(j) })}`,
-});
-
-// The code a person types to choose a new password.
-export const codeSheet = (name, r) => sheet(() => h`<h2>A code for ${nm(name)}</h2>
-  <p class="code">${r.code}</p>
-  <p>Send it to ${nm(name)}. They press "Forgot password" on the sign-in screen, type it and choose a new password. It works once, until ${when(r.expiresAt)}.</p>
-  ${buttons(btn("copy", "Copy the code", { cls: "glass" }), btn("close", "Done", { cls: "white" }))}`, { copy: () => copy(r.code, "Code copied") });
-
-const joinSheet = (p, s) => sheet(() => h`<h2>${nm(p.name)} wants to join</h2>
-  <dl>${[["Real name", p.realName], ["Username", p.username && `@${p.username}`], ["Email", p.email && `${p.email}${p.viaGoogle ? ", from Google" : ""}`], ["Wrote", p.note], ["Asked", ago(p.requestedAt)], ["From", [p.device && [p.device.browser, p.device.os].filter(Boolean).join(" on "), p.ip].filter(Boolean).join(", ")]]
-    .filter(([, v]) => v).map(([k, v]) => h`<div><dt>${k}</dt><dd>${nm(v)}</dd></div>`)}</dl>
-  ${buttons(btn("no", "Say no", { cls: "quiet red" }), btn("yes", "Let in", { cls: "white" }))}`, {
-  yes: async ({ sheet: x }) => { await letIn(p.id, p.name, s); x.close(); },
-  no: ({ sheet: x }) => {
-    x.close();
-    drop(p.id, s);
-    later(`${p.name} was turned away`, (keepalive) => call(`/api/admin/profile-requests/${p.id}/reject`, { method: "POST", body: {}, keepalive }), () => back(p.id)(s));
-  },
-});
-const letIn = async (id, name, s) => {
-  await post(`/api/admin/profile-requests/${id}/approve`);
-  forget("people");
-  drop(id, s);
-  toast(`${name} can sign in now`);
-};
-
-// What the buttons of those rows do, for any screen that shows them.
-export const answers = {
-  join: async (id, s) => {
-    const all = (await shared("/api/admin/people", 5000)).requests;
-    const p = all.find((x) => x.id === id);
-    if (!p) return toast("That was already answered");
-    joinSheet(p, s);
-  },
-  letin: async (id, s) => letIn(id, find(s, id).name, s),
-  givecode: async (id, s, el) => {
-    const r = await post(`/api/admin/reset-requests/${id}/approve`);
-    drop(id, s);
-    codeSheet(el.dataset.name, r);
-  },
-  noreset: (id, s, el) => {
-    drop(id, s);
-    later(`No code for ${el.dataset.name}`, (keepalive) => call(`/api/admin/reset-requests/${id}/decline`, { method: "POST", body: {}, keepalive }), () => back(id)(s));
-  },
-  download: async (id, s, el) => {
-    await post(`/api/admin/downloads/${id}/approve`);
-    drop(id, s);
-    toast(`${el.dataset.name} is on its way`);
-  },
-  nodownload: (id, s, el) => {
-    drop(id, s);
-    later(`${el.dataset.name} was turned down`, (keepalive) => call(`/api/admin/downloads/${id}/decline`, { method: "POST", body: {}, keepalive }), () => back(id)(s));
-  },
-};
-const find = (s, id) => {
-  const d = s.data;
-  return [...((d.summary && d.summary.waiting.people) || []), ...(d.requests || [])].find((x) => x.id === id) || { name: "They" };
-};
-
-// ---------- what a problem's button does ----------
-const fixButton = (f) => (!f ? "" : f.to ? h`<a class="btn glass small" href="#/${f.to}">${f.label}</a>` : btn(f.kind === "restart" ? "restart" : "run", f.label || "Fix", { id: f.action, cls: small("glass") }));
-
-export const problems = (list, here) => h`<div class="rows">${list.map((p) => row({ k: p.id, cls: "wrong", lead: h`<i class="dot"></i>`, name: p.title, note: p.why, act: p.fix && here && p.fix.to === here ? "" : fixButton(p.fix) }))}</div>`;
-export const fixing = {
-  restart: async (_, s) => (await import("/admin/actions.js")).restart(s),
-  run: async (id, s) => (await import("/admin/actions.js")).run(id, s),
-};
-
-// ---------- who is watching ----------
-const at = (r) => {
-  if (r.position == null) return 0;
-  const moved = r.state === "playing" ? ((Date.now() - (r.posAt || Date.now())) / 1000) * (r.rate || 1) : 0;
-  return Math.min(r.duration || Infinity, r.position + Math.max(0, moved));
-};
-export const deviceName = (d, app) => {
-  if (!d) return app || "";
-  if (/^tv$/i.test(d.device || "") || /tv/i.test(app || "")) return "TV";
-  const what = { phone: "Phone", mobile: "Phone", tablet: "Tablet", desktop: "Computer" }[String(d.device || "").toLowerCase()] || d.device || "";
-  return [what, /^(Unknown|Other)?$/.test(d.browser || "") ? "" : d.browser].filter(Boolean).join(", ");
-};
-export const nowRow = (r) => {
-  const pos = at(r);
-  const left = r.duration ? Math.max(0, r.duration - pos) : null;
-  return h`<div class="row now" data-k="${r.key}"><span class="grow"><b>${nm(r.title)}${r.episode ? h` <span class="dim">${r.episode}</span>` : ""}</b>
-    <small>${nm(r.profile || "Nobody signed in")}${deviceName(r.device, r.app) ? `, ${deviceName(r.device, r.app)}` : ""}</small></span>
-    <span class="val">${r.state === "playing" ? (left != null ? `${dur(left)} left` : "playing") : "paused"}</span>${r.duration ? track(pos / r.duration, r.state !== "playing") : ""}</div>`;
-};
-
-// ---------- the screen ----------
-const waits = (sum) => [
-  ...open(sum.waiting.people).map(joinRow),
-  ...open(sum.waiting.resets).map(resetRow),
-  ...open(sum.waiting.downloads).map(downloadRow),
-];
-const verdict = (d) => {
-  const s = d.summary;
+const verdict = (d, waits) => {
   if (line.down) return { cls: "bad", head: "Aurora is not answering", say: `Nobody can watch. It stopped ${ago(line.down)}.` };
-  const bad = s.needs;
-  if (bad.length) return { cls: "bad", head: bad.length === 1 ? bad[0].title : `${bad.length} things are wrong`, say: d.counts.watching ? `${n(d.counts.watching, "person is", "people are")} watching.` : "Nobody is watching right now." };
+  const bad = d.summary.needs;
   const w = d.counts.watching;
-  return { cls: "good", head: "Everything works", say: w ? `${n(w, "person is", "people are")} watching.` : "Nobody is watching right now." };
+  const who = w ? `${n(w, "person is", "people are")} watching.` : "Nobody is watching right now.";
+  if (bad.length) return { cls: "bad", head: bad.length > 1 ? `${bad.length} things are wrong` : bad[0].title, say: who };
+  return waits ? { cls: "asks", head: waits > 1 ? `${waits} things wait for you` : "One thing waits for you", say: `Aurora works. ${who}` }
+    : { cls: "good", head: "Everything works", say: `${who} Nothing waits for you.` };
+};
+const up = (sec) => (sec < 5400 ? n(Math.max(1, Math.round(sec / 60)), "minute") : sec < 2 * 86400 ? `${Math.round(sec / 3600)} hours` : n(Math.floor(sec / 86400), "day"));
+const house = (d) => {
+  const { today, jobs, summary: s } = d;
+  const { disk, startMs, converting } = s.numbers;
+  const coming = jobs.filter((j) => j.status === "downloading");
+  const fast = coming.reduce((t, j) => t + (j.downloadSpeed || 0), 0);
+  return numbers([
+    { to: "activity/time", of: 3, ic: "clock", value: today.watchSec >= 60 ? dur(today.watchSec) : "0 min", label: "watched today", note: today.people ? `by ${n(today.people, "person", "people")}` : "" },
+    { to: "activity/play", of: 3, ic: "gauge", value: startMs ? `${(startMs / 1000).toFixed(1)} s` : "–", label: "until a film starts", cls: startMs > 6000 ? "slow" : "" },
+    { to: "library/downloads", of: 2, ic: "down", value: jobs.length, label: "on the way", note: fast ? speed(fast) : "" },
+    disk ? { to: "library/room", of: 2, ic: "drive", value: bytes(disk.free), label: "free", note: `of ${bytes(disk.total)}`, cls: disk.free / disk.total < 0.08 ? "slow" : "" } : null,
+    converting ? { to: "server/video", of: 4, ic: "chip", value: converting.now, label: "converting", note: converting.most ? `room for ${converting.most}` : "" } : null,
+    { to: "server", of: 4, ic: "server", value: up(s.uptimeSec), label: "running", note: `version ${s.version}` },
+  ].filter(Boolean));
 };
 
 const view = (d) => {
+  d.jobs = d.jobs.filter(underway); // (one that finished drops out)
   const s = d.summary;
-  const v = verdict(d);
-  const rows = waits(s);
   const reports = d.reports.length;
   const asked = d.requests.length;
   const upd = s.waiting.update;
-  const more = [];
-  if (reports) more.push(row({ to: reports === 1 ? `reports/${d.reports[0].id}` : "reports", name: reports === 1 ? "Somebody reported a problem" : `${reports} problems were reported`, note: h`${nm(d.reports[0].text || "")}` }));
-  if (asked) more.push(row({ to: "requests", name: asked === 1 ? h`${nm(d.requests[0].profile || "Somebody")} asks for ${nm(d.requests[0].title)}` : `${asked} films and shows are asked for`, note: asked > 1 ? h`${nm(list(d.requests.map((r) => r.title), 2))}` : `Asked ${ago(d.requests[0].at)}` }));
-  if (upd) more.push(row({ k: "update", to: "server", name: upd.available ? "A new version is ready" : "Restart to finish the update", note: `You have ${s.version}` }));
-  const all = [...rows, ...more];
-  const today = d.today;
+  const all = [
+    ...open(s.waiting.people).map(joinRow), ...open(s.waiting.resets).map(resetRow), ...open(s.waiting.downloads).map(downloadRow),
+    reports ? row({ to: reports === 1 ? `reports/${d.reports[0].id}` : "reports", ic: "flag", cls: "asks", name: reports === 1 ? "Somebody reported a problem" : `${reports} problems were reported`, note: nm(d.reports[0].text || "") }) : null,
+    asked ? row({ to: "requests", ic: "wish", cls: "asks", name: asked === 1 ? h`${nm(d.requests[0].profile || "Somebody")} asks for ${nm(d.requests[0].title)}` : `${asked} films and shows are asked for`, note: asked > 1 ? nm(list(d.requests.map((r) => r.title), 2)) : `Asked ${ago(d.requests[0].at)}` }) : null,
+    upd ? row({ k: "update", to: "server", ic: "again", cls: "plain", name: upd.available ? "A new version is ready" : "Restart to finish the update", note: `You have ${s.version}` }) : null,
+  ].filter(Boolean);
+  const v = verdict(d, all.length);
+  const { counts: c } = d;
+  const screens = c.screens + c.away;
   return h`
-    <div class="verdict ${v.cls}" data-k="verdict"><h1>${v.head}</h1><p>${v.say}${!s.needs.length && !all.length && !line.down ? " Nothing waits for you." : ""}</p>${arc(v.cls)}</div>
-    <div class="two">
-      <div data-k="left">
-        ${s.needs.length ? section("Fix now", problems(s.needs)) : ""}
+    <div class="verdict ${v.cls}" data-k="verdict"><h1>${v.head}</h1><p>${v.say}</p>${arc(v.cls)}</div>
+    ${s.needs.length ? section("Fix now", problems(s.needs)) : ""}
+    <div class="two mix">
+      ${house(d)}
+      <div data-k="now">${section("Watching now", nowList(d), h`<a href="#/activity">${n(screens, "screen")} open</a>`)}</div>
+      <div data-k="waits">
         ${all.length ? section("Waiting for you", h`<div class="rows">${all}</div>`) : ""}
-        ${s.needs.length || all.length ? "" : h`<p class="still" data-k="still">People, reports and downloads that need an answer show up here.</p>`}
+        ${d.jobs.length ? section("On the way", h`<div class="rows">${d.jobs.slice(0, 5).map(jobRow)}</div>`, h`<a href="#/library/downloads">All downloads</a>`) : ""}
+        ${s.minor.length ? section("Good to know", h`<div class="rows">${s.minor.slice(0, 3).map((m) => row({ k: m.id, ic: "note", cls: "plain", name: m.title, note: m.why }))}</div>`, h`<a href="#/server/checks">All checks</a>`) : ""}
+        ${all.length || d.jobs.length || s.minor.length ? "" : h`<p class="still calm">Nothing waits for you. People, reports and downloads that need an answer show up here.</p>`}
       </div>
-      <div data-k="right">
-        ${section("Watching now", d.now.length ? h`<div class="rows">${d.now.map(nowRow)}</div>` : h`<p class="still">Nobody.</p>`)}
-        ${section("Today", h`<div class="rows">
-          ${row({ to: "activity", name: today.watchSec ? `${dur(today.watchSec)} watched` : "Nothing watched yet", note: today.people ? `by ${n(today.people, "person", "people")}` : "" })}
-          ${s.minor.length ? row({ to: "server/checks", name: `${n(s.minor.length, "small thing")} to know`, note: s.minor[0].title }) : ""}
-          ${reports ? "" : row({ to: "reports", name: "Problem reports", value: "none open" })}
-          ${asked ? "" : row({ to: "requests", name: "Asked-for films and shows", value: "none" })}
-        </div>`)}
-      </div>
-    </div>`;
+    </div>
+    ${tiles("")}`;
 };
 
 export default {
@@ -164,11 +67,13 @@ export default {
     load: async (s) => {
       const d = await (s.data ? call("/api/admin/home") : shared("/api/admin/home", 5000));
       useClock(d.summary.clock);
-      return d;
+      fill(d);
+      return stamp(d);
     },
-    on: { ...answers, ...fixing },
+    on: { ...answers, ...fixing, ...screenButtons, stop },
     every: 15,
     tick: (s) => { if (s.data.now.length) s.draw(); },
-    news: ["client_connected", "client_disconnected", "client_update", "watch_history_update", "request_new", "request_update", "profile_request_new", "password_reset_request", "report_new", "download_new", "download_update", "healer_update"],
+    heard: (m, s) => { hearLive(m, s); hearJobs(m, s); },
+    news: [...liveNews, "request_new", "request_update", "profile_request_new", "password_reset_request", "report_new", "download_new", "healer_update"],
   },
 };

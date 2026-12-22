@@ -1,37 +1,18 @@
-// Hebrew subtitles for anything: a title with no Hebrew track — none inside
-// the file, none from the subtitle providers (OpenSubtitles, Wizdom) — gets
-// one translated by the AI provider the recommender already uses (the same
-// OpenRouter key and model, through lib/llm.js), from the best other track it has.
-//
-// Who asks for it (never anyone else, never for a stream):
-//   landed()  a download landed for somebody whose subtitles are Hebrew
-//   played()  somebody whose subtitles are Hebrew started watching it
+// Hebrew subtitles for a title that has none, in the file or from the providers:
+// translated by the AI provider the recommender uses (lib/llm.js) from the best
+// other track. Only for a library title, and only for somebody whose subtitles are
+// Hebrew:
+//   landed()  a download landed for them
+//   played()  they started watching it
 //   asked()   a player asked the providers for Hebrew and they had none
-//             (POST /api/subtitles/fetch — the player's own auto-fetch)
-// "Whose subtitles are Hebrew": Settings → Subtitles → Hebrew (prefs.subLang),
-// or Hebrew as the last pick by hand in a player (prefs.subPick) — the same
-// two things the players switch a track on by (public/js/lang.js).
-//
-// What it makes: "<video>.Hebrew (AI).srt" beside the video, which the library
-// lists as "עברית (AI)" on every device (media/scanner.js); every cue keeps the
-// source's exact timing AS IT IS SERVED (a Resync's or the background's
-// correction included); lines, tags and right-to-left text are made readable
-// (media/subtrans.js). The model is told the whole film first — its names,
-// spelled once in Hebrew by a short first call (the glossary), and its whole
-// track as context — and that part is the same bytes for every batch, so it is
-// written to the prompt cache once and read back by each later batch at a
-// tenth of the price (lib/llm.js). One title at a time, in the background; one batch call
-// in flight (the recommender keeps the provider's other slot); budgets per
-// title (cues, an estimated and a spent cost) and per day (titles, cost). A
-// title that could not be done is not tried again for a week; a title over
-// the day's budget waits for the next day.
-//
-// No key, or "subtitleAi": { "enabled": false }: nothing here runs and the
-// players never hear of it.
-//
-// AURORA_AI_MOCK=1 (a TEST aid, never set in production — the recommender's
-// own switch): no key needed, the "model" answers with made-up Hebrew words
-// in place of each word, keeping tags, dashes and line breaks.
+// It makes "<video>.Hebrew (AI).srt" beside the video; every cue keeps the source's
+// timing AS IT IS SERVED. Every batch carries the same context (the glossary of
+// names, the whole track), the same bytes each time, so later batches read it from
+// the prompt cache at a tenth of the price.
+// One title at a time; budgets per title and per day. A title that could not be done
+// is not tried again for a week. No key, or "subtitleAi": { "enabled": false }:
+// nothing here runs. AURORA_AI_MOCK=1 answers with made-up Hebrew words: a test aid,
+// never for production.
 "use strict";
 const fs = require("fs");
 const path = require("path");
@@ -49,10 +30,7 @@ const DEFAULTS = {
   dailyUsd: 3,
   priceIn: 0.1,       // USD per million tokens (Claude Haiku 5.5 on OpenRouter; prompts
   priceOut: 0.5,      // past 100K tokens cost 0.5 / 2.5, which a batch never reaches)
-  effort: "none",     // the model's thinking: "none" | "low" | "medium" | "high". Measured on nufurora:
-                      // with thinking on, no batch read another's cache (on the same host too), and
-                      // "medium" was ~4x the output and 7-9 s a batch; it did fix one speaker-gender
-                      // slip "none" made (one test line). "medium" here buys that, at ~$0.10 a film.
+  effort: "none",     // "none" | "low" | "medium" | "high". With thinking on, no batch reads another's cache and "medium" writes ~4x the output for little better Hebrew.
   glossary: true,     // one short first call: the film's names, spelled in Hebrew once
   context: true,      // the film's whole track goes with every batch (cached)
   batch: 40,          // cues per call
@@ -95,9 +73,9 @@ const wantsHebrew = (who) => {
 const isFull = (t) => !t.forced && !t.commentary && !/forced|(?:^|[^a-z])signs?(?:[^a-z]|$)|songs|commentary/i.test(String(t.label || ""));
 const hasHebrew = (subs) => (subs || []).some((t) => t && t.lang === "he" && isFull(t));
 
-// The track to translate from: English first, then any other language; a
-// full track before SDH; the ★ (matches this release) first, then one inside
-// the file, then a sidecar found in time, never one that matched nothing.
+// The track to translate from: English first, then any other language; a full track
+// before SDH; the ★ (matches this release) first, then one inside the file, then a
+// sidecar found in time, never one that matched nothing.
 const pickSource = (subs) => {
   const score = (t) => {
     let s = 0;
@@ -121,9 +99,9 @@ const dayUse = () => {
   const d = store.data.day;
   return d && d.day === today() ? d : { day: today(), titles: 0, usd: 0 };
 };
-// A title that could not be done waits until `until` (asked on every progress
-// save, so nothing here touches the disk: a network drive that hangs must not
-// hold the server). A replaced copy is a new file — a new path — anyway.
+// A title that could not be done waits until `until`. Asked on every progress save,
+// so nothing here touches the disk: a network drive that hangs must not hold the
+// server. A replaced copy is a new path anyway.
 const triedRecently = (video) => {
   const t = store.data.tried[video];
   return !!(t && t.until && deps.now() < t.until);
@@ -190,8 +168,7 @@ const pump = () => {
 };
 
 // ---------- the model ----------
-// The mock: every word becomes a Hebrew word; tags, dashes, numbers, line
-// breaks and punctuation stay where they were.
+// The mock: every word becomes a Hebrew word; everything else stays where it was.
 const MOCK_WORDS = ["שלום", "אני", "כאן", "בוא", "נלך", "מה", "קרה", "טוב", "לא", "כן", "אתה", "הוא", "היא", "עכשיו"];
 const lastText = (messages) => {
   const c = messages[messages.length - 1].content;
@@ -257,9 +234,8 @@ const costOf = (usage) => {
   return ((usage.in || 0) * o.priceIn + (usage.out || 0) * o.priceOut) / 1e6;
 };
 
-// The film's names, spelled in Hebrew once (one small call, low effort), so
-// every batch writes "Walter" the same way. A failure is no failure: the
-// batches go without it.
+// The film's names, spelled in Hebrew once, so every batch writes "Walter" the same
+// way. A failure is no failure: the batches go without it.
 const glossaryFor = async (names, from, { title = "" } = {}) => {
   if (!names.length) return { names: [], usd: 0 };
   const ask = deps.ask || ((o) => require("../lib/llm").ask(o));
@@ -283,10 +259,10 @@ const glossaryFor = async (names, from, { title = "" } = {}) => {
   }
 };
 
-// One batch -> { answers: {id: text}, usd, calls }. A failed call is tried
-// again twice, a little later (the provider busy, a timeout); then it throws.
-// `context`: this film (subtrans.filmContext) — the same string for every
-// batch of the film, which is what lets the cache serve it.
+// One batch -> { answers: {id: text}, usd, calls }. A failed call is tried again
+// twice, a little later; then it throws. `context`: this film
+// (subtrans.filmContext), the same string for every batch, which is what lets the
+// cache serve it.
 const askBatch = async (batch, from, context = "") => {
   const prompt = T.promptFor(batch, from, context);
   const outChars = batch.items.reduce((n, x) => n + x.send.length, 0);
@@ -332,9 +308,8 @@ const translateCues = async (cues, from, { maxUsd = opts().maxUsd, meter = { usd
   let usd = 0;
   let calls = 0;
   const tokens = { in: 0, out: 0, cachedIn: 0, cacheWrite: 0 };
-  // The film, once: its names in Hebrew (a first small call; not with a
-  // stand-in model or the mock) and its whole track. Built here, ONCE, and
-  // handed unchanged to every batch below — the cache's prefix.
+  // The film's names (not with a stand-in model or the mock) and its whole track.
+  // Built ONCE and handed unchanged to every batch below: the cache's prefix.
   let names = [];
   if (o.glossary !== false && !MOCK && (!deps.model || deps.ask)) {
     const g = await glossaryFor(T.namesOf(items.map((x) => x.send)), from, { title: film && film.title });

@@ -1,19 +1,14 @@
-// How much memory this process may use on THIS machine — for the watchdog
-// (lib/watchdog.js), the supervisor's own limit (ecosystem.config.js) and the
-// admin page.
-//
-// The lines used to be fixed: tidy up at 1000 MB, restart at 1300 MB. On a
-// 16 GB server with 14 GB free that restarted Aurora up to seven times a day
-// for nothing, and every restart cut off everyone who was watching
-// (2026-12-22). They follow the machine now:
+// How much memory this process may use on THIS machine, for the watchdog, the
+// supervisor's own limit (ecosystem.config.js) and the admin page. The lines follow
+// the machine: a fixed 1300 MB restarted a 16 GB server several times a day for
+// nothing, cutting off everyone who was watching.
 //
 //              what happens there                          2 GB   4 GB   8 GB  16 GB
 //   softRss    drop what can be rebuilt                     0.7    0.9    0.9    1.2
 //   restRss    restart at the next QUIET moment             1.0    1.4    1.4    2.5
 //   hardRss    the machine itself is at risk: restart now   1.3    2.2    3.2    6.2
 //
-// "The machine" is its memory, or the container's (cgroup) limit when that is
-// smaller. Nothing here is asked for on a request path.
+// "The machine" is its memory, or the container's (cgroup) limit when that is smaller.
 "use strict";
 const fs = require("fs");
 const os = require("os");
@@ -71,15 +66,12 @@ const limits = () => {
 const supervisorLimit = () => `${Math.round((limits().hardRss * 1.2) / MB)}M`;
 
 // ------------------------------------------------------------- the allocator
-// On Linux, glibc gives every thread its own pool of memory ("arena", up to
-// eight per core) and each keeps what was freed in it for itself. Aurora has
-// some 45 threads — 16 for files and compression, SQLite's, V8's own — and
-// on the production server they sat on 390 MB of nothing. Two arenas, and
-// large blocks given back at once, hold the same traffic in half the memory
-// (1025 MB became 600 after the same quarter hour). glibc reads these ONCE, when the
-// process starts, so whatever starts the server must set them: the keeper
-// and ecosystem.config.js do, deploy/linux/aurora.service carries them.
-// Harmless elsewhere (musl, Windows and macOS do not read them).
+// On Linux, glibc gives every thread its own pool of memory ("arena", up to eight
+// per core) that keeps what was freed in it, and Aurora has some 45 threads. Two
+// arenas, and large blocks given back at once, hold the same traffic in half the
+// memory (600 MB instead of 1025). glibc reads these ONCE, when the process starts,
+// so whatever starts the server must set them: the keeper, ecosystem.config.js,
+// deploy/linux/aurora.service. Harmless elsewhere.
 const MALLOC_ENV = {
   MALLOC_ARENA_MAX: "2",
   MALLOC_MMAP_THRESHOLD_: "131072",

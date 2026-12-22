@@ -8,7 +8,7 @@ import Btn from '../components/Btn';
 import {ALL_IN_ORDER} from '../components/Card';
 import Column, {ColumnApi} from '../components/Column';
 import Ends from '../components/Ends';
-import {GAP, HeroPicture, Name, styles as hero} from '../components/HomeHero';
+import {Acts, GAP, HeroPicture, Name, styles as hero} from '../components/HomeHero';
 import Icon from '../components/Icon';
 import NavRail from '../components/NavRail';
 import Row from '../components/Row';
@@ -22,7 +22,7 @@ import {RootStackParamList} from '../navigation';
 import {canNavigate} from '../navLock';
 import {openItem} from '../openItem';
 import {warmItem} from '../prefetch';
-import theme, {EASE, useTvMetrics} from '../theme';
+import theme, {EASE, onPicture, useTvMetrics} from '../theme';
 import {useAround} from '../title/around';
 import {asCard, epCode, factsOf} from '../title/data';
 import Episodes from '../title/Episodes';
@@ -40,10 +40,12 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
   const {height, heroH, safeBottom} = useTvMetrics();
   const playRef = useRef<{requestTVFocus?: () => void} | null>(null);
   useFocusFallback(playRef as never);
+  const onPlay = useRef(false);
   const {page, setSeason, from, listed, list, line, waiting, act} = usePage(route.params, navigation, live, {
     versions: openVersions,
     then: afterFocusLeaves,
     onWait: () => playRef.current?.requestTVFocus?.(),
+    onPlay: () => onPlay.current,
   });
   const {t, gone, ready, season, place, profileId} = page;
   const around = useAround(t, ready, profileId);
@@ -191,31 +193,38 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
               </Animated.View>
             </>
           )}
-          <View style={hero.actions}>
-            {/* one and the same button whatever it says, so that focus stays on it */}
-            <Btn
-              uiId="detail.play"
-              ref={playRef as never}
-              primary
-              icon={waiting || act.nothing ? undefined : 'play'}
-              label={act.word}
-              busy={act.busy}
-              dim={act.nothing}
-              hasTVPreferredFocus
-              edgeLeft
-              onFocusChange={onHero}
-              onPress={act.press}
-            />
-            {waiting ? (
-              waiting.stop ? <Btn key="stop" uiId="detail.download.cancel" label="Stop" onFocusChange={onHero} onPress={waiting.stop} /> : null
-            ) : (
+          <Acts main={playRef}>
+            {first => (
               <>
-                {season ? <Btn key="episodes" uiId="detail.season.open" label="Episodes" onFocusChange={onHero} onPress={() => strip.current?.focus()} /> : null}
-                <Btn key="list" uiId="detail.mylist" label="" icon={listed ? 'check' : 'plus'} onFocusChange={onHero} onPress={() => list(!listed)} />
-                <Btn key="more" uiId="detail.more" label="" icon="more" onFocusChange={onHero} onPress={() => openMore(page)} />
+                {/* one and the same button whatever it says, so that focus stays on it */}
+                <Btn
+                  uiId="detail.play"
+                  ref={first as never}
+                  primary
+                  icon={waiting || act.nothing ? undefined : 'play'}
+                  label={act.word}
+                  busy={act.busy}
+                  dim={act.nothing}
+                  hasTVPreferredFocus
+                  edgeLeft
+                  onFocusChange={on => {
+                    onPlay.current = on;
+                    onHero(on);
+                  }}
+                  onPress={act.press}
+                />
+                {waiting ? (
+                  waiting.stop ? <Btn key="stop" uiId="detail.download.cancel" label="Stop" onFocusChange={onHero} onPress={waiting.stop} /> : null
+                ) : (
+                  <>
+                    {season ? <Btn key="episodes" uiId="detail.season.open" label="Episodes" onFocusChange={onHero} onPress={() => strip.current?.focus()} /> : null}
+                    <Btn key="list" uiId="detail.mylist" label="" icon={listed ? 'check' : 'plus'} onFocusChange={onHero} onPress={() => list(!listed)} />
+                    <Btn key="more" uiId="detail.more" label="" icon="more" onFocusChange={onHero} onPress={() => openMore(page)} />
+                  </>
+                )}
               </>
             )}
-          </View>
+          </Acts>
         </View>
         {rows.map((key, i) => (
           <View
@@ -251,7 +260,7 @@ const styles = StyleSheet.create({
   column: {position: 'absolute', top: 0, left: 0, right: 0},
   facts: {flexDirection: 'row', alignItems: 'center', gap: 16, height: 22, marginTop: 8},
   score: {flexDirection: 'row', alignItems: 'center', gap: 5},
-  fact: {color: colors.text, fontSize: 16, lineHeight: 22, fontWeight: '600'},
+  fact: {...onPicture, color: colors.text, fontSize: 16, lineHeight: 22, fontWeight: '600'},
   storyRoom: {minHeight: 52},
-  story: {color: colors.textDim, fontSize: 17, lineHeight: 23, maxWidth: 560, marginTop: 6},
+  story: {...onPicture, color: colors.text, fontSize: 17, lineHeight: 23, maxWidth: 560, marginTop: 6},
 });

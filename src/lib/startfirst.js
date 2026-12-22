@@ -1,52 +1,28 @@
-// Starts first: while somebody waits for the FIRST segment of a stream (a
-// start, a seek, a resume), the encoders that are already well ahead of their
-// own viewers stand still, and go on the moment that segment is out.
-//
-// Why: on a machine without a graphics card every viewer's encode is libx264
-// on the CPU. On Linux they all run at the same priority — a nice value once
-// raised cannot be lowered back without root (lib/prio.js), so an encoder
-// whose viewer is right behind it must stay at normal (jit paceEncoder) — and
-// the three or four people who press Play within seconds of each other
-// competed for the cores with the encoders that had started a few seconds
-// earlier and were filling their viewers' buffers at full speed: on eight
-// cores 3 starts at once p95 2.3–7.1 s, 4 at once up to 11 s.
-// An encoder whose viewer already has two
-// segments of film made beyond where it is watching loses nothing by
-// pausing for the second or two the newcomer's first segment takes.
+// Starts first: while somebody waits for the FIRST segment of a stream (a start, a
+// seek, a resume), the encoders that are well ahead of their own viewers stand
+// still, and go on when that segment is out. On Linux every encode runs at the same
+// priority (lib/prio.js), so people who press Play within seconds of each other
+// compete with encoders filling their viewers' buffers (eight cores, 3 starts at
+// once: p95 up to 7.1 s). An encoder two segments ahead loses nothing by a pause of
+// a second or two.
 //
 // THE RULES
-//   - a WAIT is a viewer waiting for the first segment of what it asked for
-//     (wait() → end()). Owners: media/jit.js (a reader that has had nothing
-//     yet — a start, a seek, a resume, another rung) and media/remux.js (a
-//     new job until its playlist is there — the TV's offsets);
-//   - a CANDIDATE is a running CPU encoder (track()): the ladder's renditions
-//     and the single-rendition / TV offset encodes. Its owner says how much
-//     film it has made beyond its viewers' playheads (aheadSec, the least over
-//     its viewers, estimated so it can only be too LOW — see the owners), and
-//     whether somebody is waiting on it right now (waited);
-//   - while there is a wait, every candidate at least HOLD_AHEAD_SEC (two 6 s
-//     segments) ahead and not waited on is HELD. Linux / macOS: SIGSTOP, our
-//     own child, no privileges needed (SIGCONT resumes it exactly where it
-//     was). Windows: the idle priority class (a priority there can be put
-//     back, and an NtSuspendProcess costs a PowerShell — lib/procpause.js), so
-//     the waited-for encoder, at normal, gets every core it can use;
-//   - it is let go as soon as ANY of these holds: no wait is left (the
-//     segment is out, or the viewer left), it is under HOLD_AHEAD_SEC ahead
-//     (its viewer is getting near — never starved for somebody else's
-//     start), somebody waits on it, MAX_HOLD_MS has passed (then not held
-//     again for REHOLD_MS), its owner stops it (lib/children killNow), the
-//     server exits. A wait that is never ended stops counting after
-//     WAIT_TTL_MS. While anything is held or waited for, a TICK_MS timer
-//     looks again (the watchdog: nothing is ever left held).
-//   - a process the server dies without letting go (SIGKILL, the OOM killer:
-//     no handler of ours runs) is not left stopped either: the keeper ends
-//     what the dead server left in its process group (lib/keeper.js
-//     killGroup — SIGKILL ends a stopped process). The kernel's own rule for
-//     orphaned groups (SIGHUP + SIGCONT) does not help here: the keeper
-//     starts the server as its own session (measured in WSL).
-//
-// Everything that touches the OS is a replaceable dependency (deps), so the
-// rules are tested without a process.
+//   - a WAIT is a viewer waiting for its first segment (wait() → end()). Owners:
+//     media/jit.js and media/remux.js (the TV's offsets);
+//   - a CANDIDATE is a running CPU encoder (track()). Its owner says how much film it has
+//     made beyond its viewers' playheads (aheadSec, the least of them, estimated so it can
+//     only be too LOW) and whether somebody waits on it right now (waited);
+//   - while there is a wait, every candidate at least HOLD_AHEAD_SEC ahead and not waited
+//     on is HELD. Linux / macOS: SIGSTOP. Windows: the idle priority class (suspending
+//     there costs a PowerShell, lib/procpause.js);
+//   - it is let go as soon as ANY of these holds: no wait is left, it is under
+//     HOLD_AHEAD_SEC ahead, somebody waits on it, MAX_HOLD_MS has passed (then not held
+//     again for REHOLD_MS), its owner stops it, the server exits. A wait that is never
+//     ended stops counting after WAIT_TTL_MS. A TICK_MS timer looks again while anything
+//     is held or waited for: nothing is ever left held;
+//   - when the server dies without letting go (SIGKILL), the keeper ends what it left in
+//     its process group (lib/keeper.js killGroup). The kernel's SIGCONT for orphaned
+//     groups does not come here: the keeper starts the server as its own session.
 "use strict";
 const os = require("os");
 
@@ -92,8 +68,8 @@ const releaseOs = (c, { forKill = false } = {}) => {
     deps.setPriority(c.child.pid, p != null ? p : os.constants.priority.PRIORITY_BELOW_NORMAL);
     return;
   }
-  // a process another owner paused meanwhile (remux's far-ahead pause,
-  // lib/procpause.js) stays paused: that one resumes it
+  // a process another owner paused meanwhile (remux's far-ahead pause) stays paused:
+  // that one resumes it
   if (!forKill && safe(() => c.pausedElsewhere(), false)) return;
   deps.kill(c.child.pid, "SIGCONT");
 };
@@ -129,7 +105,7 @@ const check = () => {
   const on = deps.enabled();
   for (const c of [...cands.values()]) {
     if (!alive(c.child)) { cands.delete(c.holder); if (c.held) release(c, "exited", now); continue; }
-    // (what the owner reads off the loop — remux's playlist — for the next look)
+    // what the owner reads off the loop (remux's playlist), for the next look
     if (c.refresh && (waits.size || c.held)) { try { Promise.resolve(c.refresh()).catch(() => {}); } catch {} }
     const ahead = safe(() => c.aheadSec(), -Infinity);
     const waited = safe(() => c.waited(), true);
@@ -159,9 +135,9 @@ const wait = (label = "") => {
   return { id, end() { if (done) return; done = true; if (waits.delete(id)) check(); } };
 };
 
-// A running CPU encoder that may be held. `holder`: the owner's object for it
-// (jit's run, remux's job) — it carries `sfHeld` while held, which the owner's
-// own priority changes respect. meta:
+// A running CPU encoder that may be held. `holder`: the owner's object for it (jit's
+// run, remux's job); it carries `sfHeld` while held, which the owner's own priority
+// changes respect. meta:
 //   child          the ffmpeg process
 //   label          for the log
 //   aheadSec()     film made beyond its viewers' playheads (s), the least of
@@ -169,8 +145,7 @@ const wait = (label = "") => {
 //   waited()       somebody is waiting on what it makes next
 //   pausedElsewhere()  paused by another rule (remux's far-ahead pause)
 //   priority()     Windows: the priority to put back when let go
-//   refresh()      optional, async: re-read what aheadSec() answers from (it
-//                  is asked on every look while somebody waits)
+//   refresh()      optional, async: re-read what aheadSec() answers from
 //   onHold(), onRelease(why)
 // → untrack(). Gone by itself when the process exits.
 const track = (holder, meta = {}) => {

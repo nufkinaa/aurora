@@ -61,7 +61,7 @@ export default function Home() {
     heroVisible: y.current < heroH,
   }));
   const {data, error, retry, remove, viewMoved} = useHome(profileId, live, look);
-  const parties = useParties(live);
+  const parties = useParties(live, profileId);
 
   // The title on show stays as long as somebody looks at it; another one takes over only before the page
   // has been touched, or once it is out of sight.
@@ -177,7 +177,7 @@ export default function Home() {
             {parties
               .filter(p => p.code)
               .map(p => (
-                <Note key={p.code} icon="people" text={`${p.host} is watching ${p.title}`} action="Join" uiId="home.party" onPress={() => join(p)} />
+                <Note key={p.code} icon="people" text={p.mine ? `You are watching ${p.title} together` : `${p.host} is watching ${p.title}`} action="Join" uiId="home.party" onPress={() => join(p)} />
               ))}
           </>
         }

@@ -1,33 +1,13 @@
-// Subtitles lined up with what is SAID: the alignment half of the audio sync
-// (the other half, where speech is, is media/vad.js + media/speech.js).
-//
-// The approach of ffsubsync and alass, written here in plain JavaScript and
-// measured on the household's library:
-//
-//   1. Two signals on one 10 ms grid: the film's speech probability (0..1)
-//      and the subtitle's "a line is on screen" (0/1).
-//   2. GLOBAL: for each frame-rate ratio a subtitle can be out by (the PAL
-//      speed-up and its relatives), the cross-correlation of the two signals
-//      over every offset up to ±maxShift, by FFT (on a 40 ms grid, then
-//      refined on the 10 ms grid around the peak). How far the peak stands
-//      out is measured on the curve's SHARP part only (peakZ: less its own
-//      ±2 s moving average — how much talk a stretch of film has moves the
-//      curve slowly; a right match peaks within half a second).
-//   3. PARTS: a subtitle made for another release of the film (a scene more
-//      or less, a recap, a longer logo) is right in pieces (piecewise()):
-//      offsets proposed by windows of lines that agree, dynamic programming
-//      over the lines with a price per split set from the data's own noise,
-//      every boundary placed again by the shape of the change (a scene the
-//      audio lacks: exactly its seconds of lines are left out), and every
-//      part checked on its own evidence.
-//   4. A VERDICT with a CONFIDENCE: "in-time" (leave it), "moved" (one
-//      offset / frame rate), "parts" (matched to this release in N parts) or
-//      "unmatched" (refused: the subtitle stays as it is) — refused whenever
-//      the confidence is low (see "the verdict" below for the numbers).
-//
-// PURE: arrays in, a plan out. The plan is applied to cue lists by
-// applyPlan(), at serve time (media/subtitles.js) — the file on disk is never
-// changed.
+// Subtitles lined up with what is SAID: the alignment half of the audio sync (where
+// speech is: media/vad.js + media/speech.js), the approach of ffsubsync and alass.
+// The film's speech probability and the subtitle's "a line is on screen" are two
+// signals on one 10 ms grid; their cross-correlation, for each frame-rate ratio a
+// subtitle can be out by, gives one offset for the whole film, and piecewise()
+// handles a subtitle made for another release.
+// The answer has a CONFIDENCE and is "in-time", "moved" (one offset / frame rate),
+// "parts" (N parts) or "unmatched" (refused: left as it is).
+// PURE: arrays in, a plan out. applyPlan() puts it on a cue list at serve time
+// (media/subtitles.js); the file on disk is never changed.
 "use strict";
 
 const HOP = 0.01; // s per frame
@@ -123,13 +103,11 @@ const xcorr = (a, b, maxLag, bSpec = null) => {
 
 // ---------- the two signals ----------
 
-// A line's END says little about when its words are: many files keep a line
-// up until the next one, translations run longer than the original, and a
-// line with its tail cut short reads the same. Its START is the cue (the
-// words begin there). So what is matched is each line's first LINE_CAP
-// seconds: two subtitles of one film that differ only in how long their
-// lines stay up come out at the same place (measured in the report: Ted
-// 1x1's two Hebrew files, 0.34 s apart with whole lines, 0.09 s apart).
+// A line's END says little about when its words are: many files keep a line up until
+// the next one, and translations run longer. Its START is the cue, so only each
+// line's first LINE_CAP seconds are matched: two subtitles of one film that differ
+// only in how long their lines stay up come out at the same place (0.09 s apart,
+// 0.34 s with whole lines).
 const LINE_CAP = 2.5;
 const capLines = (cues) => cues.map((c) => ({ start: c.start, end: Math.min(c.end, c.start + LINE_CAP) }));
 
@@ -178,12 +156,11 @@ const robust = (x, skipFrom = -1, skipTo = -1) => {
   return { med, sd: Math.max(1e-9, mad * 1.4826) };
 };
 
-// How far a correlation peak stands out of its curve: the curve less its own
-// moving average (±half samples) — what is left is the SHARP part: a right
-// match peaks within a fraction of a second, while how much speech a span of
-// the film has only moves the curve slowly — against the robust spread of
-// that residual away from the peak (±exclude). -> { z, at } (at: the
-// residual's own best, when `best` is null)
+// How far a correlation peak stands out of its curve: the curve less its own moving
+// average (±half samples), against the robust spread of that residual away from the
+// peak (±exclude). Only the SHARP part counts: a right match peaks within a fraction
+// of a second, while how much speech a span of the film has moves the curve slowly.
+// -> { z, at } (at: the residual's own best, when `best` is null)
 const peakZ = (c, best, half, exclude) => {
   const n = c.length;
   const res = new Float64Array(n);
@@ -207,9 +184,8 @@ const peakZ = (c, best, half, exclude) => {
 // subtitle at (scale, offset) with the speech — 10 ms grid, direct.
 const corrAt = (sp, spNorm, cues, scale, offset) => {
   const n = sp.length;
-  // centred speech is already zero-mean; the mask's mean is taken out by
-  // working with the speech only: sum over masked frames of sp, minus the
-  // mask's share of the speech's (zero) sum.
+  // the mask's mean is taken out on the speech side: sum over masked frames of sp,
+  // minus the mask's share of the speech's (zero) sum
   let s = 0;
   let on = 0;
   const mark = new Uint8Array(n);
@@ -322,32 +298,20 @@ const prefixOf = (p, mu, localWeight = 1) => {
 
 const STEP = 10; // the DP's grid: 0.1 s in frames
 
-// Split the cue list into parts with their own offsets.
-//
-// Searching every offset for every line fits noise: over ±300 s, some offset
-// always makes thirty lines of a film score well. So the offsets a part may
-// take are found first, from evidence that stands out:
-//   1. WINDOWS of 60 lines (and of 30 near the two ends; stepping by a
-//      third of their size) are each correlated
-//      with the speech over ±range; a window whose peak stands out of its own
-//      noise (WIN_Z) proposes its offset;
-//   2. proposals within 0.3 s are one; an offset proposed by three windows
-//      or more that add up to clear evidence (or by two, one very clearly),
-//      plus the global one, are the CANDIDATES (at most MAX_CAND) — a wrong
-//      peak is a one-off, a real offset comes back window after window;
-//   3. dynamic programming over the lines picks a candidate per line, paying
-//      the penalty at every change (alass's idea) — a split is only made
-//      where a run of lines clearly fits another offset better;
-//   4. parts of fewer than MIN_CUES lines join a neighbour;
-//   5. every boundary is placed again by the shape of the change: where the
-//      offset goes DOWN by D seconds, the subtitle has D seconds this audio
-//      does not (a scene of another cut): the lines of D seconds of subtitle
-//      time are left out, at the place that fits best; where it goes UP,
-//      this audio has D seconds more (a recap, a logo) and the lines are
-//      only split. Then each part is refined to 10 ms, and a split that no
-//      longer pays its penalty is undone.
-//   cues: already at the global (scale, offset); returns the parts with
-//   offsets relative to that, and the lines left out (index ranges).
+// Split the cue list into parts with their own offsets. Searching every offset for
+// every line fits noise (some offset always makes thirty lines score well), so the
+// offsets a part may take are found first:
+//   1. windows of lines (WIN_SIZES) are each correlated with the speech; one
+//      whose peak stands out of its own noise (WIN_Z) proposes its offset;
+//   2. an offset that comes back window after window is a CANDIDATE (at most
+//      MAX_CAND): a wrong peak is a one-off;
+//   3. dynamic programming picks a candidate per line, with a penalty at every
+//      change; parts of fewer than MIN_CUES lines join a neighbour;
+//   4. every boundary is placed again: where the offset goes DOWN by D seconds
+//      the subtitle has a scene this audio does not, and D seconds of lines are
+//      left out; where it goes UP the lines are only split.
+//   cues: already at the global (scale, offset); returns the parts with offsets
+//   relative to that, and the lines left out (index ranges).
 const WIN_SIZES = [60, 30]; // lines a window has (30: only near the ends, where a short part has few windows of 60)
 const WIN_Z = 2; // a window's peak, to be a proposal at all
 const CAND_ZSUM = 10; // an offset is a candidate: three windows or more whose peaks add up to this…
@@ -397,9 +361,9 @@ const piecewise = (speech, cues, { range = 300, penalty = null, minCues = MIN_CU
     if (!cand.some((d) => Math.abs(d - g.d) <= 3)) cand.push(g.d);
   }
   const C = cand.length;
-  // 3. DP over the lines, one candidate each
-  // the noise of one line's evidence: the difference of its score at two
-  // wrong offsets (30 s..range away, both ways), as a standard deviation
+  // 3. DP over the lines, one candidate each. The noise of one line's evidence: the
+  // difference of its score at two wrong offsets (30 s..range away, both ways), as a
+  // standard deviation.
   let seed = 12345;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const away = () => Math.round((30 + rnd() * Math.max(1, range - 30)) / HOP) * (rnd() < 0.5 ? -1 : 1);
@@ -413,10 +377,10 @@ const piecewise = (speech, cues, { range = 300, penalty = null, minCues = MIN_CU
     adv += score(i, 0) - score(i, away());
   }
   const sigma = Math.max(1, Math.sqrt(Math.max(0, s2 / n - (s1 / n) ** 2)));
-  // ...and one line's evidence FOR the right offset (at the global one,
-  // against wrong ones). A run of lines at a wrong offset drifts down by
-  // `delta` a line with noise `sigma`: its best excursion above the right
-  // offset is about sigma^2 / (2 delta), so that is what a split must cost.
+  // ...and one line's evidence FOR the right offset (at the global one, against wrong
+  // ones). A run of lines at a wrong offset drifts down by `delta` a line with noise
+  // `sigma`: its best excursion above the right offset is about sigma^2 / (2 delta),
+  // so that is what a split must cost.
   const delta = Math.max(0.05 * sigma, adv / n);
   const pen = penalty != null ? penalty : Math.max(PEN_K * sigma, PEN_D * (sigma * sigma) / delta);
   const per = new Int32Array(n);
@@ -488,10 +452,10 @@ const piecewise = (speech, cues, { range = 300, penalty = null, minCues = MIN_CU
         if (!best || sc > best.sc) best = { j, e, sc };
       };
       if (D < -0.5) {
-        // lines [A.from, j) at A's offset; the lines that START within the
-        // |D| s of subtitle time the audio lacks, [t0, t0 + |D|), left out;
-        // the rest at B's. The window may begin at a line's start or end
-        // just before one: every distinct set of left-out lines is tried.
+        // lines [A.from, j) at A's offset; the lines that START within the |D| s of subtitle
+        // time the audio lacks, [t0, t0 + |D|), left out; the rest at B's. The window may
+        // begin at a line's start or end just before one: every distinct set of left-out
+        // lines is tried.
         const W = -D;
         let e = first;
         for (let j = first; j <= last; j++) {
@@ -531,23 +495,21 @@ const piecewise = (speech, cues, { range = 300, penalty = null, minCues = MIN_CU
   if (parts.length > 1) placeBoundaries();
   refine();
   if (parts.length > 1) { placeBoundaries(); refine(); }
-  // every part must stand on its own evidence: its lines must peak SHARPLY
-  // at its offset (peakZ of their summed score over ±30 s around it) and
-  // clearly more than they do at a neighbour's offset. The weakest part
-  // that does not reach PART_Z joins the neighbour it fits best, and the
-  // boundaries are placed again — until every part stands.
+  // every part must stand on its own evidence: its lines must peak SHARPLY at its
+  // offset (peakZ of their summed score over ±30 s around it) and clearly more than
+  // they do at a neighbour's offset. The weakest part that does not reach PART_Z joins
+  // the neighbour it fits best, and the boundaries are placed again, until every part
+  // stands.
   const SPAN = 300; // ±30 s, on the 0.1 s grid
   const sharpAt = (pt, f) => {
     const curve = new Float64Array(2 * SPAN + 1);
     for (let i = pt.from; i <= pt.to; i++) for (let d = 0; d <= 2 * SPAN; d++) curve[d] += score(i, f + (d - SPAN) * STEP);
     return peakZ(curve, SPAN, 30, 10).z;
   };
-  // (the lines a boundary leaves out count too: if THEY peak at the
-  // neighbour's offset they are real lines, and the split that drops them
-  // is wrong)
-  // is wrong) — and the split must still pay its price in plain score: the
-  // part at its offset (its dropped lines at nothing) against the part and
-  // those lines at the neighbour's
+  // the lines a boundary leaves out count too: if THEY peak at the neighbour's offset
+  // they are real lines, and the split that drops them is wrong. And the split must
+  // still pay its price in plain score: the part at its offset (its dropped lines at
+  // nothing) against the part and those lines at the neighbour's.
   const partZ = (k) => {
     const pt = parts[k];
     let other = 0;
@@ -602,20 +564,14 @@ const sharpness = (speech, cues, span = 60) => {
 
 // ---------- the verdict ----------
 
-// Confidence.
-// Three numbers say whether a cue list belongs to this audio, and the
-// WEAKEST decides:
-//   z       the global correlation peak, sharp part only (peakZ), in robust
-//           standard deviations — another film's or another episode's
-//           subtitle measured 1.3-3.3, every right one 6.1 or more;
-//   zAfter  the same for the cue list as the plan places it (a plan that is
-//           right sits sharply where it put the lines: right plans 10.9 or
-//           more, the refused ones 3.7 at most);
-//   partZ   each part's own evidence (piecewise; a part below PART_Z is
-//           never kept, so this only lowers the number).
-// Each is mapped to 0..1 between "noise" and "certain"; confidence is the
-// smallest. Below MIN_CONFIDENCE the answer is "unmatched": refused, the
-// subtitle stays as it is.
+// Confidence. Three numbers say whether a cue list belongs to this audio, and the WEAKEST decides:
+//   z       the global correlation peak, in robust standard deviations: another
+//           film's subtitle measures 1.3-3.3, every right one 6.1 or more
+//   zAfter  the same for the cue list as placed: right 10.9 or more, wrong 3.7
+//           at most
+//   partZ   each part's own evidence (a part below PART_Z is never kept)
+// Each is mapped to 0..1 between "noise" and "certain". Below MIN_CONFIDENCE the
+// answer is "unmatched".
 const Z_NOISE = 3;
 const Z_SURE = 15;
 const ZA_NOISE = 4;
@@ -624,10 +580,8 @@ const PZ_NOISE = 2;
 const PZ_SURE = 10;
 const MIN_CONFIDENCE = 0.2; // = z 5.4, zAfter 7.2, a part 3.6
 const MIN_R = 0.05; // the correlation at the peak: a sanity floor only (r does not separate)
-// s: one offset closer to the original than this is "in time". The right
-// subtitles of the test set peak between -0.27 and +0.16 s of where they
-// are (the detector's precision on one film, and each release's own habit):
-// a smaller move is not a measurement.
+// s: one offset closer to the original than this is "in time". Right subtitles peak
+// between -0.27 and +0.16 s of where they are: a smaller move is not a measurement.
 const SAME = 0.25;
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
 const confidenceOf = (z, zAfter, partZ) => {
@@ -675,9 +629,8 @@ const align = (speech, cues, opts = {}) => {
     parts = pw.parts;
     drops = pw.drops;
   }
-  // the plan, in the SUBTITLE's own time: a part starts halfway between its
-  // first line's start and the line before's; lines left out by their range
-  // of starts
+  // the plan, in the SUBTITLE's own time: a part starts halfway between its first
+  // line's start and the line before's; lines left out by their range of starts
   const planParts = parts.map((pt, k) => ({
     from: k === 0 ? 0 : round3((list[pt.from - 1].start + list[pt.from].start) / 2),
     scale: g.scale,

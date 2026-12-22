@@ -1,10 +1,10 @@
 // The shelf's mounted window (src/rowWindow.ts): a card exists before any
 // part of it can be on screen, one card is mounted per press, and the count
 // stays bounded.
-import {aheadOf, HELD_EXTRA, HELD_GAP_MS, nextRun, restWindow, rowWindow, runMargins, visibleRange, Dir, MARGINS, MARGINS_LOW, RowGeom} from '../../src/rowWindow';
+import {aheadOf, HELD_EXTRA, HELD_GAP_MS, mostSlid, nextRun, restWindow, rowWindow, runMargins, visibleRange, Dir, MARGINS, MARGINS_LOW, RowGeom} from '../../src/rowWindow';
 
-const POSTER: RowGeom = {step: 138, cardW: 124, contentLeft: 84, viewportW: 960, lead: 1};
-const FRAME: RowGeom = {step: 238, cardW: 224, contentLeft: 84, viewportW: 960, lead: 1};
+const POSTER: RowGeom = {step: 138, cardW: 124, contentLeft: 84, right: 48, viewportW: 960, lead: 1};
+const FRAME: RowGeom = {step: 238, cardW: 224, contentLeft: 84, right: 48, viewportW: 960, lead: 1};
 const SHAPES: [string, RowGeom, number, number][] = [
   // name, geometry, most cards mounted (full margins), most (low memory)
   ['poster', POSTER, 11, 10],
@@ -16,7 +16,10 @@ const DIRS: Dir[] = [1, -1];
 // What is on screen, worked out the long way: card i spans
 // [contentLeft + i*step - slide, + cardW) and the viewport is [0, viewportW).
 const onScreen = (f: number, n: number, g: RowGeom) => {
-  const slide = Math.max(0, f - g.lead) * g.step;
+  // (its last screen stands still: every card that fits between the two insets)
+  let fits = 0;
+  while (g.contentLeft + fits * g.step + g.cardW <= g.viewportW - g.right) fits++;
+  const slide = Math.max(0, Math.min(f - g.lead, n - fits)) * g.step;
   const out: number[] = [];
   for (let i = 0; i < n; i++) {
     const left = g.contentLeft + i * g.step - slide;
@@ -36,6 +39,13 @@ test('the numbers the design quotes: posters show f-2 … f+5, frames f-2 … f+
   expect(rowWindow(10, 1, 40, FRAME)).toEqual({from: 7, to: 15}); // f-3 … f+4
   expect(restWindow(40, POSTER)).toEqual({from: 0, to: 7});
   expect(restWindow(40, FRAME)).toEqual({from: 0, to: 4});
+});
+
+test('the last screen of a shelf stays full: the last card stands at the right, a short shelf never moves', () => {
+  expect([mostSlid(24, POSTER), mostSlid(6, POSTER), mostSlid(2, POSTER)]).toEqual([18, 0, 0]);
+  expect(visibleRange(23, 24, POSTER)).toEqual({first: 17, last: 23});
+  expect(visibleRange(5, 6, POSTER)).toEqual({first: 0, last: 5});
+  expect(mostSlid(7, FRAME)).toBe(4);
 });
 
 describe.each(SHAPES)('%s shelf', (_name, g, maxFull, maxLow) => {

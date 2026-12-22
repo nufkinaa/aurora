@@ -1,7 +1,7 @@
-// Wrapped's roast cards: rules over the wrapped stats (telemetry.wrappedFor +
-// the route's genres and started/finished), each rule a kind of the bank with
-// several takes. PURE apart from the memory object it is handed (the picker's
-// shape), which is what makes the takes differ from one visit to the next.
+// Wrapped's roast cards: rules over the wrapped stats (telemetry.wrappedFor + the
+// route's genres and started/finished), each rule a kind of the bank with several
+// takes. PURE apart from the memory object (the picker's shape), which makes the
+// takes differ from one visit to the next.
 "use strict";
 
 const { pick } = require("./picker");
