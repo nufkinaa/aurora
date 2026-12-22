@@ -80,7 +80,7 @@ ui.test("usage stats off: the page sends nothing, and the server would refuse it
     document.body.append(im);
     console.warn("[optout-test] a warning");
   });
-  await page.click('#nav [data-ui="nav.movies"]');
+  await page.click('#tabs [data-ui="nav.movies"]');
   await page.waitForSelector(".card");
   await page.waitForTimeout(300);
   await sendNow(page);

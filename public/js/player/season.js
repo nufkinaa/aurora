@@ -32,8 +32,15 @@ export const addSeason = (player) => {
   let known = new Map();
   let failed = false;
   let season = item.season;
+  // Several files of one episode are one line: the one that plays, else the one that was chosen.
+  const oneEach = (list) => {
+    const by = new Map();
+    const better = (e) => e.id === item.id || (show.chosenVersions || []).includes(e.id);
+    for (const e of list) { const k = e.episode ?? e.id; if (!by.has(k) || (better(e) && by.get(k).id !== item.id)) by.set(k, e); }
+    return [...by.values()];
+  };
   const episode = (e) => {
-    const here = e.id === item.id;
+    const here = e.id === item.id || (e.season === item.season && e.episode === item.episode); // (another file of the same one)
     const p = here ? { position: player.effTime(), duration: player.totalDuration() } : progressFor(e.id);
     const share = p && p.duration ? Math.min(1, p.position / p.duration) : 0;
     const title = bare(e.title) ? known.get(`${e.season}x${e.episode}`) : e.title;
@@ -74,7 +81,7 @@ export const addSeason = (player) => {
         el("div", { class: "words seasons", role: "tablist", "aria-label": "Season" }, seasons.map((s) =>
           el("button", { type: "button", role: "tab", "data-ui": "player.episodes.season", "data-key": `s${numberOf(s)}`, class: "focusable", "aria-selected": String(s === now), onclick: () => { season = numberOf(s); player.paintPanel(); } },
             numberOf(s) ? `Season ${numberOf(s)}` : "Specials"))),
-        el("div", { class: "ep-list" }, now ? now.episodes.map(episode) : null),
+        el("div", { class: "ep-list" }, now ? oneEach(now.episodes).map(episode) : null),
       ];
     },
   };

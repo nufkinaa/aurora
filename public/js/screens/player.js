@@ -144,6 +144,7 @@ export const renderPlayer = async (root, { id }) => {
   const pressed = navStartedAt();
   const player = {
     root, entryHash, startSteps,
+    asked: id, // (with several files of one title the server may open another one: the item's own id)
     pressAt: pressed > 0 && startSteps.open - pressed < 60000 ? pressed : startSteps.open,
     restart: entryHash.includes("restart=1"),
     exited: false,

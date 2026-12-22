@@ -188,7 +188,7 @@ ui.test("Resync listens to the film and moves a late subtitle onto what is said,
   // …and so is what any other device is served
   const he = (await srv.api.item(srv.talk.id)).subtitles.find((t) => t.label === "Hebrew");
   const res = await fetch(srv.url + he.url);
-  assert.match(res.headers.get("x-aurora-subtitle-repair") || "", /^audio: Moved 2\.[456] s earlier \(resync\)/);
+  assert.match(res.headers.get("x-aurora-subtitle-repair") || "", /^audio: Moved 2\.[456] s earlier/); // (or the server's own look at a new file, a moment before)
   assert.equal(he.timing.verdict, "moved");
   // the file itself is left as it was
   const onDisk = fs.readFileSync(path.join(srv.library.movies, TITLE, `${TITLE}.Hebrew.srt`), "utf-8");

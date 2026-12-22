@@ -31,7 +31,7 @@ export const addNext = (player) => {
   // The time of the last touch goes with what starts by itself, so a night of episodes adds up.
   {
     const run = sess.json(RUN_KEY, null);
-    player.lastTouch = run && run.to === item.id && run.touch ? run.touch : Date.now();
+    player.lastTouch = run && (run.to === item.id || run.to === player.asked) && run.touch ? run.touch : Date.now();
     sess.drop(RUN_KEY);
   }
   player.noteInput = () => { player.lastTouch = Date.now(); };
