@@ -1,29 +1,17 @@
 // OVERNIGHT: tomorrow's episodes, downloaded ahead and made playable at night. The
 // rules are media/overnightplan.js; this file gathers the facts and does the work.
-//
-//   DOWNLOADS AHEAD   every hour: for each person who played a show in the last
-//                     two weeks, the episodes they play next are made sure of
+//   DOWNLOADS AHEAD   every hour: the episodes each person plays next
 //                     (smartdl.ahead). How many follows the admin's setting and
 //                     the disk forecast. Shows only.
-//
-//   THE NIGHT RUN     inside the quiet hours (default 02:00-07:00), once nobody
-//                     has watched for ten minutes: the next episodes of the
-//                     shows people are in, the top of each Continue watching,
-//                     and recent requests not watched yet. The devices those
-//                     people use (the whole house's when a person has none)
-//                     decide whether anything is needed at all
-//                     (overnightplan.needsOf). One conversion at a time
-//                     (media/prepared.js), inside a disk budget. Somebody
-//                     starts watching: PAUSED within seconds, on again after
-//                     three quiet minutes; paused half an hour, or the quiet
-//                     hours over: stopped, tried again when it is quiet.
-//
-//   CLEAN-UP          hourly and with every plan: a prepared file whose title
-//                     left the library or was replaced, that everyone it was
-//                     made for has finished, or that nothing wanted or played
-//                     for a week, goes; so does what the budget cannot hold.
-//
-// The admin's line and settings: Admin → Library → Download rules.
+//   THE NIGHT RUN     inside the quiet hours, once nobody has watched for ten
+//                     minutes: what people will likely play, made ready for
+//                     their devices (overnightplan.needsOf), one conversion at a
+//                     time, inside a disk budget. Somebody starts watching:
+//                     PAUSED within seconds, on again after three quiet minutes;
+//                     paused half an hour: stopped, tried again later.
+//   CLEAN-UP          hourly: a prepared file whose title left or was replaced,
+//                     that everyone it was made for has finished, that nothing
+//                     wanted or played for a week, or over the budget.
 "use strict";
 const path = require("path");
 const config = require("../config");

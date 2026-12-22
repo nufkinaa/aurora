@@ -1,19 +1,12 @@
-// "Save it to this device too", before the server has it.
-//
-// A WISH is one device's standing request for a title the library does not hold yet:
-// a film, an episode, or "every episode of season N as it lands". Keyed by IMDb id
-// (+ season / episode), and the download job's id when there is one. When the
-// download lands (downloads.js finish() → landed()), the wish is linked to the
-// library item, the copy is prepared at the wanted quality (as a person's request in
-// the copy lane; viewers are never pushed aside), and the profile's devices are told
-// (WebSocket "offline_wish", web push). The device saves every ready one by itself
-// and says so (POST …/saved), which ends the wish.
-//
+// "Save it to this device too", before the server has it. A WISH is one device's
+// standing request for a film, an episode, or "every episode of season N as it
+// lands", keyed by IMDb id (and the download job's id when there is one). When the
+// download lands (downloads.js finish() → landed()), the copy is prepared at the
+// wanted quality and the profile's devices are told (WebSocket "offline_wish", web
+// push). The device saves it and says so (POST …/saved), which ends the wish.
 // The contract (routes, shapes, states) is docs/downloads.md: the website and the
-// phone app build on it, so change it only by adding.
-//
-// Nothing is deleted automatically: a failed wish stays until the person dismisses
-// it. MAX_PER_PROFILE only keeps a runaway client from growing the file without end.
+// phone app build on it, so change it only by adding. A failed wish stays until the
+// person dismisses it.
 "use strict";
 
 const QUALITIES = ["original", "1080", "720", "480"];

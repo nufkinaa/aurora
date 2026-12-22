@@ -1,36 +1,24 @@
 // Hardware video encoding: what this machine's graphics can do, found out safely,
-// and the ffmpeg arguments that use it for the quality ladder.
+// and the ffmpeg arguments that use it for the quality ladder's encoded renditions.
 //
-// FOUND OUT, NEVER REQUIRED. A while after the start, each family ffmpeg was built
-// with is TRIED, with a time limit, at the lowest priority:
-//   1. the encoder opens at all (a second of generated picture);
-//   2. which sources the card DECODES (H.264, HEVC and 10-bit HEVC clips);
-//   3. the exact arguments the ladder would use (argsFor) on a generated clip.
-// Whatever fails is simply "not available". Only a family whose step 3 passed is
-// ever used. See Server → Encoding and GET /api/admin/encoding.
-//
-// FAMILIES, in order of preference:
-//   nvenc  NVIDIA (Windows, Linux): NVDEC decode, scale_cuda, h264_nvenc.
-//          The only one measured (an RTX 3090).
-//   vaapi  Intel / AMD on Linux (/dev/dri/renderD128): VA-API decode,
-//          scale_vaapi, h264_vaapi. NOT TESTED on real hardware: step 3 is
-//          what stands between it and a viewer.
-//   qsv    Intel Quick Sync (Windows, Linux): CPU decode, hwupload, h264_qsv.
-//          NOT TESTED on real hardware either.
+// FOUND OUT, NEVER REQUIRED. A while after the start each family ffmpeg was built
+// with is TRIED: the encoder opens, which sources the card decodes, and the exact
+// arguments the ladder would use (argsFor). Only a family that passed the last step
+// is ever used. In order of preference:
+//   nvenc  NVIDIA (Windows, Linux). The only one measured (an RTX 3090).
+//   vaapi  Intel / AMD on Linux. NOT TESTED on real hardware.
+//   qsv    Intel Quick Sync (Windows, Linux), CPU decode. NOT TESTED either.
 // macOS VideoToolbox is detected and reported only.
 //
-// `hwEncode` in config.json, or the admin's setting of the same name:
+// `hwEncode` (config.json, or the admin's setting):
 //   "auto" (the default)  a family whose probe passed AND whose picture is at
 //          least as good as x264's at the same ceilings (QUALITY_PROVEN),
-//          while one of its sessions is free; anything else on the CPU
+//          while one of its sessions is free
 //   "on"   any family whose probe passed
 //   "off"  never
-//
-// It makes the ENCODED renditions of the quality ladder (jit producers, ladder.js),
-// in job dirs of their own ("-hw"). An HDR source keeps the software path (tone
-// mapping is a CPU filter in this ffmpeg); a source the card cannot decode is
-// decoded by the CPU. When the card refuses a session, the hardware path is put
-// aside for a while.
+// An HDR source keeps the software path (tone mapping is a CPU filter in this
+// ffmpeg). When the card refuses a session, the hardware path is put aside for a
+// while.
 "use strict";
 const fs = require("fs");
 const os = require("os");
@@ -113,10 +101,8 @@ const testSrc = (w, h, secs = 1) => ["-f", "lavfi", "-i", `testsrc2=s=${w}x${h}:
 
 // ---------- the arguments, per family ----------
 // The same contract as ladder.encVideoArgs's libx264: a keyframe exactly where the
-// source has one (-force_key_frames source; the family's own "make it an IDR"
-// switch), every frame's own timestamp (-fps_mode passthrough, -enc_time_base -1),
-// the rendition's size, its ceiling, the level the playlist states, High profile,
-// 8-bit 4:2:0.
+// source has one, every frame's own timestamp, the rendition's size, its ceiling,
+// the level the playlist states, High profile, 8-bit 4:2:0.
 // `dims` { w, h } (ladder.dimsFor) · `rate` { maxrate, bufsize } kbit/s · `level`
 // 31, 40… · `onCard`: the card decodes this source.
 // → { inputArgs (before -i), videoArgs }

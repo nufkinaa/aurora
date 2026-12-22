@@ -1,23 +1,14 @@
 // WHICH EPISODE COMES NEXT: one answer for every client (GET /api/next-episode,
-// routes/nextep.js). "The next file on disk" is not it: with E1-E4 and E8
-// downloaded, E8 does not follow E4.
-//
-// THE RULE:
-//   1. The catalogue's episode list (Cinemeta, through discover.meta) decides
-//      what "next" is, specials (season 0) left out, in airing order across
-//      seasons.
-//   2. No episode after this one in that list, or it has not aired → nothing.
-//   3. That episode is ON DISK → the answer, as a library episode: it may
-//      start by itself (autoplay).
-//   4. It is not on disk → still the answer, as a `stream` episode: the client
-//      offers it ("Choose episode") and never starts it by itself.
-//   When the catalogue cannot say (no IMDb id, unreachable, a special, an odd
-//   numbering):
-//   5. a library episode falls back to the next file on disk. The file RIGHT
-//      AFTER this one (same season, number + 1) is trusted without asking the
-//      catalogue at all: the common case, no lookup;
-//   6. a streamed episode has no answer.
-//
+// routes/nextep.js). Not "the next file on disk": with E1-E4 and E8 downloaded, E8
+// does not follow E4.
+//   1. The catalogue's episode list (Cinemeta), without specials, decides. No
+//      episode after this one there, or not aired yet → nothing.
+//   2. It is ON DISK → a library episode: it may start by itself. It is not →
+//      still the answer, as a `stream` episode: offered, never started.
+//   3. The catalogue cannot say: a library episode falls back to the next file
+//      on disk; a streamed one has no answer.
+//   The file RIGHT AFTER this one (same season, number + 1) is trusted without
+//   asking the catalogue at all.
 // decide() is pure; nextFor() fetches what it needs and calls it.
 
 const flatReal = (seasons) =>
@@ -48,12 +39,10 @@ const asStream = (e, imdbId) => ({
 // cur        { season, episode, id? }   the episode that is playing
 // libFlat    the show's episodes ON DISK, in order ([] / null for a streamed show)
 // show       the library show ({ id }) or null
-// real       the catalogue's seasons ([{ number, episodes: [{ season, episode, title, released }] }])
-//            — null when it could not be asked
+// real       the catalogue's seasons ([{ number, episodes: [{ season, episode, title, released }] }]),
+//            null when it could not be asked
 // imdbId     the series' id (null: nothing to ask the catalogue by)
-// findOwned  (season, episode) → a library episode or null, for a show whose
-//            copy is not `libFlat` (a streamed episode whose next one was
-//            downloaded meanwhile)
+// findOwned  (season, episode) → a library episode or null, for a show whose copy is not `libFlat`
 // → { next: {kind:"library"|"stream", …} | null, why, soon? }   soon: the next one, not out yet
 const decide = ({ cur, libFlat = null, show = null, real = null, imdbId = null, findOwned = null, now = Date.now() }) => {
   const lib = Array.isArray(libFlat) ? libFlat : [];

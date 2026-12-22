@@ -1,15 +1,11 @@
-// A poster for a title that has none, by IMDb id. A library title is matched to its
-// metadata BY NAME, so the match can fail or have no picture; a catalogue card
-// carries one poster URL, which can be missing. identity.js usually knows the IMDb
-// id by then.
-//
-// A chain, first one that turns out to be a real image wins, kept in online.js's poster cache:
-//   1. Cinemeta's image host at medium size (often there when the small
-//      rendition cards ask for isn't)
+// A poster for a title that has none, by IMDb id (a library title is matched to its
+// metadata BY NAME, which can fail). The first one that turns out to be a real image
+// wins, kept in online.js's poster cache:
+//   1. Cinemeta's image host at medium size (often there when the small one isn't)
 //   2. the poster URL in Cinemeta's own metadata record
 //   3. TVMaze, looked up BY IMDb id (shows)
 //   4. TMDB, found by IMDb id (when a key is configured)
-//   5. iTunes, searched by title + year (the last resort; needs the title)
+//   5. iTunes, searched by title + year
 // "Nothing anywhere" is remembered for a week, or every page costs five lookups.
 const path = require("path");
 const config = require("../config");

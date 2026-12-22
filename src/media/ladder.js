@@ -1,15 +1,12 @@
 // The quality ladder: one HLS MASTER playlist over the jit full-timeline stream
-// (jit.js), so the player itself moves between renditions at a segment boundary,
-// with no rebuild. This module is the arithmetic and the text: which rungs, what
-// each one costs on the wire, the playlist, the encoder's arguments. The producing,
-// the grouping and the checking are jit.js.
-//
+// (jit.js), so the player itself moves between renditions at a segment boundary.
+// This module is the arithmetic and the text (which rungs, what each costs on the
+// wire, the playlist, the encoder's arguments); the producing is jit.js.
 // The top rung is the file's video as it is (a copy) or, for a device that cannot
-// decode that codec, a full H.264 encode; below it come 720p and 480p encodes, never
-// an upscale. Every rendition is cut by the SAME segment table (the file's own
-// keyframe index): an encoder is forced to put a keyframe on every keyframe of the
-// source and to keep every frame's own timestamp, so segment k of any rendition
-// holds the same frames of the film.
+// decode that codec, a full H.264 encode; below it 720p and 480p encodes, never an
+// upscale. Every rendition is cut by the SAME segment table: an encoder is forced to
+// put a keyframe on every keyframe of the source and to keep every frame's own
+// timestamp.
 const config = require("../config");
 const tonemap = require("./tonemap");
 
@@ -139,16 +136,14 @@ const encBandwidth = (r) => ({
   peak: Math.ceil((r.maxrate + r.bufsize / SEG_MIN_SEC + r.audio) * 1000 * ENC_OVERHEAD),
   avg: Math.ceil((r.maxrate + r.audio) * 1000 * ENC_OVERHEAD),
 });
-// The copy: read off the file. `rate` is what jit measured from the keyframe index:
-// the bytes between two segment boundaries over the time between them, for the
-// busiest segment (peak) and the whole film (avg). The audio we send (`audioKbps`:
-// sound.plan's rate; 192 without one) and the container are added on top. null when
-// the index gave no figure.
-// `otherBps`: what the file's OWN audio tracks carry (bit/s, as ffprobe states
-// them). The copy replaces them with our one track, so they are taken off: declared,
-// a 640k E-AC-3 track makes a player on a line just above the film's average leave
-// the film's own picture for an encode. Never more than half the measured rate (a
-// stated bit rate can be wrong). 0 = unknown.
+// The copy: read off the file. `rate` is what jit measured from the keyframe index,
+// for the busiest segment (peak) and the whole film (avg); the audio we send and the
+// container are added on top. null when the index gave no figure.
+// `otherBps`: what the file's OWN audio tracks carry (bit/s, 0 = unknown). The copy
+// replaces them with our one track, so they are taken off: declared, a 640k track
+// makes a player on a line just above the film's average leave the film's own
+// picture for an encode. Never more than half the measured rate (a stated bit rate
+// can be wrong).
 const copyBandwidth = (rate, otherBps = 0, audioKbps = COPY_AUDIO) => {
   if (!(rate && rate.peak > 0 && rate.avg > 0)) return null;
   const off = otherBps > 0 ? Math.min(otherBps, rate.avg / 2) : 0;
@@ -391,16 +386,11 @@ const costFor = (name, f, tonemapped = false) => require("./encbudget").costFor(
 //   1080p H.264     default 369 MB, 7.8 s · 4 threads 299 MB, 7.5 s
 const decodeThreads = (f) => (f && f.width * f.height > 1920 * 1088 ? 6 : 4);
 
-// The whole of an encoded rendition's side of a producer input: { name, essential,
-// videoArgs, audioRate, onExit }. Async only for an HDR source (the tone-map support
-// check runs once per process).
-//   busy  another encode is already running: tone mapping then demands twice
-//         the headroom
-//   need  this rung is the only way its viewer can play the file even though it
-//         is not the full one (see master): admitted like the top rung
-//   hw    encode it on the graphics card (media/hwenc.js; the route decided,
-//         see useHw): the same contract, a sliver of CPU, and the card's
-//         refusal noted when it says no
+// An encoded rendition's side of a producer input: { name, essential, videoArgs,
+// audioRate, onExit }. Async only for an HDR source.
+//   busy  another encode is already running: tone mapping then demands twice the headroom
+//   need  this rung is the only way its viewer can play the file (see master)
+//   hw    encode it on the graphics card (media/hwenc.js; the route decided, see useHw)
 const HW_COST = 0.15;
 const HW_MEM_MB = 400;
 const encFor = async (rung, f, { fmt = null, busy = false, label = "", need = false, hw = false, sound = null } = {}) => {
@@ -459,14 +449,9 @@ const encFor = async (rung, f, { fmt = null, busy = false, label = "", need = fa
 // Resolves { text } or { status, message }: 503 = no encoder is free for a ladder
 // that needs one (try the single-rendition URL), 404 = no honest ladder can be
 // stated for this source.
-//
-// When the device needs the full encode (?top=h264) and it does not fit the
-// machine's budget right now, the answer degrades in this order:
-//   1. a LOWER rung that fits (720p, then 480p) is offered instead, marked
-//      &need=1 so it is admitted as the viewer's only way to play;
-//   2. failing that, a short wait (an encoder about to be parked frees its room
-//      within seconds);
-//   3. failing that, the quick 503.
+// When the full encode is needed (?top=h264) and does not fit the machine's budget:
+// a LOWER rung that fits, marked &need=1 (admitted as the viewer's only way to
+// play); else a short wait; else the 503.
 const master = async (entry, { key, input, http = false, query = {}, jit, sound = null }) => {
   const fmt = query.seg === "fmp4" ? "fmp4" : null;
   const audio = audioFromQuery(query.a);

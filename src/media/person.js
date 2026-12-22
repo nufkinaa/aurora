@@ -1,24 +1,16 @@
 // A PERSON: who they are, a few portraits, and what they made; the sheet that opens
-// on an actor or a director in X-Ray or on a title page.
-//
-// SOURCE: TMDB only (needs tmdbApiKey). One request,
-// /person/{id}?append_to_response=combined_credits,images,external_ids, carries
-// everything about the person. IMDb has no free API and its pages may not be
-// scraped; its nm id is in the answer so a client can point there.
-//
+// on an actor or a director in X-Ray or on a title page. TMDB only (needs
+// tmdbApiKey), one request for everything about the person.
 // My List and the kids gate speak IMDb ids and age ratings, so each title shown
 // costs one more request the first time anyone sees it (kept on disk for months),
-// six at a time inside a time budget: what has not answered is left out of THIS
-// answer (`partial: true`) and is there on the next one.
-//
-// An id is what X-Ray hands out for a person:
+// inside a time budget: what has not answered is left out of THIS answer (`partial:
+// true`) and is there on the next one.
+// The id is what X-Ray hands out:
 //   "tmdb:525" / "525"      TMDB's own (films' cast and crew carry it)
 //   "nm0634240"             an IMDb name id
-//   "name:Bryan Cranston"   a bare name (all TVMaze and Cinemeta give),
-//                           resolved through the credits of the title it was
-//                           pressed on (`of` = that title's IMDb id), and only
-//                           then by a name search
-//
+//   "name:Bryan Cranston"   a bare name (all TVMaze and Cinemeta give), resolved
+//                           through the credits of the title it was pressed on
+//                           (`of` = its IMDb id), only then by a name search
 // Everything network-facing is injectable (`create`), for the tests.
 const path = require("path");
 

@@ -1,30 +1,19 @@
-// Recommendations between the people of the household. The sender picks a film or a
-// show and one or more people of the same server, with an optional short note. The
-// recipient finds it on Home in "From people you know", ranked by how many different
-// people recommended it, then by the newest.
-//
-// THE RULES
-//   Who        any profile on this server but yourself. Not one the admin
-//              locked, nor one that turned recommendations off: the sender
-//              sees it greyed, with why.
-//   Kids       a kids profile only gets what it may see (lib/kids.js; a title
-//              with no known rating is out). Refused at the send, and filtered
-//              again on the way out, as the kids limit can be lowered later.
-//   Limits     at most PAIR_PER_HOUR new ones from one person to the same
-//              person in any rolling hour, and SENDER_PER_HOUR in all.
-//              Recommending a title again changes the note and counts nothing.
-//   Mute       a recipient can mute one sender. The sender is not told: the
-//              send "goes", nothing arrives.
-//   Not for me hides the title from that person's row, from every sender, now
-//              and later. The sender is never told; they see "Seen" at most.
-//   Gone       a title the person has watched, is watching, has rated or has
-//              on My List leaves the row. Kept for the sender's "Sent" list:
-//              Sent → Seen → In their list → Watching → Watched.
-//   Prune      older than KEEP_DAYS goes; so does anything from or to a
-//              profile that does not exist. Daily, and on every write.
-//
-// The core below is pure: the store, the clock and every fact about the household
-// come in through `deps` (realDeps() at the foot wires the server's own).
+// Recommendations between the people of the household. The sender picks a title and
+// one or more people, with an optional short note; the recipient finds it on Home in
+// "From people you know", ranked by how many people recommended it, then the newest.
+//   Who        any profile but yourself, not a locked one, nor one that turned
+//              recommendations off (shown greyed, with why)
+//   Kids       only what the kids profile may see (lib/kids.js): checked at the
+//              send, and again on the way out, as the limit can be lowered later
+//   Limits     PAIR_PER_HOUR to one person, SENDER_PER_HOUR in all; the same
+//              title again changes the note and counts nothing
+//   Mute       the sender is not told: the send "goes", nothing arrives
+//   Not for me hides the title from that row for good; the sender sees "Seen" at
+//              most
+//   Gone       watched, rated or on My List: it leaves the row, and stays in the
+//              sender's list: Sent → Seen → In their list → Watching → Watched
+// Pure: the store, the clock and every fact come in through `deps` (realDeps() at
+// the foot wires the server's own).
 "use strict";
 
 const PAIR_PER_HOUR = 4;
@@ -165,13 +154,12 @@ const make = (deps) => {
 
   // ---------- the person picker ----------
   // Everyone the sender could pick, each with whether they can get it now:
-  //   ok        can get it
+  //   ok        can get it (also when they muted the sender: never shown)
   //   sent      has it from you already (sending again updates the note)
   //   seen      has watched it already
   //   kids      a kids profile, and the title is above its age (or unrated)
   //   off       is not taking recommendations
   //   limit     you've sent them (or everyone) enough this hour: `waitMin`
-  // A mute is never shown: a muted sender sees "ok".
   const peopleFor = (from, rawTitle) => {
     const title = cleanTitle(rawTitle);
     const out = [];

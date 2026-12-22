@@ -1,19 +1,14 @@
-// A library id that stays with a TITLE when its file is replaced.
-//
-// A library id is a pure function of the file's path (scanner.js makeId), and
-// everything a person has (progress, My List, ratings, a saved copy on a phone) is
-// filed under it. "Get another version" (media/replace.js) puts a new file on
-// another path, so that path is PINNED to the old id and the scanner registers it
-// under that:
+// A library id that stays with a TITLE when its file is replaced. An id is a pure
+// function of the file's path (scanner.js makeId), and everything a person has
+// (progress, My List, ratings) is filed under it. "Get another version"
+// (media/replace.js) puts a new file on another path, so that path is PINNED to the
+// old id:
 //
 //   data/idpins.json   { "<new path, normalised>": { id: "<old id>", path, from: "<old path>", at } }
 //
-// What the server keeps ABOUT the bytes is keyed by the file's date or path too, so
-// none of it carries the old copy's answers over.
-//
-// A pin counts only while the file it replaced is NOT on disk (an old copy that
-// comes back takes its id back), and it is dropped once its own file is gone from a
-// folder the walk could read (an unplugged drive is not a deleted file).
+// A pin counts only while the file it replaced is NOT on disk, and is dropped once
+// its own file is gone from a folder the walk could read (an unplugged drive is not
+// a deleted file).
 "use strict";
 const path = require("path");
 const config = require("../config");

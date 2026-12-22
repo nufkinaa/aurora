@@ -1,16 +1,11 @@
-// HOW A FILE PLAYS ON THIS DEVICE: the one decision table, asked by the website and the TV.
-//
-// In: what the file is (media/metadata.js, or a torrent's release name) and what the
-// device said it can play (media/avcaps.js). Out: the cheapest way that works, with
-// `why`, one short line per thing that decided it.
-//
-//   direct     the file as it is (/stream/video/:id): no ffmpeg; the TV hands
-//              AC-3 / E-AC-3 / DTS / TrueHD on untouched or decodes it itself
-//   remux      the picture copied, the sound made AAC stereo: only the
-//              container or the sound is the problem
-//   transcode  the picture re-encoded to H.264 (the ladder's encodes): the
-//              device cannot show the picture as it is
-//
+// HOW A FILE PLAYS ON THIS DEVICE: the one decision table, asked by the website and
+// the TV. In: what the file is (media/metadata.js, or a torrent's release name) and
+// what the device said it can play (media/avcaps.js). Out: the cheapest way that
+// works, with `why`, one short line per thing that decided it.
+//   direct     the file as it is (/stream/video/:id): no ffmpeg
+//   remux      the picture copied, the sound made AAC stereo: only the container
+//              or the sound is the problem
+//   transcode  the picture re-encoded to H.264 (the ladder's encodes)
 // PURE: no requires, no clock.
 "use strict";
 

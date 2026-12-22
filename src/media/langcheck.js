@@ -1,12 +1,7 @@
 // Is a finished download in the language it was fetched for? PURE:
-// media/downloads.js completeJob brings what ffprobe read off the file and what the
-// request was after.
-//
-// WHAT THE FILE SAYS, per audio track: its title, when it names a language ("Russian
-// Dub": a person wrote it, and a dub tagged "eng" is common), else its language tag
-// ("und" and the like say nothing). The release name can name a language too.
-//
-// THE VERDICT:
+// media/downloads.js brings what ffprobe read and what the request was after. Per
+// audio track: its title, when it names a language (a person wrote it, and a dub
+// tagged "eng" is common), else its language tag.
 //   right    a track is in a wanted language; or some track says nothing and
 //            the release name names a wanted language
 //   wrong    every track says its language and none is wanted (and the name

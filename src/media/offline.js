@@ -1,27 +1,16 @@
 // Offline copies: an MP4 a device can decode on its own, per library video, at the
 // quality the person asked for. Made once, cached under data/cache/offline, served
-// with Range support by /offline/file/:id. Cheapest way first:
-//
-//   original   the file as it is. Already an MP4 with H.264 + AAC/MP3: served
-//              directly. Otherwise, when the VIDEO is one the device decodes
-//              (H.264 anywhere; HEVC where the device says it can), a REMUX:
-//              the video copied into an MP4, only the audio re-encoded.
-//   1080 / 720 / 480
-//              a re-encode to H.264 at that height (never upscaled), AAC.
-//
-// TWO LANES, one ffmpeg in each:
-//   copy     the repackagings: the disk's speed, never held back by an encode;
-//   encode   the real re-encodes, which wait for their place (cpuwork.js).
-//
+// by /offline/file/:id. Cheapest way first:
+//   original   the file as it is; else, when the device decodes the VIDEO, a
+//              REMUX (the video copied into an MP4, only the audio re-encoded)
+//   1080 / 720 / 480   a re-encode to H.264 at that height (never upscaled)
+// TWO LANES, one ffmpeg in each: the repackagings (the disk's speed), and the
+// re-encodes, which wait for their place (cpuwork.js: BACKGROUND work, paused or
+// shed under a viewer's encode).
 // A person's own request goes ahead of every copy made ahead of time
-// (preconvert.js): one waiting for its place is passed, one already running is SET
-// ASIDE (stopped, and queued again behind the person's). A job that waits says why
-// (status().wait). A person can cancel, and a failed or swept copy is made again
-// when asked for. A conversion that produces nothing for STALL_MS is stopped as
-// failed.
-//
-// These are BACKGROUND jobs by cpuwork.js's rules: they can be paused under a
-// viewer's encode, and shed back into this queue.
+// (preconvert.js): a waiting one is passed, a running one SET ASIDE. A job that
+// waits says why (status().wait); one that produces nothing for STALL_MS is stopped
+// as failed.
 const fs = require("fs");
 const path = require("path");
 const { spawn } = require("child_process");

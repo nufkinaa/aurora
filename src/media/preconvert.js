@@ -1,18 +1,13 @@
-// Play-ready copies, made ahead of time, but only where they will be used.
-//
-// A file whose video a device can't decode is re-encoded while it plays (remux.js),
-// and that start is slow. With a copy already made the player opens it directly:
-// instant start, native seeks, no CPU while watching.
-//
-// A copy is the film again, on a small disk, so one is made only when ALL of this holds:
+// Play-ready copies, made ahead of time, but only where they will be used: a file
+// whose video a device can't decode starts slowly when it is re-encoded while it
+// plays (remux.js). A copy is the film again on a small disk, so one is made only
+// when ALL of this holds:
 //   - the download just landed (this runs once, from the download queue);
 //   - its video is not plain 8-bit H.264 (which every device plays as it is);
 //   - this household has used the live-encode path this month;
-//   - the copies folder is under three quarters of its cap, and the disk
-//     has room (offline.js checks both again before starting).
-// It lives with the phone copies for six days and is then cleared like them.
-// `"preconvert": false` in config.json turns it off. Runs as background work
-// (cpuwork.js) in offline.js's own queue.
+//   - the copies folder is under three quarters of its cap, and the disk has room.
+// It lives with the phone copies (offline.js) for six days. `"preconvert": false` in
+// config.json turns it off.
 const fs = require("fs");
 const config = require("../config");
 

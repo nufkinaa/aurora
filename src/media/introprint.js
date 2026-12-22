@@ -1,19 +1,12 @@
 // The intro's own fingerprint and matcher (introdetect.js runs it): the classic
-// band-energy one (Haitsma & Kalker). introdetect's single frequencies agree on only
-// 10-65 % of the frames of two copies of the SAME theme, and break at every soft
-// passage.
-//
-// The energy of 33 log-spaced bands, 250 Hz-3 kHz, over 256 ms windows every 64 ms;
-// bit m of frame n says whether the step between bands m and m+1 grew or shrank
-// since the frame before. Two copies of one recording differ in 5-25 % of the bits;
-// unrelated audio, steady noise and room tone in 50 %, so quiet passages cannot fake
-// a match. Near-silence is marked invalid and counts for nothing.
-//
+// band-energy one (Haitsma & Kalker). The energy of 33 log-spaced bands, 250 Hz-3
+// kHz, over 256 ms windows every 64 ms; bit m of frame n says whether the step
+// between bands m and m+1 grew or shrank since the frame before. Two copies of one
+// recording differ in 5-25 % of the bits, anything unrelated (steady noise and room
+// tone too) in 50 %.
 // Matching: every 16-bit half of every frame votes for the offset at which it meets
-// the same half in the other file, so the alignment is found at any distance in a
-// few milliseconds. The shared stretch is where the bit error rate over a 2-second
-// window stays low; its edges are placed from half-second windows, to about a tenth
-// of a second.
+// the same half in the other file. The shared stretch is where the bit error rate
+// over a 2-second window stays low; its edges come from half-second windows.
 "use strict";
 
 const SR = 8000;
@@ -307,13 +300,10 @@ const sameRecording = (A, B, minS = SAME_RECORDING_S) => {
 // `lists`: one entry per comparison, { found: [candidates], trusted }, where a
 // trusted one is a known intro (a template). Returns { start, end, support } or
 // null.
-//   - stretches agree when they start within AGREE_S of each other;
-//   - the answer is the group the most comparisons share; it needs two of
-//     them, or a trusted one, or, when only one comparison found anything at
-//     all, a long enough lone answer;
-//   - its start is the earliest of the group's, its end the latest: a
-//     comparison only ever finds what BOTH files have, so each one is a lower
-//     bound (the full theme is found short against a short version of it).
+// The answer is the group (starts within AGREE_S) the most comparisons share; it
+// needs two of them, a trusted one, or, when only one comparison found anything, a
+// long enough lone answer. Its start is the group's earliest, its end the latest: a
+// comparison only finds what BOTH files have, so each one is a lower bound.
 const AGREE_S = 2.5;
 const agree = (lists, { minS = 8, loneMinS = 15, limitS = Infinity } = {}) => {
   const all = [];

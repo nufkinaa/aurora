@@ -1,29 +1,23 @@
 // JIT full-timeline streaming. The player (and Apple's fullscreen) gets a COMPLETE
 // VOD playlist up front, with exact segment boundaries from the video track's
-// keyframe index, and segments are made on demand: a seek is only the player
-// fetching segment #1042, which a rolling producer emits at stream speed.
+// keyframe index, and segments are made on demand by rolling producers: a seek is
+// only the player fetching segment #1042.
 //
-// THE CONTRACT: the playlist is a promise about every segment (which keyframe it
-// starts on and which one ends it), and it has to hold no matter where a producer
-// was started. So a producer never decides a boundary, and nothing about ffmpeg's
-// splitting is predicted:
-//  • ffmpeg writes ONE FILE PER GOP (segment muxer, a split at every video
-//    keyframe) and reports each file's real start time as it goes;
-//  • this module groups those GOP files into the playlist's segments by their
-//    measured timestamps (segment k is exactly the GOPs that start in
-//    [table[k].start, table[k+1].start)), and only then gives the result its
-//    public name (segNNNNN), atomically;
+// THE CONTRACT: the playlist is a promise about every segment, and it has to hold no
+// matter where a producer was started. So a producer never decides a boundary, and
+// nothing about ffmpeg's splitting is predicted:
+//  • ffmpeg writes ONE FILE PER GOP and reports each file's real start time;
+//  • this module groups those files into segments by their measured timestamps
+//    (segment k is the GOPs that start in [table[k].start, table[k+1].start)),
+//    and only then gives the result its public name (segNNNNN), atomically;
 //  • a segment is published only if a keyframe really sits on its declared
 //    start and end (±2ms). If the file's index lied, the job fails fast, the
-//    file is remembered as declined, and the client falls back to the non-jit
-//    path.
-// So a segment's bytes depend only on the file, never on which producer made it.
+//    file is remembered as declined, and the client takes the non-jit path.
 //
-// Timestamps: -copyts plus one CONSTANT offset (TS_OFFSET_SEC) on every producer, so
-// media time == movie time + 10s everywhere. Without it, the negative DTS at the top
-// of a film (B-frame reordering) makes ffmpeg shift that one producer's whole run
-// forward. fMP4 gets absolute tfdt and no edit list for the same reason: the init
-// segment is identical whatever the start.
+// Timestamps: -copyts plus one CONSTANT offset (TS_OFFSET_SEC), so media time ==
+// movie time + 10s everywhere. Without it, the negative DTS at the top of a film
+// (B-frame reordering) makes ffmpeg shift that one producer's whole run. fMP4 gets
+// absolute tfdt and no edit list for the same reason.
 const fs = require("fs");
 const path = require("path");
 const os = require("os");
@@ -217,13 +211,11 @@ const playlistText = (entry, suffix, fmt, { start = null } = {}) => {
 
 // THE NATIVE PLAYER'S START POINT. An iPhone plays HLS itself (AVPlayer) and begins
 // at the TOP of the film: the player's seek to the resume point can only be made at
-// loadedmetadata, after the film's first segments have been asked for and made (3.9
-// s to the first frame against 0.9 s). So the player names where it begins
-// (?start=<s>) and the playlist says so (EXT-X-START).
-// Bounded, so an address handed on can't carry it where it does not belong: only
-// until `until` (seconds since the epoch; the player sets a few minutes), and never
-// for an Apple TV: AirPlay puts the receiver at the phone's position itself
-// (js/airplay.js). PURE: null = no EXT-X-START.
+// loadedmetadata (3.9 s to the first frame against 0.9 s). So the player names where
+// it begins (?start=<s>) and the playlist says so (EXT-X-START).
+// Bounded: only until `until` (seconds since the epoch; the player sets a few
+// minutes), and never for an Apple TV: AirPlay puts the receiver at the phone's
+// position itself (js/airplay.js). PURE: null = no EXT-X-START.
 const START_MAX_AHEAD_SEC = 15 * 60; // an `until` further off than this is not believed
 const playlistStart = (query = {}, { ua = "", nowSec = Date.now() / 1000, durationSec = 0 } = {}) => {
   const s = String(query.start == null ? "" : query.start);
@@ -425,30 +417,22 @@ const wake = (job) => {
 
 // ---------- producers: more than one reader in a film ----------
 // With one producer per job (one rendition of one source), two people far apart in
-// the same film would re-aim it away from each other on every request. A job has a
-// short LIST of producers and three rules:
-//  • a producer somebody is waiting on is never taken away: whoever starts (or
-//    re-aims) one is covered by it until its segment is out;
-//  • who a producer "belongs" to is read from the requests themselves: a reader
-//    is a run of requests moving along the film (job.readers), a producer is IN
-//    USE while a reader was seen in its range in the last CLAIM_MS, and its
-//    LEAD is how far it has got past that reader;
-//  • a request no producer covers takes, in this order (plan): a producer
-//    nobody reads; a new one, when the job is known to have two live readers
-//    and there is room; a producer far enough ahead of its reader that taking
-//    it costs that reader nothing soon; any producer nobody is waiting on,
-//    while nothing says there are two readers; a new one when there is room.
-//    Otherwise it waits its turn, for BUSY_WAIT_MS at most, then the route
-//    says 503.
-// "Two live readers" is not guessed from one request: it takes requests going BACK
-// to a reader that was left for another one, twice (A, B, A, B), which one player
-// seeking does not produce. Until it is seen, two viewers may take each other's
-// producer once or twice; nobody waiting is ever the loser.
-// Bounds: MAX_PRODUCERS_PER_JOB per rendition; second and third producers of copies
-// are MAX_EXTRA_PRODUCERS across the server; encoders have rules of their own
-// (below).
-// Exactness is untouched: each producer groups and checks its own GOP files against
-// the table, and a segment gets its public name once.
+// the same film would re-aim it away from each other on every request. So a job has
+// a short LIST of producers:
+//  • one that somebody is waiting on is never taken away;
+//  • who it "belongs" to is read from the requests: a reader is a run of
+//    requests moving along the film (job.readers), a producer is IN USE while a
+//    reader was seen in its range in the last CLAIM_MS, and its LEAD is how far
+//    it has got past that reader;
+//  • a request no producer covers takes, in this order (plan): a producer nobody
+//    reads; a new one, when the job has two live readers and there is room; one
+//    far enough ahead of its reader; any nobody is waiting on, while nothing
+//    says there are two readers; a new one when there is room. Else it waits,
+//    for BUSY_WAIT_MS at most, then the route says 503.
+// "Two live readers" takes requests going BACK to a reader that was left for another
+// one, twice (A, B, A, B), which one player seeking does not produce.
+// Bounds: MAX_PRODUCERS_PER_JOB per rendition, and MAX_EXTRA_PRODUCERS second and
+// third producers of copies across the server; encoders: below.
 const MAX_PRODUCERS_PER_JOB = 3;
 const MAX_EXTRA_PRODUCERS = 4;
 const CLAIM_MS = 20000; // a playing reader asks at least once per segment
@@ -604,22 +588,18 @@ const reapable = (job, now) => {
 
 // ---------- encoded renditions: how many, and for how long ----------
 // A copy producer is cheap (the disk's speed). An ENCODING one is a libx264 process,
-// and the machine serves other people. Three rules:
+// and the machine serves other people:
 //  • encoders across the whole server stay inside the machine's budget
-//    (encbudget.js), counted together with the single-rendition encodes
-//    (remux.js) and the torrent transcodes. A lower rung under a copy is a
-//    courtesy to a slow line, so it never takes the LAST slot; the top rung of
-//    a device that cannot decode the file (`essential`) may. The same goes for
-//    a SECOND encoder of one rendition: the viewers of a courtesy rung share
-//    its one encoder (plan), or are told 503 and their players move on.
-//  • the other renditions of the SAME title are this viewer's own: the one
-//    nobody is waiting on is the level the player just switched away from, and
-//    it is parked (its finished segments stay). One that is still being waited
-//    on is let finish, so for a moment a title may hold both slots; it never
-//    refuses its own viewer a level change.
-//  • an encoder that has run ENC_LEAD_MAX segments ahead of the last one its
-//    reader asked for is parked too, and resumed as its reader gets within
-//    ENC_LEAD_MIN segments of the end of what is made.
+//    (encbudget.js). A lower rung under a copy is a courtesy to a slow line, so
+//    it never takes the LAST slot; the top rung of a device that cannot decode
+//    the file (`essential`) may. The same goes for a SECOND encoder of one
+//    rendition.
+//  • of the SAME title's other renditions, the one nobody is waiting on is the
+//    level the player just left, and is parked (its finished segments stay).
+//    One still being waited on is let finish: a title may briefly hold two.
+//  • an encoder ENC_LEAD_MAX segments ahead of the last one its reader asked for
+//    is parked too, and resumed as its reader gets within ENC_LEAD_MIN of the
+//    end of what is made.
 const budget = require("./encbudget");
 // What one of a job's encoders counts as (set from its input when the first
 // one is asked for; "one standard transcode" until then).
@@ -826,12 +806,10 @@ const moveInto = async (from, final) => {
 // ---------- what a rendition dir already holds ----------
 // An idle job's producers stop and its PUBLISHED segments stay, under a manifest
 // (MADE) saying what made them: the table rule (ALGO), ffmpeg itself, and for an
-// encode the exact encoder arguments (sigOf). A viewer who paused, the next person
-// to watch, and a restart then don't pay for every segment again. A later job for
-// the same dir keeps them only when its own arguments are the same, checked before
-// its first segment is served (checkKept); tone mapping and the graphics card are
-// decided per job and can differ. Producer scratch (p*/, *.part) is never kept. What
-// is kept is bounded (sweepDisk).
+// encode the exact encoder arguments (sigOf). A later job for the same dir keeps
+// them only when its own are the same, checked before its first segment is served
+// (checkKept): tone mapping and the graphics card are decided per job. Producer
+// scratch (p*/, *.part) is never kept. What is kept is bounded (sweepDisk).
 const MADE = ".made";
 const crypto = require("crypto");
 let ffmpegStamp = null;
@@ -1134,22 +1112,16 @@ const settle = (job, run) => {
 };
 
 // Spawn a rolling producer emitting GOP files from just before table[fromSeg] to
-// EOF, beside whatever producers the job already has (who is stopped for it, if
-// anyone, is acquire's decision). `quiet`: nobody is waiting on it (a warm-up): an
-// encoder yields from the start.
+// EOF, beside whatever producers the job already has (who is stopped for it is
+// acquire's decision). `quiet`: nobody is waiting on it (a warm-up).
 //
-// THE FIRST SEGMENT FAST. A CPU encode a viewer is waiting on makes the segment it
-// was started for at x264 "ultrafast" and, as soon as that is out, hands over to an
-// ordinary producer from the next one (handOver, from advance): ten softer seconds,
-// a second or more sooner. Not for the graphics card (no such preset), not for a
-// look-ahead.
-//
-// …but THE SAME STREAM as the producer that takes over. Plain ultrafast is another
-// kind of H.264 (Constrained Baseline, no B-frames), and where it hands over the
-// decoder meets a new sequence header mid-play: a 120–140 ms hitch. With these
-// arguments the header is superfast's byte for byte (High, the same B-frame
-// structure), and only what each picture says of itself differs (CAVLC, no
-// deblocking): about 1.45x superfast's speed instead of 1.9x.
+// THE FIRST SEGMENT FAST. A CPU encode a viewer is waiting on makes its first
+// segment at x264 "ultrafast" and then hands over to an ordinary producer (handOver,
+// from advance): ten softer seconds, a second or more sooner.
+// It has to be THE SAME STREAM as the producer that takes over. Plain ultrafast is
+// Constrained Baseline without B-frames, and the new sequence header mid-play is a
+// 120–140 ms hitch in the decoder. With these arguments the header is superfast's
+// byte for byte, and only what each picture says of itself differs.
 const FAST_PRESET = "ultrafast";
 const FAST_X264 = "8x8dct=1:bframes=3:b-adapt=0:b-pyramid=normal";
 // In fMP4 that is not enough. The header stands ONCE, in the init segment, for every
@@ -1458,20 +1430,16 @@ const ensureSegmentInner = async (dir, job, input, k, gone = null) => {
 };
 
 // ---------- before the viewer asks ----------
-// WARM-UP. The first segment of a start is the one a viewer waits for: a process
-// start, a seek and a whole GOP (plus an encode). A client that knows a start is
-// coming (the pointer is on Play, or the player is still loading its playlists) says
-// so with the segment's own URL and &warm=1.
-//
-// Bounded, so that a hint can never cost a viewer anything:
+// WARM-UP. A client that knows a start is coming (the pointer is on Play, or the
+// player is still loading its playlists) asks for the first segment with its own URL
+// and &warm=1. A hint can never cost a viewer anything:
 //  • only a job with no producer gets one, and it is nobody's reader;
-//  • the producer stops by itself WARM_AHEAD segments on (see advance) unless a
-//    real request arrives first, which makes it an ordinary producer;
-//  • an ENCODED rendition is warmed only while no encoder is running anywhere
-//    on the server;
-//  • WARM_MAX_PER_MIN starts a minute across the server, whoever asks.
-// Returns what happened: "ready" (already on disk), "coming" (a producer is about to
-// make it), "started", or why not: "busy", "refused", "throttled", "no".
+//  • it stops by itself WARM_AHEAD segments on, unless a real request arrives
+//    first, which makes it an ordinary producer;
+//  • an ENCODED rendition is warmed only while no encoder is running anywhere;
+//  • WARM_MAX_PER_MIN starts a minute across the server.
+// Returns "ready" (already on disk), "coming" (a producer is about to make it),
+// "started", or why not: "busy", "refused", "throttled", "no".
 const WARM_AHEAD = 2;
 const WARM_MAX_PER_MIN = 8;
 const warmStarts = [];
@@ -1505,18 +1473,14 @@ const warmSegment = (dir, job, input, k, now = Date.now()) => {
   return "started";
 };
 
-// A viewer LEFT a title (the player closed, or moved to the next episode): every
-// producer of that title that nobody is waiting on is parked now, not at the idle
-// reaper. What they made stays, and if someone else is in the same film, their next
-// request restarts a producer where it runs out. Returns how many producers were
-// stopped.
-//
-// WHOSE goodbye it is. The routes say who asked for each segment (noteViewer) and
-// who is leaving (`viewer`). A goodbye does nothing unless that viewer read this
+// A viewer LEFT a title (the player closed, or moved on): every producer of that
+// title that nobody is waiting on is parked now, not at the idle reaper. What they
+// made stays. Returns how many producers were stopped.
+// WHOSE goodbye it is: it does nothing unless that viewer (`viewer`) read this
 // title, and leaves alone every job another viewer asked something of within
-// ABANDONED_MS: nobody can stop the encoder of a film they are not watching. Called
-// with no `viewer` at all (the server's own callers, the tests) it is the plain rule
-// above.
+// ABANDONED_MS, so nobody can stop the encoder of a film they are not watching. No
+// `viewer` at all (the server's own callers, the tests): every producer nobody waits
+// on.
 const VIEWER_TTL_MS = 10 * 60 * 1000;
 const noteViewer = (job, viewer, now = Date.now()) => {
   if (!job || !viewer) return;

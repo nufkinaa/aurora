@@ -1,39 +1,24 @@
-// "What do we watch tonight?": the deck and the group score. A few people in a room
-// swipe yes / maybe / no on their own phones; this is the pure part, routes/group.js
-// gathers the data.
+// "What do we watch tonight?": the deck and the group score. The pure part;
+// routes/group.js gathers the data.
 //
 // THE DECK (buildDeck)
-//   FROM          the household's own candidates: the library, the
-//                 recommender's index and the well-known catalogue.
-//   FILTERED      by the starter's choices (films / series / both, a mood, a
-//                 length) and the strictest kids limit in the room (`allow`).
-//   SEEN          a title ANYONE in the room has probably seen is out while
-//                 the deck can be filled without it; then the seen-by-some fill
-//                 the rest, last, each saying so, and the room is told
-//                 (`seenFill`). A title everyone has seen is never dealt. A very
-//                 famous one (FAMOUS_POP) is presumed seen and sinks, unless
-//                 the person said "Haven't seen" to it in Swipe your taste.
-//   FAIR FIT      each voter's own fit is turned into a PERCENTILE among the
-//                 candidates, so a long history (big raw scores) does not
-//                 outvote a short one. The group fit is 0.6 x the average +
-//                 0.4 x the lowest: a title one person would hate does not get
-//                 in on the others' love.
-//   ON THE SERVER a library title scores higher (it plays now), and at least
-//                 LIB_SHARE of the deck is the library while enough of it fits.
-//   NEW           at least NEW_SHARE of the deck is from this year or last.
-//   VARIED        a genre already in the deck counts a little less each time;
-//                 a random share of every score (JITTER) changes which good
-//                 titles come up.
-//   NEVER AGAIN   what this room was dealt before is not a candidate at all
-//                 (`exclude`; the route adds lib/groupdealt.js).
+//   SEEN          a title ANYONE in the room has probably seen is out while the
+//                 deck can be filled without it, then fills the rest, last, and
+//                 the room is told (`seenFill`). Seen by everyone: never dealt.
+//                 A very famous one (FAMOUS_POP) is presumed seen.
+//   FAIR FIT      each voter's fit is a PERCENTILE among the candidates, so a
+//                 long history does not outvote a short one. Group fit = 0.6 x
+//                 the average + 0.4 x the lowest.
+//   ON THE SERVER at least LIB_SHARE of the deck is the library while enough fits
+//   NEW           at least NEW_SHARE is from this year or last
+//   VARIED        a genre already in the deck counts a little less each time
+//   NEVER AGAIN   what this room was dealt before is no candidate (`exclude`)
 //
 // THE GROUP SCORE (groupScore / results)
 //   yes = 1, maybe = 0.6, no = 0, not answered = 0.45 (a shrug)
 //   score = 0.55 x average + 0.45 x lowest  (+ 0.04 x the deck's group fit, a tie-break)
-//   The lowest is the least-misery rule: one "no" pulls a title down hard, but
-//   is not a veto when nothing else got through. A title needs at least one
-//   yes. Everyone-said-yes titles come first, whatever their score.
-//   "Why" is counted, never named: "2 of 3 said yes · 1 maybe".
+// One "no" pulls a title down hard but is not a veto. A title needs at least one
+// yes; everyone-said-yes titles come first. "Why" is counted, never named.
 "use strict";
 const { plural, rand01 } = require("../lib/util");
 
@@ -122,17 +107,17 @@ const percentiles = (values) => {
 const keyOf = (c) => c.key || (c.id ? `lib:${c.id}` : c.imdbId);
 
 // ---------- the deck ----------
-// pool      [{ key?, id?, imdbId?, type, title, year, poster, genres, themes?, runtime?, rating?, lib, pop? }]
+// pool      [{ key?, id?, imdbId?, type, title, year, poster, genres, themes?,
+// runtime?, rating?, lib, pop? }]
 // voters    [profileId]
+// room      [profileId] everyone in the room: whose "seen" counts (default: voters)
 // fitOf     (profileId, candidate) -> number | null   (bigger = fits better; null = no idea)
 // seenOf    (profileId) -> Set of ids / imdbIds that person has seen
+// unseenOf  (profileId) -> Set of imdbIds that person said "Haven't seen" to (Swipe your taste)
 // settings  cleanSettings()
 // allow     optional predicate (the strictest kids limit in the room)
 // exclude   Set of keys never to show (an earlier round's cards)
-// n, seed
 // -> [candidate + { key, groupFit, seenBy: [profileId] }], best first
-// room      [profileId] everyone in the room (voters and screens): whose "seen" counts (default: voters)
-// unseenOf  (profileId) -> Set of imdbIds that person said "Haven't seen" to (Swipe your taste)
 const buildDeck = ({ pool = [], voters = [], room = null, fitOf = () => null, seenOf = () => new Set(), unseenOf = () => new Set(), settings = {}, allow = null, exclude = new Set(), n = DECK_SIZE, seed = "", newFrom = new Date().getFullYear() - 1 } = {}) => {
   const s = cleanSettings(settings);
   const people = room && room.length ? [...new Set([...room, ...voters])] : voters;

@@ -1,20 +1,15 @@
-// Automatic intro + credits detection for library shows.
-//
-// An intro is the one stretch of audio that repeats in every episode of a season;
-// the credits are the one that repeats at the end. So a mono stream of each
-// episode's head and tail is decoded with ffmpeg, fingerprinted and compared
-// (introprint.js). An intro sits in the first 25% (at most HEAD_MAX_S), credits
-// start inside the last four minutes.
-//
-// The other sources: titled chapter markers ("Intro", "Credits") win outright; the
-// public databases (skipsegments.js, under `db`) fill what the file can't answer,
-// and recaps and previews, which repeat nowhere; the picture (creditscv.js, under
-// `cv`) has its own opinion of the credits. chooseIntro / chooseCredits /
-// chooseRecap fuse them.
-//
+// Automatic intro + credits detection for library shows. An intro is the one stretch
+// of audio that repeats in every episode of a season; the credits are the one that
+// repeats at the end. So each episode's head and tail is decoded, fingerprinted and
+// compared (introprint.js). An intro sits in the first 25% (at most HEAD_MAX_S),
+// credits start inside the last four minutes.
+// The other sources: titled chapter markers win outright; the public databases
+// (skipsegments.js, `db`) fill what the file can't answer, recaps and previews
+// included; the picture (creditscv.js, `cv`) has its own opinion of the credits.
+// chooseIntro / chooseCredits / chooseRecap fuse them; a manual mark
+// (lib/introstore) beats them all.
 // Runs in the background after enrichment, one episode at a time, cached per file
-// (id + mtime) in data/intro-auto.json. A manual mark (lib/introstore) always beats
-// an automatic one in the player.
+// (id + mtime) in data/intro-auto.json.
 const fs = require("fs");
 const path = require("path");
 const { execFile } = require("child_process");
@@ -1185,16 +1180,15 @@ const cvPass = async () => {
 };
 
 // ---------- which credits time the player gets ----------
-// Every source, with how far it is trusted:
-//   chapters  a chapter the release titled "Credits": always first;
-//   picture   creditscv.js on this very file, with a confidence;
-//   audio     the end theme this episode shares with its season;
-//   database  SkipDB / TheIntroDB, crowd-sourced, for this runtime.
+//   chapters  a chapter the release titled "Credits": always first
+//   picture   creditscv.js on this very file, with a confidence
+//   audio     the end theme this episode shares with its season
+//   database  SkipDB / TheIntroDB, crowd-sourced, for this runtime
 // The picture is measured to the half second on THIS file: when it agrees with
-// another source (within AGREE_S) its time is the one used, and when it is sure
-// (CV_SURE) it beats an audio or database time that disagrees (an end theme that
-// starts under the last scene, a timestamp from another cut). A picture answer
-// nothing confirms and nothing contradicts is used from CV_ALONE.
+// another source (within AGREE_S) its time is used, and when it is sure (CV_SURE) it
+// beats one that disagrees (an end theme that starts under the last scene, a
+// timestamp from another cut). Unconfirmed and uncontradicted, it is used from
+// CV_ALONE.
 const CV_SURE = 0.6;
 const CV_ALONE = 0.5;
 const CV_AGREE_MIN = 0.3;

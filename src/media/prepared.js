@@ -1,22 +1,15 @@
 // PREPARED FILES: what the overnight preparation made (media/overnight.js), handed
-// to the player where the device cannot play the title's file as it is.
-//
-// One file per (library title, kind), in data/cache/prepared/, with an index.json
-// (who it was made for, why, the facts of the file, when it was last played):
-//   <id>-<mtime of the source>-copy.mp4   the picture copied, the sound AAC stereo
-//   <id>-<mtime of the source>-h264.mp4   1080p (never upscaled) 8-bit H.264 + AAC,
-//                                         tone mapped when the source is HDR
-// The source's mtime is in the name, so a replaced file never plays a copy of the old one.
-//
-// HOW THE PLAYER GETS IT: /api/item/:id?caps=<device> carries `prepared` when one of
-// these plays DIRECTLY on that device and the file itself would not
-// (overnightplan.pickReady); it is opened as a file from
-// /stream/prepared/:id?k=<kind>. Only one audio track is in it, `audioIndex`:
+// to the player where the device cannot play the title's file as it is. One file per
+// (library title, kind), in data/cache/prepared/, with an index.json. The source's
+// mtime is in the name, so a replaced file never plays a copy of the old one:
+//   <id>-<mtime>-copy.mp4   the picture copied, the sound AAC stereo
+//   <id>-<mtime>-h264.mp4   1080p (never upscaled) 8-bit H.264 + AAC, tone mapped
+// /api/item/:id?caps=<device> carries `prepared` when one of these plays DIRECTLY on
+// that device and the file itself would not (overnightplan.pickReady); it is opened
+// from /stream/prepared/:id?k=<kind>. Only one audio track is in it, `audioIndex`:
 // another track plays the usual way.
-//
-// MAKING ONE (start): one ffmpeg at the lowest priority on half the machine's
-// threads, which can be paused (lib/procpause.js) and stopped at any moment: it
-// writes a .part file, renamed only when whole.
+// Making one (start) is a background ffmpeg that can be paused and stopped at any
+// moment: a .part file, renamed only when whole.
 "use strict";
 const fs = require("fs");
 const path = require("path");

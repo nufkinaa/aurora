@@ -1,21 +1,13 @@
-// HEBREW FOR THE SEARCH: what a Hebrew speaker types for an English title. All pure
-// and sync here (the official Hebrew names are media/hetitles.js). Three things a
-// Hebrew query can be:
-//
+// HEBREW FOR THE SEARCH: what a Hebrew speaker types for an English title. Pure and
+// sync (the official Hebrew names are media/hetitles.js).
 //   1. the English title SPELLED IN HEBREW LETTERS ("פרנדס" = Friends): both
-//      sides become a string of SOUNDS, compared with the vowels left out
-//      (Hebrew writes few of them). Each sound is a set (a bit mask): ב is b
-//      OR v, ש is sh OR s, ח is ch/h/k, a ו or י inside a word is a consonant
-//      OR a vowel, א and ע are no sound at all. Two sounds match when their
-//      sets share a bit. The English spelling becomes sounds the same way:
-//      "ph" is f, "c" is k or s by the next letter, "x" is k+s, a silent
-//      "gh"/"kn"/"wr" is nothing.
-//   2. HEBREW TYPED ON AN ENGLISH KEYBOARD ("vtrh" = "הארי") and English
-//      typed on a Hebrew one ("ןמאקרדאקךךשר" = "interstellar"): the keys as
-//      the other layout reads them (the Israeli standard layout, SI-1452).
-//   3. a Hebrew title: compared as letters, with the final letters folded
-//      (ך→כ, ם→מ, ן→נ, ף→פ, ץ→צ: "ספיידרמ" is the start of "ספיידרמן") and
-//      the vowel points and the geresh dropped (fold()).
+//      sides become a string of SOUNDS, vowels left out. Each sound is a bit
+//      mask, as a letter can be several: ב is b OR v, ש is sh OR s, a ו inside a
+//      word a consonant OR a vowel. Two sounds match when they share a bit.
+//   2. the WRONG KEYBOARD ("vtrh" = "הארי", "ןמאקרדאקךךשר" = "interstellar"):
+//      the keys as the other layout reads them (SI-1452).
+//   3. a Hebrew title: compared as letters, the final letters folded (ך→כ, ם→מ,
+//      ן→נ, ף→פ, ץ→צ), the vowel points and the geresh dropped (fold()).
 "use strict";
 
 const HEB_LETTER = /[א-ת]/;

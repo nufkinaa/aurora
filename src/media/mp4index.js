@@ -1,21 +1,12 @@
 // MP4 index reader: the exact total duration and the keyframe map of an MP4 / M4V /
-// MOV file, from its own `moov` box, in the same shape as mkvindex.js, so the jit
-// full-timeline stream (jit.js) can serve MP4s too.
-//
-// WHY. A browser needs the WHOLE index of an MP4 before the first frame: 2-5 MB for
-// a film, seven seconds on a 3 Mbit/s line, and two more round trips when it sits at
-// the END of the file. The same film as HLS starts on a few kB of playlist and the
-// start of a segment.
-//
-// What is read: the first VIDEO track's sync samples (stss), sample times (stts +
-// ctts) and edit list (elst): the presentation time of every keyframe exactly as
-// ffmpeg's demuxer will report it, which jit checks every segment boundary against.
-// And the samples' file offsets (stsc + stsz + stco/co64), for the bitrate figures.
-//
-// Any structural surprise (a fragmented file, an edit list that is more than a start
-// offset, a table that does not add up) returns null and the caller carries on
-// without jit.
-//
+// MOV file, from its own `moov` box, in the same shape as mkvindex.js, so jit.js can
+// serve MP4s too. (A browser needs the WHOLE index of an MP4 before the first frame:
+// 2-5 MB for a film, seven seconds on a 3 Mbit/s line.)
+// Read from the first VIDEO track: sync samples (stss), sample times (stts + ctts)
+// and edit list (elst), so the time of every keyframe is exactly what ffmpeg's
+// demuxer will report; and the samples' file offsets (stsc + stsz + stco/co64), for
+// the bitrate figures. Any structural surprise returns null and the caller carries
+// on without jit.
 // I/O is `readRange(start, length) -> Promise<Buffer>`, as in mkvindex.js.
 "use strict";
 

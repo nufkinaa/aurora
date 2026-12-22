@@ -1,24 +1,17 @@
-// OVERNIGHT, the rules, pure: media/overnight.js gathers the facts and does the
-// work. A server without a graphics card can do two or three live encodes at once,
-// and most of what the household watches in a day is known the night before. So two
-// things happen ahead of time:
-//
+// OVERNIGHT, the rules, pure (media/overnight.js does the work). A server without a
+// graphics card can do two or three live encodes at once, and most of what a
+// household watches in a day is known the night before.
 //   AHEAD     the next episode (and, when the disk is comfortable, the one
-//             after) of every show a person played in the last ACTIVE_DAYS is
-//             downloaded (media/smartdl.js ahead). Shows only: a film is only
-//             ever fetched because somebody asked for it.
-//   PREPARED  at quiet hours, what tomorrow likely needs is made playable
-//             without a live conversion, for the devices these people really
-//             use, and only where one of them cannot play the file as it is
+//             after) of every show a person played in the last ACTIVE_DAYS.
+//             Shows only: a film is only fetched because somebody asked for it.
+//   PREPARED  what tomorrow likely needs, made playable for the devices these
+//             people really use, only where one cannot play the file as it is
 //             (media/playpath.js):
-//               copy   the picture copied, the sound made AAC, in an MP4: for
-//                      a device that decodes the picture but not the sound or
-//                      the container
+//               copy   the picture copied, the sound made AAC, in an MP4
 //               h264   a 1080p (never upscaled) 8-bit H.264 + AAC MP4, tone
-//                      mapped when the source is HDR: for a device that cannot
-//                      decode the picture
-//             A device whose start would be a live REPACKAGING is never handed
-//             the h264 one (a 4K HDR TV that only lacks DTS keeps its 4K).
+//                      mapped, for a device that cannot decode the picture
+// A device that only needs a repackaging is never handed the h264 one (a 4K HDR TV
+// that only lacks DTS keeps its 4K).
 "use strict";
 const playpath = require("./playpath");
 const { plural, clockOf, numbersOver } = require("../lib/util");
@@ -291,8 +284,7 @@ const REASON_WORDS = { next: "the next episode of a show someone is watching", c
  * → { make: [want…], keep: [key…], skip: [{ …want, why }], evict: [{ key, why }], usedBytes }
  * Order: the reason (next episode first), then the h264 before the copy (a
  * live encode is the scarce thing), then the most recent. What is on disk and
- * still wanted keeps its place before anything new of the same standing; what
- * is on disk and NOT wanted goes first when the budget is short.
+ * still wanted keeps its place; what is NOT wanted goes first.
  */
 const fit = ({ wants = [], have = new Map(), budget = 0 } = {}) => {
   const ordered = wants
