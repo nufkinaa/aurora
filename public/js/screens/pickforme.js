@@ -4,7 +4,7 @@
 // The last answer lives at module scope and is painted straight back on return: it costs money
 // and ten seconds to produce. The server caches an identical request for a day.
 // 
-// The answer is DRAWN (docs/play/pickforme.md): a reel of card backs goes round while Aurora
+// The answer is DRAWN: a reel of card backs goes round while Aurora
 // thinks, lands on the first pick, and "Another one" walks the rest. Every pick is listed
 // underneath too.
 import { el, toast, artUrl, backupPosterUrl, haptic, reducedMotion } from "../ui.js";

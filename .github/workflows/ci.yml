@@ -78,7 +78,7 @@ jobs:
           else
             mapfile -t files < "$RUNNER_TEMP/selected-tests.txt"
             echo "node --test on ${#files[@]} test files"
-            node --test "${files[@]}" 2>&1 | tee test-output.log
+            node -r ./test/support/setup.js --test "${files[@]}" 2>&1 | tee test-output.log
           fi
       # What failed, as annotations: they can be read from the run's page (and
       # the public API) without signing in, unlike the job's log.
