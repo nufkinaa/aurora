@@ -1017,7 +1017,7 @@ export const confirmSheet = ({ title, text, ok = "OK", cancel = "Cancel", icon =
 export const promptSheet = ({ title, text, placeholder = "", value = "", type = "text", ok = "Save", cancel = "Cancel", icon = null }) =>
   new Promise((resolve) => {
     let answer = null;
-    const input = el("input", { class: "focusable sheet-input", type, placeholder, value, autocomplete: "off", spellcheck: "false", autocapitalize: "off", "aria-label": title });
+    const input = el("input", { class: "in focusable sheet-input", type, placeholder, value, autocomplete: "off", spellcheck: "false", autocapitalize: "off", "aria-label": title });
     const submit = () => { answer = input.value.trim() || null; d.close("ok"); };
     input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); submit(); } });
     const d = openDialog({

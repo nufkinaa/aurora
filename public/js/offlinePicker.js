@@ -1,104 +1,43 @@
-// "Save offline — at what quality?" A sheet with what the server can make
-// for THIS file on THIS device, each with its real (or honestly estimated)
-// size: the original as it is or repackaged in seconds, or a 1080p / 720p /
-// 480p copy the server converts first. One press picks and starts.
-//
-// The last choice is remembered and marked; "Always use this size" stores it
-// as the standing preference (Preferences → Offline changes it back to Ask).
+// How big a download is: asked once, kept on this device, changed in Settings. And, for a film
+// that also speaks your own language, which of the two.
 import { el, fmtBytes, openDialog } from "./ui.js";
-import { preferredQuality, setPreferredQuality, soundLabel } from "./offline.js";
-import { ls } from "./store.js";
+import { preferredQuality, setPreferredQuality, qualityLike, soundLabel } from "./offline.js";
 
-const LAST_KEY = "aurora-offline-last";
-const lastPicked = () => ls.get(LAST_KEY) || "";
+export const SIZES = [
+  { quality: "original", label: "Best", sub: "As good as the film itself. Takes the most room." },
+  { quality: "720", label: "Good", sub: "About 1.7 GB for a film" },
+  { quality: "480", label: "Smaller", sub: "About 800 MB for a film" },
+];
 
-// Resolves the chosen quality ("original" | "1080" | "720" | "480"), or null.
-// A standing preference that this file can honour skips the sheet.
-// `lead`: the sheet's sentence, when the usual one does not fit (a title that
-// is not on the server yet — offlineWish.js).
-// `toggle`: { label, value } — one more choice as a chip (offlineWish.js: "and
-// every new episode of season N"); its `value` is set when pressed.
-export const pickOfflineQuality = (options, { title = "", lead = "", toggle = null } = {}) =>
-  new Promise((resolve) => {
-    const pref = preferredQuality();
-    if (pref !== "ask" && options.some((o) => o.quality === pref)) return resolve(pref);
-
-    let always = false;
-    let done = false;
-    let dlg = null;
-    const finish = (q) => {
-      if (done) return;
-      done = true;
-      if (dlg) dlg.close(q ? "ok" : "cancel");
-      if (q) {
-        ls.set(LAST_KEY, q);
-        if (always) setPreferredQuality(q);
-      }
-      resolve(q);
-    };
-    const last = lastPicked();
-    const rows = options.map((o) =>
-      el("button", { class: "offline-opt focusable" + (o.quality === last ? " last" : ""), onclick: () => finish(o.quality) },
-        el("span", { class: "offline-opt-main" },
-          el("span", { class: "offline-opt-label" }, o.label,
-            o.instant && el("span", { class: "offline-opt-tag" }, "FAST"),
-            o.quality === last && el("span", { class: "offline-opt-tag dim" }, "LAST TIME")),
-          el("span", { class: "offline-opt-detail" }, [o.detail, o.note].filter(Boolean).join(" — "))),
-        el("span", { class: "offline-opt-size" }, o.sizeBytes ? `${o.estimated && !o.instant ? "≈ " : ""}${fmtBytes(o.sizeBytes)}` : "")));
-    const alwaysBtn = el("button", {
-      class: "chip focusable",
-      "aria-pressed": "false",
-      onclick: () => {
-        always = !always;
-        alwaysBtn.classList.toggle("on", always);
-        alwaysBtn.setAttribute("aria-pressed", always ? "true" : "false");
-      },
-    }, "Always use the size I pick");
-    // one more choice, or a few that exclude each other ("this season" /
-    // "this show" — offlineWish.js): chips, each with its own `value`
-    const toggles = !toggle ? [] : Array.isArray(toggle) ? toggle : [toggle];
-    const toggleBtns = toggles.map((t) => el("button", {
-      class: "chip focusable offline-toggle",
-      "aria-pressed": "false",
-      onclick: (e) => {
-        const on = !t.value;
-        for (const x of toggles) x.value = false;
-        t.value = on;
-        toggleBtns.forEach((b, i) => { b.classList.toggle("on", toggles[i].value); b.setAttribute("aria-pressed", toggles[i].value ? "true" : "false"); });
-      },
-    }, t.label));
-    const toggleBtn = toggleBtns.length ? toggleBtns : null;
-    // The sound, when the file has more than one (one copy = one language):
-    // options.audio from the server, options.chosenAudio picked for the
-    // person (offline.js) — a press here changes it.
-    const sounds = Array.isArray(options.audio) && options.audio.length > 1 ? options.audio : [];
-    const soundBtns = sounds.map((t, i) => el("button", {
-      class: "chip focusable offline-sound" + (i === options.chosenAudio ? " on" : ""),
-      "aria-pressed": i === options.chosenAudio ? "true" : "false",
-      dir: "auto",
-      onclick: () => {
-        options.chosenAudio = i;
-        soundBtns.forEach((b, k) => { b.classList.toggle("on", k === i); b.setAttribute("aria-pressed", k === i ? "true" : "false"); });
-      },
-    }, soundLabel(t)));
-    const soundRow = sounds.length ? el("div", { class: "offline-sounds", role: "group", "aria-label": "Sound" },
-      el("span", { class: "offline-sounds-label" }, "Sound"), soundBtns) : null;
-    // (the one dialog layout, ui.js openDialog: a press on a size picks it
-    // and starts, so the foot has only the way out)
-    dlg = openDialog({
-      title: "Save offline — which size?",
-      icon: "📱",
-      sub: lead || (title ? `“${title}” will be kept inside Aurora on this device and play with no server in reach.` : "It will be kept inside Aurora on this device and play with no server in reach."),
-      label: "Save offline",
-      size: "m",
-      cls: "offline-sheet",
-      body: [
-        soundRow,
-        el("div", { class: "offline-opts" }, rows),
-        el("div", { class: "offline-sheet-actions" }, toggleBtn, alwaysBtn),
-      ],
-      actions: [el("button", { type: "button", class: "btn focusable", onclick: () => finish(null) }, "Not now")],
-      focus: () => dlg.card.querySelector(".offline-opt.last") || dlg.card.querySelector(".offline-opt"),
-      onClose: () => finish(null),
-    });
+// A list of which one press picks and closes. -> the value, or null when it is closed
+const ask = ({ title, sub, rows, first }) => new Promise((resolve) => {
+  let picked = null;
+  const d = openDialog({
+    title, sub, size: "s", cls: "pick-one",
+    body: rows.map((r) => el("button", { type: "button", class: "line focusable", "data-ui": r.ui, onclick: () => { picked = r.value; d.close("ok"); } },
+      el("span", { class: "line-words" }, el("b", { dir: "auto" }, r.label), r.sub ? el("small", {}, r.sub) : null), r.end ? el("span", { class: "val" }, r.end) : null)),
+    focus: () => d.card.querySelectorAll(".pick-one .line")[first] || d.card.querySelector(".line"),
+    onClose: () => resolve(picked),
   });
+});
+
+// options: what the server can make of this file ([{ quality, sizeBytes }], with .audio and
+// .chosenAudio from offline.js). times: how many titles of this length the answer is for.
+export const pickOfflineQuality = async (options, { times = 1 } = {}) => {
+  let want = preferredQuality();
+  if (want === "ask") {
+    const seen = new Set();
+    const rows = SIZES.map((s) => ({ ...s, o: options.find((o) => o.quality === qualityLike(s.quality, options)) }))
+      .filter((s) => s.o && !seen.has(s.o.quality) && seen.add(s.o.quality))
+      .map((s) => ({ value: s.quality, label: s.label, sub: s.quality === "original" ? s.sub : null, end: s.o.sizeBytes ? fmtBytes(s.o.sizeBytes * times) : "", ui: "download.size" }));
+    want = rows.length > 1 ? await ask({ title: "How big should downloads be?", sub: "Asked once. You can change it in Settings.", rows, first: 1 }) : rows[0] && rows[0].value;
+    if (!want) return null;
+    if (rows.length > 1) setPreferredQuality(want);
+  }
+  if (options.askSound) {
+    const i = await ask({ title: "Which language?", sub: "A download holds one.", rows: options.audio.map((t, k) => ({ value: k, label: soundLabel(t), ui: "download.sound" })).filter((r) => !options.audio[r.value].commentary), first: 0 });
+    if (i === null) return null;
+    options.chosenAudio = i;
+  }
+  return qualityLike(want, options);
+};

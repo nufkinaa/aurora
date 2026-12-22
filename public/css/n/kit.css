@@ -71,7 +71,7 @@ button.line:hover b, a.line:hover b { color: #fff; }
 .modal-title { display: flex; align-items: center; gap: 12px; font-size: 1.36rem; } .modal-icon svg { width: 24px; height: 24px; } .modal-sub { margin-top: 4px; color: var(--ink-2); }
 .modal-x { width: 42px; min-height: 42px; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; color: var(--ink-2); }
 .modal-body { padding: 8px 28px 24px; overflow-y: auto; overscroll-behavior: contain; } .modal-text { color: var(--ink-2); }
-.modal-foot { display: flex; justify-content: flex-end; gap: 10px; padding: 14px 24px 24px; } .modal-foot[hidden] { display: none; } .modal-foot .btn { min-height: 48px; padding: 0 22px; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.modal-foot { display: flex; justify-content: flex-end; gap: 10px; padding: 14px 24px 24px; } .modal-foot .btn { min-height: 48px; padding: 0 22px; -webkit-backdrop-filter: none; backdrop-filter: none; }
 @media (max-width: 760px) {
   .modal-backdrop { padding: 0; place-items: end stretch; }
   .modal { max-width: none; max-height: calc(100dvh - var(--safe-t) - 28px); border-radius: var(--r-panel) var(--r-panel) 0 0; padding-bottom: var(--safe-b); animation-name: sheet-in; }
@@ -91,7 +91,7 @@ button.line:hover b, a.line:hover b { color: #fff; }
 @media (max-width: 760px) { #toasts { left: 14px; right: 14px; justify-items: stretch; } .toast { max-width: none; } }
 
 .mini-spinner { display: inline-block; width: 18px; height: 18px; border-radius: 50%; border: 2.5px solid rgba(226, 222, 255, .22); border-top-color: currentColor; animation: spin 800ms linear infinite; } @keyframes spin { to { transform: rotate(360deg); } }
-.empty { display: grid; justify-items: center; gap: 8px; max-width: 440px; margin: 9vh auto; padding: 0 var(--x); text-align: center; } .empty-art { color: var(--ink-3); } .empty-art svg { width: 44px; height: 44px; } .empty-title { font-size: 1.36rem; } .empty-text { color: var(--ink-2); } .empty-hint { color: var(--ink-3); font-size: .93rem; } .empty-actions { display: flex; gap: 10px; margin-top: 14px; }
+.empty { display: grid; justify-items: center; gap: 8px; max-width: 440px; margin: 9vh auto; padding: 0 var(--x); text-align: center; } .empty-arc { width: min(340px, 78vw); height: 46px; margin-bottom: 4px; border-radius: 50% 50% 0 0 / 100% 100% 0 0; border-top: 1.5px solid rgba(226, 222, 255, .42); -webkit-mask: linear-gradient(90deg, transparent, #000 40% 60%, transparent); mask: linear-gradient(90deg, transparent, #000 40% 60%, transparent); } .empty-title { font-size: 1.36rem; } .empty-text { color: var(--ink-2); } .empty-hint { color: var(--ink-3); font-size: .93rem; } .empty-actions { display: flex; gap: 10px; margin-top: 14px; }
 .menu:focus, .menu:focus-visible { outline: none; }
 .menu-title { padding: 8px 13px 10px; font-weight: 700; font-size: 1.1rem; letter-spacing: -.02em; }
 /* one line that wants a word with you: somebody is watching, your year is ready */

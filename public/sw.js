@@ -308,7 +308,7 @@ const storeBatch = async (e, ok) => {
     await c.put(`/offline/manifest/${m.id}`, new Response(JSON.stringify({ v: 2, size: m.size, part: m.part, count, type: "video/mp4", store: have.opfs ? "opfs" : "cache" }), { headers: { "Content-Type": "application/json" } }));
     manifests.delete(m.id);
     await savedRecordDone(m.id);
-    if (ok && e.updateUI) await e.updateUI({ title: `“${m.title}” is saved on this device` }).catch(() => {});
+    if (ok && e.updateUI) await e.updateUI({ title: `${m.title} is on this device` }).catch(() => {});
     return;
   }
 };

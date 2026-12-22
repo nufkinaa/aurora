@@ -1,5 +1,5 @@
-// [offline-look] With no connection, a page that needs the server RESTS: it
-// does not fail, and it does not send the person Home without a word.
+// With no connection, a page that needs the server rests: it does not fail, and it does not
+// send the person Home without a word.
 //
 //   unreachable(err)        was that failure "Aurora is out of reach"?
 //   restTitle(screen, …)    a title page: what is known of the title, whether
@@ -10,14 +10,11 @@
 //                           resting page in its place — never a blank
 //   away()                  is Aurora out of reach right now? (asked before
 //                           the player opens on an answer the worker kept)
-//
-// Loaded only on those failure paths (a dynamic import) — nothing of it is in
-// the way of a page that opens. Values and words: docs/offline-look.md.
-import { el, icons, toast } from "./ui.js";
+// Loaded only on those failure paths (a dynamic import).
+import { el, toast, emptyState } from "./ui.js";
 import { state, progressFor, viewer } from "./state.js";
 import { navigate } from "./router.js";
 import * as offline from "./offline.js";
-import { mark, restIcon, deviceIcon, PLACE } from "./offlineUi.js";
 
 // A request that never got an answer: the worker's own "offline" (503), a
 // fetch that failed, one that ran out of time. A refusal (a kids profile, a
@@ -41,7 +38,6 @@ const known = (id) => {
   if (!lib) return null;
   return (lib.movies || []).find((x) => x.id === id) || (lib.shows || []).find((x) => x.id === id) || null;
 };
-const epName = (c) => `S${c.season} E${c.episode}`;
 
 export const restTitle = async (screen, { id, source = "library" } = {}) => {
   const entry = location.hash;
@@ -53,38 +49,27 @@ export const restTitle = async (screen, { id, source = "library" } = {}) => {
   // the next episode on this device that is not finished (else the first)
   const next = eps.find((e) => { const p = progressFor(e.id); return !(p && p.finished); }) || eps[0] || null;
   const here = film || next;
-  const line = film
-    ? "It is on this device, so it plays with no connection."
-    : eps.length
-      ? `${eps.length === 1 ? "One episode is" : `${eps.length} episodes are`} on this device — ${eps.length === 1 ? "it plays" : "they play"} with no connection.`
-      : `${title ? "It" : "This page"} isn't on this device, so it waits for the connection.`;
   const go = (hash) => () => navigate(hash);
-  // no picture (or one that cannot be had now): a sign in its place — the
-  // device when the title is here, the resting cloud when it is not
-  const glyph = () => el("div", { class: "rest-glyph", html: here ? deviceIcon : restIcon, "aria-hidden": "true" });
-  let art = glyph();
+  const text = film
+    ? "It's on this device, so it plays."
+    : eps.length
+      ? `${eps.length === 1 ? "One episode is" : `${eps.length} episodes are`} on this device.`
+      : title ? "It isn't on this device, so it waits for the connection." : "This page waits for the connection.";
+  const page = emptyState({
+    title: title || "No connection", text, cls: "rest",
+    action: [
+      here ? { label: film ? "Play" : `Play S${next.season} E${next.episode}`, ui: "saved.rest.play", onclick: go(`#/play/${here.id}?offline=1`) }
+        : offline.available() ? { label: "What's on this device", ui: "saved.rest.open", onclick: go("#/downloads") } : null,
+      { label: "Try again", ui: "saved.rest.retry", primary: !here && !offline.available(), onclick: go(entry) },
+    ].filter(Boolean),
+  });
   if (cover) {
-    const img = el("img", { src: cover, alt: "" });
-    art = el("div", { class: "rest-cover" }, img, here ? mark("saved", 0, "rest-cover-mark") : null);
-    const box = art;
-    img.onerror = () => box.replaceWith(glyph());
+    const img = el("img", { class: "rest-pic", src: cover, alt: "" });
+    img.onerror = () => img.remove();
+    page.querySelector(".empty-arc").replaceWith(img);
   }
-  const page = el("div", { class: "rest-page", "data-here": here ? "1" : "0" },
-    art,
-    el("div", { class: "rest-kicker" }, el("span", { class: "rest-kicker-ic", html: restIcon, "aria-hidden": "true" }), "No connection"),
-    el("h1", { class: "rest-title" }, title || "This page is resting"),
-    el("p", { class: "rest-line" }, line),
-    el("div", { class: "rest-actions" },
-      here
-        ? el("button", { "data-ui": "saved.rest.play", class: "btn btn-primary focusable", html: `${icons.play}<span>${film ? "Play" : `Play ${epName(next)}`}</span>`, onclick: go(`#/play/${here.id}?offline=1`) })
-        : null,
-      offline.available()
-        ? el("button", { "data-ui": "saved.rest.open", class: `btn focusable${here ? "" : " btn-primary"}`, html: `${deviceIcon}<span>${PLACE}</span>`, onclick: go("#/saved") })
-        : null,
-      el("button", { "data-ui": "saved.rest.retry", class: "btn focusable", onclick: go(entry) }, "Try again")));
-  screen.classList.add("rest-screen");
   screen.replaceChildren(page);
-  const first = page.querySelector(".rest-actions .focusable");
+  const first = page.querySelector(".focusable");
   if (first && document.activeElement === document.body) { try { first.focus({ preventScroll: true }); } catch {} }
 };
 
@@ -126,8 +111,8 @@ export const restPlay = async (id) => {
     navigate(`#/play/${id}?offline=1`);
     return true;
   }
-  toast("This one isn't on this device — it plays when the connection is back", mark("none"), offline.available() ? { label: PLACE, onClick: () => navigate("#/saved") } : null);
+  toast("No connection, and this one isn't on this device");
   if (history.length > 1) history.back();
-  else navigate(offline.available() ? "#/saved" : "#/");
+  else navigate(offline.available() ? "#/downloads" : "#/");
   return true;
 };
