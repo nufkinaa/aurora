@@ -6,6 +6,7 @@ const path = require("path");
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const { suite, waitForScreen, assertNoHorizontalOverflow, DESKTOP, PHONE } = require("./helpers");
+const { title } = require("./support/door");
 
 const ui = suite({
   setup: async (srv) => {
@@ -26,48 +27,49 @@ const ROUTES = (lib) => ({
   "/movies": { hash: "#/movies", text: "Movies" },
   "/shows": { hash: "#/shows", text: "Shows" },
   "/list": { hash: "#/list", text: "My List" },
-  "/search": { hash: "#/search", selector: '.screen input[type="search"]' },
-  "/search/:q": { hash: "#/search/Test%20Film", lands: "#/search", selector: '.screen input[type="search"]' },
+  "/search": { hash: "#/search", selector: ".screen.finding" },
+  "/search/:q": { hash: "#/search/Test%20Film", lands: "#/search", selector: ".screen.finding", text: "Test Film One" },
   "/movie/:id": { hash: `#/movie/${lib.film1.id}`, text: "Test Film One" },
-  "/show/:id": { hash: `#/show/${lib.show.id}`, selector: ".screen .episode-list", text: "Test Show" },
+  "/show/:id": { hash: `#/show/${lib.show.id}`, selector: ".screen .episodes .ep", text: "Test Show" },
   "/play/:id": { hash: `#/play/${lib.film1.id}`, selector: ".player video" },
-  "/requests": { hash: "#/requests" },
-  "/downloads": { hash: "#/downloads", text: "My downloads" },
-  "/saved": { hash: "#/saved", text: "On this device" },
+  "/downloads": { hash: "#/downloads", text: "Downloads" },
+  "/saved": { hash: "#/saved", text: "Downloads" },
   // no such party: a toast, and Home
   "/party/:code": { hash: "#/party/ZZZZ", lands: "#/", toast: "No party with that code" },
   // A catalogue title needs the outside world for everything it shows. With
-  // none in reach the page must say so and leave, not hang or throw.
-  "/discover/:type/:id": { hash: "#/discover/movie/tt0000001", lands: null, toast: "Couldn't load that title" },
+  // none in reach the page must say so, with a way on; not hang or throw.
+  "/discover/:type/:id": { hash: "#/discover/movie/tt0000001", selector: ".screen.title-page .empty .btn" },
   "/preferences": { hash: "#/preferences", text: "Settings" },
-  // (the teaser for a year with nothing in it, or the story over the page;
-  // the words are the eyebrow's, upper case on screen)
-  "/wrapped": { hash: "#/wrapped", selector: ".screen.wr", text: "AURORA WRAPPED" },
-  "/taste": { hash: "#/taste", text: "What's your taste?" },
-  "/taste/list": { hash: "#/taste/list", text: "What do you love?" },
-  "/pick": { hash: "#/pick" },
-  "/new": { hash: "#/new", text: "New in Aurora" },
+  "/settings": { hash: "#/settings", lands: "#/preferences", text: "Settings" },
+  "/you": { hash: "#/you", lands: null, text: "Settings" }, // (on a wide screen: Settings itself)
+  "/preferences/:group": { hash: "#/preferences/devices", text: "Devices" },
+  "/wrapped": { hash: "#/wrapped", selector: ".screen.wrapped" }, // (an empty year, or the show)
+  "/taste": { hash: "#/taste", text: "Tap a few you loved" },
+  "/choose": { hash: "#/choose", text: "Help me choose" },
+  "/pick": { hash: "#/pick", lands: "#/choose" },
+  "/surprise": { hash: "#/surprise", lands: "#/choose" },
+  "/ai": { hash: "#/ai", lands: "#/search" },
+  "/new": { hash: "#/new", text: "What's new" },
   // household recommendations: the Show all page, and its "You sent" tab
-  "/household": { hash: "#/household", text: "Recommended by your household" },
+  "/household": { hash: "#/household", text: "From people you know" },
   "/household/sent": { hash: "#/household/sent", text: "You sent" },
   // a franchise in order (the curated list ships with the server)
-  "/franchise/:id": { hash: "#/franchise/toy-story", selector: ".screen .fr-entries", text: "Toy Story 2" },
+  "/franchise/:id": { hash: "#/franchise/toy-story", selector: ".screen .grids .card", text: "Toy Story 2" },
   // the Calendar: a profile with nothing in its list says how to fill it
-  "/calendar": { hash: "#/calendar", text: "Add films and shows to My List" },
-  // a pairing code nobody issued
-  "/pair/:code": { hash: "#/pair/ABCD12", text: "That code expired" },
+  "/calendar": { hash: "#/calendar", text: "Add shows and films to My List" },
+  // a pairing code nobody issued (these two are on the door, not in the app)
+  "/pair/:code": { hash: "#/pair/ABCD12", door: "That code has ended" },
   // {host}/link with no code: the field to type the TV's code into
-  "/pair": { hash: "#/pair", selector: ".screen .pair-code-input", text: "Sign in a TV" },
+  "/pair": { hash: "#/pair", door: "Sign in a TV" },
   // the phone as a remote [phone-remote]. (The walks run side by side as the
   // same profile, so the other walk's desktop page can be a device in the
   // list — the remote then picks it and names it in the address: no fixed
   // landing and no fixed words.)
   // "What do we watch tonight?": start or join; a code nobody issued goes back to the start
-  // (the first-time explanation may be over the page: the screen is what is checked)
-  "/group": { hash: "#/group", selector: ".screen.gp" },
-  "/group/:code": { hash: "#/group/ZZZZ", lands: null, selector: ".screen.gp" },
-  "/remote": { hash: "#/remote", lands: null, selector: ".remote-screen .rm-picker" },
-  "/remote/:id": { hash: "#/remote/tv-gone-000000", lands: null, selector: ".remote-screen .rm-picker" },
+  "/group": { hash: "#/group", lands: null, selector: ".screen .lobby" },
+  "/group/:code": { hash: "#/group/ZZZZ", text: "That room is closed" },
+  "/remote": { hash: "#/remote", lands: null, selector: ".screen.rm" },
+  "/remote/:id": { hash: "#/remote/tv-gone-000000", lands: null, selector: ".screen.rm" },
 });
 // The browser's own "Failed to load resource" line for the answers above
 // that are SUPPOSED to be a 404.
@@ -75,7 +77,7 @@ const EXPECTED_404 = [/Failed to load resource.*404.*\/api\/(party|auth\/device\
 
 test("the route table covers every route in public/js/main.js", () => {
   const src = fs.readFileSync(path.join(__dirname, "..", "..", "public", "js", "main.js"), "utf-8");
-  const declared = [...src.matchAll(/^route\(\s*"([^"]+)"/gm)].map((m) => m[1]);
+  const declared = [...src.matchAll(/^route\(\s*"([^"]+)"|\["(\/[\w/]+)", "#\//gm)].map((m) => m[1] || m[2]); // (and the old addresses that lead on)
   assert.ok(declared.length >= 15, `only found ${declared.length} route() calls — did main.js change shape?`);
   const known = Object.keys(ROUTES({ film1: {}, show: {} }));
   assert.deepEqual(declared.filter((r) => !known.includes(r)), [], "routes in main.js that navigation.test.js does not visit");
@@ -92,6 +94,12 @@ const walk = (viewport, label) =>
       try {
         // each from a known place, so "the page left" is distinguishable
         await goto("#/new");
+        if (r.door) {
+          await goto(r.hash, { wait: false });
+          await title(page, r.door);
+          await assertNoHorizontalOverflow(page, pattern);
+          continue;
+        }
         await goto(r.hash, { selector: `#app ${r.selector || ".screen"}` });
         if (r.toast) await page.waitForFunction((t) => document.getElementById("toasts").innerText.includes(t), r.toast);
         const lands = r.lands === undefined ? r.hash : r.lands;
@@ -139,20 +147,20 @@ ui.test("deep links open straight on their screen after a cold load", async ({ p
 ui.test("Back and Forward walk the history; the Back key leaves a sub-page", async ({ page, goto, signIn, profiles, lib }) => {
   await signIn(profiles.open);
   await goto("#/");
-  await page.click('#nav a[data-route="#/movies"]');
+  await page.click('.bar a[href="#/movies"]');
   await page.waitForSelector('.grid .card[aria-label^="Test Film One"]');
   await page.click('.grid .card[aria-label^="Test Film One"]');
   await page.waitForFunction((id) => location.hash === `#/movie/${id}`, lib.film1.id);
-  await page.waitForSelector(".detail-title");
+  await page.waitForSelector(".title-page .tools");
 
   await page.goBack();
   await page.waitForFunction(() => location.hash === "#/movies");
   await page.waitForSelector('.grid .card[aria-label^="Test Film One"]');
-  assert.equal(await page.locator("#nav a.active[data-route='#/movies']").count(), 1, "the nav marks the screen you came back to");
+  assert.equal(await page.locator('.bar a[href="#/movies"][aria-current="page"]').count(), 1, "the nav marks the screen you came back to");
 
   await page.goForward();
   await page.waitForFunction((id) => location.hash === `#/movie/${id}`, lib.film1.id);
-  assert.equal(await page.textContent(".detail-title"), "Test Film One");
+  await page.waitForFunction(() => /Test Film One/.test(document.title));
 
   // Escape is "Back" on a keyboard (and on a TV remote)
   await page.keyboard.press("Escape");
@@ -185,16 +193,15 @@ ui.test("Back while a title page is still loading leaves one screen: the one Bac
   await page.waitForFunction(() => /^#\/movie\//.test(location.hash));
   await page.goBack();
   await page.waitForFunction(() => location.hash === "#/search");
-  await waitForScreen(page, { selector: '.screen input[type="search"]' });
+  await waitForScreen(page, { selector: ".screen.finding" });
   release(); // the title page's answer arrives after Search is up
   await page.waitForTimeout(1500);
   await page.unroute(`**/api/item/${lib.film1.id}*`);
-  assert.equal(await page.locator('.screen input[type="search"]').count(), 1, "one Search box");
   assert.equal(await page.locator("#app .screen").count(), 1, "one screen in #app");
-  assert.equal(await page.locator("#app .detail-hero, #app .detail-head").count(), 0, "the late title page is not drawn");
+  assert.equal(await page.locator("#app .title-page").count(), 0, "the late title page is not drawn");
   // and the Search that stayed works
-  await page.locator('.screen input[type="search"]').fill("test film");
-  await page.waitForSelector("#app .screen > .grid .card");
+  await page.locator("#find").fill("test film");
+  await page.waitForSelector("#app .find-best .btn-primary");
 });
 
 ui.run({ concurrency: 2 });

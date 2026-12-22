@@ -73,7 +73,6 @@ test("THE 71 HOURS: one 40-minute episode, played once, then left paused on the 
   assert.equal(s.live, false, "closed once it had stood paused for 30 minutes");
   assert.equal(s.endReason, "paused");
   assert.equal(Date.parse(s.endedAt), T0 + DUR * 1000, "it ended when it last played");
-  assert.equal(telemetry.todayWatchSec("Dor-test") <= DUR + 10, true);
 });
 
 test("pause: only the playing parts count (new and old clients alike)", () => {

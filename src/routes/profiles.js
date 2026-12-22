@@ -106,36 +106,20 @@ router.post("/api/profiles/:id/unlock", async (req, res) => {
     }
     return res.status(status).json(result);
   }
-  // How long this profile sat unused before right now — read BEFORE recording,
-  // or it just reads back this moment. Purely cosmetic: the client uses it to
-  // greet a returning viewer. Never let it affect whether the unlock succeeds.
-  let awayDays = 0;
-  try {
-    const prev = profiles.lastSeenBefore(req.params.id);
-    if (prev) awayDays = Math.floor((Date.now() - prev) / 86400000);
-  } catch {}
   profiles.recordAccess(req.params.id, whoIs(req));
   // ACCOUNT = PROFILE: unlocking a CLAIMED profile just verified its sign-in
   // password, so the device gets a session too — silently. This is what makes
   // the transition seamless: by the time the admin closes the wall, every
   // device that kept using the app is already signed in. (Claimed implies a
   // password exists, so this never fires for open profiles; the extra fields
-  // are additive — old clients and the TV ignore them.)
-  let signin = {};
+  // are additive — old clients and the TV ignore them.) The website says
+  // whether the device may keep it: `keep`, authz.wallSession.
+  let signin = null;
   try {
     const raw = profiles.list().find((x) => x.id === req.params.id);
-    if (raw && profiles.isClaimed(raw) && raw.passwordHash) {
-      const sessions = sessionsLib();
-      // the cookie being replaced dies with its replacement — otherwise every
-      // wall unlock leaves a zombie row in the Preferences device list
-      const old = require("../lib/authz").readCookie(req);
-      if (old) sessions.revoke(old);
-      const sid = sessions.create(raw.id, { ...whoIs(req), kind: require("../lib/authz").appKind(req), via: "unlock" });
-      require("../lib/authz").setSessionCookie(req, res, sid);
-      signin = { session: sid, user: profiles.signinPub(raw) };
-    }
+    if (raw) signin = authz.wallSession(req, res, raw, { ...whoIs(req), via: "unlock" });
   } catch {}
-  res.json({ ...result, awayDays, ...signin });
+  res.json({ ...result, ...signin });
 });
 
 // Shortest password accepted anywhere (mirrored client-side in
@@ -180,7 +164,15 @@ router.post("/api/profiles/:id/password", gate, async (req, res) => {
   if (result.error) {
     return res.status(result.error === "not found" ? 404 : result.code ? 400 : 401).json(result);
   }
-  res.json(due ? { ...result, ...require("../lib/resetgate").finish(req, res, id) } : result);
+  if (due) return res.json({ ...result, ...require("../lib/resetgate").finish(req, res, id) });
+  // Every other BROWSER that was kept signed in asks for the new password (the
+  // apps keep their own sign-in, as before); this device goes on, with a new
+  // unlock in place of the one the change ended.
+  const me = authz.sessionFor(req);
+  sessionsLib().revokeAllExcept(id, me && me.profile.id === id ? me.sessionKey : null, { web: true });
+  const { clientId } = req.body || {}; // (a page that does not say which it is would put itself out)
+  if (clientId) require("../lib/resetgate").tellSignedOut(id, clientId, { web: true });
+  res.json({ ...result, ...(newPassword ? { token: profiles.issueToken(id) } : {}) });
 });
 
 // Asking for a profile does NOT create one — anyone who can reach the gate can
@@ -550,14 +542,6 @@ router.delete("/api/profiles/:id", gate, (req, res) => {
   res.json({ ok: true });
 });
 
-// Seconds this profile has watched today, from the sessions telemetry already
-// records. Read-only, gated like the rest of a profile's data. Only the
-// "you've been at this a while" nudge uses it.
-router.get("/api/profiles/:id/today", gate, (req, res) => {
-  const p = profiles.list().find((x) => x.id === req.params.id);
-  res.json({ watchSec: p ? telemetry.todayWatchSec(p.name) : 0 });
-});
-
 // The answer is kept (lib/answermemo.js, its own pool) until something it is
 // built from moves (profiles.stateStamp: any profiles.json write, this
 // profile's playback saves, the library, the IMDb ids) — it is asked on every
@@ -575,11 +559,9 @@ router.get("/api/profiles/:id/state", gate, (req, res) => {
   const blur = req.get("X-Blur") === "1" ? "blur" : "";
   if (stateKept.begin(req, res, { key: `state|${id}|${kid}|${blur}`, stamp: () => profiles.stateStamp(id) })) return;
   res.json({
-    progress: profiles.getProgressView(req.params.id),
+    ...profiles.clientHistory(req.params.id),
     ratings: profiles.getRatings(req.params.id),
     likedGenres: profiles.getLikedGenres(req.params.id),
-    episodeProgress: profiles.streamEpisodeProgress(req.params.id),
-    streamProgress: profiles.streamTitleProgress(req.params.id),
   });
 });
 
@@ -589,12 +571,32 @@ const badItemId = (itemId) =>
   typeof itemId !== "string" || !itemId || itemId.length > 300 ||
   ["__proto__", "constructor", "prototype"].includes(itemId);
 
+// Whoever recommended it hears that it was loved (media/household.js).
+const toldLoved = (id, itemId, yes) => {
+  try { require("../media/household").instance().loved(id, profiles.titleIdsOf(id, itemId).map((k) => (/^tt\d{4,12}$/.test(k) ? k : `lib:${k}`)), yes); } catch {}
+};
+
 // 1..5 stars (0/null clears). itemId is a library id or an IMDb id.
 router.post("/api/profiles/:id/rating", gate, (req, res) => {
   const { itemId, stars } = req.body || {};
   if (badItemId(itemId)) return res.status(400).json({ error: "itemId required" });
   const ratings = profiles.setRating(req.params.id, itemId, stars);
+  toldLoved(req.params.id, itemId, Number(stars) === 5);
   res.json({ ratings });
+});
+
+// The question at the end of a film or a season. itemId: whatever was playing
+// (a film, an episode, a stream) or the title itself.
+//   { itemId, ask: true }                                  -> { ask } true at most once per title: show it now
+//   { itemId, verdict: "loved" | "good" | "notforme" | null } -> { itemId, stars, ratings } (null = undo)
+router.post("/api/profiles/:id/verdict", gate, (req, res) => {
+  const { itemId, ask, verdict } = req.body || {};
+  if (badItemId(itemId)) return res.status(400).json({ error: "itemId required" });
+  if (ask === true) return res.json({ ask: profiles.askVerdict(req.params.id, itemId) });
+  const done = verdict === undefined ? null : profiles.setVerdict(req.params.id, itemId, verdict);
+  if (!done) return res.status(400).json({ error: "a title Aurora knows, and loved, good, notforme or null" });
+  toldLoved(req.params.id, itemId, verdict === "loved");
+  res.json({ ...done, ratings: profiles.getRatings(req.params.id) });
 });
 
 // Liked genres for recommendations.
@@ -632,6 +634,15 @@ router.post("/api/profiles/:id/progress/mark", gate, (req, res) => {
   if (entries.some((e) => !e)) return res.status(400).json({ error: "itemId required" });
   profiles.markProgress(req.params.id, entries);
   res.json({ ok: true, count: entries.length });
+});
+
+// The file this person plays a title with, when there are several of it
+// (media/versions.js). Body: { itemId } — the version's own library id.
+router.post("/api/profiles/:id/version", gate, (req, res) => {
+  const { itemId } = req.body || {};
+  if (badItemId(itemId)) return res.status(400).json({ error: "itemId required" });
+  if (!require("../media/versions").choose(req.params.id, itemId)) return res.status(404).json({ error: "Not found" });
+  res.json({ ok: true, itemId });
 });
 
 router.post("/api/profiles/:id/progress", gate, (req, res) => {
@@ -697,6 +708,26 @@ router.post("/api/profiles/:id/watched", gate, (req, res) => {
 router.delete("/api/profiles/:id/progress/:itemId", gate, (req, res) => {
   profiles.clearProgress(req.params.id, req.params.itemId);
   res.json({ ok: true });
+});
+
+// What this person has watched, one line per film or show: read, one line gone, or all of it.
+// A child does not clear it (the parent reads it on this very list).
+const notAChild = (req, res, next) =>
+  profiles.kidsOf(req.params.id) ? res.status(403).json({ error: "Not in Children mode", childMode: true }) : next();
+router.get("/api/profiles/:id/watch-history", gate, (req, res) => {
+  res.json({ items: profiles.watchHistory(req.params.id) });
+});
+router.delete("/api/profiles/:id/watch-history", gate, notAChild, (req, res) => {
+  res.json({ ok: true, removed: profiles.forgetHistory(req.params.id) });
+});
+router.delete("/api/profiles/:id/watch-history/:key", gate, notAChild, (req, res) => {
+  if (badItemId(req.params.key)) return res.status(400).json({ error: "key required" });
+  res.json({ ok: true, removed: profiles.forgetHistory(req.params.id, req.params.key) });
+});
+
+// What this person reported and the admin has closed since: each is told once.
+router.post("/api/profiles/:id/reports/told", gate, (req, res) => {
+  res.json({ reports: require("./reports").tell(req.params.id) });
 });
 
 router.post("/api/profiles/:id/watchlist", gate, (req, res) => {
@@ -827,7 +858,12 @@ router.delete("/api/profiles/:id/avatar-image", gate, (req, res) => {
 
 // Taste onboarding: the titles this profile SAID they love. Read by the
 // picker (to show current picks) and by prompt 9's recommender.
+// ?new=1 -> { fresh }: nothing watched, saved or said yet, and enough posters to ask with.
 router.get("/api/profiles/:id/taste", gate, (req, res) => {
+  if (req.query && req.query.new) {
+    const { love, nope, skip } = profiles.tasteCounts(req.params.id);
+    return res.json({ fresh: !love && !nope && !skip && !tasteExclude(req.params.id).size && tastePool().length >= 12 });
+  }
   // each answer with the picture the picker showed (the list draws them)
   let byKey = null;
   try {
@@ -937,7 +973,7 @@ const tasteCards = (req, profileId, { n, queued }) => {
   return cards.map(tastedeck.cardOf);
 };
 const queuedOf = (v) => (Array.isArray(v) ? v : String(v || "").split(","))
-  .map((s) => String(s).trim()).filter((s) => /^tt\d{4,12}$/.test(s)).slice(0, 40);
+  .map((s) => String(s).trim()).filter((s) => /^tt\d{4,12}$/.test(s)).slice(0, 120);
 const countOf = (v, dflt) => {
   const n = parseInt(v, 10);
   return Number.isFinite(n) ? Math.max(0, Math.min(20, n)) : dflt;
@@ -1170,35 +1206,12 @@ router.post("/api/profiles/:id/signout-everywhere", gate, async (req, res) => {
     ended++;
   }
   profiles.revokeTokensFor(id);
-  // Tell this profile's OTHER open sockets, so a tab or a TV that just lost
-  // its sign-in goes to the sign-in screen now instead of failing on its next
-  // request. Only sockets that are on this profile hear it (by the session
-  // they connected with, or the profile they said hello as) — it used to go
-  // to every socket of every profile. The socket of the device that asked is
-  // left out: it names itself with the `clientId` its welcome message gave it.
-  // A client that hears it checks with the server before acting, so a tab
-  // that still holds a live session (another tab of the asking browser) stays.
-  const except = String((req.body || {}).clientId || "");
-  let told = 0;
-  try { told = tellSignedOut(id, except); } catch {}
+  const told = require("../lib/resetgate").tellSignedOut(id, (req.body || {}).clientId);
   res.json({ ok: true, ended, told, token: profiles.issueToken(id) });
 });
 
-const tellSignedOut = (profileId, exceptClientId = "") => {
-  let told = 0;
-  const msg = JSON.stringify({ type: "profile_signed_out", profileId });
-  for (const c of realtime.clients.values()) {
-    const ws = c.ws;
-    if (!ws || ws.readyState !== 1 /* OPEN */) continue;
-    if (exceptClientId && c.id === exceptClientId) continue;
-    if (c.profileId !== profileId && ws.profileId !== profileId && ws.restricted !== profileId) continue;
-    try { ws.send(msg); told++; } catch {}
-  }
-  return told;
-};
-
 // Test-only: the PIN attempt limiter (test/kids.test.js).
-router._internals = { pinAttempt, kidsPinGuard, markEntry, tellSignedOut, gate }; // (gate: routes/household.js guards its routes the same way)
+router._internals = { pinAttempt, kidsPinGuard, markEntry, gate }; // (gate: routes/household.js guards its routes the same way)
 
 // ---------- "save it to this device too" before the server has it (2026-11-10) ----------
 // A device's standing request for a title still on its way to the library

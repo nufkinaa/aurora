@@ -242,6 +242,25 @@ const sendTo = (clientId, data) => {
   return send(c.ws, JSON.stringify(data));
 };
 const party = require("./lib/party");
+// Everybody's list of parties, each their own (only the people asked in see one).
+const tellParties = () => broadcastEach((c, ws) => ({ type: "party_list", parties: party.list(c.profileId || ws.profileId || null) }));
+// Asked in: a word in their open apps, else on their phone.
+const askIn = (client, to) => {
+  const from = (client.ws && client.ws.profileId) || client.profileId;
+  if (!from || !Array.isArray(to) || !to.length) return {};
+  const at = party.of(client);
+  const title = at && require("./routes/household")._internals.titleFrom(at.item);
+  const hh = require("./media/household").instance();
+  const r = party.invite(client, to.filter((id) => hh.askState(from, id, title) === "ok"));
+  if (r.error || !r.fresh.length) return r;
+  const by = client.profile || "Someone";
+  for (const id of r.fresh) {
+    tellPerson(id, { type: "party_invite", party: r.party, by });
+    try { require("./lib/push").nudge(id, { title: `${by} is watching ${r.party.title}`, body: "Watch it with them.", url: `/#/party/${r.party.code}`, tag: `party-${r.party.code}` }); } catch {}
+  }
+  tellParties();
+  return r;
+};
 
 // ---------- [phone-remote] "Your TVs": the devices channel (lib/devices.js) ----------
 // Which profile a socket may act as, PROVEN: its sign-in session; else (a
@@ -397,6 +416,17 @@ const clientsOfProfile = (p) => {
   return out;
 };
 
+// To every open app of one person.
+const tellPerson = (profileId, data) => {
+  const p = profilesLib().list().find((x) => x.id === profileId);
+  for (const c of clientsOfProfile(p)) sendTo(c.id, data);
+};
+// Has this person Aurora in front of them right now?
+const inFront = (profileId) => {
+  const p = profilesLib().list().find((x) => x.id === profileId);
+  return clientsOfProfile(p).some((c) => ["watching", "paused", "browsing"].includes(presenceOf(c)));
+};
+
 // A player on this client paused or stopped: the profile's watch journal is
 // written now (lib/watchjournal.js), not at its 30 s cadence.
 const stoppedOn = (client) => {
@@ -465,6 +495,9 @@ const handleMessage = (client, data, ws) => {
       } else if (data.app === "web") client.app = "web";
       seenOn(client, ws);
       broadcastAdmins({ type: "client_update", client: publicClient(client) });
+      try {
+        if (client.profileId && client.visible !== false && require("./media/household").instance().hasLoved(client.profileId)) send(ws, JSON.stringify({ type: "household_loved", profile: client.profileId }));
+      } catch {}
       break;
     }
 
@@ -534,9 +567,9 @@ const handleMessage = (client, data, ws) => {
     // person even before the socket's hello has)
     case "party_create": {
       if (!client.profileId && ws.profileId) client.profileId = ws.profileId;
-      const r = party.create(client, data.item, sendTo, { device: data.device });
+      const r = party.create(client, data.item, sendTo, { device: data.device, to: data.to });
       send(ws, JSON.stringify(r.error ? { type: "party_error", message: r.error } : { type: "party_created", party: r.party }));
-      if (!r.error) broadcastAll({ type: "party_list", parties: party.list() });
+      if (!r.error && !(askIn(client, data.to).fresh || []).length) tellParties();
       break;
     }
     case "party_join": {
@@ -547,12 +580,17 @@ const handleMessage = (client, data, ws) => {
       send(ws, JSON.stringify(r.error
         ? { type: "party_error", message: r.error, ...(data.rejoin ? { rejoin: true, code: String(data.code || "") } : {}) }
         : { type: "party_joined", party: r.party, ...(data.rejoin ? { rejoin: true } : {}) }));
-      if (!r.error) broadcastAll({ type: "party_list", parties: party.list() });
+      if (!r.error) tellParties();
+      break;
+    }
+    case "party_ask": {
+      const r = askIn(client, data.to);
+      if (r.error) send(ws, JSON.stringify({ type: "party_error", message: r.error }));
       break;
     }
     case "party_leave":
       // `handover`: the host leaves the party running, the next member hosts
-      if (party.leave(client, sendTo, { handover: !!data.handover })) broadcastAll({ type: "party_list", parties: party.list() });
+      if (party.leave(client, sendTo, { handover: !!data.handover })) tellParties();
       break;
     case "party_buffer": {
       // this member's film stalled / can go again: the party waits for it
@@ -566,7 +604,7 @@ const handleMessage = (client, data, ws) => {
     case "party_item": {
       const r = party.setItem(client, data.item, sendTo);
       if (r.error) send(ws, JSON.stringify({ type: "party_error", message: r.error }));
-      else broadcastAll({ type: "party_list", parties: party.list() });
+      else tellParties();
       break;
     }
     case "party_state": {
@@ -774,7 +812,7 @@ const attach = (server) => {
       telemetry.onStopWatching(client.id, client.goneWhy || "closed");
       // a dropped socket does not leave its party: the member is away for a
       // grace period and takes its place again on reconnect (lib/party.js)
-      if (party.drop(client, sendTo)) broadcastAll({ type: "party_list", parties: party.list() });
+      if (party.drop(client, sendTo)) tellParties();
       devices.dropClient(client.id); // [phone-remote] a TV / a remote that went away
       groupUnwatch(client); // "What do we watch tonight?": the member is away after the grace
       clients.delete(client.id);
@@ -837,6 +875,8 @@ module.exports = {
   broadcastAdmins,
   clients,
   clientsOfProfile,
+  tellPerson,
+  inFront,
   devices, // [phone-remote]
   bye,
   presenceOf,

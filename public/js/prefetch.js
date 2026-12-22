@@ -22,7 +22,8 @@
 // a 2G-class connection, a hidden tab, offline, or while a film is playing.
 import { api } from "./api.js";
 import { state, loadLibrary, progressFor } from "./state.js";
-import { artUrl, heroArtWidth, afterPictures } from "./ui.js";
+import { afterPictures } from "./ui.js";
+import { warmPicture } from "./hero.js";
 import { lite, fastNet, netTier } from "./net.js";
 
 const allowed = () => {
@@ -76,8 +77,8 @@ const warm = (route) => {
 // ---------- titles ----------
 const warmedTitles = new Set();
 // A title's page: its library record (the show's, for an episode) and its
-// Discover metadata — what renderDetail asks for first. `art`: the poster
-// and backdrop too, at the sizes the page draws them.
+// Discover metadata — what the page asks for first. `art`: its picture and
+// drawn name too, as the page draws them.
 export const warmTitle = (item, { art = false } = {}) => {
   if (!item || !allowed() || busy()) return;
   const id = String(item.id || "");
@@ -94,22 +95,11 @@ export const warmTitle = (item, { art = false } = {}) => {
   if (libId) quiet(api.item(libId, { low: true }));
   if (item.imdbId) quiet(api.discoverMeta(item.type === "show" ? "show" : "movie", item.imdbId, { low: true }));
   // (art: after the pictures on screen are in — ui.js afterPictures)
-  if (art && fast()) afterPictures(() => {
-    for (const [src, w] of [[item.cover, 300], [item.backdrop, heroArtWidth()]]) {
-      if (!src) continue;
-      const im = new Image();
-      im.fetchPriority = "low";
-      im.src = artUrl(src, w);
-    }
-  });
+  if (art && fast()) afterPictures(() => warmPicture(item));
 };
 
 // The billboard's current title, once it has held still for a moment.
 let heroCurrent = null;
-export const warmHero = (item) => {
-  heroCurrent = item;
-  setTimeout(() => { if (heroCurrent === item) warmTitle(item); }, 1500);
-};
 
 // After Home painted: the two most recent Continue Watching titles that
 // aren't effectively done (a film at 95%+, anything marked finished), plus

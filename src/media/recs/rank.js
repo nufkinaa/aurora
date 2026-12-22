@@ -211,6 +211,20 @@ const rerank = (scored, { size = 16, pool = 120, lambdaDiv = 0.25, lambdaCal = 0
   return picked;
 };
 
+// The "Picked for you" row. `plain` is scoreAll's order, `scored` the same after
+// alsoloved.js. The series and the newer films — what `also` knows nothing of
+// — keep the places they have in the plain row: films people rated for twenty
+// years must not crowd out what came last month.
+const recommend = (plain, scored, also, opts) => {
+  const row = rerank(plain, opts);
+  if (scored === plain) return row;
+  const saga = (s) => (s.c.rec.col ? s.c.rec.col[0] : null);
+  const stay = row.filter((s) => !also.knows(s.id));
+  const sagas = new Set(stay.map(saga).filter(Boolean));
+  const films = rerank(scored.filter((s) => also.knows(s.id) && !sagas.has(saga(s))), { ...opts, size: row.length - stay.length });
+  return row.map((s) => (stay.includes(s) ? s : films.shift())).filter(Boolean);
+};
+
 // ---------- reasons ----------
 const joinTitles = (list) => (list.length > 1 ? `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}` : list[0] || "");
 
@@ -218,6 +232,7 @@ const joinTitles = (list) => (list.length > 1 ? `${list.slice(0, -1).join(", ")}
 // closest to (when it is genuinely close), else the theme or genre it shares
 // with their taste.
 const whyFor = (s, model) => {
+  if (s.alsoLoved) return s.alsoLoved;
   const close = s.nearest.filter((e) => e.sim >= 0.2);
   if (close.length) {
     const first = close[0];
@@ -272,10 +287,11 @@ const becausePhrase = (a) => {
 
 // Build every personalised row.
 //   opts: { seed, household: Map, used: Set (ids already on the page: hero,
-//           continue watching, My List), isSeen(id), sizes, people: Map(personKey -> name) }
+//           continue watching, My List), isSeen(id), sizes, also (alsoloved.js),
+//           people: Map(personKey -> name) }
 // Returns { rows: [{ id, title, reason, items: [scored…] }], cold: bool }
 const buildRows = (model, cands, opts = {}) => {
-  const { seed = "", household = null, sizes = SIZES, personName = () => null } = opts;
+  const { seed = "", household = null, sizes = SIZES, personName = () => null, also = null } = opts;
   const used = new Set(opts.used || []);
   const fresh = cands.filter((c) => !model.seen.has(c.id) && !used.has(c.id));
   const rows = [];
@@ -311,11 +327,13 @@ const buildRows = (model, cands, opts = {}) => {
     return { rows, cold: true };
   }
 
-  const scored = scoreAll(model, fresh, { seed, household, mix: opts.mix, simWeights: opts.simWeights, tasteWeights: opts.tasteWeights });
+  const plain = scoreAll(model, fresh, { seed, household, mix: opts.mix, simWeights: opts.simWeights, tasteWeights: opts.tasteWeights });
+  // …and what people of the same taste loved, when that is known (alsoloved.js)
+  const scored = also ? also.reorder(plain, model) : plain;
   const byId = new Map(scored.map((s) => [s.id, s]));
 
   // 1. Picked for you — the calibrated, diversified best
-  const forYou = rerank(scored, {
+  const forYou = recommend(plain, scored, also, {
     size: sizes.recommended, target: model.genreShare, exclude: used,
     lambdaDiv: opts.lambdaDiv ?? 0.25, lambdaCal: opts.lambdaCal ?? 0.8, simWeights: opts.simWeights,
   });
@@ -466,6 +484,6 @@ const buildRows = (model, cands, opts = {}) => {
 };
 
 module.exports = {
-  scoreAll, rerank, buildRows, genreMix, klDivergence,
+  scoreAll, rerank, recommend, buildRows, genreMix, klDivergence,
   W_TASTE, MIX, COLD_MASS,
 };

@@ -53,7 +53,7 @@ ui.test("a lighter picture on an iPhone: the whole film's playlist, from the sam
   await player.open(page, srv, film.id, { min: 1 });
   await player.waitClock(page, 6, 40, 30000);
   const at = await player.clock(page);
-  await player.pick(page, "Settings", "480p");
+  await player.pick(page, "Quality", "Less data");
   await pollPage(page, () => /\/jit\/index\.m3u8\?v=h264-480&seg=fmp4/.test(document.querySelector(".player video").getAttribute("src") || ""), null, { timeout: 30000 });
   await player.advancing(page, { by: 1, timeout: 30000 });
   const now = await player.clock(page);
@@ -64,6 +64,7 @@ ui.test("a lighter picture on an iPhone: the whole film's playlist, from the sam
   assert.match(list, /#EXT-X-ENDLIST/, "a list with an end: nothing for the phone to wait on");
   assert.ok(marks.all.some((m) => m.name === "path" && m.path === "jit" && m.v === "h264-480"), JSON.stringify(marks.all.filter((m) => m.name === "path")));
   // and the whole film is there to seek in
+  await player.closePanel(page);
   await player.scrubTo(page, 0.8);
   await player.advancing(page, { by: 1, timeout: 30000 }).catch(async (e) => { throw new Error(`the seek: ${e.message} ${JSON.stringify(await player.state(page))} ${JSON.stringify(marks.all.slice(-6))}`); });
   assert.ok((await player.clock(page)) > 40);
@@ -78,7 +79,7 @@ ui.test("an iPhone set to play 5.1 keeps it on a lighter picture", { viewport: I
   const saw = asked(page);
   await player.open(page, srv, film.id, { min: 1 });
   await player.waitClock(page, 3, 40, 30000);
-  await player.pick(page, "Settings", "480p");
+  await player.pick(page, "Quality", "Less data");
   await pollPage(page, () => /\/jit\/index\.m3u8\?v=h264-480/.test(document.querySelector(".player video").getAttribute("src") || ""), null, { timeout: 30000 });
   await player.advancing(page, { by: 1, timeout: 30000 });
   const list = new URL(saw.whole()[0], srv.url);
@@ -98,7 +99,7 @@ ui.test("a file with no such playlist: the offset job, as before", { viewport: I
   await player.open(page, srv, film.id, { min: 1 });
   await player.waitClock(page, 6, 40, 30000);
   const at = await player.clock(page);
-  await player.pick(page, "Settings", "480p");
+  await player.pick(page, "Quality", "Less data");
   await pollPage(page, () => /\/transcode\/[^/]+\/\d+\/index\.m3u8\?v=h264-480/.test(document.querySelector(".player video").getAttribute("src") || ""), null, { timeout: 30000 });
   assert.ok((await jobFrom(page)) >= at - 4, "from where the film was");
   assert.equal(saw.whole().length, 1, "asked for once, not again");
@@ -113,7 +114,7 @@ ui.test("the playlist is there but the pieces are refused: the offset job takes 
   await player.open(page, srv, film.id, { min: 1 });
   await player.waitClock(page, 6, 40, 30000);
   const at = await player.clock(page);
-  await player.pick(page, "Settings", "480p");
+  await player.pick(page, "Quality", "Less data");
   await pollPage(page, () => /\/transcode\/[^/]+\/\d+\/index\.m3u8\?v=h264-480/.test(document.querySelector(".player video").getAttribute("src") || ""), null, { timeout: 30000 });
   assert.ok((await jobFrom(page)) >= at - 4, "where the film was, not 0:00");
   assert.equal(saw.offset().filter((u) => /seek=1/.test(u)).length, 1, "one job, not a round of them");

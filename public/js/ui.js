@@ -3,7 +3,10 @@ import { lite } from "./net.js";
 import { trailToast } from "./trail.js"; // [report trail] the words of every toast shown
 import { blurOf } from "./blur.js";
 import { warmOffer, warmReset, warmGo } from "./warm.js";
-import { navIcon } from "./navicons.js";
+import { icons } from "./icons.js";
+import { holdBack } from "./back.js";
+import { land } from "./land.js";
+export { icons };
 
 export const $ = (sel, root = document) => root.querySelector(sel);
 
@@ -111,65 +114,6 @@ export const hapticOnRelease = (ms = 12) => {
 // text into a piece of markup
 export const escapeHtml = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
-export const svg = (paths, attrs = "") =>
-  `<svg viewBox="0 0 24 24" fill="currentColor" ${attrs}>${paths}</svg>`;
-
-export const icons = {
-  // X-Ray: a scan frame around a figure
-  xray: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V5.500A1.500 1.500 0 015.500 4H8M16 4h2.500A1.500 1.500 0 0120 5.500V8M20 16v2.500a1.500 1.500 0 01-1.500 1.500H16M8 20H5.500A1.500 1.500 0 014 18.500V16"/><circle cx="12" cy="10" r="2.500"/><path d="M7.500 16.500c.800-2 2.400-3 4.500-3s3.700 1 4.500 3"/></svg>',
-  // Play: a triangle with properly round corners — a filled shape plus a
-  // round-joined outline of the same colour, which is what rounds it (elia:
-  // "more rounded and friendly but not too much"). Trailer has its own icon
-  // now (`clapper`), so the two no longer look like the same button twice.
-  play: svg('<path d="M9.3 6.7v10.6L17.8 12z" stroke="currentColor" stroke-width="3.3" stroke-linejoin="round"/>'),
-  // Trailer: the clapperboard — slate, striped arm lifted for "take one"
-  clapper: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.6 11h16.8v7.4a1.8 1.8 0 0 1-1.8 1.8H5.400a1.8 1.8 0 0 1-1.8-1.8z"/><path d="M3.6 11 2.800 7.300a1.200 1.200 0 0 1 .9-1.450l13.900-3.050a1.200 1.200 0 0 1 1.430.920l.570 2.600z"/><path d="m7.300 5.050 2.500 3.800M12 4l2.500 3.800"/></svg>',
-  pause: svg('<rect x="6" y="4" width="4.4" height="16" rx="1.4"/><rect x="13.6" y="4" width="4.4" height="16" rx="1.4"/>'),
-  back: svg('<path d="M15.5 4.5 8 12l7.5 7.5-1.8 1.8L4.4 12l9.3-9.3z"/>'),
-  // Thinner than `back` on purpose: these sit on top of artwork in the row
-  // scrollers, where the chunky arrow reads as a control you must press rather
-  // than a hint that there is more to the side.
-  chevronLeft: svg('<path d="M14.7 5.3 8 12l6.7 6.7 1.4-1.4L10.8 12l5.3-5.3z"/>'),
-  chevronRight: svg('<path d="M9.3 5.3 7.9 6.7 13.2 12l-5.3 5.3 1.4 1.4L16 12z"/>'),
-  plus: svg('<path d="M11 4h2v7h7v2h-7v7h-2v-7H4v-2h7z"/>'),
-  // Recommend (to someone in the household): a paper plane
-  recommend: svg('<path d="M3.4 20.4 21 12 3.4 3.6 3.4 10.2 15 12 3.4 13.8z"/>'),
-  check: svg('<path d="M9.6 16.4 5.2 12l-1.7 1.7 6.1 6.1L20.5 9l-1.7-1.7z"/>'),
-  // Close / remove: two round-ended strokes (the story player's own ✕,
-  // js/play/story.js). Sized in em so it takes the place of the typed ✕ it
-  // replaced without its button changing; a press lands on the button itself.
-  close: '<svg viewBox="0 0 24 24" width="1.35em" height="1.35em" fill="none" aria-hidden="true" focusable="false" pointer-events="none"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>',
-  cc: svg('<path d="M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 14H4V6h16v12zM6 10h2v2H6v-2zm0 4h8v2H6v-2zm10 0h2v2h-2v-2zm-6-4h8v2h-8v-2z"/>'),
-  forward10: svg('<path d="M12 3V1.8L16.2 5 12 8.2V6c-3.3 0-6 2.7-6 6s2.7 6 6 6 6-2.7 6-6h2c0 4.4-3.6 8-8 8s-8-3.6-8-8 3.6-8 8-8z"/><text x="8.2" y="15.5" font-size="7.5" font-weight="800" fill="currentColor">10</text>'),
-  back10: svg('<path d="M12 3V1.8L7.8 5 12 8.2V6c3.3 0 6 2.7 6 6s-2.7 6-6 6-6-2.7-6-6H4c0 4.4 3.6 8 8 8s8-3.6 8-8-3.6-8-8-8z"/><text x="8.2" y="15.5" font-size="7.5" font-weight="800" fill="currentColor">10</text>'),
-  next: svg('<path d="M6 18l8.500-6L6 6v12zM16 6v12h2V6h-2z"/>'),
-  pip: svg('<path d="M19 11h-8v6h8v-6zm4 8V4.98C23 3.88 22.1 3 21 3H3c-1.1 0-2 .88-2 1.98V19c0 1.1.9 2 2 2h18c1.1 0 2-.9 2-2zm-2 .02H3V4.97h18v14.05z"/>'),
-  // AirPlay: a screen with the triangle rising into it
-  airplay: svg('<path d="M6 22h12l-6-6-6 6zM21 3H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h4v-2H3V5h18v12h-4v2h4c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2z"/>'),
-  fullscreen: svg('<path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/>'),
-  speed: svg('<path d="M20.4 8.6a10 10 0 1 0 1.1 4.6h-2a8 8 0 1 1-.9-3.7l-3.4 3.4a2.5 2.5 0 1 0 1.4 1.4l5.6-5.6-1.8-.1z"/>'),
-  download: svg('<path d="M12 3v10.6l-3.8-3.8-1.4 1.4L12 17.4l5.2-6.2-1.4-1.4-2.8 3.8V3h-2zM5 19h14v2H5z"/>'),
-  // Onto YOUR machine, as opposed to onto the server — a screen with an arrow
-  // landing in it, so the two downloads on a page can't be mistaken for one.
-  downloadDevice: svg(
-    '<path d="M21 2H3a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h7v2H7v2h10v-2h-3v-2h7a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2zm0 14H3V4h18v12z"/>' +
-      '<path d="M11 6h2v3.2h2.2L12 13 8.8 9.2H11V6z"/>',
-  ),
-  // Film vs series, for the card tags. Both have to survive at 11px on top of
-  // artwork, so they are told apart by SILHOUETTE rather than by detail: a strip
-  // with a notched top edge against a clean screen on a stand. Detail finer than
-  // this (sprocket holes, a clapper hinge) turns to mush at that size.
-  film: svg(
-    '<path d="M18 4l2 4h-3l-2-4h-2l2 4h-3l-2-4H8l2 4H7L5 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V4h-4z"/>',
-  ),
-  series: svg('<rect x="2" y="4" width="20" height="13" rx="2"/><rect x="8" y="19" width="8" height="2" rx="1"/>'),
-  search: svg('<path d="M15.5 14h-.8l-.3-.3a6.5 6.5 0 1 0-.7.7l.3.3v.8l5 5 1.5-1.5-5-5zm-6 0a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9z"/>'),
-  info: svg('<path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/>'),
-  gear: svg('<path d="M19.4 13a7.6 7.6 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.5 7.5 0 0 0-1.7-1L15 3.5h-4l-.3 2.5a7.5 7.5 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6a7.6 7.6 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.5 7.5 0 0 0 1.7 1l.3 2.5h4l.3-2.5a7.5 7.5 0 0 0 1.7-1l2.4 1 2-3.4-2-1.6zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1)"/>'),
-  volume: svg('<path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/>'),
-  volumeOff: svg('<path d="M3 9v6h4l5 5V4L7 9H3zm18.5 3-2.2-2.2-1.4 1.4 2.2 2.2-2.2 2.2 1.4 1.4 2.2-2.2 2.2 2.2 1.4-1.4-2.2-2.2 2.2-2.2-1.4-1.4-2.2 2.2z" transform="scale(0.92)"/>'),
-};
-
 // Route external artwork through the server's disk cache (/img/ext): repeat
 // loads become LAN-instant and browsing survives a flaky internet. Local
 // /img/... URLs and unknown hosts pass through untouched — the server
@@ -193,15 +137,13 @@ const PROXY_ART_HOSTS = new Set([
 // drawn 150px wide on a phone doesn't need a 200 KB scan. Local library
 // covers (/img/<id>) and proxied catalogue art both take it; stills, frames
 // and unknown hosts pass through untouched.
-// `full` (artUpgrade.js): the address the picture deserves regardless of the
-// line — the one the idle-time upgrade swaps in later.
 const ART_MAX = 1920;
-export const artUrl = (u, w, { full = false } = {}) => {
+export const artUrl = (u, w) => {
   if (!u || typeof u !== "string") return u;
   // On a slow line (net.js) the picture is asked for at the size it is drawn,
   // not at the screen's 2–3× density: about a third of the bytes, and on a
   // phone-sized poster the difference is hard to see.
-  const density = lite() && !full ? 1 : Math.min(2, window.devicePixelRatio || 1);
+  const density = lite() ? 1 : Math.min(2, window.devicePixelRatio || 1);
   // 1920: as wide as the catalogue's backdrops come. (This stopped at 1280
   // until 1.6.81, and the billboard — drawn ~2100px wide on a 1080p monitor,
   // more on a scaled laptop — was that picture stretched: elia's "the hero
@@ -228,15 +170,6 @@ export const heroCover = (u) =>
   typeof u === "string" && /^https:\/\/[a-z0-9.-]*metahub\.space\/poster\/(small|medium)\//.test(u)
     ? u.replace(/\/poster\/(small|medium)\//, "/poster/large/")
     : u;
-// Is the poster what this screen's hero shows (the portrait rule in CSS)?
-export const heroShowsPoster = () => {
-  try { return matchMedia("(max-width: 900px) and (orientation: portrait)").matches; } catch { return false; }
-};
-
-// How wide a full-bleed hero backdrop is worth fetching for this screen.
-// (CSS pixels — artUrl multiplies by the screen's density and stops at the
-// source's own 1920.)
-export const heroArtWidth = ({ full = false } = {}) => Math.min(lite() && !full ? 780 : ART_MAX, window.innerWidth);
 
 // A poster <img> that can never strand a grey tile. Browsers never retry a
 // failed image on their own, so one transient CDN hiccup used to leave a
@@ -534,22 +467,17 @@ export const posterImg = (src, title, cls = "card-poster", fallbackCls = "card-f
     if (img.complete && img.naturalWidth > 0) reveal();
     ahead();
   }
-  let retried = false;
+  // The spare picture at once, then the first one again a moment later, then the words
+  // (in a span of their own: a tile can clamp them — personSheet).
+  const spare = backup && backup !== src ? backup : null;
+  let step = 0;
   img.onerror = () => {
-    if (!retried) {
-      retried = true;
-      setTimeout(() => {
-        if (img.isConnected)
-          img.src = src + (src.includes("?") ? "&" : "?") + "r=" + Date.now();
-      }, 1500);
+    step++;
+    if (step === 1 && spare) { img.dataset.backup = "1"; img.src = spare; return; }
+    if (step <= (spare ? 2 : 1) && navigator.onLine !== false) {
+      setTimeout(() => { if (img.isConnected) img.src = src + (src.includes("?") ? "&" : "?") + "r=" + Date.now(); }, 1500);
       return;
     }
-    if (backup && backup !== src && !img.dataset.backup) {
-      img.dataset.backup = "1";
-      img.src = backup;
-      return;
-    }
-    // (the words in a span of their own: a tile can clamp them — personSheet)
     img.replaceWith(el("div", { class: fallbackCls }, el("span", {}, title || "")));
   };
   return img;
@@ -565,44 +493,6 @@ export const viewWidth = () => widthNow || (widthNow = window.innerWidth);
 if (typeof window !== "undefined" && window.addEventListener) {
   window.addEventListener("resize", () => { widthNow = 0; }, { capture: true, passive: true });
 }
-
-// A CSS animation that runs for ever (the greeting's shine on Home) is a
-// frame of main-thread work 60 times a second for as long as it exists —
-// also while it is scrolled far out of sight. It is held while its element
-// is more than a screen away, and let go at the very point it would have
-// reached had it never stopped (its start time is kept and given back), so
-// whatever is on screen is the same frame for frame. The margin is a whole
-// screen so that it is running again before it can come into view.
-// -> stop(): no more holding (anything held plays on, at its own phase).
-export const holdWhileOffscreen = (node) => {
-  if (typeof IntersectionObserver === "undefined" || !node || !node.getAnimations) return () => {};
-  const held = new Map(); // animation -> the start time it had
-  let shown = true;
-  const apply = () => {
-    for (const a of node.getAnimations()) {
-      // (between play and pause there is a frame; decide once it has settled)
-      if (a.pending) { a.ready.then(apply, () => {}); continue; }
-      if (!shown && a.playState === "running" && a.startTime != null && a.playbackRate === 1) {
-        held.set(a, a.startTime);
-        a.pause();
-      } else if (shown && held.has(a)) {
-        const start = held.get(a);
-        held.delete(a);
-        if (a.playState === "paused") a.startTime = start; // plays again, where it would be
-      }
-    }
-  };
-  const io = new IntersectionObserver((entries) => {
-    shown = entries[entries.length - 1].isIntersecting;
-    apply();
-  }, { rootMargin: "100% 0px" });
-  io.observe(node);
-  return () => {
-    io.disconnect();
-    shown = true;
-    apply();
-  };
-};
 
 // Re-apply a saved scroll offset until the page is tall enough to hold it
 // (grids and rows fill in over several frames). Any real scroll input wins
@@ -632,27 +522,20 @@ export const restoreScrollY = (y) => {
   return give;
 };
 
-// Re-render the current screen in place — a setting changed, a title was
-// marked watched — and land back at the same scroll offset. The router
-// scrolls to the top on every render, which is right for a new page and
-// wrong for the page you're already on. Screens that re-render this way
-// call keptScrollFor(hash) once they've painted and restore what it returns.
-let keptScroll = null;
-export const rerenderInPlace = () => {
-  keptScroll = { hash: location.hash, y: window.scrollY || document.body.scrollTop || 0 };
-  window.dispatchEvent(new HashChangeEvent("hashchange"));
-};
-export const keptScrollFor = (hash) => {
-  const y = keptScroll && keptScroll.hash === hash ? keptScroll.y : 0;
-  keptScroll = null;
-  return y;
-};
-
 export const fmtDuration = (seconds) => {
   if (!seconds || seconds <= 0) return "";
-  const h = Math.floor(seconds / 3600);
-  const m = Math.round((seconds % 3600) / 60);
-  return h > 0 ? `${h}h ${m}m` : `${m}m`;
+  const all = Math.max(1, Math.round(seconds / 60));
+  const h = Math.floor(all / 60);
+  const m = all % 60;
+  return h ? (m ? `${h}h ${m}m` : `${h}h`) : `${m} min`;
+};
+
+// "ends 22:41": what a start now would mean for the evening. It follows the clock.
+const endWords = (seconds) => `ends ${new Date(Date.now() + seconds * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
+let endClock = 0;
+export const endsAt = (seconds) => {
+  endClock ||= setInterval(() => { if (!document.hidden) for (const n of document.querySelectorAll(".ends")) n.textContent = endWords(+n.dataset.left); }, 20000);
+  return el("span", { class: "ends", "data-left": String(Math.round(seconds)) }, endWords(seconds));
 };
 
 export const fmtClock = (seconds) => {
@@ -793,36 +676,7 @@ export const formatBadges = (item, { max = 5, codec: withCodec = true, subs: wit
   if (withSubs && (item.subtitles || []).length) push("CC");
   return out.slice(0, max);
 };
-// A source's picture and sound formats as badges — "Dolby Vision", "HDR10+",
-// "Dolby Atmos", "DTS:X"… — read off the release name by the server
-// (src/media/formats.js, `stream.formats`). Picture badges are warm, sound
-// badges cool; the top formats are filled. Text only, never a logo.
-const PICTURE_FMTS = ["Dolby Vision", "HDR10+", "HDR10", "HLG"];
-const TOP_FMTS = ["Dolby Vision", "HDR10+", "Dolby Atmos", "DTS:X"];
-export const formatPills = (list) => {
-  const fm = (list || []).filter(Boolean);
-  if (!fm.length) return null;
-  return el(
-    "div",
-    { class: "src-fmts", "aria-label": "Formats: " + fm.join(", ") },
-    fm.map((f) =>
-      el("span", { class: `fp ${PICTURE_FMTS.includes(f) ? "pic" : "snd"}${TOP_FMTS.includes(f) ? " top" : ""}${f === "Dolby Vision" ? " dv" : ""}` }, f),
-    ),
-  );
-};
-// The badges as a row node, or null when there is nothing to say.
-export const formatRow = (item, opts) => {
-  const list = formatBadges(item, opts);
-  if (!list.length) return null;
-  return el("span", { class: "fmt", "aria-label": "Formats: " + list.join(", ") }, list.map((t) => el("span", {}, t)));
-};
 
-// What the My List button says — the TV app's words, to the letter
-// (tv-native/src/api.ts LIST_ADDED, Overlays.tsx): one wording on every
-// screen of both clients. An add only adds to the list — it never starts a
-// download (elia 2026-10-26; the old My List downloads are gone).
-export const LIST_ADDED = "Added to My List";
-export const LIST_REMOVED = "Removed from My List";
 // The add or the removal did not reach the server: the button has gone back
 // to what is true, and this says so.
 export const listFailedLine = (adding) =>
@@ -833,28 +687,18 @@ let toastRoot;
 // undo pattern. Action toasts accept pointer events; plain ones stay inert.
 // `quiet`: a small, dim line that is gone in two seconds — for things the
 // app did by itself that nobody needs to act on.
-// ---------- Empty state: one pattern for every page with nothing on it ----------
-// A 64 px glass circle with the site's own icon, a title, ONE plain sentence
-// and at most one button (two only where each opens a path the page has no
-// other way to), centred in the page under its header (2026-12-11, the UI
-// round: My List, Household, Calendar, Downloads, Search, On this device …
-// each had its own — an emoji here, a bare line there).
-//   icon     a navicons.js name ("list", "calendar", "search" …) or an SVG string
-//   title    what is empty, in a few words
-//   text     one sentence: what will appear here and how (a string or nodes)
-//   action   { label, onclick | href, ui } — or an array of up to two
-//   hint     an optional quiet line under the sentence (a number, a state)
-//   compact  a smaller version for inside a section of a page (48 px circle)
-//   cls      extra classes for the page's own needs
-export const emptyState = ({ icon = "info", title = "", text = null, action = null, hint = null, compact = false, cls = "", role = null } = {}) => {
-  const svgIcon = /^\s*</.test(icon) ? icon : navIcon(icon) || icons[icon] || icons.info;
-  const acts = (Array.isArray(action) ? action : action ? [action] : []).slice(0, 2).map((a) => {
+// ---------- Nothing here ----------
+// The bare edge of the horizon, one friendly sentence, one button.
+//   title, text (words or nodes), hint (a quieter line)
+//   action  { label, onclick | href, ui, primary } — or up to two of them
+export const emptyState = ({ title = "", text = null, action = null, hint = null, compact = false, cls = "", role = null } = {}) => {
+  const acts = (Array.isArray(action) ? action : action ? [action] : []).slice(0, 2).map((a, i) => {
     if (a && a.nodeType) return a;
-    const attrs = { class: `btn small focusable${a.primary ? " btn-primary" : ""}`, "data-ui": a.ui || null, onclick: a.onclick || null };
+    const attrs = { class: `btn focusable${a.primary ?? i === 0 ? " btn-primary" : ""}`, "data-ui": a.ui || null, onclick: a.onclick || null };
     return a.href ? el("a", { ...attrs, href: a.href }, a.label) : el("button", { ...attrs, type: "button" }, a.label);
   });
-  return el("div", { class: `empty empty-state${compact ? " empty-compact" : ""}${cls ? ` ${cls}` : ""}`, role },
-    el("div", { class: "empty-art", "aria-hidden": "true", html: svgIcon }),
+  return el("div", { class: `empty${compact ? " compact" : ""}${cls ? ` ${cls}` : ""}`, role },
+    compact ? null : el("div", { class: "empty-arc", "aria-hidden": "true" }),
     title ? el("h2", { class: "empty-title" }, title) : null,
     text ? el("p", { class: "empty-text" }, text) : null,
     hint ? el("p", { class: "empty-hint" }, hint) : null,
@@ -892,8 +736,8 @@ export const toast = (message, icon = "ℹ️", action = null, { quiet = false }
   const node = el(
     "div",
     { class: "toast" + (action ? " has-action" : "") + (quiet ? " quiet" : "") },
-    el("span", {}, icon),
-    el("span", {}, message),
+    icon && icon.nodeType ? icon : null,
+    el("span", { class: "toast-words" }, message),
     action &&
       el("button", {
         class: "toast-act focusable",
@@ -915,6 +759,7 @@ export const toast = (message, icon = "ℹ️", action = null, { quiet = false }
   }
   setTimeout(() => node.classList.add("hide"), quiet ? 2200 : 5200);
   setTimeout(() => node.remove(), quiet ? 2800 : 5800);
+  return node;
 };
 
 // ---------- one dialog layout (ui-dialogs, 2026-12-11) ----------
@@ -943,7 +788,6 @@ export const toast = (message, icon = "ℹ️", action = null, { quiet = false }
 //   → { wrap, card, head, body, foot, close(reason), set(spec) }
 //     set({ title, sub, icon, body, actions, focus }) repaints a step of a
 //     dialog that walks through several (Children mode) in the same card
-const X_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 let dialogSeq = 0;
 // the dialogs that are open, the newest last: only the top one answers Esc /
 // Back (a question over a dialog used to close both on one press)
@@ -963,6 +807,7 @@ export const openDialog = ({
   const close = (reason = "close") => {
     if (closed) return;
     closed = true;
+    letGo();
     const at = dialogStack.lastIndexOf(me);
     if (at >= 0) dialogStack.splice(at, 1);
     document.removeEventListener("ui-back", onBack, true);
@@ -972,7 +817,7 @@ export const openDialog = ({
     if (removeDelay) setTimeout(() => wrap.remove(), removeDelay);
     else wrap.remove();
     if (returnTo && returnTo.isConnected && (!document.activeElement || document.activeElement === document.body || wrap.contains(document.activeElement))) {
-      returnTo.focus({ preventScroll: true });
+      land(returnTo);
     }
     if (onClose) onClose(reason);
   };
@@ -987,11 +832,11 @@ export const openDialog = ({
     else close("esc");
   };
   const xBtn = dismissible
-    ? el("button", { type: "button", class: "btn btn-icon focusable modal-x", "aria-label": "Close", "data-ui": closeUi, html: X_ICON, onclick: () => close("x") })
+    ? el("button", { type: "button", class: "btn btn-icon focusable modal-x", "aria-label": "Close", "data-ui": closeUi, html: icons.close, onclick: () => close("x") })
     : null;
   const titles = el("div", { class: "modal-titles" });
   const paintTitles = (t, s, i) => titles.replaceChildren(...[
-    el("h2", { class: "modal-title", id: titleId }, i && el("span", { class: "modal-icon", "aria-hidden": "true" }, i), el("span", { class: "modal-title-text" }, t)),
+    el("h2", { class: "modal-title", id: titleId }, i && i.nodeType ? el("span", { class: "modal-icon", "aria-hidden": "true" }, i) : null, t),
     s && el("p", { class: "modal-sub" }, s),
   ].filter(Boolean));
   paintTitles(title, sub, icon);
@@ -1020,6 +865,9 @@ export const openDialog = ({
     else close("esc");
   };
   window.addEventListener("keydown", onKey, true);
+  // The browser's Back: one step back inside the dialog, or it closes. (One
+  // that must be answered holds nothing.)
+  const letGo = dismissible ? holdBack(() => { if (back) back(); else close("esc"); return !closed; }) : () => {};
   const wrap = el("div", {
     class: `modal-backdrop ui-overlay${wrapCls ? ` ${wrapCls}` : ""}`,
     onclick: (e) => { if (e.target === wrap && dismissible) close("outside"); },
@@ -1037,15 +885,13 @@ export const openDialog = ({
   focusMod().then((m) => {
     if (closed) return;
     m.pushScope(wrap);
-    const t = pick();
-    if (t) t.focus({ preventScroll: true });
+    land(pick());
     // (what opened it may still be settling its own focus — the wall lands on
     // a tile a moment later: the dialog keeps the focus it chose, unless another
     // one has opened over it)
     setTimeout(() => {
       if (closed || dialogStack[dialogStack.length - 1] !== me || wrap.contains(document.activeElement)) return;
-      const again = pick();
-      if (again) again.focus({ preventScroll: true });
+      land(pick());
     }, 80);
   }).catch(() => {});
   const set = (spec = {}) => {
@@ -1056,7 +902,7 @@ export const openDialog = ({
     foot.hidden = !a.length;
     bodyEl.scrollTop = 0;
     focus = spec.focus ?? null;
-    setTimeout(() => { if (!closed) { const t = pick(); if (t) t.focus({ preventScroll: true }); } }, 40);
+    setTimeout(() => { if (!closed) land(pick()); }, 40);
   };
   return { wrap, card, head, body: bodyEl, foot, close, set };
 };
@@ -1087,7 +933,7 @@ export const confirmSheet = ({ title, text, ok = "OK", cancel = "Cancel", icon =
 export const promptSheet = ({ title, text, placeholder = "", value = "", type = "text", ok = "Save", cancel = "Cancel", icon = null }) =>
   new Promise((resolve) => {
     let answer = null;
-    const input = el("input", { class: "focusable sheet-input", type, placeholder, value, autocomplete: "off", spellcheck: "false", autocapitalize: "off", "aria-label": title });
+    const input = el("input", { class: "in focusable sheet-input", type, placeholder, value, autocomplete: "off", spellcheck: "false", autocapitalize: "off", "aria-label": title });
     const submit = () => { answer = input.value.trim() || null; d.close("ok"); };
     input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); submit(); } });
     const d = openDialog({
@@ -1101,26 +947,6 @@ export const promptSheet = ({ title, text, placeholder = "", value = "", type = 
       onClose: () => resolve(answer),
     });
   });
-
-// Append many nodes without a long synchronous layout hitch: the first
-// `eager` land now (fills the viewport), the rest fill in over the next few
-// frames. Returns a cancel() to abort pending work (e.g. on re-render).
-export const appendProgressive = (parent, nodes, eager = 24, chunk = 12) => {
-  for (let i = 0; i < Math.min(eager, nodes.length); i++) parent.append(nodes[i]);
-  let i = eager;
-  let timer = 0;
-  // setTimeout(0) (not rAF) so the eager content paints first, and so it
-  // still completes if the frame loop is throttled (backgrounded WebView).
-  const pump = () => {
-    const end = Math.min(i + chunk, nodes.length);
-    const frag = document.createDocumentFragment();
-    for (; i < end; i++) frag.append(nodes[i]);
-    parent.append(frag);
-    if (i < nodes.length) timer = setTimeout(pump, 0);
-  };
-  if (nodes.length > eager) timer = setTimeout(pump, 0);
-  return () => timer && clearTimeout(timer);
-};
 
 // The returned function also carries `.flush()` (run a pending call NOW —
 // pressing Search on the keyboard shouldn't wait out the typing pause) and

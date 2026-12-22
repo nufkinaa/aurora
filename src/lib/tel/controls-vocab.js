@@ -6,15 +6,14 @@ module.exports = {
   // actions
   "actions.pick": "tp",
   // browse
-  "browse.category.pick": "wtp",
-  "browse.chip.pick": "w",
+  "browse.category.pick": "tp",
   "browse.filter.clear": "wp",
-  "browse.genre.open": "w",
-  "browse.loadmore": "w",
   "browse.option.pick": "w",
-  "browse.retry": "tp",
+  "browse.genre.pick": "w", // a word over Movies and Shows
+  "browse.here": "w", // only what is on this server
+  "browse.retry": "wtp",
   "browse.sort.open": "w",
-  "browse.surprise": "wtp",
+  "browse.surprise": "tp",
   "browse.unwatched": "wtp",
   // children mode (the account's own switch: public/js/childmode.js, tv-native src/childMode.ts + its sheets — docs/children-mode.md)
   "child.age": "wtp", // an age chip (Who is watching?)
@@ -26,18 +25,45 @@ module.exports = {
   // calendar (the Calendar screen: public/js/screens/calendar.js, tv-native screens/Calendar.tsx, phone/screens/Calendar.tsx)
   "calendar.day": "wtp", // a day of the month grid
   "calendar.month": "wtp", // the previous / next month arrows
-  "calendar.next": "wtp", // the Next up line
+  "calendar.next": "tp", // the Next up line
   "calendar.open": "wtp",
   "calendar.play": "wtp",
   "calendar.retry": "wtp",
-  "calendar.save": "wtp",
-  "calendar.tab": "wtp",
+  "calendar.save": "tp",
+  "calendar.tab": "tp",
   "calendar.today": "wtp", // back to today
-  "calendar.view": "wtp", // the Month / List switch
+  "calendar.view": "tp", // the Month / List switch
   // card
   "card.open": "wtp",
-  "card.remove": "w",
-  "card.hh.add": "w", // household recommendations: the "+" on a recommended card
+  "card.more": "w", // the dots under a wide card
+  "card.quicklist": "w", // a mouse on a poster: on or off My List
+  "choose.again": "w", // Help me choose: Not this
+  "choose.back": "w", // the one before it
+  "choose.kind": "w", // anything, a film, a show
+  "choose.more": "w",
+  "choose.open": "w",
+  "choose.play": "w",
+  "choose.retry": "w",
+  "choose.together": "w", // Choose with others
+  "menu.details": "w", // the menu of a card (its dots, a hold, a right-click)
+  "menu.dismiss": "w", // Not for me
+  "menu.mylist": "w",
+  "menu.play": "w",
+  "menu.playontv": "w",
+  "menu.recommend": "w",
+  "menu.mute": "w", // on a recommendation: "No more from Dana"
+  "menu.remove": "w",
+  "menu.watched": "w",
+  "mylist.browse": "w", // an empty list: Find something
+  "mylist.calendar": "w", // Coming up: the calendar
+  "mylist.edit": "w", // a phone: choose several
+  "mylist.remove": "w",
+  "mylist.retry": "w",
+  "mylist.watched": "w", // the fold of finished ones
+  "person.close": "w", // somebody from a film (public/js/personSheet.js)
+  "person.retry": "w",
+  "person.search": "w",
+  "person.story": "w",
   // detail
   "detail.download.cancel": "wtp",
   "detail.download.device": "w",
@@ -46,7 +72,6 @@ module.exports = {
   "detail.episode.wish": "wp", // offline wish: an episode on its way, saved to this phone when it lands
   "detail.episode.play": "wtp",
   "detail.episode.replace": "wt",
-  "detail.episode.playontv": "w", // [phone-remote]
   "detail.episode.watched": "w",
   "detail.follow": "wtp",
   "detail.franchise": "wtp", // "Part of … · 12 of 34 — Watch in order" (franchise order, 2026-11-09)
@@ -55,17 +80,20 @@ module.exports = {
   "detail.mylist": "wtp",
   "detail.offline": "w",
   "detail.offline.choose": "wp", // a show's "Choose episodes" (offlineChoose.js / phone offline/ChooseSheet.tsx)
-  "detail.offline.wish": "wp", // offline wish: "This device too" beside a download on its way
+  "detail.offline.wish": "p", // offline wish: "This device too" beside a download on its way
+  "detail.party": "w", // Watch together (a title's More)
   "detail.play": "wtp",
   "detail.replace": "wtp",
   "detail.playontv": "w", // [phone-remote]
+  "detail.rate": "w", // Rate: Loved it, It was good, Not for me
   "detail.recommend": "wtp",
   "detail.restart": "wtp",
+  "detail.retry": "w", // a title that did not open: Try again
   "detail.rollagain": "w",
   "detail.save": "w",
   "detail.season.open": "w",
-  "detail.season.pick": "tp",
-  "detail.season.watched": "tp",
+  "detail.season.pick": "wtp",
+  "detail.season.watched": "wtp",
   "detail.similar": "t",
   "detail.source.download": "wtp",
   "detail.source.pick": "t",
@@ -73,8 +101,6 @@ module.exports = {
   "detail.sources": "wtp",
   "detail.sources.fold": "w",
   "detail.sources.more": "w",
-  "detail.sources.retry": "w",
-  "detail.synopsis.more": "w",
   "detail.trailer": "wtp",
   "detail.trailer.close": "w",
   "detail.trailer.pick": "w",
@@ -83,9 +109,8 @@ module.exports = {
   // downloadpicker
   "downloadpicker.confirm": "w",
   // downloads
-  "downloads.another": "w",
   "downloads.cancel": "w",
-  "downloads.offline.save": "wp", // a ready download saved to this device
+  "downloads.offline.save": "p", // a ready download saved to this device
   "downloads.offline.wish": "wp", // a download on its way: "This device too"
   "downloads.open": "w",
   "downloads.play": "w",
@@ -93,16 +118,23 @@ module.exports = {
   "downloads.retry": "w",
   "downloads.row": "tp",
   // franchise (the franchise page, #/franchise/:id)
-  "franchise.entry": "wtp",
+  "franchise.entry": "tp",
   "franchise.order": "wtp",
-  "franchise.play": "wtp",
-  "franchise.save": "wtp",
+  "franchise.next.more": "w", // the next part, large
+  "franchise.next.mylist": "w",
+  "franchise.next.open": "w",
+  "franchise.next.play": "w",
+  "franchise.retry": "w",
+  "franchise.play": "tp",
+  "franchise.save": "tp",
   // home
   "home.hero.details": "wtp",
-  "home.hero.mute": "wt",
+  "home.hero.mute": "t",
   "home.hero.party": "t",
-  "home.hero.pick": "w",
   "home.hero.play": "wtp",
+  "home.hero.more": "w", // the menu of the title on top
+  "home.party": "w", // Also watching
+  "home.choose": "w", // Help me choose, at the end of Home
   "home.retry": "wtp",
   "home.hh.all": "wt", // "Show all recommended"
   "home.wrapped": "wtp", // the Wrapped season shortcut on Home: gone at 2027-01-01 Israel time (public/js/wrappedPromo.js, tv-native src/wrappedSeason.ts)
@@ -111,55 +143,53 @@ module.exports = {
   // mylist
   "mylist.filter": "tp",
   // nav
-  "nav.ai": "wt",
-  "nav.calendar": "wt", // the Calendar: the website's nav, the TV's rail (phones: More)
+  "nav.ai": "t",
+  "nav.calendar": "t", // the Calendar: the website's nav, the TV's rail (phones: More)
   "nav.downloads": "w",
-  "nav.getapps": "w", // the profile menu's "Get the apps" (/install)
   "nav.home": "wtp",
   "nav.movies": "wtp",
   "nav.mylist": "wtp",
-  "nav.more": "wp", // the More of the phone website's tab bar (js/navmore.js) and of the phone app
-  "nav.new": "w",
+  "nav.more": "p", // the More of the phone website's tab bar (js/navmore.js) and of the phone app
   "nav.profile": "wtp",
-  "nav.remote": "wp", // [phone-remote] (phone: the top bar's TV button while a TV is on)
-  "nav.saved": "w",
+  "nav.remote": "p", // [phone-remote] the top bar's TV button while a TV is on
   "nav.search": "wtp",
-  "nav.settings": "wtp",
+  "nav.settings": "tp",
   "nav.shows": "wtp",
+  "nav.you": "w", // your face in the bar
   // more (the menu behind the tab bar's More: the phone website's side menu, js/navmore.js, and the phone app's More sheet, the same lines)
-  "more.apps": "wp",
-  "more.calendar": "wp",
-  "more.children": "wp",
-  "more.downloads": "wp",
-  "more.home": "wp",
-  "more.household": "wp",
-  "more.list": "wp",
-  "more.movies": "wp",
-  "more.new": "wp",
-  "more.pair": "wp",
-  "more.party": "wp",
-  "more.pick": "wp",
-  "more.profile": "wp",
-  "more.remote": "wp",
-  "more.report": "wp",
-  "more.saved": "wp",
-  "more.search": "wp",
-  "more.settings": "wp",
-  "more.shows": "wp",
-  "more.taste": "wp",
-  "more.wrapped": "wp",
+  "more.apps": "p",
+  "more.calendar": "p",
+  "more.children": "p",
+  "more.downloads": "p",
+  "more.home": "p",
+  "more.household": "p",
+  "more.list": "p",
+  "more.movies": "p",
+  "more.new": "p",
+  "more.pair": "p",
+  "more.party": "p",
+  "more.pick": "p",
+  "more.profile": "p",
+  "more.remote": "p",
+  "more.report": "p",
+  "more.saved": "p",
+  "more.search": "p",
+  "more.settings": "p",
+  "more.shows": "p",
+  "more.taste": "p",
+  "more.wrapped": "p",
   // newpassword
   "newpassword.signout": "tp",
   "newpassword.submit": "tp",
   // offline (the size sheet "Save to this device — which size?": tv-native/src/phone/offline/SizeSheet.tsx;
   // "Choose episodes": public/js/offlineChoose.js and the phone's ChooseSheet.tsx)
   "offline.choose.all": "wp", // Select all (the season shown)
-  "offline.choose.cancel": "wp", // Not now
-  "offline.choose.clear": "wp", // Clear (the season shown)
+  "offline.choose.cancel": "p", // Not now
+  "offline.choose.clear": "p", // Clear (the season shown)
   "offline.choose.pick": "wp", // an episode ticked / unticked
   "offline.choose.save": "wp", // "Save N episodes"
   "offline.choose.season": "wp", // the season switch inside the sheet
-  "offline.choose.size": "wp", // the size, once for all of them
+  "offline.choose.size": "p", // the size, once for all of them
   "offline.always": "p", // "Always use the size I pick"
   "offline.notnow": "p",
   "offline.scope.pick": "p", // a wish: "And every new episode of season N" / "…of this show"
@@ -168,20 +198,20 @@ module.exports = {
   // party
   "party.join": "tp",
   // peek
-  "peek.close": "w",
-  "peek.hh.dismiss": "wt",
-  "peek.recommend": "wt",
-  "peek.details": "wt",
-  "peek.mylist": "wt",
-  "peek.play": "wt",
-  "peek.playontv": "w", // [phone-remote]
-  "peek.remove": "w",
+
+  "peek.hh.dismiss": "t",
+  "peek.recommend": "t",
+  "peek.details": "t",
+  "peek.mylist": "t",
+  "peek.play": "t",
+  // [phone-remote]
+
   // pick
-  "pick.another": "wtp",
-  "pick.example": "wtp",
-  "pick.go": "wtp",
-  "pick.open": "wtp",
-  "pick.option": "wtp",
+  "pick.another": "tp",
+  "pick.example": "tp",
+  "pick.go": "tp",
+  "pick.open": "tp",
+  "pick.option": "tp",
   "pick.retry": "t",
   "pick.unfold": "t",
   // picker
@@ -191,64 +221,86 @@ module.exports = {
   "player.airplay": "w",
   "player.audio.dialogue": "wtp",
   "player.audio.night": "wtp",
+  "player.audio.normal": "wt",
   "player.audio.pick": "wtp",
-  "player.autoplay": "tp",
-  "player.back": "tp",
+  "player.autoplay": "p",
+  "player.back": "wtp",
+  "player.end.like": "wt", // the end of a film or a season: one like it,
+  "player.end.rate": "wt", // "How was it?",
+  "player.end.tell": "wt", // and who would like it
+  "player.episodes.open": "wt",
+  "player.episodes.pick": "wt",
+  "player.episodes.season": "wt",
   "player.fullscreen": "w",
-  "player.mute": "wtp",
+  "player.mute": "w",
   "player.next": "wtp",
-  "player.offline": "w", // the settings menu's "Save to this device" row
+  "party.ask.close": "w", // the people one asks in to watch together (public/js/recommend.js askTogether)
+  "party.ask.link": "w", // start with nobody asked: a link
+  "party.ask.person": "w",
+  "party.ask.send": "w",
   "player.party": "wtp",
+  "player.party.ask": "w", // Ask somebody in
+  "player.party.end": "wtp",
   "player.party.handover": "wtp",
   "player.party.react": "wtp",
-  "player.party.share": "wtp", // (the phone build only: PHONE in the shared Player.tsx)
+  "player.party.share": "wp", // (the phone build only: PHONE in the shared Player.tsx)
   "player.party.start": "wtp",
   "player.party.tapjoin": "w",
   "player.pip": "w",
-  "player.playpause": "wtp",
+  "player.playpause": "wp",
   "player.playontv": "w", // [phone-remote]
-  "player.quality.pick": "w",
-  "player.recommend": "w", // a film's credits card
+  "player.quality.pick": "wt",
+  "player.offline": "w", // the gear's "Download": onto this device
   "player.replace": "wtp",
+  "player.report": "wtp",
   "player.retry": "wtp",
-  "player.scrub": "wtp",
-  "player.seek.back": "wtp",
-  "player.seek.fwd": "wtp",
+  "player.scrub": "wt",
+  "player.seek.back": "wp",
+  "player.seek.fwd": "wp",
   "player.settings.open": "wtp",
   "player.skipintro": "wtp",
+  "player.skipintro.always": "wt",
+  "player.skipintro.undo": "wtp",
   "player.slowstart.lower": "tp",
   "player.slowstart.wait": "tp",
-  "player.speed.open": "wtp",
+  "player.speed.open": "p",
   "player.speed.pick": "wtp",
   "player.stall.lower": "tp",
   "player.stall.retry": "tp",
   "player.startover": "wtp",
   "player.stillwatching.done": "wtp",
   "player.stillwatching.keep": "wtp",
+  "player.subtitles.another": "wt", // "Not in time?": the next one in that language
+  "player.subtitles.nudge": "wt",
   "player.subtitles.open": "wtp",
+  "player.subtitles.others": "wt",
   "player.subtitles.pick": "wtp",
   "player.subtitles.resync": "wtp",
   "player.subtitles.style": "wtp",
+  "player.subtitles.timing": "wt",
   "player.subtitles.undo": "wtp",
+  "player.undoseek": "wtp",
   "player.franchise.dismiss": "wtp", // the end card's next film in a franchise
   "player.franchise.open": "wtp", // …when it is a show: Open / Choose episode
   "player.franchise.play": "wtp",
-  "player.franchise.save": "wtp",
+  "player.franchise.save": "p",
   "player.upnext.dismiss": "wtp",
   "player.upnext.play": "wtp",
+  "player.versions": "wt", // Other versions: the title's page, at its versions
+  "player.wrong": "wt",
   "player.xray": "wtp",
   // profile
   "profile.add": "wp",
-  "profile.gate.close": "w",
   "profile.pick": "wtp",
   "profile.pin.submit": "tp",
   "profile.save": "wp",
   "profile.unlock": "wtp",
   // household (the "Show all recommended" page)
-  "household.filter": "wt",
+  "household.filter": "t",
   "household.tab": "wt",
+  "household.retry": "w",
   // rating
-  "rating.star": "wp",
+  "rating.star": "p",
   // remote (the phone as a remote, #/remote) [phone-remote]; "p": the phone app's remote is the same screen (2026-11-11)
   "remote.audio": "wp",
   "remote.back": "wp",
@@ -261,7 +313,7 @@ module.exports = {
   "remote.more": "wp",
   "remote.mute": "wp",
   "remote.next": "wp",
-  "remote.padmode": "wp",
+  "remote.padmode": "p",
   "remote.play": "wp",
   "remote.playpause": "wp",
   "remote.rename": "wp",
@@ -275,21 +327,21 @@ module.exports = {
   "remote.volume": "wp",
   // recommend (the Recommend sheet)
   "recommend.close": "wtp",
+  "recommend.link": "w", // Copy link
   "recommend.person": "wt",
   "recommend.send": "wtp",
   // report
-  "report.peek": "wtp", // "See what will be sent"
+  "report.peek": "tp", // "See what will be sent"
   "report.send": "wtp",
   // replace ("Problem with this copy? → Get another version")
   "replace.cancel": "wtp",
   "replace.cancel.ask": "tp", // Cancel on "on its way": the next sheet asks (the site asks with its shared confirm sheet)
   "replace.early": "tp", // "Download it anyway" on a pre-release copy (the site asks with its shared confirm sheet)
-  "replace.next": "wtp", // the last try ended: Pick another version
+  "replace.next": "tp", // the last try ended: Pick another version
   "replace.other": "wtp", // the last try ended: Something else is wrong
   // "Other": a few words first, then the question (Jesse's report, 2026-11-08)
-  "replace.other.another": "wtp", // Yes — pick another version
-  "replace.other.next": "wtp", // the words are in: Next
-  "replace.other.note": "w", // the field (the TV's and the phone's is a TextInput, not tagged)
+  "replace.other.another": "tp", // Yes — pick another version
+  "replace.other.next": "tp", // the words are in: Next
   "replace.other.send": "wtp", // No — just send it (a report, nothing downloads)
   "replace.other.voice": "tp", // Say it: the microphone
   "replace.pick": "wtp",
@@ -297,43 +349,110 @@ module.exports = {
   // row
   "row.arrow": "w",
   // saved
-  "saved.clear.watched": "wp", // On this device: "Remove watched" (Undo on the line that follows)
+  "saved.clear.watched": "p", // On this device: "Remove watched" (Undo on the line that follows)
   "saved.job.cancel": "p", // a save on its way: Cancel (what it had goes)
   "saved.job.dismiss": "p", // a save that didn't make it: Dismiss
   "saved.job.pause": "p", // a save on its way: Pause (what is saved stays)
   "saved.job.resume": "p", // a paused save: Resume (carries on from where it was)
   "saved.job.retry": "p", // a save that didn't make it: Retry
-  "saved.next.save": "wp", // under a show: "Choose episodes"
-  "saved.offer.save": "w", // nothing saved yet: one of the titles worth saving
-  "saved.pack": "w", // "Pack for a trip" (opens the sheet)
-  "saved.pack.go": "w", // the sheet: pack what is ticked
-  "saved.pack.length": "w", // the sheet: how long the trip is
-  "saved.pack.pick": "w", // the sheet: a title ticked / unticked
+  "saved.next.save": "p", // under a show: "Choose episodes"
   "saved.play": "wp",
-  "saved.play.next": "wp", // a show's card: play the episode that is next
+  "saved.play.next": "p", // a show's card: play the episode that is next
   "saved.remove": "wp",
-  "saved.remove.show": "wp", // a show's card: all its episodes off this device
+  "saved.remove.show": "p", // a show's card: all its episodes off this device
   "saved.rest.open": "wp", // a title page with no connection: "On this device"
   "saved.rest.play": "wp", // a title page with no connection: play the copy on this device
   "saved.rest.retry": "wp", // a title page with no connection: "Try again"
-  "saved.smartnext": "wp", // the "Keep the next episode ready" switch
-  "saved.wish.cancel": "wp",
-  "saved.wish.dismiss": "wp",
+  "saved.smartnext": "p", // the "Keep the next episode ready" switch
+  "saved.wish.cancel": "p",
+  "saved.wish.dismiss": "p",
   // search
   "search.clear": "wp",
+  "search.best.more": "w", // the title that was meant, large
+  "search.best.mylist": "w",
+  "search.best.open": "w",
+  "search.best.play": "w",
+  "search.choose": "w",
+  "search.example": "w", // a sentence to try
+  "search.person.open": "w",
+  "search.recent.forget": "w",
   "search.recent.pick": "wtp",
   "search.retry": "wtp",
-  "search.suggestion.pick": "wtp",
+  "search.suggestion.pick": "tp",
   "search.voice": "wtp",
   "search.voice.lang": "wtp",
   // settings
-  "settings.accent": "w",
+  "download.again": "w",
+  "download.line": "w",
+  "download.mobile": "w",
+  "download.pause": "w",
+  "download.play": "w",
+  "download.remove": "w",
+  "download.size": "w",
+  "download.sound": "w",
+  "download.stop": "w",
+  "download.unwish": "w",
+  "downloads.clearwatched": "w",
+  "downloads.file": "w",
+  "downloads.find": "w",
+  "downloads.more": "w",
+  "downloads.save": "w",
+  "downloads.trip": "w",
+  "downloads.trip.go": "w",
+  "report.answer": "w",
+  "saved.episodes": "w",
+  "downloads.all": "w",
+  "settings.apps": "w",
+  "settings.back": "w",
+  "settings.delete": "w",
+  "settings.devices.all": "w",
+  "settings.devname": "w",
+  "settings.dlsize": "w",
+  "settings.email": "w",
+  "settings.face": "w",
+  "settings.face.save": "w",
+  "settings.google": "w",
+  "settings.group": "w",
+  "settings.history": "w",
+  "settings.history.clear": "w",
+  "settings.history.more": "w",
+  "settings.history.open": "w",
+  "settings.history.remove": "w",
+  "settings.internet": "w",
+  "settings.keepnext": "w",
+  "settings.next": "w",
+  "settings.notify": "w",
+  "settings.pair": "w",
+  "settings.password": "w",
+  "settings.recommend": "w",
+  "settings.signout.all": "w",
+  "settings.signout.one": "w",
+  "settings.skipintros": "w",
+  "settings.smartnext": "w",
+  "settings.sound": "w",
+  "settings.sublang": "w",
+  "settings.sublook": "w",
+  "settings.subs": "w",
+  "settings.target": "w",
+  "settings.tidy": "w",
+  "settings.tv": "w",
+  "settings.tvauto": "w",
+  "settings.usage": "w",
+  "settings.wifi": "w",
+  "tvbar.open": "w",
+  "tvbar.playpause": "w",
+  "whatsnew.earlier": "w",
+  "you.downloads": "w",
+  "you.new": "w",
+  "you.report": "w",
+  "you.settings": "w",
+  "you.signout": "w",
+  "you.switch": "w",
   "settings.audio.dialogue": "t",
   "settings.audio.night": "t",
   "settings.autoplay": "tp",
   "settings.av.fps": "t", // Match frame rate (TV round 2026-10-19; the site shows it under "On the TV" with settings.toggle)
   "settings.av.surround": "t", // Surround sound
-  "settings.done": "w",
   "settings.downloads": "tp",
   "settings.genre": "tp",
   "settings.hh.mute": "wtp", // Recommendations: Mute / Muted
@@ -344,9 +463,8 @@ module.exports = {
   "settings.party": "tp",
   "settings.ready": "tp", // Tell me when it's ready (the person's; the site's is settings.toggle)
   "settings.report": "tp",
-  "settings.rows.hide": "w",
   "settings.signout": "tp",
-  "settings.taste": "tp",
+  "settings.taste": "wtp",
   "settings.wrapped": "t", // Settings: Your Aurora Wrapped (the phone has its own: phone.settings.wrapped)
   "settings.subs.auto": "tp",
   "settings.subs.bg": "t",
@@ -356,8 +474,6 @@ module.exports = {
   "settings.subs.pos": "t",
   "settings.subs.size": "t",
   "settings.subs.weight": "t",
-  "settings.theme": "w",
-  "settings.toggle": "w",
   "settings.trailers": "t",
   "settings.tvname": "t", // [phone-remote]
   "settings.tvname.pick": "t", // [phone-remote]
@@ -366,8 +482,8 @@ module.exports = {
   "settings.whatsnew": "t",
   // taste (the swipe picker, #/taste)
   // "What do we watch tonight?" (screens/group.js, TV and phone GroupPick.tsx)
-  "group.open": "wtp",
-  "group.start": "wtp",
+  "group.open": "tp",
+  "group.start": "tp",
   "group.join": "wtp",
   "group.option": "wtp",
   "group.deal": "wtp",
@@ -383,9 +499,9 @@ module.exports = {
   "group.again": "wtp",
   "group.leave": "wtp",
   "group.end": "wtp",
-  "group.howto": "wtp",
-  "group.tutorial.next": "wtp",
-  "group.tutorial.skip": "wtp",
+  "group.howto": "tp",
+  "group.tutorial.next": "tp",
+  "group.tutorial.skip": "tp",
   "group.screen": "wt", // a big screen: swipe here too / only show the code and the result
   "group.votehere": "wt", // the room's screen takes a seat of its own (the TV: vote with the remote)
   // "Let Aurora pick" (2026-11-29: the AI reads everyone's taste and vibe)
@@ -396,32 +512,33 @@ module.exports = {
   "group.vibe.change": "wtp", // Change my vibe (said already)
   "group.ask": "wtp", // Ask Aurora now (host) / Something else (the AI's picks)
   "group.swipe": "wtp", // Swipe instead
-  "taste.back": "wp",
+  "taste.back": "p",
   "taste.done": "wtp",
-  "taste.edit": "wp",
-  "taste.key": "w",
+  "taste.edit": "p",
   "taste.love": "wtp",
   "taste.more": "wtp",
-  "taste.nope": "wtp",
-  "taste.skip": "wtp",
-  "taste.swipe": "wp",
-  "taste.undo": "wtp",
+  "taste.nope": "tp",
+  "taste.search": "w", // the search on "Tap a few you loved"
+  "taste.skip": "tp",
+  "taste.swipe": "p",
+  "taste.undo": "tp",
   "taste.unnope": "wp",
   // signin
-  "signin.getapps": "w", // "Get the apps" at the foot of the sign-in / request-access card
+  "door.back": "w", // the arrow of a page of the door (public/js/door.js)
+  "signin.keep": "w", // Keep me signed in on this device
   "signin.mode.google": "t",
   "signin.mode.qr": "p",
   "signin.mode.typed": "p",
   "signin.submit": "tp",
   // state
   "state.action": "t",
-  // story (the Aurora Play story frame: public/js/play/story.js — Wrapped and any other story;
+  // story (Wrapped's show: public/js/screens/wrapped.js, tv-native src/phone/play/WrappedStory.tsx;
   // on the TV the same three moves of screens/Wrapped.tsx: Right or OK, Play/Pause, Left)
   "story.close": "wp",
   "story.next": "wt",
   "story.pause": "wtp",
   "story.prev": "wt",
-  "story.skip": "wp", // Skip to the summary
+  "story.skip": "p", // Skip to the summary
   // toast
   "toast.action": "p", // the button on a toast (Undo after a Remove)
   // update
@@ -434,14 +551,11 @@ module.exports = {
   "whatsnew.log": "t",
   // wrapped (Aurora Wrapped, #/wrapped: public/js/screens/wrapped.js)
   "wrapped.all": "wp", // the story's finale: All the numbers
-  "wrapped.browse": "w", // Back to browsing / Find something to watch
   "wrapped.done": "t", // the TV story's finale (and its empty page): Done
   "wrapped.replay": "wtp",
-  "wrapped.retry": "wt",
+  "wrapped.retry": "t",
   "wrapped.share": "wp", // Share / Save the picture (the summary card)
   "wrapped.story": "wp", // the page's Play the story
-  // xray
-  "xray.more": "w",
   // phone — the Android phone app's own controls (tv-native/src/phone)
   "phone.browse.genre": "p", // Browse: the genre chip
   "phone.detail.episodes": "p", // a show's page: All episodes

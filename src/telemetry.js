@@ -330,22 +330,6 @@ const start = (getGauges) => {
 
 // ---------- analytics (computed from sessions) ----------
 
-// Seconds this profile has watched TODAY (local calendar day, same as the
-// charts). Read-only over the sessions already recorded — nothing new is
-// stored. Sessions carry the profile NAME, which is what the presence layer
-// reports, so callers pass the name rather than the id.
-const todayWatchSec = (profileName) => {
-  if (!profileName) return 0;
-  const today = dayKey(new Date().toISOString());
-  let sec = 0;
-  for (const s of sessions.data) {
-    if (s.profile !== profileName) continue;
-    if (dayKey(s.startedAt) !== today) continue;
-    sec += s.watchedSec || 0;
-  }
-  return Math.round(sec);
-};
-
 const analytics = (days = 14) => {
   const cutoff = Date.now() - days * 86400 * 1000;
   const inRange = sessions.data.filter((s) => new Date(s.startedAt).getTime() >= cutoff);
@@ -647,7 +631,6 @@ module.exports = {
   sweep,
   addOfflinePlay,
   analytics,
-  todayWatchSec,
   wrappedFor,
   hoursBoard,
   LIVE_WRITE_MS,

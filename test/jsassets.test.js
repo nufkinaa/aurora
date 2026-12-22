@@ -109,10 +109,10 @@ test("a changed file gets a new address, an unchanged one keeps its own", () => 
 test("the boot list is everything main.js needs before it can run", () => {
   const boot = jsassets.closure(PUBLIC, assetver.BOOT_ENTRIES);
   assert.equal(boot[0], "/js/main.js");
-  // the four the hand-kept list had missed
-  for (const url of ["/js/net.js", "/js/blur.js", "/js/artUpgrade.js", "/js/glassTone.js", "/js/offline.js"]) assert.ok(boot.includes(url), url);
+  // two a list kept by hand had missed, and the one boot asks for by itself
+  for (const url of ["/js/net.js", "/js/blur.js", "/js/offline.js"]) assert.ok(boot.includes(url), url);
   // nothing that is for later
-  for (const url of ["/js/screens/player.js", "/js/vendor/hls.min.js", "/js/screens/discover-detail.js"]) assert.ok(!boot.includes(url), url);
+  for (const url of ["/js/screens/player.js", "/js/vendor/hls.min.js", "/js/screens/title.js"]) assert.ok(!boot.includes(url), url);
   // complete: every static import of a listed module is listed
   for (const url of boot) for (const dep of jsassets.asset(PUBLIC, url).imports) assert.ok(boot.includes(dep), `${url} -> ${dep}`);
 });
@@ -148,7 +148,7 @@ test("the shell: an import map, the preload script ahead of the stylesheet, a ve
   assert.equal(old[0], map["/js/main.js"], "the entry is versioned for every browser");
   assert.ok(old.slice(1).every((h) => !h.includes("?")), "a browser without import maps preloads what its imports will ask for");
   // a shell without the app's entry script is left alone
-  const other = fs.readFileSync(path.join(PUBLIC, "browser.html"), "utf-8");
+  const other = fs.readFileSync(path.join(PUBLIC, "admin", "index.html"), "utf-8");
   assert.equal(assetver.withModules(other, PUBLIC), other);
 });
 
@@ -221,7 +221,7 @@ test("an address that names another screen preloads that screen's code too", () 
     if (r === "/" || r === "/party/:code") assert.equal(hit.length, 0, r);
     else assert.equal(hit.length, 1, `${r}: its screen's module is not known to the preload table`);
   }
-  assert.equal(entries.find(([, e]) => e === "/js/screens/discover-detail.js")[0], "^#(?:/movie/[^/]+|/show/[^/]+|/discover/[^/]+/[^/]+)(?:[/?]|$)");
+  assert.equal(entries.find(([, e]) => e === "/js/screens/title.js")[0], "^#(?:/movie/[^/]+|/show/[^/]+|/discover/[^/]+/[^/]+)(?:[/?]|$)");
   const html = assetver.withModules(fs.readFileSync(path.join(PUBLIC, "index.html"), "utf-8"), PUBLIC);
   const code = html.slice(html.indexOf("<script>(function(){var S=") + 8).split("</script>")[0];
   const run = (hash) => {
@@ -234,7 +234,7 @@ test("an address that names another screen preloads that screen's code too", () 
   const boot = run("#/");
   assert.deepEqual(run(""), boot);
   assert.ok(run("#/movies").includes("/js/screens/browse.js") && !boot.includes("/js/screens/browse.js"));
-  assert.ok(run("#/discover/movie/tt123").includes("/js/screens/discover-detail.js"));
+  assert.ok(run("#/discover/movie/tt123").includes("/js/screens/title.js"));
   assert.ok(run("#/search").includes("/js/screens/search.js"));
   assert.equal(new Set(run("#/show/abc")).size, run("#/show/abc").length, "nothing is listed twice");
 });
@@ -343,7 +343,7 @@ test("the offline worker's list (/sw-manifest.json) is the page, the stylesheet 
     assert.deepEqual(modules.map(key).sort(), jsassets.list(PUBLIC));
     const map = jsassets.importMap(PUBLIC);
     for (const f of modules) assert.equal(f.from, map[f.url], `${f.url} is copied from the address the import map gives it`);
-    assert.deepEqual(manifest.files.filter((f) => !key(f).startsWith("/js/")).map(key), ["/", "/index.html", "/css/aurora.css"]);
+    assert.deepEqual(manifest.files.filter((f) => !key(f).startsWith("/js/")).map(key), ["/", "/index.html", "/fonts/mona-sans-latin.woff2", "/css/aurora.css"]);
     assert.match(manifest.version, /^\d+-[0-9a-f]{8}$/);
   } finally {
     server.closeAllConnections();

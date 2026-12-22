@@ -742,6 +742,10 @@ let src = {
   similarFetch: async (type, imdbId) => (await similarLib().similar(type === "show" ? "series" : "movie", imdbId)).items || [],
   canFetchPeople: () => !!config.TMDB_KEY,
   personFetch: (name) => tmdbPerson(name),
+  personCached: (name) => {
+    const hit = (seen().data.people || {})[norm(name)];
+    return hit && hit.photo !== undefined && Date.now() - hit.at < TMDB_PERSON_TTL ? hit : null;
+  },
   remember: (items) => rememberSeen(items),
 };
 
@@ -853,6 +857,7 @@ const build = () => {
     if (!lib.genres.length && m.genres && m.genres.length) lib.genres = m.genres;
     if (!lib.synopsis && m.synopsis) lib.synopsis = m.synopsis;
     lib.pop = Math.max(lib.pop, pop);
+    lib.fame = Math.max(lib.fame || 0, pop); // (how known it is, whether or not it is here)
   };
   const addCatalog = (m, pop) => {
     if (!m || !m.imdbId || !m.title) return;
@@ -1212,7 +1217,7 @@ const docsFromItems = (items, idx) => {
   return out;
 };
 
-const buildRelated = (idx, { anchor = null, similarItems = null, person = null, genre = null, exclude, allow }) => {
+const buildRelated = (idx, { anchor = null, similarItems = null, genre = null, exclude, allow }) => {
   const out = [];
   const have = new Set(exclude);
   const push = (d, why) => {
@@ -1221,10 +1226,6 @@ const buildRelated = (idx, { anchor = null, similarItems = null, person = null, 
     have.add(d.key);
     out.push(card(d, { why }));
   };
-  if (person) {
-    for (const d of docsFromItems(person.items, idx)) push(d, { kind: "person", label: `With ${person.name}` });
-    return { label: `With ${person.name}`, kind: "person", items: out };
-  }
   if (anchor) {
     const d0 = anchor.doc;
     if (d0.imdbId) {
@@ -1257,7 +1258,7 @@ const tmdbPerson = async (name) => {
   const store = seen();
   const people = store.data.people || (store.data.people = {});
   const hit = people[key];
-  if (hit && Date.now() - hit.at < TMDB_PERSON_TTL) return hit;
+  if (hit && hit.photo !== undefined && Date.now() - hit.at < TMDB_PERSON_TTL) return hit; // (no `photo`: kept before faces were)
   if (personMiss.has(key) && Date.now() - personMiss.get(key) < 6 * 3600 * 1000) return null;
   if (personInFlight.has(key)) return personInFlight.get(key);
   const p = (async () => {
@@ -1284,7 +1285,10 @@ const tmdbPerson = async (name) => {
     const shows = await addImdbIds(mapItems(top.filter((c) => c.media_type === "tv"), "series"), "series");
     const order = new Map(top.map((c, i) => [c.id, i]));
     const items = [...movies, ...shows].filter((m) => m.imdbId).sort((a, b) => order.get(a.tmdbId) - order.get(b.tmdbId));
-    const entry = { name: person.name, id: person.id, items, ids: items.map((m) => m.imdbId), at: Date.now() };
+    const entry = {
+      name: person.name, id: person.id, dept: person.known_for_department || null,
+      photo: person.profile_path ? `https://image.tmdb.org/t/p/w185${person.profile_path}` : null, items, ids: items.map((m) => m.imdbId), at: Date.now(),
+    };
     people[key] = entry;
     if (norm(person.name) !== key) people[norm(person.name)] = entry;
     const keys = Object.keys(people);
@@ -1297,8 +1301,36 @@ const tmdbPerson = async (name) => {
   return p;
 };
 
+// Who the words name, when they name a person of the index: the closest name,
+// then the one with the most titles. `first`: the person is what was meant,
+// not a film — unless a title people know says it better ("Rocky" is a film,
+// "World War II with Tom Hanks" is no answer to "tom hanks").
+const known = (d) => d.inLibrary || d.notable;
+const personMeant = (Q, idx, title) => {
+  let best = null;
+  for (const [s, t] of personTiers(Q)) {
+    const p = idx.people.get(s);
+    if (p && (!best || t > best.t || (t === best.t && p.keys.size > best.n))) best = { name: p.name, s, t, n: p.keys.size };
+  }
+  if (!best || (best.t < 420 && (Q.len < 5 || best.n < 3))) return null;
+  const bar = best.t === 420 ? 1000 : best.t === 400 ? 820 : 800;
+  best.first = !(title && title.tier >= bar && known(title.doc));
+  return best.first || best.t === 420 || Q.words.length > 1 ? best : null;
+};
+const PERSON_MAX = 40;
+// Their titles, most watched first (TMDB's own order when it was asked).
+const personDocs = (idx, who, entry) => {
+  const out = new Set(entry ? docsFromItems(entry.items, idx) : []);
+  const mine = who && idx.people.get(who.s);
+  const rest = mine ? [...mine.keys].map((k) => (k.startsWith("lib:") ? idx.byLib.get(k.slice(4)) : idx.byImdb.get(k))).filter(Boolean) : [];
+  const fame = (d) => (d.inLibrary ? d.fame || 0.1 : d.pop);
+  for (const d of rest.sort((a, b) => fame(b) - fame(a) || (a.title < b.title ? -1 : 1))) out.add(d);
+  return [...out];
+};
+
 // ---------- the search ----------
 const spokenLib = lazy(require, "./spoken");
+const episodeAsk = lazy(require, "./episodeask");
 // Hebrew that matched this well is placed: a title's official Hebrew name
 // (900+), or the whole English title by its sounds (media/hebrew.js) —
 // below it the Hebrew Wikipedia is asked for the English name (search below)
@@ -1329,6 +1361,32 @@ const within = (p, ms) => Promise.race([p, new Promise((r) => { const t = setTim
 // opts.wait: also wait (on a budget) for the live catalogue and for a related
 // row that has to be fetched. Without it the answer is what is in memory
 // right now, and `pending` says a second call with wait would add to it.
+//
+// The words name an episode ("breaking bad s2e5"): the answer for the show's
+// name, the show first, with `episode` { key, season, episode, title, play }.
+// Null when a title is really called that ("Star Wars: Episode IV"), or no
+// show answers to the name.
+const episodeSearch = async (asked, Q, idx, opts) => {
+  const whole = opts.asked ? null : rank(Q, idx, { allow: opts.allow || null, limit: 1 })[0];
+  if (whole && (whole.kind === "title" || whole.kind === "aka") && whole.tier >= 900) return null;
+  const r = await search(asked.title.slice(0, 80), { ...opts, noEpisode: true });
+  const bar = asked.season == null || asked.episode == null ? 1000 : 820;
+  const i = r.results.findIndex((x) => x.type === "show" && x.match && (x.match.tier >= bar || (x.match.tier >= 560 && x.inLibrary) || x.match.kind === "aka"));
+  if (i < 0) return r.pending ? { ...r, results: [], related: [], relatedLabel: null, relatedKind: null, anchor: null } : null;
+  const [show] = r.results.splice(i, 1);
+  r.results.unshift(show);
+  const now = ensureIndex();
+  const d = (show.inLibrary && now.byLib.get(show.inLibrary)) || now.byImdb.get(show.imdbId) || null;
+  const season = asked.season == null ? 1 : asked.season;
+  const number = asked.episode;
+  const here = d && d.inLibrary && number != null
+    ? (d.item.seasons || []).flatMap((se) => (se.episodes || []).map((e) => ({ ...e, season: e.season || se.number }))).find((e) => e.season === season && e.episode === number)
+    : null;
+  const named = d && d.eps && number != null ? d.eps.find((e) => e.s === season && e.e === number) : null;
+  const { person, ...rest } = r;
+  return { ...rest, episode: { key: show.key, season, episode: number, title: named ? named.title : null, play: here && here.id ? { id: here.id } : null } };
+};
+
 const search = async (q, opts = {}) => {
   const started = process.hrtime.bigint();
   const Q = parseQuery(q);
@@ -1336,6 +1394,11 @@ const search = async (q, opts = {}) => {
   if (!Q.len) return empty;
   const idx = ensureIndex();
   const allow = typeof opts.allow === "function" ? opts.allow : null;
+  const asked = opts.noEpisode ? null : opts.asked || episodeAsk().ask(Q.text); // (`asked`: media/spoken.js heard one)
+  if (asked) {
+    const r = await episodeSearch(asked, Q, idx, { ...opts, allow });
+    if (r) return { ...r, q: Q.text };
+  }
   const limit = Math.min(Math.max(parseInt(opts.limit, 10) || 60, 1), 80);
   const wantLive = !opts.localOnly && (opts.commit || Q.len >= LIVE_MIN);
   let pending = false;
@@ -1360,6 +1423,16 @@ const search = async (q, opts = {}) => {
       else pending = true;
     }
     if (hit) lives.push(hit);
+  }
+  // (somebody's name: their face and films are asked for beside the catalogue, not after it)
+  const asking = new Map(); // name → their entry, on its way
+  const askPerson = (name) => {
+    if (!asking.has(name)) asking.set(name, Promise.resolve().then(() => src.personFetch(name)).catch(() => null));
+    return asking.get(name);
+  };
+  if (opts.wait && src.canFetchPeople()) {
+    const w = personMeant(Q, idx, null);
+    if (w && w.t === 420) askPerson(w.name);
   }
   let live = null;
   if (lives.length) {
@@ -1394,10 +1467,42 @@ const search = async (q, opts = {}) => {
   const bestTitle = ranked.find((c) => c.kind === "title" || c.kind === "aka");
   const anchor = anchorOf(ranked);
   const genre = !bestTitle || bestTitle.tier < 1000 ? genreName : null;
-  const localPerson = ranked[0] && ranked[0].kind === "person" ? ranked[0].label : null;
+  // a person: someone the index knows, or a name TMDB knows (asked only when no
+  // title people know really matched — a title search never costs a lookup)
+  let who = genre ? null : personMeant(Q, idx, bestTitle);
+  let entry = null;
+  const looksLikeName = Q.len >= 5 && !/\d/.test(Q.f.raw.s) && (Q.words.length >= 2 || !!who);
+  const titled = bestTitle && bestTitle.tier >= LIFTED && (known(bestTitle.doc) || bestTitle.tier >= 1000);
+  if (!genre && looksLikeName && (who ? who.first || who.t === 420 : !titled) && src.canFetchPeople()) {
+    const name = who ? who.name : Q.text;
+    try { entry = src.personCached(name); } catch {}
+    if (!entry && opts.wait) {
+      const t0 = Date.now();
+      entry = (await within(askPerson(name), RELATED_BUDGET)) || null;
+      waited += Date.now() - t0;
+    } else if (!entry) pending = true;
+    if (entry && !who && (entry.items || []).length) who = { name: entry.name, s: norm(entry.name), t: 400, first: true };
+  }
+  let person = null;
+  let list = ranked;
+  if (who) {
+    const theirs = personDocs(idx, who, entry)
+      .filter((d) => (!opts.type || d.type === opts.type) && (!allow || allow(cardItem(d)))).slice(0, PERSON_MAX)
+      .map((doc) => ({ doc, tier: who.t, kind: "person", label: who.name }));
+    if (theirs.length) {
+      const face = entry ? { name: entry.name, id: entry.id ? `tmdb:${entry.id}` : null, photo: entry.photo || null, dept: entry.dept || null } : { name: who.name, id: null, photo: null, dept: null };
+      person = { ...face, first: who.first, count: who.first ? theirs.length : 0, items: who.first ? [] : theirs.map(resultCard) };
+      if (who.first) {
+        const mine = new Set(theirs.map((c) => c.doc.key));
+        list = [...theirs, ...ranked.filter((c) => !mine.has(c.doc.key) && !(c.kind === "person" && c.label === who.name))].slice(0, Math.max(limit, theirs.length));
+      }
+    }
+  }
 
   let related = { label: null, kind: null, items: [] };
-  if (anchor) {
+  if (person && person.first) {
+    // (their titles lead the results; nothing is "more like" a person)
+  } else if (anchor) {
     let similarItems = null;
     const d0 = anchor.doc;
     let cached = null;
@@ -1414,19 +1519,8 @@ const search = async (q, opts = {}) => {
     related = buildRelated(idx, { anchor, similarItems, exclude, allow });
   } else if (genre) {
     related = buildRelated(idx, { genre, exclude, allow });
-  } else {
-    // a person: someone the index knows, or a name TMDB knows (asked only
-    // when no title really matched — a title search never costs a people lookup)
-    const titleStrong = bestTitle && bestTitle.tier >= LIFTED;
-    const looksLikeName = Q.len >= 5 && !/\d/.test(Q.f.raw.s) && (Q.words.length >= 2 || !!localPerson);
-    if (!titleStrong && looksLikeName && src.canFetchPeople()) {
-      if (opts.wait) {
-        const t0 = Date.now();
-        const person = (await within(Promise.resolve().then(() => src.personFetch(localPerson || Q.text)).catch(() => null), RELATED_BUDGET)) || null;
-        waited += Date.now() - t0;
-        if (person && person.items && person.items.length) related = buildRelated(ensureIndex(), { person, exclude, allow });
-      } else pending = true;
-    }
+  } else if (person) {
+    related = { label: `With ${person.name}`, kind: "person", items: person.items.filter((x) => !exclude.includes(x.key)).slice(0, RELATED_MAX) };
   }
 
   // Hebrew the index could not place — no official Hebrew name, no English
@@ -1462,11 +1556,14 @@ const search = async (q, opts = {}) => {
 
   return {
     q: Q.text,
-    results: ranked.map(resultCard),
+    results: list.map(resultCard),
+    // { name, id, photo, dept, first, count, items }: the first `count` results
+    // are this person's; not `first`: a title was meant, theirs are in `items`
+    ...(person ? { person } : {}),
     related: related.items,
     relatedLabel: related.items.length ? related.label : null,
     relatedKind: related.items.length ? related.kind : null,
-    anchor: anchor ? { key: anchor.doc.key, title: anchor.doc.title } : null,
+    anchor: anchor && !(person && person.first) ? { key: anchor.doc.key, title: anchor.doc.title } : null,
     pending,
     catalogFailed,
     // the engine's own time: what it waited for outside (the catalogue, TMDB) is not in it

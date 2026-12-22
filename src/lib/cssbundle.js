@@ -14,14 +14,12 @@
 // individual files. The hash of the bundle rides the shell's ?v= (assetver
 // asks here for /css/aurora.css), so the bundle long-caches like the rest.
 //
-// browser.html keeps its individual <link>s: it only uses the first three
-// sheets, and it is not a page a phone cold-loads. The admin (public/admin/)
-// has sheets of its own.
+// The admin (public/admin/) has sheets of its own.
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 
-const ORDER = ["tokens.css", "base.css", "components.css", "screens.css", "responsive.css", "glass.css"];
+const ORDER = ["tokens", "base", "sky", "shell", "kit", "cards", "hero", "title", "browse", "player", "settings", "lists", "remote", "play", "door"].map((n) => `n/${n}.css`);
 
 // Strip /* … */ comments and collapse layout whitespace. A small state machine
 // rather than a regex: a comment opener inside a string or a url() must be

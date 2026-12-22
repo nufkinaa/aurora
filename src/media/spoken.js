@@ -370,7 +370,8 @@ const search = async (text, opts = {}) => {
     return { ...empty, q: "", spoken };
   }
   // (the engine's own Hebrew Wikipedia step is this file's, below: asked once, here)
-  const ask = (c) => Promise.resolve(engine.search(c.q, { ...opts, noHebrewFallback: true })).then((r) => ({ c, r }), () => null);
+  const asked = (c) => (c.via === "as-said" || (n.season == null && n.episode == null) ? { noEpisode: true } : { asked: { title: c.q, season: n.season, episode: n.episode } });
+  const ask = (c) => Promise.resolve(engine.search(c.q, { ...opts, noHebrewFallback: true, ...asked(c) })).then((r) => ({ c, r }), () => null);
   const tries = (await Promise.all(n.candidates.map(ask))).filter(Boolean);
   if (!tries.length) throw new Error("search failed");
   let best = tries[0];
