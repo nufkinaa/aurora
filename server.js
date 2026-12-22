@@ -209,14 +209,13 @@ app.use(require("./src/lib/airtoken").middleware);
   // Everything that serves DATA: the API, video streams, avatars, the artwork
   // proxy-cache (/img/*), prepared offline copies (/offline/* — a whole film;
   // it was missing here until 1.6.91, so one could be fetched with no session)
-  // and the generic URL proxy (/proxy). Deliberately NOT
-  // gated: the app shell + login screen assets, /admin + /web shells (their
-  // APIs gate themselves), /download and /download/phone (the TV and phone
+  // Deliberately NOT gated: the app shell + login screen assets, the /admin
+  // shell (its APIs gate themselves), /download and /download/phone (the TV and phone
   // installers — a device needs one before it can ever sign in; they carry no
   // personal data), and /.well-known/assetlinks.json (Android reads it with
   // no session).
   const GATED = (p) =>
-    /^\/(api|stream|avatars|img|offline)\//.test(p) || p === "/proxy";
+    /^\/(api|stream|avatars|img|offline)\//.test(p);
   // (bounded: the key is the start of any refused path, which a client with
   // no session chooses — lib/sayonce.js, perf-server 2026-11-10)
   const wallSaid = require("./src/lib/sayonce").sayOnce({ max: 500, windowMs: 60 * 1000 });
@@ -294,7 +293,6 @@ app.use(require("./src/routes/avcaps")); // what a device can play, and how a ti
 // /clipwave/v1 with an access key the admin makes (routes/clipwave.js)
 app.use(require("./src/routes/clipwave"));
 app.use(require("./src/routes/nettune"));
-app.use(require("./src/routes/proxy"));
 
 // Processed profile avatars (re-encoded 256px JPEGs — see routes/profiles.js).
 // Immutable long-cache is safe: re-uploads change the ?v the clients use.
@@ -354,8 +352,6 @@ app.get("/admin", (req, res) => {
   // in page memory, so a refresh re-shows the prompt — nothing is remembered.
   res.sendFile(path.join(__dirname, "public", "admin", "index.html"), { headers: { "Cache-Control": "no-cache" } });
 });
-
-app.get("/web", (req, res) => shell(res, "browser.html"));
 
 // The TV-pairing QR encodes this short path; it lands the phone in the SPA's
 // confirm screen. A plain redirect so the QR stays small and the page gets

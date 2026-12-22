@@ -1,5 +1,5 @@
 // You: on a phone, what the menu behind your face holds on a computer.
-import { el } from "../ui.js";
+import { el, viewWidth } from "../ui.js";
 import { state } from "../state.js";
 import { navigate } from "../router.js";
 import { faceLines } from "../face.js";
@@ -7,6 +7,7 @@ import { onMessage } from "../ws.js";
 import { untilLeave } from "../router.js";
 
 export const renderYou = (root) => {
+  if (viewWidth() > 760) return location.replace("#/preferences"); // (the menu behind the face has the rest)
   const p = state.profile || {};
   const list = el("div", { class: "you-lines" });
   const paint = () => {

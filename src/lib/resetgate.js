@@ -77,7 +77,7 @@ const authz = require("./authz");
 
 // Everything that serves data — the sign-in wall's list (server.js), plus
 // /offline/ (the prepared copy a phone saves: video, served by routes/stream.js).
-const GATED = (p) => /^\/(api|stream|avatars|img|offline)\//.test(p) || p === "/proxy";
+const GATED = (p) => /^\/(api|stream|avatars|img|offline)\//.test(p);
 
 // What the request carries, and whose it is while it is LIVE.
 const read = (req) => {
