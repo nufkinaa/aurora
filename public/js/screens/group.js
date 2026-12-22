@@ -318,14 +318,16 @@ const room = ({ page, pid, options, first, anew }) => {
   const found = () => {
     const a = s.ai || {};
     const picks = a.picks || [];
+    const other = () => button("Another mood", (e) => act("ai", {}, e.currentTarget), { primary: !picks.length, ui: "group.ai" });
+    if (!picks.length) return el("div", { class: "room-wait" }, el("h1", {}, "Nothing this time"), el("p", {}, a.note || ""),
+      el("div", { class: "room-do" }, other(), button("Answer films instead", (e) => act("again", {}, e.currentTarget), { ui: "group.swipe" }), more([])));
     return el("div", { class: "found" },
-      el("h1", {}, picks.length ? "For tonight" : "Nothing this time"), a.note ? el("p", { class: "found-note" }, a.note) : null,
+      el("h1", {}, "For tonight"), a.note ? el("p", { class: "found-note" }, a.note) : null,
       el("div", { class: "found-list" }, picks.map((p, i) => el("article", {}, picture(p.card, 480),
         el("div", {}, el("h2", { dir: "auto" }, p.card.title), el("p", { class: "found-meta" }, G.cardMeta(p.card)), p.why ? el("p", { dir: "auto" }, p.why) : null,
           p.for && p.for.length && p.for.length < voters().length ? el("p", { class: "found-meta", dir: "auto" }, G.forLine(p.for)) : null,
           el("button", { type: "button", class: `btn small focusable${i ? "" : " btn-primary"}`, "data-ui": "group.play", html: `${icons.play}<span>${G.playLabel(s)}</span>`, onclick: (e) => { pressedPlay = true; act("choose", { key: p.key }, e.currentTarget); } }))))),
-      el("div", { class: "room-do" }, button("Something else", (e) => act("ask", {}, e.currentTarget), { primary: !picks.length, ui: "group.ask" }),
-        button("Another mood", (e) => act("ai", {}, e.currentTarget), { ui: "group.ai" }), more([films()])));
+      el("div", { class: "room-do" }, button("Something else", (e) => act("ask", {}, e.currentTarget), { ui: "group.ask" }), other(), more([films()])));
   };
 
   const chosen = () => {
