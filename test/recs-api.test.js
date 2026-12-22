@@ -107,7 +107,8 @@ test("with the recommender up: its rows are on Home, explained, with nothing wat
   const ids = rows.map((x) => x.id);
   assert.equal(ids[0], "recommended");
   assert.ok(ids.some((id) => id.startsWith("because-")), `a because row (${ids})`);
-  assert.ok(ids.includes("stretch"), `the exploration row (${ids})`);
+  assert.ok(r.body.rows.length <= 8, `at most eight rows (${r.body.rows.map((x) => x.id)})`);
+  assert.ok(ids.some((id) => /^(theme-|stretch$|person-)/.test(id)), `and one beyond the obvious (${ids})`);
   const watched = new Set(Object.keys(profiles.stateOf("p-heist").titles));
   const seen = new Set();
   for (const row of rows) {
@@ -135,7 +136,7 @@ test("old clients: the shape they read is untouched; what is new is additive", a
     assert.ok(Array.isArray(row.items) && row.items.length > 0);
   }
   // the ids older clients know keep their meaning
-  assert.ok(r.body.rows.some((x) => x.id === "recommended" && x.title === "Recommended for You"));
+  assert.ok(r.body.rows.some((x) => x.id === "recommended" && x.title === "Picked for you"));
   assert.ok(r.body.rows.some((x) => x.id === "trending-stream"), "the generic shelves are still there");
   // the TV's diet (?slim=1) carries the same rows
   const slim = await get("/api/home?profile=p-heist&slim=1");

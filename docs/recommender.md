@@ -1,6 +1,6 @@
 # The recommender
 
-How Aurora decides what to put in "Recommended for You", "Because you finished …",
+How Aurora decides what to put in "Picked for you", "Because you finished …",
 "More like this" and the rows around them. One engine on the server
 (`src/media/recs/`); the website and the TV app both read its output.
 
@@ -20,7 +20,7 @@ vectors of what they watched, and every score can be broken down and read.
 | `recs/index.js` | Glue: caches, `/api/home` rows, the per-profile re-order of "More like this", the daily sync. `ALGO` lives here. |
 | `recs/tmdb.js` | The one door to TMDB: paced (~9 requests/s), retried once, counted. |
 | `vibe.js`, `similar.js` | "More like this" (the vibe ranker, v5) and its row cache. |
-| `taste.js`, `hero.js` | The previous recommenders — still the fallback while the index is not in memory, and for a profile nothing is known about. |
+| `homerows.js` | Which rows Home shows: at most eight, in reading order, no title twice. |
 
 ## A title (`features.js`)
 
@@ -121,17 +121,17 @@ Rows, in order — no title appears in two of them, nothing watched appears at a
 
 | id | title | built from |
 | --- | --- | --- |
-| `recommended` | Recommended for You | the calibrated, diversified best |
+| `recommended` | Picked for you | the calibrated, diversified best |
 | `because-<imdbId>` (≤2) | Because you finished / loved / watched X | the neighbourhood of one strongly liked title |
 | `theme-<slug>` (≤2) | More heists & capers | a theme at least two liked titles share |
 | `person-<tmdbId>` (≤1) | From the director / creator of X | a maker behind two liked titles, or one loved one |
-| `stretch` | Something Different | well-rated titles outside the person's usual genres and far from everything they liked |
+| `stretch` | Something different | well-rated titles outside the person's usual genres and far from everything they liked |
 
 Every item carries `why`; every row carries `reason` and (optionally) `sub`.
 
 Cold start (almost no history): the Settings genre picks + what other profiles
 in the household have liked in the last 90 days + quality. No picks and no
-household: no personalised rows; the generic home is served as before.
+household: no personalised rows. Home is then what is new, what is popular and four genre shelves.
 
 Children mode: candidates are filtered by the same rule as the kids gate
 before ranking (so the rows are full, not filtered down), and the gate in front

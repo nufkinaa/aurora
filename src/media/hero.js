@@ -421,74 +421,9 @@ const select = ({
   return sample(tasteRanked, blindRanked, count, random);
 };
 
-// ---------- the Recommended row ----------
-
-// A recommendation is something you have NOT already got, seen, or decided on.
-//
-// The old row failed that on every count, for reasons worth writing down because
-// they are easy to reintroduce:
-//
-//   - it filtered with `!progress[item.id]`, and a streamable title has no
-//     library id, so the watched check was `progress[undefined]` and never fired
-//   - it then SORTED BY `userRating`, actively promoting the titles you had
-//     rated — which are, almost by definition, the ones you have already seen
-//   - it interleaved the library 50/50, so half the row was films sitting in
-//     Recently Added and All Movies two rows down
-//   - watchlist titles came through untouched, duplicating My List
-//
-// So this is discovery only: streamable, not downloaded, not seen, not rated, not
-// listed. The library still feeds the affinity map — what you have watched is how
-// we know what to suggest — it just does not supply the answers.
-const recommend = ({
-  local = [],
-  streamAll = [],
-  ratings = {},
-  likedGenres = [],
-  progress = {},
-  streamItems = {},
-  watchlist = [],
-  exclude = [],
-  count = 18,
-  now = Date.now(),
-} = {}) => {
-  const { all, isSeen, affinity } = taste({
-    local,
-    streamAll,
-    ratings,
-    likedGenres,
-    progress,
-    streamItems,
-  });
-
-  const listed = new Set();
-  for (const entry of watchlist) {
-    const key = typeof entry === "string" ? entry : entry && (entry.imdbId || entry.id);
-    if (key) listed.add(key);
-  }
-  // The billboard is showing these right now, a few hundred pixels up.
-  const onScreen = new Set(exclude.map(titleKey));
-  const rated = ratedBy(ratings);
-
-  return byScoreDesc(
-    all.filter(
-      (item) =>
-        item.source === "stream" &&
-        !item.inLibrary &&
-        !isSeen(item) &&
-        !rated(item) &&
-        !listed.has(item.id) &&
-        !listed.has(item.imdbId) &&
-        !onScreen.has(titleKey(item)) &&
-        playable(item, now),
-    ),
-    (item) => tasteScore(item, affinity, now),
-  ).slice(0, count);
-};
-
 module.exports = {
   poolStamp,
   select,
-  recommend,
   warm,
   poolCached,
   _internals: {

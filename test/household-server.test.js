@@ -65,18 +65,18 @@ test("household recommendations, end to end", { skip, timeout: 240000 }, async (
       assert.equal(bad.status, 400);
     });
 
-    await t.test("the recipient's Home has the row right under Recommended for You, with who and the note", async () => {
+    await t.test("the recipient's Home has the row above the machine's own picks, with who and the note", async () => {
       const home = await api.get(`/api/home?profile=${avi.id}`);
       const ids = home.rows.map((r) => r.id);
       const row = home.rows.find((r) => r.id === "household");
       assert.ok(row, `a household row (rows: ${ids.join(", ")})`);
-      assert.equal(row.title, "Recommended by your household");
+      assert.equal(row.title, "From people you know");
       assert.equal(row.items[0].id, film1.id, "the library copy");
       assert.equal(row.items[0].meta, "From Dana");
       assert.equal(row.items[0].hh.note, "Short and sweet really");
       assert.equal(row.more, false);
       const rec = ids.indexOf("recommended");
-      if (rec !== -1) assert.equal(ids.indexOf("household"), rec + 1, "directly under Recommended for You");
+      if (rec !== -1) assert.ok(ids.indexOf("household") < rec, "a person's pick comes before a computed one");
       // the TV's shape too
       const slim = await api.get(`/api/home?profile=${avi.id}&slim=1`);
       assert.equal(slim.rows.find((r) => r.id === "household").items[0].meta, "From Dana");
