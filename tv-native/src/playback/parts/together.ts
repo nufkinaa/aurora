@@ -189,9 +189,9 @@ export const addTogether = (p: Session) => {
     return {id: p.id, title: it?.title || p.title, showTitle: it?.showTitle, season: it?.season, episode: it?.episode, cover: it?.cover ?? null, type: it?.type};
   };
 
-  p.startParty = async () => {
+  p.startParty = async (to = []) => {
     try {
-      p.set({party: await createParty(p.partyItem())});
+      p.set({party: await createParty(p.partyItem(), to)});
       track('feat', {f: 'party_start'});
       sendPartyState(!p.s.paused, p.cur, 'sync'); // it begins where this film is
     } catch (e) {

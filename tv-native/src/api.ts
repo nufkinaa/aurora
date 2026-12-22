@@ -311,6 +311,8 @@ export type HouseholdPerson = {
   line?: string;
   waitMin?: number;
   note?: string;
+  /** might love it, a guess: 0 to 0.1, lower is surer */
+  might?: number;
 };
 export type HouseholdSettings = {
   on: boolean;
@@ -902,6 +904,8 @@ export type PartySummary = {
   title: string;
   cover?: string | null;
   members: number;
+  /** This person is in it, on some device of theirs. */
+  mine?: boolean;
 };
 
 /** The same parties, as the hero band draws them (so a list that arrives
@@ -911,7 +915,7 @@ export const sameParties = (a: PartySummary[], b: PartySummary[]) =>
   (a.length === b.length &&
     a.every((p, i) => {
       const q = b[i];
-      return p.code === q.code && p.host === q.host && p.title === q.title && p.members === q.members && (p.cover || null) === (q.cover || null);
+      return p.code === q.code && p.host === q.host && p.title === q.title && p.members === q.members && !p.mine === !q.mine && (p.cover || null) === (q.cover || null);
     }));
 
 // What the server knows about an episode's skippable parts (both
@@ -2273,7 +2277,8 @@ export const api = {
         releases: {version: string; date: string | null; items: string[]}[];
       }>('/api/changelog'),
     ),
-  parties: () => request<{parties: PartySummary[]}>('/api/party'),
+  // (yours, and those you were asked into)
+  parties: (profileId?: string | null) => request<{parties: PartySummary[]}>(`/api/party?profile=${encodeURIComponent(profileId || '')}`),
   party: (code: string) => request<Party>(`/api/party/${encodeURIComponent(code)}`),
   // [android-phone] A copy to keep ON THE PHONE — the website's offline flow
   // (src/media/offline.js): what can be made for this file, ask for one, poll
@@ -2378,6 +2383,9 @@ export const api = {
     request<{people: HouseholdPerson[]; noteMax: number; perPerson: number; perHour: number}>(
       `/api/profiles/${profileId}/recommend/people?key=${encodeURIComponent(key)}&type=${type}`,
     ),
+  /** Who can be asked in to watch this title together. */
+  askable: (profileId: string, key: string, type: 'movie' | 'show') =>
+    request<{people: HouseholdPerson[]}>(`/api/profiles/${profileId}/recommend/people?key=${encodeURIComponent(key)}&type=${type}&together=1`),
   recommend: (profileId: string, body: {to: string[]; title: Record<string, unknown>; note: string}) =>
     post<{sent: {to: string; name: string; updated: boolean}[]; refused: {to: string; name: string; reason: string; line: string; waitMin?: number}[]; line: string; key: string}>(
       `/api/profiles/${profileId}/recommend`,
