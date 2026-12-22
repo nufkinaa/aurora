@@ -148,6 +148,25 @@ ui.test("the recipient's row — From…, + to My List, the peek's note, Not for
 // card overlaps, who-recommended takes up to two lines, Hebrew keeps its
 // own direction; a picker with many people keeps its title and Send on
 
+ui.test("a recommendation's own menu: No more from Avi, taken back with Undo; the next one from Avi does not come", { viewport: PHONE }, async ({ page, goto, signIn, api, lib }) => {
+  const dana = await person(api, "Dana");
+  const avi = await person(api, "Avi");
+  const muted = async () => (await api.get(`/api/profiles/${dana.id}/household/settings`)).people.find((p) => p.id === avi.id).muted;
+  const until = async (fn) => { for (let i = 0; i < 100; i++) { if (await fn()) return; await page.waitForTimeout(100); } throw new Error("never"); };
+  await send(api, avi, [dana], { id: lib.film1.id }, "Watch this");
+  await signIn(dana);
+  await goto("#/household");
+  const card = page.locator("#app .card", { hasText: "Test Film One" }).first();
+  const mute = async () => { await card.locator(".card-more").click(); await page.locator(".menu-line", { hasText: `No more from ${avi.name}` }).click(); await card.waitFor({ state: "detached" }); };
+  await mute();
+  await until(muted);
+  await page.locator("#toasts .toast button", { hasText: "Undo" }).click();
+  await until(async () => !(await muted()));
+  await card.waitFor();
+  await mute();
+  await until(muted);
+});
+
 ui.test("Settings: recommendations off and on again, and somebody muted is heard from again", { viewport: PHONE }, async ({ page, goto, signIn, api }) => {
   const dana = await person(api, "Dana");
   const avi = await person(api, "Avi");
@@ -176,11 +195,10 @@ ui.test("You sent — what became of each", { viewport: DESKTOP }, async ({ page
   await api.setProgress(ben, lib.film1.id, 59, 60);
   await signIn(dana);
   await goto("#/household/sent");
-  await page.waitForSelector("#app .screen.household .hh-sent .hh-st");
-  const st = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll(".hh-st")].map((li) => [li.querySelector(".hh-st-name").textContent, li.querySelector(".hh-st-word").textContent])));
-  assert.equal(st[avi.name], "In their list");
-  assert.equal(st[ben.name], "Watched");
-  assert.equal(st[eve.name], "Sent");
+  const label = await page.locator("#app .card", { hasText: "Test Film One" }).first().getAttribute("aria-label");
+  assert.match(label, new RegExp(`${avi.name} has it in their list`));
+  assert.match(label, new RegExp(`${ben.name} has watched it`));
+  assert.match(label, new RegExp(`${eve.name} has not looked yet`));
   await assertNoHorizontalOverflow(page, "You sent");
   await shot(page, "desktop-13-you-sent");
 });

@@ -48,6 +48,7 @@ module.exports = {
   "menu.play": "w",
   "menu.playontv": "w",
   "menu.recommend": "w",
+  "menu.mute": "w", // on a recommendation: "No more from Dana"
   "menu.remove": "w",
   "menu.watched": "w",
   "mylist.browse": "w", // an empty list: Find something

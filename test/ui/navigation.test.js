@@ -79,7 +79,7 @@ const EXPECTED_404 = [/Failed to load resource.*404.*\/api\/(party|auth\/device\
 
 test("the route table covers every route in public/js/main.js", () => {
   const src = fs.readFileSync(path.join(__dirname, "..", "..", "public", "js", "main.js"), "utf-8");
-  const declared = [...src.matchAll(/^route\(\s*"([^"]+)"/gm)].map((m) => m[1]);
+  const declared = [...src.matchAll(/^route\(\s*"([^"]+)"|\["(\/[\w/]+)", "#\//gm)].map((m) => m[1] || m[2]); // (and the old addresses that lead on)
   assert.ok(declared.length >= 15, `only found ${declared.length} route() calls — did main.js change shape?`);
   const known = Object.keys(ROUTES({ film1: {}, show: {} }));
   assert.deepEqual(declared.filter((r) => !known.includes(r)), [], "routes in main.js that navigation.test.js does not visit");
