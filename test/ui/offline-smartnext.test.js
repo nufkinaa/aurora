@@ -4,7 +4,7 @@
 // server does not have it yet, a wish is made (saved by itself when it lands).
 // It only ADDS — nothing saved here is ever removed by itself.
 const { suite, PHONE } = require("./helpers");
-const { open: openPage, until, save, job, row, assert } = require("./support/saving");
+const { open: openPage, until, save, job, assert } = require("./support/saving");
 
 const ui = suite();
 
@@ -46,14 +46,14 @@ ui.test("on: episode 1 watched to the end → episode 2 downloads by itself, at 
   const profile = await freshProfile();
   const { context, page, errors } = await open(srv, profile);
   try {
-    assert.equal(await saveEp(page, srv.lib.e1.id, "480"), "480");
+    // (as good as the film: no conversion, which the server does last of all when the machine is busy;
+    // with nothing remembered it would be 720)
+    assert.equal(await saveEp(page, srv.lib.e1.id, "original"), "original");
     await page.evaluate(async () => (await import("/js/offline.js")).smartNext.set(true));
     await finishInPlayer(page, srv.lib.e1.id);
-    // (its encode is the server's own business and takes as long as it takes)
-    await until(async () => { const j = await job(page); return j && j.id === srv.lib.e2.id && j.quality === "480"; }, "episode 2 on its way, at the same size");
-    await row(page, srv.lib.e2.id).waitFor();
+    await until(async () => (await savedIds(page)).some((x) => x[0] === srv.lib.e2.id && x[1] === "original"), "episode 2 here, at the same size");
     await page.evaluate(async () => (await import("/js/offline.js")).smartNext.check());
-    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("aurora-offline-jobs")).length), 1, "a second look does not start it again");
+    assert.equal(await job(page), null, "a second look does not start it again");
     assert.ok((await savedIds(page)).some((x) => x[0] === srv.lib.e1.id), "nothing removed by itself");
     assert.deepEqual(errors, []);
   } finally {
