@@ -17,17 +17,22 @@ test('the first shelf stays under the title it drives; a taller one goes up just
   expect(restOffset(0, layoutOf(HERO, [POSTER], VIEW), 2000, PAGE_Y)).toBe(HERO + POSTER - 21 + 19 - VIEW);
 });
 
-test('the others rest at the top inset, clamped to the end of the column', () => {
+test('the others rest at the top inset; the last two share one screen, with the heading in its place', () => {
   expect(rest(1)).toBe(HERO + WIDE - PAGE_Y);
   expect(rest(9)).toBe(L.tops[9] - PAGE_Y);
-  expect(rest(10)).toBe(COL_H - VIEW);
-  expect(rest(10)).toBeLessThan(L.tops[10] - PAGE_Y);
+  expect(rest(10)).toBe(rest(9));
 });
 
-test('a short page (faces, one shelf) never keeps a strip of the first screen at the top', () => {
+test('the last shelf far from any other start: the end of the column', () => {
+  const tall = layoutOf(HERO, [WIDE, 400, 200], VIEW);
+  const colH = HERO + WIDE + 600 + 27;
+  expect(restOffset(2, tall, colH, PAGE_Y)).toBe(colH - VIEW);
+});
+
+test('a short page (faces, one shelf) keeps no strip of what is above it at the top', () => {
   const short = layoutOf(HERO, [180, POSTER], VIEW);
   const colH = HERO + 180 + POSTER + 27;
-  expect(colH - VIEW).toBeLessThan(HERO - PAGE_Y); // (where the clamp alone would stop)
+  expect(colH - VIEW).toBeLessThan(HERO - PAGE_Y); // (the end of the column)
   expect(restOffset(1, short, colH, PAGE_Y)).toBe(HERO - PAGE_Y);
 });
 
