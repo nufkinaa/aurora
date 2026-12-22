@@ -10,6 +10,8 @@ import {createNativeStackNavigator} from '@react-navigation/native-stack';
 import type {RootStackParamList} from '../navigation';
 import {navRef} from '../rootNav';
 import {routeStarted} from '../routeTiming';
+import {useApp} from '../AppContext';
+import {useFirstStop} from '../useFirstStop';
 import {frameScreen} from '../perfTier';
 import Tabs from './screens/Tabs';
 import Dock from './ui/Dock';
@@ -42,7 +44,10 @@ export type PhoneStackParamList = RootStackParamList & {
   PairTv: {code?: string | null} | undefined;
   EditProfile: undefined; // Settings → Edit profile & password
   Wrapped: undefined;
-  GroupPick: {code?: string | null} | undefined; // Choose together (a code from a QR: joined at once)
+  // Choose together. `code`: from a QR, joined at once. `stage`: the cards are up, the dock is not
+  GroupPick: {code?: string | null; stage?: boolean} | undefined;
+  // `first`: somebody new's one page before their first Home
+  Taste: {first?: boolean; stage?: boolean} | undefined;
 };
 
 const SCREENS = {
@@ -95,22 +100,28 @@ const NO_DOCK = [...FILM, 'Remote', 'Wrapped'];
 export default function PhoneNavigator() {
   useEffect(() => warm(), []);
   useLinks();
+  const first = useFirstStop(useApp().profileId);
   const [routes, setRoutes] = useState<string[]>(['Home']);
+  const [stage, setStage] = useState(false);
   const route = routes[routes.length - 1];
   const film = FILM.includes(route);
   const playing = usePlayingTv();
-  const tv = NO_DOCK.includes(route) ? null : playing;
+  const bare = stage || NO_DOCK.includes(route);
+  const tv = bare ? null : playing;
   const arrived = () => {
     const r = navRef.getCurrentRoute();
     if (!r) return null;
     routeStarted(`phone:${r.name.toLowerCase()}`, r.key);
     frameScreen(r.name.toLowerCase());
+    setStage(!!(r.params as {stage?: boolean} | undefined)?.stage);
     setRoutes((navRef.getRootState()?.routes || [r]).map(x => x.name));
     return r;
   };
+  if (first === null) return null;
   return (
     <View style={s.root}>
       <NavigationContainer
+        initialState={first ? {routes: [{name: 'Taste', params: {first: true, stage: true}}]} : undefined}
         ref={navRef as never}
         theme={navTheme}
         onReady={arrived}
@@ -163,7 +174,7 @@ export default function PhoneNavigator() {
           />
         </Stack.Navigator>
       </NavigationContainer>
-      {NO_DOCK.includes(route) ? null : <Dock routes={routes} />}
+      {bare ? null : <Dock routes={routes} />}
       {tv ? <TvBar tv={tv} /> : null}
       <OfflinePill route={route} />
       <PhoneOverlays film={film} tvBar={!!tv} />

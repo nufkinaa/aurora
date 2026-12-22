@@ -9,7 +9,7 @@ import {takeBlur} from './blur';
 import {registerProfileCache} from './profileScope';
 import {tooManyWait, TOO_MANY_RETRIES} from './serverManners';
 import {pickServerPatiently} from './serverPick';
-import type {TasteCard, Verdict} from './tasteSession';
+import type {TasteCard, Verdict} from './tasteTwelve';
 import type {ResyncAnswer, ResyncBody, SubTiming} from './playback/resync';
 // what this box can play, and the server's decision from it (TV round 2026-10-19)
 import type {Play, Prepared} from './avCaps';
