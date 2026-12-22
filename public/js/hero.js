@@ -46,6 +46,23 @@ const forgetLogo = (id) => {
   ls.setJson(NO_LOGO, [...plain].slice(-300));
 };
 
+// Drawn names come with an empty margin of their own, so they would stand to the
+// right of the words under them. Read once, small; the picture is moved by it.
+const evenEdge = (img) => {
+  try {
+    const w = 96, h = Math.max(1, Math.round((w * img.naturalHeight) / img.naturalWidth));
+    const g = Object.assign(document.createElement("canvas"), { width: w, height: h }).getContext("2d", { willReadFrequently: true });
+    g.drawImage(img, 0, 0, w, h);
+    const px = g.getImageData(0, 0, w, h).data;
+    let x0 = w, x1 = -1, y1 = -1;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (px[(y * w + x) * 4 + 3] > 40) { if (x < x0) x0 = x; if (x > x1) x1 = x; y1 = y; }
+    if (x1 < x0) return;
+    img.style.setProperty("--l", (x0 / w).toFixed(3));
+    img.style.setProperty("--mid", ((x0 + x1 + 1) / 2 / w - 0.5).toFixed(3));
+    img.style.setProperty("--b", (1 - (y1 + 1) / h).toFixed(3));
+  } catch {}
+};
+
 const nameOf = (item, tag) => {
   const title = item.showTitle || item.title || "";
   const typed = () => el(tag, { class: `hero-name logo-words${title.length > 26 ? " long" : ""}`, dir: "auto" }, title);
@@ -55,7 +72,7 @@ const nameOf = (item, tag) => {
   const img = el("img", { class: "logo-art", alt: "", src: artUrl(`${HUB}/logo/medium/${id}/img`, 440), decoding: "async" });
   // (a slow line: the name is typed in the drawing's place until it comes)
   const slow = setTimeout(() => h.append(el("span", { class: `logo-words${title.length > 26 ? " long" : ""}`, dir: "auto" }, title)), 900);
-  img.addEventListener("load", () => { clearTimeout(slow); h.querySelector(".logo-words")?.remove(); img.classList.add("in"); });
+  img.addEventListener("load", () => { clearTimeout(slow); h.querySelector(".logo-words")?.remove(); evenEdge(img); img.classList.add("in"); });
   img.addEventListener("error", () => { clearTimeout(slow); if (navigator.onLine !== false) forgetLogo(id); h.replaceWith(typed()); }, { once: true });
   h.append(img);
   return h;

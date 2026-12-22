@@ -115,7 +115,7 @@ export const renderMyList = async (root) => {
   const picking = new Set();
   let edit = false;
   const make = (item, i) => {
-    const n = quickList(card(item, { tick: true, eager: i < 12, onRemove: () => setInMyList(item, false), removeLabel: OFF_LIST }), item);
+    const n = quickList(card(item, { eager: i < 12, onRemove: () => setInMyList(item, false), removeLabel: OFF_LIST }), item);
     n.append(el("span", { class: "picked", html: icons.check, "aria-hidden": "true" }));
     return n;
   };

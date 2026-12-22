@@ -2,7 +2,7 @@
 // picture with its name, the light lit as far as you are, one button, five
 // tools; under it the episodes, who is in it and what is like it. What it
 // knows and does is in js/title/*.
-import { el, icons, toast, emptyState, fmtDuration, restoreScrollY } from "../ui.js";
+import { el, icons, toast, emptyState, fmtDuration, endsAt, restoreScrollY } from "../ui.js";
 import { state, downloads } from "../state.js";
 import { hero, playButton } from "../hero.js";
 import { rise } from "../horizon.js";
@@ -13,7 +13,7 @@ import { warmPlay } from "../prefetch.js";
 import { titleShown } from "../telemetry.js";
 import { openChooser } from "../offlineChoose.js";
 import { askCancelDownload } from "../dlcancel.js";
-import { openTitle, readLib, fill, placeIn } from "../title/data.js";
+import { openTitle, readLib, fill, placeIn, playWord } from "../title/data.js";
 import { getIt, look, jobOf, isLive, sameThing } from "../title/get.js";
 import { whenWords, shareOf } from "../onway.js";
 import { toolRow } from "../title/tools.js";
@@ -119,11 +119,9 @@ export const renderTitle = async (root, { source, type, address }) => {
   const mainButton = (now) => {
     const { ep } = now;
     const file = t.isShow ? ep && ep.local : t.lib;
-    const which = ep && (now.begun || want) ? ` S${ep.season} E${ep.episode}` : "";
-    const word = now.resume ? "Resume" : now.done ? "Watch again" : "Play";
     if (!file && !t.canGet) return el("button", { type: "button", class: "btn", disabled: true }, "Not on this server");
     if (t.isShow && !ep) return el("button", { type: "button", class: "btn", disabled: true }, t.late ? "Play" : "No episodes yet");
-    const b = playButton(word + (now.done ? "" : which), () => play(ep), { "data-ui": "detail.play" });
+    const b = playButton(playWord(now, want), () => play(ep), { "data-ui": "detail.play" });
     if (asking) { b.classList.add("busy"); b.setAttribute("aria-busy", "true"); b.firstElementChild.outerHTML = '<span class="mini-spinner"></span>'; }
     if (file) for (const kind of ["pointerenter", "focus", "touchstart"]) b.addEventListener(kind, () => warmPlay(file), { passive: true });
     return b;
@@ -141,9 +139,13 @@ export const renderTitle = async (root, { source, type, address }) => {
       };
     }
     const now = place();
-    const small = (t.lib && t.lib.unavailable && t.lib.unavailable.message) || line;
+    const left = now.resume ? now.minutes * 60 : 0;
+    const small = (t.lib && t.lib.unavailable && t.lib.unavailable.message) || line || (left && t.isShow ? [`${fmtDuration(left)} left, `, endsAt(left)] : null);
     const said = facts();
-    if (now.resume && !t.isShow) said.splice(2, 1, el("span", {}, `${fmtDuration(now.minutes * 60)} left`));
+    if (!t.isShow && t.length && !now.done && !line) {
+      if (left) said.splice(-Math.min(2, t.genres.length) - 1, 1, el("span", {}, `${fmtDuration(left)} left`));
+      said.splice(said.length - Math.min(2, t.genres.length), 0, endsAt(left || t.length));
+    }
     return {
       item, facts: said, small, p: now.p, dim: now.done, sun: now.resume,
       story: t.story || (t.late ? twoLines() : null),

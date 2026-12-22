@@ -44,7 +44,7 @@ textarea.in { padding: 13px 16px; min-height: 104px; resize: vertical; }
 button.line:hover b, a.line:hover b { color: #fff; }
 
 /* Panels: a menu beside its button, a dialog in the middle, a sheet on a phone */
-.panel, .modal { background: var(--glass); -webkit-backdrop-filter: blur(34px) saturate(1.6) brightness(.6); backdrop-filter: blur(34px) saturate(1.6) brightness(.6); box-shadow: var(--glass-edge), var(--lift); border-radius: var(--r-panel); corner-shape: squircle; }
+.panel, .modal { background: var(--glass-panel); -webkit-backdrop-filter: blur(34px) saturate(1.6) brightness(.6); backdrop-filter: blur(34px) saturate(1.6) brightness(.6); box-shadow: var(--glass-edge), var(--lift); border-radius: var(--r-panel); corner-shape: squircle; }
 [data-fx="low"] .panel, [data-fx="low"] .modal { -webkit-backdrop-filter: none; backdrop-filter: none; }
 .menu-wrap { position: fixed; z-index: 75; inset: 0; }
 .menu { position: absolute; min-width: 252px; max-width: min(360px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto; scrollbar-width: none; padding: 8px; transform-origin: var(--from, 100% 0); animation: menu-in 200ms var(--ease); }

@@ -76,6 +76,8 @@ export const episodeList = (ctx) => {
     const job = jobOf(t, ep);
     if (job) return { text: whenWords(job), job };
     if (!ep.local && (partly() || !t.canGet)) return { text: "Not here yet", away: true };
+    const p = progressOf(t, ep);
+    if (p && !p.finished && p.position > 10 && p.duration) return { text: `${fmtDuration(p.duration - p.position)} left` };
     return { text: lengthOf(ep) || (t.runtime ? fmtDuration(t.runtime) : "") };
   };
   const rowOf = (ep, air, i) => {
@@ -112,12 +114,15 @@ export const episodeList = (ctx) => {
     const foldHeld = !!document.activeElement.closest(".ep-fold:focus-visible");
     const heldDots = held && document.activeElement.classList.contains("icon-btn");
     const air = resolveAirStates(s.episodes);
-    // the watched ones at the start, one line; none when all of it is watched
-    const first = s.episodes.findIndex((ep) => !isWatched(t, ep));
+    // what comes before the episode you are at, or was watched, is one line; none when all of it is watched
+    const now = ctx.place();
+    const mine = now.ep && !now.done && now.begun && now.ep.season === s.number ? s.episodes.findIndex((ep) => ep.episode === now.ep.episode) : -1;
+    const unseen = s.episodes.findIndex((ep) => !isWatched(t, ep));
+    const first = mine >= 0 ? mine : unseen;
     const fold = first >= 2 ? first : 0;
     const rows = s.episodes.map((ep, i) => (i < fold && !unfolded ? null : rowOf(ep, air[i], unfolded ? i : i - fold)));
     const said = fold ? el("button", { type: "button", class: "ep-fold focusable", "aria-expanded": String(unfolded), "data-ui": "detail.sources.fold", onclick: () => { unfolded = !unfolded; paint(); } },
-      el("span", { class: "ep-fold-mark", html: icons.chevronDown }), `Episodes ${s.episodes[0].episode} to ${s.episodes[fold - 1].episode}, watched`) : null;
+      el("span", { class: "ep-fold-mark", html: icons.chevronDown }), `Episodes ${s.episodes[0].episode} to ${s.episodes[fold - 1].episode}${unseen < 0 || unseen >= fold ? ", watched" : ""}`) : null;
     list.replaceChildren(...[said, ...rows].filter(Boolean));
     list.setAttribute("aria-label", seasonName(s.number));
     if (foldHeld) land(said);

@@ -6,6 +6,7 @@ const seeded = (seed) => () => (seed = (seed * 16807) % 2147483647) / 2147483647
 
 const draw = (canvas, w, h) => {
   const rnd = seeded(11);
+  const phone = w < 760;
   const dpr = Math.min(devicePixelRatio || 1, 2);
   canvas.width = w * dpr;
   canvas.height = h * dpr;
@@ -22,8 +23,14 @@ const draw = (canvas, w, h) => {
       y = h * (0.96 - 0.86 * t) + (rnd() + rnd() - 1) * h * 0.24;
     }
     // (almost all are faint specks: words lie on top of them)
-    const big = rnd() ** 7;
-    g.fillStyle = `rgba(${TINT[(rnd() * TINT.length) | 0]},${0.1 + 0.42 * rnd() ** 2 + 0.3 * big})`;
+    // Bright ones keep to the edges of the picture, where nothing is written; on a phone none
+    // stand behind the heading. (Every number is drawn from the seed, so the sky stays the same.)
+    const bright = rnd() ** 7;
+    const edge = !phone && (x < 56 || x > w - 56);
+    const big = edge ? bright : Math.min(bright, 0.06);
+    const shine = 0.1 + 0.42 * rnd() ** 2 + 0.3 * big;
+    g.fillStyle = `rgba(${TINT[(rnd() * TINT.length) | 0]},${edge ? shine : Math.min(shine, phone ? 0.3 : 0.34)})`;
+    if (phone && y < 130) continue;
     g.beginPath();
     g.arc(x, y, 0.35 + 0.75 * big, 0, 7);
     g.fill();
@@ -49,11 +56,10 @@ export const startSky = () => {
   sky.setAttribute("aria-hidden", "true");
   const rnd = seeded(5);
   const few = document.documentElement.dataset.fx === "low" ? 0 : innerWidth < 760 ? 6 : 12;
-  // the breathing ones keep to the top and the sides, away from what is read
+  // the breathing ones keep to the sides, away from what is read
   sky.innerHTML = `<div class="sky-far"></div><canvas class="sky-stars"></canvas>${Array.from({ length: few }, (_, i) => {
-    const side = i % 3;
-    const x = side === 0 ? rnd() * 100 : side === 1 ? rnd() * 5 : 95 + rnd() * 5;
-    const y = side === 0 ? rnd() * 12 : rnd() * 100;
+    const x = i % 2 ? rnd() * 3.4 : 96.6 + rnd() * 3.4;
+    const y = 16 + rnd() * 84;
     return `<b style="left:${x.toFixed(2)}%;top:${y.toFixed(2)}%;animation-delay:-${(rnd() * 12).toFixed(1)}s;animation-duration:${(5 + rnd() * 6).toFixed(1)}s"></b>`;
   }).join("")}`;
   document.body.prepend(sky);

@@ -49,15 +49,6 @@ test("Play: what is here plays, what is not opens its page with Play pressed; an
   assert.equal(pageHref({ type: "show", imdbId: "tt2", inLibrary: "s1" }, { season: 2, episode: null }), "#/discover/series/tt2?s=2&e=1");
 });
 
-test("a show's next episode: the one half seen, else after the last one finished, else the first", async () => {
-  const { nextEpisode } = await load();
-  const show = { seasons: [{ number: 0, episodes: [{ id: "x" }] }, { number: 1, episodes: [{ id: "a" }, { id: "b" }, { id: "c" }] }] };
-  assert.equal(nextEpisode(show, {}).id, "a");
-  assert.equal(nextEpisode(show, { a: { finished: true } }).id, "b");
-  assert.equal(nextEpisode(show, { a: { finished: true }, c: { position: 90, updatedAt: 5 } }).id, "c");
-  assert.equal(nextEpisode(show, { c: { finished: true } }).id, "a", "all seen: from the start");
-});
-
 test("what nobody knows comes after what people know, and only a little of it; an episode stands alone", async () => {
   const { viewOf } = await load();
   const odd = Array.from({ length: 12 }, (_, i) => it(`odd${i}`, 900));

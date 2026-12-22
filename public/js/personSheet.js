@@ -61,7 +61,7 @@ export const openPerson = (who, { inPlayer = false } = {}) => {
     const fresh = credits.filter((c) => c.imdbId && !shown.has(c.imdbId));
     for (const c of fresh) shown.add(c.imdbId);
     const sorted = [...fresh.filter((c) => c.inLibrary), ...fresh.filter((c) => !c.inLibrary)];
-    return sorted.map((c, i) => card(asItem(c), { tick: true, words: (x) => x.did, eager: i < 10 }));
+    return sorted.map((c, i) => card(asItem(c), { words: (x) => x.did, eager: i < 10 }));
   };
   const say = (node) => films.replaceChildren(node);
   const load = async (again = false) => {
