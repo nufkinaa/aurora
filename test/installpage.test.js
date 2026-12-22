@@ -1,6 +1,6 @@
 // The /install page's server side (src/lib/installpage.js): release-note
-// headlines, the household scrub, the TV/website split — and the QR encoder
-// the page draws its code with (public/js/qr.js).
+// headlines, the household scrub, the device it names, and the QR encoder the
+// page draws its codes with (public/js/qr.js).
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("crypto");
@@ -12,13 +12,6 @@ test("a bullet's headline: the bold lead, no parentheses, one sentence, a full s
   assert.equal(ip.headline("Asking for a download files it as an episode. An unknown type is refused."), "Asking for a download files it as an episode.");
   assert.equal(ip.headline("the side menu opens — and closes"), "The side menu opens.");
   assert.ok(ip.headline("x".repeat(400)).length <= 171);
-});
-
-test("a TV bullet's headline: what it says after its version, whatever the shape", () => {
-  assert.equal(ip.tvHeadline("**Aurora TV 5.7.1** (checked on the Mi TV, also with sign-in required): the TV player now recovers by itself — after an error…"), "The TV player now recovers by itself.");
-  assert.equal(ip.tvHeadline("**Aurora TV 5.1.25 — smoother on weak boxes, honest on a bad connection.** Tested on…"), "Smoother on weak boxes, honest on a bad connection.");
-  assert.equal(ip.tvHeadline("Aurora TV 5.1.22: the logo in the side rail is larger (elia: it read as low-res)."), "The logo in the side rail is larger.");
-  assert.equal(ip.tvVersionIn("**Aurora TV 5.6.0** (checked…)"), "5.6.0");
 });
 
 const words = (names = [], titles = []) => ({ ready: true, names: names.map((n) => ip.wordRe(n, "iu")), titles: titles.map((t) => ip.wordRe(t, "u")) });
@@ -37,30 +30,44 @@ test("the scrub: a headline naming a profile or a library title is dropped whole
   assert.deepEqual(kept, ["Subtitles no longer hold the picture.", "Door handles are fine."]);
 });
 
-test("the notes: TV releases from their bullets (with their indented points), the website's without them", () => {
-  const releases = ip.parseChangelog([
+test("the changelog: each release with its day, its points and the apps that came with it", () => {
+  assert.deepEqual(ip.parseChangelog([
     "# Changelog",
-    "## 1.2.0 — 2026-10-02",
+    "## 1.2.0 — 2026-10-02 (TV 5.3.0, phone 1.1.4)",
     "- **Faster Home.** More words.",
-    "- **Aurora TV 5.3.0** (checked on the TV):",
-    "  - **Smoother.** Rows are native.",
-    "  - **One press to play**: Play starts the best source.",
-    "- **Aurora TV 5.2.0.** Checked on the Mi TV.",
+    "  - a detail of it",
     "## 1.1.0 — 2026-10-01",
-    "- On Silo every intro is found.",
-    "- **Aurora TV 5.1.0: the TV app.**",
-  ].join("\n"));
-  const n = ip.notesFrom(releases, words([], ["Silo"]));
-  assert.deepEqual(n.web, [{ version: "1.2.0", date: "2026-10-02", items: ["Faster Home."] }]);
-  assert.deepEqual(n.tv.map((r) => r.version), ["5.3.0", "5.2.0", "5.1.0"]);
-  assert.deepEqual(n.tv[0].items, ["Smoother.", "One press to play."]);
-  assert.deepEqual(n.tv[1].items, [], "a note that only says it was checked says nothing new");
-  assert.deepEqual(n.tvShown.map((r) => r.version), ["5.3.0", "5.1.0"]);
-  assert.equal(n.tv[2].date, "2026-10-01");
+  ].join("\n")), [
+    { version: "1.2.0", date: "2026-10-02", tv: "5.3.0", phone: "1.1.4", items: ["**Faster Home.** More words."] },
+    { version: "1.1.0", date: "2026-10-01", tv: null, phone: null, items: [] },
+  ]);
+});
+
+test("what the app's own What's new page says is there to read, a title and a sentence each", () => {
+  const list = ip.cards();
+  assert.ok(list.length >= 3, "the cards in public/js/screens/whatsnew.js are found");
+  for (const c of list) assert.ok(c.title && /[.!?:]$/.test(c.what), JSON.stringify(c));
+  assert.deepEqual(ip.cards('export const ROUND = "1.2";\nconst FEATURES = [\n  { since: ROUND, title: "Trips", what: "Away for a week? Aurora packs for you. And more." },\n];'), [{ title: "Trips", what: "Away for a week? Aurora packs for you." }]);
+  assert.deepEqual(ip.cards("something else"), [], "a page of another shape says nothing");
+});
+
+test("which device is asking", () => {
+  const is = (ua) => ip.deviceOf(ua);
+  assert.equal(is("Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36"), "android");
+  assert.equal(is("Mozilla/5.0 (Linux; Android 13; SM-X200) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"), "android");
+  assert.equal(is("Mozilla/5.0 (Linux; Android 11; MiTV-AXSO0 Build/RTM6; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/120.0.0.0 Safari/537.36"), "tv");
+  assert.equal(is("Mozilla/5.0 (Linux; Android 12; Chromecast HD) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"), "tv");
+  assert.equal(is("Mozilla/5.0 (Linux; Android 9; AFTKA) AppleWebKit/537.36 (KHTML, like Gecko) Silk/120 like Chrome/120.0.0.0 Safari/537.36"), "tv");
+  assert.equal(is("Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1"), "iphone");
+  assert.equal(is("Mozilla/5.0 (SMART-TV; Linux; Tizen 7.0) AppleWebKit/537.36 (KHTML, like Gecko) Version/7.0 TV Safari/537.36"), "smarttv");
+  assert.equal(is("Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/94.0.4606.128 Safari/537.36"), "smarttv");
+  assert.equal(is("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"), "computer");
+  assert.equal(is(""), "computer");
+  assert.equal(is(undefined), "computer");
 });
 
 test("dates read like dates", () => {
-  assert.equal(ip.fmtDate("2026-10-28"), "October 28, 2026");
+  assert.equal(ip.fmtDate("2026-10-28"), "28 October 2026");
   assert.equal(ip.fmtDate("soon"), "soon");
 });
 

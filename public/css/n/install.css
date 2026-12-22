@@ -1,0 +1,98 @@
+/* Get Aurora (/install): the device in your hand and its one button, over the planet's edge.
+   Below the edge is the planet: dark ground, a line for each other screen, then pictures. */
+.wrap { width: 100%; max-width: calc(1312px + 2 * var(--x)); margin: 0 auto; padding: 0 calc(var(--x) + var(--safe-r)) 0 calc(var(--x) + var(--safe-l)); }
+#download, #new, .foot { max-width: calc(860px + 2 * var(--x)); }
+main h2 { font-size: 1.62rem; }
+.hint { color: var(--ink-3); font-size: .95rem; }
+
+/* The first screen */
+.first { --bend: clamp(46px, 9.5vw, 150px); position: relative; min-height: min(86vh, 860px); min-height: min(86svh, 860px); display: grid; grid-template-rows: auto 1fr; justify-items: center; padding: calc(26px + var(--safe-t)) var(--x) calc(var(--bend) + 60px); text-align: center; }
+.brand { display: flex; align-items: center; gap: 9px; font-weight: 700; font-size: 1.12rem; letter-spacing: -.02em; }
+.brand svg { width: 27px; height: 27px; }
+.first p { text-wrap: balance; }
+.here { display: none; align-self: center; max-width: 720px; padding: 34px 0; }
+.here h1 { font-size: clamp(2.5rem, 6.6vw, 5.1rem); font-weight: 720; letter-spacing: -.042em; line-height: 1.02; }
+.lead { max-width: 34ch; margin: 18px auto 0; color: #d9d7e8; font-size: clamp(1.1rem, 1.6vw, 1.32rem); line-height: 1.42; }
+.do { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 30px; }
+.hint + .do { margin-top: 12px; }
+.do + .hint { max-width: 52ch; margin: 18px auto 0; color: var(--ink-2); }
+.do + .hint b { color: var(--ink); font-weight: 640; white-space: nowrap; }
+.first .btn-primary { min-width: 196px; min-height: 58px; font-size: 1.1rem; }
+[data-device="android"] .here[data-for~="android"], [data-device="iphone"] .here[data-for~="iphone"], [data-device="ipad"] .here[data-for~="ipad"],
+[data-device="tv"] .here[data-for~="tv"], [data-device="smarttv"] .here[data-for~="smarttv"], [data-device="computer"] .here[data-for~="computer"] { display: block; }
+[data-device="android"] .way[data-for~="android"], [data-device="iphone"] .way[data-for~="iphone"], [data-device="ipad"] .way[data-for~="ipad"], [data-device="tv"] .way[data-for~="tv"], [data-device="computer"] .way[data-for~="computer"],
+[data-device="iphone"] .ipad, [data-device="ipad"] .iphone, [data-state="ready"] .if-none, [data-state="none"] .if-ready { display: none; }
+.horizon .land { fill: #0a0912; }
+.ground { position: relative; background: linear-gradient(#0a0912, var(--bg) 480px); }
+
+/* iPhone: three taps */
+.taps { display: flex; justify-content: center; gap: 44px; margin-top: 34px; text-align: start; }
+.taps li { display: flex; gap: 14px; }
+.taps svg { width: 30px; height: 30px; flex: none; color: var(--green); }
+.taps b { display: block; font-weight: 660; font-size: 1.06rem; }
+.taps small { display: block; max-width: 20ch; color: var(--ink-3); font-size: .92rem; line-height: 1.4; }
+
+/* The other screens, a line each */
+#download { padding-top: 34px; }
+.way { border-bottom: 1px solid var(--line); scroll-margin-top: 20px; }
+.way summary, a.way { display: flex; align-items: center; gap: 16px; min-height: 72px; padding: 12px 0; cursor: pointer; list-style: none; }
+.way summary::-webkit-details-marker { display: none; }
+.way svg { width: 25px; height: 25px; flex: none; color: var(--ink-2); }
+.way b { flex: 1; font-weight: 620; font-size: 1.1rem; }
+.way summary span, a.way span { color: var(--ink-3); font-size: .95rem; white-space: nowrap; }
+.way summary > svg:last-child { width: 18px; height: 18px; color: var(--ink-3); transition: transform 200ms var(--ease); }
+.way[open] summary > svg:last-child { transform: rotate(180deg); }
+.how { display: flex; gap: 28px 56px; padding: 4px 0 34px 41px; color: var(--ink-2); }
+.how b { font-size: inherit; color: var(--ink); }
+.how strong { color: #fff; font-weight: 680; overflow-wrap: anywhere; user-select: all; }
+.how a { color: var(--violet); font-weight: 620; } .how a:hover { color: #fff; }
+.steps { flex: 1; min-width: 0; }
+ol.steps { display: grid; align-content: start; gap: 13px; counter-reset: n; }
+ol.steps > li { position: relative; padding-left: 30px; counter-increment: n; }
+ol.steps > li::before { content: counter(n); position: absolute; left: 0; color: var(--ink-3); font-weight: 680; }
+.how .taps { display: grid; justify-content: start; gap: 16px; margin-top: 20px; }
+.how .taps svg { color: var(--ink); }
+.how .taps small { max-width: none; }
+.side { flex: none; width: 176px; font-size: .92rem; line-height: 1.45; }
+.qr svg { width: 176px; height: 176px; margin-bottom: 12px; border-radius: 10px; color: inherit; }
+.later { padding-top: 20px; color: var(--ink-3); font-size: .95rem; }
+
+/* True pictures of the app */
+.shots { max-width: none !important; }
+.shots > div { display: flex; gap: clamp(24px, 3vw, 44px); max-width: 1312px; margin: 0 auto; padding-top: clamp(84px, 9vw, 132px); }
+.shots > div + div { padding-top: clamp(52px, 6vw, 84px); }
+.shot { flex: var(--r) 1 0; min-width: 0; }
+.shot img { width: 100%; height: auto; border-radius: 18px; background: var(--pic); }
+.shot h2 { margin-top: 24px; font-size: clamp(1.36rem, 1.9vw, 1.7rem); }
+.shot p { margin-top: 6px; color: var(--ink-2); font-size: 1.05rem; max-width: 54ch; }
+
+#new { padding-top: clamp(84px, 9vw, 132px); padding-bottom: 84px; }
+#new .line { padding: 18px 0; } #new .line small { color: var(--ink-2); font-size: 1rem; }
+#new .btn { margin-top: 24px; }
+.foot { padding-bottom: calc(44px + var(--safe-b)); color: var(--ink-3); font-size: .92rem; }
+.sums summary { padding: 8px 0; cursor: pointer; list-style: none; } .sums summary::-webkit-details-marker { display: none; }
+.sums summary:hover, .sums[open] summary { color: var(--ink); }
+.sums dd { margin-bottom: 12px; overflow-wrap: anywhere; user-select: all; font: .88rem/1.5 ui-monospace, Consolas, monospace; }
+
+/* Every release */
+.changes { max-width: calc(760px + 2 * var(--x)); padding-top: calc(22px + var(--safe-t)); padding-bottom: 84px; }
+.changes .btn { margin: 0 0 34px -12px; }
+.changes section { padding: 26px 0; border-bottom: 1px solid var(--line); }
+.changes h2 { font-size: 1.22rem; }
+.changes ul { display: grid; gap: 9px; margin-top: 12px; color: #d9d7e8; }
+
+@media (max-width: 760px) {
+  .first { min-height: min(80svh, 700px); padding-bottom: calc(var(--bend) + 34px); }
+  .on-wide { display: none; }
+  .do { flex-direction: column; align-items: center; } .first .btn-primary { width: 100%; max-width: 360px; }
+  .taps { display: grid; justify-content: center; gap: 20px; }
+  .taps small { max-width: none; }
+  main h2 { font-size: 1.42rem; }
+  .how { flex-direction: column; padding-left: 0; } .side { width: auto; }
+  .shots > div { flex-direction: column; gap: 52px; } .shot.wide-only { display: none; } .shot img { border-radius: 16px; } .shot h2 { margin-top: 18px; }
+}
+/* a TV's browser window is small and far away: the button has to be on the first screen */
+@media (min-width: 761px) and (max-height: 620px) {
+  .first { --bend: 64px; min-height: 100vh; padding-top: 22px; padding-bottom: calc(var(--bend) + 26px); }
+  .here { padding: 14px 0; } .here h1 { font-size: 3.1rem; } .lead { max-width: none; margin-top: 12px; } .do { margin-top: 22px; } .do + .hint { margin-top: 14px; } .taps { margin-top: 24px; }
+}

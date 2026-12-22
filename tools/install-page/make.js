@@ -1,46 +1,59 @@
 #!/usr/bin/env node
-// The screenshots on the /install page, made on a private, throwaway Aurora
-// (scripts/ui-test-server.js: its own folder, a free port, no network out)
-// with an invented catalogue and painted artwork (catalogue.js, make-art.py),
-// a small library made here with ffmpeg from that artwork, and made-up
-// people — Dana, Avi, Noa and Ben. Never the live server, never anyone's data.
+// Every picture of Aurora that the public sees (the /install page, README.md),
+// made in one go on a private, throwaway server (scripts/ui-test-server.js: its
+// own folder, a free port, no network) with invented films (catalogue.js),
+// pictures painted for them (paint.py) and made-up people. Never the live
+// server, never anyone's data.
 //
-//   node tools/install-page/shots.js [--only home,title,…] [--keep]
-//       writes tools/install-page/.cache/raw/<name>.png
-//   python tools/install-page/optimize.py
-//       turns them (and two TV photos, see there) into public/install/*
+//   node tools/install-page/make.js                      home, title, player
+//   node tools/install-page/make.js --tv 192.168.1.20:5555 --phone emulator-5556
+//                                                        and the two apps
+//   --only home,title   just these       --keep   leave the server up to look around
 //
-// --keep leaves the instance running at the end (CTRL-C ends it), to look around.
+// It writes public/install/<name>-wide.webp, <name>-wide-<width>.avif and, for a
+// phone, <name>-tall-<width>.avif. The page shows a picture once its file is
+// there (PICTURES in src/lib/installpage.js); README.md uses the same files.
+//
+// --tv / --phone: the device's adb name, with a QA build of the app on it (one
+// that talks to 127.0.0.1:4000: this points that at the private server while it
+// takes the picture), or a screenshot you have, as a .png.
+//
+// Needs Python 3 with Pillow, numpy and scipy, ffmpeg and Chrome. The first run
+// paints for about ten minutes; everything is kept in .cache.
 "use strict";
 const fs = require("fs");
 const path = require("path");
+const crypto = require("crypto");
 const { spawnSync } = require("child_process");
 const { chromium } = require("playwright-core");
 
 const REPO = path.join(__dirname, "..", "..");
 const server = require(path.join(REPO, "scripts", "ui-test-server.js"));
-const { SimTV } = require(path.join(REPO, "test", "ui", "support", "sim-tv.js"));
 const cat = require("./catalogue");
 
 const CACHE = path.join(__dirname, ".cache");
-const ART = path.join(CACHE, "art-v3");
-const MEDIA = path.join(CACHE, "media-v3");
 const RAW = path.join(CACHE, "raw");
+const OUT = path.join(REPO, "public", "install");
+const TITLES = JSON.stringify(cat.artList());
+// (a change to the painter or to a picture's description is a new folder)
+const KEY = crypto.createHash("md5").update(TITLES).update(fs.readFileSync(path.join(__dirname, "paint.py"), "utf8").replace(/\r/g, "")).digest("hex").slice(0, 8);
+const ART = path.join(CACHE, `art-${KEY}`);
+const MEDIA = path.join(CACHE, `media-${KEY}`);
 const arg = (n, d = null) => { const i = process.argv.indexOf(`--${n}`); return i > 0 ? process.argv[i + 1] : d; };
-const ONLY = arg("only") ? new Set(arg("only").split(",")) : null;
-const want = (name) => !ONLY || ONLY.has(name);
+const ONLY = arg("only") ? new Set(arg("only").split(",")) : new Set(["home", "title", "player", arg("tv") && "tv", arg("phone") && "phone"]);
+const want = (name) => ONLY.has(name);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const log = (...a) => console.log("[shots]", ...a);
+const log = (...a) => console.log("[pictures]", ...a);
 
 // ---------- artwork ----------
 const ensureArt = () => {
   if (fs.existsSync(path.join(ART, ".ready"))) return;
   fs.mkdirSync(CACHE, { recursive: true });
   const list = path.join(CACHE, "titles.json");
-  fs.writeFileSync(list, JSON.stringify(cat.artList()));
-  log("painting the artwork…");
-  const r = spawnSync(process.platform === "win32" ? "python" : "python3", [path.join(__dirname, "make-art.py"), ART, list], { stdio: "inherit" });
-  if (r.status !== 0) throw new Error("make-art.py failed (needs Python 3 with Pillow)");
+  fs.writeFileSync(list, TITLES);
+  log("painting the films…");
+  const r = spawnSync(process.platform === "win32" ? "python" : "python3", [path.join(__dirname, "paint.py"), ART, list], { stdio: "inherit" });
+  if (r.status !== 0) throw new Error("paint.py failed (needs Python 3 with Pillow, numpy and scipy)");
 };
 
 // ---------- the library: four films and a show, made from the artwork ----------
@@ -193,7 +206,9 @@ const boot = async () => {
   }
   const dana = people.Dana;
   // a lived-in Dana: half-watched, a list, ratings, liked genres
+  await call("POST", `/api/profiles/${dana.id}/progress`, { itemId: libFilm("Salt & Ember").id, position: 1500, duration: 112 * 60 });
   await call("POST", `/api/profiles/${dana.id}/progress`, { itemId: libFilm("The Long Signal").id, position: 3720, duration: 121 * 60 });
+  await call("POST", `/api/profiles/${dana.id}/progress`, { itemId: libFilm("Copper Sky").id, position: 3960, duration: 97 * 60 });
   await call("POST", `/api/profiles/${dana.id}/progress`, { itemId: eps[1].id, position: 1260, duration: EPISODE_S });
   for (const m of [...cat.CATALOGUE.movie.slice(4, 12), ...cat.CATALOGUE.series.slice(2, 8)]) {
     await call("POST", `/api/profiles/${dana.id}/watchlist`, { add: true, stream: { imdbId: m.id, type: m.type === "series" ? "show" : "movie", title: m.name, poster: m.poster, year: year(m) } });
@@ -216,8 +231,6 @@ const boot = async () => {
   await rec("Ben", film("Little Comet"), "For movie night with the kids");
   await rec("Noa", show("The Night Kitchen"), "");
 
-  // a manual intro mark on the show: Skip intro on every episode
-  await call("POST", `/api/intro/show:${library.shows[0].id}`, { start: 62, end: 118, by: "Dana" });
   // warm Home the way a server that has been up a while has it
   for (let i = 0; i < 3; i++) { await call("GET", `/api/home?profile=${dana.id}`); await sleep(600); }
   return {
@@ -229,12 +242,12 @@ const boot = async () => {
 // ---------- the browser ----------
 const UA_PHONE = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36";
 const DESKTOP = { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 };
-const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true, userAgent: UA_PHONE };
+const PHONE = { viewport: { width: 390, height: 640 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true, userAgent: UA_PHONE };
 
 const newPage = async (browser, env, device, profile) => {
   const context = await browser.newContext({ ...device, serviceWorkers: "block" });
   await context.route((url) => url.origin !== env.srv.url && /^https?:$/.test(url.protocol), (route) => route.fulfill({ status: 404, body: "" }).catch(() => {}));
-  await context.addInitScript(({ id }) => {
+  await context.addInitScript(({ id, version }) => {
     try {
       if (sessionStorage.getItem("ip-seeded")) return;
       sessionStorage.setItem("ip-seeded", "1");
@@ -242,7 +255,8 @@ const newPage = async (browser, env, device, profile) => {
       localStorage.setItem("aurora-look", "glass");
       localStorage.setItem("aurora-kbd-hint", "1");
       localStorage.setItem("aurora-nav-hinted", "1");
-      localStorage.setItem("aurora-seen-version", "9.9.9");
+      localStorage.setItem("aurora-seen-version", version);
+      localStorage.setItem(`aurora.wrappedPromo.hidden.${id}`, "1");
     } catch {}
     // the clock: a calm evening (the greeting, the NEW tags)
     const RealDate = Date;
@@ -253,7 +267,7 @@ const newPage = async (browser, env, device, profile) => {
       static now() { return fixed + (RealDate.now() - t0); }
     }
     window.Date = FakeDate;
-  }, { id: profile.id });
+  }, { id: profile.id, version: require(path.join(REPO, "package.json")).version });
   const page = await context.newPage();
   page.setDefaultTimeout(30000);
   page.on("pageerror", (e) => log("pageerror:", String(e).slice(0, 200)));
@@ -280,7 +294,6 @@ const playing = (page, min = 0.5) => page.waitForFunction((min) => {
   const v = document.querySelector(".player video");
   return v && !v.paused && v.readyState >= 2 && v.currentTime > min;
 }, min, { timeout: 30000 });
-const wake = async (page) => { await page.mouse.move(700, 420); await page.mouse.move(720, 430); await sleep(250); };
 const seekTo = (page, t) => page.evaluate((t) => { const v = document.querySelector(".player video"); v.currentTime = t; }, t);
 const pauseAt = async (page, t) => {
   await seekTo(page, t);
@@ -288,26 +301,48 @@ const pauseAt = async (page, t) => {
   await page.evaluate(() => document.querySelector(".player video").pause());
 };
 
-const BRIGHT = ["Copper Sky", "Ashfall", "Harvest Moon", "The Midnight Atlas", "Hollowgate", "Northern Lights", "Distant Shores", "The Atlas Files",
-  "Cold Water Rising", "Fault Lines", "Wildfire Season", "Paper Moons", "Northbound", "Wolf Creek Rangers", "Starlight Motel"];
-// Home's billboard rotates through a pool: show one of the brighter pictures
-// (the dots step through it; the first of `prefer` that is in the pool wins)
-const pickBillboard = async (page, prefer = BRIGHT) => {
-  const n = await page.locator(".hero-dot").count();
-  const seen = [];
-  for (let i = 0; i < n; i++) {
-    await page.locator(".hero-dot").nth(i).click().catch(() => {});
-    await sleep(700);
-    seen.push((await page.locator(".hero-title").first().textContent().catch(() => "")) || "");
+// ---------- the apps, on a real device ----------
+const adb = (serial, ...args) => {
+  const r = spawnSync("adb", ["-s", serial, ...args], { maxBuffer: 64 * 1024 * 1024, windowsHide: true });
+  if (r.status !== 0) throw new Error(`adb ${args.join(" ")}: ${r.stderr}`);
+  return r.stdout;
+};
+const fromDevice = async (name, target, port) => {
+  const file = path.join(RAW, `${name}-wide.png`);
+  if (/\.png$/i.test(target)) return fs.copyFileSync(target, file);
+  const app = name === "tv" ? "com.auroratv" : "com.aurora.phone";
+  adb(target, "reverse", "tcp:4000", `tcp:${port}`);
+  try {
+    adb(target, "shell", "am", "force-stop", app);
+    adb(target, "shell", "monkey", "-p", app, "-c", `android.intent.category.${name === "tv" ? "LEANBACK_" : ""}LAUNCHER`, "1");
+    await sleep(15000);
+    // "Who's watching?": Dana, by her name on the screen, or the face the remote starts on
+    let at = null;
+    try { at = /text="Dana"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(String(adb(target, "exec-out", "uiautomator", "dump", "/dev/tty"))); } catch {}
+    if (at) adb(target, "shell", "input", "tap", String((+at[1] + +at[3]) / 2), String((+at[2] + +at[4]) / 2));
+    else adb(target, "shell", "input", "keyevent", "23");
+    await sleep(15000);
+    fs.writeFileSync(file, adb(target, "exec-out", "screencap", "-p"));
+    log("wrote", `${name}-wide`);
+  } finally {
+    adb(target, "shell", "am", "force-stop", app);
+    adb(target, "reverse", "--remove", "tcp:4000");
   }
-  const want = prefer.find((t) => seen.includes(t));
-  if (want) {
-    await page.locator(".hero-dot").nth(seen.indexOf(want)).click().catch(() => {});
-    await sleep(900);
-  }
-  await page.evaluate(() => scrollTo(0, 0)); // (a press on a dot can scroll it into view)
-  await page.mouse.move(5, 890); // (away from the dots: no hover ring in the picture)
-  log("billboard:", want || seen[0], "of", seen.join(", "));
+};
+
+// ---------- for the web ----------
+const WIDE = [480, 800, 1280, 1920];
+const TALL = [420, 840];
+const publish = (name) => {
+  fs.mkdirSync(OUT, { recursive: true });
+  const crop = name === "phone" ? "crop=iw:iw/0.6:0:0," : ""; // (a phone's screen from the top, as tall as its neighbour)
+  const avif = (raw, w, out) => ff(["-i", raw, "-vf", `${crop}scale=${w}:-2:flags=lanczos,format=yuv420p`, "-c:v", "libaom-av1", "-still-picture", "1", "-crf", w >= 1000 ? "24" : "22", "-b:v", "0", "-cpu-used", "4", out]);
+  const wide = path.join(RAW, `${name}-wide.png`);
+  for (const w of name === "phone" ? [480, 800] : WIDE) avif(wide, w, path.join(OUT, `${name}-wide-${w}.avif`));
+  ff(["-i", wide, "-vf", `${crop}scale=${name === "phone" ? 800 : 1280}:-2:flags=lanczos`, "-c:v", "libwebp", "-quality", "82", "-compression_level", "6", path.join(OUT, `${name}-wide.webp`)]);
+  const tall = path.join(RAW, `${name}-tall.png`);
+  if (fs.existsSync(tall)) for (const w of TALL) avif(tall, w, path.join(OUT, `${name}-tall-${w}.avif`));
+  log(name, fs.readdirSync(OUT).filter((f) => f.startsWith(`${name}-`)).map((f) => `${f} ${Math.round(fs.statSync(path.join(OUT, f)).size / 1024)} KB`).join(", "));
 };
 
 const main = async () => {
@@ -315,135 +350,34 @@ const main = async () => {
   log("instance up at", env.srv.url);
   const browser = await chromium.launch({ channel: "chrome", headless: true, args: ["--autoplay-policy=no-user-gesture-required", "--mute-audio", "--force-color-profile=srgb", "--disable-features=Translate,MediaRouter"] });
   const dana = env.people.Dana;
-  const copper = env.lib.films["Copper Sky"];
-  const northbound = env.lib.films["Northbound"];
+  const { films } = env.lib;
   try {
-    if (want("home")) {
-      const { context, page } = await newPage(browser, env, DESKTOP, dana);
-      await open(page, env, "#/");
-      await page.waitForSelector("#app .card img");
-      await pickBillboard(page);
-      await settle(page, 2600); // (the sky fades in)
-      await shot(page, "home-desktop");
-      await page.mouse.wheel(0, 620);
-      await settle(page, 1200);
-      await shot(page, "home-desktop-rows");
-      await context.close();
-    }
-    if (want("phone")) {
-      const { context, page } = await newPage(browser, env, PHONE, dana);
-      await open(page, env, "#/");
-      await page.waitForSelector("#app .card img");
-      await pickBillboard(page, ["Cold Water Rising", "Harvest Moon", "Ashfall", "The Midnight Atlas", "Hollowgate", "The Atlas Files", "Northern Lights", "Copper Sky", ...BRIGHT]);
-      await settle(page, 2600);
-      await shot(page, "home-phone");
-      await open(page, env, `#/movie/${copper.id}`);
-      await settle(page, 1500);
-      await shot(page, "title-phone");
-      await context.close();
-    }
-    if (want("title")) {
-      const { context, page } = await newPage(browser, env, DESKTOP, dana);
-      await open(page, env, `#/movie/${copper.id}`);
-      await settle(page, 1800);
-      await shot(page, "title-desktop");
-      await context.close();
-    }
-    if (want("household")) {
-      const { context, page } = await newPage(browser, env, DESKTOP, dana);
-      await open(page, env, "#/");
-      await page.waitForSelector("#app .card img");
-      const row = page.locator(".row", { hasText: "Recommended by your household" }).first();
-      await row.scrollIntoViewIfNeeded().catch(() => {});
-      await page.evaluate(() => {
-        const h = [...document.querySelectorAll("h2, h3")].find((x) => /Recommended by your household/.test(x.textContent));
-        if (h) window.scrollBy(0, h.getBoundingClientRect().top - 140);
-      });
-      await settle(page, 1500);
-      await shot(page, "household-desktop");
-      // and the Recommend sheet on a title page, with faces to pick from
-      await open(page, env, `#/movie/${northbound.id}`);
-      await settle(page, 1200);
-      const btn = page.getByRole("button", { name: /^Recommend/ }).first();
-      if (await btn.count()) {
-        await btn.click();
-        await page.waitForTimeout(900);
-        const face = page.locator(".rec-person, [data-ui*='recommend'] button", { hasText: "Avi" }).first();
-        if (await face.count()) await face.click().catch(() => {});
-        await page.waitForTimeout(600);
-        await shot(page, "recommend-desktop");
-      } else log("no Recommend button on the title page");
-      await context.close();
+    // the same screen twice: on a computer, and on a phone
+    for (const [name, hash] of [["home", "#/"], ["title", `#/movie/${films["Copper Sky"].id}`]]) {
+      if (!want(name)) continue;
+      for (const [kind, device] of [["wide", DESKTOP], ["tall", PHONE]]) {
+        const { context, page } = await newPage(browser, env, device, dana);
+        await open(page, env, hash);
+        await settle(page, 2600);
+        await shot(page, `${name}-${kind}`);
+        await context.close();
+      }
     }
     if (want("player")) {
       const { context, page } = await newPage(browser, env, DESKTOP, dana);
       await open(page, env, "#/movies");
-      await open(page, env, `#/play/${northbound.id}`, "#app .player video");
+      await open(page, env, `#/play/${films.Northbound.id}`, "#app .player video");
       await playing(page);
-      await page.waitForFunction(() => { const v = document.querySelector(".player video"); return [...v.textTracks].some((t) => t.mode === "showing"); }, null, { timeout: 20000 }).catch(() => log("no subtitle track showing"));
       await pauseAt(page, 1510.2);
       await sleep(700);
-      await wake(page);
-      await sleep(500);
-      await shot(page, "player-desktop");
-      await context.close();
-    }
-    if (want("intro")) {
-      const { context, page } = await newPage(browser, env, DESKTOP, dana);
-      await open(page, env, "#/shows");
-      await open(page, env, `#/play/${env.lib.eps[0].id}`, "#app .player video");
-      await playing(page);
-      await seekTo(page, 70);
-      await page.waitForSelector(".player .skip-intro:not(.hidden)", { timeout: 15000 }).catch(() => log("no Skip intro button"));
-      await sleep(600);
-      await wake(page);
-      await sleep(300);
-      await shot(page, "skipintro-desktop");
-      await context.close();
-    }
-    if (want("party")) {
-      const host = await newPage(browser, env, DESKTOP, dana);
-      const page = host.page;
-      await open(page, env, "#/movies");
-      await open(page, env, `#/play/${env.lib.films["Salt & Ember"].id}`, "#app .player video");
-      await playing(page);
-      await wake(page);
-      await page.click('.player .pbtn[aria-label="Watch together"]');
-      await page.click('.player [data-ui="player.party.start"]');
-      await page.waitForSelector(".player .party-code");
-      const code = (await page.textContent(".player .party-code")).replace(/\s/g, "");
-      const guests = [];
-      for (const who of ["Avi", "Noa"]) {
-        const g = await newPage(browser, env, { viewport: { width: 1024, height: 640 } }, env.people[who]);
-        await open(g.page, env, `#/party/${code}`, "#app .player video");
-        guests.push(g);
-      }
-      await sleep(5000);
-      await page.evaluate(() => document.querySelector(".player video").pause());
-      await sleep(1200);
-      await wake(page);
-      if (!(await page.locator(".player .party-panel:not(.hidden)").count())) await page.click(".player .party-pill").catch(() => {});
+      await page.mouse.move(700, 420);
+      await page.mouse.move(720, 430);
       await sleep(900);
-      await shot(page, "party-desktop");
-      for (const g of guests) await g.context.close();
-      await host.context.close();
+      await shot(page, "player-wide");
+      await context.close();
     }
-    if (want("remote")) {
-      const tv = new SimTV({ url: env.srv.url, profile: dana, name: "Living room TV" });
-      await tv.start();
-      const { context, page } = await newPage(browser, env, PHONE, dana);
-      try {
-        await open(page, env, `#/movie/${copper.id}`, ".rm-playon:not([hidden])");
-        await settle(page, 600);
-        await page.locator(".rm-playon").click();
-        await page.waitForSelector('.remote-screen[data-state="playing"]');
-        await settle(page, 2200);
-        await shot(page, "remote-phone");
-      } finally {
-        await context.close();
-        await tv.stop();
-      }
-    }
+    for (const name of ["tv", "phone"]) if (want(name) && arg(name)) await fromDevice(name, arg(name), env.srv.port);
+    for (const name of ONLY) if (name) publish(name);
   } finally {
     await browser.close();
     if (process.argv.includes("--keep")) {

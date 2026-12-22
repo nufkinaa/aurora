@@ -525,7 +525,7 @@ def develop(rng, img, warm=0.0):
     y, x = np.mgrid[0:h, 0:w].astype(np.float32)
     v = 1 - 0.34 * clip01(np.hypot((x / w - 0.5) * 1.25, (y / h - 0.5) * 1.15) * 1.25) ** 2.4
     img = img * v[..., None]
-    g = gaussian_filter(rng.standard_normal((h, w)).astype(np.float32), 0.65) * 0.021
+    g = gaussian_filter(rng.standard_normal((h, w)).astype(np.float32), 0.65) * 0.011
     return Image.fromarray((clip01(img + (g * (0.5 + 0.9 * (1 - grey[..., 0])))[..., None]) * 255 + rng.random(img.shape) * 0.9).clip(0, 255).astype(np.uint8))
 
 
