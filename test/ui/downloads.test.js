@@ -143,15 +143,11 @@ ui.test("downloads v2: a stalled copy, another copy, held back, waiting for a co
   const w = await text("d4d4d4d4d4d4");
   assert.match(w, /Waiting for a copy/);
   assert.match(w, /3 copies tried\) — trying again in about 30 min/);
-  await page.waitForTimeout(1500); // (the page's entry animation)
   const list = page.locator('.dl-row[data-id="a1a1a1a1a1a1"]').locator("xpath=..");
   await list.scrollIntoViewIfNeeded();
-  await page.waitForTimeout(800);
   await shot(page, "downloads-v2-desktop");
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.waitForTimeout(1200);
   await list.scrollIntoViewIfNeeded();
-  await page.waitForTimeout(800);
   await shot(page, "downloads-v2-phone");
   // nothing wider than the phone
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), "no sideways scroll on a phone");
