@@ -1,17 +1,13 @@
-// Are the library folders there? A drive that is unplugged, asleep or not
-// mounted makes its folder unreadable — or, on Linux, an EMPTY mount point —
-// and everything that asks "does this file still exist?" then hears "no".
-// That is not the same as the file having been deleted, and nothing should be
-// thrown away on the strength of it. This module is the one place that
-// question is answered:
+// Are the library folders there? An unplugged, sleeping or unmounted drive makes its
+// folder unreadable or, on Linux, an EMPTY mount point, and every "does this file
+// still exist?" then hears "no". That is not a deleted file, and nothing may be
+// thrown away because of it.
 //
 //   missing()        the configured library folders that cannot be read now
 //   under(absPath)   is this path inside one of them?
 //
-// Callers that prune records for files that are "gone" (the finished
-// downloads list, the intro timestamps) ask under() first and keep what they
-// cannot see. The healer's "Library folders" check reports the folder itself.
-// Cached for a few seconds: these are synchronous stats on a hot path.
+// Whoever prunes records of "gone" files asks under() first and keeps what it cannot
+// see. Cached for a few seconds: synchronous stats on a hot path.
 "use strict";
 const fs = require("fs");
 const path = require("path");

@@ -1,16 +1,15 @@
-// The richer half of the usage stats (docs/analytics.md): error and warning
-// reports, timings, and which controls get used. A client sends them in the
-// SAME batch as its usage events (POST /api/usage), under `tel`, with a few
-// facts about itself beside the old fields:
+// The richer half of the usage stats (docs/analytics.md): error reports, timings,
+// and which controls get used. A client sends them in the SAME batch as its usage
+// events (POST /api/usage), under `tel`:
 //
-//   { profile, sid, device, look, events,            ← as before (lib/usage.js)
+//   { profile, sid, device, look, events,            ← lib/usage.js
 //     iid, app, v, model, os, net, auth, flags,      ← who is reporting (no person)
 //     tel: { s: 1, e: [reports], t: [timings], u: [control counts] } }
 //
-// This file is the gate in front of the three stores: it decides whether a
-// batch may be counted at all (the profile's own usage-stats switch, checked
-// HERE whatever the client believed), cleans the envelope, holds every
-// device to a daily allowance, and hands the parts on.
+// This is the gate in front of the three stores: it decides whether a batch may be
+// counted at all (the profile's own switch, checked HERE whatever the client
+// believed), cleans the envelope, holds every device to a daily allowance, and hands
+// the parts on.
 "use strict";
 const path = require("path");
 const scrub = require("./scrub");
@@ -38,8 +37,8 @@ const allowance = (iid, now) => {
 };
 
 // ---------- the household's own words (scrub.setDictionary) ----------
-// The route says where they come from (the library's titles, the profiles'
-// names); they are read again every ten minutes, at a batch.
+// The library's titles and the profiles' names, as the route hands them in; read
+// again every ten minutes, at a batch.
 let dictSource = null;
 let dictAt = 0;
 const setDictionarySource = (fn) => { dictSource = fn; dictAt = 0; };
@@ -50,9 +49,9 @@ const refreshDictionary = (now) => {
 };
 
 // ---------- consent ----------
-// May this profile's batches be counted? Only a profile that exists and has
-// not switched usage stats off. An id the server does not know is refused:
-// there is nobody whose choice could be read.
+// May this profile's batches be counted? Only a profile that exists and has not
+// switched usage stats off. An unknown id is refused: there is nobody whose choice
+// could be read.
 const allowed = (profileId, list) => {
   const id = String(profileId || "");
   if (!id) return false;
@@ -63,12 +62,10 @@ const allowed = (profileId, list) => {
   return !(p.prefs && p.prefs.usageStats === false);
 };
 
-// PURE (the profiles, the sign-in mode and the session are handed in): what
-// the route does with a batch.
+// PURE: what the route does with a batch.
 //   "drop"    the profile said no, or nobody can be asked
-//   "errors"  no session while sign-in is required: error reports only — a
-//             device the wall is refusing is exactly the one worth hearing
-//             from, and exactly the one that cannot sign in to say so
+//   "errors"  no session while sign-in is required: error reports only, since a device
+//             the wall refuses is the one worth hearing from and cannot sign in to say so
 //   "all"
 const verdict = (body, { profiles, mode, session, admin }) => {
   if (!body || typeof body !== "object") return "drop";
@@ -82,8 +79,8 @@ const verdict = (body, { profiles, mode, session, admin }) => {
 
 // ---------- the envelope ----------
 const envelope = (body) => {
-  // "web" the site, "tv" the TV app, "phone" the Android phone app (an older
-  // TV build said nothing, only device "tv" with look "tv")
+  // "web" the site, "tv" the TV app, "phone" the Android phone app (an old TV build
+  // says only device "tv" with look "tv")
   const app = body.app === "phone" ? "phone" : body.app === "tv" || (body.app == null && body.device === "tv" && body.look === "tv") ? "tv" : "web";
   const flags = [];
   if (Array.isArray(body.flags)) for (const f of body.flags.slice(0, 6)) if (typeof f === "string" && FLAG_RE.test(f)) flags.push(f);
@@ -101,14 +98,13 @@ const envelope = (body) => {
 const installId = (body) => {
   const iid = String(body.iid || "");
   if (/^[A-Za-z0-9]{8,32}$/.test(iid)) return iid;
-  // an older build: its tab/run id stands in, so its errors still count as "a device"
+  // an old build: its tab/run id stands in, so its errors still count as "a device"
   const sid = String(body.sid || "").replace(/[^a-z0-9]/gi, "").slice(0, 16);
   return sid ? `sid${sid}` : "none";
 };
 
-// One batch. `opts.only`: ["e"] keeps the error reports and nothing else
-// (a batch that arrived without a session while sign-in is required).
-// Returns { errors, timings, controls } kept — all zero when refused.
+// One batch. `opts.only`: ["e"] keeps the error reports and nothing else. Returns {
+// errors, timings, controls } kept, all zero when refused.
 const record = (body, opts = {}, now = Date.now()) => {
   const out = { errors: 0, timings: 0, controls: 0 };
   if (!body || typeof body !== "object" || !body.tel || typeof body.tel !== "object") return out;

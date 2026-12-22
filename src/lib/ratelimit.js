@@ -1,42 +1,29 @@
-// Per-client rate limits on the PUBLIC endpoints that cost something: the
-// ones that ask an outside provider (search, catalogue, title pages, people,
-// X-Ray, trailers, pictures fetched from a picture host) or
-// burn CPU (subtitle Resync). Never on admin authentication, never on video.
+// Per-client rate limits on the PUBLIC endpoints that ask an outside provider
+// (search, catalogue, X-Ray, trailers, pictures from a picture host) or burn CPU
+// (subtitle Resync). Never on admin authentication, never on video.
 //
-// One token bucket per client per group: `burst` requests at once, refilled
-// at `rate` per second. Generous on purpose — a person typing a search on a
-// TV, scrolling Browse or opening title after title never gets near them;
-// a script hammering the server does.
+// One token bucket per client per group: `burst` requests at once, refilled at `rate` per second.
 //
-// WHO is a client: a signed-in device by its session (so a household behind
-// one address is many clients), anyone else by address. The address is the
-// socket's own, or X-Forwarded-For's first hop ONLY when the socket is the
-// reverse proxy on this machine (a LAN device cannot pick its own address
-// by sending the header). Loopback / private-LAN addresses get LAN_FACTOR
-// times the allowance (a household on its own network).
+// WHO is a client: a signed-in device by its session (a household behind one address
+// is many clients), anyone else by address (lib/netaddr.js). Loopback / private-LAN
+// addresses get LAN_FACTOR times the allowance.
 //
-// MODES (config.json "rateLimits"): "enforce" (the default, owner's decision
-// 2026-10-18 — 429 with Retry-After; the website and the TV wait and ask
-// again by themselves), "log" (the off-switch: nothing is refused, what WOULD
-// have been is counted, shown on the admin Health card and said in the log,
-// rate-limited), "off". Per group:
+// MODES (config.json "rateLimits"): "enforce" (the default: 429 with Retry-After;
+// the apps wait and ask again by themselves), "log" (nothing is refused; what WOULD
+// have been is counted and shown on the admin Health card), "off". Per group:
 //   "rateLimits": { "mode": "enforce", "groups": { "search": { "rate": 8, "burst": 40, "mode": "log" } } }
 //
-// The admission lane (lib/admission.js) is a different thing: it orders the
-// heavy requests already admitted so they take turns with everything else.
-// This decides whether a client gets to make that many in the first place.
+// lib/admission.js is a different thing: it orders the heavy requests already
+// admitted. This decides whether a client gets to make that many.
 "use strict";
 const netaddr = require("./netaddr");
 
-// What is limited, and how much. ONLY the endpoints whose every call costs
-// the server outside-provider work or heavy CPU; never Home, the library,
-// Movies/Shows/My List, title pages, playback, progress, downloads, settings
-// or a picture already kept (owner, 2026-10-18: "anything that is normal use
-// should not be ever refused"). The numbers sit at least three times above a
-// measured "power user" (screens every second,
-// searches typed at 10 letters a second, ten title pages and person sheets in
-// a row, the Movies grid flung) on both the website's and the TV's request
-// patterns.
+// ONLY the endpoints whose every call costs outside work or heavy CPU; never Home,
+// the library, title pages, playback, progress, downloads, settings or a picture
+// already kept: normal use must never be refused. The numbers sit at least three
+// times above a measured power user (screens every second, searches at 10 letters a
+// second, ten title pages in a row, the Movies grid flung) on the website and the
+// TV.
 const GROUPS = {
   // per second sustained, at once
   search: { rate: 40, burst: 120, label: "Search" },

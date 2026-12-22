@@ -1,13 +1,8 @@
-// How many CPUs this process may really use — not how many the machine has.
-//
-// os.cpus() lists every CPU of the box. A server started with an affinity
-// mask (start /affinity, taskset), in a container with a cpuset, or under a
-// CPU quota (a container's or a VPS's cgroup limit) may use fewer — and sized
-// from the box it admitted far more encodes than it could run (a 2-CPU slice
-// of a 16-thread PC: 5 transcodes of 8 x264 threads each).
-//   1. os.availableParallelism() — honours the affinity mask / cpuset on
-//      Windows and Linux (Node 18.14+, so on every Node this runs on);
-//   2. on Linux, the cgroup CPU quota as well: v2 /sys/fs/cgroup/cpu.max
+// How many CPUs this process may really use, not how many the machine has: an
+// affinity mask, a container's cpuset or a CPU quota may allow fewer, and sizing
+// from the box admits far more encodes than can run.
+//   1. os.availableParallelism(): the affinity mask / cpuset, Windows and Linux;
+//   2. on Linux the cgroup CPU quota as well: v2 /sys/fs/cgroup/cpu.max
 //      ("200000 100000" = 2 CPUs; "max" = none), v1 cpu.cfs_quota_us /
 //      cpu.cfs_period_us (-1 = none). A quota of 1.5 CPUs counts as 1.
 // The smaller wins; never under 1. Looked up once a minute.
@@ -55,13 +50,10 @@ const detail = () => {
   return cached;
 };
 const count = () => detail().count;
-// libx264 threads for a single-rendition encode (the TV's offset job, a
-// torrent's transcode): the machine less two for the server — but never ONE.
-// One thread on a 2-CPU box made a 1080p encode 1.84x real time on this PC's
-// cores (two threads: 3.06x, 2026-10-27, Knives Out) — on a VPS's slower,
-// shared vCPUs that is about the film's own speed, and the TV stopped to
-// load. Small boxes give the encode every CPU; the OS shares them with the
-// server, which mostly waits.
+// libx264 threads for a single-rendition encode: the machine less two for the
+// server, but never ONE. One thread on a 2-CPU box encodes 1080p at 1.84x real time
+// (two: 3.06x), which on a VPS's slower CPUs is about the film's own speed. Small
+// boxes give the encode every CPU; the server mostly waits.
 const encodeThreads = (n = count()) => (n <= 2 ? 2 : n <= 4 ? n : n - 2);
 // Fewer than the machine has? → the number, else 0 (the callers' "not restricted").
 const restricted = () => { const d = detail(); return d.count < d.machine ? d.count : 0; };

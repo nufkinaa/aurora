@@ -1,14 +1,10 @@
-// Which drives this machine has — the candidates the admin's "Drives" card
-// lists (lib/drives/index.js). PURE: text in, list out; reading the files and
-// asking Windows happen elsewhere, so every rule here is tested with fixtures.
+// Which drives this machine has: the candidates of the admin's Drives card. PURE: text in, list out.
 //
-// Linux: /proc/self/mountinfo (preferred: it carries the device number, so a
-// bind mount of the same disk is one drive), else /proc/mounts, else the
-// output of `mount` ("<src> on <dir> type <fs> (<opts>)"). Real file systems
-// only (KEEP below); the system's own mounts — /boot, /boot/efi, /proc, /sys,
-// /dev, /run, snaps, docker layers, tmpfs — never.
-// Windows: Win32_LogicalDisk rows (PowerShell, JSON): fixed, removable and
-// network drives; never a CD drive or a drive with no size (an empty reader).
+// Linux: /proc/self/mountinfo (it carries the device number, so a bind mount of the
+// same disk is one drive), else /proc/mounts, else the output of `mount`. Real file
+// systems only (KEEP below), never the system's own mounts.
+// Windows: Win32_LogicalDisk rows (PowerShell, JSON): fixed, removable and network
+// drives; never a CD drive or a drive with no size (an empty reader).
 "use strict";
 
 const LOCAL_FS = new Set(["ext2", "ext3", "ext4", "xfs", "btrfs", "zfs", "f2fs", "jfs", "reiserfs", "ntfs", "ntfs3", "fuseblk", "exfat", "vfat", "bcachefs"]);
@@ -69,10 +65,8 @@ const parseMounts = (text) => {
 const isNetworkFs = (fstype) => NETWORK_FS.has(String(fstype || "").toLowerCase());
 const optionsOf = (e) => new Set(`${e.options || ""},${e.superOptions || ""}`.split(",").map((s) => s.trim()).filter(Boolean));
 
-// The mounts worth offering, one per drive: kept types, no system folders,
-// grouped by device (mountinfo's major:minor; else the source) — the shortest
-// mount point of a device stands for it (a bind mount of /srv/media under
-// /home/x/media is the same disk).
+// The mounts worth offering, one per drive: grouped by device (mountinfo's
+// major:minor, else the source), the shortest mount point standing for it.
 const candidates = (entries) => {
   const byDev = new Map();
   for (const e of entries || []) {

@@ -1,21 +1,16 @@
-// WHO IS READING A STREAM — for "whose goodbye is it" (media/jit.js release
-// for the website's jit producers, media/goodbye.js for the TV's offset
-// transcodes). Never logged, never sent anywhere; only compared.
+// WHO IS READING A STREAM, for "whose goodbye is it" (media/jit.js release,
+// media/goodbye.js for the TV's offset transcodes). Never logged or sent anywhere,
+// only compared. In this order:
 //
-//   1. the sign-in session, when the request has one (in sign-in mode
-//      "closed" every request that reaches a route does);
-//   2. the TV app's own tag (X-Aurora-Viewer: one random value per run of
-//      the app), tied to the address. A TV reads a stream through ExoPlayer
-//      and says goodbye through fetch — two HTTP stacks with two user agents,
-//      so the browser rule below would make them two different viewers and
-//      the goodbye would stop nothing on an open server. Tied to the address,
-//      a copied tag names nobody else;
-//   0. an AirPlay receiver's request (lib/airtoken.js — credentials stripped,
-//      `req.air` set): the link itself, one viewer per link — never the
-//      session or device of whoever asked for it;
-//   3. else the device as far as it can be told: its address and browser (a
-//      browser's segment requests and its goodbye beacon carry the same
-//      cookie and user agent, which is all this has to hold).
+//   - an AirPlay receiver's request (lib/airtoken.js; credentials stripped, `req.air`
+//     set): the link itself, never the session or device of whoever asked for it;
+//   - the sign-in session, when the request has one;
+//   - the TV app's own tag (X-Aurora-Viewer: one random value per run), tied to the
+//     address, so that a copied tag names nobody else. A TV reads a stream through
+//     ExoPlayer and says goodbye through fetch: two user agents, which the last rule
+//     would take for two viewers;
+//   - else the address and browser: a browser's segment requests and its goodbye
+//     beacon carry the same user agent.
 const crypto = require("crypto");
 
 const hash = (s) => crypto.createHash("sha1").update(s).digest("hex").slice(0, 20);

@@ -1,9 +1,7 @@
-// "Is something working on this file right now?" — the one question every
-// removal asks besides "is somebody playing it" (lib/fileinuse.js).
-//
-// A part of the server that moves or rewrites library files (the drive mover)
-// registers a question once: busyfiles.register((abs) => reason | null). The
-// admin's delete suggestions never offer a busy file, and the deletes refuse one.
+// "Is something working on this file right now?", the question every removal asks
+// besides "is somebody playing it" (lib/fileinuse.js). Whatever moves or rewrites
+// library files (the drive mover) registers once: busyfiles.register((abs) => reason
+// | null).
 "use strict";
 const providers = [];
 

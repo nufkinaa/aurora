@@ -1,5 +1,4 @@
-// The remark picker. PURE: everything it needs comes in, the memory object it
-// is handed is updated in place (plain JSON, so tests can read it).
+// The remark picker. PURE: the memory object it is handed is updated in place.
 //
 //   memory = {
 //     held:   { id, text, kind, at } | null   the line on screen now
@@ -8,12 +7,9 @@
 //     kinds:  [kind, ...]                     the last KIND_MEMORY kinds shown
 //   }
 //
-// How "a different thing each time" works:
 // - a line is held for HOLD_MS, so going into a title and back keeps it;
-// - after that each visit draws a kind by weight, with a kind shown lately
-//   damped (so one situation does not take over), then a line of that kind it
-//   has not used since the kind last ran dry, and never one of the last
-//   RECENT lines shown, whatever their kind.
+// - after that each visit draws a kind by weight, one shown lately damped, then a line of
+//   that kind not used since the kind last ran dry, and never one of the last RECENT.
 "use strict";
 
 const { KINDS, fill } = require("./bank");

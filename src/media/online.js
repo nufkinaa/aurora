@@ -135,6 +135,17 @@ const WIKI_GENRES = [
   [/psychological/i, "Psychological"],
 ];
 
+const fromTmdb = (details) => ({
+  matchedTitle: details.title,
+  tmdbId: details.id,
+  genres: (details.genres || []).map((g) => g.name),
+  synopsis: details.overview || "",
+  rating: details.vote_average ? Math.round(details.vote_average * 10) / 10 : null,
+  certificate: null,
+  year: details.release_date ? parseInt(details.release_date.slice(0, 4), 10) : null,
+  posterUrl: details.poster_path ? `https://image.tmdb.org/t/p/w500${details.poster_path}` : null,
+});
+
 // TMDB (used automatically when a free API key is set in config.json)
 const fetchMovieMetaTmdb = async (title, year) => {
   const q = `https://api.themoviedb.org/3/search/movie?api_key=${config.TMDB_KEY}` +
@@ -143,20 +154,7 @@ const fetchMovieMetaTmdb = async (title, year) => {
   const best = (data.results || [])[0];
   if (!best || similarity(best.title, title) < 0.45) return null;
 
-  const details = await fetchJson(
-    `https://api.themoviedb.org/3/movie/${best.id}?api_key=${config.TMDB_KEY}`
-  );
-  return {
-    matchedTitle: best.title,
-    genres: (details.genres || []).map((g) => g.name),
-    synopsis: details.overview || "",
-    rating: details.vote_average ? Math.round(details.vote_average * 10) / 10 : null,
-    certificate: null,
-    year: details.release_date ? parseInt(details.release_date.slice(0, 4), 10) : null,
-    posterUrl: details.poster_path
-      ? `https://image.tmdb.org/t/p/w500${details.poster_path}`
-      : null,
-  };
+  return fromTmdb(await fetchJson(`https://api.themoviedb.org/3/movie/${best.id}?api_key=${config.TMDB_KEY}`));
 };
 
 // Wikipedia (keyless fallback): lead paragraph gives synopsis, year, poster,
@@ -224,6 +222,22 @@ const markCustom = (type, title) => {
   store.save();
 };
 
+const isCustom = (type, title) => !!(store.data[keyFor(type, title)] || {}).custom;
+
+// Keeps what was found; the poster's address stays when it could not be fetched, for the daily retry.
+const keep = async (key, meta) => {
+  meta.poster = await cachePoster(meta.posterUrl);
+  if (meta.poster) delete meta.posterUrl;
+  else meta.posterFailedAt = Date.now();
+  store.data[key] = { ...meta, fetchedAt: Date.now() };
+};
+/** This film (TMDB's details) is what the title on disk is (media/whichfilm.js). */
+const adopt = async (title, details) => {
+  await keep(keyFor("movie", title), fromTmdb(details));
+  store.save();
+  events.emit("updated", 1);
+};
+
 const get = (type, title) => {
   const entry = store.data[keyFor(type, title)];
   if (!entry || entry.failed) return null;
@@ -289,12 +303,7 @@ const enrich = async (items) => {
           : await fetchMovieMeta(item.title, item.year);
 
       if (meta) {
-        meta.poster = await cachePoster(meta.posterUrl);
-        // Keep the URL when the poster couldn't be fetched, so the daily
-        // retry above has something to work with.
-        if (meta.poster) delete meta.posterUrl;
-        else meta.posterFailedAt = Date.now();
-        store.data[key] = { ...meta, fetchedAt: Date.now() };
+        await keep(key, meta);
         fetched++;
       } else {
         store.data[key] = { failed: true, fetchedAt: Date.now() };
@@ -349,7 +358,9 @@ const refresh = async (items) => {
       asked++;
       let meta = null;
       try {
-        meta = item.type === "show" ? await fetchShowMeta(item.title) : await fetchMovieMeta(item.title, item.year);
+        meta = item.type === "show" ? await fetchShowMeta(item.title)
+          : old.tmdbId && config.TMDB_KEY ? fromTmdb(await require("./recs/tmdb").get(`movie/${old.tmdbId}`))
+            : await fetchMovieMeta(item.title, item.year);
       } catch {}
       const cur = store.data[key];
       cur.checkedAt = Date.now();
@@ -390,4 +401,4 @@ const posterFile = (name) => {
   return fs.existsSync(file) ? file : null;
 };
 
-module.exports = { rev: () => store.rev, get, markCustom, enrich, refresh, posterFile, cachePoster, events, _internals: { refreshDue, stripHtml, store } };
+module.exports = { rev: () => store.rev, get, markCustom, isCustom, adopt, enrich, refresh, posterFile, cachePoster, events, _internals: { refreshDue, stripHtml, store } };

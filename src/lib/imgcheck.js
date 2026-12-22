@@ -1,6 +1,5 @@
-// Shared "is this actually an image?" checks for everything that caches
-// artwork (online.js poster cache, the /img/ext proxy-cache). Sniffs bytes,
-// never extensions — cached files carry lying extensions historically.
+// "Is this actually an image?" for everything that caches artwork. Sniffs bytes,
+// never extensions: cached files can carry the wrong one.
 const fs = require("fs");
 
 const MIN_IMAGE_BYTES = 1024;
@@ -43,20 +42,14 @@ const readHead = (file) => {
   }
 };
 
-// What a picture file is — is it a whole image, and of which type — answered
-// from memory while the file on disk is the one that was looked at (same
-// date, same size). A cached poster was otherwise opened, read and closed
-// twice on EVERY request to be told the same thing: 9 blocking filesystem
-// calls per picture where 4 stats do, on a route a Home page asks 300 times.
+// What a picture file is, answered from memory while the file on disk is the one
+// that was looked at (same date, same size): a Home page asks for 300 pictures.
 //   { valid, mime }   valid: validImageFile's answer; mime: the type its
 //                     first bytes say, or null when they could not be read
 //
-// And within TRUST_MS of the last look, not even the stat (server round,
-// 2026-10-18): a picture is asked for again and again in a burst (a Home
-// page names the same posters in several rows; the TV asks the hero's
-// backdrop at three sizes), and the files this checks only ever change by a
-// rename (a new download) or a sweep — a sent file that has gone in the
-// meantime is a 404 once, and asked about afresh the next time.
+// Within TRUST_MS of the last look there is not even a stat. These files only change
+// by a rename or a sweep: one that has gone is a 404 once, and asked about afresh
+// the next time.
 const known = new Map(); // file -> { mtimeMs, size, valid, mime, at }
 const KNOWN_MAX = 12000;
 const TRUST_MS = 30 * 1000;

@@ -41,9 +41,8 @@ router.get("/api/discover/search", async (req, res) => {
 });
 
 // What Browse runs on: one page of one category, optionally narrowed to a genre.
-// Paged on purpose — the old page loaded a fixed 200 titles and filtered them in
-// the browser, which left a niche genre with three results and made "load more"
-// a lie. `page` is 0-based; `hasMore` says whether asking again is worth it.
+// Paged here, not filtered in the browser, or a niche genre is left with three
+// results. `page` is 0-based; `hasMore` says whether asking again is worth it.
 router.get("/api/catalog", async (req, res) => {
   try {
     const out = await discover.catalog({
@@ -69,10 +68,9 @@ router.get("/api/catalog/genres", async (req, res) => {
   }
 });
 
-// Resolve a LIBRARY title to its IMDb id, so the one detail page can show both
-// the local copy and the stream sources (which are all keyed by IMDb id). The
-// resolving and its on-disk cache live in media/imdb.js, shared with the
-// subtitle backfill tool.
+// Resolve a LIBRARY title to its IMDb id, so the one detail page can show both the
+// local copy and the stream sources (keyed by IMDb id). The resolving and its
+// on-disk cache live in media/imdb.js.
 router.get("/api/imdb-for", async (req, res) => {
   const title = String(req.query.title || "").trim();
   if (!title) return res.status(400).json({ error: "title is required" });
@@ -93,15 +91,13 @@ router.get("/api/discover/meta/:type/:id", async (req, res) => {
   }
 });
 
-// "More like this" for the detail page — the one row both the website and
-// the TV app show. Decoration on a page that must render regardless —
-// failures answer an empty row, never a 5xx.
+// "More like this" for the detail page. Decoration on a page that must render
+// regardless: failures answer an empty row, never a 5xx.
 //
-// `?profile=<id>` (optional, additive): the row is re-ordered for that
-// person — what they have already watched is left out, the rest lean towards
-// their taste (media/recs personaliseSimilar). The profile is honoured under
-// the same rules as /api/home; anything else gets the plain row, which is
-// also what every older client gets. Shape unchanged: { items, source }.
+// `?profile=<id>` (optional): the row is re-ordered for that person; what they have
+// already watched is left out, the rest lean towards their taste (media/recs
+// personaliseSimilar). Honoured under the same rules as /api/home; anything else
+// gets the plain row. Shape: { items, source }.
 router.get("/api/discover/similar/:type/:id", async (req, res) => {
   try {
     const type =
@@ -123,10 +119,10 @@ router.get("/api/discover/similar/:type/:id", async (req, res) => {
   }
 });
 
-// Whose taste may shape this answer? The profile the request names, when it
-// would also be allowed that profile's home screen: the session owns it (or
-// sign-in is not enforced), it is not locked, and a password-protected one
-// has its unlock token. Otherwise nobody's — the generic answer.
+// Whose taste may shape this answer? The profile the request names, when it would
+// also be allowed that profile's home screen: the session owns it (or sign-in is not
+// enforced), it is not locked, and a password-protected one has its unlock token.
+// Otherwise nobody's.
 const personalFor = (req) => {
   const id = typeof req.query.profile === "string" ? req.query.profile : "";
   if (!id || !/^[\w-]{1,40}$/.test(id)) return null;

@@ -1,19 +1,14 @@
-// The sign-in rollout switch, LIVE-SWITCHABLE from the admin panel (elia:
-// "a state in admin instead of the json"). Three states:
+// The sign-in mode, switched live from the admin panel:
 //
-//   "open"       — no accounts anywhere; the app behaves as it always did.
-//   "transition" — the app STILL behaves as it always did (wall visible,
-//                  nothing gated) but accounts exist: everyone gets an
-//                  in-app prompt to claim theirs (username + password,
-//                  optionally email/Google) from inside their profile.
-//   "closed"     — a real login wall, like any site: sessions required for
-//                  every data + stream route, each account sees only its
-//                  own profiles.
+//   "open"       no accounts; faces are picked freely.
+//   "transition" nothing is gated, but everyone is asked inside the app to claim
+//                a sign-in of their own.
+//   "closed"     a login wall: every data and stream route needs a session, and an
+//                account sees only its own profiles.
 //
-// Precedence: data/settings.json (what the admin panel writes) wins; the
-// hand-authored config.json "authMode" is the fallback/recovery override for
-// a fresh data dir. Legacy names from the first cut ("hybrid", "required")
-// still parse. Reads are per-request so a flip needs NO restart.
+// data/settings.json (what the admin panel writes) wins; config.json's "authMode" is
+// for a fresh data folder. The old names "hybrid" and "required" still parse. Read
+// per request, so a switch needs NO restart.
 const settings = require("./settings");
 const config = require("../config");
 
@@ -21,11 +16,9 @@ const MODES = ["open", "transition", "closed"];
 const norm = (m) =>
   m === "hybrid" ? "transition" : m === "required" ? "closed" : m;
 
-// When settings.json could not be read and nothing good existed to restore
-// it from (safe mode, lib/jsonstore.js), the mode the admin had chosen is
-// unknown. The doors are then CLOSED, not opened: a damaged file must never
-// turn a walled server into an open one. The admin page says so, and the
-// decision there ("start fresh", or putting a good file back) ends it.
+// In safe mode (settings.json could not be read, lib/jsonstore.js) the mode the
+// admin chose is unknown. The doors are then CLOSED: a damaged file must never turn
+// a walled server into an open one.
 const get = () => {
   if (settings.safeMode) return "closed";
   const m = norm(settings.data.authMode || config.AUTH_MODE);

@@ -1,35 +1,26 @@
-// Watchdog + self-heal. Every 20 s it looks at the process — memory and what
-// it is made of, event-loop lag, how many ffmpeg children are alive — keeps a
-// short history, and acts in steps. The lines follow the machine
-// (lib/memlimits.js), and a person watching always counts for more than a
-// large number:
+// Watchdog + self-heal. Every 20 s it looks at the process (memory and what it is
+// made of, event-loop lag, live ffmpeg children), keeps a short history, and acts in
+// steps. The lines follow the machine (lib/memlimits.js), and a person watching
+// always counts for more than a large number:
 //
-//   soft heal     memory over softRss, or the loop sluggish: drop the caches
-//                 that can be rebuilt, collect garbage. Costs nobody anything.
-//   quiet restart memory has stayed over restRss: restart — at the first
-//                 moment nobody has been watching for ten minutes, at most
-//                 twice a day. While somebody watches, nothing happens.
-//   hard heal     the machine itself is at risk (memory over hardRss, V8's own
-//                 heap nearly full — it would crash — or the machine almost
-//                 out of memory because of this process), or the event loop
-//                 stuck: restart now.
+//   soft heal     memory over softRss, or the loop sluggish: drop the caches that can be
+//                 rebuilt, collect garbage. Costs nobody anything.
+//   quiet restart memory has stayed over restRss: restart once nobody has been watching
+//                 for ten minutes, at most twice a day.
+//   hard heal     the machine itself is at risk (memory over hardRss, V8's own heap nearly
+//                 full, or the machine almost out of memory because of this process), or
+//                 the event loop stuck: restart now.
 //
-// A restart is a clean exit (lib/shutdown.js: stores flushed, clients told)
-// with the code that means "the watchdog is restarting me"; whatever
-// supervises the server (the keeper, pm2, systemd: lib/supervisor.js) starts
-// it again in a few seconds. Bare `node server.js` logs the verdict and keeps
-// running, since nothing would bring it back.
+// A restart is a clean exit (lib/shutdown.js) with the code that means "the watchdog
+// is restarting me"; whatever supervises the server (lib/supervisor.js) starts it
+// again. Bare `node server.js` logs the verdict and keeps running, since nothing
+// would bring it back.
 //
-// (Until 2026-12-22 there was one fixed line, 1300 MB, and no question about
-// who was watching: production restarted itself up to seven times a day with
-// 14 GB of memory free.)
+// A loop that is stuck OUTRIGHT cannot run this file's timer either: that case is
+// the keeper's, which probes /healthz from outside (lib/keeper.js).
 //
-// A loop that is stuck OUTRIGHT cannot run this file's timer either: that
-// case is the keeper's, which probes /healthz from outside (lib/keeper.js).
-//
-// What memory was, every ten minutes for a week, and every restart with its
-// reason, is kept in data/watchdog.json — it outlives the restart, so the
-// next question "why" has numbers.
+// What memory was, every ten minutes for a week, and every restart with its reason,
+// is kept in data/watchdog.json, which outlives the restart.
 const os = require("os");
 
 const EVERY_MS = 20000;

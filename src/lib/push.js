@@ -1,15 +1,12 @@
-// Web Push: "your download is ready" on the lock screen of a phone or the
-// corner of a laptop, without the tab being open (elia, 2026-10-07).
+// Web Push: "your download is ready" without the tab being open.
 //
-// No dependency and no payload encryption: the push itself is EMPTY — a
-// tickle signed with this server's VAPID key — and the service worker asks
-// the server what to say (/api/push/pending) when it wakes. The message waits
-// in data/push.json under the sha256 of the subscription's endpoint, which
-// only that browser and this server know. An empty push needs nothing but a
-// signed JWT, so the whole protocol is a dozen lines of node:crypto.
+// No dependency and no payload encryption: the push itself is EMPTY, a tickle signed
+// with this server's VAPID key, and the service worker asks the server what to say
+// (/api/push/pending) when it wakes. The message waits in data/push.json under the
+// sha256 of the subscription's endpoint, which only that browser and this server
+// know.
 //
-// Subscriptions belong to a profile; a push service that answers 404/410
-// (the browser unsubscribed, the app was removed) drops the subscription.
+// Subscriptions belong to a profile; a push service that answers 404/410 drops the subscription.
 "use strict";
 const path = require("path");
 const crypto = require("crypto");
@@ -36,13 +33,10 @@ const vapid = () => {
 
 const keyOf = (endpoint) => crypto.createHash("sha256").update(String(endpoint)).digest("hex");
 
-// The JWT's `sub` (who to contact about this sender). Apple's push service is
-// strict about it and refuses a token whose subject it does not like — the
-// placeholder "mailto:admin@aurora.invalid" is the likely reason the first
-// iPhone test got nothing (elia, 2026-10-08). So the subject is, in order: the
-// configured contact ("pushContact" in config.json, e.g. "mailto:you@…"); the
-// site's own https origin, remembered from the subscribing request; and only
-// then the placeholder.
+// The JWT's `sub` (who to contact about this sender). Apple's push service refuses a
+// token whose subject it does not like, a placeholder address included. So, in
+// order: "pushContact" in config.json ("mailto:you@…"); the site's own https origin,
+// remembered from the subscribing request; the placeholder.
 const subjectFor = (origin) => {
   const c = String(config.PUSH_CONTACT || "").trim();
   if (/^(mailto:[^\s@]+@[^\s@]+\.[^\s@]+|https:\/\/\S+)$/.test(c)) return c;
@@ -59,18 +53,17 @@ const jwtFor = (endpoint, origin) => {
   return `${head}.${body}.${b64u(sig)}`;
 };
 
-// A subscription's endpoint is a URL this server will POST to, handed in by
-// whoever is signed in — so it may only ever be one of the browsers' real
-// push services, never "any https host" (which would let a signed-in person
-// aim the server's requests wherever they like). The services, by browser:
+// A subscription's endpoint is a URL this server will POST to, handed in by whoever
+// is signed in, so it may only be one of the browsers' real push services, never
+// "any https host". By browser:
 //   Chrome, Edge on Android, Brave, Opera, Vivaldi, Samsung Internet (FCM)
 //                         fcm.googleapis.com
 //   Firefox               updates.push.services.mozilla.com   (*.push.services.mozilla.com)
 //   Edge on Windows (WNS) <region>.notify.windows.com         (*.notify.windows.com)
 //   Safari, iOS/iPadOS    web.push.apple.com                  (*.push.apple.com)
-// A name matches exactly or as a whole-label suffix ("evilpush.apple.com"
-// and "push.apple.com.evil.net" do not). Anything else a household turns out
-// to need goes in config.json: "pushHosts": ["push.example.com", "*.push.example.net"].
+// A name matches exactly or as a whole-label suffix ("evilpush.apple.com" and
+// "push.apple.com.evil.net" do not). Others go in config.json: "pushHosts":
+// ["push.example.com", "*.push.example.net"].
 const PUSH_HOSTS = ["fcm.googleapis.com", "*.push.services.mozilla.com", "*.notify.windows.com", "*.push.apple.com"];
 const IPV4ISH = /^[0-9.]+$|^0x[0-9a-f]+$/i;
 const HOSTNAME = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
@@ -126,10 +119,9 @@ const pruneBadSubs = (data = store.data, extraHosts = config.PUSH_HOSTS) => {
 const subscribe = (profileId, endpoint, ua, origin) => {
   if (!profileId || !okEndpoint(endpoint)) return { error: "bad subscription" };
   const key = keyOf(endpoint);
-  // One browser, one profile: the same endpoint filed again moves to whoever
-  // files it now (a profile switch on a shared browser — the website's
-  // push.rebind). What was still waiting for the previous owner goes with
-  // the old association: it must not be read out to the next person.
+  // One browser, one profile: the same endpoint filed again moves to whoever files it
+  // now. What was still waiting for the previous owner goes too: it must not be read
+  // out to the next person.
   const was = (store.data.subs || []).find((s) => s.key === key);
   if (was && was.profileId !== profileId && store.data.pending) delete store.data.pending[key];
   store.data.subs = (store.data.subs || []).filter((s) => s.key !== key);
@@ -229,9 +221,8 @@ const nudge = (profileId, msg, { kind = "word", aDay = 6 } = {}) => {
   return sent;
 };
 
-// The same, to ONE browser of this profile: the subscription whose key
-// (sha256 of its endpoint — what the service worker already computes) is
-// `key`. A device's own news ("ready to save on this device",
+// The same, to ONE browser of this profile: the subscription whose key (sha256 of
+// its endpoint) is `key`. A device's own news ("ready to save on this device",
 // media/offlinewish.js) is not every device's.
 const sendToKey = (profileId, key, msg) => {
   const s = (store.data.subs || []).find((x) => x.key === key && x.profileId === profileId);

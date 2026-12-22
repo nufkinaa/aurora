@@ -1,8 +1,6 @@
 // Every Aurora release there is, in one list: what /install offers
-// (src/lib/installpage.js) and what /download/<id>/latest hands over
-// (server.js). Adding a platform is one entry here.
-//
-// An entry:
+// (lib/installpage.js) and what /download/<id>/latest hands over (server.js). Adding
+// a platform is one entry here:
 //   id        a short word; a file's download is /download/<id>/latest
 //   name      what the page calls it
 //   family    tv | phone | computer | web
@@ -15,12 +13,11 @@
 //   meta      a JSON beside the file whose `date` dates it (phone-version.json)
 //   dated     "changelog": the CHANGELOG release that shipped it dates it
 //             (the caller's `dateFor`), else `meta`'s date, else the file's
-//   door      the short address that has always handed it over: kept as is
+//   door      the short address that hands it over too (/download, /download/phone)
 //   planned   true: not made yet (the page's "Later" line)
 //
-// State: a file is "available" once it exists and reads, "soon" until then;
-// a web entry is always available; a planned one is "planned". The page
-// says no more than versions, sizes and checksums.
+// State: a file is "available" once it exists and reads, "soon" until then; a web
+// entry is always available; a planned one is "planned".
 "use strict";
 const fs = require("fs");
 const path = require("path");
@@ -51,10 +48,9 @@ const safeVersion = (v) => String(v || "").replace(/[^\w.+-]/g, "").slice(0, 40)
 const fileName = (entry, version) => entry.filename.replace("{version}", safeVersion(version) || "latest");
 
 // ---------- the checksum ----------
-// SHA-256 of each published file, worked out off the main thread's way (a
-// stream, not a 45 MB read in one go) and kept per size + mtime: the first
-// page after a new build may not have it yet — it says so and is not kept
-// (installpage `complete`), the next one has it.
+// SHA-256 of each published file, as a stream and kept per size + mtime. The first
+// page after a new build may not have it yet: that page is not kept (installpage
+// `complete`), the next one has it.
 const hashes = new Map(); // abs path -> { key, hex }
 const sha256 = (file, st, known) => {
   const key = `${st.size}|${Math.floor(st.mtimeMs)}`;
@@ -71,8 +67,8 @@ const sha256 = (file, st, known) => {
   return null;
 };
 
-// The checksum of any published file by its path, the same way: the hex once it is known,
-// null while it is being worked out (or the file is missing). lib/tvapp.js puts it in
+// The checksum of any published file by its path: the hex once it is known, null
+// while it is being worked out (or the file is missing). lib/tvapp.js puts it in
 // /phone-version.json, so the phone can check the update it downloaded.
 const checksumOf = (file) => {
   let st;
@@ -130,10 +126,9 @@ const list = (opts = {}) => {
 };
 
 // ---------- /download/<id>/latest ----------
-// The file itself, named for what it is (Aurora-TV-5.8.1.apk), as an
-// attachment: one click in any browser and it is on the disk. "latest"
-// moves with every build, so a cache must ask again each time. Open in
-// every sign-in mode, like /download: no personal data in it.
+// The file itself as an attachment, named for what it is (Aurora-TV-5.8.1.apk).
+// "latest" moves with every build, so a cache must ask again each time. Open in
+// every sign-in mode, like /download.
 const sendLatest = (opts = {}) => (req, res) => {
   const root = opts.root || ROOT;
   const entry = (opts.releases || RELEASES).find((e) => e.id === req.params.id && e.kind === "file" && !e.planned);

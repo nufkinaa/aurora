@@ -1,9 +1,8 @@
-// Ask lib/drives/probe-child.js something about a drive, in its own process,
-// with a deadline. The server never waits on a drive longer than `timeoutMs`:
-// past it the answer is { timeout: true }, the child is killed, and — for a
-// drive that may stay hung — no second child is started for the same drive
-// while the first has not gone (a process stuck in a hung NFS call can take a
-// while to die; piling them up would be the same leak in another place).
+// Ask lib/drives/probe-child.js something about a drive, in its own process, with a
+// deadline: past `timeoutMs` the answer is { timeout: true } and the child is
+// killed. For a drive that may stay hung no second child starts while the first has
+// not gone: a process stuck in a hung NFS call takes a while to die, and they would
+// pile up.
 "use strict";
 const { spawn } = require("child_process");
 const path = require("path");
@@ -23,9 +22,10 @@ const lastProgress = (out) => {
   return null;
 };
 
-// -> Promise<{ ok, result } | { ok: false, error } | { ok: false, timeout: true, pid, progress } | { ok: false, busy: true }>
-// low: the child gets the lowest CPU and I/O priority (moving a title must
-// never slow a stream down; Linux: nice 19 + ionice idle class)
+// -> Promise<{ ok, result } | { ok: false, error } | { ok: false, timeout: true,
+// pid, progress } | { ok: false, busy: true }>
+// low: the lowest CPU and I/O priority (Linux: nice 19 + ionice idle), so that
+// moving a title never slows a stream down.
 const lower = (pid) => {
   try { require("os").setPriority(pid, 19); } catch {}
   if (process.platform === "linux") { try { require("child_process").execFile("ionice", ["-c", "3", "-p", String(pid)], { timeout: 3000 }, () => {}); } catch {} }
@@ -57,8 +57,7 @@ const ask = (op, args = {}, { timeoutMs = 8000, key = null, env = process.env, l
     const timer = setTimeout(() => {
       rec.timedOut = true;
       try { child.kill("SIGKILL"); } catch {}
-      // what the child measured before its deadline (a speed check writes
-      // progress lines as it goes), and its pid (the test files it leaves
+      // what the child measured before its deadline, and its pid (the test files it leaves
       // carry it: the caller sweeps them)
       finish({ ok: false, timeout: true, pid: child.pid, progress: lastProgress(out) });
     }, timeoutMs);

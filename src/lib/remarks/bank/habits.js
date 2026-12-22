@@ -1,7 +1,7 @@
 // Home's remarks for what Aurora knows about this person's own viewing
-// (src/lib/remarks/situations.js decides which apply). Fields: {title} (a
-// show or film name, 22 characters at most), {n} (a number), {genre} (a
-// lower-case genre word). (ids: see everyday.js — never reorder once shipped)
+// (situations.js decides which apply). Fields: {title} (22 characters at most), {n}
+// (a number), {genre} (a lower-case genre word). Never reorder a line (see
+// everyday.js).
 "use strict";
 module.exports = {
   "away-week": {

@@ -1,11 +1,9 @@
-// What applies right now: the viewer's clock and calendar, plus the facts
-// about their own viewing (facts.js). PURE.
+// What applies right now: the viewer's clock and calendar, plus the facts about
+// their own viewing (facts.js). PURE.
 //
-// Weights: a plain everyday line is always in the draw (part of the day 3,
-// any time 2), so the remark is not about the same habit every visit; the
-// strong, timely things (a month away, 3 am, a holiday, a new episode) weigh
-// more, the standing habits (a long list, harsh ratings) less. The picker
-// damps a kind each time it is shown, so even a heavy one gives way.
+// Weights: a plain everyday line is always in the draw, so the remark is not about
+// the same habit every visit; the strong, timely things (a month away, 3 am, a
+// holiday, a new episode) weigh more, the standing habits less.
 "use strict";
 
 // Where the weekend is Friday and Saturday (the week starts on Sunday).
@@ -13,9 +11,9 @@ const FRI_SAT = new Set(["Asia/Jerusalem", "Asia/Tel_Aviv", "Asia/Riyadh", "Asia
   "Asia/Bahrain", "Asia/Baghdad", "Asia/Muscat", "Africa/Cairo", "Asia/Amman"]);
 const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
-// The viewer's clock from the request: `tzo` is the browser's
-// getTimezoneOffset() (minutes; UTC+2 is -120), `tz` its IANA zone name (only
-// for which days are the weekend). Neither says anything about the person.
+// The viewer's clock from the request: `tzo` is the browser's getTimezoneOffset()
+// (minutes; UTC+2 is -120), `tz` its IANA zone name (only for which days are the
+// weekend).
 const clockOf = (now, tzo, tz) => {
   const off = Number.isFinite(tzo) && Math.abs(tzo) <= 840 ? tzo : new Date(now).getTimezoneOffset();
   const local = new Date(now - off * 60000);

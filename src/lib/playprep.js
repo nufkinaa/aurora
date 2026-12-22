@@ -1,22 +1,15 @@
-// What can be known, and made ready, about a library file BEFORE it is
-// played — asked for when its record is (GET /api/item/:id: the title page
-// was opened, or a card was dwelt on).
+// What can be known, and made ready, about a library file BEFORE it is played: asked
+// for with its record (GET /api/item/:id).
 //
-//  • indexInfo: for an MP4, where its index (the moov box) sits and how big
-//    it is. A browser cannot show a frame of an MP4 until it has that whole
-//    box — megabytes for a film — so the player uses the figure to decide
-//    whether a thin line is better served the film as a stream (see
-//    public/js/player/begin.js, "a long index on a thin line"). A few
-//    16-byte reads, remembered per file.
+//  • indexInfo: where an MP4's index (the moov box) sits and how big it is. A browser
+//    shows no frame before it has that whole box, megabytes for a film, so the player
+//    decides with this whether a thin line is better served a stream
+//    (public/js/player/begin.js). A few 16-byte reads, remembered per file.
 //
-//  • warm: for a file the jit stream can serve from its own keyframe index
-//    (MKV), the two things its first playlist otherwise waits for — the
-//    index read into a segment table, and one ffprobe of the video stream
-//    (size, frame rate, level: the quality ladder's facts) — are done now.
-//    Measured 2026-10-10: 60–190 ms of a cold start's first request. One at
-//    a time, each file once in a while, never queued: if the server is
-//    already warming something, this one is simply skipped — the playlist
-//    request does the same work as it always did.
+//  • warm: for a file the jit stream can serve from its own keyframe index (MKV), what
+//    its first playlist waits for is done now: the segment table and one ffprobe of the
+//    video stream (60 to 190 ms of a cold start). One at a time and never queued: a
+//    skipped one is done by the playlist request.
 "use strict";
 const fs = require("fs");
 const path = require("path");
@@ -108,9 +101,8 @@ const warm = (id, done = null) => {
     warming = true;
     (async () => {
       const jit = deps.jit();
-      // (asynchronous reads: the index of an MKV sits at the far end of the
-      // file — on a spinning disk each read is a seek, and these were
-      // readSync calls on the event loop, on the way to a title page)
+      // Asynchronous reads: the index of an MKV sits at the far end of the file, and on a
+      // spinning disk each read is a seek.
       const fh = await fs.promises.open(entry.path, "r");
       try {
         const readRange = async (start, len) => {

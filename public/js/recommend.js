@@ -237,18 +237,18 @@ export const dismissRec = async (item, { onDone = null, onUndo = null } = {}) =>
   try {
     await api.householdDismiss(pid, key);
   } catch {
-    toast("Couldn't hide that — try again", "⚠️");
+    toast("Couldn't hide that — try again");
     return false;
   }
   track("feat", { f: "hhrec-dismiss" });
   if (onDone) onDone();
-  toast(HIDDEN_LINE, "🙈", {
+  toast(HIDDEN_LINE, null, {
     label: "Undo",
     onClick: async () => {
       try {
         await api.householdDismiss(pid, key, true);
         if (onUndo) onUndo();
-      } catch { toast("Couldn't undo that", "⚠️"); }
+      } catch { toast("Couldn't undo that"); }
     },
   });
   return true;
