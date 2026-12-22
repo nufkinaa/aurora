@@ -46,6 +46,7 @@ export const titleGrid = ({ make, more = null }) => {
     box.classList.toggle("long", box.childElementCount > 1);
   };
   const append = (cards) => {
+    if (!cards.length) return;
     let s = box.lastElementChild || sheet();
     if (made > 80) measure();
     for (const c of cards) {

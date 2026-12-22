@@ -736,6 +736,7 @@ const build = () => {
     if (!lib.genres.length && m.genres && m.genres.length) lib.genres = m.genres;
     if (!lib.synopsis && m.synopsis) lib.synopsis = m.synopsis;
     lib.pop = Math.max(lib.pop, pop);
+    lib.fame = Math.max(lib.fame || 0, pop); // (how known it is, whether or not it is here)
   };
   const addCatalog = (m, pop) => {
     if (!m || !m.imdbId || !m.title) return;
@@ -1200,13 +1201,14 @@ const personMeant = (Q, idx, title) => {
   best.first = !(title && title.tier >= bar && known(title.doc));
   return best.first || best.t === 420 || Q.words.length > 1 ? best : null;
 };
-const PERSON_MAX = 24;
+const PERSON_MAX = 40;
 // Their titles, most watched first (TMDB's own order when it was asked).
 const personDocs = (idx, who, entry) => {
   const out = new Set(entry ? docsFromItems(entry.items, idx) : []);
   const mine = who && idx.people.get(who.s);
   const rest = mine ? [...mine.keys].map((k) => (k.startsWith("lib:") ? idx.byLib.get(k.slice(4)) : idx.byImdb.get(k))).filter(Boolean) : [];
-  for (const d of rest.sort((a, b) => b.pop - a.pop || (a.title < b.title ? -1 : 1))) out.add(d);
+  const fame = (d) => (d.inLibrary ? d.fame || 0.1 : d.pop);
+  for (const d of rest.sort((a, b) => fame(b) - fame(a) || (a.title < b.title ? -1 : 1))) out.add(d);
   return [...out];
 };
 
@@ -1306,6 +1308,16 @@ const search = async (q, opts = {}) => {
     }
     if (hit) lives.push(hit);
   }
+  // (somebody's name: their face and films are asked for beside the catalogue, not after it)
+  const asking = new Map(); // name → their entry, on its way
+  const askPerson = (name) => {
+    if (!asking.has(name)) asking.set(name, Promise.resolve().then(() => src.personFetch(name)).catch(() => null));
+    return asking.get(name);
+  };
+  if (opts.wait && src.canFetchPeople()) {
+    const w = personMeant(Q, idx, null);
+    if (w && w.t === 420) askPerson(w.name);
+  }
   let live = null;
   if (lives.length) {
     const t0 = Date.now();
@@ -1350,7 +1362,7 @@ const search = async (q, opts = {}) => {
     try { entry = src.personCached(name); } catch {}
     if (!entry && opts.wait) {
       const t0 = Date.now();
-      entry = (await within(Promise.resolve().then(() => src.personFetch(name)).catch(() => null), RELATED_BUDGET)) || null;
+      entry = (await within(askPerson(name), RELATED_BUDGET)) || null;
       waited += Date.now() - t0;
     } else if (!entry) pending = true;
     if (entry && !who && (entry.items || []).length) who = { name: entry.name, s: norm(entry.name), t: 400, first: true };
@@ -1366,7 +1378,7 @@ const search = async (q, opts = {}) => {
       person = { ...face, first: who.first, count: who.first ? theirs.length : 0, items: who.first ? [] : theirs.map(resultCard) };
       if (who.first) {
         const mine = new Set(theirs.map((c) => c.doc.key));
-        list = [...theirs, ...ranked.filter((c) => !mine.has(c.doc.key))].slice(0, Math.max(limit, theirs.length));
+        list = [...theirs, ...ranked.filter((c) => !mine.has(c.doc.key) && !(c.kind === "person" && c.label === who.name))].slice(0, Math.max(limit, theirs.length));
       }
     }
   }
