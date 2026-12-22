@@ -57,7 +57,7 @@ const factsNow = () => {
   return {
     env: process.env,
     entry: path.basename(process.argv[1] || ""),
-    ownerPidFile: fs.existsSync(path.join(config.ROOT, ".owner-pid")),
+    ownerPidFile: fs.existsSync(path.join(config.HOME, ".owner-pid")),
     port: config.PORT,
   };
 };

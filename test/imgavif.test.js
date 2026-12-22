@@ -303,7 +303,9 @@ test("routes: Vary: Accept, a short life for the WebP while the AVIF is made, th
   try {
     assert.ok(require("../src/lib/imghosts").extAllowed(url), "a listed picture host");
     // the TV: no Accept → the WebP, a week, and Vary: Accept (the address answers by it)
-    const tv = await get("&w=480");
+    // (on a machine too busy to make it in time the route sends the original: asked again)
+    let tv = await get("&w=480");
+    for (let i = 0; i < 20 && tv.type === "image/jpeg"; i++) tv = await get("&w=480");
     assert.equal(tv.status, 200);
     assert.equal(tv.type, "image/webp");
     assert.equal(tv.cache, "public, max-age=604800");

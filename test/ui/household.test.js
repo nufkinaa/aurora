@@ -40,20 +40,17 @@ const person = (api, name, o = {}) => {
 };
 const cat = (i) => ({ imdbId: `tt${8100000 + i}`, type: i % 2 ? "movie" : "show", title: `Catalogue ${i}`, year: 2024, poster: null });
 const send = (api, from, to, title, note = "") => api.post(`/api/profiles/${from.id}/recommend`, { to: [].concat(to).map((p) => p.id), title, note });
-const setLook = async (api, p, look) => { if (look === "legacy") await api.ok("PUT", `/api/profiles/${p.id}`, { look: "legacy" }); };
 const toastSays = (page, re) => page.waitForFunction((src) => [...document.querySelectorAll("#toasts .toast")].some((t) => new RegExp(src).test(t.innerText.replace(/\s+/g, " "))), re.source, { timeout: 15000 });
 const HH_ROW = '#app section.row[data-row-id="household"]';
 const rowCards = (page) => page.evaluate((sel) => [...document.querySelectorAll(`${sel} .row-scroller > .card`)].map((c) => c.getAttribute("aria-label")), HH_ROW);
 
-const LOOKS = [["glass", DESKTOP], ["glass", PHONE], ["legacy", DESKTOP], ["legacy", PHONE]];
-for (const [look, viewport] of LOOKS) {
-  const tag = `${viewport.width < 600 ? "phone" : "desktop"}-${look}`;
+for (const viewport of [DESKTOP, PHONE]) {
+  const tag = `${viewport.width < 600 ? "phone" : "desktop"}`;
 
   ui.test(`${tag}: Recommend on a title page — faces, a note, Send; the kid greyed; the limit said`, { viewport }, async ({ page, goto, signIn, api, lib }) => {
     const dana = await person(api, "Dana");
     const avi = await person(api, "Avi");
     const noa = await person(api, "Noa", { kids: { maxAge: 7 } });
-    await setLook(api, dana, look);
     await signIn(dana);
     await goto(`#/movie/${lib.film2.id}`);
     await pressAction(page, '[data-ui="detail.recommend"]'); // (behind More on a wide screen)
@@ -86,7 +83,7 @@ for (const [look, viewport] of LOOKS) {
     assert.equal(got.items[0].hh.note, "The second half is wild — stay till the end");
 
     // three more to Avi this hour: the fifth is refused — the sheet says until when
-    for (const i of [1, 2, 3]) await send(api, dana, avi, cat(100 * LOOKS.length + i + n));
+    for (const i of [1, 2, 3]) await send(api, dana, avi, cat(400 + i + n));
     await goto(`#/movie/${lib.film1.id}`);
     await pressAction(page, '[data-ui="detail.recommend"]');
     await page.waitForSelector(".rec-sheet .rec-person");
@@ -105,7 +102,6 @@ for (const [look, viewport] of LOOKS) {
     const dana = await person(api, "Dana");
     const ben = await person(api, "Ben");
     const avi = await person(api, "Avi");
-    await setLook(api, avi, look);
     await send(api, dana, avi, { id: lib.film1.id }, "Short, sweet and very odd");
     await send(api, ben, avi, { id: lib.film1.id });
     const c = cat(500 + n);
@@ -178,7 +174,6 @@ for (const [look, viewport] of LOOKS) {
     const max = await person(api, "Maximiliana Josephine");
     const heb = await person(api, "דנה");
     const ben = await person(api, "Ben");
-    await setLook(api, maya, look);
     const hebTitle = { ...cat(7000 + n), title: "השוטר הטוב — סרט ארוך מאוד עם שם ארוך" };
     const longTitle = { ...cat(7100 + n), title: "Dr. Strangelove or: How I Learned to Stop Worrying and Love the Bomb" };
     await send(api, ben, maya, longTitle);
@@ -308,7 +303,6 @@ for (const [look, viewport] of LOOKS) {
 
   ui.test(`${tag}: Show all recommended — only past 15; the page, its filter, You sent`, { viewport }, async ({ page, goto, signIn, api }) => {
     const avi = await person(api, "Avi");
-    await setLook(api, avi, look);
     const senders = [];
     for (let i = 0; i < 5; i++) senders.push(await person(api, NAMES[(i + 3) % NAMES.length]));
     const base = 1000 + n * 40;
@@ -372,7 +366,6 @@ for (const [look, viewport] of LOOKS) {
     const avi = await person(api, "Avi");
     const ben = await person(api, "Ben");
     const eve = await person(api, "Eve");
-    await setLook(api, dana, look);
     await send(api, dana, [avi, ben, eve], { id: lib.film1.id }, "Tiny and great");
     await api.post(`/api/profiles/${avi.id}/watchlist`, { itemId: lib.film1.id });
     await api.setProgress(ben, lib.film1.id, 59, 60);
@@ -411,7 +404,6 @@ for (const [look, viewport] of LOOKS) {
   ui.test(`${tag}: something arrives — a toast with Show, and the row takes it in`, { viewport }, async ({ page, goto, signIn, api }) => {
     const avi = await person(api, "Avi");
     const ben = await person(api, "Ben");
-    await setLook(api, avi, look);
     await signIn(avi);
     // the live socket has said who it is: only then can a ping reach it
     const hello = new Promise((resolve) => page.on("websocket", (ws) => ws.on("framesent", (f) => { if (/"type":"hello"/.test(String(f.payload))) resolve(); })));

@@ -15,14 +15,13 @@ const assert = require("node:assert");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
-const { execFileSync } = require("child_process");
 
-const config = require("../src/config");
 const { parseMp4Index } = require("../src/media/mp4index");
 const jit = require("../src/media/jit");
+const media = require("./support/media");
 const J = jit._internals;
 
-const bufferRange = (buf) => async (start, len) => buf.subarray(start, Math.min(buf.length, start + len));
+const bufferRange = media.rangeOf;
 
 // ---------- what it refuses ----------
 test("not an MP4: null (junk, empty, a Matroska file's first bytes)", async () => {
@@ -184,27 +183,14 @@ test("tables that do not add up are refused, not guessed at", async () => {
 });
 
 // ---------- the real thing ----------
-const haveX264 = () => {
-  if (!config.ffmpegAvailable) return false;
-  try {
-    return /libx264/.test(execFileSync(config.FFMPEG, ["-hide_banner", "-encoders"], { stdio: ["ignore", "pipe", "ignore"] }).toString());
-  } catch { return false; }
-};
-const SRC = (sec, rate = "24000/1001") => [
-  "-f", "lavfi", "-i", `testsrc=duration=${sec}:size=160x90:rate=${rate}`,
-  "-f", "lavfi", "-i", `sine=frequency=440:duration=${sec}:sample_rate=48000`,
-  "-map", "0:v", "-map", "1:a",
-];
-const X264 = (gop, bf) => ["-c:v", "libx264", "-preset", "ultrafast", "-bf", String(bf), "-g", String(gop), "-keyint_min", String(gop), "-sc_threshold", "0", "-pix_fmt", "yuv420p"];
 const AAC = ["-c:a", "aac", "-b:a", "64k"];
-const ff = (args) => execFileSync(config.FFMPEG, ["-v", "error", "-y", ...args]);
-// the keyframes ffprobe sees: [{ t, pos }]
-const keyframes = (file) =>
-  execFileSync(config.FFPROBE, ["-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pts_time,pos,flags", "-of", "csv=p=0", file], { maxBuffer: 1 << 26 })
-    .toString().split(/\r?\n/).filter((l) => /K/.test(l.split(",")[2] || ""))
-    .map((l) => { const [t, pos] = l.split(","); return { t: parseFloat(t), pos: parseInt(pos, 10) }; })
-    .sort((a, b) => a.t - b.t);
-const duration = (file) => parseFloat(execFileSync(config.FFPROBE, ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", file]).toString());
+const mp4 = (sec, args, rate = "24000/1001") => media.film("film.mp4", [...media.picture(sec, "160x90", rate), ...media.tone(sec), "-map", "0:v", "-map", "1:a", ...args]);
+const X264 = media.x264;
+// the keyframes ffprobe sees, [{ t, pos }], and how long it says the film is
+const truthOf = async (file) => {
+  const out = JSON.parse(await media.probe(["-select_streams", "v:0", "-show_entries", "packet=pts_time,pos,flags:format=duration", "-of", "json", file]));
+  return { duration: parseFloat(out.format.duration), keys: out.packets.filter((p) => /K/.test(p.flags)).map((p) => ({ t: parseFloat(p.pts_time), pos: parseInt(p.pos, 10) })).sort((x, y) => x.t - y.t) };
+};
 
 const SHAPES = [
   ["B-frames, an edit list, the index at the end (ffmpeg's default)", [...X264(48, 2), ...AAC]],
@@ -216,40 +202,30 @@ const SHAPES = [
   ["video only", [...X264(48, 2), "-an"]],
 ];
 
-test("real ffmpeg: every keyframe's time and place, as ffprobe reports them, for MP4s written every way", async (t) => {
-  if (!haveX264()) return t.skip("no ffmpeg with libx264 on this machine");
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-mp4idx-"));
-  try {
-    let n = 0;
-    for (const [name, args, sec = 24, rate] of SHAPES) {
-      const file = path.join(dir, `shape${n++}.mp4`);
-      ff([...SRC(sec, rate), ...args, file]);
-      const buf = fs.readFileSync(file);
-      const index = await parseMp4Index(bufferRange(buf), buf.length);
-      assert.ok(index, `${name}: read`);
-      const truth = keyframes(file);
-      assert.ok(truth.length >= 2, `${name}: ffprobe sees keyframes`);
-      assert.equal(index.cues.length, truth.length, `${name}: ${index.cues.length} keyframes, ffprobe says ${truth.length}`);
-      for (let i = 0; i < truth.length; i++) {
-        assert.ok(Math.abs(index.cues[i].t - truth[i].t) <= 0.001, `${name}: keyframe ${i} at ${index.cues[i].t}, ffprobe says ${truth[i].t}`);
-        assert.equal(index.cues[i].offset, truth[i].pos, `${name}: keyframe ${i} is at byte ${truth[i].pos}`);
-      }
-      assert.ok(Math.abs(index.durationSec - duration(file)) < 0.15, `${name}: ${index.durationSec}s long, ffprobe says ${duration(file)}`);
+test("real ffmpeg: every keyframe's time and place, as ffprobe reports them, for MP4s written every way", { skip: media.skip }, async () => {
+  for (const [name, args, sec = 24, rate] of SHAPES) {
+    const file = mp4(sec, args, rate);
+    const buf = fs.readFileSync(file);
+    const index = await parseMp4Index(bufferRange(buf), buf.length);
+    assert.ok(index, `${name}: read`);
+    const { keys: truth, duration } = await truthOf(file);
+    assert.ok(truth.length >= 2, `${name}: ffprobe sees keyframes`);
+    assert.equal(index.cues.length, truth.length, `${name}: ${index.cues.length} keyframes, ffprobe says ${truth.length}`);
+    for (let i = 0; i < truth.length; i++) {
+      assert.ok(Math.abs(index.cues[i].t - truth[i].t) <= 0.001, `${name}: keyframe ${i} at ${index.cues[i].t}, ffprobe says ${truth[i].t}`);
+      assert.equal(index.cues[i].offset, truth[i].pos, `${name}: keyframe ${i} is at byte ${truth[i].pos}`);
     }
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    assert.ok(Math.abs(index.durationSec - duration) < 0.15, `${name}: ${index.durationSec}s long, ffprobe says ${duration}`);
   }
 });
 
-test("real ffmpeg: jit serves an MP4 — every segment on its declared keyframes, from the top and from a seek", async (t) => {
-  if (!haveX264()) return t.skip("no ffmpeg with libx264 on this machine");
+test("real ffmpeg: jit serves an MP4 — every segment on its declared keyframes, from the top and from a seek", { skip: media.skip }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-mp4jit-"));
   J.setDeclinedFile(path.join(dir, "declined.json"));
   const dirs = [];
   try {
     // 90 s, a keyframe every 3 s, B-frames: 15 segments of 6 s
-    const file = path.join(dir, "film.mp4");
-    ff([...SRC(90), ...X264(72, 2), ...AAC, file]);
+    const file = mp4(90, [...X264(72, 2), ...AAC]);
     const buf = fs.readFileSync(file);
     const key = `mp4-${Date.now()}`;
     const entry = await jit.tableFor(key, bufferRange(buf), buf.length, { mp4: true });
@@ -266,10 +242,10 @@ test("real ffmpeg: jit serves an MP4 — every segment on its declared keyframes
     }
     assert.equal(jit.declinedReason(key), null);
     // the same segment from either producer holds the same video packets
-    const sig = (seg) => execFileSync(config.FFPROBE, ["-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pts_time,size,flags", "-of", "csv=p=0", seg]).toString().split(/\r?\n/).filter(Boolean).join("|");
+    const sig = async (seg) => (await media.packets(seg)).filter((p) => p.type === "video").map((p) => `${p.pts}:${p.size}:${p.key}`).join("|");
     for (const k of [0, 5, N - 1]) {
       const name = `seg${String(k).padStart(5, "0")}.ts`;
-      assert.equal(sig(path.join(dir, "seek", name)), sig(path.join(dir, "top", name)), `segment ${k} is the same whichever producer made it`);
+      assert.equal(await sig(path.join(dir, "seek", name)), await sig(path.join(dir, "top", name)), `segment ${k} is the same whichever producer made it`);
     }
     // fMP4 segments (an iPhone's) too
     const d4 = path.join(dir, "f4");
@@ -281,21 +257,12 @@ test("real ffmpeg: jit serves an MP4 — every segment on its declared keyframes
     assert.equal(j4.broken, null);
   } finally {
     for (const d of dirs) J.dropJob(d);
-    await new Promise((r) => setTimeout(r, 300));
-    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    await media.remove(dir);
     J.setDeclinedFile(path.join(os.tmpdir(), "aurora-jit-declined-test.json"));
   }
 });
 
-test("an MP4 has no table unless the caller asks for one (a torrent's playlist route does not)", async (t) => {
-  if (!haveX264()) return t.skip("no ffmpeg with libx264 on this machine");
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-mp4off-"));
-  try {
-    const file = path.join(dir, "film.mp4");
-    ff([...SRC(30), ...X264(72, 2), ...AAC, file]);
-    const buf = fs.readFileSync(file);
-    assert.equal(await jit.tableFor(`mp4off-${Date.now()}`, bufferRange(buf), buf.length), null);
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-  }
+test("an MP4 has no table unless the caller asks for one (a torrent's playlist route does not)", { skip: media.skip }, async () => {
+  const buf = fs.readFileSync(mp4(90, [...X264(72, 2), ...AAC]));
+  assert.equal(await jit.tableFor(`mp4off-${Date.now()}`, bufferRange(buf), buf.length), null);
 });

@@ -1,6 +1,6 @@
 // AirPlay from the web player, end to end on a private server — with
 // WebKit's AirPlay API stubbed into Chrome (no Apple device is in reach in
-// the test rig; docs/qa/airplay/REPORT.md has the steps for a real one).
+// the test rig).
 //
 // What a real Apple TV does that is played here by hand: Safari says a TV is
 // in reach (webkitplaybacktargetavailabilitychanged), the element starts and
@@ -146,7 +146,7 @@ ui.test("a server that requires sign-in: the TV's link plays with no credential,
 
     // ---- AirPlay ends: hls.js again, near where it was ----
     await wireless(page, false);
-    await page.waitForFunction(() => /^blob:/.test(document.querySelector(".player video").currentSrc || ""), null, { timeout: 15000 });
+    await page.waitForFunction(() => /^blob:/.test(document.querySelector(".player video").currentSrc || ""), null, { timeout: 30000 }); // (js/airplay.js SETTLE_MS after the TV's last address)
     // (Chrome never played the TV's stream, so the element stood paused —
     // a TV that was paused comes back paused; this one is started by hand)
     await page.waitForFunction(() => document.querySelector(".player video").readyState >= 2, null, { timeout: 15000 });

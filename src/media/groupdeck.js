@@ -2,7 +2,7 @@
 //
 // A few people in a room swipe yes / maybe / no on their own phones; this is
 // the pure part: which titles go in the deck, and how the answers become one
-// pick everyone can live with. docs/group-pick.md explains it for people.
+// pick everyone can live with.
 //
 // THE DECK (buildDeck)
 //   FROM          the household's own candidates: the library (always), the

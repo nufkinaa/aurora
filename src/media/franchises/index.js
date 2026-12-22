@@ -20,7 +20,7 @@
 //               date: "YYYY-MM-DD" (first release), optional?: true, note?: "…" }
 //               optional = may be skipped (a series between the films, a spin-off):
 //               it is listed on the franchise page, never counted ("12 of 34") and
-//               never offered by the end card or Continue the franchise
+//               never offered by the end card or Home's next film
 //   story       (optional) every entry's imdbId in STORY / timeline order
 //   tmdbCollections  the TMDB collection ids this franchise already covers, so a
 //               film of one is shown under the curated franchise, not twice

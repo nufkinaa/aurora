@@ -6,8 +6,8 @@
 // lights More, as the website's bar does: the bar says where you are.
 // Drawn over every screen but the player; a tap from deeper in the stack (a
 // title page) goes back to the tabs first, as the site's bar does. "More" is
-// not a tab: it opens the sheet with every other place (moreMenu.ts,
-// docs/android-phone/NAV.md). The words are measured and fitted to the width
+// not a tab: it opens the sheet with every other place (moreMenu.ts).
+// The words are measured and fitted to the width
 // and the phone's font size (tabFit.ts) — none is ever cut off.
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {Animated, Easing, LayoutChangeEvent, StyleSheet, Text, View, useWindowDimensions} from 'react-native';

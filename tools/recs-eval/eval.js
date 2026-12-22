@@ -1,6 +1,5 @@
 #!/usr/bin/env node
-// Offline evaluation of the recommender: the OLD taste model (genre tally,
-// src/media/taste.js) against the NEW one (src/media/recs), on
+// Offline evaluation of the recommender (src/media/recs), on
 //
 //   1. the household's real history, replayed: for each profile with enough
 //      of it, hide the most recent K liked titles, build the model from what
@@ -8,7 +7,7 @@
 //      ONLY aggregate numbers are printed, per "Profile A/B/…" — never a name,
 //      never a title.
 //   2. synthetic personas (personas.js): the same leave-some-out measure over
-//      several random splits, plus old-vs-new top-10s with titles — these are
+//      several random splits, plus their rows with titles: these are
 //      made-up people, so their lists can be shown.
 //
 //   node tools/recs-eval/eval.js [--profiles <profiles.json>] [--k 5] [--splits 6] [--examples] [--ablate]
@@ -28,8 +27,6 @@ const titleindex = require("../../src/media/recs/titleindex");
 const features = require("../../src/media/recs/features");
 const person = require("../../src/media/recs/person");
 const rank = require("../../src/media/recs/rank");
-const oldTaste = require("../../src/media/taste")._internals;
-const discover = require("../../src/media/discover");
 const personas = require("./personas");
 
 const all = titleindex.all();
@@ -41,18 +38,6 @@ const stats = features.buildStats(all);
 const vec = new Map(all.map((r) => [r.id, features.vectorOf(r, stats)]));
 const recOf = new Map(all.map((r) => [r.id, r]));
 const wide = all.map((r) => ({ id: r.id, v: vec.get(r.id), rec: r }));
-
-// the pool the OLD recommender actually had: the cached trending catalogue + the library
-const oldPoolIds = new Set();
-{
-  const t = discover.trendingCached() || { movies: [], shows: [] };
-  for (const i of [...t.movies, ...t.shows]) if (i.imdbId) oldPoolIds.add(i.imdbId);
-  try {
-    const lib = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "..", "data", "recs-eval-library.json"), "utf8"));
-    for (const i of lib) if (i.imdbId) oldPoolIds.add(i.imdbId);
-  } catch {}
-}
-const narrow = wide.filter((c) => oldPoolIds.has(c.id));
 
 // The same titles as the server knows them with NO TMDB at all (no key, or
 // it cannot be reached): lite records — the catalogue card's genres, year,
@@ -66,41 +51,13 @@ const liteStats = features.buildStats(liteRecs);
 const liteVec = new Map(liteRecs.map((r) => [r.id, features.vectorOf(r, liteStats)]));
 const liteWide = liteRecs.map((r) => ({ id: r.id, v: liteVec.get(r.id), rec: r }));
 
-// ---------- the two recommenders, as functions of (events) -> ranked ids ----------
+// ---------- rankers, as functions of (events) -> ranked ids ----------
 const NOW = Date.now();
 const DAY = 86400000;
 
-// OLD: genre/type/era vector from the same evidence, its own weights
-const oldRank = (events, pool, n, now) => {
-  const signals = [];
-  for (const t of events.titles.values()) {
-    const r = recOf.get(t.id);
-    if (!r) continue;
-    const k = t.kinds;
-    let w = 0;
-    if (k.has("rated5")) w += oldTaste.W.rate5;
-    if (k.has("rated4")) w += oldTaste.W.rate4;
-    if (k.has("rated2")) w += oldTaste.W.rate2;
-    if (k.has("rated1")) w += oldTaste.W.rate1;
-    if (k.has("loved")) w += oldTaste.W.loved;
-    if (k.has("listed")) w += oldTaste.W.listed;
-    // the old model read episode rows one by one: each finished episode was a signal
-    if (k.has("finished") || k.has("rewatch")) w += oldTaste.W.finished;
-    else if (k.has("devoted") || k.has("regular") || k.has("started")) w += oldTaste.W.finished * Math.max(1, t.n || 1);
-    else if (k.has("mostly")) w += oldTaste.W.deep;
-    else if (k.has("abandoned")) w += oldTaste.W.abandoned;
-    if (!w) continue;
-    signals.push({ genres: r.g, type: r.k === "tv" ? "show" : "movie", year: r.year, weight: w, why: "", at: t.at });
-  }
-  for (const g of events.likedGenres || []) signals.push({ genres: [g], type: null, year: null, weight: oldTaste.W.likedGenre, why: "", at: null });
-  const vector = oldTaste.buildVector(signals, now);
-  const cands = pool.map((c) => ({ imdbId: c.id, title: c.rec.title, genres: c.rec.g, type: c.rec.k === "tv" ? "show" : "movie", year: c.rec.year, rating: c.rec.va || null }));
-  return oldTaste.recommend(vector, cands, { seen: events.seen, max: n, maxPerGenre: Math.max(3, Math.ceil((n * 3) / 16)) }).map((i) => i.imdbId);
-};
-
 const modelOf = (events, now) => person.buildModel(events, { vectorFor: (id) => vec.get(id) || null, titleFor: (id) => (recOf.get(id) || {}).title, now });
 
-// NEW: score order (pure ranking) and the re-ranked row
+// score order (pure ranking) and the re-ranked row
 const newRank = (events, pool, n, now, opts = {}) => {
   const model = modelOf(events, now);
   const fresh = pool.filter((c) => !events.seen.has(c.id));
@@ -172,13 +129,10 @@ const row = (name, a) => {
 };
 
 const CONFIGS = [
-  ["OLD (its own pool)", (ev, now) => oldRank(ev, narrow, 50, now), narrow.length],
-  ["OLD ranker, wide pool", (ev, now) => oldRank(ev, wide, 50, now), wide.length],
   ["Most popular (baseline)", (ev) => popRank(ev, wide, 50), wide.length],
-  ["NEW score order (wide pool)", (ev, now) => newRank(ev, wide, 50, now, { raw: true }), wide.length],
-  ["NEW re-ranked (wide pool)", (ev, now) => newRank(ev, wide, 50, now), wide.length],
-  ["NEW re-ranked (old pool)", (ev, now) => newRank(ev, narrow, 50, now), narrow.length],
-  ["NEW, no TMDB (lite records)", (ev, now) => liteRank(ev, 50, now), wide.length],
+  ["score order", (ev, now) => newRank(ev, wide, 50, now, { raw: true }), wide.length],
+  ["re-ranked (what Home shows)", (ev, now) => newRank(ev, wide, 50, now), wide.length],
+  ["no TMDB (lite records)", (ev, now) => liteRank(ev, 50, now), wide.length],
 ];
 if (flag("ablate")) {
   const off = (k) => ({ ...features.W_SIM, [k]: 0 });
@@ -276,7 +230,7 @@ if (profPath) {
         if (ranked.slice(0, 20).includes(h)) hits[i]++;
       });
     }
-    looLines.push(`${label}: ${liked.length} liked titles, each hidden in turn — in the top 20: OLD ${hits[0]}, OLD/wide ${hits[1]}, NEW ${hits[4]}`);
+    looLines.push(`${label}: ${liked.length} liked titles, each hidden in turn — in the top 20: ${CONFIGS.map(([n], i) => `${n.trim()} ${hits[i]}`).join(", ")}`);
   }
   console.log(`\n== Household replay, leave-one-out (every liked title hidden in turn) ==`);
   console.log(looLines.join("\n"));
@@ -337,9 +291,8 @@ const THEMES_OF = {
 };
 {
   const cols = [
-    ["OLD", (ev) => oldRank(ev, wide, 20, NOW)],
     ["genre+quality", (ev) => newRank(ev, wide, 20, NOW, { raw: true, simWeights: { genre: 1, meta: 0.3 }, tasteWeights: { genre: 1, meta: 0.3 } })],
-    ["NEW", (ev) => newRank(ev, wide, 20, NOW)],
+    ["re-ranked", (ev) => newRank(ev, wide, 20, NOW)],
   ];
   console.log("\n== Per persona: recall@20 of hidden titles | on-theme share of the top 10 (6 splits) ==");
   console.log("persona".padEnd(22) + cols.map((c) => c[0].padStart(22)).join(""));
@@ -374,7 +327,7 @@ const THEMES_OF = {
 // few hundred titles: rank every other title by content similarity WITHOUT
 // the link graph (which is built from those very lists) and count how many of
 // TMDB's recommendations come back in the top 20. Genre-only similarity is
-// what "More like this" on the TV and the old home rows amounted to.
+// the floor.
 {
   const withRecs = all.filter((r) => !r.lite && (r.recs || []).filter((id) => titleindex.byTmdb(r.k, id)).length >= 5);
   const sample = shuffle(withRecs.map((r) => r.id), "item-item").slice(0, parseInt(arg("items", "400"), 10));
@@ -416,11 +369,9 @@ if (flag("examples")) {
     const model = modelOf(ev, NOW);
     console.log(`\n--- ${p.name} ---`);
     console.log(`history: ${ids.map((id) => recOf.get(id).title).join(", ")}`);
-    console.log(`OLD top 10 (its own pool): ${oldRank(ev, narrow, 10, NOW).map(name).join(" | ")}`);
-    console.log(`OLD top 10 (wide pool):    ${oldRank(ev, wide, 10, NOW).map(name).join(" | ")}`);
     const built = rank.buildRows(model, wide, { seed: `eval|${p.id}` });
     for (const r of built.rows) {
-      console.log(`NEW row "${r.title}": ${r.items.slice(0, 10).map((s) => name(s.id)).join(" | ")}`);
+      console.log(`row "${r.title}": ${r.items.slice(0, 10).map((s) => name(s.id)).join(" | ")}`);
       if (r.id === "recommended") console.log(`   why (first 4): ${r.items.slice(0, 4).map((s) => `${recOf.get(s.id).title} ← ${s.why}`).join("; ")}`);
     }
   }

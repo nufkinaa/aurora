@@ -535,7 +535,7 @@ const argsFor = (srcPath, tmp, v, caps = {}, { threads = 0 } = {}) => {
     // the sound: stereo AAC at 192k — no longer 128k (elia 2026-11-29, "we
     // should never sacrifice sound quality"). Still two channels: this copy is
     // one file for every phone of the house, an iPhone's AVPlayer included,
-    // which no rig here can check with 5.1 (docs/qa/streaming-round-3/web.md)
+    // which no rig here can check with 5.1
     "-c:a", "aac", "-b:a", "192k", "-ac", "2",
     ...tail,
   ];

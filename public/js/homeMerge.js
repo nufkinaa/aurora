@@ -108,7 +108,7 @@ const sameList = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]
  *   lock.pin    {key, index}: this card stays at `index` (rule 3)
  * -> { items, held }  (`held`: cards drawn although the answer has dropped them)
  */
-export const mergeItems = (shown, fresh, lock = {}) => {
+const mergeItems = (shown, fresh, lock = {}) => {
   shown = shown || [];
   fresh = fresh || [];
   const keep = Math.max(0, Math.min(lock.keep || 0, shown.length));
@@ -176,7 +176,7 @@ export const mergeItems = (shown, fresh, lock = {}) => {
  * it kept handed back as the same objects when unchanged, the focused one
  * (`pin`) at its index while the answer still has it, nothing held.
  */
-export const mergeLive = (shown, fresh, pin = null) => {
+const mergeLive = (shown, fresh, pin = null) => {
   shown = shown || [];
   fresh = fresh || [];
   const shownBy = byKey(shown);
@@ -244,7 +244,7 @@ export const locksFor = (mode, look = {}, rows = []) => {
 };
 
 /** Do two answers show the same thing (same order, same data)? */
-export const sameHome = (a, b) => {
+const sameHome = (a, b) => {
   if (a === b) return true;
   if (!a || !b) return false;
   const ha = a.hero || [];

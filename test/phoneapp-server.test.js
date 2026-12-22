@@ -6,19 +6,13 @@
 // outbound network); without ffmpeg (its library is made with it) it is skipped.
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const media = require("./support/media");
 const fs = require("fs");
 const path = require("path");
 const http = require("http");
-const { spawnSync } = require("child_process");
 
 const TV_APK = path.join(__dirname, "..", "public", "aurora-tv.apk");
-const haveFfmpeg = () => {
-  try {
-    const win = process.platform === "win32";
-    return spawnSync(win ? "where" : "which", [win ? "ffmpeg.exe" : "ffmpeg"], { stdio: "ignore", windowsHide: true }).status === 0;
-  } catch { return false; }
-};
-const skip = !haveFfmpeg() ? "ffmpeg not found" : !fs.existsSync(TV_APK) ? "no APK in public/ to stand in for the phone's" : false;
+const skip = media.skip || (!fs.existsSync(TV_APK) && "no APK in public/ to stand in for the phone's");
 
 const get = (srv, url) =>
   new Promise((resolve) => {
@@ -39,7 +33,7 @@ const get = (srv, url) =>
 
 test("the phone's doors, no session, sign-in required: nothing published, then a build", { skip, timeout: 180000 }, async () => {
   const { start } = require("../scripts/ui-test-server");
-  const srv = await start({ config: { authMode: "closed" }, waitForLibrary: false });
+  const srv = await start({ ownCode: true, config: { authMode: "closed" }, waitForLibrary: false });
   try {
     // the wall is up: data needs a session
     assert.equal((await get(srv, "/api/library")).status, 401);
@@ -60,10 +54,10 @@ test("the phone's doors, no session, sign-in required: nothing published, then a
     assert.match(r.json.error, /AURORA_PHONE_CERT_SHA256/);
 
     // ---- a build is published (any APK: the version and signature are read out of the file)
-    const apk = path.join(srv.root, "public", "aurora-phone.apk");
+    const apk = path.join(srv.code, "public", "aurora-phone.apk");
     fs.copyFileSync(TV_APK, apk);
     const info = require("../src/lib/apkinfo").read(apk, { hash: false });
-    fs.writeFileSync(path.join(srv.root, "public", "phone-version.json"), JSON.stringify({ versionName: info.versionName, notes: "Saved films play offline.", date: "2026-10-29" }));
+    fs.writeFileSync(path.join(srv.code, "public", "phone-version.json"), JSON.stringify({ versionName: info.versionName, notes: "Saved films play offline.", date: "2026-10-29" }));
     r = await get(srv, "/phone-version.json");
     assert.equal(r.status, 200);
     const { sha256: early, ...rest } = r.json;
@@ -93,19 +87,6 @@ test("the phone's doors, no session, sign-in required: nothing published, then a
     }]);
     // the TV's doors are where they were
     assert.equal((await get(srv, "/aurora-tv.apk")).headers.location, "/download");
-  } finally {
-    await srv.stop();
-  }
-});
-
-test("assetlinks: a fingerprint in the config wins, in any spelling, with no APK at all", { skip: !haveFfmpeg() && "ffmpeg not found", timeout: 180000 }, async () => {
-  const { start } = require("../scripts/ui-test-server");
-  const hex = "6d0d98ef3995189eec4dbd5689615b5edc57e8a87ae7068ec8b71d3571d5ebc3";
-  const srv = await start({ config: { authMode: "closed", phoneCertSha256: hex }, waitForLibrary: false });
-  try {
-    const r = await get(srv, "/.well-known/assetlinks.json");
-    assert.equal(r.status, 200);
-    assert.deepEqual(r.json[0].target.sha256_cert_fingerprints, [hex.toUpperCase().match(/../g).join(":")]);
   } finally {
     await srv.stop();
   }

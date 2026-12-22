@@ -1,15 +1,12 @@
 package com.auroratv.ui.home
 
-/**
- * What Home's sliding column tells its billboard art, without JavaScript in between: its
- * offset on every spring step, and whether focus is up in the hero (`atTop`). The two
- * views are siblings, mounted and dropped independently, so they meet here by the `link`
- * string Home.tsx gives both. UI thread only.
- */
+import com.auroratv.ui.Links
+
+/** What Home's sliding column tells its billboard art: its offset, and whether focus is in the hero. */
 class ColumnLink {
   interface Listener {
-    /** The column drew a new offset (dp). `frameTimeNanos` is 0 when it was placed, not animated. */
-    fun onColumnOffset(frameTimeNanos: Long, offset: Double)
+    /** The column drew a new offset (dp). */
+    fun onColumnOffset(offset: Double)
 
     /** Focus moved between the hero and the shelves. */
     fun onColumnTop(atTop: Boolean)
@@ -20,11 +17,10 @@ class ColumnLink {
   var atTop = true
     private set
   private val listeners = ArrayList<Listener>()
-  internal var refs = 0
 
-  fun publishOffset(frameTimeNanos: Long, value: Double) {
+  fun publishOffset(value: Double) {
     offset = value
-    for (i in listeners.indices) listeners[i].onColumnOffset(frameTimeNanos, value)
+    for (i in listeners.indices) listeners[i].onColumnOffset(value)
   }
 
   fun publishTop(value: Boolean) {
@@ -42,17 +38,6 @@ class ColumnLink {
   }
 
   companion object {
-    private val links = HashMap<String, ColumnLink>()
-
-    fun acquire(key: String): ColumnLink {
-      val l = links.getOrPut(key) { ColumnLink() }
-      l.refs++
-      return l
-    }
-
-    fun release(key: String) {
-      val l = links[key] ?: return
-      if (--l.refs <= 0) links.remove(key)
-    }
+    val links = Links { ColumnLink() }
   }
 }

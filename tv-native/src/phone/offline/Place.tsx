@@ -1,5 +1,5 @@
-// "On this device" — the place, as the website draws it (docs/offline-look.md §5,
-// public/js/screens/saved.js + devicejobs.js), at phone size:
+// "On this device" — the place, as the website draws it
+// (public/js/screens/saved.js + devicejobs.js), at phone size:
 //   1. the heading, "Plays right here — even with no connection"; with the server out of reach
 //      one amber line first, with Try again
 //   2. Saving now — one row per save: its head in the row's tone, one line, a thin bar, and the

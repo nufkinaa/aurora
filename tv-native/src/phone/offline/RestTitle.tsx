@@ -1,5 +1,5 @@
 // A title page with no connection RESTS instead of failing (the website's offlineRest.js
-// restTitle, docs/offline-look.md §7): its cover at 45 %, the kicker "NO CONNECTION" in amber,
+// restTitle): its cover at 45 %, the kicker "NO CONNECTION" in amber,
 // the title, one line, and the one button that helps. When the film — or some of the show's
 // episodes — are on this device, the page is mint instead: "It is on this device, so it plays
 // with no connection." with Play (the next episode here that is not finished).

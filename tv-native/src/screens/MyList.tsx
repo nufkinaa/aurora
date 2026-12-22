@@ -22,6 +22,7 @@ import Card, {CARD_W} from '../components/Card';
 import {api, HeroItem, ProfileState} from '../api';
 import {openItem} from '../openItem';
 import {warmItem} from '../prefetch';
+import {Filter, FILTERS, SORTS} from '../listRules';
 import {goSection} from '../navSection';
 import {noteOwnFocusMove, pressMovedFocus, railOpen, useFocusFallback, useListClaim, useTVKeys} from '../focus';
 import {useScreenIn} from '../motion';
@@ -35,35 +36,6 @@ const {colors, fontSize, spacing, CLEARANCE} = theme;
 
 const GRID_GAP = 13;
 const SKELETONS = 18;
-
-const byTitle = (a: HeroItem, b: HeroItem) => (a.title || '').localeCompare(b.title || '');
-
-// browse.js:151-162, minus `device`. No `cmp` means "leave the order alone" —
-// the server returns the watchlist newest-addition-first, which is the sensible
-// default for a list.
-type Sort = {id: string; label: string; cmp?: (m: (i: HeroItem) => Marks) => (a: HeroItem, b: HeroItem) => number};
-const SORTS: Sort[] = [
-  {id: 'listed', label: 'Recently listed'},
-  {id: 'title', label: 'A – Z', cmp: () => byTitle},
-  {id: 'watched', label: 'Last watched', cmp: m => (a, b) => m(b).at - m(a).at},
-  {id: 'added', label: 'Added to server', cmp: () => (a, b) => (b.addedAt || 0) - (a.addedAt || 0)},
-  {id: 'year', label: 'Newest', cmp: () => (a, b) => (b.year || 0) - (a.year || 0)},
-  {id: 'rating', label: 'Top rated', cmp: () => (a, b) => (b.rating || 0) - (a.rating || 0)},
-  {id: 'duration', label: 'Longest', cmp: () => (a, b) => (b.duration || 0) - (a.duration || 0)},
-];
-
-// One chip at a time within a group; pressing the lit one clears it. Which chips
-// appear is decided by the list itself — see `chipDefs`.
-type Filter = {group: string; id: string; label: string; keep: (i: HeroItem, m: Marks) => boolean};
-const FILTERS: Filter[] = [
-  {group: 'status', id: 'unwatched', label: 'Unwatched', keep: (_i, m) => !m.started},
-  {group: 'status', id: 'started', label: 'In progress', keep: (_i, m) => m.started && !m.finished},
-  {group: 'status', id: 'watched', label: 'Watched', keep: (_i, m) => m.finished},
-  {group: 'kind', id: 'movie', label: 'Films', keep: i => i.type !== 'show'},
-  {group: 'kind', id: 'show', label: 'Series', keep: i => i.type === 'show'},
-  {group: 'where', id: 'owned', label: 'Downloaded', keep: i => i.source !== 'stream'},
-  {group: 'where', id: 'stream', label: 'Streamable', keep: i => i.source === 'stream'},
-];
 
 export default function MyList({
   navigation,
@@ -170,16 +142,19 @@ export default function MyList({
     return live.filter(f => live.filter(o => o.group === f.group).length > 1);
   }, [items, mark]);
 
+  // sorted once per list and sort: a filter keeps the order
+  const sorted = useMemo(() => {
+    const cmp = SORTS.find(s => s.id === sortId)?.cmp;
+    return cmp ? [...(items || [])].sort(cmp(mark)) : items || [];
+  }, [items, sortId, mark]);
   const shown = useMemo(() => {
-    let list = items || [];
+    let list = sorted;
     if (genre) list = list.filter(i => (i.genres || []).includes(genre));
     for (const f of chipDefs) {
       if (picked[f.group] === f.id) list = list.filter(i => f.keep(i, mark(i)));
     }
-    const sort = SORTS.find(s => s.id === sortId);
-    if (sort?.cmp) list = [...list].sort(sort.cmp(mark));
     return list;
-  }, [items, genre, chipDefs, picked, sortId, mark]);
+  }, [sorted, genre, chipDefs, picked, mark]);
 
   const openDetail = useCallback((item: HeroItem) => openItem(navigation, item), [navigation]);
 

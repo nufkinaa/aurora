@@ -193,7 +193,7 @@ const runChain = (kind, frames) =>
 // The answer belongs to the pair (this ffmpeg, this CPU), not to a start of
 // the server — yet every start asked again: one `ffmpeg -filters` and seven
 // timed chains in the first five minutes, 12 CPU-seconds on a two-core box
-// with both cores flat out for 8 s (docs/qa/backend-efficiency), right when a
+// with both cores flat out for 8 s, right when a
 // restarted server is scanning and its viewers are reconnecting. So the
 // answer is kept in cache/tonemap-speed.json, keyed by the ffmpeg binary
 // (path, size, date) and the CPU (model, logical count):
@@ -330,7 +330,7 @@ const recalibrate = async () => {
 // machine busy scanning would measure itself slow.
 let warmed = false;
 const warmUp = () => {
-  if (warmed || !enabled() || !config.FFMPEG) return;
+  if (warmed || !enabled() || !config.FFMPEG || !config.MEASURE) return;
   warmed = true;
   setTimeout(() => { probeSupport(); }, 15000).unref?.();
   for (const ms of [90000, 300000]) setTimeout(() => { recalibrate().catch(() => {}); }, ms).unref?.();

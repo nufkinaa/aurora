@@ -2,8 +2,7 @@
 // asks with image/avif in its Accept header, gets the WebP the first time
 // (the AVIF is made behind it), and the AVIF after that — and the posters
 // look the same either way: the same decoded size, the same pixels within a
-// few levels, no colour cast. (The picture quality itself is measured on
-// real posters: tools/avif-bench; crops in docs/qa/avif.) (The covers are swapped for a detailed picture first: the
+// few levels, no colour cast. (The covers are swapped for a detailed picture first: the
 // test library's are single colours, which would prove nothing.)
 const assert = require("node:assert/strict");
 const fs = require("fs");

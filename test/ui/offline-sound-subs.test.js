@@ -70,7 +70,6 @@ const open = async (srv, profile) => {
       sessionStorage.setItem("ui-test-seeded", "1");
       localStorage.setItem("aurora-profile", id);
       localStorage.setItem("aurora-kbd-hint", "1");
-      localStorage.setItem("aurora-nav-hinted", "1");
     } catch {}
   }, { id: profile.id });
   await page.goto(`${srv.url}/#/movie/${filmId}`, { waitUntil: "domcontentloaded" });

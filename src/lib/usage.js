@@ -21,7 +21,7 @@ const NAME_RE = /^[a-z][a-z0-9_]{0,31}$/;
 const KEY_RE = /^[a-z][a-z0-9_]{0,23}$/;
 const DEVICES = new Set(["phone", "tablet", "desktop", "tv"]);
 // Which app sent it: the site, the TV app, the Android phone app. A batch
-// that does not say (the site, an older TV build) is read from its look.
+// that does not say is the site's, or an older TV build's (`look: "tv"`).
 const APPS = new Set(["web", "tv", "phone"]);
 const appOf = (b) => (APPS.has(b.app) ? b.app : b.look === "tv" ? "tv" : "web");
 const NET_TIERS = new Set(["slow", "ok", "fast"]);

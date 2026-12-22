@@ -1,6 +1,5 @@
-// No deletion pulls a file out from under a viewer — through the REAL routes,
-// in a private copy of the server with real files in a temp library (the
-// same trick as test/dlrace-queue.test.js):
+// No deletion pulls a file out from under a viewer — through the real
+// routes, on a private server with real files (test/support/home.js):
 //
 //   * a file's bytes are asked for through the real stream route
 //     (/stream/video/:id, /stream/download/:id), which stamps it "in use"
@@ -10,22 +9,19 @@
 //   * smart cleanup (media/smartclean.js) postpones: not cleaned while it is
 //     being read, cleaned on a later check once nobody is;
 //   * the library tree marks it, so "Suggest what to delete" greys it out (and its delete skips it).
-const { test, before, after } = require("node:test");
+const { test, before } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
-const http = require("http");
+const home = require("./support/home");
 
-const REPO = path.join(__dirname, "..");
 const ADMIN = "private-test-admin";
-let root, server, base;
+let root, base;
 let S, config, scanner, inuse, downloads, profiles, smartclean;
-const realFetch = global.fetch;
 const admin = { "X-Admin-Password": ADMIN };
 
 const call = async (method, url, { body, headers = {} } = {}) => {
-  const r = await realFetch(base + url, {
+  const r = await fetch(base + url, {
     method,
     headers: { ...(body !== undefined ? { "Content-Type": "application/json" } : {}), ...headers },
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -37,7 +33,7 @@ const call = async (method, url, { body, headers = {} } = {}) => {
 };
 // What a player does: ask for some of the file's bytes.
 const play = async (id, route = "video") => {
-  const r = await realFetch(`${base}/stream/${route}/${id}`, { headers: { Range: "bytes=0-1023" } });
+  const r = await fetch(`${base}/stream/${route}/${id}`, { headers: { Range: "bytes=0-1023" } });
   await r.arrayBuffer();
   assert.ok(r.status === 206 || r.status === 200, `the stream route served ${id}: ${r.status}`);
 };
@@ -48,56 +44,19 @@ let movies, shows;
 const writeVideo = (p, fill) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, Buffer.alloc(40000, fill)); return p; };
 
 before(async () => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-delinuse-"));
-  fs.cpSync(path.join(REPO, "src"), path.join(root, "src"), { recursive: true });
-  fs.copyFileSync(path.join(REPO, "package.json"), path.join(root, "package.json"));
-  fs.symlinkSync(path.join(REPO, "node_modules"), path.join(root, "node_modules"), "junction");
-  movies = path.join(root, "media", "movies");
-  shows = path.join(root, "media", "shows");
-  fs.mkdirSync(movies, { recursive: true });
-  fs.mkdirSync(shows, { recursive: true });
-  fs.mkdirSync(path.join(root, "data", "cache"), { recursive: true });
-  fs.writeFileSync(path.join(root, "config.json"), JSON.stringify({
-    port: 0, libraries: { movies: [movies], shows: [shows] }, adminPassword: ADMIN,
-    onlineMetadata: false, skipDatabases: false, prewarmStreams: false, autoOcrSubtitles: false,
-    preconvert: false, notifications: {}, downloadMinFreePercent: 0, authMode: "open",
-  }));
-  global.fetch = async (url, ...rest) => {
-    if (String(url).startsWith("http://127.0.0.1:")) return realFetch(url, ...rest);
-    throw new Error("network is not allowed in this test");
-  };
-
-  S = (p) => require(path.join(root, "src", p));
+  const H = home({ adminPassword: ADMIN });
+  root = H.root;
+  movies = H.movies;
+  shows = H.shows;
+  S = H.S;
   config = S("config");
-  assert.ok(config.DATA_DIR.startsWith(root), "the private root is in use, not the repo's data/");
   scanner = S("media/scanner");
   inuse = S("lib/inuse");
   downloads = S("media/downloads");
   profiles = S("profiles");
   smartclean = S("media/smartclean");
 
-  const express = require(path.join(root, "node_modules", "express"));
-  const app = express();
-  app.use(express.json());
-  app.use(S("routes/stream"));
-  app.use(S("routes/admin"));
-  server = http.createServer(app);
-  await new Promise((r) => server.listen(0, "127.0.0.1", r));
-  base = `http://127.0.0.1:${server.address().port}`;
-});
-
-after(async () => {
-  global.fetch = realFetch;
-  await new Promise((r) => server.close(r));
-  await new Promise((r) => setTimeout(r, 200));
-  try { fs.rmdirSync(path.join(root, "node_modules")); } catch { try { fs.unlinkSync(path.join(root, "node_modules")); } catch {} }
-  if (!fs.existsSync(path.join(root, "node_modules"))) {
-    for (let i = 0; i < 20 && fs.existsSync(root); i++) {
-      try { fs.rmSync(root, { recursive: true, force: true }); } catch {}
-      if (fs.existsSync(root)) await new Promise((r) => setTimeout(r, 150));
-    }
-  }
-  setTimeout(() => process.exit(process.exitCode || 0), 50).unref();
+  base = await H.listen("routes/stream", "routes/admin");
 });
 
 const epIds = (title) => {
@@ -196,21 +155,22 @@ test("smart cleanup postpones a watched episode someone is playing, and cleans i
   pstore.data.profiles.push({ id: "p-alice", name: "Alice", prefs: {} });
   pstore.data.state = pstore.data.state || {};
   pstore.data.state["p-alice"] = {
-    progress: { "torrent|bbb|0": { position: 2650, duration: 2700, finished: true, updatedAt: 2 } },
-    streamItems: { "torrent|bbb|0": { imdbId: "tt0903799", season: 1, episode: 3 } },
+    progress: {}, streamItems: {},
+    titles: {
+      "tt0903799:1:3": { position: 2650, duration: 2700, finished: true, updatedAt: 2, itemId: "torrent|bbb|0" },
+      "tt0903799:1:4": { position: 300, duration: 2700, finished: false, updatedAt: 3, itemId: "torrent|ccc|0" },
+    },
   };
   // Alice finished E3 and is well into E4 — but somebody (another device,
   // signed in as nobody) is playing E3 right now.
   await play(id3);
-  smartclean._internals.lastRun.clear();
-  let r = await smartclean.onProgress("p-alice", "torrent|ccc|0", 300, 2700, { imdbId: "tt0903799", season: 1, episode: 4 });
+  let r = await smartclean.sweep();
   assert.deepEqual(r.cleaned, []);
   assert.equal(fs.existsSync(ep3), true, "not from under a viewer");
 
-  // later: nobody on it any more, the next check (after the throttle) cleans it
+  // later: nobody on it any more, the next hourly look cleans it
   stopPlaying(id3);
-  smartclean._internals.lastRun.clear();
-  r = await smartclean.onProgress("p-alice", "torrent|ccc|0", 330, 2700, { imdbId: "tt0903799", season: 1, episode: 4 });
+  r = await smartclean.sweep();
   assert.equal(r.cleaned.length, 1);
   assert.equal(fs.existsSync(ep3), false);
 });

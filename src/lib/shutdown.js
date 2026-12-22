@@ -116,7 +116,7 @@ const run = async (o = {}) => {
       try { await h.fn({ reason: state.reason, code }); did(`hook:${h.name}`); } catch (e) { log(`${h.name}: ${(e && e.message) || e}`); }
     }),
   );
-  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms).unref()); // (the hard deadline above keeps the process up)
   await Promise.race([Promise.all([closed, hooks]), wait(graceMs)]);
   try {
     if (server && typeof server.closeAllConnections === "function") server.closeAllConnections();

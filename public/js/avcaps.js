@@ -31,7 +31,7 @@ const ALWAYS_AUDIO = ["aac", "mp3", "opus", "vorbis", "flac", "pcm"];
 /** The report, from a <video> element's answers. `nativeHls`: an iPhone, whose
  *  canPlayType says nothing about HEVC that every one of them decodes (the
  *  player's own rule, copyableFor). */
-export const buildReport = (video, { nativeHls = false } = {}) => {
+const buildReport = (video, { nativeHls = false } = {}) => {
   const can = (type) => {
     try { return !!video.canPlayType(type); } catch { return false; }
   };

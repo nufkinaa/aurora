@@ -37,10 +37,6 @@ let profile: string | null = null;
 // profile just entered (hold), true / false once personSync has said.
 let profileAllows: boolean | null = null;
 let errors = 0;
-// What a build says about itself in its frame reports — which components are
-// native (`impl`), which experiment is on (`exp`) — rides with its error
-// reports too, so a fault can be told apart by them.
-let buildFlags: string[] = [];
 const sid = Math.random().toString(16).slice(2, 10);
 const FLUSH_MS = 20000;
 const MAX_BATCH = 25;
@@ -137,7 +133,7 @@ const flush = (force = false) => {
       model: who.model,
       os: who.os,
       auth: getAuthMode(),
-      flags: [...who.flags, ...buildFlags].slice(0, 6),
+      flags: who.flags,
       events,
       ...(extra ? {tel: extra} : {}),
     }),
@@ -170,11 +166,6 @@ export const track = (name: string, props: Record<string, string | number | bool
       transcode: props.path !== 'direct',
     });
   } else if (name === 'perf' && props.screen === 'trim') tel.memoryTrim(Number(props.level) || 0);
-  else if (name === 'perf' && (typeof props.impl === 'string' || typeof props.exp === 'string')) {
-    buildFlags = [];
-    if (typeof props.impl === 'string' && props.impl !== '-') buildFlags.push(`impl:${props.impl.toLowerCase()}`);
-    if (typeof props.exp === 'string' && props.exp) buildFlags.push(`exp:${props.exp.toLowerCase()}`);
-  }
   else if (name === 'feat' && props.f === 'stall_tv') tel.playbackStalled();
   // [report trail] the features used and a play's first picture (whatever the usage-stats switch says: the trail goes only with a report)
   if (name === 'feat' && props.f) trail('feat', {f: String(props.f)});

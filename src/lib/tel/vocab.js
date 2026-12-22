@@ -56,6 +56,7 @@ const TIMINGS = {
   search_results: { label: "Search keystroke → results", max: 2 * MIN, dims: ["library", "catalogue"] },
   play_first_frame: { label: "Play pressed → first frame", max: 10 * MIN, dims: PATHS },
   seek_resume: { label: "Seek → playing again", max: 5 * MIN, dims: PATHS },
+  play_freeze: { label: "Picture stopped mid-film → moving again", max: 10 * MIN, dims: PATHS },
   ws_reconnect: { label: "Live socket lost → back", max: 30 * MIN },
   update_check: { label: "TV update check", max: 2 * MIN },
   update_download: { label: "TV update download", max: 60 * MIN },
@@ -97,11 +98,11 @@ const SEGMENTS = new Set((
   "torrents trailer transcode tree tv-app unban unlock update update-check upnext-dismiss usage video watch-history watchlist web web-callback web-finish " +
   "web-start websub wrapped xray errors alert-rules " +
   "clipwave tokens net apply undo http2 http3 " + // the Clipwave API and the admin's keys for it (routes/clipwave.js, docs/clipwave-api.md)
-  "offline-wishes wish-options saved " + // a device's "save it here too" before the server has it (docs/offline-wishes.md)
+  "offline-wishes wish-options saved " + // a device's "save it here too" before the server has it (docs/downloads.md)
   "child-mode forgot off " + // children mode, per account: /api/profiles/:id/child-mode[/off|/forgot], /api/admin/profiles/:id/child-mode (docs/children-mode.md)
   "scrub " + // the progress bar's preview pictures: /api/scrub/:id, /img/scrub/:id/:n.jpg (media/scrubsprites.js)
   "bye tuning tv keyframes " + // (/api/tv/keyframes/:id, lib/tvkeys.js)
-  "presence activity watched " + // watch time + presence (docs/watch-time.md): /api/presence/bye, /api/admin/activity, /api/profiles/:id/watched // the player's goodbye beacon (/stream/transcode/:id/jit/bye), /api/tv/tuning
+  "presence activity watched " + // watch time + presence: /api/presence/bye, /api/admin/activity, /api/profiles/:id/watched // the player's goodbye beacon (/stream/transcode/:id/jit/bye), /api/tv/tuning
   "air airplay " + // AirPlay links (/air/:token/stream/…, /api/airplay/link, /stream/airplay/:id/…)
   "stores accept ack drill encoding calibrate " +
   "copies delete " + // /api/admin/library/copies, …/copies/delete (media/copies.js)

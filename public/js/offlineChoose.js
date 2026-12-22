@@ -20,13 +20,14 @@
 //   others become wishes at that size. Nothing is ever removed by it.
 //
 // The phone app draws the same sheet natively (tv-native/src/phone/offline/ChooseSheet.tsx),
-// same words. Values: docs/offline-look.md §6.
+// same words.
 import { el, toast, fmtBytes, fmtDuration, openDialog } from "./ui.js";
 import { progressFor } from "./state.js";
 import * as offline from "./offline.js";
 import * as wishes from "./offlineWish.js";
 import { mark, copyHere, whenIndexed, pctOf } from "./offlineUi.js";
 import { saveSeveral, sayBatch } from "./offlineButtons.js";
+import { ls } from "./store.js";
 
 // the server's own rates for a re-encoded copy (src/media/offline.js KBPS), video + sound
 const KBPS = { 1080: 4328, 720: 2228, 480: 1078 };
@@ -42,7 +43,7 @@ const LAST_KEY = "aurora-offline-last";
 // ---------- the rules (pure; test/ui/offline-choose.test.js reads them) ----------
 // What one episode would take at a size: Original is the file itself (unknown before the
 // server has it — then 1080p's rate stands in, estimated); the others by the running time.
-export const sizeAt = (row, quality, fallbackSecs = 0) => {
+const sizeAt = (row, quality, fallbackSecs = 0) => {
   const secs = row.duration > 0 ? row.duration : fallbackSecs;
   if (quality === "original") {
     if (row.sizeBytes > 0) return { bytes: row.sizeBytes, estimated: false };
@@ -54,10 +55,10 @@ export const sizeAt = (row, quality, fallbackSecs = 0) => {
 //   ready: on the server, can be saved now · later: not on the server — a wish
 export const standing = ({ here, job, wish, onServer }) =>
   here ? "saved" : job ? "saving" : wish ? "wished" : onServer ? "ready" : "later";
-export const tickable = (st) => st === "ready" || st === "later";
+const tickable = (st) => st === "ready" || st === "later";
 // The ones ticked to begin with: from the next episode to watch, the next `n` that can be
 // ticked and are not finished (episodes before it, and finished ones, are left alone).
-export const preTicked = (rows, { from = null, n = PRETICK, finished = () => false } = {}) => {
+const preTicked = (rows, { from = null, n = PRETICK, finished = () => false } = {}) => {
   const start = from ? Math.max(0, rows.findIndex((r) => r.season === from.season && r.episode === from.episode)) : 0;
   const out = [];
   for (const r of rows.slice(start)) {
@@ -67,27 +68,27 @@ export const preTicked = (rows, { from = null, n = PRETICK, finished = () => fal
   return out;
 };
 // "4 episodes · ≈ 3.2 GB" (and "· 2 when they arrive")
-export const totalLine = (picked, quality, fallbackSecs = 0) => {
+const totalLine = (picked, quality, fallbackSecs = 0) => {
   if (!picked.length) return "No episodes ticked";
   let bytes = 0, est = false;
   for (const r of picked) { const s = sizeAt(r, quality, fallbackSecs); bytes += s.bytes; est = est || s.estimated; }
   const later = picked.filter((r) => r.st === "later").length;
   return [`${picked.length} episode${picked.length === 1 ? "" : "s"}`, bytes ? `${est ? "≈ " : ""}${fmtBytes(bytes)}` : null, later ? `${later} when ${later === 1 ? "it arrives" : "they arrive"}` : null].filter(Boolean).join(" · ");
 };
-export const saveWords = (n) => (n ? `Save ${n} episode${n === 1 ? "" : "s"}` : "Save");
+const saveWords = (n) => (n ? `Save ${n} episode${n === 1 ? "" : "s"}` : "Save");
 // The size to start on: the standing one, else the last one picked, else 720p.
 const firstSize = () => {
   const pref = offline.preferredQuality();
   if (pref && pref !== "ask") return pref;
-  try { const l = localStorage.getItem(LAST_KEY); if (l && SIZES.some((s) => s.quality === l)) return l; } catch {}
-  return "720";
+  const last = ls.get(LAST_KEY);
+  return SIZES.some((s) => s.quality === last) ? last : "720";
 };
 
 // ---------- the sheet ----------
 // show: { title, id (library show id, or null), imdbId, poster,
 //         seasons: [{ number, episodes: [{ season, episode, title, released, local }] }] }
 // opts.from: { season, episode } — the next episode to watch (its season opens, it is ticked first)
-export const openChooser = async (show, { from = null } = {}) => {
+const openChooser = async (show, { from = null } = {}) => {
   if (!offline.available()) return;
   await whenIndexed();
   const seasons = (show.seasons || []).filter((s) => Number(s.number) > 0 && (s.episodes || []).length);
@@ -192,7 +193,7 @@ export const openChooser = async (show, { from = null } = {}) => {
     saveBtn.onclick = () => {
       const picked = allRows().filter((r) => ticked.has(r.key) && tickable(r.st));
       if (!picked.length) return;
-      try { localStorage.setItem(LAST_KEY, quality); } catch {}
+      ls.set(LAST_KEY, quality);
       finish(true);
       run(show, picked, quality);
     };

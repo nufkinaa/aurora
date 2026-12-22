@@ -112,7 +112,7 @@ const deps = {
       return Promise.resolve(scanner.scanAsync({ force: true })).then(() => { try { require("../../realtime").libraryUpdated(); } catch {} }).catch(() => {});
     } catch { return Promise.resolve(); }
   },
-  configFile: () => path.join(configLib().ROOT, "config.json"),
+  configFile: () => path.join(configLib().HOME, "config.json"),
   titlesUnder: (dirs) => {
     // titles (a film, a show) with a file under one of `dirs` — from the index, no disk
     try {
@@ -615,7 +615,7 @@ const round = async ({ all = false } = {}) => {
       const u = data().usage[d.id];
       if (!u || now - u.at >= USAGE_EVERY_MS) measureUsage(d).catch(() => {});
       const sc = data().scores[d.id];
-      if (!sc || (!sc.value && !sc.errorAt)) queueSpeed(d.id);
+      if (configLib().MEASURE !== false && (!sc || (!sc.value && !sc.errorAt))) queueSpeed(d.id);
     }
   }
   // titles to move (an evacuation, or the fast drive running low): one at a time, in the background

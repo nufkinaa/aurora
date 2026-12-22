@@ -9,6 +9,7 @@ const path = require("path");
 const { locate, parseWhere, parsePosix } = require("../src/lib/whichtools");
 
 // what config.js did before, one program at a time (copied from 1.6.92)
+delete process.env.AURORA_TOOLS; // (npm test hands the answers down: here they are looked up)
 const oneAtATime = (name) => {
   try {
     if (process.platform === "win32") {

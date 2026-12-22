@@ -36,6 +36,7 @@
 const fs = require("fs");
 const path = require("path");
 const zlib = require("zlib");
+const BEST = process.env.AURORA_QUICK_PACK ? 4 : 11; // (the tests' servers: four seconds of processor time less per start)
 const crypto = require("crypto");
 
 let esbuild; // undefined: not looked for yet; null: not installed
@@ -84,7 +85,7 @@ const pack = (key, body) => {
   packing.add(key);
   const br = new Promise((resolve) =>
     zlib.brotliCompress(body, {
-      params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: body.length },
+      params: { [zlib.constants.BROTLI_PARAM_QUALITY]: BEST, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: body.length },
     }, (err, out) => resolve(err ? null : out)));
   const gz = new Promise((resolve) => zlib.gzip(body, { level: 9 }, (err, out) => resolve(err ? null : out)));
   Promise.all([br, gz]).then(([b, g]) => {
@@ -209,7 +210,7 @@ const assetNow = (publicDir, url) => {
 // THE FIRST PAGE LOAD AFTER A START used to re-print every module there and
 // then, one esbuild transformSync after another, on the event loop: 14 s of
 // a two-core box under load in which nothing else was answered (server round
-// 2026-10-18 — docs/qa/server-round/EVENTLOOP.md). warm() does the same work
+// 2026-10-18). warm() does the same work
 // right after the server starts listening, with esbuild's asynchronous API
 // (its own process does the printing) and asynchronous reads, and files the
 // results exactly where asset() looks for them — so asset() finds them made.

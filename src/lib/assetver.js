@@ -170,8 +170,8 @@ const withModules = (html, publicDir) => {
 // The finished shell is kept for SHELL_RECHECK_MS. Writing it means asking
 // every module and stylesheet whether it changed (the import map, the
 // preload closure, the route table): 318 blocking file calls and 34 ms of a
-// two-core box's CPU for EVERY page load (server round, 2026-10-18 —
-// docs/qa/server-round/EVENTLOOP.md). Kept two seconds, an edit still shows
+// two-core box's CPU for EVERY page load (server round, 2026-10-18).
+// Kept two seconds, an edit still shows
 // on the next reload, and a burst of page loads (a household opening the app
 // after a release) costs one.
 const SHELL_RECHECK_MS = 2000;

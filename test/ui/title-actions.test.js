@@ -458,23 +458,4 @@ ui.test("a window made narrow and wide again: the strip, then the two rows — t
   assert.deepEqual(await all(), before);
 });
 
-ui.test("the classic look: the same two rows and the same menu", at(1280), async ({ page, goto, signIn, freshProfile, api, lib }) => {
-  const me = await freshProfile();
-  await api.ok("PUT", `/api/profiles/${me.id}`, { look: "legacy" }, await api.as(me));
-  await api.setProgress(me, lib.film1.id, 30, 60);
-  await signIn(me);
-  await goto(`#/movie/${lib.film1.id}`);
-  await settled(page);
-  assert.equal(await page.evaluate(() => document.documentElement.dataset.look || "legacy"), "legacy");
-  const L = await layout(page);
-  assert.deepEqual(L.primaries, ["detail.play"]);
-  assert.equal(ids(L.row).pop(), "detail.more");
-  assertTwoCalmRows(L, "classic");
-  assertIconsNamed(L, "classic");
-  const menu = await openMore(page);
-  assert.deepEqual(await menu.evaluate((m) => [...m.querySelectorAll(".menu-item")].map((b) => b.getAttribute("data-ui"))), L.held);
-  await page.keyboard.press("Escape");
-  await menu.waitFor({ state: "detached" });
-});
-
 ui.run({ concurrency: 2 });

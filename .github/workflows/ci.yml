@@ -1,6 +1,6 @@
 name: CI
 
-# Pushes and pull requests run only the test files a change can reach (docs/ci.md):
+# Pushes and pull requests run only the test files a change can reach (docs/testing.md):
 # a runtime-traced map says which repo files each test file reads, and
 # tools/ci/ci-tests.js compares that with what changed since the last green run.
 # Any doubt runs everything. The nightly run, a run started by hand and a
@@ -34,20 +34,12 @@ jobs:
         node: [22]
     name: "tests (node ${{ matrix.node }})"
     steps:
-      # Whole history (commits and trees only: a sparse checkout fetches no old
-      # blobs) to compare with the last green run. The QA screenshots (~520 MB of
-      # the ~640 MB tree) are left out: no test reads them (docs/ci.md).
+      # Whole history to compare with the last green run, but commits and trees
+      # only: old files (a gigabyte of screenshots among them) are not fetched.
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
-          sparse-checkout-cone-mode: false
-          # (ci-changed.test.js checks the TV tests' DESIGN.md exists; the screenshots stay out)
-          sparse-checkout: |
-            /*
-            !/docs/qa/
-            /docs/qa/household-recs/*.md
-            !/docs/android-phone/
-            /docs/android-phone/NAV.md
+          filter: blob:none
       - uses: actions/setup-node@v6
         with:
           node-version: ${{ matrix.node }}
@@ -86,7 +78,7 @@ jobs:
           else
             mapfile -t files < "$RUNNER_TEMP/selected-tests.txt"
             echo "node --test on ${#files[@]} test files"
-            node --test "${files[@]}" 2>&1 | tee test-output.log
+            node -r ./test/support/setup.js --test "${files[@]}" 2>&1 | tee test-output.log
           fi
       # What failed, as annotations: they can be read from the run's page (and
       # the public API) without signing in, unlike the job's log.
@@ -121,9 +113,9 @@ jobs:
 
   # The TV and phone apps' logic tests (jest, plain node: jest.logic.config.js) and
   # the type check, only when tv-native/ (or this workflow) changed in the same range
-  # the root tests compare (tools/ci/ci-tests.js changed; docs/ci.md), or one of the
-  # files outside tv-native/ that those tests read (website/server parity checks;
-  # test/ci-changed.test.js fails when a test starts reading one not listed here).
+  # the root tests compare (tools/ci/ci-tests.js changed; docs/testing.md), or one of the
+  # files outside tv-native/ that those tests read (website/server parity checks):
+  # when a test starts reading another one, add it to the list.
   # Skipped steps leave the job green, like "No affected tests" above.
   tv-native:
     runs-on: ubuntu-latest
@@ -132,15 +124,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
-          sparse-checkout-cone-mode: false
-          # (household-recs.test.ts reads its DESIGN.md, phone-nav.test.ts the More list in
-          # docs/android-phone/NAV.md; the screenshots stay out)
-          sparse-checkout: |
-            /*
-            !/docs/qa/
-            /docs/qa/household-recs/*.md
-            !/docs/android-phone/
-            /docs/android-phone/NAV.md
+          filter: blob:none
       - uses: actions/setup-node@v6
         with:
           node-version: 22
@@ -155,8 +139,7 @@ jobs:
           --match public/js --match public/css/play.css
           --match src/media/household.js --match src/media/badreleases.js --match src/lib/tvtuning.js
           --match test/home-merge-cases.json --match test/fixtures/party-sync-cases.json
-          --match tools/home-merge-cases.js --match docs/qa/household-recs/
-          --match docs/android-phone/NAV.md
+          --match tools/home-merge-cases.js
       - name: Cache npm (tv-native)
         if: steps.changed.outputs.run == 'true'
         uses: actions/cache@v5

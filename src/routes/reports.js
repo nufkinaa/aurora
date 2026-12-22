@@ -102,7 +102,7 @@ const add = ({ text, profile = null, context = {}, ip = null, extra = null, quie
       // the start-up step by step from the press: { total, slow, path, steps: [[name, ms]…], srv }
       startup: startupOf(ctx.startup),
       server: serverSideOf(ip, clean(ctx.itemId, 80)),
-      // [report trail] the last steps, the device and app, the player, the last requests (docs/report-trail.md)
+      // [report trail] the last steps, the device and app, the player, the last requests
       trail: trailLib.cleanTrail(ctx.trail, { names: otherNames(profileId, who) }),
       env,
       player: trailLib.cleanPlayer(ctx.player),

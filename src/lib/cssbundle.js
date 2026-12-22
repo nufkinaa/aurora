@@ -128,7 +128,7 @@ const best = (c) => {
   c.best = true;
   const body = Buffer.from(c.css, "utf8");
   zlib.brotliCompress(body, {
-    params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: body.length },
+    params: { [zlib.constants.BROTLI_PARAM_QUALITY]: process.env.AURORA_QUICK_PACK ? 4 : 11, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: body.length },
   }, (err, out) => { if (!err && out && c.br && out.length < c.br.length) c.br = out; });
 };
 const compressed = (cssDir, encoding) => {

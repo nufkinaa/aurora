@@ -11,7 +11,7 @@
 //       (CSS `.pg-callout`); under reduced motion it stays until clear().
 //       Returns clear().
 import { loadPlayCss, room } from "./room.js";
-import { reduced } from "./motion.js";
+import { reducedMotion } from "../ui.js";
 
 export const mountPlay = (screen, { seed = 11 } = {}) => {
   screen.classList.add("play-surface", "pg");
@@ -44,6 +44,6 @@ export const say = (node, text, { ms = 2900 } = {}) => {
   void node.offsetWidth; // (the pop starts again for a second message)
   node.classList.add("on");
   const clear = () => { clearTimeout(node._sayT); node.classList.remove("on"); node.textContent = ""; };
-  if (!reduced()) node._sayT = setTimeout(clear, ms);
+  if (!reducedMotion()) node._sayT = setTimeout(clear, ms);
   return clear;
 };

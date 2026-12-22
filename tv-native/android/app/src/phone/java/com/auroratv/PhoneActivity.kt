@@ -12,7 +12,7 @@ import com.facebook.react.defaults.DefaultReactActivityDelegate
 import com.facebook.react.views.view.setEdgeToEdgeFeatureFlagOn
 
 /**
- * The phone app's one activity (docs/android-phone/PLAN.md). The TV's MainActivity carries the
+ * The phone app's one activity. The TV's MainActivity carries the
  * remote's key gates, the phone-remote key injection and the display-change reload; none of that
  * belongs on a phone, so the phone build declares this one instead (src/phone/AndroidManifest.xml).
  *

@@ -16,7 +16,7 @@
 // CSS: .play-odo, .play-odo-wheel, .play-odo-strip in css/play.css. A digit
 // is --odo-h tall (in em), so the odometer takes any font size the
 // surrounding text gives it.
-import { reduced, tween, EASE } from "./motion.js";
+import { reducedMotion } from "../ui.js";
 
 // For each character: { digit: n, steps } or { char }. The wheel for a digit
 // passes `laps` full turns (decreasing to the left) and stops on the digit.
@@ -81,7 +81,7 @@ export const odometer = (text, { ms = 1600, delay = 0, laps = 2, className = "" 
     el.classList.add("is-settled");
   };
   const start = () => {
-    if (reduced()) return settle();
+    if (reducedMotion()) return settle();
     el.classList.remove("is-settled", "is-rolling");
     void el.offsetWidth; // (so a second start() rolls again from 0)
     el.classList.add("is-rolling");
@@ -89,7 +89,3 @@ export const odometer = (text, { ms = 1600, delay = 0, laps = 2, className = "" 
   return { el, start, settle };
 };
 
-export const countUp = (node, to, { ms = 1200, delay = 0, format = (v) => String(Math.round(v)) } = {}) => {
-  node.textContent = format(reduced() ? to : 0);
-  return tween({ ms, delay, ease: EASE.outExpo, onUpdate: (t) => { node.textContent = format(to * t); } });
-};

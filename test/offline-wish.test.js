@@ -1,5 +1,5 @@
 // "Save it to this device too" before the server has it (src/media/offlinewish.js,
-// docs/offline-wishes.md): the rules, with every dependency a fake — no
+// docs/downloads.md): the rules, with every dependency a fake — no
 // server, no ffmpeg, no socket, no push. test/offline-wish-landing.test.js
 // runs a real landing through downloads.js.
 "use strict";

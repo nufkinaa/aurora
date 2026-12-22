@@ -1,5 +1,5 @@
 // The fuzzy search scoring — every case here was a MEASURED zero-result
-// failure before (findings/search.md).
+// failure before.
 const test = require("node:test");
 const assert = require("node:assert");
 

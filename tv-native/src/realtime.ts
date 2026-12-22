@@ -152,7 +152,7 @@ export const reportActivity = (
   return send(lastActivity);
 };
 
-// ---------- presence: this screen is really here (docs/watch-time.md) ----------
+// ---------- presence: this screen is really here ----------
 // Every BEAT_MS a tiny "presence" message, answered by the server
 // ("presence_ok"):
 //   - the server ends a client that promised a heartbeat (hello `hb`) and

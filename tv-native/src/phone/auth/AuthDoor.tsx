@@ -1,4 +1,4 @@
-// [auth-round] Every way into Aurora on the phone, on one glass panel (docs/auth-round.md):
+// [auth-round] Every way into Aurora on the phone, on one glass panel:
 //
 //   signin    Username or email + Password (Forgot password? by its label), Continue
 //             with Google, and "Sign in with a code instead" (a device already signed

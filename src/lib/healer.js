@@ -94,7 +94,7 @@ const note = (kind, detail) => {
 const { fmtBytes, fmtAge, normalizeMessage, topMessages, worst } = util; // shared with healer-checks/*
 
 const withTimeout = (p, ms, fallback) =>
-  Promise.race([p, new Promise((r) => setTimeout(() => r(fallback), ms))]);
+  Promise.race([p, new Promise((r) => setTimeout(() => r(fallback), ms).unref())]);
 
 // ---------- pure helpers (tested) ----------
 

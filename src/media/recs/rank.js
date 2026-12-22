@@ -16,7 +16,7 @@
 //                             own mix — 60% drama / 30% sci-fi in, about that
 //                             out (Steck, "Calibrated Recommendations", 2018)
 //              and never two from one franchise.
-//   rows       Recommended for You · Because you finished X · More <theme> ·
+//   rows       Picked for you · Because you finished X · More <theme> ·
 //              From the director of X · Something different. No title appears
 //              in two of them, none has been watched, and each card says why.
 //
@@ -303,7 +303,7 @@ const buildRows = (model, cands, opts = {}) => {
     const items = rerank(scored, { size: sizes.recommended, target, lambdaCal: 0.4 });
     if (items.length >= 4) {
       rows.push({
-        id: "recommended", title: "Recommended for You", items,
+        id: "recommended", title: "Picked for you", items,
         reason: "From the genres you picked and what this household watches",
         sub: liked.size ? "From the genres you picked" : "Popular in this household",
       });
@@ -314,7 +314,7 @@ const buildRows = (model, cands, opts = {}) => {
   const scored = scoreAll(model, fresh, { seed, household, mix: opts.mix, simWeights: opts.simWeights, tasteWeights: opts.tasteWeights });
   const byId = new Map(scored.map((s) => [s.id, s]));
 
-  // 1. Recommended for You — the calibrated, diversified best
+  // 1. Picked for you — the calibrated, diversified best
   const forYou = rerank(scored, {
     size: sizes.recommended, target: model.genreShare, exclude: used,
     lambdaDiv: opts.lambdaDiv ?? 0.25, lambdaCal: opts.lambdaCal ?? 0.8, simWeights: opts.simWeights,
@@ -322,7 +322,7 @@ const buildRows = (model, cands, opts = {}) => {
   for (const s of forYou) s.why = whyFor(s, model);
   if (forYou.length >= 4) {
     rows.push({
-      id: "recommended", title: "Recommended for You", items: forYou,
+      id: "recommended", title: "Picked for you", items: forYou,
       reason: "Picked from what you watch, finish and rate", sub: "From what you watch, finish and rate",
     });
     take(forYou);
@@ -456,7 +456,7 @@ const buildRows = (model, cands, opts = {}) => {
       s.why = `Something different: highly rated${g ? ` ${g}` : ""} you haven't tried`;
     }
     rows.push({
-      id: "stretch", title: "Something Different", items: stretchItems,
+      id: "stretch", title: "Something different", items: stretchItems,
       reason: "Well-made titles outside what you usually watch", sub: "Well made, and outside your usual",
     });
     take(stretchItems);

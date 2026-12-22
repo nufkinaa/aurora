@@ -14,7 +14,7 @@ const fs = require("fs");
 const path = require("path");
 
 if (process.env.UI_GROUP_AI_STUB === "1") {
-  const ai = require(path.join(process.cwd(), "src", "media", "groupai.js"));
+  const ai = require(path.join(process.env.UI_CODE, "src", "media", "groupai.js"));
   const log = path.join(process.cwd(), "data", "group-ai-calls.json");
   ai._setAsk(async (req) => {
     let calls = [];

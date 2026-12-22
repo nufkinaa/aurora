@@ -29,7 +29,7 @@ const readCookie = (req) => {
 
 // Secure is added automatically on HTTPS origins (nufurora.com behind a valid
 // cert); on the LAN's plain HTTP it can't be — that's the honest ceiling of
-// this deployment, per findings/auth.md §4.
+// this deployment.
 const setSessionCookie = (req, res, sid) => {
   const attrs = [
     `${COOKIE}=${sid}`,

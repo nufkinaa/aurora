@@ -1,6 +1,6 @@
 // "Network for streaming" (2026-11-28, elia: "Can you just add those commands
 // to the admin panel? So I could press to execute from there?").
-// docs/network-for-streaming.md; why: docs/qa/streaming-efficiency/REPORT.md §3.2
+// docs/nufurora.md; why: measured
 // (one connection at 70 ms and 1 % loss: CUBIC 2.9 Mbit/s of a 20 Mbit/s
 // line, BBR 18.8).
 //

@@ -15,7 +15,6 @@ const router = express.Router();
 const lazy = require("../lib/lazy");
 const authmodeLib = lazy(require, "../lib/authmode");
 const smartdlLib = lazy(require, "../media/smartdl");
-const smartcleanLib = lazy(require, "../media/smartclean");
 const untouchedLib = lazy(require, "../media/untouched");
 const sessionsLib = lazy(require, "../lib/sessions");
 const apiRoutes = lazy(require, "./api");
@@ -671,11 +670,6 @@ router.post("/api/profiles/:id/progress", gate, (req, res) => {
   smartdlLib()
     .onProgress(req.params.id, itemId, position, duration, item)
     .catch((e) => console.warn("[smart] failed:", e && e.message ? e.message : e));
-  // …and the other half: a smart-downloaded episode this person has finished
-  // and moved past leaves the disk (media/smartclean.js).
-  smartcleanLib()
-    .onProgress(req.params.id, itemId, position, duration, item)
-    .catch((e) => console.warn("[smart] cleanup failed:", e && e.message ? e.message : e));
 });
 
 // What a saved copy PLAYED while there was no server (the phone's offline
@@ -1208,7 +1202,7 @@ router._internals = { pinAttempt, kidsPinGuard, markEntry, tellSignedOut, gate }
 
 // ---------- "save it to this device too" before the server has it (2026-11-10) ----------
 // A device's standing request for a title still on its way to the library
-// (media/offlinewish.js; the contract: docs/offline-wishes.md).
+// (media/offlinewish.js; the contract: docs/downloads.md).
 //   GET    ?device=<id>   → { wishes: [wish] }   (no device: all of this person's)
 //   POST   { deviceId, scope, type, imdbId?, jobId?, season?, episode?, quality, hevc?, … } → { wish }
 //   DELETE /:wishId       → { ok }   Cancel / Dismiss

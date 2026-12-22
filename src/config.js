@@ -4,7 +4,10 @@ const path = require("path");
 const { execSync } = require("child_process");
 
 const ROOT = path.join(__dirname, "..");
-const DATA_DIR = path.join(ROOT, "data");
+// Where config.json, .env and data/ live: beside the code, or in AURORA_HOME
+// (the tests run on a temp folder this way).
+const HOME = process.env.AURORA_HOME ? path.resolve(process.env.AURORA_HOME) : ROOT;
+const DATA_DIR = path.join(HOME, "data");
 const CACHE_DIR = path.join(DATA_DIR, "cache");
 
 for (const dir of [DATA_DIR, CACHE_DIR]) {
@@ -15,7 +18,7 @@ for (const dir of [DATA_DIR, CACHE_DIR]) {
 // needs to be committed. Plain KEY=VALUE lines, # comments; real environment
 // variables always win over the file.
 try {
-  for (const line of fs.readFileSync(path.join(ROOT, ".env"), "utf-8").split(/\r?\n/)) {
+  for (const line of fs.readFileSync(path.join(HOME, ".env"), "utf-8").split(/\r?\n/)) {
     if (/^\s*#/.test(line)) continue;
     const m = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/);
     if (!m) continue;
@@ -26,7 +29,7 @@ try {
 
 let userConfig = {};
 try {
-  userConfig = JSON.parse(fs.readFileSync(path.join(ROOT, "config.json"), "utf-8"));
+  userConfig = JSON.parse(fs.readFileSync(path.join(HOME, "config.json"), "utf-8"));
 } catch (err) {
   console.warn("config.json missing or invalid, using defaults:", err.message);
 }
@@ -49,7 +52,7 @@ try {
 // All of them are found by ONE child process (lib/whichtools.js): the same
 // `where` / `command -v`, asked once for every program instead of once each.
 // Every question was a blocking process start before the server listened —
-// 0.8-1.1 s together on a two-core box (docs/qa/backend-efficiency).
+// 0.8-1.1 s together on a two-core box.
 const isWindows = process.platform === "win32";
 const TOOLS = ["ffmpeg", "ffprobe", "tesseract", "aria2c", "python", "python3"];
 let located = null;
@@ -96,7 +99,11 @@ const ARIA2 = (() => {
   return candidates.find((p) => fs.existsSync(p)) || null;
 })();
 
-const PYTHON = (() => {
+// Asked for when something first wants it (subtitle OCR): starting python only
+// to read its version held up every boot.
+let pythonPath;
+const python = () => (pythonPath === undefined ? (pythonPath = findPython()) : pythonPath);
+const findPython = () => {
   // `python` is often absent on Linux (only `python3` exists); try both.
   const p = resolveExe("python") || resolveExe("python3");
   if (!p) return null;
@@ -106,10 +113,17 @@ const PYTHON = (() => {
   } catch {
     return null;
   }
-})();
+};
+
+// The server times this machine by itself after a start: how fast it encodes,
+// what its graphics card can do, how fast its drives are. Off (AURORA_MEASURE=0)
+// in the tests' servers, which it would only slow down and disturb.
+const MEASURE = process.env.AURORA_MEASURE !== "0";
 
 module.exports = {
   ROOT,
+  HOME,
+  MEASURE,
   DATA_DIR,
   CACHE_DIR,
   PORT: userConfig.port || 4000,
@@ -160,7 +174,7 @@ module.exports = {
   // It thinks adaptively, and even at effort "low" that made a mood search
   // 17 s (median, nufurora 2026-11-29); so lib/llm.js turns thinking off and a
   // search is four short parallel calls: median 4.2 s, p90 4.9 s to the last
-  // byte (tools/ai-eval, 14 moods). It rejects temperature / top_p / top_k
+  // byte (14 moods). It rejects temperature / top_p / top_k
   // and assistant prefill, so nothing sends them.
   //
   // History — the 2025 shoot-out that picked Flash, same 14-item prompt,
@@ -230,7 +244,7 @@ module.exports = {
   // (the names are dlrace.DEFAULTS'). Passed through as written; dlrace's
   // resolveConfig() is what reads it.
   DOWNLOAD_RACE: userConfig.downloadRace,
-  // Downloads v2 (docs/downloads-v2.md). Each is an object of overrides by
+  // Downloads v2 (docs/downloads.md). Each is an object of overrides by
   // name, read by its module's resolveConfig(); unset = the defaults.
   //   downloadHealth    when a download is stalled / dead (media/dlhealth.js)
   //   downloadPriority  classes, ageing, pre-empting (media/dlprio.js)
@@ -240,7 +254,7 @@ module.exports = {
   DOWNLOAD_HEALTH: userConfig.downloadHealth,
   DOWNLOAD_PRIORITY: userConfig.downloadPriority,
   // The overnight preparation's clock and thresholds (media/overnightplan.js
-  // TIMING, by name — the tests and tools/overnight-rig run on a short one).
+  // TIMING, by name — the tests run on a short one).
   // Its switch, hours and disk budget are the admin's (settings.json "overnight").
   OVERNIGHT: userConfig.overnight && typeof userConfig.overnight === "object" ? userConfig.overnight : {},
   DOWNLOAD_ENGINE: userConfig.downloadEngine && typeof userConfig.downloadEngine === "object" ? userConfig.downloadEngine : {},
@@ -255,13 +269,13 @@ module.exports = {
   // a mistake but NOT against losing the disk — point "backupDir" (or
   // AURORA_BACKUP_DIR) at another drive, a NAS share or a synced folder for
   // that. `"backups": false` switches the daily snapshot off.
-  BACKUP_DIR: path.resolve(ROOT, process.env.AURORA_BACKUP_DIR || userConfig.backupDir || path.join(DATA_DIR, "backups")),
+  BACKUP_DIR: path.resolve(HOME, process.env.AURORA_BACKUP_DIR || userConfig.backupDir || path.join(DATA_DIR, "backups")),
   // A SECOND place every snapshot is copied to (and verified in): another
   // drive, a NAS share, a synced folder. With the default backup folder
   // beside the data, this is what survives the disk. "backupMirrorDir" in
   // config.json, or AURORA_BACKUP_MIRROR_DIR. Unset = no second copy.
   BACKUP_MIRROR_DIR: (process.env.AURORA_BACKUP_MIRROR_DIR || userConfig.backupMirrorDir)
-    ? path.resolve(ROOT, process.env.AURORA_BACKUP_MIRROR_DIR || userConfig.backupMirrorDir)
+    ? path.resolve(HOME, process.env.AURORA_BACKUP_MIRROR_DIR || userConfig.backupMirrorDir)
     : null,
   BACKUPS: userConfig.backups !== false,
   // How many snapshots are kept: { "daily": 7, "weekly": 4, "monthly": 3 }.
@@ -330,13 +344,13 @@ module.exports = {
   WS: userConfig.ws && typeof userConfig.ws === "object" ? userConfig.ws : {},
   FFMPEG,
   FFPROBE,
-  PYTHON,
+  get PYTHON() { return python(); },
   ARIA2,
   aria2Available: !!ARIA2,
   // RPC port for our own aria2c instance. Only bound on localhost.
   ARIA2_PORT: userConfig.aria2Port || 6801,
   ffmpegAvailable: !!(FFMPEG && FFPROBE),
-  ocrAvailable: !!(FFMPEG && FFPROBE && TESSERACT && PYTHON),
+  get ocrAvailable() { return !!(FFMPEG && FFPROBE && TESSERACT && python()); },
   VIDEO_EXTENSIONS: [".mp4", ".mkv", ".webm", ".avi", ".mov", ".m4v"],
   SUBTITLE_EXTENSIONS: [".srt", ".vtt"],
   IMAGE_EXTENSIONS: [".jpg", ".jpeg", ".png", ".webp"],
