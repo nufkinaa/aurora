@@ -84,7 +84,8 @@ export const sayFrom = (p: Session) => {
   const at = p.from;
   p.from = 0;
   p.resumed = at;
-  if (at > 0) p.tell(`From ${fmt(at)}`, {label: 'Start over', uiId: 'player.startover', run: () => p.seekTo(0)}, START_OVER_MS);
+  // (a player made anew for the same film goes on; nobody has come back to it)
+  if (at > 0 && p.remote?.audioIdx == null) p.tell(`From ${fmt(at)}`, {label: 'Start over', uiId: 'player.startover', run: () => p.seekTo(0)}, START_OVER_MS);
 };
 
 const armWhenReady = (p: Session) => {
