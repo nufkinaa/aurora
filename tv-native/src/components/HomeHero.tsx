@@ -136,7 +136,7 @@ export function Name({name, imdb}: {name: string; imdb: string | null}) {
 
 // ---- the words and the buttons -------------------------------------------------------------------------
 // between the horizon and the first shelf
-export const GAP = 10;
+export const GAP = 4;
 type Press = (item: HeroItem) => void;
 export const HeroWords = React.memo(function HeroWordsBlock({
   lead,
@@ -179,9 +179,10 @@ export const HeroWords = React.memo(function HeroWordsBlock({
     <View style={[styles.words, {height: heroH + GAP}]} nativeID={COL_TOP_ID} collapsable={false}>
       <Animated.View style={{opacity: fade}}>
         <Name name={w.name} imdb={w.imdb} />
-        {w.small ? (
+        {w.score || w.small ? (
           <Text style={styles.small} numberOfLines={1}>
-            {w.small}
+            {w.score ? <Text style={styles.star}>{'\u2605 '}</Text> : null}
+            {[w.score, w.small].filter(Boolean).join(' \u00b7 ')}
           </Text>
         ) : null}
         {w.big ? (
@@ -212,6 +213,7 @@ export const styles = StyleSheet.create({
   logoRoom: {height: LOGO.h, justifyContent: 'flex-end', alignItems: 'flex-start'},
   logoUnknown: {width: LOGO.w, height: LOGO.h},
   small: {color: colors.text, fontSize: 16, lineHeight: 22, fontWeight: '600', marginTop: 10, maxWidth: 520},
+  star: {color: colors.star},
   big: {color: colors.text, fontSize: fontSize.title, lineHeight: 34, fontWeight: '700', letterSpacing: -0.7},
   bigRow: {flexDirection: 'row', alignItems: 'baseline', gap: 12},
   ends: {color: colors.text, fontSize: 17, lineHeight: 24, fontWeight: '600'},

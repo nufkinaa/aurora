@@ -120,7 +120,7 @@ const styles = StyleSheet.create({
   words: {flex: 1, minWidth: 0},
   name: {color: colors.text, fontSize: fontSize.title, lineHeight: 33, fontWeight: '700', letterSpacing: -0.6},
   line: {flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 4},
-  score: {color: colors.star, fontSize: 16, lineHeight: 22, fontWeight: '700', marginRight: 7},
+  score: {color: colors.text, fontSize: 16, lineHeight: 22, fontWeight: '700', marginRight: 7},
   facts: {flexShrink: 1, color: colors.textDim, fontSize: 16, lineHeight: 22, fontWeight: '600'},
   story: {color: colors.textDim, fontSize: 15, lineHeight: 21, marginTop: 4},
   acts: {flexDirection: 'row', gap: 10, marginTop: 12},

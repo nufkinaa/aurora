@@ -7,7 +7,7 @@ const say = (i: Partial<HeroItem>) => leadWords(i as HeroItem);
 
 test('an episode in the middle: which one, how long is left, Resume, and its show behind it', () => {
   expect(say({id: 'e5', showId: 's1', showTitle: 'Severance', title: 'Memory', season: 3, episode: 5, seriesKey: 's:tt11280740', progress: at(1200, 3600)})).toEqual({
-    name: 'Severance', imdb: 'tt11280740', small: 'S3 E5 \u00b7 Memory', big: '40 min left', left: 2400, share: 1 / 3, act: 'Resume', opens: false, page: 'Episodes',
+    name: 'Severance', imdb: 'tt11280740', score: null, small: 'S3 E5 \u00b7 Memory', big: '40 min left', left: 2400, share: 1 / 3, act: 'Resume', opens: false, page: 'Episodes',
   });
 });
 test('the next episode: Play, no sun; one without a name of its own is only its number', () => {
@@ -20,7 +20,7 @@ test('the next episode that is not here yet: the button leads to the title', () 
 });
 test('a film: its facts, hours and minutes; ten seconds in is not a resume', () => {
   const w = say({id: 'm1', type: 'movie', title: 'Arrival', year: 2016, rating: 7.9, genres: ['Drama', 'Mystery', 'Sci-Fi'], progress: at(5, 6960)});
-  expect([w.small, w.big, w.act, w.page]).toEqual(['\u2605 7.9 \u00b7 2016 \u00b7 Drama \u00b7 Mystery', '1h 56m left', 'Play', 'Details']);
+  expect([w.score, w.small, w.big, w.act, w.page]).toEqual(['7.9', '2016 \u00b7 Drama \u00b7 Mystery', '1h 56m left', 'Play', 'Details']);
 });
 test('a suggestion that is not here, or a show: a look at its page, one button', () => {
   for (const i of [{id: 'tt2', source: 'stream' as const, type: 'movie' as const, title: 'Dune'}, {id: 's2', type: 'show' as const, title: 'Dark'}]) {
