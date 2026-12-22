@@ -61,13 +61,15 @@ export default function EndScreen({p}: {p: Session}) {
       <Hearing>
         <TVFocusGuideView autoFocus trapFocusUp trapFocusDown trapFocusLeft trapFocusRight style={styles.in}>
           {how ? (
-            <View key={how}>
-              <Text style={styles.ask}>{how === 'ask' ? 'How was it?' : 'Who would like it?'}</Text>
-              <TVFocusGuideView autoFocus style={styles.answers}>
-                {how === 'ask' ? <HowAnswers p={p} first={main} /> : <PeopleAnswers p={p} first={main} />}
-                {how === 'people' ? <Answer uiId="player.upnext.dismiss" label="Done" onPress={p.afterHow} /> : null}
-              </TVFocusGuideView>
-            </View>
+            // (the second question is deaf for a moment of its own: "Loved it" pressed twice told somebody)
+            <Hearing key={how}>
+              <View>
+                <Text style={styles.ask}>{how === 'ask' ? 'How was it?' : 'Who would like it?'}</Text>
+                <TVFocusGuideView autoFocus style={styles.answers}>
+                  {how === 'ask' ? <HowAnswers p={p} first={main} /> : <PeopleAnswers p={p} first={main} />}
+                </TVFocusGuideView>
+              </View>
+            </Hearing>
           ) : null}
           {series ? (
             <View style={styles.next}>
