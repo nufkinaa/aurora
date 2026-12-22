@@ -35,7 +35,7 @@ const ROUTES = (lib) => ({
   "/downloads": { hash: "#/downloads", text: "Downloads" },
   "/saved": { hash: "#/saved", text: "Downloads" },
   // no such party: a toast, and Home
-  "/party/:code": { hash: "#/party/ZZZZ", lands: "#/", toast: "That party has ended" },
+  "/party/:code": { hash: "#/party/ZZZZ", lands: "#/", toast: "No party with that code" },
   // A catalogue title needs the outside world for everything it shows. With
   // none in reach the page must say so, with a way on; not hang or throw.
   "/discover/:type/:id": { hash: "#/discover/movie/tt0000001", selector: ".screen.title-page .empty .btn" },

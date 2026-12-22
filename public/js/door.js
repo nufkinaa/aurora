@@ -33,7 +33,7 @@ const onBack = (e) => {
 let letGo = null;
 let through = false; // somebody is in: nothing is held any more
 const holdIt = () => {
-  const top = () => pages[pages.length - 1]?.back;
+  const top = () => { const p = pages[pages.length - 1]; return p && !p.own && p.back; };
   if (letGo && (!top() || through)) { letGo(); letGo = null; }
   if (!letGo && top() && !through) letGo = holdBack(() => {
     const mine = letGo;
@@ -86,8 +86,9 @@ const land = (node, to) => (to.matches("input") || matchMedia("(hover: hover)").
 const showApp = () => document.documentElement.classList.remove("door");
 
 // One page. `back`: what Back does (none: nothing, there is only one way on). `foot`: the quiet
-// lines on the planet. -> { node, set({ body, foot, back, label, focus }), close(), open }
-export const doorPage = ({ cls = "", label = "", body = [], foot = [], back: goBack = null, focus = null, onGone = null } = {}) => {
+// lines on the planet. `own`: a page with an address of its own (leaving it is the browser's Back
+// already). -> { node, set({ body, foot, back, label, focus }), close(), open }
+export const doorPage = ({ cls = "", label = "", body = [], foot = [], back: goBack = null, own = false, focus = null, onGone = null } = {}) => {
   const n = raise();
   const node = el("main", { class: `door-page ${cls}`.trim(), role: "dialog", "aria-modal": "true", "aria-label": label, tabindex: "-1" });
   let lines = [];
@@ -100,7 +101,7 @@ export const doorPage = ({ cls = "", label = "", body = [], foot = [], back: goB
     holdIt();
   };
   const page = {
-    node, back: goBack, foot: () => lines, gone: () => { if (onGone) onGone(); },
+    node, own, back: goBack, foot: () => lines, gone: () => { if (onGone) onGone(); },
     get open() { return pages.includes(page); },
     // whatever was put up over this one goes
     only: () => { while (page.open && pages[pages.length - 1] !== page) pages[pages.length - 1].close(); },

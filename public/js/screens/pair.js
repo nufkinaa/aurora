@@ -16,7 +16,7 @@ export const renderPair = async (root, params) => {
   const code = String(params.code || "").toUpperCase();
   root.append(el("div", { class: "screen" }));
   const home = () => navigate("#/");
-  const page = doorPage({ cls: "narrow", label: "Sign in a TV", back: home });
+  const page = doorPage({ cls: "narrow", label: "Sign in a TV", back: home, own: true });
   const button = (label, onclick, ui = null) => el("button", { type: "button", class: "btn btn-primary focusable", "data-ui": ui, onclick }, label);
   const say = (title, sub, act, links = []) => page.set({ body: [question({ title, sub, under: [act, links.length ? el("div", { class: "door-links" }, links) : null] })], foot: [], focus: act });
 
