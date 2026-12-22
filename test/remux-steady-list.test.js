@@ -108,17 +108,3 @@ test("who gets the steady list: Apple's own players, nobody else", () => {
   for (const ua of yes) assert.equal(remux.isApplePlayer(ua), true, ua);
   for (const ua of no) assert.equal(remux.isApplePlayer(ua), false, String(ua));
 });
-
-test("a job made a second time says so: its stamp changes, and a finished one has none", () => {
-  const dir = path.join(os.tmpdir(), "aurora-stamp-none");
-  const jobs = remux._internals.jobs;
-  assert.equal(remux.jobStamp(dir), null);
-  try {
-    jobs.set(dir, { proc: {}, done: false, dir, startedAt: 1000 });
-    assert.equal(remux.jobStamp(dir), 1000);
-    jobs.set(dir, { proc: {}, done: false, dir, startedAt: 2000 });
-    assert.equal(remux.jobStamp(dir), 2000);
-    jobs.set(dir, { proc: null, done: true, dir, startedAt: 2000 });
-    assert.equal(remux.jobStamp(dir), null);
-  } finally { jobs.delete(dir); }
-});

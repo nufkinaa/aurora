@@ -408,11 +408,6 @@ setInterval(() => {
 // The same for the playlist route, which knows the job by the dir ensure()
 // answered with.
 const noteViewer = (dir, viewer) => goodbye.note(jobs.get(dir), viewer);
-// Which run of the job this is (its start time): the same folder can be made a
-// second time — after a restart of the server, or an idle stop — and then
-// begins again at its first segment. The player compares it (X-Aurora-Job).
-// null: nothing is being made here (a finished film's folder is complete).
-const jobStamp = (dir) => { const j = jobs.get(dir); return j && !j.done ? j.startedAt || null : null; };
 
 // A viewer LEFT this file (the TV's player closed, or went on to the next
 // episode — api.playBye): its offset jobs that nobody else is in stop now,
@@ -958,4 +953,4 @@ const sweepStale = async (maxAgeMs = 24 * 3600 * 1000) => {
   }
   return freed;
 };
-module.exports = { AHEAD_MAX, AHEAD_MIN, EDGE_HOLD, pace, isApplePlayer, steadyPlaylist, ensure, touch, soundOf, noteViewer, jobStamp, release, filePath, dirName, effectiveVcodec, vcodecFromQuery, bootSweep, liveCount, helpers, encodeLoad, sweepIdle, sweepStale, HLS_ROOT, _internals: { CAPS, capOf, isHeavy, validDir, videoArgsFor, scaleFor, maybeHdr, jobs, aheadOf, noteFetch, readEnds, failed, failedHere, noteFailed, FAIL_LIMIT, FAIL_MS } };
+module.exports = { AHEAD_MAX, AHEAD_MIN, EDGE_HOLD, pace, isApplePlayer, steadyPlaylist, ensure, touch, soundOf, noteViewer, release, filePath, dirName, effectiveVcodec, vcodecFromQuery, bootSweep, liveCount, helpers, encodeLoad, sweepIdle, sweepStale, HLS_ROOT, _internals: { CAPS, capOf, isHeavy, validDir, videoArgsFor, scaleFor, maybeHdr, jobs, aheadOf, noteFetch, readEnds, failed, failedHere, noteFailed, FAIL_LIMIT, FAIL_MS } };

@@ -1,0 +1,102 @@
+// An iPhone that gets an ENCODE of a film (a lighter picture for its line, or
+// a film it cannot decode) gets it as the whole film's playlist: every piece
+// on the list from the start, made when it is asked for.
+//
+// It used to be a job from an offset, whose list has no end while the encoder
+// runs. Apple's player takes such a list that stops growing for a dead stream,
+// and the encoder sleeps whenever it is well ahead: on production that stream
+// froze in 19 of 30 plays, a complete list in 6 of 165 (2026-12-22).
+"use strict";
+const assert = require("node:assert/strict");
+const fs = require("fs");
+const path = require("path");
+const { execFile } = require("child_process");
+const config = require("../../src/config");
+const { suite, player } = require("./helpers");
+const { pollPage } = require("./support/poll");
+
+const UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6.1 Mobile/15E148 Safari/604.1";
+const IPHONE = { width: 430, height: 745 };
+const asIPhone = (page) => page.addInitScript((ua) => { Object.defineProperty(navigator, "userAgent", { get: () => ua }); }, UA);
+const srcOf = (page) => page.evaluate(() => document.querySelector(".player video").getAttribute("src") || "");
+// what the page (and Chrome's own HLS player) asked of the server
+const asked = (page) => {
+  const all = [];
+  page.on("request", (r) => { const u = new URL(r.url()); if (/^\/stream\/transcode\//.test(u.pathname)) all.push(`${u.pathname}${u.search}`); });
+  return { offset: () => all.filter((u) => /\/transcode\/[^/]+\/\d+\/index\.m3u8/.test(u)), whole: () => all.filter((u) => /\/jit\/index\.m3u8\?v=h264/.test(u)) };
+};
+// (540 lines high: there is a 480p of it. The suite's own films are 360.)
+let film = null;
+const ui = suite({
+  setup: async (srv) => {
+    const dir = path.join(srv.library.movies, "Encode Film (2019)");
+    fs.mkdirSync(dir, { recursive: true });
+    await new Promise((resolve, reject) => execFile(config.FFMPEG, [
+      "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=960x540:rate=24:duration=60", "-f", "lavfi", "-i", "sine=frequency=330:duration=60",
+      "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-g", "48", "-c:a", "ac3", "-b:a", "128k", path.join(dir, "Encode Film (2019).mkv"),
+    ], { windowsHide: true }, (e) => (e ? reject(e) : resolve())));
+    await srv.api.rescan();
+    for (const until = Date.now() + 60000; Date.now() < until && !(film && film.duration > 0); await new Promise((r) => setTimeout(r, 500))) film = (await srv.api.library()).movies.find((m) => m.title === "Encode Film") || null;
+  },
+});
+
+ui.test("a lighter picture on an iPhone: the whole film's playlist, from the same spot, and no offset job", { viewport: IPHONE, timeout: 120000 }, async ({ page, srv, signIn, freshProfile }) => {
+  await signIn(await freshProfile());
+  await asIPhone(page);
+  const saw = asked(page);
+  const marks = player.marks(page);
+  await player.open(page, srv, film.id, { min: 1 });
+  await player.waitClock(page, 6, 40, 30000);
+  const at = await player.clock(page);
+  await player.pick(page, "Settings", "480p");
+  await pollPage(page, () => /\/jit\/index\.m3u8\?v=h264-480&seg=fmp4/.test(document.querySelector(".player video").getAttribute("src") || ""), null, { timeout: 30000 });
+  await player.advancing(page, { by: 1, timeout: 30000 });
+  const now = await player.clock(page);
+  assert.ok(now >= at - 1 && now <= at + 25, `the same spot: ${at}s before, ${now}s after`);
+  assert.deepEqual(saw.offset(), [], "no job from an offset");
+  const list = await (await fetch(`${srv.url}${saw.whole()[0]}`)).text();
+  assert.match(list, /#EXT-X-PLAYLIST-TYPE:VOD/);
+  assert.match(list, /#EXT-X-ENDLIST/, "a list with an end: nothing for the phone to wait on");
+  assert.ok(marks.all.some((m) => m.name === "path" && m.path === "jit" && m.v === "h264-480"), JSON.stringify(marks.all.filter((m) => m.name === "path")));
+  // and the whole film is there to seek in
+  await player.scrubTo(page, 0.8);
+  await player.advancing(page, { by: 1, timeout: 30000 }).catch(async (e) => { throw new Error(`the seek: ${e.message} ${JSON.stringify(await player.state(page))} ${JSON.stringify(marks.all.slice(-6))}`); });
+  assert.ok((await player.clock(page)) > 40);
+  assert.deepEqual(saw.offset(), [], "a seek is a seek, not a new job");
+});
+
+ui.test("a file with no such playlist: the offset job, as before", { viewport: IPHONE, timeout: 120000, allow: [/404/, /Failed to load resource/] }, async ({ page, srv, signIn, freshProfile }) => {
+  await signIn(await freshProfile());
+  await asIPhone(page);
+  const saw = asked(page);
+  await page.route(/\/jit\/index\.m3u8\?v=h264/, (r) => r.fulfill({ status: 404, body: "This file cannot be re-encoded on the full timeline" }));
+  await player.open(page, srv, film.id, { min: 1 });
+  await player.waitClock(page, 6, 40, 30000);
+  const at = await player.clock(page);
+  await player.pick(page, "Settings", "480p");
+  await pollPage(page, () => /\/transcode\/[^/]+\/\d+\/index\.m3u8\?v=h264-480/.test(document.querySelector(".player video").getAttribute("src") || ""), null, { timeout: 30000 });
+  await player.advancing(page, { by: 1, timeout: 30000 });
+  assert.ok((await player.clock(page)) >= at - 1);
+  assert.equal(saw.whole().length, 1, "asked for once, not again");
+  assert.match(await srcOf(page), /v=h264-480/);
+});
+
+ui.test("the playlist is there but the pieces are refused: the offset job takes over where the film was", { viewport: IPHONE, timeout: 120000, allow: [/404/, /Failed to load resource/] }, async ({ page, srv, signIn, freshProfile }) => {
+  await signIn(await freshProfile());
+  await asIPhone(page);
+  const saw = asked(page);
+  await page.route(/\/jit\/(init\.mp4|seg\d+\.m4s)\?v=h264/, (r) => r.fulfill({ status: 404, body: "No such rendition of this file" }));
+  await player.open(page, srv, film.id, { min: 1 });
+  await player.waitClock(page, 6, 40, 30000);
+  const at = await player.clock(page);
+  await player.pick(page, "Settings", "480p");
+  await pollPage(page, () => /\/transcode\/[^/]+\/\d+\/index\.m3u8\?v=h264-480/.test(document.querySelector(".player video").getAttribute("src") || ""), null, { timeout: 30000 });
+  // (whether it then plays is not asked here: Chrome's own HLS player gives
+  // an error on a list with one piece on it, which is how such a job starts —
+  // on a bare page too. Apple's plays it.)
+  const from = Number(/\/transcode\/[^/]+\/(\d+)\//.exec(await srcOf(page))[1]);
+  assert.ok(from >= at - 4, `where the film was (${at}s), not 0:00: ${from}s`);
+  assert.equal(saw.offset().filter((u) => /seek=1/.test(u)).length, 1, "one job, not a round of them");
+});
+
+ui.run({ concurrency: 1 });

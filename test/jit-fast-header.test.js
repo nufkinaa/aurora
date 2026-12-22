@@ -73,3 +73,35 @@ test("real ffmpeg: the fast segment's sequence header is the ladder's, field for
     fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
 });
+
+// In fMP4 the header stands once, in the init segment, for every piece of the
+// film: whichever producer wrote it, every other producer's pieces must be
+// decodable with it — the ladder's own, the fast first piece, and either one
+// while the machine is behind real time.
+test("real ffmpeg, fMP4: one header for the whole film, byte for byte, whichever producer makes the piece", { skip: !haveX264() && "no ffmpeg with libx264 and trace_headers" }, (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-onehdr-"));
+  const budget = require("../src/media/encbudget");
+  try {
+    const src = path.join(dir, "src.mkv");
+    execFileSync(config.FFMPEG, ["-v", "error", "-f", "lavfi", "-i", "testsrc2=duration=2:size=640x360:rate=24", "-c:v", "libx264", "-preset", "ultrafast", "-g", "48", "-pix_fmt", "yuv420p", src]);
+    const headerOf = (vargs, name) => {
+      const f = path.join(dir, `${name}.mp4`);
+      execFileSync(config.FFMPEG, ["-v", "error", "-i", src, "-an", ...vargs, "-movflags", "empty_moov+default_base_moof+frag_keyframe", "-y", f]);
+      const b = fs.readFileSync(f);
+      const i = b.indexOf("avcC");
+      assert.ok(i > 0, "the header was found");
+      return b.subarray(i + 4, i - 4 + b.readUInt32BE(i - 4)).toString("hex");
+    };
+    for (const rung of [{ name: "h264-480", h: 480, level: 31 }, { name: "h264-720", h: 720, level: 31 }, { name: "h264", h: 1080, level: 40 }]) {
+      const at = (preset) => {
+        const m = t.mock.method(budget, "presetNow", () => preset);
+        try { return ladder._internals.encVideoArgs(rung, { fmt: "fmp4" }); } finally { m.mock.restore(); }
+      };
+      const own = headerOf(at("superfast"), `${rung.name}-own`);
+      assert.equal(headerOf(J.fastArgs(at("superfast")), `${rung.name}-fast`), own, `${rung.name}: the fast first piece`);
+      assert.equal(headerOf(at("ultrafast"), `${rung.name}-behind`), own, `${rung.name}: while the machine is behind`);
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }
+});
