@@ -155,7 +155,8 @@ const s = StyleSheet.create({
   sayBeside: {bottom: FOOT + size.button + 8, right: undefined, maxWidth: 440, alignItems: 'flex-start'},
   acts: {position: 'absolute', left: space.page, right: space.page, bottom: FOOT, flexDirection: 'row', flexWrap: 'wrap', gap: 10},
   actsBeside: {bottom: FOOT - 16, flexWrap: 'nowrap'},
-  play: {flexBasis: '100%'},
+  // (a row of its own; not a flexBasis, which keeps the old width when the phone is turned)
+  play: {minWidth: '100%'},
   playBeside: {minWidth: 150},
   foot: {flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 4, paddingHorizontal: space.page, minHeight: 56},
   back: {flexShrink: 1},
