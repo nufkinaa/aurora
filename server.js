@@ -365,11 +365,10 @@ app.get("/link", (req, res) => {
   res.redirect(code ? `/#/pair/${code}` : "/#/pair");
 });
 
-// The product page: every app there is, its current version, how to install
-// it and what changed lately (src/lib/installpage.js). Public on purpose — a
-// new TV or phone meets it before it can sign in — and it says nothing about
-// the household: no library, no names, only the apps' versions. Its pictures
-// are public/install/* (static, below).
+// "Get Aurora" (src/lib/installpage.js): the app for the device that asks, how
+// to get it on the others, and what changed lately. Public on purpose (a new
+// TV or phone meets it before it can sign in), and it says nothing about the
+// household. Its pictures are public/install/* (static, below).
 const installpage = require("./src/lib/installpage");
 app.get("/install", installpage.send("install.html"));
 app.get("/install/changes", installpage.send("install-changes.html"));
@@ -420,7 +419,7 @@ app.get("/download/phone", (req, res) => {
 app.get("/aurora-phone.apk", (req, res) => res.redirect(302, "/download/phone"));
 // Every release with a file, by its name in the one list (lib/releases.js):
 // /download/tv/latest is the TV's APK as "Aurora-TV-<version>.apk",
-// /download/phone/latest the phone's — what /install's Download tiles link
+// /download/phone/latest the phone's — what /install's buttons link
 // to. Open in every sign-in mode like the two doors above (which stay as
 // they are: TVs and Downloader know them). Their checksums are worked out a
 // moment after start, so the page has them from its first visitor.
