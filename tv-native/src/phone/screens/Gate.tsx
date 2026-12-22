@@ -219,7 +219,7 @@ function Faces({wall: {profiles, ordered, recent, loadError}, notice, foot, wait
   const small = flat ? 66 : across === 4 ? 66 : 88;
   return (
     <Door foot={foot} lots={ordered.length >= LOTS} scroller={scroller}>
-      <Text style={s.say} accessibilityRole={loadError ? 'alert' : undefined} accessibilityLiveRegion="polite">
+      <Text style={[s.say, !!(loadError || notice) && s.said]} accessibilityRole={loadError ? 'alert' : undefined} accessibilityLiveRegion="polite">
         {loadError || notice || ' '}
       </Text>
       {profiles ? null : (
@@ -245,6 +245,7 @@ const SAY = 26;
 const s = StyleSheet.create({
   // (it takes its room from the sky above the faces)
   say: {...type.body, color: colors.text, textAlign: 'center', minHeight: SAY, marginTop: -SAY, marginBottom: 0, maxWidth: 420},
+  said: {marginBottom: 14},
   row: {flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center'},
   person: {alignItems: 'center', gap: 9, minWidth: size.tap},
   locked: {opacity: DISABLED},

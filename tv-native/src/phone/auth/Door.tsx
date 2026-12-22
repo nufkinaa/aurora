@@ -196,6 +196,7 @@ type AskProps = Input &
 /** One question with one field. Mount it with a `key` per question. */
 export function Ask({title, sub, face, label, start = '', onChange, clean, secret, code, note, wrong, busy, empties, go = 'Continue', word, uiId, onGo, children, autoFocus = true, ...input}: AskProps) {
   const [v, setV] = useState(start);
+  const now = useRef(start); // (what is typed, before it is drawn)
   const [own, setOwn] = useState('');
   const [sending, setSending] = useState(false);
   const [shown, setShown] = useState(false);
@@ -206,6 +207,7 @@ export function Ask({title, sub, face, label, start = '', onChange, clean, secre
   const waiting = sending || !!busy;
   const typed = (t: string) => {
     const next = clean ? clean(t) : t;
+    now.current = next;
     setV(next);
     onChange?.(next);
     if (own) setOwn('');
@@ -214,7 +216,7 @@ export function Ask({title, sub, face, label, start = '', onChange, clean, secre
     if (waiting) return;
     setOwn('');
     setSending(true);
-    const said = await onGo(v);
+    const said = await onGo(now.current);
     if (gone.current) return;
     setSending(false);
     setOwn(said || '');
@@ -224,7 +226,7 @@ export function Ask({title, sub, face, label, start = '', onChange, clean, secre
   const was = useRef(false);
   useEffect(() => {
     if (was.current && !waiting && bad) {
-      if (empties) setV('');
+      if (empties) setV((now.current = ''));
       field.current?.focus();
       Animated.sequence(SHAKE.map(([to, ms]) => Animated.timing(x, {toValue: to, duration: ms, useNativeDriver: true}))).start();
     }

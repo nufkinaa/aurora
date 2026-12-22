@@ -1,7 +1,7 @@
 // Where one types: a quiet box that brightens while it is typed in. An icon before the words, a small
 // cross to empty it (`onClear`), anything else after them (`right`). `big`: the one field of a question on
 // the door; `code`: a few letters and numbers, spaced out in the middle.
-import React, {forwardRef, useState} from 'react';
+import React, {forwardRef, useRef, useState} from 'react';
 import {StyleProp, StyleSheet, Text, TextInput, TextInputProps, View, ViewStyle} from 'react-native';
 import {IconBtn} from './Btn';
 import Icon, {IconName} from './Icon';
@@ -21,8 +21,10 @@ type Props = Omit<TextInputProps, 'style'> & {
   style?: StyleProp<ViewStyle>;
 };
 
-const Field = forwardRef<TextInput, Props>(function Field({icon, label, error, wrong, onClear, uiIdClear, right, big, code, style, onFocus, onBlur, multiline, ...rest}, ref) {
+const Field = forwardRef<TextInput, Props>(function Field({icon, label, error, wrong, onClear, uiIdClear, right, big, code, style, onFocus, onBlur, onSubmitEditing, multiline, ...rest}, ref) {
   const [on, setOn] = useState(false);
+  const submit = useRef(onSubmitEditing);
+  submit.current = onSubmitEditing;
   return (
     <View style={style}>
       {label ? <Text style={[type.small, s.label]}>{label}</Text> : null}
@@ -36,6 +38,8 @@ const Field = forwardRef<TextInput, Props>(function Field({icon, label, error, w
           accessibilityLabel={label}
           multiline={multiline}
           {...rest}
+          // (on a slow phone Enter comes together with the last letter: that letter is drawn first, or it is lost)
+          onSubmitEditing={onSubmitEditing && (e => void setTimeout(() => submit.current?.(e), 0))}
           onFocus={e => {
             setOn(true);
             onFocus?.(e);
