@@ -1,7 +1,7 @@
 // Movies and Shows: the word, the genres as words, then posters. RIGHT from the end of a row opens the
 // panel with the order and what to leave out. What is on it, and in which order: browse.ts, useBrowse.ts.
 import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {StyleSheet, Text, TVFocusGuideView, View} from 'react-native';
+import {StyleSheet, Text, View} from 'react-native';
 import {NativeStackScreenProps} from '@react-navigation/native-stack';
 import Btn from '../components/Btn';
 import Grid, {GridHandle, GridWaiting} from '../components/Grid';
@@ -80,15 +80,13 @@ export default function Browse({route, navigation}: NativeStackScreenProps<RootS
       <PageHead title={title} fact={says}>
         <Btn uiId="browse.sort.open" small label="" icon="sliders" edgeLeft onPress={openPanel} />
       </PageHead>
-      <TVFocusGuideView autoFocus>
-        <Words
-          words={[{id: '', label: 'All'}, {id: ADDED, label: 'Recently added'}, ...genres.map(g => ({id: g, label: g}))]}
-          on={view.word}
-          onPick={pickWord}
-          inset={spacing.contentLeft}
-          uiId="browse.genre.pick"
-        />
-      </TVFocusGuideView>
+      <Words
+        words={[{id: '', label: 'All'}, {id: ADDED, label: 'Recently added'}, ...genres.map(g => ({id: g, label: g}))]}
+        on={view.word}
+        onPick={pickWord}
+        inset={spacing.contentLeft}
+        uiId="browse.genre.pick"
+      />
     </>
   );
 

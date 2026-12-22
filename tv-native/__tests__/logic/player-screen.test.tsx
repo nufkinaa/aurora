@@ -1,7 +1,7 @@
 // The TV's player, driven the way the remote drives it: what is on the picture, where the focus is, what
 // each key does, the panels, the skip button and the end.
 import {act} from 'react-test-renderer';
-import {back, close, episode, film, key, last, mockBack, mockFocus, mockPlayed, mockSent, mockServer, mockVideo, nav, next, open, press, report, said, start, told, wait} from './player-rig';
+import {back, close, drawn, episode, film, key, last, mockBack, mockFocus, mockPlayed, mockSent, mockServer, mockVideo, nav, next, open, press, report, said, start, told, wait} from './player-rig';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {cueRoom} from '../../src/playback/face/Face';
 import {activePlayer} from '../../src/remote/player';
@@ -429,6 +429,7 @@ describe('watching together', () => {
 });
 
 describe('when it stops', () => {
+  const audioOn = () => drawn().findAll(n => /, chosen$/.test(String(n.props.accessibilityLabel || ''))).map(n => n.props.accessibilityLabel).join(' ');
   const busy = () => ({ok: false, status: 503, text: async () => '', headers: {get: () => null}});
   test('"Less data" the server has no room for: the film goes on, and is not taken for one that waits', async () => {
     mockServer.features = {};
@@ -468,6 +469,93 @@ describe('when it stops', () => {
     await press('French');
     await wait(1000);
     expect(mockVideo.props.source.uri).toMatch(/hls.f1.89\d.index.m3u8.v=copy&a=1/);
+  });
+
+  test('another language of a film that plays from the 1080p made overnight: this TV cannot show the file itself', async () => {
+    await open({...film, play: {mode: 'transcode'}, prepared: {url: '/stream/prepared/f1?k=h264', kind: 'h264'}, audioTracks: [{index: 0, language: 'eng', original: true}, {index: 1, language: 'fre'}]});
+    expect(mockVideo.props.source.uri).toContain('/stream/prepared/f1');
+    await start(600);
+    await key('up');
+    await press('French');
+    await wait(1000);
+    expect(mockVideo.props.source.uri).toMatch(/hls.f1.602.index.m3u8.v=h264&a=1/);
+  });
+
+  test('two languages, one after the other, and the second refused: the tick is on the one that is heard', async () => {
+    await open({...film, audioTracks: ['eng', 'fre', 'ger'].map((language, index) => ({index, language, original: !index}))});
+    await start(600);
+    const uri = mockVideo.props.source.uri;
+    (globalThis as {fetch: unknown}).fetch = jest.fn(() => new Promise(r => setTimeout(() => r({...busy(), status: 500}), 2000)));
+    await key('up');
+    await press('French');
+    await press('German');
+    await wait(4000);
+    expect(said()).toContain("That sound isn't ready yet");
+    expect(mockVideo.props.source.uri).toBe(uri);
+    expect(audioOn()).toContain('English');
+  });
+
+  test('the card: a lighter picture takes it away at once, and it is back when there is none', async () => {
+    await open(film);
+    await start(600);
+    for (let i = 0; i < 12 && !said().includes('Try again'); i++) {
+      await act(async () => mockVideo.props.onError({error: {errorString: 'x', errorCode: '1'}}));
+      await wait(4000);
+    }
+    const was = (globalThis as {fetch: unknown}).fetch;
+    (globalThis as {fetch: unknown}).fetch = jest.fn(() => new Promise(r => setTimeout(() => r({...busy(), status: 500}), 2000)));
+    await press('Lighter picture');
+    expect(said()).not.toContain('The film stopped');
+    await wait(3000);
+    expect(said()).toContain('The film stopped');
+    (globalThis as {fetch: unknown}).fetch = was;
+    await press('Lighter picture');
+    await wait(500);
+    expect(mockVideo.props.source.uri).toContain('v=h264-480');
+    expect(said()).not.toContain('The film stopped');
+  });
+
+  test('a place chosen while the film is being made again is where it comes back', async () => {
+    await open(film);
+    await start(600);
+    await report(605, 0.5);
+    const uri = mockVideo.props.source.uri;
+    await act(async () => mockVideo.props.onBuffer({isBuffering: true}));
+    await wait(24000);
+    expect(mockVideo.props.source.uri).not.toBe(uri); // (the same source again, and still nothing)
+    await act(async () => activePlayer()!.seekTo(1500));
+    const again = mockVideo.props.source.uri;
+    for (let i = 0; i < 50 && mockVideo.props.source.uri === again && !said().includes('Try again'); i++) await wait(1000);
+    if (said().includes('Try again')) await press('Try again');
+    mockVideo.seeks.length = 0;
+    await act(async () => mockVideo.props.onLoad({duration: 6000, naturalSize: {}, audioTracks: [{selected: true}]}));
+    expect(mockVideo.seeks.concat((mockVideo.props.source.startPosition || 0) / 1000)).toContain(1500);
+  });
+
+  test('a picture this TV cannot decode, and no room for the other way: "Try again" asks for that again, not for the file', async () => {
+    await open(film);
+    await start(600);
+    const was = (globalThis as {fetch: unknown}).fetch;
+    (globalThis as {fetch: unknown}).fetch = jest.fn(async () => ({...busy(), status: 500}));
+    await wait(9000); // (film is there, and the picture stands)
+    expect(said()).toContain('The film stopped');
+    (globalThis as {fetch: unknown}).fetch = was;
+    await press('Try again');
+    await wait(1000);
+    expect(mockVideo.props.source.uri).toMatch(/hls.f1.60\d.index.m3u8.v=h264/);
+  });
+
+  test('back to the best picture: the same track, the same speed, and stopping at the end', async () => {
+    mockServer.features = {};
+    await open({...film, audioTracks: [{index: 0, language: 'eng', original: true}, {index: 1}]});
+    await start(600);
+    await key('menu');
+    for (const w of ['1.5', 'At the end', 'Less data']) await press(w);
+    await wait(1000);
+    expect(mockVideo.props.source.uri).toContain('v=h264-720');
+    await start(0);
+    await press('Best');
+    expect(nav.replace).toHaveBeenCalledWith('Player', expect.objectContaining({rate: 1.5, sleepAt: 'end', remote: expect.objectContaining({audioIdx: 0})}));
   });
 
   test('a history that could not be read is read again with the title: from then on the place is kept', async () => {

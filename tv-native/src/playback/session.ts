@@ -265,6 +265,7 @@ type Does = {
   stopped: (kind: StopKind) => void;
   tryAgain: () => void;
   toEncode: () => void;
+  formFor: (dub: number) => VCodec;
   lower: (v?: VCodec) => void;
   keepWaiting: () => void;
   failed: (e?: {error?: {errorString?: string; errorException?: string; errorCode?: string}}) => void;
@@ -381,7 +382,7 @@ export const useSession = (params: RootStackParamList['Player'], navigation: Fac
       profileId,
       lowRam: isLowRam(),
     };
-    const it = {...facts, ...moving(params.lastTouch || Date.now()), s: {...first(!params.stream), sleep: params.sleepAt ? {at: params.sleepAt === 'end' ? null : params.sleepAt} : null}} as Session;
+    const it = {...facts, ...moving(params.lastTouch || Date.now()), s: {...first(!params.stream), rate: params.rate || 1, sleep: params.sleepAt ? {at: params.sleepAt === 'end' ? null : params.sleepAt} : null}} as Session;
     it.set = patch => {
       const was = it.s as Record<string, unknown>;
       const to = patch as Record<string, unknown>;

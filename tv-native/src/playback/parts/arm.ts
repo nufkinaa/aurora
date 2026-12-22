@@ -16,10 +16,12 @@ const START_OVER_MS = 6000;
 // The dub it starts in: what the phone asked for, else this person's.
 const pickDub = (p: Session) => {
   const item = p.s.item!;
-  const asked = p.remote?.audioLang ? audioForLang(item.audioTracks || [], p.remote.audioLang) : null;
+  const {audioIdx, audioLang} = p.remote || {};
+  const list = item.audioTracks || [];
+  const asked = audioIdx != null ? list.find(t => t.index === audioIdx) : audioLang ? audioForLang(list, audioLang) : null;
   if (asked) p.audioChosen = true;
   const idx = asked ? asked.index : dubFor(p.profileId, item);
-  if ((item.audioTracks || []).length > 1) console.log(`[prefs] audio: track ${idx}${asked ? ' (asked for)' : ''}`);
+  if (list.length > 1) console.log(`[prefs] audio: track ${idx}${asked ? ' (asked for)' : ''}`);
   if (asked || idx > 0) p.set({audioIdx: idx});
 };
 

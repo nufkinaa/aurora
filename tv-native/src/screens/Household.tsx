@@ -2,7 +2,7 @@
 // you sent, with what came of it. A title a line, so there is room for the words. Watching it, or "Not
 // for me" (hold OK), takes it off.
 import React, {useCallback, useMemo, useRef} from 'react';
-import {FlatList, StyleSheet, Text, TVFocusGuideView, View} from 'react-native';
+import {FlatList, StyleSheet, Text, View} from 'react-native';
 import {useIsFocused} from '@react-navigation/native';
 import {NativeStackScreenProps} from '@react-navigation/native-stack';
 import Card, {FRAME_H, FRAME_W} from '../components/Card';
@@ -123,9 +123,7 @@ export default function Household({route, navigation}: NativeStackScreenProps<Ro
     () => (
       <View style={styles.head}>
         <PageHead title={WORDS.pageTitle} />
-        <TVFocusGuideView autoFocus>
-          <Words words={TOLD_WORDS} on={page} onPick={id => setPage(id as Told)} inset={spacing.contentLeft} uiId="household.tab" />
-        </TVFocusGuideView>
+        <Words words={TOLD_WORDS} on={page} onPick={id => setPage(id as Told)} inset={spacing.contentLeft} uiId="household.tab" />
       </View>
     ),
     [page, setPage],

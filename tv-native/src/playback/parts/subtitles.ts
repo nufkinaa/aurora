@@ -5,6 +5,7 @@ import {useEffect, useRef} from 'react';
 import {api, assetUrl, mediaHeaders} from '../../api';
 import {langCode, langOf, pickOf} from '../../lang';
 import {profilePick, rememberPick} from '../../navSection';
+import {party} from '../../party';
 import {onMessage} from '../../realtime';
 import {subForLang} from '../../remote/playItem';
 import {savePrefs} from '../../storage';
@@ -248,7 +249,7 @@ export const useSubtitles = (p: Session) => {
     return onMessage('subtitle_sync', msg => {
       if (p.gone || !syncPlan({msgId: msg.id, playingId: fileOf(p), isTorrent: p.isTorrent}).refetch) return;
       api
-        .item(p.id, profileId, true)
+        .item(fileOf(p), profileId, true, !!party.current)
         .then(it => {
           if (p.gone || !it) return;
           const known = p.s.subs;

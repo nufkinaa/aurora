@@ -25,6 +25,7 @@ import {isOpen as socketOpen} from '../../realtime';
 import {track} from '../../usage';
 import {fmt, Session} from '../session';
 import {fileOf} from './label';
+import {sleepsAfter} from './sleeping';
 
 // How far ahead of the others a frame is held before it is set going: more than the slowest seek here.
 const HOLD_MS = 2000;
@@ -237,6 +238,7 @@ export const useTogether = (p: Session) => {
       // the one who leads went on to another title: along
       onPartyItem(({item: next, party: one}) => {
         if (!next || party.role === 'host' || String(next.id) === fileOf(p)) return;
+        if (sleepsAfter(p)) return p.leave();
         p.keepParty = true;
         const episode = next.showTitle && next.season != null;
         p.save();

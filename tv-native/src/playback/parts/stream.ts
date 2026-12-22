@@ -11,6 +11,7 @@ import {track} from '../../usage';
 import {Clock, clockBaseFor, clockFromHeaders} from '../clock';
 import {roomForSurround, streamKbpsOf} from '../lineRoom';
 import {PHONE, Session, sleep} from '../session';
+import {wayOf} from '../way';
 
 const ASK_MS = 45000;
 
@@ -155,23 +156,37 @@ export const addStream = (p: Session) => {
     }
   };
 
+  // The form the server sends this title in: the one it plays in now; of a file played as it is, its copy,
+  // unless this device cannot show the picture (one made overnight played in its place).
+  p.formFor = dub => {
+    if (p.s.onServer || !p.s.item) return p.codec;
+    const way = wayOf(p.s.item, dub);
+    return way.kind === 'prepared' ? way.prep.kind : way.kind === 'server' ? way.v : 'copy';
+  };
+
   // Another dub: the same second again with that track in it. Its language goes with the person to the
   // next title; a track that names none changes nothing there.
+  let before: number | null = null; // what is heard while another one is on its way
+  let asks = 0;
   p.switchAudio = (idx, label) => {
     const base = p.streamBase();
     if (idx === p.s.audioIdx || !base) return;
     track('feat', {f: 'audio_track'});
     trail('play', {e: 'audio', v: label});
     p.audioChosen = true;
-    const was = p.s.audioIdx;
+    before ??= p.s.audioIdx;
+    const mine = ++asks;
     p.set({audioIdx: idx});
     p.tell(`Sound: ${label}`);
     const lang = audioPick((p.s.item?.audioTracks || []).find(t => t.index === idx)?.language);
     if (lang) rememberPick(p.profileId, 'audioLang', lang);
-    // (in the form it plays in now: a picture this device needs made for it stays one)
-    p.startStreamAt(base, p.cur, p.s.onServer ? p.codec : 'copy', {fallbackToZero: p.cur < 5}).then(ok => {
-      if (ok || p.gone) return;
-      p.set({audioIdx: was, buffering: p.waits});
+    const at = p.s.seekPreview ?? p.cur;
+    p.startStreamAt(base, at, p.formFor(idx), {fallbackToZero: at < 5}).then(ok => {
+      if (p.gone || mine !== asks) return; // (one chosen after it goes on asking)
+      const was = before!;
+      before = null;
+      if (ok) return;
+      p.set({audioIdx: was, buffering: p.waits, seekPreview: null});
       p.tell("That sound isn't ready yet. Try again in a moment");
     });
   };

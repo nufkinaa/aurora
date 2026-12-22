@@ -1443,13 +1443,10 @@ registerProfileCache('api', () => {
 
 // ?caps=: this box's capability report (av.ts) — the answer then says how the file plays HERE
 // (`play`). Unknown yet: asked without, as before.
-const itemPath = (id: string, profileId?: string) => {
+const itemPath = (id: string, profileId?: string, exact = false) => {
   const caps = currentCapsId();
-  return (
-    `/api/item/${encodeURIComponent(id)}` +
-    (profileId ? `?profile=${encodeURIComponent(profileId)}` : '') +
-    (caps ? `${profileId ? '&' : '?'}caps=${caps}` : '')
-  );
+  const of = [profileId && `profile=${encodeURIComponent(profileId)}`, caps && `caps=${caps}`, exact && 'exact=1'].filter(Boolean);
+  return `/api/item/${encodeURIComponent(id)}${of.length ? `?${of.join('&')}` : ''}`;
 };
 
 // Health-check one candidate URL without touching the global baseUrl. Short
@@ -1874,18 +1871,17 @@ export const api = {
   trailerReport: (body: {imdbId?: string | null; source: string; stage: 'resolve' | 'play'; why: string; id?: string}) =>
     post<unknown>('/api/trailer/report', body),
   // `fresh` bypasses the memo — Detail asks for that after a download lands.
-  item: (id: string, profileId?: string, fresh = false) => {
-    const path = itemPath(id, profileId);
+  // `exact`: this very file, whichever of its title this person chose (a party watches one and the same).
+  item: (id: string, profileId?: string, fresh = false, exact = false) => {
+    const path = itemPath(id, profileId, exact);
     return memo(path, 45000, () => request<Item>(path), fresh, 600000);
   },
   // For the player: what a page read within ten minutes (a change in the library forgets it), unless
-  // it said the file cannot be played. `exact`: this very file, whichever of its title this person
-  // chose (a party watches one and the same).
+  // it said the file cannot be played.
   itemToPlay: async (id: string, profileId: string, exact = false): Promise<Item> => {
-    const path = itemPath(id, profileId);
-    const was = await kept<Item>(path)?.catch(() => null);
+    const was = await kept<Item>(itemPath(id, profileId))?.catch(() => null);
     if (was && was.videoUrl && !was.unavailable && (!exact || was.id === id)) return was;
-    return exact ? request<Item>(`${path}${path.includes('?') ? '&' : '?'}exact=1`) : api.item(id, profileId, !!was);
+    return api.item(id, profileId, !!was, exact);
   },
   // "Play this file from now on", wherever the title is opened (media/versions.js).
   chooseVersion: (profileId: string, itemId: string) =>

@@ -29,6 +29,7 @@ export const addRepair = (p: Session) => {
   let lastErr: {at: number; played: number} | null = null;
   let againTimer: ReturnType<typeof setTimeout> | null = null;
   let quiet: ReturnType<typeof setTimeout> | null = null;
+  let owed = false; // this file is not for this device, and the server had no room yet for the other way
   p.stall = watchNew();
 
   const spot = () => spotOf({resumeAt: p.resumeAt, held: p.heldAt, cur: p.cur});
@@ -69,6 +70,12 @@ export const addRepair = (p: Session) => {
     p.set({buffering: true, uri: url});
   };
 
+  const anotherTry = () => {
+    if (!owed) return p.reload();
+    p.heldAt = spot();
+    p.stall.hold = true; // (the card goes when it moves)
+    p.toEncode();
+  };
   p.stopped = kind => {
     if (p.gone) return;
     stopTimers();
@@ -78,7 +85,7 @@ export const addRepair = (p: Session) => {
       quiet = null;
       if (p.gone || !p.s.stop) return;
       console.log('[player] the card is up: one more quiet try');
-      p.reload();
+      anotherTry();
       quiet = setTimeout(beat, CARD_RETRY_MS);
     };
     quiet = setTimeout(beat, CARD_RETRY_MS);
@@ -93,7 +100,7 @@ export const addRepair = (p: Session) => {
     watchReset(p.stall);
     back();
     p.mark('media-error', {did: 'retry', at: Math.round(spot()), app: APP_ID});
-    p.reload();
+    anotherTry();
   };
 
   // The file is not played by this device after all: the encode, from where it stands (and only at the
@@ -104,7 +111,12 @@ export const addRepair = (p: Session) => {
     p.switched = true;
     p.tell('This one plays better another way. A moment');
     const at = spot();
-    p.startStreamAt(base, at, 'h264', {fallbackToZero: at < 5});
+    p.startStreamAt(base, at, 'h264', {fallbackToZero: at < 5}).then(ok => {
+      owed = !ok;
+      if (ok || p.gone) return;
+      p.switched = false;
+      p.stopped('film');
+    });
   };
   // A lighter picture, from the same second; the lightest when the line is the trouble.
   p.lower = (v = 'h264-480') => {
@@ -112,13 +124,16 @@ export const addRepair = (p: Session) => {
     if (!base) return;
     p.keepWaiting();
     const was = p.switched;
+    const card = p.s.stop; // (chosen on it: it goes, and its own quiet tries with it)
+    if (card) p.cameBack();
     p.switched = true; // (nothing may undo this one)
     if (v === 'h264-480') track('feat', {f: 'slow_start_lower'});
-    p.startStreamAt(base, spot(), v).then(ok => {
+    p.startStreamAt(base, p.s.seekPreview ?? spot(), v).then(ok => {
       if (ok || p.gone) return;
       // refused: what plays goes on, and is watched over as before
       p.switched = was;
-      if (p.everPlayed) p.set({buffering: p.waits});
+      if (card) p.stopped(card);
+      else if (p.everPlayed) p.set({buffering: p.waits, seekPreview: null});
       p.tell('A lighter picture is not possible right now');
     });
   };
@@ -162,7 +177,7 @@ export const addRepair = (p: Session) => {
       tries.length = 0;
       lastErr = null;
       p.switched = true;
-      p.startStreamAt(base, at, 'copy', {fallbackToZero: at < 5});
+      p.startStreamAt(base, at, p.formFor(p.s.audioIdx), {fallbackToZero: at < 5});
       return;
     }
     if (step.kind === 'encode' && base) {
@@ -240,7 +255,9 @@ export const addRepair = (p: Session) => {
       if (p.decision) noteLie(lieFrom({detail, code}, p.decision, p.facts));
       p.decision = null;
       p.switched = true;
-      return p.startStream(base, from, 'copy');
+      const v = p.formFor(p.s.audioIdx);
+      p.triedEncode = v === 'h264';
+      return p.startStream(base, from, v);
     }
     if (p.triedEncode) return p.set({error: NO_WAY});
     p.triedEncode = true;
@@ -306,7 +323,7 @@ export const useRepair = (p: Session) => {
     let was = -1;
     let n = 0;
     const iv = setInterval(() => {
-      if (p.switched || p.s.onServer) return;
+      if (p.switched || p.s.onServer || p.s.stop) return;
       const t = tuning();
       const ahead = p.buf - p.cur > (t.realBuffer ? Math.max(3, t.rebufferMs / 1000 + 2) : 3);
       n = !p.s.paused && ahead && p.cur === was ? n + 1 : 0;
