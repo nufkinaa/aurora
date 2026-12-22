@@ -174,7 +174,7 @@ const PICTURES = [
   [{ id: "home", tall: true, ratio: 1.6, title: "It opens where you stopped", text: "The film from last night or the next episode, one press away.", alt: "Aurora's Home: a film with 31 minutes left, a Resume button, and a line of light along the horizon that shows how far you are." }],
   [
     { id: "title", tall: true, ratio: 1.6, title: "One button plays it", text: "Seasons, the story, who is in it and more like it are there when you want them.", alt: "A show's page: its picture, a line about it, one white Resume button, and its episodes." },
-    { id: "player", ratio: 1.6, title: "Then it gets out of the way", text: "Skip the intro, subtitles in your language, and the next episode when this one ends.", alt: "A film playing, with a thin line of light for the time and a few quiet buttons." },
+    { id: "player", ratio: 16 / 9, title: "Then it gets out of the way", text: "Skip the intro, subtitles in your language, and the next episode when this one ends.", alt: "A film playing, with a thin line of light for the time and a few quiet buttons." },
   ],
   [
     { id: "tv", ratio: 16 / 9, title: "The same on your TV", text: "Your list, your place, your remote. Your phone can be the remote too.", alt: "Aurora on a TV: the show you are watching fills the screen above the lit horizon." },

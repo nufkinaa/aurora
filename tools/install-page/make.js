@@ -50,6 +50,7 @@ const log = (...a) => console.log("[pictures]", ...a);
 const ensureArt = () => {
   if (fs.existsSync(path.join(ART, ".ready"))) return;
   fs.mkdirSync(CACHE, { recursive: true });
+  for (const old of fs.readdirSync(CACHE)) if (/^(art|media)-/.test(old)) fs.rmSync(path.join(CACHE, old), { recursive: true, force: true });
   const list = path.join(CACHE, "titles.json");
   fs.writeFileSync(list, TITLES);
   log("painting the films…");
@@ -349,7 +350,7 @@ const publish = (name) => {
 // README.md's one picture: the screens on a sheet, each row as wide as the next.
 const sheet = async (browser) => {
   const rows = [["home-wide", "home-tall"], ["title-wide", "player-wide"], ["tv-wide", "phone-wide"]].map((row) => row.filter((n) => fs.existsSync(path.join(RAW, `${n}.png`)))).filter((row) => row.length);
-  const ratio = { wide: 1.6, tall: PHONE.viewport.width / PHONE.viewport.height, tv: 16 / 9, phone: 0.6 };
+  const ratio = { wide: 1.6, tall: PHONE.viewport.width / PHONE.viewport.height, player: 16 / 9, tv: 16 / 9, phone: 0.6 };
   const html = `<style>body{margin:0;width:1600px}div{display:flex;gap:24px;margin-bottom:24px}div:last-child{margin:0}i{min-width:0;border-radius:16px;background:0 0/cover}</style>${rows.map((row) => `<div>${row.map((n) => {
     const r = ratio[n.split("-")[0]] || ratio[n.split("-")[1]];
     return `<i style="flex:${r};aspect-ratio:${r};background-image:url(data:image/png;base64,${fs.readFileSync(path.join(RAW, `${n}.png`)).toString("base64")})"></i>`;
@@ -382,11 +383,11 @@ const main = async () => {
       }
     }
     if (want("player")) {
-      const { context, page } = await newPage(browser, env, DESKTOP, dana);
+      const { context, page } = await newPage(browser, env, { ...DESKTOP, viewport: { width: 1440, height: 810 } }, dana);
       await open(page, env, "#/movies");
       await open(page, env, `#/play/${films["Salt & Ember"].id}`, "#app .player video");
       await playing(page);
-      await pauseAt(page, 4210.2);
+      await pauseAt(page, 4184.2);
       await sleep(700);
       await page.mouse.move(700, 420);
       await page.mouse.move(720, 430);
