@@ -27,6 +27,7 @@ export type NativeAv = {
   video?: Record<string, {profiles?: string[]; maxW?: number; maxH?: number; maxFps?: number; maxLevel?: number}>;
   dv?: number[];
   hdr?: string[];
+  hdrConverts?: boolean; // Android 14's own conversion: HDR shown right on any screen
   audioDecode?: string[];
   passthrough?: string[];
   maxChannels?: number;
@@ -44,6 +45,7 @@ type CapsReport = {
   sdk?: number;
   video: Record<string, {profiles?: string[]; maxW?: number; maxH?: number; maxFps?: number; maxLevel?: number}>;
   hdr: string[];
+  hdrConverts?: true;
   dv: number[];
   audio: {decode: string[]; passthrough: string[]; maxChannels?: number};
   containers: Record<string, true>;
@@ -109,6 +111,7 @@ export const buildReport = (n: NativeAv | null | undefined, lies: Lies = {}, cli
     audio: {decode: list(src.audioDecode).filter(x => !lieDec.includes(x)), passthrough: pass},
     containers: Object.fromEntries(CONTAINERS.map(c => [c, true as const])),
   };
+  if (src.hdrConverts) out.hdrConverts = true;
   if (src.maxChannels) out.audio.maxChannels = src.maxChannels;
   if (src.model) out.model = src.model;
   if (src.sdk) out.sdk = src.sdk;
@@ -134,7 +137,7 @@ export const takesMultichannel = (a: {passthrough?: string[]; maxChannels?: numb
 export const takesDolby = (a: {passthrough?: string[]} | null | undefined): boolean => !!a && (a.passthrough || []).includes('ac3');
 
 /** What a report says about playing: the screen's present rate, which every film changes, is left out. */
-export const saysOf = (r: CapsReport): string => JSON.stringify([r.video, r.hdr, r.dv, r.audio, r.display?.modes || []]);
+export const saysOf = (r: CapsReport): string => JSON.stringify([r.video, r.hdr, r.hdrConverts, r.dv, r.audio, r.display?.modes || []]);
 /** Something this box could do a moment ago is missing: a screen or a soundbar that is just coming up
  *  says less than it can. */
 export const saysLess = (was: CapsReport, now: CapsReport): boolean =>

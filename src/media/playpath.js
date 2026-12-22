@@ -142,6 +142,8 @@ const hdrVerdict = (v, caps) => {
   const hdr = v.hdr;
   if (!hdr) return { ok: true, as: "sdr" };
   const shows = caps.hdr || [];
+  // (the film keeps every pixel it has: an encode for such a screen is 1080p)
+  const converts = caps.hdrConverts && caps.client !== "web";
   if (hdr === "dolby-vision") {
     const dvp = v.dvProfile;
     const decodes = (caps.dv || []).includes(dvp);
@@ -155,11 +157,13 @@ const hdrVerdict = (v, caps) => {
     if (base === "sdr") return { ok: true, as: "sdr", why: "dolby vision: its sdr base layer" };
     if (shows.includes(base)) return { ok: true, as: base, why: `dolby vision: its ${base} base layer${v.dvCompat == null ? " (profile not probed — assumed 7/8)" : ""}` };
     if (caps.client === "web") return { ok: true, as: "sdr", why: `dolby vision ${base} base layer, tone mapped by the browser` };
+    if (converts) return { ok: true, as: base, why: `dolby vision ${base} base layer, made for this screen by the box itself` };
     return { ok: false, why: `dolby vision ${base} base layer and no ${base} on this screen` };
   }
   if (shows.includes(hdr)) return { ok: true, as: hdr };
   // a browser draws HDR on an SDR screen by tone mapping it itself
   if (caps.client === "web") return { ok: true, as: "sdr", why: `${hdr} tone mapped by the browser` };
+  if (converts) return { ok: true, as: hdr, why: `${hdr} made for this screen by the box itself` };
   return { ok: false, why: `${hdr} and this screen shows no ${hdr}` };
 };
 

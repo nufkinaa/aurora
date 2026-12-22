@@ -36,6 +36,8 @@ describe('the report', () => {
     expect(r.hdr).toEqual(['hdr10', 'hlg']);
     expect(Object.keys(r.containers).sort()).toEqual(['avi', 'mkv', 'mov', 'mp4', 'ts', 'webm']);
     expect(r.display).toEqual(MITV.display);
+    expect(r.hdrConverts).toBeUndefined();
+    expect(buildReport({...MITV, hdrConverts: true}).hdrConverts).toBe(true);
   });
   test('minus the lies: a passthrough that failed (and Atmos with its E-AC-3), a decoder, a profile', () => {
     const r = buildReport(MITV, {passthrough: ['eac3'], decode: ['ac3'], video: ['hevc:main10', 'vp9']});

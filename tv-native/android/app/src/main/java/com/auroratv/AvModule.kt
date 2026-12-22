@@ -2,6 +2,7 @@ package com.auroratv
 
 import android.content.Context
 import android.hardware.display.DisplayManager
+import android.hardware.display.HdrConversionMode
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
@@ -159,6 +160,11 @@ class AvModule(private val ctx: ReactApplicationContext) : ReactContextBaseJavaM
         try { display.mode.supportedHdrTypes.forEach { t -> AvVocab.hdrName(t)?.let { hdr.add(it) } } } catch (_: Throwable) {}
       }
       out.putArray("hdr", Arguments.fromList(hdr.toList()))
+      // Android 14: the box makes any HDR film fit its screen by itself, one without HDR too
+      if (Build.VERSION.SDK_INT >= 34 && !BuildConfig.PHONE) {
+        val how = try { (ctx.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager).hdrConversionMode.conversionMode } catch (_: Throwable) { 0 }
+        out.putBoolean("hdrConverts", how == HdrConversionMode.HDR_CONVERSION_SYSTEM || how == HdrConversionMode.HDR_CONVERSION_FORCE)
+      }
       val d = Arguments.createMap()
       val cur = display.mode
       d.putInt("w", cur.physicalWidth)

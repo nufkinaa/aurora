@@ -255,6 +255,15 @@ test("HDR: a TV with no HDR gets the tone-mapped encode; a browser tone maps by 
   assert.match(d(dvUnknown, MITV).why.join(" "), /assumed 7\/8/);
 });
 
+test("a box that converts HDR for its screen by itself (Android 14) gets the film as it is", () => {
+  const raw = { ...JSON.parse(JSON.stringify(MITV)), hdr: [] };
+  const box = avcaps.normalize({ ...raw, hdrConverts: true });
+  assert.equal(d(HEVC_HDR10_TRUEHD, box).video, "copy", "(only its TrueHD is made another sound)");
+  assert.equal(d(file({ video: { codec: "hevc", bitDepth: 10, hdr: "dolby-vision", dvProfile: 8, dvCompat: 1 } }), box).mode, "direct");
+  assert.equal(d(DV_P5, box).mode, "transcode", "profile 5 without its decoder: nothing on the box knows the colours");
+  assert.equal(avcaps.idOf(avcaps.normalize(raw)), avcaps.idOf(avcaps.normalize({ ...raw, hdrConverts: "x" })), "a report without it keeps its name");
+});
+
 test("the facts of a library item (the /api/item answer)", () => {
   const item = {
     container: "mkv", width: 1920, height: 800,

@@ -95,6 +95,7 @@ const normalize = (raw) => {
     audio,
     containers,
   };
+  if (raw.hdrConverts === true) out.hdrConverts = true; // Android 14's own HDR conversion: the box maps a film to its screen
   const rd = raw.display && typeof raw.display === "object" ? raw.display : null;
   if (rd) {
     const modes = Array.isArray(rd.modes)
