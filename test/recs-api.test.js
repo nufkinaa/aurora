@@ -339,3 +339,30 @@ test("the daily round: no key → not one request; with a key → capped, and wh
     config.TMDB_KEY = null;
   }
 });
+
+test("people who loved this also loved: on a grown-up's Home, never on a child's (alsoloved.js)", async () => {
+  const { format } = S("media/recs/alsoloved");
+  const rowOf = async (id) => personalRows((await get(`/api/home?profile=${id}`)).body).find((r) => r.id === "recommended");
+  const kid = await rowOf("p-kid");
+  // everybody who loved the heists loved some romcoms too
+  const films = Object.values(TITLES).flat();
+  const at = (id) => films.indexOf(id);
+  const near = new Uint16Array(films.length * 4).fill(format.NONE);
+  for (const id of TITLES.heist) near.set(TITLES.romcom.slice(20, 24).map(at), at(id) * 4);
+  for (const id of TITLES.family) near.set(TITLES.family.slice(20, 24).map(at), at(id) * 4);
+  fs.writeFileSync(path.join(root, "data", "alsoloved.bin"), format.encode({
+    films: Uint32Array.from(films, (id) => Number(id.slice(2))), loud: new Float32Array(films.length).fill(1),
+    near, sim: new Uint8Array(near.length).fill(200), pub: new Uint8Array(films.length).fill(128), meta: {},
+  }));
+  await recs.prepare({ force: true });
+  try {
+    const row = await rowOf("p-heist");
+    const told = row.items.filter((i) => /^People who loved (heist|space) \d+ also loved this$/.test(i.why));
+    assert.ok(told.length && told.every((i) => TITLES.romcom.includes(i.imdbId)), JSON.stringify(row.items.map((i) => [i.title, i.why])));
+    assert.deepEqual((await rowOf("p-kid")).items.map((i) => [i.imdbId, i.why]), kid.items.map((i) => [i.imdbId, i.why]));
+  } finally {
+    fs.rmSync(path.join(root, "data", "alsoloved.bin"));
+    await recs.prepare({ force: true });
+  }
+  assert.ok(!(await rowOf("p-heist")).items.some((i) => /also loved/.test(i.why)), "file gone: as before");
+});

@@ -17,10 +17,12 @@
 //   taxonomy.js    keywords -> themes; canonical genres
 //   features.js    a title as vectors; similarity
 //   person.js      a profile's history as evidence; the taste model
+//   alsoloved.js   films loved by the same people (a file one may have)
 //   rank.js        scoring, diversity + calibration re-rank, the rows
 const titleindex = require("./titleindex");
 const features = require("./features");
 const person = require("./person");
+const alsoloved = require("./alsoloved");
 const rank = require("./rank");
 const tax = require("./taxonomy");
 const tmdb = require("./tmdb");
@@ -32,7 +34,8 @@ const tmdb = require("./tmdb");
 // similar.js, same rule: bump it when vibe.js or the blend changes.)
 //   1  2026-10-10  first version of the feature/person/rank engine
 //   2  2026-10-17  the taste picker's "Not for me" is a signal (person.js W.notForMe)
-const ALGO = 2;
+//   3  2026-12-22  "people who loved this also loved" (alsoloved.js)
+const ALGO = 3;
 
 const DAY = 86400000;
 const dayOf = (now) => Math.floor(now / DAY);
@@ -112,6 +115,7 @@ const prepare = async ({ force = false } = {}) => {
       state.stamp = stamp;
       state.gen++;
       state.builtAt = Date.now();
+      await alsoloved.refresh();
       caches.clear();
     } finally {
       state.building = null;
@@ -329,6 +333,7 @@ const homeRows = ({ profileId, used = [], allow = null, allowKey = "", now = Dat
       seed: `${profileId}|${day}`,
       household: householdFor(profileId, now),
       used: usedIds,
+      also: allow ? null : alsoloved, // not for children: grown-ups' ratings
       personName: (key2) => personNames.get(key2) || null,
     });
     return { out, model };
