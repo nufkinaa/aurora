@@ -902,7 +902,7 @@
     border-radius: 999px;
     background: var(--accent);
   }
-  /* the words fit, measured (js/navmore.js fitBar):
+  /* the words fit, measured (js/navmore.js fitBar, NAV.md section 1):
      narrower sides, then smaller words, then More as the menu's three lines */
   html:not([data-look="glass"]) .nav-items.fit-pad .nav-item { padding-left: 2px; padding-right: 2px; }
   html:not([data-look="glass"]) .nav-items.fit-small .nav-item { font-size: 10.5px; }

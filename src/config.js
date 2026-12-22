@@ -298,8 +298,8 @@ module.exports = {
   // (media/faststart.js — nothing on disk changes). "serveFaststart": false
   // serves every file byte for byte as it is.
   SERVE_FASTSTART: userConfig.serveFaststart !== false,
-  // AVIF picture variants for the browsers that ask for them (lib/imgvariant.js).
-  // Made in the background, WebP until then; the TV
+  // AVIF picture variants for the browsers that ask for them (lib/imgvariant.js;
+  // tools/avif-bench; crops in docs/qa/avif). Made in the background, WebP until then; the TV
   // and phone apps never ask. false (or AURORA_IMG_AVIF=0): WebP for everyone.
   IMG_AVIF: process.env.AURORA_IMG_AVIF !== "0" && userConfig.imgAvif !== false,
   // What kind of disk a library root is, when the OS's answer is wrong or

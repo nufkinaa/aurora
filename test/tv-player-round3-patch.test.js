@@ -1,4 +1,4 @@
-// Streaming round 3: four changes inside the
+// Streaming round 3 (docs/qa/streaming-round-3/tv.md): four changes inside the
 // TV app's player live in the react-native-video patch, each read from a
 // system property the app sets from the server's tuning (tv-native AvModule
 // setPlayerTuning). If an upgrade ever loses one, this fails before a release.

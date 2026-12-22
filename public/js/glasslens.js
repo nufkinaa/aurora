@@ -22,13 +22,13 @@
 // Not the small buttons. A lens is worked out again for every frame in which
 // what is behind it moves: with one on every surface all the time that was
 // measured — 12 % more processor time on a desktop Home at rest, nearly four
-// times as much over a playing film.
+// times as much over a playing film (tools/real-glass/player-cost.js).
 const ALWAYS = [".nav-items", ".hero-actions .btn:not(.btn-primary)"];
 //   - while it is there: the search field, from tablet width up — a
 //     surface that stands alone (glass.css, "Real glass, everywhere: the
 //     nav's own glass"). Never a repeated item (an episode card, a row, a
 //     day): one lens per surface is what is paid for every frame the sky
-//     moves behind it. Measured: the
+//     moves behind it. Measured (docs/qa/real-glass/full/README.md): the
 //     search field's costs nothing a desktop's runs can tell apart; on a
 //     phone the field's runs did not overlap (+3.3 %) and the side menu's
 //     cost half as much again (+50 % at rest, a panel the height of the
@@ -184,7 +184,7 @@ const filterFor = (w, h, radius, look) => {
   // smooth, so nothing is lost — and it matters: Chromium sends a filter's
   // picture along with EVERY frame it draws while what is behind the pane
   // moves (the living sky, a scroll), so a big map is paid for sixty times
-  // a second.
+  // a second (tools/real-glass/player-cost.js).
   const res = Number(window.__rgRes) || (w * h <= 2600 ? 1 : 0.5);
   const W = Math.max(2, Math.round(w * res)), H = Math.max(2, Math.round(h * res));
   const c = document.createElement("canvas");
@@ -202,8 +202,8 @@ const filterFor = (w, h, radius, look) => {
   // As few steps as the look allows — what a lens costs while the picture
   // behind it moves goes with the number of steps in the filter, not with
   // the area they cover (working the bevel out in its own strips, four
-  // chains, cost more than one chain over the whole pane:
-  // measured). The picture bent once per colour copy, the
+  // chains, cost more than one chain over the whole pane: measured,
+  // docs/qa/real-glass/README.md). The picture bent once per colour copy, the
   // copies put together. Nothing else: its little softening is a plain
   // blur() in the stylesheet, ahead of this filter.
   // NOTE: the map reaches the filter as a data: image. A Content-Security-

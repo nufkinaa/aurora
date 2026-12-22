@@ -606,7 +606,7 @@ const FILE_KICK_HOLD_MS = 30000;
 // OFF unless this device has localStorage["aurora-seek-hold"] = "1" (1.15.49): the
 // trade it makes — no encoder and the film's own picture, against a far seek that
 // waits on the copy's bigger segments (8 Mbit/s: 3.6–5.5 s → 6–8.4 s) — is a change a
-// viewer would feel, so it waits for elia's yes
+// viewer would feel, so it waits for elia's yes; docs/qa/streaming-round-2/web.md
 const seekHoldOn = () => { try { return localStorage.getItem("aurora-seek-hold") === "1"; } catch { return false; } };
 // the two-codec ladder held too: an experiment, OFF (aurora-seek-hold-mixed=1; playstart.js seekHold)
 const seekHoldMixed = () => { try { return localStorage.getItem("aurora-seek-hold-mixed") === "1"; } catch { return false; } };

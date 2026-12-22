@@ -6385,7 +6385,8 @@ html[data-look="glass"] .detail-actions .btn.btn-icon {
    lens is worked out again for every frame in which what is behind it
    moves. With one on every button, a desktop Home at rest (the living sky
    never stands still) used 12 % more processor time than today; with the
-   bar's alone, the same as today. */
+   bar's alone, the same as today (tools/real-glass/player-cost.js,
+   docs/qa/real-glass/README.md). */
 html[data-look="glass"][data-lens] .nav-items,
 html[data-look="glass"][data-lens] .hero-actions .btn:not(.btn-primary) {
   --g-blur: blur(var(--rg-soft)) var(--rg-lens, url(#rg-0)) var(--rg-post);
@@ -6404,8 +6405,8 @@ html[data-look="glass"][data-lens] .hero-actions .btn:not(.btn-primary) {
    set on the video's own play and pause — screens/player.js). Over a
    playing film what is behind the glass changes every frame and the lens
    is worked out again each time: with it the page's processes used 2.8 s
-   of processor time in 8 s of playing against 0.74 s without.
-  And it rests after ten seconds of
+   of processor time in 8 s of playing against 0.74 s without
+   (tools/real-glass/player-cost.js). And it rests after ten seconds of
    nothing moving (.glass-rest: the same frost and the same dim, only the
    bend goes — the controls stay up while a film is paused, and nothing
    may jump in front of the person): the film stands still, but the page behind
@@ -6484,8 +6485,8 @@ html[data-look="glass"] .party-pill:focus-visible::before {
 }
 /* Phones: the lens is the tab bar's alone — the hero's button keeps the
    plain backdrop too. With more of them the More menu's first frame came a
-   frame later at CPU x4 (71 ms against 53; with the bar alone, 54).
-   (js/glasslens.js draws no map for it.) */
+   frame later at CPU x4 (71 ms against 53; with the bar alone, 54 —
+   tools/real-glass/more-open.js). (js/glasslens.js draws no map for it.) */
 @media (max-width: 720px) {
   html[data-look="glass"][data-lens]:root .hero-actions .btn:not(.btn-primary) {
     --g-blur: var(--ge-blur);
@@ -6755,7 +6756,7 @@ html[data-look="glass"] :is(.chip, .cat-pill, .season-pill, .source-filter, .pic
 /* The live lens (Chromium: js/glasslens.js, WHILE_OPEN) on the one surface
    that stands alone where it is cheap: the search field, from tablet width
    up — the bar's lens under the field's own body. Never on a repeated item.
-   Measured: on a desktop the search
+   Measured (docs/qa/real-glass/full/README.md): on a desktop the search
    page with the field's lens cost what it cost without (the runs overlap);
    on a phone the field's lens cost +3.3 % (the runs apart) and the side
    menu's +50 % at rest, so a phone keeps the bar's alone. Not a menu (the

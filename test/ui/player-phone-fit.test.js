@@ -1,6 +1,6 @@
 // The player on a phone, in both looks: its menus and its dock fit the screen.
 //
-// Found 2026-10-19:
+// Found 2026-10-19 (docs/qa/player-options/REPORT.md, "Known, not changed"):
 // in the classic (legacy) look at 390 px the Subtitles menu was 371 px wide
 // and stood 17 px off the left edge, and the dock's last icon was cut off by
 // the right edge. The glass look was right. This holds both looks at the two
