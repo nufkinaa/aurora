@@ -478,7 +478,7 @@ const styles = StyleSheet.create({
   side: {width: 300, paddingTop: spacing.pageY, paddingLeft: spacing.contentLeft},
   title: {color: colors.text, fontSize: fontSize.title, lineHeight: 46, fontWeight: '700', letterSpacing: -0.6},
   parts: {marginTop: spacing.md, marginLeft: -13, width: 190, gap: 2},
-  part: {flexDirection: 'row', alignItems: 'center', minHeight: 50, paddingHorizontal: 13, borderRadius: 13},
+  part: {flexDirection: 'row', alignItems: 'center', minHeight: 50, paddingHorizontal: 13 - theme.focus.borderWidth, borderRadius: 13},
   partText: {fontSize: 18, lineHeight: 24, fontWeight: '600'},
   dot: {width: 7, height: 7, borderRadius: 4, marginLeft: 8, backgroundColor: colors.accent},
   // (13: what a line's white reaches past its words)

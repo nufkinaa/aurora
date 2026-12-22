@@ -44,7 +44,7 @@ export default function Line({label, sub, value, icon, leading, leadingW = 40, o
       accessibilityLabel={[label, sub, value, on ? 'chosen' : null].filter(Boolean).join(', ')}
       onFocusChange={onFocusChange}
       onPress={onPress}
-      style={[styles.line, !!leading && {paddingLeft: 13 + leadingW + 14}]}
+      style={[styles.line, !!leading && {paddingLeft: PAD + leadingW + 14}]}
       invert={ink => {
         const lit = ink === colors.bg;
         const main = danger ? (lit ? '#b3202f' : colors.bad) : ink;
@@ -83,10 +83,11 @@ export default function Line({label, sub, value, icon, leading, leadingW = 40, o
   );
 }
 
+const PAD = 13 - theme.focus.borderWidth;
 const styles = StyleSheet.create({
-  // (the white reaches 13 past the words at both sides: they stand under the panel's title)
-  line: {marginHorizontal: -13, flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 50, paddingHorizontal: 13, paddingVertical: 5, borderRadius: 13},
-  leading: {position: 'absolute', left: 3, top: 0, bottom: 0, justifyContent: 'center'},
+  // (the white reaches 13 past the words at both sides, 3 of them its border: they stand under the panel's title)
+  line: {marginHorizontal: -13, flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 50, paddingHorizontal: PAD, paddingVertical: 5, borderRadius: 13},
+  leading: {position: 'absolute', left: 0, top: 0, bottom: 0, justifyContent: 'center'},
   words: {flex: 1, minWidth: 0},
   off: {opacity: 0.55},
   label: {fontSize: 17, lineHeight: 23, fontWeight: '600'},
