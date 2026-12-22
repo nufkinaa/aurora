@@ -72,6 +72,7 @@ object UiTheme {
 
   // a picture card
   val cardRadius by lazy { num("cardRadius").toFloat() }
+  val cardRim by lazy { json.getInt("cardRim") }
   val cardTileFrom by lazy { json.getInt("cardTileFrom") }
   val cardTileTo by lazy { json.getInt("cardTileTo") }
 

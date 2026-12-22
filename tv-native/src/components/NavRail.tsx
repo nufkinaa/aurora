@@ -33,7 +33,7 @@ import {openActions} from '../overlay';
 import {isLite} from '../perfTier';
 import AuroraRailPanel, {SlideEndEvent} from '../specs/AuroraRailPanelNativeComponent';
 import theme from '../theme';
-import {useWrappedShortcut, WRAPPED_SHORTCUT} from '../wrappedSeason';
+import {useWrappedShortcut, WRAPPED_LABEL} from '../wrappedSeason';
 
 const {colors, nav} = theme;
 
@@ -44,7 +44,7 @@ type Item = {key: NavSection | 'profile' | 'wrapped'; label: string; icon?: Icon
 // One flat order, for UP/DOWN and the wrap at both ends.
 const ITEMS: Item[] = [...NAV_SECTIONS, {key: 'profile', label: 'Profile', foot: true}];
 // the same in the weeks of Wrapped: it stands after the sections
-const IN_SEASON: Item[] = [...ITEMS.filter(it => !it.foot), {key: 'wrapped', label: WRAPPED_SHORTCUT.key, icon: 'star'}, ...ITEMS.filter(it => it.foot)];
+const IN_SEASON: Item[] = [...ITEMS.filter(it => !it.foot), {key: 'wrapped', label: WRAPPED_LABEL, icon: 'star'}, ...ITEMS.filter(it => it.foot)];
 
 type NodeRef = {requestTVFocus?: () => void} | null;
 

@@ -60,7 +60,7 @@
 .voice-panel { display: flex; align-items: center; gap: 12px; min-height: 48px; margin: 0 calc(var(--x) + var(--safe-l)) 10px; color: var(--ink-2); } .voice-panel.hidden { display: none; } .voice-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--red); animation: hear 1.2s ease-in-out infinite alternate; } @keyframes hear { to { opacity: .35; transform: scale(.8); } } .voice-error .voice-dot { display: none; } .voice-lang { color: var(--ink); font-weight: 640; min-height: 44px; padding: 0 8px; } .voice-lang.hidden { display: none; }
 /* the title that was meant */
 .find-best { display: grid; grid-template-columns: minmax(0, 440px) minmax(0, 1fr); align-items: center; gap: 40px; padding: 0 calc(var(--x) + var(--safe-r)) 38px calc(var(--x) + var(--safe-l)); }
-.find-art { position: relative; display: block; aspect-ratio: 16 / 9; border-radius: var(--r); corner-shape: squircle; overflow: hidden; background: var(--pic); } .find-art::after { content: ""; position: absolute; inset: 0; border-radius: inherit; corner-shape: inherit; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .06); }
+.find-art { position: relative; display: block; aspect-ratio: 16 / 9; border-radius: var(--r); corner-shape: squircle; overflow: hidden; background: var(--pic); }
 .find-art.skeleton::after { box-shadow: none; }
 .find-say { min-width: 0; }
 .find-title { font-size: 2.2rem; font-weight: 740; letter-spacing: -.034em; line-height: 1.08; cursor: pointer; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; padding-bottom: .06em; text-align: start; }

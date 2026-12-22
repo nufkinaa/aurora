@@ -9,6 +9,7 @@ export const colors = {
   bg: shared.bg,
   // the ground of a picture that has not arrived
   picture: shared.picture,
+  rim: shared.rim,
   text: shared.text,
   textDim: shared.textDim,
   textFaint: shared.textFaint,

@@ -17,7 +17,7 @@ import {useApp} from '../AppContext';
 import {artForget, artIdle, limits as artLimits} from '../artPrefetch';
 import {emptyHomeLine} from '../browseCopy';
 import {prefetchable} from '../cardArt';
-import {noteOwnFocusMove, pressMovedFocus, requestRailOpen, useFocusFallback, useIsLive, useTVKeys} from '../focus';
+import {noteOwnFocusMove, pressMovedFocus, railOpen, requestRailOpen, useFocusFallback, useIsLive, useTVKeys} from '../focus';
 import {colRowId, columnTargets, EST_SHELF_H, EST_WIDE_H, Layout, layoutOf, restOffset, visibleBetween} from '../homeLayout';
 import {lookOf} from '../homeLook';
 import {itemKey, Look} from '../homeMerge';
@@ -38,6 +38,7 @@ import {overHome} from '../remote/open';
 import {restWindow} from '../rowWindow';
 import {homeUsable} from '../telemetry';
 import theme, {useTvMetrics} from '../theme';
+import {nextOf, picksOf, useTurns} from '../turns';
 import {track} from '../usage';
 import {useHome} from '../useHome';
 import {useParties} from '../useParties';
@@ -150,9 +151,26 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
   // with shelves has it too.)
   const leadKey = useRef<string | null>(null);
   const firstItems = rows[0]?.items;
+  const own = useCallback((): HeroItem | null => (firstItems && (firstItems.find(i => itemKey(i) === leadKey.current) || firstItems.find(i => !i.cta))) || null, [firstItems]);
+  // While nobody touches the remote it goes on to a few titles picked for them, and back (turns.ts).
+  const onButtons = useRef(false); // focus is on one of the first screen's
+  const picks = useMemo(() => picksOf(data), [data]);
+  const turnedTo = useRef<string | null>(null); // the pick on show, by its key
   useLayoutEffect(() => {
-    lead.set((firstItems && (firstItems.find(i => itemKey(i) === leadKey.current) || firstItems.find(i => !i.cta))) || null);
-  }, [firstItems, lead]);
+    const pick = picks.find(i => itemKey(i) === turnedTo.current);
+    if (!pick) turnedTo.current = null;
+    lead.set(pick || own());
+  }, [own, picks, lead]);
+  const {stop, meant} = useTurns({
+    live,
+    next: () => (onButtons.current && !railOpen() ? nextOf(picks, turnedTo.current, itemKey(own())) : undefined),
+    now: lead.get,
+    soon: i => artIdle('lead', () => [heroArt(i)]),
+    go: i => {
+      turnedTo.current = i && itemKey(i);
+      lead.set(i || own());
+    },
+  });
 
   // ---- the column ----------------------------------------------------------------------------------------------
   const link = useRef(`home-${++columnLinks}`).current;
@@ -232,6 +250,7 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
       if (!item.cta) warmItem(item);
       if (index === 0 && !item.cta) {
         leadKey.current = key;
+        turnedTo.current = null;
         lead.aim(item);
         artIdle('lead', () => row.items.slice(at + 1, at + (artLimits().row > 2 ? 3 : 2)).map(heroArt));
       }
@@ -255,7 +274,6 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
   const holdsFocus = useCallback((index: number) => focusRow.current === index, []);
 
   // UP from the buttons opens the rail, as LEFT from the first one does.
-  const onButtons = useRef(false);
   const onHero = useCallback(
     (on: boolean) => {
       onButtons.current = on;
@@ -268,9 +286,10 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
   );
   useTVKeys(
     useCallback((evt: {eventType: string}) => {
+      if (evt.eventType !== 'focus' && evt.eventType !== 'blur') stop();
       // (not the press that only just arrived here from the shelf below)
       if (evt.eventType === 'up' && onButtons.current && focusRow.current < 0 && !pressMovedFocus()) requestRailOpen();
-    }, []),
+    }, [stop]),
   );
   // Back from further down goes to the top, as in every list; from there it leaves.
   useEffect(() => {
@@ -283,7 +302,7 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
     });
     return () => sub.remove();
   }, [live]);
-  const more = useCallback((item: HeroItem) => openPeek(item, rowsRef.current[0]?.id === CONTINUE ? remove : undefined), [remove]);
+  const more = useCallback((item: HeroItem) => openPeek(item, rowsRef.current[0]?.id === CONTINUE && rowsRef.current[0].items.includes(item) ? remove : undefined), [remove]);
 
   const renderRow = (r: HomeRow, i: number) => (
     <View
@@ -352,7 +371,7 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
             if (focusRow.current >= 0) toRow(focusRow.current);
           }
         }}>
-        <HeroWords lead={lead} playRef={escape} onPlay={play} onPage={openPage} onMore={more} onFocus={onHero} parties={parties} onJoin={join} />
+        <HeroWords lead={lead} picks={picks} meant={meant} playRef={escape} onPlay={play} onPage={openPage} onMore={more} onFocus={onHero} parties={parties} onJoin={join} />
         {rows.slice(0, reach + 1).map(renderRow)}
         <View style={{height: safeBottom}} />
       </Column>

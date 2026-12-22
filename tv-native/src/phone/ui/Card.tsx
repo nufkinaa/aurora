@@ -89,7 +89,7 @@ function Card({item, width, wide, words, more, picked, onPress, onMenu}: Props) 
       delayLongPress={420}
       style={[{width}, rests && s.rests]}>
       <View style={[s.pic, {height: Math.round(land ? (width * 9) / 16 : width * 1.5)}, picked && s.small]}>
-        <Pic from={land ? wideArt(item) : posterArt(item)} width={width} name={w.name} radius={radius.picture} />
+        <Pic from={land ? wideArt(item) : posterArt(item)} width={width} name={w.name} radius={radius.picture} rim={false} />
         <View style={[s.rim, lit && s.foot]} pointerEvents="none" />
         {w.mark ? <Mark text={land ? w.mark : w.mark.replace(MANY, '')} /> : null}
         {lit ? <Track share={w.share!} style={s.track} /> : null}
@@ -131,7 +131,7 @@ export const cardWidth = (window: number, wide?: boolean) =>
 const s = StyleSheet.create({
   // (no clipping: a clip on every card costs every frame of a scroll; the picture rounds itself)
   pic: {borderRadius: radius.picture, backgroundColor: colors.picture},
-  rim: {...StyleSheet.absoluteFill, borderRadius: radius.picture, borderWidth: 1, borderColor: 'rgba(255,255,255,0.07)'},
+  rim: {...StyleSheet.absoluteFill, borderRadius: radius.picture, borderWidth: 1, borderColor: colors.rim},
   foot: {experimental_backgroundImage: ramp.cardFoot},
   track: {position: 'absolute', left: 12, right: 12, bottom: 11},
   mark: {position: 'absolute', left: 8, bottom: 8, maxWidth: '88%', height: 26, paddingHorizontal: 8, borderRadius: radius.mark, justifyContent: 'center', backgroundColor: 'rgba(9,8,18,0.82)'},

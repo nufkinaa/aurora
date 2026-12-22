@@ -5,6 +5,7 @@
   --bg: #07070d;
   --bg-2: #0c0c16;
   --pic: #13121f;              /* a picture that has not come yet */
+  --rim: rgba(255, 255, 255, .12); /* the hairline round a picture: a dark one keeps its shape on the dark page */
   --ink: #f4f3fa;
   --ink-2: #bdbbcf;
   --ink-3: #9492a8;

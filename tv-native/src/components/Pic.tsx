@@ -43,6 +43,7 @@ export default function Pic({title, uri, width, focus, edgeLeft, onPress, onLong
         {title}
       </Text>
       {src ? <Image source={src} style={styles.image} fadeDuration={0} /> : null}
+      <View style={styles.rim} />
       {children ? <View style={StyleSheet.absoluteFill}>{children}</View> : null}
     </Focusable>
   );
@@ -51,5 +52,6 @@ export default function Pic({title, uri, width, focus, edgeLeft, onPress, onLong
 const styles = StyleSheet.create({
   pic: {borderWidth: 0, borderRadius: radius.m, backgroundColor: colors.picture, justifyContent: 'center'},
   image: {position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: radius.m},
+  rim: {position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: radius.m, borderWidth: 1, borderColor: colors.rim},
   name: {color: colors.textDim, fontSize: 15, lineHeight: 20, fontWeight: '600', textAlign: 'center', paddingHorizontal: 12},
 });

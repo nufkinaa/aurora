@@ -22,7 +22,7 @@ function mockHost(name: string) {
   const R = jest.requireActual('react');
   return {__esModule: true, default: (p: Record<string, unknown>) => R.createElement(name, p, p.children as never)};
 }
-jest.mock('../../src/phone/ui/Hero', () => ({...mockHost('Hero'), useHeroHeight: () => 600, useSideways: () => false}));
+jest.mock('../../src/phone/ui/Hero', () => ({...mockHost('Hero'), heroArt: () => null, useHeroHeight: () => 600, useSideways: () => false}));
 jest.mock('../../src/phone/ui/Btn', () => mockHost('Btn'));
 jest.mock('../../src/phone/ui/Shelf', () => mockHost('Shelf'));
 jest.mock('../../src/phone/ui/Note', () => mockHost('Note'));
@@ -72,6 +72,24 @@ test('a film that is on the server plays; one that is not opens its page', async
   mockData = rows({id: 'tt1', imdbId: 'tt1', source: 'stream', type: 'movie', title: 'Away', progress: half});
   await press(await open());
   expect(mockNav.push.mock.calls[0][0]).toBe('Detail');
+});
+
+test('nobody touches it: it goes on to a pick, what you were watching joins the row below, and a touch stops it', async () => {
+  jest.useFakeTimers();
+  const pick = (id: string) => ({id, type: 'movie', title: id, source: 'downloaded'});
+  mockData = {hero: [pick('p1'), pick('p2')], rows: [{id: 'continue', title: 'Continue watching', items: [{id: 'm1', type: 'movie', title: 'Here', progress: half}]}]};
+  const tree = await open();
+  const wait = (ms: number) => act(async () => jest.advanceTimersByTimeAsync(ms));
+  const title = () => tree.root.findByType('Hero' as never).props.item.id;
+  expect([title(), tree.root.findAllByType('Shelf' as never).length]).toEqual(['m1', 0]);
+  await wait(10000);
+  expect([title(), tree.root.findByType('Shelf' as never).props.items[0].id]).toEqual(['p1', 'm1']);
+  await act(async () => tree.root.findAll(n => typeof n.props.onTouchStart === 'function')[0].props.onTouchStart());
+  await wait(60000);
+  expect(title()).toBe('p1');
+  await press(tree);
+  expect(mockNav.push.mock.calls[0]).toMatchObject(['Player', {id: 'p1'}]);
+  jest.useRealTimers();
 });
 
 test('the page is whole after another page or another tab was up', async () => {

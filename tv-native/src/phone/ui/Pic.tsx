@@ -32,26 +32,35 @@ type Props = {
   /** the title, for when there is no picture */
   name?: string;
   radius?: number;
+  /** the hairline round it, when it has corners of its own */
+  rim?: boolean;
   style?: StyleProp<ImageStyle>;
 };
 
-export default function Pic({from, width, name, radius = 0, style}: Props) {
+export default function Pic({from, width, name, radius = 0, rim = radius > 0, style}: Props) {
   const tries = from.filter((p): p is string => !!p);
   const [at, setAt] = useState({of: tries[0], n: 0});
   const n = at.of === tries[0] ? at.n : 0;
   const {src} = artSrc(tries[n], width);
-  if (!src)
-    return name ? (
-      <View style={[StyleSheet.absoluteFill, s.none]}>
-        <Text style={[type.name, s.name]} numberOfLines={4}>
-          {name}
-        </Text>
-      </View>
-    ) : null;
-  return <Image source={src} style={[StyleSheet.absoluteFill, {borderRadius: radius}, style]} resizeMode="cover" fadeDuration={FADE_MS} onError={() => setAt({of: tries[0], n: n + 1})} />;
+  if (!src && !name) return null;
+  return (
+    <>
+      {src ? (
+        <Image source={src} style={[StyleSheet.absoluteFill, {borderRadius: radius}, style]} resizeMode="cover" fadeDuration={FADE_MS} onError={() => setAt({of: tries[0], n: n + 1})} />
+      ) : (
+        <View style={[StyleSheet.absoluteFill, s.none]}>
+          <Text style={[type.name, s.name]} numberOfLines={4}>
+            {name}
+          </Text>
+        </View>
+      )}
+      {rim ? <View style={[StyleSheet.absoluteFill, s.rim, {borderRadius: radius}]} pointerEvents="none" /> : null}
+    </>
+  );
 }
 
 const s = StyleSheet.create({
+  rim: {borderWidth: 1, borderColor: colors.rim},
   none: {alignItems: 'center', justifyContent: 'center', padding: 10},
   name: {color: colors.textDim, textAlign: 'center'},
 });

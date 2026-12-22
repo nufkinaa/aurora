@@ -75,6 +75,7 @@ export const Episode = memo(
               <View style={[StyleSheet.absoluteFill, (seen || away) && s.past]}>
                 <Still ep={ep} />
               </View>
+              <View style={[StyleSheet.absoluteFill, s.rim]} />
               {share !== null && share > 0 ? <Track share={share} style={s.track} /> : null}
             </View>
           )}
@@ -119,6 +120,7 @@ const s = StyleSheet.create({
   waits: {minHeight: 60},
   pic: {width: PIC.w, height: PIC.h, borderRadius: radius.picture, overflow: 'hidden', backgroundColor: colors.picture},
   still: {width: PIC.w, height: PIC.h},
+  rim: {borderRadius: radius.picture, borderWidth: 1, borderColor: colors.rim},
   past: {opacity: 0.55},
   track: {position: 'absolute', left: 8, right: 8, bottom: 7},
   say: {flex: 1, minWidth: 0},

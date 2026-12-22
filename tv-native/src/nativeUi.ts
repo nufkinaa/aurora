@@ -32,6 +32,7 @@ if (native) {
       railHueA: processColor(nav.hues[0]),
       railHueB: processColor(nav.hues[1]),
       cardRadius: radius.m,
+      cardRim: processColor(colors.rim),
       ink: processColor(colors.text),
       inkDim: processColor(colors.textDim),
       cardTileFrom: processColor(card.tile[0]),

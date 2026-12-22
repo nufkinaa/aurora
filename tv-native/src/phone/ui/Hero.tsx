@@ -115,9 +115,12 @@ export default function Hero({item, share = 0, power, facts, small, big, ends, s
   );
 }
 
+/** The catalogue's artwork, else what the title itself has. */
+export const heroArt = (item: HeroItem) => sized(imdbOf(item) ? `${HUB}/background/medium/${imdbOf(item)}/img` : item.backdrop, ART_PX);
+
 /** A title's picture, the shade its words lie on, and the horizon it ends at (`bend` 0: no edge of its own). */
 export function Art({item, share = 0, power, bend, children}: {item: HeroItem; share?: number; power?: number; bend: number; /** lies on it, cut along its edge */ children?: React.ReactNode}) {
-  const first = sized(imdbOf(item) ? `${HUB}/background/medium/${imdbOf(item)}/img` : item.backdrop, ART_PX);
+  const first = heroArt(item);
   const poster = item.cover || item.poster;
   const second = sized(item.backdrop || poster, item.backdrop ? ART_PX : 480);
   return (

@@ -21,7 +21,7 @@
   .hero-say { right: 18px; bottom: calc(var(--bend) + 40px); max-width: none; display: grid; justify-items: center; text-align: center; }
   .logo-art.in { transform: translate(calc(var(--mid, 0) * -100%), calc(var(--b, 0) * 100%)); } .logo-art { height: 104px; max-width: 280px; object-position: 50% 100%; } .logo-words { font-size: 2.5rem; } .logo-words.long { font-size: 2rem; }
   .hero-name > .logo-words { left: 50%; transform: translateX(-50%); width: max-content; max-width: min(17ch, calc(100vw - 36px)); }
-  .hero-small { margin-top: 14px; } .hero-big { font-size: 1.62rem; } .facts { justify-content: center; margin-top: 14px; font-size: .95rem; } .facts > .ends ~ * { display: none; }
+  .hero-small { margin-top: 14px; } .hero-big { font-size: 1.62rem; } .facts { justify-content: center; margin-top: 14px; font-size: .95rem; } .facts > .ends ~ *, .facts > .kind { display: none; }
   .hero-do { width: 100%; margin-top: 18px; } .hero-do .btn-primary { flex: 1; }
 }
 .no-hero { padding-top: calc(var(--bar-h) + 20px); }

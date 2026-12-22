@@ -18,8 +18,10 @@ import {resolvePartyRoute} from '../../party';
 import {showToast} from '../../toast';
 import {useHome} from '../../useHome';
 import {useParties} from '../../useParties';
+import {artNow} from '../../artPrefetch';
+import {nextOf, picksOf, useTurns} from '../../turns';
 import {useWrappedShortcut} from '../../wrappedSeason';
-import {CONTINUE, openOn} from '../homeLead';
+import {CONTINUE, openOn, Turn} from '../homeLead';
 import {LISTS} from '../lowEnd';
 import {pushPhone, usePNav} from '../nav';
 import {onReselect, useTab} from '../tabs';
@@ -27,7 +29,7 @@ import Bone, {BoneShelf} from '../ui/Bone';
 import Btn from '../ui/Btn';
 import {useDockSpace} from '../ui/Dock';
 import Empty from '../ui/Empty';
-import Hero, {useHeroHeight, useSideways} from '../ui/Hero';
+import Hero, {heroArt, useHeroHeight, useSideways} from '../ui/Hero';
 import Note from '../ui/Note';
 import Shelf from '../ui/Shelf';
 import Top, {useBarBottom, useTop} from '../ui/Top';
@@ -69,12 +71,21 @@ export default function Home() {
   useEffect(() => {
     if (!live) touched.current = false;
   }, [live]);
+  const [turn, setTurn] = useState<Turn | null>(null);
   const page = useMemo(() => {
     if (!data) return null;
-    const o = openOn(data, touched.current && y.current < height * 0.7 ? shown.current : null);
+    const o = openOn(data, touched.current && y.current < height * 0.7 ? shown.current : null, turn);
     shown.current = itemKey(o.lead || o.pick) || null;
     return o;
-  }, [data, height]);
+  }, [data, height, turn]);
+  // While nobody touches the page it goes on to a few titles picked for them, and back (turns.ts).
+  const {stop, meant} = useTurns({
+    live,
+    next: () => (data && y.current < 40 ? nextOf(picksOf(data), page?.pick !== page?.own ? itemKey(page?.pick) || null : null, itemKey(page?.own)) : undefined),
+    now: () => page?.lead || page?.pick || null,
+    soon: i => artNow([heroArt(i)]),
+    go: i => setTurn({to: i && itemKey(i)}),
+  });
   rowsRef.current = data?.rows || [];
 
   useEffect(() => onReselect(t => t === 'home' && list.current?.scrollToOffset({offset: 0, animated: true})), []);
@@ -102,7 +113,7 @@ export default function Home() {
   const menuOfLead = (i: HeroItem) =>
     openPeek(
       i,
-      page?.lead
+      i === page?.lead
         ? x => {
             touched.current = false;
             letGo(x);
@@ -156,7 +167,12 @@ export default function Home() {
   const first = page.lead || page.pick;
   const nothing = !first && !page.rows.length;
   return (
-    <View style={s.root}>
+    <View
+      style={s.root}
+      onTouchStart={() => {
+        touched.current = true;
+        stop();
+      }}>
       <FlatList
         ref={list}
         data={page.rows}
@@ -164,7 +180,7 @@ export default function Home() {
         keyExtractor={r => r.id}
         ListHeaderComponent={
           <>
-            {first ? <First item={first} mine={!!page.lead} onPlay={play} onPage={openPage} onMore={menuOfLead} /> : null}
+            {first ? <First item={first} mine={!!page.lead} onPlay={i => play(meant(i))} onPage={i => openPage(meant(i))} onMore={i => menuOfLead(meant(i))} /> : null}
             {nothing ? (
               <Empty
                 title={me?.kids ? 'Nothing for this age yet' : 'Nothing here yet'}
@@ -191,7 +207,6 @@ export default function Home() {
         contentContainerStyle={{paddingBottom: dock}}
         onViewableItemsChanged={onRows}
         viewabilityConfig={SEEN}
-        onTouchStart={() => (touched.current = true)}
         onScroll={e => {
           y.current = e.nativeEvent.contentOffset.y;
           top.onScroll(e);
@@ -215,7 +230,7 @@ const SEEN = {itemVisiblePercentThreshold: 5};
 function First({item, mine, onPlay, onPage, onMore}: {item: HeroItem; mine: boolean; onPlay: (i: HeroItem) => void; onPage: (i: HeroItem) => void; onMore: (i: HeroItem) => void}) {
   const w = leadWords(item);
   const episode = item.season != null && item.episode != null;
-  const about = !mine && [item.rating ? {score: item.rating} : null, item.year ? String(item.year) : null, ...(item.duration ? [lengthWords(item.duration), isFile(item) && {ends: item.duration}] : (item.genres || []).slice(0, 2))];
+  const about = !mine && ['Picked for you', item.rating ? {score: item.rating} : null, item.year ? String(item.year) : null, item.duration ? lengthWords(item.duration) : item.genres?.[0]];
   return (
     <Hero
       item={item}

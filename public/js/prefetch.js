@@ -26,7 +26,7 @@ import { afterPictures } from "./ui.js";
 import { warmPicture } from "./hero.js";
 import { lite, fastNet, netTier } from "./net.js";
 
-const allowed = () => {
+export const allowed = () => {
   if (state.switching) return false; // a profile switch in flight (state.js setProfile)
   if (document.hidden || !navigator.onLine) return false;
   // a slow line (measured, hinted, or chosen under Preferences → Data use)

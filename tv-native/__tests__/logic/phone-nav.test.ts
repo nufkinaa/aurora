@@ -45,6 +45,13 @@ describe('the title Home opens on', () => {
     expect(openOn(home(['a', 'b']), b).lead?.id).toBe('b');
     expect(openOn(home(['a']), b).lead?.id).toBe('a');
   });
+  test('it has gone on to a pick: the row below holds everything you are watching', () => {
+    const o = openOn(home(['a', 'b'], ['p', 'q']), null, {to: itemKey(film('q'))});
+    expect(o).toMatchObject({lead: null, pick: {id: 'q'}, own: {id: 'a'}});
+    expect(o.rows[0]).toMatchObject({title: 'Continue', items: [{id: 'a'}, {id: 'b'}]});
+    // and back; or the pick is not offered any more
+    for (const to of [null, 'gone']) expect(openOn(home(['a', 'b'], ['p', 'q']), null, {to})).toMatchObject({lead: {id: 'a'}, pick: null});
+  });
 });
 
 describe('what is on its way to you', () => {

@@ -86,6 +86,7 @@ class AuroraCardView(context: Context) : View(context) {
   // ---- drawing -----------------------------------------------------------------------------
   private val rect = RectF()
   private val tilePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+  private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = UiTheme.cardRim }
   private var tileShaderW = 0
   private var tileShaderH = 0
   private var attachedToWindow = false
@@ -274,6 +275,7 @@ class AuroraCardView(context: Context) : View(context) {
     val radius = PixelUtil.toPixelFromDIP(UiTheme.cardRadius)
     if (tile || (uri.isNotEmpty() && ladder.show() == Show.TILE)) {
       drawTile(canvas, w, h, radius)
+      drawRim(canvas, w, h, radius)
       if (tileWords.any) CardWords.draw(canvas, tileWords, w, h)
       return
     }
@@ -288,7 +290,16 @@ class AuroraCardView(context: Context) : View(context) {
         rect.top = 0f
       }
     }
+    drawRim(canvas, w, h, radius)
     if (words.any) CardWords.draw(canvas, words, w, h)
+  }
+
+  /** The hairline round the picture, inside its edge. */
+  private fun drawRim(canvas: Canvas, w: Int, h: Int, radius: Float) {
+    val line = PixelUtil.toPixelFromDIP(1f)
+    rimPaint.strokeWidth = line
+    rect.set(line / 2, line / 2, w - line / 2, h - line / 2)
+    canvas.drawRoundRect(rect, radius - line / 2, radius - line / 2, rimPaint)
   }
 
   private fun drawTile(canvas: Canvas, w: Int, h: Int, radius: Float) {

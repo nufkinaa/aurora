@@ -39,7 +39,7 @@ module.exports = {
     createAnimatedComponent: c => c,
   },
   Easing: {bezier: () => t => t, linear: t => t, cubic: t => t, quad: t => t, out: f => f, in: f => f, inOut: f => f, back: () => t => t},
-  AccessibilityInfo: {isReduceMotionEnabled: () => Promise.resolve(false), addEventListener: () => ({remove: () => {}})},
+  AccessibilityInfo: {isReduceMotionEnabled: () => Promise.resolve(false), isScreenReaderEnabled: () => Promise.resolve(false), addEventListener: () => ({remove: () => {}})},
   AppState: {addEventListener: () => ({remove: () => {}}), currentState: 'active'},
   NativeModules: {},
   NativeEventEmitter: class {

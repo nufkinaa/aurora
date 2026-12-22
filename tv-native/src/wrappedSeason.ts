@@ -15,12 +15,8 @@ export const wrappedShortcutOn = (now: number = Date.now()): boolean => Number.i
 /** How long until it goes (ms; 0 when it has): a Home that stays open over midnight uses it to let go. */
 export const wrappedShortcutLeft = (now: number = Date.now()): number => Math.max(0, ENDS_MS - now);
 
-export const WRAPPED_SHORTCUT = {
-  title: 'Your 2026 Wrapped is ready',
-  sub: 'See your year',
-  // the TV's line in the rail
-  key: 'Your 2026 Wrapped',
-} as const;
+/** The TV's line in the rail. */
+export const WRAPPED_LABEL = 'Wrapped 2026';
 
 // ---- for a screen ----
 import {useEffect, useState} from 'react';

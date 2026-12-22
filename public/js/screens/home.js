@@ -1,15 +1,16 @@
 // Home: what you are watching, with the horizon lit as far as you are, then
 // the rows. Nobody in progress: one title picked for you.
-import { el, emptyState, icons, fmtDuration, endsAt, scoreMark, restoreScrollY, releaseInView } from "../ui.js";
+import { el, emptyState, icons, fmtDuration, endsAt, scoreMark, restoreScrollY, releaseInView, reducedMotion } from "../ui.js";
 import { api, forgetWarm } from "../api.js";
 import { state, watchState, isKids } from "../state.js";
-import { hero, playButton, moreButton } from "../hero.js";
+import { hero, playButton, moreButton, warmPicture } from "../hero.js";
 import { openCardMenu, pageOf, warmMyList } from "../cardmenu.js";
 import { shelfRow, continueRow, letGo, goOn, placeIn, timeLeft, ensureRowFilled, patchShelf } from "../components.js";
 import { itemKey, locksFor, mergeHome, visibleMoves } from "../homeMerge.js";
+import { CW, cwOf, nextOf, openOn, whole } from "../homeLead.js";
 import { navigate } from "../router.js";
 import { onMessage } from "../ws.js";
-import { fromHome as prefetchFromHome, warmTitle } from "../prefetch.js";
+import { allowed as quietLine, fromHome as prefetchFromHome, warmTitle } from "../prefetch.js";
 import { homeUsable } from "../telemetry.js"; // [analytics]
 import { wrappedPromo } from "../wrappedPromo.js";
 import { ls } from "../store.js";
@@ -115,25 +116,13 @@ const restoreRowScroll = (section, x) => {
   io.observe(section);
 };
 
-// The page opens on ONE title: the newest thing you are in the middle of, else
-// the first of the server's picks. It is taken out of "Continue Watching" (the
-// row below is what ELSE you are watching), and put back before an answer is
-// kept, so what is kept is always the server's own shape.
-const CW = "continue";
-const cwOf = (home) => ((home.rows || []).find((r) => r.id === CW) || {}).items || [];
-const open = (home, keep = null) => {
-  const items = cwOf(home);
-  const lead = (keep && items.find((x) => itemKey(x) === keep)) || items[0] || null;
-  const pick = lead ? null : (home.hero || [])[0] || null;
-  return {
-    ...home, lead, pick, hero: [], heroKept: home.hero,
-    rows: home.rows.map((r) => (r.id === CW ? { ...r, title: "Also watching", items: r.items.filter((x) => x !== lead) } : r)),
-  };
-};
-const whole = ({ lead, pick, heroKept, ...home }) => ({
-  ...home, hero: heroKept || [],
-  rows: home.rows.map((r) => (r.id === CW ? { ...r, title: "Continue Watching", items: lead ? [lead, ...r.items] : r.items } : r)),
-});
+// Nobody touches the page: after this long it goes on to the next title, this many times.
+const TURN_MS = 10000;
+const TURNS = 18;
+// The one a visit ended on, for coming back to it: { pid, turned, own, at }.
+let leftOn = null;
+const LEFT_ON_MS = 10 * 60 * 1000;
+const ownOf = (shown) => itemKey(cwOf(whole(shown))[0]);
 
 // What the first screen says about it.
 const leadSpec = (item, { onMore }) => {
@@ -164,11 +153,11 @@ const pickSpec = (item, { onMore }) => {
     item,
     p: 0,
     facts: [
+      el("span", {}, "Picked for you"),
       scoreMark(item.rating),
       item.year ? el("span", {}, String(item.year)) : null,
       item.duration ? el("span", {}, fmtDuration(item.duration)) : null,
-      item.duration && here ? endsAt(item.duration) : null,
-      ...(item.genres || []).slice(0, 2).map((g) => el("span", {}, g)),
+      (item.genres || [])[0] ? el("span", { class: "kind" }, item.genres[0]) : null,
     ].filter(Boolean),
     story: item.synopsis || null,
     actions: [
@@ -219,7 +208,8 @@ export const renderHome = async (root) => {
     }
     screen.replaceChildren();
   }
-  let data = open(answer);
+  const back = leftOn && leftOn.pid === pid && Date.now() - leftOn.at < LEFT_ON_MS && leftOn.own === itemKey(cwOf(answer)[0]) ? leftOn : {};
+  let data = openOn(answer, { turned: back.turned, full: !!back.turned });
 
   // ----- the first screen -----
   let top = null;
@@ -467,12 +457,12 @@ export const renderHome = async (root) => {
     rememberHome(pid, raw);
     const was = shown.lead || shown.pick;
     const hold = touched && scrollY < innerHeight * 0.7 && was && itemKey(was) !== null;
-    fresh = open(raw, hold && shown.lead ? itemKey(shown.lead) : null);
-    if (hold && shown.pick && fresh.pick) fresh.pick = shown.pick;
+    fresh = openOn(raw, { keep: hold && shown.lead ? itemKey(shown.lead) : null, turned: shown.turned, full: shown.full });
+    if (hold && shown.pick && !shown.turned && fresh.pick) fresh.pick = shown.pick;
     if (!screen.isConnected) return;
     paintTop(fresh);
     paintNothing(fresh);
-    shown = { ...shown, lead: fresh.lead, pick: fresh.pick, heroKept: fresh.heroKept };
+    shown = { ...shown, lead: fresh.lead, pick: fresh.pick, turned: fresh.turned, heroKept: fresh.heroKept };
     applyFresh("quiet");
   };
   const refresh = () => { sentAway = null; touched = false; forgetWarm("/api/home"); return api.home(pid).then(takeFresh).catch(() => {}); };
@@ -482,6 +472,59 @@ export const renderHome = async (root) => {
     touched = false;
     takeFresh({ ...rest, rows: rest.rows.map((r) => (r.id === CW ? { ...r, items: r.items.filter((x) => x.id !== item.id) } : r)) });
   };
+  // ----- while nobody touches it -----
+  // The first screen goes on, slowly, to a few titles picked for this person and back. The first press,
+  // key or scroll stops it where it stands, until Home is opened again.
+  let turnTimer = 0;
+  let turns = 0;
+  let turnedAt = 0;
+  let turnedFrom = null;
+  const turnTo = (key) => {
+    const before = shown;
+    turnedFrom = shown.turned;
+    turnedAt = Date.now();
+    shown = openOn(whole(shown), { turned: key, full: true });
+    if (fresh) fresh = openOn(whole(fresh), { turned: key, full: true });
+    paintTop(shown);
+    patchRows(before, shown);
+  };
+  const mayTurn = () => screen.isConnected && scrollY < 40 && quietLine() && !document.querySelector("dialog[open], [aria-modal=true]");
+  const waitTurn = () => {
+    clearTimeout(turnTimer);
+    if (turns >= TURNS || reducedMotion()) return;
+    turnTimer = setTimeout(() => {
+      const next = nextOf(shown);
+      if (next && mayTurn()) warmPicture(next);
+      turnTimer = setTimeout(() => {
+        const to = nextOf(shown);
+        if (to !== undefined && mayTurn()) { turns++; turnTo(to && itemKey(to)); }
+        waitTurn();
+      }, TURN_MS * 0.4);
+    }, TURN_MS * 0.6);
+  };
+  const stopTurns = () => { clearTimeout(turnTimer); turnTimer = 0; turns = TURNS; };
+  const STOPS = ["pointerdown", "keydown", "wheel", "touchstart"];
+  for (const t of STOPS) document.addEventListener(t, stopTurns, { passive: true, capture: true });
+  const onMouse = () => { if (turnTimer) waitTurn(); }; // (somebody is there, reading)
+  document.addEventListener("mousemove", onMouse, { passive: true });
+  cleanups.push(() => {
+    for (const t of STOPS) document.removeEventListener(t, stopTurns, { capture: true });
+    document.removeEventListener("mousemove", onMouse);
+    clearTimeout(turnTimer);
+    leftOn = shown.turned ? { pid, turned: shown.turned, own: ownOf(shown), at: Date.now() } : null;
+  });
+  // A press in the very moment it turned was meant for the title that stood there.
+  screen.addEventListener("click", (e) => {
+    const ui = e.isTrusted && Date.now() - turnedAt < 450 && e.target.closest(".hero-do [data-ui]")?.dataset.ui;
+    if (!ui) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    turnedAt = 0;
+    turnTo(turnedFrom);
+    top.node.querySelector(`[data-ui="${ui}"]`)?.click();
+  }, { capture: true });
+  waitTurn();
+
   // anything the viewer does puts "idle" off; a scroll or a focus move that
   // has ended is the moment for shelves that left the screen to catch up
   const onActivity = (e) => {

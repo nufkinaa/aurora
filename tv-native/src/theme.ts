@@ -7,6 +7,8 @@ export const colors = {
   bgRaised: "#0c0c16",
   // the ground of a picture that has not arrived
   picture: "#13121f",
+  // the hairline round a picture: a dark one keeps its shape on the dark page
+  rim: "rgba(255,255,255,0.12)",
   // dark glass, over a picture or over the page: never a blur, a TV cannot afford one
   surface: "rgba(20,18,36,0.86)",
   surfaceHover: "rgba(40,37,66,0.92)",
