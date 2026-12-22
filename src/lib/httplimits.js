@@ -1,34 +1,22 @@
 // How long the HTTP server waits for a client, and how much it accepts.
 //
-//   keepAliveTimeout 75 s   An idle keep-alive connection lives this long —
-//                           longer than any client pool and than nginx's
-//                           upstream keepalive (60 s), so it is the CLIENT
-//                           that closes first. (5 s, Node's default, cut a
-//                           TV on laggy Wi-Fi mid-reuse: 2026-10-08.)
-//   headersTimeout   20 s   A request's headers must have arrived 20 s after
-//                           its first byte. It was 80 s: a "slowloris" client
-//                           dripping a header a byte at a time held a socket
-//                           for 80 s each. Proved on Node 20.18 and 22.13: an
-//                           idle keep-alive connection is NOT cut by it (the
-//                           clock starts at a request's first byte), so the
-//                           laggy-TV fix above stands.
-//   requestTimeout  120 s   The whole request, body included (an avatar of
-//                           2 MB over a poor phone line is far inside it).
-//                           It never limits an ANSWER: a film streams for
-//                           hours on one request.
+//   keepAliveTimeout 75 s   longer than any client pool and than nginx's upstream
+//                           keepalive (60 s), so the CLIENT closes first. Node's
+//                           default, 5 s, cuts a TV on laggy Wi-Fi mid-reuse.
+//   headersTimeout   20 s   a client dripping its headers a byte at a time cannot
+//                           hold a socket for long. An idle keep-alive connection is
+//                           NOT cut by it: the clock starts at a request's first byte.
+//   requestTimeout  120 s   the whole request, body included. It never limits an
+//                           ANSWER: a film streams for hours on one request.
 //   connectionsCheckingInterval 2 s
-//                           How often Node looks for connections over those
-//                           two limits. Node's default is 30 s, which made a
-//                           20 s limit a 20–50 s one.
-//   silent connections      One that never sends a byte is closed at the
-//                           header limit too (Node does it; proved in tests).
-//   maxConnections          Set at listen from the file-handle limit on Linux
-//                           (lib/resources.js): past it a new connection is
-//                           refused at once, instead of the process running
-//                           out of handles and failing to open its own files.
+//                           how often Node looks for connections over those two; its
+//                           default, 30 s, makes a 20 s limit a 20 to 50 s one.
+//   maxConnections          from the file-handle limit on Linux (lib/resources.js):
+//                           past it a new connection is refused at once, instead of
+//                           the process failing to open its own files.
 //
-// Overridable in config.json: "http": { "headersTimeoutSec": 20,
-// "requestTimeoutSec": 120, "keepAliveTimeoutSec": 75 } (checked at boot).
+// config.json overrides them: "http": { "headersTimeoutSec": 20,
+// "requestTimeoutSec": 120, "keepAliveTimeoutSec": 75 }.
 "use strict";
 const http = require("http");
 
@@ -49,16 +37,13 @@ const settings = (cfg) => {
   };
 };
 
-// A connection that never sends a single byte is closed by Node itself at
-// the header limit (proved on Node 20.18 and 22.13, Windows and Linux: a
-// silent socket gets its 408 at headersTimeout + up to one check interval).
+// A connection that never sends a single byte is closed by Node itself at the header limit (408).
 const idle = { timedOut: 0 };
 
-// A request the parser gave up on (over a time limit, malformed, headers too
-// big): answered with its status and the socket ENDED, not destroyed — Node's
-// own default writes the answer and destroys at once, and on Windows the
-// answer was often lost to the reset (the client saw a bare close). The
-// socket is destroyed a second later whatever the client does.
+// A request the parser gave up on (over a time limit, malformed, headers too big):
+// answered with its status and the socket ENDED. Node's default destroys at once,
+// and on Windows the answer is often lost to the reset. The socket is destroyed a
+// second later whatever the client does.
 const STATUS = { ERR_HTTP_REQUEST_TIMEOUT: [408, "Request Timeout"], HPE_HEADER_OVERFLOW: [431, "Request Header Fields Too Large"] };
 const onClientError = (err, socket) => {
   if (!err || err.code === "ECONNRESET" || !socket.writable) { try { socket.destroy(); } catch {} return; }

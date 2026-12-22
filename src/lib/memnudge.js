@@ -1,16 +1,9 @@
-// A full garbage collection when Buffers nobody holds any more pile up.
-//
-// Torrent streaming moves pieces of 2–16 MB through Buffers at tens of MB a
-// second. The JavaScript heap stays small (20–30 MB), so V8 may see no
-// reason for a full collection, and the pieces' memory — already garbage —
-// is not given back. Measured with a private two-client swarm on this PC
-// (1.2 GB streamed at 24–30 MB/s, 8 MB
-// pieces): without this, 9 runs peaked at 235–1,291 MB RSS, four of them
-// over 1.1 GB (the watchdog's soft line is 1 GB); with it, 6 runs peaked at
-// 336–509 MB. When the memory held by ArrayBuffers passes LIMIT_MB: one full
-// collection (a few ms on a heap this size), at most once per MIN_GAP_MS.
-// `global.gc` is not there unless node was started with --expose-gc; the V8
-// flag is set at run time for that, and if that is refused nothing happens.
+// A full garbage collection when Buffers nobody holds pile up. Torrent streaming
+// moves pieces of 2 to 16 MB through Buffers while the JavaScript heap stays small,
+// so V8 sees no reason for a full collection (peaks up to 1,291 MB RSS without this,
+// 336 to 509 MB with it). When ArrayBuffers pass LIMIT_MB: one full collection (a
+// few ms), at most once per MIN_GAP_MS. `global.gc` needs --expose-gc; the V8 flag
+// is set at run time for that, and if it is refused nothing happens.
 "use strict";
 const v8 = require("v8");
 const vm = require("vm");

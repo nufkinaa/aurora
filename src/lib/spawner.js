@@ -1,21 +1,15 @@
-// Starting helper processes without holding the event loop.
-//
-// Starting a process is a blocking call: on Windows CreateProcess (and the
-// antivirus looking at the new process) took 50–90 ms each on a loaded
-// two-core box, and a Home page seen for the first time makes a picture
-// variant per poster — 9–13 s of a three-minute window in which nobody else
-// was answered (server round 2026-10-18). Here the process is started
-// from a worker thread: the blocking part happens there, and the server
-// hears back when the process has ended.
+// Starting helper processes without holding the event loop. Starting one is a
+// blocking call, 50 to 90 ms on a loaded two-core Windows box, and a Home page seen
+// for the first time makes a picture variant per poster. Here a worker thread starts
+// it, and the server hears back when it has ended.
 //
 //   run(file, args, { timeoutMs, input, maxBuffer, name }) -> Promise<{ code, signal, stdout, stderr, timedOut }>
 //     stdout: a Buffer (at most maxBuffer, default 8 MB); stderr: its last 4 KB as text
 //     input:  a Buffer written to the process's stdin (then closed)
 //     It never rejects for the process's own failure: look at code / error.
 //
-// The processes are the server's like any other: their pids are handed to
-// lib/children.js, which ends them if the server's process ends. Where the
-// worker cannot be had, the process is started here, as before.
+// Their pids go to lib/children.js, which ends them if the server ends. Without a
+// worker the process is started here.
 "use strict";
 const { Worker, isMainThread, parentPort } = require("worker_threads");
 const { spawn } = require("child_process");
@@ -28,11 +22,9 @@ const runHere = (file, args, opts, onSpawn) =>
     } catch (e) {
       return resolve({ code: -1, signal: null, stdout: Buffer.alloc(0), stderr: String((e && e.message) || e), timedOut: false, error: String((e && e.message) || e) });
     }
-    // opts.lower: below normal priority — pictures and other decoration, which
-    // must not take the CPU from the segment somebody is waiting to see
-    // (measured on a 2-CPU box: a title page's still frame and its picture
-    // variants beside the first segment of the film being pressed on).
-    // AURORA_NO_LOWER: the tests' (test/support/setup.js).
+    // opts.lower: below normal priority, for pictures and other decoration, which must
+    // not take the CPU from the segment somebody is waiting for. AURORA_NO_LOWER: the
+    // tests' (test/support/setup.js).
     if (opts.lower && child.pid && !process.env.AURORA_NO_LOWER) { try { require("os").setPriority(child.pid, require("os").constants.priority.PRIORITY_BELOW_NORMAL); } catch {} }
     if (onSpawn) { try { onSpawn(child); } catch {} }
     const out = [];

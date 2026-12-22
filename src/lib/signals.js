@@ -1,11 +1,6 @@
-// Outcome counters: the things that go wrong WITHOUT a line in the log.
-//
-// A provider answering 429, a rejected TMDB key, a wrong password, a stream
-// refused because both encoders were busy, a push the service turned away —
-// each is one `hit(kind, key)` where it happens. Nothing is written to disk
-// and nothing is printed; the healer reads the tallies ("how many of kind X
-// in the last 15 minutes, by key") and turns them into findings. Bounded: a
-// day at most, a few thousand entries per kind.
+// Outcome counters: the things that go wrong WITHOUT a line in the log, each one
+// `hit(kind, key)` where it happens. The healer reads the tallies. In memory only,
+// bounded: a day at most, a few thousand entries per kind.
 //
 //   provider   "<name>:<status>"   every answer of an outside service (ok too)
 //   auth-fail  "<ip>"              a refused sign-in / unlock

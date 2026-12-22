@@ -1,18 +1,12 @@
-// What an APK file really is: its versionName and versionCode, read out of
-// the file itself (the AndroidManifest.xml inside the zip, which Android
-// stores as binary XML).
+// What an APK file really is: its versionName and versionCode, read from the
+// AndroidManifest.xml inside it (Android's binary XML).
 //
-// Why: the TV app is told about updates by public/tv-version.json, a file
-// written by hand, while the APK next to it is copied there by a build
-// script. Nothing tied the two together — a JSON that says 5.0.2 beside an
-// APK that is still 5.0.1 (the copy failed, the build was skipped, the pull
-// brought one file and not the other) sends every TV into an update that
-// installs the version it already has, and asks again half an hour later.
-// With this, the server answers from the APK: the version it announces is
-// always the version it will hand over.
+// The server announces updates from this, not from the hand-written tv-version.json:
+// a JSON that names a newer version than the APK beside it would send every TV into
+// an update that installs what it already has, again and again.
 //
-// No dependencies: a zip central-directory walk and a minimal AXML reader,
-// reading only the few kilobytes it needs from a 40 MB file.
+// No dependencies: a zip central-directory walk and a minimal AXML reader that read
+// only a few kilobytes of a 40 MB file.
 const fs = require("fs");
 const zlib = require("zlib");
 const crypto = require("crypto");
@@ -27,9 +21,8 @@ const readAt = (fd, pos, len) => {
   return n === len ? buf : buf.subarray(0, n);
 };
 
-// Where the central directory is: the end-of-central-directory record sits in
-// the last 64 KB (a zip comment can pad it). (lib/apksign.js reads the APK
-// Signing Block, which sits just before the central directory, from this too.)
+// The end-of-central-directory record sits in the last 64 KB (a zip comment can pad
+// it). lib/apksign.js uses this too.
 const zipLayout = (fd, size) => {
   const tailLen = Math.min(size, 65557);
   const tail = readAt(fd, size - tailLen, tailLen);
@@ -135,10 +128,9 @@ const parseManifest = (buf) => {
 };
 
 // ---- the public face ----
-// { versionName, versionCode, package, sizeBytes, mtimeMs, sha256 } or
-// { error } — cached per file by size + mtime, so a republished file is
-// re-read once. (One slot per path: the TV's and the phone's APK are read
-// turn about, and must not push each other out.)
+// { versionName, versionCode, package, sizeBytes, mtimeMs, sha256 } or { error },
+// cached per file by size + mtime. One slot per path: the TV's and the phone's APK
+// are read turn about.
 const cache = new Map(); // apkPath -> { key, info }
 const read = (apkPath, { hash = true } = {}) => {
   let st;

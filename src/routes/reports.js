@@ -1,9 +1,12 @@
-// "Report a problem" — one form in the app, one list for the admin.
+// "Report a problem": one form in the app, one list for the admin. A report is the
+// viewer's words plus what the client knew at the time (the screen, the title, the
+// browser, the last client-side errors, the app version). Stored in
+// data/reports.json, pushed to the admin's phone (notify) and to the admin panel
+// live.
 //
-// A report is the viewer's words plus what the client knew at the time:
-// the screen, the title being played, the look, the browser, the last few
-// client-side errors, the app version. Stored in data/reports.json, pushed
-// to the admin's phone (notify) and to the admin panel live.
+// add(): `extra` is what a feature adds to a report (a "Get another version" request
+// carries `replace`: media/replace.js); `quiet` skips the admin's phone (the feature
+// has told them already).
 const express = require("express");
 const path = require("path");
 const crypto = require("crypto");
@@ -14,8 +17,8 @@ const notify = require("../lib/notify");
 
 const store = new JsonStore(path.join(config.DATA_DIR, "reports.json"), { reports: [] });
 const MAX = 500;
-// [report trail] the heavy parts (the steps, the facts, the server's side) are kept on the
-// newest reports only: older ones keep their words and their old context (lib/reporttrail.js)
+// the heavy parts (the steps, the facts, the server's side: lib/reporttrail.js) are
+// kept on the newest reports only; older ones keep their words and their context
 const TRAIL_KEEP = 100;
 const trailLib = require("../lib/reporttrail");
 const router = express.Router();
@@ -33,21 +36,18 @@ const startupOf = (s) => {
   return { total: ms(s.total), slow: STEP_RE.test(String(s.slow)) ? String(s.slow) : null, path: clean(s.path, 12) || null, steps, ...(srv && Object.keys(srv).length ? { srv } : {}) };
 };
 
-// File one report. `extra` is what a feature adds to it (a "Get another
-// version" request carries `replace`: media/replace.js); `quiet` skips the
-// admin's phone (the feature has told them already).
 // What the server itself did for the title being played, from this address
-// (lib/starttrace.js): its start — when the first segment went out, how long
-// it waited here — and its last few segments (a "loading too long" mid-play:
-// were they slow to be made, or slow to arrive?).
+// (lib/starttrace.js): when the first segment went out, how long it waited here, and
+// its last few segments (a "loading too long" mid-play: slow to be made, or slow to
+// arrive?).
 const serverSideOf = (ip, itemId) => {
   if (!ip || !itemId) return null;
   try { return require("../lib/starttrace").of(ip, String(itemId), { maxAgeMs: 3 * 3600 * 1000 }); } catch { return null; }
 };
 
-// Whose report it is, as the server can tell: the signed-in session, else
-// the profile the client names (by id, then by name) — only to read that
-// profile's own recent plays and downloads for the admin.
+// Whose report it is, as the server can tell: the signed-in session, else the
+// profile the client names (by id, then by name). Only to read that profile's own
+// recent plays and downloads for the admin.
 const profileIdOf = (req, ctx, profile) => {
   try {
     const s = req ? require("../lib/authz").sessionFor(req) : null;
@@ -80,8 +80,8 @@ const add = ({ text, profile = null, context = {}, ip = null, extra = null, quie
       route: clean(ctx.route, 200).replace(/^(#\/(?:party|group|pair|reset|claim|invite)\/)[^/?]+/, "$1…"),
       title: clean(ctx.title, 200) || null,
       itemId: clean(ctx.itemId, 80) || null,
-      // the person's own words about a copy ("Problem with this copy? → Other": the
-      // sheet asks for them first, Jesse's report 2026-11-08), kept apart from the text
+      // the person's own words about a copy ("Problem with this copy? → Other"), kept
+      // apart from the text
       note: clean(ctx.note, 300).replace(/\s+/g, " ") || null,
       look: clean(ctx.look, 20) || null,
       ua: clean(ctx.ua, 300),
@@ -103,7 +103,7 @@ const add = ({ text, profile = null, context = {}, ip = null, extra = null, quie
       // the start-up step by step from the press: { total, slow, path, steps: [[name, ms]…], srv }
       startup: startupOf(ctx.startup),
       server: serverSideOf(ip, clean(ctx.itemId, 80)),
-      // [report trail] the last steps, the device and app, the player, the last requests
+      // the last steps, the device and app, the player, the last requests
       trail: trailLib.cleanTrail(ctx.trail, { names: otherNames(profileId, who) }),
       env,
       player: trailLib.cleanPlayer(ctx.player),

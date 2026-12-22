@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Every store kept in SQLite (src/lib/sqlitestore.js), written back as the
-// JSON file it was before the switch — the way back to an older Aurora.
+// Every store kept in SQLite (src/lib/sqlitestore.js), written back as its JSON
+// file: the way back to an Aurora from before SQLite.
 //
 //   node scripts/sqlite-export.js                  into the data folder, for a downgrade.
 //                                                  Aurora must be STOPPED (it refuses otherwise).
@@ -9,18 +9,13 @@
 //   node scripts/sqlite-export.js --data <folder>  a data folder other than this install's
 //   --dry-run                                      only say what would be written
 //
-// GOING BACK TO AN OLDER VERSION:
-//   1. stop Aurora
-//   2. node scripts/sqlite-export.js
-//   3. check out / install the older version and start it: it reads the JSON
-//      files as it always did (data/aurora.db is left where it is; it does
-//      not look at it)
-// Coming forward again later imports those JSON files into SQLite again (a
-// JSON file newer than the database is the truth — sqlitestore.js).
+// To go back: stop Aurora, run this, check out the older version and start it.
+// data/aurora.db stays where it is and is ignored. Coming forward again imports the
+// JSON files into SQLite (a JSON file newer than the database is the truth).
 //
-// Nothing is deleted. A store whose JSON file is already newer than its rows
-// is left alone (it is the truth already). Each file is written atomically
-// and read back before it is counted. Exit code 1 when anything failed.
+// Nothing is deleted. A store whose JSON file is already newer than its rows is left
+// alone. Each file is written atomically and read back before it is counted. Exit
+// code 1 when anything failed.
 "use strict";
 const fs = require("fs");
 const path = require("path");

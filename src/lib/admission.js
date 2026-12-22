@@ -1,33 +1,22 @@
-// Who gets the event loop next, for the few requests that are heavy.
+// Who gets the event loop next, for the few heavy requests (Home, the library list,
+// a search: 5 to 50 ms each). Sixty of them back to back keep everyone else waiting,
+// segments included: one device asking for Home on 64 connections cost everybody
+// else 6.4 s.
 //
-// The server answers everything on one thread. A request that takes 5–50 ms
-// of it (composing Home, the library list, a search) is fine alone; sixty of
-// them arriving together are handled back to back, and every other request —
-// including a viewer's next video segment, already on disk — waits for the
-// whole run. Measured: one signed-in device asking for Home on 64 connections
-// made everybody else wait 6.4 s.
+// Applied only to routes that say so (lane.middleware()):
 //
-// Two rules, applied only to the routes that say so (lane.middleware()):
+//   TURNS. The first heavy request runs at once; the next is started from
+//   setImmediate, so everything else that arrived is answered in between. A turn is
+//   one request on a quiet server and grows with how long the other work took
+//   (SLICE_MAX_MS at most), so under a rush the heavy ones get about half of the
+//   loop and are not starved by what they give way to.
 //
-//   HEAVY REQUESTS TAKE TURNS WITH EVERYTHING ELSE. The first one runs at
-//   once; the next is started from setImmediate, so everything else that has
-//   arrived — segments, pictures, health checks, other people's small
-//   requests — is answered in between. A turn's worth of heavy work is one
-//   request when the server is otherwise quiet, and grows with how long the
-//   other work took (as much time again, SLICE_MAX_MS at most): under a rush
-//   the heavy requests get about half of the loop instead of one place per
-//   lap, so they are not starved by the very traffic they give way to — and
-//   nobody else waits behind more than one slice of them.
+//   A FAIR SHARE. A client (its session, else its address) may have `perClient`
+//   heavy requests in hand; up to `perClientQueue` more wait, taken in rotation with
+//   other clients'. Past that, or after `maxWaitMs`, the answer is 429 with
+//   Retry-After. The apps' own starts are far inside the limits.
 //
-//   A FAIR SHARE EACH. A client (its session, else its address) may have
-//   `perClient` heavy requests in hand at once; further ones wait their turn,
-//   up to `perClientQueue` of them, taken in rotation with other clients'.
-//   Past that the answer is 429 with Retry-After at once — and a request that
-//   has waited `maxWaitMs` gets the same. The website's boot (Home and the
-//   library together) and the TV's prefetch are far inside the limits.
-//
-// A route that can answer from memory (lib/answermemo.js) does so BEFORE it
-// enters the lane: a cached answer is never queued.
+// A route that can answer from memory (lib/answermemo.js) does so BEFORE it enters the lane.
 "use strict";
 const netaddr = require("./netaddr");
 
@@ -120,9 +109,9 @@ const createLane = (opts = {}) => {
       }
       forget(key, c);
     }
-    // This turn's slice: as long as everything else took since the last one,
-    // within the two bounds. Synchronous handlers (Home, the library list)
-    // run inside start(), so the clock sees what they cost.
+    // This turn's slice: as long as everything else took since the last one, within the
+    // two bounds. Synchronous handlers run inside start(), so the clock sees what they
+    // cost.
     const sliceStart = d.clock();
     const budget = Math.min(cfg.sliceMaxMs, Math.max(cfg.sliceMinMs, sliceStart - lastSliceEnd));
     for (let started = 0; started < cfg.sliceMaxJobs; started++) {

@@ -1,7 +1,8 @@
-// The drawn names of films and shows are made for any ground, some for paper: "Severance" comes in
-// black, "Contact" in dark blue, and on Aurora's night they could not be read. Such a picture is made
-// readable once, when it is first asked for: a black one white, a dark one lighter. What reads well
-// stays as it was drawn (a deep red does).
+// The drawn names of films and shows are made for any ground, some for paper:
+// "Severance" comes in black, "Contact" in dark blue, unreadable on Aurora's night.
+// Such a picture is made readable once, when it is first asked for: a black one
+// white, a dark one lighter. What reads well stays as it was drawn (a deep red
+// does).
 "use strict";
 const fs = require("fs");
 const config = require("../config");

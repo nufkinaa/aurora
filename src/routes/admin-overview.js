@@ -1,6 +1,6 @@
 // What the admin's screens open with:
-//   GET /api/admin/home        the whole first screen in one answer (it is also
-//                              what the sign-in form checks the password with)
+//   GET /api/admin/home        the whole first screen in one answer (the sign-in form
+//                              also checks the password with it)
 //   GET /api/admin/titles      one short line per film and show
 //   GET /api/admin/titles/:id  one title: its files, and who watched it
 const path = require("path");

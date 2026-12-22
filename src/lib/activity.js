@@ -1,6 +1,5 @@
-// Who is watching right now, and today's numbers: the admin's Home
-// (routes/admin-overview.js). build() is pure (test/activity.test.js);
-// gather() reads the modules.
+// Who is watching right now, and today's numbers, for the admin's Home
+// (routes/admin-overview.js). build() is pure; gather() reads the modules.
 "use strict";
 
 // "Only Murders in the Building S2E10" -> { title, episode: "S2 E10" }

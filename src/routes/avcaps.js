@@ -1,17 +1,15 @@
-// A device's report of what it can play (media/avcaps.js), and the decision
-// it buys (media/playpath.js) — TV round 2026-10-19, "direct play".
+// A device's report of what it can play (media/avcaps.js), and the decision it buys
+// (media/playpath.js).
 //
 //   POST /api/caps            { client: "tv"|"web", video, audio, hdr, … }
 //                             → { id }   the name to send as ?caps= on the
 //                             reads that ask how a title plays
-//   GET  /api/caps/:id        the report as it was kept (the device checks
-//                             read it; 404 when it is not known)
+//   GET  /api/caps/:id        the report as it was kept (404 when unknown)
 //   GET  /api/caps/:id/play/:itemId    the decision for one library title,
-//                             with every line of `why` (the device checks)
+//                             with every line of `why`
 //
-// /api/item/:id?caps=<id> and /api/torrents/sources?caps=<id> carry the
-// decision as `play` (decisionFor below); without ?caps= they answer exactly
-// as before.
+// /api/item/:id?caps=<id> and /api/torrents/sources?caps=<id> carry the decision as
+// `play` (decisionFor below); without ?caps= they do not.
 "use strict";
 const express = require("express");
 const avcaps = require("../media/avcaps");

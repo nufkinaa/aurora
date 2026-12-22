@@ -1,17 +1,14 @@
-// Understanding the log, instead of counting it. Four checks share one pass
-// over the warning and error lines (read incrementally from lib/logbuffer.js,
-// never the whole buffer twice):
+// Understanding the log instead of counting it. Four checks share one pass over the
+// warning and error lines, read incrementally from lib/logbuffer.js:
 //
 //   errors     the KNOWN problems (signatures.js): what each means, how many,
 //              and what to press. Also the counted ones that leave no line.
-//   newerrors  a kind of error never seen before — reported ONCE, the first
-//              time it repeats; afterwards it is "seen" and only counted.
+//   newerrors  a kind of error never seen before: reported ONCE, the first
+//              time it repeats; afterwards it is only counted.
 //   offenders  the same file or title failing again and again: named.
 //   errtrend   errors this hour against what is usual for this hour of day.
 //
-// Everything that decides is a pure function (lines / counts in, verdict
-// out) and is exported for the tests; the check functions at the bottom only
-// gather and phrase.
+// Everything that decides is a pure function; the checks at the bottom only gather and phrase.
 "use strict";
 const path = require("path");
 const { normalizeMessage, topMessages, plural, hourKey, pressFor, median } = require("./util");
@@ -31,11 +28,9 @@ const NEW_WARN_MS = HOUR; // …and colours the check for its first hour
 
 // ------------------------------------------------------------ pure parts
 
-// The file name at the end of a path as it was LOGGED — which may have come
-// from a Windows box ("D:\\Movies\\X.mkv" in the log) while this server runs on Linux, or
-// the other way round. path.basename only knows the running system's own
-// separator: on Linux it handed a whole Windows path back as the "name" (and
-// failed CI on every push since 1.6.73).
+// The file name at the end of a path as it was LOGGED, by either system's separator:
+// path.basename knows only the running system's own, and on Linux hands a whole
+// Windows path back.
 const fileNameOf = (p) => String(p).split(/[\\/]/).filter(Boolean).pop() || String(p);
 
 // Which file or title a failing line is about: [pattern, kind of subject, what was being done].
@@ -86,9 +81,9 @@ const knownFindings = (events, now, windowMs = WINDOW_MS) => {
   return out.sort((a, b) => rank[a.sig.level] - rank[b.sig.level] || b.n - a.n);
 };
 
-// Unknown errors. `fps` is the persisted table (mutated); `fresh` the lines
-// digested since the last round; `events` everything in memory.
-// Returns the fingerprints reported for the first time by THIS call.
+// Unknown errors. `fps` is the persisted table (mutated); `fresh` the lines digested
+// since the last round; `events` everything in memory. Returns the fingerprints THIS
+// call reports for the first time.
 const noteFingerprints = (fps, fresh, events, now, { repeats = NEW_REPEATS, windowMs = WINDOW_MS } = {}) => {
   for (const e of fresh) {
     if (!e.fp) continue;
@@ -121,9 +116,9 @@ const expireFingerprints = (fps, now, { ttlMs = FP_TTL_MS, max = FP_MAX } = {}) 
   return dropped;
 };
 
-// Repeat offenders. `events`: digested log lines; `playFailures`: { id: n }
-// from the play marks; `nameOf(kind, value)`: a file or title name, or null.
-// One entry per subject that failed `min` times or more, worst first.
+// Repeat offenders. `events`: digested log lines; `playFailures`: { id: n } from the
+// play marks; `nameOf(kind, value)`: a file or title name, or null. One entry per
+// subject that failed `min` times or more, worst first.
 const offenders = (events, playFailures, nameOf, now, { windowMs = KEEP_MS, min = 3 } = {}) => {
   const by = new Map();
   const add = (key, name, doing, n) => {
@@ -147,10 +142,10 @@ const offenders = (events, playFailures, nameOf, now, { windowMs = KEEP_MS, min 
     .map((o) => ({ name: o.name, n: o.n, doing: Object.entries(o.doing).sort((a, b) => b[1] - a[1]).map(([d, c]) => `${d} ×${c}`).join(", ") }));
 };
 
-// Is this hour's count a spike? `hours` is { "YYYY-MM-DDTHH": n } (local
-// time). The baseline is the same hour of day on earlier days; with fewer
-// than three such days, every earlier hour on record; with less than half a
-// day of history there is no baseline and nothing is called a spike.
+// Is this hour's count a spike? `hours` is { "YYYY-MM-DDTHH": n } (local time). The
+// baseline is the same hour of day on earlier days; with fewer than three such days,
+// every earlier hour on record; with less than half a day of history nothing is a
+// spike.
 //   spike = count >= max(floor, 3 × usual + 5)
 const spike = (hours, now, { floor = 10 } = {}) => {
   const key = hourKey(now);
@@ -184,8 +179,8 @@ const pruneHours = (hours, now, kept = HOURS_KEPT) => {
 
 const live = { cursor: 0, events: [], fresh: [], roundAt: 0, news: [] };
 
-// Read what is new in the log buffer, once per round (the four checks of a
-// round share it). `o`: { logbuffer, store, now } — seams for the tests.
+// Read what is new in the log buffer, once per round (its four checks share it).
+// `o`: { logbuffer, store, now }, for the tests.
 const pass = (o = {}) => {
   const now = o.now || Date.now();
   if (!o.force && live.roundAt && now - live.roundAt < 5000) return live;
@@ -251,7 +246,7 @@ const checkErrors = async (ctx = {}) => {
   }
   const n = findings.length;
   const summary = `${plural(errors, "error")}, ${plural(warns, "warning")} in the last 15 min` + (n ? ` · ${plural(n, "known problem")}` : " · nothing Aurora recognises as a problem");
-  // lines that are neither known nor yet reported as new still deserve their old one-line mention
+  // lines that are neither known nor reported as new still get a one-line mention
   const rest = recent.filter((e) => !e.sig);
   const top = n ? [] : topMessages(rest, 3);
   return { status, summary, detail: top.length ? "Most repeated: " + top.map((t) => `${t.n}× ${t.sample}`).join(" ‖ ") : null, findings };

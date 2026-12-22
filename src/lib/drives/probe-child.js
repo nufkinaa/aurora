@@ -1,13 +1,7 @@
-// The part of the drives feature that touches a drive — run as its OWN
-// process (lib/drives/run.js), never inside the server.
-//
-// Why a process: a network drive mounted "hard" (NFS's default) that stops
-// answering makes every file call on it wait for ever. Inside the server
-// such a call sits in libuv's thread pool (a handful of threads shared by
-// ALL file I/O, DNS and compression), or on the event loop itself for a
-// synchronous call — a few of them and nobody in the house can watch
-// anything. Out here it only holds this process, which the server stops
-// waiting for after its timeout (and kills).
+// The part of the drives feature that touches a drive, run as its OWN process
+// (lib/drives/run.js), never inside the server: on a network drive mounted "hard"
+// (NFS's default) that stops answering, every file call waits for ever, and a few of
+// those fill libuv's thread pool, which ALL file I/O shares.
 //
 //   node probe-child.js '<json>'   { op, ...args }  →  stdout: one JSON line
 //
@@ -25,8 +19,7 @@
 //   ends     { paths }                 length + hash of the first and last MB of each
 //   land     { temp, dst }             rename each file of temp into dst, then drop temp
 //   rmtree   { dir }                   delete a folder and everything in it
-//   backupCopy / backupInspect / backupFetch   the copies of the
-//            household's data on the drive (lib/drivecopies-ops.js)
+//   backupCopy / backupInspect / backupFetch   lib/drivecopies-ops.js
 "use strict";
 const fs = require("fs");
 const path = require("path");
@@ -51,15 +44,11 @@ const readable = (dir) => {
   } catch { return false; }
 };
 
-// Aurora's share of a drive: the bytes its files take ON THE DISK (allocated
-// blocks, as `df` counts them: a torrent left half-done in staging is
-// mostly holes, and its full length is not on the disk). Each file is
-// counted once however it is reached — a hard link between staging and
-// the library, a folder inside another folder in `paths`, the same folder
-// twice under two spellings — and the walk never leaves the file system its
-// folder is on (a drive mounted inside a library folder is that drive's).
-// Aurora's own test files (`.aurora-speedtest-*`, `.aurora-check-*`) are
-// not Aurora's share.
+// Aurora's share of a drive: the bytes its files take ON THE DISK (allocated blocks,
+// as `df` counts them: a half-done torrent in staging is mostly holes). Each file is
+// counted once however it is reached (a hard link, a folder inside another in
+// `paths`, two spellings), and the walk never leaves the file system its folder is
+// on. Aurora's own test files do not count.
 const usage = ({ paths = [], budgetMs = 60000 }) => {
   const until = Date.now() + budgetMs;
   const seenFiles = new Set();
@@ -166,9 +155,9 @@ const ddSeconds = (stderr) => {
   return m ? parseFloat(m[1].replace(",", ".")) : null;
 };
 
-// The file calls the speed check makes, in one place — so a test can make
-// the drive slow (AURORA_DRIVES_FAKE_SLOW_MS_PER_MB: every MB written or read
-// takes that much longer) and see the check stop on its budget.
+// The file calls the speed check makes, in one place so that a test can make the
+// drive slow (AURORA_DRIVES_FAKE_SLOW_MS_PER_MB) and see the check stop on its
+// budget.
 const slowMsPerMB = () => Number(process.env.AURORA_DRIVES_FAKE_SLOW_MS_PER_MB || 0) || 0;
 const nap = (ms) => { if (ms > 0) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); };
 const io = {
@@ -182,8 +171,8 @@ const io = {
     return bytesRead;
   },
 };
-// A line the parent keeps while the check runs: if the check is stopped on
-// its deadline, what was measured so far still counts (run.js `progress`).
+// A line the parent keeps: if the check is stopped on its deadline, what was
+// measured so far still counts (run.js `progress`).
 const emit = (o) => { if (require.main !== module) return; try { fs.writeSync(1, JSON.stringify({ progress: o }) + "\n"); } catch {} };
 const hr = () => process.hrtime.bigint();
 const secSince = (t) => Number(hr() - t) / 1e9;
@@ -195,8 +184,8 @@ const alive = (pid) => {
   if (pid === process.pid) return true;
   try { process.kill(pid, 0); return true; } catch (e) { return !!(e && e.code === "EPERM"); }
 };
-// Delete them in `dirs` (not recursive): those of a process that is gone (or
-// in `pids`: the parent killed it), and any older than maxAgeMs.
+// Delete them in `dirs` (not recursive): those of a process that is gone (or in
+// `pids`: the parent killed it), and any older than maxAgeMs.
 const sweep = ({ dirs = [], pids = [], maxAgeMs = 10 * 60 * 1000 }) => {
   const removed = [];
   const now = Date.now();
@@ -217,8 +206,8 @@ const sweep = ({ dirs = [], pids = [], maxAgeMs = 10 * 60 * 1000 }) => {
   return { removed };
 };
 
-// One reader, by dd with O_DIRECT (no page cache, no read-ahead), in pieces
-// so it stops on its budget. On a network drive this is bound by round trips.
+// One reader, by dd with O_DIRECT (no page cache, no read-ahead), in pieces so it
+// stops on its budget. On a network drive this is bound by round trips.
 const directRead = (file, bytes, until) => {
   const PIECE = 16; // MB
   const total = Math.floor(bytes / MB);
@@ -249,9 +238,8 @@ const bufferedRead = (file, bytes, until) => {
   const s = secSince(t);
   return { mb: read / MB, MBps: read && s > 0 ? read / MB / s : null, cut: read < bytes };
 };
-// N readers at once, each on its own part of the file with its own handle
-// (its own read-ahead) — several people watching at the same time. The
-// figure is all of them together.
+// N readers at once, each on its own part of the file with its own handle (its own
+// read-ahead), as several people watching. The figure is all of them together.
 const parallelRead = async (file, bytes, until, readers) => {
   const part = Math.floor(bytes / readers / MB) * MB;
   if (part < MB) return { mb: 0, MBps: null, cut: false };
@@ -278,8 +266,8 @@ const parallelRead = async (file, bytes, until, readers) => {
 };
 
 // sizeMB    the most it writes (it stops earlier when its time is used)
-// budgetMs  the time the whole check may take; each step has its share and
-//           stops when that is used, keeping what it measured (`partial`, `cut`)
+// budgetMs  the time the whole check may take; each step stops when its share is
+//           used, keeping what it measured (`partial`, `cut`)
 // network   a network drive: synced every 8 MB (a sync never waits on much)
 const speed = async ({ dir, sizeMB = 256, budgetMs = 18000, network = false, readers = 4 }) => {
   const started = Date.now();
@@ -294,9 +282,8 @@ const speed = async ({ dir, sizeMB = 256, budgetMs = 18000, network = false, rea
   const chunk = crypto.randomBytes(4 * MB); // random: a compressing file system cannot cheat
   const dd = hasDd();
   try {
-    // 1. sequential write, synced every few MB, so the time is what reached
-    //    the drive (unsynced writes land in memory at once: a time check
-    //    between them let the whole file through, then one long sync waited)
+    // 1. sequential write, synced every few MB so that the time is what reached the
+    // drive: unsynced writes land in memory at once
     let written = 0;
     let unsynced = 0;
     let lastEmit = 0;
@@ -408,10 +395,9 @@ const tree = ({ dir }) => {
   return { files, bytes };
 };
 
-// Copy `src` to `dst` for at most maxMs, from where an earlier call stopped
-// (the length of `dst`). `resume`: the first call after a restart — it
-// starts RESUME_BACK earlier, since the last bytes written before a crash
-// may not have reached the disk.
+// Copy `src` to `dst` for at most maxMs, from where an earlier call stopped (the
+// length of `dst`). `resume`, the first call after a restart, starts RESUME_BACK
+// earlier: the last bytes before a crash may not have reached the disk.
 const RESUME_BACK = 16 * MB;
 const copy = ({ src, dst, maxMs = 15000, resume = false }) => {
   const size = fs.statSync(src).size;
@@ -455,11 +441,10 @@ const ends = ({ paths = [] }) => {
   return out;
 };
 
-// Put every file of the temp folder in place under `dst`, one rename each (a
-// rename on one drive is all or nothing). A file already there with the same
-// fingerprint is that file (a landing picked up again after a restart); one
-// that differs is kept, and the incoming file lands beside it as
-// "<name> (moved).ext". Then the temp folder goes. Safe to call again.
+// Put every file of the temp folder in place under `dst`, one rename each. A file
+// already there with the same fingerprint is that file (a landing picked up again);
+// one that differs is kept, and the incoming file lands beside it as "<name>
+// (moved).ext". Then the temp folder goes. Safe to call again.
 const land = ({ temp, dst }) => {
   const landed = [];
   const beside = [];
@@ -518,9 +503,8 @@ const OPS = {
 if (require.main === module) {
   let args;
   try { args = JSON.parse(process.argv[2] || "{}"); } catch { args = {}; }
-  // (test seam: a drive that never answers — the parent's timeout is what is tested)
-  // (…and with AURORA_DRIVES_FAKE_HANG_SWITCH, only while that file exists: a private
-  // test server's drive can stop answering, and answer again, while it runs)
+  // for tests: a drive that never answers; with AURORA_DRIVES_FAKE_HANG_SWITCH, only
+  // while that file exists
   const hangOn = () => !process.env.AURORA_DRIVES_FAKE_HANG_SWITCH || fs.existsSync(process.env.AURORA_DRIVES_FAKE_HANG_SWITCH);
   if (process.env.AURORA_DRIVES_FAKE_HANG && String(args.path || args.dir || (args.paths || [])[0] || (args.dirs || [])[0] || "").startsWith(process.env.AURORA_DRIVES_FAKE_HANG) && hangOn()) {
     setInterval(() => {}, 1 << 30);

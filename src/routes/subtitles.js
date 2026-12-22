@@ -1,9 +1,8 @@
-// Subtitles on demand for a library title: the player asks for a language
-// its file doesn't carry, the providers (OpenSubtitles, Wizdom) are searched
-// by IMDb id, the best few are written as sidecars next to the video — for
-// everyone, for good — and the fresh tracks are answered so the player can
-// switch one on without a reload. The library index is rebuilt so the new
-// files have ids the stream route can serve.
+// Subtitles on demand for a library title: the player asks for a language its file
+// doesn't carry, the providers (OpenSubtitles, Wizdom) are searched by IMDb id, the
+// best few are written as sidecars next to the video, for everyone, and the fresh
+// tracks are answered so the player can switch one on without a reload. The library
+// index is rebuilt so the new files have ids the stream route can serve.
 const express = require("express");
 const scanner = require("../media/scanner");
 const websubs = require("../media/websubs");
@@ -13,9 +12,9 @@ const metadata = require("../media/metadata");
 
 const router = express.Router();
 
-// The name of the release a library file came from: the torrent's own file
-// name when Aurora downloaded it (downloads keep it as `release`), else the
-// file's name, which for a file added by hand usually IS the release name.
+// The name of the release a library file came from: the torrent's own file name when
+// Aurora downloaded it (downloads keep it as `release`), else the file's name, which
+// for a file added by hand usually IS the release name.
 const releaseOf = (videoPath) => {
   try {
     const job = require("../media/downloads").rawJobs().find((j) => j && j.destPath === videoPath && j.release);
@@ -64,9 +63,8 @@ const fetchFor = async (id, lang) => {
     } catch {}
   }
   if (!imdbId) return { error: "no IMDb match for this title" };
-  // What is being watched, so the files timed for it come first: the release
-  // name the download had (its torrent's file name), else the file's own
-  // name; its frame rate and length for the timing repairs.
+  // What is being watched, so the files timed for it come first: the release name, and
+  // the file's frame rate and length for the timing repairs.
   const facts = (await metadata.probeAsync(entry.path).catch(() => null)) || {};
   const release = releaseOf(entry.path);
   const tracks = (await websubs.list(isEpisode ? "series" : "movie", imdbId, item.season, item.episode, { release, fps: facts.video && facts.video.fps }))
@@ -79,9 +77,8 @@ const fetchFor = async (id, lang) => {
   });
   if (!written.length) return { tracks: [] };
   await rescanSoon(entry.path); // (sidecars get their ids here)
-  // the fresh files are lined up against the video's own text track, if it
-  // has one, in the background (media/sublang.js) — the next load of the
-  // track is served in time
+  // the fresh files are lined up against the video's own text track, if it has one, in
+  // the background (media/sublang.js)
   try {
     const sublang = require("../media/sublang");
     for (const job of scanner.subtitleSyncWork()) if (job.path === entry.path) sublang.enqueue(job);
@@ -111,9 +108,9 @@ router.post("/api/subtitles/fetch", async (req, res) => {
   try {
     const r = await p;
     console.log(`[subs] fetch ${lang} for ${id.slice(0, 12)}: ${r.error ? r.error : `${(r.tracks || []).length} track(s)`}`);
-    // No Hebrew from the providers either: one is translated in the
-    // background when the server has an AI key (media/subai.js); the player
-    // is told, and hears "subtitle_sync" when it is ready.
+    // No Hebrew from the providers either: one is translated in the background when the
+    // server has an AI key (media/subai.js); the player hears "subtitle_sync" when it is
+    // ready.
     if (lang === "he" && !(r.tracks && r.tracks.length)) {
       let ai = null;
       try { ai = require("../media/subai").asked(id); } catch {}
@@ -127,23 +124,17 @@ router.post("/api/subtitles/fetch", async (req, res) => {
 });
 
 // ---------- Resync: the subtitle on screen against what is said ----------
-// media/subaudio.js. The player sends the title, the track's address (as the
-// title lists it) and the audio track it is playing (0-based among the
-// file's audio streams); this starts the alignment (or joins the one running
-// for that subtitle) and answers at once. The player then asks
-// /api/subtitles/resync/status with the same body until it is done, and
-// reloads the track: the corrected timing is served from then on, to every
-// device. /undo puts the file's own timing back, for everyone.
-// The track as the title lists it: "/stream/subtitle/<id>" or
-// "/stream/embedded/<video id>/<n>". A player may hold it as the address it
-// LOADED — absolute ("http://host:4000/stream/subtitle/…"), with a query
-// (a token, a cache-buster), a trailing slash — so the path is taken out of
-// whatever came. (2026-10-20: a Resync during playback was refused for every
-// track of a title — "that subtitle is not one of this title's" — and worked
-// once playback stopped; not reproduced on a private instance with direct,
-// jit, episode and concurrent-rescan playback, so the route now accepts every
-// spelling of the same track, checks a sidecar against the title's FILES as
-// well as its listing, and says in the log exactly what it refused.)
+// media/subaudio.js. The player sends the title, the track's address (as the title
+// lists it) and the audio track it is playing (0-based among the file's audio
+// streams); this starts the alignment (or joins the one running for that subtitle)
+// and answers at once. The player then asks /api/subtitles/resync/status with the
+// same body until it is done, and reloads the track: the corrected timing is served
+// from then on, to every device. /undo puts the file's own timing back, for
+// everyone.
+//
+// The track is "/stream/subtitle/<id>" or "/stream/embedded/<video id>/<n>". A
+// player may hold it as the address it LOADED (absolute, with a query, a trailing
+// slash), so the path is taken out of whatever came.
 const trackPathOf = (track) => {
   let s = String(track || "").trim();
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(s)) {
@@ -163,18 +154,16 @@ const refused = (id, track, item, why) => {
   }
   return { error: "that subtitle is not one of this title's", status: 404 };
 };
-// Is the track this title's? The listing in hand says so for nearly every
-// call. When it does not, the FILES decide — never only a build of the
-// library that may be older than the files or (before 2026-12-07) half made:
-//   * a sidecar: one of the video's own subtitle files as the disk has them
-//     now (scanner.subtitleFilesOf: the listing's own rules), found by the id
-//     its address carries — even when the registry does not hold that id;
-//   * a track inside the file: of THIS file (its registered id, or the id
-//     its path had before a "Get another version" pinned it to the title's),
-//     a text stream the probe of the file knows.
-// A track of another title, a file that is no subtitle, a made-up id: still
-// refused. (2026-10-20: while a title PLAYED, every Resync / status / undo of
-// its tracks was refused and worked again once playback stopped.)
+// Is the track this title's? The listing in hand says so for nearly every call. When
+// it does not, the FILES decide, never only a build of the library that may be older
+// than the files:
+//   * a sidecar: one of the video's own subtitle files as the disk has them now
+//     (scanner.subtitleFilesOf), found by the id its address carries, even when the
+//     registry does not hold that id;
+//   * a track inside the file: of THIS file (its registered id, or the id its path had
+//     before a "Get another version" pinned it to the title's), a text stream the probe
+//     of the file knows.
+// A track of another title, a file that is no subtitle, a made-up id: refused.
 const subOf = (id, track) => {
   const entry = scanner.resolve(id);
   if (!entry || !entry.path || entry.kind !== "video") return { error: "not in the library", status: 404 };

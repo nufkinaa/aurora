@@ -1,6 +1,5 @@
-// AI recommender route. Entirely additive: when no key is configured
-// /api/ai/status reports off, the client hides the tab, and nothing else in the
-// app changes behaviour.
+// AI recommender route. When no key is configured, /api/ai/status reports off and
+// the client hides the tab.
 const express = require("express");
 const ai = require("../media/ai");
 
@@ -11,12 +10,11 @@ router.get("/api/ai/status", (req, res) => {
   res.json({ enabled: ai.enabled() });
 });
 
-// A budget per DEVICE. This spends real money, so an accidental loop (or a
-// bored household member holding Enter) must not run up a bill. Keyed the
-// way lib/ratelimit.js keys a client — the device's session, else its
-// address with X-Forwarded-For believed only from a trusted proxy. It was
-// req.ip: behind the site's reverse proxy that is the proxy itself, so every
-// visitor of nufurora.com shared ONE budget of ten a minute.
+// A budget per DEVICE: this spends real money, so a loop or a held Enter must not
+// run up a bill. Keyed the way lib/ratelimit.js keys a client: the device's session,
+// else its address, with X-Forwarded-For believed only from a trusted proxy. Never
+// req.ip: behind a reverse proxy that is the proxy, and every visitor would share
+// one budget.
 const WINDOW_MS = 60 * 1000;
 const MAX_PER_WINDOW = 10;
 const hits = new Map(); // ip -> number[] timestamps
@@ -33,11 +31,10 @@ const overBudget = (ip) => {
   return list.length > MAX_PER_WINDOW;
 };
 
-// Who is asking, for their taste (media/ai.js): the profile the request names
-// (the body's "profile", else X-Profile — the TV sends it on every request —
-// else the session's own), only when this device may act as it, the same
-// test /api/home applies. Anything else: no one in particular, and the
-// picks are for a general audience, as they always were.
+// Who is asking, for their taste (media/ai.js): the profile the request names (the
+// body's "profile", else X-Profile, else the session's own), only when this device
+// may act as it, the same test /api/home applies. Anything else: no one in
+// particular, and the picks are for a general audience.
 const askerOf = (req) => {
   try {
     const profiles = require("../profiles");

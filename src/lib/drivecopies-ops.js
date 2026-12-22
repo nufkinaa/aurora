@@ -1,21 +1,17 @@
-// The part of "a copy of the household's data on every drive" that touches a
-// drive (lib/drivecopies.js) — run inside lib/drives/probe-child.js, in its
-// OWN process with a deadline and the lowest CPU / I/O priority, never in the
-// server: a network drive that stops answering then holds this process, not
-// the server's thread pool.
+// The part of lib/drivecopies.js that touches a drive. Runs inside
+// lib/drives/probe-child.js, a process of its own with a deadline and the lowest
+// priority: a network drive that stops answering then holds that process, not the
+// server's thread pool.
 //
 //   backupCopy    { dir, src, sha256, size, now, keep, noPrune }
-//                 put the staged archive `src` into `dir`: written as a
-//                 .partial, fsync'd, read back and checked (the whole file's
-//                 sha256, then every file inside against the manifest), only
-//                 then renamed to its name — and only then are older copies
-//                 rotated away (never on a failed copy, never with noPrune)
+//                 put the staged archive `src` into `dir`: written as a .partial,
+//                 fsync'd, read back and checked, only then renamed, and only then
+//                 are older copies rotated away (never with noPrune)
 //   backupInspect { dir, name }    one copy: checked, with what it holds
 //   backupFetch   { dir, name, dst }  one copy, copied to `dst` and checked there
 //
 // Only names like aurora-backup-YYYYMMDD-HHMMSS.tar.gz are ever read, listed,
-// rotated or deleted (lib/backup.js NAME_RE): nothing else in the folder is
-// ours to touch.
+// rotated or deleted: nothing else in the folder is ours.
 "use strict";
 const fs = require("fs");
 const path = require("path");
@@ -73,9 +69,8 @@ const copiesIn = (dir) => {
 
 const spaceOf = (dir) => { try { return deps.statfs(dir); } catch { return { free: null, total: null }; } };
 
-// Rotation, over the copies that pass their check only: a damaged copy never
-// holds a daily or weekly place (it would push a good one out), and is left
-// where it is — shown as damaged — until it is older than every window.
+// Rotation counts only the copies that pass their check: a damaged one must not push
+// a good one out. It stays, shown as damaged, until it is older than every window.
 const rotate = (dir, now, keep) => {
   const copies = copiesIn(dir);
   const good = copies.filter((c) => c.ok);

@@ -9,9 +9,9 @@ const router = express.Router();
 
 const { adminOnly } = realtime;
 
-// Who is asking: the session's profile in closed mode, else the profile id
-// the client says it is (open mode trusts that everywhere). The name comes
-// along so jobs from before ids were stored still match.
+// Who is asking: the session's profile in closed mode, else the profile id the
+// client says it is. The name comes along so that jobs stored without an id still
+// match.
 const viewerFor = (req, profileId) => {
   const authz = require("../lib/authz");
   const profiles = require("../profiles");
@@ -35,10 +35,9 @@ router.post("/api/downloads", gate.requireOn, (req, res) => {
   res.json(result);
 });
 
-// The requester opened a finished download (played it, or opened its page):
-// clears the "ready to play" nudge for that job. In closed mode the session
-// must own the profile; in open mode the profile id in the body is trusted,
-// same as every other per-profile write.
+// The requester opened a finished download (played it, or opened its page): clears
+// the "ready to play" nudge for that job. In closed mode the session must own the
+// profile; in open mode the profile id in the body is trusted.
 router.post("/api/downloads/:id/seen", (req, res) => {
   const profile = String((req.body || {}).profile || "");
   if (!profile || !require("../lib/authz").profileAllowed(req, profile)) {

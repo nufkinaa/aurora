@@ -8,8 +8,8 @@ const { execFile } = require("child_process");
 const serverUser = () => { try { return os.userInfo().username; } catch { return process.env.USER || ""; } };
 
 // sudo -n never asks for a password: without the sudoers line it fails at once.
-// execFile, never a shell. A timeout sends SIGTERM (sudo passes it on; the
-// helper puts back what it was half-way through).
+// execFile, never a shell. A timeout sends SIGTERM (sudo passes it on; the helper
+// puts back what it was half-way through).
 const run = (helper, args, timeoutMs) => new Promise((resolve) => {
   execFile("sudo", ["-n", helper, ...args], { timeout: timeoutMs, killSignal: "SIGTERM", windowsHide: true, maxBuffer: 1 << 20 }, (err, stdout, stderr) => {
     resolve({
