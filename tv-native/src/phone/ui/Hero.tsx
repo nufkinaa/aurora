@@ -6,6 +6,7 @@ import {Animated, Image, StyleSheet, Text, View, useWindowDimensions} from 'reac
 import {useDockHeight} from './Dock';
 import Icon from './Icon';
 import {logoArt} from './Pic';
+import Rise from './Rise';
 import {artPath, HeroItem, imgSrc, ImgSource} from '../../api';
 import Ends from '../../components/Ends';
 import {imdbOf} from '../../leadWords';
@@ -48,11 +49,13 @@ type Props = {
   story?: string | null;
   /** the buttons: Btn primary with `wide`, the others beside it */
   children?: React.ReactNode;
-  /** under the buttons */
+  /** under the buttons: a title's tools. More words lie on the picture then, so it is darker and they stand lower. */
   after?: React.ReactNode;
+  /** it is on its way: the picture rests, and the light comes up behind the words */
+  waiting?: boolean;
 };
 
-export default function Hero({item, share = 0, power, facts, small, big, ends, story, children, after}: Props) {
+export default function Hero({item, share = 0, power, facts, small, big, ends, story, children, after, waiting}: Props) {
   const h = useHeroHeight();
   const beside = useSideways();
   const first = sized(imdbOf(item) ? `${HUB}/background/medium/${imdbOf(item)}/img` : item.backdrop, ART_PX);
@@ -84,10 +87,13 @@ export default function Hero({item, share = 0, power, facts, small, big, ends, s
         fallbackBlur={item.backdrop ? 0 : 18}
         progress={share}
         power={power}
-        bend={size.bend}
-      />
+        bend={size.bend}>
+        {beside ? null : after || waiting ? <View style={[StyleSheet.absoluteFill, s.deep]} /> : null}
+        {waiting ? <View style={[StyleSheet.absoluteFill, s.rest]} /> : null}
+        {waiting ? <Rise /> : null}
+      </AuroraHeroArt>
       {beside ? <View pointerEvents="none" style={s.shade} /> : null}
-      <Animated.View style={[s.say, beside && s.sayBeside, {opacity: up, transform: [{translateY: up.interpolate({inputRange: [0, 1], outputRange: [10, 0]})}]}]}>
+      <Animated.View style={[s.say, !!(after || waiting) && s.sayLow, beside && s.sayBeside, {opacity: up, transform: [{translateY: up.interpolate({inputRange: [0, 1], outputRange: [10, 0]})}]}]}>
         <Name key={`${key} ${imdbOf(item)}`} name={item.showTitle || item.title || ''} imdb={imdbOf(item)} left={beside} />
         {shown.length ? <Facts of={shown} left={beside} /> : null}
         {small ? (
@@ -199,6 +205,9 @@ export function Name({name, imdb, left}: {name: string; imdb: string | null; /**
 
 const s = StyleSheet.create({
   say: {position: 'absolute', left: space.page, right: space.page, bottom: size.bend + 40, alignItems: 'center'},
+  sayLow: {bottom: size.bend + 26},
+  deep: {experimental_backgroundImage: ramp.deep},
+  rest: {backgroundColor: 'rgba(7,7,13,0.38)'},
   sayBeside: {bottom: size.bend + 24, maxWidth: 440, alignItems: 'flex-start'},
   shade: {...StyleSheet.absoluteFill, experimental_backgroundImage: ramp.beside},
   left: {textAlign: 'left'},
