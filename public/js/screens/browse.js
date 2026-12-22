@@ -212,7 +212,7 @@ const browse = (type) => async (root) => {
   grid.wait(viewWidth() < 760 ? 12 : 21);
   api.catalogGenres(type).then((r) => { genreList = r.genres || []; paintGenres(); }).catch(() => {});
   try { const l = await loadLibrary(); known(type === "show" ? l.shows : l.movies); } catch { known([]); }
-  if (st.got.length || hereOnly()) lay({ upTo: st.made });
+  if (st.got.length || hereOnly() || !st.hasMore) lay({ upTo: st.made });
   else next();
   const stopScroll = restoreScrollY(st.y);
   warmMyList().then(() => repaintQuick(grid.box));
@@ -241,7 +241,7 @@ const browse = (type) => async (root) => {
     for (const i of [...grid.items]) if (i.source === "stream" && own(i)) grid.swap(i, asCard(i));
   });
   return () => {
-    kept.set(type, { ...st, owner, y: scrollY || 0, made: grid.made });
+    kept.set(type, { ...st, failed: false, owner, y: scrollY || 0, made: grid.made });
     stopScroll();
     grid.stop();
     off();
