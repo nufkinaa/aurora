@@ -242,7 +242,7 @@ export const styles = StyleSheet.create({
   nameLong: {fontSize: 38, lineHeight: 42},
   logoRoom: {height: LOGO.h, justifyContent: 'flex-end', alignItems: 'flex-start'},
   logoUnknown: {width: LOGO.w, height: LOGO.h},
-  small: {...onPicture, color: colors.text, fontSize: 16, lineHeight: 22, fontWeight: '600', marginTop: 10, maxWidth: 520},
+  small: {...onPicture, color: colors.text, fontSize: 16, lineHeight: 22, fontWeight: '600', marginTop: 16, maxWidth: 520},
   star: {color: colors.star},
   big: {...onPicture, color: colors.text, fontSize: fontSize.title, lineHeight: 34, fontWeight: '700', letterSpacing: -0.7},
   bigRow: {flexDirection: 'row', alignItems: 'baseline', gap: 12},

@@ -253,7 +253,7 @@ const styles = StyleSheet.create({
   root: {flex: 1},
   center: {flex: 1, alignItems: 'center', justifyContent: 'center'},
   column: {position: 'absolute', top: 0, left: 0, right: 0},
-  facts: {flexDirection: 'row', alignItems: 'center', gap: 16, height: 22, marginTop: 8},
+  facts: {flexDirection: 'row', alignItems: 'center', gap: 16, height: 22, marginTop: 14},
   score: {flexDirection: 'row', alignItems: 'center', gap: 5},
   fact: {...onPicture, color: colors.text, fontSize: 16, lineHeight: 22, fontWeight: '600'},
   storyRoom: {minHeight: 52},
