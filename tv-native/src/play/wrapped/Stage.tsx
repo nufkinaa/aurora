@@ -33,6 +33,8 @@ const UNDER = 18; // how deep the rays' feet stand behind the planet
 
 const SUN = 128; // its glow
 
+/** The light of a star. */
+export const STARLIGHT = '#c8d8ff';
 const STEPS = Array.from({length: 13}, (_, i) => i / 12);
 
 const Rays = React.memo(function RaysView({byHour, width, height}: {byHour: number[] | undefined; width: number; height: number}) {
@@ -136,6 +138,6 @@ const styles = StyleSheet.create({
   ground: {position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: theme.colors.bg},
   window: {overflow: 'hidden'},
   sun: {position: 'absolute', left: -SUN / 2, width: SUN, height: SUN, alignItems: 'center', justifyContent: 'center'},
-  glow: {width: SUN, height: SUN, tintColor: '#c8d8ff', opacity: 0.7},
+  glow: {width: SUN, height: SUN, tintColor: STARLIGHT, opacity: 0.7},
   dot: {width: 8, height: 8, borderRadius: 4, backgroundColor: theme.colors.white},
 });

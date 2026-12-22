@@ -67,7 +67,7 @@ export function Ask({
   wrong,
   busy,
   go,
-  goId,
+  uiId,
   onGo,
   children,
   under,
@@ -88,7 +88,7 @@ export function Ask({
   wrong?: string;
   busy?: boolean;
   go: string;
-  goId?: string; // [analytics]
+  uiId?: string; // [analytics]
   onGo: (value: string, seen: boolean) => Promise<string | null | void> | string | null | void;
   // More buttons beside the answer's, and anything under them.
   children?: React.ReactNode;
@@ -152,7 +152,7 @@ export function Ask({
         {bad || note || ' '}
       </Text>
       <View style={styles.row}>
-        <Btn ref={answer} uiId={goId} primary label={go} busy={waiting} onPress={send} />
+        <Btn ref={answer} uiId={uiId} primary label={go} busy={waiting} onPress={send} />
         {secret ? <Btn uiId="signin.reveal" label={shown ? 'Hide' : 'Show'} onPress={() => setShown(v => !v)} /> : null}
         {children}
       </View>

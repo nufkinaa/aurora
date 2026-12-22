@@ -22,12 +22,12 @@ export const passwordRules = (personal: Array<string | null | undefined>, curren
   input: {textContentType: 'newPassword', autoComplete: 'new-password', maxLength: 128},
 });
 
-export default function ChooseSecret({title, sub, rules, go, goId, onSave, children, under}: {
+export default function ChooseSecret({title, sub, rules, go, uiId, onSave, children, under}: {
   title: string;
   sub?: string | null;
   rules: Rules;
   go: string;
-  goId?: string; // [analytics]
+  uiId?: string; // [analytics]
   // answers with what is wrong, or nothing
   onSave: (secret: string) => Promise<string | null | void>;
   children?: React.ReactNode;
@@ -45,7 +45,7 @@ export default function ChooseSecret({title, sub, rules, go, goId, onSave, child
       : null,
   );
   const clean = rules.clean || (v => v);
-  const same = {...rules.input, secret: true, label: rules.label, go, goId, under, children};
+  const same = {...rules.input, secret: true, label: rules.label, go, uiId, under, children};
   return twice ? (
     <Ask {...same} key="again" title="Once more, to be sure" value={again} onChange={v => setAgain(clean(v))} onGo={v => rules.problem(fresh, v) || onSave(fresh)} />
   ) : (

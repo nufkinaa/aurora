@@ -105,7 +105,7 @@ export default function ChildMode({navigation}: NativeStackScreenProps<RootStack
         title="A passcode, so only you can leave"
         rules={PASSCODE}
         go="Turn on"
-        goId="child.on"
+        uiId="child.on"
         onSave={pin => ours(api.childModeOn(profileId, {maxAge: age, newPasscode: pin}))}
       />
     );
@@ -123,7 +123,7 @@ export default function ChildMode({navigation}: NativeStackScreenProps<RootStack
         value={code}
         onChange={v => setCode(digits(v))}
         go={older ? 'Allow' : 'Leave'}
-        goId={older ? 'child.age' : 'child.off'}
+        uiId={older ? 'child.age' : 'child.off'}
         onGo={v => {
           if (!validCode(v)) return DIGITS;
           return ours(older ? api.childModeOn(profileId, {maxAge: age, passcode: v}) : api.childModeOff(profileId, v));
@@ -156,7 +156,7 @@ export default function ChildMode({navigation}: NativeStackScreenProps<RootStack
         textContentType="password"
         autoComplete="current-password"
         go="Turn it off"
-        goId="child.forgot"
+        uiId="child.forgot"
         onGo={v => (v ? ours(api.childModeForgot(profileId, {password: v}), 'You choose a new passcode next time.') : WORDS.noPassword)}
       />
     );

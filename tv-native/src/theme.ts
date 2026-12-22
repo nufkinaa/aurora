@@ -17,6 +17,8 @@ export const colors = {
   textFaint: "#9492a8",
   accent: "#9d8cff",
   accentStrong: "#7b66ff",
+  // under what somebody picked: a word, or a poster that still shows through
+  chosen: "rgba(88,70,190,0.8)",
   progress: "#6ff0b4",
   good: "#6ff0b4",
   bad: "#ff6f7d",

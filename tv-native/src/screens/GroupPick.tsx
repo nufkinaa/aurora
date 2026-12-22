@@ -496,7 +496,7 @@ const styles = StyleSheet.create({
   upTo: {flexDirection: 'row', gap: 12},
   moods: {flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 10, maxWidth: 760, marginTop: 26},
   mood: {flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 46, paddingLeft: 18, paddingRight: 11, borderRadius: 14, backgroundColor: colors.surface},
-  moodOn: {backgroundColor: 'rgba(88,70,190,0.9)'},
+  moodOn: {backgroundColor: colors.chosen},
   moodWord: {fontSize: 17, lineHeight: 23, fontWeight: '600'},
 
   found: {flexDirection: 'row', gap: 26, paddingHorizontal: spacing.pageX, marginTop: 22},

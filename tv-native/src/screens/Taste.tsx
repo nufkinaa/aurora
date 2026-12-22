@@ -232,7 +232,7 @@ const styles = StyleSheet.create({
   field: {width: 460},
   // (the first row's rise and shadow keep clear of the head; both rows stand on the screen)
   grid: {flexDirection: 'row', flexWrap: 'wrap', gap: GAP, paddingHorizontal: spacing.pageX, paddingTop: 20, minHeight: 20 + 2 * W * 1.5 + GAP},
-  on: {flex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: theme.radius.m, backgroundColor: 'rgba(88,70,190,0.72)'},
+  on: {flex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: theme.radius.m, backgroundColor: colors.chosen},
   none: {position: 'absolute', left: spacing.pageX, top: 100, color: colors.textDim, fontSize: fontSize.body, lineHeight: 22},
   rowTitle: {color: colors.text, fontSize: fontSize.row, lineHeight: 26, fontWeight: '700', marginTop: spacing.lg, marginLeft: spacing.pageX},
   row: {gap: GAP, paddingHorizontal: spacing.pageX, paddingTop: spacing.md, paddingBottom: 28},

@@ -175,7 +175,7 @@ export default function SignIn({onSignedIn, notice}: {onSignedIn: OnSignedIn; no
           textContentType="password"
           autoComplete="current-password"
           go="Sign in"
-          goId="signin.submit"
+          uiId="signin.submit"
           onGo={async v => {
             if (!v) return WORDS.noPassword;
             try {

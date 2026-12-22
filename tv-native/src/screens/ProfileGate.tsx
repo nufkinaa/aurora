@@ -112,7 +112,7 @@ export default function ProfileGate({onChosen, notice}: {
           wrong={pinError}
           busy={busy}
           go={leaving ? 'Leave' : 'Open'}
-          goId="profile.pin.submit"
+          uiId="profile.pin.submit"
           onGo={async () => {
             await submitPin();
           }}
@@ -156,7 +156,7 @@ export default function ProfileGate({onChosen, notice}: {
           wrong={pwError}
           busy={busy}
           go="Sign in"
-          goId="profile.unlock"
+          uiId="profile.unlock"
           onGo={async v => {
             if (!v) return 'Type your password.';
             await choose(pwFor, v);

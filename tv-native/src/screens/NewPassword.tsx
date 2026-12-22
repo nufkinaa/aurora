@@ -110,7 +110,7 @@ export default function NewPassword({profileId, current, onDone, onSignOut}: {
           sub={mode === 'setup' ? "You sign in with Google. A password lets you in where Google can't." : forWhom}
           rules={passwordRules([name], mode === 'setup' ? null : knows)}
           go="Save"
-          goId="newpassword.submit"
+          uiId="newpassword.submit"
           onSave={save}>
           {out}
         </ChooseSecret>

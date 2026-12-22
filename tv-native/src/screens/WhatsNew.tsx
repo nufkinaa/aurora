@@ -45,7 +45,7 @@ const NOW: Thing[] = [
 ];
 const EARLIER: Omit<Thing, 'icon'>[] = [
   {title: 'Aurora Wrapped 2026', what: 'Your year in Aurora, told as a story. Here until the year ends.', to: 'Wrapped'},
-  {title: 'Pick together, with Aurora', what: 'Everyone says what they feel like, and Aurora picks three titles for the whole room.', to: 'GroupPick'},
+  {title: 'Choose together, with Aurora', what: 'Everyone says what they feel like, and Aurora picks three titles for the whole room.', to: 'GroupPick'},
   {title: 'Quicker skips and resume', what: 'A film you come back to and the next episode start faster.'},
   {title: 'Full sound', what: 'Films with 5.1 sound keep all their channels when your line has room.'},
   {title: 'Children mode', what: 'One press, and every device signed in as you shows only what suits your child.', to: 'settings'},

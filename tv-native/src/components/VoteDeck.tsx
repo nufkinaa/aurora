@@ -19,7 +19,6 @@ const {colors, motion, radius, spacing} = theme;
 const W = 216;
 const H = 324;
 const FLY_MS = 340;
-const UI: Record<GroupVerdict, string> = {yes: 'group.yes', no: 'group.no', maybe: 'group.maybe'};
 
 const Poster = ({c}: {c: GroupCard}) => {
   const src = artSrc(c.poster, W).src;
@@ -80,7 +79,7 @@ export default function VoteDeck({s, receivedAt, canUndo, quiet, onVote, onUndo,
   const [thrown, setThrown] = useState<{card: GroupCard; verdict: GroupVerdict} | null>(null);
   const answer = useCallback(
     (c: GroupCard, verdict: GroupVerdict) => {
-      uiHit(UI[verdict]); // [analytics]
+      uiHit(verdict === 'yes' ? 'group.yes' : verdict === 'no' ? 'group.no' : 'group.maybe'); // [analytics]
       setThrown({card: c, verdict});
       onFlying(true);
       onVote(c, verdict);

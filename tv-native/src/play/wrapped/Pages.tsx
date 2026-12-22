@@ -9,7 +9,7 @@ import {EASE, LINEAR, SPRING, tween, useValue} from '../anim';
 import {lineBox} from '../constellation';
 import Odometer from '../Odometer';
 import {GLOW_SRC, Star} from '../Star';
-import {stageOf} from './Stage';
+import {STARLIGHT, stageOf} from './Stage';
 import {Page, Place, STAMP, Story} from './story';
 
 const {colors, fontSize, radius, spacing, track} = theme;
@@ -21,7 +21,7 @@ const QUIET = 'rgba(226,222,255,0.17)';
 // ---------- arriving ----------
 type Coming = {on: boolean; calm: boolean; delay?: number};
 /** 0 until `on`, then once to 1. */
-export const useCome = ({on, calm, delay = 0}: Coming, ms = 520, easing = EASE) => {
+const useCome = ({on, calm, delay = 0}: Coming, ms = 520, easing = EASE) => {
   const v = useValue(on && calm ? 1 : 0);
   useEffect(() => {
     if (!on || calm) return v.setValue(on ? 1 : 0);
@@ -484,10 +484,10 @@ const styles = StyleSheet.create({
   hourName: {color: colors.textDim, fontSize: fontSize.small, lineHeight: 19},
 
   nights: {marginTop: spacing.md},
-  far: {position: 'absolute', borderRadius: 4, backgroundColor: '#cdd8ff', opacity: 0.34},
+  far: {position: 'absolute', borderRadius: 4, backgroundColor: STARLIGHT, opacity: 0.34},
   join: {position: 'absolute', height: 1.5, backgroundColor: 'rgba(214,230,255,0.6)'},
   dot: {position: 'absolute', alignItems: 'center', justifyContent: 'center'},
-  halo: {position: 'absolute', opacity: 0.45, tintColor: '#c8d8ff'},
+  halo: {position: 'absolute', opacity: 0.45, tintColor: STARLIGHT},
 
   sitting: {flexDirection: 'row', gap: 7, marginTop: spacing.md},
 

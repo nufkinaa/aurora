@@ -151,7 +151,7 @@ export default function Reset({admin, googleDevice, who, onSignedIn, onExit}: {
       <Tell key="choose" title="Forgot your password?" sub={typeof target === 'string' ? target : target.name} wrong={wrong} waiting={options ? null : 'One moment'}>
         <View style={{alignSelf: 'stretch', width: 440}}>
           {ways.map((w, i) => (
-            <Line key={w} uiId={`reset.way.${w}`} {...lines[w]} focus={last ? last === w : i === 0} onPress={() => choose(w)} />
+            <Line key={w} uiId="reset.way" {...lines[w]} focus={last ? last === w : i === 0} onPress={() => choose(w)} />
           ))}
           {options ? <Line uiId="reset.back" label="Back" onPress={back} /> : null}
         </View>
@@ -178,7 +178,7 @@ export default function Reset({admin, googleDevice, who, onSignedIn, onExit}: {
         autoComplete="one-time-code"
         maxLength={(options?.codeLength || 8) + 4}
         go="Continue"
-        goId="reset.code.send"
+        uiId="reset.code.send"
         onGo={async v => {
           if (!normalizeCode(v)) return WORDS.noCode;
           try {
@@ -203,7 +203,7 @@ export default function Reset({admin, googleDevice, who, onSignedIn, onExit}: {
         keyboardType="email-address"
         maxLength={80}
         go="Send"
-        goId="reset.email.send"
+        uiId="reset.email.send"
         onGo={v => (v.trim() ? sendMail(v.trim()) : WORDS.noIdentifier)}
       />
     );
@@ -229,7 +229,7 @@ export default function Reset({admin, googleDevice, who, onSignedIn, onExit}: {
       sub={token.name ? `For ${token.name}` : null}
       rules={passwordRules([token.name])}
       go="Save and sign in"
-      goId="reset.new.save"
+      uiId="reset.new.save"
       onSave={async pw => {
         try {
           onSignedIn(await api.resetComplete(token.token, pw, others));
