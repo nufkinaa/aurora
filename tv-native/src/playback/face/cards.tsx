@@ -60,8 +60,8 @@ const Who = ({p, person, first}: {p: Session; person: HouseholdPerson; first?: F
 );
 export const HowAnswers = ({p, first}: {p: Session; first: First}) => (
   <>
-    {HOW.map(([stars, words], i) => (
-      <Answer key={stars} first={i ? undefined : first} uiId="player.end.rate" label={words} onPress={() => p.rate(stars)} />
+    {HOW.map(([how, words], i) => (
+      <Answer key={how} first={i ? undefined : first} uiId="player.end.rate" label={words} onPress={() => p.rate(how)} />
     ))}
   </>
 );

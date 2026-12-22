@@ -247,13 +247,14 @@ describe('the end', () => {
 
   test('a film: how it was, in one press; then like it, or the end', async () => {
     mockServer.similar = {items: ['A', 'B', 'C', 'D'].map(t => ({id: t, imdbId: `tt${t}`, title: `Film ${t}`, type: 'movie'}))};
+    mockServer.mayAskHow = {ask: true};
     await open(film);
     await start(5890);
     await report(5940);
     await wait(100);
     expect(said()).toContain('How was it?');
     await press('It was good');
-    expect(last('rate')).toEqual(['me', 'tt1160419', 4]);
+    expect(last('sayHow')).toEqual(['me', 'f1', 'good']);
     expect(said()).not.toContain('How was it?');
     await act(async () => mockVideo.props.onEnd());
     await wait(300);
@@ -265,7 +266,6 @@ describe('the end', () => {
 
   test('a film of a series: the next one, counting on the last screen', async () => {
     mockServer.franchiseNext = {next: {kicker: 'Next', position: 2, total: 3, entry: {title: 'Dune: Part Two', type: 'movie', onServer: {id: 'f2', type: 'movie'}}}};
-    mockServer.state = {progress: {}, ratings: {tt1160419: 5}}; // (rated already: not asked)
     await open(film);
     await start(5890);
     await report(5940);
