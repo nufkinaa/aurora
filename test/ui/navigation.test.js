@@ -56,7 +56,7 @@ const ROUTES = (lib) => ({
   // a franchise in order (the curated list ships with the server)
   "/franchise/:id": { hash: "#/franchise/toy-story", selector: ".screen .grids .card", text: "Toy Story 2" },
   // the Calendar: a profile with nothing in its list says how to fill it
-  "/calendar": { hash: "#/calendar", text: "Add films and shows to My List" },
+  "/calendar": { hash: "#/calendar", text: "Add shows and films to My List" },
   // a pairing code nobody issued
   "/pair/:code": { hash: "#/pair/ABCD12", text: "That code expired" },
   // {host}/link with no code: the field to type the TV's code into
@@ -142,7 +142,7 @@ ui.test("deep links open straight on their screen after a cold load", async ({ p
 ui.test("Back and Forward walk the history; the Back key leaves a sub-page", async ({ page, goto, signIn, profiles, lib }) => {
   await signIn(profiles.open);
   await goto("#/");
-  await page.click('#nav a[data-route="#/movies"]');
+  await page.click('.bar a[href="#/movies"]');
   await page.waitForSelector('.grid .card[aria-label^="Test Film One"]');
   await page.click('.grid .card[aria-label^="Test Film One"]');
   await page.waitForFunction((id) => location.hash === `#/movie/${id}`, lib.film1.id);

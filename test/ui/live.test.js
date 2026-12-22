@@ -83,23 +83,34 @@ ui.test("a grid whose own titles did not change is left alone", async ({ page, s
 });
 
 ui.test("Home takes the new film in as well, without a reload", async ({ page, srv, goto, signIn, freshProfile, api }) => {
-  await signIn(await freshProfile());
+  // a film they were in the middle of, gone from the library and back again
+  const me = await freshProfile();
+  try {
+    add(srv);
+    await api.rescan();
+    const film = (await api.library()).movies.find((m) => m.title === "Test Film Three");
+    await api.setProgress(me, film.id, 20, 60);
+  } finally {
+    await remove(srv);
+    await api.rescan();
+  }
+  await signIn(me);
   await goto("#/");
   await socketUp(page);
   await page.waitForSelector("#app .screen .btn-primary");
   await page.evaluate(() => { window.__sameDocument = true; });
-  const has = () => page.evaluate(() => [...document.querySelectorAll('#app .card[aria-label^="Test Film Three"]')].length);
+  const has = () => page.evaluate(() => [...document.querySelectorAll('#app .card[aria-label^="Test Film Three"], #app .hero-name[aria-label="Test Film Three"]')].length);
   assert.equal(await has(), 0);
   try {
     add(srv);
     await api.rescan();
-    await page.waitForFunction(() => document.querySelectorAll('#app .card[aria-label^="Test Film Three"]').length > 0);
+    await page.waitForFunction(() => document.querySelectorAll('#app .card[aria-label^="Test Film Three"], #app .hero-name[aria-label="Test Film Three"]').length > 0);
     assert.equal(await page.evaluate(() => window.__sameDocument), true);
   } finally {
     await remove(srv);
     await api.rescan();
   }
-  await page.waitForFunction(() => document.querySelectorAll('#app .card[aria-label^="Test Film Three"]').length === 0);
+  await page.waitForFunction(() => document.querySelectorAll('#app .card[aria-label^="Test Film Three"], #app .hero-name[aria-label="Test Film Three"]').length === 0);
 });
 
 // ---------- not all at once (the stampede) ----------

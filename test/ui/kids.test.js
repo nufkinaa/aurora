@@ -71,9 +71,9 @@ kidsTest("a kids profile sees only the titles its age allows: grids, Home and Se
   await gridIs(page, ["Test Show"]);
 
   await goto("#/");
-  await page.waitForSelector("#app .screen .card[aria-label]");
+  await page.waitForSelector("#app .hero .btn-primary");
   await page.waitForTimeout(600);
-  const home = await page.evaluate(() => document.querySelector("#app .screen").innerText + " " + [...document.querySelectorAll("#app .card")].map((c) => c.getAttribute("aria-label")).join(" "));
+  const home = await page.evaluate(() => document.querySelector("#app .screen").innerText + " " + [...document.querySelectorAll("#app .card, #app .hero-name")].map((c) => c.getAttribute("aria-label")).join(" "));
   assert.doesNotMatch(home, /Test Film Two/, "the 18+ film is on the kids profile's Home");
   assert.match(home, /Test Film One|Test Show/);
 
