@@ -1,0 +1,69 @@
+// Focus is never lost — and never handed to a screen that is covered. Opening Settings from
+// the rail unmounts the rail's row; Home, still mounted underneath, used to be asked for focus
+// and took the one lit ring from the chip the viewer was really on (Mi TV, 2026-12-11).
+import React from 'react';
+import TestRenderer, {act} from 'react-test-renderer';
+
+jest.mock('react-native', () => ({useTVEventHandler: () => {}}));
+jest.mock('@react-navigation/native', () => ({NavigationContext: require('react').createContext(null)}));
+jest.mock('../../src/settle', () => ({noteMove: () => {}}));
+
+import {NavigationContext} from '@react-navigation/native';
+import {noteFocus, noteFocusLost, useFocusFallback} from '../../src/focus';
+
+const Ctx = NavigationContext as unknown as React.Context<unknown>;
+const node = () => ({requestTVFocus: jest.fn()});
+function Screen({target}: {target: {requestTVFocus: () => void}}) {
+  const ref = React.useRef(target);
+  useFocusFallback(ref);
+  return null;
+}
+const nav = (focused: {on: boolean}) => ({isFocused: () => focused.on, addListener: () => () => {}});
+
+let tree: TestRenderer.ReactTestRenderer | null = null;
+const show = (el: React.ReactElement) => act(() => {
+  tree = TestRenderer.create(el);
+});
+beforeEach(() => jest.useFakeTimers());
+afterEach(() => {
+  act(() => tree?.unmount());
+  jest.useRealTimers();
+});
+const lose = () => {
+  const gone = node();
+  noteFocus(gone, false);
+  noteFocusLost(gone);
+  jest.advanceTimersByTime(200);
+};
+
+it('the screen on top gets focus back; a covered one never does', () => {
+  const home = node();
+  const homeOn = {on: true};
+  show(<Ctx.Provider value={nav(homeOn)}><Screen target={home} /></Ctx.Provider>);
+  lose();
+  expect(home.requestTVFocus).toHaveBeenCalledTimes(1);
+  homeOn.on = false; // Settings was pushed over it; Home stays mounted
+  lose();
+  expect(home.requestTVFocus).toHaveBeenCalledTimes(1);
+});
+
+it('a covered screen is skipped, not the end of the search', () => {
+  const home = node();
+  const top = node();
+  show(
+    <>
+      <Ctx.Provider value={nav({on: true})}><Screen target={top} /></Ctx.Provider>
+      <Ctx.Provider value={nav({on: false})}><Screen target={home} /></Ctx.Provider>
+    </>,
+  );
+  lose();
+  expect(top.requestTVFocus).toHaveBeenCalledTimes(1);
+  expect(home.requestTVFocus).not.toHaveBeenCalled();
+});
+
+it('outside the navigator (the profile gate, a sheet) it always counts', () => {
+  const gate = node();
+  show(<Screen target={gate} />);
+  lose();
+  expect(gate.requestTVFocus).toHaveBeenCalledTimes(1);
+});

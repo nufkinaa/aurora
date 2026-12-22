@@ -163,6 +163,28 @@ test("first ask: the WebP at once, marked pending; the AVIF is made behind it an
   }
 });
 
+test("a picture with see-through parts (logo art) is never an AVIF: it has no alpha plane here", { skip: !CAN }, async () => {
+  await probeLanded();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-avif-"));
+  const made = new Set();
+  try {
+    const src = path.join(dir, "logo.png");
+    execFileSync(config.FFMPEG, ["-v", "error", "-y", "-f", "lavfi", "-i", "color=c=white@0.0:size=640x240,format=rgba", "-frames:v", "1", src], { windowsHide: true });
+    iv.forget();
+    const o = { avif: true, maxWaitMs: MADE };
+    const out = await iv.variant(src, 480, o);
+    made.add(out);
+    assert.match(out, /-w480\.webp$/);
+    assert.equal(o.avifPending, undefined, "nothing on its way");
+    assert.equal(iv._internals.avifInflight.size, 0);
+    const b = fs.readFileSync(out);
+    assert.equal(b.toString("latin1", 12, 16), "VP8X");
+    assert.ok(b[20] & 0x10, "the WebP kept the alpha");
+  } finally {
+    await cleanUp(dir, made);
+  }
+});
+
 test("AVIF switched off (config) or not possible: the WebP, nothing pending, nothing queued", { skip: !CAN }, async () => {
   await probeLanded();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-avif-off-"));
