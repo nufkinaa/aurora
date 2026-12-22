@@ -4,11 +4,14 @@
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 
-jest.mock('react-native', () => ({useTVEventHandler: () => {}}));
+jest.mock('react-native', () => ({useTVEventHandler: () => {}, TextInput: 'TextInput'}));
+jest.mock('../../src/components/Sheet', () => ({sheetStyles: {}}));
+jest.mock('../../src/theme', () => ({__esModule: true, default: {colors: {}}}));
 jest.mock('@react-navigation/native', () => ({NavigationContext: require('react').createContext(null)}));
 jest.mock('../../src/settle', () => ({noteMove: () => {}}));
 
 import {NavigationContext} from '@react-navigation/native';
+import Field from '../../src/components/Field';
 import {noteFocus, noteFocusLost, useFocusFallback} from '../../src/focus';
 
 const Ctx = NavigationContext as unknown as React.Context<unknown>;
@@ -115,4 +118,16 @@ it('outside the navigator (the profile gate, a sheet) it always counts', () => {
   show(<Screen target={gate} />);
   lose();
   expect(gate.requestTVFocus).toHaveBeenCalledTimes(1);
+});
+
+// The profile wall: the face that was pressed goes, the password's field comes with the keyboard, and the
+// field's own focus event can take longer than the wait.
+it('a field that has just come keeps the focus, before Android has said so', () => {
+  const signIn = node();
+  const face = node();
+  noteFocus(face, false);
+  noteFocusLost(face);
+  show(<><Screen target={signIn} /><Field /></>);
+  jest.advanceTimersByTime(400);
+  expect(signIn.requestTVFocus).not.toHaveBeenCalled();
 });
