@@ -18,6 +18,8 @@ import {colors, DISABLED, EASE, FIXED, size, space, type} from '../theme';
 // from this many faces on: less sky, then a field to find one
 const LOTS = 9;
 const FIND = 13;
+/** A word this long would be cut in two under its face in large letters. */
+const LONG = /[^\s-]{9}/;
 // (Android would sooner cut a long name in half than end a line at its hyphen)
 const broken = (name: string) => (name || '').replace(/-/g, '-\u200b');
 const digits = (t: string) => t.replace(/\D/g, '').slice(0, 6);
@@ -42,7 +44,7 @@ function Person({p, size: face, width, big, busy, onPress}: PersonProps) {
         <Face who={p} size={face} />
       </View>
       <View style={s.names}>
-        <Text style={big ? [s.bigName, short && s.bigNameShort] : s.name} numberOfLines={2} textBreakStrategy="simple" maxFontSizeMultiplier={big ? undefined : FIXED}>
+        <Text style={big ? [s.bigName, short && s.bigNameShort] : s.name} numberOfLines={2} textBreakStrategy="simple" maxFontSizeMultiplier={big ? undefined : LONG.test(p.name || '') ? 1 : FIXED}>
           {broken(p.name)}
         </Text>
         {p.kids ? <Text style={s.child}>Children</Text> : null}
@@ -205,7 +207,8 @@ function Faces({wall: {profiles, ordered, recent, loadError}, notice, foot, wait
 
   const flat = height < 480;
   const last = ordered.find(p => !p.locked && recent.includes(p.id)) || (ordered.length === 1 ? ordered[0] : null);
-  const many = ordered.length >= FIND;
+  // (sideways the field would stand where the faces are)
+  const many = !flat && ordered.length >= FIND;
   const q = find.trim().toLowerCase();
   const list = q ? ordered.filter(p => (p.name || '').toLowerCase().includes(q)) : ordered.filter(p => p !== last);
   // four across under the last one, three when nobody was here before
