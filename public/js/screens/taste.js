@@ -102,7 +102,7 @@ export const renderTaste = async (root) => {
   }, 240));
 
   // ---------- the page ----------
-  const count = el("span", { class: "loved-count", "aria-live": "polite" });
+  const count = el("span", { class: "sr", "aria-live": "polite" });
   const done = el("button", { type: "button", class: "btn focusable", "data-ui": "taste.done", onclick: leave });
   const before = loves.size;
   function paint() {

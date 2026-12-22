@@ -261,12 +261,16 @@ export const showProfileGate = (onChosen, { dismissable = false, pick = null } =
     if (!chosen && page.open) paint();
   };
 
-  // On a computer the last person can simply start typing.
+  // On a computer the last person can simply start typing their password; in a full house,
+  // with nobody known, the letters are a name.
   page.node.addEventListener("keydown", (e) => {
     page.node.classList.add("keys"); // (from here on the face that has the keyboard shows it)
     if (chosen || e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1 || e.key === " ") return;
     const on = document.activeElement;
-    if (!on || !on.matches(".door-face.big") || !last || !last.hasPassword) return;
+    if (!on || !on.matches(".door-face")) return;
+    const find = page.node.querySelector(".door-find");
+    if (find && !on.matches(".big")) return find.focus(); // (the letter lands in it)
+    if (!on.matches(".big") || !last || !last.hasPassword) return;
     e.preventDefault();
     early += e.key;
     open(last, on);
