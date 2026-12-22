@@ -32,7 +32,7 @@ export const renderRemote = async (root, params = {}) => {
   // ---------- the top: away, which device, more ----------
   const name = el("b", { dir: "auto" }, "Your TVs");
   const where = el("button", { type: "button", class: "rm-where focusable", "data-ui": "remote.device.open", onclick: () => pickDevice() }, name, el("i", { "aria-hidden": "true", html: icons.chevronDown }));
-  const more = button("icon-btn", "More", icons.more, "remote.more", () => openMenu(more, [
+  const more = button("icon-btn", "More", icons.more, "remote.more", () => openMenu(more, [ // data-ui
     { icon: icons.phone, label: PLAY_ON.continueHere(formOf()), sub: "The TV pauses", do: () => continueHere(dev()), ui: "remote.continuehere" },
     { icon: icons.close, label: "Stop", do: () => cmd("stop"), ui: "remote.stop" },
   ].filter(() => nowOf()).concat({ icon: icons.tv, label: "Rename", do: rename, ui: "remote.rename" }), { label: "More" }));
@@ -46,18 +46,18 @@ export const renderRemote = async (root, params = {}) => {
   const track = el("span", { class: "track", "aria-hidden": "true" }, el("i"));
   const thumb = el("span", { class: "rm-thumb", "aria-hidden": "true" }, el("i"));
   const [tNow, tLeft] = [el("span"), el("span")];
-  const playBtn = button("rm-play", "Play", icons.play, "remote.playpause", () => { buzz(); toggle(); });
+  const playBtn = button("rm-play", "Play", icons.play, "remote.playpause", () => { buzz(); toggle(); }); // data-ui
   const tool = (label, html, ui, onclick) => el("button", { type: "button", class: "tool focusable", "data-ui": ui, onclick: () => { buzz(); onclick(); } }, el("span", { "aria-hidden": "true", html }), label);
-  const subsTool = tool("Subtitles", icons.cc, "remote.subtitles", () => pickSubs());
-  const soundTool = tool("Sound", icons.volume, "remote.audio", () => pickSound());
-  const nextTool = tool("Next episode", icons.next, "remote.next", () => cmd("next"));
+  const subsTool = tool("Subtitles", icons.cc, "remote.subtitles", () => pickSubs()); // data-ui
+  const soundTool = tool("Sound", icons.volume, "remote.audio", () => pickSound()); // data-ui
+  const nextTool = tool("Next episode", icons.next, "remote.next", () => cmd("next")); // data-ui
   const playing = el("section", { class: "rm-playing" },
     el("div", { class: "rm-stage" }, pic),
     el("div", { class: "rm-words" }, title, sub),
     el("div", { class: "rm-seek" }, track, thumb, seek, el("div", { class: "rm-times" }, tNow, tLeft)),
     el("div", { class: "rm-keys" },
-      button("icon-btn", "Back 10 seconds", icons.back10, "remote.skip", () => skip(-10)), playBtn,
-      button("icon-btn", "Forward 10 seconds", icons.forward10, "remote.skip", () => skip(10))),
+      button("icon-btn", "Back 10 seconds", icons.back10, "remote.skip", () => skip(-10)), playBtn, // data-ui
+      button("icon-btn", "Forward 10 seconds", icons.forward10, "remote.skip", () => skip(10))), // data-ui
     el("div", { class: "tools" }, subsTool, soundTool, nextTool));
 
   // ---------- nothing plays: what you were watching, there with one press ----------
@@ -66,7 +66,7 @@ export const renderRemote = async (root, params = {}) => {
   const none = el("section", { class: "rm-none" });
 
   // ---------- the pad: swipe or press an edge for an arrow, tap the middle for OK ----------
-  const arrow = (key, label) => button(`rm-${key}`, label, icons.chevronDown, "remote.dpad", () => press(key));
+  const arrow = (key, label) => button(`rm-${key}`, label, icons.chevronDown, "remote.dpad", () => press(key)); // data-ui
   const pad = el("div", { class: "rm-pad", role: "group", "aria-label": "Pad: swipe to move, tap the middle to choose" },
     arrow("up", "Up"), arrow("left", "Left"),
     el("button", { type: "button", class: "rm-ok focusable", "data-ui": "remote.dpad", onclick: () => press("ok") }, "OK"),
@@ -77,16 +77,16 @@ export const renderRemote = async (root, params = {}) => {
   const steer = el("section", { class: "rm-steer" }, pad, keys);
 
   // ---------- the foot: the volume, and which of the two a phone shows ----------
-  const mute = button("icon-btn", "Mute", icons.volume, "remote.mute", () => { buzz(); setMute(); });
+  const mute = button("icon-btn", "Mute", icons.volume, "remote.mute", () => { buzz(); setMute(); }); // data-ui
   const level = el("span", { class: "track", "aria-hidden": "true" }, el("i"));
   const volume = el("div", { class: "rm-vol", role: "group", "aria-label": "Volume" }, mute,
-    button("icon-btn", "Volume down", icons.minus, "remote.volume", () => { buzz(); cmd("volume", { step: -1 }); }), level,
-    button("icon-btn", "Volume up", icons.plus, "remote.volume", () => { buzz(); cmd("volume", { step: 1 }); }));
+    button("icon-btn", "Volume down", icons.minus, "remote.volume", () => { buzz(); cmd("volume", { step: -1 }); }), level, // data-ui
+    button("icon-btn", "Volume up", icons.plus, "remote.volume", () => { buzz(); cmd("volume", { step: 1 }); })); // data-ui
   const tab = (v, label) => el("button", { type: "button", class: "focusable", role: "tab", "data-view": v, "data-ui": "remote.view", onclick: () => setView(v) }, label);
   const tabs = el("div", { class: "words", role: "tablist", "aria-label": "Remote" }, tab("now", "Playing"), tab("pad", "Pad"));
 
   const screen = el("div", { class: "screen rm" },
-    el("header", { class: "rm-top" }, button("icon-btn", "Close the remote", icons.chevronDown, "remote.close", () => leave()), where, more), news,
+    el("header", { class: "rm-top" }, button("icon-btn", "Close the remote", icons.chevronDown, "remote.close", () => leave()), where, more), news, // data-ui
     el("div", { class: "rm-body" }, el("div", { class: "rm-now" }, playing, idle, none), steer),
     el("footer", { class: "rm-foot" }, volume, tabs));
   root.replaceChildren(screen);
@@ -288,8 +288,8 @@ export const renderRemote = async (root, params = {}) => {
     show(n.subDelay || 0);
     const nudge = async (by) => { buzz(); const was = nowOf()?.subDelay || 0; show(Math.round((was + by) * 10) / 10); if (!(await cmd("sub_delay", { by })).ok) show(was); };
     const foot = n.sub ? el("div", { class: "rm-late", role: "group", "aria-label": "Subtitle timing" }, el("span", {}, "Timing"),
-      button("icon-btn", "Subtitles earlier", icons.minus, "remote.subdelay", () => nudge(-0.5)), val,
-      button("icon-btn", "Subtitles later", icons.plus, "remote.subdelay", () => nudge(0.5))) : null;
+      button("icon-btn", "Subtitles earlier", icons.minus, "remote.subdelay", () => nudge(-0.5)), val, // data-ui
+      button("icon-btn", "Subtitles later", icons.plus, "remote.subdelay", () => nudge(0.5))) : null; // data-ui
     const pick = await pickOne({ title: "Subtitles", rows: [{ label: "Off", value: { id: null }, on: !n.sub, ui: "remote.sheet.pick" }, ...n.subs.map((t) => ({ label: t.label || t.id, value: { id: t.id }, on: n.sub === t.id, ui: "remote.sheet.pick" }))], foot });
     if (pick) cmd("sub", pick);
   };

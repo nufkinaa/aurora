@@ -83,10 +83,9 @@ module.exports = {
   // downloadpicker
   "downloadpicker.confirm": "w",
   // downloads
-  "downloads.another": "w",
   "downloads.cancel": "w",
-  "downloads.offline.save": "wp", // a ready download saved to this device
-  "downloads.offline.wish": "wp", // a download on its way: "This device too"
+  "downloads.offline.save": "p", // a ready download saved to this device
+  "downloads.offline.wish": "p", // a download on its way: "This device too"
   "downloads.open": "w",
   "downloads.play": "w",
   "downloads.remove": "w",
@@ -154,12 +153,12 @@ module.exports = {
   // offline (the size sheet "Save to this device — which size?": tv-native/src/phone/offline/SizeSheet.tsx;
   // "Choose episodes": public/js/offlineChoose.js and the phone's ChooseSheet.tsx)
   "offline.choose.all": "wp", // Select all (the season shown)
-  "offline.choose.cancel": "wp", // Not now
-  "offline.choose.clear": "wp", // Clear (the season shown)
+  "offline.choose.cancel": "p", // Not now
+  "offline.choose.clear": "p", // Clear (the season shown)
   "offline.choose.pick": "wp", // an episode ticked / unticked
   "offline.choose.save": "wp", // "Save N episodes"
   "offline.choose.season": "wp", // the season switch inside the sheet
-  "offline.choose.size": "wp", // the size, once for all of them
+  "offline.choose.size": "p", // the size, once for all of them
   "offline.always": "p", // "Always use the size I pick"
   "offline.notnow": "p",
   "offline.scope.pick": "p", // a wish: "And every new episode of season N" / "…of this show"
@@ -261,7 +260,7 @@ module.exports = {
   "remote.more": "wp",
   "remote.mute": "wp",
   "remote.next": "wp",
-  "remote.padmode": "wp",
+  "remote.padmode": "p",
   "remote.play": "wp",
   "remote.playpause": "wp",
   "remote.rename": "wp",
@@ -278,7 +277,7 @@ module.exports = {
   "recommend.person": "wt",
   "recommend.send": "wtp",
   // report
-  "report.peek": "wtp", // "See what will be sent" (docs/report-trail.md)
+  "report.peek": "tp", // "See what will be sent" (docs/report-trail.md)
   "report.send": "wtp",
   // replace ("Problem with this copy? → Get another version")
   "replace.cancel": "wtp",
@@ -297,28 +296,23 @@ module.exports = {
   // row
   "row.arrow": "w",
   // saved
-  "saved.clear.watched": "wp", // On this device: "Remove watched" (Undo on the line that follows)
+  "saved.clear.watched": "p", // On this device: "Remove watched" (Undo on the line that follows)
   "saved.job.cancel": "p", // a save on its way: Cancel (what it had goes)
   "saved.job.dismiss": "p", // a save that didn't make it: Dismiss
   "saved.job.pause": "p", // a save on its way: Pause (what is saved stays)
   "saved.job.resume": "p", // a paused save: Resume (carries on from where it was)
   "saved.job.retry": "p", // a save that didn't make it: Retry
-  "saved.next.save": "wp", // under a show: "Choose episodes"
-  "saved.offer.save": "w", // nothing saved yet: one of the titles worth saving
-  "saved.pack": "w", // "Pack for a trip" (opens the sheet)
-  "saved.pack.go": "w", // the sheet: pack what is ticked
-  "saved.pack.length": "w", // the sheet: how long the trip is
-  "saved.pack.pick": "w", // the sheet: a title ticked / unticked
+  "saved.next.save": "p", // under a show: "Choose episodes"
   "saved.play": "wp",
-  "saved.play.next": "wp", // a show's card: play the episode that is next
+  "saved.play.next": "p", // a show's card: play the episode that is next
   "saved.remove": "wp",
-  "saved.remove.show": "wp", // a show's card: all its episodes off this device
+  "saved.remove.show": "p", // a show's card: all its episodes off this device
   "saved.rest.open": "wp", // a title page with no connection: "On this device"
   "saved.rest.play": "wp", // a title page with no connection: play the copy on this device
   "saved.rest.retry": "wp", // a title page with no connection: "Try again"
-  "saved.smartnext": "wp", // the "Keep the next episode ready" switch
-  "saved.wish.cancel": "wp",
-  "saved.wish.dismiss": "wp",
+  "saved.smartnext": "p", // the "Keep the next episode ready" switch
+  "saved.wish.cancel": "p",
+  "saved.wish.dismiss": "p",
   // search
   "search.clear": "wp",
   "search.recent.pick": "wtp",
@@ -327,13 +321,76 @@ module.exports = {
   "search.voice": "wtp",
   "search.voice.lang": "wtp",
   // settings
-  "settings.accent": "w",
+  "download.again": "w",
+  "download.line": "w",
+  "download.mobile": "w",
+  "download.pause": "w",
+  "download.play": "w",
+  "download.remove": "w",
+  "download.size": "w",
+  "download.sound": "w",
+  "download.stop": "w",
+  "download.unwish": "w",
+  "downloads.clearwatched": "w",
+  "downloads.file": "w",
+  "downloads.find": "w",
+  "downloads.more": "w",
+  "downloads.save": "w",
+  "downloads.trip": "w",
+  "downloads.trip.go": "w",
+  "report.answer": "w",
+  "saved.episodes": "w",
+  "settings.apps": "w",
+  "settings.back": "w",
+  "settings.delete": "w",
+  "settings.devices.all": "w",
+  "settings.devname": "w",
+  "settings.dlsize": "w",
+  "settings.email": "w",
+  "settings.face": "w",
+  "settings.face.save": "w",
+  "settings.google": "w",
+  "settings.group": "w",
+  "settings.history": "w",
+  "settings.history.clear": "w",
+  "settings.history.more": "w",
+  "settings.history.open": "w",
+  "settings.history.remove": "w",
+  "settings.internet": "w",
+  "settings.keepnext": "w",
+  "settings.next": "w",
+  "settings.notify": "w",
+  "settings.pair": "w",
+  "settings.password": "w",
+  "settings.recommend": "w",
+  "settings.signout.all": "w",
+  "settings.signout.one": "w",
+  "settings.skipintros": "w",
+  "settings.smartnext": "w",
+  "settings.sound": "w",
+  "settings.sublang": "w",
+  "settings.sublook": "w",
+  "settings.subs": "w",
+  "settings.target": "w",
+  "settings.tidy": "w",
+  "settings.tv": "w",
+  "settings.tvauto": "w",
+  "settings.usage": "w",
+  "settings.wifi": "w",
+  "tvbar.open": "w",
+  "tvbar.playpause": "w",
+  "whatsnew.earlier": "w",
+  "you.downloads": "w",
+  "you.new": "w",
+  "you.report": "w",
+  "you.settings": "w",
+  "you.signout": "w",
+  "you.switch": "w",
   "settings.audio.dialogue": "t",
   "settings.audio.night": "t",
   "settings.autoplay": "tp",
   "settings.av.fps": "t", // Match frame rate (TV round 2026-10-19; the site shows it under "On the TV" with settings.toggle)
   "settings.av.surround": "t", // Surround sound
-  "settings.done": "w",
   "settings.downloads": "tp",
   "settings.genre": "tp",
   "settings.hh.mute": "wtp", // Recommendations: Mute / Muted
@@ -344,9 +401,8 @@ module.exports = {
   "settings.party": "tp",
   "settings.ready": "tp", // Tell me when it's ready (the person's; the site's is settings.toggle)
   "settings.report": "tp",
-  "settings.rows.hide": "w",
   "settings.signout": "tp",
-  "settings.taste": "tp",
+  "settings.taste": "wtp",
   "settings.wrapped": "t", // Settings: Your Aurora Wrapped (the phone has its own: phone.settings.wrapped)
   "settings.subs.auto": "tp",
   "settings.subs.bg": "t",
@@ -356,8 +412,6 @@ module.exports = {
   "settings.subs.pos": "t",
   "settings.subs.size": "t",
   "settings.subs.weight": "t",
-  "settings.theme": "w",
-  "settings.toggle": "w",
   "settings.trailers": "t",
   "settings.tvname": "t", // [phone-remote]
   "settings.tvname.pick": "t", // [phone-remote]

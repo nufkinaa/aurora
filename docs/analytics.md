@@ -145,15 +145,17 @@ The vocabulary (`src/lib/tel/controls-vocab.js`) — 508 ids: 324 on the website
 | browse | `browse.chip.pick` `browse.filter.clear` `browse.genre.open` `browse.loadmore` `browse.option.pick` `browse.sort.open` | `browse.retry` | `browse.category.pick` `browse.surprise` `browse.unwatched` |
 | card | `card.remove` `card.hh.add` | – | `card.open` |
 | child | `child.google` | – | `child.age` `child.forgot` `child.off` `child.on` `child.open` (Children mode: js/childmode.js, screens/ChildMode.tsx — docs/children-mode.md) |
-| detail | `detail.download.device` `detail.more` `detail.episode.download` `detail.episode.offline` `detail.episode.playontv` `detail.episode.watched` `detail.offline` `detail.offline.wish` `detail.episode.wish` `detail.playontv` `detail.rollagain` `detail.save` `detail.season.open` `detail.sources.fold` `detail.sources.more` `detail.sources.retry` `detail.synopsis.more` `detail.trailer.close` `detail.trailer.pick` | `detail.season.pick` `detail.season.watched` `detail.similar` `detail.source.pick` | `detail.download.cancel` `detail.episode.play` `detail.episode.replace` `detail.follow` `detail.mylist` `detail.play` `detail.replace` `detail.restart` `detail.source.download` `detail.source.play` `detail.sources` `detail.trailer` `detail.watched` `detail.xray` `detail.hh.dismiss` `detail.recommend` `detail.franchise` |
+| detail | `detail.download.cancel` `detail.download.device` `detail.episode.download` `detail.episode.offline` `detail.episode.wish` `detail.episode.play` `detail.episode.replace` `detail.episode.playontv` `detail.episode.watched` `detail.follow` `detail.franchise` `detail.hh.dismiss` `detail.more` `detail.mylist` `detail.offline` `detail.offline.choose` `detail.offline.wish` `detail.play` `detail.replace` `detail.playontv` `detail.recommend` `detail.restart` `detail.rollagain` `detail.save` `detail.season.open` `detail.source.download` `detail.source.play` `detail.sources` `detail.sources.fold` `detail.sources.more` `detail.sources.retry` `detail.synopsis.more` `detail.trailer` `detail.trailer.close` `detail.trailer.pick` `detail.watched` `detail.xray` | `detail.season.pick` `detail.season.watched` `detail.similar` `detail.source.pick` | – |
 | calendar | – | – | `calendar.day` `calendar.month` `calendar.next` `calendar.open` `calendar.play` `calendar.retry` `calendar.save` `calendar.tab` `calendar.today` `calendar.view` |
+| download | `download.again` `download.line` `download.mobile` `download.pause` `download.play` `download.remove` `download.size` `download.sound` `download.stop` `download.unwish` | – | – |
 | downloadpicker | `downloadpicker.confirm` | – | – |
-| downloads | `downloads.another` `downloads.cancel` `downloads.offline.save` `downloads.offline.wish` `downloads.open` `downloads.play` `downloads.remove` `downloads.retry` | `downloads.row` | – |
+| downloads | `downloads.cancel` `downloads.open` `downloads.play` `downloads.remove` `downloads.retry` `downloads.clearwatched` `downloads.file` `downloads.find` `downloads.more` `downloads.save` `downloads.trip` `downloads.trip.go` | `downloads.row` | `downloads.offline.save` `downloads.offline.wish` |
 | home | `home.hero.pick` `home.wrapped.hide` | `home.hero.party` `home.switchprofile` | `home.hero.details` `home.hero.mute` `home.hero.play` `home.retry` `home.hh.all` `home.wrapped` (the Wrapped season shortcut, until 2027-01-01) |
 | mylist | – | `mylist.filter` | – |
 | nav | `nav.downloads` `nav.getapps` `nav.more` `nav.new` `nav.remote` `nav.saved` | – | `nav.ai` `nav.calendar` `nav.home` `nav.movies` `nav.mylist` `nav.profile` `nav.search` `nav.settings` `nav.shows` |
 | more | `more.apps` `more.calendar` `more.children` `more.downloads` `more.home` `more.household` `more.list` `more.movies` `more.new` `more.pair` `more.party` `more.pick` `more.profile` `more.remote` `more.report` `more.saved` `more.search` `more.settings` `more.shows` `more.taste` `more.wrapped` | – | – |
 | newpassword | – | `newpassword.signout` `newpassword.submit` | – |
+| offline | `offline.choose.all` `offline.choose.pick` `offline.choose.save` `offline.choose.season` | – | `offline.choose.cancel` `offline.choose.clear` `offline.choose.size` `offline.always` `offline.notnow` `offline.scope.pick` `offline.size.pick` `offline.sound.pick` |
 | party | – | `party.join` | – |
 | peek | `peek.close` `peek.playontv` `peek.remove` | – | `peek.details` `peek.mylist` `peek.play` `peek.hh.dismiss` `peek.recommend` |
 | pick | – | `pick.retry` `pick.unfold` | `pick.another` `pick.example` `pick.go` `pick.open` `pick.option` |
@@ -164,20 +166,21 @@ The vocabulary (`src/lib/tel/controls-vocab.js`) — 508 ids: 324 on the website
 | group | – | – | `group.open` `group.start` `group.join` `group.option` `group.deal` `group.yes` `group.maybe` `group.no` `group.undo` `group.add` `group.extend` `group.finish` `group.play` `group.next` `group.again` `group.leave` `group.end` `group.howto` `group.tutorial.next` `group.tutorial.skip` `group.screen` `group.votehere` `group.ai` `group.vibe` `group.vibe.done` `group.vibe.any` `group.vibe.change` `group.ask` `group.swipe` |
 | franchise | – | – | `franchise.entry` `franchise.order` `franchise.play` `franchise.save` |
 | rating | `rating.star` | – | – |
-| remote | `remote.audio` `remote.back` `remote.close` `remote.continuehere` `remote.device.open` `remote.device.pick` `remote.dpad` `remote.home` `remote.more` `remote.mute` `remote.next` `remote.padmode` `remote.play` `remote.playpause` `remote.rename` `remote.seek` `remote.sheet.pick` `remote.skip` `remote.stop` `remote.subdelay` `remote.subtitles` `remote.view` `remote.volume` | – | – |
+| remote | `remote.audio` `remote.back` `remote.close` `remote.continuehere` `remote.device.open` `remote.device.pick` `remote.dpad` `remote.home` `remote.more` `remote.mute` `remote.next` `remote.play` `remote.playpause` `remote.rename` `remote.seek` `remote.sheet.pick` `remote.skip` `remote.stop` `remote.subdelay` `remote.subtitles` `remote.view` `remote.volume` | – | `remote.padmode` |
 | recommend | – | – | `recommend.close` `recommend.person` `recommend.send` |
 | replace | `replace.other.note` | `replace.cancel.ask` `replace.early` `replace.other.voice` | `replace.cancel` `replace.next` `replace.other` `replace.other.another` `replace.other.next` `replace.other.send` `replace.pick` `replace.reason` |
-| report | – | – | `report.peek` `report.send` |
+| report | `report.send` `report.answer` | `report.peek` | – |
 | row | `row.arrow` | – | – |
-| saved | `saved.clear.watched` `saved.next.save` `saved.offer.save` `saved.pack` `saved.pack.go` `saved.pack.length` `saved.pack.pick` `saved.play` `saved.play.next` `saved.remove` `saved.remove.show` `saved.rest.open` `saved.rest.play` `saved.rest.retry` `saved.smartnext` `saved.wish.cancel` `saved.wish.dismiss` | – | – |
+| saved | `saved.play` `saved.remove` `saved.rest.open` `saved.rest.play` `saved.rest.retry` `saved.episodes` | – | `saved.clear.watched` `saved.job.cancel` `saved.job.dismiss` `saved.job.pause` `saved.job.resume` `saved.job.retry` `saved.next.save` `saved.play.next` `saved.remove.show` `saved.smartnext` `saved.wish.cancel` `saved.wish.dismiss` |
 | search | `search.clear` | – | `search.recent.pick` `search.suggestion.pick` `search.voice` `search.voice.lang` `search.retry` |
-| settings | `settings.accent` `settings.done` `settings.link` `settings.rows.hide` `settings.theme` `settings.toggle` | `settings.audio.dialogue` `settings.audio.night` `settings.autoplay` `settings.av.fps` `settings.av.surround` `settings.downloads` `settings.genre` `settings.notices` `settings.party` `settings.ready` `settings.report` `settings.signout` `settings.taste` `settings.wrapped` `settings.subs.auto` `settings.subs.bg` `settings.subs.color` `settings.subs.lang` `settings.subs.opacity` `settings.subs.pos` `settings.subs.size` `settings.subs.weight` `settings.trailers` `settings.tvname` `settings.tvname.pick` `settings.update` `settings.usagestats` `settings.whatsnew` `settings.hh.sent` `settings.hh.toggle` | `settings.hh.mute` |
+| settings | `settings.apps` `settings.back` `settings.delete` `settings.devices.all` `settings.devname` `settings.dlsize` `settings.email` `settings.face` `settings.face.save` `settings.google` `settings.group` `settings.history` `settings.history.clear` `settings.history.more` `settings.history.open` `settings.history.remove` `settings.internet` `settings.keepnext` `settings.next` `settings.notify` `settings.pair` `settings.password` `settings.recommend` `settings.signout.all` `settings.signout.one` `settings.skipintros` `settings.smartnext` `settings.sound` `settings.sublang` `settings.sublook` `settings.subs` `settings.target` `settings.tidy` `settings.tv` `settings.tvauto` `settings.usage` `settings.wifi` `settings.hh.mute` `settings.link` `settings.taste` | `settings.audio.dialogue` `settings.audio.night` `settings.autoplay` `settings.av.fps` `settings.av.surround` `settings.downloads` `settings.genre` `settings.hh.sent` `settings.hh.toggle` `settings.notices` `settings.party` `settings.ready` `settings.report` `settings.signout` `settings.wrapped` `settings.subs.auto` `settings.subs.bg` `settings.subs.color` `settings.subs.lang` `settings.subs.opacity` `settings.subs.pos` `settings.subs.size` `settings.subs.weight` `settings.trailers` `settings.tvname` `settings.tvname.pick` `settings.update` `settings.usagestats` `settings.whatsnew` | – |
 | taste | `taste.back` `taste.edit` `taste.key` `taste.swipe` `taste.unnope` | – | `taste.done` `taste.love` `taste.more` `taste.nope` `taste.skip` `taste.undo` |
 | signin | `signin.getapps` | `signin.mode.google` `signin.submit` | – |
 | state | – | `state.action` | – |
 | story (the Aurora Play story frame, js/play/story.js: Wrapped; on the TV screens/Wrapped.tsx) | `story.close` `story.skip` | – | `story.next` `story.pause` `story.prev` |
+| tvbar | `tvbar.open` `tvbar.playpause` | – | – |
 | update | – | `update.install` `update.later` `update.restart` `update.retry` | – |
-| whatsnew | – | `whatsnew.log` | `whatsnew.go` |
+| whatsnew | `whatsnew.earlier` `whatsnew.go` | `whatsnew.log` | – |
 | wrapped | `wrapped.all` `wrapped.browse` `wrapped.share` `wrapped.story` | `wrapped.done` | `wrapped.replay` `wrapped.retry` |
 | xray | `xray.more` | – | – |
 
@@ -214,6 +217,7 @@ The vocabulary (`src/lib/tel/controls-vocab.js`) — 508 ids: 324 on the website
 | signin | `signin.mode.qr` `signin.mode.typed` | `signin.submit` |
 | toast | `toast.action` | – |
 | update | – | `update.install` `update.later` |
+| you | `you.downloads` `you.new` `you.report` `you.settings` `you.signout` `you.switch` | – | – |
 
 <!-- /phone-controls -->
 
