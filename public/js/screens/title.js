@@ -202,10 +202,14 @@ export const renderTitle = async (root, { source, type, address }) => {
     const rest = err && !kids && !err.status ? await import("../offlineRest.js").catch(() => null) : null;
     screen.replaceChildren();
     if (rest && rest.unreachable(err)) return rest.restTitle(screen, { id, source });
+    // (only a "not found" means gone; anything else may work in a minute)
+    const later = !kids && err && err.status !== 404;
     screen.append(emptyState({
-      title: kids ? "This one is for grown-ups" : "It isn't here any more",
-      text: kids ? err.message : "Somebody took it off the server, or the address is wrong.",
-      action: { label: "Go to Home", ui: "home.retry", onclick: () => navigate("#/") }, // data-ui
+      title: kids ? "This one is for grown-ups" : later ? "This one didn't open" : "It isn't here any more",
+      text: kids ? err.message : later ? "Try again in a minute." : "Somebody took it off the server, or the address is wrong.",
+      action: later
+        ? { label: "Try again", ui: "detail.retry", onclick: () => dispatchEvent(new HashChangeEvent("hashchange")) } // data-ui
+        : { label: "Go to Home", ui: "home.retry", onclick: () => navigate("#/") }, // data-ui
     }));
     return;
   }

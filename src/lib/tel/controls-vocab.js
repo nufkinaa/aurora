@@ -61,6 +61,7 @@ module.exports = {
   "detail.rate": "w", // Rate: Loved it, It was good, Not for me
   "detail.recommend": "wtp",
   "detail.restart": "wtp",
+  "detail.retry": "w", // a title that did not open: Try again
   "detail.rollagain": "w",
   "detail.save": "w",
   "detail.season.open": "w",

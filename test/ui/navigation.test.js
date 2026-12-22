@@ -29,7 +29,7 @@ const ROUTES = (lib) => ({
   "/search": { hash: "#/search", selector: '.screen input[type="search"]' },
   "/search/:q": { hash: "#/search/Test%20Film", lands: "#/search", selector: '.screen input[type="search"]' },
   "/movie/:id": { hash: `#/movie/${lib.film1.id}`, text: "Test Film One" },
-  "/show/:id": { hash: `#/show/${lib.show.id}`, selector: ".screen .episode-list", text: "Test Show" },
+  "/show/:id": { hash: `#/show/${lib.show.id}`, selector: ".screen .episodes .ep", text: "Test Show" },
   "/play/:id": { hash: `#/play/${lib.film1.id}`, selector: ".player video" },
   "/requests": { hash: "#/requests" },
   "/downloads": { hash: "#/downloads", text: "My downloads" },
@@ -37,8 +37,8 @@ const ROUTES = (lib) => ({
   // no such party: a toast, and Home
   "/party/:code": { hash: "#/party/ZZZZ", lands: "#/", toast: "No party with that code" },
   // A catalogue title needs the outside world for everything it shows. With
-  // none in reach the page must say so and leave, not hang or throw.
-  "/discover/:type/:id": { hash: "#/discover/movie/tt0000001", lands: null, toast: "Couldn't load that title" },
+  // none in reach the page must say so, with a way on; not hang or throw.
+  "/discover/:type/:id": { hash: "#/discover/movie/tt0000001", selector: ".screen.title-page .empty .btn" },
   "/preferences": { hash: "#/preferences", text: "Settings" },
   // (the teaser for a year with nothing in it, or the story over the page;
   // the words are the eyebrow's, upper case on screen)
@@ -205,7 +205,7 @@ ui.test("Back while a title page is still loading leaves one screen: the one Bac
   await page.unroute(`**/api/item/${lib.film1.id}*`);
   assert.equal(await page.locator('.screen input[type="search"]').count(), 1, "one Search box");
   assert.equal(await page.locator("#app .screen").count(), 1, "one screen in #app");
-  assert.equal(await page.locator("#app .detail-hero, #app .detail-head").count(), 0, "the late title page is not drawn");
+  assert.equal(await page.locator("#app .title-page").count(), 0, "the late title page is not drawn");
   // and the Search that stayed works
   await page.locator('.screen input[type="search"]').fill("test film");
   await page.waitForSelector("#app .screen > .grid .card");

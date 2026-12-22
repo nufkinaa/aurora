@@ -126,7 +126,7 @@ ui.test("a cancelled row says who did it; another version that ended offers the 
   assert.equal(await page.locator('.dl-row[data-id="666666666666"] [data-ui="downloads.retry"]').count(), 0);
   assert.equal(await page.locator('.dl-row[data-id="555555555555"] [data-ui="downloads.retry"]').count(), 1, "an ordinary download is simply asked for again");
   await page.locator('.dl-row[data-id="666666666666"] [data-ui="downloads.another"]').click();
-  await page.getByRole("dialog", { name: "What's wrong with it?" }).waitFor();
+  await page.getByRole("dialog", { name: "Something wrong with this one?" }).waitFor();
 });
 
 ui.test("Wrong language: the list is asked for that reason, the one in the right language comes; the report carries the version", async ({ page, api, signIn, freshProfile, goto, lib }) => {
