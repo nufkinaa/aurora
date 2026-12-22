@@ -33,6 +33,11 @@ def track(u):
     return np.stack([np.interp(u, xs, cs[:, k]) for k in range(3)], -1)
 
 
+def smooth(t):
+    t = np.clip(t, 0, 1)
+    return t * t * (3 - 2 * t)
+
+
 def dither(a, by=1.0):
     return a + (rng.random(a.shape) - .5) * by
 
@@ -57,6 +62,16 @@ for cx, cy, rx, ry, colour, peak in [
     a = peak * np.clip(1 - d, 0, 1) ** 1.7
     sky += (rgb(colour) - sky) * a[..., None]
 TINT = [(255, 255, 255), (255, 255, 255), (232, 236, 255), (206, 200, 255), (190, 246, 222)]
+
+
+def star(i, sx, sy, light, size):
+    x0, y0 = int(sx) - 3, int(sy) - 3
+    for yy in range(max(0, y0), min(H, y0 + 7)):
+        for xx in range(max(0, x0), min(W, x0 + 7)):
+            a = light * np.exp(-((xx + .5 - sx) ** 2 + (yy + .5 - sy) ** 2) / (2 * size * size))
+            sky[yy, xx] += (np.array(TINT[i % 5]) - sky[yy, xx]) * a
+
+
 for i in range(300):
     sx, sy = rng.random() * W, rng.random() * H
     if rng.random() < .5:            # more of them along a faint band, lower left to upper right
@@ -65,12 +80,13 @@ for i in range(300):
         sy = H * (.96 - .86 * t) + (rng.random() + rng.random() - 1) * H * .24
     big = rng.random() ** 7
     light = .10 + .36 * rng.random() ** 2 + .30 * big
-    size = .32 + .42 * big
-    x0, y0 = int(sx) - 3, int(sy) - 3
-    for yy in range(max(0, y0), min(H, y0 + 7)):
-        for xx in range(max(0, x0), min(W, x0 + 7)):
-            a = light * np.exp(-((xx + .5 - sx) ** 2 + (yy + .5 - sy) ** 2) / (2 * size * size))
-            sky[yy, xx] += (np.array(TINT[i % 5]) - sky[yy, xx]) * a
+    star(i, sx, sy, light, .32 + .42 * big)
+# more of them beside a title's picture, above its words, fewer towards the picture (the website: starsBeside)
+more = np.random.default_rng(29)
+for i in range(64):
+    su, sv = .05 + .43 * more.random() ** 1.15, .02 + .37 * more.random()
+    big = more.random() ** 4
+    star(i, su * W, sv * H, (.20 + .55 * big) * (1 - smooth((su - .32) / .18)), .34 + .38 * big)
 save('night.png', dither(sky), 'RGB')
 starry = sky
 
@@ -92,11 +108,6 @@ hu, hv = (hx + .5) / (W // 2), (hy + .5) / (HERO // 2)
 
 def ramp(t, stops):
     return np.interp(t, [p for p, _ in stops], [k for _, k in stops])
-
-
-def smooth(t):
-    t = np.clip(t, 0, 1)
-    return t * t * (3 - 2 * t)
 
 
 side = .90 * (1 - smooth(hu / .66)) ** 1.15
