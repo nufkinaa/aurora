@@ -96,13 +96,13 @@ const NOT_NEWS = /\b\p{Lu}\p{Ll}+['’]s (report|phone|TV|server|request)\b|\b(a
 const scrub = (lines, words) => lines.filter((t) => /\s\S/.test(t || "") && !NOT_NEWS.test(t) && ![...words.names, ...words.titles].some((re) => re.test(t)));
 
 // The cards of the app's own What's new page, written for the people who use
-// it: the newest three, a title and one sentence.
+// it: this round's three, then the earlier ones, a title and one sentence.
 const cards = (text = read("public", "js", "screens", "whatsnew.js")) => {
   try {
-    const round = /ROUND = ("[^"]+")/.exec(text)[1];
-    const list = vm.runInNewContext(`const ROUND = ${round}; ${/const FEATURES = (\[[\s\S]*?\n\]);/.exec(text)[1]}`, {}, { timeout: 200 });
+    const of = (name) => vm.runInNewContext(new RegExp(`const ${name} = (\\[[\\s\\S]*?\\n\\]);`).exec(text)[1], {}, { timeout: 200 });
+    const list = [...of("NOW"), ...of("EARLIER")];
     // (its first sentence; a question comes with its answer)
-    return [...list].map((f) => ({ title: String(f.title), what: /^(?:[^.!?]*\?\s)*[^.!?]*[.!?]?/.exec(String(f.what))[0].trim() }));
+    return list.map((f) => ({ title: String(f.title), what: /^(?:[^.!?]*\?\s)*[^.!?]*[.!?]?/.exec(String(f.what))[0].trim() }));
   } catch { return []; }
 };
 
