@@ -61,13 +61,15 @@ const lower = () => {
   was.node.inert = true;
   return was.node;
 };
+// Where the keyboard lands. A finger that has to press a button sees it without a ring on it.
+const land = (node, to) => (to.matches("input") || matchMedia("(hover: hover)").matches ? to : node).focus({ preventScroll: true });
 const showApp = () => document.documentElement.classList.remove("door");
 
 // One page. `back`: what Back does (none: nothing, there is only one way on). `foot`: the quiet
 // lines on the planet. -> { node, set({ body, foot, back, label, focus }), close(), open }
 export const doorPage = ({ cls = "", label = "", body = [], foot = [], back: goBack = null, focus = null, onGone = null } = {}) => {
   const n = raise();
-  const node = el("main", { class: `door-page ${cls}`.trim(), role: "dialog", "aria-modal": "true", "aria-label": label });
+  const node = el("main", { class: `door-page ${cls}`.trim(), role: "dialog", "aria-modal": "true", "aria-label": label, tabindex: "-1" });
   let lines = [];
   const paintTop = () => {
     const p = pages[pages.length - 1];
@@ -92,7 +94,7 @@ export const doorPage = ({ cls = "", label = "", body = [], foot = [], back: goB
         node.classList.remove("fresh"); void node.offsetWidth; node.classList.add("fresh");
       }
       if (pages[pages.length - 1] === page) paintTop();
-      if (spec.focus && currentScope() === node) spec.focus.focus({ preventScroll: true });
+      if (spec.focus && currentScope() === node) land(node, spec.focus);
     },
     close: () => {
       const i = pages.indexOf(page);
@@ -112,7 +114,7 @@ export const doorPage = ({ cls = "", label = "", body = [], foot = [], back: goB
   n.stage.append(node);
   page.set({ body, foot, focus });
   pushScope(node);
-  if (focus) focus.focus({ preventScroll: true });
+  if (focus) land(node, focus);
   return page;
 };
 export const doorUp = () => !!night;
@@ -133,7 +135,7 @@ export const openDoor = () => {
     done = true;
     window.removeEventListener("aurora-route", show);
     setTimeout(() => {
-      showApp();
+      if (!night) showApp(); // (the page you came for may stand on the door itself: a TV's code)
       node.classList.add("open");
       setTimeout(() => node.remove(), 900);
     }, Math.max(0, 680 - (performance.now() - t0)));
@@ -171,6 +173,8 @@ export const ask = ({ key = "", label = "", labelledby = null, type = "text", au
       node.classList.remove("no"); void node.offsetWidth; node.classList.add("no");
       input.focus();
     },
+    // wrong: say so, on an empty field
+    again: (text) => { input.value = ""; if (eye) eye.hidden = true; f.say(text); },
     note: (text) => { input.removeAttribute("aria-invalid"); msg.textContent = text; },
     busy: (on) => { if (send) { send.classList.toggle("busy", on); send.disabled = on; } node.setAttribute("aria-busy", String(!!on)); },
     focus: () => input.focus(),

@@ -9,13 +9,13 @@ import { state } from "./state.js";
 import { ls } from "./store.js";
 
 let leaving = false;
-export const backToSignIn = (message, glyph = "🔒") => {
+export const backToSignIn = (message) => {
   if (leaving) return;
   leaving = true;
   // (the reload must not ask early as the profile that has just been put
   // out: index.html reads this before any code runs)
   ls.drop("aurora-early");
-  toast(message, glyph);
+  toast(message);
   setTimeout(() => location.reload(), 1500);
 };
 
@@ -37,7 +37,7 @@ export const onProfileSignedOut = async (profileId) => {
   try {
     await api.profileState(profileId);
   } catch (e) {
-    if (e && e.status === 401) backToSignIn("This profile was signed out from another device");
+    if (e && e.status === 401) backToSignIn("You signed out here from another device.");
   } finally {
     checkingOut = false;
   }
@@ -50,7 +50,7 @@ export const onProfileSignedOut = async (profileId) => {
 // no socket at that moment.
 export const onSignedOut = () => {
   if (!running || leaving) return;
-  backToSignIn(`${state.adminName} signed this profile out — sign in again`);
+  backToSignIn("You were signed out. Sign in again.");
 };
 
 // A request was refused with 401 { signinRequired } (api.js raises
@@ -70,9 +70,9 @@ export const onSigninRequired = async () => {
     if (!me.user) {
       state.authMode = "closed";
       state.user = null;
-      backToSignIn("Aurora needs you to sign in again");
+      backToSignIn("Your sign-in ended. Sign in again.");
     } else if (state.profile && me.user.profileId !== state.profile.id) {
-      backToSignIn("Aurora needs you to sign in again");
+      backToSignIn("Your sign-in ended. Sign in again.");
     }
   } catch {
     // no answer: nothing is known, nothing is done

@@ -1,30 +1,16 @@
-// Children mode (2026-11-11, docs/children-mode.md) — the website's side.
-//
-// elia: "can we make it just children mode where it cleans the feed and puts
-// it in children mode and only after a passcode it returns to normal … it
-// happens to the whole account". One account (account = profile): turned on
-// here, on the TV or in the phone app, every device signed in to it is
-// filtered to the age picked — the server's age gate (src/lib/kids.js) does
-// that, this file only asks and paints.
-//
-//   off → "Who is watching? All ages · 7+ · 12+ · 16+" and Turn on. The very
-//         first time the parent also chooses the passcode (twice); after that
-//         it is remembered on the account and never asked when turning on.
-//   on  → a younger age is one tap (it only restricts); an older one, or
-//         leaving, takes the passcode. "Forgot the passcode?" takes the
-//         account's own password (or Google), which clears it.
-//
-// The same words as the TV app (tv-native/src/childMode.ts) and the phone
-// app. Loaded only when used (the menu, a socket word, an answer's header).
+// Children mode, for the whole account: every device signed in to it shows only what suits the age
+// picked (the server's gate, src/lib/kids.js; docs/children-mode.md). Turning it on is one press;
+// the first time the passcode is chosen too. While on, a younger age is one press, an older one or
+// leaving takes the passcode. "Forgot it?" takes the account's own password (or Google).
+// The same words as the TV app (tv-native/src/childMode.ts). Loaded when first needed.
 import { el, toast, openDialog } from "./ui.js";
 import { api } from "./api.js";
 import { state, setProfile } from "./state.js";
 import { navigate } from "./router.js";
+import { ask, whyNot } from "./door.js";
 
 const AGES = [0, 7, 12, 16];
-const ageWords = (a) => (a === 0 ? "All ages" : `${a}+`);
-// what the filter keeps, in a line ("titles for all ages", "titles up to 12+")
-const keepsLine = (a) => (a === 0 ? "Only titles rated for all ages." : `Only titles rated ${a}+ and under.`);
+const ageWords = (a) => (a === 0 ? "All ages" : `Up to ${a}`);
 
 const isOn = () => !!(state.profile && state.profile.kids);
 const curAge = () => (isOn() ? state.profile.kids.maxAge : null);
@@ -49,9 +35,8 @@ const applyProfile = async (pub, { note = "" } = {}) => {
     navigate("#/");
     window.dispatchEvent(new HashChangeEvent("hashchange"));
   }
-  if (now === null) toast(`Children mode is off${note ? `. ${note}` : ""}`, "✅");
-  else if (was === null) toast(`Children mode is on — ${ageWords(now)}`, "🧸");
-  else toast(`Children mode — ${ageWords(now)}`, "🧸");
+  if (now === null) toast(`Children mode is off${note ? `. ${note}` : ""}`);
+  else toast(`Children mode is on: ${ageWords(now).toLowerCase()}`);
 };
 
 // Ask the server how the account stands now, and follow.
@@ -65,218 +50,140 @@ export const recheck = () => {
     .finally(() => { checking = null; });
   return checking;
 };
+// (while this tab is the one asking, it follows the answer and not the word of it)
+let asking = false;
+const ours = async (d, request, more) => {
+  asking = true;
+  try { const r = await request; d.close(); await applyProfile(r.profile, more); } finally { asking = false; }
+};
 // The socket's word: { type: "child_mode", profileId, childMode }.
 export const onWord = (msg) => {
   if (!msg || !state.profile || msg.profileId !== state.profile.id) return;
   const now = msg.childMode && typeof msg.childMode.maxAge === "number" ? msg.childMode.maxAge : null;
-  if (now !== curAge()) recheck();
+  if (!asking && now !== curAge()) recheck();
 };
 // An answer that says who it was filtered for (X-Aurora-Kids) and disagrees
 // with this tab: the account changed while this tab was asleep or offline.
 export const onAnswer = ({ kids }) => {
-  if (!state.profile || state.switching) return;
+  if (!state.profile || state.switching || asking) return;
   const said = kids == null || kids === "" ? null : Number(kids);
   if (said !== curAge()) recheck();
 };
 
-// ---------- the sheet ----------
-// The one dialog layout (ui.js openDialog); each step repaints the same card.
-const sheet = (build) => {
-  const d = openDialog({ title: "Children mode", icon: "🧸", label: "Children mode", size: "s", cls: "child-sheet" });
-  const close = () => d.close();
-  const show = ({ title, icon, body, actions }) => d.set({
-    title, icon, body, actions,
-    focus: () => d.body.querySelector("[data-first]") || d.body.querySelector(".focusable") || d.foot.querySelector(".btn-primary"),
-  });
-  build({ show, close });
+// ---------- the sheet: one dialog, each step drawn on it ----------
+const button = (label, onclick, { primary = false, ui = null } = {}) => el("button", { type: "button", class: `btn focusable${primary ? " btn-primary" : ""}`, "data-ui": ui, onclick }, label);
+const ages = (now, onPick) => {
+  const row = el("div", { class: "ages", role: "radiogroup", "aria-label": "Who is watching?" });
+  const mark = (a) => { for (const b of row.children) b.setAttribute("aria-checked", String(Number(b.dataset.age) === a)); };
+  row.append(...AGES.map((a) => el("button", { type: "button", role: "radio", class: "focusable", "data-age": String(a), "data-ui": "child.age", "aria-label": ageWords(a), onclick: () => onPick(a, mark) }, a === 0 ? "All ages" : String(a))));
+  mark(now);
+  return row;
 };
-const codeInput = (placeholder, label) => el("input", {
-  type: "password", class: "focusable kids-pin-input child-code", placeholder, "aria-label": label,
-  inputmode: "numeric", pattern: "[0-9]*", maxlength: "6", autocomplete: "off",
-});
-const errLine = () => el("div", { class: "pw-error hidden", role: "alert" }, "");
-const say = (line, msg) => { line.textContent = msg; line.classList.toggle("hidden", !msg); };
-const chips = (selected, onPick) => el("div", { class: "kids-ages child-ages", role: "radiogroup", "aria-label": "Who is watching?" },
-  AGES.map((a) => el("button", {
-    class: "chip focusable" + (a === selected ? " on" : ""), type: "button", role: "radio",
-    "aria-checked": String(a === selected), "data-age": String(a), "data-ui": "child.age",
-    onclick: (e) => onPick(a, e.currentTarget),
-  }, ageWords(a))));
-const mark = (row, a) => row.querySelectorAll(".chip").forEach((c) => {
-  const on = Number(c.dataset.age) === a;
-  c.classList.toggle("on", on);
-  c.setAttribute("aria-checked", String(on));
-});
-const label = (text) => el("div", { class: "child-label" }, text);
+// What a child finds, in plain words
+const sees = (a) => el("ul", { class: "child-sees" },
+  el("li", {}, a === 0 ? "Only films and shows made for all ages." : `Only films and shows rated ${a} and under.`),
+  el("li", {}, "Search and Home show nothing else."),
+  el("li", {}, "No downloads, and nobody switches to another person."));
+const passcode = (more = {}) => ask({ key: "pin", label: "Passcode", type: "password", inputmode: "numeric", pattern: "[0-9]*", maxlength: "6", placeholder: "Passcode", arrow: false, ...more });
+const onEnter = (f, go) => f.input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); go(); } });
+const PIN = /^\d{4,6}$/;
 
-// Turning on: the age, and the passcode the first time only.
-const turnOn = ({ show, close }, view) => {
-  let pick = null;
+const turnOn = (d, view) => {
+  let age = 7;
+  let busy = false;
+  const list = el("div", {}, sees(age));
   const first = !view.passcodeSet;
-  const code = first ? codeInput("Passcode (4–6 digits)", "Choose a passcode") : null;
-  const again = first ? codeInput("Once more", "The passcode once more") : null;
-  const err = errLine();
-  let busy = false;
-  const go = el("button", { class: "btn btn-primary focusable", "data-ui": "child.on", disabled: true }, "Turn on");
-  const row = chips(null, (a) => { pick = a; mark(row, a); go.disabled = false; say(err, ""); hint.textContent = keepsLine(a); });
-  const hint = el("p", { class: "child-hint" }, "Pick who is watching.");
-  const submit = async () => {
-    if (busy || pick === null) return;
-    say(err, "");
-    const body = { maxAge: pick };
-    if (first) {
-      const c = code.value.trim();
-      if (!/^\d{4,6}$/.test(c)) { code.focus(); return say(err, "The passcode is 4 to 6 digits."); }
-      if (again.value.trim() !== c) { again.value = ""; again.focus(); return say(err, "Those two don't match."); }
-      body.newPasscode = c;
-    }
-    busy = true;
-    go.disabled = true;
-    try {
-      const r = await api.childModeOn(state.profile.id, body);
-      close();
-      await applyProfile(r.profile);
-    } catch (e) {
-      say(err, (e && e.message) || "That didn't work. Try again.");
-    } finally {
-      busy = false;
-      go.disabled = pick === null;
-    }
-  };
-  go.addEventListener("click", submit);
-  if (again) again.addEventListener("keydown", (e) => { if (e.key === "Enter") submit(); });
-  if (code) code.addEventListener("keydown", (e) => { if (e.key === "Enter") again.focus(); });
-  row.firstChild.setAttribute("data-first", "");
-  show({ title: "Children mode", icon: "🧸", body: [
-    el("p", { class: "modal-text child-text" }, "Cleans the feed for children on every device signed in to this account. Leaving it takes the passcode."),
-    label("Who is watching?"),
-    row,
-    hint,
-    first && el("div", { class: "child-first" },
-      label("Choose a passcode"),
-      el("div", { class: "field child-field" }, code, again),
-      el("p", { class: "child-hint" }, "You need it to leave Children mode. It is asked only this once — Aurora remembers it on this account.")),
-    err,
-  ], actions: [
-    el("button", { type: "button", class: "btn focusable", onclick: () => close() }, "Cancel"),
-    go,
-  ] });
-};
-
-// While on: a younger age is a tap; an older one, or leaving, takes the passcode.
-const whileOn = (ctl, view) => {
-  const { show, close } = ctl;
-  const cur = curAge();
-  let pick = cur;
-  const code = codeInput("Passcode", "Passcode");
-  const err = errLine();
-  let busy = false;
-  const go = el("button", { class: "btn btn-primary focusable", "data-ui": "child.off" }, "Leave Children mode");
-  const prompt = label("Enter the passcode to leave Children mode");
-  const paint = () => {
-    const raise = pick !== null && pick > cur;
-    go.textContent = raise ? `Allow ${ageWords(pick)}` : "Leave Children mode";
-    go.dataset.ui = raise ? "child.age" : "child.off";
-    prompt.textContent = raise ? `Enter the passcode to allow ${ageWords(pick)}` : "Enter the passcode to leave Children mode";
-  };
-  const row = chips(cur, async (a) => {
-    say(err, "");
-    if (a === pick) return;
-    if (a < cur) {
-      // younger: no passcode (it only restricts)
-      try {
-        const r = await api.childModeOn(state.profile.id, { maxAge: a });
-        close();
-        await applyProfile(r.profile);
-      } catch (e) { say(err, (e && e.message) || "That didn't work. Try again."); }
-      return;
-    }
-    pick = a;
-    mark(row, a);
-    paint();
-    code.focus();
-  });
-  const submit = async () => {
+  // (chosen once and in plain sight, so it is typed once)
+  const f = first ? passcode({ type: "text", label: "Choose a passcode", placeholder: "4 to 6 digits", help: "You leave Children mode with it. Aurora remembers it for next time." }) : null;
+  const go = async () => {
     if (busy) return;
-    say(err, "");
-    const c = code.value.trim();
-    if (!/^\d{4,6}$/.test(c)) { code.focus(); return say(err, "The passcode is 4 to 6 digits."); }
+    const body = { maxAge: age };
+    if (first) {
+      if (!PIN.test(f.value().trim())) return f.say("The passcode is 4 to 6 digits.");
+      body.newPasscode = f.value().trim();
+    }
     busy = true;
-    try {
-      const raise = pick !== null && pick > cur;
-      const r = raise
-        ? await api.childModeOn(state.profile.id, { maxAge: pick, passcode: c })
-        : await api.childModeOff(state.profile.id, c);
-      close();
-      await applyProfile(r.profile);
-    } catch (e) {
-      code.value = "";
-      code.focus();
-      say(err, (e && e.message) || "That didn't work. Try again.");
-    } finally { busy = false; }
+    on.disabled = true;
+    try { await ours(d, api.childModeOn(state.profile.id, body)); }
+    catch (e) { if (f) f.say(whyNot(e)); else toast(whyNot(e)); }
+    finally { busy = false; on.disabled = false; }
   };
-  go.addEventListener("click", submit);
-  code.addEventListener("keydown", (e) => { if (e.key === "Enter") submit(); });
-  code.setAttribute("data-first", "");
-  show({ title: "Children mode", icon: "🧸", body: [
-    el("p", { class: "modal-text child-text" }, `On for this account — ${ageWords(cur)}. ${keepsLine(cur)}`),
-    label("Who is watching?"),
-    row,
-    prompt,
-    el("div", { class: "field child-field" }, code),
-    err,
-    el("button", { class: "child-forgot focusable", type: "button", "data-ui": "child.forgot", onclick: () => forgot(ctl, view) }, "Forgot the passcode?"),
-  ], actions: [
-    el("button", { type: "button", class: "btn focusable", onclick: () => close() }, "Cancel"),
-    go,
-  ] });
+  const on = button("Turn on", go, { primary: true, ui: "child.on" });
+  if (f) onEnter(f, go);
+  d.set({
+    title: "Children mode", sub: "On every device signed in as you, until you leave it.", focus: f && matchMedia("(hover: hover)").matches ? f.input : on,
+    body: [ages(age, (a, mark) => { age = a; mark(a); list.replaceChildren(sees(a)); }), list, f && el("h3", { class: "child-code" }, "A passcode, so only you can leave"), f && f.node],
+    actions: [button("Cancel", () => d.close()), on],
+  });
 };
 
-// "Forgot the passcode?": the account's own password (or its Google sign-in)
-// turns children mode off and clears the passcode.
-const forgot = (ctl, view) => {
-  const { show, close } = ctl;
-  const ways = view.forgot || {};
-  const err = errLine();
-  const done = async (r) => {
-    close();
-    // (if this tab had already followed the socket, it still hears why)
-    if (!isOn()) return toast("Children mode is off. You choose a new passcode next time.", "✅");
-    await applyProfile(r.profile, { note: "You choose a new passcode next time." });
-  };
-  const pw = ways.password ? el("input", { type: "password", class: "focusable", placeholder: "Your password", "aria-label": "Your password", autocomplete: "current-password", "data-first": "" }) : null;
+const whileOn = (d, view) => {
+  const now = curAge();
+  let age = now;
   let busy = false;
-  const withPassword = async () => {
-    if (busy || !pw) return;
-    say(err, "");
-    if (!pw.value) { pw.focus(); return say(err, "Type your password."); }
+  const f = passcode();
+  const older = () => age > now;
+  const go = async () => {
+    if (busy) return;
+    const pin = f.value().trim();
+    if (!PIN.test(pin)) return f.say("The passcode is 4 to 6 digits.");
     busy = true;
-    try { await done(await api.childModeForgot(state.profile.id, { password: pw.value })); }
-    catch (e) { pw.value = ""; pw.focus(); say(err, (e && e.message) || "That didn't work. Try again."); }
+    try {
+      await ours(d, older() ? api.childModeOn(state.profile.id, { maxAge: age, passcode: pin }) : api.childModeOff(state.profile.id, pin));
+    } catch (e) { f.again(whyNot(e)); }
     finally { busy = false; }
   };
-  const withGoogle = async () => {
-    say(err, "");
+  const off = button("Leave Children mode", go, { primary: true, ui: "child.off" });
+  const pick = async (a, mark) => {
+    if (a < now) { // (it only shows less: no passcode)
+      try { await ours(d, api.childModeOn(state.profile.id, { maxAge: a })); }
+      catch (e) { f.say(whyNot(e)); }
+      return;
+    }
+    age = a;
+    mark(a);
+    off.textContent = older() ? `Allow ${ageWords(a).toLowerCase()}` : "Leave Children mode";
+    off.dataset.ui = older() ? "child.age" : "child.off";
+    f.input.focus();
+  };
+  onEnter(f, go);
+  d.set({
+    title: "Children mode is on", sub: "Something older, or leaving, takes the passcode.", focus: f.input,
+    body: [ages(now, pick), f.node, el("button", { type: "button", class: "link-btn focusable child-forgot", "data-ui": "child.forgot", onclick: () => forgot(d, view) }, "Forgot it?")],
+    actions: [button("Cancel", () => d.close()), off],
+  });
+};
+
+const forgot = (d, view) => {
+  const ways = view.forgot || {};
+  const prove = (proof) => ours(d, api.childModeForgot(state.profile.id, proof), { note: "You choose a new passcode next time." });
+  let busy = false;
+  const f = ways.password ? ask({ key: "password", label: "Your password", type: "password", autocomplete: "current-password", placeholder: "Your password", arrow: false }) : null;
+  const wrong = el("p", { class: "ask-note", role: "alert" });
+  const say = (t) => (f ? f.say(t) : (wrong.textContent = t));
+  const go = async () => {
+    if (busy) return;
+    if (!f.value()) return f.say("Type your password.");
+    busy = true;
+    try { await prove({ password: f.value() }); }
+    catch (e) { f.again(whyNot(e)); }
+    finally { busy = false; }
+  };
+  const google = async () => {
     try {
       const { googleWebFlow } = await import("./google.js");
       const r = await googleWebFlow("childmode");
-      if (!r || !r.childReset) return say(err, "That Google sign-in didn't match this account.");
-      await done(await api.childModeForgot(state.profile.id, { googleToken: r.childReset.token }));
-    } catch (e) { say(err, (e && e.message) || "Google sign-in didn't work. Try again."); }
+      if (!r || !r.childReset) return say("That Google account is not this one's.");
+      await prove({ googleToken: r.childReset.token });
+    } catch (e) { say((e && e.message) || "Google didn't finish. Try again."); }
   };
-  if (pw) pw.addEventListener("keydown", (e) => { if (e.key === "Enter") withPassword(); });
-  const none = !ways.password && !ways.google;
-  show({ title: "Forgot the passcode?", icon: "🔑", body: [
-    el("p", { class: "modal-text child-text" }, none
-      ? `This account has no password to prove it is yours. Ask ${state.adminName || "the admin"} to clear the passcode in the admin page.`
-      : "Your account's own password turns Children mode off and clears the passcode. You choose a new one next time."),
-    pw && el("div", { class: "field child-field" }, pw),
-    err,
-  ], actions: [
-    el("button", { type: "button", class: "btn focusable", onclick: () => whileOn(ctl, view) }, "Back"),
-    ways.google && el("button", { type: "button", class: "btn focusable", "data-ui": "child.google", onclick: withGoogle }, "Use Google"),
-    pw && el("button", { type: "button", class: "btn btn-primary focusable", "data-ui": "child.forgot", onclick: withPassword }, "Turn off"),
-  ] });
+  if (f) onEnter(f, go);
+  d.set({
+    title: "Forgot the passcode?", focus: f ? f.input : null,
+    sub: ways.password || ways.google ? "Prove it's you: that turns Children mode off, and you choose a new passcode next time." : `Ask ${state.adminName}: the passcode can be cleared on the admin page.`,
+    body: [f ? f.node : wrong],
+    actions: [button("Back", () => whileOn(d, view)), ways.google && button("Use Google", google, { ui: "child.google" }), f && button("Turn it off", go, { primary: true, ui: "child.forgot" })],
+  });
 };
 
 // The menu's "Children mode" / "Leave Children mode".
@@ -284,11 +191,12 @@ export const openChildMode = async () => {
   if (!state.profile) return;
   let view = null;
   try { view = await api.childMode(state.profile.id); } catch (e) {
-    return toast((e && e.message) || "Couldn't open Children mode", "⚠️");
+    return toast((e && e.message) || "Couldn't open Children mode");
   }
   // (the account changed meanwhile on another device: follow it first)
   if (!!view.on !== isOn() || (view.on && view.maxAge !== curAge())) {
     await applyProfile({ ...state.profile, kids: view.on ? { maxAge: view.maxAge } : null, childMode: view.on ? { maxAge: view.maxAge, since: view.since } : null });
   }
-  sheet((ctl) => (view.on ? whileOn(ctl, view) : turnOn(ctl, view)));
+  const d = openDialog({ title: "Children mode", size: "s", cls: "child-sheet" });
+  (view.on ? whileOn : turnOn)(d, view);
 };

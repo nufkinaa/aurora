@@ -126,7 +126,7 @@ const endLocally = (reason) => {
   party.current = null;
   party.role = null;
   party.me = null;
-  toast(reason || "The party ended", "👥");
+  toast(reason || "Watching together has ended");
   emit("ended", { code, reason });
 };
 onMessage("welcome", () => { if (party.current) setTimeout(rejoin, 50); });
@@ -177,7 +177,7 @@ onMessage("party_joined", (data) => {
 onMessage("party_error", (data) => {
   if (data.rejoin) {
     rejoining = false;
-    if (party.current && data.code === party.current.code) endLocally("The party ended while you were away");
+    if (party.current && data.code === party.current.code) endLocally("It ended while you were away");
     return;
   }
   // a play / pause the server could not place: we are not in the party any
@@ -191,10 +191,10 @@ onMessage("party_update", (data) => {
   party.current = data.party;
   if (data.party.you) party.me = data.party.you;
   party.role = roleOf(data.party);
-  if (data.joined) toast(`${data.joined} joined the party`, "👥");
-  if (data.left) toast(`${data.left} left the party`, "👋");
-  if (data.host && party.role === "host" && !wasHost) toast("You're the host now", "👥");
-  else if (data.host) toast(`${data.host} is the host now`, "👥");
+  if (data.joined) toast(`${data.joined} is here`);
+  if (data.left) toast(`${data.left} left`);
+  if (data.host && party.role === "host" && !wasHost) toast("Play and pause are yours now");
+  else if (data.host) toast(`${data.host} has play and pause now`);
   emit("update", data.party);
 });
 onMessage("party_state", (data) => {
@@ -218,6 +218,6 @@ onMessage("party_ended", (data) => {
   party.current = null;
   party.role = null;
   party.me = null;
-  toast(data.reason || "The party ended", "👥");
+  toast(data.reason || "Watching together has ended");
   emit("ended", data);
 });

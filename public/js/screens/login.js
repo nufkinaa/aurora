@@ -86,7 +86,7 @@ export const showLoginScreen = ({ view = "signin", profile = null, token = null,
         const res = await api.login(as, pw, keep);
         setKeep(res.profile.id, keep);
         await done(res, pw);
-      } catch (e) { f.say(e && e.status === 401 && known ? "That's not it. Try again." : whyNot(e)); }
+      } catch (e) { f.say(e && e.status === 401 && e.code === "wrong" ? (known ? "That's not it. Try again." : "Those two don't match. Try again.") : whyNot(e)); }
       finally { sending = false; f.busy(false); }
     };
     show({
@@ -229,7 +229,7 @@ export const showLoginScreen = ({ view = "signin", profile = null, token = null,
     };
     show({
       label: "A new password", back: goBack, focus: f ? f.input : go,
-      body: [question({ title: "Forgot your password?", sub: `${cap(admin())} gets a message. Once it's approved you choose a new password right here.`, field: f, onGo: send, under: [go, f ? null : wrong, others ? others(say) : null] })],
+      body: [question({ title: "Forgot your password?", sub: `${cap(admin())} gets a message. After a yes, you choose a new one right here.`, field: f, onGo: send, under: [go, f ? null : wrong, others ? others(say) : null] })],
     });
   };
   const waiting = ({ as, ticket }) => {

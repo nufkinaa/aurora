@@ -49,7 +49,7 @@ const askCode = ({ title, sub, act }) => new Promise((resolve) => {
       if (!/^\d{4,6}$/.test(pin)) return f.say("The passcode is 4 to 6 digits.");
       f.busy(true);
       try { await act(pin); ok = true; page.close(); }
-      catch (e) { f.input.value = ""; f.say(whyNot(e) || "That didn't work. Try again."); }
+      catch (e) { f.again(whyNot(e)); }
       finally { f.busy(false); }
     } })],
   });
@@ -132,8 +132,8 @@ export const showProfileGate = (onChosen, { dismissable = false, pick = null } =
         await enterNamed(p, res.token, res);
       } catch (e) {
         const wrong = e && e.status === 401;
-        if (wrong) { f.input.value = ""; f.input.dispatchEvent(new Event("input")); }
-        f.say(wrong ? "That's not it. Try again." : e && e.status === 403 ? `${p.name} is locked. Ask ${state.adminName}.` : whyNot(e));
+        if (wrong) return f.again("That's not it. Try again.");
+        f.say(e && e.status === 403 ? `${p.name} is locked. Ask ${state.adminName}.` : whyNot(e));
       } finally { sending = false; f.busy(false); }
     };
     const others = state.profiles.length > 1;

@@ -327,7 +327,7 @@ state.tvs = () => (remoteMod ? remoteMod.getDevices() : []); // (the menus ask)
 // line, the socket's word from another device of the account, and an answer
 // that says the account changed while this tab was not looking.
 const childMod = () => import("./childmode.js");
-const openChildMode = () => childMod().then((m) => m.openChildMode()).catch(() => toast("Couldn't open Children mode", "⚠️"));
+const openChildMode = () => childMod().then((m) => m.openChildMode()).catch(() => toast("Couldn't open Children mode"));
 document.addEventListener("aurora-child-mode", () => openChildMode());
 window.addEventListener("aurora-kids-answer", (e) => {
   const said = e.detail ? e.detail.kids : null;
