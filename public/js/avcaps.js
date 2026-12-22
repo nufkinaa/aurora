@@ -14,6 +14,7 @@
 // to a receiver as it is: those two are TV-only (Settings → "On the TV").
 // (the id itself lives in api.js — capsId / setCapsId — which puts it on the reads)
 import { api, capsId, setCapsId } from "./api.js";
+import { speakers } from "./sound.js";
 
 // The strings the player asks with (screens/player.js MIME), one per profile.
 const VIDEO = {
@@ -53,6 +54,7 @@ const buildReport = (video, { nativeHls = false } = {}) => {
     if (can(`audio/mp4; codecs="${mime}"`) || can(`video/mp4; codecs="${mime}"`) || can(`audio/webm; codecs="${mime}"`)) decode.add(codec);
   }
   report.audio.decode = [...decode];
+  if (speakers()) report.audio.maxChannels = speakers();
   if (can('video/mp4; codecs="dvh1.05.06"')) report.dv.push(5);
   if (can('video/mp4; codecs="dvh1.08.06"')) report.dv.push(8);
   if (report.dv.length) report.hdr.push("dv");
@@ -79,6 +81,11 @@ const hdrOf = async () => {
 };
 
 let sent = null;
+/** Something of it is another now (the speakers). */
+export const reportCapsAgain = () => {
+  sent = null;
+  return reportCaps();
+};
 /** Say what this browser plays (once per page load); resolves to the id. */
 export const reportCaps = () => {
   if (sent) return sent;

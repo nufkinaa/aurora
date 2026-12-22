@@ -70,8 +70,12 @@ describe('what a rate is of', () => {
   test('a lighter picture is measured by its own ceiling: 5.1 stays where the line carries that', () => {
     expect(streamKbpsOf('copy', film)).toBe(10000);
     expect(streamKbpsOf('h264-480', film)).toBe(1000);
-    expect(roomForSurround(4000, streamKbpsOf('copy', film))).toBe(false);
+    expect(roomForSurround(4000, streamKbpsOf('copy', {...film, duration: 16000}))).toBe(false); // 4,000 kbit/s
     expect(roomForSurround(4000, streamKbpsOf('h264-480', film))).toBe(true);
+  });
+  test('a big film keeps its 5.1 on any line: next to it the extra is nothing', () => {
+    expect(roomForSurround(12000, 25000, true)).toBe(true);
+    expect(roomForSurround(12000, 8000, true)).toBe(false);
   });
   test('an encode comes as fast as it is made: the line is not measured by it', () => {
     expect(fillKbpsOf(null, film)).toBe(10000);

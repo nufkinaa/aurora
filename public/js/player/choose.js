@@ -92,7 +92,7 @@ export const addChoose = (player) => {
       heading("Sound"),
       tracks.length > 1 ? el("div", { role: "group", "aria-label": "Language" }, tracks.map((t, i) => {
         const id = t.index != null ? t.index : i;
-        return choice({ key: `sound${id}`, words: audioTrackName(t, i), small: t.original ? "Original" : null, on: player.audioIdx === id, ui: "player.audio.pick", run: () => player.switchAudio(id) });
+        return choice({ key: `sound${id}`, words: audioTrackName(t, i), small: [t.original && !t.side ? "Original" : null, t.sound].filter(Boolean).join(" · ") || null, on: player.audioIdx === id, ui: "player.audio.pick", run: () => player.switchAudio(id) });
       })) : null,
       voices ? el("div", { class: "voices", role: "group", "aria-label": "Voices" }, VOICES.map(([words, key, note]) =>
         choice({

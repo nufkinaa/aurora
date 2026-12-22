@@ -6,6 +6,8 @@ import { track } from "../usage.js";
 import { playerWaiting } from "../trail.js";
 import { trailPath } from "../trail-core.js";
 import { capFor, probe, dataMode } from "../net.js";
+import { learnSpeakers } from "../sound.js";
+import { reportCapsAgain } from "../avcaps.js";
 import { audioTrackName } from "./picks.js";
 import { lineKbps } from "./start.js";
 
@@ -13,6 +15,7 @@ import { lineKbps } from "./start.js";
 const FILE_SILENT_MS = 4000;
 const FILE_KICK_EVERY_MS = 15000;
 const FILE_KICK_HOLD_MS = 30000;
+const BEST_WAIT_MS = 6000;
 
 export const addSteady = (player) => {
   const { item, isTorrent, reportMark, mark, video, nativeHlsOnly, onAir, stall, canCap, fileKbps,
@@ -243,6 +246,21 @@ export const addSteady = (player) => {
       if (!player.exited && player.autoQuality && !stallAt && !video.paused && !player.probing && video.readyState < 3) beginStall();
     }, left + 100);
   });
+  // Best is never changed behind the person. When the line does not keep up with it the way out is
+  // offered, once.
+  let toldSlow = false;
+  let waitTimer = null;
+  const heldAtBest = () => canCap && !player.exited && !player.autoQuality && !player.capH && (!player.ladderOn || player.ladderPick === 0) && !onAir();
+  video.addEventListener("waiting", () => {
+    if (toldSlow || !heldAtBest()) return;
+    clearTimeout(waitTimer);
+    waitTimer = setTimeout(() => {
+      if (toldSlow || !heldAtBest() || video.paused || player.probing || player.seekWait || video.readyState >= 3) return;
+      toldSlow = true;
+      player.note("Your connection is slower than this film at its best", { label: "Automatic", ui: "player.quality.pick", ms: 12000, run: () => player.setQuality("auto") }); // data-ui
+    }, BEST_WAIT_MS);
+  });
+  video.addEventListener("playing", () => clearTimeout(waitTimer));
   // A pause is the viewer's doing: whatever was being timed is void.
   video.addEventListener("pause", () => {
     stallAt = 0;
@@ -265,6 +283,7 @@ export const addSteady = (player) => {
     player.hlsRecoveries = 0; // a working stream earns a fresh recovery budget
     player.stopTorrentOverlay();
   });
+  video.addEventListener("playing", () => setTimeout(() => { if (!player.exited && learnSpeakers()) reportCapsAgain(); }, 5000), { once: true });
   video.addEventListener("ended", () => {
     // A transcode that "ends" FAR before the known duration is a truncated playlist, not the
     // end of the film: restart it where it died instead of closing the player.

@@ -18,6 +18,7 @@ test("lineRoom: the film and the extra 288k of 5.1 carried 2.5 times over, or a 
   assert.equal(lineRoom({ lineKbps: 4500, fileKbps: 3000 }), false, "5 Mbit/s: stereo, as today");
   assert.equal(lineRoom({ lineKbps: 0, fileKbps: 3000 }), true, "no line measured yet");
   assert.equal(lineRoom({ lineKbps: 4500, fileKbps: 0 }), true, "the film's rate not known");
+  assert.equal(lineRoom({ lineKbps: 12000, fileKbps: 25000 }), true, "next to a 4K film the extra is nothing");
 });
 
 test("trackChannels and appleWebKit", async () => {

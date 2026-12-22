@@ -245,10 +245,21 @@ const needFor = (facts, caps, { track = null, tonemap = true } = {}) => {
   if (best !== (track || 0)) d = playpath.decide(facts, caps, { track: best });
   return { ...needOf(d, facts, caps, { tonemap, track: best }), track: best };
 };
+// A picture copied live keeps the film's 5.1; a ready file of which this device plays only the
+// stereo is no better than that.
+const losesSound = (live, ready, caps) => {
+  if (live.mode !== "remux" || !live.surround) return false;
+  const at = playpath.bestTrack(ready, 0);
+  const t = ready.tracks.find((x) => x.index === at);
+  // (a browser plays the first sound of a file and no other)
+  return !(ready.surround && t.audio !== "convert" && !(caps.client === "web" && at > 0));
+};
 const needOf = (d, facts, caps, opts) => {
   if (d.mode === "direct") return { mode: "direct", kind: null, why: "plays as it is" };
   const c = copyFacts(facts, opts);
-  if (c && playpath.decide(c, caps).mode === "direct") return { mode: d.mode, kind: "copy", why: `${d.mode} live → a copy plays directly` };
+  const cd = c && playpath.decide(c, caps);
+  if (cd && losesSound(d, cd, caps)) return { mode: d.mode, kind: null, why: "the live copy keeps the film's channels here" };
+  if (cd && cd.mode === "direct") return { mode: d.mode, kind: "copy", why: `${d.mode} live → a copy plays directly` };
   // the h264 one only where the start would be a live ENCODE anyway: a device
   // that only needs the sound fixed keeps its full picture (the live copy)
   if (d.mode !== "transcode") return { mode: d.mode, kind: null, why: "the live copy keeps the full picture here" };
@@ -273,7 +284,8 @@ const needsOf = (facts, devices, opts = {}) => {
 /**
  * Which ready rendition a device plays (/api/item?caps=): the copy first (the
  * full picture), then the h264, only one that plays DIRECTLY there, and the
- * h264 only where the file itself would be a live encode. null = play the file.
+ * h264 only where the file itself would be a live encode, and none that loses the film's
+ * channels where the live copy keeps them. null = play the file.
  *   ready   [{ kind, facts }]   original  the decision for the file as it is
  */
 const pickReady = (ready, caps, original) => {
@@ -283,7 +295,7 @@ const pickReady = (ready, caps, original) => {
     const r = (ready || []).find((x) => x && x.kind === kind && x.facts);
     if (!r) continue;
     const d = playpath.decide(r.facts, caps);
-    if (d && d.mode === "direct") return { ...r, play: d };
+    if (d && d.mode === "direct" && !losesSound(original, d, caps)) return { ...r, play: d };
   }
   return null;
 };

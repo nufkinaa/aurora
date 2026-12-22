@@ -218,6 +218,26 @@ test("on two speakers the film's own order stands, unless the first would have t
   assert.equal(start(tracks({ codec: "aac", channels: 2 }, { codec: "aac", channels: 6 }), CHROME), 0);
 });
 
+test("a browser with more than two speakers starts on the film's own channels", () => {
+  const six = avcaps.normalize({ ...JSON.parse(JSON.stringify(CHROME)), audio: { ...CHROME.audio, maxChannels: 6 } });
+  const mkv = tracks({ codec: "aac", channels: 2 }, AC3_6);
+  assert.equal(start(mkv, six), 1);
+  assert.equal(start(tracks({ codec: "aac", channels: 6 }, TRUEHD_8), six), 0, "a file that has them as it is stays the file");
+  assert.equal(start(tracks({ codec: "aac", channels: 2 }, { codec: "opus", channels: 2 }), six), 0);
+  assert.equal(start(mkv, CHROME), 0);
+  assert.equal(d(mkv, six).surround, true);
+  assert.equal(d(mkv, CHROME).surround, undefined);
+});
+
+test("Dolby Vision profile 5 is never copied into a stream", () => {
+  const box = avcaps.normalize({ ...JSON.parse(JSON.stringify(MITV)), dv: [5, 8] });
+  const v = { codec: "hevc", bitDepth: 10, hdr: "dolby-vision", dvProfile: 5, dvCompat: 0 };
+  const f = file({ video: v, audio: [{ index: 0, codec: "truehd", channels: 8 }] });
+  assert.equal(d(file({ video: v }), box).mode, "direct");
+  assert.equal(d(f, box).mode, "transcode");
+  assert.equal(d(f, box).decodes, false);
+});
+
 test("Dolby Vision profile 5 on a screen without it: the box's own decoder, before an encode that cannot know the colours", () => {
   const box = avcaps.normalize({ ...JSON.parse(JSON.stringify(MITV)), hdr: [], dv: [5, 8] });
   assert.equal(shape(d(DV_P5, box)), "direct/direct/passthrough");

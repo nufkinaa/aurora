@@ -8,7 +8,7 @@
 import { progressFor, titleProgressFor } from "../state.js";
 import { playCap, dataMode } from "../net.js";
 import { sameAudio } from "../lang.js";
-import { sndParam } from "../sound.js";
+import { sndParam, surroundOk } from "../sound.js";
 import { masterVariants as variantsOf, startRung, segmentAt, streamSaves, STREAM_WORTH_SEC, fileNeedsBuffer, rungNeeds } from "../playstart.js";
 import { ls } from "../store.js";
 import { absUrl, loadHlsScript, preflight, progressiveOn } from "./hls.js";
@@ -80,6 +80,7 @@ export const videoTranscodeFor = (item, video) => {
   // this browser decodes its codec AND profile, in the file's container)
   const sp = serverPlay(item);
   if (sp && typeof sp.decodes === "boolean" && typeof sp.container === "boolean") return !(sp.decodes && sp.container);
+  if (v.dvProfile === 5) return true;
   // 10-bit H.264 (Hi10P) has no hardware decoding anywhere and canPlayType
   // can't see bit depth — always transcode it.
   if (v.codec === "h264" && (v.bitDepth || 8) > 8) return true;
@@ -93,9 +94,11 @@ export const videoTranscodeFor = (item, video) => {
   return !containers.some((c) => video.canPlayType(`${c}; codecs="${mime}"`));
 };
 // Can this device decode the codec once it is repackaged? 8-bit h264: always. HEVC: iOS says ""
-// to hvc1 although every iPhone decodes it, so native-HLS devices count as yes.
+// to hvc1 although every iPhone decodes it, so native-HLS devices count as yes. (Dolby Vision 5 in
+// a copy is read as plain HEVC, in green and purple.)
 export const copyableFor = (v, video, nativeHls) =>
   !!v &&
+  v.dvProfile !== 5 &&
   ((v.codec === "h264" && (v.bitDepth || 8) <= 8) ||
     (v.codec === "hevc" && (nativeHls || !!video.canPlayType('video/mp4; codecs="hvc1.2.4.L123.B0"'))));
 
@@ -131,15 +134,18 @@ export const resumePoint = (item, restart = false) => {
     : 0;
 };
 
-// The track a title starts on: the one the server marked `original`, unless
-// this viewer chose a dub last time (the language follows the profile).
+// The track a title starts on: the one the server marked `original`, unless this viewer chose a
+// dub last time (the language follows the profile), never the makers talking over it. And of that
+// language the one with the film's channels, where this device has the speakers (playpath.js `best`).
 export const startAudioIdx = (item) => {
   const tracks = (item && item.audioTracks) || [];
   const orig = tracks.find((t) => t.original);
   const liked = profilePick("audioLang");
-  const mine = liked ? tracks.find((t) => sameAudio(t.language, liked)) : null;
+  const mine = liked ? tracks.find((t) => !t.side && sameAudio(t.language, liked)) : null;
   const pick = mine || orig;
-  const oi = pick ? (pick.index != null ? pick.index : tracks.indexOf(pick)) : 0;
+  const at = pick ? (pick.index != null ? pick.index : tracks.indexOf(pick)) : 0;
+  const said = item && item.play && surroundOk() ? (item.play.tracks || []).find((t) => t.index === at) : null;
+  const oi = said && said.best != null ? said.best : at;
   return oi > 0 ? oi : 0;
 };
 

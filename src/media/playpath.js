@@ -137,6 +137,9 @@ const profileOk = (codec, need, listed) => {
   return have.some((h) => h === need || (covers && covers[h] && covers[h].includes(need)));
 };
 
+/** Dolby Vision whose colours only its own decoder knows (profile 5). */
+const ownDecoderOnly = (v) => !!v && v.hdr === "dolby-vision" && (v.dvCompat === 0 || v.dvProfile === 5);
+
 // What the picture's HDR is, presented: { ok, as, why }
 const hdrVerdict = (v, caps) => {
   const hdr = v.hdr;
@@ -149,7 +152,7 @@ const hdrVerdict = (v, caps) => {
     const decodes = (caps.dv || []).includes(dvp);
     if (shows.includes("dv") && (dvp == null || !(caps.dv || []).length || decodes)) return { ok: true, as: "dv" };
     // no Dolby Vision here: the base layer is what shows
-    const base = v.dvCompat === 1 || v.dvCompat === 6 ? "hdr10" : v.dvCompat === 4 ? "hlg" : v.dvCompat === 2 ? "sdr" : v.dvCompat === 0 || dvp === 5 ? null : "hdr10";
+    const base = v.dvCompat === 1 || v.dvCompat === 6 ? "hdr10" : v.dvCompat === 4 ? "hlg" : v.dvCompat === 2 ? "sdr" : ownDecoderOnly(v) ? null : "hdr10";
     // (nothing under it to fall back to, but its own decoder here knows the colours and
     // maps them to the screen)
     if (!base && decodes && caps.client !== "web") return { ok: true, as: "dv", why: "no dolby vision screen: this device's own decoder maps it" };
@@ -213,15 +216,19 @@ const audioVerdict = (t, caps, prefs = {}) => {
 // speakers can be reached, what carries more: objects (Atmos, DTS:X), lossless,
 // channels. On two speakers the film's own order stands.
 const CODEC_WORTH = { truehd: 60, dtshd: 60, flac: 50, pcm: 50, dts: 40, eac3: 35, ac3: 30, opus: 30, aac: 25 };
-const worth = (t, v, caps, prefs) => {
+const surroundOf = (caps, prefs) => {
   const a = caps.audio || {};
-  // (a browser plays only the first track of a file; any other is the server's stream)
-  const untouched = v.audio !== "convert" && !(caps.client === "web" && t.index > 0);
-  const surround = prefs.surround !== "stereo" && ((a.maxChannels || 0) > 2 || (a.passthrough || []).some((x) => BITSTREAM.has(x)));
+  return prefs.surround !== "stereo" && ((a.maxChannels || 0) > 2 || (a.passthrough || []).some((x) => BITSTREAM.has(x)));
+};
+const worth = (t, v, caps, surround, containerOk) => {
+  // (a browser plays only the first track of a file it opens; any other is the server's stream)
+  const untouched = v.audio !== "convert" && !(caps.client === "web" && (t.index > 0 || !containerOk));
   if (!surround) return untouched ? 1000 : 0;
   const channels = Math.min(t.channels || 2, untouched ? 8 : 6);
   const objects = untouched && (v.form === "eac3-joc" || (t.atmos && v.form === "truehd") || (v.form === "dtshd" && /dts:x|dts-x/i.test(t.profile || "")));
-  return (untouched ? 1000 : 0) + channels * 20 + (CODEC_WORTH[t.codec] || 20) + (objects ? 30 : 0);
+  // (a browser knows how many speakers there really are: there the channels come first, and the
+  // picture is copied as it is)
+  return (untouched ? (caps.client === "web" ? 60 : 1000) : 0) + channels * 20 + (CODEC_WORTH[t.codec] || 20) + (objects ? 30 : 0);
 };
 /** The track to play in place of `t`: the best one in the same language that is no
  *  commentary and has the channels (a stereo track beside a 7.1 one may be anything:
@@ -244,7 +251,8 @@ const COPYABLE = new Set(["h264", "hevc"]); // what the copy streams carry (TS /
  * `opts.prefs`: the person's { surround: 'auto'|'stereo' }.
  * → { v, mode, video, audio, form?, decodes, container, why[], tracks[] }
  * `tracks`: every sound track, { index, audio, form?, best? }; `best` is the index of
- * the one to play instead of it on this device.
+ * the one to play instead of it on this device. `surround`: the one that plays has more
+ * than two channels, and so has the device.
  */
 const decide = (facts, caps, opts = {}) => {
   if (!facts || !caps) return null;
@@ -263,9 +271,10 @@ const decide = (facts, caps, opts = {}) => {
   const containerOk = !aviOnExo && !!(cont && contList && codec && contList.includes(codec));
   if (aviOnExo) why.push("container: avi is not opened directly by this player (media3's AVI reader)");
   else if (!containerOk) why.push(`container: ${cont || "unknown"}${contList ? ` with ${codec}` : ""} not opened here`);
+  const surround = surroundOf(caps, prefs);
   const tracks = (facts.audio || []).map((t) => {
     const v = audioVerdict(t, caps, prefs);
-    return { ...t, ...v, worth: worth(t, v, caps, prefs) };
+    return { ...t, ...v, worth: worth(t, v, caps, surround, containerOk) };
   });
   const want = opts.track != null ? tracks.find((t) => t.index === opts.track) : tracks[0];
   const av = want || { audio: "decode", why: "no audio" };
@@ -274,14 +283,21 @@ const decide = (facts, caps, opts = {}) => {
   if (vv.ok && containerOk && av.audio !== "convert") mode = "direct";
   else if (vv.ok && COPYABLE.has(codec)) mode = "remux";
   else mode = "transcode";
+  // (Dolby Vision that is nothing without its own decoder: a copy in a stream is read as
+  // plain HEVC, in green and purple)
+  const ownOnly = mode === "remux" && ownDecoderOnly(facts.video);
+  if (ownOnly) {
+    mode = "transcode";
+    why.push("dolby vision with no layer under it cannot be copied into a stream: re-encoded");
+  }
   if (mode === "remux") why.push("the picture is copied; the sound becomes AAC");
-  if (mode === "transcode" && vv.ok) why.push(`${codec} cannot be copied into a stream: re-encoded`);
+  if (mode === "transcode" && vv.ok && !ownOnly) why.push(`${codec} cannot be copied into a stream: re-encoded`);
   const out = {
     v: 1,
     mode,
     video: mode === "direct" ? "direct" : mode === "remux" ? "copy" : "encode",
     audio: av.audio,
-    decodes: vv.ok,
+    decodes: vv.ok && !ownOnly,
     container: containerOk,
     why,
     tracks: tracks.map((t) => {
@@ -290,6 +306,7 @@ const decide = (facts, caps, opts = {}) => {
     }),
   };
   if (av.form) out.form = av.form;
+  if (surround && want && bestFor(want, tracks).channels > 2) out.surround = true;
   if (facts.video && facts.video.fps) out.fps = facts.video.fps;
   if (facts.guessed) out.guessed = true;
   return out;

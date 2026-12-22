@@ -244,6 +244,19 @@ test("pickReady: the copy first, the h264 only where the file itself would be en
   assert.equal(plan.pickReady(ready, null, { mode: "transcode" }), null);
 });
 
+test("a ready file with only the stereo never stands in for a live copy that keeps the film's channels", () => {
+  const film = { ...H264_AC3_MKV, audio: [{ index: 0, codec: "dts", channels: 6 }] };
+  const old = [{ kind: "copy", facts: { ...plan.copyFacts(film), audio: [{ index: 0, codec: "aac", channels: 2 }] } }];
+  const live = playpath.decide(film, TV_HDR);
+  assert.equal(live.mode, "remux");
+  assert.equal(plan.pickReady(old, TV_HDR, live), null, "one made before the 5.1 lay beside it");
+  assert.equal(plan.pickReady([{ kind: "copy", facts: plan.copyFacts(film) }], TV_HDR, live).kind, "copy");
+  const six = avcaps.normalize({ ...JSON.parse(JSON.stringify(CHROME)), audio: { ...CHROME.audio, maxChannels: 6 } });
+  assert.equal(plan.pickReady([{ kind: "copy", facts: plan.copyFacts(film) }], six, playpath.decide(film, six)), null, "a browser plays only the stereo of it");
+  assert.deepEqual([...plan.needsOf(film, [dev("c", six)]).kinds], [], "and so none is made for it");
+  assert.deepEqual([...plan.needsOf(film, [dev("c", CHROME)]).kinds], ["copy"]);
+});
+
 // ================================================================ sizes and the budget
 test("estimates: the copy weighs the file, the h264 its length at ~5.4 Mbit/s (1080p)", () => {
   assert.equal(plan.estimateBytes("copy", { sizeBytes: 1.2e9 }), 1.2e9);

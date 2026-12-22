@@ -1,5 +1,6 @@
 // Is there room on the line for 5.1? It is 288 kbit/s more than stereo, and a thin line stalls on it. So
-// it is asked for when the line carries the film and the extra twice over, or was never measured. The
+// it is asked for when the line carries the film and the extra twice over, was never measured, or the
+// film is so big that the extra is a twentieth of it. The
 // line is measured from the player's own buffer: how fast its edge moves, times the film's rate.
 
 export const SURROUND_EXTRA_KBPS = 288;
@@ -16,7 +17,8 @@ const MAX_SPAN_S = 20;
 export const roomForSurround = (lineKbps: number | null, filmKbps: number | null, dolby = false): boolean => {
   if (lineKbps == null || !isFinite(lineKbps)) return true;
   const film = filmKbps && filmKbps > 0 ? filmKbps : UNKNOWN_FILM_KBPS;
-  return lineKbps >= 2 * (film + (dolby ? DOLBY_EXTRA_KBPS : SURROUND_EXTRA_KBPS));
+  const extra = dolby ? DOLBY_EXTRA_KBPS : SURROUND_EXTRA_KBPS;
+  return film >= 20 * extra || lineKbps >= 2 * (film + extra);
 };
 
 /** kbit/s; 0 = unknown. */

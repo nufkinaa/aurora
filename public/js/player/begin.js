@@ -209,8 +209,9 @@ export const addBegin = (player) => {
     const top = undecodable || player.copyRefused ? "h264" : "copy";
     let useLadder = ladderEligible() && !(lad && lad.plain);
     // a height the viewer pinned (0 = original), or null for automatic
-    const pinned = lad && typeof lad.pick === "number" ? lad.pick : null;
     const startH = (lad && lad.startH) || 0;
+    const always = !player.autoQuality && !startH && !(lad && lad.pick != null); // ("Best picture": theirs, for every film)
+    const pinned = always ? 0 : lad && typeof lad.pick === "number" ? lad.pick : null;
     // native HLS does not adapt across codec families, and cannot be pinned
     if (useLadder && nativeHlsOnly && (top !== "copy" || isHevc || pinned != null || !player.autoQuality)) useLadder = false;
     // A copied HEVC top over H.264 rungs is a ladder of two codecs. hls.js

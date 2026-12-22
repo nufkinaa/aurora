@@ -108,6 +108,10 @@ ui.test("the gear changes the speed and the quality, and marks the choice", asyn
   assert.equal((await on("Quality")).length, 1);
   await player.pick(page, "Quality", "Best");
   assert.deepEqual(await on("Quality"), ["Best"]);
+  assert.equal(await page.evaluate(() => localStorage.getItem("aurora-data-mode")), "full", "Best is for every film on this device");
+  await player.pick(page, "Quality", "Automatic");
+  assert.deepEqual(await on("Quality"), ["Automatic"]);
+  assert.equal(await page.evaluate(() => localStorage.getItem("aurora-data-mode")), "auto");
   await player.closePanel(page);
   assert.match(await page.evaluate(() => location.hash), /^#\/play\//, "Escape closed the panel, not the film");
   await player.advancing(page);

@@ -2,7 +2,7 @@
 // what to do when something is wrong with this one.
 import { el, icons, fmtClock } from "../ui.js";
 import { track } from "../usage.js";
-import { dataMode } from "../net.js";
+import { dataMode, setDataMode } from "../net.js";
 import { canOfferReplace, openReplaceSheet, WRONG } from "../replaceCopy.js";
 import { reportContext, showReportSheet } from "../report.js";
 import { api } from "../api.js";
@@ -25,15 +25,22 @@ export const addGear = (player) => {
     const now = player.ladderOn ? player.ladderPick : player.autoQuality ? "auto" : player.capH;
     return now === "auto" ? "auto" : now === 0 ? "best" : "less";
   };
-  const setQuality = (q) => {
+  // Best is for every film on this device from then on, until it is taken back (Settings, "Internet
+  // use", says the same); less data is for this film.
+  const setQuality = player.setQuality = (q) => {
     if (q === quality() || player.seekLocked()) return;
     if (q === "auto") {
+      if (dataMode() === "full") setDataMode("auto");
       if (player.ladderOn) player.switchQuality("auto");
       else {
         if (player.capH) player.switchQuality(0);
-        player.autoQuality = player.canCap && dataMode() !== "full";
+        player.autoQuality = player.canCap;
       }
     } else if (q === "best") {
+      if (dataMode() === "auto") {
+        setDataMode("full");
+        player.note("Best from now on, on this device");
+      }
       if (player.ladderOn || player.capH) player.switchQuality(0);
       player.autoQuality = false;
     } else {

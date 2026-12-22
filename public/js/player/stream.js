@@ -649,7 +649,7 @@ export const addStream = (player) => {
     if (h === (player.ladderOn ? player.ladderPick : player.capH) || player.seekLocked()) return;
     // the viewer chose — nothing changes it behind them now (choosing Auto
     // on a ladder gives the choice back)
-    player.autoQuality = h === "auto" ? canCap && dataMode() !== "full" : false;
+    player.autoQuality = h === "auto" && canCap;
     track("feat", { f: h === "auto" ? "quality_auto" : h ? `quality_${h}` : "quality_original" });
     applyQuality(h);
   };
