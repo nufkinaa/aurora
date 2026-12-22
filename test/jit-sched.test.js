@@ -15,10 +15,9 @@ const assert = require("node:assert");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
-const { execFileSync } = require("child_process");
 
-const config = require("../src/config");
 const jit = require("../src/media/jit");
+const media = require("./support/media");
 const J = jit._internals;
 const { plan, noteReader, usage, reapable, contended, CLAIM_MS, READER_TTL_MS, STEAL_LEAD, MAX_PRODUCERS_PER_JOB, MAX_EXTRA_PRODUCERS, COVER_AHEAD } = J;
 
@@ -264,40 +263,19 @@ test("encoder cap: a second encoder of one rendition never takes the last slot u
 });
 
 // ---------- the real thing ----------
-const haveX264 = () => {
-  if (!config.ffmpegAvailable) return false;
-  try {
-    return /libx264/.test(execFileSync(config.FFMPEG, ["-hide_banner", "-encoders"], { stdio: ["ignore", "pipe", "ignore"] }).toString());
-  } catch { return false; }
-};
-// 90s, a keyframe every 3s: 15 segments of 6s.
-const makeFilm = (dir) => {
-  const file = path.join(dir, "film.mkv");
-  execFileSync(config.FFMPEG, [
-    "-v", "error", "-f", "lavfi", "-i", "testsrc=duration=90:size=160x90:rate=24",
-    "-f", "lavfi", "-i", "sine=frequency=440:duration=90:sample_rate=48000",
-    "-map", "0:v", "-map", "1:a",
-    "-c:v", "libx264", "-preset", "ultrafast", "-bf", "2", "-g", "72", "-keyint_min", "72", "-sc_threshold", "0", "-pix_fmt", "yuv420p",
-    "-c:a", "ac3", "-b:a", "96k", file,
-  ]);
-  return file;
-};
-const videoSig = (dir, seg) =>
-  execFileSync(config.FFPROBE, ["-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pts_time,size,flags", "-of", "csv=p=0", seg], { cwd: dir })
-    .toString().split(/\r?\n/).filter(Boolean).join("|");
+const videoSig = async (file) => (await media.packets(file)).filter((p) => p.type === "video").map((p) => `${p.pts}:${p.size}:${p.key}`).join("|");
 
-test("real ffmpeg: two viewers far apart in one film are both served, by two producers, with the same segments", async (t) => {
-  if (!haveX264()) return t.skip("no ffmpeg with libx264 on this machine");
+test("real ffmpeg: two viewers far apart in one film are both served, by two producers, with the same segments", { skip: media.skip }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-jit2v-"));
   J.setDeclinedFile(path.join(dir, "declined.json"));
   const dirs = [];
   let peak = 0;
   const watch = setInterval(() => { peak = Math.max(peak, jit.liveCount()); }, 5);
   try {
-    const file = makeFilm(dir);
+    const file = media.steady();
     const buf = fs.readFileSync(file);
     const key = `twoviewers-${Date.now()}`;
-    const entry = await jit.tableFor(key, async (s, l) => buf.subarray(s, s + l), buf.length);
+    const entry = await jit.tableFor(key, media.rangeOf(buf), buf.length);
     assert.ok(entry && entry.table.length >= 12, "the film has a table");
     const N = entry.table.length;
     const input = { url: file, extra: [], fmt: null, vtagHvc1: false };
@@ -330,15 +308,11 @@ test("real ffmpeg: two viewers far apart in one film are both served, by two pro
     const sj = jit.jobFor(solo, entry);
     for (let k = 0; k < N; k++) assert.ok(await jit.ensureSegment(solo, sj, input, k));
     assert.equal(sj.gen, 1);
-    for (let k = 0; k < N; k++) {
-      const name = path.basename(jit.segPath(d, k, null));
-      assert.equal(videoSig(d, name), videoSig(solo, name), `segment ${k} differs from the single producer's`);
-    }
+    await Promise.all(entry.table.map(async (_, k) => assert.equal(await videoSig(jit.segPath(d, k, null)), await videoSig(jit.segPath(solo, k, null)), `segment ${k} differs from the single producer's`)));
   } finally {
     clearInterval(watch);
     for (const x of dirs) J.dropJob(x);
-    await new Promise((r) => setTimeout(r, 300));
-    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    await media.remove(dir);
     J.setDeclinedFile(path.join(os.tmpdir(), "aurora-jit-declined-test.json"));
   }
 });

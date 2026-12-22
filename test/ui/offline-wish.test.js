@@ -1,6 +1,6 @@
 // "Save it to this device too" — before the server has it (elia, 2026-11-10:
 // "…schedule download to phone before it downloaded to the server").
-// docs/offline-wishes.md; the server side is test/offline-wish*.test.js.
+// docs/downloads.md; the server side is test/offline-wish*.test.js.
 //
 // A download is STAGED on the private instance with a fake engine
 // (support/wish-stage.js — nothing leaves the machine) and made to land; the

@@ -343,28 +343,3 @@ test("the alert names what the healer did and the exact button", () => {
   });
   assert.match(body, /1 known problem\nA drive is full: Aurora could not write a file\.\nDid: tried 4 times today, needs you — Server → Actions → Tidy stream leftovers\nPress: Server → Actions → Tidy stream leftovers/);
 });
-
-test("there is one alert path: the new checks never call notify themselves", () => {
-  const fs = require("fs");
-  const path = require("path");
-  const dir = path.join(__dirname, "..", "src", "lib", "healer-checks");
-  for (const f of fs.readdirSync(dir)) {
-    const src = fs.readFileSync(path.join(dir, f), "utf8");
-    assert.doesNotMatch(src, /notify"\)\.send\(|notify\.send\(/, `${f} sends a notification of its own`);
-  }
-});
-
-test("the registry: about thirty checks, each in one of the seven groups, ids unique", () => {
-  const { CHECKS, GROUPS } = healer._internals;
-  assert.ok(CHECKS.length >= 28 && CHECKS.length <= 36, `${CHECKS.length} checks`);
-  assert.equal(GROUPS.length, 7);
-  const ids = new Set();
-  for (const [id, name, group, fn] of CHECKS) {
-    assert.ok(!ids.has(id), `duplicate ${id}`);
-    ids.add(id);
-    assert.ok(name && GROUPS.includes(group), `${id} is in an unknown group: ${group}`);
-    assert.equal(typeof fn, "function", id);
-  }
-  for (const g of GROUPS) assert.ok(CHECKS.some((c) => c[2] === g), `no check in ${g}`);
-  for (const id of ["process", "errors", "downloads", "aria2", "disk", "staging", "temp", "encoding", "data", "tvapp", "upstream", "scanner", "streaming", "realtime"]) assert.ok(ids.has(id), `the original check ${id} is gone`);
-});

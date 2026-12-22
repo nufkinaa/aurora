@@ -1,5 +1,5 @@
 // The More sheet (the tab bar's "More"): every place without a tab, one line
-// each, in the order and words of docs/android-phone/NAV.md — a bottom sheet
+// each, in the order and words of moreItems.ts — a bottom sheet
 // that scrolls when the phone's font is large, Back or a tap outside closes it.
 import React from 'react';
 import {StyleSheet, View, useWindowDimensions} from 'react-native';

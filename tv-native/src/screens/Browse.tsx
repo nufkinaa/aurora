@@ -22,7 +22,6 @@ import {
   Text,
   Animated,
   BackHandler,
-  Easing,
   FlatList,
   StyleSheet,
   TVFocusGuideView,
@@ -58,13 +57,13 @@ import {defer, useScreenIn} from '../motion';
 import {useApp} from '../AppContext';
 import {useMe} from '../navSection';
 import {emptyGridLine} from '../browseCopy';
+import {byTitle, CATEGORIES, norm} from '../listRules';
 import {useRouteShown} from '../useRouteShown';
 import {RootStackParamList} from '../navigation';
-import theme, {useTvMetrics} from '../theme';
+import theme, {EASE, useTvMetrics} from '../theme';
 
-const {colors, fontSize, spacing, CLEARANCE, motion, focus} = theme;
+const {colors, fontSize, spacing, CLEARANCE, motion} = theme;
 
-const EASE = Easing.bezier(...(focus.ease as unknown as [number, number, number, number]));
 
 // P17. 18px x 0.70 — the grid gap, not spacing.md.
 const GRID_GAP = 13;
@@ -118,28 +117,6 @@ const GRID_AHEAD = Math.round(((GRID_WINDOW - 1) / 2) * 2.4);
 // hammered with the very requests it is struggling to carry.
 const BACKOFF = [3000, 8000, 20000];
 
-// The site's CATEGORIES, verbatim (browse.js:195-201). `withLocal` leads with
-// your own library and then continues into the catalog; `local` is the library
-// alone; `taste` re-ranks by the genres you actually watch.
-type Category = {
-  id: string;
-  label: string;
-  catalog?: string;
-  withLocal?: boolean;
-  local?: boolean;
-  taste?: boolean;
-};
-const CATEGORIES: Category[] = [
-  {id: 'all', label: 'All', catalog: 'trending', withLocal: true},
-  {id: 'trending', label: 'Trending', catalog: 'trending'},
-  {id: 'new', label: 'New', catalog: 'new'},
-  {id: 'top', label: 'Top rated', catalog: 'top'},
-  {id: 'recommended', label: 'For you', catalog: 'trending', taste: true},
-  {id: 'downloaded', label: 'Downloaded', local: true},
-];
-
-const byTitle = (a: HeroItem, b: HeroItem) => (a.title || '').localeCompare(b.title || '');
-const norm = (s?: string) => (s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const keyOf = (i: HeroItem) => i.id || i.imdbId || i.title;
 
 export default function Browse({
@@ -547,22 +524,19 @@ export default function Browse({
   const streamTagged = useRef(new WeakMap<HeroItem, HeroItem>()).current;
 
   // ---- what to show ------------------------------------------------------
-  // `visible()` transcribed (browse.js:310-327): the WHOLE downloaded library,
-  // alphabetical, ahead of the catalog whenever the category asks for it.
+  // The WHOLE downloaded library, alphabetical, ahead of the catalog whenever the category asks
+  // for it. Sorted once per library: a filter keeps the order.
+  const sorted = useMemo(() => [...(lib || [])].sort(byTitle), [lib]);
+  const libTitles = useMemo(() => new Set((lib || []).map(i => norm(i.title))), [lib]);
   const {list: items, owned} = useMemo(() => {
-    const downloaded = lib || [];
     let local: HeroItem[] = [];
     if (localOnly || cat.withLocal) {
-      local = downloaded;
+      local = sorted;
       if (genre) local = local.filter(i => (i.genres || []).includes(genre));
       if (unwatched) local = local.filter(i => !marks(i).finished);
-      // Alphabetical, always. A sort control here was one more thing to read for
-      // a list you can already see all of.
-      local = [...local].sort(byTitle);
     }
     if (localOnly) return {list: local, owned: local.length};
 
-    const libTitles = new Set(downloaded.map(i => norm(i.title)));
     let stream = fetched.filter(m => m.imdbId && !libTitles.has(norm(m.title)));
     if (unwatched) stream = stream.filter(m => !marks(m).finished);
     let tagged = stream.map(i => {
@@ -582,7 +556,7 @@ export default function Browse({
       tagged = [...hit, ...rest];
     }
     return {list: [...local, ...tagged], owned: local.length};
-  }, [cat, fetched, genre, lib, localOnly, marks, streamTagged, tasteGenres, unwatched]);
+  }, [cat, fetched, genre, libTitles, localOnly, marks, sorted, streamTagged, tasteGenres, unwatched]);
   const itemCount = items.length;
   const itemCountRef = useRef(itemCount);
   itemCountRef.current = itemCount;

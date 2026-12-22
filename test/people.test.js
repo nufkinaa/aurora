@@ -20,11 +20,11 @@ const seed = async (id, name, password) => {
 
 test("setMustReset flags the profile, unlock reports it, a new password clears it", async () => {
   await seed("p1", "Ann", "secret1");
-  assert.equal(profiles.signinList().find((x) => x.id === "p1").mustReset, false);
+  assert.equal(!!profiles.resetDue("p1"), false);
 
   const flagged = profiles.setMustReset("p1", true);
   assert.ok(flagged, "returns the public profile");
-  assert.equal(profiles.signinList().find((x) => x.id === "p1").mustReset, true);
+  assert.equal(!!profiles.resetDue("p1"), true);
 
   // the current password still opens the profile — and says a new one is due
   const r = await profiles.unlock("p1", "secret1");
@@ -39,7 +39,7 @@ test("setMustReset flags the profile, unlock reports it, a new password clears i
   // picking a new password is what the reset asked for
   const set = await profiles.setPassword("p1", "newer-1", "secret1");
   assert.equal(set.ok, true);
-  assert.equal(profiles.signinList().find((x) => x.id === "p1").mustReset, false);
+  assert.equal(!!profiles.resetDue("p1"), false);
   const again = await profiles.unlock("p1", "newer-1");
   assert.equal(again.mustReset, false);
 });
@@ -48,11 +48,11 @@ test("setMustReset(false) withdraws the flag; the admin setting a password clear
   await seed("p2", "Ben", "pw1234");
   profiles.setMustReset("p2", true);
   profiles.setMustReset("p2", false);
-  assert.equal(profiles.signinList().find((x) => x.id === "p2").mustReset, false);
+  assert.equal(!!profiles.resetDue("p2"), false);
 
   profiles.setMustReset("p2", true);
   await profiles.adminSetPassword("p2", "admin-set");
-  assert.equal(profiles.signinList().find((x) => x.id === "p2").mustReset, false);
+  assert.equal(!!profiles.resetDue("p2"), false);
   assert.equal((await profiles.unlock("p2", "admin-set")).ok, true);
 });
 

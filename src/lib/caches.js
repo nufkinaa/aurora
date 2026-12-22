@@ -2,8 +2,8 @@
 //
 // A long-running server must not grow with its own age: a cache keyed by
 // every picture address, every stream source list or every file ever probed
-// gains entries for things long gone (server round, 2026-10-18 —
-// docs/qa/server-round/EVENTLOOP.md). Two tools:
+// gains entries for things long gone (server round, 2026-10-18).
+// Two tools:
 //
 //   new BoundedMap({ max, ttlMs, name })
 //     a Map that never holds more than `max` entries: setting one more drops

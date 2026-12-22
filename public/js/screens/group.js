@@ -21,7 +21,7 @@
 // the room sees about three picks together (src/media/groupai.js). Its steps
 // here are vibe / vibed / thinking / ai, drawn with the same pieces.
 //
-// The look is Aurora Play ("Party night", docs/play/group.md): the room on
+// The look is Aurora Play ("Party night"): the room on
 // the night sky, people as seats, the deck of js/play/deck.js, and the reveal
 // as the one reward. Only the look and the motion live here; the rules, the
 // words (groupwords.js) and the server's answers are as they were.

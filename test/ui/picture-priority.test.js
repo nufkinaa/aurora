@@ -2,8 +2,7 @@
 // a screen's first pictures are on their way, a poster out of view waits for
 // its address; the ones in view get theirs at once, at high priority; then
 // everything is let go exactly as before (lazy stays lazy). Nothing is drawn
-// differently — tools/webperf/pictures.js measures the gain, the pixel diff in
-// docs/qa/web-small-nav/picture-priority/ proves the "nothing".
+// differently.
 const assert = require("node:assert/strict");
 const { suite, DESKTOP, PHONE } = require("./helpers");
 
@@ -127,7 +126,7 @@ for (const [name, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) ui.test
 // screen are in. On a desktop the billboard fills the first screen, so every
 // card waits for it. (On a phone the test library's few covers repeat from
 // shelf to shelf — the ones out of view are the ones in view, already loaded
-// — so there is nothing to see there; tools/webperf/pictures.js measures it.)
+// — so there is nothing to see there.)
 {
   ui.test("desktop: Home asks for the posters out of view only after the billboard's picture has arrived", { viewport: DESKTOP }, async ({ page, goto, signIn, freshProfile }) => {
     await signIn(await freshProfile());

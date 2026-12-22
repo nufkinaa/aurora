@@ -234,7 +234,7 @@ const seasonFromFolder = (relDir) => {
 // subtitles), a season's folder once per EPISODE (each episode lists the
 // folder to find its own subtitle files) and the show's folder once per
 // episode on top — 5,042 directory reads for 1,800 files where 1,382 folders
-// exist (measured, docs/qa/backend-efficiency). While scan() runs, the first
+// exist. While scan() runs, the first
 // listing of a folder is kept and handed out again; nobody changes the array
 // they are given. Outside a scan nothing is remembered.
 //
@@ -1221,11 +1221,14 @@ const saveWalk = (snap) => {
   const tmp = `${file}.${process.pid}.tmp`;
   fs.writeFile(tmp, text, (err) => {
     if (err) { fs.unlink(tmp, () => {}); return done(); }
-    fs.rename(tmp, file, (err2) => {
+    // (Windows refuses while a scanner or a backup has the old file open: once more in a moment)
+    const put = (left) => fs.rename(tmp, file, (err2) => {
+      if (err2 && left && /^(EPERM|EBUSY|EACCES)$/.test(err2.code)) return setTimeout(put, 100, left - 1).unref();
       if (!err2) savedHash = snap.hash;
       else fs.unlink(tmp, () => {});
       done();
     });
+    put(10);
   });
 };
 const readSavedWalk = () => {
@@ -1446,7 +1449,7 @@ const allItems = () => [...index.movies, ...index.shows];
 // title's `torrent|…` key, which is what most of a watch history is made of)
 // walked ALL of it before answering null. Home asks about every row of a
 // profile's history, so one Home request made about 3,000 of those walks over
-// 1,860 entries (measured, docs/qa/backend-efficiency: 575 ms of CPU a
+// 1,860 entries (575 ms of CPU a
 // request on a two-core box). The map is built on first use after a scan
 // and answers what the walk answered: the first match in the same order
 // (films, then each show followed by its own episodes).

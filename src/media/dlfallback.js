@@ -227,6 +227,6 @@ const classifyError = (code, message = "") => {
 };
 
 module.exports = {
-  MAX_SOURCES, resolutionOf, steps, bucket, chooseFallback, checkFiles, checkProbe, classifyError,
+  MAX_SOURCES, resolutionOf, chooseFallback, checkFiles, checkProbe, classifyError,
   _internals: { isVideo, isJunk, episodeMatch, MIN_FILM_BYTES, MIN_EPISODE_BYTES },
 };

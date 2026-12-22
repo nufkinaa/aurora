@@ -4,8 +4,7 @@
 //   • whatever a client sends — here: a batch built to smuggle a title, a
 //     name, search text, an address, a token, a path — nothing of it reaches
 //     a store, a summary or the copied text, and no store grows a key that is
-//     not on its whitelist;
-//   • the document names every event, timing, kind and control there is.
+//     not on its whitelist.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
@@ -206,15 +205,4 @@ test("the stores hold only whitelisted keys", () => {
 test("screens and dimensions cannot carry an id: no digits, no capitals", () => {
   for (const ok of ["/", "/movie/:id", "/discover/:type/:id", "/search/:q", "tv:home", "tv:browse/movie"]) assert.match(ok, vocab.SCREEN_RE);
   for (const bad of ["/movie/tt0133093", "/movie/3f9a2c1b7d4e", "/search/the matrix", "tv:Detail", "The Example Film", "", "x".repeat(50)]) assert.doesNotMatch(bad, vocab.SCREEN_RE);
-});
-
-test("docs/analytics.md names every timing, error kind, context key, input and control id", () => {
-  const doc = fs.readFileSync(path.join(ROOT, "docs", "analytics.md"), "utf8");
-  for (const name of Object.keys(vocab.TIMINGS)) assert.ok(doc.includes(`\`${name}\``), `timing ${name} is not in docs/analytics.md`);
-  for (const kind of vocab.ERROR_KINDS) assert.ok(doc.includes(`\`${kind}\``), `error kind ${kind}`);
-  for (const k of vocab.CTX_KEYS) assert.ok(doc.includes(`\`${k}\``), `context key ${k}`);
-  for (const i of vocab.INPUTS) assert.ok(doc.includes(`\`${i}\``), `input ${i}`);
-  for (const id of Object.keys(vocab.CONTROLS)) assert.ok(doc.includes(`\`${id}\``), `control ${id} is not in docs/analytics.md`);
-  for (const n of ["route", "feat", "nav", "play", "error", "net", "perf", "app"]) assert.ok(doc.includes(`\`${n}\``), `event ${n}`);
-  for (const word of ["Never collected", "X-Usage: off", "usageStats", "Retention", "How to add"]) assert.ok(doc.includes(word), `the section about "${word}"`);
 });

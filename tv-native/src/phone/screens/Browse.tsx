@@ -12,6 +12,7 @@ import {useMe} from '../../navSection';
 import {openItem} from '../../openItem';
 import {watchStateFor} from '../../watchState';
 import {emptyGridLine} from '../../browseCopy';
+import {byTitle, CATEGORIES, norm} from '../../listRules';
 import type {RootStackParamList} from '../../navigation';
 import {usePNav} from '../nav';
 import Grid from '../ui/Grid';
@@ -27,18 +28,6 @@ import Icon from '../ui/Icon';
 import Empty from '../ui/Empty';
 import {onReselect} from '../tabs';
 import {colors, GUTTER} from '../theme';
-
-type Category = {id: string; label: string; catalog?: string; withLocal?: boolean; local?: boolean; taste?: boolean};
-const CATEGORIES: Category[] = [
-  {id: 'all', label: 'All', catalog: 'trending', withLocal: true},
-  {id: 'trending', label: 'Trending', catalog: 'trending'},
-  {id: 'new', label: 'New', catalog: 'new'},
-  {id: 'top', label: 'Top rated', catalog: 'top'},
-  {id: 'recommended', label: 'For you', catalog: 'trending', taste: true},
-  {id: 'downloaded', label: 'Downloaded', local: true},
-];
-const byTitle = (a: HeroItem, b: HeroItem) => (a.title || '').localeCompare(b.title || '');
-const norm = (s?: string) => (s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
 export function BrowseScreen({kind, pushed}: {kind: 'movie' | 'show'; pushed?: boolean}) {
   const bar = useSolidBar();
@@ -182,25 +171,24 @@ export function BrowseScreen({kind, pushed}: {kind: 'movie' | 'show'; pushed?: b
     for (const i of lib || []) for (const g of i.genres || []) tally.set(g, (tally.get(g) || 0) + 1);
     return [...tally.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([g]) => g);
   }, [me, lib]);
+  // sorted once per library: a filter keeps the order
+  const sorted = useMemo(() => [...(lib || [])].sort(byTitle), [lib]);
+  const libTitles = useMemo(() => new Set((lib || []).map(i => norm(i.title))), [lib]);
   const items = useMemo(() => {
-    const downloaded = lib || [];
     if (query) {
       // the site's in-page search: what is on the server by that name at once, then the catalogue's
       const qn = norm(query);
-      const local = downloaded.filter(i => norm(i.title).includes(qn)).sort(byTitle);
-      const libTitles = new Set(downloaded.map(i => norm(i.title)));
+      const local = sorted.filter(i => norm(i.title).includes(qn));
       const stream = found.filter(m => m.imdbId && !libTitles.has(norm(m.title))).map(i => ({...i, source: 'stream' as const}));
       return [...local, ...stream];
     }
     let local: HeroItem[] = [];
     if (cat.local || cat.withLocal) {
-      local = downloaded;
+      local = sorted;
       if (genre) local = local.filter(i => (i.genres || []).includes(genre));
       if (unwatched) local = local.filter(i => !marks(i).finished);
-      local = [...local].sort(byTitle);
     }
     if (cat.local) return local;
-    const libTitles = new Set(downloaded.map(i => norm(i.title)));
     let stream = fetched.filter(m => m.imdbId && !libTitles.has(norm(m.title)));
     if (unwatched) stream = stream.filter(m => !marks(m).finished);
     let tagged = stream.map(i => ({...i, source: 'stream' as const}));
@@ -209,7 +197,7 @@ export function BrowseScreen({kind, pushed}: {kind: 'movie' | 'show'; pushed?: b
       tagged = [...tagged.filter(i => (i.genres || []).some(g => set.has(g))), ...tagged.filter(i => !(i.genres || []).some(g => set.has(g)))];
     }
     return [...local, ...tagged];
-  }, [cat, fetched, genre, lib, marks, unwatched, liked, query, found]);
+  }, [cat, fetched, genre, libTitles, marks, sorted, unwatched, liked, query, found]);
 
   useEffect(
     () =>

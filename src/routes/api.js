@@ -1,15 +1,14 @@
 // Library API: browse, item details, search, and the composed home screen.
 const path = require("path");
 const express = require("express");
-const config = require("../config");
 const scanner = require("../media/scanner");
 const profiles = require("../profiles");
 const discover = require("../media/discover");
 const hero = require("../media/hero");
+const homerows = require("../media/homerows");
 const availability = require("../media/availability");
 const newEpisodes = require("../media/newEpisodes");
 const identity = require("../media/identity");
-const { JsonStore } = require("../lib/jsonstore");
 // Imports that have to stay inside functions (circular), asked for once
 // instead of on every call — lib/lazy.js has the why.
 // (Three of these ran on EVERY request once a kids profile exists.)
@@ -21,7 +20,6 @@ const blurupLib = lazy(require, "../lib/blurup");
 const imdbLib = lazy(require, "../media/imdb");
 const recsLib = lazy(require, "../media/recs");
 const settingsLib = lazy(require, "../lib/settings");
-const tasteLib = lazy(require, "../media/taste");
 const householdLib = lazy(require, "../media/household");
 const householdRoutes = lazy(require, "./household");
 
@@ -35,6 +33,7 @@ const router = express.Router();
 // made as a kids profile passes straight through, untouched (lib/kids.js has
 // the rules and says how a request is recognised as a kids one).
 const kids = require("../lib/kids");
+const { listEntry, tidy } = require("../lib/util");
 const kidsDeps = {
   closed: () => authmodeLib().get() === "closed",
   session: (req) => {
@@ -146,7 +145,6 @@ router.post("/api/presence/bye", (req, res) => {
 
 router.post("/api/play-mark/:id", (req, res) => {
   const b = req.body || {};
-  const tidy = (v, n) => String(v == null ? "" : v).replace(/[\x00-\x1f\x7f]/g, "").slice(0, n);
   const name = tidy(b.name, 32);
   const ms = Math.max(0, Math.min(600000, parseInt(b.ms, 10) || 0));
   // (a start-up's steps are one longer field: "open:12,item:40,…,frame:3100")
@@ -179,13 +177,10 @@ router.post("/api/play-mark/:id", (req, res) => {
   res.json({ ok: true });
 });
 
-// The TV player's start-up tuning (lib/tvtuning.js): config.json's
-// "tvPlayer", checked. {} unless the admin set something. Plus `tvRender`
-// (config.json's "tvRender", for this TV's model — ?model=, Build.MODEL)
-// when the admin switched any rendering switch.
+// The TV player's start-up numbers (lib/tvtuning.js).
 router.get("/api/tv/tuning", (req, res) => {
   res.setHeader("Cache-Control", "no-store");
-  res.json(require("../lib/tvtuning").current(req.query.model));
+  res.json(require("../lib/tvtuning"));
 });
 
 // A library file's keyframe times, for the TV (lib/tvkeys.js): it lands a
@@ -284,27 +279,6 @@ router.post("/api/intro/:key", (req, res) => {
   res.json({ ok: true, ...intros.data[key] });
 });
 
-router.delete("/api/intro/:key", (req, res) => {
-  delete intros.data[req.params.key];
-  intros.save();
-  res.json({ ok: true });
-});
-
-// Drop the episode tree from a LIST entry.
-//
-// `seasons` is 75% of /api/library and 74% of /api/home — 762 KB of the home
-// payload, because a show that lands in three rows was sent with its whole tree
-// three times over (651 of 951 item objects in one response were duplicates).
-// Nothing that renders a list touches it: every consumer (the detail page's
-// mergeSeasons, the player's Up Next) reads seasons off /api/item/:id, which is
-// untouched. `episodeCount` is a scalar the scanner already stores separately,
-// so "93 episodes" still renders.
-const listEntry = (i) => {
-  if (!i || !i.seasons) return i;
-  const { seasons, ...rest } = i;
-  return rest;
-};
-
 // Non-secret display config the client needs before a profile is picked.
 // authMode tells the client whether to boot into the login screen; google
 // says whether a "Sign in with Google" button should exist at all.
@@ -336,9 +310,7 @@ router.get("/api/server-info", (req, res) => {
         google: !!(ids.web || ids.tv),
         googleWeb: !!ids.web,
         googleDevice: !!ids.tv,
-        googleApp: require("./auth")._internals.googleAppFor({ host: req.headers.host, mock: g.mockActive(), webId: ids.web }) &&
-          // (a private test instance can say "no" to try the phone's code-flow fallback)
-          !(g.mockActive() && process.env.AURORA_TEST_GOOGLE_APP_OFF === "1"),
+        googleApp: require("./auth")._internals.googleAppFor({ host: req.headers.host, mock: g.mockActive(), webId: ids.web }),
       };
     })(),
     // Present only on a server with "torrents": false in config.json — the
@@ -945,101 +917,6 @@ router.get("/api/search", heavy.middleware(), async (req, res) => {
   }
 });
 
-// The order home reads in, top to bottom.
-//
-// Declared here rather than being whatever order the code below happens to push
-// in: the rows are built in the order their DATA is convenient to assemble, which
-// is not the order anyone wants to read them. Anything not named keeps its
-// relative position below all of these — the "Top Rated by You" and "More
-// <genre>" shelves, the genre rows and All Movies, which belong at the foot of the
-// page.
-const ROW_ORDER = [
-  "continue",
-  "new-episodes",
-  "franchise", // Continue the franchise (media/franchises)
-  "recommended",
-  "new-movies",
-  "trending-stream",
-  "upcoming",
-  "next-watch",
-  "recent-movies",
-  "mylist",
-];
-
-// Sorted by rank, then by where it already was — so the unnamed rows keep their
-// existing sequence instead of being shuffled by an unstable comparison.
-const orderRows = (rows, prefs = null) => {
-  // "because-<imdbId>" rows are generated per profile; by default they sit
-  // right after Recommended (their sibling), not dumped at the end.
-  const rankOf = (id) => {
-    const r = ROW_ORDER.indexOf(id);
-    if (r !== -1) return r;
-    // …and so do the recommender's other generated rows (media/recs/rank.js),
-    // in the order a person reads them: why-rows first, the stretch row last.
-    const GENERATED = [["because-", 0.5], ["theme-", 0.6], ["person-", 0.7]];
-    const rec = ROW_ORDER.indexOf("recommended");
-    // "Recommended by your household" (routes/household.js) sits right under
-    // Recommended for You — before the recommender's why-rows
-    if (id === "household") return rec === -1 ? ROW_ORDER.length : rec + 0.3;
-    for (const [prefix, offset] of GENERATED) {
-      if (id.startsWith(prefix)) return rec === -1 ? ROW_ORDER.length : rec + offset;
-    }
-    if (id === "stretch") {
-      const at = ROW_ORDER.indexOf("next-watch");
-      return at === -1 ? ROW_ORDER.length : at + 0.5;
-    }
-    return ROW_ORDER.length;
-  };
-  const byDefault = rows
-    .map((row, at) => ({ row, at, rank: rankOf(row.id) }))
-    .sort((a, b) => a.rank - b.rank || a.at - b.at)
-    .map((entry) => entry.row);
-  if (!prefs) return byDefault;
-  // Per-profile composition. Rules that keep every consumer honest:
-  //  - hidden rows are removed (the profile asked);
-  //  - rows the stored order doesn't know (GENERATED ids like liked-<genre>)
-  //    keep their default position after the ordered ones — never dropped;
-  //  - "upcoming" (unreleased titles) never lands first: the TV uses
-  //    rows[0].items[0] as its hero fallback and must never hero something
-  //    nobody can play.
-  const hidden = new Set(prefs.hidden || []);
-  let out = byDefault.filter((r) => !hidden.has(r.id));
-  const order = Array.isArray(prefs.order) ? prefs.order : [];
-  if (order.length) {
-    const rank = new Map(order.map((id, i) => [id, i]));
-    out = out
-      .map((row, at) => ({ row, at, r: rank.has(row.id) ? rank.get(row.id) : order.length + at }))
-      .sort((a, b) => a.r - b.r || a.at - b.at)
-      .map((e) => e.row);
-    // "Recommended by your household" is newer than most stored orders (a person who
-    // moved or hid any row before 1.13.0 saved the whole list without it): one the
-    // stored order does not name keeps its default place — right under Recommended
-    // for You, wherever the person put that — rather than sinking to the foot of Home.
-    // Where the person placed it themselves, it stays there.
-    const hh = out.findIndex((r) => r.id === "household");
-    if (hh !== -1 && !rank.has("household")) {
-      const [row] = out.splice(hh, 1);
-      const rec = out.findIndex((r) => r.id === "recommended");
-      // no Recommended row (a kids profile, too little history): where it would have been
-      let at = rec + 1;
-      if (rec === -1) {
-        const before = new Set(ROW_ORDER.slice(0, ROW_ORDER.indexOf("recommended") + 1));
-        at = 0;
-        out.forEach((r, i) => { if (before.has(r.id)) at = i + 1; });
-      }
-      out.splice(at, 0, row);
-    }
-  }
-  if (out.length > 1 && out[0].id === "upcoming") {
-    const i = out.findIndex((r) => r.id !== "upcoming");
-    if (i > 0) out.unshift(out.splice(i, 1)[0]);
-  }
-  // fail closed: if hiding left NOTHING but upcoming, drop it too — an empty
-  // rows list is tolerated by every consumer; an unreleased hero is not
-  if (out.length && out[0].id === "upcoming") out = out.filter((r) => r.id !== "upcoming");
-  return out;
-};
-
 // Tiny seeded PRNG (mulberry32) + a (profile, day) seed for the home page's
 // sampled rows — see the `random:` note at the hero.select call.
 const mulberry32 = (seed) => () => {
@@ -1073,7 +950,7 @@ const homeWho = (req, res, next) => {
   //
   // authMode notes: the route stays 200 without a session in open AND
   // transition — old TV builds health-check this exact URL and treat non-ok
-  // as "server dead" (findings/auth.md §5). In closed mode a session is
+  // as "server dead". In closed mode a session is
   // demanded (updated clients resolve via /api/ping instead), and a profile
   // the session's account doesn't own degrades to the generic home, same as
   // a wrong profile-token does today.
@@ -1101,69 +978,33 @@ const homeWho = (req, res, next) => {
 
 router.get("/api/home", homeWho, heavy.middleware(), keptMeanwhile, (req, res) => {
   const profileId = req.homeProfileId;
-  const { movies, shows } = scanner.index;
+  // A kids profile's rows are built from what it may see, so they are full
+  // rows; the gate in front of this router still has the last word.
+  const kid = kidsFor(req);
+  const may = kid ? (item) => kids.allowed(item, kid.maxAge, kidsCertOf) : null;
+  const fit = (list) => (may ? list.filter(may) : list);
+  const movies = fit(scanner.index.movies);
+  const shows = fit(scanner.index.shows);
   const local = [...movies, ...shows];
-
-  const byAddedDesc = (arr) => [...arr].sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
-  const dedupeByTitle = (arr, cap) => {
-    const seen = new Set();
-    const out = [];
-    for (const i of arr) {
-      const k = (i.title || "").toLowerCase();
-      if (!k || seen.has(k)) continue;
-      seen.add(k);
-      out.push(i);
-      if (cap && out.length >= cap) break;
-    }
-    return out;
-  };
 
   // Streamable titles from the cache (null until first Discover fetch). Warm it
   // in the background so it's ready next time, without blocking this response.
   const cached = discover.trendingCached();
   discover.trending().catch(() => {});
   const asStream = (m) => ({ ...m, cover: m.poster || m.cover || null, source: "stream" });
-  const streamMovies = cached ? cached.movies.filter((m) => !m.inLibrary).map(asStream) : [];
-  const streamShows = cached ? cached.shows.filter((m) => !m.inLibrary).map(asStream) : [];
+  const streamMovies = cached ? fit(cached.movies.filter((m) => !m.inLibrary)).map(asStream) : [];
+  const streamShows = cached ? fit(cached.shows.filter((m) => !m.inLibrary)).map(asStream) : [];
   const streamAll = [...streamMovies, ...streamShows];
-
-  // Category shelves should lead with what can be STREAMED. The library is tiny
-  // next to the catalogue (32 titles vs ~380), so a library-only shelf looks
-  // thin and repeats the same few covers on every row. Two streams per
-  // downloaded title keeps each row mostly streamable while still surfacing
-  // what's already on disk.
-  const blendStreamFirst = (streamItems, localItems, cap = 24) => {
-    const out = [];
-    let s = 0;
-    let l = 0;
-    while (s < streamItems.length || l < localItems.length) {
-      for (let k = 0; k < 2 && s < streamItems.length; k++) out.push(streamItems[s++]);
-      if (l < localItems.length) out.push(localItems[l++]);
-      if (out.length >= cap * 2) break; // dedupe below trims to cap
-    }
-    return dedupeByTitle(out, cap);
-  };
-  const byRating = (arr) => [...arr].sort((a, b) => (b.rating || 0) - (a.rating || 0));
 
   const ratings = profileId ? profiles.getRatings(profileId) : {};
   const likedGenres = profileId ? profiles.getLikedGenres(profileId) : [];
   // The title view: a library copy of something first watched as a stream
-  // counts as watched here too (seen-filters, New Episodes, the taste seed).
+  // counts as watched here too.
   const progress = profileId ? profiles.getProgressView(profileId) : {};
-  const userRating = (i) => ratings[i.id] || ratings[i.imdbId] || 0;
+  const streamItems = profileId ? profiles.getStreamItems(profileId) : {};
 
-  // Every known title, indexed by both kinds of key a profile can store against
-  // it — library ids in the watchlist, IMDb ids in ratings and stream refs.
-  const catalogue = new Map();
-  for (const item of [...hero.poolCached(), ...streamAll, ...local]) {
-    if (item.id) catalogue.set(item.id, item);
-    if (item.imdbId) catalogue.set(item.imdbId, item);
-  }
-
-  // Hero: see src/media/hero.js. Same contract as the streamable rows — it reads
-  // its own pool from memory and never blocks, and the warm below fills it for
-  // next time. Chosen before the rows because Recommended needs to know what the
-  // billboard is already showing.
+  // The lead title and the ones around it: src/media/hero.js. It reads its own
+  // pool from memory and never blocks; the warm fills it for next time.
   hero.warm().catch(() => {});
   const heroItems = hero.select({
     local,
@@ -1171,271 +1012,115 @@ router.get("/api/home", homeWho, heavy.middleware(), keptMeanwhile, (req, res) =
     ratings,
     likedGenres,
     progress,
-    streamItems: profileId ? profiles.getStreamItems(profileId) : {},
-    // Seeded per (profile, day): the billboard sampling stays varied but is
-    // byte-stable within a day — a Math.random draw made every /api/home
-    // response unique, so Express's ETag never matched and the full body
-    // re-downloaded on every single visit (measured: zero 304s, ever).
+    streamItems,
+    // Seeded per (profile, day): varied from day to day, and the same bytes
+    // within one, so a second visit is answered with a 304.
     random: dailyRandom(profileId),
   });
 
-  const rows = [];
-  let recsEngine = null; // the recommender's answer for this profile, if any
-
+  // ---- the rows, in reading order (media/homerows.js decides who gets in) ----
+  const mine = [];
+  let engine = null;
   if (profileId) {
     const cw = profiles.continueWatching(profileId);
-    // `live`: these cards are the person's own playing state, not a ranking —
-    // a device that merges a new answer into what it shows takes this row as
-    // the server sends it (public/js/homeMerge.js): a card the answer no
-    // longer has (a finished film, E3 now that E4 is next) is never held on
-    // screen beside its successor. Each card names its series (`seriesKey`).
-    if (cw.length > 0) rows.push({ id: "continue", title: "Continue Watching", items: cw, live: true });
+    // `live`: these cards are the person's own playing state, not a ranking.
+    // A device that merges a new answer into what it shows takes this row as
+    // the server sends it (public/js/homeMerge.js), so a finished film never
+    // stays beside its successor. Each card names its series (`seriesKey`).
+    mine.push({ id: "continue", title: "Continue Watching", items: cw, live: true });
 
-    // New Episodes — shows you follow that have aired something you haven't seen.
-    // Same cache-only contract as everything else here.
-    const followArgs = {
-      watchlist: profiles.getWatchlist(profileId),
-      ratings,
-      catalogue,
-    };
-    newEpisodes.warm(followArgs).catch(() => {});
-    const fresh = newEpisodes.select({
-      ...followArgs,
-      progress,
-      streamItems: profiles.getStreamItems(profileId),
+    // Next for you: a new episode of a show you follow, and the next film of a
+    // series you are in the middle of. Both read caches only.
+    mine.push(() => {
+      const catalogue = new Map();
+      for (const item of [...hero.poolCached(), ...streamAll, ...local]) {
+        if (item.id) catalogue.set(item.id, item);
+        if (item.imdbId) catalogue.set(item.imdbId, item);
+      }
+      const follow = { watchlist: profiles.getWatchlist(profileId), ratings, catalogue };
+      newEpisodes.warm(follow).catch(() => {});
+      let films = [];
+      try {
+        const used = new Set(cw.flatMap((i) => [i.imdbId, i.id]).filter(Boolean));
+        films = require("../media/franchises/service").homeRow(profileId, { used });
+      } catch (e) {
+        console.warn("[franchises] home row failed:", e && e.message ? e.message : e);
+      }
+      return { id: "new-episodes", title: "Next for you", min: 1, items: [...newEpisodes.select({ ...follow, progress, streamItems }), ...films] };
     });
-    if (fresh.length > 0) rows.push({ id: "new-episodes", title: "New Episodes", items: fresh });
 
-    // Continue the franchise — a person mid-way through a franchise (the MCU,
-    // Bond, a TMDB collection) gets the next film in their order: on the
-    // server it plays from its card, otherwise it opens its page (nothing is
-    // downloaded by itself). Cache only (media/franchises/service.js).
-    try {
-      const used = new Set(cw.flatMap((i) => [i.imdbId, i.id]).filter(Boolean));
-      const items = require("../media/franchises/service").homeRow(profileId, { used });
-      if (items.length) rows.push({ id: "franchise", title: "Continue the franchise", items });
-    } catch (e) {
-      console.warn("[franchises] home row failed:", e && e.message ? e.message : e);
-    }
+    // From people you know (routes/household.js: up to 15, by how many
+    // recommended each; `more` when there are more than that)
+    mine.push(() => {
+      try {
+        const row = householdRoutes()._internals.homeRow(profileId, { slim: req.query.slim === "1" });
+        return row && { ...row, min: 1 };
+      } catch (e) {
+        console.warn("[household] home row failed:", e && e.message ? e.message : e);
+        return null;
+      }
+    });
 
-    // Recommended for You, Because you finished X, More <theme>, From the
-    // director of X, Something Different — the recommender (media/recs):
-    // one set of personalised rows that the website and the TV both read.
-    // It answers null until its index is in memory (a moment after boot) and
-    // for a profile it knows nothing about; then the older taste model below
-    // runs, and after that the oldest genre tally — never worse than before.
-    let tasteRows = null;
-    let engine = null;
+    // The recommender (media/recs). It answers null until its index is in
+    // memory, a moment after a start, and for a person it knows nothing about.
     try {
-      const streamItems = profiles.getStreamItems(profileId);
-      const seen = new Set();
+      const seen = new Set([
+        ...Object.keys(ratings), // a rated title has been seen by definition
+        ...profiles.getWatchlist(profileId).map((e) => (typeof e === "string" ? e : e.imdbId)),
+      ]);
       for (const [id, row] of Object.entries(progress)) {
-        if (row.position > 0 || row.finished) {
-          seen.add(id);
-          const sm = streamItems[id];
-          if (sm && sm.imdbId) seen.add(sm.imdbId);
-        }
+        const file = scanner.findById(id);
+        if (file && file.showId) seen.add(file.showId); // mid-way through it: that is Continue Watching's
+        if (!(row.position > 0 || row.finished)) continue;
+        seen.add(id);
+        if (streamItems[id] && streamItems[id].imdbId) seen.add(streamItems[id].imdbId);
       }
-      for (const e of profiles.getWatchlist(profileId)) {
-        seen.add(typeof e === "string" ? e : e.imdbId);
-      }
-      // a RATED title has been seen by definition — recommending back
-      // something the person starred (especially 1★) would be absurd
-      for (const key of Object.keys(ratings)) seen.add(key);
-      // a show you're mid-way through lives in Continue Watching, not here:
-      // episode progress marks the PARENT show seen too
-      for (const id of Object.keys(progress)) {
-        const f = scanner.findById(id);
-        if (f && f.showId) seen.add(f.showId);
-      }
-      const kid = kidsFor(req);
       engine = recsLib().homeRows({
         profileId,
-        // already on the page (the billboard, Continue Watching, My List) or
-        // already watched / rated / listed: never repeated in a row below
-        used: [
-          ...heroItems.flatMap((i) => [i.id, i.imdbId]),
-          ...cw.flatMap((i) => [i.id, i.imdbId, i.showId]),
-          ...seen,
-        ].filter((k) => typeof k === "string" && k),
-        // a kids profile is ranked from what it may see, so its rows are full
-        // rows — the gate in front of this router still has the last word
-        allow: kid ? (item) => kids.allowed(item, kid.maxAge, kidsCertOf) : null,
+        used: [...heroItems.flatMap((i) => [i.id, i.imdbId]), ...cw.flatMap((i) => [i.id, i.imdbId, i.showId]), ...seen]
+          .filter((k) => typeof k === "string" && k),
+        allow: may,
         allowKey: kid ? String(kid.maxAge) : "",
       });
-      if (!engine) tasteRows = tasteLib().homeRecommendations({
-        profileId,
-        // hero.recommend's old playable contract, kept: an unreleased film
-        // must never be recommended — its detail page has nothing to play
-        candidates: [
-          ...streamAll.filter((i) => i.type !== "movie" || availability.isReleased(i)),
-          ...local,
-        ],
-        seen,
-        exclude: heroItems,
-      });
-    } catch {}
-    if (engine) {
-      recsEngine = engine;
-      for (const r of engine.rows) rows.push(r);
-    } else if (tasteRows && tasteRows.forYou.length >= 4) {
-      rows.push({ id: "recommended", title: "Recommended for You", items: tasteRows.forYou });
-      for (const b of tasteRows.because) {
-        rows.push({ id: `because-${b.anchor.imdbId}`, title: `Because you loved ${b.anchor.title}`, items: b.items });
-      }
-    } else {
-      const rec = hero.recommend({
-        local,
-        streamAll,
-        ratings,
-        likedGenres,
-        progress,
-        streamItems: profiles.getStreamItems(profileId),
-        watchlist: profiles.getWatchlist(profileId),
-        exclude: heroItems,
-      });
-      if (rec.length >= 4) rows.push({ id: "recommended", title: "Recommended for You", items: rec });
-    }
-
-    // Recommended by your household: what the people of this server
-    // recommended to this profile (routes/household.js — up to 15, ranked by
-    // how many recommended each; `more` when there are more than that)
-    try {
-      const hhRow = householdRoutes()._internals.homeRow(profileId, { slim: req.query.slim === "1" });
-      if (hhRow) rows.push(hhRow);
     } catch (e) {
-      console.warn("[household] home row failed:", e && e.message ? e.message : e);
-    }
-
-    const list = profiles.watchlistItems(profileId);
-    if (list.length > 0) rows.push({ id: "mylist", title: "My List", items: list });
-
-    // Your Next Watch — same-genre picks off your most recent watch. The
-    // generator only knows the library (it lives in profiles.js), so the
-    // streamable half is matched here off the source title's genres.
-    //
-    // It skips anything with watch progress, which is not the same as anything you
-    // have watched: a series finished before Aurora existed has no progress rows at
-    // all, so Breaking Bad and Chernobyl were both being offered as what to watch
-    // next. A star rating is the profile saying it has already been seen.
-    const nx = profiles.recommendations(profileId);
-    if (nx) {
-      const wanted = new Set(nx.genres || []);
-      const unseen = (arr) => arr.filter((i) => !userRating(i));
-      const nxStreams = wanted.size
-        ? byRating(unseen(streamAll.filter((i) => (i.genres || []).some((g) => wanted.has(g)))))
-        : [];
-      // nothing the recommender's rows above already show
-      const placed = engine ? engine.usedKeys : null;
-      const fresh = (arr) => (placed ? arr.filter((i) => !placed.has(i.id) && !placed.has(i.imdbId)) : arr);
-      const items = blendStreamFirst(fresh(nxStreams), fresh(unseen(nx.items)));
-      if (items.length >= 3) {
-        rows.push({ id: "next-watch", title: "Your Next Watch", items });
-        if (placed) for (const i of items) { if (i.id) placed.add(i.id); if (i.imdbId) placed.add(i.imdbId); }
-      }
+      console.warn("[recs] home rows failed:", e && e.message ? e.message : e);
     }
   }
+  const { picked, why, other, themes } = homerows.placesFor(engine ? engine.rows : [], dayNumber());
 
-  // Trending to Stream — bring streamable content onto Home
-  if (streamAll.length >= 4) {
-    rows.push({ id: "trending-stream", title: "Trending to Stream", items: dedupeByTitle(streamAll, 24) });
-  }
-
-  if (profileId) {
-    const topRated = local.filter((i) => userRating(i) >= 4).sort((a, b) => userRating(b) - userRating(a));
-    if (topRated.length >= 2) rows.push({ id: "top-rated", title: "Top Rated by You", items: topRated });
-
-    // "More <genre>" for the genres picked in Settings. With the recommender
-    // up, each shelf is in the person's own order (their fit first, then the
-    // public rating) and skips what the rows above already show.
-    const placed = recsEngine ? recsEngine.usedKeys : null;
-    for (const genre of likedGenres.slice(0, 4)) {
-      const items = [...local, ...streamAll]
-        .filter((i) => (i.genres || []).includes(genre))
-        .filter((i) => !placed || (!placed.has(i.id) && !placed.has(i.imdbId)))
-        .sort((a, b) =>
-          (userRating(b) - userRating(a)) ||
-          (recsEngine ? recsEngine.scoreOf(b) - recsEngine.scoreOf(a) : 0) ||
-          ((b.rating || 0) - (a.rating || 0)));
-      if (items.length >= 3) rows.push({ id: `liked-${genre}`, title: `More ${genre}`, items: dedupeByTitle(items, 24) });
-    }
-  }
-
-  // New Movies / Upcoming.
-  //
-  // This row used to be `byAddedDesc(movies)` under the name "New Movies", which
-  // answered a different question: what arrived on the SERVER most recently. That
-  // list still exists, now called Recently Added, which is what it always was.
-  //
-  // The trap in doing it properly is that Cinemeta's release date is the
-  // THEATRICAL one, so a film that opened in cinemas last week reads as released
-  // while nobody can watch it at home yet — and an announced film with no release
-  // at all reads the same as one that is out. src/media/availability.js asks TMDB
-  // the question that actually matters, and the two rows split on its answer.
+  // New movies. Cinemeta's date is the one in CINEMAS, when nobody can watch it
+  // at home yet, so media/availability.js asks TMDB what matters and the two
+  // rows split on its answer. Films this server fetched lately that came out
+  // lately belong here too.
   const thisYear = new Date().getFullYear();
   const verdict = (i) => availability.cached(i.imdbId) || {};
-  // When it became gettable. For a film with a digital date that is the date; for
-  // one that has no digital date but does have sources (see availability.js), the
-  // theatrical date is the best proxy we have for how long it has been around.
-  const availableAt = (i) => {
+  // When it became gettable: the digital date, or the one in cinemas for a film
+  // that has sources without one.
+  const since = (i) => {
     const v = verdict(i);
     const at = Number.isFinite(v.homeAt) ? v.homeAt : v.streamed ? v.theatricalAt : null;
-    return Number.isFinite(at) ? at : null;
+    return Number.isFinite(at) ? at : i.addedAt || 0;
   };
-  const expectedAt = (i) => {
+  const expected = (i) => {
     const v = verdict(i);
     return [v.homeAt, v.theatricalAt].find((x) => Number.isFinite(x)) ?? Infinity;
   };
-  const recentReleases = dedupeByTitle(
-    [...hero.poolCached(), ...streamMovies].filter(
-      (i) => i.type === "movie" && i.year && i.year >= thisYear - 1,
-    ),
-    120,
-  );
-  // Out now: most recently available first, so the row leads with this week's.
-  const newMovies = recentReleases
-    .filter((i) => availability.isReleased(i))
-    .sort((a, b) => (availableAt(b) || 0) - (availableAt(a) || 0) || (b.year || 0) - (a.year || 0))
-    .slice(0, 20);
-  if (newMovies.length >= 4) rows.push({ id: "new-movies", title: "New Movies", items: newMovies });
+  const recent = [...movies, ...fit(hero.poolCached()), ...streamMovies].filter((i) => i.type === "movie" && i.year && i.year >= thisYear - 1);
 
-  // Still to come: soonest first, because that is the only useful order for a
-  // row of things you cannot watch yet.
-  const upcoming = recentReleases
-    .filter((i) => availability.isUpcoming(i))
-    .sort((a, b) => expectedAt(a) - expectedAt(b))
-    .slice(0, 20);
-  if (upcoming.length >= 4) rows.push({ id: "upcoming", title: "Upcoming", items: upcoming });
-
-  const recentlyAdded = byAddedDesc(movies).slice(0, 20);
-  if (recentlyAdded.length) rows.push({ id: "recent-movies", title: "Recently Added", items: recentlyAdded });
-
-  // Genre shelves, built from BOTH sources and mostly streams. Grouping only
-  // the library gave 5-9 thin rows of the same titles seen elsewhere on the page.
-  const byGenre = {};
-  const groupByGenre = (arr, side) => {
-    for (const item of arr) {
-      for (const g of item.genres || []) {
-        (byGenre[g] = byGenre[g] || { stream: [], local: [] })[side].push(item);
-      }
-    }
-  };
-  groupByGenre(local, "local");
-  groupByGenre(streamAll, "stream");
-  const genreSize = (g) => g.stream.length + g.local.length;
-  const genreRows = Object.entries(byGenre)
-    .filter(([, g]) => genreSize(g) >= 3)
-    .sort((a, b) => genreSize(b[1]) - genreSize(a[1]))
-    .slice(0, 6);
-  for (const [genre, g] of genreRows) {
-    rows.push({
-      id: `genre-${genre}`,
-      title: genre,
-      items: blendStreamFirst(byRating(g.stream), byRating(g.local)),
-    });
-  }
-
-  if (movies.length) rows.push({ id: "movies", title: "All Movies", items: movies });
+  const shelves = [...themes, ...homerows.genreShelves([...local, ...streamAll], likedGenres, { scoreOf: engine && engine.scoreOf })];
+  const popular = streamMovies.length > streamShows.length ? streamMovies.flatMap((m, i) => [m, streamShows[i]]) : streamShows.flatMap((s, i) => [streamMovies[i], s]);
+  const rows = homerows.compose([
+    ...mine,
+    picked,
+    why,
+    () => ({ id: "new-movies", title: "New movies", items: recent.filter((i) => scanner.findById(i.id) || availability.isReleased(i)).sort((a, b) => since(b) - since(a) || b.year - a.year) }),
+    { id: "trending-stream", title: "Popular now", items: popular.filter(Boolean) },
+    shelves[0],
+    other,
+    shelves[1],
+    () => ({ id: "upcoming", title: "Coming soon", items: recent.filter((i) => availability.isUpcoming(i)).sort((a, b) => expected(a) - expected(b)) }),
+    ...shelves.slice(2),
+  ]);
 
   // `?slim=1` is the TV app's shape (tvStrip, below): no per-file subtitle,
   // audio and video detail and no play addresses, because it fetches /api/item
@@ -1448,8 +1133,7 @@ router.get("/api/home", homeWho, heavy.middleware(), keptMeanwhile, (req, res) =
   const strip = req.query.slim === "1" ? tvStrip : cardStrip;
   res.json({
     hero: heroItems.map((i) => strip(i, { synopsis: true })),
-    rows: orderRows(rows, profileId ? profiles.rowPrefs(profileId) : null)
-      .map((r) => ({ ...r, items: r.items.map((i) => strip(i)) })),
+    rows: rows.map((r) => ({ ...r, items: r.items.map((i) => strip(i)) })),
   });
 });
 
@@ -1495,8 +1179,6 @@ const tvStrip = (i) => {
   return card;
 };
 
-// Test-only: the home-row composer's merge rules are contracts (never drop
-// unknown rows, never hero "upcoming") — pinned in test/roworder.test.js.
-router._internals = { homeStamp, libraryStamp, orderRows, kidsFor, kidsGate, kidsCertOf, kidsSession: kidsDeps.session, tvStrip, cardStrip, personCredit, personOverBudget };
+router._internals = { homeStamp, libraryStamp, kidsFor, kidsGate, kidsCertOf, kidsSession: kidsDeps.session, tvStrip, cardStrip, personCredit, personOverBudget };
 
 module.exports = router;

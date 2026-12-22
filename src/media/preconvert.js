@@ -86,4 +86,4 @@ const consider = (libraryId, tries = 0) => {
   }
 };
 
-module.exports = { consider, QUALITY, _internals: { decide } };
+module.exports = { consider, _internals: { decide } };

@@ -22,14 +22,7 @@
 // copy may go live in deletable() so they can be pinned by tests.
 const fs = require("fs");
 const path = require("path");
-
-const norm = (s) =>
-  String(s || "")
-    .toLowerCase()
-    .replace(/['’]/g, "")
-    .replace(/[^a-z0-9]+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+const { titleKey: norm } = require("../lib/util");
 
 const LIVE = ["pending", "approved", "downloading", "done"];
 
@@ -316,4 +309,4 @@ const findCopy = (abs) => {
   return null;
 };
 
-module.exports = { view, collect, group, deletable, resolveRef, findCopy, refOf, qualityOf, samePath, _internals: { norm, inside } };
+module.exports = { view, collect, group, deletable, resolveRef, findCopy, refOf, qualityOf, _internals: { norm, inside } };

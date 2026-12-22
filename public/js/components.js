@@ -24,7 +24,7 @@ export const openItem = (item) => {
   if (item.id?.startsWith("torrent|")) {
     state.pendingItems[item.id] = item;
     navigate(`#/play/${item.id}`);
-  } else if (item.source === "stream" && item.imdbId) navigate(`#/discover/${item.type === "show" ? "series" : "movie"}/${item.imdbId}`);
+  } else if (item.source === "stream" && item.imdbId) navigate(`#/discover/${item.type === "show" ? "series" : "movie"}/${item.imdbId}${item.away ? `?s=${item.season}&e=${item.episode}` : ""}`);
   else if (item.type === "show") navigate(`#/show/${item.id}`);
   else if (item.type === "movie") navigate(`#/movie/${item.id}`);
   else if (item.showId) navigate(`#/play/${item.id}`);

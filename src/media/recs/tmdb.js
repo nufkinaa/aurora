@@ -64,4 +64,4 @@ const stats = () => {
   return { ...counters, byDay: { ...counters.byDay } };
 };
 
-module.exports = { get, hasKey, stats, setFetch, GAP_MS };
+module.exports = { get, hasKey, stats, setFetch };

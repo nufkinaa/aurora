@@ -1,5 +1,5 @@
 // A film played as the file itself whose connection goes silent under it
-// (streaming round 2, 2026-11-28 — docs/qa/streaming-round-2/web.md): the
+// (streaming round 2, 2026-11-28): the
 // browser gets no more bytes and nothing says so. The player opens the file
 // again at the same spot instead of reading the silence as a thin line and
 // stepping down onto an encode.

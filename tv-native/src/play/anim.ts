@@ -10,9 +10,10 @@
 import {useEffect, useRef, useState} from 'react';
 import {AccessibilityInfo, Animated, Easing} from 'react-native';
 import {isLite} from '../perfTier';
+import {EASE} from '../theme';
 
-// The site's --ease (motion.ts has the same one for the screens).
-export const EASE = Easing.bezier(0.2, 0.7, 0.2, 1);
+export {EASE};
+
 // --play-spring: arrives a little past its place and settles (a pop).
 export const SPRING = Easing.bezier(0.34, 1.56, 0.64, 1);
 // For something that leaves: slow to start, then gone.

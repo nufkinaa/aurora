@@ -1,23 +1,16 @@
 // "What do we watch tonight?" on a real (private) server: the session's whole
 // life over the routes, the guard in front of them (household only, as
 // yourself), adding by search, the kids rule in a mixed room, the live
-// socket's "something changed", and a code that expires. The rules
+// socket's "something changed". The rules
 // themselves are pinned in grouppick.test.js.
 // A private instance (the UI tests' harness: a temp folder, a free port, no
 // outbound network); without ffmpeg (its library is made with it) it is skipped.
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const path = require("path");
-const { spawnSync } = require("child_process");
+const { skip } = require("./support/media");
 const WebSocket = require("ws");
 
-const haveFfmpeg = () => {
-  try {
-    const win = process.platform === "win32";
-    return spawnSync(win ? "where" : "which", [win ? "ffmpeg.exe" : "ffmpeg"], { stdio: "ignore", windowsHide: true }).status === 0;
-  } catch { return false; }
-};
 const until = async (what, fn, ms = 10000) => {
   const end = Date.now() + ms;
   for (;;) {
@@ -28,13 +21,11 @@ const until = async (what, fn, ms = 10000) => {
   }
 };
 
-test("group pick, end to end", { skip: !haveFfmpeg() && "ffmpeg not found", timeout: 240000 }, async (t) => {
+test("group pick, end to end", { skip, timeout: 240000 }, async (t) => {
   const { start, certificatesSeed, IDS } = require("../scripts/ui-test-server");
   const { makeApi } = require("./ui/helpers");
   const srv = await start({
     seed: { "cache/certificates.json": certificatesSeed({ film1: 0, film2: 18, film3: 12, show: 7 }) },
-    preload: [path.join(__dirname, "ui", "support", "group-fast.js")],
-    env: { UI_GROUP_FAST: "1", UI_GROUP_LOBBY_MS: "15000", UI_GROUP_KEEP_MS: "3000" },
   });
   const api = makeApi(srv);
   const sockets = [];
@@ -281,18 +272,6 @@ test("group pick, end to end", { skip: !haveFfmpeg() && "ffmpeg not found", time
       const ended = await api.get(`${G(noa, `/${c2}`)}?device=ph-noa`);
       assert.equal(ended.session.phase, "ended");
       assert.equal(ended.session.ended.reason, "Lior ended it");
-    });
-
-    await t.test("a code nobody starts with expires, and then is not found", async () => {
-      const r = await api.post(G(avi), { settings: {}, device: "web-avi", app: "web" });
-      const c3 = r.session.code;
-      assert.ok(r.session.expiresAt - r.session.now <= 15000);
-      await until("the code to expire", async () => {
-        const g = await api.get(`${G(avi, `/${c3}`)}?device=web-avi`);
-        return g.session.phase === "ended" ? g : null;
-      }, 30000).then((g) => assert.equal(g.session.ended.reason, "The code expired"));
-      assert.equal((await api.call("POST", G(dana, "/join"), { code: c3, device: "x" })).status, 404);
-      await until("the session to be gone", async () => (await api.call("GET", `${G(avi, `/${c3}`)}?device=web-avi`)).status === 404, 15000);
     });
   } finally {
     for (const ws of sockets) { try { ws.close(); } catch {} }

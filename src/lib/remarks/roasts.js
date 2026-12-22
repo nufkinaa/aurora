@@ -67,4 +67,4 @@ const roastsFrom = (w, name, memory, { kids = false, rng = Math.random, now = Da
   return out;
 };
 
-module.exports = { rulesFor, roastsFrom, fmtH };
+module.exports = { rulesFor, roastsFrom };

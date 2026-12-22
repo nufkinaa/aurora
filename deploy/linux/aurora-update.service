@@ -1,7 +1,7 @@
 # Aurora's auto-updater, run once by aurora-update.timer (every ten minutes).
 # It runs scripts/nufurora/update.sh: fetch, wait while anyone is watching,
 # move to the newest release, restart, check, roll back if needed.
-# docs/nufurora-auto-update.md has the install steps.
+# docs/nufurora.md has the install steps.
 #
 #   sudo cp deploy/linux/aurora-update.service deploy/linux/aurora-update.timer /etc/systemd/system/
 #   sudoedit /etc/systemd/system/aurora-update.service   # the three EDIT lines below
@@ -9,7 +9,7 @@
 #   sudo systemctl enable --now aurora-update.timer
 [Unit]
 Description=Aurora auto-update (one run)
-Documentation=https://github.com/nufkinaa/aurora/blob/master/docs/nufurora-auto-update.md
+Documentation=https://github.com/nufkinaa/aurora/blob/master/docs/nufurora.md
 After=network-online.target
 Wants=network-online.target
 

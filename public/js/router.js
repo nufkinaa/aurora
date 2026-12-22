@@ -68,7 +68,7 @@ let renderSeq = 0;
 // (no download running; a phone, which sends no remote-control moves; a page
 // nobody scrolls again) kept the listener for good — and through what it
 // closes over, the whole screen: every title page, grid and Search ever
-// opened stayed in memory (measured: tools/mobile-perf/holders.js). A
+// opened stayed in memory. A
 // screen's own `return () => …` is still the place for what its render
 // function can reach; this is for code deep inside a screen, or shared by
 // several, that has no way to hand a cleanup up to the router.

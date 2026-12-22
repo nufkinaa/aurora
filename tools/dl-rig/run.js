@@ -13,7 +13,7 @@
 //              every flow quickly; without it the production numbers are used
 //              and the times measured are the real ones
 //
-// What is measured (docs/downloads-v2.md §8):
+// What is measured:
 //   fallback   seven titles at once, each with a bad first copy: nobody sharing
 //              it (no details), details but nobody (a cached .torrent), a seeder
 //              that leaves at 25%, a zombie seeder that stalls at 10%, a seeder

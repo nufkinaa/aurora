@@ -1,4 +1,4 @@
-// Aurora Wrapped as a story (2026-11-10, docs/play/wrapped.md): a year of
+// Aurora Wrapped as a story (2026-11-10): a year of
 // viewing seeded into the private instance (support/wrapped-seed.js), then
 // the story driven the ways a person drives it — keys, taps, the buttons —
 // and the page underneath ("All the numbers"), the teaser for a profile with

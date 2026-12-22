@@ -1,0 +1,83 @@
+// Small pure helpers used all over the server.
+"use strict";
+const fs = require("fs");
+const path = require("path");
+const crypto = require("crypto");
+
+const pad2 = (n) => String(n || 0).padStart(2, "0");
+const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
+// "21:05", the machine's clock
+const clockOf = (t) => { const d = new Date(t); return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
+// "2026-12-22": the household's day, whatever the time zone
+const dayKey = (t) => { const d = new Date(t); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; };
+const GB = 1024 ** 3;
+const fmtGb = (b) => (b >= 100 * GB ? `${Math.round(b / GB)} GB` : b >= GB ? `${(b / GB).toFixed(1)} GB` : `${Math.max(0, Math.round(b / 1024 ** 2))} MB`);
+// The p-th percentile of a list, or null.
+const pct = (arr, p) => {
+  if (!arr || !arr.length) return null;
+  const s = arr.slice().sort((a, b) => a - b);
+  return s[Math.min(s.length - 1, Math.floor((p / 100) * s.length))];
+};
+
+// A JSON file's content, or null.
+const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return null; } };
+// When a file last changed (ms), 0 when it is not there.
+const mtimeOf = (file) => { try { return fs.statSync(file).mtimeMs; } catch { return 0; } };
+const md5 = (text) => crypto.createHash("md5").update(text).digest("hex");
+const sleepSync = (ms) => { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); } catch {} };
+// Paths compare the way the file system does: case-blind on Windows.
+const pathKey = (p) => {
+  const r = path.resolve(String(p || ""));
+  return process.platform === "win32" ? r.toLowerCase() : r;
+};
+
+// Names compare by their words: lower case, a-z and digits, single spaces.
+const wordsOf = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+// …with apostrophes dropped first (don't -> dont, not "don t"): titles.
+const titleKey = (s) => wordsOf(String(s || "").replace(/['’]/g, ""));
+// A library folder and a title are the same thing with or without "(2005)":
+// a show folder made by hand usually says just "<Title>", and an episode must
+// not start a second copy of it.
+const folderKey = (name) => String(name || "").replace(/\s*\((?:19|20)\d{2}\)\s*$/, "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+// A string from a client: no control characters, at most n long.
+const tidy = (v, n) => String(v == null ? "" : v).replace(/[\x00-\x1f\x7f]/g, "").slice(0, n);
+
+// A device's build or model, as an app says it: plain letters only.
+const deviceWord = (v, n) => String(v == null ? "" : v).replace(/[^\w .·()+-]/g, "").slice(0, n);
+// A library title for a list: without its episodes, which are three quarters
+// of the answer and only read from /api/item/:id (episodeCount stays).
+const listEntry = (i) => {
+  if (!i || !i.seasons) return i;
+  const { seasons, ...rest } = i;
+  return rest;
+};
+
+// `defaults` with the numbers `raw` (a config.json object) overrides; anything
+// that is not a non-negative number is ignored.
+const numbersOver = (defaults, raw) => {
+  const out = { ...defaults };
+  if (raw && typeof raw === "object") {
+    for (const k of Object.keys(defaults)) {
+      const v = raw[k];
+      if (typeof v === "number" && Number.isFinite(v) && v >= 0) out[k] = v;
+    }
+  }
+  return out;
+};
+// A stable 0..1 per (seed, id): FNV-1a + a mulberry step.
+const rand01 = (seed, id) => {
+  let h = 2166136261;
+  const str = `${seed}|${id}`;
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+  let t = (h + 0x6d2b79f5) | 0;
+  t = Math.imul(t ^ (t >>> 15), 1 | t);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+
+module.exports = {
+  pad2, plural, clockOf, dayKey, fmtGb, pct,
+  readJson, mtimeOf, md5, sleepSync, pathKey,
+  wordsOf, titleKey, folderKey, tidy, deviceWord, listEntry,
+  numbersOver, rand01,
+};

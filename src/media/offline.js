@@ -535,7 +535,7 @@ const argsFor = (srcPath, tmp, v, caps = {}, { threads = 0 } = {}) => {
     // the sound: stereo AAC at 192k — no longer 128k (elia 2026-11-29, "we
     // should never sacrifice sound quality"). Still two channels: this copy is
     // one file for every phone of the house, an iPhone's AVPlayer included,
-    // which no rig here can check with 5.1 (docs/qa/streaming-round-3/web.md)
+    // which no rig here can check with 5.1
     "-c:a", "aac", "-b:a", "192k", "-ac", "2",
     ...tail,
   ];
@@ -797,4 +797,4 @@ const load = () => {
   return { running: running || null, since: j ? j.startedAt : null, progress: j ? j.progress || 0 : 0, queued: queue.length, waitingSince: oldest };
 };
 
-module.exports = { normQuality, splitV, status, prepare, cancel, fileFor, options, wishOptions, sweep, load, onReady, DIR, MAX_BYTES, QUALITIES, STALL_MS, _internals: { repackNote, toRemove, KEEP_MS, isDirect, originalMode, argsFor, normQuality, outFileFor, DIRECT_CONTAINERS, isEncode, spawner, jobs, queue, lanes, pump, checkStalls, waitOf, _reset: () => { jobs.clear(); queue.length = 0; lanes.copy = null; lanes.encode = null; encodeAsk = null; } } };
+module.exports = { normQuality, status, prepare, cancel, fileFor, options, wishOptions, sweep, load, onReady, DIR, MAX_BYTES, QUALITIES, STALL_MS, _internals: { repackNote, toRemove, KEEP_MS, isDirect, originalMode, argsFor, normQuality, outFileFor, DIRECT_CONTAINERS, isEncode, spawner, jobs, queue, lanes, pump, checkStalls, waitOf, _reset: () => { jobs.clear(); queue.length = 0; lanes.copy = null; lanes.encode = null; encodeAsk = null; } } };

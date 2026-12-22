@@ -38,7 +38,6 @@ import {RootStackParamList} from '../navigation';
 import theme, {useTvMetrics} from '../theme';
 import {isLite} from '../perfTier';
 import {askNotificationPermission, setDownloadNotices} from '../homeScreen';
-import RenderDevPanel from '../components/RenderDevPanel';
 // [player-options] the sound and the look of subtitles, the person's (2026-10-19)
 import {SubStylePreview, useAudioFx} from '../playerOptions';
 import {nextChoice, readStyle, styleLabel, SUB_STYLE_KEYS, SUB_STYLE_SETTINGS, SubStyleKey} from '../subStyle';
@@ -65,7 +64,6 @@ const Row = React.memo(function PrefRow({
   value,
   onPress,
   hasTVPreferredFocus,
-  onLongPress,
 }: {
   uiId?: string; // [analytics] which control this is (Focusable.uiId)
   label: string;
@@ -73,7 +71,6 @@ const Row = React.memo(function PrefRow({
   value: string;
   onPress: () => void;
   hasTVPreferredFocus?: boolean;
-  onLongPress?: () => void;
 }) {
   // The focused row is kept inside the screen's safe area (KeepInView.tsx):
   // Android alone left it flush against the bottom edge of the panel.
@@ -89,7 +86,6 @@ const Row = React.memo(function PrefRow({
       uiId={uiId}
       hasTVPreferredFocus={hasTVPreferredFocus}
       onPress={onPress}
-      onLongPress={onLongPress}
       onFocusChange={onFocused}
       style={styles.row}
       highlightColor={colors.surfaceHover}>
@@ -194,9 +190,6 @@ export default function Settings({
   const {safeBottom} = useTvMetrics();
   const me = useMe(profileId);
   const downloadsLine = useDownloadLine(profileId, useIsFocused());
-  // The developer's rendering switches (RenderDevPanel.tsx): hidden until OK is HELD
-  // on the version row, for this visit of the screen only.
-  const [devRender, setDevRender] = useState(false);
   // [phone-remote] what the phone remote calls this TV, and its picker
   const tvName = useTvName();
   const [tvNamePicker, setTvNamePicker] = useState(false);
@@ -620,10 +613,8 @@ export default function Settings({
             }
             value={update && typeof update === 'object' ? 'Update' : 'Check'}
             onPress={() => (update && typeof update === 'object' ? openUpdate(update) : checkUpdate())}
-            onLongPress={() => setDevRender(true)}
           />
         </View>
-        {devRender ? <RenderDevPanel /> : null}
 
         {getSession() && !me?.kids ? (
           <>

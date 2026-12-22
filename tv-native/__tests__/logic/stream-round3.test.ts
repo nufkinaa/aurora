@@ -1,4 +1,4 @@
-// Streaming round 3 (docs/qa/streaming-round-3/tv.md): the server's tuning for
+// Streaming round 3: the server's tuning for
 // the native player's numbers, and a D-pad tap that seeks at once when that
 // part is loaded.
 import {applyTuning, TUNING_DEFAULTS} from '../../src/playback/tuning';

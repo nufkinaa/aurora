@@ -1,5 +1,5 @@
 // "Save it to this device too" — before the server has it (elia, 2026-11-10).
-// The website's half of docs/offline-wishes.md:
+// The website's half of docs/downloads.md:
 //   addWish(target, quality)   this device waits for a film / an episode / a
 //                              whole season still on its way to the library
 //   syncWishes()               ask the server for this device's wishes and save

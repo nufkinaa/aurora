@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Turn tv-bench.sh JSON lines into a markdown table: per label × scenario, the median over runs
 (and the spread, min–max) of frames, janky %, p50/p90/p99 frame ms, input-latency p50/p90 ms, PSS MB.
-    python tools/tv-bench/bench-report.py docs/qa/.../bench-js.jsonl docs/qa/.../bench-F.jsonl
+    python tools/tv-bench/bench-report.py before.jsonl after.jsonl
 Labels are compared in the order given; a second label gets a Δ column against the first for p90 and janky %."""
 import json, sys, statistics as st
 sys.stdout.reconfigure(encoding="utf-8")  # the table has a few non-ASCII glyphs; Windows consoles default to a code page

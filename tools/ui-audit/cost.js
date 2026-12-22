@@ -4,9 +4,9 @@
 // live stylesheets against a working copy's, in turn, a browser of its own
 // each time.
 //   node cost.js <desktop|phone> <route-without-#/> [runs=3] [seconds=10] [scrollY=0]
-// AUDIT_WT=C:/elia/<worktree> names the working copy (default aurora-btn).
+// AUDIT_WT=C:/elia/<worktree> names the working copy (default: this one).
 const fs = require("fs"), path = require("path");
-const { chromium } = require("C:/elia/aurora/node_modules/playwright-core");
+const { chromium } = require("playwright-core");
 const BASE = "http://127.0.0.1:4000";
 const VIEWPORTS = { desktop: { width: 1440, height: 900 }, phone: { width: 390, height: 844 } };
 const [, , vp = "desktop", route = "movies", runsArg = "3", secsArg = "10", scrollArg = "0"] = process.argv;

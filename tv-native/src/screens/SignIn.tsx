@@ -1,6 +1,6 @@
 // Sign in — the TV's face of the sign-in wall, shown when the server runs in
 // CLOSED mode (or a session dies mid-run). [auth-round] redrawn in the round's
-// look (docs/auth-round.md): the night sky, one glass panel, the Beam mark,
+// look: the night sky, one glass panel, the Beam mark,
 // "Sign in · Request access", labels above fields, errors in place, the
 // mint→violet button and Google's dark one. The words are the contract's
 // (authFlow.ts WORDS), the same as the website and the phone app.

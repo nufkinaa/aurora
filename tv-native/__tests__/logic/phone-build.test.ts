@@ -1,4 +1,4 @@
-// The phone app is built from this codebase (docs/android-phone/PLAN.md) and
+// The phone app is built from this codebase and
 // must never change what the TV build is. These read the build files as text.
 export {};
 declare const __dirname: string;
@@ -38,7 +38,7 @@ test('the phone manifest claims nothing the TV app claims (both install side by 
 });
 
 test('the phone module is registered only in the phone build', () => {
-  expect(read('android/app/src/main/java/com/auroratv/MainApplication.kt')).toMatch(/if \(BuildConfig\.PHONE\) add\(com\.auroratv\.phone\.PhonePackage\(\)\)/);
+  expect(read('android/app/src/main/java/com/auroratv/MainApplication.kt')).toMatch(/if \(BuildConfig\.PHONE\) add\(PhonePackage\(\)\)/);
 });
 
 test('a QA address is never committed', () => {
