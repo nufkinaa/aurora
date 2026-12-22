@@ -33,7 +33,7 @@ export const renderPair = async (root, params) => {
     };
     page.set({
       body: [question({ title: "Sign in a TV", sub: "Type the code on the TV's screen.", field: f, onGo: go })], focus: f.input,
-      foot: [el("a", { class: "link-btn focusable", href: "/install#tv", style: "display:grid;place-items:center" }, "No Aurora on the TV yet?")],
+      foot: [el("a", { class: "link-btn focusable", href: "/install#tv" }, "No Aurora on the TV yet?")],
     });
     return () => page.close();
   }

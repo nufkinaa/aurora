@@ -1,26 +1,9 @@
-// The sign-in round (auth-round, 2026-10-31), in a real
-// browser against a private instance whose Google is the test stand-in
-// (src/lib/googlemock.js — on only for private test instances):
-//   - the sign-in and request-access screens: labels, autofill, Show/Hide,
-//     Caps Lock, inline errors that keep what was typed, Enter, the switch;
-//   - Google: a new account's request still needs a password; a Google-only
-//     profile is asked for a first password;
-//   - "Forgot password?": ask the admin (the screen goes on by itself when
-//     approved), a reset code, Google; the wall's own "Forgot password?";
-//   - phone sizes and right-to-left without sideways scrolling.
-// AUTH_SHOTS=1 writes the screenshots in docs/qa/auth-round/after/.
-const fs = require("fs");
-const path = require("path");
+// Signing in, asking for a profile, a forgotten password and Google, one question at a time on the
+// door (public/js/screens/login.js), against a private instance whose Google is the test stand-in
+// (src/lib/googlemock.js, on only for private test instances).
 const assert = require("node:assert/strict");
-const { suite, waitForScreen, PHONE, assertNoHorizontalOverflow } = require("./helpers");
-
-const SHOTS = process.env.AUTH_SHOTS ? path.join(__dirname, "..", "..", "docs", "qa", "auth-round", "after") : null;
-const shot = async (page, name) => {
-  if (!SHOTS) return;
-  fs.mkdirSync(SHOTS, { recursive: true });
-  await page.waitForTimeout(350);
-  await page.screenshot({ path: path.join(SHOTS, `${name}.png`) });
-};
+const { suite, PHONE, assertNoHorizontalOverflow } = require("./helpers");
+const { at, face, answer, title, press, says, inside } = require("./support/door");
 
 const ui = suite({
   server: {
@@ -52,333 +35,187 @@ const ui = suite({
 
 const setMode = (api, mode) => api.adminPost("/api/admin/auth-mode", { mode });
 const WALL_401 = /Failed to load resource.*401/;
-const card = ".login-card";
-const inCard = (sel) => `${card} ${sel}`;
-const fieldMsg = (page, name) => page.locator(`${card} .af-field:has(input[name="${name}"]) .af-msg`);
-const openSignIn = async (page, goto) => {
-  await goto("#/", { wait: false });
-  await page.waitForSelector(inCard('input[name="identifier"]'));
+const closed = (name, options, fn) => ui.test(name, { ...options, allow: [WALL_401, ...(options.allow || [])] }, async (h) => {
+  await setMode(h.api, "closed");
+  try {
+    await h.goto("#/", { wait: false });
+    await title(h.page, "Sign in");
+    await fn(h);
+  } finally { await setMode(h.api, "open"); }
+});
+const google = async (page, words, account) => {
+  const b = page.locator(`${at} button`, { hasText: words });
+  await b.waitFor();
+  const [popup] = await Promise.all([page.waitForEvent("popup"), b.click()]);
+  await popup.click(`#acct-${account}`);
 };
+const field = (page, name) => page.locator(`${at} input.in[name="${name}"]`);
+const canSignIn = async (api, username, password) => (await api.call("POST", "/api/auth/login", { username, password })).status === 200;
 
-ui.test("sign in: labels, autofill, Show/Hide, Caps Lock, the switch, and an error that keeps what was typed", {
-  allow: [WALL_401],
-}, async ({ page, goto, api, profiles }) => {
-  await setMode(api, "closed");
-  try {
-    await openSignIn(page, goto);
-    await shot(page, "web-desktop-signin");
-    // every field has a visible label tied to it, and the autocomplete a password manager needs
-    const fields = await page.$$eval(`${card} input.af-input`, (els) => els.map((i) => ({
-      name: i.name, type: i.type, ac: i.autocomplete, label: (document.querySelector(`label[for="${i.id}"]`) || {}).textContent || "",
-    })));
-    assert.deepEqual(fields, [
-      { name: "identifier", type: "text", ac: "username", label: "Username or email" },
-      { name: "password", type: "password", ac: "current-password", label: "Password" },
-    ]);
-    // the switch is a tablist, the first door selected
-    assert.deepEqual(await page.$$eval(`${card} [role="tab"]`, (t) => t.map((x) => [x.textContent, x.getAttribute("aria-selected")])), [["Sign in", "true"], ["Request access", "false"]]);
-    // "Forgot password?" is drawn on the password's label line, but comes
-    // after the password in the tab order (Tab from the username lands in it)
-    const forgotBox = await page.locator(inCard('.af-field:has(input[name="password"]) .af-aside button:has-text("Forgot password?")')).boundingBox();
-    const labelBox = await page.locator(inCard('.af-field:has(input[name="password"]) .af-label')).boundingBox();
-    assert.ok(forgotBox && labelBox && forgotBox.y < labelBox.y + labelBox.height && forgotBox.y + forgotBox.height > labelBox.y, "on the label's line");
-    await page.focus(inCard('input[name="identifier"]'));
-    await page.keyboard.press("Tab");
-    assert.equal(await page.evaluate(() => document.activeElement.name), "password", "Tab goes from the username to the password");
-    // Show / Hide
-    const pw = page.locator(inCard('input[name="password"]'));
-    await pw.fill("secret-1");
-    await page.click(inCard(".af-reveal"));
-    assert.equal(await pw.getAttribute("type"), "text");
-    // (the name says what a press does next, and holds the visible word)
-    assert.equal(await page.getAttribute(inCard(".af-reveal"), "aria-label"), "Hide password");
-    await page.click(inCard(".af-reveal"));
-    assert.equal(await pw.getAttribute("type"), "password");
-    // Caps Lock is said out loud
-    await pw.focus();
-    await page.keyboard.down("CapsLock");
-    await page.keyboard.up("CapsLock");
-    await pw.press("A");
-    const capsShown = await page.locator(inCard(".af-caps")).isVisible();
-    await page.keyboard.down("CapsLock");
-    await page.keyboard.up("CapsLock");
-    if (capsShown) assert.equal(await page.locator(inCard(".af-caps")).textContent(), "Caps Lock is on.");
-    await pw.fill("");
-
-    // empty: the error sits next to the field
-    await page.click(inCard(".af-btn.primary"));
-    assert.equal(await fieldMsg(page, "identifier").textContent(), "Enter your username or email.");
-    assert.equal(await page.getAttribute(inCard('input[name="identifier"]'), "aria-invalid"), "true");
-    // Enter moves from the name to the password, and Enter there sends
-    await page.fill(inCard('input[name="identifier"]'), profiles.dana.username);
-    await page.press(inCard('input[name="identifier"]'), "Enter");
-    assert.equal(await page.evaluate(() => document.activeElement.name), "password");
-    await page.keyboard.type("not-the-password");
-    await page.keyboard.press("Enter");
-    const err = page.locator(inCard(".af-formerr"));
-    await err.waitFor();
-    assert.match(await err.textContent(), /don't match\. Check them, or reset your password\./);
-    // nothing typed was thrown away
-    assert.equal(await page.inputValue(inCard('input[name="identifier"]')), profiles.dana.username);
-    assert.equal(await page.inputValue(inCard('input[name="password"]')), "not-the-password");
-    assert.equal(await page.isEnabled(inCard(".af-btn.primary")), true, "the button is back once the answer came");
-    await shot(page, "web-desktop-signin-error");
-    // the right password signs in
-    await page.fill(inCard('input[name="password"]'), profiles.dana.password);
-    await page.click(inCard(".af-btn.primary"));
-    await waitForScreen(page);
-    assert.equal(await page.textContent("#nav-profile-name"), "Dana");
-  } finally {
-    await setMode(api, "open");
-  }
+closed("signing in: named fields a password manager knows, Show and Hide, and a wrong one keeps what was typed", {}, async ({ page, profiles }) => {
+  const told = (name) => field(page, name).evaluate((i) => ({ type: i.type, auto: i.autocomplete, named: !!(i.getAttribute("aria-label") || document.getElementById(i.getAttribute("aria-labelledby"))) }));
+  assert.deepEqual(await told("username"), { type: "text", auto: "username", named: true });
+  await field(page, "username").press("Enter");
+  await says(page, /Type your username or email/);
+  assert.equal(await field(page, "username").getAttribute("aria-invalid"), "true");
+  await answer(page, "username", profiles.dana.username);
+  await title(page, "Your password");
+  assert.deepEqual(await told("password"), { type: "password", auto: "current-password", named: true });
+  await field(page, "password").fill("not-the-password");
+  await press(page, "Show");
+  assert.equal(await field(page, "password").getAttribute("type"), "text");
+  await press(page, "Hide");
+  await field(page, "password").press("Enter");
+  await says(page, /don't match/);
+  assert.equal(await field(page, "password").inputValue(), "not-the-password");
+  // Back keeps the name; and in
+  await page.keyboard.press("Escape");
+  assert.equal(await field(page, "username").inputValue(), profiles.dana.username);
+  await field(page, "username").press("Enter");
+  await answer(page, "password", profiles.dana.password);
+  await inside(page, "Dana");
 });
 
-ui.test("request access (phone): the rules up front, a strength hint, errors in place, then Request sent", {
-  viewport: PHONE, allow: [WALL_401],
-}, async ({ page, goto, api }) => {
-  await setMode(api, "closed");
-  try {
-    await openSignIn(page, goto);
-    await shot(page, "web-phone-signin");
-    await page.click(inCard('[role="tab"]:has-text("Request access")'));
-    await page.waitForSelector(inCard('h1:has-text("Request access")'));
-    await assertNoHorizontalOverflow(page, "request access");
-    // the rule is on screen before anything is typed
-    assert.equal(await fieldMsg(page, "password").textContent(), "At least 4 characters. Longer is stronger.");
-    assert.equal(await page.getAttribute(inCard('input[name="email"]'), "inputmode"), "email");
-    assert.equal(await page.getAttribute(inCard('input[name="password"]'), "autocomplete"), "new-password");
-    await shot(page, "web-phone-request");
-    await page.click(inCard(".af-btn.primary"));
-    assert.equal(await fieldMsg(page, "name").textContent(), "Enter your name.");
-    await page.fill(inCard('input[name="name"]'), "Gil");
-    await page.fill(inCard('input[name="username"]'), "gil");
-    await page.fill(inCard('input[name="password"]'), "abc");
-    await page.click(inCard(".af-btn.primary"));
-    assert.equal(await fieldMsg(page, "password").textContent(), "Use at least 4 characters.");
-    await page.fill(inCard('input[name="password"]'), "gil1");
-    assert.match(await page.textContent(inCard(".af-strength-word")), /Strength: Weak/);
-    await page.fill(inCard('input[name="password"]'), "Long-Movie-Night-42");
-    assert.match(await page.textContent(inCard(".af-strength-word")), /Strength: Strong/);
-    await page.fill(inCard('input[name="confirm"]'), "Long-Movie-Night-41");
-    await page.click(inCard(".af-btn.primary"));
-    assert.equal(await fieldMsg(page, "confirm").textContent(), "The passwords don't match.");
-    await shot(page, "web-phone-request-errors");
-    await page.fill(inCard('input[name="confirm"]'), "Long-Movie-Night-42");
-    await page.click(inCard(".af-btn.primary"));
-    await page.waitForSelector(inCard('h1:has-text("Request sent")'));
-    const req = (await api.adminGet("/api/admin/people")).requests.find((r) => r.name === "Gil");
-    assert.ok(req, "the request reached the admin");
-    await api.adminPost(`/api/admin/profile-requests/${req.id}/reject`);
-  } finally {
-    await setMode(api, "open");
-  }
+closed("a password manager that fills both at once: one press signs in", {}, async ({ page, profiles }) => {
+  await page.evaluate((v) => { document.querySelector('.door input.sr[name="password"]').value = v; }, profiles.dana.password);
+  await answer(page, "username", profiles.dana.username);
+  await inside(page, "Dana");
 });
 
-ui.test("Google sign-up: a new Google account's request still needs a password", {
-  allow: [WALL_401, /status of 400.*\/api\/auth\/signup/],
-}, async ({ page, goto, api }) => {
-  await setMode(api, "closed");
-  try {
-    await openSignIn(page, goto);
-    await page.click(inCard('[role="tab"]:has-text("Request access")'));
-    const google = page.locator(inCard('.af-btn.google:has-text("Sign up with Google")'));
-    await google.waitFor();
-    const [popup] = await Promise.all([page.waitForEvent("popup"), google.click()]);
-    await popup.waitForSelector("#acct-mock-sub-ana");
-    await popup.click("#acct-mock-sub-ana");
-    await page.waitForSelector(inCard('h1:has-text("Finish your request")'));
-    assert.match(await page.textContent(inCard(".auth-verified")), /ana\.test@example\.test/);
-    assert.equal(await page.inputValue(inCard('input[name="name"]')), "Ana Test");
-    await shot(page, "web-desktop-google-finish");
-    // no password: refused here, and by the server if anything got round the form
-    await page.click(inCard(".af-btn.primary"));
-    assert.equal(await fieldMsg(page, "password").textContent(), "Use at least 4 characters.");
-    await page.fill(inCard('input[name="password"]'), "ana-pass-1");
-    await page.fill(inCard('input[name="confirm"]'), "ana-pass-1");
-    await page.click(inCard(".af-btn.primary"));
-    await page.waitForSelector(inCard('h1:has-text("Request sent")'));
-    const req = (await api.adminGet("/api/admin/people")).requests.find((r) => r.email === "ana.test@example.test");
-    assert.equal(req.viaGoogle, true);
-    await api.adminPost(`/api/admin/profile-requests/${req.id}/approve`);
-    assert.equal((await api.call("POST", "/api/auth/login", { username: "ana.test@example.test", password: "ana-pass-1" })).status, 200, "the Google profile has its own password");
-  } finally {
-    await setMode(api, "open");
-  }
+closed("a phone, asking for a profile: one question at a time, each says what is wrong, Back keeps the answers, and the admin has it", { viewport: PHONE }, async ({ page, api }) => {
+  await press(page, "Ask for a profile");
+  await title(page, "What's your name?");
+  await field(page, "name").press("Enter");
+  await says(page, /Type your name/);
+  await answer(page, "name", "Gil");
+  assert.equal(await field(page, "email").getAttribute("inputmode"), "email");
+  await answer(page, "email", "not an email");
+  await says(page, /doesn't look like an email/);
+  await press(page, "Pick a username");
+  await answer(page, "username", "gil");
+  assert.equal(await field(page, "password").getAttribute("autocomplete"), "new-password");
+  await answer(page, "password", "abc");
+  await says(page, /at least 4/i);
+  await page.click('.door [data-ui="door.back"]');
+  assert.equal(await field(page, "username").inputValue(), "gil");
+  await field(page, "username").press("Enter");
+  await answer(page, "password", "Long-Movie-Night-42");
+  await answer(page, "note", "From upstairs");
+  await title(page, "has your request");
+  const req = (await api.adminGet("/api/admin/people")).requests.find((r) => r.name === "Gil");
+  assert.ok(req, "the request reached the admin");
+  await api.adminPost(`/api/admin/profile-requests/${req.id}/reject`);
 });
 
-ui.test("a Google-only profile is asked for a first password at its next Google sign-in, and goes in once it is set", {
-  allow: [WALL_401, /Failed to load resource.*401/],
-}, async ({ page, goto, api }) => {
-  await setMode(api, "closed");
-  try {
-    await openSignIn(page, goto);
-    const google = page.locator(inCard('.af-btn.google:has-text("Continue with Google")'));
-    await google.waitFor();
-    const [popup] = await Promise.all([page.waitForEvent("popup"), google.click()]);
-    await popup.waitForSelector("#acct-mock-sub-cy");
-    await popup.click("#acct-mock-sub-cy");
-    const wall = ".reset-wall";
-    await page.waitForSelector(`${wall} h1:has-text("Set a password")`);
-    assert.match(await page.textContent(`${wall} .reset-wall-why`), /signs in with Google only/);
-    assert.equal(await page.locator(`${wall} input[name="currentPassword"]`).count(), 0, "nothing to ask for: there is no password yet");
-    await shot(page, "web-desktop-set-password");
-    await page.fill(`${wall} input[name="newPassword"]`, "cy-pass-77");
-    await page.fill(`${wall} input[name="confirm"]`, "cy-pass-77");
-    await page.click(`${wall} button:has-text("Save password")`);
-    await page.waitForSelector(wall, { state: "detached" });
-    await waitForScreen(page);
-    assert.equal(await page.textContent("#nav-profile-name"), "Cy");
-    assert.equal((await api.call("POST", "/api/auth/login", { username: "cy", password: "cy-pass-77" })).status, 200);
-  } finally {
-    await setMode(api, "open");
-  }
+closed("a username somebody has: back to that question, with the server's words", { allow: [/status of (400|409)/] }, async ({ page, profiles }) => {
+  await press(page, "Ask for a profile");
+  await answer(page, "name", "Another Dana");
+  await press(page, "Pick a username");
+  await answer(page, "username", profiles.dana.username);
+  await answer(page, "password", "Long-Movie-Night-42");
+  await press(page, "Send");
+  await title(page, "Pick a username");
+  await says(page, /taken|already/i);
 });
 
-ui.test("forgot password (phone): ask the admin, the screen goes on by itself once approved, and the other devices are signed out", {
-  viewport: PHONE, allow: [WALL_401],
-}, async ({ page, goto, api, profiles }) => {
+closed("Google, for somebody new: the request still needs a password", {}, async ({ page, api }) => {
+  await press(page, "Ask for a profile");
+  await google(page, "Continue with Google", "mock-sub-ana");
+  await page.waitForFunction((sel) => (document.querySelector(sel) || {}).value === "Ana Test", `${at} input.in[name="name"]`);
+  await field(page, "name").press("Enter");
+  await field(page, "password").press("Enter");
+  await says(page, /at least 4/i);
+  await answer(page, "password", "ana-pass-1");
+  await press(page, "Send");
+  await title(page, "has your request");
+  const req = (await api.adminGet("/api/admin/people")).requests.find((r) => r.email === "ana.test@example.test");
+  assert.equal(req.viaGoogle, true);
+  await api.adminPost(`/api/admin/profile-requests/${req.id}/approve`);
+  assert.ok(await canSignIn(api, "ana.test@example.test", "ana-pass-1"));
+});
+
+closed("a profile with only Google chooses a first password at its next sign-in, and is in", {}, async ({ page, api }) => {
+  await google(page, "Continue with Google", "mock-sub-cy");
+  await title(page, "Choose a password");
+  await answer(page, "newPassword", "cy-pass-77");
+  await inside(page, "Cy");
+  assert.ok(await canSignIn(api, "cy", "cy-pass-77"));
+});
+
+closed("a forgotten password on a phone: ask the admin, the page goes on by itself after a yes, and the other devices are out", { viewport: PHONE }, async ({ page, api, profiles }) => {
   const p = profiles.eli;
   const other = (await api.post("/api/auth/login", { username: p.username, password: p.password })).session;
-  await setMode(api, "closed");
-  try {
-    await openSignIn(page, goto);
-    await page.fill(inCard('input[name="identifier"]'), p.username);
-    await page.click(inCard('button:has-text("Forgot password?")'));
-    await page.waitForSelector(inCard('h1:has-text("Reset your password")'));
-    assert.deepEqual(await page.$$eval(`${card} .auth-option-title`, (els) => els.map((e) => e.textContent)),
-      ["Use Google", "Ask the admin", "I have a reset code"]);
-    assert.match(await page.textContent(card), /Still signed in on your phone or computer\? Change it in Settings there\./);
-    await assertNoHorizontalOverflow(page, "reset options");
-    await shot(page, "web-phone-forgot");
-    await page.click(inCard('.auth-option:has-text("Ask the admin")'));
-    assert.equal(await page.inputValue(inCard('input[name="identifier"]')), p.username, "the name typed on sign-in came along");
-    await page.click(inCard(".af-btn.primary"));
-    await page.waitForSelector(inCard('h1:has-text("Request sent")'));
-    await shot(page, "web-phone-ask-admin-waiting");
-    const rr = (await api.adminGet("/api/admin/people")).resetRequests.find((r) => r.profileId === p.id);
-    assert.ok(rr, "the admin sees it");
-    const ap = await api.adminPost(`/api/admin/reset-requests/${rr.id}/approve`);
-    assert.match(ap.code, /^[A-Z2-9]{4}-[A-Z2-9]{4}$/);
-    await page.waitForSelector(inCard('h1:has-text("Choose a new password")'), { timeout: 15000 });
-    assert.equal(await page.isChecked("#af-signout-others"), true, "signing the others out is the default");
-    await shot(page, "web-phone-new-password");
-    await page.fill(inCard('input[name="newPassword"]'), "eli-new-pass");
-    await page.fill(inCard('input[name="confirm"]'), "eli-new-pass");
-    await page.click(inCard(".af-btn.primary"));
-    await waitForScreen(page);
-    assert.equal(await page.textContent("#nav-profile-name"), "Eli");
-    assert.equal((await api.call("GET", "/api/me", undefined, { "X-Session": other })).body.user, null, "the other device was signed out");
-    assert.equal((await api.call("POST", "/api/auth/login", { username: p.username, password: "eli-new-pass" })).status, 200);
-    p.password = "eli-new-pass";
-  } finally {
-    await setMode(api, "open");
-  }
+  await answer(page, "username", p.username);
+  await press(page, "Forgot your password?");
+  assert.equal(await field(page, "username").inputValue(), p.username, "the name came along");
+  await field(page, "username").press("Enter");
+  await title(page, "has your message");
+  const asked = (await api.adminGet("/api/admin/people")).resetRequests.find((r) => r.profileId === p.id);
+  await api.adminPost(`/api/admin/reset-requests/${asked.id}/approve`);
+  await title(page, "Choose a new password");
+  assert.equal(await page.getByRole("switch", { name: "Sign out everywhere else" }).getAttribute("aria-checked"), "true");
+  await answer(page, "newPassword", "eli-new-pass");
+  await inside(page, "Eli");
+  assert.equal((await api.call("GET", "/api/me", undefined, { "X-Session": other })).body.user, null, "the other device was signed out");
+  assert.ok(await canSignIn(api, p.username, "eli-new-pass"));
 });
 
-ui.test("forgot password: a reset code from the admin; a wrong one is said next to the field", {
-  allow: [WALL_401, /status of 400.*\/api\/auth\/reset\/code/],
-}, async ({ page, goto, api, profiles }) => {
+closed("a forgotten password with a code from the admin: a wrong one says so, any case is fine", { allow: [/status of 400.*\/api\/auth\/reset\/code/] }, async ({ page, api, profiles }) => {
   const p = profiles.fay;
-  await setMode(api, "closed");
-  try {
-    await openSignIn(page, goto);
-    await page.click(inCard('button:has-text("Forgot password?")'));
-    await page.click(inCard('.auth-option:has-text("I have a reset code")'));
-    await page.fill(inCard('input[name="identifier"]'), p.username);
-    await page.fill(inCard('input[name="code"]'), "AAAA-AAAA");
-    await page.click(inCard(".af-btn.primary"));
-    await page.waitForFunction(() => /didn't work/.test((document.querySelector('.login-card .af-field:has(input[name="code"]) .af-msg') || {}).textContent || ""));
-    await shot(page, "web-desktop-code-wrong");
-    const { code } = await api.adminPost(`/api/admin/profiles/${p.id}/reset-code`);
-    await page.fill(inCard('input[name="code"]'), code.toLowerCase());
-    await page.click(inCard(".af-btn.primary"));
-    await page.waitForSelector(inCard('h1:has-text("Choose a new password")'));
-    await page.fill(inCard('input[name="newPassword"]'), "fay-new-pass");
-    await page.fill(inCard('input[name="confirm"]'), "fay-new-pass");
-    await page.click(inCard(".af-btn.primary"));
-    await waitForScreen(page);
-    assert.equal(await page.textContent("#nav-profile-name"), "Fay");
-    p.password = "fay-new-pass";
-  } finally {
-    await setMode(api, "open");
-  }
+  await answer(page, "username", p.username);
+  await press(page, "Forgot your password?");
+  await press(page, "I have a code");
+  await answer(page, "code", "AAAA-AAAA");
+  await says(page, /didn't work/);
+  const { code } = await api.adminPost(`/api/admin/profiles/${p.id}/reset-code`);
+  await answer(page, "code", code.toLowerCase());
+  await answer(page, "newPassword", "fay-new-pass");
+  await inside(page, "Fay");
 });
 
-ui.test("forgot password: Use Google, for a profile linked to Google", {
-  allow: [WALL_401],
-}, async ({ page, goto, api }) => {
-  await setMode(api, "closed");
-  try {
-    await openSignIn(page, goto);
-    await page.click(inCard('button:has-text("Forgot password?")'));
-    const g = page.locator(inCard('.auth-option:has-text("Use Google")'));
-    await g.waitFor();
-    const [popup] = await Promise.all([page.waitForEvent("popup"), g.click()]);
-    await popup.click("#acct-mock-sub-cy");
-    await page.waitForSelector(inCard('h1:has-text("Choose a new password")'));
-    assert.match(await page.textContent(card), /Google confirmed it's you/);
-    await page.fill(inCard('input[name="newPassword"]'), "cy-reset-88");
-    await page.fill(inCard('input[name="confirm"]'), "cy-reset-88");
-    await page.click(inCard(".af-btn.primary"));
-    await waitForScreen(page);
-    assert.equal(await page.textContent("#nav-profile-name"), "Cy");
-  } finally {
-    await setMode(api, "open");
-  }
+closed("a forgotten password, with Google", {}, async ({ page }) => {
+  await answer(page, "username", "cy");
+  await press(page, "Forgot your password?");
+  await google(page, "Use Google", "mock-sub-cy");
+  await title(page, "Choose a new password");
+  await answer(page, "newPassword", "cy-reset-88");
+  await inside(page, "Cy");
 });
 
-ui.test("the profile wall's password has the same Forgot password? — a code, then straight into the profile", async ({ page, goto, api, profiles }) => {
+ui.test("a forgotten password on a face: nothing to type but the code, then straight in", async ({ page, goto, api, profiles }) => {
   const p = profiles.wally;
   await goto("#/", { wait: false });
-  await page.click(`.profile-tile[title="${p.name}"]`);
-  await page.waitForSelector('.modal button:has-text("Forgot password?")');
-  await page.click('.modal button:has-text("Forgot password?")');
-  await page.waitForSelector(inCard('h1:has-text("Reset your password")'));
-  assert.match(await page.textContent(card), new RegExp(`For “${p.name}”`));
-  await page.click(inCard('.auth-option:has-text("I have a reset code")'));
-  assert.equal(await page.locator(inCard('input[name="identifier"]')).count(), 0, "the profile is known: no name to type");
+  await face(page, p.name).click();
+  await press(page, "Forgot your password?");
+  await press(page, "I have a code");
   const { code } = await api.adminPost(`/api/admin/profiles/${p.id}/reset-code`);
-  await page.fill(inCard('input[name="code"]'), code);
-  await page.click(inCard(".af-btn.primary"));
-  await page.waitForSelector(inCard('h1:has-text("Choose a new password")'));
-  await page.fill(inCard('input[name="newPassword"]'), "wally-new-1");
-  await page.fill(inCard('input[name="confirm"]'), "wally-new-1");
-  await page.click(inCard(".af-btn.primary"));
-  await waitForScreen(page);
-  assert.equal(await page.textContent("#nav-profile-name"), p.name);
-  p.password = "wally-new-1";
+  await answer(page, "code", code);
+  await answer(page, "newPassword", "wally-new-1");
+  await inside(page, p.name);
 });
 
-ui.test("every step fits a small phone, right to left too", {
-  viewport: { width: 320, height: 640 }, device: { hasTouch: true, isMobile: true, deviceScaleFactor: 2 }, allow: [WALL_401],
-}, async ({ page, goto, api }) => {
-  await setMode(api, "closed");
-  try {
-    await openSignIn(page, goto);
-    for (const dir of ["ltr", "rtl"]) {
-      await page.evaluate((d) => { document.documentElement.dir = d; }, dir);
-      await page.click(inCard('[role="tab"]:has-text("Sign in")')).catch(() => {});
-      await assertNoHorizontalOverflow(page, `sign in ${dir}`);
-      await page.click(inCard('[role="tab"]:has-text("Request access")'));
-      await assertNoHorizontalOverflow(page, `request ${dir}`);
-      await page.click(inCard('[role="tab"]:has-text("Sign in")'));
-      await page.click(inCard('button:has-text("Forgot password?")'));
-      await assertNoHorizontalOverflow(page, `forgot ${dir}`);
-      // the panel never reaches past the screen's edges
-      const box = await page.locator(card).boundingBox();
-      assert.ok(box.x >= 0 && box.x + box.width <= 320, `${dir}: the panel fits`);
-      if (dir === "rtl") await shot(page, "web-phone320-rtl-forgot");
-      await page.click(inCard('button:has-text("Back to sign in")'));
-    }
-    // tap targets: the buttons and links are big enough for a finger
-    const small = await page.$$eval(`${card} button, ${card} a`, (els) => els
-      .filter((e) => e.offsetParent)
-      .map((e) => [e.textContent.trim(), e.getBoundingClientRect().height])
-      .filter(([, h]) => h < 40));
-    assert.deepEqual(small, [], "every control at least 40 px tall on a touch screen");
-  } finally {
-    await page.evaluate(() => { document.documentElement.dir = "ltr"; }).catch(() => {});
-    await setMode(api, "open");
+closed("every question fits a small phone, right to left too, with room for a finger", { viewport: { width: 320, height: 640 }, device: { hasTouch: true, isMobile: true, deviceScaleFactor: 2 } }, async ({ page, profiles }) => {
+  const fits = async (what) => {
+    await assertNoHorizontalOverflow(page, what);
+    const wrong = await page.$$eval(".door button, .door input.in, .door h1", (els) => els.filter((e) => e.offsetParent).map((e) => { const b = e.getBoundingClientRect(); return [e.textContent.trim() || e.name, b]; })
+      .filter(([, b]) => b.left < 0 || b.right > 320.5 || b.height < 24).map(([t, b]) => `${t} ${b.left}..${b.right} ${b.height}`));
+    assert.deepEqual(wrong, [], what);
+  };
+  for (const dir of ["ltr", "rtl"]) {
+    await page.evaluate((d) => { document.documentElement.dir = d; }, dir);
+    await title(page, "Sign in");
+    await fits(`sign in ${dir}`);
+    await answer(page, "username", profiles.dana.username);
+    await title(page, "Your password");
+    await fits(`password ${dir}`);
+    await press(page, "Forgot your password?");
+    await title(page, "Forgot your password?");
+    await fits(`forgotten ${dir}`);
+    await page.click('.door [data-ui="door.back"]');
+    await press(page, "Ask for a profile");
+    await title(page, "What's your name?");
+    await fits(`asking ${dir}`);
+    await press(page, "Sign in");
   }
 });
 

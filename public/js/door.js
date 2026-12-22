@@ -171,10 +171,11 @@ export const ask = ({ key = "", label = "", labelledby = null, type = "text", au
   const id = `ask-${++seq}`;
   const secret = type === "password";
   const input = el("input", {
-    class: "in focusable", id, name: key || null, type, autocomplete, placeholder, value, dir: "auto",
+    class: "in focusable", id, name: key || null, type, autocomplete, placeholder, dir: "auto",
     autocapitalize: "none", autocorrect: "off", spellcheck: "false", "aria-describedby": `${id}-m`,
     "aria-label": label && !labelledby ? label : null, "aria-labelledby": labelledby, enterkeyhint: "go", ...attrs,
   });
+  input.value = value; // (as a property: the caret stands after it)
   const first = isNew ? PASSWORD_HELP : help;
   const msg = el("p", { class: "ask-note", id: `${id}-m`, "aria-live": "polite" }, first);
   const send = arrow ? el("button", { type: "submit", class: "ask-go focusable", "aria-label": go, "data-ui": ui, html: icons.back }) : null;

@@ -1,8 +1,9 @@
 /* The door (js/door.js): the night, the planet's edge, and one question at a time */
 html.door { overflow: hidden; } html.door #app { opacity: 0; }
-.door { position: fixed; z-index: 50; inset: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; --ground: calc(78px + var(--safe-b)); --bend: 74px; }
-.door-stage { min-height: 100%; display: grid; justify-items: center; align-items: start; padding: 24dvh var(--x) calc(var(--ground) + var(--bend) + 34px); }
-.door-stage:has(.lots) { padding-top: max(13dvh, calc(var(--bar-h) + 14px)); }
+.door { position: fixed; z-index: 50; inset: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; --ground: calc(78px + var(--safe-b)); --bend: 74px; --high: 24dvh; }
+/* (a short window takes from the sky above, before anything goes behind the planet) */
+.door-stage { height: 100%; display: grid; grid-template-rows: minmax(calc(var(--bar-h) + 8px), var(--high)) auto minmax(calc(var(--ground) + var(--bend) + 30px), 1fr); justify-items: center; padding: 0 var(--x); } .door-stage::after { content: ""; grid-row: 3; }
+.door-stage:has(.lots) { --high: 13dvh; }
 .door-top { position: fixed; z-index: 2; inset: 0 0 auto; height: var(--bar-h); display: flex; align-items: center; gap: 8px; padding: var(--safe-t) calc(var(--x) + var(--safe-r)) 0 calc(var(--x) + var(--safe-l)); pointer-events: none; }
 .door-top .icon-btn { pointer-events: auto; margin-inline-start: -12px; color: var(--ink); } .door-top [hidden] { display: none; } .door-top .brand { position: absolute; left: 50%; transform: translateX(-50%); } .door:has(.lots) .door-top { position: absolute; }
 
@@ -13,10 +14,10 @@ html.door { overflow: hidden; } html.door #app { opacity: 0; }
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1000 100' preserveAspectRatio='none'%3E%3Cpath d='M0 100Q500 -100 1000 100Z'/%3E%3C/svg%3E") top / 100% var(--bend) no-repeat, linear-gradient(#000 0 0) bottom / 100% calc(100% - var(--bend) + 1px) no-repeat; }
 .door-ground .horizon { bottom: var(--ground); } .door-ground .air { opacity: 1; } .door-ground .edge { stroke: rgba(226, 222, 255, .42); }
 .door-foot { position: absolute; inset: auto 0 var(--safe-b); height: 78px; display: flex; justify-content: center; align-items: center; gap: 28px; }
-.door-foot > * { pointer-events: auto; min-height: 44px; padding: 0 10px; }
+.door-foot > * { pointer-events: auto; min-height: 44px; padding: 0 10px; } .door-foot > a { display: grid; place-items: center; }
 
 /* the faces */
-.door-page { width: 100%; max-width: 980px; display: grid; justify-items: center; } .door-page[hidden] { display: none; } .door-page:focus { outline: none; }
+.door-page { grid-row: 2; width: 100%; max-width: 980px; display: grid; justify-items: center; } .door-page[hidden] { display: none; } .door-page:focus { outline: none; }
 .door-face { display: grid; justify-items: center; align-content: start; gap: 12px; width: 124px; border-radius: 22px; color: var(--ink-2); transition: color 160ms; }
 .door-face .avatar { width: 92px; height: 92px; border-radius: 30px; font-size: 46px; transition: transform 260ms var(--ease), box-shadow 200ms; }
 .door-face.big { width: auto; max-width: 100%; color: var(--ink); } .door-face.big .avatar { width: 148px; height: 148px; border-radius: 48px; font-size: 76px; }
@@ -70,11 +71,22 @@ input[type="search"].door-find { width: min(320px, 100%); margin-top: 30px; text
 .door.opening { pointer-events: none; } .door.opening :is(.door-stage, .door-top, .door-foot) { opacity: 0; transition: opacity var(--t-out); }
 .door.opening .rise { height: 62%; } .door.opening .rise i { animation: dawn-up 1300ms var(--ease) both; animation-delay: calc(var(--n, 0) * 60ms); } @keyframes dawn-up { from { opacity: 0; transform: scaleY(.2) skewX(-8deg); } to { opacity: .85; transform: scaleY(1) skewX(5deg); } } .door.open { opacity: 0; transition: opacity 860ms var(--ease); }
 
+@media (max-height: 700px) and (min-width: 761px) {
+  .door { --ground: calc(62px + var(--safe-b)); --bend: 46px; } .door-foot { height: 62px; }
+  .door-face.big .avatar { width: 104px; height: 104px; border-radius: 34px; font-size: 54px; } .door-ask .door-face + h1 { margin-top: 6px; }
+}
 @media (max-width: 760px) {
-  .door { --ground: calc(62px + var(--safe-b)); --bend: 26px; }
-  .door-stage { padding-top: max(16svh, calc(var(--bar-h) + 14px)); } .door-foot { height: 62px; }
+  .door { --ground: calc(62px + var(--safe-b)); --bend: 26px; --high: 16svh; }
+  .door-foot { height: 62px; }
   .door-face { width: calc((100vw - 2 * var(--x) - 24px) / 4); gap: 9px; font-size: .9rem; } .door-face .avatar { width: 66px; height: 66px; border-radius: 22px; font-size: 33px; }
   .door-face.big .avatar { width: 116px; height: 116px; border-radius: 38px; font-size: 58px; } .door-row { gap: 20px 8px; margin-top: 34px; }
   .even .door-row { gap: 26px 10px; } .even .door-face:not(.big) { width: calc((100vw - 2 * var(--x) - 20px) / 3); } .even .door-face:not(.big) .avatar { width: 88px; height: 88px; border-radius: 29px; font-size: 44px; }
   .door-ask h1 { font-size: 1.8rem; }
+}
+
+/* a phone on its side */
+@media (max-height: 480px) {
+  .door { --ground: calc(48px + var(--safe-b)); --bend: 16px; --high: 0px; } .door-foot { height: 48px; } .door-page { margin-top: -8px; }
+  .door-face.big .avatar { width: 62px; height: 62px; border-radius: 21px; font-size: 32px; } .even .door-face:not(.big) .avatar { width: 74px; height: 74px; border-radius: 25px; font-size: 38px; } .door-face.big .door-name, .door-ask .door-face + h1 { font-size: 1.2rem; margin-top: 2px; }
+  .door-row { margin-top: 18px; } .even .door-row { gap: 18px; } .ask, .faces .ask { margin-top: 12px; } .ask-note { margin-top: 4px; } .door-ask h1 { font-size: 1.5rem; } .door-links { margin-top: 0; }
 }

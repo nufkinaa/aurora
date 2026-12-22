@@ -10,7 +10,7 @@
 //   - "Forgot the passcode?": the account's password turns it off.
 // Ratings: Test Film One all ages, Test Show 7+, Test Film Two 18+.
 const assert = require("node:assert/strict");
-const { suite, signIn, waitForScreen, certificatesSeed, PHONE, assertNoHorizontalOverflow } = require("./helpers");
+const { suite, signIn, waitForScreen, certificatesSeed, assertNoHorizontalOverflow } = require("./helpers");
 
 const ui = suite({
   server: { seed: { "cache/certificates.json": certificatesSeed({ film1: 0, show: 7, film2: 18 }) } },
@@ -26,10 +26,12 @@ const REFUSED = /Failed to load resource.*403/;
 const kidsOn = (page) => page.evaluate(() => document.documentElement.hasAttribute("data-kids"));
 // The switch has been applied on this page (it says so: "Children mode is on — 7+" / "…is off")
 const told = (page, re) => page.waitForFunction((src) => new RegExp(src).test(document.getElementById("toasts").innerText), re.source, { timeout: 20000 });
-const sheet = (page) => page.locator(".child-sheet");
-const openFromMenu = async (page, line = /Children mode/) => {
-  await page.click("#nav-profile");
-  await page.locator(".nav-menu-child").filter({ hasText: line }).click();
+const sheet = (page) => page.locator(".modal", { has: page.locator(".ages") });
+const pin = (page) => sheet(page).locator('input[name="pin"]');
+const age = (page, a) => sheet(page).locator(`.ages [data-age="${a}"]`);
+const openFromMenu = async (page) => {
+  await page.click("#face");
+  await page.click('[data-ui="child.open"]');
   await sheet(page).waitFor();
 };
 // Another browser (its own storage) signed in to a profile.
@@ -48,33 +50,28 @@ ui.test("turning on: the first time asks who is watching and a passcode; the sec
   await goto("#/movies");
   await gridIs(page, ["Test Film One", "Test Film Two"]);
   await openFromMenu(page);
-  const s = sheet(page);
-  assert.match(await s.textContent(), /Who is watching\?/);
-  assert.deepEqual(await s.locator(".child-ages .chip").allTextContents(), ["All ages", "7+", "12+", "16+"]);
-  assert.equal(await s.locator('[data-ui="child.on"]').isDisabled(), true, "Turn on waits for an age");
-  await s.locator('.child-ages .chip[data-age="7"]').click();
-  // the passcode, twice: a mismatch is caught here
-  await s.locator(".child-code").nth(0).fill("2468");
-  await s.locator(".child-code").nth(1).fill("2469");
-  await s.locator('[data-ui="child.on"]').click();
-  assert.match(await s.locator(".pw-error").textContent(), /don't match/);
-  await s.locator(".child-code").nth(1).fill("2468");
-  await s.locator('[data-ui="child.on"]').click();
-  await s.waitFor({ state: "detached" });
-  await told(page, /Children mode is on — 7+/);
+  assert.deepEqual(await sheet(page).locator(".ages button").allTextContents(), ["All ages", "7", "12", "16"]);
+  await age(page, 7).click();
+  await pin(page).fill("24");
+  await sheet(page).locator('[data-ui="child.on"]').click();
+  await sheet(page).locator(".ask-note", { hasText: "4 to 6 digits" }).waitFor();
+  await pin(page).fill("2468");
+  await sheet(page).locator('[data-ui="child.on"]').click();
+  await sheet(page).waitFor({ state: "detached" });
+  await told(page, /Children mode is on: up to 7/);
   await goto("#/movies");
   await gridIs(page, ["Test Film One"]);
 
   // leave, then on again: no passcode asked
-  await openFromMenu(page, /Leave Children mode/);
-  await sheet(page).locator(".child-code").fill("2468");
+  await openFromMenu(page);
+  await pin(page).fill("2468");
   await sheet(page).locator('[data-ui="child.off"]').click();
   await told(page, /Children mode is off/);
   await openFromMenu(page);
-  assert.equal(await sheet(page).locator(".child-code").count(), 0, "the passcode is remembered — not asked again");
-  await sheet(page).locator('.child-ages .chip[data-age="0"]').click();
+  assert.equal(await pin(page).count(), 0, "the passcode is remembered — not asked again");
+  await age(page, 0).click();
   await sheet(page).locator('[data-ui="child.on"]').click();
-  await told(page, /Children mode is on — All ages/);
+  await told(page, /Children mode is on: all ages/);
   const view = await page.evaluate(async (id) => (await fetch(`/api/profiles/${id}/child-mode`)).json(), mum.id);
   assert.deepEqual([view.on, view.maxAge, view.passcodeSet], [true, 0, true]);
   await goto("#/movies");
@@ -97,12 +94,11 @@ ui.test("live on every device of the account — and only that account", { allow
     }
     // on, from the first device
     await openFromMenu(page);
-    await sheet(page).locator('.child-ages .chip[data-age="7"]').click();
-    await sheet(page).locator(".child-code").nth(0).fill("1357");
-    await sheet(page).locator(".child-code").nth(1).fill("1357");
+    await age(page, 7).click();
+    await pin(page).fill("1357");
     await sheet(page).locator('[data-ui="child.on"]').click();
     // the second device follows by itself (the socket), lands on Home, and is filtered
-    await told(other.page, /Children mode is on — 7+/);
+    await told(other.page, /Children mode is on: up to 7/);
     await other.page.evaluate(() => { location.hash = "#/movies"; });
     await gridIs(other.page, ["Test Film One"]);
     // the second device's own pictures and video requests are locked too (its cookie)
@@ -116,8 +112,8 @@ ui.test("live on every device of the account — and only that account", { allow
     await gridIs(dad.page, ["Test Film One", "Test Film Two"]);
 
     // off, from the SECOND device: the first follows
-    await openFromMenu(other.page, /Leave Children mode/);
-    await sheet(other.page).locator(".child-code").fill("1357");
+    await openFromMenu(other.page);
+    await pin(other.page).fill("1357");
     await sheet(other.page).locator('[data-ui="child.off"]').click();
     await told(page, /Children mode is off/);
     assert.equal(await page.evaluate(async () => (await (await fetch("/api/kids/status")).json()).lock), null, "the first device's lock is gone too");
@@ -139,20 +135,21 @@ ui.test("while on: a younger age is a tap; an older one takes the passcode", { a
   await goto("#/shows");
   await gridIs(page, ["Test Show"]);
   // younger: All ages, one tap, no passcode
-  await openFromMenu(page, /Leave Children mode/);
-  await sheet(page).locator('.child-ages .chip[data-age="0"]').click();
+  await openFromMenu(page);
+  await age(page, 0).click();
   await sheet(page).waitFor({ state: "detached" });
   await goto("#/shows");
   await gridIs(page, []);
   // older again: the passcode
-  await openFromMenu(page, /Leave Children mode/);
-  await sheet(page).locator('.child-ages .chip[data-age="12"]').click();
-  assert.match(await sheet(page).textContent(), /Enter the passcode to allow 12\+/);
-  await sheet(page).locator(".child-code").fill("1111");
-  await sheet(page).locator('.btn-primary[data-ui="child.age"]').click();
-  await sheet(page).locator(".pw-error").waitFor({ state: "visible" });
-  await sheet(page).locator(".child-code").fill("8642");
-  await sheet(page).locator('.btn-primary[data-ui="child.age"]').click();
+  await openFromMenu(page);
+  await age(page, 12).click();
+  const allow = sheet(page).locator('.btn-primary[data-ui="child.age"]');
+  assert.equal(await allow.textContent(), "Allow up to 12");
+  await pin(page).fill("1111");
+  await allow.click();
+  await sheet(page).locator(".ask.no").waitFor();
+  await pin(page).fill("8642");
+  await allow.click();
   await sheet(page).waitFor({ state: "detached" });
   await goto("#/shows");
   await gridIs(page, ["Test Show"]);
@@ -165,48 +162,37 @@ ui.test("forgot the passcode: the account's own password turns Children mode off
   await page.evaluate(async (id) => fetch(`/api/profiles/${id}/child-mode`, { method: "POST", headers: { "Content-Type": "application/json", "X-Profile-Token": sessionStorage.getItem(`aurora-token-${id}`) }, body: JSON.stringify({ maxAge: 7, newPasscode: "2468" }) }), mum.id);
   await page.reload();
   await page.waitForFunction(() => document.documentElement.hasAttribute("data-kids"));
-  await openFromMenu(page, /Leave Children mode/);
-  await sheet(page).locator(".child-forgot").click();
-  const pw = sheet(page).locator('input[type="password"]');
-  await pw.fill("wrong-one");
-  await sheet(page).locator('.btn-primary[data-ui="child.forgot"]').click();
-  await sheet(page).locator(".pw-error").waitFor({ state: "visible" });
-  assert.match(await sheet(page).locator(".pw-error").textContent(), /not the password/);
-  await pw.fill("mum-secret-9");
-  await sheet(page).locator('.btn-primary[data-ui="child.forgot"]').click();
-  await told(page, /Children mode is off/);
-  // the next "Turn on" asks for a new passcode
   await openFromMenu(page);
-  assert.equal(await sheet(page).locator(".child-code").count(), 2);
+  await sheet(page).locator('[data-ui="child.forgot"]').click();
+  const proof = page.locator('.modal input[name="password"]');
+  await proof.fill("wrong-one");
+  await proof.press("Enter");
+  await page.locator(".modal .ask.no").waitFor();
+  await proof.fill("mum-secret-9");
+  await proof.press("Enter");
+  await told(page, /Children mode is off/);
+  // the next one asks for a new passcode
+  await openFromMenu(page);
+  assert.equal(await pin(page).count(), 1);
 });
 
 // (REFUSED: a picture or a title the page asked for just before the switch
 // is refused once Children mode is on — the gate doing its job)
-ui.test("phone: More has the line, the ages sit on one row at 320 px, nothing spills", { viewport: { width: 320, height: 640 }, allow: [/Failed to load resource.*403/] }, async ({ page, goto, signIn: enter, freshProfile }) => {
-  const mum = await freshProfile();
-  await enter(mum);
-  await goto("#/");
-  await page.click("#nav-more");
-  const line = page.locator('[data-more="children"]');
-  await line.waitFor();
-  assert.match(await line.textContent(), /Children mode/);
-  await line.click();
+ui.test("a phone 320 wide: on and off from your page, the ages in one row, nothing spills", { viewport: { width: 320, height: 640 }, allow: [REFUSED] }, async ({ page, goto, signIn: enter, freshProfile }) => {
+  await enter(await freshProfile());
+  await goto("#/you");
+  await page.click('[data-ui="child.open"]');
   await sheet(page).waitFor();
-  const tops = await sheet(page).locator(".child-ages .chip").evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
+  const tops = await sheet(page).locator(".ages button").evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
   assert.equal(new Set(tops).size, 1, `the four ages are on one row (${tops})`);
   await assertNoHorizontalOverflow(page);
-  await sheet(page).locator('.child-ages .chip[data-age="7"]').click();
-  await sheet(page).locator(".child-code").nth(0).fill("2468");
-  await sheet(page).locator(".child-code").nth(1).fill("2468");
+  await age(page, 7).click();
+  await pin(page).fill("2468");
   await sheet(page).locator('[data-ui="child.on"]').click();
   await told(page, /Children mode is on/);
-  await page.click("#nav-more");
-  await page.locator('[data-more="children"]').waitFor();
-  assert.match(await page.locator('[data-more="children"]').textContent(), /Leave Children mode/);
-  assert.equal(await page.locator('[data-more="downloads"]').count(), 0, "no downloads in Children mode");
-  assert.equal(await page.locator('[data-more="saved"]').count(), 0);
-  assert.equal(await page.locator('[data-more="pair"]').count(), 0, "no signing in a TV in Children mode");
-  assert.ok(PHONE);
+  await goto("#/you");
+  await page.locator('[data-ui="child.open"]', { hasText: "Leave Children mode" }).waitFor();
+  for (const no of ["you.switch", "you.signout"]) assert.equal(await page.locator(`#app [data-ui="${no}"]`).count(), 0, `${no} in Children mode`);
 });
 
 ui.run({ concurrency: 2 });
