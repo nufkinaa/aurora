@@ -325,6 +325,7 @@ const ensureJob = (hdrFacts, file, absPath, infoHash, fileIdx, vcodec = "h264", 
         // another encode already running, here or on the library side: two tone-mapped 2160p
         // jobs at once make 1.1x real time each
         busy: activeCount() - victims.length + libraryEncodes() > 0,
+        from: ss,
         label: `${infoHash.slice(0, 8)}/${fileIdx}`,
       });
   const videoArgs = videoArgsFor(vcodec, vf);

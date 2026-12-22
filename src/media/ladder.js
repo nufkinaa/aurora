@@ -390,10 +390,11 @@ const decodeThreads = (f) => (f && f.width * f.height > 1920 * 1088 ? 6 : 4);
 // audioRate, onExit }. Async only for an HDR source.
 //   busy  another encode is already running: tone mapping then demands twice the headroom
 //   need  this rung is the only way its viewer can play the file (see master)
+//   dv5   a Dolby Vision profile 5 film's tables (tonemap.dv5Ready)
 //   hw    encode it on the graphics card (media/hwenc.js; the route decided, see useHw)
 const HW_COST = 0.15;
 const HW_MEM_MB = 400;
-const encFor = async (rung, f, { fmt = null, busy = false, label = "", need = false, hw = false, sound = null } = {}) => {
+const encFor = async (rung, f, { fmt = null, busy = false, label = "", need = false, hw = false, sound = null, dv5 = null } = {}) => {
   const hwArgs = hw ? (() => {
     const d = dimsFor(rung.name, f.width, f.height);
     return d ? require("./hwenc").argsFor(f, { dims: d, rate: rateFor(rung.name, d.h), level: rung.level, fmt }) : null;
@@ -417,10 +418,13 @@ const encFor = async (rung, f, { fmt = null, busy = false, label = "", need = fa
   let vf = null;
   if (f && tonemap.enabled() && tonemap.isHdr(f)) {
     await tonemap.probeSupport();
-    vf = tonemap.vfFor(f, { scale: scaleFor(rung.name), outHeight: CAPS[rung.name] ? CAPS[rung.name].h : 0, busy, label });
+    vf = tonemap.vfFor(dv5 ? { ...f, dv5 } : f, { scale: scaleFor(rung.name), outHeight: CAPS[rung.name] ? CAPS[rung.name].h : 0, busy, label });
   }
   return {
     name: rung.name,
+    // made while the film's curves are still being read: a dir of its own ("-early", see
+    // the segment route), so the segments after it are made afresh with all of them
+    early: !!(vf && dv5 && dv5.film.early),
     // the decoder's threads (input side; the figures are at decodeThreads)
     inputArgs: ["-threads", String(decodeThreads(f))],
     encoder: vf ? "x264 on the CPU, tone-mapped" : "x264 on the CPU",
@@ -458,6 +462,9 @@ const master = async (entry, { key, input, http = false, query = {}, jit, sound 
   const top = query.top === "h264" ? "h264" : "copy";
   const maxHeight = Math.max(0, parseInt(query.max, 10) || 0);
   const f = await withOthers(key, input, await probe(key, input, { http }), http);
+  // a Dolby Vision profile 5 film: its curves are looked up while the player reads this
+  // playlist, not when it asks for the first segment
+  if (top === "h264") tonemap.dv5Ready(f, input, { http });
   const encodable = !!config.FFMPEG && !jit.encodeDeclined(key);
   const hdr = !!(f && tonemap.enabled() && tonemap.isHdr(f)); // (the dearer case, for the asking)
   // on the graphics card an encode costs the CPU a sliver (media/hwenc.js)
@@ -501,7 +508,8 @@ const encInput = async (base, { key, name, top, fmt, audio, http = false, jit, l
   const f = await probe(key, base.url, { http });
   const rung = describe({ facts: f, top: name === "h264" ? "h264" : top || "copy", lower: true, anyRate: true }).find((r) => r.name === name);
   if (!rung) return null;
-  const enc = await encFor(rung, f, { fmt, busy: jit.encodeCount() > 0, label, need, hw: hw && hwSource(f), sound });
+  const dv5 = await tonemap.dv5Ready(f, base.url, { http });
+  const enc = await encFor(rung, f, { fmt, busy: jit.encodeCount() > 0, label, need, hw: hw && hwSource(f), sound, dv5 });
   enc.why = enc.hw ? why : why || "on the CPU, as always";
   return { ...base, fmt, audio, vtagHvc1: false, enc, ...(sound ? { sound } : {}) };
 };

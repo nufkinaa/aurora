@@ -66,13 +66,11 @@ test("the job's own scale comes first — downscale before linearising", () => {
   assert.equal(transcode._internals.SCALE, full);
 });
 
-test("Dolby Vision without an HDR10/HLG base layer is left alone", () => {
-  assert.equal(f({ ...pq, dv: { profile: 5, compat: 0 } }), null);
-  assert.equal(f({ ...pq, dv: { profile: 5, compat: null } }), null);
+test("Dolby Vision without an HDR10/HLG base layer is left alone (profile 5: tonemap-dv5.test.js)", () => {
   assert.equal(f({ ...pq, dv: { profile: null, compat: null } }), null); // a DV record we cannot read
   assert.equal(f({ ...pq, dv: { profile: 10, compat: 0 } }), null); // AV1 DV, no base
   assert.equal(f({ ...pq, dv: { profile: 8, compat: 2 } }), null); // SDR base
-  assert.equal(tonemap.decide({ ...pq, dv: { profile: 5, compat: 0 }, available: FAST }).why, "dolby-vision-base");
+  assert.equal(tonemap.decide({ ...pq, dv: { profile: 10, compat: 0 }, available: FAST }).why, "dolby-vision-base");
   // profile 8.1 / 7 carry a real HDR10 picture, 8.4 an HLG one: those map
   assert.match(f({ ...pq, dv: { profile: 8, compat: 1 } }), /tin=smpte2084/);
   assert.match(f({ ...pq, dv: { profile: 7, compat: 6 } }), /tin=smpte2084/);
@@ -156,7 +154,7 @@ test("the colour probe: ffprobe JSON → facts, Dolby Vision record included", (
   });
   assert.deepEqual(dv5.dv, { profile: 5, compat: 0 });
   assert.equal(dv5.fps, 25);
-  assert.equal(tonemap.isHdr(dv5), false);
+  assert.equal(tonemap.hdrKind(dv5), "dv5");
 
   const dv81 = tonemap.parseProbe({ streams: [{ color_transfer: "smpte2084", side_data_list: [{ side_data_type: "DOVI configuration record", dv_profile: 8, dv_bl_signal_compatibility_id: 1 }] }] });
   assert.equal(tonemap.isHdr(dv81), true);

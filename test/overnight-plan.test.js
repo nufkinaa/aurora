@@ -195,10 +195,12 @@ test("needs: 4K HDR with DTS — the HDR TV is never handed a 1080p H.264 (it on
   assert.equal(plan.h264Facts(HEVC_HDR_4K).video.hdr, null);
 });
 
-test("needs: no tone mapping here — no h264 of an HDR file (grey is worse than live); Dolby Vision profile 5 never", () => {
+test("needs: no tone mapping here — no h264 of an HDR file (grey is worse than live); Dolby Vision without a base layer: profile 5 only", () => {
   assert.equal(plan.needsOf(HEVC_HDR_4K, [dev("o", TV_SDR)], { tonemap: false }).kinds.size, 0);
   const dv5 = facts({ video: { codec: "hevc", bitDepth: 10, hdr: "dolby-vision", dvProfile: 5, dvCompat: 0, fps: 24, profile: "Main 10" } });
-  assert.equal(plan.h264Facts(dv5), null);
+  assert.equal(plan.h264Facts(dv5).video.hdr, null, "it has its own chain (media/dv5.js)");
+  assert.equal(plan.h264Facts(dv5, { tonemap: false }), null);
+  assert.equal(plan.h264Facts({ ...dv5, video: { ...dv5.video, codec: "av1", dvProfile: 10 } }), null, "AV1's has none");
   assert.equal(plan.copyFacts(dv5), null, "DV is not repackaged either");
 });
 

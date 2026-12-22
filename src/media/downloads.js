@@ -2796,6 +2796,8 @@ const finish = async (job, destPath) => {
     // …and the progress bar's preview pictures, in the background (media/scrubsprites.js)
     if (libId) { try { require("./scrubsprites").landed(libId); } catch {} }
   }
+  // a Dolby Vision profile 5 film: the curves its re-encodes need (media/dv5.js)
+  try { require("./dv5").landed(destPath); } catch {}
   // No Hebrew subtitles anywhere, for somebody who watches with Hebrew ones:
   // one is translated in the background (media/subai.js; only with an AI key)
   try { require("./subai").landed(destPath, [job.profile, ...(job.also || [])].filter(Boolean)); } catch {}

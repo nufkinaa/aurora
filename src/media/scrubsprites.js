@@ -54,13 +54,15 @@ const tileAt = (index, t) => {
   return { i, sheet: Math.floor(i / per), x: (k % cols) * index.w, y: Math.floor(k / cols) * index.h, w: index.w, h: index.h };
 };
 // The ffmpeg arguments that make the sheets of `file` into `outDir`.
-const argsFor = (file, outDir, plan, { threads = 1, vf = null } = {}) => [
+// `film`: the filters go by the film's clock (Dolby Vision profile 5, media/dv5.js: a
+// scene's own curves), so they come before fps, which gives every picture a new time.
+const argsFor = (file, outDir, plan, { threads = 1, vf = null, film = false } = {}) => [
   "-hide_banner", "-nostdin", "-nostats", "-benchmark",
   "-threads", String(threads),
   "-skip_frame", "nokey",
   "-i", file,
   "-map", "0:v:0", "-an", "-sn", "-dn",
-  "-vf", `fps=1/${plan.interval}:eof_action=pass,${vf || `scale=${TILE_W}:-2:flags=bilinear`},tile=${COLS}x${ROWS}`,
+  "-vf", `${film ? `${vf},` : ""}fps=1/${plan.interval}:eof_action=pass,${film ? "" : `${vf || `scale=${TILE_W}:-2:flags=bilinear`},`}tile=${COLS}x${ROWS}`,
   "-fps_mode", "vfr",
   "-q:v", String(JPEG_Q),
   "-start_number", "0",
@@ -176,17 +178,21 @@ const make = async (file, duration, opts = {}) => {
   // an HDR source: tone-mapped to SDR in the same chain (media/tonemap.js);
   // anything unknown or unsupported keeps the plain scale
   let vf = null;
+  let film = false;
   try {
     const tm = tonemapLib();
     const facts = tm.enabled() && (await tm.probeVideo(file));
     if (facts && tm.isHdr(facts)) {
       const support = await tm.probeSupport();
-      vf = tm.decide({ ...facts, scale: `scale=${TILE_W}:-2:flags=bilinear`, available: support, force: true }).vf || null;
+      const dv5 = await tm.dv5Ready(facts, file, { whole: true });
+      const d = tm.decide({ ...facts, dv5, scale: `scale=${TILE_W}:-2:flags=bilinear`, available: support, force: true, from: 0 });
+      vf = d.vf || null;
+      film = !!vf && d.kind === "dv5";
     }
   } catch {
     vf = null;
   }
-  const args = argsFor(file, part, plan, { threads: opts.threads || 1, vf });
+  const args = argsFor(file, part, plan, { threads: opts.threads || 1, vf, film });
   const started = deps.now();
   const r = await new Promise((resolve) => {
     let child;

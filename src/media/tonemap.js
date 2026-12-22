@@ -4,7 +4,7 @@
 // for it. All three must hold:
 //  1. The source REALLY is HDR, known from ffprobe on the file itself, never
 //     from a release name. Dolby Vision without an HDR10/HLG base layer (profile
-//     5) cannot be mapped by these filters.
+//     5) gets a chain of its own (dv5.js), under the same three rules.
 //  2. This ffmpeg can do it: zscale (libzimg) + tonemap, checked by running the
 //     chain once (probeSupport).
 //  3. It stays comfortably above real time on THIS host (predictSpeed(),
@@ -23,6 +23,7 @@ const os = require("os");
 const path = require("path");
 const { execFile } = require("child_process");
 const config = require("../config");
+const dv5 = require("./dv5");
 
 const MIN_SPEED = 1.5;
 // Fitted to the table above, in milliseconds per frame at REF_MPPS: decode +
@@ -38,13 +39,16 @@ const enabled = () => !/^(0|off|false|no)$/i.test(String(process.env.AURORA_TONE
 
 const lower = (s) => String(s == null ? "" : s).trim().toLowerCase();
 
-// "pq" | "hlg" | null. `v` is what parseProbe returns (transfer + optional dv).
+// "pq" | "hlg" | "dv5" | null. `v` is what parseProbe returns (transfer + optional dv).
 // Dolby Vision's bl_signal_compatibility_id says what the base layer is: 1 = HDR10,
 // 4 = HLG, 6 = HDR10 (Blu-ray, profile 7), 2 = SDR, 0 = none (profile 5 and AV1
 // 10.0: IPT-PQ-C2, which zscale would read as BT.2020 PQ and turn green/purple).
-// Only a known mappable base is touched.
+// Only a known mappable base is touched. Profile 5 is IPT-PQ-C2 by definition, so its
+// colour tags are not asked: most files leave them out. (10.0 stays untouched: its
+// curves sit in AV1's own metadata, which nothing here reads.)
 const hdrKind = (v) => {
   if (!v) return null;
+  if (v.dv && v.dv.profile === 5 && !v.dv.compat) return "dv5";
   const t = lower(v.transfer);
   const kind = t === "smpte2084" ? "pq" : t === "arib-std-b67" ? "hlg" : null;
   if (!kind) return null;
@@ -85,14 +89,15 @@ const outDims = (width, height, outHeight) => {
 
 // Predicted speed of the whole tone-mapped encode, as a multiple of real time.
 // `mpps` = megapixels/second through the tone-map chain on this host (probeSupport);
-// the rest of the pipeline is assumed to scale with the same number.
-const predictSpeed = ({ width, height, outHeight, fps, mpps }) => {
+// the rest of the pipeline is assumed to scale with the same number. `chain`: how fast
+// the job's own chain is beside that one (profile 5's, probeDv5).
+const predictSpeed = ({ width, height, outHeight, fps, mpps, chain = 1 }) => {
   if (!(mpps > 0)) return 0;
   const d = outDims(width, height, outHeight);
   const srcMP = (d.srcW * d.srcH) / 1e6;
   const outMP = (d.outW * d.outH) / 1e6;
   const base = (MS_PER_SRC_MP * srcMP + MS_PER_OUT_MP * outMP + MS_CONST) * (REF_MPPS / mpps);
-  const ms = base + (outMP * 1000) / mpps;
+  const ms = base + (outMP * 1000) / (mpps * chain);
   const rate = fps > 0 ? fps : ASSUMED_FPS;
   return 1000 / ms / rate;
 };
@@ -120,22 +125,29 @@ const defaultScale = (outHeight) => (outHeight > 0 ? `scale=-2:min(${outHeight}\
 //   available   { ok, mpps } from probeSupport()
 //   busy        another encode is already running: demand twice the headroom
 //   force       not a live encode: no speed gate
+//   dv5         a profile 5 film's tables (dv5Ready)
+//   from        the film's second at which the job's own clock reads 0 (a job with -ss);
+//               none = the job keeps the file's clock (-copyts)
 const decide = (o = {}) => {
   if (!enabled()) return { vf: null, why: "off" };
   const kind = hdrKind(o);
   if (!kind) return { vf: null, why: o.dv && (lower(o.transfer) === "smpte2084" || lower(o.transfer) === "arib-std-b67") ? "dolby-vision-base" : "sdr" };
   const a = o.available;
   if (!a || !a.ok) return { vf: null, why: "unsupported", kind };
+  const isDv5 = kind === "dv5";
+  if (isDv5 && !(a.dv5 && a.dv5.ok)) return { vf: null, why: "unsupported", kind };
+  if (isDv5 && !o.dv5) return { vf: null, why: "dolby-vision-base", kind }; // its RPU says other colours than profile 5's
   const pin = PRIMARIES[lower(o.primaries)];
   const min = MATRICES[lower(o.matrix)];
-  if (!pin || !min) return { vf: null, why: "unknown-colours", kind };
+  if (!isDv5 && (!pin || !min)) return { vf: null, why: "unknown-colours", kind };
   let speed = null;
   if (!o.force) {
-    speed = predictSpeed({ width: o.width, height: o.height, outHeight: o.outHeight, fps: o.fps, mpps: a.mpps });
+    speed = predictSpeed({ width: o.width, height: o.height, outHeight: o.outHeight, fps: o.fps, mpps: a.mpps, chain: isDv5 ? a.dv5.speed : 1 });
     const need = MIN_SPEED * (o.busy ? 2 : 1);
     if (!(speed >= need)) return { vf: null, why: "too-slow", kind, speed, need };
   }
   const scale = o.scale || defaultScale(o.outHeight);
+  if (isDv5) return { vf: dv5.chain({ scale, ...o.dv5, shift: o.from == null ? 0 : o.from + (o.start || 0) }), why: "ok", kind, speed };
   return { vf: `${scale},${tonemapChain(kind, pin, min, lower(o.range) === "pc")}`, why: "ok", kind, speed };
 };
 const filterFor = (o) => decide(o).vf;
@@ -146,15 +158,16 @@ const CAL_W = 1280;
 const CAL_H = 720;
 const CAL_SHORT = 24;
 const CAL_LONG = 216;
-const runChain = (kind, frames) =>
+const GRAY = `color=c=gray:s=${CAL_W}x${CAL_H}:r=24,format=yuv420p10le`;
+const runChain = (kind, frames, { src = GRAY, vf = tonemapChain(kind, "bt2020", "bt2020nc", false) } = {}) =>
   new Promise((resolve) => {
     const t0 = process.hrtime.bigint();
     execFile(
       config.FFMPEG,
       [
-        "-v", "error", "-f", "lavfi", "-i", `color=c=gray:s=${CAL_W}x${CAL_H}:r=24`,
+        "-v", "error", "-f", "lavfi", "-i", src,
         "-frames:v", String(frames),
-        "-vf", `format=yuv420p10le,${tonemapChain(kind, "bt2020", "bt2020nc", false)}`,
+        "-vf", vf,
         "-f", "null", "-",
       ],
       { windowsHide: true, timeout: 30000 },
@@ -198,6 +211,7 @@ const remembered = async () => {
     const j = JSON.parse(await io.read(io.file()));
     if (!j || j.v !== 1 || j.key !== key || typeof j.ok !== "boolean") return null;
     if (j.ok && !(Number.isFinite(j.mpps) && j.mpps > 0)) return null;
+    if (!(j.dv5 && j.dv5.ok === true && j.dv5.speed > 0)) delete j.dv5;
     return j;
   } catch {
     return null;
@@ -208,7 +222,7 @@ const remember = (s) => {
     const key = io.key();
     if (!key) return;
     if (!s.ok && (s.why !== "filters missing" || s.unsure)) return;
-    const text = JSON.stringify({ v: 1, key, ok: s.ok, zscale: s.zscale, tonemap: s.tonemap, mpps: s.mpps, ...(s.ok ? {} : { why: s.why }), timings, at: Date.now() });
+    const text = JSON.stringify({ v: 1, key, ok: s.ok, zscale: s.zscale, tonemap: s.tonemap, mpps: s.mpps, ...(s.ok ? {} : { why: s.why }), ...(s.dv5 && s.dv5.ok ? { dv5: s.dv5 } : {}), timings, at: Date.now() });
     Promise.resolve(io.write(io.file(), text)).catch(() => {});
   } catch {}
 };
@@ -239,7 +253,7 @@ const probeSupport = () => {
     if (kept) {
       timings = Number.isInteger(kept.timings) && kept.timings > 0 ? kept.timings : 1;
       return kept.ok
-        ? { ok: true, zscale: !!kept.zscale, tonemap: !!kept.tonemap, mpps: kept.mpps, remembered: true }
+        ? { ok: true, zscale: !!kept.zscale, tonemap: !!kept.tonemap, mpps: kept.mpps, ...(kept.dv5 ? { dv5: kept.dv5 } : {}), remembered: true }
         : { ok: false, zscale: !!kept.zscale, tonemap: !!kept.tonemap, mpps: 0, why: kept.why || "filters missing", remembered: true };
     }
     const s = await measureSupport();
@@ -259,6 +273,69 @@ const probeSupport = () => {
   return supportP;
 };
 const supportNow = () => support;
+
+// The same two questions about profile 5's chain, asked when the first such film is:
+// does it run here, and how fast is it BESIDE the chain above. The two are timed in turns,
+// so a machine that is busy just then slows both and the share stays true. The
+// picture is noise: a grey one would never leave the table's first few cells, and the
+// table is bigger than most L2 caches. Kept in the same file.
+const NOISE = `color=c=gray:s=${CAL_W}x${CAL_H}:r=24,format=yuv420p10le,noise=alls=100,loop=-1:1`;
+let dv5P = null;
+const measureDv5 = async () => {
+  const text = await io.filters();
+  const missing = dv5.FILTERS.filter((f) => !new RegExp(`^\\s*\\S+\\s+${f}\\s`, "m").test(text || ""));
+  if (missing.length) return { ok: false, why: `no ${missing.join(", ")}` };
+  const film = await dv5.plain();
+  const vf = dv5.chain({ scale: "null", film, lut: await dv5.lutFile(film.peak) });
+  const ms = {};
+  for (const frames of [CAL_SHORT, CAL_LONG, CAL_LONG]) {
+    for (const [kind, o] of [["dv5", { src: NOISE, vf }], ["pq", { src: NOISE }]]) {
+      const t = await io.runChain(kind, frames, o);
+      if (t === null) return { ok: false, why: "chain failed" };
+      const k = `${kind}:${frames}`;
+      ms[k] = Math.min(t, ms[k] || Infinity); // (of the two long ones, the faster)
+    }
+  }
+  const took = (kind) => Math.max(1, ms[`${kind}:${CAL_LONG}`] - ms[`${kind}:${CAL_SHORT}`]);
+  return { ok: true, speed: Math.round((took("pq") / took("dv5")) * 100) / 100 };
+};
+const probeDv5 = async () => {
+  const s = await probeSupport();
+  if (!s.ok) return { ok: false, why: s.why };
+  if (s.dv5) return s.dv5;
+  if (!dv5P) {
+    dv5P = measureDv5().catch((e) => ({ ok: false, why: e.message })).then((r) => {
+      dv5P = null;
+      s.dv5 = r;
+      remember(s);
+      console.log(r.ok ? `[tonemap] Dolby Vision profile 5 available — ${r.speed}x the speed of the HDR10 chain` : `[tonemap] Dolby Vision profile 5 unavailable (${r.why}) — those re-encodes stay as they were`);
+      return r;
+    });
+  }
+  return dv5P;
+};
+
+// What decide() needs for a profile 5 film ({ film, lut }: its curves and the fixed
+// table), or null: another kind of source, a chain that does not run here, or a film
+// whose RPU says other colours. Never rejects.
+//   http   a torrent stream: its curves cannot be read ahead, so it gets the colours
+//          without them (too bright and tinted, but no longer green and purple)
+//   whole  nobody is waiting: the curves of the whole film
+const DV5_WAIT_MS = 4000;
+const dv5Ready = async (f, input, { http = false, whole = false } = {}) => {
+  if (!enabled() || hdrKind(f) !== "dv5") return null;
+  try {
+    // (side by side: the first film ever waits for the timing as well)
+    const reading = http ? dv5.plain() : dv5.curvesOf(input, { waitMs: whole ? 0 : DV5_WAIT_MS });
+    reading.catch(() => {});
+    if (!(await probeDv5()).ok) return null;
+    const film = await reading;
+    return film && { film, lut: await dv5.lutFile(film.peak) };
+  } catch (e) {
+    console.warn(`[dv5] ${path.basename(input)}: ${e.message}`);
+    return null;
+  }
+};
 
 // One timing is one moment: a host that was busy for those two seconds would call
 // itself slow (173 MP/s with other work running, 235 idle). Timed again later, the
@@ -331,6 +408,7 @@ const parseProbe = (json) => {
     range: lower(s.color_range) || null,
     fps: rate(s.avg_frame_rate) || rate(s.r_frame_rate),
     dv,
+    start: parseFloat(j.format && j.format.start_time) || 0, // where the file's own clock begins
   };
 };
 
@@ -342,7 +420,7 @@ const PROBE_ARGS = [
   "-v", "error",
   "-select_streams", "v:0",
   "-show_entries",
-  "stream=codec_type,codec_name,profile,level,width,height,pix_fmt,color_range,color_space,color_transfer,color_primaries,avg_frame_rate,r_frame_rate:stream_side_data=side_data_type,dv_profile,dv_bl_signal_compatibility_id",
+  "stream=codec_type,codec_name,profile,level,width,height,pix_fmt,color_range,color_space,color_transfer,color_primaries,avg_frame_rate,r_frame_rate:stream_side_data=side_data_type,dv_profile,dv_bl_signal_compatibility_id:format=start_time",
   "-of", "json",
 ];
 const SHARED_MS = 60 * 1000;
@@ -387,8 +465,14 @@ const FAIL_TTL = 60 * 1000;
 
 // The colour facts for a source that is about to be re-encoded, or null when tone
 // mapping is off / impossible here / the probe failed: encode it without the filter.
-// Never rejects.
-const sourceFacts = (key, input, opts) => {
+// A profile 5 film's tables come with them (dv5Ready takes the options), asked for each
+// time: the first start may have been given only half of its curves. Never rejects.
+const sourceFacts = (key, input, opts) =>
+  colourFacts(key, input, opts).then(async (f) => {
+    if (hdrKind(f) === "dv5") f.dv5 = await dv5Ready(f, input, opts);
+    return f;
+  });
+const colourFacts = (key, input, opts) => {
   if (!enabled()) return Promise.resolve(null);
   if (facts.has(key)) return Promise.resolve(facts.get(key));
   if (Date.now() - (failed.get(key) || 0) < FAIL_TTL) return Promise.resolve(null);
@@ -418,9 +502,9 @@ const sourceFacts = (key, input, opts) => {
 // For a call site: the -vf for this job (starting with the job's own scale filter),
 // or null to leave the job exactly as it was. Logs what it did for an HDR source,
 // once per decision.
-const vfFor = (f, { scale, outHeight = 0, busy = false, label = "" } = {}) => {
+const vfFor = (f, { scale, outHeight = 0, busy = false, label = "", from = null } = {}) => {
   if (!f || f.veto) return null;
-  const d = decide({ ...f, scale, outHeight, busy, available: support });
+  const d = decide({ ...f, scale, outHeight, busy, from, available: support });
   if (d.kind) {
     const sp = d.speed != null ? ` (predicted ${d.speed.toFixed(1)}x real time)` : "";
     console.log(
@@ -438,7 +522,7 @@ const vfFor = (f, { scale, outHeight = 0, busy = false, label = "" } = {}) => {
 // restart. Failures that are not about the filters (a torrent's bad piece, a kill)
 // change nothing.
 const veto = (f, stderr) => {
-  if (!f || f.veto || !/zscale|tonemap|filter/i.test(String(stderr || ""))) return false;
+  if (!f || f.veto || !/zscale|tonemap|lut[13]d|filter/i.test(String(stderr || ""))) return false;
   f.veto = true;
   console.log("[tonemap] the filter chain failed on this source — plain encode from now on");
   return true;
@@ -453,6 +537,8 @@ module.exports = {
   predictSpeed,
   outDims,
   probeSupport,
+  probeDv5,
+  dv5Ready,
   supportNow,
   recalibrate,
   warmUp,
@@ -465,6 +551,6 @@ module.exports = {
   _internals: {
     tonemapChain, defaultScale, REF_MPPS, MIN_SPEED, SETTLED_AFTER, CAL_SHORT, CAL_LONG, CAL_W, CAL_H, io,
     // tests: a new start of the server (what is in memory forgotten, the file kept)
-    restart: () => { support = null; supportP = null; timings = 0; },
+    restart: () => { support = null; supportP = null; dv5P = null; timings = 0; },
   },
 };
