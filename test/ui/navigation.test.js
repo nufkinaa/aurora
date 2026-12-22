@@ -56,7 +56,7 @@ const ROUTES = (lib) => ({
   // a franchise in order (the curated list ships with the server)
   "/franchise/:id": { hash: "#/franchise/toy-story", selector: ".screen .grids .card", text: "Toy Story 2" },
   // the Calendar: a profile with nothing in its list says how to fill it
-  "/calendar": { hash: "#/calendar", text: "Add shows and films to My List" },
+  "/calendar": { hash: "#/calendar", text: "the shows you watch and the sequels of films you watched show up here" },
   // a pairing code nobody issued (these two are on the door, not in the app)
   "/pair/:code": { hash: "#/pair/ABCD12", door: "That code has ended" },
   // {host}/link with no code: the field to type the TV's code into
