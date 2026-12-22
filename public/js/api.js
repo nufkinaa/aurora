@@ -612,6 +612,9 @@ export const api = {
   },
   watchlist: (id, { low = false } = {}) => warmed(`/api/profiles/${id}/watchlist`, 60 * 1000, { low }),
   rate: (id, itemId, stars) => post(`/api/profiles/${id}/rating`, { itemId, stars }),
+  // The end of a film. May it be asked about: yes once for each title, whatever screen it ends on.
+  mayAskVerdict: (id, itemId) => post(`/api/profiles/${id}/verdict`, { itemId, ask: true }).then((r) => !!(r && r.ask)),
+  verdict: (id, itemId, verdict) => post(`/api/profiles/${id}/verdict`, { itemId, verdict }),
 
   // Recommendations between the people of the household (src/routes/household.js;
   // the rules: src/media/household.js). `id` is the acting profile.

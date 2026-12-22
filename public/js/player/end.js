@@ -3,15 +3,13 @@
 // whole screen.
 import { el, artUrl, setBusy } from "../ui.js";
 import { api } from "../api.js";
-import { state, ratingFor } from "../state.js";
+import { state } from "../state.js";
 import { track } from "../usage.js";
-import { ls } from "../store.js";
 import { recKeyOf, recRefOf } from "../recommend.js";
 import { entryAction, entryHref } from "../franchise.js";
 
-const ASKED_KEY = "aurora-asked-how"; // titles asked about once: never again
 const FILM_COUNT_S = 15;
-const WORDS = [[5, "Loved it"], [4, "It was good"], [1, "Not for me"]];
+const WORDS = [["loved", "Loved it"], ["good", "It was good"], ["notforme", "Not for me"]];
 const poster = (src) => el("span", { class: "end-poster" }, src ? el("img", { src: artUrl(src, 260), alt: "", decoding: "async", onerror: (e) => e.target.remove() }) : null);
 // The credits, when nobody found them: a share of the running time.
 const creditsGuess = (d) => Math.max(30, Math.min(90, d * 0.05));
@@ -31,18 +29,15 @@ export const addEnd = (player) => {
   let count = 0;
   let timer = null;
   let going = false;
+  let answers = false; // what comes after is known: the end screen has something true to say
 
-  // The title as the ratings and the recommendations know it (an episode stands for its show).
-  const key = async () => {
-    if (!isEpisode) return item.imdbId || item.id;
-    const show = await player.show().catch(() => null);
-    return (show && show.imdbId) || item.showId;
-  };
-  const firstTime = (k) => {
-    const list = ls.json(ASKED_KEY, []) || [];
-    if (list.includes(k)) return false;
-    ls.setJson(ASKED_KEY, [k, ...list].slice(0, 400));
-    return true;
+  // Asked once for each title, on whatever screen it ends (the server keeps that; an episode
+  // stands for its show), and never again once it is answered or waved away here.
+  let askP = null;
+  let over = false;
+  const askNow = async () => {
+    if (over || step) return;
+    if (await (askP || (askP = api.mayAskVerdict(state.profile.id, item.id).catch(() => false))) && !over && !step) step = "how";
   };
 
   // ---------- what comes after ----------
@@ -52,12 +47,13 @@ export const addEnd = (player) => {
     : Promise.resolve(null));
   // (asked a while into the film, so it is there the moment it is wanted)
   player.franchiseAsk = setTimeout(() => { if (!player.exited) series(); }, 20000);
-  const like = async () => {
+  let likeP = null;
+  const like = () => likeP || (likeP = (async () => {
     const id = isEpisode ? ((await player.show().catch(() => null)) || {}).imdbId : item.imdbId;
     if (!/^tt\d+$/.test(String(id || ""))) return [];
     const r = await api.discoverSimilar(isShow ? "series" : "movie", id, null, state.profile.id).catch(() => null);
     return ((r && r.items) || []).filter((x) => x.imdbId || x.id).slice(0, 3);
-  };
+  })());
   const playNext = async (byItself) => {
     if (going || !next) return;
     going = true;
@@ -77,15 +73,15 @@ export const addEnd = (player) => {
 
   // ---------- the pieces ----------
   const how = () => el("div", { class: "end-how" }, el("h2", {}, "How was it?"),
-    el("div", { class: "end-words", role: "group", "aria-label": `How was ${name}?` }, WORDS.map(([stars, words]) =>
-      el("button", { type: "button", "data-ui": "player.end.rate", class: "btn focusable", onclick: () => answer(stars) }, words))));
-  const answer = async (stars) => {
+    el("div", { class: "end-words", role: "group", "aria-label": `How was ${name}?` }, WORDS.map(([verdict, words]) =>
+      el("button", { type: "button", "data-ui": "player.end.rate", class: "btn focusable", onclick: () => answer(verdict) }, words))));
+  const answer = async (verdict) => {
     player.noteInput();
-    track("feat", { f: `end_rate_${stars}` });
-    const k = await key();
-    api.rate(state.profile.id, k, stars).then((r) => { if (r && r.ratings) state.ratings = r.ratings; }).catch(() => player.note("That wasn't kept. Try again from its page"));
+    over = true;
+    track("feat", { f: `end_rate_${verdict}` });
+    api.verdict(state.profile.id, item.id, verdict).then((r) => { if (r && r.ratings) state.ratings = r.ratings; }).catch(() => player.note("That wasn't kept. Try again from its page"));
     step = null;
-    if (stars === 5 && !(state.profile && state.profile.kids)) {
+    if (verdict === "loved" && !(state.profile && state.profile.kids)) {
       const rk = recKeyOf(item);
       const r = rk ? await api.recommendPeople(state.profile.id, rk, isShow ? "show" : "movie").catch(() => null) : null;
       people = ((r && r.people) || []).filter((p) => p.state === "ok").slice(0, 3);
@@ -136,7 +132,7 @@ export const addEnd = (player) => {
       step === "how" ? how() : step === "who" ? who() : null,
       next ? nextFilm() : alike.length ? threeAlike() : null,
       said ? el("p", { class: "end-said" }, said) : null,
-      !step && !next && !alike.length && !said ? el("h2", {}, "The end") : null,
+      answers && !step && !next && !alike.length && !said ? el("h2", {}, "The end") : null,
     ].filter(Boolean));
   };
 
@@ -145,7 +141,7 @@ export const addEnd = (player) => {
     const put = step === "how" ? how() : step === "who" ? who() : null;
     if (!put) return player.dismissUpNext();
     player.showCard(el("div", { class: "player-card upnext end-card" }, put,
-      el("button", { type: "button", "data-ui": "player.upnext.dismiss", class: "btn quiet focusable", onclick: () => { player.noteInput(); step = null; afterAnswer(); } }, step === "how" ? "Not now" : "Done")));
+      el("button", { type: "button", "data-ui": "player.upnext.dismiss", class: "btn quiet focusable", onclick: () => { player.noteInput(); over = true; step = null; afterAnswer(); } }, step === "how" ? "Not now" : "Done")));
   };
   const afterAnswer = () => {
     if (whole) return paint();
@@ -162,10 +158,10 @@ export const addEnd = (player) => {
   const begin = async () => {
     shown = true;
     if (quiet) return;
-    const k = await key();
     next = await series();
+    if (!next) like(); // (there by the time the picture ends)
+    await askNow();
     if (player.exited || whole) return;
-    if (!ratingFor(k) && !ratingFor(item.showId) && firstTime(k)) step = "how";
     if (step) small(); else afterAnswer();
   };
   // a show with nothing after this one (next.js found none)
@@ -211,24 +207,25 @@ export const addEnd = (player) => {
     overlay.append(whole);
     overlay.classList.add("ended");
     paint();
-    const k = await key();
-    if (!shown && !ratingFor(k) && !ratingFor(item.showId) && firstTime(k)) step = "how";
     shown = true;
-    next = await series();
-    if (player.exited) return;
+    [next] = await Promise.all([series(), askNow()]);
+    if (player.exited || !whole) return; // (or watched again meanwhile)
     if (next && next.entry.onServer && next.entry.onServer.type !== "show" && player.mayGoOn() && !player.asleep()) {
       count = FILM_COUNT_S;
       timer = setInterval(() => {
-        if (player.exited || step === "who") return; // it waits while you choose who to tell
+        if (player.exited || !whole || step === "who") return; // it waits while you choose who to tell
         count--;
         const at = whole.querySelector(".card-count");
         if (at) at.textContent = String(Math.max(0, count));
         if (count <= 0) playNext(true);
       }, 1000);
     }
-    if (!next) alike = await like();
-    if (player.exited) return;
+    // (three like it: waited for a moment, and added when they come later than that)
+    if (!next) alike = await Promise.race([like(), new Promise((go) => setTimeout(go, 1200, []))]);
+    if (player.exited || !whole) return;
+    answers = true;
     paint();
+    if (!next && !alike.length) like().then((list) => { if (list.length && whole && !player.exited) { alike = list; paint(); } });
     const first = whole.querySelector(".btn-primary, .btn, .end-title");
     if (first && !whole.contains(document.activeElement)) first.focus({ preventScroll: true });
   };

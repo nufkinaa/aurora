@@ -281,6 +281,7 @@ ui.test("the end of a film: how was it, once for each title, and Back goes to wh
   await player.open(page, srv, lib.film1.id, { query: "?restart=1" });
   await player.jump(page, FILM_SECONDS - 2);
   await page.waitForFunction(() => document.querySelector(".player").classList.contains("ended") || !document.querySelector(".player"));
+  await page.locator(".player-end h2").first().waitFor();
   assert.equal(await page.locator('.player-end button:has-text("Loved it")').count(), 0);
 });
 
