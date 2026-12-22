@@ -76,37 +76,6 @@ path = os.path.join(ASSETS, 'ambient.png')
 img.save(path, optimize=True)
 print(f'ambient.png: {os.path.getsize(path) / 1024:.1f} KB')
 
-# ---- the veil ---------------------------------------------------------------
-# The same canvas with a vertical alpha ramp, drawn OVER the hero art so it dissolves into the
-# real background (an opaque page-colour ramp reads as a horizon line). `hero` is the fraction
-# of the screen the picture fills. Home's (0.86) only ships inside aurora_hero_scrim.png below.
-# A longer, softer ramp than the site's three stops: on a TV the hard edge
-# where the art ended read as a line across the page (Mi TV photos).
-DISSOLVE = [(0.50, 0.0), (0.66, 0.25), (0.78, 0.65), (0.87, 1.0)]
-
-
-def veil_alpha(t, hero):
-    stops = [(p * hero, a) for p, a in DISSOLVE]
-    if t <= stops[0][0]:
-        return 0.0
-    for i in range(len(stops) - 1):
-        (p0, a0), (p1, a1) = stops[i], stops[i + 1]
-        if t <= p1:
-            return a0 + (a1 - a0) * (t - p0) / (p1 - p0)
-    return 1.0
-
-
-def veil(hero):
-    v = img.convert('RGBA')
-    v.putalpha(Image.frombytes('L', (W, H), bytes(
-        round(255 * veil_alpha(y / H, hero)) for y in range(H) for _ in range(W))))
-    return v
-
-
-path = os.path.join(ASSETS, 'ambient-veil-tall.png')
-veil(0.92).save(path, optimize=True)
-print(f'ambient-veil-tall.png: {os.path.getsize(path) / 1024:.1f} KB')
-
 # Smoothstep, so neither end of a ramp shows a line.
 def smooth(t):
     return t * t * (3 - 2 * t)
@@ -136,83 +105,6 @@ glow.putdata(gp)
 path = os.path.join(DRAWABLE, 'aurora_glow.png')
 glow.save(path, optimize=True)
 print('aurora_glow.png baked')
-
-# ---- the title page's picture mask, one full-screen image ------------------
-# Page colour at the picture box's left edge and foot, clear elsewhere. Its colour is the
-# ambient itself, not flat --bg (that read as a line down the picture), and its solid part
-# starts a few pixels before the box: bilinear stretching spreads the alpha step.
-BOX_L, BOX_B, RAMP_W, FOOT_T = 0.30, 0.76, 0.45, 0.40
-LEAD = 3.5 / W
-amb = img.load()
-mask = Image.new('RGBA', (W, H))
-px = []
-for y in range(H):
-    fy = y / H
-    for x in range(W):
-        fx = x / W
-        a = 0.0
-        if fx >= BOX_L - LEAD and fy <= BOX_B + 3.5 / H:
-            left = 1 - smooth(min(1.0, max(0.0, (fx - BOX_L) / RAMP_W)))
-            foot = smooth(min(1.0, max(0.0, (fy - FOOT_T) / (BOX_B - FOOT_T))))
-            a = max(left, foot)
-        r, g, b = amb[x, y]
-        px.append((r, g, b, round(255 * a)))
-mask.putdata(px)
-path = os.path.join(ASSETS, 'detail-mask.png')
-mask.save(path, optimize=True)
-print(f'detail-mask.png: {os.path.getsize(path) / 1024:.1f} KB')
-
-# ---- Home's billboard scrims, precomposed -----------------------------------
-# hero-side.png over the left 72% and Home's veil over the window are two full-screen fills per
-# frame; "over" is associative, so they ship as one picture, sampled as the GPU's bilinear
-# filter samples the stretched pair.
-SIDE_BOX = 0.72
-
-
-def sample_linear(row, u):
-    """Bilinear (1-D) sample of a texel row at normalised coordinate u, with
-    texel centres at (i + 0.5) / n and clamp-to-edge — the GPU's GL_LINEAR."""
-    n = len(row)
-    x = u * n - 0.5
-    i0 = math.floor(x)
-    f = x - i0
-    a = row[min(n - 1, max(0, i0))]
-    b = row[min(n - 1, max(0, i0 + 1))]
-    return tuple(a[k] + (b[k] - a[k]) * f for k in range(4))
-
-
-def premul(px):
-    a = px[3] / 255.0
-    return (px[0] * a, px[1] * a, px[2] * a, a)
-
-
-side_img = Image.open(os.path.join(ASSETS, 'hero-side.png')).convert('RGBA')
-# premultiplied, as the decoder hands it to the GPU
-side_row = [premul(side_img.getpixel((i, 0))) for i in range(side_img.size[0])]
-veil_img = veil(0.86)
-scrim = Image.new('RGBA', (W, H))
-out = []
-for y in range(H):
-    for x in range(W):
-        vr, vg, vb, va = premul(veil_img.getpixel((x, y)))
-        fx = (x + 0.5) / W
-        if fx < SIDE_BOX:
-            sr, sg, sb, sa = sample_linear(side_row, fx / SIDE_BOX)
-        else:
-            sr = sg = sb = sa = 0.0
-        # veil OVER side, premultiplied
-        a = va + sa * (1 - va)
-        r = vr + sr * (1 - va)
-        g = vg + sg * (1 - va)
-        b = vb + sb * (1 - va)
-        if a <= 0:
-            out.append((0, 0, 0, 0))
-        else:
-            out.append((min(255, round(r / a)), min(255, round(g / a)), min(255, round(b / a)), round(a * 255)))
-scrim.putdata(out)
-path = os.path.join(DRAWABLE, 'aurora_hero_scrim.png')
-scrim.save(path, optimize=True)
-print(f'aurora_hero_scrim.png: {os.path.getsize(path) / 1024:.1f} KB  (hero-side + ambient-veil, one layer)')
 
 # ---- the card shades ---------------------------------------------------------
 # Vertical strips stretched over the card. 8 wide, not 1 (see row-fade).
