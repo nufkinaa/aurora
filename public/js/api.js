@@ -442,6 +442,7 @@ export const api = {
     if (profileId) q.set("profile", profileId);
     return json(`/api/franchises/for/${encodeURIComponent(imdbId)}?${q}`);
   },
+  trailer: (imdbId, type) => json(`/api/trailer?imdbId=${imdbId}&type=${type}`),
   franchise: (id, { profileId = null, order = null } = {}) => {
     const q = new URLSearchParams();
     if (profileId) q.set("profile", profileId);

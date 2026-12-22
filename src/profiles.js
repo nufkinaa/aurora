@@ -840,7 +840,7 @@ const THEMES = ["aurora", "oled", "warm"];
 // (groupTutorialSeen: "What do we watch tonight?" has shown this person its
 // first-time explanation. tasteAsked: "Pick a few you loved" has been offered once,
 // before the first Home.)
-const PREF_SWITCHES = ["smartDownloads", "smartCleanup", "usageStats", "autoplayNext", "subsDefault", "readyNotice", "groupTutorialSeen", "tasteAsked", "skipIntros"];
+const PREF_SWITCHES = ["smartDownloads", "smartCleanup", "usageStats", "autoplayNext", "subsDefault", "readyNotice", "groupTutorialSeen", "tasteAsked", "skipIntros", "homeTrailers"];
 // Player options that follow the person, each a closed set:
 //   nightMode, dialogueBoost   the sound (default off)
 //   subSize … subPos           how subtitles look (defaults: M, white, box,
@@ -884,6 +884,8 @@ const update = (id, fields) => {
   //   readyNotice     tell me when a download is ready (the
   //                   in-app notice and Web Push; media/downloads.js) default on
   //   skipIntros      skip intros and recaps by itself       default off
+  //   homeTrailers    a suggestion shows its trailer, without
+  //                   sound, on Home (TV and computer)       default on
   //   subLang         subtitle language (any|he|en|ru)      default any
   //   subLang2        the language after it, for a title that has nothing
   //                   in the first (none|he|en|ru)          default none
@@ -892,8 +894,7 @@ const update = (id, fields) => {
   //   nightMode, dialogueBoost, subSize, subColor, subBg, subOpacity,
   //   subWeight, subPos    the player options (PLAYER_OPTIONS above)
   // A key that is absent means "the default". What belongs to the SCREEN stays on the
-  // device and is never stored here: trailers on the home billboard, a TV's download
-  // notices.
+  // device and is never stored here: a TV's download notices.
   if (fields.prefs && typeof fields.prefs === "object") {
     p.prefs = p.prefs || {};
     for (const k of PREF_SWITCHES) {

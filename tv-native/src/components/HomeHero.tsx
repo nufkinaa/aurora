@@ -7,12 +7,14 @@ import {Animated, Image, StyleSheet, Text, TVFocusGuideView, View} from 'react-n
 import AuroraHeroArt from '../specs/AuroraHeroArtNativeComponent';
 import Btn from './Btn';
 import Ends from './Ends';
+import {Film, HeroFilm, useFilm} from './HeroTrailer';
 import {artPath, imgSrc, HeroItem, ImgSource, PartySummary} from '../api';
 import {COL_TOP_ID} from '../homeLayout';
 import {itemKey} from '../homeMerge';
 import {imdbOf, leadWords} from '../leadWords';
 import {whenSettled} from '../settle';
 import theme, {EASE, onPicture, useTvMetrics} from '../theme';
+import {track} from '../usage';
 
 const {colors, fontSize, spacing, motion} = theme;
 
@@ -62,16 +64,30 @@ export const heroArt = (item: HeroItem): ImgSource | null => {
   return sized(id ? `${HUB}/background/medium/${id}/img` : item.backdrop, HERO_PX);
 };
 
-export const HeroArt = React.memo(function HeroArtLayer({lead, link}: {lead: Lead; link: string}) {
+export const HeroArt = React.memo(function HeroArtLayer({lead, link, film}: {lead: Lead; link: string; film: Film}) {
   const item = useSyncExternalStore(lead.subscribe, lead.get);
-  return item ? <HeroPicture item={item} link={link} share={leadWords(item).share} /> : null;
+  const moving = useFilm(film)?.on === true;
+  const {width, heroH} = useTvMetrics();
+  const place = useMemo(() => standsAt(width, heroH), [width, heroH]);
+  if (!item) return null;
+  return (
+    <HeroPicture item={item} link={link} share={leadWords(item).share} moving={moving}>
+      <HeroFilm film={film} place={place} />
+    </HeroPicture>
+  );
 });
 
 /** The picture stands at the right, whole, and the words beside it on the sky: this much of the width. */
 const STANDS = 0.74;
+/** Its place, as AuroraHeroArtView.kt works it out. */
+const standsAt = (w: number, h: number) => {
+  const height = Math.max(h, (w * STANDS * 9) / 16);
+  const width = Math.min(w, (height * 16) / 9);
+  return {left: w - width, top: -(height - h) * 0.22, width, height};
+};
 
 /** The picture over its horizon, lit for `share`. `power`: how strongly (a title seen to its end: faintly). */
-export const HeroPicture = React.memo(function HeroPicture({item, link = '', share, power}: {item: HeroItem; link?: string; share: number; power?: number}) {
+export const HeroPicture = React.memo(function HeroPicture({item, link = '', share, power, moving, children}: {item: HeroItem; link?: string; share: number; power?: number; moving?: boolean; children?: React.ReactNode}) {
   const {heroH, bend} = useTvMetrics();
   const first = heroArt(item);
   const poster = item.cover || item.poster;
@@ -91,9 +107,11 @@ export const HeroPicture = React.memo(function HeroPicture({item, link = '', sha
       power={power}
       bend={bend}
       stands={STANDS}
+      moving={moving}
       fadeInAt={link ? -Math.round(heroH * 0.3) : 0}
-      fadeOutAt={link ? -Math.round(heroH * 0.86) : 0}
-    />
+      fadeOutAt={link ? -Math.round(heroH * 0.86) : 0}>
+      {children}
+    </AuroraHeroArt>
   );
 });
 
@@ -165,6 +183,7 @@ export const HeroWords = React.memo(function HeroWordsBlock({
   lead,
   picked,
   meant,
+  film,
   playRef,
   onPlay,
   onPage,
@@ -178,6 +197,8 @@ export const HeroWords = React.memo(function HeroWordsBlock({
   picked: (item: HeroItem) => boolean;
   // the title a press was for (turns.ts)
   meant: (item: HeroItem) => HeroItem;
+  // its trailer, while it plays: a button for the sound
+  film: Film;
   // the first button: where focus goes when it is lost
   playRef: React.Ref<unknown>;
   onPlay: Press;
@@ -189,6 +210,7 @@ export const HeroWords = React.memo(function HeroWordsBlock({
   onJoin: (p: PartySummary) => void;
 }) {
   const item = useSyncExternalStore(lead.subscribe, lead.get);
+  const playing = useFilm(film);
   const {heroH} = useTvMetrics();
   const fade = useRef(new Animated.Value(1)).current;
   const key = item ? itemKey(item) : '';
@@ -225,6 +247,21 @@ export const HeroWords = React.memo(function HeroWordsBlock({
             <Btn uiId="home.hero.play" primary ref={first} icon={w.act === 'Have a look' ? undefined : 'play'} label={w.act} hasTVPreferredFocus edgeLeft onFocusChange={onFocus} onPress={() => onPlay(meant(item))} />
             {w.page ? <Btn uiId="home.hero.details" label={w.page} onFocusChange={on => onFocus(on, true)} onPress={() => onPage(meant(item))} /> : null}
             <Btn uiId="home.hero.more" label="" icon="more" onFocusChange={onFocus} onPress={() => onMore(meant(item))} />
+            {playing?.on ? (
+              <Btn
+                uiId="home.hero.sound"
+                label=""
+                icon={playing.muted ? 'volumeOff' : 'volume'}
+                onFocusChange={on => {
+                  film.onButton = on;
+                  onFocus(on, true);
+                }}
+                onPress={() => {
+                  if (playing.muted) track('feat', {f: 'trailer_unmute'});
+                  film.set({...playing, muted: !playing.muted});
+                }}
+              />
+            ) : null}
             {parties.slice(0, 2).map(p => (
               <Btn uiId="home.hero.party" key={p.code} label={`${p.mine ? 'Join' : `Join ${p.host}`}: ${p.title.length > 22 ? `${p.title.slice(0, 21)}\u2026` : p.title}`} onFocusChange={onFocus} onPress={() => onJoin(p)} />
             ))}

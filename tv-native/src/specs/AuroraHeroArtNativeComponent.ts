@@ -1,6 +1,6 @@
 // The picture that carries Home and a title's page, cut along the horizon and lit as far as the
-// viewer is through the title (AuroraHeroArtView.kt). Its React children (a trailer) lie on the
-// picture. On Home it fades with the AuroraSlideColumn that shares `link`. Addresses arrive resolved.
+// viewer is through the title (AuroraHeroArtView.kt). Its React children (a trailer) lie in the
+// picture's place, under its light. On Home it fades with the AuroraSlideColumn that shares `link`. Addresses arrive resolved.
 import {codegenNativeComponent} from 'react-native';
 import type {CodegenTypes as CT, HostComponent, ViewProps} from 'react-native';
 
@@ -22,6 +22,8 @@ interface NativeProps extends ViewProps {
   // How much of the width the picture takes, at the right, its left side and its foot fading into the
   // sky the words stand on. 1 = all of it, under a shade.
   stands?: CT.WithDefault<CT.Double, 1>;
+  // The React children (a film) are what is looked at: the picture, which lies over them until then, goes.
+  moving?: CT.WithDefault<boolean, false>;
   // Column offset (dp) at which the art is gone, and from which it is whole. Both 0 = never fades.
   fadeOutAt?: CT.WithDefault<CT.Double, 0>;
   fadeInAt?: CT.WithDefault<CT.Double, 0>;

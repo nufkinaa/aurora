@@ -122,6 +122,7 @@ module.exports = {
   "home.hero.more": "wtp", // the menu of the title on top
   "home.hero.party": "t",
   "home.hero.play": "wtp",
+  "home.hero.sound": "wt", // the sound of a suggestion's trailer
   "home.party": "wp", // Also watching
   "home.choose": "wp", // Help me choose, at the end of Home
   "home.retry": "wp",
@@ -372,6 +373,7 @@ module.exports = {
   "settings.target": "w",
   "settings.taste": "wtp",
   "settings.tidy": "wtp", // Tidy up after me
+  "settings.trailers": "wtp", // Trailers on Home
   "settings.tv": "w",
   "settings.tvauto": "wtp", // Automatic for this TV: the switches show only when it is off
   "settings.wrapped": "wtp", // Settings: Your year in Aurora

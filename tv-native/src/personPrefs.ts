@@ -20,6 +20,8 @@ export type PersonPrefs = {
   autoplayNext: boolean;
   // skip intros and recaps by itself
   skipIntros: boolean;
+  // a suggestion shows its trailer on Home, without sound
+  homeTrailers: boolean;
   subsDefault: boolean;
   subLang: SubLang;
   subLang2: SubLang2;
@@ -42,6 +44,7 @@ export type PersonKey = keyof PersonPrefs;
 export const PERSON_DEFAULTS: PersonPrefs = {
   autoplayNext: true,
   skipIntros: false,
+  homeTrailers: true,
   subsDefault: true,
   subLang: 'any',
   subLang2: 'none',
@@ -98,9 +101,10 @@ export const sameValue = (a: unknown, b: unknown) => a === b || (Array.isArray(a
 // What this box remembers of one person: the values it knows, and which of
 // them were changed HERE and have not reached the server yet.
 //   gen   which one-time moves this record has had (absent: only the first,
-//         2026-10-10's; MOVE_GEN: the subtitle look's too, 2026-10-19)
+//         2026-10-10's; 2: the subtitle look's too, 2026-10-19; 3: and the
+//         trailers of Home switched off on this box, 2026-12-23)
 export type PersonRecord = {v: Partial<PersonPrefs>; dirty: PersonKey[]; gen?: number};
-export const MOVE_GEN = 2;
+export const MOVE_GEN = 3;
 export const emptyRecord = (): PersonRecord => ({v: {}, dirty: [], gen: MOVE_GEN});
 export const readRecord = (raw: unknown): PersonRecord | null => {
   if (!raw || typeof raw !== 'object') return null;
@@ -109,6 +113,9 @@ export const readRecord = (raw: unknown): PersonRecord | null => {
   const dirty = Array.isArray(r.dirty) ? PERSON_KEYS.filter(k => (r.dirty as unknown[]).includes(k) && k in v) : [];
   return {v, dirty, gen: typeof r.gen === 'number' ? r.gen : 1};
 };
+
+/** Home's trailers, when this box had them switched off (its own key, until 2026-12-23). */
+const trailersOff = (box: unknown): Partial<PersonPrefs> => ((box as {heroTrailers?: unknown} | null)?.heroTrailers === false ? {homeTrailers: false} : {});
 
 /** THE ONE-TIME MOVE. The first time a person is seen on a box that used to
  *  keep these choices for everyone, the box's value becomes that person's —
@@ -121,18 +128,19 @@ export const seedFromBox = (box: unknown): PersonRecord => {
     if (k in had && !sameValue(had[k], PERSON_DEFAULTS[k])) (v as Record<string, unknown>)[k] = had[k];
   }
   // the box's old subtitle look (cueSize / cueBackground), as the person's
-  Object.assign(v, styleFromDevice(box, 'tv'));
+  Object.assign(v, styleFromDevice(box, 'tv'), trailersOff(box));
   return {v, dirty: [], gen: MOVE_GEN};
 };
 
-/** THE SECOND ONE-TIME MOVE (2026-10-19), for a person this box already
- *  knew: the box's old subtitle look joins what it remembers of them, where
+/** THE LATER ONE-TIME MOVES, for a person this box already knew: the box's
+ *  old subtitle look, and its trailers switched off, join what it remembers of them, where
  *  it has nothing of its own for that key — and, by resolvePerson, only if
  *  their profile says nothing either. */
 export const upgradeRecord = (rec: PersonRecord, box: unknown): PersonRecord => {
   if ((rec.gen || 1) >= MOVE_GEN) return rec;
   const v = {...rec.v} as Record<string, unknown>;
-  for (const [k, val] of Object.entries(styleFromDevice(box, 'tv'))) if (!(k in v)) v[k] = val;
+  const later = {...((rec.gen || 1) < 2 ? styleFromDevice(box, 'tv') : {}), ...trailersOff(box)};
+  for (const [k, val] of Object.entries(later)) if (!(k in v)) v[k] = val;
   return {v: v as Partial<PersonPrefs>, dirty: rec.dirty, gen: MOVE_GEN};
 };
 

@@ -1,0 +1,163 @@
+// Home's first screen plays the trailer of a title that is only suggested (elia, 2026-12-23): after a few
+// seconds of rest, without sound, once, and then the picture again. A button beside the others turns the
+// sound on. Never for what somebody is watching already, on a weak box, or for who asked for stillness.
+// (The website's twin: public/js/quietTrailer.js.)
+//
+// The film lies in the picture (AuroraHeroArtView.kt), under its light and its edges, with the picture
+// itself over it until it moves. It is fetched and held ready during the rest, paused and unseen.
+import React, {useEffect, useRef, useSyncExternalStore} from 'react';
+import {AccessibilityInfo, AppState, StyleSheet} from 'react-native';
+import TrailerFrame, {TrailerHandle, TrailerState} from './Trailer';
+import type {HeroItem} from '../api';
+import {imdbOf} from '../leadWords';
+import {isLite, readsAloud} from '../perfTier';
+import {personNow} from '../personSync';
+import {registerProfileCache} from '../profileScope';
+import theme from '../theme';
+import {prepareTrailer, ResolvedTrailer} from '../trailers';
+import {track} from '../usage';
+
+const TICK_MS = 250;
+const REST_MS = 5000; // this long still, and it begins
+const ASK_MS = 1250; // where it is, is asked from here on
+const LOAD_MS = 3250; // and from here on the first of it is fetched
+const GIVE_UP_MS = 14_000;
+const IN_A_ROW = 4; // nobody is there: no more than this many
+const had = new Set<string>(); // each title once, until Aurora is opened again
+registerProfileCache('quiet trailers', () => had.clear());
+
+type Showing = {trailer: ResolvedTrailer; key: string; on: boolean; muted: boolean};
+export type Film = ReturnType<typeof makeFilm>;
+export function makeFilm() {
+  let now: Showing | null = null;
+  const subs = new Set<() => void>();
+  const handle: {current: TrailerHandle | null} = {current: null};
+  return {
+    handle,
+    /** focus is on the button that turns its sound on */
+    onButton: false,
+    get: () => now,
+    set: (v: Showing | null) => {
+      now = v;
+      for (const fn of [...subs]) fn();
+    },
+    subscribe: (fn: () => void) => {
+      subs.add(fn);
+      return () => void subs.delete(fn);
+    },
+    /** What the frame says of itself; useQuietTrailer listens. */
+    said: (_: TrailerState) => {},
+  };
+}
+export const useFilm = (film: Film) => useSyncExternalStore(film.subscribe, film.get);
+
+type Place = {left: number; top: number; width: number; height: number};
+/** The film, in the picture's place. YouTube's come with black bars above and below a wide film: a third larger, they lie outside. */
+export const HeroFilm = React.memo(function HeroFilmLayer({film, place}: {film: Film; place: Place}) {
+  const f = useFilm(film);
+  if (!f) return null;
+  return <TrailerFrame key={f.trailer.uri} hero trailer={f.trailer} muted={f.muted} zoom={f.trailer.source === 'youtube' ? 1.34 : 1} style={[styles.film, place]} handle={film.handle} onState={s => film.said(s)} />;
+});
+
+type Rules = {
+  /** Home is the page on show */
+  live: boolean;
+  /** the suggestion somebody rests on; null: none, or this is not the moment */
+  may: () => HeroItem | null;
+  /** the first screen is still what is looked at */
+  there: () => boolean;
+  /** it is over, and its button goes in a moment */
+  gone: () => void;
+};
+export function useQuietTrailer(film: Film, rules: Rules) {
+  const r = useRef(rules);
+  r.current = rules;
+  const {live} = rules;
+  /** Back to the picture; `now`: at once, for a page that is being left. */
+  const end = useRef((now?: boolean) => {
+    const f = film.get();
+    if (!f) return;
+    if (f.on) r.current.gone();
+    if (now || !f.on) {
+      film.handle.current?.cmd('stop');
+      return film.set(null);
+    }
+    const last = {...f, on: false, muted: true};
+    film.set(last);
+    setTimeout(() => {
+      if (film.get() === last) film.set(null);
+    }, theme.motion.horizon + 80);
+  }).current;
+
+  useEffect(() => {
+    if (!live) return;
+    let on = true;
+    let timer: ReturnType<typeof setInterval> | undefined;
+    let row = 0;
+    let key: string | null = null; // the title that is rested on
+    let rest = 0;
+    let found: ResolvedTrailer | null | undefined; // undefined: not asked yet, or not answered
+    let asked = false;
+    let ready = false;
+    let going = false;
+    film.said = s => {
+      const f = film.get();
+      if (!f || (going && !f.on && had.has(f.key))) return; // (it is on its way out)
+      if (s === 'ready') ready = true;
+      else if (s === 'playing' && !f.on) {
+        had.add(f.key);
+        row++;
+        track('feat', {f: 'trailer_play'});
+        film.set({...f, on: true});
+      } else if (s === 'ended' || s === 'error') {
+        had.add(f.key);
+        end();
+      }
+    };
+    const tick = () => {
+      if (AppState.currentState !== 'active') return end(true);
+      const f = film.get();
+      if (f?.on) return r.current.there() ? undefined : end();
+      const item = row < IN_A_ROW && !isLite() && personNow()?.homeTrailers !== false ? r.current.may() : null;
+      const id = item && imdbOf(item);
+      if (!item || !id || had.has(id) || id !== key) {
+        if (f && !had.has(f.key)) end(true);
+        key = item && id && !had.has(id) ? id : null;
+        rest = 0;
+        found = undefined;
+        asked = ready = going = false;
+        return;
+      }
+      rest += TICK_MS;
+      if (rest >= ASK_MS && !asked) {
+        asked = true;
+        prepareTrailer({imdbId: id, type: item.type === 'show' || item.showId ? 'show' : 'movie', title: item.showTitle || item.title, year: item.year, maxYoutube: 2}).then(t => {
+          if (on && key === id) found = t;
+        });
+      }
+      if (found === null || rest > GIVE_UP_MS) {
+        had.add(id);
+        if (f) end(true);
+        return;
+      }
+      if (found && !f && rest >= LOAD_MS) film.set({trailer: found, key: id, on: false, muted: true});
+      if (f && ready && !going && rest >= REST_MS) {
+        going = true;
+        film.handle.current?.cmd('play');
+      }
+    };
+    const no = () => false;
+    Promise.all([AccessibilityInfo.isReduceMotionEnabled().catch(no), readsAloud().catch(no)]).then(([calm, read]) => {
+      if (on && !calm && !read) timer = setInterval(tick, TICK_MS);
+    });
+    return () => {
+      on = false;
+      clearInterval(timer);
+      film.said = () => {};
+      end(true);
+    };
+  }, [live, film, end]);
+  return end;
+}
+
+const styles = StyleSheet.create({film: {position: 'absolute'}});

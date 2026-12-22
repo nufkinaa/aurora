@@ -23,6 +23,8 @@ const SRC = path.join(__dirname, '../../src');
 // file (relative to src/) → the variables in it that belong to the profile
 const PROFILE: Record<string, string[]> = {
   'phone/arrivals.ts': ['lookedAt'],
+  // whose suggestions have shown their trailer
+  'components/HeroTrailer.tsx': ['had'],
   'api.ts': ['homeKept', 'libraryKept', 'shelves', 'homeFlight', 'memoStore', 'lastState'],
   'artPrefetch.ts': ['wants', 'queue', 'timer'],
   'homeSnapshot.ts': ['primed'],

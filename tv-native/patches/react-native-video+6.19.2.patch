@@ -426,7 +426,7 @@ index e16ac96..c0e3a0a 100644
          if (haveResumePosition) {
              player.seekTo(resumeWindow, resumePosition);
              player.setMediaSource(mediaSource, false);
-@@ -2435,9 +2599,16 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -2435,9 +2599,22 @@ public class ReactExoplayerView extends FrameLayout implements
          if (!loadVideoStarted) setSelectedTrack(C.TRACK_TYPE_VIDEO, videoTrackType, videoTrackValue);
      }
  
@@ -440,10 +440,16 @@ index e16ac96..c0e3a0a 100644
          audioTrackValue = value;
 +        if (trackSelector instanceof AuroraTrackSelector) ((AuroraTrackSelector) trackSelector).setWantedAudio(auroraWantedAudio());
 +        if (type == null || "index".equals(type)) return;
++        if ("auto".equals(type)) { // the sound of a trailer that was without: whichever is best
++            int sound = trackSelector == null ? C.INDEX_UNSET : getTrackRendererIndex(C.TRACK_TYPE_AUDIO);
++            if (sound != C.INDEX_UNSET) trackSelector.setParameters(trackSelector.getParameters().buildUpon()
++                    .clearOverridesOfType(C.TRACK_TYPE_AUDIO).setRendererDisabled(sound, false).build());
++            return;
++        }
  
          if (!controls && player != null && trackSelector != null) {
              setSelectedTrack(C.TRACK_TYPE_AUDIO, audioTrackType, audioTrackValue);
-@@ -2584,7 +2755,21 @@ public class ReactExoplayerView extends FrameLayout implements
+@@ -2584,7 +2761,21 @@ public class ReactExoplayerView extends FrameLayout implements
      }
  
      public void seekTo(long positionMs) {

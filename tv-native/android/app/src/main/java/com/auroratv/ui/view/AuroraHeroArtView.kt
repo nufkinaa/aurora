@@ -9,6 +9,7 @@ import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.Region
 import android.graphics.drawable.Animatable
 import android.graphics.drawable.Drawable
 import android.net.Uri
@@ -37,7 +38,7 @@ import com.facebook.react.views.view.ReactViewGroup
 /**
  * "AuroraHeroArt": the picture that carries Home and a title's page, and the horizon where it ends.
  * Bottom to top: the picture (the last one stays until the next has loaded, then they cross-fade),
- * the React children (a trailer), the shade the words lie on, beside the words the picture's own light
+ * the React children (a trailer) with the picture over them until they move, the shade the words lie on, beside the words the picture's own light
  * ([HeroLight]), all cut along the planet's edge; then the light over it ([Horizon]), which slides from
  * the last title's place to this one's.
  *
@@ -56,6 +57,7 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
   var power = 1.0
   var bend = 0.0
   var stands = 1.0
+  var moving = false
   var fadeOutAt = 0.0
   var fadeInAt = 0.0
   var linkProp = ""
@@ -70,6 +72,7 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
   }
   private var top = 0          // the newer one
   private var topAlpha = 1.0   // 0 while it loads
+  private var still = 1.0      // how much of the picture lies over a film in here
   private var applied: String? = null
   private var generation = 0
   private var aim: ((then: () -> Unit) -> Unit)? = null
@@ -86,6 +89,7 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
   private var offset = 0.0
   private var attachedToWindow = false
   private val art = Rect()
+  private val spot = IntArray(2)
   private val shade = RectF()
   private val beside = RectF()
   // light on light: the stars go on shining through it
@@ -134,6 +138,7 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
       move("glow", UiTheme.horizonFrames, power, { glow }, { glow = it })
       move("sun", UiTheme.slideFrames, if (hasSun) 1.0 else 0.0, { sun }, { sun = it })
     }
+    move("still", UiTheme.horizonFrames, if (moving) 0.0 else 1.0, { still }, { still = it })
     if (linkProp != linkKey) {
       dropLink()
       linkKey = linkProp
@@ -242,6 +247,12 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
 
   override fun onColumnOffset(offset: Double) {
     this.offset = offset
+    // (a view that fades cannot show a film: the picture is back before the column has moved a finger's width)
+    if (offset < -1 && still < 1.0) {
+      moves.remove("still")?.let { AuroraClock.remove(it) }
+      still = 1.0
+      invalidate()
+    }
     applyFade()
   }
 
@@ -291,14 +302,26 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
     if (topAlpha < 1.0) picture(canvas, 1 - top, 255)
     picture(canvas, top, alpha8(topAlpha))
     super.dispatchDraw(canvas)
+    if (childCount > 0) picture(canvas, top, alpha8(still))
     if (uri.isEmpty() && fallbackUri.isEmpty()) return
     // (beside the words: the sky itself, which the picture's left side and its foot go over into)
     AuroraBitmaps.raw(context, if (stands < 1) R.drawable.aurora_hero_side else R.drawable.aurora_hero_scrim)?.let { canvas.drawBitmap(it, null, shade, AuroraImages.BITMAP_PAINT) }
     if (stands < 1) {
       // (the last one goes as the new picture comes)
       if (topAlpha < 1.0) light(canvas, 1 - top, 1 - topAlpha)
-      light(canvas, top, 1.0)
+      // (its light is the picture's, not the film's: it steps back)
+      light(canvas, top, if (childCount > 0) FILM_LIGHT + (1 - FILM_LIGHT) * still else 1.0)
     }
+  }
+
+  /** A film lies under the window and is seen through it, but not only it: the shade and the light are drawn there too. */
+  override fun gatherTransparentRegion(region: Region?): Boolean {
+    val opaque = super.gatherTransparentRegion(region)
+    if (region != null && childCount > 0) {
+      getLocationInWindow(spot)
+      region.op(spot[0], spot[1], spot[0] + width, spot[1] + height, Region.Op.DIFFERENCE)
+    }
+    return opaque
   }
 
   private fun light(canvas: Canvas, slot: Int, k: Double) {
@@ -363,10 +386,11 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
   fun resetForRecycle() {
     release()
     uri = ""; headersJson = ""; fallbackUri = ""; fallbackHeadersJson = ""; fallbackBlur = 0f
-    progress = 0.0; power = 1.0; bend = 0.0; stands = 1.0; fadeOutAt = 0.0; fadeInAt = 0.0; linkProp = ""
+    progress = 0.0; power = 1.0; bend = 0.0; stands = 1.0; moving = false; fadeOutAt = 0.0; fadeInAt = 0.0; linkProp = ""
     applied = null
     top = 0
     topAlpha = 1.0
+    still = 1.0
     placed = false
     offset = 0.0
     alpha = 1f
@@ -387,7 +411,8 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
   }
 
   companion object {
-    private const val HEADROOM = .22f
+    private const val HEADROOM = .22f // (components/HomeHero.tsx, `standsAt`, puts a film in the same place)
+    private const val FILM_LIGHT = .35
     private const val NARROW = .72 // (of the picture's width)
     /** Over how much of its width the picture comes in (tools/gen_night.py, aurora_hero_side). */
     private const val COMES_IN = .42

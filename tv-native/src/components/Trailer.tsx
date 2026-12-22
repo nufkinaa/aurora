@@ -6,7 +6,7 @@
 // ancestor's opacity reaches it the same way on every Android.
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {StyleSheet, View, ViewStyle, StyleProp} from 'react-native';
-import Video, {OnProgressData, OnVideoErrorData, ViewType} from 'react-native-video';
+import Video, {OnProgressData, OnVideoErrorData, SelectedTrack, SelectedTrackType, ViewType} from 'react-native-video';
 import {refreshTrailer, ResolvedTrailer, trailerPlayFailed} from '../trailers';
 import {track} from '../usage';
 
@@ -20,6 +20,14 @@ const MAX_BITRATE_SHEET = 9_000_000;
 // at once (Home, while its screen is frozen on the way out).
 export type TrailerHandle = {cmd: (c: 'mute' | 'unmute' | 'pause' | 'play' | 'stop') => void};
 
+const NO_SOUND: SelectedTrack = {type: SelectedTrackType.DISABLED};
+const ANY_SOUND = {type: 'auto'} as unknown as SelectedTrack;
+const zoomed = (k: number): ViewStyle => {
+  const over = `${(1 - k) * 50}%` as const;
+  const all = `${k * 100}%` as const;
+  return {position: 'absolute', left: over, top: over, width: all, height: all};
+};
+
 const errText = (e: OnVideoErrorData) => {
   const x = (e && (e as {error?: Record<string, unknown>}).error) || {};
   return String(x.errorCode || '') + ' ' + String(x.errorString || x.errorException || x.error || 'player error');
@@ -32,6 +40,7 @@ export default function TrailerFrame({
   onState,
   handle,
   hero = false,
+  zoom = 1,
 }: {
   trailer: ResolvedTrailer;
   muted: boolean;
@@ -39,12 +48,15 @@ export default function TrailerFrame({
   onState: (s: TrailerState) => void;
   // Written with a `cmd` the owner can call (mute/unmute) without re-rendering.
   handle?: React.MutableRefObject<TrailerHandle | null>;
-  // the billboard: the lower bitrate cap, and no claim on the audio focus
+  // Home's first screen (HeroTrailer.tsx): it waits for its owner's 'play', a lower bitrate cap, no
+  // claim on the audio focus, and the TV may fall asleep under it
   hero?: boolean;
+  // larger than its place, by this much
+  zoom?: number;
 }) {
   const [src, setSrc] = useState<ResolvedTrailer>(trailer);
   const [mutedNow, setMutedNow] = useState(muted);
-  const [paused, setPaused] = useState(false);
+  const [paused, setPaused] = useState(hero);
   const [stopped, setStopped] = useState(false);
   const started = useRef(false);
   const pos = useRef(0);
@@ -132,9 +144,12 @@ export default function TrailerFrame({
       <Video
         key={src.uri}
         source={source}
-        style={styles.video}
+        style={zoom === 1 ? styles.video : zoomed(zoom)}
         muted={mutedNow}
         volume={mutedNow ? 0 : 1}
+        // (without sound is without a sound track: a receiver that is handed the film's own sound does not
+        // know of a volume. "auto" is ours, in the patch of the library.)
+        selectedAudioTrack={hero ? (mutedNow ? NO_SOUND : ANY_SOUND) : undefined}
         paused={paused}
         repeat={false}
         controls={false}
@@ -146,6 +161,7 @@ export default function TrailerFrame({
         focusable={false}
         // a muted billboard must not take the audio focus from anything
         disableFocus={hero}
+        preventsDisplaySleepDuringVideoPlayback={!hero}
         playInBackground={false}
         progressUpdateInterval={500}
         onLoad={() => onState('ready')}

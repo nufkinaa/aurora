@@ -8,6 +8,7 @@ import {ActivityIndicator, BackHandler, StyleSheet, View} from 'react-native';
 import {NativeStackScreenProps} from '@react-navigation/native-stack';
 import Btn from '../components/Btn';
 import Column, {ColumnApi} from '../components/Column';
+import {makeFilm, useQuietTrailer} from '../components/HeroTrailer';
 import {heroArt, HeroArt, HeroWords, makeLead} from '../components/HomeHero';
 import NavRail from '../components/NavRail';
 import Row, {shelfGeom} from '../components/Row';
@@ -29,7 +30,7 @@ import {RootStackParamList} from '../navigation';
 import {canNavigate} from '../navLock';
 import {useMe} from '../navSection';
 import {openItem} from '../openItem';
-import {openPeek} from '../overlay';
+import {openPeek, overlayOpen} from '../overlay';
 import {resolvePartyRoute} from '../party';
 import {measureOnce} from '../perfTier';
 import {warmStart} from '../playback/ahead';
@@ -147,6 +148,7 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
 
   // ---- the title on the first screen ---------------------------------------------------------------------------
   const lead = useRef(makeLead()).current;
+  const film = useRef(makeFilm()).current; // the trailer of one that is suggested, in its picture
   // The first shelf's title focus was last on, else its first. (Set before the paint, so the first frame
   // with shelves has it too.)
   const leadKey = useRef<string | null>(null);
@@ -163,7 +165,7 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
   }, [own, data, lead]);
   const {stop, meant} = useTurns({
     live,
-    next: () => (mayTurn.current && !railOpen() ? nextOf(picks, turnedTo.current && itemKey(turnedTo.current), itemKey(own())) : undefined),
+    next: () => (mayTurn.current && !railOpen() && !film.get()?.on ? nextOf(picks, turnedTo.current && itemKey(turnedTo.current), itemKey(own())) : undefined),
     now: lead.get,
     soon: i => artIdle('lead', () => [heroArt(i)]),
     go: i => {
@@ -173,6 +175,20 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
   });
 
   const picked = useCallback((i: HeroItem) => i === turnedTo.current || picks.includes(i), [picks]);
+  const endFilm = useQuietTrailer(film, {
+    live,
+    may: () => {
+      const i = lead.get();
+      return i && mayTurn.current && !railOpen() && !overlayOpen() && picked(i) ? i : null;
+    },
+    there: () => (onButtons.current || railOpen()) && !overlayOpen(),
+    gone: () => {
+      if (!film.onButton || !escape.current?.requestTVFocus) return;
+      noteOwnFocusMove();
+      escape.current.requestTVFocus();
+    },
+  });
+  useEffect(() => navigation.addListener('blur', () => endFilm(true)), [navigation, endFilm]);
 
   // ---- the column ----------------------------------------------------------------------------------------------
   const link = useRef(`home-${++columnLinks}`).current;
@@ -356,7 +372,7 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
   }
   return (
     <View style={styles.root}>
-      <HeroArt lead={lead} link={link} />
+      <HeroArt lead={lead} link={link} film={film} />
       <Column
         style={styles.column}
         link={link}
@@ -374,7 +390,7 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
             if (focusRow.current >= 0) toRow(focusRow.current);
           }
         }}>
-        <HeroWords lead={lead} picked={picked} meant={meant} playRef={escape} onPlay={play} onPage={openPage} onMore={more} onFocus={onHero} parties={parties} onJoin={join} />
+        <HeroWords lead={lead} film={film} picked={picked} meant={meant} playRef={escape} onPlay={play} onPage={openPage} onMore={more} onFocus={onHero} parties={parties} onJoin={join} />
         {rows.slice(0, reach + 1).map(renderRow)}
         <View style={{height: safeBottom}} />
       </Column>

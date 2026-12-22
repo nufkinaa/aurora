@@ -140,6 +140,12 @@ const applyPersonPrefs = (profile) => {
   } catch {}
 };
 // A switch changed here: the active profile carries it to every device.
+// A suggestion plays its trailer on Home (js/quietTrailer.js). Before it followed the person, a browser kept
+// its own answer.
+export const trailersWanted = () => {
+  const said = ((state.profile && state.profile.prefs) || {}).homeTrailers;
+  return typeof said === "boolean" ? said : playerPrefs.get("heroTrailers", true) !== false;
+};
 export const setPersonPref = (key, value) => {
   if (!state.profile) return;
   state.profile.prefs = { ...(state.profile.prefs || {}), [key]: value };

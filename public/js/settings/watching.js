@@ -1,7 +1,7 @@
 // Settings, Watching: what happens by itself while you watch, what Aurora knows you like, and
 // what it remembers you watched.
 import { el, icons, toast, confirmSheet, emptyState, posterImg, openDialog } from "../ui.js";
-import { state, setPersonPref, refreshProgress } from "../state.js";
+import { state, setPersonPref, refreshProgress, trailersWanted } from "../state.js";
 import { api } from "../api.js";
 import { playerPrefs } from "../store.js";
 import { untilLeave } from "../router.js";
@@ -50,7 +50,8 @@ export const watching = () => {
     part(null,
       switchLine({ label: "Play the next episode by itself", note: "It starts a few seconds after the credits begin.", on: playerPrefs.get("autoplayNext", true), ui: "settings.next", set: (on) => { playerPrefs.set("autoplayNext", on); setPersonPref("autoplayNext", on); } }),
       switchLine({ label: "Always skip intros", note: "Recaps too. You can always go back.", on: prefNow("skipIntros", false) === true, ui: "settings.skipintros", set: (on) => savePref({ skipIntros: on }) }),
-      !kid && switchLine({ label: "Have the next episode ready", note: "Aurora fetches it while you watch, so it starts at once.", on: prefNow("smartDownloads", true) !== false, ui: "settings.smartnext", set: (on) => savePref({ smartDownloads: on }) })),
+      !kid && switchLine({ label: "Have the next episode ready", note: "Aurora fetches it while you watch, so it starts at once.", on: prefNow("smartDownloads", true) !== false, ui: "settings.smartnext", set: (on) => savePref({ smartDownloads: on }) }),
+      switchLine({ label: "Trailers on Home", note: "On a TV or a computer, what Aurora suggests shows its trailer after a few seconds, without sound.", on: trailersWanted(), ui: "settings.trailers", set: (on) => savePref({ homeTrailers: on }) })),
     kid ? like : later(like, recommendations()),
   ];
 };

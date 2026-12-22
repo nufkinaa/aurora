@@ -8,6 +8,10 @@
 @media (min-width: 1000px) {
   .hero-art { background: none; --in: transparent, rgba(0, 0, 0, .06) 6%, rgba(0, 0, 0, .22) 14%, rgba(0, 0, 0, .47) 23%, rgba(0, 0, 0, .74) 32%, rgba(0, 0, 0, .93) 41%, #000 48%; }
   .hero-img { left: 22%; width: 78%; -webkit-mask: linear-gradient(90deg, var(--in)); mask: linear-gradient(90deg, var(--in)); }
+  /* a suggestion's trailer, in the picture's own place and edges (js/quietTrailer.js); the words make room for it */
+  .hero-film { position: absolute; inset: 0; left: 22%; width: 78%; height: 100%; object-fit: cover; object-position: 50% 38%; -webkit-mask: linear-gradient(90deg, var(--in)); mask: linear-gradient(90deg, var(--in)); opacity: 0; transition: opacity 900ms; } .hero-film.in { opacity: 1; } div.hero-film { overflow: hidden; pointer-events: none; } .hero-film iframe { position: absolute; left: 50%; top: 50%; border: 0; }
+  .hero-story { transition: opacity 500ms; } .hero-name, .facts { transition: transform 700ms var(--ease); } .filmed .hero-img.in { opacity: 0; transition: opacity 1s 300ms; } .filmed .hero-story { opacity: 0; } .filmed :is(.hero-name, .facts) { transform: translateY(var(--drop)); }
+  .hero-sound { animation: fade-in 600ms; }
   .hero-flow { display: block; position: absolute; left: -110px; top: -110px; width: calc(62% + 136px); height: calc(100% + 220px); filter: blur(40px) saturate(1.35); opacity: 0; transition: opacity 600ms; } .hero-flow.in { opacity: var(--flow, .45); }
   .hero-say :is(.facts, .hero-small, .hero-big, .hero-story, .btn-bare) { text-shadow: 0 0 14px rgba(7, 7, 13, .6), 0 1px 3px rgba(7, 7, 13, .55); } .hero .hero-story { max-width: clamp(400px, 37vw, 600px); }
   .hero-shade { display: block; position: absolute; left: 0; bottom: 0; width: max(50%, 800px); height: 66%; opacity: 0; transition: opacity 600ms; background: radial-gradient(100% 100% at 0 100%, rgba(7, 7, 13, .92) 30%, rgba(7, 7, 13, .72) 56%, rgba(7, 7, 13, .3) 80%, transparent); }

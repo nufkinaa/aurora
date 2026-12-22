@@ -22,6 +22,7 @@ jest.mock('../../src/components/Focusable', () => {
 });
 jest.mock('../../src/components/Icon', () => ({__esModule: true, default: () => null}));
 jest.mock('../../src/components/NavRail', () => ({__esModule: true, default: () => null}));
+jest.mock('../../src/components/Trailer', () => ({__esModule: true, default: () => null}));
 jest.mock('../../src/components/WrongSheet', () => ({__esModule: true, default: () => null}));
 jest.mock('../../src/navigation', () => ({}));
 jest.mock('../../src/rootNav', () => ({rootNav: {isReady: () => false}, pushScreen: () => {}}));

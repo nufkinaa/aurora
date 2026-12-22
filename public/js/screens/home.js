@@ -218,13 +218,31 @@ export const renderHome = async (root) => {
     : { paged: true }, { keys });
   const specOf = (home) => home.lead ? leadSpec(home.lead, { onMore: onMore(home.lead, true) })
     : home.pick ? pickSpec(home.pick, { onMore: onMore(home.pick, false) }) : null;
+  // A suggestion's trailer, in the picture, for whoever is looking (a computer's: js/quietTrailer.js).
+  let film = null;
+  let filmFor = null;
+  const trail = (item) => {
+    filmFor = item;
+    if (film) return film.on(item, top && top.node);
+    if (!item || !matchMedia("(min-width: 1000px) and (hover: hover)").matches) return;
+    film = { on() {}, stop() {}, busy: false }; // (one is on its way)
+    import("../quietTrailer.js").then((m) => {
+      if (!screen.isConnected) return;
+      film = m.quietTrailer({ onEnd: () => waitTurn() });
+      film.on(filmFor, top && top.node);
+    }).catch(() => {});
+  };
+  cleanups.push(() => film && film.stop());
   const paintTop = (home) => {
     const spec = specOf(home);
     if (!spec) { if (top) { top.node.remove(); top = null; } return; }
-    if (top) return top.set(spec);
-    top = hero(spec);
-    screen.prepend(top.node);
-    warmTitle(spec.item);
+    if (top) top.set(spec);
+    else {
+      top = hero(spec);
+      screen.prepend(top.node);
+      warmTitle(spec.item);
+    }
+    trail(home.lead ? null : spec.item);
   };
   paintTop(data);
   const under = el("div", {});
@@ -488,7 +506,7 @@ export const renderHome = async (root) => {
     paintTop(shown);
     patchRows(before, shown);
   };
-  const mayTurn = () => screen.isConnected && scrollY < 40 && quietLine() && !document.querySelector("dialog[open], [aria-modal=true]");
+  const mayTurn = () => screen.isConnected && scrollY < 40 && !(film && film.busy) && quietLine() && !document.querySelector("dialog[open], [aria-modal=true]");
   const waitTurn = () => {
     clearTimeout(turnTimer);
     if (turns >= TURNS || reducedMotion()) return;

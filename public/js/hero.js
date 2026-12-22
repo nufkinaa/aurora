@@ -99,8 +99,24 @@ const aim = (img) => {
 // the words (elia, 2026-12-22): the colours of its left side, mirrored so that
 // they meet where it ends. Four by eight of them, so that no shape is left; the
 // stylesheet stretches and blurs them (.hero-flow), and the stars lie over it.
+const W4 = 4, H8 = 8;
+const luma = ([r, g, b]) => 0.3 * r + 0.59 * g + 0.11 * b;
+// How strongly it shines: a dark edge gives all its light, a bright one only as much as words can stand
+// on; and how dark it is under the words. (Also while a trailer moves in the picture: js/quietTrailer.js.)
+export const relight = (flow, shade) => {
+  const px = flow.getContext("2d").getImageData(0, 0, W4, H8).data;
+  let top = 0, low = 0, edge = 0;
+  for (let y = 0; y < H8; y++) for (let x = 0; x < W4; x++) {
+    const l = luma(px.subarray((y * W4 + x) * 4));
+    top = Math.max(top, l);
+    if (x > 1) edge += l / (2 * H8);
+    if (y > 2 && x > 1) low = Math.max(low, l); // (what the words reach over)
+  }
+  flow.style.setProperty("--flow", Math.max(0.3, Math.min(0.8, 80 / (edge + 1), 175 / (top + 1))).toFixed(2));
+  shade.style.opacity = Math.max(0, Math.min(0.75, (low - 125) / 110)).toFixed(2);
+};
 const flowOf = (img, shade) => {
-  const W = 64, H = 32, w = 4, h = 8;
+  const W = 64, H = 32, w = W4, h = H8;
   const c = el("canvas", { class: "hero-flow", width: w, height: h, "aria-hidden": "true" });
   try {
     const small = Object.assign(document.createElement("canvas"), { width: W, height: H }).getContext("2d", { willReadFrequently: true });
@@ -112,19 +128,12 @@ const flowOf = (img, shade) => {
       for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) for (let k = 0; k < 3; k++) sum[k] += px[(y * W + x) * 4 + k] / n;
       return sum;
     };
-    const luma = ([r, g, b]) => 0.3 * r + 0.59 * g + 0.11 * b;
     const g = c.getContext("2d"), out = g.createImageData(w, h);
-    let top = 0, low = 0;
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const of = mean((w - 1 - x) * (W / w), (w - x) * (W / w), y * (H / h), (y + 1) * (H / h));
-      out.data.set([...of, 255], (y * w + x) * 4);
-      top = Math.max(top, luma(of));
-      if (y > 2 && x > 1) low = Math.max(low, luma(of)); // (what the words reach over)
+      out.data.set([...mean((w - 1 - x) * (W / w), (w - x) * (W / w), y * (H / h), (y + 1) * (H / h)), 255], (y * w + x) * 4);
     }
     g.putImageData(out, 0, 0);
-    // a picture with a dark edge gives all its light, a bright one only as much as words can stand on
-    c.style.setProperty("--flow", Math.max(0.3, Math.min(0.8, 80 / (luma(mean(0, 30, 0, H)) + 1), 175 / (top + 1))).toFixed(2));
-    shade.style.opacity = Math.max(0, Math.min(0.75, (low - 125) / 110)).toFixed(2);
+    relight(c, shade);
   } catch {} // (a picture that may not be read: the plain night)
   return c;
 };

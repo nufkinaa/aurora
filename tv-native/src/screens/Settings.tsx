@@ -19,6 +19,7 @@ import {askNotificationPermission, setDownloadNotices} from '../homeScreen';
 import {useMe, useNewUnseen} from '../navSection';
 import {RootStackParamList} from '../navigation';
 import {openActions, openChoose, openJoinParty, openReport, openUpdate} from '../overlay';
+import {isLite} from '../perfTier';
 import {CueText, useAudioFx} from '../playerOptions';
 import {setTvName, systemName, TV_NAMES} from '../remote/identity';
 import {useTvName} from '../remote/useTvName';
@@ -216,6 +217,7 @@ function Watching({prefs, save, kid, navigation, people}: Shared & {people: Retu
       {kid === null ? (
         <Switch uiId="settings.smartnext" label="Have the next episode ready" sub="Aurora fetches it while you watch, so it starts at once." on={prefs.smartDownloads} set={smartDownloads => save({smartDownloads})} />
       ) : null}
+      {isLite() ? null : <Switch uiId="settings.trailers" label="Trailers on Home" sub="What Aurora suggests shows its trailer after a few seconds, without sound." on={prefs.homeTrailers} set={homeTrailers => save({homeTrailers})} />}
       <Group>What you like</Group>
       <Row uiId="settings.taste" label="Pick a few you loved" sub="Home learns from them." onPress={() => navigation.push('Taste')} />
       <Row uiId="settings.history" label="What you've watched" onPress={() => navigation.push('Watched')} />
