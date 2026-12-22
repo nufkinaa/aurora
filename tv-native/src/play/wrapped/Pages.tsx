@@ -1,6 +1,6 @@
 // The pages of Wrapped. A page is laid out whole from the start and each piece comes in at its beat, so
 // nothing on it ever jumps; calm hands it the last beat at once. The screen keeps the clock (screens/Wrapped.tsx).
-import React, {useEffect, useMemo} from 'react';
+import React, {useEffect, useMemo, useState} from 'react';
 import {Animated, Image, StyleProp, StyleSheet, Text, View, ViewStyle} from 'react-native';
 import Svg, {Path} from 'react-native-svg';
 import {artPath, artPx, imgSrc} from '../../api';
@@ -118,13 +118,18 @@ const ICONS: Record<string, string> = {
 };
 
 function Poster({t, width}: {t: Place; width: number}) {
-  const src = t.poster ? imgSrc(artPath(t.poster, artPx(width)) || t.poster) : null;
+  const [lost, setLost] = useState(false);
+  const src = t.poster && !lost ? imgSrc(artPath(t.poster, artPx(width)) || t.poster) : null;
+  // (the letter is for a title with no picture, not for one still on its way)
   return (
     <View style={[styles.poster, {width, height: width * 1.5}]}>
-      <Text style={[styles.letter, {fontSize: width * 0.42, lineHeight: width * 0.5}]} allowFontScaling={false}>
-        {[...t.name][0]}
-      </Text>
-      {src ? <Image source={src} fadeDuration={0} style={StyleSheet.absoluteFill} /> : null}
+      {src ? (
+        <Image source={src} fadeDuration={0} style={StyleSheet.absoluteFill} onError={() => setLost(true)} />
+      ) : (
+        <Text style={[styles.letter, {fontSize: width * 0.42, lineHeight: width * 0.5}]} allowFontScaling={false}>
+          {[...t.name][0]}
+        </Text>
+      )}
     </View>
   );
 }
