@@ -124,6 +124,7 @@ const publicClient = (c) => ({
   activity: c.activity,
   details: c.details,
   position: c.position,
+  posAt: c.posAt || null, // when that position was heard (lastSeen moves with a bare heartbeat too)
   mediaDuration: c.mediaDuration,
   streamDuration: c.streamDuration,
   streamReady: c.streamReady,
@@ -495,6 +496,7 @@ const handleMessage = (client, data, ws) => {
       client.streamDuration = typeof data.streamDuration === "number" ? data.streamDuration : null;
       client.streamReady = typeof data.streamReady === "number" ? data.streamReady : null;
       client.lastSeen = new Date().toISOString();
+      client.posAt = Date.now();
       // Paused: the players go on reporting "Watching" every 5 s, paused or
       // not, with the position standing still — the progress journal is
       // written at once rather than at its 30 s cadence.

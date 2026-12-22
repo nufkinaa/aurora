@@ -88,7 +88,7 @@ const CONTROLS = require("./controls-vocab");
 // keys ("?w") are on the same list. test/tel-contract.test.js checks it
 // against the routes in src/routes.
 const SEGMENTS = new Set((
-  "actions admin ai alerts analytics api approve aria2-limits auth auth-mode auto avatar-image avatars backups ban broadcast cancel catalog changelog " +
+  "actions activity admin ai alerts analytics api approve aria2-limits auth auth-mode auto avatar-image avatars backups ban broadcast cancel catalog changelog " +
   "claim claimable collection css decline describe device discover dismiss download downloads email embedded enter exit ext " +
   "fetch file follow for force-reset frame genres google google-check healer health healthz hls home imdb-for img intro item jit keep key kick " +
   "kids kids-pin library link lock login logout logs mark me meta netprobe next-episode offline options overview party password pending people " +

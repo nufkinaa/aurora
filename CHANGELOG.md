@@ -4,6 +4,18 @@ Shown inside the app under What's new. Newest first; one "## version — date"
 heading per release, plain bullets under it. Releases before 1.15.31 are in this
 file's git history.
 
+## 1.15.57 — 2026-12-22
+
+The admin page only; the TV and phone apps stay at 5.9.17 and 1.1.14. elia: "its too simplified and without icons which makes things hard to find stuff and navigate around. also the live exact progress of what people watch now was good and you removed it."
+
+- **Everything can be found.** On a computer a menu at the left shows all five places and all twenty pages, each with its icon and a number where something waits. On a phone the search button opens the same map, and every place shows its pages as tiles. Each place has its own colour.
+- **Who watches what, to the second.** Poster, episode, person, device, the running clock ("20:31 / 51:00"), how long they have been at it and when it ends. It moves by itself and a pause shows at once. First on Home, whole on Activity, and on the person's own page.
+- **Activity is live**: under the viewers, every other screen that has Aurora open and what it is doing. Press one for its device and address. The charts moved to Watch time.
+- **Home says what waits for you**, then the house in numbers: watched today, how fast a film starts, downloads, free space, converting, running time.
+- Restart and Update say who is watching and until when before they do it.
+- People shows who is here and who came last, the rest when asked. "Help them sign in" has the three ways in one place.
+- A problem is named in words ("The newest backup could not be put back", not "backup-drill").
+
 ## 1.15.56 — 2026-12-22
 
 The server and the website; the TV and phone apps stay at 5.9.17 and 1.1.14. Nothing new to look at yet: this is what the coming redesign stands on.

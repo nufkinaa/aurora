@@ -1,7 +1,8 @@
 // One person: help them in, what they watch, where they are signed in.
-import { h, nm, call, post, del, forget, row, btn, section, toggle, face, sheet, ask, buttons, cancel, toast, later, n, bytes, dur, ago, when, ms, Fail } from "/admin/core.js";
+import { h, nm, call, post, del, forget, row, btn, section, toggle, icon, face, sheet, ask, buttons, cancel, toast, later, n, bytes, dur, ago, when, ms, Fail } from "/admin/core.js";
 import { everyone, news, stateOf } from "/admin/people.js";
-import { codeSheet, deviceName } from "/admin/home.js";
+import { codeSheet } from "/admin/waits.js";
+import { deviceName, deviceKind, screenButtons, nowList, hearLive, liveNews, stamp } from "/admin/live.js";
 
 const EVENT = {
   "reset-asked": "Asked for a new password", "reset-approved": "You gave a code", "reset-declined": "You said no to a code",
@@ -20,25 +21,25 @@ const view = (p, s) => {
   return h`
     <div class="who" data-k="who">${face(p)}<div class="grow"><h1>${nm(p.name)}</h1><p>${stateOf(p)}</p></div></div>
     ${about.length ? h`<p class="still" data-k="about">${about.map((x, i) => h`${i ? ", " : ""}${nm(x)}`)}</p>` : ""}
-    <div class="ends start" data-k="help">${p.locked ? btn("lock", "Let them back in", { cls: "white" }) : p.kids || cm.on ? "" : btn("code", "Give a sign-in code", { cls: "white" })}${btn("setpw", "Set a password", { cls: (p.kids || cm.on) && !p.locked ? "white" : "glass" })}</div>
+    <div class="ends start" data-k="help">${p.locked ? btn("lock", "Let them back in", { cls: "white" }) : ""}${btn("help", "Help them sign in", { ic: "key", cls: p.locked ? "glass" : "white" })}</div>
     ${p.mustReset ? h`<p class="still" data-k="must">They have to choose a new password before they can watch. ${btn("reset", "Take that back", { cls: "link" })}</p>` : ""}
     <div class="two">
     <div data-k="left">
-      ${section("Watched lately", recent.length ? h`<div class="rows">${recent.slice(0, s.ui.all ? 60 : 5).map((x) => row({ k: x.id, name: nm(x.content), note: `${x.live ? "now" : when(x.startedAt)}${deviceName(x.device) ? `, ${deviceName(x.device)}` : ""}`, value: dur(x.watchedSec) }))}</div>${recent.length > 5 && !s.ui.all ? btn("all", "Show more", { cls: "more" }) : ""}`
+      ${p.now.length ? section("Watching now", nowList(p)) : ""}
+      ${section("Watched lately", recent.length ? h`<div class="rows">${recent.slice(0, s.ui.all ? 60 : 5).map((x) => row({ k: x.id, ic: deviceKind(x.device), cls: x.live ? "here" : "", name: nm(x.content), note: `${x.live ? "now" : when(x.startedAt)}${deviceName(x.device) ? `, ${deviceName(x.device)}` : ""}`, value: dur(x.watchedSec) }))}</div>${recent.length > 5 && !s.ui.all ? btn("all", "Show more", { cls: "more" }) : ""}`
         : h`<p class="still">Nothing yet.</p>`)}
       ${p.downloads.length ? section("Downloads", h`<div class="rows">${p.downloads.slice(0, 5).map((j) => row({ k: j.id, name: nm(j.label || j.title), note: `${ago(j.at)}${j.sizeBytes ? `, ${bytes(j.sizeBytes)}` : ""}`, value: { done: "in the library", downloading: `${Math.round((j.progress || 0) * 100)}%`, pending: "waits for you", error: "failed", declined: "turned down", canceled: "stopped", approved: "in line" }[j.status] || j.status }))}</div>`) : ""}
     </div>
     <div data-k="right">
       ${section("Signed in on", p.access.length ? h`<div class="rows">${p.access.map((a) => row({
-        k: a.ip, lead: h`<i class="dot ${here.has(a.ip) ? "good" : ""}"></i>`, name: deviceName(a.device) || "A device", note: h`${a.ip}, ${here.has(a.ip) ? "here now" : ago(a.last)}${a.fails ? `, ${n(a.fails, "wrong password")}` : ""}`,
+        k: a.ip, ic: deviceKind(a.device), cls: here.has(a.ip) ? "here" : "", name: deviceName(a.device) || "A device", note: h`${a.ip}, ${here.has(a.ip) ? "here now" : ago(a.last)}${a.fails ? `, ${n(a.fails, "wrong password")}` : ""}`,
         act: a.banned ? btn("free", "Unblock", { id: a.ip, cls: "small glass" }) : btn("ban", "Block", { id: a.ip, cls: "small quiet" }),
       }))}</div>${btn("kick", "Sign out everywhere", { cls: "more" })}` : h`<p class="still">Nowhere yet.</p>`)}
       ${section("This profile", h`<div class="rows">
-        ${cm.on ? row({ name: "Children's mode", note: `Shows ${upTo(cm.maxAge)}. Turned on ${cm.since ? ago(cm.since) : "in their settings"}.`, act: toggle("child", true, "Children's mode") }) : ""}
-        ${cm.passcodeSet ? row({ name: "Children's mode passcode", note: "Forgotten? Clear it: the mode goes off and they choose a new one.", act: btn("passcode", "Clear", { cls: "small glass" }) }) : ""}
-        ${p.hasPassword && !p.mustReset ? row({ name: "New password", note: "Signs them out and makes them choose another.", act: btn("reset", "Ask for one", { cls: "small glass" }) }) : ""}
-        ${p.locked ? "" : row({ name: "Pause this profile", note: "Nobody can use it until you let them back in.", act: btn("lock", "Pause", { cls: "small glass" }) })}
-        ${row({ name: "Delete this profile", note: "Their list, ratings and places in films go with it.", act: btn("remove", "Delete", { cls: "small quiet red" }) })}</div>`)}
+        ${cm.on ? row({ ic: "person", name: "Children's mode", note: `Shows ${upTo(cm.maxAge)}. Turned on ${cm.since ? ago(cm.since) : "in their settings"}.`, act: toggle("child", true, "Children's mode") }) : ""}
+        ${cm.passcodeSet ? row({ ic: "key", name: "Children's mode passcode", note: "Forgotten? Clear it: the mode goes off and they choose a new one.", act: btn("passcode", "Clear", { cls: "small glass" }) }) : ""}
+        ${p.locked ? "" : row({ ic: "pause", name: "Pause this profile", note: "Nobody can use it until you let them back in.", act: btn("lock", "Pause", { cls: "small glass" }) })}
+        ${row({ ic: "bin", name: "Delete this profile", note: "Their list, ratings and places in films go with it.", act: btn("remove", "Delete", { cls: "small quiet red" }) })}</div>`)}
       ${p.authLog.length ? h`<section data-k="log"><details><summary>Sign-in history</summary><div class="rows">${p.authLog.map((e, i) => row({ k: `${e.at}-${i}`, name: EVENT[e.type] || e.type, note: `${when(e.at)}${e.device ? `, ${e.device}` : ""}${e.ip ? `, ${e.ip}` : ""}` }))}</div></details></section>` : ""}
     </div></div>`;
 };
@@ -46,7 +47,17 @@ const view = (p, s) => {
 const at = (s) => `/api/admin/profiles/${encodeURIComponent(s.data.id)}`;
 const again = (s) => { forget("people"); return s.load({ quiet: true }); };
 const on = {
+  ...screenButtons,
   all: (_, s) => { s.ui.all = true; s.draw(); },
+  help: (_, s) => {
+    const p = s.data;
+    const way = (act, ic, name, note) => h`<button type="button" class="row way" data-do="${act}"><span class="ic">${icon(ic)}</span><span class="grow"><b>${name}</b><small>${note}</small></span><span class="chev">${icon("next")}</span></button>`;
+    const go = (act) => ({ sheet: x }) => { x.close(); return on[act](null, s); };
+    sheet(() => h`<h2>Help ${nm(p.name)} sign in</h2><div class="rows">
+      ${p.kids || (p.childMode && p.childMode.on) ? "" : way("code", "key", "Give a code", "They type it on the sign-in screen and choose a new password.")}
+      ${way("setpw", "pen", "Set a password", "You choose it and tell them.")}
+      ${p.hasPassword && !p.mustReset ? way("reset", "again", "Ask for a new one", "They are signed out and have to choose another.") : ""}</div>${buttons(cancel())}`, { code: go("code"), setpw: go("setpw"), reset: go("reset") });
+  },
   code: async (_, s) => codeSheet(s.data.name, await post(`${at(s)}/reset-code`)),
   setpw: (_, s) => {
     const { name, id } = s.data;
@@ -113,12 +124,16 @@ const on = {
 
 export default {
   person: {
-    title: (s) => (s.data ? s.data.name : ""), quiet: true, up: "people", view, on, news: [...news, "watch_history_update", "download_update"],
+    title: (s) => (s.data ? s.data.name : ""), quiet: true, up: "people", view, on, news: [...news, ...liveNews, "download_update"], heard: hearLive,
+    tick: (s) => { if (s.data.now.length) s.draw(); },
     load: async (s) => {
       const p = (await everyone(s)).people.find((x) => x.id === s.args[0]);
       if (!p) throw new Fail("That person is not here any more.", 404);
-      const sessions = await call(`/api/admin/sessions?limit=60&profile=${encodeURIComponent(p.name)}`).catch(() => []);
-      return { ...p, recent: sessions.filter((x) => x.live || x.watchedSec >= 5) };
+      const [sessions, live] = await Promise.all([
+        call(`/api/admin/sessions?limit=60&profile=${encodeURIComponent(p.name)}`).catch(() => []),
+        call("/api/admin/activity").catch(() => ({ at: Date.now(), now: [] })),
+      ]);
+      return stamp({ ...p, recent: sessions.filter((x) => x.live || x.watchedSec >= 5), at: live.at, screens: live.screens || [], now: live.now.filter((x) => x.person && x.person.id === p.id) });
     },
   },
 };

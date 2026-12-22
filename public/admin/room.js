@@ -36,9 +36,9 @@ const view = (d, s) => {
         return list.length ? section(title, h`<div class="rows">${list.slice(0, show).map((r) => line(r, s))}</div>${list.length > show ? btn("more", `Show all ${list.length}`, { id: g, cls: "more" }) : ""}`, h`<span class="val">${bytes(total(list))}</span>`) : "";
       })}` : empty("Everything here was watched lately, or is too new to let go.")}
     ${section("What is offered", h`<div class="rows">
-      ${row({ name: "When nobody watched it for", act: pick("days", rule.untouchedDays, [...new Set([30, 45, 60, 90, 180, 365, rule.untouchedDays])].sort((a, b) => a - b).map((x) => [x, n(x, "day")]), "When nobody watched it for") })}
-      ${row({ name: "Files I added myself", act: toggle("uploads", rule.untouchedUploads, "Offer files I added myself") })}
-      ${row({ name: "What is on somebody's list", act: toggle("mylist", !rule.untouchedKeepMyList, "Offer what is on somebody's list") })}</div>
+      ${row({ ic: "clock", name: "When nobody watched it for", act: pick("days", rule.untouchedDays, [...new Set([30, 45, 60, 90, 180, 365, rule.untouchedDays])].sort((a, b) => a - b).map((x) => [x, n(x, "day")]), "When nobody watched it for") })}
+      ${row({ ic: "add", name: "Files I added myself", act: toggle("uploads", rule.untouchedUploads, "Offer files I added myself") })}
+      ${row({ ic: "wish", name: "What is on somebody's list", act: toggle("mylist", !rule.untouchedKeepMyList, "Offer what is on somebody's list") })}</div>
       ${away.length ? h`<details data-k="away"><summary>Kept for people who are away<span class="val">${away.length}</span></summary><div class="rows">${away.slice(0, 60).map((r) => row({ k: r.key, name: nm(r.name), note: nm(why(r)), value: bytes(size(r)), act: btn("away", "Delete", { id: r.key, cls: "small quiet red", name: r.name }) }))}</div></details>` : ""}
       ${d.removed.length ? h`<details data-k="gone"><summary>Deleted lately<span class="val">${d.removed.length}</span></summary><div class="rows">${d.removed.slice(0, 30).map((r, i) => row({ k: `${r.at}-${i}`, name: nm(r.name), value: bytes(r.sizeBytes || 0) }))}</div></details>` : ""}`)}
     ${on.length ? h`<div class="bar" data-k="bar"><span class="grow"><b>${bytes(total(on))}</b><small>${n(on.length, "title")}</small></span>${btn("none", "None", { cls: "quiet" })}${btn("delete", "Delete", { cls: "white" })}</div>` : ""}`;
