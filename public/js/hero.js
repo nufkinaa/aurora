@@ -12,16 +12,30 @@ const HUB = "https://images.metahub.space";
 
 // The pictures to try, best first: the catalogue's artwork, then what the
 // title itself has (a frame of the file), then its poster.
+const box = () => ({ clientWidth: innerWidth, clientHeight: innerHeight * 0.74 }); // (not on the page yet)
 const picturesFor = (item, wide) => {
   const id = imdbOf(item);
   return [id && `${HUB}/background/${wide > 1280 ? "large" : "medium"}/${id}/img`, item.backdrop, item.cover || item.poster].filter(Boolean);
 };
 
 // How wide the picture has to be to fill the box, on this screen.
-const widthFor = (box) => {
-  const w = box.clientWidth || innerWidth;
-  const h = box.clientHeight || innerHeight * 0.74;
+const widthFor = (at) => {
+  const w = at.clientWidth || innerWidth;
+  const h = at.clientHeight || innerHeight * 0.74;
   return Math.min(1920, Math.ceil(Math.max(w, (h * 16) / 9) / 80) * 80);
+};
+
+const sizesFor = (at) => {
+  const w = widthFor(at);
+  return { w, wide: w * Math.min(2, devicePixelRatio || 1) };
+};
+// The picture and the drawn name a title's page will show, fetched ahead (js/prefetch.js).
+export const warmPicture = (item) => {
+  const { w, wide } = sizesFor(box());
+  const id = imdbOf(item);
+  for (const src of [artUrl(picturesFor(item, wide)[0], w), id && !plain.has(id) && artUrl(`${HUB}/logo/medium/${id}/img`, 440)]) {
+    if (src) Object.assign(new Image(), { fetchPriority: "low", src });
+  }
 };
 
 // Titles known to have no drawn name: theirs is typed at once, no waiting.
@@ -56,10 +70,8 @@ export const hero = (first, { tag = "h1", cls = "" } = {}) => {
   let shown = null;
 
   const paintArt = (item, swap) => {
-    const box = node.isConnected ? node : { clientWidth: innerWidth, clientHeight: innerHeight * 0.74 };
-    const w = widthFor(box);
-    const dpr = Math.min(2, devicePixelRatio || 1);
-    const tries = picturesFor(item, w * dpr);
+    const { w, wide } = sizesFor(node.isConnected ? node : box());
+    const tries = picturesFor(item, wide);
     const img = el("img", { class: "hero-img", alt: "", decoding: "async" });
     img.fetchPriority = "high";
     const next = () => {

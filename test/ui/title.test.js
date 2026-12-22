@@ -52,13 +52,15 @@ ui.test("a show opens at your episode; one press plays it; Watched up to here ti
   const me = await freshProfile();
   await signIn(me);
   await goto(`#/show/${lib.show.id}`);
-  await row(page, "1x3").locator('[data-ui="detail.episode.wish"]').click();
+  await row(page, "1x2").locator('[data-ui="detail.episode.wish"]').click();
   await page.getByRole("menuitem", { name: "Watched up to here" }).click();
-  await page.locator(".ep-fold, .hero-small").first().waitFor();
+  await page.locator(".ep-fold").waitFor();
+  await page.waitForFunction(() => /S1 E3/.test(document.querySelector('[data-ui="detail.play"]')?.textContent || ""));
   const seen = (await api.state(me)).progress;
-  for (const e of [lib.e1, lib.e2, lib.e3]) assert.equal(seen[e.id].finished, true, `episode ${e.episode}`);
+  for (const e of [lib.e1, lib.e2]) assert.equal(seen[e.id].finished, true, `episode ${e.episode}`);
+  assert.ok(!(seen[lib.e3.id] || {}).finished, "the one after it is not touched");
   await page.locator(".toast").getByText("Undo").click();
-  await page.waitForFunction(() => !document.querySelector(".ep.seen"));
+  await page.locator(".ep-fold").waitFor({ state: "detached" });
   await api.setProgress(me, lib.e2.id, 6, lib.e2.duration);
   await goto("#/");
   await goto(`#/show/${lib.show.id}`);
@@ -77,16 +79,16 @@ ui.test("an address that names an episode opens there, and Play means that one",
 });
 
 ui.test("the version you choose is the one that plays, there and after a reload", async ({ page, srv, goto, signIn, freshProfile, api }) => {
-  const dir = path.join(srv.library.movies);
-  const file = fs.readdirSync(dir, { recursive: true }).map(String).find((f) => /Test Film Three.*\.mp4$/.test(f));
-  const from = path.join(dir, file);
-  for (const n of [2, 3]) fs.copyFileSync(from, from.replace(/\.mp4$/, ` (${n}).mp4`));
+  const name = "Test Film Three (2022)";
+  const dir = path.join(srv.library.movies, name);
+  fs.mkdirSync(dir, { recursive: true });
+  for (const n of ["", " (2)", " (3)"]) fs.copyFileSync(path.join(srv.extras, "movies", name, `${name}.mp4`), path.join(dir, `${name}${n}.mp4`));
   await api.rescan();
   let film = null;
   for (let i = 0; i < 60 && !((film && film.versions) || []).length; i++) {
     const found = (await api.library()).movies.find((m) => m.title === "Test Film Three");
-    film = await api.item(found.id);
-    if (!(film.versions || []).length) await new Promise((r) => setTimeout(r, 250));
+    film = found && await api.item(found.id);
+    if (!((film && film.versions) || []).length) await new Promise((r) => setTimeout(r, 250));
   }
   assert.equal(film.versions.length, 3);
   await signIn(await freshProfile());
@@ -131,7 +133,7 @@ ui.test("not here yet: Play fetches the best one, says how long, and starts it b
   await say(page, { type: "download_update", job: { ...job, progress: 0.5, etaSec: 110 } });
   await page.getByText("Ready in about 2 minutes").waitFor();
   // it lands: the film is in the library now, under this title
-  await page.route("**/api/library", async (r) => { const res = await r.fetch(); const j = await res.json(); j.movies.push({ ...lib.film1, imdbId: "tt7777001" }); await r.fulfill({ response: res, json: j }); });
+  await page.route(/\/api\/library(\?|$)/, async (r) => { const res = await r.fetch(); const j = await res.json(); j.movies.push({ ...lib.film1, imdbId: "tt7777001" }); await r.fulfill({ response: res, json: j }); });
   await say(page, { type: "download_update", job: { ...job, status: "done", progress: 1, libraryId: lib.film1.id } });
   await page.waitForFunction((id) => location.hash === `#/play/${id}`, lib.film1.id);
 });

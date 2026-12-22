@@ -171,15 +171,6 @@ export const heroCover = (u) =>
   typeof u === "string" && /^https:\/\/[a-z0-9.-]*metahub\.space\/poster\/(small|medium)\//.test(u)
     ? u.replace(/\/poster\/(small|medium)\//, "/poster/large/")
     : u;
-// Is the poster what this screen's hero shows (the portrait rule in CSS)?
-export const heroShowsPoster = () => {
-  try { return matchMedia("(max-width: 900px) and (orientation: portrait)").matches; } catch { return false; }
-};
-
-// How wide a full-bleed hero backdrop is worth fetching for this screen.
-// (CSS pixels — artUrl multiplies by the screen's density and stops at the
-// source's own 1920.)
-export const heroArtWidth = ({ full = false } = {}) => Math.min(lite() && !full ? 780 : ART_MAX, window.innerWidth);
 
 // A poster <img> that can never strand a grey tile. Browsers never retry a
 // failed image on their own, so one transient CDN hiccup used to leave a

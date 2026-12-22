@@ -28,9 +28,10 @@ export const seriesNote = async (t) => {
   const tmdbId = t.meta && t.meta.tmdbId;
   const { franchise: f } = await api.franchiseFor(t.imdbId, { type: t.isShow ? "series" : "movie", tmdbId, profileId: who });
   if (f) {
-    const { entries = [] } = await api.franchise(f.id, { profileId: who });
-    const i = entries.findIndex((e) => e.imdbId === t.imdbId);
-    const text = seriesWords(f.position, f.total, i > 0 ? entries[i - 1].title : null, entries[i + 1] && entries[i + 1].title);
+    // (one that is optional in the series has no number: "Part of the Test Saga")
+    const main = f.position ? ((await api.franchise(f.id, { profileId: who })).entries || []).filter((e) => e.position) : [];
+    const i = main.findIndex((e) => e.imdbId === t.imdbId);
+    const text = f.position ? seriesWords(f.position, f.total, i > 0 ? main[i - 1].title : null, i >= 0 && main[i + 1] && main[i + 1].title) : f.line;
     return note(text, { "data-ui": "detail.franchise", title: f.name }, () => navigate(`#/franchise/${encodeURIComponent(f.id)}`));
   }
   if (t.isShow) return null;

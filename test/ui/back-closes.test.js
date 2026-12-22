@@ -16,12 +16,12 @@ const menu = (page) => page.evaluate(async () => {
   const { openDialog } = await import("/js/ui.js");
   const b = document.createElement("button");
   document.querySelector("#app .screen").append(b);
-  openMenu(b, [{ label: "Ask", do: () => { window._d = openDialog({ title: "Asked", body: [] }); } }, { label: "Go", to: "#/settings" }]);
+  openMenu(b, [{ label: "Ask", do: () => { window._d = openDialog({ title: "Asked", body: [] }); } }, { label: "Go", to: "#/movies" }]);
 });
 
 ui.test("Back closes a dialog, a menu, and one over the other, and the page stays", { viewport: DESKTOP }, async ({ page, lib, freshProfile, signIn, goto }) => {
-  await signIn(page, await freshProfile("Back"));
-  await goto(page, `#/movie/${lib.one.id}`);
+  await signIn(await freshProfile());
+  await goto(`#/movie/${lib.film1.id}`);
   const here = page.url();
   const stays = async (left) => { await settle(page); assert.equal(await open(page), left); assert.equal(page.url(), here); };
 
@@ -58,7 +58,7 @@ ui.test("Back closes a dialog, a menu, and one over the other, and the page stay
   // to another page from a menu, and Back again: one press
   await menu(page);
   await page.getByRole("menuitem", { name: "Go" }).click();
-  await page.waitForFunction(() => location.hash === "#/settings");
+  await page.waitForFunction(() => location.hash === "#/movies");
   await page.goBack();
   await page.waitForFunction((h) => location.href === h, here);
   await stays(0);
@@ -69,8 +69,8 @@ ui.test("Back closes a dialog, a menu, and one over the other, and the page stay
 });
 
 ui.test("a dialog with steps goes one step back, then closes", { viewport: DESKTOP }, async ({ page, lib, freshProfile, signIn, goto }) => {
-  await signIn(page, await freshProfile("Steps"));
-  await goto(page, `#/movie/${lib.one.id}`);
+  await signIn(await freshProfile());
+  await goto(`#/movie/${lib.film1.id}`);
   await page.evaluate(async () => {
     const { openDialog } = await import("/js/ui.js");
     window._step = 2;
@@ -84,3 +84,5 @@ ui.test("a dialog with steps goes one step back, then closes", { viewport: DESKT
   assert.equal(await open(page), 0);
   assert.match(page.url(), /#\/movie\//);
 });
+
+ui.run({ concurrency: 2 });
