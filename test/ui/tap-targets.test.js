@@ -95,7 +95,7 @@ ui.test("phone: every control on the main screens answers a finger in at least 4
   await stageFilm(page);
   const screens = [
     ["Home", "#/", ".card-remove"],
-    ["Search", "#/search", ".recent-x"],
+    ["Search", "#/search", ".find-line .icon-btn"],
     ["a library film", `#/movie/${lib.film1.id}`, ".star"],
     ["a catalogue film", `#/discover/movie/${FILM}`, ".cast-name"],
     ["a show", `#/show/${lib.show.id}`, ".star"],
