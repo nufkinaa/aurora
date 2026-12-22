@@ -41,6 +41,8 @@ export const fmtSize = (b: number): string => {
 };
 /** Is there room, with a little to spare? */
 export const roomFor = (sizeBytes: number, freeBytes: number): boolean => !(sizeBytes > 0 && freeBytes > 0 && sizeBytes * 1.05 > freeBytes);
+/** Would this file fit at that size? (`times`: that many of them) */
+export const fits = (options: Option[], size: OfflineQuality, times: number, freeBytes: number) => roomFor((pickOption(options, size)?.sizeBytes || 0) * times, freeBytes);
 
 // ---- the sound (one copy, one sound) ----
 const LANG2: Record<string, string> = {eng: 'en', heb: 'he', fre: 'fr', fra: 'fr', ger: 'de', deu: 'de', spa: 'es', ita: 'it', rus: 'ru', jpn: 'ja', kor: 'ko', chi: 'zh', zho: 'zh', por: 'pt', ara: 'ar', dut: 'nl', nld: 'nl', swe: 'sv', nor: 'no', dan: 'da', fin: 'fi', pol: 'pl', tur: 'tr', hin: 'hi', tha: 'th', ukr: 'uk', gre: 'el', ell: 'el', cze: 'cs', ces: 'cs', hun: 'hu', rum: 'ro', ron: 'ro'};

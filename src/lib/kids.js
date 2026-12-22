@@ -333,14 +333,14 @@ const createGate = (deps) => {
         const hop = method === "POST" && rest === "/unlock" &&
           !!other && typeof other.maxAge === "number" && other.maxAge <= max;
         if (hop) return next();
-        return deny("Children mode is on on this device — the passcode switches it.", { kidsLocked: true });
+        return deny("This device is in Children mode. The passcode ends it.", { kidsLocked: true });
       }
       if (id === kid.profile) {
         // What a child must not do to the profile: put a password on it, repoint its
         // sign-in, delete it, or sign the account out everywhere. The admin's People tab
         // still can.
         if ((method === "DELETE" && rest === "") || (method === "POST" && /^\/(password|email|signout-everywhere)$/.test(rest))) {
-          return deny("Children mode is on — that can't be changed now.");
+          return deny("That can't be changed in Children mode.");
         }
         // (on a parent's account in Children mode these hold the parent's own titles)
         if (method === "GET" && (rest === "/watchlist" || rest === "/watch-history")) return fields("items");

@@ -8,7 +8,7 @@ import {api, ApiError, artSrc, getActiveProfile, getBaseUrl, HeroItem, mediaHead
 import {showToast} from '../../toast';
 import {PHONE_APP_VERSION} from '../../update';
 import {knowHere} from './reach';
-import {ACTIVE_STATES, copyName, defaultSound, fromSaver, JobState, MOVING_STATES, OfflineQuality, Option, pickOption, roomFor, sameLang, SaverStatus, Sound, soundLabel} from './rules';
+import {ACTIVE_STATES, copyName, defaultSound, fits, fromSaver, JobState, MOVING_STATES, OfflineQuality, Option, pickOption, roomFor, sameLang, SaverStatus, SIZES, Sound, soundLabel} from './rules';
 import {FINISHED_AT, STORAGE_DEFAULTS, StoragePrefs, Volume} from './storage';
 
 type Native = {
@@ -286,6 +286,8 @@ type Asked = {
   sounds: Sound[];
   /** how many titles of this length the answer is for */
   times: number;
+  /** the settled size did not fit: the room there is, and a size for this once */
+  free?: number;
 };
 /** Asks what is still open (choose.tsx). Null: the person closed it. */
 export type Chooser = (o: Asked) => Promise<{size: OfflineQuality; sound: number | null} | null>;
@@ -313,7 +315,18 @@ async function decide({options, sounds}: Got, item: Pick<SaveItem, 'originalLang
   const usual = defaultSound(sounds, languages().heard, item.originalLanguage);
   const wanted = (o.quality || prefs.quality) as OfflineQuality;
   const ask = {options, size: wanted === 'ask' ? null : wanted, sounds: o.quality ? [] : openSounds(sounds, usual), times};
-  const said = ask.size && !ask.sounds.length ? {size: ask.size, sound: null} : await choose(ask);
+  let said = ask.size && !ask.sounds.length ? {size: ask.size, sound: null} : await choose(ask);
+  if (said && !o.quality) {
+    // the size they always take does not fit here: once more, with the ones that do
+    const free = await freeSpace();
+    const {size, sound} = said;
+    if (!fits(options, size, times, free)) {
+      if (SIZES.some(s => fits(options, s.id, times, free))) {
+        const smaller = await choose({...ask, size: null, sounds: [], free});
+        said = smaller && {...smaller, sound};
+      } else if (times === 1) throw new Error('no room');
+    }
+  }
   return said && {size: said.size, speaks: said.sound === null ? null : sounds[said.sound].language || null, ...copyAt({options, sounds}, said.size, said.sound ?? usual)};
 }
 /** The copy a size and a sound come to. */

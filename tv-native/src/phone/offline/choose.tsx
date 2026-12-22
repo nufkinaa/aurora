@@ -4,7 +4,7 @@ import React from 'react';
 import {closeOverlay, openPanel, overlayOpen} from '../../overlay';
 import Line from '../ui/Line';
 import Sheet, {useCloseSheet} from '../ui/Sheet';
-import {OfflineQuality, sizeRows, soundLabel} from './rules';
+import {fits, fmtSize, OfflineQuality, sizeRows, soundLabel} from './rules';
 import {Chooser, setOfflinePrefs} from './store';
 
 type Row<T> = {id: T; label: string; sub?: string | null; size?: string};
@@ -48,6 +48,15 @@ const askOne = <T,>(title: string, sub: string, rows: Row<T>[]) =>
 
 export const choose: Chooser = async o => {
   let size: OfflineQuality | null = o.size;
+  if (o.free) {
+    const {free, times} = o;
+    size = await askOne(
+      `${times > 1 ? "They don't" : "It doesn't"} fit at that size`,
+      `There is room for ${fmtSize(free)} on this device. This is for this download only.`,
+      sizeRows(o.options, times).filter(r => fits(o.options, r.id, times, free)),
+    );
+    if (!size) return null;
+  }
   if (!size) {
     const rows = sizeRows(o.options, o.times);
     size = rows.length ? await askOne('How big should downloads be?', 'Asked once. You can change it in Settings.', rows) : 'original';

@@ -150,7 +150,8 @@ export function useProfileWall(onChosen: OnChosen) {
         if (e instanceof ApiError && e.status === 429) show(e.message);
         else if (e instanceof ApiError && e.status === 401) show("That's not it. Try again.");
         else if (e instanceof ApiError && e.status === 403) {
-          show(`${p.name} is locked. Ask the admin.`);
+          // (or this phone is a child's: the server says which)
+          show(e.message === 'locked by admin' ? `${p.name} is locked. Ask the admin.` : e.message);
         } else show("Can't reach Aurora. Check your connection and try again.");
       }
     } finally {

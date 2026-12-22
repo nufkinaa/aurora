@@ -6,6 +6,7 @@ import type {Saved} from '../../src/phone/offline/store';
 const files = new Set<string>();
 let done = false;
 let small = 0;
+let free = 1e12;
 (NativeModules as Record<string, unknown>).AuroraOffline = {
   save: async (key: string, _u: string, _h: object, name: string) => (files.add(name), {key, file: name}),
   saves: async (keys: string[]) => keys.map(key => ({key, state: done ? 'done' : 'running', bytes: 1, total: 2, whole: done})),
@@ -14,7 +15,7 @@ let small = 0;
   // (slow: the saver is asked again while the subtitles are still coming)
   fetchSmall: async () => new Promise(r => setTimeout(() => r(`small${++small}`), 1500)),
   remove: async (f: string) => files.delete(f),
-  space: async () => ({free: 1e12, used: 0}),
+  space: async () => ({free, used: 0}),
   volumes: async () => [],
   setVolume: async () => null,
 };
@@ -60,3 +61,21 @@ test('asked for again during the Undo: the new copy stays', async () => {
   expect(store.offlineFor('f1')).toMatchObject({state: 'done'});
   expect(files.size).toBe(1);
 }, 15000);
+
+test('the size they always take does not fit: asked again with the room there is; none fits: said at once', async () => {
+  const GB = 1024 ** 3;
+  Object.assign(api, {offlineOptions: async () => ({options: [{quality: 'original', sizeBytes: 9 * GB}, {quality: '720', sizeBytes: 1.7 * GB}, {quality: '480', sizeBytes: 0.8 * GB}], audio: []})});
+  const asked: {size: unknown; free?: number}[] = [];
+  const answers = [{size: 'original' as const, sound: null}, {size: '480' as const, sound: null}];
+  const chooser = async (o: {size: unknown; free?: number}) => (asked.push({size: o.size, free: o.free}), answers[asked.length - 1]);
+  free = GB;
+  expect(await store.saveOffline({...film, id: 'f2'}, chooser)).toBe('started');
+  expect(asked).toEqual([{size: null, free: undefined}, {size: null, free: GB}]);
+  expect(store.offlineFor('f2')).toMatchObject({quality: '480'});
+  news = [];
+  free = 1e8;
+  expect(await store.saveOffline({...film, id: 'f3'}, best)).toBe('failed');
+  expect(news[0]).toMatchObject({kind: 'failed', it: {error: 'no room'}});
+  store.removeOffline('f2', null);
+  free = 1e12;
+});
