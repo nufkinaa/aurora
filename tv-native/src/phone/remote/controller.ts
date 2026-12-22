@@ -151,14 +151,19 @@ export function useDeviceState(id: string | null): RemoteState | null {
 
 /** A TV of yours that plays something now. */
 const playing = () => devices.find(d => d.mine && d.state?.now && d.state.appState !== 'background') || null;
-export function usePlayingTv(): Device | null {
-  const [tv, setTv] = useState<Device | null>(playing);
+export const usePlayingTv = () => useLive(copied);
+/** Whether there is one: its bar stands on the dock. */
+export const useTvPlays = () => useLive(plays);
+// (its state changes in place: a copy, so what shows it is drawn again)
+const copied = () => {
+  const d = playing();
+  return d && {...d};
+};
+const plays = () => !!playing();
+function useLive<T>(read: () => T): T {
+  const [now, setNow] = useState<T>(read);
   useEffect(() => {
-    // (its state changes in place: a copy, so what shows it is drawn again)
-    const fn = () => {
-      const d = playing();
-      setTv(d && {...d});
-    };
+    const fn = () => setNow(read);
     listSubs.add(fn);
     stateSubs.add(fn);
     fn();
@@ -167,8 +172,8 @@ export function usePlayingTv(): Device | null {
       listSubs.delete(fn);
       stateSubs.delete(fn);
     };
-  }, []);
-  return tv;
+  }, [read]);
+  return now;
 }
 
 /** What a library item / episode is on the wire (website remote.js wireItem). */

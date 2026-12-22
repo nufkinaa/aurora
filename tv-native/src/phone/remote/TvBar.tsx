@@ -9,10 +9,8 @@ import {useDockHeight} from '../ui/Dock';
 import Icon from '../ui/Icon';
 import Pic from '../ui/Pic';
 import Tap from '../ui/Tap';
-import {colors, EASE, edge, motion, radius, type} from '../theme';
+import {colors, EASE, edge, motion, radius, size, type} from '../theme';
 import {command, usePlayingTv} from './controller';
-
-export const TV_BAR = 68;
 
 export default function TvBar({tv}: {tv: NonNullable<ReturnType<typeof usePlayingTv>>}) {
   const bottom = useDockHeight() + 8;
@@ -35,7 +33,7 @@ export default function TvBar({tv}: {tv: NonNullable<ReturnType<typeof usePlayin
   const name = now.showTitle || now.title || '';
   const where = `${paused ? 'Paused on' : 'On'} ${tv.name}`;
   return (
-    <Animated.View style={[s.bar, {bottom, opacity: up, transform: [{translateY: up.interpolate({inputRange: [0, 1], outputRange: [TV_BAR + 20, 0]})}]}]}>
+    <Animated.View style={[s.bar, {bottom, opacity: up, transform: [{translateY: up.interpolate({inputRange: [0, 1], outputRange: [size.tvBar + 20, 0]})}]}]}>
       <Tap uiId="tvbar.open" onPress={() => pushPhone('Remote', {deviceId: tv.deviceId})} accessibilityRole="button" accessibilityLabel={`${name}. ${where}. Open the remote`} style={s.go}>
         <View style={s.pic}>
           <Icon name="tv" size={20} color={colors.textDim} />
@@ -56,7 +54,7 @@ export default function TvBar({tv}: {tv: NonNullable<ReturnType<typeof usePlayin
 }
 
 const s = StyleSheet.create({
-  bar: {position: 'absolute', left: 8, right: 8, height: TV_BAR, flexDirection: 'row', alignItems: 'center', gap: 4, padding: 8, borderRadius: radius.button, backgroundColor: colors.panel, ...edge},
+  bar: {position: 'absolute', left: 8, right: 8, height: size.tvBar, flexDirection: 'row', alignItems: 'center', gap: 4, padding: 8, borderRadius: radius.button, backgroundColor: colors.panel, ...edge},
   go: {flex: 1, flexDirection: 'row', alignItems: 'center', gap: 13},
   pic: {width: 34, height: 51, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.picture},
   words: {flex: 1, minWidth: 0},

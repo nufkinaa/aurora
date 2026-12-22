@@ -124,9 +124,11 @@ export function Lobby({g, s, guest, colours, onCode, onMore}: {g: Group; s: Grou
         <View style={beside ? st.half : null}>
           {s ? <Wish g={g} s={s} leads={!guest} beside={beside} /> : <View style={[st.wish, beside && st.wishBeside]} />}
           <View style={[st.people, beside && st.peopleBeside]}>{s ? <Seats s={s} colours={colours} /> : <Bone w={58} h={58} r={29} />}</View>
-          <Text style={[type.body, st.centre, st.who]} textBreakStrategy="balanced" accessibilityLiveRegion="polite">
-            {guest ? '' : s && s.members.length > 1 ? joinedLine(s) : 'Waiting for the others'}
-          </Text>
+          {beside && s && s.members.length > 1 ? null : (
+            <Text style={[type.body, st.centre, st.who]} textBreakStrategy="balanced" accessibilityLiveRegion="polite">
+              {guest ? '' : s && s.members.length > 1 ? joinedLine(s) : 'Waiting for the others'}
+            </Text>
+          )}
           {s?.added.length ? <Text style={[type.body, st.centre]}>{`Added: ${s.added.map(a => a.title).join(', ')}`}</Text> : null}
           <View style={[st.acts, beside && st.actsBeside]}>
             {guest ? null : <Btn primary wide label="Start" uiId="group.deal" disabled={!s?.voters} busy={busy === 'start'} onPress={() => run('start', groupApi.start)} style={options?.ai && fontScale > 1.1 && FIRST} />}
@@ -172,7 +174,7 @@ export function Result({g, s, onMore}: {g: Group; s: GroupSession; onMore: (line
         share={calm ? 1 : lit}
         small={beside ? null : 'Tonight'}
         big={pickSays(pick)}
-        facts={[cardMeta(c), c.lib && 'Ready to play']}
+        facts={[...cardMeta(c).split(' · '), c.lib && 'Ready to play']}
         story={beside ? null : c.line}
         after={note ? <Text style={[type.body, st.note]}>{note}</Text> : null}>
         <View style={st.pickActs}>

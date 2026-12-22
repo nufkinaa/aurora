@@ -14,6 +14,7 @@ import {useApp} from '../../AppContext';
 import {useMe} from '../../navSection';
 import {navRef} from '../../rootNav';
 import {phoneNative} from '../native';
+import {useTvPlays} from '../remote/controller';
 import {Arrivals, lookedAtDownloads, useArrivals} from '../arrivals';
 import {placeOf, setTab, Tab, useTab} from '../tabs';
 import {colors, EASE, motion, ramp, size} from '../theme';
@@ -36,8 +37,8 @@ const useDock = () => {
   const flat = width > height;
   return {width, flat, insets, h: (flat ? 50 : size.dock) + Math.max(insets.bottom, 8)};
 };
-/** The room a page leaves at its foot. */
-export const useDockSpace = () => useDock().h + 24;
+/** The room a page leaves at its foot: the dock, and the bar of a TV that plays. */
+export const useDockSpace = () => useDock().h + 24 + (useTvPlays() ? size.tvBar : 0);
 export const useDockHeight = () => useDock().h;
 
 export default function Dock({routes}: {/** the stack's screens, the tabs first */ routes: string[]}) {

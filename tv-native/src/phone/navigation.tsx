@@ -107,7 +107,7 @@ export default function PhoneNavigator() {
   const film = FILM.includes(route);
   const playing = usePlayingTv();
   const bare = stage || NO_DOCK.includes(route);
-  const tv = bare ? null : playing;
+  const tv = bare || route === 'Pick' ? null : playing; // (a page that does not scroll keeps its foot for itself)
   const arrived = () => {
     const r = navRef.getCurrentRoute();
     if (!r) return null;

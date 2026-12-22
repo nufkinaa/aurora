@@ -52,7 +52,7 @@ type Props = {
   bar?: State;
   /** a page that was opened: its name, once it has scrolled out of sight */
   title?: string;
-  /** no bar, only the shade behind the clock: a picture lying on its side needs the height */
+  /** no bar, only the shade behind the clock: a page lying on its side needs the height */
   bare?: boolean;
   /** at the bar's end */
   right?: React.ReactNode;

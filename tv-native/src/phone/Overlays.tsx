@@ -7,7 +7,6 @@ import {dropToast, useToasts} from '../toast';
 import ChooseSheet from './offline/ChooseSheet';
 import {PILL_LIFT, usePillShown} from './offline/reach';
 import SizeSheet from './offline/SizeSheet';
-import {TV_BAR} from './remote/TvBar';
 import ChildModeSheet from './sheets/ChildModeSheet';
 import RecommendSheet from './sheets/RecommendSheet';
 import ReplaceSheet from './sheets/ReplaceSheet';
@@ -92,7 +91,7 @@ function Toasts({film, tvBar}: {film: boolean; tvBar: boolean}) {
   const insets = useSafeAreaInsets();
   const dock = useDockHeight();
   // (above what already stands there: the line that says there is no connection, the bar of a TV)
-  const lift = (usePillShown() ? PILL_LIFT : 0) + (tvBar ? TV_BAR : 0);
+  const lift = (usePillShown() ? PILL_LIFT : 0) + (tvBar ? size.tvBar : 0);
   return (
     <View pointerEvents="box-none" style={[s.toasts, {bottom: film ? insets.bottom + 24 : dock + 24 + lift}]}>
       {list.map(t => (

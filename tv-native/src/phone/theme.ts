@@ -83,6 +83,8 @@ export const size = {
   // the bar at the top and the dock at the foot, without the system's own strips
   bar: 58,
   dock: 64,
+  // the bar of a TV that plays, standing on the dock
+  tvBar: 68,
   // how far the horizon falls from the middle to the sides
   bend: 13,
   track: 4,

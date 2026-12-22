@@ -18,6 +18,7 @@ import type {PhoneStackParamList} from '../navigation';
 import Btn from '../ui/Btn';
 import Empty from '../ui/Empty';
 import Menu, {MenuLines} from '../ui/Menu';
+import {useSideways} from '../ui/Hero';
 import Top from '../ui/Top';
 
 export default function GroupPick({navigation, route}: NativeStackScreenProps<PhoneStackParamList, 'GroupPick'>) {
@@ -41,6 +42,7 @@ export default function GroupPick({navigation, route}: NativeStackScreenProps<Ph
 
   // the cards have the whole screen
   const stage = step === 'swipe' && !g.failed;
+  const beside = useSideways();
   useEffect(() => navigation.setParams({stage}), [navigation, stage]);
   const notice = stage ? s?.notice : undefined;
   useEffect(() => {
@@ -146,7 +148,7 @@ export default function GroupPick({navigation, route}: NativeStackScreenProps<Ph
   return (
     <View style={FILL}>
       {page()}
-      {stage ? null : <Top />}
+      {stage ? null : <Top bare={beside} />}
       {menu ? <Menu lines={menu} onClose={() => setMenu(null)} /> : null}
       {sheet === 'code' ? <CodeSheet join={g.join} onParty={({party, ...to}) => canNavigate(navigation) && navigation.replace('Player', {...to, party} as never)} onClose={() => setSheet(null)} /> : null}
       {sheet === 'add' && s ? <AddSheet code={s.code} onAdded={g.refresh} onClose={() => setSheet(null)} /> : null}
