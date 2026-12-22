@@ -25,6 +25,7 @@ ui.test("a film: Play opens it; left part-way it says Resume; More starts it ove
   await signIn(me);
   await goto(`#/movie/${lib.film1.id}`);
   assert.match(await play(page).textContent(), /^Play$/);
+  assert.match(await page.textContent(".title-page"), /ends \d/, "it is here, so the page says when it would end");
   await play(page).click();
   await page.waitForFunction((id) => location.hash === `#/play/${id}`, lib.film1.id);
   await api.setProgress(me, lib.film1.id, 40, lib.film1.duration);
@@ -169,6 +170,8 @@ ui.test("not here yet: Play fetches the best one, says how long, and starts it b
   const asked = await notHere(page);
   await signIn(await freshProfile());
   await goto("#/discover/movie/tt7777001");
+  await play(page).waitFor();
+  assert.doesNotMatch(await page.textContent(".title-page"), /ends \d/);
   await play(page).click();
   await page.locator(".title-page.waiting").waitFor();
   assert.deepEqual(asked.map((b) => b.infoHash), [FILE.infoHash]);
