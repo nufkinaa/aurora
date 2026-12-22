@@ -31,7 +31,7 @@ const device = (() => {
 const ROOM = "aurora-group"; // this tab's room: coming back lands in it
 
 const button = (label, onclick, { primary = false, ui = null } = {}) => el("button", { type: "button", class: `btn focusable${primary ? " btn-primary" : ""}`, "data-ui": ui, onclick }, label);
-const words = (label, onclick, ui = null) => el("button", { type: "button", class: "link-btn focusable", "data-ui": ui, onclick }, label);
+const words = (label, onclick, { ui = null } = {}) => el("button", { type: "button", class: "link-btn focusable", "data-ui": ui, onclick }, label);
 const names = (list) => (list.length < 2 ? list[0] || "" : list.length > 3 ? `${list.length} people` : `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}`);
 
 // A code from somebody else's screen: a room to choose in, or a film that is running.
@@ -237,7 +237,7 @@ const room = ({ page, pid, options, first, anew }) => {
           leads && options.ai && s.voters ? button("Let Aurora choose", (e) => act("ai", {}, e.currentTarget), { ui: "group.ai" }) : null,
           !leads && isScreen() ? button("Answer here too", (e) => act("role", { role: "voter" }, e.currentTarget), { ui: "group.votehere" }) : null,
           more([add(), leads && bigScreen() && { icon: icons.tv, label: isScreen() ? "Answer here too" : "Only show the pick here", do: () => act("role", { role: isScreen() ? "voter" : "screen" }), ui: "group.screen" }])),
-        leads ? words("Did somebody else start? Type their code", askForCode, "group.join") : null),
+        leads ? words("Did somebody else start? Type their code", askForCode, { ui: "group.join" }) : null),
       el("div", { class: "lobby-code" },
         shows ? el("div", { class: "qr", html: qrSvg(G.joinUrl(location.origin, code), { label: `Join ${code}` }) }) : null,
         el("strong", { "aria-label": `Code ${[...code].join(" ")}` }, code),

@@ -12,14 +12,14 @@ const FAR = { x: 110, y: 100, fling: 0.55 }; // how far, or how fast, a card goe
 
 // top: what stands above the cards. -> { node, update(room), mine(room) }
 export const voteDeck = ({ top, onAdd, send, sent, done }) => {
-  const words = (label, onclick, ui) => el("button", { type: "button", class: "link-btn focusable", "data-ui": ui, onclick }, label);
+  const words = (label, onclick, { ui = null } = {}) => el("button", { type: "button", class: "link-btn focusable", "data-ui": ui, onclick }, label);
   const count = el("span", { class: "deck-count" });
-  const undoBtn = words("Undo", () => undo(), "group.undo");
+  const undoBtn = words("Undo", () => undo(), { ui: "group.undo" });
   const deck = el("div", { class: "deck" });
   const about = el("div", { class: "deck-about", "aria-live": "polite" });
   const node = el("div", { class: "vote" }, el("div", { class: "vote-top" }, top), el("div", { class: "deck-room" }, deck), about,
     el("div", { class: "vote-do" }, Object.entries(VERDICTS).map(([v, { word, ui }]) => el("button", { type: "button", class: `btn focusable${v === "yes" ? " btn-primary" : ""}`, "data-ui": ui, onclick: () => answer(v) }, word))),
-    el("div", { class: "vote-foot" }, undoBtn, count, words("Add a title", onAdd, "group.add")));
+    el("div", { class: "vote-foot" }, undoBtn, count, words("Add a title", onAdd, { ui: "group.add" })));
 
   // what was answered here and the server has not said back yet (null: taken back)
   const local = new Map();

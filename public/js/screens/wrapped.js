@@ -21,7 +21,7 @@ const day = (iso, opts = { month: "long", day: "numeric" }) => {
   const d = new Date(/^\d{4}-\d\d-\d\d$/.test(iso) ? `${iso}T12:00:00` : iso);
   return isNaN(d) ? "" : d.toLocaleDateString("en", opts);
 };
-const button = (label, onclick, ui, primary = false) => el("button", { type: "button", class: `btn focusable${primary ? " btn-primary" : ""}`, "data-ui": ui, onclick }, label);
+const button = (label, onclick, ui, primary = false) => el("button", { type: "button", class: `btn focusable${primary ? " btn-primary" : ""}`, ...ui, onclick }, label);
 
 // ---------- pieces ----------
 // a node that comes in `after` ms, with its page
@@ -140,7 +140,7 @@ const pagesOf = (ctx) => {
     finale: { hold: true, light: 0.7, say: "That was your year. A picture of it, to share.", draw: () => {
       const spot = el("div", { class: "year-card skeleton" });
       ctx.card().then((c) => { if (c) { c.setAttribute("role", "img"); c.setAttribute("aria-label", `${name}'s ${year}: ${R.fmtH(w.totalSec)} watched, ${type.name}`); spot.classList.remove("skeleton"); spot.replaceChildren(c); } });
-      return [later(0, spot), h1(300, "That was your year"), later(600, el("div", { class: "year-end" }, button(canShare() ? "Share" : "Save the picture", ctx.share, "wrapped.share", true), button("Play again", () => ctx.show(), "wrapped.replay"), button("The numbers", () => ctx.numbers(), "wrapped.all")))];
+      return [later(0, spot), h1(300, "That was your year"), later(600, el("div", { class: "year-end" }, button(canShare() ? "Share" : "Save the picture", ctx.share, { "data-ui": "wrapped.share" }, true), button("Play again", () => ctx.show(), { "data-ui": "wrapped.replay" }), button("The numbers", () => ctx.numbers(), { "data-ui": "wrapped.all" })))];
     } },
   };
   return R.chaptersFor(w, { kids }).map((id) => all[id] && { id, ...all[id] }).filter(Boolean);
@@ -155,10 +155,10 @@ const playShow = (screen, ctx) => {
   let light = []; // the animations of the light on the edge
   let here = 0; // where it stands, 0..1
 
-  const tool = (icon, label, ui, onclick) => el("button", { type: "button", class: "icon-btn focusable", "aria-label": label, "data-ui": ui, html: icon, onclick });
-  const prev = tool(icons.chevronLeft, "Back", "story.prev", () => go(at - 1));
-  const hold = tool(icons.pause, "Pause", "story.pause", () => pause(!paused));
-  const next = tool(icons.chevronRight, "Next", "story.next", () => go(at + 1));
+  const tool = (icon, label, ui, onclick) => el("button", { type: "button", class: "icon-btn focusable", "aria-label": label, ...ui, html: icon, onclick });
+  const prev = tool(icons.chevronLeft, "Back", { "data-ui": "story.prev" }, () => go(at - 1));
+  const hold = tool(icons.pause, "Pause", { "data-ui": "story.pause" }, () => pause(!paused));
+  const next = tool(icons.chevronRight, "Next", { "data-ui": "story.next" }, () => go(at + 1));
   const lit = el("div", { class: "year-lit" }, el("div", {}, horizon(1)));
   const sun = el("div", { class: "year-sun" });
   const sky = el("div", { class: "year-light" }, lightCanvas(ctx.w.byHour));
@@ -167,7 +167,7 @@ const playShow = (screen, ctx) => {
   const root = el("div", { class: `year${still ? " still" : ""}` }, sky, lit, stage,
     el("div", { class: "door-ground" }, horizon(0), sun, el("div", { class: "year-hours", "aria-hidden": "true" }, el("span", {}, "6 pm"), el("span", {}, "midnight"), el("span", {}, "6 am")),
       el("div", { class: "door-foot" }, prev, still ? null : hold, next)),
-    el("div", { class: "year-close" }, tool(icons.close, "Close", "story.close", () => ctx.numbers())), live);
+    el("div", { class: "year-close" }, tool(icons.close, "Close", { "data-ui": "story.close" }, () => ctx.numbers())), live);
 
   // The light runs to where the show stands now, and then on with the page.
   const shine = (page) => {
@@ -271,7 +271,7 @@ const showNumbers = (screen, ctx) => {
   const awards = R.awardsFor(w, { kids });
   const devices = w.byDevice || [];
   const all = devices.reduce((n, d) => n + d.sec, 0);
-  const share = button(canShare() ? "Share the picture" : "Save the picture", ctx.share, "wrapped.share");
+  const share = button(canShare() ? "Share the picture" : "Save the picture", ctx.share, { "data-ui": "wrapped.share" });
   screen.replaceChildren(el("header", { class: "page-head" }, el("div", {}, el("h1", { class: "page-title" }, `Your ${year} in numbers`), el("p", { class: "page-sub" }, `Since ${day(w.since, { month: "long", day: "numeric", year: "numeric" })}`)),
     el("div", { class: "room-do" }, el("button", { type: "button", class: "btn btn-primary focusable", "data-ui": "wrapped.story", html: `${icons.play}<span>Play the show</span>`, onclick: () => ctx.show() }), share)),
   el("div", { class: "numbers" },

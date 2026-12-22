@@ -167,7 +167,7 @@ export const cap = (s) => String(s || "").replace(/^./, (c) => c.toUpperCase());
 // One field, its white arrow, and the line under it that helps or says what is wrong (kept free
 // from the start, so nothing moves). `isNew`: a password being chosen.
 //   -> { node, input, value(), say(text), note(text), busy(on), focus() }
-export const ask = ({ key = "", label = "", labelledby = null, type = "text", autocomplete = "off", value = "", help = "", placeholder = "", go = "Continue", arrow = true, isNew = false, personal = null, onGo, ...attrs }) => {
+export const ask = ({ key = "", label = "", labelledby = null, type = "text", autocomplete = "off", value = "", help = "", placeholder = "", go = "Continue", arrow = true, isNew = false, personal = null, onGo, ui = null, ...attrs }) => {
   const id = `ask-${++seq}`;
   const secret = type === "password";
   const input = el("input", {
@@ -177,7 +177,7 @@ export const ask = ({ key = "", label = "", labelledby = null, type = "text", au
   });
   const first = isNew ? PASSWORD_HELP : help;
   const msg = el("p", { class: "ask-note", id: `${id}-m`, "aria-live": "polite" }, first);
-  const send = arrow ? el("button", { type: "submit", class: "ask-go focusable", "aria-label": go, html: icons.back }) : null;
+  const send = arrow ? el("button", { type: "submit", class: "ask-go focusable", "aria-label": go, "data-ui": ui, html: icons.back }) : null;
   const eye = secret ? el("button", { type: "button", class: "ask-eye focusable", "aria-label": "Show password", hidden: true }, "Show") : null;
   const node = el("div", { class: `ask${secret ? " secret" : ""}${arrow ? " arrow" : ""}` }, el("div", { class: "ask-box" }, input, eye, send), msg);
   const f = {
@@ -227,7 +227,7 @@ export const question = ({ title, sub = null, face = null, field = null, under =
   f.addEventListener("submit", (e) => { e.preventDefault(); if (onGo) onGo(); });
   return f;
 };
-export const quiet = (label, onclick, ui = null) => el("button", { type: "button", class: "link-btn focusable", "data-ui": ui, onclick }, label);
+export const quiet = (label, onclick, { ui = null } = {}) => el("button", { type: "button", class: "link-btn focusable", "data-ui": ui, onclick }, label);
 export const keepSwitch = (on, set) => {
   const s = el("button", { type: "button", role: "switch", class: "switch focusable", "aria-checked": String(!!on), "data-ui": "signin.keep", "aria-label": "Keep me signed in on this device" });
   const row = el("div", { class: "door-keep" }, el("span", {}, "Keep me signed in on this device"), s);

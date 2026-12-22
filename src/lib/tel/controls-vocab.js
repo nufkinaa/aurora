@@ -239,7 +239,6 @@ module.exports = {
   "player.xray": "wtp",
   // profile
   "profile.add": "wp",
-  "profile.gate.close": "w",
   "profile.pick": "wtp",
   "profile.pin.submit": "tp",
   "profile.save": "wp",
@@ -366,8 +365,8 @@ module.exports = {
   "settings.whatsnew": "t",
   // taste (the swipe picker, #/taste)
   // "What do we watch tonight?" (screens/group.js, TV and phone GroupPick.tsx)
-  "group.open": "wtp",
-  "group.start": "wtp",
+  "group.open": "tp",
+  "group.start": "tp",
   "group.join": "wtp",
   "group.option": "wtp",
   "group.deal": "wtp",
@@ -383,9 +382,9 @@ module.exports = {
   "group.again": "wtp",
   "group.leave": "wtp",
   "group.end": "wtp",
-  "group.howto": "wtp",
-  "group.tutorial.next": "wtp",
-  "group.tutorial.skip": "wtp",
+  "group.howto": "tp",
+  "group.tutorial.next": "tp",
+  "group.tutorial.skip": "tp",
   "group.screen": "wt", // a big screen: swipe here too / only show the code and the result
   "group.votehere": "wt", // the room's screen takes a seat of its own (the TV: vote with the remote)
   // "Let Aurora pick" (2026-11-29: the AI reads everyone's taste and vibe)
@@ -396,32 +395,33 @@ module.exports = {
   "group.vibe.change": "wtp", // Change my vibe (said already)
   "group.ask": "wtp", // Ask Aurora now (host) / Something else (the AI's picks)
   "group.swipe": "wtp", // Swipe instead
-  "taste.back": "wp",
+  "taste.back": "p",
   "taste.done": "wtp",
-  "taste.edit": "wp",
-  "taste.key": "w",
+  "taste.edit": "p",
   "taste.love": "wtp",
   "taste.more": "wtp",
-  "taste.nope": "wtp",
-  "taste.skip": "wtp",
-  "taste.swipe": "wp",
-  "taste.undo": "wtp",
+  "taste.nope": "tp",
+  "taste.search": "w", // the search on "Tap a few you loved"
+  "taste.skip": "tp",
+  "taste.swipe": "p",
+  "taste.undo": "tp",
   "taste.unnope": "wp",
   // signin
-  "signin.getapps": "w", // "Get the apps" at the foot of the sign-in / request-access card
+  "door.back": "w", // the arrow of a page of the door (public/js/door.js)
+  "signin.keep": "w", // Keep me signed in on this device
   "signin.mode.google": "t",
   "signin.mode.qr": "p",
   "signin.mode.typed": "p",
   "signin.submit": "tp",
   // state
   "state.action": "t",
-  // story (the Aurora Play story frame: public/js/play/story.js — Wrapped and any other story;
+  // story (Wrapped's show: public/js/screens/wrapped.js, tv-native src/phone/play/WrappedStory.tsx;
   // on the TV the same three moves of screens/Wrapped.tsx: Right or OK, Play/Pause, Left)
   "story.close": "wp",
   "story.next": "wt",
   "story.pause": "wtp",
   "story.prev": "wt",
-  "story.skip": "wp", // Skip to the summary
+  "story.skip": "p", // Skip to the summary
   // toast
   "toast.action": "p", // the button on a toast (Undo after a Remove)
   // update
@@ -434,10 +434,9 @@ module.exports = {
   "whatsnew.log": "t",
   // wrapped (Aurora Wrapped, #/wrapped: public/js/screens/wrapped.js)
   "wrapped.all": "wp", // the story's finale: All the numbers
-  "wrapped.browse": "w", // Back to browsing / Find something to watch
   "wrapped.done": "t", // the TV story's finale (and its empty page): Done
   "wrapped.replay": "wtp",
-  "wrapped.retry": "wt",
+  "wrapped.retry": "t",
   "wrapped.share": "wp", // Share / Save the picture (the summary card)
   "wrapped.story": "wp", // the page's Play the story
   // xray

@@ -55,7 +55,7 @@ export const showLoginScreen = ({ view = "signin", profile = null, token = null,
     later(() => googleFlavor(info) && button("", () => google(purpose, say), { ui, html: `${GOOGLE_G}<span>${label}</span>` }));
 
   // ---------- signing in ----------
-  const askAccess = () => quiet("New here? Ask for a profile", () => signup(), "signin.tab.request");
+  const askAccess = () => quiet("New here? Ask for a profile", () => signup(), { ui: "signin.tab.request" });
   const signin = (as = "", error = "") => {
     // (a password manager fills both at once: then there is no second question)
     const filled = el("input", { type: "password", name: "password", autocomplete: "current-password", class: "sr", tabindex: "-1", "aria-hidden": "true" });
@@ -97,7 +97,7 @@ export const showLoginScreen = ({ view = "signin", profile = null, token = null,
         sub: known ? null : el("span", { dir: "auto" }, as),
         under: [
           keepSwitch(keep, (on) => { keep = on; }),
-          el("div", { class: "door-links" }, quiet("Forgot your password?", () => forgot({ as }), "signin.forgot"), known ? quiet("Someone else", () => { ls.drop(LAST); signin(); }) : null),
+          el("div", { class: "door-links" }, quiet("Forgot your password?", () => forgot({ as }), { ui: "signin.forgot" }), known ? quiet("Someone else", () => { ls.drop(LAST); signin(); }) : null),
         ],
       })],
     });
@@ -114,7 +114,7 @@ export const showLoginScreen = ({ view = "signin", profile = null, token = null,
       const f = ask({ key: "name", autocomplete: "name", autocapitalize: "words", maxlength: "24", value: want.name, help: "Everybody here sees it under your face." });
       show({
         label: "Ask for a profile", back: leave, focus: f.input,
-        foot: first === "signup" ? [] : [quiet("I have a profile. Sign in", () => signin(), "signin.tab.signin")],
+        foot: first === "signup" ? [] : [quiet("I have a profile. Sign in", () => signin(), { ui: "signin.tab.signin" })],
         body: [question({
           title: "What's your name?", field: f, under: g ? null : [googleBtn("signup", (t) => f.say(t))],
           onGo: () => { want.name = f.value().trim(); if (!want.name) return f.say("Type your name."); (g ? password2 : how)(); },
@@ -190,12 +190,12 @@ export const showLoginScreen = ({ view = "signin", profile = null, token = null,
   const forgot = ({ as = "" } = {}) => {
     const goBack = profile || first === "forgot" ? out : () => signin(as);
     const others = (say, more = []) => later(() => el("div", { class: "door-links" },
-      ways.google && googleFlavor(info) ? quiet("Use Google", () => google("reset", say), "signin.reset.google") : null,
-      ...more, quiet(`I have a code from ${admin()}`, () => code({ as }), "signin.reset.code")));
+      ways.google && googleFlavor(info) ? quiet("Use Google", () => google("reset", say), { ui: "signin.reset.google" }) : null,
+      ...more, quiet(`I have a code from ${admin()}`, () => code({ as }), { ui: "signin.reset.code" })));
     facts.then(() => {
       if (!page.open) return;
       if (ways.email) {
-        const f = ask({ key: "username", label: "Your email or username", autocomplete: "username", maxlength: "80", placeholder: "Your email", value: as });
+        const f = ask({ key: "username", label: "Your email or username", autocomplete: "username", maxlength: "80", placeholder: "Your email", value: as, ui: "signin.reset.email" });
         const send = async () => {
           const who = f.value().trim();
           if (!who) return f.say("Type your email.");
@@ -204,7 +204,7 @@ export const showLoginScreen = ({ view = "signin", profile = null, token = null,
         };
         return show({
           label: "A new password", back: goBack, focus: f.input,
-          body: [question({ title: "Forgot your password?", sub: "We send you a link to choose a new one.", field: f, onGo: send, under: [others((t) => f.say(t), [quiet(`No email? Ask ${admin()}`, () => askAdmin({ as: f.value().trim() || as }), "signin.reset.admin")])] })],
+          body: [question({ title: "Forgot your password?", sub: "We send you a link to choose a new one.", field: f, onGo: send, under: [others((t) => f.say(t), [quiet(`No email? Ask ${admin()}`, () => askAdmin({ as: f.value().trim() || as }), { ui: "signin.reset.admin" })])] })],
         });
       }
       askAdmin({ as, goBack, others });
@@ -235,7 +235,7 @@ export const showLoginScreen = ({ view = "signin", profile = null, token = null,
   const waiting = ({ as, ticket }) => {
     const title = `${cap(admin())} has your message`;
     const line = el("p", { class: "door-wait", role: "status" }, el("i", { "aria-hidden": "true" }), "Waiting for a yes");
-    show({ back: () => forgot({ as }), body: [question({ title, sub: "Keep this page open. When it's approved you choose a new password here.", under: [line, el("div", { class: "door-links" }, quiet(`I have a code from ${admin()}`, () => code({ as }), "signin.reset.code"))] })] });
+    show({ back: () => forgot({ as }), body: [question({ title, sub: "Keep this page open. When it's approved you choose a new password here.", under: [line, el("div", { class: "door-links" }, quiet(`I have a code from ${admin()}`, () => code({ as }), { ui: "signin.reset.code" }))] })] });
     const end = (text) => { line.textContent = text; line.classList.add("ended"); };
     const look = async () => {
       try {

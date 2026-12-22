@@ -105,9 +105,8 @@ export const showProfileGate = (onChosen, { dismissable = false, pick = null } =
   // ---------- the password, in the face's place ----------
   const askPassword = (p) => {
     chosen = p;
-    const f = ask({ key: "password", label: `Password for ${p.name}`, type: "password", autocomplete: "current-password", placeholder: "Password", go: "Open", value: early });
+    const f = ask({ key: "password", label: `Password for ${p.name}`, type: "password", autocomplete: "current-password", placeholder: "Password", go: "Open", value: early, ui: "profile.unlock" });
     early = "";
-    f.node.querySelector(".ask-go").dataset.ui = "profile.unlock";
     let keep = keepHere(p.id);
     let sending = false;
     const go = async () => {
@@ -144,7 +143,7 @@ export const showProfileGate = (onChosen, { dismissable = false, pick = null } =
             quiet("Forgot your password?", async () => {
               const res = await showLoginScreen({ view: "forgot", profile: p, stay: true });
               if (res && (res.profileToken || res.token)) enterNamed(p, res.profileToken || res.token, res);
-            }, "profile.forgot"),
+            }, { ui: "profile.forgot" }),
             others ? quiet("Someone else", () => faces()) : null),
         ],
       })],
@@ -157,7 +156,7 @@ export const showProfileGate = (onChosen, { dismissable = false, pick = null } =
     const r = await showLoginScreen({ view: "signup", stay: true });
     if (r && r.user && r.profile) return enter(r.profile, r.profileToken || null, { user: r.user }); // (Google knew them)
     faces();
-  }, "profile.add");
+  }, { ui: "profile.add" });
 
   // ---------- pressing a face ----------
   const refused = async (p, e) => {
