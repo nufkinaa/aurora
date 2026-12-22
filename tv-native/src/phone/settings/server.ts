@@ -3,6 +3,7 @@
 import {useCallback, useEffect, useState} from 'react';
 import {useFocusEffect} from '@react-navigation/native';
 import {api, apiOwnHeaders, apiPost, ApiError, apiRequest, getBaseUrl, getSession, Profile, setSession, setToken, SigninUser} from '../../api';
+import {WORDS} from '../../authFlow';
 import {loadMe, patchMe} from '../../navSection';
 import {registerProfileCache} from '../../profileScope';
 import {saveAuthSession, saveProfile} from '../../storage';
@@ -13,8 +14,10 @@ import {resetTabs} from '../tabs';
 import {photoAnswer, SessionRow} from './rules';
 
 const of = (id: string, rest = '') => `/api/profiles/${encodeURIComponent(id)}${rest}`;
+export const offline = (e: unknown) => e instanceof ApiError && !e.status;
 /** The server's own words when it has some. */
-export const said = (e: unknown, words = "Couldn't save that. Try again.") => (e instanceof ApiError && e.message && !/^\d{3} \//.test(e.message) ? e.message : words);
+export const said = (e: unknown, words = "Couldn't save that. Try again.") =>
+  offline(e) ? WORDS.offline : e instanceof ApiError && e.message && !/^\d{3} \//.test(e.message) ? e.message : words;
 
 // ---- who is signed in ----
 let known: SigninUser | null | undefined;

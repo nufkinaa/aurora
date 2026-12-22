@@ -11,7 +11,7 @@ import Btn, {Stack} from '../ui/Btn';
 import Field from '../ui/Field';
 import Sheet, {CloseBtn, useCloseSheet, useFirstField} from '../ui/Sheet';
 import {colors, type} from '../theme';
-import {changePassword, linkGoogle, removePassword, said, setEmail} from './server';
+import {changePassword, linkGoogle, offline, removePassword, said, setEmail} from './server';
 
 export function EmailSheet({id, user, onDone}: {id: string; user: SigninUser; onDone: () => void}) {
   const had = user.email || '';
@@ -66,7 +66,8 @@ function PasswordForm({me, signedIn, open}: {me: Profile; signedIn: boolean; ope
   const second = useRef<TextInput>(null);
   const [old, setOld] = useState('');
   const [fresh, setFresh] = useState('');
-  const [mayForget, setMayForget] = useState(false);
+  // (whoever is signed in may, as a rule: the server says when not)
+  const [mayForget, setMayForget] = useState(!!has && signedIn);
   const [forgot, setForgot] = useState(false);
   const [bad, setBad] = useState('');
   const [busy, setBusy] = useState(false);
@@ -105,7 +106,7 @@ function PasswordForm({me, signedIn, open}: {me: Profile; signedIn: boolean; ope
         await removePassword(me.id, old);
         showToast('Password removed');
       },
-      () => 'Type your password now first, to remove it.',
+      e => (offline(e) ? said(e) : 'Type your password now first, to remove it.'),
     );
   const secret = {secureTextEntry: true, autoCapitalize: 'none', autoCorrect: false, maxLength: 128} as const;
   return (
