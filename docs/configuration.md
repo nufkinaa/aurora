@@ -39,12 +39,9 @@ An unknown key or a bad value never stops the server: it uses the default and sa
 | `jitCacheGB` | `20` | disk kept for prepared stream segments |
 | `preconvert` | `true` | make play-ready copies of files that browsers cannot play, while nobody needs the machine |
 | `offlineCacheGb` | `8` | disk kept for copies made for saving to a phone |
-| `serveFaststart` | `true` | serve an MP4 with its index moved to the front (the file itself is not changed) |
-| `imgAvif` | `true` | AVIF pictures for browsers that ask for them |
 | `autoOcrSubtitles` | `true` | turn picture subtitles into text (needs Python 3 and Tesseract) |
 | `skipDatabases` | `true` | ask SkipDB and TheIntroDB for intro and credits times Aurora did not find itself |
 | `onlineMetadata` | `true` | fetch synopses, ratings and artwork |
-| `tvPlayer`, `tvRender` | none | tuning handed to the TV app (`src/lib/tvtuning.js`) |
 
 **AI** (all off without `OPENROUTER_API_KEY`)
 

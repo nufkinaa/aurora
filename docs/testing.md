@@ -22,7 +22,7 @@ UI_BROWSER=msedge npm run test:ui                # Edge instead of Chrome
 
 A failing test leaves a screenshot and a log (page console, failed requests, the video element, the server's last 200 lines) in `test/ui/artifacts/`. A test also fails on any uncaught page error or `console.error` that is not on its allow-list.
 
-**The private server.** `scripts/ui-test-server.js` copies `src/` and `public/` into a temporary folder with its own port, empty `data/`, a made-up admin password and a small library made with ffmpeg on the first run (kept in `test/ui/.cache/`). The real server, its `config.json` and its `data/` are never touched. Outbound connections are refused, so nothing real can be looked up, downloaded or sent. If the test process dies, the server ends itself within a few seconds.
+**The private server.** `scripts/ui-test-server.js` starts Aurora on a temporary folder of its own: its own port, an empty `data/`, a made-up admin password and a small library made with ffmpeg on the first run (kept in `test/ui/.cache/`). The real server, its `config.json` and its `data/` are never touched. Outbound connections are refused, so nothing real can be looked up, downloaded or sent. If the test process dies, the server ends itself within a few seconds.
 
 Start one by hand to click around in it: `node scripts/ui-test-server.js` prints its address and admin password; CTRL-C removes it.
 
@@ -68,7 +68,7 @@ Not covered: anything that needs the internet (sources, trailers, real metadata)
 - **Only the tests a change can reach.** While CI runs the tests, `tools/ci/trace-preload.cjs` records every repository file each test file reads. The record (the test map) lives in the Actions cache. `tools/ci/ci-tests.js` compares it with what changed since the last green run of the branch and picks the test files.
 - **Everything runs** when there is any doubt: `package.json` dependencies, `.github/`, `tools/ci/` or a shared test helper changed, a changed file nobody is known to read, no fresh map, a range that cannot be worked out, `[ci full]` in a commit message, a nightly or by-hand run, a tag, a re-run. The full rules are in `tools/ci/select-tests.js`.
 - **Nothing runs** when only documents, pictures, hand-run tools or untested app files changed.
-- **The `tv-native` job** runs when something under `tv-native/` changed, or one of the files outside it that its tests read. `test/ci-changed.test.js` fails when a test starts reading a file the job does not watch.
+- **The `tv-native` job** runs when something under `tv-native/` changed, or one of the files outside it that its tests read. When a test starts reading another one, add it to the `--match` list in `ci.yml`.
 
 To make the same choice on your own machine, trace one full run first (without a map the answer is always "everything"):
 

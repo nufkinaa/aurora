@@ -114,8 +114,8 @@ jobs:
   # The TV and phone apps' logic tests (jest, plain node: jest.logic.config.js) and
   # the type check, only when tv-native/ (or this workflow) changed in the same range
   # the root tests compare (tools/ci/ci-tests.js changed; docs/testing.md), or one of the
-  # files outside tv-native/ that those tests read (website/server parity checks;
-  # test/ci-changed.test.js fails when a test starts reading one not listed here).
+  # files outside tv-native/ that those tests read (website/server parity checks):
+  # when a test starts reading another one, add it to the list.
   # Skipped steps leave the job green, like "No affected tests" above.
   tv-native:
     runs-on: ubuntu-latest
