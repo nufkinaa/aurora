@@ -424,7 +424,7 @@ const limitNote = (n, resolution) =>
 
 module.exports = {
   DEFAULTS, resolveConfig,
-  ewma, etaSec, parseRate, fmtDur, budgetSec,
+  ewma, etaSec, parseRate, budgetSec,
   slowReason, nearlyDone, capBound, updatePeak, lineBound, searchable, shouldRace, pickJobToRace,
   OUTCOMES, titleKey, badSources, scoreAdjust, pruneMemory,
   resolutionOf, chooseChallenger, probeVerdict, knockout, noGain, leader, settleOnRestart,

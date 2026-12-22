@@ -44,4 +44,4 @@ const rankOf = (meId, rows) => {
   };
 };
 
-module.exports = { rankOf, MIN_SEC, GAPS_FROM };
+module.exports = { rankOf, MIN_SEC };

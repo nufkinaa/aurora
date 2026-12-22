@@ -5,7 +5,7 @@
 // readers asking for 64 KB each in turn, so the disk head spends its time
 // moving between five places instead of reading (measured on the house
 // server's 7,200 rpm disk, cold regions, 12 films read at once: 78–80 MB/s
-// in all with 64 KB reads; docs/qa/server-round/STREAMING.md has the table).
+// in all with 64 KB reads).
 //
 // Here every read is bigger (READ_BYTES), and reads from ONE spinning disk
 // take turns (limitFor: an SSD's are left free, see lib/disktype.js): at most
@@ -104,7 +104,7 @@ class DiskReadStream extends Readable {
 const createReadStream = (file, opts) => new DiskReadStream(file, opts);
 
 // How a disk is read, by its kind (lib/disktype.js) — chosen by measurement
-// on this PC's two disks (docs/qa/server-round/STREAMING.md):
+// on this PC's two disks:
 //   hdd      1 MB reads, 2 at once per disk, in turns: 13 → 45 viewers at
 //            12 Mbit/s on the house server's 7,200 rpm disk
 //   ssd      as before: fs.createReadStream, 64 KB, no turns (null). On the
@@ -128,4 +128,4 @@ const stats = () => {
   return out;
 };
 
-module.exports = { createReadStream, DiskReadStream, stats, policyFor, limitFor, POLICY, READ_BYTES, PER_DISK };
+module.exports = { createReadStream, stats, policyFor, limitFor };

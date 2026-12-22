@@ -42,10 +42,11 @@ const posterSvg = (title, color) => `<svg xmlns="http://www.w3.org/2000/svg" vie
 
 const ui = suite({
   server: {
+    ownCode: true, // (the made posters go into public/)
     seed: { "cache/search-known.json": known() },
   },
   setup: async (srv) => {
-    const dir = path.join(srv.root, "public", "qa-posters");
+    const dir = path.join(srv.code, "public", "qa-posters");
     fs.mkdirSync(dir, { recursive: true });
     FILMS.forEach(([title], i) => fs.writeFileSync(path.join(dir, `${i}.svg`), posterSvg(title, COLORS[i % COLORS.length])));
     srv.profiles.dana = await srv.api.createProfile("Dana", { open: true });

@@ -264,4 +264,4 @@ const clockBase = (segBase, fileStart) => {
 // A probe already answered for this file, or null (never starts one).
 const cached = (infoHash, fileIdx) => results.get(`${String(infoHash).toLowerCase()}:${fileIdx}`) || null;
 
-module.exports = { probe, segmentStart, cached, clockBase, fmp4ClockBase, keyframeAtOrBefore, _parse: parse };
+module.exports = { probe, segmentStart, cached, clockBase, fmp4ClockBase };

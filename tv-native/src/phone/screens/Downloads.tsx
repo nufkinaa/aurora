@@ -1,6 +1,6 @@
 // Downloads on the phone — two lists, the website's two pages in one:
 //
-//   On this device  the website's place (offline/Place.tsx, docs/offline-look.md): what is
+//   On this device  the website's place (offline/Place.tsx): what is
 //                   being saved here (Pause / Resume / Cancel / Retry), what this device waits
 //                   for that the server does not have yet (a wish: Cancel / Dismiss), the copies
 //                   saved here (play them with no server at all; Remove with Undo), and the

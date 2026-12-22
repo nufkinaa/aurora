@@ -1,5 +1,5 @@
-// "Your Aurora Wrapped" on the phone — the website's #/wrapped (public/js/screens/wrapped.js,
-// docs/play/wrapped.md) in the play look: your viewing told as a STORY in the night sky
+// "Your Aurora Wrapped" on the phone — the website's #/wrapped (public/js/screens/wrapped.js)
+// in the play look: your viewing told as a STORY in the night sky
 // (../play/WrappedStory.tsx: eleven chapters, each left out when its data is missing, the
 // viewer-type collectible with the one meteor burst, the streak as a constellation, the
 // intervention one line at a time, a share card), and under it "All the numbers" — every

@@ -12,15 +12,10 @@
 // mid-scene — and on Windows the delete fails half-way on the open handle.
 const path = require("path");
 const inuse = require("./inuse");
+const { pathKey: norm } = require("./util");
 
 const MESSAGE = "Someone is playing this right now — try again when they have stopped.";
 const FOLDER_MESSAGE = "Someone is playing a file in this folder right now — try again when they have stopped.";
-
-// Paths compare the way the file system does: case-blind on Windows.
-const norm = (p) => {
-  const r = path.resolve(String(p || ""));
-  return process.platform === "win32" ? r.toLowerCase() : r;
-};
 
 // The library ids stamped inside the window, each with its file's path.
 // (The stamps are few: one per file played in the last minutes.)

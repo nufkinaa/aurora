@@ -1,5 +1,5 @@
 // FRANCHISE ORDER for one person — what the routes (routes/franchises.js) and
-// Home's "Continue the franchise" row hand to the website, the TV and the
+// Home's "Next for you" row hand to the website, the TV and the
 // phone. The rules are logic.js's; this file gathers what they need:
 //   · the franchises: the curated list (index.js, shipped + data/franchises)
 //     first, a TMDB collection (tmdb.js) for a film the list does not cover;
@@ -208,7 +208,7 @@ const nextFor = async (imdbId, profileId, opts = {}) => {
   return { next: null };
 };
 
-// Home's "Continue the franchise": cache only, no network (Home never waits).
+// Home's "Next for you": cache only, no network (Home never waits).
 // → [card…], most recently watched franchise first; each card is the library
 // item when the server holds it (it plays from its card like any other), the
 // catalogue title otherwise, and carries `franchise` (the row's small print).
@@ -256,4 +256,4 @@ const setOrder = async (id, profileId, order) => {
   return { ok: true, order: saved };
 };
 
-module.exports = { forTitle, page, nextFor, homeRow, setOrder, franchisesFor, byId, _internals: { personOf, onServerOf, cardOf, orderFor, use: (o) => Object.assign(D, o), restore: () => Object.assign(D, DEFAULTS) } };
+module.exports = { forTitle, page, nextFor, homeRow, setOrder, _internals: { personOf, onServerOf, cardOf, orderFor, use: (o) => Object.assign(D, o), restore: () => Object.assign(D, DEFAULTS) } };

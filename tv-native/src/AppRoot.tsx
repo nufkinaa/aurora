@@ -2,7 +2,7 @@
 // The stages and every rule below are the SAME for both; what each draws for
 // a stage is handed in (`ui`, RootUi below), so the phone app never carries
 // a TV screen and the TV app never a phone one. (Was App.tsx, moved as it was
-// for the phone app — docs/android-phone/PLAN.md.)
+// for the phone app.)
 //
 //   loading → find the server, restore the session
 //   offline → neither address answered; retry, and nothing else to do

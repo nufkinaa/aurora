@@ -11,12 +11,10 @@ const path = require("path");
 const config = require("../config");
 const discover = require("./discover");
 const { JsonStore } = require("../lib/jsonstore");
+const { wordsOf: norm } = require("../lib/util");
 
 const store = new JsonStore(path.join(config.DATA_DIR, "imdb-map.json"), {});
 const NEGATIVE_TTL = 7 * 24 * 3600 * 1000; // retry "no match" after a week
-
-const norm = (s) =>
-  String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim();
 
 // The one spelling of a cache key: resolve() writes it, cachedIdFor() and
 // remember() read/write it — a drift between them silently loses every id.

@@ -21,7 +21,7 @@ import {BarBand, StatusScrim} from './Scrims';
 const LOGO = require('../../assets/logo-mark.png');
 
 /** The right-hand pills (.nav-gear · .nav-profile): settings and you, 10 apart — and, while
- *  one of your TVs is on, the TV button before them (Your TVs, one tap: docs/android-phone/NAV.md §3). */
+ *  one of your TVs is on, the TV button before them (Your TVs, one tap). */
 export function TopRight({noSettings, tv}: {noSettings?: boolean; tv?: boolean}) {
   const {profileId} = useApp();
   const me = useMe(profileId);

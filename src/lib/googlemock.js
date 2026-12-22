@@ -57,7 +57,7 @@ const factsNow = () => {
   return {
     env: process.env,
     entry: path.basename(process.argv[1] || ""),
-    ownerPidFile: fs.existsSync(path.join(config.ROOT, ".owner-pid")),
+    ownerPidFile: fs.existsSync(path.join(config.HOME, ".owner-pid")),
     port: config.PORT,
   };
 };
@@ -193,4 +193,4 @@ const router = () => {
   return r;
 };
 
-module.exports = { active, evaluate, router, WEB_CLIENT, TV_CLIENT, AUTH_PATH, ACCOUNTS, _internals: { exchangeCode, tokenInfo, deviceStart, devicePoll, approveDevice }, exchangeCode, tokenInfo, deviceStart, devicePoll };
+module.exports = { active, evaluate, router, WEB_CLIENT, TV_CLIENT, AUTH_PATH, _internals: { exchangeCode, tokenInfo, deviceStart, devicePoll, approveDevice }, exchangeCode, tokenInfo, deviceStart, devicePoll };

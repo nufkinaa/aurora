@@ -10,8 +10,6 @@
 //     keeps that other picture; nothing is laid over a page behind the player;
 //   - on a phone's title page the layer takes the box of the cover the
 //     heading paints (two selector lists: responsive.css, glass.css).
-// What it looks like, frame by frame: tools/webperf/artswap.js, and the
-// strips in docs/qa/ui-audit-2026-11-10/img-smooth/.
 const assert = require("node:assert/strict");
 const { suite, DESKTOP, PHONE } = require("./helpers");
 

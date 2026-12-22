@@ -14,14 +14,7 @@
 //      Movie") ONLY when both years are present and within one.
 const scanner = require("./scanner");
 const imdb = require("./imdb");
-
-const norm = (s) =>
-  String(s || "")
-    .toLowerCase()
-    .replace(/['’]/g, "") // don't -> dont, not "don t"
-    .replace(/[^a-z0-9]+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+const { titleKey: norm } = require("../lib/util");
 
 // The cached IMDb id for a library item (sync, no network), or null.
 //

@@ -11,6 +11,7 @@
 const fs = require("fs");
 const path = require("path");
 const config = require("../config");
+const { pct } = require("./util");
 
 const DIR = path.join(config.DATA_DIR, "usage");
 const MAX_FILE_BYTES = 30 * 1024 * 1024;
@@ -76,11 +77,6 @@ const room = (obj, key) => key in obj || Object.keys(obj).length < MAX_KEYS;
 const sample = (arr, v) => {
   if (arr.length < SAMPLE) arr.push(v);
   else arr[Math.floor(Math.random() * arr.length)] = v; // reservoir-ish: bounded, unbiased enough
-};
-const pct = (arr, p) => {
-  if (!arr.length) return null;
-  const s = arr.slice().sort((a, b) => a - b);
-  return s[Math.min(s.length - 1, Math.floor((p / 100) * s.length))];
 };
 
 const apply = (batch) => {

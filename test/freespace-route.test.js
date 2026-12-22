@@ -4,25 +4,21 @@
 // admin confirmed, each checked again — still safe, nobody playing it — and
 // through the existing deletes (a film's folder, an episode's file, one copy).
 //
-// A private copy of the server with real files in a temp library (the trick
-// of test/admin-free-pick.test.js): nothing here touches the repo's data/.
-const { test, before, after } = require("node:test");
+// On a private server with real files (test/support/home.js).
+const { test, before } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
-const http = require("http");
+const home = require("./support/home");
 
-const REPO = path.join(__dirname, "..");
 const ADMIN = "private-test-admin";
 const DAY = 86400e3;
-let root, server, base;
+let root, base;
 let S, scanner, inuse, profiles;
-const realFetch = global.fetch;
 const admin = { "X-Admin-Password": ADMIN };
 
 const call = async (method, url, { body, headers = admin } = {}) => {
-  const r = await realFetch(base + url, {
+  const r = await fetch(base + url, {
     method,
     headers: { ...(body !== undefined ? { "Content-Type": "application/json" } : {}), ...headers },
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -33,7 +29,7 @@ const call = async (method, url, { body, headers = admin } = {}) => {
   return { status: r.status, body: json };
 };
 const play = async (id) => {
-  const r = await realFetch(`${base}/stream/video/${id}`, { headers: { Range: "bytes=0-1023" } });
+  const r = await fetch(`${base}/stream/video/${id}`, { headers: { Range: "bytes=0-1023" } });
   await r.arrayBuffer();
   assert.ok(r.status === 206 || r.status === 200, `the stream route served ${id}: ${r.status}`);
 };
@@ -62,46 +58,23 @@ const ids = {};
 let movies, shows;
 
 before(async () => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-freespace-"));
-  fs.cpSync(path.join(REPO, "src"), path.join(root, "src"), { recursive: true });
-  fs.copyFileSync(path.join(REPO, "package.json"), path.join(root, "package.json"));
-  fs.symlinkSync(path.join(REPO, "node_modules"), path.join(root, "node_modules"), "junction");
-  movies = path.join(root, "media", "movies");
-  shows = path.join(root, "media", "shows");
-  fs.mkdirSync(movies, { recursive: true });
-  fs.mkdirSync(shows, { recursive: true });
-  fs.mkdirSync(path.join(root, "data", "cache"), { recursive: true });
+  const H = home({ adminPassword: ADMIN });
+  root = H.root;
+  movies = H.movies;
+  shows = H.shows;
   // 3 days of download history: two finished downloads
   const iso = (d) => new Date(Date.now() - d * DAY).toISOString();
   fs.writeFileSync(path.join(root, "data", "downloads.json"), JSON.stringify([
     { id: "dlaaaaaaaaa1", title: "Older Pull", type: "movie", status: "done", at: iso(3), doneAt: iso(2.5), sizeBytes: 6 * 1024 ** 3 },
     { id: "dlaaaaaaaaa2", title: "Newer Pull", type: "movie", status: "done", at: iso(1), doneAt: iso(0.5), sizeBytes: 3 * 1024 ** 3 },
   ]));
-  fs.writeFileSync(path.join(root, "config.json"), JSON.stringify({
-    port: 0, libraries: { movies: [movies], shows: [shows] }, adminPassword: ADMIN,
-    onlineMetadata: false, skipDatabases: false, prewarmStreams: false, autoOcrSubtitles: false,
-    preconvert: false, notifications: {}, downloadMinFreePercent: 0, authMode: "open",
-  }));
-  global.fetch = async (url, ...rest) => {
-    if (String(url).startsWith("http://127.0.0.1:")) return realFetch(url, ...rest);
-    throw new Error("network is not allowed in this test");
-  };
-
-  S = (p) => require(path.join(root, "src", p));
+  S = H.S;
   const config = S("config");
-  assert.ok(config.DATA_DIR.startsWith(root), "the private root is in use, not the repo's data/");
   scanner = S("media/scanner");
   inuse = S("lib/inuse");
   profiles = S("profiles");
 
-  const express = require(path.join(root, "node_modules", "express"));
-  const app = express();
-  app.use(express.json());
-  app.use(S("routes/stream"));
-  app.use(S("routes/admin"));
-  server = http.createServer(app);
-  await new Promise((r) => server.listen(0, "127.0.0.1", r));
-  base = `http://127.0.0.1:${server.address().port}`;
+  base = await H.listen("routes/stream", "routes/admin");
 
   paths.safe = writeVideo(path.join(movies, "Safe Film (2001)", "Safe Film (2001).mkv"), 1, 50000, 94);
   paths.midway = writeVideo(path.join(movies, "Midway Film (2002)", "Midway Film (2002).mkv"), 2, 40000, 94);
@@ -128,20 +101,6 @@ before(async () => {
   pstore.data.access = pstore.data.access || {};
   pstore.data.access["p-ann"] = [{ key: "test", ip: "127.0.0.1", device: null, first: Date.now(), last: Date.now(), count: 1, fails: 0 }];
   pstore.data.access["p-ben"] = [{ key: "test", ip: "127.0.0.1", device: null, first: Date.now(), last: Date.now(), count: 1, fails: 0 }];
-});
-
-after(async () => {
-  global.fetch = realFetch;
-  await new Promise((r) => server.close(r));
-  await new Promise((r) => setTimeout(r, 200));
-  try { fs.rmdirSync(path.join(root, "node_modules")); } catch { try { fs.unlinkSync(path.join(root, "node_modules")); } catch {} }
-  if (!fs.existsSync(path.join(root, "node_modules"))) {
-    for (let i = 0; i < 20 && fs.existsSync(root); i++) {
-      try { fs.rmSync(root, { recursive: true, force: true }); } catch {}
-      if (fs.existsSync(root)) await new Promise((r) => setTimeout(r, 150));
-    }
-  }
-  setTimeout(() => process.exit(process.exitCode || 0), 50).unref();
 });
 
 test("admin only", async () => {

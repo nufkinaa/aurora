@@ -1,4 +1,4 @@
-// The sign-in round (auth-round, 2026-10-31; docs/auth-round.md):
+// The sign-in round (auth-round, 2026-10-31):
 //   - Google on the phone app: app-start → Google → web-callback → a one-time
 //     hand-off code through aurora-phone:// → app-finish with the verifier
 //     (single use, short-lived, bound to the challenge: a code caught by

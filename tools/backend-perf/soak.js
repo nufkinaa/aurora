@@ -2,7 +2,7 @@
 // MEMORY OVER HOURS: does the process grow when a household just uses it?
 //
 //   node tools/backend-perf/soak.js [--weak] [--minutes 150] [--viewers 3] [--ref <commit>] [--label after]
-//   -> docs/qa/backend-efficiency/results/soak[-weak][-label].json and a table
+//   -> <results>/soak[-weak][-label].json and a table
 //
 // The first 20 minutes nobody is connected. Then, until the end:
 //   --viewers devices watching (a progress POST and an `activity` message every 5 s each,

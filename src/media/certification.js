@@ -187,7 +187,6 @@ const fetchCertificates = async (kind, tmdbId) => {
     return NOTHING;
   }
 };
-const fetchCertificate = async (kind, tmdbId) => (await fetchCertificates(kind, tmdbId)).certificate;
 
 // The title's original language (ISO 639-1: "en", "he", "ja") from TMDB's
 // details — the one fact that says which audio track of a multi-dub file is
@@ -208,6 +207,6 @@ const fetchOriginalLanguage = async (kind, tmdbId) => {
 };
 
 module.exports = {
-  fetchCertificate, fetchCertificates, fetchOriginalLanguage, ageLabel, pickCertificate, COUNTRY_ORDER,
+  fetchCertificates, fetchOriginalLanguage, ageLabel, pickCertificate, COUNTRY_ORDER,
   STRICT_COUNTRIES, countryAge, strictestOf, strictestAge,
 };

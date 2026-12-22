@@ -143,6 +143,16 @@ const STEPS_RESET_MS = 10 * 60 * 1000;
 // The phone's own twin failing again this soon after a fresh one: give the
 // twin up for this player (back to the plain address).
 const LOCAL_RETRY_MS = 60 * 1000;
+// Giving the element another address makes Safari let go of the TV and take it
+// again: "not wireless", then "wireless", with nobody having touched AirPlay.
+// Read as an ending, that put the phone's stream back — another new address —
+// and so on round, up to ten times a second: on production 8 of the 10 people's
+// sessions that used AirPlay went round 16 to 526 times (October to December
+// 2026), and the film never got to play. So for this long after a change of
+// ours the state is not acted on, only looked at once it has settled. (The
+// receiver's stream plays on the phone too, so a real ending in that time costs
+// nothing but the wait.)
+const SETTLE_MS = 10 * 1000;
 
 // The controller. link(path) -> Promise<{ url, expiresAt, needed }> (api.airplayLink). hooks
 // (only leave and back are required):
@@ -155,6 +165,7 @@ const LOCAL_RETRY_MS = 60 * 1000;
 export const createAirplay = ({ video, item, link, hooks = {}, env = {} }) => {
   const win = env.win || (typeof window !== "undefined" ? window : {});
   const now = env.now || (() => Date.now());
+  const settleMs = env.settleMs != null ? env.settleMs : SETTLE_MS;
   const h = {
     pos: () => video.currentTime || 0, audioIdx: () => 0, subIdx: () => -1,
     src: () => {
@@ -179,6 +190,8 @@ export const createAirplay = ({ video, item, link, hooks = {}, env = {} }) => {
   let lastPlaying = false;
   let twinDead = false; // the phone's own twin failed twice in a row: plain addresses from here
   let localAt = 0;
+  let switchedAt = -Infinity; // when this controller last changed the element's address for (or after) the TV
+  let settling = null;
   const flag = (key) => {
     try { return win.localStorage ? win.localStorage.getItem(key) !== "0" : true; } catch { return true; }
   };
@@ -290,6 +303,7 @@ export const createAirplay = ({ video, item, link, hooks = {}, env = {} }) => {
       if (playing) { try { const p = video.play(); if (p && p.catch) p.catch(() => {}); } catch {} }
     };
     video.addEventListener("loadedmetadata", once);
+    switchedAt = now();
     video.src = url;
   };
   // The TV is to play `url` now, at the spot it has reached. An element that
@@ -383,6 +397,7 @@ export const createAirplay = ({ video, item, link, hooks = {}, env = {} }) => {
     if (a.kept || a.pending) return;
     try { if (alt) alt.remove(); } catch {}
     alt = null;
+    switchedAt = now();
     try { video.removeAttribute("src"); } catch {}
     h.back(a.snap, pos, playing);
   };
@@ -482,6 +497,11 @@ export const createAirplay = ({ video, item, link, hooks = {}, env = {} }) => {
     if (available) prepare();
   };
   const onWireless = () => {
+    clearTimeout(settling);
+    settling = null;
+    if (destroyed) return;
+    const left = switchedAt + settleMs - now();
+    if (left > 0) { settling = setTimeout(onWireless, left); return; } // our own change (SETTLE_MS)
     if (video.webkitCurrentPlaybackTargetIsWireless) enter();
     else leave();
   };
@@ -519,6 +539,7 @@ export const createAirplay = ({ video, item, link, hooks = {}, env = {} }) => {
     simpler,
     destroy: () => {
       destroyed = true;
+      clearTimeout(settling);
       if (refresh) clearInterval(refresh);
       if (supported) {
         video.removeEventListener("webkitplaybacktargetavailabilitychanged", onAvail);

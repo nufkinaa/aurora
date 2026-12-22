@@ -131,4 +131,4 @@ const forTitle = async (imdbId, opts = {}) => {
   return id ? collection(id, opts) : null;
 };
 
-module.exports = { forTitle, collection, collectionIdFor, cachedFor, cleanName, _internals: { db, asFranchise, useFile: (f) => { storeFile = f; store = null; } } };
+module.exports = { forTitle, collection, cachedFor, cleanName, _internals: { db, asFranchise, useFile: (f) => { storeFile = f; store = null; } } };

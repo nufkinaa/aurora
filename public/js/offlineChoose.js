@@ -20,7 +20,7 @@
 //   others become wishes at that size. Nothing is ever removed by it.
 //
 // The phone app draws the same sheet natively (tv-native/src/phone/offline/ChooseSheet.tsx),
-// same words. Values: docs/offline-look.md §6.
+// same words.
 import { el, toast, fmtBytes, fmtDuration, openDialog } from "./ui.js";
 import { progressFor } from "./state.js";
 import * as offline from "./offline.js";

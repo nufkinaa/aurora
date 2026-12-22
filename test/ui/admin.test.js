@@ -101,7 +101,7 @@ ui.test("a request can be rejected, and then it is gone", async ({ page, srv, ap
   await toastSays(page, /Rejected "Dora"/);
   await page.waitForFunction(() => !document.querySelector("#profile-requests tr") || !/Dora/.test(document.getElementById("profile-requests").innerText));
   assert.ok(!(await api.profiles()).some((p) => p.name === "Dora"));
-  assert.deepEqual(await api.adminGet("/api/admin/profile-requests"), []);
+  assert.deepEqual((await api.adminGet("/api/admin/people")).requests, []);
 });
 
 // Children mode (2026-11-11) replaced the kids-profile switch: it is turned

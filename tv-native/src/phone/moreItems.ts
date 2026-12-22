@@ -1,6 +1,6 @@
-// The More sheet's lines — PURE (no React Native), tested against
-// docs/android-phone/NAV.md §2, which is the website's menu behind More
-// (docs/web-nav.md, js/navmore.js) line for line: the same places, in the same
+// The More sheet's lines — PURE (no React Native), tested:
+// the website's menu behind More
+// (js/navmore.js) line for line: the same places, in the same
 // order, in the same words. Change one, change both.
 //
 // The website's menu is the TV's side menu made for a finger; the phone app keeps

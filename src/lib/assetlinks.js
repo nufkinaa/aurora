@@ -56,4 +56,4 @@ const handler = (req, res) => {
   res.type("application/json").send(JSON.stringify(statement(f.fingerprints)));
 };
 
-module.exports = { handler, fingerprints, statement, fromConfig, PACKAGE };
+module.exports = { handler, fingerprints, statement, fromConfig };

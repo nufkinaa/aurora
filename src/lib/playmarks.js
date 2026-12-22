@@ -10,6 +10,7 @@
 // text log. Memory only: a day's worth at most; the healer keeps the daily
 // totals it compares against (healer-checks/stats.js).
 "use strict";
+const { pct } = require("./util");
 
 const MAX_PLAYS = 1500;
 const KEEP_MS = 26 * 3600 * 1000;
@@ -68,7 +69,9 @@ const record = ({ id, name, ms = 0, extra = {}, ip = "", ua = "", now = Date.now
     // the web player reports the stages of ONE stall (nudge → rebuild → card);
     // only the first is a new stall, and "card" means it gave up
     const stage = extra.stage ? String(extra.stage) : "";
-    if (!stage || stage === "nudge") { p.stalls++; p.stallOpenAt = now; }
+    // (`seek`: a slow seek, which the TV app tells apart — a wait, not a stall)
+    const bySeek = String(extra.seek) === "true";
+    if (!stage || stage === "nudge") { if (!bySeek) p.stalls++; p.stallOpenAt = now; }
     if (stage === "card") { p.errors++; p.errMsg = "playback stopped after a stall"; p.stallOpenAt = now; }
   } else if (name === "stall-end") p.stallOpenAt = 0;
   else if (name === "error") { p.errors++; p.errMsg = String(extra.m || "error").slice(0, 60); p.stallOpenAt = p.stallOpenAt || now; }
@@ -85,12 +88,6 @@ const troubledJustNow = (ip, now = Date.now(), withinMs = 120000) => {
     return !!p.stallOpenAt || p.lastName === "error";
   }
   return false;
-};
-
-const pct = (arr, p) => {
-  if (!arr.length) return null;
-  const s = arr.slice().sort((a, b) => a - b);
-  return s[Math.min(s.length - 1, Math.floor((p / 100) * s.length))];
 };
 
 // PURE: a list of play records -> the numbers. `sinceMs` is the window.
@@ -216,4 +213,4 @@ const startSummary = (list = starts, now = Date.now(), sinceMs = 24 * 3600 * 100
 const list = () => plays;
 const _reset = () => { plays.length = 0; latest.clear(); starts.length = 0; };
 
-module.exports = { srvOf, record, summarize, troubledJustNow, list, deviceOf, START_GRACE_MS, _reset, recordStart, startSummary, SLOW_START_MS, STEPS };
+module.exports = { record, summarize, troubledJustNow, list, _reset, recordStart, startSummary, SLOW_START_MS };

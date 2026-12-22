@@ -12,6 +12,7 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const os = require("os");
 const spawner = require("../src/lib/spawner");
+require("./support/setup").realPriorities();
 
 const own = ["-e", "process.stdin.resume(); process.stdin.on('end', () => console.log(require('os').getPriority()))"];
 const go = Buffer.from("go");

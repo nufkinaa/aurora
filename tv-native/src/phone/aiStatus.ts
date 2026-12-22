@@ -1,6 +1,6 @@
 // Does this server (for this profile) have the AI recommender? — the website's
 // rule for its AI tab (main.js: `GET /api/ai/status` → `enabled`), for the
-// phone: whether More lists "AI" (docs/android-phone/NAV.md) and whether
+// phone: whether More lists "AI" and whether
 // the AI pick page shows its form.
 //
 // Asked once per profile and kept: the answer is the profile's (a kids

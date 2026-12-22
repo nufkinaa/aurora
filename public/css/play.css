@@ -665,7 +665,7 @@ html.play-story-open body { overflow: hidden; }
    ========================================================================== */
 
 /* ==========================================================================
-   WRAPPED (js/screens/wrapped.js; the design: docs/play/wrapped.md)
+   WRAPPED (js/screens/wrapped.js)
    .wr-story  the story over the page      .wr-ch  one chapter's column
    .wr-page   All the numbers / the teaser  .wr-tile  a stat on that page
    ========================================================================== */
@@ -1553,8 +1553,7 @@ html.play-story-open .wr-room { visibility: hidden; }
 
 /* ==========================================================================
    GAMES — what Taste, Pick together and Pick for me share
-   (js/play/stage.js, js/play/deck.js; the designs: docs/play/taste.md,
-   group.md, pickforme.md). Classes: pg-*.
+   (js/play/stage.js, js/play/deck.js). Classes: pg-*.
    ========================================================================== */
 /* the screen is a play surface: its own sky, fixed behind the whole window;
    the site's entrances (base.css screen-in, glass.css g-reveal) step aside
@@ -1822,7 +1821,7 @@ html[data-look="glass"] .screen.pg > * { animation: none; }
 }
 
 /* ==========================================================================
-   TASTE (js/screens/taste.js; the design: docs/play/taste.md)
+   TASTE (js/screens/taste.js)
    ========================================================================== */
 .screen.pg.pg-taste > .ts-head { animation: play-rise 520ms var(--play-out) backwards; }
 .screen.pg.pg-taste > .ts-stage { animation: play-rise 640ms var(--play-out) 70ms backwards; }
@@ -2044,7 +2043,7 @@ html[data-look="glass"] .screen.pg > * { animation: none; }
 }
 
 /* ==========================================================================
-   PICK TOGETHER (js/screens/group.js; the design: docs/play/group.md)
+   PICK TOGETHER (js/screens/group.js)
    The layout stays with the site's sheet (screens.css, .gp-*: the grids, the
    swipe stage's height, the phone rules); this is the party's look on top.
    ========================================================================== */
@@ -2690,7 +2689,7 @@ html[data-look="glass"] .screen.pg > * { animation: none; }
 
 
 /* ==========================================================================
-   PICK FOR ME (js/screens/pickforme.js — the design: docs/play/pickforme.md)
+   PICK FOR ME (js/screens/pickforme.js)
    The question on top as it was; the answer is DRAWN: a reel of card backs
    goes round while Aurora thinks, the answer's posters slow and land, and the
    first pick is the prize (the one gold thing on the page). Everything is

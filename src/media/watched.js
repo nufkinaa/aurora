@@ -114,4 +114,4 @@ const makeIsSeen = (watched) => (item) => {
   );
 };
 
-module.exports = { watchedIndex, makeIsSeen, watchedEpisodesFor, totalEpisodes };
+module.exports = { watchedIndex, makeIsSeen, watchedEpisodesFor };

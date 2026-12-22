@@ -1,5 +1,5 @@
 // This app, as a report says it (reportFields.ts has the shape) — and, since
-// the report trail (docs/report-trail.md), what the viewer did before, what
+// the report trail, what the viewer did before, what
 // this device is and what the player was doing: every report this app files
 // ("Report a problem", "Problem with this copy?") carries them. Each part is
 // read on its own; one that fails is only missing.
@@ -9,7 +9,7 @@ import {playingContext, recentErrors} from './errors';
 import {isPhone} from './formFactor';
 import {isLowRam} from './perfTier';
 import {isOpen} from './realtime';
-import {versionCode} from './render';
+import {versionCode} from './nativeUi';
 import {appFacts, clientFields} from './reportFields';
 import {currentRouteName, rootNav} from './rootNav';
 import {recentRequests, sessionMs, trailTake} from './trail';
