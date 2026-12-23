@@ -133,3 +133,26 @@ test("library/for: a show that lies in two folders: the episode of either is our
   const ask = async (episode) => ((await get(`/api/library/for?type=series&imdbId=tt9300002&title=Harbour%20Town&year=2019&season=1&episode=${episode}`)).item || {}).episode;
   assert.deepEqual([await ask(1), await ask(2), await ask(3), await ask(4)], [1, 2, 3, undefined]);
 });
+
+// ("Next for you": shows of My List with an episode of these days; the catalogue is filled by hand)
+const follow = (who, n, { id, title, c, a }) => {
+  const discover = S("media/discover");
+  const imdbId = `tt94${id}${String(n).padStart(3, "0")}`;
+  const day = (back) => new Date(Date.now() - back * DAY).toISOString();
+  discover._internals.metaCache.set(`series|${imdbId}`, { at: Date.now(), data: { imdbId, type: "show", title: `${title} ${n}`, year: 2024, poster: "p.jpg", seasons: [{ number: 1, episodes: [{ season: 1, episode: 1, released: day(n) }] }] } });
+  discover._internals.certStore.data[imdbId] = { c, a, v: 2, t: "series", n: `${title} ${n}`, y: 2024, at: Date.now() };
+  profiles.stateOf(who).watchlist.push({ imdbId, type: "show", title: `${title} ${n}`, year: 2024 });
+  return imdbId;
+};
+const nextForYou = async (who) => ((await get(`/api/home?profile=${who}`)).rows.find((r) => r.id === "new-episodes") || { items: [] }).items.map((i) => i.title);
+
+test("Next for you: an episode seen from the library does not come back as new when its file is tidied away", async () => {
+  const imdbId = follow("ann", 1, { id: 1, title: "Weekly", c: "TV-14", a: 14 });
+  assert.deepEqual(await nextForYou("ann"), ["Weekly 1"]);
+  // (what the history holds of it: the library's id of then, and the title)
+  const row = { position: 2400, duration: 2400, finished: true, updatedAt: Date.now() - 3 * DAY };
+  profiles.getProgress("ann")["goneepisode1"] = row;
+  profiles.stateOf("ann").titles[`${imdbId}:1:1`] = { ...row, itemId: "goneepisode1" };
+  S("lib/answermemo").clear();
+  assert.deepEqual(await nextForYou("ann"), []);
+});

@@ -1057,7 +1057,7 @@ const homeSteps = function* (profileId, kid, slim) {
   // counts as watched here too.
   const progress = profileId ? profiles.getProgressView(profileId) : {};
   const streamItems = profileId ? profiles.getStreamItems(profileId) : {};
-  const watched = watchedLib().watchedIndex({ progress, streamItems });
+  const watched = watchedLib().watchedIndex({ progress, streamItems, titles: profileId ? profiles.stateOf(profileId).titles : {} });
 
   // The lead title and the ones around it: src/media/hero.js. It reads its own
   // pool from memory and never blocks; the warm fills it for next time.
