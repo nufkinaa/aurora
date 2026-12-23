@@ -38,6 +38,7 @@ import {NavigationContext} from '@react-navigation/native';
 import Focusable from '../../src/components/Focusable';
 import NavRail from '../../src/components/NavRail';
 import {useFocusFallback} from '../../src/focus';
+import {onlyFromTheTop} from '../../src/navLock';
 
 const Ctx = NavigationContext as unknown as React.Context<unknown>;
 let tree: TestRenderer.ReactTestRenderer;
@@ -167,4 +168,22 @@ test('LEFT, LEFT: the second opens the menu also right after the first has moved
   later(100);
   key('left', 0);
   expect(strip().open).toBe(true);
+});
+
+test('a page gone under another one opens nothing; the menu, whose page has left, does', () => {
+  const {StackActions, StackRouter} = jest.requireActual('@react-navigation/routers');
+  const names = {routeNames: ['Home', 'Settings', 'Taste'], routeParamList: {}, routeGetIdList: {}};
+  const plain = StackRouter({});
+  const ours = {...plain, ...onlyFromTheTop(plain)};
+  type State = {routes: {key: string; name: string}[]};
+  const from = (router: typeof plain, state: State, ...actions: object[]) => {
+    const source = state.routes.at(-1)!.key;
+    return actions.reduce<State>((s, a) => router.getStateForAction(s, {...a, source}, names), state);
+  };
+  const pages = (s: State) => s.routes.map(r => r.name);
+  const settings = from(ours, plain.getInitialState(names), StackActions.push('Settings'));
+  const twice = [StackActions.push('Taste'), StackActions.push('Taste')];
+  expect(pages(from(plain, settings, ...twice))).toEqual(['Home', 'Settings', 'Taste', 'Taste']);
+  expect(pages(from(ours, settings, ...twice))).toEqual(['Home', 'Settings', 'Taste']);
+  expect(pages(from(ours, settings, StackActions.popToTop(), StackActions.push('Taste')))).toEqual(['Home', 'Taste']);
 });
