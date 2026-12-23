@@ -63,6 +63,10 @@ export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnd
   const [sure, setSure] = useState(false);
   const [torrentsOff, setTorrentsOff] = useState<boolean | null>(null);
   const [tries, setTries] = useState(0);
+  const askAgain = useCallback(() => {
+    setCut(false);
+    setTries(n => n + 1);
+  }, []);
   const kids = !!useMe(profileId)?.kids;
   const kind = (lib || card).type === 'show' ? 'show' : 'movie';
 
@@ -81,13 +85,13 @@ export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnd
       } catch (e) {
         // (a copy that has gone: the title's page stays, as one that is not here)
         const err = e as Refused;
-        if (on && !err.status) setCut(true);
-        if (id && (err.status !== 404 || !imdb)) {
-          if (on) setGone(goneOf(err));
-          return;
-        }
+        if (!on) return;
+        if (!err.status) setCut(true);
+        if (!err.status && now.current.lib) return; // (asked again: what the page shows stays)
+        if (id && (err.status !== 404 || !imdb)) return setGone(goneOf(err));
       }
       if (!on) return;
+      setGone(g => (g?.why === 'failed' ? null : g)); // (asked again, and it answers)
       setLib(item);
       setKnown(true);
       const which = imdb || item?.imdbId || (await resolveImdb(item?.type === 'show' ? 'show' : of, item?.title || c.title, item?.year || c.year));
@@ -155,16 +159,19 @@ export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnd
   );
 
   // ---- how far this person is: read each time the page is looked at -------------------------------------------
+  /** Resolves to whether it is known now: with no answer and nothing kept, a show's Play would mean its first episode. */
   const readState = useCallback(
     () =>
       api.state(profileId).then(
         s => {
           setState(s);
           setStateKnown(true);
+          return true;
         },
         (e: Refused) => {
           if (!e?.status) setCut(true);
           setStateKnown(true);
+          return !!e?.status || !!api.stateKept(profileId);
         },
       ),
     [profileId],
@@ -173,7 +180,7 @@ export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnd
   const none = !stateKnown;
   useEffect(() => {
     let on = true;
-    if (live) readState().then(() => on && setSure(true));
+    if (live) readState().then(yes => on && yes && setSure(true));
     else if (none) readState();
     return () => {
       on = false;
@@ -284,12 +291,14 @@ export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnd
     /** Everything the page needs to say the right thing. */
     ready: known && stateKnown && torrentsOff !== null && (asked || (late && !!lib)),
     jobsKnown: jobsKnown || !imdbId,
+    /** Everything is asked again; what the page shows stays until there is an answer. */
+    askAgain,
+    /** The same, from the beginning. */
     retry: useCallback(() => {
+      askAgain();
       setGone(null);
-      setCut(false);
       if (!meta) setAsked(false);
-      setTries(n => n + 1);
-    }, [meta]),
+    }, [askAgain, meta]),
     reread,
     readState,
     addJob,

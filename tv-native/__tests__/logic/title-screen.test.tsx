@@ -368,6 +368,16 @@ describe('a show that is here', () => {
     await flush();
     plays('e2');
   });
+  test('how far this person is gets no answer: Play waits and it is asked again, never the first episode for the third', async () => {
+    const lost = {state: async () => Promise.reject(new TypeError('Network request failed'))};
+    Object.assign(api, lost);
+    await open(card);
+    await press('detail.play');
+    expect(nav.push).not.toHaveBeenCalled();
+    Object.assign(api, {state: async () => ({progress: {e1: at(3000), e2: at(3000), e3: at(500)}})});
+    await flush(6000);
+    plays('e3');
+  });
 });
 
 test('closed to this profile: no Play, no way in, only the way home', async () => {

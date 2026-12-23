@@ -38,6 +38,7 @@ const {colors, spacing, motion} = theme;
 let columnLinks = 0;
 /** Focus rests on a card this much longer than its page took to make: the shelves below are made as well. */
 const MAKE_WHOLE_MS = 700;
+const AGAIN_MS = 5000;
 
 export default function Detail({route, navigation}: NativeStackScreenProps<RootStackParamList, 'Detail'>) {
   const live = useIsLive();
@@ -51,10 +52,16 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
     onWait: () => playRef.current?.requestTVFocus?.(),
     onPlay: () => onPlay.current,
   });
-  const {t, gone, ready, season, place, profileId} = page;
+  const {t, gone, ready, season, place, profileId, cut, askAgain} = page;
   const around = useAround(t, ready, profileId, useSeen(live));
   const arrived = useArrived(MAKE_WHOLE_MS);
   useRouteShown(ready || !!gone);
+  // (the server did not answer: what the page could not say is asked for again)
+  useEffect(() => {
+    if (!cut || !live) return;
+    const again = setTimeout(askAgain, AGAIN_MS);
+    return () => clearTimeout(again);
+  }, [cut, live, askAgain]);
 
   // ---- the column -------------------------------------------------------------------------------------------------------
   const link = useRef(`title-${++columnLinks}`).current;
