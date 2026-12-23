@@ -102,13 +102,14 @@ const exchangeCode = async (code, redirectUri) => {
 };
 
 // Let Google validate its own token over HTTPS (household scale — no local
-// JWKS machinery to rot) → { aud, sub, email, name, … }.
+// JWKS machinery to rot) → { aud, sub, email, name, … }. Throws when Google itself is in
+// trouble: that says nothing about the token.
 const tokenInfo = async (idToken) => {
   if (mock.active()) return mock.tokenInfo(idToken);
   return upstreamFetch(
     "https://oauth2.googleapis.com/tokeninfo?id_token=" + encodeURIComponent(idToken),
     { timeoutMs: 8000 },
-  ).then((x) => x.json());
+  ).then((x) => { if (x.status >= 500) throw new Error(`Google answered ${x.status}`); return x.json(); });
 };
 
 module.exports = { ids, authUrl, deviceStart, devicePoll, exchangeCode, tokenInfo, mockActive: () => mock.active() };

@@ -632,7 +632,7 @@ router.post("/api/auth/google/poll", async (req, res) => {
   const pollId = (req.body || {}).pollId;
   const p = gPolls.get(pollId);
   if (!p) return res.status(404).json({ error: "That sign-in attempt expired. Start again." });
-  if (p.done) {
+  const answer = () => {
     if (p.error) {
       gPolls.delete(pollId);
       return res.status(401).json({ error: p.error });
@@ -645,7 +645,8 @@ router.post("/api/auth/google/poll", async (req, res) => {
     if (p.childReset) return res.json({ ok: true, childReset: p.childReset });
     giveCookie(req, res, p.session);
     return res.json(outcomeBody(p));
-  }
+  };
+  if (p.done) return answer();
   if (Date.now() > p.expiresAt) {
     gPolls.delete(pollId);
     return res.status(410).json({ error: "The code expired. Start again." });
@@ -654,13 +655,15 @@ router.post("/api/auth/google/poll", async (req, res) => {
   if (Date.now() - p.lastPoll >= p.interval) {
     p.lastPoll = Date.now();
     try {
-      const d = await google.devicePoll(p.deviceCode);
+      // (Google hands its token over once: kept, or a hiccup while it is checked loses the sign-in)
+      const d = p.idToken ? { id_token: p.idToken } : await google.devicePoll(p.deviceCode);
       if (d.error === "authorization_pending" || d.error === "slow_down") {
         if (d.error === "slow_down") p.interval += 5000;
       } else if (d.error) {
         p.done = true;
         p.error = d.error === "access_denied" ? "You declined the sign-in." : "Google sign-in didn't work. Try again.";
       } else if (d.id_token) {
+        p.idToken = d.id_token;
         const info = await google.tokenInfo(d.id_token);
         if (info.aud !== google.ids().tv || !info.sub) {
           p.done = true;
@@ -676,6 +679,8 @@ router.post("/api/auth/google/poll", async (req, res) => {
       }
     } catch {} // transient network error: stay pending
   }
+  // (nobody is listening any more: the outcome waits for the next poll)
+  if (p.done && !res.destroyed) return answer();
   res.json({ pending: true });
 });
 

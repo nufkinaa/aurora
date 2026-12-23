@@ -234,6 +234,37 @@ test("the phone app's Google sign-in is the phone's: a new password in the brows
   });
 });
 
+test("the TV's Google code: the poll that finds the yes brings it, and a hiccup at Google does not lose it", async () => {
+  await withServer("closed", async (call) => {
+    await addProfile("p-ana", { username: "ana", password: "ana-pass", googleSub: "g-ana" });
+    const { pollId } = (await call("POST", "/api/auth/google/start", {}, TV)).body;
+    // (each when Google may be asked again: five seconds later)
+    const poll = async () => { gPolls.get(pollId).lastPoll = 0; return (await call("POST", "/api/auth/google/poll", { pollId }, TV)).body; };
+    assert.deepEqual(await poll(), { pending: true });
+    Object.assign(G, { yes: "g-ana", hiccups: 1 });
+    assert.deepEqual(await poll(), { pending: true }, "Google said yes, but its token could not be checked just now");
+    const r = await poll();
+    assert.equal(r.user?.id, "p-ana", JSON.stringify(r));
+    assert.equal(sessions.get(r.session).profileId, "p-ana");
+  });
+});
+
+test("a TV that hung up while Google was asked gets its sign-in at the next poll", async () => {
+  await withServer("closed", async (call) => {
+    await addProfile("p-ana", { username: "ana", googleSub: "g-ana", password: "ana-pass" });
+    const { pollId } = (await call("POST", "/api/auth/google/start", {}, TV)).body;
+    G.yes = "g-ana";
+    const real = google.tokenInfo;
+    const gone = new AbortController();
+    google.tokenInfo = async (t) => { gone.abort(); await sleep(200); return real(t); };
+    try {
+      await assert.rejects(call("POST", "/api/auth/google/poll", { pollId }, TV, { signal: gone.signal }));
+      await sleep(400);
+    } finally { google.tokenInfo = real; }
+    const r = await call("POST", "/api/auth/google/poll", { pollId }, TV);
+    assert.equal(r.body.user?.id, "p-ana", JSON.stringify(r.body));
+  });
+});
 
 test("one address cannot use up everybody's Google sign-ins on the website", async () => {
   await withServer("closed", async (call) => {
