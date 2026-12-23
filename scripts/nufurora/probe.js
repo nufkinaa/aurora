@@ -39,7 +39,7 @@ const dir = path.resolve(opt("dir") || path.join(__dirname, "..", ".."));
 const timeoutMs = Number(opt("timeout")) || 5000;
 
 const readConfig = () => {
-  try { return JSON.parse(fs.readFileSync(path.join(dir, "config.json"), "utf8")) || {}; } catch { return {}; }
+  try { return JSON.parse(fs.readFileSync(path.join(dir, "config.json"), "utf8").replace(/^\uFEFF/, "")) || {}; } catch { return {}; }
 };
 
 // The same parsing as src/config.js: KEY=VALUE lines, # comments, optional

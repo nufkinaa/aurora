@@ -28,7 +28,8 @@ try {
 
 let userConfig = {};
 try {
-  userConfig = JSON.parse(fs.readFileSync(path.join(HOME, "config.json"), "utf-8"));
+  // (Notepad and PowerShell can save a file with an invisible mark in front, which JSON has no place for)
+  userConfig = JSON.parse(fs.readFileSync(path.join(HOME, "config.json"), "utf-8").replace(/^\uFEFF/, ""));
 } catch (err) {
   console.warn("config.json missing or invalid, using defaults:", err.message);
 }

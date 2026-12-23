@@ -94,3 +94,7 @@ test("config: \"hwEncode\": false switches the graphics card off", () => {
   assert.deepEqual(readBack('{"hwEncode": false}', ["HW_ENCODE"]), [false]);
   assert.deepEqual(readBack("{}", ["HW_ENCODE"]), ["auto"]);
 });
+
+test("config: a file saved by Notepad or PowerShell with a byte order mark is read, not thrown away", () => {
+  assert.deepEqual(readBack('\uFEFF{"adminPassword": "made-up", "port": 4123}', ["ADMIN_PASSWORD", "PORT"]), ["made-up", 4123]);
+});
