@@ -256,10 +256,14 @@ const addOfflinePlay = (x = {}) => {
   if (!reportId || !REPORT_ID_RE.test(reportId) || !content || played == null || played < 0) return { error: "bad report" };
   if (sessions.data.some((s) => s.reportId === reportId)) return { ok: true, duplicate: true };
   const nowMs = clock.now();
-  const firstAt = Math.min(nowMs, Math.max(nowMs - 30 * 86400 * 1000, n(x.firstAt) || nowMs));
-  const lastAt = Math.min(nowMs, Math.max(firstAt, n(x.lastAt) || firstAt));
+  const oldest = nowMs - 30 * 86400 * 1000;
+  // (the span first, then the date: a phone's clock that is ahead must not shorten the sitting)
+  const ended = n(x.lastAt) || n(x.firstAt) || nowMs;
+  const span = Math.max(0, ended - (n(x.firstAt) || ended));
+  const lastAt = Math.min(nowMs, Math.max(oldest, ended));
+  const firstAt = Math.max(oldest, lastAt - span);
   const dur = n(x.duration) > 0 ? n(x.duration) : null;
-  let sec = Math.min(played, (lastAt - firstAt) / 1000 + watchtime.BANK_MAX_SEC, OFFLINE_MAX_SEC);
+  let sec = Math.min(played, span / 1000 + watchtime.BANK_MAX_SEC, OFFLINE_MAX_SEC);
   if (dur) sec = Math.min(sec, dur * watchtime.SESSION_DUR_FACTOR + watchtime.SESSION_DUR_EXTRA_SEC);
   sec = Math.max(0, Math.round(sec));
   if (sec < 5) return { ok: true, ignored: true };

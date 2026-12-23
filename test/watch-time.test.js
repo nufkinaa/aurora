@@ -299,10 +299,10 @@ test("the phone's offline queue: real played time, bounded, dated by the phone b
   // more played than the phone's own clock let pass → the span (+ the bank)
   const lie = telemetry.addOfflinePlay({ reportId: "off-lie001", content: "Saved film 2", played: 9000, duration: 5400, firstAt: T0 - 600 * 1000, lastAt: T0 - 100 * 1000 });
   assert.equal(lie.session.watchedSec, 500 + watchtime.BANK_MAX_SEC);
-  // a phone whose clock is a day ahead: dated now, not tomorrow
+  // a phone whose clock is a day ahead: it ended now, not tomorrow, and all of it was watched
   const fut = telemetry.addOfflinePlay({ reportId: "off-fut001", content: "Saved film 3", played: 600, firstAt: T0 + 86400000, lastAt: T0 + 86400000 + 600000 });
-  assert.equal(Date.parse(fut.session.startedAt), T0);
-  assert.ok(fut.session.watchedSec <= watchtime.BANK_MAX_SEC, "no span measurable from a clock in the future");
+  assert.deepEqual([fut.session.startedAt, fut.session.endedAt].map(Date.parse), [T0 - 600000, T0]);
+  assert.equal(fut.session.watchedSec, 600);
   assert.equal(telemetry.addOfflinePlay({ reportId: "x", content: "Bad", played: 5 }).error, "bad report");
   assert.equal(telemetry.addOfflinePlay({ reportId: "off-neg001", content: "Bad", played: -5 }).error, "bad report");
   assert.equal(telemetry.sessions.data.filter((s) => s.offline).length, 3);
