@@ -1,0 +1,46 @@
+// Moving through the film with the remote: the ten seconds, the held key, and what the others are told.
+import {back, film, key, mockSent, mockServer, mockVideo, open, press, report, said, start, told, wait} from './player-rig';
+
+const sought = () => mockVideo.seeks[mockVideo.seeks.length - 1];
+
+describe('in a room', () => {
+  const room = (state: object) => ({
+    code: 'ABCD',
+    you: 'h',
+    item: {id: 'f1'},
+    host: {id: 'h', name: 'Me'},
+    members: [
+      {id: 'h', name: 'Me'},
+      {id: 'd', name: 'Dana'},
+    ],
+    now: Date.now(),
+    state: {at: Date.now(), ...state},
+  });
+  const jumps = () => mockSent.filter(d => d.type === 'party_state' && d.kind === 'seek');
+  // The server's answer to a jump: a start together, 400 ms ahead, for the one who jumped too.
+  const echo = (position: number) => told('party_state', {code: 'ABCD', playing: true, position, at: Date.now() + 400, now: Date.now(), kind: 'seek', by: 'Me', self: true});
+  const together = async () => {
+    await open(film);
+    await start(1000);
+    await key('menu');
+    await press('Watch together');
+    await press('Start with a code');
+    await told('party_created', {party: room({playing: true, position: 1004})});
+    await back();
+    await back();
+    await report(1005, 60);
+    mockSent.length = 0;
+    mockVideo.seeks.length = 0;
+  };
+
+  test('RIGHT three times quickly: the others are told once, of all three', async () => {
+    await together();
+    for (let i = 0; i < 3; i++) {
+      await key('right');
+      const j = jumps();
+      if (j.length > i) await echo(j[j.length - 1].position);
+    }
+    await wait(1500);
+    expect(jumps().map(d => Math.round(d.position))).toEqual([1035]);
+  });
+});

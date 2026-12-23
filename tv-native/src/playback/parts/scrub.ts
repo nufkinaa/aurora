@@ -93,10 +93,11 @@ export const addScrub = (p: Session) => {
     draw(now);
     hint();
     run();
-    // What is loaded already is gone to at once: the pause before the seek is only for the rest.
+    // What is loaded already is gone to at once: the pause before the seek is only for the rest (and a room
+    // is told once).
     const t = tuning();
     const to = p.scrub.target;
-    if (!t.tapSeekNow || p.isTorrent || p.pendingSeek != null || p.s.seekPreview != null) return;
+    if (!t.tapSeekNow || p.isTorrent || p.ours() || p.pendingSeek != null || p.s.seekPreview != null) return;
     if (p.loadedAt(to)) {
       p.scrub = {...p.scrub, sought: to};
       p.looseSeek = true;
