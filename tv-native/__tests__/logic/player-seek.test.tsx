@@ -1,6 +1,7 @@
 // Moving through the film with the remote: the ten seconds, the held key, and what the others are told.
 import {act} from 'react-test-renderer';
 import {back, episode, film, key, mockSent, mockServer, mockVideo, next, open, press, report, said, start, told, wait} from './player-rig';
+import {seeking} from '../../src/telemetry';
 
 const sought = () => mockVideo.seeks[mockVideo.seeks.length - 1];
 /** A stream of the server's that comes: its first pictures are there. */
@@ -165,6 +166,15 @@ describe('on its own', () => {
     await key('right');
     await wait(1000);
     expect(sought()).toBeCloseTo(10.5, 1);
+  });
+
+  test('a held key lands beside the place it stopped at: the jump is over there, and not some seconds of film later', async () => {
+    await open(film);
+    await start(1000);
+    await hold('longRight', 3000);
+    expect(seeking()).toBe(true);
+    await report(sought() - 5);
+    expect(seeking()).toBe(false);
   });
 });
 

@@ -79,7 +79,8 @@ export const addEvents = (p: Session) => {
     const now = Date.now();
     const at = toContent(p.clockBase, d.currentTime);
     // (Nor a last word of the place before a seek: from the moment it is told, the player is at the new one.)
-    const old = settleHolds(p.settle, at, now);
+    const {settle} = p;
+    const old = settleHolds(settle, at, now);
     if (old && p.s.seekPreview == null && !p.s.seekWait) return;
     if (!old) p.settle = null;
     const step = at - p.lastStep;
@@ -88,7 +89,8 @@ export const addEvents = (p: Session) => {
     if (p.landed == null) p.landed = at;
     else if (Math.abs(at - p.landed) > 2) p.moved = true;
     p.watch.tick(at, {playing: !p.s.paused && !p.s.buffering && p.pendingSeek == null, rate: p.s.rate || 1});
-    if (seeking()) seekResumed(at);
+    // (one that may land beside its target is over where it lands)
+    if (seeking()) seekResumed(settle?.near && !old ? settle.target : at);
     p.buf = toContent(p.clockBase, d.playableDuration || 0);
     // how fast the line is, from how fast this source fills
     if (!p.isTorrent && tuning().realBuffer) {
