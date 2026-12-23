@@ -35,23 +35,17 @@ const ageLabel = (certification) => {
   return digits ? `${Number(digits[0])}+` : raw;
 };
 
-// Flatten either TMDB shape into country -> certification. Films come as
-// `release_dates` (a list per country, one entry per release, the certification
-// often blank on all but one); series as `content_ratings` with a single `rating`
-// per country.
+// Flatten either TMDB shape into country -> its certifications, in TMDB's order. Films
+// come as `release_dates` (a list per country, one entry per release: often blank, "NR"
+// for a festival, another rating for another cut); series as `content_ratings` with a
+// single `rating` per country.
 const byCountry = (results, kind) => {
   const found = new Map();
   for (const entry of results || []) {
     if (!entry || !entry.iso_3166_1) continue;
-    const certification =
-      kind === "show"
-        ? entry.rating
-        : (entry.release_dates || [])
-            .map((r) => r && r.certification)
-            .find((c) => String(c || "").trim());
-    if (String(certification || "").trim()) {
-      found.set(entry.iso_3166_1, String(certification).trim());
-    }
+    const said = kind === "show" ? [entry.rating] : (entry.release_dates || []).map((r) => r && r.certification);
+    const labels = said.map((c) => String(c || "").trim()).filter(Boolean);
+    if (labels.length) found.set(entry.iso_3166_1, [...(found.get(entry.iso_3166_1) || []), ...labels]);
   }
   return found;
 };
@@ -61,7 +55,7 @@ const byCountry = (results, kind) => {
 const pickCertificate = (results, kind) => {
   const found = byCountry(results, kind);
   for (const country of COUNTRY_ORDER) {
-    const label = ageLabel(found.get(country));
+    const label = (found.get(country) || []).map(ageLabel).find(Boolean);
     if (label) return label;
   }
   return null;
@@ -130,14 +124,16 @@ const countryAge = (country, certification) => {
   return age <= 21 ? age : null; // "99" is somebody's typo, not a rating
 };
 
-// country -> label (a Map, or a plain object in tests) -> the strictest age
+// country -> label, or labels (a Map, or a plain object in tests) -> the strictest age
 // across STRICT_COUNTRIES, or null when none of them rated it.
 const strictestOf = (found) => {
   const get = found instanceof Map ? (c) => found.get(c) : (c) => (found || {})[c];
   let max = null;
   for (const country of STRICT_COUNTRIES) {
-    const age = countryAge(country, get(country));
-    if (age != null && (max == null || age > max)) max = age;
+    for (const label of [get(country)].flat()) {
+      const age = countryAge(country, label);
+      if (age != null && (max == null || age > max)) max = age;
+    }
   }
   return max;
 };

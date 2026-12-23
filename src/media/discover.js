@@ -639,7 +639,7 @@ const recentlyFailed = (key, now = Date.now()) => {
 // An entry with no strict age is asked again after a week.
 const certStore = new JsonStore(path.join(config.CACHE_DIR, "certificates.json"), {});
 const CERT_RETRY = 7 * 24 * 3600 * 1000;
-const CERT_V = 2; // 2: `a`, the strictest age
+const CERT_V = 3; // 2: `a`, the strictest age; 3: of every rating a country gave, not its first
 let certRev = 0; // moves when a rating is learnt or changes (stamp())
 const isAge = (v) => typeof v === "number" && Number.isFinite(v) && v >= 0;
 const noteCertificate = (data, { save = true } = {}) => {
@@ -652,6 +652,7 @@ const noteCertificate = (data, { save = true } = {}) => {
     c, t: data.type === "show" ? "show" : "movie", n: normalize(String(data.title || "")), y: data.year || null, at: Date.now(), v: CERT_V,
   };
   if (a != null) entry.a = a;
+  if (a != null && !isAge(data.kidsAge)) entry.v = prev.v; // (kept: read the way of its own version)
   if (!prev || ["c", "a", "t", "n", "y"].some((f) => (prev[f] ?? null) !== (entry[f] ?? null))) certRev++;
   certStore.data[data.imdbId] = entry;
   if (save) certStore.save();
@@ -708,8 +709,10 @@ const pumpCertificates = () => {
     const { type, imdbId } = certQueue.shift();
     certRunning++;
     // (a FRESH meta-cache hit never passes through the fetch path, hence the
-    // note here; a stale one is asked again — it is a rating we are after)
-    ((metaAge(type, imdbId) ?? Infinity) < META_TTL ? meta(type, imdbId) : fetchMetaOnce(type, imdbId))
+    // note here; a stale one is asked again — it is a rating we are after —
+    // and so is one whose rating was read an older way)
+    const old = certStore.data[imdbId] && certStore.data[imdbId].v !== CERT_V;
+    (!old && (metaAge(type, imdbId) ?? Infinity) < META_TTL ? meta(type, imdbId) : fetchMetaOnce(type, imdbId))
       // (a meta-cache hit never passes through the fetch path, hence the note here)
       .then((data) => noteCertificate(data))
       .catch(() => {
@@ -718,7 +721,7 @@ const pumpCertificates = () => {
         const prev = certStore.data[imdbId] || {};
         certStore.data[imdbId] = {
           c: prev.c || null, t: prev.t || (type === "series" ? "show" : "movie"), n: prev.n || "", y: prev.y || null,
-          at: Date.now(), v: CERT_V, ...(isAge(prev.a) ? { a: prev.a } : {}),
+          at: Date.now(), v: CERT_V, ...(isAge(prev.a) ? { a: prev.a, v: prev.v } : {}),
         };
         certStore.save();
       })

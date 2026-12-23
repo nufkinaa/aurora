@@ -640,12 +640,12 @@ if (require("./src/lib/torrentgate").enabled()) require("./src/media/downloads")
 // Profiles ARE the accounts, so sign-in has nothing to migrate: only say the mode.
 console.log(`[auth] mode=${require("./src/lib/authmode").get()}`);
 
-// Kids profiles judge a title by the STRICTEST rating any board gave it. Ratings
-// kept as one country's label are asked about again here when the house has a kids
-// profile; until then the gate uses the label.
+// Children mode judges a title by the STRICTEST rating any board gave it. Ratings kept
+// in an older shape are asked about again here when somebody in the house has it on;
+// until then the gate uses what it has.
 setTimeout(() => {
   try {
-    if (require("./src/profiles").list().some((p) => p.kids)) require("./src/media/discover").refreshCertificates();
+    if (require("./src/profiles").anyLimited()) require("./src/media/discover").refreshCertificates();
   } catch {}
 }, 20000).unref();
 
