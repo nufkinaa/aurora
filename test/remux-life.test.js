@@ -50,6 +50,7 @@ test("left and opened again at once at the same second: a stream of its own, not
   assert.ok(first.proc, "still being made");
   assert.equal(remux.release(id, mtime(film), "s:a"), 1);
   assert.equal(await remux.ensure(film, id, o), dir);
+  assert.equal(await remux.ensure(film, id, { ...o, seek: false }), dir, "and their player gets the list of it, now, not in 5 s");
   await wait(600);
   const now = jobs.get(dir);
   assert.ok(now && now !== first, "a job of its own");

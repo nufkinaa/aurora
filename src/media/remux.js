@@ -392,6 +392,7 @@ const ensure = (videoPath, id, opts = {}) => {
   }
   const audio = Math.max(0, Math.min(31, parseInt(opts.audio, 10) || 0));
   const dir = jobDir(id, mtime, opts.vcodec, Math.max(0, Math.floor(Number(opts.ss) || 0)), opts.fmt === "fmp4" ? "fmp4" : null, audio, soundOf(videoPath, audio, opts.snd).tag);
+  if (opts.seek) retired.delete(dir); // (they are here again: what their player asks next is no late poll)
   if (leaving.has(dir) && !refused(dir, opts.seek)) return leaving.get(dir).then(() => ensure(videoPath, id, opts));
   if (!isHeavy(opts.vcodec || "copy") || !tonemap.enabled() || !maybeHdr(videoPath)) return ensureJob(videoPath, id, opts, null);
   // A job that is already there (every playlist refresh) needs no colours:
