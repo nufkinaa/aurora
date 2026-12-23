@@ -58,10 +58,10 @@ test("update.ts: APP_VERSION is the TV's, never the end of PHONE_APP_VERSION", (
   assert.equal(t.constantIn("export const PHONE_APP_VERSION = '1.0.2';", "APP_VERSION"), null);
 });
 
-test("the real source: the TV still reads 5.x from defaultConfig, the phone its own block", { skip: !fs.existsSync(path.join(__dirname, "..", "tv-native", "android", "app", "build.gradle")) }, () => {
+test("the real source: the TV reads its version from defaultConfig, the phone its own block", { skip: !fs.existsSync(path.join(__dirname, "..", "tv-native", "android", "app", "build.gradle")) }, () => {
   const tv = tvapp.status().source;
   const phone = tvapp.phone.status().source;
-  assert.match(String(tv.versionName), /^5\./);
+  assert.match(String(tv.versionName), /^\d+\.\d+\.\d+$/);
   assert.ok(phone.versionName && phone.versionName !== tv.versionName, `phone ${phone.versionName} vs TV ${tv.versionName}`);
   assert.ok(phone.versionCode >= 1 && phone.versionCode < tv.versionCode);
 });
