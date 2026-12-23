@@ -25,13 +25,14 @@ const film = (dir, name) => {
   return f;
 };
 const local = film(H.movies, "Asleep (2001)");
+fs.writeFileSync(film(nasMovies, "Twice (2003)").replace(".mp4", " 2160p.mp4"), Buffer.alloc(40000, 1));
 const away = film(nasMovies, "Hanging (2002)");
-const isFilm = (p) => typeof p === "string" && /(Asleep|Hanging) \(\d+\)\.(mp4|English\.srt)$/.test(p);
+const isFilm = (p) => typeof p === "string" && /(Asleep|Hanging|Twice) \(\d+\)( 2160p)?\.(mp4|English\.srt)$/.test(p);
 
 let on = false;
 let woken = false;
 let held = [];
-const names = ["existsSync", "statSync", "lstatSync", "openSync", "readFileSync"];
+const names = ["existsSync", "statSync", "lstatSync", "openSync", "readFileSync", "realpathSync"];
 const real = Object.fromEntries(names.map((n) => [n, fs[n]]));
 const realStat = fs.promises.stat;
 for (const n of names) {
@@ -118,5 +119,20 @@ test("subtitles worked on in the background: a disk that is asleep holds nobody,
     await idleSoon(subaudio);
   }
   assert.deepEqual(listened, [local]);
+  assert.deepEqual(held, []);
+});
+
+test("two versions of a film on a drive that hangs: listed as the last walk saw them, and neither is touched", () => {
+  assert.equal(drives.isDown(away), true, "(it did not answer above)");
+  H.S("lib/libroots")._reset();
+  const copies = H.S("media/copies");
+  const { libraries, exts } = { libraries: H.S("config").LIBRARIES, exts: H.S("config").VIDEO_EXTENSIONS };
+  const [twice] = copies.view();
+  assert.deepEqual(twice.copies.map((c) => c.sizeBytes).sort(), [30000, 40000]);
+  for (const c of twice.copies) {
+    const r = copies.resolveRef(c.ref, libraries, exts);
+    assert.match(r.error || "", /isn't answering right now/);
+    assert.ok(!r.notFound, "(not one that is gone)");
+  }
   assert.deepEqual(held, []);
 });

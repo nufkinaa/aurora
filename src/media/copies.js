@@ -7,6 +7,7 @@
 // group() is pure; collect() reads the live library, queue, progress and
 // lib/inuse.js. Which copy may go: deletable().
 const fs = require("fs");
+const libroots = require("../lib/libroots");
 const path = require("path");
 const { titleKey: norm } = require("../lib/util");
 
@@ -147,6 +148,8 @@ const resolveRef = (ref, libraries, videoExts) => {
   const abs = path.resolve(root, ...parts);
   if (!inside(root, abs)) return { error: "Refusing a path outside the library" };
   if (!(videoExts || []).includes(path.extname(abs).toLowerCase())) return { error: "Not a video file" };
+  // (its file is not gone, and a look at a share that hangs never comes back)
+  if (libroots.under(abs)) return { error: "The drive this is on isn't answering right now — try again when it is back." };
   let real;
   try { real = fs.realpathSync(abs); } catch { return { error: "File not found", notFound: true }; }
   let realRoot;
@@ -196,7 +199,8 @@ const collect = () => {
     let size = known ? known.sizeBytes : 0;
     let addedAt = known ? known.addedAt : 0;
     if (!known) {
-      try { const st = fs.statSync(abs); size = st.size; addedAt = st.mtimeMs; } catch { return null; }
+      // (on a drive that is away: as the last walk saw it. A look at a share that hangs never comes back)
+      try { const st = libroots.under(abs) ? scanner.walkedStat(abs) : fs.statSync(abs); size = st.size; addedAt = st.mtimeMs; } catch { return null; }
     }
     // (a second file of a film has an id too: it can be chosen and played)
     const libraryId = known ? known.id : scanner.idForPath(abs);
