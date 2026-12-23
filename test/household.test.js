@@ -130,6 +130,26 @@ test("the same title again to the same person updates the note and counts nothin
   assert.equal(avi.note, "again 9");
 });
 
+test("the same title again pings only for something new to read, and only somebody who would find it", () => {
+  const { hh, pinged, fact } = rig();
+  hh.send("dana", ["avi", "ben"], T(1), "first");
+  assert.deepEqual(pinged.splice(0), ["avi", "ben"]);
+  hh.send("dana", ["avi", "ben"], T(1), "first");
+  hh.send("dana", ["avi", "ben"], T(1), "");
+  assert.deepEqual(pinged, [], "nothing new to read");
+  hh.send("dana", ["avi", "ben"], T(1), "second");
+  assert.deepEqual(pinged.splice(0), ["avi", "ben"]);
+  hh.dismiss("avi", T(1).imdbId);
+  fact("ben", "watched", T(1).imdbId);
+  hh.send("dana", ["avi", "ben"], T(1), "third");
+  assert.deepEqual(pinged, [], "Not for me, and one who has seen it since");
+  hh.send("dana", ["avi"], T(2), "");
+  pinged.splice(0);
+  hh.setSettings("avi", { muted: ["dana"] });
+  assert.equal(hh.send("dana", ["avi"], T(2), "psst").sent.length, 1);
+  assert.deepEqual(pinged, [], "a muted sender is not heard");
+});
+
 test("a sane overall cap: 12 new ones an hour from one person, a send to three is three", () => {
   const people = [{ id: "s", name: "Sender" }, ...Array.from({ length: 6 }, (_, i) => ({ id: `p${i}`, name: `P${i}` }))];
   const { hh } = rig({ people });

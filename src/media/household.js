@@ -220,6 +220,7 @@ const make = (deps) => {
     const refused = [];
     const t = now();
     const touched = new Set();
+    const heard = new Set(); // who is told
     for (const to of ids) {
       const p = personOf(to);
       if (!p || to === from || p.locked) {
@@ -239,12 +240,15 @@ const make = (deps) => {
       }
       const mine = existing(from, to, title.key);
       if (mine) {
-        // the same title again: the note is updated, nothing is counted
+        // the same title again: the note is updated, nothing is counted. They hear of it
+        // when there is something new to read, and they would find it
+        const news = !!note && note !== mine.note;
         if (note) mine.note = note;
         mine.updatedAt = t;
         mine.title = { ...mine.title, ...title };
         sent.push({ to, name: p.name, updated: true });
         touched.add(to);
+        if (news && visible(to).some((g) => g.key === title.key)) heard.add(to);
         continue;
       }
       if (stateOf(to, title).watched) {
@@ -265,13 +269,13 @@ const make = (deps) => {
       const log = (data().sends[from] = sendsOf(from));
       log.push({ to, at: t });
       sent.push({ to, name: p.name, updated: false });
-      if (!muted) touched.add(to);
+      if (!muted) { touched.add(to); heard.add(to); }
     }
     if (sent.length) {
       prune();
       store.save();
       bump(...touched);
-      for (const to of touched) { try { deps.notify(to, { from: sender.name, title, note }); } catch {} }
+      for (const to of heard) { try { deps.notify(to, { from: sender.name, title, note }); } catch {} }
     }
     return { sent, refused };
   };
