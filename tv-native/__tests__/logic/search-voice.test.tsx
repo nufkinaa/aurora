@@ -62,6 +62,16 @@ test('opened by the remote’s key: it listens at once', async () => {
   await act(async () => r.unmount());
 });
 
+test('the phone’s app speaks of the phone, not of a TV and its remote', async () => {
+  const g = globalThis as {__AURORA_PHONE__?: boolean};
+  g.__AURORA_PHONE__ = true;
+  const r = await open(true);
+  await say({type: 'error', code: 3}); // (another app holds the microphone)
+  expect(mic.says).toBe('No microphone was found.');
+  await act(async () => r.unmount());
+  delete g.__AURORA_PHONE__;
+});
+
 test('how loud it is moves the dot, not the page', async () => {
   const r = await open(false);
   await act(async () => mic.press());

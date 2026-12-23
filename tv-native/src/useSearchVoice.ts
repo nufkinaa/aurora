@@ -3,6 +3,7 @@
 import {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {Animated, BackHandler} from 'react-native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
+import {isPhone} from './formFactor';
 import type {RootStackParamList} from './navigation';
 import {personNow, setPersonPref} from './personSync';
 import {createVoice, nativeVoiceDeps, setSearchVoiceKey, voiceAvailability, VoiceController} from './voice';
@@ -88,7 +89,7 @@ export function useSearchVoice(navigation: NativeStackNavigationProp<RootStackPa
     level,
     /** The words so far. */
     words: on ? state.interim : '',
-    says: voiceMessage(state, 'tv') || (on ? `Listening in ${LANG_NAME[state.lang]}` : ''),
+    says: voiceMessage(state, isPhone() ? 'phone' : 'tv') || (on ? `Listening in ${LANG_NAME[state.lang]}` : ''),
     other: on || ['language', 'no-match', 'no-speech'].includes(state.error || '') ? LANG_SELF[other] : null,
     press,
     stop,
