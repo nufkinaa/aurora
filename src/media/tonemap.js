@@ -448,10 +448,12 @@ const PROBE_ARGS = [
   "-of", "json",
 ];
 const SHARED_MS = 60 * 1000;
-const shared = new Map(); // `${http}|${input}` -> { at, p: Promise<json|null> }
+const shared = new Map(); // `${http}|${input}|${size and date}` -> { at, p: Promise<json|null> }
+// ("Get another version" puts the new file under the old one's name, seconds after somebody left it)
+const versionOf = (file) => { try { const st = fs.statSync(file); return `${st.size}|${st.mtimeMs}`; } catch { return ""; } };
 // -> Promise<the parsed ffprobe JSON, or null>. Never rejects.
 const probeJson = (input, { http = false, timeoutMs = null } = {}) => {
-  const key = `${http ? 1 : 0}|${input}`;
+  const key = `${http ? 1 : 0}|${input}|${http ? "" : versionOf(input)}`;
   const now = Date.now();
   const hit = shared.get(key);
   if (hit && (hit.pending || now - hit.at < SHARED_MS)) return hit.p;
