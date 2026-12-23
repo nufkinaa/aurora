@@ -1,7 +1,7 @@
 // Help me choose, as a screen uses it: the title on show, the one before it, the one after it (known
 // already, so its picture is there when it is wanted) and what the catalogue says about them.
 import {useCallback, useEffect, useRef, useState} from 'react';
-import {api, DiscoverMeta, HeroItem} from './api';
+import {api, DiscoverMeta, HeroItem, homeThere} from './api';
 import {Choice, choiceKey, heaps, Kind, nextChoice, TRENDING, wasBefore} from './choose';
 import {imdbOf} from './leadWords';
 import {registerProfileCache} from './profileScope';
@@ -11,6 +11,7 @@ export type Known = DiscoverMeta | HeroItem;
 type At = {kind: Kind; past: Choice[]; ahead: Choice | null; n: number};
 const NEW: At = {kind: '', past: [], ahead: null, n: 0};
 const KEPT = 20;
+const ENOUGH = 3; // with fewer of its own, what many people watch is asked for as well
 
 // back from a title, the same one is there
 let last: {profileId: string; at: At; seen: Set<string>} | null = null;
@@ -18,11 +19,26 @@ registerProfileCache('Pick', () => {
   last = null;
 });
 
+/** The next one on show, and the one after it chosen. Null: there is none. */
+const onward = (all: Choice[][], seen: Set<string>, {kind, past, ahead, n}: At): At | null => {
+  const c = ahead || nextChoice(all, seen, kind, past[past.length - 1] || null);
+  return c && {kind, past: [...past.slice(-KEPT), c], ahead: nextChoice(all, seen, kind, c), n: n + 1};
+};
+/** How it opens: where it was left, else with a title out of what Home was last told. */
+const opening = (profileId: string | null) => {
+  const home = profileId ? homeThere(profileId) : null;
+  const found = home && heaps(home.rows || []);
+  const all = found && found.flat().length >= ENOUGH ? found : null;
+  if (last && last.profileId === profileId) return {all, at: last.at, seen: last.seen};
+  const seen = new Set<string>();
+  return {all, at: (all && onward(all, seen, NEW)) || NEW, seen};
+};
+
 export function useChoice(profileId: string | null) {
-  const back = last && last.profileId === profileId ? last : null;
-  const seen = useRef(back ? back.seen : new Set<string>()).current;
-  const all = useRef<Choice[][] | null>(null);
-  const [at, setAt] = useState(back ? back.at : NEW);
+  const [first] = useState(() => opening(profileId));
+  const {seen} = first;
+  const all = useRef(first.all);
+  const [at, setAt] = useState(first.at);
   const [state, setState] = useState<'' | 'failed' | 'none'>('');
   const [known, setKnown] = useState<Record<string, Known | null>>({});
   const live = useRef(at);
@@ -35,17 +51,16 @@ export function useChoice(profileId: string | null) {
   const letGo = useCallback((c: Choice | null) => c && seen.delete(choiceKey(c.it)), [seen]); // (drawn, but never shown)
   const step = useCallback(() => {
     if (!all.current) return;
-    const {kind, past, ahead, n} = live.current;
-    const c = ahead || take(kind, past[past.length - 1] || null);
-    setState(c ? '' : 'none');
-    if (c) setAt({kind, past: [...past.slice(-KEPT), c], ahead: take(kind, c), n: n + 1});
-  }, [take]);
+    const next = onward(all.current, seen, live.current);
+    setState(next ? '' : 'none');
+    if (next) setAt(next);
+  }, [seen]);
 
   const load = useCallback(async () => {
     setState('');
     try {
       const found = heaps((await api.home(profileId!)).rows || []);
-      if (found.flat().length < 3) {
+      if (found.flat().length < ENOUGH) {
         const {items} = await api.catalog({type: 'movie', category: 'trending', page: 0});
         found[2].push(...items.map(it => ({it, why: TRENDING})));
       }

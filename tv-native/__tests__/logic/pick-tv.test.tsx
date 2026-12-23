@@ -1,0 +1,167 @@
+// Help me choose on the TV (src/screens/Pick.tsx, src/useChoice.ts), against a server that answers when the
+// test says so: when a title is there, what "Not this" still has to fetch, and what a press does while the
+// server does not answer.
+import React from 'react';
+import TestRenderer, {act} from 'react-test-renderer';
+
+const mockArt = {asked: [] as string[]};
+const mockStill = new Set<() => void>(); // what waits for the remote to rest
+jest.mock('react-native', () => ({
+  ...jest.requireActual('./rn-stub.js'),
+  ActivityIndicator: 'ActivityIndicator',
+  ScrollView: 'ScrollView',
+  NativeModules: {AuroraArt: {prefetch: async (uri: string) => (mockArt.asked.push(uri), 'ok')}},
+}));
+jest.mock('../../src/settle', () => ({
+  ...jest.requireActual('../../src/settle'),
+  whenSettled: (fn: () => void) => (mockStill.add(fn), () => void mockStill.delete(fn)),
+}));
+const mockScreen = {on: true};
+jest.mock('@react-navigation/native', () => ({useIsFocused: () => mockScreen.on, useRoute: () => ({key: 'r'}), createNavigationContainerRef: () => ({isReady: () => false}), StackActions: {}}));
+jest.mock('../../src/components/Focusable', () => {
+  const R = jest.requireActual('react');
+  return {
+    __esModule: true,
+    default: ({ref, invert, children, ...p}: Record<string, unknown>) => {
+      R.useImperativeHandle(ref, () => ({requestTVFocus: () => mockAsked.push(String(p.uiId))}), []);
+      return R.createElement('Focusable', p, typeof invert === 'function' ? invert('#fff') : (children as never));
+    },
+  };
+});
+const mockAsked: string[] = [];
+jest.mock('../../src/components/Icon', () => ({__esModule: true, default: () => null}));
+jest.mock('../../src/components/NavRail', () => ({__esModule: true, default: () => null}));
+jest.mock('../../src/components/Skeleton', () => ({__esModule: true, default: 'Skeleton'}));
+jest.mock('../../src/components/HeroTrailer', () => ({makeFilm: () => ({}), useFilm: () => null, HeroFilm: () => null}));
+jest.mock('../../src/navigation', () => ({}));
+jest.mock('../../src/AppContext', () => ({useApp: () => ({profileId: 'p1'})}));
+const mockKid = {on: false};
+jest.mock('../../src/navSection', () => ({useMe: () => ({id: 'p1', kids: mockKid.on ? {maxAge: 9} : null})}));
+jest.mock('../../src/useRouteShown', () => ({useRouteShown: () => {}}));
+jest.mock('../../src/usage', () => ({track: () => {}, trackError: () => {}}));
+jest.mock('../../src/telemetry', () => ({titleShown: () => {}, uiHit: () => {}, httpFailed: () => {}}));
+jest.mock('../../src/navLock', () => ({canNavigate: () => mockNav.may, navWait: () => 0}));
+const mockNav = {may: true};
+const mockToast = jest.fn();
+jest.mock('../../src/toast', () => ({showToast: (...a: unknown[]) => mockToast(...a)}));
+
+import {api, setActiveProfile, setBaseUrl} from '../../src/api';
+import {heroArt} from '../../src/cardArt';
+import {clearProfileCaches} from '../../src/profileScope';
+import {setPrefetchProfile} from '../../src/prefetch';
+import Pick from '../../src/screens/Pick';
+
+type Any = Record<string, unknown>;
+const film = (n: number, o: Any = {}): Any => ({id: `tt${n}`, imdbId: `tt${n}`, title: `Film ${n}`, type: 'movie', source: 'stream', poster: `/p/${n}`, backdrop: `/b/${n}`, ...o});
+const homeOf = (items: Any[]) => ({hero: [], rows: [{id: 'foryou', title: 'For you', items}]});
+
+// ---- the server ----
+let answers: {path: string; go: (status?: number) => void}[] = [];
+const sent: string[] = [];
+const server: Record<string, unknown> = {};
+let hold = false; // answers wait for the test
+class Xhr {
+  readyState = 0;
+  status = 0;
+  statusText = '';
+  response = '';
+  responseType = '';
+  onload?: () => void;
+  onerror?: () => void;
+  onreadystatechange?: () => void;
+  private path = '';
+  open(_m: string, url: string) {
+    this.path = url.replace('http://tv.test', '');
+  }
+  setRequestHeader() {}
+  getAllResponseHeaders() {
+    return 'Content-Type: application/json\r\n';
+  }
+  abort() {}
+  send() {
+    const {path} = this;
+    sent.push(path);
+    const go = () => {
+      const key = Object.keys(server).find(k => path.startsWith(k));
+      const body = key ? server[key] : undefined;
+      if (body === undefined) return this.onerror?.();
+      this.status = 200;
+      this.response = JSON.stringify(body);
+      this.readyState = 4;
+      this.onload?.();
+    };
+    if (hold) answers.push({path, go});
+    else setTimeout(go, 0);
+  }
+}
+(globalThis as unknown as {XMLHttpRequest: unknown}).XMLHttpRequest = Xhr;
+
+const flush = () => act(async () => void (await new Promise(r => setTimeout(r, 30))));
+const rest = () =>
+  act(async () => {
+    const now = [...mockStill];
+    mockStill.clear();
+    now.forEach(f => f());
+  });
+const pushed: [string, Any][] = [];
+const nav = {push: (n: string, p: Any) => pushed.push([n, p]), navigate: () => {}} as never;
+let tree: TestRenderer.ReactTestRenderer;
+const open = () => act(async () => void (tree = TestRenderer.create(<Pick navigation={nav} route={{} as never} />)));
+const all = (type: string) => tree.root.findAll(n => (n.type as unknown) === type);
+const texts = () => all('Text').map(n => n.children.filter(c => typeof c === 'string').join('')).filter(Boolean);
+const has = (uiId: string) => all('Focusable').filter(n => n.props.uiId === uiId);
+const press = async (uiId: string, i = 0) => {
+  await act(async () => void has(uiId)[i].props.onPress());
+  await flush();
+};
+// the title whose picture is on the screen, and that picture's address
+const picture = () => String(all('AuroraNative').find(n => n.props.stands)?.props.uri || '');
+const shown = () => /tt\d+/.exec(decodeURIComponent(picture()))?.[0];
+
+beforeEach(() => {
+  clearProfileCaches();
+  setBaseUrl('http://tv.test');
+  setActiveProfile('p1');
+  setPrefetchProfile('p1');
+  for (const k of Object.keys(server)) delete server[k];
+  server['/api/home'] = homeOf(Array.from({length: 12}, (_, i) => film(i + 1)));
+  server['/api/discover/meta'] = {id: 'x', synopsis: 'A story.'};
+  server['/api/tuning'] = {};
+  answers = [];
+  hold = false;
+  mockScreen.on = true;
+  mockKid.on = false;
+  mockNav.may = true;
+  for (const a of [mockArt.asked, mockAsked, sent, pushed]) a.length = 0;
+  mockStill.clear();
+  mockToast.mockClear();
+});
+afterEach(() => act(async () => tree?.unmount()));
+
+describe('a title is there', () => {
+  test('in the first frame, when Home has been read: no answer is waited for', async () => {
+    await api.home('p1');
+    hold = true;
+    act(() => {
+      tree = TestRenderer.create(<Pick navigation={nav} route={{} as never} />);
+    });
+    const first = shown();
+    expect(first).toMatch(/^tt\d+$/);
+    expect(all('Skeleton')).toHaveLength(0);
+    // (Home is asked again behind it; its answer moves nothing)
+    expect(answers.filter(a => a.path.startsWith('/api/home'))).toHaveLength(1);
+    await act(async () => answers.forEach(a => a.go()));
+    await flush();
+    expect(shown()).toBe(first);
+  });
+
+  test('once the server has said it, when something was watched since Home was read', async () => {
+    await api.home('p1');
+    server['/api/profiles/p1/progress'] = {ok: true};
+    await api.saveProgress('p1', 'm1', 100, 200);
+    await open();
+    expect(shown()).toBeUndefined();
+    await flush();
+    expect(shown()).toMatch(/^tt\d+$/);
+  });
+});
