@@ -309,6 +309,37 @@ test("a copy that keeps failing raises one warning after 3 days; a full drive is
   } finally { ops.deps.statfs = realStatfs; }
 });
 
+test("an archive that cannot be made at all (no room in the temp folder) is tried every half hour, leaves nothing behind, and is said after 3 days like a copy that fails", async () => {
+  const r = fakeRoot();
+  const a = tmp("driveA");
+  const h = harness(r, [{ id: a, name: "A", mount: a }]);
+  const room = tmp("temp");
+  dc.deps.tmpdir = () => room;
+  h.set(new Date(2026, 9, 10, 5, 0).getTime());
+  dc.setSettings({ enabled: true, time: "04:00" });
+  const { live } = backup._internals;
+  const real = live.offLoop;
+  let tries = 0;
+  live.offLoop = async () => { tries++; throw new Error("ENOSPC: no space left on device, write"); };
+  try {
+    for (let i = 0; i < 12; i++) { await dc.tick(); h.set(h.at() + 5 * 60e3); } // an hour of the timer
+    assert.equal(tries, 2, "the whole archive is not packed again every five minutes");
+    assert.deepEqual(fs.readdirSync(room), []);
+    const [d] = (await dc.status()).drives;
+    assert.equal(d.status, "failed");
+    assert.match(d.error, /ENOSPC/);
+    assert.ok(!h.health.some((x) => x[0] === "raise"));
+    h.set(h.at() + 3 * DAY);
+    await dc.tick();
+    assert.match(h.health.find((x) => x[0] === "raise")[3], /ENOSPC/);
+    live.offLoop = real; // room again
+    h.set(h.at() + 31 * 60e3);
+    await dc.tick();
+    assert.equal((await dc.status()).drives[0].status, "ok");
+    assert.equal(h.health.at(-1)[0], "clear");
+  } finally { live.offLoop = real; }
+});
+
 test("a household that became smaller on purpose: the first copy says so and rotates nothing away, the ones after it are ordinary again", async () => {
   const r = fakeRoot();
   const a = tmp("driveA");
