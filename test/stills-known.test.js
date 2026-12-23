@@ -110,6 +110,8 @@ test("a film nobody has read yet: what is cut ten seconds in is shown for now, n
   delete metadata._store.data[video];
   assert.ok(stills.isSoon(await stills.getStill(video)));
   assert.equal(stills.hasStill(video), false);
+  metadata._store.data[video] = { duration: 0, video: null, again: Date.now() + 3600e3 }; // (its disk was asleep: the reading was cut off)
+  assert.ok(stills.isSoon(await stills.getStill(video)));
   metadata._store.data[video] = { duration: 6000 };
   stills._internals.notYet.clear();
   assert.ok(!stills.isSoon(await stills.getStill(video)));

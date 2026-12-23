@@ -87,7 +87,7 @@ const shoot = async (videoPath, at, scale, quality, name, keepAs, soon = false) 
   // (its colours were what failed: this film's pictures are cut without them from here on)
   if (r.code !== 0 && vf && vf !== scale && require("./tonemap").vetoFile(videoPath, r.stderr)) return shoot(videoPath, at, scale, quality, name, keepAs, soon);
   if (r.code !== 0 || !(await settle(tmp, outFile).then(() => true, () => false))) {
-    fs.promises.rm(tmp, { force: true }).catch(() => {});
+    await fs.promises.rm(tmp, { force: true }).catch(() => {}); // (waited for: the next try writes a file of this name)
     if (failed.size > 2000) failed.clear();
     failed.set(keepAs, Date.now());
     return null;
@@ -97,10 +97,10 @@ const shoot = async (videoPath, at, scale, quality, name, keepAs, soon = false) 
   return use(outFile);
 };
 const generate = (videoPath, outFile) => {
-  // (a film nobody has read yet: ten seconds in is a studio's name, or black)
+  // (a film nobody has read yet, or not to the end, metadata.js: ten seconds in is a studio's name, or black)
   const meta = metadata.getCached(videoPath);
   const duration = meta ? meta.duration : 0;
-  return shoot(videoPath, duration > 120 ? Math.floor(duration * 0.22) : Math.floor(duration / 2) || 10, scaleTo(1280), "3", "still", outFile, !meta);
+  return shoot(videoPath, duration > 120 ? Math.floor(duration * 0.22) : Math.floor(duration / 2) || 10, scaleTo(1280), "3", "still", outFile, !meta || !!meta.again);
 };
 
 // A frame at roughly a given second, for the resume prompt. Bucketed to 10 s so a
