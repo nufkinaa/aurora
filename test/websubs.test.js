@@ -243,6 +243,23 @@ test("a provider that throws doesn't lose the tracks that worked", async () => {
   fs.rmSync(path.dirname(video), { recursive: true, force: true });
 });
 
+test("a disk that fills up leaves no cut-off subtitle behind", async (t) => {
+  const video = tmpVideo();
+  const real = fs.writeFileSync;
+  t.mock.method(fs, "writeFileSync", (file, text, ...rest) => {
+    real(file, String(text).slice(0, 40), ...rest);
+    throw Object.assign(new Error("ENOSPC: no space left on device, write"), { code: "ENOSPC" });
+  });
+  const first = await websubs.writeSidecars([track("Hebrew", "a")], video, { fetch: async () => fakeSrt("Hebrew", "x") });
+  t.mock.restoreAll();
+  assert.deepEqual(first.written, []);
+  assert.deepEqual(fs.readdirSync(path.dirname(video)), [path.basename(video)]);
+  // with room again it is written
+  const again = await websubs.writeSidecars([track("Hebrew", "a")], video, { fetch: async () => fakeSrt("Hebrew", "x") });
+  assert.equal(again.written.length, 1);
+  fs.rmSync(path.dirname(video), { recursive: true, force: true });
+});
+
 // ---------- asking the providers ----------
 const upstream = require("../src/lib/upstream");
 const asking = (t, answer) => {

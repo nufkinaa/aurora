@@ -465,10 +465,15 @@ const writeSidecars = async (tracks, videoPath, opts = {}) => {
       fs.existsSync(path.join(dir, `${base}.${label}${ext}`))
     );
     if (!opts.force && already) continue;
+    // (under another name until it is whole: a full disk leaves a cut-off file, which
+    // the library would list, and nobody would ask for that language again)
     try {
-      fs.writeFileSync(file, item.text, "utf8");
+      fs.writeFileSync(`${file}.part`, item.text, "utf8");
+      fs.renameSync(`${file}.part`, file);
       written.push(path.basename(file));
-    } catch {}
+    } catch {
+      try { fs.unlinkSync(`${file}.part`); } catch {}
+    }
   }
   return { written, duplicates, failed, considered: (tracks || []).length };
 };
