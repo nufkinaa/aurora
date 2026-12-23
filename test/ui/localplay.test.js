@@ -280,7 +280,7 @@ for (const [name, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) {
     await signIn(await freshProfile());
     const reqs = recordRequests(page, srv);
     await goto(page, srv, "#/downloads");
-    assert.match(await page.locator(".lf").innerText(), /Play a file from this device[\s\S]*Nothing is uploaded/);
+    assert.match(await page.locator(".lf").innerText(), /Play your own file/);
     await addFiles(page, [FILM, "Holiday.Film.2024.he.srt", "Holiday.Film.2024.heb.srt", "Holiday.Film.2024.en.ass"], 1);
     assert.match(await says(page, FILM), /Hebrew, English/);
     assert.equal(await card(page, FILM).getAttribute("data-state"), "ok", "it plays here — known before Play");

@@ -239,7 +239,8 @@ ui.test("another profile on the same browser never gets the first one's copy", {
   assert.equal(await homeData(page, "homeSrc"), "network");
 });
 
-ui.test("a profile made a kids one since the copy was kept is not painted from it; nor is a copy over a day old", { allow: ALLOW }, async ({ page, signIn, freshProfile, goto, lib, api, srv }) => {
+// (403: the made-up Home goes on naming a grown-up's titles, whose pictures a kids profile does not get)
+ui.test("a profile made a kids one since the copy was kept is not painted from it; nor is a copy over a day old", { allow: [...ALLOW, /Failed to load resource.*403/] }, async ({ page, signIn, freshProfile, goto, lib, api, srv }) => {
   const me = await freshProfile();
   await signIn(me);
   const st = await serveHome(page);
@@ -301,52 +302,79 @@ ui.test("the large picture belongs to the title on the page: another title a mom
   assert.equal(await page.evaluate(() => window._h.node.querySelectorAll(".hero-stars canvas").length), 1);
 });
 
-// Nobody touches Home: its first screen goes on to titles picked for the person, and back; the first press
-// stops it (elia, 2026-12-22: "Sounds good. I like it.").
+// A breathing star is drawn with every refresh of the screen: on a page nobody touches that was five sixths
+// of all the work, and under a sheet its glass was made anew each time (tools/backend-perf/inuse.js).
+ui.test("the stars breathe while the page is used, and stand still when nobody moves or a sheet is open", { allow: ALLOW, viewport: { width: 390, height: 844 } }, async ({ page, signIn, freshProfile, goto }) => {
+  await signIn(await freshProfile());
+  await page.clock.install();
+  await goto("#/movies");
+  await page.waitForSelector("#app .tune");
+  const stars = () => page.evaluate(() => [...new Set([...document.querySelectorAll(".sky b")].map((b) => getComputedStyle(b).animationPlayState))].join());
+  await page.mouse.move(120, 100);
+  await page.clock.runFor(5000);
+  assert.equal(await stars(), "running", "in use: they breathe");
+  await page.clock.runFor(20000);
+  assert.equal(await stars(), "paused", "nobody has moved for twenty seconds");
+  await page.mouse.move(100, 100);
+  assert.equal(await stars(), "running", "a hand on the page wakes them");
+  await page.locator("#app .tune").click();
+  await page.waitForSelector(".menu-wrap");
+  assert.equal(await stars(), "paused", "a sheet is open over them");
+  await page.keyboard.press("Escape");
+  await page.waitForSelector(".menu-wrap", { state: "detached" });
+  assert.equal(await stars(), "running", "the sheet is gone");
+});
+
+// The large picture is a suggestion, never what somebody is watching (elia, 2026-12-23). Nobody touches Home: it
+// goes on to the next one, and the first press stops it. The row under it stays as it is.
 for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
-  ui.test(`left alone, Home's first screen goes on to a few picks and back, and a press stops it (${viewport.width} wide)`, { allow: ALLOW, viewport }, async ({ page, signIn, freshProfile, goto, lib }) => {
+  ui.test(`left alone, Home goes on through its suggestions, and a press stops it; the next visit opens on the next (${viewport.width} wide)`, { allow: ALLOW, viewport }, async ({ page, signIn, freshProfile, goto, lib }) => {
     const brief = (x) => ({ id: x.id, type: x.type || (x.seasons ? "show" : "movie"), title: x.title, year: x.year, cover: x.cover, backdrop: x.backdrop || null, duration: 6000 });
+    // (on a line that has room: a measurement on this test's clock says anything)
+    await page.addInitScript(() => { try { localStorage.setItem("aurora-data-mode", "full"); } catch {} });
     await signIn(await freshProfile());
     const st = await serveHome(page);
     const [mine, also, two] = [lib.film1, lib.film2, lib.show].map(brief);
     mine.progress = { position: 600, duration: 6000 };
     also.progress = { position: 900, duration: 6000 };
-    const one = item(lib, "picks", 1, { duration: 6000 });
+    const one = item(lib, "picks", 1, { duration: 6000, why: "Because you loved Arrival" });
     st.body = { hero: [one, also, two], rows: [{ id: "continue", title: "Continue Watching", live: true, items: [mine, also] }, { id: "recs", title: "Shelf recs", items: Array.from({ length: 12 }, (_, i) => item(lib, "recs", i)) }] };
     await page.clock.install();
     await goto("#/");
-    const now = () => page.evaluate(() => ({
-      name: document.querySelector(".hero-say .hero-name").textContent || document.querySelector(".hero-say .hero-name").getAttribute("aria-label"),
-      picked: /Picked for you/.test(document.querySelector(".hero-say").innerText),
-      row: [...document.querySelectorAll('[data-row-id="continue"] .card')].map((c) => (c.getAttribute("aria-label") || "").split(",")[0]),
-      wide: document.documentElement.scrollWidth <= innerWidth,
-    }));
-    const is = async (want) => { const n = await now(); assert.ok(n.name.includes(want.name), `${n.name} is on show, not ${want.name}`); assert.deepEqual([n.picked, n.row.length, n.wide], [want.picked, want.row, true], JSON.stringify(n)); };
+    const now = () => page.evaluate(() => {
+      const name = document.querySelector(".hero-say .hero-name");
+      return {
+        name: name.textContent || name.getAttribute("aria-label"),
+        why: document.querySelector(".hero-why")?.textContent || null,
+        row: [...document.querySelectorAll('[data-row-id="continue"] .card')].map((c) => (c.getAttribute("aria-label") || "").split(",")[0]),
+        fits: document.documentElement.scrollWidth <= innerWidth,
+      };
+    });
+    const is = async (want) => { const n = await now(); assert.ok(n.name.includes(want.title), `${n.name} is on show, not ${want.title}`); assert.deepEqual([n.why, n.row, n.fits], [want.why || null, [mine.title, also.title], true]); };
     await page.waitForSelector('[data-row-id="continue"] .card');
     await page.waitForFunction(() => document.querySelector("#app .screen").dataset.homeFresh === "merged");
-    await is({ name: mine.title, picked: false, row: 1 });
+    await is(one);
     await page.clock.runFor(10500);
-    await is({ name: one.title, picked: true, row: 2 }); // (what was being watched is in the row now)
+    await is(two); // (never the one that is being watched)
     await page.clock.runFor(10000);
-    await is({ name: two.title, picked: true, row: 2 }); // (never the one already being watched)
-    await page.clock.runFor(10000);
-    await is({ name: mine.title, picked: false, row: 2 });
-    await page.clock.runFor(10000);
-    await is({ name: one.title, picked: true, row: 2 });
+    await is(one);
     await page.keyboard.press("Shift");
     await page.clock.runFor(60000);
-    await is({ name: one.title, picked: true, row: 2 });
+    await is(one);
     // its button is that title's, and coming back finds the same one
     await page.locator('.hero-do [data-ui="home.hero.more"]').click();
     await page.keyboard.press("Escape");
     await goto(`#/show/${two.id}`);
     await goto("#/");
     await page.waitForSelector('[data-row-id="continue"] .card');
-    await is({ name: one.title, picked: true, row: 2 });
+    await is(one);
+    await page.reload();
+    await page.waitForSelector('[data-row-id="continue"] .card');
+    await is(two);
   });
 }
 
-ui.test("a phone: the first titles of Continue Watching have their page's picture ahead, though every title in view was asked about before", { viewport: { width: 390, height: 844 }, allow: ALLOW }, async ({ page, signIn, freshProfile, goto, lib }) => {
+ui.test("a phone: of Continue Watching the first title has its picture ahead, the second only its page's words, though every title in view was asked about before", { viewport: { width: 390, height: 844 }, allow: ALLOW }, async ({ page, signIn, freshProfile, goto, lib }) => {
   const home = await serveHome(page);
   home.body = answerA(lib);
   const begun = [1, 2, 3].map((n) => ({ id: `tt770000${n}`, imdbId: `tt770000${n}`, source: "stream", type: "movie", title: `Begun ${n}`, year: 2001, cover: lib.film1.cover }));
@@ -359,9 +387,26 @@ ui.test("a phone: the first titles of Continue Watching have their page's pictur
   await signIn(await freshProfile());
   await goto("#/");
   await page.waitForSelector("#app .home .card");
-  for (let i = 0; i < 60 && asked.size < 2; i++) await page.waitForTimeout(100);
-  assert.deepEqual([...asked].sort(), ["tt7700001", "tt7700002"]);
-  assert.deepEqual(ahead.filter((id) => id === "tt7700003"), [], "the third stands in view and nobody reached for it");
+  for (let i = 0; i < 150 && !asked.size; i++) await page.waitForTimeout(100); // (once the line has been measured)
+  await page.waitForTimeout(1000);
+  assert.deepEqual([...asked], ["tt7700001"]);
+  assert.deepEqual([...new Set(ahead)].sort(), ["tt7700001", "tt7700002"]);
+});
+
+ui.test("a phone whose line nobody has measured: no large picture comes that was not asked for, and the page does not go on by itself", { viewport: { width: 390, height: 844 }, allow: [...ALLOW, /Failed to load resource.*503/] }, async ({ page, signIn, freshProfile, goto, lib }) => {
+  const home = await serveHome(page);
+  const film = (n) => ({ id: `tt770000${n}`, imdbId: `tt770000${n}`, source: "stream", type: "movie", title: `Film ${n}`, year: 2001, cover: lib.film1.cover });
+  home.body = { hero: [1, 2, 3].map(film), rows: [{ id: "continue", title: "Continue Watching", items: [4, 5].map(film) }, ...answerA(lib).rows] };
+  await page.route(/\/api\/netprobe/, (r) => r.fulfill({ status: 503, body: "" }).catch(() => {}));
+  const asked = new Set();
+  page.on("request", (r) => { const m = /background.*(tt770000\d)/.exec(decodeURIComponent(r.url())); if (m && +new URL(r.url()).searchParams.get("w") > 900) asked.add(m[1]); });
+  await signIn(await freshProfile());
+  await page.clock.install();
+  await goto("#/");
+  await page.waitForSelector("#app .home .card");
+  await page.clock.runFor(45000);
+  assert.equal(await page.locator(".hero-name").first().getAttribute("aria-label").then(async (a) => a || (await page.locator(".hero-name").first().textContent())), "Film 1");
+  assert.deepEqual([...asked], ["tt7700001"]);
 });
 
 ui.run({ concurrency: 2 });

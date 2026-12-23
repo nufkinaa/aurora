@@ -125,7 +125,8 @@ test("the shell: an import map, the preload script ahead of the stylesheet, one 
   for (const [url, to] of Object.entries(map)) assert.equal(to, `${url}?v=${jsassets.asset(PUBLIC, url).hash}`);
   assert.ok(!/<link rel="modulepreload"/.test(html), "the hand-kept list is replaced, not added to");
   const at = (s) => { const i = html.indexOf(s); assert.ok(i >= 0, s); return i; };
-  assert.ok(at('<script type="importmap">') < at("modulepreload") && at("modulepreload") < at('<link rel="stylesheet" href="/css/aurora.css'));
+  const ahead = "(function(){var S=";
+  assert.ok(at('<script type="importmap">') < at(ahead) && at(ahead) < at('<link rel="stylesheet" href="/css/aurora.css'));
   assert.ok(html.includes('<script type="module">import "/js/main.js"</script>'), "the entry: by its plain address, the map says where that is");
   // the preload script is valid JavaScript and asks for versioned or plain addresses by what the browser can do
   const code = /<script>(\(function\(\)\{var S=.*?)<\/script>/.exec(html)[1];
@@ -342,13 +343,15 @@ test("the offline worker's list (/sw-manifest.json) is the page, the stylesheet 
     const packs = await require("../src/lib/jspacks").current(PUBLIC, assetver.BOOT_ENTRIES);
     const html = assetver.withModules(fs.readFileSync(path.join(PUBLIC, "index.html"), "utf-8"), PUBLIC, packs);
     const map = JSON.parse(/<script type="importmap">(.*?)<\/script>/.exec(html)[1]).imports;
-    assert.deepEqual(modules.map((f) => f.from).sort(), [...new Set(Object.values(map))].sort());
+    // (but hls.js, 130 KB that every phone fetched a second time: with no server only saved copies play, which are files)
+    const kept = (url) => !url.startsWith("/js/vendor/");
+    assert.deepEqual(modules.map((f) => f.from).sort(), [...new Set(Object.values(map))].filter(kept).sort());
     for (const f of modules) assert.equal(f.from.split("?")[0], f.url);
     assert.deepEqual(manifest.files.filter((f) => !key(f).startsWith("/js/")).map(key), ["/", "/index.html", "/fonts/aurora-text-latin.woff2", "/css/aurora.css"]);
     assert.match(manifest.version, /^\d+-[0-9a-f]{8}$/);
     // a browser without import maps: the modules one by one, from the plain addresses its page uses
     const single = await (await fetch(`http://127.0.0.1:${server.address().port}/sw-manifest.json?modules=1`)).json();
-    assert.deepEqual(single.files.filter((f) => key(f).startsWith("/js/")).sort(), jsassets.list(PUBLIC));
+    assert.deepEqual(single.files.filter((f) => key(f).startsWith("/js/")).sort(), jsassets.list(PUBLIC).filter(kept));
     assert.deepEqual(single.files.filter((f) => !key(f).startsWith("/js/")).map(key), ["/", "/index.html", "/fonts/aurora-text-latin.woff2", "/css/aurora.css"]);
     assert.notEqual(single.version, manifest.version, "the phone was updated: the other list is another copy");
   } finally {

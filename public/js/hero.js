@@ -1,6 +1,6 @@
 // The picture that carries a page, with its name, its one big fact, its one
 // button, and the horizon where it ends. Home's first screen and a title's page.
-import { el, icons, keysAt, artUrl, pictureWait } from "./ui.js";
+import { el, icons, keysAt, artUrl, largeArt, pictureWait } from "./ui.js";
 import { horizon } from "./horizon.js";
 import { ls } from "./store.js";
 import { land } from "./land.js";
@@ -15,29 +15,21 @@ const HUB = "https://images.metahub.space";
 
 // The pictures to try, best first: the catalogue's artwork, then what the
 // title itself has (a frame of the file), then its poster.
-const box = () => ({ clientWidth: innerWidth, clientHeight: innerHeight * 0.74 }); // (not on the page yet)
 const picturesFor = (item) => {
   const id = imdbOf(item);
   return [id && `${HUB}/background/medium/${id}/img`, item.backdrop, item.cover || item.poster].filter(Boolean);
 };
 
-// How wide the picture has to be to fill its place, on this screen (css/n/hero.css: beside the words in a wide window).
-const widthFor = (at) => {
-  const w = (at.clientWidth || innerWidth) * (innerWidth >= 1000 ? 0.78 : 1);
-  const h = at.clientHeight || innerHeight * 0.74;
-  return Math.min(1920, Math.ceil(Math.max(w, (h * 16) / 9) / 80) * 80);
-};
-
-// The picture and the drawn name a title's page will show, fetched ahead (js/prefetch.js).
-export const warmPicture = (item, fetchPriority = "low") => {
+// The picture and the drawn name a title's page will show, fetched ahead (js/prefetch.js). `then`: the picture is here.
+export const warmPicture = (item, fetchPriority = "low", then = null) => {
   const id = imdbOf(item);
-  const src = artUrl(picturesFor(item)[0], widthFor(box()));
+  const src = largeArt(picturesFor(item)[0]);
   if (src) {
     const img = Object.assign(new Image(), { fetchPriority, src });
     // (and read, for the places a picture filled here before: it can show the moment its page is there. One that
     // is only likely to be wanted is read when the page has nothing else to do.)
     const read = () => { if (shapes.length && !looks[src] && !reading.has(src)) reading.set(src, readLook(img, shapes).finally(() => reading.delete(src))); };
-    img.onload = fetchPriority === "high" ? read : () => (window.requestIdleCallback || setTimeout)(read);
+    img.onload = () => { if (fetchPriority === "high") read(); else (window.requestIdleCallback || setTimeout)(read); if (then) then(); };
   }
   if (id && !plain.has(id)) Object.assign(new Image(), { fetchPriority, src: artUrl(`${HUB}/logo/medium/${id}/img`, 440) });
 };
@@ -51,7 +43,7 @@ const forgetLogo = (id) => {
 };
 
 const titleOf = (item) => item.showTitle || item.title || "";
-const nameOf = (item, tag) => {
+const nameOf = (item, tag, patience = 900) => {
   const title = titleOf(item);
   const typed = () => el(tag, { class: `hero-name logo-words${title.length > 26 ? " long" : ""}`, dir: "auto" }, title);
   const id = imdbOf(item);
@@ -59,7 +51,7 @@ const nameOf = (item, tag) => {
   const h = el(tag, { class: "hero-name", "aria-label": title });
   const img = el("img", { class: "logo-art", alt: "", src: artUrl(`${HUB}/logo/medium/${id}/img`, 440), decoding: "async" });
   // (a slow line: the name is typed in the drawing's place until it comes)
-  const slow = setTimeout(() => h.append(el("span", { class: `logo-words${title.length > 26 ? " long" : ""}`, dir: "auto" }, title)), 900);
+  const slow = setTimeout(() => h.append(el("span", { class: `logo-words${title.length > 26 ? " long" : ""}`, dir: "auto" }, title)), patience);
   img.addEventListener("load", () => { clearTimeout(slow); h.querySelector(".logo-words")?.remove(); img.classList.add("in"); });
   img.addEventListener("error", () => { clearTimeout(slow); if (navigator.onLine !== false) forgetLogo(id); h.replaceWith(typed()); }, { once: true });
   h.append(img);
@@ -125,6 +117,9 @@ const lookOf = async (img) => {
 // they meet where it ends. Four by eight of them, so that no shape is left; the
 // stylesheet stretches and blurs them (.hero-flow), and the stars lie over it.
 const wide = matchMedia("(min-width: 1000px)"); // (only there: css/n/hero.css)
+// (a window that becomes wide: one listener for all pictures. One a picture stayed for good, and with it
+// the whole page the picture had been on: an hour of walking about was sixty Homes in memory.)
+wide.addEventListener?.("change", () => { for (const img of document.querySelectorAll(".hero-img")) { img._light?.(); img._light = null; } });
 const W4 = 4, H8 = 8, FLOW_W = 64, FLOW_H = 32;
 const luma = ([r, g, b]) => 0.3 * r + 0.59 * g + 0.11 * b;
 // How strongly it shines: a dark edge gives all its light, a bright one only as much as words can stand
@@ -161,7 +156,7 @@ const flowNode = (colours, shade) => {
   return c;
 };
 
-// spec: { item, small, big, facts: [nodes], story, actions: [nodes], p, sun, dim }
+// spec: { item, why, small, big, facts: [nodes], story, actions: [nodes], p, sun, dim }
 export const hero = (first, { tag = "h1", cls = "" } = {}) => {
   const stars = starsBeside();
   const shade = el("div", { class: "hero-shade" });
@@ -173,21 +168,24 @@ export const hero = (first, { tag = "h1", cls = "" } = {}) => {
   let newest = null; // the picture asked for last: only that one may take the others away
 
   const paintArt = (item, swap) => {
-    const w = widthFor(node.isConnected ? node : box());
     const tries = picturesFor(item);
     const img = el("img", { class: "hero-img", alt: "", decoding: "async" });
     img.fetchPriority = "high";
     newest = img;
     let flow = null;
-    const alone = () => { for (const old of [...art.children]) if (old !== img && old !== stars && old !== shade && old !== flow) { old.classList.remove("in"); setTimeout(() => old.remove(), 700); } };
+    // (only pictures and their light: a trailer may stand here already, waiting for its turn, when a slow picture comes)
+    const alone = () => { for (const old of art.querySelectorAll(".hero-img, .hero-flow")) if (old !== img && old !== flow) { old.classList.remove("in"); setTimeout(() => old.remove(), 700); } };
     const next = () => {
       const src = tries.shift();
       if (!src) { if (img === newest) alone(); return img.remove(); } // (no picture is better than another title's)
       img.classList.toggle("soft", !tries.length && src === (item.cover || item.poster));
-      img.src = artUrl(src, w);
+      img.src = largeArt(src);
     };
     img.addEventListener("error", next);
+    // (the words are the new title's already: a picture that is not here yet does not leave the other title's behind them)
+    const slow = swap && setTimeout(() => { for (const old of art.querySelectorAll(".hero-img.in")) if (old !== img) old.classList.remove("in"); }, 250);
     img.addEventListener("load", async () => {
+      clearTimeout(slow);
       const look = img === newest && (await lookOf(img));
       if (img !== newest) return img.remove();
       if (look.place) img.style.objectPosition = look.place;
@@ -197,7 +195,7 @@ export const hero = (first, { tag = "h1", cls = "" } = {}) => {
         void flow.offsetWidth; // (so that it comes up with the picture)
         flow.classList.add("in");
       };
-      if (wide.matches) light(); else wide.addEventListener("change", () => { if (img.isConnected && img === newest) light(); }, { once: true });
+      if (wide.matches) light(); else img._light = () => { if (img === newest) light(); };
       img.classList.add("in");
       alone();
     });
@@ -213,11 +211,12 @@ export const hero = (first, { tag = "h1", cls = "" } = {}) => {
     const had = same && say.querySelector(".hero-name");
     const drawn = had && had.querySelector(".logo-art.in");
     if (drawn) had.setAttribute("aria-label", titleOf(spec.item));
-    const name = had && (drawn || titleOf(shown.item) === titleOf(spec.item)) ? had : nameOf(spec.item, tag);
+    const name = had && (drawn || titleOf(shown.item) === titleOf(spec.item)) ? had : nameOf(spec.item, tag, shown ? 250 : 900);
     // (a button in the keyboard's focus keeps it when the words round it change)
     const at = say.contains(document.activeElement) && keysAt() ? [...say.querySelectorAll(".hero-do > *")].indexOf(document.activeElement) : -1;
     say.replaceChildren(...[
       name,
+      spec.why ? el("div", { class: "hero-why", dir: "auto" }, spec.why) : null,
       spec.facts && spec.facts.length ? el("div", { class: "facts" }, spec.facts) : null,
       spec.small ? el("div", { class: "hero-small", dir: "auto" }, spec.small) : null,
       spec.big ? el("div", { class: "hero-big" }, spec.big) : null,

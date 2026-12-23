@@ -4,11 +4,12 @@
 // cut at every idle moment and every turn of the event loop; each busy stretch longer
 // than --min ms is one pause.
 //
-//   node tools/backend-perf/pauses.js [--weak] [--seconds 100] [--min 20] [--ref <commit>] [--label x] [--script file.js]
+//   node tools/backend-perf/pauses.js [--weak] [--seconds 100] [--min 20] [--ref <commit>] [--label x] [--script file.js] [--after 60]
 //   -> <results>/pauses[-weak][-label].json and a table on stdout
 //
 // --script file.js: exports async (srv) => {}, run once the server is warm (what people do
-// meanwhile); the pauses then show who it was.
+// meanwhile); the pauses then show who it was. --after 60: a minute after the start instead
+// of when it is warm (a machine without ffmpeg never is).
 const path = require("path");
 const fs = require("fs");
 const { start } = require("./instance");
@@ -75,7 +76,7 @@ if (require.main === module) (async () => {
   const script = arg("script") && arg("script") !== true ? require(path.resolve(String(arg("script")))) : null;
   const srv = await start({ weak, ref, probe: "light", loop: false, env: { EFF_BOOT_PROFILE: "1" } });
   try {
-    if (script) { await srv.waitWarm(); await script(srv); }
+    if (script) { await (arg("after") ? sleep(1000 * +arg("after")) : srv.waitWarm()); await script(srv); }
     const s = await srv.snap();
     if (s.uptimeMs < seconds * 1000) await sleep(seconds * 1000 - s.uptimeMs);
     const file = path.join(srv.root, "boot.cpuprofile");

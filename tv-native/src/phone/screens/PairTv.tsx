@@ -12,6 +12,7 @@ import {saveAuthSession} from '../../storage';
 import {Ask, Code, Door, Links, nameField, Next, oldSecret, Say, Tell} from '../auth/Door';
 import {pairCode, PAIR_CODE_LEN, typedPairCode} from '../linkParse';
 import {replacePhone, usePNav} from '../nav';
+import {CODE_KEYS} from '../ui/Field';
 import {askerName} from '../words';
 
 const TOO_MANY = 'Too many tries. Wait a few minutes, then try again.';
@@ -105,10 +106,7 @@ export default function PairTv() {
             placeholder="K7M4Q2"
             code
             clean={typedPairCode}
-            autoCapitalize="characters"
-            keyboardType="visible-password"
-            autoComplete="off"
-            importantForAutofill="no"
+            {...CODE_KEYS}
             maxLength={PAIR_CODE_LEN}
             uiId="phone.pair.continue"
             onGo={async v => {

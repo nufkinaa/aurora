@@ -19,19 +19,17 @@ const NOW = nowFor('phone');
 const EARLIER = earlierFor('phone');
 const AT: Partial<Record<NewsPlace, [name: string, params?: object]>> = {
   ai: ['Pick'],
-  settings: ['Settings'],
   search: ['Search'],
   calendar: ['Calendar'],
   Wrapped: ['Wrapped'],
   GroupPick: ['GroupPick'],
   Watched: ['Settings', {page: 'watched'}],
-  YourFace: ['Settings', {page: 'account'}],
 };
 const go = (to: NewsPlace) => {
   const at = AT[to];
   if (at) pushPhone(...at);
   else if (to === 'trip') openTrip();
-  else goTab('home');
+  else goTab(to === 'settings' || to === 'YourFace' ? 'you' : 'home'); // (the face, Children mode and Settings stand on You)
 };
 
 export default function WhatsNew() {

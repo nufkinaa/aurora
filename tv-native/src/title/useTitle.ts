@@ -1,7 +1,7 @@
 // What a title's page knows, and how it keeps up: the copy that is here, the catalogue's half, how far this
 // person is, and what is on its way.
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {api, DiscoverMeta, forgetMemo, HeroItem, Item, MarkEntry, MyDownload, ProfileState, Progress, Stream} from '../api';
+import {api, DiscoverMeta, forgetMemo, HeroItem, Item, MarkEntry, MyDownload, ProfileState, Progress, saidOf, Stream} from '../api';
 import {adminWord} from '../authFlow';
 import {libMatch, resolveImdb, SLOW_READ_MS} from '../detailLogic';
 import {shareOf, whenWords} from '../downloadsPage';
@@ -21,8 +21,8 @@ const JUST_NOW_MS = 10 * 60000;
 
 /** Why there is no page: not for this profile, not here any more, or it did not load. */
 export type Gone = {why: 'closed' | 'missing' | 'failed'; message: string};
-type Refused = Error & {status?: number; passwordResetRequired?: boolean};
-const goneOf = (e: Refused): Gone => ({why: e.status === 403 && !e.passwordResetRequired ? 'closed' : e.status === 404 ? 'missing' : 'failed', message: e.message});
+type Refused = Error & {status?: number; passwordResetRequired?: boolean; gone?: {was: {imdbId: string | null} | null}};
+const goneOf = (e: Refused): Gone => ({why: e.status === 403 && !e.passwordResetRequired ? 'closed' : e.status === 404 ? 'missing' : 'failed', message: saidOf(e)});
 // Where each place was before it was marked as watched here: marked back, it is there again.
 const before = new Map<string, Progress>();
 const MARKS_AT_ONCE = 250; // (one request takes at most this many)
@@ -40,6 +40,7 @@ export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnd
   const [known, setKnown] = useState(false); // whether it is here has been answered
   const [meta, setMeta] = useState<DiscoverMeta | null>(null);
   const [asked, setAsked] = useState(false); // the catalogue has answered, or never will
+  const [unsaid, setUnsaid] = useState(false); // it was asked, and gave no answer
   const [late, setLate] = useState(false);
   const [imdbId, setImdbId] = useState<string | null>(imdbOf(card) || (/^tt\d/.test(String(card.id)) ? card.id : null));
   const [gone, setGone] = useState<Gone | null>(null);
@@ -63,6 +64,7 @@ export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnd
     api.torrentsOff().then(off => on && setTorrentsOff(off));
     (async () => {
       let item: Item | null = null;
+      let was: string | null = null; // (the server's word on which title a file that has gone was)
       try {
         if (id) item = await api.item(id, profileId);
         else {
@@ -73,7 +75,8 @@ export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnd
         // (a copy that has gone: the title's page stays, as one that is not here)
         const err = e as Refused;
         if (on && !err.status) setCut(true);
-        if (id && (err.status !== 404 || !imdb)) {
+        was = err.gone?.was?.imdbId || null;
+        if (id && (err.status !== 404 || !(imdb || was))) {
           if (on) setGone(goneOf(err));
           return;
         }
@@ -81,7 +84,7 @@ export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnd
       if (!on) return;
       setLib(item);
       setKnown(true);
-      const which = imdb || item?.imdbId || (await resolveImdb(item?.type === 'show' ? 'show' : of, item?.title || c.title, item?.year || c.year));
+      const which = imdb || item?.imdbId || was || (await resolveImdb(item?.type === 'show' ? 'show' : of, item?.title || c.title, item?.year || c.year));
       if (!on) return;
       setImdbId(which);
       if (!which) setAsked(true);
@@ -101,12 +104,14 @@ export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnd
       m => {
         if (!on) return;
         setMeta(m);
+        setUnsaid(false);
         setAsked(true);
       },
       (e: Refused) => {
         if (!on) return;
         if (goneOf(e).why === 'closed') setGone(goneOf(e));
         if (!e.status) setCut(true);
+        setUnsaid(e.status !== 404);
         setAsked(true);
       },
     );
@@ -265,6 +270,8 @@ export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnd
     canGet: torrentsOff !== true && !!imdbId && !kids,
     /** The catalogue has said its half, or never will. */
     whole: asked,
+    /** It did not answer: what it would have said is not known. */
+    unsaid: asked && unsaid,
     /** Where they are was asked since the page came on: a press on Play acts on it. */
     sure,
     /** Everything the page needs to say the right thing. */

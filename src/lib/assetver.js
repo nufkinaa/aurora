@@ -147,12 +147,12 @@ const withModules = (html, publicDir, packs = []) => {
 // shows on the next reload.
 const SHELL_RECHECK_MS = 2000;
 const finished = new Map(); // abs path -> { at, html }
-// (a promise while the modules are being put together, jspacks.js: the page waits for them. Sent
-// without, it would be another page than the one a moment later, with another copy on each device.)
+// (a promise while the modules are being put together, jspacks.js: the page waits for them, a few
+// seconds at most. Sent without, it is another page than the one a moment later.)
 const renderShell = (publicDir, name) => {
   const run = () => {
     let packs = [];
-    try { packs = require("./jspacks").current(publicDir, BOOT_ENTRIES); } catch {}
+    try { packs = require("./jspacks").soon(publicDir, BOOT_ENTRIES) || []; } catch {}
     if (packs.then) return packs;
     return withModules(readShell(path.join(publicDir, name)), publicDir, packs).replace(
       /href="(\/css\/[^"?]+\.css)"/g,

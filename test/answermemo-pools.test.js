@@ -116,7 +116,7 @@ test("pools: separate entries, their own bound and age; recheck only answers fro
   memo.pools.delete(p);
 });
 
-test("kept ready: sixty-three people with two devices each, and children beside them: every one is made again once, not one after the other for ever", () => {
+test("kept ready: sixty-three people with two devices each, and children beside them: every one is made again once, not one after the other for ever", async () => {
   const pool = memo.pool({ name: "room" });
   let made = 0;
   const ask = (key, make) => { const res = fakeRes(); if (!pool.begin(fakeReq(), res, { key, stamp: "1", make })) res.send(`"${key}"`); };
@@ -125,7 +125,32 @@ test("kept ready: sixty-three people with two devices each, and children beside 
   const start = Date.now() + memo.SETTLE_MS;
   for (let at = 0; at < 20 * 60 * 1000; at += 3000) {
     if (at % 60000 === 0) ask(`child ${at / 60000 + 10}`, null);
-    pool._internals.look(start + at, (run) => run(() => {}));
+    pool._internals.look(start + at);
+    await pool._internals.made();
   }
   assert.equal(made, 126);
+});
+
+test("kept ready: an answer that is made a little at a time holds nobody up, and one whose parts moved on the way is made again", async () => {
+  const pool = memo.pool({ name: "steps" });
+  let stamp = "1";
+  let go = null;
+  const res = fakeRes();
+  pool.begin(fakeReq(), res, { key: "home", stamp: () => stamp, make: () => new Promise((r) => { go = r; }) });
+  res.send('"first"');
+  const { look, made, entries } = pool._internals;
+  const t = Date.now() + memo.SETTLE_MS;
+  assert.equal(look(t), "home");
+  assert.equal(look(t), null, "one at a time");
+  stamp = "2"; // she rated something while it was being made
+  go('"half old"');
+  await made();
+  assert.ok(![...entries.values()].some((e) => String(e.raw) === '"half old"'));
+  assert.equal(look(t + 3000), null, "she may not be done");
+  assert.equal(look(t + 3000 + memo.SETTLE_MS), "home");
+  go('"new"');
+  await made();
+  const later = fakeRes();
+  assert.equal(pool.begin(fakeReq(), later, { key: "home", stamp: () => stamp }), true);
+  assert.equal(String(later.body), '"new"');
 });

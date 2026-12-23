@@ -12,7 +12,7 @@ jest.mock('../../src/settle', () => ({noteMove: () => {}}));
 
 import {NavigationContext} from '@react-navigation/native';
 import Field from '../../src/components/Field';
-import {noteFocus, noteFocusLost, useFocusFallback} from '../../src/focus';
+import {atLeftEdge, captureFocus, noteFocus, noteFocusLost, useFocusFallback} from '../../src/focus';
 
 const Ctx = NavigationContext as unknown as React.Context<unknown>;
 const node = () => ({requestTVFocus: jest.fn()});
@@ -130,4 +130,15 @@ it('a field that has just come keeps the focus, before Android has said so', () 
   show(<><Screen target={signIn} /><Field /></>);
   jest.advanceTimersByTime(400);
   expect(signIn.requestTVFocus).not.toHaveBeenCalled();
+});
+
+it("LEFT in the search field is the menu's, which gives the focus to the button beside it (the field would open the keyboard); a field in a sheet keeps LEFT", () => {
+  const speak = node();
+  show(<Field beside={{current: speak}} />);
+  expect(atLeftEdge()).toBe(true);
+  captureFocus()();
+  expect(speak.requestTVFocus).toHaveBeenCalledTimes(1);
+  act(() => tree?.unmount());
+  show(<Field />);
+  expect(atLeftEdge()).toBe(false);
 });

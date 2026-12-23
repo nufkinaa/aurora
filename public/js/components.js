@@ -1,7 +1,7 @@
 // Cards and rows. A card is a picture; what is written on it is at most one
 // small word. Landscape cards (what you are watching, episodes) carry their
 // name and one fact below. Hold or right-click for the title's menu.
-import { el, icons, toast, posterImg, backupPosterUrl, artUrl, viewWidth, fmtDuration } from "./ui.js";
+import { el, icons, toast, posterImg, backupPosterUrl, artUrl, viewWidth, fmtDuration, endsAt } from "./ui.js";
 import { navigate } from "./router.js";
 import { state, progressFor } from "./state.js";
 import { api } from "./api.js";
@@ -63,18 +63,20 @@ export const landscapeOf = (item) => {
 // eager: in its row's first screenful, so its picture is asked for at once.
 // onRemove(item, node): the row it sits in can let it go (its menu says so).
 // words(item): the line under a poster's name; without it a poster has no words.
-// open(item): what a press does.
-export const card = (item, { wide = false, eager = false, onRemove = null, removeLabel, words = null, open = openItem } = {}) => {
+// open(item): what a press does. going: they are in the middle of it (Continue Watching): which episode, and
+// how much is left on a line of its own.
+export const card = (item, { wide = false, eager = false, onRemove = null, removeLabel, words = null, open = openItem, going = false } = {}) => {
   const episode = !!item.showId && item.type !== "show";
   const landscape = wide || episode;
   const p = placeIn(item);
   const share = p && p.duration > 0 && !p.finished && p.position > 10 ? Math.min(1, p.position / p.duration) : null;
   const name = item.showTitle || item.title || "";
   const waiting = item.newEpisode ? Math.max(1, item.newEpisodeCount || 1) : 0;
-  const fact = [
-    episode || (item.season != null && item.episode != null) ? `S${item.season} E${item.episode}` : null,
-    item.meta || (share !== null ? timeLeft(p) : item.upNext ? "Up next" : null),
-  ].filter(Boolean).join(" \u00b7 ");
+  const number = episode || (item.season != null && item.episode != null) ? `S${item.season} E${item.episode}` : null;
+  const left = share !== null ? timeLeft(p) : item.upNext ? (going && item.duration > 0 ? fmtDuration(item.duration) : "Up next") : null;
+  const which = going && number ? [number, item.title !== name && item.title].filter(Boolean).join(" \u00b7 ") : null;
+  const fact = going ? [which, left].filter(Boolean).join(", ") : [number, item.meta || left].filter(Boolean).join(" \u00b7 ");
+  const length = share !== null ? p.duration - p.position : item.upNext ? item.duration : 0;
   // the one word on a picture
   const isNew = !p && ((item.addedAt && Date.now() - item.addedAt < NEW_MS) || (item.hh && item.hh.unseen));
   const mark = item.badge ? item.badge.text
@@ -98,7 +100,10 @@ export const card = (item, { wide = false, eager = false, onRemove = null, remov
       share !== null && share >= 0.05 ? el("div", { class: "track", style: `--p:${share.toFixed(4)}` }, el("i")) : null),
     landscape ? el("div", { class: "card-words", "aria-hidden": "true" },
       el("div", { class: "card-name", dir: "auto" }, name),
-      el("div", { class: "card-meta" }, fact || "\u00a0"),
+      ...(going ? [
+        which ? el("div", { class: "card-meta", dir: "auto" }, which) : null,
+        el("div", { class: "card-meta card-left" }, left || item.year || "\u00a0", length > 0 ? endsAt(length) : null),
+      ].filter(Boolean) : [el("div", { class: "card-meta" }, fact || "\u00a0")]),
       el("span", { class: "card-more", role: "button", "aria-label": "More", "data-ui": "card.more", html: icons.more }))
       : words ? el("div", { class: "card-words plain", "aria-hidden": "true" },
         el("div", { class: "card-name", dir: "auto" }, name),
@@ -337,6 +342,7 @@ export const continueRow = (title, items, extra = {}) => {
   const row = shelfRow(title, items, {
     ...extra,
     wide: true,
+    going: true,
     open: goOn,
     removeLabel: "Remove from this row",
     onRemove: (item, node) => {
@@ -350,6 +356,9 @@ export const continueRow = (title, items, extra = {}) => {
       });
     },
   });
-  if (row) row._live = true; // (patchShelf: its focused card is replaced too)
+  if (row) {
+    row._live = true; // (patchShelf: its focused card is replaced too)
+    row.classList.add("going");
+  }
   return row;
 };

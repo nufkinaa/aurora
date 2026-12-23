@@ -8,19 +8,24 @@ import theme from '../theme';
 
 const {colors} = theme;
 
-export default function Field({nodeRef, ...rest}: React.ComponentProps<typeof TextInput> & {nodeRef?: React.Ref<{requestTVFocus: () => void}>}) {
+type Node = {requestTVFocus: () => void};
+
+// `beside`: the field stands at the left edge of a page with the menu, and LEFT opens that (the arrows are the
+// keyboard's own while it is open, so they are only heard here once it has closed). When the menu goes, this one
+// beside it gets the focus: the field itself would open the keyboard again, over whatever the menu led to.
+export default function Field({nodeRef, beside, ...rest}: React.ComponentProps<typeof TextInput> & {nodeRef?: React.Ref<Node>; beside?: React.RefObject<Partial<Node> | null>}) {
   const input = useRef<TextInput>(null);
-  const node = useRef({requestTVFocus: () => input.current?.focus()});
-  useImperativeHandle(nodeRef, () => node.current, []);
+  const node = useRef<Node>({requestTVFocus: () => (beside?.current?.requestTVFocus ? beside.current.requestTVFocus() : input.current?.focus())});
+  useImperativeHandle(nodeRef, () => ({requestTVFocus: () => input.current?.focus()}), []);
   const [on, setOn] = useState(false);
   const {autoFocus = true} = rest;
   useEffect(() => {
     const me = node.current;
     // It takes the focus as it appears. Android says so only once the keyboard has begun to open, and focus.ts
     // had by then given it to the button beside: the arrows moved behind an open keyboard.
-    if (autoFocus) noteFocus(me, false);
+    if (autoFocus) noteFocus(me, !!beside);
     return () => noteFocusLost(me);
-  }, [autoFocus]);
+  }, [autoFocus, beside]);
   return (
     <TextInput
       ref={input}
@@ -30,7 +35,7 @@ export default function Field({nodeRef, ...rest}: React.ComponentProps<typeof Te
       {...rest}
       style={[sheetStyles.input, on && sheetStyles.inputOn, rest.style]}
       onFocus={e => {
-        noteFocus(node.current, false);
+        noteFocus(node.current, !!beside);
         setOn(true);
         rest.onFocus?.(e);
       }}

@@ -69,10 +69,13 @@ ui.test("others come in the place of what was not loved, and a title can be look
   await tiles(page).nth(4).click();
   await page.click('[data-ui="taste.more"]');
   await page.waitForFunction((was) => { const now = [...document.querySelectorAll(".loved-grid .love")].map((n) => n.getAttribute("aria-label")); return now[4] === was[4] && now.filter((n) => was.includes(n)).length === 1; }, first);
-  await page.fill('[data-ui="taste.search"]', "Known Film 41");
-  const hit = tiles(page).and(page.getByLabel("Known Film 41", { exact: true }));
+  // (which twelve stand there differs from person to person: the one looked up must not be the one
+  // loved already, a second tap takes it back)
+  const other = first[4] === "Known Film 41" ? "Known Film 44" : "Known Film 41";
+  await page.fill('[data-ui="taste.search"]', other);
+  const hit = tiles(page).and(page.getByLabel(other, { exact: true }));
   await hit.click();
-  await until(() => loved(api, p), [first[4], "Known Film 41"].sort());
+  await until(() => loved(api, p), [first[4], other].sort());
   await page.fill('[data-ui="taste.search"]', "");
   await page.waitForFunction(() => document.querySelectorAll(".loved-grid .love").length === 12);
 });

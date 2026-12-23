@@ -12,7 +12,11 @@
 // The drawing and the slide are native (AuroraRailPanelView.kt, mounted twice: the strip and the
 // panel), driven by this component's `open` / `closing`. The keys, the traps, focus capture and
 // restore, and the items are this file's.
-import React, {useCallback, useEffect, useRef, useState} from 'react';
+//
+// The panel's rows are made while the remote rests, a few at a time, and stay, out of sight: LEFT
+// only has to slide them in. (Made on the press they were 0.2 seconds of nothing on a Mi TV.) Pressed
+// sooner, the rest of them are made then.
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
   View,
   Text,
@@ -34,6 +38,7 @@ import {openActions} from '../overlay';
 import {isLite} from '../perfTier';
 import {dropPageAhead, pageAhead} from '../pageAhead';
 import {leaveSections, warmSection} from '../prefetch';
+import {whenSettled} from '../settle';
 import AuroraRailPanel, {SlideEndEvent} from '../specs/AuroraRailPanelNativeComponent';
 import theme from '../theme';
 import {useWrappedShortcut, WRAPPED_LABEL} from '../wrappedSeason';
@@ -53,6 +58,11 @@ type NodeRef = {requestTVFocus?: () => void} | null;
 
 // One link per mounted rail, shared by its strip and its panel.
 let railLinks = 0;
+
+// The rows made ahead: this many at a time, once the page and the remote have been still for a while.
+const ROWS_AT_ONCE = 2;
+const REST_MS = 900;
+const NEXT_MS = 80;
 
 export default function NavRail({
   active,
@@ -81,6 +91,8 @@ export default function NavRail({
   const [closing, setClosing] = useState(false);
   const closingRef = useRef(false);
   const link = useRef(`rail-${++railLinks}`).current;
+  // How many of the panel's rows are made already.
+  const [made, setMade] = useState(0);
   // Who had focus before the rail took it, so closing can give it straight back.
   const restore = useRef<(() => void) | null>(null);
   // The panel's focusables, for the wrap at either end.
@@ -101,6 +113,7 @@ export default function NavRail({
     closingRef.current = false;
     setClosing(false);
     setOpen(false);
+    setMade(ALL);
   }, []);
 
   // The no-animation exits (navigating away, losing the screen): the panel
@@ -212,6 +225,20 @@ export default function NavRail({
     return () => sub.remove();
   }, [open, live, close]);
 
+  // (a page under another one keeps none)
+  useEffect(() => {
+    if (!live) setMade(0);
+    else if (!open && !disabled && made < rows.length) return whenSettled(() => setMade(n => n + ROWS_AT_ONCE), made ? NEXT_MS : REST_MS);
+  }, [live, open, disabled, made, rows.length]);
+
+  const kids = !!me?.kids;
+  const face = useMemo(
+    () => ({name: me?.name || '', emoji: me?.avatar, uri: me?.avatarImage, color: me?.color, kids}),
+    [me?.name, me?.avatar, me?.avatarImage, me?.color, kids],
+  );
+  // What a row does, always as of now: the rows themselves are made once.
+  const now = useRef<RowDoes>(null as never);
+
   // Nothing at all while a modal owns the screen — not even the collapsed strip,
   // which would otherwise sit on top of the panel.
   if (disabled) return null;
@@ -244,32 +271,35 @@ export default function NavRail({
     else (navigation as {navigate: (name: string) => void}).navigate('ChildMode');
   };
 
-  const face = {name: me?.name || '', emoji: me?.avatar, uri: me?.avatarImage, color: me?.color, kids: !!me?.kids};
+  now.current = {
+    node: (i, n) => {
+      items.current[i] = n;
+    },
+    focused: (i, on) => {
+      if (!on) return;
+      at.current = i;
+      warmSection(rows[i].key, pageAhead);
+    },
+    press: i => go(rows[i].key),
+  };
+  const here = rows.findIndex(it => it.key === active);
   const rowFor = (it: Item) => {
     const i = rows.indexOf(it);
+    if (!open && i >= made) return null;
     const profile = it.key === 'profile';
     return (
       <NavItem
         key={it.key}
+        i={i}
+        now={now}
         uiId={NAV_UI[it.key]}
         label={profile ? me?.name || 'Profile' : it.label}
         icon={it.icon}
         face={profile ? face : undefined}
         dot={it.key === 'settings' && newUnseen}
-        // Not focusable while the panel is shut or leaving: at a cold start Android's first focus
-        // search ran before Home had mounted, found these rows, and the rail came up open by itself.
-        focusDisabled={closing || !open}
-        on={it.key === active}
-        claimFocus={it.key === active}
-        ref={(n: NodeRef) => {
-          items.current[i] = n;
-        }}
-        onFocused={f => {
-          if (!f) return;
-          at.current = i;
-          warmSection(it.key, pageAhead);
-        }}
-        onPress={() => go(it.key)}
+        on={i === here}
+        // (made ahead, it gets the focus from the panel's `first`)
+        claimFocus={open && i === here && i >= made}
       />
     );
   };
@@ -277,27 +307,10 @@ export default function NavRail({
   return (
     <>
       <AuroraRailPanel part="strip" link={link} open={open} closing={closing} onSlideEnd={onSlideEnd} pointerEvents="none" style={styles.strip}>
-        <Layout
-          rows={rows}
-          item={it =>
-            it.key === 'profile' ? (
-              <View key={it.key} style={styles.row}>
-                <MyFace {...face} />
-              </View>
-            ) : (
-              <View key={it.key} style={styles.row}>
-                <View style={styles.icon}>
-                  <Icon name={it.icon!} size={22} color={it.key === 'wrapped' ? colors.star : it.key === active ? colors.white : 'rgba(244,243,250,0.58)'} />
-                </View>
-              </View>
-            )
-          }
-        />
+        <Icons rows={rows} active={active} face={face} />
       </AuroraRailPanel>
-      {open ? (
-        <AuroraRailPanel part="panel" link={link} lite={isLite()} style={styles.panel}>
-          {/* A focus guide only redirects focus that is already entering it: the claim on the
-              active row (`claimFocus`) is what brings it in. */}
+      {open || made ? (
+        <AuroraRailPanel part="panel" link={link} lite={isLite()} open={open} closing={closing} first={here} style={styles.panel}>
           <TVFocusGuideView autoFocus trapFocusLeft trapFocusRight trapFocusUp trapFocusDown style={styles.panelInner}>
             <Layout word rows={rows} item={rowFor} />
           </TVFocusGuideView>
@@ -306,6 +319,27 @@ export default function NavRail({
     </>
   );
 }
+const ALL = 99;
+type RowDoes = {node: (i: number, n: NodeRef) => void; focused: (i: number, on: boolean) => void; press: (i: number) => void};
+
+const Icons = React.memo(({rows, active, face}: {rows: Item[]; active: NavSection; face: React.ComponentProps<typeof MyFace>}) => (
+  <Layout
+    rows={rows}
+    item={it =>
+      it.key === 'profile' ? (
+        <View key={it.key} style={styles.row}>
+          <MyFace {...face} />
+        </View>
+      ) : (
+        <View key={it.key} style={styles.row}>
+          <View style={styles.icon}>
+            <Icon name={it.icon!} size={22} color={it.key === 'wrapped' ? colors.star : it.key === active ? colors.white : 'rgba(244,243,250,0.58)'} />
+          </View>
+        </View>
+      )
+    }
+  />
+));
 
 // The same places, closed and open: the mark and the sections at the top, clear of the horizon that
 // crosses the strip on Home and on a title's page; Settings and the profile at the foot.
@@ -320,9 +354,9 @@ const Layout = ({rows, item, word}: {rows: Item[]; item: (it: Item) => React.Rea
   </View>
 );
 
-// (Children mode: a green ring)
+// (Children mode: a green ring. Its own view: Android draws a border that is put on one already there square.)
 const MyFace = ({kids, ...who}: React.ComponentProps<typeof Face> & {kids: boolean}) => (
-  <View style={[styles.avatar, kids && styles.avatarKids]}>
+  <View key={kids ? 'ring' : 'bare'} style={[styles.avatar, kids && styles.avatarKids]}>
     <Face {...who} size={kids ? 24 : 28} />
   </View>
 );
@@ -331,19 +365,19 @@ const MyFace = ({kids, ...who}: React.ComponentProps<typeof Face> & {kids: boole
 const NAV_UI: Record<string, string> = {search: 'nav.search', home: 'nav.home', movies: 'nav.movies', shows: 'nav.shows', list: 'nav.mylist'}; // uiId
 Object.assign(NAV_UI, {ai: 'nav.ai', settings: 'nav.settings', profile: 'nav.profile', calendar: 'nav.calendar', wrapped: 'home.wrapped'}); // uiId
 
-function NavItem({
+const NavItem = React.memo(function NavItem({
+  i,
+  now,
   uiId,
   label,
   icon,
   face,
   on,
   claimFocus,
-  focusDisabled,
   dot,
-  onFocused,
-  onPress,
-  ref,
 }: {
+  i: number;
+  now: React.RefObject<RowDoes>;
   label: string;
   icon?: IconName;
   face?: React.ComponentProps<typeof MyFace>;
@@ -351,28 +385,23 @@ function NavItem({
   dot?: boolean;
   on?: boolean;
   claimFocus?: boolean;
-  focusDisabled?: boolean;
-  onFocused: (focused: boolean) => void;
-  onPress: () => void;
   uiId?: string;
-  ref?: (node: NodeRef) => void;
 }) {
   return (
     <Focusable
-      ref={ref as never}
+      ref={useCallback((n: unknown) => now.current.node(i, n as NodeRef), [now, i])}
       noScale
       // every row is at the screen's left edge: LEFT from it is a no-op
       edgeLeft
-      focusDisabled={focusDisabled}
       accessibilityLabel={label}
       hasTVPreferredFocus={claimFocus}
-      onFocusChange={onFocused}
+      onFocusChange={useCallback((f: boolean) => now.current.focused(i, f), [now, i])}
       uiId={uiId}
-      onPress={onPress}
+      onPress={() => now.current.press(i)}
       style={styles.item}
       invert={ink => (
         <>
-          {face ? <MyFace {...face} /> : <View style={styles.icon}><Icon name={icon!} size={22} color={ink} /></View>}
+          {face ? <MyFace {...face} /> : <View style={styles.icon}><Icon name={icon!} size={22} color={icon === 'star' && ink !== colors.bg ? colors.star : ink} /></View>}
           <Text style={[styles.word, {color: ink}, !on && ink !== colors.bg && styles.wordOff]} numberOfLines={1}>
             {label}
           </Text>
@@ -382,7 +411,7 @@ function NavItem({
       )}
     />
   );
-}
+});
 
 const ROW_H = 44;
 const styles = StyleSheet.create({

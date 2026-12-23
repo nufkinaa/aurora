@@ -210,6 +210,28 @@ describe('a film with three copies', () => {
   });
 });
 
+describe('marked by hand', () => {
+  test('Undo of "Mark as watched" gives the place back where it was', async () => {
+    const at = {position: 4028, duration: 8888, finished: false, updatedAt: 77};
+    const told: Any[] = [];
+    server.item = () => ({...version('best', 2160), type: 'movie', title: 'The Film', imdbId: 'tt1', duration: 8888, versions: []});
+    server.state = {progress: {best: at}};
+    (api as never as Any).markWatched = async (_p: string, entries: Any[]) => {
+      told.push(...entries);
+      server.state = {progress: {best: entries[0].watched ? {...at, position: 8888, finished: true} : entries[0].restore}};
+    };
+    await open({id: 'best', type: 'movie', title: 'The Film'});
+    await press('detail.more');
+    await press('Mark as watched');
+    expect(told).toEqual([expect.objectContaining({itemId: 'best', watched: true})]);
+    const [, , undo] = mockToast.mock.calls.slice(-1)[0];
+    expect(undo.label).toBe('Undo');
+    await act(async () => undo.onPress());
+    await flush();
+    expect(told[1]).toMatchObject({itemId: 'best', watched: false, restore: {position: 4028, duration: 8888, finished: false, updatedAt: 77}});
+  });
+});
+
 describe('a head start', () => {
   const rests = async (focused: boolean) => {
     mockRest.held = new Set();
@@ -350,4 +372,33 @@ test('no answer at all: the page is never taken for a finished one, and asked ag
   await act(async () => page!.retry());
   await flush();
   expect([page!.cut, page!.gone, page!.ready, page!.t.story, page!.state]).toEqual([false, null, true, 'A story.', server.state]);
+});
+
+describe('the server does not answer', () => {
+  const busy = async () => {
+    throw refused(503, '503 /api/discover/meta/series/tt9?profile=p1');
+  };
+  const card = {id: 'tt9', imdbId: 'tt9', type: 'show', title: 'The Show', source: 'stream'};
+  test('a show: nobody has said that it has no episodes; Try again asks once more, and there they are', async () => {
+    Object.assign(api, {discoverMeta: busy});
+    await open(card);
+    expect(words()).not.toContain('No episodes yet');
+    Object.assign(api, {discoverMeta: async () => ({type: 'show', title: 'The Show', synopsis: '', seasons: [{number: 1, episodes: [{season: 1, episode: 1, title: 'One', released: new Date(Date.now() - DAY).toISOString()}]}]})});
+    await press('Try again');
+    expect(words()).not.toContain('Try again');
+    expect(words()).toContain('Episodes');
+  });
+  test('a show the catalogue has nothing of says so', async () => {
+    server.meta = {type: 'show', title: 'The Show', synopsis: '', seasons: []};
+    await open(card);
+    expect(words()).toContain('No episodes yet');
+  });
+  test('the page of a file: in words, never the address that was asked', async () => {
+    server.item = () => {
+      throw refused(503, '503 /api/item/f1?profile=p1');
+    };
+    await open({id: 'f1', type: 'movie', title: 'The Film'});
+    expect(words()).toContain("Couldn't load this page");
+    expect(words().join(' ')).not.toContain('/api/');
+  });
 });

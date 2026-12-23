@@ -1,6 +1,6 @@
 // Aurora Wrapped's leaderboard: where one person stands among the people on this
-// server by time watched. PURE: the route hands it the field; telemetry.hoursBoard()
-// holds the seconds.
+// server by time watched. PURE: the route hands it the field; telemetry.secondsOf()
+// has the seconds.
 //
 // What leaves here is one person's OWN place and nothing about anyone else but
 // distances: no name, no other person's hours. (A distance gives away one number

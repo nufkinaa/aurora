@@ -25,6 +25,7 @@
 // again.
 "use strict";
 const { plural } = require("../lib/util");
+const { breathe } = require("../lib/slices");
 
 const DAY_MS = 24 * 3600 * 1000;
 const AHEAD_DAYS = 60;
@@ -55,13 +56,15 @@ const GRID_TAIL = 14; // …and after the last (six rows: up to two weeks of the
 // "America/Los_Angeles"), or null when it is not one. Intl takes any mix of capitals
 // and every old alias; only the standard name may key a cache, or a client could
 // fill it with spellings.
+const canon = new Map(); // (bounded like dayFmts below)
 const canonTz = (tz) => {
   if (!tz || typeof tz !== "string" || tz.length > 64) return null;
-  try {
-    return new Intl.DateTimeFormat("en-US", { timeZone: tz }).resolvedOptions().timeZone || null;
-  } catch {
-    return null;
-  }
+  if (canon.has(tz)) return canon.get(tz);
+  let name = null;
+  try { name = new Intl.DateTimeFormat("en-US", { timeZone: tz }).resolvedOptions().timeZone || null; } catch {}
+  if (canon.size >= DAY_FMTS_MAX) canon.clear();
+  canon.set(tz, name);
+  return name;
 };
 const validTz = (tz) => !!canonTz(tz);
 
@@ -133,7 +136,18 @@ const fmt = (locale, opts) => {
 //   Today / Tomorrow / Yesterday            + "14 Nov"
 //   within a week either side: "Friday"     + "14 Nov"
 //   further: "Fri 28 Nov" (the locale's own order), no second line
+// (Kept: everybody's month is made of the same hundred days.)
+const labels = new Map();
 const dayLabel = (day, today, locale) => {
+  const k = `${locale}|${today}|${day}`;
+  let l = labels.get(k);
+  if (!l) {
+    if (labels.size > 3000) labels.clear();
+    labels.set(k, (l = labelOf(day, today, locale)));
+  }
+  return { ...l };
+};
+const labelOf = (day, today, locale) => {
   const ms = keyMs(day);
   const d = new Date(ms);
   const n = daysBetween(today, day);
@@ -245,12 +259,19 @@ const isFinished = (r) => !!(r && (r.finished || (r.duration > 0 && r.position /
 // More than half of what has aired of a show, or of its newest season, watched?
 // `eps` is the set of "season:episode" somebody finished.
 const mostlyWatched = (meta, eps, now) => {
-  const seasons = (meta.seasons || [])
-    .filter((s) => Number(s.number) > 0)
-    .map((s) => (s.episodes || []).filter((e) => !e.released || Date.parse(e.released) <= now).map((e) => `${Number(s.number)}:${Number(e.episode)}`))
-    .filter((list) => list.length);
-  const half = (list) => list.filter((k) => eps.has(k)).length > list.length / 2;
-  return seasons.length > 0 && (half(seasons.flat()) || half(seasons[seasons.length - 1]));
+  let all = 0, seen = 0, last = 0, seenLast = 0;
+  for (const s of meta.seasons || []) {
+    if (!(Number(s.number) > 0)) continue;
+    let n = 0, w = 0;
+    for (const e of s.episodes || []) {
+      if (e.released && !(Date.parse(e.released) <= now)) continue;
+      n++;
+      if (eps.has(`${Number(s.number)}:${Number(e.episode)}`)) w++;
+    }
+    if (!n) continue;
+    all += n; seen += w; last = n; seenLast = w;
+  }
+  return all > 0 && (seen > all / 2 || seenLast > last / 2);
 };
 
 // deps: { watchlist, episodeRows, films, unwanted, metaOf, latestOf, findById, imdbIdFor, now }
@@ -630,13 +651,13 @@ const unwantedOf = (profileId, mods) => {
   return new Set([...(st.dislikedTitles || []).map((t) => t.imdbId), ...Object.entries(st.ratings || {}).filter(([, n]) => n <= 2).map(([key]) => imdbOf(key, mods))].filter(Boolean));
 };
 
-const titlesOf = (profileId, mods = live(), now = Date.now()) => {
+const titlesOf = (profileId, mods = live(), now = Date.now(), films = filmsOf(profileId, mods)) => {
   const { profiles, scanner, identity, discover, collections } = mods;
   try { identity.ensureStamped(); } catch {}
   return collect({
     watchlist: profiles.getWatchlist(profileId),
     episodeRows: profiles.streamEpisodeProgress(profileId),
-    films: filmsOf(profileId, mods),
+    films,
     unwanted: unwantedOf(profileId, mods),
     metaOf: (id) => discover.metaCached("series", id, now),
     latestOf: (id) => collections.latestOf(id, now),
@@ -659,7 +680,8 @@ const serverLocale = () => {
 // for older apps (the month's days would triple what they download for nothing).
 const forProfile = (profileId, { locale = null, tz = null, grid = true, now = Date.now() } = {}, mods = live()) => {
   const { scanner, identity, discover, availability, downloads } = mods;
-  const titles = titlesOf(profileId, mods, now);
+  const films = filmsOf(profileId, mods);
+  const titles = titlesOf(profileId, mods, now, films);
   const maps = (() => { try { return identity._internals.libraryMaps(); } catch { return null; } })();
   const jobs = (() => { try { return downloads.list(); } catch { return []; } })();
   const torrentsOn = (() => { try { return require("../lib/torrentgate").enabled(); } catch { return true; } })();
@@ -681,7 +703,7 @@ const forProfile = (profileId, { locale = null, tz = null, grid = true, now = Da
     { now, tz: canonTz(tz) || serverTz(), locale: locale || serverLocale(), torrentsOn, grid },
   );
   // what is still unknown is looked up now, a few at a time, in the background
-  warmFew(titles, mods, filmsOf(profileId, mods)).catch(() => {});
+  warmFew(titles, mods, films).catch(() => {});
   return result;
 };
 
@@ -734,11 +756,15 @@ const dueForRefresh = (meta, age, now = Date.now()) => {
 };
 const refresh = async (mods = live(), now = Date.now()) => {
   const { profiles, discover, availability, collections } = mods;
-  await collections.learn(profiles.list().flatMap((p) => filmsOf(p.id, mods)), { now }).catch(() => {});
+  // (everybody's histories: a person at a time)
+  const seen = [];
+  for (const p of profiles.list()) { seen.push(...filmsOf(p.id, mods)); await breathe(); }
+  await collections.learn(seen, { now }).catch(() => {});
   const shows = new Map();
   const films = new Map();
   for (const p of profiles.list()) {
     for (const t of titlesOf(p.id, mods, now)) (t.type === "show" ? shows : films).set(t.imdbId, t);
+    await breathe();
   }
   const todo = [];
   for (const id of shows.keys()) {

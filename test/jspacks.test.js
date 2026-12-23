@@ -100,6 +100,64 @@ test("the first moment of a server: page and code wait for the packs. A pack of 
   }
 });
 
+// A server of its own each time: what is made, is made once per start.
+const server = (dir, keep, hang = false) => {
+  const r = require("child_process").spawnSync(process.execPath, ["-e", `
+    const fs = require("fs"), real = require("esbuild"), asked = { n: 0 };
+    const count = (f) => (...a) => { asked.n++; return ${hang} ? new Promise(() => {}) : f(...a); };
+    require.cache[require.resolve("esbuild")].exports = { ...real, version: real.version, transform: count(real.transform), build: count(real.build), transformSync: (...a) => { asked.sync = (asked.sync || 0) + 1; return real.transformSync(...a); } };
+    const [dir, keep] = process.argv.slice(1);
+    require("./src/lib/jsassets").keepIn(keep);
+    const { sendShell } = require("./src/lib/assetver");
+    const page = () => new Promise((done) => { const t = Date.now(); sendShell(dir)({ setHeader() {}, type() { return this; }, send(html) { done({ ms: Date.now() - t, packs: [...new Set(html.match(/[a-z.]+\\.pack\\.js\\?v=\\w+/gi))], html: html.length }); } }, "index.html"); });
+    (async () => {
+      const since = Date.now(), until = async (ok) => { while (!(await ok()) && Date.now() - since < 80000) await new Promise((r) => setTimeout(r, 50)); };
+      let first = await page();
+      // (a machine with nothing to spare: the packs come after the page's patience, and the file behind them)
+      if (!${hang}) {
+        await until(async () => first.packs.length || (first = await page()).packs.length);
+        await until(() => !asked.n || (fs.existsSync(keep) && fs.statSync(keep).mtimeMs >= since - 50 && !fs.readdirSync(dir).some((f) => /\\.part$/.test(f))));
+      }
+      const second = await page();
+      console.log(JSON.stringify({ first, second, asked }));
+      process.exit(0);
+    })();
+  `, dir, keep], { cwd: path.join(__dirname, ".."), encoding: "utf-8", timeout: 90000 });
+  assert.equal(r.status, 0, r.stderr);
+  return JSON.parse(r.stdout.trim().split("\n").pop());
+};
+const siteCopy = (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-packs-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.cpSync(path.join(PUBLIC, "js"), path.join(dir, "js"), { recursive: true });
+  fs.copyFileSync(path.join(PUBLIC, "index.html"), path.join(dir, "index.html"));
+  return dir;
+};
+
+test("a server that starts again makes nothing again; after an edit only what changed", { skip: none }, (t) => {
+  const dir = siteCopy(t), keep = path.join(dir, "kept.json");
+  const one = server(dir, keep);
+  assert.ok(one.asked.n > 100 && one.first.packs.length > 3, JSON.stringify(one.asked));
+  assert.equal(one.asked.sync, undefined, "nobody is held up by a module printed on the spot");
+  const two = server(dir, keep);
+  assert.deepEqual(two.asked, { n: 0 }, "esbuild is not asked for anything");
+  assert.deepEqual(two.first.packs, one.first.packs);
+  fs.appendFileSync(path.join(dir, "js", "screens", "calendar.js"), "\nconsole.log('new');\n");
+  const three = server(dir, keep);
+  assert.ok(three.asked.n > 0 && three.asked.n < 10, `${three.asked.n} made`);
+  assert.ok(three.first.packs.some((k) => !one.first.packs.includes(k)) && three.first.packs.includes(one.first.packs.find((k) => /^boot/.test(k))));
+  fs.writeFileSync(keep, "{ half a fi");
+  assert.deepEqual(server(dir, keep).first.packs, three.first.packs, "a broken file is as good as none");
+});
+
+test("esbuild does not answer: the page goes out after a few seconds with its modules one by one, and the next one at once", { skip: none }, (t) => {
+  const dir = siteCopy(t);
+  const { first, second, asked } = server(dir, path.join(dir, "kept.json"), true);
+  assert.ok(first.ms < jspacks.PATIENCE_MS + 4000, `${first.ms} ms`);
+  assert.deepEqual([first.packs, second.packs, asked.sync], [[], [], undefined]);
+  assert.ok(second.ms < 1500, `${second.ms} ms`);
+});
+
 test("an error in a pack is reported under the module's own name", { skip: none }, async (t) => {
   const { locOf } = await import(pathToFileURL(path.join(PUBLIC, "js", "telemetry-core.js")).href);
   const boot = (await packsOf()).find((k) => k.url === "/js/boot.pack.js");

@@ -10,6 +10,7 @@
 // rule's groups (media/untouched.js). safeTitles() and spareCopies() are pure.
 "use strict";
 const { fmtGb, pad2: pad } = require("../lib/util");
+const { finish } = require("../lib/slices");
 
 const DAY = 86400e3;
 const STARTED_SEC = 60;
@@ -152,18 +153,24 @@ const cleanDays = (v) => {
 // The live answer: { days, safe, duplicates, idle, never, away, pinned, held,
 // removed, untouched, totals: { safe, duplicates, idle, never, all } }, the last
 // groups from media/untouched.js.
-const gather = ({ days = DEFAULT_DAYS, now = Date.now() } = {}) => {
+const gather = (o) => finish(gathering(o));
+// ...the same a few at a time (lib/slices.js): in one piece a library of 10,000 files
+// holds everybody's answers up for seconds.
+const gathering = function* ({ days = DEFAULT_DAYS, now = Date.now() } = {}) {
   const scanner = require("./scanner");
   const profiles = require("../profiles");
   const inuse = require("../lib/inuse");
   days = cleanDays(days);
-  const people = profiles.list().map((p) => {
+  const people = [];
+  for (const p of profiles.list()) {
+    yield;
     let progress = {};
     let list = new Set();
     try { progress = profiles.getProgressView(p.id) || {}; } catch {}
     try { list = new Set((profiles.watchlistItems(p.id) || []).map((c) => c && c.id).filter(Boolean)); } catch {}
-    return { id: p.id, name: p.name, progress, list };
-  });
+    people.push({ id: p.id, name: p.name, progress, list });
+  }
+  yield;
   const movies = scanner.index.movies.map((m) => ({
     id: m.id, title: m.title, year: m.year, cover: m.cover || null, addedAt: m.addedAt || 0, sizeBytes: m.sizeBytes || 0,
     streaming: inuse.streamingNow(m.id),
@@ -177,14 +184,16 @@ const gather = ({ days = DEFAULT_DAYS, now = Date.now() } = {}) => {
       })),
     })),
   }));
+  yield;
   let u = null;
-  try { u = require("./untouched").gather(); } catch (e) {
+  try { u = yield* require("./untouched").gathering(); } catch (e) {
     console.warn("[freespace] the 45-day rule failed:", e && e.message ? e.message : e);
   }
   const exclude = u ? new Set([...u.keepIds, ...u.suggestIds]) : new Set();
+  yield;
   const safe = safeTitles({ movies, shows, people, now, days, exclude });
   let groups = [];
-  try { groups = require("./copies").view(); } catch (e) {
+  try { groups = yield* require("./copies").viewing(); } catch (e) {
     console.warn("[freespace] copies view failed:", e && e.message ? e.message : e);
   }
   const skip = new Set(safe.filter((r) => r.kind === "movie").flatMap((r) => r.ids));
@@ -206,4 +215,4 @@ const gather = ({ days = DEFAULT_DAYS, now = Date.now() } = {}) => {
   };
 };
 
-module.exports = { safeTitles, spareCopies, gather, cleanDays, names };
+module.exports = { safeTitles, spareCopies, gather, gathering, cleanDays, names };

@@ -1,6 +1,6 @@
 // Under the picture: who recommended it, which film of a series it is, who is
 // in it, and what is like it.
-import { el, icons, artUrl, openDialog } from "../ui.js";
+import { el, icons, artUrl, initials, openDialog } from "../ui.js";
 import { api } from "../api.js";
 import { state } from "../state.js";
 import { navigate } from "../router.js";
@@ -50,7 +50,6 @@ export const seriesNote = async (t) => {
 export const fromThem = (t) => recNote(asItem(t));
 
 // ----- who is in it -----
-const initials = (name) => name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("");
 const face = (t, p, role) => {
   const pic = el("span", { class: "actor-pic", "aria-hidden": "true" }, initials(p.name));
   if (p.photo) pic.append(el("img", { src: artUrl(p.photo, 104), alt: "", loading: "lazy", decoding: "async", onerror: (e) => e.target.remove() }));

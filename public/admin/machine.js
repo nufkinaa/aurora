@@ -59,7 +59,7 @@ const clipwaveView = (d) => h`<p class="lead">A key lets the Clipwave app read t
 const newKey = (s) => {
   let token = null;
   return sheet(() => (token ? h`<h2>Your new key</h2><p>It is shown this once.</p><pre>${token}</pre>${buttons(btn("close", "Done", { cls: "glass" }), btn("copy", "Copy it", { cls: "white" }))}`
-    : h`<form><h2>Make a key</h2><label class="field"><span>What is it for?</span><input name="name" maxlength="60" placeholder="Clipwave on my laptop" autocomplete="off"></label>${buttons(btn("close", "Cancel", { cls: "glass" }), btn("make", "Make it", { cls: "white" }))}</form>`), {
+    : h`<form><h2>Make a key</h2><label class="field"><span>What is it for?</span><input name="name" maxlength="60" placeholder="Clipwave on my laptop" autocomplete="off"></label>${buttons(btn("close", "Cancel", { cls: "quiet" }), btn("make", "Make it", { cls: "white" }))}</form>`), {
     make: async ({ sheet: x }) => { ({ token } = await post("/api/admin/clipwave/tokens", { name: x.el.querySelector("input").value.trim() || "Clipwave" })); x.paint(); s.load({ quiet: true }); },
     copy: () => copy(token, "Key copied"),
   });

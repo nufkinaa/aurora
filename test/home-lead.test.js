@@ -1,50 +1,53 @@
-// Which title the website's Home opens on, and the titles it goes on to while nobody touches it.
+// Which title Home's large picture suggests, and the ones it goes on to while nobody touches it.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 
 const film = (id, more = {}) => ({ id, title: id, type: "movie", source: "downloaded", ...more });
 const home = (watching, picks = []) => ({
-  hero: picks.map((x) => film(x)),
-  rows: [{ id: "continue", title: "Continue Watching", items: watching.map((x) => film(x)) }, { id: "new", title: "New", items: [film("n")] }],
+  hero: picks.map((x) => (typeof x === "string" ? film(x) : x)),
+  rows: [{ id: "continue", title: "Continue Watching", items: watching.map((x) => (typeof x === "string" ? film(x) : x)) }, { id: "new", title: "New", items: [film("n")] }],
 });
-const ids = (r) => r.items.map((x) => x.id);
+const ids = (list) => list.map((x) => x.id);
+const lead = () => import("../public/js/homeLead.js");
 
-test("it opens on the newest thing you are watching; the row below is the rest; what is kept is the server's own answer", async () => {
-  const { openOn, whole } = await import("../public/js/homeLead.js");
-  const answer = home(["a", "b"], ["p"]);
-  const shown = openOn(answer);
-  assert.equal(shown.lead.id, "a");
-  assert.equal(shown.pick, null);
-  assert.deepEqual([shown.rows[0].title, ids(shown.rows[0])], ["Also watching", ["b"]]);
-  assert.deepEqual(whole(shown), answer);
-  assert.equal(openOn(home([], ["p", "q"])).pick.id, "p");
-  assert.equal(openOn(home([])).pick, null);
+test("only suggestions: never what is being watched under any of its names, never what was begun or put away", async () => {
+  const { picksOf } = await lead();
+  assert.deepEqual(ids(picksOf(home(["a"], ["a", "p", "q"]))), ["p", "q"]);
+  const episode = { id: "e4", showId: "show1", imdbId: "tt9", seriesKey: "s:show1", type: "episode" };
+  assert.deepEqual(ids(picksOf(home([episode], [{ id: "show1", type: "show" }, { id: "away", imdbId: "tt9", type: "show" }, "p"]))), ["p"]);
+  assert.deepEqual(ids(picksOf(home([], ["p", "q"]), (x) => x.id === "p")), ["q"]);
+  assert.deepEqual(picksOf(home(["a", "b"])), []); // (nothing to suggest: what is being watched does not take its place)
+  assert.equal(picksOf(home([], ["1", "2", "3", "4", "5", "6"])).length, 5);
 });
 
-test("nobody touches it: the picks one after another and back, and nothing you are watching is lost meanwhile", async () => {
-  const { openOn, whole, nextOf } = await import("../public/js/homeLead.js");
-  const { itemKey } = await import("../public/js/homeMerge.js");
-  const answer = home(["a", "b"], ["p", "b", "q"]); // (b: watched already, so it is not offered)
-  let shown = openOn(answer);
-  const seen = [];
-  for (let i = 0; i < 4; i++) {
-    const to = nextOf(shown);
-    shown = openOn(whole(shown), { turned: to && itemKey(to), full: true });
-    seen.push((shown.lead || shown.pick).id);
-    assert.deepEqual([shown.rows[0].title, ids(shown.rows[0])], ["Continue Watching", ["a", "b"]]);
-    assert.deepEqual(whole(shown), answer);
-  }
-  assert.deepEqual(seen, ["p", "q", "a", "p"]);
-  // begun meanwhile, or no longer offered: the page's own title again
-  assert.equal(openOn(home(["p", "a"], ["q"]), { turned: shown.turned, full: true }).lead.id, "p");
-  // a new answer drew its picks anew, without the one on show: it stays, under the finger of who reads it
-  const p = openOn(whole(shown), { turned: "p", on: film("p"), full: true });
-  const anew = openOn(home(["a"], ["q", "r"]), { turned: p.turned, on: p.pick, full: true });
-  assert.deepEqual([anew.lead, anew.pick.id, anew.turned], [null, "p", "p"]);
-  assert.equal(nextOf(anew), null); // (and from there it goes on as ever)
-  assert.equal(openOn(home(["p"], ["q"]), { turned: "p", on: p.pick, full: true }).lead.id, "p"); // (begun meanwhile)
-  // the page opened on the first pick: the others follow; a single one stays
-  assert.equal(nextOf(openOn(home([], ["p", "q"]))).id, "q");
-  assert.equal(nextOf(openOn(home([], ["p"]))), undefined);
-  assert.equal(nextOf(openOn(home(["a"]))), undefined);
+test("a visit opens on the one after the last once that one's picture is here, else on the last; not offered any more: from the start", async () => {
+  const { opensOn, picksOf } = await lead();
+  const picks = picksOf(home([], ["p", "q", "r"]));
+  assert.equal(opensOn(picks).id, "p");
+  assert.equal(opensOn(picks, ["p", "q"]).id, "q");
+  assert.equal(opensOn(picks, ["q"]).id, "q");
+  assert.equal(opensOn(picks, ["q", "gone"]).id, "q");
+  assert.equal(opensOn(picks, ["yesterday", "too"]).id, "p");
+  assert.equal(opensOn([], ["p", "q"]), null);
+  assert.equal(opensOn([], null), null);
+  assert.equal(opensOn(picks, null).id, "p");
+});
+
+test("on through them and back, by itself or under a finger", async () => {
+  const { nextOf, picksOf } = await lead();
+  const picks = picksOf(home([], ["p", "q", "r"]));
+  assert.deepEqual([nextOf(picks, picks[0]).id, nextOf(picks, picks[2]).id, nextOf(picks, picks[0], -1).id], ["q", "p", "r"]);
+  assert.equal(nextOf(picks.slice(0, 1), picks[0]), null);
+  assert.equal(nextOf(picks, null), null);
+  assert.equal(nextOf(picks, film("yesterday")).id, "p");
+});
+
+test("a new answer leaves the one on show alone, in its own words, until it is begun", async () => {
+  const { staysOn } = await lead();
+  const on = film("p", { why: "old words" });
+  assert.equal(staysOn(home([], [film("q"), film("p", { why: "new words" })]), on).why, "new words");
+  assert.equal(staysOn(home([], ["q", "r"]), on), on); // (tomorrow's five are others; nobody's picture is taken away for it)
+  assert.equal(staysOn(home(["p"], ["q"]), on), null);
+  assert.equal(staysOn(home([], ["p"]), on, (x) => x.id === "p"), null);
+  assert.equal(staysOn(home([], ["p"]), null), null);
 });

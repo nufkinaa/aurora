@@ -29,12 +29,14 @@ const applyProfile = async (pub, { note = "" } = {}) => {
   if (was === now) return;
   // (ended elsewhere: this browser's lock is void now — take it off; no
   // passcode is asked for a lock that no longer means anything)
+  const at = location.hash;
   if (now === null) { try { await api.kidsExit(""); } catch {} }
   await setProfile({ ...state.profile, kids: pub.kids || null, childMode: pub.childMode || null }, state.token);
   const film = /^#\/play\/([^?]+)/.exec(location.hash);
   if (!film) {
     document.getElementById("app").replaceChildren(); // the page of before goes at once, not when Home is there
-    navigate("#/");
+    // (the lists take a moment on a slow line: whoever left Children mode and opened a page meanwhile stays on it, drawn anew)
+    if (now !== null || location.hash === at) navigate("#/");
     window.dispatchEvent(new HashChangeEvent("hashchange"));
   } else if (now !== null) {
     // a film goes on only when it suits the age: what is loaded ahead would play for minutes
@@ -60,7 +62,7 @@ const recheck = () => {
 let asking = false;
 const ours = async (d, request, more) => {
   asking = true;
-  try { const r = await request; d.close(); await applyProfile(r.profile, more); } finally { asking = false; }
+  try { const r = await request; if (d) d.close(); await applyProfile(r.profile, more); } finally { asking = false; }
 };
 // The socket's word: { type: "child_mode", profileId, childMode }.
 export const onWord = (msg) => {
@@ -190,6 +192,12 @@ const forgot = (d, view) => {
     body: [f ? f.node : wrong],
     actions: [button("Back", () => whileOn(d, view)), ways.google && button("Use Google", google, { ui: "child.google" }), f && button("Turn it off", go, { primary: true, ui: "child.forgot" })],
   });
+};
+
+// …with Google, where its answer comes to a fresh page (google.js oneWindow)
+export const forgotWithGoogle = async (googleToken) => {
+  try { await ours(null, api.childModeForgot(state.profile.id, { googleToken }), { note: "You choose a new passcode next time." }); }
+  catch (e) { toast(whyNot(e)); }
 };
 
 // The menu's "Children mode" / "Leave Children mode".

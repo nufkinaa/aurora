@@ -380,6 +380,12 @@ const specFor = (name, f, tonemapped = false) => ({
   outH: CAPS[name] ? CAPS[name].h : 0, tonemap: !!tonemapped,
 });
 const costFor = (name, f, tonemapped = false) => require("./encbudget").costFor(specFor(name, f, tonemapped));
+const priced = (f) => {
+  const hdr = !!(f && tonemap.enabled() && tonemap.isHdr(f)); // (the dearer case, for the asking)
+  return (name) => costFor(name, f, hdr);
+};
+// The same, of a file: what the master counted when it offered this rendition.
+const priceOf = async (key, input, name) => priced(await probe(key, input))(name);
 
 // Decoder threads for a software encode: ffmpeg's default is one per CPU, each
 // holding its own frames. On 16 threads:
@@ -387,7 +393,8 @@ const costFor = (name, f, tonemapped = false) => require("./encbudget").costFor(
 //                   4 threads 539 MB, 14.2 s (too few for 4K)
 //   1080p HEVC      default 480 MB, 6.2 s · 4 threads 383 MB, 6.3 s
 //   1080p H.264     default 369 MB, 7.8 s · 4 threads 299 MB, 7.5 s
-const decodeThreads = (f) => (f && f.width * f.height > 1920 * 1088 ? 6 : 4);
+const big = (f) => !!(f && f.width * f.height > 1920 * 1088);
+const decodeThreads = (f) => (big(f) ? 6 : 4);
 
 // An encoded rendition's side of a producer input: { name, essential, videoArgs,
 // audioRate, onExit }. Async only for an HDR source.
@@ -419,15 +426,23 @@ const encFor = async (rung, f, { fmt = null, busy = false, label = "", need = fa
     };
   }
   let vf = null;
+  let grey = false; // left as it is only because another encode runs: jit.warmSegment
   if (f && tonemap.enabled() && tonemap.isHdr(f)) {
     await tonemap.probeSupport();
-    vf = tonemap.vfFor(dv5 ? { ...f, dv5 } : f, { scale: scaleFor(rung.name), outHeight: CAPS[rung.name] ? CAPS[rung.name].h : 0, busy, label });
+    const film = dv5 ? { ...f, dv5 } : f;
+    const outHeight = CAPS[rung.name] ? CAPS[rung.name].h : 0;
+    vf = tonemap.vfFor(film, { scale: scaleFor(rung.name), outHeight, busy, label });
+    grey = !vf && busy && !f.veto && !!tonemap.filterFor({ ...film, outHeight, available: tonemap.supportNow() });
   }
   return {
     name: rung.name,
     // made while the film's curves are still being read: a dir of its own ("-early", see
     // the segment route), so the segments after it are made afresh with all of them
     early: !!(vf && dv5 && dv5.film.early),
+    grey,
+    // a source this large is decoded for most of the time, and a second producer (jit.js, THE
+    // FIRST SEGMENT FAST) decodes it again from the keyframe before: one from the start
+    oneRun: big(f),
     // the decoder's threads (input side; the figures are at decodeThreads)
     inputArgs: ["-threads", String(decodeThreads(f))],
     encoder: vf ? "x264 on the CPU, tone-mapped" : "x264 on the CPU",
@@ -441,6 +456,21 @@ const encFor = async (rung, f, { fmt = null, busy = false, label = "", need = fa
     // a tone-mapped producer that died in its filters: plain encode from now on
     onExit: vf ? (code, stderr) => { if (code) tonemap.veto(f, stderr); } : null,
   };
+};
+
+// What there is room to encode now, for a viewer who can play the file no other way: the
+// full encode, else the highest lower rung. Room for nothing: it is looked for a while,
+// for the lightest, and then the best there is room for is taken. (The people already
+// watching are encoded for in bursts, two minutes of film and a rest: jit.encodeRoomSoon.)
+// Resolves the rendition's name, or null: busy.
+const roomFor = async (key, f, { jit, onCard = false }) => {
+  const price = onCard ? () => HW_COST : priced(f);
+  const srcH = f && f.height > 0 ? f.height : 1080;
+  const names = ["h264", ...Object.keys(CAPS).filter((n) => CAPS[n].h < srcH)];
+  const best = () => names.find((n) => jit.encodeRoom(key, true, price(n))) || null;
+  const now = best();
+  if (now || !jit.encodeRoomSoon) return now;
+  return (await jit.encodeRoomSoon(key, true, price(names[names.length - 1]))) ? best() : null;
 };
 
 // The master playlist for one source, from a request's query: the part the library
@@ -469,21 +499,16 @@ const master = async (entry, { key, input, http = false, query = {}, jit, sound 
   // playlist, not when it asks for the first segment
   if (top === "h264") tonemap.dv5Ready(f, input, { http });
   const encodable = !!config.FFMPEG && !jit.encodeDeclined(key, cut);
-  const hdr = !!(f && tonemap.enabled() && tonemap.isHdr(f)); // (the dearer case, for the asking)
   // on the graphics card an encode costs the CPU a sliver (media/hwenc.js)
   const onCard = (() => { try { const hwenc = require("./hwenc"); return hwenc.mode() === "auto" && hwSource(f) && hwenc.canUse(f) && !(jit.hwDeclined && jit.hwDeclined(key)); } catch { return false; } })();
-  const fits = (name, essential) => jit.encodeRoom(key, essential, onCard ? HW_COST : costFor(name, f, hdr));
+  const fits = (name, essential) => jit.encodeRoom(key, essential, onCard ? HW_COST : priced(f)(name));
   let need = null; // a lower rung offered because the full encode does not fit
   if (top === "h264") {
     if (!encodable) return { status: 404, message: "This file cannot be re-encoded on the full timeline" };
-    if (!fits("h264", true)) {
-      const srcH = f && f.height > 0 ? f.height : 1080;
-      need = Object.keys(CAPS).find((n) => CAPS[n].h < srcH && fits(n, true)) || null;
-      if (!need) {
-        const soon = jit.encodeRoomSoon ? await jit.encodeRoomSoon(key, true, costFor("h264", f, hdr)) : false;
-        if (!soon) return { status: 503, message: "Server is busy transcoding other streams" };
-      }
-    }
+    const room = await roomFor(key, f, { jit, onCard });
+    // (asked again at once: the next request looks for room as long as this one did)
+    if (!room) return { status: 503, retryAfter: require("./encbudget").overloaded() ? 5 : 1, message: "Server is busy transcoding other streams" };
+    if (room !== "h264") need = room;
   }
   const lower = encodable && (need ? true : fits("h264-720", false));
   let rungs = describe({ facts: f, rate: entry.rate, top, maxHeight: need ? Math.min(maxHeight || Infinity, CAPS[need].h) : maxHeight, lower, sound });
@@ -496,7 +521,7 @@ const master = async (entry, { key, input, http = false, query = {}, jit, sound 
   }
   const q = (name) =>
     `?v=${name}${fmt ? "&seg=fmp4" : ""}${name === "copy" && query.vtag === "hvc1" ? "&vtag=hvc1" : ""}${audio ? `&a=${audio}` : ""}${sound && sound.tag ? "&snd=mc" : ""}${need && name !== "copy" ? "&need=1" : ""}${cut !== undefined ? `&cut=${cut || 0}` : ""}`;
-  return { text: masterText(rungs, q, fmt), rungs, degraded: need || null };
+  return { text: masterText(rungs, q, fmt), rungs, degraded: need || null, big: big(f) && !onCard };
 };
 
 // Is there such a rendition of this file at all? (No 480p of a film that is 360
@@ -590,8 +615,11 @@ module.exports = {
   describe,
   masterText,
   probe,
+  withOthers,
   encFor,
   costFor,
+  priceOf,
+  roomFor,
   useHw,
   HW_COST,
   dirName,

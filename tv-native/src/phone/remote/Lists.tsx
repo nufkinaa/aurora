@@ -7,7 +7,7 @@ import Btn, {IconBtn} from '../ui/Btn';
 import Field from '../ui/Field';
 import {MenuEntry, MenuLine} from '../ui/Line';
 import Menu from '../ui/Menu';
-import Sheet, {useCloseSheet} from '../ui/Sheet';
+import Sheet, {useCloseSheet, useFirstField} from '../ui/Sheet';
 import type {Device} from './controller';
 import {delayText, nudged, pickerSub} from './remoteRules';
 import type {Tv} from './useTv';
@@ -83,6 +83,7 @@ export const DeviceLines = (of: Devices) => (
 
 const Name = ({was, onSave}: {was: string; onSave: (name: string) => void}) => {
   const close = useCloseSheet();
+  const field = useFirstField();
   const [name, setName] = useState(was);
   const save = () => {
     const to = name.trim();
@@ -90,7 +91,7 @@ const Name = ({was, onSave}: {was: string; onSave: (name: string) => void}) => {
   };
   return (
     <View style={s.name}>
-      <Field value={name} onChangeText={setName} maxLength={40} accessibilityLabel="Name" autoFocus selectTextOnFocus returnKeyType="done" onSubmitEditing={save} />
+      <Field ref={field} value={name} onChangeText={setName} maxLength={40} accessibilityLabel="Name" selectTextOnFocus returnKeyType="done" onSubmitEditing={save} />
       <Btn primary label="Save" uiId="remote.rename" onPress={save} />
     </View>
   );

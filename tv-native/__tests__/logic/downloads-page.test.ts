@@ -33,6 +33,8 @@ test('its line of light: none while it waits, and never full before it is there'
 test('on its way: what is being fetched, then what waits its turn, then what waits for a yes; only yours', () => {
   const all = [job('yes', {status: 'pending', at: ago(3)}), job('turn', {status: 'approved'}), job('now'), job('older', {at: ago(2)}), job('theirs', {mine: false}), job('byItself', {smart: true}), ready('here'), job('indexing', {status: 'done'})];
   expect(ids(movingOf(all))).toEqual(['older', 'now', 'indexing', 'turn', 'yes']);
+  // done, and the library never listed it: not "Almost ready" for ever
+  expect(ids(movingOf([job('just', {status: 'done', doneAt: ago(0.01)}), job('never', {status: 'done', doneAt: ago(2)})], NOW))).toEqual(['just']);
 });
 
 test('one that failed is told for a week, and never one the person stopped', () => {

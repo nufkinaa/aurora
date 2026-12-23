@@ -219,8 +219,11 @@ const vectorOf = (rec, stats) => {
   return {
     id: rec.id,
     genre: b[0], theme: b[1], kw: b[2], people: b[3], plot: b[4], meta: b[5], col: b[6], link: b[7],
-    themes, // raw theme weights, for rows and reasons
+    themes, // raw theme weights, for rows
+    told: tax.told({ keywords: (rec.kw || []).map((k) => k[1]), overview: rec.ov, genres: rec.g || [], themes }), // those it clearly carries, for reasons (reason.js)
     genres: rec.g || [],
+    age: rec.age ?? null,
+    tv: rec.k === "tv",
     lite: !!rec.lite,
   };
 };

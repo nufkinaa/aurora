@@ -81,11 +81,8 @@ class AuroraFocusableView(context: Context) : ReactViewGroup(context) {
   // ---- decorations ----------------------------------------------------------------------------
   private var ownShadow: ShadowLayer? = null
   private var highlight: ReactViewGroup? = null
-  /** The plain ring, from the screen's pool, while lit or fading. */
+  /** The ring (and a `light` element's gap), from the screen's pool, while lit or fading. */
   private var ringUnit: SharedRing.Unit? = null
-  private var gap: ReactViewGroup? = null
-  private var lightRing: ReactViewGroup? = null
-  private var lightShadow: ShadowLayer? = null
   /** The `focusOverlay` child, found by its nativeID. */
   private var overlay: View? = null
   /** How many of the children are React's (the manager counts). */
@@ -161,6 +158,7 @@ class AuroraFocusableView(context: Context) : ReactViewGroup(context) {
     // the light ring and the shadows draw outside the box
     clipChildren = false
     clipToPadding = false
+    outlineProvider = null // (only an elevation reads it, and it is measured anew with every change)
   }
 
   // ---- props → decorations --------------------------------------------------------------------
@@ -192,29 +190,8 @@ class AuroraFocusableView(context: Context) : ReactViewGroup(context) {
       highlight = drop(highlight)
     }
 
-    if (light) {
-      detachRing()
-      val g = gap ?: decoration().also {
-        gap = it
-        super.addView(it)
-      }
-      border(g, LIGHT_GAP, lightGapColor, ringRadius + LIGHT_GAP)
-      val r = lightRing ?: decoration().also {
-        if (layers) {
-          lightShadow = ShadowLayer(context)
-          super.addView(lightShadow)
-        }
-        lightRing = it
-        super.addView(it)
-      }
-      border(r, LIGHT_RING, lightRingColor, ringRadius + LIGHT_GAP + LIGHT_RING)
-      shadow(r, lightShadow, ringRadius + LIGHT_GAP + LIGHT_RING)
-    } else {
-      gap = drop(gap)
-      lightRing = drop(lightRing)
-      lightShadow = drop(lightShadow)
-      if (ringKind == "none") detachRing() else ringUnit?.let { styleRing(it) }
-    }
+    ringUnit?.let { if (hasRing() && (it.gap != null) == light) styleRing(it) else detachRing() }
+    if (lit) attachRing()
     layoutDecorations()
     applyRing()
     applySpring()
@@ -231,6 +208,7 @@ class AuroraFocusableView(context: Context) : ReactViewGroup(context) {
       isFocusable = false
       isClickable = false
       importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+      outlineProvider = null
       setOpacityIfPossible(ringValue.toFloat())
     }
 
@@ -317,14 +295,12 @@ class AuroraFocusableView(context: Context) : ReactViewGroup(context) {
     ownShadow?.place(0, 0, w, h)
     highlight?.layout(l, t, r, b)
     ringUnit?.let {
-      it.ring.layout(l, t, r, b)
-      it.shadow?.place(l, t, r, b)
+      val g = px(LIGHT_GAP)
+      it.gap?.layout(l - g, t - g, r + g, b + g)
+      val o = if (it.gap != null) px(LIGHT_GAP + LIGHT_RING) else 0
+      it.ring.layout(l - o, t - o, r + o, b + o)
+      it.shadow?.place(l - o, t - o, r + o, b + o)
     }
-    val g = px(LIGHT_GAP)
-    gap?.layout(l - g, t - g, r + g, b + g)
-    val o = px(LIGHT_GAP + LIGHT_RING)
-    lightRing?.layout(l - o, t - o, r + o, b + o)
-    lightShadow?.place(l - o, t - o, r + o, b + o)
   }
 
   /** The element's own border on one edge, px. */
@@ -341,12 +317,10 @@ class AuroraFocusableView(context: Context) : ReactViewGroup(context) {
   private fun applyRing() {
     highlight?.let { fade(it) }
     ringUnit?.let {
+      it.gap?.let { g -> fade(g) }
       fade(it.ring)
       it.shadow?.show(ringValue.toFloat())
     }
-    gap?.let { fade(it) }
-    lightRing?.let { fade(it) }
-    lightShadow?.show(ringValue.toFloat())
     overlay?.let { fade(it) }
   }
 
@@ -410,20 +384,21 @@ class AuroraFocusableView(context: Context) : ReactViewGroup(context) {
 
   // ---- the shared ring ------------------------------------------------------------------------
 
+  private fun hasRing() = light || ringKind != "none"
+
   private fun attachRing() {
-    if (light || ringKind == "none" || ringUnit != null) return
-    val make = { SharedRing.Unit(decoration(), if (layers) ShadowLayer(context) else null) }
-    SharedRing.evictable(context)?.owner?.get()?.takeIf { it !== this }?.detachRing()
-    var u = SharedRing.acquire(context, make)
+    if (!hasRing() || ringUnit != null) return
+    val make = { SharedRing.Unit(decoration(), if (layers) ShadowLayer(context) else null, if (light) decoration() else null) }
+    SharedRing.evictable(context, light)?.owner?.get()?.takeIf { it !== this }?.detachRing()
+    var u = SharedRing.acquire(context, light, make)
     // a unit another parent still holds must never be added here (addView throws): take the next
     while (!letGo(u)) {
       SharedRing.discard(u)
-      u = SharedRing.acquire(context, make)
+      u = SharedRing.acquire(context, light, make)
     }
     ringUnit = u
     u.owner = WeakReference(this)
-    u.shadow?.let { super.addView(it) }
-    super.addView(u.ring)
+    for (v in u.views) super.addView(v)
     styleRing(u)
     layoutDecorations()
     applyRing()
@@ -439,18 +414,25 @@ class AuroraFocusableView(context: Context) : ReactViewGroup(context) {
 
   /** Take the unit's views off whatever holds them; true when both are free. */
   private fun letGo(u: SharedRing.Unit): Boolean {
-    for (v in listOfNotNull(u.shadow, u.ring)) {
+    for (v in u.views) {
       (v.parent as? ViewGroup)?.let { p -> if (p === this) super.removeView(v) else p.removeView(v) }
     }
-    return u.ring.parent == null && u.shadow?.parent == null
+    return u.views.all { it.parent == null }
   }
 
   private fun styleRing(u: SharedRing.Unit) {
-    val sig = "$ringWidth|$ringColor|$ringRadius|$shadowOffsetX|$shadowOffsetY|$shadowBlur|$shadowSpread|$shadowColor"
+    val sig = "$ringWidth|$ringColor|$ringRadius|$lightRingColor|$lightGapColor|$shadowOffsetX|$shadowOffsetY|$shadowBlur|$shadowSpread|$shadowColor"
     if (u.signature == sig) return
     u.signature = sig
-    border(u.ring, ringWidth, ringColor, ringRadius)
-    shadow(u.ring, u.shadow, ringRadius)
+    val gap = u.gap
+    if (gap != null) {
+      border(gap, LIGHT_GAP, lightGapColor, ringRadius + LIGHT_GAP)
+      border(u.ring, LIGHT_RING, lightRingColor, ringRadius + LIGHT_GAP + LIGHT_RING)
+      shadow(u.ring, u.shadow, ringRadius + LIGHT_GAP + LIGHT_RING)
+    } else {
+      border(u.ring, ringWidth, ringColor, ringRadius)
+      shadow(u.ring, u.shadow, ringRadius)
+    }
   }
 
   // ---- lit / dark -----------------------------------------------------------------------------
@@ -528,6 +510,11 @@ class AuroraFocusableView(context: Context) : ReactViewGroup(context) {
     if (isAttachedToWindow) claim()
   }
 
+  /** Now, or with its size when it has none yet. */
+  fun takeFocus() {
+    tooSmall = requestFocus() && width == 0
+  }
+
   private fun claim() {
     val mine = claimAt
     claimAt = 0L
@@ -536,7 +523,7 @@ class AuroraFocusableView(context: Context) : ReactViewGroup(context) {
     if (mine > claimed || now - claimedAt > TOGETHER_MS) {
       claimed = mine
       claimedAt = now
-      tooSmall = requestFocus() && width == 0
+      takeFocus()
     }
     main.postDelayed(disarmRunnable, PREFERRED_DISARM_MS)
   }
@@ -626,9 +613,6 @@ class AuroraFocusableView(context: Context) : ReactViewGroup(context) {
     // ReactViewGroup.recycleView removes every child; forget ours
     ownShadow = null
     highlight = null
-    gap = null
-    lightRing = null
-    lightShadow = null
     overlay = null
     rnChildCount = 0
     isCard = false

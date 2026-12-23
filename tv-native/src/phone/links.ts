@@ -15,7 +15,9 @@ import {navRef, openOver} from '../rootNav';
 import {getBaseUrl} from '../api';
 import {resolvePartyRoute} from '../party';
 import {showToast} from '../toast';
+import {warmTouch} from '../prefetch';
 import {isAuthLink, parsePhoneLink, PhoneLink} from './linkParse';
+import {isOn} from './nav';
 import {setTab} from './tabs';
 
 /** The hosts whose web addresses the app answers: nufurora.com, and the server this phone is on. */
@@ -26,7 +28,12 @@ export const linkHosts = (): string[] => {
   return out;
 };
 
-const push = openOver;
+// (the same notification pressed twice, or a second one of the same title: the title's page that is on. Only a
+//  title's: a film that could not join its party is tried again, and Movies may have been turned to Shows)
+const push = (name: string, params?: object) => {
+  if (name !== 'Detail' || !isOn(name, params)) openOver(name, params);
+};
+const READY_MS = 50;
 
 async function openLink(l: PhoneLink) {
   if (!navRef.isReady()) return;
@@ -169,11 +176,11 @@ export function useLinks() {
     const open = (url: string) => {
       const l = parsePhoneLink(url, linkHosts());
       if (!l) return;
-      // the navigator needs a moment after it mounts (the TV's first-route rule)
+      if (l.kind === 'item' && l.action === 'detail') warmTouch(l.item as never); // (what its page opens with is on its way meanwhile)
       const go = () => {
         if (!on) return;
         if (navRef.isReady()) openLink(l);
-        else t = setTimeout(go, 200);
+        else t = setTimeout(go, READY_MS);
       };
       go();
     };
@@ -181,7 +188,8 @@ export function useLinks() {
     askInitial();
     const held = pending;
     pending = null;
-    if (held) t = setTimeout(() => open(held), 700);
+    // (at once: whoever pressed a notification looked at Home for most of a second first)
+    if (held) open(held);
     deliver = url => open(url);
     return () => {
       on = false;

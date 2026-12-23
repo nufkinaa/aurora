@@ -1,10 +1,9 @@
-// Home's first screen: one title, its picture, its name, how much is left, one button, and the
-// horizon lit as far as you are through it. The FIRST shelf drives it: rest on a card there and the
-// picture, the words and the sun move to that title. It lives beside Home, not in it: a title
-// changing here re-renders two small components and no shelf.
-import React, {useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore} from 'react';
+// Home's first screen: something Aurora suggests, large: its picture, its name, why, what it is, and its
+// buttons. Walking along the shelves does not change it (which one it is: useSuggestion.ts). It lives beside
+// Home, not in it: another title re-renders two small components and no shelf.
+import React, {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore} from 'react';
 import {Animated, Image, StyleSheet, Text, TVFocusGuideView, View} from 'react-native';
-import AuroraHeroArt from '../specs/AuroraHeroArtNativeComponent';
+import AuroraHeroArt, {Commands} from '../specs/AuroraHeroArtNativeComponent';
 import Btn from './Btn';
 import Ends from './Ends';
 import {Film, HeroFilm, useFilm} from './HeroTrailer';
@@ -12,59 +11,31 @@ import {HeroItem, ImgSource, PartySummary} from '../api';
 import {heroArt, HERO_PX, logoArt, sizedArt} from '../cardArt';
 import {COL_TOP_ID} from '../homeLayout';
 import {itemKey} from '../homeMerge';
-import {leadWords} from '../leadWords';
-import {whenSettled} from '../settle';
+import type {Lead} from '../lead';
+import {goingWords, imdbOf, pickWords} from '../leadWords';
+import {listable} from '../myList';
 import theme, {EASE, onPicture, tight, useTvMetrics} from '../theme';
 import {track} from '../usage';
+import {useListed} from '../useListed';
 
 const {colors, fontSize, spacing, motion} = theme;
 
-// ---- which title -----------------------------------------------------------------------------------
-const REST_MS = 180;
-export type Lead<T = HeroItem> = {
-  get: () => T | null;
-  subscribe: (fn: () => void) => () => void;
-  /** This title, now. */
-  set: (item: T | null) => void;
-  /** This title, once the remote has rested on it: a held key passes the others by. */
-  aim: (item: T) => void;
-};
-export function makeLead<T = HeroItem>(): Lead<T> {
-  let shown: T | null = null;
-  let off: (() => void) | null = null;
-  const subs = new Set<() => void>();
-  const set = (item: T | null) => {
-    off?.();
-    off = null;
-    if (item === shown) return;
-    shown = item;
-    for (const fn of [...subs]) fn();
-  };
-  return {
-    get: () => shown,
-    set,
-    subscribe: fn => {
-      subs.add(fn);
-      return () => void subs.delete(fn);
-    },
-    aim: item => {
-      off?.();
-      off = item === shown ? null : whenSettled(() => set(item), REST_MS);
-    },
-  };
-}
-
 // ---- the picture ------------------------------------------------------------------------------------
+type Art = React.ElementRef<typeof AuroraHeroArt>;
 const headersOf = (s: ImgSource | null) => (s?.headers ? JSON.stringify(s.headers) : '');
 
-export const HeroArt = React.memo(function HeroArtLayer({lead, link, film}: {lead: Lead; link: string; film: Film}) {
+export const HeroArt = React.memo(function HeroArtLayer({lead, link, film, heroH}: {lead: Lead; link: string; film: Film; heroH: number}) {
   const item = useSyncExternalStore(lead.subscribe, lead.get);
   const moving = useFilm(film)?.on === true;
-  const {width, heroH} = useTvMetrics();
+  const {width} = useTvMetrics();
   const place = useMemo(() => standsAt(width, heroH), [width, heroH]);
+  const art = useRef<Art>(null);
+  useLayoutEffect(() => {
+    film.light = (...where) => void (art.current && Commands.film(art.current, ...where));
+  }, [film]);
   if (!item) return null;
   return (
-    <HeroPicture item={item} link={link} share={leadWords(item).share} moving={moving}>
+    <HeroPicture art={art} item={item} link={link} share={0} moving={moving} h={heroH}>
       <HeroFilm film={film} place={place} />
     </HeroPicture>
   );
@@ -80,13 +51,15 @@ const standsAt = (w: number, h: number) => {
 };
 
 /** The picture over its horizon, lit for `share`. `power`: how strongly (a title seen to its end: faintly). */
-export const HeroPicture = React.memo(function HeroPicture({item, link = '', share, power, moving, children}: {item: HeroItem; link?: string; share: number; power?: number; moving?: boolean; children?: React.ReactNode}) {
-  const {heroH, bend} = useTvMetrics();
+export const HeroPicture = React.memo(function HeroPicture({art, item, link = '', share, power, moving, h, children}: {art?: React.Ref<Art>; item: HeroItem; link?: string; share: number; power?: number; moving?: boolean; /** its height, where that is not a page's own */ h?: number; children?: React.ReactNode}) {
+  const {heroH: usual, bend} = useTvMetrics();
+  const heroH = h || usual;
   const first = heroArt(item);
   const poster = item.cover || item.poster;
   const second = sizedArt(item.backdrop || poster, item.backdrop ? HERO_PX : 480);
   return (
     <AuroraHeroArt
+      ref={art}
       style={[styles.art, {height: heroH}]}
       pointerEvents="none"
       link={link}
@@ -110,27 +83,35 @@ export const HeroPicture = React.memo(function HeroPicture({item, link = '', sha
 
 // ---- the name ---------------------------------------------------------------------------------------
 const LOGO = {w: 390, h: 118};
+const SLOW_MS = 900;
 // Every drawn name this run has asked for: its size on screen, or null when the title has none.
 const logos = new Map<string, {width: number; height: number} | null>();
 
-/** The title's drawn name, or its name in type. */
+/** The title's drawn name; in type when it has none, or while the drawn one takes its time. */
 export function Name({name, imdb}: {name: string; imdb: string | null}) {
   const [, redraw] = useState(0);
   const src = logoArt(imdb);
   const box = src ? logos.get(src.uri) : null;
+  const waits = src && box === undefined ? src.uri : null;
+  const [slow, setSlow] = useState<string | null>(null); // the one that did not come soon
+  useEffect(() => {
+    if (!waits) return;
+    const t = setTimeout(() => setSlow(waits), SLOW_MS);
+    return () => clearTimeout(t);
+  }, [waits]);
   const learn = (v: {width: number; height: number} | null) => {
     logos.set(src!.uri, v);
     redraw(n => n + 1);
   };
-  if (!src || box === null) {
-    return (
-      <Text style={[styles.name, name.length > 26 && styles.nameLong]} numberOfLines={2}>
-        {name}
-      </Text>
-    );
-  }
+  const typed = (at?: object) => (
+    <Text style={[styles.name, name.length > 26 && styles.nameLong, at]} numberOfLines={2}>
+      {name}
+    </Text>
+  );
+  if (!src || box === null) return typed();
   return (
     <View style={styles.logoRoom}>
+      {waits && slow === waits ? typed(styles.nameWaits) : null}
       <Image
         key={src.uri}
         source={src}
@@ -172,12 +153,18 @@ export function Acts({main, children}: {main: React.Ref<unknown>; children: (fir
   );
 }
 type Press = (item: HeroItem) => void;
+/** My List in one press: a plus, or the tick of a title that is on it. */
+function Listed({item, lead, profileId, onFocus}: {item: HeroItem; lead: Lead; profileId: string; onFocus: (on: boolean) => void}) {
+  const {listed, toggle} = useListed(profileId, item);
+  return <Btn uiId="home.hero.mylist" label="" says={listed ? 'Remove from My List' : 'Add to My List'} icon={listed ? 'check' : 'plus'} onFocusChange={onFocus} onPress={() => lead.meant(item) === item && toggle()} />;
+}
 export const HeroWords = React.memo(function HeroWordsBlock({
   lead,
-  picked,
-  meant,
+  heroH,
+  profileId,
   film,
   playRef,
+  opens,
   onPlay,
   onPage,
   onMore,
@@ -186,25 +173,24 @@ export const HeroWords = React.memo(function HeroWordsBlock({
   onJoin,
 }: {
   lead: Lead;
-  // is it one picked for this person: it says so
-  picked: (item: HeroItem) => boolean;
-  // the title a press was for (turns.ts)
-  meant: (item: HeroItem) => HeroItem;
+  heroH: number;
+  profileId: string;
   // its trailer, while it plays: a button for the sound
   film: Film;
-  // the first button: where focus goes when it is lost
   playRef: React.Ref<unknown>;
+  // Home opens with the focus on Play (asked once)
+  opens: () => boolean;
   onPlay: Press;
   onPage: Press;
   onMore: Press;
-  // focus came to one of the buttons, or left it (`own`: a button not every title has)
-  onFocus: (on: boolean, own?: boolean) => void;
+  // focus came to one of the buttons, or left it
+  onFocus: (on: boolean) => void;
   parties: PartySummary[];
   onJoin: (p: PartySummary) => void;
 }) {
   const item = useSyncExternalStore(lead.subscribe, lead.get);
   const playing = useFilm(film);
-  const {heroH} = useTvMetrics();
+  const [first] = useState(opens);
   const fade = useRef(new Animated.Value(1)).current;
   const key = item ? itemKey(item) : '';
   const seen = useRef(key);
@@ -214,40 +200,54 @@ export const HeroWords = React.memo(function HeroWordsBlock({
     fade.setValue(0);
     Animated.timing(fade, {toValue: 1, duration: motion.med, easing: EASE, useNativeDriver: true, isInteraction: false}).start();
   }, [key, fade]);
-  if (!item) return null;
-  const w = leadWords(item);
+  const joins = (main?: React.Ref<unknown>) =>
+    parties.slice(0, 2).map((p, i) => (
+      <Btn uiId="home.hero.party" key={p.code} ref={i ? undefined : main} edgeLeft={!!main && !i} label={`${p.mine ? 'Join' : `Join ${p.host}`}: ${p.title.length > 22 ? `${p.title.slice(0, 21)}\u2026` : p.title}`} onFocusChange={onFocus} onPress={() => onJoin(p)} />
+    ));
+  // (nothing to suggest: the shelves have the page)
+  if (!item) {
+    return (
+      <View style={parties.length ? styles.party : styles.none} nativeID={COL_TOP_ID} collapsable={false}>
+        {parties.length ? <Acts main={playRef}>{joins}</Acts> : null}
+      </View>
+    );
+  }
+  const w = pickWords(item);
   return (
     <View style={[styles.words, {height: heroH + GAP}]} nativeID={COL_TOP_ID} collapsable={false}>
       <Animated.View style={{opacity: fade}}>
-        <Name name={w.name} imdb={w.imdb} />
-        {w.score || w.small ? (
-          <Text style={styles.small} numberOfLines={1}>
-            {picked(item) ? 'Picked for you \u00b7 ' : null}
-            {w.score ? <Text style={styles.star}>{'\u2605 '}</Text> : null}
-            {[w.score, w.small].filter(Boolean).join(' \u00b7 ')}
+        <Name name={w.name} imdb={imdbOf(item)} />
+        {w.why ? (
+          <Text style={styles.why} numberOfLines={2}>
+            {w.why}
           </Text>
         ) : null}
-        {w.big ? (
-          <View style={styles.bigRow}>
-            <Text style={styles.big}>{w.big}</Text>
-            {w.left ? <Ends seconds={w.left} style={styles.ends} /> : null}
-          </View>
+        <Text style={[styles.facts, !w.why && styles.apart]} numberOfLines={1}>
+          {w.score ? <Text style={styles.star}>{'\u2605 '}</Text> : null}
+          {[w.score, ...w.facts].filter(Boolean).join(' \u00b7 ')}
+        </Text>
+        {w.story ? (
+          <Text style={styles.story} numberOfLines={2}>
+            {w.story}
+          </Text>
         ) : null}
       </Animated.View>
       <Acts main={playRef}>
-        {first => (
+        {main => (
           <>
-            <Btn uiId="home.hero.play" primary ref={first} icon={w.act === 'Have a look' ? undefined : 'play'} label={w.act} hasTVPreferredFocus edgeLeft onFocusChange={onFocus} onPress={() => onPlay(meant(item))} />
-            {w.page ? <Btn uiId="home.hero.details" label={w.page} onFocusChange={on => onFocus(on, true)} onPress={() => onPage(meant(item))} /> : null}
-            <Btn uiId="home.hero.more" label="" icon="more" onFocusChange={onFocus} onPress={() => onMore(meant(item))} />
+            <Btn uiId="home.hero.play" primary ref={main} icon="play" label="Play" hasTVPreferredFocus={first} edgeLeft onFocusChange={onFocus} onPress={() => onPlay(lead.meant(item))} />
+            <Btn uiId="home.hero.details" label="Details" onFocusChange={onFocus} onPress={() => onPage(lead.meant(item))} />
+            {listable(item) ? <Listed item={item} lead={lead} profileId={profileId} onFocus={onFocus} /> : null}
+            <Btn uiId="home.hero.more" label="" says="More" icon="more" onFocusChange={onFocus} onPress={() => onMore(lead.meant(item))} />
             {playing?.on ? (
               <Btn
                 uiId="home.hero.sound"
                 label=""
+                says={playing.muted ? 'Sound on' : 'Sound off'}
                 icon={playing.muted ? 'volumeOff' : 'volume'}
                 onFocusChange={on => {
                   film.onButton = on;
-                  onFocus(on, true);
+                  onFocus(on);
                 }}
                 onPress={() => {
                   if (playing.muted) track('feat', {f: 'trailer_unmute'});
@@ -255,9 +255,7 @@ export const HeroWords = React.memo(function HeroWordsBlock({
                 }}
               />
             ) : null}
-            {parties.slice(0, 2).map(p => (
-              <Btn uiId="home.hero.party" key={p.code} label={`${p.mine ? 'Join' : `Join ${p.host}`}: ${p.title.length > 22 ? `${p.title.slice(0, 21)}\u2026` : p.title}`} onFocusChange={onFocus} onPress={() => onJoin(p)} />
-            ))}
+            {joins()}
           </>
         )}
       </Acts>
@@ -265,17 +263,38 @@ export const HeroWords = React.memo(function HeroWordsBlock({
   );
 });
 
+/** Beside "Continue Watching", for the card the ring rests on: its episode's name, and when it would be over. */
+export function Going({of}: {of: Lead}) {
+  const item = useSyncExternalStore(of.subscribe, of.get);
+  const w = item && goingWords(item);
+  if (!w || (!w.called && !w.left)) return null;
+  return (
+    <Text style={styles.going} numberOfLines={1}>
+      {w.called}
+      {w.called && w.left ? ' \u00b7 ' : null}
+      {w.left ? <Ends seconds={w.left} alone={!w.called} /> : null}
+    </Text>
+  );
+}
+
 export const styles = StyleSheet.create({
   art: {position: 'absolute', top: 0, left: 0, right: 0},
   words: {justifyContent: 'flex-end', paddingLeft: spacing.contentLeft, paddingRight: spacing.pageX, paddingBottom: LOW + GAP},
   name: {...onPicture, color: colors.text, ...tight(fontSize.hero, 51), fontWeight: '800', letterSpacing: -1.5, maxWidth: 520},
   nameLong: tight(38, 42),
+  nameWaits: {position: 'absolute', left: 0, bottom: 0, width: 520}, // (by a `maxWidth` alone the room of one line is measured, and the second is cut)
   logoRoom: {height: LOGO.h, justifyContent: 'flex-end', alignItems: 'flex-start'},
   logoUnknown: {width: LOGO.w, height: LOGO.h},
   small: {...onPicture, color: colors.text, fontSize: 16, lineHeight: 22, fontWeight: '600', marginTop: 16, maxWidth: 520},
-  star: {color: colors.star},
   big: {...onPicture, color: colors.text, fontSize: fontSize.title, lineHeight: 34, fontWeight: '700', letterSpacing: -0.7},
-  bigRow: {flexDirection: 'row', alignItems: 'baseline', gap: 12},
-  ends: {...onPicture, color: colors.text, fontSize: 17, lineHeight: 24, fontWeight: '600'},
+  why: {...onPicture, color: colors.text, fontSize: 18, lineHeight: 24, fontWeight: '700', letterSpacing: -0.2, marginTop: 14, maxWidth: 520},
+  facts: {...onPicture, color: colors.text, fontSize: 16, lineHeight: 22, fontWeight: '600', marginTop: 3, maxWidth: 520},
+  apart: {marginTop: 14},
+  star: {color: colors.star},
+  story: {...onPicture, color: 'rgba(244,243,250,0.84)', fontSize: 16, lineHeight: 22, marginTop: 6, maxWidth: 520},
+  going: {flexShrink: 1, color: colors.textDim, fontSize: 16, lineHeight: 24, fontWeight: '600'},
+  // where the first heading stands when the page has gone down to a shelf
+  none: {height: spacing.pageY + 12},
+  party: {paddingTop: spacing.pageY, paddingBottom: 26, paddingLeft: spacing.contentLeft, paddingRight: spacing.pageX},
   actions: {flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 14},
 });

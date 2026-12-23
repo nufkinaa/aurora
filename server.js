@@ -662,26 +662,15 @@ setInterval(() => {
   scanner.scanAsync().catch((e) => { console.warn(`[scan] rescan failed: ${(e && e.message) || e}`); }).then(() => scanner.enrich());
 }, config.SCAN_INTERVAL_MS);
 
-lanaddr.look().catch(() => {}); // (known by the time it is printed; again every hour)
-setInterval(() => lanaddr.look().catch(() => {}), 3600 * 1000).unref();
-
 // Connections waiting to be accepted. Node's default (511) overflows when hundreds
 // of devices reconnect at the same instant after a library change (500 devices:
 // 2,168 refused). The OS caps it: net.core.somaxconn on Linux, about 200 on desktop
 // Windows.
-server.listen({ port: config.PORT, backlog: 4096 }, () => {
+require("./src/lib/supervisor").listen(server, { port: config.PORT, backlog: 4096 }, () => {
   // Last run's unfinished transcodes go only now that the port is OURS: a second
   // instance that lost the port must not delete the live one's. Synchronous, so it is
   // done before any request.
   try { require("./src/media/remux").bootSweep(); } catch {}
-  // what kind of disk each library root is (lib/disktype.js — asked once, in
-  // the background, so the first viewer already gets the right read pattern)
-  try {
-    const dt = require("./src/lib/disktype");
-    for (const root of [...(config.LIBRARIES.movies || []), ...(config.LIBRARIES.shows || [])]) {
-      try { dt.kindFor(root, require("fs").statSync(root).dev); } catch {}
-    }
-  } catch {}
   // the jit cache: what idle jobs kept, bounded (media/jit.js sweepDisk)
   try { require("./src/media/jit").bootSweep(); } catch {}
   try { require("./src/media/torrent-transcode").bootSweep(); } catch {}
@@ -702,21 +691,18 @@ server.listen({ port: config.PORT, backlog: 4096 }, () => {
     if (maxConn) console.log(`[resources] accepting up to ${maxConn} connections (open-file limit ${resources.fdLimit().soft})`);
     resources.announce();
   } catch {}
-  // Remember which commit this process actually runs — the admin's update
-  // card compares it against HEAD on disk to say "restart to apply".
-  try { require("./src/lib/updatecheck").captureBoot(); } catch {}
-  // The port is ours: tell the keeper, which probes /healthz from here on. This
+  // The port is ours (the keeper hears of it next, and probes /healthz from then on). This
   // process now owns data/, and no other (a test, a tool, a second copy) may write it
   // while it runs (lib/jsonstore.js).
   try { require("./src/lib/jsonstore").claimOwnership(config.DATA_DIR); } catch (e) { console.error("[store]", e.message); }
   // admin "Add your own file": link downloads go on, uploads wait for their page (media/uploads.js)
   setTimeout(() => { require("./src/media/uploads").resume().catch((e) => console.warn("[upload] resume:", e && e.message)); }, 3000).unref();
-  require("./src/lib/supervisor").tell({ type: "listening", port: config.PORT, pid: process.pid });
 
   // The website's modules re-printed and put together now, off the event loop,
   // instead of on the first page load (lib/jsassets.js warm, lib/jspacks.js).
   try {
     const site = path.join(__dirname, "public");
+    require("./src/lib/jsassets").keepIn(path.join(config.CACHE_DIR, "site-code.json"));
     Promise.resolve(require("./src/lib/jspacks").current(site, require("./src/lib/assetver").BOOT_ENTRIES)).catch(() => {});
   } catch {}
   // The franchise list (165 small files), a file at a time: the first Home needs it.
@@ -724,9 +710,11 @@ server.listen({ port: config.PORT, backlog: 4096 }, () => {
   // The code the apps' first requests load (lib/warmup.js), one module at a
   // time from 30 s on, instead of on the spot by the first visitor of each.
   try { require("./src/lib/warmup").warm(); } catch {}
-  // The first walk of the folders, now that the port is ours.
+  // The first walk of the folders, now that the port is ours (with the last run's library to show, a few
+  // seconds later: whoever waited for the restart is asking now).
   const fromSaved = !!scanner.index.scannedAt;
-  scanner.scanAsync()
+  new Promise((go) => setTimeout(go, fromSaved ? 4000 : 0))
+    .then(() => scanner.scanAsync())
     .catch((e) => { console.warn(`[scan] first walk failed (${(e && e.message) || e}); reading the folders here`); scanner.scan(); })
     .then(() => {
       scanner.enrich();
@@ -734,8 +722,28 @@ server.listen({ port: config.PORT, backlog: 4096 }, () => {
       if (moved) console.log(`[profiles] what ${moved} people followed is in their My List now`);
       if (!fromSaved) console.log(`[scan] library: ${scanner.index.movies.length} movies, ${scanner.index.shows.length} shows`);
     });
+  // Whoever waited for the restart is asking now: what nobody waits for starts a moment later, one at a
+  // time. (Starting a program holds the event loop 5 to 40 ms, asking Windows for its network
+  // adapters 100 ms.)
+  require("./src/lib/warmup").warm({ delayMs: 2000, gapMs: 200, load: (f) => f(), modules: [
+    // the commit this process runs: the admin's update card compares it against HEAD on disk to say
+    // "restart to apply"
+    () => require("./src/lib/updatecheck").captureBoot(),
+    // what kind of disk each library root is (lib/disktype.js), so the first viewer already gets the right
+    // read pattern
+    () => {
+      for (const root of [...(config.LIBRARIES.movies || []), ...(config.LIBRARIES.shows || [])]) {
+        try { require("./src/lib/disktype").kindFor(root, require("fs").statSync(root).dev); } catch {}
+      }
+    },
+    () => config.lookForPython().then(() => console.log(`    auto-OCR ${config.ocrAvailable ? "ok" : "unavailable (needs python + tesseract)"}`)),
+    () => lanaddr.look().catch(() => null).then((ip) => sayWhere(ip || "localhost")),
+  ] });
+  setInterval(() => lanaddr.look().catch(() => {}), 3600 * 1000).unref();
+});
+
+const sayWhere = (network) => {
   const { movies, shows } = scanner.index;
-  const network = lanaddr.address() || "localhost";
   console.log("");
   console.log("  ⌘ Aurora is running");
   console.log("");
@@ -743,10 +751,9 @@ server.listen({ port: config.PORT, backlog: 4096 }, () => {
   console.log(`    Network  http://${network}:${config.PORT}`);
   console.log(`    Admin    http://localhost:${config.PORT}/admin`);
   console.log("");
-  console.log(fromSaved ? `    Library  ${movies.length} movies, ${shows.length} shows` : "    Library  being read");
+  console.log(scanner.index.scannedAt ? `    Library  ${movies.length} movies, ${shows.length} shows` : "    Library  being read");
   console.log(`    ffmpeg   ${config.ffmpegAvailable ? "ok" : "MISSING - no embedded subtitles"}`);
   console.log("");
-  config.lookForPython().then(() => console.log(`    auto-OCR ${config.ocrAvailable ? "ok" : "unavailable (needs python + tesseract)"}`));
   if (!config.ADMIN_PASSWORD) {
     console.warn(
       "    ⚠ No admin password set — /admin is disabled. Set AURORA_ADMIN_PASSWORD in .env (see .env.example)."
@@ -762,4 +769,4 @@ server.listen({ port: config.PORT, backlog: 4096 }, () => {
     );
   }
   if (!config.ADMIN_PASSWORD || !isPrivate(network)) console.log("");
-});
+};

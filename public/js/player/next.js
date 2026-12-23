@@ -88,6 +88,7 @@ export const addNext = (player) => {
     requestAnimationFrame(() => requestAnimationFrame(() => { light.style.transform = "none"; }));
     counting = setInterval(() => {
       if (player.exited) return clearInterval(counting);
+      if (player.panelOpen()) return; // (somebody is choosing something)
       left--;
       said.textContent = String(Math.max(0, left));
       if (left <= 0) go(true);
@@ -155,6 +156,7 @@ export const addNext = (player) => {
     // The party comes along: the others are told and follow, and the next player finds it running.
     player.keepParty = inParty;
     if (inParty) setPartyItem(player.partySnapshotOf(next));
+    player.keepNativeFs(next.id);
     player.goPlay(`#/play/${next.id}${inParty ? `?party=${party.current.code}` : next._savedCopy ? "?offline=1" : next._localFile ? "?local=1" : ""}`);
   };
 

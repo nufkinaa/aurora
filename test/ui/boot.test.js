@@ -11,6 +11,7 @@
 const assert = require("node:assert/strict");
 const { suite, waitForScreen, PHONE } = require("./helpers");
 const { face, answer, title, inside } = require("./support/door");
+const { opener, until } = require("./support/offline-page");
 
 const PIN = "2468";
 const ui = suite({
@@ -373,7 +374,7 @@ ui.test("a normal boot never meets the server's turn-taking: no 429 on any route
   }
 });
 
-ui.test("no line: the page says it did not open, and opens by itself when the line is back", { allow: [/ERR_INTERNET_DISCONNECTED/, /Failed to (load resource|fetch)/] }, async ({ page, context, srv, goto, signIn, freshProfile }) => {
+ui.test("no line: the page says it did not open, and opens by itself when the line is back", { allow: [/ERR_INTERNET_DISCONNECTED/, /Failed to (load resource|fetch)|Importing a module script failed/] }, async ({ page, context, srv, goto, signIn, freshProfile }) => {
   await setMode(srv.api, "open");
   await signIn(await freshProfile());
   await goto("#/movies");
@@ -391,7 +392,7 @@ ui.test("the server does not answer at the start: Downloads, lit, saying so; it 
   let down = true;
   await page.route(/\/api\//, (route) => (down ? route.abort() : route.continue()));
   await page.goto(`${srv.url}/#/movie/${lib.film1.id}`);
-  const says = page.locator(".dl-note", { hasText: "No connection" });
+  const says = page.locator(".dl-note", { hasText: "Can't reach Aurora" });
   await says.waitFor();
   assert.equal(await page.getAttribute("#dock [aria-current]", "data-place"), "downloads");
   down = false;
@@ -401,24 +402,92 @@ ui.test("the server does not answer at the start: Downloads, lit, saying so; it 
   assert.equal(await page.evaluate(() => location.hash), "#/downloads");
 });
 
-ui.test("a part of the site is lost on the way: it is loaded again by itself; lost again, the page says so and has a way on", { allow: [/Failed to (load resource|fetch dynamically imported module)/, /This page didn't open/] }, async ({ page, goto, signIn, srv, freshProfile }) => {
-  await setMode(srv.api, "open");
-  await signIn(await freshProfile());
-  let lose = 1;
-  await page.route(/\/js\/boot\.pack\.js/, (route) => (lose-- > 0 ? route.abort() : route.continue()));
-  await page.goto(`${srv.url}/#/`, { waitUntil: "domcontentloaded" });
-  await waitForScreen(page, { timeout: 30000 });
-  lose = 2;
-  await page.reload({ waitUntil: "domcontentloaded" });
-  await page.waitForSelector("#not-whole button");
-  lose = 0;
-  await page.click("#not-whole button");
-  await waitForScreen(page, { timeout: 30000 });
-  // a page's own code
-  await page.route(/\/js\/screens\.calendar\.pack\.js/, (route) => route.abort());
-  await page.evaluate(() => { location.hash = "#/calendar"; });
-  await page.waitForSelector('#app .empty-title:text-is("This page didn\'t open")');
-});
+// (a server that has just started sends its page with the single modules, until they are put together)
+const packed = (srv) => until(async () => /boot\.pack\.js\?v=/.test(await (await fetch(srv.url)).text()), "the page with its modules in one file");
+// (the pages that are loaded are counted, not the times the file is asked for: Safari asks again on its own terms)
+for (const [times, what] of [[1, "it is loaded again by itself"], [2, "lost again, the page says so and has a way on"]]) {
+  ui.test(`a part of the site is lost on the way: ${what}`, { allow: [/Failed to (load resource|fetch dynamically imported module)|Importing a module script failed/, /This page didn't open/] }, async ({ page, signIn, srv, freshProfile }) => {
+    await setMode(srv.api, "open");
+    await signIn(await freshProfile());
+    await packed(srv);
+    let pages = 0;
+    page.on("request", (r) => { if (r.isNavigationRequest()) pages++; });
+    await page.route(/\/js\/boot\.pack\.js/, (route) => (pages <= times ? route.abort() : route.continue()));
+    await page.goto(`${srv.url}/#/`, { waitUntil: "domcontentloaded" });
+    if (times > 1) await page.click("#not-whole button");
+    await waitForScreen(page, { timeout: 30000 });
+    assert.equal(pages, times + 1);
+    if (times > 1) return;
+    // a page's own code
+    await page.route(/\/js\/screens\.calendar\.pack\.js/, (route) => route.abort());
+    await page.evaluate(() => { location.hash = "#/calendar"; });
+    await page.waitForSelector('#app .empty-title:text-is("This page didn\'t open")');
+  });
+}
+
+// After an update the server has the old page's files no more (404). `times`: how many loads still bring the old page.
+for (const [times, what] of [[1, "the new page comes by itself"], [2, "Try again ends on the new page"], [99, "where there is no new page the words stand; nothing goes round in a circle"]]) {
+  ui.test(`a part that an update took away: ${what}`, { allow: [/Failed to load resource|Importing a module script failed/] }, async ({ page, signIn, srv, freshProfile }) => {
+    await setMode(srv.api, "open");
+    await signIn(await freshProfile());
+    await packed(srv);
+    let pages = 0;
+    const gone = [];
+    page.on("response", (r) => { if (r.status() === 404 && /boot\.pack\.js/.test(r.url())) gone.push(pages); });
+    await page.route(`${srv.url}/`, async (route) => {
+      if (++pages > times) return route.continue();
+      const res = await route.fetch();
+      await route.fulfill({ response: res, body: (await res.text()).replace(/(boot\.pack\.js\?v=)\w+/g, "$1anolderone") });
+    });
+    await page.goto(`${srv.url}/`, { waitUntil: "domcontentloaded" });
+    if (times > 1) {
+      await page.waitForSelector("#not-whole button");
+      assert.equal(pages, 2, "once by itself, then it asks");
+      await page.click("#not-whole button");
+    }
+    if (times < 99) {
+      await waitForScreen(page, { timeout: 30000 });
+      assert.equal(await page.locator("#not-whole").count(), 0);
+    } else {
+      await page.waitForTimeout(2500);
+      await page.waitForSelector("#not-whole button");
+    }
+    assert.equal(pages, Math.min(times, 2) + 1);
+    assert.ok(gone.length && Math.max(...gone) <= times, `the server had it no more: ${gone}`);
+  });
+}
+
+// The same with the page the device keeps (sw.js): it opens without waiting for the server, so it can
+// be of the day before. (Safari does not say to the worker that a page is loaded again.)
+for (const [what, want] of [["loaded again by the site, it is the server's", "s"], ["when an update took a part of it away, it is the server's one load later", "ks"]]) {
+  ui.test(`a kept page: ${what}`, async ({ srv, freshProfile }) => {
+    await setMode(srv.api, "open");
+    await packed(srv);
+    const context = await ui.browser.newContext({ viewport: PHONE, serviceWorkers: "allow" });
+    try {
+      let { page } = await opener(ui)(srv, await freshProfile(), PHONE, { context, hash: "#/" });
+      await until(() => page.evaluate(async () => !!(await (await caches.open("aurora-shell-v1")).match("/__shell-version"))), "a whole copy");
+      // every load from here on writes down whose page it was: "k" the kept one, "s" the server's
+      await context.addInitScript(() => addEventListener("DOMContentLoaded", () => { if (!window.kept) localStorage.loads = (localStorage.loads || "") + "s"; }));
+      await page.evaluate(async (gone) => {
+        const c = await caches.open("aurora-shell-v1"), was = await c.match("/");
+        let html = (await was.text()).replace("<head>", '<head><script>window.kept = 1; localStorage.loads = (localStorage.loads || "") + "k";</script>');
+        if (gone) { html = html.replace(/(boot\.pack\.js\?v=)\w+/g, "$1anolderone"); await c.delete("/js/boot.pack.js"); }
+        await c.put("/", new Response(html, { headers: was.headers }));
+        if (!gone) setTimeout(() => window.__auroraAgain(0), 0);
+      }, want === "ks");
+      if (want === "ks") { // (opened again: a tab of its own, Chrome takes the same address in the same tab for a reload)
+        await page.close();
+        page = await context.newPage();
+        await page.goto(`${srv.url}/`, { waitUntil: "domcontentloaded" });
+      }
+      const loads = () => page.evaluate(() => localStorage.getItem("loads") || "");
+      await until(async () => (await loads()).length >= want.length, "loaded again", 20000).catch(async (e) => { throw new Error(`${e.message}: "${await loads()}"`); });
+      await waitForScreen(page, { timeout: 30000 });
+      assert.equal(await loads(), want);
+    } finally { await context.close(); }
+  });
+}
 
 ui.test("phone: the styles are lost for good: the words and the way on are on the screen", { viewport: PHONE, allow: [/Failed to (load resource|fetch)/] }, async ({ page, srv, signIn, freshProfile }) => {
   await signIn(await freshProfile());

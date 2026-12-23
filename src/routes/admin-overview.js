@@ -10,6 +10,7 @@ const realtime = require("../realtime");
 const inuse = require("../lib/inuse");
 const scanner = require("../media/scanner");
 const profiles = require("../profiles");
+const { slowly } = require("../lib/slices");
 
 const router = express.Router();
 
@@ -44,72 +45,103 @@ router.get("/api/admin/activity", answer(() => require("../lib/activity").gather
 
 // ---------- the library, one line per title ----------
 // Everybody's rows. A title is watched as a title, whichever of its files was played and
-// whatever that file was called then: profiles.js keeps a row per title (`titles`), and a
-// file's own row (`progress`) counts where nobody knows the title's IMDb id. `at`: under
-// what a file's title is found in the two; `filesOf`: a film with its other versions.
+// whatever that file was called then: profiles.js keeps a row per title, and a file's own row
+// counts where nobody knows the title's IMDb id (a film's newest, when it has several files).
+// `at`: under what a file's title is found; `filesOf`: a film with its other versions.
 const everybody = () => {
   const keys = require("../media/identity").ensureStamped();
-  const versions = new Map(scanner.index.movies.filter((m) => m.copies).map((m) => [m.id, [m.id, ...m.copies]]));
+  const versions = new Map();
+  const film = new Map(); // another version of it -> the film
+  for (const m of scanner.index.movies) {
+    if (!m.copies) continue;
+    versions.set(m.id, [m.id, ...m.copies]);
+    for (const c of m.copies) film.set(c, m.id);
+  }
+  const at = (id) => keys.get(id) || film.get(id) || id;
+  const filesOf = (id) => versions.get(id) || [id];
+  const newer = (a, b) => (!a || (b && (b.updatedAt || 0) > (a.updatedAt || 0)) ? b : a);
   const people = profiles.list().map((p) => {
     profiles.getTitleRow(p.id, ""); // (files every row under its title first)
-    return { p, ...profiles.stateOf(p.id) };
+    const { titles, progress } = profiles.stateOf(p.id);
+    return {
+      p,
+      row: (k) => titles[k] || (versions.has(k) ? versions.get(k).map((f) => progress[f]).reduce(newer) : progress[k]),
+      // (a stream's key is no library id)
+      all: () => [...Object.keys(titles), ...new Set(Object.keys(progress).filter((id) => id.length < 40 && !keys.has(id)).map(at))],
+    };
   });
-  return { people, known: (id) => keys.has(id), at: (id) => keys.get(id) || id, filesOf: (id) => versions.get(id) || [id] };
+  return { people, at, filesOf };
 };
 // "Is it safe to delete?", by library id: how many finished it, how many are
 // part-way through it, when it was last finished, whether it is playing now.
-const NOBODY = { watched: 0, midway: 0, lastWatched: 0 };
-const marksOf = () => {
-  const { people, known, at, filesOf } = everybody();
+// (`ids`: only these are asked about, not everything everybody ever watched)
+const marksOf = (ids = null) => {
+  const { people, at, filesOf } = everybody();
+  const asked = ids && new Set([...ids].map(at));
   const all = new Map();
-  const count = (k, x) => {
-    if (!x) return;
-    const m = all.get(k) || { ...NOBODY };
-    if (x.finished) { m.watched++; m.lastWatched = Math.max(m.lastWatched, x.updatedAt || 0); }
-    else if (x.position > 60) m.midway++;
-    all.set(k, m);
-  };
-  for (const { titles, progress } of people) {
-    for (const k of Object.keys(titles)) count(k, titles[k]);
-    for (const id of Object.keys(progress)) if (!known(id)) count(id, progress[id]);
+  for (const { row, all: every } of people) {
+    for (const k of asked || every()) {
+      const x = row(k);
+      if (!x) continue;
+      let m = all.get(k);
+      if (!m) all.set(k, m = { watched: 0, midway: 0, lastWatched: 0 });
+      if (x.finished) { m.watched++; if (x.updatedAt > m.lastWatched) m.lastWatched = x.updatedAt; }
+      else if (x.position > 60) m.midway++;
+    }
   }
-  const one = (f) => ({ ...(all.get(at(f)) || NOBODY), playing: inuse.streamingNow(f) });
-  const both = (a, b) => ({ watched: Math.max(a.watched, b.watched), midway: Math.max(a.midway, b.midway), lastWatched: Math.max(a.lastWatched, b.lastWatched), playing: a.playing || b.playing });
-  return (id) => filesOf(id).map(one).reduce(both);
+  return (id) => {
+    const m = all.get(at(id));
+    return { watched: m ? m.watched : 0, midway: m ? m.midway : 0, lastWatched: m ? m.lastWatched : 0, playing: filesOf(id).some((f) => inuse.streamingNow(f)) };
+  };
 };
 const sizeOf = (list) => list.reduce((n, x) => n + (x.sizeBytes || 0), 0);
-const light = () => {
-  const marks = marksOf();
-  const pins = require("../media/untouched")._internals.data().pins || {};
-  const films = scanner.index.movies.map((m) => ({
-    id: m.id, kind: "movie", title: m.title, year: m.year || null, cover: m.cover || null, sizeBytes: m.sizeBytes || 0, addedAt: m.addedAt || 0,
-    ...marks(m.id), keep: !!pins[m.id],
-  }));
-  const series = scanner.index.shows.map((s) => {
-    const eps = s.seasons.flatMap((x) => x.episodes);
-    const seen = eps.map((e) => marks(e.id));
-    const most = (list, k) => list.reduce((n, e) => Math.max(n, e[k] || 0), 0);
-    return {
-      id: s.id, kind: "show", title: s.title, year: null, cover: s.cover || null, sizeBytes: sizeOf(eps),
-      addedAt: Math.max(s.addedAt || 0, most(eps, "addedAt")), episodes: eps.length, seasons: s.seasons.length,
-      watched: most(seen, "watched"), midway: most(seen, "midway"), lastWatched: most(seen, "lastWatched"),
-      playing: seen.some((e) => e.playing), keep: !!pins[s.id],
-    };
-  });
-  return films.concat(series);
+const most = (list, k) => list.reduce((n, e) => Math.max(n, e[k] || 0), 0);
+const episodesOf = (s) => s.seasons.flatMap((x) => x.episodes);
+const pinsNow = () => require("../media/untouched")._internals.data().pins || {};
+const filmLine = (m, marks, pins) => ({
+  id: m.id, kind: "movie", title: m.title, year: m.year || null, cover: m.cover || null, sizeBytes: m.sizeBytes || 0, addedAt: m.addedAt || 0,
+  ...marks(m.id), keep: !!pins[m.id],
+});
+const showLine = (s, marks, pins) => {
+  const eps = episodesOf(s);
+  const seen = eps.map((e) => marks(e.id));
+  return {
+    id: s.id, kind: "show", title: s.title, year: null, cover: s.cover || null, sizeBytes: sizeOf(eps),
+    addedAt: Math.max(s.addedAt || 0, most(eps, "addedAt")), episodes: eps.length, seasons: s.seasons.length,
+    watched: most(seen, "watched"), midway: most(seen, "midway"), lastWatched: most(seen, "lastWatched"),
+    playing: seen.some((e) => e.playing), keep: !!pins[s.id],
+  };
 };
-router.get("/api/admin/titles", answer(() => ({ titles: light() })));
+// (what is 0, false or not known goes unsaid: thousands of lines over a far line)
+const short = (t) => { for (const k of Object.keys(t)) if (!t[k]) delete t[k]; return t; };
+const light = () => {
+  const [marks, pins] = [marksOf(), pinsNow()];
+  return [...scanner.index.movies.map((m) => filmLine(m, marks, pins)), ...scanner.index.shows.map((s) => showLine(s, marks, pins))].map(short);
+};
+// `first`: only that many of the newest, for a page that opens before the whole list has come.
+const newest = (many) => {
+  const { movies, shows } = scanner.index;
+  const all = [...movies.map((m) => [m.addedAt || 0, m, filmLine]), ...shows.map((s) => [Math.max(s.addedAt || 0, most(episodesOf(s), "addedAt")), s, showLine])]
+    .sort((a, b) => b[0] - a[0]).slice(0, many);
+  const [marks, pins] = [marksOf(all.flatMap(([, x, line]) => (line === filmLine ? [x.id] : episodesOf(x).map((e) => e.id)))), pinsNow()];
+  return all.map(([, x, line]) => short(line(x, marks, pins)));
+};
+router.get("/api/admin/titles", answer((req) => {
+  const first = Math.min(200, Number(req.query.first) || 0);
+  const count = scanner.index.movies.length + scanner.index.shows.length;
+  return first && first < count ? { titles: newest(first), count } : { titles: light(), count };
+}));
 
 // Everyone who finished it or is part-way: the newest first, one row a person.
 const watchersOf = (ids) => {
-  const { people, at, filesOf } = everybody();
-  const asked = new Map(ids.flatMap(([id, about]) => filesOf(id).map((f) => [at(f), about])));
+  const { people, at } = everybody();
+  const asked = new Map(ids.map(([id, about]) => [at(id), about]));
   const rows = [];
-  for (const { p, titles, progress } of people) {
+  for (const { p, row } of people) {
     let done = 0;
     let last = null;
     for (const [k, about] of asked) {
-      const x = titles[k] || progress[k];
+      const x = row(k);
       if (!x) continue;
       if (x.finished) done++;
       else if (!((x.position || 0) > 60)) continue;
@@ -122,10 +154,10 @@ const watchersOf = (ids) => {
   return rows.sort((a, b) => b.last.at - a.last.at);
 };
 
-const copiesOf = (test) => {
+const copiesOf = async (ids) => {
   const out = [];
-  for (const g of require("../media/copies").view()) {
-    if (!g.copies.some((c) => c.libraryId && test(c.libraryId))) continue;
+  for (const g of await slowly(require("../media/copies").viewing(ids), { ms: 20 })) {
+    if (!g.copies.some((c) => ids.has(c.libraryId))) continue;
     out.push({
       season: g.season || null, episode: g.episode || null, spareBytes: g.spareBytes,
       copies: g.copies.map((c) => ({ ref: c.ref, quality: c.quality, sizeBytes: c.sizeBytes, fileName: c.fileName, plays: c.indexed, playing: c.streaming })),
@@ -140,20 +172,17 @@ const fileOf = (id) => {
 };
 const qualityOf = (x) => (x.height ? require("../media/copies").qualityOf(x.height, "", null) : null);
 
-router.get("/api/admin/titles/:id", answer((req) => {
+router.get("/api/admin/titles/:id", answer(async (req) => {
   const id = String(req.params.id);
-  const line = light().find((t) => t.id === id);
-  if (!line) return null;
-  if (line.kind === "movie") {
-    const m = scanner.index.movies.find((x) => x.id === id);
-    return { ...line, fileName: fileOf(id), quality: qualityOf(m), watchers: watchersOf([[id, null]]), copies: copiesOf((x) => x === id) };
-  }
+  const m = scanner.index.movies.find((x) => x.id === id);
+  if (m) return { ...filmLine(m, marksOf([id]), pinsNow()), fileName: fileOf(id), quality: qualityOf(m), watchers: watchersOf([[id, null]]), copies: await copiesOf(new Set([id])) };
   const show = scanner.index.shows.find((x) => x.id === id);
-  const eps = show.seasons.flatMap((s) => s.episodes);
+  if (!show) return null;
+  const eps = episodesOf(show);
   const ids = new Set(eps.map((e) => e.id));
-  const marks = marksOf();
+  const marks = marksOf(ids);
   return {
-    ...line, year: show.year || null,
+    ...showLine(show, marks, pinsNow()), year: show.year || null,
     list: show.seasons.map((s) => ({
       season: s.number,
       sizeBytes: sizeOf(s.episodes),
@@ -163,7 +192,7 @@ router.get("/api/admin/titles/:id", answer((req) => {
       }),
     })),
     watchers: watchersOf(eps.map((e) => [e.id, `S${e.season} E${e.episode}`])),
-    copies: copiesOf((x) => ids.has(x)),
+    copies: await copiesOf(ids),
   };
 }));
 

@@ -33,7 +33,7 @@ html.film { overflow: hidden; }
 .track-row { grid-area: 2 / 1 / 3 / -1; display: flex; align-items: center; gap: 16px; }
 .player-keys { grid-area: 3 / 1; display: flex; align-items: center; margin-left: -12px; } .player-keys .big { order: -1; } .player-keys .big svg { width: 32px; height: 32px; }
 .player-volume { grid-area: 3 / 2; display: flex; align-items: center; }
-.player-who { grid-area: 3 / 3; justify-self: start; min-height: 46px; margin-left: 14px; padding: 0 12px; border-radius: 14px; font-weight: 620; text-shadow: 0 1px 6px rgba(0, 0, 0, .7); }
+.player-who { grid-area: 3 / 3; justify-self: start; min-height: 46px; margin-left: 14px; padding: 0 12px; border-radius: 14px; font-weight: 620; white-space: nowrap; text-shadow: 0 1px 6px rgba(0, 0, 0, .7); }
 .player:not(.paused) .player-who, .player.waiting .player-who { opacity: 0; visibility: hidden; }
 .player-tools { grid-area: 3 / 4; display: flex; align-items: center; gap: 4px; margin-right: -12px; }
 
@@ -47,19 +47,20 @@ html.film { overflow: hidden; }
 .track-line > * { position: absolute; inset: 0; } .track-buffered { background: rgba(226, 222, 255, .26); transform: scaleX(0); transform-origin: 0 50%; }
 .track-done { overflow: hidden; transform: translateX(-100%); } .track-light { position: absolute; inset: 0; background: var(--track); transform: translateX(100%); }
 .track-marks i { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1.5px; background: rgba(4, 4, 9, .92); }
-.track-dot { position: absolute; left: 0; width: 100%; top: 50%; height: 0; pointer-events: none; } .track-dot::before { content: ""; position: absolute; left: -8px; top: -8px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 6px rgba(0, 0, 0, .5); }
+/* (as wide as the track, and it lies to the left of its dot: to the right it would reach out of the player) */
+.track-dot { position: absolute; right: 100%; width: 100%; top: 50%; height: 0; pointer-events: none; } .track-dot::before { content: ""; position: absolute; right: -8px; top: -8px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 6px rgba(0, 0, 0, .5); }
 .track-time { flex: none; min-width: 3.1em; font-size: .97rem; font-weight: 640; font-variant-numeric: tabular-nums; text-shadow: 0 1px 6px rgba(0, 0, 0, .7); } .track-time.left { text-align: right; }
 .scrub-tip { position: absolute; bottom: 36px; transform: translateX(-50%); display: grid; justify-items: center; gap: 6px; pointer-events: none; font-weight: 700; font-variant-numeric: tabular-nums; text-shadow: 0 1px 6px rgba(0, 0, 0, .8); }
 .scrub-thumb { display: none; border-radius: 12px; corner-shape: squircle; background-color: #14121f; box-shadow: 0 0 0 2px rgba(255, 255, 255, .9), var(--lift); } .has-thumb .scrub-thumb { display: block; }
 
 /* ---------- small things over the picture ---------- */
 .player-note { position: absolute; z-index: 4; left: var(--side); bottom: calc(var(--deck) + var(--safe-b)); max-width: min(560px, calc(100vw - 2 * var(--side))); display: flex; align-items: center; gap: 14px; padding: 0 18px; min-height: 48px; font-weight: 580; border-radius: var(--r-btn); corner-shape: squircle; background: var(--glass); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); box-shadow: var(--glass-edge); animation: toast-in var(--t-in) var(--ease); }
-.player.panel-open .player-note { top: calc(76px + var(--safe-t)); bottom: auto; } /* (a panel, or the subtitles beside it, are where it stands) */
+.player.panel-open .player-note { top: calc(var(--news, 76px) + var(--safe-t)); bottom: auto; } /* (a panel, or the subtitles beside it, are where it stands) */
 .player-note:empty { display: none; } .player-note span:empty { display: none; } .note-act { min-height: 48px; font-weight: 700; white-space: nowrap; } @media (hover: hover) { .note-act:hover { text-decoration: underline; text-underline-offset: 3px; } }
 body:has(.player) #toasts { bottom: calc(128px + var(--safe-b)); } /* (the rest of the site's news: above the controls too) */
 .player-skipspot { position: absolute; z-index: 4; right: var(--side); bottom: calc(var(--deck) + var(--safe-b)); display: flex; align-items: center; gap: 8px; } .skip-intro { min-height: 50px; animation: fade-in 200ms; }
 .skip-ask { padding: 0 6px 0 18px; min-height: 50px; display: grid; align-items: center; font-weight: 600; text-shadow: 0 1px 6px rgba(0, 0, 0, .9); }
-.player-skip { position: absolute; z-index: 3; top: 50%; left: 14%; transform: translate(-50%, -50%); font-size: 1.7rem; font-weight: 720; letter-spacing: -.02em; text-shadow: 0 2px 14px rgba(0, 0, 0, .8); opacity: 0; transition: opacity 180ms; pointer-events: none; } .player-skip.fwd { left: 86%; } .player-skip.on { opacity: 1; }
+.player-skip { position: absolute; z-index: 3; top: 50%; left: 14%; transform: translate(-50%, -50%); font-size: 1.7rem; font-weight: 720; letter-spacing: -.02em; text-shadow: 0 2px 14px rgba(0, 0, 0, .8); white-space: nowrap; opacity: 0; transition: opacity 180ms; pointer-events: none; } .player-skip.fwd { left: 86%; } .player-skip.on { opacity: 1; }
 .tap-ripple { position: absolute; z-index: 2; width: 220px; height: 220px; margin: -110px; border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 255, 255, .28), transparent); pointer-events: none; animation: ripple 560ms ease-out both; } @keyframes ripple { from { transform: scale(.4); } to { opacity: 0; transform: scale(1.25); } }
 .player-ring { position: absolute; z-index: 2; top: 50%; left: 50%; width: 92px; height: 92px; margin: -46px; border-radius: 50%; border: 3px solid rgba(226, 222, 255, .2); border-top-color: #fff; opacity: 0; pointer-events: none; animation: spin 900ms linear infinite paused; }
 .player.busy .player-ring { opacity: 1; animation-play-state: running; transition: opacity 200ms 500ms; } .player:is(.waiting, .failed, .ended, .q-hold:not(.q-hold-slow)) .player-ring { opacity: 0; transition: none; }
@@ -96,20 +97,21 @@ body:has(.player) #toasts { bottom: calc(128px + var(--safe-b)); } /* (the rest 
 .panel-row { display: grid; gap: 0; padding: 6px 13px; } .panel-label { color: var(--ink-3); font-size: .93rem; font-weight: 560; } .panel-row .words { gap: 6px; margin: 0 -8px; } .panel-row .words > * { padding: 10px 8px; } .player-panel .words > :focus-visible { outline-offset: -3px; border-radius: 10px; box-shadow: 0 0 0 4px transparent; }
 .panel-row.size { display: flex; align-items: center; gap: 8px; margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--line); } .size .panel-label { flex: 1; font-size: 1rem; color: var(--ink); font-weight: 580; } .size .btn { width: 54px; padding: 0; font-size: .95rem; } .size .btn:last-child { font-size: 1.35rem; }
 
-.season-row { position: sticky; z-index: 1; top: -14px; margin: -14px -14px 4px; padding: 8px 27px 4px; background: linear-gradient(180deg, #191729 80%, transparent); }
+.season-row { position: sticky; z-index: 1; top: -14px; margin: -14px -14px 4px; padding: 8px 27px 4px; background: linear-gradient(180deg, transparent, #191729 14px 80%, transparent); }
 .epi { width: 100%; display: flex; align-items: center; gap: 14px; padding: 8px 10px; border-radius: 16px; corner-shape: squircle; text-align: start; } .epi:focus-visible { background: var(--fill-2); } @media (hover: hover) { .epi:hover { background: var(--fill-2); } } .epi:focus-visible { outline-offset: -2px; }
 .epi-still { position: relative; flex: none; width: 124px; aspect-ratio: 16 / 9; border-radius: 10px; corner-shape: squircle; overflow: hidden; background: var(--fill-2); } .epi-still img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .epi-at { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: rgba(4, 4, 9, .6); overflow: hidden; } .epi-at i { position: absolute; inset: 0; overflow: hidden; } .epi-at i i { background: var(--track); }
 .epi-words { flex: 1; min-width: 0; } .epi-words b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-weight: 620; line-height: 1.3; } .epi-words small { color: var(--ink-3); font-size: .9rem; } .epi[aria-current] small { color: var(--ink-2); }
 .epi-seen { flex: none; color: var(--green); } .epi-seen svg { width: 20px; height: 20px; display: block; }
 .who-list { list-style: none; margin: 0; padding: 4px 6px 8px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 10px; } .who-list li { display: grid; justify-items: center; align-content: start; text-align: center; line-height: 1.25; } .who-list b { margin-top: 8px; font-size: .95rem; font-weight: 640; } .who-list small { margin-top: 2px; font-size: .86rem; color: var(--ink-3); }
-.who-face { width: 84px; height: 84px; border-radius: 26px; corner-shape: squircle; overflow: hidden; background: var(--fill-2); } .who-face img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; display: block; }
+.who-face { position: relative; display: grid; place-items: center; width: 84px; height: 84px; border-radius: 26px; corner-shape: squircle; overflow: hidden; background: var(--fill-2); color: var(--ink-3); font-size: 1.5rem; font-weight: 640; } .who-face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; display: block; }
 
 /* ---------- the next episode, over the credits; and the end ---------- */
 .player-card { position: absolute; z-index: 4; right: var(--side); bottom: calc(var(--deck) + var(--safe-b)); width: min(430px, calc(100vw - 2 * var(--side))); display: grid; grid-template-columns: auto 1fr; gap: 14px 16px; align-items: center; padding: 16px; overflow: hidden; background: var(--glass); -webkit-backdrop-filter: blur(34px) saturate(1.6) brightness(.6); backdrop-filter: blur(34px) saturate(1.6) brightness(.6); box-shadow: var(--glass-edge), var(--lift); border-radius: var(--r-panel); corner-shape: squircle; animation: toast-in var(--t-in) var(--ease); }
+@supports (-webkit-touch-callout: none) { .player-card, .player-note { background: var(--glass-panel); -webkit-backdrop-filter: none; backdrop-filter: none; } } /* (tokens.css says why) */
 .card-art { width: 128px; aspect-ratio: 16 / 9; border-radius: 12px; corner-shape: squircle; overflow: hidden; background: var(--fill-2); } .card-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .next-words { min-width: 0; } .next-words:first-child { grid-column: 1 / -1; padding: 0 4px; } .next-words small { display: block; color: var(--ink-2); font-size: .93rem; font-weight: 560; } .next-words b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 2px; font-size: 1.1rem; font-weight: 680; line-height: 1.28; }
-.card-do { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; } .player-card .btn { min-height: 48px; } .card-icon { flex: none; } .card-icon svg { display: block; } .card-count { min-width: 1.3em; text-align: center; font-variant-numeric: tabular-nums; opacity: .62; }
+.card-do { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; } .player-card .btn { min-height: 48px; } .card-icon { flex: none; } .card-icon svg { display: block; } .card-count { min-width: 1.3em; text-align: center; font-variant-numeric: tabular-nums; opacity: .62; }
 .card-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; overflow: hidden; } .card-bar i { position: absolute; inset: 0; background: var(--track); transform: translateX(-100%); transition: transform linear; }
 .player-card.big { right: 50%; bottom: 50%; transform: translate(50%, 50%); width: min(500px, calc(100vw - 2 * var(--side))); animation-name: fade-in; }
 .end-card { display: block; } .end-card > .btn { margin: 8px 0 0 -4px; min-height: 40px; }
@@ -136,6 +138,7 @@ body:has(.player) #toasts { bottom: calc(128px + var(--safe-b)); } /* (the rest 
   .player { --deck: 122px; }
   .player:not(.waiting, .failed, .ended)::before { background: rgba(4, 4, 9, .42); } /* (one even shade: white keys in the middle must read on snow) */
   .player-volume { display: none; }
+  .scrubber::before { content: ""; position: absolute; inset: -6px 0; } /* (a finger's height) */
   .player-keys { grid-area: 1 / 1 / -1 / -1; place-self: center; margin: 0; gap: clamp(18px, 7vw, 56px); } .player-keys .big { order: 0; }
   .player-keys .pbtn { width: 64px; height: 64px; border-radius: 22px; } .player-keys .pbtn svg { width: 36px; height: 36px; } .player-keys .big { width: 84px; height: 84px; } .player-keys .big svg { width: 54px; height: 54px; }
   .player.panel-open .player-keys { visibility: hidden; }
@@ -143,25 +146,47 @@ body:has(.player) #toasts { bottom: calc(128px + var(--safe-b)); } /* (the rest 
 }
 /* A tablet held upright: the card is one low line, so the subtitles under the picture stay free */
 @media (--wide) and (max-width: 1100px) and (orientation: portrait) {
+  .player-note { bottom: calc(var(--deck) + var(--safe-b) + var(--over, 0px)); }
   .player-card:not(.big, .end-card) { left: var(--side); width: auto; grid-template-columns: auto 1fr auto; } .player-card:not(.big) > .card-do { grid-column: auto; }
 }
 @media (--phone) {
-  .player { --side: 16px; --deck: 116px; } .player-top { gap: 6px; padding-left: 8px; padding-right: 8px; padding-top: calc(8px + var(--safe-t)); } .player-name { font-size: 1.1rem; } .player-sub { font-size: .96rem; }
+  .player { --side: 16px; --deck: 116px; --news: 84px; } .player-top { gap: 6px; padding-left: 8px; padding-right: 8px; padding-top: calc(8px + var(--safe-t)); } .player-name { font-size: 1.1rem; } .player-sub { font-size: .96rem; }
   .player-controls { padding-bottom: calc(8px + var(--safe-b)); } .player-tools { gap: 0; } .track-row { gap: 10px; } .track-time { font-size: .92rem; min-width: 2.9em; }
-  .player-ring { width: 104px; height: 104px; margin: -52px; }
+  /* (the next card reaches up to the middle on a short screen: the keys, and what belongs to them, rise clear of it and of
+     a line of subtitles above it (6 % of the height: cues.js), as far as the news) */
+  .player:has(.player-card:not(.big)) { --rise: clamp(calc(var(--news) + var(--safe-t) + 98px - 50dvh), calc(50dvh - var(--deck) - var(--safe-b) - var(--over, 0px) - 46px - 6dvh), 0px); }
+  .player-keys { transform: translateY(var(--rise, 0px)); transition: opacity 220ms, visibility 0s, transform 280ms var(--ease); }
+  .player-ring { top: calc(50% + var(--rise, 0px)); width: 104px; height: 104px; margin: -52px; } .player-skip { top: calc(50% - 58px + var(--rise, 0px)); left: 24%; } .player-skip.fwd { left: 76%; } /* (above the jumps, not on them) */
   .player-note { bottom: calc(var(--deck) + var(--safe-b) + var(--over, 0px)); }
+  .player:has(.player-card:not(.big)) .player-note { top: calc(var(--news) + var(--safe-t)); bottom: auto; } /* (above the next card lie the keys: a finger on Back 10 seconds started the film over) */
   .player-panel, .player-panel.at-sound, .player-panel.at-episodes { left: 0; right: 0; bottom: 0; width: auto; max-width: none; max-height: 68dvh; padding: 14px 10px calc(16px + var(--safe-b)); border-radius: var(--r-panel) var(--r-panel) 0 0; animation-name: sheet-in; animation-duration: 280ms; } .player-panel.at-sound { display: block; } .player-panel.at-sound > section:nth-child(n) { width: auto; } .at-sound > section + section { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
-  .player-panel.leaving { opacity: 1; transform: translateY(100%); } .season-row { margin-left: -10px; margin-right: -10px; padding-left: 23px; padding-right: 23px; }
+  .player-panel.leaving { opacity: 1; transform: translateY(100%); } .player-panel::before { position: relative; z-index: 2; } /* (the handle lies over the row of seasons) */ .season-row { margin-left: -10px; margin-right: -10px; padding-left: 23px; padding-right: 23px; }
+  .player :is(video, .player-hold) { transition: transform 280ms var(--ease), opacity 240ms; } .player.panel-open :is(video, .player-hold) { transform: translateY(var(--up, 0)); } /* (panels.js giveWay) */
   .player-card { grid-template-columns: auto 1fr; padding: 14px; } .card-art { width: 108px; } .end-poster { width: 104px; } .end-title { width: 104px; } .end-row { gap: 12px; } .end-next { gap: 18px; } .end-body { gap: 38px; } .end-words .btn { padding: 0 14px; font-size: .97rem; min-height: 48px; }
   .wait-logo { height: 96px; }
 }
-/* A phone on its side: little height, so everything stands closer, and a panel takes the whole side */
+/* (narrow: "Who is this?" stands on one line beside the buttons; beside all five of an episode, on the narrowest, "Who?") */
+/* (the next card's two answers side by side, whole; where even that is too narrow the second goes under the first) */
+@media (max-width: 389.98px) { .card-do { gap: 4px; } .card-do .btn { padding: 0 16px; } .card-do .btn.quiet { padding: 0 8px 0 12px; } }
+@media (max-width: 359.98px) { .player-card:not(.end-card) { padding: 12px; } .card-do { gap: 0; } .card-do .btn { padding: 0 10px; gap: 6px; } .card-do .btn.quiet { padding: 0 4px 0 12px; } }
+@media (max-width: 389.98px) { .player-tools .pbtn { width: 46px; } .player-who { padding-right: 4px; } }
+@media (max-width: 349.98px) { .player-controls:has(.next-btn:not(.hidden)) .player-who span { display: none; } }
+/* (a panel on a phone: what is left beside or above it is the film's) */
+@media (--phone), (max-height: 500px) { .player.panel-open :is(.player-top > :nth-child(n + 2), .player-card:not(.big)) { visibility: hidden; } }
+@media (--phone), (max-height: 500px) { .player.panel-open .player-controls > * { opacity: 0; pointer-events: none; } } /* (they lie under the panel: glass is not a place to read them through) */
+/* A phone on its side: little height, so everything stands closer, and a panel may take the whole side */
 @media (max-height: 500px) {
-  .player { --deck: 100px; } .player-top { padding-top: calc(6px + var(--safe-t)); } .player-controls { padding-bottom: calc(4px + var(--safe-b)); }
-  .player.panel-open .player-top > :nth-child(n + 2) { visibility: hidden; }
-  .player:has(.player-card:not(.big)) .player-keys { justify-self: start; }
-  .player-card { width: min(360px, 60vw); padding: 12px; gap: 10px 14px; } .player-card.end-card { width: min(400px, 60vw); } .player-card .btn { min-height: 44px; } .card-art { width: 84px; }
-  .player-panel { top: calc(8px + var(--safe-t)); bottom: calc(8px + var(--safe-b)); right: calc(8px + var(--safe-r)); max-height: none; } .player-panel.at-gear { top: auto; max-height: calc(100% - 16px); }
+  .player { --deck: 100px; --news: 62px; } .player-top { padding-top: calc(6px + var(--safe-t)); } .player-controls { padding-bottom: calc(4px + var(--safe-b)); }
+  .player-name { -webkit-line-clamp: 1; } .player-note { top: calc(var(--news) + var(--safe-t)); bottom: auto; min-height: 44px; } .note-act { min-height: 44px; } .party-wait { top: auto; bottom: calc(var(--deck) + var(--safe-b)); left: var(--side); } /* (news between the title, on one line here, and the keys: lower down it lay over Back 10 seconds) */
+  .player:has(.player-card:not(.big)) { --rise: 0px; } .player:has(.player-card:not(.big)) .player-keys { justify-self: start; gap: 8px; } /* (228px: beside the card, not under it) */
+  .player-card { width: min(360px, 60vw, calc(100vw - 2 * var(--side) - 240px)); padding: 12px; gap: 10px 14px; } .player-card.end-card { width: min(400px, 60vw); } .player-card .btn { min-height: 44px; } .card-art { width: 84px; }
+  .player-panel:nth-child(n) { bottom: calc(8px + var(--safe-b)); right: calc(8px + var(--safe-r)); max-height: calc(100% - 16px - var(--safe-t) - var(--safe-b)); }
   .wait-logo { height: 84px; } .end-body { grid-auto-flow: column; justify-content: center; align-items: start; gap: 56px; padding: calc(64px + var(--safe-t)) var(--side) 16px; } .end-poster { width: 96px; } .end-title { width: 96px; } .end-row { gap: 12px; }
+}
+/* (the smallest: what the next card offers fits on its line) */
+@media (max-width: 600px) and (max-height: 500px) { .player-card .btn { padding: 0 9px; font-size: .95rem; } }
+/* (a small one: beside the film here too, not over all of it) */
+@media (--phone) and (max-height: 500px) {
+  .player-panel:nth-child(n) { left: auto; width: min(360px, 56vw); padding: 14px 10px; border-radius: var(--r-panel); animation-name: menu-in; } .player-panel::before { display: none; } .player-panel.leaving { opacity: 0; transform: translateY(6px); }
 }
 @media (prefers-reduced-motion: reduce) { .wait-light, .wait-light > div { animation-duration: 1ms; } .party-react-float { animation-name: fade-in; } }

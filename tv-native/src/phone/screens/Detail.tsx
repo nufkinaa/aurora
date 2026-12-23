@@ -16,11 +16,12 @@ import {asCard, Ep, epCards, EpCard, epCode, foldAt, foldWords} from '../../titl
 import {jobOf} from '../../title/get';
 import {usePage} from '../../title/usePage';
 import {endsWords, lengthWords} from '../../when';
+import {useRouteShown} from '../../useRouteShown';
+import {goTab} from '../nav';
 import {useNoConnection} from '../offline/reach';
 import RestTitle, {copiesOfTitle} from '../offline/RestTitle';
 import {useOffline} from '../offline/store';
 import {openPerson} from '../sheets/PersonSheet';
-import {setTab} from '../tabs';
 import {colors, edge, radius, space, type} from '../theme';
 import Cast from '../title/Cast';
 import {Episode, Fold, Seasons} from '../title/Episodes';
@@ -55,6 +56,7 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
   const toTop = () => list.current?.scrollToOffset({offset: 0, animated: true});
   const {page, setSeason, from, listed, list: setList, line, waiting, act} = usePage(route.params, navigation, live, {versions: openVersions, onWait: toTop, brief: true});
   const {t, state, jobs, admin, gone, cut, ready, whole, season, place, canGet, retry} = page;
+  useRouteShown(ready || !!gone);
   const around = useAround(t, ready, page.profileId);
   const now = useRef(page);
   now.current = page;
@@ -111,10 +113,7 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
   if (gone) {
     const home = {
       label: 'Go to Home',
-      onPress: () => {
-        navigation.popToTop();
-        setTab('home');
-      },
+      onPress: () => goTab('home'),
     };
     return (
       <View style={s.root}>
@@ -171,7 +170,7 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
               <Btn
                 wide
                 primary={!waiting && !act.nothing}
-                icon={waiting || act.nothing ? undefined : 'play'}
+                icon={act.plays ? 'play' : undefined}
                 label={act.word}
                 busy={act.busy}
                 disabled={act.nothing}

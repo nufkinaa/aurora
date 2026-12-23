@@ -5,6 +5,7 @@ import {ActivityIndicator, AppState, Keyboard} from 'react-native';
 import {api, ApiError, Profile, ResetOptions, SigninResult} from '../../api';
 import {cap, normalizeCode, refusalWords, RESET_POLL_MS, resetStatusNext, WORDS} from '../../authFlow';
 import {passwordProblem} from '../../passRules';
+import {CODE_KEYS} from '../ui/Field';
 import Line from '../ui/Line';
 import {colors} from '../theme';
 import {Ask, Door, Links, nameField, newSecret, Next, Say, Tell, Wait} from './Door';
@@ -172,10 +173,8 @@ export default function Forgot({admin, ways, profile, as, wrong: wrongFirst = ''
             placeholder="K7M4-Q2PX"
             code
             clean={v => v.toUpperCase()}
-            autoCapitalize="characters"
-            keyboardType="visible-password"
+            {...CODE_KEYS}
             autoComplete="one-time-code"
-            importantForAutofill="no"
             maxLength={(ways?.codeLength || 8) + 4}
             uiId="phone.reset.code.send"
             onGo={async v => {

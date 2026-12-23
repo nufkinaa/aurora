@@ -19,6 +19,7 @@ const assert = require("node:assert/strict");
 const { test, describe, before, after } = require("node:test");
 const { chromium } = require("playwright-core");
 const server = require("../../scripts/ui-test-server");
+const safari = require("./support/safari");
 
 const ARTIFACTS = path.join(__dirname, "artifacts");
 const HEADED = !!process.env.HEADED && process.env.HEADED !== "0";
@@ -36,6 +37,7 @@ const PHONE = { width: 390, height: 844 };
 // The Chrome (or Edge) already on the machine: nothing is downloaded.
 const CHANNELS = (process.env.UI_BROWSER ? [process.env.UI_BROWSER] : ["chrome", "msedge"]);
 const launchBrowser = async () => {
+  if (safari.on) return safari.launch({ headless: !HEADED });
   const errors = [];
   for (const channel of CHANNELS) {
     try {
@@ -170,7 +172,10 @@ const describeLibrary = async (api) => {
 // own "Failed to load resource" line for each. The app is expected to cope
 // (and the tests assert that it does); the line itself is not a defect.
 const OFFLINE = /Failed to load resource.*\/(api\/(discover|catalog|torrents|xray|segments|subtitles|popular|ai)\b|img\/(ext|poster|meta)\b)/;
-const ALWAYS_ALLOWED = [OFFLINE];
+// WebKit, as a page is left: it closes the socket before the goodbye goes out (nobody is left to say it for),
+// and calls what was still being fetched an "access control" fault.
+const LEAVING = safari.on ? [/404.*\/api\/presence\/bye/, /cannot load http:\/\/127\.0\.0\.1:\S+ due to access control checks/] : [];
+const ALWAYS_ALLOWED = [OFFLINE, ...LEAVING];
 
 const watch = (page, origin, allowed) => {
   const problems = [];
@@ -250,6 +255,7 @@ const suite = (opts = {}) => {
     // the slowest test here, the real-time stall ladder at ~45 s)
     queue.push([name, { timeout: 120000, ...nodeOpts }, async (t) => {
       const { srv, browser } = ctx;
+      if (safari.on && permissions) return t.skip(`WebKit cannot be given ${permissions.join(", ")}`);
       const phone = viewport.width < 600;
       const context = await browser.newContext({
         timezoneId: ZONE,
@@ -301,7 +307,8 @@ const suite = (opts = {}) => {
           throw new Error(`The page reported ${watched.problems.length} error(s):\n  ${watched.problems.join("\n  ")}`);
         }
       } catch (err) {
-        failure = err;
+        if (err instanceof safari.NotInWebkit) t.skip(`WebKit: ${err.message}`);
+        else failure = err;
       }
       // (a `todo` is a failure we already know about: no artifacts for those)
       if (failure && !nodeOpts.todo) {
@@ -360,8 +367,9 @@ const suite = (opts = {}) => {
   let ran = false;
   const run = ({ concurrency = 1 } = {}) => {
     ran = true;
-    describe(file, { concurrency }, () => {
-      for (const [name, o, body] of queue.splice(0)) test(name, o, body);
+    // (WebKit draws here without the graphics card: one page at a time, and time for it)
+    describe(file, { concurrency: safari.on ? 1 : concurrency }, () => {
+      for (const [name, o, body] of queue.splice(0)) test(name, { ...o, timeout: o.timeout * (safari.on ? 3 : 1) }, body);
     });
   };
   // a file that declares tests and never hands them over would "pass" with
@@ -431,7 +439,12 @@ const goto = async (page, srv, hash = "#/", { wait = true, selector } = {}) => {
     if (wait) await waitForScreen(page, { ...(selector ? { selector } : {}), timeout: 30000 });
     return;
   } else {
-    await page.evaluate((h) => { if (location.hash === h) window.dispatchEvent(new HashChangeEvent("hashchange")); else location.hash = h; }, hash);
+    // (done when the page has been told: WebKit says so a moment later, and the page before still stands there)
+    await page.evaluate((h) => new Promise((told) => {
+      addEventListener("hashchange", () => setTimeout(told, 0), { once: true, capture: true });
+      setTimeout(told, 1000);
+      if (location.hash === h) window.dispatchEvent(new HashChangeEvent("hashchange")); else location.hash = h;
+    }), hash);
   }
   if (wait) await waitForScreen(page, selector ? { selector } : {});
 };
@@ -495,11 +508,14 @@ const player = {
       },
     };
   },
+  // (Safari's engine on this machine plays a film only as its file: Test Film Two is an MKV.)
+  here: (srv, id) => { if (safari.on && id === srv.lib.film2.id) throw new safari.NotInWebkit("this build has no HLS and no MediaSource"); },
   // Open #/play/<id> and wait until the picture is really moving.
   // (From a screen of the app, as a viewer gets there: leaving the player
   // goes back in history, and a tab that began on the player has nothing of
   // the app to go back to.)
   open: async (page, srv, id, { query = "", min = 0.5 } = {}) => {
+    player.here(srv, id);
     if (!page.url().startsWith(srv.url)) await goto(page, srv, "#/movies");
     await goto(page, srv, `#/play/${id}${query}`, { selector: "#app .player video" });
     await player.playing(page, { id, min });
@@ -602,10 +618,13 @@ const player = {
   // Move the film without touching anything a viewer would touch (so it does
   // not count as "someone is there"): for getting near the end of an episode.
   jump: (page, seconds) => page.evaluate((s) => { document.querySelector(".player video").currentTime = s; }, seconds),
-  mediaSession: (page) => page.evaluate(() => {
-    const m = navigator.mediaSession && navigator.mediaSession.metadata;
-    return m ? { title: m.title, artist: m.artist, album: m.album, artwork: m.artwork.length } : null;
-  }),
+  mediaSession: async (page) => {
+    if (safari.on && !await page.evaluate(() => "mediaSession" in navigator)) throw new safari.NotInWebkit("this build has no Media Session");
+    return page.evaluate(() => {
+      const m = navigator.mediaSession && navigator.mediaSession.metadata;
+      return m ? { title: m.title, artist: m.artist, album: m.album, artwork: m.artwork.length } : null;
+    });
+  },
 };
 let wakeX = 500;
 
@@ -619,8 +638,9 @@ const openAdmin = async (page, srv, screen = "") => {
 };
 
 module.exports = {
+  LEAVING,
   shot, suite, signIn, goto, waitForScreen, assertNoHorizontalOverflow, quietFor, player,
   launchBrowser, makeApi, describeLibrary, warmJit, openAdmin,
-  DESKTOP, PHONE, ARTIFACTS,
+  DESKTOP, PHONE, ARTIFACTS, LEAVING,
   FILM_SECONDS: server.FILM_SECONDS, EPISODE_SECONDS: server.EPISODE_SECONDS, IDS: server.IDS, certificatesSeed: server.certificatesSeed,
 };

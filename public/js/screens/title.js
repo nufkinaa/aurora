@@ -208,12 +208,15 @@ export const renderTitle = async (root, { source, type, address }) => {
     t = null;
     const kids = err && (err.kids || /kids profile|Children mode/i.test(err.message || ""));
     const rest = err && !kids && err.status !== 404 ? await import("../offlineRest.js").catch(() => null) : null;
+    const instead = err && !kids && err.status === 404 ? (await import("../gone.js")).titleInstead(err) : null;
+    if (!screen.isConnected) return;
+    if (instead) return location.replace(instead); // (its page, where Play gets it again)
     screen.replaceChildren();
     if (rest && rest.unreachable(err)) return rest.restTitle(screen, { id, source });
     // (only a "not found" means gone; anything else may work in a minute)
     const later = !kids && err && err.status !== 404;
     screen.append(emptyState({
-      title: kids ? "This one is for grown-ups" : later ? "This one didn't open" : "It isn't here any more",
+      title: kids ? "This one is for grown-ups" : later ? "This one didn't open" : `${(err && err.was && err.was.title) || "It"} isn't here any more`,
       text: kids ? err.message : later ? "Try again in a minute." : "Somebody took it off the server, or the address is wrong.",
       action: later
         ? { label: "Try again", ui: "detail.retry", onclick: () => dispatchEvent(new HashChangeEvent("hashchange")) } // data-ui

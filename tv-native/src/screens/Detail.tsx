@@ -206,7 +206,7 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
                   uiId="detail.play"
                   ref={first as never}
                   primary
-                  icon={waiting || act.nothing ? undefined : 'play'}
+                  icon={act.plays ? 'play' : undefined}
                   label={act.word}
                   busy={act.busy}
                   dim={act.nothing}

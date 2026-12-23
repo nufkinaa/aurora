@@ -1,9 +1,10 @@
 // The stage: the player's own layer over the page, with Back and the title on it from the first
 // moment, the picture that stands in until the film is there, one line of news above the track,
 // and the card for when a film will not play.
-import { el, icons, artUrl } from "../ui.js";
+import { el, icons, artUrl, largeArt } from "../ui.js";
 import { horizon, rise } from "../horizon.js";
 import { pushScope } from "../focus.js";
+import { land } from "../land.js";
 import { track } from "../usage.js";
 import { reportError } from "../telemetry.js";
 import { trail, trailToast } from "../trail.js";
@@ -50,12 +51,11 @@ export const addStage = (player) => {
   player.paintArt = () => {
     const { item } = player;
     const id = (/tt\d+/.exec(String(item.imdbId || item.seriesKey || "")) || [])[0];
-    const w = Math.min(1920, Math.ceil(Math.max(innerWidth, (innerHeight * 16) / 9) / 80) * 80);
     const tries = [id && `${HUB}/background/medium/${id}/img`, item.backdrop, item.cover || item.poster]
       .filter((u) => u && !u.startsWith("/img/still/")); // (a still is cut out of the film: the same disk the start is reading)
     if (item._local || !tries.length) return;
     const img = el("img", { alt: "", decoding: "async", fetchpriority: "low" });
-    const next = () => { const src = tries.shift(); if (src) img.src = artUrl(src, w); else img.remove(); };
+    const next = () => { const src = tries.shift(); if (src) img.src = largeArt(src); else img.remove(); };
     img.addEventListener("error", next);
     img.addEventListener("load", () => img.classList.add("in"));
     art.append(img);
@@ -151,7 +151,7 @@ export const addStage = (player) => {
     player.errorCard = el("div", { class: "player-error", role: "alert" }, el("h2", {}, title), el("p", {}, message), go);
     overlay.append(player.errorCard);
     overlay.classList.add("failed");
-    setTimeout(() => { try { go.focus({ preventScroll: true }); } catch {} }, 0);
+    setTimeout(() => land(go), 0);
   };
 
   player.root.append(overlay);

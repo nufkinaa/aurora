@@ -14,6 +14,7 @@
 //   patch(prev, { movies, shows, statExts, folders }) -> snapshot
 //     prev again, with only the title folders in `folders` read anew, and those
 //     that appeared in or left a root. Null: one could not be placed, walk it all.
+//     patchSteps: the same, a little at a time (lib/slices.js).
 //   snapshot = {
 //     dirs:  { [folder]: [[name, kind], ...] }   kind 1 folder, 2 file, 0 other
 //     dirAt: { [folder]: mtimeMs }               (folders it could read)
@@ -26,6 +27,7 @@
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
+const slices = require("../lib/slices");
 
 const DIR = 1;
 const FILE = 2;
@@ -83,7 +85,7 @@ const reader = ({ statExts = [], prev = null, skipUnchanged = false }) => {
 };
 const titleFolders = (root, list) => list.filter(([name, kind]) => kind === DIR && !name.startsWith(".")).map(([name]) => path.join(root, name));
 const finish = (snap) => {
-  snap.hash = digest(snap.sums);
+  snap.hash = slices.finish(digestSteps(snap.sums));
   return snap;
 };
 
@@ -94,27 +96,43 @@ const walk = ({ movies = [], shows = [], ...opts } = {}) => {
   return finish(out);
 };
 
-const patch = (prev, { movies = [], shows = [], statExts = [], folders = [] } = {}) => {
+const patchSteps = function* (prev, { movies = [], shows = [], statExts = [], folders = [] } = {}) {
   const { out, read, deep } = reader({ statExts });
+  for (const part of ["dirs", "dirAt", "files", "sums"]) Object.assign(out[part], prev[part]);
+  const drop = (dir) => {
+    for (const [name] of out.dirs[dir] || []) {
+      const abs = path.join(dir, name);
+      if (out.dirs[abs]) drop(abs);
+      delete out.files[abs];
+    }
+    for (const part of ["dirs", "dirAt", "sums"]) delete out[part][dir];
+  };
   const wanted = folders.map((f) => path.resolve(f));
   const found = new Set();
   const touched = (dir) => wanted.filter((f) => f === dir || f.startsWith(dir + path.sep)).map((f) => found.add(f)).length > 0;
-  const keep = (dir) => {
-    const list = prev.dirs[dir];
-    out.dirs[dir] = list;
-    if (prev.dirAt[dir] != null) out.dirAt[dir] = prev.dirAt[dir];
-    out.sums[dir] = prev.sums[dir];
-    out.reused++;
-    for (const [name, kind] of list) {
-      const abs = path.join(dir, name);
-      if (kind === DIR) { if (prev.dirs[abs]) keep(abs); } else if (prev.files[abs]) out.files[abs] = prev.files[abs];
+  for (const [roots, again] of [[movies, read], [shows, deep]]) {
+    for (const root of roots) {
+      const before = prev.dirs[root] || [];
+      const had = new Set(titleFolders(root, before));
+      for (const [name, kind] of before) if (kind !== DIR) delete out.files[path.join(root, name)];
+      for (const part of ["dirs", "dirAt", "sums"]) delete out[part][root];
+      yield;
+      for (const dir of titleFolders(root, read(root))) {
+        yield;
+        had.delete(dir);
+        if (!touched(dir) && prev.dirs[dir] && out.dirs[dir]) { out.reused++; continue; }
+        drop(dir);
+        again(dir);
+      }
+      for (const dir of had) drop(dir); // (gone from the root)
     }
-  };
-  for (const root of movies) for (const dir of titleFolders(root, read(root))) if (!touched(dir) && prev.dirs[dir]) keep(dir); else read(dir);
-  for (const root of shows) for (const dir of titleFolders(root, read(root))) if (!touched(dir) && prev.dirs[dir]) keep(dir); else deep(dir);
+  }
   // (a path that is there and under no title folder: written another way than the roots are)
-  return wanted.some((f) => !found.has(f) && fs.existsSync(f)) ? null : finish(out);
+  if (wanted.some((f) => !found.has(f) && fs.existsSync(f))) return null;
+  out.hash = yield* digestSteps(out.sums);
+  return out;
 };
+const patch = (...args) => slices.finish(patchSteps(...args));
 
 const sameList = (a, b) => {
   if (a.length !== b.length) return false;
@@ -131,10 +149,10 @@ const sumOf = (dir, list, files) => {
   }
   return h.digest("base64");
 };
-const digest = (sums) => {
+const digestSteps = function* (sums) {
   const h = crypto.createHash("sha1");
-  for (const dir of Object.keys(sums).sort()) h.update(`${dir}\u0000${sums[dir]}\u0001`);
+  for (const dir of Object.keys(sums).sort()) { h.update(`${dir}\u0000${sums[dir]}\u0001`); yield; }
   return h.digest("hex");
 };
 
-module.exports = { walk, patch, DIR, FILE };
+module.exports = { walk, patch, patchSteps, DIR, FILE };

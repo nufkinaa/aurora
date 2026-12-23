@@ -6,7 +6,7 @@ import { api } from "../api.js";
 import { playerPrefs } from "../store.js";
 import { untilLeave } from "../router.js";
 import { openItem } from "../components.js";
-import { goLine, switchLine, part, later, prefNow, savePref, sinceWords } from "./lines.js";
+import { goLine, switchLine, part, later, prefNow, savePref, sinceWords, hasYou } from "./lines.js";
 
 // ---------- people whose recommendations you muted ----------
 const openMuted = (settings, line) => {
@@ -42,8 +42,9 @@ const recommendations = async () => {
 
 export const watching = () => {
   const kid = !!state.profile.kids;
-  const like = part("What you like",
-    goLine({ label: "Pick a few you loved", note: "Home learns from them.", to: "#/taste", ui: "settings.taste" }),
+  // (what is yours stands on You, where there is one: screens/you.js)
+  const like = hasYou() ? part("From people here") : part("What you like",
+    goLine({ label: "Your taste", note: "Pick a few you loved. Home learns from them.", to: "#/taste", ui: "settings.taste" }),
     goLine({ label: "What you've watched", to: "#/preferences/watched", ui: "settings.history" }),
     goLine({ label: "Your year in Aurora", note: "Your hours, your number one, and what kind of viewer you are.", to: "#/wrapped", ui: "settings.wrapped" }));
   return [
@@ -52,7 +53,7 @@ export const watching = () => {
       switchLine({ label: "Always skip intros", note: "Recaps too. You can always go back.", on: prefNow("skipIntros", false) === true, ui: "settings.skipintros", set: (on) => savePref({ skipIntros: on }) }),
       !kid && switchLine({ label: "Have the next episode ready", note: "Aurora fetches it while you watch, so it starts at once.", on: prefNow("smartDownloads", true) !== false, ui: "settings.smartnext", set: (on) => savePref({ smartDownloads: on }) }),
       switchLine({ label: "Trailers on Home", note: "On a TV or a computer, what Aurora suggests shows its trailer after a few seconds, without sound.", on: trailersWanted(), ui: "settings.trailers", set: (on) => savePref({ homeTrailers: on }) })),
-    kid ? like : later(like, recommendations()),
+    kid ? !hasYou() && like : later(like, recommendations()),
   ];
 };
 

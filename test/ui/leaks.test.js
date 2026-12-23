@@ -30,6 +30,24 @@ const alive = async (page, cdp) => {
   return left;
 };
 const leftAlive = (page) => page.evaluate(() => (window.__left || []).filter((r) => { const el = r.ref.deref(); return el && !el.isConnected; }).map((r) => r.at));
+// (a phone has no light beside the large picture: what waited for a wide window kept every page it had been on)
+ui.test("on a phone: the pages with a large picture are let go too", { viewport: { width: 390, height: 844 } }, async ({ page, context, goto, signIn, freshProfile, lib }) => {
+  await signIn(await freshProfile());
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("HeapProfiler.enable");
+  for (let round = 0; round < 3; round++) {
+    for (const id of [lib.film1.id, lib.film2.id]) {
+      await goto(`#/movie/${id}`);
+      await page.locator("#app .hero-img.in").first().waitFor();
+      await remember(page, "#app .screen");
+    }
+    await goto("#/you");
+    await remember(page, "#app .screen");
+  }
+  await goto("#/downloads");
+  assert.deepEqual(await alive(page, cdp), [], "screens that were left are still alive");
+});
+
 const hung = (page) => page.evaluate(async () => {
   const ws = await import("/js/ws.js");
   const router = await import("/js/router.js");

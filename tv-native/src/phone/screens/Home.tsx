@@ -1,15 +1,17 @@
-// Home: one title carries it, the one you are in the middle of, then the rows. What is on it and how a
-// new answer gets there without moving anything: ../../useHome.ts.
-import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {FlatList, ListRenderItemInfo, RefreshControl, StyleSheet, View, ViewToken, useWindowDimensions} from 'react-native';
+// Home: something Aurora suggests carries it, then what you are in the middle of, whole on the first screen,
+// then the rows. Which suggestion: ../../useSuggestion.ts. How a new answer gets on the page without moving
+// anything: ../../useHome.ts.
+import React, {useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore} from 'react';
+import {FlatList, ListRenderItemInfo, RefreshControl, StyleProp, StyleSheet, View, ViewStyle, ViewToken, useWindowDimensions} from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {useIsFocused} from '@react-navigation/native';
 import {HeroItem, HomeRow, PartySummary} from '../../api';
 import {useApp} from '../../AppContext';
-import {itemKey, Look} from '../../homeMerge';
+import type {Look} from '../../homeMerge';
 import {markLaunch} from '../../homeSnapshot';
-import {leadWords} from '../../leadWords';
-import {lengthWords} from '../../when';
+import type {Lead} from '../../lead';
+import {copyOf, pickWords, playsAtOnce} from '../../leadWords';
+import {listable} from '../../myList';
 import {canNavigate} from '../../navLock';
 import {useMe} from '../../navSection';
 import {openItem} from '../../openItem';
@@ -17,11 +19,15 @@ import {openPeek} from '../../overlay';
 import {resolvePartyRoute} from '../../party';
 import {showToast} from '../../toast';
 import {useHome} from '../../useHome';
+import {householdChanged} from '../../householdLive';
+import {takeOffReady} from '../../useMyDownloads';
 import {useParties} from '../../useParties';
 import {artNow} from '../../artPrefetch';
-import {nextOf, picksOf, useTurns} from '../../turns';
+import {CONTINUE} from '../../turns';
+import {useListed} from '../../useListed';
+import {track} from '../../usage';
+import {useSuggestion} from '../../useSuggestion';
 import {useWrappedShortcut} from '../../wrappedSeason';
-import {CONTINUE, openOn, Turn} from '../homeLead';
 import {LISTS} from '../lowEnd';
 import {pushPhone, usePNav} from '../nav';
 import {onReselect, useTab} from '../tabs';
@@ -29,7 +35,7 @@ import Bone, {BoneShelf} from '../ui/Bone';
 import Btn from '../ui/Btn';
 import {useDockSpace} from '../ui/Dock';
 import Empty from '../ui/Empty';
-import Hero, {heroArt, useHeroHeight, useSideways} from '../ui/Hero';
+import Hero, {heroArt, HomeHero, nameArt, useHomeHero, useSideways} from '../ui/Hero';
 import Note from '../ui/Note';
 import Shelf from '../ui/Shelf';
 import Top, {useBarBottom, useTop} from '../ui/Top';
@@ -37,7 +43,7 @@ import {useSides} from '../ui/sides';
 import {colors, radius, size, space} from '../theme';
 
 const fromWhom = (i: HeroItem) => i.meta || null; // "From Dana"
-const isFile = (i: HeroItem) => i.type === 'movie' && i.source !== 'stream' && !!i.id && !String(i.id).startsWith('torrent|');
+const GAP = 22; // under the large picture
 
 export default function Home() {
   const {profileId} = useApp();
@@ -45,8 +51,8 @@ export default function Home() {
   const me = useMe(profileId);
   const focused = useIsFocused();
   const live = useTab() === 'home' && focused;
-  const {height} = useWindowDimensions();
-  const heroH = useHeroHeight();
+  const going = useRef(false);
+  const hero = useHomeHero();
   const barBottom = useBarBottom();
   const dock = useDockSpace();
   const top = useTop();
@@ -56,40 +62,31 @@ export default function Home() {
 
   // ---- what the viewer sees now, for the merge ----
   const y = useRef(0);
-  const touched = useRef(false);
   const rowsSeen = useRef<string[]>([]);
   const cardsSeen = useRef(new Map<string, number>()).current;
   const rowsRef = useRef<HomeRow[]>([]);
   const look = useRef<() => Look>(() => ({
     rows: rowsSeen.current.map(id => ({id, from: 0, to: cardsSeen.get(id) ?? 3})),
     above: rowsSeen.current.length ? Math.max(0, rowsRef.current.findIndex(r => r.id === rowsSeen.current[0])) : 0,
-    heroVisible: y.current < heroH,
+    heroVisible: y.current < hero(going.current).h,
   }));
-  const {data, error, retry, pull, remove, viewMoved} = useHome(profileId, live, look);
+  const {data, audience, asOf, begun, error, retry, pull, remove, viewMoved} = useHome(profileId, live, look);
   const parties = useParties(live, profileId);
 
-  // The title on show stays as long as somebody looks at it; another one takes over only before the page
-  // has been touched, or once it is out of sight.
-  const shown = useRef<string | null>(null);
-  useEffect(() => {
-    if (!live) touched.current = false;
-  }, [live]);
-  const [turn, setTurn] = useState<Turn | null>(null);
-  const page = useMemo(() => {
-    if (!data) return null;
-    const o = openOn(data, touched.current && y.current < height * 0.7 ? shown.current : null, turn);
-    shown.current = itemKey(o.lead || o.pick) || null;
-    return o;
-  }, [data, height, turn]);
-  // While nobody touches the page it goes on to a few titles picked for them, and back (turns.ts).
-  const {stop, meant} = useTurns({
+  const rows = useMemo(() => data?.rows.filter(r => r.items.length > 0) || [], [data]);
+  rowsRef.current = rows;
+  going.current = rows[0]?.id === CONTINUE;
+  const {lead, stop, plays, another, others, dismiss} = useSuggestion({
+    profileId,
+    data,
+    audience,
+    asOf,
     live,
-    next: () => (data && y.current < 40 ? nextOf(picksOf(data), page?.pick !== page?.own ? itemKey(page?.pick) || null : null, itemKey(page?.own)) : undefined),
-    now: () => page?.lead || page?.pick || null,
-    soon: i => artNow([heroArt(i)]),
-    go: i => setTurn({to: i && itemKey(i)}),
+    may: () => y.current < 40,
+    soon: i => artNow([heroArt(i), nameArt(i)]),
+    played: begun,
   });
-  rowsRef.current = data?.rows || [];
+  const has = useSyncExternalStore(lead.subscribe, () => !!lead.get());
 
   useEffect(() => onReselect(t => t === 'home' && list.current?.scrollToOffset({offset: 0, animated: true})), []);
   useEffect(() => {
@@ -99,41 +96,43 @@ export default function Home() {
   // ---- presses ----
   const play = useCallback(
     (i: HeroItem) => {
-      const copy = isFile(i) ? i.id : i.type === 'movie' ? i.inLibrary : null;
-      const opens = leadWords(i).opens;
-      if (!copy && !opens) return openItem(nav, i); // (it asks canNavigate itself, and that answers yes once)
+      const copy = copyOf(i);
+      if (!copy && playsAtOnce(i)) return openItem(nav, i); // (it asks canNavigate itself, and that answers yes once)
       if (!canNavigate(nav as never)) return;
       if (copy) nav.push('Player', {id: copy, title: i.title});
       else nav.push('Detail', {item: i, save: !!i.seriesKey});
     },
     [nav],
   );
-  const openPage = (i: HeroItem) => canNavigate(nav as never) && nav.push('Detail', {item: i.showId && i.type !== 'show' ? {id: i.showId, title: i.showTitle || i.title, type: 'show', imdbId: i.imdbId} : i});
+  // (a suggestion that is not here: its page gets it, and plays it)
+  const watch = (i: HeroItem) => {
+    if (!canNavigate(nav as never)) return;
+    const copy = copyOf(i);
+    if (copy) nav.push('Player', {id: copy, title: i.title});
+    else nav.push('Detail', {item: i, save: true});
+    if (copy) plays(i, copy);
+  };
+  const swiped = (by: 1 | -1) => {
+    if (others()) track('feat', {f: 'hero-swipe'});
+    another(by);
+  };
+  const openPage = (i: HeroItem) => canNavigate(nav as never) && nav.push('Detail', {item: i});
   const open = useCallback((i: HeroItem) => openItem(nav, i), [nav]);
   const letGo = useCallback((i: HeroItem) => remove(i, true), [remove]);
   const menu = useCallback((i: HeroItem) => openPeek(i), []);
+  const menuOfReady = useCallback((i: HeroItem) => openPeek(i, x => void takeOffReady(profileId, x, householdChanged)), [profileId]);
   const menuOfMine = useCallback((i: HeroItem) => openPeek(i, letGo, {removeLabel: 'Remove from this row'}), [letGo]);
   const menuOfLead = (i: HeroItem) =>
-    openPeek(
-      i,
-      i === page?.lead
-        ? x => {
-            touched.current = false;
-            letGo(x);
-          }
-        : undefined,
-      {removeLabel: 'Stop watching this', lead: true},
-    );
+    openPeek(i, undefined, {lead: true, listed: listable(i), onAnother: others() ? () => another() : undefined, onDismiss: i.imdbId ? () => dismiss(i) : undefined});
   const join = async (p: PartySummary) => {
     const r = await resolvePartyRoute(p.code);
     if (!r) return showToast('That watch party has ended');
     if (canNavigate(nav as never)) nav.push('Player', {...r, party: p.code});
   };
-  const all = useCallback(() => nav.push('Household', undefined), [nav]);
+  const all = useCallback(() => pushPhone('Household'), []);
   const [pulled, setPulled] = useState(false);
   const refresh = () => {
     setPulled(true);
-    touched.current = false;
     pull().then(ok => {
       setPulled(false);
       if (!ok) showToast("Can't reach Aurora right now");
@@ -147,10 +146,10 @@ export default function Home() {
         <Shelf
           title={r.title}
           items={r.items}
-          wide={r.id === CONTINUE}
+          going={r.id === CONTINUE}
           words={r.id === 'household' ? fromWhom : undefined}
           onPress={r.id === CONTINUE ? play : open}
-          onMenu={r.id === CONTINUE ? menuOfMine : menu}
+          onMenu={r.id === CONTINUE ? menuOfMine : r.id === 'ready' ? menuOfReady : menu}
           id={r.id}
           seen={cardsSeen}
           onAll={r.id === 'household' && r.more ? all : undefined}
@@ -159,13 +158,13 @@ export default function Home() {
         {index === 0 ? <YourYear profileId={profileId} /> : null}
       </>
     ),
-    [play, open, menu, menuOfMine, all, cardsSeen, profileId],
+    [play, open, menu, menuOfMine, menuOfReady, all, cardsSeen, profileId],
   );
   const onRows = useRef(({viewableItems}: {viewableItems: ViewToken<HomeRow>[]}) => {
     rowsSeen.current = viewableItems.map(v => v.item.id);
   }).current;
 
-  if (!page) {
+  if (!data) {
     return (
       <View style={s.root}>
         {error ? (
@@ -177,23 +176,17 @@ export default function Home() {
       </View>
     );
   }
-  const first = page.lead || page.pick;
-  const nothing = !first && !page.rows.length;
+  const nothing = !has && !rows.length;
   return (
-    <View
-      style={s.root}
-      onTouchStart={() => {
-        touched.current = true;
-        stop();
-      }}>
+    <View style={s.root} onTouchStart={stop}>
       <FlatList
         ref={list}
-        data={page.rows}
+        data={rows}
         renderItem={row}
         keyExtractor={r => r.id}
         ListHeaderComponent={
           <>
-            {first ? <First item={first} mine={!!page.lead} onPlay={i => play(meant(i))} onPage={i => openPage(meant(i))} onMore={i => menuOfLead(meant(i))} /> : null}
+            {has ? <First lead={lead} room={hero(going.current)} profileId={profileId} onPlay={i => watch(lead.meant(i))} onPage={i => openPage(lead.meant(i))} onMore={i => menuOfLead(lead.meant(i))} onSwipe={swiped} /> : null}
             {nothing ? (
               <Empty
                 title={me?.kids ? 'Nothing for this age yet' : 'Nothing here yet'}
@@ -201,7 +194,7 @@ export default function Home() {
                 style={{paddingTop: barBottom}}
               />
             ) : (
-              <View style={{height: first ? 22 : barBottom + 20}} />
+              <View style={{height: has ? GAP : barBottom + 20}} />
             )}
             {parties
               .filter(p => p.code)
@@ -213,7 +206,7 @@ export default function Home() {
         ListFooterComponent={
           nothing ? null : (
             <View style={s.choose}>
-              <Btn label="Help me choose" uiId="home.choose" onPress={() => nav.push('Pick', undefined)} />
+              <Btn label="Help me choose" uiId="home.choose" onPress={() => pushPhone('Pick')} />
             </View>
           )
         }
@@ -241,25 +234,28 @@ export default function Home() {
 
 const SEEN = {itemVisiblePercentThreshold: 5};
 
-/** The title that carries the page. `mine`: you are in the middle of it; else it is a suggestion. */
-function First({item, mine, onPlay, onPage, onMore}: {item: HeroItem; mine: boolean; onPlay: (i: HeroItem) => void; onPage: (i: HeroItem) => void; onMore: (i: HeroItem) => void}) {
-  const w = leadWords(item);
-  const episode = item.season != null && item.episode != null;
-  const about = !mine && ['Picked for you', item.rating ? {score: item.rating} : null, item.year ? String(item.year) : null, item.duration ? lengthWords(item.duration) : item.genres?.[0]];
+type Press = (i: HeroItem) => void;
+/** The suggestion that carries the page. */
+function First({lead, room, profileId, onPlay, onPage, onMore, onSwipe}: {lead: Lead; room: HomeHero; profileId: string; onPlay: Press; onPage: Press; onMore: Press; onSwipe: (by: 1 | -1) => void}) {
+  const item = useSyncExternalStore(lead.subscribe, lead.get);
+  const {width, fontScale} = useWindowDimensions();
+  // the word Play always has room: Details gives way first, then it is its icon alone, then the squares are narrower
+  const narrow = width < (fontScale > 1.1 ? 384 : 360);
+  const slim = width < 340 && s.slim;
+  if (!item) return null;
+  const w = pickWords(item);
   return (
-    <Hero
-      item={item}
-      share={w.share}
-      facts={about || undefined}
-      small={mine ? (episode ? w.small : [item.year, item.genres?.[0]].filter(Boolean).join(' · ')) : null}
-      big={mine ? w.big : null}
-      ends={w.left}
-      story={mine ? null : item.synopsis}>
-      <Btn primary wide icon={w.act === 'Have a look' ? undefined : 'play'} label={w.act} uiId="home.hero.play" onPress={() => onPlay(item)} />
-      {mine && w.page ? <Btn label={w.page} uiId="home.hero.details" onPress={() => onPage(item)} /> : null}
-      <Btn icon="more" says="More" uiId="home.hero.more" onPress={() => onMore(item)} />
+    <Hero item={item} height={room.h} low={room.low} why={w.why} facts={[w.score ? {score: w.score} : null, ...w.facts]} story={room.story ? w.story : null} onSwipe={onSwipe}>
+      <Btn primary wide icon="play" label="Play" uiId="home.hero.play" onPress={() => onPlay(item)} />
+      <Btn label={narrow ? undefined : 'Details'} icon={narrow ? 'info' : undefined} says="Details" uiId="home.hero.details" style={narrow ? slim : width < 384 && s.close} onPress={() => onPage(item)} />
+      {listable(item) ? <Listed item={item} lead={lead} profileId={profileId} style={slim} /> : null}
+      <Btn icon="more" says="More" uiId="home.hero.more" style={slim} onPress={() => onMore(item)} />
     </Hero>
   );
+}
+function Listed({item, lead, profileId, style}: {item: HeroItem; lead: Lead; profileId: string; style: StyleProp<ViewStyle>}) {
+  const {listed, toggle} = useListed(profileId, item);
+  return <Btn icon={listed ? 'check' : 'plus'} says={listed ? 'Remove from My List' : 'Add to My List'} uiId="home.hero.mylist" style={style} onPress={() => lead.meant(item) === item && toggle()} />;
 }
 
 /** The year, until it is over, under the first row; it can be put away. */
@@ -278,9 +274,9 @@ function YourYear({profileId}: {profileId: string}) {
   return <Note icon="star" text="Your 2026 is ready" action="See it" uiId="home.wrapped" onPress={() => pushPhone('Wrapped')} onHide={hide} uiIdHide="home.wrapped.hide" />;
 }
 
-/** The page's own shape while the first answer is on its way. */
-function Outline() {
-  const h = useHeroHeight();
+/** The page's own shape while the first answer is on its way (and while it is asked whether somebody is new: navigation.tsx). */
+export function Outline() {
+  const {h} = useHomeHero()(true);
   return (
     <View importantForAccessibility="no-hide-descendants">
       <View style={[s.outline, {height: h}]}>
@@ -288,7 +284,7 @@ function Outline() {
         <Bone w={150} h={26} r={9} />
         <Bone w="100%" h={size.button} r={radius.button} />
       </View>
-      <View style={{height: 22}} />
+      <View style={{height: GAP}} />
       <BoneShelf wide />
       <BoneShelf />
     </View>
@@ -297,6 +293,8 @@ function Outline() {
 
 const s = StyleSheet.create({
   root: {flex: 1},
+  close: {paddingHorizontal: 14},
+  slim: {width: 46},
   choose: {alignItems: 'center', paddingHorizontal: space.page, paddingTop: 8, paddingBottom: 40},
   outline: {justifyContent: 'flex-end', alignItems: 'center', gap: 18, paddingHorizontal: space.page, paddingBottom: size.bend + 40},
 });

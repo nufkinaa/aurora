@@ -51,11 +51,11 @@ const stand = (() => {
     const u = decodeURIComponent((/[?&]u=([^&]*)/.exec(url) || [])[1] || "");
     const w = Number((/[?&]w=(\d+)/.exec(url) || [])[1]) || 1280;
     if (/\/logo\//.test(u)) return { type: "image/png", body: name() };
-    const step = [480, 960, 1280, 1920].find((s) => s >= w) || 1920;
+    const step = [480, 960, 1280, 1600, 1920].find((s) => s >= w) || 1920;
     return { type: "image/webp", body: wide(step) };
   };
 })();
-for (const w of [100, 900, 1200, 1900]) stand(`/img/ext?u=x&w=${w}`);
+for (const w of [100, 900, 1200, 1500, 1900]) stand(`/img/ext?u=x&w=${w}`);
 
 // Between the TLS front and the server: counts, and hands out the stand-in pictures.
 const middle = (to) => new Promise((resolve) => {
@@ -88,6 +88,13 @@ const middle = (to) => new Promise((resolve) => {
 const PROBE = () => {
   if (window.__visit || window.top !== window) return;
   const v = (window.__visit = { cls: 0, blocked: 0, longest: 0, shifts: [] });
+  // (when the server's answer to these words was there: what stands on the page before it is the letter before)
+  const real = window.fetch;
+  window.fetch = function (u, o) {
+    const p = real.apply(this, arguments);
+    try { const at = new URL(u && u.url || u, location.href); if (at.pathname === "/api/search") p.then(() => { (v.answered ||= {})[at.searchParams.get("q")] = performance.now(); }, () => {}); } catch {}
+    return p;
+  };
   try { performance.setResourceTimingBufferSize(3000); } catch {}
   try { new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) { v.cls += e.value; v.shifts.push([Math.round(e.startTime), +e.value.toFixed(4), e.sources.slice(0, 3).map((s) => s.node && (s.node.className || s.node.nodeName)).join(" | ")]); } }).observe({ type: "layout-shift", buffered: true }); } catch {}
   try { new PerformanceObserver((l) => { for (const e of l.getEntries()) { if (!v.pics || e.startTime < v.pics) { v.blocked += e.duration; v.longest = Math.max(v.longest, e.duration); } } }).observe({ type: "longtask", buffered: true }); } catch {}
@@ -136,7 +143,7 @@ const open = async (dir, c, port, session, profile) => {
 const visit = async (b, mid, line, shot) => {
   const from = Date.now();
   const n0 = mid.seen.length, kb0 = line.stats().down;
-  await b.page.goto(b.url, { waitUntil: "commit" });
+  await b.page.goto(b.url, { waitUntil: "commit", timeout: 120000 });
   await b.page.waitForFunction(() => window.__visit && window.__visit.pics, null, { timeout: 120000, polling: 50 });
   const picsKb = line.stats().down - kb0, picsReqs = mid.seen.length - n0;
   if (shot) await b.page.screenshot({ path: shot });
@@ -194,9 +201,10 @@ const pageTo = async (b, press, there) => {
 };
 // The last letter typed to its answer.
 const typed = async (b, field, words) => {
-  await b.page.evaluate((n) => {
-    const w = (window.__go = { block: 0 });
+  await b.page.evaluate((words) => {
+    const n = words.length, w = (window.__go = { block: 0 });
     const look = () => {
+      if (!(window.__visit.answered || {})[words]) return void requestAnimationFrame(look);
       const now = performance.now(), body = document.querySelector(".find-body:not(.stale)");
       if (w.t0 && body && body.querySelector(".find-best .find-title, .grids .card, .find-person") && !w.there) w.there = now - w.t0;
       if (w.there) {
@@ -206,7 +214,7 @@ const typed = async (b, field, words) => {
       if (!w.pics) requestAnimationFrame(look);
     };
     addEventListener("input", (e) => { if (e.target.value.length === n) { w.t0 = performance.now(); requestAnimationFrame(look); } }, { capture: true });
-  }, words.length);
+  }, words);
   await field.pressSequentially(words, { delay: 120 });
   await b.page.waitForFunction(() => window.__go.pics || performance.now() - window.__go.t0 > 15000, null, { timeout: 20000, polling: 30 });
   const w = await b.page.evaluate(() => window.__go);

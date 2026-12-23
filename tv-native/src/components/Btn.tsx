@@ -24,15 +24,18 @@ export default function Btn({
   dim,
   hasTVPreferredFocus,
   edgeLeft,
+  holdLeft,
   onPress,
   onFocusChange,
   onLongPress,
   uiId,
+  says,
   ref,
 }: {
   uiId?: string; // [analytics] which control this is (Focusable.uiId)
-  // Empty: a round-cornered square with the icon alone (say what it is with `icon`).
+  // Empty: a round-cornered square with the icon alone (say what it is with `says`).
   label: string;
+  says?: string;
   icon?: IconName;
   // An emoji before the label.
   glyph?: string;
@@ -49,6 +52,8 @@ export default function Btn({
   dim?: boolean;
   hasTVPreferredFocus?: boolean;
   edgeLeft?: boolean;
+  // LEFT from here stays put (Focusable's holdLeft).
+  holdLeft?: boolean;
   onPress: () => void;
   onLongPress?: () => void;
   onFocusChange?: (focused: boolean) => void;
@@ -62,8 +67,9 @@ export default function Btn({
       scaleTo={1.04}
       hasTVPreferredFocus={hasTVPreferredFocus}
       edgeLeft={edgeLeft}
+      holdLeft={holdLeft}
       uiId={uiId}
-      accessibilityLabel={label || icon}
+      accessibilityLabel={says || label || icon}
       onFocusChange={onFocusChange}
       onLongPress={onLongPress}
       // (an untagged button is named in a report's trail by its label)

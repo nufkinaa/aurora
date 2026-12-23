@@ -12,7 +12,8 @@ let H, base, scanner, imdb, profiles, inuse;
 const people = {};
 const write = (dir, name, bytes = 40000) => { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, name), Buffer.alloc(bytes, 1)); return path.join(dir, name); };
 const admin = async (url) => (await fetch(base + url, { headers: { "X-Admin-Password": ADMIN } })).json();
-const line = async (id) => (await admin("/api/admin/titles")).titles.find((t) => t.id === id);
+// (what is 0 or false goes unsaid)
+const line = async (id) => ({ watched: 0, midway: 0, playing: false, ...(await admin("/api/admin/titles")).titles.find((t) => t.id === id) });
 const page = (id) => admin(`/api/admin/titles/${id}`);
 const said = ({ watched, midway, playing }) => ({ watched, midway, playing });
 
@@ -49,6 +50,10 @@ for (const [title, imdbId] of [["Known Film", "tt7000001"], ["Unknown Film", nul
     profiles.setProgress(people.Dana, film.id, 3000, 6000);
     assert.equal((await line(film.id)).midway, 1);
     assert.equal((await page(film.id)).watchers.length, 2);
+    // both of them saw it to the end, each in another file: two people
+    profiles.setProgress(people.Dana, film.id, 5995, 6000);
+    assert.deepEqual(said(await line(film.id)), { watched: 2, midway: 0, playing: false });
+    assert.deepEqual(said(await page(film.id)), { watched: 2, midway: 0, playing: false });
     inuse.touch(other);
     assert.equal((await line(film.id)).playing, true, "somebody is playing the other version now");
     assert.equal((await page(film.id)).playing, true);

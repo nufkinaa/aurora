@@ -196,6 +196,7 @@ export const addEnd = (player) => {
       if (!player.inParty()) player.carryTouch(n.id);
       return player.goNext(n);
     }
+    player.leaveNativeFs();
     if (isShow && player.nextKnown) {
       // offered already (its credits were chosen), or not started by itself here: offered large
       if (player.upNextEl) return player.upNextEl.classList.add("big");

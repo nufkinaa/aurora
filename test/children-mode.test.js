@@ -286,6 +286,11 @@ test("a parent's account in children mode keeps the parent's own to itself: what
       return [h.body.items.map((i) => i.title).sort(), s.body.items, l.body.items.length];
     };
     assert.deepEqual(await all(), [["Cartoon", "Horror"], ["horror"], 1]);
+    // (the page "You": the newest few, and how much there is in all)
+    const mine = async (n) => (await srv.call("GET", `/api/profiles/mum/watch-history?n=${n}`, null, S)).body;
+    const one = await mine(1);
+    assert.deepEqual([one.items.length, one.movies, one.shows, one.loved, one.loves, one.sec], [1, 2, 0, 0, [], 0]);
+    for (const odd of ["0", "-3", "x"]) assert.deepEqual(Object.keys(await mine(odd)), ["items"], `n=${odd}`);
     await srv.call("POST", "/api/profiles/mum/child-mode", { maxAge: 7, newPasscode: "2468" }, S);
     assert.deepEqual((await srv.call("GET", "/api/profiles/mum/searches", null, S)).body.items, []);
     assert.deepEqual((await srv.call("POST", "/api/profiles/mum/searches", { q: "peppa" }, S)).body.items, []);
@@ -293,6 +298,18 @@ test("a parent's account in children mode keeps the parent's own to itself: what
     assert.equal(taken, 1, "the news waits for the parent");
     const h = await srv.call("GET", "/api/profiles/mum/watch-history", null, S);
     assert.equal(h.body.items.some((i) => i.title === "Horror"), false);
+    // (You says nothing of the parent's: no counts; and what suits the child, though older, is not cut away by what does not)
+    const discover = require("../src/media/discover");
+    const kept = [discover.certificateCached, discover.certificateAge];
+    [discover.certificateCached, discover.certificateAge] = [(id) => ({ tt7100001: "6+", tt7100002: "18+" })[id] || null, (id) => ({ tt7100001: 6, tt7100002: 18 })[id] ?? null];
+    try {
+      const st = profiles._internals.store.data.state.mum;
+      st.titles = { ...st.titles, tt7100001: { ...seen(true), updatedAt: 10 }, tt7100002: { ...seen(true), updatedAt: 9000 } };
+      st.streamItems = { a: { imdbId: "tt7100001", title: "Ducklings" }, b: { imdbId: "tt7100002", title: "Gore" } };
+      st.titles.tt7100001.itemId = "a"; st.titles.tt7100002.itemId = "b";
+      const b = await mine(1);
+      assert.deepEqual([Object.keys(b), b.items.map((i) => i.title)], [["items"], ["Ducklings"]]);
+    } finally { [discover.certificateCached, discover.certificateAge] = kept; }
     assert.equal((await srv.call("DELETE", "/api/profiles/mum/searches", null, S)).status, 403);
     assert.deepEqual(profiles.searchesOf("mum"), ["horror"], "a child's search is not kept with the parent's, and does not clean it");
     const party = require("../src/lib/party");

@@ -136,6 +136,20 @@ test("the list: finished by everyone who started it, on nobody's My List, old en
   assert.ok(zero.body.safe.some((x) => x.key === `m:${ids.fresh}`));
 });
 
+test("the list is worked out a few files at a time, and one title's copies without the rest of the library", async () => {
+  const freespace = S("media/freespace");
+  const work = freespace.gathering({ days: 60 });
+  let steps = 0;
+  let r;
+  while (!(r = work.next()).done) steps++;
+  assert.ok(steps > Object.keys(ids).length, `${steps} places to stop at`);
+  assert.deepEqual(r.value.duplicates, freespace.gather({ days: 60 }).duplicates);
+  const copies = S("media/copies");
+  const one = copies.view().find((g) => g.copies.some((c) => c.libraryId === ids.twiceA));
+  const { value } = (() => { const g = copies.viewing(new Set([ids.twiceA])); let x; do x = g.next(); while (!x.done); return x; })();
+  assert.deepEqual(value, [one], "both files of that film, and nothing else");
+});
+
 test("remove: only the confirmed keys, each checked again; a key no longer safe and a made-up key are kept", async () => {
   // between the list and the yes, Ben puts Later Film on his My List
   onList("p-ben", ids.later);

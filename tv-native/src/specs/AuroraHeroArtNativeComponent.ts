@@ -1,8 +1,9 @@
 // The picture that carries Home and a title's page, cut along the horizon and lit as far as the
 // viewer is through the title (AuroraHeroArtView.kt). Its React children (a trailer) lie in the
 // picture's place, under its light. On Home it fades with the AuroraSlideColumn that shares `link`. Addresses arrive resolved.
-import {codegenNativeComponent} from 'react-native';
+import {codegenNativeCommands, codegenNativeComponent} from 'react-native';
 import type {CodegenTypes as CT, HostComponent, ViewProps} from 'react-native';
+import type * as React from 'react';
 
 interface NativeProps extends ViewProps {
   // The AuroraSlideColumn this art follows (same string on both).
@@ -29,4 +30,17 @@ interface NativeProps extends ViewProps {
   fadeInAt?: CT.WithDefault<CT.Double, 0>;
 }
 
-export default codegenNativeComponent<NativeProps>('AuroraHeroArt') as HostComponent<NativeProps>;
+type ComponentType = HostComponent<NativeProps>;
+
+interface NativeCommands {
+  // Where the film in the picture is, for the light on the horizon under it: its number (another film, another
+  // number), where it is and how long it is (ms), whether it runs. The light goes on from there by itself, and
+  // goes out when `moving` ends, the picture changes or the column leaves.
+  film: (viewRef: React.ElementRef<ComponentType>, film: CT.Int32, at: CT.Double, of: CT.Double, runs: boolean) => void;
+}
+
+export const Commands: NativeCommands = codegenNativeCommands<NativeCommands>({
+  supportedCommands: ['film'],
+});
+
+export default codegenNativeComponent<NativeProps>('AuroraHeroArt') as ComponentType;

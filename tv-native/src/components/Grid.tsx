@@ -1,21 +1,23 @@
-// A wall of posters, as long as it has to be: the page's head scrolls away with it, only the rows near
-// the screen exist, and a row is made once (ten thousand titles cost what fifty do). The keys of its
-// cells are their PLACES: another genre hands the cards on screen new titles instead of building new
-// cards, and the focus stays where it is.
-import React, {useCallback, useEffect, useImperativeHandle, useMemo, useRef} from 'react';
-import {FlatList, StyleSheet, Text, TVFocusGuideView, View} from 'react-native';
+// A wall of posters, as long as it has to be: the page's head scrolls away with it, and only the rows
+// near the focus exist. The row that is left behind becomes the next one ahead: its cards get new titles,
+// none is made while a key is held (a FlatList made and dropped seven a row, and dropped frames with them).
+// The keys of its cells are their PLACES: another genre hands the cards on screen new titles instead of
+// building new cards, and the focus stays where it is.
+import React, {useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState} from 'react';
+import {ScrollView, StyleSheet, Text, TVFocusGuideView, View} from 'react-native';
 import Card, {CARD_H, CARD_W} from './Card';
 import Skeleton from './Skeleton';
 import type {HeroItem} from '../api';
 import {artForget, artIdle, limits} from '../artPrefetch';
 import {prefetchable} from '../cardArt';
 import {atRightEdge, focusJustMoved, pressMovedFocus, railOpen, useListClaim, useTVKeys} from '../focus';
-import {GAP, GridGroup, gridOf, GridRow, TITLE_H} from '../gridRows';
+import {FIRST_ROWS, GAP, GridGroup, gridOf, GridRow, headingsRound, rowOf, rowSlots, rowsRound, TITLE_H} from '../gridRows';
 import {cardFocused} from '../holdHint';
 import {useListFocus} from '../listFocus';
 import {isLowRam} from '../perfTier';
 import {pageOf} from '../openItem';
 import {warmItem} from '../prefetch';
+import AuroraWall from '../specs/AuroraWallNativeComponent';
 import theme, {useTvMetrics} from '../theme';
 import {useArrived} from '../useArrived';
 
@@ -26,12 +28,10 @@ const {colors, fontSize, spacing} = theme;
 const REST = 76;
 // What is cut off melts at both ends. (The page's own name begins under the upper one: it is never dimmed.)
 export const FADE = {start: 36, end: REST};
-// Rows made before the first picture, then per step; and how many screens of them are kept.
-const FIRST_ROWS = 3;
-const BATCH_ROWS = 2;
-const SCREENS = 11;
-const SCREENS_LOW = 7;
-const ROWS_PER_SCREEN = 2.7;
+// How many rows are kept, half of them above the focus; and how soon one follows the other at the start.
+const KEPT = 18;
+const KEPT_LOW = 12;
+const NEXT_ROW_MS = 32;
 const NEAR_END = 3;
 
 export type GridHandle = {
@@ -49,6 +49,7 @@ const useShape = () => {
 
 type RowProps = {
   row: GridRow;
+  top: number;
   gap: number;
   cols: number;
   dim?: boolean;
@@ -59,11 +60,11 @@ type RowProps = {
   onFocus: (item: HeroItem, index: number) => void;
 };
 const Cards = React.memo(
-  function CardsOfARow({row, gap, cols, dim, claim, nodeAt, markOf, onOpen, onFocus}: RowProps) {
-    if (row.title != null) return <Text style={styles.title}>{row.title}</Text>;
+  function CardsOfARow({row, top, gap, cols, dim, claim, nodeAt, markOf, onOpen, onFocus}: RowProps) {
+    if (row.title != null) return <Text style={[styles.title, {top}]}>{row.title}</Text>;
     return (
       // (LEFT and RIGHT end at the row's ends: there they belong to the rail and to the page's panel)
-      <TVFocusGuideView trapFocusLeft trapFocusRight style={[styles.row, {gap}, dim && styles.dim]}>
+      <TVFocusGuideView trapFocusLeft trapFocusRight style={[styles.row, styles.placed, {top, gap}, dim && styles.dim]}>
         {row.items.map((item, i) => (
           <Card
             key={i}
@@ -123,34 +124,59 @@ export default function Grid({
 }) {
   const {cols, gap} = useShape();
   const {rows, items} = useMemo(() => gridOf(groups, cols), [groups, cols]);
-  const list = useRef<FlatList<GridRow>>(null);
+  const list = useRef<ScrollView>(null);
 
   const {height} = useTvMetrics();
   const first = rows.find(r => r.items.length);
   // The first row and the whole head go on the screen together: then the row brings the page's name back.
   const headToo = !!first && headH + first.y + CARD_H + REST <= height;
-  const {nodeAt, at, top} = useListFocus(first?.items.length ?? 0, () => list.current?.scrollToOffset({offset: 0, animated: false}));
+  const {nodeAt, at, top} = useListFocus(first?.items.length ?? 0, () => list.current?.scrollTo({y: 0, animated: false}));
   useImperativeHandle(ref, () => ({top}), [top]);
 
-  const now = useRef({items, onEnd});
-  now.current = {items, onEnd};
+  const now = useRef({rows, items, onEnd});
+  now.current = {rows, items, onEnd};
   useEffect(() => () => artForget('grid'), []);
-  const screens = isLowRam() ? SCREENS_LOW : SCREENS;
+
+  // ---- the rows that exist ----
+  const kept = isLowRam() ? KEPT_LOW : KEPT;
+  const [row, setRow] = useState(0); // (the one in focus)
   const arrived = useArrived();
+  // (what nobody sees yet is made once the page has come on, a row at a time)
+  const [ahead, setAhead] = useState(FIRST_ROWS - 1);
+  const none = !rows.length;
+  useEffect(() => {
+    if (none) setAhead(FIRST_ROWS - 1);
+    else if (arrived && ahead < kept + FIRST_ROWS - 1) {
+      const t = setTimeout(() => setAhead(n => n + 1), NEXT_ROW_MS);
+      return () => clearTimeout(t);
+    }
+  }, [none, arrived, ahead, kept]);
+  const {from, to} = rowsRound(rows.length, row, kept, ahead);
+  const places = useMemo(() => new Map(rows.map((r, i) => [r.key, i])), [rows]);
+  const titles = useMemo(() => headingsRound(rows, from, to), [rows, from, to]);
+  const held = useRef<(string | null)[]>([]);
+  const slots = useMemo(() => {
+    held.current = rowSlots(held.current, rows, places, from, to, kept);
+    return held.current.map(k => (k == null ? null : places.get(k)!));
+  }, [rows, places, from, to, kept]);
+  const last = rows[rows.length - 1];
+
   const onFocus = useCallback(
     (item: HeroItem, index: number) => {
       at.current = index;
       cardFocused();
       warmItem(item, pageOf);
-      if (headToo && index < cols) list.current?.scrollToOffset({offset: 0, animated: true});
+      const r = rowOf(now.current.rows, index);
+      setRow(r);
+      if (headToo && index < cols) list.current?.scrollTo({y: 0, animated: true});
       // the pictures below what is mounted, once the remote rests
       artIdle('grid', () => {
-        const from = (Math.floor(index / cols) + 2 + Math.round(((screens - 1) / 2) * ROWS_PER_SCREEN)) * cols;
-        return now.current.items.slice(from, from + limits().gridRows * cols).map(i => prefetchable(i));
+        const next = now.current.rows[rowsRound(now.current.rows.length, r, kept, kept).to];
+        return next ? now.current.items.slice(next.from, next.from + limits().gridRows * cols).map(i => prefetchable(i)) : [];
       });
       if (index >= now.current.items.length - cols * NEAR_END) now.current.onEnd?.();
     },
-    [at, cols, screens, headToo],
+    [at, cols, kept, headToo],
   );
 
   useTVKeys(
@@ -164,40 +190,30 @@ export default function Grid({
 
   const claims = useListClaim('grid', claim && items.length > 0);
   const claimFirst = claims(0);
-  const renderItem = useCallback(
-    ({item: row}: {item: GridRow}) => (
-      <Cards row={row} gap={gap} cols={cols} dim={dim} claim={claimFirst} nodeAt={nodeAt} markOf={markOf} onOpen={onOpen} onFocus={onFocus} />
-    ),
-    [gap, cols, dim, claimFirst, nodeAt, markOf, onOpen, onFocus],
-  );
-  const layoutOf = useCallback(
-    (data: ArrayLike<GridRow> | null | undefined, index: number) => ({index, length: data![index].h, offset: headH + data![index].y}),
-    [headH],
+  const cardsOf = (i: number, key: string) => (
+    <Cards key={key} row={rows[i]} top={headH + rows[i].y} gap={gap} cols={cols} dim={dim} claim={claimFirst} nodeAt={nodeAt} markOf={markOf} onOpen={onOpen} onFocus={onFocus} />
   );
 
   return (
-    <FlatList
-      ref={list}
-      data={rows}
-      renderItem={renderItem}
-      keyExtractor={placeOf}
-      getItemLayout={layoutOf}
-      ListHeaderComponent={<View style={{height: headH}}>{head}</View>}
-      ListEmptyComponent={empty}
-      ListFooterComponent={foot}
-      style={styles.list}
-      contentContainerStyle={styles.content}
-      showsVerticalScrollIndicator={false}
-      fadingEdgeLength={FADE}
-      initialNumToRender={FIRST_ROWS}
-      maxToRenderPerBatch={BATCH_ROWS}
-      // (what nobody sees yet is made once the page has come on)
-      windowSize={arrived ? screens : 1}
-      removeClippedSubviews
-    />
+    <ScrollView ref={list} style={styles.list} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} fadingEdgeLength={FADE} removeClippedSubviews>
+      {/* (one view: in pieces, those off the screen would be taken out, and could not have the focus back) */}
+      <View collapsable={false} style={{height: headH}}>
+        {head}
+      </View>
+      {/* (from the page's top, not from under its head: places are rounded to pixels one by one, and in two
+          steps every other row stood one off) */}
+      {last ? (
+        <AuroraWall removeClippedSubviews style={{marginTop: -headH, height: headH + last.y + last.h}}>
+          {slots.map((i, slot) => (i == null ? null : cardsOf(i, `slot-${slot}`)))}
+          {titles.map(i => cardsOf(i, rows[i].key))}
+        </AuroraWall>
+      ) : (
+        empty
+      )}
+      {foot ? <View collapsable={false}>{foot}</View> : null}
+    </ScrollView>
   );
 }
-const placeOf = (row: GridRow) => row.key;
 
 /** The places of posters that are on their way. */
 export function GridWaiting() {
@@ -219,6 +235,7 @@ const styles = StyleSheet.create({
   list: {flex: 1},
   content: {paddingBottom: REST},
   row: {flexDirection: 'row', height: CARD_H + GAP, paddingLeft: spacing.contentLeft},
+  placed: {position: 'absolute', left: 0, right: 0},
   dim: {opacity: 0.35},
-  title: {height: TITLE_H, paddingTop: 10, paddingLeft: spacing.contentLeft, color: colors.text, fontSize: fontSize.row, lineHeight: 26, fontWeight: '700', letterSpacing: -0.3},
+  title: {position: 'absolute', left: 0, right: 0, height: TITLE_H, paddingTop: 10, paddingLeft: spacing.contentLeft, color: colors.text, fontSize: fontSize.row, lineHeight: 26, fontWeight: '700', letterSpacing: -0.3},
 });

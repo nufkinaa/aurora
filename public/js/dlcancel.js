@@ -20,6 +20,8 @@ export const askCancelDownload = async (job) => {
   try {
     await api.downloadCancel(job.id, state.profile.id);
     downloads.delete(job.id); // (gone from every page at once; the server's own word follows)
+    // (and this device no longer waits for it: "Download" was pressed before it was there)
+    import("./offlineWish.js").then((w) => { const wish = w.wishFor(job); if (wish && wish.scope === "title") w.removeWish(wish.id); }).catch(() => {});
     dispatchEvent(new Event("aurora-downloads-local"));
     toast(`Stopped. ${nameOf(job)} isn't coming.`);
     return true;

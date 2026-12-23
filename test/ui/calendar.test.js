@@ -90,4 +90,19 @@ ui.test("nobody's titles yet: it says how to fill it", async ({ page, goto, sign
   assert.match(await page.textContent(".empty"), /My List/);
 });
 
+ui.test("the smallest iPhone: no month's name lies under Today", { viewport: { width: 320, height: 568 } }, async ({ page, goto, signIn, api, lib }) => {
+  await signIn(await filled(api, lib));
+  await goto("#/calendar");
+  await page.waitForSelector(".cal-nav button");
+  const gap = await page.evaluate(() => {
+    const h = document.getElementById("cal-month"), today = document.querySelector('[data-ui="calendar.today"]');
+    today.hidden = false; // (it is there on every month but this one)
+    h.firstChild.textContent = "September"; // (the longest)
+    const r = document.createRange();
+    r.selectNodeContents(h.firstChild);
+    return Math.round(today.getBoundingClientRect().left - r.getBoundingClientRect().right);
+  });
+  assert.ok(gap >= 2, `${gap} px between September and Today`);
+});
+
 ui.run({ concurrency: 3 });

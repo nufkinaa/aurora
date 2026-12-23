@@ -33,7 +33,7 @@ jest.mock('../../src/phone/ui/Sheet', () => {
   return {
     __esModule: true,
     default: (p: {visible: boolean; title?: string; children: React.ReactNode; footer?: React.ReactNode}) => (p.visible ? R.createElement('Sheet', p, p.title, p.children, p.footer) : null),
-    useCloseSheet: () => (then?: () => void) => then?.(),
+    useFirstField: () => null, useCloseSheet: () => (then?: () => void) => then?.(),
   };
 });
 let mockParams: {deviceId?: string} | undefined;

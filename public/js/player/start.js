@@ -9,7 +9,7 @@ import { progressFor, titleProgressFor } from "../state.js";
 import { playCap, measured, dataMode } from "../net.js";
 import { sameAudio } from "../lang.js";
 import { sndParam, surroundOk } from "../sound.js";
-import { masterVariants as variantsOf, startRung, segmentAt, streamSaves, STREAM_WORTH_SEC, fileNeedsBuffer, rungNeeds } from "../playstart.js";
+import { masterVariants as variantsOf, startRung, segmentAt, easyStart, streamSaves, STREAM_WORTH_SEC, fileNeedsBuffer, rungNeeds } from "../playstart.js";
 import { ls } from "../store.js";
 import { absUrl, loadHlsScript, preflight, progressiveOn } from "./hls.js";
 import { profilePick } from "./picks.js";
@@ -321,7 +321,7 @@ export const prestart = (item, { low = false, restart = false, soft = false } = 
         // (&warm=1, nothing comes back; bounded by jit.warmSegment).
         preflight(v.uri, { low }).then((pl) => {
           if (!pl.ok) return;
-          const seg = segmentAt(pl.text, at);
+          const seg = segmentAt(pl.text, easyStart(r.text, at));
           if (!seg) return;
           const u = new URL(seg, v.uri);
           u.searchParams.set("warm", "1");

@@ -15,7 +15,7 @@ import {useApp} from '../../AppContext';
 import {useMe} from '../../navSection';
 import {navRef} from '../../rootNav';
 import {phoneNative} from '../native';
-import {Arrivals, lookedAtDownloads, useArrivals} from '../arrivals';
+import {Arrivals, useArrivals} from '../arrivals';
 import {placeOf, setTab, Tab, tabSoon, useTab} from '../tabs';
 import {colors, EASE, motion, ramp, size} from '../theme';
 
@@ -54,11 +54,6 @@ export default function Dock({routes}: {/** the stack's screens, the tabs first 
   useEffect(() => {
     if (kids && tab === 'downloads') setTab('home');
   }, [kids, tab]);
-  useEffect(() => {
-    if (place !== 'downloads') return;
-    lookedAtDownloads();
-    return lookedAtDownloads; // (and what lands while one looks)
-  }, [place]);
 
   // the light: only its place and its glow change
   const here = Math.max(0, places.findIndex(p => p.tab === place));

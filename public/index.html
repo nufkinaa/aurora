@@ -101,12 +101,17 @@
        a main.js that died. -->
   <script>
     (() => {
+      // (the worker would answer Safari from the device's copy once more: sw.js)
+      const load = window.__auroraLoad = () => {
+        try { navigator.serviceWorker.controller.postMessage({ type: "anew" }); } catch {}
+        location.reload();
+      };
       const again = window.__auroraAgain = (after, k = "aurora-mixed-reload") => {
         try {
           if (Date.now() - Number(sessionStorage.getItem(k) || 0) < 60000) return false;
           sessionStorage.setItem(k, String(Date.now()));
         } catch { return false; }
-        setTimeout(() => location.reload(), after);
+        setTimeout(load, after);
         return true;
       };
       const say = () => {
@@ -118,14 +123,17 @@
         const go = document.createElement("button");
         go.textContent = "Try again";
         go.style.cssText = "min-height:50px;padding:0 28px;border:0;border-radius:14px;background:#fff;color:#0b0a14;font:inherit;cursor:pointer";
-        go.onclick = () => location.reload();
+        go.onclick = load;
         box.append(navigator.onLine === false ? "No connection" : "Aurora didn't load all the way", go);
         document.body.style.display = "none"; // (what the site still draws, without its styles, is wider than a phone)
         document.documentElement.append(box);
-        addEventListener("online", () => location.reload(), { once: true });
+        addEventListener("online", load, { once: true });
       };
       addEventListener("error", (e) => {
         const t = e.target;
+        // (Safari holds on to a modulepreload that failed: the file stays lost for the next loads of the
+        // page too, "Try again" included, until it is asked for in another way)
+        if (t && t.tagName === "LINK" && t.rel === "modulepreload") return void fetch(t.href).catch(() => {});
         const part = t && ((t.tagName === "SCRIPT" && t.type === "module") || (t.tagName === "LINK" && t.rel === "stylesheet"));
         if (!part && !/Importing binding name|does(?: not|n't) provide an export named/.test(String(e.message || ""))) return;
         if (navigator.onLine !== false && again(part ? 900 : 0)) return;
@@ -149,7 +157,7 @@
           addEventListener("hashchange", (h) => {
             if (inUse(h)) return;
             h.stopImmediatePropagation();
-            location.reload();
+            load();
           }, true);
         });
         if (sw.startMessages) sw.startMessages();
@@ -174,7 +182,7 @@
 <body>
   <header class="bar" id="bar">
     <button class="icon-btn focusable" id="back" type="button" data-ui="nav.back" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5.5M11 5.5 4.5 12l6.5 6.5"/></svg></button>
-    <a class="brand focusable" href="#/" aria-label="Aurora, home" tabindex="-1"><img src="/icon-180.png" alt="" width="28" height="28">Aurora</a>
+    <a class="brand focusable" href="#/" aria-label="Aurora, home" tabindex="-1"><img src="/brand.webp" alt="" width="28" height="28">Aurora</a>
     <nav class="tabs" id="tabs" aria-label="Main">
       <a class="focusable" href="#/" data-place="home" data-ui="nav.home" data-t="Home">Home</a>
       <a class="focusable" href="#/movies" data-place="movies" data-ui="nav.movies" data-t="Movies">Movies</a>

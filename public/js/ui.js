@@ -5,8 +5,9 @@ import { blurOf } from "./blur.js";
 import { warmOffer, warmReset, warmGo } from "./warm.js";
 import { icons } from "./icons.js";
 import { holdBack } from "./back.js";
+import "./keyboard.js";
 import { land } from "./land.js";
-import { pullAway } from "./pull.js";
+import { pullAway, holdStill } from "./pull.js";
 import { ls } from "./store.js";
 export { icons };
 
@@ -113,6 +114,9 @@ export const hapticOnRelease = (ms = 12) => {
   setTimeout(() => { if (releaseArmed) fire(); }, 2500);
 };
 
+// The first letters of a name, where there is no photograph of somebody.
+export const initials = (name) => String(name).trim().split(/\s+/).map((w) => [...w][0] || "").slice(0, 2).join("");
+
 // Route external artwork through the server's disk cache (/img/ext): repeat
 // loads become LAN-instant and browsing survives a flaky internet. Local
 // /img/... URLs and unknown hosts pass through untouched — the server
@@ -136,18 +140,31 @@ const PROXY_ART_HOSTS = new Set([
 // drawn 150px wide on a phone doesn't need a 200 KB scan. Local library
 // covers (/img/<id>) and proxied catalogue art both take it; stills, frames
 // and unknown hosts pass through untouched.
+// 1920: as wide as the catalogue's backdrops come. (This stopped at 1280
+// until 1.6.81, and the billboard — drawn ~2100px wide on a 1080p monitor,
+// more on a scaled laptop — was that picture stretched: elia's "the hero
+// always has low res photos".)
 const ART_MAX = 1920;
-export const artUrl = (u, w) => {
+// On a slow line (net.js) the picture is asked for at the size it is drawn,
+// not at the screen's 2–3× density: about a third of the bytes, and on a
+// phone-sized poster the difference is hard to see.
+const density = () => (lite() ? 1 : Math.min(2, window.devicePixelRatio || 1));
+export const artUrl = (u, w) => sized(u, w && Math.min(ART_MAX, Math.round(w * density())));
+// The one address a title's large picture has on this device: on Home's first screen, on its page, in the
+// wait before its film, and fetched ahead for any of them. (Each worked out a width of its own: a phone
+// fetched every suggestion twice.) In a wide window it stands beside the words (css/n/hero.css). A phone
+// shows a third of its width, on 400 dots an inch: past 1600 nobody sees a difference, and 1920 weighs
+// three quarters more.
+const LARGE = [960, 1280, 1600, 1920]; // (sizes the server makes: src/lib/imgvariant.js)
+export const largeArt = (u) => {
+  const most = Math.min(innerWidth, innerHeight) < 600 ? 1600 : ART_MAX;
+  const w = Math.max(innerWidth * (innerWidth >= 1000 ? 0.78 : 1), (innerHeight * 0.74 * 16) / 9) * density();
+  return sized(u, LARGE.find((step) => step >= Math.min(w, most)));
+};
+// `w`: in the screen's own dots
+const sized = (u, w) => {
   if (!u || typeof u !== "string") return u;
-  // On a slow line (net.js) the picture is asked for at the size it is drawn,
-  // not at the screen's 2–3× density: about a third of the bytes, and on a
-  // phone-sized poster the difference is hard to see.
-  const density = lite() ? 1 : Math.min(2, window.devicePixelRatio || 1);
-  // 1920: as wide as the catalogue's backdrops come. (This stopped at 1280
-  // until 1.6.81, and the billboard — drawn ~2100px wide on a 1080p monitor,
-  // more on a scaled laptop — was that picture stretched: elia's "the hero
-  // always has low res photos".)
-  const wq = w ? `w=${Math.min(ART_MAX, Math.round(w * density))}` : "";
+  const wq = w ? `w=${w}` : "";
   if (u.startsWith("/img/")) {
     // library covers and the cached metadata posters; stills/frames untouched
     return wq && /^\/img\/(?:meta\/)?[A-Za-z0-9._-]+$/.test(u) ? `${u}?${wq}` : u;
@@ -513,12 +530,12 @@ if (typeof window !== "undefined" && window.addEventListener) {
 }
 
 // Re-apply a saved scroll offset until the page is tall enough to hold it
-// (grids and rows fill in over several frames). Any real scroll input wins
-// immediately. Returns a stop() for the route's cleanup. (Same pattern the
+// (grids and rows fill in over several frames). Any real input wins
+// immediately, a press of the mouse too: it opens something else. Returns a stop() for the route's cleanup. (Same pattern the
 // browse grids proved out — hoisted here so Home/Search/My List share it.)
 export const restoreScrollY = (y, forMs = 2000) => {
   if (!y) return () => {};
-  const ABORT_ON = ["wheel", "touchstart", "keydown"];
+  const ABORT_ON = ["wheel", "touchstart", "pointerdown", "keydown"];
   let stop = false;
   const until = performance.now() + forMs;
   const give = () => {
@@ -918,6 +935,7 @@ export const openDialog = ({
     onclick: (e) => { if (e.target === wrap && dismissible) close("outside"); },
   }, card);
   if (dismissible) pullAway(card, () => close("outside"));
+  holdStill(wrap);
   document.addEventListener("ui-back", onBack, true);
   (root || document.fullscreenElement || document.body).append(wrap);
   const pick = () => {

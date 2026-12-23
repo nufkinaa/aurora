@@ -43,7 +43,8 @@ const holdIt = () => {
     return !!top();
   });
 };
-const stepLanded = async () => { for (let i = 0; i < 20 && history.state?.over; i++) await new Promise((r) => setTimeout(r, 20)); };
+// (on time it takes a frame; on a phone that is busy it may take a second, and would then undo the page opened meanwhile)
+const stepLanded = async () => { for (let i = 0; i < 100 && history.state?.over; i++) await new Promise((r) => setTimeout(r, 20)); };
 // Escape from inside a field too (focus.js only leaves the field)
 const onKey = (e) => {
   if (e.key !== "Escape" || !night || !pages.length || currentScope() !== pages[pages.length - 1].node) return;
@@ -58,7 +59,7 @@ const raise = () => {
   const foot = el("div", { class: "door-foot" });
   const x = el("button", { type: "button", class: "icon-btn focusable", "aria-label": "Back", "data-ui": "door.back", html: icons.back, onclick: back });
   const node = el("div", { class: "door login-wrap ui-overlay" },
-    el("div", { class: "door-top" }, x, el("span", { class: "brand", "aria-hidden": "true" }, el("img", { src: "/icon-180.png", alt: "", width: "28", height: "28" }), "Aurora")),
+    el("div", { class: "door-top" }, x, el("span", { class: "brand", "aria-hidden": "true" }, el("img", { src: "/brand.webp", alt: "", width: "28", height: "28" }), "Aurora")),
     stage,
     el("div", { class: "door-ground" }, horizon(0), foot));
   document.documentElement.classList.add("door");

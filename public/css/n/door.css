@@ -2,8 +2,9 @@
 html.door { overflow: hidden; } html.door #app { opacity: 0; }
 .door { position: fixed; z-index: 50; inset: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; --ground: calc(78px + var(--safe-b)); --bend: 74px; --high: 24dvh; }
 /* (a short window takes from the sky above, before anything goes behind the planet) */
-.door-stage { height: 100%; display: grid; grid-template-rows: minmax(calc(var(--bar-h) + 8px), var(--high)) auto minmax(calc(var(--ground) + var(--bend) + 30px), 1fr); justify-items: center; padding: 0 var(--x); } .door-stage::after { content: ""; grid-row: 3; }
+.door-stage { height: 100%; display: grid; grid-template-rows: minmax(calc(var(--bar-h) + 8px), var(--high)) auto minmax(calc(var(--ground) + var(--bend) + 30px), 1fr); justify-items: center; padding: 0 var(--x); } .door-stage::after { content: ""; grid-row: 3; justify-self: stretch; } /* (a box without a width is no room to scroll to) */
 .door-stage:has(.lots) { --high: 13dvh; }
+html.keys-up .door { scroll-padding-bottom: calc(var(--keys) + 14px); } html.keys-up .door-stage { margin-bottom: var(--keys); } /* (room to bring the field over a phone's keyboard: js/keyboard.js) */
 .door-top { position: fixed; z-index: 2; inset: 0 0 auto; height: var(--bar-h); display: flex; align-items: center; gap: 8px; padding: var(--safe-t) calc(var(--x) + var(--safe-r)) 0 calc(var(--x) + var(--safe-l)); pointer-events: none; }
 .door-top .icon-btn { pointer-events: auto; margin-inline-start: -12px; color: var(--ink); } .door-top [hidden] { display: none; } .door-top .brand { position: absolute; left: 50%; transform: translateX(-50%); } .door:has(.lots) .door-top { position: absolute; }
 

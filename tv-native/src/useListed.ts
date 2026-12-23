@@ -7,12 +7,14 @@ import {showToast} from './toast';
 const FAILED = 'That did not work. Try again.';
 
 export function useListed(profileId: string, item: HeroItem) {
-  const [listed, setListed] = useState(false);
+  // (what is known is known of one title: the button may be handed another, on Home)
+  const [known, setKnown] = useState<{item: HeroItem; on: boolean} | null>(null);
+  const listed = !!known && known.on && sameTitle(known.item, item);
   useEffect(() => {
     if (!listable(item)) return;
     let live = true;
-    onMyList(profileId, item).then(on => live && setListed(on), () => {});
-    const off = onListChanged((i, on) => sameTitle(i, item) && setListed(on));
+    onMyList(profileId, item).then(on => live && setKnown({item, on}), () => {});
+    const off = onListChanged((i, on) => sameTitle(i, item) && setKnown({item, on}));
     return () => {
       live = false;
       off();

@@ -48,7 +48,7 @@ ui.test("watched on a desktop, picked up on a phone at the same second; the tick
     p2.setDefaultTimeout(15000);
     await signIn(p2, srv, me);
     await goto(p2, srv, "#/");
-    await p2.locator('.home .hero-say:has([data-ui="home.hero.play"])', { hasText: "Test Film One" }).waitFor();
+    await p2.locator('.home [data-kind="continue"] .card', { hasText: "Test Film One" }).waitFor();
     const state = await api.state(me);
     assert.equal(state.progress[lib.film1.id].position, atStop.position, "the phone is served the very position the desktop stopped at");
     await player.open(p2, srv, lib.film1.id, { min: 5 });

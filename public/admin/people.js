@@ -1,11 +1,37 @@
 // People: everyone who may watch, who is here now, and who can come in.
-import { h, nm, call, post, shared, forget, row, btn, section, toggle, face, sheet, ask, buttons, cancel, toast, empty, seek, n, ago, ms } from "/admin/core.js";
+import { h, nm, call, soft, fillIn, post, shared, forget, row, btn, section, toggle, face, sheet, ask, buttons, cancel, toast, empty, seek, n, ago, ms } from "/admin/core.js";
 import { answers, open, joinRow, resetRow } from "/admin/waits.js";
 import { tiles } from "/admin/places.js";
 
-const PATH = "/api/admin/people";
-export const everyone = (s) => { if (s.data) forget("people"); return shared(PATH); };
-export const news = ["client_connected", "client_disconnected", "client_update", "profile_request_new", "password_reset_request"];
+const PATH = "/api/admin/people?list=1";
+const everyone = (s) => { if (s.data) forget("people"); return shared(PATH); };
+const news = ["client_connected", "client_disconnected", "client_update", "profile_request_new", "password_reset_request"];
+// (by who they are: two people may have one name)
+export const isTheirs = (p, c) => (c.profileId ? c.profileId === p.id : !!c.profile && (c.profile === p.name || c.profile === p.id));
+// A screen's own word of what it does moves its person's line without asking about all of
+// them. -> did anything move
+export const follow = (people, m) => {
+  const c = m.type === "client_update" ? m.client : null;
+  const id = c ? c.id : m.clientId;
+  let moved = false;
+  for (const p of people) {
+    const old = p.live.find((l) => l.id === id);
+    const now = c && isTheirs(p, c);
+    if (now && old && old.activity === c.activity && old.details === c.details) continue;
+    if (!now && !old) continue;
+    const others = p.live.filter((l) => l !== old);
+    p.live = now ? [...others, { ...old, id, ip: c.ip, device: c.device, activity: c.activity, details: c.details, connectedAt: c.connectedAt }] : others;
+    if (!now) p.lastSeen = Date.now();
+    moved = true;
+  }
+  return moved;
+};
+const hear = (m, s) => {
+  if (m.type === "client_connected") return true; // (who it is comes with its first word)
+  if (m.type !== "client_update" && m.type !== "client_disconnected") return false;
+  if (follow(s.data.people, m)) s.draw();
+  return !m.client || !(m.client.profileId || m.client.profile) || s.data.people.some((p) => isTheirs(p, m.client));
+};
 
 const doing = (p) => p.live.find((l) => l.activity === "Watching" && l.details);
 export const stateOf = (p) => {
@@ -54,13 +80,13 @@ const MODE = {
   closed: { name: "Everybody signs in", note: "Without a profile and a password nothing opens." },
 };
 const signinView = (d) => {
-  const g = d.google;
-  const google = g.status === "ok" ? "works" : g.status === "missing" || g.status === "not_configured" ? "not set up" : "has a problem";
+  const g = d.google || {};
+  const google = !d.google ? "…" : g.status === "ok" ? "works" : g.status === "missing" || g.status === "not_configured" ? "not set up" : "has a problem";
   const free = d.people.filter((p) => !p.hasPassword && !p.hasGoogle && !p.kids);
   return h`<div class="rows">${Object.entries(MODE).map(([id, m]) => h`<label class="row" data-k="${id}"><input class="spot" type="radio" name="mode" value="${id}" data-change="mode"${id === d.authMode ? " checked" : ""}><span class="grow"><b>${m.name}</b><small>${m.note}</small></span></label>`)}</div>
     ${section("Also", h`<div class="rows">
       ${row({ ic: "globe", name: "Sign in with Google", note: google === "has a problem" ? g.detail : "", value: google })}
-      ${row({ ic: "phone", name: "A phone can control every TV in the house", note: "Off: only TVs of the same person.", act: toggle("remote", d.remote.household, "A phone can control every TV in the house") })}
+      ${row({ ic: "phone", name: "A phone can control every TV in the house", note: "Off: only TVs of the same person.", act: d.remote && toggle("remote", d.remote.household, "A phone can control every TV in the house") })}
       ${d.kidsPinSet || d.kidsPinNeeded ? row({ ic: "key", name: "House PIN", note: "Older children's profiles ask for it.", value: d.kidsPinSet ? "set" : "not set", act: btn("pin", "Change", { cls: "small glass" }) }) : ""}</div>`)}
     ${free.length && d.authMode === "closed" ? section("Without a password", h`<p class="still">They cannot come in until they have one. Open the person and give a code.</p><div class="rows">${free.map(personRow)}</div>`, h`<span class="val">${free.length}</span>`) : ""}`;
 };
@@ -83,14 +109,15 @@ const blockedView = (d) => h`<p class="lead">Nothing at these addresses can open
   ${d.bans.length ? h`<div class="rows">${d.bans.map((b) => row({ k: b.ip, ic: "block", name: b.ip, note: `${b.reason ? `${b.reason}, ` : ""}${ago(b.at)}`, act: btn("free", "Let it in again", { id: b.ip, cls: "small glass" }) }))}</div>` : empty("No address is blocked.")}
   <div class="ends start">${btn("block", "Block an address", { cls: "glass" })}</div>`;
 
-const base = { load: everyone, news };
+const base = { load: everyone, news: news.filter((x) => !/^client/.test(x)) };
 export default {
-  people: { title: "People", ...base, view, every: 60, rows: 8, on: { ...answers, q: (v, s) => { s.ui.q = v; s.draw(); } } },
+  people: { title: "People", load: everyone, news, view, every: 60, rows: 8, heard: hear, on: { ...answers, q: (v, s) => { s.ui.q = v; s.draw(); } } },
   signin: {
-    title: "Signing in", up: "people", view: signinView,
+    title: "Signing in", up: "people", view: signinView, news: base.news,
     load: async (s) => {
-      const [d, google, remote] = await Promise.all([everyone(s), call("/api/admin/google-check").catch((e) => ({ status: "error", detail: e.message })), call("/api/admin/remote")]);
-      return { ...d, google, remote };
+      // (Google is asked whether it works: that may take seconds, and the page does not wait for it)
+      const late = { google: call("/api/admin/google-check").catch((e) => ({ status: "error", detail: e.message })), remote: soft("/api/admin/remote") };
+      return fillIn(s, await everyone(s), late);
     },
     on: {
       mode: async (mode, s) => {
