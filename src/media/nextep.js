@@ -63,7 +63,7 @@ const asStream = (e, imdbId) => ({
 //            null when it could not be asked
 // imdbId     the series' id (null: nothing to ask the catalogue by)
 // findOwned  (season, episode) → a library episode or null, for a show whose copy is not `libFlat`
-// → { next: {kind:"library"|"stream", …} | null, why, soon? }   soon: the next one, not out yet (released: null, nobody knows when)
+// → { next: {kind:"library"|"stream", …} | null, why, soon? }   soon: the next one, not out yet
 const decide = ({ cur, libFlat = null, show = null, real = null, imdbId = null, findOwned = null, now = Date.now() }) => {
   const lib = Array.isArray(libFlat) ? libFlat : [];
   const i = cur && cur.id ? lib.findIndex((e) => e.id === cur.id) : lib.findIndex((e) => sameEp(e, cur));
