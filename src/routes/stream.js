@@ -144,6 +144,8 @@ router.get("/stream/video/:id", async (req, res) => {
   filebytes.send(res, entry.path, { start, end, ...reading, onError: onErr });
 });
 
+// (Express takes a name that begins with a dot for a hidden file and says 404: "...And Justice for All")
+const ANY_NAME = { dotfiles: "allow" };
 // File download (videos and extras like APKs)
 router.get("/stream/download/:id", (req, res) => {
   const entry = scanner.resolve(req.params.id);
@@ -154,7 +156,7 @@ router.get("/stream/download/:id", (req, res) => {
   ) {
     return res.status(404).send("Not found");
   }
-  res.download(entry.path, path.basename(entry.path));
+  res.download(entry.path, path.basename(entry.path), ANY_NAME);
 });
 
 // A sidecar subtitle downloaded next to its video: the original .srt/.vtt
@@ -164,7 +166,7 @@ router.get("/stream/download/:id/sub/:subId", (req, res) => {
   const video = resolveKind(req.params.id, "video");
   const sub = resolveKind(req.params.subId, "subtitle");
   if (!video || !sub || !fs.existsSync(sub.path)) return res.status(404).send("Not found");
-  res.download(sub.path, scanner.subtitleDownloadName(video.path, sub.path));
+  res.download(sub.path, scanner.subtitleDownloadName(video.path, sub.path), ANY_NAME);
 });
 
 // Cinematic backdrop: a real frame from the video, generated on demand

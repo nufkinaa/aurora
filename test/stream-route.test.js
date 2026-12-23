@@ -50,6 +50,8 @@ before(async () => {
   ]), "Index Last (2003).mp4");
   files.here = film(H.movies, "Two Drives (2004)", 4096);
   files.there = film(nas, "Two Drives (2004)", 8192, "Two Drives (2004) 2160p.mkv");
+  files.dots = film(H.movies, "And Justice for All (1979)", 5000, "...And Justice for All (1979).mkv");
+  fs.writeFileSync(files.dots.replace(/mkv$/, "en.srt"), "1\n00:00:01,000 --> 00:00:02,000\nhi\n");
   scanner = H.S("media/scanner");
   scanner.scan();
   base = await H.listen("routes/stream");
@@ -210,4 +212,16 @@ test("a file made overnight goes out like the film itself: a device that fell as
   rangeserve._internals.sweep(now, 1000); // first look: notes the count
   assert.equal(rangeserve._internals.sweep(now + 2000, 1000), 1, "let go");
   await until(() => rangeserve.counters().open === 0, "its connection is closed");
+});
+
+test("a film whose name begins with dots can be downloaded as it can be played, and its subtitle too", async () => {
+  const id = idOf(files.dots);
+  assert.equal((await get(`/stream/video/${id}`)).n, 5000, "it plays");
+  const r = await get(`/stream/download/${id}`);
+  assert.deepEqual([r.status, r.n, r.how], [200, 5000, "end"]);
+  assert.equal(r.headers["content-disposition"], 'attachment; filename="...And Justice for All (1979).mkv"');
+  const [sub] = scanner.index.movies.find((m) => m.id === id).subtitles;
+  const s = await get(`/stream/download/${id}/sub/${sub.url.split("/").pop()}`);
+  assert.equal(s.status, 200);
+  assert.match(s.text, /hi/);
 });
