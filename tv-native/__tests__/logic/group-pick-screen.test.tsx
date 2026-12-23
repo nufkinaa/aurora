@@ -18,9 +18,14 @@ jest.mock('react-native', () => ({
 }));
 jest.mock('react-native-svg', () => ({__esModule: true, default: 'Svg', Circle: 'Circle', Defs: 'Defs', LinearGradient: 'LinearGradient', Stop: 'Stop'}));
 jest.mock('react-native-qrcode-svg', () => ({__esModule: true, default: 'QRCode'}));
+const mockDrawn: string[] = []; // whose faces were drawn
 const host = (name: string) => () => {
   const R = jest.requireActual('react');
-  return {__esModule: true, default: (p: Record<string, unknown>) => R.createElement(name, p, p.children as never), Say: 'Text', Wrong: 'Text'};
+  const Host = (p: Record<string, unknown>) => {
+    if (name === 'Face') mockDrawn.push(p.name as string);
+    return R.createElement(name, p, p.children as never);
+  };
+  return {__esModule: true, default: Host, Say: 'Text', Wrong: 'Text'};
 };
 for (const name of ['Btn', 'Focusable', 'Icon', 'Sheet', 'Field', 'Line', 'Pic', 'Face']) jest.doMock(`../../src/components/${name}`, () => host(name)());
 jest.mock('../../src/components/HomeHero', () => {
@@ -361,6 +366,17 @@ test('the posters after the next one are asked for before an answer brings them 
   expect(mockAhead).toEqual(['/c.jpg', '/d.jpg', '/e.jpg']);
   await act(async () => part('Focusable')[0].props.onPress());
   expect(mockAhead.slice(3)).toEqual(['/d.jpg', '/e.jpg', '/f.jpg']);
+});
+
+test('somebody answers: only their seat is drawn again', async () => {
+  const AVI = member({id: 'avi|1', profileId: 'avi', name: 'Avi'});
+  const room = (dana: number, avi: number) =>
+    swiping({you: VOTER, voters: 3, members: [{...TV, role: 'voter'}, {...DANA, answered: dana}, {...AVI, answered: avi}]});
+  await open(room(0, 0));
+  mockDrawn.length = 0;
+  await push(room(1, 0));
+  await push(room(1, 1));
+  expect(mockDrawn).toEqual(['Dana', 'Avi']);
 });
 
 test('an answer the server did not take comes back', async () => {

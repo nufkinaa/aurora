@@ -22,7 +22,12 @@ export function Seats({s, small, centre}: {s: GroupSession | null; small?: boole
   );
 }
 
-const Seat = React.memo(function Seat({m, share, rings, size, bare, note}: {m: GroupMember; share: number; rings: boolean; size: number; bare?: boolean; note: boolean}) {
+type SeatProps = {m: GroupMember; share: number; rings: boolean; size: number; bare?: boolean; note: boolean};
+// (every copy of the room brings new objects for the same people)
+const SHOWN = ['name', 'avatar', 'avatarImage', 'color', 'away', 'role', 'on'] as const;
+const sameSeat = (a: SeatProps, b: SeatProps) =>
+  a.share === b.share && a.rings === b.rings && a.size === b.size && a.bare === b.bare && a.note === b.note && SHOWN.every(k => a.m[k] === b.m[k]);
+const Seat = React.memo(function Seat({m, share, rings, size, bare, note}: SeatProps) {
   const box = size + 12;
   const r = size / 2 + 4;
   const whole = 2 * Math.PI * r;
@@ -56,7 +61,7 @@ const Seat = React.memo(function Seat({m, share, rings, size, bare, note}: {m: G
       )}
     </View>
   );
-});
+}, sameSeat);
 
 /** "2:31 left". It counts by itself: the page is not drawn again every second. */
 export function Clock({s, receivedAt, style}: {s: GroupSession; receivedAt: () => number; style?: StyleProp<TextStyle>}) {
