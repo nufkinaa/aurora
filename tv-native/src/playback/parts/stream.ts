@@ -33,6 +33,7 @@ export const addStream = (p: Session) => {
     ++p.gen; // (whatever a stream before it still waits for is over)
     ++p.probeToken;
     p.offset = p.clockBase = p.localDur = 0;
+    ++p.seekSeq; // (nor is a jump from before asked for again)
     p.aim = null;
     p.loadedUri = null;
     p.heard = heard;

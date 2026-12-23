@@ -99,6 +99,26 @@ test('back at a sound of the file before the server had the other one ready: the
   expect(now()).toEqual([FILE, 1]);
 });
 
+test('back at a sound of the file while a jump the server said no to waits to be asked again: the file goes on, there', async () => {
+  await open(dubbed);
+  await loads(1);
+  await runs(100);
+  await choose(3);
+  await act(async () => mockVideo.props.onLoad({duration: 300, naturalSize: {}, audioTracks: [{selected: true}]}));
+  await runs(5);
+  const usual = globalThis.fetch;
+  const no = async () => ({ok: false, status: 500, text: async () => '', headers: {get: () => null}});
+  (globalThis as {fetch: unknown}).fetch = jest.fn((u: string) => (/hls/.test(u) ? no() : usual(u)));
+  await act(async () => void activePlayer()!.seekTo(3000));
+  await wait(600);
+  (globalThis as {fetch: unknown}).fetch = usual;
+  await choose(1);
+  expect(now()).toEqual([FILE, 1]);
+  await wait(3000);
+  expect(now()).toEqual([FILE, 1]);
+  expect(from()).toBe(3000000);
+});
+
 test('a jump before the server had the other sound ready: it comes, at the new place', async () => {
   await open(dubbed);
   await loads(1);
