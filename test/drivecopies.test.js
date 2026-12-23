@@ -507,6 +507,41 @@ test("restore at the next start, and back again: the stores kept in SQLite come 
   } finally { Object.assign(console, say); sq.closeAll(); }
 });
 
+test("a restore counts, whatever the clock said when the rows in SQLite were last written: from the admin page and from the command line", { skip: require("../src/lib/sqlitestore").loadEngine() ? false : "node:sqlite is not available here" }, async () => {
+  const sq = require("../src/lib/sqlitestore");
+  const { JsonStore, _internals: I } = require("../src/lib/jsonstore");
+  const real = Date.now;
+  const say = { log: console.log, warn: console.warn };
+  // one run of the server, its clock `ahead` ms off
+  const run = (dataDir, change, ahead = 0) => {
+    Date.now = () => real() + ahead;
+    try {
+      const s = new JsonStore(path.join(dataDir, "downloads.json"), []);
+      if (change) { change(s.data); s.flush(); }
+      const held = JSON.stringify(s.data);
+      clearTimeout(s.saveTimer);
+      I.instances.delete(s);
+      sq.closeAll();
+      return held;
+    } finally { Date.now = real; }
+  };
+  try {
+    console.log = () => {}; console.warn = () => {};
+    for (const how of ["page", "command line"]) {
+      const r = fakeRoot();
+      const old = run(r.dataDir, (d) => d.push({ id: "of last week" }));
+      const snap = await backup.createSnapshot({ dataDir: r.dataDir, backupDir: tmp("d"), configFiles: [] });
+      run(r.dataDir, (d) => d.unshift({ id: "wrong" }), 2 * 3600e3); // (Linux beside Windows on one PC: two hours, until the clock is set)
+      if (how === "page") {
+        await stageRestore(r, snap.path);
+        assert.equal(restoreboot.applyPendingSync({ dataDir: r.dataDir, backupDir: r.backupDir }).applied, true);
+      } else await backup.restoreLive({ archivePath: snap.path, dataDir: r.dataDir, backupDir: r.backupDir });
+      assert.equal(run(r.dataDir), old, how);
+      assert.equal(run(r.dataDir), old, `${how}, and it stays so`);
+    }
+  } finally { Object.assign(console, say); Date.now = real; sq.closeAll(); }
+});
+
 test("restore at the next start: a request that is too old, or a damaged copy, changes nothing", async () => {
   const r = fakeRoot();
   const snap = await backup.createSnapshot({ dataDir: r.dataDir, backupDir: tmp("d"), configFiles: [] });

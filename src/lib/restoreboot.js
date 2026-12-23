@@ -234,6 +234,7 @@ const applyPendingSync = ({ dataDir, backupDir, version = null, now = Date.now()
         for (const extra of [`${abs}.good1`, `${abs}.good2`, `${abs}.start-empty`]) { try { fs.unlinkSync(extra); } catch {} }
         written++;
       }
+      require("./sqlitestore").restored(dataDir, todo.map((t) => t.rel));
       // a journal the copy does not have would be laid over the restored store at boot
       const restored = new Set(todo.map((t) => t.rel));
       const dropped = [];

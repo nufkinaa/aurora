@@ -841,6 +841,22 @@ const rowsAsFiles = (dataDir, stores = null) => {
     .map(([name, s]) => ({ as: `data/${name}`, data: Buffer.from(s.text), mtime: s.updatedAt }));
 };
 
+// A restore has written these files into `dataDir`: each is newer than its store's rows
+// now (Backend.inspect), also when the clock stood ahead at the rows' last write, or stands
+// behind now.
+const restored = (dataDir, names) => {
+  const file = path.join(dataDir, DB_NAME);
+  if (!fs.existsSync(file) || !loadEngine()) return;
+  let db = null;
+  try {
+    db = new engine.DatabaseSync(file);
+    for (const { name, updated_at: at } of db.prepare("SELECT name, updated_at FROM stores").all()) {
+      const json = path.join(dataDir, name);
+      if (names.includes(name) && mtimeOf(json) <= at) fs.utimesSync(json, new Date(), new Date(at + 1000));
+    }
+  } catch {} finally { try { db.close(); } catch {} } // (a damaged one is set aside at the start: the files are the truth then)
+};
+
 // For lib/backup.js: what a snapshot of `dataDir` holds for the stores in SQLite:
 // rowsAsFiles of one consistent copy, and the copy itself as sqlite/aurora.db. Empty when
 // there is no database.
@@ -878,6 +894,6 @@ process.on("exit", closeAll);
 
 module.exports = {
   DB_NAME,
-  loadEngine, switchedOff, backendFor, exportFromFile, snapshotTo, backupEntries, rowsAsFiles, status, checkpointAll, closeAll, stamp, md5,
+  loadEngine, switchedOff, backendFor, exportFromFile, snapshotTo, backupEntries, rowsAsFiles, restored, status, checkpointAll, closeAll, stamp, md5,
   _internals: { hooks, plan, applied, rebuild, positions, newState, Backend, Db, dbs, dbFor, ck, CHECKPOINT_EVERY_MS, FALLBACK_AFTER_FAILURES },
 };

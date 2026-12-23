@@ -1071,6 +1071,7 @@ const restoreLive = async ({ archivePath, dataDir, backupDir, root, withConfig =
   }
   for (const t of todo) if (!t.config) for (const ext of [".good1", ".good2", ".start-empty"]) { try { fs.unlinkSync(t.abs + ext); } catch {} }
   const replaced = new Set(todo.map((t) => t.abs));
+  require("./sqlitestore").restored(dataDir, [...replaced].map((p) => path.relative(dataDir, p)));
   for (const n of fs.readdirSync(dataDir)) {
     if (!/-journal\.json$/i.test(n) || replaced.has(path.join(dataDir, n))) continue;
     for (const ext of ["", ".good1", ".good2"]) { try { fs.unlinkSync(path.join(dataDir, n + ext)); } catch {} }
