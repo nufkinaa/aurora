@@ -5,7 +5,7 @@ const express = require("express");
 const scanner = require("../media/scanner");
 const subtitles = require("../media/subtitles");
 const faststart = require("../media/faststart");
-const vmp4 = require("../media/vmp4");
+const packedFilm = require("../media/packed");
 
 const router = express.Router();
 // Imports that have to stay inside functions (circular), asked for once
@@ -92,13 +92,13 @@ router.get("/stream/video/:id", async (req, res) => {
   // (media/faststart.js): the same length, the same film, two round trips
   // fewer before a player can show a frame. null = as it is on disk.
   // (looked at off the event loop: the index is megabytes — lib/faststart.js buildAsync)
-  // ?pk=1 (Aurora's apps): with its index in small pieces beside the film, so that the
-  // first picture does not wait for all of it (media/vmp4.js); the file as it is when that
+  // ?pk=1 (Aurora's apps): with a small index where a start needs it, so that the first
+  // picture does not wait for all of it (media/packed.js); the file as it is when that
   // cannot be. One answer for one file: a disk that fails now is an error, not another film.
   let packed = null;
   let plan = null;
   if (req.query.pk === "1") {
-    try { packed = await vmp4.planFor(entry.path, stat); } catch { return onErr(); }
+    try { packed = await packedFilm.planFor(entry.path, stat); } catch { return onErr(); }
   }
   if (!packed) { try { plan = await faststart.planForAsync(entry.path, stat); } catch { plan = null; } }
   if (res.destroyed || res.writableEnded) return;
@@ -141,7 +141,7 @@ router.get("/stream/video/:id", async (req, res) => {
   const open = policy
     ? (file, o) => diskread.createReadStream(file, { ...o, dev: disk, limit: policy.limit, highWaterMark: policy.read })
     : (file, o) => fs.createReadStream(file, o);
-  if (packed) return vmp4.pipe(entry.path, packed, start, end, res, onErr, open);
+  if (packed) return packedFilm.pipe(entry.path, packed, start, end, res, onErr, open);
   if (plan) return faststart.pipe(entry.path, plan, start, end, res, onErr, open);
   const s = open(entry.path, { start, end });
   s.on("error", onErr);

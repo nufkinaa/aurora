@@ -6,7 +6,7 @@
 // serves them, so the TV can ask for all of them at once (tv-native HeadStart.kt) instead of
 // finding them one request after the other: the head, the index (an MKV has it at the end),
 // and where the whole pictures around that second are. &pk=1: of the film as ?pk=1 gives it
-// (media/vmp4.js).
+// (media/packed.js).
 //
 // Both come from the file's own index, read once per file. What the readers do not take (an
 // AVI, a damaged index) answers null, and the TV plays as it does without.
@@ -17,7 +17,7 @@ const lazy = require("./lazy");
 const { parseMkvIndex } = require("../media/mkvindex");
 const { parseMp4Index } = require("../media/mp4index");
 const faststart = require("../media/faststart");
-const vmp4 = require("../media/vmp4");
+const packedFilm = require("../media/packed");
 
 const MAX_FILES = 100;
 // (a film of 2.5 hours with one every 2 s has 4,500)
@@ -112,9 +112,9 @@ const forItem = async (id, resolve = byScanner) => {
   return { v: 1, keys: file ? await keyframesOf(file) : null };
 };
 
-/** The same of a film whose index lies beside it in pieces. PURE. */
+/** The same of a film that is served with a small index. PURE. */
 const readsPacked = (plan, at) => {
-  const { times, starts, head, size } = plan;
+  const { size, head, places: { t: times, at: starts } } = plan;
   const last = times.length - 1;
   let i = 0;
   while (i < last && times[i + 1] <= at + 0.001) i++;
@@ -124,7 +124,7 @@ const readsPacked = (plan, at) => {
   const rate = Math.max(0, Math.round((starts[j] - starts[i]) / Math.max(0.1, times[j] - times[i])));
   const near = [];
   for (let k = 0; k <= last && times[k] <= at + AFTER_S; k++) {
-    if (times[k] >= at - BEFORE_S) near.push([Math.ceil(times[k] * 1000 - 0.001) / 1000, starts[k]]);
+    if (times[k] >= at - BEFORE_S) near.push([Math.max(0, Math.ceil(times[k] * 1000 - 0.001)) / 1000, starts[k]]);
   }
   return { size, head: head.length, index: null, rate, near };
 };
@@ -133,7 +133,7 @@ const readsPacked = (plan, at) => {
 const forStart = async (id, at = 0, resolve = byScanner, { packed = false } = {}) => {
   const file = fileOf(id, resolve);
   const st = file && (await statOf(file));
-  const pack = packed && st ? await vmp4.planFor(file, st) : null;
+  const pack = packed && st ? await packedFilm.planFor(file, st) : null;
   if (pack) return { v: 1, reads: readsPacked(pack, Math.max(0, Number(at) || 0)) };
   const x = st && (await indexOf(file, st));
   if (!x) return { v: 1, reads: null };

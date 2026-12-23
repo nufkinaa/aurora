@@ -19,7 +19,6 @@
 // (TrueHD, PCM), an edit list that is more than a start, tables that contradict themselves,
 // sound that lies far away from its picture.
 "use strict";
-const fs = require("fs");
 const { performance } = require("perf_hooks");
 const { boxes } = require("./mp4index");
 
@@ -31,8 +30,6 @@ const MAX_SAMPLES = 3 * 1000 * 1000;
 const LEAST_S = 1;
 /** Sound of the same second may lie this far from its picture. */
 const MAX_LEAD = 12 * 1024 * 1024;
-const KEEP_BYTES = 64 * 1024 * 1024; // what is held at once, all films together
-const IDLE_MS = 15 * 60 * 1000;
 
 const VIDEO = new Set(["avc1", "avc3", "hvc1", "hev1", "dvh1", "dvhe", "dva1", "dvav", "av01", "vp09"]);
 const AUDIO = new Set(["mp4a", "ac-3", "ec-3", "ac-4", "Opus", "fLaC", "alac", ".mp3", "dtsc", "dtse", "dtsh", "dtsl", "dtsx"]);
@@ -158,15 +155,22 @@ const readTrack = async (moov, trak, movieScale, breathe) => {
   if (i < count) refuse("times end early");
   await breathe();
 
-  // how much later it is shown (signed in both versions: writers do, and players read it so)
+  // how much later it is shown: signed, as writers mean it in both versions, and handed on without
+  // a sign (the whole track later, and begun that much later: readers differ over a minus here)
   let ctos = null;
   if (ctts) {
     ctos = new Int32Array(count);
+    let least = 0;
     i = 0;
     for (let k = 0, n = u32(ctts.start + 4); k < n && i < count; k++) {
       if (ctts.start + 16 + k * 8 > ctts.end) refuse("offsets");
       const o = moov.readInt32BE(ctts.start + 12 + k * 8);
       for (let left = u32(ctts.start + 8 + k * 8); left > 0 && i < count; left--) ctos[i++] = o;
+      if (o < least) least = o;
+    }
+    if (least < 0) {
+      for (let s = 0; s < count; s++) ctos[s] -= least;
+      mediaStart -= least;
     }
     await breathe();
   }
@@ -242,16 +246,8 @@ const trackHead = (moov, tr) => {
       box("minf", ...minfKids, box("stbl", keep(tr.stsd), box("stts", none), box("stsc", none), box("stsz", u32s(0, 0, 0)), box("stco", none)))));
 };
 
-/**
- * The plan for one file; throws `refused` when it is better served as it is.
- *   size    of what is served
- *   head    Buffer: ftyp, moov', sidx
- *   pack    Buffer: every moof with the 8 bytes its mdat begins with, one after the other
- *   packAt  where in `pack` each stretch's begins (n + 1)
- *   cuts    where on disk each stretch begins (n + 1)
- *   starts  where in what is served each stretch begins (n + 1)
- *   times   the second each stretch begins at
- */
+/** The plan for one file (media/packed.js says what a plan is); throws `refused` when it is better
+ *  served as it is. */
 const build = async (readRange, fileSize) => {
   const breathe = breather();
   const tops = await topBoxes(readRange, fileSize);
@@ -338,11 +334,13 @@ const build = async (readRange, fileSize) => {
       at[j] = i;
       if (truns.length) trafs.push({ tr, first, steady, even, truns });
     }
-    const each = (g) => 4 + (g.even ? 0 : 4) + (g.tr.ctos ? 4 : 0);
+    // A whole picture is named sample by sample (0x400): the flags a run may give for its first
+    // sample alone (0x004) count for ExoPlayer in the first run of a fragment only.
+    const each = (g, whole) => 4 + (g.even ? 0 : 4) + (whole ? 4 : 0) + (g.tr.ctos ? 4 : 0);
     let size = 8 + 16;
     for (const g of trafs) {
       g.size = 8 + 24 + 20;
-      for (const [a, b, w] of g.truns) g.size += 20 + (w ? 4 : 0) + (b - a) * each(g);
+      for (const [a, b, w] of g.truns) g.size += 20 + (b - a) * each(g, w);
       size += g.size;
     }
     const b = Buffer.allocUnsafe(size + 8);
@@ -357,17 +355,17 @@ const build = async (readRange, fileSize) => {
       // default-base-is-moof, a default duration, default flags
       w32(24); name("tfhd"); w32(0x020028); w32(tr.id); w32(g.steady); w32(tr.kind === "video" ? NOT_SYNC : SYNC);
       w32(20); name("tfdt"); w32(0x01000000); p = b.writeBigUInt64BE(BigInt(tr.dts[g.first] + tr.delay), p);
-      const flags = 0x01 | 0x200 | (g.even ? 0 : 0x100) | (tr.ctos ? 0x01000800 : 0);
+      const flags = 0x01 | 0x200 | (g.even ? 0 : 0x100) | (tr.ctos ? 0x800 : 0);
       for (const [from, to, whole] of g.truns) {
-        w32(20 + (whole ? 4 : 0) + (to - from) * each(g)); name("trun");
-        w32(flags | (whole ? 4 : 0));
+        w32(20 + (to - from) * each(g, whole)); name("trun");
+        w32(flags | (whole ? 0x400 : 0));
         w32(to - from);
         w32(size + 8 + tr.offs[from] - cuts[f]);
-        if (whole) w32(SYNC);
         for (let i = from; i < to; i++) {
           if (!g.even) w32(tr.durs[i]);
           w32(tr.sizes[i]);
-          if (tr.ctos) p = b.writeInt32BE(tr.ctos[i], p);
+          if (whole) w32(i === from ? SYNC : NOT_SYNC);
+          if (tr.ctos) w32(tr.ctos[i]);
         }
       }
     }
@@ -403,126 +401,7 @@ const build = async (readRange, fileSize) => {
   const starts = new Float64Array(n + 1);
   starts[0] = head.length;
   for (let f = 0; f < n; f++) starts[f + 1] = starts[f] + lengthOf(f);
-  return { size: starts[n], head, pack: Buffer.concat(parts), packAt, cuts: Float64Array.from(cuts), starts, times };
+  return { size: starts[n], head, pack: Buffer.concat(parts), packAt, cuts: Float64Array.from(cuts), starts, places: { t: times, at: starts.subarray(0, n) } };
 };
 
-// ---------- the few that are kept ----------
-const plans = new Map(); // key -> { p: Promise<plan | null>, bytes, at }
-const isMp4 = (filePath) => /\.(mp4|m4v|mov)$/i.test(filePath);
-
-const read = async (filePath, size) => {
-  const fh = await fs.promises.open(filePath, "r");
-  try {
-    return await build(async (start, len) => {
-      const b = Buffer.allocUnsafe(len);
-      const { bytesRead } = await fh.read(b, 0, len, start);
-      return bytesRead === len ? b : b.subarray(0, bytesRead);
-    }, size);
-  } finally {
-    await fh.close().catch(() => {});
-  }
-};
-
-/** The plan for a file, or null when it is served as it is. Throws only when the file could not be
- *  read this time: an answer that changes from one request to the next would be another film. */
-const planFor = (filePath, stat) => {
-  if (!isMp4(filePath)) return Promise.resolve(null);
-  const key = `${filePath}|${stat.size}|${stat.mtimeMs}`;
-  const hit = plans.get(key);
-  if (hit) {
-    hit.at = Date.now();
-    plans.delete(key);
-    plans.set(key, hit);
-    return hit.p;
-  }
-  const mine = { p: null, bytes: 0, at: Date.now() };
-  mine.p = read(filePath, stat.size).catch((e) => {
-    if (e.refused || e instanceof RangeError) return null; // (a table that points outside itself)
-    plans.delete(key);
-    throw e;
-  }).then((plan) => {
-    if (plan) {
-      mine.bytes = plan.pack.length + plan.head.length;
-      let sum = 0;
-      for (const x of plans.values()) sum += x.bytes;
-      for (const [k, x] of plans) {
-        if (sum <= KEEP_BYTES) break;
-        if (x === mine || !x.bytes) continue;
-        sum -= x.bytes;
-        plans.delete(k);
-      }
-    }
-    return plan;
-  });
-  plans.set(key, mine);
-  if (plans.size > 1000) for (const [k, x] of plans) if (!x.bytes && x !== mine) plans.delete(k);
-  return mine.p;
-};
-setInterval(() => {
-  const now = Date.now();
-  for (const [k, x] of plans) if (x.bytes && now - x.at > IDLE_MS) plans.delete(k);
-}, 60000).unref?.();
-
-// ---------- serving ----------
-/** The stretch that holds the served byte `pos`. */
-const stretchAt = (plan, pos) => {
-  let lo = 0;
-  let hi = plan.starts.length - 2;
-  while (lo < hi) {
-    const mid = (lo + hi + 1) >> 1;
-    if (plan.starts[mid] <= pos) lo = mid;
-    else hi = mid - 1;
-  }
-  return lo;
-};
-
-/** Served bytes [start, end] into `res`: one read of the file from its first to its last byte, and the
- *  pieces of the index put in between on the way. */
-const pipe = (filePath, plan, start, end, res, onError, open = fs.createReadStream) => {
-  const { head, pack, packAt, cuts, starts } = plan;
-  let pos = start; // the next served byte
-  let ok = true;
-  const out = (b) => {
-    pos += b.length;
-    ok = res.write(b);
-  };
-  if (pos < head.length) out(head.subarray(pos, Math.min(head.length, end + 1)));
-  if (pos > end) return res.end();
-  let f = stretchAt(plan, pos);
-  const n = cuts.length - 1;
-  const indexOf = () => packAt[f + 1] - packAt[f];
-  // what of this stretch's index is still to come goes out; true: its film follows
-  const index = () => {
-    const into = pos - starts[f];
-    if (into < indexOf()) out(pack.subarray(packAt[f] + into, Math.min(packAt[f + 1], packAt[f] + into + end + 1 - pos)));
-    return pos <= end;
-  };
-  if (!index()) return res.end();
-  const from = cuts[f] + (pos - starts[f] - indexOf());
-  const l = stretchAt(plan, end);
-  const to = cuts[l] + Math.max(0, end - starts[l] + 1 - (packAt[l + 1] - packAt[l])) - 1; // the last byte of film
-  const s = open(filePath, { start: from, end: Math.max(from, to) });
-  let left = from; // the next byte of the file
-  s.on("data", (chunk) => {
-    let c = chunk;
-    while (c.length && pos <= end) {
-      const here = Math.min(c.length, cuts[f + 1] - left, end + 1 - pos);
-      out(here === c.length ? c : c.subarray(0, here));
-      left += here;
-      c = c.subarray(here);
-      while (pos <= end && f + 1 < n && left === cuts[f + 1] && pos === starts[f + 1]) {
-        f++;
-        if (!index()) break;
-      }
-    }
-    if (!ok && !res.destroyed) {
-      s.pause();
-      res.once("drain", () => s.resume());
-    }
-  });
-  s.on("error", onError);
-  s.on("end", () => (pos > end ? res.end() : res.destroy())); // (the file ended early: never a short answer that looks whole)
-  res.on("close", () => s.destroy());
-};
-
-module.exports = { planFor, pipe, _internals: { build, stretchAt, plans } };
+module.exports = { build };
