@@ -31,9 +31,9 @@ import org.json.JSONObject
  *   HomeScreenJob — every few hours while the app is closed, from the
  *             profile's /api/downloads (HomeScreenRows.refresh).
  *
- * A job is announced when it is: done, the profile's own ("mine" — asked for,
- * or fetched by one of its follows / smart downloads, which the server files
- * under the follower), in the library (a play link exists), not yet opened
+ * A job is announced when it is: done, the profile's own ("mine"), asked for
+ * (what Aurora fetched by itself, "smart", stays quiet, as in readyNotice.ts),
+ * in the library (a play link exists), not yet opened
  * (seenAt), finished after [KEY_SINCE] and within [FRESH_MS], and not in the
  * announced list. [KEY_SINCE] is written the first time this code runs (and
  * again when another profile takes the TV), so everything that finished before
@@ -152,7 +152,7 @@ object DownloadNotices {
   fun announce(ctx: Context, job: JSONObject, base: String?, session: String?): Boolean {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
     val id = job.optString("id", "")
-    if (id.isEmpty() || job.optString("status") != "done" || !job.optBoolean("mine", false)) return false
+    if (id.isEmpty() || job.optString("status") != "done" || !job.optBoolean("mine", false) || job.optBoolean("smart")) return false
     if (!job.isNull("seenAt") && job.optString("seenAt", "").isNotEmpty()) return false
     val entry = HomeScreenRows.landedItem(job) ?: return false
     val done = doneAtMs(job) ?: return false
