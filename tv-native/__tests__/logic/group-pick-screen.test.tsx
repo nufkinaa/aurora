@@ -465,6 +465,17 @@ test("somebody else's code: joined as a screen, out of the own room; the server 
   expect(all('group.option')).toHaveLength(0);
 });
 
+test('a code with a letter no code has (O, I, 0, 1) is answered too', async () => {
+  await open();
+  await press('group.more');
+  await choose("Type somebody else's code");
+  await act(async () => part('Field')[0].props.onChangeText('K7MO'));
+  expect(words()).toContain('Nobody has that code now. Look at their screen again.');
+  expect(mockGroup.join).not.toHaveBeenCalled();
+  await act(async () => part('Field')[0].props.onChangeText('K7M'));
+  expect(words()).not.toContain('Nobody has that code now. Look at their screen again.');
+});
+
 test('opened with a code: joined straight away; a closed one says so', async () => {
   mockGroup.join.mockResolvedValue({session: session({code: 'QQ22'})});
   await open(undefined, {code: 'qq22'});

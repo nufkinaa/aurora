@@ -9,14 +9,15 @@ import {codeOk, GroupSearchHit, tidyCode} from '../groupPick';
 import {groupApi} from '../groupPickApi';
 import theme from '../theme';
 import {showToast} from '../toast';
-import {wrongOf} from '../useGroup';
+import {NOBODY, wrongOf} from '../useGroup';
 
 export function CodeSheet({join, onClose}: {join: (code: string) => Promise<string | null>; onClose: () => void}) {
   const [text, setText] = useState('');
   const [wrong, setWrong] = useState('');
   const asking = useRef(false);
   const go = async (code: string) => {
-    if (asking.current || !codeOk(code)) return;
+    if (asking.current || code.length < 4) return;
+    if (!codeOk(code)) return setWrong(NOBODY); // (an O or a 1: no code has them)
     asking.current = true;
     const no = await join(code);
     asking.current = false;
