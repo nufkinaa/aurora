@@ -15,6 +15,10 @@ const film = (name, ...files) => {
   fs.mkdirSync(dir, { recursive: true });
   for (const f of files.length ? files : [name]) fs.writeFileSync(path.join(dir, `${f}.mp4`), "x");
 };
+const episodes = (dir, ...files) => {
+  fs.mkdirSync(path.join(H.shows, dir), { recursive: true });
+  for (const f of files) fs.writeFileSync(path.join(H.shows, dir, f), "x");
+};
 const get = async (url) => (await fetch(base + url)).json();
 const titled = (title) => scanner.index.movies.find((m) => m.title === title);
 // (straight into the history: a finish of long ago cannot be saved over the API)
@@ -32,6 +36,8 @@ before(async () => {
   film("Quiet Cartoon (2016)");
   film("Long Road (2018)");
   film("Long Road Extended (2018)");
+  episodes("Harbour Town (2019)", "Harbour Town S01E01.mkv", "Harbour Town S01E02.mkv");
+  episodes("Harbour Town UK (2019)", "Harbour Town S01E03.mkv");
   scanner = S("media/scanner");
   scanner.scan();
   profiles = S("profiles");
@@ -120,4 +126,10 @@ test("popular: one film in two folders is one card, and everybody who watched ei
   watched("bob", titled("Long Road Extended").id, { finished: false, days: 3 });
   watched("bob", titled("Harbour Lights").id, { finished: false });
   assert.deepEqual(await popular("cat"), ["Long Road", "Harbour Lights"]);
+});
+
+test("library/for: a show that lies in two folders: the episode of either is ours", async () => {
+  for (const name of ["Harbour Town", "Harbour Town UK"]) imdb.remember(name, "show", 2019, "tt9300002");
+  const ask = async (episode) => ((await get(`/api/library/for?type=series&imdbId=tt9300002&title=Harbour%20Town&year=2019&season=1&episode=${episode}`)).item || {}).episode;
+  assert.deepEqual([await ask(1), await ask(2), await ask(3), await ask(4)], [1, 2, 3, undefined]);
 });

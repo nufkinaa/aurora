@@ -123,6 +123,12 @@ test("nextFor by library id: the adjacent file costs no catalogue lookup; a gap 
   assert.deepStrictEqual([b.next.kind, b.next.episode, d.calls.meta], ["stream", 5, 1]);
 });
 
+test("nextFor by library id: the next one lies in the show's other folder, and is played from there", async () => {
+  const other = { id: "o5", showId: "show2", season: 1, episode: 5, title: "Five" };
+  const r = await nextFor({ id: "s1e4" }, deps({ findLibraryPlayable: (q) => (q.imdbId === "tt100" && q.season === 1 && q.episode === 5 ? other : null) }));
+  assert.deepStrictEqual(r.next, { kind: "library", ...other });
+});
+
 test("nextFor: the catalogue being down never takes Up next away from a library episode", async () => {
   const r = await nextFor({ id: "s1e4" }, deps({ metaFails: true }));
   assert.deepStrictEqual([r.next.id, r.why], ["s1e8", "no-catalogue"]);
