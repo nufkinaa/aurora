@@ -167,7 +167,7 @@ const login = async (identifier, password) => {
   const p = byUsername(identifier) || byEmail(identifier);
   const ok =
     p && isClaimed(p) && p.passwordHash
-      ? await verifyHash(password, p.passwordSalt, p.passwordHash)
+      ? await opens(p, password)
       : (await hashPassword(String(password || "x")), false);
   if (!ok) return { error: "That username and password don't match. Check them, or reset your password.", code: "wrong" };
   if (p.locked) return { error: `that profile is locked — talk to ${config.ADMIN_NAME}` };
@@ -300,6 +300,13 @@ const verifyHash = async (password, salt, hash) => {
   const b = Buffer.from(hash, "hex");
   // Constant-time compare: never a plain === on secrets.
   return test.length === b.length && crypto.timingSafeEqual(test, b);
+};
+
+// Does this password open the profile? Not when it was changed while it was being checked: the
+// sign-ins that a new password ends would miss the one that is made after them.
+const opens = async (p, password) => {
+  const { passwordSalt, passwordHash } = p;
+  return (await verifyHash(password, passwordSalt, passwordHash)) && p.passwordHash === passwordHash;
 };
 
 const tokens = new Map(); // token -> profileId
@@ -497,9 +504,7 @@ const unlock = async (id, password) => {
   if (p.locked) return { error: "locked by admin" };
   // no password: it opens freely (a Google-only one is still asked for its first password)
   if (!p.passwordHash) return { ok: true, token: issueToken(id), mustReset: resetDue(id), ...(setupDue(id) ? { passwordSetup: true } : {}) };
-  if (!(await verifyHash(password, p.passwordSalt, p.passwordHash))) {
-    return { error: "wrong password" };
-  }
+  if (!(await opens(p, password))) return { error: "wrong password" };
   return { ok: true, token: issueToken(id), mustReset: resetDue(id) };
 };
 

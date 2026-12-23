@@ -10,6 +10,9 @@ const assert = require("node:assert/strict");
 const http = require("http");
 const crypto = require("crypto");
 const express = require("express");
+const scrypt = crypto.scrypt;
+let held = null; // (a password check that is held in the middle: held(go on))
+crypto.scrypt = (...a) => { const hold = held; held = null; return hold ? hold(() => scrypt(...a)) : scrypt(...a); };
 
 const config = require("../src/config");
 config.ADMIN_PASSWORD = "test-admin-password";
@@ -399,6 +402,27 @@ test("a changed password: the other browsers hear that they ask for it now, whic
     assert.deepEqual(heard, { laptop: 0 });
     await call("POST", "/api/profiles/p-dan/password", { ...change, clientId: "me" }, { ...WEB, "X-Profile-Token": next });
     assert.deepEqual(heard, { laptop: 1 });
+  });
+});
+
+test("the old password, sent while a new one is being saved, opens nothing after it", async () => {
+  await withServer("open", async (call) => {
+    await addProfile("p-dan", { username: "dan", password: "dans-pass" });
+    const ways = [
+      () => call("POST", "/api/auth/login", { username: "dan", password: "dans-pass" }, TV),
+      () => call("POST", "/api/profiles/p-dan/unlock", { password: "dans-pass" }, TV),
+    ];
+    for (const way of ways) {
+      await profiles.adminSetPassword("p-dan", "dans-pass");
+      // (the check has begun and has the old password's hash in hand when the new one is there)
+      const looking = new Promise((r) => { held = r; });
+      const late = way();
+      const goOn = await looking;
+      assert.equal((await call("POST", "/api/admin/signin/p-dan/password", { newPassword: "dans-next" }, ADMIN)).status, 200);
+      goOn();
+      assert.equal((await late).status, 401);
+      assert.equal(sessions.listFor("p-dan").length, 0);
+    }
   });
 });
 
