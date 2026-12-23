@@ -2221,7 +2221,8 @@ const checkTorrentFiles = (job, rec, att, st) => {
       .catch((e) => console.warn(`[download] ${job.id.slice(0, 6)} could not change the file: ${errText(e)}`));
     return false;
   }
-  if (att === rec.ch) attemptFailed(job, rec, att, v.why);
+  // (of two on their way the other one carries on, whichever this is)
+  if (rec.ch) attemptFailed(job, rec, att, v.why);
   else switchNow(job, rec, { kind: "fake", why: v.why });
   return true;
 };

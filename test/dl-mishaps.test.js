@@ -511,3 +511,26 @@ test("the computer slept in the middle of a race, and with stalled downloads: ne
   await run(3 * 60);
   assert.deepEqual(ids.map((x) => jobOf(x).tried), ids.map(() => undefined));
 });
+
+test("the first copy turns out a fake when the second is well on its way: the second carries on with what it has", async () => {
+  await reset();
+  config.DOWNLOAD_RACE = undefined;
+  const [A, B, C] = ["a", "b", "c"].map(HASH);
+  engine.define(A, { meta: false, names: ["Film.2021.1080p.exe"] });
+  engine.define(B);
+  engine.define(C);
+  const req = film(A);
+  sources[req.imdbId] = [source(A), source(B), source(C)];
+  const id = await start(req);
+  for (let i = 0; i < 60 && !jobOf(id).race; i++) await run(10);
+  engine.set(B, 1, 60000, { speed: 100, seeders: 9, connections: 9 });
+  await run(20);
+  engine.meta(A); // (somebody sends the first one's details after all)
+  await run(20);
+  assert.deepEqual([jobOf(id).infoHash, jobOf(id).race, jobOf(id).progress], [B, null, 0.6]);
+  assert.ok(!engine.log.removed.includes(B) && !engine.log.purged.includes(B), "nothing of it is thrown away");
+  assert.deepEqual(engine.log.added, [`${A}#1`, `${B}#1`], "and nothing is fetched anew");
+  engine.set(B, 1, "all");
+  await run(10);
+  await until(() => jobOf(id).status === "done", "the landing");
+});
