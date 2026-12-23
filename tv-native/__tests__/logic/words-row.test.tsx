@@ -65,3 +65,15 @@ test('the row does not move by itself under somebody who is in it', () => {
   layOut();
   expect(mockScrollTo).not.toHaveBeenCalled();
 });
+
+test('the row asks for the focus once: a word chosen since does not pull it back from somebody who walked on', () => {
+  const draw = (on: string) => <Words words={seasons} on={on} onPick={() => {}} pickOnFocus claimFocus inset={84} />;
+  let r!: TestRenderer.ReactTestRenderer;
+  TestRenderer.act(() => {
+    r = TestRenderer.create(draw('4'));
+  });
+  const asks = () => r.root.findAll(n => (n.type as unknown) === 'Focusable' && n.props.hasTVPreferredFocus).map(n => n.props.accessibilityLabel);
+  expect(asks()).toEqual(['Season 4, chosen']);
+  TestRenderer.act(() => r.update(draw('5')));
+  expect(asks()).toEqual(['Season 4']);
+});

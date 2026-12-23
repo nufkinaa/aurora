@@ -67,6 +67,9 @@ const native = NativeModules.AuroraUpdater as Native | undefined;
 
 type Progress = {received: number; total: number};
 
+// There is one file, and the native half refuses a second download: whoever asks while it comes waits for that one.
+let coming: Promise<string> | null = null;
+const fetched = (url: string) => (coming ||= native!.download(url, getSession()).finally(() => (coming = null)));
 // Fetch the APK into the app's cache. `onProgress` fires a few times a second.
 export const downloadUpdate = async (url: string, onProgress: (p: Progress) => void): Promise<string> => {
   if (!native) throw new Error('This build cannot update itself');
@@ -74,7 +77,7 @@ export const downloadUpdate = async (url: string, onProgress: (p: Progress) => v
   const sub = emitter.addListener('AuroraUpdaterProgress', (p: Progress) => onProgress(p));
   const startedAt = Date.now(); // [analytics]
   try {
-    const path = await native.download(url, getSession());
+    const path = await fetched(url);
     tmValue('update_download', Date.now() - startedAt); // [analytics]
     return path;
   } catch (e) {
@@ -134,8 +137,7 @@ const prepareQuiet = (info: UpdateInfo) => {
   }
   if (quietFetching || quietFor === info.version) return;
   quietFetching = true;
-  quiet
-    .download(info.url, getSession())
+  fetched(info.url)
     .then(p => {
       quietPath = p;
       quietFor = info.version;
@@ -180,12 +182,12 @@ export const openRelaunchSettings = async () => {
 export const restartIntoUpdate = async (): Promise<void> => {
   if (!quiet || !quiet.installQuietly || !quietPath) throw new Error('The update is no longer waiting');
   const p = quietPath;
+  quietPath = null; // (one attempt here as well: after it, the ordinary way)
   try {
     await quiet.armRelaunch?.();
   } catch {}
   const r = await quiet.installQuietly(p);
   if (r !== 'committed') throw new Error('This TV cannot install it by itself');
-  quietPath = null;
 };
 
 /** True when this TV is going to try the update quietly, so the prompt should

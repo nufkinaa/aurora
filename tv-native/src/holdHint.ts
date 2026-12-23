@@ -1,7 +1,7 @@
 // A held OK is the only way to a card's menu, and nothing on the screen says so. Said once per TV:
 // when the remote first rests on a card, and never to somebody who already found it.
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {whenSettled} from './settle';
+import {onMove, whenSettled} from './settle';
 import {showToast} from './toast';
 
 const KEY = 'aurora.holdHint';
@@ -10,11 +10,18 @@ let known: Promise<boolean> | null = null; // (read once: a card's focus must co
 let done = false;
 let withdraw: (() => void) | null = null;
 
+// The remote went on: where it comes to rest may be no card at all (a press opened a film, Down led to a button).
+const wentOn = () => {
+  withdraw?.();
+  withdraw = null;
+};
+onMove(wentOn);
+
 /** The hint has been given, or was not needed. */
 export const holdKnown = () => {
   if (done) return;
   done = true;
-  withdraw?.();
+  wentOn();
   AsyncStorage.setItem(KEY, '1').catch(() => {});
 };
 

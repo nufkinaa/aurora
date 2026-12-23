@@ -288,11 +288,13 @@ onMessage('party_ended', d => {
 // gone. Mirrors the site's #/party/:code route.
 export const resolvePartyRoute = async (
   code: string,
+  onAway?: () => void, // no answer from Aurora itself (it is away, or starting again): nothing is known of the party
 ): Promise<{id: string; title: string; stream?: TorrentPlayItem} | null> => {
   let p: Party | null = null;
   try {
     p = await api.party(code);
-  } catch {
+  } catch (e) {
+    if ((e as {status?: number}).status !== 404) onAway?.();
     return null;
   }
   if (!p || !p.item || !p.item.id) return null;
