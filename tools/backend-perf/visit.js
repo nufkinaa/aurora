@@ -136,7 +136,7 @@ const open = async (dir, c, port, session, profile) => {
 const visit = async (b, mid, line, shot) => {
   const from = Date.now();
   const n0 = mid.seen.length, kb0 = line.stats().down;
-  await b.page.goto(b.url, { waitUntil: "commit" });
+  await b.page.goto(b.url, { waitUntil: "commit", timeout: 120000 });
   await b.page.waitForFunction(() => window.__visit && window.__visit.pics, null, { timeout: 120000, polling: 50 });
   const picsKb = line.stats().down - kb0, picsReqs = mid.seen.length - n0;
   if (shot) await b.page.screenshot({ path: shot });
