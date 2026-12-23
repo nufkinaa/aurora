@@ -168,6 +168,22 @@ test("the line gone for a moment is not an outage; a real one is noticed to be o
   assert.equal((await h.checkUpstream()).status, "ok");
 });
 
+test("how long every encoder has been busy is told in minutes, not in rounds (a low-power server's are three minutes apart)", async (t) => {
+  const remux = require("../src/media/remux");
+  const config = require("../src/config");
+  const was = { encodeLoad: remux.encodeLoad, ffmpeg: config.ffmpegAvailable, now: Date.now };
+  let at = was.now();
+  remux.encodeLoad = () => ({ active: 1, max: 1 });
+  Object.defineProperty(config, "ffmpegAvailable", { value: true, configurable: true, writable: true });
+  Date.now = () => at;
+  t.after(() => { Date.now = was.now; remux.encodeLoad = was.encodeLoad; config.ffmpegAvailable = was.ffmpeg; });
+  const encoding = h.CHECKS.find((c) => c[0] === "encoding")[3];
+  let r;
+  for (let round = 0; round <= 4; round++) { r = await encoding(); at += 3 * MIN; }
+  assert.equal(r.status, "warn");
+  assert.match(r.detail, /busy for 12 minutes/);
+});
+
 test("a slow measurement that outlives its round is waited for, not begun again beside itself", async () => {
   let begun = 0;
   let finish;

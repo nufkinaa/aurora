@@ -51,7 +51,7 @@ const SLOW_CHECK_MS = 5 * 60 * 1000;
 const TEMP_WARN_BYTES = 20 * 1024 ** 3; // temporary files worth a look
 const TIGHT_FREE_BYTES = 10 * 1024 ** 3; // below this, temporary files are cleared eagerly
 const DATA_FILE_WARN_BYTES = 25 * 1024 ** 2; // a JSON store this big makes every save slow
-const ENCODE_SATURATED_ROUNDS = 10; // both encode slots busy this many rounds running
+const ENCODE_SATURATED_MS = 9 * 60 * 1000; // every encode slot busy, round after round, for this long
 const OFFLINE_JOB_STUCK_MS = 3 * 3600 * 1000;
 const OFFLINE_WAIT_WARN_MS = 30 * 60 * 1000;
 const DISK_TREND_MIN_MS = 3 * 3600 * 1000; // history needed before forecasting
@@ -67,7 +67,7 @@ const state = {
   clock: null, // { skews: [ms], at } — server Date headers against this clock, from the upstream check's answers
   slow: {}, // id -> { at, result } for the every-few-minutes checks
   diskTrend: new Map(), // volume key -> [{ at, free }] (hourly, in memory)
-  encodeBusyRounds: 0,
+  encodeBusySince: 0, // every encode slot has been busy since then
   slotFreeSince: 0, // jobs are waiting and a slot has been free since then
   timer: null,
 };
@@ -281,14 +281,16 @@ const checkEncoding = async () => {
   if (!config.ffmpegAvailable) return { status: "info", summary: "no ffmpeg — nothing is ever converted" };
   const e = remux.encodeLoad();
   const o = offline.load();
-  state.encodeBusyRounds = e.active >= e.max ? state.encodeBusyRounds + 1 : 0;
+  if (e.active < e.max) state.encodeBusySince = 0;
+  else if (!state.encodeBusySince) state.encodeBusySince = Date.now();
+  const busyMs = state.encodeBusySince ? Date.now() - state.encodeBusySince : 0;
   const bits = [`${e.active} of ${e.max} encode slots in use`];
   if (o.running) bits.push(`preparing a phone copy (${Math.round(o.progress * 100)}%${o.queued ? `, ${o.queued} waiting` : ""})`);
   let status = "ok";
   const notes = [];
-  if (state.encodeBusyRounds >= ENCODE_SATURATED_ROUNDS) {
+  if (busyMs >= ENCODE_SATURATED_MS) {
     status = "warn";
-    notes.push(`every encode slot has been busy for ${state.encodeBusyRounds} minutes — new viewers who need one are being refused`);
+    notes.push(`every encode slot has been busy for ${Math.round(busyMs / 60000)} minutes — new viewers who need one are being refused`);
   }
   if (o.running && o.since && Date.now() - o.since > OFFLINE_JOB_STUCK_MS && o.progress < 0.99) {
     status = "warn";
@@ -548,7 +550,7 @@ const checkScanner = async () => {
     // (in the background: the walk off the event loop, every file re-dated)
     try { scanner.scanAsync({ full: true }).catch(() => {}); } catch {}
     note("scan run", `last scan was ${fmtAge(age)} ago (every ${fmtAge(every)})`);
-    return { status: "warn", summary: `library scan was ${fmtAge(age)} overdue`, healed: "ran a scan" };
+    return { status: "warn", summary: `library scan was ${fmtAge(age - every)} overdue`, healed: "ran a scan" };
   }
   return { status: "ok", summary: `library scanned ${fmtAge(age)} ago · ${scanner.index.movies.length} movies, ${scanner.index.shows.length} series` };
 };

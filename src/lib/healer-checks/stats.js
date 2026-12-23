@@ -262,6 +262,7 @@ const downloadNumbers = (jobs, now, days = 7) => {
   const win = days * DAY;
   const t = (v) => Date.parse(v) || 0;
   const out = { done: 0, failed: 0, took: [], raced: 0, secondWon: 0, pending: 0, pendingOld: 0, oldestPendingMs: 0, lastError: null };
+  let lastErrorAt = 0; // (the list goes by when a download was asked for, not when it failed)
   for (const j of jobs || []) {
     if (j.status === "done" && now - t(j.doneAt) <= win) {
       out.done++;
@@ -271,7 +272,8 @@ const downloadNumbers = (jobs, now, days = 7) => {
       if (j.secondSourceWon) out.secondWon++;
     } else if (j.status === "error" && now - t(j.resolvedAt || j.at) <= win) {
       out.failed++;
-      if (!out.lastError && j.error) out.lastError = String(j.error).slice(0, 120);
+      const at = t(j.resolvedAt || j.at);
+      if (j.error && at > lastErrorAt) { lastErrorAt = at; out.lastError = String(j.error).slice(0, 120); }
     } else if (j.status === "pending") {
       out.pending++;
       const age = now - t(j.at);

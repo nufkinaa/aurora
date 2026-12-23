@@ -296,6 +296,13 @@ test("downloads: success and failure over the last days, time to finish, second 
   assert.match(bad[0].text, /4 of the last 7 downloads failed — the most recent said: no seeders/);
 });
 
+test("downloads: \"the most recent said\" is the last to fail, not the last to be asked for", () => {
+  const failed = (askedAgo, failedAgo, error) => ({ status: "error", at: iso(NOW - askedAgo), resolvedAt: iso(NOW - failedAgo), error });
+  // (the list goes by when a download was asked for, newest first)
+  const n = S.downloadNumbers([failed(2 * DAY, 2 * DAY, "no one is sharing it"), failed(3 * DAY, HOUR, "the disk is full"), failed(4 * DAY, 4 * DAY, "timed out")], NOW);
+  assert.equal(n.lastError, "the disk is full");
+});
+
 test("the download-results check phrases the numbers", async () => {
   const jobs = [
     { status: "done", at: iso(NOW - DAY), approvedAt: iso(NOW - DAY), doneAt: iso(NOW - DAY + 30 * MIN), raceCount: 1, secondSourceWon: true },
