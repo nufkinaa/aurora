@@ -158,6 +158,17 @@ test("a keyframe before the start the edit list names is not part of the film", 
   assert.deepEqual(index.cues.map((c) => c.t), [0, 2, 4, 6]);
 });
 
+test("a film ends where the edit list ends it: what a trimmed clip keeps behind that is not part of it", async () => {
+  // samples to 10 s, shown to 5 s; the movie header says 5 s too
+  const film = mkFilm({ elst: [[5000, 0, 1]] });
+  film.buf.writeUInt32BE(5000, film.buf.indexOf("mvhd") + 4 + 16);
+  const index = await read(film);
+  assert.deepEqual(index.cues.map((c) => c.t), [0, 2, 4]);
+  assert.equal(index.durationSec, 5);
+  // an edit without a length runs to the end
+  assert.equal((await read(mkFilm({ elst: [[0, 0, 1]] }))).durationSec, 10);
+});
+
 test("no sync table: every sample is a keyframe", async () => {
   const index = await read(mkFilm({ n: 48, sync: null }));
   assert.equal(index.cues.length, 48);
@@ -255,6 +266,37 @@ test("real ffmpeg: jit serves an MP4 — every segment on its declared keyframes
     assert.ok(await jit.ensureInit(d4, j4, in4));
     for (const k of [0, 1, 7]) assert.ok(await jit.ensureSegment(d4, j4, in4, k), `fmp4 segment ${k} (${j4.broken || "ok"})`);
     assert.equal(j4.broken, null);
+  } finally {
+    for (const d of dirs) J.dropJob(d);
+    await media.remove(dir);
+    J.setDeclinedFile(path.join(os.tmpdir(), "aurora-jit-declined-test.json"));
+  }
+});
+
+// (a phone's own editor trims without converting: it writes a shorter edit, the pictures stay)
+test("real ffmpeg: a clip trimmed on a phone plays to its end", { skip: media.skip }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-mp4trim-"));
+  J.setDeclinedFile(path.join(dir, "declined.json"));
+  const dirs = [];
+  try {
+    const whole = fs.readFileSync(mp4(90, [...X264(72, 2), ...AAC]));
+    for (const sec of [31, 36.036, 47.3]) { // inside a piece, on a keyframe, inside a group of pictures
+      const buf = Buffer.from(whole);
+      buf.writeUInt32BE(sec * 1000, buf.indexOf("mvhd") + 4 + 16);
+      for (let at = buf.indexOf("elst"); at >= 0; at = buf.indexOf("elst", at + 1)) buf.writeUInt32BE(sec * 1000, at + 12);
+      const file = path.join(dir, `trimmed-${sec}.mp4`);
+      fs.writeFileSync(file, buf);
+      const key = `trim-${sec}-${Date.now()}`;
+      const entry = await jit.tableFor(key, bufferRange(buf), buf.length, { mp4: true });
+      assert.ok(Math.abs(entry.durationSec - sec) < 0.05, `${entry.durationSec} s long, trimmed to ${sec}`);
+      for (const cut of [null, "k"]) {
+        const view = jit.cutOf(entry, cut);
+        const d = path.join(dir, `${sec}-${cut}`);
+        dirs.push(d);
+        const job = jit.jobFor(d, view);
+        for (const k of view.table.keys()) assert.ok(await jit.ensureSegment(d, job, { url: file, extra: [], fmt: null, vtagHvc1: false }, k), `${sec} s, cut ${cut}: piece ${k} (${job.broken || "ok"})`);
+      }
+    }
   } finally {
     for (const d of dirs) J.dropJob(d);
     await media.remove(dir);
