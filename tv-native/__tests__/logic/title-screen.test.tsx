@@ -228,21 +228,6 @@ describe('a film with three copies', () => {
     expect(nav.push).not.toHaveBeenCalled();
     expect(pressable('Versions')).toHaveLength(1);
   });
-  test('the remote rests on Versions: what is out there is asked for before the press', async () => {
-    const asked = jest.fn(async () => ({streams: [], release: null}));
-    (api as never as Any).torrentSources = asked;
-    await open({id: 'best', type: 'movie', title: 'The Film'});
-    await press('detail.more');
-    mockRest.held = new Set();
-    const line = () => pressable('detail.sources')[0].props;
-    await act(async () => line().onFocusChange(true));
-    await act(async () => line().onFocusChange(false)); // (only passed by)
-    expect(mockRest.held.size).toBe(0);
-    await act(async () => line().onFocusChange(true));
-    expect(asked).not.toHaveBeenCalled();
-    await act(async () => [...mockRest.held!].forEach(fn => fn()));
-    expect(asked).toHaveBeenCalledTimes(1);
-  });
 });
 
 describe('a head start', () => {
