@@ -286,6 +286,23 @@ test("the same question twice at once: asked once, answered twice; another perso
   assert.equal(names(c).length, 5);
 });
 
+test("five people at once: all their calls are on their way together, nobody is refused", { timeout: 20000 }, async (t) => {
+  setup({}, { taste: null });
+  D.ask = REAL.ask;
+  const real = globalThis.fetch;
+  t.after(() => { globalThis.fetch = real; });
+  let here = 0;
+  let open;
+  const together = new Promise((r) => { open = r; });
+  globalThis.fetch = async () => {
+    if (++here === 20) open();
+    await together;
+    return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(A) }, finish_reason: "stop" }] }), { headers: { "content-type": "application/json" } });
+  };
+  const answers = await quiet(() => Promise.all([1, 2, 3, 4, 5].map((i) => ai.recommend(`a clever heist ${i}`, 0, "any", "any", {}))));
+  assert.deepEqual(answers.map((r) => r.error || r.items.length), [3, 3, 3, 3, 3]);
+});
+
 test("kept for a day only when nothing is missing: a call or a lookup that failed is asked again after ten minutes", async (t) => {
   const start = Date.now();
   t.mock.timers.enable({ apis: ["Date"], now: start });

@@ -72,8 +72,9 @@ const HOSTS = {
   "v3-cinemeta.strem.io": { concurrency: 6 },
   "api.tvmaze.com": { concurrency: 4 }, // 20 calls / 10 s per address
   // the language model (lib/llm.js): a mood search is FOUR short parallel calls
-  // (media/ai.js), beside one subtitle batch and the odd healer note
-  "openrouter.ai": { concurrency: 6, timeoutMs: 60000, retries: 0 },
+  // (media/ai.js), beside one subtitle batch and the odd healer note. Six places were one
+  // person and a half: of four who asked in the same few seconds the last was refused.
+  "openrouter.ai": { concurrency: 32, timeoutMs: 60000, retries: 0 },
   "oauth2.googleapis.com": { concurrency: 4, retries: 0 },
   "www.googleapis.com": { concurrency: 4, retries: 0 },
   "ntfy.sh": { concurrency: 2, retries: 0 },
