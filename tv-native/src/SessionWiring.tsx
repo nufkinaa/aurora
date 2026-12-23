@@ -12,6 +12,7 @@ import {JUST_READ_MS, loadMe, patchMe, useMe} from './navSection';
 import {enterPerson, leavePerson, onPersonPrefs, personNow, refreshPerson, setProfileReadSink} from './personSync';
 import {readyText} from './readyNotice';
 import {setPrefetchProfile, stopPrefetch} from './prefetch';
+import {personChanged} from './personSync';
 import {connect, disconnect, onMessage, setIdentity} from './realtime';
 import {replaceEndedToast} from './replaceLogic';
 import {setRootIdentity} from './rootNav';
@@ -102,7 +103,7 @@ export default function SessionWiring() {
     // this person's settings changed on another device (server: PUT
     // /api/profiles/:id): read the profile again
     const p = onMessage('profile_updated', d => {
-      if (String(d.profileId || '') === profileId) refreshPerson();
+      if (String(d.profileId || '') === profileId) personChanged();
     });
     // The line is there again: such a word was not heard meanwhile, and a TV that wakes asks before its Wi-Fi is up.
     let heard = false;

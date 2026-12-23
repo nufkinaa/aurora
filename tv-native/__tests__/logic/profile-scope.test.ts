@@ -319,6 +319,7 @@ const DEVICE: Record<string, Record<string, string>> = {
     availCache: "what this TV can hear with (the box's recognisers)",
   },
   'update.ts': {
+    coming: 'the app update',
     quietPath: 'the app update',
     quietFor: 'the app update',
     quietFetching: 'the app update',

@@ -3,6 +3,7 @@
 // people are all this one panel, so there is one place to look and one way out.
 import React, {createContext, useCallback, useEffect, useRef} from 'react';
 import {Animated, BackHandler, ScrollView, StyleSheet, Text, TVFocusGuideView, View} from 'react-native';
+import {NavigationContext} from '@react-navigation/native';
 import {useKeyTrap} from '../focus';
 import theme, {EASE, useTvMetrics} from '../theme';
 
@@ -42,16 +43,18 @@ export default function Sheet({
   footer?: React.ReactNode;
   children?: React.ReactNode;
 }) {
+  const page = React.useContext(NavigationContext); // (none: above every page)
   useKeyTrap(true);
   const inside = useRef<{requestTVFocus?: () => void} | null>(null);
   const back = useCallback(() => inside.current?.requestTVFocus?.(), []);
   useEffect(() => {
     const sub_ = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (page && !page.isFocused()) return false; // (a film sent from the phone lies over its page: Back is the film's)
       onClose();
       return true;
     });
     return () => sub_.remove();
-  }, [onClose]);
+  }, [onClose, page]);
   const {width: winW} = useTvMetrics();
   const come = useRef(new Animated.Value(0)).current;
   useEffect(() => {

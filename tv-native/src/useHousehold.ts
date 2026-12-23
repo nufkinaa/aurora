@@ -32,11 +32,11 @@ export function useHousehold(profileId: string, live: boolean, first?: string | 
   const [asked, setAsked] = useState(0);
   const again = useCallback(() => setAsked(n => n + 1), []);
 
-  // Opening the page counts as having seen them all.
+  useEffect(() => track('feat', {f: 'hhrec-all'}), [profileId]);
+  // Opening the page of what was told to you counts as having seen them all (not the one of what you sent).
   useEffect(() => {
-    track('feat', {f: 'hhrec-all'});
-    api.householdSeen(profileId).then(r => r?.n && householdChanged(), () => {});
-  }, [profileId]);
+    if (page === 'got') api.householdSeen(profileId).then(r => r?.n && householdChanged(), () => {});
+  }, [profileId, page]);
   useEffect(() => onHouseholdChanged(again), [again]);
   useEffect(() => {
     if (!live) return;

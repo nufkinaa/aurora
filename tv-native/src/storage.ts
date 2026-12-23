@@ -226,17 +226,12 @@ export async function loadPrefs(): Promise<Prefs> {
   return person ? {...box, ...person} : box;
 }
 
-export async function savePrefs(p: Prefs) {
+/** What this box keeps for itself, over what is stored: the caller's copy of the rest may be an hour old. */
+export async function savePrefs(p: Partial<Prefs>) {
+  // (the person's are not this function's to write: the box keeps what it held, see loadBoxPrefs)
+  const own = Object.fromEntries(Object.entries(p).filter(([k]) => !(PERSON_KEYS as string[]).includes(k)));
   try {
-    let next = p;
-    if (person) {
-      // person-level fields are not this function's to write: the box keeps
-      // what it held (see loadBoxPrefs)
-      const box = await loadBoxPrefs();
-      next = {...p};
-      for (const k of PERSON_KEYS) (next as Record<string, unknown>)[k] = box[k];
-    }
-    await AsyncStorage.setItem(PREFS_KEY, JSON.stringify(next));
+    await AsyncStorage.setItem(PREFS_KEY, JSON.stringify({...(await loadBoxPrefs()), ...own}));
   } catch {}
 }
 

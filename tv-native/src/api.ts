@@ -1304,7 +1304,7 @@ async function readJson<T>(res: Response): Promise<T> {
 // name the profile (a kids profile's list is a different list under the same
 // path), so a kept answer is only ever used — and its ETag only ever sent —
 // as the profile that read it.
-type Kept<T> = {path: string; who: string | null; etag: string | null; text: string; value: T};
+type Kept<T> = {path: string; who: string | null; etag: string | null; text: string; value: T; gen?: number};
 let homeKept: Kept<Home> | null = null;
 const homePath = (profileId: string) => `/api/home?slim=1&profile=${encodeURIComponent(profileId)}`;
 /** The text and the tag of the last Home answer read as `profileId` (homeSnapshot.ts keeps
@@ -1322,6 +1322,9 @@ export const homeAgain = (profileId: string, text: string, etag: string | null):
   if (!homeKept || homeKept.who !== profileId) homeKept = {path: homePath(profileId), who: profileId, etag, text, value};
   return value;
 };
+/** Home as it was last read for `profileId`, unless something was watched here since: then it has to be asked. */
+export const homeThere = (profileId: string): Home | null =>
+  homeKept && homeKept.who === profileId && homeKept.gen === historyGen ? homeKept.value : null;
 let libraryKept: Kept<Library> | null = null;
 // NEVER MORE THAN ONE /api/home IN FLIGHT (docs/operations.md): a second ask
 // while the first is on its way — a return to Home during a library refresh —
@@ -1382,12 +1385,21 @@ const readHome = (path: string): Promise<Home> => {
       homeKept = k;
     });
   const wait = historySettled();
-  const p: Promise<Home> = (wait ? wait.then(read) : read()).finally(() => {
-    if (homeFlight && homeFlight.p === p) homeFlight = null;
-  });
-  homeFlight = {path, who: activeProfile, gen: historyGen, p};
+  const gen = historyGen;
+  const p: Promise<Home> = (wait ? wait.then(read) : read())
+    .then(h => {
+      // (homeThere: only of the read that is still wanted; the clearer below lets go of one set out as somebody else)
+      if (homeFlight && homeFlight.p === p && homeKept && homeKept.value === h) homeKept.gen = gen;
+      return h;
+    })
+    .finally(() => {
+      if (homeFlight && homeFlight.p === p) homeFlight = null;
+    });
+  homeFlight = {path, who: activeProfile, gen, p};
   return p;
 };
+/** The Home this device holds of `profileId`: nothing is asked. */
+export const homeNow = (profileId: string): Home | null => (homeKept?.who === profileId ? homeKept.value : null);
 const readLibrary = (): Promise<Library> =>
   readKept<Library>('/api/library', libraryKept, k => {
     libraryKept = k;
@@ -1854,8 +1866,8 @@ export const api = {
   childModeForgot: (id: string, body: {password?: string; googleToken?: string}) =>
     post<{ok: boolean; profile: Profile; childMode: ChildModeView}>(`/api/profiles/${encodeURIComponent(id)}/child-mode/forgot`, body),
   // ---- kids profiles ----
-  // Is a household PIN set at all? (No PIN: leaving a kids profile asks nothing.)
-  kidsStatus: () => request<{pinSet: boolean; guard?: boolean}>('/api/kids/status'),
+  // Does leaving this kids profile take a passcode, its own or the household's?
+  kidsStatus: (profile: string) => request<{pinSet: boolean; guard?: boolean}>(`/api/kids/status?profile=${encodeURIComponent(profile)}`),
   // Leaving the kids profile this TV is in: the server checks the PIN. Throws
   // ApiError 401 (wrong PIN — the message is the server's) or 429 (too many
   // tries). The TV names the profile; it carries no cookie lock.

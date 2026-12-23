@@ -14,6 +14,7 @@ const PAGES: Partial<Record<NavSection, {name: keyof RootStackParamList; params?
   movies: {name: 'Browse', params: {kind: 'movie'}},
   shows: {name: 'Browse', params: {kind: 'show'}},
   list: {name: 'MyList'},
+  ai: {name: 'Pick'},
 };
 type Route = {key: string; name: string; params?: object};
 type State = {routes: Route[]; index: number; preloadedRoutes?: Route[]};

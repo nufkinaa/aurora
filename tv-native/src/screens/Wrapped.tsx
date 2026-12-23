@@ -15,11 +15,12 @@ import Btn from '../components/Btn';
 import Focusable from '../components/Focusable';
 import {Empty, ErrorState} from '../components/States';
 import {useApp} from '../AppContext';
+import {artFirst} from '../artPrefetch';
 import {noteOwnFocusMove, pressMovedFocus, useFocusFallback, useTVKeys} from '../focus';
 import {RootStackParamList} from '../navigation';
 import {useCalm, useInFront, useTimers} from '../play/anim';
 import {tvLook} from '../play/wrapped/look';
-import YearPage, {Come, Standing} from '../play/wrapped/Pages';
+import YearPage, {Come, picturesOf, Standing} from '../play/wrapped/Pages';
 import Stage from '../play/wrapped/Stage';
 import {useShow, useYear} from '../play/wrapped/useShow';
 import {uiHit} from '../telemetry'; // [analytics]
@@ -39,6 +40,10 @@ export default function Wrapped({navigation}: NativeStackScreenProps<RootStackPa
   const {page, idx, count, beat, ending, held, setHeld, run, sun, next, prev, again} = useShow(story, calm, inFront);
   const look = useMemo(() => tvLook(width, height), [width, height]);
   useRouteShown(status !== 'loading');
+  // (the posters come up from behind the planet some pages on: they are pictures by then)
+  useEffect(() => {
+    if (story) artFirst(picturesOf(story, look));
+  }, [story, look]);
   // which thing owns the focus: the whole screen (also while loading), the last page's buttons, a state's own
   const mode = status === 'failed' ? 'failed' : status === 'ok' && !story ? 'empty' : ending ? 'ending' : 'page';
 

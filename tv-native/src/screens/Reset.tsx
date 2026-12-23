@@ -5,7 +5,7 @@ import {View} from 'react-native';
 import Btn from '../components/Btn';
 import Line from '../components/Line';
 import {api, ApiError, ResetOptions, SigninResult} from '../api';
-import {adminWord, cap, normalizeCode, refusalWords, RESET_POLL_MS, resetBack, resetStatusNext, ResetStep, ResetWay, resetWays, WORDS} from '../authFlow';
+import {adminWord, cap, noAnswer, normalizeCode, refusalWords, RESET_POLL_MS, resetBack, resetStatusNext, ResetStep, ResetWay, resetWays, WORDS} from '../authFlow';
 import ChooseSecret, {passwordRules} from './ChooseSecret';
 import {Ask, Door, Tell, useBack} from './door';
 import GoogleDevice from './GoogleDevice';
@@ -267,10 +267,11 @@ function AdminWait({admin, ticket, onApproved, onCode, onBack}: {admin: string; 
         if (n.next === 'stop') return setEnded(n.words(admin));
       } catch (e) {
         if (!live) return;
-        // asked too often: the server says how long to wait. No answer at all: keep asking.
+        // asked too often: the server says how long to wait. No answer, or that it starts again (the request is
+        // kept): keep asking.
         if (e instanceof ApiError && e.status === 429) wait = Math.max(wait, (e.retryAfter || 10) * 1000);
-        else if (e instanceof ApiError && e.status !== 0) return setEnded(refusalWords(e, 'resetRequest', admin).words);
-        else setOffline(true);
+        else if (noAnswer(e)) setOffline(true);
+        else return setEnded(refusalWords(e as ApiError, 'resetRequest', admin).words);
       }
       t = setTimeout(tick, wait);
     };

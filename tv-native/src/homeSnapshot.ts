@@ -197,18 +197,28 @@ export async function dropSnapshot(profileId: string, fromIndex = true): Promise
 // in parallel with finding the server — so it is in memory by the time Home
 // mounts, and Home's FIRST render can draw it.
 export type Primed = {rec: Snapshot | null; lock: KidsLockLike};
-let primed: {profileId: string; p: Promise<Primed>; got: Primed | undefined} | null = null;
+type Slot = {profileId: string; p: Promise<Primed>; got: Primed | undefined};
+let primed: Slot | null = null;
+const slotOf = (profileId: string, lockOf: Promise<KidsLockLike>): Slot => {
+  const slot: Slot = {
+    profileId,
+    got: undefined,
+    p: Promise.all([loadSnapshot(profileId), lockOf]).then(([rec, lock]) => (slot.got = {rec, lock})),
+  };
+  return slot;
+};
 
 export function primeSnapshot(profileId: string | null): void {
   if (!profileId) return;
   if (primed && primed.profileId === profileId) return;
-  const p: Promise<Primed> = Promise.all([loadSnapshot(profileId), loadKidsLock().catch(() => null)]).then(([rec, lock]) => ({rec, lock}));
-  const slot: NonNullable<typeof primed> = {profileId, p, got: undefined};
-  primed = slot;
-  p.then(got => {
-    slot.got = got;
-  });
+  primed = slotOf(profileId, loadKidsLock().catch(() => null));
 }
+/** Read for somebody whose door the server is opening (`limit`: theirs, in children mode). It is what is primed once
+ *  they are in: nothing is held any more of whoever was here before, and what this returned is called. */
+export const primeNext = (profileId: string, limit: {maxAge: number} | null | undefined): (() => Primed | undefined) => {
+  const next = slotOf(profileId, Promise.resolve(limit ? {id: profileId, maxAge: limit.maxAge} : null));
+  return () => (primed = next).got;
+};
 
 /** The read-ahead: the record (null: none) and the box's kids lock — or
  *  undefined while it is still being read (or nobody asked). */

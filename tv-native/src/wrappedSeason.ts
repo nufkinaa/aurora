@@ -20,23 +20,30 @@ export const WRAPPED_LABEL = 'Wrapped 2026';
 
 // ---- for a screen ----
 import {useEffect, useState} from 'react';
+import {AppState} from 'react-native';
 
 const TIMER_MAX = 2_000_000_000; // (a timer cannot be set further away than ~24.8 days)
 
 /** True while the shortcut is in season; turns false by itself at the end moment, even on a
- *  Home that was opened before it and never left. */
+ *  Home that was opened before it and never left. (A timer stands still while the box sleeps, so
+ *  waking up asks again.) */
 export const useWrappedShortcut = (): boolean => {
   const [on, setOn] = useState(() => wrappedShortcutOn());
   useEffect(() => {
     if (!on) return;
     let id: ReturnType<typeof setTimeout>;
     const arm = () => {
+      clearTimeout(id);
       const left = wrappedShortcutLeft();
       if (left <= 0) return setOn(false);
       id = setTimeout(arm, Math.min(left + 50, TIMER_MAX));
     };
     arm();
-    return () => clearTimeout(id);
+    const awake = AppState.addEventListener('change', s => s === 'active' && arm());
+    return () => {
+      clearTimeout(id);
+      awake.remove();
+    };
   }, [on]);
   return on;
 };

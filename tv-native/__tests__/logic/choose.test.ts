@@ -1,5 +1,6 @@
 // "Help me choose" and "Pick a few you loved": which titles stand there.
 import {Choice, choiceKey, heaps, nextChoice, wasBefore} from '../../src/choose';
+import {seenBy} from '../../src/browse';
 import {dealTwelve} from '../../src/tasteTwelve';
 import type {HeroItem, HomeRow} from '../../src/api';
 import {endsWords} from '../../src/when';
@@ -17,6 +18,13 @@ test('three heaps, and why each title is there', () => {
   expect(fits.map(c => [c.it.id, c.why])).toEqual([['a', 'Because you watched Dune'], ['d', null]]);
   expect(here.map(c => [c.it.id, c.why])).toEqual([['b', 'Because you watched Dune'], ['e', null]]);
   expect(other.map(c => c.why)).toEqual(['Many people are watching it now']);
+});
+
+test('what was watched is in none of them: a film to its end, a show once an episode was', () => {
+  const p = (finished: boolean) => ({position: 50, duration: 100, finished, updatedAt: 1});
+  const state = {progress: {l1: p(true), l2: p(false), 'stream|tt5': p(true)}, streamProgress: {tt3: p(true)}, episodeProgress: {'tt4:1:1': p(true), 'tt6:1:1': p(false)}};
+  const items = [T('l1'), T('l2'), T('x', {imdbId: 'tt3'}), T('y', {imdbId: 'tt4', type: 'show'}), T('z', {imdbId: 'tt5'}), T('w', {imdbId: 'tt6', type: 'show'})];
+  expect(heaps([row('new-movies', items)], seenBy(state as never)).flat().map(c => c.it.id)).toEqual(['l2', 'w']);
 });
 
 test('one at a time, mostly from what fits; nothing twice until everything was shown; a kind narrows it', () => {

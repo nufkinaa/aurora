@@ -1,5 +1,5 @@
 // Your face: Aurora's own characters, each in its art. The one in focus looks at you, large; OK takes it, on every device.
-import React, {useCallback, useState} from 'react';
+import React, {useCallback, useImperativeHandle, useRef, useState} from 'react';
 import {FlatList, StyleSheet, Text, View} from 'react-native';
 import {NativeStackScreenProps} from '@react-navigation/native-stack';
 import Face from '../components/Face';
@@ -31,13 +31,28 @@ const Choice = React.memo(function Choice({f, first, onSee, onTake}: {f: Charact
   );
 });
 
+// The one in focus, large. By itself: a step of the remote draws this, and not the page and its list with it.
+function Seen({first, ref}: {first: Character; ref: React.Ref<(f: Character) => void>}) {
+  const [f, set] = useState(first);
+  useImperativeHandle(ref, () => set, []);
+  return (
+    <View style={styles.side}>
+      <Face name={f.says} emoji={f.id} color={f.colour} size={BIG} alive />
+      <Text style={styles.says}>{f.says}</Text>
+      <Text style={styles.look}>{f.look}</Text>
+    </View>
+  );
+}
+
 export default function YourFace({navigation}: NativeStackScreenProps<RootStackParamList, 'YourFace'>) {
   const {profileId} = useApp();
   const {safeBottom} = useTvMetrics();
   const me = useMe(profileId);
-  const [start] = useState(() => (me?.avatarImage ? null : characterOf(me?.avatar)) || FACES[0]);
   const [offered] = useState(() => FACES.filter(f => !(f.grown && me?.kids)));
-  const [seen, setSeen] = useState(start);
+  // (theirs, when it is one of these: children mode does not offer all of them)
+  const [start] = useState(() => offered.find(f => !me?.avatarImage && f === characterOf(me?.avatar)) || offered[0]);
+  const seen = useRef<(f: Character) => void>(null);
+  const see = useCallback((f: Character) => seen.current?.(f), []);
   useRouteShown(true);
   const take = useCallback(
     (f: Character) => {
@@ -51,11 +66,7 @@ export default function YourFace({navigation}: NativeStackScreenProps<RootStackP
       <NavRail active="settings" />
       <PageHead title="Your face" fact="The one you pick goes with you to every device." />
       <View style={styles.body}>
-        <View style={styles.side}>
-          <Face name={seen.says} emoji={seen.id} color={seen.colour} size={BIG} alive />
-          <Text style={styles.says}>{seen.says}</Text>
-          <Text style={styles.look}>{seen.look}</Text>
-        </View>
+        <Seen first={start} ref={seen} />
         <FlatList
           data={offered}
           numColumns={COLS}
@@ -65,7 +76,7 @@ export default function YourFace({navigation}: NativeStackScreenProps<RootStackP
           fadingEdgeLength={FADE}
           showsVerticalScrollIndicator={false}
           contentContainerStyle={[styles.grid, {paddingBottom: safeBottom + spacing.lg}]}
-          renderItem={({item}) => <Choice f={item} first={item === start} onSee={setSeen} onTake={take} />}
+          renderItem={({item}) => <Choice f={item} first={item === start} onSee={see} onTake={take} />}
         />
       </View>
     </View>

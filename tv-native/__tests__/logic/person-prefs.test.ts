@@ -265,7 +265,7 @@ describe('personSync', () => {
     });
     await refreshPerson();
     await flush();
-    expect(server).toEqual({subsDefault: false});
+    expect(server).toEqual({subsDefault: false, subPick: null}); // (newer than what was picked in the player)
     expect(_personInternals.record()).toEqual({v: {subsDefault: false}, dirty: [], gen: MOVE_GEN});
   });
 

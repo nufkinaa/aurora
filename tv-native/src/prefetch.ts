@@ -30,6 +30,7 @@ import {onMove, whenSettled} from './settle';
 import {warmStart} from './playback/ahead';
 import {refreshTuning} from './playback/tuning';
 import {warmBrowse} from './useBrowse';
+import {choiceAhead} from './useChoice';
 import {warmMyList} from './useMyList';
 
 let profileId: string | null = null;
@@ -57,6 +58,7 @@ export const warmSection = <K extends NavSection | 'profile' | 'wrapped'>(key: K
     const make = () => {
       if (page && resting === key) section = whenSettled(() => page(key), PAGE_DWELL_MS);
     };
+    if (key === 'ai') return void choiceAhead(profileId).then(there => there && make(), () => {});
     const items =
       key === 'movies' ? warmBrowse('movie')
       : key === 'shows' ? warmBrowse('show')

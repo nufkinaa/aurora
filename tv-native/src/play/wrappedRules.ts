@@ -44,7 +44,7 @@ export const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Fr
 export const fmtH = (sec: number) => {
   const h = sec / 3600;
   const m = Math.round(sec / 60);
-  return h >= 10 ? Math.round(h) + ' hours' : h >= 1.05 ? h.toFixed(1) + ' hours' : m >= 60 ? '1 hour' : `${m} minute${m === 1 ? '' : 's'}`;
+  return h >= 9.95 ? Math.round(h) + ' hours' : h >= 1.05 ? h.toFixed(1) + ' hours' : m >= 60 ? '1 hour' : `${m} minute${m === 1 ? '' : 's'}`;
 };
 
 // 3:41 — hours and minutes of a sitting
@@ -68,18 +68,20 @@ const fmtNum = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 // The big number of the Hours chapter, and what it feels like.
 export const hoursFelt = (sec: number) => {
   const h = sec / 3600;
-  const value = h >= 10 ? fmtNum(Math.round(h)) : h >= 1 ? h.toFixed(1) : String(Math.max(1, Math.round(sec / 60)));
-  const unit = h >= 10 ? 'hours' : h >= 1 ? (value === '1.0' ? 'hour' : 'hours') : value === '1' ? 'minute' : 'minutes';
+  const m = Math.round(sec / 60);
+  const value = h >= 9.95 ? fmtNum(Math.round(h)) : m >= 60 ? h.toFixed(1) : String(Math.max(1, m));
+  const unit = m >= 60 ? (value === '1.0' ? 'hour' : 'hours') : value === '1' ? 'minute' : 'minutes';
   const lines: string[] = [];
   if (h >= 48) {
-    const days = Math.floor(h / 24);
-    const rest = Math.round(h - days * 24);
+    const whole = Math.round(h);
+    const days = Math.floor(whole / 24);
+    const rest = whole % 24;
     lines.push(`That's ${plural(days, 'day')}${rest ? ` and ${plural(rest, 'hour')}` : ''}, back to back.`);
   }
   if (h >= 44) lines.push(`Or flying London to Sydney ${plural(Math.round(h / 22), 'time')} — without the jet lag.`);
   else if (h >= 16) lines.push(`Enough to fly London to New York ${Math.round(h / 8)} times.`);
   else if (h >= 4) lines.push(`About ${Math.round(h / 2)} feature-length movies, credits included.`);
-  else if (h >= 1) lines.push('About one feature-length movie, credits and all.');
+  else if (m >= 60) lines.push('About one feature-length movie, credits and all.');
   else lines.push('One episode and a snack. A gentle start.');
   return {value, unit, lines};
 };
@@ -304,11 +306,12 @@ export const viewerType = (w: WrappedStats, {kids = false}: {kids?: boolean} = {
 };
 
 // ---------- the intervention ----------
-const dayName = (iso: string) => {
+// "November 3", of a day ("2026-11-03": at noon it is that day everywhere), whatever language the device speaks
+const dayName = (day: string) => {
   try {
-    return new Date(iso).toLocaleDateString([], {month: 'long', day: 'numeric'});
+    return new Date(`${day}T12:00:00`).toLocaleDateString('en', {month: 'long', day: 'numeric'});
   } catch {
-    return iso;
+    return day;
   }
 };
 
@@ -457,7 +460,7 @@ export const awardsFor = (w: WrappedStats, {kids = false}: {kids?: boolean} = {}
       'Binge of the Year',
       kids
         ? `${b.episodes} episodes of “${short(b.title)}” in one day. What an adventure.`
-        : `${b.episodes} episodes of “${short(b.title)}” on ${dayName(`${b.day}T12:00:00`)}. “Next episode” never stood a chance.`,
+        : `${b.episodes} episodes of “${short(b.title)}” on ${dayName(b.day)}. “Next episode” never stood a chance.`,
     );
   }
   const a = w.abandoned;
@@ -478,7 +481,7 @@ export const awardsFor = (w: WrappedStats, {kids = false}: {kids?: boolean} = {}
       'sofa',
       'sofa',
       'The Sofa Marathon',
-      kids ? `${capital(fmtH(w.biggestDay.sec))} of stories in one day. The couch loved it.` : `${capital(fmtH(w.biggestDay.sec))} on ${dayName(`${w.biggestDay.day}T12:00:00`)}. The couch filed for overtime.`,
+      kids ? `${capital(fmtH(w.biggestDay.sec))} of stories in one day. The couch loved it.` : `${capital(fmtH(w.biggestDay.sec))} on ${dayName(w.biggestDay.day)}. The couch filed for overtime.`,
     );
   }
   return out.slice(0, 4);
