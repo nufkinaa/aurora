@@ -126,8 +126,10 @@ describe('Play on TV to a TV on its profile wall', () => {
     expect(takePendingPlay('pa', 1_000_200)).toBeNull();
   });
 
-  test('nobody types the PIN in time: the title is dropped after PENDING_MS', async () => {
+  test('the prompt that names it stands: it waits as long; the door was open and nobody came in: dropped after PENDING_MS', async () => {
     await playFromWall(ARGS, FROM, deps('pin'));
+    expect(takePendingPlay('pa', 1_000_000 + PENDING_MS * 5)).toEqual(ARGS);
+    await playFromWall(ARGS, FROM, deps('in'));
     expect(takePendingPlay('pa', 1_000_000 + PENDING_MS + 1)).toBeNull();
   });
 
