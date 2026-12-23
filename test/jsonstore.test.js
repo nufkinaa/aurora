@@ -65,6 +65,9 @@ test("what kind of store a file is follows its name and place", () => {
   assert.equal(I.kindFor(path.join("x", "data", "downloads.json")), "state");
   assert.equal(I.kindFor(path.join("x", "data", "metadata-cache.json")), "cache");
   assert.equal(I.kindFor(path.join("x", "data", "cache", "discover.json")), "cache");
+  // (Unraid keeps programs under /mnt/cache: a folder of that name above data/ says nothing)
+  assert.equal(I.kindFor(path.join("mnt", "cache", "appdata", "aurora", "data", "watch-journal.json")), "state");
+  assert.equal(I.kindFor(path.join("mnt", "cache", "appdata", "aurora", "data", "cache", "discover.json")), "cache");
   // what the backup leaves out as rebuildable is what the stores treat as a cache
   const backup = require("../src/lib/backup");
   for (const n of js.REBUILDABLE) assert.ok(backup._internals.EXCLUDE_FILES.has(n), n);

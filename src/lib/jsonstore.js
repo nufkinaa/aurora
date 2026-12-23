@@ -113,8 +113,8 @@ const kindFor = (filePath) => {
   const base = path.basename(filePath).toLowerCase();
   if (CRITICAL.has(base)) return "critical";
   if (REBUILDABLE.has(base)) return "cache";
-  if (path.resolve(filePath).split(path.sep).includes("cache")) return "cache";
-  return "state";
+  const dirs = path.resolve(filePath).split(path.sep); // (only the one inside data/: /mnt/cache/appdata/aurora/data is no cache)
+  return dirs.lastIndexOf("cache") > dirs.lastIndexOf("data") ? "cache" : "state";
 };
 
 // Test seam: the file-system calls a write makes, replaceable one by one.
