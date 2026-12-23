@@ -1491,7 +1491,7 @@ const itemPath = (id: string, profileId?: string, exact = false) => {
 // sign-in mode and the blur flag straight into the globals, so an answer that
 // arrived after its timeout — from an address that had been given up on —
 // overwrote what the chosen server had said.
-type Pinged = {authMode: string | null; imgBlur: boolean; hosts: string[]};
+export type Pinged = {authMode: string | null; imgBlur: boolean; hosts: string[]};
 const pinged = new Map<string, Pinged>();
 const pingUrl = (url: string, timeoutMs = 2000): Promise<boolean> => {
   const ctrl = new AbortController();
@@ -1567,14 +1567,17 @@ export const resolveServer = async (_savedUrl?: string | null, onWait?: (round: 
   // seconds later — showed "Can't reach Aurora" after 0.7 s and stayed there until
   // Retry; now it says "Still connecting…" and walks in once the server answers.
   const url = await pickServerPatiently(SERVER_CANDIDATES, {...deps, onWait});
-  if (url) {
-    // what THIS server said — not whichever answered last
-    const said = pinged.get(url);
-    if (said?.authMode) authMode = said.authMode;
-    serverBlurs = !!said?.imgBlur;
-    serverArtHosts = new Set(said?.hosts || []);
-  }
+  // what THIS server said — not whichever answered last
+  if (url) believe(pinged.get(url));
   return url;
+};
+/** What a server said about itself when it was pinged in this run. */
+export const saidBy = (url: string): Pinged | null => pinged.get(url) || null;
+/** That, taken as true: after the ping, or (as the box kept it) until the ping is back. */
+export const believe = (said: Pinged | null | undefined) => {
+  if (said?.authMode) authMode = said.authMode;
+  serverBlurs = !!said?.imgBlur;
+  serverArtHosts = new Set(said?.hosts || []);
 };
 
 // Absolute URL for an image/stream path the server returns as root-relative
