@@ -82,7 +82,7 @@ jest.mock('../../src/focus', () => ({
 jest.mock('../../src/settle', () => ({...jest.requireActual('../../src/settle'), whenSettled: (fn: () => void) => (mockSettled.push(fn), () => {})}));
 jest.mock('../../src/homeScreen', () => ({useHomeScreenLinks: () => {}}));
 jest.mock('../../src/overlay', () => ({overlayOpen: () => false, openPeek: (...a: unknown[]) => void mockPeeks.push(a)}));
-jest.mock('../../src/toast', () => ({showToast: () => {}}));
+jest.mock('../../src/toast', () => ({UNDO_MS: 9000, showToast: () => {}}));
 jest.mock('../../src/useListed', () => ({useListed: () => ({listed: false, toggle: () => {}})}));
 jest.mock('../../src/useParties', () => ({useParties: () => mockParties}));
 jest.mock('../../src/useRouteShown', () => ({useRouteShown: () => {}}));
@@ -197,6 +197,42 @@ test('its menu: another one, and not for me; no second Play', async () => {
   clock += 1000;
   btn(t, 'home.hero.more').props.onPress();
   expect(mockPeeks[1][0].id).not.toBe(on);
+});
+
+describe('Undo beside its menu, after Not for me', () => {
+  const said: (string | null)[] = [];
+  const dismissed = async () => {
+    said.length = 0;
+    jest.spyOn(api, 'tasteAnswer').mockImplementation(async (_p, b) => (said.push((b as {verdict: string | null}).verdict), {}) as never);
+    mockData = page([film('u1'), film('u2'), film('u3')], [begun]);
+    const t = await open();
+    const was = name(t);
+    btn(t, 'home.hero.more').props.onPress();
+    await act(async () => mockPeeks[0][2].onDismiss());
+    return {t, was};
+  };
+  const wait = (ms: number) => act(async () => void jest.advanceTimersByTime(ms));
+  beforeEach(() => void jest.useFakeTimers({doNotFake: ['Date']}));
+  afterEach(() => void jest.useRealTimers());
+
+  test('it takes no focus; pressed, the title is back and the focus is on the button beside it', async () => {
+    const {t, was} = await dismissed();
+    expect([name(t) === was, btn(t, 'home.hero.undo').props.hasTVPreferredFocus, mockFocused]).toEqual([false, undefined, []]);
+    await act(async () => btn(t, 'home.hero.undo').props.onPress());
+    expect([name(t), said, mockFocused, btn(t, 'home.hero.undo')]).toEqual([was, ['nope', null], ['home.hero.more'], undefined]);
+  });
+  test('it goes by itself, but not from under the focus', async () => {
+    const {t} = await dismissed();
+    await wait(8000);
+    await act(async () => btn(t, 'home.hero.undo').props.onFocusChange(true));
+    await wait(60_000);
+    expect(btn(t, 'home.hero.undo')).toBeDefined();
+    await act(async () => btn(t, 'home.hero.undo').props.onFocusChange(false));
+    expect(btn(t, 'home.hero.undo')).toBeUndefined();
+    const other = (await dismissed()).t;
+    await wait(9100);
+    expect(btn(other, 'home.hero.undo')).toBeUndefined();
+  });
 });
 
 test('a new answer puts another title first in Continue Watching: only while nobody has touched the remote', async () => {

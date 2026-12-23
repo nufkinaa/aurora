@@ -7,6 +7,7 @@ import AuroraHeroArt, {Commands} from '../specs/AuroraHeroArtNativeComponent';
 import Btn from './Btn';
 import Ends from './Ends';
 import {Film, HeroFilm, useFilm} from './HeroTrailer';
+import UndoBtn from './UndoBtn';
 import {HeroItem, ImgSource, PartySummary} from '../api';
 import {heroArt, HERO_PX, logoArt, sizedArt} from '../cardArt';
 import {COL_TOP_ID} from '../homeLayout';
@@ -15,6 +16,7 @@ import type {Lead} from '../lead';
 import {goingWords, imdbOf, pickWords} from '../leadWords';
 import {listable} from '../myList';
 import theme, {EASE, onPicture, tight, useTvMetrics} from '../theme';
+import type {UndoOf} from '../toast';
 import {track} from '../usage';
 import {useListed} from '../useListed';
 
@@ -168,6 +170,7 @@ export const HeroWords = React.memo(function HeroWordsBlock({
   onPlay,
   onPage,
   onMore,
+  undo,
   onFocus,
   parties,
   onJoin,
@@ -183,6 +186,8 @@ export const HeroWords = React.memo(function HeroWordsBlock({
   onPlay: Press;
   onPage: Press;
   onMore: Press;
+  // takes back the "Not for me" said last
+  undo: UndoOf | null;
   // focus came to one of the buttons, or left it
   onFocus: (on: boolean) => void;
   parties: PartySummary[];
@@ -191,6 +196,7 @@ export const HeroWords = React.memo(function HeroWordsBlock({
   const item = useSyncExternalStore(lead.subscribe, lead.get);
   const playing = useFilm(film);
   const [first] = useState(opens);
+  const more = useRef(null);
   const fade = useRef(new Animated.Value(1)).current;
   const key = item ? itemKey(item) : '';
   const seen = useRef(key);
@@ -238,7 +244,8 @@ export const HeroWords = React.memo(function HeroWordsBlock({
             <Btn uiId="home.hero.play" primary ref={main} icon="play" label="Play" hasTVPreferredFocus={first} edgeLeft onFocusChange={onFocus} onPress={() => onPlay(lead.meant(item))} />
             <Btn uiId="home.hero.details" label="Details" onFocusChange={onFocus} onPress={() => onPage(lead.meant(item))} />
             {listable(item) ? <Listed item={item} lead={lead} profileId={profileId} onFocus={onFocus} /> : null}
-            <Btn uiId="home.hero.more" label="" says="More" icon="more" onFocusChange={onFocus} onPress={() => onMore(lead.meant(item))} />
+            <Btn uiId="home.hero.more" ref={more} label="" says="More" icon="more" onFocusChange={onFocus} onPress={() => onMore(lead.meant(item))} />
+            <UndoBtn uiId="home.hero.undo" of={undo} from={more} onFocusChange={onFocus} />
             {playing?.on ? (
               <Btn
                 uiId="home.hero.sound"

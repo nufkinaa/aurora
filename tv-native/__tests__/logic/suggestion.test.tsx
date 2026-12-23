@@ -15,7 +15,7 @@ jest.mock('../../src/api', () => ({api: {tasteAnswer: async (_: string, body: ob
 jest.mock('../../src/overlay', () => ({overlayOpen: () => false}));
 jest.mock('../../src/perfTier', () => ({readsAloud: async () => false}));
 jest.mock('../../src/usage', () => ({track: () => {}}));
-jest.mock('../../src/toast', () => ({showToast: (text: string, _?: number, action?: {onPress: () => void}) => void mockToasts.push({text, action})}));
+jest.mock('../../src/toast', () => ({UNDO_MS: 9000, showToast: (text: string, _?: number, action?: {onPress: () => void}) => void mockToasts.push({text, action})}));
 
 import {makeLead} from '../../src/lead';
 import {ledOf, readLed} from '../../src/led';

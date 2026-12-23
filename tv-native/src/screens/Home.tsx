@@ -187,7 +187,7 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
     else door.current?.requestTVFocus?.();
   }, []);
   const toFirst = useRef(false);
-  const {lead, start, stop, plays, another, others, dismiss} = useSuggestion({
+  const {lead, start, stop, plays, another, others, dismiss, undo} = useSuggestion({
     profileId,
     data,
     audience,
@@ -467,7 +467,7 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
             if (focusRow.current >= 0) toRow(focusRow.current);
           }
         }}>
-        <HeroWords lead={lead} heroH={heroH} profileId={profileId} film={film} playRef={playBtn} opens={opensAbove} onPlay={watch} onPage={openPage} onMore={more} onFocus={onHero} parties={parties} onJoin={join} />
+        <HeroWords lead={lead} heroH={heroH} profileId={profileId} film={film} playRef={playBtn} opens={opensAbove} onPlay={watch} onPage={openPage} onMore={more} undo={undo} onFocus={onHero} parties={parties} onJoin={join} />
         {rows.slice(0, reach + 1).map(renderRow)}
         <View style={{height: safeBottom}} />
       </Column>

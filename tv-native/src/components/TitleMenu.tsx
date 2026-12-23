@@ -9,7 +9,7 @@ import {lyingPictures} from '../cardArt';
 import {afterFocusLeaves} from '../focus';
 import {holdKnown} from '../holdHint';
 import {hear, householdChanged} from '../householdLive';
-import {fromLine, ltr, noteLineShown, titleKey} from '../householdRecs';
+import {fromLine, ltr, noteLineShown, titleKey, WORDS as HH} from '../householdRecs';
 import {nameOf} from '../leadWords';
 import {listable, onMyList, setMyList} from '../myList';
 import {useMe} from '../navSection';
@@ -95,7 +95,7 @@ export default function TitleMenu({item, onRemove, lead, listed: beside, onAnoth
     try {
       await api.householdDismiss(profileId!, from!.key);
       track('feat', {f: 'hhrec-dismiss'});
-      showToast('You will not see this one again');
+      showToast(HH.hidden);
       householdChanged();
     } catch {
       showToast(FAILED);
