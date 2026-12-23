@@ -12,7 +12,7 @@ import Words from '../components/Words';
 import {api, ChildModeView} from '../api';
 import {useApp} from '../AppContext';
 import {adminWord, serverWords, WORDS} from '../authFlow';
-import {AGES, ageWords, childModeChanged, keepsLine, limitOf, validCode} from '../childMode';
+import {AGES, ageWords, childModeChanged, keepsLine, limitOf, own, validCode} from '../childMode';
 import {RootStackParamList} from '../navigation';
 import theme from '../theme';
 import {useRouteShown} from '../useRouteShown';
@@ -72,14 +72,18 @@ export default function ChildMode({navigation}: NativeStackScreenProps<RootStack
         },
   );
 
-  // (AppRoot follows: the lock, everything held dropped, Home, the toast)
+  // (AppRoot follows: the lock, everything held dropped, Home, the toast. Its socket hears of the change first,
+  // and would say it without the note)
   const ours = async (request: Promise<{profile: Parameters<typeof limitOf>[0]}>, note?: string) => {
+    own.asking = true;
     try {
       const r = await request;
       childModeChanged({profileId, kids: limitOf(r.profile), note});
     } catch (e) {
       setCode('');
       return serverWords(e);
+    } finally {
+      own.asking = false;
     }
   };
   const press = async (request: () => Promise<{profile: Parameters<typeof limitOf>[0]}>) => {
