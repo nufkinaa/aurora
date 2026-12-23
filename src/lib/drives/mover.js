@@ -243,7 +243,7 @@ module.exports = (ctx) => {
         }
         const before = cur.files.slice(0, cur.fileIdx).reduce((n, x) => n + x.size, 0);
         cur.copied = before + r.result.copied;
-        if (r.result.done) cur.fileIdx++;
+        if (r.result.done) { Object.assign(f, { was: r.result.was, mtimeMs: r.result.mtimeMs }); cur.fileIdx++; }
         ctx.save();
         continue;
       }

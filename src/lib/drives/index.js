@@ -232,15 +232,17 @@ const deps = {
     } catch { return false; }
   },
   committedOn: () => 0,
-  // a moved file keeps its probe (length, tracks): no new ffprobe of it on the new drive
+  // a moved file keeps its probe (length, tracks): no new ffprobe of it on the new drive.
+  // (A probe counts for the date its file had: `was` on the old drive, `mtimeMs` on the new.)
   carryProbes: (src, dst, files) => {
     const store = require("../../media/metadata")._store;
-    let n = 0;
+    const keys = [];
     for (const f of files || []) {
-      const a = path.join(src, f.rel);
-      if (store.data[a] && !store.data[path.join(dst, f.rel)]) { store.data[path.join(dst, f.rel)] = store.data[a]; n++; }
+      const p = store.data[path.join(src, f.rel)];
+      const to = path.join(dst, f.rel);
+      if (p && p.mtime === f.was && !store.data[to]) { store.data[to] = { ...p, mtime: f.mtimeMs }; keys.push(to); }
     }
-    if (n) store.save();
+    if (keys.length) store.save({ keys });
   },
 };
 

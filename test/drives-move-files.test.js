@@ -21,3 +21,61 @@ test("a Hebrew file name that arrives from the child in two pieces is still that
   const r = await run.ask("tree", { dir: "x" });
   assert.equal(r.result.files[0].rel, "פאודה.mkv");
 });
+
+// ---- a whole move, with the real scanner and the real child ----
+const [A, B] = ["one", "two"].map((n) => path.join(base, n));
+process.env.AURORA_DRIVES_EXTRA = JSON.stringify([{ path: A }, { path: B }]);
+const config = require("../src/config");
+const drives = require("../src/lib/drives");
+const metadata = require("../src/media/metadata");
+const scanner = require("../src/media/scanner");
+const { _internals: I } = drives;
+const lib = (d, k) => path.join(d, "Aurora", k);
+const put = (dir, rel, text = "x".repeat(5000)) => { const f = path.join(dir, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); return f; };
+Object.assign(drives.deps, {
+  windowsDisks: async () => "[]", readMountinfo: () => "", announce: () => {}, watchingNow: () => 1, playingNow: () => [], downloadsTo: () => false,
+  configFile: () => path.join(base, "config.json"), statfsLocal: async () => ({ total: 1e12, free: 9e11, used: 1e11 }), rescan: async () => { scanner.scan(); },
+});
+Object.assign(drives.limits.mover, { pauseRetryMs: 0, idleEveryMs: 0 });
+after(() => drives.stop());
+const realAsk = drives.deps.ask;
+// both drives in use and empty; `fill` puts the titles there; then drive A is emptied
+const start = async (fill) => {
+  drives.deps.ask = realAsk;
+  I.reset();
+  for (const d of [A, B]) { fs.rmSync(d, { recursive: true, force: true }); for (const k of ["Movies", "Shows"]) fs.mkdirSync(lib(d, k), { recursive: true }); }
+  config.LIBRARIES.movies.splice(0, Infinity, lib(A, "Movies"), lib(B, "Movies"));
+  config.LIBRARIES.shows.splice(0, Infinity, lib(A, "Shows"), lib(B, "Shows"));
+  fs.writeFileSync(path.join(base, "config.json"), JSON.stringify({ libraries: config.LIBRARIES }));
+  fill();
+  scanner.scan();
+  await I.round({ all: true });
+};
+const empty = async () => {
+  const r = await drives.stopUsing(path.resolve(A), "move");
+  assert.equal(r.moving, true, JSON.stringify(r));
+  return finish();
+};
+// (a loaded machine: a step past its deadline pauses the move, and it goes on)
+const finish = async () => {
+  for (const end = Date.now() + 90000; ;) {
+    const r = await drives.mover().drain();
+    if (r[r.length - 1] === "idle" || Date.now() > end) return r;
+    await new Promise((res) => setTimeout(res, 200));
+  }
+};
+
+test("a title moved to another drive is as old as it was, and is not probed again", { timeout: 120000 }, async () => {
+  const day = new Date("2020-03-04T05:06:07.123Z");
+  await start(() => {
+    const f = put(lib(A, "Movies"), "Film (2001)/Film.mkv");
+    fs.utimesSync(f, day, day);
+    metadata._store.data[f] = { mtime: fs.statSync(f).mtimeMs, width: 1920, height: 1080, duration: 100, audioStreams: [], subtitleStreams: [] };
+  });
+  const before = scanner.index.movies[0].addedAt;
+  await empty();
+  const now = path.join(lib(B, "Movies"), "Film (2001)", "Film.mkv");
+  assert.ok(fs.existsSync(now));
+  assert.ok(Math.abs(scanner.index.movies[0].addedAt - before) < 1, `added ${new Date(scanner.index.movies[0].addedAt).toISOString()}`);
+  assert.equal(metadata.getCached(now).mtime, fs.statSync(now).mtimeMs, "its probe counts for the file there");
+});
