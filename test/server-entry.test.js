@@ -138,7 +138,7 @@ describe("server.js on another day", { skip, concurrency: true }, () => {
       }
     `);
     try {
-      await until(() => srv.log().some((l) => /auto-OCR/.test(l)), "the first lines");
+      await until(() => srv.log().some((l) => /is not a private LAN address/.test(l)), "the first lines");
       const said = srv.log(), first = said.findIndex((l) => /Network {2}http:\/\/93\.184\.216\.34:/.test(l));
       assert.ok(first > 0);
       assert.ok(said.some((l) => /93\.184\.216\.34 is not a private LAN address and sign-in is not required/.test(l)));
