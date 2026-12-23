@@ -235,8 +235,9 @@ test("the title it means, or none: accents and & aside, never another work whose
     "The Quiet": [["The Quiet Place Beyond", 2018]], // (2005)
     It: [["Italian Job", 2017]],
     "Your Sister's Sister": [["君の名は。", 2011]],
+    Us: [["Us Again", null]], // (announced, no year yet)
   };
-  setup({ A: { picks: [pick("Amelie", 2001), pick("Lilo & Stitch", 2002), pick("Dune", 2021), pick("The Quiet", 2005), pick("It", 2017), pick("Your Sister's Sister", 2011)] } }, { taste: null });
+  setup({ A: { picks: [pick("Amelie", 2001), pick("Lilo & Stitch", 2002), pick("Dune", 2021), pick("The Quiet", 2005), pick("It", 2017), pick("Your Sister's Sister", 2011), pick("Us", 2019)] } }, { taste: null });
   D.search = async (q) => ({ movies: CATALOGUE[q].map(([title, year]) => ({ title, year, imdbId: idFor(title), poster: "/p.jpg" })), shows: [] });
   const r = await quiet(() => ai.recommend("anything at all", 0, "any", "any", {}));
   assert.deepEqual(r.items.map((i) => i.title), ["Amélie", "Lilo and Stitch", "Dune: Part One"]);

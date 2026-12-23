@@ -438,7 +438,7 @@ const clean = (arr) => {
 
 // Best candidate for a proposed title: same type, title match, year close by. A name that
 // only holds the other one ("Dune: Part One") counts by whole words and in the same year or
-// the next: any further and it is another work, under a reason written for this one.
+// the next: any further, or no year, and it is another work, under a reason written for this one.
 const startsWith = (a, b) => `${a} `.startsWith(`${b} `);
 const holds = (a, b) => ` ${a} `.includes(` ${b} `);
 const bestMatch = (suggestion, results) => {
@@ -452,7 +452,7 @@ const bestMatch = (suggestion, results) => {
     if (!rt) continue; // (a name in other letters says nothing about this one)
     let score = 0;
     if (rt === want) score += 10;
-    else if (suggestion.year && r.year && Math.abs(Number(r.year) - suggestion.year) > 1) continue;
+    else if (!r.year || Math.abs(Number(r.year) - suggestion.year) > 1) continue;
     else if (startsWith(rt, want) || startsWith(want, rt)) score += 6;
     else if (holds(rt, want) || holds(want, rt)) score += 3;
     else continue; // unrelated title — never accept it
