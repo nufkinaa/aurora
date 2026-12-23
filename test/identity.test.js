@@ -147,3 +147,18 @@ test("playable: season 0 (specials) is a real season, not 'no season'", () => {
   );
   assert.equal(hit && hit.id, "sp2");
 });
+
+test("two titles of one name whose IMDb ids are known and differ are never one", () => {
+  const imdb = require("../src/media/imdb");
+  imdb.remember("The Killer", "movie", 2023, "tt1136617");
+  const lib = libraryMaps([
+    { id: "k", type: "movie", title: "The Killer", year: 2023 },
+    { id: "n", type: "movie", title: "Arrival", year: 2016 }, // (nobody has looked its id up yet)
+  ]);
+  const at = (q) => (identity.findLibraryFor(q, lib) || { id: null }).id;
+  assert.equal(at({ imdbId: "tt3896738", type: "movie", title: "The Killer", year: 2024 }), null, "John Woo's, a year later");
+  assert.equal(at({ imdbId: "tt1136617", type: "movie", title: "The Killer", year: 2023 }), "k");
+  assert.equal(at({ type: "movie", title: "The Killer", year: 2023 }), "k", "asked by name alone, as before");
+  assert.equal(at({ imdbId: "tmdb:800158", type: "movie", title: "The Killer", year: 2023 }), "k", "another kind of id says nothing");
+  assert.equal(at({ imdbId: "tt2543164", type: "movie", title: "Arrival", year: 2016 }), "n");
+});

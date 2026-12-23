@@ -94,3 +94,21 @@ test("a title looked at ahead: what the server has on file is in hand when its p
     assert.equal((await page).title, known ? "On file" : "Fetched");
   });
 });
+
+test("a page of Movies the catalogue did not give is a failure that can be tried again, not the end of the list", async () => {
+  const { api } = await load("api.js");
+  await withServer(async (calls) => {
+    const ask = () => api.catalog({ type: "movie", category: "trending", page: 3 });
+    const read = ask().then(() => "a page", () => "failed");
+    await settle();
+    await calls[0].say({ items: [], page: 3, hasMore: false, failed: true });
+    assert.equal(await read, "failed");
+    const again = ask();
+    await settle();
+    assert.equal(calls.length, 2, "Try again asks");
+    await calls[1].say({ items: [{ imdbId: "tt1" }], page: 3, hasMore: true });
+    assert.equal((await again).items.length, 1);
+    await ask();
+    assert.equal(calls.length, 2, "and that one is kept");
+  });
+});

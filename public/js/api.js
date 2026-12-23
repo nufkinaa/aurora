@@ -499,9 +499,15 @@ export const api = {
   setFranchiseOrder: (id, profileId, order) => post(`/api/franchises/${encodeURIComponent(id)}/order`, { profile: profileId, order }),
   // One page of a Browse category (see /api/catalog). Paged per genre, so a
   // niche genre has a deep list of its own rather than a slice of trending.
-  catalog: ({ type, category, genre, page = 0, low = false }) =>
-    warmed(`/api/catalog?type=${encodeURIComponent(type)}&category=${encodeURIComponent(category)}` +
-      (genre ? `&genre=${encodeURIComponent(genre)}` : "") + `&page=${page}`, WARM_TTL, { low }),
+  // (`failed`: the catalogue did not give the page. Not the end of the list, and not kept.)
+  catalog: ({ type, category, genre, page = 0, low = false }) => {
+    const url = `/api/catalog?type=${encodeURIComponent(type)}&category=${encodeURIComponent(category)}` +
+      (genre ? `&genre=${encodeURIComponent(genre)}` : "") + `&page=${page}`;
+    return warmed(url, WARM_TTL, { low }).then((r) => {
+      if (r && r.failed) { warm.delete(url); throw new Error("the catalogue did not give the page"); }
+      return r;
+    });
+  },
   catalogGenres: (type, { low = false } = {}) => warmed(`/api/catalog/genres?type=${encodeURIComponent(type)}`, 10 * 60 * 1000, { low }),
   // The IMDb id for a library title, so the one detail page can also offer
   // stream sources for something you already own (see /api/imdb-for).

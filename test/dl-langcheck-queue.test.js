@@ -263,13 +263,14 @@ test("any download: no check without tagged tracks, without the person's languag
     ["untagged", () => { personLang[PERSON] = "en"; }, audio(null, "und")],
     ["no person language", () => {}, audio("rus")],
     ["no original language", () => { personLang[PERSON] = "en"; }, audio("rus")],
+    ["a film without words", () => { personLang[PERSON] = "he"; }, audio("eng")], // (TMDB's "xx": every copy was "wrong")
   ]) {
     await reset();
     const [A, B] = ["a", "b"].map(HASH);
     for (const h of [A, B]) engine.define(h);
     const req = movie(A);
     setup();
-    if (what !== "no original language") originals[req.imdbId] = "en";
+    if (what !== "no original language") originals[req.imdbId] = what === "a film without words" ? "xx" : "en";
     sources[req.imdbId] = [source(A), source(B)];
     probes[path.join(engine.stagingDir(A), "file1.mkv")] = facts;
     const j = downloads.create(req).job;

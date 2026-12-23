@@ -22,11 +22,13 @@ const NIQQUD = /[֑-ׇ]/g;
 
 // ---------- numbers ----------
 const EN_UNITS = {
+  __proto__: null, // ("constructor" is a word like any other)
   zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
   eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19,
 };
-const EN_TENS = { twenty: 20, thirty: 30, forty: 40, fourty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
+const EN_TENS = { __proto__: null, twenty: 20, thirty: 30, forty: 40, fourty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
 const EN_ORD = {
+  __proto__: null,
   first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8, ninth: 9, tenth: 10,
   eleventh: 11, twelfth: 12, thirteenth: 13, fourteenth: 14, fifteenth: 15, sixteenth: 16, seventeenth: 17,
   eighteenth: 18, nineteenth: 19, twentieth: 20,
@@ -44,6 +46,7 @@ const enWords = (n) => {
 // a word that wants one (season, episode, part): "שבע" is also "full", "שני" is also
 // "Monday".
 const HE_NUM = {
+  __proto__: null,
   "אחת": 1, "אחד": 1, "ראשון": 1, "ראשונה": 1,
   "שתיים": 2, "שתים": 2, "שניים": 2, "שנים": 2, "שתי": 2, "שני": 2, "שנייה": 2, "שניה": 2,
   "שלוש": 3, "שלושה": 3, "שלישי": 3, "שלישית": 3,
@@ -203,7 +206,7 @@ const normalize = (input) => {
       from = i - 1 > 0 && lw[i - 2] === "the" ? i - 2 : i - 1;
       to = i + 1;
     }
-    if (!n || n.value < 1 || n.value > 99) continue;
+    if (!n || n.value < 1 || n.value > (isSeason ? 99 : 999)) continue; // ("Naruto season 1 episode 135")
     // a season / an episode in the middle of the title is still one when the
     // title goes on with "of": "season 2 of Fauda" → "Fauda"
     telling = true;
@@ -252,7 +255,7 @@ const normalize = (input) => {
     }
     return out;
   };
-  // (1-10 the engine reads both ways itself; 11-99 it does not: "Ocean's 11")
+  // (the engine reads either way itself; the catalogue outside does not: "Ocean's 11")
   const wordsOf = (words) =>
     words.map((w) => {
       const c = core(w);
@@ -337,8 +340,8 @@ const better = (t, best) => {
   if (t.c.via === "as-said" && a >= STRONG && a >= b - 100) return true;
   if (a !== b) return a > b;
   // the same title either way ("seven samurai" / "7 samurai"): the words as
-  // they were said, which is how the title is written
-  if (a >= 1000 && t.c.via === "words" && best.c.via === "digits") return true;
+  // they were said, unless the digits are how the title is written ("1984")
+  if (a >= 1000 && t.c.via === "words" && best.c.via === "digits") return core(best.c.q) !== core(best.r.results[0].title);
   return a >= 1000 && t.c.q.split(" ").length > best.c.q.split(" ").length;
 };
 

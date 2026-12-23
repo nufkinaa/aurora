@@ -33,29 +33,30 @@ const fold = (s) =>
 const KEYS_EN = "qwertyuiopasdfghjkl;'zxcvbnm,./";
 const KEYS_HE = "/'קראטוןםפשדגכעיחלךף,זסבהנמצתץ.";
 const EN_TO_HE = new Map([...KEYS_EN].map((k, i) => [k, KEYS_HE[i]]));
-const HE_TO_EN = new Map([...KEYS_HE].filter((c) => HEB_LETTER.test(c)).map((c) => [c, KEYS_EN[KEYS_HE.indexOf(c)]]));
+const HE_TO_EN = new Map([...KEYS_HE].map((c, i) => [c, KEYS_EN[i]]));
 
 // Latin keys → the Hebrew they type. Null unless the text is ONLY keys of the layout
-// (letters and the , . ; keys that are letters there): a digit or a capital is
-// someone writing English on purpose.
+// (letters, the , . ; keys that are letters there, and digits, which are where they always are): a capital
+// is someone writing English on purpose.
 const latinToHebrew = (s) => {
   const text = String(s || "").trim();
-  if (!text || !/^[a-z;,.' ]+$/.test(text) || !LATIN_LETTER.test(text)) return null;
+  if (!text || !/^[a-z0-9;,.' ]+$/.test(text) || !LATIN_LETTER.test(text)) return null;
   let out = "";
-  for (const ch of text) out += ch === " " ? " " : EN_TO_HE.get(ch) || "";
+  for (const ch of text) out += ch === " " ? " " : EN_TO_HE.get(ch) || ch;
   out = out.replace(/\s+/g, " ").trim();
   // a final letter inside a word is not Hebrew (the i, o, l keys type ן ם ך:
   // "interstellar" read as Hebrew keys starts "ןמא…") — English typed on purpose
   if (/[ךםןףץ][א-ת]/.test(out)) return null;
   return hebrewCount(out) >= 3 ? out : null;
 };
-// Hebrew letters → the Latin keys they sit on. Null unless the text is all
-// Hebrew letters and spaces (a geresh or a digit: Hebrew written on purpose).
+// Hebrew letters → the Latin keys they sit on. Null unless the text is all keys of
+// the layout (its ' is the w, its / the q, its , the ') and digits. A geresh after ג, ז, צ or ת
+// is Hebrew written on purpose.
 const hebrewToLatin = (s) => {
   const text = String(s || "").trim().replace(POINTS, "");
-  if (!text || !/^[א-ת ]+$/.test(text)) return null;
+  if (!hasHebrew(text) || !/^[א-ת0-9',/ ]+$/.test(text) || /[גזצת]'/.test(text)) return null;
   let out = "";
-  for (const ch of text) out += ch === " " ? " " : HE_TO_EN.get(ch) || "";
+  for (const ch of text) out += HE_TO_EN.get(ch) || ch;
   out = out.replace(/\s+/g, " ").trim();
   return /[a-z]{3}/.test(out.replace(/ /g, "")) ? out : null;
 };

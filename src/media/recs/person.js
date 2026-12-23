@@ -33,6 +33,7 @@
 // the liked and disliked titles themselves: "how close is this to SOMETHING they
 // liked" keeps a profile two people share (cartoons and horror) from averaging into
 // neither. Pure: collectEvents() takes the stored profile state as data.
+const { isDone } = require("../continuerow");
 const features = require("./features");
 const { begun } = require("../continuerow");
 
@@ -73,6 +74,9 @@ const recency = (at, now) => {
 };
 
 const frac = (row) => (row && row.duration > 0 ? row.position / row.duration : 0);
+// Seen to its end: also what was left while the credits ran. A film by the rule of Continue
+// Watching; an episode from nine tenths on (its credits start at 91 % of a 24-minute one).
+const over = (row, episode) => !!row.finished || isDone(row, { episode }) || (episode && frac(row) >= 0.9);
 const isMarkOnly = (row) => !!row.marked && (!row.prior || !row.prior.finished);
 
 // One film row -> [{w, kind, at}]
@@ -86,7 +90,7 @@ const filmEvents = (row, now) => {
   const at = row.updatedAt || null;
   const f = frac(row);
   const idle = at ? (now - at) / DAY : Infinity;
-  if (row.finished) {
+  if (over(row, false)) {
     out.push({ w: W.finished, kind: "finished", at });
     if (row.plays > 0) out.push({ w: W.rewatch, kind: "rewatch", at });
   } else if (row.plays > 0) {
@@ -102,9 +106,9 @@ const filmEvents = (row, now) => {
 // the series has, when known.
 const showEvents = (rows, total, now) => {
   const out = [];
-  const watched = rows.filter((r) => r.finished && !isMarkOnly(r));
+  const watched = rows.filter((r) => over(r, true) && !isMarkOnly(r));
   const marked = rows.filter((r) => isMarkOnly(r));
-  const started = rows.filter((r) => !r.finished && !r.marked);
+  const started = rows.filter((r) => !over(r, true) && !r.marked);
   const stamps = [...watched, ...started].map((r) => r.updatedAt || 0).filter(Boolean);
   const at = stamps.length ? Math.max(...stamps) : null;
   const idle = at ? (now - at) / DAY : Infinity;

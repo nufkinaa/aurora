@@ -1,7 +1,6 @@
 // Discover: films and shows that AREN'T in the library yet: search, browsable
 // catalogues, trending, and the metadata of one title. Cinemeta is the primary
-// source; TVMaze (shows) and TMDB (with a key) or Wikipedia (films) stand in when it
-// has nothing.
+// source; TVMaze (shows) and TMDB (films, with a key) stand in when it has nothing.
 const path = require("path");
 const config = require("../config");
 const certification = require("./certification");
@@ -12,6 +11,7 @@ const { RowStore } = require("../lib/rowstore");
 const lazy = require("../lib/lazy");
 const identityLib = lazy(require, "./identity");
 const kidsLib = lazy(require, "../lib/kids");
+const similarLib = lazy(require, "./similar");
 const titleindex = lazy(require, "./recs/titleindex");
 const { wordsOf: normalize } = require("../lib/util");
 
@@ -53,6 +53,7 @@ const showItem = (s) => ({
   synopsis: stripHtml(s.summary).slice(0, 400),
   rating: s.rating?.average || null,
   genres: s.genres || [],
+  imdbId: s.externals?.imdb || null, // (without it no screen can open the card, and search leaves it out)
 });
 
 const markLibrary = (items) => {
@@ -73,7 +74,7 @@ const trendingShows = async () => {
   const seen = new Map();
   for (const ep of [...tv, ...web]) {
     const show = ep.show || ep._embedded?.show;
-    if (!show || !show.image || seen.has(show.id)) continue;
+    if (!show || !show.image || !(show.externals || {}).imdb || seen.has(show.id)) continue; // (no IMDb number: a card nothing can open)
     seen.set(show.id, show);
   }
   return [...seen.values()]
@@ -86,135 +87,61 @@ const trendingShows = async () => {
     .map(showItem);
 };
 
-const trendingMoviesWiki = async () => {
-  // Last full month of page views
-  const d = new Date();
-  d.setMonth(d.getMonth() - 1);
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-
-  const data = await fetchJson(
-    `https://wikimedia.org/api/rest_v1/metrics/pageviews/top/en.wikipedia/all-access/${y}/${m}/all-days`
-  );
-  const articles = (data.items?.[0]?.articles || [])
-    .map((a) => a.article.replace(/_/g, " "))
-    .filter(
-      (t) =>
-        /\((\d{4}\s+)?[A-Za-z ]*film\)$/.test(t) &&
-        !/film series/i.test(t)
-    )
-    .slice(0, 28);
-
-  const items = [];
-  const batch = 4;
-  for (let i = 0; i < articles.length; i += batch) {
-    const chunk = await Promise.all(
-      articles.slice(i, i + batch).map(async (title) => {
-        try {
-          const page = await fetchJson(
-            `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title.replace(/ /g, "_"))}`
-          );
-          const extract = page.extract || "";
-          if (!/film/i.test(extract.slice(0, 260))) return null;
-          const yearMatch = extract.slice(0, 260).match(/\b(19|20)\d{2}\b/);
-          return {
-            type: "movie",
-            title: page.title.replace(/\s*\([^)]*film\)$/i, ""),
-            year: yearMatch ? parseInt(yearMatch[0], 10) : null,
-            poster: page.thumbnail?.source || null,
-            synopsis: extract.slice(0, 400),
-            rating: null,
-            genres: [],
-          };
-        } catch {
-          return null;
-        }
-      })
-    );
-    items.push(...chunk.filter(Boolean));
-  }
-  return items;
-};
+// TMDB's films as cards. (its lists have no IMDb number, and no screen can open a card without one)
+const tmdbFilms = (data, max) => similarLib().addImdbIds((data.results || []).slice(0, max).map((r) => ({
+  type: "movie",
+  title: r.title,
+  year: r.release_date ? parseInt(r.release_date.slice(0, 4), 10) : null,
+  poster: r.poster_path ? `https://image.tmdb.org/t/p/w342${r.poster_path}` : null,
+  synopsis: (r.overview || "").slice(0, 400),
+  rating: r.vote_average ? Math.round(r.vote_average * 10) / 10 : null,
+  genres: [],
+  tmdbId: r.id,
+})), "movie");
 
 const trendingMoviesTmdb = async () => {
   const data = await fetchJson(
     `https://api.themoviedb.org/3/trending/movie/week?api_key=${config.TMDB_KEY}`
   );
-  return (data.results || []).slice(0, 30).map((r) => ({
-    type: "movie",
-    title: r.title,
-    year: r.release_date ? parseInt(r.release_date.slice(0, 4), 10) : null,
-    poster: r.poster_path ? `https://image.tmdb.org/t/p/w342${r.poster_path}` : null,
-    synopsis: (r.overview || "").slice(0, 400),
-    rating: r.vote_average ? Math.round(r.vote_average * 10) / 10 : null,
-    genres: [],
-  }));
+  return tmdbFilms(data, 30);
 };
 
-// Cinemeta popular catalogs — carry IMDb ids + posters, consistent with
-// search, so every trending card can open its detail page directly.
+// The first pages of the "Popular" lists Movies and Shows open with (sourcePage, below):
+// asked for once for all of them.
+const TRENDING_PAGES = 4;
 const trendingCinemeta = async (type) => {
-  // Cinemeta pages ~50 metas per skip step. Pull several pages so Browse has
-  // a deep catalog to scroll through, not just the first page of trending.
-  const pages = await Promise.all(
-    [0, 100, 200, 300].map((skip) =>
-      fetchJson(`https://v3-cinemeta.strem.io/catalog/${type}/top/skip=${skip}.json`).catch(() => ({ metas: [] }))
-    )
-  );
+  const pages = await Promise.all(Array.from({ length: TRENDING_PAGES }, (_, p) => sourcePage(type, CATALOGS.trending.id, null, p * PAGE_SIZE, false, true)));
   const seen = new Set();
-  return pages
-    .flatMap((d) => d.metas || [])
-    .map((m) => {
-      const imdbId = /^tt\d+/.test(m.id) ? m.id : null;
-      return {
-        type: type === "series" ? "show" : "movie",
-        title: m.name,
-        year: m.releaseInfo ? parseInt(String(m.releaseInfo).slice(0, 4), 10) : null,
-        poster: m.poster || null,
-        // Landscape art for the home hero (metahub serves one for virtually every IMDb id);
-        // without it the hero falls back to a blurred portrait poster.
-        backdrop: m.background || (imdbId ? `https://images.metahub.space/background/medium/${imdbId}/img` : null),
-        synopsis: (m.description || "").slice(0, 400),
-        rating: m.imdbRating ? parseFloat(m.imdbRating) : null,
-        genres: m.genres || [],
-        imdbId,
-      };
-    })
-    .filter((m) => {
-      if (!m.poster || !m.imdbId || seen.has(m.imdbId)) return false;
-      seen.add(m.imdbId);
-      return true;
-    })
-    .slice(0, 200);
+  const items = pages.flatMap((p) => p.items).filter((m) => !seen.has(m.imdbId) && seen.add(m.imdbId)).map((m) => ({ ...m }));
+  return { items, whole: items.length > 0 && !pages.some((p) => p.failed) };
 };
 
-const trending = async () => {
-  // Reuse cache only if fresh AND in the current shape (multi-page catalog)
-  if (
-    Date.now() - cache.data.fetchedAt < TRENDING_TTL &&
-    cache.data.shows.length &&
-    cache.data.shows[0].imdbId &&
-    cache.data.v === 3 // catalog version; older caches lack backdrops — refetch
-  ) {
-    return {
-      movies: markLibrary(cache.data.movies),
-      shows: markLibrary(cache.data.shows),
-    };
-  }
-  // Cinemeta first (ids + consistency); fall back to the older sources
-  let [shows, movies] = await Promise.all([
-    trendingCinemeta("series").catch(() => []),
-    trendingCinemeta("movie").catch(() => []),
+const TRENDING_V = 4; // of the list on disk: another one is made anew (4: the first 200, no page left out)
+const TRENDING_AGAIN = 15 * 60 * 1000; // Cinemeta gave only a part: asked again after this
+let trendingBusy = null;
+const refreshTrending = async () => {
+  const had = cache.data;
+  const [series, films] = await Promise.all([trendingCinemeta("series"), trendingCinemeta("movie")]);
+  // A list that came only in part does not take the place of a longer one; the older
+  // sources stand in where there is none at all.
+  const best = (now, before = [], standIn) => {
+    const list = now.whole || now.items.length > before.length ? now.items : before;
+    return list.length ? list : standIn().catch(() => []);
+  };
+  const [shows, movies] = await Promise.all([
+    best(series, had.shows, trendingShows),
+    best(films, had.movies, config.TMDB_KEY ? trendingMoviesTmdb : async () => []),
   ]);
-  if (shows.length === 0) shows = await trendingShows().catch(() => []);
-  if (movies.length === 0) {
-    movies = await (config.TMDB_KEY ? trendingMoviesTmdb() : trendingMoviesWiki()).catch(() => []);
+  if (!shows.length && !movies.length) return;
+  const whole = series.whole && films.whole;
+  cache.data = { fetchedAt: Date.now() - (whole ? 0 : TRENDING_TTL - TRENDING_AGAIN), movies, shows, v: TRENDING_V };
+  cache.save();
+};
+const trending = async () => {
+  if (Date.now() - cache.data.fetchedAt >= TRENDING_TTL || cache.data.v !== TRENDING_V) {
+    await (trendingBusy || (trendingBusy = refreshTrending().finally(() => { trendingBusy = null; })));
   }
-  if (shows.length || movies.length) {
-    cache.data = { fetchedAt: Date.now(), movies, shows, v: 3 };
-    cache.save();
-  }
-  return { movies: markLibrary(movies), shows: markLibrary(shows) };
+  return trendingCached() || { movies: [], shows: [] };
 };
 
 // ---------- browsable catalogs (paged) ----------
@@ -242,9 +169,9 @@ const catalogStore = new RowStore("catalogue", { dir: config.CACHE_DIR, max: 400
 const catalogBusy = new Map(); // key -> Promise<entry>
 // "New" means released this year or last.
 const NEW_SPAN = 2;
-// Hard stop on how deep to walk one year's catalog. A year runs ~4 pages, so 6 is
-// headroom. The pages are cached and genre-independent.
-const NEW_PAGES_PER_YEAR = 6;
+// Hard stop on how deep to walk one year's catalog, newest first: 2026 had 10 pages of films in
+// its last week, 2025 has 14. The pages are cached and genre-independent.
+const NEW_PAGES_PER_YEAR = 20;
 const NEW_BATCH = 4;                        // source pages fetched concurrently
 const GENRE_TTL = 24 * 3600 * 1000;
 let genreCache = null; // { at, movie, series }
@@ -326,6 +253,9 @@ const fetchPage = async (url, key, ct) => {
   } catch {
     return FAILED_PAGE;
   }
+  // (an empty answer does not take the place of a page that has titles)
+  const had = metas.length ? null : catalogStore.get(key);
+  if (had && had.items.length) return had;
   const entry = {
     at: Date.now(),
     items: metas.map((m) => fromMeta(m, ct)).filter((m) => m.poster && m.imdbId),
@@ -333,8 +263,7 @@ const fetchPage = async (url, key, ct) => {
   };
   catalogCache.set(key, entry);
   if (catalogCache.size > 400) catalogCache.delete(catalogCache.keys().next().value);
-  // (an empty answer does not take the place of a page that has titles)
-  if (metas.length || !catalogStore.has(key)) catalogStore.set(key, entry);
+  catalogStore.set(key, entry);
   return entry;
 };
 
@@ -375,6 +304,7 @@ const newPool = async (ct, genre, waiting, fresh, want = Infinity) => {
       for (let k = p; k < Math.min(p + NEW_BATCH, NEW_PAGES_PER_YEAR); k++) skips.push(k * PAGE_SIZE);
       const pages = await Promise.all(skips.map((s) => sourcePage(ct, "year", year, s, waiting, fresh)));
       for (const entry of pages) {
+        if (entry.failed) pool.failed = true;
         for (const m of entry.items) {
           if (!isNewRelease(m, floor, genre) || seen.has(m.imdbId)) continue;
           seen.add(m.imdbId);
@@ -395,11 +325,15 @@ const newCatalog = async (ct, genre, page, waiting, fresh) => {
   const pool = await newPool(ct, genre, waiting, fresh, want);
   // (the rest of it behind this answer: the next page is asked for as soon as somebody scrolls)
   if (pool.length > want) newPool(ct, genre, false, fresh).catch(() => {});
-  return { items: pool.slice(page * PAGE_SIZE, want), page, hasMore: pool.length > want };
+  // Exact, because the pool is read in one order. (A page of it that did not come: there is more.)
+  const items = pool.slice(page * PAGE_SIZE, want);
+  const failed = !!pool.failed && !items.length;
+  return { items, page, hasMore: !failed && (pool.length > want || !!pool.failed), ...(failed && { failed }) };
 };
 
 // One page of one category. `page` is 0-based.
 // `fresh`: not a page older than its six hours (media/artahead.js, twice an hour).
+// `failed` in the answer: Cinemeta did not give the page, so this is not the end of the list (the apps ask again).
 const catalog = async ({ type, category = "trending", genre = null, page = 0, waiting = false, fresh = false }) => {
   const ct = cinemetaType(type);
   page = Math.max(0, page);
@@ -415,6 +349,7 @@ const catalog = async ({ type, category = "trending", genre = null, page = 0, wa
     items: markLibrary(entry.items.map((i) => ({ ...i }))),
     page,
     hasMore: isFullPage(entry.rawCount),
+    ...(entry.failed && { failed: true }),
   };
 };
 
@@ -438,52 +373,7 @@ const searchShows = async (q, waiting = false) => {
     .slice(0, 10);
 };
 
-const searchMoviesWiki = async (q) => {
-  const search = await fetchJson(
-    `https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=10` +
-      `&srsearch=${encodeURIComponent(q + " film")}`
-  );
-  const hits = (search.query?.search || []).slice(0, 8);
-  const out = [];
-  const batch = 4;
-  for (let i = 0; i < hits.length; i += batch) {
-    const chunk = await Promise.all(
-      hits.slice(i, i + batch).map(async (h) => {
-        try {
-          const page = await fetchJson(
-            `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(h.title.replace(/ /g, "_"))}`
-          );
-          const lead = (page.extract || "").slice(0, 260);
-          if (!/\bfilm\b|\bmovie\b/i.test(lead)) return null;
-          const yearMatch = lead.match(/\b(19|20)\d{2}\b/);
-          return {
-            type: "movie",
-            title: page.title.replace(/\s*\([^)]*film\)$/i, ""),
-            year: yearMatch ? parseInt(yearMatch[0], 10) : null,
-            poster: page.thumbnail?.source || null,
-            synopsis: (page.extract || "").slice(0, 400),
-            rating: null,
-            genres: [],
-          };
-        } catch {
-          return null;
-        }
-      })
-    );
-    out.push(...chunk.filter(Boolean));
-  }
-  // dedupe by title
-  const seen = new Set();
-  return out.filter((m) => {
-    const k = normalize(m.title);
-    if (seen.has(k)) return false;
-    seen.add(k);
-    return true;
-  });
-};
-
-// Cinemeta (keyless, what Stremio uses) - far better title matching than
-// Wikipedia, with posters and IMDb ids baked in.
+// Cinemeta (keyless, what Stremio uses): posters and IMDb ids baked in.
 const searchCinemeta = async (q, type, waiting = false) => {
   const data = await fetchJson(
     `https://v3-cinemeta.strem.io/catalog/${type}/top/search=${encodeURIComponent(q)}.json`, searchAsk(waiting)
@@ -504,15 +394,7 @@ const searchMoviesTmdb = async (q, waiting = false) => {
   const data = await fetchJson(
     `https://api.themoviedb.org/3/search/movie?api_key=${config.TMDB_KEY}&query=${encodeURIComponent(q)}`, searchAsk(waiting)
   );
-  return (data.results || []).slice(0, 12).map((r) => ({
-    type: "movie",
-    title: r.title,
-    year: r.release_date ? parseInt(r.release_date.slice(0, 4), 10) : null,
-    poster: r.poster_path ? `https://image.tmdb.org/t/p/w342${r.poster_path}` : null,
-    synopsis: (r.overview || "").slice(0, 400),
-    rating: r.vote_average ? Math.round(r.vote_average * 10) / 10 : null,
-    genres: [],
-  }));
+  return tmdbFilms(data, 12);
 };
 
 // One query, however it is spaced and pointed. Every alphabet counts: by a-z alone all Hebrew
@@ -544,7 +426,7 @@ const searchLive = async (q, waiting = false) => {
   const t0 = Date.now();
 
   // Cinemeta is the primary source for both (accurate + posters + IMDb ids); fall back
-  // to TVMaze / TMDB / Wikipedia only if it returns nothing. An answer made while
+  // to TVMaze / TMDB only if it returns nothing. An answer made while
   // Cinemeta failed or was slow is not kept for the hour: the next ask tries again,
   // and finds the late answer kept.
   let degraded = false;
@@ -558,19 +440,19 @@ const searchLive = async (q, waiting = false) => {
   // itself failed or was slow, they get what is left of a ~3 s page budget.
   // A fallback that failed or ran out of time is not the same as "there is nothing":
   // that answer is not kept for the hour either (`partial`).
-  let partial = false;
-  const missed = () => { partial = true; return []; };
-  const within = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(() => r(missed()), ms))]);
+  const partial = []; // the kinds that happened to
+  const within = (p, ms, kind) => {
+    const missed = () => { partial.push(kind); return []; };
+    return Promise.race([p.catch(missed), new Promise((r) => setTimeout(r, ms, null))]).then((list) => list || missed());
+  };
   const fallbackMs = degraded && waiting ? Math.max(500, 3000 - (Date.now() - t0)) : 4000;
   [shows, movies] = await Promise.all([
-    shows.length === 0 ? within(searchShows(q, waiting).catch(missed), fallbackMs) : shows,
-    movies.length === 0
-      ? within((config.TMDB_KEY ? searchMoviesTmdb(q, waiting) : searchMoviesWiki(q)).catch(missed), fallbackMs)
-      : movies,
+    shows.length === 0 ? within(searchShows(q, waiting), fallbackMs, "show") : shows,
+    movies.length === 0 && config.TMDB_KEY ? within(searchMoviesTmdb(q, waiting), fallbackMs, "movie") : movies,
   ]);
 
   const result = { movies, shows };
-  if (!degraded && !partial) searchCache.set(key, { at: Date.now(), result });
+  if (!degraded && !partial.length) searchCache.set(key, { at: Date.now(), result });
   // (said to callers that keep what they conclude — IMDb id matching must
   // not file "no match" for an answer made while Cinemeta was failing)
   if (degraded) {
@@ -581,7 +463,9 @@ const searchLive = async (q, waiting = false) => {
   if (searchCache.size > SEARCH_CACHE_MAX) {
     searchCache.delete(searchCache.keys().next().value);
   }
-  return { movies: markLibrary(movies), shows: markLibrary(shows) };
+  const out = { movies: markLibrary(movies), shows: markLibrary(shows) };
+  if (partial.length) Object.defineProperty(out, "partial", { value: partial, enumerable: false });
+  return out;
 };
 
 // Full metadata for a title (backdrop, cast, runtime, a series' episodes) from
@@ -648,7 +532,15 @@ let certRev = 0; // moves when a rating is learnt or changes (stamp())
 const isAge = (v) => typeof v === "number" && Number.isFinite(v) && v >= 0;
 const noteCertificate = (data, { save = true, at = Date.now() } = {}) => {
   if (!data || !/^tt\d{4,12}$/.test(String(data.imdbId || ""))) return;
-  const prev = certStore.data[data.imdbId];
+  const held = certStore.data[data.imdbId];
+  // (Cinemeta does not know it as this kind of title: only TMDB's rating of it, if there is one, was learnt)
+  if (!data.title && ((held && held.n) || (!data.certificate && !isAge(data.kidsAge)))) return;
+  // Under a film's number Cinemeta can have a series that has nothing to do with it (tt0137523,
+  // Fight Club: a Bugs Bunny collection), and the other way round: neither speaks for the other.
+  const about = data.type === "show" ? "show" : "movie";
+  const kind = kindOf(data.imdbId);
+  if (kind && kind !== about && (kind === "movie" || titleindex().peek(data.imdbId))) return;
+  const prev = held && held.t === about ? held : null;
   // a failed re-ask never erases a known rating — neither the label nor the age
   const c = data.certificate || (prev && prev.c) || null;
   const a = isAge(data.kidsAge) ? data.kidsAge : prev && isAge(prev.a) ? prev.a : null;
@@ -660,6 +552,15 @@ const noteCertificate = (data, { save = true, at = Date.now() } = {}) => {
   if (!prev || ["c", "a", "t", "n", "y"].some((f) => (prev[f] ?? null) !== (entry[f] ?? null))) certRev++;
   certStore.data[data.imdbId] = entry;
   if (save) certStore.save();
+};
+// "movie" or "show": what the title behind this number is, as far as the server knows, or null.
+// TMDB's word (the title index) before what it was last looked up as. (a series without a name:
+// a film was asked for as one, and there is none)
+const kindOf = (imdbId) => {
+  const rec = titleindex().peek(imdbId);
+  if (rec) return rec.k === "tv" ? "show" : "movie";
+  const hit = certStore.data[imdbId];
+  return hit && (hit.t === "movie" || hit.n || hit.y) ? hit.t : null;
 };
 // The age label we hold for this id ("12+", "ALL", "PG"), or null.
 const certificateCached = (imdbId) => {
@@ -726,6 +627,8 @@ const pumpCertificates = () => {
           c: prev.c || null, t: prev.t || (type === "series" ? "show" : "movie"), n: prev.n || "", y: prev.y || null,
           at: Date.now(), v: CERT_V, ...(isAge(prev.a) ? { a: prev.a, v: prev.v } : {}),
         };
+        // (Cinemeta was away: that says nothing about the title, so in an hour, not in a week)
+        certStore.data[imdbId].at -= CERT_RETRY - 3600 * 1000;
         certStore.save();
       })
       .finally(() => {
@@ -741,7 +644,7 @@ const warmCertificate = (type, imdbId, { bulk = false } = {}) => {
   if (!config.TMDB_KEY || !/^tt\d{4,12}$/.test(String(imdbId || ""))) return false;
   const hit = certStore.data[imdbId];
   if (certFresh(hit)) return false;
-  if (!type && !(hit && hit.t)) return false;
+  if (!type && !(type = kindOf(imdbId))) return false;
   if (certQueued.has(imdbId) || (!bulk && certQueue.length >= 400)) return false;
   certQueued.add(imdbId);
   const kind = type || hit.t;
@@ -751,11 +654,15 @@ const warmCertificate = (type, imdbId, { bulk = false } = {}) => {
 };
 // Every entry that predates the strict age (or never got one) is asked about again,
 // in the background: when a kids profile exists at boot and when one is switched on,
-// so the lenient fallback lasts minutes. Returns how many were queued.
+// so the lenient fallback lasts minutes. What was learnt while a film was taken for a series is
+// dropped first: a stranger's rating, or none. Returns how many were queued.
 const refreshCertificates = () => {
   let n = 0;
   for (const [imdbId, hit] of Object.entries(certStore.data)) {
-    if (hit && hit.t && warmCertificate(hit.t, imdbId, { bulk: true })) n++;
+    if (!hit || !hit.t) continue;
+    const kind = kindOf(imdbId);
+    if (kind !== hit.t) { delete certStore.data[imdbId]; certRev++; certStore.save(); }
+    if (kind && warmCertificate(kind, imdbId, { bulk: true })) n++;
   }
   if (n) console.log(`[kids] asking again for the strictest rating of ${n} title(s)`);
   return n;
@@ -829,7 +736,9 @@ const fetchMeta = async (type, id) => {
   // (its rating and language beside its words: a film's by its IMDb id, a series' when its TMDB id is known)
   const kind = cinemetaType === "series" ? "show" : "movie";
   if (kind === "show") await titleindex().openSoon();
-  const early = kind === "movie" ? (/^tt\d+$/.test(id) ? id : null) : (titleindex().get(id) || {}).tm;
+  // (a film somebody loves is asked for as a series too, media/newEpisodes.js: its TMDB number is another title's there)
+  const known = kind === "movie" ? null : titleindex().get(id);
+  const early = kind === "movie" ? (/^tt\d+$/.test(id) ? id : null) : known && known.k === "tv" ? known.tm : null;
   const beside = early ? certification.titleFacts(kind, early) : null;
   const raw = await fetchJson(metaUrl(type, id), { negativeMs: 0 });
   const m = raw.meta || {};
@@ -917,14 +826,15 @@ const fetchMeta = async (type, id) => {
 // Whatever meta() already has for this id, or null. Home needs episode counts to
 // answer "has this profile finished the show?" without a single blocking fetch, so
 // it treats a miss as "don't know", which leaves the title in. A stale entry is
-// answered too, and its refresh started in the background.
-const metaCached = (type, id, now = Date.now()) => {
+// answered too, and its refresh started in the background (`refresh: false`: a reader of
+// hundreds at once, whose own round asks again).
+const metaCached = (type, id, now = Date.now(), { refresh = true } = {}) => {
   const key = metaKey(type, id);
   const hit = metaCache.get(key);
   if (!hit) return null;
   const age = now - hit.at;
   if (age >= META_STALE_MAX) return null;
-  if (age >= META_TTL) refreshMeta(type, id);
+  if (age >= META_TTL && refresh) refreshMeta(type, id);
   return hit.data;
 };
 // How old the cached answer for a title is (ms), or null when there is none
@@ -957,7 +867,7 @@ const stamp = () => `${cache.rev}.${metaRev}.${certRev}`;
 module.exports = {
   stamp,
   trending, trendingCached, search, meta, metaCached, metaAge, metaRecentlyFailed, catalog, catalogCachedItems, genres, normalize,
-  certificateCached, certificateAge, certificateByTitle, warmCertificate, refreshCertificates, noteCertificate,
+  certificateCached, certificateAge, certificateByTitle, kindOf, warmCertificate, refreshCertificates, noteCertificate,
   searchCached, metaIndex, metaOnFile,
-  _internals: { showItem, catalogCache, catalogStore, metaCache, metaInflight, metaFails, metaStats, fetchMetaOnce, META_TTL, META_STALE_MAX, META_FAIL_MS, setFetchJson: (fn) => { fetchJsonImpl = fn; }, cacheKey, isNewRelease, isFullPage, PAGE_SIZE, NEW_SPAN, certStore, noteCertificate, certFresh, CERT_V },
+  _internals: { showItem, catalogCache, catalogStore, metaCache, metaInflight, metaFails, metaStats, fetchMetaOnce, META_TTL, META_STALE_MAX, META_FAIL_MS, setFetchJson: (fn) => { fetchJsonImpl = fn; }, trendingStore: cache, cacheKey, isNewRelease, isFullPage, PAGE_SIZE, NEW_SPAN, certStore, noteCertificate, certFresh, CERT_V },
 };

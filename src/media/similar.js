@@ -197,7 +197,8 @@ const once = (key, make) => {
 const similar = async (type, imdbId, tmdbHint) => {
   const key = `${type}|${imdbId}`;
   const hit = rows.get(key);
-  const sound = !!hit && hit.algo === ALGO && !hit.failed && hit.items.length > 0;
+  // (one that TMDB answered in part is a row too: it is shown while the whole one is made)
+  const sound = !!hit && hit.algo === ALGO && (!hit.failed || hit.source === "tmdb") && hit.items.length > 0;
   const now = fresh(hit) ? null : once(key, () => makeRow(type, imdbId, tmdbHint));
   if (now && !sound) return now;
   if (now) now.catch(() => {});
@@ -220,15 +221,18 @@ const makeRow = async (type, imdbId, tmdbHint) => {
   const f0 = tmdbFailures;
   let failed = false;
   if (config.TMDB_KEY) {
+    const vibe = require("./vibe");
+    const v0 = vibe.failures();
     try {
       const tmdbId = tmdbHint || (type === "series" ? await tmdbIdFor(imdbId, type) : null);
       if (tmdbId || type !== "series") {
-        result.items = (await require("./vibe").vibeRow(type, tmdbId, imdbId, { limit: ROW_KEEP })).slice(0, ROW_KEEP);
+        result.items = (await vibe.vibeRow(type, tmdbId, imdbId, { limit: ROW_KEEP })).slice(0, ROW_KEEP);
       }
     } catch (err) {
       console.warn(`[similar] vibe row failed for ${key}: ${err.message}`);
       failed = true;
     }
+    if (vibe.failures() !== v0) failed = true;
   }
   const old = rows.get(key);
   if (failed && old && old.algo === ALGO && !old.failed && old.items.length) {

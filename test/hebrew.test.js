@@ -68,8 +68,14 @@ test("the other keyboard layout, both ways", () => {
   assert.equal(heb.latinToHebrew("vtrh puyr"), "הארי פוטר");
   assert.equal(heb.latinToHebrew("aucr auru,"), "שובר שורות");
   assert.equal(heb.latinToHebrew("xphhsrni"), "ספיידרמן");
+  assert.equal(heb.latinToHebrew("vtrh puyr 3"), "הארי פוטר 3");
   assert.equal(heb.hebrewToLatin("ןמאקרדאקךךשר"), "interstellar");
   assert.equal(heb.hebrewToLatin("נרקשלןמע נשג"), "breaking bad");
+  // the w and the q are a ' and a / there, and digits are where they always are
+  assert.equal(heb.hebrewToLatin("דאשר 'שרד"), "star wars");
+  assert.equal(heb.hebrewToLatin("ד/וןג עשצק"), "squid game");
+  assert.equal(heb.hebrewToLatin("אםט דאםרט 3"), "toy story 3");
+  assert.equal(heb.hebrewToLatin("םבקשמ,ד קךקהקמ"), "ocean's eleven");
   // English written on purpose is not a layout slip
   assert.equal(heb.latinToHebrew("Dune 2021"), null);
   assert.equal(heb.latinToHebrew("ab"), null);

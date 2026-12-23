@@ -61,6 +61,17 @@ test("a series is judged by how far they went: devoted > regular > started; drop
   assert.equal(mini.w, W.showDevoted);
 });
 
+test("left while the credits run is seen to its end: a film, and a whole series watched with \"Next episode\"", () => {
+  const f = one({ titles: { tt0000001: film(6740, 7200, ago(2)) } }, "tt0000001");
+  assert.equal(f.w, W.finished);
+  assert.ok(f.kinds.has("finished"), "and Home says so: \"Because you finished …\"");
+  // 24-minute episodes, each left at 22:00 for the next one
+  const titles = Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`tt0000009:1:${i + 1}`, { position: 1320, duration: 1440, finished: false, updatedAt: ago(40 - i) }]));
+  const t = one({ titles }, "tt0000009", { episodesOf: () => 24 });
+  assert.equal(t.w, W.showDevoted);
+  assert.equal(t.n, 8);
+});
+
 test("a binge (three episodes inside a day) adds to the series", () => {
   const titles = {};
   for (let i = 1; i <= 3; i++) titles[`tt0000009:1:${i}`] = ep(ago(2) + i * 3600 * 1000);

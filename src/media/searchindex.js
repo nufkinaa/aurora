@@ -12,17 +12,20 @@
 const scanner = require("./scanner");
 const discover = require("./discover");
 
-// Normalization keeps Hebrew letters (the household searches in Hebrew too) —
-// stripping to [a-z0-9] would collapse a Hebrew query to an empty string.
-const norm = (s) =>
-  String(s || "")
-    .toLowerCase()
-    .replace(/['’]/g, "") // don't -> dont, not "don t"
+// Letters of every script stay (Hebrew, Russian, Arabic…): a name without a Latin letter must not
+// become an empty string. Accents go (café → cafe), and the letters that are no letter with an accent
+// are written as people type them (Æon → aeon, Kieślowski, Alien³ → alien 3, 33⅓ → 33 1 3).
+const PLAIN = { ø: "o", ł: "l", đ: "d", ð: "d", þ: "th", ı: "i", ß: "ss", æ: "ae", œ: "oe" };
+const norm = (s) => {
+  const t = String(s || "").toLowerCase().replace(/['’ʻʼ]/g, ""); // don't -> dont, not "don t"
+  if (!/[^\x00-\x7f]/.test(t)) return t.replace(/[^a-z0-9]+/g, " ").trim();
+  return t
+    .replace(/[øłđðþıßæœ²³¹¼-¾⅐-⅞]/g, (c) => PLAIN[c] || ` ${c.normalize("NFKD")}`)
     .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "") // fold diacritics: café → cafe
-    .replace(/[^a-z0-9֐-׿]+/g, " ")
-    .replace(/\s+/g, " ")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/[^\p{L}\p{N}\p{M}֐-׿]+/gu, " ")
     .trim();
+};
 
 // Damerau-Levenshtein "is the distance ≤ max?", with the cheap outs first.
 // Titles and queries are short words — the DP is a few dozen cells.

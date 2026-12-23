@@ -8,7 +8,8 @@
 //   3. The catalogue cannot say: a library episode falls back to the next file
 //      on disk; a streamed one has no answer.
 //   The file RIGHT AFTER this one (same season, number + 1) is trusted without
-//   asking the catalogue at all.
+//   asking the catalogue at all. A second copy of this episode is not after it, and
+//   after a file that holds two episodes comes the third.
 // decide() is pure; nextFor() fetches what it needs and calls it.
 
 const flatReal = (seasons) =>
@@ -16,6 +17,25 @@ const flatReal = (seasons) =>
     .filter((s) => Number(s.number) > 0) // specials are not "next"
     .flatMap((s) => s.episodes || [])
     .filter((e) => e && Number.isFinite(Number(e.season)) && Number.isFinite(Number(e.episode)));
+
+// The last episode in a library file: "S01E01E02" and "S01E01-02" hold two (the same
+// names media/dlfallback.js takes for a double one).
+const DOUBLE = /s\d{1,2}[\s._-]*e(\d{1,3})((?:(?:-?e\d{1,3}|-\d{2,3})(?![\dp]|bit))+)/i;
+const lastIn = (e) => {
+  const first = Number(e.episode);
+  const m = DOUBLE.exec(e.fileName || "");
+  const last = m && Number(m[1]) === first ? Number(/\d+$/.exec(m[2])[0]) : first;
+  return last > first && last - first < 4 ? last : first;
+};
+
+// Is the episode after flat[i] out? What is only announced stands in the catalogue without
+// a date. So do some episodes of old shows, with later ones that are out, and every one of
+// a few shows: there a date says nothing.
+const nextIsOut = (flat, i, now) => {
+  const { released } = flat[i + 1];
+  if (released) return !(Date.parse(released) > now);
+  return !flat[i].released || flat.slice(i + 2).some((e) => Date.parse(e.released) <= now);
+};
 
 const sameEp = (a, b) => !!a && !!b && Number(a.season) === Number(b.season) && Number(a.episode) === Number(b.episode);
 
@@ -48,11 +68,13 @@ const decide = ({ cur, libFlat = null, show = null, real = null, imdbId = null, 
   const lib = Array.isArray(libFlat) ? libFlat : [];
   const i = cur && cur.id ? lib.findIndex((e) => e.id === cur.id) : lib.findIndex((e) => sameEp(e, cur));
   const onDisk = i >= 0;
-  const nextFile = onDisk ? lib[i + 1] || null : null;
-  const here = onDisk ? lib[i] : cur;
-  if (!here || !Number.isFinite(Number(here.season)) || !Number.isFinite(Number(here.episode))) {
-    return { next: nextFile ? asLibrary(nextFile, show) : null, why: "no-number" };
+  const file = onDisk ? lib[i] : cur;
+  if (!file || !Number.isFinite(Number(file.season)) || !Number.isFinite(Number(file.episode))) {
+    return { next: onDisk && lib[i + 1] ? asLibrary(lib[i + 1], show) : null, why: "no-number" };
   }
+  const here = { season: Number(file.season), episode: lastIn(file) };
+  const inHere = (e) => Number(e.season) === here.season && Number(e.episode) >= Number(file.episode) && Number(e.episode) <= here.episode;
+  const nextFile = onDisk ? lib.slice(i + 1).find((e) => !inHere(e)) || null : null;
   // (5, first half) the file right after this one: trusted as it is
   if (nextFile && Number(nextFile.season) === Number(here.season) && Number(nextFile.episode) === Number(here.episode) + 1) {
     return { next: asLibrary(nextFile, show), why: "adjacent" };
@@ -67,7 +89,7 @@ const decide = ({ cur, libFlat = null, show = null, real = null, imdbId = null, 
   if (!want) return { next: null, why: "series-end" };
   const owned = lib.find((e) => sameEp(e, want)) || (findOwned ? findOwned(Number(want.season), Number(want.episode)) : null);
   if (owned && owned.id) return { next: asLibrary({ ...owned, title: owned.title || want.title }, owned.showId ? null : show), why: "owned" };
-  if (want.released && new Date(want.released).getTime() > now) return { next: null, why: "not-aired", soon: asStream(want, imdbId) };
+  if (!nextIsOut(all, j, now)) return { next: null, why: "not-aired", soon: asStream(want, imdbId) };
   return { next: asStream(want, imdbId), why: "not-owned" };
 };
 
@@ -113,4 +135,4 @@ const nextFor = async (q, deps = {}) => {
   return decide({ cur: { season, episode }, libFlat: null, show: null, real, imdbId, findOwned, now });
 };
 
-module.exports = { decide, nextFor, _internals: { flatReal, sameEp } };
+module.exports = { decide, nextFor, lastIn, nextIsOut, _internals: { flatReal, sameEp } };

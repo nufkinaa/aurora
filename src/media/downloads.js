@@ -2419,7 +2419,7 @@ const langWish = async (job) => {
   if (!require("../lib/lang").iso1(mine)) return null;
   let original = null;
   try { original = await seams.originalLanguage(job); } catch {}
-  if (!original) return null;
+  if (!require("../lib/lang").iso1(original)) return null;
   return { want: uniqLangs([mine, original]), wrong: [] };
 };
 // Called with the finished file's ffprobe facts, before it lands. -> null (it lands)

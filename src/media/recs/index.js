@@ -25,7 +25,7 @@ const tmdb = require("./tmdb");
 // (models, rows), so no list built by an older algorithm is served by a newer one.
 // More-like-this rows on disk have their own ALGO in similar.js: bump it when
 // vibe.js or the blend changes.
-const ALGO = 5;
+const ALGO = 6;
 
 const DAY = 86400000;
 const dayOf = (now) => Math.floor(now / DAY);
@@ -39,6 +39,7 @@ const slices = require("../../lib/slices");
 const dep = {
   scanner: lazy(require, "../scanner"),
   identity: lazy(require, "../identity"),
+  imdb: lazy(require, "../imdb"),
   discover: lazy(require, "../discover"),
   hero: lazy(require, "../hero"),
   availability: lazy(require, "../availability"),
@@ -126,7 +127,8 @@ const prepareSoon = () => {
 let libMap = { at: null, byImdb: new Map() };
 const libraryByImdb = () => {
   const scanner = dep.scanner();
-  if (libMap.at === scanner.index.version && libMap.byImdb.size) return libMap.byImdb;
+  const at = `${scanner.index.version}|${dep.imdb().version()}`; // (a file's IMDb number is learnt after the scan)
+  if (libMap.at === at && libMap.byImdb.size) return libMap.byImdb;
   const byImdb = new Map();
   try {
     const identity = dep.identity();
@@ -135,7 +137,7 @@ const libraryByImdb = () => {
       if (id && !byImdb.has(id)) byImdb.set(id, item);
     }
   } catch {}
-  libMap = { at: scanner.index.version, byImdb };
+  libMap = { at, byImdb };
   return byImdb;
 };
 
@@ -232,8 +234,8 @@ const eventsFor = (profileId, now = Date.now()) => {
       return item ? item.imdbId || identity.imdbIdFor(item) : null;
     };
   } catch {}
-  // the title view folds library plays into their IMDb-keyed rows
-  try { profiles.getProgressView(profileId); } catch {}
+  // (asking for a title's row folds library plays into their IMDb-keyed rows)
+  try { profiles.getTitleRow(profileId, ""); } catch {}
   return person.collectEvents(profiles.stateOf(profileId), {
     now, episodesOf, imdbOf,
   });
@@ -316,7 +318,8 @@ const slimScores = (byId) => {
 
 const candidatesFor = (now, allow) => {
   const lib = libraryByImdb();
-  const base = cached(`cands|${dep.scanner().index.version}|${dayOf(now)}`, () =>
+  // (what is only in cinemas is asked twice a day: its answer is not the one of midnight)
+  const base = cached(`cands|${dep.scanner().index.version}|${dep.availability().stamp()}|${dayOf(now)}`, () =>
     state.list.filter((e) => recommendable(e.rec, now, lib)));
   if (!allow) return base;
   return base.filter((e) => allow(cardOf(e.rec, lib)));
@@ -339,15 +342,18 @@ const homeRowSteps = function* ({ profileId, used = [], allow = null, allowKey =
   const profiles = dep.profiles();
   const lib = libraryByImdb();
   const day = dayOf(now);
+  // (of a long history, only what could be suggested at all: the rest would only make
+  // the key below long, and another one with every episode)
   const usedIds = new Set();
+  const use = (id) => { if (state.entries.has(id)) usedIds.add(id); };
   for (const k of used) {
     if (!k) continue;
-    usedIds.add(k);
+    use(k);
     const item = /^tt\d+$/.test(k) ? null : dep.scanner().findById(k);
     if (item) {
       const show = item.showId ? dep.scanner().findById(item.showId) : item;
       const id = show && (show.imdbId || dep.identity().imdbIdFor(show));
-      if (id) usedIds.add(id);
+      if (id) use(id);
     }
   }
   const key = `rows|${ALGO}|${profileId}|${day}|${saidBy(profileId)}|${allow ? `kids${allowKey}` : ""}|${lead}|${[...usedIds].sort().join(",")}`;
@@ -379,7 +385,7 @@ const homeRowSteps = function* ({ profileId, used = [], allow = null, allowKey =
     title: r.title,
     reason: r.reason,
     ...(r.sub ? { sub: r.sub } : {}),
-    items: r.items.map((s) => {
+    items: r.items.filter((s) => recommendable(s.c.rec, now, lib)).map((s) => {
       const card = cardOf(s.c.rec, lib);
       usedKeys.add(s.id);
       if (card.id) usedKeys.add(card.id);
@@ -409,12 +415,13 @@ const personNames = {
   },
 };
 
-// ---------- more like this ----------
-const CONSUMED = /^(finished|rewatch|mostly|devoted|regular|binge|marked|rated\d|dismissed|abandoned|dropped)$/;
+// Nothing to suggest to them: seen, turned down, or one of those they said they loved.
+const knows = (t) => t.kinds.has("loved") || [...t.kinds].some((k) => SEEN_KINDS.test(k));
 
+// ---------- more like this ----------
 // Re-order a "More like this" row for one person: what they have watched (or walked
-// out of) goes, the rest keep the row's own order nudged by how well each fits their
-// taste. `items` are client cards with imdbId.
+// out of, or said "Not for me" to) goes, the rest keep the row's own order nudged by
+// how well each fits their taste. `items` are client cards with imdbId.
 const personaliseSimilar = (items, profileId, { now = Date.now(), limit = 14 } = {}) => {
   const list = Array.isArray(items) ? items : [];
   if (!profileId || !ready() || list.length < 2) return { items: list.slice(0, limit), personalised: false };
@@ -422,7 +429,7 @@ const personaliseSimilar = (items, profileId, { now = Date.now(), limit = 14 } =
   try { model = modelFor(profileId, now); } catch { return { items: list.slice(0, limit), personalised: false }; }
   const events = eventsFor(profileId, now);
   const gone = new Set();
-  for (const t of events.titles.values()) if ([...t.kinds].some((k) => CONSUMED.test(k))) gone.add(t.id);
+  for (const t of events.titles.values()) if (knows(t)) gone.add(t.id);
   const kept = list.filter((i) => !(i.imdbId && gone.has(i.imdbId)));
   if (model.mass < rank.COLD_MASS) return { items: kept.slice(0, limit), personalised: kept.length !== list.length };
   const cands = [];
@@ -570,6 +577,15 @@ const evidenceWants = (profileId) => {
   return [...wants.values()];
 };
 
+// What must outlive pruning: everything a profile touched, the library, and the
+// catalogue as it stands today. -> the first of these, as index wants
+const keepKnown = async (cards) => {
+  const evidence = [];
+  for (const p of dep.profiles().list()) { evidence.push(...evidenceWants(p.id)); await slices.breathe(); }
+  titleindex.setKeep([...cards, ...evidence].map((w) => w.imdbId));
+  return evidence;
+};
+
 // A wrong film/series guess leaves a title unknown; try the other kind once.
 const ensureEitherKind = async (wants, budget) => {
   const first = await titleindex.ensure(wants, { budget });
@@ -590,14 +606,7 @@ const sync = async ({ budget = null } = {}) => {
   const out = { titles: 0, learned: 0, catalogue: 0, expanded: 0, refreshed: 0, calls: 0 };
   const cards = cardsSeen();
   titleindex.noteCards(cards); // lite records: no network, works offline
-  // what must outlive pruning: everything a profile touched, the library,
-  // and the catalogue as it stands today
-  try {
-    titleindex.setKeep([
-      ...cards.map((c) => c.imdbId),
-      ...dep.profiles().list().flatMap((p) => evidenceWants(p.id).map((w) => w.imdbId)),
-    ]);
-  } catch {}
+  const evidence = await keepKnown(cards);
   if (!tmdb.hasKey()) {
     await prepare();
     out.titles = titleindex.size();
@@ -610,7 +619,6 @@ const sync = async ({ budget = null } = {}) => {
   const profiles = dep.profiles();
 
   // 1. what people actually touched — the evidence must be describable
-  const evidence = profiles.list().flatMap((p) => evidenceWants(p.id));
   out.learned = spend(await ensureEitherKind(evidence, Math.max(0, left))).got;
 
   // 2. the catalogue the clients browse (lite -> full), most of the budget
@@ -620,6 +628,7 @@ const sync = async ({ budget = null } = {}) => {
   await prepare();
   for (const p of profiles.list()) {
     if (left <= 0) break;
+    await slices.breathe(); // (with nothing left to ask for, nothing below waits)
     let model;
     try { model = modelFor(p.id); } catch { continue; }
     if (!model || model.mass < rank.COLD_MASS) continue;
@@ -711,6 +720,8 @@ const learnSoon = (profileId) => {
     try {
       const wants = evidenceWants(profileId).filter((w) => { const r = titleindex.get(w.imdbId); return !r || r.lite; });
       if (!wants.length) return;
+      // (theirs since the last daily round: a full index would let go of them at once)
+      for (const w of wants) titleindex.keepSet().add(w.imdbId);
       await ensureEitherKind(wants, BUDGET.learn);
       await prepare();
     } catch {}
@@ -724,6 +735,7 @@ const warm = async () => {
     await titleindex.openSoon();
     const cards = cardsSeen();
     for (let i = 0; i < cards.length; i += 200) { titleindex.noteCards(cards.slice(i, i + 200)); await slices.breathe(); }
+    await keepKnown(cards);
   } catch {}
   return prepare();
 };
@@ -776,7 +788,7 @@ const tasteSummary = (profileId, { now = Date.now(), loved = 12, disliked = 6, t
       .filter(Boolean);
   };
   const seenIds = [];
-  for (const t of events.titles.values()) if ([...(t.kinds || [])].some((k) => SEEN_KINDS.test(k))) seenIds.push(t.id);
+  for (const t of events.titles.values()) if (knows(t)) seenIds.push(t.id);
   seenIds.sort();
   const seenTitles = seenIds.map(about).filter(Boolean)
     .sort((a, b) => a.title.localeCompare(b.title, "en") || (a.year || 0) - (b.year || 0) || a.id.localeCompare(b.id))
