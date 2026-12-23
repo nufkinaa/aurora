@@ -315,7 +315,7 @@ const press = async (h, { which, person, all = false, deep = 3, allow = [], seen
     if (d.includes("over")) out.push(b.over.length > a.over.length || (b.over.length === a.over.length && b.over.length) ? `sheet "${b.over[b.over.length - 1]}"` : "it closes");
     const fresh = b.said.filter((s) => !a.said.includes(s));
     if (fresh.length) out.push(`says "${fresh.join(" / ")}"`);
-    if (d.includes("field")) out.push(b.field ? `the keyboard for "${b.field}"` : "the keyboard goes");
+    if (d.includes("field") && b.field) out.push(`the keyboard for "${b.field}"`);
     if (d.includes("film")) out.push(`film: ${b.film.replace(/\s+/g, " ")}`);
     if (d.includes("line")) out.push(`the film at ${Math.round(b.line)} s`);
     if (!out.length) out.push(d.includes("state") ? "a control changes" : d.includes("scroll") ? "it scrolls" : `the page changes (${d.join(", ")})`);
