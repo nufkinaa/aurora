@@ -121,6 +121,28 @@ test("the budget: an encode takes all of it; OCR and intro detection fit togethe
   });
 });
 
+test("waiting for a place costs nothing: no timer runs while another background job holds it, and the wait still ends by itself", async () => {
+  await world("linux", async (w) => {
+    const copy = await cpuwork.background.gate("encode", { label: "a copy of three hours" });
+    const child = copy.attach(fakeChild());
+    const subs = cpuwork.background.gate("ocr", { label: "subtitles" });
+    await w.advance(10 * 1000);
+    const before = w.timers.length;
+    await w.advance(1000);
+    assert.equal(w.timers.length - before, 0, "it woke this many times in one second");
+    child.end();
+    assert.equal(await settled(subs), true, "handed on when the copy is done");
+    // a viewer in between: the quiet period is still waited out
+    const film = cpuwork.viewer.track(fakeChild(), { label: "a film" });
+    const next = cpuwork.background.gate("encode", { label: "another copy" });
+    (await subs).release();
+    film.release();
+    assert.equal(await settled(next), false);
+    await w.advance(cpuwork.QUIET_MS + 10);
+    assert.equal(await settled(next), true);
+  });
+});
+
 test("intro detection: several side by side on a machine with cores to spare, only while nothing else runs", async () => {
   await world("linux", async () => {
     C.deps.cpus = () => 8; // budget 1 (eight threads or fewer), intro slots 6

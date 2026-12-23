@@ -300,11 +300,13 @@ const background = {
       background._arm();
     }
   },
-  // Look again when the quiet period is over.
+  // Look again when the quiet period is over. (Once it is, whoever still waits waits for
+  // a place, and release() hands that on.)
   _arm() {
     if (quietTimer || viewer.busy()) return;
     if (!waiters.length && ![...jobs.values()].some((j) => j.paused)) return;
-    const wait = Math.max(0, lastViewerEndedAt + QUIET_MS - deps.now());
+    const wait = lastViewerEndedAt + QUIET_MS - deps.now();
+    if (wait <= 0) return;
     quietTimer = deps.setTimeout(() => { quietTimer = null; drain(); background._arm(); }, wait + 5);
   },
 };
