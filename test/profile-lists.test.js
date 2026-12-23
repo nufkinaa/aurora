@@ -51,6 +51,7 @@ test("an id learned later: everybody's rows of that title are found under it", (
   assert.deepEqual(Object.keys(profiles.stateOf("ann").titles), ["tt0113277"]);
   imdb.remember("Ronin", "movie", 1998, "tt0122690");
   imdb.remember("Silo", "show", null, "tt14688458");
+  assert.equal((profiles.titlesOf("ann").tt0122690 || {}).position, 700, "asked first by the recommendations of the household");
   assert.equal(profiles.getTitleRow("ann", "tt0122690").position, 700);
   assert.equal(profiles.getTitleRow("bob", "tt14688458:1:2").position, 800);
   // the same folder under another id: the row is there under it too
