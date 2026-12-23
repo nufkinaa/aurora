@@ -10,7 +10,7 @@ import Btn from '../components/Btn';
 import Column, {ColumnApi} from '../components/Column';
 import {makeFilm, useQuietTrailer} from '../components/HeroTrailer';
 import {HeroArt, HeroWords, makeLead} from '../components/HomeHero';
-import NavRail from '../components/NavRail';
+import NavRail, {askWhoElse} from '../components/NavRail';
 import Row, {shelfGeom} from '../components/Row';
 import {Empty, ErrorState} from '../components/States';
 import {HeroItem, HomeRow, PartySummary} from '../api';
@@ -59,7 +59,8 @@ const copyOf = (item: HeroItem) => (item.type !== 'movie' || String(item.id).sta
 
 export default function Home({navigation}: NativeStackScreenProps<RootStackParamList, 'Home'>) {
   const {profileId, switchProfile} = useApp();
-  const emptyLine = emptyHomeLine(useMe(profileId)?.kids?.maxAge ?? null);
+  const me = useMe(profileId);
+  const emptyLine = emptyHomeLine(me?.kids?.maxAge ?? null);
   const {width, height, heroH, safeBottom} = useTvMetrics();
   // Pushed screens freeze rendering, not timers: everything below that waits asks this first.
   const live = useIsLive();
@@ -367,7 +368,7 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
         ) : (
           <>
             <ActivityIndicator color={colors.text} size="large" />
-            <Btn uiId="home.switchprofile" ref={escape} label="Switch profile" hasTVPreferredFocus edgeLeft onPress={switchProfile} />
+            <Btn uiId="home.switchprofile" ref={escape} label="Switch profile" hasTVPreferredFocus edgeLeft onPress={() => askWhoElse(me?.name, switchProfile)} />
           </>
         )}
         <NavRail active="home" />
