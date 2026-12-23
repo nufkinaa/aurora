@@ -15,7 +15,7 @@ const lazy = require("../lib/lazy");
 const scanner = require("./scanner");
 const identityLib = lazy(require, "./identity");
 
-const KEEP = 400;
+const KEEP = 400; // films and shows, and as many episodes
 const store = new JsonStore(path.join(config.DATA_DIR, "gone-titles.json"), {});
 
 function* playable({ movies, shows }) {
@@ -37,8 +37,11 @@ const note = (before, after, now = Date.now()) => {
   let n = 0;
   for (const [id, title, ep] of playable(before)) if (!have.has(id)) { data[id] = recordOf(title, ep, now); n++; }
   if (!n) return 0;
-  const ids = Object.keys(data);
-  if (ids.length > KEEP) for (const id of ids.sort((a, b) => data[a].at - data[b].at).slice(0, ids.length - KEEP)) delete data[id];
+  // (counted apart: a show of 500 episodes that goes would push out its own page, and every film)
+  for (const one of [true, false]) {
+    const ids = Object.keys(data).filter((id) => (data[id].season == null) === one);
+    if (ids.length > KEEP) for (const id of ids.sort((a, b) => data[a].at - data[b].at).slice(0, ids.length - KEEP)) delete data[id];
+  }
   store.data = data;
   store.save();
   return n;

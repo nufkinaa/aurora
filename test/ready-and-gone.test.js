@@ -101,3 +101,18 @@ test("the first of two files is deleted by hand: Play is told where the film is 
   assert.equal(r.status, 404);
   assert.equal(r.body.now, second);
 });
+
+test("a show of 420 episodes goes: its own page still says which show it was, and so does a film's of last week", async () => {
+  const [file] = film("Left Before", 2017, "tt7300006", "1080p");
+  const was = scanner.idForPath(file);
+  for (let e = 1; e <= 420; e++) write(path.join(H.shows, "Endless", "Season 1", `Endless S01E${String(e).padStart(3, "0")}.mkv`));
+  H.S("media/imdb").remember("Endless", "show", null, "tt7300007");
+  scanner.scan();
+  const show = scanner.index.shows.find((s) => s.title === "Endless").id;
+  fs.rmSync(path.dirname(file), { recursive: true });
+  scanner.scan();
+  fs.rmSync(path.join(H.shows, "Endless"), { recursive: true });
+  scanner.scan();
+  assert.equal((await ask(`/api/item/${show}`)).body.was?.title, "Endless");
+  assert.equal((await ask(`/api/item/${was}`)).body.was?.title, "Left Before");
+});
