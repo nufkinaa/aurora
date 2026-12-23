@@ -147,12 +147,11 @@ const forms = (text) => {
   const plain = spellOut(key);
   const cw = (plain === key ? words : norm(plain).split(" ")).map(canonWord);
   const lw = words.map(leetWord);
-  const last = cw[cw.length - 1];
+  const canon = cw.length !== words.length || cw.some((w, i) => w !== words[i]) ? mkView(cw) : null;
   const out = {
     raw: mkView(words),
-    canon: cw.length !== words.length || cw.some((w, i) => w !== words[i]) ? mkView(cw) : null,
-    // the number its last word is a word for, or null
-    num: last !== words[words.length - 1] ? last : null,
+    canon,
+    other: canon && cw.filter((w) => !words.includes(w)), // (its words that the text writes in another way)
     leet: lw.some((w, i) => w !== words[i]) ? mkView(lw) : null,
     // the script: "he" Hebrew letters only, "la" Latin only, null both or neither
     sc: scriptOf(n),
@@ -305,7 +304,7 @@ const tierForms = (qf, tf) => {
   // and as whole numbers: "one" is 1, not the start of 1917
   if (t < 1000 && (qf.canon || tf.canon)) {
     const as = tf.canon || tf.raw;
-    if (!qf.num || as.w.includes(qf.num)) t = Math.max(t, tierView(qf.canon || qf.raw, as, false));
+    if (!qf.other || everyIsWord(qf.other, as.w)) t = Math.max(t, tierView(qf.canon || qf.raw, as, false));
   }
   if (t < 900 && (qf.leet || tf.leet)) t = Math.max(t, tierView(qf.leet || qf.raw, tf.leet || tf.raw, false));
   return t;

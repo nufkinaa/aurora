@@ -24,6 +24,7 @@ test("a number word is that number, not the start of a longer one", async () => 
   assert.deepEqual((await found("one", { commit: false })).sort(), ["1 Mile to You", "One Battle After Another", "One Piece", "Two Days, One Night"]);
   assert.deepEqual(engine.suggest("two").map((s) => s.title), ["Two Days, One Night"]);
   assert.equal((await found("1 piece"))[0], "One Piece");
+  assert.deepEqual(await found("one angry men"), [], "nor in the middle of a query");
   house({ movies: [cat("movie", "6 Underground", 2019)], shows: [cat("show", "Vikings", 2013)] });
   assert.deepEqual(engine.suggest("vi").map((s) => s.title), ["Vikings"], "vi is somebody typing Vikings, not a six");
 });
