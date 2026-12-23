@@ -9,6 +9,7 @@ require("../src/config").ONLINE_METADATA = false;
 const profiles = require("../src/profiles");
 const scanner = require("../src/media/scanner");
 const discover = require("../src/media/discover");
+const availability = require("../src/media/availability");
 const wellknown = require("../src/media/wellknown");
 const recs = require("../src/media/recs");
 const gp = require("../src/lib/grouppick");
@@ -91,6 +92,18 @@ test("somebody who comes in while the others swipe is not dealt the same titles 
   const next = titles(await ask("avi", "post", `/${code}/start`));
   assert.equal(next.length, 10);
   assert.ok(!next.some((t) => first.includes(t)));
+});
+
+test("a film still only in cinemas is not dealt, whichever list it is on", async () => {
+  const year = new Date().getFullYear();
+  const inCinemas = film(1, { year });
+  world({ known: [inCinemas, film(2)], popular: [inCinemas, film(3)] });
+  const { isReleased } = availability;
+  availability.isReleased = (m) => m.imdbId !== inCinemas.imdbId;
+  try {
+    const code = await open("dana");
+    assert.deepEqual(titles(await ask("dana", "post", `/${code}/start`)), ["Film 2", "Film 3"]);
+  } finally { availability.isReleased = isReleased; }
 });
 
 test("a child's account on the TV that only shows the room counts too", async () => {

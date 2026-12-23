@@ -170,7 +170,7 @@ const catalogueCands = function* (entries, only = null) {
     if (!real(k)) continue;
     const type = typeOf(k);
     const depth = type === "show" ? 1000 : 1500;
-    if (!(k.k < depth)) continue;
+    if (!(k.k < depth) || !out(type, k)) continue;
     const e = entries ? entries.get(k.imdbId) : null;
     yield {
       key: k.imdbId, imdbId: k.imdbId, type, title: k.title, year: k.year || null, poster: k.poster,
