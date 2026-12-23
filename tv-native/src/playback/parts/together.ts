@@ -388,6 +388,7 @@ export const useTogether = (p: Session) => {
         const one = await joinParty(code);
         if (!live) return goOut(one); // (left before the answer)
         p.set({party: one});
+        if (p.unseen()) return p.goAside(); // (it lands on them when it is seen again)
         p.tell(one.host && party.role !== 'host' ? `You are watching with ${one.host.name}` : 'You are watching together');
         if (p.loaded) sync.apply(landing(one), false);
         else p.pendingLand = landing(one);

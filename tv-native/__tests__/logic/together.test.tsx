@@ -48,6 +48,7 @@ afterEach(() => {
   delete (mockSent as {push?: unknown}).push;
   // (what a player left behind on purpose, for the next one)
   Object.assign(party, {current: null, role: null, me: null, aside: false, fresh: false});
+  nav.isFocused = () => true;
 });
 
 describe('joining a film that plays', () => {
@@ -294,6 +295,29 @@ describe('the party is over', () => {
     await press('Try again');
     expect(nav.replace.mock.calls[0][1]).toMatchObject({id: 'f1', party: undefined});
   });
+});
+
+test('the answer comes when the film is out of sight: nothing sets it going there, and it lands on them when it is seen', async () => {
+  const on: Record<string, () => void> = {};
+  const was = nav.addListener;
+  nav.addListener = ((name: string, fn: () => void) => ((on[name] = fn), () => {})) as never;
+  await open(film, {party: 'ABCD'});
+  await picture();
+  await report(1);
+  nav.isFocused = () => false;
+  await act(async () => on.blur());
+  mockSent.length = 0;
+  await told('party_joined', {party: room({playing: true, position: 500})});
+  await wait(5000);
+  expect(mockVideo.props.paused).toBe(true);
+  expect(sent().map(d => d.type)).toEqual(['party_aside']);
+  nav.isFocused = () => true;
+  answers({playing: true, position: 505});
+  await act(async () => on.focus());
+  await wait(2400);
+  expect(mockVideo.props.paused).toBe(false);
+  expect(mockVideo.seeks).toEqual([507]); // (two seconds ahead of them, held until they are there)
+  nav.addListener = was;
 });
 
 describe('left before the server answered', () => {
