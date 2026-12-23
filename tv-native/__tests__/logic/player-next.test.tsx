@@ -1,6 +1,8 @@
 // The TV's player around the intro, the credits and the next episode: a press in the wrong moment, a
 // count nobody watches, a server that is slow or away.
-import {back, close, episode, key, mockSent, mockServer, mockVideo, nav, next, open, press, report, said, start, told, wait} from './player-rig';
+import {act} from 'react-test-renderer';
+import {closeOverlay, openReport, overlayOpen} from '../../src/overlay';
+import {back, close, episode, film, key, mockSent, mockServer, mockVideo, nav, next, open, press, report, said, start, told, wait} from './player-rig';
 
 const atCredits = async () => {
   mockServer.nextEpisode = next;
@@ -102,4 +104,33 @@ test('together: the others are told which episode of what comes next', async () 
   await press('Next episode');
   expect(mockSent.find(d => d.type === 'party_item')?.item).toMatchObject({id: 'e5', showTitle: 'Dark', season: 1, episode: 5, title: 'Five'});
   await close();
+});
+
+test('something wrong with a film: once it is told the film goes on, unless it stood still before', async () => {
+  const tell = async () => {
+    await key('menu');
+    await press('Something wrong with this one?');
+    await press('Something else');
+    await wait(500);
+    expect(overlayOpen()).toBe(true);
+    expect(mockVideo.props.paused).toBe(true);
+  };
+  await open(film);
+  await start();
+  await tell();
+  // (one sheet may bring the next)
+  await act(async () => {
+    closeOverlay();
+    setTimeout(() => openReport('more'), 300);
+  });
+  await wait(1000);
+  expect(mockVideo.props.paused).toBe(true);
+  await act(async () => closeOverlay());
+  await wait(700);
+  expect(mockVideo.props.paused).toBe(false);
+  await key('select');
+  await tell();
+  await act(async () => closeOverlay());
+  await wait(1000);
+  expect(mockVideo.props.paused).toBe(true);
 });

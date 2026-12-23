@@ -5,7 +5,7 @@ import {api, XrayQuery} from '../../api';
 import {afterFocusLeaves} from '../../focus';
 import {canNavigate} from '../../navLock';
 import {useMe} from '../../navSection';
-import {openReplace, openReport, openXray} from '../../overlay';
+import {openReplace, openReport, openXray, overlayOpen, whenClosed} from '../../overlay';
 import {replaceOffered} from '../../replaceLogic';
 import {reportContext} from '../../clientContext';
 import {track} from '../../usage';
@@ -15,8 +15,18 @@ import {episodeOf, fileOf, isEpisode, nameOf, seasonOf} from './label';
 import {introKeys} from './skips';
 import {trackOn} from './subtitles';
 
+// (one sheet may bring the next: by then it has)
+const NEXT_SHEET_MS = 450;
+const playOn = (p: Session) =>
+  whenClosed(() =>
+    setTimeout(() => {
+      if (overlayOpen()) playOn(p);
+      else if (!p.gone && !p.over && !p.ours() && !p.unseen()) p.set({paused: false});
+    }, NEXT_SHEET_MS),
+  );
 // (after the panel is gone and focus is back where it was: that is where the next one returns it to)
 const then = (p: Session, open: () => void) => {
+  if (!p.s.paused && !p.ours()) playOn(p);
   p.set({panel: null, ...(p.ours() ? null : {paused: true})});
   if (PHONE) open();
   else afterFocusLeaves(open);
