@@ -30,6 +30,18 @@ test("nobody shares one torrent of a release, or it is a fake: another torrent o
   for (const k of ["tt6", "tt7"]) assert.ok(B.match(k, { infoHash: H("b"), release: "film 2020 1080p web group" }), k);
 });
 
+test("a known fake that nobody shares today is still a fake next week", () => {
+  const now = Date.now(), week = now + 7 * 86400e3;
+  B.record("tt8", { infoHash: H("a"), reason: "fake", auto: true }, now);
+  B.record("tt8", { infoHash: H("a"), reason: "dead", auto: true }, now + 1000);
+  B.record("tt8", { infoHash: H("a"), reason: "fake", auto: true, passing: true }, now + 2000);
+  assert.deepEqual(B.forTitle("tt8", week).map((e) => e.why), ["fake"]);
+  // the other way round what is known for good takes the place of what passes
+  B.record("tt9", { infoHash: H("a"), reason: "dead", auto: true }, now);
+  B.record("tt9", { infoHash: H("a"), reason: "fake", auto: true }, now + 1000);
+  assert.deepEqual(B.forTitle("tt9", week).map((e) => e.why), ["fake"]);
+});
+
 test("a cancelled request takes back its own mark, not what somebody said about the same copy before", () => {
   B.record("tt2", { infoHash: H("a"), reason: "burned", by: "one", rid: "r1" });
   B.record("tt2", { infoHash: H("a"), reason: "sound", by: "two", rid: "r2" });

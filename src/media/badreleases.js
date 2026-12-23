@@ -74,14 +74,16 @@ const record = (key, { infoHash, release, reason, by, byName, rid, auto = false,
   const list = Array.isArray(d[k]) ? d[k] : [];
   const h = infoHash ? lc(infoHash) : null;
   const r = release ? relKey(release) : null;
-  // A person's report is never overwritten by the server's own "dead" mark: theirs does not expire.
+  const passes = auto && (why === "dead" || passing);
+  // A person's report is never overwritten by the server's own "dead" mark: theirs does not
+  // expire. Nor is what the server knows for good (a fake) by a mark that passes.
   const prev = list.filter((e) => live(e, now) && sameCopy(e, h, r));
-  if (auto && prev.some((e) => !e.auto)) return false;
+  if (auto && prev.some((e) => !e.auto || (passes && !e.exp))) return false;
   const rest = list.filter((e) => !prev.includes(e) && live(e, now));
   rest.unshift({
     h, r, rel: release ? String(release).slice(0, 200) : null, why, at: now, by: by || null, byName: byName || null, rid: rid || null,
     ...(auto ? { auto: true } : {}),
-    ...(auto && (why === "dead" || passing) ? { exp: now + DEAD_DAYS * 86400e3 } : {}),
+    ...(passes ? { exp: now + DEAD_DAYS * 86400e3 } : {}),
     // (a request that is cancelled gives back what was said about the copy before it)
     ...(rid && prev.length ? { was: prev.map(({ was, ...e }) => e) } : {}),
   });
