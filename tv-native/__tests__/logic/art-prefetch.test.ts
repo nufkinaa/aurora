@@ -8,6 +8,9 @@ import {clearImageMemory} from '../../src/perfTier';
 import {clearProfileCaches} from '../../src/profileScope';
 import {artFirst, artIdle, artNow, planPrefetch, IDLE_MS, LIMITS, LIMITS_LITE, LIMITS_LOW, _artInternals} from '../../src/artPrefetch';
 
+let mockLow = false;
+jest.mock('../../src/perfTier', () => ({...jest.requireActual('../../src/perfTier'), isLowRam: () => mockLow}));
+
 const BASE = 'http://tv.test:4000';
 const poster = (i: number): HeroItem => ({id: `m${i}`, title: `t${i}`, type: 'movie', poster: `https://images.metahub.space/poster/small/tt${1000 + i}/img`}) as HeroItem;
 
@@ -17,6 +20,7 @@ beforeEach(() => {
   setActiveProfile('prof-1');
   _artInternals.reset();
   forgetDrawn();
+  mockLow = false;
 });
 
 describe('the address is the card\'s', () => {
@@ -80,7 +84,7 @@ describe('planPrefetch', () => {
 });
 
 describe('at rest only, a few at a time', () => {
-  type Call = {uri: string; headers: Record<string, string> | null; done: (r: 'hit' | 'ok' | 'fail') => void};
+  type Call = {uri: string; headers: Record<string, string> | null; decoded: boolean; done: (r: 'hit' | 'ok' | 'fail') => void};
   let calls: Call[];
   const flush = async () => {
     for (let i = 0; i < 6; i++) await Promise.resolve();
@@ -89,9 +93,8 @@ describe('at rest only, a few at a time', () => {
     jest.useFakeTimers();
     jest.spyOn(console, 'log').mockImplementation(() => {});
     calls = [];
-    _artInternals.setNative({
-      prefetch: (uri, headers) => new Promise(res => calls.push({uri, headers, done: res})),
-    });
+    const ask = (decoded: boolean) => (uri: string, headers: Record<string, string> | null) => new Promise<'hit' | 'ok' | 'fail'>(res => calls.push({uri, headers, decoded, done: res}));
+    _artInternals.setNative({prefetch: ask(true), fetch: ask(false)});
   });
   afterEach(() => {
     _artInternals.setNative(undefined);
@@ -212,6 +215,16 @@ describe('at rest only, a few at a time', () => {
     for (let i = 100; i < 119; i++) markDrawn(`p${i}`);
     expect(wasDrawn('second')).toBe(false);
     expect(wasDrawn('first')).toBe(true);
+  });
+
+  test('a TV that is short of memory has the bytes of what OK would open, one at a time, and decodes nothing for it', async () => {
+    mockLow = true;
+    artFirst(wish(1200, 2)());
+    expect(calls.map(c => [c.uri, c.decoded])).toEqual([[uris(1200, 1)[0], false]]);
+    calls[0].done('ok');
+    await flush();
+    expect(calls.map(c => c.uri)).toEqual(uris(1200, 2));
+    expect(wasDrawn(calls[0].uri)).toBe(false);
   });
 
   test('without the native module nothing happens', () => {

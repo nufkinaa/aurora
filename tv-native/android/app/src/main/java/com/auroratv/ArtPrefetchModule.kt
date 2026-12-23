@@ -68,7 +68,13 @@ class ArtPrefetchModule(ctx: ReactApplicationContext) : ReactContextBaseJavaModu
    * network or the disk cache and decoded) or "fail". Never rejects.
    */
   @ReactMethod
-  fun prefetch(uri: String?, headers: ReadableMap?, promise: Promise) {
+  fun prefetch(uri: String?, headers: ReadableMap?, promise: Promise) = ask(uri, headers, true, promise)
+
+  /** Only fetched, onto the disk: the decode is left for when it is drawn. Resolves the same. */
+  @ReactMethod
+  fun fetch(uri: String?, headers: ReadableMap?, promise: Promise) = ask(uri, headers, false, promise)
+
+  private fun ask(uri: String?, headers: ReadableMap?, decode: Boolean, promise: Promise) {
     try {
       if (uri.isNullOrEmpty() || !Fresco.hasBeenInitialized()) {
         promise.resolve("fail")
@@ -80,7 +86,7 @@ class ArtPrefetchModule(ctx: ReactApplicationContext) : ReactContextBaseJavaModu
         promise.resolve("hit")
         return
       }
-      val source: DataSource<Void?> = pipeline.prefetchToBitmapCache(req, this)
+      val source: DataSource<Void?> = if (decode) pipeline.prefetchToBitmapCache(req, this) else pipeline.prefetchToDiskCache(req, this)
       source.subscribe(
           object : BaseDataSubscriber<Void?>() {
             override fun onNewResultImpl(dataSource: DataSource<Void?>) {

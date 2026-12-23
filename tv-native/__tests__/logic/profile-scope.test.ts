@@ -187,6 +187,7 @@ const DEVICE: Record<string, Record<string, string>> = {
     native: 'the native module',
     flying: 'a count of requests in flight',
     asked: 'pictures waiting or in flight, by address — a picture is the box’s',
+    bytes: 'which of those are only fetched, not decoded',
     batch: 'a log counter',
     askedAt: 'a debounce stamp',
   },

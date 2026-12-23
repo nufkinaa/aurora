@@ -13,7 +13,9 @@ import {isLite, isLowRam} from './perfTier';
 import {registerProfileCache} from './profileScope';
 import {onMove, whenSettled} from './settle';
 
-type Native = {prefetch: (uri: string, headers: Record<string, string> | null) => Promise<'hit' | 'ok' | 'fail'>};
+type Fetch = (uri: string, headers: Record<string, string> | null) => Promise<'hit' | 'ok' | 'fail'>;
+/** `prefetch`: fetched and decoded; `fetch`: only fetched. */
+type Native = {prefetch: Fetch; fetch: Fetch};
 let native: Native | undefined = (NativeModules as {AuroraArt?: Native}).AuroraArt;
 
 /** No focus move for this long = the remote is at rest. */
@@ -66,6 +68,8 @@ let queue: ImgSource[] = [];
 let flying = 0;
 // Waiting or in flight (so a rest does not ask twice for one).
 const asked = new Set<string>();
+// Only the bytes of these: what a press may open, on a box that is short of memory.
+let bytes = new WeakSet<ImgSource>();
 let batch = {n: 0, hit: 0, ok: 0, fail: 0, t0: 0};
 
 const pump = () => {
@@ -74,8 +78,8 @@ const pump = () => {
     const s = queue.shift()!;
     flying++;
     const b = batch;
-    native
-      .prefetch(s.uri, s.headers || null)
+    const whole = !bytes.has(s);
+    native[whole ? 'prefetch' : 'fetch'](s.uri, s.headers || null)
       .then(
         r => r,
         () => 'fail' as const,
@@ -85,7 +89,7 @@ const pump = () => {
         b[r === 'hit' || r === 'ok' ? r : 'fail']++;
         asked.delete(s.uri);
         // in the cache: a card that mounts now skips the blur-up placeholder
-        if (r !== 'fail') markDrawn(s.uri);
+        if (whole && r !== 'fail') markDrawn(s.uri);
         if (b.hit + b.ok + b.fail === b.n) {
           console.log(`[art] prefetch n=${b.n} hit=${b.hit} ok=${b.ok} fail=${b.fail} ms=${Date.now() - b.t0}`);
         }
@@ -113,11 +117,13 @@ const add = (all: (ImgSource | null | undefined)[]) => {
   queue.push(...plan);
   pump();
 };
-/** What the next press may open, before whatever else waits. */
+/** What the next press may open, before whatever else waits. (A box that is short of memory has the bytes
+ *  here by then, and decodes the picture when it is shown: the way to the server is what takes long.) */
 export const artFirst = (all: (ImgSource | null | undefined)[]) => {
-  if (!native || isLowRam()) return;
+  if (!native) return;
   const plan = wish(all);
   if (!plan.length) return;
+  if (isLowRam()) for (const s of plan) bytes.add(s);
   if (!queue.length && !flying) batch = {n: 0, hit: 0, ok: 0, fail: 0, t0: Date.now()};
   batch.n += plan.length;
   queue.unshift(...plan);
@@ -184,6 +190,7 @@ export const _artInternals = {
     queue = [];
     flying = 0;
     asked.clear();
+    bytes = new WeakSet();
   },
   flying: () => flying,
   queued: () => queue.length,
