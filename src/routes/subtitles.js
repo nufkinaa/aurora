@@ -69,11 +69,12 @@ const fetchFor = async (id, lang) => {
   const release = releaseOf(entry.path);
   const fps = facts.video && facts.video.fps;
   const tracks = await websubs.list(isEpisode ? "series" : "movie", imdbId, item.season, item.episode, { release, fps, lang: LANG[lang].code });
-  if (!tracks.length) return { tracks: [] };
   const before = new Set((item.subtitles || []).map((t) => t.url));
-  const { written } = await websubs.writeSidecars(tracks.slice(0, PER_FETCH), entry.path, {
-    facts: { fps, duration: facts.duration },
-  });
+  let written = [];
+  // the best ones; when none of them is a subtitle (a mislabelled file), the next ones
+  for (let at = 0; at < PER_FETCH * 2 && at < tracks.length && !written.length; at += PER_FETCH) {
+    written = (await websubs.writeSidecars(tracks.slice(at, at + PER_FETCH), entry.path, { facts: { fps, duration: facts.duration } })).written;
+  }
   if (!written.length) return { tracks: [] };
   await rescanSoon(entry.path); // (sidecars get their ids here)
   // the fresh files are lined up against the video's own text track, if it has one, in

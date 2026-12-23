@@ -546,3 +546,11 @@ const provider = (t, { search, file }) => {
 const osList = (n) => ({ subtitles: Array.from({ length: n }, (_, i) => ({ lang: "heb", url: `https://subs5.strem.io/he/${i + 1}` })) });
 const hebrewSrt = () => subsync.toSrt(englishCues(20).map((c, i) => ({ ...c, text: `שורה מספר ${i} של הסרט הזה` })));
 
+test("the first two files a provider lists are no Hebrew: the next ones are looked at", async (t) => {
+  const film = newFilm();
+  provider(t, { search: () => osList(4), file: async (url) => new Response(/\/[12]$/.test(url) ? "<html>gone</html>" : hebrewSrt()) });
+  const r = await call("POST", "/api/subtitles/fetch", { id: idOf(film), lang: "he" });
+  assert.equal(r.body.tracks.length, 1, r.text);
+  assert.equal(r.body.tracks[0].lang, "he");
+});
+
