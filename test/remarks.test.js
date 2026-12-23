@@ -192,12 +192,14 @@ test("facts read only this person's history (gathered from the live stores)", ()
   stub("src/telemetry.js", { sessions: { data: [
     { profile: "Eli", startedAt: iso(26), watchedSec: 6 * 3600, content: "Marathon" },
     { profile: "Dana", startedAt: iso(50), watchedSec: 1800, content: "Short" },
+    { profile: "Noa", startedAt: iso(50), watchedSec: 5 * 3600, content: "פאודה · S1 E2" },
   ] } });
   stub("src/profiles.js", {
     stateOf: () => ({ progress: {}, titles: {}, ratings: {} }), getWatchlist: (id) => (id === "eli" ? new Array(40).fill({}) : []),
     getProgressView: () => ({}), getStreamItems: () => ({}), nextEpisode: () => null,
   });
-  stub("src/media/scanner.js", { allItems: () => [], findById: () => null, idForPath: () => "x" });
+  const library = [{ title: "פאודה", genres: ["Thriller"] }, { title: "שטיסל", genres: ["Drama"] }];
+  stub("src/media/scanner.js", { allItems: () => library, findById: () => null, idForPath: () => "x" });
   stub("src/media/downloads.js", { rawJobs: () => [{ profile: "eli", status: "done", doneAt: iso(100), destPath: "/m/x.mkv" }] });
   stub("src/media/newEpisodes.js", { select: () => [] });
   const factsPath = require.resolve("../src/lib/remarks/facts");
@@ -210,6 +212,8 @@ test("facts read only this person's history (gathered from the live stores)", ()
   const eli = factsFor({ id: "eli", name: "Eli" }, { now, tzo: 0 });
   assert.equal(eli.myList, 40);
   assert.equal(eli.unwatchedDownloads, 1);
+  // a title in Hebrew letters is not mistaken for another one
+  assert.equal(factsFor({ id: "noa", name: "Noa" }, { now, tzo: 0 }).genre, "thrillers");
   for (const rel of ["src/telemetry.js", "src/profiles.js", "src/media/scanner.js", "src/media/downloads.js", "src/media/newEpisodes.js"]) {
     delete require.cache[require.resolve(path.join(__dirname, "..", rel))];
   }
