@@ -431,6 +431,7 @@ const create = (actor, settings = {}, { device, role, app } = {}) => {
     adds: [],
     ballots: new Map(),
     shown: new Set(),
+    gone: new Set(), // the keys of the cards keepTo took out
     ai: null, // "Let Aurora pick": { round, vibes: Map seat -> { moods, text, round }, picks, shown, askId, … }
     result: null,
     deadline: null,
@@ -481,6 +482,34 @@ const get = (code, actor, device) => {
   const r = memberAt(code, actor, device);
   if (r.e) return r.e;
   return { session: view(r.s, r.m.key) };
+};
+
+// Somebody the titles must be right for came in (a child): what `allow(card)` refuses goes,
+// from the titles added, the deck and the picks.
+const keepTo = (code, allow) => {
+  const s = sessions.get(tidyCode(code));
+  if (!s || s.phase === "ended" || s.phase === "chosen") return;
+  let out = 0;
+  const kept = (list) => list.filter((x) => {
+    const card = x.card || x;
+    if (allow(card)) return true;
+    s.gone.add(card.key);
+    out++;
+    return false;
+  });
+  s.adds = kept(s.adds);
+  s.deck = kept(s.deck);
+  if (s.ai) s.ai.picks = kept(s.ai.picks);
+  if (s.result) {
+    const { picks, index } = s.result;
+    const current = picks[index];
+    s.result.picks = kept(picks);
+    s.result.index = Math.max(0, s.result.picks.indexOf(current));
+    s.result.method = deck.methodOf(s.result.picks);
+  }
+  if (!out) return;
+  if (s.phase === "swiping" && !s.deck.length) toResult(s, "done");
+  else settle(s);
 };
 
 // Someone leaves on purpose. The host leaving hands it on to the next voter
@@ -638,7 +667,11 @@ const vote = (code, actor, device, key, verdict) => {
   const { s, m } = r;
   if (s.phase !== "swiping") return err(409, s.phase === "result" ? "The result is in" : "The deck is not dealt yet");
   if (m.role !== "voter") return err(409, "This screen is not swiping");
-  if (!s.deck.some((c) => c.key === key)) return err(400, "That card is not in the deck");
+  if (!s.deck.some((c) => c.key === key)) {
+    // (a card taken out meanwhile, still in somebody's hand: answered, and on to the next)
+    if (s.gone.has(key)) return { ok: true, answered: answeredBy(s, m.key), of: s.deck.length };
+    return err(400, "That card is not in the deck");
+  }
   if (verdict != null && !deck.VERDICTS.includes(verdict)) return err(400, "yes, maybe or no");
   const b = ballotOf(s, m.key);
   if (verdict == null) b.delete(key);
@@ -883,7 +916,7 @@ const reset = () => {
 };
 
 module.exports = {
-  create, join, get, leave, end, setSettings, setRole, start, again, vote, add, finish, extend, pickAt, choose,
+  create, join, get, leave, keepTo, end, setSettings, setRole, start, again, vote, add, finish, extend, pickAt, choose,
   aiStart, aiVibe, aiAsk, aiRoom, aiResult,
   watch, isMember, votersOf, peopleOf, settingsOf, shownOf, sweep, tick, startTicker, configure, count,
   LIMITS,

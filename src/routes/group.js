@@ -249,10 +249,10 @@ const fitSteps = function* (pid, list) {
   };
 };
 
-// The strictest kids limit in the room: a kids profile among the voters, or what a
-// device asked with (roomKids).
+// The strictest kids limit in the room: a kids profile among the people in it (a TV that
+// only shows the room is one of them), or what a device asked with (roomKids).
 const allowFor = (code) => {
-  const ages = grouppick.votersOf(code).map((pid) => (profiles.kidsOf(pid) || {}).maxAge);
+  const ages = grouppick.peopleOf(code).map((pid) => (profiles.kidsOf(pid) || {}).maxAge);
   ages.push(roomKids.get(grouppick._internals.tidyCode(code)));
   const known = ages.filter((a) => typeof a === "number");
   if (!known.length) return null;
@@ -455,9 +455,11 @@ const runAsk = async (code, askId) => {
       const kids = !!(p.allow);
       const r = await groupai.pickFor({ seats, cands, settings: room.settings, kids, check: cands.length ? aiCheck(p, room.settings) : () => false });
       const nameOf = new Map(seats.map((s) => [s.token, s.name]));
-      picks = r.picks.map((x) => ({ key: x.cand.key, card: cardOut({ ...x.cand, seenBy: [] }), why: x.why, for: x.for.map((t) => nameOf.get(t)).filter(Boolean) }));
+      // (a child may have come in while the model thought)
+      const allow = allowFor(code);
+      picks = r.picks.filter((x) => !allow || allow(x.cand)).map((x) => ({ key: x.cand.key, card: cardOut({ ...x.cand, seenBy: [] }), why: x.why, for: x.for.map((t) => nameOf.get(t)).filter(Boolean) }));
       source = r.source;
-      note = r.note;
+      note = picks.length ? r.note : groupai.NOTHING;
     } catch (e) {
       console.warn(`[groupai] the ask failed: ${(e && e.message) || e}`);
     }
@@ -531,8 +533,16 @@ router.post("/api/profiles/:id/group", gate, (req, res) => {
 
 router.post("/api/profiles/:id/group/join", gate, (req, res) => {
   const b = req.body || {};
-  const r = grouppick.join(actorOf(req), b.code, { device: deviceOf(req), role: b.role, app: b.app });
-  if (r && r.session) noteKids(req, r.session.code);
+  let r = grouppick.join(actorOf(req), b.code, { device: deviceOf(req), role: b.role, app: b.app });
+  if (r.session) {
+    const { code } = r.session;
+    noteKids(req, code);
+    const allow = allowFor(code);
+    if (allow) {
+      grouppick.keepTo(code, allow);
+      r = { ...r, ...grouppick.get(code, actorOf(req), deviceOf(req)) };
+    }
+  }
   send(res, r);
 });
 

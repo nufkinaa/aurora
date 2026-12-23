@@ -286,12 +286,12 @@ const results = ({ deck = [], voters = [], ballots = new Map() } = {}) => {
     (b.everyone - a.everyone) || (b.score - a.score) || (b.yes - a.yes) || (a.no - b.no) ||
     ((b.card.lib ? 1 : 0) - (a.card.lib ? 1 : 0)) || ((b.card.groupFit || 0) - (a.card.groupFit || 0)) ||
     (a.key < b.key ? -1 : 1));
-  const method = !picks.length ? "none" : picks[0].everyone ? "everyone" : "best";
-  return { picks, method };
+  return { picks, method: methodOf(picks) };
 };
+const methodOf = (picks) => (!picks.length ? "none" : picks[0].everyone ? "everyone" : "best");
 
 module.exports = {
-  buildDeck, buildDeckSteps, groupScore, results, whyOf, cleanSettings, moodMatch, lengthOk,
+  buildDeck, buildDeckSteps, groupScore, results, methodOf, whyOf, cleanSettings, moodMatch, lengthOk,
   MOODS, LENGTHS, KINDS, VERDICTS, NEW_SHARE,
   _internals: { percentiles, rand01, keyOf },
 };
