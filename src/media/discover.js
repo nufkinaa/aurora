@@ -515,10 +515,14 @@ const searchMoviesTmdb = async (q, waiting = false) => {
   }));
 };
 
+// A query as a key: its words in any alphabet. (normalize() keeps a-z and digits only:
+// every Hebrew search would be the one key "", answered with the first one's results.)
+const searchKey = (q) => String(q || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
 // What the live lookup already answered for this query, or null — sync, no
 // network. /api/search merges it into its first answer when it is there.
 const searchCached = (q) => {
-  const hit = searchCache.get(normalize(String(q || "")));
+  const hit = searchCache.get(searchKey(q));
   if (!hit || Date.now() - hit.at >= SEARCH_TTL) return null;
   return { movies: markLibrary(hit.result.movies), shows: markLibrary(hit.result.shows) };
 };
@@ -527,7 +531,7 @@ const searchCached = (q) => {
 // devices typing the same thing and a retry all share the one request.
 const searchInFlight = new Map();
 const search = (q, { waiting = false } = {}) => {
-  const key = normalize(q);
+  const key = searchKey(q);
   const cached = searchCached(q);
   if (cached) return Promise.resolve(cached);
   if (searchInFlight.has(key)) return searchInFlight.get(key);
@@ -537,7 +541,7 @@ const search = (q, { waiting = false } = {}) => {
 };
 
 const searchLive = async (q, waiting = false) => {
-  const key = normalize(q);
+  const key = searchKey(q);
   const t0 = Date.now();
 
   // Cinemeta is the primary source for both (accurate + posters + IMDb ids); fall back
