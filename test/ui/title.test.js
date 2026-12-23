@@ -339,7 +339,7 @@ ui.test("rated and put on My List before the page's own questions are answered: 
     await held;
     await route.fulfill({ response });
   });
-  await goto("#/");
+  await goto(`#/movie/${lib.film2.id}`); // (the first page after a start has the history in hand)
   slow = /\/(watchlist|state)$/;
   const asked = page.waitForRequest(/\/state$/);
   await goto(`#/movie/${lib.film1.id}`);
