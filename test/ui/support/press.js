@@ -118,7 +118,7 @@ const inPage = () => {
     return {
       at: location.pathname + (location.hash || "#/"), doc,
       over: over().map(nameOf),
-      said: [...document.querySelectorAll("#toasts .toast:not(.hide) .toast-words")].map((n) => n.innerText),
+      said: [...document.querySelectorAll("#toasts .toast:not(.hide) .toast-words")].map((n) => n.innerText), undo: !!document.querySelector("#toasts .toast:not(.hide) button"),
       title: app.querySelector("h1")?.innerText || "?",
       words: text(app).replace(inHero, ""), hero: inHero, sheet: over().map(text).join("¦"),
       state: [...document.querySelectorAll(CONTROL)].filter((n) => !n.closest("label[aria-hidden=true]")).map((n) => ["aria-checked", "aria-pressed", "aria-expanded", "aria-selected", "aria-current", "aria-busy", "aria-disabled", "aria-label"].map((a) => (n.getAttribute(a) || "").replace("false", "")).join(",") + (n.disabled ? "off" : "") + (n.matches("input, select, textarea") ? n.type === "checkbox" || n.type === "radio" ? n.checked : n.value : "") + String(n.className.baseVal ?? n.className).replace(/\b(near|lit|focusable|pressed)\b/g, "")).join("¦"),
@@ -284,13 +284,14 @@ const press = async (h, { which, person, all = false, deep = 3, allow = [], pass
 
   // ---------- opening ----------
   let who = null; // the person; null: a new one is wanted
+  let spent = false; // …and also when something with an Undo was done: it is told as one leaves
   let loads = 0, from = "";
   let base = null; // what it looked like then
   let here = null; // the presses since the page was opened, null: it is not as it was
   const open = async (def) => {
     const hash = typeof def.hash === "function" ? def.hash(srv.lib) : def.hash;
-    if (person && !def.nobody && (!who || told.length)) { const was = who; who = await person(def); if (was) await was.gone(); }
-    told = [];
+    if (person && !def.nobody && (!who || told.length || spent)) { const was = who; who = await person(def); if (was) await was.gone(); }
+    told = []; spent = false;
     const t = Date.now();
     const mark = (w) => { if (process.env.PRESS_TIMES && log) log(`          ${w} ${Date.now() - t}`); };
     mark("person");
@@ -313,7 +314,7 @@ const press = async (h, { which, person, all = false, deep = 3, allow = [], pass
   const asBase = (now) => ["words", "hero", "state", "page", "face"].every((k) => now[k] === base[k]);
   // The page as it was before anything was pressed: what lies over it put away, and the same words.
   const asNew = async () => {
-    if (told.length || !base) return false;
+    if (told.length || spent || !base) return false;
     for (let i = 0; i < 4; i++) {
       const now = await look();
       if (now.at !== base.at) return false;
@@ -384,6 +385,7 @@ const press = async (h, { which, person, all = false, deep = 3, allow = [], pass
     }
     // (a page it opened and left again by itself)
     const been = b.at === a.at ? (await on("trips").catch(() => [])).slice(trips) : [];
+    if (b.undo && b.said.length) spent = true;
     return { a, b, d, been, on: p.on, what: [d.length ? says(a, b, d) : "", ...told.slice(n[1]).map((t) => `tells the server (${t})`), ...went.slice(n[2])].filter(Boolean).join(", "), wrong: wrong.slice(n[0]), told: told.length > n[1], went: went.length > n[2] };
   };
 
