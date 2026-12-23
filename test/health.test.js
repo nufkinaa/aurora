@@ -425,6 +425,25 @@ test("a round never holds the event loop with a question to a network place, nor
   assert.deepEqual(asked.filter((p) => p.startsWith(NAS)), []);
 });
 
+test("a backup folder that is away for a while (the NAS restarts) is not an empty one", async () => {
+  for (const drives of [{ [NAS]: { answering: false } }, {}]) { // known to be a network drive, or just gone (unplugged, a \\\\nas\\share)
+    const w = {};
+    const over = { BACKUPS: true, BACKUP_DIR: path.join(NAS, "aurora"), BACKUP_MIRROR_DIR: null };
+    const D = require("../src/lib/disk");
+    const space = D.space;
+    try {
+      await round(w, { over, drives: { [NAS]: {} }, backups: { newestVerifiedAt: async () => Date.now() - 5 * HOUR } });
+      D.space = async (dir) => (dir.startsWith(NAS) || NAS.startsWith(dir) ? null : space(dir)); // (nor what is above it)
+      for (let i = 0; i < 3; i++) {
+        w.backup.at -= 6 * MIN; // (looked at every five minutes)
+        await round(w, { over, drives, backups: { newestVerifiedAt: async () => null } });
+      }
+    } finally { D.space = space; }
+    assert.equal(w.store.data.checks["backup-stale"].level, "ok", w.store.data.checks["backup-stale"].message);
+    assert.deepEqual(w.said.filter((x) => x.startsWith("backup-stale")), []);
+  }
+});
+
 // ---------- a round that changes nothing writes nothing ----------
 test("run(): health.json is saved when a round changed what is stored, and only then", async () => {
   const live = health._internals.live;

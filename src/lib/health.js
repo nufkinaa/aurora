@@ -271,6 +271,7 @@ const live = {
   ping: { configured: false, lastAt: 0, lastOk: null, lastError: null },
   tools: { at: 0, ffmpeg: null, ffprobe: null },
   backup: { at: 0, newestAt: null },
+  away: new Set(), // the folders the last round could not reach
   deliver: null, // test seam
 };
 
@@ -334,17 +335,18 @@ const gatherVolumes = async (config) => {
   wanted.push(["data", config.DATA_DIR]);
   if (config.BACKUPS) wanted.push(["backups", config.BACKUP_DIR]);
   const byVolume = new Map();
+  live.away = new Set();
   for (const [role, dir] of wanted) {
     // A network drive is never asked from here (a hung one would hold this round for
     // ever): its numbers come from lib/drives, and while it is not answering that module
     // alone tells the admin.
     let net = null;
     try { net = require("./drives").onPath(dir); } catch {}
-    if (net && net.network && !net.answering) continue;
+    if (net && net.network && !net.answering) { live.away.add(dir); continue; }
     const probe = role === "backups" && !(net && net.network) ? await existing(dir) : dir;
     const space = await disk.space(probe);
     let key;
-    if (!space) key = `gone:${dir}`;
+    if (!space) { key = `gone:${dir}`; live.away.add(dir); }
     else if (net && net.network) key = `drive:${net.drive.id}:${space.total}`;
     else {
       try { key = `dev:${(await fs.promises.stat(probe)).dev}:${space.total}`; } catch { key = `size:${space.total}`; }
@@ -396,7 +398,11 @@ const gatherDownloader = async () => {
 const gatherBackup = async (config, now) => {
   const backup = require("./backup");
   if (now - live.backup.at > BACKUP_LOOK_MS) {
-    live.backup = { at: now, newestAt: config.BACKUPS ? await backup.newestVerifiedAt() : null };
+    // a folder that cannot be reached is not an empty one: the newest backup seen in it
+    // still counts, and gets older
+    const away = live.away.has(config.BACKUP_DIR);
+    const newestAt = config.BACKUPS && !away ? await backup.newestVerifiedAt() : null;
+    live.backup = { at: now, newestAt: newestAt || (away ? live.backup.newestAt : null) };
   }
   const last = backup._internals.live.last;
   let offDisk = null;
