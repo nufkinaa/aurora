@@ -8,7 +8,11 @@ const { suite } = require("./helpers");
 const { iphone, finger, UA } = require("./support/iphone");
 
 const PHONE = { width: 393, height: 852 };
+<<<<<<< HEAD
 const on = { viewport: PHONE, device: { userAgent: UA } };
+=======
+const on = { viewport: PHONE, device: { userAgent: UA }, allow: [/404.*\/img\/still\//] }; // (a still not made yet)
+>>>>>>> big-round
 const ui = suite();
 const OPEN = ".ui-overlay:not(.leaving), .player-panel:not(.leaving)";
 const at = (page) => page.evaluate(() => location.hash || "#/");
@@ -33,7 +37,11 @@ const begin = async ({ page, signIn, freshProfile }, o) => {
 // after the other: a page comes and stays, Back leads to `from`; a line that
 // changes something has changed it.
 const LEADS = [[/^(Play|Resume)/, /^#\/play\//], [/^Details/, /^#\/(movie|show|discover)\//], [/^Episodes/, /^#\/show\//]];
+<<<<<<< HEAD
 const pressAll = async (page, press, open, from, where) => {
+=======
+const pressAll = async (page, press, open, from, where, { not = null } = {}) => {
+>>>>>>> big-round
   const menu = async () => {
     await open();
     await lines(page).first().waitFor();
@@ -45,7 +53,11 @@ const pressAll = async (page, press, open, from, where) => {
   for (const word of words) {
     const what = `${where}, ${word.split("\n")[0]}`;
     if (!(await lines(page).count())) words = await menu();
+<<<<<<< HEAD
     if (/^Remove from (this row|Continue)|^Clear|^Stop/.test(word)) continue; // (last, below)
+=======
+    if (not && not.test(word)) continue;
+>>>>>>> big-round
     await press(line(page, word.split("\n")[0]));
     const lead = LEADS.find(([re]) => re.test(word));
     if (lead) {
@@ -60,7 +72,11 @@ const pressAll = async (page, press, open, from, where) => {
       await stays(page, from, what);
       const now = await menu();
       assert.ok(!now.includes(word), `${what}: the line says the other thing now (${now.join(", ")})`);
+<<<<<<< HEAD
       await press({ x: 200, y: 90 }); // (beside the sheet)
+=======
+      await press({ x: 150, y: 88 }); // (beside the sheet, on what lies under it: the page's name, another tab)
+>>>>>>> big-round
       await stays(page, from, `${where}, a press beside the sheet`);
     }
     done.push(word.split("\n")[0]);
@@ -90,7 +106,11 @@ ui.test("Continue Watching: held, and by its dots", on, async (h) => {
   await goto("#/");
   const film = page.locator(`#app .card.wide[aria-label^="${lib.film2.title}"]`).first();
   await film.waitFor();
+<<<<<<< HEAD
   const did = await pressAll(page, press, () => hold(film), "#/", "Continue Watching held");
+=======
+  const did = await pressAll(page, press, () => hold(film), "#/", "Continue Watching held", { not: /^(Remove from this|Mark as)/ }); // (these take it off the row: the next test)
+>>>>>>> big-round
   for (const w of ["Resume", "Details"]) assert.ok(did.includes(w), `${w} is there: ${did.join(", ")}`);
 });
 
@@ -123,6 +143,10 @@ ui.test("My List, Search and Downloads", on, async (h) => {
   const { page, lib, goto } = h;
   const job = (n, o) => ({ id: String(n).repeat(12), infoHash: String(n).repeat(40), fileIdx: 0, imdbId: "tt9100001", title: "Ready Show", label: "Ready Show", type: "show", status: "done", mine: true, at: new Date().toISOString(), doneAt: new Date().toISOString(), seenAt: null, smart: false, resolvedAt: null, ...o });
   await page.route((u) => u.pathname === "/api/downloads", (r) => r.fulfill({ json: [job(1, { season: 1, episode: 1, libraryId: lib.e1.id }), job(2, { season: 1, episode: 2, libraryId: lib.e2.id })] }));
+<<<<<<< HEAD
+=======
+  await page.route(/\/api\/downloads\/.*\/seen/, (r) => r.fulfill({ json: { ok: true } }));
+>>>>>>> big-round
   const { press, hold } = await begin(h);
   await goto("#/downloads");
   const ready = page.locator('#app .card[data-ui="downloads.play"]').first();
@@ -159,12 +183,23 @@ ui.test("My List, Search and Downloads", on, async (h) => {
 ui.test("a title's own menus, and the panels over a film", on, async (h) => {
   const { page, lib, goto, api } = h;
   const { me, press, hold } = await begin(h, { lands: 40 });
+<<<<<<< HEAD
   await api.setProgress(me, lib.e2.id, 20, lib.e2.duration || 60);
   const here = `#/show/${lib.show.id}`;
   await goto("#/shows");
   await goto(here);
   const ep = page.locator('.ep[data-ep] .ep-go[aria-label*="2"]').first();
   for (const open of [() => hold(ep), () => press(page.locator('[aria-label="More about episode 2"]'))]) {
+=======
+  const begun = () => api.setProgress(me, lib.e2.id, 20, lib.e2.duration || 60);
+  const here = `#/show/${lib.show.id}`;
+  const ep = page.locator('.ep[data-ep] .ep-go[aria-label*="2"]').first();
+  for (const open of [() => hold(ep), () => press(page.locator('[aria-label="More about episode 2"]'))]) {
+    await begun();
+    await goto("#/shows");
+    await goto(here);
+    await ep.waitFor();
+>>>>>>> big-round
     await open();
     await page.waitForTimeout(400);
     await press(line(page, "Start from the beginning"));
@@ -214,6 +249,33 @@ ui.test("a press that moves six pixels is not taken for a pull; a real pull stil
   await stays(page, "#/movies", "pulled away");
 });
 
+<<<<<<< HEAD
+=======
+// The keyboard lies over a sheet at the foot of the page, and a script's focus() does not
+// bring the field out from under it (WebKit bug 236584 made that so).
+ui.test("while the keyboard is up a sheet with a field stands on it, and comes down again", on, async (h) => {
+  const { page, goto } = h;
+  await begin(h);
+  await goto("#/movies");
+  const keys = (px) => page.evaluate((px) => {
+    Object.defineProperty(visualViewport, "height", { configurable: true, get: () => document.documentElement.clientHeight - px });
+    visualViewport.dispatchEvent(new Event("resize"));
+  }, px);
+  const foot = () => page.evaluate(() => Math.round(document.querySelector(".modal").getBoundingClientRect().bottom));
+  await page.evaluate(async () => { const m = await import("/js/ui.js"); m.promptSheet({ title: "This device's name", text: "Your phone calls it this." }); });
+  await page.locator(".modal input").waitFor();
+  await page.waitForTimeout(500);
+  assert.equal(await foot(), PHONE.height);
+  await keys(336);
+  assert.equal(await foot(), PHONE.height - 336);
+  assert.ok(await page.evaluate(() => document.querySelector(".modal-foot").getBoundingClientRect().bottom <= document.documentElement.clientHeight - 336 && document.querySelector(".modal").getBoundingClientRect().top > 0), "all of it is seen, its buttons too");
+  await keys(0);
+  assert.equal(await foot(), PHONE.height);
+  await keys(80); // (a bar of the browser's own)
+  assert.equal(await foot(), PHONE.height);
+});
+
+>>>>>>> big-round
 // Safari paints a live blur in parts and loses some of them under a sheet that slides in
 // (elia's photo: the left side and the top stayed clear). So nothing there has one, and what
 // is read on it is read on a colour of its own.

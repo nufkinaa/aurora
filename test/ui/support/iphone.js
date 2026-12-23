@@ -4,7 +4,8 @@
 //
 //  - location.replace("#…") leaves the entry's old history.state where it is;
 //    only the popstate event says null (WebKit bug 94181, still open).
-//  - a long press sends no contextmenu and no click.
+//  - a long press sends no contextmenu. (What Chrome sends when the finger lifts, a click on
+//    whatever has come up under it, is left as it is: an iPhone may do either.)
 //  - a finger sends no mouse events before the click.
 //  - it has no navigator.vibrate: the tap in the hand is a switch pressed off the screen.
 //  - a step back lands when it likes (`lands`: so many ms later).
@@ -30,7 +31,7 @@ const iphone = async (page, { lands = 0, standalone = true } = {}) => {
 };
 
 // A finger. press(): down and up on one spot. hold(): long enough for a card's
-// menu; the finger lifts where it lies, and nothing follows.
+// menu; the finger lifts where it lies.
 const finger = async (page) => {
   const cdp = await page.context().newCDPSession(page);
   const send = (type, at) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: at ? [at] : [] });
