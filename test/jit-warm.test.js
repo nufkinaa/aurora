@@ -491,7 +491,7 @@ test("real ffmpeg: an encoder runs at normal priority until the segment it was s
     const run = job.producers[0];
     assert.ok(run && run.proc, "an encoder was started for it");
     assert.equal(run.yielding, false);
-    assert.equal(os.getPriority(run.proc.pid), os.constants.priority.PRIORITY_NORMAL, "normal priority while the viewer waits");
+    assert.equal(os.getPriority(run.proc.pid), os.getPriority(), "the priority of the server itself while the viewer waits");
     const pid = run.proc.pid;
     assert.ok(await waiting, `the segment is made (${job.broken || "ok"})`);
     // …still at normal while its reader is right behind it (paceEncoder)…
