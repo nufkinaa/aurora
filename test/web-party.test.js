@@ -172,3 +172,13 @@ test("Back is pressed before the server has answered: nobody stays behind in the
   assert.deepEqual(names(code), ["Dana"]);
   assert.equal(party.current, null, "(else Pause in the next film stopped Dana's)");
 }));
+
+test("'Start with a link' pressed twice is one party, and its code is a real one", (t) => onTheWebsite(t, { link: false }, async ({ player, pass, press, party, server, names, said }) => {
+  player.panels.together.build();
+  press("player.party.start");
+  press("player.party.start");
+  await pass(1000);
+  assert.deepEqual(said, [], "nothing went wrong");
+  assert.ok(server.get(party.current.code), "the code that is on the screen");
+  assert.deepEqual(names(party.current.code), ["Elia"]);
+}));

@@ -161,7 +161,8 @@ export const addTogether = (player) => {
   };
   // (left before the answer: the place is given back)
   const goOut = () => leaveParty({ handover: party.role === "host" && party.current.members.length > 1 });
-  const startParty = async (to) => {
+  let making = null; // (pressed twice: the same party)
+  const startParty = (to) => making || (making = (async () => {
     try {
       await createParty(partySnapshotOf(item), to);
       if (player.exited) return void goOut();
@@ -173,8 +174,8 @@ export const addTogether = (player) => {
     } catch (e) {
       player.note(`That didn't work. ${e.message}`);
       return false;
-    }
-  };
+    } finally { making = null; }
+  })());
   // The people one picks hear of it at once; it is nobody else's business.
   const askIn = () => askTogether(item, {
     here: party.current ? party.current.members.map((m) => m.profileId) : [],
