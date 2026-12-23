@@ -48,11 +48,12 @@ jest.mock('../../src/toast', () => ({showToast: (...a: unknown[]) => mockToast(.
 import {api, setActiveProfile, setBaseUrl} from '../../src/api';
 import {heroArt} from '../../src/cardArt';
 import {clearProfileCaches} from '../../src/profileScope';
-import {setPrefetchProfile} from '../../src/prefetch';
+import {setPrefetchProfile, warmSection} from '../../src/prefetch';
 import Pick from '../../src/screens/Pick';
 
 type Any = Record<string, unknown>;
 const film = (n: number, o: Any = {}): Any => ({id: `tt${n}`, imdbId: `tt${n}`, title: `Film ${n}`, type: 'movie', source: 'stream', poster: `/p/${n}`, backdrop: `/b/${n}`, ...o});
+let films = 0; // (every test has films of its own: a picture is fetched once in a run)
 const homeOf = (items: Any[]) => ({hero: [], rows: [{id: 'foryou', title: 'For you', items}]});
 
 // ---- the server ----
@@ -124,9 +125,10 @@ beforeEach(() => {
   setActiveProfile('p1');
   setPrefetchProfile('p1');
   for (const k of Object.keys(server)) delete server[k];
-  server['/api/home'] = homeOf(Array.from({length: 12}, (_, i) => film(i + 1)));
+  server['/api/home'] = homeOf(Array.from({length: 12}, (_, i) => film(films + i + 1)));
   server['/api/discover/meta'] = {id: 'x', synopsis: 'A story.'};
   server['/api/tuning'] = {};
+  films += 100;
   answers = [];
   hold = false;
   mockScreen.on = true;
@@ -163,5 +165,50 @@ describe('a title is there', () => {
     expect(shown()).toBeUndefined();
     await flush();
     expect(shown()).toMatch(/^tt\d+$/);
+  });
+});
+
+describe('nothing is fetched after a press', () => {
+  const pictures = (of: string) => mockArt.asked.filter(u => decodeURIComponent(u).includes(`/${of}/`)).length;
+
+  test('"Not this": the picture and the drawn name of the next one are here once the remote has rested', async () => {
+    await api.home('p1');
+    await open();
+    await flush();
+    await rest();
+    const fetched = [...mockArt.asked];
+    await press('choose.again');
+    const next = shown()!;
+    expect(fetched.filter(u => decodeURIComponent(u).includes(`/${next}/`))).toHaveLength(2);
+  });
+
+  test('the menu rests on it: its title is chosen, its pictures fetched and its page made; the page opens with that title', async () => {
+    await api.home('p1');
+    sent.length = 0;
+    const page = jest.fn();
+    warmSection('ai', page);
+    await rest();
+    await flush();
+    await rest();
+    expect(page).toHaveBeenCalledWith('ai');
+    expect(sent.filter(p => p.startsWith('/api/home'))).toEqual([]);
+    expect(mockArt.asked).toHaveLength(2);
+    act(() => {
+      tree = TestRenderer.create(<Pick navigation={nav} route={{} as never} />);
+    });
+    expect(pictures(shown()!)).toBe(2);
+  });
+
+  test('made before it is opened, it makes no page of its own and fetches nothing further', async () => {
+    await api.home('p1');
+    mockScreen.on = false;
+    await open();
+    await flush();
+    await rest();
+    expect(mockArt.asked).toEqual([]);
+    mockScreen.on = true;
+    await act(async () => tree.update(<Pick navigation={nav} route={{} as never} />));
+    await rest();
+    expect(pictures(shown()!)).toBe(2);
   });
 });

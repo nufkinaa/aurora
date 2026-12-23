@@ -2,6 +2,7 @@
 // two answers: Play, or "Not this". The one before it is a press away.
 import React, {useEffect, useRef} from 'react';
 import {Animated, StyleSheet, Text, TVFocusGuideView, View} from 'react-native';
+import {useIsFocused} from '@react-navigation/native';
 import {NativeStackScreenProps} from '@react-navigation/native-stack';
 import Btn from '../components/Btn';
 import Ends from '../components/Ends';
@@ -21,9 +22,10 @@ import {openPeek} from '../overlay';
 import {pageOf} from '../openItem';
 import {titleParams} from '../pageAhead';
 import {warmItem} from '../prefetch';
+import {whenSettled} from '../settle';
 import theme, {EASE, useTvMetrics} from '../theme';
 import {track} from '../usage';
-import {useChoice} from '../useChoice';
+import {useChoice, warmChoice} from '../useChoice';
 import {useRouteShown} from '../useRouteShown';
 import {lengthWords} from '../when';
 
@@ -39,13 +41,16 @@ export default function Pick({navigation}: NativeStackScreenProps<RootStackParam
   const kid = !!useMe(profileId)?.kids;
   const {heroH, height, safeBottom} = useTvMetrics();
   const choice = useChoice(profileId);
-  const {now, before, state, kind} = choice;
+  const {now, before, ahead, state, kind} = choice;
   const it = now?.it;
   const key = it ? choiceKey(it) : '';
   useRouteShown(!!now);
+  const live = useIsFocused(); // (it may be made before it is opened, pageAhead.ts)
   useEffect(() => {
-    if (it) warmItem(it, pageOf);
-  }, [it]);
+    if (it && live) warmItem(it, pageOf);
+  }, [it, live]);
+  // ("Not this" finds its picture here)
+  useEffect(() => (ahead && live ? whenSettled(() => warmChoice(ahead)) : undefined), [ahead, live]);
 
   const fade = useRef(new Animated.Value(1)).current;
   const shown = useRef(key);

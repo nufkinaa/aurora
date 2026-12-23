@@ -4,6 +4,8 @@ import {useCallback, useEffect, useRef, useState} from 'react';
 import {api, DiscoverMeta, HeroItem, homeThere} from './api';
 import {Choice, choiceKey, heaps, Kind, nextChoice, TRENDING, wasBefore} from './choose';
 import {imdbOf} from './leadWords';
+import {artFirst} from './artPrefetch';
+import {heroArt, logoArt} from './cardArt';
 import {registerProfileCache} from './profileScope';
 
 export type Known = DiscoverMeta | HeroItem;
@@ -32,6 +34,19 @@ const opening = (profileId: string | null) => {
   if (last && last.profileId === profileId) return {all, at: last.at, seen: last.seen};
   const seen = new Set<string>();
   return {all, at: (all && onward(all, seen, NEW)) || NEW, seen};
+};
+
+/** The picture and the drawn name it stands with, fetched before they are wanted. */
+export const warmChoice = ({it}: Choice) => artFirst([heroArt(it), logoArt(imdbOf(it))]);
+/** Before the page is opened: its first title is chosen. False: there is none yet. */
+export const choiceAhead = async (profileId: string): Promise<boolean> => {
+  if (!homeThere(profileId)) await api.home(profileId);
+  const {at, seen} = opening(profileId);
+  const {past} = at;
+  if (!past.length) return false;
+  last = {profileId, at, seen};
+  warmChoice(past[past.length - 1]);
+  return true;
 };
 
 export function useChoice(profileId: string | null) {

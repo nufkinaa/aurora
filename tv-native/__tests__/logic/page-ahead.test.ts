@@ -5,7 +5,7 @@ import {browseId, dropPageAhead, pageAhead, titleAhead, titleId, titleParams} fr
 
 type Route = {key: string; name: string; params?: {kind?: string; ahead?: number; item?: {id: string}}};
 type State = {routes: Route[]; index: number; preloadedRoutes: Route[]};
-const routeNames = ['Home', 'Browse', 'MyList', 'Detail'];
+const routeNames = ['Home', 'Browse', 'MyList', 'Detail', 'Pick'];
 const options = {routeNames, routeParamList: {}, routeGetIdList: {Browse: browseId, Detail: titleId}} as never;
 const router = StackRouter({});
 let mockState: State;
@@ -46,6 +46,11 @@ test('Movies made ahead is not what Shows opens, and only the last one is kept',
   expect(mockState.routes[1].key).not.toBe(key);
   pageAhead('list');
   expect(names(mockState.preloadedRoutes)).toEqual(['MyList']);
+  pageAhead('ai');
+  const [pick] = mockState.preloadedRoutes;
+  mockAct(StackActions.popToTop());
+  mockAct(StackActions.push('Pick'));
+  expect(mockState.routes.map(r => r.key)).toEqual(['h', pick.key]);
 });
 
 test('nothing is made for the page one is on, for one that has no page to make, or twice; it goes with the menu', () => {
