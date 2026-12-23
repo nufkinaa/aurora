@@ -1,0 +1,89 @@
+// A subtitle inside the film: its lines are read out of the whole file, and come as they are found.
+import {act} from 'react-test-renderer';
+import {film, key, open, press, report, said, start, wait} from './player-rig';
+
+type Row = {status: number; responseText: string; headers: Record<string, string>; url: string; gone: boolean; onprogress: () => void; onload: () => void; onerror: () => void};
+const asked: Row[] = [];
+class FakeXhr {
+  status = 0;
+  responseText = '';
+  headers: Record<string, string> = {};
+  url = '';
+  gone = false;
+  open(_: string, url: string) {
+    this.url = url;
+  }
+  setRequestHeader(k: string, v: string) {
+    this.headers[k] = v;
+  }
+  send() {
+    asked.push(this as never);
+  }
+  abort() {
+    this.gone = true;
+  }
+}
+beforeEach(() => {
+  asked.length = 0;
+  (globalThis as Record<string, unknown>).XMLHttpRequest = FakeXhr;
+});
+const comes = (x: Row, text: string) =>
+  act(async () => {
+    x.status = 200;
+    x.responseText += text;
+    x.onprogress();
+  });
+const ends = (x: Row, text = '') =>
+  act(async () => {
+    x.status = 200;
+    x.responseText += text;
+    x.onload();
+  });
+const inside = {...film, subtitles: [{label: 'English', lang: 'en', url: '/stream/embedded/f1/0', embedded: true}]};
+
+/** The film is at this second, and the lines have been looked at. */
+const at = async (t: number) => {
+  await report(t);
+  await wait(250);
+};
+
+test('what has been found is on the screen while the server reads on', async () => {
+  await open(inside);
+  expect(asked.map(x => x.url)).toEqual(['http://srv/stream/embedded/f1/0']);
+  await start();
+  await comes(asked[0], 'WEBVTT\n\n00:01.000 --> 00:09.000\nThe first line\n\n00:10.000 --> 00:20.000\nThe second line\n\n00:21.000 --> 00:30.000\nThe thi');
+  await at(5);
+  expect(said()).toContain('The first line');
+  await wait(3000);
+  // (nothing is being waited for)
+  expect(said()).not.toContain('Getting the subtitles ready');
+  await comes(asked[0], 'rd line\n\n00:31.000 --> 00:39.000\nThe');
+  await at(22);
+  expect(said()).toContain('The third line');
+  await ends(asked[0], ' fourth line\n\n00:40.000 --> 00:50.000\nThe last line\n');
+  await at(32);
+  expect(said()).toContain('The fourth line');
+  await at(41);
+  expect(said()).toContain('The last line');
+  expect(asked).toHaveLength(1);
+});
+
+test('nothing found yet for the place the film is at: it says so once', async () => {
+  await open(inside);
+  await start(600);
+  await comes(asked[0], 'WEBVTT\n\n00:01.000 --> 00:09.000\nThe first line\n\n');
+  await wait(3000);
+  expect(said()).toContain('Getting the subtitles ready');
+});
+
+test('another one chosen meanwhile: the reading is let go', async () => {
+  await open({...inside, subtitles: [...inside.subtitles, film.subtitles[1]]});
+  await start();
+  await key('up');
+  await press('Hebrew');
+  expect(asked[0].gone).toBe(true);
+  await comes(asked[0], 'WEBVTT\n\n00:01.000 --> 00:59.000\nThe first line\n\n');
+  await at(6);
+  expect(said()).toContain('שלום');
+  expect(said()).not.toContain('The first line');
+});

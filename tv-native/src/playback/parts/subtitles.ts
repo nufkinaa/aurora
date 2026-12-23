@@ -2,14 +2,14 @@
 // choice, and goes on following the list until they choose by hand, because the list keeps growing after
 // the start: the providers, a stream's own files, one the server makes.
 import {useEffect, useRef} from 'react';
-import {api, assetUrl, mediaHeaders} from '../../api';
+import {api} from '../../api';
 import {langCode, langOf, pickOf} from '../../lang';
 import {profilePick, rememberPick} from '../../navSection';
 import {onMessage} from '../../realtime';
 import {subForLang} from '../../remote/playItem';
 import {savePrefs} from '../../storage';
 import {trail} from '../../trail';
-import {parseVtt} from '../cues';
+import {loadCues} from '../cueFile';
 import {
   aiPending,
   endWords,
@@ -204,10 +204,8 @@ export const useSubtitles = (p: Session) => {
       shown.current = null;
       p.set({cues: null});
     }
-    // (the number keeps a short or empty answer from being served from a cache for good)
-    const from = `${assetUrl(url)}${cueLoad ? `${url.includes('?') ? '&' : '?'}retry=${cueLoad}` : ''}`;
-    // one inside the film is read out of the whole file the first time
-    const slow = again ? null : setTimeout(() => live && p.tell('Getting the subtitles ready'), SLOW_FILE_MS);
+    let here = -1; // the lines are in up to this second
+    const slow = again ? null : setTimeout(() => live && here < p.time() && p.tell('Getting the subtitles ready'), SLOW_FILE_MS);
     const failed = () => {
       if (again) return p.tell("Aurora didn't answer. The subtitles stay as they were");
       p.set({cues: null});
@@ -216,11 +214,14 @@ export const useSubtitles = (p: Session) => {
         p.set({badSubs: p.s.badSubs + 1}); // the next best one
       } else p.tell("These subtitles couldn't be loaded. Try another one");
     };
-    fetch(from, {headers: mediaHeaders()})
-      .then(r => (r.ok ? r.text() : Promise.reject(new Error(String(r.status)))))
-      .then(text => {
+    const file = loadCues(url, cueLoad, cues => {
+      if (!live || again) return;
+      here = cues[cues.length - 1].start;
+      p.set({cues});
+    });
+    file.all
+      .then(cues => {
         if (!live) return;
-        const cues = parseVtt(text);
         console.log(`[player] cues loaded: ${cues.length} from ${url}${again ? ' (again)' : ''}`);
         if (!cues.length) return failed();
         shown.current = url;
@@ -234,6 +235,7 @@ export const useSubtitles = (p: Session) => {
       .finally(() => slow && clearTimeout(slow));
     return () => {
       live = false;
+      file.stop();
       if (slow) clearTimeout(slow);
     };
   }, [p, url, cueLoad]);
