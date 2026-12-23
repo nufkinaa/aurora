@@ -71,6 +71,22 @@ test('whom an answer was filtered for is noted for the profile it was asked as',
   expect(heard).toEqual([]);
 });
 
+test('a 304 says it too: at rest there is hardly another answer', async () => {
+  onAudienceChange((who, said) => heard.push(`${who}:${said}`));
+  setActiveProfile('p7');
+  queue({status: 200, etag: '"h"', body: '{"hero":[],"rows":[]}'});
+  const home = await api.home('p7');
+  // children mode was switched on elsewhere while nobody listened here, and nothing of this Home is over the age
+  queue({status: 304, headers: {'X-Aurora-Kids': '7'}});
+  expect(await api.home('p7')).toBe(home);
+  expect(audienceOf('p7')).toBe('kids:7');
+  expect(heard).toEqual(['p7:kids:7']);
+  // and off again (an older server says nothing at all)
+  queue({status: 304});
+  await api.home('p7');
+  expect(audienceOf('p7')).toBe('all');
+});
+
 test('/api/me, which no filter touches, does not say that a child became a grown-up', async () => {
   onAudienceChange((who, said) => heard.push(`${who}:${said}`));
   setActiveProfile('kid');

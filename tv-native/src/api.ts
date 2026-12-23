@@ -1199,7 +1199,7 @@ async function send(path: string, options: RequestInit = {}, allow304 = false, q
   // the server answers again: the play marks held while it did not go now
   // (304 is an answer too: at rest on Home there is hardly another)
   if ((res.ok || res.status === 304) && heldMarks.length) setTimeout(flushHeldMarks, 0);
-  if (res.ok) readAudience(path, res, sentAs);
+  if (res.ok || res.status === 304) readAudience(path, res, sentAs); // (at rest most answers are a 304)
   if (!res.ok && !(allow304 && res.status === 304)) {
     httpFailed(options.method, path, res.status); // [analytics] "GET /api/item/:id → 404", counted
     // The server writes its error bodies for viewers ("too many attempts —
