@@ -25,6 +25,7 @@ import {heroArt, logoArt, prefetchable} from './cardArt';
 import {imdbOf, libraryIdOf} from './leadWords';
 import type {NavSection} from './navSection';
 import {registerProfileCache} from './profileScope';
+import {isHeld} from './realtime';
 import {onMove, whenSettled} from './settle';
 import {warmStart} from './playback/ahead';
 import {refreshTuning} from './playback/tuning';
@@ -77,6 +78,7 @@ export const leaveSections = () => {
 let idleTimer: ReturnType<typeof setTimeout> | null = null;
 let idleRest: (() => void) | null = null;
 let warmedSections = false;
+const FILM_ON_MS = 5000;
 export const warmSections = () => {
   if (warmedSections || !profileId) return;
   warmedSections = true;
@@ -97,6 +99,11 @@ export const warmSections = () => {
   const next = () => {
     idleRest = null;
     if (i >= steps.length) return;
+    // (a film started meanwhile has the line and the processor to itself; they go on after it)
+    if (isHeld()) {
+      idleTimer = setTimeout(rested, FILM_ON_MS);
+      return;
+    }
     const step = steps[i++];
     step().catch(() => {}).finally(() => {
       idleTimer = setTimeout(rested, 700);

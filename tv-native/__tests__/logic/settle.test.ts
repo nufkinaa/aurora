@@ -5,8 +5,9 @@ jest.mock('@react-navigation/native', () => ({NavigationContext: require('react'
 import {noteMove, whenSettled, isSettled, onMove, SETTLE_MS, _settleInternals} from '../../src/settle';
 import {api, setBaseUrl, HeroItem} from '../../src/api';
 import {_artInternals} from '../../src/artPrefetch';
-import {setPrefetchProfile, warmItem, warmSection, stopPrefetch, DWELL_MS} from '../../src/prefetch';
+import {setPrefetchProfile, warmItem, warmSection, warmSections, stopPrefetch, DWELL_MS} from '../../src/prefetch';
 import {clearProfileCaches} from '../../src/profileScope';
+import {holdLibraryRefresh} from '../../src/realtime';
 
 beforeEach(() => {
   jest.useFakeTimers();
@@ -243,6 +244,36 @@ describe('a section the rail rests on', () => {
     jest.advanceTimersByTime(60);
     await soon();
     expect(catalog).toHaveBeenCalledTimes(1);
+  });
+
+  describe('all of them, after Home', () => {
+    let genres: jest.SpyInstance;
+    const pass = async (ms: number) => {
+      for (let t = 0; t < ms; t += 100) {
+        jest.advanceTimersByTime(100);
+        await soon();
+      }
+    };
+    beforeEach(() => {
+      genres = jest.spyOn(api, 'catalogGenres').mockResolvedValue({genres: ['Drama']});
+      jest.spyOn(api, 'watchlist').mockResolvedValue({items: []});
+      jest.spyOn(api, 'state').mockResolvedValue({progress: {}} as never);
+      jest.spyOn(api, 'tvTuning').mockResolvedValue({});
+      warmSections();
+    });
+    test('one after the other', async () => {
+      await pass(10000);
+      expect(catalog).toHaveBeenCalledTimes(2);
+      expect(genres).toHaveBeenCalledTimes(2);
+    });
+    test('a film that starts has the line to itself; they go on after it', async () => {
+      holdLibraryRefresh('player:1', true);
+      await pass(20000);
+      expect(catalog).not.toHaveBeenCalled();
+      holdLibraryRefresh('player:1', false);
+      await pass(20000);
+      expect(catalog).toHaveBeenCalledTimes(2);
+    });
   });
 
   test('walked over: nothing is asked for it', async () => {
