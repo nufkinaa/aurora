@@ -161,7 +161,7 @@ ui.test("an iPhone on a server that requires sign-in: on the link's twin as soon
     const withSub = await srcOf(page);
     assert.equal(new URL(withSub).origin, lan);
     assert.match(new URL(withSub).pathname, new RegExp(`^/air/[^/]+/stream/airplay/${lib.film2.id}/master\.m3u8$`));
-    assert.equal(new URL(withSub).search, "?seg=fmp4&sub=0");
+    assert.match(new URL(withSub).search, /^\?seg=fmp4&sub=0&s=[\w-]+$/);
     const master = await bare(viaSrv(srv, withSub));
     assert.equal(master.status, 200, master.text);
     const inf = /#EXT-X-STREAM-INF:([^\n]*)/.exec(master.text)[1];
@@ -200,6 +200,13 @@ ui.test("an iPhone on a server that requires sign-in: on the link's twin as soon
     assert.match(enc.text, /#EXTINF/);
     assert.equal(await page.locator(".player .player-error").count(), 0, "no error card while on AirPlay");
 
+    // ---- subtitles chosen here meanwhile: the TV gets them, with the picture it can show; and off again ----
+    await player.pick(page, "Subtitles", "English");
+    await page.waitForFunction(() => /\/stream\/airplay\//.test(document.querySelector(".player video").getAttribute("src") || ""), null, { timeout: 10000 });
+    assert.match(new URL(await srcOf(page)).search, /^\?v=h264&seg=fmp4&sub=0&s=[\w-]+$/);
+    await player.pick(page, "Subtitles", "Off");
+    await page.waitForFunction((s) => document.querySelector(".player video").getAttribute("src").split("/stream/")[1] === s, simple.split("/stream/")[1], { timeout: 10000 });
+
     // ---- AirPlay ends: the phone's own stream again (its twin), near where the TV was ----
     await wireless(page, false);
     await page.waitForFunction((id) => {
@@ -211,6 +218,15 @@ ui.test("an iPhone on a server that requires sign-in: on the link's twin as soon
     await page.evaluate(() => document.querySelector(".player video").play().catch(() => {}));
     await player.advancing(page, { by: 0.5, timeout: 20000 });
     assert.equal(await page.locator(".player .player-error").count(), 0);
+
+    // ---- leaving: the goodbye names the link, which is what the server knows this player by ----
+    const link = (await srcOf(page)).split("/air/")[1].split("/")[0];
+    await page.evaluate(() => {
+      navigator.sendBeacon = (to, said) => { if (/\/jit\/bye$/.test(to)) window.__bye = Promise.resolve(said ? said.text() : "{}"); return true; };
+      location.hash = "#/";
+    });
+    await page.waitForFunction(() => !!window.__bye, null, { timeout: 10000 });
+    assert.deepEqual(JSON.parse(await page.evaluate(() => window.__bye)), { link });
   } finally {
     await setMode(api, "open");
   }
