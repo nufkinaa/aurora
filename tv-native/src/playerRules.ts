@@ -147,7 +147,6 @@ export const stallClockOn = (c: StallClock, now: number): boolean => {
   if (!c.since) c.since = now;
   return true;
 };
-export const stallClockFor = (c: StallClock, now: number): number => (c.tracked && c.since ? now - c.since : 0);
 /** How long it lasted; 0 when it was too short to be one. */
 export const stallClockOff = (c: StallClock, now: number): number => {
   const ms = c.tracked && c.since ? now - c.since : 0;

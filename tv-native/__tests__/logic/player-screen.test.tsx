@@ -6,6 +6,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {openReport, overlayOpen} from '../../src/overlay';
 import {cueBeside, cueRoom} from '../../src/playback/face/Face';
 import {activePlayer} from '../../src/remote/player';
+import * as telemetry from '../../src/telemetry';
 
 describe('while it plays', () => {
   test('before the picture its name; after it nothing, and one thing holds the focus', async () => {
@@ -465,6 +466,52 @@ describe('when it stops', () => {
       await wait(1000);
     }
     expect(mockPlayed.s - before).toBeGreaterThan(10);
+  });
+
+  test('a picture that stands still is counted until it moves, or until the viewer pauses or gives up on it', async () => {
+    const freezes = () => (telemetry.take()?.t || []).filter(t => t[0] === 'play_freeze').map(t => Math.round(t[1] / 500) / 2);
+    const still = (on: boolean) => act(async () => mockVideo.props.onBuffer({isBuffering: on}));
+    await open(film);
+    telemetry.setScreen('tv:player');
+    await start(600);
+    freezes();
+    await still(true);
+    await wait(1500);
+    await still(false);
+    expect(freezes()).toEqual([1.5]);
+    // paused to let it fill: a minute away from the TV is no freeze
+    await still(true);
+    await wait(4000);
+    await key('pause');
+    await wait(60000);
+    await key('play');
+    await still(false);
+    expect(freezes()).toEqual([4]);
+    // and left
+    await still(true);
+    await wait(6000);
+    telemetry.setScreen('tv:detail', true); // (the navigator, as Back takes the film away)
+    expect(freezes()).toEqual([6]);
+  });
+
+  test('the connection is gone for a moment: what was watched meanwhile is told when it is back', async () => {
+    await open(film);
+    await start(600);
+    const seconds = async (from: number, n: number) => {
+      for (let i = from; i < from + n; i++) {
+        await report(600 + i);
+        await wait(1000);
+      }
+    };
+    await seconds(1, 10);
+    const before = mockPlayed.s;
+    mockPlayed.away = true;
+    await seconds(11, 20);
+    expect(mockPlayed.s).toBe(before);
+    mockPlayed.away = false;
+    await seconds(31, 6);
+    expect(mockPlayed.s - before).toBeGreaterThan(20);
+    expect(mockPlayed.s).toBeLessThan(38);
   });
 
   test('another language: from the same second in the form it plays in; refused, the old one stays', async () => {

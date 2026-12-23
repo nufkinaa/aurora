@@ -54,7 +54,7 @@ const PROFILE: Record<string, string[]> = {
   'remote/target.ts': ['session'],
   'screens/Calendar.tsx': ['lastPick'],
   // (telemetry's unsent books — errors, timings, control counts — are objects
-  // this table's pattern does not see; its registration empties them: clear())
+  // this table's pattern does not see; usage.ts sends or empties them when the profile is left)
   'telemetry.ts': ['off'],
   // [report trail] the last request timings (the steps themselves are a Trail object: emptied by the same registration)
   'trail.ts': ['reqs'],
@@ -64,7 +64,7 @@ const PROFILE: Record<string, string[]> = {
   'useGroup.ts': ['mine'],
   'useMyList.ts': ['kept', 'view', 'lost', 'turnOf'],
   'useSearch.ts': ['askable', 'answers'],
-  'usage.ts': ['queue', 'profile', 'errors', 'profileAllows'],
+  'usage.ts': ['queue', 'profile', 'errors', 'profileAllows', 'left'],
 };
 
 // file → variable → why it is NOT a profile's
@@ -330,15 +330,20 @@ const DEVICE: Record<string, Record<string, string>> = {
   'telemetry.ts': {
     iid: 'this install’s id (one per box, never per person)',
     ready: 'the install id has been read',
+    start: 'what the wall and the sign-in are called',
     screen: 'which screen is on show',
     lastInput: 'the idle gate: when the remote was last used',
     firstBatch: 'this run’s first batch',
     poke: 'usage.ts’ callback, set once',
     version: 'this build',
     playAt: 'a play is starting (the idle gate)',
+    inPlayer: 'the player is on',
+    busy: 'what is on the console now is told already',
     beatAt: 'the freeze heartbeat',
+    day: 'the day the box’s kinds of error are counted for',
     active: 'the app is in front',
     activeSince: 'the app is in front',
+    leftAt: 'when the app last left the screen',
     runState: 'how the last run ended',
     navAt: 'when the screen on show was asked for',
     navOnce: 'which timings this screen has given',
@@ -346,6 +351,7 @@ const DEVICE: Record<string, Record<string, string>> = {
     gateAt: 'a profile was just picked (one timing)',
     homeSeen: 'Home was usable once this run',
     titleDim: 'library or catalogue, for the title page on show',
+    frozeAt: 'the picture stands still',
     seekAt: 'a seek in flight',
     seekTo: 'a seek in flight',
   },
