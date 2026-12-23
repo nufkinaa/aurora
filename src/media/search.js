@@ -63,7 +63,7 @@ const hetitlesLib = lazy(require, "./hetitles");
 const PLAIN = /^[A-Za-z0-9]+(?: [A-Za-z0-9]+)*$/;
 const norm = (s) => {
   const text = String(s || "");
-  return PLAIN.test(text) ? text.toLowerCase() : baseNorm(heb.fold(text).replace(/&/g, " and "));
+  return PLAIN.test(text) ? text.toLowerCase() : baseNorm(heb.fold(text).replace(/&|(?<=\s)\+(?=\s)/g, " and "));
 };
 const ARTICLES = new Set(["the", "a", "an"]);
 const ROMAN = { ii: "2", iii: "3", iv: "4", vi: "6", vii: "7", viii: "8", ix: "9" };
@@ -72,6 +72,7 @@ const NUMWORD = {
   eleven: "11", twelve: "12", thirteen: "13", fourteen: "14", fifteen: "15", sixteen: "16", seventeen: "17", eighteen: "18", nineteen: "19",
   twenty: "20", thirty: "30", forty: "40", fifty: "50", sixty: "60", seventy: "70", eighty: "80", ninety: "90",
 };
+const SHORT = { doctor: "dr", mister: "mr" };
 const LEET = { 0: "o", 1: "i", 3: "e", 4: "a", 5: "s", 7: "v" };
 // "ii" → 2, "two" → 2, "se7en" → seven → 7: applied to the query AND the title, so
 // either spelling finds either. A digit only reads as a letter INSIDE a word (r2d2,
@@ -80,7 +81,7 @@ const LEET = { 0: "o", 1: "i", 3: "e", 4: "a", 5: "s", 7: "v" };
 const canonWord = (w, i) => {
   if (ROMAN[w] && i !== 0) return ROMAN[w];
   const x = /^[a-z]+\d[a-z]+$/.test(w) ? w.replace(/\d/, (d) => LEET[d] || d) : w;
-  return NUMWORD[x] || x;
+  return NUMWORD[x] || SHORT[x] || x;
 };
 // What only the capitals and the dots of a title say, gone once it is words: a V, an X or an I at the
 // end of a name, or of its part before a colon or a dash, is a number ("Rocky V", "Star Wars: Episode

@@ -69,3 +69,13 @@ test("initials are a word: et, ai, shield", async () => {
   for (const q of ["ps i love you", "p.s. i love you", "p s i love you", "p.s. i lo"]) assert.deepEqual(await found(q), ["P.S. I Love You"], q);
   assert.deepEqual(await found("agents of shield"), ["Marvel's Agents of S.H.I.E.L.D."]);
 });
+
+test("dr who, mister robot, romeo and juliet: a short form is the word it is short for", async () => {
+  house({ library: [lib("L1", "show", "Doctor Who", 2005)], movies: [cat("movie", "Dr. Strangelove", 1964), cat("movie", "Dracula", 1992), cat("movie", "Romeo + Juliet", 1996), cat("movie", "Romeo and Juliet", 1968)], shows: [cat("show", "Mr. Robot", 2015)] });
+  assert.deepEqual(await found("dr who"), ["Doctor Who"]);
+  assert.deepEqual(await found("mister robot"), ["Mr. Robot"]);
+  assert.deepEqual(await found("doctor strangelove"), ["Dr. Strangelove"]);
+  assert.deepEqual(engine.suggest("doctor").map((s) => s.title), ["Doctor Who", "Dr. Strangelove"], "and is not the start of Dracula");
+  assert.deepEqual((await found("romeo and juliet")).sort(), ["Romeo + Juliet", "Romeo and Juliet"]);
+  assert.deepEqual((await found("romeo & juliet")).sort(), ["Romeo + Juliet", "Romeo and Juliet"]);
+});
