@@ -5,6 +5,7 @@
 //   1000  the title, exactly: case, accents, punctuation, a leading the/a/an,
 //         spacing ("walle"), numerals ("part 2", "se7en", "rocky 5"), dr / doctor
 //         and an optional year ("dune 2021") aside       Dune
+//    995  its start and its number                       John Wick: Chapter 2 ("john wick 2")
 //    900  the title starts with the query                Dune: Part Two, Dunkirk ("dun")
 //    890  one slip away from a title in the library, or from the catalogue's
 //         own first answer for these letters             "tory" → Troy
@@ -323,6 +324,7 @@ const tierForms = (qf, tf) => {
 };
 const FUZZY_WHOLE = 650; // one slip from the whole title
 const LIFTED = 890; // …of a title in the library / the catalogue's first answer
+const NUMBERED = 995; // the start of the title, and its number further on: "john wick 2" → John Wick: Chapter 2
 const OTHER_NUMBER = 650; // …under all that has the number, and gone when something is called just that
 
 // ---------- the query ----------
@@ -340,6 +342,7 @@ const parseQuery = (q) => {
   }
   return {
     text, f, base, yq, len: f.raw.q.length, words,
+    num: !!base && yq.length < 4 && !ARTICLES.has(base.raw.s), // (a name and a number; "the 1" is somebody typing The 100)
     // the name without the year, when a whole year was typed ("her 2013" → "her")
     baseText: base && yq.length === 4 ? words.slice(0, -1).join(" ") : null,
     // Hebrew letters: what they SOUND like, to compare with English titles
@@ -381,11 +384,13 @@ const titleScore = (Q, tf, year) => {
       // the catalogues disagree by a year all the time (festival vs release):
       // one off still counts, behind the exact year
       const near = Q.yq.length === 4 && year && Math.abs(Number(Q.yq) - year) === 1;
-      if (y && y.startsWith(Q.yq)) { alt = Q.yq.length === 4 ? b : b - 10; m = y === Q.yq ? 1 : 0; }
+      // (a number that the title goes on to have is that number before it is the start of a year)
+      if (Q.num && b >= 900 && (tf.canon || tf.raw).w.includes(Q.yq)) alt = NUMBERED;
+      else if (y && y.startsWith(Q.yq)) { alt = Q.yq.length === 4 ? b : b - 10; m = y === Q.yq ? 1 : 0; }
       else if (near) { alt = b; m = 0.5; }
       else if (Q.yq.length === 4 && b >= 900) { alt = b - 250; m = -1; } // the name, another year
       // the name, and a number it does not have ("shrek 1", "harry potter 3"), not a year half typed
-      else if (b >= 900 && !/^(?:19|20)/.test(Q.yq)) { alt = b === 1000 ? OTHER_NUMBER : OTHER_NUMBER - 50; m = -1; }
+      else if (Q.num && !/^(?:19|20)/.test(Q.yq) && (b === 1000 || (b === 900 && Q.base.raw.aq.length >= 3))) { alt = OTHER_NUMBER - (b === 1000 ? 0 : 50); m = -1; }
       if (alt > tier) {
         tier = alt;
         ym = m;

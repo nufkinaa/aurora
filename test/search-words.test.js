@@ -140,3 +140,17 @@ test("the name with a number nothing has: the films of that name, not \"No resul
   assert.deepEqual(engine.suggest("toy story 3").map((s) => s.title), ["Toy Story 3"]);
   assert.deepEqual(await found("dune 19", { commit: false }), [], "a year half typed is no such number");
 });
+
+test("the name and its number: that one before the first film, whatever year they are from", async () => {
+  // (a lone 1 or 2 is also how a year begins: "john wick 2" listed John Wick, 2014, before Chapter 2)
+  house({ movies: [
+    cat("movie", "John Wick", 2014), cat("movie", "John Wick: Chapter 2", 2017), cat("movie", "The Hangover", 2009), cat("movie", "The Hangover Part II", 2011), cat("movie", "Sonic the Hedgehog", 2020), cat("movie", "Sonic the Hedgehog 3", 2024), cat("movie", "Sonic the Hedgehog 2", 2022),
+    cat("movie", "Star Wars: Episode IV - A New Hope", 1977), cat("movie", "Star Wars: Episode I - The Phantom Menace", 1999), cat("movie", "The Hunger Games: Mockingjay - Part 1", 2014),
+  ], shows: [cat("show", "The 100", 2014)] });
+  for (const [q, want] of [["john wick 2", "John Wick: Chapter 2"], ["hangover 2", "The Hangover Part II"], ["sonic 2", "Sonic the Hedgehog 2"], ["star wars 1", "Star Wars: Episode I - The Phantom Menace"]]) {
+    assert.equal((await found(q))[0], want, q);
+    assert.equal(engine.suggest(q)[0].title, want, q);
+  }
+  assert.equal(engine.suggest("the 1")[0].title, "The 100", "an article is no name");
+  assert.equal((await found("the 3")).includes("The Hangover"), false);
+});
