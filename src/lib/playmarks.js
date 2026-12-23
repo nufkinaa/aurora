@@ -46,7 +46,7 @@ const record = ({ id, name, ms = 0, extra = {}, ip = "", ua = "", now = Date.now
   let p = latest.get(key);
   if (name === "mount" || !p || now - p.at > SAME_PLAY_MS) {
     p = {
-      key, id: String(id), ip, at: now - (name === "mount" ? 0 : ms || 0), mounted: name === "mount",
+      key, id: String(id), ip, ua, at: now - (name === "mount" ? 0 : ms || 0), mounted: name === "mount",
       app: appOf(extra.app), device: deviceOf(ua, extra.app), path: appOf(extra.app) !== "web" ? appOf(extra.app) : null,
       ffMs: null, stalls: 0, stallOpenAt: 0, cardAt: 0, errors: 0, errMsg: null, lastAt: now, lastName: name,
     };
@@ -84,14 +84,16 @@ const record = ({ id, name, ms = 0, extra = {}, ip = "", ua = "", now = Date.now
   return p;
 };
 
-// Was this address in trouble moments ago — a stall that never ended, or an
-// error — when its session closed? (telemetry asks, to mark an abnormal end.)
+// Was a device at this address in trouble moments ago — a stall that never ended, or an
+// error — when its session closed? (telemetry asks, to mark an abnormal end.) Each device
+// stands where its newest play stands: another one's film says nothing about it.
 const troubledJustNow = (ip, now = Date.now(), withinMs = 120000) => {
+  const seen = new Set();
   for (let i = plays.length - 1; i >= 0 && now - plays[i].lastAt <= SAME_PLAY_MS; i--) {
     const p = plays[i];
-    if (p.ip !== ip) continue;
-    if (now - p.lastAt > withinMs) return false;
-    return !!p.stallOpenAt || p.lastName === "error";
+    if (p.ip !== ip || seen.has(p.ua)) continue;
+    seen.add(p.ua);
+    if (now - p.lastAt <= withinMs && (p.stallOpenAt || p.lastName === "error")) return true;
   }
   return false;
 };

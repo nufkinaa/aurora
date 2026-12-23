@@ -128,6 +128,22 @@ test("troubledJustNow: a stall that never ended, or an error, moments before a s
   playmarks._reset();
 });
 
+test("troubledJustNow: the TV stuck in front of its film counts although a phone of the same home began one after it", () => {
+  playmarks._reset();
+  const tv = { id: "bbbbbbbbbbbb", ip: "10.0.0.2", ua: "okhttp/4.12", extra: { app: "tv" } };
+  const phone = { id: "aaaaaaaaaaaa", ip: "10.0.0.2", ua: "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)" };
+  playmarks.record({ ...tv, name: "mount", now: NOW - 40 * MIN });
+  playmarks.record({ ...phone, name: "mount", now: NOW - 20 * MIN });
+  playmarks.record({ ...phone, name: "first-frame", ms: 700, now: NOW - 20 * MIN + 700 });
+  assert.equal(playmarks.troubledJustNow("10.0.0.2", NOW), false);
+  playmarks.record({ ...tv, name: "stall", now: NOW - 30 * 1000 });
+  assert.equal(playmarks.troubledJustNow("10.0.0.2", NOW), true);
+  // the TV went on to another film that runs: its stuck one is behind it
+  playmarks.record({ ...tv, id: "cccccccccccc", name: "mount", now: NOW - 10 * 1000 });
+  assert.equal(playmarks.troubledJustNow("10.0.0.2", NOW), false);
+  playmarks._reset();
+});
+
 // ------------------------------------------------------------ playback
 
 const day = (o = {}) => ({ plays: 20, started: 20, startFailures: 0, stalls: 2, errors: 0, ttffP50: 1200, watchSec: 10 * 3600, ...o });
