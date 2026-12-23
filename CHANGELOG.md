@@ -43,6 +43,7 @@ Everything is quicker, on every device, and Aurora is at home on a tablet. No pi
 - **Movies start sooner**: what a start needs is ready while the pointer rests on Play or the finger comes down.
 - **The keyboard no longer covers what you type** in a menu or a dialog, and news on the screen no longer lies over an open menu.
 - **What you press before a page has finished loading stays pressed.**
+- **A movie that has to be converted starts even when the server is busy**: with two others being converted, a third was refused for 14 seconds and gave up; now it plays in about two, in 720p. A 4K movie goes on in half the time, and the next episode is there at once.
 - **On an iPhone and an iPad one tap on Play plays**, with sound, and the next episode begins by itself, in full screen too. Safari had left the movie standing still until a second tap.
 - **The player's panels no longer cover the movie**: picture and subtitles stay beside or above them, upright and sideways.
 - **Your place is kept when the app goes to the background.**
