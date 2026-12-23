@@ -279,7 +279,8 @@ const background = {
   isPaused: (child) => [...jobs.values()].some((j) => j.child === child && j.paused),
   list: () => [...jobs.values()].map((j) => ({ id: j.id, kind: j.kind, label: j.label, weight: j.weight, paused: j.paused, since: j.since, pid: (j.child && j.child.pid) || null })),
   // The viewers' encoders are falling behind: stop the newest background job
-  // that can be put back in its queue. Returns its label, or null.
+  // that can be put back in its queue. Returns its label, or null. (Not one that is paused:
+  // it takes no CPU, and the copy a phone waits for would begin again.)
   shedNewest(why = "") {
     // what nobody is waiting for at all goes first
     if (specs.size) {
@@ -287,11 +288,10 @@ const background = {
       speculative.shedAll(why);
       return label;
     }
-    const cand = [...jobs.values()].filter((j) => typeof j.onShed === "function" && j.child).sort((x, y) => y.since - x.since || y.id - x.id)[0];
+    const cand = [...jobs.values()].filter((j) => typeof j.onShed === "function" && j.child && !j.paused).sort((x, y) => y.since - x.since || y.id - x.id)[0];
     if (!cand) return null;
     stats.shed++;
     console.warn(`[cpu] shedding ${cand.kind} (${cand.label})${why ? ` — ${why}` : ""}; it goes back in its queue`);
-    try { if (cand.paused) deps.kill(cand.child, "SIGCONT"); } catch {}
     try { cand.onShed(); } catch {}
     return cand.label || cand.kind;
   },

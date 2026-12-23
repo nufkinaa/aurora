@@ -255,6 +255,24 @@ test("shedding: the NEWEST background job that can go back in its queue is stopp
   });
 });
 
+test("shedding: a paused copy takes no CPU: it is left paused, and what does run is stopped instead", async () => {
+  await world("linux", async (w) => {
+    const shed = [];
+    const read = await cpuwork.background.gate("light", { label: "a short read", onShed: () => shed.push("read") });
+    read.attach(fakeChild());
+    w.now += 5000;
+    const copy = await cpuwork.background.gate("encode", { label: "copy of a film", pausable: true, onShed: () => shed.push("copy") });
+    const c = copy.attach(fakeChild());
+    cpuwork.viewer.track(fakeChild(), {});
+    assert.deepEqual(c.signals, ["SIGSTOP"]);
+    assert.equal(cpuwork.background.shedNewest("the viewers' encoders fell behind"), "a short read");
+    read.release();
+    assert.equal(cpuwork.background.shedNewest("still behind"), null);
+    assert.deepEqual(shed, ["read"]);
+    assert.deepEqual(c.signals, ["SIGSTOP"], "an hour of encoding is kept");
+  });
+});
+
 test("the play-ready copy (offline.js) obeys all of it: waits for viewers, capped threads, asked-for copies first, shed means queued again", async () => {
   const fs = require("fs");
   const path = require("path");
@@ -306,11 +324,19 @@ test("the play-ready copy (offline.js) obeys all of it: waits for viewers, cappe
       assert.deepEqual(threadsAt, ["6", "6"], "half of twelve, for the decoder and for x264");
       assert.equal(first.args[first.args.indexOf("-filter_threads") + 1], "6");
       assert.ok(w.priorities.some(([pid, prio]) => pid === first.pid && prio === LOW), "lowest priority");
-      // a viewer encode starts: paused; the viewers fall behind: shed, and queued again
-      const v2 = fakeChild();
-      cpuwork.viewer.track(v2, {});
+      // a viewer encode starts: paused, and no more than that
+      const v1 = fakeChild();
+      cpuwork.viewer.track(v1, {});
       assert.deepEqual(first.signals, ["SIGSTOP"]);
       assert.equal(offline.status("aaaaaaaaaaa2", "720").wait.reason, "paused", "and it says so");
+      assert.equal(cpuwork.background.shedNewest("test"), null);
+      v1.end();
+      await w.advance(cpuwork.QUIET_MS + 100);
+      assert.deepEqual(first.signals, ["SIGSTOP", "SIGCONT"]);
+      // where it cannot be paused (Windows), and the viewers fall behind: shed, and queued again
+      C.deps.platform = "win32";
+      const v2 = fakeChild();
+      cpuwork.viewer.track(v2, {});
       assert.match(cpuwork.background.shedNewest("test"), /^copy of film2\.mkv/);
       await new Promise((r) => setImmediate(r));
       await new Promise((r) => setImmediate(r));
