@@ -93,11 +93,18 @@ export const startHouseholdLive = (profileId: string) => {
   });
   // (begun, finished or taken off on another device: Home and My List read again)
   const offMoved = onMessage('home_moved', d => void (String(d.profile || '') === profile && householdChanged()));
+  // (such a word is said once: whoever had no line, asleep or without Wi-Fi, reads again when it is back)
+  let greeted = false;
+  const offBack = onMessage('welcome', () => {
+    if (greeted) householdChanged();
+    greeted = true;
+  });
   const offLoved = onMessage('household_loved', d => void (String(d.profile || '') === profile && checkLoved()));
   return () => {
     off();
     offLoved();
     offMoved();
+    offBack();
     if (profile === profileId) profile = null;
   };
 };
