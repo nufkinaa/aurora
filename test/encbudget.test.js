@@ -11,6 +11,7 @@ const path = require("path");
 
 const budget = require("../src/media/encbudget");
 const B = budget._internals;
+const LOGICAL = B.deps.logical;
 
 // A machine: n logical CPUs, a per-thread speed against the reference, RAM.
 const machine = async ({ logical, speed = 1, freeGb = 12, totalGb = 16, setting = "auto", model = "Test CPU", started = true }, fn) => {
@@ -21,6 +22,7 @@ const machine = async ({ logical, speed = 1, freeGb = 12, totalGb = 16, setting 
   const shed = [];
   Object.assign(B.deps, {
     cpus: () => cpu,
+    logical: () => B.deps.cpus().length,
     totalmem: () => totalGb * 1024 ** 3,
     freemem: () => freeGb * 1024 ** 3,
     now: () => now,
@@ -133,6 +135,19 @@ test("a machine that is shared: the CPU other programs are using is not counted 
     for (let i = 0; i < 45; i++) { busyFor(1); B.sampleOther(false); }
     assert.equal(B.otherShare(), 0.75);
     assert.ok(budget.slots() >= 2);
+  });
+});
+
+test("asking whether another encode fits does not list the CPUs each time (0.5-1 ms on Windows, about ten times for one Play)", async () => {
+  await machine({ logical: 12 }, async () => {
+    B.deps.logical = LOGICAL;
+    let listed = 0;
+    const own = B.deps.cpus;
+    B.deps.cpus = () => { listed++; return own(); };
+    for (let i = 0; i < 10; i++) budget.admit({ cost: 0.6, running: 1.23, essential: false });
+    budget.slots();
+    budget.ownShare();
+    assert.equal(listed, 0);
   });
 });
 

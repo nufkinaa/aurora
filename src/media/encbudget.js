@@ -23,6 +23,10 @@ const os = require("os");
 const fs = require("fs");
 const path = require("path");
 const { execFile } = require("child_process");
+// (asked for once, not per call: lib/lazy.js. One admission asks for these several times)
+const lazy = require("../lib/lazy");
+const settingsLib = lazy(require, "../lib/settings");
+const cpucountLib = lazy(require, "../lib/cpucount");
 
 const HEADROOM = 0.7;
 const COST_REF = 1.23; // 1080p HEVC → 1080p H.264 at 24 fps: "one transcode"
@@ -43,12 +47,16 @@ const BUSY_CPU = 0.85;
 
 const deps = {
   cpus: () => os.cpus(),
+  // The CPUs this process may use: all of them, unless it was started with fewer (an
+  // affinity mask, a container's cpuset, a cgroup CPU quota). Counted once a minute there:
+  // listing them (os.cpus) takes 0.5–1 ms on Windows, and one Play asks about ten times.
+  logical: () => cpucountLib().count(),
   totalmem: () => os.totalmem(),
   freemem: () => os.freemem(),
   now: () => Date.now(),
   ffmpeg: () => require("../config").FFMPEG,
   cacheFile: () => path.join(require("../config").CACHE_DIR, "encode-calibration.json"),
-  setting: () => { try { return require("../lib/settings").data.maxEncodes; } catch { return undefined; } },
+  setting: () => { try { return settingsLib().data.maxEncodes; } catch { return undefined; } },
   viewerBusy: () => { try { return require("./cpuwork").viewer.busy(); } catch { return false; } },
   shed: (why) => { try { return require("./cpuwork").background.shedNewest(why); } catch { return null; } },
   run: null, // (args) => Promise<{ cpuSec, wallSec } | null> — the calibration encode; the tests replace it
@@ -106,14 +114,9 @@ const memOf = (j = {}) => {
 
 // ------------------------------------------------------------- the machine
 
-// The CPUs this process may use: all of them, unless it was started with fewer (an
-// affinity mask, a container's cpuset, a cgroup CPU quota: lib/cpucount.js).
-const restricted = () => { try { return require("../lib/cpucount").restricted(); } catch { return 0; } };
-const logicalCpus = () => restricted() || Math.max(1, deps.cpus().length);
-
 const cpuKey = () => {
   const c = deps.cpus();
-  return { cpu: (c[0] && c[0].model ? c[0].model : "unknown").trim(), logical: logicalCpus() };
+  return { cpu: (c[0] && c[0].model ? c[0].model : "unknown").trim(), logical: deps.logical() };
 };
 
 // "auto" | n (1..MAX_FIXED) — what the admin chose; anything else is auto.
@@ -176,7 +179,7 @@ const sampleOther = (encoding) => {
 const capacity = () => {
   const m = mode();
   if (m.fixed) return m.fixed;
-  return Math.round(logicalCpus() * (1 - otherShare()) * speed() * HEADROOM * 100) / 100;
+  return Math.round(deps.logical() * (1 - otherShare()) * speed() * HEADROOM * 100) / 100;
 };
 // What one job counts as. A fixed limit is a plain count: every job is 1.
 const costFor = (spec) => (mode().fixed ? 1 : costOf(spec));
@@ -403,14 +406,14 @@ const ownShare = (now = deps.now()) => {
     const sp = speedOf(p, now);
     threads += (cost * (sp == null ? 1 : Math.max(0, sp))) / Math.max(0.05, speed());
   }
-  return Math.min(1, threads / logicalCpus());
+  return Math.min(1, threads / deps.logical());
 };
 
 // ------------------------------------------------------------ for a person
 
 const explain = () => {
   const m = mode();
-  const logical = logicalCpus();
+  const logical = deps.logical();
   const cap = capacity();
   const freeMb = Math.round(deps.freemem() / 1048576);
   const base = {
