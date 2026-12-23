@@ -25,6 +25,7 @@
 //                    known    the line's real rate (a device that has played here before)
 //                    <kbps>   that figure
 //                  (default: whatever the plays before it left — as a real session goes)
+//   --cpu <n>      the page's processor n times slower (a phone: 4)
 //   --headed       watch it
 //   --verbose      the instance's log
 //
@@ -60,6 +61,7 @@ const FRONT = arg("front", "");
 const TREE = arg("tree", ""); // the app from a snapshot (snapshot.js) instead of the working tree
 const FIRST_VISIT = flag("first-visit");
 const LINE = arg("line", "");
+const CPU = Number(arg("cpu", 1));
 const NO_HEVC = flag("no-hevc"); // a browser that cannot decode HEVC (as Firefox, or Chrome without the hardware)
 const SETS = process.argv.map((a, i) => (a === "--set" ? process.argv[i + 1] : null)).filter(Boolean).map((kv) => kv.split("="));
 const OUT_DIR = path.join(__dirname, ".runs");
@@ -129,7 +131,7 @@ const collect = async (page, net, since, { t0Kind = "click", watchMs, expectFrom
 const main = async () => {
   fs.mkdirSync(OUT_DIR, { recursive: true });
   const browser = await launch({ headed: flag("headed"), noHevc: NO_HEVC });
-  const meta = { label: LABEL, at: new Date().toISOString(), tree: TREE || "working tree", front: FRONT || "http/1.1", firstVisit: FIRST_VISIT, line: LINE || "as left", noHevc: NO_HEVC, hover: HOVER, sets: SETS, chrome: browser.version() };
+  const meta = { label: LABEL, at: new Date().toISOString(), tree: TREE || "working tree", front: FRONT || "http/1.1", firstVisit: FIRST_VISIT, line: LINE || "as left", noHevc: NO_HEVC, hover: HOVER, cpu: CPU, sets: SETS, chrome: browser.version() };
   console.log(`ttff ${LABEL}: ${CONDS.join(", ")} × ${TITLES.join(", ")} × ${MODES.join(", ")} × ${RUNS} runs  (${meta.front}, Chrome ${meta.chrome})`);
   const write = (row) => fs.appendFileSync(OUT, JSON.stringify({ ...meta, ...row }) + "\n");
 
@@ -150,6 +152,7 @@ const main = async () => {
         context = await browser.newContext({ viewport: { width: 1280, height: 720 }, serviceWorkers: "block", ignoreHTTPSErrors: true });
         const page = await context.newPage();
         page.setDefaultTimeout(60000);
+        if (CPU > 1) await (await context.newCDPSession(page)).send("Emulation.setCPUThrottlingRate", { rate: CPU });
         const profile = await inst.api.createProfile(`T${Date.now().toString(36).slice(-6)}`);
         await page.addInitScript(({ id, sets }) => {
           try {

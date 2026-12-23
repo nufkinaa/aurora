@@ -170,6 +170,7 @@ const fragAt = (h, li, t) => {
   } catch { return { dur: 0, at: -1 }; }
 };
 const fragSecAt = (h, li, t) => fragAt(h, li, t).dur;
+const LOAD_JUDGED_MS = 3000;
 let PatientAbr = null;
 export const patientAbrFor = (Hls) => {
   if (PatientAbr) return PatientAbr;
@@ -195,6 +196,10 @@ export const patientAbrFor = (Hls) => {
         // (the first byte has just come: the wait before it was the server's, so move the
         // load's start before judging)
         try { lineTimeOnly(f.stats); } catch {}
+        // (the rule itself waits half a segment, and at a start nothing is buffered yet: with
+        // segments of two seconds it judged the line inside TCP's slow start, and an encode
+        // was begun for one that carries the film. Three seconds, as half of six were.)
+        if (performance.now() - l.start < LOAD_JUDGED_MS) return undefined;
         return rule.apply(this, a);
       };
     }
