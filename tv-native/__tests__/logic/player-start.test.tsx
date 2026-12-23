@@ -1,9 +1,10 @@
 // A start: the screen's rate and the film's first bytes are asked for at once, and the player gets the film
 // only when the screen has settled (src/playback/parts/load.ts, arm.ts; ahead.ts).
 import {act} from 'react-test-renderer';
+import {ApiError} from '../../src/api';
 import {lastLineKbps} from '../../src/av';
 import * as tier from '../../src/perfTier';
-import {close, film, key, mockServer, mockVideo, open, press, report, start, told, wait} from './player-rig';
+import {close, film, key, mockServer, mockVideo, open, press, report, said, start, told, wait} from './player-rig';
 
 const {NativeModules} = jest.requireMock('react-native') as {NativeModules: Record<string, unknown>};
 const MB = 1048576;
@@ -94,6 +95,26 @@ test('a film left days ago starts twenty seconds back, and those are the bytes t
   expect(begin.mock.calls.map(c => c[0].parts[1][0])).toEqual(begin.mock.calls.map(() => 595 * MB)); // (596)
   await settles();
   expect(source()).toMatchObject({startPosition: 595000});
+});
+
+test('the server does not answer as Resume is pressed: the film waits for it, and does not begin at 0:00', async () => {
+  // (the title is still known from its page; its place is asked for)
+  for (const status of [0, 502]) {
+    mockServer.state = () => Promise.reject(new ApiError(status, 'Cannot reach server'));
+    mockServer.stateIfFresh = null;
+    mockServer.stateKept = saved;
+    await open(direct);
+    await settles();
+    await wait(1500);
+    expect(source()).toBeUndefined();
+    expect(said()).toContain("Can't reach Aurora");
+    mockServer.state = saved;
+    await press('Try again');
+    await wait(500);
+    expect(source()).toMatchObject({startPosition: 595000});
+    if (!status) await close();
+    mockVideo.props = {};
+  }
 });
 
 test('without the bytes known in time the film starts as it is', async () => {

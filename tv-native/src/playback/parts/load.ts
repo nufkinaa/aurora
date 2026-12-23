@@ -73,7 +73,12 @@ export const useLoad = (p: Session) => {
       const got = await read();
       if (got || !live) return got;
       await sleep(1000);
-      return read();
+      // (nobody answers at all: nor would the film, or it would begin at 0:00 when the server is back. "Try
+      // again" reads all of it anew)
+      return api.state(profileId).catch(e => {
+        if (e instanceof ApiError && AWAY.includes(e.status)) throw e;
+        return null;
+      });
     };
 
     (async () => {
@@ -86,6 +91,7 @@ export const useLoad = (p: Session) => {
           }
           return st?.progress?.[p.id];
         });
+        savedP.catch(() => {}); // (heard below, unless the title itself was not to be had)
 
         if (p.stream) {
           const saved = await savedP;
