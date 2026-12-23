@@ -290,6 +290,9 @@ const main = async () => {
     const calm = await Promise.all([before, after, control].filter(Boolean).map((c) => settle(c).then((ok) => ok || console.log(`(${c.label}: its Home, library and search had not come to rest after seven minutes)`))));
     console.log(`\n${servers.length} servers, ready after ${Math.round((Date.now() - began) / 1000)} s; ${questions.length} questions`);
     if (calm.length !== servers.length) return 2;
+    // (refusals are the same in every version, and would pass for "no difference")
+    const mine = await before.ask({ p: `/api/profiles/${before.srv.profile(0)}/state`, who: 0, app: "old" });
+    if (mine.status !== 200) throw new Error(`the old version does not take the household's sign-in (${mine.status || mine.error}): there is nothing to compare`);
 
     const t0 = Date.now();
     const res = await run({ before, after, control, questions, onDiff: (d) => {
