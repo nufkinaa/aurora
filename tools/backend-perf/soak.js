@@ -17,8 +17,8 @@
 const path = require("path");
 const http = require("http");
 const { start } = require("./instance");
-const { REPO, round, saveJson, arg, table, sleep } = require("./lib");
-const WebSocket = require(path.join(REPO, "node_modules", "ws"));
+const { round, saveJson, arg, table, sleep } = require("./lib");
+const WebSocket = require("ws");
 
 const agent = new http.Agent({ keepAlive: true, maxSockets: 8 });
 const req = (srv, i, method, p, body, extra = {}) => new Promise((resolve) => {
