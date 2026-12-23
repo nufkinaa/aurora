@@ -330,8 +330,9 @@ const watch = async ({ force = false, fetch: f = null } = {}) => {
   try {
     const res = await (f || deps.fetch)(MODELS_URL, { method: "GET", timeoutMs: 15000, maxBytes: 8 * 1024 * 1024, headers: { Accept: "application/json" } });
     if (!res || !res.ok) throw new Error(`status ${res && res.status}`);
-    const data = await res.json();
-    const result = judge((data && data.data) || [], modelsInUse(), now);
+    const list = ((await res.json()) || {}).data;
+    if (!Array.isArray(list) || !list.length) throw new Error("it came without a single model");
+    const result = judge(list, modelsInUse(), now);
     watched.at = now;
     watched.failedAt = 0;
     watched.result = result;

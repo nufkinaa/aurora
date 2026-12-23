@@ -259,6 +259,13 @@ test("the model check runs once a day, only with a key; a failed read waits an h
       fail = false;
       await llm.watch({ fetch });
       assert.equal(calls, 3);
+      // a list with nothing in it (an error page, half a minute of maintenance) says nothing about our models
+      for (const odd of [{ data: [] }, { error: { message: "Internal" } }]) {
+        now += 25 * 3600 * 1000;
+        assert.equal((await llm.watch({ fetch: async () => okReply(odd) })).status, "ok", "the last answer stands");
+      }
+      W.result = null;
+      assert.equal((await llm.watch({ force: true, fetch: async () => okReply({}) })).status, "info", "never 'no longer offered'");
     });
   } finally {
     D.now = realNow;
