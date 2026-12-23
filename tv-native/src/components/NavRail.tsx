@@ -32,6 +32,7 @@ import {goSection, useMe, useNewUnseen, NAV_SECTIONS, NavSection} from '../navSe
 import {canNavigate} from '../navLock';
 import {openActions} from '../overlay';
 import {isLite} from '../perfTier';
+import {warmSection} from '../prefetch';
 import AuroraRailPanel, {SlideEndEvent} from '../specs/AuroraRailPanelNativeComponent';
 import theme from '../theme';
 import {useWrappedShortcut, WRAPPED_LABEL} from '../wrappedSeason';
@@ -261,6 +262,7 @@ export default function NavRail({
         onFocused={f => {
           if (!f) return;
           at.current = i;
+          warmSection(it.key);
         }}
         onPress={() => go(it.key)}
       />

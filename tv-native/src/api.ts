@@ -1874,7 +1874,7 @@ export const api = {
       body: JSON.stringify(q == null ? {} : {q}),
     }),
   // "Popular in this house": what the household has been watching lately.
-  popular: (profileId: string) => request<{items: HeroItem[]}>(`/api/popular?profile=${encodeURIComponent(profileId)}`),
+  popular: (profileId: string) => memo('library:popular', 5 * 60000, () => request<{items: HeroItem[]}>(`/api/popular?profile=${encodeURIComponent(profileId)}`)),
   discoverMeta: (type: 'movie' | 'series', imdbId: string) =>
     memo(`meta:${type}:${imdbId}`, 10 * 60000, () =>
       request<DiscoverMeta>(`/api/discover/meta/${type}/${imdbId}`),
