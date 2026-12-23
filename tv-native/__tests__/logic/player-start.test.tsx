@@ -227,7 +227,7 @@ test('to watch with others: the film begins where they are, and is not made at t
   const party = {code: 'ABCD', item: {id: 'f1'}, host: {id: 'h', name: 'Dana'}, you: 'me', members: [{id: 'h', name: 'Dana'}, {id: 'me', name: 'Me'}], now: Date.now(), state: {playing: true, position: 3000, at: Date.now()}};
   const joins = async (it: object) => {
     await open(it, {party: 'ABCD'}, () => new Promise(r => (know = r)));
-    await told('party_joined', {party: {...party, state: {...party.state, at: Date.now()}}});
+    await told('party_joined', {party: {...party, now: Date.now(), state: {...party.state, at: Date.now()}}});
     await act(async () => know(it));
     await settles();
   };
@@ -235,7 +235,8 @@ test('to watch with others: the film begins where they are, and is not made at t
   await act(async () => mockVideo.props.onLoad({duration: 20, naturalSize: {}, audioTracks: [{selected: true}]})); // (as much as is made so far)
   await wait(3000);
   const made = ((globalThis as {fetch?: unknown}).fetch as jest.Mock).mock.calls.map(c => /hls.f1.(\d+)./.exec(c[0])?.[1]).filter(Boolean);
-  expect(made).toEqual(['3000']);
+  expect(made).toHaveLength(1); // (where they are, or a little further: where they will be)
+  expect(Math.abs(Number(made[0]) - 3002)).toBeLessThan(3);
   expect(mockVideo.seeks).toEqual([]);
   await told('party_ended', {code: 'ABCD'});
   await close();
