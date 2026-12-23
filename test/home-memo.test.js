@@ -273,3 +273,15 @@ test("a burst of the same request: one composition, everyone answered", async ()
   assert.equal(memo.stats.stored - before.stored, 1, "composed once");
   assert.equal(memo.stats.hits - before.hits, 39);
 });
+
+test("a Home that cannot be made is that person's error, and the next one is made all the same", async () => {
+  const real = profiles.getLikedGenres;
+  memo.clear();
+  profiles.getLikedGenres = () => { throw new Error("made to fail"); };
+  try {
+    const both = await Promise.all([get(HOME("ann")), get(HOME("ann"))]);
+    assert.deepEqual(both.map((r) => r.status), [500, 500]);
+  } finally { profiles.getLikedGenres = real; }
+  assert.equal((await get(HOME("ann"))).status, 200);
+  assert.equal((await get(HOME("bob"))).status, 200);
+});

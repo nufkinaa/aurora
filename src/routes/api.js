@@ -1052,7 +1052,7 @@ router.get("/api/home", homeWho, sameHome, heavy.middleware(), (req, res, next) 
   const turn = homeTurn.then(async () => {
     if (res.destroyed || answermemo.recheck(req, res)) return;
     res.json(await slices.slowly(homeSteps(req.homeProfileId, kidsFor(req), req.query.slim === "1"), { ms: 8 }));
-  }).catch(next).finally(() => { if (homesOnWay.get(req.homeKey) === turn) homesOnWay.delete(req.homeKey); });
+  }).catch((e) => { try { next(e); } catch {} }).then(() => { if (homesOnWay.get(req.homeKey) === turn) homesOnWay.delete(req.homeKey); });
   homesOnWay.set(req.homeKey, (homeTurn = turn));
 });
 
