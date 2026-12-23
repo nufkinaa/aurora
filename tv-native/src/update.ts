@@ -94,6 +94,7 @@ export const openInstallSettings = () => (native ? native.openInstallSettings() 
 export const installUpdate = (path: string) => {
   if (!native) throw new Error('This build cannot update itself');
   cleanExit(); // [analytics] being replaced on purpose is not a run that ended badly
+  quiet?.armRelaunch?.().catch(() => {}); // ("Aurora opens again": where Android lets it)
   return native.install(path);
 };
 

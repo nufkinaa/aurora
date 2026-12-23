@@ -281,6 +281,7 @@ class UpdaterModule(private val ctx: ReactApplicationContext) : ReactContextBase
     if (beside) return
     val path = waiting ?: return
     waiting = null // one attempt per download
+    prefs().edit().remove(KEY_RELAUNCH).apply() // (what they went to stays on the screen)
     Thread {
       try {
         if (!putIn(File(path)) { gone }) waiting = path // (they are back already)

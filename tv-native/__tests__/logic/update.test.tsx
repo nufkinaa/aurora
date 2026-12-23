@@ -179,4 +179,9 @@ describe('a TV that has to be asked', () => {
     await later(5000);
     expect(sheet()).toBe(true);
   });
+
+  test('it opens again as the new version: asked for before Android takes over', async () => {
+    await u.installUpdate('/a.apk');
+    expect(mockTv.steps).toEqual(['armRelaunch', 'install']);
+  });
 });
