@@ -36,8 +36,10 @@ const ROWS_PER_SCREEN = 2.7;
 const NEAR_END = 7;
 
 export type GridHandle = {
-  /** The first row and its first card. */
+  /** The first row and its first card. While there is none: the first one that comes takes the focus. */
   top: () => void;
+  /** What comes next takes no focus: who asked for it stays where he is. */
+  stay: () => void;
 };
 
 /** How many posters stand side by side, and what is between them. */
@@ -146,7 +148,6 @@ export default function Grid({
   // The first row and the whole head go on the screen together: then the row brings the page's name back.
   const headToo = !!first && headH + first.y + CARD_H + REST <= height;
   const {nodeAt, came, top} = useListFocus(first?.items.length ?? 0, () => list.current?.scrollToOffset({offset: 0, animated: false}));
-  useImperativeHandle(ref, () => ({top}), [top]);
 
   const now = useRef({items, onEnd, firstRow: 0});
   now.current = {items, onEnd, firstRow: headToo ? first.items.length : 0};
@@ -178,11 +179,27 @@ export default function Grid({
     ),
   );
 
-  // (decided as they come: a panel that closes later gives the focus back to where it was)
+  // The first card takes the focus as the posters come: with the page, and in the place of a button that was
+  // pressed. (Decided as they come: a panel that closes later gives the focus back to where it was.)
   const takes = useRef<boolean | null>(null);
+  const turn = useRef(0);
   if (items.length && takes.current === null) takes.current = claim;
-  const claims = useListClaim('grid', items.length > 0);
+  const claims = useListClaim(`grid${turn.current}`, items.length > 0);
   const claimFirst = !!takes.current && claims(0);
+  useImperativeHandle(
+    ref,
+    () => ({
+      top: () => {
+        if (now.current.items.length) return top();
+        takes.current = null;
+        turn.current++;
+      },
+      stay: () => {
+        takes.current = false;
+      },
+    }),
+    [top],
+  );
   const renderItem = useCallback(
     ({item: row}: {item: GridRow}) => (
       <Cards row={row} below={headH + row.y + REST > height} gap={gap} cols={cols} dim={dim} claim={claimFirst} nodeAt={nodeAt} markOf={markOf} onOpen={onOpen} onFocus={onFocus} />

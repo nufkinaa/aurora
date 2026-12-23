@@ -72,7 +72,18 @@ export default function Browse({route, navigation}: NativeStackScreenProps<RootS
     if (pick) afterFocusLeaves(() => openTitle(pick));
   };
 
-  const pickWord = useCallback((word: string) => open({...view, word, ...(word === ADDED ? {order: 'popular' as const, here: false} : null)}), [open, view]);
+  const pickWord = useCallback(
+    (word: string) => {
+      grid.current?.stay();
+      open({...view, word, ...(word === ADDED ? {order: 'popular' as const, here: false} : null)});
+    },
+    [open, view],
+  );
+  // (a button whose place the posters take, pressed: the first one has the focus then)
+  const instead = (then: () => void) => () => {
+    grid.current?.top();
+    then();
+  };
   const says = saysOf(view);
   const genre = genreOf(view);
   const what = title.toLowerCase();
@@ -99,14 +110,14 @@ export default function Browse({route, navigation}: NativeStackScreenProps<RootS
   const empty = waiting ? (
     <GridWaiting />
   ) : failed ? (
-    <ErrorState message="Can't reach Aurora" detail="Check your connection, or give it a moment." onAction={next} />
+    <ErrorState message="Can't reach Aurora" detail="Check your connection, or give it a moment." onAction={instead(next)} />
   ) : view.word || says ? (
     <Empty
       message="Nothing fits that"
       detail={genre ? `No ${genre.toLowerCase()} ${what} here${child ? ' for this age' : says ? ' with these filters' : ''}.` : `No ${what} left with these filters.`}
       actionLabel={`Show all ${what}`}
       claimFocus={false}
-      onAction={() => open(PLAIN)}
+      onAction={instead(() => open(PLAIN))}
     />
   ) : (
     <Empty

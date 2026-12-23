@@ -29,11 +29,15 @@ jest.mock('@react-navigation/native', () => ({NavigationContext: jest.requireAct
 jest.mock('../../src/components/Card', () => ({...mockHost('Card'), CARD_W: 124, CARD_H: 186, FRAME_W: 212, FRAME_H: 119}));
 jest.mock('../../src/components/Btn', () => mockHost('Btn'));
 jest.mock('../../src/components/Face', () => mockHost('Face'));
+jest.mock('../../src/components/Field', () => mockHost('Field'));
+jest.mock('../../src/components/Focusable', () => mockHost('Focusable'));
 jest.mock('../../src/components/Line', () => mockHost('Line'));
 jest.mock('../../src/components/NavRail', () => mockHost('NavRail'));
+jest.mock('../../src/components/People', () => ({PersonSheet: () => null}));
 jest.mock('../../src/components/Page', () => mockHost('PageHead'));
 jest.mock('../../src/components/Sheet', () => mockHost('Sheet'));
 jest.mock('../../src/components/Skeleton', () => mockHost('Skeleton'));
+jest.mock('../../src/components/TitleLine', () => ({...mockHost('TitleLine'), lineH: (w: number) => w * 1.5 + 12}));
 jest.mock('../../src/components/Words', () => mockHost('Words'));
 jest.mock('../../src/components/States', () => ({Empty: mockHost('Empty').default, ErrorState: mockHost('ErrorState').default}));
 jest.mock('../../src/AppContext', () => ({useApp: () => ({profileId: 'p1'})}));
@@ -48,8 +52,16 @@ jest.mock('../../src/navLock', () => ({canNavigate: () => true}));
 jest.mock('../../src/useRouteShown', () => ({useRouteShown: () => {}}));
 jest.mock('../../src/realtime', () => ({onMessage: () => () => {}, isOpen: () => true}));
 jest.mock('../../src/usage', () => ({track: () => {}}));
+jest.mock('../../src/overlay', () => ({openPeek: () => {}}));
+jest.mock('../../src/playFrom', () => ({playFrom: () => {}}));
+jest.mock('../../src/useListed', () => ({useListed: () => ({listed: false, toggle: () => {}})}));
+jest.mock('../../src/useSearchVoice', () => ({useSearchVoice: () => ({on: false, failed: false, words: '', says: '', level: 0, press: () => {}, stop: () => {}, switchLang: () => {}, other: null})}));
+const mockSearch: {found: object | null} = {found: null};
+jest.mock('../../src/useSearch', () => ({canAsk: async () => false, useSearch: () => ({q: 'heat', phase: 'shown', found: mockSearch.found, recent: [], type: () => {}, remember: () => {}, forget: () => {}})}));
+const mockCal: {days: object[]} = {days: []};
+jest.mock('../../src/calendar', () => ({loadComingUp: async () => ({today: '2026-12-23', upcoming: mockCal.days, recent: []})}));
 const mockApi: Record<string, unknown> = {};
-jest.mock('../../src/api', () => ({api: new Proxy({}, {get: (_, k) => mockApi[k as string]})}));
+jest.mock('../../src/api', () => ({api: new Proxy({}, {get: (_, k) => mockApi[k as string]}), artSrc: () => ({src: null})}));
 
 type Props = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 let r: TestRenderer.ReactTestRenderer;
@@ -66,6 +78,7 @@ const focus = (title: string) =>
     const c = all('Card').find(x => x.item.title === title)!;
     c.onFocus(c.item, c.index);
   });
+const btn = (uiId: string) => all('Btn').find(b => b.uiId === uiId)!;
 const pick = (id: string) => act(async () => all('Words')[0].onPick(id));
 const press = (what: 'Empty' | 'ErrorState') => act(async () => all(what)[0].onAction());
 const titles = (n: number, p: string) => Array.from({length: n}, (_, i) => ({id: `${p}${i}`, title: `${p}${i}`, type: 'movie'}));
@@ -101,5 +114,63 @@ describe('"From people you know"', () => {
     mockApi.householdSent = () => sent(3);
     await press('ErrorState');
     expect(taking()).toEqual(['sent0']);
+  });
+});
+
+describe('Movies', () => {
+  const page = (n: number, p: string) => ({items: titles(n, p).map(t => ({...t, imdbId: t.id})), hasMore: false});
+  const byGenre: Record<string, () => Promise<unknown>> = {};
+  beforeEach(() => {
+    Object.assign(byGenre, {'': async () => page(60, 'all'), Comedy: async () => page(30, 'comedy'), Western: async () => page(0, '')});
+    Object.assign(mockApi, {genresThere: () => ['Comedy', 'Western'], catalogGenres: async () => ({genres: ['Comedy', 'Western']}), shelf: async () => [], state: async () => ({}), catalog: ({genre}: {genre: string | null}) => byGenre[genre || '']()});
+    require('../../src/profileScope').clearProfileCaches();
+  });
+
+  test('a genre picked before the first posters are there: the focus stays on its word', async () => {
+    byGenre[''] = () => new Promise(() => {});
+    await open('Browse', {kind: 'movie'});
+    await pick('Comedy');
+    expect(cards()[0]).toBe('comedy0');
+    expect(taking()).toEqual([]);
+  });
+
+  test('"Nothing fits that", "Show all movies": the first poster has the focus', async () => {
+    await open('Browse', {kind: 'movie'});
+    expect(taking()).toEqual(['all0']);
+    await pick('Western');
+    expect(cards()).toEqual([]);
+    await press('Empty');
+    expect(taking()).toEqual(['all0']);
+  });
+
+  test('a genre that did not come, "Try again": the first poster has the focus', async () => {
+    byGenre.Comedy = () => Promise.reject(new Error('gone'));
+    await open('Browse', {kind: 'movie'});
+    await pick('Comedy');
+    byGenre.Comedy = async () => page(30, 'comedy');
+    await press('ErrorState');
+    expect(taking()).toEqual(['comedy0']);
+  });
+});
+
+describe('My List', () => {
+  beforeEach(() => {
+    Object.assign(mockApi, {watchlist: async () => ({items: titles(14, 'mine')}), state: async () => ({})});
+    require('../../src/profileScope').clearProfileCaches();
+    mockCal.days = [];
+  });
+
+  test('"No shows on your list", "Show all": the first poster has the focus', async () => {
+    jest.useFakeTimers();
+    await open('MyList');
+    await act(async () => btn('browse.sort.open').onPress());
+    await act(async () => {
+      all('Line').find(l => l.label === 'Only shows')!.onPress();
+      jest.advanceTimersByTime(1000);
+    });
+    jest.useRealTimers();
+    expect(cards()).toEqual([]);
+    await press('Empty');
+    expect(taking()).toEqual(['mine0']);
   });
 });
