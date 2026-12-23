@@ -198,3 +198,36 @@ test("taken back while its file is looked at, and that finds a fake: it stays ta
   await flush(20);
   assert.deepEqual([jobOf(id).status, D.active.get(id) === rec], ["downloading", true]);
 });
+
+test("the server restarts after a film is in place and before its subtitles are: it is done, not fetched and filed a second time", async (t) => {
+  await reset();
+  const torrent = S("media/torrent");
+  const real = torrent.getSubtitleSources;
+  t.after(() => { torrent.getSubtitleSources = real; });
+  torrent.getSubtitleSources = () => new Promise(() => {}); // (a provider that takes its time)
+  const A = HASH("a");
+  engine.define(A);
+  const req = film(A);
+  const id = await start(req);
+  engine.set(A, 1, "all");
+  await run(10);
+  await until(() => inLibrary(req).some((f) => f.endsWith(").mkv")), "the film in place");
+  await flush(20);
+  assert.equal(jobOf(id).status, "downloading", "its subtitles are still coming");
+  engine.reset();
+  engine.define(A);
+  torrent.getSubtitleSources = async () => [];
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
+  D.seams.auto = true;
+  restart();
+  t.mock.timers.tick(5000);
+  D.seams.auto = false;
+  t.mock.timers.reset();
+  await flush();
+  if (D.active.size) { engine.set(A, 1, "all"); await run(10); }
+  await until(() => jobOf(id).status === "done", "it to be done");
+  await flush(20);
+  assert.deepEqual(inLibrary(req), [`${req.title} (${req.year}).mkv`]);
+  assert.equal(engine.log.added.length, 0, "nothing was fetched again");
+  assert.ok(downloads.publicJob(jobOf(id)).libraryId, "it can be played from the list");
+});

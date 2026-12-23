@@ -1832,6 +1832,9 @@ const completeJob = async (job, rec, file, engineStatus) => {
   }
 
   copyBundledSubtitles(engineStatus && engineStatus.files, destPath);
+  // Its poster and subtitles can take a minute: a restart meanwhile goes on from here (resume()).
+  job.landed = destPath;
+  store.flush();
   await finish(job, destPath);
 };
 
@@ -2808,6 +2811,7 @@ const finish = async (job, destPath) => {
   job.phase = null;
   job.copyProgress = null;
   job.destPath = destPath;
+  delete job.landed;
   delete job.replaceWait;
   job.doneAt = now();
   require("../lib/tel/timings").downloadDone(job); // [analytics] started → in the library
@@ -2996,6 +3000,14 @@ const resume = () => {
   let any = false;
   const dropped = [];
   for (const job of store.data) {
+    // In the library already, without its poster and subtitles: those, and it is done.
+    if (job.status === "downloading" && job.landed && fs.existsSync(job.landed)) {
+      later(() => {
+        if (findJob(job.id) === job && job.status === "downloading") finish(job, job.landed).catch((e) => fail(job, errText(e)));
+      }, 4000);
+      continue;
+    }
+    delete job.landed;
     if (job.status === "downloading" || job.status === "approved") {
       // Stopped in the middle of a second-source race: the attempt with more
       // of the file on disk carries on alone, the other is dropped.
