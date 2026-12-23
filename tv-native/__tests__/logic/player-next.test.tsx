@@ -265,3 +265,19 @@ test('the bar that was there under a card goes by itself once the card is answer
   expect(said()).not.toContain('Settings');
   expect(mockFocus.on?.id).toBe('rest');
 });
+
+test('"Always skip for this show?": Back is a no, and the episode plays on', async () => {
+  mockServer.introAuto = {intro: {start: 20, end: 80}};
+  for (const n of [4, 5]) {
+    await open({...episode, id: `q${n}`, showId: 's9', episode: n}, {}, (id: string) => ({...episode, id, showId: 's9', episode: n}));
+    await start(20);
+    await wait(900);
+    await press('Skip intro');
+    await wait(1000);
+    if (n === 4) await close();
+  }
+  expect(said()).toContain('Always skip for this show?');
+  expect(await back()).toBe(true);
+  expect(said()).not.toContain('Always skip for this show?');
+  expect(await back()).toBe(false);
+});

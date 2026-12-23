@@ -70,7 +70,7 @@ export const useKeys = (p: Session) => {
       const act = backAction({
         onTop: p.navigation.isFocused(),
         menuOpen: !!s.panel,
-        upNext: (!!s.upNext || !!s.series || !!s.how) && !s.ended,
+        upNext: (!!s.upNext || !!s.series || !!s.how || s.skip === 'ask') && !s.ended,
         chrome: !PHONE && s.controls,
         playing: !!s.uri && !s.error && !s.ended,
       });

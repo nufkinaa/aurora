@@ -152,7 +152,7 @@ export const addNext = (p: Session) => {
     });
   };
 
-  // Back, "Watch the credits", "Not now", "That was it for today".
+  // Back, "Watch the credits", "Not now", "That was it for today"; Back also for "Always skip for this show?".
   p.dismissNext = () => {
     const {upNext, how, series} = p.s;
     if (upNext?.still) {
@@ -162,7 +162,7 @@ export const addNext = (p: Session) => {
     }
     if (how) return p.afterHow();
     if (upNext || series) p.stopCount();
-    p.set({upNext: null, series: null});
+    p.set({upNext: null, series: null, skip: null});
     if (p.over) p.leave(); // nothing is left to watch behind it
   };
 };
