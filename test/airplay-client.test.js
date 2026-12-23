@@ -406,6 +406,14 @@ test("another audio track while on AirPlay: the TV is sent the film with that tr
   await tick(); await tick();
   assert.match(asked.pop(), /&a=1$/);
   assert.match(video.src, /a=1$/);
+  // a TV that showed no picture was moved to the H.264 encode: the next track comes with it
+  await air.simpler();
+  assert.match(asked.pop(), /\?v=h264&seg=fmp4&a=1$/);
+  audio = 2;
+  air.reload();
+  await tick(); await tick();
+  assert.match(asked.pop(), /\?v=h264&seg=fmp4&a=2$/, "it was sent the film's own video again, and had no picture again");
+  assert.match(video.src, /\?v=h264&seg=fmp4&a=2$/);
   air.destroy();
 });
 

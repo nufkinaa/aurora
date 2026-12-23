@@ -455,7 +455,9 @@ export const createAirplay = ({ video, item, link, hooks = {}, env = {} }) => {
   const reload = () => {
     if (!active || active.pending) return false;
     const a = active;
-    prepare({ force: true }).then((r) => {
+    // (a TV that had to be given the H.264 encode needs it for this too)
+    const simple = /[?&]v=h264(&|$)/.test(a.url || "") ? receiverSource(item, { audioIdx: h.audioIdx(), subIdx: h.subIdx(), simple: true }) : null;
+    (simple && !simple.error ? linkFor(simple.path) : prepare({ force: true })).then((r) => {
       if (active !== a || destroyed) return;
       if (!r || r.error) return void h.toast(r ? r.message : MESSAGES.failed, "⚠️");
       sendTv(r.url);
