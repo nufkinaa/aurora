@@ -900,14 +900,15 @@ const sendItem = async (req, res) => {
       if (net && net.network) {
         const down = require("../lib/drives").unavailableFor(entry.path);
         if (down) out = { ...out, unavailable: down };
-      } else if (entry && entry.kind === "video" && goneTitles.fileGone(entry.path)) {
-        // deleted by hand since the last look: the listing hears of it now
-        scanner.scanOf(entry.path).then(() => require("../realtime").libraryUpdated()).catch(() => {});
-        return res.status(404).json(goneAnswer(req, id, item));
       } else if (entry && entry.kind === "video") {
         playprep.warm(id);
         // an MP4's index: how big, and whether it comes first (the player's "stream or file?")
-        const index = await playprep.indexInfo(entry.path);
+        const [gone, index] = await Promise.all([goneTitles.fileGone(entry.path), playprep.indexInfo(entry.path)]);
+        if (gone) {
+          // deleted by hand since the last look: the listing hears of it now
+          scanner.scanOf(entry.path).then(() => require("../realtime").libraryUpdated()).catch(() => {});
+          return res.status(404).json(goneAnswer(req, id, item));
+        }
         if (index) out = { ...out, index };
       }
     } catch {}

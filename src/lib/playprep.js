@@ -6,7 +6,7 @@
 //    decides with this whether a thin line is better served a stream
 //    (public/js/player/begin.js). A few 16-byte reads, remembered per file; each is a
 //    seek on a disk that may be asleep, so nobody but the one who asks waits for them,
-//    and that one for INDEX_WAIT_MS at most.
+//    and that one for LOOK_WAIT_MS at most.
 //
 //  • warm: for a file the jit stream can serve from its own keyframe index (MKV), what
 //    its first playlist waits for is done now: the segment table and what ffprobe
@@ -29,8 +29,15 @@ const statOf = (filePath) => {
   return fs.statSync(filePath);
 };
 
+// A look at a disk, for somebody whose page waits: null when it takes longer than this.
+const LOOK_WAIT_MS = 400;
+const inTime = async (look) => {
+  let timer;
+  const late = new Promise((resolve) => { timer = setTimeout(resolve, LOOK_WAIT_MS, null); });
+  try { return await Promise.race([look, late]); } finally { clearTimeout(timer); }
+};
+
 // ---------- where an MP4's index is ----------
-const INDEX_WAIT_MS = 400;
 const places = new Map(); // `${path}:${mtimeMs}` -> the promise of { bytes, front } | null
 const indexInfo = async (filePath) => {
   try {
@@ -41,9 +48,7 @@ const indexInfo = async (filePath) => {
       if (places.size > 2000) places.clear();
       places.set(key, readIndex(filePath, st.size).catch(() => { places.delete(key); return null; }));
     }
-    let timer;
-    const late = new Promise((resolve) => { timer = setTimeout(resolve, INDEX_WAIT_MS, null); });
-    try { return await Promise.race([places.get(key), late]); } finally { clearTimeout(timer); }
+    return await inTime(places.get(key));
   } catch {
     return null;
   }
@@ -138,6 +143,7 @@ const warm = (id, done = null) => {
 };
 
 module.exports = {
+  inTime,
   indexInfo,
   warm,
   _internals: { setDeps: (d) => { deps = { ...deps, ...d }; }, reset: () => { warmedAt.clear(); places.clear(); warming = false; } },
