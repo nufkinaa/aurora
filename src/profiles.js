@@ -1936,7 +1936,13 @@ const markProgress = (profileId, entries) => {
 // Which file of a title this person plays, when the library holds several
 // (media/versions.js finds the title's key and checks the file is still there).
 const chosenVersions = () => new Set(Object.values(store.data.state || {}).flatMap((s) => Object.values((s && s.versions) || {})));
-const versionFor = (profileId, key) => (profileId && exists(profileId) && stateFor(profileId).versions[key]) || null;
+// (`ids`, the files of the title: one of them chosen under another key, before the server learnt or
+// corrected which title it is, is the chosen one still)
+const versionFor = (profileId, key, ids) => {
+  if (!profileId || !exists(profileId)) return null;
+  const { versions } = stateFor(profileId);
+  return versions[key] || Object.values(versions).find((id) => ids.includes(id)) || null;
+};
 const setVersion = (profileId, key, itemId) => {
   const { versions } = stateFor(profileId);
   if ((versions[key] || null) === (itemId || null)) return;

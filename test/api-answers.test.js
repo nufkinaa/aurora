@@ -134,6 +134,21 @@ test("library/for: a show that lies in two folders: the episode of either is our
   assert.deepEqual([await ask(1), await ask(2), await ask(3), await ask(4)], [1, 2, 3, undefined]);
 });
 
+test("the file I chose of a film's two stays the one I chose when the server learns, or corrects, which film it is", async () => {
+  const film = titled("Two Files");
+  const [second] = scanner.filmCopiesOf(film.id);
+  const opens = async () => (await get(`/api/item/${film.id}?profile=ann`)).id;
+  assert.equal(await opens(), film.id);
+  S("media/versions").choose("ann", second.id);
+  assert.equal(await opens(), second.id);
+  imdb.remember("Two Files", "movie", 2021, "tt9300003");
+  assert.equal(await opens(), second.id, "its IMDb number learnt");
+  imdb.remember("Two Files", "movie", 2021, "tt9300004");
+  assert.equal(await opens(), second.id, "another film after all (media/librarywarm.js)");
+  S("media/versions").choose("ann", film.id);
+  assert.equal(await opens(), film.id, "a new choice is the one that counts");
+});
+
 // ("Next for you": shows of My List with an episode of these days; the catalogue is filled by hand)
 const follow = (who, n, { id, title, c, a }) => {
   const discover = S("media/discover");

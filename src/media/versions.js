@@ -68,7 +68,7 @@ const brief = (id) => {
 const forItem = (itemId, profileId = null) => {
   const g = group(itemId);
   if (!g || g.ids.length < 2) return null;
-  const chosen = require("../profiles").versionFor(profileId, g.key);
+  const chosen = require("../profiles").versionFor(profileId, g.key, g.ids);
   return { key: g.key, ids: g.ids, chosen: chosen && g.ids.includes(chosen) ? chosen : null };
 };
 
