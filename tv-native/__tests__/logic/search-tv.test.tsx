@@ -13,7 +13,8 @@ function mockHost(name: string, handle?: (p: Record<string, unknown>) => object)
     },
   };
 }
-jest.mock('react-native', () => ({...jest.requireActual('./rn-stub.js'), Keyboard: {dismiss: () => {}}}));
+const mockDismiss = jest.fn();
+jest.mock('react-native', () => ({...jest.requireActual('./rn-stub.js'), Keyboard: {dismiss: () => mockDismiss()}}));
 jest.mock('../../src/components/Btn', () => mockHost('Btn', p => ({requestTVFocus: () => mockFocus(p.uiId)})));
 jest.mock('../../src/components/Field', () => mockHost('Field'));
 jest.mock('../../src/components/Grid', () => ({...mockHost('Grid', () => ({top: () => mockFocus('first card')})), GridWaiting: () => null}));
@@ -188,6 +189,20 @@ test('Try again asks for what was said as what was said', async () => {
   await act(async () => all('ErrorState')[0].onAction());
   await pass(50);
   expect(mockAsk.mock.calls.map(([q, o]) => [q, o.voice])).toEqual([[said, true], [said, true]]);
+});
+
+test('the remote’s microphone key while the keyboard is open: the keyboard goes', async () => {
+  const listen = async () => {
+    mockMic.on = true;
+    await act(async () => r.update(page()));
+    return [mockDismiss.mock.calls.length, mockFocus.mock.calls.length];
+  };
+  expect(await listen()).toEqual([0, 0]); // (from the button beside the field there is none)
+  mockMic.on = false;
+  await act(async () => r.update(page()));
+  await act(async () => all('Field')[0].onFocus());
+  expect(await listen()).toEqual([1, 1]);
+  expect(mockFocus).toHaveBeenCalledWith('search.voice');
 });
 
 test('a person’s sheet does not lie over the next question', async () => {

@@ -95,7 +95,7 @@ export default function Search({navigation, route}: NativeStackScreenProps<RootS
   const ready = useRef(!!route.params?.voice || !!route.params?.q).current;
   const voice = useSearchVoice(navigation, !!route.params?.voice, text => send(text, true));
   const speaking = voice.on || voice.failed;
-  const {stop: hush} = voice;
+  const {on: listening, stop: hush} = voice;
   const [person, setPerson] = useState<SearchPerson | null>(null);
   const closePerson = useCallback(() => setPerson(null), []);
   useEffect(closePerson, [closePerson, speaking]);
@@ -121,6 +121,15 @@ export default function Search({navigation, route}: NativeStackScreenProps<RootS
   useEffect(() => {
     if (jump.current && phase === 'shown' && something) land();
   }, [phase, something, land]);
+
+  // The remote's microphone key, pressed while somebody types: the keyboard would stay, over the words and their answer.
+  const inField = useRef(false);
+  useEffect(() => {
+    if (!listening || !inField.current) return;
+    Keyboard.dismiss();
+    noteOwnFocusMove();
+    mic.current?.requestTVFocus?.();
+  }, [listening]);
 
   // ---- the TV's own search ----
   const openedWith = route.params?.q;
@@ -178,6 +187,8 @@ export default function Search({navigation, route}: NativeStackScreenProps<RootS
             type(t);
           }}
           onSubmitEditing={e => send(e.nativeEvent.text)} // (its last words may not be drawn yet)
+          onFocus={() => (inField.current = true)}
+          onBlur={() => (inField.current = false)}
           autoFocus={!ready}
           returnKeyType="search"
           autoCorrect={false}
