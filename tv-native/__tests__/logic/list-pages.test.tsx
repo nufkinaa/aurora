@@ -83,4 +83,23 @@ describe('"From people you know"', () => {
     await focus('got0');
     expect(mockScrolls).toEqual([0]);
   });
+
+  test('"You sent", picked where "For you" is empty: the focus stays on the word', async () => {
+    mockApi.household = () => told(0);
+    await open('Household');
+    expect(all('Empty')[0].claimFocus).toBe(true);
+    await pick('sent');
+    expect(cards()).toEqual(['sent0', 'sent1', 'sent2']);
+    expect(taking()).toEqual([]);
+  });
+
+  test('"Try again" on the second tab: the first title has the focus', async () => {
+    mockApi.householdSent = () => Promise.reject(new Error('gone'));
+    await open('Household');
+    expect(taking()).toEqual(['got0']);
+    await pick('sent');
+    mockApi.householdSent = () => sent(3);
+    await press('ErrorState');
+    expect(taking()).toEqual(['sent0']);
+  });
 });
