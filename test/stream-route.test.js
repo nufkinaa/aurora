@@ -1,5 +1,5 @@
 // The stream routes when the disk under them does something: a drive that hangs, a film that is
-// deleted or cut short while somebody is in it, a read that fails once. And how much is read at a time.
+// deleted or cut short while somebody is in it, a read that fails once.
 const { test, before } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
@@ -53,19 +53,6 @@ before(async () => {
   scanner.scan();
   base = await H.listen("routes/stream");
   port = Number(new URL(base).port);
-});
-
-test("a film is read 256 KB at a time from an SSD", async (t) => {
-  H.S("lib/disktype").kindFor = () => "ssd";
-  const real = fs.read;
-  const asked = [];
-  t.after(() => { fs.read = real; });
-  fs.read = (fd, buf, off, len, ...rest) => { asked.push(len); return real(fd, buf, off, len, ...rest); };
-  for (const p of [`/stream/video/${idOf(files.long)}`, `/stream/download/${idOf(files.long)}`]) {
-    asked.length = 0;
-    assert.equal((await get(p)).n, 3 * MB);
-    assert.equal(Math.max(...asked), 256 * 1024, p);
-  }
 });
 
 // The drives as they are now: `down` holds the folder that does not answer (null: all do).

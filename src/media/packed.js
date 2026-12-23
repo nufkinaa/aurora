@@ -13,6 +13,7 @@
 //   places  the whole pictures a player may be sent to: {t: seconds[], at: served bytes[]}
 "use strict";
 const fs = require("fs");
+const filebytes = require("../lib/filebytes");
 const vmp4 = require("./vmp4");
 const vmkv = require("./vmkv");
 
@@ -92,13 +93,13 @@ const stretchAt = (plan, pos) => {
 
 /** Served bytes [start, end] into `res`: one read of the file from its first to its last byte, and the
  *  pieces of the index put in between on the way. */
-const pipe = (filePath, plan, start, end, res, onError, open = fs.createReadStream) => {
+const pipe = (filePath, plan, start, end, res, onError, reading = {}) => {
   const { head, pack, packAt, cuts, starts } = plan;
   let pos = start; // the next served byte
-  let ok = true;
+  let write = (b) => res.write(b);
   const out = (b) => {
     pos += b.length;
-    ok = res.write(b);
+    write(b);
   };
   if (pos < head.length) out(head.subarray(pos, Math.min(head.length, end + 1)));
   if (pos > end) return res.end();
@@ -115,9 +116,9 @@ const pipe = (filePath, plan, start, end, res, onError, open = fs.createReadStre
   const from = cuts[f] + (pos - starts[f] - indexOf());
   const l = stretchAt(plan, end);
   const to = cuts[l] + Math.max(0, end - starts[l] + 1 - (packAt[l + 1] - packAt[l])) - 1; // the last byte of film
-  const s = open(filePath, { start: from, end: Math.max(from, to) });
   let left = from; // the next byte of the file
-  s.on("data", (chunk) => {
+  const each = (chunk, writer) => {
+    write = writer;
     let c = chunk;
     while (c.length && pos <= end) {
       const here = Math.min(c.length, cuts[f + 1] - left, end + 1 - pos);
@@ -129,14 +130,11 @@ const pipe = (filePath, plan, start, end, res, onError, open = fs.createReadStre
         if (!index()) break;
       }
     }
-    if (!ok && !res.destroyed) {
-      s.pause();
-      res.once("drain", () => s.resume());
-    }
+  };
+  filebytes.send(res, filePath, {
+    start: from, end: Math.max(from, to), ...reading, each, onError,
+    tail: () => (pos > end ? res.end() : res.destroy()), // (never a short answer that looks whole)
   });
-  s.on("error", onError);
-  s.on("end", () => (pos > end ? res.end() : res.destroy())); // (the file ended early: never a short answer that looks whole)
-  res.on("close", () => s.destroy());
 };
 
 module.exports = { planFor, pipe, _internals: { plans } };

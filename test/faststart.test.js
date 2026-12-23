@@ -12,7 +12,7 @@ const assert = require("node:assert/strict");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
-const { PassThrough } = require("stream");
+const { Sink } = require("./support/sink");
 const { execFile } = require("child_process");
 
 const config = require("../src/config");
@@ -152,10 +152,8 @@ test("planForAsync: the same plan as the synchronous build, built once however m
 
 const collect = (file, p, start, end) =>
   new Promise((resolve, reject) => {
-    const res = new PassThrough();
-    const chunks = [];
-    res.on("data", (c) => chunks.push(c));
-    res.on("end", () => resolve(Buffer.concat(chunks)));
+    const res = new Sink();
+    res.on("finish", () => resolve(res.bytes()));
     faststart.pipe(file, p, start, end, res, reject);
   });
 
@@ -183,7 +181,7 @@ test("a client that goes away stops the read", async () => {
   const moov = box("moov", stbl(full("stco", u32(1, 60))));
   const file = write("gone.mp4", FTYP, box("mdat", Buffer.alloc(4 * 1024 * 1024, 5)), moov);
   const p = plan(file);
-  const res = new PassThrough({ highWaterMark: 1024 });
+  const res = new Sink({ highWaterMark: 1024 });
   let got = 0;
   res.on("data", (c) => { got += c.length; if (got > 100000) res.destroy(); });
   faststart.pipe(file, p, 0, p.size - 1, res, () => {});

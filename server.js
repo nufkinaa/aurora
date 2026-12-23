@@ -89,6 +89,8 @@ process.on("unhandledRejection", (reason) => {
 }
 
 const app = express();
+// What is sent as it lies on disk goes out through buffers that are used again (lib/filebytes.js).
+require("./src/lib/sendfilms").install();
 // Keep-alive, header and request timeouts: lib/httplimits.js has the numbers and why.
 const server = require("./src/lib/httplimits").createServer(app, config.HTTP);
 

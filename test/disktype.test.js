@@ -13,7 +13,7 @@ const settle = () => new Promise((r) => setTimeout(r, 20));
 
 test("read pattern by kind: big reads in turns only on a spinning disk; an SSD as before", () => {
   assert.deepEqual(diskread.policyFor("hdd"), { read: 1024 * 1024, limit: 2 });
-  assert.equal(diskread.policyFor("ssd"), null, "the plain reader");
+  assert.deepEqual(diskread.policyFor("ssd"), { read: 512 * 1024, limit: null }, "no turns");
   assert.deepEqual(diskread.policyFor("network"), { read: 512 * 1024, limit: 4 });
   assert.deepEqual(diskread.policyFor("unknown"), { read: 512 * 1024, limit: 4 });
   assert.deepEqual(diskread.policyFor(undefined), diskread.policyFor("unknown"));
