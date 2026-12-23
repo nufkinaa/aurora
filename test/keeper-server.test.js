@@ -140,8 +140,14 @@ describe("the server and its keeper", { concurrency: true }, () => {
 
   it("not supervised: Restart Aurora is refused in a sentence and the server stays up", { skip, timeout: 120000 }, async () => {
     const { start } = require("../scripts/ui-test-server");
-    const srv = await start({ waitForLibrary: false });
+    // (and something that goes wrong in the first turn after server.js was read, a timer that
+    // came due meanwhile, does not end a server that is up)
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-latethrow-"));
+    const late = path.join(dir, "late.js");
+    fs.writeFileSync(late, `if (require("worker_threads").isMainThread) setTimeout(() => { require("fs").writeFileSync(${JSON.stringify(path.join(dir, "thrown"))}, ""); throw new Error("a timer of the start"); }, 1);`);
+    const srv = await start({ waitForLibrary: false, preload: [late] });
     try {
+      assert.ok(fs.existsSync(path.join(dir, "thrown")));
       const h = await call(srv, "GET", "/api/admin/health");
       assert.equal(h.body.supervisor.supervised, false);
       const r = await call(srv, "POST", "/api/admin/update/restart");
@@ -158,6 +164,7 @@ describe("the server and its keeper", { concurrency: true }, () => {
       assert.equal((await call(srv, "GET", "/healthz")).status, 200, "still up");
     } finally {
       await srv.stop();
+      fs.rmSync(dir, { recursive: true, force: true });
     }
   });
 });
