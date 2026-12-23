@@ -71,7 +71,7 @@ const gate = (req, res, next) => profilesRoutes()._internals.gate(req, res, next
 
 const actorOf = (req) => {
   const p = profiles.list().find((x) => x.id === req.params.id);
-  return { profileId: req.params.id, name: (p && p.name) || "Someone", avatar: (p && p.avatar) || null, avatarImage: (p && p.avatarImage) || null, color: (p && p.color) || null };
+  return { profileId: req.params.id, name: (p && p.name) || "Someone", avatar: (p && p.avatar) || null, avatarImage: (p && p.avatarImage) || null, color: (p && p.color) || null, maxAge: req.kids ? req.kids.maxAge : null };
 };
 const deviceOf = (req) => String((req.body && req.body.device) || req.query.device || "").slice(0, 40);
 const send = (res, r) => {
@@ -250,11 +250,10 @@ const fitSteps = function* (pid, list) {
 };
 
 // The strictest kids limit in the room: a kids profile among the people in it (a TV that
-// only shows the room is one of them), or what a device asked with (roomKids).
+// only shows the room is one of them), or what one of them asks with (req.kids).
 const allowFor = (code) => {
   const ages = grouppick.peopleOf(code).map((pid) => (profiles.kidsOf(pid) || {}).maxAge);
-  ages.push(roomKids.get(grouppick._internals.tidyCode(code)));
-  const known = ages.filter((a) => typeof a === "number");
+  const known = [...ages, ...grouppick.agesOf(code)].filter((a) => typeof a === "number");
   if (!known.length) return null;
   const maxAge = Math.min(...known);
   const certOf = apiRoutes()._internals.kidsCertOf;
@@ -263,17 +262,6 @@ const allowFor = (code) => {
     const item = c.id ? scanner.findById(c.id) || c : { imdbId: c.imdbId, type: c.type, title: c.title, year: c.year, certificate: c.certificate || null };
     return kids.allowed(item, maxAge, certOf);
   };
-};
-// The strictest kids limit any device in the room has asked with (req.kids). In memory,
-// like the sessions.
-const roomKids = new Map(); // code -> maxAge
-const noteKids = (req, code) => {
-  const a = req && req.kids && typeof req.kids.maxAge === "number" ? req.kids.maxAge : null;
-  if (a == null) return;
-  const had = roomKids.get(code);
-  roomKids.set(code, had == null ? a : Math.min(had, a));
-  // (the sessions are gone after an evening: so is what was noted for them)
-  if (roomKids.size > 100) for (const k of roomKids.keys()) if (!grouppick._internals.sessions.has(k)) roomKids.delete(k);
 };
 
 const firstSentence = (t) => {
@@ -533,7 +521,7 @@ router.post("/api/profiles/:id/group/tutorial", gate, (req, res) => {
 router.post("/api/profiles/:id/group", gate, (req, res) => {
   const b = req.body || {};
   const r = grouppick.create(actorOf(req), b.settings || {}, { device: deviceOf(req), role: b.role, app: b.app });
-  if (r && r.session) { warmShelves(); noteKids(req, r.session.code); }
+  if (r && r.session) warmShelves();
   send(res, r);
 });
 
@@ -542,7 +530,6 @@ router.post("/api/profiles/:id/group/join", gate, (req, res) => {
   let r = grouppick.join(actorOf(req), b.code, { device: deviceOf(req), role: b.role, app: b.app });
   if (r.session) {
     const { code } = r.session;
-    noteKids(req, code);
     const allow = allowFor(code);
     if (allow) {
       grouppick.keepTo(code, allow);
@@ -650,16 +637,13 @@ router.post("/api/profiles/:id/group/:code/choose", gate, (req, res) => {
 });
 router.post("/api/profiles/:id/group/:code/ai", gate, (req, res) => {
   if (!groupai.enabled()) return res.status(409).json({ error: groupai.OFF });
-  noteKids(req, grouppick._internals.tidyCode(req.params.code));
   send(res, grouppick.aiStart(req.params.code, actorOf(req), deviceOf(req)));
 });
 router.post("/api/profiles/:id/group/:code/vibe", gate, (req, res) => {
-  noteKids(req, grouppick._internals.tidyCode(req.params.code));
   send(res, grouppick.aiVibe(req.params.code, actorOf(req), deviceOf(req), groupai.cleanVibe(req.body || {})));
 });
 router.post("/api/profiles/:id/group/:code/ask", gate, (req, res) => {
   if (!groupai.enabled()) return res.status(409).json({ error: groupai.OFF });
-  noteKids(req, grouppick._internals.tidyCode(req.params.code));
   send(res, grouppick.aiAsk(req.params.code, actorOf(req), deviceOf(req)));
 });
 

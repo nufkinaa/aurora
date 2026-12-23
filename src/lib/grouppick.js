@@ -360,6 +360,7 @@ const memberAt = (code, actor, device) => {
   m.seenAt = now();
   s.touchedAt = now();
   if (actor.name) m.name = actor.name;
+  m.maxAge = actor.maxAge;
   hostBack(s, m);
   return { s, m };
 };
@@ -396,6 +397,7 @@ const memberOf = (actor, device, role, app) => ({
   avatar: actor.avatar || null,
   avatarImage: actor.avatarImage || null,
   color: actor.color || null,
+  maxAge: actor.maxAge, // a child's request (Children mode): the limit it came with
   device: tidyDevice(device),
   role: roleOf(role),
   app: appOf(app),
@@ -404,7 +406,7 @@ const memberOf = (actor, device, role, app) => ({
   live: 0,
 });
 
-// actor: { profileId, name, avatar?, avatarImage? }
+// actor: { profileId, name, avatar?, avatarImage?, maxAge? }
 const create = (actor, settings = {}, { device, role, app } = {}) => {
   sweep();
   if (!actor || !actor.profileId) return err(400, "who is starting it?");
@@ -465,6 +467,7 @@ const join = (actor, code, { device, role, app } = {}) => {
     if (actor.avatar) known.avatar = actor.avatar;
     if (actor.avatarImage) known.avatarImage = actor.avatarImage;
     if (actor.color) known.color = actor.color;
+    known.maxAge = actor.maxAge;
     s.touchedAt = now();
     hostBack(s, known);
     bump(s);
@@ -566,6 +569,11 @@ const votersOf = (code) => {
 const peopleOf = (code) => {
   const s = sessions.get(tidyCode(code));
   return s ? [...new Set([...s.members.values()].map((m) => m.profileId))] : [];
+};
+// The age limits this room's children came with.
+const agesOf = (code) => {
+  const s = sessions.get(tidyCode(code));
+  return s ? [...s.members.values()].map((m) => m.maxAge) : [];
 };
 const settingsOf = (code) => {
   const s = sessions.get(tidyCode(code));
@@ -918,7 +926,7 @@ const reset = () => {
 module.exports = {
   create, join, get, leave, keepTo, end, setSettings, setRole, start, again, vote, add, finish, extend, pickAt, choose,
   aiStart, aiVibe, aiAsk, aiRoom, aiResult,
-  watch, isMember, votersOf, peopleOf, settingsOf, shownOf, sweep, tick, startTicker, configure, count,
+  watch, isMember, votersOf, peopleOf, agesOf, settingsOf, shownOf, sweep, tick, startTicker, configure, count,
   LIMITS,
   _internals: { sessions, opts, reset, memberKey, tidyCode, mergeAdds, everyoneDone, everyoneVibed, isAway, view },
 };

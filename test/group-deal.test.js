@@ -93,6 +93,14 @@ test("a child who comes in late: what is right for them stays", async () => {
   assert.ok(!there.session.deck.some((c) => "certificate" in c), "(the server's own note)");
 });
 
+test("a child who was in the room and left: the others are dealt their own titles again", async () => {
+  world({ index: [film(11, { cert: "7" }), film(12, { cert: "7" }), film(13, { cert: "18" })] });
+  const code = await open("dana");
+  await ask("noa", "post", "/join", { code });
+  await ask("noa", "post", `/${code}/leave`);
+  assert.deepEqual(titles(await ask("dana", "post", `/${code}/start`)), ["Film 11", "Film 12", "Film 13"]);
+});
+
 test("somebody who comes in while the others swipe is not dealt the same titles another night", async () => {
   world({ library: Array.from({ length: 30 }, (_, i) => film(i)) });
   let code = await open("dana");
