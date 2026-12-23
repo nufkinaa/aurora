@@ -4,7 +4,6 @@ import React, {useEffect, useRef, useState} from 'react';
 import {FlatList, StyleSheet, Text, TVFocusGuideView, View} from 'react-native';
 import {NativeStackScreenProps} from '@react-navigation/native-stack';
 import Btn from '../components/Btn';
-import Face from '../components/Face';
 import Icon from '../components/Icon';
 import Line from '../components/Line';
 import NavRail from '../components/NavRail';
@@ -25,8 +24,7 @@ const EARLIER = earlierFor('tv');
 
 export default function WhatsNew({navigation}: NativeStackScreenProps<RootStackParamList, 'WhatsNew'>) {
   const {profileId} = useApp();
-  const me = useMe(profileId);
-  const kid = !!me?.kids;
+  const kid = !!useMe(profileId)?.kids;
   const {safeBottom} = useTvMetrics();
   const [older, setOlder] = useState(false);
   // (back from the older ones: focus on the button that opened them)
@@ -61,7 +59,7 @@ export default function WhatsNew({navigation}: NativeStackScreenProps<RootStackP
           <TVFocusGuideView autoFocus style={styles.things}>
             {NOW.map((t, i) => (
               <View key={t.title} style={styles.thing}>
-                <View style={styles.mark}>{t.icon === 'face' ? <Face name={me?.name || ''} emoji={me?.avatar} uri={me?.avatarImage} color={me?.color} size={46} alive /> : <Icon name={t.icon || 'sparkle'} size={28} color={colors.text} />}</View>
+                <View style={styles.mark}><Icon name={t.icon || 'sparkle'} size={28} color={colors.text} /></View>
                 <Text style={styles.title}>{t.title}</Text>
                 <Text style={styles.what}>{t.what}</Text>
                 <View style={styles.try}>

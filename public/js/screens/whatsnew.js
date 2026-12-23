@@ -16,17 +16,17 @@ const NOW = [
     what: "One evening sky, one button that plays, and far fewer things in the way. Home, titles, search, the player and Settings were all made again.",
   },
   {
-    title: "It knows your taste better",
-    what: "Say how it was when a movie ends: loved it, it was good, or not for me. Aurora finds the people who feel the way you do about the same movies, and what they loved comes first. Can't decide? Help me choose offers one title at a time and says why.",
-    to: "#/choose",
+    title: "Quicker everywhere",
+    what: "Opening Aurora, going from page to page, search, and above all Play: each takes a fraction of the time it took. Ten seconds back is there at once.",
   },
   {
-    title: "Your face came to life",
-    what: "More than forty little characters, drawn for Aurora in clay, neon, cut paper, crayon and ten more kinds of art. Yours is already one of them, and it blinks. Another suits you better? Take it.",
-    to: "#/preferences/account",
+    title: "At home on the iPad",
+    what: "Aurora on a tablet is made for a tablet now: upright and on its side, with everything under your thumbs. In Safari, Share and then Add to Home Screen makes it an app.",
   },
 ];
 const EARLIER = [
+  { title: "It knows your taste better", what: "Say how a movie was when it ends, and what people like you loved comes first. Can't decide? Help me choose offers one title at a time.", to: "#/choose" },
+  { title: "Your face came to life", what: "More than forty little characters in clay, neon, cut paper, crayon and more. Yours is already one of them, and it blinks.", to: "#/preferences/account" },
   { title: "Fill up for a trip", what: "Away for 2 hours, 5 hours or a week? Aurora puts that much of what you're watching on this device, and it plays with no internet.", to: "trip" },
   { title: "Home shows you more", what: "Leave Home alone for a moment and it goes on to titles picked for you, one at a time. On a computer and on the TV their trailers play too, without sound until you turn it on.", to: "#/" },
   { title: "Best is the movie as it is", what: "Choose Best while a movie plays, and this device keeps it: the original picture, never a smaller one, with the movie's own 5.1 where it can." },
