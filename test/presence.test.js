@@ -37,7 +37,7 @@ test("a client that promised a heartbeat and went quiet is ended after 2.5 beats
   assert.equal(beating.ws.terminated, false);
 });
 
-test("a TV put away has no timers to beat with, but it hears: it is asked before it is given up; one that is off, and one that left a film on, go as before", () => {
+test("a TV put away has no timers to beat with, but it hears: it is asked before it is given up, also with a film left on (which is watched no more); one that is off goes as before", () => {
   const t = Date.now();
   const tv = (id, more) => {
     const c = add();
@@ -55,10 +55,11 @@ test("a TV put away has no timers to beat with, but it hears: it is asked before
   missedBeats(t + 50000);
   assert.deepEqual(asked(saver), [], "it is not late yet");
   missedBeats(t + 80000);
-  assert.deepEqual([saver, off, film].map(asked), [[true, false], [true, false], []]);
-  say(saver, { type: "device_state", state: { screen: "home", appState: "background" } }, t + 80000); // (what every TV app answers that with)
+  assert.deepEqual([saver, off, film].map(asked), [[true, false], [true, false], [true, false]]);
+  assert.deepEqual([film.activity, film.details, realtime.presenceOf(film)], ["Browsing", null, "away"]);
+  for (const c of [saver, film]) say(c, { type: "device_state", state: { screen: "home", appState: "background" } }, t + 80000); // (what every TV app answers that with)
   missedBeats(t + 151000);
-  assert.deepEqual([saver, off, film].map((c) => c.ws.terminated), [false, true, true]);
+  assert.deepEqual([saver, off, film].map((c) => c.ws.terminated), [false, true, false]);
 });
 
 test("an old client (no heartbeat promised) is held to the socket ping only, never ended for silence", () => {
