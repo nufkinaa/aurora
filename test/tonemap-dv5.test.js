@@ -301,6 +301,87 @@ test("a season's pictures at once: its films are read one after another", async 
   } finally { io.spawn = spawn; }
 });
 
+test("Play while a film that just came in is being read quietly: the film is read once, for the stream, and both have its curves", async () => {
+  const children = [];
+  const spawn = io.spawn;
+  io.spawn = () => { const c = fakeReader(TEN); children.push(c); return c; };
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const readers = async (n) => { for (let i = 0; i < 400 && !(children.length === n && children[n - 1].stdout.listenerCount("data")); i++) await wait(5); };
+  try {
+    await silent(async () => {
+      const file = filmFile();
+      const next = filmFile();
+      const quiet = dv5.curvesOf(file, { quiet: true });
+      await readers(1);
+      children[0].send(0, 5);
+      let ended = false;
+      children[0].on("close", () => { ended = true; });
+      const waiting = dv5.curvesOf(next, { quiet: true }); // (the next episode, in the line behind it)
+      const stream = dv5.curvesOf(file, { waitMs: 60000 });
+      await readers(2);
+      assert.equal(ended, true, "the quiet read stops");
+      // the line goes on: the next film's turn, with the stream's own read still under way
+      await readers(3);
+      const nextStream = dv5.curvesOf(next, { waitMs: 60000 });
+      await readers(4);
+      for (const c of children.slice(1)) { c.send(0, 10); c.emit("close", 0); }
+      const [a, b, c, d] = await Promise.all([quiet, stream, waiting, nextStream]);
+      assert.ok(b.cmd);
+      assert.deepEqual(a, b);
+      assert.deepEqual(c, d);
+      assert.equal(children.length, 4);
+      assert.ok((await dv5.curvesOf(file, { quiet: true })).cmd);
+      assert.equal(children.length, 4);
+    });
+  } finally { io.spawn = spawn; }
+});
+
+test("…and it starts with what the quiet read had found, when that is more than its own first seconds gave", async () => {
+  const children = [];
+  const spawn = io.spawn;
+  io.spawn = () => { const c = fakeReader(TEN); children.push(c); return c; };
+  const listening = async (n) => { for (let i = 0; i < 400 && !(children.length === n && children[n - 1].stdout.listenerCount("data")); i++) await new Promise((r) => setTimeout(r, 5)); };
+  try {
+    await silent(async () => {
+      const file = filmFile();
+      const quiet = dv5.curvesOf(file, { quiet: true });
+      await listening(1);
+      children[0].send(0, 8);
+      const early = await dv5.curvesOf(file, { waitMs: 40 });
+      assert.equal(early.early, true);
+      assert.equal(fs.readFileSync(early.cmd, "utf8").trim().split("\n").length, 3);
+      await listening(2);
+      children[1].send(0, 10); children[1].emit("close", 0);
+      assert.equal((await quiet).early, undefined);
+    });
+  } finally { io.spawn = spawn; }
+});
+
+test("Play while a film waits in the quiet line: its turn is not one more reading of it", async () => {
+  const children = [];
+  const spawn = io.spawn;
+  io.spawn = () => { const c = fakeReader(TEN); children.push(c); return c; };
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  try {
+    await silent(async () => {
+      const first = dv5.curvesOf(filmFile(), { quiet: true });
+      const file = filmFile();
+      const quiet = dv5.curvesOf(file, { quiet: true });
+      for (let i = 0; i < 400 && children.length < 1; i++) await wait(5);
+      await wait(20);
+      const stream = dv5.curvesOf(file, { waitMs: 60000 });
+      for (let i = 0; i < 400 && children.length < 2; i++) await wait(5);
+      await wait(20);
+      children[0].send(0, 10); children[0].emit("close", 0); // the line comes to it while the stream still reads
+      await first;
+      await wait(60);
+      assert.equal(children.length, 2);
+      children[1].send(0, 10); children[1].emit("close", 0);
+      assert.deepEqual(await quiet, await stream);
+    });
+  } finally { io.spawn = spawn; }
+});
+
 test("RPUs one picture late (an old mkvmerge) are put back where they belong", async () => {
   const child = fakeReader(TEN, { shifted: true });
   const film = await withReader(child, () => {
