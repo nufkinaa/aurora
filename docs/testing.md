@@ -25,12 +25,15 @@ node --test --test-name-pattern="Up next" test/ui/player-episodes.test.js
 HEADED=1 node --test test/ui/wall.test.js        # watch it in a window
 UI_VERBOSE=1 node --test test/ui/live.test.js    # with the private server's log
 UI_BROWSER=msedge npm run test:ui                # Edge instead of Chrome
+UI_BROWSER=webkit node --test test/ui/title.test.js   # Safari's engine (below)
 UI_SHOTS=1 node --test test/ui/calendar.test.js  # also write the tests' pictures to test/ui/artifacts/
 ```
 
 (In PowerShell: `$env:HEADED = "1"; node --test test/ui/wall.test.js`.)
 
 A failing test leaves a screenshot and a log (page console, failed requests, the video element, the server's last 200 lines) in `test/ui/artifacts/`. A test also fails on any uncaught page error or `console.error` that is not on its allow-list.
+
+**Safari's engine.** `UI_BROWSER=webkit` runs the same tests in Playwright's build of WebKit, where that build is on the machine (`PLAYWRIGHT_BROWSERS_PATH` says where; the tests never download it). `test/ui/support/safari.js` answers there what the tests ask Chrome for through its DevTools: a finger's touches, the edges of an iPhone's screen. What it has no answer to skips the test and says so. It is Safari's engine for layout, history, touches, storage and fetching, and no iPhone: no HLS, no MediaSource (only a film sent as its file plays), no swipe to scroll, no keyboard that comes up, no AirPlay, no Media Session, no Web Audio, no own full screen, no backdrop blur.
 
 **The private server.** `scripts/ui-test-server.js` starts Aurora on a temporary folder of its own: its own port, an empty `data/`, a made-up admin password and a small library made with ffmpeg on the first run (kept in `test/ui/.cache/`). The real server, its `config.json` and its `data/` are never touched. Outbound connections are refused, so nothing real can be looked up, downloaded or sent. If the test process dies, the server ends itself within a few seconds.
 
@@ -44,6 +47,17 @@ Start one by hand to click around in it: `node scripts/ui-test-server.js` prints
 | Test Film Two | MKV with two AC-3 tracks and embedded subtitles: Chrome cannot decode AC-3, so the server repackages it. Seeking, audio switching and stall recovery are tested here |
 | Test Show, episodes 1 to 3 | next episode, Up next, Still watching |
 | Test Film Three | dropped into a running library by the live-update test |
+
+### The robot that presses everything
+
+`test/ui/press-*.test.js` open every page as an iPhone and as an iPad, press every control with a finger (and hold it, and swipe the rows), and go on inside every sheet. A press has to do something, Back has to lead back, and nothing may fail, lie under something else, be smaller than a fingertip or be cut off. The pages are a list in `test/ui/support/pages.js`: a new page needs one line there. It is Chrome with what is known to differ on an iPhone (`support/iphone.js`, `support/apple.js`), not Safari.
+
+```
+PRESS="iPhone: My List" PRESS_LOG=1 node test/ui/press-1.test.js   # one page, and what each press did
+PRESS_SHOTS=dir node test/ui/press-2.test.js                       # a picture of every page and sheet
+```
+
+`test/ui/press-side.test.js` only looks at every page on an iPhone held on its side: words cut off, on each other or in the camera's strip, controls too small for a finger, fields an iPhone zooms in on.
 
 ### Writing one
 
@@ -69,7 +83,7 @@ ui.run({ concurrency: 3 }); // last line: how many of this file's tests may run 
 - Read the position in a film from the clock beside the timeline (`player.clock`); on a repackaged stream the element's own clock can restart at 0.
 - A bug found while testing is not fixed in the test: write the right behaviour, mark it `{ todo: "app bug: …" }`, and report it.
 
-Not covered: anything that needs the internet (sources, trailers, real metadata), Web Push delivery, Safari and iOS, and the TV and phone apps on a real screen.
+Not covered: anything that needs the internet (sources, trailers, real metadata), Web Push delivery, a real iPhone or iPad, and the TV and phone apps on a real screen.
 
 ## CI
 

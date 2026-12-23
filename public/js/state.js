@@ -212,7 +212,7 @@ const enterProfile = async (profile, token = null) => {
   await refreshProgress();
   if (state.ws && state.ws.readyState === WebSocket.OPEN) {
     // (the same hello ws.js sends: the heartbeat promise and visibility ride along)
-    state.ws.send(JSON.stringify({ type: "hello", profile: profile.name, profileId: profile.id, hb: 60, app: "web", visible: document.visibilityState !== "hidden" }));
+    state.ws.send(JSON.stringify({ type: "hello", age: 0, profile: profile.name, profileId: profile.id, hb: 60, app: "web", visible: document.visibilityState !== "hidden" }));
   }
   // `relist`: the lists this person may see differ from the last one's —
   // screens drop what they remembered (browse.js, search.js).
@@ -349,17 +349,6 @@ export const myDownloads = () => (state.profile ? [...downloads.values()].filter
 // Finished, indexed, and not yet opened by the person who asked for it.
 export const readyDownloads = () =>
   myDownloads().filter((j) => j.status === "done" && j.libraryId && !j.seenAt);
-// What the Downloads page holds under "Ready to watch": what you asked for, until you watched it
-// or a month went by. `fresh`: the ones that came since you last looked there.
-const READY_FOR = 30 * 86400000;
-export const readyToWatch = ({ fresh = false } = {}) => {
-  const looked = fresh ? Number(ls.get("aurora-ready-looked")) || 0 : 0;
-  return myDownloads().filter((j) => {
-    const at = Date.parse(j.doneAt) || 0;
-    return !j.smart && j.status === "done" && j.libraryId && Date.now() - at < READY_FOR && !(progressFor(j.libraryId) || {}).finished && (!fresh || (!j.seenAt && at > looked));
-  });
-};
-
 // What this profile's history says about a title: started, finished, last touched.
 // `progress[item.id]` only answers for a downloaded FILM: a show's history is under each
 // EPISODE's id, a streamed film's under its torrent file, a streamed episode's in a map keyed
@@ -402,7 +391,8 @@ export const watchState = (item) => {
   const seen = [...byKey.values()];
   const doneKeys = new Set([...byKey].filter(([, p]) => p.finished).map(([k]) => k));
   return {
-    started: seen.length > 0,
+    // (opened for ten seconds or less is not begun: media/continuerow.js, which has it from then on)
+    started: seen.some((p) => p.finished || p.plays > 0 || p.position > 10),
     // A series is only done when every episode we can see is done. For a
     // streamable one we cannot see the full run at all, so it stays "in
     // progress" rather than claiming you finished it after one episode.

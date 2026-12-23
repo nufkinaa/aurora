@@ -13,6 +13,9 @@ export const EST_WIDE_H = 190;
 /** What a shelf's height ends in: the air before the next one (Row.tsx), of which some always shows. */
 export const ROW_GAP = 21;
 const AIR = 19;
+/** Home's first screen: as high as leaves Continue Watching whole under it, so that nothing slides when the focus
+ *  goes there (`gap`: between the two). A panel of another shape has a higher one. */
+export const homeHeroH = (viewportH: number, gap: number) => Math.floor(viewportH - gap - EST_WIDE_H + ROW_GAP - AIR);
 
 export type Layout = {
   /** Each shelf's top inside the column, dp. */
@@ -41,8 +44,8 @@ function lastRest(L: Layout, colH: number, pageY: number): number {
   return near == null ? end : near - pageY;
 }
 
-/** How far the column has travelled, at rest, with shelf `i` focused. The first one stays under the
- *  title it drives (HomeHero.tsx): the column goes up only as far as it takes to show the whole shelf.
+/** How far the column has travelled, at rest, with shelf `i` focused. The first one stays under the large
+ *  picture (HomeHero.tsx): the column goes up only as far as it takes to show the whole shelf.
  *  The others rest with their heading `pageY` from the top, as far as the column goes.
  *  Null: not laid out yet. */
 export function restOffset(i: number, L: Layout, colH: number, pageY: number): number | null {

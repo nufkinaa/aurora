@@ -1,6 +1,5 @@
 // The film's own element and the stream on it: the file itself, an hls.js stream, a converted
 // one; starting it, mending it, and changing its sound or its quality.
-import { el } from "../ui.js";
 import { party } from "../party.js";
 import { track } from "../usage.js";
 import { reportError } from "../telemetry.js";
@@ -11,6 +10,7 @@ import { sndParam } from "../sound.js";
 import { takeRemoteStart } from "../remote.js";
 import { lineTimeOnly, nativeStartUrl } from "../playstart.js";
 import { ls } from "../store.js";
+import { filmElement } from "./element.js";
 import { rememberPick, audioTrackName } from "./picks.js";
 import { nativeHlsFor, audioRemuxFor, videoTranscodeFor, copyableFor, lineKbps, rememberLine, startAudioIdx, slowHeight } from "./start.js";
 import { loadHlsScript, progressiveOn, preLoaderFor, lineFirstLoader, patientAbrFor } from "./hls.js";
@@ -21,13 +21,7 @@ const EASY_BACK_S = 10;
 export const addStream = (player) => {
   const { startSteps, item, isTorrent, mark } = player;
   // ---------- element tree ----------
-  const video = player.video = el("video", {
-    autoplay: true,
-    preload: "auto",
-    playsinline: true,
-    // lets Safari hand the film to an Apple TV / AirPlay speaker (see airBtn)
-    "x-webkit-airplay": "allow",
-  });
+  const video = player.video = filmElement();
 
   // Sound the browser cannot decode (AC-3, E-AC-3, DTS) plays through the server's remux: video
   // copied, audio to AAC.
@@ -103,7 +97,8 @@ export const addStream = (player) => {
   // tap that asked, and that tap is long gone by now. NotAllowedError means blocked (show the
   // button); AbortError only means a newer source replaced this one.
   player.playBlocked = false;
-  video.addEventListener("playing", () => { player.playBlocked = false; }); // (the person pressed play: it is watched over again)
+  // (the person pressed play: it is watched over again, and the wait for the picture is a wait like any)
+  video.addEventListener("play", () => { if (player.playBlocked) { player.playBlocked = false; player.note(null); } });
   const tryPlay = player.tryPlay = () => {
     const p = video.play();
     if (!p || !p.catch) return;
@@ -117,6 +112,7 @@ export const addStream = (player) => {
       // someone to press play while the film is already running.
       if (!video.paused) return;
       player.playBlocked = true;
+      mark("refused");
       player.busy(false);
       player.paintPlay();
       player.showControls();

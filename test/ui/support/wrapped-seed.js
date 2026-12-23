@@ -209,7 +209,8 @@ const posterSvgs = () => {
 };
 
 // A plain PNG of one colour (w×h), made here: a poster file for tests that
-// need a real picture without a browser to draw one.
+// need a real picture without a browser to draw one. `to`: it goes over into
+// this colour, corner to corner (and is big enough for the server to keep).
 const zlib = require("zlib");
 const CRC = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
 const crc32 = (buf) => { let c = 0xffffffff; for (const b of buf) c = CRC[(c ^ b) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
@@ -219,11 +220,12 @@ const chunk = (type, data) => {
   const crc = Buffer.alloc(4); crc.writeUInt32BE(crc32(td));
   return Buffer.concat([len, td, crc]);
 };
-const plainPng = (w = 40, h = 60, [r, g, b] = [40, 60, 140]) => {
+const plainPng = (w = 40, h = 60, [r, g, b] = [40, 60, 140], to = null) => {
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 2; ihdr[10] = 0; ihdr[11] = 0; ihdr[12] = 0;
   const row = Buffer.concat([Buffer.from([0]), Buffer.from(Array.from({ length: w }, () => [r, g, b]).flat())]);
   const raw = Buffer.concat(Array.from({ length: h }, () => row));
+  if (to) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) for (let c = 0; c < 3; c++) { const from = [r, g, b][c]; raw[y * (w * 3 + 1) + 1 + x * 3 + c] = Math.round(from + ((to[c] - from) * (x / w + y / h)) / 2); }
   return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", ihdr), chunk("IDAT", zlib.deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
 };
 

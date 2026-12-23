@@ -61,6 +61,11 @@
 @media (--phone) {
   :root { --x: 18px; --bar-h: calc(58px + var(--safe-t)); --dock-h: calc(64px + max(var(--safe-b), 8px)); --bend: 13px; }
 }
+/* An iPhone or iPad: Safari loses the live blur under a sheet that moves (parts of it stay clear), so
+   its panels are a night-blue glass of their own. Whoever uses --glass-panel there turns the blur off. */
+@supports (-webkit-touch-callout: none) {
+  :root { --glass-panel: radial-gradient(120% 300px at 96% 0, rgba(140, 108, 255, .085), transparent), linear-gradient(180deg, #191729, #11101d 340px); }
+}
 /* A weak device, or one that asked for less: no live blur, no light that moves */
 [data-fx="low"] { --glass: var(--glass-solid); --glass-panel: var(--glass-solid); --blur: none; }
 @media (prefers-reduced-transparency: reduce) { :root { --glass: var(--glass-solid); --glass-panel: var(--glass-solid); --blur: none; } }

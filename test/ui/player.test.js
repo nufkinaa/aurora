@@ -62,40 +62,50 @@ ui.test("pause and play: the button, then Space", async ({ page, srv, signIn, fr
   await player.playing(page);
 });
 
+// How far a press moves the film: from where it was when the press came to where the player put it.
+// Read in the page, for the film plays on while a slow machine gets from one step here to the next.
+const moves = async (page, act) => {
+  await page.evaluate(() => {
+    const v = document.querySelector(".player video");
+    const at = (window.__move = { from: null, to: null });
+    const press = () => { if (at.from == null) at.from = v.currentTime; };
+    const land = () => { if (at.from != null) at.to = v.currentTime; };
+    for (const e of ["click", "keydown"]) window.addEventListener(e, press, true);
+    v.addEventListener("seeking", land);
+    at.over = () => { for (const e of ["click", "keydown"]) window.removeEventListener(e, press, true); v.removeEventListener("seeking", land); return at.to - at.from; };
+  });
+  await act();
+  await page.waitForFunction(() => window.__move.to != null && !document.querySelector(".player video").seeking);
+  return page.evaluate(() => window.__move.over());
+};
+
 ui.test("the ±10 s buttons and the arrow keys move the film ten seconds", async ({ page, srv, signIn, freshProfile, lib }) => {
   await signIn(await freshProfile());
   await player.open(page, srv, lib.film1.id, { min: 1 });
 
-  let before = (await player.state(page)).t;
-  await player.press(page, "Forward 10 seconds");
-  await page.waitForFunction((b) => document.querySelector(".player video").currentTime > b + 9, before);
-  near((await player.state(page)).t, before + 10, 2, "after Forward 10");
+  near(await moves(page, () => player.press(page, "Forward 10 seconds")), 10, 0.5, "Forward 10");
+  await player.advancing(page);
+  near(await moves(page, () => player.press(page, "Back 10 seconds")), -10, 0.5, "Back 10");
   await player.advancing(page);
 
-  before = (await player.state(page)).t;
-  await player.press(page, "Back 10 seconds");
-  await page.waitForFunction((b) => document.querySelector(".player video").currentTime < b - 8, before);
-  near((await player.state(page)).t, before - 10, 2, "after Back 10");
-  await player.advancing(page);
-
-  // pressed quickly: the sum of the presses, as the button says, and the words say how far
-  before = (await player.state(page)).t;
-  for (let i = 0; i < 4; i++) await player.press(page, "Forward 10 seconds");
-  assert.equal(await page.textContent(".player-skip"), "+40 s");
-  await page.waitForFunction((b) => document.querySelector(".player video").currentTime > b + 38, before);
-  near((await player.state(page)).t, before + 40, 3, "after four quick presses");
+  // pressed quickly: the sum of the presses, as the button says, and the words say how far.
+  // (Quickly is less than 0.9 s apart: pressed in the page, whatever the machine is doing)
+  await player.wake(page);
+  let words = "";
+  const four = async () => {
+    words = await page.evaluate((button) => {
+      for (let i = 0; i < 4; i++) document.querySelector(button).click();
+      return document.querySelector(".player-skip").textContent;
+    }, player.ctrl("Forward 10 seconds"));
+  };
+  near(await moves(page, four), 40, 0.5, "four quick presses");
+  assert.equal(words, "+40 s");
   await player.advancing(page);
 
   // the keyboard: focus is not on a control, so left/right seek
   await page.evaluate(() => document.activeElement && document.activeElement.blur());
-  before = (await player.state(page)).t;
-  await page.keyboard.press("ArrowRight");
-  await page.waitForFunction((b) => document.querySelector(".player video").currentTime > b + 9, before);
-  near((await player.state(page)).t, before + 10, 2, "after ArrowRight");
-  before = (await player.state(page)).t;
-  await page.keyboard.press("ArrowLeft");
-  await page.waitForFunction((b) => document.querySelector(".player video").currentTime < b - 8, before);
-  near((await player.state(page)).t, before - 10, 2, "after ArrowLeft");
+  near(await moves(page, () => page.keyboard.press("ArrowRight")), 10, 0.5, "ArrowRight");
+  near(await moves(page, () => page.keyboard.press("ArrowLeft")), -10, 0.5, "ArrowLeft");
   await player.advancing(page);
 });
 
@@ -241,8 +251,9 @@ ui.test("left more than a day ago: it picks up twenty seconds earlier, not four"
     await r.fulfill({ json: got });
   });
   await signIn(me);
+  const said = page.waitForFunction(() => { const n = document.querySelector(".player .player-note"); return n && /^From /.test(n.textContent) && n.textContent; }, null, { polling: 100, timeout: 60000 }); // (it stands for four seconds)
   await player.open(page, srv, lib.film1.id, { min: 5 });
-  assert.match(await page.textContent(".player .player-note"), /From 0:15(?!\d)/);
+  assert.match(await (await said).jsonValue(), /From 0:15(?!\d)/);
 });
 
 ui.test("Start over from the note goes back to the top", async ({ page, srv, signIn, freshProfile, api, lib }) => {

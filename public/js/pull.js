@@ -4,6 +4,22 @@ import { isPhone } from "./ui.js";
 
 const FAR_PX = 110;
 const FAST = 0.55; // px a millisecond
+// A press is never quite still: an iPhone tells every pixel of it, and what is taken for a pull
+// never becomes a press. (Under the 10 px at which the phone itself would begin to scroll.)
+const SLOP_PX = 8;
+
+// The page under a sheet lies still: a finger moves what scrolls in the sheet, or nothing (Safari
+// and Chrome both hand the drag on to the page). Sideways is left alone: rows, sliders.
+const scrolls = (n, top) => n !== top && ((n.scrollHeight > n.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(n).overflowY)) || scrolls(n.parentElement, top));
+export const holdStill = (wrap) => {
+  let x = 0, y = 0;
+  wrap.addEventListener("touchstart", (e) => { x = e.touches[0].clientX; y = e.touches[0].clientY; }, { passive: true });
+  wrap.addEventListener("touchmove", (e) => {
+    const dx = Math.abs(e.touches[0].clientX - x), dy = Math.abs(e.touches[0].clientY - y);
+    if (!e.cancelable || e.touches.length > 1 || dy < SLOP_PX || dx > dy || e.target.closest("input")) return;
+    if (!scrolls(e.target, wrap)) e.preventDefault();
+  }, { passive: false });
+};
 
 export const pullAway = (sheet, close) => {
   let from = null; // { x, y, at, on }
@@ -19,7 +35,7 @@ export const pullAway = (sheet, close) => {
     const dx = e.touches[0].clientX - from.x;
     const dy = e.touches[0].clientY - from.y;
     if (!from.on) {
-      if (Math.hypot(dx, dy) < 4) return;
+      if (Math.hypot(dx, dy) < SLOP_PX) return;
       if (dy <= Math.abs(dx) || !e.cancelable) { from = null; return; }
       from.on = true;
       Object.assign(sheet.style, { animation: "none", transition: "none" });

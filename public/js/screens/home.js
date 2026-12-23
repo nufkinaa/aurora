@@ -1,18 +1,21 @@
-// Home: what you are watching, with the horizon lit as far as you are, then
-// the rows. Nobody in progress: one title picked for you.
-import { el, emptyState, icons, fmtDuration, endsAt, scoreMark, restoreScrollY, releaseInView, reducedMotion } from "../ui.js";
+// Home: a title Aurora suggests, large; under it what you are watching, whole
+// and on the first screen; then the rows.
+import { el, emptyState, icons, fmtDuration, scoreMark, restoreScrollY, releaseInView, afterPictures, reducedMotion, toast } from "../ui.js";
 import { api, forgetWarm, homeAhead, homeHasCome } from "../api.js";
 import { state, watchState, isKids } from "../state.js";
 import { hero, playButton, moreButton, warmPicture } from "../hero.js";
-import { openCardMenu, pageOf, warmMyList } from "../cardmenu.js";
-import { shelfRow, continueRow, letGo, goOn, warmGoOn, placeIn, timeLeft, ensureRowFilled, patchShelf } from "../components.js";
+import { canPlay, openCardMenu, pageOf, playItem, warmMyList } from "../cardmenu.js";
+import { canList, inMyList, setInMyList } from "../mylist.js";
+import { shelfRow, continueRow, warmGoOn, ensureRowFilled, patchShelf } from "../components.js";
+import { readyRow } from "../readyRow.js";
 import { itemKey, locksFor, mergeHome, visibleMoves } from "../homeMerge.js";
-import { CW, cwOf, nextOf, openOn, whole } from "../homeLead.js";
+import { CW, cwOf, nextOf, opensOn, picksOf, staysOn } from "../homeLead.js";
 import { navigate } from "../router.js";
 import { onMessage } from "../ws.js";
-import { allowed as quietLine, fromHome as prefetchFromHome, warmTitle, warmOnReach } from "../prefetch.js";
+import { allowed as quietLine, fast, fromHome as prefetchFromHome, warmTitle, warmOnReach } from "../prefetch.js";
 import { homeUsable } from "../telemetry.js"; // [analytics]
 import { wrappedPromo } from "../wrappedPromo.js";
+import { track } from "../usage.js";
 import { ls } from "../store.js";
 
 // Home's last answer, per profile. Coming back to Home paints from it at
@@ -81,12 +84,29 @@ const rememberHome = (pid, data, { device = true } = {}) => {
   homeMemo.set(pid + kidsTag(pid), data);
   if (device) keepOnDevice(pid, data);
 };
-// At a start the billboard's picture is asked for as soon as it is known which, not once the page is
-// drawn: the line stood idle in between.
-homeAhead(ls.get("aurora-profile") || "").then((home) => {
-  const { lead, pick } = home ? openOn(home) : {};
-  if (lead || pick) warmPicture(lead || pick, "high");
-}).catch(() => {});
+// Which suggestion led last, per person on this device, and the one the next visit opens on (homeLead.js opensOn).
+const LED = "aurora-led";
+const ledOf = (pid) => ls.json(LED, {})[pid] || undefined;
+const HERE = "aurora-led-here";
+const here = new Set(ls.json(HERE, [])); // the suggestions whose pictures this device has
+const keepLed = (pid, ...items) => {
+  if (!pid || !items[0]) return;
+  const { [pid]: _, ...rest } = ls.json(LED, {});
+  ls.setJson(LED, Object.fromEntries([...Object.entries(rest).slice(-5), [pid, items.map(itemKey)]]));
+};
+// At a start its picture is asked for as soon as it is known which, not once the page is drawn: at once
+// from what this device keeps, else when the answer is here.
+{
+  const pid = ls.get("aurora-profile") || "";
+  const warmLead = (home) => {
+    const lead = home && opensOn(picksOf(home), ledOf(pid));
+    if (lead) warmPicture(lead, "high");
+    return !!lead;
+  };
+  const key = ls.json(HOME_INDEX, []).find((k) => k === `aurora-home-${pid}` || String(k).startsWith(`aurora-home-${pid}~`));
+  const kept = pid && key && ls.json(key);
+  if (!(kept && Date.now() - kept.at < HOME_MAX_AGE_MS && warmLead(kept.data))) homeAhead(pid).then(warmLead).catch(() => {});
+}
 
 // The new answer only partly on screen and nothing touched for this long: the
 // shelves on screen take it in place, slot by slot (homeMerge.js "idle").
@@ -102,6 +122,7 @@ let homeScrollY = 0;
 // coming back from a title finds the row you were browsing where you left
 // it, instead of every shelf snapped back to its first card.
 const rowScrollX = new Map();
+const rowHigh = new Map(); // how high each shelf really was: one that is built again keeps that room (Safari does not hold the page still when a guess was wrong)
 
 // Put a shelf back where it was. Rows below the fold are `content-visibility:
 // auto` — they have no layout yet, so a scrollLeft written now is clamped to
@@ -126,53 +147,45 @@ const restoreRowScroll = (section, x) => {
 // Nobody touches the page: after this long it goes on to the next title, this many times.
 const TURN_MS = 10000;
 const TURNS = 18;
-// The one a visit ended on, for coming back to it: { pid, turned, own, at }.
-let leftOn = null;
-const LEFT_ON_MS = 10 * 60 * 1000;
-const ownOf = (shown) => itemKey(cwOf(whole(shown))[0]);
+const NO_HERO = [];
+const AWAY_MS = 30 * 60 * 1000; // gone for this long: it is a new visit
+let left = null; // what stood there when Home was left, for coming back to it: { who, item, at }
 
-// What the first screen says about it.
-const leadSpec = (item, { onMore }) => {
-  const p = placeIn(item);
-  const share = p && p.duration > 0 && !p.finished ? p.position / p.duration : 0;
-  const episode = item.season != null && item.episode != null;
-  const length = (p && p.duration) || item.duration || 0;
-  const more = moreButton(null, { "data-ui": "home.hero.more" });
-  more.onclick = (e) => onMore(more, e.detail === 0);
-  const page = pageOf(item);
-  return {
-    item,
-    p: share,
-    small: episode ? `${item.upNext ? "Up next \u00b7 " : ""}S${item.season} E${item.episode}${item.showTitle && item.title && item.title !== item.showTitle ? ` \u00b7 ${item.title}` : ""}` : [item.year, (item.genres || [])[0]].filter(Boolean).join(" \u00b7 "),
-    big: length ? [share > 0 ? timeLeft(p) : fmtDuration(length), endsAt(share > 0 ? length - p.position : length)] : null,
-    actions: [
-      warmOnReach(playButton(share > 0 && p.position > 10 ? "Resume" : "Play", () => goOn(item), { "data-ui": "home.hero.play" }), () => warmGoOn(item)),
-      page && el("a", { class: "btn focusable", href: page, "data-ui": "home.hero.details" }, episode ? "Episodes" : "Details"),
-      more,
-    ],
-  };
-};
+const begunSince = (at) => [state.progress, state.streamProgress].some((m) => Object.values(m || {}).some((p) => p && !p.finished && p.updatedAt > at));
+
+// What stands on the picture. Its buttons: Play, its page, My List in one press, the rest.
 const pickSpec = (item, { onMore }) => {
   const more = moreButton(null, { "data-ui": "home.hero.more" });
   more.onclick = (e) => onMore(more, e.detail === 0);
-  const here = item.source !== "stream" && item.type !== "show";
+  const list = canList(item) && el("button", { type: "button", class: "btn btn-icon focusable", "data-ui": "home.hero.mylist", onclick: () => setInMyList(item, !inMyList(item)).catch(() => {}) });
+  const paint = () => {
+    const on = inMyList(item);
+    list.innerHTML = on ? icons.check : icons.plus;
+    list.classList.toggle("on", on);
+    list.title = on ? "Remove from My List" : "Add to My List";
+    list.setAttribute("aria-label", list.title);
+  };
+  if (list) { list._paint = paint; paint(); }
+  const film = canPlay(item);
+  const play = playButton("Play", () => (film ? playItem(item) : import("../playnow.js").then((m) => m.playNow(item, { button: play }), () => navigate(pageOf(item)))), { "data-ui": "home.hero.play" });
   return {
     item,
     p: 0,
+    why: item.why || null,
     facts: [
-      el("span", {}, "Picked for you"),
       scoreMark(item.rating),
       item.year ? el("span", {}, String(item.year)) : null,
-      item.duration ? el("span", {}, fmtDuration(item.duration)) : null,
+      item.type === "show" ? el("span", {}, "Show") : item.duration ? el("span", {}, fmtDuration(item.duration)) : null,
       (item.genres || [])[0] ? el("span", { class: "kind" }, item.genres[0]) : null,
+      item.source === "stream" && !item.ready ? el("span", {}, "Not here yet") : null, // (Play fetches it: its page says how long)
     ].filter(Boolean),
     story: item.synopsis || null,
     actions: [
-      here
-        ? warmOnReach(playButton("Play", () => navigate(`#/play/${item.id}`), { "data-ui": "home.hero.play" }), () => warmGoOn(item))
-        : el("a", { class: "btn btn-primary focusable", href: pageOf(item), "data-ui": "home.hero.details" }, "Have a look"),
+      film ? warmOnReach(play, () => warmGoOn(item)) : play,
+      el("a", { class: "btn focusable", href: pageOf(item), "data-ui": "home.hero.details" }, "Details"),
+      list,
       more,
-    ],
+    ].filter(Boolean),
   };
 };
 
@@ -196,11 +209,20 @@ export const renderHome = async (root) => {
   // (what somebody told them to watch and they have begun since is not waiting any more)
   const waits = (r) => (r.id === "household" ? { ...r, items: (r.items || []).filter((x) => !watchState(x).started) } : r);
   let answer = lastHome(pid);
-  // (at a start the server's answer is often here already: the page is made of it at once, not of
-  // the kept one and then changed)
+  // (begun on any device, or put away here: not a suggestion any more, whatever an older answer says)
+  const away = new Set();
+  const begun = (x) => { const w = watchState(x); return w.started || w.finished || away.has(itemKey(x)); };
+  // Back from a title: the one they left. A new visit: the one after the last, as this device's copy has
+  // them, because that one's picture is here already.
+  const back = left && left.who === pid + madeFor && Date.now() - left.at < AWAY_MS ? left.item : null;
+  let pick = back || (answer && opensOn(picksOf(answer, begun), ledOf(pid)));
+  // At a start the server's answer is often here already: the page is made of it at once, not of
+  // the kept one and then changed. The same back from the first film they began: there was no row of what
+  // they are watching when they left, and it would push the others down when it came.
   let come = null;
-  if (answer && !opened && homeHasCome(pid)) {
-    come = await Promise.race([api.home(pid).catch(() => null), new Promise((r) => setTimeout(r, 100, null))]);
+  const first = answer && left && !cwOf(answer).length && begunSince(left.at);
+  if (answer && (first || (!opened && homeHasCome(pid)))) {
+    come = await Promise.race([api.home(pid).catch(() => null), new Promise((r) => setTimeout(r, first ? 400 : 100, null))]);
     if (come && !audOk(pid, come)) come = null;
     if (come) rememberHome(pid, (answer = come));
   }
@@ -224,16 +246,23 @@ export const renderHome = async (root) => {
     }
     screen.replaceChildren();
   }
-  const back = leftOn && leftOn.pid === pid && Date.now() - leftOn.at < LEFT_ON_MS && leftOn.own === itemKey(cwOf(answer)[0]) ? leftOn : {};
-  let data = openOn(answer, { turned: back.turned, full: !!back.turned });
+  let picks = picksOf(answer, begun);
+  pick = staysOn(answer, pick, begun) || opensOn(picks, ledOf(pid));
+  // (the merge below is about the rows: the large picture has its own rule)
+  let suggested = answer.hero;
+  const rowsOf = (home) => ({ ...home, hero: NO_HERO });
+  const data = rowsOf(answer);
 
   // ----- the first screen -----
   let top = null;
-  const onMore = (item, live) => (anchor, keys) => openCardMenu(anchor, item, live
-    ? { paged: true, removeLabel: "Stop watching this", onRemove: () => letGo(item, (on) => (on ? refresh() : dropLead(item))) }
-    : { paged: true }, { keys });
-  const specOf = (home) => home.lead ? leadSpec(home.lead, { onMore: onMore(home.lead, true) })
-    : home.pick ? pickSpec(home.pick, { onMore: onMore(home.pick, false) }) : null;
+  const onMore = (item) => (anchor, keys) => openCardMenu(anchor, item, {
+    paged: true,
+    listed: true,
+    first: [
+      nextOf(picks, item) && { icon: icons.switch, label: "Suggest another", do: () => turnTo(nextOf(picks, item), true), ui: "home.hero.another" },
+      item.imdbId && { icon: icons.thumbDown, label: "Not for me", do: () => notForMe(item), ui: "home.hero.dismiss" },
+    ],
+  }, { keys });
   // A suggestion's trailer, in the picture, for whoever is looking (a computer's: js/quietTrailer.js).
   let film = null;
   let filmFor = null;
@@ -249,23 +278,96 @@ export const renderHome = async (root) => {
     }).catch(() => {});
   };
   cleanups.push(() => film && film.stop());
-  // What they were watching has stood there for a moment: its start is prepared, as on its page.
-  let stood = null;
-  cleanups.push(() => clearTimeout(stood));
-  const paintTop = (home) => {
-    clearTimeout(stood);
-    if (home.lead) stood = setTimeout(() => warmGoOn(home.lead, { soft: true }), 1500);
-    const spec = specOf(home);
-    if (!spec) { if (top) { top.node.remove(); top = null; } return; }
+  // A finger drawn across it goes to the next one, or back. (Not from the very edge: that is the browser's own.)
+  const swipes = (node) => {
+    let from = null;
+    const say = node.querySelector(".hero-say");
+    const settle = () => { from = null; for (const k of ["transition", "translate", "opacity"]) say.style[k] = ""; };
+    const by = (e) => { const t = e.changedTouches[0]; return [t.clientX - from.x, t.clientY - from.y]; };
+    node.addEventListener("touchstart", (e) => {
+      const t = e.touches[0];
+      if (from) settle(); // (a second finger)
+      from = e.touches.length === 1 && !e.target.closest(".notes") && picks.length > 1 && t.clientX > 24 && t.clientX < innerWidth - 24 ? { x: t.clientX, y: t.clientY } : null;
+    }, { passive: true });
+    node.addEventListener("touchmove", (e) => {
+      if (!from) return;
+      const [x, y] = by(e);
+      if (!from.on && Math.abs(y) > 10 && Math.abs(y) > Math.abs(x)) return settle(); // (it scrolls the page)
+      if (!from.on && Math.abs(x) < 10) return;
+      from.on = true;
+      say.style.transition = "none";
+      say.style.translate = `${Math.round(x * 0.35)}px 0`;
+      say.style.opacity = Math.max(0.25, 1 - Math.abs(x) / 260).toFixed(2);
+    }, { passive: true });
+    node.addEventListener("touchend", (e) => {
+      if (!from) return;
+      const [x] = by(e);
+      const to = from.on && Math.abs(x) > 56 && nextOf(picks, pick, x < 0 ? 1 : -1);
+      settle();
+      if (to) { track("feat", { f: "hero_swipe" }); turnTo(to, true); }
+    }, { passive: true });
+    node.addEventListener("touchcancel", settle, { passive: true });
+    // Its name leads to its page; under a finger the picture does too.
+    node.addEventListener("click", (e) => {
+      const on = (what) => e.composedPath().some((n) => n.matches?.(what)); // (a button may have drawn itself anew by now)
+      if (on(".hero-name") || (!on("a, button") && matchMedia("(pointer: coarse)").matches)) { track("feat", { f: "hero_open" }); navigate(pageOf(pick)); }
+    });
+  };
+  // The picture the next visit opens on, or a finger goes to, is fetched while nothing else is: once this one
+  // has been on the page for a moment, and one after the other.
+  let ahead = 0;
+  const led = () => { const next = nextOf(picks, pick); keepLed(pid, pick, ...(next && here.has(itemKey(next)) ? [next] : [])); };
+  const warmNext = () => {
+    if (!quietLine() || !fast()) return;
+    const back = matchMedia("(pointer: coarse)").matches && nextOf(picks, pick, -1);
+    const x = [nextOf(picks, pick), back].find((p) => p && !here.has(itemKey(p)));
+    if (x) afterPictures(() => warmPicture(x, "low", () => { here.add(itemKey(x)); ls.setJson(HERE, [...here].slice(-20)); if (pick) led(); if (screen.isConnected) warmNext(); }));
+  };
+  cleanups.push(() => clearTimeout(ahead));
+  const paintTop = () => {
+    if (!pick) { if (top) { top.node.remove(); top = null; } return trail(null); }
+    const spec = pickSpec(pick, { onMore: onMore(pick) });
     if (top) top.set(spec);
     else {
       top = hero(spec);
       screen.prepend(top.node);
-      warmTitle(spec.item);
+      warmTitle(pick);
+      swipes(top.node);
     }
-    trail(home.lead ? null : spec.item);
+    led();
+    trail(pick);
+    clearTimeout(ahead);
+    ahead = setTimeout(warmNext, 2500);
   };
-  paintTop(data);
+  const onList = () => { for (const n of screen.querySelectorAll('[data-ui="home.hero.mylist"]')) n._paint(); };
+  addEventListener("aurora-mylist", onList);
+  cleanups.push(() => removeEventListener("aurora-mylist", onList));
+  // Not for me: gone, here and from what the server suggests, and the next one stands there.
+  const notForMe = async (item) => {
+    const say = (verdict) => api.tasteAnswer(pid, { imdbId: item.imdbId, id: item.id, title: item.title, verdict });
+    const key = itemKey(item);
+    const next = nextOf(picks, item);
+    const were = suggested;
+    // (out of what this device keeps too: the next visit is painted from that)
+    const keep = (hero) => {
+      suggested = hero;
+      picks = picksOf({ ...shown, hero }, begun);
+      rememberHome(pid, { ...(fresh || shown), hero });
+      forgetWarm("/api/home");
+    };
+    away.add(key);
+    keep(were.filter((x) => itemKey(x) !== key));
+    if (screen.isConnected && pick && itemKey(pick) === key) turnTo(next, true);
+    const putBack = () => {
+      away.delete(key);
+      keep(were);
+      if (screen.isConnected) turnTo(item, true);
+    };
+    const told = say("nope");
+    toast("You won't see it here again", null, { label: "Undo", onClick: () => { putBack(); told.then(() => say(null)).catch(() => toast("Couldn't undo that")); } });
+    told.catch(() => { if (away.has(key)) { putBack(); toast("That didn't work. Try again."); } });
+  };
+  paintTop();
   const under = el("div", {});
   screen.append(under);
   // Nothing at all to show: the page says so, for as long as that is true.
@@ -280,26 +382,35 @@ export const renderHome = async (root) => {
   };
   paintNothing(data);
 
-  // Someone is watching together right now: one line, one press to join.
+  // Someone is watching together right now: one line, one press to join. It comes late, so it lies on the
+  // picture, over its corner, where it moves nothing (without a picture: after the first row, as the year's).
   const parties = el("div", { class: "notes" });
-  under.append(parties);
-  const paintParties = (list) => parties.replaceChildren(...(list || []).filter((p) => p.code).map((p) =>
-    el("div", { class: "note" }, el("button", { type: "button", class: "note-go focusable", "data-ui": "home.party", "data-party": p.code, onclick: () => navigate(`#/party/${p.code}`) },
+  const paintParties = (list) => parties.replaceChildren(...(list || []).filter((p) => p.code).map((p) => {
+    const words = p.mine ? `You are watching ${p.title} together` : `${p.host} is watching ${p.title}`;
+    return el("div", { class: "note" }, el("button", { type: "button", class: "note-go focusable", "data-ui": "home.party", "data-party": p.code, "aria-label": `${words}. Join`, onclick: () => navigate(`#/party/${p.code}`) },
       el("span", { html: icons.people, class: "note-icon", "aria-hidden": "true" }),
-      el("span", { class: "note-words" }, p.mine ? `You are watching ${p.title} together` : `${p.host} is watching ${p.title}`),
-      el("b", {}, "Join")))));
+      el("span", { class: "note-words" }, words),
+      el("b", {}, "Join", p.mine ? null : el("span", { class: "note-who", dir: "auto" }, p.host)))); // (on a phone's picture: "Join Dana")
+  }));
   api.parties(state.profile && state.profile.id).then((d) => paintParties(d.parties)).catch(() => {});
   cleanups.push(onMessage("party_list", ({ parties: list }) => paintParties(list)));
 
   const rowsHost = el("div", { class: "home-rows" });
   const watched = [state.progress, state.streamProgress, state.episodeProgress].some((p) => p && Object.keys(p).length);
-  const promo = watched && !isKids() && wrappedPromo(state.profile); // the year, until 1 January; it stands after the first row
+  const promo = watched && !isKids() && wrappedPromo(state.profile); // the year, until 1 January
   if (promo) promo.classList.add("home-year");
   under.append(rowsHost, el("a", { class: "btn focusable home-choose", href: "#/choose", "data-ui": "home.choose" }, "Help me choose")); // (screens/choose.js)
 
-  const placeYear = () => {
-    const first = promo && rowsHost.querySelector("[data-row-id]");
-    if (first && first.nextElementSibling !== promo) first.after(promo);
+  const lines = [parties, promo].filter(Boolean);
+  let placed = false;
+  const placeLines = () => {
+    const first = rowsHost.querySelector("[data-row-id]");
+    if (top && parties.parentNode !== top.node) top.node.append(parties);
+    const late = lines.filter((n) => (n === parties ? !top : !placed || n.isConnected)); // (the year's, once put away, does not come back)
+    if (!first) return void (!top && under.prepend(parties));
+    if (!late.length || first.nextElementSibling === late[0]) return;
+    first.after(...late);
+    placed = true;
   };
 
   // Progressive render: the first few shelves fill the space under the hero
@@ -315,11 +426,13 @@ export const renderHome = async (root) => {
     const node =
       r.id === CW && state.profile
         ? continueRow(r.title, r.items, { eagerCards })
+        : r.id === "ready" && state.profile ? readyRow(r.title, r.items, { eagerCards })
         : shelfRow(r.title, r.items, { eagerCards, ...(r.id === "household" && { words: (x) => x.meta }) }); // (who it is from)
     if (node) {
       node.dataset.rowId = r.id;
       node.dataset.kind = r.id === "continue" ? "continue" : "shelf";
       node.dataset.sig = rowSig(r);
+      if (rowHigh.has(r.id)) node.style.containIntrinsicSize = `auto ${rowHigh.get(r.id)}px`;
       if (r.id === "household") syncShowAll(node, r);
     }
     return node;
@@ -349,7 +462,7 @@ export const renderHome = async (root) => {
     const token = ++renderToken;
     rowsHost.innerHTML = "";
     rows.slice(0, EAGER_ROWS).forEach((r, i) => place(buildRow(r, i), r));
-    placeYear();
+    placeLines();
     // (the cards of these that are in view are asked for now; the rest wait
     // until the pictures on screen are in — ui.js)
     releaseInView(rowsHost);
@@ -420,9 +533,23 @@ export const renderHome = async (root) => {
     return { rows, above, focus };
   };
   let lastLook = null;
+  // Continue Watching takes a new answer at once, also where it is on the screen. A press in that very moment
+  // was meant for the card that stood there (or for what stood there before the row came).
+  let stood = null;
+  const cwCards = () => [...rowsHost.querySelectorAll(`[data-row-id="${CW}"] .row-scroller > .card`)].slice(0, 12);
+  rowsHost.addEventListener("click", (e) => {
+    const card = e.isTrusted && e.detail && stood && Date.now() - stood.at < 500 && e.target.closest(`[data-row-id="${CW}"] .card`);
+    if (!card) return;
+    const was = stood.cards.find(([, l, r]) => e.clientX >= l && e.clientX < r);
+    if (was && was[0] === itemKey(card._item)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (was && !e.target.closest(".card-more")) cwCards().find((c) => itemKey(c._item) === was[0])?.click();
+  }, { capture: true });
   // The page now shows `next` instead of `prev`: only what differs is touched.
   const patchRows = (prev, next) => {
     ++renderToken; // a first-render pump still adding shelves stops; they are built here
+    if (cwOf(prev) !== cwOf(next)) stood = { at: Date.now(), cards: cwCards().map((c) => { const b = c.getBoundingClientRect(); return [itemKey(c._item), b.left, b.right]; }) };
     const have = rowNodes();
     const at = new Map(); // where each shelf is scrolled to: asked while nothing has moved yet
     for (const node of have.values()) if (node._scrolled) at.set(node, node.querySelector(".row-scroller").scrollLeft);
@@ -450,27 +577,24 @@ export const renderHome = async (root) => {
     // already where it belongs is never re-inserted: that resets a scroller)
     let cursor = rowsHost.firstElementChild;
     for (const node of nodes) {
-      if (promo && cursor === promo) cursor = promo.nextElementSibling;
+      while (lines.includes(cursor)) cursor = cursor.nextElementSibling;
       if (node === cursor) { cursor = node.nextElementSibling; continue; }
       rowsHost.insertBefore(node, cursor);
       if (at.get(node)) node.querySelector(".row-scroller").scrollTo({ left: at.get(node), behavior: "instant" });
     }
-    placeYear();
+    placeLines();
   };
   let idleTimer = 0;
   let viewTimer = 0;
-  // "Also watching" begins with the second title somebody is in the middle of. The merge keeps
-  // an empty shelf empty, so the row comes in here: while nobody has touched the page yet, or once
-  // everything has been still for a while, at the top of the page.
-  const alsoWaits = () => {
-    const also = fresh.rows.find((r) => r.id === CW);
-    return !!also && also.items.length > 0 && !cwOf(shown).length;
-  };
-  const withAlso = (still) => {
-    if (!alsoWaits() || (touched && !still)) return shown;
-    const also = fresh.rows.find((r) => r.id === CW);
+  // Continue Watching, and there was none a moment ago. The merge keeps an empty shelf empty, so the row
+  // comes in here: while nobody has touched the page yet, or once everything has been still for a while,
+  // at the top of the page.
+  const watchingWaits = () => cwOf(fresh).length > 0 && !cwOf(shown).length;
+  const withWatching = (still) => {
+    if (!watchingWaits() || (touched && !still)) return shown;
+    const row = fresh.rows.find((r) => r.id === CW);
     const rows = shown.rows.filter((r) => r.id !== CW);
-    rows.splice(fresh.rows.indexOf(also), 0, also);
+    rows.splice(fresh.rows.indexOf(row), 0, row);
     return { ...shown, rows };
   };
   const applyFresh = (mode) => {
@@ -478,7 +602,7 @@ export const renderHome = async (root) => {
     const before = shown;
     const v = look();
     lastLook = v;
-    shown = withAlso(mode === "idle" && !v.focus && scrollY < innerHeight * 0.3);
+    shown = withWatching(mode === "idle" && !v.focus && scrollY < innerHeight * 0.3);
     const locks = locksFor(mode, v, shown.rows);
     const r = mergeHome(shown, fresh, locks);
     if (r.home !== before) {
@@ -487,7 +611,7 @@ export const renderHome = async (root) => {
       shown = r.home;
       screen.dataset.homeMoved = String((Number(screen.dataset.homeMoved) || 0) + (mode === "quiet" ? moved : 0));
     }
-    pending = r.pending || alsoWaits();
+    pending = r.pending || watchingWaits();
     screen.dataset.homeFresh = pending ? "pending" : "merged";
     // "idle" counts from the viewer's last touch, not from the server's last
     // answer: a new answer does not put it off (onActivity does)
@@ -500,58 +624,48 @@ export const renderHome = async (root) => {
     idleTimer = 0;
     applyFresh("idle");
   };
-  // The first screen follows the answer: the same title takes its new place
-  // and words at once; another title takes over only while nobody has touched
-  // the page yet, or once the first screen is out of sight.
+  // The large picture never changes because an answer came: the title that stands there stays, in the
+  // answer's words, until it is begun or put away.
   let touched = false;
-  let sentAway = null; // the title just let go from the first screen
   const takeFresh = (raw) => {
     raw = withoutTakenOff(raw);
-    if (sentAway) raw = { ...raw, rows: raw.rows.map((r) => (r.id === CW ? { ...r, items: r.items.filter((x) => x.id !== sentAway) } : r)) };
     rememberHome(pid, raw);
-    const was = shown.lead || shown.pick;
-    const hold = touched && scrollY < innerHeight * 0.7 && was && itemKey(was) !== null;
-    fresh = openOn(raw, { keep: hold && shown.lead ? itemKey(shown.lead) : null, turned: shown.turned, on: shown.pick, full: shown.full });
-    if (hold && shown.pick && !shown.turned && fresh.pick) fresh.pick = shown.pick;
+    suggested = raw.hero;
+    picks = picksOf(raw, begun);
+    pick = staysOn(raw, pick, begun) || opensOn(picks);
     if (!screen.isConnected) return;
-    paintTop(fresh);
+    fresh = rowsOf({ ...raw, rows: raw.rows.map(waits) });
+    paintTop();
     paintNothing(fresh);
-    shown = { ...shown, lead: fresh.lead, pick: fresh.pick, turned: fresh.turned, heroKept: fresh.heroKept };
+    placeLines();
     applyFresh("quiet");
   };
-  const refresh = () => { sentAway = null; touched = false; forgetWarm("/api/home"); return api.home(pid).then(takeFresh).catch(() => {}); };
-  const dropLead = (item) => {
-    sentAway = item.id;
-    const rest = whole({ ...shown, lead: null });
-    touched = false;
-    takeFresh({ ...rest, rows: rest.rows.map((r) => (r.id === CW ? { ...r, items: r.items.filter((x) => x.id !== item.id) } : r)) });
-  };
+  const refresh = () => { touched = false; forgetWarm("/api/home"); return api.home(pid).then(takeFresh).catch(() => {}); };
   // ----- while nobody touches it -----
-  // The first screen goes on, slowly, to a few titles picked for this person and back. The first press,
-  // key or scroll stops it where it stands, until Home is opened again.
+  // The large picture goes on, slowly, through the suggestions. The first press, key or scroll stops it
+  // where it stands, until Home is opened again.
   let turnTimer = 0;
   let turns = 0;
   let turnedAt = 0;
   let turnedFrom = null;
-  const turnTo = (key) => {
-    const before = shown;
-    turnedFrom = shown.turned;
-    turnedAt = Date.now();
-    shown = openOn(whole(shown), { turned: key, full: true });
-    if (fresh) fresh = openOn(whole(fresh), { turned: key, full: true });
-    paintTop(shown);
-    patchRows(before, shown);
+  const turnTo = (item, asked = false) => {
+    turnedFrom = pick;
+    turnedAt = asked ? 0 : Date.now();
+    pick = item;
+    paintTop();
+    paintNothing(shown);
+    placeLines();
   };
   const mayTurn = () => screen.isConnected && scrollY < 40 && !(film && film.busy) && quietLine() && !document.querySelector("dialog[open], [aria-modal=true]");
   const waitTurn = () => {
     clearTimeout(turnTimer);
     if (turns >= TURNS || reducedMotion()) return;
     turnTimer = setTimeout(() => {
-      const next = nextOf(shown);
+      const next = nextOf(picks, pick);
       if (next && mayTurn()) warmPicture(next);
       turnTimer = setTimeout(() => {
-        const to = nextOf(shown);
-        if (to !== undefined && mayTurn()) { turns++; turnTo(to && itemKey(to)); }
+        const to = nextOf(picks, pick);
+        if (to && mayTurn()) { turns++; turnTo(to); }
         waitTurn();
       }, TURN_MS * 0.4);
     }, TURN_MS * 0.6);
@@ -566,19 +680,17 @@ export const renderHome = async (root) => {
     for (const t of STOPS) document.removeEventListener(t, stopTurns, { capture: true });
     document.removeEventListener("mousemove", onMouse);
     clearTimeout(turnTimer);
-    leftOn = shown.turned ? { pid, turned: shown.turned, own: ownOf(shown), at: Date.now() } : null;
+    left = { who: pid + madeFor, item: pick, at: Date.now() };
   });
   // A press in the very moment it turned was meant for the title that stood there.
   screen.addEventListener("click", (e) => {
     const button = e.isTrusted && Date.now() - turnedAt < 450 && e.target.closest(".hero-do [data-ui]");
-    if (!button) return;
-    // (the white one is "Resume" on one title and "Have a look" on another)
-    const same = button.matches(".btn-primary") ? ".hero-do .btn-primary" : `[data-ui="${button.dataset.ui}"]`;
+    if (!button || !turnedFrom) return;
     e.preventDefault();
     e.stopImmediatePropagation();
     turnedAt = 0;
     turnTo(turnedFrom);
-    top.node.querySelector(same)?.click();
+    top.node.querySelector(`[data-ui="${button.dataset.ui}"]`)?.click();
   }, { capture: true });
   waitTurn();
 
@@ -658,21 +770,24 @@ export const renderHome = async (root) => {
     if (fresh && pending && shown) {
       const v = screen.isConnected ? look() : lastLook || { rows: [], above: 0, focus: null };
       const r = mergeHome(shown, fresh, locksFor("away", v, shown.rows));
-      rememberHome(pid, whole(r.home), { device: false });
-    } else if (shown) rememberHome(pid, whole(shown), { device: false });
+      rememberHome(pid, { ...r.home, hero: suggested }, { device: false });
+    } else if (shown) rememberHome(pid, { ...shown, hero: suggested }, { device: false });
   });
 
   renderRows(data.rows);
   requestAnimationFrame(homeUsable); // [analytics] the first row's cards are on the screen
   try { performance.mark("aurora-home-rows", { detail: { from: screen.dataset.homeSrc } }); } catch {}
   prefetchFromHome(answer); // the next titles, quietly, at idle
+  // The film they are in is one press away: its start is prepared, as on its page.
+  const soon = setTimeout(() => { const [on] = cwOf(shown); if (on) warmGoOn(on, { soft: true }); }, 1500);
+  cleanups.push(() => clearTimeout(soon));
   setTimeout(warmMyList, 1500);
   if (painted) api.home(pid).then((next) => {
     takeFresh(next);
     try { performance.mark("aurora-home-fresh"); } catch {}
   }).catch(() => {});
   else {
-    fresh = data;
+    fresh = shown;
     screen.dataset.homeFresh = "merged";
   }
 
@@ -686,15 +801,26 @@ export const renderHome = async (root) => {
   };
   cleanups.push(onMessage("library_updated", again));
   // begun, finished or taken off on another device of yours
-  cleanups.push(onMessage("home_moved", (msg) => { if (msg.profile === pid && document.visibilityState === "visible") again(); }));
-  // marked as watched from a menu here: the big one or its card moves on at once
+  let movedMeanwhile = false; // (while this tab was not looked at)
+  cleanups.push(onMessage("home_moved", (msg) => {
+    if (msg.profile !== pid) return;
+    if (document.visibilityState === "visible") again(); else movedMeanwhile = true;
+  }));
+  // marked as watched from a menu here: the large picture or the card moves on at once
   addEventListener("aurora-watched", refresh);
   cleanups.push(() => removeEventListener("aurora-watched", refresh));
   cleanups.push(onMessage("household_recs", (msg) => { if (!msg || !msg.profile || msg.profile === pid) again(); }));
   let seenAt = Date.now();
+  let hidAt = seenAt;
   const onVisible = () => {
-    if (document.visibilityState !== "visible" || Date.now() - seenAt < 15000) return;
-    seenAt = Date.now();
+    const now = Date.now();
+    if (document.visibilityState !== "visible") return void (hidAt = now);
+    // (away for half an hour, with the app left open: a new visit, so another suggestion)
+    const next = now - hidAt > AWAY_MS && scrollY < 40 && !(film && film.busy) && nextOf(picks, pick);
+    if (next) { turnTo(next); turns = 0; waitTurn(); }
+    if (!movedMeanwhile && now - seenAt < 15000) return;
+    seenAt = now;
+    movedMeanwhile = false;
     again();
   };
   document.addEventListener("visibilitychange", onVisible);
@@ -707,6 +833,7 @@ export const renderHome = async (root) => {
     for (const node of rowsHost.querySelectorAll("[data-row-id]")) {
       const scroller = node.querySelector(".row-scroller");
       if (scroller) rowScrollX.set(node.dataset.rowId, scroller.scrollLeft);
+      if (node.offsetHeight) rowHigh.set(node.dataset.rowId, node.offsetHeight);
     }
     stopRestore();
     for (const fn of cleanups) fn();

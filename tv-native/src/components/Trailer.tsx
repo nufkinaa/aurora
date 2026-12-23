@@ -44,6 +44,7 @@ export default function TrailerFrame({
   handle,
   hero = false,
   zoom = 1,
+  onPlace,
 }: {
   trailer: ResolvedTrailer;
   muted: boolean;
@@ -56,6 +57,9 @@ export default function TrailerFrame({
   hero?: boolean;
   // larger than its place, by this much
   zoom?: number;
+  // twice a second once it plays: where it is and how long it is, in seconds, and whether it moves (it may
+  // have to wait for the line)
+  onPlace?: (at: number, of: number, runs: boolean) => void;
 }) {
   const [src, setSrc] = useState<ResolvedTrailer>(trailer);
   const [mutedNow, setMutedNow] = useState(muted);
@@ -63,6 +67,8 @@ export default function TrailerFrame({
   const [stopped, setStopped] = useState(false);
   const started = useRef(false);
   const pos = useRef(0);
+  const long = useRef(0);
+  const waits = useRef(false);
   const retried = useRef(false);
   const resumeAt = useRef(0);
   const gone = useRef(false);
@@ -94,14 +100,23 @@ export default function TrailerFrame({
   const onProgress = useCallback(
     (p: OnProgressData) => {
       pos.current = p.currentTime || 0;
+      long.current = p.seekableDuration || 0;
       if (!started.current && p.currentTime > 0) {
         started.current = true;
         console.log('[trailer] playing', src.source, src.kind, src.quality);
         track('feat', {f: 'trailer_source', s: src.source});
         onState('playing');
       }
+      if (started.current) onPlace?.(pos.current, long.current, !waits.current);
     },
-    [onState, src],
+    [onState, onPlace, src],
+  );
+  const onBuffer = useCallback(
+    (e: {isBuffering: boolean}) => {
+      waits.current = e.isBuffering;
+      if (started.current) onPlace?.(pos.current, long.current, !e.isBuffering);
+    },
+    [onPlace],
   );
 
   const onError = useCallback(
@@ -171,6 +186,7 @@ export default function TrailerFrame({
         progressUpdateInterval={500}
         onLoad={() => onState('ready')}
         onProgress={onProgress}
+        onBuffer={onBuffer}
         onEnd={() => onState('ended')}
         onError={onError}
       />

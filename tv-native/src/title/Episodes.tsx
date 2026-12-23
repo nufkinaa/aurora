@@ -5,7 +5,7 @@ import React, {useCallback, useLayoutEffect, useMemo, useRef, useState, useSyncE
 import {StyleSheet, Text, View} from 'react-native';
 import {FRAME_H, FRAME_W, LYING_SCALE} from '../cardArt';
 import Focusable from '../components/Focusable';
-import {Lead, makeLead} from '../components/HomeHero';
+import {Lead, makeLead} from '../lead';
 import {styles as shelf} from '../components/Row';
 import Strip, {CardProps, StripApi} from '../components/Strip';
 import Words from '../components/Words';

@@ -5,8 +5,9 @@ import { blurOf } from "./blur.js";
 import { warmOffer, warmReset, warmGo } from "./warm.js";
 import { icons } from "./icons.js";
 import { holdBack } from "./back.js";
+import "./keyboard.js";
 import { land } from "./land.js";
-import { pullAway } from "./pull.js";
+import { pullAway, holdStill } from "./pull.js";
 import { ls } from "./store.js";
 export { icons };
 
@@ -137,6 +138,8 @@ const PROXY_ART_HOSTS = new Set([
 // covers (/img/<id>) and proxied catalogue art both take it; stills, frames
 // and unknown hosts pass through untouched.
 const ART_MAX = 1920;
+// The first letters of a name, where there is no photograph of somebody.
+export const initials = (name) => String(name).trim().split(/\s+/).map((w) => [...w][0] || "").slice(0, 2).join("");
 export const artUrl = (u, w) => {
   if (!u || typeof u !== "string") return u;
   // On a slow line (net.js) the picture is asked for at the size it is drawn,
@@ -513,12 +516,12 @@ if (typeof window !== "undefined" && window.addEventListener) {
 }
 
 // Re-apply a saved scroll offset until the page is tall enough to hold it
-// (grids and rows fill in over several frames). Any real scroll input wins
-// immediately. Returns a stop() for the route's cleanup. (Same pattern the
+// (grids and rows fill in over several frames). Any real input wins
+// immediately, a press of the mouse too: it opens something else. Returns a stop() for the route's cleanup. (Same pattern the
 // browse grids proved out — hoisted here so Home/Search/My List share it.)
 export const restoreScrollY = (y, forMs = 2000) => {
   if (!y) return () => {};
-  const ABORT_ON = ["wheel", "touchstart", "keydown"];
+  const ABORT_ON = ["wheel", "touchstart", "pointerdown", "keydown"];
   let stop = false;
   const until = performance.now() + forMs;
   const give = () => {
@@ -918,6 +921,7 @@ export const openDialog = ({
     onclick: (e) => { if (e.target === wrap && dismissible) close("outside"); },
   }, card);
   if (dismissible) pullAway(card, () => close("outside"));
+  holdStill(wrap);
   document.addEventListener("ui-back", onBack, true);
   (root || document.fullscreenElement || document.body).append(wrap);
   const pick = () => {
