@@ -92,7 +92,7 @@ export const renderSearch = async (root) => {
   const words = (it) => lineOf(it);
   const open = () => remember();
   const kidsOff = !!(state.profile && state.profile.kids);
-  const tidy = () => { if (parts) parts.grid.stop(); parts = null; };
+  const tidy = () => { if (parts) { parts.grid.stop(); if (parts.asked) parts.asked.stop(); } parts = null; };
   // (Down goes to the answer at once, also to the old one: a new one drawn in its place takes the focus over)
   const best = () => body.querySelector(".find-best .btn-primary") || body.querySelector(".focusable");
   let held = false;
@@ -148,7 +148,8 @@ export const renderSearch = async (root) => {
     const host = parts.films;
     if (host.childElementCount && !again) return true; // (asked already)
     const known = answers.get(text);
-    const grid = titleGrid({ make: (it, i) => card(it, { words, eager: i < 8 }) });
+    if (parts.asked) parts.asked.stop();
+    const grid = (parts.asked = titleGrid({ make: (it, i) => card(it, { words, eager: i < 8 }) }));
     host.replaceChildren(el("h2", { class: "find-heading" }, wantsShows(text) ? "Shows like that" : "Movies like that"), grid.node);
     if (!known) grid.wait(isPhone() ? 6 : 7);
     try {
