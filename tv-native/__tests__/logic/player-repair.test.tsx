@@ -191,6 +191,17 @@ test('"Can\'t reach Aurora" for minutes, then "Try again": it only begins now, a
   expect(said()).toContain('Keep waiting');
 });
 
+test('the TV slept while the picture stood: awake again, nothing has stopped', async () => {
+  await open(film);
+  await start(600);
+  await report(605, 0.5);
+  await act(async () => mockVideo.props.onBuffer({isBuffering: true}));
+  await wait(3000);
+  jest.setSystemTime(Date.now() + 8 * 3600000);
+  await wait(3000);
+  expect(said()).not.toContain('Playback stopped');
+});
+
 describe('the server starts again under its own stream', () => {
   test('a no at once is asked again every two seconds: there within two of the server', async () => {
     await onServer();
