@@ -150,3 +150,40 @@ test("stopped for a viewer: the run is thrown away, nothing is kept", { skip: me
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test("a night in a large library: every index is read once, not once more for every title made, and nobody waits for the reading", { timeout: 120000 }, async (t) => {
+  const { EventEmitter } = require("node:events");
+  const scanner = require("../src/media/scanner");
+  const { failures, memo } = sprites._internals;
+  const N = 6000; // (the oldest three have no pictures, and ffmpeg cannot make any)
+  const was = { ...deps };
+  const movies = scanner.index.movies;
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-scrub-"));
+  t.after(() => { Object.assign(deps, was); scanner.index.movies = movies; failures.clear(); memo.clear(); fs.rmSync(tmp, { recursive: true, force: true }); });
+  const nOf = (x) => Number(/(\d+)/.exec(path.basename(String(x)))[1]);
+  scanner.index.movies = Array.from({ length: N }, (_, i) => ({ id: `m${i}`, title: `Film ${i}` }));
+  t.mock.method(scanner, "resolve", (id) => ({ kind: "video", path: `/films/${nOf(id)}.mkv` }));
+  t.mock.method(scanner, "findById", () => null);
+  t.mock.method(require("../src/media/metadata"), "getCached", () => ({ duration: 600 }));
+  t.mock.method(require("../src/media/tonemap"), "enabled", () => false);
+  t.mock.method(console, "warn", () => {});
+  let tried = 0;
+  Object.assign(deps, {
+    dir: tmp, log: () => {}, date: () => new Date(2026, 11, 23, 3), available: () => true, cpuBusy: () => false,
+    walkedStat: (file) => ({ size: 1, mtimeMs: 1e12 - nOf(file) }),
+    spawn: () => { tried++; const c = new EventEmitter(); c.stderr = new EventEmitter(); c.kill = () => {}; setImmediate(() => c.emit("close", 1)); return c; },
+  });
+  const none = new Set([1, 2, 3].map((k) => keyOf(`/films/${N - k}.mkv`, 1e12 - (N - k))));
+  const index = JSON.stringify({ v: sprites.V, interval: 10, w: 240, h: 136, cols: 10, rows: 10, count: 60, sheets: 1 });
+  const answer = (p) => { if (none.has(path.basename(path.dirname(String(p))))) throw Object.assign(new Error("none"), { code: "ENOENT" }); return index; };
+  const sync = fs.readFileSync;
+  const later = fs.promises.readFile;
+  const reads = { sync: 0, later: 0 };
+  const isIndex = (p) => path.basename(String(p)) === "index.json";
+  t.mock.method(fs, "readFileSync", (p, ...a) => (isIndex(p) ? (reads.sync++, answer(p)) : sync(p, ...a)));
+  t.mock.method(fs.promises, "readFile", async (p, ...a) => (isIndex(p) ? (reads.later++, answer(p)) : later(p, ...a)));
+  await sprites.pump();
+  assert.equal(tried, 3, "each of the three was tried, once");
+  assert.ok(reads.sync + reads.later < N * 1.1, `${reads.sync + reads.later} reads for ${N} titles`);
+  assert.ok(reads.sync < 50, `${reads.sync} of them while everybody waited`);
+});
