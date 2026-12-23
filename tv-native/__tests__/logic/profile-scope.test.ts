@@ -302,6 +302,7 @@ const DEVICE: Record<string, Record<string, string>> = {
     looking: 'the box is being asked again right now',
     watching: 'the screen and the sound output are watched (once per launch)',
     line: 'the line this box last measured (its network, not a person’s)',
+    noMode: 'the film rates its screen has no mode for (the box’s own hardware)',
     reportedFor: 'the server the report went to this run',
     reporting: 'the report on its way',
     lastPost: 'how to send the report again (after a lie)',

@@ -39,7 +39,7 @@ class FakeXHR {
 
 const lead = {id: 's1', type: 'show', title: 'Dark', inLibrary: 's1', imdbId: 'tt5753856'} as unknown as HeroItem;
 const nav = {push: jest.fn(), isFocused: () => true};
-const rest = (ms: number) => new Promise(r => setTimeout(r, ms));
+const rest = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
 const STATE = '/api/profiles/me/state';
 beforeEach(() => {
   setBaseUrl('http://tv.test');
