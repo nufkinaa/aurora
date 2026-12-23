@@ -1,7 +1,7 @@
 // The film's own sounds: the file is played whichever of them is heard, another one is there at once, and
 // the server is asked only for what this box does not take (src/playback/way.ts, parts/stream.ts).
 import {act} from 'react-test-renderer';
-import {reportCaps} from '../../src/av';
+import {reportCaps, setPassthrough} from '../../src/av';
 import {activePlayer} from '../../src/remote/player';
 import {film, key, mockServer, mockVideo, open, report, said, settle, wait} from './player-rig';
 
@@ -117,10 +117,11 @@ test('…and when nothing of it fits, the copy with its sound made to fit', asyn
 
 // Dolby Digital made by the server, for a TV that takes it
 const kept = () => require('@react-native-async-storage/async-storage').__store as Map<string, string>;
+let turn = 0;
 const madeDolby = async () => {
   Object.assign(NativeModules.AuroraAv as object, {getCapabilities: async () => ({passthrough: ['ac3'], maxChannels: 8}), watchOutputs: () => {}});
   const told: string[][] = [];
-  await reportCaps(async r => (told.push((r as {audio: {passthrough: string[]}}).audio.passthrough), {}), 'http://srv', true);
+  await reportCaps(async r => (told.push((r as {audio: {passthrough: string[]}}).audio.passthrough), {}), `http://srv/${++turn}`); // (another server: the box is asked anew)
   await open({...film, play: {...play, mode: 'remux', audio: 'convert', tracks: [{index: 0, audio: 'convert'}]}});
   expect(now()[0]).toContain('&snd=dd');
   await loads(0, 1);
@@ -132,6 +133,12 @@ test('Dolby made by the server came through: the times it stood still before are
   await runs(0);
   for (let i = 5; i <= 36; i++) await report(i);
   expect(kept().get('aurora.av.hung')).toBe('{}');
+});
+test('…"Surround sound" switched on again on the phone meanwhile: this player is still built for stereo, and gets it', async () => {
+  await madeDolby();
+  setPassthrough(false);
+  await loads(-1, 1);
+  expect(now()[0]).toContain('v=copy&snd=mc');
 });
 test('…it stands still (the amplifier may be off): the same without it, and it is tried again another day', async () => {
   const told = await madeDolby();

@@ -61,7 +61,7 @@ AsyncStorage.getItem(MC_KEY)
   })
   .catch(() => {});
 export const outputsMultichannel = (): boolean => multichannel === true;
-export const outputsDolby = (): boolean => dolby;
+export const outputsDolby = (): boolean => dolby && through; // (not to a player that was built for stereo)
 
 // [round 3] The line this TV last measured (kbit/s; playback/lineRoom.ts reads
 // it from the player's buffer), kept for the next launch. A week old is

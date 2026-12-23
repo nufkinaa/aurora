@@ -101,3 +101,10 @@ test('"Surround sound" switched off: a film that was read before still says "as 
   await av.noteLie({passthrough: ['ac3']});
   expect(last()).toEqual(['eac3', 'dts']);
 });
+
+test('a player that was built for stereo gets no Dolby from the server, whatever was chosen since', () => {
+  av.setPassthrough(false);
+  expect(av.outputsDolby()).toBe(false);
+  av.setPassthrough(true);
+  expect(av.outputsDolby()).toBe(true);
+});
