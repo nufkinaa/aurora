@@ -83,6 +83,29 @@ test("Home that is accepted and never answered: an error at 45 s — once, not r
   });
 });
 
+test("a press that did not get through says so in words: never the browser's own, nor a status and an address", async (t) => {
+  const { api } = await load("api.js");
+  await withPage(t, async ({ calls }) => {
+    const said = [];
+    for (const words of ["Failed to fetch", "Load failed", "NetworkError when attempting to fetch resource."]) {
+      const o = outcome(api.updateProfile("p1", { name: "Dana" }));
+      await settle();
+      calls.at(-1).reject(new TypeError(words));
+      await settle();
+      assert.equal(o.error.name, "TypeError", "(still no answer, for those who ask: js/offline.js)");
+      said.push(o.error.message);
+    }
+    assert.deepEqual(said, Array(3).fill("Can't reach Aurora. Check your connection and try again."));
+    // the proxy in front, while the server restarts
+    const o = outcome(api.updateProfile("p1", { name: "Dana" }));
+    await settle();
+    calls.at(-1).resolve(new Response("<html>502 Bad Gateway</html>", { status: 502 }));
+    await settle();
+    assert.equal(o.error.status, 502);
+    assert.equal(o.error.message, "Something went wrong on the server. Try again in a moment.");
+  });
+});
+
 test("a request that fails outright is still retried twice, and the caller's own abort is still the caller's", async (t) => {
   const { api } = await load("api.js");
   await withPage(t, async ({ calls, tick }) => {
