@@ -116,8 +116,9 @@ const info = (o = {}) => {
     }
   } else if (by && Array.isArray(o.boots)) {
     // pm2 / systemd keep their own books; the nearest thing here is how many
-    // times this server has started (lib/health.js counts every boot).
-    out.restartsLastDay = Math.max(0, o.boots.filter((b) => now - b < DAY).length - 1);
+    // times this server has started (lib/health.js counts every boot), but for the
+    // very first.
+    out.restartsLastDay = o.boots.slice(1).filter((b) => now - b < DAY).length;
   }
   return out;
 };

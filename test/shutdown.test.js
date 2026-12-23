@@ -208,9 +208,12 @@ test("info: what the admin page shows for each arrangement", () => {
   const noFile = supervisor.info({ env: { AURORA_SUPERVISOR: "keeper" }, now, state: null });
   assert.equal(noFile.supervised, true);
   assert.equal(noFile.restartsLastDay, null, "unknown is not zero");
-  const pm2 = supervisor.info({ env: { pm_id: "0" }, now, boots: [now - 30 * H, now - 3 * H, now - 2 * H, now - 1000] });
-  assert.equal(pm2.by, "pm2");
-  assert.equal(pm2.restartsLastDay, 2, "three boots in the day = two restarts");
+  const pm2 = (...hoursAgo) => supervisor.info({ env: { pm_id: "0" }, now, boots: hoursAgo.map((h) => now - h * H) });
+  assert.equal(pm2(1).by, "pm2");
+  assert.equal(pm2(3, 2, 0.1).restartsLastDay, 2, "installed today: the first start is no restart");
+  assert.equal(pm2(700, 1).restartsLastDay, 1, "up for a month, then a crash an hour ago");
+  assert.equal(pm2(30, 3, 2, 0.1).restartsLastDay, 3);
+  assert.equal(pm2(700).restartsLastDay, 0);
 });
 
 test("the healer's verdict: unsupervised is a finding, a parked keeper a failure, a few crashes a warning", () => {
