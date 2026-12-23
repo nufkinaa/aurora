@@ -3,9 +3,10 @@
 // starts during a run of presses, and a move drops what had not started.
 import {setActiveProfile, setBaseUrl, setSession, HeroItem} from '../../src/api';
 import {cardArt, heroArt, heroStandIn, prefetchable} from '../../src/cardArt';
-import {forgetDrawn, markDrawn, wasDrawn} from '../../src/blur';
+import {blurOf, forgetDrawn, markDrawn, takeBlur, wasDrawn} from '../../src/blur';
 import {clearImageMemory} from '../../src/perfTier';
 import {clearProfileCaches} from '../../src/profileScope';
+import {noteMove} from '../../src/settle';
 import {artFirst, artIdle, artNow, planPrefetch, IDLE_MS, LIMITS, LIMITS_LITE, LIMITS_LOW, _artInternals} from '../../src/artPrefetch';
 
 let mockLow = false;
@@ -89,6 +90,19 @@ describe('what stands in for a title\'s large picture', () => {
   });
 });
 
+describe('the placeholders', () => {
+  const pic = (of: string) => `data:image/webp;base64,${of}`;
+  const answer = (from: number, n: number) => ({_blur: Object.fromEntries(Array.from({length: n}, (_, i) => [`/img/b${from + i}`, pic(String(from + i))]))});
+  test('those sent again with the last answer are the last to go', () => {
+    takeBlur(answer(0, 300)); // Home, at the start
+    takeBlur(answer(1000, 2700)); // an evening of walls
+    takeBlur(answer(0, 300)); // Home again
+    takeBlur(answer(5000, 300)); // and one more wall
+    expect(blurOf('/img/b0')).toBe(pic('0'));
+    expect(blurOf('/img/b1000')).toBeNull();
+  });
+});
+
 describe('planPrefetch', () => {
   const s = (u: string) => ({uri: u});
   test('in order, each address once, nothing already known, at most max', () => {
@@ -125,6 +139,7 @@ describe('at rest only, a few at a time', () => {
     jest.restoreAllMocks();
   });
   const wish = (from: number, n: number) => () => Array.from({length: n}, (_, i) => prefetchable(poster(from + i)));
+  const uris = (from: number, n: number) => wish(from, n)().map(s => s!.uri);
 
   test('nothing is asked for while presses keep coming; one rest asks, four at a time, with the headers', async () => {
     for (let i = 0; i < 10; i++) {
@@ -172,6 +187,17 @@ describe('at rest only, a few at a time', () => {
     expect(calls.length + _artInternals.queued()).toBe(LIMITS.total);
   });
 
+  test('a page that was left wishes for nothing more: the wall that is rested on gets its own pictures', () => {
+    noteMove();
+    artIdle('row', wish(320, 6)); // Home, only passed through
+    artIdle('shelves', wish(330, 14));
+    noteMove();
+    artIdle('grid', wish(350, 14));
+    jest.advanceTimersByTime(IDLE_MS);
+    expect(calls.map(c => c.uri)).toEqual(uris(350, 4));
+    expect(_artInternals.queued()).toBe(10);
+  });
+
   test('a picture this run has drawn is not asked for again', async () => {
     artIdle('row', wish(700, 6));
     jest.advanceTimersByTime(IDLE_MS);
@@ -185,8 +211,6 @@ describe('at rest only, a few at a time', () => {
     jest.advanceTimersByTime(IDLE_MS);
     expect(calls.length).toBe(6);
   });
-
-  const uris = (from: number, n: number) => wish(from, n)().map(s => s!.uri);
 
   test('what OK would open is not thrown away by the shelf\'s own wish at the same rest', async () => {
     artIdle('row', wish(800, 6));

@@ -148,8 +148,13 @@ const dropQueued = () => {
   batch.n -= queue.length;
   queue = [];
 };
-// Any focus move, also one that did not come through artIdle (a hero button, the rail).
-onMove(dropQueued);
+// Any focus move, also one that did not come through artIdle (a hero button, the rail). What the places wished
+// for is over with it too: those on the page where focus lands say anew what they want, right behind this. (The
+// shelves of a page that was only passed through went first, and the wall that was rested on got nothing.)
+onMove(() => {
+  dropQueued();
+  wants.clear();
+});
 
 /** Focus moved. `slot` now wants these pictures when the remote next rests;
  *  whatever an earlier rest had queued and not started is dropped. */
