@@ -435,7 +435,7 @@ const tellPerson = (profileId, data) => {
 };
 // Something this person did on one device changes what their Home and My List hold: their
 // open devices read those again. Said once for a handful of changes, and not when the only one
-// open is the one it was done on (`by`: lib/viewer.js). One whose socket opens soon after is told
+// open is the one it was done on (`by`: lib/viewer.js; none: it came from none of them). One whose socket opens soon after is told
 // too: what its page shows may have been read before the change.
 const HOME_MOVED_MS = 1000;
 const HOME_MOVED_NEWS_MS = 15 * 1000;

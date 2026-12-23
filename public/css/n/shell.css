@@ -40,10 +40,6 @@ dl.keys { display: grid; grid-template-columns: auto 1fr; gap: 13px 20px; align-
 .avatar > img { grid-area: 1 / 1; width: 100%; height: 100%; object-fit: cover; }
 /* (closed eyes, over the face for a moment: avatar.js) */
 .avatar .lid { opacity: 0; } .avatar.shut .lid { opacity: 1; }
-.you { max-width: 640px; }
-.you-head { display: flex; align-items: center; gap: 16px; margin: 8px 0 18px; }
-.you-head h1 { margin: 0; }
-.you-head .avatar { width: 64px; height: 64px; border-radius: 21px; font-size: 33px; flex: none; }
 
 /* The dock: a phone's five places, a tablet's seven (index.html), words always there */
 .dock { display: none; }

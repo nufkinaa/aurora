@@ -50,7 +50,6 @@ const startInstance = async ({ verbose = false, config = {}, tree = null, cores 
   for (const f of MEASURED) { try { kept[`cache/${f}`] = JSON.parse(require("fs").readFileSync(path.join(__dirname, ".runs", f), "utf8")); } catch {} }
   const srv = await server.start({
     verbose,
-    bootMs: 180000, // (a busy machine: what is measured comes after)
     seed: kept,
     ...(cores > 0 ? { preload: [path.join(__dirname, "pin.js")], env: { TTFF_CORES: String(cores) } } : {}),
     config: {

@@ -121,10 +121,14 @@ test("every write that changes the answer ends the kept one at once", async () =
   await fresh("the library changed", () => { scanner.index.version = (scanner.index.version || 0) + 1; });
 });
 
-test("somebody else watching leaves my kept answer alone; nothing is kept past two minutes", async () => {
+test("what somebody else does leaves my kept answer alone; nothing is kept past two minutes", async () => {
   await ask("ann", {});
   for (let i = 0; i < 5; i++) profiles.setProgress("bob", `torrent|${"d".repeat(40)}|0`, 100 + i * 5, 6000, { title: "Bob's", imdbId: "tt9288888", type: "movie" });
-  assert.equal((await ask("ann", {})).kept, true, "bob watching: ann's answer stays");
+  profiles.setRating("bob", "tt9288888", 5);
+  profiles.addSearch("bob", "dune");
+  profiles.setLikedGenres("bob", ["Comedy"]);
+  profiles.markProgress("bob", [{ itemId: `torrent|${"d".repeat(40)}|0`, watched: true, duration: 6000 }]);
+  assert.equal((await ask("ann", {})).kept, true, "bob's evening: ann's answer stays");
   const bob = await ask("bob", {});
   assert.equal(bob.text, composed("bob"));
   for (const e of pool._internals.entries.values()) e.at = Date.now() - pool.MAX_AGE_MS - 1;
@@ -139,4 +143,14 @@ test("its own pool: Home's kept answers are not pushed out, and the pool is boun
   assert.equal(memo._internals.entries.size, 0, "nothing in Home's pool");
   assert.equal(pool._internals.entries.size, 2);
   assert.ok(pool.MAX_ENTRIES <= 64);
+});
+
+test("after a scan everybody's history is found under its titles again, and each person's by themselves when they ask first", async () => {
+  const row = { position: 60, duration: 6000, finished: false, updatedAt: Date.now() };
+  for (const [p, id] of [["ann", "tt9300001"], ["bob", "tt9300002"]]) profiles.stateOf(p).progress[`stream|${id}`] = { ...row };
+  scanner.index.version++;
+  scanner.events.emit("scanned", { changed: true, version: scanner.index.version });
+  assert.equal(profiles.getTitleRow("bob", "tt9300002").position, 60, "asked in the same moment");
+  for (let i = 0; i < 100 && !profiles.stateOf("ann").titles.tt9300001; i++) await new Promise((r) => setTimeout(r, 5));
+  assert.equal(profiles.stateOf("ann").titles.tt9300001.position, 60, "and the one nobody asked for");
 });

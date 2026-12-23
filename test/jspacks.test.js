@@ -122,3 +122,25 @@ test("an import whose address is not written out stands in a module of /js/ itse
     assert.match(url, /^\/js\/[^/]+\.js$/);
   }
 });
+
+test("a page does not wait for the packs for ever: the single modules come instead, and the packs with the next one", { skip: none }, async (t) => {
+  const dir = path.join(PUBLIC);
+  const real = jspacks.current;
+  let ready = null;
+  const packs = await real(dir, assetver.BOOT_ENTRIES);
+  jspacks.current = () => (ready ? packs : new Promise(() => {}));
+  const wait = assetver.PACK_WAIT_MS;
+  assetver.PACK_WAIT_MS = 50;
+  assetver._internals.finished.clear();
+  t.after(() => { jspacks.current = real; assetver.PACK_WAIT_MS = wait; assetver._internals.finished.clear(); });
+  const app = require("express")();
+  app.get("/", (req, res) => assetver.sendShell(dir)(res, "index.html"));
+  const server = await new Promise((r) => { const s = app.listen(0, "127.0.0.1", () => r(s)); });
+  t.after(() => server.close());
+  const page = async () => { const r = await fetch(`http://127.0.0.1:${server.address().port}/`); assert.equal(r.headers.get("cache-control"), "no-cache"); return r.text(); };
+  const bare = await page();
+  assert.match(bare, /js\/main\.js/);
+  assert.doesNotMatch(bare, /\.pack\.js/);
+  ready = true;
+  assert.match(await page(), /\.pack\.js/);
+});

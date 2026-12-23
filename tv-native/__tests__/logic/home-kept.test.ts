@@ -89,3 +89,12 @@ test('sameParties: equal by what the hero band draws', () => {
   expect(sameParties([p()], [])).toBe(false);
   expect(sameParties([p(), p({code: 'X'})], [p({code: 'X'}), p()])).toBe(false);
 });
+
+test('a watch history that has not changed is not carried and read again on the next title page', async () => {
+  queue({status: 200, body: JSON.stringify({progress: {a: {position: 5, duration: 9, updatedAt: 1}}, ratings: {}}), etag: '"h1-br"'}, {status: 304});
+  const a = await api.state('pstate');
+  const b = await api.state('pstate');
+  expect(sent[1].headers['If-None-Match']).toBe('"h1-br"');
+  expect(b).toBe(a);
+  expect(api.stateKept('pstate')).toBe(a);
+});
