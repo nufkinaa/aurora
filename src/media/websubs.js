@@ -49,9 +49,7 @@ const fetchJson = async (url, ms = 12000) => {
 // The Stremio OpenSubtitles addon: one call gives every language, which we then
 // throw all but two of away.
 const fromOpenSubtitles = async (ttType, imdbId, season, episode) => {
-  const id = ttType === "series" && season && episode
-    ? `${imdbId}:${season}:${episode}`
-    : imdbId;
+  const id = ttType === "series" ? `${imdbId}:${season}:${episode}` : imdbId;
   let data;
   try {
     data = await fetchJson(`${OPENSUBS_BASE}/subtitles/${ttType}/${id}.json`);
@@ -172,9 +170,13 @@ const releaseScore = (target, cand, { targetFps = null, candFps = null } = {}) =
 // `opts.release`: the name of the release being watched; `opts.fps`: its frame rate.
 // Without a release, CAM/Telesync files still go to the back. Ties keep the
 // providers' interleaved order (Wizdom first for Hebrew).
+const known = (n) => n != null && n !== "" && Number.isInteger(Number(n));
 const list = async (type, imdbId, season, episode, opts = {}) => {
   if (!/^tt\d+$/i.test(imdbId || "")) return [];
   const ttType = type === "series" || type === "show" ? "series" : "movie";
+  // (a special is season 0; an episode nobody knows the number of has no subtitles to
+  // look up, and the show's own would be another episode's)
+  if (ttType === "series" && !(known(season) && known(episode))) return [];
 
   const [os, wz] = await Promise.all([
     fromOpenSubtitles(ttType, imdbId, season, episode),

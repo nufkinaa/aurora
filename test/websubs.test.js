@@ -238,6 +238,24 @@ test("a provider that throws doesn't lose the tracks that worked", async () => {
   fs.rmSync(path.dirname(video), { recursive: true, force: true });
 });
 
+// ---------- asking the providers ----------
+const upstream = require("../src/lib/upstream");
+const asking = (t, answer) => {
+  const urls = [];
+  t.mock.method(upstream, "json", async (url, opts) => { urls.push({ url, opts }); return answer(url); });
+  return urls;
+};
+const wizdom = /wizdom/;
+
+test("a special is asked for as season 0; an episode without a number is not asked for as the whole show", async (t) => {
+  const urls = asking(t, (url) => (wizdom.test(url) ? [] : { subtitles: [] }));
+  await websubs.list("series", "tt1234567", 0, 3);
+  assert.match(urls.find((x) => !wizdom.test(x.url)).url, /tt1234567:0:3\.json$/);
+  urls.length = 0;
+  assert.deepEqual([...await websubs.list("series", "tt1234567", 2, null)], []);
+  assert.deepEqual(urls, []);
+});
+
 // ---------- formats that arrive wearing an .srt name ----------
 //
 // A real library turned up three of these, and every one of them is unplayable
