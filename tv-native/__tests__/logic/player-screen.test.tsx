@@ -210,6 +210,16 @@ describe('the panels', () => {
     expect(nav.replace).toHaveBeenCalledWith('Player', expect.objectContaining({id: 'e3'}));
   });
 
+  test('the episodes of a short season: all of them are there, once each, whatever files there are', async () => {
+    const files = [1, 2, 3, 3, 4, 5, 6].map((n, i) => ({id: n === 4 ? 'e4' : `f${i}`, season: 1, episode: n, title: `Name ${n}`}));
+    await open(episode, {}, (id: string) => (id === 's1' ? {id, type: 'show', title: 'Dark', seasons: [{number: 1, episodes: files}]} : {...episode, id}));
+    await start();
+    await key('down');
+    await wait(100);
+    expect(said().match(/Name \d/g)).toEqual([1, 2, 3, 4, 5, 6].map(n => `Name ${n}`));
+    expect(drawn().findAll(n => n.props.getItemLayout)[0].props.initialScrollIndex).toBe(0); // (else the first ones are never drawn)
+  });
+
   test('Who is this?: beside the standing picture, the subtitles make room, Back returns to the bar', async () => {
     mockServer.xray = {cast: [{name: 'Zendaya', role: 'Chani'}]};
     await open(film);

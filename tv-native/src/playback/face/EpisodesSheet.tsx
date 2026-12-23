@@ -18,6 +18,7 @@ const {colors, fontSize} = theme;
 const STILL = {w: 112, h: 63};
 const ROW = 80;
 const SEEN = 0.95;
+const SHORT = 8; // more than the screen holds
 
 const bare = (title?: string | null) => !title || /^Episode \d+$/.test(title);
 
@@ -130,9 +131,10 @@ export default function EpisodesSheet({p}: {p: Session}) {
             key={now?.number}
             data={list}
             keyExtractor={e => e.id}
-            initialScrollIndex={Math.max(0, at - 1)}
+            // (a list that has no need to scroll would wait for ever for what stands before its first row)
+            initialScrollIndex={list.length > SHORT ? Math.max(0, at - 1) : 0}
             getItemLayout={(_, i) => ({length: ROW, offset: LIST_FADE.start + ROW * i, index: i})}
-            initialNumToRender={7}
+            initialNumToRender={SHORT}
             windowSize={5}
             style={styles.list}
             contentContainerStyle={styles.listIn}

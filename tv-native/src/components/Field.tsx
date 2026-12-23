@@ -13,9 +13,9 @@ type Node = {requestTVFocus: () => void};
 // `beside`: the field stands at the left edge of a page with the menu, and LEFT opens that (the arrows are the
 // keyboard's own while it is open, so they are only heard here once it has closed). When the menu goes, this one
 // beside it gets the focus: the field itself would open the keyboard again, over whatever the menu led to.
-export default function Field({nodeRef, beside, ...rest}: React.ComponentProps<typeof TextInput> & {nodeRef?: React.Ref<Node>; beside?: React.RefObject<Node | null>}) {
+export default function Field({nodeRef, beside, ...rest}: React.ComponentProps<typeof TextInput> & {nodeRef?: React.Ref<Node>; beside?: React.RefObject<Partial<Node> | null>}) {
   const input = useRef<TextInput>(null);
-  const node = useRef<Node>({requestTVFocus: () => (beside?.current ? beside.current.requestTVFocus() : input.current?.focus())});
+  const node = useRef<Node>({requestTVFocus: () => (beside?.current?.requestTVFocus ? beside.current.requestTVFocus() : input.current?.focus())});
   useImperativeHandle(nodeRef, () => ({requestTVFocus: () => input.current?.focus()}), []);
   const [on, setOn] = useState(false);
   const {autoFocus = true} = rest;
