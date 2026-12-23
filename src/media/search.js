@@ -82,6 +82,13 @@ const canonWord = (w, i) => {
   const x = /^[a-z]+\d[a-z]+$/.test(w) ? w.replace(/\d/, (d) => LEET[d] || d) : w;
   return NUMWORD[x] || x;
 };
+// What only the capitals and the dots of a title say, gone once it is words: a V, an X or an I at the
+// end of a name, or of its part before a colon or a dash, is a number ("Rocky V", "Star Wars: Episode
+// I - …"), and initials are one word ("E.T.", "S.H.I.E.L.D.").
+const LONE = { I: "1", V: "5", X: "10" };
+const spellOut = (text) => text
+  .replace(/(?<![\p{L}\p{N}])(?:\p{L}\.)+\p{L}(?![\p{L}\p{N}])\.?/gu, (m) => m.replace(/\./g, ""))
+  .replace(/(?<=[^\s&] )[IVX](?=$|[:,]| [-–—(])/g, (c) => LONE[c]);
 // One spelling of a title or a query, ready to compare:
 //   s the words, w the word list, a without a leading article,
 //   q squashed (no spaces), aq squashed without the article
@@ -136,14 +143,15 @@ const forms = (text) => {
   if (hit) return hit;
   const n = norm(key);
   const words = n ? n.split(" ") : [];
-  const cw = words.map(canonWord);
+  const plain = spellOut(key);
+  const cw = (plain === key ? words : norm(plain).split(" ")).map(canonWord);
   const lw = words.map(leetWord);
-  const end = words.length - 1;
+  const last = cw[cw.length - 1];
   const out = {
     raw: mkView(words),
-    canon: cw.some((w, i) => w !== words[i]) ? mkView(cw) : null,
+    canon: cw.length !== words.length || cw.some((w, i) => w !== words[i]) ? mkView(cw) : null,
     // the number its last word is a word for, or null
-    num: end >= 0 && cw[end] !== words[end] ? cw[end] : null,
+    num: last !== words[words.length - 1] ? last : null,
     leet: lw.some((w, i) => w !== words[i]) ? mkView(lw) : null,
     // the script: "he" Hebrew letters only, "la" Latin only, null both or neither
     sc: scriptOf(n),
@@ -307,7 +315,7 @@ const LIFTED = 890; // …of a title in the library / the catalogue's first answ
 // ---------- the query ----------
 const parseQuery = (q) => {
   const text = String(q || "").slice(0, 80).trim();
-  const f = forms(text);
+  const f = forms(text.toLowerCase()); // (a capital somebody types says nothing: "The X" goes on as X-Files)
   const words = f.raw.w;
   let base = null;
   let yq = null;

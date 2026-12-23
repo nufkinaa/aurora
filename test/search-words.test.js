@@ -39,3 +39,33 @@ test("a number is found as digits and as a word, past ten as well", async () => 
   house({ library: [lib("L1", "movie", "Ocean's Twelve", 2004)] });
   assert.deepEqual(engine.suggest("oceans 1").map((s) => s.title), ["Ocean's Twelve"], "while the number is typed");
 });
+
+test("the fifth, the tenth, the first: a title's V, X and I are found by the number", async () => {
+  house({
+    movies: [cat("movie", "Rocky V", 1990), cat("movie", "Rocky", 1976), cat("movie", "Saw X", 2023), cat("movie", "Star Trek V: The Final Frontier", 1989),
+      cat("movie", "Star Wars: Episode V - The Empire Strikes Back", 1980), cat("movie", "Star Wars: Episode I - The Phantom Menace", 1999), cat("movie", "Batman v Superman: Dawn of Justice", 2016), cat("movie", "10 Things I Hate About You", 1999)],
+    shows: [cat("show", "Star Wars: The Clone Wars", 2008), cat("show", "The X-Files", 1993), cat("show", "The 100", 2014)],
+  });
+  assert.deepEqual(await found("rocky 5"), ["Rocky V"]);
+  assert.deepEqual(await found("saw 10"), ["Saw X"]);
+  assert.deepEqual(await found("star trek 5"), ["Star Trek V: The Final Frontier"]);
+  // (not a fifth episode of the first show that has Star Wars in its name)
+  for (const [q, want] of [["star wars episode 5", "Star Wars: Episode V - The Empire Strikes Back"], ["star wars episode 1", "Star Wars: Episode I - The Phantom Menace"]]) {
+    const r = await engine.search(q, { wait: true, commit: true });
+    assert.equal(r.results[0].title, want);
+    assert.equal(r.episode, undefined);
+  }
+  assert.equal((await found("rocky v"))[0], "Rocky V");
+  assert.deepEqual(await found("batman 5"), [], "a v between two names is no number");
+  assert.deepEqual(engine.suggest("The X").map((s) => s.title), ["The X-Files"], "nor is a letter somebody has just typed");
+});
+
+test("initials are a word: et, ai, shield", async () => {
+  house({ movies: [cat("movie", "E.T. the Extra-Terrestrial", 1982), cat("movie", "A.I. Artificial Intelligence", 2001), cat("movie", "P.S. I Love You", 2007), cat("movie", "Ettore", 1999)], shows: [cat("show", "Marvel's Agents of S.H.I.E.L.D.", 2013), cat("show", "The Shield", 2002)] });
+  assert.equal((await found("et"))[0], "E.T. the Extra-Terrestrial");
+  assert.equal((await found("e.t."))[0], "E.T. the Extra-Terrestrial");
+  assert.equal((await found("e t"))[0], "E.T. the Extra-Terrestrial");
+  assert.deepEqual(await found("ai"), ["A.I. Artificial Intelligence"]);
+  for (const q of ["ps i love you", "p.s. i love you", "p s i love you", "p.s. i lo"]) assert.deepEqual(await found(q), ["P.S. I Love You"], q);
+  assert.deepEqual(await found("agents of shield"), ["Marvel's Agents of S.H.I.E.L.D."]);
+});
