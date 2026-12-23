@@ -300,6 +300,18 @@ describe('a film that is not here', () => {
     expect(words()).not.toContain('Versions');
     expect(mockBacks).toHaveLength(0);
   });
+  test('Play without waiting: whoever went on to another page meanwhile is left alone there', async () => {
+    await open(card);
+    let found = (_: Any) => {};
+    (api as never as Any).torrentSources = () => new Promise(r => (found = r));
+    await press('detail.more');
+    await press('Play without waiting');
+    nav.isFocused = () => false;
+    await act(async () => found({streams: [{...good, dubbed: true}], release: null}));
+    await flush();
+    nav.isFocused = () => true;
+    expect(words()).not.toContain('Versions');
+  });
   test('a story longer than the two lines of the page can be read to its end', async () => {
     server.meta = {type: 'movie', title: 'The Film', synopsis: 'A former detective returns to the small town where her sister vanished twenty years ago, and nobody there wants the old case opened again, least of all he.', seasons: []};
     const told = () => words().filter(w => w === server.meta.synopsis).length;

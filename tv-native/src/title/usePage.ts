@@ -185,6 +185,7 @@ export function usePage(
   };
   const straight = async (ep: Ep | null) => {
     const found = await look(t, ep);
+    if (overlayOpen() || !navigation.isFocused()) return; // (they went on to something else)
     if (found.best) stream(ep, found.best, found.streams);
     else doors.versions(now.current, ep, true);
   };
