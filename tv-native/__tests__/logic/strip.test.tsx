@@ -7,8 +7,10 @@ jest.mock('../../src/components/Card', () => ({__esModule: true, default: () => 
 import Strip, {CardProps, StripApi} from '../../src/components/Strip';
 
 const focus: Record<number, (index: number) => void> = {};
+let claims: number[] = []; // the cards that ask for the focus as they are drawn
 const render = (item: string, card: CardProps) => {
   focus[card.index] = card.onFocus;
+  if (card.focus) claims.push(card.index);
   return <Text>{item}</Text>;
 };
 const names = (n: number) => Array.from({length: n}, (_, i) => `e${i}`);
@@ -34,6 +36,20 @@ test('a key held along the cast: a face stays until it has left the screen', asy
   for (let i = 0; i <= 14; i++) await go(i);
   expect(shown()).toEqual(expect.arrayContaining([9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]));
   expect(shown().length).toBeLessThanOrEqual(14);
+});
+
+// ("Episodes 1 to 30" opened: the first of them takes the focus. Its view was handed on to a later episode, and
+// the one that showed the first again on the way back took the focus as well: from the fifth to the first.)
+test('an opened season: the first episode takes the focus once, not again on the way back', async () => {
+  await act(async () => void (tree = TestRenderer.create(<Strip items={names(30)} keyOf={k => k} render={render} cardW={212} cardH={120} claim />)));
+  expect(claims).toContain(0);
+  await go(0);
+  claims = [];
+  for (let i = 1; i <= 14; i++) await go(i);
+  expect(shown()).not.toContain(0);
+  for (let i = 13; i >= 2; i--) await go(i);
+  expect(shown()).toContain(0);
+  expect(claims).toEqual([]);
 });
 
 // (a show nobody else knows, whose last episodes are taken off the disk on a phone: "Episodes" did nothing then)

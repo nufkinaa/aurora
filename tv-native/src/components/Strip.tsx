@@ -88,7 +88,7 @@ export default function Strip<T>({
       fn = el => {
         if (el) cards.set(index, el as Focus);
         else cards.delete(index);
-        if (aim && index === aim) setTarget(el as Focus | null);
+        if (aim && index === aim && at.current < 0) setTarget(el as Focus | null);
       };
       refs.set(index, fn);
     }
@@ -104,7 +104,7 @@ export default function Strip<T>({
         {slots.map((index, slot) =>
           index < 0 ? null : (
             <View key={`slot-${slot}`} style={[styles.slot, {left: geom.contentLeft + index * geom.step}]}>
-              {render(items[index], {index, ref: refOf(index), focus: !!claim && !index, onFocus: came})}
+              {render(items[index], {index, ref: refOf(index), focus: !!claim && !been && !index, onFocus: came})}
             </View>
           ),
         )}
