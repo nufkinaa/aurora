@@ -184,6 +184,23 @@ describe('the panels', () => {
     expect(said()).toContain('Stops in 29 min');
   });
 
+  test('the words of the film are not drawn again with every second of the bar, only in another look', async () => {
+    await open(film);
+    await start();
+    await key('up');
+    await press('Hebrew');
+    await wait(500);
+    await back();
+    await key('down');
+    const cue = () => drawn().findAll(n => (n.type as unknown) === 'Text' && n.children.join('').includes('שלום'))[0].props;
+    const was = cue();
+    await report(5);
+    await report(6);
+    expect(cue()).toBe(was);
+    await act(async () => void activePlayer()!.pause());
+    expect(cue()).toBe(was);
+  });
+
   test('DOWN: the episodes of a show, open at this one; another one is played', async () => {
     mockServer.nextEpisode = next;
     await open(episode);

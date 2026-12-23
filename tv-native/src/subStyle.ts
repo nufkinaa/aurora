@@ -110,15 +110,20 @@ export type CueLook = {
   shadow: boolean; // textShadow under the text
   outline: boolean; // the eight dark copies
 };
+// (one object for one set of choices: a cue is drawn again when its look changes, not with the bar over it)
+const looks = new Map<string, CueLook>();
 export const cueLook = (style: Partial<SubStyle>): CueLook => {
   const s = readStyle(style);
-  return {
+  const key = `${s.subColor} ${s.subWeight} ${s.subBg} ${s.subOpacity}`;
+  const look = looks.get(key) || {
     color: SUB_COLORS[s.subColor],
     fontWeight: s.subWeight === 'bold' ? '700' : '400',
     backgroundColor: s.subBg === 'box' ? `rgba(0,0,0,${s.subOpacity / 100})` : undefined,
     shadow: s.subBg === 'shadow',
     outline: s.subBg === 'outline',
   };
+  looks.set(key, look);
+  return look;
 };
 
 // ---- where the cue sits ----
