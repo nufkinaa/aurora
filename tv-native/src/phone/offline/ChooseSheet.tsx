@@ -1,6 +1,6 @@
 // "Download episodes": a season at a time, a line an episode, the next three ticked, one button. The ones on
 // the server come now, one after another; the others when they are ready.
-import React, {useEffect, useMemo, useState} from 'react';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {FlatList, StyleSheet, Text, View} from 'react-native';
 import {closeOverlay, openPanel} from '../../overlay';
 import {showToast} from '../../toast';
@@ -11,10 +11,10 @@ import Tap from '../ui/Tap';
 import Words from '../ui/Words';
 import {colors, radius, space, type} from '../theme';
 import {choose} from './choose';
-import {bytesAt, ChooseEp, ChooseRow, preTicked, standing, tickable, underName, usualSecs} from './chooseRules';
+import {bytesAt, ChooseEp, ChooseRow, fitting, preTicked, standing, Takes, tickable, underName, usualSecs, usualTakes} from './chooseRules';
 import {batchOf} from './news';
-import {fmtSize, markOf, markWords, OfflineQuality} from './rules';
-import {freeSpace, offlinePrefs, saveSeveral, useOffline} from './store';
+import {fmtSize, markOf, markWords, OfflineQuality, roomFor} from './rules';
+import {freeSpace, offlinePrefs, saveSeveral, takesHere, useOffline} from './store';
 import {sizeFor} from './wishAsk';
 import {addWish, useWishes} from './wishes';
 import {wishFor, wishOn} from './wishRules';
@@ -76,25 +76,40 @@ function Choose({show}: {show: ChooseShow}) {
   const [first] = useState(() => preTicked(rows, show.from));
   const [season, setSeason] = useState(first.season);
   const [ticked, setTicked] = useState(new Set(first.keys));
-  const [free, setFree] = useState(0);
+  const known = offlinePrefs().quality;
+  const quality = known === 'ask' ? '720' : known;
+  const [{free, takes}, setRoom] = useState<{free: number; takes: Takes}>({free: 0, takes: usualTakes(quality)});
+  const touched = useRef(false);
   useEffect(() => {
-    freeSpace().then(setFree);
-  }, []);
+    let on = true;
+    // (what this phone cannot play as it is takes other room than the file: the server knows, for one of them)
+    const one = rows.find(r => ticked.has(r.key) && r.libId && r.duration) || rows.find(r => r.st === 'ready' && r.duration);
+    Promise.all([freeSpace(), one ? takesHere(one.libId!, quality, one.duration!).catch(() => null) : null]).then(([room, said]) => {
+      if (!on) return;
+      const now = {free: room, takes: said || takes};
+      setRoom(now);
+      if (!touched.current) setTicked(new Set(fitting(rows.filter(r => ticked.has(r.key)), r => bytesAt(r, now.takes, usual), room).map(r => r.key)));
+    });
+    return () => {
+      on = false;
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const mine = rows.filter(r => r.season === season);
   const open = mine.filter(tickable);
   const allOn = open.every(r => ticked.has(r.key));
-  const flip = (list: ChooseRow[], on: boolean) =>
+  const flip = (list: ChooseRow[], on: boolean) => {
+    touched.current = true;
     setTicked(was => {
       const next = new Set(was);
       for (const r of list) if (on) next.add(r.key);
       else next.delete(r.key);
       return next;
     });
+  };
   const picked = rows.filter(r => ticked.has(r.key) && tickable(r));
-  const known = offlinePrefs().quality;
-  const bytes = picked.reduce((n, r) => n + bytesAt(r, known === 'ask' ? '720' : known, usual), 0);
-  const full = free > 0 && bytes > free;
+  const bytes = picked.reduce((n, r) => n + bytesAt(r, takes, usual), 0);
+  const full = !roomFor(bytes, free);
   return (
     <Sheet title="Download episodes" sub={show.title} scroll={false} onClose={closeOverlay} footer={<Foot n={picked.length} note={bytes ? `About ${fmtSize(bytes)}${full ? `. There is room for ${fmtSize(free)}.` : ''}` : ''} full={full} go={() => run(show, picked)} />}>
       <View style={s.top}>

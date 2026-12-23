@@ -17,6 +17,9 @@ describe('a finger on the film', () => {
   test('a pull from the top or the foot of the screen is the system’s', () => {
     expect(decideDrag(0, 40, {x: 100, y: 6}, screen)).toBeNull();
     expect(decideDrag(0, -40, {x: 700, y: 396}, screen)).toBeNull();
+    // (and from its sides: that is Back, not a minute further)
+    expect(decideDrag(60, 4, {x: 3, y: 200}, screen)).toBeNull();
+    expect(decideDrag(-60, 4, {x: 797, y: 200}, screen)).toBeNull();
   });
   test('a screen’s width is SEEK_SPAN_S, half the film for a short one, and never past its ends', () => {
     expect(seekTarget(600, 400, 400, 7200)).toBe(600 + SEEK_SPAN_S);

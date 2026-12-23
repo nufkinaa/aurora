@@ -85,7 +85,7 @@ test('one that was not found can be asked for again; one the admin refused canno
   await mount([job('Heat', {status: 'error', quality: '1080p', season: null}), job('Alien', {status: 'declined'})]);
   expect(lines()).toEqual(["Couldn't find Heat", 'Dana said no to Alien']);
   await press('Dana said no to Alien');
-  expect(panel().items.map(i => i.label)).toEqual(['About this title', 'Take it off this page']);
+  expect(panel().items.map(i => i.label)).toEqual(['Details', 'Take it off this page']);
   await press("Couldn't find Heat");
   await choose('Try again');
   expect(mockApi.requestDownload).toHaveBeenCalledWith(expect.objectContaining({infoHash: 'h-Heat', title: 'Heat', quality: '1080p', profile: 'p1'}));
@@ -95,7 +95,7 @@ test('one that was not found can be asked for again; one the admin refused canno
 test('another version that was not found: choose one, never the same request again', async () => {
   await mount([job('Heat', {status: 'error', replaces: {libraryId: 'lib1'}})]);
   await press('No other version of Heat yet');
-  expect(panel().items.map(i => i.label)).toEqual(['Choose another', 'About this title', 'Take it off this page']);
+  expect(panel().items.map(i => i.label)).toEqual(['Choose another', 'Details', 'Take it off this page']);
   await choose('Choose another');
   expect(mockReplace).toHaveBeenCalledWith(expect.objectContaining({libraryId: 'lib1'}));
 });

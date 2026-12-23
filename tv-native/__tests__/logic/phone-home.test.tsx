@@ -29,6 +29,7 @@ jest.mock('../../src/phone/ui/Note', () => mockHost('Note'));
 jest.mock('../../src/phone/ui/Empty', () => mockHost('Empty'));
 jest.mock('../../src/phone/ui/Bone', () => ({...mockHost('Bone'), BoneShelf: () => null}));
 jest.mock('../../src/phone/ui/Top', () => ({...mockHost('Top'), useBarBottom: () => 90, useTop: () => ({onScroll: () => {}})}));
+jest.mock('../../src/phone/ui/sides', () => ({useSides: () => ({left: 0, right: 0, width: 390, out: null, list: null, inList: null})}));
 jest.mock('../../src/phone/ui/Dock', () => ({useDockSpace: () => 80}));
 
 import Home from '../../src/phone/screens/Home';

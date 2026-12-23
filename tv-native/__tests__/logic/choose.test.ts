@@ -1,5 +1,5 @@
 // "Help me choose" and "Pick a few you loved": which titles stand there.
-import {Choice, choiceKey, heaps, nextChoice} from '../../src/choose';
+import {Choice, choiceKey, heaps, nextChoice, wasBefore} from '../../src/choose';
 import {dealTwelve} from '../../src/tasteTwelve';
 import type {HeroItem, HomeRow} from '../../src/api';
 import {endsWords} from '../../src/when';
@@ -32,6 +32,14 @@ test('one at a time, mostly from what fits; nothing twice until everything was s
   expect(choiceKey(again.it)).not.toBe(ids[7]);
   expect(nextChoice(all, seen, 'show', again)!.it.type).toBe('show');
   expect(nextChoice([heap('a', 2), [], []], new Set(), 'show')).toBeNull();
+});
+
+test('Back goes to one of the kind that is asked for now', () => {
+  const past = (...types: ('movie' | 'show')[]): Choice[] => types.map((type, i) => ({it: T(`${i}`, {type}), why: null}));
+  expect(wasBefore(past('movie', 'show', 'show', 'movie'), 'movie')).toBe(0);
+  expect(wasBefore(past('movie', 'show', 'show', 'movie'), '')).toBe(2);
+  expect(wasBefore(past('show', 'movie'), 'movie')).toBe(-1);
+  expect(wasBefore([], '')).toBe(-2);
 });
 
 test('when it would end', () => {

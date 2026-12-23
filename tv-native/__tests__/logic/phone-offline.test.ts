@@ -1,7 +1,7 @@
 // The phone's own copies: which size and sound, where one stands in words, where one begins, what is watched,
 // what stands on the page, which episodes are offered, what goes along on a trip (src/phone/offline/).
 import type {HeroItem, Item, Progress} from '../../src/api';
-import {bytesAt, ChooseRow, preTicked, standing, tickable, underName, usualSecs} from '../../src/phone/offline/chooseRules';
+import {bytesAt, ChooseRow, fitting, preTicked, standing, takesOf, tickable, underName, usualSecs, usualTakes} from '../../src/phone/offline/chooseRules';
 import {hereOf} from '../../src/phone/offline/hereRules';
 import {CLOCKS_APART_MS, defaultSound, fmtSize, fromSaver, markOf, markWords, nextSaved, noteOf, pickOption, resumeFrom, roomFor, sizeRows, soundLabel} from '../../src/phone/offline/rules';
 import {Copy, currentVolume, hasChoice, isWatched, readNext, smartCandidates, Volume, volumeName} from '../../src/phone/offline/storage';
@@ -96,6 +96,9 @@ test("where one begins: its own spot, or the server's when that is clearly newer
   expect(resumeFrom(c, {position: 900, finished: true, updatedAt: NOW + 10 * CLOCKS_APART_MS}).position).toBe(300);
   expect(resumeFrom(c, {position: 8, updatedAt: NOW + 10 * CLOCKS_APART_MS}).position).toBe(300);
   expect(resumeFrom({}, null).position).toBe(0);
+  // never played here: where they were on the server, whenever that was
+  expect(resumeFrom({}, {position: 1033, updatedAt: NOW - 10 * CLOCKS_APART_MS})).toEqual({position: 1033, updatedAt: NOW - 10 * CLOCKS_APART_MS});
+  expect(resumeFrom({position: 0}, {position: 1033, finished: true}).position).toBe(0);
   // it goes with the time of the spot it took
   expect(resumeFrom(c, {position: 900, updatedAt: NOW + 10 * CLOCKS_APART_MS}).updatedAt).toBe(NOW + 10 * CLOCKS_APART_MS);
   expect(resumeFrom(c, null).updatedAt).toBe(c.positionAt);
@@ -172,10 +175,25 @@ describe('choosing episodes', () => {
     expect(preTicked(rows).keys).toEqual(['1x3', '1x4', '1x5']);
   });
   test('the room: the file itself, or what its length comes to', () => {
-    expect(bytesAt(row(1), 'original')).toBe(GB);
-    expect(Math.round(bytesAt(row(1), '720') / 1024 ** 2)).toBe(717); // (2228 kbit/s, 45 minutes)
-    expect(bytesAt({duration: 0}, '480', 2700)).toBeGreaterThan(0);
+    expect(bytesAt(row(1), usualTakes('original'))).toBe(GB);
+    expect(Math.round(bytesAt(row(1), usualTakes('720')) / 1024 ** 2)).toBe(717); // (2228 kbit/s, 45 minutes)
+    expect(bytesAt({duration: 0}, usualTakes('480'), 2700)).toBeGreaterThan(0);
+    expect(bytesAt(row(1, {sizeBytes: GB / 4}), usualTakes('720'))).toBe(GB / 4);
     expect(usualSecs([{duration: 0}, {duration: 2600}, {duration: 2700}, {duration: 3000}])).toBe(2700);
+  });
+  test('a file this phone cannot play takes what its copy takes, however small the file is', () => {
+    const made = [{quality: '1080', sizeBytes: 1.2 * GB}, {quality: '720', sizeBytes: 0.6 * GB}];
+    const small = row(1, {sizeBytes: GB / 3});
+    expect(bytesAt(small, takesOf(made, 'original', 2700)!)).toBeCloseTo(1.2 * GB, -2);
+    expect(bytesAt(small, takesOf(made, '720', 2700)!)).toBeCloseTo(0.6 * GB, -2);
+    const withFile = [{quality: 'original', sizeBytes: GB / 3, whole: true}, ...made];
+    expect([takesOf(withFile, 'original', 2700), takesOf(withFile, '720', 2700)]).toEqual([{own: true, rate: 0}, {own: true, rate: 0}]);
+    expect(takesOf([], '720', 2700)).toBeNull();
+  });
+  test('only as many come ticked as there is room for, and the first one always', () => {
+    const three = [row(1), row(2), row(3)];
+    const at = (free: number) => fitting(three, r => r.sizeBytes!, free).map(r => r.episode);
+    expect([at(10 * GB), at(2.2 * GB), at(0.5 * GB), at(0)]).toEqual([[1, 2, 3], [1, 2], [1], [1, 2, 3]]);
   });
   test('what a line says', () => {
     expect([row(1), row(1, {seen: true}), row(1, {st: 'saved'}), row(1, {st: 'saving', word: '42%'}), row(1, {st: 'later'}), row(1, {st: 'later', aired: false})].map(underName)).toEqual([

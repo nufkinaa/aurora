@@ -9,9 +9,8 @@ import {colors, EASE, edge, FIXED, motion, radius, ramp, size, type} from '../th
 import Icon, {IconName} from '../ui/Icon';
 import Tap from '../ui/Tap';
 import Words from '../ui/Words';
-import type {Place} from './look';
+import {Place, SHARE} from './look';
 
-const SHARE = 0.68; // of the screen's height, upright
 
 /** A page of a panel that is not its first: Back goes one step. */
 export const useBack = (on: boolean, back: () => void) => {

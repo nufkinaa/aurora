@@ -7,10 +7,18 @@ import {isOpen} from '../../realtime';
 
 const AFTER_MS = 4000;
 const EVERY_MS = 1500;
+const WAKES_MS = 900;
 type Away = 'line' | 'server' | null;
 export const awayWords = (why: Away) => (why === 'line' ? 'No connection' : "Can't reach Aurora. Trying again.");
 
 const N = (NativeModules as {AuroraOffline?: {network(): Promise<string>}}).AuroraOffline;
+const offLine = async () => (await N?.network().catch(() => 'other')) === 'none';
+/** No line at all, looked at twice: one that is just waking up counts as one. */
+export const noLine = async () => {
+  if (!(await offLine())) return false;
+  await new Promise<void>(r => setTimeout(r, WAKES_MS));
+  return offLine();
+};
 let away: Away = null;
 let since = Date.now(); // seen open, or not looked at before
 let timer: ReturnType<typeof setInterval> | null = null;
@@ -18,7 +26,7 @@ const subs = new Set<() => void>();
 async function look() {
   if (isOpen()) since = Date.now();
   const gone = Date.now() - since >= AFTER_MS;
-  const now: Away = !gone ? null : (await N?.network().catch(() => 'other')) === 'none' ? 'line' : 'server';
+  const now: Away = !gone ? null : (await offLine()) ? 'line' : 'server';
   if (now === away) return;
   away = now;
   for (const fn of [...subs]) fn();

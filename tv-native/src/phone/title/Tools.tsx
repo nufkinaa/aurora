@@ -14,7 +14,7 @@ import {phoneNative} from '../native';
 import {Tool} from '../ui/Btn';
 import {useSideways} from '../ui/Hero';
 import Menu from '../ui/Menu';
-import {canDownload, chooseEpisodes, copyOf, download, isHere, pressLater, shortly, wishFor} from './device';
+import {canDownload, chooseEpisodes, copyOf, download, isHere, movingOf, pressLater, shortly, wishFor} from './device';
 import {openMore, openRate, RATE_ICONS} from './More';
 
 type Props = {page: TitlePage; listed: boolean; onList: () => void};
@@ -22,7 +22,9 @@ type Props = {page: TitlePage; listed: boolean; onList: () => void};
 export default function Tools({page, listed, onList}: Props) {
   const {t, ready, liked, rate, canGet, kids, place} = page;
   const card = asCard(t);
-  const copy = copyOf(useOffline(), t, null);
+  const saved = useOffline();
+  const copy = copyOf(saved, t, null);
+  const moving = movingOf(saved, t);
   useWishes();
   const wished = !t.isShow && !t.lib && ready && !!wishFor(t, null);
 
@@ -58,7 +60,7 @@ export default function Tools({page, listed, onList}: Props) {
       {canDownload() && !kids ? (
         <Tool
           icon={isHere(copy) ? 'check' : 'download'}
-          label={wished ? 'When ready' : t.isShow ? 'Download' : shortly(copy)}
+          label={wished ? 'When ready' : shortly(t.isShow ? moving : copy)}
           on={isHere(copy)}
           says={wished ? "Downloads when it's ready" : copy ? undefined : 'Download to this device'}
           disabled={ready && !t.lib && !canGet}

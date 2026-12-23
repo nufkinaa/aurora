@@ -45,7 +45,7 @@ export default function SoundSheet({p, fxWhy}: {p: Session; fxWhy: string | null
   const [far, setFar] = useState(false);
   const on = trackOn(p);
   // (in the order they had when the panel came up: a choice moves the tick, not the lines)
-  const [first] = useState(subKey);
+  const [first] = useState(subKey || p.subWas);
   const lines = langLines(tracks, {wanted: langCode(prefs.subLang), on: first});
   const has = (l: LangLine<Track>) => l.tracks.some(t => t.key === subKey);
   const chosen = [...lines.near, ...lines.far].find(has);

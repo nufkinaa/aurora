@@ -149,7 +149,7 @@ const TORRENTIO_BASE = "https://torrentio.strem.fun";
 const CINEMETA_BASE = "https://v3-cinemeta.strem.io";
 const STREAMS_TTL = 6 * 3600 * 1000;
 // Bump when the parser or the ranking changes: older cached lists must recompute.
-const STREAMS_V = 7;
+const STREAMS_V = 8;
 // A cached source list is only ever answered from while it is under six hours old
 // and of today's shape (getSources below). Older ones are dropped when the file is
 // loaded and before each save: the file is held in memory and written whole. `ids`
@@ -763,14 +763,14 @@ const toStream = (s, ttType) => {
 
 // Torrentio's rows → the list as it is cached and served: one row per
 // torrent, ranked, capped, the ★ Best marked.
-const rankList = (rows, ttType) => {
+const rankList = (rows, ttType, film = null) => {
   const seen = new Set();
   let streams = (rows || [])
     .map((s) => toStream(s, ttType))
     .filter((s) => {
       if (!s.infoHash || seen.has(s.infoHash)) return false;
       seen.add(s.infoHash);
-      return true;
+      return !(film && releasekind.isOtherFilm(`${s.release} ${s.filename}`, film));
     })
     // Best-value first (valueScore; episodes use a much lower size cap than movies).
     // Burned-in subtitles below every clean copy, cinema copies at the very end.
@@ -791,6 +791,15 @@ const rankList = (rows, ttType) => {
   // other source; never a cinema copy, never a dub).
   markBest(streams);
   return streams;
+};
+
+// What a film is called and when it came out, as far as it is known here (releasekind.isOtherFilm).
+const filmFacts = (imdbId, title, year) => {
+  const held = scanner.allItems().find((i) => i.imdbId === imdbId);
+  let meta = null;
+  try { meta = require("./discover").metaCached("movie", imdbId); } catch {}
+  const titles = [meta && meta.title, held && held.title, /^tt\d+$/i.test(title) ? null : title].filter(Boolean);
+  return { titles, year: parseInt((meta && meta.year) || year || (held && held.year), 10) || null };
 };
 
 // …and what people here REPORTED about them ("Get another version":
@@ -829,7 +838,7 @@ const getSources = async (type, title, year, season, episode) => {
   for (const s of data.streams || []) {
     if (s && s.infoHash) sourcesByHash.set(s.infoHash, trackersFromSources(s.sources));
   }
-  const streams = rankList(data.streams || [], ttType);
+  const streams = rankList(data.streams || [], ttType, ttType === "movie" ? filmFacts(imdbId, title, year) : null);
 
   STORE.data.streams[cacheKey] = { at: Date.now(), streams, v: STREAMS_V };
   pruneStreams();

@@ -453,7 +453,7 @@ const statusLine = ({ on = true, prepared = { episodes: 0, films: 0 }, ahead = 0
   const fl = prepared.films || 0;
   const n = ep + fl;
   const parts = [];
-  if (n > 0) parts.push(fl === 0 ? `${plural(ep, "episode", "episodes")} prepared` : ep === 0 ? `${plural(fl, "film", "films")} prepared` : `${plural(n, "title", "titles")} prepared`);
+  if (n > 0) parts.push(fl === 0 ? `${plural(ep, "episode", "episodes")} prepared` : ep === 0 ? `${plural(fl, "movie", "movies")} prepared` : `${plural(n, "title", "titles")} prepared`);
   if (ahead > 0) parts.push(`${ahead} downloaded ahead`);
   const what = parts.length ? parts.join(", ") : "nothing prepared yet";
   const tail =

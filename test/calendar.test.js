@@ -524,7 +524,7 @@ test("a month's line and the next-up line", () => {
   assert.equal(monthLine([]), null);
   const e = (kind, type = "show", imdbId = "tt1") => ({ kind, type, imdbId });
   assert.equal(monthLine([e("episode")]), "1 release");
-  assert.equal(monthLine([e("premiere"), e("episode"), e("cinema", "movie", "tt2"), e("home", "movie", "tt2")]), "4 releases · 1 premiere · 1 film");
+  assert.equal(monthLine([e("premiere"), e("episode"), e("cinema", "movie", "tt2"), e("home", "movie", "tt2")]), "4 releases · 1 premiere · 1 movie");
   assert.deepEqual([whenWords(0), whenWords(1), whenWords(5)], ["Today", "Tomorrow", "In 5 days"]);
   const titles = [
     { imdbId: "tt0000301", type: "show", title: "Aired", why: ["list"] },

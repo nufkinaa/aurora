@@ -1,7 +1,7 @@
 // Home: one title carries it, the one you are in the middle of, then the rows. What is on it and how a
 // new answer gets there without moving anything: ../../useHome.ts.
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {FlatList, ListRenderItemInfo, StyleSheet, View, ViewToken, useWindowDimensions} from 'react-native';
+import {FlatList, ListRenderItemInfo, RefreshControl, StyleSheet, View, ViewToken, useWindowDimensions} from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {useIsFocused} from '@react-navigation/native';
 import {HeroItem, HomeRow, PartySummary} from '../../api';
@@ -33,7 +33,8 @@ import Hero, {heroArt, useHeroHeight, useSideways} from '../ui/Hero';
 import Note from '../ui/Note';
 import Shelf from '../ui/Shelf';
 import Top, {useBarBottom, useTop} from '../ui/Top';
-import {radius, size, space} from '../theme';
+import {useSides} from '../ui/sides';
+import {colors, radius, size, space} from '../theme';
 
 const fromWhom = (i: HeroItem) => i.meta || null; // "From Dana"
 const isFile = (i: HeroItem) => i.type === 'movie' && i.source !== 'stream' && !!i.id && !String(i.id).startsWith('torrent|');
@@ -50,6 +51,7 @@ export default function Home() {
   const dock = useDockSpace();
   const top = useTop();
   const sideways = useSideways();
+  const sides = useSides();
   const list = useRef<FlatList<HomeRow>>(null);
 
   // ---- what the viewer sees now, for the merge ----
@@ -63,7 +65,7 @@ export default function Home() {
     above: rowsSeen.current.length ? Math.max(0, rowsRef.current.findIndex(r => r.id === rowsSeen.current[0])) : 0,
     heroVisible: y.current < heroH,
   }));
-  const {data, error, retry, remove, viewMoved} = useHome(profileId, live, look);
+  const {data, error, retry, pull, remove, viewMoved} = useHome(profileId, live, look);
   const parties = useParties(live, profileId);
 
   // The title on show stays as long as somebody looks at it; another one takes over only before the page
@@ -128,6 +130,15 @@ export default function Home() {
     if (canNavigate(nav as never)) nav.push('Player', {...r, party: p.code});
   };
   const all = useCallback(() => nav.push('Household', undefined), [nav]);
+  const [pulled, setPulled] = useState(false);
+  const refresh = () => {
+    setPulled(true);
+    touched.current = false;
+    pull().then(ok => {
+      setPulled(false);
+      if (!ok) showToast("Can't reach Aurora right now");
+    });
+  };
 
   // ---- the page ----
   const row = useCallback(
@@ -206,7 +217,9 @@ export default function Home() {
             </View>
           )
         }
-        contentContainerStyle={{paddingBottom: dock}}
+        style={sides.list}
+        contentContainerStyle={[{paddingBottom: dock}, sides.inList]}
+        refreshControl={<RefreshControl refreshing={pulled} onRefresh={refresh} progressViewOffset={barBottom} colors={[colors.primary]} progressBackgroundColor={colors.toast} />}
         onViewableItemsChanged={onRows}
         viewabilityConfig={SEEN}
         onScroll={e => {

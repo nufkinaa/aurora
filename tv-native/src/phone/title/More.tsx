@@ -1,10 +1,11 @@
 // The menus of a title's page: More, a season, an episode, what one thought of it. Lines that do not apply
 // are not there; the order never changes.
 import React from 'react';
+import {AppState, Share} from 'react-native';
 import type {HeroItem} from '../../api';
 import {canNavigate} from '../../navLock';
 import {closeOverlay, openPanel, openTrailer} from '../../overlay';
-import {createParty, sendPartyState} from '../../party';
+import {createParty, inviteWords, sendPartyState} from '../../party';
 import {PLAY_ON} from '../../remote/playOnWords';
 import {replaceOffered} from '../../replaceLogic';
 import {rootNav} from '../../rootNav';
@@ -19,6 +20,7 @@ import {copyLines} from '../offline/lines';
 import {removeWish} from '../offline/wishes';
 import {phoneNative} from '../native';
 import {useDevices} from '../remote/controller';
+import AskSheet from '../sheets/AskSheet';
 import ReplaceSheet from '../sheets/ReplaceSheet';
 import {sendToTv} from '../remote/playOnTv';
 import type {IconName} from '../ui/Icon';
@@ -84,17 +86,34 @@ const versionsLine = (page: TitlePage, ep: Ep | null): MenuLines[number] => {
   );
 };
 
-async function together(page: TitlePage, ep: Ep | null) {
+/** Once the app is in front again: a system sheet that comes up takes it to the back first. */
+const whenBack = (then: () => void) => {
+  const go = () => {
+    clearTimeout(never);
+    sub.remove();
+    then();
+  };
+  const sub = AppState.addEventListener('change', st => (st === 'active' ? go() : clearTimeout(never)));
+  const never = setTimeout(go, 1500);
+};
+const askWho = (page: TitlePage, ep: Ep | null) => {
   const nav = rootNav().nav as unknown as {push: (screen: string, params: object) => void};
   const it = wire(page, ep);
-  try {
-    const p = await createParty({id: it.id, title: it.title, showTitle: it.showTitle, season: it.season, episode: it.episode, cover: it.cover} as never);
-    sendPartyState(false, placeOf(page, ep), 'sync');
-    if (canNavigate(nav as never)) nav.push('Player', {id: it.id, title: it.title, party: p.code});
-  } catch (e) {
-    showToast((e as Error)?.message || FAILED);
-  }
-}
+  const start = async (to: string[], first?: (code: string) => Promise<unknown>) => {
+    try {
+      const p = await createParty({id: it.id, title: it.title, showTitle: it.showTitle, season: it.season, episode: it.episode, cover: it.cover} as never, to);
+      sendPartyState(false, placeOf(page, ep), 'sync');
+      const watch = () => canNavigate(nav as never) && nav.push('Player', {id: it.id, title: it.title, party: p.code});
+      if (!first) return watch();
+      await first(p.code);
+      whenBack(watch);
+    } catch (e) {
+      showToast((e as Error)?.message || FAILED);
+    }
+  };
+  const link = (code: string) => Share.share({message: inviteWords(ep ? `${page.t.name} ${epCode(ep)}` : page.t.name, code), title: 'Watch together'}).catch(() => {});
+  openPanel(<AskSheet title={it} start={to => void start(to)} link={() => void start([], link)} />);
+};
 
 export const openMore = (page: TitlePage) => openPanel(<More page={page} />);
 function More({page}: {page: TitlePage}) {
@@ -116,7 +135,7 @@ function More({page}: {page: TitlePage}) {
         // (a show's versions, and what is wrong with one, are its episodes': their own menus)
         t.isShow ? [] : [versionsLine(page, null), wrongLine(page, null)],
         [
-          !!file && !kids && {icon: 'people', label: 'Watch together', uiId: 'detail.party', onPress: () => together(page, ep)},
+          !!file && !kids && {icon: 'people', label: 'Watch together', uiId: 'detail.party', onPress: () => askWho(page, ep)},
           // (on the picture itself until it has been begun)
           place.begun && t.trailers.length > 0 && {icon: 'clapper', label: 'Trailer', uiId: 'detail.trailer', onPress: () => trailer(page)},
           !file &&

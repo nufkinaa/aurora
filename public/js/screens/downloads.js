@@ -164,7 +164,7 @@ export const renderDownloads = async (root) => {
     key: `s:${j.id}`, name: nameOfJob(j), cover: coverOf(j), note: whenWords(j), share: shareOf(j),
     lines: () => [
       can && j.imdbId && !wishes.wishFor(wanted(j)) && { icon: icons.downloadDevice, label: "Download when it's ready", sub: "Onto this device", do: () => wishes.askWish(wanted(j)).catch(() => toast("That didn't work. Try again.")), ui: "downloads.offline.wish" },
-      titlePage(j) && { icon: icons.info, label: "About this title", to: titlePage(j), ui: "downloads.open" },
+      titlePage(j) && { icon: icons.info, label: "Details", to: titlePage(j), ui: "downloads.open" },
       j.status !== "done" && { icon: icons.close, label: "Stop getting it", do: () => askCancelDownload(j), ui: "downloads.cancel" }],
   }));
   const copyRows = () => offline.listJobsFor(viewer()).map((j) => {
@@ -197,7 +197,7 @@ export const renderDownloads = async (root) => {
         meta: js.length > 1 ? `${js.length} episodes` : ep || (p && p.position > 10 ? "" : came(j.doneAt)), share: p && p.duration > 0 && p.position > 10 ? p.position / p.duration : 0,
         lines: () => [
           { icon: icons.play, label: js.length > 1 ? `Play ${ep}` : "Play", do: play, ui: "downloads.play" },
-          titlePage(j) && { icon: icons.info, label: "About this title", to: titlePage(j), ui: "downloads.open" },
+          titlePage(j) && { icon: icons.info, label: "Details", to: titlePage(j), ui: "downloads.open" },
           can && js.length === 1 && { icon: icons.downloadDevice, label: "Download to this device", do: () => bring(j), ui: "downloads.save" }],
       };
     }).sort((a, b) => b.at - a.at);

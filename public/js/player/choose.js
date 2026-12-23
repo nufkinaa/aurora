@@ -16,6 +16,7 @@ export const addChoose = (player) => {
   const { item } = player;
   let timing = false; // "Not in time?" is unfolded
   let others = false; // so are the other languages
+  let first = null; // the one that was on when the panel came up: a choice moves the tick, not the lines
 
   const pick = (i) => {
     const t = i >= 0 ? (item.subtitles || [])[i] : null;
@@ -61,7 +62,8 @@ export const addChoose = (player) => {
     const on = player.activeTrack;
     // Yours first, in the order you asked for them; the rest behind one line.
     const mine = player.wantedSubs();
-    const rank = (g) => { const i = mine.indexOf(g.code); return i >= 0 ? i : g.at.includes(on) ? 5 : g.ours ? 6 : 9; };
+    if (first == null) first = on;
+    const rank = (g) => { const i = mine.indexOf(g.code); return i >= 0 ? i : g.at.includes(first) ? 5 : g.ours ? 6 : 9; };
     groups.sort((a, b) => rank(a) - rank(b));
     const near = groups.length <= 4 ? groups : groups.filter((g) => rank(g) < 9);
     const far = groups.filter((g) => !near.includes(g));
@@ -113,7 +115,7 @@ export const addChoose = (player) => {
 
   player.panels.sound = {
     label: "Subtitles and sound",
-    start: () => { timing = false; others = false; },
+    start: () => { timing = false; others = false; if (player.activeTrack >= 0) first = player.activeTrack; },
     build: () => [subtitles(), sound()],
   };
 };

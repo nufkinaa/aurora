@@ -95,8 +95,9 @@ const s = StyleSheet.create({
   small: {color: colors.textDim, marginBottom: 5},
   name: {...type.sheet, fontSize: 23.2, lineHeight: 28, letterSpacing: -0.6},
   facts: {marginTop: 6, alignItems: 'flex-start'},
-  acts: {flexDirection: 'row', gap: 8, marginTop: 14},
-  play: {flexShrink: 1, minHeight: 46},
+  // ("Resume S1 E3" has a line of its own)
+  acts: {flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14},
+  play: {minHeight: 46, paddingHorizontal: 14},
   square: {width: 46, minHeight: 46},
   gap: {marginTop: 14},
 });

@@ -2,10 +2,10 @@
 // others, a face to send, and the way out.
 import React, {useCallback, useRef, useState} from 'react';
 import {ActivityIndicator, Share, StyleSheet, Text, View} from 'react-native';
-import {getBaseUrl, HouseholdPerson} from '../../api';
+import type {HouseholdPerson} from '../../api';
 import {useAskIn} from '../../askIn';
 import {iso, ltr} from '../../householdRecs';
-import {nextHost, party, REACTIONS, sendPartyReaction} from '../../party';
+import {inviteWords, nextHost, party, REACTIONS, sendPartyReaction} from '../../party';
 import {at, episodeOf, nameOf, seasonOf} from '../../playback/parts/label';
 import type {Session} from '../../playback/session';
 import {colors, radius, type} from '../theme';
@@ -79,8 +79,7 @@ export default function TogetherPanel({p}: {p: Session}) {
   const next = nextHost();
   const invite = () => {
     const what = [nameOf(p), at(seasonOf(p), episodeOf(p))].filter(Boolean).join(' ');
-    const url = `${getBaseUrl()}/#/party/${one.code}`;
-    Share.share({message: `Watch ${what} with me on Aurora. Code ${one.code}: ${url}`, title: 'Watch together'}).catch(() => {});
+    Share.share({message: inviteWords(what, one.code), title: 'Watch together'}).catch(() => {});
   };
   return (
     <>
@@ -95,11 +94,12 @@ export default function TogetherPanel({p}: {p: Session}) {
         </View>
       ))}
       <Btn primary uiId="player.party.ask" label="Ask somebody in" onPress={() => setAsking(true)} style={s.main} />
-      <Btn quiet uiId="player.party.share" label="Send the link" onPress={invite} style={s.main} />
-      <Text style={[type.body, s.code]} accessibilityLabel={`or the code ${one.code.split('').join(' ')}`}>
-        {'or the code  '}
-        <Text style={s.letters}>{one.code}</Text>
-      </Text>
+      <View style={s.link}>
+        <Btn quiet uiId="player.party.share" label="Send the link" onPress={invite} />
+        <Text style={s.letters} accessibilityLabel={`or the code ${one.code.split('').join(' ')}`}>
+          {one.code}
+        </Text>
+      </View>
       {next ? (
         <View style={s.faces}>
           {REACTIONS.map(e => (
@@ -121,12 +121,12 @@ export default function TogetherPanel({p}: {p: Session}) {
 
 const s = StyleSheet.create({
   main: {marginHorizontal: IN - 10, marginVertical: 6},
-  member: {flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 54, paddingHorizontal: IN - 10, borderRadius: radius.picture, overflow: 'hidden'},
+  member: {flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48, paddingHorizontal: IN - 10, borderRadius: radius.picture, overflow: 'hidden'},
   away: {opacity: 0.55},
   group: {paddingHorizontal: IN - 10, paddingTop: 12, paddingBottom: 4},
   wait: {alignSelf: 'flex-start', marginLeft: IN - 10, marginVertical: 14},
   name: {flex: 1},
-  code: {textAlign: 'center', paddingVertical: 8},
+  link: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingRight: IN},
   letters: {color: colors.text, fontSize: 18.6, fontWeight: '700', letterSpacing: 2.6},
   faces: {flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 6, paddingTop: 4, borderTopWidth: 1, borderTopColor: colors.line},
   face: {minWidth: 40, height: 48, alignItems: 'center', justifyContent: 'center', borderRadius: radius.picture, flexShrink: 1},

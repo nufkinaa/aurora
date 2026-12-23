@@ -72,11 +72,13 @@ const ffmpeg = (args, maxBuffer) => spawner().run(config.FFMPEG, ["-v", "error",
 // Beside the picture: `<file>.ink`, empty when it is fine as it is, else the readable one.
 const done = new Map(); // file -> promise of the path to send
 const MAX = 4000;
+// Judged before this moment: by an older rule, so once more.
+const RULE_SINCE = Date.parse("2026-12-23T03:00:00Z");
 const look = async (file) => {
   const own = `${file}.ink`;
   try {
     const [a, b] = await Promise.all([fs.promises.stat(own), fs.promises.stat(file)]);
-    if (a.mtimeMs >= b.mtimeMs) return a.size ? own : file;
+    if (a.mtimeMs >= Math.max(b.mtimeMs, RULE_SINCE)) return a.size ? own : file;
   } catch {}
   const seen = await ffmpeg(["-i", file, "-vf", `scale=${LOOK}:-1:flags=area,format=rgba`, "-frames:v", "1", "-f", "rawvideo", "-"], LOOK * LOOK * 32);
   if (seen.code !== 0 || !seen.stdout.length) return file;

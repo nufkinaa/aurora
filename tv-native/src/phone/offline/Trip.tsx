@@ -42,14 +42,14 @@ const go = async (rows: TripRow[]) => {
   }
 };
 
-type Found = {rows: TripRow[]; room: number} | 'failed' | null;
+type Found = {rows: TripRow[]; free: number; room: number} | 'failed' | null;
 function Lengths() {
   const [found, setFound] = useState<Found>(null);
   const close = useCloseSheet();
   useEffect(() => {
     let on = true;
     Promise.all([look(getActiveProfile() || ''), freeSpace()]).then(
-      ([rows, free]) => on && setFound({rows, room: free ? Math.max(0, free - SPARE) : Infinity}),
+      ([rows, free]) => on && setFound({rows, free, room: free ? Math.max(0, free - SPARE) : Infinity}),
       () => on && setFound('failed'),
     );
     return () => {
@@ -71,7 +71,7 @@ function Lengths() {
   const known = offlinePrefs().quality;
   const list = offers(found.rows, found.room, known === 'ask' ? '720' : known);
   if (!list.length)
-    return <Text style={[type.body, s.note]}>{found.rows.length ? 'There is no room left on this device.' : "Everything you're watching is already here. Add movies and shows to My List, and they come along."}</Text>;
+    return <Text style={[type.body, s.note]}>{found.rows.length ? `There is room for ${fmtSize(found.free)} on this device. That is too little for a trip.` : "Everything you're watching is already here. Add movies and shows to My List, and they come along."}</Text>;
   return (
     <>
       {list.map(l => (

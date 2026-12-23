@@ -14,7 +14,7 @@ import { api } from "./api.js";
 import { state, loadLibrary, progressFor } from "./state.js";
 import * as offline from "./offline.js";
 import { whenIndexed, copyHere } from "./offlineUi.js";
-import { bytesAt } from "./offlineChoose.js";
+import { bytesAt, usualTakes } from "./offlineChoose.js";
 import { saveSeveral, sayBatch } from "./offlineButtons.js";
 import { land } from "./land.js";
 
@@ -154,11 +154,12 @@ export const suggestions = async ({ perShow = 3, limit = 40 } = {}) => {
 // `room` bytes at `quality`. -> { rows, bytes }
 export const plan = (rows, minutes, { room = Infinity, quality = "720" } = {}) => {
   const out = [];
+  const takes = usualTakes(quality);
   let left = minutes * 60;
   let bytes = 0;
   for (const r of rows) {
     if (left <= 0) break;
-    const b = bytesAt({ sizeBytes: r.item.sizeBytes || 0, duration: r.full }, quality);
+    const b = bytesAt({ sizeBytes: r.item.sizeBytes || 0, duration: r.full }, takes);
     if (bytes + b > room) continue; // (a smaller one further down may still fit)
     out.push(r);
     bytes += b;
@@ -206,7 +207,7 @@ export const openTrip = () => {
       l.node.onclick = () => go(p.rows);
     }
     note.hidden = some;
-    if (!some) note.textContent = rows.length ? "There is no room left on this device." : "Everything you're watching is already here. Add movies and shows to My List, and they come along.";
+    if (!some) note.textContent = rows.length ? `There is room for ${fmtBytes(sum.free)} on this device. That is too little for a trip.` : "Everything you're watching is already here. Add movies and shows to My List, and they come along.";
     const first = lines.find((l) => !l.node.hidden);
     if (first && dlg.card.contains(document.activeElement)) land(first.node);
   });

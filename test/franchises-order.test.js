@@ -113,7 +113,7 @@ test("continue the franchise: the moment it was last watched comes along (Home s
 test("the franchise page's summary counts main entries", () => {
   const onServer = (x) => x.imdbId === "tt0000001" || x.imdbId === "tt0000002";
   const stateOf = (x) => (x.imdbId === "tt0000003" ? "watched" : null);
-  assert.equal(logic.summaryOf(fr, { onServer, stateOf }), "4 films · 1 optional · 1 on the server · 1 watched");
+  assert.equal(logic.summaryOf(fr, { onServer, stateOf }), "4 movies · 1 optional · 1 on the server · 1 watched");
   const films = franchises.build([{ ...raw, id: "f", entries: raw.entries.filter((x) => x.type === "movie"), story: undefined }]).byId.get("f");
-  assert.equal(logic.summaryOf(films, { onServer: () => false, stateOf: () => null }), "4 films · 0 on the server");
+  assert.equal(logic.summaryOf(films, { onServer: () => false, stateOf: () => null }), "4 movies · 0 on the server");
 });

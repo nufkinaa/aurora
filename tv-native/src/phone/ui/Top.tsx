@@ -7,6 +7,7 @@ import {useNavigation} from '@react-navigation/native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {IconBtn} from './Btn';
 import Tap from './Tap';
+import {useSides} from './sides';
 import {setTab} from '../tabs';
 import {colors, EASE, motion, ramp, size, space, type} from '../theme';
 
@@ -61,17 +62,18 @@ type Props = {
 export default function Top({bar, title, bare, right}: Props) {
   const nav = useNavigation();
   const insets = useSafeAreaInsets();
+  const {out} = useSides();
   const h = insets.top + size.bar;
   const opened = nav.canGoBack();
   const slide = bar && {transform: [{translateY: bar.away.interpolate({inputRange: [0, 1], outputRange: [0, -(h + 1)]})}]};
-  const clock = bar ? <Animated.View pointerEvents="none" style={[s.clock, {height: insets.top * 1.3, opacity: bare ? bar.moved : bar.away}]} /> : null;
+  const clock = bar ? <Animated.View pointerEvents="none" style={[s.clock, {height: insets.top * 1.3, opacity: bare ? bar.moved : bar.away}, out]} /> : null;
   if (bare) return clock;
   return (
     <>
       {clock}
       <Animated.View pointerEvents="box-none" style={[s.bar, {height: h, paddingTop: insets.top}, slide]}>
-        <Animated.View pointerEvents="none" style={[s.fade, {height: h + FADE_BELOW}, bar && {opacity: bar.moved.interpolate({inputRange: [0, 1], outputRange: [1, 0]})}]} />
-        {bar ? <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.sheet, {opacity: bar.moved}]} /> : null}
+        <Animated.View pointerEvents="none" style={[s.fade, {height: h + FADE_BELOW}, out, bar && {opacity: bar.moved.interpolate({inputRange: [0, 1], outputRange: [1, 0]})}]} />
+        {bar ? <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.sheet, out, {opacity: bar.moved}]} /> : null}
         {opened ? (
           <IconBtn icon="back" says="Back" color={colors.text} onPress={() => nav.canGoBack() && nav.goBack()} style={s.back} />
         ) : (

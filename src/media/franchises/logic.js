@@ -101,7 +101,7 @@ const continueFor = (fr, order, { stateOf, lastAt = () => 0, now = Date.now() })
 const summaryOf = (fr, { onServer, stateOf }) => {
   const main = mainOf(listOf(fr, "release"));
   const films = main.every((e) => e.type === "movie");
-  const kind = films ? (main.length === 1 ? "film" : "films") : main.length === 1 ? "title" : "titles";
+  const kind = films ? (main.length === 1 ? "movie" : "movies") : main.length === 1 ? "title" : "titles";
   const have = main.filter((e) => onServer(e)).length;
   const seen = main.filter((e) => stateOf(e) === "watched").length;
   const optional = listOf(fr, "release").length - main.length;

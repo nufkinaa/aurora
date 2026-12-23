@@ -132,4 +132,19 @@ const tierOf = (s) => (s && (s.cam || s.prerelease) ? 2 : s && s.hardsub ? 1 : 0
 // starts by itself, "Save & watch")? Never a pre-release copy, never a dub.
 const pickable = (s) => !!s && !s.cam && !s.prerelease && !s.dubbed;
 
-module.exports = { classify, tierOf, pickable, WORDS, _internals: { tokensOf, readName, namesOf } };
+// The lists hold other films too, put under this one by mistake ("Megamind … Button of Doom, 2010" among the
+// copies of "The Curious Case of Benjamin Button", 2008). One is told by both signs together: fewer than half
+// of the title's words in its names, and a year that is not the film's (a year's difference is none). A
+// translated name with the right year, or with no year at all, stays.
+const SMALL_WORDS = new Set(["the", "a", "an", "of", "and", "in", "on", "at", "to", "for", "with"]);
+const plainWords = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+const isOtherFilm = (names, { titles = [], year = null } = {}) => {
+  const words = new Set(plainWords(names));
+  const wanted = titles.map((t) => { const all = [...new Set(plainWords(t))]; const own = all.filter((w) => !SMALL_WORDS.has(w)); return own.length ? own : all; }).filter((w) => w.length);
+  if (!wanted.length || !year) return false;
+  if (wanted.some((w) => w.filter((x) => words.has(x)).length * 2 >= w.length)) return false;
+  const years = [...words].filter((w) => /^(19|20)\d\d$/.test(w)).map(Number);
+  return years.length > 0 && !years.some((y) => Math.abs(y - year) <= 1);
+};
+
+module.exports = { classify, tierOf, pickable, isOtherFilm, WORDS, _internals: { tokensOf, readName, namesOf } };

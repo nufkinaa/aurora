@@ -12,7 +12,7 @@ import {uiHit} from '../../telemetry';
 import {phoneNative} from '../native';
 import Btn, {IconBtn} from '../ui/Btn';
 import Pic, {artSrc} from '../ui/Pic';
-import {colors, radius, space, type} from '../theme';
+import {colors, radius, type} from '../theme';
 
 const ANSWERS: {verdict: GroupVerdict; way: string; word: string; uiId: string}[] = [
   {verdict: 'no', way: 'left', word: 'No', uiId: 'group.no'},
@@ -100,7 +100,7 @@ export default function VoteDeck({s, receivedAt, colours, canUndo, onVote, onUnd
     </>
   );
   return (
-    <View style={[s2.root, {paddingTop: insets.top + 6, paddingBottom: insets.bottom + 6, paddingLeft: space.page + insets.left, paddingRight: space.page + insets.right}]}>
+    <View style={[s2.root, {paddingTop: insets.top + 6, paddingBottom: insets.bottom + 6}]}>
       <View style={s2.top}>
         <IconBtn icon="close" says="Leave" uiId="group.leave" onPress={onLeave} style={s2.close} />
         <Seats s={s} colours={colours} small />

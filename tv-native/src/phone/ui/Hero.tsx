@@ -2,7 +2,8 @@
 // button, and the light along the edge as far as you are through it. Home's first screen, a title's page.
 // Put another title in and the picture, the words and the light move over to it.
 import React, {useEffect, useRef, useState} from 'react';
-import {Animated, Image, StyleSheet, Text, View, useWindowDimensions} from 'react-native';
+import {Animated, Image, StyleSheet, Text, View, ViewStyle, useWindowDimensions} from 'react-native';
+import {useSides} from './sides';
 import {useDockHeight} from './Dock';
 import {useAboveDock} from './foot';
 import Icon from './Icon';
@@ -74,8 +75,7 @@ export default function Hero({item, share = 0, power, facts, small, big, ends, s
   const key = item.showId || item.id || item.imdbId;
   const own = !!(after || waiting); // a title's own page: Back stands at its top
   const {by, lift} = useLift(h, size.bend + (beside ? 24 : own ? 26 : 40));
-  const {width} = useWindowDimensions();
-  const aside = by && beside && own && width > 700 ? size.tap / by : 0; // (past Back, not under it)
+  const {out} = useSides();
 
   // the words of another title come up in the place of the last ones
   const up = useRef(new Animated.Value(1)).current;
@@ -89,13 +89,13 @@ export default function Hero({item, share = 0, power, facts, small, big, ends, s
 
   return (
     <View style={{height: h}}>
-      <Art item={item} share={share} power={power} bend={size.bend}>
+      <Art item={item} share={share} power={power} bend={size.bend} out={out}>
         {beside ? null : own ? <View style={[StyleSheet.absoluteFill, s.deep]} /> : null}
         {waiting ? <View style={[StyleSheet.absoluteFill, s.rest]} /> : null}
         {waiting ? <Rise /> : null}
       </Art>
-      {beside ? <Shade /> : null}
-      <Animated.View style={[s.say, own && s.sayLow, beside && s.sayBeside, beside && !!after && s.sayWide, {opacity: up, transform: [{translateX: Animated.multiply(lift, aside)}, {translateY: Animated.subtract(up.interpolate({inputRange: [0, 1], outputRange: [10, 0]}), lift)}]}]}>
+      {beside ? <Shade out={out} /> : null}
+      <Animated.View style={[s.say, own && s.sayLow, beside && s.sayBeside, beside && own && s.sayPast, beside && !!after && s.sayWide, {opacity: up, transform: [{translateY: Animated.subtract(up.interpolate({inputRange: [0, 1], outputRange: [10, 0]}), lift)}]}]}>
         <Say item={item} facts={facts} small={small} big={big} ends={ends} story={beside && by ? null : story} />
         {beside && after ? (
           // (there is no height for two rows of them)
@@ -118,13 +118,13 @@ export default function Hero({item, share = 0, power, facts, small, big, ends, s
 export const heroArt = (item: HeroItem) => sized(imdbOf(item) ? `${HUB}/background/medium/${imdbOf(item)}/img` : item.backdrop, ART_PX);
 
 /** A title's picture, the shade its words lie on, and the horizon it ends at (`bend` 0: no edge of its own). */
-export function Art({item, share = 0, power, bend, children}: {item: HeroItem; share?: number; power?: number; bend: number; /** lies on it, cut along its edge */ children?: React.ReactNode}) {
+export function Art({item, share = 0, power, bend, out, children}: {item: HeroItem; share?: number; power?: number; bend: number; /** past the camera's strip */ out?: ViewStyle | null; /** lies on it, cut along its edge */ children?: React.ReactNode}) {
   const first = heroArt(item);
   const poster = item.cover || item.poster;
   const second = sized(item.backdrop || poster, item.backdrop ? ART_PX : 480);
   return (
     <AuroraHeroArt
-      style={StyleSheet.absoluteFill}
+      style={[StyleSheet.absoluteFill, out]}
       pointerEvents="none"
       uri={first?.uri || ''}
       headersJson={headers(first)}
@@ -141,7 +141,7 @@ export function Art({item, share = 0, power, bend, children}: {item: HeroItem; s
 }
 
 /** Under words that stand beside the picture's middle. */
-export const Shade = () => <View pointerEvents="none" style={s.shade} />;
+export const Shade = ({out}: {out?: ViewStyle | null}) => <View pointerEvents="none" style={[s.shade, out]} />;
 
 /** Its name, its facts and a line or two about it. */
 export function Say({item, facts, small, big, ends, story}: Pick<Props, 'item' | 'facts' | 'small' | 'big' | 'ends' | 'story'>) {
@@ -294,6 +294,8 @@ const s = StyleSheet.create({
   acts: {alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, marginTop: 18},
   // (the white one keeps a width of its own, the row does not cross the screen)
   actsBeside: {alignSelf: 'flex-start', minWidth: 370},
+  // (Back stands at the page's edge, and there is no height to stand under it)
+  sayPast: {left: space.page + size.tap - 8},
   sayWide: {maxWidth: 640},
   oneRow: {flexDirection: 'row', alignItems: 'center', gap: 16, marginTop: 20},
   actsFirst: {width: 270, flexDirection: 'row'},

@@ -2,13 +2,14 @@
 // above and under them scrolls along. Made for a library of many thousands: only the rows near the
 // screen exist, and a row whose posters are the same is not drawn again.
 import React, {memo, useCallback, useMemo, useState} from 'react';
-import {FlatList, FlatListProps, StyleSheet, View, useWindowDimensions} from 'react-native';
+import {FlatList, FlatListProps, StyleSheet, View} from 'react-native';
 import Bone from './Bone';
 import Card from './Card';
 import {useDockSpace} from './Dock';
 import {HeroItem} from '../../api';
 import {LISTS} from '../lowEnd';
 import {space} from '../theme';
+import {useSides} from './sides';
 
 const gapOf = (window: number) => (window <= 760 ? {across: space.gap, down: space.gap} : {across: 18, down: 26});
 export const gridColumns = (window: number) => {
@@ -62,8 +63,7 @@ type Props = {
 export type GridList = FlatList<Row>;
 
 export default function Grid({items, groups, onPress, onMenu, words, more, picked, dim, header, footer, empty, onEndReached, refreshControl, listRef, onScroll, bottom}: Props) {
-  const {width} = useWindowDimensions();
-  const {cols, gap, card} = gridOf(width);
+  const {cols, gap, card} = gridOf(useSides().width);
   const dock = useDockSpace();
   const [headH, setHeadH] = useState(0);
   const rows = useMemo(() => {
@@ -121,8 +121,7 @@ export default function Grid({items, groups, onPress, onMenu, words, more, picke
 
 /** Posters that are on their way. */
 export const BoneGrid = memo(function BoneGrid({rows = 4}: {rows?: number}) {
-  const {width} = useWindowDimensions();
-  const {cols, gap, card} = gridOf(width);
+  const {cols, gap, card} = gridOf(useSides().width);
   return (
     <View importantForAccessibility="no-hide-descendants">
       {Array.from({length: rows}, (_, r) => (

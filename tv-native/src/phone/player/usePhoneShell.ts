@@ -1,14 +1,15 @@
 // The phone round the film: which way it is held, the screen kept on, the small window, a call that comes
 // in, headphones pulled out, the lock. And where the subtitles stand on a screen of this shape.
 import {useEffect, useMemo, useRef, useState} from 'react';
-import {AppState, BackHandler, Platform} from 'react-native';
+import {Animated, AppState, BackHandler, Platform} from 'react-native';
 import type {Session} from '../../playback/session';
 import {CUE_PX, cueBottomFor, SubStyle} from '../../subStyle';
 import {onAway, onSeen, onPipChange, onTurn, phoneNative} from '../native';
 import {cardOf, cardWidth} from './Cards';
 import {makeDrag} from './drag';
 import {Held, heldNow, hold, letGo} from './held';
-import {BIG, usePlace} from './look';
+import {EASE, motion} from '../theme';
+import {BIG, SHARE, usePlace} from './look';
 
 const RELAYOUT_MS = 80;
 const UNLOCK_MS = 3500;
@@ -18,8 +19,10 @@ const BACK_MS = 3000;
 // a phone is held closer than a television
 const WORDS = 0.84;
 const CARD_TALL = 150;
-// in the small window: how many of these letters stand beside each other in its width
+// in the small window: how many of these letters stand beside each other in its width, and never larger than
+// this (for a moment its width is still the whole screen's)
 const PIP_WORDS = 21;
+const PIP_PX = 16;
 
 export const usePhoneShell = (p: Session) => {
   const [now, setNow] = useState(heldNow);
@@ -175,17 +178,27 @@ export const usePhoneShell = (p: Session) => {
   const drag = useMemo(() => makeDrag(p), [p]);
   const {controls, panel, pictured, duration} = p.s;
   const {fit} = now;
+  // (`duration`: the film's shape is known with it)
+  const tall = pictured || duration ? Math.min(height, width * (p.shape.h / p.shape.w)) : 0;
+  // Upright a panel comes up over the middle: the picture goes above it, since what is chosen there is seen on it.
+  const above = height * (1 - SHARE);
+  const raised = !wide && !inPip && !!panel && fit === 'fit' && tall > 0;
+  const rise = raised ? Math.max(0, height / 2 - place.safe.top - Math.max(above - place.safe.top, tall) / 2) : 0;
+  const lift = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (wide || inPip) lift.setValue(0);
+    else Animated.timing(lift, {toValue: -rise, duration: rise ? motion.in : motion.out, easing: EASE, useNativeDriver: true}).start();
+  }, [lift, rise, wide, inPip]);
   /** Where the subtitles stand and how large they are. Upright they are under the picture. */
   const words = (style: Pick<SubStyle, 'subSize' | 'subPos'>) => {
-    if (inPip) return {bottom: 4, right: 0, sizePx: Math.round(width / PIP_WORDS)};
+    if (inPip) return {bottom: 4, right: 0, sizePx: Math.min(PIP_PX, Math.round(width / PIP_WORDS))};
     const card = !!cardOf(p);
     const over = controls ? place.deck + (wide ? 2 : 14) : place.foot + (wide ? 16 : 40);
     const right = !wide ? 0 : panel ? place.panel + place.side : card && controls ? cardWidth(place) + place.side : 0;
-    // (`duration`: the film's shape is known with it)
-    const tall = pictured || duration ? Math.min(height, width * (p.shape.h / p.shape.w)) : 0;
     const whole = !wide && fit === 'fit' && tall > 0;
     // (upright the largest would leave two words to a line)
     const size = Math.round(Math.min(CUE_PX[style.subSize] * WORDS, width / 13));
+    if (raised) return {bottom: height - Math.min(above, (height + tall) / 2 - rise) + 8, right: 0, sizePx: size};
     const under = (height + tall) / 2 + 10;
     if (whole && style.subPos !== 'raised' && under < height - place.deck - (card ? CARD_TALL : 0) - 80) return {top: under, right: 0, sizePx: size};
     const bottom = whole ? Math.max(over, (height - tall) / 2 + 8) : cueBottomFor(style.subPos, over, height);
@@ -201,6 +214,7 @@ export const usePhoneShell = (p: Session) => {
     // (the player tells Android the same with every play and pause: it has to know it too)
     film: {...film, enterPictureInPictureOnLeave: small && Number(Platform.Version) >= 31},
     words,
+    lift,
     inPip,
     asks: !!asks,
     showUnlock,

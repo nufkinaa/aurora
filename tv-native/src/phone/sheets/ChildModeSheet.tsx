@@ -14,7 +14,7 @@ import Btn, {Stack} from '../ui/Btn';
 import Field from '../ui/Field';
 import Sheet, {CloseBtn, useCloseSheet, useFirstField} from '../ui/Sheet';
 import Tap from '../ui/Tap';
-import {colors, edge, FIXED, radius, type} from '../theme';
+import {colors, FIXED, radius, size, type} from '../theme';
 
 const DIGITS = 'The passcode is 4 to 6 digits.';
 
@@ -102,9 +102,9 @@ function Ages({now, onPick}: {now: number; onPick: (a: number) => void}) {
   return (
     <View style={s.ages} accessibilityRole="radiogroup" accessibilityLabel="Who is watching?">
       {AGES.map(a => (
-        <Tap key={a} hitSlop={0} uiId="child.age" accessibilityRole="radio" accessibilityLabel={ageWords(a)} accessibilityState={{checked: a === now}} onPress={() => onPick(a)} style={[s.age, a === 0 && s.all, a === now && s.chosen]}>
-          <Text style={[type.buttonSmall, a === now ? null : s.quiet]} numberOfLines={1} maxFontSizeMultiplier={FIXED}>
-            {a === 0 ? 'All ages' : a}
+        <Tap key={a} hitSlop={0} uiId="child.age" accessibilityRole="radio" accessibilityLabel={ageWords(a)} accessibilityState={{checked: a === now}} onPress={() => onPick(a)} style={s.age}>
+          <Text style={[s.word, a === now && s.chosen]} numberOfLines={1} maxFontSizeMultiplier={FIXED}>
+            {a === 0 ? 'All ages' : `Up to ${a}`}
           </Text>
         </Tap>
       ))}
@@ -235,11 +235,10 @@ const Bad = ({children}: {children: string}) => (
 
 const s = StyleSheet.create({
   bone: {marginTop: 12, marginBottom: 180},
-  ages: {flexDirection: 'row', gap: 4, padding: 4, marginTop: 12, borderRadius: radius.ask, backgroundColor: colors.fill},
-  age: {flex: 1, minHeight: 46, alignItems: 'center', justifyContent: 'center', borderRadius: radius.picture},
-  all: {flex: 1.5},
-  chosen: {backgroundColor: colors.fillStrong, ...edge},
-  quiet: {color: colors.textDim},
+  ages: {flexDirection: 'row', justifyContent: 'space-between', marginTop: 10},
+  age: {minHeight: size.tap, justifyContent: 'center'},
+  word: {color: colors.textFaint, fontSize: 16.8, lineHeight: 24, fontWeight: '600', paddingEnd: 1},
+  chosen: {color: colors.primary, fontWeight: '700'},
   list: {gap: 7, marginTop: 18},
   sees: {flexDirection: 'row', gap: 12},
   dot: {width: 6, height: 6, borderRadius: 3, marginTop: 9, backgroundColor: colors.good},

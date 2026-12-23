@@ -74,6 +74,7 @@ export default function Controls({p, shell, on, aside}: {p: Session; shell: Phon
   const {place, wide} = shell;
   // (a panel has the screen: only the way back stays)
   const deck = on && !panel;
+  const dragged = p.s.seekPreview != null; // (then the picture of that second stands where the keys are)
   // five tools and "Who is this?" in one row, on the narrowest phone too; the same with and without it
   const saved = isSaved(p);
   const others = hasEpisodes(p) && !saved;
@@ -96,7 +97,7 @@ export default function Controls({p, shell, on, aside}: {p: Session; shell: Phon
         </View>
       ) : null}
       <View style={[s.middle, {right: aside}]} pointerEvents="box-none">
-        <Shown on={deck} style={[s.keys, {gap: Math.max(18, Math.min(56, place.width * 0.07))}]}>
+        <Shown on={deck && !dragged} style={[s.keys, {gap: Math.max(18, Math.min(56, place.width * 0.07))}]}>
           <Key icon="back10" box={BIG.jump} draw={BIG.jumpIcon} uiId="player.seek.back" says="Back 10 seconds" onPress={() => jump(-1)} />
           <Key icon={paused ? 'play' : 'pause'} box={BIG.play} draw={BIG.playIcon} uiId="player.playpause" says={paused ? 'Play' : 'Pause'} onPress={p.toggle} />
           <Key icon="forward10" box={BIG.jump} draw={BIG.jumpIcon} uiId="player.seek.fwd" says="Forward 10 seconds" onPress={() => jump(1)} />

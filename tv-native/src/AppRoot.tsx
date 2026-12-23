@@ -108,6 +108,8 @@ export type RootUi = {
   onRun?: () => void;
   /** A profile is being left (the TV: its rows leave the TV's home screen). */
   onLeaveProfile?: () => void;
+  /** This device has no line at all (a phone in airplane mode): no server is looked for. */
+  noLine?: () => Promise<boolean>;
 };
 
 // How long the offline screen waits before it looks again (and up to half as long again, so that a
@@ -186,10 +188,13 @@ export default function AppRoot({ui}: {ui: RootUi}) {
       primeSnapshot(s.profileId);
       // No saved URL is not a special case any more: the addresses are in code.
       setLoadingNote('');
-      const live = await resolveServer(s.serverUrl, (round, spent) => {
-        markLaunch(`round${round}`, `after ${spent}ms`);
-        if (alive) setLoadingNote('Still connecting…');
-      });
+      const live = await Promise.race([
+        resolveServer(s.serverUrl, (round, spent) => {
+          markLaunch(`round${round}`, `after ${spent}ms`);
+          if (alive) setLoadingNote('Still connecting…');
+        }),
+        new Promise<null>(done => ui.noLine?.().then(none => none && done(null))),
+      ]);
       markLaunch('server', live ? 'found' : 'none');
       if (!alive) return;
       if (!live) {

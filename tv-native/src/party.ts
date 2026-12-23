@@ -2,7 +2,7 @@
 // time, over the app's socket; the player drives create / join / leave /
 // sendState and listens for what the others did.
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {api, Party, PartyItem, TorrentPlayItem} from './api';
+import {api, getBaseUrl, Party, PartyItem, TorrentPlayItem} from './api';
 import {isOpen, onMessage, onSocketOpen, send} from './realtime';
 import {showToast} from './toast';
 import {registerProfileCache} from './profileScope';
@@ -113,6 +113,8 @@ export const joinParty = async (code: string) => {
   syncClock();
   return p;
 };
+// What somebody without Aurora open is sent.
+export const inviteWords = (what: string, code: string) => `Watch ${what} with me on Aurora. Code ${code}: ${getBaseUrl()}/#/party/${code}`;
 // More people, while it runs.
 export const askMore = (to: string[]) => party.current && send({type: 'party_ask', to});
 let back = false; // it is seen again, and waits for the server's word where the others are

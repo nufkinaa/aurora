@@ -22,6 +22,7 @@ import Icon from '../ui/Icon';
 import Pic from '../ui/Pic';
 import Tap from '../ui/Tap';
 import Top, {useTop} from '../ui/Top';
+import {useSides} from '../ui/sides';
 import {colors, radius, size, space, type} from '../theme';
 
 const SMALL = 92;
@@ -35,7 +36,7 @@ export default function Taste({navigation, route}: NativeStackScreenProps<PhoneS
   const insets = useSafeAreaInsets();
   const {width, height} = useWindowDimensions();
   const flat = width > height; // (on its side there is no height to spare)
-  const {cols, gap, card} = gridOf(width);
+  const {cols, gap, card} = gridOf(useSides().width);
   const list = useRef<ScrollView>(null);
   const home = useCallback(() => navigation.replace('Home'), [navigation]);
   const t = useTwelve(profileId!, first ? home : undefined);

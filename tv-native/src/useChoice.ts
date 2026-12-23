@@ -2,7 +2,7 @@
 // already, so its picture is there when it is wanted) and what the catalogue says about them.
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {api, DiscoverMeta, HeroItem} from './api';
-import {Choice, choiceKey, heaps, Kind, nextChoice, TRENDING} from './choose';
+import {Choice, choiceKey, heaps, Kind, nextChoice, TRENDING, wasBefore} from './choose';
 import {imdbOf} from './leadWords';
 import {registerProfileCache} from './profileScope';
 
@@ -79,9 +79,11 @@ export function useChoice(profileId: string | null) {
     }
   }, [now, at.ahead, asked, profileId]);
 
+  const was = wasBefore(at.past, at.kind);
+
   return {
     now,
-    before: at.past[at.past.length - 2] || null,
+    before: at.past[was] || null,
     ahead: at.ahead,
     n: at.n,
     state,
@@ -93,7 +95,7 @@ export function useChoice(profileId: string | null) {
     back: () => {
       letGo(at.ahead);
       setState('');
-      setAt({...at, past: at.past.slice(0, -1), ahead: now, n: at.n - 1});
+      setAt({...at, past: at.past.slice(0, was + 1), ahead: now, n: at.n - 1});
     },
     /** True: the one on show is not of that kind, the next one is. */
     setKind: (kind: Kind): boolean => {

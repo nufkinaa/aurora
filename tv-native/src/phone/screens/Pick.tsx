@@ -25,6 +25,7 @@ import Empty from '../ui/Empty';
 import {Art, Say, Shade, useSideways} from '../ui/Hero';
 import Top, {useBarBottom} from '../ui/Top';
 import Words from '../ui/Words';
+import {useSides} from '../ui/sides';
 import {size, space} from '../theme';
 
 const KINDS: {key: Kind; label: string}[] = [
@@ -39,6 +40,7 @@ export default function Pick() {
   const kid = !!useMe(profileId)?.kids;
   const beside = useSideways();
   const barBottom = useBarBottom();
+  const {left, right} = useSides();
   const dock = useDockHeight();
   const choice = useChoice(profileId);
   const {now, before, ahead, n, state, kind} = choice;
@@ -59,7 +61,7 @@ export default function Pick() {
     track('feat', {f: 'choose_next'});
     choice.again();
   };
-  const together = kid ? null : <Btn quiet small icon="people" label={before && !beside ? 'With others' : 'Choose together'} uiId="choose.together" onPress={() => nav.push('GroupPick')} />;
+  const together = kid ? null : <Btn quiet small icon="people" label="Choose together" uiId="choose.together" onPress={() => nav.push('GroupPick')} />;
 
   return (
     <View style={s.root}>
@@ -69,7 +71,7 @@ export default function Pick() {
             <Empty title="Can't reach Aurora" text="Check your connection, or give it a moment." action={{label: 'Try again', uiId: 'choose.retry', onPress: choice.retry}} />
           ) : (
             <Empty
-              title={kind ? `No ${kind === 'show' ? 'show' : 'film'} to suggest yet` : 'Nothing to suggest yet'}
+              title={kind ? `No ${kind === 'show' ? 'show' : 'movie'} to suggest yet` : 'Nothing to suggest yet'}
               text="Watch or rate a few titles, and suggestions follow."
               action={kind ? undefined : {label: 'Go to Home', onPress: () => setTab('home')}}
             />
@@ -84,13 +86,13 @@ export default function Pick() {
               {before ? <Title key={`${n - 1} ${choiceKey(before.it)}`} role="before" of={before} known={choice.known(before)} /> : null}
             </AuroraSwipe>
           ) : (
-            <View style={[s.say, beside && s.sayBeside]}>
+            <View style={[s.say, beside && s.sayBeside, beside && {left: space.page + left}]}>
               <Bone w={270} h={84} />
               <Bone w={190} h={22} r={8} />
               <Bone w={230} h={22} r={8} />
             </View>
           )}
-          <View style={[s.acts, beside && s.actsBeside]}>
+          <View style={[s.acts, beside && s.actsBeside, beside && {left: space.page + left, right: space.page + right}]}>
             <Btn
               primary
               wide
@@ -114,13 +116,13 @@ export default function Pick() {
       <View style={[s.foot, {paddingBottom: dock}, beside && {height: dock}]}>
         {beside ? null : (
           <>
-            {before ? <Btn quiet small icon="back" label={`Back to ${before.it.title}`} uiId="choose.back" onPress={() => press('back')} style={s.back} /> : null}
+            {before ? <Btn quiet small icon="back" label="Previous" says={`Back to ${before.it.title}`} uiId="choose.back" onPress={() => press('back')} style={s.back} /> : null}
             {together}
           </>
         )}
       </View>
       <Top bare={beside} />
-      <View style={[s.kinds, beside && s.kindsBeside, {top: barBottom - size.bar + 7}]} pointerEvents="box-none">
+      <View style={[s.kinds, beside && s.kindsBeside, beside && {right}, {top: barBottom - size.bar + 7}]} pointerEvents="box-none">
         <Words over words={KINDS} value={kind} uiId="choose.kind" onChange={k => choice.setKind(k) && next()} />
       </View>
     </View>
@@ -129,13 +131,14 @@ export default function Pick() {
 
 const Title = React.memo(function Title({role, of, known}: {role: 'card' | 'under' | 'before'; of: Choice; known: Parameters<typeof choiceFacts>[1]}) {
   const beside = useSideways();
+  const {left} = useSides();
   const f = choiceFacts(of.it, known);
   const on = role === 'card';
   return (
     <View nativeID={role} collapsable={false} style={StyleSheet.absoluteFill} accessibilityElementsHidden={!on} importantForAccessibility={on ? 'auto' : 'no-hide-descendants'}>
       <Art item={of.it} bend={0} />
       {beside ? <Shade /> : null}
-      <View style={[s.say, beside && s.sayBeside]}>
+      <View style={[s.say, beside && s.sayBeside, beside && {left: space.page + left}]}>
         <Say item={of.it} facts={[f.score ? {score: f.score} : null, f.year, f.seasons || (f.long ? lengthWords(f.long) : null), f.long && f.here ? {ends: f.long} : f.genre]} small={of.why} story={beside ? null : f.story || (known ? null : '\n')} />
       </View>
     </View>

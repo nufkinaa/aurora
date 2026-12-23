@@ -49,6 +49,7 @@ export const addSubtitles = (p: Session) => {
   // next film; another language is for this one only.
   p.pickSub = t => {
     p.subHand = true;
+    p.subWas = t?.key || p.s.subKey || p.subWas;
     p.set({subKey: t ? t.key : null});
     const pick = pickOf(t);
     if (!pick) return;

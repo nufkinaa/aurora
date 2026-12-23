@@ -15,6 +15,7 @@ import {useFirstStop} from '../useFirstStop';
 import {frameScreen} from '../perfTier';
 import Tabs from './screens/Tabs';
 import Dock from './ui/Dock';
+import {useSides} from './ui/sides';
 import {heldNow} from './player/held';
 import TvBar from './remote/TvBar';
 import {usePlayingTv} from './remote/controller';
@@ -95,6 +96,8 @@ const full = () => ({statusBarHidden: true, navigationBarHidden: true, orientati
 // no dock over these, nor anything that stands on it
 const FILM = ['Player', 'OfflinePlayer'];
 const NO_DOCK = [...FILM, 'Remote', 'Wrapped', 'PairTv'];
+// they reach the glass themselves, and know where the camera is
+const WHOLE = [...FILM, 'Remote', 'Wrapped', 'Pick'];
 
 export default function PhoneNavigator() {
   useEffect(() => warm(), []);
@@ -102,6 +105,7 @@ export default function PhoneNavigator() {
   const first = useFirstStop(useApp().profileId);
   const [routes, setRoutes] = useState<string[]>(['Home']);
   const [stage, setStage] = useState(false);
+  const {left, right} = useSides();
   const route = routes[routes.length - 1];
   const film = FILM.includes(route);
   const playing = usePlayingTv();
@@ -133,17 +137,17 @@ export default function PhoneNavigator() {
           onPlayRoute(r);
         }}>
         <Stack.Navigator
-          screenOptions={{
+          screenOptions={({route: r}) => ({
             headerShown: false,
             animation: 'fade',
             animationDuration: motion.screen,
             freezeOnBlur: true,
-            contentStyle: {backgroundColor: 'transparent'},
+            contentStyle: WHOLE.includes(r.name) ? s.page : [s.page, {paddingLeft: left, paddingRight: right}],
             statusBarStyle: 'light',
             // every screen but the players follows the phone (and its rotation lock);
             // said in so many words, or leaving a landscape player kept the app landscape
             orientation: 'default',
-          }}>
+          })}>
           <Stack.Screen name="Home" component={Tabs} />
           <Stack.Screen name="Detail" getComponent={SCREENS.Detail} />
           <Stack.Screen name="Settings" getComponent={SCREENS.Settings} />
@@ -183,4 +187,5 @@ export default function PhoneNavigator() {
 
 const s = StyleSheet.create({
   root: {flex: 1},
+  page: {backgroundColor: 'transparent'},
 });

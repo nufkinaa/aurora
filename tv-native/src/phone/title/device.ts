@@ -24,6 +24,9 @@ export const copyOf = (all: Saved[], t: Title, ep: Ep | null): Saved | null => {
   const ids = copiesOf(t, ep).map(c => c.id);
   return all.find(c => ids.includes(c.id)) || null;
 };
+/** The first of a show's episodes that is on its way onto this phone. */
+export const movingOf = (all: Saved[], t: Title): Saved | null =>
+  (t.isShow && t.lib && all.find(c => c.showId === t.lib!.id && !['none', 'saved', 'failed', 'paused'].includes(markOf(c)))) || null;
 export const isHere = (c: Saved | null | undefined) => markOf(c) === 'saved';
 
 const save = (t: Title, ep: Ep | null, item: Item) =>

@@ -11,7 +11,8 @@ import {KidsLock, loadKidsLock, onKidsLock} from '../../storage';
 import {showToast} from '../../toast';
 import {PHONE_APP_VERSION} from '../../update';
 import {knowHere} from './reach';
-import {ACTIVE_STATES, copyName, defaultSound, fits, fromSaver, JobState, MOVING_STATES, OfflineQuality, Option, pickOption, roomFor, sameLang, SaverStatus, SIZES, Sound} from './rules';
+import {takesOf} from './chooseRules';
+import {ACTIVE_STATES, copyName, defaultSound, fits, fromSaver, JobState, MOVING_STATES, OfflineQuality, Option, pickOption, resumeFrom, roomFor, sameLang, SaverStatus, SIZES, Sound} from './rules';
 import {FINISHED_AT, STORAGE_DEFAULTS, StoragePrefs, Volume} from './storage';
 
 type Native = {
@@ -325,6 +326,8 @@ const lookAt = async (id: string) => {
   if (!r.options?.length) throw new Error('nothing to make of it');
   return {options: r.options as Option[], sounds: r.audio && r.audio.length > 1 ? r.audio : [], age: r.age ?? null};
 };
+/** What a size of this one comes to on this phone. */
+export const takesHere = async (id: string, quality: OfflineQuality, secs: number) => takesOf((await lookAt(id)).options, quality, secs);
 /** Asked only when the film also speaks the language they read in, and they never chose what they hear. */
 const openSounds = (sounds: Sound[], at: number) => {
   const {heard, read} = languages();
@@ -623,16 +626,24 @@ async function removeCopy(it: Saved) {
   emit();
 }
 
-/** Watched on the TV, the website, or straight from the server. */
-export function noteFinishedFromServer(progress: Record<string, {position?: number; duration?: number; finished?: boolean; updatedAt?: number}>) {
-  const mine = new Set(listOffline().filter(c => c.state === 'done' && !c.finishedAt).map(c => c.id));
+/** Watched on the TV, the website, or straight from the server: to the end, or up to a place. The copy keeps
+ *  it, so it goes on from there with no server to ask as well. */
+export function noteFromServer(progress: Record<string, {position?: number; duration?: number; finished?: boolean; updatedAt?: number}>) {
+  const mine = new Set(listOffline().filter(c => !c.finishedAt).map(c => c.id));
   const profileId = getActiveProfile();
   let changed = false;
   items = items.map(c => {
     const p = c.profileId === profileId && mine.has(c.id) ? progress[c.id] : null;
-    if (!p || !(p.finished === true || (!!p.duration && (p.position || 0) / p.duration > FINISHED_AT))) return c;
+    if (!p) return c;
+    if (p.finished === true || (!!p.duration && (p.position || 0) / p.duration > FINISHED_AT)) {
+      if (c.state !== 'done') return c;
+      changed = true;
+      return {...c, finishedAt: Math.min(p.updatedAt || Date.now(), Date.now())};
+    }
+    const at = resumeFrom(c, p);
+    if (at.position === (c.position || 0)) return c;
     changed = true;
-    return {...c, finishedAt: Math.min(p.updatedAt || Date.now(), Date.now())};
+    return {...c, position: at.position, positionAt: Math.min(at.updatedAt || Date.now(), Date.now())};
   });
   if (changed) emit();
 }

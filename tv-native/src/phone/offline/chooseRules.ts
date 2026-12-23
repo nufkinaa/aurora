@@ -1,6 +1,7 @@
 // Which episodes of a show go onto this phone: where each one stands, and what comes ticked. The website's
 // js/offlineChoose.js. Pure.
 import {lengthWords} from '../../when';
+import {OfflineQuality, Option, pickOption, roomFor} from './rules';
 
 // the server's own rates for a smaller copy (src/media/offline.js), picture and sound
 const KBPS: Record<string, number> = {720: 2228, 480: 1078};
@@ -26,9 +27,25 @@ export const standing = (o: {here: boolean; job: boolean; wish: boolean; onServe
   o.here ? 'saved' : o.job ? 'saving' : o.wish ? 'wished' : o.onServer ? 'ready' : 'later';
 export const tickable = (r: Pick<ChooseRow, 'st'>) => r.st === 'ready' || r.st === 'later';
 
-/** The room one takes: the file itself, or what its length comes to when that is less. */
-export const bytesAt = (r: Pick<ChooseEp, 'duration' | 'sizeBytes'>, quality: string, usual = 0): number =>
-  quality === 'original' || quality === '1080' ? r.sizeBytes || 0 : Math.min(r.sizeBytes || Infinity, Math.round((((KBPS[quality] || KBPS[720]) * 1000) / 8) * (r.duration || usual)));
+/** What a size comes to on this device: the file itself (0), or so many bytes a second. `own`: this device can
+ *  play the file as it is, so nothing takes more room than that. */
+export type Takes = {own: boolean; rate: number};
+export const usualTakes = (quality: string): Takes => ({own: true, rate: quality === 'original' || quality === '1080' ? 0 : ((KBPS[quality] || KBPS[720]) * 1000) / 8});
+/** The same as the server says it, from one episode of the show. */
+export const takesOf = (options: Option[], quality: OfflineQuality, secs: number): Takes | null => {
+  const o = pickOption(options, quality);
+  const own = options.some(x => x.quality === 'original');
+  if (o?.quality === 'original') return {own, rate: 0};
+  return o && o.sizeBytes > 0 && secs > 0 ? {own, rate: o.sizeBytes / secs} : null;
+};
+/** The room one takes. */
+export const bytesAt = (r: Pick<ChooseEp, 'duration' | 'sizeBytes'>, {own, rate}: Takes, usual = 0): number =>
+  rate ? Math.min((own && r.sizeBytes) || Infinity, Math.round(rate * (r.duration || usual))) : r.sizeBytes || 0;
+/** Of the ones that came ticked: as many, from the first, as there is room for. */
+export const fitting = <T,>(rows: T[], bytes: (r: T) => number, free: number): T[] => {
+  let sum = 0;
+  return rows.filter((r, i) => !i || roomFor(sum + bytes(r), free) ? ((sum += bytes(r)), true) : ((sum = Infinity), false));
+};
 
 /** How long most of them are, for the ones nobody has measured. */
 export const usualSecs = (eps: Pick<ChooseEp, 'duration'>[]) => {

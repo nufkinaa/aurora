@@ -261,5 +261,20 @@ export function useHome(profileId: string, live: boolean, look: React.RefObject<
     setTick(n => n + 1);
   }, []);
 
-  return {data, error, retry, remove, viewMoved};
+  /** A finger pulled the page down: read now, and all of the answer is taken. False: it did not come. */
+  const pull = useCallback(async () => {
+    try {
+      const h = await api.home(profileId);
+      readAt.current = Date.now();
+      readGen.current = historyGeneration();
+      take(h);
+      pending.current = false;
+      put(h);
+      return true;
+    } catch {
+      return false;
+    }
+  }, [profileId, take, put]);
+
+  return {data, error, retry, pull, remove, viewMoved};
 }

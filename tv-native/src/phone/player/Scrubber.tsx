@@ -26,11 +26,9 @@ const Time = ({drag, sec, says, end}: {drag: Drag; sec: number; says: (at: numbe
 };
 
 const Tip = ({p, drag, x, wide}: {p: Session; drag: Drag; x: Animated.Value; wide: number}) => {
-  const {pics, hint, current} = p.s;
-  // (a jump shows where it lands for as long as its words are up)
-  const sec = useDragged(drag, at => (at == null ? null : Math.floor(at)));
-  const at = sec ?? (hint ? current : null);
-  if (at == null || !wide || (sec == null && !pics)) return null;
+  const {pics} = p.s;
+  const at = useDragged(drag, sec => (sec == null ? null : Math.floor(sec)));
+  if (at == null || !wide) return null;
   const w = pics ? thumbOuterWidth(LINE.thumb) : 80;
   const half = w / 2 / wide;
   const left = half < 0.5 ? x.interpolate({inputRange: [half, 1 - half], outputRange: [0, wide - w], extrapolate: 'clamp'}) : 0;

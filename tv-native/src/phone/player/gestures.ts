@@ -17,7 +17,7 @@ export const SEEK_SPAN_S = 240;
 const LEVEL_SPAN = 0.7;
 const PINCH_FILL = 1.12;
 const PINCH_FIT = 0.9;
-/** The system's own strips: a pull that begins there is for the clock, or to go home. */
+/** The system's own strips: a pull that begins there is for the clock, to go home, or (at the sides) back. */
 const EDGE = 36;
 
 type Side = -1 | 0 | 1;
@@ -30,7 +30,7 @@ export function decideDrag(dx: number, dy: number, from: {x: number; y: number},
   const ax = Math.abs(dx);
   const ay = Math.abs(dy);
   if (Math.max(ax, ay) < DECIDE_PX) return null;
-  if (ax >= ay) return 'seek';
+  if (ax >= ay) return from.x < EDGE || from.x > screen.width - EDGE ? null : 'seek';
   if (from.y < EDGE || from.y > screen.height - EDGE) return null;
   return from.x < screen.width / 2 ? 'light' : 'sound';
 }

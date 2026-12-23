@@ -132,12 +132,23 @@ const QUALITY_KEY = "aurora-offline-quality";
 export const preferredQuality = () => ls.get(QUALITY_KEY) || "ask";
 export const setPreferredQuality = (q) => ls.set(QUALITY_KEY, q);
 
-// The size asked for, or the nearest smaller one this file can be had in.
+// The size asked for, or the nearest smaller one this file can be had in; and never a copy that takes more
+// room than the file itself, where that plays here.
 export const qualityLike = (want, options) => {
-  if (options.some((o) => o.quality === want)) return want;
   const order = ["original", "1080", "720", "480"];
   const from = Math.max(0, order.indexOf(want));
-  return order.slice(from).find((q) => options.some((o) => o.quality === q)) || (options[0] || {}).quality;
+  const pick = order.slice(from).map((q) => options.find((o) => o.quality === q)).find(Boolean) || options[0] || {};
+  const own = options.find((o) => o.quality === "original");
+  return own && own.sizeBytes > 0 && own.sizeBytes <= pick.sizeBytes ? "original" : pick.quality;
+};
+// What a size of this title comes to on this device: 0 the file itself, else bytes a second (`own`: the file
+// itself plays here). Null: not known.
+export const takesHere = async (id, want, secs) => {
+  const { options = [] } = await api.offlineOptions(id, playsQ());
+  const o = options.find((x) => x.quality === qualityLike(want, options));
+  const own = options.some((x) => x.quality === "original");
+  if (o && o.quality === "original") return { own, rate: 0 };
+  return o && o.sizeBytes > 0 && secs > 0 ? { own, rate: o.sizeBytes / secs } : null;
 };
 
 // Downloads wait for Wi-Fi (on, until this device says otherwise). Only a phone's Chrome tells

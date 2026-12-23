@@ -185,13 +185,12 @@ export type ServerRow = {position?: number; finished?: boolean; updatedAt?: numb
 /** How far apart the phone's clock and the server's may be before one spot is
  *  called newer than the other. */
 export const CLOCKS_APART_MS = 2 * 60 * 1000;
-/** The copy's own spot, or the server's when that is clearly newer (watched
- *  further on the TV since — the history the title page just read). Only for
- *  a copy that knows when its spot was saved: copies saved by older builds
- *  kept no time, and theirs is never assumed older. The two times are two
- *  clocks, so a couple of minutes either way decides nothing. */
+/** The copy's own spot, or the server's: when that is clearly newer (watched further on the TV since), or
+ *  when the copy has none (it was never played here). A spot saved by an older build kept no time, and is
+ *  never assumed older. The two times are two clocks, so a couple of minutes either way decides nothing. */
 export function resumeFrom(copy: {position?: number; positionAt?: number}, srv: ServerRow | null | undefined): {position: number; updatedAt?: number} {
-  if (srv && !srv.finished && copy.positionAt && (srv.updatedAt || 0) > copy.positionAt + CLOCKS_APART_MS && (srv.position || 0) > 10) {
+  const newer = !!copy.positionAt && ((srv && srv.updatedAt) || 0) > copy.positionAt + CLOCKS_APART_MS;
+  if (srv && !srv.finished && (srv.position || 0) > 10 && (newer || !copy.position)) {
     return {position: srv.position || 0, updatedAt: srv.updatedAt};
   }
   return {position: copy.position || 0, updatedAt: copy.positionAt};

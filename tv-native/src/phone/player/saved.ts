@@ -14,7 +14,6 @@ import {flushOfflineProgress, noteOfflinePlayed, noteOfflineProgress, Saved} fro
 
 const SAY_MS = 5000;
 const KEEP_MS = 15000;
-const HISTORY_MS = 10 * 60000;
 const file = (path: string) => `file://${path}`;
 
 export const isSaved = (p: Session) => !!p.s.item?.videoUrl?.startsWith('file:');
@@ -65,7 +64,7 @@ export const useSaved = (p: Session, copy: Saved) => {
   // What it is, and the copy's own place, or the server's when someone watched on elsewhere since.
   useEffect(() => {
     const by = who(copy);
-    const history = by ? api.stateIfFresh(by, HISTORY_MS)?.progress : null;
+    const history = by ? api.stateKept(by)?.progress : null; // (however old: the newer of the two places counts)
     const left = resumeFrom(copy, (history as Record<string, ServerRow> | null | undefined)?.[copy.id]);
     p.dur = copy.duration || 0;
     const item = {

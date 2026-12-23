@@ -1058,7 +1058,7 @@ test("gate: a suggest heading never names a title that was filtered out", () => 
 test("gate: a franchise page lists only what a kids profile may see, and its end card never offers more", () => {
   const { run } = makeGate(KID);
   const cards = [{ title: "A", imdbId: "tt0000010" }, { title: "B", imdbId: "tt0000011" }, { title: "?", imdbId: "tt0000999" }];
-  const page = run({ path: "/api/franchises/saga" }, (q, res) => res.json({ id: "saga", name: "Saga", summary: "3 films · 0 on the server", entries: cards }));
+  const page = run({ path: "/api/franchises/saga" }, (q, res) => res.json({ id: "saga", name: "Saga", summary: "3 movies · 0 on the server", entries: cards }));
   assert.deepEqual(page.body.entries.map((i) => i.title), ["A"]);
   assert.equal(page.body.summary, null, "the summary counted titles that are not shown");
   const ok = run({ path: "/api/franchises/next/tt0000001" }, (q, res) => res.json({ next: { kicker: "Next in the Saga", entry: cards[0] } }));

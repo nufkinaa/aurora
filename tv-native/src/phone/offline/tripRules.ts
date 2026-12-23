@@ -1,7 +1,7 @@
 // "Fill up for a trip": what a person would most likely want with them, and as much of it as there is time
 // and room for. The website's js/offlinePack.js. Pure.
 import type {HeroItem, Item, Progress} from '../../api';
-import {bytesAt} from './chooseRules';
+import {bytesAt, usualTakes} from './chooseRules';
 
 export const LENGTHS = [
   {label: '2 hours', minutes: 120},
@@ -91,11 +91,12 @@ export function wanted({movies, progress, going, list, have}: Known): TripRow[] 
 /** As many of them, from the top, as fill the time and fit. (The last one may run a little over.) */
 export function plan(rows: TripRow[], minutes: number, room: number, quality: string): {rows: TripRow[]; bytes: number} {
   const out: TripRow[] = [];
+  const takes = usualTakes(quality);
   let left = minutes * 60;
   let bytes = 0;
   for (const r of rows) {
     if (left <= 0) break;
-    const b = bytesAt({sizeBytes: r.sizeBytes, duration: r.full}, quality);
+    const b = bytesAt({sizeBytes: r.sizeBytes, duration: r.full}, takes);
     if (bytes + b > room) continue; // (a smaller one further down may still fit)
     out.push(r);
     bytes += b;

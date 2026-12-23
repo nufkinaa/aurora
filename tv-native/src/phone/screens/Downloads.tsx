@@ -18,7 +18,7 @@ import {hereGroup, menuHere, openHere, useFree, watchedOf} from '../offline/Here
 import {copyLines} from '../offline/lines';
 import {useAway} from '../offline/reach';
 import {copyName, noteOf} from '../offline/rules';
-import {noteFinishedFromServer, offlineAvailable, Saved, saveItemOf, saveOffline, useOffline} from '../offline/store';
+import {noteFromServer, offlineAvailable, Saved, saveItemOf, saveOffline, useOffline} from '../offline/store';
 import {openTrip} from '../offline/Trip';
 import {toggleWish} from '../offline/wishAsk';
 import {removeWish, useWishes, wishOf} from '../offline/wishes';
@@ -63,7 +63,7 @@ export default function Downloads() {
   const list = useRef<GridList>(null);
   useEffect(() => onReselect(t => t === 'downloads' && list.current?.scrollToOffset({offset: 0, animated: true})), []);
   useEffect(() => {
-    if (progress) noteFinishedFromServer(progress);
+    if (progress) noteFromServer(progress);
   }, [progress]);
   const [waited, setWaited] = useState(false);
   useEffect(() => {
@@ -94,7 +94,7 @@ export default function Downloads() {
       share: shareOf(j),
       lines: (): MenuLines => [
         offlineAvailable() && !!j.imdbId && !wishOf(wanted(j)) && {icon: 'downloadDevice', label: "Download when it's ready", sub: 'Onto this device', uiId: 'downloads.offline.wish', onPress: () => toggleWish(wanted(j), jobName(j))},
-        !!j.imdbId && {icon: 'info', label: 'About this title', uiId: 'downloads.open', onPress: () => act.page(j)},
+        !!j.imdbId && {icon: 'info', label: 'Details', uiId: 'downloads.open', onPress: () => act.page(j)},
         j.status !== 'done' && {icon: 'close', label: 'Stop getting it', uiId: 'downloads.cancel', onPress: () => act.stop(j)},
       ],
     })),
@@ -114,7 +114,7 @@ export default function Downloads() {
       const several = / episodes$/.test(mark || '');
       more(i.title, [
         {icon: 'play', label: several ? `Play ${code(j)}` : 'Play', uiId: 'downloads.play', onPress: () => act.play(j)},
-        !!j.imdbId && {icon: 'info', label: 'About this title', uiId: 'downloads.open', onPress: () => act.page(j)},
+        !!j.imdbId && {icon: 'info', label: 'Details', uiId: 'downloads.open', onPress: () => act.page(j)},
         offlineAvailable() && !several && {icon: 'downloadDevice', label: 'Download to this device', uiId: 'downloads.save', onPress: () => bring(j.libraryId!, profileId)},
       ]);
     },

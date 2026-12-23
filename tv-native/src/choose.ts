@@ -52,6 +52,13 @@ export const nextChoice = (all: Choice[][], seen: Set<string>, kind: Kind, now: 
   return c;
 };
 
+/** Where Back goes from the last of `past`: to the one before it of the kind that is asked for now. -1: nowhere. */
+export const wasBefore = (past: Choice[], kind: Kind): number => {
+  let n = past.length - 2;
+  while (n >= 0 && !fitsKind(past[n], kind)) n--;
+  return n;
+};
+
 const minutes = (v: unknown) => {
   const s = String(v || '');
   const h = /(\d+)\s*h/i.exec(s);

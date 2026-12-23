@@ -21,7 +21,7 @@ import RestTitle, {copiesOfTitle} from '../offline/RestTitle';
 import {useOffline} from '../offline/store';
 import {openPerson} from '../sheets/PersonSheet';
 import {setTab} from '../tabs';
-import {colors, radius, size, space, type} from '../theme';
+import {colors, edge, radius, space, type} from '../theme';
 import Cast from '../title/Cast';
 import {Episode, Fold, Seasons} from '../title/Episodes';
 import {openEpisode, openSeason, trailer} from '../title/More';
@@ -37,6 +37,7 @@ import Icon from '../ui/Icon';
 import Shelf from '../ui/Shelf';
 import Tap from '../ui/Tap';
 import Top, {useBarBottom, useTop} from '../ui/Top';
+import {useSides} from '../ui/sides';
 
 const AGAIN_MS = 5000;
 const STORY_LINES = 4;
@@ -48,6 +49,7 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
   const top = useTop();
   const barBottom = useBarBottom();
   const beside = useSideways();
+  const sides = useSides();
   const large = useWindowDimensions().fontScale > 1.15;
   const dock = useDockSpace();
   const toTop = () => list.current?.scrollToOffset({offset: 0, animated: true});
@@ -180,10 +182,8 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
             </Hero>
             {beginning ? (
               <Tap uiId="detail.trailer" accessibilityRole="button" accessibilityLabel="Trailer" onPress={() => trailer(page)} style={[s.trailer, {top: barBottom + 10}]}>
-                <View style={s.trailerPlay}>
-                  <Icon name="play" size={17} color={colors.text} />
-                </View>
-                <Text style={[type.buttonSmall, s.trailerWord]}>Trailer</Text>
+                <Icon name="play" size={16} color={colors.text} />
+                <Text style={type.buttonSmall}>Trailer</Text>
               </Tap>
             ) : null}
             <View style={s.under} />
@@ -200,7 +200,8 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
             {around.similar.length ? <Shelf title="More like this" items={around.similar} onPress={openTitle} onMenu={openMenu} /> : null}
           </View>
         }
-        contentContainerStyle={{paddingBottom: dock}}
+        style={sides.list}
+        contentContainerStyle={[{paddingBottom: dock}, sides.inList]}
         onScroll={top.onScroll}
         scrollEventThrottle={32}
         initialNumToRender={3}
@@ -242,9 +243,8 @@ function Story({text, waits}: {text: string; waits: boolean}) {
 
 const s = StyleSheet.create({
   root: {flex: 1},
-  trailer: {position: 'absolute', right: 14, minHeight: size.tap, flexDirection: 'row', alignItems: 'center', gap: 9},
-  trailerPlay: {width: 38, height: 38, borderRadius: 19, paddingLeft: 2, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(9,8,18,0.6)', borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.55)'},
-  trailerWord: {textShadowColor: 'rgba(0,0,0,0.7)', textShadowRadius: 12},
+  // (on whatever picture it is: its own dark glass under the word)
+  trailer: {position: 'absolute', right: 14, minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 13, paddingRight: 16, borderRadius: radius.button, backgroundColor: 'rgba(9,8,18,0.62)', ...edge},
   under: {height: 14},
   storyRoom: {marginHorizontal: space.page - 6, paddingHorizontal: 6, marginBottom: 22, borderRadius: radius.mark},
   story: {color: '#d5d3e4'},

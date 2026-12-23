@@ -146,5 +146,6 @@ const s = StyleSheet.create({
   beside: {minHeight: 34, paddingRight: 28, fontSize: 13.2, lineHeight: 17},
   rests: {opacity: 0.4},
   more: {position: 'absolute', right: -8, top: -6, width: size.tap, height: size.tap, alignItems: 'center', justifyContent: 'center', borderRadius: 12},
-  low: {top: undefined, bottom: -9, right: -14},
+  // (beside the first line under the name, whatever stands below it)
+  low: {top: 8, right: -14},
 });

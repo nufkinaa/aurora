@@ -14,10 +14,11 @@ import { saveSeveral, sayBatch } from "./offlineButtons.js";
 // the server's own rates for a smaller copy (src/media/offline.js KBPS), video + sound
 const KBPS = { 720: 2228, 480: 1078 };
 const PRETICK = 3;
-export const bytesAt = (row, quality, typical = 0) => {
-  if (quality === "original" || quality === "1080") return row.sizeBytes || 0;
-  return Math.round(((KBPS[quality] || KBPS[720]) * 1000 / 8) * (row.duration || typical));
-};
+const FITS = 1.05; // (a little to spare)
+// what a size usually comes to: 0 the file itself, else bytes a second (offline.js takesHere asks the server)
+export const usualTakes = (quality) => ({ own: true, rate: quality === "original" || quality === "1080" ? 0 : (KBPS[quality] || KBPS[720]) * 1000 / 8 });
+export const bytesAt = (row, { own, rate }, typical = 0) =>
+  (rate ? Math.min((own && row.sizeBytes) || Infinity, Math.round(rate * (row.duration || typical))) : row.sizeBytes || 0);
 // saved | saving | wished | ready (on the server) | later (not yet)
 export const standing = ({ here, job, wish, onServer }) =>
   here ? "saved" : job ? "saving" : wish ? "wished" : onServer ? "ready" : "later";
@@ -53,6 +54,8 @@ export const openChooser = async (show, { from = null } = {}) => {
   const ticked = new Set(rows.slice(rows.indexOf(start)).filter((r) => tickable(r.st) && !finished(r)).slice(0, PRETICK).map((r) => r.key));
   const size = offline.preferredQuality() === "ask" ? "720" : offline.preferredQuality();
   let free = 0;
+  let takes = usualTakes(size);
+  let touched = false;
 
   const tabs = el("div", { class: "words", role: "tablist", "aria-label": "Season" });
   const list = el("div", { class: "pick-list", role: "group", "aria-label": "Episodes" });
@@ -69,15 +72,15 @@ export const openChooser = async (show, { from = null } = {}) => {
     const can = tickable(r.st);
     return el(can ? "button" : "div", {
       type: can ? "button" : null, class: `line${can ? " focusable" : " still"}`, "data-key": r.key, "data-st": r.st,
-      ...(can ? { role: "checkbox", "aria-checked": String(ticked.has(r.key)), "data-ui": "offline.choose.pick", onclick: (e) => { if (!ticked.delete(r.key)) ticked.add(r.key); e.currentTarget.setAttribute("aria-checked", String(ticked.has(r.key))); sum(); } } : {}),
+      ...(can ? { role: "checkbox", "aria-checked": String(ticked.has(r.key)), "data-ui": "offline.choose.pick", onclick: (e) => { touched = true; if (!ticked.delete(r.key)) ticked.add(r.key); e.currentTarget.setAttribute("aria-checked", String(ticked.has(r.key))); sum(); } } : {}),
     },
       el("span", { class: "line-words" }, el("b", { dir: "auto" }, `${r.episode}. ${r.title}`), el("small", {}, whatOf(r))),
       can ? el("i", { class: "tick", html: icons.check, "aria-hidden": "true" }) : mark(r.st === "saved" ? "saved" : "waiting"));
   };
   const sum = () => {
     const picked = rows.filter((r) => ticked.has(r.key));
-    const bytes = picked.reduce((n, r) => n + bytesAt(r, size, typical), 0);
-    const full = free > 0 && bytes > free;
+    const bytes = picked.reduce((n, r) => n + bytesAt(r, takes, typical), 0);
+    const full = free > 0 && bytes * FITS > free;
     note.textContent = !picked.length ? "" : full ? `About ${fmtBytes(bytes)}. There is room for ${fmtBytes(free)}.` : `About ${fmtBytes(bytes)}`;
     note.classList.toggle("bad", full);
     go.textContent = picked.length ? `Download ${picked.length}` : "Download";
@@ -93,11 +96,13 @@ export const openChooser = async (show, { from = null } = {}) => {
     if (at && at.scrollIntoView) requestAnimationFrame(() => at.scrollIntoView({ block: "nearest", inline: "center" }));
     sum();
   };
+  const marks = () => { for (const n of list.querySelectorAll('[role="checkbox"]')) n.setAttribute("aria-checked", String(ticked.has(n.dataset.key))); };
   all.onclick = () => {
     const mine = inSeason();
     const off = mine.every((r) => ticked.has(r.key));
     for (const r of mine) { if (off) ticked.delete(r.key); else ticked.add(r.key); }
-    for (const n of list.querySelectorAll('[role="checkbox"]')) n.setAttribute("aria-checked", String(ticked.has(n.dataset.key)));
+    touched = true;
+    marks();
     sum();
   };
   const dlg = openDialog({
@@ -108,7 +113,18 @@ export const openChooser = async (show, { from = null } = {}) => {
   });
   go.onclick = () => { dlg.close("ok"); run(show, [...ticked].map((k) => byKey.get(k)).filter(Boolean).sort((a, b) => a.season - b.season || a.episode - b.episode)); };
   paint();
-  offline.storageSummary().then((s) => { if (s && s.quota) { free = s.free; sum(); } }).catch(() => {});
+  // the room there is, and what one of them really takes here; what does not fit does not stay ticked by itself
+  const one = rows.find((r) => ticked.has(r.key) && r.local && r.duration) || rows.find((r) => r.st === "ready" && r.duration);
+  Promise.all([offline.storageSummary().catch(() => null), one ? offline.takesHere(one.local.id, size, one.duration).catch(() => null) : null]).then(([s, said]) => {
+    if (s && s.quota) free = s.free;
+    if (said) takes = said;
+    if (free && !touched) {
+      let used = 0;
+      [...ticked].forEach((k, i) => { used += bytesAt(byKey.get(k), takes, typical); if (i && used * FITS > free) ticked.delete(k); });
+      marks();
+    }
+    sum();
+  });
 };
 
 // The size is asked with the first one (when it never was); the ones still to come are asked

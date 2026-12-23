@@ -1,11 +1,12 @@
 // The months of the calendar, side by side: a finger draws the next one in. Every day has its number and
 // the poster of what comes out on it.
 import React, {memo, useCallback, useEffect, useMemo, useRef} from 'react';
-import {FlatList, StyleSheet, Text, View, useWindowDimensions} from 'react-native';
+import {FlatList, StyleSheet, Text, View} from 'react-native';
 import Pic from './Pic';
 import Tap from './Tap';
 import {Calendar, CalendarCell, CalendarGrid as Grid, cellLabel, cellOf, monthKeys, monthWeeks} from '../../calendar';
 import {colors, radius, space} from '../theme';
+import {useSides} from './sides';
 
 const CELL_H = 80;
 const ROW_H = CELL_H + 3; // its hairline, and a point of air above and below
@@ -23,7 +24,7 @@ type Props = {
 };
 
 export default function CalendarGrid({cal, month, pick, onDay, onMonth}: Props) {
-  const {width} = useWindowDimensions();
+  const {width} = useSides();
   const months = useMemo(() => monthKeys(cal.grid), [cal.grid]);
   const at = Math.max(0, months.indexOf(month));
   const list = useRef<FlatList<string>>(null);

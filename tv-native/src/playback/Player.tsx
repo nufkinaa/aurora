@@ -1,7 +1,7 @@
 // The player, on the TV and on the phone: the film, the subtitles over it, and the face each of the two
 // draws around them. What it does is in parts/, each file one thing, over one shared session.
 import React from 'react';
-import {StyleSheet, View} from 'react-native';
+import {Animated, StyleSheet, View} from 'react-native';
 import Video, {BufferingStrategyType, SelectedTrackType} from 'react-native-video';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import {useApp} from '../AppContext';
@@ -51,7 +51,7 @@ export function Film({p, source, shell}: Of & {source: React.ComponentProps<type
   // The player's surface is there before the film: made while the screen still changes its rate.
   const early = !!s.item && !p.steps.ask && !p.stream && tuning().headStart;
   if (s.error || s.loadErr || !(s.uri || early)) return null;
-  return (
+  const film = (
     <Video
       ref={p.video}
       source={source}
@@ -82,6 +82,7 @@ export function Film({p, source, shell}: Of & {source: React.ComponentProps<type
       {...shell?.film}
     />
   );
+  return shell ? <Animated.View style={[styles.film, {transform: [{translateY: shell.lift}]}]}>{film}</Animated.View> : film;
 }
 
 /** The subtitles. Where they stand each of the two knows for itself. */
@@ -89,6 +90,7 @@ export function Subtitles({p, shell}: Of) {
   const s = p.s;
   const {height} = useTvMetrics();
   if (!s.uri || s.error || s.loadErr || s.ended) return null;
+  if (shell && s.seekPreview != null) return null; // (a finger moves the marker: the picture of that second stands there)
   const on = trackOn(p);
   const style = readStyle(s.prefs);
   const place = shell ? shell.words(style) : {bottom: cueBottomFor(style.subPos, face().cueRoom(p), height), ...face().cueBeside(p, tvCue(style.subSize))};

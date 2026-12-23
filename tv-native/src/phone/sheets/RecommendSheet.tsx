@@ -114,14 +114,7 @@ export default function RecommendSheet({title, imdbId}: {title: TitleLike; imdbI
           people ? (
             <Text style={[type.body, s.none]}>{find ? `Nobody called \u201c${find.trim()}\u201d` : error || 'There is nobody else here yet.'}</Text>
           ) : (
-            <>
-              {[0, 1, 2, 3].map(i => (
-                <View key={i} style={s.person}>
-                  <Bone w={42} h={42} />
-                  <Bone w={130} h={16} r={6} />
-                </View>
-              ))}
-            </>
+            <Waiting />
           )
         }
         renderItem={({item: r}) => (r.p ? <One p={r.p} line={r.line} on={picked.has(r.p.id)} onPress={mark} /> : <Text style={[type.small, s.head]}>{r.head}</Text>)}
@@ -130,8 +123,20 @@ export default function RecommendSheet({title, imdbId}: {title: TitleLike; imdbI
   );
 }
 
-/** A way to send it that asks for nobody here. */
-const Way = ({icon, label, uiId, onPress}: {icon: IconName; label: string; uiId: string; onPress: () => void}) => (
+/** The people while they are on their way. */
+export const Waiting = () => (
+  <>
+    {[0, 1, 2, 3].map(i => (
+      <View key={i} style={s.person}>
+        <Bone w={42} h={42} />
+        <Bone w={130} h={16} r={6} />
+      </View>
+    ))}
+  </>
+);
+
+/** A way that asks for nobody here. */
+export const Way = ({icon, label, uiId, onPress}: {icon: IconName; label: string; uiId: string; onPress: () => void}) => (
   <Tap flat uiId={uiId} hitSlop={0} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={s.person}>
     <View style={s.mark}>
       <Icon name={icon} size={21} color={colors.text} />
@@ -140,12 +145,12 @@ const Way = ({icon, label, uiId, onPress}: {icon: IconName; label: string; uiId:
   </Tap>
 );
 
-const One = memo(function One({p, line, on, onPress}: {p: HouseholdPerson; line?: string | null; on: boolean; onPress: (p: HouseholdPerson) => void}) {
+export const One = memo(function One({p, line, on, uiId = 'recommend.person', onPress}: {p: HouseholdPerson; line?: string | null; on: boolean; uiId?: string; onPress: (p: HouseholdPerson) => void}) {
   const can = pickable(p);
   return (
     <Tap
       flat
-      uiId="recommend.person"
+      uiId={uiId}
       hitSlop={0}
       disabled={!can}
       accessibilityRole="checkbox"

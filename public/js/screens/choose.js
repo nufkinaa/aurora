@@ -114,10 +114,14 @@ export const renderChoose = async (root) => {
   const paint = () => {
     const e = past[past.length - 1];
     if (!top) { top = hero(spec(e), { tag: "h2", cls: "choose-hero" }); screen.querySelector(".choose-hero")?.remove(); words.after(top.node); } else top.set(spec(e));
-    const before = past[past.length - 2];
+    // (the last one before it of the kind that is asked for now)
+    let was = past.length - 2;
+    while (was >= 0 && kind && past[was].it.type !== kind) was--;
+    const before = past[was];
+    const small = viewWidth() <= 760;
     foot.replaceChildren(...[
-      before && el("button", { type: "button", class: "btn quiet small focusable", "data-ui": "choose.back", onclick: () => { past.pop(); ahead = e; paint(); } }, el("span", { html: icons.back, "aria-hidden": "true" }), el("span", { dir: "auto" }, `Back to ${before.it.title}`)),
-      !(state.profile && state.profile.kids) && el("a", { class: "btn quiet small focusable", href: "#/group", "data-ui": "choose.together" }, el("span", { html: icons.people, "aria-hidden": "true" }), viewWidth() <= 760 && before ? "With others" : "Choose together"),
+      before && el("button", { type: "button", class: "btn quiet small focusable", "data-ui": "choose.back", "aria-label": `Back to ${before.it.title}`, onclick: () => { past = past.slice(0, was + 1); ahead = e; paint(); } }, el("span", { html: icons.back, "aria-hidden": "true" }), el("span", { dir: "auto" }, small ? "Previous" : `Back to ${before.it.title}`)),
+      !(state.profile && state.profile.kids) && el("a", { class: "btn quiet small focusable", href: "#/group", "data-ui": "choose.together" }, el("span", { html: icons.people, "aria-hidden": "true" }), "Choose together"),
     ].filter(Boolean));
   };
   const step = () => {
@@ -135,7 +139,7 @@ export const renderChoose = async (root) => {
     screen.querySelector(".choose-hero")?.remove();
     screen.querySelector(".empty")?.remove();
     words.after(state.profile?.kids ? emptyState({ title: "Nothing for this age yet", text: "Titles that fit appear here by themselves." })
-      : emptyState({ title: `No ${kind === "show" ? "show" : "film"} to suggest yet`, text: "Watch or rate a few titles, and suggestions follow." }));
+      : emptyState({ title: `No ${kind === "show" ? "show" : "movie"} to suggest yet`, text: "Watch or rate a few titles, and suggestions follow." }));
   };
   const paintKinds = () => words.replaceChildren(...KINDS.map(([k, label]) => el("button", { type: "button", class: "focusable", role: "tab", "aria-selected": String(k === kind), "data-ui": "choose.kind", onclick: () => {
     if (k === kind) return;

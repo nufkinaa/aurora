@@ -228,7 +228,7 @@ const monthLine = (items) => {
   return [
     plural(items.length, "release", "releases"),
     premieres ? plural(premieres, "premiere", "premieres") : null,
-    films ? plural(films, "film", "films") : null,
+    films ? plural(films, "movie", "movies") : null,
   ].filter(Boolean).join(" · ");
 };
 // How far off a day is, said the way the next-up line says it.

@@ -53,7 +53,7 @@ export default function Downloads({navigation}: NativeStackScreenProps<RootStack
   // ---- what can be done with one ----
   const play = useCallback((item: HeroItem) => act.play((item as ReadyItem).job), [act]);
   const press = (j: MyDownload) => {
-    const about: ActionItem[] = j.imdbId ? [{label: 'About this title', uiId: 'downloads.open', onPress: () => act.page(j)}] : [];
+    const about: ActionItem[] = j.imdbId ? [{label: 'Details', uiId: 'downloads.open', onPress: () => act.page(j)}] : [];
     if (j.status in {pending: 1, approved: 1, downloading: 1, done: 1}) {
       const items = [...about, ...(j.status === 'done' ? [] : [{label: 'Stop getting it', danger: true, onPress: () => act.stop(j)}])];
       if (items.length) openActions({title: jobName(j), sub: whenWords(j, admin), items});

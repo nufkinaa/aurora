@@ -152,6 +152,26 @@ test("the list: clean copies first, burned-in subtitles after them, cinema copie
   assert.ok(!cam.tags.includes("CAM"));
 });
 
+test("another film listed under this one by mistake is not in the list; translated names are", () => {
+  const film = { titles: ["The Curious Case of Benjamin Button"], year: 2008 };
+  const list = torrent._internals.rankList([
+    row("Megamind 2010 1080p BluRay X264-EbP\nThe.Button.of.Doom.2010.1080p.BluRay.x264-EbP.mkv", { seeders: 900, hash: "a" }),
+    row("The.Curious.Case.of.Benjamin.Button.2008.1080p.BluRay.x265", { hash: "b" }),
+    row("El Curioso Caso De Benjamin Button (2009) 1080p", { hash: "c" }),
+    row("Amazing Films 7 1080p\nThe Curious Case Of Benjamin Button (2008) 1080p.mp4", { hash: "d" }),
+    row("Zagadochnaya Istoriya Bendzhamina Battona 2008 1080p", { hash: "e" }),
+    row("Zagadochnaya Istoriya Bendzhamina Battona 1080p", { hash: "f" }),
+  ], "movie", film);
+  assert.deepEqual(list.map((s) => s.infoHash[0]).sort(), ["b", "c", "d", "e", "f"]);
+  assert.equal(list.find((s) => s.recommended).infoHash[0], "b");
+  // a number for a title, a title of small words only, and no year known
+  assert.equal(kind.isOtherFilm("1917.2019.1080p.BluRay", { titles: ["1917"], year: 2019 }), false);
+  assert.equal(kind.isOtherFilm("Up.2009.1080p", { titles: ["Up"], year: 2009 }), false);
+  assert.equal(kind.isOtherFilm("Metropolis.2010.Restored.1080p", { titles: ["Metropolis"], year: 1927 }), false);
+  assert.equal(kind.isOtherFilm("Amelie.2001.1080p", { titles: ["Amélie"], year: 2001 }), false);
+  assert.equal(kind.isOtherFilm("Something.Else.1999.1080p", { titles: ["Amélie"], year: null }), false);
+});
+
 test("nothing but cinema copies: no ★ Best at all; burned-in only: that one is the Best", () => {
   const cams = torrent._internals.rankList([
     row("Film.2026.1080p.HDCAM", { seeders: 3000, hash: "a" }),

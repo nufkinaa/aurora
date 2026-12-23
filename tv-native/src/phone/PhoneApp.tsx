@@ -14,6 +14,7 @@ import PhoneNavigator from './navigation';
 import Empty from './ui/Empty';
 import {flushOfflineProgress} from './offline/store';
 import {startOfflineLife} from './offline/lifecycle';
+import {noLine} from './offline/reach';
 import './remote/controller'; // the profile's TVs, heard from the first socket open
 import {LOW_END} from './lowEnd';
 import {checkOnStart} from './update/store';
@@ -101,6 +102,7 @@ const PHONE_UI: RootUi = {
   SignIn,
   NewPassword,
   Main,
+  noLine,
 };
 
 export default function PhoneApp() {

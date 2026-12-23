@@ -2,7 +2,7 @@
 // with most lately stands first. The first one asked starts the party.
 import {useEffect, useMemo, useState} from 'react';
 import {api, HouseholdPerson} from './api';
-import {lately, pickerOrder, titleKey, titleType} from './householdRecs';
+import {lately, pickerOrder, titleKey, TitleLike, titleType} from './householdRecs';
 import {askMore, party} from './party';
 import type {Session} from './playback/session';
 import {track} from './usage';
@@ -21,18 +21,17 @@ export const askRows = (people: HouseholdPerson[], recent: ReadonlyMap<string, n
   ];
 };
 
-export function useAskIn(p: Session) {
+/** Who can be asked in to a title; `people` null: not read yet. */
+export function useAskable(profileId: string, title: TitleLike, without: string[] = []) {
   const [people, setPeople] = useState<HouseholdPerson[] | null>(null);
   const [recent, setRecent] = useState<ReadonlyMap<string, number>>(() => new Map());
-  const [asked, setAsked] = useState<ReadonlySet<string>>(() => new Set());
-  // (as they were when the list was opened: nobody drops out of it under the finger)
-  const [here] = useState(() => (party.current?.members || []).map(m => m.profileId).filter((x): x is string => !!x));
+  const [it] = useState(title);
+  const [here] = useState(without);
   useEffect(() => {
     let live = true;
-    const it = p.titleLike();
     Promise.all([
-      api.askable(p.profileId, titleKey(it) || '', titleType(it)).then(r => r.people || []),
-      Promise.all([api.household(p.profileId), api.householdSent(p.profileId)]).then(([got, sent]) => lately(got.items || [], sent.items || []), () => new Map<string, number>()),
+      api.askable(profileId, titleKey(it) || '', titleType(it)).then(r => r.people || []),
+      Promise.all([api.household(profileId), api.householdSent(profileId)]).then(([got, sent]) => lately(got.items || [], sent.items || []), () => new Map<string, number>()),
     ]).then(
       ([list, at]) => {
         if (!live) return;
@@ -44,8 +43,16 @@ export function useAskIn(p: Session) {
     return () => {
       live = false;
     };
-  }, [p]);
+  }, [profileId, it]);
   const rows = useMemo(() => askRows(people || [], recent, here), [people, recent, here]);
+  return {people, rows};
+}
+
+export function useAskIn(p: Session) {
+  const [asked, setAsked] = useState<ReadonlySet<string>>(() => new Set());
+  // (as they were when the list was opened: nobody drops out of it under the finger)
+  const [here] = useState(() => (party.current?.members || []).map(m => m.profileId).filter((x): x is string => !!x));
+  const {people, rows} = useAskable(p.profileId, p.titleLike(), here);
   const ask = async (who: HouseholdPerson) => {
     if (asked.has(who.id)) return;
     setAsked(s => new Set(s).add(who.id));

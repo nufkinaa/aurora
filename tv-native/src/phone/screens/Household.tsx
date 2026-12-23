@@ -1,7 +1,7 @@
 // "From people you know": what others told you to watch, with their faces and what they wrote; and what
 // you sent, with what came of it (../../useHousehold.ts).
 import React, {useCallback} from 'react';
-import {FlatList, StyleSheet, Text, View, useWindowDimensions} from 'react-native';
+import {FlatList, StyleSheet, Text, View} from 'react-native';
 import {RouteProp, useIsFocused, useRoute} from '@react-navigation/native';
 import type {HeroItem, HouseholdPerson, HouseholdSentCard} from '../../api';
 import {useApp} from '../../AppContext';
@@ -20,6 +20,7 @@ import Face from '../ui/Face';
 import Head from '../ui/Head';
 import Top, {useTop} from '../ui/Top';
 import Words from '../ui/Words';
+import {useSides} from '../ui/sides';
 import {colors, radius, space, type} from '../theme';
 
 const FACE = 38;
@@ -34,7 +35,7 @@ export default function Household() {
   const {page, setPage, list, failed, again, faces} = useHousehold(profileId, useIsFocused(), route.params?.tab);
   const top = useTop();
   const dock = useDockSpace();
-  const inner = useWindowDimensions().width - space.page * 2;
+  const inner = useSides().width - space.page * 2;
   const cols = Math.max(1, Math.floor((inner + GAP) / (COLUMN + GAP)));
   const width = Math.floor((inner - GAP * (cols - 1)) / cols);
   const open = useCallback((i: HeroItem) => openItem(nav, i), [nav]);

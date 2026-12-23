@@ -110,6 +110,10 @@ export const pickerTitle = (title: string): string => (title.trim() ? `Recommend
 export const sendLabel = (picked: string[]): string =>
   picked.length === 1 && Array.from(picked[0]).length <= 12 ? `Send to ${iso(picked[0])}` : picked.length ? `Send to ${picked.length}` : WORDS.send;
 
+/** Asking people in to watch together. */
+export const askLabel = (picked: string[]): string =>
+  picked.length === 1 && Array.from(picked[0]).length <= 12 ? `Ask ${iso(picked[0])} in` : picked.length ? `Ask ${picked.length} in` : 'Ask them in';
+
 /** What the field holds while typing: line breaks folded, cut at NOTE_MAX code points (spaces kept). */
 export const typedNote = (v: string): string =>
   // eslint-disable-next-line no-control-regex

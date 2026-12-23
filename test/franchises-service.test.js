@@ -101,7 +101,7 @@ test("the franchise page: every entry in the order, what is on the server, what 
   assert.equal(pg.entries[2].cover, "/img/lib3.jpg", "the server's own picture for its copy");
   assert.match(pg.entries[0].poster, /metahub\.space\/poster\/small\/tt0000001\//, "a catalogue poster by IMDb id");
   assert.equal(pg.entries[1].type, "show");
-  assert.equal(pg.summary, "3 films · 1 optional · 1 on the server · 1 watched");
+  assert.equal(pg.summary, "3 movies · 1 optional · 1 on the server · 1 watched");
   // the order asked for wins over the saved one; an unknown franchise is null
   assert.deepEqual((await service.page("saga", "p1", "story")).entries.map((x) => x.imdbId), ["tt0000004", "tt0000002", "tt0000001", "tt0000003"]);
   assert.equal(await service.page("nope", "p1"), null);

@@ -28,6 +28,8 @@ export const KEY_ICON = 27;
 export const BIG = {jump: 64, jumpIcon: 36, play: 84, playIcon: 54, ring: 104};
 export const LINE = {touch: 44, tall: 34, line: 5, dot: 16, thumb: 144};
 export const FADE = {in: 200, out: 260};
+/** How much of the screen a panel takes at most, upright. */
+export const SHARE = 0.68;
 
 /** The edges as they will be the other way round: the camera's side goes with the phone. */
 const turned = (safe: EdgeInsets, wide: boolean): EdgeInsets => {

@@ -4,7 +4,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {api, getActiveProfile} from '../../api';
 import {showToast} from '../../toast';
-import {listOffline, noteFinishedFromServer, offlineFor, offlinePrefs, saveItemOf, saveOffline} from './store';
+import {listOffline, noteFromServer, offlineFor, offlinePrefs, saveItemOf, saveOffline} from './store';
 import {copyName} from './rules';
 import {readNext, smartCandidates} from './storage';
 import {addWish} from './wishes';
@@ -38,7 +38,7 @@ export async function checkSmartNext(): Promise<number> {
     let progress: Record<string, {position?: number; duration?: number; finished?: boolean; updatedAt?: number}> = {};
     try {
       progress = ((await api.state(profileId)).progress || {}) as typeof progress;
-      noteFinishedFromServer(progress);
+      noteFromServer(progress);
     } catch {} // no server: what this phone saw is all there is (and nothing can be saved now anyway)
     const todo = smartCandidates(listOffline(), profileId, p.keepNextAt || 0, await readDone(), progress);
     for (const it of todo) {

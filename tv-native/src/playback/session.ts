@@ -188,6 +188,7 @@ const moving = (lastTouch: number) => ({
   slowQuietUntil: 0,
   // subtitles
   subHand: false, // chosen by hand: nothing else chooses
+  subWas: null as string | null, // the one that is on, or was before Off: its language keeps its place in the list
   matching: false,
   // seeking
   pendingSeek: null as number | null,

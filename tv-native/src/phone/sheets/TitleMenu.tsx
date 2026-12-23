@@ -55,11 +55,13 @@ export default function TitleMenu({item, onRemove, removeLabel = 'Remove from th
       else showToast(LIST_ADDED);
       if (hh) householdChanged();
     }, failed);
-  const watched = () =>
-    api.markWatched(me, [{itemId: item.id, watched: !seen, duration: item.duration || item.progress?.duration || 1}]).then(() => {
-      showToast(seen ? 'Marked as not watched' : 'Marked as watched');
+  // (Undo is the same in the other direction: the server puts back the place a mark covered)
+  const mark = (on: boolean, back?: {label: string; onPress: () => void}) =>
+    api.markWatched(me, [{itemId: item.id, watched: on, duration: item.duration || item.progress?.duration || 1}]).then(() => {
+      if (back) showToast(on ? 'Marked as watched' : 'Marked as not watched', 5200, back);
       householdChanged(); // (Home reads its rows again)
     }, failed);
+  const watched = () => mark(!seen, {label: 'Undo', onPress: () => void mark(seen)});
   const notForMe = () =>
     api.householdDismiss(me, hh!.key).then(() => {
       track('feat', {f: 'hhrec-dismiss'});
@@ -85,7 +87,7 @@ export default function TitleMenu({item, onRemove, removeLabel = 'Remove from th
           },
         !lead && {
           icon: episode ? 'episodes' : 'info',
-          label: episode ? 'All episodes' : 'About this title',
+          label: episode ? 'Episodes' : 'Details',
           uiId: 'menu.details',
           onPress: () => pushScreen('Detail', {item: episode ? {id: item.showId!, title: item.showTitle || item.title, type: 'show'} : item}),
         },
