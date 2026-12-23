@@ -226,14 +226,9 @@ const kidsRules = require("../lib/kids");
 // address: a child hammering the pad on the tablet does not lock the parents' phones
 // out.
 const pinAttempt = async (ip, pin) => {
-  const { tooMany, recordFail, fails } = require("./auth")._internals;
   const key = "kidspin:" + ip;
-  if (tooMany(key)) return { status: 429, error: "too many attempts — try again in a few minutes" };
-  recordFail(key); // (before it is checked: lib/childmode.js attempt)
-  if (await profiles.verifyKidsPin(typeof pin === "string" ? pin : "")) {
-    (fails.get(key) || []).pop();
-    return { ok: true };
-  }
+  if (authlimit.tooMany(key)) return { status: 429, error: "too many attempts — try again in a few minutes" };
+  if (await authlimit.guess([key], () => profiles.verifyKidsPin(typeof pin === "string" ? pin : ""), (right) => !right)) return { ok: true };
   return { status: 401, error: "That's not the PIN.", wrongPin: true };
 };
 
