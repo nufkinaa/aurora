@@ -85,6 +85,24 @@ test("a machine with nothing: every probe step failing is just 'none available'"
   assert.match(hw.sentence(), /none available/);
 });
 
+test("a PC still so busy with its own start that ffmpeg cannot even list its encoders in time: its card is looked for again, and found", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  deps.ffmpeg = () => "ffmpeg";
+  deps.platform = () => "win32";
+  deps.setting = () => "auto";
+  let slow = true;
+  deps.run = async (args) => {
+    if (!args.includes("-encoders")) return { ok: true, out: "", err: "" };
+    return slow ? { ok: false, code: 1, out: "", err: "" } : { ok: true, out: " V....D h264_nvenc x\n V....D libx264 x\n", err: "" };
+  };
+  await hw.probe();
+  assert.equal(hw.canUse(f1080), false);
+  slow = false;
+  t.mock.timers.tick(10 * 60 * 1000 + 1);
+  await hw.probe(); // (the one under way)
+  assert.equal(hw.canUse(f1080), true);
+});
+
 test("the whole NVIDIA chain is tried step by step", async () => {
   deps.ffmpeg = () => "ffmpeg";
   const seen = [];
@@ -148,6 +166,8 @@ test("sessions: what the boot check opened at once, or the config's number", () 
   assert.match(hw.status().sessions.why, /7 opened at once/);
   hw._internals.setResult({ encoders: { nvenc: { ...NV_OK.encoders.nvenc, parallel: 5 } } });
   assert.equal(hw.capacity(), 4, "a GeForce limit of 5: one kept for other programs");
+  hw._internals.setResult({ encoders: { nvenc: { ...NV_OK.encoders.nvenc, parallel: 1 } } });
+  assert.equal(hw.capacity(), 1, "a card of two sessions while the PC's own recorder holds one: one, not the cautious three");
   hw._internals.setResult(NV_OK);
   assert.equal(hw.capacity(), hw.DEFAULT_SESSIONS);
   deps.sessionsSet = () => 10;
