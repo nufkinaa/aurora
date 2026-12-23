@@ -144,6 +144,13 @@ export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnd
     },
     [],
   );
+  // (a page that lies under another one, or on a TV that sleeps, looks when it is seen again)
+  const older = useRef(false);
+  useEffect(() => {
+    if (live && older.current) rereadSoon();
+    older.current = false;
+    return onMessage('library_updated', () => (live ? rereadSoon() : void (older.current = true)));
+  }, [live, rereadSoon]);
 
   // ---- how far this person is: read each time the page is looked at -------------------------------------------
   const readState = useCallback(
@@ -217,7 +224,6 @@ export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnd
       }),
       onMessage('download_removed', d => keep(jobsNow.current.filter(j => j.id !== String(d.id)))),
       onMessage('welcome', read), // (whatever the socket missed while it was down)
-      onMessage('library_updated', rereadSoon),
     ];
     return () => {
       on = false;

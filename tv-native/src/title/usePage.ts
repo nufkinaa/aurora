@@ -21,6 +21,7 @@ import {titleShown} from '../telemetry';
 import {showToast} from '../toast';
 import {prepareTrailer} from '../trailers';
 import {track} from '../usage';
+import {useAwake} from '../useAwake';
 import {useSeen} from '../useSeen';
 import {airedOf, asCard, At, copiesOf, Ep, epCode, episodesOf, fileOf, findEp, firstWord, isWatched, likedOf, Place, placeIn, playWord, progressOf, SeasonOf} from './data';
 import {jobOf, waited, wishOf} from './get';
@@ -71,9 +72,10 @@ type Doors = {
 export function usePage(
   {item: card, save, versions}: RootStackParamList['Detail'],
   navigation: NativeStackNavigationProp<RootStackParamList, 'Detail'>,
-  live: boolean,
+  onTop: boolean,
   doors: Doors,
 ) {
+  const live = useAwake(onTop);
   const {brief} = doors;
   const {profileId: who} = useApp();
   const profileId = who || '';
