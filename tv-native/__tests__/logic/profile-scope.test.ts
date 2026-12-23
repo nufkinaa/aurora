@@ -220,6 +220,7 @@ const DEVICE: Record<string, Record<string, string>> = {
     checking: 'focus engine',
     railOpenCount: 'the rail',
     under: 'the rail',
+    shut: 'the rail',
     railOpener: 'the rail',
     traps: 'focus engine',
     lastDown: 'key timing',

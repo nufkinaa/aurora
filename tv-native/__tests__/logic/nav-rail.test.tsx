@@ -37,7 +37,7 @@ jest.mock('../../src/components/Face', () => ({__esModule: true, default: () => 
 import {NavigationContext} from '@react-navigation/native';
 import Focusable from '../../src/components/Focusable';
 import NavRail from '../../src/components/NavRail';
-import {useFocusFallback} from '../../src/focus';
+import {closeRail, useFocusFallback} from '../../src/focus';
 import {onlyFromTheTop} from '../../src/navLock';
 
 const Ctx = NavigationContext as unknown as React.Context<unknown>;
@@ -162,6 +162,18 @@ test('so has one that another page covers while the menu is open: the microphone
   mockAsked.length = 0;
   later(500);
   expect(mockAsked[0]).toBe('Arrival');
+});
+
+test('the Home key of a phone shuts it as Back does, and asks nothing of a menu that is shut', () => {
+  act(() => closeRail());
+  expect(mockAsked).toEqual([]);
+  open();
+  act(() => closeRail());
+  expect(mockAsked).toEqual(['Arrival']);
+  slidOut();
+  expect(strip().open).toBe(false);
+  act(() => closeRail());
+  expect(mockAsked).toEqual(['Arrival']);
 });
 
 test('a page gone under another one opens nothing; the menu, whose page has left, does', () => {

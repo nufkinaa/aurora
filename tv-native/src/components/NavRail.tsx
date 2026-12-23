@@ -117,13 +117,13 @@ export default React.memo(function NavRail({
   // way the panel closes — RIGHT, Back, blur, navigation — retracts it.
   useEffect(() => {
     if (!open || closing) return;
-    noteRail(true, restore.current);
+    noteRail(true, restore.current, close);
     return () => {
       noteRail(false);
       leaveSections();
       dropPageAhead();
     };
-  }, [open, closing]);
+  }, [open, closing, close]);
 
   const onTV = useCallback(
     (evt: {eventType: string}) => {

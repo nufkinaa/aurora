@@ -4,6 +4,7 @@
 // when the TV is showing something else.
 import {AppState} from 'react-native';
 import {StackActions} from '@react-navigation/native';
+import {closeRail} from '../focus';
 import {navRef} from '../rootNav';
 import {closeOverlay, overlayOpen} from '../overlay';
 import {MSG, type Outcome, type PlayItemArgs} from './protocol';
@@ -83,6 +84,7 @@ export const goHomeOnTv = () => {
   if (!navRef.isReady()) return false;
   if (overlayOpen()) closeOverlay();
   if (navRef.canGoBack()) navRef.dispatch(StackActions.popToTop());
+  else closeRail();
   return true;
 };
 

@@ -298,10 +298,14 @@ let railOpenCount = 0;
 // What it lies over: what held the focus as it opened. Another page can come from outside then (the
 // microphone key, a film sent from a phone), and the way back is to that, not to a row of the rail.
 let under: FocusNode = null;
-export const noteRail = (open: boolean, over: {node: FocusNode} | null = null) => {
+let shut: (() => void) | null = null;
+export const noteRail = (open: boolean, over: {node: FocusNode} | null = null, close: (() => void) | null = null) => {
   railOpenCount = Math.max(0, railOpenCount + (open ? 1 : -1));
   under = over && over.node;
+  shut = close;
 };
+/** From outside the page: the phone's Home key. */
+export const closeRail = () => shut?.();
 export const railOpen = () => railOpenCount > 0;
 
 // The live rail registers how to open itself, so a screen can summon it from a
