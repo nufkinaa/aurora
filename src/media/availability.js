@@ -12,7 +12,10 @@ const { JsonStore } = require("../lib/jsonstore");
 // TMDB release types. 1 Premiere, 2 Theatrical (limited), 3 Theatrical,
 // 4 Digital, 5 Physical, 6 TV.
 const HOME_TYPES = new Set([4, 5, 6]);
-const THEATRICAL_TYPES = new Set([1, 2, 3]);
+const THEATRICAL_TYPES = new Set([2, 3]);
+// A festival or a red carpet, often months before the cinemas: it says that a film is not at
+// home yet, never since when it is in cinemas.
+const PREMIERE_TYPES = new Set([1]);
 
 const store = new JsonStore(path.join(config.CACHE_DIR, "availability.json"), {
   v: 1,
@@ -23,33 +26,19 @@ if (!store.data.titles) store.data.titles = {};
 // A "yes, it's out" verdict never expires: a release cannot un-happen. A "not yet"
 // has to: today's theatrical-only film is next month's digital release.
 const PENDING_TTL = 12 * 3600 * 1000;
+// Until it has been asked again it stands: that comes behind somebody's Home, hours later.
+const LAST_KNOWN = 7 * 24 * 3600 * 1000;
 // How many real releases make a film effectively out. More than one, because a
 // single mislabelled torrent should not flip a verdict; low, because a film that has
 // genuinely leaked has dozens.
 const ENOUGH_STREAMS = 3;
 // Anything older is out on something by now. Only titles from this year and last are
-// ambiguous, and worth TMDB's two requests.
+// ambiguous, and worth asking TMDB about.
 const AMBIGUOUS_YEARS = 2;
-// A cold cache would otherwise fire two requests per recent title in one go. The
+// A cold cache would otherwise ask about every recent title in one go. The
 // verdicts persist, so this only bites on the very first warm.
 const MAX_LOOKUPS_PER_PASS = 80;
 const CONCURRENCY = 6;
-
-const tmdbJson = async (url) => {
-  const res = await require("../lib/upstream").fetch(url, { timeoutMs: 8000 });
-  if (!res.ok) throw new Error(`tmdb ${res.status}`);
-  return res.json();
-};
-
-// Cinemeta hands back `moviedb_id` on a full meta but not on catalogue entries,
-// so a pool item only has its IMDb id. This is the one extra request that costs.
-const tmdbIdForImdb = async (imdbId) => {
-  const data = await tmdbJson(
-    `https://api.themoviedb.org/3/find/${imdbId}?api_key=${config.TMDB_KEY}&external_source=imdb_id`,
-  );
-  const hit = (data.movie_results || [])[0];
-  return hit ? hit.id : null;
-};
 
 // Earliest date of any release whose type is in `types`, as a timestamp.
 const earliest = (results, types) => {
@@ -68,14 +57,18 @@ const earliest = (results, types) => {
 // The verdict for one film, straight from TMDB. `home` is null (not false) when
 // we could not find out, so callers can tell "not released" apart from "no idea".
 const lookup = async (imdbId, now) => {
-  const tmdbId = await tmdbIdForImdb(imdbId);
-  if (!tmdbId) return { home: null, homeAt: null, theatricalAt: null };
-  const data = await tmdbJson(
-    `https://api.themoviedb.org/3/movie/${tmdbId}/release_dates?api_key=${config.TMDB_KEY}`,
+  // (a film's IMDb number does as TMDB's own; 404: not a film TMDB knows)
+  const res = await require("../lib/upstream").fetch(
+    `https://api.themoviedb.org/3/movie/${imdbId}?api_key=${config.TMDB_KEY}&append_to_response=release_dates`, { timeoutMs: 8000 },
   );
-  const homeAt = earliest(data.results, HOME_TYPES);
-  const theatricalAt = earliest(data.results, THEATRICAL_TYPES);
-  return { home: homeAt !== null && homeAt <= now, homeAt, theatricalAt };
+  if (res.status === 404) return { home: null, homeAt: null, theatricalAt: null };
+  if (!res.ok) throw new Error(`tmdb ${res.status}`);
+  const { results } = (await res.json()).release_dates || {};
+  const homeAt = earliest(results, HOME_TYPES);
+  const theatricalAt = earliest(results, THEATRICAL_TYPES);
+  const dated = homeAt !== null || theatricalAt !== null || earliest(results, PREMIERE_TYPES) !== null;
+  const home = dated ? homeAt !== null && homeAt <= now : null;
+  return { home, homeAt, theatricalAt };
 };
 
 // Does this film actually have watchable releases out there? TMDB's digital date is
@@ -95,8 +88,8 @@ const isAvailable = (entry) => !!entry && (entry.home === true || entry.streamed
 const isFresh = (entry, now) => {
   if (!entry) return false;
   if (isAvailable(entry)) return true;
-  // A verdict without a `streamed` field was written before sources were asked, and
-  // "not out yet" is precisely what the sources overturn: ask again.
+  // A verdict without a `streamed` field: the sources did not answer, and "not out yet"
+  // is precisely what they overturn: ask again.
   if (entry.streamed === undefined) return false;
   return now - (entry.at || 0) < PENDING_TTL;
 };
@@ -108,17 +101,20 @@ const isAmbiguous = (item, now) => {
   return item.year >= new Date(now).getFullYear() - (AMBIGUOUS_YEARS - 1);
 };
 
-// Cached verdict, or null if we have never successfully looked this title up.
+// The verdict as it was last known, or null if we never successfully looked this title
+// up (or a "not yet" is over a week old). On the day TMDB named, the film is out.
 const cached = (imdbId, now = Date.now()) => {
   const entry = store.data.titles[imdbId];
-  return isFresh(entry, now) ? entry : null;
+  if (!isAvailable(entry) && !(now - (entry && entry.at) < LAST_KNOWN)) return null;
+  return entry.home === false && entry.homeAt && entry.homeAt <= now ? { ...entry, home: true } : entry;
 };
 
-// TMDB knows the film but lists no release of any kind, and nobody has looked for
-// sources: an absence of evidence. Counted as available, claimed by neither row.
+// TMDB does not know the film or lists no release of any kind, and nobody has looked for
+// sources (or they did not answer): an absence of evidence. Counted as available, never
+// as coming.
 // isReleased is generous throughout: hiding a title on the strength of a failed
 // lookup is worse than showing one film a week early.
-const noEvidence = (entry) => entry.home === null && entry.streamed === null;
+const noEvidence = (entry) => entry.home === null && entry.streamed == null;
 
 const isReleased = (item, now = Date.now()) => {
   if (!item) return false;
@@ -139,7 +135,7 @@ const isUpcoming = (item, now = Date.now()) => {
 
 // Fill in the cache for whichever pool items are still ambiguous. Called from the
 // background warm, never from a request path.
-const warm = async (items, now = Date.now()) => {
+const warm = async (items, now = Date.now(), max = MAX_LOOKUPS_PER_PASS) => {
   if (!config.TMDB_KEY) return;
   const seen = new Set();
   const todo = [];
@@ -147,7 +143,7 @@ const warm = async (items, now = Date.now()) => {
     if (!isAmbiguous(item, now) || seen.has(item.imdbId)) continue;
     seen.add(item.imdbId);
     if (!isFresh(store.data.titles[item.imdbId], now)) todo.push(item.imdbId);
-    if (todo.length >= MAX_LOOKUPS_PER_PASS) break;
+    if (todo.length >= max) break;
   }
   if (!todo.length) return;
 
@@ -165,7 +161,7 @@ const warm = async (items, now = Date.now()) => {
           // "torrents": false — the source list is never asked; the verdict is
           // TMDB's alone, exactly as for a film that was not worth probing.
           const worthProbing = verdict.home !== true && !notInCinemasYet && require("../lib/torrentgate").enabled();
-          const streamed = worthProbing ? await hasRealStreams(imdbId).catch(() => false) : null;
+          const streamed = worthProbing ? await hasRealStreams(imdbId).catch(() => undefined) : null;
           store.data.titles[imdbId] = { ...verdict, streamed, at: now };
           dirty = true;
         } catch {

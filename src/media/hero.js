@@ -23,6 +23,7 @@ const PER_TYPE_DRAWS = 4;
 const CATALOG_IDS = ["trending", "top", "new"];
 const DRAW_BATCH = 4;
 const POOL_TTL = 6 * 3600 * 1000;
+const POOL_AGAIN = 15 * 60 * 1000; // Cinemeta gave only a part: drawn again after this
 
 // Always drawn, every day: the self-refreshing part of the pool. The `new`
 // catalogue's page 0 changes as films come out, and popularity page 0 shifts week to
@@ -90,13 +91,15 @@ const warm = async (now = Date.now()) => {
       const plan = sourcePlan(now, movieGenres, seriesGenres);
       const items = [];
       const seen = new Set();
+      let whole = movieGenres.length > 0 && seriesGenres.length > 0;
       for (let i = 0; i < plan.length; i += DRAW_BATCH) {
         const pages = await Promise.all(
           plan
             .slice(i, i + DRAW_BATCH)
-            .map((draw) => discover.catalog(draw).catch(() => ({ items: [] }))),
+            .map((draw) => discover.catalog(draw).catch(() => ({ items: [], failed: true }))),
         );
         for (const page of pages) {
+          if (page.failed) whole = false;
           for (const m of page.items || []) {
             // `inLibrary` titles arrive through the library half already.
             if (!m.imdbId || !m.poster || m.inLibrary || seen.has(m.imdbId)) continue;
@@ -107,7 +110,8 @@ const warm = async (now = Date.now()) => {
       }
       if (items.length) {
         await availability.warm(items, now).catch(() => {});
-        pool = { at: now, day, items };
+        const more = !whole && pool.items.length > items.length;
+        pool = { at: whole ? now : now - POOL_TTL + POOL_AGAIN, day, items: more ? pool.items : items };
       }
     } catch {
       // Keep the previous pool; a failed warm must not empty the hero.

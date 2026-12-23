@@ -228,6 +228,8 @@ const noteCards = (items) => {
 };
 
 const get = (imdbId) => open().data.titles[imdbId] || null;
+// (the same without reading the index first: null until it is in memory)
+const peek = (imdbId) => (store && store.data.titles[imdbId]) || null;
 const byTmdb = (kind, tmdbId) => {
   const id = open().data.tm[`${kind}:${tmdbId}`];
   return id ? open().data.titles[id] || null : null;
@@ -366,6 +368,6 @@ const cachedList = async (key, load) => {
 };
 
 module.exports = {
-  openSoon, get, byTmdb, all, size, stamp, put, noteCards, ensure, cachedList, stale, flush, prune, setKeep, keepSet,
+  openSoon, get, peek, byTmdb, all, size, stamp, put, noteCards, ensure, cachedList, stale, flush, prune, setKeep, keepSet,
   _internals: { fromTmdb, fromCard, useMemory, open, V, REFRESH_MS, MAX_TITLES, APPEND },
 };

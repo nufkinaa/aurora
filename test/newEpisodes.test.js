@@ -142,15 +142,15 @@ test("a downloaded show is followed on its rating alone, with no catalogue entry
 
 test("a rated film is asked about once, not on every home load", async () => {
   // A rating is id -> stars with no type beside it, so the only way to know a
-  // 5-star id is a film is to ask for its series meta and be refused. Repeating
-  // that per rated film per request would be a steady drip of doomed fetches.
+  // 5-star id is a film is to ask for its series meta and get one without episodes.
+  // Repeating that per rated film per request would be a steady drip of doomed fetches.
   notSeries.clear();
   const { meta, metaCached } = discover;
   let calls = 0;
   discover.metaCached = () => null;
   discover.meta = async () => {
     calls += 1;
-    throw new Error("not a series");
+    return { title: "", seasons: [] };
   };
   try {
     const args = { ratings: { tt1234567: 5 }, catalogue: new Map(), now: NOW };
@@ -162,6 +162,24 @@ test("a rated film is asked about once, not on every home load", async () => {
     discover.metaCached = metaCached;
     notSeries.clear();
   }
+});
+
+test("a followed show whose first look failed is looked up again, not taken for a film for a day", async () => {
+  notSeries.clear();
+  const { setFetchJson, metaFails } = discover._internals;
+  const args = { watchlist: [{ stream: true, imdbId: "tt7300001" }], ratings: {}, catalogue: new Map() };
+  setFetchJson(async () => { throw new Error("ECONNREFUSED"); });
+  try {
+    await newEpisodes.warm(args);
+    let calls = 0;
+    setFetchJson(async () => { calls += 1; return { meta: { name: "Followed", videos: [{ season: 1, episode: 1, released: new Date().toISOString() }] } }; });
+    await newEpisodes.warm(args);
+    assert.strictEqual(calls, 0, "not at every Home while Cinemeta is away");
+    metaFails.get("series|tt7300001").at -= 16 * 60 * 1000;
+    await newEpisodes.warm(args);
+    assert.strictEqual(calls, 1, "a quarter of an hour later");
+    assert.strictEqual(newEpisodes.select(args).length, 1);
+  } finally { setFetchJson(null); }
 });
 
 // ---------- what counts as new ----------

@@ -704,7 +704,7 @@ const warmFew = async (titles, mods = live(), seen = [], max = MAX_WARM) => {
       await discover.meta("series", t.imdbId).catch(() => null);
     }
     // (availability.warm skips what it already knows, and old films)
-    if (films.length) await availability.warm(films.filter((f) => !availability.cached(f.imdbId)).slice(0, max)).catch(() => {});
+    if (films.length) await availability.warm(films, undefined, max).catch(() => {});
   } finally {
     warming = false;
   }

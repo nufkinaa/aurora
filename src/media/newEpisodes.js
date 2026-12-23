@@ -6,6 +6,7 @@
 //
 // NEW is the episode's AIR DATE, not when it was downloaded: a season that landed on
 // disk last night is not nine new episodes.
+const config = require("../config");
 const discover = require("./discover");
 const scanner = require("./scanner");
 const { watchedIndex, watchedEpisodesFor } = require("./watched");
@@ -18,24 +19,26 @@ const CAP = 20;
 
 const IMDB_ID = /^tt\d+$/;
 // A rating is stored as id -> stars with no type, so a 5-star film looks like a
-// show. Asking Cinemeta settles it, but for a film the answer is a failed request:
-// remembered here, or every Home load spends one per rated film.
+// show: discover.kindOf knows most of them. Without a TMDB key asking Cinemeta settles the
+// rest: a film has no episodes there. Remembered here, or Home would spend a request per film.
 const notSeries = new Map();
 const NOT_SERIES_TTL = 24 * 3600 * 1000;
 const MAX_WARM = 12;
 
 const isFollowedRating = (stars) => Number(stars) >= 4;
 
-// Every id this profile has told us it cares about, from either signal.
+// Every id this profile has told us it cares about, from either signal, with what My List
+// says it is: [id, "movie" | "show" | null].
 const followKeys = ({ watchlist = [], ratings = {} }) => {
-  const keys = new Set();
+  const keys = new Map();
   for (const entry of watchlist) {
-    keys.add(typeof entry === "string" ? entry : entry && entry.imdbId);
+    if (typeof entry === "string") keys.set(entry, null);
+    else if (entry) keys.set(entry.imdbId, entry.type ? (entry.type === "movie" ? "movie" : "show") : null);
   }
   for (const [key, stars] of Object.entries(ratings)) {
-    if (isFollowedRating(stars)) keys.add(key);
+    if (isFollowedRating(stars) && !keys.has(key)) keys.set(key, null);
   }
-  return [...keys].filter(Boolean);
+  return [...keys].filter(([key]) => key);
 };
 
 // The downloaded copy of a show, if there is one, matched by normalised title:
@@ -69,11 +72,11 @@ const cardFor = (meta) => {
 // The catalogue only holds what Home has loaded, and downloaded shows are filtered
 // OUT of the streamable lists: falling back to the cached series meta is what makes
 // the row work for them.
-const resolveShow = (key, catalogue) => {
+const resolveShow = (key, said, catalogue) => {
   const known = catalogue && catalogue.get(key);
   if (known && known.type !== "show") return null;
   if (known && known.imdbId) return cardFor(known);
-  if (!IMDB_ID.test(key)) return null;
+  if (!IMDB_ID.test(key) || (said || discover.kindOf(key)) === "movie") return null;
   const meta = discover.metaCached("series", key);
   if (!meta || !meta.seasons) return null;
   return cardFor(meta);
@@ -83,8 +86,8 @@ const resolveShow = (key, catalogue) => {
 const followedShows = ({ watchlist = [], ratings = {}, catalogue }) => {
   const shows = [];
   const seen = new Set();
-  for (const key of followKeys({ watchlist, ratings })) {
-    const item = resolveShow(key, catalogue);
+  for (const [key, said] of followKeys({ watchlist, ratings })) {
+    const item = resolveShow(key, said, catalogue);
     if (!item || !item.imdbId || seen.has(item.imdbId)) continue;
     seen.add(item.imdbId);
     shows.push(item);
@@ -122,17 +125,21 @@ const freshEpisodes = (show, watched, now) => {
 // meta() caches for 12 hours, so this is nearly always a no-op.
 const warm = async ({ watchlist, ratings, catalogue, now = Date.now() } = {}) => {
   let spent = 0;
-  for (const key of followKeys({ watchlist, ratings })) {
+  for (const [key, said] of followKeys({ watchlist, ratings })) {
     if (spent >= MAX_WARM) break;
     if (!IMDB_ID.test(key)) continue;
-    if (discover.metaAge("series", key) != null) continue;
+    if (discover.metaAge("series", key) != null || discover.metaRecentlyFailed("series", key)) continue;
     const known = catalogue && catalogue.get(key);
     if (known && known.type !== "show") continue;
+    // (with a TMDB key the recommender learns within minutes what it is. Not asked for as a series
+    // until then: Cinemeta answers some films' numbers with a series that is something else)
+    const kind = known ? "show" : said || discover.kindOf(key);
+    if (kind === "movie" || (!kind && config.TMDB_KEY)) continue;
     const marked = notSeries.get(key);
     if (marked && now - marked < NOT_SERIES_TTL) continue;
     spent += 1;
     const meta = await discover.meta("series", key).catch(() => null);
-    if (!meta || !meta.seasons) notSeries.set(key, now);
+    if (meta && !(meta.seasons || []).length) notSeries.set(key, now); // (no answer says nothing)
   }
 };
 
