@@ -1,6 +1,6 @@
 // The person sheet's data (src/media/person.js) and the route's per-profile
 // marks and kids gate (routes/api.js personCredit). TMDB is a table of canned
-// answers here: no key, no disk, no network.
+// answers here: no key, no network.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const person = require("../src/media/person");
@@ -100,7 +100,7 @@ const tmdb = (extra = {}) => {
   };
   return { getJson, calls, routes, hold: () => { silent = new Promise((r) => { go = r; }); }, go: () => go() };
 };
-const mem = () => ({ data: {}, saves: 0, save() { this.saves++; } });
+const mem = () => ({ rows: new Map(), get(k) { return this.rows.get(k); }, set(k, v) { this.rows.set(k, v); } });
 const make = (extra, o = {}) => {
   const t = tmdb(extra);
   const clock = { t: 1_800_000_000_000 };
@@ -220,7 +220,7 @@ test("a TMDB id answers with the person, sized photo addresses through the image
 test("the second answer costs nothing: person and titles come off the disk cache until their time is up", async () => {
   const { p, t, clock, store, titleStore } = make();
   await p.get("tmdb:525");
-  assert.ok(store.saves > 0 && titleStore.saves > 0, "kept on disk");
+  assert.ok(store.rows.size > 0 && titleStore.rows.size > 0, "kept on disk");
   const n = t.calls.length;
   await p.get("525");
   assert.equal(t.calls.length, n);
@@ -322,6 +322,13 @@ test("the one-request form failing: the parts are asked for, and credits come ba
   assert.ok(t.calls.length > n);
 });
 
+test("TMDB said what they were in, and not who they are: out of reach, not 'nobody by that name' for an hour", async () => {
+  const { p, t } = make({ "/person/525?": new Error("timeout"), "/person/525": new Error("timeout"), "/person/525/combined_credits": DIRECTOR.combined_credits });
+  assert.equal((await p.get("tmdb:525")).status, 502);
+  t.routes["/person/525?"] = DIRECTOR;
+  assert.equal((await p.get("tmdb:525")).name, "Nora Chris");
+});
+
 test("TMDB down: someone already known is still answered from the last copy; a stranger is a 502", async () => {
   const { p, t, clock } = make();
   await p.get("tmdb:525");
@@ -358,12 +365,78 @@ test("no TMDB key: a clear 503 for a stranger, the cached sheet for someone alre
   assert.equal((await keyless.get("name:Bryan Cran")).status, 503);
 });
 
-test("the stores stay bounded", async () => {
-  const { p, store, clock } = make();
-  for (let i = 0; i < 1100; i++) store.data[`r|n|filler ${i}|`] = { at: clock.t - 1000 - i, v: 1, id: i };
+test("a renewal TMDB answers only in part does not take the place of a whole person", async () => {
+  const { p, t, clock } = make();
+  await p.get("tmdb:525");
+  clock.t += 15 * 24 * 3600 * 1000;
+  t.routes["/person/525?"] = new Error("tmdb 500");
+  t.routes["/person/525"] = { id: 525, name: "Nora Chris", known_for_department: "Directing" };
+  t.routes["/person/525/combined_credits"] = t.routes["/person/525/images"] = new Error("tmdb 500");
+  await p.get("tmdb:525");
+  await new Promise((r) => setTimeout(r, 20));
+  const r = await p.get("tmdb:525");
+  assert.deepEqual([r.credits.length, r.photos.length], [5, 8]);
+  // …and it is asked for again in an hour, not in two weeks
+  const n = t.calls.filter((c) => c.startsWith("/person/525?")).length;
+  clock.t += 2 * 3600 * 1000;
+  t.routes["/person/525?"] = DIRECTOR;
+  await p.get("tmdb:525");
+  assert.equal(t.calls.filter((c) => c.startsWith("/person/525?")).length, n + 1);
+});
+
+test("the title could not be asked who a name is: the best guess is kept for an hour, not for three months", async () => {
+  const { p, t, clock } = make({
+    "/tv/10/aggregate_credits": new Error("tmdb 503"),
+    "/search/person": { results: [{ id: 525, name: "Bryan Cran", popularity: 90 }] }, // a better known namesake
+  });
+  const of = { of: "tt0000010", type: "series" };
+  assert.equal((await p.get("name:Bryan Cran", of)).id, "tmdb:525");
+  t.routes["/tv/10/aggregate_credits"] = { cast: [{ id: 17419, name: "Bryan Cran" }], crew: [] };
+  clock.t += 2 * 3600 * 1000;
+  assert.equal((await p.get("name:Bryan Cran", of)).id, "tmdb:17419");
+});
+
+test("a credit TMDB has taken away does not leave the sheet waiting for more every time", async () => {
+  const gone = Object.assign(new Error("tmdb 404"), { status: 404 });
+  const { p, t } = make({ "/movie/3?": gone });
+  const r = await p.get("tmdb:525");
+  assert.equal(r.partial, false);
+  assert.equal(r.credits.length, 4);
+  const n = t.calls.length;
+  await p.get("tmdb:525");
+  assert.equal(t.calls.length, n);
+});
+
+test("nobody waits for a title whose rating is only due to be looked at again", async () => {
+  const { p, t, clock } = make();
+  await p.get("tmdb:525");
+  clock.t += 130 * 24 * 3600 * 1000;
+  t.hold();
+  const r = await p.get("tmdb:525", { budgetMs: 40 });
+  assert.deepEqual([r.credits.length, r.partial], [5, false]);
+  t.go();
+  await new Promise((r2) => setTimeout(r2, 20));
+  assert.ok(t.calls.filter((c) => c.startsWith("/movie/1?")).length === 2, "looked up behind the answer");
+});
+
+test("a name in other letters is a person too", async () => {
+  const name = "\u05dc\u05d9\u05d0\u05d5\u05e8 \u05e8\u05d6";
+  const { p } = make({ "/tv/10/aggregate_credits": { cast: [{ id: 5, name: "\u05d9\u05d5\u05e1\u05d9 \u05db\u05d4\u05df" }, { id: 17419, name }], crew: [] } });
+  assert.equal((await p.get(`name:${name}`, { of: "tt0000010", type: "series" })).id, "tmdb:17419");
+});
+
+test("on disk: what an older build kept in its JSON files is still known", async () => {
+  const fs = require("fs");
+  const { CACHE_DIR } = require("../src/config");
+  const { store, titleStore, clock, p } = make();
   await p.get("name:Bryan Cran");
-  assert.ok(Object.keys(store.data).length < 1100);
-  assert.ok(store.data["p|17419"], "the newest entry survives the trim");
+  fs.mkdirSync(CACHE_DIR, { recursive: true });
+  fs.writeFileSync(`${CACHE_DIR}/person.json`, JSON.stringify(Object.fromEntries(store.rows)));
+  fs.writeFileSync(`${CACHE_DIR}/person-titles.json`, JSON.stringify(Object.fromEntries(titleStore.rows)));
+  const t = tmdb();
+  const after = person.create({ getJson: t.getJson, key: "k", now: () => clock.t });
+  assert.deepEqual(await after.get("name:Bryan Cran"), await p.get("name:Bryan Cran"));
+  assert.equal(t.calls.length, 0);
 });
 
 // ---------- the route's half: this profile's marks, and the kids gate ----------

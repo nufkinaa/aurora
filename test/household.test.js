@@ -20,6 +20,9 @@ const rig = ({ people = null } = {}) => {
     { id: "lock", name: "Locked", locked: true },
   ];
   const facts = {}; // pid -> { inList:Set, watching:Set, watched:Set }
+  const gone = new Set(); // library ids that have left the library
+  const learned = new Map(); // library id -> the IMDb id found for it since
+  const unread = []; // the people, while their file cannot be read
   const ages = { tt1000001: 0, tt1000002: 18 }; // anything else: unrated
   const pinged = [];
   const told = [];
@@ -32,8 +35,11 @@ const rig = ({ people = null } = {}) => {
     titleState: (pid, title) => {
       const f = facts[pid] || {};
       const has = (s) => !!s && (s.has(title.key) || (title.imdbId && s.has(title.imdbId)));
-      return { inList: has(f.inList), watching: has(f.watching), watched: has(f.watched) };
+      return { gone: !title.imdbId && gone.has(title.id), inList: has(f.inList), watching: has(f.watching), watched: has(f.watched) };
     },
+    peopleKnown: () => !unread.length,
+    idsRev: () => learned.size,
+    imdbIdOf: (id) => learned.get(id) || null,
     ageCheck: (pid, title) => {
       const p = pp.find((x) => x.id === pid);
       if (!p || !p.kids) return "ok";
@@ -53,7 +59,7 @@ const rig = ({ people = null } = {}) => {
     t += ms;
     for (const s of soon.splice(0)) if (s.at <= t) s.fn(); else soon.push(s);
   };
-  return { hh, store, pinged, told, fact, advance, now: () => t, people: pp };
+  return { hh, store, pinged, told, fact, gone, learned, unread, advance, now: () => t, people: pp };
 };
 const T = (n, extra = {}) => ({ imdbId: `tt${String(2000000 + n)}`, type: "movie", title: `Film ${n}`, year: 2020, ...extra });
 
@@ -128,6 +134,67 @@ test("the same title again to the same person updates the note and counts nothin
   const avi = hh.peopleFor("dana", T(1)).find((p) => p.id === "avi");
   assert.equal(avi.state, "sent");
   assert.equal(avi.note, "again 9");
+});
+
+test("the same title again pings only for something new to read, and only somebody who would find it", () => {
+  const { hh, pinged, fact } = rig();
+  hh.send("dana", ["avi", "ben"], T(1), "first");
+  assert.deepEqual(pinged.splice(0), ["avi", "ben"]);
+  hh.send("dana", ["avi", "ben"], T(1), "first");
+  hh.send("dana", ["avi", "ben"], T(1), "");
+  assert.deepEqual(pinged, [], "nothing new to read");
+  hh.send("dana", ["avi", "ben"], T(1), "second");
+  assert.deepEqual(pinged.splice(0), ["avi", "ben"]);
+  hh.dismiss("avi", T(1).imdbId);
+  fact("ben", "watched", T(1).imdbId);
+  hh.send("dana", ["avi", "ben"], T(1), "third");
+  assert.deepEqual(pinged, [], "Not for me, and one who has seen it since");
+  hh.send("dana", ["avi"], T(2), "");
+  pinged.splice(0);
+  hh.setSettings("avi", { muted: ["dana"] });
+  assert.equal(hh.send("dana", ["avi"], T(2), "psst").sent.length, 1);
+  assert.deepEqual(pinged, [], "a muted sender is not heard");
+});
+
+test("a title somebody said Not for me to does not ring their phone again when another one recommends it", () => {
+  const { hh, pinged } = rig();
+  hh.send("dana", ["avi"], T(1), "");
+  hh.dismiss("avi", T(1).imdbId);
+  assert.equal(hh.send("ben", ["avi"], T(1), "you must").sent.length, 1, "Ben is not told");
+  assert.equal(hh.forRecipient("avi").items.length, 0);
+  assert.deepEqual(pinged, ["avi"], "Dana's, and no second one");
+});
+
+test("a library film recommended before its IMDb id was known goes by that id once it is", () => {
+  const { hh, store, learned } = rig();
+  const film = { id: "abc", type: "movie", title: "Home film" };
+  const known = { ...film, imdbId: "tt3000001" };
+  hh.send("dana", ["avi"], film, "watch it");
+  assert.equal(hh.forRecipient("avi").items[0].key, "lib:abc");
+  learned.set("abc", known.imdbId);
+  assert.equal(hh.forRecipient("avi").items[0].key, known.imdbId);
+  assert.equal(hh.forTitle("avi", known.imdbId).from[0].note, "watch it", "its page shows the note");
+  assert.equal(hh.send("dana", ["avi"], known, "").sent[0].updated, true);
+  assert.equal(hh.forRecipient("avi").items.length, 1, "one card, not two");
+  assert.equal(hh.dismiss("avi", known.imdbId).ok, true);
+  assert.equal(hh.forRecipient("avi").items.length, 0);
+  // sent a second time while the server did not put the two together
+  store.data.recs = [{ ...store.data.recs[0], id: "a", key: "lib:xyz", title: { ...film, id: "xyz", key: "lib:xyz" }, dismissedAt: null }];
+  store.data.recs.push({ ...store.data.recs[0], id: "b", key: "tt3000002", title: { ...film, id: "xyz", imdbId: "tt3000002", key: "tt3000002" } });
+  assert.equal(hh.forRecipient("avi").items.length, 2);
+  learned.set("xyz", "tt3000002");
+  assert.deepEqual(hh.forRecipient("avi").items.map((g) => [g.key, g.count]), [["tt3000002", 1]]);
+});
+
+test("a title only the library had leaves the lists with its file", () => {
+  const { hh, gone } = rig();
+  hh.send("dana", ["avi"], { id: "abc", type: "movie", title: "Home film" }, "");
+  hh.send("dana", ["avi"], T(1, { id: "def" }), "");
+  gone.add("abc").add("def");
+  assert.deepEqual(hh.forRecipient("avi").items.map((g) => g.key), [T(1).imdbId], "the catalogue still has the other");
+  assert.deepEqual(hh.sentBy("dana").map((g) => g.key), [T(1).imdbId]);
+  gone.delete("abc");
+  assert.equal(hh.forRecipient("avi").items.length, 2, "the disk is back");
 });
 
 test("a sane overall cap: 12 new ones an hour from one person, a send to three is three", () => {
@@ -237,6 +304,21 @@ test("mute: the sender is not told, nothing arrives, and the picker does not giv
   // a muted id that is not a person of the household is not kept; nor is yourself
   hh.setSettings("avi", { muted: ["dana", "ghost", "avi"] });
   assert.deepEqual(hh.settingsFor("avi").people.filter((p) => p.muted).map((p) => p.id), ["dana"]);
+});
+
+test("mute lifted: what was sent meanwhile stays unsaid, and the same title sent again arrives", () => {
+  const { hh, pinged, advance } = rig();
+  hh.setSettings("avi", { muted: ["dana"] });
+  hh.send("dana", ["avi"], T(1), "psst");
+  hh.markSeen("avi");
+  assert.equal(hh.sentBy("dana")[0].to[0].status, "sent", "never 'seen': they never saw it");
+  hh.setSettings("avi", { muted: [] });
+  assert.equal(hh.forRecipient("avi").items.length, 0);
+  advance(HOUR);
+  assert.equal(hh.send("dana", ["avi"], T(1), "really").sent.length, 1);
+  assert.deepEqual(hh.forRecipient("avi").items.map((g) => g.from.map((f) => f.note)), [["really"]]);
+  assert.deepEqual(pinged, ["avi"]);
+  assert.equal(hh.sentBy("dana")[0].to.length, 1);
 });
 
 test("off: the person is greyed for everyone, a send is refused, their row is empty", () => {
@@ -367,6 +449,18 @@ test("prune keeps the store bounded: at most 300 per recipient, the oldest go fi
   assert.ok(!store.data.recs.some((r) => r.key === T(1).imdbId), "the oldest went");
 });
 
+test("prune: profiles that could not be read take nothing with them", () => {
+  const people = [{ id: "dana", name: "Dana" }, { id: "avi", name: "Avi" }];
+  const { hh, unread } = rig({ people });
+  hh.send("dana", ["avi"], T(1), "");
+  hh.setSettings("dana", { muted: ["avi"] });
+  unread.push(...people.splice(0, 2, { id: "default", name: "Watcher" })); // (what the server runs with meanwhile)
+  hh.daily();
+  people.splice(0, 1, ...unread.splice(0));
+  assert.equal(hh.forRecipient("avi").items.length, 1);
+  assert.equal(hh.settingsFor("dana").people.filter((p) => p.muted).length, 1);
+});
+
 test("a damaged store is read as empty, never thrown on", () => {
   const { hh, store } = rig();
   store.data = { recs: "nope", sends: null, settings: 3 };
@@ -389,3 +483,52 @@ test("asking somebody in to watch: not who takes nothing, not above an age, and 
   assert.equal(st("avi"), "off");
   assert.equal(hh.askable("dana", T(1)).find((p) => p.id === "avi").line, "Not taking invitations");
 });
+
+// ---------- the server's own wiring: the real profiles, library and ids ----------
+const live = (fn) => {
+  const scanner = require("../src/media/scanner");
+  const imdb = require("../src/media/imdb");
+  const profiles = require("../src/profiles");
+  const { store } = profiles._internals;
+  const was = { movies: scanner.index.movies, shows: scanner.index.shows, cachedIdFor: imdb.cachedIdFor, version: imdb.version, data: store.data };
+  scanner.index.movies = [
+    { id: "film-a", type: "movie", title: "A Film", year: 2020 },
+    { id: "film-b", type: "movie", title: "A Film", year: 2020 }, // the same one, in a second folder
+  ];
+  scanner.index.shows = [];
+  imdb.cachedIdFor = (t) => (t === "A Film" ? T(1).imdbId : null);
+  imdb.version = () => "household-test";
+  store.data = { profiles: [{ id: "dana", name: "Dana" }, { id: "avi", name: "Avi" }], state: {}, pending: [], access: {} };
+  try { fn(household.instance(), profiles, store); } finally {
+    Object.assign(scanner.index, { movies: was.movies, shows: was.shows });
+    Object.assign(imdb, { cachedIdFor: was.cachedIdFor, version: was.version });
+    store.data = was.data;
+    store.safeMode = null;
+  }
+};
+
+test("a film that lies in two folders is one title: on My List or rated as either, it is dealt with", () => live((hh, profiles) => {
+  hh.send("dana", ["avi"], T(1, { id: "film-a" }), "");
+  const status = () => hh.sentBy("dana")[0].to[0].status;
+  for (const id of ["film-a", "film-b"]) {
+    assert.equal(hh.forRecipient("avi").items.length, 1);
+    profiles.toggleWatchlist("avi", id, true);
+    assert.equal(hh.forRecipient("avi").items.length, 0, id);
+    assert.equal(status(), "added");
+    profiles.toggleWatchlist("avi", id, false);
+    profiles.setRating("avi", id, 4);
+    assert.equal(status(), "watched", id);
+    profiles.setRating("avi", id, 0);
+  }
+}));
+
+test("a profiles.json that could not be read: the daily tidy-up leaves everybody's recommendations", () => live((hh, profiles, store) => {
+  hh.send("dana", ["avi"], T(1), "");
+  const { data } = store;
+  store.data = { profiles: [{ id: "default", name: "Watcher" }], state: {} };
+  store.safeMode = { since: Date.now(), problem: "not JSON" };
+  hh.daily();
+  store.data = data;
+  store.safeMode = null;
+  assert.equal(hh.forRecipient("avi").items.length, 1);
+}));

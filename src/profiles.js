@@ -1516,6 +1516,8 @@ const getTitleRow = (profileId, key) => {
   ensureTitles(profileId);
   return stateFor(profileId).titles[key] || null;
 };
+/** All of them, as stored: title key -> row. Read-only. */
+const titlesOf = (profileId) => { ensureTitles(profileId); return stateFor(profileId).titles; };
 
 // The stored play-item for a streamed title: it rebuilds a torrent item after a page
 // refresh, when the client's in-memory pendingItems is gone.
@@ -2196,6 +2198,7 @@ module.exports = {
   clientHistory,
   getStreamItem,
   getTitleRow,
+  titlesOf,
   getStreamItems,
   getWatchlist,
   streamEpisodeProgress,
