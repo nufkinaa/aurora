@@ -6,7 +6,7 @@ import {api, audienceOf, getBaseUrl, historyGeneration, Home, HeroItem, keptHome
 import {noteShown, onHouseholdChanged} from './householdLive';
 import {locksFor, Look, mergeHome, Mode, visibleMoves} from './homeMerge';
 import {syncHomeScreen} from './homeScreen';
-import {keepSnapshot, markLaunch, paintable, Primed, primedSnapshot, snapshotHome, whenSnapshot} from './homeSnapshot';
+import {keepSnapshot, markLaunch, paintable, Primed, primedSnapshot, saveDue, snapshotHome, whenSnapshot} from './homeSnapshot';
 import {onMessage, setHomeOnScreen} from './realtime';
 import {whenSettled} from './settle';
 import {showToast} from './toast';
@@ -114,6 +114,17 @@ export function useHome(profileId: string, live: boolean, look: React.RefObject<
   }, [live, apply]);
 
   const savedText = useRef<string | null>(null);
+  /** The answer is what the next start draws. */
+  const keep = useCallback(
+    (h: Home) => {
+      const kept = keptHome(profileId, h);
+      const server = getBaseUrl();
+      if (!kept || !server || kept.text === savedText.current) return;
+      savedText.current = kept.text;
+      keepSnapshot({v: 1, at: Date.now(), server, profileId, audience: audienceOf(profileId) || 'all', chars: kept.text.length, ...kept});
+    },
+    [profileId],
+  );
   const take = useCallback(
     (h: Home) => {
       fresh.current = h;
@@ -128,14 +139,9 @@ export function useHome(profileId: string, live: boolean, look: React.RefObject<
       } else apply('quiet');
       shownAud.current = aud;
       if (firstAnswer) markLaunch('fresh', `merged=${prev ? 'yes' : 'no'} pending=${pending.current ? 'yes' : 'no'}`);
-      const kept = keptHome(profileId, h);
-      const server = getBaseUrl();
-      if (kept && server && kept.text !== savedText.current) {
-        savedText.current = kept.text;
-        keepSnapshot({v: 1, at: Date.now(), server, profileId, audience: aud || 'all', chars: kept.text.length, ...kept});
-      }
+      keep(h);
     },
-    [apply, profileId, put],
+    [apply, keep, profileId, put],
   );
 
   // ---- reading ------------------------------------------------------------------------------------------
@@ -173,18 +179,24 @@ export function useHome(profileId: string, live: boolean, look: React.RefObject<
     return () => offs.forEach(off => off());
   }, [again]);
 
-  /** The launcher's rows follow what was watched or removed here. */
+  /** The launcher's rows follow what was watched or removed here, and so does what the next start draws. */
   const tellLauncher = useCallback(() => {
     api
       .home(profileId)
-      .then(h => syncHomeScreen(h.rows, profileId))
+      .then(h => {
+        syncHomeScreen(h.rows, profileId);
+        keep(h);
+      })
       .catch(() => {});
-  }, [profileId]);
+  }, [keep, profileId]);
   useEffect(() => {
     const sub = AppState.addEventListener('change', st => {
       if (st === 'active') again(); // somebody may have watched on a phone meanwhile
       else if (pending.current) apply('away');
-      if (st === 'background') tellLauncher(); // (waits for the player's last save, api.ts readHome)
+      if (st === 'background') {
+        saveDue();
+        tellLauncher(); // (waits for the player's last save, api.ts readHome)
+      }
     });
     return () => sub.remove();
   }, [again, apply, tellLauncher]);

@@ -34,7 +34,8 @@
 //
 // "The last answer" is the last one of ANY run: Back from Home closes the app but this module lives on
 // (the next start is a new Activity in the same process), so what is in memory moves with every answer
-// (`keepSnapshot`).
+// (`keepSnapshot`), and what is on the box is written before the app is left.
+import {AppState} from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {audienceOf, getBaseUrl, Home, homeAgain} from './api';
 import {registerProfileCache} from './profileScope';
@@ -124,18 +125,27 @@ export async function loadSnapshot(profileId: string): Promise<Snapshot | null> 
 let owed: string | null = null;
 export const keepNone = (profileId: string) => {
   owed = profileId;
-  primed = null;
+  primed = due = null;
   return dropSnapshot(profileId);
 };
 
 const SAVE_AFTER_MS = 4000;
+let due: Snapshot | null = null;
 /** This answer is what the next start draws: in memory at once, on the box a little later (never in a
- *  launch's busiest moment). */
+ *  launch's busiest moment), or now when nobody sees the app: timers stand still in the background. */
 export function keepSnapshot(rec: Snapshot): void {
   if (rec.profileId === owed) return;
   const got: Primed = {rec, lock: primedSnapshot(rec.profileId)?.lock ?? null};
   primed = {profileId: rec.profileId, p: Promise.resolve(got), got};
-  setTimeout(() => saveSnapshot(rec), SAVE_AFTER_MS);
+  if (!due) setTimeout(saveDue, SAVE_AFTER_MS);
+  due = rec;
+  if (AppState.currentState === 'background') saveDue();
+}
+/** What is not on the box yet goes there: the app is being left. */
+export function saveDue(): void {
+  const rec = due;
+  due = null;
+  if (rec) saveSnapshot(rec);
 }
 
 // The text that is on the box, as far as this run knows: the same one is not written again.
@@ -212,6 +222,7 @@ export const whenSnapshot = (profileId: string): Promise<Primed> => {
 };
 
 registerProfileCache('homeSnapshot', () => {
+  saveDue();
   owed = null;
   primed = null;
   onBox = null;

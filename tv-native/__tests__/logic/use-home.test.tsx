@@ -181,3 +181,15 @@ test('Back leaves the app and it is opened again: it starts from the last answer
   const b = await p.open();
   expect(idsOf(b.seen[0], 'continue')).toEqual(['z', 'x', 'y']);
 });
+
+test('the TV is switched off right after a film: the next start knows where it stood', async () => {
+  const p = start();
+  await p.open();
+  await p.later(5000);
+  server.home = homeOf(['film', 'x', 'y']); // (watched in the player, over Home)
+  await p.app('background');
+  await p.later(100); // the answer still comes; the app's timers stand still, and then the process goes
+  const next = start();
+  const b = await next.open();
+  expect(idsOf(b.seen[0], 'continue')).toEqual(['film', 'x', 'y']);
+});
