@@ -716,6 +716,7 @@ server.listen({ port: config.PORT, backlog: 4096 }, () => {
   // instead of on the first page load (lib/jsassets.js warm, lib/jspacks.js).
   try {
     const site = path.join(__dirname, "public");
+    require("./src/lib/jsassets").keepIn(path.join(config.CACHE_DIR, "site-code.json"));
     Promise.resolve(require("./src/lib/jspacks").current(site, require("./src/lib/assetver").BOOT_ENTRIES)).catch(() => {});
   } catch {}
   // The franchise list (165 small files), a file at a time: the first Home needs it.
