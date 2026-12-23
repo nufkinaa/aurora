@@ -405,7 +405,7 @@ ui.test("a part of the site is lost on the way: it is loaded again by itself; lo
   await setMode(srv.api, "open");
   await signIn(await freshProfile());
   let lose = 1;
-  await page.route(/\/js\/main\.js/, (route) => (lose-- > 0 ? route.abort() : route.continue()));
+  await page.route(/\/js\/boot\.pack\.js/, (route) => (lose-- > 0 ? route.abort() : route.continue()));
   await page.goto(`${srv.url}/#/`, { waitUntil: "domcontentloaded" });
   await waitForScreen(page, { timeout: 30000 });
   lose = 2;
@@ -415,7 +415,7 @@ ui.test("a part of the site is lost on the way: it is loaded again by itself; lo
   await page.click("#not-whole button");
   await waitForScreen(page, { timeout: 30000 });
   // a page's own code
-  await page.route(/\/js\/screens\/calendar\.js/, (route) => route.abort());
+  await page.route(/\/js\/screens\.calendar\.pack\.js/, (route) => route.abort());
   await page.evaluate(() => { location.hash = "#/calendar"; });
   await page.waitForSelector('#app .empty-title:text-is("This page didn\'t open")');
 });

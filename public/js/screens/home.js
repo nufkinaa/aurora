@@ -312,10 +312,12 @@ export const renderHome = async (root) => {
     if (r.more) h.append(el("a", { class: "row-all focusable", href: "#/household", "data-ui": "home.hh.all", "aria-label": `See all ${r.total || ""} recommended` }, "See all"));
   };
   // Append, then put the shelf back where it was (a detached node can't scroll).
+  rowsHost.addEventListener("scroll", (e) => { const row = e.target.closest?.("[data-row-id]"); if (row) row._scrolled = true; }, { capture: true, passive: true });
   const place = (node, r) => {
     if (!node) return;
     rowsHost.append(node);
     restoreRowScroll(node, rowScrollX.get(r.id));
+    if (rowScrollX.get(r.id)) node._scrolled = true;
   };
   // What a shelf shows, as one string: a refresh only rebuilds the shelves
   // whose contents actually changed (see the library_updated handler).
@@ -401,6 +403,8 @@ export const renderHome = async (root) => {
   const patchRows = (prev, next) => {
     ++renderToken; // a first-render pump still adding shelves stops; they are built here
     const have = rowNodes();
+    const at = new Map(); // where each shelf is scrolled to: asked while nothing has moved yet
+    for (const node of have.values()) if (node._scrolled) at.set(node, node.querySelector(".row-scroller").scrollLeft);
     const prevById = new Map(prev.rows.map((r) => [r.id, r]));
     const want = new Set(next.rows.map((r) => r.id));
     const nodes = [];
@@ -427,10 +431,8 @@ export const renderHome = async (root) => {
     for (const node of nodes) {
       if (promo && cursor === promo) cursor = promo.nextElementSibling;
       if (node === cursor) { cursor = node.nextElementSibling; continue; }
-      const x = node.querySelector(".row-scroller");
-      const keepX = x ? x.scrollLeft : 0;
       rowsHost.insertBefore(node, cursor);
-      if (x && Math.abs(x.scrollLeft - keepX) > 2) x.scrollTo({ left: keepX, behavior: "instant" });
+      if (at.get(node)) node.querySelector(".row-scroller").scrollTo({ left: at.get(node), behavior: "instant" });
     }
     placeYear();
   };

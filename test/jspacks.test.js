@@ -19,7 +19,7 @@ test("every module stands in one pack or by itself, and the page's map says wher
   assert.ok(packs.length > 3, "packed (a name exported by two modules of the start would have stopped it: the log says which)");
   const all = packs.flatMap((k) => [...k.own]);
   assert.equal(new Set(all).size, all.length, "none in two");
-  const boot = packs.find((k) => k.url === "/js/pack/boot.js");
+  const boot = packs.find((k) => k.url === "/js/boot.pack.js");
   assert.deepEqual([...boot.own], jsassets.closure(PUBLIC, assetver.BOOT_ENTRIES));
   const html = assetver.withModules(fs.readFileSync(path.join(PUBLIC, "index.html"), "utf-8"), PUBLIC, packs);
   const map = JSON.parse(/<script type="importmap">(.*?)<\/script>/.exec(html)[1]).imports;
@@ -61,7 +61,7 @@ test("two modules with one name: served one by one, never a page that cannot sta
   put("b.js", "export const b = 1;\n");
   put("screens/title.js", 'import { a } from "../a.js";\nexport const title = a;\n');
   const packs = await jspacks.current(dir, assetver.BOOT_ENTRIES);
-  assert.deepEqual(packs.map((k) => k.url), ["/js/pack/boot.js", "/js/pack/title.js"]);
+  assert.deepEqual(packs.map((k) => k.url), ["/js/boot.pack.js", "/js/title.pack.js"]);
   const said = t.mock.method(console, "warn", () => {});
   put("b.js", "export const b = 1;\nexport const a = 22;\n");
   assert.deepEqual(await jspacks.current(dir, assetver.BOOT_ENTRIES), []);
@@ -72,16 +72,23 @@ test("two modules with one name: served one by one, never a page that cannot sta
 
 test("an error in a pack is reported under the module's own name", { skip: none }, async (t) => {
   const { locOf } = await import(pathToFileURL(path.join(PUBLIC, "js", "telemetry-core.js")).href);
-  const boot = (await packsOf()).find((k) => k.url === "/js/pack/boot.js");
+  const boot = (await packsOf()).find((k) => k.url === "/js/boot.pack.js");
   const text = boot.body.toString("utf-8");
-  const whose = JSON.parse(/\["\/js\/pack\/boot\.js"\]=(\[.*?\]);/.exec(text)[1]);
+  const whose = JSON.parse(/\["\/js\/boot\.pack\.js"\]=(\[.*?\]);/.exec(text)[1]);
   const lines = text.split("\n");
   assert.equal(whose.length, lines.length, "one name a line");
   assert.deepEqual(new Set(whose.filter(Boolean)), new Set([...boot.own].map((u) => u.slice(4))));
   const line = lines.findIndex((l) => l.includes("aurora-mixed-reload") || l.includes("homeSrc")) + 1; // screens/home.js
   assert.equal(whose[line - 1], "screens/home.js");
-  const stack = `TypeError: x\n    at refresh2 (https://h/js/pack/boot.js?v=${boot.hash}:${line}:120)\n    at https://h/js/pack/boot.js?v=${boot.hash}:${whose.indexOf("ui.js") + 1}:9`;
-  assert.equal(locOf(stack, undefined, { "/js/pack/boot.js": whose }), "screens/home.js:refresh < ui.js");
-  assert.equal(locOf(stack.replace(/    at (?:(\w+) \()?(\S+?)\)?(?=\n|$)/g, "$1@$2"), undefined, { "/js/pack/boot.js": whose }), "screens/home.js:refresh < ui.js", "Safari and Firefox too");
+  const stack = `TypeError: x\n    at refresh2 (https://h/js/boot.pack.js?v=${boot.hash}:${line}:120)\n    at https://h/js/boot.pack.js?v=${boot.hash}:${whose.indexOf("ui.js") + 1}:9`;
+  assert.equal(locOf(stack, undefined, { "/js/boot.pack.js": whose }), "screens/home.js:refresh < ui.js");
+  assert.equal(locOf(stack.replace(/    at (?:(\w+) \()?(\S+?)\)?(?=\n|$)/g, "$1@$2"), undefined, { "/js/boot.pack.js": whose }), "screens/home.js:refresh < ui.js", "Safari and Firefox too");
   t.diagnostic(`${boot.own.size} modules in boot`);
+});
+
+test("an import whose address is not written out stands in a module of /js/ itself: from a pack it leads to the same place", () => {
+  for (const url of jsassets.list(PUBLIC)) {
+    if (/\/vendor\//.test(url) || !/\bimport\((?!["'\s])/.test(fs.readFileSync(path.join(PUBLIC, url), "utf-8").replace(/^\s*\/\/.*$/gm, ""))) continue;
+    assert.match(url, /^\/js\/[^/]+\.js$/);
+  }
 });

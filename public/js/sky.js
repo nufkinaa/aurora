@@ -1,5 +1,7 @@
 // The night behind every page (css/n/sky.css): stars drawn once, small and
 // quiet, and a handful that breathe. Nothing here runs per frame.
+import { viewWidth } from "./ui.js";
+
 const TINT = ["255,255,255", "255,255,255", "232,236,255", "206,200,255", "190,246,222"];
 
 const seeded = (seed) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -71,7 +73,7 @@ export const starsBeside = () => {
 let sky = null;
 let size = "";
 const paint = () => {
-  const w = innerWidth;
+  const w = viewWidth(); // (read here, with nothing on the page yet, the width costs no layout later)
   const h = Math.max(innerHeight, screen.height * 0.8) + 140;
   // (a phone's address bar coming and going is not a new size)
   const now = `${w}|${Math.round(h / 200)}`;

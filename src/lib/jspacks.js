@@ -10,6 +10,8 @@
 // out the names of all their modules. Two of the same name would be neither: then the modules
 // are served one by one and the log says which name it is; test/jspacks.test.js looks first.)
 //
+// A pack stands in /js/, where main.js is: `import(file)` with "./screens/…" in it is read from there.
+//
 // Only for a browser with import maps, and only where esbuild is installed; everybody else
 // loads the modules one by one. Built when the server starts and after an edit.
 "use strict";
@@ -31,8 +33,8 @@ const plan = (publicDir, bootEntries) => {
     for (const u of own) taken.add(u);
     packs.push({ url, entries: own, own: new Set(own) });
   };
-  whole("/js/pack/boot.js", bootEntries);
-  whole("/js/pack/title.js", ["/js/screens/title.js"]);
+  whole("/js/boot.pack.js", bootEntries);
+  whole("/js/title.pack.js", ["/js/screens/title.js"]);
   const later = new Set();
   for (const url of jsassets.list(publicDir)) {
     const a = !/\/vendor\//.test(url) && jsassets.asset(publicDir, url);
@@ -45,7 +47,7 @@ const plan = (publicDir, bootEntries) => {
   }
   for (const entry of later) {
     const own = [...users].filter(([, by]) => by.length === 1 && by[0] === entry).map(([url]) => url);
-    if (own.length > 1) packs.push({ url: `/js/pack/${entry.slice(4).replace(/\//g, ".")}`, entries: [entry], own: new Set(own) });
+    if (own.length > 1) packs.push({ url: `/js/${entry.slice(4, -3).replace(/\//g, ".")}.pack.js`, entries: [entry], own: new Set(own) });
   }
   return packs;
 };
@@ -114,7 +116,7 @@ const current = (publicDir, bootEntries) => {
   return p;
 };
 
-// GET /js/pack/*.js
+// GET /js/*.pack.js
 const serve = (publicDir) => (req, res, next) => {
   const k = made.packs.find((x) => x.url === req.path);
   if (!k) return next();

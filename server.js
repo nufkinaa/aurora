@@ -372,7 +372,7 @@ app.get("/.well-known/assetlinks.json", require("./src/lib/assetlinks").handler)
 // (lib/jsassets.js): immutable with ?v=<hash>, no-cache + ETag without. An unknown
 // path falls through to the static mount. x.js.map leads developer tools back to the
 // file as written.
-app.get(/^\/js\/pack\/.+\.js$/, require("./src/lib/jspacks").serve(path.join(__dirname, "public")));
+app.get(/^\/js\/[^/]+\.pack\.js$/, require("./src/lib/jspacks").serve(path.join(__dirname, "public")));
 app.get(/^\/js\/.+\.js(?:\.map)?$/, require("./src/lib/jsassets").serve(path.join(__dirname, "public")));
 
 // Code revalidates on every load so updates land at once; images cache for a day. A
