@@ -207,7 +207,8 @@ const fullIn = (trend, freeNow, now = Date.now()) => {
 const measuring = new Map(); // id -> the run that is out
 const slowly = (id, fn, everyMs = SLOW_CHECK_MS) => {
   const hit = state.slow[id];
-  if (hit && Date.now() - hit.at < everyMs) return Promise.resolve(hit.result);
+  // (abs: a clock put back by two hours must not make the last answer good for two hours)
+  if (hit && Math.abs(Date.now() - hit.at) < everyMs) return Promise.resolve(hit.result);
   if (!measuring.has(id)) {
     measuring.set(id, (async () => {
       const result = await fn();
@@ -496,7 +497,7 @@ const UPSTREAMS = [
 ];
 const checkUpstream = async () => {
   // (with nothing answering, every round looks whether the line is back)
-  if (state.upstream && state.upstream.status !== "fail" && Date.now() - state.upstreamAt < UPSTREAM_MS) return state.upstream;
+  if (state.upstream && state.upstream.status !== "fail" && Math.abs(Date.now() - state.upstreamAt) < UPSTREAM_MS) return state.upstream;
   // "torrents": false — the source provider is not this server's business.
   const asked = torrentsOff() ? UPSTREAMS.filter(([, url]) => !/torrentio/.test(url)) : UPSTREAMS;
   const ask = () => Promise.all(

@@ -181,6 +181,24 @@ test("the line gone for a moment is not an outage; a real one is noticed to be o
   assert.equal((await h.checkUpstream()).status, "ok");
 });
 
+test("a clock that was two hours ahead is put right: that is seen in the next round, not two hours later", async (t) => {
+  const was = { now: Date.now, fetch: global.fetch };
+  let ahead = 120 * MIN;
+  Date.now = () => was.now() + ahead;
+  global.fetch = async () => ({ ok: true, status: 200, headers: new Headers({ date: new Date(was.now()).toUTCString() }) });
+  t.after(() => { Date.now = was.now; global.fetch = was.fetch; h.state.upstream = h.state.clock = null; h.state.upstreamAt = 0; delete h.state.slow.once; });
+  h.state.upstream = null;
+  const clock = async () => { await h.checkUpstream(); return (await h.CHECKS.find((c) => c[0] === "clock")[3](h.context())).status; };
+  let measured = 0;
+  const slow = () => h.slowly("once", async () => ++measured);
+  assert.equal(await clock(), "fail");
+  assert.equal(await slow(), 1);
+  assert.equal(await slow(), 1);
+  ahead = 0;
+  assert.equal(await clock(), "ok");
+  assert.equal(await slow(), 2);
+});
+
 test("how long every encoder has been busy is told in minutes, not in rounds (a low-power server's are three minutes apart)", async (t) => {
   const remux = require("../src/media/remux");
   const config = require("../src/config");
