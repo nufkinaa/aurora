@@ -34,7 +34,7 @@ const overRow = (j) => {
   const note = h`${j.by ? h`${nm(j.by)}, ` : ""}${when(j.doneAt || j.resolvedAt || j.at)}${j.sizeBytes ? `, ${bytes(j.sizeBytes)}` : ""}${failedOne(j) && j.error ? h`. ${j.error}` : ""}`;
   const here = j.status === "done";
   return row({
-    k: j.id, to: here && j.libraryId ? `library/title/${j.libraryId}` : null, name: nm(label(j)), note, value: END[j.status],
+    k: j.id, cls: failedOne(j) ? "under" : "", to: here && j.libraryId ? `library/title/${j.libraryId}` : null, name: nm(label(j)), note, value: END[j.status],
     act: here ? "" : h`${btn("clear", "Clear", { id: j.id, cls: "small quiet" })}${failedOne(j) ? btn("again", "Try again", { id: j.id, cls: "small glass" }) : ""}`,
   });
 };
@@ -71,7 +71,7 @@ const job = (s, id) => s.data.jobs.find((j) => j.id === id);
 
 // The socket sends every change of a download whole: its row moves without asking the server again.
 export const hearJobs = (m, s) => {
-  if (!/^download_/.test(m.type) || !m.job) return;
+  if (!/^download_/.test(m.type) || !m.job || !s.data.jobs) return;
   const i = s.data.jobs.findIndex((j) => j.id === m.job.id);
   if (i < 0) s.data.jobs.unshift(m.job); else s.data.jobs[i] = m.job;
   s.draw();
