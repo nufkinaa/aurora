@@ -613,6 +613,40 @@ test("a subtitle on here when AirPlay starts on the twin: the master that carrie
   air.destroy();
 });
 
+test("a subtitle chosen here while the TV plays: the TV gets it, another one after it, and none again", async () => {
+  let sub = -1;
+  const item = film({ container: "mkv", subtitles: [SUB(0), SUB(1), { label: "Online", url: "/stream/websub?u=x" }] });
+  const { air, video, log } = await harness({ item, sub: () => sub });
+  video.src = IPHONE_JIT;
+  assert.equal(air.subtitle(), false, "not on a TV: nothing to send");
+  fire(video, "webkitplaybacktargetavailabilitychanged", { availability: "available" });
+  await tick(); await tick(); await tick();
+  const twin = video.src;
+  video.webkitCurrentPlaybackTargetIsWireless = true;
+  fire(video, "webkitcurrentplaybacktargetiswirelesschanged");
+  await tick(); await tick();
+  assert.equal(video.src, twin);
+  const choose = async (i) => { sub = i; const did = air.subtitle(); await tick(); await tick(); return did; };
+  assert.equal(await choose(2), false, "one found online cannot be sent: the TV is left alone");
+  assert.equal(video.src, twin);
+  video.currentTime = 90;
+  assert.equal(await choose(1), true, "it was shown on the phone and never on the TV");
+  assert.match(video.src, /\/stream\/airplay\/0123456789ab\/master\.m3u8\?seg=fmp4&sub=1&s=s1$/);
+  video.currentTime = 0;
+  fire(video, "loadedmetadata");
+  assert.equal(video.currentTime, 90, "at the same spot");
+  // refused by the TV: what it played before
+  assert.equal(air.onError(), true);
+  assert.equal(video.src, twin);
+  assert.match(log.filter((l) => l[0] === "toast").pop()[1], /subtitles/);
+  await choose(0);
+  assert.match(video.src, /&sub=0&s=s0$/);
+  await choose(-1);
+  assert.match(video.src, /\/stream\/transcode\/0123456789ab\/jit\/index\.m3u8\?seg=fmp4$/);
+  assert.equal(await choose(-1), false);
+  air.destroy();
+});
+
 test("the phone's own twin stops (the link expired, the server restarted): a fresh link, same stream; again within a minute: the plain address for good", async () => {
   let t = 1000000;
   const { createAirplay } = await load();

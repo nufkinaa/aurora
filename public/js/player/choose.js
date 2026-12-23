@@ -25,6 +25,7 @@ export const addChoose = (player) => {
     player.autoSubsApplied = true;
     player.subsPickedByHand = true;
     player.selectTrack(i);
+    if (player.air) player.air.subtitle();
     const keep = i < 0 ? "off" : pickOf(t);
     if (keep) rememberPick("subPick", keep);
     player.paintPanel();

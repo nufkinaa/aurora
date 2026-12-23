@@ -465,6 +465,19 @@ export const createAirplay = ({ video, item, link, hooks = {}, env = {} }) => {
     return true;
   };
 
+  // Another subtitle chosen here while the TV plays, or none. Only the master carries one: the TV
+  // is sent that, or the stream without it, and what it plays now if it refuses the subtitle.
+  const subtitle = () => {
+    if (!active || active.pending || !active.url) return false;
+    const carries = (path) => /^\/stream\/airplay\//.test(path || "");
+    const src = receiverSource(item, { audioIdx: h.audioIdx(), subIdx: h.subIdx() });
+    const has = carries(streamPathOf(active.url));
+    if (src.error || (!has && !carries(src.path))) return false;
+    if (!carries(src.path)) active.base = null;
+    else if (!has) { active.base = active.url; active.baseTried = false; }
+    return reload();
+  };
+
   // The button (inside the press: Safari opens its picker only from one).
   const pick = () => {
     // ("failed": the server did not answer at that moment. Asked again while Safari's list is open)
@@ -533,6 +546,7 @@ export const createAirplay = ({ video, item, link, hooks = {}, env = {} }) => {
     onError,
     recover,
     reload,
+    subtitle,
     simpler,
     destroy: () => {
       destroyed = true;
