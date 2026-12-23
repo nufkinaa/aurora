@@ -74,7 +74,8 @@ const DEVICE: Record<string, Record<string, string>> = {
   'character.tsx': {byId: "a constant (Aurora's own faces, by their emoji)", pictures: "the app's own pictures of them"},
   'glyph.ts': {sizes: 'a style per size of icon'},
   'phone/ui/Icon.tsx': {arts: 'the icons, as the native view reads them'},
-  'components/HeroTrailer.tsx': {late: 'about the line: how many trailers were not there in time'},
+  'components/Trailer.tsx': {came: 'about the line: how fast the last trailer came'},
+  'components/HeroTrailer.tsx': {late: 'about the line: how many trailers were not there in time', row: 'how many played while nobody touched the remote'},
   // children mode (2026-11-11)
   'choose.ts': {SKIP: 'a constant (the rows Help me choose leaves out)'},
   'listOrder.ts': {collator: 'a cache: how this device sorts titles'},
@@ -307,7 +308,7 @@ const DEVICE: Record<string, Record<string, string>> = {
     reporting: 'the report on its way',
     lastPost: 'how to send the report again (after a lie)',
   },
-  'trailers.ts': {failedAt: 'what failed on this network', appleFailed: 'what failed on this network', turnedAway: 'YouTube turned this address away'},
+  'trailers.ts': {failed: 'what failed on this network', turnedAway: 'YouTube turned this address away'},
   'voice.ts': {
     REFUSED: 'a constant table (Android error codes)',
     emitter: "the native module's event emitter",

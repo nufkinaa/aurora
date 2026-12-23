@@ -22,11 +22,19 @@ const TICK_MS = 250;
 const REST_MS = 5000; // this long still, and it begins
 const ASK_MS = 1250; // where it is, is asked from here on
 const LOAD_MS = 3250; // and from here on the first of it is fetched
+const SLOW_MS = 6000; // fetched for this long, and nothing to show
 const GIVE_UP_MS = 14_000;
+const STUCK_MS = 2500; // a film that stands still for this long is worse than the picture
+const STUCK_LOUD_MS = 10_000; // (with sound somebody watches it; and to turn the sound on stops it for a moment)
 const IN_A_ROW = 4; // nobody is there: no more than this many
 const had = new Set<string>(); // each title once, until Aurora is opened again
 const LATE = 2; // so many were not there in time: the line is too thin for them, until Aurora is opened again
 let late = 0;
+let row = 0; // played one after another
+// (a TV keeps Aurora for days: it comes back from standby, it is not started. Somebody is there then.)
+AppState.addEventListener('change', s => {
+  if (s === 'active') late = row = 0;
+});
 registerProfileCache('quiet trailers', () => had.clear());
 
 type Showing = {trailer: ResolvedTrailer; key: string; on: boolean; muted: boolean};
@@ -80,7 +88,10 @@ export function useQuietTrailer(film: Film, rules: Rules) {
   const end = useRef((now?: boolean) => {
     const f = film.get();
     if (!f) return;
-    if (f.on) r.current.gone();
+    if (f.on) {
+      r.current.gone();
+      film.onButton = false; // (it goes, and a button that is gone does not say that focus left it)
+    }
     if (now || !f.on) {
       film.handle.current?.cmd('stop');
       return film.set(null);
@@ -98,16 +109,19 @@ export function useQuietTrailer(film: Film, rules: Rules) {
     if (!live) return;
     let on = true;
     let timer: ReturnType<typeof setInterval> | undefined;
-    let row = 0;
+    row = 0;
     let key: string | null = null; // the title that is rested on
     let rest = 0;
     let found: ResolvedTrailer | null | undefined; // undefined: not asked yet, or not answered
     let asked = false;
     let ready = false;
     let going = false;
+    let fetching = 0; // for how long
+    let stuck: number | null = null; // for how long; null: it moves
     film.said = s => {
       const f = film.get();
       if (!f || (going && !f.on && had.has(f.key))) return; // (it is on its way out)
+      stuck = s === 'waiting' ? stuck || 0 : null;
       if (s === 'ready') ready = true;
       else if (s === 'playing' && !f.on) {
         had.add(f.key);
@@ -115,36 +129,49 @@ export function useQuietTrailer(film: Film, rules: Rules) {
         track('feat', {f: 'trailer_play'});
         film.set({...f, on: true});
       } else if (s === 'ended' || s === 'error') {
-        had.add(f.key);
+        // (an address that no longer held, a line that went: not in this rest. What is broken trailers.ts knows.)
+        if (s === 'error' && !f.on) found = null;
+        else had.add(f.key);
         end();
       }
     };
     const tick = () => {
       if (AppState.currentState !== 'active') return end(true);
       const f = film.get();
-      if (f?.on) return r.current.there() ? undefined : end();
+      if (f?.on) {
+        if (stuck !== null) stuck += TICK_MS;
+        return r.current.there() && (stuck || 0) < (f.muted ? STUCK_MS : STUCK_LOUD_MS) ? undefined : end();
+      }
       const item = row < IN_A_ROW && late < LATE && !isLite() && personNow()?.homeTrailers !== false ? r.current.may() : null;
       const id = item && imdbOf(item);
       if (!item || !id || had.has(id) || id !== key) {
-        if (f && !had.has(f.key)) end(true);
+        if (f && !had.has(f.key)) {
+          // (the page turns before the time is up, or somebody goes on)
+          if (!ready && fetching >= SLOW_MS) late++;
+          end(true);
+        }
         key = item && id && !had.has(id) ? id : null;
-        rest = 0;
+        rest = fetching = 0;
         found = undefined;
         asked = ready = going = false;
         return;
       }
       rest += TICK_MS;
+      if (f) fetching += TICK_MS;
       if (rest >= ASK_MS && !asked) {
         asked = true;
         prepareTrailer({imdbId: id, type: item.type === 'show' || item.showId ? 'show' : 'movie', title: item.showTitle || item.title, year: item.year, maxYoutube: 2, quiet: true}).then(t => {
           if (on && key === id) found = t;
         });
       }
-      if (found === null || rest > GIVE_UP_MS) {
-        had.add(id);
-        if (f && !ready) late++;
-        if (f) end(true);
-        return;
+      if (found === null) return; // (perhaps only now: a TV that wakes has no line yet. Asked again when it comes round.)
+      if (rest > GIVE_UP_MS) {
+        if (!f) return; // (a weak TV can take twenty seconds to find one: it lies ready for the next time)
+        if (fetching >= SLOW_MS) {
+          had.add(id);
+          if (!ready) late++;
+        }
+        return end(true);
       }
       if (found && !f && rest >= LOAD_MS) film.set({trailer: found, key: id, on: false, muted: true});
       if (f && ready && !going && rest >= REST_MS) {
