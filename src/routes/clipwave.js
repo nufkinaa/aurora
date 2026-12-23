@@ -414,7 +414,7 @@ router.get(`${BASE}/items/:id/subtitles/:subId`, async (req, res) => {
   const file = fileOf(hit.item.id);
   const track = file && subtitleTracksOf(hit.item, metaOf(file)).find((t) => t.id === req.params.subId);
   if (!track) return fail(res, "not_found", `No subtitle ${String(req.params.subId).slice(0, 64)} on this item`);
-  if (track.source === "embedded" && driveDown(file)) return fail(res, "busy", "The drive this file is on is not answering right now.", { retryAfter: 60 });
+  if (driveDown(track._path || file)) return fail(res, "busy", "The drive this file is on is not answering right now.", { retryAfter: 60 });
   let vtt = null;
   try {
     vtt = track.source === "external"

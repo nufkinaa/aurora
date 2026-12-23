@@ -94,6 +94,26 @@ test("a drive that is away: \"try again in a minute\", and nobody waits for the 
   assert.deepEqual(touched, [], "a dead network drive holds up the whole server for as long as it is asked");
 });
 
+// The film has a subtitle file beside it.
+const sidecar = (t, at) => {
+  ITEM.subtitles = [{ lang: "en", label: "English", url: "/stream/subtitle/sub1" }];
+  const resolve = scanner.resolve;
+  scanner.resolve = (id) => (id === "sub1" ? { kind: "subtitle", path: at } : resolve(id));
+  t.after(() => { ITEM.subtitles = []; scanner.resolve = resolve; });
+};
+test("a subtitle file next to a film on a drive that is away: the same answer, and nobody waits for it either", async (t) => {
+  const away = path.join(path.parse(__filename).root, "away", "Paper Harbor.en.srt");
+  sidecar(t, away);
+  t.mock.method(require("../src/lib/drives"), "unavailableFor", (abs) => (abs === away ? { name: "Films" } : null));
+  const real = fs.readFileSync;
+  let read = 0;
+  t.mock.method(fs, "readFileSync", (p, ...rest) => { if (p === away) read++; return real.call(fs, p, ...rest); });
+  const r = await ask("/subtitles/x_sub1");
+  assert.equal(r.status, 503);
+  assert.equal(r.headers.get("retry-after"), "60");
+  assert.equal(read, 0, "the whole server would wait for that drive");
+});
+
 test("a film without a cover of its own has the poster Aurora borrowed for it", async (t) => {
   const online = require("../src/media/online");
   const png = path.join(config.DATA_DIR, "borrowed.png");
