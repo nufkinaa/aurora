@@ -193,9 +193,15 @@ module.exports = (ctx) => {
     ctx.save();
     console.log(`[drives] ${line}`);
   };
+  const dropTemp = async (drive, dir) => {
+    if (!answering(drive)) return false;
+    const r = await ask(drive, "rmtree", { dir }, L.stepTimeoutMs);
+    if (r && r.timeout) ctx.check(driveById(drive)).catch(() => {});
+    return !!(r && r.ok && r.result.gone);
+  };
   const abandon = async (cur, why, { skipDays = 0 } = {}) => {
-    // the original was never touched: only the temp copy goes
-    await ask(cur.to, "rmtree", { dir: cur.temp }, L.stepTimeoutMs).catch(() => {});
+    // the original was never touched: only the temp copy goes (now, or once its drive answers)
+    if (!(await dropTemp(cur.to, cur.temp))) (moves().leftovers = moves().leftovers || []).push({ drive: cur.to, dir: cur.temp });
     // (a drive being emptied keeps its own list: the others move first)
     const ev = cur.reason === "evacuate" && evac()[cur.from];
     if (skipDays) (ev ? (ev.failed = ev.failed || {}) : moves().skip)[cur.titleId] = now() + skipDays * DAY;
@@ -320,6 +326,7 @@ module.exports = (ctx) => {
   const step = async () => {
     const m = moves();
     if (!m.current) {
+      for (const x of m.leftovers || []) if (await dropTemp(x.drive, x.dir)) m.leftovers = m.leftovers.filter((y) => y !== x);
       const kept = [];
       let p = planNext();
       while (p && p.emptied) { if (!(await letGo(p.emptied))) kept.push(p.emptied); p = planNext(kept); }

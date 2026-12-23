@@ -126,3 +126,26 @@ test("a drive let go of as it is, when only the original was left to delete ther
   assert.deepEqual([I.data().moves.current, r.at(-1)], [null, "idle"]);
   assert.equal(filmOn(B), true);
 });
+
+test("a copy given up while its drive did not answer is deleted when the drive answers again", { timeout: 120000 }, async () => {
+  await start();
+  emptying();
+  const ask = drives.deps.ask;
+  let hung = false;
+  drives.deps.ask = async (op, args, o) => {
+    if (hung) return { ok: false, timeout: true };
+    const r = await ask(op, args, o);
+    if (op === "copy") hung = true; // (B hangs once the film's copy lies there)
+    return r;
+  };
+  await drives.mover().drain();
+  I.data().evacuate = {}; // "Stop moving": the copy is given up
+  await drives.mover().drain();
+  assert.equal(I.data().moves.current, null);
+  const temp = () => fs.readdirSync(lib(B, "Movies")).filter((n) => n.startsWith(".aurora-moving-"));
+  assert.equal(temp().length, 1);
+  hung = false;
+  await drives.mover().drain();
+  assert.deepEqual(temp(), []);
+  assert.equal(filmOn(A), true);
+});
