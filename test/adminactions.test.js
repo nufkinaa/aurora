@@ -124,3 +124,23 @@ test("emptyDir removes files, leaves folders, and reports what it freed", () => 
   assert.deepEqual(emptyDir(path.join(dir, "missing")), [0, 0]);
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+// They run beside the household's own server: a test that wrote where config.js points
+// would write into its data and its cache.
+test("the test buttons run on a home of their own, never on the server's", async () => {
+  const { spawnSync } = require("child_process");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-actions-"));
+  const probe = path.join(dir, "probe.test.js");
+  const said = path.join(dir, "home.txt");
+  fs.writeFileSync(probe, `require("fs").writeFileSync(${JSON.stringify(said)}, require(${JSON.stringify(path.resolve("src/config"))}).DATA_DIR);`);
+  // the server's own environment, not this test's
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(AURORA_|NODE_)/.test(k)));
+  const live = path.join(path.resolve("."), "data");
+  for (const id of ["self-test", "stream-test"]) {
+    const [step] = ACTIONS.find((a) => a.id === id).steps;
+    fs.rmSync(said, { force: true });
+    spawnSync(step.cmd, [...step.args.filter((x) => !/^test\//.test(x)), probe], { cwd: path.resolve("."), env, windowsHide: true });
+    assert.notEqual(fs.readFileSync(said, "utf8"), live, id);
+  }
+  fs.rmSync(dir, { recursive: true, force: true });
+});

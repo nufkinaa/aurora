@@ -27,6 +27,8 @@ const KEEP_RUNS = 30;
 const npm = (...args) => (WIN ? { cmd: `npm ${args.join(" ")}`, args: [], shell: true } : { cmd: "npm", args });
 const node = (...args) => ({ cmd: process.execPath, args });
 const git = (...args) => ({ cmd: "git", args });
+// (as `npm test` does: each test file on a home of its own, never on the data of this server)
+const tests = (...files) => node("-r", "./test/support/setup.js", "--test", "--test-force-exit", "--test-reporter=spec", ...files);
 const GIT_ENV = { ...process.env, GIT_TERMINAL_PROMPT: "0" };
 
 const runs = []; // newest last: { id, action, title, startedAt, endedAt, status, output, code, by, why }
@@ -180,12 +182,12 @@ const ACTIONS = [
   {
     id: "self-test", group: "Checks", title: "Run the test suite (npm test)",
     about: "Every unit test, about a minute. Read-only: it does not touch the library or anyone's progress.",
-    kind: "command", steps: [node("--test", "--test-reporter=spec", "test/*.test.js")], timeoutMs: 10 * 60000,
+    kind: "command", steps: [tests("test/*.test.js")], timeoutMs: 10 * 60000,
   },
   {
     id: "stream-test", group: "Checks", title: "Test streaming on this machine",
     about: "The transcoder's and the quality ladder's tests against this machine's ffmpeg — run it after moving to a new host or updating ffmpeg.",
-    kind: "command", steps: [node("--test", "--test-reporter=spec", "test/jit.test.js", "test/jit-exact.test.js", "test/ladder.test.js")], timeoutMs: 5 * 60000,
+    kind: "command", steps: [tests("test/jit.test.js", "test/jit-exact.test.js", "test/ladder.test.js")], timeoutMs: 5 * 60000,
   },
   {
     id: "versions", group: "Checks", title: "Tool versions",
