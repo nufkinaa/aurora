@@ -77,12 +77,15 @@
            application carried both, so Google TV found nothing on the activity
            and fell back to the framework's default robot. That is why the tile
            stayed unbranded no matter how good the artwork was. -->
+      <!-- configChanges: a remote or gamepad that falls asleep, wakes or is paired (navigation,
+           keyboard, touchscreen), or a panel that says anew whether it does HDR (colorMode), must
+           not make the activity anew: the film would end and Home come up in its place. -->
       <activity
         android:name=".MainActivity"
         android:label="@string/app_name"
         android:icon="@mipmap/ic_launcher"
         android:banner="@drawable/banner"
-        android:configChanges="keyboard|keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
+        android:configChanges="keyboard|keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize|uiMode|navigation|touchscreen|colorMode"
         android:launchMode="singleTask"
         android:screenOrientation="landscape"
         android:windowSoftInputMode="adjustResize"

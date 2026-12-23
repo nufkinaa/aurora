@@ -53,6 +53,11 @@ internal object TvCanvas {
     else object : ReactHost by host {
       override fun createSurface(context: Context, moduleName: String, initialProps: Bundle?): ReactSurface =
         host.createSurface(context, moduleName, initialProps).also { tellReact(context.applicationContext) }
+
+      override fun onConfigurationChanged(context: Context) {
+        host.onConfigurationChanged(context)
+        tellReact(context.applicationContext)
+      }
     }
 
   /** Whether nothing is scaled: a hardware layer is a picture made before that, and would come out soft. */
