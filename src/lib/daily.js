@@ -18,6 +18,7 @@ const BOOT_DELAY_MS = 3 * 60 * 1000; // let boot, the first scan and enrichment 
 
 const tasks = new Map(); // name -> fn
 let running = null; // name of the task in flight
+let round = null; // { force, done }: the round it belongs to
 let timer = null;
 
 const rec = (name) => store.data[name] || (store.data[name] = {});
@@ -28,9 +29,19 @@ const due = (name, now = Date.now()) => {
   return !r.at || now - r.at >= DUE_MS;
 };
 
-// `force` (the admin page's "run it now") runs every task whether or not it is due.
+// `force` (the admin page's "run it now") runs every task whether or not it is due: after
+// the round that is under way, which runs only what was due.
 const tick = async (force = false) => {
-  if (running) return;
+  while (round) {
+    if (!force) return;
+    if (round.force) return round.done;
+    await round.done;
+  }
+  const mine = { force, done: runAll(force).finally(() => { round = null; }) };
+  round = mine;
+  return mine.done;
+};
+const runAll = async (force) => {
   for (const [name, fn] of tasks) {
     if (!force && !due(name)) continue;
     running = name;

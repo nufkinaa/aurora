@@ -3,7 +3,8 @@
 // a running server).
 const test = require("node:test");
 const assert = require("node:assert");
-const { _internals: d } = require("../src/lib/daily");
+const daily = require("../src/lib/daily");
+const { _internals: d } = daily;
 const { _internals: online } = require("../src/media/online");
 
 const H = 3600 * 1000;
@@ -25,6 +26,29 @@ test("a task is due when it has never run, or last finished about a day ago", ()
     assert.equal(d.due(name, now), true, "it failed two seconds into the last hourly check: this check tries again");
   } finally {
     delete d.store.data[name];
+  }
+});
+
+test("the admin's \"run it now\" while the hourly round is busy: every task is run, once, after it", async (t) => {
+  t.mock.method(d.store, "save", () => {});
+  const ran = [];
+  const names = ["round-a", "round-b"].map((n) => `${n}-${process.pid}`);
+  let free;
+  const busy = new Promise((r) => { free = r; });
+  daily.register(names[0], async () => { ran.push("a"); await busy; });
+  daily.register(names[1], async () => { ran.push("b"); });
+  d.store.data[names[1]] = { at: Date.now() - H }; // (not due)
+  try {
+    const hourly = daily.tick();
+    const forced = [daily.tick(true), daily.tick(true)];
+    assert.equal(await Promise.race([...forced, new Promise((r) => setTimeout(r, 20, "still waiting"))]), "still waiting");
+    await daily.tick(); // the next hourly check: one round at a time
+    assert.deepEqual(ran, ["a"]);
+    free();
+    await Promise.all([hourly, ...forced]);
+    assert.deepEqual(ran, ["a", "a", "b"]);
+  } finally {
+    for (const n of names) delete d.store.data[n];
   }
 });
 
