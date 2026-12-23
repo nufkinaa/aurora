@@ -82,7 +82,8 @@ export default function Sheet({visible = true, onClose, title, sub, before, chil
     if (!visible) setOpen(false);
   }, [visible]);
   const close = useCallback<Close>(next => {
-    then.current = next;
+    // (what was chosen happens, also when Back or the shade is pressed while it leaves)
+    then.current = then.current || next;
     setOpen(false);
   }, []);
   const gone = () => {
