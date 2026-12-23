@@ -103,11 +103,15 @@ const wish = (all: (ImgSource | null | undefined)[]) => {
 /** These, now: a phone has no remote whose rest to wait for. */
 export const artNow = (all: (ImgSource | null | undefined)[]) => {
   if (!native) return;
+  dropQueued(); // (first: what still waits and is wanted now is in the new plan)
+  add(all);
+};
+const add = (all: (ImgSource | null | undefined)[]) => {
   const plan = wish(all);
   if (!plan.length) return;
-  dropQueued();
-  queue = plan;
-  batch = {n: plan.length, hit: 0, ok: 0, fail: 0, t0: Date.now()};
+  if (!queue.length) batch = {n: 0, hit: 0, ok: 0, fail: 0, t0: Date.now()};
+  batch.n += plan.length;
+  queue.push(...plan);
   pump();
 };
 /** What the next press may open, before whatever else waits. */
@@ -129,7 +133,7 @@ const fire = () => {
       all.push(...w());
     } catch {}
   }
-  artNow(all);
+  add(all); // (behind what the next press may open, which the same rest has just asked for)
 };
 
 // What a rest had queued and not started is dropped by the next move.

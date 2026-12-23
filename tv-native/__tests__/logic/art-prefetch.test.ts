@@ -5,7 +5,7 @@ import {setActiveProfile, setBaseUrl, setSession, HeroItem} from '../../src/api'
 import {cardArt, prefetchable} from '../../src/cardArt';
 import {wasDrawn} from '../../src/blur';
 import {clearProfileCaches} from '../../src/profileScope';
-import {artIdle, planPrefetch, IDLE_MS, LIMITS, LIMITS_LITE, LIMITS_LOW, _artInternals} from '../../src/artPrefetch';
+import {artFirst, artIdle, artNow, planPrefetch, IDLE_MS, LIMITS, LIMITS_LITE, LIMITS_LOW, _artInternals} from '../../src/artPrefetch';
 
 const BASE = 'http://tv.test:4000';
 const poster = (i: number): HeroItem => ({id: `m${i}`, title: `t${i}`, type: 'movie', poster: `https://images.metahub.space/poster/small/tt${1000 + i}/img`}) as HeroItem;
@@ -159,6 +159,25 @@ describe('at rest only, a few at a time', () => {
   });
 
   const uris = (from: number, n: number) => wish(from, n)().map(s => s!.uri);
+
+  test('what OK would open is not thrown away by the shelf\'s own wish at the same rest', async () => {
+    artIdle('row', wish(800, 6));
+    jest.advanceTimersByTime(IDLE_MS); // four in the air, two wait
+    artIdle('row', wish(800, 6)); // the focus moves
+    artFirst(wish(850, 2)()); // …rests: the title's picture and its name (prefetch.ts)
+    jest.advanceTimersByTime(IDLE_MS); // …and the shelf's
+    for (let i = 0; i < 4; i++) calls[i].done('ok');
+    await flush();
+    expect(calls.map(c => c.uri)).toEqual([...uris(800, 4), ...uris(850, 2), ...uris(804, 2)]);
+  });
+
+  test('the phone: what still waits and is wanted again is not lost', async () => {
+    artNow(wish(900, 6)()); // four in the air, two wait
+    artNow(wish(904, 3)());
+    for (let i = 0; i < 4; i++) calls[i].done('ok');
+    await flush();
+    expect(calls.map(c => c.uri)).toEqual(uris(900, 7));
+  });
 
   test('another person comes in while pictures wait: they are fetched the next time they are wanted', async () => {
     artIdle('row', wish(1000, 6));
