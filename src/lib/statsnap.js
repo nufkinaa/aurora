@@ -34,4 +34,4 @@ const mtimeMs = (p) => {
   }
 };
 
-module.exports = { within, mtimeMs, active: () => !!active };
+module.exports = { within, mtimeMs };

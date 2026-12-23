@@ -30,7 +30,7 @@ const store = new JsonStore(path.join(config.DATA_DIR, "profiles.json"), () => (
 }), {
   digestOnLoad: true,
   prepare: () => (journal ? journal.upTo() : 0),
-  afterWrite: (text, upTo) => { if (journal) journal.mainWritten(text, upTo); },
+  afterWrite: (text, upTo, sum) => { if (journal) journal.mainWritten(text, upTo, sum); },
 });
 
 // Backfill for stores written before profile approval / access logging existed.
