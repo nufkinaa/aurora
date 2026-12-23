@@ -33,7 +33,8 @@ export const Hint = ({children}: {children: string}) => <Text style={type.small}
 const s = StyleSheet.create({
   part: {marginBottom: 32},
   title: {fontWeight: '600', marginBottom: 2},
-  // (what is cut off is the hairline under the last one, not a picture as wide as the screen)
+  // (what is cut off is the hairline under the last one, not a picture as wide as the screen; one more
+  // than it is thick: on a phone whose dots are no whole number of pixels a pixel of it stayed)
   lines: {overflow: 'hidden', marginHorizontal: -space.page, paddingHorizontal: space.page},
-  under: {marginBottom: -1},
+  under: {marginBottom: -2},
 });
