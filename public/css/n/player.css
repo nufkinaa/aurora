@@ -96,7 +96,7 @@ body:has(.player) #toasts { bottom: calc(128px + var(--safe-b)); } /* (the rest 
 .panel-row { display: grid; gap: 0; padding: 6px 13px; } .panel-label { color: var(--ink-3); font-size: .93rem; font-weight: 560; } .panel-row .words { gap: 6px; margin: 0 -8px; } .panel-row .words > * { padding: 10px 8px; } .player-panel .words > :focus-visible { outline-offset: -3px; border-radius: 10px; box-shadow: 0 0 0 4px transparent; }
 .panel-row.size { display: flex; align-items: center; gap: 8px; margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--line); } .size .panel-label { flex: 1; font-size: 1rem; color: var(--ink); font-weight: 580; } .size .btn { width: 54px; padding: 0; font-size: .95rem; } .size .btn:last-child { font-size: 1.35rem; }
 
-.season-row { position: sticky; z-index: 1; top: -14px; margin: -14px -14px 4px; padding: 8px 27px 4px; background: linear-gradient(180deg, #191729 80%, transparent); }
+.season-row { position: sticky; z-index: 1; top: -14px; margin: -14px -14px 4px; padding: 8px 27px 4px; background: linear-gradient(180deg, transparent, #191729 14px 80%, transparent); }
 .epi { width: 100%; display: flex; align-items: center; gap: 14px; padding: 8px 10px; border-radius: 16px; corner-shape: squircle; text-align: start; } .epi:focus-visible { background: var(--fill-2); } @media (hover: hover) { .epi:hover { background: var(--fill-2); } } .epi:focus-visible { outline-offset: -2px; }
 .epi-still { position: relative; flex: none; width: 124px; aspect-ratio: 16 / 9; border-radius: 10px; corner-shape: squircle; overflow: hidden; background: var(--fill-2); } .epi-still img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .epi-at { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: rgba(4, 4, 9, .6); overflow: hidden; } .epi-at i { position: absolute; inset: 0; overflow: hidden; } .epi-at i i { background: var(--track); }
@@ -151,17 +151,23 @@ body:has(.player) #toasts { bottom: calc(128px + var(--safe-b)); } /* (the rest 
   .player-ring { width: 104px; height: 104px; margin: -52px; }
   .player-note { bottom: calc(var(--deck) + var(--safe-b) + var(--over, 0px)); }
   .player-panel, .player-panel.at-sound, .player-panel.at-episodes { left: 0; right: 0; bottom: 0; width: auto; max-width: none; max-height: 68dvh; padding: 14px 10px calc(16px + var(--safe-b)); border-radius: var(--r-panel) var(--r-panel) 0 0; animation-name: sheet-in; animation-duration: 280ms; } .player-panel.at-sound { display: block; } .player-panel.at-sound > section:nth-child(n) { width: auto; } .at-sound > section + section { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
-  .player-panel.leaving { opacity: 1; transform: translateY(100%); } .season-row { margin-left: -10px; margin-right: -10px; padding-left: 23px; padding-right: 23px; }
+  .player-panel.leaving { opacity: 1; transform: translateY(100%); } .season-row { margin-left: -10px; margin-right: -10px; padding-left: 23px; padding-right: 23px; } .at-episodes::before { position: relative; z-index: 2; }
+  .player :is(video, .player-hold) { transition: transform 280ms var(--ease), opacity 240ms; } .player.panel-open :is(video, .player-hold) { transform: translateY(var(--up, 0)); } /* (panels.js giveWay) */
   .player-card { grid-template-columns: auto 1fr; padding: 14px; } .card-art { width: 108px; } .end-poster { width: 104px; } .end-title { width: 104px; } .end-row { gap: 12px; } .end-next { gap: 18px; } .end-body { gap: 38px; } .end-words .btn { padding: 0 14px; font-size: .97rem; min-height: 48px; }
   .wait-logo { height: 96px; }
 }
-/* A phone on its side: little height, so everything stands closer, and a panel takes the whole side */
+/* (a panel on a phone: what is left beside or above it is the film's) */
+@media (--phone), (max-height: 500px) { .player.panel-open .player-top > :nth-child(n + 2) { visibility: hidden; } }
+/* A phone on its side: little height, so everything stands closer, and a panel may take the whole side */
 @media (max-height: 500px) {
   .player { --deck: 100px; } .player-top { padding-top: calc(6px + var(--safe-t)); } .player-controls { padding-bottom: calc(4px + var(--safe-b)); }
-  .player.panel-open .player-top > :nth-child(n + 2) { visibility: hidden; }
   .player:has(.player-card:not(.big)) .player-keys { justify-self: start; }
   .player-card { width: min(360px, 60vw); padding: 12px; gap: 10px 14px; } .player-card.end-card { width: min(400px, 60vw); } .player-card .btn { min-height: 44px; } .card-art { width: 84px; }
-  .player-panel { top: calc(8px + var(--safe-t)); bottom: calc(8px + var(--safe-b)); right: calc(8px + var(--safe-r)); max-height: none; } .player-panel.at-gear { top: auto; max-height: calc(100% - 16px); }
+  .player-panel:nth-child(n) { bottom: calc(8px + var(--safe-b)); right: calc(8px + var(--safe-r)); max-height: calc(100% - 16px - var(--safe-t) - var(--safe-b)); }
   .wait-logo { height: 84px; } .end-body { grid-auto-flow: column; justify-content: center; align-items: start; gap: 56px; padding: calc(64px + var(--safe-t)) var(--side) 16px; } .end-poster { width: 96px; } .end-title { width: 96px; } .end-row { gap: 12px; }
+}
+/* (a small one: beside the film here too, not over all of it) */
+@media (--phone) and (max-height: 500px) {
+  .player-panel:nth-child(n) { left: auto; width: min(360px, 56vw); padding: 14px 10px; border-radius: var(--r-panel); animation-name: menu-in; } .player-panel::before { display: none; } .player-panel.leaving { opacity: 0; transform: translateY(6px); }
 }
 @media (prefers-reduced-motion: reduce) { .wait-light, .wait-light > div { animation-duration: 1ms; } .party-react-float { animation-name: fade-in; } }

@@ -6,6 +6,7 @@ import { playerPrefs } from "../store.js";
 import { button } from "./stage.js";
 
 const IDLE_MS = 3000; // this long without a sign of life and the controls leave
+let fsAt = 0; // when a film in an iPhone's own full screen gave way to the next one
 
 export const addFace = (player) => {
   const { item, isTorrent, isEpisode, video, overlay } = player;
@@ -195,6 +196,12 @@ export const addFace = (player) => {
     fullBtn.title = on ? "Leave full screen" : "Full screen";
   };
   for (const ev of ["fullscreenchange", "webkitfullscreenchange"]) document.addEventListener(ev, onFull);
+  // An iPhone's own full screen shows the film and nothing of ours, and it closes with its film.
+  // The next episode opens it again with its first picture; what waits for an answer closes it.
+  player.leaveNativeFs = () => { try { if (video.webkitDisplayingFullscreen) video.webkitExitFullscreen(); } catch {} };
+  player.keepNativeFs = () => { if (video.webkitDisplayingFullscreen) fsAt = Date.now(); };
+  if (Date.now() - fsAt < 60000) video.addEventListener("playing", () => { try { video.webkitEnterFullscreen(); } catch {} }, { once: true });
+  fsAt = 0;
 
   // ---------- what the film does ----------
   video.addEventListener("timeupdate", () => {

@@ -20,8 +20,9 @@ export const addCues = (player) => {
     if (!v.height || !d || !d.height) return null;
     // (a phone upright: news, the skip button and the next card take the width above the controls)
     const over = v.width > 760 ? [] : [...overlay.querySelectorAll(".player-note, .player-skipspot, .player-card")].map((n) => n.getBoundingClientRect()).filter((r) => r.height);
-    const bottom = Math.min(v.bottom, d.top - 12, ...over.map((r) => r.top - 12));
-    return { pct: Math.max(8, Math.min(96, ((bottom - v.top) / v.height) * 100)), w: v.width, h: v.height };
+    const { sheet } = player; // (a panel over all of that, and the picture moved up: panels.js)
+    const bottom = sheet ? sheet.top - 12 + sheet.up : Math.min(v.bottom, d.top - 12, ...over.map((r) => r.top - 12)) - v.top;
+    return { pct: Math.max(8, Math.min(96, (bottom / v.height) * 100)), w: v.width, h: v.height };
   };
   // A phone or a tablet held upright has black under the picture: there the words stand right under it,
   // where the eyes are, and nothing on the screen ever moves them.
@@ -30,8 +31,9 @@ export const addCues = (player) => {
     const v = video.getBoundingClientRect();
     if (native || !video.videoWidth || !v.height || styleNow().subPos === "raised") return null;
     const bottom = (v.height + (v.width * video.videoHeight) / video.videoWidth) / 2;
-    const room = 140 + cueFontPx() * 1.53 * 2.5; // (the controls, and two lines)
-    return v.height - bottom < room ? null : { top: ((bottom + 10) / v.height) * 100 };
+    const lines = cueFontPx() * 1.53 * 2.5; // (two)
+    const { sheet } = player;
+    return (sheet ? sheet.top + sheet.up - bottom < lines : v.height - bottom < 140 + lines) ? null : { top: ((bottom + 10) / v.height) * 100 };
   };
   // Where a cue's top goes so its bottom sits on `at.pct` (no lineAlign).
   const cueTopFor = (cue, at) => {
@@ -44,13 +46,15 @@ export const addCues = (player) => {
       .reduce((n, l) => n + Math.max(1, Math.ceil(l.length / perLine)), 0);
     return Math.max(0, at.pct - ((lines * linePx) / at.h) * 100);
   };
-  // Beside "Subtitles and sound" on a wide screen: what is chosen there is read at once, not under it.
+  // Beside "Subtitles and sound" on a wide screen, and beside every panel of a phone on its side: what
+  // is chosen there is read at once, not under it.
   const asideCues = new WeakMap(); // cue -> where its middle was put
   const besidePanel = () => {
-    const panel = overlay.querySelector(".player-panel.at-sound:not(.leaving)");
     const v = video.getBoundingClientRect();
+    const low = v.height <= 500 && v.width > v.height;
+    const panel = overlay.querySelector(`.player-panel${low ? "" : ".at-sound"}:not(.leaving)`);
     const free = panel ? panel.offsetLeft - v.left : 0;
-    return free > 480 && !native ? { position: (free / 2 / v.width) * 100, size: ((free - 40) / v.width) * 100, w: free } : null;
+    return free > (low ? 240 : 480) && !native ? { position: (free / 2 / v.width) * 100, size: ((free - 40) / v.width) * 100, w: free } : null;
   };
   const putAside = (cue, side) => {
     if (side ? asideCues.get(cue) === side.position || (!asideCues.has(cue) && cue.position !== "auto") : !asideCues.has(cue)) return false;
@@ -105,7 +109,7 @@ export const addCues = (player) => {
   const lineNow = () => {
     const under = underPicture();
     if (under) return under;
-    if (!cuesLifted) return restLine();
+    if (!cuesLifted && !player.sheet) return restLine();
     const l = liftLine();
     if (l && styleNow().subPos === "raised") l.pct = Math.min(l.pct, RAISED_PCT);
     return l;
@@ -142,6 +146,6 @@ export const addCues = (player) => {
   // (the picture's shape is known, or another one came)
   video.addEventListener("resize", () => placeAllCues());
   // a resize / fullscreen flip moves the dock and the picture — aimed again
-  const onLiftResize = player.onLiftResize = () => placeAllCues();
+  const onLiftResize = player.onLiftResize = () => { player.giveWay(); placeAllCues(); };
   window.addEventListener("resize", onLiftResize);
 };
