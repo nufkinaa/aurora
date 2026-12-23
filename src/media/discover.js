@@ -822,6 +822,7 @@ const fetchMeta = async (type, id) => {
   // meta(); no upstream cache — metaCache is the one)
   // (its rating and language beside its words: a film's by its IMDb id, a series' when its TMDB id is known)
   const kind = cinemetaType === "series" ? "show" : "movie";
+  if (kind === "show") await titleindex().openSoon();
   const early = kind === "movie" ? (/^tt\d+$/.test(id) ? id : null) : (titleindex().get(id) || {}).tm;
   const beside = early ? certification.titleFacts(kind, early) : null;
   const raw = await fetchJson(metaUrl(type, id), { negativeMs: 0 });

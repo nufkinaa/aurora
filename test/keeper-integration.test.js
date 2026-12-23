@@ -218,13 +218,12 @@ test("who asks while the server restarts waits for the new one and is not turned
     for (const how of ["restart", "restart", "restart", "crash"]) {
       const was = s.childPid;
       const answers = [];
-      let on = true;
-      const asking = (async () => { while (on) { answers.push(get(port, "/healthz", 20000)); await new Promise((r) => setTimeout(r, 40)); } })();
-      if (how === "crash") await get(port, "/crash"); else tell(how);
-      s = await newer(was);
-      await new Promise((r) => setTimeout(r, 200));
-      on = false;
-      await asking;
+      const asking = setInterval(() => answers.push(get(port, "/healthz", 20000)), 40);
+      try {
+        if (how === "crash") await get(port, "/crash"); else tell(how);
+        s = await newer(was);
+        await new Promise((r) => setTimeout(r, 200));
+      } finally { clearInterval(asking); }
       const got = await Promise.all(answers);
       // (one that was on its way to the old server as it left is cut off, as ever)
       assert.ok(got.filter((a) => a === null).length <= 2, `${how}: ${got.filter((a) => a === null).length} of ${got.length} turned away`);

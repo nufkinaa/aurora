@@ -202,6 +202,18 @@ const writeJsonAtomic = (file, obj) => {
 
 // ------------------------------------------------------------------ Keeper
 
+// Linux: when a process with threads opens its 65th, 129th, 257th or 513th file, its table of open files
+// grows, and that open() waits 15 to 75 ms with the event loop held (the first Home after a restart was
+// one). A server that starts with a file numbered 1023 has the large table from the first moment.
+// -> a file for that number, or null where there is nothing to gain or no room for it
+const roomForFiles = () => {
+  if (process.platform !== "linux") return null;
+  try {
+    const soft = Number(/^Max open files\s+(\d+)/m.exec(fs.readFileSync("/proc/self/limits", "utf8"))[1]);
+    return soft >= 1024 ? fs.openSync("/dev/null", "r") : null;
+  } catch { return null; }
+};
+
 class Keeper {
   // o: { script, cwd, dataDir, args, env, host, quiet, cfg, deps }
   constructor(o = {}) {
@@ -352,13 +364,17 @@ class Keeper {
       // Linux: glibc's threads must not each hoard what they freed (memlimits.js)
       ...require("./memlimits").mallocEnv(this.env),
     };
+    const stdio = ["ignore", "pipe", "pipe", "ipc"];
+    const roomy = roomForFiles();
+    if (roomy != null) stdio[1023] = roomy;
     const proc = spawn(process.execPath, [...(this.nodeArgs || []), this.script, ...this.args], {
       cwd: this.cwd,
       env,
-      stdio: ["ignore", "pipe", "pipe", "ipc"],
+      stdio: Array.from(stdio, (x) => x ?? "ignore"),
       windowsHide: true,
       detached: process.platform !== "win32", // its own process group, so the whole tree can be ended
     });
+    if (roomy != null) fs.closeSync(roomy);
     const pipe = (stream, key, echo) => {
       if (!stream) return;
       stream.on("data", (chunk) => {

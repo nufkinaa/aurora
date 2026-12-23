@@ -155,7 +155,10 @@ const listen = (server, { port, backlog }, onListening, deps = {}) => {
   };
   const bind = () => server.listen({ port, backlog }, () => up(true));
   if (env.AURORA_KEEPS_PORT !== "kept") return bind();
+  let settled = false;
   const done = (handle) => {
+    if (settled) return;
+    settled = true;
     clearTimeout(late);
     p.removeListener("message", got);
     if (handle) server.listen(handle, backlog, () => up(false));
@@ -168,7 +171,9 @@ const listen = (server, { port, backlog }, onListening, deps = {}) => {
     if (handle) handle.close();
     done(null);
   };
-  const late = setTimeout(() => done(null), PORT_WAIT_MS);
+  // (counted from the first turn of the event loop: what is still being loaded now may take longer than that)
+  let late = null;
+  setImmediate(() => { late = setTimeout(() => done(null), PORT_WAIT_MS); });
   p.on("message", got);
 };
 
