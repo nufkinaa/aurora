@@ -561,7 +561,10 @@ const landed = (file) => {
 const sweep = async () => {
   if (!config.FFMPEG || !tonemapLib().enabled()) return;
   const scanner = scannerLib();
-  const ids = [...(scanner.index.movies || []), ...(scanner.index.shows || []).flatMap((s) => (s.seasons || []).flatMap((x) => x.episodes || []))].map((x) => x.id);
+  const ids = [ // (a film's other versions too: the 2160p beside a 1080p is one of them)
+    ...(scanner.index.movies || []).flatMap((m) => [m.id, ...(m.copies || [])]),
+    ...(scanner.index.shows || []).flatMap((s) => (s.seasons || []).flatMap((x) => (x.episodes || []).map((e) => e.id))),
+  ];
   const keepNames = new Set();
   for (const id of ids) {
     const e = scanner.resolve(id);
