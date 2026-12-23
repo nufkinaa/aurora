@@ -19,6 +19,7 @@ import {isPhone} from './formFactor';
 import {withSaveRetry} from './progressRetry';
 
 declare const __DEV__: boolean;
+declare const performance: {now: () => number};
 
 let baseUrl = '';
 let token: string | null = null;
@@ -1556,7 +1557,9 @@ const pingUrl = (url: string, timeoutMs = 2000): Promise<boolean> => {
 export const resolveServer = async (_savedUrl?: string | null, onWait?: (round: number, spentMs: number) => void): Promise<string | null> => {
   const deps = {
     ping: pingUrl,
-    now: Date.now,
+    // (not the time of day: a TV that was without power has it wrong until the network is up, and it is put
+    // right in the middle of this very wait)
+    now: () => performance.now(),
     sleep: (ms: number) => new Promise<void>(r => setTimeout(r, ms)),
     // [android-phone] a phone on mobile data gets twice the TV's waits
     scale: isPhone() ? 2 : 1,
