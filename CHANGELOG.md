@@ -42,6 +42,7 @@ Everything is quicker, on every device, and Aurora is at home on a tablet. No pi
 
 **The website**
 
+- **It loads less**: Home on a phone is 2 MB the first time instead of 3.4. No picture is fetched twice, and fewer are fetched that nobody may look at.
 - **It opens from the device's own copy** and asks the server behind it; a page's code comes in one file instead of sixty. On a phone with a far line, Home stood after 1.0 second instead of 2.8, and a title opened after 0.15 instead of 0.76.
 - **Movies start sooner**: what a start needs is ready while the pointer rests on Play or the finger comes down.
 - **The keyboard no longer covers what you type** in a menu or a dialog, and news on the screen no longer lies over an open menu.
@@ -52,6 +53,8 @@ Everything is quicker, on every device, and Aurora is at home on a tablet. No pi
 - **Menus and sheets stand still on an iPhone**: the page behind them no longer moves with the finger, and Search no longer zooms in when the phone is on its side.
 - **On an iPhone and an iPad one tap on Play plays**, with sound, and the next episode begins by itself, in full screen too. Safari had left the movie standing still until a second tap.
 - **The player's panels no longer cover the movie**: picture and subtitles stay beside or above them, upright and sideways.
+- **A jump back starts at once.** On a slow line the player first finished loading the place you had left, up to two seconds long.
+- **At the end of an episode** the card for the next one no longer lies on the keys or the subtitles of a small phone, and "Start over" never lies on "Back 10 seconds".
 - **Your place is kept when the app goes to the background.**
 - **It stays quick however long you browse.** On phones and small tablets every page with a large picture had stayed in memory. The stars rest when nobody touches anything, which keeps the device cooler.
 
