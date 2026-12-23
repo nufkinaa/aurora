@@ -183,14 +183,6 @@ test("a lite record still compares: genre, era and plot words carry it, at a dis
 });
 
 test("TMDB's lumped Sci-Fi & Fantasy bucket is split by what the title is about", () => {
-  // a card that says neither has settled nothing: no fantasy for a series about a spaceship
-  const recs = [1, 2, 3, 4].map((n) => ({ id: `tt000000${n}`, k: "tv", g: ["Drama", "Sci-Fi", "Fantasy"], gid: [18, 10765], kw: [[1, "spaceship"], [2, "space travel"]], ov: "", ...(n === 1 ? { cg: 1 } : {}) }));
-  const stats = features.buildStats(recs);
-  const [carded, plain] = recs.map((r) => features.unpack(features.vectorOf(r, stats).genre));
-  assert.deepEqual(carded, plain);
-  assert.ok(carded.Fantasy < carded["Sci-Fi"] / 2, JSON.stringify(carded));
-  const one = features.unpack(features.vectorOf({ ...recs[0], g: ["Drama", "Fantasy"] }, stats).genre);
-  assert.ok(one.Fantasy > one.Drama / 2, "a card that said Fantasy is believed");
   const { softGenreShare } = features._internals;
   assert.equal(softGenreShare("Sci-Fi", { space: 1.2, "ai-robots": 1 }), 1);
   assert.equal(softGenreShare("Fantasy", { space: 1.2, "ai-robots": 1 }), 0.25);

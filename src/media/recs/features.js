@@ -144,8 +144,7 @@ const vectorOf = (rec, stats) => {
   // genre: order matters (a title's first genre is what it IS); Drama on a
   // third of the index says less than Western on 2%
   const genre = {};
-  // TMDB's lumped "Sci-Fi & Fantasy", and no card has said which (titleindex.js unlumped)
-  const soft = (rec.gid || []).includes(10765) && ["Sci-Fi", "Fantasy"].every((g) => rec.g.includes(g));
+  const soft = !rec.cg && (rec.gid || []).includes(10765); // TMDB's lumped "Sci-Fi & Fantasy"
   const themes = themesFor(rec);
   (rec.g || []).forEach((g, i) => {
     let w = Math.max(0.5, 1 - 0.15 * i) * Math.sqrt(Math.log(1 + N / Math.max(1, stats.genre.get(g) || 1)));

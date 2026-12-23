@@ -228,7 +228,8 @@ const noteCards = (items) => {
       // (another record, not the same one changed: vectors and themes are kept per record)
       s.data.titles[cur.id] = { ...cur, cg: 1, g };
       saveSoon(cur.id);
-      if (g.join("|") !== had.join("|")) changed++;
+      // (10765, TMDB's lumped genre, weighs more once a card has confirmed it: features.js)
+      if (g.join("|") !== had.join("|") || (cur.gid || []).includes(10765)) changed++;
       continue;
     }
     const rec = fromCard(item);
