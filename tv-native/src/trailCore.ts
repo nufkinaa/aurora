@@ -62,7 +62,7 @@ const same = (a: Held, b: Held) => {
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const scrubNames = (text: string, names: string[]) => {
   let out = String(text);
-  for (const name of names || []) {
+  for (const name of [...(names || [])].sort((a, b) => b.length - a.length)) { // ("Dana Levi" before "Dana")
     const n = String(name || '').trim();
     if (n.length < 2) continue;
     out = out.replace(new RegExp(`(^|[^\\p{L}\\p{N}])${escapeRe(n)}(?=$|[^\\p{L}\\p{N}])`, 'giu'), '$1someone');

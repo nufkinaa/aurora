@@ -135,6 +135,14 @@ test("other profiles' names come out as “someone”, whole words only, any scr
     assert.equal(out[1].m, "Doris and someone are here", who);
     assert.equal(out[2].l, "Continue as someone", who);
   }
+  // one whose name begins with another's leaves nothing of it, on the device or here
+  const names = ["Dana", "Dana Levi"];
+  for (const [who, m] of await both()) {
+    const t = new m.Trail();
+    t.add("toast", { m: "Dana Levi joined Dana" });
+    assert.equal(t.take({ names })[0].m, "someone joined someone", who);
+  }
+  assert.equal(lib.cleanTrail([{ t: 1, k: "toast", m: "Dana Levi joined Dana" }], { names })[0].m, "someone joined someone");
 });
 
 test("the same words on every client: each kind of step as a line, flagged where it went wrong", async () => {

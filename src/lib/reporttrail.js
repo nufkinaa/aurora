@@ -54,7 +54,8 @@ const flat = (o, maxKeys, n, skip = []) => {
 
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const scrubber = (names) => {
-  const list = (names || []).map((x) => String(x || "").trim()).filter((x) => x.length >= 2);
+  // (the longest first: with a Dana and a Dana Levi here, the second must not leave her surname behind)
+  const list = (names || []).map((x) => String(x || "").trim()).filter((x) => x.length >= 2).sort((a, b) => b.length - a.length);
   if (!list.length) return (s) => s;
   const re = new RegExp(`(^|[^\\p{L}\\p{N}])(?:${list.map(escapeRe).join("|")})(?=$|[^\\p{L}\\p{N}])`, "giu");
   return (s) => (typeof s === "string" ? s.replace(re, "$1someone") : s);
