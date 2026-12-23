@@ -20,10 +20,14 @@ const mockScreen = {on: true};
 jest.mock('@react-navigation/native', () => ({NavigationContext: jest.requireActual('react').createContext(null), useIsFocused: () => mockScreen.on, useRoute: () => ({key: 'r'}), createNavigationContainerRef: () => ({isReady: () => false}), StackActions: {}}));
 jest.mock('../../src/components/Focusable', () => {
   const R = jest.requireActual('react');
+  const focus = jest.requireActual('../../src/focus');
   return {
     __esModule: true,
     default: ({ref, invert, children, ...p}: Record<string, unknown>) => {
-      R.useImperativeHandle(ref, () => ({requestTVFocus: () => mockAsked.push(String(p.uiId))}), []);
+      const node = R.useRef({requestTVFocus: () => mockAsked.push(String(p.uiId))}).current;
+      R.useImperativeHandle(ref, () => node, []);
+      R.useEffect(() => () => focus.noteFocusLost(node), []); // (as the real one, when it goes with the focus on it)
+      p.takeFocus = () => focus.noteFocus(node, false);
       return R.createElement('Focusable', p, typeof invert === 'function' ? invert('#fff') : (children as never));
     },
   };
@@ -231,6 +235,20 @@ describe('Play', () => {
     await press('choose.play');
     expect(pushed).toEqual([['Detail', {item: expect.objectContaining(o), save: true}]]);
   });
+});
+
+describe('the remote', () => {
+  test('the focus is not lost with "Back to …", when there is nothing further back', async () => {
+    await open();
+    await flush();
+    await press('choose.again');
+    act(() => has('choose.back')[0].props.takeFocus());
+    await press('choose.back');
+    expect(has('choose.back')).toHaveLength(0);
+    await act(async () => void (await new Promise(r => setTimeout(r, 160))));
+    expect(mockAsked).toEqual(['choose.play']);
+  });
+
 });
 
 describe('the server does not answer', () => {

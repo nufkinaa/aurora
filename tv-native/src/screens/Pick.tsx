@@ -14,6 +14,7 @@ import {Empty, ErrorState} from '../components/States';
 import Words from '../components/Words';
 import {useApp} from '../AppContext';
 import {choiceFacts, choiceKey, Kind} from '../choose';
+import {useFocusFallback} from '../focus';
 import {imdbOf} from '../leadWords';
 import {useMe} from '../navSection';
 import {RootStackParamList} from '../navigation';
@@ -52,6 +53,10 @@ export default function Pick({navigation}: NativeStackScreenProps<RootStackParam
   }, [it, live]);
   // ("Not this" finds its picture here)
   useEffect(() => (ahead && live ? whenSettled(() => warmChoice(ahead)) : undefined), [ahead, live]);
+
+  // ("Back to …" goes with the last one there is to go back to, and the focus with it)
+  const playBtn = useRef(null);
+  useFocusFallback(playBtn);
 
   const fade = useRef(new Animated.Value(1)).current;
   const shown = useRef(key);
@@ -119,6 +124,7 @@ export default function Pick({navigation}: NativeStackScreenProps<RootStackParam
         <TVFocusGuideView autoFocus style={hero.actions}>
           <Btn
             uiId="choose.play"
+            ref={playBtn}
             primary
             icon="play"
             label="Play"
