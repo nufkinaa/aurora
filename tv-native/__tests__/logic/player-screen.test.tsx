@@ -583,6 +583,22 @@ describe('when it stops', () => {
     expect(mockVideo.props.source.uri).toMatch(/f1\/2998\/index\.m3u8\?v=copy&a=1/);
   });
 
+  test('"Best" while a jump far away is on its way: the film is opened there, not at the place it left', async () => {
+    await open({...film, audio: {compatible: false}});
+    await start();
+    await act(async () => mockVideo.props.onLoad({duration: 300, naturalSize: {}, audioTracks: [{selected: true}]}));
+    await key('menu');
+    await press('Less data');
+    await wait(500);
+    await start(0);
+    await act(async () => mockVideo.props.onLoad({duration: 300, naturalSize: {}, audioTracks: [{selected: true}]}));
+    (globalThis as {fetch: unknown}).fetch = jest.fn(() => new Promise(() => {}));
+    await act(async () => void activePlayer()!.seekTo(3000));
+    await wait(600);
+    await press('Best');
+    expect(nav.replace).toHaveBeenCalledWith('Player', expect.objectContaining({remote: expect.objectContaining({position: 3000})}));
+  });
+
   test('another sound, then "Less data" that is refused before the sound is there: the sound still comes', async () => {
     mockServer.features = {};
     await open({...film, audioTracks: ['eng', 'fre'].map((language, index) => ({index, language, original: !index}))});
