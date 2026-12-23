@@ -75,3 +75,10 @@ test("a film whose first words come after a minute: its lines stand low on a lar
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(times(r.srt), ["00:01:01,100", "00:01:03,600"]);
 });
+
+test("pictures nothing can be read off leave no empty subtitle beside the film", { skip }, () => {
+  const file = film("Unreadable.mkv", [line(1, 3), line(4, 6)]);
+  const r = run(file, "");
+  assert.notEqual(r.status, 0);
+  assert.equal(r.srt, null);
+});

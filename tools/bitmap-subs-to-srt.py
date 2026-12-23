@@ -184,6 +184,10 @@ def main():
         if text:
             entries.append((start, end, text))
 
+    # (an empty file would be the film's subtitle from then on)
+    if not entries:
+        sys.exit("no text could be read off the pictures")
+
     with open(srt_path, "w", encoding="utf-8") as f:
         for i, (start, end, text) in enumerate(entries, 1):
             f.write(f"{i}\n{fmt_time(start)} --> {fmt_time(end)}\n{text}\n\n")
