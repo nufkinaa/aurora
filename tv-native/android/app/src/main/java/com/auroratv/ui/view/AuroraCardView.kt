@@ -24,6 +24,7 @@ import com.facebook.drawee.controller.BaseControllerListener
 import com.facebook.drawee.drawable.ScalingUtils
 import com.facebook.drawee.generic.GenericDraweeHierarchy
 import com.facebook.drawee.view.DraweeHolder
+import com.facebook.imagepipeline.backends.okhttp3.OkHttpNetworkFetcherException
 import com.facebook.imagepipeline.common.ResizeOptions
 import com.facebook.imagepipeline.image.ImageInfo
 import com.facebook.react.bridge.ReadableMap
@@ -161,7 +162,7 @@ class AuroraCardView(context: Context) : View(context) {
       clearPicture()
       return
     }
-    when (val show = ladder.show()) {
+    when (val show = ladder.show) {
       Show.TILE -> clearPicture()
       Show.FIRST -> request(show, uri, headers, resize = !sized)
       Show.RETRY -> request(show, retryUri.ifEmpty { uri + (if (uri.contains('?')) "&" else "?") + "r=1" }, headers, resize = !sized)
@@ -222,7 +223,7 @@ class AuroraCardView(context: Context) : View(context) {
   }
 
   private fun onPictureFailed(shown: String, t: Throwable?) {
-    val step = ladder.fail()
+    val step = ladder.fail(gone(t))
     emit("topImageFailed") {
       putString("uri", uri)
       putString("shown", shown)
@@ -249,6 +250,12 @@ class AuroraCardView(context: Context) : View(context) {
     main.postDelayed(r, step.delayMs)
   }
 
+  /** The server's "no such picture": a no that may be kept (routes/stream.js), not one for want of time or a line. */
+  private fun gone(t: Throwable?): Boolean {
+    val no = t?.cause as? OkHttpNetworkFetcherException ?: return false
+    return no.responseCode == 404 && no.responseHeaders?.get("Cache-Control")?.contains("max-age") == true
+  }
+
   /** The `again` command: the server is back. */
   fun again() {
     if (!ladder.again()) return
@@ -271,7 +278,7 @@ class AuroraCardView(context: Context) : View(context) {
     if (w <= 0 || h <= 0) return
     rect.set(0f, 0f, w.toFloat(), h.toFloat())
     val radius = PixelUtil.toPixelFromDIP(UiTheme.cardRadius)
-    if (tile || (uri.isNotEmpty() && ladder.show() == Show.TILE)) {
+    if (tile || (uri.isNotEmpty() && ladder.show == Show.TILE)) {
       drawTile(canvas, w, h, radius)
       drawRim(canvas, w, h, radius)
       if (tileWords.any) CardWords.draw(canvas, tileWords, w, h)
