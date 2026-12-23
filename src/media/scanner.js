@@ -132,7 +132,8 @@ const audioTracksOf = (meta) => {
     const name = subnames.audioName(a, i);
     return {
       index: a.index != null ? a.index : i,
-      language: a.language || null,
+      // (a track without a tag whose title names its language: the players choose by this field)
+      language: (!subnames.normLang(a.language) && name.lang) || a.language || null,
       title: a.title || null,
       codec: a.codec || null,
       channels: a.channels || 2,

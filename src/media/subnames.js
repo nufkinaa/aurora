@@ -98,7 +98,10 @@ for (const [alias, name] of [
   ["čeština", "Czech"], ["magyar", "Hungarian"], ["română", "Romanian"], ["türkçe", "Turkish"],
   ["עברית", "Hebrew"], ["русский", "Russian"], ["العربية", "Arabic"], ["mandarin", "Chinese"],
   ["cantonese", "Chinese"], ["farsi", "Persian"], ["tagalog", "Filipino"], ["flemish", "Dutch"],
-  ["bokmal", "Norwegian"], ["bokmål", "Norwegian"], ["nynorsk", "Norwegian"], ["greek", "Greek"],
+  ["bokmal", "Norwegian"], ["bokmål", "Norwegian"], ["nynorsk", "Norwegian"], ["latino", "Spanish"],
+  ["català", "Catalan"], ["íslenska", "Icelandic"], ["hrvatski", "Croatian"], ["srpski", "Serbian"], ["українська", "Ukrainian"],
+  ["български", "Bulgarian"], ["ελληνικά", "Greek"], ["فارسی", "Persian"], ["हिन्दी", "Hindi"], ["日本語", "Japanese"], ["한국어", "Korean"],
+  ["中文", "Chinese"], ["ไทย", "Thai"],
 ]) BY_NAME.set(alias, BY_NAME.get(name.toLowerCase()));
 
 const NO_LANGUAGE = /^(und|unknown|mis|mul|zxx|qaa|none|n\/a)$/i;
@@ -128,6 +131,16 @@ const normLang = (tag) => {
 
 // ---------- what a track title says ----------
 
+// The language a title names: at its start ("Hebrew (SDH)"), or as the one word in it that is no region, flag or
+// format of the sound ("British English", "[English]", "Forced ENG", "AC3 5.1 ITA", "En español").
+const titleLang = (title) => {
+  const raw = String(title || "").toLowerCase();
+  const led = normLang(raw) || headLang(raw, /[\s(\[,.:;\/-]+/);
+  if (led) return led;
+  const left = raw.replace(REGIONS, (m) => (BY_NAME.has(m) ? m : " ")).split(/[^\p{L}\p{M}\p{N}]+/u).filter((w) => w && !AFTER_TAG.test(w));
+  return (left.length === 1 && (BY_NAME.get(left[0]) || (!WORDS_TOO.has(left[0]) && BY_TAG.get(left[0])))) || null;
+};
+
 const FORCED_RE = /\bforced\b|\bforce\b|\bsigns?\b(?:\s*(?:&|and|\/)\s*songs?)?|\bsongs?\s*(?:&|and)\s*signs?\b|\bforc[ée]s?\b/i;
 const SDH_RE = /\bsdh\b|\bcc\b|\bhoh\b|\bclosed[ -]?captions?\b|(?:\bfor (?:the )?)?\b(?:(?:deaf (?:and |& ?)?)?(?:hearing[ -]?impaired|hard[ -]of[ -]hearing)|deaf)\b/i;
 // "English (Non-SDH)", "Not forced": what the track is NOT
@@ -143,6 +156,7 @@ const isJunkTitle = (t) => !t || JUNK_RE.test(String(t).trim()) || !/\p{L}/u.tes
 // Anything else left over is kept too when it is short and real, and dropped when it
 // is clearly a release group or encoder string.
 const REGION_RE = /\b(?:latin(?:o| america(?:n)?)?|latam|latinoam[eé]rica(?:no)?|spain|espa[nñ]a|castilian|castellano|european|europe|bra[zs]il(?:ian|eiro)?|portugal|simplified|traditional|hans|hant|cantonese|mandarin|hong ?kong|taiwan(?:ese)?|canad(?:a|ian)|qu[ée]bec|france|belgi(?:um|an)|swiss|mexic(?:o|an)|argentin(?:a|e|ian)|american|british|australian|us|usa|uk|bokm[aå]l|nynorsk|flemish|cyrillic|director'?s|extended|theatrical|songs?|lyrics|dubtitles?|narrative|descriptive)\b/i;
+const REGIONS = new RegExp(REGION_RE.source, "gi");
 const GROUPISH =/[[\]{}]|\b(?:x26[45]|h\.?26[45]|hevc|web-?dl|webrip|bluray|bdrip|hdtv|1080p|720p|2160p|ddp?5\.1|aac|ac3|dts)\b|^[A-Z0-9]{2,}-[A-Z0-9]+$/i;
 
 // { variant, forced, sdh, commentary } out of a track's title, relative to its
@@ -168,11 +182,11 @@ const titleFacts = (title, langName) => {
   out.commentary = COMMENTARY_RE.test(t);
   if (isJunkTitle(t)) return out;
   // a title that is a language name of its own (an untagged track titled "Hebrew")
-  const titleLang = normLang(t) || headLang(t.toLowerCase(), /[\s(\[,.:;\/-]+/);
-  if (titleLang) out.name = titleLang.name;
+  const lang = titleLang(t);
+  if (lang) out.name = lang.name;
   // take out the language name(s), the flags and the generic words
   let rest = t;
-  for (const n of [langName, titleLang && titleLang.name].filter(Boolean)) rest = rest.replace(new RegExp(`\\b${n}\\b`, "ig"), " ");
+  for (const n of [langName, out.name].filter(Boolean)) rest = rest.replace(new RegExp(`\\b${n}\\b`, "ig"), " ");
   rest = rest
     .replace(new RegExp(FORCED_RE.source, "ig"), " ")
     .replace(new RegExp(SDH_RE.source, "ig"), " ")
@@ -188,7 +202,7 @@ const titleFacts = (title, langName) => {
   // What is left is kept when it is a region / script / edition word, or when the
   // title led with the language and then qualified it on purpose ("English
   // (Kametsu)"); "Subtitles (Kametsu)" is a group's signature.
-  const ledWithLang = [langName, titleLang && titleLang.name].filter(Boolean)
+  const ledWithLang = [langName, out.name].filter(Boolean)
     .some((n) => new RegExp(`^\\W*${n}\\b`, "i").test(t));
   if (rest && rest.length <= 28 && /\p{L}{2,}/u.test(rest) && !GROUPISH.test(rest) && !isJunkTitle(rest) && (REGION_RE.test(rest) || ledWithLang)) {
     out.variant = rest;
@@ -421,6 +435,6 @@ const sdhShare = (cueTexts) => {
 };
 
 module.exports = {
-  normLang, subtitleName, audioName, uniqueLabels,
+  normLang, titleLang, subtitleName, audioName, uniqueLabels,
   detectLanguage, sdhShare,
 };

@@ -171,3 +171,22 @@ test("a code and then the language's own name: 'HE Hebrew', 'DE - Deutsch', 'HI 
     assert.equal(n.audioName({ language: null, title: t }).lang, code, t);
   }
 });
+
+test("an untagged track says its language wherever the title names it, and the players can choose it", () => {
+  for (const [t, code] of [["British English", "en"], ["[English]", "en"], ["Forced ENG", "en"], ["AC3 5.1 ITA", "it"], ["DUB (RUS)", "ru"], ["Canadian French", "fr"], ["Simplified Chinese", "zh"], ["Latin American Spanish", "es"], ["En Español", "es"], ["Latino 5.1", "es"], ["日本語", "ja"], ["Українська", "uk"]]) {
+    assert.equal(n.audioName({ language: "und", title: t }).lang, code, t);
+    assert.equal(n.subtitleName({ language: null, title: t }).lang, code, t);
+  }
+  // a film's name is still no language
+  for (const t of ["The English Patient", "Johnny English", "The Danish Girl", "Lost in Translation"]) assert.equal(n.audioName({ title: t }).lang, null, t);
+
+  const { audioTracksOf } = require("../src/media/scanner");
+  const [ru, en, tagged] = audioTracksOf({ audioStreams: [{ index: 0, language: "und", title: "Russian Dub" }, { index: 1, language: null, title: "Original English" }, { index: 2, language: "heb", title: "English" }] });
+  assert.deepEqual([ru.language, en.language, tagged.language], ["ru", "en", "heb"]);
+});
+
+test("a track its title names is not read again off its text (a whole pass over the film)", () => {
+  const { unnamedTracks } = require("../src/media/sublang");
+  const of = (title) => unnamedTracks({ subtitleStreams: [{ index: 3, text: true, language: "und", title }] }).length;
+  assert.deepEqual(["[English]", "Forced English", "English.SDH", "Ice Age", "Track 2", null].map(of), [0, 0, 0, 1, 1, 1]);
+});
