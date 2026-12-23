@@ -101,6 +101,11 @@ describe('the decision, read', () => {
 });
 
 describe('the lies', () => {
+  test('DTS that does not go through takes DTS-HD with it: Android sends that as its DTS core', () => {
+    const box: NativeAv = {passthrough: ['ac3', 'dts', 'dtshd']};
+    expect(buildReport(box, {passthrough: ['dts']}).audio.passthrough).toEqual(['ac3']);
+    expect(buildReport(box, {passthrough: ['dtshd']}).audio.passthrough).toEqual(['ac3', 'dts']);
+  });
   const pass = {mode: 'direct' as const, audio: 'passthrough' as const, form: 'eac3'};
   const facts = {videoCodec: 'hevc', videoProfile: 'main10', audioCodec: 'eac3'};
   test('the sound did not open: the passthrough form lied (or the decoder, when it was decoded)', () => {

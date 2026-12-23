@@ -103,8 +103,8 @@ export const buildReport = (n: NativeAv | null | undefined, lies: Lies = {}, cli
   const dv = saidDv.filter(x => !lieVideo.includes(`dv:${x}`));
   const lieDec = list(lies.decode);
   const liePass = list(lies.passthrough);
-  // E-AC-3 that cannot be passed through cannot carry Atmos (JOC) through either
-  const pass = list(src.passthrough).filter(x => !liePass.includes(x) && !(x === 'eac3-joc' && liePass.includes('eac3')));
+  // E-AC-3 that cannot be passed through cannot carry Atmos (JOC) through either, nor DTS its DTS-HD
+  const pass = list(src.passthrough).filter(x => !liePass.includes(x) && !(x === 'eac3-joc' && liePass.includes('eac3')) && !(x === 'dtshd' && liePass.includes('dts')));
   const out: CapsReport = {
     client,
     video,
