@@ -74,6 +74,7 @@ import {isPhone} from './formFactor';
 import {JUST_READ_MS, loadMe} from './navSection';
 import {startRead} from './startRead';
 import {
+  changeServer,
   saveSaid,
   saveAuthSession,
   saveServerUrl,
@@ -208,7 +209,8 @@ export default function AppRoot({ui}: {ui: RootUi}) {
     const go = (to: Stage) => (byItself && (busy.current || overlayOpen()) ? none() : setStage(to));
     (async () => {
       markLaunch('boot');
-      const [s, said, owed] = await startRead();
+      const [last, said, owed] = await startRead();
+      let s = last;
       const who = s.profileId;
       const closed = said?.authMode === 'closed';
       // (a phone is carried into other houses: over plain http something else may stand at that address there)
@@ -269,7 +271,9 @@ export default function AppRoot({ui}: {ui: RootUi}) {
       }
       wasBanned.current = false;
       // (what is written down on the way in is not waited for, here and below: the person waits for Home)
-      if (live !== s.serverUrl) saveServerUrl(live);
+      if (!s.serverUrl) saveServerUrl(live);
+      else if (live !== s.serverUrl) s = await changeServer(s, live);
+      if (!alive) return;
       setBaseUrl(live);
       setToken(s.token);
       setSession(s.session);
