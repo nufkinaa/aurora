@@ -85,7 +85,7 @@ test("a page of Movies outlives a restart, and an old one is sent while the new 
   const discover = require("../src/media/discover");
   const { catalogCache, catalogStore, setFetchJson } = discover._internals;
   const page = (name) => ({ metas: Array.from({ length: PAGE_SIZE }, (_, i) => ({ id: `tt70000${String(i).padStart(2, "0")}`, name: `${name} ${i}`, poster: "https://images.example/p.jpg", releaseInfo: "2020" })) });
-  const first = async () => (await discover.catalog({ type: "movie", category: "top" })).items[0].title;
+  const first = async () => (await discover.catalog({ type: "movie", category: "trending" })).items[0].title;
   let answer = async () => page("Old");
   setFetchJson((...a) => answer(...a));
   try {
@@ -140,4 +140,128 @@ test("Movies, new: the first page comes with the first pages read, and page afte
     catalogCache.clear();
     for (const k of [...catalogStore.keys()]) catalogStore.delete(k);
   }
+});
+
+// ---------- Top rated ----------
+
+// Cinemeta's popular list, 50 a page; `at(n)` says what stands at place n.
+const POSTER = "https://images.example/p.jpg";
+const popular = (n, at) => (url) => {
+  assert.match(url, /\/catalog\/(movie|series)\/top[/.]/, "Top rated is made from what is popular");
+  const skip = Number((/skip=(\d+)/.exec(url) || [0, 0])[1]);
+  const metas = [];
+  for (let i = skip; i < Math.min(n, skip + PAGE_SIZE); i++) metas.push({ id: `tt8${String(i).padStart(6, "0")}`, name: `Title ${i}`, poster: POSTER, releaseInfo: "2001", released: "2001-05-01T00:00:00.000Z", imdbRating: "7.0", ...at(i) });
+  return { metas };
+};
+const withCinemeta = async (answer, run) => {
+  const discover = require("../src/media/discover");
+  const { catalogCache, catalogStore, ratedLists, setFetchJson } = discover._internals;
+  const forget = () => { catalogCache.clear(); for (const k of [...catalogStore.keys()]) catalogStore.delete(k); };
+  const clear = () => { forget(); ratedLists.clear(); };
+  clear();
+  setFetchJson(async (url) => answer(url));
+  try { return await run(discover, { ratedLists, forget }); } finally { setFetchJson(null); clear(); }
+};
+const DAY = 24 * 3600 * 1000;
+const day = (ms) => new Date(ms).toISOString();
+
+test("Top rated: the best first; nothing without a rating, nothing that is not out yet", async () => {
+  const now = Date.now();
+  const year = new Date().getFullYear();
+  const at = (i) => ({
+    0: { name: "Nobody rated it", imdbRating: "", releaseInfo: String(year), released: null },
+    1: { name: "Out next month", imdbRating: "9.9", releaseInfo: String(year), released: day(now + 30 * DAY) },
+    2: { name: "Out some year", imdbRating: "9.8", releaseInfo: String(year + 1), released: null },
+    3: { name: "No year at all", imdbRating: "9.7", releaseInfo: "", released: null },
+    4: { name: "Good", imdbRating: "8.1" },
+    70: { name: "The best", imdbRating: "9.3" },
+    71: { name: "Second", imdbRating: "9.2" },
+    990: { name: "Thirty people love it", imdbRating: "9.3" },
+    5: { name: "New, and loved by the first to see it", imdbRating: "9.4", releaseInfo: String(year), released: day(now - 5 * DAY) },
+  })[i] || {};
+  await withCinemeta(popular(1000, at), async (discover) => {
+    for (const type of ["movie", "show"]) {
+      const { items } = await discover.catalog({ type, category: "top" });
+      assert.deepStrictEqual(items.slice(0, 5).map((i) => i.title), ["The best", "Second", "New, and loved by the first to see it", "Thirty people love it", "Good"]);
+      assert.ok(items.every((i) => i.rating > 0));
+      assert.ok(items.every((i) => !("released" in i)), "a card is what it was");
+    }
+    const drama = await discover.catalog({ type: "movie", category: "top", genre: "Drama" });
+    assert.strictEqual(drama.items[0].title, "The best");
+  });
+});
+
+test("Top rated, scrolled to its end: every page full, every title once, and the best stay before the rest", async () => {
+  const year = new Date().getFullYear();
+  const at = (i) => (i % 10 === 3 ? { imdbRating: "" } : i % 25 === 4 ? { releaseInfo: String(year + 1), released: null } : { imdbRating: String(6 + (i * 7 % 30) / 10) });
+  await withCinemeta(popular(5000, at), async (discover) => {
+    const all = [];
+    let n = 0;
+    for (;; n++) {
+      const p = await discover.catalog({ type: "movie", category: "top", page: n });
+      if (p.hasMore) assert.strictEqual(p.items.length, PAGE_SIZE, `page ${n}`);
+      all.push(...p.items);
+      if (!p.hasMore) break;
+    }
+    assert.strictEqual(all.length, 860); // (1,000 read, 100 without a rating, 40 not out)
+    assert.strictEqual(new Set(all.map((i) => i.imdbId)).size, all.length);
+    for (let i = 1; i < all.length; i++) assert.ok(all[i].rating <= all[i - 1].rating + 1, `${i}`);
+    assert.deepStrictEqual((await discover.catalog({ type: "movie", category: "top", page: n + 1 })).items, []);
+  });
+});
+
+test("Top rated: a short genre ends where it ends", async () => {
+  await withCinemeta(popular(63, () => ({})), async (discover) => {
+    const [one, two] = [await discover.catalog({ type: "show", category: "top", genre: "Western" }), await discover.catalog({ type: "show", category: "top", genre: "Western", page: 1 })];
+    assert.deepStrictEqual([one.items.length, one.hasMore, two.items.length, two.hasMore], [50, true, 13, false]);
+  });
+});
+
+test("Top rated: ratings that change while somebody scrolls move nothing under them", async () => {
+  let turned = false;
+  const at = (i) => ({ imdbRating: String(turned ? 6 + (i % 30) / 10 : 9 - (i % 30) / 10) });
+  await withCinemeta(popular(1000, at), async (discover, { ratedLists, forget }) => {
+    const all = (await discover.catalog({ type: "movie", category: "top" })).items;
+    turned = true;
+    for (const l of ratedLists.values()) l.at -= 2 * 3600 * 1000; // (old enough to be made again, from pages that are read again)
+    forget();
+    for (let n = 1; n < 20; n++) all.push(...(await discover.catalog({ type: "movie", category: "top", page: n })).items);
+    assert.strictEqual(new Set(all.map((i) => i.imdbId)).size, 1000);
+  });
+});
+
+test("Top rated: a page of Cinemeta's that did not come is asked for again, and takes nothing away", async () => {
+  let down = /skip=(100|350)\b/;
+  const whole = popular(1000, () => ({}));
+  await withCinemeta((url) => { if (down && down.test(url)) throw new Error("offline"); return whole(url); }, async (discover, { ratedLists }) => {
+    const titles = async () => { await discover.catalog({ type: "movie", category: "top" }); return ratedLists.get("movie|").items.length; };
+    assert.strictEqual(await titles(), 900);
+    down = null;
+    assert.strictEqual(await titles(), 1000);
+    down = /./;
+    for (const l of ratedLists.values()) l.at -= 30 * 3600 * 1000;
+    assert.strictEqual(await titles(), 1000);
+  });
+});
+
+test("Top rated: the recommender hears of the pages somebody opened, not of all that was read", async () => {
+  await withCinemeta(popular(1000, () => ({})), async (discover) => {
+    await discover.catalog({ type: "movie", category: "top" });
+    assert.strictEqual(discover.catalogCachedItems().length, PAGE_SIZE);
+    await discover.catalog({ type: "movie", category: "top", page: 1 });
+    assert.strictEqual(new Set(discover.catalogCachedItems().map((i) => i.imdbId)).size, 2 * PAGE_SIZE);
+  });
+});
+
+test("the hero goes on drawing from this year's list, not from the best of all time", () => {
+  const { sourcePlan } = require("../src/media/hero")._internals;
+  const from = new Set();
+  for (let d = 0; d < 6; d++) for (const s of sourcePlan(Date.UTC(2026, 0, 1 + d), ["Drama", "Comedy", "Horror", "Action"], ["Drama", "Comedy", "Horror", "Action"])) from.add(s.category);
+  assert.deepStrictEqual([...from].sort(), ["new", "recent", "trending"]);
+});
+
+test("the hero's list is Cinemeta's own, page by page", async () => {
+  const asked = [];
+  await withCinemeta((url) => { asked.push(url); return { metas: [] }; }, (discover) => discover.catalog({ type: "movie", category: "recent", genre: "Drama", page: 2 }));
+  assert.deepStrictEqual(asked, ["https://v3-cinemeta.strem.io/catalog/movie/imdbRating/genre=Drama&skip=100.json"]);
 });
