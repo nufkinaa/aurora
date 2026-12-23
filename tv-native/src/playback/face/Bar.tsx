@@ -148,7 +148,7 @@ export default function Bar({p, hidden, trackRef}: {p: Session; hidden: boolean;
             uiId="player.scrub"
             noScale
             ring="none"
-            hasTVPreferredFocus
+            hasTVPreferredFocus={!hidden} // (not from the panel that lies over it)
             accessibilityLabel={`${nameOf(p)}, ${s.paused ? 'paused' : 'playing'}`}
             onFocusChange={onTrack}
             onPress={p.scrubOk}

@@ -50,13 +50,14 @@ jest.mock('../../src/components/Focusable', () => {
       const me = R.useRef(null);
       if (!me.current) {
         const it = {
+          gone: false,
           get id() {
             return now.current.accessibilityLabel || now.current.uiId || 'rest';
           },
           press: () => now.current.onPress?.(),
           blur: () => now.current.onFocusChange?.(false),
           requestTVFocus: () => {
-            if (mockFocus.on === it) return;
+            if (it.gone || mockFocus.on === it) return; // (what has left the screen cannot be given it)
             mockFocus.on?.blur();
             mockFocus.on = it;
             noteFocus(it, false);
@@ -71,6 +72,7 @@ jest.mock('../../src/components/Focusable', () => {
         const t = now.current.hasTVPreferredFocus ? setTimeout(me.current.requestTVFocus, 5) : undefined;
         return () => {
           clearTimeout(t);
+          me.current.gone = true;
           if (mockFocus.on === me.current) mockFocus.on = null;
           noteFocusLost(me.current);
         };

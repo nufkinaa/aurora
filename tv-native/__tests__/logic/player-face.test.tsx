@@ -265,3 +265,16 @@ test('who leads others leaves the last page with one Back: no question that nobo
   expect(said()).toContain('The end');
   expect(await back()).toBe(false);
 });
+
+test('paused with the remote\'s own key while a panel is open: the focus stays in the panel', async () => {
+  await open(film);
+  await start();
+  await key('up');
+  expect(mockFocus.on?.id).toBe('English, chosen');
+  await key('playPause');
+  expect(mockVideo.props.paused).toBe(true);
+  expect(mockFocus.on?.id).toBe('English, chosen');
+  await back();
+  await wait(300);
+  expect(mockFocus.on?.id).toBe('Dune, paused');
+});
