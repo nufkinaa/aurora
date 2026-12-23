@@ -39,6 +39,7 @@ import {warmItem, warmSections} from '../prefetch';
 import {overHome} from '../remote/open';
 import {restWindow} from '../rowWindow';
 import {homeUsable} from '../telemetry';
+import {showToast} from '../toast';
 import theme, {useTvMetrics} from '../theme';
 import {nextOf, picksOf, stays, useTurns} from '../turns';
 import {track} from '../usage';
@@ -119,7 +120,8 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
   const join = useCallback(
     async (p: PartySummary) => {
       const route = await resolvePartyRoute(p.code);
-      if (!route || !canNavigate(navigation)) return;
+      if (!route) return showToast('That watch party has ended');
+      if (!canNavigate(navigation)) return;
       track('feat', {f: 'party_join'});
       navigation.push('Player', {...route, party: p.code});
     },
