@@ -77,7 +77,9 @@ const collection = async (collId, { network = true } = {}) => {
         optional: false,
       }));
     const withIds = (await similar.addImdbIds(parts, "movie")).map(({ imdbId, ...rest }) => ({ imdbId, ...rest }));
-    db().data.colls[id] = { name: data.name || "", parts: withIds.filter((m) => m.date <= now), soon: withIds.filter((m) => m.date > now), at: Date.now() };
+    // (a part whose IMDb id did not come is left out: asked again tomorrow, not in a week)
+    const at = Date.now() - (withIds.length < parts.length ? COLL_TTL - MISS_TTL : 0);
+    db().data.colls[id] = { name: data.name || "", parts: withIds.filter((m) => m.date <= now), soon: withIds.filter((m) => m.date > now), at };
     db().save({ within: SAVE_WITHIN_MS });
     return asFranchise(id, db().data.colls[id]);
   } catch {
