@@ -126,6 +126,9 @@
       };
       addEventListener("error", (e) => {
         const t = e.target;
+        // (Safari holds on to a modulepreload that failed: the file stays lost for the next loads of the
+        // page too, "Try again" included, until it is asked for in another way)
+        if (t && t.tagName === "LINK" && t.rel === "modulepreload") return void fetch(t.href).catch(() => {});
         const part = t && ((t.tagName === "SCRIPT" && t.type === "module") || (t.tagName === "LINK" && t.rel === "stylesheet"));
         if (!part && !/Importing binding name|does(?: not|n't) provide an export named/.test(String(e.message || ""))) return;
         if (navigator.onLine !== false && again(part ? 900 : 0)) return;

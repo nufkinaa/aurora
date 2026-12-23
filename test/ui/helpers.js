@@ -172,7 +172,10 @@ const describeLibrary = async (api) => {
 // own "Failed to load resource" line for each. The app is expected to cope
 // (and the tests assert that it does); the line itself is not a defect.
 const OFFLINE = /Failed to load resource.*\/(api\/(discover|catalog|torrents|xray|segments|subtitles|popular|ai)\b|img\/(ext|poster|meta)\b)/;
-const ALWAYS_ALLOWED = [OFFLINE];
+// WebKit, as a page is left: it closes the socket before the goodbye goes out (nobody is left to say it for),
+// and calls what was still being fetched an "access control" fault.
+const LEAVING = [/404.*\/api\/presence\/bye/, /cannot load http:\/\/127\.0\.0\.1:\S+ due to access control checks/];
+const ALWAYS_ALLOWED = [OFFLINE, ...(safari.on ? LEAVING : [])];
 
 const watch = (page, origin, allowed) => {
   const problems = [];

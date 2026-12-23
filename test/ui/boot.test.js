@@ -373,7 +373,7 @@ ui.test("a normal boot never meets the server's turn-taking: no 429 on any route
   }
 });
 
-ui.test("no line: the page says it did not open, and opens by itself when the line is back", { allow: [/ERR_INTERNET_DISCONNECTED/, /Failed to (load resource|fetch)/] }, async ({ page, context, srv, goto, signIn, freshProfile }) => {
+ui.test("no line: the page says it did not open, and opens by itself when the line is back", { allow: [/ERR_INTERNET_DISCONNECTED/, /Failed to (load resource|fetch)|Importing a module script failed/] }, async ({ page, context, srv, goto, signIn, freshProfile }) => {
   await setMode(srv.api, "open");
   await signIn(await freshProfile());
   await goto("#/movies");
@@ -401,24 +401,25 @@ ui.test("the server does not answer at the start: Downloads, lit, saying so; it 
   assert.equal(await page.evaluate(() => location.hash), "#/downloads");
 });
 
-ui.test("a part of the site is lost on the way: it is loaded again by itself; lost again, the page says so and has a way on", { allow: [/Failed to (load resource|fetch dynamically imported module)/, /This page didn't open/] }, async ({ page, goto, signIn, srv, freshProfile }) => {
-  await setMode(srv.api, "open");
-  await signIn(await freshProfile());
-  let lose = 1;
-  await page.route(/\/js\/boot\.pack\.js/, (route) => (lose-- > 0 ? route.abort() : route.continue()));
-  await page.goto(`${srv.url}/#/`, { waitUntil: "domcontentloaded" });
-  await waitForScreen(page, { timeout: 30000 });
-  lose = 2;
-  await page.reload({ waitUntil: "domcontentloaded" });
-  await page.waitForSelector("#not-whole button");
-  lose = 0;
-  await page.click("#not-whole button");
-  await waitForScreen(page, { timeout: 30000 });
-  // a page's own code
-  await page.route(/\/js\/screens\.calendar\.pack\.js/, (route) => route.abort());
-  await page.evaluate(() => { location.hash = "#/calendar"; });
-  await page.waitForSelector('#app .empty-title:text-is("This page didn\'t open")');
-});
+// (the pages that are loaded are counted, not the times the file is asked for: Safari asks again on its own terms)
+for (const [times, what] of [[1, "it is loaded again by itself"], [2, "lost again, the page says so and has a way on"]]) {
+  ui.test(`a part of the site is lost on the way: ${what}`, { allow: [/Failed to (load resource|fetch dynamically imported module)|Importing a module script failed/, /This page didn't open/] }, async ({ page, signIn, srv, freshProfile }) => {
+    await setMode(srv.api, "open");
+    await signIn(await freshProfile());
+    let pages = 0;
+    page.on("request", (r) => { if (r.isNavigationRequest()) pages++; });
+    await page.route(/\/js\/boot\.pack\.js/, (route) => (pages <= times ? route.abort() : route.continue()));
+    await page.goto(`${srv.url}/#/`, { waitUntil: "domcontentloaded" });
+    if (times > 1) await page.click("#not-whole button");
+    await waitForScreen(page, { timeout: 30000 });
+    assert.equal(pages, times + 1);
+    if (times > 1) return;
+    // a page's own code
+    await page.route(/\/js\/screens\.calendar\.pack\.js/, (route) => route.abort());
+    await page.evaluate(() => { location.hash = "#/calendar"; });
+    await page.waitForSelector('#app .empty-title:text-is("This page didn\'t open")');
+  });
+}
 
 ui.test("phone: the styles are lost for good: the words and the way on are on the screen", { viewport: PHONE, allow: [/Failed to (load resource|fetch)/] }, async ({ page, srv, signIn, freshProfile }) => {
   await signIn(await freshProfile());

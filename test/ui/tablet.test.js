@@ -21,7 +21,7 @@ const turn = async (page, size) => {
 };
 const places = (page) => page.evaluate(() => [...document.querySelectorAll("#dock [data-place]")].filter((e) => e.getClientRects().length).map((e) => {
   const b = e.getBoundingClientRect();
-  const words = document.createRange(); words.selectNodeContents(e.lastElementChild);
+  const words = document.createRange(); words.selectNodeContents(e);
   const w = words.getBoundingClientRect();
   return { ui: e.dataset.ui, left: b.left, top: b.top, right: b.right, bottom: b.bottom, w: b.width, h: b.height, cut: w.left < b.left - 1 || w.right > b.right + 1 };
 }));
