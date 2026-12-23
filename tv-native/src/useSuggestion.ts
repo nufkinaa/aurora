@@ -114,7 +114,7 @@ export function useSuggestion(rules: Rules) {
   }, [live, lead]);
 
   // ---- what its menu offers ----
-  const another = useCallback(() => void lead.set(nextOf(now.current, lead.get()) || lead.get()), [lead]);
+  const another = useCallback((by: 1 | -1 = 1) => void lead.set(nextOf(now.current, lead.get(), by) || lead.get()), [lead]);
   const dismiss = useCallback(
     (i: HeroItem) => {
       const say = (verdict: Verdict | null) => api.tasteAnswer(profileId, {imdbId: String(i.imdbId), id: i.id, title: i.title, verdict});

@@ -214,7 +214,7 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
     [navigation, player, plays],
   );
   const more = useCallback(
-    (item: HeroItem) => openPeek(item, undefined, {lead: true, listed: listable(item), onAnother: others() ? another : undefined, onDismiss: item.imdbId ? () => dismiss(item) : undefined}),
+    (item: HeroItem) => openPeek(item, undefined, {lead: true, listed: listable(item), onAnother: others() ? () => another() : undefined, onDismiss: item.imdbId ? () => dismiss(item) : undefined}),
     [another, others, dismiss],
   );
 

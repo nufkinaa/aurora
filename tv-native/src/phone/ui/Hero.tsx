@@ -2,7 +2,7 @@
 // button, and the light along the edge as far as you are through it. Home's suggestion, a title's page.
 // Put another title in and the picture, the words and the light move over to it.
 import React, {useEffect, useRef, useState} from 'react';
-import {Animated, Image, StyleSheet, Text, View, ViewStyle, useWindowDimensions} from 'react-native';
+import {Animated, Image, PanResponder, StyleSheet, Text, View, ViewStyle, useWindowDimensions} from 'react-native';
 import {useSides} from './sides';
 import {cardWidth, GOING_WORDS} from './Card';
 import {useDockHeight} from './Dock';
@@ -30,7 +30,7 @@ export const useHeroHeight = () => {
 };
 
 /** Home's. What somebody is in the middle of stands whole under it, over the dock, so it has what that leaves:
- *  on a small phone the story goes first, then its words draw closer. (A phone on its side has no room for both.) */
+ *  on a small one its words draw closer. The story is for a tablet's width. (A phone on its side has no room for both.) */
 export type HomeHero = {h: number; low: boolean; story: boolean};
 const ROW = 22 + 30 + 6 + GOING_WORDS + 12; // the gap, the heading, the cards' own air, their words, a breath
 export const useHomeHero = () => {
@@ -38,10 +38,10 @@ export const useHomeHero = () => {
   const dock = useDockHeight();
   const usual = useHeroHeight();
   return (going: boolean): HomeHero => {
-    if (!going || height < 480) return {h: usual, low: false, story: true};
+    if (!going || height < 480) return {h: usual, low: false, story: width >= 600};
     const left = height - dock - ROW - (cardWidth(width, true) * 9) / 16;
     const h = Math.round(Math.max(286, Math.min(left, 620)));
-    return {h, low: h < 390, story: h >= 450};
+    return {h, low: h < 390, story: width >= 600 && h >= 450};
   };
 };
 
@@ -89,9 +89,37 @@ type Props = {
   /** Home's own height; `low`: its words stand close */
   height?: number;
   low?: boolean;
+  /** a finger drawn across it: to the next one, or back (-1) */
+  onSwipe?: (by: 1 | -1) => void;
 };
 
-export default function Hero({item, share = 0, power, facts, small, why, big, ends, story, children, after, waiting, height, low}: Props) {
+const EDGE = 24; // (from there Android's own gesture begins)
+const ENOUGH = 56;
+/** The words go a little way with the finger. */
+function useSwipe(onSwipe: Props['onSwipe']) {
+  const {width} = useWindowDimensions();
+  const now = useRef({onSwipe, width});
+  now.current = {onSwipe, width};
+  const [swipe] = useState(() => {
+    const dx = new Animated.Value(0);
+    const back = () => Animated.timing(dx, {toValue: 0, duration: motion.in, easing: EASE, useNativeDriver: true}).start();
+    const pan = PanResponder.create({
+      onMoveShouldSetPanResponderCapture: (_, g) => !!now.current.onSwipe && g.numberActiveTouches === 1 && g.x0 > EDGE && g.x0 < now.current.width - EDGE && Math.abs(g.dx) > 12 && Math.abs(g.dx) > 1.6 * Math.abs(g.dy),
+      onPanResponderMove: (_, g) => dx.setValue(g.dx),
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderRelease: (_, g) => {
+        back();
+        if (Math.abs(g.dx) > ENOUGH) now.current.onSwipe?.(g.dx < 0 ? 1 : -1);
+      },
+      onPanResponderTerminate: back,
+    });
+    const opacity = dx.interpolate({inputRange: [-200, 0, 200], outputRange: [0.3, 1, 0.3], extrapolate: 'clamp'});
+    return {pan: pan.panHandlers, x: Animated.multiply(dx, 0.35), opacity};
+  });
+  return swipe;
+}
+
+export default function Hero({item, share = 0, power, facts, small, why, big, ends, story, children, after, waiting, height, low, onSwipe}: Props) {
   const usual = useHeroHeight();
   const h = height || usual;
   const beside = useSideways();
@@ -99,6 +127,7 @@ export default function Hero({item, share = 0, power, facts, small, why, big, en
   const own = !!(after || waiting); // a title's own page: Back stands at its top
   const {by, lift} = useLift(h, size.bend + (beside ? 24 : own ? 26 : 40));
   const {out} = useSides();
+  const swipe = useSwipe(onSwipe);
 
   // the words of another title come up in the place of the last ones
   const up = useRef(new Animated.Value(1)).current;
@@ -111,14 +140,14 @@ export default function Hero({item, share = 0, power, facts, small, why, big, en
   }, [key, up]);
 
   return (
-    <View style={{height: h}}>
+    <View style={{height: h}} {...(onSwipe ? swipe.pan : null)}>
       <Art item={item} share={share} power={power} bend={size.bend} out={out}>
         {beside ? null : own ? <View style={[StyleSheet.absoluteFill, s.deep]} /> : null}
         {waiting ? <View style={[StyleSheet.absoluteFill, s.rest]} /> : null}
         {waiting ? <Rise /> : null}
       </Art>
       {beside ? <Shade out={out} /> : null}
-      <Animated.View style={[s.say, (own || low) && s.sayLow, beside && s.sayBeside, beside && own && s.sayPast, beside && !!after && s.sayWide, {opacity: up, transform: [{translateY: Animated.subtract(up.interpolate({inputRange: [0, 1], outputRange: [10, 0]}), lift)}]}]}>
+      <Animated.View style={[s.say, (own || low) && s.sayLow, beside && s.sayBeside, beside && own && s.sayPast, beside && !!after && s.sayWide, {opacity: Animated.multiply(up, swipe.opacity), transform: [{translateX: swipe.x}, {translateY: Animated.subtract(up.interpolate({inputRange: [0, 1], outputRange: [10, 0]}), lift)}]}]}>
         <Say item={item} facts={facts} small={small} why={why} low={low} big={big} ends={ends} story={beside && by ? null : story} />
         {beside && after ? (
           // (there is no height for two rows of them)

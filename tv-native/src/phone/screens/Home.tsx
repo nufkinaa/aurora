@@ -23,6 +23,7 @@ import {useParties} from '../../useParties';
 import {artNow} from '../../artPrefetch';
 import {CONTINUE} from '../../turns';
 import {useListed} from '../../useListed';
+import {track} from '../../usage';
 import {useSuggestion} from '../../useSuggestion';
 import {useWrappedShortcut} from '../../wrappedSeason';
 import {LISTS} from '../lowEnd';
@@ -107,13 +108,17 @@ export default function Home() {
     else nav.push('Detail', {item: i, save: true});
     plays(i);
   };
+  const swiped = (by: 1 | -1) => {
+    if (others()) track('feat', {f: 'hero-swipe'});
+    another(by);
+  };
   const openPage = (i: HeroItem) => canNavigate(nav as never) && nav.push('Detail', {item: i});
   const open = useCallback((i: HeroItem) => openItem(nav, i), [nav]);
   const letGo = useCallback((i: HeroItem) => remove(i, true), [remove]);
   const menu = useCallback((i: HeroItem) => openPeek(i), []);
   const menuOfMine = useCallback((i: HeroItem) => openPeek(i, letGo, {removeLabel: 'Remove from this row'}), [letGo]);
   const menuOfLead = (i: HeroItem) =>
-    openPeek(i, undefined, {lead: true, listed: listable(i), onAnother: others() ? another : undefined, onDismiss: i.imdbId ? () => dismiss(i) : undefined});
+    openPeek(i, undefined, {lead: true, listed: listable(i), onAnother: others() ? () => another() : undefined, onDismiss: i.imdbId ? () => dismiss(i) : undefined});
   const join = async (p: PartySummary) => {
     const r = await resolvePartyRoute(p.code);
     if (!r) return showToast('That watch party has ended');
@@ -176,7 +181,7 @@ export default function Home() {
         keyExtractor={r => r.id}
         ListHeaderComponent={
           <>
-            {has ? <First lead={lead} room={hero(going.current)} profileId={profileId} onPlay={i => watch(meant(i))} onPage={i => openPage(meant(i))} onMore={i => menuOfLead(meant(i))} /> : null}
+            {has ? <First lead={lead} room={hero(going.current)} profileId={profileId} onPlay={i => watch(meant(i))} onPage={i => openPage(meant(i))} onMore={i => menuOfLead(meant(i))} onSwipe={swiped} /> : null}
             {nothing ? (
               <Empty
                 title={me?.kids ? 'Nothing for this age yet' : 'Nothing here yet'}
@@ -226,13 +231,13 @@ const SEEN = {itemVisiblePercentThreshold: 5};
 
 type Press = (i: HeroItem) => void;
 /** The suggestion that carries the page. */
-function First({lead, room, profileId, onPlay, onPage, onMore}: {lead: Lead; room: HomeHero; profileId: string; onPlay: Press; onPage: Press; onMore: Press}) {
+function First({lead, room, profileId, onPlay, onPage, onMore, onSwipe}: {lead: Lead; room: HomeHero; profileId: string; onPlay: Press; onPage: Press; onMore: Press; onSwipe: (by: 1 | -1) => void}) {
   const item = useSyncExternalStore(lead.subscribe, lead.get);
   const narrow = useWindowDimensions().width < 360;
   if (!item) return null;
   const w = pickWords(item);
   return (
-    <Hero item={item} height={room.h} low={room.low} why={w.why} facts={[w.score ? {score: w.score} : null, ...w.facts]} story={room.story ? w.story : null}>
+    <Hero item={item} height={room.h} low={room.low} why={w.why} facts={[w.score ? {score: w.score} : null, ...w.facts]} story={room.story ? w.story : null} onSwipe={onSwipe}>
       <Btn primary wide icon="play" label="Play" uiId="home.hero.play" onPress={() => onPlay(item)} />
       <Btn label={narrow ? undefined : 'Details'} icon={narrow ? 'info' : undefined} says="Details" uiId="home.hero.details" onPress={() => onPage(item)} />
       {listable(item) ? <Listed item={item} profileId={profileId} /> : null}

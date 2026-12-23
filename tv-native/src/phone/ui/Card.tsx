@@ -72,7 +72,7 @@ function Card({item, width, wide, going, words, more, picked, onPress, onMenu}: 
   const w = cardWords(item);
   const g = going ? goingWords(item) : null;
   const lit = w.share !== null && w.share >= 0.05; // (less than that is a speck, not a place)
-  const fact = words !== undefined ? words : w.fact;
+  const fact = g ? [[g.number, g.called].filter(Boolean).join(' · '), g.much].filter(Boolean).join(', ') : words !== undefined ? words : w.fact;
   const choosing = picked !== undefined;
   const rests = useRests(item);
   const menu = onMenu && !choosing ? () => onMenu(item) : undefined;
@@ -131,9 +131,9 @@ function Card({item, width, wide, going, words, more, picked, onPress, onMenu}: 
               ) : null}
             </>
           ) : (
-          <Text style={[type.small, s.fact, more && s.beside]} numberOfLines={land ? 1 : more ? 3 : 2}>
-            {(more ? fact?.replace(' · ', '\n') : fact) || ' '}
-          </Text>
+            <Text style={[type.small, s.fact, more && s.beside]} numberOfLines={land ? 1 : more ? 3 : 2}>
+              {(more ? fact?.replace(' · ', '\n') : fact) || ' '}
+            </Text>
           )}
           {menu && (land || more) ? (
             <Tap uiId="card.more" flat onPress={menu} hitSlop={2} importantForAccessibility="no" style={[s.more, !land && s.low]}>

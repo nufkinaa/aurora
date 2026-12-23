@@ -192,6 +192,7 @@ function Card({
         title={title || undefined}
         sub={sub || undefined}
         pct={pct ?? undefined}
+        going={frame}
         tileTitle={tileShown ? [name, sub].filter(Boolean).join('\n') : undefined}
         onImageLoaded={onImageLoaded}
         onImageFailed={onImageFailed}
