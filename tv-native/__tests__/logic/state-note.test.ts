@@ -2,7 +2,7 @@
 // position the player saves is written into it, not a reason to forget it all
 // (streaming round 2: the next episode's player starts from it without asking
 // again; the same title opened again resumes where it was just left).
-import {api, setBaseUrl} from '../../src/api';
+import {api, setActiveProfile, setBaseUrl} from '../../src/api';
 import {resumePoint} from '../../src/episodeRules';
 import {queue, resetXhr, sent} from './fake-xhr';
 
@@ -11,6 +11,7 @@ const ok = (body: unknown = {}) => ({status: 200, body: JSON.stringify(body)});
 beforeEach(() => {
   resetXhr();
   setBaseUrl('http://tv.test');
+  setActiveProfile('p1');
   api.forgetState();
 });
 
@@ -100,6 +101,65 @@ test('the next episode does not wait for the last save of the one before it', as
   expect(api.state('p1')).not.toBe(read); // (a page wants it with the save)
   await Promise.all([saved, read]);
 });
+
+// The server was starting again as they left (a 502): the last save goes once more 2 and 8 s later.
+const GONE = {status: 502, body: 'Bad Gateway'};
+const posts = () => sent.filter(s => s.method === 'POST').map(s => JSON.parse(String(s.body)));
+const wait = (ms: number) => jest.advanceTimersByTimeAsync(ms);
+const onTheClock = (run: () => Promise<void>) => async () => {
+  jest.useFakeTimers();
+  try {
+    await run();
+  } finally {
+    jest.useRealTimers();
+  }
+};
+
+test('a last save that did not arrive goes before the history is read, not seconds after it', onTheClock(async () => {
+  queue(GONE, ok(), at(2400));
+  left();
+  await wait(100);
+  const read = api.state('p1');
+  await wait(100);
+  expect(ways()).toBe('POST POST GET');
+  expect(place(await read)).toBe(2400);
+  expect(place(api.stateIfFresh('p1', 30000))).toBe(2400);
+  expect(posts()[1]).toMatchObject({itemId: 'm1', position: 2400, at: expect.any(Number), sentAt: expect.any(Number)});
+}));
+
+test('a server that was away for longer hears where the film was left when it is back, once', onTheClock(async () => {
+  queue(GONE, GONE, GONE);
+  const lost = left().catch(e => e.status);
+  await wait(20000);
+  expect(await lost).toBe(502);
+  queue(ok(), ok({rows: []}), at(2400));
+  api.home('p1');
+  await wait(100);
+  expect(ways()).toBe('POST POST POST POST GET');
+  const {at: when, sentAt} = posts()[3];
+  expect(sentAt - when).toBeGreaterThanOrEqual(20000); // (the server: watched that long ago)
+  api.state('p1');
+  await wait(100);
+  expect(ways()).toBe('POST POST POST POST GET GET');
+}));
+
+test('it goes only as the one who watched it, and never again once it is refused', onTheClock(async () => {
+  queue(GONE, GONE, GONE);
+  left().catch(() => {});
+  await wait(20000);
+  setActiveProfile('p2');
+  queue(ok({progress: {}}));
+  api.state('p2');
+  await wait(100);
+  expect(ways()).toBe('POST POST POST GET');
+  setActiveProfile('p1');
+  queue({status: 403, body: '{}'}, at(100), at(100));
+  api.state('p1');
+  await wait(100);
+  api.state('p1');
+  await wait(100);
+  expect(ways()).toBe('POST POST POST GET POST GET GET');
+}));
 
 test.each([
   ['marked as watched or not', () => api.markWatched('p1', [{itemId: 'm1', watched: false, duration: 6000}])],

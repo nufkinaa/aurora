@@ -16,7 +16,7 @@ import type {Play, Prepared} from './avCaps';
 import type {ReleaseStatus} from './releaseWords';
 import {currentCapsId} from './av';
 import {isPhone} from './formFactor';
-import {withSaveRetry} from './progressRetry';
+import {retryableSave, withSaveRetry} from './progressRetry';
 
 declare const __DEV__: boolean;
 
@@ -1290,8 +1290,10 @@ let libraryKept: Kept<Library> | null = null;
 // seconds at most), and a read begun before a write is not shared after it.
 // (with the title each is about, when it is about one)
 const historyWrites = new Map<Promise<unknown>, string | undefined>();
-// [round 3] the newest progress save per profile|title (progressRetry.ts)
-const saveSeq = new Map<string, number>();
+// The newest save of each title (profile|title) that the server has not taken yet. `again` sends one that
+// waits, at once.
+type Unsaved = {profileId: string; at: number; again?: () => void};
+const unsaved = new Map<string, Unsaved>();
 let historyGen = 0;
 const historyWrite = <T,>(p: Promise<T>, itemId?: string): Promise<T> => {
   historyGen++;
@@ -1311,8 +1313,12 @@ const historyChange = <T,>(p: Promise<T>): Promise<T> => {
  *  save, a ✕ on Continue Watching, a mark): Home reads again after one. */
 export const historyGeneration = (): number => historyGen;
 const HISTORY_WAIT_MS = 3000;
-/** When the writes on their way are done, or those of one title. Null: there are none. */
+/** When the writes on their way are done, or those of one title. Null: there are none.
+ *  A save that did not arrive goes again first: the history is read with the place it holds. */
 const historySettled = (itemId?: string): Promise<unknown> | null => {
+  const waiting = [...unsaved.values()].filter(u => u.again && u.profileId === activeProfile);
+  waiting.forEach(u => u.again!());
+  if (waiting.length) return new Promise<void>(r => setTimeout(() => r(), 0)).then(() => historySettled(itemId));
   const on = [...historyWrites].flatMap(([p, of]) => (!itemId || !of || of === itemId ? [p] : []));
   return on.length ? Promise.race([Promise.allSettled(on), new Promise<void>(r => setTimeout(() => r(), HISTORY_WAIT_MS))]) : null;
 };
@@ -2072,11 +2078,23 @@ export const api = {
   ) => {
     // [round 3] a save that did not arrive (no line, a 502) goes again, as of
     // the moment it was made, unless a newer save of this title went since
-    // (progressRetry.ts)
+    // (progressRetry.ts). When that did not help either it stays, and goes
+    // before the history is read the next time (historySettled).
     const key = `${profileId}|${itemId}`;
-    const seq = (saveSeq.get(key) || 0) + 1;
-    saveSeq.set(key, seq);
     const madeAt = extra && extra.at && extra.at > 0 ? extra.at : Date.now();
+    const mine: Unsaved = {profileId, at: madeAt};
+    if (!((unsaved.get(key)?.at || 0) > madeAt)) unsaved.set(key, mine);
+    const newest = () => unsaved.get(key) === mine;
+    const pause = (ms: number) =>
+      new Promise<void>(r => {
+        const go = () => {
+          clearTimeout(timer);
+          mine.again = undefined;
+          r();
+        };
+        const timer = setTimeout(go, ms);
+        mine.again = go;
+      });
     return withSaveRetry(
       n =>
         historyWrite(
@@ -2094,10 +2112,26 @@ export const api = {
           }),
           itemId,
         ),
-      () => saveSeq.get(key) === seq,
-    ).finally(() => {
-      if (saveSeq.get(key) === seq) saveSeq.delete(key);
-    });
+      newest,
+      pause,
+    ).then(
+      r => {
+        if (newest()) unsaved.delete(key);
+        return r;
+      },
+      e => {
+        if (newest()) {
+          // (refused, or an Undo that was said not to have worked: over)
+          if (!retryableSave(e) || extra?.undo) unsaved.delete(key);
+          else
+            mine.again = () => {
+              unsaved.delete(key);
+              api.saveProgress(profileId, itemId, position, duration, item, {at: madeAt, sentAt: Date.now()}).catch(() => {});
+            };
+        }
+        throw e;
+      },
+    );
   },
   // Torrent sources for a title (movie) or episode (series). `title` is the
   // IMDb id; the server does the ranking (BEST/CAM/dubbed) and caps the list.
