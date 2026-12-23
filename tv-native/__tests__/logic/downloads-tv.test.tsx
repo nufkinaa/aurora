@@ -24,8 +24,9 @@ const mockApi = {
 jest.mock('../../src/api', () => ({api: new Proxy({}, {get: (_, k) => (mockApi as Record<string, unknown>)[k as string]})}));
 jest.mock('../../src/AppContext', () => ({useApp: () => ({profileId: 'p1'})}));
 jest.mock('../../src/authFlow', () => ({adminWord: (n?: string) => n || 'the admin'}));
-jest.mock('@react-navigation/native', () => ({useIsFocused: () => true}));
-jest.mock('../../src/focus', () => ({useFocusFallback: () => {}, useListClaim: () => () => false}));
+let mockLive = true;
+jest.mock('@react-navigation/native', () => ({useIsFocused: () => mockLive}));
+jest.mock('../../src/focus', () => ({useFocusFallback: () => {}, useListClaim: jest.requireActual('../../src/focus').useListClaim}));
 jest.mock('../../src/navLock', () => ({canNavigate: () => true}));
 jest.mock('../../src/navSection', () => ({goSection: jest.fn()}));
 const mockOpen = jest.fn();
@@ -61,6 +62,7 @@ const panel = () => mockOpen.mock.calls[mockOpen.mock.calls.length - 1][0] as {t
 const choose = (label: string) => act(async () => panel().items.find(i => i.label === label)!.onPress());
 
 beforeEach(() => {
+  mockLive = true;
   jest.useFakeTimers();
   jest.clearAllMocks();
 });
@@ -122,4 +124,30 @@ test('a page that did not load asks again by itself', async () => {
   mockApi.myDownloads.mockResolvedValue([job('Heat')]);
   await act(async () => void (await jest.advanceTimersByTimeAsync(3100)));
   expect([all('ErrorState').length, lines()]).toEqual([0, ['Heat']]);
+});
+
+const done = (id: string) => job(id, {status: 'done', libraryId: `lib-${id}`, doneAt: new Date().toISOString()});
+test('what the server said while the list was on its way is not lost: it landed, it was stopped on the phone', async () => {
+  let answer: (list: object[]) => void = () => {};
+  mockApi.myDownloads.mockImplementation(() => new Promise(ok => (answer = ok)));
+  await act(async () => {
+    r = TestRenderer.create(screen());
+  });
+  await act(async () => {
+    mockSocket.download_update({job: done('Heat')});
+    mockSocket.download_removed({id: 'Alien'});
+    answer([job('Heat', {status: 'done'}), job('Alien')]);
+  });
+  expect(lines()).toEqual([]);
+  expect(all('Grid')[0].groups[0].items.map((i: {title: string}) => i.title)).toEqual(['Heat']);
+  // (the connection came back: the list is read again, and the same happens during it)
+  await act(async () => mockSocket.welcome({}));
+  await act(async () => {
+    mockSocket.download_update({job: job('Dune', {etaSec: 10})});
+    answer([done('Heat')]);
+  });
+  expect(lines()).toEqual(['Dune']);
+  await act(async () => mockSocket.welcome({}));
+  await act(async () => answer([done('Heat'), done('Dune')]));
+  expect(lines()).toEqual([]);
 });

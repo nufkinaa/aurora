@@ -1,4 +1,21 @@
-// Downloads: how many are where, and the question before one is cancelled. Pure.
+// Downloads: how many are where, the question before one is cancelled, and a list and the news together. Pure.
+import type {MyDownload} from './api';
+
+/** What the socket said and when: a list that was on its way may have been written before it. `job` null: it is gone. */
+type News = {n: number; of: Map<string, {n: number; job: MyDownload | null}>};
+export const noNews = (): News => ({n: 0, of: new Map()});
+export const note = (news: News, id: string, job: MyDownload | null) => void news.of.set(id, {n: ++news.n, job});
+/** The list, and over it what was said since it was asked for (`from`: news.n at that moment). */
+export const withNews = (list: MyDownload[], news: News, from: number) => {
+  const jobs = new Map(list.map(j => [j.id, j]));
+  for (const [id, {n, job}] of news.of) {
+    if (n <= from) continue;
+    if (job) jobs.set(id, job);
+    else jobs.delete(id);
+  }
+  return jobs;
+};
+
 type Job = {status: string; libraryId?: string | null};
 const DEAD = ['error', 'declined', 'canceled'];
 const isReady = (j: Job) => j.status === 'done' && !!j.libraryId;
