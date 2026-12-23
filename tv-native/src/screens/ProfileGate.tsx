@@ -79,8 +79,10 @@ export default function ProfileGate({onChosen, notice}: {
   useEffect(() => {
     connect();
     startWallTarget(async (profileId, a) => {
-      // (a TV just woken: the faces may still be on their way)
+      // (a TV just woken: the faces may still be on their way; one that was on before the server: asked for again)
+      if (wallRef.current.loadError) wallRef.current.retry();
       for (let i = 0; i < 30 && !wallRef.current.profiles; i++) await new Promise<void>(r => setTimeout(r, 100));
+      if (!wallRef.current.profiles) return 'error';
       const w = wallRef.current;
       const p = (w.profiles || []).find(x => x.id === profileId);
       if (!p) return 'missing';

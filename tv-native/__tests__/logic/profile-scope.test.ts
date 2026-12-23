@@ -265,6 +265,7 @@ const DEVICE: Record<string, Record<string, string>> = {
     halted: 'the socket',
     delay: 'the socket',
     timer: 'the socket',
+    waitMs: 'the socket (how long until its next try)',
     restartWaitMs: 'the socket (a restart the server announced)',
     restartTries: 'the socket (a restart the server announced)',
     homeOnScreen: 'which screen is looked at: Home sets and clears it',
@@ -281,8 +282,8 @@ const DEVICE: Record<string, Record<string, string>> = {
   },
   'remote/player.ts': {players: 'the mounted players (they unmount with the profile’s navigator)', changeFns: 'listeners'},
   // [play-on-tv]
-  'remote/clock.ts': {offset: 'the server’s clock against this box’s — nobody’s profile'},
-  'remote/handoff.ts': {pending: 'a title sent to this TV on its profile wall, waiting for the profile that sent it: it must outlive the profile change (that is what it is for); only that profile takes it, any other drops it'},
+  'remote/clock.ts': {offset: 'the server’s clock against this box’s — nobody’s profile', asked: 'who waits for its answer'},
+  'remote/handoff.ts': {pending: 'a title sent to this TV on its profile wall, waiting for the profile that sent it: it must outlive the profile change (that is what it is for); only that profile takes it, any other drops it', opening: 'whose door the wall is opening right now: the wall’s, before anybody is in'},
   'remote/wall.ts': {wall: 'this TV as a target while it is on its profile wall — nobody is signed in to it'},
   // [/phone-remote]
   'settle.ts': {waiting: 'the at-rest clock', moveFns: 'the at-rest clock', lastMove: 'the at-rest clock', timer: 'the at-rest clock', timerDue: 'the at-rest clock'},

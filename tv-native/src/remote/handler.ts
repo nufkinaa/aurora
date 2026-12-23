@@ -17,6 +17,7 @@
 //   - A command that reaches the TV after its `ttl` (by the server's clock,
 //     as device_ok taught it) is answered "expired" and NOT carried out — a
 //     film must never start by itself minutes after someone gave up on it.
+//     (The server is asked its time first: it may be this box's clock that moved.)
 import {MSG, type Ack, type CommandMsg, type From, type NowState, type Outcome, type PlayItemArgs, type RemoteKey, type VolumeState, KEYS} from './protocol';
 
 /** The player while it is up (Player.tsx registers one — remote/player.ts). */
@@ -55,6 +56,8 @@ type RemoteVolume = {
 export type HandlerCtx = {
   player: () => RemotePlayer | null;
   appState: () => 'active' | 'background';
+  /** the screensaver ended; whether Aurora is in front now (it was only under that) */
+  wake?: () => Promise<boolean>;
   /** a real key press into the activity (null: the native module is not in this build) */
   press: ((key: Exclude<RemoteKey, 'home'>) => Promise<boolean>) | null;
   /** back to Home (pop to the top of the stack) */
@@ -67,6 +70,8 @@ export type HandlerCtx = {
   seen: Set<string>;
   /** the server's clock as this TV reckons it (null: not known yet — nothing expires) */
   serverNow?: () => number | null;
+  /** the same, asked of the server now */
+  askServerNow?: () => Promise<number | null>;
 };
 
 /** Leeway on top of a command's ttl: the clock was learned over the network. */
@@ -110,6 +115,9 @@ const TRANSPORT = new Set(['play', 'pause', 'toggle', 'stop', 'next', 'seek', 's
 export async function runCommand(msg: CommandMsg, ctx: HandlerCtx): Promise<Outcome> {
   const a = (msg.args && typeof msg.args === 'object' ? msg.args : {}) as Record<string, unknown>;
   const cmd = msg.cmd;
+  // Under the screensaver a press ends it, as one of the remote in the hand does. Behind another app nothing
+  // starts: it would be a film's sound and no picture.
+  const inFront = async () => ctx.appState() === 'active' || !!(await ctx.wake?.());
 
   // ---- what needs no player
   if (cmd === 'play_item') {
@@ -126,7 +134,7 @@ export async function runCommand(msg: CommandMsg, ctx: HandlerCtx): Promise<Outc
   if (cmd === 'key') {
     const key = a.key as RemoteKey;
     if (!(KEYS as readonly string[]).includes(key)) return no('bad-command', MSG.badCommand);
-    if (ctx.appState() !== 'active') return no('background', MSG.background);
+    if (ctx.appState() !== 'active') return (await inFront()) ? ok() : no('background', MSG.background);
     if (key === 'home') return ctx.home() ? ok() : no('failed', MSG.failed);
     if (!ctx.press) return no('unsupported', MSG.noKeys);
     return (await ctx.press(key)) ? ok() : no('failed', MSG.failed);
@@ -169,16 +177,19 @@ export async function runCommand(msg: CommandMsg, ctx: HandlerCtx): Promise<Outc
   if (!n) return no('not-ready', MSG.notReady);
   switch (cmd) {
     case 'play':
+      if (!(await inFront())) return no('background', MSG.background);
       if (n.paused) p.play();
       return ok();
     case 'pause':
       if (!n.paused) p.pause();
       return ok();
     case 'toggle':
+      if (n.paused && !(await inFront())) return no('background', MSG.background);
       p.toggle();
       return ok();
     case 'next':
       if (!n.hasNext) return no('no-next', MSG.noNext);
+      if (!(await inFront())) return no('background', MSG.background);
       return p.next() ? ok() : no('no-next', MSG.noNext);
     case 'seek': {
       const to = numArg(a.to);
@@ -251,40 +262,42 @@ export function answer(
       resolve(ack);
     };
     const timer = timers.setTimeout(() => finish(no('timeout', MSG.failed)), ANSWER_MS);
-    let late = false;
-    try {
-      late = expired(msg, ctx.serverNow ? ctx.serverNow() : null);
-    } catch {}
-    if (late) {
+    const refuse = () => {
       console.log('[remote] a command came too late, not carried out:', msg.cmd);
       finish(no('expired', MSG.expired));
-      return;
-    }
-    try {
-      noteFirst(msg, ctx);
-    } catch {}
-    let run: Promise<Outcome>;
-    try {
-      run = runCommand(msg, ctx);
-    } catch (e) {
-      console.log('[remote] command threw:', msg.cmd, (e as Error)?.message);
-      finish(no('failed', MSG.failed));
-      return;
-    }
-    run.then(
-      o => finish(o || no('failed', MSG.failed)),
-      e => {
-        console.log('[remote] command failed:', msg.cmd, (e as Error)?.message);
+    };
+    const carryOut = () => {
+      try {
+        noteFirst(msg, ctx);
+      } catch {}
+      let run: Promise<Outcome>;
+      try {
+        run = runCommand(msg, ctx);
+      } catch (e) {
+        console.log('[remote] command threw:', msg.cmd, (e as Error)?.message);
         finish(no('failed', MSG.failed));
-      },
-    );
+        return;
+      }
+      run.then(
+        o => finish(o || no('failed', MSG.failed)),
+        e => {
+          console.log('[remote] command failed:', msg.cmd, (e as Error)?.message);
+          finish(no('failed', MSG.failed));
+        },
+      );
+    };
+    if (!expired(msg, ctx.serverNow?.())) carryOut();
+    else if (!ctx.askServerNow) refuse();
+    else ctx.askServerNow().then(now => !done && (expired(msg, now) ? refuse() : carryOut()));
   });
 }
 
 /** Key presses one after another, never closer than `gapMs` apart — however
  *  the network bunched them. (MainActivity drops a second press of the same
  *  D-pad key within 110 ms, as it must for a bouncy remote: two phone presses
- *  that arrive together must not look like one.) */
+ *  that arrive together must not look like one.) The wait stands still while
+ *  the app is away — a few Backs, the first of which left Aurora: what is left
+ *  of them is dropped, or it would leave again whoever opens it next. */
 export function createPacer<K>(
   press: (key: K) => Promise<boolean>,
   gapMs: number,
@@ -296,9 +309,11 @@ export function createPacer<K>(
   let chain: Promise<unknown> = Promise.resolve();
   let lastAt = -Infinity;
   return (key: K): Promise<boolean> => {
+    const asked = clock.now();
     const run = chain.then(async () => {
       const wait = lastAt + gapMs - clock.now();
       if (wait > 0) await clock.sleep(wait);
+      if (clock.now() - asked > ANSWER_MS) return false; // (the phone has been told it did not work)
       lastAt = clock.now();
       return press(key);
     });

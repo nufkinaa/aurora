@@ -3,6 +3,7 @@
 import {act} from 'react-test-renderer';
 import {back, close, drawn, episode, film, key, last, mockBack, mockFocus, mockPlayed, mockSent, mockServer, mockVideo, nav, next, open, press, report, said, start, told, wait} from './player-rig';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import {openReport, overlayOpen} from '../../src/overlay';
 import {cueBeside, cueRoom} from '../../src/playback/face/Face';
 import {activePlayer} from '../../src/remote/player';
 
@@ -559,6 +560,70 @@ describe('when it stops', () => {
     await press('Try again');
     await wait(1000);
     expect(mockVideo.props.source.uri).toMatch(/hls.f1.60\d.index.m3u8.v=h264/);
+  });
+
+  test('the phone sets a film going that a page lies over: the TV comes back to the film first', async () => {
+    mockServer.nextEpisode = next;
+    const popTo = jest.fn();
+    let covered = false;
+    Object.assign(nav, {popTo, isFocused: () => !covered});
+    try {
+      await open(episode);
+      await start(600);
+      const phone = activePlayer()!;
+      const does = (what: 'play' | 'pause' | 'toggle' | 'next') => act(async () => void phone[what]());
+      await does('pause');
+      await does('play');
+      expect(popTo).not.toHaveBeenCalled();
+      covered = true;
+      await does('pause');
+      expect(popTo).not.toHaveBeenCalled();
+      for (const [i, what] of (['play', 'pause', 'toggle', 'next'] as const).entries()) {
+        await does(what);
+        expect(popTo).toHaveBeenCalledTimes([1, 1, 2, 3][i]);
+      }
+      expect(popTo).toHaveBeenLastCalledWith('Player', undefined, {merge: true});
+      expect(nav.replace).toHaveBeenCalledWith('Player', expect.objectContaining({id: 'e5'}));
+    } finally {
+      Object.assign(nav, {isFocused: () => true});
+    }
+  });
+
+  test('the phone while a panel of the app lies over the film: what it sets going is seen, and Stop takes the panel along', async () => {
+    await open(film);
+    await start(600);
+    const phone = activePlayer()!;
+    const over = () => act(async () => openReport('In the player: Dune'));
+    await over();
+    await act(async () => phone.pause());
+    expect(overlayOpen()).toBe(true);
+    await act(async () => phone.play());
+    expect(overlayOpen()).toBe(false);
+    await over();
+    await act(async () => phone.stop());
+    expect([overlayOpen(), nav.goBack.mock.calls.length]).toEqual([false, 1]);
+  });
+
+  test('a film that is over, or that cannot be played, is not playing on the phone either; Play there is "Try again"', async () => {
+    await open(film);
+    await start(5990);
+    expect(activePlayer()!.now()?.paused).toBe(false);
+    await act(async () => mockVideo.props.onEnd());
+    await wait(300);
+    expect(activePlayer()!.now()?.paused).toBe(true);
+    await act(async () => activePlayer()!.seekTo(1200));
+    await wait(1000);
+    expect(activePlayer()!.now()?.paused).toBe(false);
+    await close();
+    await open(film);
+    for (let i = 0; i < 6 && !said().includes('Try again'); i++) {
+      await act(async () => mockVideo.props.onError({error: {errorString: 'decoder', errorCode: '1'}}));
+      await wait(4000);
+    }
+    expect(said()).toContain('Try again');
+    expect(activePlayer()!.now()?.paused).toBe(true);
+    await act(async () => activePlayer()!.toggle());
+    expect(nav.replace).toHaveBeenCalledWith('Player', expect.objectContaining({id: 'f1'}));
   });
 
   test('back to the best picture: the same track, the same speed, and stopping at the end', async () => {

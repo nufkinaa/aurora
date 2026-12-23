@@ -15,6 +15,7 @@ type RemoteNative = {
   deviceName: () => Promise<string>;
   bringToFront: () => Promise<boolean>;
   wake?: () => Promise<boolean>;
+  after?: (ms: number) => Promise<boolean>;
 };
 
 const mod = (): RemoteNative | null => {
@@ -73,6 +74,8 @@ export const nativeRemote = {
       return false;
     }
   },
+  /** In so many ms, also while the app is put away (React Native's timers stand still there). */
+  after: async (ms: number): Promise<boolean> => (await mod()?.after?.(ms)) || false,
   bringToFront: async (): Promise<boolean> => {
     const m = mod();
     if (!m) return false;
