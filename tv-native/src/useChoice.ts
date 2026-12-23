@@ -2,6 +2,7 @@
 // already, so its picture is there when it is wanted) and what the catalogue says about them.
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {api, DiscoverMeta, HeroItem, homeThere} from './api';
+import {seenBy} from './browse';
 import {Choice, choiceKey, heaps, Kind, nextChoice, TRENDING, wasBefore} from './choose';
 import {imdbOf} from './leadWords';
 import {artFirst} from './artPrefetch';
@@ -16,6 +17,7 @@ const NEW: At = {kind: '', past: [], ahead: null, n: 0};
 const NONE: Choice[][] = [[], [], []];
 const KEPT = 20;
 const ENOUGH = 3; // with fewer of its own, what many people watch is asked for as well
+const FRESH_MS = 30000; // the menu rested on it, then it was opened: their history is read once
 
 // back from a title, the same one is there
 let last: {profileId: string; at: At; seen: Set<string>} | null = null;
@@ -28,10 +30,12 @@ const onward = (all: Choice[][], seen: Set<string>, {kind, past, ahead, n}: At):
   const c = ahead || nextChoice(all, seen, kind, past[past.length - 1] || null);
   return c && {kind, past: [...past.slice(-KEPT), c], ahead: nextChoice(all, seen, kind, c), n: n + 1};
 };
+/** What this person has watched, as far as the server can be asked. */
+const history = async (profileId: string) => api.stateIfFresh(profileId, FRESH_MS) || api.state(profileId).catch(() => api.stateKept(profileId));
 /** How it opens: where it was left, else with a title out of what Home was last told. */
 const opening = (profileId: string | null) => {
   const home = profileId ? homeThere(profileId) : null;
-  const found = home && heaps(home.rows || []);
+  const found = home && heaps(home.rows || [], seenBy(api.stateKept(profileId!)));
   const all = found && found.flat().length >= ENOUGH ? found : null;
   if (last && last.profileId === profileId) return {all, at: last.at, seen: last.seen};
   const seen = new Set<string>();
@@ -42,7 +46,7 @@ const opening = (profileId: string | null) => {
 export const warmChoice = ({it}: Choice) => artFirst([heroArt(it), logoArt(imdbOf(it))]);
 /** Before the page is opened: its first title is chosen. False: there is none yet. */
 export const choiceAhead = async (profileId: string): Promise<boolean> => {
-  if (!homeThere(profileId)) await api.home(profileId);
+  await Promise.all([homeThere(profileId) || api.home(profileId), history(profileId)]);
   const {at, seen} = opening(profileId);
   const {past} = at;
   if (!past.length) return false;
@@ -75,18 +79,20 @@ export function useChoice(profileId: string | null) {
   const load = useCallback(async (next = false) => {
     setState('');
     try {
-      const found = heaps((await api.home(profileId!)).rows || []);
+      const [home, state] = await Promise.all([api.home(profileId!), history(profileId!)]);
+      const watched = seenBy(state);
+      const found = heaps(home.rows || [], watched);
       if (found.flat().length < ENOUGH) {
         const more = await api.catalog({type: 'movie', category: 'trending', page: 0}).catch(e => {
           if (!found.flat().length) throw e;
         });
         // (the catalogue does not say where a title is: it has to come first, unless `inLibrary` names a copy)
-        if (more) found[2].push(...more.items.map(it => ({it: {...it, source: 'stream'} as HeroItem, why: TRENDING})));
+        if (more) found[2].push(...more.items.filter(it => !watched(it)).map(it => ({it: {...it, source: 'stream'} as HeroItem, why: TRENDING})));
       }
       all.current = found;
       const {kind, past, ahead} = live.current;
       if (!past.length || next) step();
-      else if (!ahead) setAt(a => ({...a, ahead: take(kind, past[past.length - 1])}));
+      else if (!ahead || watched(ahead.it)) setAt(a => ({...a, ahead: take(kind, past[past.length - 1])}));
     } catch {
       // (one that stands there stays: what was chosen an hour ago can still be played)
       if (!live.current.past.length) setState('failed');

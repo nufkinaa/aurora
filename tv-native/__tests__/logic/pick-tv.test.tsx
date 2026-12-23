@@ -284,6 +284,49 @@ test('when it would end is said of a film that is here, not of one out of the ca
   expect(says).toEqual({[`tt${films + 1}`]: true, [`tt${films + 2}`]: false});
 });
 
+describe('what was watched to the end', () => {
+  const done = {position: 95, duration: 100, finished: true, updatedAt: 1};
+  // the server's shelf "New movies" has all three, whoever watched them
+  const shelf = () => {
+    server['/api/home'] = {hero: [], rows: [{id: 'new-movies', title: 'New movies', items: [1, 2, 3].map(n => film(films + n, {id: `lib${n}`, source: 'downloaded'}))}]};
+  };
+  const watched = (...of: string[]) => (server['/api/profiles/p1/state'] = {progress: Object.fromEntries(of.map(id => [id, done]))});
+
+  test('is not offered: neither a film that is here, nor what many people watch', async () => {
+    shelf();
+    server['/api/profiles/p1/state'] = {progress: {lib1: done}, streamProgress: {[`tt${films + 3}`]: done, [`tt${films + 4}`]: done}};
+    server['/api/catalog'] = {items: [4, 5].map(n => film(films + n)), page: 0, hasMore: false};
+    await open();
+    await flush();
+    const offered = [shown()];
+    await press('choose.again');
+    offered.push(shown());
+    await press('choose.again'); // (from the start again)
+    offered.push(shown());
+    expect([...new Set(offered)].sort()).toEqual([`tt${films + 2}`, `tt${films + 5}`]);
+  });
+
+  test('nor is it the first one that stands there, when that was read before', async () => {
+    shelf();
+    watched('lib1', 'lib3');
+    await api.home('p1');
+    expect(await choiceAhead('p1')).toBe(false); // (with one of its own, others are asked for)
+    server['/api/home'] = homeOf(Array.from({length: 12}, (_, i) => film(films + i + 1)));
+    watched(...Array.from({length: 9}, (_, i) => `tt${films + i + 1}`));
+    clearProfileCaches();
+    for (let i = 0; i < 4; i++) {
+      await choiceAhead('p1');
+      act(() => {
+        tree = TestRenderer.create(<Pick navigation={nav} route={{} as never} />);
+      });
+      expect([10, 11, 12].map(n => `tt${films + n}`)).toContain(shown());
+      await flush();
+      act(() => tree.unmount());
+      clearProfileCaches();
+    }
+  });
+});
+
 describe('the server does not answer', () => {
   // a title chosen earlier stands there again, and something was watched since: Home has to be asked, and is not there
   const backWithout = async () => {
