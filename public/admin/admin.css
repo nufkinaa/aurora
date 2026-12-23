@@ -267,7 +267,7 @@ body:has(dialog[open]) #toast { inset: calc(14px + env(safe-area-inset-top)) aut
 }
 @media (max-width: 999px) {
   .desk, .calm { display: none; }
-  .mix { display: flex; flex-direction: column; } .mix > div { display: contents; }
+  .mix { display: flex; flex-direction: column; } .mix > div:not(.numbers) { display: contents; }
   .mix > * > * { order: 5; } .mix [data-k="Waiting for you"] { order: 1; } .mix [data-k="Watching now"], .mix [data-k="Also open"] { order: 2; } .mix [data-k="On the way"], .mix .tiles { order: 3; } .mix > .numbers { order: 4; margin-top: 40px; }
 }
 /* (a full house on a small screen: the same facts, closer together) */

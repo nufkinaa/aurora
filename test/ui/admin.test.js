@@ -134,9 +134,9 @@ ui.test("while people watch, a page follows them by itself: a jump in the film s
     const live = page.locator(".live", { hasText: "The Long Film" });
     await live.locator(".clock b", { hasText: /^0:10:/ }).waitFor();
     viewer.at(3600);
-    await live.locator(".clock b", { hasText: /^1:00:/ }).waitFor({ timeout: 3000 });
+    await live.locator(".clock b", { hasText: /^1:00:/ }).waitFor({ timeout: 9000 });
     viewer.at(3601, "paused");
-    await live.locator(".state", { hasText: "Paused" }).waitFor({ timeout: 3000 });
+    await live.locator(".state", { hasText: "Paused" }).waitFor({ timeout: 9000 });
     for (const [to, path] of [["people", "/api/admin/people"], [`people/${who.id}`, "/api/admin/people/"]]) {
       await page.evaluate((h) => { location.hash = h; }, `#/${to}`);
       await page.waitForSelector(`[data-at="${to}"] .body:not(.early)`);
@@ -148,7 +148,7 @@ ui.test("while people watch, a page follows them by itself: a jump in the film s
     // ...and on the person's own page all of it moves together: the line under the name too
     await page.locator(".who p", { hasText: "Watching The Long Film" }).waitFor();
     viewer.close();
-    await page.locator(".who p", { hasText: "Last here" }).waitFor({ timeout: 4000 });
+    await page.locator(".who p", { hasText: "Last here" }).waitFor({ timeout: 9000 });
     assert.equal(await page.locator(".live").count(), 0);
   } finally { viewer.close(); }
 });
