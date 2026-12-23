@@ -250,6 +250,14 @@ test("timings: the change against the previous version, and the splits by device
   assert.equal(timings.summary().rows[0].version, "10.0.0");
 });
 
+test("timings: a client that calls its version what JavaScript calls its own is a version like any other", () => {
+  tel._reset();
+  for (const v of ["constructor", "__proto__", "5.1.1"]) timings.observe("nav_paint", 100, "tv:home", { app: "tv", v, device: "tv", net: "ok" });
+  const [row] = timings.summary().rows;
+  assert.equal(row.version, "5.1.1");
+  assert.deepEqual(row.versions.map((v) => [v.v, v.n]).sort(), [["5.1.1", 1], ["__proto__", 1], ["constructor", 1]]);
+});
+
 test("timings: bounded — four versions per app, untouched histograms age out", () => {
   tel._reset();
   const now = Date.now();

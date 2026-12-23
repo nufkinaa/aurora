@@ -330,9 +330,9 @@ const analytics = (days = 14) => {
 
   const byDay = {};
   const heatmap = Array.from({ length: 7 }, () => Array(24).fill(0)); // [weekday][hour] watch seconds
-  const byProfile = {};
+  const byProfile = Object.create(null); // (a person or a film may be called "constructor")
   const byDevice = {};
-  const byTitle = {};
+  const byTitle = Object.create(null);
 
   for (const s of inRange) {
     const started = new Date(s.startedAt);

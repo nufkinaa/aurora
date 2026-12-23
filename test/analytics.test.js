@@ -24,6 +24,18 @@ test("the chart has every day once, also in the weeks after the clocks changed",
   }
 });
 
+test("a person and a film may be called what JavaScript calls its own", () => {
+  only(...["constructor", "__proto__"].map((w) => sitting(Date.now() - 1000, { profile: w, profileId: undefined, content: w })));
+  try {
+    const a = telemetry.analytics(7);
+    assert.deepEqual(a.byProfile.map((p) => [p.name, p.watchSec]).sort(), [["__proto__", 600], ["constructor", 600]]);
+    assert.deepEqual(a.topTitles.map((x) => [x.content, x.viewers]).sort(), [["__proto__", 1], ["constructor", 1]]);
+    assert.equal({}.plays, undefined);
+  } finally {
+    for (const o of [Object, Object.prototype]) for (const k of ["watchSec", "plays"]) delete o[k];
+  }
+});
+
 test("somebody who changed their name is one person, under the name of now; one who left keeps theirs", (t) => {
   t.mock.method(require("../src/profiles"), "list", () => [{ id: "p-ann", name: "Anna" }, { id: "p-bob", name: "Bob" }]);
   const now = Date.now();

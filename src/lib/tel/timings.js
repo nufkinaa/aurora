@@ -123,7 +123,7 @@ const summary = (q = {}) => {
     if (q.net && p.net !== q.net) continue;
     const gk = `${p.metric}|${p.app}|${p.dim}`;
     let g = groups.get(gk);
-    if (!g) groups.set(gk, (g = { metric: p.metric, app: p.app, dim: p.dim, versions: {}, byDevice: {}, byNet: {} }));
+    if (!g) groups.set(gk, (g = { metric: p.metric, app: p.app, dim: p.dim, versions: Object.create(null) })); // (a client says its version, in its own words)
     (g.versions[p.v] = g.versions[p.v] || []).push(h);
     g.all = g.all || [];
     g.all.push([p, h]);
