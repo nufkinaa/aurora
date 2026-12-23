@@ -409,3 +409,24 @@ test("the checkpoint counts from the oldest row waiting: the first tick after a 
     rm(dir);
   }
 });
+
+test("profiles.json started fresh out of safe mode: from then on progress is kept again, without a restart", async () => {
+  const dir = tmp();
+  fs.writeFileSync(pfile(dir), "{\"profiles\":[{\"id\":\"an");
+  let h = quiet(() => open(dir)).value;
+  try {
+    assert.ok(h.main.safeMode);
+    h.main.data.profiles.push({ id: "ann", name: "Ann" });
+    quiet(() => h.main.leaveSafeMode()); // the button on the admin page
+    h.tick("ann", "film", 1234, { urgent: true });
+    h.journal.beforeShutdown();
+    assert.ok(h.main.dirty, "a clean stop writes it into profiles.json");
+    h.journal.store.flush(); // 1.5 s later
+    h.close();
+    h = quiet(() => open(dir)).value; // the power went
+    assert.equal(h.main.data.state.ann.progress.film.position, 1234);
+  } finally {
+    h.close();
+    rm(dir);
+  }
+});
