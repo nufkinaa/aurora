@@ -382,6 +382,57 @@ test("a film that comes as a kind of file the library does not list (.m2ts) is n
   assert.equal(libraryFiles(jobOf(j.id)).length, 1);
 });
 
+test("a fake is fetched once: when no copy is left, the one that failed is tried again, and with nothing but fakes only the list is", async () => {
+  await reset();
+  const [A, B, C] = ["a", "b", "c"].map(HASH);
+  for (const h of [A, B, C]) engine.define(h);
+  const damaged = { invalid: true, video: false, duration: 0 };
+  probes[path.join(engine.stagingDir(A), "file1.mkv")] = damaged;
+  probes[path.join(engine.stagingDir(C), "file1.mkv")] = damaged;
+  const nextRound = async (id) => { T = Date.parse(jobOf(id).retryAt) + 1000; downloads.pumpNow(); await flush(); };
+  // A is a fake with every byte of it here, B has nobody
+  const req = movie(A);
+  sources[req.imdbId] = [source(A), source(B)];
+  const { id } = downloads.create(req).job;
+  await flush();
+  engine.set(A, 1, "all");
+  await run(10);
+  await until(() => jobOf(id).infoHash === B, "the next copy");
+  await runUntil(() => jobOf(id).status === "approved", 900);
+  for (let round = 0; round < 7; round++) {
+    assert.equal(jobOf(id).infoHash, B, `round ${round + 1}: the copy that may come back`);
+    await nextRound(id);
+    await runUntil(() => jobOf(id).status !== "downloading", 900);
+  }
+  assert.equal(engine.log.added.filter((x) => x.startsWith(A)).length, 1);
+  downloads.remove(id);
+  await flush();
+  // a film with nothing but a fake on its list yet
+  const only = movie(C);
+  sources[only.imdbId] = [source(C)];
+  const two = downloads.create(only).job.id;
+  await flush();
+  engine.set(C, 1, "all");
+  await run(10);
+  await until(() => jobOf(two).status === "approved", "the first wait");
+  assert.ok(engine.log.purged.includes(C), "what cannot be used does not lie on the disk for two weeks");
+  for (let round = 0; round < 7; round++) {
+    const asked = lookups;
+    await nextRound(two);
+    await until(() => jobOf(two).status === "approved" && Date.parse(jobOf(two).retryAt) > T, "the next wait");
+    assert.equal(lookups, asked + 1, "the list was looked at");
+  }
+  assert.equal(engine.log.added.filter((x) => x.startsWith(C)).length, 1, "the fake was not fetched again");
+  // …and the day a real one is on the list it comes
+  engine.define(B);
+  sources[only.imdbId] = [source(C), source(B)];
+  await nextRound(two);
+  await until(() => jobOf(two).infoHash === B, "the real one");
+  engine.set(B, 1, "all");
+  await run(10);
+  await until(() => jobOf(two).status === "done", "the real one landing");
+});
+
 test("the listed file is a sample: the feature is fetched instead, from the same copy", async () => {
   await reset();
   const A = HASH("a");

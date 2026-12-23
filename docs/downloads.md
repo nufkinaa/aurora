@@ -54,7 +54,9 @@ blocked, a cinema copy, a dub (unless the first was one) or the wrong size; the
 same resolution first, then one step down, then one step up if it is not much
 bigger. It switches in place: same job, same slot. The copy given up on is
 remembered for three days as dead or as one that did not work, or as fake for good. At most four copies, then
-the job waits (15, 30, 60, 120, 240 minutes) and fails in plain words.
+the job waits (15, 30, 60, 120, 240 minutes) and fails in plain words. A fake, or
+a copy in the wrong language, is never fetched twice: with nothing else left only
+the list is looked at again.
 
 A full disk is not a failure: the job is held with its bytes and carries on when
 there is room.

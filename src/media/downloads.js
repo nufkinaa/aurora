@@ -1391,6 +1391,9 @@ const startJob = async (job) => {
   // being looked for: a dead source never gets past this point, and it is exactly the
   // one a second source is for.
   startPolling();
+  // (nothing but a fake was left to wait with: not that one again, the list as it is now)
+  const known = (job.tried || []).find((x) => sameHash(x.h, job.infoHash) && sameFileAgain(x));
+  if (known) return switchNow(job, rec, { kind: known.kind, why: known.why });
   return runAttempt(job, rec, att);
 };
 
@@ -2325,6 +2328,8 @@ const KEEP_COPIES = 2;
 const BACKOFF_MIN = [15, 30, 60, 120, 240];   // waiting rounds when no copy is left: ~7.75 h for a person's download
 const DAILY_LOOKS = 14;                        // …then once a day, from a fresh list: what nobody shares today is often there next week
 const AUTO_RETRIES = 3;                        // …1 h 45 min for an automatic one
+// Found to be a fake or in the wrong language: fetched again it would be the same file.
+const sameFileAgain = (x) => x.kind === "fake" || x.kind === "language";
 const triedSet = (job) => new Set([...(job.tried || []).map((x) => lc(x.h)), ...(job.shelved || []).map((x) => lc(x.infoHash))]);
 // Never the copy a "Get another version" is replacing.
 const excludeFor = (job) => {
@@ -2576,11 +2581,10 @@ const waitAndRetry = (job, rec, reason) => {
       ? `No one is sharing this right now — tried ${copies} over ${over}. Try again later.`
       : `It would not download — tried ${copies} over ${over} (last: ${last.why || last.kind}). Try again later.`);
   }
-  // what to try when the time comes (never a copy found in the wrong language: it
-  // would be the same file)
+  // what to try when the time comes (nothing: startJob looks at the list instead)
   const pool = [
     ...(job.shelved || []).slice().sort((a, b) => (b.bytes || 0) - (a.bytes || 0)).map((x) => ({ ...x, fileIdx: x.fileIdx || 0 })),
-    ...(job.tried || []).filter((x) => x.kind !== "language" && !(job.shelved || []).some((y) => sameHash(y.infoHash, x.h))).map((x) => ({
+    ...(job.tried || []).filter((x) => !sameFileAgain(x) && !(job.shelved || []).some((y) => sameHash(y.infoHash, x.h))).map((x) => ({
       infoHash: x.h, fileIdx: x.fileIdx || 0, quality: x.q, sizeBytes: x.size, provider: x.provider, seeders: x.seeders, release: x.rel,
     })),
   ];
@@ -2588,8 +2592,11 @@ const waitAndRetry = (job, rec, reason) => {
   if (next) adopt(job, asSource(next));
   // (four copies are the most one round tries: a new day begins from none, and the one
   // it starts with failing brings the whole list again)
-  if (daily) job.tried = (job.tried || []).filter((x) => x.kind === "language");
+  if (daily) job.tried = (job.tried || []).filter((x) => x.kind === "language" || (!next && sameHash(x.h, job.infoHash)));
   stopActive(job.id, `no copy left to try right now (${reason}) — waiting`);
+  // the bytes of the copy just given up on, all of them when it is a fake
+  if (next) purgeAfterSwitch(job, rec.main.infoHash);
+  else purgeIfUnused(rec.main.infoHash, job.id);
   const delay = daily ? 24 * 3600 * 1000 : BACKOFF_MIN[job.retries - 1] * 60 * 1000;
   job.status = "approved";
   job.phase = null;
