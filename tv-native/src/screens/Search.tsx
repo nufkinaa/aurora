@@ -177,7 +177,7 @@ export default function Search({navigation, route}: NativeStackScreenProps<RootS
             jump.current = false;
             type(t);
           }}
-          onSubmitEditing={() => send(q)}
+          onSubmitEditing={e => send(e.nativeEvent.text)} // (its last words may not be drawn yet)
           autoFocus={!ready}
           returnKeyType="search"
           autoCorrect={false}
