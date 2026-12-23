@@ -166,7 +166,7 @@ One alert carries everything that qualified since the last one; at most one per 
 Kept apart from the usage stats (`src/lib/watchtime.js`, `data/watch-sessions.json`), and shown in the admin under Activity.
 
 - **Watch time is media that really played**, times the server's clock allows: each report adds at most what the clock let through since the last one, never more than 60 seconds, and a session never counts more than twice the title's length plus five minutes. A paused player, a sleeping laptop and a device with a wrong clock add nothing.
-- **A session ends** after 45 seconds without a report, after 30 minutes on pause, or when the player closes; its end is the last moment something played.
+- **A session ends** after 45 seconds without a report (two minutes when it is not playing: a browser lets a silent tab that is out of sight speak once a minute), after 30 minutes on pause, or when the player closes; its end is the last moment something played.
 - **Two screens of one person on one title** count once. Two people count twice.
 - **A saved copy watched offline** is reported when the server can be reached again, one record per sitting.
 - **Connected** means the screen's socket answers. The server pings every 30 seconds; a client that says nothing for 150 seconds is gone. "Not answering" is a screen that said it was playing and then went quiet for 45 seconds.

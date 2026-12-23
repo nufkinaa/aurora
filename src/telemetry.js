@@ -49,6 +49,8 @@ const clock = { now: () => Date.now() };
 const iso = (ms) => new Date(ms).toISOString();
 // A live session that hears nothing for this long is closed at its last report (nine reports missed).
 const STALE_MS = 45 * 1000;
+// …and one that is not playing, for this long: a browser wakes a silent tab that is out of sight once a minute.
+const STALE_STILL_MS = 2 * 60 * 1000;
 // A session that has stood paused this long is over: it is closed at the last
 // moment it played; playing again starts a new one (a new sitting).
 const PAUSE_CLOSE_MS = 30 * 60 * 1000;
@@ -225,7 +227,7 @@ const sweep = (nowMs = clock.now()) => {
   let n = 0;
   for (const [clientId, s] of [...liveByClient]) {
     const last = Date.parse(s.updatedAt) || 0;
-    if (nowMs - last > STALE_MS) { closeSession(clientId, { at: last, reason: "silent" }); n++; continue; }
+    if (nowMs - last > (s.state === "playing" ? STALE_MS : STALE_STILL_MS)) { closeSession(clientId, { at: last, reason: "silent" }); n++; continue; }
     const played = Date.parse(s.lastPlayAt || s.startedAt) || 0;
     if (s.state !== "playing" && nowMs - played > PAUSE_CLOSE_MS) { closeSession(clientId, { reason: "paused" }); n++; }
   }
