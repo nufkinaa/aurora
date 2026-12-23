@@ -83,6 +83,22 @@ const cleanTitle = (t) => {
 const make = (deps) => {
   const { store } = deps;
   const now = () => deps.now();
+  // A library film recommended before its IMDb id was known goes by that id from the
+  // moment the server learns it: its page, "Not for me" and the next send all ask by it.
+  let keyed = null;
+  const rekey = (recs) => {
+    const at = deps.idsRev();
+    if (at === keyed) return;
+    keyed = at;
+    for (const r of [...recs]) {
+      const imdbId = r && String(r.key).startsWith("lib:") ? deps.imdbIdOf(r.title.id) : null;
+      if (!imdbId) continue;
+      const twin = recs.find((o) => o && o.key === imdbId && o.from === r.from && o.to === r.to);
+      if (twin) { twin.dismissedAt = twin.dismissedAt || r.dismissedAt; recs.splice(recs.indexOf(r), 1); continue; }
+      r.key = imdbId;
+      r.title = { ...r.title, imdbId, key: imdbId };
+    }
+  };
   const data = () => {
     const d = store.data;
     if (!d || typeof d !== "object") store.data = blank();
@@ -90,6 +106,7 @@ const make = (deps) => {
     if (!Array.isArray(s.recs)) s.recs = [];
     if (!s.sends || typeof s.sends !== "object") s.sends = {};
     if (!s.settings || typeof s.settings !== "object") s.settings = {};
+    rekey(s.recs);
     return s;
   };
   // per recipient: moves on every change that can change what they see
@@ -547,6 +564,8 @@ const realDeps = () => {
       locked: !!p.locked, kids: profiles.kidsOf(p.id),
     })),
     titleState: stateFor,
+    idsRev: () => identity.ensureStamped(),
+    imdbIdOf: (id) => (scanner.findById(id) || {}).imdbId || null,
     ageCheck: (pid, title) => {
       const k = profiles.kidsOf(pid);
       if (!k) return "ok";
