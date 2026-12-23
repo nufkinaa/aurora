@@ -353,12 +353,14 @@ const create = (deps = {}) => {
     const k = `p|${id}`;
     const hit = people().data[k];
     if (fresh(hit, hit && hit.partial ? PARTIAL_TTL : PERSON_TTL)) return hit.data;
+    const asked = once(k, async () => {
+      const { data, partial } = await fetchPerson(id);
+      put(people(), k, { data, ...(partial ? { partial: true } : {}) }, MAX_PEOPLE);
+      return data;
+    });
+    if (hit && hit.v === V && hit.data && !hit.partial) { asked.catch(() => {}); return hit.data; } // (an old one is sent, and renewed behind it)
     try {
-      return await once(k, async () => {
-        const { data, partial } = await fetchPerson(id);
-        put(people(), k, { data, ...(partial ? { partial: true } : {}) }, MAX_PEOPLE);
-        return data;
-      });
+      return await asked;
     } catch (e) {
       if (hit && hit.v === V && hit.data) return hit.data; // TMDB is down: last known beats nothing
       throw e;
@@ -438,21 +440,29 @@ const create = (deps = {}) => {
     const picked = choose(data, { owned: ownedOf });
     // Titles not seen before: look them up, PARALLEL at a time, until the
     // budget is spent. The lookups carry on after it — the next answer has them.
-    const missing = picked.map((x) => x.credit).filter((c) => !titleCached(c));
+    // (one that is only due again is taken as it is, and looked up behind the answer.)
+    const due = picked.map((x) => x.credit).filter((c) => !titleCached(c));
+    const isKnown = (c) => { const t = titles().data[titleKey(c)]; return !!t && t.v === V && t.a == null && !t.c; }; // (no age rating yet: due every week)
+    const missing = due.filter((c) => !isKnown(c));
+    const again = due.filter(isKnown);
+    const lookUp = (list) => {
+      const queue = [...list];
+      const worker = async () => {
+        while (queue.length) await quiet(titleFetch(queue.shift()));
+      };
+      return Promise.all(Array.from({ length: Math.min(PARALLEL, queue.length) }, worker));
+    };
     let partial = false;
-    if (missing.length) {
-      if (!key()) partial = true;
-      else {
-        const queue = [...missing];
-        const worker = async () => {
-          while (queue.length) await quiet(titleFetch(queue.shift()));
-        };
-        const all = Promise.all(Array.from({ length: Math.min(PARALLEL, queue.length) }, worker));
+    if (!key()) partial = due.length > 0;
+    else {
+      if (missing.length) {
+        const all = lookUp(missing);
         let timer;
         const timeout = new Promise((r) => { timer = setTimeout(() => r("late"), Math.max(0, budgetMs)); });
         if ((await Promise.race([all, timeout])) === "late") partial = true;
         clearTimeout(timer);
       }
+      lookUp(again).catch(() => {});
     }
     const credits = [];
     for (const { credit: c, dept, owned: own } of picked) {
