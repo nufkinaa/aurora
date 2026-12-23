@@ -7,11 +7,13 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const http = require("http");
+const net = require("net");
 const express = require("express");
 
 const rangeserve = require("../src/lib/rangeserve");
 const diskread = require("../src/lib/diskread");
 const scanner = require("../src/media/scanner");
+const until = require("./support/until");
 
 let dir, file, mp4, server, base;
 const BYTES = Buffer.alloc(3 * 1024 * 1024 + 123);
@@ -149,4 +151,35 @@ test("a client that stopped reading is let go after the stall time", async () =>
   assert.equal(fakeSock.destroyed, false);
   assert.equal(rangeserve._internals.sweep(t + 2000, 1000), 1);
   assert.equal(fakeSock.destroyed, true);
+});
+
+test("…also when the server has handed over the last of the answer, and it was not taken", async () => {
+  let res = null;
+  const part = Buffer.alloc(1024 * 1024);
+  let taken = 0;
+  const server = http.createServer((req, r) => {
+    res = r;
+    rangeserve.watch(r);
+    const more = () => { taken++; if (!r.writableEnded) r.write(part, more); };
+    more(); // (as much as the two sockets hold)
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const asleep = net.connect(server.address().port, "127.0.0.1");
+  asleep.on("error", () => {});
+  try {
+    asleep.pause();
+    asleep.write("GET / HTTP/1.1\r\nHost: x\r\n\r\n");
+    const { sweep } = rangeserve._internals;
+    let had = -1;
+    await until(async () => { had = taken; await new Promise((r) => setTimeout(r, 200)); return res && taken === had; }, "nothing more is taken");
+    res.end();
+    const t = Date.now();
+    sweep(t, 1000); // first look: notes the count
+    assert.equal(sweep(t + 2000, 1000), 1, "let go");
+    await until(() => res.destroyed, "its connection is closed");
+  } finally {
+    asleep.destroy();
+    server.closeAllConnections();
+    server.close();
+  }
 });
