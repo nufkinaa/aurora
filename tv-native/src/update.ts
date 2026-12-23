@@ -9,11 +9,11 @@ import {isPhone} from './formFactor';
 import {cleanExit, reportError, tmValue, updateOffered} from './telemetry'; // [analytics]
 
 // Keep in lockstep with android/app/build.gradle versionName on each release.
-export const APP_VERSION = '5.9.17';
+export const APP_VERSION = '6.0.0';
 // [android-phone] The phone app's own series (build.gradle's `auroraPhone` block:
 // versionName / versionCode), announced by the server at /phone-version.json from
 // public/aurora-phone.apk and fetched from /download/phone.
-export const PHONE_APP_VERSION = '1.1.14';
+export const PHONE_APP_VERSION = '2.0.0';
 /** The version of the app that is running (the TV's or the phone's). */
 export const runningVersion = () => (isPhone() ? PHONE_APP_VERSION : APP_VERSION);
 
