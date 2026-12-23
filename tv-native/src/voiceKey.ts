@@ -10,14 +10,17 @@
 import {Linking} from 'react-native';
 import {captureVoiceKey, onVoiceKey, searchLinkQuery, searchVoiceKey} from './voice';
 import {currentRouteName, navRef, pushScreen} from './rootNav';
+import {linkHeard, linkToOpen} from './homeScreen';
 
+const heard = {last: null as string | null, run: 0}; // (the screens are made again when somebody else comes in)
 export const wireVoiceKey = () => {
   const offKey = captureVoiceKey(() => {
     onVoiceKey(currentRouteName(), searchVoiceKey(), () => pushScreen('Search', {voice: true}));
   });
   const open = (url: string | null) => {
     const q = searchLinkQuery(url);
-    if (q == null) return;
+    if (url == null || q == null) return;
+    linkHeard(url, heard);
     // the navigator may not be up yet on a cold start
     let tries = 0;
     const go = () => {
@@ -29,7 +32,7 @@ export const wireVoiceKey = () => {
     };
     go();
   };
-  Linking.getInitialURL().then(open).catch(() => {});
+  linkToOpen(heard).then(open).catch(() => {});
   const sub = Linking.addEventListener('url', e => open(e.url));
   return () => {
     offKey();
