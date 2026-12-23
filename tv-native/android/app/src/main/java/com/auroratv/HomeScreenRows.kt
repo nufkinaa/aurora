@@ -149,7 +149,8 @@ object HomeScreenRows {
   /**
    * Makes [table] say [tiles] and nothing else, in one go: the launcher is told once and never draws the row empty
    * or half of it, whatever becomes of the app meanwhile. An entry that says what it said is left alone, and one
-   * that somebody took off on the TV's home screen stays off until more of it has been watched.
+   * that somebody took off on the TV's home screen stays off until more of it has been watched (so it is kept, unseen,
+   * also while the list has no room for it).
    */
   private fun swap(cr: ContentResolver, table: Uri, tiles: List<Tile>): Int {
     val left = LinkedHashMap<String, Tile>()
@@ -163,11 +164,12 @@ object HomeScreenRows {
         val id = has(ID) ?: ""
         val t = left.remove(id)
         val off = has(TvContractCompat.PreviewPrograms.COLUMN_BROWSABLE) == "0"
-        if (t == null || (if (off) has(PLACE) != t.values.getAsString(PLACE) else t.again)) {
+        if (off && (t == null || has(PLACE) == t.values.getAsString(PLACE))) continue
+        if (t == null || off || t.again) {
           // (the launcher asks once for a picture, and shows what was taken off only when it is a new entry)
           ops.add(ContentProviderOperation.newDelete(uri).build())
           if (t != null) left[id] = t
-        } else if (!off) {
+        } else {
           if (t.after != null && (has(TIME)?.toLong() ?: 0) in t.after + 1..t.values.getAsLong(TIME)) t.values.remove(TIME)
           for (k in SOMETIMES) if (!t.values.containsKey(k)) t.values.putNull(k)
           if (t.values.keySet().any { has(it) != t.values.getAsString(it) }) ops.add(ContentProviderOperation.newUpdate(uri).withValues(t.values).build())
