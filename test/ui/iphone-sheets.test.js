@@ -82,6 +82,27 @@ for (const lands of [0, 90]) {
   });
 }
 
+// "Marked as watched, Undo" stays for some seconds. It lay over the lines of the next sheet, and
+// took the press that was meant for Details, still when it had faded out.
+ui.test("news on the screen lies over no line of a menu, and takes no press once it fades", on, async (h) => {
+  const { page, lib, goto } = h;
+  const { press, hold } = await begin(h);
+  await goto("#/movies");
+  await page.evaluate(async () => { (await import("/js/ui.js")).toast("Marked as watched", null, { label: "Undo", onClick: () => {} }).id = "news"; });
+  await hold(card(page, lib.film1.title));
+  await lines(page).first().waitFor();
+  await page.waitForTimeout(320);
+  const covered = () => page.evaluate(() => {
+    if (!document.getElementById("news")) return "the news has gone";
+    return [...document.querySelectorAll(".menu-line")].filter((l) => { const r = l.getBoundingClientRect(); return [0.1, 0.5, 0.9].some((x) => !l.contains(document.elementFromPoint(r.left + r.width * x, r.top + r.height / 2))); }).map((l) => l.textContent).join(", ");
+  });
+  assert.equal(await covered(), "");
+  await press(line(page, "Details"));
+  await stays(page, /^#\/movie\//, "Details, with news on the screen");
+  await page.evaluate(async () => { const n = (await import("/js/ui.js")).toast("Something else"); n.id = "fading"; n.classList.add("hide"); });
+  assert.ok(await page.evaluate(() => { const n = document.getElementById("fading"); const r = n.getBoundingClientRect(); return !n.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }), "what fades takes no press");
+});
+
 ui.test("Continue Watching: held, and by its dots", on, async (h) => {
   const { page, lib, goto, api } = h;
   const { me, press, hold } = await begin(h);
