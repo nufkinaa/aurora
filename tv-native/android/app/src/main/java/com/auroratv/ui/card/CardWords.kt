@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.RenderNode
 import android.graphics.Shader
@@ -18,8 +19,11 @@ import androidx.annotation.RequiresApi
 import com.auroratv.ui.UiTheme
 import com.facebook.react.uimanager.PixelUtil
 
-/** What a card shows over its picture. `pct`: 0 to 100, -1 = no bar. `tile`: the words of a card without a picture. */
-data class CardContent(val title: String = "", val sub: String = "", val pct: Int = -1, val tile: String = "") {
+/**
+ * What a card shows over its picture. `pct`: 0 to 100, -1 = no bar. `tile`: the words of a card without a picture.
+ * `going`: what somebody is in the middle of: a point of light where they are, and its name may take two lines.
+ */
+data class CardContent(val title: String = "", val sub: String = "", val pct: Int = -1, val tile: String = "", val going: Boolean = false) {
   val any get() = title.isNotEmpty() || sub.isNotEmpty() || pct >= 0 || tile.isNotEmpty()
 }
 
@@ -35,6 +39,7 @@ object CardWords {
   private val tile by lazy { paint(14f, 700, UiTheme.inkDim) }
   private val track = Paint(Paint.ANTI_ALIAS_FLAG)
   private val light = Paint(Paint.ANTI_ALIAS_FLAG)
+  private val point = Paint(Paint.ANTI_ALIAS_FLAG)
   private val box = RectF()
 
   private fun dp(v: Float) = PixelUtil.toPixelFromDIP(v)
@@ -58,6 +63,11 @@ object CardWords {
       .build()
   }
 
+  private fun pad(poster: Boolean) = dp(if (poster) 9f else 11f)
+
+  /** Its name stands on two lines of a landscape card. */
+  fun isTall(c: CardContent, w: Int) = c.going && title.measureText(c.title) > w - 2 * pad(false)
+
   fun draw(canvas: Canvas, c: CardContent, w: Int, h: Int) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || !canvas.isHardwareAccelerated) return paintTo(canvas, c, w, h)
     val key = "$w|$h|${PixelUtil.getDisplayMetricDensity()}|${Resources.getSystem().configuration.fontScale}|$c"
@@ -68,13 +78,14 @@ object CardWords {
 
   private fun paintTo(canvas: Canvas, c: CardContent, w: Int, h: Int) {
     val poster = h > w
-    val pad = dp(if (poster) 9f else 11f)
+    val pad = pad(poster)
     val room = (w - 2 * pad).toInt()
     if (room <= 0) return
     var foot = h - dp(10f)
     if (c.pct >= 0) {
       box.set(pad, foot - dp(4f), w - pad, foot)
       bar(canvas, c.pct / 100f)
+      if (c.going) here(canvas, box.left + box.width() * c.pct / 100f, box.centerY())
       foot = box.top - dp(8f)
     }
     if (c.tile.isNotEmpty()) {
@@ -89,7 +100,7 @@ object CardWords {
     }
     for ((text, paint) in arrayOf(c.sub to sub, c.title to if (poster) name else title)) {
       if (text.isEmpty()) continue
-      val l = lay(text, paint, room, if (paint === name) 3 else 1, centre = false)
+      val l = lay(text, paint, room, if (paint === name) 3 else if (c.going && paint === title) 2 else 1, centre = false)
       foot -= l.height
       canvas.save()
       canvas.translate(pad, foot)
@@ -110,6 +121,17 @@ object CardWords {
     }
     canvas.drawRoundRect(box.left, box.top, box.left + maxOf(box.height(), box.width() * p), box.bottom, r, r, light)
   }
+
+  /** A point of light on the line: where they are. */
+  private fun here(canvas: Canvas, x: Float, y: Float) {
+    val r = dp(15f)
+    point.shader = (point.shader ?: RadialGradient(0f, 0f, r, GLOW, GLOW_AT, Shader.TileMode.CLAMP)).apply {
+      setLocalMatrix(Matrix().apply { setTranslate(x, y) })
+    }
+    canvas.drawCircle(x, y, r, point)
+  }
+  private val GLOW = intArrayOf(-1, -1, 0x8CD6E6FF.toInt(), 0x3396BEFF, 0x0096BEFF)
+  private val GLOW_AT = floatArrayOf(0f, 0.16f, 0.26f, 0.5f, 0.8f)
 
   /** The least recently drawn goes first. */
   @RequiresApi(Build.VERSION_CODES.Q)

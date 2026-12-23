@@ -5,6 +5,7 @@ const scanner = require("../media/scanner");
 const profiles = require("../profiles");
 const discover = require("../media/discover");
 const hero = require("../media/hero");
+const suggest = require("../media/suggest");
 const homerows = require("../media/homerows");
 const readyRow = require("../media/readyrow");
 const goneTitles = require("../media/gonetitles");
@@ -986,8 +987,8 @@ router.get("/api/search", heavy.middleware(), async (req, res) => {
   }
 });
 
-// Tiny seeded PRNG (mulberry32) + a (profile, day) seed for the home page's
-// sampled rows — see the `random:` note at the hero.select call.
+// Tiny seeded PRNG (mulberry32) + a (profile, day) seed: varied from day to day, and the
+// same bytes within one, so a second visit is answered with a 304.
 const mulberry32 = (seed) => () => {
   seed |= 0;
   seed = (seed + 0x6d2b79f5) | 0;
@@ -1092,29 +1093,36 @@ const homeSteps = function* (profileId, kid, slim) {
   const streamItems = profileId ? profiles.getStreamItems(profileId) : {};
   const watched = watchedLib().watchedIndex({ progress, streamItems });
 
-  // The lead title and the ones around it: src/media/hero.js. It reads its own
-  // pool from memory and never blocks; the warm fills it for next time.
-  hero.warm().catch(() => {});
-  const heroItems = hero.select({
-    local,
-    streamAll,
-    ratings,
-    likedGenres,
-    progress,
-    streamItems,
-    watched,
-    allow: may,
-    // Seeded per (profile, day): varied from day to day, and the same bytes
-    // within one, so a second visit is answered with a 304.
-    random: dailyRandom(profileId),
-  });
+  const cw = profileId ? profiles.continueWatching(profileId) : [];
+  // Every name of what this person has begun, finished, rated, put away or said "Not for me" to.
+  const known = new Set(Object.keys(ratings));
+  for (const [id, row] of Object.entries(progress)) {
+    const file = scanner.findById(id);
+    if (file && file.showId) known.add(file.showId); // mid-way through it: that is Continue Watching's
+    if (!(row.position > 0 || row.finished)) continue;
+    known.add(id);
+    if (streamItems[id] && streamItems[id].imdbId) known.add(streamItems[id].imdbId);
+  }
+  for (const i of cw) for (const k of [i.id, i.imdbId, i.showId]) if (k) known.add(k);
+  if (profileId) {
+    for (const more of [() => recsLib().touchedBy(profileId), () => householdLib().instance().dismissedBy(profileId)]) {
+      try { for (const k of more()) known.add(k); } catch {}
+    }
+  }
+  const listed = profileId ? profiles.getWatchlist(profileId).map((e) => (typeof e === "string" ? e : e.imdbId || e.id)) : [];
   yield;
 
   // ---- the rows, in reading order (media/homerows.js decides who gets in) ----
   const mine = [];
   let engine = null;
+  // What the large picture suggests today: media/suggest.js.
+  hero.warm().catch(() => {}); // (its day's pool: read from memory here, filled for next time)
+  const day = dayNumber();
+  const who = `${profileId || ""}|${kid ? kid.maxAge : ""}`;
+  const gone = (i) => known.has(i.id) || known.has(i.imdbId) || !!(may && !may(i));
+  const cardFor = (key) => recsLib().cardFor(key) || scanner.findById(key) || [...hero.poolCached(), ...streamAll].find((i) => suggest.keyOf(i) === key) || null;
+  let lead = suggest.held(who, day, { gone, cardFor });
   if (profileId) {
-    const cw = profiles.continueWatching(profileId);
     // `live`: these cards are the person's own playing state, not a ranking.
     // A device that merges a new answer into what it shows takes this row as
     // the server sends it (public/js/homeMerge.js), so a finished film never
@@ -1159,30 +1167,30 @@ const homeSteps = function* (profileId, kid, slim) {
     // The recommender (media/recs). It answers null until its index is in
     // memory, a moment after a start, and for a person it knows nothing about.
     try {
-      const seen = new Set([
-        ...Object.keys(ratings), // a rated title has been seen by definition
-        ...profiles.getWatchlist(profileId).map((e) => (typeof e === "string" ? e : e.imdbId)),
-      ]);
-      for (const [id, row] of Object.entries(progress)) {
-        const file = scanner.findById(id);
-        if (file && file.showId) seen.add(file.showId); // mid-way through it: that is Continue Watching's
-        if (!(row.position > 0 || row.finished)) continue;
-        seen.add(id);
-        if (streamItems[id] && streamItems[id].imdbId) seen.add(streamItems[id].imdbId);
-      }
       engine = yield* recsLib().homeRowSteps({
         profileId,
-        used: [...heroItems.flatMap((i) => [i.id, i.imdbId]), ...cw.flatMap((i) => [i.id, i.imdbId, i.showId]), ...seen]
+        used: [...lead.map((x) => x.key), ...listed, ...known]
           .filter((k) => typeof k === "string" && k),
         allow: may,
         allowKey: kid ? String(kid.maxAge) : "",
+        lead: suggest.COUNT - lead.length,
+        ready: suggest.canStart,
       });
+      if (engine) lead.push(...engine.lead.map((card) => ({ key: suggest.keyOf(card), why: card.why, card })));
     } catch (e) {
       console.warn("[recs] home rows failed:", e && e.message ? e.message : e);
     }
   }
   yield;
-  const { picked, why, other, themes } = homerows.placesFor(engine ? engine.rows : [], dayNumber());
+  if (lead.length < suggest.COUNT) {
+    lead = suggest.fill(lead, {
+      who, day, gone, cardFor, listed, local, streamAll, random: dailyRandom(profileId),
+      below: engine ? engine.usedKeys : null, about: { ratings, likedGenres, progress, streamItems, watched },
+    });
+  }
+  suggest.keep(who, day, lead);
+  yield;
+  const { picked, why, other, themes } = homerows.placesFor(engine ? engine.rows : [], day);
 
   // New movies. Cinemeta's date is the one in CINEMAS, when nobody can watch it
   // at home yet, so media/availability.js asks TMDB what matters and the two
@@ -1230,7 +1238,7 @@ const homeSteps = function* (profileId, kid, slim) {
   // consumers turned out to all read seasons from /api/item/:id.
   const strip = slim ? tvStrip : cardStrip;
   return {
-    hero: heroItems.map((i) => strip(i, { synopsis: true })),
+    hero: suggest.cardsOf(lead, recsLib().lengthOf).map((i) => strip(i, { synopsis: true })),
     rows: rows.map((r) => ({ ...r, items: r.items.map((i) => strip(i)) })),
   };
 };

@@ -10,7 +10,7 @@
 // can be on screen for this focus plus a margin, following focus one card per
 // press. The cards sit in recycled SLOTS (shelfPool.ts), so a step hands a
 // mounted card a new title instead of building one.
-import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {View, Text, StyleSheet, TVFocusGuideView} from 'react-native';
 import Card, {CARD_W, CARD_H, FRAME_W, FRAME_H} from './Card';
 import {HeroItem} from '../api';
@@ -21,7 +21,7 @@ import {prefetchable} from '../cardArt';
 import {ROW_GAP} from '../homeLayout';
 import {artIdle, limits} from '../artPrefetch';
 import {isLowRam} from '../perfTier';
-import {assignSlots, outside} from '../shelfPool';
+import {assignSlots, handOver, outside} from '../shelfPool';
 import {pinFocused, Pin} from '../shelfPin';
 import AuroraRow from '../specs/AuroraRowNativeComponent';
 import theme, {useTvMetrics} from '../theme';
@@ -31,6 +31,11 @@ const {colors, fontSize, spacing, CLEARANCE, CANCEL} = theme;
 // Cards to the LEFT of the focused one once the row slides: one, so the row
 // reads as a strip with something behind you.
 const LEAD = 1;
+
+/** What Home asks of its first shelf: the focus on the card that had it last, or on the first one. */
+export type RowApi = {requestTVFocus: () => void; first: () => void};
+// A press this soon after the title under the ring was replaced was meant for the one that stood there.
+const MEANT_MS = 450;
 
 // What identifies a card on the shelf (shelfPool.ts).
 const keyOf = (item: HeroItem, index: number) => item.id || item.imdbId || `${item.title}-${index}`;
@@ -69,8 +74,20 @@ function Row({
   onRemove,
   caption,
   holdsFocus,
+  aside,
+  api: out,
+  opens,
+  follows,
 }: {
   title: string;
+  // stands beside the heading, and draws itself anew without the shelf
+  aside?: React.ReactNode;
+  // (these four are Home's first shelf's: the same functions for as long as it is there)
+  api?: React.RefObject<RowApi | null>;
+  // Home opens with the focus on the first card: asked once, as the shelf is made
+  opens?: () => boolean;
+  // nobody has touched the remote: what a new answer puts first is put under the focus
+  follows?: () => boolean;
   // [household] the cards print their own line (item.meta, "From Dana") — Card's `caption`
   caption?: boolean;
   items: HeroItem[];
@@ -128,17 +145,51 @@ function Row({
   const me = useRef({}).current;
   const focusKey = useRef<string | null>(null);
   const focusItem = useRef<HeroItem | undefined>(undefined);
+  // The slots: which title each one shows.
+  const slotKeys = useRef<(string | null)[]>([]);
+  // Read through a ref: `items` in focusCard's deps would hand every card a
+  // new onFocus (and a re-render) each time Home's data is replaced.
+  const itemsRef = useRef<HeroItem[]>([]);
+  // The title the ring was on when a new answer put another one there.
+  const replaced = useRef<{at: number; was: HeroItem} | null>(null);
+  // Its title is on its way out: the focus belongs on the card that takes this place.
+  const refocusAt = useRef<number | null>(null);
   const pinned = useMemo(() => {
+    // Home was opened on the first card and nobody has touched the remote: what they saw last, on whatever
+    // device, stands under the ring, in the view that has the focus.
+    const first = (items || [])[0];
+    const was = itemsRef.current[0];
+    if (first && was && pinShelf === me && lastIdx.current === 0 && focusKey.current !== pinKey(first) && follows?.()) {
+      slotKeys.current = handOver(slotKeys.current, keyOf(was, 0), keyOf(first, 0));
+      focusKey.current = pinKey(first);
+      focusItem.current = first;
+      replaced.current = {at: Date.now(), was};
+      return {list: items, pin: null, now: first};
+    }
     // Continue Watching (the shelf with a ✕) never holds a title its re-read
     // dropped: that title is finished, or its series' card is the next
     // episode now — held, it stood beside its successor (cw-fix, 2026-11-19).
     const pin: Pin<HeroItem> | null =
-      pinShelf === me && focusKey.current != null ? {key: focusKey.current, index: lastIdx.current, item: onRemove ? undefined : focusItem.current} : null;
-    return {list: pinFocused(items || [], pinKey, pin), pin};
+      pinShelf === me && focusKey.current != null && (!holdsFocus || holdsFocus(rowIndex ?? 0)) ? {key: focusKey.current, index: lastIdx.current, item: onRemove ? undefined : focusItem.current} : null;
+    // The title under the ring has left this shelf: the card now in its place is drawn by the view that has the
+    // focus. (Any other would leave that view to a card coming in at the far end, and the shelf would follow it.)
+    const gone = itemsRef.current[lastIdx.current];
+    const at = Math.min(lastIdx.current, (items || []).length - 1);
+    const next = onRemove && pinShelf === me && (pin || refocusAt.current != null) ? (items || [])[at] : undefined;
+    if (gone && next && !(items || []).some(it => pinKey(it) === pinKey(gone))) {
+      slotKeys.current = handOver(slotKeys.current, keyOf(gone, lastIdx.current), keyOf(next, at));
+      lastIdx.current = at;
+      focusKey.current = pinKey(next);
+      focusItem.current = next;
+      return {list: items || [], pin, now: next};
+    }
+    return {list: pinFocused(items || [], pinKey, pin), pin, now: null};
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items]);
   const list = pinned.list;
+  itemsRef.current = list;
   useEffect(() => {
+    if (pinned.now) onItemFocus?.(pinned.now, rowIndex ?? 0);
     const p = pinned.pin;
     if (!p) return;
     const server = (items || []).findIndex(it => pinKey(it) === p.key);
@@ -149,8 +200,10 @@ function Row({
     // handed to an entering card under the focus. The refocus effect below
     // (the ✕'s) runs in this same commit.
     if (server < 0 && onRemove) {
-      focusKey.current = null;
-      focusItem.current = undefined;
+      if (!pinned.now) {
+        focusKey.current = null;
+        focusItem.current = undefined;
+      }
       if ((items || []).length && (!holdsFocus || holdsFocus(rowIndex ?? 0))) refocusAt.current = lastIdx.current;
     }
     // (adb logcat -s ReactNativeJS | grep "\[row\] reread") kept=held: the re-read no longer
@@ -185,7 +238,25 @@ function Row({
     }
     return fn;
   };
-  const refocusAt = useRef<number | null>(null);
+  const claims = useRef<boolean | undefined>(undefined);
+  if (claims.current === undefined) claims.current = !!opens?.();
+  useLayoutEffect(() => {
+    if (!out) return;
+    const go = (index: number) => {
+      const el = cardEls.get(index);
+      el?.requestTVFocus?.();
+      return !!el;
+    };
+    const first = () => {
+      if (go(0)) return;
+      setAt(p => ({...p, f: 0, dir: 1, keep: null}));
+      setTimeout(() => go(0), REFOCUS_MS); // (it is mounted by then)
+    };
+    out.current = {first, requestTVFocus: () => void (go(lastIdx.current) || first())};
+    return () => {
+      out.current = null;
+    };
+  }, [out, cardEls]);
   const removeCard = useCallback(
     (item: HeroItem) => {
       if (focusKey.current === pinKey(item)) {
@@ -197,17 +268,14 @@ function Row({
     },
     [onRemove],
   );
-  // Read through a ref: `items` in focusCard's deps would hand every card a
-  // new onFocus (and a re-render) each time Home's data is replaced.
-  const itemsRef = useRef(list);
-  itemsRef.current = list;
   const dirRef = useRef<Dir>(1);
   // the run of presses this one belongs to (rowWindow.ts runMargins)
   const runRef = useRef<Run | null>(null);
   const focusCard = useCallback(
     (item: HeroItem, index: number) => {
+      claims.current = false;
       onItemFocus?.(item, rowIndex ?? 0);
-      cardFocused();
+      if (!follows?.()) cardFocused(); // (not as Home opens: its first words are not about a button)
       pinShelf = me;
       focusKey.current = pinKey(item);
       focusItem.current = item;
@@ -262,7 +330,7 @@ function Row({
         return aheadOf(w, dir, count, limits().row).map(i => prefetchable(list[i], {wide, frame: wide}));
       });
     },
-    [onItemFocus, rowIndex, geom, wide, me],
+    [onItemFocus, follows, rowIndex, geom, wide, me],
   );
 
   const window = useMemo(() => list.slice(from, to), [list, from, to]);
@@ -282,8 +350,7 @@ function Row({
     }, REFOCUS_MS);
     return () => clearTimeout(t);
   }, [list, cardEls, rowIndex]);
-  // The slots: which title each one shows, and where on the shelf.
-  const slotKeys = useRef<(string | null)[]>([]);
+  // The slots, and where on the shelf each one stands.
   const slots = useMemo(() => {
     const at = new Map<string, number>();
     list.forEach((it, i) => at.set(keyOf(it, i), i));
@@ -302,10 +369,25 @@ function Row({
     return {items: index.map(i => (i < 0 ? null : list[i])), index};
   }, [list, window, from, to]);
 
+  const press = useCallback(
+    (item: HeroItem) => {
+      const r = replaced.current;
+      onSelect(r && item === itemsRef.current[0] && Date.now() - r.at < MEANT_MS ? r.was : item);
+    },
+    [onSelect],
+  );
+
   if (!items || items.length === 0) return null;
   return (
     <View style={styles.row}>
-      <Text style={styles.title}>{title}</Text>
+      {aside ? (
+        <View style={styles.head}>
+          <Text style={[styles.title, styles.beside]}>{title}</Text>
+          {aside}
+        </View>
+      ) : (
+        <Text style={styles.title}>{title}</Text>
+      )}
       {/* trapFocusLeft/Right: at the ends of a row, a horizontal press must be
           a no-op — without the traps Android's proximity search hops to a card
           in ANOTHER row, which reads as focus "jumping to the wrong place".
@@ -336,7 +418,8 @@ function Row({
                   item={item}
                   index={index}
                   ref={refFor(index)}
-                  onPress={onSelect}
+                  onPress={press}
+                  hasTVPreferredFocus={claims.current && index === 0}
                   onFocus={focusCard}
                   wide={wide}
                   frame={wide}
@@ -372,6 +455,8 @@ export const styles = StyleSheet.create({
     paddingLeft: spacing.contentLeft,
     paddingRight: spacing.pageX,
   },
+  head: {flexDirection: 'row', alignItems: 'baseline'},
+  beside: {paddingRight: 14},
   // No overflow:'hidden'. The cards that slide past the left edge are simply not
   // mounted (rowWindow.ts), and clipping here
   // would cut the focus halo off the top and bottom of every card — the same
