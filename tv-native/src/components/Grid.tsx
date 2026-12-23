@@ -191,7 +191,7 @@ export default function Grid({
   const claims = useListClaim('grid', claim && items.length > 0);
   const claimFirst = claims(0);
   const cardsOf = (i: number, key: string) => (
-    <Cards key={key} row={rows[i]} top={rows[i].y} gap={gap} cols={cols} dim={dim} claim={claimFirst} nodeAt={nodeAt} markOf={markOf} onOpen={onOpen} onFocus={onFocus} />
+    <Cards key={key} row={rows[i]} top={headH + rows[i].y} gap={gap} cols={cols} dim={dim} claim={claimFirst} nodeAt={nodeAt} markOf={markOf} onOpen={onOpen} onFocus={onFocus} />
   );
 
   return (
@@ -200,8 +200,10 @@ export default function Grid({
       <View collapsable={false} style={{height: headH}}>
         {head}
       </View>
+      {/* (from the page's top, not from under its head: places are rounded to pixels one by one, and in two
+          steps every other row stood one off) */}
       {last ? (
-        <AuroraWall removeClippedSubviews style={{height: last.y + last.h}}>
+        <AuroraWall removeClippedSubviews style={{marginTop: -headH, height: headH + last.y + last.h}}>
           {slots.map((i, slot) => (i == null ? null : cardsOf(i, `slot-${slot}`)))}
           {titles.map(i => cardsOf(i, rows[i].key))}
         </AuroraWall>
