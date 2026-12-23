@@ -540,7 +540,7 @@ const dressed = (cards) => {
 // say). What names neither goes first ("show me", "on TV tonight", "a series of murders", "not a
 // series"), then what stands after "like": that is a title. (js/finds.js and the app's finds.ts
 // have the same for their heading. סדרתי is a serial killer's, סרטן is cancer.)
-const ASIDE = /\b(to show|show (me|us|some\w*|any\w*))\b|\b(that|which|who|it) shows\b|\bon ((the|my|our) )?tv\b|\bseries of\b|\b(not|no) (an? )?(tv )?(movies?|films?|shows?|series)\b|(^|\s)(לא|בלי) (סדר(ה|ת|ות)|סרט)|(['’]d|\bwould|\bfeels?) like\b/gi;
+const ASIDE = /\b(to show|show (me|us|some\w*|any\w*))\b|\b(that|who|it) shows\b|\bon ((the|my|our) )?tv\b|\bseries of\b|\b(not|no) (an? )?(tv )?(movies?|films?|shows?|series)\b|(^|\s)(לא|בלי) (סדר(ה|ת|ות)|סרט)|(['’]d|\bwould|\bfeels?) like\b/gi;
 const LIKE = /\b(like|similar to)\b|(^|\s)כמו\s/i;
 const SHOWS = /\b(shows?|(mini)?series|sitcoms?|tv)\b|סדר(ה|ת|ות)(?!י)/i;
 const FILMS = /\b(movies?|films?)\b|סרט(?![ןנ])/i;

@@ -387,6 +387,7 @@ test("a question that names films or shows gets those: the apps ask for half and
     "the greatest showman kind of music": "movie,show",
     "סדרת מתח ישראלית טובה": "show",
     "סרט מצחיק לכל המשפחה": "movie",
+    "which shows are good right now": "show",
     // words that only look like it
     "something funny to watch on TV tonight": "movie,show",
     "something to show the kids tonight": "movie,show",

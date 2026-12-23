@@ -40,6 +40,7 @@ test("a question about shows is one that names them: not \"show me\", not a titl
     ["משהו כמו הסדרה פאודה", false],
     ["I'd like a show about chess", true],
     ["סדרה על רופאים שמטפלים בסרטן", true],
+    ["which shows are good right now", true],
     ["something funny to watch on TV tonight", false],
     ["something to show the kids tonight", false],
     ["a thriller about a series of murders", false],
