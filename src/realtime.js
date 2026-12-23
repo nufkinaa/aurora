@@ -9,6 +9,7 @@ const { JsonStore } = require("./lib/jsonstore");
 const netaddr = require("./lib/netaddr");
 const authlimit = require("./lib/authlimit");
 const { deviceWord } = require("./lib/util");
+const { viewerOf } = require("./lib/viewer");
 // Imports that have to stay inside functions (circular), asked for once instead of
 // on every call (lib/lazy.js): one runs per socket per broadcast.
 const lazy = require("./lib/lazy");
@@ -403,6 +404,7 @@ const stampSocket = (ws, req) => {
     }
     const sess = authzLib().sessionFor(req);
     ws.authed = !!sess;
+    ws.viewer = viewerOf(req);
     ws.profileId = sess ? sess.profile.id : null;
   } catch {}
 };
@@ -432,19 +434,27 @@ const tellPerson = (profileId, data) => {
   for (const c of screensOf(p)) sendTo(c.id, data);
 };
 // Something this person did on one device changes what their Home and My List hold: their
-// open devices read those again. Said once for a handful of changes, and only when there is
-// more than one device to say it to.
+// open devices read those again. Said once for a handful of changes, and not when the only one
+// open is the one it was done on (`by`: lib/viewer.js). One whose socket opens soon after is told
+// too: what its page shows may have been read before the change.
 const HOME_MOVED_MS = 1000;
-const homeMoving = new Map(); // profile id -> timer
-const homeMoved = (profileId) => {
-  if (homeMoving.has(profileId)) return;
-  const t = setTimeout(() => {
+const HOME_MOVED_NEWS_MS = 15 * 1000;
+const homeMoving = new Map(); // profile id -> who did it (null: several)
+const homeMovedAt = new Map(); // profile id -> when it was last said
+const homeMoved = (profileId, by) => {
+  if (homeMoving.has(profileId)) {
+    if (homeMoving.get(profileId) !== by) homeMoving.set(profileId, null);
+    return;
+  }
+  homeMoving.set(profileId, by);
+  setTimeout(() => {
+    const who = homeMoving.get(profileId);
     homeMoving.delete(profileId);
+    homeMovedAt.set(profileId, Date.now());
     const open = screensOf(profilesLib().list().find((x) => x.id === profileId));
-    if (open.length > 1) for (const c of open) sendTo(c.id, { type: "home_moved", profile: profileId });
-  }, HOME_MOVED_MS);
-  if (t.unref) t.unref();
-  homeMoving.set(profileId, t);
+    if (open.length === 1 && who && open[0].ws.viewer === who) return;
+    for (const c of open) sendTo(c.id, { type: "home_moved", profile: profileId });
+  }, HOME_MOVED_MS).unref?.();
 };
 // Has this person Aurora in front of them right now?
 const inFront = (profileId) => {
@@ -516,6 +526,7 @@ const handleMessage = (client, data, ws) => {
       } else if (data.app === "web") client.app = "web";
       seenOn(client, ws);
       broadcastAdmins({ type: "client_update", client: publicClient(client) });
+      if (Date.now() - (homeMovedAt.get(client.profileId) || 0) < HOME_MOVED_NEWS_MS) sendTo(client.id, { type: "home_moved", profile: client.profileId });
       try {
         if (client.profileId && client.visible !== false && require("./media/household").instance().hasLoved(client.profileId)) send(ws, JSON.stringify({ type: "household_loved", profile: client.profileId }));
       } catch {}

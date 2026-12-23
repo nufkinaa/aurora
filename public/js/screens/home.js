@@ -686,15 +686,20 @@ export const renderHome = async (root) => {
   };
   cleanups.push(onMessage("library_updated", again));
   // begun, finished or taken off on another device of yours
-  cleanups.push(onMessage("home_moved", (msg) => { if (msg.profile === pid && document.visibilityState === "visible") again(); }));
+  let movedMeanwhile = false; // (while this tab was not looked at)
+  cleanups.push(onMessage("home_moved", (msg) => {
+    if (msg.profile !== pid) return;
+    if (document.visibilityState === "visible") again(); else movedMeanwhile = true;
+  }));
   // marked as watched from a menu here: the big one or its card moves on at once
   addEventListener("aurora-watched", refresh);
   cleanups.push(() => removeEventListener("aurora-watched", refresh));
   cleanups.push(onMessage("household_recs", (msg) => { if (!msg || !msg.profile || msg.profile === pid) again(); }));
   let seenAt = Date.now();
   const onVisible = () => {
-    if (document.visibilityState !== "visible" || Date.now() - seenAt < 15000) return;
+    if (document.visibilityState !== "visible" || (!movedMeanwhile && Date.now() - seenAt < 15000)) return;
     seenAt = Date.now();
+    movedMeanwhile = false;
     again();
   };
   document.addEventListener("visibilitychange", onVisible);
