@@ -86,6 +86,20 @@ test("dates read like dates", () => {
   assert.equal(ip.fmtDate("soon"), "soon");
 });
 
+test("the page's styles: every kind of screen is written out, a phone gets a phone's page and a tablet no room for a rail that is not there", () => {
+  const css = ip.styles();
+  assert.doesNotMatch(css, /@custom-media|@media[^{]*\(--/, "a name no browser knows: its rules would never apply");
+  const phone = /@media (\(max-width: 560px\)[^{]*)\{\n:root \{ --x: 18px;/.exec(css);
+  assert.ok(phone, "a phone's margins");
+  assert.match(css, /@media \(max-width: 560px\)[^{]*\{ \.sky-far \{ background-image: url\(\/css\/n\/night-tall\.webp\)/, "and its own picture of the sky");
+  // of the :root rules for a tablet the last one counts, and that is this page's own
+  const roots = [...css.matchAll(/@media (\(pointer: coarse\)[^{]*)\{ :root \{([^}]*)\}/g)].filter((m) => /--safe-l:/.test(m[2]));
+  assert.ok(roots.length >= 2 && roots[0][2].includes("--rail"));
+  const own = roots[roots.length - 1];
+  assert.match(own[1], /min-width: 560\.02px/, "every tablet, so also one with a rail");
+  assert.match(own[2], /--safe-l: env\(safe-area-inset-left, 0px\);/);
+});
+
 // ---------- the QR encoder ----------
 const qr = () => import("../public/js/qr.js");
 
