@@ -268,10 +268,12 @@ const warm = new Map(); // url -> { at, p }
 const WARM_TTL = 90 * 1000;
 // `low` marks a prefetch: the browser queues it behind anything the screen
 // is actually waiting for (Fetch Priority API; ignored where unsupported).
-const warmed = (url, ttl = WARM_TTL, { low = false } = {}) => {
+// (`after`: what it is built from is still being written)
+const warmed = (url, ttl = WARM_TTL, { low = false, after = null } = {}) => {
   const hit = warm.get(url);
   if (hit && Date.now() - hit.at < ttl) return hit.p;
-  const p = json(url, low ? { priority: "low" } : {});
+  const ask = () => json(url, low ? { priority: "low" } : {});
+  const p = after ? after.then(ask) : ask();
   warm.set(url, { at: Date.now(), p });
   p.catch(() => warm.delete(url));
   return p;
@@ -293,24 +295,28 @@ const post = (url, body) =>
 
 const homeInFlight = new Map(); // profile id -> { p, gen }: the request on its way
 
-// Writes to the watch history still on their way. Home is built from that history, and leaving
-// the player saves and opens Home at the same moment: a Home read waits for those writes (a few
-// seconds at most), and one that set out before the latest write is not shared with a later
-// caller.
-const historyWrites = new Set();
+// Writes still on their way, and how many there were. Home is built from what they change, and
+// leaving the player saves and opens Home at the same moment: a read waits for them (a few seconds
+// at most), and an answer that set out before the latest one is asked for again: it would bring
+// back what was just taken off.
+//   historyWrite   what a profile's state holds: places, marks, stars (state.js refreshProgress)
+//   listWrite      what only Home and My List hold
+const writes = new Set();
+let writeGen = 0;
 let historyGen = 0;
-export const historyWritten = () => historyGen; // (moves with every write made here)
-const historyWrite = (p) => {
-  historyGen++;
-  historyWrites.add(p);
-  const done = () => { historyWrites.delete(p); };
+export const historyWritten = () => historyGen; // (moves with every write of the first kind)
+const listWrite = (p) => {
+  writeGen++;
+  writes.add(p);
+  const done = () => { writes.delete(p); };
   p.then(done, done);
   return p;
 };
-const HISTORY_WAIT_MS = 3000;
-const historySettled = () =>
-  historyWrites.size
-    ? Promise.race([Promise.allSettled([...historyWrites]), new Promise((r) => setTimeout(r, HISTORY_WAIT_MS))])
+const historyWrite = (p) => { historyGen++; return listWrite(p); };
+const WRITE_WAIT_MS = 3000;
+export const writesSettled = () =>
+  writes.size
+    ? Promise.race([Promise.allSettled([...writes]), new Promise((r) => setTimeout(r, WRITE_WAIT_MS))])
     : null;
 
 export const api = {
@@ -326,11 +332,11 @@ export const api = {
   home: (profileId) => {
     const key = profileId || "";
     const hit = homeInFlight.get(key);
-    if (hit && hit.gen === historyGen) return hit.p;
+    if (hit && hit.gen === writeGen) return hit.p;
     const url = `/api/home?profile=${encodeURIComponent(key)}`;
-    const wait = historySettled();
-    const entry = { gen: historyGen, p: null };
-    entry.p = (wait ? wait.then(() => json(url)) : json(url)).finally(() => {
+    const wait = writesSettled();
+    const entry = { gen: writeGen, p: null };
+    entry.p = (wait ? wait.then(() => json(url)) : json(url)).then((said) => (entry.gen === writeGen ? said : api.home(profileId))).finally(() => {
       if (homeInFlight.get(key) === entry) homeInFlight.delete(key);
     });
     homeInFlight.set(key, entry);
@@ -391,7 +397,16 @@ export const api = {
     if (episode) p.set("episode", episode);
     return json(`/api/library/for?${p.toString()}`).then((r) => (r && r.item) || null);
   },
-  discoverMeta: (type, id, { low = false } = {}) => warmed(`/api/discover/meta/${type}/${id}`, 10 * 60 * 1000, { low }),
+  // `ahead`: for a title nobody has reached for. Only what the server has on file: else null, and the
+  // title's page asks for itself.
+  discoverMeta: (type, id, { low = false, ahead = false } = {}) => {
+    const url = `/api/discover/meta/${type}/${id}`;
+    if (!ahead || warm.has(url)) return warmed(url, 10 * 60 * 1000, { low });
+    return json(`${url}?ahead=1`, { priority: "low" }).then((m) => {
+      if (m && !warm.has(url)) warm.set(url, { at: Date.now(), p: Promise.resolve(m) });
+      return m;
+    });
+  },
   discoverCollection: (type, id, tmdbId) =>
     json(
       `/api/discover/collection/${type}/${encodeURIComponent(id)}${tmdbId ? `?tmdbId=${tmdbId}` : ""}`,
@@ -632,14 +647,14 @@ export const api = {
   toggleWatchlist: (id, itemOrRef, add) => {
     forgetWarm(`/api/profiles/${id}/watchlist`); // the list is about to change
     forgetWarm(`/api/profiles/${id}/calendar`);
-    return post(`/api/profiles/${id}/watchlist`,
-      typeof itemOrRef === "string" ? { itemId: itemOrRef, add } : { stream: itemOrRef, add });
+    return listWrite(post(`/api/profiles/${id}/watchlist`,
+      typeof itemOrRef === "string" ? { itemId: itemOrRef, add } : { stream: itemOrRef, add }));
   },
-  watchlist: (id, { low = false } = {}) => warmed(`/api/profiles/${id}/watchlist`, 60 * 1000, { low }),
-  rate: (id, itemId, stars) => post(`/api/profiles/${id}/rating`, { itemId, stars }),
+  watchlist: (id, { low = false } = {}) => warmed(`/api/profiles/${id}/watchlist`, 60 * 1000, { low, after: writesSettled() }),
+  rate: (id, itemId, stars) => historyWrite(post(`/api/profiles/${id}/rating`, { itemId, stars })),
   // The end of a film. May it be asked about: yes once for each title, whatever screen it ends on.
   mayAskVerdict: (id, itemId) => post(`/api/profiles/${id}/verdict`, { itemId, ask: true }).then((r) => !!(r && r.ask)),
-  verdict: (id, itemId, verdict) => post(`/api/profiles/${id}/verdict`, { itemId, verdict }),
+  verdict: (id, itemId, verdict) => historyWrite(post(`/api/profiles/${id}/verdict`, { itemId, verdict })),
 
   // Recommendations between the people of the household (src/routes/household.js;
   // the rules: src/media/household.js). `id` is the acting profile.
@@ -653,12 +668,12 @@ export const api = {
   // ?grid=1: the month's days and the next-up line, only for apps that draw the month.
   calendar: (id, locale, tz, { low = false } = {}) => {
     const q = ["grid=1", locale ? `locale=${encodeURIComponent(locale)}` : "", tz ? `tz=${encodeURIComponent(tz)}` : ""].filter(Boolean).join("&");
-    return warmed(`/api/profiles/${encodeURIComponent(id)}/calendar?${q}`, 60 * 1000, { low });
+    return warmed(`/api/profiles/${encodeURIComponent(id)}/calendar?${q}`, 60 * 1000, { low, after: writesSettled() });
   },
   household: (id, from = null) =>
     json(`/api/profiles/${encodeURIComponent(id)}/household${from ? `?from=${encodeURIComponent(from)}` : ""}`),
   householdFor: (id, key) => warmed(`/api/profiles/${encodeURIComponent(id)}/household/for?key=${encodeURIComponent(key)}`, 5000),
-  householdDismiss: (id, key, undo = false) => post(`/api/profiles/${encodeURIComponent(id)}/household/dismiss`, { key, ...(undo ? { undo: true } : {}) }),
+  householdDismiss: (id, key, undo = false) => listWrite(post(`/api/profiles/${encodeURIComponent(id)}/household/dismiss`, { key, ...(undo ? { undo: true } : {}) })),
   householdSeen: (id) => post(`/api/profiles/${encodeURIComponent(id)}/household/seen`, {}),
   householdSent: (id) => json(`/api/profiles/${encodeURIComponent(id)}/household/sent`),
   householdLoved: (id) => json(`/api/profiles/${encodeURIComponent(id)}/household/loved`),

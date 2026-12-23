@@ -326,6 +326,35 @@ ui.test("a TV of yours is on: More plays it there, from where you stopped, after
   } finally { await tv.stop(); }
 });
 
+ui.test("rated and put on My List before the page's own questions are answered: both stay, whatever those answers still say", async ({ page, goto, signIn, freshProfile, api, lib }) => {
+  const me = await freshProfile();
+  await signIn(me);
+  // the list's and the history's answers are made now and come when the test says so
+  let come;
+  const held = new Promise((r) => { come = r; });
+  let slow = /\/watchlist$/;
+  await page.route(/\/api\/profiles\/[^/]+\/(watchlist|state)$/, async (route) => {
+    if (route.request().method() !== "GET" || !slow.test(route.request().url())) return route.continue();
+    const response = await route.fetch();
+    await held;
+    await route.fulfill({ response });
+  });
+  await goto(`#/movie/${lib.film2.id}`); // (the first page after a start has the history in hand)
+  slow = /\/(watchlist|state)$/;
+  const asked = page.waitForRequest(/\/state$/);
+  await goto(`#/movie/${lib.film1.id}`);
+  await asked;
+  await page.click('.tool[data-ui="detail.rate"]');
+  await page.click('.menu-line:has-text("Loved it")');
+  await page.click('.tool[data-ui="detail.mylist"]');
+  const now = () => page.evaluate(() => [document.querySelector('.tool[data-ui="detail.rate"]').textContent, document.querySelector('[data-ui="detail.mylist"]').getAttribute("aria-pressed")]);
+  await until(async () => (await api.state(me)).ratings[lib.film1.imdbId]);
+  assert.deepEqual(await now(), ["Loved it", "true"]);
+  slow = /nothing/;
+  come();
+  for (let i = 0; i < 15; i++) { await page.waitForTimeout(100); assert.deepEqual(await now(), ["Loved it", "true"]); }
+});
+
 ui.test("a title that is gone says so and leads Home", { allow: [/Failed to load resource.*404/] }, async ({ page, goto, signIn, freshProfile }) => {
   await signIn(await freshProfile());
   await goto("#/movie/000000000000");

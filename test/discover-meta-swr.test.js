@@ -106,3 +106,21 @@ test("stamp() moves when a refresh brought something new, not when it brought th
   await metaInflight.get(KEY);
   assert.notEqual(discover.stamp(), stamp1);
 });
+
+test("a page that only looks ahead (?ahead=1) gets what is on file; an unknown title is not asked for outside", async () => {
+  reset();
+  const app = require("express")();
+  app.use(require("../src/routes/discover"));
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((r) => server.once("listening", r));
+  const ask = async (q) => (await fetch(`http://127.0.0.1:${server.address().port}/api/discover/meta/movie/${ID}${q}`)).json();
+  try {
+    answer = () => ({ meta: { name: "First", releaseInfo: "2001" } });
+    assert.equal(await ask("?ahead=1"), null);
+    assert.equal(calls, 0, "nobody was asked");
+    assert.equal((await ask("")).title, "First", "somebody opens it: asked for");
+    assert.equal(calls, 1);
+    assert.equal((await ask("?ahead=1")).title, "First");
+    assert.equal(calls, 1);
+  } finally { server.closeAllConnections(); server.close(); }
+});

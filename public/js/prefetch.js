@@ -89,8 +89,9 @@ const warmedTitles = new Map(); // title -> when
 const TITLE_AGAIN_MS = 50 * 1000; // (its record is kept a minute: api.js item)
 // A title's page: its library record (the show's, for an episode) and its
 // Discover metadata — what the page asks for first. `art`: its picture and
-// drawn name too, as the page draws them.
-export const warmTitle = (item, { art = false } = {}) => {
+// drawn name too, as the page draws them. `seen`: it merely stands there: nothing is asked of
+// anybody outside for it.
+export const warmTitle = (item, { art = false, seen = false } = {}) => {
   if (!item || !allowed() || busy()) return;
   const id = String(item.id || "");
   if (id.startsWith("torrent|")) return;
@@ -101,11 +102,11 @@ export const warmTitle = (item, { art = false } = {}) => {
   // profile's to ask for — a kids profile is refused it
   if (libId && state.library && ![...(state.library.movies || []), ...(state.library.shows || [])].some((x) => x.id === libId)) return;
   // (with its picture is another matter than without: what was asked for already is in hand)
-  const key = `${art ? "art|" : ""}${item.imdbId || ""}|${item.showId || id}`;
+  const key = `${art ? "art|" : seen ? "seen|" : ""}${item.imdbId || ""}|${item.showId || id}`;
   if (Date.now() - (warmedTitles.get(key) || 0) < TITLE_AGAIN_MS) return;
   warmedTitles.set(key, Date.now());
   if (libId) quiet(api.item(libId, { low: true }));
-  if (item.imdbId) quiet(api.discoverMeta(item.type === "show" ? "show" : "movie", item.imdbId, { low: true }));
+  if (item.imdbId) quiet(api.discoverMeta(item.type === "show" ? "show" : "movie", item.imdbId, { low: true, ahead: seen }));
   // (art: after the pictures on screen are in — ui.js afterPictures)
   if (art && fast()) afterPictures(() => warmPicture(item));
 };
@@ -144,7 +145,7 @@ const warmInView = () => {
     const b = c._item && c._item.id && (home || c._item.source !== "stream") && c.getBoundingClientRect();
     return b && b.width > 0 && b.bottom > 0 && b.top < innerHeight && b.right > 0 && b.left < innerWidth;
   });
-  cards.slice(0, IN_VIEW).forEach((c, i) => setTimeout(() => warmTitle(c._item), i * 80));
+  cards.slice(0, IN_VIEW).forEach((c, i) => setTimeout(() => warmTitle(c._item, { seen: true }), i * 80));
 };
 const whenStill = () => { clearTimeout(still); still = setTimeout(warmInView, STILL_MS); };
 
