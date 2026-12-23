@@ -198,9 +198,10 @@ const buildDeckSteps = function* ({ pool = [], voters = [], room = null, fitOf =
   const out = [];
   const genreCount = new Map();
   const taken = new Set();
-  const libLeft = cands.filter((c) => c.lib).length;
-  const libWant = Math.min(libLeft, Math.ceil(n * LIB_SHARE));
-  const newWant = Math.min(cands.filter((c) => c._new).length, Math.ceil(n * NEW_SHARE));
+  // (of the unseen: a share is no reason to bring one somebody has seen before them)
+  const left = cands.filter((c) => !c.seenBy.length);
+  const libWant = Math.min(left.filter((c) => c.lib).length, Math.ceil(n * LIB_SHARE));
+  const newWant = Math.min(left.filter((c) => c._new).length, Math.ceil(n * NEW_SHARE));
   let libTaken = 0;
   let newTaken = 0;
   while (out.length < n && taken.size < cands.length) {

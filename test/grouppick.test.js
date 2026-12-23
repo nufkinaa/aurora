@@ -173,6 +173,16 @@ test("deck: what anyone in the room probably saw is out while the unseen fill it
   assert.ok(!deck.buildDeck({ pool: [film(1), film(2)], voters: ["a"], room: ["tv", "a"], seenOf: (p) => all[p] }).some((c) => c.title === "Film 1"));
 });
 
+test("deck: every title nobody has seen comes before one somebody has, also when all of the server's are seen", () => {
+  const pool = [];
+  for (let i = 1; i <= 15; i++) pool.push(film(i));
+  for (let i = 21; i <= 45; i++) pool.push(film(i, { id: `L${i}`, lib: true, year: 2026 }));
+  const seen = { a: new Set(pool.filter((c) => c.lib).map((c) => c.imdbId)), b: new Set() };
+  const d = deck.buildDeck({ pool, voters: ["a", "b"], seenOf: (pid) => seen[pid], settings: { kind: "movie" }, n: 20, seed: "s", newFrom: 2025 });
+  assert.equal(d.length, 20);
+  assert.equal(d.filter((c) => !c.seenBy.length).length, 15);
+});
+
 test("deck: a very famous catalogue title is presumed seen (sinks), unless someone said 'Haven't seen'", () => {
   const pool = [film(1, { known: true, pop: 0.99, rating: 8.5 }), film(2, { known: true, pop: 0.3, rating: 6.5 })];
   const order = (unseen) => deck.buildDeck({ pool, voters: ["a"], unseenOf: () => unseen, settings: { kind: "movie" }, n: 1, seed: "f" }).map((c) => c.title);
