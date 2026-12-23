@@ -131,8 +131,20 @@ const REGION_RE = /\b(?:latin(?:o| america(?:n)?)?|latam|spain|castilian|castell
 const GROUPISH =/[[\]{}]|\b(?:x26[45]|h\.?26[45]|hevc|web-?dl|webrip|bluray|bdrip|hdtv|1080p|720p|2160p|ddp?5\.1|aac|ac3|dts)\b|^[A-Z0-9]{2,}-[A-Z0-9]+$/i;
 
 // { variant, forced, sdh, commentary } out of a track's title, relative to its
-// language's name (so "English (SDH)" on an English track is just SDH).
+// language's name (so "English (SDH)" on an English track is just SDH). Kept: a library
+// repeats a few hundred titles over all its tracks, and names them on every build.
+const TITLES_MAX = 4000;
+const titles = new Map();
 const readTitle = (title, langName) => {
+  const key = `${langName || ""}|${title || ""}`;
+  let out = titles.get(key);
+  if (!out) {
+    if (titles.size >= TITLES_MAX) titles.clear();
+    titles.set(key, (out = Object.freeze(titleFacts(title, langName))));
+  }
+  return out;
+};
+const titleFacts = (title, langName) => {
   const out = { variant: null, forced: false, sdh: false, commentary: false, name: null };
   if (!title) return out;
   let t = String(title).trim();
@@ -246,24 +258,29 @@ const uniqueLabels = (tracks) => {
 // answers only when it is sure: plenty of words, a clear winner; otherwise null.
 
 const SCRIPTS = [
-  ["heb", /[א-ת]/g],
-  ["ara", /[ؠ-يٱ-ۓ]/g],
-  ["cyr", /[Ѐ-ӿ]/g],
-  ["gre", /[Ͱ-Ͽἀ-῿]/g],
-  ["tha", /[฀-๿]/g],
-  ["kor", /[가-힯ᄀ-ᇿ]/g],
-  ["kana", /[぀-ヿ]/g],
-  ["han", /[一-鿿]/g],
-  ["hin", /[ऀ-ॿ]/g],
-  ["ben", /[ঀ-৿]/g],
-  ["tam", /[஀-௿]/g],
-  ["tel", /[ఀ-౿]/g],
-  ["mal", /[ഀ-ൿ]/g],
-  ["kan", /[ಀ-೿]/g],
-  ["geo", /[Ⴀ-ჿ]/g],
-  ["arm", /[԰-֏]/g],
-  ["lat", /[A-Za-zÀ-ɏ]/g],
+  ["heb", "א-ת"],
+  ["ara", "ؠ-يٱ-ۓ"],
+  ["cyr", "Ѐ-ӿ"],
+  ["gre", "Ͱ-Ͽἀ-῿"],
+  ["tha", "฀-๿"],
+  ["kor", "가-힯ᄀ-ᇿ"],
+  ["kana", "぀-ヿ"],
+  ["han", "一-鿿"],
+  ["hin", "ऀ-ॿ"],
+  ["ben", "ঀ-৿"],
+  ["tam", "஀-௿"],
+  ["tel", "ఀ-౿"],
+  ["mal", "ഀ-ൿ"],
+  ["kan", "ಀ-೿"],
+  ["geo", "Ⴀ-ჿ"],
+  ["arm", "԰-֏"],
+  ["lat", "A-Za-zÀ-ɏ"],
 ];
+// which script (1-based) each character is of: every letter is counted in one pass over the text
+const SCRIPT_OF = new Uint8Array(65536);
+SCRIPTS.forEach(([, ranges], i) => {
+  for (const [, a, b] of ranges.matchAll(/(.)-(.)/g)) SCRIPT_OF.fill(i + 1, a.charCodeAt(0), b.charCodeAt(0) + 1);
+});
 const count = (text, re) => (text.match(re) || []).length;
 
 const WORDS = {
@@ -301,6 +318,8 @@ const WORDS = {
   alb: "të në dhe që një është me për nuk e i ti unë po ke jam se do çfarë mirë këtu",
 };
 const WORDSETS = Object.fromEntries(Object.entries(WORDS).map(([k, v]) => [k, new Set(v.split(" "))]));
+const WORD_LANGS = new Map(); // word -> the languages (their place in WORDSETS) that have it
+Object.values(WORDSETS).forEach((set, i) => { for (const w of set) WORD_LANGS.set(w, [...(WORD_LANGS.get(w) || []), i]); });
 
 // Plain words of a subtitle file's text (markup, sound descriptions, numbers out).
 const wordsOf = (text) =>
@@ -314,7 +333,9 @@ const wordsOf = (text) =>
 // -> { lang: "heb" | "eng" | …, sure: 0..1 } | null
 const detectLanguage = (text) => {
   const s = String(text || "").replace(/<[^>]*>|\{[^}]*\}/g, " ");
-  const counts = SCRIPTS.map(([k, re]) => [k, count(s, re)]);
+  const seen = new Uint32Array(SCRIPTS.length + 1);
+  for (let i = 0; i < s.length; i++) seen[SCRIPT_OF[s.charCodeAt(i)]]++;
+  const counts = SCRIPTS.map(([k], i) => [k, seen[i + 1]]);
   const letters = counts.reduce((a, [, n]) => a + n, 0);
   if (letters < 80) return null;
   counts.sort((a, b) => b[1] - a[1]);
@@ -351,11 +372,9 @@ const detectLanguage = (text) => {
   // Latin: the function words
   const words = wordsOf(s);
   if (words.length < 40) return null;
-  const scores = Object.entries(WORDSETS).map(([k, set]) => {
-    let hit = 0;
-    for (const w of words) if (set.has(w)) hit++;
-    return [k, hit / words.length];
-  }).sort((a, b) => b[1] - a[1]);
+  const hits = new Uint32Array(Object.keys(WORDSETS).length);
+  for (const w of words) for (const i of WORD_LANGS.get(w) || []) hits[i]++;
+  const scores = Object.keys(WORDSETS).map((k, i) => [k, hits[i] / words.length]).sort((a, b) => b[1] - a[1]);
   const [best, top] = scores[0];
   const second = scores[1][1];
   if (top < 0.12) return null;
