@@ -198,6 +198,37 @@ test("a copy that is stuck is a fault, not a wish to stop: it is not tried again
   } finally { Object.assign(seams, was); global.setInterval = setI; }
 });
 
+test("Windows holds the finished file for a moment (a virus scanner reads it): it is kept, not hours of work thrown away", { skip: media.skip }, async () => {
+  const { seams } = prepared._internals;
+  const was = { spawn: seams.spawn, rename: fs.renameSync, resolve: scanner.resolve };
+  const src = path.join(tmp, "held.mkv");
+  fs.writeFileSync(src, "x");
+  scanner.resolve = (id) => (id === "held0000001" ? { kind: "video", path: src } : was.resolve(id));
+  prepared._internals.setDir(path.join(tmp, "prepared"));
+  seams.spawn = (cmd, args) => {
+    const child = new (require("events").EventEmitter)();
+    child.kill = () => {};
+    fs.writeFileSync(args[args.length - 1], "the whole film");
+    setImmediate(() => child.emit("close", 0));
+    return child;
+  };
+  let refused = 0;
+  fs.renameSync = (from, to) => {
+    if (String(from).endsWith("-copy.mp4.part") && refused < 2) { refused++; throw Object.assign(new Error("EPERM: operation not permitted, rename"), { code: "EPERM" }); }
+    return was.rename(from, to);
+  };
+  try {
+    const ctl = await prepared.start({ id: "held0000001", kind: "copy", label: "Held", persons: [], facts: factsOf("h264"), duration: 60 });
+    const r = await ctl.done;
+    assert.equal(r.ok, true, JSON.stringify(r));
+    assert.equal(refused, 2);
+    assert.equal(fs.readFileSync(prepared.fileFor("held0000001", "copy"), "utf8"), "the whole film");
+  } finally {
+    seams.spawn = was.spawn; fs.renameSync = was.rename; scanner.resolve = was.resolve;
+    prepared.remove(prepared.keyOf("held0000001", "copy"));
+  }
+});
+
 test("a title gone from the library cannot be made; a stray file in the folder is tidied", { skip: media.skip }, async () => {
   const r = await prepared.start({ id: "nosuchtitle1", kind: "copy", facts: factsOf("h264") });
   assert.match(r.error, /no longer in the library/);
