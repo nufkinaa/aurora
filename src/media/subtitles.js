@@ -143,9 +143,10 @@ const cacheFileFor = (videoPath, mtime, trackIndex) =>
 
 // Text tracks of a Matroska film by its own index, not out of the whole film
 // (media/mkvsubs.js). -> { indices: the tracks it has, start, mkv: what ffmpeg reads } | null
-const linesOf = async (videoPath, indices) => {
+const linesOf = async (videoPath, indices, mtime) => {
   const meta = /\.(?:mkv|webm)$/i.test(videoPath) ? deps.meta(videoPath) : null;
-  if (!meta || !Number.isFinite(meta.start) || !indices.length) return null;
+  // (what is known of the film a new one took the place of is no use)
+  if (!meta || meta.mtime !== mtime || !Number.isFinite(meta.start) || !indices.length) return null;
   const lines = await deps.openLines(videoPath, indices, { count: (meta.subtitleStreams || []).length });
   return lines && { ...lines, start: meta.start };
 };
@@ -217,7 +218,7 @@ const extractAll = async (videoPath, indices, opts = {}) => {
   let mtime = 0;
   try { mtime = fs.statSync(videoPath).mtimeMs; } catch { return {}; }
   const todo = indices.filter((i) => !fs.existsSync(cacheFileFor(videoPath, mtime, i)));
-  const lines = config.ffmpegAvailable ? await linesOf(videoPath, todo) : null;
+  const lines = config.ffmpegAvailable ? await linesOf(videoPath, todo, mtime) : null;
   if (lines) await extractRun(videoPath, lines.indices, { ...opts, lines });
   return extractRun(videoPath, indices, opts);
 };
@@ -412,7 +413,7 @@ const extractEmbedded = (videoPath, trackIndex, res, { alone = false, whole = fa
   // (no process to be had: whoever waits must hear of it)
   const start = (lines) => { try { read(lines); } catch (e) { fail(e.message); } };
   if (whole) start(null);
-  else linesOf(videoPath, [...jobs.keys()]).then(start, () => start(null));
+  else linesOf(videoPath, [...jobs.keys()], mtime).then(start, () => start(null));
 };
 
 // A subtitle's WebVTT as TEXT (null when it can't be had), for the AirPlay subtitle

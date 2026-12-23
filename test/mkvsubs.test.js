@@ -104,6 +104,13 @@ test("a film whose clock does not begin at 0: the lines stay where they are in t
   subtitles._deps.openLines = real.openLines;
 });
 
+test("a better copy took the film's place and nobody has looked at it yet: its lines at their own times", { skip }, async () => {
+  const late = path.join(dir, "late.mkv"); // (the one before, known and all)
+  fs.copyFileSync(film, late);
+  fs.utimesSync(late, new Date(), new Date(Date.now() + 5000));
+  assert.match((await subtitles.extractAll(late, [0]))[0], /^WEBVTT\n\n00:01\.000 --> /);
+});
+
 test("the index is believed only when it has every line", { skip }, async () => {
   assert.deepEqual(taken(film, [2, 0]), [2, 0], "ffmpeg's own files");
   assert.equal(taken(film, [0], { count: 2 }), null, "the probe saw other tracks");
