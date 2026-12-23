@@ -36,7 +36,7 @@ import AppRoot, {RootUi} from '../../src/AppRoot';
 import SessionWiring from '../../src/SessionWiring';
 import {useApp} from '../../src/AppContext';
 import {useMe} from '../../src/navSection';
-import {personNow} from '../../src/personSync';
+import {personNow, refreshPerson} from '../../src/personSync';
 import {clearProfileCaches} from '../../src/profileScope';
 
 const store: Map<string, string> = jest.requireMock('@react-native-async-storage/async-storage').__store;
@@ -81,6 +81,16 @@ test('one read serves the rail, the settings of the person and the children\'s l
   expect(personNow()?.usageStats).toBe(false); // (the profile's word, not the box's)
   expect(store.has('aurora.kidsLock')).toBe(false);
   expect(mockReads).toBe(1);
+});
+
+test('back in front, the record is read again; one that says nothing new draws nothing and greets nobody', async () => {
+  await start();
+  expect(mockHellos).toHaveLength(1);
+  const drawn = names.length;
+  await act(async () => refreshPerson());
+  expect(mockReads).toBe(2);
+  expect(names.length).toBe(drawn);
+  expect(mockHellos).toHaveLength(1);
 });
 
 test('a children\'s profile is locked to this TV by the same read', async () => {
