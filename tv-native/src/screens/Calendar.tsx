@@ -34,6 +34,7 @@ const PIC_W = 36;
 const GAP_X = 4;
 const GAP_Y = 5;
 const PICK_AFTER_MS = 110; // a held direction does not redraw the list for every day it passes
+const MORE_MS = 8000;
 type Node = {requestTVFocus?: () => void} | null;
 type WithMonth = Cal & {grid: CalendarGrid};
 
@@ -73,6 +74,12 @@ export default function Calendar({navigation}: NativeStackScreenProps<RootStackP
     read();
     return onMessage('welcome', read); // (the television slept, or the server was away: today may be another day)
   }, [live, read]);
+  // "Still looking up the dates of 12 titles": every read finds a few more. Until one brings nothing new.
+  useEffect(() => {
+    if (!live || !cal?.pending) return;
+    const t = setTimeout(read, MORE_MS);
+    return () => clearTimeout(t);
+  }, [live, cal, read]);
 
   const open = useCallback((e: CalendarEntry) => openItem(navigation, e.item), [navigation]);
   const play = useCallback((e: CalendarEntry) => void playEntry(navigation, profileId, e), [navigation, profileId]);

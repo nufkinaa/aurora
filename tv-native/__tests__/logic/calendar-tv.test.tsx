@@ -163,6 +163,19 @@ test('a television that slept over midnight wakes on the new day', async () => {
   expect(titles()).toEqual(['Away', 'Later']);
 });
 
+test('dates that are still being looked up come by themselves, and nobody asks once there is nothing new', async () => {
+  const looking = {...calendar([]), pending: 12, empty: {pending: 'Still looking up the dates of 12 titles'}};
+  await mount(looking);
+  expect(titles()).toEqual([]);
+  mockLoad.mockResolvedValue({...looking, ...calendar([HERE, AWAY]), pending: 4});
+  await later(8000);
+  expect(titles()).toEqual(['Here', 'Away']);
+  await later(8000);
+  expect(mockLoad).toHaveBeenCalledTimes(3);
+  await later(60000);
+  expect(mockLoad).toHaveBeenCalledTimes(3);
+});
+
 test('opened again it is where it was left, but only on the same day', async () => {
   await mount();
   act(() => day('2026-11-11').props.onFocusChange(true));
