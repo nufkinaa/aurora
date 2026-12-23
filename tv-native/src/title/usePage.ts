@@ -28,7 +28,7 @@ import {jobOf, waited, wishOf} from './get';
 import {FAILED, look, useTitle} from './useTitle';
 
 export const EARLY_WORDS = 'What there is now was filmed in a cinema: the picture and sound are poor. A good copy usually follows within weeks.';
-// It came in this long ago, while the TV was off: whoever switches it on now did not come for it.
+// The TV was off this long, and it came in meanwhile: whoever switches it on now did not come for it.
 const FORGOTTEN_MS = 3 * 3600000;
 // Play turned into "Keep browsing" under the finger: a second press right after the first means nothing.
 const SAME_PRESS_MS = 1200;
@@ -85,10 +85,16 @@ export function usePage(
   const waitNow = useRef(wait);
   waitNow.current = wait;
 
-  const onEnded = (j: MyDownload) => {
+  const away = useRef(0); // how long nobody saw the page, before now
+  useEffect(() => {
+    if (live) return;
+    const since = Date.now();
+    return () => void (away.current = Date.now() - since);
+  }, [live]);
+  const onEnded = (j: MyDownload, meanwhile?: boolean) => {
     const w = waitNow.current;
     if (w?.id !== j.id) return;
-    if (j.status === 'done') return setWait(j.doneAt && Date.now() - new Date(j.doneAt).getTime() > FORGOTTEN_MS ? null : {...w, landed: true});
+    if (j.status === 'done') return setWait(meanwhile && away.current > FORGOTTEN_MS ? null : {...w, landed: true});
     setWait(null);
     if (j.status === 'declined') showToast(failedWords(j, know.admin));
     if (j.status !== 'error') return;

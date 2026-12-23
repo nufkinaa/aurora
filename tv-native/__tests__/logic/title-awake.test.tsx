@@ -122,11 +122,33 @@ test('what was waited for came in at night: the TV that is switched on in the mo
   server.items.other = () => ({id: 'other', type: 'movie', title: 'The Other', imdbId: 'tt9', videoUrl: '/video/other'});
   server.jobs = [{id: 'j1', status: 'done', imdbId: 'tt9', libraryId: 'other', doneAt: new Date().toISOString()}];
   await settle(8 * 3600e3);
+  // (its Wi-Fi is a moment behind it)
+  api.myDownloads = async () => Promise.reject(new Error('Cannot reach server'));
   await app('active');
+  await settle(1000);
+  api.myDownloads = async () => server.jobs as never;
+  await say('welcome');
   await settle(3000);
   expect(nav.push).not.toHaveBeenCalled();
   expect(page.waiting).toBeFalsy();
   expect(page.page.t.lib?.id).toBe('other');
+});
+
+test('one that lands only in the morning, while somebody looks at the page, starts', async () => {
+  await open({id: 'tt9', type: 'movie', title: 'The Other', imdbId: 'tt9', source: 'stream'});
+  await act(async () => page.page.play(null));
+  await settle();
+  server.jobs = [{id: 'j1', status: 'downloading', progress: 0.9, imdbId: 'tt9'}];
+  await app('background');
+  await settle(8 * 3600e3);
+  await app('active');
+  await settle(3000);
+  expect(page.waiting).toBeTruthy();
+  server.items.other = () => ({id: 'other', type: 'movie', title: 'The Other', imdbId: 'tt9', videoUrl: '/video/other'});
+  // (a TV whose clock is hours ahead, or behind, is no other TV)
+  await say('download_update', {job: {id: 'j1', status: 'done', imdbId: 'tt9', libraryId: 'other', doneAt: new Date(Date.now() - 5 * 3600e3).toISOString()}});
+  await settle(3000);
+  expect(nav.push).toHaveBeenCalledTimes(1);
 });
 
 test('a home video that is deleted while its page is open: Play goes with it', async () => {
