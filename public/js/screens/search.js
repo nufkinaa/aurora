@@ -4,6 +4,7 @@
 // on a phone in this screen's own field.
 import { el, $, icons, debounce, restoreScrollY, emptyState, posterImg, viewWidth } from "../ui.js";
 import { api } from "../api.js";
+import { lite } from "../net.js";
 import { track } from "../usage.js";
 import { tmStart, tmLap } from "../telemetry.js"; // [analytics]
 import { state, loadLibrary, audienceKey } from "../state.js";
@@ -172,6 +173,17 @@ export const renderSearch = async (root) => {
   // ---------- one search ----------
   let seq = 0;
   let ctrl = null;
+  // Asked as the letter is typed, shown when the typing stops: the round trip passes inside that
+  // pause. (Not on a slow line: every letter would be an answer nobody reads.)
+  let ahead = null; // { text, ctrl, answer }
+  const forget = () => { if (ahead) ahead.ctrl.abort(); ahead = null; };
+  const askAhead = () => {
+    forget();
+    if (!q || lite()) return;
+    const c = new AbortController();
+    ahead = { text: q, ctrl: c, answer: api.searchAll(q, { ahead: true, profileId: pid(), signal: c.signal }) };
+    ahead.answer.catch(() => {});
+  };
   let saveTimer = 0;
   const saveSoon = (text, now) => {
     clearTimeout(saveTimer);
@@ -182,7 +194,9 @@ export const renderSearch = async (root) => {
     const my = ++seq;
     const live = () => my === seq && screen.isConnected;
     if (ctrl) ctrl.abort();
-    ctrl = new AbortController();
+    const early = !committed && ahead && ahead.text === text ? ahead : null;
+    if (early) ahead = null; else forget();
+    ctrl = early ? early.ctrl : new AbortController();
     const { signal } = ctrl;
     clearTimeout(thinkTimer);
     lateRow = null;
@@ -218,7 +232,7 @@ export const renderSearch = async (root) => {
     };
     const ghost = setTimeout(() => { if (!shown) outline(); }, 220);
     const done = await runSearch({
-      ask: ({ wait, pin }) => api.searchAll(text, { wait, commit: committed, voice, pin, profileId: pid(), signal }),
+      ask: ({ wait, pin }) => early && !wait ? early.answer : api.searchAll(text, { wait, commit: committed, voice, pin, profileId: pid(), signal }),
       paint: (r, step) => {
         if (voice && typeof r.q === "string" && r.q && r.q !== q) { q = r.q; mirror(); }
         if (step === "local") {
@@ -275,6 +289,7 @@ export const renderSearch = async (root) => {
     if (go || !q) { run.cancel(); if (go && same && shown && shown.q === q && !body.classList.contains("stale") && !isSentence(q, { results: shown.lead ? [shown.lead] : [] })) return; return search(q, { committed: go, voice }); }
     if (same) return;
     body.classList.add("stale"); // what is on screen is no longer the answer
+    askAhead();
     run();
   };
   own.addEventListener("input", () => type(own.value));
@@ -367,6 +382,7 @@ export const renderSearch = async (root) => {
     clearTimeout(saveTimer);
     clearTimeout(thinkTimer);
     run.cancel();
+    forget();
     if (ctrl) ctrl.abort();
     if (voice) { voice.stop(); voice.mic.remove(); }
     tidy();

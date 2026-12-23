@@ -664,6 +664,9 @@ test("the live catalogue is asked once per spelling, from three letters while ty
   calls.live.length = 0;
   const instant = await engine.search("dune");
   assert.deepEqual([instant.pending, calls.live.length], [true, 1], "the instant answer starts the lookup and says more is coming");
+  calls.live.length = 0;
+  const ahead = await engine.search("arrival", { ahead: true });
+  assert.deepEqual([ahead.pending, calls.live.length], [true, 0], "one asked for at a letter says so too, and starts nothing outside");
 });
 
 test("a catalogue that fails or hangs never loses the local answer", async () => {

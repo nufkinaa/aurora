@@ -91,7 +91,8 @@ const PROBE = () => {
   try { performance.setResourceTimingBufferSize(3000); } catch {}
   try { new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) { v.cls += e.value; v.shifts.push([Math.round(e.startTime), +e.value.toFixed(4), e.sources.slice(0, 3).map((s) => s.node && (s.node.className || s.node.nodeName)).join(" | ")]); } }).observe({ type: "layout-shift", buffered: true }); } catch {}
   try { new PerformanceObserver((l) => { for (const e of l.getEntries()) { if (!v.pics || e.startTime < v.pics) { v.blocked += e.duration; v.longest = Math.max(v.longest, e.duration); } } }).observe({ type: "longtask", buffered: true }); } catch {}
-  const inView = (n) => { const b = n.getBoundingClientRect(); return b.width > 0 && b.height > 0 && b.bottom > 0 && b.top < innerHeight && b.right > 0 && b.left < innerWidth; };
+  // (what the browser has skipped is not in view, and asking where it is would have it laid out: the measuring would cost more than the page)
+  const inView = (n) => { if (n.checkVisibility && !n.checkVisibility({ contentVisibilityAuto: true })) return false; const b = n.getBoundingClientRect(); return b.width > 0 && b.height > 0 && b.bottom > 0 && b.top < innerHeight && b.right > 0 && b.left < innerWidth; };
   const look = () => {
     const now = performance.now();
     const app = document.getElementById("app");
@@ -164,7 +165,7 @@ const deploy = (root) => {
 const pageTo = async (b, press, there) => {
   await b.page.evaluate((sel) => {
     const w = (window.__go = { block: 0 });
-    const inView = (n) => { const r = n.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth; };
+    const inView = (n) => { if (n.checkVisibility && !n.checkVisibility({ contentVisibilityAuto: true })) return false; const r = n.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth; };
     const po = new PerformanceObserver((l) => { for (const e of l.getEntries()) w.block = Math.max(w.block, e.duration); });
     po.observe({ type: "longtask" });
     const on = () => {
@@ -191,6 +192,26 @@ const pageTo = async (b, press, there) => {
   const w = await b.page.evaluate(() => window.__go);
   return { there: w.there, pics: w.pics, block: w.block };
 };
+// The last letter typed to its answer.
+const typed = async (b, field, words) => {
+  await b.page.evaluate((n) => {
+    const w = (window.__go = { block: 0 });
+    const look = () => {
+      const now = performance.now(), body = document.querySelector(".find-body:not(.stale)");
+      if (w.t0 && body && body.querySelector(".find-best .find-title, .grids .card, .find-person") && !w.there) w.there = now - w.t0;
+      if (w.there) {
+        const imgs = [...body?.querySelectorAll("img") || []].filter((i) => { if (!i.checkVisibility({ contentVisibilityAuto: true })) return false; const r = i.getBoundingClientRect(); return r.width > 0 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth; });
+        if (imgs.length && imgs.every((i) => i.complete && i.src)) w.pics = now - w.t0;
+      }
+      if (!w.pics) requestAnimationFrame(look);
+    };
+    addEventListener("input", (e) => { if (e.target.value.length === n) { w.t0 = performance.now(); requestAnimationFrame(look); } }, { capture: true });
+  }, words.length);
+  await field.pressSequentially(words, { delay: 120 });
+  await b.page.waitForFunction(() => window.__go.pics || performance.now() - window.__go.t0 > 15000, null, { timeout: 20000, polling: 30 });
+  const w = await b.page.evaluate(() => window.__go);
+  return { there: w.there, pics: w.pics };
+};
 const pages = async (b, note) => {
   const phone = b.page.viewportSize().width < 760;
   const nav = (place) => b.page.locator(phone ? `.dock [data-place="${place}"]` : `.tabs [data-place="${place}"]`);
@@ -200,18 +221,24 @@ const pages = async (b, note) => {
   const seen = async (loc) => { await loc.scrollIntoViewIfNeeded(); await sleep(1500); };
   const first = b.page.locator('#app .row[data-kind="shelf"] .card').first(), other = b.page.locator("#app .screen .card").nth(1);
   await settle();
+  const words = await first.evaluate((c) => c._item.title.slice(0, 7).trim());
   const steps = [
     ["Home -> title", () => tap(first), "#app .screen .hero-do .btn", first],
     ["title -> Back", () => b.page.goBack(), "#app .screen.home .row .card"],
-    ["Home -> My List", () => tap(nav("list")), "#app .screen .grid .card, #app .screen .empty"],
+    ["Home -> My List", () => tap(nav("list")), "#app .screen .grid .card:not([aria-hidden]), #app .screen .empty"],
     ["My List -> Home", () => tap(nav("home")), "#app .screen.home .row .card"],
-    phone ? ["Home -> Browse", () => tap(nav("browse")), "#app .screen .card"] : ["Home -> Movies", () => tap(nav("movies")), "#app .screen .grid .card"],
+    phone ? ["Home -> Browse", () => tap(nav("browse")), "#app .screen.finding .card"] : ["Home -> Movies", () => tap(nav("movies")), "#app .screen .grid .card:not([aria-hidden])"],
     [phone ? "Browse -> title" : "Movies -> title", () => tap(other), "#app .screen .hero-do .btn", other],
   ];
   for (const [name, press, there, card] of steps) {
     try { if (card) await seen(card); note(name, await pageTo(b, press, there)); } catch (e) { console.error(`[visit] ${name}: ${String(e.message).split("\n")[0]}`); }
     await settle();
   }
+  try {
+    await tap(phone ? nav("browse") : b.page.locator("#find"));
+    await settle();
+    note("letters -> answer", await typed(b, b.page.locator(phone ? "#find-own" : "#find"), words));
+  } catch (e) { console.error(`[visit] search: ${String(e.message).split("\n")[0]}`); }
 };
 
 const main = async () => {

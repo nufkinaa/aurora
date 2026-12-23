@@ -132,6 +132,18 @@ ui.test("somebody's name: the person first, with their titles", { allow: [/Faile
   await page.waitForSelector('[role="dialog"].person');
 });
 
+ui.test("the first answer is asked for as the letters are typed, and shown when the typing stops", async ({ page, goto, signIn, freshProfile }) => {
+  await signIn(await freshProfile());
+  await goto("#/search");
+  const asked = [];
+  page.on("request", (r) => { const u = new URL(r.url()); if (u.pathname === "/api/search") asked.push([u.searchParams.get("q"), u.searchParams.has("ahead") ? "ahead" : u.searchParams.has("wait") ? "wait" : "plain"].join(" ")); });
+  await page.locator(WIDE).pressSequentially("test show", { delay: 40 });
+  await best(page, "Test Show");
+  assert.ok(asked.includes("test show ahead") && asked.includes("test sh ahead"), asked.join(", "));
+  assert.equal(asked.filter((a) => a.endsWith("plain")).length, 0, "not asked for a second time");
+  assert.ok(asked.filter((a) => a.endsWith("wait")).every((a) => a.startsWith("test show ")), "the catalogue is asked for the whole words only");
+});
+
 ui.test("a slow answer to older words never lands on the newer ones, and old results dim at once", async ({ page, goto, signIn, freshProfile }) => {
   await signIn(await freshProfile());
   await goto("#/search");

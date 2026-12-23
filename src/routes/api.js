@@ -940,6 +940,7 @@ router.get("/api/search", heavy.middleware(), async (req, res) => {
     if (!v2) return res.json(searchEngine.legacy(q, { allow: req.kidsAllows || null }));
     res.json(await searchEngine.search(q, {
       wait: req.query.wait === "1",
+      ahead: req.query.ahead === "1" && req.query.wait !== "1",
       commit: req.query.commit === "1",
       pin: req.query.pin ? String(req.query.pin).slice(0, 60) : null,
       type: req.query.type === "movie" || req.query.type === "show" ? req.query.type : null,
