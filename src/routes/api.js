@@ -418,7 +418,7 @@ router.get("/api/popular", (req, res) => {
     }
   }
   const items = [...score.values()]
-    .filter((h) => !mineDone.has(h.item.id))
+    .filter((h) => !mineDone.has(h.item.id) && (!req.kidsAllows || req.kidsAllows(h.item))) // (a child's twelve, not what is left of the house's)
     .sort((a, b) => b.who.size - a.who.size || b.last - a.last)
     .slice(0, 12)
     .map((h) => (h.item.seasons ? listEntry(h.item) : h.item));

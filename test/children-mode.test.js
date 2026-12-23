@@ -340,6 +340,19 @@ test("What do we watch tonight: a child's screen or a child who comes later sees
   assert.equal((await srv.call("GET", `/api/profiles/dad/group/${late}?device=d-1`, null, D)).body.session.members.length, 1, "nobody waits for a child who isn't in");
 }));
 
+test("the search page's popular titles: the house's twelve for a grown-up, twelve that fit for a child", withServer("closed", async (srv) => {
+  await family();
+  const S = signIn("mum");
+  const film = (i, certificate) => ({ id: `pop-${i}`, type: "movie", title: `Film ${i}`, certificate });
+  scanner.index.movies = [...Array.from({ length: 12 }, (_, i) => film(i, "18+")), film(12, "ALL"), film(13, "ALL")];
+  const seen = (i) => ({ position: 50, duration: 100, finished: false, updatedAt: Date.now() - i * 1000 });
+  profiles._internals.store.data.state.dad = { progress: Object.fromEntries(scanner.index.movies.map((m, i) => [m.id, seen(i)])) };
+  const popular = async () => (await srv.call("GET", "/api/popular?profile=mum", null, S)).body.items.map((i) => i.title);
+  assert.deepEqual([(await popular()).length, (await popular())[0]], [12, "Film 0"]);
+  await srv.call("POST", "/api/profiles/mum/child-mode", { maxAge: 7, newPasscode: "2468" }, S);
+  assert.deepEqual(await popular(), ["Film 12", "Film 13"], "not an empty page because grown-ups watch more");
+}));
+
 test("an address in capitals, or with a slash at its end, is filtered like any other", withServer("closed", async (srv) => {
   await family();
   const S = signIn("mum");
