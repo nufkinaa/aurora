@@ -85,7 +85,7 @@ const inPage = () => {
     n.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
     for (const [p, left, top, x, y] of still) { if (x) p.scrollLeft = left; if (y) p.scrollTop = top; }
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-    n = find(c) || n;
+    if (!n.isConnected) n = find(c) || n; // (the same one: the same film may stand in two rows)
     const label = n.matches("input") && (n.closest("label") || (n.id && document.querySelector(`label[for="${CSS.escape(n.id)}"]`)));
     const b = n.getBoundingClientRect();
     let by = null;
@@ -292,7 +292,7 @@ const press = async (h, { which, person, all = false, deep = 3, allow = [], seen
     const go = () => page.goto(url, { waitUntil: "domcontentloaded", timeout: 45000 });
     await go().catch((e) => { if (!/ERR_ABORTED/.test(e.message)) throw e; return go(); }); // (the page was just on its way elsewhere)
     const drawn = (sel) => page.waitForFunction((sel) => document.querySelector(sel) && !document.querySelector(".route-skel") && document.fonts.status === "loaded", sel, { timeout: 30000 });
-    if (from !== hash) { await drawn("#app .screen"); from = await on("shown"); await page.evaluate((h) => { location.hash = h; }, hash); await page.waitForFunction((h) => window.__press.shown() === h, hash); }
+    if (from !== hash) { await drawn("#app .screen"); from = await on("shown"); await page.evaluate((h) => { location.hash = h; }, hash); await page.waitForFunction((was) => window.__press.shown() !== was, from); } // (an address may send one on to another)
     await drawn(def.ready || "#app .screen");
     mark("ready");
     if (def.then) await def.then({ page, tap, swipe, on, look, who, srv, lib: srv.lib });
