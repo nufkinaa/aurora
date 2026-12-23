@@ -11,7 +11,7 @@ import {runSearch, SettleNote} from './searchFlow';
 import {tmLap, tmStart} from './telemetry'; // [analytics]
 import {track} from './usage';
 
-const TYPING = 150; // after the last letter
+const typing = () => (isPhone() ? 250 : 150); // after the last letter (two thumbs are quicker than a remote)
 const HOLD = 900; // a weak first answer waits this long for the catalogue's
 const HOLD_SENTENCE = 3000; // …and a sentence longer: it may be a title's whole name
 // A sentence left standing this long is a question. (With a remote a letter takes a second or two, and the
@@ -224,7 +224,7 @@ export function useSearch(profileId: string) {
       // (asked with every letter, so that the answer is there when no other follows)
       const ahead = sent ? null : ask({ahead: true});
       ahead?.catch(() => {});
-      after(() => search(words, () => my === seq.current, sent, voice, o => (!o.wait && ahead) || ask(o)), sent ? 0 : TYPING);
+      after(() => search(words, () => my === seq.current, sent, voice, o => (!o.wait && ahead) || ask(o)), sent ? 0 : typing());
     },
     [search, profileId],
   );
