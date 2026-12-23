@@ -620,8 +620,14 @@ let certRev = 0; // moves when a rating is learnt or changes (stamp())
 const isAge = (v) => typeof v === "number" && Number.isFinite(v) && v >= 0;
 const noteCertificate = (data, { save = true } = {}) => {
   if (!data || !/^tt\d{4,12}$/.test(String(data.imdbId || ""))) return;
-  const prev = certStore.data[data.imdbId];
-  if (!data.title && prev) return; // (Cinemeta does not know it as this kind of title: nothing was learnt)
+  if (!data.title) return; // (Cinemeta does not know it as this kind of title: nothing was learnt)
+  // Under a film's number Cinemeta can have a series that has nothing to do with it (tt0137523,
+  // Fight Club: a Bugs Bunny collection), and the other way round: neither speaks for the other.
+  const about = data.type === "show" ? "show" : "movie";
+  const kind = kindOf(data.imdbId);
+  if (kind && kind !== about && (kind === "movie" || titleindex().peek(data.imdbId))) return;
+  const held = certStore.data[data.imdbId];
+  const prev = held && held.t === about ? held : null;
   // a failed re-ask never erases a known rating — neither the label nor the age
   const c = data.certificate || (prev && prev.c) || null;
   const a = isAge(data.kidsAge) ? data.kidsAge : prev && isAge(prev.a) ? prev.a : null;
@@ -632,6 +638,14 @@ const noteCertificate = (data, { save = true } = {}) => {
   if (!prev || ["c", "a", "t", "n", "y"].some((f) => (prev[f] ?? null) !== (entry[f] ?? null))) certRev++;
   certStore.data[data.imdbId] = entry;
   if (save) certStore.save();
+};
+// "movie" or "show": what the title behind this number is, as far as the server knows, or null.
+// TMDB's word (the title index) before what it was last looked up as.
+const kindOf = (imdbId) => {
+  const rec = titleindex().peek(imdbId);
+  if (rec) return rec.k === "tv" ? "show" : "movie";
+  const hit = certStore.data[imdbId];
+  return hit && (hit.n || hit.y) ? hit.t : null;
 };
 // The age label we hold for this id ("12+", "ALL", "PG"), or null.
 const certificateCached = (imdbId) => {
@@ -714,7 +728,7 @@ const warmCertificate = (type, imdbId, { bulk = false } = {}) => {
   if (!config.TMDB_KEY || !/^tt\d{4,12}$/.test(String(imdbId || ""))) return false;
   const hit = certStore.data[imdbId];
   if (certFresh(hit)) return false;
-  if (!type && !(hit && hit.t)) return false;
+  if (!type && !(type = kindOf(imdbId))) return false;
   if (certQueued.has(imdbId) || (!bulk && certQueue.length >= 400)) return false;
   certQueued.add(imdbId);
   const kind = type || hit.t;
@@ -724,11 +738,15 @@ const warmCertificate = (type, imdbId, { bulk = false } = {}) => {
 };
 // Every entry that predates the strict age (or never got one) is asked about again,
 // in the background: when a kids profile exists at boot and when one is switched on,
-// so the lenient fallback lasts minutes. Returns how many were queued.
+// so the lenient fallback lasts minutes. What was learnt while a film was taken for a series is
+// dropped first: a stranger's rating, or none. Returns how many were queued.
 const refreshCertificates = () => {
   let n = 0;
   for (const [imdbId, hit] of Object.entries(certStore.data)) {
-    if (hit && hit.t && warmCertificate(hit.t, imdbId, { bulk: true })) n++;
+    if (!hit || !hit.t) continue;
+    const kind = kindOf(imdbId);
+    if (kind !== hit.t) { delete certStore.data[imdbId]; certRev++; certStore.save(); }
+    if (kind && warmCertificate(kind, imdbId, { bulk: true })) n++;
   }
   if (n) console.log(`[kids] asking again for the strictest rating of ${n} title(s)`);
   return n;
@@ -923,7 +941,7 @@ const stamp = () => `${cache.rev}.${metaRev}.${certRev}`;
 module.exports = {
   stamp,
   trending, trendingCached, search, meta, metaCached, metaAge, metaRecentlyFailed, catalog, catalogCachedItems, genres, normalize,
-  certificateCached, certificateAge, certificateByTitle, warmCertificate, refreshCertificates, noteCertificate,
+  certificateCached, certificateAge, certificateByTitle, kindOf, warmCertificate, refreshCertificates, noteCertificate,
   searchCached, metaIndex, metaOnFile,
   _internals: { showItem, catalogCache, catalogStore, metaCache, metaInflight, metaFails, metaStats, fetchMetaOnce, META_TTL, META_STALE_MAX, META_FAIL_MS, setFetchJson: (fn) => { fetchJsonImpl = fn; }, trendingStore: cache, cacheKey, isNewRelease, isFullPage, PAGE_SIZE, NEW_SPAN, certStore, noteCertificate, certFresh, CERT_V },
 };
