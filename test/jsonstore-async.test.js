@@ -255,6 +255,14 @@ const crowdStore = async (dir, opts = {}) => {
   return { s, file, written };
 };
 
+// a few people to a slice, however fast the machine is
+const slowly = async (fn) => {
+  const real = performance.now;
+  let t = 0;
+  performance.now = () => ++t;
+  try { return await fn(); } finally { performance.now = real; }
+};
+
 test("a large store is made into text a few ms at a time, and the file holds exactly JSON.stringify of it", async () => {
   const dir = tmp();
   const heard = [];
@@ -266,7 +274,7 @@ test("a large store is made into text a few ms at a time, and the file holds exa
     setImmediate(spin);
     s.data.state.p3.watchlist.push("tt1");
     s.lastGoodAt = 0;
-    assert.equal(await s.persist(), true);
+    assert.equal(await slowly(() => s.persist()), true);
     await s.idle();
     on = false;
     assert.ok(turns >= 3, `the loop turned ${turns} times before the text was whole`);
@@ -290,7 +298,7 @@ test("the text in parts is JSON.stringify's, whatever is in the store", () => {
   for (const d of odd) assert.equal([...I.partsOf(d)].join(""), JSON.stringify(d));
 });
 
-test("a change while the text is being made begins it again: nobody's half of a change is ever written", async () => {
+test("a change while the text is being made begins it again: nobody's half of a change is ever written", () => slowly(async () => {
   const dir = tmp();
   const { s, written } = await crowdStore(dir);
   try {
@@ -308,9 +316,9 @@ test("a change while the text is being made begins it again: nobody's half of a 
     for (const t of written) assert.equal(t.split('"film-39-7"').length, 2, "the row is there, once");
     assert.equal(s.dirty, false, "the change went with it");
   } finally { forget(s); rm(dir); }
-});
+}));
 
-test("flush() while the text is being made: what it wrote is not written over by older slices", async () => {
+test("flush() while the text is being made: what it wrote is not written over by older slices", () => slowly(async () => {
   const dir = tmp();
   let gen = 0;
   const heard = [];
@@ -327,7 +335,7 @@ test("flush() while the text is being made: what it wrote is not written over by
     assert.equal(read(file).state.p0.progress["film-0-1"].position, 999);
     assert.equal(heard.at(-1), 1);
   } finally { forget(s); rm(dir); }
-});
+}));
 
 test("a large store changed all the time is written all the same", async () => {
   const dir = tmp();
@@ -419,6 +427,50 @@ test("a disk that fills up half-way through a large store: the old file stays wh
     Object.assign(I.aio, real);
     I.io.writeSync = sync;
     forget(s);
+    rm(dir);
+  }
+});
+
+test("a disk that stays full: a large store is tried less and less often, a small one as before; a press is tried at once", async (t) => {
+  const dir = tmp();
+  const { s } = await crowdStore(dir);
+  const small = new JsonStore(path.join(dir, "small.json"), {});
+  const real = { ...I.aio };
+  const tries = { crowd: 0, small: 0 };
+  I.aio.open = async (f, ...a) => {
+    if (/\.good1/.test(f)) return real.open(f, ...a);
+    tries[/crowd/.test(f) ? "crowd" : "small"]++;
+    throw Object.assign(new Error("ENOSPC: no space left on device, open"), { code: "ENOSPC" });
+  };
+  const said = console.error;
+  console.error = () => {};
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const minutes = async (n) => { for (let i = 0; i < n * 30; i++) { t.mock.timers.tick(2000); await s.idle(); await small.idle(); } };
+  try {
+    s.data.state.p1.watchlist.push("tt1");
+    s.save();
+    small.data.a = 1;
+    small.save();
+    await minutes(5);
+    assert.ok(tries.small >= 140, `the small one ${tries.small} times`);
+    assert.ok(tries.crowd >= 6 && tries.crowd <= 12, `the large one ${tries.crowd} times in five minutes`);
+    const before = tries.crowd;
+    s.data.state.p1.watchlist.push("tt2");
+    s.save();
+    t.mock.timers.tick(I.DEBOUNCE_MS);
+    await s.idle();
+    assert.equal(tries.crowd, before + 1);
+    Object.assign(I.aio, real);
+    await minutes(1);
+    assert.deepEqual(read(s.filePath).state.p1.watchlist, ["tt1", "tt2"], "within a minute of there being room");
+    assert.equal(s.dirty, false);
+    assert.equal(small.dirty, false);
+  } finally {
+    t.mock.timers.reset();
+    console.error = said;
+    Object.assign(I.aio, real);
+    forget(s);
+    forget(small);
     rm(dir);
   }
 });

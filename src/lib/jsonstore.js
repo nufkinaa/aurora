@@ -51,6 +51,7 @@ const goodDue = (at, every = GOOD_EVERY_MS) => Math.abs(Date.now() - at) >= ever
 const GOOD_COPIES = 2;
 const RENAME_TRIES = 6; // at once: 10 + 20 + 40 + 80 + 160 ms
 const RETRY_LATER_MS = 2000; // and then again, without blocking
+const RETRY_MOST_MS = 60 * 1000; // (a large store: twice as long each time, up to this)
 const RECOVERIES_KEPT = 50;
 const LOCKED = /^(EPERM|EBUSY|EACCES)$/;
 const SLICE_FROM = 512 * 1024; // of JSON: a store this large is made into text in slices
@@ -1185,10 +1186,13 @@ class JsonStore {
 
   _retryLater() {
     if (this.retryTimer) return;
+    // Every attempt at a large store on a disk with a little room left takes that room from the
+    // small ones, and writes gigabytes an hour for nothing. (What is saved meanwhile is tried at once.)
+    const wait = this._size < SLICE_FROM ? RETRY_LATER_MS : Math.min(RETRY_MOST_MS, RETRY_LATER_MS * 2 ** Math.max(0, this.failures - 1));
     this.retryTimer = setTimeout(() => {
       this.retryTimer = null;
       this._writeDue();
-    }, RETRY_LATER_MS);
+    }, wait);
     this.retryTimer.unref?.();
   }
 
