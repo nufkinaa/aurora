@@ -242,6 +242,27 @@ test('no line on the first start: Home comes by itself once there is one', async
   expect(a.now().error).toBe('');
 });
 
+test('a title is taken off while a read is on its way: that answer does not bring it back', async () => {
+  const p = start();
+  const a = await p.open();
+  await p.later(100);
+  let come = () => {};
+  server.gate = new Promise<void>(r => (come = r));
+  await p.hear('library_updated'); // asked, and slow
+  await p.later(100);
+  const x = a.now().data.rows[0].items[0];
+  await p.act(async () => a.now().remove(x));
+  await p.later(100);
+  expect(a.row('continue')).toEqual(['y']);
+  const drawn = a.seen.length;
+  server.home = homeOf(['y']);
+  server.gate = null;
+  await p.act(async () => come()); // the answer from before
+  await p.later(100);
+  expect(a.row('continue')).toEqual(['y']);
+  expect(a.seen.slice(drawn).some(h => idsOf(h, 'continue').includes('x'))).toBe(false); // (not for a moment)
+});
+
 test('Home is left again before its answer came: the next look at it asks anew', async () => {
   const p = start();
   const a = await p.open();

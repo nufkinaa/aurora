@@ -166,6 +166,11 @@ export function useHome(profileId: string, live: boolean, look: React.RefObject<
       .then(h => {
         if (!on) return;
         missed.current = false;
+        // Something was played or taken off here while it was on its way: it may not know of that yet.
+        if (readGen.current !== historyGeneration()) {
+          again();
+          if (dataRef.current) return;
+        }
         came = true;
         take(h);
         noteShown(h.rows.find(r => r.id === 'household')?.items as never); // no toast for what the row shows
@@ -180,7 +185,7 @@ export function useHome(profileId: string, live: boolean, look: React.RefObject<
       on = false;
       if (!came) readAt.current = 0; // (left before it came: not read)
     };
-  }, [profileId, live, tick, take]);
+  }, [profileId, live, tick, take, again]);
   useEffect(() => {
     setHomeOnScreen(live);
     return () => setHomeOnScreen(false);
