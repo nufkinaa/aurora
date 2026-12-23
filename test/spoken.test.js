@@ -65,6 +65,17 @@ test("English: season and episode are read off the title", () => {
   assert.equal(said("John Wick chapter 2").q, "John Wick chapter 2");
 });
 
+test("\"second season third episode\": each number is the one before its word", () => {
+  const read = (text) => { const s = said(text); return [s.q, s.season, s.episode]; };
+  assert.deepEqual(read("Breaking Bad second season third episode"), ["Breaking Bad", 2, 3]);
+  assert.deepEqual(read("the first season fourth episode of Fauda"), ["Fauda", 1, 4]);
+  assert.deepEqual(read("Breaking Bad 2nd season 3rd episode"), ["Breaking Bad", 2, 3]);
+  assert.deepEqual(read("the 2nd season of Fauda"), ["Fauda", 2, null]);
+  // …and still the one after it where that is how it is said
+  assert.deepEqual(read("Fauda season two third episode"), ["Fauda", 2, 3]);
+  assert.deepEqual(read("The Fifth Element season two episode three"), ["The Fifth Element", 2, 3]);
+});
+
 test("English numbers: words become digits, and the other spelling is tried too", () => {
   assert.deepEqual(said("seven").spellings, ["7", "seven"]);
   assert.deepEqual(said("oceans eleven").spellings, ["oceans 11", "oceans eleven"]);

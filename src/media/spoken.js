@@ -110,15 +110,16 @@ const enNumber = (w, i) => {
   return h;
 };
 
+// "second", "2nd" → 2
+const ordinal = (w) => EN_ORD[w] || Number((/^(\d{1,3})(?:st|nd|rd|th)$/.exec(w) || [])[1]) || null;
+
 // The number a keyword is followed by: digits, English words or an ordinal,
 // or (Hebrew) a number word. → { value, end } or null
 const numberAt = (lw, i) => {
   const w = lw[i];
   if (w == null) return null;
   if (/^\d{1,3}$/.test(w)) return { value: Number(w), end: i + 1 };
-  const ord = /^(\d{1,3})(st|nd|rd|th)$/.exec(w);
-  if (ord) return { value: Number(ord[1]), end: i + 1 };
-  if (EN_ORD[w] != null) return { value: EN_ORD[w], end: i + 1 };
+  if (ordinal(w)) return { value: ordinal(w), end: i + 1 };
   const en = enNumber(lw, i);
   if (en) return en;
   const he = w.replace(/^ה(?=[א-ת]{2})/, ""); // "העונה השנייה"
@@ -215,8 +216,10 @@ const normalize = (input) => {
     if (n && lw[i] === "series" && onlyLead(lw, i + 1) && !OF.has(lw[n.end])) continue;
     let from = i;
     let to = n ? n.end : i + 1;
-    if (!n && i > 0 && EN_ORD[lw[i - 1]] != null) {
-      n = { value: EN_ORD[lw[i - 1]], end: i + 1 };
+    // ("second season third episode": the third is the episode's)
+    const before = ordinal(lw[i - 1]);
+    if (before && (!n || (ordinal(lw[i + 1]) && (SEASON.test(lw[n.end]) || EPISODE.test(lw[n.end]))))) {
+      n = { value: before, end: i + 1 };
       from = i - 1 > 0 && lw[i - 2] === "the" ? i - 2 : i - 1;
       to = i + 1;
     }
