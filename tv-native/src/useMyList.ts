@@ -43,13 +43,19 @@ async function readList(profileId: string, first: boolean): Promise<MyListData> 
   const who = turnOf;
   const old = kept && Date.now() - kept.calAt < CALENDAR_KEPT ? kept.cal : null;
   const days = old ? Promise.resolve(old) : loadComingUp(profileId).catch(() => null);
-  if (!old) days.then(cal => cal && kept && who === turnOf && (kept = {...kept, cal, calAt: Date.now()}));
-  const [list, state, now] = await Promise.all([
+  const late: {cal: Calendar | null} = {cal: null};
+  if (!old)
+    days.then(cal => {
+      if (!cal || who !== turnOf) return;
+      late.cal = cal;
+      if (kept) kept = {...kept, cal, calAt: Date.now()};
+    });
+  const [list, state] = await Promise.all([
     api.myList(profileId),
     api.state(profileId).catch(() => kept?.state ?? null),
     first ? Promise.race([days, new Promise<null>(r => setTimeout(() => r(null), CALENDAR_WAIT))]) : null,
   ]);
-  const was = kept || {cal: now, calAt: now ? Date.now() : 0};
+  const was = kept || {cal: late.cal, calAt: late.cal ? Date.now() : 0};
   return {items: asBefore(kept?.items, list.items || []), state: kept?.state && sameState(kept.state, state) ? kept.state : state, cal: was.cal, calAt: was.calAt};
 }
 /** What did not change is the same object still: its card is not made again. */

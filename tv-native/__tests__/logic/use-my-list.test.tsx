@@ -120,6 +120,14 @@ test('a watched film stays with the watched when how far each is cannot be read'
   expect(lots()).toEqual([[['b', 50]], ['a']]);
 });
 
+test('the days of "Coming up" that came before a slow list are shown with it', async () => {
+  mockDays.mockReturnValue(later(2500, days('ann')));
+  mockList.mockReturnValue(later(3000, {items: [film('a')]}));
+  await enter();
+  await pass(3100);
+  expect(l.data!.cal).not.toBe(null);
+});
+
 test('back with nothing watched since, the page is the same; with something, it is not', async () => {
   const state = () => ({progress: {b: {position: 50, duration: 100, updatedAt: 1}}, episodeProgress: {}, streamProgress: {}, ratings: {}});
   mockList.mockImplementation(async () => ({items: [film('a'), film('b')]}));
