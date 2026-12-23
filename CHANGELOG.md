@@ -4,6 +4,18 @@ Shown inside the app under What's new. Newest first; one "## version — date"
 heading per release, plain bullets under it. Releases before 1.15.31 are in this
 file's git history.
 
+## 1.17.0 — 2026-12-23 (TV 6.1.0, phone 2.1.0)
+
+Everything is quicker, on every device, and Aurora is at home on a tablet. Nothing looks different for it, and no picture or sound was made smaller.
+
+**The TV**
+
+- **Play starts the movie in about half a second** (it was three to five and a half). What a start needs is fetched while you look at the title's page, and the first picture no longer waits for the whole index of the file.
+- **Ten seconds back is there at once.** The last 25 seconds stay in the TV's memory.
+- **Pages turn without a wait**: Movies, Shows, My List and a title you rest on are ready before you press.
+- **Aurora opens in under a second**, with the large picture already there. Home is made while the server is asked.
+- **An update no longer makes the app slow for a day.** Android used to learn it anew each time; the update now brings that knowledge along (from the next update on, Android 12 and newer).
+
 ## 1.16.1 — 2026-12-23 (TV 6.0.1, phone 2.0.1)
 
 The last round of testing: somebody with fresh eyes walked through the website, the phone, the TV and the admin page, and this is what they stumbled over.
