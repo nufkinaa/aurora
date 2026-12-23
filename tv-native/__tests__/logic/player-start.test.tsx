@@ -12,11 +12,11 @@ const saved = {progress: {f1: {position: 600, duration: 6000}}};
 let settled: () => void;
 const begin = jest.fn();
 const drop = jest.fn();
-const match = jest.fn(() => new Promise(r => (settled = () => r({switched: true, ms: 600}))));
+const match = jest.fn();
 beforeEach(() => {
   begin.mockClear();
   drop.mockClear();
-  match.mockClear();
+  match.mockReset().mockImplementation(() => new Promise(r => (settled = () => r({switched: true, ms: 600}))));
   NativeModules.AuroraAhead = {begin, drop, start: async () => null};
   NativeModules.AuroraAv = {matchFrameRate: match, restoreFrameRate: () => {}, setPassthrough: () => {}};
   mockServer.tvTuning = {headStart: true, resumeAtSource: true, rateSettleMs: 900};
@@ -66,7 +66,6 @@ test('a screen without a mode for the film says so once: the next film does not 
   await wait(2000);
   expect(source()).toBeUndefined();
   await act(async () => answers.pop()!({switched: true, ms: 600}));
-  match.mockImplementation(() => new Promise(r => (settled = () => r({switched: true, ms: 600}))));
 });
 
 test('a resume: from the last known place at once, from where it really is when the history has come', async () => {
@@ -116,6 +115,21 @@ test('nothing is asked for ahead of a film the server copies, nor when it is swi
   await settles();
   expect(begin).not.toHaveBeenCalled();
   expect(source()).toMatchObject({startPosition: 595000}); // (still on a whole picture)
+});
+
+test('the sound that was asked for decides whether the file is fetched ahead, as it decides how it plays', async () => {
+  const audioTracks = [{index: 0, language: 'eng', original: true}, {index: 1, language: 'heb'}, {index: 2, language: 'fra'}];
+  const tracks = [{index: 0, audio: 'decode'}, {index: 1, audio: 'decode'}, {index: 2, audio: 'convert'}];
+  const dubbed = {...film, audioTracks, play: {mode: 'direct', fps: 0, decodes: true, container: true, tracks}};
+  // a player made anew in French, which this TV gets from the server: nothing of the file is read
+  await open(dubbed, {remote: {position: 600, audioIdx: 2}});
+  expect(source()!.uri).toMatch(/v=copy&a=2/);
+  expect(begin).not.toHaveBeenCalled();
+  await close();
+  // "Play on TV" in Hebrew, which plays as it is: a head start like any other
+  await open(dubbed, {remote: {position: 600, audioLang: 'he'}});
+  expect(source()!.uri).toBe('http://srv/stream/file/f1');
+  expect(begin.mock.calls[0][0].parts[1][0]).toBe(600 * MB);
 });
 
 test('a film that stopped is opened again AT its place: its beginning is never drawn on the way', async () => {

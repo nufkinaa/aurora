@@ -7,7 +7,7 @@ import {askReads, beginAhead, dropAhead, Reads} from '../ahead';
 import {KEYS_WAIT_MS, readKeys, resumeOnKey} from '../keyframes';
 import {NO_FILE, Session, sleep} from '../session';
 import {refreshTuning, tuning} from '../tuning';
-import {dubFor, wayOf} from '../way';
+import {dubAsked, dubFor, wayOf} from '../way';
 import {askRate, placed} from './arm';
 
 // A film that is not in the library, as an item: everything after this asks nothing special of it.
@@ -33,8 +33,8 @@ const READS_WAIT_MS = 100;
 
 // The file whose first bytes are worth asking for now: one that plays as it is.
 const aheadOf = (p: Session, it: Item): string | null => {
-  if (!tuning().headStart || p.remote?.audioLang) return null;
-  const way = wayOf(it, dubFor(p.profileId, it));
+  if (!tuning().headStart) return null;
+  const way = wayOf(it, dubAsked(it, p.remote) ?? dubFor(p.profileId, it));
   return way.kind === 'direct' ? way.url : null;
 };
 
