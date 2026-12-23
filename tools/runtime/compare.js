@@ -74,11 +74,10 @@ const noiseOf = (diffs, into = new Set()) => {
   }
   return into;
 };
-// How long a search took, and what a server makes one after the other for minutes after its start: which
-// pictures have their small placeholder already (lib/blurup.js), which subtitles were laid beside the sound
-// (media/subaudio.js). Never the same twice, and not always caught by asking two old servers. Two servers
-// that both have one must agree on it.
-const LUCK = /^value \.body\.tookMs$|^(new|gone) .*(\._blur\.<picture>|\.subtitles\.n\.(timing|star|starWhy))$/;
+// How long a search took, and which pictures have their small placeholder already: a server makes those one
+// after the other for minutes after its start (lib/blurup.js). Never the same twice, and not always caught by
+// asking two old servers. Two servers that both have one must agree on it.
+const LUCK = /^value \.body\.tookMs$|^(new|gone) .*\._blur\.<picture>$/;
 const real = (diffs, noise, luck) => diffs.filter((d) => {
   const p = place(d.at);
   if (d.kind !== "type" && (LUCK.test(`${d.kind} ${p}`) || (luck && luck.test(p)))) return false;

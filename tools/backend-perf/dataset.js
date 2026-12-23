@@ -80,7 +80,7 @@ const kept = (root = REPO) => {
   const daily = [...src("server.js").matchAll(/daily\.register\("([^"]+)"/g)].map((x) => x[1]);
   if (!daily.length) throw new Error("no daily.register(…) in server.js any more: the made-up household has its daily jobs done (dataset.js)");
   return { probe: stamp("src/media/metadata.js", "PROBE_VERSION"), analysis: stamp("src/media/introdetect.js", "ANALYSIS_V"), picture: stamp("src/media/introdetect.js", "CV_V"),
-    meta: stamp("src/media/discover.js", "META_V"), cert: stamp("src/media/discover.js", "CERT_V"), daily };
+    meta: stamp("src/media/discover.js", "META_V"), cert: stamp("src/media/discover.js", "CERT_V"), timing: stamp("src/media/subaudio.js", "V"), track: stamp("src/media/sublang.js", "V"), daily };
 };
 
 const buildLibrary = ({ films, shows, episodes }) => {
@@ -346,6 +346,23 @@ const fillSeed = (seedDir, { key, V, lib, films, shows, episodes, nProfiles, row
   const intro = {};
   for (const s of ls) for (const e of s.eps) intro[e.id] = { mtime: Math.floor(mtime), at: now - 3600e3, v: V.analysis, intro: { start: 1, end: 3 }, credits: null, source: "audio", db: { at: now - 600e3, intro: null, recap: null, credits: null, preview: null, source: null }, cv: { v: V.picture, at: now - 3600e3, start: null, confidence: 0 } };
   write("intro-auto.json", intro);
+  // …and every subtitle file already laid beside the sound of its video, with the video's own track, and
+  // beside that track (a line of text matches nothing). Two or three ffmpeg runs for each video otherwise,
+  // after every start.
+  const timing = {}, track = {};
+  for (const v of [...lf.map((f) => f.abs), ...ls.flatMap((s) => s.eps.map((e) => e.abs))]) {
+    const files = ["English", "Hebrew"].map((l) => v.replace(/\.mkv$/, `.${l}.srt`)).filter((f) => fs.existsSync(f));
+    const record = (subMtime, total, more) => ({ v: V.timing, subMtime, video: v, videoMtime: mtime, audio: 0, source: "auto", at: new Date(now - 3600e3).toISOString(), ms: 100,
+      result: { verdict: "unmatched", apply: false, why: "too few lines", total, ...more, words: "Couldn't match — kept as it was" } });
+    for (const f of files) {
+      const its = fs.statSync(f).mtimeMs;
+      timing[`file:${f}`] = record(its, 1);
+      track[`sync:${f}`] = { v: V.track, mtime: its, video: v, videoMtime: mtime, ref: 0, at: new Date(now - 3600e3).toISOString(), result: { apply: false, why: "too few cues to judge", total: 1 } };
+    }
+    if (files.length) timing[`emb:${v}#0`] = record(mtime, 2, { scoredOnly: true });
+  }
+  write("sub-audiosync.json", timing);
+  write("sub-langs.json", track);
   // (a day ahead: this folder is used until midnight, and none of them may fall due in a server just started)
   write("daily.json", Object.fromEntries(V.daily.map((k) => [k, { at: now + DAY, ms: 1000, summary: null }])));
 

@@ -94,10 +94,8 @@ test("a time inside a text is a time, and what is drawn by lot is not a differen
   assert.deepEqual(left({ _blur: { "/img/a.1": "x" } }, { _blur: { "/img/a.1": "x", "https://b.c/2.jpg": "y" } }), []);
   assert.deepEqual(left({ _blur: { "/img/a.1": "x" } }, { _blur: { "/img/a.1": "y" } }), ["value .body._blur./img/a.1"]);
   assert.deepEqual(left({ _blur: { a: "x" } }, {}), ["gone .body._blur"]);
-  // the same of the subtitles that are laid beside the sound in the background
-  const sub = (more) => ({ subtitles: [{ lang: "en", ...more }] });
-  assert.deepEqual(left(sub({ star: true, starWhy: "x" }), sub({ timing: { verdict: "unmatched" } })), []);
-  assert.deepEqual(left(sub({ timing: { verdict: "unmatched" } }), sub({ timing: { verdict: "fits" } })), ["value .body.subtitles.0.timing.verdict"]);
+  // (which subtitle fits is known in the made-up household, so it has to be the same)
+  assert.deepEqual(left({ subtitles: [{ lang: "en" }] }, { subtitles: [{ lang: "en", star: true }] }), ["new .body.subtitles.0.star"]);
   assert.deepEqual(left({ deck: [{ key: "a" }], n: 1 }, { deck: [{ key: "b" }, { key: "c" }], n: 2 }, /\.deck\b/), ["value .body.n"]);
   assert.deepEqual(left({ deck: ["a"] }, { deck: [1] }, /\.deck\b/), ["type .body.deck.0"], "what kind of thing it is still counts");
 });
@@ -285,6 +283,17 @@ test("the made-up household: nothing is left for a server to make, and it is nev
   const intro = Object.values(read(today, "intro-auto.json"));
   assert.equal(intro.length, 4);
   for (const e of intro) assert.deepEqual([e.v, analysisDue(e, e.mtime), cvDue(e, e.mtime)], [ANALYSIS_V, false, false], "an episode would be analysed again after every start");
+  const { store, needsWork } = require("../src/media/subaudio")._internals;
+  store.data = read(today, "sub-audiosync.json");
+  const beside = Object.keys(store.data).map((k) => (k.startsWith("file:") ? { kind: "file", path: k.slice(5) } : { kind: "emb", video: k.slice(4, -2), index: 0 }));
+  assert.equal(beside.length, 16, "nine files, and the own track of the seven videos they lie beside");
+  for (const s of beside) assert.equal(needsWork(s, store.data[s.kind === "file" ? `file:${s.path}` : `emb:${s.video}#0`].video), false, "a subtitle would be laid beside the sound again after every start");
+  store.data = {};
+  const sublang = require("../src/media/sublang");
+  sublang._internals.store.data = read(today, "sub-langs.json");
+  const files = beside.filter((s) => s.kind === "file").map((s) => s.path);
+  assert.deepEqual(files.filter((f) => !sublang.syncKnown(f, f.replace(/\.(English|Hebrew)\.srt$/, ".mkv"))), [], "nor beside the video's own track");
+  sublang._internals.store.data = {};
   const jobs = [...fs.readFileSync(path.join(ROOT, "server.js"), "utf8").matchAll(/daily\.register\("([^"]+)"/g)].map((x) => x[1]);
   assert.deepEqual(Object.keys(read(today, "daily.json")).sort(), jobs.sort());
   assert.equal(build(0).seedDir, today.seedDir, "made once");
