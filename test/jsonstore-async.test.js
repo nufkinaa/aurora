@@ -341,6 +341,88 @@ test("a large store changed all the time is written all the same", async () => {
   } finally { on = false; await s.idle(); forget(s); rm(dir); }
 });
 
+test("on a server so busy that it gives few slices, the text is whole after a few seconds all the same", async () => {
+  const dir = tmp();
+  const { s, written } = await crowdStore(dir);
+  const real = performance.now;
+  let ahead = 0;
+  performance.now = () => real.call(performance) + ahead;
+  let turns = 0;
+  let on = true;
+  const busy = () => { if (!on) return; turns++; ahead += 1000; setImmediate(busy); }; // (every turn of the loop takes a second)
+  try {
+    s.data.state.p0.watchlist.push("tt1");
+    const p = s.persist();
+    setImmediate(busy);
+    while (!written.length) await new Promise((r) => setImmediate(r));
+    assert.ok(turns >= 2 && turns < 12, `${turns} seconds`);
+    on = false;
+    assert.equal(await p, true);
+    assert.equal(written[0], JSON.stringify(s.data));
+  } finally { on = false; performance.now = real; await s.idle(); forget(s); rm(dir); }
+});
+
+test("AURORA_STORE_SLICES=0: in one go, as before; the file is the same", async () => {
+  const dir = tmp();
+  const { s, file, written } = await crowdStore(dir);
+  process.env.AURORA_STORE_SLICES = "0";
+  try {
+    s.data.state.p0.watchlist.push("tt1");
+    const p = s.persist();
+    assert.equal(written.length, 1, "whole at once");
+    await p;
+    assert.equal(fs.readFileSync(file, "utf8"), JSON.stringify(s.data));
+    delete process.env.AURORA_STORE_SLICES;
+    await s.persist();
+    assert.equal(s.writes, 1, "the same bytes and the same digest: nothing to write");
+  } finally { delete process.env.AURORA_STORE_SLICES; await s.idle(); forget(s); rm(dir); }
+});
+
+test("a disk that fills up half-way through a large store: the old file stays whole, nothing is left lying there, and it is written once there is room", async (t) => {
+  const dir = tmp();
+  const { s, file } = await crowdStore(dir);
+  const before = fs.readFileSync(file, "utf8");
+  const real = { ...I.aio };
+  const sync = I.io.writeSync;
+  const full = () => Object.assign(new Error("ENOSPC: no space left on device, write"), { code: "ENOSPC" });
+  I.aio.open = async (...a) => {
+    const fh = await real.open(...a);
+    const write = fh.writeFile.bind(fh);
+    let n = 0;
+    fh.writeFile = async (b) => { if (++n > 1) { await write(b.subarray(0, 1000)); throw full(); } return write(b); };
+    return fh;
+  };
+  I.io.writeSync = (fd, b, from = 0) => { if (from > 0) throw full(); return sync(fd, b.subarray(0, 100000), from); };
+  const said = console.error;
+  console.error = () => {};
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    s.lastGoodAt = 1; // (one is due: not of what is not on the disk)
+    s.data.state.p39.watchlist.push("tt1");
+    s.save();
+    t.mock.timers.tick(I.DEBOUNCE_MS);
+    await s.idle();
+    assert.equal(s.flush(), false, "a shutdown meets the same");
+    assert.ok(s.dirty && s.unsavedSince, "it is known to be unsaved");
+    assert.equal(fs.readFileSync(file, "utf8"), before);
+    assert.equal(fs.readFileSync(`${file}.good1`, "utf8"), before);
+    assert.deepEqual(files(dir), ["crowd.json", "crowd.json.good1"], "no half of a file takes the room that is left");
+    Object.assign(I.aio, real);
+    I.io.writeSync = sync;
+    t.mock.timers.tick(I.RETRY_LATER_MS);
+    await s.idle();
+    assert.equal(fs.readFileSync(file, "utf8"), JSON.stringify(s.data));
+    assert.equal(s.dirty, false);
+  } finally {
+    t.mock.timers.reset();
+    console.error = said;
+    Object.assign(I.aio, real);
+    I.io.writeSync = sync;
+    forget(s);
+    rm(dir);
+  }
+});
+
 // ------------------------------------------------ a flush meets a write under way
 
 test("a flush while an older write is being given its name: the store knows which of the two the disk holds", async () => {

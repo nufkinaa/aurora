@@ -10,7 +10,8 @@
 //
 // A LARGE STORE (profiles.json of 63 people with years behind them: 12 MB) is made into
 // text a few ms at a time, requests answered in between (_writeSliced): in one go every
-// star somebody gave held everybody's requests for 130 ms.
+// star somebody gave held everybody's requests for 130 ms. AURORA_STORE_SLICES=0 (in .env)
+// makes it in one go again; the file is the same either way.
 //
 // LAST GOOD COPIES. Beside every store that is not a cache: <name>.good1 (newer) and
 // <name>.good2, taken at most every ten minutes, only from content that passed its
@@ -55,6 +56,8 @@ const LOCKED = /^(EPERM|EBUSY|EACCES)$/;
 const SLICE_FROM = 512 * 1024; // of JSON: a store this large is made into text in slices
 const SLICE_MS = 4;
 const SLICE_TRIES = 3; // begun again when the store changed meanwhile; then in one go
+const SLICES_MOST_MS = 5000; // a busy server gives few slices: what is not whole by then is finished in one go
+const inSlices = () => process.env.AURORA_STORE_SLICES !== "0";
 const BLOCK = 256 * 1024;
 
 // Stores the household cannot be without. By file name, so that whoever
@@ -360,8 +363,8 @@ const partsOf = function* (v, further = true) {
   yield (lead === "," ? "" : lead) + (list ? "]" : "}");
 };
 // The same text as UTF-8, and its digest: { blocks, size, digest }. For lib/slices.js;
-// null once `still()` says no.
-const textSlowly = function* (data, still) {
+// null once `still()` says no. From `until` (performance.now()) on it no longer pauses.
+const textSlowly = function* (data, still, until) {
   const hash = crypto.createHash("md5");
   const blocks = [];
   let size = 0;
@@ -370,6 +373,7 @@ const textSlowly = function* (data, still) {
   for (const part of partsOf(data)) {
     text += part;
     if (text.length >= BLOCK) cut();
+    if (performance.now() > until) continue;
     yield;
     if (!still()) return null;
   }
@@ -1074,7 +1078,7 @@ class JsonStore {
     if (this.backend === "sqlite") return Promise.resolve(this._writeSql("async"));
     if (this._busy) { this._again = true; return this._busy; }
     let p;
-    if (this._size >= SLICE_FROM && plain(this.data)) p = this._writeSliced();
+    if (this._size >= SLICE_FROM && inSlices() && plain(this.data)) p = this._writeSliced();
     else {
       const snap = this._snapshot();
       if (!snap) return Promise.resolve(false);
@@ -1104,13 +1108,14 @@ class JsonStore {
   // the time, it is written in one go after a few tries, as a small store is.
   async _writeSliced() {
     if (!this._mayWrite()) return false;
+    const until = performance.now() + SLICES_MOST_MS;
     for (let i = 0; i < SLICE_TRIES; i++) {
       const token = this._prepared();
       const { rev, data } = this;
       const { syncSeq } = this._writer;
       const still = () => this.rev === rev && this.data === data && this._writer.syncSeq === syncSeq;
       let got;
-      try { got = await slices.slowly(textSlowly(data, still), { ms: SLICE_MS * 2 ** i }); } catch { break; } // (nothing serialisable: said below)
+      try { got = await slices.slowly(textSlowly(data, still, until), { ms: SLICE_MS * 2 ** i }); } catch { break; } // (nothing serialisable: said below)
       if (got && still()) { // (no await from here to the write: a flush() in between would be written over)
         this._size = got.size;
         const snap = { ...got, token, rev };

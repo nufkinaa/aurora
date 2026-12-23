@@ -124,6 +124,13 @@ last-good copy back.)
 **Moving to another machine**: stop both, copy `data/` without `data/cache/`, plus
 `config.json` and `.env`.
 
+### A large household's saves
+
+`profiles.json` and every other JSON store over half a megabyte is made into text a few
+milliseconds at a time, so that a star somebody gives holds nobody else up. The file is
+the same as before, byte for byte. `AURORA_STORE_SLICES=0` in `.env`, then a restart,
+makes it in one go again.
+
 ### SQLite
 
 - The stores in it are `SQLITE_STORES` in `src/lib/jsonstore.js`. Everything else,
