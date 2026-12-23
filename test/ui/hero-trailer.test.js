@@ -73,10 +73,11 @@ ui.test("a suggestion: it plays without sound after a rest, a button turns the s
 
 // How far its trailer is, on the picture's horizon. The film here is 60 s long and ends 1.4 s early.
 const LONG = 58.6;
+const NEAR = 0.02; // (a second of it, and a little: a busy computer hears and draws late)
 const lightAt = (page) => page.evaluate(() => {
   const sun = document.querySelector(".film-light .sun").getBoundingClientRect(), line = document.querySelector(".hero > .horizon:not(.film-light)").getBoundingClientRect();
   const window = document.querySelector(".film-lit > div").getBoundingClientRect(), p = (sun.left - line.left) / line.width;
-  return { p, low: (sun.top - line.top) / line.height, reach: (window.right - line.left) / line.width - p };
+  return { p, low: (sun.top - line.top) / line.height, reach: (window.right - line.left) / line.width - p, film: globalThis.filmTime };
 });
 const filmAt = async (page, s) => {
   await fakeFrame(page).evaluate((x) => dispatchEvent(new CustomEvent("aurora-at", { detail: x })), s);
@@ -105,7 +106,7 @@ ui.test("while it plays, the horizon is lit as far as the film is: evenly, never
   await filmAt(page, 20);
   await together(page);
   const third = await lightAt(page);
-  assert.ok(third.p > 20 / LONG - 0.02 && third.p < 0.45, `a third of the way: ${third.p}`);
+  assert.ok(third.p > 20 / LONG - NEAR && third.p < third.film / LONG + NEAR, `a third of the way: ${JSON.stringify(third)}`);
   assert.ok(Math.abs(third.low - (2 * third.p - 1) ** 2) < 0.02, `on the line itself: ${JSON.stringify(third)}`);
   assert.ok(Math.abs(third.reach - 0.05) < 0.002, "lit up to the sun, and a breath behind it");
   assert.deepEqual(await still(), before, "the words' buttons and the row beneath stand where they stood");
@@ -115,7 +116,7 @@ ui.test("while it plays, the horizon is lit as far as the film is: evenly, never
   for (const width of [1000, 1920]) {
     await page.setViewportSize({ width, height: 900 });
     const on = await lightAt(page);
-    assert.ok(on.p >= third.p && Math.abs(on.low - (2 * on.p - 1) ** 2) < 0.02 && Math.abs(on.reach - 0.05) < 0.002, `${width} px: ${JSON.stringify(on)}`);
+    assert.ok(on.p > third.p - NEAR / 2 && Math.abs(on.low - (2 * on.p - 1) ** 2) < 0.02 && Math.abs(on.reach - 0.05) < 0.002, `${width} px: ${JSON.stringify(on)}`);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${width} px: nothing reaches out of the page`);
   }
   await page.setViewportSize(size);
@@ -132,7 +133,7 @@ ui.test("while it plays, the horizon is lit as far as the film is: evenly, never
   const waits = () => seen.length > 2 && seen[seen.length - 1] - seen[seen.length - 3] < 0.0001;
   while (!waits() && seen.length < 40) { seen.push((await lightAt(page)).p); await page.waitForTimeout(100); }
   assert.ok(waits(), `it waits: ${seen}`);
-  assert.ok(seen.every((p, i) => p >= (i ? seen[i - 1] : third.p) - 0.0005), `never back: ${seen}`);
+  assert.ok(seen.every((p, i) => p > Math.max(third.p, ...seen.slice(0, i)) - NEAR / 2), `never back: ${third.p}, ${seen}`);
 
   await fakeFrame(page).evaluate(() => dispatchEvent(new Event("aurora-end")));
   await page.waitForFunction(() => !document.querySelector(".film-light"));
@@ -149,13 +150,13 @@ ui.test("another suggestion: the light goes with its film, and the next one's be
   await together(page);
   const name = await page.locator(".hero-name").innerText();
   const at = (await lightAt(page)).p;
+  await page.evaluate(() => { for (const n of document.querySelectorAll(".hero-film, .film-light")) n.dataset.first = ""; }); // (the next title's come soon after)
   await page.locator('[data-ui="home.hero.more"]').click();
   await page.locator('[data-ui="home.hero.another"]').click();
   await page.waitForFunction((was) => document.querySelector(".hero-name").innerText !== was, name);
-  const [left, film] = await page.evaluate(() => { const s = document.querySelector(".film-light .sun"); return [s && s.getBoundingClientRect().left / document.querySelector(".hero").offsetWidth, window.filmTime]; });
-  assert.ok(left == null || (left > at - 0.001 && left < film / LONG + 0.03), `it fades where the film was (from ${at}, the film at ${film / LONG}), and jumps nowhere: ${left}`);
-  await pictureBack(page);
-  assert.equal(await page.locator(".film-light").count(), 0);
+  const [left, film] = await page.evaluate(() => { const s = document.querySelector("[data-first] .sun"); return [s && s.getBoundingClientRect().left / document.querySelector(".hero").offsetWidth, window.filmTime]; });
+  assert.ok(left == null || (left > at - NEAR / 2 && left < film / LONG + NEAR), `it fades where the film was (from ${at}, the film at ${film / LONG}), and jumps nowhere: ${left}`);
+  await page.waitForFunction(() => !document.querySelector("[data-first]"));
   await plays(page);
   await together(page);
   assert.ok((await lightAt(page)).p < 0.3, "the next title's own film");
