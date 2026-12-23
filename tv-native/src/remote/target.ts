@@ -131,6 +131,7 @@ const ctxOf = (s: Session): HandlerCtx => ({
 // profile that has just come in: played once the screens are up (the
 // navigator mounts with Home; a few seconds at most).
 const READY_WAIT_MS = 10000;
+const READY_LOOK_MS = 30;
 const playWhenReady = (s: Session, args: PlayItemArgs) => {
   const started = Date.now();
   const tryNow = () => {
@@ -139,7 +140,7 @@ const playWhenReady = (s: Session, args: PlayItemArgs) => {
       playItemOnTv(args).then(o => console.log('[remote] the title sent to the wall:', o.ok ? 'playing' : o.error));
       return;
     }
-    if (Date.now() - started < READY_WAIT_MS) setTimeout(tryNow, 150);
+    if (Date.now() - started < READY_WAIT_MS) setTimeout(tryNow, READY_LOOK_MS);
   };
   tryNow();
 };
