@@ -55,9 +55,18 @@ const later = (ms = 0) => act(async () => void (await jest.advanceTimersByTimeAs
 const build = {version: '9.0.1', url: 'http://tv.test/download'};
 let u: typeof Update;
 let overlay: typeof import('../../src/overlay');
+let settle: typeof import('../../src/settle');
 let Home: (p: {live: boolean}) => null;
 let home: TestRenderer.ReactTestRenderer | null = null;
 const show = (live: boolean) => act(() => (home ? home.update(<Home live={live} />) : void (home = TestRenderer.create(<Home live={live} />))));
+// (the remote walks along the cards)
+const walk = async (ms: number) => {
+  for (let i = 0; i < ms; i += 400) {
+    settle.noteMove();
+    await later(400);
+    expect(overlay.overlayOpen()).toBe(false);
+  }
+};
 const leaveHome = () => {
   act(() => home?.unmount());
   home = null;
@@ -77,6 +86,7 @@ beforeEach(() => {
   jest.isolateModules(() => {
     u = require('../../src/update');
     overlay = require('../../src/overlay');
+    settle = require('../../src/settle');
     const {useUpdateOffer} = require('../../src/useUpdateOffer');
     Home = ({live}) => (useUpdateOffer(live), null);
   });
@@ -130,11 +140,20 @@ describe('a TV that updates itself', () => {
     expect(u.updateReady()).toBeNull();
   });
 
+  test('never under a hand that is moving: its OK, meant for a card, would be "Restart now"', async () => {
+    show(true);
+    await walk(5000);
+    mockTv.done('/a.apk');
+    await walk(40000);
+    await later(20000);
+    expect(overlay.overlayOpen()).toBe(true);
+  });
+
   test('"Later" is an answer: the restart is asked for once, not after every movie', async () => {
     show(true);
-    await later(5000);
+    await later(7000);
     mockTv.done('/a.apk');
-    await later(1000);
+    await later(3000);
     expect(sheet()).toBe(true);
     for (let i = 0; i < 3; i++) {
       show(false);
@@ -149,9 +168,16 @@ describe('a TV that updates itself', () => {
 describe('a TV that has to be asked', () => {
   beforeEach(() => void (mockTv.supported = false));
 
+  test('never under a hand that is moving: its OK would be "Update now"', async () => {
+    show(true);
+    await walk(10000);
+    await later(2500);
+    expect(overlay.overlayOpen()).toBe(true);
+  });
+
   test('the build comes while the question is read', async () => {
     show(true);
-    await later(5000);
+    await later(7000);
     expect(overlay.overlayOpen()).toBe(true);
     expect(mockTv.asked).toEqual([build.url]);
   });
@@ -159,7 +185,7 @@ describe('a TV that has to be asked', () => {
   test('…once: a question that comes back after "Later" does not read 50 MB again; one that broke off is begun again', async () => {
     const ask = async () => {
       show(true);
-      await later(5000);
+      await later(7000);
       expect(sheet()).toBe(true);
       show(false);
     };
@@ -177,24 +203,24 @@ describe('a TV that has to be asked', () => {
   test('…not when Android does not let Aurora install yet: nothing is fetched for nothing', async () => {
     mockTv.mayInstall = false;
     show(true);
-    await later(5000);
+    await later(7000);
     expect(overlay.overlayOpen()).toBe(true);
     expect(mockTv.asked).toEqual([]);
   });
 
   test('"Later" holds its ten minutes when somebody else sits down', async () => {
     show(true);
-    await later(5000);
+    await later(7000);
     expect(sheet()).toBe(true);
     leaveHome(); // (who is watching?)
     show(true);
-    await later(5000);
+    await later(7000);
     expect(sheet()).toBe(false);
-    await later(5000);
+    await later(7000);
     leaveHome();
     await later(10 * MIN);
     show(true);
-    await later(5000);
+    await later(7000);
     expect(sheet()).toBe(true);
   });
 
