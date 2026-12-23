@@ -246,7 +246,7 @@ const open = () => {
     const sock = new WebSocket(url, undefined, session ? {headers: {'X-Session': session}} : undefined);
     ws = sock;
     sock.onopen = () => {
-      if (ws !== sock) return;
+      if (ws !== sock) return sock.close(); // (left while it was being opened, which native cannot stop)
       serverBeats = false; // (until this server's welcome says so)
       wsUp(); // [analytics] lost → back, as a timing
       restartTries = 0; // the server is back
@@ -264,6 +264,7 @@ const open = () => {
       // [/phone-remote]
     };
     sock.onmessage = e => {
+      if (ws !== sock) return;
       let data: (Record<string, unknown> & {type: string}) | null = null;
       try {
         data = JSON.parse(String(e.data));

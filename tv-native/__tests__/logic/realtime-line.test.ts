@@ -120,3 +120,21 @@ test('put away for a moment: the same line goes on', () => {
   expect(FakeSocket.all).toHaveLength(1);
   expect(last().sent.filter(m => m.type === 'presence')).toHaveLength(3);
 });
+
+test('a profile left while its line was still being opened: that line says nothing to the next one, and ends', () => {
+  const heard: unknown[] = [];
+  const off = onMessage('server_notice', d => heard.push(d.message));
+  connect();
+  const first = last();
+  disconnect();
+  connect();
+  last().opened();
+  first.opened(); // (native could not stop it)
+  first.say({type: 'server_notice', message: 'Back in a minute'});
+  last().say({type: 'server_notice', message: 'Back in a minute'});
+  expect(heard).toEqual(['Back in a minute']);
+  jest.advanceTimersByTime(1000);
+  expect(first.readyState).toBe(3);
+  expect(isOpen()).toBe(true);
+  off();
+});
