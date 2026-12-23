@@ -8,6 +8,7 @@ const images = () => drawn().findAll(n => (n.type as unknown) === 'Image' && typ
 const seconds = (words: string) => words.split(':').reduce((n, x) => n * 60 + Number(x), 0);
 const saved = {progress: {f1: {position: 900, duration: 6000}}};
 const pictures = {ready: true, v: 1, interval: 10, w: 320, h: 180, cols: 10, rows: 10, count: 600, sheets: ['/a', '/b', '/c', '/d', '/e', '/f']};
+const series = {next: {kicker: 'Next', position: 2, total: 3, entry: {title: 'Dune: Part Two', type: 'movie', onServer: {id: 'f2', type: 'movie'}}}};
 
 test('OK: the film is told at once, not with the drawing of the bar', async () => {
   await open(film);
@@ -128,5 +129,19 @@ describe('over the credits', () => {
     await press('Watch the credits');
     await wait(8000);
     expect(said()).not.toContain('Settings');
+  });
+
+  test('the next film of a series: an open panel makes room for the card', async () => {
+    mockServer.mayAskHow = {ask: false};
+    mockServer.franchiseNext = series;
+    await open(film);
+    await start(5700);
+    await key('menu');
+    expect(said()).toContain('Watch together');
+    await report(5960);
+    await wait(500);
+    await report(5961);
+    expect(said()).toContain('Dune: Part Two');
+    expect(said()).not.toContain('Watch together');
   });
 });
