@@ -19,6 +19,7 @@ jest.mock('../../src/rootNav', () => ({
     dispatch: (a: unknown) => mockAct(typeof a === 'function' ? a(mockState) : a),
   },
 }));
+jest.mock('../../src/realtime', () => ({onLibraryNews: jest.fn()}));
 const names = (of: Route[]) => of.map(r => (r.params?.kind ? `${r.name}/${r.params.kind}` : r.name));
 
 beforeEach(() => {
@@ -93,4 +94,13 @@ test('one nobody opens for minutes goes again', () => {
   expect(mockState.preloadedRoutes).toEqual([]);
   expect(titleParams(film('a'))).toEqual({item: film('a')});
   jest.useRealTimers();
+});
+
+test('a title that was deleted or arrived since: the page made ahead is not what a press opens', () => {
+  const item = {id: 'a', type: 'movie'} as never;
+  titleAhead(item);
+  expect(titleParams(item).ahead).toBeDefined();
+  jest.requireMock('../../src/realtime').onLibraryNews.mock.calls[0][0]();
+  expect(mockState.preloadedRoutes).toEqual([]);
+  expect(titleParams(item)).toEqual({item});
 });
