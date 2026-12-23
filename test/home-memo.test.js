@@ -164,7 +164,7 @@ test("the invalidation matrix: each kind of change ends exactly the kept answers
   assert.equal((await state()).ann, false, "a kids limit changed");
   profiles.setChildMode("kid", 7);
 
-  // ---- the catalogue's own lists move all day: a grown-up's answer may be a few minutes behind
+  // ---- the catalogue's own lists move all day: a grown-up's answer may be half an hour behind
   // them (it is made again behind the scenes, below), a child's never is
   S("media/recs")._internals.state.gen ||= 1;
   await prime();
@@ -194,7 +194,7 @@ test("the invalidation matrix: each kind of change ends exactly the kept answers
   for (const e of memo._internals.entries.values()) e.at = Date.now() - memo.MAX_AGE_MS - 1;
   assert.deepEqual(await kidToo(), { ...ALL_KEPT, kid: false }, "thirty seconds for a child's");
   for (const e of memo._internals.entries.values()) e.at = Date.now() - memo.READY_AGE_MS - 1;
-  assert.deepEqual(await state(), { ann: false, bob: false, nobody: false, library: false }, "ten minutes for the others");
+  assert.deepEqual(await state(), { ann: false, bob: false, nobody: false, library: false }, "forty minutes for the others");
 });
 
 test("Home is kept ready: what the person did is in it once they have stopped, before they ask", async () => {
