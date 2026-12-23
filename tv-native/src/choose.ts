@@ -8,7 +8,7 @@ export const choiceKey = (it: HeroItem) => it.imdbId || it.id;
 
 const SKIP = new Set(['continue', 'upcoming', 'new-episodes', 'household', 'movies', 'shows']);
 const NAMED = /^(because|theme|person|stretch|franchise)/; // rows whose title is the reason
-export const TRENDING = 'Many people are watching it now';
+export const TRENDING = 'Popular right now';
 
 /** Home's own suggestions in three heaps: what fits you, what is here already, what is a little different. */
 export const heaps = (rows: HomeRow[]): Choice[][] => {
@@ -19,7 +19,7 @@ export const heaps = (rows: HomeRow[]): Choice[][] => {
   for (const row of rows) {
     if (SKIP.has(row.id)) continue;
     const trending = row.id.startsWith('trending');
-    const why = NAMED.test(row.id) ? row.title : row.id.startsWith('new') ? 'New, and well liked' : trending ? TRENDING : null;
+    const why = NAMED.test(row.id) ? row.title : row.id === 'new-movies' ? 'A new film' : trending ? TRENDING : null;
     for (const it of row.items || []) {
       if ((it.season != null && it.type !== 'show') || it.cta || !(it.cover || it.poster) || it.progress?.finished || had.has(choiceKey(it))) continue;
       had.add(choiceKey(it));

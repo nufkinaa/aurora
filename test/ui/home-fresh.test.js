@@ -239,7 +239,8 @@ ui.test("another profile on the same browser never gets the first one's copy", {
   assert.equal(await homeData(page, "homeSrc"), "network");
 });
 
-ui.test("a profile made a kids one since the copy was kept is not painted from it; nor is a copy over a day old", { allow: ALLOW }, async ({ page, signIn, freshProfile, goto, lib, api, srv }) => {
+// (403: the made-up Home goes on naming a grown-up's titles, whose pictures a kids profile does not get)
+ui.test("a profile made a kids one since the copy was kept is not painted from it; nor is a copy over a day old", { allow: [...ALLOW, /Failed to load resource.*403/] }, async ({ page, signIn, freshProfile, goto, lib, api, srv }) => {
   const me = await freshProfile();
   await signIn(me);
   const st = await serveHome(page);

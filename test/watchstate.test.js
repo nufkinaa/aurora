@@ -52,6 +52,17 @@ test("a film left half-watched is started but not finished", () => {
   assert.strictEqual(s.finished, false);
 });
 
+test("opened for a few seconds is not begun, as Continue Watching has it (media/continuerow.js)", () => {
+  const { begun } = require("../src/media/continuerow");
+  for (const [row, want] of [[{ position: 5 }, false], [{ position: 10 }, false], [{ position: 11 }, true], [{ position: 0, finished: true }, true]]) {
+    history({ progress: { m1: { duration: 6000, finished: false, updatedAt: NOW, ...row } } });
+    assert.strictEqual(mod.watchState({ id: "m1", type: "movie" }).started, want, JSON.stringify(row));
+    assert.strictEqual(begun(row), want, `the server: ${JSON.stringify(row)}`);
+  }
+  history({ progress: { m1: { position: 3, duration: 6000, finished: false, plays: 1, updatedAt: NOW } } });
+  assert.strictEqual(mod.watchState({ id: "m1", type: "movie" }).started, true, "seen before, and opened again");
+});
+
 // ---------- streamed films ----------
 
 test("a streamed film played from a torrent counts as watched", () => {

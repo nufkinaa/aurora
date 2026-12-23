@@ -8,6 +8,7 @@ const hero = require("../media/hero");
 const suggest = require("../media/suggest");
 const homerows = require("../media/homerows");
 const readyRow = require("../media/readyrow");
+const { begun } = require("../media/continuerow");
 const goneTitles = require("../media/gonetitles");
 const availability = require("../media/availability");
 const newEpisodes = require("../media/newEpisodes");
@@ -1100,10 +1101,10 @@ const homeSteps = function* (profileId, kid, slim) {
   // Every name of what this person has begun, finished, rated, put away or said "Not for me" to.
   const known = new Set(Object.keys(ratings));
   for (const [id, row] of Object.entries(progress)) {
+    if (!begun(row) && !(row.plays > 0)) continue; // opened for a moment: Continue Watching has not got it either
+    known.add(id);
     const file = scanner.findById(id);
     if (file && file.showId) known.add(file.showId); // mid-way through it: that is Continue Watching's
-    if (!(row.position > 0 || row.finished)) continue;
-    known.add(id);
     if (streamItems[id] && streamItems[id].imdbId) known.add(streamItems[id].imdbId);
   }
   for (const i of cw) for (const k of [i.id, i.imdbId, i.showId]) if (k) known.add(k);
