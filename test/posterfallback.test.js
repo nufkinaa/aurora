@@ -38,6 +38,18 @@ test("a film never asks TVMaze, and the title search only takes the same title a
   assert.equal(urls[urls.length - 1], "https://c/600x900bb.jpg", "the right film, at poster size");
 });
 
+test("the title search never takes another title: a name in Hebrew, and a name another one begins with", async () => {
+  const search = (results) => async (url) => (url.includes("itunes") ? { results } : null);
+  const last = async (q, results) => (await collect({ imdbId: "tt7", ...q }, search(results))).slice(1);
+  const other = { artistName: "Some Other Show", collectionName: "Some Other Show, Season 1", artworkUrl100: "https://a/100x100bb.jpg" };
+  assert.deepEqual(await last({ type: "show", title: "שטיסל" }, [other]), []);
+  assert.deepEqual(await last({ type: "movie", title: "ביקור התזמורת" }, [{ trackName: "ואלס עם באשיר", artworkUrl100: "https://a/100x100bb.jpg" }]), []);
+  assert.deepEqual(await last({ type: "show", title: "שטיסל" }, [other, { artistName: "שטיסל", collectionName: "שטיסל, עונה 1", artworkUrl100: "https://b/100x100bb.jpg" }]), ["https://b/600x900bb.jpg"]);
+  const space = { artistName: "Lost in Space", collectionName: "Lost in Space, Season 1", artworkUrl100: "https://a/100x100bb.jpg" };
+  assert.deepEqual(await last({ type: "show", title: "Lost" }, [space]), []);
+  assert.deepEqual(await last({ type: "show", title: "Lost" }, [space, { artistName: "ABC", collectionName: "Lost, Season 2", artworkUrl100: "https://b/100x100bb.jpg" }]), ["https://b/600x900bb.jpg"]);
+});
+
 test("a provider that throws is skipped, not fatal", async () => {
   const urls = await collect({ imdbId: "tt5", type: "show", title: "X" }, async () => { throw new Error("down"); });
   assert.deepEqual(urls, ["https://images.metahub.space/poster/medium/tt5/img"]);
