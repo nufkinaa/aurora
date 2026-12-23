@@ -87,6 +87,7 @@ class MainApplication : Application(), ReactApplication {
     AudioFx.install()
     HeadStart.install()
     BaseLayer(this).install()
+    ServerLine.install()
     loadReactNative(this)
     ReactFontManager.getInstance().addCustomFont("Aurora", UiTheme.letters(this)) // src/typeface.ts
   }
