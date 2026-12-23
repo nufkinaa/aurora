@@ -87,6 +87,15 @@ test("a film that was taken for a series: its rating can still be learnt, and a 
   }
 });
 
+test("a film Cinemeta does not know has the age TMDB gives it, and keeps it when the ratings are gone over", async () => {
+  world(FIGHT_CLUB);
+  setFetchJson(async () => ({ meta: { id: FIGHT_CLUB, type: "movie", behaviorHints: {} } }));
+  assert.equal(discover.warmCertificate("movie", FIGHT_CLUB), true);
+  await until(() => discover.certificateAge(FIGHT_CLUB) === 17);
+  discover.refreshCertificates();
+  assert.equal(discover.certificateAge(FIGHT_CLUB), 17);
+});
+
 test("a rating that could not be asked for while Cinemeta was away is asked for an hour later, not a week later", async () => {
   const film = "tt7200001";
   metaFails.clear();

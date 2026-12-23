@@ -527,13 +527,14 @@ let certRev = 0; // moves when a rating is learnt or changes (stamp())
 const isAge = (v) => typeof v === "number" && Number.isFinite(v) && v >= 0;
 const noteCertificate = (data, { save = true } = {}) => {
   if (!data || !/^tt\d{4,12}$/.test(String(data.imdbId || ""))) return;
-  if (!data.title) return; // (Cinemeta does not know it as this kind of title: nothing was learnt)
+  const held = certStore.data[data.imdbId];
+  // (Cinemeta does not know it as this kind of title: only TMDB's rating of it, if there is one, was learnt)
+  if (!data.title && ((held && held.n) || (!data.certificate && !isAge(data.kidsAge)))) return;
   // Under a film's number Cinemeta can have a series that has nothing to do with it (tt0137523,
   // Fight Club: a Bugs Bunny collection), and the other way round: neither speaks for the other.
   const about = data.type === "show" ? "show" : "movie";
   const kind = kindOf(data.imdbId);
   if (kind && kind !== about && (kind === "movie" || titleindex().peek(data.imdbId))) return;
-  const held = certStore.data[data.imdbId];
   const prev = held && held.t === about ? held : null;
   // a failed re-ask never erases a known rating — neither the label nor the age
   const c = data.certificate || (prev && prev.c) || null;
@@ -547,12 +548,13 @@ const noteCertificate = (data, { save = true } = {}) => {
   if (save) certStore.save();
 };
 // "movie" or "show": what the title behind this number is, as far as the server knows, or null.
-// TMDB's word (the title index) before what it was last looked up as.
+// TMDB's word (the title index) before what it was last looked up as. (a series without a name:
+// a film was asked for as one, and there is none)
 const kindOf = (imdbId) => {
   const rec = titleindex().peek(imdbId);
   if (rec) return rec.k === "tv" ? "show" : "movie";
   const hit = certStore.data[imdbId];
-  return hit && (hit.n || hit.y) ? hit.t : null;
+  return hit && (hit.t === "movie" || hit.n || hit.y) ? hit.t : null;
 };
 // The age label we hold for this id ("12+", "ALL", "PG"), or null.
 const certificateCached = (imdbId) => {
