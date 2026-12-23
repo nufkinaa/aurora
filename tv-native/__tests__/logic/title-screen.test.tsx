@@ -47,11 +47,12 @@ jest.mock('../../src/playback/ahead', () => ({
 }));
 jest.mock('../../src/myList', () => ({onMyList: async () => false, setMyList: async () => {}}));
 jest.mock('../../src/navSection', () => ({useMe: () => ({id: 'p1', follows: []}), patchMe: () => {}}));
+const mockLive = {on: true};
 jest.mock('../../src/focus', () => ({
   useFocusFallback: () => {},
   useKeyTrap: () => {},
   useTVKeys: () => {},
-  useIsLive: () => true,
+  useIsLive: () => mockLive.on,
   pressMovedFocus: () => false,
   requestRailOpen: () => {},
   afterFocusLeaves: (fn: () => void) => fn(),
@@ -89,6 +90,7 @@ beforeEach(() => {
   nav.goBack.mockClear();
   mockToast.mockClear();
   mockRest.held = null;
+  mockLive.on = true;
   mockWarm.mockClear();
   mockDrop.mockClear();
   mockSocket.hear = {};
@@ -146,16 +148,30 @@ const flush = async (ms = 0) => {
       await Promise.resolve();
     });
 };
+let shown: Any; // what the page was opened with
+const page = () => (
+  <>
+    <Detail navigation={nav as never} route={{key: 'd', name: 'Detail', params: shown} as never} />
+    <Panels />
+  </>
+);
 const open = async (item: Any, more: Any = {}) => {
+  shown = {item, ...more};
   await act(async () => {
-    tree = TestRenderer.create(
-      <>
-        <Detail navigation={nav as never} route={{key: 'd', name: 'Detail', params: {item, ...more}} as never} />
-        <Panels />
-      </>,
-    );
+    tree = TestRenderer.create(page());
   });
   await flush();
+};
+/** Another screen (the player) comes over the page, or goes again. */
+const look = async (on: boolean) => {
+  mockLive.on = on;
+  await act(async () => tree.update(page()));
+};
+/** An answer that comes when the test says so. */
+const later = <T,>() => {
+  let come!: (v: T) => void;
+  const answer = new Promise<T>(ok => (come = ok));
+  return {answer, come: (v: T) => act(async () => come(v))};
 };
 afterEach(async () => {
   await act(async () => {
@@ -324,6 +340,33 @@ describe('a show with one episode here', () => {
     expect(calls.asked).toEqual([]);
     expect(nav.push).not.toHaveBeenCalled();
     expect(pressable('detail.play')).toHaveLength(1);
+  });
+});
+
+describe('a show that is here', () => {
+  const card = {id: 's1', imdbId: 'tt7654321', type: 'show', title: 'The Show'};
+  const at = (position: number) => ({position, duration: 3000, finished: position >= 3000, updatedAt: position});
+  const plays = (id: string) => expect(nav.push).toHaveBeenLastCalledWith('Player', expect.objectContaining({id}));
+  beforeEach(() => {
+    api.forgetState();
+    server.meta = {type: 'show', title: 'The Show', seasons: []};
+    server.item = () => ({id: 's1', type: 'show', title: 'The Show', imdbId: 'tt7654321', seasons: [{number: 1, episodes: [1, 2, 3].map(n => ({id: `e${n}`, episode: n, duration: 3000}))}]});
+  });
+  test('back from an episode, Play pressed before the server has said how far: the next one, not that one again', async () => {
+    server.state = {progress: {e1: at(2000)}};
+    await open(card);
+    await press('detail.play');
+    plays('e1');
+    nav.push.mockClear();
+    await look(false);
+    const now = later<Any>();
+    Object.assign(api, {state: () => now.answer});
+    await look(true);
+    await press('detail.play');
+    expect(nav.push).not.toHaveBeenCalled();
+    await now.come({progress: {e1: at(3000)}});
+    await flush();
+    plays('e2');
   });
 });
 

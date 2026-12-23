@@ -169,10 +169,15 @@ export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnd
       ),
     [profileId],
   );
+  if (sure && !live) setSure(false); // (back from the player, what was read before it is one episode old)
   const none = !stateKnown;
   useEffect(() => {
-    if (live) readState().then(() => setSure(true));
+    let on = true;
+    if (live) readState().then(() => on && setSure(true));
     else if (none) readState();
+    return () => {
+      on = false;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [live, readState, tries]);
 
