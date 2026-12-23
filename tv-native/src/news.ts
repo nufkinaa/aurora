@@ -7,12 +7,17 @@ import type {NavSection} from './navSection';
 export type NewsPlace = NavSection | 'Watched' | 'Wrapped' | 'GroupPick' | 'YourFace' | 'trip';
 type Thing = {title: string; what: string; to?: NewsPlace; /** said on one of the two only */ on?: 'tv' | 'phone'};
 
-const NOW: (Thing & {icon?: 'home' | 'sparkle' | 'face'})[] = [
+const NOW: (Thing & {icon?: 'home' | 'sparkle' | 'play'})[] = [
   {
     icon: 'home',
     title: 'A whole new Aurora',
     what: 'One evening sky, one button that plays, and far fewer things in the way. Home, titles, search, the player and Settings were all made again.',
     to: 'home',
+  },
+  {
+    icon: 'play',
+    title: 'Quicker everywhere',
+    what: 'Opening Aurora, going from page to page, and above all Play: each takes a fraction of the time it took. Ten seconds back is there at once.',
   },
   {
     on: 'tv',
@@ -27,21 +32,9 @@ const NOW: (Thing & {icon?: 'home' | 'sparkle' | 'face'})[] = [
     what: "Say how it was when a movie ends: loved it, it was good, or not for me. Aurora finds the people who feel the way you do about the same movies, and what they loved comes first. Can't decide? Help me choose offers one title at a time and says why.",
     to: 'ai',
   },
-  {
-    on: 'phone',
-    title: 'Your face came to life',
-    what: 'More than forty little characters, drawn for Aurora in clay, neon, cut paper, crayon and ten more kinds of art. Yours is already one of them, and it blinks. Another suits you better? Take it.',
-    to: 'YourFace',
-  },
-  {
-    on: 'tv',
-    icon: 'face',
-    title: 'Your face came to life',
-    what: 'More than forty little characters, drawn for Aurora in clay, neon, cut paper and more. Yours is already one of them. Pick another, if you like.',
-    to: 'YourFace',
-  },
 ];
 const EARLIER: Thing[] = [
+  {title: 'Your face came to life', what: 'More than forty little characters in clay, neon, cut paper, crayon and more. Yours is already one of them. Pick another, if you like.', to: 'YourFace'},
   {on: 'phone', title: 'Fill up for a trip', what: "Away for 2 hours, 5 hours or a week? Aurora puts that much of what you're watching on this phone, and it plays with no internet.", to: 'trip'},
   {on: 'tv', title: "What you've watched, in one list", what: 'Everything you watched, newest first. Take one off, or all of it. Only you see it.', to: 'Watched'},
   {on: 'tv', title: 'Trailers in the picture', what: 'Leave Home alone for a moment and a title picked for you plays its trailer, without sound until you turn it on. Settings, Watching turns them off.', to: 'home'},
