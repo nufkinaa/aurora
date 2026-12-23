@@ -80,6 +80,11 @@ describe('watch together', () => {
     await typeCode();
     expect(words()).toContain("Can't reach Aurora. Check your connection, or give it a moment.");
     act(() => closeOverlay());
+    // (nufurora.com while it starts again: what stands before it answers)
+    Object.assign(api, {party: async () => Promise.reject(Object.assign(new Error('502 /api/party/ABCD'), {status: 502}))});
+    await typeCode();
+    expect(words()).toContain("Can't reach Aurora. Check your connection, or give it a moment.");
+    act(() => closeOverlay());
     Object.assign(api, {party: async () => Promise.reject(Object.assign(new Error('no party with that code'), {status: 404}))});
     await typeCode();
     expect(words()).toContain('Nobody is watching with that code.');
