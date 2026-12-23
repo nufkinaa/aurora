@@ -359,6 +359,18 @@ test("a whole new season out at once: the show stays on the calendar of those wh
   assert.equal(r.upcoming[0].items[0].what, "Season 2 premiere");
 });
 
+test("episodes that are only announced, without dates, have not aired: a show seen up to there is on the calendar", () => {
+  const past = Array(8).fill(dateIn(-30));
+  const none = Array(8).fill(null);
+  const season = (n, dates) => ({ number: n, episodes: dates.map((d, i) => ep(n, i + 1, d)) });
+  const metas = {
+    tt0000120: { seasons: [season(1, [...past, ...none])] }, // 8 of 8 (it was 8 of 16)
+    tt0000121: { seasons: [season(1, [...none, ...past])] }, // the old ones without a date aired before those with one: 4 of 16
+    tt0000122: { seasons: [season(1, none)] }, // no dates at all: 5 of 8
+  };
+  assert.deepEqual(kept(metas, { tt0000120: upTo(8), tt0000121: upTo(4), tt0000122: upTo(5) }), ["tt0000120", "tt0000122"]);
+});
+
 test("one title in My List twice (a library copy and a stream ref) is still one title", () => {
   const titles = collect({
     watchlist: ["lib-b", { stream: true, imdbId: "tt0000070", type: "show", title: "Twin" }],

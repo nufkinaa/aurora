@@ -258,18 +258,23 @@ const isFinished = (r) => !!(r && (r.finished || (r.duration > 0 && r.position /
 
 // More than half of what has aired of a show, or of its newest season, watched?
 // `eps` is the set of "season:episode" somebody finished.
+// (from the last one back: one without a date has aired if a later one has, or if this show has no dates)
 const mostlyWatched = (meta, eps, now) => {
+  const seasons = (meta.seasons || []).filter((s) => Number(s.number) > 0);
+  let out = !seasons.some((s) => (s.episodes || []).some((e) => e.released));
   let all = 0, seen = 0, last = 0, seenLast = 0;
-  for (const s of meta.seasons || []) {
-    if (!(Number(s.number) > 0)) continue;
+  for (const s of seasons.reverse()) {
     let n = 0, w = 0;
-    for (const e of s.episodes || []) {
-      if (e.released && !(Date.parse(e.released) <= now)) continue;
+    for (let i = (s.episodes || []).length - 1; i >= 0; i--) {
+      const e = s.episodes[i];
+      if (e.released ? !(Date.parse(e.released) <= now) : !out) continue;
+      out = true;
       n++;
       if (eps.has(`${Number(s.number)}:${Number(e.episode)}`)) w++;
     }
     if (!n) continue;
-    all += n; seen += w; last = n; seenLast = w;
+    all += n; seen += w;
+    if (!last) { last = n; seenLast = w; }
   }
   return all > 0 && (seen > all / 2 || seenLast > last / 2);
 };
