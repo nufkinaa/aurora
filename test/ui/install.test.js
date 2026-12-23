@@ -11,7 +11,7 @@ const { suite } = require("./helpers");
 const REPO = path.join(__dirname, "..", "..");
 const APK = path.join(REPO, "public", "aurora-tv.apk");
 const PKG = require(path.join(REPO, "package.json"));
-const TV_V = require(path.join(REPO, "src", "lib", "apkinfo")).read(APK, { hash: false }).versionName;
+const TV_V = require(path.join(REPO, "src", "lib", "apkinfo")).read(APK).versionName;
 const sha = (file) => crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex");
 
 // People whose names must never reach the page. The release notes and the

@@ -123,7 +123,7 @@ const profileOf = (app) => () => {
   const file = app.apkPath.replace(/\.apk$/, ".dm");
   try {
     const of = JSON.parse(apkinfo.fileIn(file)("manifest.json").toString("utf8"));
-    const apk = apkinfo.read(app.apkPath, { hash: false });
+    const apk = apkinfo.read(app.apkPath);
     return of.packageName === apk.package && of.versionCode === apk.versionCode ? file : null;
   } catch { return null; }
 };
@@ -151,7 +151,7 @@ const appFor = (app) => {
   // the notes when they were written for it. null → serve the static file (the APK
   // could not be read) or nothing (no APK: nothing to announce).
   const announcement = () => {
-    const apk = apkinfo.read(app.apkPath, { hash: false });
+    const apk = apkinfo.read(app.apkPath);
     if (apk.error) return /no APK/.test(apk.error) ? { none: true } : null;
     const json = readJson();
     const out = { versionName: apk.versionName, versionCode: apk.versionCode, sizeBytes: apk.sizeBytes };

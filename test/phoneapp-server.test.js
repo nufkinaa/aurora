@@ -56,7 +56,7 @@ test("the phone's doors, no session, sign-in required: nothing published, then a
     // ---- a build is published (any APK: the version and signature are read out of the file)
     const apk = path.join(srv.code, "public", "aurora-phone.apk");
     fs.copyFileSync(TV_APK, apk);
-    const info = require("../src/lib/apkinfo").read(apk, { hash: false });
+    const info = require("../src/lib/apkinfo").read(apk);
     fs.writeFileSync(path.join(srv.code, "public", "phone-version.json"), JSON.stringify({ versionName: info.versionName, notes: "Saved films play offline.", date: "2026-10-29" }));
     r = await get(srv, "/phone-version.json");
     assert.equal(r.status, 200);

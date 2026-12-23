@@ -78,7 +78,7 @@ test("states: a file is 'soon' until it exists, then 'available' with its versio
 
     const apk = path.join(root, "public", "aurora-tv.apk");
     fs.copyFileSync(TV_APK, apk);
-    const info = require("../src/lib/apkinfo").read(apk, { hash: false });
+    const info = require("../src/lib/apkinfo").read(apk);
     r = releases.resolve(entry, { root, dateFor: () => "2026-10-29" });
     assert.equal(r.state, "available");
     assert.equal(r.version, info.versionName);
@@ -152,7 +152,7 @@ test("/download/<id>/latest: the file as an attachment named for its version; no
   fs.copyFileSync(TV_APK, path.join(root, "public", "aurora-tv.apk"));
   const s = await serve({ root, releases: list });
   try {
-    const v = require("../src/lib/apkinfo").read(path.join(root, "public", "aurora-tv.apk"), { hash: false }).versionName;
+    const v = require("../src/lib/apkinfo").read(path.join(root, "public", "aurora-tv.apk")).versionName;
     let r = await get(s, "/download/tv/latest");
     assert.equal(r.status, 200);
     assert.equal(r.headers["content-disposition"], `attachment; filename="Aurora-TV-${v}.apk"`);
