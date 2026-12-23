@@ -120,7 +120,7 @@ const Together = ({p, asking, onAsk}: {p: Session; asking: boolean; onAsk: () =>
         </View>
       ) : null}
       <Line key="ask" focus={asking || !next} uiId="player.party.ask" label="Ask somebody in" onPress={onAsk} />
-      {leads && next ? <Line key="hand" focus={!asking} uiId="player.party.handover" label="Leave it to them" sub={`${next.name} has it then`} onPress={p.handOver} /> : null}
+      {leads && next ? <Line key="hand" focus={!asking} uiId="player.party.handover" label="Leave it to them" sub={ltr(`${next.name} has it then`)} onPress={p.handOver} /> : null}
       <Line key="end" focus={!asking && !leads && !!next} uiId="player.party.end" label={!leads ? 'Leave' : next ? 'End it for everyone' : 'Stop'} onPress={p.endParty} />
     </>
   );

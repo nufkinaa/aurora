@@ -358,6 +358,19 @@ test('"Start with a code" pressed twice: one party, and the code on the screen i
   expect(said()).toContain('ABCD');
 });
 
+const leads = async (o: object = {}) => {
+  await open(film);
+  await start(300);
+  await key('menu');
+  await press('Watch together');
+  await press('Start with a code');
+  await told('party_created', {party: room({playing: true, position: 304}, {you: 'h', ...o})});
+};
+test('whose it is then, when the name is written from the right: the line still reads from the left', async () => {
+  await leads({members: [{id: 'h', name: 'Dana'}, {id: 'me', name: 'נועה'}]});
+  expect(said()).toContain('\u200eנועה has it then');
+});
+
 test('back in one’s own party after the app was closed: not "with" oneself', async () => {
   answers({playing: true, position: 500}, {you: 'h'});
   await open(film, {party: 'ABCD'});
