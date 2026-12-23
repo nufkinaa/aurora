@@ -89,9 +89,9 @@ const trendingShows = async () => {
 };
 
 const trendingMoviesWiki = async () => {
-  // Last full month of page views
-  const d = new Date();
-  d.setMonth(d.getMonth() - 1);
+  // Last full month of page views (from its first day: on the 31st, a month back is this month again)
+  const today = new Date();
+  const d = new Date(today.getFullYear(), today.getMonth() - 1, 1);
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, "0");
 

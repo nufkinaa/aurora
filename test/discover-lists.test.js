@@ -83,3 +83,13 @@ test("a page Cinemeta did not give is not the end of the list", async () => {
   answer(down);
   assert.deepEqual(await discover.catalog({ type: "movie", waiting: true }), { items: [], page: 0, hasMore: false, failed: true });
 });
+
+test("no TMDB key and Cinemeta away: the films most read about last month, on the 31st too", async (t) => {
+  config.TMDB_KEY = "";
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(2026, 11, 31, 12) });
+  answer((url) => {
+    if (url.includes("/pageviews/")) return url.includes("/2026/11/") ? { items: [{ articles: [{ article: "Dune_(2021_film)" }] }] } : down();
+    return url.includes("/page/summary/") ? { title: "Dune (2021 film)", extract: "Dune is a 2021 film." } : down();
+  });
+  assert.deepEqual((await discover.trending()).movies.map((m) => m.title), ["Dune"]);
+});
