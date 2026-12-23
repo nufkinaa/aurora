@@ -410,6 +410,12 @@ test("a question that names films or shows gets those: the apps ask for half and
   assert.equal((await quiet(() => ai.recommend("a crime show", 0, "any", "any", {}))).items[0].type, "movie", "somebody who chose films by hand gets films");
 });
 
+test("a reason longer than the card ends with a whole word", async () => {
+  const long = "A quiet and patient story about two brothers who come home for one summer and find that the house was never really theirs at all.";
+  setup({ A: { picks: [pick("Thief", 1981, "movie", long), pick("Heat", 1995, "movie", "Short.")] } }, { taste: null });
+  assert.deepEqual((await recommend()).items.map((i) => i.why), ["A quiet and patient story about two brothers who come home for one summer and find that the house was never…", "Short."]);
+});
+
 test("Try again: the cache is skipped and what was shown is named as to avoid", async () => {
   setup({ A, B });
   await quiet(() => ai.recommend("a clever heist", 0, "any", "any", { profileId: "p1" }));

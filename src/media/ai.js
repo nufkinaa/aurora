@@ -411,6 +411,8 @@ const parseSuggestions = (reply) => {
   return clean(arr);
 };
 
+// (no word cut in two: a model that was told twelve words writes twenty)
+const whole = (why) => (why.length > 115 ? `${why.slice(0, 114).replace(/\s+\S*$/, "")}…` : why);
 const clean = (arr) => {
   if (!Array.isArray(arr)) return [];
   return arr
@@ -423,14 +425,13 @@ const clean = (arr) => {
       mins: Number(x.mins) || 0,
       seasons: Number(x.seasons) || 0,
       // Collapse whitespace runs: models emit double spaces and stray newlines mid-sentence.
-      why: String(x.why || "")
+      why: whole(String(x.why || "")
         .replace(/\s+/g, " ")
         // Told that lengths are checked, it sometimes shows its working at the end of the
         // reason, "(Note: 102 minutes)": not something the viewer needs on their card.
         .replace(/\s*\((?:note|runtime|approx)\b[^)]*\)\s*$/i, "")
         .replace(/\s*\(\s*\d+\s*(?:mins?|minutes?|h)\b[^)]*\)\s*$/i, "")
-        .trim()
-        .slice(0, 115),
+        .trim()),
     }));
 };
 
