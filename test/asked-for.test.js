@@ -118,6 +118,18 @@ test("two want the same thing: one lets go, the other still gets it", async () =
   await post(`/api/downloads/${j.id}/dismiss`, { profile: ben.id });
 });
 
+test("a film on a disk that is still waking up: its page comes after a moment, and nobody else waits for that disk", async (t) => {
+  const { existsSync } = fs;
+  const { access } = fs.promises;
+  let held = 0;
+  t.mock.method(fs, "existsSync", (p) => { if (p === film()) held++; return existsSync(p); });
+  t.mock.method(fs.promises, "access", (p, ...a) => (p === film() ? new Promise(() => {}) : access(p, ...a)));
+  const r = await get(`/api/item/${scanner.idForPath(film())}?profile=${ann.id}`);
+  assert.equal(r.status, 200, "not known to be gone");
+  assert.equal(r.body.title, "Quiet Harbour");
+  assert.equal(held, 0, "looks for it while the whole server waits");
+});
+
 test("a file that is gone: it leaves every open page at once, and its id says what it was", async () => {
   const gone = scanner.idForPath(episode(2));
   const job = downloads.rawJobs().find((j) => j.destPath === episode(2));

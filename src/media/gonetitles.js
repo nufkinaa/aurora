@@ -8,10 +8,12 @@
 // Written when a scan's new listing no longer holds an id the last one did. (A drive that is
 // away keeps its titles listed, scanner.js keepDownRoots: nothing of it lands here.)
 "use strict";
+const fs = require("fs");
 const path = require("path");
 const config = require("../config");
 const { JsonStore } = require("../lib/jsonstore");
 const lazy = require("../lib/lazy");
+const { inTime } = require("../lib/playprep");
 const scanner = require("./scanner");
 const identityLib = lazy(require, "./identity");
 
@@ -60,9 +62,11 @@ const lookup = (id) => {
   } catch {}
   return { was: rest, now };
 };
-// Is this file gone from under a listing that still holds it? (never "its drive is away")
-const fileGone = (abs) => {
-  try { return !require("fs").existsSync(abs) && !require("../lib/libroots").under(abs); } catch { return false; }
+// Is this file gone from under a listing that still holds it? (never "its drive is away", and
+// not on a disk that is still waking up: nobody else waits for that look, lib/playprep.js)
+const fileGone = async (abs) => {
+  const gone = fs.promises.access(abs).then(() => false, () => true);
+  try { return !!(await inTime(gone)) && !require("../lib/libroots").under(abs); } catch { return false; }
 };
 
 module.exports = { lookup, note, fileGone, _internals: { store, KEEP } };

@@ -31,7 +31,7 @@ const store = new JsonStore(path.join(config.DATA_DIR, "profiles.json"), () => (
 }), {
   digestOnLoad: true,
   prepare: () => (journal ? journal.upTo() : 0),
-  afterWrite: (text, upTo) => { if (journal) journal.mainWritten(text, upTo); },
+  afterWrite: (text, upTo, sum) => { if (journal) journal.mainWritten(text, upTo, sum); },
 });
 
 // Backfill for stores written before profile approval / access logging existed.
@@ -1651,12 +1651,12 @@ const getLikedGenres = (profileId) => stateFor(profileId).likedGenres;
 
 // Items for the Continue Watching row: in-progress videos, most recent first, one
 // card per series, nothing finished. The rules live in media/continuerow.js.
-const continueWatching = (profileId) => {
+const continueWatching = (profileId, { allow = null } = {}) => {
   const state = stateFor(profileId);
   // The title view: a library episode first watched as a stream shows up
   // under its library id here, with the stream's position.
   const view = getProgressView(profileId);
-  const items = continueRowLib().pick(Object.entries(view), continueDeps(state, view));
+  const items = continueRowLib().pick(Object.entries(view), continueDeps(state, view), { allow });
   return items.map(realEpisodeName);
 };
 
@@ -2093,7 +2093,13 @@ const markProgress = (profileId, entries) => {
 // Which file of a title this person plays, when the library holds several
 // (media/versions.js finds the title's key and checks the file is still there).
 const chosenVersions = () => new Set(Object.values(store.data.state || {}).flatMap((s) => Object.values((s && s.versions) || {})));
-const versionFor = (profileId, key) => (profileId && exists(profileId) && stateFor(profileId).versions[key]) || null;
+// (`ids`, the files of the title: one of them chosen under another key, before the server learnt or
+// corrected which title it is, is the chosen one still)
+const versionFor = (profileId, key, ids) => {
+  if (!profileId || !exists(profileId)) return null;
+  const { versions } = stateFor(profileId);
+  return versions[key] || Object.values(versions).find((id) => ids.includes(id)) || null;
+};
 const setVersion = (profileId, key, itemId) => {
   const { versions } = stateFor(profileId);
   if ((versions[key] || null) === (itemId || null)) return;

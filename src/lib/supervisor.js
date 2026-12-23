@@ -153,7 +153,8 @@ const listen = (server, { port, backlog }, onListening, deps = {}) => {
       try { if (p.connected) p.send(at, own && env.AURORA_KEEPS_PORT ? server._handle : undefined); } catch {}
     }
   };
-  const bind = () => server.listen({ port, backlog }, () => up(true));
+  // (server.js asks for the port as its first thing: then it is bound already, and only says so later)
+  const bind = () => { server.once("listening", () => up(true)); if (!server.listening) server.listen({ port, backlog }); };
   if (env.AURORA_KEEPS_PORT !== "kept") return bind();
   let settled = false;
   const done = (handle) => {

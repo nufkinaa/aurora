@@ -369,7 +369,7 @@ router.get("/img/poster/:imdbId", async (req, res) => {
     // yet" — not kept by the client — and the search goes on and is kept)
     const looking = pf.resolve({
       imdbId: req.params.imdbId,
-      type: req.query.type === "show" ? "show" : "movie",
+      type: /^(show|series)$/.test(req.query.type) ? "show" : "movie", // (the phone app says "series")
       title: req.query.t ? String(req.query.t).slice(0, 80) : "",
       year: parseInt(req.query.y, 10) || null,
     });
@@ -421,6 +421,13 @@ router.get("/img/:id", async (req, res) => {
     console.warn(`[img] ${req.params.id} w=${req.query.w || "-"} blur=${req.query.blur || "-"} failed: ${(e && e.message) || e}`);
     if (!res.headersSent) res.status(404).send("Not found");
   }
+});
+
+// The file is not there (its drive is away for a moment, or it was swept): no screen may keep that
+// for the week it would have kept the picture.
+router.use("/img", (err, req, res, next) => {
+  if (!res.headersSent) res.removeHeader("Cache-Control");
+  next(err);
 });
 
 // Compatibility remux (HLS, video copied + audio -> AAC) for files whose

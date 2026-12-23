@@ -4,7 +4,9 @@
 //  • indexInfo: where an MP4's index (the moov box) sits and how big it is. A browser
 //    shows no frame before it has that whole box, megabytes for a film, so the player
 //    decides with this whether a thin line is better served a stream
-//    (public/js/player/begin.js). A few 16-byte reads, remembered per file.
+//    (public/js/player/begin.js). A few 16-byte reads, remembered per file; each is a
+//    seek on a disk that may be asleep, so nobody but the one who asks waits for them,
+//    and that one for LOOK_WAIT_MS at most.
 //
 //  • warm: for a file the jit stream can serve from its own keyframe index (MKV), what
 //    its first playlist waits for is done now: the segment table and what ffprobe
@@ -27,45 +29,56 @@ const statOf = (filePath) => {
   return fs.statSync(filePath);
 };
 
+// A look at a disk, for somebody whose page waits: null when it takes longer than this.
+const LOOK_WAIT_MS = 400;
+const inTime = async (look) => {
+  let timer;
+  const late = new Promise((resolve) => { timer = setTimeout(resolve, LOOK_WAIT_MS, null); });
+  try { return await Promise.race([look, late]); } finally { clearTimeout(timer); }
+};
+
 // ---------- where an MP4's index is ----------
-const places = new Map(); // `${path}:${mtimeMs}` -> { bytes, front } | null
-const indexInfo = (filePath) => {
+const places = new Map(); // `${path}:${mtimeMs}` -> the promise of { bytes, front } | null
+const indexInfo = async (filePath) => {
   try {
     if (!MP4_LIKE.has(path.extname(filePath).toLowerCase())) return null;
     const st = statOf(filePath);
     const key = `${filePath}:${Math.floor(st.mtimeMs)}`;
-    if (places.has(key)) return places.get(key);
-    let out = null;
-    const fd = fs.openSync(filePath, "r");
-    try {
-      const h = Buffer.alloc(16);
-      let pos = 0;
-      let moov = null;
-      let mdatAt = -1;
-      let first = null;
-      let fragmented = false;
-      for (let n = 0; n < 64 && pos + 8 <= st.size; n++) {
-        if (fs.readSync(fd, h, 0, 16, pos) < 8) break;
-        let size = h.readUInt32BE(0);
-        const type = h.toString("latin1", 4, 8);
-        if (size === 1) size = Number(h.readBigUInt64BE(8));
-        else if (size === 0) size = st.size - pos;
-        if (!(size >= 8)) break;
-        if (first == null) first = type;
-        if (type === "moov" && !moov) moov = { at: pos, size };
-        if (type === "mdat" && mdatAt < 0) mdatAt = pos;
-        if (type === "moof") fragmented = true;
-        pos += size;
-      }
-      if (first === "ftyp" && moov && !fragmented) out = { bytes: moov.size, front: mdatAt < 0 || moov.at < mdatAt };
-    } finally {
-      fs.closeSync(fd);
+    if (!places.has(key)) {
+      if (places.size > 2000) places.clear();
+      places.set(key, readIndex(filePath, st.size).catch(() => { places.delete(key); return null; }));
     }
-    if (places.size > 2000) places.clear();
-    places.set(key, out);
-    return out;
+    return await inTime(places.get(key));
   } catch {
     return null;
+  }
+};
+const readIndex = async (filePath, fileSize) => {
+  const fh = await fs.promises.open(filePath, "r");
+  try {
+    const h = Buffer.alloc(16);
+    let pos = 0;
+    let moov = null;
+    let mdatAt = -1;
+    let first = null;
+    let fragmented = false;
+    for (let n = 0; n < 64 && pos + 8 <= fileSize; n++) {
+      if ((await fh.read(h, 0, 16, pos)).bytesRead < 8) break;
+      let size = h.readUInt32BE(0);
+      const type = h.toString("latin1", 4, 8);
+      if (size === 1) size = Number(h.readBigUInt64BE(8));
+      else if (size === 0) size = fileSize - pos;
+      if (!(size >= 8)) break;
+      if (first == null) first = type;
+      if (type === "moov" && !moov) moov = { at: pos, size };
+      if (type === "mdat" && mdatAt < 0) mdatAt = pos;
+      if (type === "moof") fragmented = true;
+      pos += size;
+    }
+    if (first !== "ftyp" || !moov || fragmented) return null;
+    return { bytes: moov.size, front: mdatAt < 0 || moov.at < mdatAt };
+  } finally {
+    await fh.close();
   }
 };
 
@@ -130,6 +143,7 @@ const warm = (id, done = null) => {
 };
 
 module.exports = {
+  inTime,
   indexInfo,
   warm,
   _internals: { setDeps: (d) => { deps = { ...deps, ...d }; }, reset: () => { warmedAt.clear(); places.clear(); warming = false; } },

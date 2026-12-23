@@ -94,8 +94,8 @@ What protects them, without anyone doing anything:
 - Two last-good copies (`.good1`, `.good2`) sit beside every store that is not a cache.
 - A daily verified backup in `data/backups`: 7 daily, 4 weekly, 3 monthly, and a
   test restore every week.
-- A damaged file is repaired at start from the last-good copy, else the newest
-  backup. The damaged one is kept as `<name>.corrupt-<time>`, and Admin →
+- A damaged file is repaired at start from the last-good copy or the newest backup,
+  whichever is newer. The damaged one is kept as `<name>.corrupt-<time>`, and Admin →
   Server → Checks says what happened.
 
 **Put the backups on a second disk**: `"backupMirrorDir": "D:\\aurora-backups"` in

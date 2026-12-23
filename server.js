@@ -6,9 +6,41 @@ require("./src/lib/logbuffer");
 
 const os = require("os");
 const path = require("path");
-const express = require("express");
 
 const config = require("./src/config");
+
+// The port next, before the seconds that reading the library and the stores takes: who
+// comes meanwhile (every device, after a restart) waits in the kernel's queue and is
+// answered the moment the server is up, instead of being refused and trying again
+// seconds later. Nothing is answered early: "listening", accepting and requests all
+// wait for the end of this file, which runs in one go.
+// Keep-alive, header and request timeouts: lib/httplimits.js has the numbers and why.
+let app = null;
+const newServer = () => require("./src/lib/httplimits").createServer((req, res) => app(req, res), config.HTTP);
+// Connections waiting to be accepted. Node's default (511) overflows when hundreds
+// of devices reconnect at the same instant after a library change (500 devices:
+// 2,168 refused). The OS caps it: net.core.somaxconn on Linux, about 200 on desktop
+// Windows.
+const AT = { port: config.PORT, backlog: 4096 };
+let server = newServer();
+// (after a restart the keeper holds the port, so nobody is refused, and hands it to
+// supervisor.listen at the end of this file)
+if (process.env.AURORA_KEEPS_PORT !== "kept") {
+  server.on("error", () => {}).listen(AT);
+  // (the server before us may still be on its way out: asked for again there too)
+  if (!server.listening) server = newServer();
+}
+// Failing to bind must end the process, and this listener must be registered FIRST:
+// realtime.attach's WebSocketServer re-emits server errors on the wss, which has no
+// error listener, so it throws and later listeners never run. The keep-alive guard
+// below would swallow that throw and leave a server without a port, while an older
+// instance goes on answering.
+server.on("error", (err) => {
+  console.error("[fatal] server failed to listen:", err && err.message ? err.message : err);
+  process.exit(1);
+});
+
+const express = require("express");
 // A restore the admin asked for (lib/restoreboot.js) is put in place NOW, before any
 // store reads its file.
 require("./src/lib/restoreboot").applyPendingSync({ dataDir: config.DATA_DIR, backupDir: config.BACKUP_DIR, version: (() => { try { return require("./package.json").version; } catch { return null; } })() });
@@ -53,9 +85,15 @@ for (const ev of ["uncaughtException", "unhandledRejection"]) {
   }
 }
 
+// …but not a throw of this file itself, before its last line (one module could not be
+// read: a virus scanner held it, an update was half way). That left a process without a
+// port, alive for whoever watches it: the keeper waited ten minutes, pm2 for ever.
+let started = false; // (true one turn after the last line: the file runs in one go)
+setImmediate(() => { started = true; });
 process.on("uncaughtException", (err) => {
   if (isDroppedWebPeer(err)) return noteDroppedWebPeer();
   console.error("[uncaughtException]", err && err.stack ? err.stack : err);
+  if (!started) process.exit(1);
 });
 process.on("unhandledRejection", (reason) => {
   if (isDroppedWebPeer(reason)) return noteDroppedWebPeer();
@@ -63,44 +101,32 @@ process.on("unhandledRejection", (reason) => {
 });
 
 // Sweep torrent staging left by previous runs (file locks on Windows, killed
-// processes): it can grow to tens of GB. Entries younger than 6 h stay, so a
-// download in flight survives a restart. Before any torrent client exists, so
-// nothing is locked.
+// processes): it can grow to tens of GB. Entries younger than 6 h stay. Before any
+// torrent client exists, so nothing is locked. (WebTorrent's store, for streaming. The
+// downloads' own staging is the healer's, who knows what the queue still wants: what waits
+// for tomorrow or for room on the disk has not been touched for days, checkStaging.)
 {
   const fs = require("fs");
   const cutoff = Date.now() - 6 * 3600 * 1000;
   let freed = 0;
-  // Both staging roots: WebTorrent's default store (streaming) and aria2's
-  // download staging (see STAGING_ROOT in media/aria2.js).
-  for (const stage of [path.join(os.tmpdir(), "webtorrent"), path.join(os.tmpdir(), "aurora-downloads")]) {
-    try {
-      for (const e of fs.readdirSync(stage, { withFileTypes: true })) {
-        const abs = path.join(stage, e.name);
-        try {
-          if (fs.statSync(abs).mtimeMs < cutoff) {
-            fs.rmSync(abs, { recursive: true, force: true });
-            freed++;
-          }
-        } catch {}
-      }
-    } catch {}
-  }
+  const stage = path.join(os.tmpdir(), "webtorrent");
+  try {
+    for (const e of fs.readdirSync(stage, { withFileTypes: true })) {
+      const abs = path.join(stage, e.name);
+      try {
+        if (fs.statSync(abs).mtimeMs < cutoff) {
+          fs.rmSync(abs, { recursive: true, force: true });
+          freed++;
+        }
+      } catch {}
+    }
+  } catch {}
   if (freed) console.log(`[boot] swept ${freed} stale torrent staging entries`);
 }
 
-const app = express();
-// Keep-alive, header and request timeouts: lib/httplimits.js has the numbers and why.
-const server = require("./src/lib/httplimits").createServer(app, config.HTTP);
-
-// Failing to bind must end the process, and this listener must be registered FIRST:
-// realtime.attach's WebSocketServer re-emits server errors on the wss, which has no
-// error listener, so it throws and later listeners never run. The keep-alive guard
-// above would swallow that throw and leave a server without a port, while an older
-// instance goes on answering.
-server.on("error", (err) => {
-  console.error("[fatal] server failed to listen:", err && err.message ? err.message : err);
-  process.exit(1);
-});
+app = express();
+// (anything else, and Express answers an error with its stack: folders and code)
+app.set("env", "production");
 
 // While the server is stopping (lib/shutdown.js) every answer closes its
 // connection, so a keep-alive client's next request reaches the new process.
@@ -187,7 +213,7 @@ app.use(require("./src/lib/airtoken").middleware);
     if (req.air) return next();
     if (authz.sessionFor(req)) return next();
     if (realtime.isAdmin(req)) return next();
-    if (require("./src/lib/internalpass").ok(req)) return next(); // the server reading its own /img (blur-up)
+    if (require("./src/lib/internalpass").ok(req)) return next(); // the server's own ffmpeg reading a stream
     // Which credential a refused request carried (never its value), one line per path
     // prefix a minute: a TV without pictures is otherwise a silent wall.
     const sessions = require("./src/lib/sessions");
@@ -411,9 +437,9 @@ app.get("*", (req, res) => {
   shell(res, "index.html");
 });
 
-// Not errors, so not logged as such: a client that hung up while sending its
-// request, and a cached picture swept between being chosen and being sent. The rest
-// goes on to Express's default handler.
+// Not errors, so not logged as such: a client that hung up while sending its request,
+// an address that cannot be read, and a cached picture swept between being chosen and
+// being sent. The rest goes on to Express's default handler.
 const badBodySaid = { at: 0, n: 0 };
 app.use((err, req, res, next) => {
   // a body over its limit, or one that is not the JSON it says it is: the
@@ -427,7 +453,8 @@ app.use((err, req, res, next) => {
     if (!res.headersSent) res.status(err.type === "entity.too.large" ? 413 : 400).json({ error: err.type === "entity.too.large" ? "request body too large" : "request body is not valid JSON" });
     return;
   }
-  if (err && (err.type === "request.aborted" || err.code === "ECONNABORTED" || err.code === "ECONNRESET")) {
+  // (URIError: an address no browser writes, "/%c0%ae")
+  if (err && (err instanceof URIError || err.type === "request.aborted" || err.code === "ECONNABORTED" || err.code === "ECONNRESET")) {
     if (!res.headersSent) { try { res.status(400).end(); } catch {} }
     return;
   }
@@ -440,12 +467,11 @@ app.use((err, req, res, next) => {
 
 realtime.attach(server);
 
-// Stopping well, on a signal or when the keeper asks (lib/shutdown.js). The download
-// engine gets its tidy stop here too.
+// Stopping well, on a signal or when the keeper asks (lib/shutdown.js). (The download
+// engine's own tidy stop: media/aria2.js.)
 {
   const shutdown = require("./src/lib/shutdown");
   shutdown.install({ server });
-  shutdown.register("download engine", () => { try { require("./src/media/aria2").shutdown(); } catch {} });
   shutdown.register("usage statistics", () => { try { require("./src/lib/tel").flush(); } catch {} });
   require("./src/lib/looplag").start();
 }
@@ -659,11 +685,9 @@ setInterval(() => {
   scanner.scanAsync().catch((e) => { console.warn(`[scan] rescan failed: ${(e && e.message) || e}`); }).then(() => scanner.enrich());
 }, config.SCAN_INTERVAL_MS);
 
-// Connections waiting to be accepted. Node's default (511) overflows when hundreds
-// of devices reconnect at the same instant after a library change (500 devices:
-// 2,168 refused). The OS caps it: net.core.somaxconn on Linux, about 200 on desktop
-// Windows.
-require("./src/lib/supervisor").listen(server, { port: config.PORT, backlog: 4096 }, () => {
+// (bound at the top of this file, unless the keeper holds the port for us or the server before us
+// still had it: then now)
+require("./src/lib/supervisor").listen(server, AT, () => {
   // Last run's unfinished transcodes go only now that the port is OURS: a second
   // instance that lost the port must not delete the live one's. Synchronous, so it is
   // done before any request.
@@ -727,14 +751,15 @@ require("./src/lib/supervisor").listen(server, { port: config.PORT, backlog: 409
     // "restart to apply"
     () => require("./src/lib/updatecheck").captureBoot(),
     // what kind of disk each library root is (lib/disktype.js), so the first viewer already gets the right
-    // read pattern
+    // read pattern; a folder on a network drive that hangs must not hold the server
     () => {
-      for (const root of [...(config.LIBRARIES.movies || []), ...(config.LIBRARIES.shows || [])]) {
-        try { require("./src/lib/disktype").kindFor(root, require("fs").statSync(root).dev); } catch {}
+      for (const root of [...config.LIBRARIES.movies, ...config.LIBRARIES.shows]) {
+        require("fs").promises.stat(root).then((st) => require("./src/lib/disktype").kindFor(root, st.dev)).catch(() => {});
       }
     },
     () => config.lookForPython().then(() => console.log(`    auto-OCR ${config.ocrAvailable ? "ok" : "unavailable (needs python + tesseract)"}`)),
-    () => lanaddr.look().catch(() => null).then((ip) => sayWhere(ip || "localhost")),
+    // (of two adapters the good one is named, which the system is asked for)
+    () => lanaddr.look().catch(() => null).then((ip) => sayWhere(ip || lanaddr.elsewhere() || "localhost")),
   ] });
   setInterval(() => lanaddr.look().catch(() => {}), 3600 * 1000).unref();
 });

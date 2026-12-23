@@ -8,24 +8,35 @@ const crypto = require("crypto");
 const { EventEmitter } = require("events");
 const config = require("../config");
 const { JsonStore } = require("../lib/jsonstore");
-const { wordsOf: normalize } = require("../lib/util");
+const { wordsOf, plainLetters } = require("../lib/util");
+const normalize = (s) => wordsOf(plainLetters(s));
 const { canonGenres } = require("./recs/taxonomy");
 
 const events = new EventEmitter();
 const store = new JsonStore(path.join(config.DATA_DIR, "online-metadata.json"), {});
 const POSTER_DIR = path.join(config.CACHE_DIR, "posters");
 
-const RETRY_FAILED_MS = 7 * 24 * 3600 * 1000;
+const RETRY_FAILED_MS = 7 * 24 * 3600 * 1000; // nobody knows the title
+const RETRY_DOWN_MS = 3600 * 1000; // whoever would know could not be asked (offline, down, busy)
+const DOWN_AFTER = 5; // so many in a row: the rest of the list waits for the next pass
 const RETRY_POSTER_MS = 24 * 3600 * 1000; // failed poster downloads retry daily
 
 const keyFor = (type, title) => `${type}|${title.toLowerCase().trim()}`;
-// Two films of one name on the disks ("Dune", 1984 and 2021): the one whose folder says its year
-// has words of its own under it (adopt), and is looked up there first.
+// Two titles of one name ("Dune", 1984 and 2021): the one whose folder says its year has words of
+// its own under it (adopt, enrich), and is looked up there first.
+const ownKey = (type, title, year) => `${keyFor(type, title)}|${year}`;
 const keyOf = (type, title, year) => {
-  const own = `${keyFor(type, title)}|${year}`;
-  return year && store.data[own] ? own : keyFor(type, title);
+  const own = year && store.data[ownKey(type, title, year)];
+  return own && !own.failed ? ownKey(type, title, year) : keyFor(type, title);
 };
 const keyOfItem = (item) => keyOf(item.type, item.title, item.yearGuessed ? null : item.year);
+// Is what the name alone gave another year's title? TVMaze answers with the newest show of a name:
+// "Frasier (1993)" had the words and poster of 2023's. (Films: librarywarm.js, with a TMDB key.)
+const isOther = ({ type, title, year, yearGuessed }) => {
+  const got = store.data[keyFor(type, title)];
+  return !!year && !yearGuessed && !!got && !got.failed && !!got.year && Math.abs(got.year - year) > 1 &&
+    (type === "show" || !config.TMDB_KEY);
+};
 
 const { plainText, stripHtml } = require("../lib/htmltext");
 
@@ -44,6 +55,11 @@ const similarity = (a, b) => {
 };
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// Be polite to the APIs: TVMaze takes 20 questions in 10 seconds, Wikipedia one after the
+// other. TMDB takes 40 a second.
+const pause = (type) => sleep(type !== "show" && config.TMDB_KEY ? 250 : 900);
+// The whole file is written each time: during a pass of hundreds of titles, twice a minute.
+const SAVE = { within: 30 * 1000 };
 
 // The timeout, the host's fair share and its breaker come from lib/upstream.js. This
 // module's own back-off below is the retry; upstream does not add another.
@@ -68,8 +84,9 @@ const fetchJson = async (url, attempt = 0) => {
 // page or a truncated body, and a bad file would be served forever: the bytes are
 // sniffed (magic numbers + minimum size), written atomically, and the cached file is
 // checked again whenever this runs for the same URL.
-const { MIN_IMAGE_BYTES, magicOk, validImageFile } = require("../lib/imgcheck");
-const cachePoster = async (url) => {
+// `why.failed` is set when it could not be had just now, or not be kept (a full disk).
+const { MIN_IMAGE_BYTES, magicOk, validImageFile, settle } = require("../lib/imgcheck");
+const cachePoster = async (url, why = {}) => {
   if (!url) return null;
   // Historical: every cached poster is named .jpg whatever its real format —
   // validation sniffs bytes, never the extension.
@@ -91,18 +108,27 @@ const cachePoster = async (url) => {
     await fs.promises.mkdir(POSTER_DIR, { recursive: true });
     const tmp = `${file}.tmp`;
     await fs.promises.writeFile(tmp, buf);
-    await fs.promises.rename(tmp, file); // atomic — never a half-written poster
+    await settle(tmp, file); // atomic — never a half-written poster
     try { require("../lib/imgcheck").forget(file); } catch {}
     return name;
-  } catch {
+  } catch (e) {
+    if (e.code !== "too-large") why.failed = true;
     return null;
   }
 };
 
-const fetchShowMeta = async (title) => {
-  const data = await fetchJson(
-    `https://api.tvmaze.com/singlesearch/shows?q=${encodeURIComponent(title)}`
-  );
+// The same name and year? What Wikipedia calls "Dune (2021 film)" is "Dune".
+const FILM_TAG = /\s*\([^)]*film\)$/i;
+const letters = (s) => plainLetters(String(s || "").replace(FILM_TAG, "")).replace(/[^\p{L}\p{M}\p{N}]+/gu, "");
+const isOf = (name, itsYear, title, year) => letters(name) === letters(title) && Math.abs(itsYear - year) <= 1;
+
+/** The show TVMaze gives for the name; with a year only the one of exactly this name and year. */
+const fetchShowMeta = async (title, year = null) => {
+  const q = encodeURIComponent(title);
+  const data = year
+    ? (await fetchJson(`https://api.tvmaze.com/search/shows?q=${q}`)).map((x) => x.show)
+        .find((s) => isOf(s.name, parseInt(s.premiered, 10), title, year))
+    : await fetchJson(`https://api.tvmaze.com/singlesearch/shows?q=${q}`);
   if (!data || similarity(data.name || "", title) < 0.45) return null;
   return {
     matchedTitle: data.name,
@@ -165,20 +191,32 @@ const fetchMovieMetaTmdb = async (title, year) => {
   return fromTmdb(await fetchJson(`https://api.themoviedb.org/3/movie/${best.id}?api_key=${config.TMDB_KEY}`));
 };
 
-// Wikipedia (keyless fallback): lead paragraph gives synopsis, year, poster,
-// and enough of a description to extract genres.
+// (an answer like "404" is about the title; anything else is about the provider)
+const isAnswer = (err) => /^4(?!03|08|29)\d\d$/.test(err.status || err.message);
+
 const fetchMovieMeta = async (title, year) => {
+  let down = null;
   if (config.TMDB_KEY) {
     try {
       const viaTmdb = await fetchMovieMetaTmdb(title, year);
       if (viaTmdb) return viaTmdb;
-    } catch {}
+    } catch (err) {
+      if (!isAnswer(err)) down = err;
+    }
   }
+  const viaWiki = await fetchMovieMetaWiki(title, year);
+  if (!viaWiki && down) throw down; // (Wikipedia alone does not say there is no such film)
+  return viaWiki;
+};
 
+// Wikipedia (keyless fallback): lead paragraph gives synopsis, year, poster,
+// and enough of a description to extract genres.
+const fetchMovieMetaWiki = async (title, year) => {
   const search = await fetchJson(
     `https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=5` +
       `&srsearch=${encodeURIComponent(`${title} ${year || ""} film`.trim())}`
   );
+  if (search.error) throw new Error(search.error.code || "no answer"); // (busy, it says so in a 200)
   const hits = search.query?.search || [];
   if (hits.length === 0) return null;
 
@@ -265,7 +303,7 @@ const afterPass = () => {
 };
 
 const TELL_EVERY_MS = 30 * 1000;
-// Fetch metadata for every item that doesn't have it yet, one at a time.
+// Fetch metadata for every item that doesn't have it yet, one film and one show at a time.
 const enrich = async (items) => {
   if (!config.ONLINE_METADATA) return;
   if (running) { pending = items; return; }
@@ -283,57 +321,69 @@ const enrich = async (items) => {
     toldAt = Date.now();
   };
 
-  for (const item of items) {
-    const key = keyOfItem(item);
-    const existing = store.data[key];
-    if (existing) {
-      if (existing.custom) continue; // someone's own video (media/uploads.js): never looked up
-      if (!existing.failed) {
-        // The metadata is fine but the poster download failed: retried daily, from the URL
-        // kept for this.
-        if (
-          !existing.poster &&
-          existing.posterUrl &&
-          posterRetries++ < 10 &&
-          Date.now() - (existing.posterFailedAt || 0) > RETRY_POSTER_MS
-        ) {
-          const poster = await cachePoster(existing.posterUrl);
-          if (poster) {
-            existing.poster = poster;
-            delete existing.posterFailedAt;
-            news++;
-          } else {
-            existing.posterFailedAt = Date.now();
+  // Films and shows side by side: they come from different places, and a house's shows do not
+  // wait for its thousand films.
+  const lane = async (type) => {
+    let down = 0;
+    for (const item of items) {
+      if ((item.type === "show") !== (type === "show")) continue;
+      const other = isOther(item);
+      const key = other ? ownKey(item.type, item.title, item.year) : keyOfItem(item);
+      const existing = store.data[key];
+      if (existing) {
+        if (existing.custom) continue; // someone's own video (media/uploads.js): never looked up
+        if (!existing.failed) {
+          // The metadata is fine but the poster download failed: retried daily, from the URL
+          // kept for this.
+          if (
+            !existing.poster &&
+            existing.posterUrl &&
+            Date.now() - (existing.posterFailedAt || 0) > RETRY_POSTER_MS &&
+            posterRetries++ < 10
+          ) {
+            const poster = await cachePoster(existing.posterUrl);
+            if (poster) {
+              existing.poster = poster;
+              delete existing.posterFailedAt;
+              news++;
+            } else {
+              existing.posterFailedAt = Date.now();
+            }
+            store.save(SAVE);
+            tell();
+            await pause(type);
           }
-          store.save();
-          tell();
-          await sleep(900);
+          continue;
         }
-        continue;
+        if (Date.now() - existing.fetchedAt < RETRY_FAILED_MS) continue;
       }
-      if (Date.now() - existing.fetchedAt < RETRY_FAILED_MS) continue;
-    }
 
-    try {
-      const meta =
-        item.type === "show"
-          ? await fetchShowMeta(item.title)
-          : await fetchMovieMeta(item.title, item.year);
+      try {
+        const meta =
+          item.type === "show"
+            ? await fetchShowMeta(item.title, other ? item.year : null)
+            : await fetchMovieMeta(item.title, item.year);
 
-      if (meta) {
-        await keep(key, meta);
-        news++;
-      } else {
-        store.data[key] = { failed: true, fetchedAt: Date.now() };
+        if (meta && (!other || isOf(meta.matchedTitle, meta.year, item.title, item.year))) {
+          await keep(key, meta);
+          news++;
+        } else {
+          store.data[key] = { failed: true, fetchedAt: Date.now() };
+        }
+        down = 0;
+      } catch (err) {
+        console.warn(`Metadata fetch failed for "${item.title}": ${err.message}`);
+        const answered = isAnswer(err);
+        store.data[key] = { failed: true, fetchedAt: Date.now() - (answered ? 0 : RETRY_FAILED_MS - RETRY_DOWN_MS) };
+        down = answered ? 0 : down + 1;
       }
-    } catch (err) {
-      console.warn(`Metadata fetch failed for "${item.title}": ${err.message}`);
-      store.data[key] = { failed: true, fetchedAt: Date.now() };
+      store.save(SAVE);
+      tell();
+      if (down >= DOWN_AFTER) return;
+      await pause(type);
     }
-    store.save();
-    tell();
-    await sleep(900); // be polite to the APIs
-  }
+  };
+  await Promise.all([lane("movie"), lane("show")]);
 
   running = false;
   tell(true);
@@ -358,18 +408,33 @@ const refreshDue = (item, entry, now = Date.now()) => {
   return now - last >= (airing ? REFRESH_AIRING_MS : REFRESH_SETTLED_MS);
 };
 
+// Is this answer about the title found before? What Wikipedia calls "Dune (2021 film)" is "Dune" to
+// TMDB: the same one when the year agrees too. (Not the other way round: Wikipedia has no rating.)
+const sameTitle = (meta, old) => {
+  const [now, was] = [meta.matchedTitle || "", old.matchedTitle || ""];
+  // (a remake that came out since, under the name of what is on the disk)
+  if (meta.year && old.year && Math.abs(meta.year - old.year) > 1 && !(meta.tmdbId && meta.tmdbId === old.tmdbId)) return false;
+  if (!was || normalize(now) === normalize(was)) return true;
+  return !!meta.tmdbId && normalize(now) === normalize(was.replace(FILM_TAG, "")) &&
+    !!meta.year && !!old.year && Math.abs(meta.year - old.year) <= 1;
+};
+
 const refresh = async (items) => {
   if (!config.ONLINE_METADATA) return "off (onlineMetadata: false)";
   // enrich() may be mid-pass after a scan; take turns, never both at once
   for (let waited = 0; running && waited < 20 * 60 * 1000; waited += 5000) await sleep(5000);
   if (running) throw new Error("metadata fetch still busy");
   running = true;
-  let asked = 0, changed = 0;
+  let asked = 0, changed = 0, down = 0;
   try {
     const now = Date.now();
+    // (data moved to another machine without its caches, or a cache emptied by hand: the words
+    // are here and name a poster that is not)
+    const there = new Set(await fs.promises.readdir(POSTER_DIR).catch(() => []));
+    const bare = (entry) => !!entry && !entry.failed && !!entry.poster && !there.has(entry.poster);
     const due = items
       .map((item) => ({ item, key: keyOfItem(item) }))
-      .filter(({ item, key }) => refreshDue(item, store.data[key], now))
+      .filter(({ item, key }) => refreshDue(item, store.data[key], now) || bare(store.data[key]))
       .sort((a, b) => (store.data[a.key].checkedAt || store.data[a.key].fetchedAt || 0) - (store.data[b.key].checkedAt || store.data[b.key].fetchedAt || 0))
       .slice(0, REFRESH_PER_DAY);
     for (const { item, key } of due) {
@@ -377,13 +442,22 @@ const refresh = async (items) => {
       asked++;
       let meta = null;
       try {
-        meta = item.type === "show" ? await fetchShowMeta(item.title)
+        meta = item.type === "show" ? await fetchShowMeta(old.matchedTitle || item.title, old.year)
           : old.tmdbId && config.TMDB_KEY ? fromTmdb(await require("./recs/tmdb").get(`movie/${old.tmdbId}`))
             : await fetchMovieMeta(item.title, item.year);
-      } catch {}
+        down = 0;
+      } catch (err) {
+        if (!isAnswer(err)) {
+          // not looked at, so not "checked": the round is made again in an hour (lib/daily.js)
+          if (++down >= DOWN_AFTER) break;
+          await pause(item.type);
+          continue;
+        }
+      }
       const cur = store.data[key];
       cur.checkedAt = Date.now();
-      if (meta && (!old.matchedTitle || normalize(meta.matchedTitle || "") === normalize(old.matchedTitle))) {
+      if (meta && sameTitle(meta, old)) {
+        if (meta.tmdbId) cur.tmdbId = meta.tmdbId; // (asked for by it from now on)
         let diff = false;
         for (const f of FIELDS) {
           const v = meta[f];
@@ -392,7 +466,7 @@ const refresh = async (items) => {
         }
         if (meta.posterUrl) {
           const name = crypto.createHash("md5").update(meta.posterUrl).digest("hex") + ".jpg";
-          if (name !== cur.poster) {
+          if (name !== cur.poster || !there.has(name)) {
             const poster = await cachePoster(meta.posterUrl);
             if (poster) {
               cur.poster = poster;
@@ -404,14 +478,15 @@ const refresh = async (items) => {
         }
         if (diff) { cur.fetchedAt = Date.now(); changed++; }
       }
-      store.save();
-      await sleep(900); // same pace as enrich()
+      store.save(SAVE);
+      await pause(item.type);
     }
   } finally {
     running = false;
     afterPass();
   }
   if (changed > 0) events.emit("updated", changed);
+  if (down >= DOWN_AFTER || (down && down === asked)) throw new Error("the metadata providers do not answer");
   return { asked, changed };
 };
 

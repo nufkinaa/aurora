@@ -1,7 +1,6 @@
-// The SQLite work that may wait on the disk, off the event loop
-// (lib/sqlitestore.js): WAL checkpoints (the part that fsyncs), VACUUM INTO copies
-// for the backups, and reading such a copy back as JSON. Its own connection; the
-// server's keeps writing meanwhile (WAL).
+// The SQLite work that waits on the disk, off the event loop (lib/sqlitestore.js): WAL
+// checkpoints (the part that fsyncs). Its own connection; the server's keeps writing
+// meanwhile (WAL).
 "use strict";
 const { parentPort, workerData } = require("worker_threads");
 
@@ -23,12 +22,6 @@ parentPort.on("message", (m) => {
       const mode = m.mode === "TRUNCATE" ? "TRUNCATE" : "PASSIVE";
       const r = db.prepare(`PRAGMA wal_checkpoint(${mode})`).get();
       parentPort.postMessage({ id: m.id, ok: true, r });
-    } else if (m.op === "vacuumInto") {
-      db.prepare("VACUUM INTO ?").run(m.to);
-      parentPort.postMessage({ id: m.id, ok: true });
-    } else if (m.op === "export") {
-      const stores = require(workerData.mod).exportFromFile(m.file);
-      parentPort.postMessage({ id: m.id, ok: true, stores });
     } else {
       parentPort.postMessage({ id: m.id, ok: false, error: `unknown op ${m.op}` });
     }

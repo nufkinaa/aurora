@@ -79,27 +79,31 @@ const exec = (run, spec, { timeoutMs = 10 * 60000, env } = {}) =>
     });
   });
 
-// Empty a cache folder of FILES (one level of sub-folders too). Returns [files, bytes].
-const emptyDir = (dir) => {
+// Empty a cache folder of FILES (sub-folders too), a few at a time: there can be tens of thousands,
+// and people are watching meanwhile. `gone` is told after each few. Returns [files, bytes].
+const emptyDir = async (dir, gone = null, depth = 0) => {
   let n = 0;
   let bytes = 0;
-  const walk = (d, depth) => {
-    let names = [];
-    try { names = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
-    for (const e of names) {
-      const p = path.join(d, e.name);
+  const names = await fs.promises.readdir(dir, { withFileTypes: true }).catch(() => []);
+  for (let i = 0; i < names.length; i += 8) {
+    await Promise.all(names.slice(i, i + 8).map(async (e) => {
+      const p = path.join(dir, e.name);
       if (e.isDirectory()) {
-        if (depth < 2) walk(p, depth + 1);
-        continue;
+        if (depth >= 2) return;
+        const [files, size] = await emptyDir(p, gone, depth + 1);
+        n += files;
+        bytes += size;
+        return;
       }
       try {
-        bytes += fs.statSync(p).size;
-        fs.unlinkSync(p);
+        const { size } = await fs.promises.stat(p);
+        await fs.promises.unlink(p);
         n++;
+        bytes += size;
       } catch {}
-    }
-  };
-  walk(dir, 0);
+    }));
+    if (gone) gone();
+  }
   return [n, bytes];
 };
 const mb = (b) => `${(b / 1048576).toFixed(1)} MB`;
@@ -257,7 +261,7 @@ const ACTIONS = [
     about: "Open every snapshot and check each file inside against its checksum.",
     kind: "task",
     run: async (log) => {
-      const list = await require("./backup").listVerified();
+      const list = await require("./backup").listVerified({ fresh: true });
       if (!list.length) throw new Error("There are no backups yet.");
       let bad = 0;
       for (const b of list) {
@@ -341,14 +345,13 @@ const ACTIONS = [
     run: async (log) => {
       let files = 0;
       let bytes = 0;
+      const forget = () => { require("../media/stills").forget(); require("./imgvariant").forget(); };
       for (const d of ["blur", "img-variants", "stills"]) {
-        const [n, b] = emptyDir(path.join(config.CACHE_DIR, d));
+        const [n, b] = await emptyDir(path.join(config.CACHE_DIR, d), forget);
         log(`${d}: ${n} files, ${mb(b)}\n`);
         files += n;
         bytes += b;
       }
-      require("../media/stills").forget();
-      require("./imgvariant").forget();
       return `Removed ${files} files, ${mb(bytes)}.`;
     },
   },

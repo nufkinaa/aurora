@@ -8,6 +8,7 @@
 // disk last night is not nine new episodes.
 const discover = require("./discover");
 const scanner = require("./scanner");
+const identity = require("./identity");
 const { watchedIndex, watchedEpisodesFor } = require("./watched");
 
 // How long ago an episode can have aired and still be "new": it survives a fortnight
@@ -38,26 +39,13 @@ const followKeys = ({ watchlist = [], ratings = {} }) => {
   return [...keys].filter(Boolean);
 };
 
-// The downloaded copy of a show, if there is one, matched by normalised title:
-// library items carry no IMDb id.
-//
-// An episode watched from disk is recorded against the LIBRARY id; without this the
-// row would keep advertising the episode you watched last night. The card also opens
-// the local copy.
-const libraryShow = (title) => {
-  if (!title) return null;
-  const want = discover.normalize(title);
-  return (
-    scanner
-      .allItems()
-      .find((i) => i.type === "show" && discover.normalize(i.title || "") === want) || null
-  );
-};
-
-// A renderable card for a followed show, preferring the local copy.
+// A renderable card for a followed show, preferring the downloaded copy: the very one that
+// was listed, else the one identity.js finds. An episode watched from disk is recorded
+// against the LIBRARY id; without this the row would keep advertising the episode you
+// watched last night.
 const cardFor = (meta) => {
-  const local = libraryShow(meta.title);
-  // The IMDb id rides along on the library card: the scanner cannot know it, but
+  const local = (meta.id && scanner.findById(meta.id)) || identity.findLibraryFor({ imdbId: meta.imdbId, type: "show", title: meta.title, year: meta.year });
+  // The IMDb id rides along on the library card: the scanner may not know it, but
   // this row does, and the episode lookup needs it.
   return local
     ? { ...local, imdbId: meta.imdbId }
@@ -98,11 +86,7 @@ const followedShows = ({ watchlist = [], ratings = {}, catalogue }) => {
 const freshEpisodes = (show, watched, now) => {
   const meta = discover.metaCached("series", show.imdbId);
   if (!meta || !meta.seasons) return [];
-  const local = libraryShow(show.title);
-  const seenKeys = new Set([
-    ...watchedEpisodesFor(watched, show),
-    ...(local ? watchedEpisodesFor(watched, { id: local.id }) : []),
-  ]);
+  const seenKeys = watchedEpisodesFor(watched, show);
   const floor = now - RECENT_DAYS * DAY_MS;
   const out = [];
   for (const season of meta.seasons) {
@@ -168,5 +152,5 @@ module.exports = {
   select,
   warm,
   followedShows,
-  _internals: { freshEpisodes, libraryShow, notSeries, RECENT_DAYS },
+  _internals: { notSeries, RECENT_DAYS },
 };

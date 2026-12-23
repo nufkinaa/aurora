@@ -352,10 +352,38 @@ test("the offline worker's list (/sw-manifest.json) is the page, the stylesheet 
     assert.deepEqual(single.files.filter((f) => key(f).startsWith("/js/")).sort(), jsassets.list(PUBLIC));
     assert.deepEqual(single.files.filter((f) => !key(f).startsWith("/js/")).map(key), ["/", "/index.html", "/fonts/aurora-text-latin.woff2", "/css/aurora.css"]);
     assert.notEqual(single.version, manifest.version, "the phone was updated: the other list is another copy");
+    // a pull a moment later: the list is of the page that is served now (public/sw.js puts the two into
+    // the device's copy together), not of the one before
+    const ui = path.join(PUBLIC, "js", "ui.js"), read = fs.readFileSync, look = fs.statSync, later = fs.promises.readFile, soon = fs.promises.stat;
+    const other = (st) => Object.assign(Object.create(Object.getPrototypeOf(st)), st, { mtimeMs: st.mtimeMs + 5000 });
+    const more = (text) => (typeof text === "string" ? `${text}\nexport const pulled = 1;\n` : text);
+    fs.readFileSync = function (p, ...a) { const r = read.call(this, p, ...a); return String(p) === ui ? more(r) : r; };
+    fs.statSync = function (p, ...a) { const r = look.call(this, p, ...a); return String(p) === ui ? other(r) : r; };
+    fs.promises.readFile = async function (p, ...a) { const r = await later.call(this, p, ...a); return String(p) === ui ? more(r) : r; };
+    fs.promises.stat = async function (p, ...a) { const r = await soon.call(this, p, ...a); return String(p) === ui ? other(r) : r; };
+    try {
+      assetver._internals.finished.clear();
+      const now = await assetver.shell(PUBLIC, "index.html");
+      const imports = JSON.parse(/<script type="importmap">(.*?)<\/script>/.exec(now)[1]).imports;
+      assert.notEqual(imports["/js/ui.js"], map["/js/ui.js"], "the page is another");
+      const after = await (await fetch(`http://127.0.0.1:${server.address().port}/sw-manifest.json`)).json();
+      assert.notEqual(after.version, manifest.version);
+      assert.deepEqual(after.files.map((f) => f.from).filter((u) => /^\/js\//.test(u || "")).sort(), [...new Set(Object.values(imports))].sort());
+    } finally { fs.readFileSync = read; fs.statSync = look; fs.promises.readFile = later; fs.promises.stat = soon; assetver._internals.finished.clear(); }
   } finally {
     server.closeAllConnections();
     await new Promise((r) => server.close(r));
   }
+});
+
+test("a module is kept once, however its address is spelled: nobody fills the server's memory by asking", () => {
+  const dir = tmpPublic({ "js/a.js": "export const a = 1;\n" });
+  const serve = jsassets.serve(dir);
+  const ask = (p) => { let went = "answered"; serve({ path: p, query: {}, headers: {}, method: "GET" }, { setHeader() {}, send() {}, end() {} }, () => { went = "not a module"; }); return went; };
+  assert.equal(ask("/js/a.js"), "answered");
+  const kept = jsassets._internals.assets.size;
+  for (const p of ["/js//a.js", "/js/./a.js", "/js/././a.js", "/js//./a.js", "/js//a.js.map"]) assert.equal(ask(p), "not a module", p);
+  assert.equal(jsassets._internals.assets.size, kept);
 });
 
 // ---- a server that is stopping, and the build after it (1.6.93: lib/shutdown.js) ----

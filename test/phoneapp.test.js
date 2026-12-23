@@ -99,7 +99,7 @@ test("a published phone APK is announced from the file: notes only when written 
     const jsonPath = path.join(dir, "phone-version.json");
     fs.copyFileSync(TV_APK, apkPath); // (any APK: the version is read out of the file)
     const app = t.appFor({ ...t.PHONE, apkPath, jsonPath });
-    const real = require("../src/lib/apkinfo").read(apkPath, { hash: false });
+    const real = require("../src/lib/apkinfo").read(apkPath);
     assert.deepEqual(app.announcement(), { versionName: real.versionName, versionCode: real.versionCode, sizeBytes: real.sizeBytes });
     fs.writeFileSync(jsonPath, JSON.stringify({ versionName: real.versionName, notes: "Faster start.", date: "2026-10-29" }));
     assert.equal(app.announcement().notes, "Faster start.");
@@ -180,6 +180,16 @@ test("assetlinks: the config's fingerprint in any spelling, else the APK's, else
     fs.writeFileSync(missing, fakeApk(signingBlock([[0x7109871a, schemeValue(cert)]])));
     assert.deepEqual(assetlinks.fingerprints({ configured: "", apkPath: missing }), { fingerprints: [fp(cert)], source: "apk" });
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  // over the wire: the statement is kept an hour, "not known" by nobody
+  const answer = () => { const r = { code: 200, setHeader: (k, v) => { r[k] = v; }, status: (c) => { r.code = c; return r; }, json: () => r, type: () => r, send: () => r }; assetlinks.handler({}, r); return [r.code, r["Cache-Control"]]; };
+  const config = require("../src/config"), was = config.PHONE_CERT_SHA256;
+  const published = fs.existsSync(path.join(__dirname, "..", "public", "aurora-phone.apk"));
+  try {
+    config.PHONE_CERT_SHA256 = "";
+    if (!published) assert.deepEqual(answer(), [404, "no-store"]);
+    config.PHONE_CERT_SHA256 = FP;
+    assert.deepEqual(answer(), [200, "public, max-age=3600"]);
+  } finally { config.PHONE_CERT_SHA256 = was; }
   assert.deepEqual(assetlinks.statement([FP]), [{
     relation: ["delegate_permission/common.handle_all_urls"],
     target: { namespace: "android_app", package_name: "com.aurora.phone", sha256_cert_fingerprints: [FP] },
@@ -249,7 +259,7 @@ test("play marks: the phone app is its own app and path, whatever its user-agent
 const PHONE_APK = path.join(__dirname, "..", "public", "aurora-phone.apk");
 const PHONE_JSON = path.join(__dirname, "..", "public", "phone-version.json");
 test("the committed phone build and its notes file name the same version, and the APK is the phone app", { skip: !fs.existsSync(PHONE_APK) && "no phone APK published" }, () => {
-  const apk = require("../src/lib/apkinfo").read(PHONE_APK, { hash: false });
+  const apk = require("../src/lib/apkinfo").read(PHONE_APK);
   assert.ok(!apk.error, apk.error);
   assert.equal(apk.package, "com.aurora.phone", "public/aurora-phone.apk must be the phone build (-Paurora=phone), not the TV's");
   assert.match(apk.versionName, /^\d+\.\d+\.\d+$/);
@@ -271,7 +281,7 @@ test("the committed phone build and its notes file name the same version, and th
 });
 
 test("the committed TV build and tv-version.json name the same version", { skip: !haveTvApk && "no TV APK published" }, () => {
-  const apk = require("../src/lib/apkinfo").read(TV_APK, { hash: false });
+  const apk = require("../src/lib/apkinfo").read(TV_APK);
   assert.ok(!apk.error, apk.error);
   assert.equal(apk.package, "com.auroratv");
   const jf = path.join(__dirname, "..", "public", "tv-version.json");

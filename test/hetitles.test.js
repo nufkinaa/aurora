@@ -62,6 +62,19 @@ test("a miss is asked again after a month, a name after half a year; a budget ca
   assert.equal(r.asked, 7);
 });
 
+test("a name half a year old that TMDB no longer has stays, and is not asked for again every half hour", async () => {
+  const store = useMemory();
+  store.data.titles.tt11808942 = { he: "שמיגדון", at: Date.now() - HIT_TTL - 1000 };
+  const calls = [];
+  const wants = [{ imdbId: "tt11808942", type: "show" }];
+  await he.ensure(wants, { get: stubGet(calls) });
+  const stamp = he.stamp();
+  await he.ensure(wants, { get: stubGet(calls) });
+  assert.equal(calls.length, 1);
+  assert.equal(he.stamp(), stamp, "and the search index is not made again for it");
+  assert.equal(he.get("tt11808942"), "שמיגדון");
+});
+
 test("TMDB failing: a few failures in a row end the round; nothing is remembered as a miss", async () => {
   useMemory();
   const calls = [];

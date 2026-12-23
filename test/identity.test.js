@@ -29,6 +29,7 @@ test("prefix match needs BOTH years, within one", () => {
   assert.ok(titlesMatch("Avatar Movie", 2009, "Avatar", 2009));
   assert.ok(!titlesMatch("Avatar Movie", null, "Avatar", 2009)); // year missing → refuse
   assert.ok(!titlesMatch("Alien", 1979, "Alien Romulus", 2024)); // years disagree
+  assert.ok(!titlesMatch("You", 2018, "Young Sheldon", 2017)); // whole words
 });
 
 test("prefix without year agreement never merges franchise siblings", () => {

@@ -65,6 +65,9 @@ test("what kind of store a file is follows its name and place", () => {
   assert.equal(I.kindFor(path.join("x", "data", "downloads.json")), "state");
   assert.equal(I.kindFor(path.join("x", "data", "metadata-cache.json")), "cache");
   assert.equal(I.kindFor(path.join("x", "data", "cache", "discover.json")), "cache");
+  // (Unraid keeps programs under /mnt/cache: a folder of that name above data/ says nothing)
+  assert.equal(I.kindFor(path.join("mnt", "cache", "appdata", "aurora", "data", "watch-journal.json")), "state");
+  assert.equal(I.kindFor(path.join("mnt", "cache", "appdata", "aurora", "data", "cache", "discover.json")), "cache");
   // what the backup leaves out as rebuildable is what the stores treat as a cache
   const backup = require("../src/lib/backup");
   for (const n of js.REBUILDABLE) assert.ok(backup._internals.EXCLUDE_FILES.has(n), n);
@@ -323,7 +326,7 @@ test("the newer good copy is damaged too: the older one is used; both damaged: t
     fs.writeFileSync(file, "{ broken");
     fs.writeFileSync(`${file}.good1`, "also broken");
     fs.writeFileSync(`${file}.good2`, JSON.stringify(HOUSE));
-    await quiet(async () => { s = new JsonStore(file, DEFAULT_HOUSE, { backupLookup: () => { throw new Error("must not be asked"); } }); });
+    await quiet(async () => { s = new JsonStore(file, DEFAULT_HOUSE, { backupLookup: () => { throw new Error("no backup folder"); } }); });
     assert.equal(s.data.profiles.length, 3);
     assert.match(I.readRecoveries(dir)[0].from, /good2/);
     forget(s);
@@ -580,4 +583,182 @@ test("the shapes the critical stores must have", () => {
   assert.equal(js.SHAPES["sessions.json"]({ abc: { profileId: "a" } }), null);
   assert.match(js.SHAPES["sessions.json"]({ abc: "x" }), /not an object/);
   assert.match(js.SHAPES["settings.json"]([]), /not an object/);
+});
+
+test("a disk that takes only a part of a write (Linux, just before it is full) never leaves half a store", () => {
+  const dir = tmp();
+  const real = { ...I.io };
+  const s = new JsonStore(path.join(dir, "profiles.json"), DEFAULT_HOUSE);
+  try {
+    s.data = JSON.parse(JSON.stringify(HOUSE));
+    assert.equal(s.flush(), true);
+    // write(2): the first 100 bytes fit
+    I.io.writeSync = (fd, what, at = 0) => real.writeSync(fd, Buffer.isBuffer(what) ? what.subarray(at, at + 100) : Buffer.from(what).subarray(0, 100));
+    s.data.profiles[0].name = "אן";
+    assert.equal(s.flush(), true);
+    assert.deepEqual(JSON.parse(fs.readFileSync(s.filePath, "utf8")), s.data);
+  } finally {
+    Object.assign(I.io, real);
+    forget(s);
+    rm(dir);
+  }
+});
+
+test("a clock that stood ahead for a while does not stop the last-good copies", () => {
+  const dir = tmp();
+  const file = path.join(dir, "settings.json");
+  fs.writeFileSync(file, JSON.stringify({ v: "today" }));
+  fs.writeFileSync(`${file}.good1`, JSON.stringify({ v: "from the month the clock was wrong" }));
+  const ahead = new Date(Date.now() + 40 * 24 * 3600 * 1000);
+  fs.utimesSync(`${file}.good1`, ahead, ahead);
+  const good = () => JSON.parse(fs.readFileSync(`${file}.good1`, "utf8")).v;
+  const s = new JsonStore(file, {});
+  try {
+    assert.equal(good(), "today", "at a start");
+    s.lastGoodAt = ahead.getTime(); // (set right while the server runs)
+    s.data.v = "later";
+    s.flush();
+    assert.equal(good(), "later", "and at a write");
+  } finally {
+    forget(s);
+    rm(dir);
+  }
+});
+
+test("a last-good copy from a time the clock stood ahead is not taken for the newest", async () => {
+  const dir = tmp();
+  const file = path.join(dir, "settings.json");
+  const start = async (hoursOf) => {
+    for (const n of [1, 2]) {
+      const at = new Date(Date.now() - hoursOf[n] * 3600 * 1000);
+      fs.writeFileSync(`${file}.good${n}`, JSON.stringify({ from: `good${n}` }));
+      fs.utimesSync(`${file}.good${n}`, at, at);
+    }
+    fs.writeFileSync(file, "{ damaged");
+    let s;
+    const backupLookup = () => ({ text: JSON.stringify({ from: "backup" }), at: Date.now() - 9 * 3600 * 1000, name: "aurora-backup-x" });
+    await quiet(async () => { s = new JsonStore(file, {}, { backupLookup }); });
+    forget(s);
+    return s.data.from;
+  };
+  try {
+    assert.equal(await start({ 1: 1, 2: -900 }), "good1", "the older copy is not");
+    assert.equal(await start({ 1: -900, 2: 3 }), "good1", "the newer one is still newer than the one behind it");
+    assert.equal(await start({ 1: -900, 2: 200 }), "backup", "and last night's backup than both");
+  } finally {
+    rm(dir);
+  }
+});
+
+test("a file edited by hand with a byte order mark (Notepad, PowerShell) is read, not taken for damaged", () => {
+  const dir = tmp();
+  const file = path.join(dir, "settings.json");
+  fs.writeFileSync(`${file}.good1`, JSON.stringify({ authMode: "open" }));
+  fs.writeFileSync(file, `\ufeff${JSON.stringify({ authMode: "closed" }, null, 2)}`);
+  const s = new JsonStore(file, {});
+  try {
+    assert.equal(s.data.authMode, "closed");
+    assert.equal(s.recovered, null);
+    js.flushAll();
+    assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), { authMode: "closed" }, "and is plain JSON again for whoever reads it next (a backup)");
+  } finally {
+    forget(s);
+    rm(dir);
+  }
+});
+
+test("the newest copy is put back: last night's backup when it is newer than the last-good copy, which knows only the first of several changes", async () => {
+  const dir = tmp();
+  const file = path.join(dir, "settings.json");
+  const hours = (n) => Date.now() - n * 3600 * 1000;
+  const start = async (backupAt) => {
+    fs.writeFileSync(`${file}.good1`, JSON.stringify({ name: "first change" }));
+    fs.utimesSync(`${file}.good1`, new Date(hours(200)), new Date(hours(200)));
+    fs.rmSync(`${file}.good2`, { force: true });
+    fs.writeFileSync(file, "{ damaged");
+    let s;
+    const backupLookup = () => ({ text: JSON.stringify({ name: "first change", door: "second change" }), at: backupAt, name: "aurora-backup-x" });
+    await quiet(async () => { s = new JsonStore(file, {}, { backupLookup }); });
+    forget(s);
+    return s;
+  };
+  try {
+    let s = await start(hours(9));
+    assert.equal(s.data.door, "second change");
+    assert.equal(s.recovered.source, "backup");
+    assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), s.data);
+    s = await start(hours(300));
+    assert.equal(s.data.door, undefined, "an older backup is not taken before the last-good copy");
+    assert.equal(s.recovered.source, "last-good");
+    s = await start(hours(-900));
+    assert.equal(s.recovered.source, "last-good", "nor one of unknown age, made while the clock stood ahead");
+  } finally {
+    rm(dir);
+  }
+});
+
+test("a save that failed, and the change taken back: what the disk holds is what is wanted, so nothing is 'unsaved' any more", async () => {
+  const dir = tmp();
+  const real = { ...I.io };
+  const s = new JsonStore(path.join(dir, "settings.json"), { lang: "en" });
+  try {
+    s.data.lang = "he";
+    s.flush();
+    I.io.openSync = () => { throw Object.assign(new Error("ENOSPC: no space left on device"), { code: "ENOSPC" }); };
+    s.data.lang = "fr";
+    await quiet(async () => { assert.equal(s.flush(), false); });
+    assert.deepEqual(js.status().unsaved, ["settings.json"]);
+    s.data.lang = "he";
+    assert.equal(s.flush(), true);
+    assert.deepEqual(js.status().unsaved, [], "the admin's checks would go on saying 'cannot be saved, do not restart'");
+    assert.equal(s.failures, 0);
+  } finally {
+    Object.assign(I.io, real);
+    forget(s);
+    rm(dir);
+  }
+});
+
+test("a file that cannot be READ at the start (held by another program, or closed to this user) is not known to be damaged: nothing is written over it before it is kept", async () => {
+  const real = { ...I.io };
+  const copy = fs.copyFileSync;
+  const WHOLE = JSON.stringify({ marks: "years of them" });
+  for (const code of ["EBUSY", "EACCES"]) {
+    for (const name of ["intros.json", "settings.json"]) {
+      const dir = tmp();
+      const file = path.join(dir, name);
+      fs.writeFileSync(file, WHOLE);
+      let held = true;
+      const no = () => { throw Object.assign(new Error(`${code}: ${file}`), { code }); };
+      I.io.sleepSync = () => {};
+      I.io.readFileSync = (f, ...a) => (held && f === file ? no() : real.readFileSync(f, ...a));
+      fs.copyFileSync = (from, ...a) => (held && from === file ? no() : copy(from, ...a));
+      // (held open it cannot be moved either; a file closed to this user can, in a folder that is his)
+      I.io.renameSync = (from, to) => (held && code === "EBUSY" && (from === file || to === file) ? no() : real.renameSync(from, to));
+      let s;
+      const kept = () => files(dir).filter((n) => /\.corrupt-/.test(n)).map((n) => fs.readFileSync(path.join(dir, n), "utf8"));
+      try {
+        await quiet(async () => {
+          s = new JsonStore(file, {}, { backupLookup: () => null });
+          s.leaveSafeMode(); // (settings.json: "start it empty")
+          s.data.marks = "one new";
+          assert.equal(s.flush(), code === "EACCES", `${name} ${code}`);
+          if (code === "EBUSY") {
+            assert.equal(fs.readFileSync(file, "utf8"), WHOLE);
+            assert.deepEqual(js.status().unsaved, [name], "and the admin sees that it is not saved");
+            held = false;
+            assert.equal(await s.persist(), true);
+          }
+        });
+        assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), { marks: "one new" });
+        assert.deepEqual(kept(), [WHOLE], `${name} ${code}: the whole file is still there`);
+        assert.match(js.recoverySentence(I.readRecoveries(dir)[0]), /kept as .+\.corrupt-/);
+      } finally {
+        Object.assign(I.io, real);
+        fs.copyFileSync = copy;
+        if (s) forget(s);
+        rm(dir);
+      }
+    }
+  }
 });

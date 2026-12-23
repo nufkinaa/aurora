@@ -32,6 +32,8 @@ const calendar = lazy(require, "./calendar");
 const xray = lazy(require, "./xray");
 const similar = lazy(require, "./similar");
 const trailers = lazy(require, "./trailers");
+const scanner = lazy(require, "./scanner");
+const stills = lazy(require, "./stills");
 
 const START_MS = 60 * 1000;
 const EVERY_MS = 30 * 60 * 1000;
@@ -46,19 +48,41 @@ const store = new JsonStore(path.join(config.CACHE_DIR, "art-ahead.json"), { siz
 const today = () => Math.floor(Date.now() / 86400000);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms).unref());
 
-const kindOf = (url) =>
+// (the picture behind a title fills a page, and lies small on a card: two kinds)
+const CARD_W = 960;
+const kindOf = (url, w = 0) =>
   logoink().isLogo(url) ? "logo"
-    : /\/background\/|\/t\/p\/(original|w1280|w1920)/.test(url) ? "backdrop"
+    : /\/background\/|\/t\/p\/(original|w1280|w1920)/.test(url) ? (w && w <= CARD_W ? "lying" : "backdrop")
       : /episodes\.metahub/.test(url) ? "still" : "poster";
+// The picture every screen draws behind a title, and on its lying card: by its IMDb id, whatever
+// `backdrop` says (public/js/hero.js, tv-native cardArt.ts).
+const behind = (i) => {
+  const id = /tt\d+/.exec(`${i.imdbId || ""} ${i.seriesKey || ""}`);
+  return id ? `https://images.metahub.space/background/medium/${id[0]}/img` : i.backdrop;
+};
 
 // ---------- the sizes screens ask for ----------
-const lastOf = new BoundedMap({ max: 500, ttlMs: 24 * 3600 * 1000, name: "picture sizes per screen" }); // client -> { kind: how }
+const sizesFor = new BoundedMap({ max: 500, ttlMs: 24 * 3600 * 1000, name: "picture sizes per screen" }); // client -> { kind: Map(size -> { how, n }) }
+// What it asks for most counts, of late: a title page's faces are pictures too, and smaller.
+const noteOf = (client, kind, key, how) => {
+  const mine = sizesFor.get(client) || {};
+  const sizes = mine[kind] || (mine[kind] = new Map());
+  for (const s of sizes.values()) s.n *= 0.98;
+  const one = sizes.get(key);
+  if (one) one.n++; else sizes.set(key, { how, n: 1 });
+  sizesFor.set(client, mine);
+};
+const howOf = (client, kind) => {
+  let best = null;
+  for (const s of ((sizesFor.get(client) || {})[kind] || new Map()).values()) if (!best || s.n > best.n) best = s;
+  return best && best.how;
+};
 const asked = (url, q, opts) => {
   const how = { w: imgvariant.snap(q.w) || 0, blur: imgvariant.blurOf(q.blur), fmt: imgvariant.fmtOf(q.fmt), avif: !!opts.avif };
   if (!how.w && !how.blur) return;
-  const kind = kindOf(url);
-  if (opts.client != null) lastOf.set(String(opts.client), { ...lastOf.get(String(opts.client)), [kind]: how });
+  const kind = kindOf(url, how.w);
   const key = `${how.w}|${how.blur}|${how.fmt}|${how.avif ? 1 : 0}`;
+  if (opts.client != null) noteOf(String(opts.client), kind, key, how);
   const sizes = store.data.sizes[kind] || (store.data.sizes[kind] = {});
   const row = sizes[key] || (sizes[key] = [0, 0]);
   row[1]++;
@@ -102,9 +126,9 @@ const under = async (type, id, client) => {
     config.TMDB_KEY && !similar().known(type, id) ? similar().title(type, id) : null,
   ]);
 };
-const start = (url, { client, may }, soon) => {
+const start = (url, { client, may }, soon, kind = kindOf(url)) => {
   if (!extart.extAllowed(url) || extart.failed(url)) return;
-  const how = (lastOf.get(client) || {})[kindOf(url)];
+  const how = howOf(client, kind);
   if (how) size(url, how.w, { ...how, client, ahead: !soon }, {}, may).catch(() => {});
   else if (!extart.has(url) && may()) extart.get(url).catch(() => {});
 };
@@ -126,10 +150,13 @@ const episodes = (meta, req, seen) => {
 // Every list of titles in an answer: the picture each card draws, in the order they stand in.
 // (the calendar's are days, each with its items)
 const days = (list) => (Array.isArray(list) ? list.flatMap((d) => (d && d.items) || []) : null);
-const lists = (body) => [body.items, body.results, days(body.upcoming), days(body.recent), ...(Array.isArray(body.rows) ? body.rows.map((r) => r && r.items) : [])].filter(Array.isArray);
+const lists = (body) => [body.items, body.results, days(body.upcoming), days(body.recent), ...(Array.isArray(body.rows) ? body.rows.map((r) => r && r.id !== LYING && r.items) : [])].filter(Array.isArray);
 const cardOf = (i) => i && (i.cover || i.poster);
+const LYING = "continue"; // (the row whose cards lie)
 const answer = (body, who) => {
-  for (const i of (Array.isArray(body.hero) ? body.hero : []).slice(0, 3)) if (i) start(i.backdrop, who, true);
+  for (const i of (Array.isArray(body.hero) ? body.hero : []).slice(0, 3)) if (i) start(behind(i), who, true);
+  const going = Array.isArray(body.rows) && body.rows.find((r) => r && r.id === LYING);
+  for (const i of ((going && going.items) || []).slice(0, PER_ROW)) if (i) start(behind(i), who, false, "lying");
   let n = 0;
   for (const list of lists(body)) for (const i of list.slice(0, body.rows ? PER_ROW : PER_ANSWER)) {
     if (n++ >= PER_ANSWER) return;
@@ -164,9 +191,18 @@ const opened = (profileId) => {
 const quiet = async () => { while (cpuwork().viewer.busy() || imgvariant._internals.queue.length || imgvariant._internals.later.length) await sleep(5000); };
 const led = new Set(); // titles that led somebody's Home since the start: their rows are made
 const seen = new Set(); // made since the start, in every size asked for until then
-const make = async (url) => {
+// (an episode of the library lies there with a frame of its own: two seconds, more behind a drive that sleeps)
+const FRAME = /^\/img\/still\/(\w+)$/;
+const cut = async (id) => {
+  const film = scanner().resolve(id);
+  if (!film || film.kind !== "video" || stills().hasStill(film.path)) return false;
+  await quiet();
+  return !!(await stills().getStill(film.path));
+};
+const make = async (url, kind) => {
+  if (FRAME.test(url)) return cut(FRAME.exec(url)[1]);
   if (!extart.extAllowed(url) || extart.failed(url)) return false;
-  const sizes = sizesOf(kindOf(url));
+  const sizes = sizesOf(kind);
   const done = `${url} ${sizes.map((s) => Object.values(s).join()).join()}`;
   if (seen.has(done)) return false;
   let all = true;
@@ -204,27 +240,31 @@ const renew = (url, w, { blur, fmt }) => {
 };
 
 const pass = async () => {
-  const urls = new Set();
+  const urls = new Map(); // kind and address -> the two
+  const add = (url, kind = url && kindOf(url)) => { if (url) urls.set(`${kind} ${url}`, [url, kind]); };
   const words = new Map();
   for (const [id, day] of Object.entries(store.data.homes)) {
     if (today() - day > KEEP_DAYS) { delete store.data.homes[id]; continue; }
     const home = composeHome && await composeHome(id, homes);
     if (!home) continue;
     for (const i of home.hero) {
-      if (i.backdrop) urls.add(i.backdrop);
-      if (i.imdbId) { urls.add(`https://images.metahub.space/logo/medium/${i.imdbId}/img`); words.set(i.imdbId, i.type); }
+      add(behind(i));
+      if (i.imdbId) { add(`https://images.metahub.space/logo/medium/${i.imdbId}/img`); words.set(i.imdbId, i.type); }
     }
-    for (const row of home.rows) for (const i of row.items.slice(0, PER_ROW)) if (cardOf(i)) urls.add(cardOf(i));
+    for (const row of home.rows) for (const i of row.items.slice(0, PER_ROW)) {
+      if (row.id !== LYING) { add(cardOf(i)); continue; }
+      for (const u of new Set([behind(i), i.showId && FRAME.test(i.backdrop) && i.backdrop])) add(u, "lying");
+    }
     await sleep(1000);
     if (months.get(id) === today()) continue;
     months.set(id, today());
-    try { for (const list of lists(calendar().forProfile(id, {}))) for (const i of list) if (cardOf(i)) urls.add(cardOf(i)); } catch {}
+    try { for (const list of lists(calendar().forProfile(id, {}))) for (const i of list) add(cardOf(i)); } catch {}
     await sleep(1000);
   }
   for (const type of ["movie", "show"]) await discover().genres(type).catch(() => {});
   for (const [type, category] of PAGES) {
     const page = await discover().catalog({ type, category, fresh: true }).catch(() => null);
-    for (const i of (page && page.items) || []) urls.add(cardOf(i));
+    for (const i of (page && page.items) || []) add(cardOf(i));
   }
   // What leads Home is opened first: its words, and the rows under them.
   for (const [id, kind] of words) {
@@ -240,7 +280,7 @@ const pass = async () => {
     await sleep(2000);
   }
   let made = 0;
-  for (const url of urls) if (await make(url).catch(() => false)) made++;
+  for (const [url, kind] of urls.values()) if (await make(url, kind).catch(() => false)) made++;
   return made;
 };
 
@@ -250,4 +290,4 @@ const init = ({ home }) => {
   setTimeout(run, START_MS).unref();
 };
 
-module.exports = { middleware, title, episodes, playsTrailers: (client) => trailersFor.set(String(client), true), asked, opened, renew, init, pass, _internals: { store, sizesOf, kindOf, answer, lastOf, seen } };
+module.exports = { middleware, title, episodes, playsTrailers: (client) => trailersFor.set(String(client), true), asked, opened, renew, init, pass, _internals: { store, sizesOf, kindOf, answer, howOf, seen } };

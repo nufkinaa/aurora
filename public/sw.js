@@ -7,7 +7,7 @@
 //   /offline/media/<id>   the saved copy (put there by js/offline.js) — cache
 //                         only, Range-aware, never touches the network: from
 //                         its parts, or the one entry of an older save
-//   /stream/*, /api/admin/*, /proxy/*, /avatars/*   untouched (live only)
+//   /stream/*, /api/admin/*, /proxy/*, /avatars/*, /download*   untouched (live only)
 //   /api/*  (GET)         network first; a short allow-list of answers is
 //                         kept for offline (profiles, state, library, home…)
 //   /img/*                cache first (posters don't change; fills as you go)
@@ -25,7 +25,7 @@ const API_KEEP = [
   /^\/api\/library$/, /^\/api\/item\//, /^\/api\/home/, /^\/api\/changelog$/, /^\/api\/downloads/,
   /^\/api\/library\/for/, /^\/api\/party$/, /^\/api\/xray/,
 ];
-const LIVE_ONLY = [/^\/stream\//, /^\/api\/admin\//, /^\/proxy/, /^\/avatars\//, /^\/offline\/file\//, /^\/api\/offline\//, /^\/api\/torrents\//];
+const LIVE_ONLY = [/^\/stream\//, /^\/api\/admin\//, /^\/proxy/, /^\/avatars\//, /^\/offline\/file\//, /^\/download(\/|$)/, /^\/aurora-(tv|phone)\.apk$/, /^\/api\/offline\//, /^\/api\/torrents\//];
 
 // Precache the whole shell from the server's manifest — every JS module and
 // the stylesheet, plus "/" — so what lands here is what the server has now.

@@ -10,11 +10,13 @@
 const path = require("path");
 const config = require("../config");
 const { JsonStore } = require("../lib/jsonstore");
-const { wordsOf: norm } = require("../lib/util");
 
 const store = new JsonStore(path.join(config.CACHE_DIR, "poster-fallback.json"), {});
 const MISS_TTL = 7 * 24 * 3600 * 1000;
 const inflight = new Map();
+
+// A name by its words, in any alphabet (util.js wordsOf leaves nothing of a Hebrew or a Korean one).
+const norm = (s) => String(s || "").normalize("NFC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
 const getJson = async (url) => {
   // (a card is waiting: 3 s per provider at most — a provider that keeps
@@ -48,15 +50,16 @@ const candidates = async function* ({ imdbId, type, title, year }, fetchJson = g
       if (hit) yield `https://image.tmdb.org/t/p/w500${hit.poster_path}`;
     } catch {}
   }
-  if (title) {
+  const want = norm(title);
+  if (want) {
     try {
       const entity = kind === "series" ? "tvSeason" : "movie";
       const j = await fetchJson(`https://itunes.apple.com/search?term=${encodeURIComponent(title)}&media=${kind === "series" ? "tvShow" : "movie"}&entity=${entity}&limit=8`);
-      const want = norm(title);
       const hit = ((j && j.results) || []).find((r) => {
         const name = norm(r.trackName || r.collectionName || r.artistName);
         const y = parseInt(String(r.releaseDate || "").slice(0, 4), 10);
-        const nameOk = kind === "series" ? norm(r.artistName) === want || name.startsWith(want) : name === want;
+        // (a season: "Lost, Season 1", but not "Lost in Space, Season 1")
+        const nameOk = name === want || (kind === "series" && (norm(r.artistName) === want || name.startsWith(`${want} season `)));
         return nameOk && (kind === "series" || !year || !y || Math.abs(y - Number(year)) <= 1);
       });
       if (hit && hit.artworkUrl100) yield hit.artworkUrl100.replace(/\/\d+x\d+bb\./, "/600x900bb.");
@@ -98,8 +101,10 @@ const resolve = (q) => {
     let failed = false;
     try {
       for await (const url of candidates({ ...q, imdbId })) {
-        name = await online.cachePoster(url);
+        const why = {};
+        name = await online.cachePoster(url, why);
         if (name) break;
+        if (why.failed) failed = true; // (there is one, but it could not be fetched or kept just now)
       }
     } catch {
       failed = true;

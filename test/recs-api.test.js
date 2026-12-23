@@ -341,6 +341,24 @@ test("a new signal reshapes the rows on the next load: a finished title leaves t
   assert.equal(still, false, "watched a minute ago: not recommended any more");
 });
 
+test("other genres picked in Settings, and a title rated, count on the very next Home, not the one after next", async () => {
+  profiles._internals.store.data.profiles.push({ id: "p-change", name: "p-change", color: "#888", avatar: "x" });
+  const mostly = async () => {
+    const kinds = (await get("/api/home?profile=p-change")).body.rows.find((x) => x.id === "recommended").items.map((i) => i.title.split(" ")[0]);
+    const of = (k) => kinds.filter((x) => x === k).length;
+    return kinds.sort((a, b) => of(b) - of(a))[0];
+  };
+  profiles.setLikedGenres("p-change", ["Horror"]);
+  assert.equal(await mostly(), "ghost");
+  profiles.setLikedGenres("p-change", ["Romance"]);
+  assert.equal(await mostly(), "romcom");
+  for (const id of TITLES.space.slice(0, 3)) profiles.setRating("p-change", id, 5);
+  assert.equal(await mostly(), "space");
+  const before = recs._internals.modelFor("p-change");
+  profiles.setProgress("p-change", `stream|${TITLES.family[3]}`, 60, 6000);
+  assert.equal(recs._internals.modelFor("p-change"), before, "a minute more of what is playing makes nothing again");
+});
+
 test("what is kept for a person is small, and one person's heartbeat does not read the whole house again", async () => {
   const { caches, householdFor } = recs._internals;
   const now = Date.now();
