@@ -90,7 +90,8 @@ const fetchFor = async (id, lang) => {
     for (const job of scanner.audioSyncWork()) if (job.video === entry.path) subaudio.enqueue({ ...job, front: true });
   } catch {}
   const fresh = scanner.findById(id);
-  const added = ((fresh && fresh.subtitles) || []).filter((t) => !before.has(t.url) && !t.embedded);
+  // (another language's: somebody else's fetch, that landed with this one)
+  const added = ((fresh && fresh.subtitles) || []).filter((t) => !before.has(t.url) && !t.embedded && (!t.lang || t.lang === lang));
   return { tracks: added.map((t) => ({ ...t, lang })) };
 };
 

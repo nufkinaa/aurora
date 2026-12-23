@@ -218,22 +218,8 @@ const rank = (os, wz, { release = null, fps = null } = {}) => {
 
 // ---------- fetching one track ----------
 
-// Text out of bytes. The only reliable tell is whether the bytes decode as valid
-// UTF-8 at all. When they don't, both legacy code pages are tried and the one that
-// yields real letters of its own script wins: the same byte range is Hebrew in
-// Windows-1255 and Cyrillic in Windows-1251.
-const decode = (buf) => {
-  try {
-    const text = new TextDecoder("utf-8", { fatal: true }).decode(buf);
-    return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
-  } catch {
-    const heb = new TextDecoder("windows-1255").decode(buf);
-    const rus = new TextDecoder("windows-1251").decode(buf);
-    const hebLetters = (heb.match(/[\u05d0-\u05ea]/g) || []).length;
-    const rusLetters = (rus.match(/[\u0410-\u044f\u0451\u0401]/g) || []).length;
-    return rusLetters > hebLetters ? rus : heb;
-  }
-};
+// Text out of bytes, as from any subtitle file.
+const decode = (buf) => require("./subtitles").decodeSubtitle(buf);
 
 // Pull the first subtitle out of a ZIP, using the central directory (the only part
 // of the format that reliably knows each entry's size and location).

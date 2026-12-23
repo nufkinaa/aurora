@@ -6,6 +6,7 @@ const { spawn } = require("child_process");
 const { EventEmitter } = require("events");
 const config = require("../config");
 const { JsonStore } = require("../lib/jsonstore");
+const subnames = require("./subnames");
 
 const events = new EventEmitter();
 const OCR_SCRIPT = path.join(config.ROOT, "tools", "bitmap-subs-to-srt.py");
@@ -45,11 +46,20 @@ const processQueue = () => {
   require("./cpuwork").background.gate("ocr", { label: job.displayName }).then((place) => runJob(job, place));
 };
 
+// The reader (tools/bitmap-subs-to-srt.py) knows English: it gets the film's English track, the
+// whole one before the few forced lines. The first track when none is said to be English.
+const trackOf = (videoPath) => {
+  const meta = require("./metadata").getCached(videoPath);
+  const pictures = ((meta && meta.subtitleStreams) || []).filter((s) => !s.text);
+  const english = pictures.filter((s) => (subnames.normLang(s.language) || {}).code === "en");
+  return (english.find((s) => !s.forced && !s.commentary) || english[0] || pictures[0] || { index: 0 }).index;
+};
+
 const runJob = (job, place) => {
   console.log(`Auto-OCR: generating subtitles for ${job.displayName}...`);
   events.emit("job", { status: "started", name: job.displayName });
 
-  const proc = spawn(config.PYTHON, [OCR_SCRIPT, job.videoPath], {
+  const proc = spawn(config.PYTHON, [OCR_SCRIPT, job.videoPath, String(trackOf(job.videoPath))], {
     stdio: ["ignore", "pipe", "pipe"],
     windowsHide: true,
   });

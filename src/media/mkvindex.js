@@ -223,4 +223,4 @@ const parseMkvIndex = async (readRange, fileSize) => {
   }
 };
 
-module.exports = { parseMkvIndex, ebml: { readVint, EBML_HEADER, SEGMENT, INFO, TRACKS, CUES, CLUSTER } };
+module.exports = { parseMkvIndex, ebml: { readVint, readUint, walk, EBML_HEADER, SEGMENT, SEEKHEAD, INFO, TRACKS, CUES, CLUSTER } };

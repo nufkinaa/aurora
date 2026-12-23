@@ -132,10 +132,15 @@ test("a mirrored file: its quotes go back to their ends too, on the server and i
     ["?...ומה איתך", "ומה איתך...?"],
     [".לנסות שוב-", "- לנסות שוב."],
     [".10 דקות", "10 דקות."],
+    ["- לונדון -", "- לונדון -"], // a caption, no dialogue
+    ["<b>- :שבוע לאחר מכן -</b>", "<b>- שבוע לאחר מכן: -</b>"],
   ]) {
     assert.equal(s.fixRtlPunctuation([...file, mirrored].join("\n")).text.split("\n").pop(), right);
     assert.equal(web([...file, mirrored]).pop(), right, "in the browser");
   }
+  // (marks for other players, taken off later: media/subtitles.js srtToVtt)
+  assert.equal(s.fixRtlPunctuation([...file, "{\\an8}:הביא וסנכרן"].join("\n")).text.split("\n").pop(), "{\\an8}הביא וסנכרן:");
+  assert.equal(s.fixRtlPunctuation(Array(25).fill("{\\an8}<i>.שלום</i>").join("\n")).text.split("\n").pop(), "{\\an8}<i>שלום.</i>");
   const fine = [...Array(25).fill("שלום."), '"זה הנשק הראשון', 'שנשלף בזמן עימות."'];
   assert.equal(s.fixRtlPunctuation(fine.join("\n")).changed, 0, "a file written the right way round is never touched");
   assert.deepEqual(web(fine), fine);
