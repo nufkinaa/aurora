@@ -212,3 +212,15 @@ test("the website's Google sign-in is the browser's that began it: a link sent t
     } finally { google.mockActive = () => false; }
   });
 });
+
+
+test("one address cannot use up everybody's Google sign-ins on the website", async () => {
+  await withServer("closed", async (call) => {
+    google.mockActive = () => true;
+    try {
+      const said = [];
+      for (let i = 0; i < 40; i++) said.push(await call("GET", "/api/auth/google/web-start", null, WEB));
+      assert.deepEqual([count(said, 302), count(said, 429)], [30, 10]);
+    } finally { google.mockActive = () => false; }
+  });
+});

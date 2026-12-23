@@ -706,6 +706,9 @@ const googleAppFor = ({ host, mock, webId }) => {
 // sign-in at /web-finish. (The phone's has the app's verifier for that.)
 const BROWSER = "aurora_google";
 const startWebFlow = (req, res, extra) => {
+  const ip = realtime.clientIp(req);
+  if (tooMany("gapp:" + ip, 30)) return limit.refuse(res, [["gapp:" + ip, 30]]);
+  recordFail("gapp:" + ip);
   const host = String(req.headers.host || "");
   for (const [k, v] of gStates) if (Date.now() - v.createdAt > STATE_TTL) gStates.delete(k);
   if (gStates.size > 2000) return res.status(429).json({ error: "Too many sign-ins at once. Try again in a minute." });
@@ -757,9 +760,6 @@ router.get("/api/auth/google/app-start", (req, res) => {
   }
   const challenge = String(req.query.challenge || "");
   if (!CHALLENGE.test(challenge)) return res.status(400).type("html").send(appPage(400, "That sign-in link isn't complete. Go back to the app and try again."));
-  const ip = realtime.clientIp(req);
-  if (tooMany("gapp:" + ip, 30)) return limit.refuse(res, [["gapp:" + ip, 30]]);
-  recordFail("gapp:" + ip);
   startWebFlow(req, res, { intent: intentOf(req.query.intent), app: { challenge } });
 });
 
