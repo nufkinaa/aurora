@@ -132,3 +132,15 @@ test("a nearly full disk: no pictures are made until there is room again, and wh
   await sprites.pump();
   assert.deepEqual(ran, ["b.mkv", "a.mkv"]);
 });
+
+test("a film's other version has pictures too, and keeps them", async () => {
+  scanner.index.movies = [film("a", 1)];
+  film("a4k", 3);
+  scanner.filmCopiesOf = (id) => (id === "a" ? [{ id: "a4k" }] : []);
+  queue.add("a4k"); // (it landed)
+  await sprites.pump();
+  clock += DAY;
+  await sprites.pump(); // (the clean-up)
+  assert.deepEqual(ran, ["a4k.mkv", "a.mkv"]);
+  assert.ok(has("a4k") && has("a"));
+});

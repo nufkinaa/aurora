@@ -317,7 +317,8 @@ const waitWhileBusy = async () => {
   while (deps.cpuBusy()) await new Promise((r) => deps.setTimeout(r, BUSY_WAIT_MS));
 };
 
-// Every library video, newest file first (what just arrived is what people open): [{ id, path, at }].
+// Every library video, a film's other versions too, newest file first (what just arrived is
+// what people open): [{ id, path, at }].
 const libraryVideos = () => {
   const out = [];
   const scanner = scannerLib();
@@ -326,7 +327,7 @@ const libraryVideos = () => {
     const at = e && mtimeOf(e.path);
     if (at) out.push({ id, path: e.path, at });
   };
-  for (const m of scanner.index.movies || []) add(m.id);
+  for (const m of scanner.index.movies || []) for (const f of [m, ...scanner.filmCopiesOf(m.id)]) add(f.id);
   for (const show of scanner.index.shows || []) {
     for (const season of show.seasons || []) for (const ep of season.episodes || []) add(ep.id);
   }
