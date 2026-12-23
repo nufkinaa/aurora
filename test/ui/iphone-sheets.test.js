@@ -217,6 +217,30 @@ ui.test("a press that moves six pixels is not taken for a pull; a real pull stil
   await stays(page, "#/movies", "pulled away");
 });
 
+// The keyboard lies over a sheet at the foot of the page, and a script's focus() does not
+// bring the field out from under it (WebKit bug 236584 made that so).
+ui.test("while the keyboard is up a sheet with a field stands on it, and comes down again", on, async (h) => {
+  const { page, goto } = h;
+  await begin(h);
+  await goto("#/movies");
+  const keys = (px) => page.evaluate((px) => {
+    Object.defineProperty(visualViewport, "height", { configurable: true, get: () => document.documentElement.clientHeight - px });
+    visualViewport.dispatchEvent(new Event("resize"));
+  }, px);
+  const foot = () => page.evaluate(() => Math.round(document.querySelector(".modal").getBoundingClientRect().bottom));
+  await page.evaluate(async () => { const m = await import("/js/ui.js"); m.promptSheet({ title: "This device's name", text: "Your phone calls it this." }); });
+  await page.locator(".modal input").waitFor();
+  await page.waitForTimeout(500);
+  assert.equal(await foot(), PHONE.height);
+  await keys(336);
+  assert.equal(await foot(), PHONE.height - 336);
+  assert.ok(await page.evaluate(() => document.querySelector(".modal-foot").getBoundingClientRect().bottom <= document.documentElement.clientHeight - 336 && document.querySelector(".modal").getBoundingClientRect().top > 0), "all of it is seen, its buttons too");
+  await keys(0);
+  assert.equal(await foot(), PHONE.height);
+  await keys(80); // (a bar of the browser's own)
+  assert.equal(await foot(), PHONE.height);
+});
+
 // Safari paints a live blur in parts and loses some of them under a sheet that slides in
 // (elia's photo: the left side and the top stayed clear). So nothing there has one, and what
 // is read on it is read on a colour of its own.
