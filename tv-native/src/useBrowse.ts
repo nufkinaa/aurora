@@ -5,6 +5,7 @@ import {useCallback, useEffect, useRef, useState} from 'react';
 import {api, HeroItem, ProfileState} from './api';
 import {arrived, catalogueOf, genreOf, hereOnly, Kind, PLAIN, sameView, seenBy, Shelf, shelfFor, tasteOf, View} from './browse';
 import {useIsLive} from './focus';
+import {onHouseholdChanged} from './householdLive';
 import {defer} from './motion';
 import {registerProfileCache} from './profileScope';
 import {onMessage} from './realtime';
@@ -118,10 +119,11 @@ export function useBrowse(kind: Kind, profileId: string) {
 
   const mine = useRef<Promise<ProfileState | null> | null>(null);
   const history = useCallback(() => (mine.current ??= api.state(profileId).catch(() => (mine.current = null))), [profileId]);
-  // (under another screen a film may be watched)
+  // (under another screen a film may be watched, and one is marked as watched from the menu over this one)
   useEffect(() => {
     if (!live) mine.current = null;
   }, [live]);
+  useEffect(() => onHouseholdChanged(() => (mine.current = null)), []);
 
   const next = useCallback(async () => {
     const r = run.current;

@@ -22,6 +22,8 @@ jest.mock('../../src/focus', () => {
   };
 });
 jest.mock('../../src/realtime', () => ({onMessage: () => () => {}}));
+const mockTold = new Set<() => void>();
+jest.mock('../../src/householdLive', () => ({onHouseholdChanged: (fn: () => void) => (mockTold.add(fn), () => mockTold.delete(fn))}));
 
 import {ADDED, PLAIN, View} from '../../src/browse';
 import {clearProfileCaches} from '../../src/profileScope';
@@ -204,4 +206,15 @@ test('a page the catalogue did not give is asked for again, and is not the end',
   pages({items: films(0, 50), hasMore: true});
   await pass(3100);
   expect([names().length, b.shown.state]).toEqual([51, 'ready']);
+});
+
+test('"Not watched yet": a film marked as watched from its menu is gone from the next genre too', async () => {
+  mockCatalog.mockImplementation(async () => ({items: films(0, 40), hasMore: true}));
+  await enter();
+  await open({unseen: true});
+  expect(names()).toContain('Film 3');
+  mockState.mockResolvedValue({streamProgress: {tt1003: {position: 9, duration: 9, finished: true}}});
+  await act(async () => mockTold.forEach(fn => fn())); // (the menu stands over the page: no other screen came)
+  await open({unseen: true, word: 'Drama'});
+  expect(names()).not.toContain('Film 3');
 });
