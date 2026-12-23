@@ -22,7 +22,7 @@
 .pool.lit { opacity: 1; } .pool.near::before { opacity: 1; }
 .bar-gap { flex: 1; }
 .find { display: flex; align-items: center; gap: 10px; height: 42px; width: 232px; padding: 0 13px; border-radius: 13px; corner-shape: squircle; background: rgba(20, 18, 36, .50); box-shadow: var(--glass-edge); color: rgba(244, 243, 250, .74); font-size: .96rem; transition: width 320ms var(--ease), background 160ms, color 160ms; }
-.find input { flex: 1; min-width: 0; height: 100%; background: none; border: 0; outline: 0; color: var(--ink); font: 500 .96rem var(--font); } .find input::placeholder { color: rgba(244, 243, 250, .74); } .find input::-webkit-search-cancel-button { display: none; }
+.find input { flex: 1; min-width: 0; height: 100%; background: none; border: 0; outline: 0; color: var(--ink); font: 500 .96rem var(--font); } .find input::placeholder { color: rgba(244, 243, 250, .74); } .find input::-webkit-search-cancel-button { display: none; } @media (pointer: coarse) { .find input { font-size: 1rem; } } /* (below 16 px Safari zooms the page into a field) */
 .find { cursor: text; } .find:focus-within { width: 320px; background: rgba(30, 27, 52, .82); box-shadow: 0 0 0 2px rgba(255, 255, 255, .85); color: #fff; } .find:focus-within kbd { opacity: 0; }
 @media (hover: hover) { .find:hover { background: rgba(46, 42, 74, .62); color: #fff; } }
 .find svg { width: 18px; height: 18px; flex: none; }
