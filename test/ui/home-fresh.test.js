@@ -301,6 +301,30 @@ ui.test("the large picture belongs to the title on the page: another title a mom
   assert.equal(await page.evaluate(() => window._h.node.querySelectorAll(".hero-stars canvas").length), 1);
 });
 
+// A breathing star is drawn with every refresh of the screen: on a page nobody touches that was five sixths
+// of all the work, and under a sheet its glass was made anew each time (tools/backend-perf/inuse.js).
+ui.test("the stars breathe while the page is used, and stand still when nobody moves or a sheet is open", { allow: ALLOW, viewport: { width: 390, height: 844 } }, async ({ page, signIn, freshProfile, goto }) => {
+  await signIn(await freshProfile());
+  await page.clock.install();
+  await goto("#/movies");
+  await page.waitForSelector("#app .tune");
+  const stars = () => page.evaluate(() => [...new Set([...document.querySelectorAll(".sky b")].map((b) => getComputedStyle(b).animationPlayState))].join());
+  await page.touchscreen.tap(200, 300).catch(() => {});
+  await page.evaluate(() => scrollTo(0, 1));
+  await page.clock.runFor(5000);
+  assert.equal(await stars(), "running", "in use: they breathe");
+  await page.clock.runFor(20000);
+  assert.equal(await stars(), "paused", "nobody has moved for twenty seconds");
+  await page.mouse.move(100, 100);
+  assert.equal(await stars(), "running", "a hand on the page wakes them");
+  await page.locator("#app .tune").click();
+  await page.waitForSelector(".menu-wrap");
+  assert.equal(await stars(), "paused", "a sheet is open over them");
+  await page.keyboard.press("Escape");
+  await page.waitForSelector(".menu-wrap", { state: "detached" });
+  assert.equal(await stars(), "running", "the sheet is gone");
+});
+
 // Nobody touches Home: its first screen goes on to titles picked for the person, and back; the first press
 // stops it (elia, 2026-12-22: "Sounds good. I like it.").
 for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {

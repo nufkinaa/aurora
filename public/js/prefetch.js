@@ -141,11 +141,18 @@ let still = 0;
 const warmInView = () => {
   if (!allowed() || busy()) return;
   const home = !!document.querySelector("#app .home");
-  const cards = [...document.querySelectorAll("#app .card")].filter((c) => {
-    const b = c._item && c._item.id && (home || c._item.source !== "stream") && c.getBoundingClientRect();
-    return b && b.width > 0 && b.bottom > 0 && b.top < innerHeight && b.right > 0 && b.left < innerWidth;
-  });
-  cards.slice(0, IN_VIEW).forEach((c, i) => setTimeout(() => warmTitle(c._item, { seen: true }), i * 80));
+  const inView = (n) => { const b = n.getBoundingClientRect(); return b.width > 0 && b.bottom > 0 && b.top < innerHeight && b.right > 0 && b.left < innerWidth; };
+  // (first where its shelf or sheet is: the browser lays out one that is far away only to answer for a card in it)
+  const near = new Map();
+  const cards = [];
+  for (const c of document.querySelectorAll("#app .card")) {
+    if (cards.length >= IN_VIEW) break;
+    if (!c._item || !c._item.id || (!home && c._item.source === "stream")) continue;
+    const box = c.closest(".row, .grid");
+    if (box && !near.has(box)) near.set(box, inView(box));
+    if ((!box || near.get(box)) && inView(c)) cards.push(c);
+  }
+  cards.forEach((c, i) => setTimeout(() => warmTitle(c._item, { seen: true }), i * 80));
 };
 const whenStill = () => { clearTimeout(still); still = setTimeout(warmInView, STILL_MS); };
 
