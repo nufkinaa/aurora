@@ -30,3 +30,31 @@ test("a file that hasn't been probed yet is asked about again, not skipped", () 
   assert.equal(d.make, false);
   assert.equal(d.retry, true);
 });
+
+test("in the first days of a month, the last month's live encodes still count (the numbers start again with every month)", async (t) => {
+  const fs = require("fs");
+  const path = require("path");
+  const usage = require("../src/lib/usage");
+  const S = (name) => require(`../src/media/${name}`);
+  const DAY = 24 * 3600 * 1000;
+  const first = new Date("2026-12-02T18:00:00Z").getTime();
+  const play = (t0, kind, p2) => `${JSON.stringify({ profile: "p", sid: "s", device: "tv", app: "tv", events: [{ n: "play", t: t0, p: { ms: 4000, path: p2, kind } }] })}\n`;
+  const file = path.join(usage.DIR, "events-2026-11.jsonl");
+  fs.mkdirSync(usage.DIR, { recursive: true });
+  t.after(() => fs.rmSync(file, { force: true }));
+  t.mock.timers.enable({ apis: ["Date"], now: first });
+  Object.defineProperty(require("../src/config"), "ffmpegAvailable", { value: true });
+  t.mock.method(S("scanner"), "resolve", () => ({ kind: "video", path: "film.mkv" }));
+  t.mock.method(S("metadata"), "getCached", () => ({ video: { codec: "hevc", bitDepth: 10 } }));
+  const made = [];
+  t.mock.method(S("offline"), "prepare", (id) => { made.push(id); return { state: "queued" }; });
+  const landed = async (id) => { await require("../src/media/preconvert").consider(id); };
+
+  await landed("no-file");
+  fs.writeFileSync(file, play(first - 31 * DAY - 1, "library", "h264") + play(first - DAY, "torrent", "h264") + play(first - DAY, "library", "copy"));
+  await landed("nobody needed one");
+  assert.deepEqual(made, []);
+  fs.appendFileSync(file, play(first - 3 * DAY, "library", "h264-720"));
+  await landed("needed three days ago");
+  assert.deepEqual(made, ["needed three days ago"]);
+});
