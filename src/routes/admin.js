@@ -12,6 +12,7 @@ const profiles = require("../profiles");
 const logbuffer = require("../lib/logbuffer");
 const disk = require("../lib/disk");
 const libfiles = require("../lib/libfiles");
+const { awake, NOT_ANSWERING } = require("../lib/awake");
 
 const router = express.Router();
 
@@ -176,6 +177,8 @@ const { insideARoot } = libfiles;
 // The route is registered BEFORE the generic /:type/:id delete, so "file" can't parse as a type.
 const deleteLibraryFile = async (id, { rescan = true } = {}) => {
   const entry = scanner.resolve(id);
+  // (its disk may sleep, or its drive hang: only who asked waits)
+  if (entry && !(await awake(entry.path, { waitMs: 30 * 1000 }))) return { status: 503, body: { error: NOT_ANSWERING, code: "away" } };
   if (!entry || entry.kind !== "video" || !fs.existsSync(entry.path)) {
     return { status: 404, body: { error: "File not found" } };
   }
@@ -296,9 +299,11 @@ const noteRemoved = (rows) => { if (rows.length) require("../media/untouched").n
 // still one of a title's copies right now. A copy someone is playing is refused; the
 // last copy on disk needs confirmLast. The download jobs that wrote it go with it;
 // watch history stays (it is per title).
-const deleteCopy = (ref, confirmLast, { rescan = true } = {}) => {
+const deleteCopy = async (ref, confirmLast, { rescan = true } = {}) => {
   const copies = require("../media/copies");
   const R = (status, body) => ({ status, body });
+  const { abs } = copies.placeOf(ref, config.LIBRARIES, config.VIDEO_EXTENSIONS);
+  if (abs && !(await awake(abs, { waitMs: 30 * 1000 }))) return R(503, { error: NOT_ANSWERING, code: "away" });
   const where = copies.resolveRef(ref, config.LIBRARIES, config.VIDEO_EXTENSIONS);
   if (where.error) {
     console.warn(`[admin] copy delete refused (${where.error}): ${String(ref || "").slice(0, 200)}`);
@@ -336,10 +341,9 @@ const deleteCopy = (ref, confirmLast, { rescan = true } = {}) => {
   console.log(`[admin] deleted copy of "${hit.grp.title}"${hit.grp.kind === "episode" ? ` S${hit.grp.season}E${hit.grp.episode}` : ""} → ${result.deleted.join(", ")} (${result.freedBytes} bytes)${hit.grp.files <= 1 ? " — it was the last copy" : ""}${jobsRemoved.length ? `; removed download ${jobsRemoved.join(", ")}` : ""}`);
   return R(200, { ok: true, ...result, jobsRemoved, wasLast: hit.grp.files <= 1 });
 };
-router.post("/api/admin/library/copies/delete", (req, res) => {
+router.post("/api/admin/library/copies/delete", (req, res, next) => {
   const { ref, confirmLast } = req.body || {};
-  const r = deleteCopy(ref, confirmLast);
-  res.status(r.status).json(r.body);
+  deleteCopy(ref, confirmLast).then((r) => res.status(r.status).json(r.body)).catch(next);
 });
 
 // ---------- Overnight (media/overnight.js) ----------
@@ -441,7 +445,7 @@ router.post("/api/admin/library/freeup/delete", async (req, res) => {
       }
       if (any) fail = null;
     } else if (row.kind === "copy") {
-      const r = deleteCopy(row.ref, false, { rescan: false });
+      const r = await deleteCopy(row.ref, false, { rescan: false });
       if (r.status === 200) bytes = typeof r.body.freedBytes === "number" ? r.body.freedBytes : row.sizeBytes;
       else fail = r;
     }

@@ -46,4 +46,6 @@ const awake = async (file, { waitMs = 0 } = {}) => {
   return Promise.race([going.then(() => true), late]).finally(() => clearTimeout(timer));
 };
 
-module.exports = { awake, _internals: { deps, looked, lanes } };
+const NOT_ANSWERING = "The drive this is on isn't answering right now — try again when it is back.";
+
+module.exports = { awake, NOT_ANSWERING, _internals: { deps, looked, lanes } };

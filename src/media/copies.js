@@ -8,6 +8,7 @@
 // lib/inuse.js. Which copy may go: deletable().
 const fs = require("fs");
 const libroots = require("../lib/libroots");
+const { NOT_ANSWERING } = require("../lib/awake");
 const path = require("path");
 const { titleKey: norm } = require("../lib/util");
 
@@ -136,7 +137,8 @@ const inside = (root, abs) => {
 };
 
 // → { abs, root, kind } or { error }. `libraries` is config.LIBRARIES.
-const resolveRef = (ref, libraries, videoExts) => {
+// placeOf: where a ref points, and no look at the disk.
+const placeOf = (ref, libraries, videoExts) => {
   const m = /^(movies|shows):(\d{1,3}):(.+)$/s.exec(String(ref || ""));
   if (!m) return { error: "bad ref" };
   const [, kind, idx, relRaw] = m;
@@ -148,14 +150,20 @@ const resolveRef = (ref, libraries, videoExts) => {
   const abs = path.resolve(root, ...parts);
   if (!inside(root, abs)) return { error: "Refusing a path outside the library" };
   if (!(videoExts || []).includes(path.extname(abs).toLowerCase())) return { error: "Not a video file" };
+  return { abs, root, kind };
+};
+const resolveRef = (ref, libraries, videoExts) => {
+  const at = placeOf(ref, libraries, videoExts);
+  if (at.error) return at;
+  const { abs, root } = at;
   // (its file is not gone, and a look at a share that hangs never comes back)
-  if (libroots.under(abs)) return { error: "The drive this is on isn't answering right now — try again when it is back." };
+  if (libroots.under(abs)) return { error: NOT_ANSWERING };
   let real;
   try { real = fs.realpathSync(abs); } catch { return { error: "File not found", notFound: true }; }
   let realRoot;
   try { realRoot = fs.realpathSync(root); } catch { return { error: "The library folder cannot be read" }; }
   if (!inside(realRoot, real)) return { error: "Refusing a path outside the library" };
-  return { abs, root, kind };
+  return at;
 };
 
 // ---------- the live part ----------
@@ -199,8 +207,8 @@ const collect = () => {
     let size = known ? known.sizeBytes : 0;
     let addedAt = known ? known.addedAt : 0;
     if (!known) {
-      // (on a drive that is away: as the last walk saw it. A look at a share that hangs never comes back)
-      try { const st = libroots.under(abs) ? scanner.walkedStat(abs) : fs.statSync(abs); size = st.size; addedAt = st.mtimeMs; } catch { return null; }
+      // (as the last walk saw it: its disk may sleep, and a look at a share that hangs never comes back)
+      try { const st = scanner.walkedStat(abs) || fs.statSync(abs); size = st.size; addedAt = st.mtimeMs; } catch { return null; }
     }
     // (a second file of a film has an id too: it can be chosen and played)
     const libraryId = known ? known.id : scanner.idForPath(abs);
@@ -299,4 +307,4 @@ const findCopy = (abs) => {
   return null;
 };
 
-module.exports = { view, collect, group, deletable, resolveRef, findCopy, refOf, qualityOf, _internals: { norm, inside } };
+module.exports = { view, collect, group, deletable, placeOf, resolveRef, findCopy, refOf, qualityOf, _internals: { norm, inside } };
