@@ -290,13 +290,31 @@ test("an ffmpeg that cannot start, or goes silent, ends as a failure the phone c
     offline.prepare("h264mkv00002", "original", {});
     await tick();
     assert.equal(spawned.length, 1, "the lane was freed: the next one runs");
-    const later = Date.now() + offline.STALL_MS + 1000;
-    assert.deepEqual(O.checkStalls(later), ["h264mkv00002|original"]);
+    // (it is looked at every minute)
+    const t0 = Date.now();
+    for (let m = 0; m < offline.STALL_MS; m += 60e3) assert.deepEqual(O.checkStalls(t0 + m), []);
+    assert.deepEqual(O.checkStalls(t0 + offline.STALL_MS + 1000), ["h264mkv00002|original"]);
     await tick(); await tick();
     const stuck = offline.status("h264mkv00002", "original");
     assert.equal(stuck.state, "error");
     assert.match(stuck.error, /stopped making progress/);
     assert.ok(logs.some((l) => /made no progress/.test(l)));
+  });
+});
+
+test("the computer slept while a copy was made: the copy is not stopped for the hours it slept, and a silence after it still is", async () => {
+  await harness(async ({ spawned }) => {
+    offline.prepare("h264mkv00001", "original", {});
+    await tick();
+    const t0 = Date.now(), woke = t0 + 8 * 3600e3;
+    assert.deepEqual(O.checkStalls(t0), []);
+    assert.deepEqual(O.checkStalls(woke), [], "the first look after eight hours of sleep");
+    assert.equal(offline.status("h264mkv00001", "original").state, "working");
+    for (let m = 60e3; m < offline.STALL_MS; m += 60e3) assert.deepEqual(O.checkStalls(woke + m), []);
+    assert.deepEqual(O.checkStalls(woke + offline.STALL_MS + 1000), ["h264mkv00001|original"]);
+    assert.deepEqual(spawned[0].signals, ["SIGKILL"]);
+    await tick(); await tick();
+    O.checkStalls(); // (back to today)
   });
 });
 
