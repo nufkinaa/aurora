@@ -60,3 +60,19 @@ test('a sound that stands still: the server hears of it at once, the box is not 
   await outputs();
   expect([sent.length, mockBox.asked]).toEqual([4, 2]);
 });
+
+test('the blink of our own change of rate is no soundbar switched on: what stood still is not tried again for it', async () => {
+  await av.noteHung('dts');
+  await av.matchFrameRate(23.976, 450);
+  await wait(5000);
+  await outputs();
+  expect(last()).toEqual(['ac3', 'eac3']);
+  await wait(7000000); // the film is over: the screen goes back
+  av.restoreFrameRate(1500);
+  await wait(7000);
+  await outputs();
+  expect(last()).toEqual(['ac3', 'eac3']);
+  await wait(60000); // and now somebody switches the soundbar on
+  await outputs();
+  expect(last()).toEqual(['ac3', 'eac3', 'dts']);
+});

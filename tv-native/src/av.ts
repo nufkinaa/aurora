@@ -145,6 +145,7 @@ const watchOutputs = (n: AvNative) => {
   watching = true;
   n.watchOutputs();
   DeviceEventEmitter.addListener('AuroraAvOutputs', () => {
+    if (Date.now() < blinks) return void lookAgain();
     hung = {};
     lookAgain();
   });
@@ -217,6 +218,12 @@ export const noteHeard = async (form: string) => {
 };
 
 // ---------------------------------------------------------------- the screen
+// Our own change of rate takes the sound's connection down for a moment as well, and comes back as if a
+// soundbar had been switched on. Until `blinks` a change is taken for our own.
+const BLINK_MS = 10000;
+let blinks = 0;
+let changes = false; // this screen has changed its rate for a film
+
 /** The screen to the film's frame rate. Never throws: an answer of "not
  *  switched" (no matching mode, already right, no native side) is as good as
  *  any for the caller, which starts the film either way. */
@@ -232,6 +239,10 @@ export const matchFrameRate = async (fps: number, settleMs: number): Promise<Fra
     });
     const r = await Promise.race([n.matchFrameRate(fps, FRAME_RATE_WAIT_MS, settleMs), late]);
     if (timer) clearTimeout(timer);
+    if (r.switched) {
+      changes = true;
+      blinks = Date.now() + BLINK_MS;
+    }
     return r;
   } catch (e) {
     return {switched: false, reason: String((e as Error)?.message || e)};
@@ -240,6 +251,7 @@ export const matchFrameRate = async (fps: number, settleMs: number): Promise<Fra
 
 /** The screen's own mode again (after `delayMs`; a match asked meanwhile cancels it). */
 export const restoreFrameRate = (delayMs = 1500) => {
+  if (changes) blinks = Date.now() + delayMs + BLINK_MS;
   try {
     native()?.restoreFrameRate(delayMs);
   } catch {}
