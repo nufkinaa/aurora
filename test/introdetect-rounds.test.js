@@ -154,6 +154,16 @@ test("a new recap from the databases: heard in the episode before, and nothing e
   assert.deepEqual(reads.filter((r) => /whole/.test(r)), ["/lib/e4.mkv whole"], "the two episodes before that are not read");
 });
 
+test("an episode there in two versions: a recap is looked for in the episodes before, not in the other version", async () => {
+  library(["e2", "e3", "e4", "c4", "e5"], { imdbId: "tt7000001" }); // (two files of episode 4)
+  await introdetect.run();
+  // the databases call the scene it opens with a recap
+  for (const id of ["e4", "c4"]) I.store.data[id] = { ...I.store.data[id], checkDue: true, db: answer({ recap: seg(0, 15) }) };
+  await introdetect.run();
+  assert.deepEqual(["e4", "c4"].map((id) => (I.store.data[id].recapCheck || {}).verdict), ["not heard", "not heard"]);
+  assert.equal(introdetect.get("c4").recap, null);
+});
+
 test("an answer from the databases that comes while the episode is being read is held against its sound all the same", async () => {
   library(["e1", "e2", "e3"], { imdbId: "tt7000001" });
   await introdetect.run();

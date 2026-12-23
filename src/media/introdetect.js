@@ -628,6 +628,7 @@ const previousOf = (show, season, ep, max = 2) => {
   const at = all.findIndex((x) => x.e.id === ep.id);
   const out = [];
   for (let i = at - 1; i >= 0 && out.length < max; i--) {
+    if (isVersion(season, ep, all[i].e)) continue; // (it has every second of this one)
     const entry = scanner.resolve(all[i].e.id);
     const meta = entry && metadata.getCached(entry.path);
     if (entry && meta && meta.duration) out.push({ ep: all[i].e, entry, duration: meta.duration });
