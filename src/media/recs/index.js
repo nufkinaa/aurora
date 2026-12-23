@@ -24,7 +24,7 @@ const tmdb = require("./tmdb");
 // (models, rows), so no list built by an older algorithm is served by a newer one.
 // More-like-this rows on disk have their own ALGO in similar.js: bump it when
 // vibe.js or the blend changes.
-const ALGO = 3;
+const ALGO = 4;
 
 const DAY = 86400000;
 const dayOf = (now) => Math.floor(now / DAY);
