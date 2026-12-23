@@ -1142,6 +1142,7 @@ async function send(path: string, options: RequestInit = {}, allow304 = false, q
   const headers: Record<string, string> = {
     ...(options.headers as Record<string, string>),
   };
+  const [sentToken, sentSession] = [token, session];
   if (token) headers['X-Profile-Token'] = token;
   if (session) headers['X-Session'] = session;
   if (activeProfile) headers['X-Profile'] = activeProfile;
@@ -1204,6 +1205,9 @@ async function send(path: string, options: RequestInit = {}, allow304 = false, q
     if (typeof body.code === 'string') err.code = body.code;
     if (typeof body.field === 'string') err.field = body.field;
     if (typeof body.retryAfter === 'number') err.retryAfter = body.retryAfter;
+    // An answer long on its way can refuse a credential that is no longer the one held here (somebody signed
+    // in again, a new password was saved): it says nothing about the new one.
+    const ours = sentToken === token && sentSession === session;
     // FIRST, and instead of signinRequired: the refusal of a must-reset
     // credential carries both (401 {signinRequired, passwordResetRequired,
     // profileId}). Read as a plain "sign in again" it would clear the very
@@ -1211,7 +1215,7 @@ async function send(path: string, options: RequestInit = {}, allow304 = false, q
     // round: sign in, refused, sign in.
     if (body.passwordResetRequired) {
       err.passwordResetRequired = true;
-      if (resetRequiredCb && Date.now() - resetFiredAt > 3000) {
+      if (ours && resetRequiredCb && Date.now() - resetFiredAt > 3000) {
         resetFiredAt = Date.now();
         resetRequiredCb(typeof body.profileId === 'string' ? body.profileId : null);
       }
@@ -1221,7 +1225,7 @@ async function send(path: string, options: RequestInit = {}, allow304 = false, q
       // The wall went up (mode flipped, session revoked/expired): route the
       // app to the login screen — once per burst, because every in-flight
       // request on the screen fails together.
-      if (!quietSignin && signinRequiredCb && Date.now() - signinFiredAt > 3000) {
+      if (ours && !quietSignin && signinRequiredCb && Date.now() - signinFiredAt > 3000) {
         signinFiredAt = Date.now();
         signinRequiredCb({signedOut: !!body.signedOut});
       }
