@@ -261,6 +261,16 @@ test("a download whose title is in another library folder now is still that down
   try {
     downloads.pruneGone();
     assert.deepEqual(store.data.map((j) => [j.id, j.destPath]), [["by-hand", at(two, "Moved by hand")], ["letter", at(two, "On the new letter")]]);
+    // (a folder whose drive is away is not looked in: a look at a share that hangs holds the server for ever)
+    const libroots = require("../src/lib/libroots");
+    const [under, exists, asked] = [libroots.under, fs.existsSync, []];
+    libroots.under = (p) => p.startsWith(two);
+    fs.existsSync = (p) => { asked.push(p); return exists(p); };
+    try {
+      store.data = [{ id: "deleted", status: "done", destPath: at(one, "Deleted") }];
+      downloads.pruneGone();
+    } finally { Object.assign(libroots, { under }); fs.existsSync = exists; }
+    assert.deepEqual(asked.filter((p) => p.startsWith(two)), []);
   } finally {
     store.data = before;
     store.save = realSave;

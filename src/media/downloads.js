@@ -572,7 +572,7 @@ const pruneGone = () => {
   // At the same place in another library folder (the drive has a new letter, somebody moved the
   // title by hand) it was moved, not deleted.
   for (const j of gone.splice(0)) {
-    const there = require("./idpins").elsewhere(j.destPath, fs.existsSync);
+    const there = require("./idpins").elsewhere(j.destPath, (p) => !away(p) && fs.existsSync(p));
     if (there) j.destPath = there;
     else gone.push(j);
   }
