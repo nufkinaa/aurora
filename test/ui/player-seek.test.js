@@ -68,7 +68,7 @@ ui.test("a click on the timeline lands at once", async ({ page, srv, signIn, fre
 // half-made frame in hls.js, which then fetched the whole previous segment
 // before the wanted one; and a seek back let the old spot's load run to its
 // end first (the patches at the top of public/js/vendor/hls.min.js).
-// The film through a slow line (600 kbit/s: a ~420 kB segment takes seconds),
+// The film through a slow line (600 kbit/s: a segment of two seconds, 140 kB, takes 1.9 s),
 // with every load hls.js starts, finishes and appends recorded. The page
 // itself loads at full speed first (its code is then in the browser's cache).
 const openSlow = async ({ page, srv, signIn, freshProfile, lib }) => {
@@ -89,7 +89,7 @@ const openSlow = async ({ page, srv, signIn, freshProfile, lib }) => {
       set: (H) => {
         W = H && class extends H {
           constructor(c) {
-            super({ ...c, debug: { log() {}, debug() {}, info() {}, warn: (...a) => window.__warn.push(a.join(" ")), error() {} } });
+            window.__hls = super({ ...c, debug: { log() {}, debug() {}, info() {}, warn: (...a) => window.__warn.push(a.join(" ")), error() {} } });
             this.on(H.Events.FRAG_LOADING, (_e, d) => window.__loads.push({ t: performance.now(), sn: d.frag.sn, start: d.frag.start, level: d.frag.level }));
             // a segment whose first part is in the buffer while the rest is still on its way
             this.on(H.Events.BUFFER_APPENDING, (_e, d) => { if (d.frag && d.frag.sn !== "initSegment") window.__partial[d.frag.sn] = true; });
@@ -133,24 +133,42 @@ ui.test("a far seek loads the wanted segment first, never the one before it", as
   }
 });
 
-ui.test("a seek back does not wait for the old spot's segment to finish", async (ctx) => {
+// How far in the segment being loaded is at the moment of a seek back decides, so that moment is not
+// left to chance: the piece after the one landed on is watched, and the seek given when it is as said.
+// [what is told, how much of it is here (bytes): from, to, is it loaded to its end]
+for (const [story, from, to, finished] of [
+  ["has only been asked for", 0, 0, false],
+  ["has just begun", 1, 45000, false],
+  ["is nearly in, and is let finish", -11000, -1, true], // (counted from its end; the line carries 75 bytes a ms)
+]) ui.test(`a seek back does not wait for the old spot's segment: it ${story}`, async (ctx) => {
   const { page } = ctx;
   const line = await openSlow(ctx);
   try {
-    // forward to 70 %, and once a segment there is half in, back to 15 %
+    // forward to 70 %, and from there back to 15 %
     await player.scrubTo(page, 0.7);
     await landedNear(page, FILM_SECONDS * 0.7);
-    const fwd = await page.evaluate(() => window.__loads[window.__loads.length - 1].sn);
-    await halfIn(page, fwd - 1);
-    const at = await page.evaluate(() => performance.now());
-    await player.scrubTo(page, 0.15);
+    const old = await page.evaluate(({ from, to, sec }) => new Promise((done) => {
+      const v = document.querySelector(".player video");
+      const landed = window.__loads.at(-1).sn;
+      const look = setInterval(() => {
+        const f = window.__hls.streamController.fragCurrent;
+        if (!f || f.sn <= landed) return;
+        const n = from < 0 ? f.stats.loaded - (f.stats.total || Infinity) : f.stats.loaded;
+        if (n < from || n > to) return;
+        clearInterval(look);
+        window.__sought = performance.now();
+        v.currentTime = sec;
+        done(f.sn);
+      }, 4);
+    }), { from, to, sec: FILM_SECONDS * 0.15 });
     await landedNear(page, FILM_SECONDS * 0.15);
-    const want = FILM_SECONDS * 0.15;
-    const ask = await page.evaluate(({ at, want }) => window.__loads.find((l) => l.t > at && l.start <= want + 0.5 && want < l.start + 12), { at, want });
-    assert.ok(ask, "the segment at 15 % was asked for");
-    const waited = ask.t - at;
-    // (the old spot's segment takes seconds more on this line: it used to be let run to its end first)
-    assert.ok(waited < 1500, `the wanted segment was asked for ${Math.round(waited)} ms after the click`);
+    const { waited, done } = await page.evaluate(({ old, want }) => {
+      const ask = window.__loads.find((l) => l.t > window.__sought && l.start <= want && want < l.start + 12);
+      return { waited: ask ? ask.t - window.__sought : null, done: !!window.__done[old] };
+    }, { old, want: FILM_SECONDS * 0.15 });
+    assert.ok(waited !== null, "the segment at 15 % was asked for");
+    assert.ok(waited < 600, `the wanted segment was asked for ${Math.round(waited)} ms after the seek`);
+    assert.equal(done, finished, finished ? "a segment nearly in was thrown away" : "the old spot's segment was loaded to its end");
     await player.advancing(page);
   } finally {
     await line.close();
