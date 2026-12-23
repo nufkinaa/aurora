@@ -1503,14 +1503,15 @@ const showHistory = (profileId, imdbId) => showHistories(profileId).get(imdbId) 
 const showHistories = (profileId) => {
   ensureTitles(profileId);
   const out = new Map();
-  for (const [key, t] of Object.entries(stateFor(profileId).titles)) {
+  const state = stateFor(profileId);
+  for (const [key, t] of Object.entries(state.titles)) {
     if (!t || !key.includes(":")) continue;
     const [id, s, e] = key.split(":");
     const season = Number(s);
     const episode = Number(e);
     if (!Number.isFinite(season) || !Number.isFinite(episode)) continue;
     if (!out.has(id)) out.set(id, []);
-    out.get(id).push({ season, episode, position: t.position || 0, finished: !!t.finished, updatedAt: (t.marked && t.markedAt) || t.updatedAt || 0 });
+    out.get(id).push({ season, episode, position: t.position || 0, finished: !!t.finished || [t.itemId, key].some((k) => leftInCredits(state, k, t)), updatedAt: (t.marked && t.markedAt) || t.updatedAt || 0 });
   }
   return out;
 };

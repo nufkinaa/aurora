@@ -121,6 +121,22 @@ test("a film in two folders comes off My List from either of its cards", () => {
   assert.deepEqual(profiles.getWatchlist("bob"), ["u3"]);
 });
 
+test("an episode left in its end credits is over for the tidy-up too", () => {
+  listing([], [show("s2", "Short Tales", [["t1", 1], ["t2", 2], ["t3", 3], ["t4", 4]])]);
+  imdb.remember("Short Tales", "show", null, "tt7000001");
+  H.S("media/introdetect").creditsStart = (id) => (id === "t3" ? 2500 : null);
+  profiles.setProgress("ann", "t2", 610, 660); // "Next episode", pressed with 50 s of credits to go
+  profiles.setProgress("ann", "t3", 2510, 2800); // the same, where they were found in the file
+  profiles.setProgress("ann", "t4", 1000, 2800);
+  const at = Date.now() + 3 * 86400e3;
+  const job = { smart: true, status: "done", destPath: "x", profile: "ann", imdbId: "tt7000001", season: 1, episode: 1 };
+  const { decide } = H.S("media/smartclean")._internals;
+  const say = (episode) => decide({ job: { ...job, episode }, requester: { id: "ann" }, mine: profiles.showHistory("ann", "tt7000001"), now: at });
+  for (const n of [2, 3]) assert.deepEqual(say(n), { clean: true, why: "watched and moved on" }, "red before: \"not finished\", and the file stayed for good");
+  assert.equal(say(4).why, "not finished");
+  assert.equal(profiles.getProgress("ann").t2.finished, false, "(the row stays as it was: opened again it goes on there)");
+});
+
 test("a profile that is deleted takes its photo with it", () => {
   const fs = require("fs"), path = require("path");
   const file = path.join(H.config.DATA_DIR, "avatars", "cleo.jpg");
