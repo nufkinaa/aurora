@@ -661,8 +661,11 @@ router.get("/stream/transcode/:id/jit/index.m3u8", async (req, res) => {
       // (a rendition the graphics card would make costs the CPU a sliver; any other what the
       // master counted: a 720p rung asked for at the price of 1080p was refused here for as
       // long as two others were watching, right after the master had offered it)
-      const onCard = (await ladder.useHw({ key, dir: jitDir(key, v, fmt, audio, sound.tag, cut), input: entry.path, jit })).hw;
-      const room = jit.encodeRoom(key, v === "h264" || need, onCard ? ladder.HW_COST : await ladder.priceOf(key, entry.path, v));
+      const own = jitDir(key, v, fmt, audio, sound.tag, cut);
+      const onCard = (await ladder.useHw({ key, dir: own, input: entry.path, jit })).hw;
+      // (a list read again by who is being encoded for already: the same one)
+      const made = alone && jit.jobState(own);
+      const room = (made && !made.broken && Date.now() - made.lastAccess < 60 * 1000) || jit.encodeRoom(key, v === "h264" || need, onCard ? ladder.HW_COST : await ladder.priceOf(key, entry.path, v));
       // (an iPhone asks for the full encode by itself, with no master to name a lower rung: it
       // is given what a master would have offered)
       const other = !room && alone && v === "h264" ? await ladder.roomFor(key, await ladder.probe(key, entry.path), { jit, onCard }) : null;

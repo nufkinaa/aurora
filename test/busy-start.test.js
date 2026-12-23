@@ -70,6 +70,13 @@ test("an iPhone, which asks for the full encode by itself, is given a lower one 
   assert.match(await pieces(), /v=h264&/, "an idle server: what was asked for");
   jit._internals.setOutsideEncodes(() => 2 * budget.unit());
   assert.match(await pieces(), /v=h264-720&\S*need=1/);
+  // (in it already, when the others came: the list read again names what is being made)
+  const own = [...jit._internals.jobs.keys()];
+  jit._internals.setOutsideEncodes(() => 0);
+  assert.equal((await fetch(base + (await pieces()))).status, 200);
+  jit._internals.setOutsideEncodes(() => 2 * budget.unit());
+  assert.match(await pieces(), /v=h264&/);
+  for (const d of [...jit._internals.jobs.keys()]) if (!own.includes(d)) jit._internals.dropJob(d);
   // everything is taken, and one of them is far enough ahead a second later
   const t0 = Date.now();
   jit._internals.setOutsideEncodes(() => (Date.now() - t0 < 1000 ? 9 : 0));
