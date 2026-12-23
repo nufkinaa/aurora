@@ -54,11 +54,6 @@ export function prefetchable(item: HeroItem, shape: CardShape = {}): ImgSource |
   return a.sizedPath ? a.src : null;
 }
 
-const HUB = 'https://images.metahub.space';
-const backgroundOf = (item: HeroItem) => {
-  const id = imdbOf(item);
-  return id ? `${HUB}/background/medium/${id}/img` : null;
-};
 /** The poster the server looks for elsewhere, by the title's number (media/posterfallback.js). */
 const foundPoster = (item: HeroItem, isEpisode: boolean) => {
   if (!/^tt\d+$/.test(String(item.imdbId || ''))) return null;
@@ -68,6 +63,12 @@ const foundPoster = (item: HeroItem, isEpisode: boolean) => {
     (name ? `&t=${encodeURIComponent(String(name).slice(0, 80))}` : '') +
     (item.year ? `&y=${item.year}` : '')
   );
+};
+
+const HUB = 'https://images.metahub.space';
+const backgroundOf = (item: HeroItem) => {
+  const id = imdbOf(item);
+  return id ? `${HUB}/background/medium/${id}/img` : null;
 };
 /** A title's lying pictures, best first: the catalogue's, its own, and last its poster. */
 export function lyingPictures(item: HeroItem): string[] {
