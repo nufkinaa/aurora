@@ -217,25 +217,12 @@ ui.test("a title's own menus, and the panels over a film", on, async (h) => {
 // A finger that rolls a little while it presses is a press: Safari reports every pixel.
 ui.test("a press that moves six pixels is not taken for a pull; a real pull still is", on, async (h) => {
   const { page, goto } = h;
-  await begin(h);
+  const { pull } = await begin(h);
   await goto("#/movies");
   await page.locator("[data-ui='browse.sort.open']").click();
   await page.waitForTimeout(400);
-  const taken = (far) => page.evaluate((far) => {
-    const n = document.querySelectorAll(".menu .menu-line")[2];
-    const r = n.getBoundingClientRect();
-    const send = (type, dy) => {
-      const t = new Touch({ identifier: 1, target: n, clientX: r.left + 40, clientY: r.top + 20 + dy });
-      const e = new TouchEvent(type, { bubbles: true, cancelable: true, touches: type === "touchend" ? [] : [t], changedTouches: [t] });
-      n.dispatchEvent(e);
-      return e.defaultPrevented;
-    };
-    send("touchstart", 0);
-    let was = false;
-    for (let dy = 1; dy <= far; dy++) was = send("touchmove", dy) || was;
-    send("touchend", far);
-    return was;
-  }, far);
+  await page.evaluate(() => addEventListener("touchmove", (e) => { window.taken = window.taken || e.defaultPrevented; }));
+  const taken = async (far) => { await pull(lines(page).nth(2), far); return page.evaluate(() => !!window.taken); };
   assert.equal(await taken(6), false);
   assert.equal(await page.locator(OPEN).count(), 1);
   assert.equal(await taken(150), true);

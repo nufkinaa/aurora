@@ -25,12 +25,15 @@ node --test --test-name-pattern="Up next" test/ui/player-episodes.test.js
 HEADED=1 node --test test/ui/wall.test.js        # watch it in a window
 UI_VERBOSE=1 node --test test/ui/live.test.js    # with the private server's log
 UI_BROWSER=msedge npm run test:ui                # Edge instead of Chrome
+UI_BROWSER=webkit node --test test/ui/title.test.js   # Safari's engine (below)
 UI_SHOTS=1 node --test test/ui/calendar.test.js  # also write the tests' pictures to test/ui/artifacts/
 ```
 
 (In PowerShell: `$env:HEADED = "1"; node --test test/ui/wall.test.js`.)
 
 A failing test leaves a screenshot and a log (page console, failed requests, the video element, the server's last 200 lines) in `test/ui/artifacts/`. A test also fails on any uncaught page error or `console.error` that is not on its allow-list.
+
+**Safari's engine.** `UI_BROWSER=webkit` runs the same tests in Playwright's build of WebKit, where that build is on the machine (`PLAYWRIGHT_BROWSERS_PATH` says where; the tests never download it). `test/ui/support/safari.js` answers there what the tests ask Chrome for through its DevTools: a finger's touches, the edges of an iPhone's screen. What it has no answer to skips the test and says so. It is Safari's engine for layout, history, touches, storage and fetching, and no iPhone: no HLS, no MediaSource (only a film sent as its file plays), no swipe to scroll, no keyboard that comes up, no AirPlay, no own full screen.
 
 **The private server.** `scripts/ui-test-server.js` starts Aurora on a temporary folder of its own: its own port, an empty `data/`, a made-up admin password and a small library made with ffmpeg on the first run (kept in `test/ui/.cache/`). The real server, its `config.json` and its `data/` are never touched. Outbound connections are refused, so nothing real can be looked up, downloaded or sent. If the test process dies, the server ends itself within a few seconds.
 
@@ -69,7 +72,7 @@ ui.run({ concurrency: 3 }); // last line: how many of this file's tests may run 
 - Read the position in a film from the clock beside the timeline (`player.clock`); on a repackaged stream the element's own clock can restart at 0.
 - A bug found while testing is not fixed in the test: write the right behaviour, mark it `{ todo: "app bug: …" }`, and report it.
 
-Not covered: anything that needs the internet (sources, trailers, real metadata), Web Push delivery, Safari and iOS, and the TV and phone apps on a real screen.
+Not covered: anything that needs the internet (sources, trailers, real metadata), Web Push delivery, a real iPhone or iPad, and the TV and phone apps on a real screen.
 
 ## CI
 

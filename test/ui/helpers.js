@@ -19,6 +19,7 @@ const assert = require("node:assert/strict");
 const { test, describe, before, after } = require("node:test");
 const { chromium } = require("playwright-core");
 const server = require("../../scripts/ui-test-server");
+const safari = require("./support/safari");
 
 const ARTIFACTS = path.join(__dirname, "artifacts");
 const HEADED = !!process.env.HEADED && process.env.HEADED !== "0";
@@ -36,6 +37,7 @@ const PHONE = { width: 390, height: 844 };
 // The Chrome (or Edge) already on the machine: nothing is downloaded.
 const CHANNELS = (process.env.UI_BROWSER ? [process.env.UI_BROWSER] : ["chrome", "msedge"]);
 const launchBrowser = async () => {
+  if (safari.on) return safari.launch({ headless: !HEADED });
   const errors = [];
   for (const channel of CHANNELS) {
     try {
@@ -227,6 +229,7 @@ const suite = (opts = {}) => {
     srv.profiles = {};
     ctx.srv = srv;
     if (opts.setup) await opts.setup(srv);
+    await fetch(srv.url).then((res) => res.text()); // (the first page waits for the site's code to be packed: most of a minute on a full machine)
     ctx.browser = await launchBrowser();
   });
 
@@ -250,6 +253,7 @@ const suite = (opts = {}) => {
     // the slowest test here, the real-time stall ladder at ~45 s)
     queue.push([name, { timeout: 120000, ...nodeOpts }, async (t) => {
       const { srv, browser } = ctx;
+      if (safari.on && permissions) return t.skip(`WebKit cannot be given ${permissions.join(", ")}`);
       const phone = viewport.width < 600;
       const context = await browser.newContext({
         timezoneId: ZONE,
@@ -301,7 +305,8 @@ const suite = (opts = {}) => {
           throw new Error(`The page reported ${watched.problems.length} error(s):\n  ${watched.problems.join("\n  ")}`);
         }
       } catch (err) {
-        failure = err;
+        if (err instanceof safari.NotInWebkit) t.skip(`WebKit: ${err.message}`);
+        else failure = err;
       }
       // (a `todo` is a failure we already know about: no artifacts for those)
       if (failure && !nodeOpts.todo) {
