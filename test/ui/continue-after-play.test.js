@@ -120,12 +120,15 @@ ui.test("two devices open: what is taken off or saved on one moves on the other 
   await signIn(p);
   await goto("#/");
   await rowIs(page, (ls) => ls.length === 2, "both");
+  const as = await api.as(p);
+  await page.waitForFunction(() => document.querySelector(".home[data-home-fresh=merged]"));
+  await page.waitForTimeout(1500); // (what this page asked for by itself is in)
+  // (taken off on a device whose own socket is down just now)
+  await api.call("DELETE", `/api/profiles/${p.id}/progress/${encodeURIComponent(lib.e2.id)}`, undefined, as);
+  await rowIs(page, (ls) => ls.length === 1 && /Test Film One/.test(ls[0]), "the episode is gone from the open Home");
   const other = await context.newPage();
   await other.goto(`${srv.url}/#/list`, { waitUntil: "domcontentloaded" });
   await other.getByText("Nothing saved yet").waitFor();
-  const as = await api.as(p);
-  await api.call("DELETE", `/api/profiles/${p.id}/progress/${encodeURIComponent(lib.e2.id)}`, undefined, as);
-  await rowIs(page, (ls) => ls.length === 1 && /Test Film One/.test(ls[0]), "the episode is gone from the open Home");
   await api.post(`/api/profiles/${p.id}/watchlist`, { itemId: lib.film2.id }, as);
   await other.locator('.card[aria-label^="Test Film Two"]').waitFor({ timeout: 10000 });
   await other.close();

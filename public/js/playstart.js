@@ -126,6 +126,14 @@ export const seekHold = ({ seeking = false, cur = -1, pick = -1, levels = [], es
   return cur;
 };
 
+// PURE. Where a start at `at` begins: a film that is dear to convert (4K) names a spot a few
+// seconds before it that is ready sooner (src/media/jit.js easyStart).
+export const easyStart = (masterText, at) => {
+  const m = /^#EXT-X-AURORA-START:([\d.]+)/m.exec(String(masterText || ""));
+  const s = m ? parseFloat(m[1]) : NaN;
+  return s > 0 && s < at && at - s <= 8 ? s : at;
+};
+
 // PURE. The segment of a media playlist that holds second `sec`: its URI as
 // written, or null. (hls.js starts on that one for startPosition = sec.)
 export const segmentAt = (playlistText, sec) => {
