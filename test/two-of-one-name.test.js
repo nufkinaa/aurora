@@ -50,3 +50,16 @@ test("each has its own words, and the check rests after it", async () => {
   scanner.scan();
   assert.deepEqual(dunes().map((d) => [d.year, d.synopsis]).sort(), [[1984, "The old one."], [2021, "The new one."]]);
 });
+
+test("a film taken for another one while TMDB does not answer: asked again with the next scan", async () => {
+  const which = H.S("media/whichfilm");
+  film("Avatar Movie (2009)");
+  scanner.scan();
+  const item = Object.assign(scanner.allItems().find((i) => /^Avatar/.test(i.title)), { duration: 99 * 60 });
+  FILMS.tt0499549 = { title: "Avatar", release_date: "2009-12-18", runtime: 162, imdb_id: "tt0499549" };
+  let up = false;
+  which.find = async () => { if (!up) throw new Error("tmdb: 503"); return { ...FILMS.tt0499549, id: 3, title: "Avatar Aang", imdb_id: "tt9900001", runtime: 99, overview: "", genres: [] }; };
+  await assert.rejects(warm.settle(item, "tt0499549"));
+  up = true;
+  assert.equal(await warm.settle(item, "tt0499549"), "tt9900001");
+});

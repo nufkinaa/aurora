@@ -31,9 +31,8 @@ const settle = async (item, imdbId) => {
   const year = item.yearGuessed ? null : item.year;
   const words = online.get("movie", item.title, year);
   const mixed = meta && words && words.year && meta.year && Math.abs(words.year - meta.year) > 1;
-  asked.set(item.id, minutes);
-  if (!other && !mixed) return imdbId;
-  const film = other ? await which.find({ title: item.title, year, minutes }) : await which.byImdb(imdbId);
+  const film = other ? await which.find({ title: item.title, year, minutes }) : mixed ? await which.byImdb(imdbId) : null;
+  asked.set(item.id, minutes); // (not when TMDB failed: the next scan asks again)
   if (!film || (film.imdb_id === imdbId && !mixed)) return imdbId;
   // (under the year that was guessed too: it is asked with that until the next scan)
   for (const y of new Set([year, item.year])) imdb.remember(item.title, "movie", y, film.imdb_id);
