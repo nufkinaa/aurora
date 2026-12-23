@@ -44,10 +44,10 @@ class FilmLight {
     over = true
   }
 
-  /** 0 to 1. */
+  /** 0 to 1; 1 itself is a title seen to its end, lit all over. */
   fun share(now: Long): Double {
     go(now)
-    return if (of > 0) (place / of).coerceIn(0.0, 1.0) else 0.0
+    return if (of > 0) (place / of).coerceIn(0.0, .9999) else 0.0
   }
 
   /** After how long it has come this much (of 1) further; -1: it stands. */

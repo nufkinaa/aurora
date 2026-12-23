@@ -35,7 +35,7 @@ class FilmLightTest {
   @Test
   fun `never past the end`() {
     light.word(1, 0.0, long, true, 0)
-    assertEquals(1.0, run(0, 130_000), 0.0)
+    assertEquals(.9999, run(0, 130_000), 0.0)
     assertEquals(-1, light.wait(1 / 1920.0))
   }
 
