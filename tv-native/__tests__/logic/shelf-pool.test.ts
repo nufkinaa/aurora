@@ -52,3 +52,11 @@ test('a re-read that reorders the shelf keeps every card in its slot (Continue W
 test('the focused card keeps its slot even when a late window leaves it out', () => {
   expect(assignSlots(['t0', 't1', 't2', 't3'], ['t4', 't5', 't6', 't7'], 't1')).toEqual(['t4', 't1', 't5', 't6', 't7']);
 });
+
+test('the title in focus is gone: its slot shows the card in its place, whose own slot is free for the next', () => {
+  expect(assignSlots(['a', 'b', 'c', 'd'], ['a', 'c', 'd', 'e'], 'c', 'b')).toEqual(['a', 'c', 'e', 'd']);
+  // a title that is new there as well (the next episode), with another new one before it
+  expect(assignSlots(['a', 'b', 'c'], ['n', 'b2', 'a', 'c'], 'b2', 'b')).toEqual(['a', 'b2', 'c', 'n']);
+  // it only moved: it keeps its slot
+  expect(assignSlots(['a', 'b', 'c'], ['b', 'a', 'c'], 'a', 'b')).toEqual(['a', 'b', 'c']);
+});

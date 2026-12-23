@@ -4,7 +4,7 @@ import React from 'react';
 import {Text} from 'react-native';
 import TestRenderer, {act} from 'react-test-renderer';
 jest.mock('../../src/components/Card', () => ({__esModule: true, default: () => null, CARD_W: 124, CARD_H: 186, FRAME_W: 212, FRAME_H: 120}));
-import Strip, {CardProps} from '../../src/components/Strip';
+import Strip, {CardProps, StripApi} from '../../src/components/Strip';
 
 const focus: Record<number, (index: number) => void> = {};
 const render = (item: string, card: CardProps) => {
@@ -34,4 +34,31 @@ test('a key held along the cast: a face stays until it has left the screen', asy
   for (let i = 0; i <= 14; i++) await go(i);
   expect(shown()).toEqual(expect.arrayContaining([9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]));
   expect(shown().length).toBeLessThanOrEqual(14);
+});
+
+// (a show nobody else knows, whose last episodes are taken off the disk on a phone: "Episodes" did nothing then)
+test('the episode in focus is gone: its view shows the last one left, and the way back leads there', async () => {
+  let views = 0;
+  const view: Record<string, number> = {};
+  let asked = 0;
+  const Face = ({item, card}: {item: string; card: CardProps}) => {
+    const [me] = React.useState(() => ++views);
+    view[item] = me;
+    focus[card.index] = card.onFocus;
+    React.useLayoutEffect(() => {
+      card.ref({requestTVFocus: () => (asked = me)});
+      return () => card.ref(null);
+    }, [card.ref, me]);
+    return null;
+  };
+  const draw = (item: string, card: CardProps) => <Face item={item} card={card} />;
+  const api = React.createRef<StripApi>();
+  const el = (n: number) => <Strip items={names(n)} keyOf={k => k} render={draw} cardW={212} cardH={120} api={api} />;
+  await act(async () => void (tree = TestRenderer.create(el(5))));
+  for (let i = 0; i <= 4; i++) await go(i);
+  const lit = view.e4;
+  await act(async () => tree.update(el(3)));
+  expect(view.e2).toBe(lit);
+  api.current!.focus();
+  expect(asked).toBe(lit);
 });

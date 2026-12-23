@@ -7,7 +7,7 @@ import {styles} from './Row';
 import {defer} from '../motion';
 import {isLowRam} from '../perfTier';
 import {At, Dir, MARGINS, MARGINS_LOW, mostSlid, mountedAt, moved, RowGeom, visibleRange} from '../rowWindow';
-import {assignSlots} from '../shelfPool';
+import {dealSlots, newPool} from '../shelfPool';
 import AuroraRow from '../specs/AuroraRowNativeComponent';
 import theme, {useTvMetrics} from '../theme';
 
@@ -51,8 +51,7 @@ export default function Strip<T>({
 
   // ---- where focus is ----
   const at = useRef(-1);
-  const count = useRef(n);
-  count.current = n;
+  const pool = useRef(newPool()).current;
   const mounted = useRef({from, to});
   mounted.current = {from, to};
   const [been, setBeen] = useState(false);
@@ -62,22 +61,22 @@ export default function Strip<T>({
       setBeen(true);
       const dir: Dir = index < at.current ? -1 : 1;
       at.current = index;
-      const see = visibleRange(index, count.current, geom);
-      const follow = () => setPlace(p => moved(p, index, dir, isLowRam() ? MARGINS_LOW : MARGINS, count.current, geom));
+      pool.had = pool.keys[index];
+      const count = pool.keys.length;
+      const see = visibleRange(index, count, geom);
+      const follow = () => setPlace(p => moved(p, index, dir, isLowRam() ? MARGINS_LOW : MARGINS, count, geom));
       if (see.first < mounted.current.from || see.last >= mounted.current.to) follow();
       else defer(follow);
     },
-    [geom, onFocus],
+    [geom, onFocus, pool],
   );
 
   // ---- the slots ----
-  const held = useRef<(string | null)[]>([]);
   const slots = useMemo(() => {
     const keys = items.map(keyOf);
-    held.current = assignSlots(held.current, keys.slice(from, to), keys[at.current]);
-    const where = new Map(keys.map((k, i) => [k, i]));
-    return held.current.map(k => (k == null ? -1 : where.get(k) ?? -1));
-  }, [items, keyOf, from, to]);
+    at.current = Math.min(at.current, keys.length - 1); // (episodes were taken off the disk)
+    return dealSlots(pool, keys, from, to, at.current);
+  }, [pool, items, keyOf, from, to]);
 
   // ---- where focus comes in: at `aim` the first time, later where it was ----
   const cards = useRef(new Map<number, Focus>()).current;

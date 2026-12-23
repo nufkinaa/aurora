@@ -21,8 +21,8 @@ import {prefetchable} from '../cardArt';
 import {ROW_GAP} from '../homeLayout';
 import {artIdle, limits} from '../artPrefetch';
 import {isLowRam} from '../perfTier';
-import {assignSlots} from '../shelfPool';
-import {pinFocused, Pin} from '../shelfPin';
+import {dealSlots, newPool} from '../shelfPool';
+import {pinFocused} from '../shelfPin';
 import AuroraRow from '../specs/AuroraRowNativeComponent';
 import theme, {useTvMetrics} from '../theme';
 
@@ -37,9 +37,6 @@ const keyOf = (item: HeroItem, index: number) => item.id || item.imdbId || `${it
 // The same identity without the index, for shelfPin.ts (a title that moved must still be found):
 // Continue Watching's cards by their series, as homeMerge.ts itemKey.
 const pinKey = (item: HeroItem) => item.seriesKey || item.id || item.imdbId || item.title;
-// After a removal: past the sheet's close and its hand-back of focus, inside
-// focus.ts's 120 ms rescue (which then finds focus taken and does nothing).
-const REFOCUS_MS = 60;
 
 // A shelf's geometry, for rowWindow.ts. A wide shelf is Continue Watching,
 // which draws the frame card.
@@ -115,64 +112,16 @@ function Row({
   // from that index — still hold it, and the card is not unmounted under the
   // focus Android gives back on BACK.
   const focusKey = useRef<string | null>(null);
-  const pinned = useMemo(() => {
-    const pin: Pin | null = focusKey.current != null && holdsFocus?.(rowIndex ?? 0) ? {key: focusKey.current, index: lastIdx.current} : null;
-    return {list: pinFocused(items || [], pinKey, pin), pin};
+  const list = useMemo(
+    () => pinFocused(items || [], pinKey, focusKey.current != null && holdsFocus?.(rowIndex ?? 0) ? {key: focusKey.current, index: lastIdx.current} : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [items]);
-  const list = pinned.list;
-  useEffect(() => {
-    const p = pinned.pin;
-    if (!p) return;
-    const server = (items || []).findIndex(it => pinKey(it) === p.key);
-    // The focused title left the shelf (a film finished, the last episode on
-    // disk): focus goes to the card now at its index, before focus.ts's rescue
-    // sends it to the billboard ("BACK takes me to the hero", 2026-10-18). The
-    // refocus effect below (the ✕'s) runs in this same commit.
-    if (server < 0) {
-      focusKey.current = null;
-      refocusAt.current = lastIdx.current;
-    }
-    // (adb logcat -s ReactNativeJS | grep "\[row\] reread")
-    console.log(`[row] reread row=${rowIndex ?? 0} card=${p.key} at=${p.index} server=${server} kept=${server >= 0 ? 'yes' : 'gone'}`);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pinned]);
-  // Remove from Continue Watching (the peek sheet's button): the title is
-  // meant to go, so it is no longer held in place (shelfPin.ts) by the re-read
-  // that follows — and focus goes to the card that takes its place. The device
-  // pass (Mi TV, 2026-10-18) found it nowhere useful: the removed card unmounted
-  // under the sheet's hand-back, and Android sent focus to the billboard (JS
-  // row) or to a card past the right edge that the native track never slid to.
-  const cardEls = useRef(new Map<number, {requestTVFocus?: () => void}>()).current;
-  // One ref function per index, made once: `ref` is a prop to the memoised
-  // Card, and a new function each render would re-render every card.
-  const refFns = useRef(new Map<number, (el: View | null) => void>()).current;
-  const refFor = (index: number) => {
-    let fn = refFns.get(index);
-    if (!fn) {
-      fn = (el: View | null) => {
-        if (el) cardEls.set(index, el as unknown as {requestTVFocus?: () => void});
-        else cardEls.delete(index);
-      };
-      refFns.set(index, fn);
-    }
-    return fn;
-  };
-  const refocusAt = useRef<number | null>(null);
-  const removeCard = useCallback(
-    (item: HeroItem) => {
-      if (focusKey.current === pinKey(item)) {
-        focusKey.current = null;
-        refocusAt.current = lastIdx.current;
-      }
-      onRemove?.(item);
-    },
-    [onRemove],
+    [items],
   );
   // Read through a ref: `items` in focusCard's deps would hand every card a
   // new onFocus (and a re-render) each time Home's data is replaced.
   const itemsRef = useRef(list);
   itemsRef.current = list;
+  const pool = useRef(newPool()).current;
   const dirRef = useRef<Dir>(1);
   // the run of presses this one belongs to (rowWindow.ts runMargins)
   const runRef = useRef<Run | null>(null);
@@ -181,6 +130,7 @@ function Row({
       onItemFocus?.(item, rowIndex ?? 0);
       cardFocused();
       focusKey.current = pinKey(item);
+      pool.had = pool.keys[index];
 
       const same = index === lastIdx.current; // focus came back to the shelf, or only passes it
       if (!same) dirRef.current = index > lastIdx.current ? 1 : -1;
@@ -216,33 +166,21 @@ function Row({
       // window, the way focus was travelling (artPrefetch.ts).
       artIdle('row', () => aheadOf(shown.current, dir, count, limits().row).map(i => prefetchable(list[i], {wide, frame: wide})));
     },
-    [onItemFocus, rowIndex, geom, wide],
+    [onItemFocus, rowIndex, geom, wide, pool],
   );
 
-  // (removeCard) after the removal's commit, and after the sheet's own
-  // hand-back of focus to the card that is gone: the card now at that index
-  useEffect(() => {
-    const i = refocusAt.current;
-    if (i == null) return;
-    // (forgotten only when it is done: a removal the server refuses at once puts the card back before that)
-    const t = setTimeout(() => {
-      refocusAt.current = null;
-      const at = Math.min(i, list.length - 1);
-      const el = cardEls.get(at);
-      if (!el?.requestTVFocus) return;
-      el.requestTVFocus();
-      console.log(`[row] removed: focus to idx=${at} row=${rowIndex ?? 0}`);
-    }, REFOCUS_MS);
-    return () => clearTimeout(t);
-  }, [list, cardEls, rowIndex]);
   // The slots: which title each one shows, and where on the shelf.
-  const slotKeys = useRef<(string | null)[]>([]);
-  const slots = useMemo(() => {
-    const keys = list.map(keyOf);
-    slotKeys.current = assignSlots(slotKeys.current, keys.slice(from, to), keys[lastIdx.current]);
-    const where = new Map(keys.map((k, i) => [k, i]));
-    return slotKeys.current.map(k => (k == null ? -1 : where.get(k) ?? -1));
-  }, [list, from, to]);
+  const slots = useMemo(() => dealSlots(pool, list.map(keyOf), from, to, lastIdx.current), [pool, list, from, to]);
+  // The title focus was on is gone (a film finished, "Remove from this row", children mode): the view it was on
+  // shows the card that took its place (shelfPool.ts), focus has not moved, and Home hears which card that is.
+  useEffect(() => {
+    const index = Math.min(lastIdx.current, list.length - 1);
+    if (index < 0 || focusKey.current == null || pinKey(list[index]) === focusKey.current || !holdsFocus?.(rowIndex ?? 0)) return;
+    // (adb logcat -s ReactNativeJS | grep "\[row\] gone")
+    console.log(`[row] gone row=${rowIndex ?? 0} card=${focusKey.current} now idx=${index}`);
+    focusCard(list[index], index);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [list]);
 
   if (!items || items.length === 0) return null;
   return (
@@ -270,12 +208,11 @@ function Row({
                 left={geom.contentLeft + index * geom.step}
                 item={list[index]}
                 index={index}
-                ref={refFor(index)}
                 onPress={onSelect}
                 onFocus={focusCard}
                 wide={wide}
                 frame={wide}
-                onRemove={onRemove ? removeCard : undefined}
+                onRemove={onRemove}
                 caption={caption}
                 // Nothing sits to the left of card 0, so LEFT from it belongs
                 // to the nav rail. trapFocusLeft below stops the platform
