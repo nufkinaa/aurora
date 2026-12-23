@@ -342,6 +342,22 @@ test("session: the soft time limit — the host can add a minute or show the res
   assert.equal(gp.get(s2.code, P("avi"), "x").session.result.method, "none");
 });
 
+test("session: one more minute counts from this round, also when the room never swiped before", () => {
+  // from "Let Aurora pick" straight to the deck: the first round there is
+  fresh();
+  const { session: s } = gp.create(P("elia", "Elia"), { limitSec: 180 }, { device: "ph" });
+  gp.aiStart(s.code, P("elia"), "ph");
+  gp.again(s.code, P("elia"), "ph", cards(4));
+  assert.equal(gp.extend(s.code, P("elia"), "ph").session.deadline, t0 + 240000);
+  clockNow = t0 + 241000;
+  gp.sweep();
+  assert.equal(gp.get(s.code, P("elia"), "ph").session.phase, "result", "the time still runs out");
+  // a round much later in the evening
+  clockNow = t0 + 29 * 60000;
+  const late = gp.again(s.code, P("elia"), "ph", cards(4, "n")).session.deadline;
+  assert.equal(gp.extend(s.code, P("elia"), "ph").session.deadline, late + 60000);
+});
+
 test("session: someone away does not hold up the result; someone leaving takes their ballot", () => {
   fresh();
   const { session: s } = gp.create(P("elia", "Elia"), {}, { device: "tv", role: "screen" });

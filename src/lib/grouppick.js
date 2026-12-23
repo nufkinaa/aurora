@@ -599,6 +599,7 @@ const again = (code, actor, device, cards = [], { empty = null, notice = null } 
   s.result = null;
   s.round++;
   s.phase = "swiping";
+  s.startedAt = now();
   s.deadline = now() + s.settings.limitSec * 1000;
   schedule(s);
   bump(s);
@@ -674,7 +675,7 @@ const extend = (code, actor, device) => {
   if (r.e) return r.e;
   const { s } = r;
   if (s.phase !== "swiping") return err(409, "Not now");
-  const cap = s.startedAt + opts.maxLimitSec * 1000 * Math.max(1, s.round);
+  const cap = s.startedAt + opts.maxLimitSec * 1000; // (of this round)
   s.deadline = Math.min(Math.max(s.deadline, now()) + opts.extendSec * 1000, Math.max(cap, s.deadline));
   schedule(s);
   bump(s);
