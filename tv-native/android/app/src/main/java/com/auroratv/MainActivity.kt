@@ -44,6 +44,7 @@ class MainActivity : ReactActivity() {
     val was = shownWith
     val now = resources.configuration.fontScale
     shownWith = now
+    (application as? MainApplication)?.startReact()
     super.onCreate(null)
     window.decorView.viewTreeObserver.addOnPreDrawListener {
       TvCanvas.tellReact(applicationContext)

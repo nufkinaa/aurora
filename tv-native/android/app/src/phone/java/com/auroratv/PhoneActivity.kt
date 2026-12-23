@@ -64,6 +64,7 @@ class PhoneActivity : ReactActivity() {
    */
   override fun onCreate(savedInstanceState: Bundle?) {
     setEdgeToEdgeFeatureFlagOn()
+    (application as? MainApplication)?.startReact()
     super.onCreate(null)
     window.setBackgroundDrawable(NightDrawable(resources))
     PhoneModule.attach(this)
