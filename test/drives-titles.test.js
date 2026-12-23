@@ -72,3 +72,14 @@ test("a film in Hebrew that somebody asked for does not hold every other Hebrew 
   assert.deepEqual(of, { "Film": false, "הבורר": false, "פאודה": true, "Long Show": true });
   downloads.rawJobs = rows;
 });
+
+test("a drive so slow that it scores 0 is measured once, not again and again", async () => {
+  drives.deps.watchingNow = () => 1; // (somebody watches: what is asked for stays in the queue)
+  I.data().scores[path.resolve(A)] = { value: 0, word: "Too slow", at: Date.now() };
+  I.data().scores[path.resolve(B)] = { value: 40, word: "Good", at: Date.now() };
+  I.live.speedQueue.length = 0;
+  const was = config.MEASURE;
+  config.MEASURE = true;
+  try { await I.round({ all: true }); } finally { config.MEASURE = was; }
+  assert.deepEqual(I.live.speedQueue, []);
+});

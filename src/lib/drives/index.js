@@ -603,7 +603,7 @@ const round = async ({ all = false } = {}) => {
       const u = data().usage[d.id];
       if (!u || now - u.at >= USAGE_EVERY_MS) measureUsage(d).catch(() => {});
       const sc = data().scores[d.id];
-      if (configLib().MEASURE !== false && (!sc || (!sc.value && !sc.errorAt))) queueSpeed(d.id);
+      if (configLib().MEASURE !== false && (!sc || (sc.value == null && !sc.errorAt))) queueSpeed(d.id);
     }
   }
   // titles to move (an evacuation, or the fast drive running low): one at a time, in the background
