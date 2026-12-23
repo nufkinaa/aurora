@@ -115,11 +115,11 @@ const ask = async (msg: Record<string, unknown>, waitMs: number) => {
   });
 };
 // An answer nobody waits for any more (it came too late): out again, else the others have somebody among
-// them who is not there. (Left for another one before the answer: going into that one is going out of this.)
-// `code`: the one gone into, none for one just made.
+// them who is not there; and they go on, also when it is the one who leads. (Left for another one before
+// the answer: going into that one is going out of this.) `code`: the one gone into, none for one just made.
 const answered = (p: Party, code?: string) => {
   if (pending) return void (pending.code === code && settle(true, p));
-  if (!party.current) send({type: 'party_leave'});
+  if (!party.current) send({type: 'party_leave', handover: true});
 };
 
 /** What the others call you: the name you went in with. */
@@ -219,7 +219,7 @@ registerProfileCache('party', () => {
   settle(false, 'left the profile');
   back = false;
   pressed = null;
-  leaveParty();
+  leaveParty({handover: true});
 });
 // Host only: the party moves to another title (Up next); guests follow.
 export const setPartyItem = (item: PartyItem) => {

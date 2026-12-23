@@ -118,6 +118,23 @@ test('the profile was left while there was no line: the next one is not taken in
   expect(types()).toEqual([]);
 });
 
+test('too late an answer for the one who leads: the others go on without this screen', async () => {
+  const said = joinParty('ABCD').catch(e => e.message);
+  await tick(6000);
+  await said;
+  hear('party_joined', {party: one('ABCD', {you: 'h'})});
+  expect(mockLine.sent.pop()).toEqual({type: 'party_leave', handover: true});
+});
+
+test('the one who leads is signed out, or children mode comes on: the others go on', async () => {
+  const p = joinParty('ABCD');
+  hear('party_joined', {party: one('ABCD', {you: 'h'})});
+  await p;
+  clearProfileCaches();
+  expect(party.current).toBeNull();
+  expect(mockLine.sent.pop()).toEqual({type: 'party_leave', handover: true});
+});
+
 test('the line goes twice in a moment: the place in the party is taken again on the second one too', async () => {
   await join();
   opened();
