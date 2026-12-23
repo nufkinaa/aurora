@@ -12,6 +12,7 @@ jest.mock('react-native', () => {
   const stub = jest.requireActual('./rn-stub.js');
   return {
     ...stub,
+    NativeModules: {AuroraArt: {prefetch: () => Promise.resolve('ok')}},
     Animated: {...stub.Animated, multiply: (a: unknown) => a, add: (a: unknown) => a},
     ScrollView: 'ScrollView',
     PanResponder: {create: (panHandlers: object) => ({panHandlers})},

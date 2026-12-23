@@ -1,0 +1,42 @@
+// What the TV draws over the film, where two of its things meet: a line of news and the picture of
+// another second, a card and the bar, the skip button and a button somebody is on his way to.
+import {drawn, film, key, mockServer, mockVideo, open, report, said, start, wait} from './player-rig';
+import {along} from '../../src/playback/face/Light';
+
+const images = () => drawn().findAll(n => (n.type as unknown) === 'Image' && typeof n.props.source === 'object').map(n => n.props);
+const seconds = (words: string) => words.split(':').reduce((n, x) => n * 60 + Number(x), 0);
+const pictures = {ready: true, v: 1, interval: 10, w: 320, h: 180, cols: 10, rows: 10, count: 600, sheets: ['/a', '/b', '/c', '/d', '/e', '/f']};
+
+describe('the marker', () => {
+  test('the picture is centred on it and stays over the line, drawn there or moved by Android', () => {
+    const left = (x: number) => along(x, 0, 800, 0.1, 0.9);
+    expect([0, 0.02, 0.1, 0.5, 0.9, 0.95, 1].map(left)).toEqual([0, 0, 0, 400, 800, 800, 800].map(n => expect.closeTo(n, 6)));
+    expect([0, 0.25, 1].map(x => along(x, -1000, 0))).toEqual([-1000, -750, 0]);
+  });
+
+  test('a held arrow shows the time and the picture of where it is, and then how much is left', async () => {
+    mockServer.scrubIndex = pictures;
+    await open(film);
+    await start(900);
+    await key('longRight', 0);
+    const sheets = () => images().filter(x => /^\/[a-f]$/.test(x.source.uri));
+    expect(said()).toMatch(/15:\d\d/);
+    const was = {...sheets()[0].style};
+    // (what Android moves the light and its sun by)
+    const light = () => drawn().findAll(n => 'marks' in n.props)[0].props.x.v * 6000;
+    await wait(2500);
+    expect(sheets()).toHaveLength(1);
+    expect(sheets()[0].style).not.toEqual(was);
+    expect(light()).toBeGreaterThan(950);
+    expect(Math.abs(light() - seconds(/(\d+:)?\d+:\d\d/.exec(said())![0]))).toBeLessThan(1.01);
+    await key('longRight', 1);
+    await wait(1500);
+    expect(sheets()).toHaveLength(0);
+    expect(light()).toBeCloseTo(mockVideo.seeks[0], 0);
+    expect(said()).toContain('−'); // how much is left
+    await report(3000);
+    await wait(5000);
+    await key('right'); // (the bar comes anew, at the place of now)
+    expect(drawn().findAll(n => 'marks' in n.props)[0].props.x).toBeCloseTo(3010 / 6000, 5);
+  });
+});
