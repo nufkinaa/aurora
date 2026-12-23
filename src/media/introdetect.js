@@ -336,6 +336,22 @@ const siblingsOf = (show, season, ep, max) => {
   return out;
 };
 
+// The first episode of a season to arrive has nobody to be compared with (or only last
+// season's, with last season's opening), and nothing is found in it; the ones after it
+// are compared with it. So a record that lacks its intro or its credits says how much
+// company it had (`company`: up to two of its season, and up to two of the show), and is
+// made again when there is more: a few times, not for every episode that comes.
+const companyOf = ({ show, season, ep }) => {
+  const near = siblingsOf(show, season, ep, 2);
+  return near.length + near.filter((s) => (season.episodes || []).includes(s.ep)).length;
+};
+const wasAlone = (have, ctx) => {
+  if (have.none || have.tried || (have.intro && have.credits)) return false;
+  // (records from before `company`: only one that was compared with nobody, or with one)
+  const had = have.company != null ? have.company : have.intro || have.compared >= 2 ? 4 : have.compared || 0;
+  return had < 4 && had < companyOf(ctx);
+};
+
 // ---------- a show's known intros (introprint templates) ----------
 // Kept per show in data/intro-prints.json: the fingerprint of an intro that was
 // found (a few seconds either side included), so a new episode can be matched on its
@@ -677,7 +693,8 @@ const introFields = (ctx, a, db) => {
 // One episode, all of it: chapters first (the release's own answer, for what it
 // names), then the audio for the rest. Returns the record's fields, or null when
 // nothing at all could be read. `introOnly`: credits left for later.
-const analyzeEpisode = async (ctx, cache, { urgent = false, introOnly = false, threads = null } = {}) => {
+const analyzeEpisode = async (ctx, cache, { urgent = false, introOnly = false, threads = 2 } = {}) => {
+  const company = companyOf(ctx);
   const ch = fromChapters(await chaptersOf(ctx.entry.path), ctx.duration);
   let part = { intro: null, introSource: null };
   let readable = false;
@@ -727,6 +744,7 @@ const analyzeEpisode = async (ctx, cache, { urgent = false, introOnly = false, t
     credits,
     source: part.introSource || creditsSource || "audio",
     creditsSource,
+    company,
     ...(unread ? { none: true } : {}),
     ...(recapCheck ? { recapCheck } : {}),
     ...(creditsDue ? { creditsDue: true } : {}),
@@ -983,25 +1001,28 @@ const pass = async () => {
     if (eps.length) shows.push({ show, eps, fresh });
   }
   shows.sort((a, b) => (b.fresh ? 1 : 0) - (a.fresh ? 1 : 0));
+  const isDue = (ctx) => { const have = store.data[ctx.ep.id]; return analysisDue(have, ctx.mtime) || wasAlone(have, ctx); };
   for (const { show, eps } of shows) {
     await serveSoon();
     const due = [];
     for (const { season, ep } of eps) {
       const entry = scanner.resolve(ep.id);
       if (!entry) continue;
-      const mtime = mtimeOf(entry.path);
-      if (!analysisDue(store.data[ep.id], mtime) || inflight.has(ep.id)) continue;
+      const ctx = { show, season, ep, entry, mtime: mtimeOf(entry.path) };
+      if (inflight.has(ep.id) || !isDue(ctx)) continue;
       const meta = metadata.getCached(entry.path);
       if (!meta || !meta.duration) continue; // enrichment hasn't reached it yet
-      due.push({ show, season, ep, entry, duration: meta.duration, mtime });
+      due.push({ ...ctx, duration: meta.duration });
     }
     // Background work (cpuwork.js): each episode waits for its place, and its reads run
     // at the lowest priority. An episode already being read is let finish.
     const cache = new Map(); // a show's fingerprints are only useful within it
     await sideBySide(due, async (ctx) => {
+      if (!sameFile(ctx.ep.id, ctx.mtime) || !isDue(ctx)) return; // (read, or replaced, since the list was made)
       const place = await gateIntro(label(ctx));
       try {
-        await runEpisode(ctx, cache, { mode: modeFor(store.data[ctx.ep.id], ctx.mtime) });
+        const have = store.data[ctx.ep.id];
+        await runEpisode(ctx, cache, { mode: have && wasAlone(have, ctx) ? "full" : modeFor(have, ctx.mtime) });
         done++;
       } catch (e) {
         console.warn(`[intro] ${label(ctx)}: ${e && e.message ? e.message : e}`);
