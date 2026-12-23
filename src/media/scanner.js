@@ -331,7 +331,10 @@ const hasExt = (file, exts) => exts.includes(path.extname(file).toLowerCase());
 
 const findCover = (dir) => {
   const pictures = listDir(dir).filter((e) => e.isFile() && hasExt(e.name, config.IMAGE_EXTENSIONS));
-  const any = pictures.find((e) => /^(cover|poster|folder)\./i.test(e.name)) || pictures[0];
+  const named = (re) => pictures.find((e) => re.test(e.name));
+  // ("Film (2001)-poster.jpg" is one too. What is no poster hides the one that is looked up.)
+  const any = named(/^(cover|poster|folder)\./i) || named(/^(?!season).*-(cover|poster|folder)\./i) ||
+    pictures.find((e) => !/(?:^|-)(?:fanart|backdrop|background|banner|landscape|(?:clear)?logo|clearart|disc(?:art)?)\d*\./i.test(e.name));
   return any ? any.name : null;
 };
 

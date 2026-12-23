@@ -259,6 +259,17 @@ test("a film called by a year is not of that year", () => {
   for (const m of scanner.index.movies) assert.equal(m.year, years[path.basename(scanner.resolve(m.id).path, ".mkv")], m.title);
 });
 
+test("a poster named after the film is the poster, not the wide picture or the logo beside it", () => {
+  for (const f of ["Alpha (2001).mkv", "Alpha (2001)-fanart.jpg", "Alpha (2001)-poster.jpg"]) put(movies, "Alpha (2001)", f);
+  for (const f of ["Beta.mkv", "backdrop.jpg", "logo.png"]) put(movies, "Beta (2002)", f);
+  for (const f of ["Gamma.mkv", "a picture of ours.jpg"]) put(movies, "Gamma (2003)", f);
+  scanner.scan();
+  const cover = (t) => { const c = film(t).cover; return c && path.basename(scanner.resolve(c.split("/").pop()).path); };
+  assert.equal(cover("Alpha"), "Alpha (2001)-poster.jpg");
+  assert.equal(cover("Beta"), null, "its real poster is looked up");
+  assert.equal(cover("Gamma"), "a picture of ours.jpg");
+});
+
 // ---------- a library folder whose drive is away (lib/libroots.js) ----------
 test("the empty mount point of a drive that is not mounted is no emptied library", async () => {
   const libroots = H.S("lib/libroots");
