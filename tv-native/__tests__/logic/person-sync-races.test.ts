@@ -95,6 +95,17 @@ test('what a write is answered with is remembered whole: the next press leaves t
   expect(record().v.subLang).toBe('he');
 });
 
+test('the profile is left before the answer: what arrived is not sent again another day', async () => {
+  setPersonPref('usageStats', false);
+  await flush();
+  leavePerson();
+  enterPerson('p2');
+  await flush();
+  await answer(writes);
+  expect(record()).toMatchObject({v: {usageStats: false}, dirty: []});
+  expect(personNow()!.usageStats).toBe(true);
+});
+
 test('a write that waits its turn is not sent as the next person', async () => {
   setPersonPref('usageStats', false);
   await flush();

@@ -81,6 +81,8 @@ const push = async (who: Person, values: Partial<PersonPrefs>) => {
   const {id} = who;
   try {
     const answer = await api.updateProfile(id, {prefs: values as Record<string, string | boolean | null>});
+    // (left meanwhile: no longer owed all the same, or this box would send it again one day, over a newer choice)
+    if (active !== who) savePersonRecord(id, afterPush(who.rec, values, readPerson(answer?.prefs)));
     const said = (answer && (answer.prefs as Record<string, unknown>)) || {};
     onProfileRead?.(id, said);
     if (!active || active.id !== id) return;
