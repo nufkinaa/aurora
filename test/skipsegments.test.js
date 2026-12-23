@@ -51,6 +51,16 @@ test("plausibility: intros live early and are short, credits live late", () => {
   assert.equal(s.plausible("recap", { start: 0, end: 75 }, 2700), true);
 });
 
+test("credits in the middle of the film are nobody's answer, a trusted database's neither", () => {
+  // two episodes in one file, the database has the first one's credits
+  const db = s.merge({}, { intro: { start: 30, end: 90 }, credits: { start: 2550, end: null } }, 5300);
+  assert.equal(db.credits, null);
+  const trust = { "theintrodb:credits": { n: 4, ok: 4, eps: [] }, "theintrodb:intro": { n: 4, ok: 4, eps: [] } };
+  const I = require("../src/media/introdetect")._internals;
+  assert.equal(I.chooseCredits({ db }, trust), null);
+  assert.equal(I.chooseIntro({ db }, trust).start, 30);
+});
+
 test("a re-ask one database missed keeps what it said last time", () => {
   const old = { intro: { start: 60, end: 90 }, recap: { start: 0, end: 40 }, credits: null, preview: null, source: "theintrodb" };
   const fresh = { intro: { start: 61, end: 91 }, recap: null, credits: { start: 2600, end: null }, preview: null, source: "skipdb" };

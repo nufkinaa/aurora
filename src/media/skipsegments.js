@@ -174,13 +174,13 @@ const merge = (skipdb, tidb, duration, introdb = null) => {
   }
   out.source = used.size ? [...used].join("+") : null;
   if (Object.keys(agreed).length) out.agreed = agreed;
-  // what each database said, kept for the admin and tools/intro-eval, which measures
-  // which one to trust
+  // what each database said that can be this file's (a show's trusted one is believed
+  // alone: introdetect.trustedSource), for the admin and tools/intro-eval, too
   const each = {};
   const keep = (name, src) => {
     if (!src) return;
     const o = {};
-    for (const t of ["intro", "recap", "credits", "preview"]) if (src[t] && Number.isFinite(src[t].start)) o[t] = { start: src[t].start, end: Number.isFinite(src[t].end) ? src[t].end : null };
+    for (const t of ["intro", "recap", "credits", "preview"]) if (src[t] && plausible(t, src[t], duration)) o[t] = { start: src[t].start, end: Number.isFinite(src[t].end) ? src[t].end : null };
     for (const t of ["no_intro", "no_recap", "no_credits"]) if (src[t]) o[t] = true;
     if (Object.keys(o).length) each[name] = o;
   };
