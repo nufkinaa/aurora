@@ -76,6 +76,11 @@ export function useGroup(linked: string | undefined, onStart: (card: GroupCard) 
     async (theirs: string): Promise<string | null> => {
       try {
         const {session} = await groupApi.join(theirs, role);
+        // (left before it answered)
+        if (gone.current) {
+          groupApi.leave(session.code).catch(() => {});
+          return null;
+        }
         const had = code.current;
         if (had && had !== session.code) groupApi.leave(had).catch(() => {});
         enter(session);

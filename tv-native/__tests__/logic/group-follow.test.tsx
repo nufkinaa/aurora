@@ -104,3 +104,21 @@ test('the same copy again (the slow poll) is not drawn', async () => {
   await flush();
   expect(drawn).toBe(0);
 });
+
+test("the page was left while somebody else's code was asked for: this TV does not stay in their room", async () => {
+  await open();
+  let come = () => {};
+  mockServer.wait = new Promise<void>(res => (come = res));
+  let said: unknown;
+  act(() => void g.join('QQ22').then(x => (said = x)));
+  await flush();
+  act(() => r.unmount());
+  mockServer.wait = null;
+  mockServer.posts = [];
+  mockServer.s = {...mockServer.s, code: 'QQ22'};
+  come();
+  await flush();
+  expect(said).toBeNull();
+  expect(mockServer.posts).toEqual(['/QQ22/leave']);
+  expect(mockSocket.on.size).toBe(0); // (nothing follows it any more)
+});
