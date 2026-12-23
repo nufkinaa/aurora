@@ -58,13 +58,13 @@ const supervisedBy = () => supervisor.detect();
 const deps = {
   now: () => Date.now(),
   memory: () => process.memoryUsage(),
-  cpus: () => os.cpus(),
   heapLimit: () => require("v8").getHeapStatistics().heap_size_limit,
   available: () => require("./resources").memAvailable(),
   limits: () => memlimits.limits(),
   busyWhy: () => require("./audience").busyWhy(),
   supervised: supervisedBy,
   shutdown: (o) => require("./shutdown").run(o),
+  cpus: () => os.cpus(),
 };
 
 const mb = (b) => Math.round(b / MB);
