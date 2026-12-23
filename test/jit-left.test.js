@@ -81,3 +81,21 @@ test("an iPhone's encoded film is counted for what it costs, and its first piece
   left = true;
   await asked;
 });
+
+test("the first piece of an encoded film is on disk before the next encoder is started", async () => {
+  const { dir, job } = mk({ enc: true });
+  let left = false;
+  const ts = { ...enc, fmt: null };
+  const asked = jit.ensureSegment(dir, job, ts, 20, { gone: () => left });
+  const [run] = job.producers;
+  assert.equal(run.fast, true);
+  let had = null;
+  atStart = () => { had = fs.existsSync(jit.segPath(dir, 20, null)); };
+  groups(run, 1, "ts");
+  J.advance(dir, job, run);
+  assert.ok(await asked);
+  await run.queue;
+  assert.equal(started.length, 2);
+  assert.equal(job.producers[0].fromSeg, 21);
+  assert.equal(had, true, "starting a program takes 10 ms and more, and somebody is waiting");
+});

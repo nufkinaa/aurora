@@ -1061,7 +1061,7 @@ const advance = (dir, job, run) => {
     // rest at the ladder's own preset
     if (run.fast && !run.handed && run.nextSeg - run.fromSeg >= (job.per || 1)) {
       run.handed = true;
-      run.queue = run.queue.then(() => handOver(dir, job, run)).catch(() => {});
+      run.handAfter = seg;
     }
     // how much film this encoder has made since it started, and whether
     // somebody is waiting on it — encbudget notices one that falls behind
@@ -1085,6 +1085,7 @@ const advance = (dir, job, run) => {
       .catch((err) => {
         if (!run.stopped) failJob(dir, job, `could not publish segment ${seg}: ${err.message}`, false);
       });
+    if (run.handAfter === seg) run.queue = run.queue.then(() => handOver(dir, job, run)).catch(() => {});
     // It has reached where another producer of this job started and is still going: from
     // here on the two would make the same segments. Its readers are the other one's now.
     // (What a producer decided before it is stopped is still published: the queue above
