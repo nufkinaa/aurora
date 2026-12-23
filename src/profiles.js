@@ -844,9 +844,9 @@ const recordAccess = (profileId, { ip, device, failed = false } = {}) => {
     return;
   }
   const stale = now - (row.last || 0) > ACCESS_TOUCH_MS;
-  row.last = now;
-  if (failed) row.fails++;
+  if (failed) { row.fails++; row.in = row.in || (row.count && row.last) || 0; }
   else { row.count++; row.in = now; }
+  row.last = now;
   if (failed || stale) store.save(profileId);
 };
 

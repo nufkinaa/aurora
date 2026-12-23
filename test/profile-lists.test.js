@@ -162,6 +162,9 @@ test("a wrong password is not a visit of the person whose password it is", () =>
   assert.equal(profiles.lastSeenBefore("ann"), t0 - 90 * DAY, "red before: \"last seen today\", and what was kept for her while she is away was let go");
   store.data.access.ann = [{ key: "a|b", ip: "a", first: 1, last: 5000, count: 3, fails: 1 }, { key: "c|d", ip: "c", first: 1, last: 9000, count: 0, fails: 2 }];
   assert.equal(profiles.lastSeenBefore("ann"), 5000, "(rows from before)");
+  store.data.access.ann = [{ key: "10.0.0.8|TV/Android", ip: "10.0.0.8", first: 1, last: t0 - 90 * DAY, count: 3, fails: 0 }];
+  at(t0, { failed: true });
+  assert.equal(profiles.lastSeenBefore("ann"), t0 - 90 * DAY, "(and a guess on one of those)");
 });
 
 test("whoever asks for a title in the name of no profile leaves no history behind", async () => {
