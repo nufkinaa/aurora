@@ -55,6 +55,8 @@ object HomeScreenRows {
   // the picture-cache names each writer last referred to (sweepArt)
   private const val KEY_ART_NEXT = "artNext"
   private const val KEY_ART_ROW = "artRow"
+  // the channel and the version of the app whose icon it has (storeLogo)
+  private const val KEY_LOGO = "logo"
 
   const val CHANNEL_NAME = "Aurora"
   private const val JOB_ID = 48151
@@ -188,18 +190,18 @@ object HomeScreenRows {
 
   // The row's icon: the app's own, drawn into a bitmap (the launcher icon is an
   // adaptive drawable, which BitmapFactory cannot decode — the first cut left
-  // the row without one). Stored once per run.
-  private var logoStored = false
+  // the row without one). Stored once for each version of the app.
   private fun storeLogo(ctx: Context, id: Long) {
-    if (logoStored) return
+    val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    val logo = "$id/${BuildConfig.VERSION_CODE}"
+    if (prefs.getString(KEY_LOGO, null) == logo) return
     try {
       val d = ctx.packageManager.getApplicationIcon(ctx.packageName)
       val bmp = android.graphics.Bitmap.createBitmap(160, 160, android.graphics.Bitmap.Config.ARGB_8888)
       val canvas = android.graphics.Canvas(bmp)
       d.setBounds(0, 0, 160, 160)
       d.draw(canvas)
-      ChannelLogoUtils.storeChannelLogo(ctx, id, bmp)
-      logoStored = true
+      if (ChannelLogoUtils.storeChannelLogo(ctx, id, bmp)) prefs.edit().putString(KEY_LOGO, logo).apply()
     } catch (e: Exception) {
       Log.w(TAG, "logo not stored: ${e.message}")
     }
