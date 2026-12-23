@@ -109,7 +109,7 @@ const pictures = () => {
         ask(`/api/franchises/for/${id}?type=movie&tmdbId=${m.tmdbId || ""}&profile=${P}`, plain), ask(`/api/trailer?imdbId=${id}&type=movie`, plain),
       ]);
       under.cast.push(cast); under.alike.push(alike); under.series.push(series); under.trailer.push(trailer);
-      const p = i < 6 && (JSON.parse(cast.body.toString()).cast || [])[0];
+      const p = i < 6 && (JSON.parse(cast.body.toString()).cast || []).find((c) => c.id);
       if (p && p.id) people.push(await ask(`/api/person/${encodeURIComponent(p.id)}?of=${id}&type=movie`, plain));
       await sleep(300);
     }

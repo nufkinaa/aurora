@@ -371,8 +371,19 @@ const create = (deps = {}) => {
     const hit = titles().data[titleKey(c)];
     return fresh(hit, hit && hit.a == null && !hit.c ? TITLE_UNRATED_TTL : TITLE_TTL) ? hit : null;
   };
+  // (the recommender's record of a title says the same, by the same rules, and costs no call;
+  // one without an age rating is asked again, for the children)
+  const indexed = deps.indexed || ((c) => {
+    const r = require("./recs/titleindex").byTmdb(c.k === "t" ? "tv" : "movie", c.id);
+    return r && !r.lite && (r.cert || r.age != null) ? r : null;
+  });
   const titleFetch = (c) => once(`t|${titleKey(c)}`, async () => {
     const show = c.k === "t";
+    const known = indexed(c);
+    if (known) {
+      put(titles(), titleKey(c), { i: known.id, c: known.cert, a: known.age, ...(known.adult ? { x: 1 } : {}) }, MAX_TITLES);
+      return titles().data[titleKey(c)];
+    }
     const d = await getJson(show
       ? `/tv/${c.id}?append_to_response=external_ids,content_ratings`
       : `/movie/${c.id}?append_to_response=external_ids,release_dates`);
