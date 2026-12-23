@@ -90,6 +90,20 @@ test("opening a film's page changes nobody's Home: the same bytes, so a device t
   assert.equal(JSON.stringify(await get("/api/home")), before);
 });
 
+test("kept Homes are looked at every three seconds: what is trending is compared with the library until it is there, not each time", (t) => {
+  const { homeStamp } = S("routes/api")._internals;
+  let there = null;
+  const asked = t.mock.method(S("media/discover"), "trendingCached", () => there).mock;
+  const before = homeStamp("ann");
+  assert.equal(homeStamp("ann"), before);
+  there = { movies: [], shows: [] };
+  const after = homeStamp("ann");
+  assert.notEqual(after, before, "a Home made without it is made again");
+  const n = asked.callCount();
+  for (let i = 0; i < 120; i++) assert.equal(homeStamp("ann"), after);
+  assert.equal(asked.callCount(), n);
+});
+
 test("library/for: another title that only begins with the same letters is not the one we have", async () => {
   imdb.remember("Up", "movie", 2009, "tt1049413");
   const ask = async (imdbId, title, year) => (await get(`/api/library/for?type=movie&imdbId=${imdbId}&title=${encodeURIComponent(title)}&year=${year}`)).item;

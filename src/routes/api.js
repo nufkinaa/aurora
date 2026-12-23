@@ -683,8 +683,11 @@ const bodyOf = (body, blur) => {
 const recsRev = () => { try { return recsLib()._internals.state.gen; } catch { return 0; } };
 // (…and what the household recommended to this profile: media/household.js)
 const householdRev = (profileId) => { try { return householdLib().instance().stamp(profileId); } catch { return 0; } };
-// (its three great sources come into memory one after another when the server starts)
-const homeWhole = () => `${hero.poolCached().length ? 1 : 0}${discover.trendingCached() ? 1 : 0}${recsRev() ? 1 : 0}`;
+// (its three great sources come into memory one after another when the server starts. What
+// is trending is asked for only until it is there: that compares four hundred titles with the
+// library, and this runs for every kept Home, every three seconds)
+let trends = false;
+const homeWhole = () => `${hero.poolCached().length ? 1 : 0}${(trends = trends || !!discover.trendingCached()) ? 1 : 0}${recsRev() ? 1 : 0}`;
 const homeStamp = (profileId) =>
   `${libraryStamp()}.${homeWhole()}.${settingsLib().rev}.${profiles.shapeStamp()}.${profileId ? profiles.signalsStamp(profileId) : 0}.${profileId ? householdRev(profileId) : 0}.${dayNumber()}`;
 const homeSoft = () => `${librarySoft()}.${hero.poolStamp()}.${availability.stamp()}.${recsRev()}`;
