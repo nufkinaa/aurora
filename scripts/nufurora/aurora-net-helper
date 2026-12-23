@@ -15,8 +15,8 @@
 # Commands (one line of JSON on stdout each time, exit 0 when ok):
 #   status   what is in force now, and whether this helper's settings are there
 #   apply    BBR + fq + no slow start after a pause + at most 128 kB unsent in a
-#            socket, now and after a reboot (and HTTP/3's UDP buffers raised to
-#            7.5 MB, never lowered)
+#            socket, now and after a reboot (and a socket's whole size raised to
+#            16 MB, HTTP/3's UDP buffers to 7.5 MB, never lowered)
 #   undo     the values from before the first apply; the settings files removed
 #   caddy-h2 Caddy serves HTTP/1.1 + HTTP/2 only (no HTTP/3: Caddy's QUIC has
 #            its own sending, which BBR does not steer). A marked block in the
@@ -72,6 +72,10 @@ UDP_BUF=7500000
 # that is asked for afterwards on the same connection (a title, a jump in the
 # film) waits until it is through (docs/nufurora.md).
 LOWAT=131072
+# ... and how much a socket may hold in all, what is on its way included. With the
+# limit alone a film came slower than before on fast lines (the kernel's usual 4 MB
+# are full too early: 147 -> 136 Mbit/s on 200 with 1 % lost); with 16 MB, faster (184).
+TCP_BUF=16777216
 CADDYFILE="$R/etc/caddy/Caddyfile"
 MARK_A="# aurora-net-helper: HTTP/1.1 + HTTP/2 only (Aurora admin -> Server -> Network for streaming)"
 MARK_B="# /aurora-net-helper"
@@ -113,6 +117,7 @@ rd() { local v; v=$(head -c 300 "$P/$1" 2>/dev/null | tr -d '\n' | tr -s '\t ' '
 wr() { printf '%s\n' "$2" > "$P/$1"; }
 word() { [[ "$1" =~ ^[a-z0-9_]{1,32}$ ]]; }
 num() { [[ "$1" =~ ^[0-9]{1,12}$ ]]; }
+three() { [[ "$1" =~ ^[0-9]{1,12}\ [0-9]{1,12}\ [0-9]{1,12}$ ]]; }
 
 iface() { ip route show default 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="dev"){print $(i+1); exit}}'; }
 # the queue the packets wait in: the root's own, or (multi-queue cards) its first child's
@@ -176,7 +181,10 @@ case "$ACTION" in
         || out_fail write "could not write $STATE"
     fi
     # (an older helper's note of what was there does not know this one)
-    grep -q '^lowat=' "$STATE" || printf 'lowat=%s\n' "$(rd net/ipv4/tcp_notsent_lowat)" >> "$STATE" || out_fail write "could not write $STATE"
+    tcpw=$(rd net/ipv4/tcp_wmem)
+    grep -q '^lowat=' "$STATE" || printf 'lowat=%s\ntcpwmem=%s\n' "$(rd net/ipv4/tcp_notsent_lowat)" "$tcpw" >> "$STATE" || out_fail write "could not write $STATE"
+    three "$tcpw" || tcpw="4096 16384 4194304"
+    [ "${tcpw##* }" -ge "$TCP_BUF" ] || tcpw="${tcpw% *} $TCP_BUF"
     rmem=$(rd net/core/rmem_max); wmem=$(rd net/core/wmem_max)
     num "$rmem" && [ "$rmem" -ge "$UDP_BUF" ] || rmem=$UDP_BUF
     num "$wmem" && [ "$wmem" -ge "$UDP_BUF" ] || wmem=$UDP_BUF
@@ -188,6 +196,7 @@ case "$ACTION" in
       echo "net.ipv4.tcp_congestion_control = bbr"
       echo "net.ipv4.tcp_slow_start_after_idle = 0"
       echo "net.ipv4.tcp_notsent_lowat = $LOWAT"
+      echo "net.ipv4.tcp_wmem = $tcpw"
       echo "net.core.rmem_max = $rmem"
       echo "net.core.wmem_max = $wmem"
     } > "$CONF.tmp" && mv -f "$CONF.tmp" "$CONF" || out_fail write "could not write $CONF"
@@ -196,6 +205,7 @@ case "$ACTION" in
     wr net/ipv4/tcp_congestion_control bbr || out_fail sysctl "the kernel refused BBR"
     wr net/ipv4/tcp_slow_start_after_idle 0 || out_fail sysctl "the kernel refused slow_start_after_idle"
     wr net/ipv4/tcp_notsent_lowat "$LOWAT" || out_fail sysctl "the kernel refused tcp_notsent_lowat"
+    wr net/ipv4/tcp_wmem "$tcpw" || true
     wr net/core/rmem_max "$rmem" || true
     wr net/core/wmem_max "$wmem" || true
     qnow=true
@@ -205,7 +215,7 @@ case "$ACTION" in
 
   undo)
     [ $# -eq 1 ] || out_fail args "undo takes no arguments"
-    cc=cubic; qdisc=fq_codel; ssai=1; lowat=4294967295; rmem=""; wmem=""; queue=fq_codel
+    cc=cubic; qdisc=fq_codel; ssai=1; lowat=4294967295; tcpw=""; rmem=""; wmem=""; queue=fq_codel
     if [ -s "$STATE" ]; then
       while IFS='=' read -r k v; do
         case "$k" in
@@ -213,6 +223,7 @@ case "$ACTION" in
           qdisc) word "$v" && qdisc=$v ;;
           ssai) [[ "$v" =~ ^[01]$ ]] && ssai=$v ;;
           lowat) num "$v" && lowat=$v ;;
+          tcpwmem) three "$v" && tcpw=$v ;;
           rmem) num "$v" && rmem=$v ;;
           wmem) num "$v" && wmem=$v ;;
           queue) word "$v" && queue=$v ;;
@@ -224,6 +235,7 @@ case "$ACTION" in
     wr net/core/default_qdisc "$qdisc" || out_fail sysctl "the kernel refused the queue $qdisc"
     wr net/ipv4/tcp_congestion_control "$cc" || out_fail sysctl "the kernel refused $cc"
     wr net/ipv4/tcp_slow_start_after_idle "$ssai" || true
+    [ -n "$tcpw" ] && { wr net/ipv4/tcp_wmem "$tcpw" || true; } # (before the limit goes)
     wr net/ipv4/tcp_notsent_lowat "$lowat" || true
     [ -n "$rmem" ] && { wr net/core/rmem_max "$rmem" || true; }
     [ -n "$wmem" ] && { wr net/core/wmem_max "$wmem" || true; }

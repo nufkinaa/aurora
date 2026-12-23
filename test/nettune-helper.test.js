@@ -62,6 +62,7 @@ const PROC = {
   "net/core/default_qdisc": "fq_codel",
   "net/ipv4/tcp_slow_start_after_idle": "1",
   "net/ipv4/tcp_notsent_lowat": "4294967295",
+  "net/ipv4/tcp_wmem": "4096\t16384\t4194304",
   "net/ipv4/tcp_available_congestion_control": "reno cubic",
   "net/core/rmem_max": "212992",
   "net/core/wmem_max": "212992",
@@ -144,6 +145,7 @@ test("apply: BBR, fq on every queue of the card, no slow start after a pause, ke
     assert.equal(s.defaultQdisc, "fq");
     assert.equal(s.slowStartAfterIdle, "0");
     assert.equal(s.notsentLowat, "131072", "a press is not kept behind the film that is loading");
+    assert.equal(sb.proc("net/ipv4/tcp_wmem"), "4096 16384 16777216", "and a fast line is still filled");
     assert.equal(s.queue, "fq");
     assert.equal(s.queueNow, true);
     assert.equal(s.file, true);
@@ -152,7 +154,7 @@ test("apply: BBR, fq on every queue of the card, no slow start after a pause, ke
     assert.doesNotMatch(sb.queues(), /fq_codel/, "both children of mq are fq now");
     assert.match(sb.queues(), /^qdisc mq 0: root/m, "the multi-queue root stays");
     const conf = sb.file(CONF);
-    for (const l of ["net.core.default_qdisc = fq", "net.ipv4.tcp_congestion_control = bbr", "net.ipv4.tcp_slow_start_after_idle = 0", "net.ipv4.tcp_notsent_lowat = 131072", "net.core.rmem_max = 7500000"]) assert.ok(conf.includes(l), conf);
+    for (const l of ["net.core.default_qdisc = fq", "net.ipv4.tcp_congestion_control = bbr", "net.ipv4.tcp_slow_start_after_idle = 0", "net.ipv4.tcp_notsent_lowat = 131072", "net.ipv4.tcp_wmem = 4096 16384 16777216", "net.core.rmem_max = 7500000"]) assert.ok(conf.includes(l), conf);
     assert.equal(sb.file(MODS).trim(), "tcp_bbr");
     assert.ok(sb.calls().includes("modprobe tcp_bbr"));
     assert.match(sb.file(STATE), /^cc=cubic$/m);
@@ -171,6 +173,7 @@ test("undo after two applies: the values from before the FIRST one, files gone",
     assert.equal(u.defaultQdisc, "fq_codel");
     assert.equal(u.slowStartAfterIdle, "1");
     assert.equal(u.notsentLowat, "4294967295");
+    assert.equal(sb.proc("net/ipv4/tcp_wmem"), "4096 16384 4194304");
     assert.equal(u.queue, "fq_codel");
     assert.equal(sb.proc("net/core/rmem_max"), "212992");
     assert.equal(sb.queues(), MQ);
@@ -191,6 +194,7 @@ test("a server where the helper before this one was applied: the way back learns
     const u = sb.run(["undo"]);
     assert.equal(u.cc, "cubic");
     assert.equal(u.notsentLowat, "4294967295");
+    assert.equal(sb.proc("net/ipv4/tcp_wmem"), "4096 16384 4194304");
   } finally { sb.done(); }
 });
 
@@ -203,12 +207,13 @@ test("a card with one queue: the root itself becomes fq and comes back", { skip:
   } finally { sb.done(); }
 });
 
-test("big UDP buffers already there are never lowered", { skip: SKIP }, () => {
-  const sb = sandbox({ proc: { "net/core/rmem_max": "16777216" } });
+test("big buffers already there are never lowered", { skip: SKIP }, () => {
+  const sb = sandbox({ proc: { "net/core/rmem_max": "16777216", "net/ipv4/tcp_wmem": "8192 65536 33554432" } });
   try {
     sb.run(["apply"]);
     assert.equal(sb.proc("net/core/rmem_max"), "16777216");
     assert.equal(sb.proc("net/core/wmem_max"), "7500000");
+    assert.equal(sb.proc("net/ipv4/tcp_wmem"), "8192 65536 33554432");
   } finally { sb.done(); }
 });
 
@@ -239,9 +244,10 @@ test("a tampered 'before' file is read as words and numbers only", { skip: SKIP 
   const sb = sandbox();
   try {
     sb.run(["apply"]);
-    fs.writeFileSync(path.join(sb.root, ...STATE.split("/")), "cc=cubic; touch /tmp/x\nqdisc=$(id)\nssai=7\nrmem=12abc\nqueue=fq_codel\n");
+    fs.writeFileSync(path.join(sb.root, ...STATE.split("/")), "cc=cubic; touch /tmp/x\nqdisc=$(id)\nssai=7\nrmem=12abc\nqueue=fq_codel\ntcpwmem=1 2; id 3\n");
     const u = sb.run(["undo"]);
     assert.equal(u.ok, true);
+    assert.equal(sb.proc("net/ipv4/tcp_wmem"), "4096 16384 16777216", "nothing readable to go back to: left");
     assert.equal(u.cc, "cubic", "the bad value falls back to the default");
     assert.equal(u.defaultQdisc, "fq_codel");
     assert.equal(u.slowStartAfterIdle, "1");

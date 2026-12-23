@@ -89,10 +89,39 @@ the line full. The section shows which is on, how much is sent twice (above abou
 
 | Button | What it does |
 | --- | --- |
-| Turn on BBR | BBR with the `fq` queue, no slow start after a pause, larger UDP buffers. Kept after a reboot. Films already playing switch when they next connect. |
+| Turn on BBR | BBR with the `fq` queue, no slow start after a pause, at most 128 kB waiting in a connection, larger TCP and UDP buffers. Kept after a reboot. Films already playing switch when they next connect. |
 | Undo | puts back the values from before |
 | Use HTTP/2 for video | tells Caddy not to offer HTTP/3, whose own sending BBR does not steer. The Caddyfile is checked first and put back if the reload fails. |
 | Back to HTTP/3 | takes that block out again |
+
+**At most 128 kB waiting in a connection** (`net.ipv4.tcp_notsent_lowat`). A browser and
+the apps ask for everything over one HTTP/2 connection. While a film loads, the kernel
+takes up to 4 MB of it into that connection, and a jump in the film waits until all of it
+is through. With 72 ms between server and person, the jump's first byte:
+
+| Line | without the limit | with it |
+| --- | --- | --- |
+| 8 Mbit/s | 2.5 s | 0.23 s |
+| 20 Mbit/s | 1.6 s | 0.12 s |
+| 50 Mbit/s | 0.56 s | 0.10 s |
+| 200 Mbit/s | 0.16 s | 0.13 s |
+
+The limit alone would make a film slower on a fast line that loses a little (200 Mbit/s with
+1 % lost: 147 to 135 Mbit/s), so a connection may also hold 16 MB in all instead of 4
+(`net.ipv4.tcp_wmem`). With both, it loads faster than before (184), and as fast as before
+on slower lines. The two belong together. Measured with `tools/front-door/line.js`, not on
+this server.
+
+HTTP/3 does not have this wait. Both came with the helper's version 2: after an update from
+version 1, install the helper once more and press the button once more. To take out the two
+and keep BBR (4 MB is Linux's usual; `/var/lib/aurora-net-helper/before` has this server's own):
+
+```bash
+sudo sysctl -w net.ipv4.tcp_wmem="4096 16384 4194304" net.ipv4.tcp_notsent_lowat=4294967295
+sudo sed -i '/tcp_wmem/d; /tcp_notsent_lowat/d' /etc/sysctl.d/90-aurora-streaming.conf
+```
+
+(The section then offers the button again.)
 
 **The Caddyfile** should have `keepalive 60s` and, from Caddy 2.11.6 on, `write_idle 15m`:
 [operations.md](operations.md#behind-a-reverse-proxy). `caddy version` says which it is.
