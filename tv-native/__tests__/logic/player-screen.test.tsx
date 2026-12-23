@@ -250,6 +250,24 @@ describe('the intro', () => {
     await report(21);
     expect(mockVideo.seeks).toEqual([]); // (once is enough: it is not taken away again)
   });
+
+  // (it leaves the focus with someone on the bar's buttons, and the app said it had moved it: the next UP
+  // was taken for one that moved nothing, and opened the subtitles)
+  test('it comes while someone is on the bar: UP from the buttons goes to the time line, and no more', async () => {
+    mockServer.introAuto = {intro: {start: 20, end: 80}};
+    const go = (id: string) => act(async () => drawn().findAll(n => n.props.uiId === id && n.props.node)[0].props.node.requestTVFocus());
+    await open({...episode, id: 'f1', showId: 's2', showTitle: 'Fargo'}); // (nobody said "always" of this one)
+    await start(10);
+    await key('select');
+    await key('select');
+    await go('player.settings.open');
+    await report(21);
+    expect(said()).toContain('Skip intro');
+    expect(mockFocus.on?.id).toContain('Settings');
+    await go('player.scrub');
+    await key('up', 1);
+    expect(mockFocus.on?.id).toContain('playing');
+  });
 });
 
 test('an intro said to be wrong is not offered again in that episode; one an older Aurora put away stays away for the show', async () => {
