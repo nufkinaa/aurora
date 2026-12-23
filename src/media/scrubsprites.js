@@ -142,7 +142,9 @@ const readIndex = (file) => {
     if (memo.size > 5000) memo.clear();
     memo.set(dir, idx);
     return idx;
-  } catch {
+  } catch (e) {
+    // (damaged by a power cut: the folder's name says "made", so it goes, and is made again)
+    if (e instanceof SyntaxError) { try { fs.rmSync(dir, { recursive: true, force: true }); } catch {} }
     return null;
   }
 };
