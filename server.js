@@ -81,13 +81,15 @@ for (const ev of ["uncaughtException", "unhandledRejection"]) {
   }
 }
 
-// While this file still runs a throw ends the process: the rest of the server would be
-// missing, with the port open. The supervisor starts it again.
-let whole = false; // (true on the last line)
+// …but not a throw of this file itself, before its last line (one module could not be
+// read: a virus scanner held it, an update was half way). That left a process without a
+// port, alive for whoever watches it: the keeper waited ten minutes, pm2 for ever.
+let started = false; // (true one turn after the last line: the file runs in one go)
+setImmediate(() => { started = true; });
 process.on("uncaughtException", (err) => {
   if (isDroppedWebPeer(err)) return noteDroppedWebPeer();
   console.error("[uncaughtException]", err && err.stack ? err.stack : err);
-  if (!whole) process.exit(1);
+  if (!started) process.exit(1);
 });
 process.on("unhandledRejection", (reason) => {
   if (isDroppedWebPeer(reason)) return noteDroppedWebPeer();
@@ -779,4 +781,3 @@ server.on("listening", async () => {
 });
 // (the port was not free yet at the top of this file)
 if (!server.listening) server.listen(AT);
-whole = true;
