@@ -140,9 +140,12 @@ class RowStore {
     if (!made || made.version !== this.version || mtime > made.at) this.d.q.make.run(this.name, Math.max(Date.now(), Math.ceil(mtime)), this.version);
   }
 
+  _jsonFile(version = this.version) { return path.join(this.dir, `${this.name}-rows${version > 1 ? `-${version}` : ""}.json`); }
+
   _openJson(legacy) {
     this.keepBytes = Infinity;
-    const file = path.join(this.dir, `${this.name}-rows.json`);
+    const file = this._jsonFile();
+    for (let v = 1; v < this.version; v++) { try { fs.unlinkSync(this._jsonFile(v)); } catch {} }
     const fresh = !fs.existsSync(file);
     this.json = new JsonStore(file, {});
     if (fresh && legacy) { try { this.json.data = { ...legacy.rows(JSON.parse(fs.readFileSync(legacy.file, "utf8"))) }; } catch {} }
@@ -286,7 +289,7 @@ class RowStore {
       for (const k of [...s.rows.keys()]) if (!s.unsaved.has(k)) s.rows.delete(k);
       s.d = d;
       if (d) { try { d.q.make.run(s.name, Date.now(), s.version); } catch {} }
-      else { s.json = new JsonStore(path.join(s.dir, `${s.name}-rows.json`), {}); s.keepBytes = Infinity; }
+      else { s.json = new JsonStore(s._jsonFile(), {}); s.keepBytes = Infinity; }
       s.rev++;
       s._soon();
     }

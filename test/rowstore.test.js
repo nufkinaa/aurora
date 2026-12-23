@@ -108,6 +108,32 @@ test("without SQLite: the same store, in memory and one JSON file", () => {
   } finally { delete process.env.AURORA_SQLITE; }
 });
 
+for (const how of ["with", "without"]) test(`rows of another version are dropped at the start, ${how} SQLite`, { skip: how === "with" && !sqlite && "no node:sqlite" }, () => {
+  const dir = path.join(folder(), "cache");
+  if (how === "without") process.env.AURORA_SQLITE = "0";
+  const start = (version) => { closeAll(); return new RowStore("films", { dir, version }); };
+  const stop = (s) => { s.flush(); if (s.json) s.json.flush(); };
+  try {
+    let s = start(1);
+    s.set("a", { shape: 1 });
+    stop(s);
+    s = start(1);
+    assert.deepEqual(s.get("a"), { shape: 1 });
+    s = start(2); // (the update)
+    assert.equal(s.size, 0);
+    s.set("a", { shape: 2 });
+    stop(s);
+    s = start(2);
+    assert.deepEqual(s.get("a"), { shape: 2 });
+    s = start(3);
+    assert.equal(s.size, 0);
+    s.set("a", { shape: 3 });
+    stop(s);
+    closeAll();
+    if (how === "without") assert.deepEqual(fs.readdirSync(dir), ["films-rows-3.json"], "the files of older versions are gone");
+  } finally { delete process.env.AURORA_SQLITE; }
+});
+
 test("pages that never reached the disk (a power cut): the file is started again, the stores already open keep what they have, the server starts", { skip: !sqlite && "no node:sqlite" }, () => {
   const dir = folder();
   const note = (v) => ({ at: v.at });
