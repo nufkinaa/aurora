@@ -213,6 +213,27 @@ test("the website's Google sign-in is the browser's that began it: a link sent t
   });
 });
 
+test("the phone app's Google sign-in is the phone's: a new password in the browser does not sign the app out", async () => {
+  await withServer("closed", async (call) => {
+    await addProfile("p-ana", { username: "ana", password: "ana-pass", googleSub: "g-ana" });
+    google.mockActive = () => true;
+    try {
+      const verifier = crypto.randomBytes(32).toString("base64url");
+      const challenge = crypto.createHash("sha256").update(verifier).digest("base64url");
+      // (the tab is Chrome; the app itself trades the code)
+      const start = await call("GET", `/api/auth/google/app-start?challenge=${challenge}`, null, WEB);
+      const back = await call("GET", `/api/auth/google/web-callback?code=g-ana&state=${new URL(start.location).searchParams.get("state")}`, null, WEB);
+      assert.equal(sessions.listFor("p-ana").length, 0, "nobody has collected it yet: no sign-in lies about");
+      const app = (await call("POST", "/api/auth/google/app-finish", { code: back.location.split("code=")[1], verifier }, PHONE)).body;
+      assert.equal(sessions.listFor("p-ana")[0].kind, "phone");
+      const web = (await call("POST", "/api/auth/login", { username: "ana", password: "ana-pass" }, WEB)).body;
+      const changed = await call("POST", "/api/auth/password", { currentPassword: "ana-pass", newPassword: "ana-pass-2" }, { ...WEB, "X-Session": web.session });
+      assert.equal(changed.status, 200);
+      assert.equal((await call("GET", "/api/me", null, { ...PHONE, "X-Session": app.session })).body.user?.id, "p-ana");
+    } finally { google.mockActive = () => false; }
+  });
+});
+
 
 test("one address cannot use up everybody's Google sign-ins on the website", async () => {
   await withServer("closed", async (call) => {

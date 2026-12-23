@@ -108,16 +108,6 @@ const revokeAllFor = (profileId, { remember = false } = {}) => {
   return n;
 };
 
-// A sign-in made before its keeper was asked how long (Google's popup comes
-// back to the server first): from here on it is for this visit only.
-const makeVisit = (sid) => {
-  const row = store.data[hash(String(sid || ""))];
-  if (!row) return;
-  row.visit = true;
-  row.expiresAt = Date.now() + VISIT_MS;
-  store.save();
-};
-
 // A browser's session (one from before `kind` was kept is known by its browser).
 const isWeb = (row) => (row.kind ? row.kind === "web" : !!(row.device && row.device.browser && row.device.browser !== "Other"));
 
@@ -156,4 +146,4 @@ const prune = () => {
   }
 };
 
-module.exports = { create, get, makeVisit, revoke, revokeAllFor, revokeAllExcept, wasEnded, listFor, _internals: { hash, store, TTL_MS, VISIT_MS, prune, ended } };
+module.exports = { create, get, revoke, revokeAllFor, revokeAllExcept, wasEnded, listFor, _internals: { hash, store, TTL_MS, VISIT_MS, prune, ended } };

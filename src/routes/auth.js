@@ -643,8 +643,7 @@ router.post("/api/auth/google/poll", async (req, res) => {
     gPolls.delete(pollId);
     if (p.reset) return res.json({ ok: true, reset: p.reset });
     if (p.childReset) return res.json({ ok: true, childReset: p.childReset });
-    if (visitOnly(req)) sessions.makeVisit(p.session);
-    setSessionCookie(req, res, p.session);
+    giveCookie(req, res, p.session);
     return res.json(outcomeBody(p));
   }
   if (Date.now() > p.expiresAt) {
@@ -800,7 +799,7 @@ router.get("/api/auth/google/web-callback", async (req, res) => {
       const prof = profiles.list().find((x) => x.id === st.linkProfileId);
       st.outcome = { linked: true, user: prof ? profiles.signinPub(prof) : null };
     } else {
-      st.outcome = googleOutcomeFor(info, req, st.intent);
+      st.info = info; // (what it means is worked out for whoever collects it: finished, below)
     }
   } catch (err) {
     st.outcome = {
@@ -814,26 +813,30 @@ router.get("/api/auth/google/web-callback", async (req, res) => {
     gStates.delete(stateKey);
     const code = crypto.randomBytes(32).toString("base64url");
     for (const [k, v] of handoffs) if (v.expiresAt < Date.now()) handoffs.delete(k);
-    handoffs.set(sha(code), { challenge: st.app.challenge, outcome: st.outcome, expiresAt: Date.now() + HANDOFF_TTL_MS });
+    handoffs.set(sha(code), { challenge: st.app.challenge, intent: st.intent, info: st.info, outcome: st.outcome, expiresAt: Date.now() + HANDOFF_TTL_MS });
     return res.redirect(`aurora-phone://auth/google?code=${encodeURIComponent(code)}`);
   }
   page("Done. You can close this window.");
 });
 
+// The outcome, for the device that asks for it: the sign-in is the phone app's or the page's
+// own, not one of the browser window Google was opened in (which made the phone's session a
+// "browser", ended by the next change of password).
+const finished = (x, req) => x.outcome || (x.info ? googleOutcomeFor(x.info, req, x.intent) : {});
+
 router.post("/api/auth/google/web-finish", (req, res) => {
   const key = String((req.body || {}).state || "");
   const st = gStates.get(key);
-  if (!st || !st.outcome || st.app) return res.status(404).json({ error: "nothing finished for that sign-in attempt" });
-  const o = st.outcome;
+  if (!st || !(st.outcome || st.info) || st.app) return res.status(404).json({ error: "nothing finished for that sign-in attempt" });
   gStates.delete(key);
+  const o = finished(st, req);
   if (o.error) return res.status(401).json({ error: o.error });
   if (o.linked) return res.json({ ok: true, linked: true, user: o.user });
   // hand the verified identity to the signup endpoint via the same pollId
   // channel the device flow uses — one consumption path
   if (o.signupSub) return res.json(holdSignup(o.signupSub));
   if (o.reset || o.childReset) return res.json(outcomeBody(o));
-  if (visitOnly(req)) sessions.makeVisit(o.session);
-  setSessionCookie(req, res, o.session);
+  giveCookie(req, res, o.session);
   res.json(outcomeBody(o));
 });
 
@@ -863,7 +866,7 @@ router.post("/api/auth/google/app-finish", (req, res) => {
     authlog.add("google-handoff-refused", { ip, device: logDevice(req), outcome: "wrong device" });
     return res.status(400).json({ error: "This sign-in was started on another device. Start again with Google here.", code: "wrong-device" });
   }
-  const o = h.outcome || {};
+  const o = finished(h, req);
   if (o.error) return res.status(401).json({ error: o.error });
   if (o.signupSub) return res.json(holdSignup(o.signupSub));
   if (o.reset || o.childReset) return res.json(outcomeBody(o));
