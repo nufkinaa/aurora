@@ -54,6 +54,17 @@ test("the next episode has not aired: nothing next, and when it comes", () => {
   assert.deepStrictEqual([r.soon.season, r.soon.episode, r.soon.released], [1, 4, "2026-12-01T00:00:00Z"], "the player says when it comes");
 });
 
+test("two copies of an episode on disk: after the first comes the next episode, not the second copy", () => {
+  const libFlat = [ep(1, 1), ep(1, 2), ep(1, 2, { id: "s1e2-copy", fileName: "Show S01E02 (2).mkv" }), ep(1, 3)];
+  for (const cur of [libFlat[1], libFlat[2]]) {
+    const r = decide({ cur, libFlat, show, real: null, imdbId: null, now: NOW });
+    assert.deepStrictEqual([r.next && r.next.id, r.why], ["s1e3", "adjacent"], cur.id);
+  }
+  // …and with nothing behind them there is nothing to start by itself
+  const last = decide({ cur: libFlat[1], libFlat: libFlat.slice(0, 3), show, real: null, imdbId: null, now: NOW });
+  assert.strictEqual(last.next, null);
+});
+
 test("specials are never next, and a special that is playing falls back to the next file", () => {
   const seasons = [{ number: 0, episodes: [{ season: 0, episode: 1, title: "Special" }] }, ...real({ 1: 3 })];
   // S1E3 is the last real one: the special listed in season 0 is not "next"
