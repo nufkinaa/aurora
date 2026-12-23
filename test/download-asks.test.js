@@ -341,3 +341,39 @@ test("the disk gate counts what is on its way to the same drive, and nothing of 
   assert.equal(D.diskGate("movie", 10 * GB).ok, false, "the season counts on the drive it goes to");
   assert.deepEqual(films.map((r) => counted[r]), [300 * GB, 0]);
 });
+
+test("the disk gate: what downloads to another drive has all of its file still to land; what goes on after a restart only the rest", async (t) => {
+  await reset();
+  const [disk, drives] = [S("lib/disk"), S("lib/drives")];
+  const real = [disk.spaceSync, drives.onPath, engine.STAGING_ROOT];
+  t.after(() => { [disk.spaceSync, drives.onPath, engine.STAGING_ROOT] = real; D.store.data.length = 0; config.DOWNLOAD_MIN_FREE_PERCENT = 0; });
+  const GB = 1e9;
+  disk.spaceSync = () => ({ free: 150 * GB, total: 1000 * GB, freePct: 15 });
+  config.DOWNLOAD_MIN_FREE_PERCENT = 5;
+  engine.STAGING_ROOT = H.staging;
+  let tempOn = "C:";
+  drives.onPath = (p) => ({ drive: { id: p.startsWith(H.staging) ? tempOn : "D:" }, network: false, answering: true });
+  const on = (over) => { D.store.data.length = 0; D.store.data.push({ id: "m1", type: "movie", status: "downloading", sizeBytes: 60 * GB, progress: 0.9, ...over }); return D.diskGate("movie", 50 * GB).ok; };
+  assert.equal(on({}), false, "60 GB are still to come to D:, although 54 of them are on C:");
+  assert.equal(on({ phase: "copying", progress: 1, copyProgress: 0.9 }), true, "being copied: the rest of it");
+  assert.equal(on({ progress: 0, sizeBytes: 45 * GB, attempts: [{ sizeBytes: 45 * GB, progress: 0 }, { sizeBytes: 40 * GB, progress: 0 }] }), true, "a race: one of the two comes over");
+  tempOn = "D:";
+  assert.equal(on({}), true, "on the same drive they are there");
+  assert.equal(on({ attempts: [{ sizeBytes: 60 * GB, progress: 0.5 }, { sizeBytes: 60 * GB, progress: 0 }] }), false, "a race: both arrive there");
+  // after a restart: 180 GB of which 170 are there
+  const A = HASH("a");
+  const goesOn = async (over) => {
+    engine.define(A);
+    D.store.data.length = 0;
+    D.store.data.push({ ...film(A), id: "m2", at: new Date(T).toISOString(), status: "approved", autoApproved: true, sizeBytes: 180 * GB, progress: 0.95, ...over });
+    downloads.pumpNow();
+    await flush();
+    return jobOf("m2").status;
+  };
+  assert.equal(await goesOn({}), "downloading");
+  downloads.cancel("m2", "admin");
+  await flush();
+  assert.equal(await goesOn({ retryAt: new Date(T - 1000).toISOString() }), "pending", "but not what another copy had brought");
+  tempOn = "C:";
+  assert.equal(await goesOn({}), "pending", "nor what is on another drive");
+});

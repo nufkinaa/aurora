@@ -365,12 +365,19 @@ const showFolderIn = (root, title, year) => {
 const asleep = (j) => j.status === "approved" && !!j.retryAt && Date.parse(j.retryAt) > seams.wall();
 // The drive a folder is on; null: not known (yet).
 const driveOf = (dir) => { try { return drivesLib().onPath(dir).drive.id; } catch { return null; } };
+// Downloads arrive in temp. On another drive than `root`'s, what has arrived takes nothing there
+// yet: the whole file is copied over when it is complete.
+const fromAfar = (root) => {
+  const [temp, there] = [aria2.STAGING_ROOT, root].map(driveOf);
+  return !!(temp && there && temp !== there);
+};
 // Bytes already promised to jobs that are queued or running but not written yet, on the drive
 // `root` is on: a job at 40% still has 60% of its size to land. Without this, ten simultaneous
 // requests would each see the same free space and all pass the gate. A job that may still go to
 // one of several folders counts for each of its kind.
 const committedOn = (root, type, excludeId) => {
   const here = driveOf(root);
+  const afar = fromAfar(root);
   const lands = (j) => {
     const own = rootsOf(j.type);
     const to = j.destRoot || (own.length === 1 ? own[0] : null);
@@ -382,8 +389,9 @@ const committedOn = (root, type, excludeId) => {
     if (j.id === excludeId || !["approved", "downloading"].includes(j.status) || asleep(j) || !lands(j)) return n;
     // A job in a second-source race has TWO copies on the way: what is left
     // of each attempt counts (the original's own numbers when no race is on).
-    if (j.attempts && j.attempts.length > 1) return n + j.attempts.reduce((m, a) => m + Math.max(0, (a.sizeBytes || 0) * (1 - (a.progress || 0))), 0);
-    return n + Math.max(0, (j.sizeBytes || 0) * (1 - (j.progress || 0)));
+    const copies = j.attempts && j.attempts.length > 1 ? j.attempts : [j];
+    if (afar) return n + Math.max(...copies.map((a) => a.sizeBytes || 0)) * (1 - (j.copyProgress || 0)); // (one of them is copied over)
+    return n + copies.reduce((m, a) => m + Math.max(0, (a.sizeBytes || 0) * (1 - (a.progress || 0))), 0);
   }, 0);
 };
 // Why this job belongs on the fast drive (top-quality 4K, what someone is about to
@@ -422,7 +430,8 @@ const gb = (n) => (n / 1e9).toFixed(1);
 // Caveat: a download stages in temp and is copied into the library at the end, so a
 // library sharing a volume with temp transiently needs ~2x the file size. The
 // percentage headroom absorbs that.
-const diskGate = (type, sizeBytes, excludeId) => {
+// `got`: the part of this one that is in temp already (0–1: carried on after a restart).
+const diskGate = (type, sizeBytes, excludeId, got = 0) => {
   const min = config.DOWNLOAD_MIN_FREE_PERCENT;
   if (!(min > 0)) return { ok: true }; // 0/disabled = never ask
   const root = destRoot(type, { id: excludeId, sizeBytes });
@@ -430,7 +439,7 @@ const diskGate = (type, sizeBytes, excludeId) => {
   if (!s || s.freePct == null || !s.total) {
     return { ok: false, reason: `Couldn't read free space on ${root || "the library drive"}.` };
   }
-  const needed = Math.max(0, sizeBytes || 0) + committedOn(root, type, excludeId);
+  const needed = Math.max(0, sizeBytes || 0) * (got && !fromAfar(root) ? 1 - got : 1) + committedOn(root, type, excludeId);
   const pctAfter = ((s.free - needed) / s.total) * 100;
   if (pctAfter >= min) return { ok: true };
   return {
@@ -966,7 +975,7 @@ const pump = () => {
     // hours, and the drive it was measured against can be full by now. An admin-approved
     // job is exempt (see approve()).
     if (job.autoApproved) {
-      const gate = diskGate(job.type, job.sizeBytes, job.id);
+      const gate = diskGate(job.type, job.sizeBytes, job.id, job.retryAt ? 0 : job.progress); // (one that waited starts with another copy)
       if (!gate.ok) {
         job.status = "pending";
         job.approvedAt = null;
