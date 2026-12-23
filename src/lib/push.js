@@ -22,6 +22,9 @@ const { JsonStore } = require("./jsonstore");
 const ON_ITS_WAY_MS = 60 * 1000;
 const TOPIC = "aurora";
 const called = new Map(); // subscription's key -> when it was called, until it comes to read
+// A push service that could not be reached (the house's line was down as the film landed), or
+// that said "not now", is asked again; without that the message waited for the next one.
+const AGAIN_MS = [60 * 1000, 5 * 60 * 1000, 30 * 60 * 1000];
 
 const store = new JsonStore(path.join(config.DATA_DIR, "push.json"), { vapid: null, subs: [], pending: {} });
 const b64u = (buf) => Buffer.from(buf).toString("base64url");
@@ -182,10 +185,12 @@ const takePending = (key) => {
   return list;
 };
 
-const tickle = async (sub) => {
+const tickle = async (sub, again = 0) => {
   if (Date.now() - (called.get(sub.key) || 0) < ON_ITS_WAY_MS) return;
   called.set(sub.key, Date.now());
   let came = false;
+  let later = false;
+  const count = (how) => { try { require("./signals").hit("push", how); } catch {} };
   try {
     if (!okEndpoint(sub.endpoint)) return void unsubscribe(sub.endpoint); // never POST anywhere else
     const r = await require("./upstream").fetch(sub.endpoint, { // timeout, a fair share per push service, its breaker
@@ -201,8 +206,9 @@ const tickle = async (sub) => {
       timeoutMs: 10000,
     });
     came = r.ok;
-    // one tally per outcome, for the healer ("subscriptions failing in bulk")
-    try { require("./signals").hit("push", r.status === 404 || r.status === 410 ? "gone" : r.ok ? "ok" : `fail:${r.status}`); } catch {}
+    later = r.status === 429 || r.status >= 500;
+    // one tally per outcome, for the healer ("subscriptions failing in bulk"); the same message counts once
+    if (!later || !again) count(r.status === 404 || r.status === 410 ? "gone" : r.ok ? "ok" : `fail:${r.status}`);
     if (r.status === 404 || r.status === 410) unsubscribe(sub.endpoint);
     else if (!r.ok) {
       // the push service's own reason (Apple answers {"reason":"BadJwtToken"} and the like) is the whole diagnosis
@@ -210,11 +216,16 @@ const tickle = async (sub) => {
       console.warn(`[push] ${new URL(sub.endpoint).host} answered ${r.status} ${why.slice(0, 160)}`);
     } else console.log(`[push] sent to ${new URL(sub.endpoint).host} (${r.status})`);
   } catch (e) {
-    try { require("./signals").hit("push", "fail:network"); } catch {}
+    later = true;
+    if (!again) count("fail:network");
     console.warn("[push] send failed:", e && e.message);
   } finally {
     if (!came) called.delete(sub.key);
   }
+  if (later && again < AGAIN_MS.length) setTimeout(() => {
+    // (read, signed out or switched off meanwhile: nothing to call for)
+    if ((store.data.pending || {})[sub.key] && subsOf(sub.profileId).some((s) => s.key === sub.key)) tickle(sub, again + 1);
+  }, AGAIN_MS[again]).unref();
 };
 
 // { title, body, url, tag } waits for each of these browsers, and each is called to read it.
@@ -272,5 +283,5 @@ module.exports = {
   takePending,
   send,
   nudge,
-  _internals: { keyOf, jwtFor, store, okEndpoint, hostMatches, pruneBadSubs, PUSH_HOSTS },
+  _internals: { AGAIN_MS, keyOf, jwtFor, store, okEndpoint, hostMatches, pruneBadSubs, PUSH_HOSTS },
 };

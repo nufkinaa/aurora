@@ -233,6 +233,42 @@ test("three episodes land at once: the phone is called once and reads all three;
   }
 });
 
+test("the push service cannot be reached as the film lands: it is asked again, until it takes the call or the message was read", async () => {
+  reset();
+  const again = push._internals.AGAIN_MS;
+  const real = again.splice(0, 3, 20, 20, 20);
+  let n = 0;
+  let answers = [];
+  global.fetch = async () => { n++; const a = answers.shift(); if (!a) throw new Error("no line"); return new Response(null, { status: a }); };
+  try {
+    push.subscribe("p-a", EP, "ua");
+    answers = [0, 503, 201];
+    push.send("p-a", { title: "Ready to watch" });
+    await until(() => n === 3, "the third call, which is taken", 5000);
+    await new Promise((r) => setTimeout(r, 80));
+    assert.equal(n, 3, "taken: not called again");
+    assert.equal(push.takePending(keyOf(EP)).length, 1);
+
+    // read meanwhile (Aurora was opened): nobody is called to find nothing
+    push.send("p-a", { title: "Ready to watch" });
+    await until(() => n === 4, "the call that fails", 5000);
+    push.takePending(keyOf(EP));
+    await new Promise((r) => setTimeout(r, 80));
+    assert.equal(n, 4);
+
+    // refused for good (a bad token): asking again would not help
+    answers = [403];
+    push.send("p-a", { title: "Ready to watch" });
+    await until(() => n === 5, "the call that is refused", 5000);
+    await new Promise((r) => setTimeout(r, 80));
+    assert.equal(n, 5);
+  } finally {
+    again.splice(0, 3, ...real);
+    stubFetch();
+    reset();
+  }
+});
+
 test("a phone signed out from another device hears nothing more; the device that is still signed in does", () =>
   withRoutes(async (post) => {
     const lost = sessions.create("p-open", { kind: "web" });
