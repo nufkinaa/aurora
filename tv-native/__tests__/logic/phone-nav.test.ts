@@ -20,6 +20,9 @@ test('the lit place: a page that belongs somewhere lights it, a title keeps the 
   expect(placeOf('home', ['Home', 'Browse', 'Detail'])).toBe('browse');
   expect(placeOf('browse', ['Home', 'Calendar', 'Detail'])).toBe('list');
   expect(placeOf('home', ['Home', 'Settings', 'WhatsNew'])).toBe('you');
+  // what people recommend: from Home's row, and from You, Watching
+  expect(placeOf('home', ['Home', 'Household'])).toBe('home');
+  expect(placeOf('you', ['Home', 'Settings', 'Household'])).toBe('you');
 });
 
 const film = (id: string) => ({id, title: id, type: 'movie', source: 'downloaded'}) as never;
