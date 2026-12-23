@@ -101,11 +101,10 @@ class Horizon {
         val soft = SOFT * bend
         for (i in 0..STRIPS) {
           val k = if (p < 1f) ((x + soft - net[2 * i]) / (2 * soft)).coerceIn(0f, 1f) else 1f
-          val tint = ((k * 255).roundToInt() shl 24) or 0xFFFFFF
+          val tint = ((k * power * 255).roundToInt() shl 24) or 0xFFFFFF
           tints[i] = tint
           tints[i + STRIPS + 1] = tint
         }
-        litPaint.alpha = (power * 255).toInt()
         canvas.save()
         canvas.clipRect(0f, airTop, minOf(w, x + soft), h)
         canvas.drawBitmapMesh(a, STRIPS, 1, net, 0, tints, 0, litPaint)
