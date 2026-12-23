@@ -130,3 +130,23 @@ test("a piece of a film that was deleted meanwhile: not found, and nothing about
   assert.equal(r.status, 404);
   assert.equal(r.text, "Not found");
 });
+
+test("a film cut short while it is sent: the answer is broken off, so the player asks again", async (t) => {
+  const { forgetStat } = H.S("lib/rangeserve");
+  const disk = H.S("lib/disktype");
+  const last = film(H.movies, "Cut Index (2006)", fs.readFileSync(files.mp4), "Cut Index (2006).mp4");
+  scanner.scan();
+  t.after(() => { disk.kindFor = () => "ssd"; });
+  for (const [file, kind] of [[files.short, "ssd"], [files.short, "hdd"], [last, "ssd"]]) {
+    disk.kindFor = () => kind;
+    const whole = fs.readFileSync(file);
+    const url = `/stream/video/${idOf(file)}`;
+    forgetStat(file);
+    assert.equal((await get(url)).n, whole.length);
+    fs.truncateSync(file, whole.length / 2); // (a smaller copy is being written over it)
+    const r = await get(url, { waitMs: 3000 });
+    assert.ok(r.n < whole.length);
+    assert.equal(r.how, "cut", `${path.basename(file)} on ${kind}`);
+    fs.writeFileSync(file, whole);
+  }
+});

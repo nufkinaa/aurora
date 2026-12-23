@@ -150,6 +150,8 @@ router.get("/stream/video/:id", async (req, res) => {
   if (plan) return faststart.pipe(entry.path, plan, start, end, res, onErr, open);
   const s = open(entry.path, { start, end });
   s.on("error", onErr);
+  // (the file became shorter while it was sent: broken off, not a short answer that the player waits on)
+  s.on("end", () => { if (s.bytesRead < end - start + 1) onErr(); });
   s.pipe(res);
   res.on("close", () => s.destroy());
 });

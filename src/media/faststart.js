@@ -222,10 +222,15 @@ const pipe = (filePath, plan, start, end, res, onError, open = fs.createReadStre
       const ok = res.write(p.buf.subarray(p.from, p.to + 1));
       return ok ? next() : res.once("drain", next);
     }
-    current = open(filePath, { start: p.from, end: p.to });
-    current.on("error", (e) => { if (!closed) onError(e); });
-    current.on("end", () => { current = null; next(); });
-    current.pipe(res, { end: false });
+    const s = open(filePath, { start: p.from, end: p.to });
+    current = s;
+    s.on("error", (e) => { if (!closed) onError(e); });
+    s.on("end", () => {
+      current = null;
+      if (s.bytesRead < p.to - p.from + 1) return onError(new Error("the file became shorter"));
+      next();
+    });
+    s.pipe(res, { end: false });
   };
   next();
 };
