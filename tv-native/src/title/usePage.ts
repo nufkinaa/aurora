@@ -218,7 +218,7 @@ export function usePage(
     api.householdDismiss(profileId, hhKey!).then(
       () => {
         setFrom([]);
-        householdChanged();
+        householdChanged(hh => hh.key === hhKey);
         track('feat', {f: 'hhrec-dismiss'});
         const back = () =>
           api.householdDismiss(profileId, hhKey!, true).then(
