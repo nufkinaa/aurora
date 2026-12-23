@@ -46,6 +46,19 @@ describe("server.js", { skip }, () => {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
+  it("answers an address that cannot be read with 400, and nothing about itself", async () => {
+    for (const path of ["/%c0%ae", "/download/%E0%A4%A/latest"]) {
+      const [status, body] = await new Promise((resolve, reject) => require("http").get({ host: "127.0.0.1", port: srv.port, path }, (res) => {
+        let b = "";
+        res.on("data", (d) => (b += d)).on("end", () => resolve([res.statusCode, b]));
+      }).on("error", reject));
+      assert.equal(status, 400, path);
+      assert.doesNotMatch(body, /node_modules|router/);
+    }
+    assert.deepEqual(srv.log().filter((l) => /URIError/.test(l)), [], "and no stack in the log for each");
+  });
+
+
   it("keeps an unfinished download that waited for two days, and drops old streaming leftovers", () => {
     const tmp = path.join(srv.root, "tmp");
     assert.equal(fs.readFileSync(path.join(tmp, "aurora-downloads", HASH, "half.mkv"), "utf8"), "the first half");

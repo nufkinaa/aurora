@@ -111,6 +111,8 @@ process.on("unhandledRejection", (reason) => {
 }
 
 app = express();
+// (anything else, and Express answers an error with its stack: folders and code)
+app.set("env", "production");
 
 // While the server is stopping (lib/shutdown.js) every answer closes its
 // connection, so a keep-alive client's next request reaches the new process.
@@ -423,9 +425,9 @@ app.get("*", (req, res) => {
   shell(res, "index.html");
 });
 
-// Not errors, so not logged as such: a client that hung up while sending its
-// request, and a cached picture swept between being chosen and being sent. The rest
-// goes on to Express's default handler.
+// Not errors, so not logged as such: a client that hung up while sending its request,
+// an address that cannot be read, and a cached picture swept between being chosen and
+// being sent. The rest goes on to Express's default handler.
 const badBodySaid = { at: 0, n: 0 };
 app.use((err, req, res, next) => {
   // a body over its limit, or one that is not the JSON it says it is: the
@@ -439,7 +441,8 @@ app.use((err, req, res, next) => {
     if (!res.headersSent) res.status(err.type === "entity.too.large" ? 413 : 400).json({ error: err.type === "entity.too.large" ? "request body too large" : "request body is not valid JSON" });
     return;
   }
-  if (err && (err.type === "request.aborted" || err.code === "ECONNABORTED" || err.code === "ECONNRESET")) {
+  // (URIError: an address no browser writes, "/%c0%ae")
+  if (err && (err instanceof URIError || err.type === "request.aborted" || err.code === "ECONNABORTED" || err.code === "ECONNRESET")) {
     if (!res.headersSent) { try { res.status(400).end(); } catch {} }
     return;
   }
