@@ -40,6 +40,22 @@ test('the page has it ready, and the press takes it from there', async () => {
   expect(mockResolve).toHaveBeenCalledTimes(1);
 });
 
+test('YouTube turned this address away: the next pages do not ask it, a press does', async () => {
+  mockResolve.mockImplementation(no('blocked'));
+  expect(await t.prepareTrailer(page())).toBeNull();
+  expect(mockResolve).toHaveBeenCalledTimes(1);
+  for (let i = 2; i < 12; i++) expect(await t.prepareTrailer(page({imdbId: `tt${i}`, youtubeIds: [`video${i}xxxx`]}))).toBeNull();
+  expect(mockResolve).toHaveBeenCalledTimes(1);
+  // it is still away: one question is enough to know
+  expect(await t.prepareTrailer(press)).toBeNull();
+  expect(mockResolve).toHaveBeenCalledTimes(2);
+  // and when it is not, the press has its trailer, the video that failed for the page's sake included
+  mockResolve.mockImplementation(plays);
+  expect(await t.prepareTrailer(press)).toMatchObject({ytId: 'videoAAAA'});
+  // from then on the pages have theirs ready again
+  expect(await t.prepareTrailer(page({imdbId: 'tt20', youtubeIds: ['videoZZZZ']}))).toMatchObject({ytId: 'videoAAAA'});
+});
+
 test('no connection while the page was opened: a press asks again when it is back', async () => {
   mockResolve.mockImplementation(no('network'));
   mockTrailer.mockRejectedValue(new Error('no line'));

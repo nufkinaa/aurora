@@ -53,6 +53,7 @@ const isOut = (key: string, quiet = false) => {
 // (Home's quiet trailer) then leaves it alone for the evening; a press on Trailer still asks.
 const AWAY_MS = 6 * 3600_000;
 let turnedAway = 0;
+const isAway = () => Date.now() - turnedAway < AWAY_MS;
 
 const typeOf = (kind: NativeResolved['kind']): ResolvedTrailer['type'] =>
   kind === 'hls' ? 'm3u8' : kind === 'dash' ? 'mpd' : 'mp4';
@@ -77,6 +78,7 @@ const resolveYoutube = async (id: string, imdbId: string | null, fresh = false):
   if (!fresh && hit && Date.now() - hit.at < KEEP_MS) return hit.r;
   if (!native) throw Object.assign(new Error('the trailer module is missing from this build'), {code: 'unavailable'});
   const n = await native.resolve(id);
+  turnedAway = 0;
   failed.delete(id);
   const r: ResolvedTrailer = {uri: n.url, type: typeOf(n.kind), source: 'youtube', kind: n.kind, quality: n.quality, imdbId, ytId: id};
   resolved.set(id, {at: Date.now(), r});
@@ -118,14 +120,17 @@ async function resolveTrailer(o: {
     id => /^[\w-]{6,20}$/.test(id) && !isOut(id, o.quiet),
   );
   for (const id of ids.slice(0, o.maxYoutube ?? 3)) {
-    if (o.quiet && Date.now() - turnedAway < AWAY_MS) return null;
+    if (o.quiet && isAway()) return null;
     try {
       return await resolveYoutube(id, imdbId);
     } catch (e) {
       const code = (e as {code?: string} | null)?.code;
       fail(id, code !== 'unavailable');
       reportTrailerFailure({imdbId, source: 'youtube', stage: 'resolve', why: why(e), id});
-      if (code === 'blocked') turnedAway = Date.now();
+      if (code !== 'blocked') continue;
+      const again = isAway();
+      turnedAway = Date.now();
+      if (again) break; // (it is the address: another video is turned away too)
     }
   }
   if (answer?.source === 'none') console.log('[trailer] none for', imdbId, o.title || '', answer.why || '');

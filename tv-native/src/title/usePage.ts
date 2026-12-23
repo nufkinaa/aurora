@@ -378,7 +378,7 @@ export function usePage(
   useEffect(() => {
     if (!seen || !t.imdbId || !t.trailers.length) return;
     return whenSettled(() => {
-      prepareTrailer({imdbId: t.imdbId, type: t.isShow ? 'show' : 'movie', title: t.name, year: t.year, youtubeIds: t.trailers, maxYoutube: 2}).catch(() => {});
+      prepareTrailer({imdbId: t.imdbId, type: t.isShow ? 'show' : 'movie', title: t.name, year: t.year, youtubeIds: t.trailers, maxYoutube: 2, quiet: true}).catch(() => {});
     }, 900);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [seen, t.imdbId, t.trailers]);
