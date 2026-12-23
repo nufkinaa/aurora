@@ -125,3 +125,42 @@ test("a player that said Watching and then went silent for 45 s is 'quiet': not 
   assert.equal(realtime.presenceOf(c, t + 10000), "watching");
   assert.equal(realtime.presenceOf(c, t + 46000), "quiet");
 });
+
+test("at the door of a server that requires sign-in the line holds: the heartbeat of a stranger is answered, and nothing else it says counts", () => {
+  const authmode = require("../src/lib/authmode");
+  const real = authmode.get;
+  const answered = (c) => c.ws.sent.filter((m) => JSON.parse(m).type === "presence_ok").length;
+  const stranger = add();
+  stranger.ws.authed = false;
+  const known = add();
+  known.ws.authed = false;
+  say(known, { type: "hello", profile: "Ann", hb: 60 });
+  authmode.get = () => "closed";
+  try {
+    say(stranger, { type: "hello", profile: "Ann", hb: 60, app: "web" });
+    say(stranger, { type: "presence", visible: false });
+    assert.equal(answered(stranger), 1, "(else the page ends its socket after 15 s, and the next one, for as long as the sign-in screen is up)");
+    assert.deepEqual([stranger.profile, stranger.hb, stranger.visible], [null, undefined, undefined]);
+    // the wall was closed under an open page: it comes back with the sign-in it has by now
+    say(known, { type: "presence", visible: true });
+    assert.equal(answered(known), 0);
+  } finally {
+    authmode.get = real;
+  }
+});
+
+test("…and so is that of a device whose profile owes a new password", () => {
+  const profiles = require("../src/profiles");
+  const real = profiles.resetDue;
+  const c = add();
+  Object.assign(c.ws, { authed: false, restricted: "p-owes" });
+  profiles.resetDue = (id) => id === "p-owes";
+  try {
+    say(c, { type: "hello", profile: "Ann", hb: 60 });
+    say(c, { type: "presence", visible: true });
+    assert.deepEqual(c.ws.sent.map((m) => JSON.parse(m).type), ["presence_ok"]);
+    assert.equal(c.profile, null);
+  } finally {
+    profiles.resetDue = real;
+  }
+});
