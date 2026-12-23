@@ -89,3 +89,17 @@ test("config overrides the OS, by the longest matching prefix", async () => {
   assert.equal(dt.kindFor("/media/other/a.mkv", 2), "ssd");
   assert.equal(dt._internals.fromOverride("/bad/x"), null, "an unknown kind is ignored");
 });
+
+test("config names a folder: its neighbour with a longer name is another disk, and Windows takes either slash", () => {
+  const { fromOverride } = dt._internals;
+  deps.platform = () => "linux";
+  deps.overrides = () => ({ "/mnt/disk1": "hdd", "/": "ssd" });
+  assert.equal(fromOverride("/mnt/disk1/Film/a.mkv").kind, "hdd");
+  assert.equal(fromOverride("/mnt/disk1").kind, "hdd", "the folder itself");
+  assert.equal(fromOverride("/mnt/disk10/Film/a.mkv").kind, "ssd");
+  deps.platform = () => "win32";
+  for (const said of ["E:/", "E:\\", "e:"]) {
+    deps.overrides = () => ({ [said]: "hdd" });
+    assert.deepEqual(fromOverride("E:\\Movies\\Film\\a.mkv"), { kind: "hdd", why: `set in config for ${said}` });
+  }
+});
