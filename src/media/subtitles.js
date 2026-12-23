@@ -141,6 +141,14 @@ const serveExternal = async (subPath, res) => {
 const cacheFileFor = (videoPath, mtime, trackIndex) =>
   path.join(VTT_CACHE_DIR, `${crypto.createHash("md5").update(`${videoPath}|${mtime}|${trackIndex}`).digest("hex")}.vtt`);
 
+// Where a run writes a track until it is whole. Each run its own: the background and a viewer
+// can be reading the same film.
+let runs = 0;
+const partOf = (file) => `${file}.${++runs}.part`;
+// The whole track takes its place in the cache. -> is it there?
+const keep = (part, file) => { try { fs.renameSync(part, file); return true; } catch { drop(part); return fs.existsSync(file); } };
+const drop = (part) => { try { fs.unlinkSync(part); } catch {} };
+
 // Text tracks of a Matroska film by its own index, not out of the whole film
 // (media/mkvsubs.js). -> { indices: the tracks it has, start, mkv: what ffmpeg reads } | null
 const linesOf = async (videoPath, indices, mtime) => {
@@ -183,7 +191,8 @@ const extractRun = (videoPath, indices, opts = {}) =>
     fs.mkdirSync(VTT_CACHE_DIR, { recursive: true });
     const { lines } = opts;
     const args = ["-v", "error", "-nostdin", ...inputOf(videoPath, lines)];
-    for (const i of todo) args.push("-map", `0:s:${lines ? lines.indices.indexOf(i) : i}`, "-f", "webvtt", "-y", `${cacheFileFor(videoPath, mtime, i)}.part`);
+    const parts = todo.map((i) => { const file = cacheFileFor(videoPath, mtime, i); return { i, file, part: partOf(file) }; });
+    for (const { i, part } of parts) args.push("-map", `0:s:${lines ? lines.indices.indexOf(i) : i}`, "-f", "webvtt", "-y", part);
     let proc;
     try {
       proc = spawn(config.FFMPEG, args, { stdio: [lines ? "pipe" : "ignore", "ignore", "pipe"], windowsHide: true });
@@ -197,14 +206,10 @@ const extractRun = (videoPath, indices, opts = {}) =>
     const killer = setTimeout(() => { try { proc.kill("SIGKILL"); } catch {} }, opts.timeoutMs || 30 * 60 * 1000);
     const finish = (code) => {
       clearTimeout(killer);
-      for (const i of todo) {
-        const f = cacheFileFor(videoPath, mtime, i);
-        try {
-          if (code === 0) {
-            fs.renameSync(`${f}.part`, f);
-            out[i] = fs.readFileSync(f, "utf-8");
-          } else fs.unlinkSync(`${f}.part`);
-        } catch {}
+      for (const { i, file, part } of parts) {
+        if (code === 0) keep(part, file);
+        else drop(part);
+        try { out[i] = fs.readFileSync(file, "utf-8"); } catch {}
       }
       if (code !== 0) console.error(`[subs] extracting ${todo.length} track(s) from ${path.basename(videoPath)} failed:`, stderr.trim().slice(-200) || code);
       resolve(out);
@@ -275,10 +280,6 @@ const deps = {
   },
 };
 
-// The whole track takes its place in the cache. -> is it there?
-const keep = (part, file) => { try { fs.renameSync(part, file); return true; } catch { drop(part); return false; } };
-const drop = (part) => { try { fs.unlinkSync(part); } catch {} };
-
 // The extraction itself (the file's own timing).
 //
 // By the film's index when it has one for the track (linesOf). Else one text track is a read
@@ -346,7 +347,7 @@ const extractEmbedded = (videoPath, trackIndex, res, { alone = false, whole = fa
   const read = (lines) => {
     // (what does not come by the index is another read, when somebody asks for it)
     if (lines) for (const i of [...jobs.keys()]) if (!lines.indices.includes(i)) settle(i, null);
-    const parts = [...jobs].map(([i, { file }]) => ({ i, file, part: `${file}.part` }));
+    const parts = [...jobs].map(([i, { file }]) => ({ i, file, part: partOf(file) }));
     const [own, ...others] = parts;
     const nth = (i) => (lines ? lines.indices.indexOf(i) : i);
     const args = ["-v", "error", "-nostdin", ...inputOf(videoPath, lines), "-map", `0:s:${nth(trackIndex)}`, "-flush_packets", "1", "-f", "webvtt", "-"];
