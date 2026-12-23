@@ -464,7 +464,9 @@ export const createAirplay = ({ video, item, link, hooks = {}, env = {} }) => {
 
   // The button (inside the press: Safari opens its picker only from one).
   const pick = () => {
-    if (prepared && prepared.error) {
+    // ("failed": the server did not answer at that moment. Asked again while Safari's list is open)
+    if (prepared && prepared.error === "failed") prepare();
+    else if (prepared && prepared.error) {
       h.toast(prepared.message, "⚠️");
       return false;
     }

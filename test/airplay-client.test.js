@@ -135,7 +135,8 @@ const harness = async ({ item = film({ container: "mkv" }), needed = true, linkF
     item,
     link: async (path) => {
       asked.push(path);
-      if (linkFails) { const e = new Error("no"); e.status = linkFails; throw e; }
+      const status = typeof linkFails === "function" ? linkFails() : linkFails;
+      if (status) { const e = new Error("no"); e.status = status; throw e; }
       return { url: `/air/tok${++n}${path}`, expiresAt: Date.now() + 3600e3, needed };
     },
     hooks: {
@@ -330,6 +331,21 @@ test("the server refuses the link (a kids profile, a title not allowed): said on
   await tick(); await tick();
   assert.equal(air.pick(), false);
   assert.match(log.find((l) => l[0] === "toast")[1], /didn't allow/);
+  air.destroy();
+});
+
+test("the link could not be had when the TV came in reach (the server was starting again): the press opens the picker and asks again", async () => {
+  let down = true;
+  const { air, video, log, asked } = await harness({ linkFails: () => (down ? 502 : null) });
+  fire(video, "webkitplaybacktargetavailabilitychanged", { availability: "available" });
+  await tick(); await tick();
+  down = false;
+  assert.equal(air.pick(), true, "it said \"This can't be sent with AirPlay\" for the next quarter of an hour");
+  assert.equal(video.pickerOpened, 1);
+  await tick(); await tick();
+  assert.equal(asked.length, 2);
+  assert.ok(air._state().prepared.url, "the link is there when the TV is chosen");
+  assert.ok(!log.some((l) => l[0] === "toast"));
   air.destroy();
 });
 
