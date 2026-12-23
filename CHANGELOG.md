@@ -62,7 +62,7 @@ file's git history.
 - **A screen that is stuck in a watch party is waited for.** A TV or phone on a bad line was left up to 23 seconds behind after a jump; now the others wait for it after 6.
 - **A slow line is known sooner**, and with less asked of it: 43 seconds instead of 58, three test downloads instead of six (on 800 kbit/s). A trailer on Home waits until the line is known to carry one; on the TV two that did not come in time are the last.
 - **"Getting ready, 40%"**: a film the server first has to make fit for the phone says how far it is.
-- Fixed: "Switch profile" on the phone closed the app now and then; a title's drawn name that was half black on the night ("The Queen's Gambit").
+- Fixed: "Keep the next episode with me" on the website missed its moment on a slow line; "Switch profile" on the phone closed the app now and then; a title's drawn name that was half black on the night ("The Queen's Gambit").
 - **Hebrew subtitles: the dash of a conversation stands at the start of its line.** In the many files written for old players Aurora put the full stop back in its place, but left the dash at the wrong end ("שוב-."): 240 lines in one film. Quotation marks and "?!" go to their right ends too (163 of 209 Hebrew files on the house server were affected).
 - On Android Chrome a film saved onto the phone waits for Wi-Fi unless you say otherwise.
 - Asking for a profile of your own is done on a phone or a computer; the TV shows a code to sign in with.

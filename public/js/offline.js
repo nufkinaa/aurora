@@ -1359,6 +1359,7 @@ const smartMark = (id, on = true) => {
   ls.setJson(SMART_DONE_KEY, [...d].slice(-400));
 };
 let smartChecking = false;
+let smartAgain = false; // asked while it was looking: it looks once more
 export const smartNext = {
   get: () => ls.get(SMART_KEY) === "1",
   set: (on) => {
@@ -1369,8 +1370,10 @@ export const smartNext = {
   },
   on: (fn) => { smartSubs.add(fn); return () => smartSubs.delete(fn); },
   check: async () => {
-    if (!smartNext.get() || !available() || smartChecking) return 0;
+    if (!smartNext.get() || !available()) return 0;
+    if (smartChecking) { smartAgain = true; return 0; }
     smartChecking = true;
+    smartAgain = false;
     let n = 0;
     try {
       const since = Number(ls.get(SMART_AT_KEY)) || 0;
@@ -1394,7 +1397,7 @@ export const smartNext = {
     } finally {
       smartChecking = false;
     }
-    return n;
+    return smartAgain ? n + (await smartNext.check()) : n;
   },
 };
 const smartFor = async (it) => {
@@ -1435,7 +1438,8 @@ const smartFor = async (it) => {
   }
   return false;
 };
-// Leaving the player (any screen change) is the moment an episode may just have been finished.
+// Leaving the player (any screen change) is the moment an episode may just have been finished. (Its
+// last save may be answered later than this on a slow line: player/place.js asks again then.)
 if (typeof window !== "undefined") {
   window.addEventListener("hashchange", () => { if (smartNext.get()) setTimeout(() => { smartNext.check().catch(() => {}); }, 1500); });
 }

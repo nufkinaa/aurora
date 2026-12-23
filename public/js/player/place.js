@@ -82,6 +82,8 @@ export const addPlace = (player) => {
     // where the viewer actually stopped, not where the transcode session began. A stream being
     // opened again after an error has no clock yet: where the film was last seen moving.
     const pos = video.readyState < 1 && (player.errorPausedAt || !player.usingTranscode) ? player.backTo() : effTime();
+    // (left, and only now written down: a saved episode that is over may want the next one)
+    const written = () => { if (player.exited) offline.smartNext.check().catch(() => {}); };
     api
       .saveProgress(state.profile.id, item.id, pos, d, streamMeta())
       .then(() => {
@@ -89,11 +91,13 @@ export const addPlace = (player) => {
         // a good save also refreshes the local view, so the Saved screen and
         // resume points don't lag while the server is reachable
         state.progress[item.id] = { position: Math.floor(pos), duration: Math.floor(d), finished: d > 0 && pos / d > 0.95, updatedAt: Date.now() };
+        written();
       })
       .catch(() => {
         // offline: keep it here, flushed when the server is back (main.js)
         state.progress[item.id] = { position: Math.floor(pos), duration: Math.floor(d), finished: d > 0 && pos / d > 0.95, updatedAt: Date.now() };
         const queued = offline.queueProgress(state.profile.id, item.id, pos, d);
+        Promise.resolve(queued).then(written).catch(() => {});
         // ...and a save the SERVER refused while the line is up (a restart behind the proxy)
         // goes again a few seconds later, once. Its time rides with it, so a later save from
         // elsewhere still wins.
