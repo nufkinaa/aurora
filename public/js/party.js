@@ -191,6 +191,11 @@ export const sendPartyState = (playing, position, kind = "sync") => {
     if (kind !== "sync") pressed = playing ? position : null;
     return;
   }
+  // (Play or Pause here: whatever the party was waiting for is over, and no word of that comes back)
+  if ((kind === "play" || kind === "pause") && (party.current.waiting || []).length) {
+    party.current.waiting = [];
+    emit("update", party.current);
+  }
   const msg = { type: "party_state", playing: !!playing, position: Math.max(0, position || 0), kind };
   if (clockKnown()) msg.at = Math.round(serverNow());
   party.current.state = { playing: !!playing, position: msg.position, at: msg.at || serverNow() };

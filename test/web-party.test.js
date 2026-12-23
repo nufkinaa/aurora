@@ -196,3 +196,13 @@ test("the line goes twice within a few seconds: he has his place again, and hear
   await pass(500);
   assert.equal(video.paused, true, "(he played on alone, and was put out two minutes later)");
 }));
+
+test("Play while everyone waits for somebody: the words go", (t) => together(t, async ({ player, video, pass, server, dana, send, words, playing, where }) => {
+  server.setBuffering(dana, { buffering: true, position: where() }, send);
+  await pass(200);
+  assert.equal(words("party-wait"), "Waiting for Dana…");
+  assert.equal(video.paused, true);
+  player.togglePlay();
+  await pass(500);
+  assert.deepEqual([playing(), video.paused, words("party-wait")], [true, false, ""]);
+}));
