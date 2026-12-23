@@ -154,6 +154,21 @@ test("trend: with almost no history nothing is called a spike; with a day of it,
   assert.deepEqual(Object.keys(old), [hourKey(NOW - DAY)]);
 });
 
+test("trend: a server whose log has been silent for weeks has a yardstick: nothing is usual, and sixty errors in an hour are said", async () => {
+  const f = fresh([]);
+  assert.match((await logs.checkErrorTrend(f.ctx({ now: NOW - 20 * DAY }))).summary, /not enough history yet/);
+  await logs.checkErrorTrend(f.ctx({ now: NOW - 6 * DAY }));
+  for (let i = 0; i < 60; i++) f.logbuffer.push({ t: NOW - 2 * MIN, msg: "[jit] producer exited 1 (0a1b2c3d4e5f-1 @seg3): bad" });
+  const r = await logs.checkErrorTrend(f.ctx());
+  assert.equal(r.status, "warn");
+  assert.match(r.summary, /60 problem lines this hour · usual: 0/);
+  // the hours of two weeks are kept: months of running are not months of silence
+  const busy = {};
+  for (let d = 1; d <= 13; d++) busy[hourKey(NOW - d * DAY)] = 8;
+  busy[hourKey(NOW)] = 12;
+  assert.equal(L.spike(busy, NOW, { since: hourKey(NOW - 90 * DAY) }).usual, 8);
+});
+
 test("the errors check: names the known problem, says what to press, and tries the safe repair for a full disk", async () => {
   const f = fresh([
     { t: NOW - 3 * MIN, msg: "Failed to save C:\\elia\\aurora\\data\\profiles.json: ENOSPC: no space left on device, write" },
