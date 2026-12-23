@@ -487,6 +487,15 @@ test("taken off \"until you watch it again\": watched again, the next episode is
   } finally { index.shows = shows; index.version++; store.data.profiles.pop(); }
 });
 
+test("a show numbered in a way of its own (S1 E1090): the next file, not season 2 of the catalogue", () => {
+  const show = { id: "piece", type: "show", title: "One Piece", imdbId: "tt14688458", seasons: [{ number: 1, episodes: [1090, 1091].map((n) => ep("piece", 1, n)) }] };
+  const all = [show, ...show.seasons[0].episodes];
+  for (const x of all) LIB.set(x.id, x);
+  assert.deepEqual(ids(at({ "piece-s1e1090": row(1400, 1400, ago(1)) }, real)), ["piece-s1e1091"]);
+  assert.deepEqual(ids(at({ "piece-s1e1091": row(1400, 1400, ago(1)) }, real)), [], "and after the last one nothing");
+  for (const x of all) LIB.delete(x.id);
+});
+
 test("half a film seen as a stream, and its file is here but nobody knows its IMDb number yet: the card stays", () => {
   const s = { id: "torrent|ar|0", type: "movie", title: "Arrival", year: 2016, imdbId: "tt2543164" };
   const view = { [s.id]: row(800, 6982, 300) };

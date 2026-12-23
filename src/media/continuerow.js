@@ -147,10 +147,12 @@ const nextUnfinished = (show, from, deps, { inclusive = false, at = 0, offer = f
   };
 
   // The show's real list, when the catalogue's answer is at hand: nothing is
-  // jumped over without a word.
-  const real = offer && numbered && S > 0 && deps.seasonsOf ? deps.seasonsOf(imdb) : null;
-  if (real) {
-    for (const e of real.filter((x) => Number(x.number) > 0).flatMap((x) => x.episodes || [])) {
+  // jumped over without a word. (Files numbered in a way of their own, "S1 E1090", have
+  // no place in it: the next file, as the player has it, media/nextep.js.)
+  const seasons = (offer && numbered && S > 0 && deps.seasonsOf && deps.seasonsOf(imdb)) || [];
+  const real = seasons.filter((x) => Number(x.number) > 0).flatMap((x) => x.episodes || []);
+  if (real.some((e) => keyOf(e) === `${S}:${E}`)) {
+    for (const e of real) {
       if (!later(e)) continue;
       const key = keyOf(e);
       if (!seen.has(key) && deps.progressOfTitle) note(key, deps.progressOfTitle(imdb, Number(e.season), Number(e.episode)), () => null);
