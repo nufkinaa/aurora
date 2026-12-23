@@ -152,6 +152,20 @@ test("a show whose folder says its year gets the words of that year's show, not 
   assert.equal(asked.length, before, "and that is that");
 });
 
+test("the posters are back the day after the cache was left behind (a new machine) or emptied", async (t) => {
+  hurry(t, 50);
+  net = tvmazeOf([["Lost", 2004]]);
+  await online.enrich([show("Lost")]);
+  const file = () => online.posterFile(online.get("show", "Lost").poster);
+  assert.ok(file());
+  fs.unlinkSync(file());
+  await online.refresh([show("Lost")]);
+  assert.ok(file(), "the picture of the card is there again");
+  const before = asked.length;
+  await online.refresh([show("Lost")]);
+  assert.equal(asked.length, before, "nothing to do the day after");
+});
+
 test("the daily round after a remake came out: the show and the film on the disk stay what they are, and are still kept up", async (t) => {
   hurry(t, 50);
   H.config.TMDB_KEY = "k";
