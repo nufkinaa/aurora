@@ -752,8 +752,6 @@ const abandoned = (j, now) => !(j.waiting > 0) && now - (j.lastAccess || 0) > AB
 // A job whose every producer is a warm-up nobody has come for (warmSegment):
 // speculative work. It holds no slot against anyone.
 const speculative = (j) => !(j.waiting > 0) && j.producers.length > 0 && j.producers.every((r) => r.warm != null);
-// The others: what an admission counts.
-const filmRuns = (j) => j.producers.reduce((n, r) => n + (r.warm == null ? 1 : 0), 0);
 // An encoder somebody is watching registers as viewer work (cpuwork.js), with how to
 // tell that its viewer has gone (`idle`: abandoned, above) and how to stop it then
 // (`reclaim`), for the other transcoders that count the same registry.
@@ -797,8 +795,8 @@ const encodeCensus = (title, except, now = Date.now()) => {
     if (!j.enc || !j.producers.length || j === except) continue;
     if (j.title !== title) {
       if (abandoned(j, now) || speculative(j)) left.push([d, j]);
-      else others += filmRuns(j) * costOfJob(j);
-    } else if (j.waiting > 0) waited += filmRuns(j) * costOfJob(j);
+      else others += j.producers.length * costOfJob(j);
+    } else if (j.waiting > 0) waited += j.producers.length * costOfJob(j);
     else idle.push([d, j]);
   }
   return { others, waited, idle, left };
@@ -813,7 +811,7 @@ const encodeAdmission = (job, essential, replacing = null) => {
   const c = encodeCensus(job.title, job);
   const cost = costOfJob(job);
   const memMb = job.memMb || 0;
-  const own = (filmRuns(job) - (replacing && replacing.warm == null ? 1 : 0)) * cost;
+  const own = (job.producers.length - (replacing ? 1 : 0)) * cost;
   // on the graphics card: a session of the card's must be free as well
   if (job.hw) {
     let hwenc = null;
@@ -1449,9 +1447,7 @@ const ensureSegment = async (dir, job, input, k, { gone = null } = {}) => {
   // a viewer is here: no warm-up bound applies, and what was speculative is theirs — unless
   // it is another spot than the one they are at (warmSegment, a second beside the first)
   const warm = job.producers.find((r) => r.warm != null);
-  // (…or they have this piece from the film's own producer, or are about to)
-  const theirs = warm && filmRuns(job) > 0 && (fs.existsSync(segPath(dir, k, input.fmt)) || job.producers.some((r) => r.warm == null && coversRun(r, k)));
-  if (warm && !theirs && coversRun(warm, k)) {
+  if (warm && coversRun(warm, k)) {
     promote(dir, job, warm);
     // they jumped there: what was made for the spot they left ends, as in plan()
     if (!contended(job, now)) for (const run of [...job.producers]) if (run !== warm && !waitedOn(job, run)) stopRun(job, run);
@@ -1560,14 +1556,15 @@ const ensureSegmentInner = async (dir, job, input, k, gone = null) => {
 // WARM-UP. A client that knows a start is coming (the pointer is on Play, or the
 // player is still loading its playlists) asks for the first segment with its own URL
 // and &warm=1. A hint can never cost a viewer anything:
-//  • a job with a producer gets one beside it only when the file is here (the line's pointer
-//    rests somewhere), one at a time — a warm-up nobody came for ends — and it is nobody's
-//    reader;
+//  • a job with a producer gets one only when it copies a file that is here (half a second of
+//    one core, beside the film's own: the line's pointer rests somewhere), one at a time — a
+//    warm-up nobody came for ends — and it is nobody's reader. (Tried for an encode, Dec 2026:
+//    the click came no sooner, two encoders stood in each other's way);
 //  • it stops by itself WARM_AHEAD segments on, unless a real request arrives
 //    first, which makes it an ordinary producer;
 //  • an ENCODED rendition is warmed only where it fits beside the encoders that run
 //    (the same sum as a viewer's own start), one such warm-up at a time, a few seconds of
-//    film; what the ladder's own preset makes when the pointer only rests on the line;
+//    film;
 //  • WARM_MAX_PER_MIN starts a minute across the server, and as many rests on the line.
 // Returns "ready" (already on disk), "coming" (a producer is about to make it),
 // "started", or why not: "busy", "refused", "throttled", "no".
@@ -1585,8 +1582,8 @@ const warmSegment = (dir, job, input, k, now = Date.now(), line = false) => {
   if (fs.existsSync(segPath(dir, k, input.fmt))) return "ready";
   if (covering(job, k)) return "coming";
   for (const run of job.runs) if (k >= run.fromSeg && k < run.nextSeg) return "coming"; // on its way to disk
-  const film = filmRuns(job);
-  if (film && (job.hw || /^https?:/.test(input.url) || film >= MAX_PRODUCERS_PER_JOB || extraCount() >= MAX_EXTRA_PRODUCERS + (job.producers.length > film ? 1 : 0))) return "busy";
+  const film = job.producers.filter((r) => r.warm == null).length;
+  if (film && (job.enc || /^https?:/.test(input.url) || film >= MAX_PRODUCERS_PER_JOB || extraCount() >= MAX_EXTRA_PRODUCERS + (job.producers.length > film ? 1 : 0))) return "busy";
   if (job.enc) {
     // Speculative work never takes room a viewer could want: only what the machine can
     // carry beside every encoder running now (encbudget), not while those are behind real
@@ -1599,9 +1596,9 @@ const warmSegment = (dir, job, input, k, now = Date.now(), line = false) => {
     const enc = job.encArgs || input.enc;
     let running = outsideEncodes();
     for (const j of jobs.values()) {
-      if (!j.enc || !j.producers.length) continue;
-      if (j.waiting > 0 || (j !== job && speculative(j))) return "refused";
-      running += filmRuns(j) * costOfJob(j);
+      if (!j.enc || j === job || !j.producers.length) continue;
+      if (j.waiting > 0 || speculative(j)) return "refused";
+      running += j.producers.length * costOfJob(j);
     }
     if (!budget.admit({ cost: enc.cost || budget.unit(), memMb: enc.memMb || 0, running, essential: !!enc.essential }).ok) return "refused";
     input = { ...input, enc: (job.encArgs = enc) };
@@ -1613,9 +1610,9 @@ const warmSegment = (dir, job, input, k, now = Date.now(), line = false) => {
   if (made.length >= WARM_MAX_PER_MIN) return "throttled";
   made.push(now);
   for (const old of [...job.producers]) if (old.warm != null) stopRun(job, old); // (another spot's)
-  const run = startProducer(dir, job, input, k, { quiet: true, fast: !!job.enc && !line });
-  // (a fast one is over with its first segment, and so is a rest on an encoded film's line)
-  run.warm = k + (run.fast || (job.enc && line) ? 1 : 1 + WARM_AHEAD) * (job.per || 1) - 1;
+  const run = startProducer(dir, job, input, k, { quiet: true, fast: !!job.enc });
+  // (a fast one is over with its first segment)
+  run.warm = run.fast ? k + (job.per || 1) - 1 : k + WARM_AHEAD * (job.per || 1);
   return "started";
 };
 

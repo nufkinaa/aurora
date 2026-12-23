@@ -241,7 +241,7 @@ test("a request with nobody hanging up waits as it always did", async () => {
 
 // ---------- warm-up: the bounds ----------
 
-test("warm-up never takes or re-aims a job's producer, and adds one only to a film that is here", () => {
+test("warm-up never takes or re-aims a job's producer, and adds one only to a copy of a file that is here", () => {
   forget();
   const job = mkJob();
   const run = producer(job, 100, 104);
@@ -249,11 +249,10 @@ test("warm-up never takes or re-aims a job's producer, and adds one only to a fi
   assert.equal(jit.warmSegment(job.dir, job, fakeInput, 105), "coming");
   // far from it, in a film that is still being fetched
   assert.equal(jit.warmSegment(job.dir, job, { ...fakeInput, url: "http://127.0.0.1:1/x" }, 0), "busy");
-  // …or made on the graphics card (its sessions are few)
-  const card = mkJob({ enc: true });
-  card.hw = true;
-  producer(card, 100, 104);
-  assert.equal(jit.warmSegment(card.dir, card, fakeInput, 0), "busy");
+  // …or that is encoded
+  const enc = mkJob({ enc: true });
+  producer(enc, 100, 104);
+  assert.equal(jit.warmSegment(enc.dir, enc, fakeInput, 0), "busy");
   assert.equal(run.killed, undefined);
   assert.equal(job.producers.length, 1);
   assert.equal(job.readers.length, 0, "a hint is nobody's reader");
