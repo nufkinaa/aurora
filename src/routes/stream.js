@@ -415,7 +415,7 @@ router.get("/img/:id", async (req, res) => {
     res.setHeader("Cache-Control", artCache(opts, 86400));
     // (an .avif is typed here: the static file server's type table predates it)
     if (v && v.endsWith(".avif")) res.setHeader("Content-Type", "image/avif");
-    res.sendFile(v || entry.path);
+    res.sendFile(v || entry.path, ANY_NAME);
   } catch (e) {
     console.warn(`[img] ${req.params.id} w=${req.query.w || "-"} blur=${req.query.blur || "-"} failed: ${(e && e.message) || e}`);
     if (!res.headersSent) res.status(404).send("Not found");

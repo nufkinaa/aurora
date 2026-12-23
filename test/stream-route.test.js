@@ -226,6 +226,16 @@ test("a film whose name begins with dots can be downloaded as it can be played, 
   assert.match(s.text, /hi/);
 });
 
+test("the picture of a film whose name begins with dots, where it is sent as it is", async () => {
+  const cover = files.dots.replace(/mkv$/, "jpg");
+  fs.writeFileSync(cover, Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(3000, 7)]));
+  scanner.scan();
+  const { cover: url } = scanner.index.movies.find((m) => m.id === idOf(files.dots));
+  assert.match(url, /^\/img\//);
+  const r = await get(url);
+  assert.deepEqual([r.status, r.n], [200, 3004]);
+});
+
 test("a copy that is still on its way to a phone is not cleared away, however long its line takes", async () => {
   const offline = H.S("media/offline");
   const id = idOf(files.long);
