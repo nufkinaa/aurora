@@ -382,6 +382,19 @@ test("watching a show again: the next one is the next one, not the one after a y
   assert.deepEqual(ids(at(view)), ["silo-s1e4"]);
 });
 
+test("a special after the seasons: what was seen long ago is not next, only what was never seen", () => {
+  const eps = (season, list) => ({ number: season, episodes: list.map((n) => ep("luther", season, n)) });
+  const show = { id: "luther", type: "show", title: "Luther", imdbId: "tt1474684", seasons: [eps(0, [1]), eps(1, [1, 2]), eps(2, [1, 2])] };
+  const all = [show, ...show.seasons.flatMap((s) => s.episodes)];
+  for (const x of all) LIB.set(x.id, x);
+  const view = Object.fromEntries(["s1e1", "s1e2", "s2e1", "s2e2"].map((e, i) => [`luther-${e}`, row(3000, 3000, ago(200 - i))]));
+  view["luther-s0e1"] = row(3000, 3000, ago(0.1));
+  assert.deepEqual(ids(at(view)), [], "all of it seen: not S1 E1 again");
+  delete view["luther-s2e2"];
+  assert.deepEqual(ids(at(view)), ["luther-s2e2"], "the one they had not come to");
+  for (const x of all) LIB.delete(x.id);
+});
+
 test("two months untouched: it leaves the row, but the newest four stay", () => {
   const now = Date.UTC(2026, 11, 22);
   const day = 86400e3;

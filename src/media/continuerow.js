@@ -127,7 +127,8 @@ const nextUnfinished = (show, from, deps, { inclusive = false, at = 0, offer = f
 
   // Seen: any copy of it on disk is (a 1080p and a 4K of one episode are two ids), or
   // the title itself is, and not merely in an earlier round.
-  const stale = (prog) => !prog.marked && prog.updatedAt > 0 && at > 0 && at - prog.updatedAt > AGAIN_MS;
+  // (a special after the seasons begins no new round of them)
+  const stale = (prog) => !(numbered && S === 0) && !prog.marked && prog.updatedAt > 0 && at > 0 && at - prog.updatedAt > AGAIN_MS;
   const seen = new Set();
   const note = (key, prog, credits) => {
     if (prog && (prog.finished || isDone(prog, { episode: true, creditsAt: credits() })) && !stale(prog)) seen.add(key);
