@@ -19,6 +19,8 @@ import com.facebook.common.memory.MemoryTrimType
 import com.facebook.common.memory.MemoryTrimmable
 import com.facebook.common.memory.MemoryTrimmableRegistry
 import com.facebook.drawee.backends.pipeline.Fresco
+import com.facebook.imagepipeline.backends.okhttp3.OkHttpNetworkFetcher.OkHttpNetworkFetchState
+import com.facebook.imagepipeline.producers.NetworkFetcher
 import com.facebook.react.PackageList
 import com.facebook.react.ReactApplication
 import com.facebook.react.ReactHost
@@ -50,7 +52,7 @@ class MainApplication : Application(), ReactApplication {
         }
       }
 
-  /** React Native's own Fresco configuration plus the registry above and our web client. FrescoModule starts Fresco with it. */
+  /** React Native's own Fresco configuration plus the registry above and our fetcher. FrescoModule starts Fresco with it. */
   private fun frescoConfig(): MainPackageConfig {
     // getDefaultConfigBuilder wants a ReactContext but only reads its application context, and
     // there is no React instance yet
@@ -59,6 +61,8 @@ class MainApplication : Application(), ReactApplication {
     @Suppress("DEPRECATION")
     val builder = FrescoModule.getDefaultConfigBuilder(BridgeReactContext(applicationContext))
     OkHttpClientProvider.setOkHttpClientFactory(null)
+    @Suppress("UNCHECKED_CAST")
+    (builder.networkFetcher as? NetworkFetcher<OkHttpNetworkFetchState>)?.let { builder.setNetworkFetcher(PictureFetcher(it)) }
     builder.setMemoryTrimmableRegistry(trimRegistry)
     return MainPackageConfig(builder.build())
   }
