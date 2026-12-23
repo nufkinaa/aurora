@@ -18,7 +18,7 @@ import { openPerson } from "../personSheet.js";
 import { attachRowArrows } from "../rowArrows.js";
 import { attachVoice } from "../voice.js";
 import { runSearch, noResultsText } from "../searchflow.js";
-import { viewOf, added, isSure, isSentence, lineOf } from "../finds.js";
+import { viewOf, added, isSure, isSentence, wantsShows, lineOf } from "../finds.js";
 import { leadOf, leadGhost } from "../lead.js";
 import { recents } from "../recents.js";
 import { land } from "../land.js";
@@ -38,8 +38,8 @@ const THINK = 1100; // a sentence left standing this long is a question
 const CATALOG_MIN = 3; // letters, while typing: the server asks the catalogue from here
 const EXAMPLES = ["Something funny for the whole family", "A crime show like Breaking Bad", "A sad movie set in space"];
 const touch = () => matchMedia("(hover: none)").matches;
-let ai = null; // (a promise) whether this server can answer a sentence
-const askable = () => (ai ||= api.aiStatus().then((s) => !!s.enabled).catch(() => false));
+// whether this server can answer a sentence, for whoever is here (api.js keeps a yes and a no, but not a silence)
+const askable = () => api.aiStatus().then((s) => !!s.enabled);
 const answers = new Map(); // question -> { items } (this visit)
 
 // ---------- a row, and a person over theirs ----------
@@ -92,7 +92,7 @@ export const renderSearch = async (root) => {
   const words = (it) => lineOf(it);
   const open = () => remember();
   const kidsOff = !!(state.profile && state.profile.kids);
-  const tidy = () => { if (parts) parts.grid.stop(); parts = null; };
+  const tidy = () => { if (parts) { parts.grid.stop(); if (parts.asked) parts.asked.stop(); } parts = null; };
   // (Down goes to the answer at once, also to the old one: a new one drawn in its place takes the focus over)
   const best = () => body.querySelector(".find-best .btn-primary") || body.querySelector(".focusable");
   let held = false;
@@ -143,13 +143,14 @@ export const renderSearch = async (root) => {
 
   // ---------- a sentence: films like that ----------
   let thinkTimer = 0;
-  const askFilms = async (text, live) => {
+  const askFilms = async (text, live, again = false) => {
     if (kidsOff || !(await askable()) || !live() || !parts) return false;
     const host = parts.films;
-    if (host.childElementCount) return true; // (asked already)
+    if (host.childElementCount && !again) return true; // (asked already)
     const known = answers.get(text);
-    const grid = titleGrid({ make: (it, i) => card(it, { words, eager: i < 8 }) });
-    host.replaceChildren(el("h2", { class: "find-heading" }, /\b(show|shows|series|tv)\b/i.test(text) ? "Shows like that" : "Movies like that"), grid.node);
+    if (parts.asked) parts.asked.stop();
+    const grid = (parts.asked = titleGrid({ make: (it, i) => card(it, { words, eager: i < 8 }) }));
+    host.replaceChildren(el("h2", { class: "find-heading" }, wantsShows(text) ? "Shows like that" : "Movies like that"), grid.node);
     if (!known) grid.wait(isPhone() ? 6 : 7);
     try {
       const got = known || (await api.aiRecommend(text, 50, "any", "any", pid() || null));
@@ -165,7 +166,7 @@ export const renderSearch = async (root) => {
       if (parts.lead) { host.replaceChildren(); return true; } // (something stands there already)
       grid.wait(0);
       grid.say(el("div", { class: "grid-note" }, /minute/.test(err.message || "") ? "That was a lot of questions. Try again in a minute." : "No answer to that this time.",
-        el("button", { type: "button", class: "btn small focusable", "data-ui": "search.retry", onclick: () => askFilms(text, live) }, "Try again")));
+        el("button", { type: "button", class: "btn small focusable", "data-ui": "search.retry", onclick: () => askFilms(text, live, true) }, "Try again")));
       return true;
     }
   };

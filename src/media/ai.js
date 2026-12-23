@@ -9,7 +9,10 @@
 // history changes), REQUEST (never cached). The cache lives an hour: a household
 // searches in bursts, sometimes an hour apart.
 const config = require("../config");
-const { wordsOf: norm } = require("../lib/util");
+const { titleKey, listEntry } = require("../lib/util");
+const lazy = require("../lib/lazy");
+// a title as plain words: "Amélie" is "Amelie", "Lilo & Stitch" is "Lilo and Stitch"
+const norm = (s) => titleKey(String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/&/g, " and "));
 
 // (discover and the scanner are asked for when a search runs, not at load:
 // loading this file for its prompt must not open the stores)
@@ -53,9 +56,10 @@ const MOCK_ANSWER = JSON.stringify([
 ]);
 const enabled = () => MOCK || !!config.OPENROUTER_KEY;
 
-// profile|mix|era|length|vibe -> {at, items}. The vibe is the asker's own words, so
+// profile|mix|era|length|vibe -> { cards, until }. The vibe is the asker's own words, so
 // the map is bounded: the 500 most recently used answers, none older than a day.
 const CACHE_MS = 24 * 60 * 60 * 1000;
+const PART_MS = 10 * 60 * 1000; // …and one that something is missing from
 const cache = new (require("../lib/caches").BoundedMap)({ max: 500, ttlMs: CACHE_MS, name: "AI picks: answers" });
 // (per person: the answer is shaped by who asked)
 const cacheKey = (vibe, mix, era, len, profileId = null) =>
@@ -277,7 +281,6 @@ const PICKS_SCHEMA = {
 
 // The person, in words (recs.tasteSummary -> text). The same summary gives the same
 // bytes: it is the second cached piece. null when there is nothing to say.
-const MAX_SEEN_LISTED = 250;
 const named = (t) => `${t.title}${t.year ? ` (${t.year})` : ""}`;
 const viewerBlock = (taste) => {
   if (!taste) return null;
@@ -297,6 +300,7 @@ const viewerBlock = (taste) => {
 // The per-request part: never cached, so everything that varies lives here. `mix` is
 // 0..100: 0 = only films, 100 = only series. It shapes the prompt AND is enforced
 // again on the way out, because a model told "mostly films" still slips a series in.
+// (The year is told: a model takes "this year" for the last one it read about.)
 const requestFor = (vibe, mix, eraId, lenId, flavour, askFor, avoid = [], seen = []) => {
   const wantShows = Math.round((mix / 100) * askFor);
   const wantMovies = askFor - wantShows;
@@ -314,7 +318,7 @@ const requestFor = (vibe, mix, eraId, lenId, flavour, askFor, avoid = [], seen =
     .map((r) => `- ${r}`)
     .join("\n");
   return (
-    `REQUEST\nMood / request: ${vibe}\nFlavour: ${flavour}\n${split}` +
+    `REQUEST\nMood / request: ${vibe}\nIt is ${new Date().getFullYear()} now.\nFlavour: ${flavour}\n${split}` +
     (rules ? `\nHard requirements — a title that breaks one is wrong; check each pick against them:\n${rules}` : "") +
     (seen.length ? `\nThe viewer has already seen these — not one of them: ${seen.join("; ")}.` : "") +
     (avoid.length ? `\nAlready shown for this request — choose different titles: ${avoid.join("; ")}.` : "") +
@@ -323,7 +327,7 @@ const requestFor = (vibe, mix, eraId, lenId, flavour, askFor, avoid = [], seen =
 };
 
 // What each call is sent: { stable: [SYSTEM, viewer?], variable }.
-const seenOf = (taste) => ((taste && taste.seenTitles) || []).slice(0, MAX_SEEN_LISTED).map(named);
+const seenOf = (taste) => ((taste && taste.seenTitles) || []).map(named);
 const promptFor = (vibe, mix, eraId, lenId, flavour, askFor, { taste = null, avoid = [] } = {}) => ({
   stable: [SYSTEM, viewerBlock(taste)].filter(Boolean),
   variable: requestFor(vibe, mix, eraId, lenId, flavour, askFor, avoid, seenOf(taste)),
@@ -331,11 +335,15 @@ const promptFor = (vibe, mix, eraId, lenId, flavour, askFor, { taste = null, avo
 
 // (tests replace these)
 const deps = {
+  patienceMs: 6000,
   ask: (o) => require("../lib/llm").ask(o),
-  search: (q) => require("./discover").search(q),
+  search: (q, kind) => require("./discover").searchKind(q, kind),
+  known: (s) => knownCard(s),
+  mark: (cards) => require("./identity").markLibrary(cards), // -> with inLibrary
+  idOf: (item) => require("./identity").imdbIdFor(item),
   findById: (id) => require("./scanner").findById(id),
-  taste: (profileId) => require("./recs").tasteSummary(profileId),
-  personalise: (items, profileId, o) => require("./recs").personaliseSimilar(items, profileId, o),
+  taste: (profileId) => recs().tasteSummary(profileId),
+  personalise: (items, profileId, o) => recs().personaliseSimilar(items, profileId, o),
 };
 
 // How each call is asked (lib/llm.js): no temperature (Haiku 5.5 rejects one; the
@@ -363,14 +371,15 @@ const requestsFor = (vibe, mix, eraId, lenId, { taste = null, avoid = [] } = {})
   }));
 };
 
+// -> { picks, cut }: cut when it broke off, or was no JSON
 const callModel = async (req) => {
   if (MOCK) {
     await new Promise((r) => setTimeout(r, 1200)); // a visible "thinking" moment
-    return req.flavour === "A" ? MOCK_ANSWER : "[]";
+    return { picks: req.flavour === "A" ? parseSuggestions(MOCK_ANSWER) : [] };
   }
   const r = await deps.ask({ ...req.prompt, ...req.options });
   if (r.refused) throw new Error(`the model refused (${r.model})`);
-  return r.json || r.text || "";
+  return { picks: parseSuggestions(r.json || r.text), cut: r.truncated || !r.json };
 };
 
 // The reply -> suggestions. With the strict schema it arrives parsed ({picks:
@@ -403,6 +412,8 @@ const parseSuggestions = (reply) => {
   return clean(arr);
 };
 
+// (no word cut in two: a model that was told twelve words writes twenty)
+const whole = (why) => (why.length > 115 ? `${why.slice(0, 114).replace(/\s+\S*$/, "")}…` : why);
 const clean = (arr) => {
   if (!Array.isArray(arr)) return [];
   return arr
@@ -415,31 +426,37 @@ const clean = (arr) => {
       mins: Number(x.mins) || 0,
       seasons: Number(x.seasons) || 0,
       // Collapse whitespace runs: models emit double spaces and stray newlines mid-sentence.
-      why: String(x.why || "")
+      why: whole(String(x.why || "")
         .replace(/\s+/g, " ")
         // Told that lengths are checked, it sometimes shows its working at the end of the
         // reason, "(Note: 102 minutes)": not something the viewer needs on their card.
         .replace(/\s*\((?:note|runtime|approx)\b[^)]*\)\s*$/i, "")
         .replace(/\s*\(\s*\d+\s*(?:mins?|minutes?|h)\b[^)]*\)\s*$/i, "")
-        .trim()
-        .slice(0, 115),
+        .trim()),
     }));
 };
 
 // ---------------------------------------------------------------- resolution
 
-// Best candidate for a proposed title: same type, title match, year close by.
+// Best candidate for a proposed title: same type, title match, year close by. A name that
+// only holds the other one ("Dune: Part One") counts by whole words and in the same year or
+// the next: any further, or no year, and it is another work, under a reason written for this one.
+const startsWith = (a, b) => `${a} `.startsWith(`${b} `);
+const holds = (a, b) => ` ${a} `.includes(` ${b} `);
 const bestMatch = (suggestion, results) => {
   const want = norm(suggestion.title);
+  if (!want) return null;
   let best = null;
   let bestScore = -1;
   for (const r of results) {
     if (!r || !r.imdbId) continue;
     const rt = norm(r.title);
+    if (!rt) continue; // (a name in other letters says nothing about this one)
     let score = 0;
     if (rt === want) score += 10;
-    else if (rt.startsWith(want) || want.startsWith(rt)) score += 6;
-    else if (rt.includes(want) || want.includes(rt)) score += 3;
+    else if (!r.year || Math.abs(Number(r.year) - suggestion.year) > 1) continue;
+    else if (startsWith(rt, want) || startsWith(want, rt)) score += 6;
+    else if (holds(rt, want) || holds(want, rt)) score += 3;
     else continue; // unrelated title — never accept it
     if (suggestion.year && r.year) {
       const gap = Math.abs(Number(r.year) - suggestion.year);
@@ -456,49 +473,86 @@ const bestMatch = (suggestion, results) => {
   return bestScore >= 3 ? best : null;
 };
 
-// Turn one suggestion into a playable card, or null.
-const resolveOne = async (s) => {
-  let found;
+// At most this many lookups at a time, however many people are asking: all at once hammers
+// the metadata provider.
+const LOOKUPS = 10;
+let looking = 0;
+const queue = [];
+const inTurn = async (fn) => {
+  if (looking < LOOKUPS) looking++;
+  else await new Promise((go) => queue.push(go));
   try {
-    found = await deps.search(s.title);
-  } catch {
-    return null;
+    return await fn();
+  } finally {
+    const next = queue.shift();
+    if (next) next();
+    else looking--;
   }
-  const pool = s.type === "show" ? found.shows : found.movies;
-  const hit = bestMatch(s, pool || []);
-  if (!hit) return null;
-  // A local copy means instant playback, so prefer it as the SOURCE. This happens
-  // after selection: owning a film never makes it more likely to be chosen.
-  const local = hit.inLibrary ? deps.findById(hit.inLibrary) : null;
-  return {
-    ...(local
-      ? { ...local, source: "downloaded" }
-      : { ...hit, source: "stream", cover: hit.poster || null }),
-    why: s.why,
-    aiTitle: s.title,
-  };
 };
 
-// Bounded concurrency: sequential lookups take far too long, all at once hammers the
-// metadata provider. Ten hold ~28 titles to about 3 s.
-const RESOLVE_WORKERS = 10;
-const resolveAll = async (suggestions) => {
-  const out = [];
-  const queue = [...suggestions];
-  const worker = async () => {
-    while (queue.length) {
-      const s = queue.shift();
-      const card = await resolveOne(s);
-      if (card) out.push(card);
+// What the server knows without asking (recs/titleindex.js: what it shows, what people
+// watched and what is like it, up to 5,000 titles): the one title of that very name and year.
+// Most of what the model names.
+const recs = lazy(require, "./recs");
+const titleindex = lazy(require, "./recs/titleindex");
+const NO_LIBRARY = new Map();
+const names = { at: null, of: null }; // "movie|2001|Ocean's Eleven" -> its record (null: two of them)
+const knownCard = (s) => {
+  if (!s.year || !recs().ready()) return null;
+  const at = titleindex().stamp();
+  if (names.at !== at) {
+    names.at = at;
+    names.of = new Map();
+    for (const r of titleindex().all()) {
+      const name = `${r.k}|${r.year}|${r.title}`;
+      names.of.set(name, names.of.has(name) ? null : r);
     }
-  };
-  await Promise.all(Array.from({ length: RESOLVE_WORKERS }, worker));
-  return out;
+  }
+  const r = names.of.get(`${s.type === "show" ? "tv" : "movie"}|${s.year}|${s.title}`);
+  return r && r.poster && !r.adult ? recs().cardOf(r, NO_LIBRARY) : null;
+};
+
+// The title a suggestion means, as a catalogue card, or null.
+const resolveOne = async (s) => {
+  const known = deps.known(s);
+  if (known) return known;
+  const found = await inTurn(() => deps.search(s.title, s.type));
+  return bestMatch(s, (s.type === "show" ? found.shows : found.movies) || []);
+};
+
+// Catalogue cards -> what is sent. A local copy means instant playback, so prefer it as the
+// SOURCE. This happens after selection: owning a film never makes it more likely to be chosen.
+// Done when an answer goes out, not kept with it: a film may come or go in the meantime.
+// (The library is matched by name where it has no number, and by the beginning of one: a copy
+// known to be another film is not this one, and no copy stands for two.)
+const dressed = (cards) => {
+  const taken = new Set();
+  return deps.mark(cards.slice(0, WANT).map((c) => ({ ...c }))).map((c) => {
+    const local = c.inLibrary ? deps.findById(c.inLibrary) : null;
+    if (!local || taken.has(local.id) || (deps.idOf(local) || c.imdbId) !== c.imdbId) return { ...c, inLibrary: null, source: "stream", cover: c.poster || null };
+    taken.add(local.id);
+    return { ...listEntry(local), imdbId: c.imdbId, source: "downloaded", why: c.why, aiTitle: c.aiTitle };
+  });
+};
+
+// "A crime show like Breaking Bad" asks for shows, "a sad movie set in space" for films; the
+// apps send an even mix with every question. -> "show" | "movie" | null (both, or it does not
+// say). What names neither goes first ("show me", "on TV tonight", "a series of murders", "not a
+// series"), then what stands after "like": that is a title. (js/finds.js and the app's finds.ts
+// have the same for their heading. סדרתי is a serial killer's, סרטן is cancer.)
+const ASIDE = /\b(to show|show (me|us|some\w*|any\w*))\b|\b(that|who|it) shows\b|\bon ((the|my|our) )?tv\b|\bseries of\b|\b(not|no) (an? )?(tv )?(movies?|films?|shows?|series)\b|(^|\s)(לא|בלי) (סדר(ה|ת|ות)|סרט)|(['’]d|\bwould|\bfeels?) like\b/gi;
+const LIKE = /\b(like|similar to)\b|(^|\s)כמו\s/i;
+const SHOWS = /\b(shows?|(mini)?series|sitcoms?|tv)\b|סדר(ה|ת|ות)(?!י)/i;
+const FILMS = /\b(movies?|films?)\b|סרט(?![ןנ])/i;
+const kindNamed = (vibe) => {
+  const asked = vibe.replace(ASIDE, " ").split(LIKE)[0];
+  const shows = SHOWS.test(asked);
+  return shows === FILMS.test(asked) ? null : shows ? "show" : "movie";
 };
 
 // ---------------------------------------------------------------- public
-// `fresh`: "Try again": the day-long cache for this exact question is skipped (the
-// per-IP budget still applies), and the titles it showed last time are named as ones
+// `fresh`: "Try again": the kept answer to this exact question is skipped (the
+// device's budget still applies), and the titles it showed last time are named as ones
 // to avoid.
 // `profileId`: who is asking (routes/ai.js has checked they may be asked about):
 // their taste goes into the prompt, what they have seen is dropped.
@@ -509,7 +563,8 @@ const recommend = async (vibeRaw, mixRaw, eraRaw, lenRaw, { fresh = false, profi
   if (typeof vibeRaw !== "string") return { error: "Tell me a bit more about what you're after." };
   const vibe = vibeRaw.trim().slice(0, MAX_VIBE);
   if (vibe.length < 3) return { error: "Tell me a bit more about what you're after." };
-  const mix = Math.max(0, Math.min(100, Math.round(Number(mixRaw) || 0)));
+  let mix = Math.max(0, Math.min(100, Math.round(Number(mixRaw) || 0)));
+  if (mix > 5 && mix < 95) mix = { show: 100, movie: 0 }[kindNamed(vibe)] ?? mix;
   // Unknown ids fall back to "no constraint" rather than erroring: a stale
   // client sending a chip we've renamed should still get recommendations.
   const eraId = ERAS[eraRaw] ? eraRaw : "any";
@@ -518,128 +573,125 @@ const recommend = async (vibeRaw, mixRaw, eraRaw, lenRaw, { fresh = false, profi
   // falls back to no constraint rather than being applied nonsensically.
   const lenId = LENGTHS[kind][lenRaw] ? lenRaw : "any";
 
-  const key = cacheKey(vibe, mix, eraId, lenId, profileId);
-  const hit = cache.get(key);
-  if (!fresh && hit && Date.now() - hit.at < CACHE_MS) return { items: hit.items, cached: true };
-  const avoid = fresh && hit ? hit.items.map((i) => i.aiTitle || i.title).filter(Boolean).slice(0, 20) : [];
-
   // The person (recs: in memory, no I/O). Never a reason to fail the search.
   let taste = null;
   if (profileId && !MOCK) { try { taste = deps.taste(profileId); } catch {} }
   const seenIds = new Set((taste && taste.seen) || []);
+
+  const key = cacheKey(vibe, mix, eraId, lenId, profileId);
+  const hit = cache.get(key);
+  if (!fresh && hit && Date.now() < hit.until) {
+    const cards = hit.cards.filter((c) => !seenIds.has(c.imdbId)); // (watched since)
+    if (cards.length) return { items: dressed(cards), cached: true };
+  }
+  // The same question on its way already (pressed twice, a second device, an app that stopped
+  // waiting and asks again): one answer for all of them.
+  if (!asking.has(key)) {
+    const avoid = fresh && hit ? hit.cards.slice(0, WANT).map((c) => c.aiTitle) : [];
+    asking.set(key, answer({ key, vibe, mix, eraId, lenId, kind, profileId, taste, seenIds, avoid }).finally(() => asking.delete(key)));
+  }
+  return asking.get(key);
+};
+const asking = new Map(); // key -> Promise of what recommend() returns
+
+const answer = async ({ key, vibe, mix, eraId, lenId, kind, profileId, taste, seenIds, avoid }) => {
   const seenNames = new Set(((taste && taste.seenTitles) || []).map((t) => `${t.type}|${norm(t.title)}|${t.year || ""}`));
 
   const started = Date.now();
-  // All four at once. allSettled, not all: one failed call should cost us a
-  // quarter of the list, not the whole answer.
-  const replies = await Promise.allSettled(requestsFor(vibe, mix, eraId, lenId, { taste, avoid }).map(callModel));
-  const failed = replies.filter((r) => r.status === "rejected");
-  for (const f of failed) {
-    console.warn(`[ai] one call failed after ${((Date.now() - started) / 1000).toFixed(1)}s:`, f.reason && f.reason.message);
-  }
-  if (failed.length === replies.length) {
+  const era = eraOf(eraId);
+  const len = lengthOf(kind, lenId);
+  // Every rule again on what the model says of each title, before a lookup is spent on it: a
+  // model told "all films" still sneaks a series in, or a title they have seen.
+  const suits = (s) =>
+    !(mix <= 5 && s.type !== "movie") && !(mix >= 95 && s.type !== "show") &&
+    !seenNames.has(`${s.type}|${norm(s.title)}|${s.year || ""}`) && inEra(s.year, era) && inLength(s, len);
+
+  // All four at once, and each one's titles are looked up as soon as it answers, not when the
+  // last one has. One that fails costs a quarter of the list, not the whole answer.
+  let named = 0;
+  let failed = 0; // calls
+  let missed = 0; // lookups that failed, answers that broke off
+  const parts = requestsFor(vibe, mix, eraId, lenId, { taste, avoid }).map((req) => {
+    const part = { picks: [] };
+    part.done = callModel(req).then(async ({ picks, cut }) => {
+      named += picks.length;
+      if (cut) missed++;
+      part.picks = picks.filter(suits);
+      await Promise.all(part.picks.map(async (s) => { try { s.card = await resolveOne(s); } catch { missed++; } }));
+    }).catch((e) => {
+      failed++;
+      console.warn(`[ai] one call failed after ${((Date.now() - started) / 1000).toFixed(1)}s:`, e && e.message);
+    });
+    return part;
+  });
+
+  // What has come so far. In the model's order, which puts the first call's
+  // crowd-pleasers ahead of the later calls' deeper cuts. Each work once (two calls name the
+  // same film, or one film by two names), none they have seen (the id knows better than the
+  // name), the era by the catalogue's own year.
+  const found = () => {
+    const once = new Set();
+    const cards = [];
+    for (const { card, why, title } of parts.flatMap((p) => p.picks)) {
+      if (!card || once.has(card.imdbId) || seenIds.has(card.imdbId) || !inEra(Number(card.year) || null, era)) continue;
+      once.add(card.imdbId);
+      cards.push({ ...card, why, aiTitle: title });
+    }
+    return cards;
+  };
+  const list = () => {
+    const cards = found();
+    // Nudged by the person's fit, the way "More like this" is (recs: 70% the list's own
+    // order, 30% how well each title fits them; a title close to something they disliked
+    // goes to the back). Only with real evidence.
+    if (profileId && taste && !taste.cold && cards.length > 1) {
+      try {
+        const p = deps.personalise(cards, profileId, { limit: cards.length });
+        if (p && Array.isArray(p.items) && p.items.length) return p.items;
+      } catch {}
+    }
+    return cards;
+  };
+
+  // Once the first of them has something to show, the others get a few seconds more: one that
+  // hangs held everything for its 45 s. What it still brings is there for the next ask.
+  let whole = false;
+  let timer = null;
+  const all = Promise.all(parts.map((p) => p.done)).then(() => { whole = true; });
+  const enough = new Promise((go) => {
+    for (const p of parts) p.done.then(() => { if (!timer && found().length) timer = setTimeout(go, deps.patienceMs); });
+  });
+  await Promise.race([all, enough]);
+  clearTimeout(timer);
+
+  if (failed === parts.length) {
     return { error: "The recommender didn't answer. Try again in a moment." };
   }
-
-  let suggestions = replies
-    .filter((r) => r.status === "fulfilled")
-    .flatMap((r) => parseSuggestions(r.value));
-
-  if (!suggestions.length) {
+  if (!named) {
     console.warn("[ai] model returned nothing usable");
     return { error: "The recommender got confused. Try rephrasing that." };
   }
-
-  // Enforce the toggle again — a model told "all films" will still sneak a
-  // series in, and the viewer asked for one or the other.
-  if (mix <= 5) suggestions = suggestions.filter((s) => s.type === "movie");
-  else if (mix >= 95) suggestions = suggestions.filter((s) => s.type === "show");
-
-  // The two calls overlap on the safest answers. Drop repeats by title BEFORE
-  // resolving, so we don't spend a metadata lookup learning what we know.
-  const proposed = new Set();
-  suggestions = suggestions.filter((s) => {
-    const k = `${s.type}|${norm(s.title)}`;
-    if (proposed.has(k)) return false;
-    proposed.add(k);
-    return true;
-  });
-
-  // Seen already, by name (free, before any lookup): told not to, checked anyway.
-  if (seenNames.size) {
-    const before = suggestions.length;
-    suggestions = suggestions.filter((s) => !seenNames.has(`${s.type}|${norm(s.title)}|${s.year || ""}`));
-    if (before !== suggestions.length) console.log(`[ai] dropped ${before - suggestions.length} already-seen title(s) before lookup`);
-  }
-
-  // Enforce the taste chips on what the model told us about each title, to avoid
-  // paying for lookups we're going to throw away. The era pass runs again after
-  // resolution against the metadata provider's year, the authoritative one.
-  const era = eraOf(eraId);
-  const len = lengthOf(kind, lenId);
-  const beforeChips = suggestions.length;
-  suggestions = suggestions.filter(
-    (s) => inEra(s.year, era) && inLength(s, len)
-  );
-  if (beforeChips !== suggestions.length) {
-    console.log(
-      `[ai] chips (era ${eraId}, len ${lenId}) rejected ${beforeChips - suggestions.length} of ${beforeChips} proposals`
-    );
-  }
-  if (!suggestions.length) {
+  if (!parts.some((p) => p.picks.length)) {
     return { error: "Nothing it offered fits those filters. Try loosening one." };
   }
 
-  let items = await resolveAll(suggestions);
-
-  // Dedupe again on the resolved id: two different proposed titles can land on
-  // the same work.
-  const seen = new Set();
-  items = items.filter((i) => {
-    const k = i.imdbId || i.id;
-    if (!k || seen.has(k)) return false;
-    seen.add(k);
-    return true;
-  });
-
-  // Seen already, by the resolved IMDb id — the authoritative check.
-  if (seenIds.size) {
-    const before = items.length;
-    items = items.filter((i) => !(i.imdbId && seenIds.has(i.imdbId)));
-    if (before !== items.length) console.log(`[ai] dropped ${before - items.length} already-seen title(s)`);
-  }
-
-  // Era again, now against the provider's year rather than the model's claim.
-  if (era.min || era.max) {
-    const before = items.length;
-    items = items.filter((i) => inEra(Number(i.year) || null, era));
-    if (before !== items.length) {
-      console.log(`[ai] era "${eraId}" dropped ${before - items.length} out-of-window title(s)`);
-    }
-  }
-
-  // Keep the model's ordering, which puts the first call's crowd-pleasers ahead
-  // of the later calls' deeper cuts.
-  const order = new Map(suggestions.map((s, i) => [norm(s.title), i]));
-  items.sort((a, b) => (order.get(norm(a.aiTitle)) ?? 999) - (order.get(norm(b.aiTitle)) ?? 999));
-  // …nudged by the person's fit, the way "More like this" is (recs: 70% the list's own
-  // order, 30% how well each title fits them; a title close to something they disliked
-  // goes to the back). Only with real evidence.
-  if (profileId && taste && !taste.cold && items.length > 1) {
-    try {
-      const p = deps.personalise(items, profileId, { limit: items.length });
-      if (p && Array.isArray(p.items) && p.items.length) items = p.items;
-    } catch {}
-  }
-  items = items.slice(0, WANT);
+  // Kept for a day when nothing is missing from it: a quarter that failed, broke off or is late, a
+  // lookup that failed, somebody whose taste was not read yet (the server had just started).
+  const keep = () => {
+    const cards = list();
+    const good = whole && !failed && !missed && (!profileId || taste || MOCK);
+    if (cards.length) cache.set(key, { cards, until: Date.now() + (good ? CACHE_MS : PART_MS) });
+    return cards;
+  };
+  const items = dressed(keep());
+  if (!whole) all.then(keep);
 
   if (!items.length) {
     return { error: "Nothing it suggested could be found. Try a different angle." };
   }
-  cache.set(key, { at: Date.now(), items });
   console.log(
     `[ai] "${vibe.slice(0, 50)}" (${kind}, era ${eraId}, len ${lenId}${taste ? ", for a viewer" : ""}) -> ` +
-      `${items.length} of ${suggestions.length} proposed, ${((Date.now() - started) / 1000).toFixed(1)}s`
+      `${items.length} of ${named} proposed, ${((Date.now() - started) / 1000).toFixed(1)}s`
   );
   return { items };
 };

@@ -39,7 +39,7 @@ const fetchJson = (url, opts) => (fetchJsonImpl ? fetchJsonImpl(url, opts) : ups
 // deadline it is not a strike against the host (lib/upstream.js `strike`), or typing
 // into a slow Cinemeta opens its breaker for everything.
 const SEARCH_ASK = { deadlineMs: PAGE_WAIT_MS, ttlMs: 10 * 60 * 1000, strike: false };
-const searchAsk = (waiting) => (waiting ? SEARCH_ASK : undefined);
+const searchAsk = (waiting) => (waiting === true ? SEARCH_ASK : waiting || undefined);
 
 // (the entities in TVMaze's HTML decoded too: see online.js)
 const { stripHtml } = require("../lib/htmltext");
@@ -581,6 +581,17 @@ const searchLive = async (q, waiting = false) => {
   return { movies: markLibrary(movies), shows: markLibrary(shows) };
 };
 
+// For who knows the title and the kind (media/ai.js, two dozen of them at a time): one
+// question to Cinemeta instead of two, and no other source for the kind nobody means.
+const TITLE_ASK = { ...SEARCH_ASK, deadlineMs: 6000, ttlMs: SEARCH_TTL };
+const searchKind = async (q, kind) => {
+  const known = searchCached(q);
+  if (known) return known;
+  const show = kind === "show";
+  const list = await searchCinemeta(q, show ? "series" : "movie", TITLE_ASK);
+  return { movies: show ? [] : list, shows: show ? list : [] };
+};
+
 // Full metadata for a title (backdrop, cast, runtime, a series' episodes) from
 // Cinemeta, cached per id in memory and on disk (rows, lib/rowstore.js: the whole of
 // it is tens of MB).
@@ -944,6 +955,6 @@ module.exports = {
   stamp,
   trending, trendingCached, search, meta, metaCached, metaAge, metaRecentlyFailed, catalog, catalogCachedItems, genres, normalize,
   certificateCached, certificateAge, certificateByTitle, warmCertificate, refreshCertificates, noteCertificate,
-  searchCached, metaIndex, metaOnFile,
+  searchCached, searchKind, metaIndex, metaOnFile,
   _internals: { showItem, catalogCache, catalogStore, metaCache, metaInflight, metaFails, metaStats, fetchMetaOnce, META_TTL, META_STALE_MAX, META_FAIL_MS, setFetchJson: (fn) => { fetchJsonImpl = fn; }, cacheKey, isNewRelease, isFullPage, PAGE_SIZE, NEW_SPAN, certStore, noteCertificate, certFresh, CERT_V },
 };

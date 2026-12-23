@@ -28,6 +28,28 @@ test("while the catalogue is asked, only what is called that stands under the ti
   assert.deepEqual(keys(viewOf({ pending: true, results: weak }).list), ["coda"], "nothing is called that: what there is");
 });
 
+test("a question about shows is one that names them: not \"show me\", not a title it is to be like", async () => {
+  const { wantsShows } = await load();
+  for (const [q, shows] of [
+    ["A crime show like Breaking Bad", true],
+    ["a short TV series about chefs", true],
+    ["סדרת מתח ישראלית טובה", true],
+    ["show me a funny movie tonight", false],
+    ["a film like the show Dark", false],
+    ["something like The Truman Show", false],
+    ["משהו כמו הסדרה פאודה", false],
+    ["I'd like a show about chess", true],
+    ["סדרה על רופאים שמטפלים בסרטן", true],
+    ["which shows are good right now", true],
+    ["something funny to watch on TV tonight", false],
+    ["something to show the kids tonight", false],
+    ["a thriller about a series of murders", false],
+    ["a film, not a series", false],
+    ["משהו אפל על רוצח סדרתי", false],
+    ["כמו הסדרה פאודה אבל מצחיק", false],
+  ]) assert.equal(wantsShows(q), shows, q);
+});
+
 test("a person stands first with their titles; what only carries the name comes after", async () => {
   const { viewOf } = await load();
   const v = viewOf({ person: { name: "Tom Hanks", first: true, count: 2 }, results: [it("gump", 420), it("castaway", 420), it("docu", 820)] });

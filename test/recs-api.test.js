@@ -391,6 +391,12 @@ test("a person's taste in words (tasteSummary): what they love and why, what the
   for (const id of TITLES.heist.slice(6, 13)) assert.ok(t.seen.includes(id), `${id} seen`);
   assert.deepEqual(t.seen, [...t.seen].sort(), "sorted ids");
   assert.ok(t.seenTitles.every((x) => x.title && !("id" in x)));
+  // of a long history the best known are told, not the first of the alphabet
+  const votes = (x) => { const [kind, i] = x.title.split(" "); return kind === "heist" || kind === "space" ? 500 + ((i * 131) % 4000) : 0; };
+  const few = recs.tasteSummary("p-heist", { seen: 4 });
+  assert.equal(few.seen.length, t.seen.length, "every one of them stays out of the answer");
+  assert.deepEqual(few.seenTitles.map(votes).sort((a, b) => a - b), t.seenTitles.map(votes).sort((a, b) => a - b).slice(-4));
+  assert.deepEqual(few.seenTitles.map((x) => x.title), few.seenTitles.map((x) => x.title).sort());
   // deterministic: it sits inside a cached prompt prefix
   assert.equal(JSON.stringify(recs.tasteSummary("p-heist")), JSON.stringify(t));
   // nothing scored, nothing dated
