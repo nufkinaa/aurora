@@ -47,6 +47,7 @@ let delay = RECONNECT_FIRST_MS;
 let restartWaitMs = 0;
 let restartTries = 0;
 let timer: ReturnType<typeof setTimeout> | null = null;
+let missed = false; // no line for longer than a blink: the library may have changed unheard
 let identity: {id: string; name: string; avatar?: string | null; avatarImage?: string | null} | null = null;
 
 export const onMessage = (type: string, fn: Handler) => {
@@ -255,6 +256,11 @@ const open = () => {
         if (ws === sock && sock.readyState === WebSocket.OPEN) delay = RECONNECT_FIRST_MS;
       }, 5000);
       hello();
+      if (missed) {
+        missed = false;
+        forgetLibraryReads();
+        refresher.changed();
+      }
       // [phone-remote] the TV says what it is to the phone remote again
       for (const fn of [...openFns]) {
         try {
@@ -323,6 +329,7 @@ const open = () => {
 // (1 s → 30 s) of which a random part is waited, between half and all.
 const again = () => {
   if (timer) clearTimeout(timer);
+  if (restartTries > 0 || delay > RECONNECT_FIRST_MS) missed = true;
   if (restartTries > 0) {
     restartTries -= 1;
     const first = restartWaitMs > 0;

@@ -147,3 +147,39 @@ test('a line that is never answered while it opens is given up, and tried again'
   expect(untilOpen()).toBe(0);
   expect(isOpen()).toBe(true);
 });
+
+describe('what was missed while there was no line', () => {
+  const heard: string[] = [];
+  let off = () => {};
+  beforeEach(() => {
+    heard.length = 0;
+    off = onMessage('library_updated', d => heard.push(d.type));
+  });
+  afterEach(() => off());
+
+  test('the server restarted, and found a new film before the TV was back: the screens read again', () => {
+    connect();
+    last().opened();
+    last().say({type: 'server_restarting', retryInMs: 4000});
+    last().ended(1012);
+    expect(untilOpen()).toBeGreaterThan(3000);
+    jest.advanceTimersByTime(5000);
+    expect(heard).toHaveLength(1);
+  });
+
+  test('an outage: read again once; a blink of the line: not', () => {
+    connect();
+    last().opened();
+    jest.advanceTimersByTime(6000);
+    last().ended();
+    untilOpen();
+    jest.advanceTimersByTime(6000);
+    expect(heard).toHaveLength(0);
+    last().ended();
+    jest.advanceTimersByTime(1000);
+    last().ended(); // (the first try found nobody)
+    untilOpen();
+    jest.advanceTimersByTime(6000);
+    expect(heard).toHaveLength(1);
+  });
+});

@@ -260,6 +260,7 @@ const DEVICE: Record<string, Record<string, string>> = {
     beatsAnswered: 'the socket’s heartbeat count',
     serverBeats: 'what the server said in its welcome',
     saidAt: 'when this box last said a word on the socket',
+    missed: 'the socket was away for longer than a blink',
     listeners: 'listeners',
     ws: 'the socket: SessionWiring disconnects it when the profile is left',
     wanted: 'the socket',
