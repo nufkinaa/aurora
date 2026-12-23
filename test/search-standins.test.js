@@ -63,6 +63,13 @@ test("a film only TMDB knows, on a day TMDB is away: its number is asked for aga
   upstream._internals._reset();
   world(() => json({ metas: [] }));
   assert.equal(await imdb.resolve("Shtisel: The Film", "movie", 2024), "tt9020001");
+  // (TVmaze, which has the series, has no say in it)
+  let asked = 0;
+  global.fetch = async (url) => { asked++; if (String(url).includes("tvmaze")) throw new TypeError("fetch failed"); return json({ metas: [], results: [] }); };
+  assert.equal(await imdb.resolve("Our wedding", "movie", null), null);
+  const once = asked;
+  assert.equal(await imdb.resolve("Our wedding", "movie", null), null);
+  assert.equal(asked, once, "a film nobody knows is not asked for after every scan");
 });
 
 test("a folder named in Hebrew does not become the first series that came back", async () => {

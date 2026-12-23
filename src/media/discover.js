@@ -436,17 +436,19 @@ const searchLive = async (q, waiting = false) => {
   // itself failed or was slow, they get what is left of a ~3 s page budget.
   // A fallback that failed or ran out of time is not the same as "there is nothing":
   // that answer is not kept for the hour either (`partial`).
-  let partial = false;
-  const missed = () => { partial = true; return []; };
-  const within = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(() => r(missed()), ms))]);
+  const partial = []; // the kinds that happened to
+  const within = (p, ms, kind) => {
+    const missed = () => { partial.push(kind); return []; };
+    return Promise.race([p.catch(missed), new Promise((r) => setTimeout(r, ms, null))]).then((list) => list || missed());
+  };
   const fallbackMs = degraded && waiting ? Math.max(500, 3000 - (Date.now() - t0)) : 4000;
   [shows, movies] = await Promise.all([
-    shows.length === 0 ? within(searchShows(q, waiting).catch(missed), fallbackMs) : shows,
-    movies.length === 0 && config.TMDB_KEY ? within(searchMoviesTmdb(q, waiting).catch(missed), fallbackMs) : movies,
+    shows.length === 0 ? within(searchShows(q, waiting), fallbackMs, "show") : shows,
+    movies.length === 0 && config.TMDB_KEY ? within(searchMoviesTmdb(q, waiting), fallbackMs, "movie") : movies,
   ]);
 
   const result = { movies, shows };
-  if (!degraded && !partial) searchCache.set(key, { at: Date.now(), result });
+  if (!degraded && !partial.length) searchCache.set(key, { at: Date.now(), result });
   // (said to callers that keep what they conclude — IMDb id matching must
   // not file "no match" for an answer made while Cinemeta was failing)
   if (degraded) {
@@ -458,7 +460,7 @@ const searchLive = async (q, waiting = false) => {
     searchCache.delete(searchCache.keys().next().value);
   }
   const out = { movies: markLibrary(movies), shows: markLibrary(shows) };
-  if (partial) Object.defineProperty(out, "partial", { value: true, enumerable: false });
+  if (partial.length) Object.defineProperty(out, "partial", { value: partial, enumerable: false });
   return out;
 };
 
