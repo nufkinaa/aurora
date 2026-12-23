@@ -14,6 +14,7 @@ import {warmItem} from '../../prefetch';
 import {track} from '../../usage';
 import {useChoice} from '../../useChoice';
 import {lengthWords} from '../../when';
+import {useRouteShown} from '../../useRouteShown';
 import {phoneNative} from '../native';
 import {goTab, pushPhone, usePNav} from '../nav';
 import {playTitle} from '../playTitle';
@@ -43,6 +44,7 @@ export default function Pick() {
   const dock = useDockHeight();
   const choice = useChoice(profileId);
   const {now, before, ahead, n, state, kind} = choice;
+  useRouteShown(!!now || state === 'failed');
   const [send, setSend] = useState('');
   const presses = useRef(0);
   const it = now?.it;

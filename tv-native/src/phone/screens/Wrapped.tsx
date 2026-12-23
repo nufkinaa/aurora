@@ -11,6 +11,7 @@ import {useInFront} from '../../play/anim';
 import {phoneLook} from '../../play/wrapped/look';
 import {yearOf} from '../../play/wrapped/story';
 import {useYear} from '../../play/wrapped/useShow';
+import {useRouteShown} from '../../useRouteShown';
 import {goTab} from '../nav';
 import type {PhoneStackParamList} from '../navigation';
 import Card, {useCard} from '../play/Card';
@@ -42,6 +43,7 @@ export default function Wrapped({navigation}: NativeStackScreenProps<PhoneStackP
   const front = useInFront(navigation as never);
   const still = useStill();
   const {status, year, story, ask} = useYear(profileId, look.nights.wide);
+  useRouteShown(status !== 'loading');
   const of = yearOf(new Date());
   const words = useMemo(() => year && cardOf(year, of), [year, of]);
   const {ref, send} = useCard(words, of);
