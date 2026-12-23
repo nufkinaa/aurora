@@ -188,6 +188,17 @@ test("facts come from the sessions handed in, in the viewer's day", () => {
   assert.equal(factsFrom({ now, tzo: 0, sessions: [], progress: {} }).firstVisit, true);
 });
 
+test("the newest episode of a series that goes on is not its end", () => {
+  const now = Date.parse("2026-11-10T10:00:00Z");
+  const items = { e9: { id: "e9", type: "episode", showId: "s", showTitle: "Slow Horses", season: 5, episode: 9 }, s: { id: "s", type: "show", title: "Slow Horses" } };
+  const inp = {
+    now, tzo: 0, sessions: [], findById: (id) => items[id] || null, nextEpisode: () => null,
+    progress: { e9: { position: 3000, duration: 3000, finished: true, updatedAt: now - 86400000 } },
+  };
+  assert.equal(factsFrom({ ...inp, moreToCome: () => false }).finishedSeries, "Slow Horses");
+  assert.equal(factsFrom({ ...inp, moreToCome: (show, ep) => show === "s" && ep === "e9" }).finishedSeries || null, null);
+});
+
 test("facts read only this person's history (gathered from the live stores)", () => {
   const path = require("path");
   const stub = (rel, exports) => {

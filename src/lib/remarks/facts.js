@@ -20,7 +20,7 @@ const SHOW_RE = /\s*·\s*S\d+\s*E\d+.*$/i;
 
 // in: { now, tzo, sessions: [{ startedAt, watchedSec, content, device }] (this
 //   person's only), progress: { itemId: row }, titles: { key: row },
-//   myList, ratings: { id: stars }, findById, nextEpisode, genresOf(title),
+//   myList, ratings: { id: stars }, findById, nextEpisode, moreToCome, genresOf(title),
 //   jobs: [raw download jobs of this person], idForPath, newEpisode }
 const factsFrom = (inp) => {
   const now = inp.now;
@@ -149,7 +149,8 @@ const factsFrom = (inp) => {
     if (!v.title || v.row.marked) continue;
     let more = true;
     if (v.row.finished) { try { more = !!(inp.nextEpisode && inp.nextEpisode(showId, v.itemId)); } catch { more = true; } }
-    if (v.row.finished && !more && age < 4 * DAY) { if (!finished || age < finished.age) finished = { title: v.title, age }; }
+    // (the newest episode of a series that goes on is not its end)
+    if (v.row.finished && !more && age < 4 * DAY && !(inp.moreToCome && inp.moreToCome(showId, v.itemId))) { if (!finished || age < finished.age) finished = { title: v.title, age }; }
     if (more && age >= 14 * DAY && age < 120 * DAY) { if (!left || age < left.age) left = { title: v.title, age }; }
   }
   if (finished) f.finishedSeries = finished.title;
@@ -200,6 +201,15 @@ const genresOfFactory = (scanner) => {
   return (title) => map.get(norm(title)) || [];
 };
 
+// Does the catalogue know an episode after this one, out or announced? (cache only)
+const moreToCome = (showId, itemId) => {
+  const scanner = require("../../media/scanner");
+  const show = scanner.findById(showId);
+  const ep = scanner.findById(itemId);
+  const meta = show && show.imdbId && ep ? require("../../media/discover").metaCached("series", show.imdbId) : null;
+  return ((meta && meta.seasons) || []).some((s) => (s.episodes || []).some((e) => s.number > ep.season || (s.number === ep.season && e.episode > ep.episode)));
+};
+
 const gather = (profile, now, tzo) => {
   const telemetry = require("../../telemetry");
   const profiles = require("../../profiles");
@@ -234,6 +244,7 @@ const gather = (profile, now, tzo) => {
     ratings,
     findById: scanner.findById,
     nextEpisode: profiles.nextEpisode,
+    moreToCome,
     genresOf: safe(() => genresOfFactory(scanner), null),
     jobs,
     idForPath: scanner.idForPath,
