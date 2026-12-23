@@ -281,9 +281,11 @@ const press = async (h, { which, person, all = false, deep = 3, allow = [], eyes
     await page.waitForFunction((n) => window.__press.over().length > n, n, { timeout: 1500 }).catch(() => {});
     await touch("touchEnd", []);
   };
+  // (the first move goes out with the touch: on a full machine it came half a second later, and that is a hold)
   const swipe = async (x, y, dx, dy, ms = 120) => {
-    await touch("touchStart", [[x, y]]);
-    for (let i = 1; i <= 8; i++) { await sleep(ms / 8); await touch("touchMove", [[x + (dx * i) / 8, y + (dy * i) / 8]]); }
+    const move = (i) => touch("touchMove", [[x + (dx * i) / 8, y + (dy * i) / 8]]);
+    await Promise.all([touch("touchStart", [[x, y]]), move(1)]);
+    for (let i = 2; i <= 8; i++) { await sleep(ms / 8); await move(i); }
     await touch("touchEnd", []);
   };
 
@@ -466,11 +468,19 @@ const press = async (h, { which, person, all = false, deep = 3, allow = [], eyes
     await looks(def, path);
     const here0 = await look();
     for (const { i, name } of (await on("rows")).slice(0, all ? 99 : 3)) {
-      if (!path.length) await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
-      const at = await on("row", i);
-      await swipe(at.x, at.y, -Math.min(260, at.x - 10), 0);
-      await sleep(260);
-      if ((await on("slid", i)) <= at.at) say(def, [...path.map(called), `the row "${name}"`], "NOTHING when it is swiped", true);
+      let slid = false;
+      for (let n = 0; n < 3; n++) {
+        if (!path.length) await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+        const at = await on("row", i);
+        await swipe(at.x, at.y, -Math.min(260, at.x - 10), 0);
+        await sleep(260);
+        slid = (await on("slid", i)) > at.at;
+        // (a finger that was late held a card, and its menu is open: that is not the page to go on with)
+        if (slid) break;
+        here = null; base = null;
+        if (!(await arrive(def, path)) || !(await on("rows"))[i]) return say(def, [...path.map(called), `the row "${name}"`], "NOTHING when it is swiped, and it is not there when the page is opened again", true);
+      }
+      if (!slid) say(def, [...path.map(called), `the row "${name}"`], "NOTHING when it is swiped", true);
     }
     const list = (await on("controls", all)).filter((c) => !def.skip || !def.skip.test(c.key))
       .filter((c) => !passing || !passing.test(c.said) || (who && c.said.startsWith(who.name))); // (somebody of the test beside this one: gone any moment)
@@ -486,11 +496,11 @@ const press = async (h, { which, person, all = false, deep = 3, allow = [], eyes
       if (c.off) { say(def, at, "(off)"); continue; }
       if (c.away) { say(def, at, `leads to ${c.away}`); continue; }
       if (!(await arrive(def, path))) { say(def, at, `the way there did not open again: ${lost}`, true); here = null; continue; }
-      let r = await act(c, step.how);
+      let r = await act(c, step.how), old = false;
       if (r.late || r.gone || r.covered || (!r.what && !c.now) || (r.wrong && r.wrong.length)) {
         // once more, on a page fresh from the server and with more patience: is it so?
         here = null; base = null;
-        if (await arrive(def, path)) { const again = await act(c, step.how, { patience: slow ? undefined : 3500 }); if (!again.gone || r.gone) r = again; }
+        if (await arrive(def, path)) { const again = await act(c, step.how, { patience: slow ? undefined : 3500 }); if (!again.gone || r.gone) r = again; else old = true; }
       }
       if (r.gone) { say(def, at, "(not there any more)"); here = null; continue; }
       if (r.covered) { say(def, at, `cannot be pressed: ${r.covered} lies over it`, true); here = null; continue; }
@@ -509,6 +519,7 @@ const press = async (h, { which, person, all = false, deep = 3, allow = [], eyes
       const menu = step.how === "hold" && opened && !moved ? plain(r.b.over[r.b.over.length - 1]) : "";
       if (!end && menu && c.where !== "dock" && r.on && !plain(r.on).includes(menu)) end = `on the screen it was "${r.on}"`;
       if (!end && moved && r.b.at.startsWith("/#/play/") && !r.b.film.startsWith("playing")) end = "the film does not start";
+      if (old) { say(def, at, r.what + (end ? `; ${end}` : ""), !!end); here = null; continue; } // (it did that once; the page is a fresh one now, and there is nothing to go back from)
       if (moved && !anew) {
         const left = r.b.at === `/${from}` && CLOSES.test(c.said); // (that was the way back)
         // (one page beside another, as Settings has them on an iPad, is no step: Back leaves both)
