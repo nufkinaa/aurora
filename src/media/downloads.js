@@ -2774,6 +2774,8 @@ const finish = async (job, destPath) => {
   // The film is there, with its length and its own tracks: it can be watched while its poster
   // and subtitles are still coming.
   await require("./metadata").probeAsync(destPath).catch(() => null);
+  // (A title of the catalogue: an own video that had its name, and is gone, was not looked up.)
+  try { require("./online").notCustom(job.type, job.title); } catch {}
   // (The scan also folds any history watched as a stream into the new file's title: profiles.js.)
   const listed = scanner.scanOf(destPath).then(() => {
     if (job.another && job.profile) {

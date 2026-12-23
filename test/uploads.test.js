@@ -205,6 +205,28 @@ test("a chunked upload: a wrong offset is told the right one, a broken chunk kee
   assert.equal((await uploads.writeChunk(id, 0, 0, fakeReq(Buffer.alloc(5)))).status, 409);
 });
 
+test("an own video is not looked up; once it is gone, a film of its name that is sent to be looked up is", async () => {
+  const online = require("../src/media/online");
+  const imdb = require("../src/media/imdb");
+  const discover = require("../src/media/discover");
+  const { search } = discover;
+  discover.search = async () => ({ shows: [], movies: [{ imdbId: "tt0999999", title: "UT Summer", year: 2021 }] });
+  const send = async (lookup) => {
+    const { job } = await uploads.createUpload({ ...PLACE, lookup, title: "UT Summer", year: "2021", files: [{ name: "summer.mp4", size: 4 }] });
+    await uploads.writeChunk(job.id, 0, 0, fakeReq(Buffer.from("abcd")));
+    const done = await waitFor(job.id, ["done", "error"]);
+    assert.equal(done.status, "done", done.error);
+    return { own: online.isCustom("movie", "UT Summer"), is: await imdb.resolve("UT Summer", "movie", 2021) };
+  };
+  try {
+    assert.deepEqual(await send(false), { own: true, is: null });
+    assert.deepEqual(await send(true), { own: true, is: null }, "a second one beside it: the first is still somebody's own");
+    fs.rmSync(path.join(MOVIES, "UT Summer (2021)"), { recursive: true });
+    await require("../src/media/scanner").scanAsync({ force: true });
+    assert.deepEqual(await send(true), { own: false, is: "tt0999999" });
+  } finally { discover.search = search; }
+});
+
 test("a second upload of the same title is a copy beside it, never over it", async () => {
   const a = await uploads.createUpload({ ...PLACE, title: "UT My Clip", year: "2024", files: [{ name: "again.mkv", size: 4 }] });
   await uploads.writeChunk(a.job.id, 0, 0, fakeReq(Buffer.from("abcd")));

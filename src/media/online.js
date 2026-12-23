@@ -232,6 +232,18 @@ const markCustom = (type, title) => {
 
 const isCustom = (type, title) => !!(store.data[keyFor(type, title)] || {}).custom;
 
+// A title of that name comes in that is to be looked up: the mark goes, unless something of
+// that name is in the library still (then it may be the own video).
+const notCustom = (type, title) => {
+  const kind = type === "show" ? "show" : "movie";
+  const key = keyFor(kind, String(title || ""));
+  const { index } = require("./scanner");
+  if (!isCustom(kind, title) || (kind === "show" ? index.shows : index.movies).some((x) => keyFor(kind, x.title) === key)) return false;
+  delete store.data[key];
+  store.save();
+  return true;
+};
+
 // Keeps what was found; the poster's address stays when it could not be fetched, for the daily retry.
 const keep = async (key, meta) => {
   meta.poster = await cachePoster(meta.posterUrl);
@@ -420,4 +432,4 @@ const posterFile = (name) => {
   return fs.existsSync(file) ? file : null;
 };
 
-module.exports = { rev: () => store.rev, get, markCustom, isCustom, adopt, enrich, refresh, posterFile, cachePoster, events, _internals: { refreshDue, stripHtml, store } };
+module.exports = { rev: () => store.rev, get, markCustom, isCustom, notCustom, adopt, enrich, refresh, posterFile, cachePoster, events, _internals: { refreshDue, stripHtml, store } };
