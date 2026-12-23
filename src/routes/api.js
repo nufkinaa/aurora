@@ -396,22 +396,42 @@ router.get("/api/netprobe", (req, res) => {
 // titles only): a title scores by how many profiles touched it in the last
 // 45 days, then by how recently. What the asking profile already finished
 // is left out — this is for finding something, not for looking back.
-router.get("/api/popular", (req, res) => {
-  const since = Date.now() - 45 * 24 * 3600 * 1000;
+const LATELY_MS = 45 * 24 * 3600 * 1000;
+// What each person has watched lately: their history is read again when they have watched
+// something more or the library moved, not everybody's whole one for every opened search.
+const lately = new Map(); // profile id -> { stamp, titles: Map(title -> { id, at }) }
+const latelyOf = (who) => {
   identity.ensureStamped();
-  const score = new Map(); // title -> { item, who: Set, last }
+  const stamp = `${profiles.signalsStamp(who)}.${scanner.index.version}.${imdbLib().version()}`;
+  const kept = lately.get(who);
+  if (kept && kept.stamp === stamp) return kept.titles;
+  const since = Date.now() - LATELY_MS;
+  const titles = new Map();
+  const { progress } = profiles.stateOf(who);
+  for (const itemId in progress) {
+    const at = (progress[itemId] && progress[itemId].updatedAt) || 0;
+    if (at < since) continue;
+    const played = scanner.findById(itemId);
+    const own = played && (played.copyOf || played.showId); // (another file of a film; an episode)
+    const item = own ? scanner.findById(own) : played;
+    if (!item) continue;
+    const title = item.imdbId || item.id; // (one title may lie in two folders)
+    const hit = titles.get(title);
+    if (!hit) titles.set(title, { id: item.id, at });
+    else if (hit.at < at) hit.at = at;
+  }
+  lately.set(who, { stamp, titles });
+  return titles;
+};
+router.get("/api/popular", (req, res) => {
+  const since = Date.now() - LATELY_MS;
+  const score = new Map(); // title -> { id, who: how many, last }
   for (const p of profiles.list()) {
-    const prog = profiles.getProgress(p.id) || {};
-    for (const [itemId, pr] of Object.entries(prog)) {
-      if (!pr || (pr.updatedAt || 0) < since) continue;
-      const played = scanner.findById(itemId);
-      const own = played && (played.copyOf || played.showId); // (another file of a film; an episode)
-      const item = own ? scanner.findById(own) : played;
-      if (!item) continue;
-      const title = item.imdbId || item.id; // (one title may lie in two folders)
-      const hit = score.get(title) || { item, who: new Set(), last: 0 };
-      hit.who.add(p.id);
-      hit.last = Math.max(hit.last, pr.updatedAt || 0);
+    for (const [title, { id, at }] of latelyOf(p.id)) {
+      if (at < since) continue;
+      const hit = score.get(title) || { id, who: 0, last: 0 };
+      hit.who++;
+      hit.last = Math.max(hit.last, at);
       score.set(title, hit);
     }
   }
@@ -421,8 +441,9 @@ router.get("/api/popular", (req, res) => {
   const seen = (film) =>
     [...[film.id, ...(film.copies || [])].map((id) => mine[id]), me && film.imdbId && profiles.getTitleRow(me, film.imdbId)].some((r) => r && r.finished);
   const items = [];
-  for (const { item } of [...score.values()].sort((a, b) => b.who.size - a.who.size || b.last - a.last)) {
+  for (const { id } of [...score.values()].sort((a, b) => b.who - a.who || b.last - a.last)) {
     if (items.length >= 12) break;
+    const item = scanner.findById(id);
     if (item.type === "movie" && seen(item)) continue;
     if (req.kidsAllows && !req.kidsAllows(item)) continue; // (the gate would leave a child what is left of these twelve)
     items.push(listEntry(item));

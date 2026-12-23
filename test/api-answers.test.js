@@ -25,6 +25,7 @@ const titled = (title) => scanner.index.movies.find((m) => m.title === title);
 const watched = (who, id, { finished = true, days = 0 } = {}) => {
   const duration = 6000;
   profiles.getProgress(who)[id] = { position: finished ? duration : 1200, duration, finished, updatedAt: Date.now() - days * DAY };
+  profiles.markProgress(who, []); // (as every save does: what is kept of this person is asked for anew)
 };
 
 before(async () => {
