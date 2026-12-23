@@ -76,6 +76,15 @@ test("a show that has nothing of the words is not the one an episode was asked o
   assert.equal((await engine.search("money heist s1e2", { commit: true })).episode.play.id, "e2");
 });
 
+test("a title that has nothing of the words is no result, though the catalogue answered with it", async () => {
+  house({
+    library: [lib("L1", "movie", "Avatar Movie", 2009, "tt0499549"), lib("L2", "movie", "Aliens of the Deep", 2005, "tt0417415")],
+    liveCached: () => ({ movies: [cat("movie", "Avatar", 2009, "tt0499549"), cat("movie", "Aliens of the Deep", 2005, "tt0417415")], shows: [] }), // (both are James Cameron's)
+  });
+  assert.deepEqual(titles(await find("james cameron")), []);
+  assert.deepEqual(titles(await find("avatar")), ["Avatar Movie"]);
+});
+
 test("the matched letters of a suggestion are marked in Hebrew and in a name typed on a Mac too", () => {
   house({ library: [lib("L1", "movie", "שלום לך", 1999, null), lib("L2", "movie", "Amélie".normalize("NFD"), 2001, null), lib("L3", "movie", "Fast & Furious", 2009, null)] });
   const hl = (q) => engine.suggest(q)[0].hl;

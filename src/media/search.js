@@ -1097,7 +1097,7 @@ const rank = (Q, idx, { live = null, allow = null, pin = null, limit = 60, type 
       const a = titleScore(Q, aka.tf, d.year);
       if (!m || a.tier > m.tier) m = { tier: a.tier, ym: a.ym, lit: 0, kind: "aka", label: aka.title };
     }
-    if (!m) return;
+    if (!m || !m.tier) return; // (the catalogue answers loosely: neither of the two names has the words)
     const livePop = pops.get(d.key) || 0;
     const c = { doc: d, ...m, grp: 0, pop: d.pop + 0.5 * livePop }; // (place writes on its own copy: the match is kept)
     c.grp = place(Q, d, c, livePop, typing);
@@ -1374,7 +1374,7 @@ const episodeSearch = async (asked, Q, idx, opts) => {
   if (whole && (whole.kind === "title" || whole.kind === "aka") && whole.tier >= 900) return null;
   const r = await search(asked.title.slice(0, 80), { ...opts, noEpisode: true });
   const bar = asked.season == null || asked.episode == null ? 1000 : 820;
-  const i = r.results.findIndex((x) => x.type === "show" && x.match && (x.match.tier >= bar || (x.match.tier >= 560 && x.inLibrary) || (x.match.kind === "aka" && x.match.tier > 0)));
+  const i = r.results.findIndex((x) => x.type === "show" && x.match && (x.match.tier >= bar || (x.match.tier >= 560 && x.inLibrary) || x.match.kind === "aka"));
   if (i < 0) return r.pending ? { ...r, results: [], related: [], relatedLabel: null, relatedKind: null, anchor: null } : null;
   const [show] = r.results.splice(i, 1);
   r.results.unshift(show);
