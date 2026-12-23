@@ -18,8 +18,9 @@ export const resBadge = (height?: number, width?: number) => {
 // literally on the page. A browser decodes entities for free when it sets
 // textContent; RN's <Text> does not, so the five that actually occur are decoded
 // here. (A general decoder would be a parser for a problem this isn't.)
-export const unescapeHtml = (t?: string) =>
-  (t || '')
+export const unescapeHtml = (t?: string) => (t && t.includes('&') ? decoded(t) : t || '');
+const decoded = (t: string) =>
+  t
     .replace(/&apos;|&#39;/g, "'")
     .replace(/&quot;/g, '"')
     .replace(/&amp;/g, '&')
