@@ -103,6 +103,11 @@ test("the admins hear of a change of what is shown at once, and of the 5-second 
   const stale = c.adminToldAt;
   say(c, { type: "activity", action: "Watching", details: "Tick film", position: 5, duration: 100, played: 0, state: "paused" });
   assert.ok(c.adminToldAt > stale, "and every 20 s regardless");
+  // a jump in the film is told at once: the admin's page would show the old minute for 20 s
+  const told = c.adminToldAt;
+  c.adminToldAt = told - 5000;
+  say(c, { type: "activity", action: "Watching", details: "Tick film", position: 60, duration: 100, played: 0, state: "paused" });
+  assert.ok(c.adminToldAt >= told, "a jump: told at once");
 });
 
 test("a server restart: nobody is remembered; a live session is closed where it last played; the clients' re-announce opens a new one", () => {

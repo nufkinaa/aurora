@@ -118,11 +118,11 @@ module.exports = {
   "franchise.play": "t",
   "franchise.save": "t",
   // home
-  "home.hero.another": "w", // its menu: Suggest another
+  "home.hero.another": "wtp", // the menu of the title on top: Suggest another
   "home.hero.details": "wtp",
-  "home.hero.dismiss": "w", // its menu: Not for me
+  "home.hero.dismiss": "wtp", // and Not for me
   "home.hero.more": "wtp", // the menu of the title on top
-  "home.hero.mylist": "w",
+  "home.hero.mylist": "wtp",
   "home.hero.party": "t",
   "home.hero.play": "wtp",
   "home.hero.sound": "wt", // the sound of a suggestion's trailer
