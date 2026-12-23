@@ -84,7 +84,7 @@ const routesFor = (srv) => {
     { name: "push pending", path: `/api/push/pending?k=${"0".repeat(64)}`, c: "web" },
     { name: "household for", path: `/api/profiles/${P}/household/for`, c: "web tv phone" },
     { name: "netprobe", path: "/api/netprobe?kb=48", c: "web" },
-    { name: "tv-version.json", path: "/tv-version.json", c: "tv" },
+    // (not /tv-version.json: it is read from the app's package, and a private server has none)
     // browse / title pages
     { name: "item film", path: (i) => `/api/item/${f[i % f.length]}`, blur: true, c: "web tv phone" },
     { name: "item show", path: `/api/item/${show.id}`, blur: true, c: "web tv phone" },
