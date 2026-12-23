@@ -1,8 +1,8 @@
 // Every icon of the phone app, the website's drawings (public/js/icons.js): 24 by 24, a 1.9 line with
 // round ends, filled only where it is a shape by nature. `on`: you are here, the shape is filled.
 import React from 'react';
-import Svg, {Circle, G, Path, Rect, Text as SvgText} from 'react-native-svg';
-import {FAMILY} from '../../typeface';
+import {box, circle, square} from '../../glyph';
+import AuroraGlyph from '../../specs/AuroraGlyphNativeComponent';
 
 const TEN = 'ten';
 type Part = string | [number, number, number] | [number, number, number, number, number] | typeof TEN;
@@ -88,27 +88,23 @@ const SOLID = {
 
 export type IconName = keyof typeof LINES | keyof typeof SOLID;
 
-const draw = (p: Part, i: number, color: string) => {
-  if (p === TEN)
-    return (
-      <SvgText key={i} x={12} y={15.4} textAnchor="middle" fontSize={7.6} fontWeight="700" fontFamily={FAMILY} fill={color} stroke="none">
-        10
-      </SvgText>
-    );
-  if (typeof p === 'string') return <Path key={i} d={p} />;
-  return p.length === 3 ? <Circle key={i} cx={p[0]} cy={p[1]} r={p[2]} /> : <Rect key={i} x={p[0]} y={p[1]} width={p[2]} height={p[3]} rx={p[4]} />;
+const pathOf = (p: Exclude<Part, typeof TEN>) => (typeof p === 'string' ? p : p.length === 3 ? circle(...p) : box(...p));
+const arts = new Map<string, string>();
+/** How it is written for the native view (glyph.ts), once. */
+export const artOf = (name: IconName, on?: boolean) => {
+  const key = on ? `${name}+` : name;
+  let art = arts.get(key);
+  if (art === undefined) {
+    const line = (LINES as Record<string, readonly Part[]>)[name];
+    const kinds = !line ? ['f'] : on ? ['f', 'l'] : ['l'];
+    art = (line || (SOLID as Record<string, readonly Part[]>)[name]).flatMap(p => (p === TEN ? 't12 15.4 7.6 700 10' : kinds.map(k => k + pathOf(p)))).join('|');
+    arts.set(key, art);
+  }
+  return art;
 };
 
 function Icon({name, size = 24, color = '#fff', on}: {name: IconName; size?: number; color?: string; on?: boolean}) {
-  const line = (LINES as Record<string, readonly Part[]>)[name];
-  const parts = line || (SOLID as Record<string, readonly Part[]>)[name];
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24">
-      <G fill={!line || on ? color : 'none'} stroke={line ? color : 'none'} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
-        {parts.map((p, i) => draw(p, i, color))}
-      </G>
-    </Svg>
-  );
+  return <AuroraGlyph art={artOf(name, on)} ink={color} style={square(size)} />;
 }
 
 export default React.memo(Icon);

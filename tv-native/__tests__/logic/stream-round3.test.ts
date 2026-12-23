@@ -11,6 +11,7 @@ import {
   scrubHoldStart,
   scrubRelease,
   scrubTap,
+  heldSince,
   tapLoaded,
   TAP_STEP_S,
 } from '../../src/playback/scrubAccel';
@@ -44,9 +45,16 @@ describe('a tap seeks at once when that part is loaded', () => {
     expect(tapLoaded(158, 100, 160, margin)).toBe(false);
     expect(tapLoaded(110, 100, 105, margin)).toBe(false);
   });
-  test('never backwards (the back buffer is short and starts on no keyframe in particular)', () => {
-    expect(tapLoaded(90, 100, 160, margin)).toBe(false);
-    expect(tapLoaded(100.2, 100, 160, margin)).toBe(false);
+  test('backwards as far as the film is still there', () => {
+    expect(tapLoaded(90, 100, 160, margin)).toBe(false); // (not said how far)
+    expect(tapLoaded(90, 100, 160, margin, 85)).toBe(true);
+    expect(tapLoaded(84, 100, 160, margin, 85)).toBe(false);
+    expect(tapLoaded(100.2, 100, 160, margin, 85)).toBe(false);
+  });
+  test('…which is where it was opened, or a whole picture inside what the player keeps', () => {
+    expect(heldSince(0, 100, 25)).toBe(85);
+    expect(heldSince(95, 100, 25)).toBe(95);
+    expect(heldSince(0, 100, 10)).toBe(100); // (ten seconds kept: a tap back is never sure)
   });
   test('nothing known: no', () => {
     expect(tapLoaded(NaN, 100, 160, margin)).toBe(false);

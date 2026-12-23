@@ -14,10 +14,12 @@ import {toMedia} from '../clock';
 import {againStep, CARD_RETRY_MS, REFUSED_UNDER_S, sameSpot, spotOf, watchNew, watchReset, watchTick} from '../recovery';
 import {APP_ID, PHONE, Session} from '../session';
 import {tuning} from '../tuning';
-import {dubFor, wayOf} from '../way';
+import {askWhole, dubFor, wayOf} from '../way';
 
 const MAX_RECOVERIES = 4;
 const RECOVERY_WINDOW_MS = 30000;
+/** An error of a decoder or the sound output (ExoPlayer's 4001 to 5004), not of the file or the line. */
+const DEVICE = /decoder|AudioSink|MediaCodec|2[45]00\d\b/i;
 const NO_WAY = `This title can't be played on this ${PHONE ? 'phone' : 'TV'}.`;
 // no picture yet: said after this long, and why after that
 const SLOW_START_MS = 25000;
@@ -61,6 +63,7 @@ export const addRepair = (p: Session) => {
       return;
     }
     const url = anew(uri.replace(/[?&]g=\d+$/, ''));
+    p.heldFrom = at;
     if (at > (p.s.onServer ? p.clockBase : 0) + 5) {
       // (a file is opened at the place: its first picture is never seen on the way)
       if (!p.s.onServer && !p.isTorrent && tuning().resumeAtSource) {
@@ -295,6 +298,14 @@ export const addRepair = (p: Session) => {
     if (p.everPlayed) {
       if (base && !p.switched) return p.toEncode();
       return p.set({error: 'Playback stopped. Try again, or go back and choose another version'});
+    }
+    // an MP4 in pieces that did not begin (it is not the sound or the picture): the file as it is
+    const {item} = p.s;
+    if (!p.s.onServer && item && p.s.uri?.includes('pk=1') && !DEVICE.test(`${detail} ${code}`)) {
+      askWhole(item.id);
+      p.mark('decision', {mode: 'direct', why: 'whole file'});
+      const way = wayOf(item, p.s.audioIdx);
+      if (way.kind === 'direct') return p.playFile(way.url, spot(), way.heard);
     }
     // the server had this device's own word that it plays: not true for this kind of file, kept for the next
     if (!p.s.onServer && p.decision) {

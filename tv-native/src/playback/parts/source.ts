@@ -59,17 +59,22 @@ const MIN_LOAD_RETRY = 50;
 // and an MKV's default track would be a second copy under them.
 export const NO_NATIVE_TEXT: SelectedTrack = {type: SelectedTrackType.DISABLED};
 
+const buffersOf = (p: Session) => {
+  const it = p.s.item;
+  return buffersFor(p.lowRam, it?.sizeBytes && it.duration ? it.sizeBytes / it.duration : 0);
+};
+/** Seconds of film the player keeps behind the picture. */
+export const keptBehind = (p: Session) => buffersOf(p).backBufferDurationMs / 1000;
+
 export const useSource = (p: Session) => {
   const {uri} = p.s;
   return useMemo(() => {
     if (!uri) return undefined;
     const it = p.s.item;
-    const size = it?.sizeBytes || 0;
-    const long = it?.duration || 0;
     return {
       uri,
       headers: mediaHeaders(),
-      bufferConfig: buffersFor(p.lowRam, size > 0 && long > 0 ? size / long : 0),
+      bufferConfig: buffersOf(p),
       minLoadRetryCount: MIN_LOAD_RETRY,
       // only for the address it was made for: the same file again after an error comes with its own place
       ...(p.startAt && p.startAt.uri === uri ? {startPosition: p.startAt.ms} : {}),

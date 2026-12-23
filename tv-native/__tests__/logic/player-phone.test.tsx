@@ -97,6 +97,17 @@ beforeEach(() => {
   nav.setOptions.mockClear();
 });
 
+test("the phone's own screen is asked for the film's rate, and not waited for: some never say that they changed", async () => {
+  const {NativeModules} = jest.requireMock('react-native') as {NativeModules: Record<string, unknown>};
+  const match = jest.fn(() => new Promise(() => {}));
+  NativeModules.AuroraAv = {matchFrameRate: match, restoreFrameRate: () => {}, setPassthrough: () => {}};
+  await open({...film, play: {mode: 'direct', fps: 23.976}});
+  await wait(500);
+  delete NativeModules.AuroraAv;
+  expect(match).toHaveBeenCalledWith(23.976, 5000, 0);
+  expect(film_().source).toMatchObject({uri: expect.stringContaining('/f1')});
+});
+
 test('a tap brings the controls and another takes them; it never pauses', async () => {
   await open(film);
   await start();

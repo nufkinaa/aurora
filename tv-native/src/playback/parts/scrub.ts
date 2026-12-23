@@ -14,7 +14,6 @@ import {
   scrubTap,
   scrubTick,
   SCRUB_TICK_MS,
-  tapLoaded,
 } from '../scrubAccel';
 import {fmt, Session} from '../session';
 import {tuning} from '../tuning';
@@ -98,8 +97,7 @@ export const addScrub = (p: Session) => {
     const t = tuning();
     const to = p.scrub.target;
     if (!t.tapSeekNow || p.isTorrent || p.pendingSeek != null || p.s.seekPreview != null) return;
-    const held = !p.s.onServer || (to >= p.clockBase && to < p.clockBase + p.localDur);
-    if (held && tapLoaded(to, p.cur, p.buf, t.seekWindowMs / 1000 + 1)) {
+    if (p.loadedAt(to)) {
       p.scrub = {...p.scrub, sought: to};
       p.looseSeek = true;
       p.seekNow(to);

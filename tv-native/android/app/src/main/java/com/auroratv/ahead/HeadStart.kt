@@ -48,6 +48,8 @@ object HeadStart : RNVExoplayerPlugin {
   private const val LOOK_MS = 250L
   /** Read in one go, this much is the film; a head or an index is less. */
   private const val FILM = 256 * 1024L
+  /** Smaller reads than this are served out of a piece this large. */
+  private const val NEAR = 8 * 1024
   private val main = Handler(Looper.getMainLooper())
 
   private class Held(val url: String, val size: Long, val rate: Long, val fullMs: Long) {
@@ -312,6 +314,11 @@ object HeadStart : RNVExoplayerPlugin {
     private var pos = 0L
     private var end = 0L
     private var here = false
+    // An index is read a few bytes at a time, tens of thousands of times: those come out of here,
+    // so that not every one of them takes the locks above and has its say about the line.
+    private val near = ByteArray(NEAR)
+    private var nearFrom = 0L
+    private var nearTo = 0L
 
     override fun addTransferListener(l: TransferListener) {
       listeners.add(l)
@@ -324,6 +331,7 @@ object HeadStart : RNVExoplayerPlugin {
     override fun open(d: DataSpec): Long {
       spec = d
       pos = d.position
+      nearTo = 0L
       end = if (d.length != C.LENGTH_UNSET.toLong()) d.position + d.length else h.size
       if (h.openedAt == 0L) {
         h.openedAt = SystemClock.elapsedRealtime()
@@ -337,20 +345,25 @@ object HeadStart : RNVExoplayerPlugin {
       if (length == 0) return 0
       if (here) {
         if (pos >= end) return C.RESULT_END_OF_INPUT
+        if (pos in nearFrom until nearTo) return fromNear(buffer, offset, length)
+        val small = length < NEAR
         val n = unlessStopped {
           h.reading = h.at(pos)
-          h.reading?.read(pos, buffer, offset, minOf(length.toLong(), end - pos).toInt()) ?: 0
+          h.reading?.read(pos, if (small) near else buffer, if (small) 0 else offset, minOf(if (small) NEAR.toLong() else length.toLong(), end - pos).toInt()) ?: 0
         }
         if (n > 0) {
-          pos += n
+          if (small) {
+            nearFrom = pos
+            nearTo = pos + n
+          } else pos += n
           h.served += n
           if (!h.plays) {
             times.served = h.served
             if (times.byte == 0L) times.byte = System.currentTimeMillis()
-            h.tell(pos)
+            h.tell(if (small) nearTo else pos)
           }
           goOn()
-          return n
+          return if (small) fromNear(buffer, offset, length) else n
         }
         if (!h.plays && pos in h.skipped) unlessStopped { Thread.sleep(PAUSE_MS) }
         val open = unlessStopped { next?.take(pos) }
@@ -364,6 +377,13 @@ object HeadStart : RNVExoplayerPlugin {
         h.line.got(n, SystemClock.elapsedRealtime())
         h.tell(pos)
       }
+      return n
+    }
+
+    private fun fromNear(buffer: ByteArray, offset: Int, length: Int): Int {
+      val n = minOf(length.toLong(), nearTo - pos).toInt()
+      System.arraycopy(near, (pos - nearFrom).toInt(), buffer, offset, n)
+      pos += n
       return n
     }
 

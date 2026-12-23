@@ -287,7 +287,7 @@ type Box = (x: number, y: number, width: number, height: number) => void;
 type FocusNode = {requestTVFocus: () => void; measureInWindow: (then: Box) => void; readonly _nativeTag?: number};
 
 // `<offsetX> <offsetY> <blur> <color>`, lengths in dp with an optional `px`.
-const parseShadow = (s: string) => {
+const readShadow = (s: string) => {
   const parts = s.trim().split(/\s+/);
   const nums: number[] = [];
   const colorParts: string[] = [];
@@ -303,6 +303,12 @@ const parseShadow = (s: string) => {
     spread: nums[3] ?? 0,
     color: colorParts.join(' ') || 'black',
   };
+};
+const shadows = new Map<string, ReturnType<typeof readShadow>>(); // (a handful, asked for by every button there is)
+const shadowOf = (s: string) => {
+  let sh = shadows.get(s);
+  if (!sh) shadows.set(s, (sh = readShadow(s)));
+  return sh;
 };
 
 function NativeFocusable({
@@ -368,7 +374,7 @@ function NativeFocusable({
   const children = invert ? invert(colors.text) : plain;
   const focusOverlay = invert ? <White style={flat}>{invert(colors.bg)}</White> : overlay;
   const ringRadius = (flat.borderRadius as number) ?? radius.m;
-  const sh = parseShadow(shadow ?? TOKEN_SHADOW);
+  const sh = shadowOf(shadow ?? TOKEN_SHADOW);
 
   const handleFocusChange = useCallback(
     (e: {nativeEvent: FocusChangeEvent}) => {

@@ -76,6 +76,22 @@ test("the phone's doors, no session, sign-in required: nothing published, then a
     assert.equal(r.status, 200);
     assert.match(r.headers["content-disposition"], /attachment; filename="aurora-phone\.apk"/);
     assert.equal(r.buf.length, fs.statSync(apk).size, "the whole file, with no session");
+    // ---- the list of what Android compiles while it installs it: only beside the build it was made for
+    const dm = path.join(srv.code, "public", "aurora-phone.dm");
+    const door = async () => (await get(srv, "/download/phone/profile")).status;
+    assert.equal(await door(), 404);
+    const { make, zip } = require("../tools/app-profile");
+    const from = path.join(srv.code, "gradle.dm");
+    fs.writeFileSync(from, zip([["primary.prof", Buffer.from("pro\0")], ["primary.profm", Buffer.from("prm\0")]]));
+    make(apk, from, dm);
+    r = await get(srv, "/download/phone/profile");
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.buf, fs.readFileSync(dm));
+    const inside = require("../src/lib/apkinfo").fileIn(dm);
+    assert.deepEqual(JSON.parse(inside("manifest.json")), { packageName: info.package, versionCode: info.versionCode });
+    assert.equal(inside("primary.prof").toString(), "pro\0");
+    fs.writeFileSync(dm, zip([["manifest.json", Buffer.from(JSON.stringify({ packageName: info.package, versionCode: info.versionCode - 1 }))]]));
+    assert.equal(await door(), 404);
     r = await get(srv, "/.well-known/assetlinks.json");
     assert.equal(r.status, 200);
     assert.match(r.headers["content-type"], /^application\/json/);

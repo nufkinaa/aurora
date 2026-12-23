@@ -45,9 +45,27 @@ internal class ShadowLayer(context: Context) : ReactViewGroup(context) {
 
   /** The shadow's opacity (a ring's fade value, or 1 for a permanent shadow). */
   fun show(opacity: Float) {
-    val want = if (opacity > 0f) LAYER_TYPE_HARDWARE else LAYER_TYPE_NONE
-    if (layerType != want) setLayerType(want, null)
+    seen = opacity > 0f
+    syncLayer()
     setOpacityIfPossible(opacity)
+  }
+
+  private var seen = false
+
+  /** (Without a window the processor would draw the layer.) */
+  private fun syncLayer() {
+    val want = if (seen && isAttachedToWindow) LAYER_TYPE_HARDWARE else LAYER_TYPE_NONE
+    if (layerType != want) setLayerType(want, null)
+  }
+
+  override fun onAttachedToWindow() {
+    super.onAttachedToWindow()
+    syncLayer()
+  }
+
+  override fun onDetachedFromWindow() {
+    super.onDetachedFromWindow()
+    syncLayer()
   }
 
   private companion object {

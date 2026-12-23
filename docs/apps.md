@@ -22,6 +22,17 @@ You need Node 22, a JDK (`JAVA_HOME`) and the Android SDK (compile SDK 36).
 3. The TV app: `build-apk.bat`. It builds the app and copies it to `public/aurora-tv.apk`. On macOS or Linux run `./gradlew assembleRelease` in `tv-native/android` and copy `app/build/outputs/apk/release/app-release.apk` there yourself.
 4. The phone app: `gradlew assembleRelease -Paurora=phone` in `tv-native/android`, then copy `app/build/outputs/apk/release/aurora-phone-release.apk` to `public/aurora-phone.apk`.
 
+## What is compiled ahead
+
+A TV or phone that gets the app from your server, not from a store, runs it uncompiled until it has had a night on its charger. `tv-native/android/app/src/main/baseline-prof.txt` lists the code that runs hot: it goes into the APK, and Gradle writes it a second time as a `.dm` file, which Android 9 and newer use while they install an update. Publish it beside the APK:
+
+```
+node tools/app-profile.js public/aurora-tv.apk tv-native/android/app/build/outputs/apk/release/baselineProfiles/0/app-release.dm public/aurora-tv.dm
+node tools/app-profile.js public/aurora-phone.apk tv-native/android/app/build/outputs/apk/release/baselineProfiles/0/aurora-phone-release.dm public/aurora-phone.dm
+```
+
+An update works without it. The list is made from what a device really ran: walk through every page, then `adb shell cmd package dump-profiles --dump-classes-and-methods com.auroratv` and pull `/data/misc/profman/com.auroratv-primary.prof.txt`.
+
 ## A new version
 
 Raise `versionCode` and `versionName` in `tv-native/android/app/build.gradle`, and the same version in `tv-native/src/update.ts`. The words shown with the update are in `public/tv-version.json` and `public/phone-version.json`. TVs and phones are offered the version the server reads out of the published file itself, so they never hear about a build that is not there.

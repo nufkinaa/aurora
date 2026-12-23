@@ -118,6 +118,16 @@ const problemsOf = (apk, json, source, w = TV.words) => {
   return out;
 };
 
+// The list of what Android compiles while it installs this very build (tools/app-profile.js), or null.
+const profileOf = (app) => () => {
+  const file = app.apkPath.replace(/\.apk$/, ".dm");
+  try {
+    const of = JSON.parse(apkinfo.fileIn(file)("manifest.json").toString("utf8"));
+    const apk = apkinfo.read(app.apkPath, { hash: false });
+    return of.packageName === apk.package && of.versionCode === apk.versionCode ? file : null;
+  } catch { return null; }
+};
+
 const appFor = (app) => {
   const readJson = () => readJsonAt(app.jsonPath);
   const readSource = () => {
@@ -156,7 +166,7 @@ const appFor = (app) => {
     }
     return out;
   };
-  return { status, announcement, APK_PATH: app.apkPath, JSON_PATH: app.jsonPath };
+  return { status, announcement, profile: profileOf(app), APK_PATH: app.apkPath, JSON_PATH: app.jsonPath };
 };
 
 const tv = appFor(TV);

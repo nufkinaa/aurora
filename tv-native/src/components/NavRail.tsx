@@ -32,6 +32,8 @@ import {goSection, useMe, useNewUnseen, NAV_SECTIONS, NavSection} from '../navSe
 import {canNavigate} from '../navLock';
 import {openActions} from '../overlay';
 import {isLite} from '../perfTier';
+import {dropPageAhead, pageAhead} from '../pageAhead';
+import {leaveSections, warmSection} from '../prefetch';
 import AuroraRailPanel, {SlideEndEvent} from '../specs/AuroraRailPanelNativeComponent';
 import theme from '../theme';
 import {useWrappedShortcut, WRAPPED_LABEL} from '../wrappedSeason';
@@ -115,7 +117,11 @@ export default function NavRail({
   useEffect(() => {
     if (!open || closing) return;
     noteRail(true);
-    return () => noteRail(false);
+    return () => {
+      noteRail(false);
+      leaveSections();
+      dropPageAhead();
+    };
   }, [open, closing]);
 
   const onTV = useCallback(
@@ -261,6 +267,7 @@ export default function NavRail({
         onFocused={f => {
           if (!f) return;
           at.current = i;
+          warmSection(it.key, pageAhead);
         }}
         onPress={() => go(it.key)}
       />

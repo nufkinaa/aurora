@@ -36,6 +36,7 @@ export const addStream = (p: Session) => {
     p.loadedUri = null;
     p.heard = heard;
     p.resumeAt = at;
+    p.heldFrom = at;
     if (at > 0 && tuning().resumeAtSource) {
       p.startAt = {uri: url, ms: Math.round(at * 1000)};
       p.resumeAt = 0;
@@ -128,7 +129,7 @@ export const addStream = (p: Session) => {
     p.loadedUri = null;
     p.codec = v;
     p.resumeAt = 0; // it begins there: no seek on top
-    p.cur = p.buf = p.clockCur = sec;
+    p.cur = p.buf = p.clockCur = p.heldFrom = sec;
     p.clockAt = Date.now();
     p.set({onServer: true, track: null, current: sec, buffering: true});
     const url = p.streamUrl(base, sec, v);

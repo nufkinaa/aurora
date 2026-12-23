@@ -47,7 +47,8 @@ const PROFILE: Record<string, string[]> = {
   // [calendar-grid] the day picked on the month: Back from a title lands on it, the next profile starts fresh
   'phone/screens/Calendar.tsx': ['lastPick'],
   'phone/settings/server.ts': ['known'],
-  'prefetch.ts': ['profileId', 'idleTimer', 'idleRest', 'warmedSections', 'dwell'],
+  'prefetch.ts': ['profileId', 'idleTimer', 'idleRest', 'warmedSections', 'dwell', 'onCard', 'section', 'resting'],
+  'pageAhead.ts': ['old'],
   'realtime.ts': ['identity', 'lastActivity', 'lastLibraryMsg'],
   // [phone-remote] this TV as the profile's target (device_leave when the profile is left)
   'remote/target.ts': ['session'],
@@ -58,17 +59,21 @@ const PROFILE: Record<string, string[]> = {
   // [report trail] the last request timings (the steps themselves are a Trail object: emptied by the same registration)
   'trail.ts': ['reqs'],
   'trailers.ts': ['resolved', 'prepared'],
-  'useBrowse.ts': ['kept'],
+  'useBrowse.ts': ['kept', 'turnOf'],
   'useChoice.ts': ['last'],
   'useGroup.ts': ['mine'],
-  'useMyList.ts': ['kept', 'view', 'lost'],
+  'useMyList.ts': ['kept', 'view', 'lost', 'turnOf'],
   'useSearch.ts': ['askable', 'answers'],
   'usage.ts': ['queue', 'profile', 'errors', 'profileAllows'],
 };
 
 // file → variable → why it is NOT a profile's
 const DEVICE: Record<string, Record<string, string>> = {
-  'character.tsx': {byId: "a constant (Aurora's own faces, by their emoji)"},
+  'useMyList.ts': {shown: 'how many pages show it now'},
+  'pageAhead.ts': {made: 'counts the pages made ahead, for their keys'},
+  'character.tsx': {byId: "a constant (Aurora's own faces, by their emoji)", pictures: "the app's own pictures of them"},
+  'glyph.ts': {sizes: 'a style per size of icon'},
+  'phone/ui/Icon.tsx': {arts: 'the icons, as the native view reads them'},
   'components/HeroTrailer.tsx': {late: 'about the line: how many trailers were not there in time'},
   // children mode (2026-11-11)
   'choose.ts': {SKIP: 'a constant (the rows Help me choose leaves out)'},
@@ -80,7 +85,8 @@ const DEVICE: Record<string, Record<string, string>> = {
   'phone/ui/Bone.tsx': {shown: 'how many waiting shapes are on the screen', loop: 'the one breath they all share'},
   'phone/ui/foot.ts': {standing: 'what stands above the dock on this phone', subs: 'listeners'},
   'phone/ui/Hero.tsx': {drawn: 'where the ink is in a drawn name, by its picture address'},
-  'phone/tabs.ts': {subs: 'listeners (the tab bar, the tab host)', reselect: 'listeners (a tab scrolls to its top)'},
+  'phone/touch.ts': {on: 'the finger that is down now'},
+  'phone/tabs.ts': {subs: 'listeners (the tab bar, the tab host)', soon: 'listeners (the tab host)', reselect: 'listeners (a tab scrolls to its top)'},
   'phone/offline/store.ts': {
     items: 'the copies saved on this phone — each tagged with its profile, and a profile is shown only its own',
     subs: 'listeners',
@@ -188,7 +194,7 @@ const DEVICE: Record<string, Record<string, string>> = {
     map: 'placeholders keyed by picture address; the server gates the pictures themselves',
     drawn: 'which pictures this run has drawn, by address',
   },
-  'components/Focusable.tsx': {rings: 'which elements can light a ring (the phone)', litRing: 'the one lit ring'},
+  'components/Focusable.tsx': {rings: 'which elements can light a ring (the phone)', litRing: 'the one lit ring', shadows: 'the few shadows there are, read once'},
   'components/NavRail.tsx': {railLinks: 'an id counter (the native rail’s link)'},
   'holdHint.ts': {known: 'whether this TV has said that a card can be held (AsyncStorage)', done: 'the same, once known', withdraw: 'how to take back the words that wait'},
   'components/Row.tsx': {pinShelf: 'which mounted shelf last held focus (shelfPin.ts) — a view’s identity, let go when that shelf unmounts'},
@@ -227,6 +233,7 @@ const DEVICE: Record<string, Record<string, string>> = {
   'playback/parts/together.ts': {syncs: 'one entry for each open player, gone with it'},
   'playback/ScrubThumb.tsx': {warmed: 'scrub sheets already fetched ahead, by address — a picture is the box’s (the server gates the sheets)'},
   'playback/subDelay.ts': {chain: 'the queue of writes to this box’s subtitle delays (per title and track, not per person)'},
+  'playback/way.ts': {whole: 'files that did not begin in pieces (the files’, not a person’s)'},
   'playback/tuning.ts': {current: 'what the server said about how a film starts (the admin’s, not a person’s)', asked: 'a debounce stamp'},
   'perfTier.ts': {
     lite: 'what this box can do',
@@ -401,6 +408,7 @@ test('every module that holds a profile’s state registers a function that drop
 });
 
 // ------------------------------------------------------------ and it works
+jest.mock('@react-navigation/native', () => ({NavigationContext: require('react').createContext(null)}));
 import {api, setActiveProfile, setBaseUrl, _memoInternals} from '../../src/api';
 import {clearProfileCaches, registeredProfileCaches} from '../../src/profileScope';
 import '../../src/prefetch';
@@ -450,7 +458,7 @@ describe('the request cache', () => {
     expect(_memoInternals.keys()).toEqual([]);
   });
 
-  test('search, its suggestions, recents, the popular shelf and a person are never kept: each is asked as whoever is active', async () => {
+  test('search, its suggestions, recents and a person are never kept, the popular shelf only for whoever asked: each is asked as whoever is active', async () => {
     setActiveProfile('grownup');
     queue(ok({results: [], related: [], relatedLabel: null, pending: false}), ok({suggestions: []}), ok({items: ['dune']}), ok({items: []}), ok({id: 'tmdb:1', name: 'A', photos: [], credits: []}));
     await api.searchAll('dune', {profileId: 'grownup'});
@@ -458,13 +466,14 @@ describe('the request cache', () => {
     await api.recentSearches('grownup');
     await api.popular('grownup');
     await api.person('tmdb:1', {profile: 'grownup'});
-    expect(_memoInternals.keys()).toEqual([]);
+    expect(_memoInternals.keys()).toEqual(['library:popular']);
     expect(sent.map((s: {headers: Record<string, string>}) => s.headers['X-Profile'])).toEqual(['grownup', 'grownup', 'grownup', 'grownup', 'grownup']);
     setActiveProfile('kid');
-    queue(ok({items: []}));
+    queue(ok({items: []}), ok({items: []}));
     await api.recentSearches('kid');
-    expect(sent).toHaveLength(6);
-    expect(sent[5].headers['X-Profile']).toBe('kid');
+    await api.popular('kid');
+    expect(sent).toHaveLength(7);
+    expect(sent.slice(5).map((s: {headers: Record<string, string>}) => s.headers['X-Profile'])).toEqual(['kid', 'kid']);
   });
 
   test('a profile change empties it: the library list, the first catalogue page, Home’s kept rows', async () => {

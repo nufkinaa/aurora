@@ -20,6 +20,7 @@ import {useApp} from '../AppContext';
 import {lineOf} from '../finds';
 import {noteOwnFocusMove, useFocusFallback} from '../focus';
 import {canNavigate} from '../navLock';
+import {titleParams} from '../pageAhead';
 import {goSection, useMe} from '../navSection';
 import {RootStackParamList} from '../navigation';
 import {playFrom} from '../playFrom';
@@ -130,7 +131,7 @@ export default function Search({navigation, route}: NativeStackScreenProps<RootS
     (item: HeroItem) => {
       if (!canNavigate(navigation)) return;
       keep();
-      navigation.push('Detail', {item});
+      navigation.push('Detail', titleParams(item));
     },
     [navigation, keep],
   );

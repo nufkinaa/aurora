@@ -142,10 +142,16 @@ export const scrubCommitTarget = (s: ScrubSession, now: number): number | null =
   return s.hold ? stopHold(s, now, false).target : s.target;
 };
 
-/** A tap seeks at once when its target is loaded: ahead of the film and inside the buffer with `margin`
- *  to spare. Backwards nobody knows what is still there. */
-export const tapLoaded = (target: number, position: number, bufferedTo: number, margin: number): boolean =>
-  isFinite(target) && isFinite(bufferedTo) && target > position + 0.5 && target <= bufferedTo - margin;
+/** A tap seeks at once when its target is loaded: inside the buffer with `margin` to spare, or behind the
+ *  picture and not before `heldFrom`. */
+export const tapLoaded = (target: number, position: number, bufferedTo: number, margin: number, heldFrom = Infinity): boolean =>
+  isFinite(target) && isFinite(bufferedTo) && (target > position + 0.5 ? target <= bufferedTo - margin : target < position - 0.5 && target >= heldFrom);
+
+/** Two whole pictures are seldom further apart. */
+const KEY_S = 10;
+/** The first second that can be shown again without fetching: where the film was opened (`since`), or as
+ *  far back as the player keeps it and a whole picture before that. */
+export const heldSince = (since: number, position: number, keeps: number): number => Math.max(since, position - keeps + KEY_S);
 
 export const scrubAlreadyThere = (s: ScrubSession, target: number): boolean =>
   s.sought != null && Math.abs(target - s.sought) < 0.05;

@@ -2,7 +2,6 @@
 // a real line, so they are no constants of the build. What it does not say keeps this build's value.
 import {api} from '../api';
 import {setPlayerTuning} from '../av';
-import {isPhone} from '../formFactor';
 
 type Tuning = {
   /** film that must be there before the first picture, and after a stall */
@@ -30,12 +29,15 @@ type Tuning = {
   bufferCap: boolean;
   capHeapPct: number;
   capBackBufferMs: number;
+  longBackMs: number;
   /** the film's first bytes are asked for before there is a player (ahead.ts): at most this much, this
    *  much with little memory, and this much while Play is only in focus (0 = not then) */
   headStart: boolean;
   headStartMb: number;
   headStartLowRamMb: number;
   headStartPageKb: number;
+  /** an MP4 with its index in small pieces beside the film (way.ts) */
+  packed: boolean;
   /** after the screen says it changed its rate: this long more before the film, or its first second is
    *  lost to a screen that is still dark */
   rateSettleMs: number;
@@ -57,10 +59,12 @@ export const TUNING_DEFAULTS: Tuning = {
   bufferCap: true,
   capHeapPct: 45,
   capBackBufferMs: 10000,
+  longBackMs: 25000,
   headStart: false,
   headStartMb: 8,
   headStartLowRamMb: 4,
   headStartPageKb: 0,
+  packed: false,
   rateSettleMs: 1200,
 };
 
@@ -96,6 +100,8 @@ export const applyTuning = (raw: unknown, base: Tuning = TUNING_DEFAULTS): Tunin
   if (heap != null) out.capHeapPct = heap;
   const back = num(r.capBackBufferMs, 0, 30000);
   if (back != null) out.capBackBufferMs = back;
+  const long = num(r.longBackMs, 10000, 30000);
+  if (long != null) out.longBackMs = long;
   if (typeof r.headStart === 'boolean') out.headStart = r.headStart;
   const ahead = num(r.headStartMb, 1, 16);
   if (ahead != null) out.headStartMb = ahead;
@@ -103,6 +109,7 @@ export const applyTuning = (raw: unknown, base: Tuning = TUNING_DEFAULTS): Tunin
   if (aheadLow != null) out.headStartLowRamMb = aheadLow;
   const page = num(r.headStartPageKb, 0, 4096);
   if (page != null) out.headStartPageKb = page;
+  if (typeof r.packed === 'boolean') out.packed = r.packed;
   const settle = num(r.rateSettleMs, 0, 4000);
   if (settle != null) out.rateSettleMs = settle;
   return out;
@@ -121,7 +128,6 @@ export const refreshTuning = (): void => {
     .tvTuning()
     .then(raw => {
       current = applyTuning(raw);
-      if (isPhone()) current.headStart = false; // (measured on TVs only)
       setPlayerTuning(current);
     })
     .catch(() => {
