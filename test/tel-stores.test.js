@@ -144,7 +144,11 @@ test("errors: bounded — fingerprints, device ids a day, facets, days and hours
   for (let i = 0; i < 100; i++) errors.record([{ k: "js", m: "same" }], env({ v: `1.0.${i}`, model: `Box ${String.fromCharCode(65 + (i % 26))}${String.fromCharCode(65 + ((i / 26) | 0))}` }), `box${String(i).padStart(13, "0")}`, now);
   const f = errors.list()[0];
   assert.equal(Object.values(f.days)[0].ids.length, L.MAX_IDS_PER_DAY);
-  assert.ok(Object.keys(f.versions).length <= L.MAX_FACETS + 1 && f.versions.other > 0, "the 13th version onward is \"other\"");
+  assert.ok(Object.keys(f.versions).length <= L.MAX_FACETS + 1 && f.versions.other === 88, "twelve versions, the rest are \"other\"");
+  assert.equal(f.versions["1.0.99"], 1, "the newest is told apart: whether the error is still there is what is asked");
+  errors.record([{ k: "js", m: "same" }], env({ v: "1.0.3" }), "boxaaaaaaaaaaaa1", now);
+  assert.deepEqual([f.versions.other, f.versions["1.0.3"], f.versions["1.0.88"]], [89, undefined, 1], "one that is older than all of them does not push one out");
+  assert.equal(errors.summary({ version: "1.0.99" }, now).total, 1);
   assert.ok(Object.keys(f.models).length <= L.MAX_FACETS + 1);
   // the stored id is not the one that was sent
   assert.ok(!JSON.stringify(f).includes("box0000000000001"));
