@@ -1169,7 +1169,7 @@ const homeSteps = function* (profileId, kid, slim) {
     const v = verdict(i);
     return [v.homeAt, v.theatricalAt].find((x) => Number.isFinite(x)) ?? Infinity;
   };
-  const recent = [...movies, ...fit(hero.poolCached()), ...streamMovies].filter((i) => i.type === "movie" && i.year && i.year >= thisYear - 1);
+  const recent = [...movies, ...fit(hero.poolCached()), ...streamMovies].filter((i) => i.type === "movie" && (i.year >= thisYear - 1 || availability.isUpcoming(i)));
 
   const shelves = [...themes, ...homerows.genreShelves([...local, ...streamAll], likedGenres, { scoreOf: engine && engine.scoreOf })];
   const popular = streamMovies.length > streamShows.length ? streamMovies.flatMap((m, i) => [m, streamShows[i]]) : streamShows.flatMap((s, i) => [streamMovies[i], s]);
