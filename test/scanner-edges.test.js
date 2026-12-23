@@ -135,6 +135,19 @@ test("a special without a number in its name stays in Season 0", () => {
   }
 });
 
+test("what a Mac leaves beside every file on a shared disk (._Name) is no video, and no picture", () => {
+  const f = put(movies, "Alpha (2001)", "Alpha (2001).mkv");
+  put(movies, "Alpha (2001)", "._Alpha (2001).mkv");
+  put(movies, "Alpha (2001)", "._cover.jpg");
+  put(shows, "Gamma", "Season 1", "Gamma S01E01.mkv");
+  put(shows, "Gamma", "Season 1", "._Gamma S01E01.mkv");
+  scanner.scan();
+  assert.equal(scanner.resolve(film("Alpha").id).path, f);
+  assert.equal(film("Alpha").copies, undefined);
+  assert.equal(film("Alpha").cover, null);
+  assert.equal(show("Gamma").episodeCount, 1);
+});
+
 // ---------- a library folder whose drive is away (lib/libroots.js) ----------
 test("the empty mount point of a drive that is not mounted is no emptied library", async () => {
   const libroots = H.S("lib/libroots");

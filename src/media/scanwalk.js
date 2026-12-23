@@ -37,6 +37,9 @@ const crypto = require("crypto");
 const DIR = 1;
 const FILE = 2;
 
+// Hidden things are not looked at: a Mac leaves a "._Film.mkv" beside every film it copies to
+// a shared disk. ("...And Found.mkv" is a name.)
+const visible = (name) => !/^\.(?!\.)/.test(name);
 // An error that says "it is not there" or "not for you"; any other is the drive's.
 const GONE = /^(ENOENT|ENOTDIR|EPERM|EACCES)$/;
 const FRESH_MS = 10 * 60 * 1000;
@@ -72,7 +75,7 @@ const reader = ({ movies = [], shows = [], statExts = [], prev = null, skipUncha
       sums[dir] = "";
       return (dirs[dir] = []);
     }
-    const list = entries.map((e) => [e.name, e.isDirectory() ? DIR : e.isFile() ? FILE : 0]);
+    const list = entries.filter((e) => visible(e.name)).map((e) => [e.name, e.isDirectory() ? DIR : e.isFile() ? FILE : 0]);
     dirs[dir] = list;
     let at = null;
     calls.stat++;
@@ -162,4 +165,4 @@ const digest = (sums) => {
   return h.digest("hex");
 };
 
-module.exports = { walk, patching, keep, finish, DIR, FILE };
+module.exports = { walk, patching, keep, finish, visible, DIR, FILE };

@@ -269,7 +269,7 @@ let building = null; // { snap, lists: Map<dir, entries>, names: Map<dir, mediaN
 const readDir = (dir) => {
   if (isDownRoot(dir)) return [];
   try {
-    return fs.readdirSync(dir, { withFileTypes: true });
+    return fs.readdirSync(dir, { withFileTypes: true }).filter((e) => scanwalk.visible(e.name));
   } catch {
     return [];
   }
