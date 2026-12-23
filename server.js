@@ -6,9 +6,33 @@ require("./src/lib/logbuffer");
 
 const os = require("os");
 const path = require("path");
-const express = require("express");
 
 const config = require("./src/config");
+
+// The port next, before the seconds that reading the library and the stores takes: who
+// comes meanwhile (every device, after a restart) waits in the kernel's queue and is
+// answered the moment the server is up, instead of being refused and trying again
+// seconds later. Nothing is answered early: "listening", accepting and requests all
+// wait for the end of this file, which runs in one go.
+// Keep-alive, header and request timeouts: lib/httplimits.js has the numbers and why.
+let app = null;
+const server = require("./src/lib/httplimits").createServer((req, res) => app(req, res), config.HTTP);
+// Failing to bind must end the process, and this listener must be registered FIRST:
+// realtime.attach's WebSocketServer re-emits server errors on the wss, which has no
+// error listener, so it throws and later listeners never run. The keep-alive guard
+// below would swallow that throw and leave a server without a port, while an older
+// instance goes on answering.
+server.on("error", (err) => {
+  console.error("[fatal] server failed to listen:", err && err.message ? err.message : err);
+  process.exit(1);
+});
+// Connections waiting to be accepted. Node's default (511) overflows when hundreds
+// of devices reconnect at the same instant after a library change (500 devices:
+// 2,168 refused). The OS caps it: net.core.somaxconn on Linux, about 200 on desktop
+// Windows.
+server.listen({ port: config.PORT, backlog: 4096 });
+
+const express = require("express");
 // A restore the admin asked for (lib/restoreboot.js) is put in place NOW, before any
 // store reads its file.
 require("./src/lib/restoreboot").applyPendingSync({ dataDir: config.DATA_DIR, backupDir: config.BACKUP_DIR, version: (() => { try { return require("./package.json").version; } catch { return null; } })() });
@@ -86,19 +110,7 @@ process.on("unhandledRejection", (reason) => {
   if (freed) console.log(`[boot] swept ${freed} stale torrent staging entries`);
 }
 
-const app = express();
-// Keep-alive, header and request timeouts: lib/httplimits.js has the numbers and why.
-const server = require("./src/lib/httplimits").createServer(app, config.HTTP);
-
-// Failing to bind must end the process, and this listener must be registered FIRST:
-// realtime.attach's WebSocketServer re-emits server errors on the wss, which has no
-// error listener, so it throws and later listeners never run. The keep-alive guard
-// above would swallow that throw and leave a server without a port, while an older
-// instance goes on answering.
-server.on("error", (err) => {
-  console.error("[fatal] server failed to listen:", err && err.message ? err.message : err);
-  process.exit(1);
-});
+app = express();
 
 // While the server is stopping (lib/shutdown.js) every answer closes its
 // connection, so a keep-alive client's next request reaches the new process.
@@ -662,11 +674,8 @@ setInterval(() => {
 lanaddr.look().catch(() => {}); // (known by the time it is printed; again every hour)
 setInterval(() => lanaddr.look().catch(() => {}), 3600 * 1000).unref();
 
-// Connections waiting to be accepted. Node's default (511) overflows when hundreds
-// of devices reconnect at the same instant after a library change (500 devices:
-// 2,168 refused). The OS caps it: net.core.somaxconn on Linux, about 200 on desktop
-// Windows.
-server.listen({ port: config.PORT, backlog: 4096 }, () => {
+// (bound at the top of this file)
+server.on("listening", () => {
   // Last run's unfinished transcodes go only now that the port is OURS: a second
   // instance that lost the port must not delete the live one's. Synchronous, so it is
   // done before any request.

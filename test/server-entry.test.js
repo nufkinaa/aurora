@@ -52,4 +52,10 @@ describe("server.js", { skip }, () => {
     assert.ok(!fs.existsSync(path.join(tmp, "webtorrent", "old")));
   });
 
+
+  it("has the port before it reads the library and the stores: who comes during a restart waits, and is not turned away", () => {
+    const loaded = JSON.parse(fs.readFileSync(path.join(srv.root, "bound.json"), "utf8"));
+    assert.ok(loaded.includes("config.js"));
+    assert.deepEqual(loaded.filter((f) => ["scanner.js", "realtime.js", "jsonstore.js", "profiles.js", "express.js"].includes(f)), []);
+  });
 });
