@@ -78,6 +78,12 @@ test("resources: the checks list Node, disk and config", () => {
   assert.ok(["ok", "warn", "critical"].includes(s.worst));
 });
 
+test("config: a mail password written into config.json is refused, and not repeated in the log", () => {
+  const r = configcheck.check({ passwordReset: { email: { smtp: { pass: "made-up-secret", host: "h", user: "u" } } } }, { apply: false });
+  assert.match(JSON.stringify(r), /AURORA_SMTP_PASSWORD/);
+  assert.doesNotMatch(JSON.stringify(r), /made-up-secret/);
+});
+
 // config.js as a server's start reads it: a home of its own, a process of its own
 const readBack = (text, names) => {
   const fs = require("fs"), os = require("os"), path = require("path");

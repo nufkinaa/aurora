@@ -164,7 +164,7 @@ const check = (cfg, { apply = false, log = true } = {}) => {
       continue;
     }
     refused.push(key);
-    problems.push({ key, level: "refused", message: `"${key}" ${secret ? "" : `is ${show(cfg[key])}, which `}${why} — refused, using the default: ${dflt}` });
+    problems.push({ key, level: "refused", message: `"${key}" ${secret || key === "passwordReset" ? "" : `is ${show(cfg[key])}, which `}${why} — refused, using the default: ${dflt}` });
   }
   if (apply) for (const k of refused) delete cfg[k];
   if (log) for (const p of problems) {
