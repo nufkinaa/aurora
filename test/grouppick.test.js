@@ -498,6 +498,12 @@ test("session: rejoining on the same device takes the same place (a reload, a lo
   assert.equal(again.session.members.length, 2);
 });
 
+test("adding titles: one the deck has too is the added one, with who added it", () => {
+  const add = { key: "c0", imdbId: "tt200000", title: "Card 0", addedBy: { name: "Dana" } };
+  const out = gp._internals.mergeAdds([add], cards(4), 40);
+  assert.deepEqual(out.map((c) => [c.key, !!c.addedBy]), [["c1", false], ["c0", true], ["c2", false], ["c3", false]]);
+});
+
 test("adding titles: in the lobby they go in early and count as the adder's yes; during swiping they join the end", () => {
   fresh();
   const { session: s } = gp.create(P("elia", "Elia"), {}, { device: "tv", role: "screen" });

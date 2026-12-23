@@ -586,22 +586,14 @@ const shownOf = (code) => {
 };
 
 // The titles people added go in early (every other card from the second),
-// so they are not left to the end of a deck nobody finishes.
+// so they are not left to the end of a deck nobody finishes. One that was dealt too is
+// the added one: it says who wanted it.
 const mergeAdds = (adds, cards, max) => {
-  const out = [];
-  const seen = new Set();
-  const push = (c) => {
-    if (!c || seen.has(c.key) || (c.imdbId && seen.has(c.imdbId)) || out.length >= max) return;
-    seen.add(c.key);
-    if (c.imdbId) seen.add(c.imdbId);
-    out.push(c);
-  };
+  const added = new Set(adds.flatMap((c) => [c.key, c.imdbId]).filter(Boolean));
   const a = [...adds];
-  const b = [...cards];
-  while (a.length || b.length) {
-    if (b.length && (out.length % 2 === 0 || !a.length)) push(b.shift());
-    else push(a.shift());
-  }
+  const b = cards.filter((c) => !added.has(c.key) && !added.has(c.imdbId));
+  const out = [];
+  while (out.length < max && (a.length || b.length)) out.push(b.length && (out.length % 2 === 0 || !a.length) ? b.shift() : a.shift());
   return out;
 };
 
