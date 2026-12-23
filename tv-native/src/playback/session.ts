@@ -273,6 +273,7 @@ type Does = {
   reload: () => void;
   stopped: (kind: StopKind) => void;
   tryAgain: () => void;
+  quietTry: () => void;
   toEncode: () => void;
   formFor: (dub: number) => VCodec;
   lower: (v?: VCodec) => void;

@@ -8,6 +8,7 @@ import {api} from '../../api';
 import {noteHung, noteLie} from '../../av';
 import {dolbyRefused, lieFrom} from '../../avCaps';
 import {fallbackFrom} from '../../startline';
+import {onSocketOpen} from '../../realtime';
 import {playerError} from '../../telemetry';
 import {track} from '../../usage';
 import {toMedia} from '../clock';
@@ -18,6 +19,9 @@ import {askWhole, dubFor, wayOf} from '../way';
 
 const MAX_RECOVERIES = 4;
 const RECOVERY_WINDOW_MS = 30000;
+// a server that said no at once (it starts again, or the line is gone) is asked again this soon
+const QUICK_NO_MS = 5000;
+const SOON_MS = 2000;
 /** An error of a decoder or the sound output (ExoPlayer's 4001 to 5004), not of the file or the line. */
 const DEVICE = /decoder|AudioSink|MediaCodec|2[45]00\d\b/i;
 const NO_WAY = `This title can't be played on this ${PHONE ? 'phone' : 'TV'}.`;
@@ -58,8 +62,20 @@ export const addRepair = (p: Session) => {
     const base = p.streamBase();
     if (p.s.onServer && base && at > p.clockBase + 5) {
       p.resumeAt = 0;
-      p.ownProbe = p.probeToken + 1; // (the number this one takes)
-      p.startStreamAt(base, at, p.codec);
+      const token = (p.ownProbe = p.probeToken + 1); // (the number this one takes)
+      const asked = Date.now();
+      p.startStreamAt(base, at, p.codec).then(ok => {
+        // (the card has its own tries, and nobody waits for a film that is paused)
+        if (ok || p.gone || p.s.stop || Date.now() - asked > QUICK_NO_MS) return;
+        if (againTimer) clearTimeout(againTimer);
+        againTimer = setTimeout(
+          () => {
+            againTimer = null;
+            if (p.probeToken === token) p.reload();
+          },
+          p.s.paused ? CARD_RETRY_MS : SOON_MS,
+        );
+      });
       return;
     }
     const url = anew(uri.replace(/[?&]g=\d+$/, ''));
@@ -85,14 +101,15 @@ export const addRepair = (p: Session) => {
     stopTimers();
     if (!p.s.stop) p.mark('stop-card', {kind, at: Math.round(spot()), app: APP_ID});
     p.set({stop: kind, controls: false, panel: null, skip: null});
-    const beat = () => {
-      quiet = null;
-      if (p.gone || !p.s.stop) return;
-      console.log('[player] the card is up: one more quiet try');
-      anotherTry();
-      quiet = setTimeout(beat, CARD_RETRY_MS);
-    };
-    quiet = setTimeout(beat, CARD_RETRY_MS);
+    quiet = setTimeout(p.quietTry, CARD_RETRY_MS);
+  };
+  // Every half minute behind the card, and at once when the server is heard of again.
+  p.quietTry = () => {
+    if (p.gone || !p.s.stop) return;
+    if (quiet) clearTimeout(quiet);
+    console.log('[player] the card is up: one more quiet try');
+    anotherTry();
+    quiet = setTimeout(p.quietTry, CARD_RETRY_MS);
   };
   const back = () => {
     if (quiet) clearTimeout(quiet);
@@ -332,6 +349,7 @@ export const addRepair = (p: Session) => {
 export const useRepair = (p: Session) => {
   const {item, onServer, error, loadErr} = p.s;
   useEffect(() => () => p.stopRepairs(), [p]);
+  useEffect(() => onSocketOpen(p.quietTry), [p]);
 
   // The picture stands still while it should move, whatever the player calls it: once a second.
   useEffect(() => {

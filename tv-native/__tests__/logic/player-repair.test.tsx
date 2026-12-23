@@ -1,0 +1,85 @@
+// A film that stopped: how soon it is there again, by which way, and what is said meanwhile
+// (src/playback/parts/repair.ts, events.ts, report.ts).
+import {act} from 'react-test-renderer';
+import {film, mockServer, mockVideo, open, press, report, said, start, wait} from './player-rig';
+
+type Answer = {ok: boolean; status: number; text: () => Promise<string>; headers: {get: () => null}};
+const answer = (status: number): Answer => ({ok: status < 300, status, text: async () => '#EXTM3U\n#EXTINF:6,\n0.ts\n', headers: {get: () => null}});
+/** The server's stream answers with this; `null`: nothing answers. */
+let stream: number | null = 200;
+const asked: string[] = [];
+const opened = new Set<() => void>();
+beforeEach(() => {
+  stream = 200;
+  asked.length = 0;
+  opened.clear();
+  (globalThis as {fetch: unknown}).fetch = jest.fn(async (u: string) => {
+    asked.push(u);
+    if (stream == null) throw new Error('Network request failed');
+    return answer(stream);
+  });
+  const live = jest.requireMock('../../src/realtime') as {onSocketOpen: (fn: () => void) => () => void};
+  live.onSocketOpen = fn => {
+    opened.add(fn);
+    return () => opened.delete(fn);
+  };
+});
+
+const uri = (): string => mockVideo.props.source.uri;
+const fails = (errorString = 'x', errorCode = '1') => act(async () => mockVideo.props.onError({error: {errorString, errorCode}}));
+const loads = () => act(async () => mockVideo.props.onLoad({duration: 6000, naturalSize: {}, audioTracks: [{selected: true}]}));
+/** Seconds until the player is handed something else than `was`. */
+const until = async (was: string, max = 120) => {
+  let s = 0;
+  while (uri() === was && s < max) {
+    await wait(1000);
+    s++;
+  }
+  return s;
+};
+/** The server's copy of the film, twenty minutes into it, begun at ten. */
+const onServer = async () => {
+  mockServer.state = {progress: {f1: {position: 600, duration: 6000}}};
+  await open(film);
+  await fails('decoder');
+  await wait(500);
+  await start(0);
+  for (let i = 1; i <= 3; i++) await report(598 + i);
+  expect(uri()).toMatch(/hls.f1.59\d.index.m3u8.v=copy/);
+};
+
+describe('the server starts again under its own stream', () => {
+  test('a no at once is asked again every two seconds: there within two of the server', async () => {
+    await onServer();
+    const was = uri();
+    stream = null;
+    await fails('network');
+    await wait(5000); // (the server is back after five seconds)
+    expect(uri()).toBe(was);
+    stream = 200;
+    const s = await until(was);
+    expect(s).toBeLessThanOrEqual(2);
+    expect(uri()).toMatch(/hls.f1.1\d\d\d.index.m3u8.v=copy/); // (at the place, not at the stream's beginning)
+  });
+
+  test('a longer one: the card, and the film as soon as the server is heard of', async () => {
+    await onServer();
+    const was = uri();
+    stream = null;
+    await fails('network');
+    await wait(50000);
+    expect(said()).toContain('Playback stopped');
+    stream = 200;
+    await act(async () => opened.forEach(fn => fn()));
+    const s = await until(was);
+    expect(s).toBeLessThanOrEqual(1);
+    await start(0);
+    await wait(3000);
+    expect(said()).not.toContain('Playback stopped');
+    // (nothing is asked again of a film that plays)
+    const now = uri();
+    await act(async () => opened.forEach(fn => fn()));
+    await wait(1000);
+    expect(uri()).toBe(now);
+  });
+});
