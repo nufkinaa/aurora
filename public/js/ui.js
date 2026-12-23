@@ -112,9 +112,6 @@ export const hapticOnRelease = (ms = 12) => {
   setTimeout(() => { if (releaseArmed) fire(); }, 2500);
 };
 
-// text into a piece of markup
-export const escapeHtml = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-
 // Route external artwork through the server's disk cache (/img/ext): repeat
 // loads become LAN-instant and browsing survives a flaky internet. Local
 // /img/... URLs and unknown hosts pass through untouched — the server
