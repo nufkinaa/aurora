@@ -71,3 +71,21 @@ test("on the day a film comes out it is out, though TMDB was asked the evening b
   assert.equal(availability.isUpcoming(f, morning), false);
   assert.equal(statusOf({ avail: availability.cached(f.imdbId, morning), now: morning }), null, "not 'Not out to watch at home yet, out to stream since 23 Dec'");
 });
+
+test("a film nobody has a date for is in neither row while its sources do not answer, or are off", async () => {
+  for (const dates of [null, []]) { // TMDB does not know it; knows it, without any date
+    const f = film();
+    world({ dates, sources: () => { throw new Error("timeout"); } });
+    await availability.warm([f], NOW);
+    assert.deepEqual([availability.isReleased(f, NOW), availability.isUpcoming(f, NOW)], [true, false]);
+    // the sources answer again: asked at the next round, not half a day later
+    world({ dates });
+    await availability.warm([f], NOW + 60 * 1000);
+    assert.equal(availability.isUpcoming(f, NOW), true, "looked, and there is none");
+  }
+  gate.enabled = () => false;
+  const f = film();
+  world({ dates: [] });
+  await availability.warm([f], NOW);
+  assert.deepEqual([availability.isReleased(f, NOW), availability.isUpcoming(f, NOW)], [true, false]);
+});

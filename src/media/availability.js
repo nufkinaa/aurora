@@ -63,7 +63,8 @@ const lookup = async (imdbId, now) => {
   const { results } = (await res.json()).release_dates || {};
   const homeAt = earliest(results, HOME_TYPES);
   const theatricalAt = earliest(results, THEATRICAL_TYPES);
-  return { home: homeAt !== null && homeAt <= now, homeAt, theatricalAt };
+  const home = homeAt === null && theatricalAt === null ? null : homeAt !== null && homeAt <= now;
+  return { home, homeAt, theatricalAt };
 };
 
 // Does this film actually have watchable releases out there? TMDB's digital date is
@@ -83,8 +84,8 @@ const isAvailable = (entry) => !!entry && (entry.home === true || entry.streamed
 const isFresh = (entry, now) => {
   if (!entry) return false;
   if (isAvailable(entry)) return true;
-  // A verdict without a `streamed` field was written before sources were asked, and
-  // "not out yet" is precisely what the sources overturn: ask again.
+  // A verdict without a `streamed` field: the sources did not answer, and "not out yet"
+  // is precisely what they overturn: ask again.
   if (entry.streamed === undefined) return false;
   return now - (entry.at || 0) < PENDING_TTL;
 };
@@ -104,11 +105,12 @@ const cached = (imdbId, now = Date.now()) => {
   return entry.home === false && entry.homeAt && entry.homeAt <= now ? { ...entry, home: true } : entry;
 };
 
-// TMDB knows the film but lists no release of any kind, and nobody has looked for
-// sources: an absence of evidence. Counted as available, claimed by neither row.
+// TMDB does not know the film or lists no release of any kind, and nobody has looked for
+// sources (or they did not answer): an absence of evidence. Counted as available, claimed
+// by neither row.
 // isReleased is generous throughout: hiding a title on the strength of a failed
 // lookup is worse than showing one film a week early.
-const noEvidence = (entry) => entry.home === null && entry.streamed === null;
+const noEvidence = (entry) => entry.home === null && entry.streamed == null;
 
 const isReleased = (item, now = Date.now()) => {
   if (!item) return false;
@@ -155,7 +157,7 @@ const warm = async (items, now = Date.now()) => {
           // "torrents": false — the source list is never asked; the verdict is
           // TMDB's alone, exactly as for a film that was not worth probing.
           const worthProbing = verdict.home !== true && !notInCinemasYet && require("../lib/torrentgate").enabled();
-          const streamed = worthProbing ? await hasRealStreams(imdbId).catch(() => false) : null;
+          const streamed = worthProbing ? await hasRealStreams(imdbId).catch(() => undefined) : null;
           store.data.titles[imdbId] = { ...verdict, streamed, at: now };
           dirty = true;
         } catch {
