@@ -947,7 +947,7 @@ const shortErr = (e) => String((e && e.message) || e || "").slice(0, 300);
 const writeConfig = (change) => {
   const file = deps.configFile();
   let raw = "{}";
-  try { raw = fs.readFileSync(file, "utf8"); } catch (e) { if (e.code !== "ENOENT") throw e; }
+  try { raw = require("../textof")(fs.readFileSync(file)); } catch (e) { if (e.code !== "ENOENT") throw e; }
   const cfg = JSON.parse(raw);
   change(cfg);
   const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\..*$/, "").replace("T", "-");

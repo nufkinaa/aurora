@@ -85,11 +85,12 @@ test("config: a mail password written into config.json is refused, and not repea
 });
 
 // config.js as a server's start reads it: a home of its own, a process of its own
-const readBack = (text, names) => {
+const readBack = (text, names, env = "") => {
   const fs = require("fs"), os = require("os"), path = require("path");
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-config-"));
   try {
     fs.writeFileSync(path.join(home, "config.json"), text);
+    fs.writeFileSync(path.join(home, ".env"), env);
     const src = `const c = require(${JSON.stringify(path.join(__dirname, "..", "src", "config"))}); process.stdout.write("\\n@" + JSON.stringify(${JSON.stringify(names)}.map((n) => c[n])));`;
     const out = require("child_process").execFileSync(process.execPath, ["-e", src], { env: { ...process.env, AURORA_HOME: home }, stdio: ["ignore", "pipe", "ignore"], windowsHide: true }).toString();
     return JSON.parse(out.slice(out.lastIndexOf("\n@") + 2));
@@ -103,6 +104,11 @@ test("config: \"hwEncode\": false switches the graphics card off", () => {
 
 test("config: a file saved by Notepad or PowerShell with a byte order mark is read, not thrown away", () => {
   assert.deepEqual(readBack('\uFEFF{"adminPassword": "made-up", "port": 4123}', ["ADMIN_PASSWORD", "PORT"]), ["made-up", 4123]);
+});
+
+test("config: files written with PowerShell's \">\" (two bytes a letter) are read", () => {
+  const wide = (s) => Buffer.from("\uFEFF" + s, "utf16le");
+  assert.deepEqual(readBack(wide('{"port": 4123, "adminName": "אליה"}'), ["PORT", "ADMIN_NAME", "ADMIN_PASSWORD"], wide("AURORA_ADMIN_PASSWORD=made-up\r\n")), [4123, "אליה", "made-up"]);
 });
 
 test("config: a number in quotes is used, as the log says", () => {

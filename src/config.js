@@ -2,6 +2,7 @@
 const fs = require("fs");
 const path = require("path");
 const { exec, execSync } = require("child_process");
+const textOf = require("./lib/textof");
 
 const ROOT = path.join(__dirname, "..");
 // Where config.json, .env and data/ live: beside the code, or in AURORA_HOME
@@ -17,7 +18,7 @@ for (const dir of [DATA_DIR, CACHE_DIR]) {
 // Secrets live in .env (gitignored): plain KEY=VALUE lines, # comments. Real
 // environment variables win over the file.
 try {
-  for (const line of fs.readFileSync(path.join(HOME, ".env"), "utf-8").split(/\r?\n/)) {
+  for (const line of textOf(fs.readFileSync(path.join(HOME, ".env"))).split(/\r?\n/)) {
     if (/^\s*#/.test(line)) continue;
     const m = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/);
     if (!m) continue;
@@ -28,8 +29,7 @@ try {
 
 let userConfig = {};
 try {
-  // (Notepad and PowerShell can save a file with an invisible mark in front, which JSON has no place for)
-  userConfig = JSON.parse(fs.readFileSync(path.join(HOME, "config.json"), "utf-8").replace(/^\uFEFF/, ""));
+  userConfig = JSON.parse(textOf(fs.readFileSync(path.join(HOME, "config.json"))));
 } catch (err) {
   console.warn("config.json missing or invalid, using defaults:", err.message);
 }
