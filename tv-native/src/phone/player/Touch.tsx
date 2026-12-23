@@ -27,7 +27,7 @@ export default function Touch({p, shell}: {p: Session; shell: PhoneShell}) {
   const [level, setLevel] = useState<Level>(null);
   const [ripples, setRipples] = useState<{key: number; x: number; y: number}[]>([]);
 
-  const pan = useMemo(() => {
+  const {pan, gone} = useMemo(() => {
     const taps = makeTaps();
     let at = {x: 0, y: 0};
     let kind: DragKind | null = null;
@@ -53,6 +53,12 @@ export default function Touch({p, shell}: {p: Session; shell: PhoneShell}) {
       p.hush();
       return true;
     };
+    const drop = () => {
+      letGo();
+      if (kind === 'seek') now.current.drag.cancel();
+      kind = null;
+      for (const t of [later, levelOff]) if (t) clearTimeout(t);
+    };
     const run = (what: ReturnType<typeof taps.tap>['now']) => {
       if (what === 'show') p.show();
       else if (what === 'hide') p.hide();
@@ -67,7 +73,7 @@ export default function Touch({p, shell}: {p: Session; shell: PhoneShell}) {
         p.skip(what.jump);
       }
     };
-    return PanResponder.create({
+    const given = PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: () => true,
       onPanResponderTerminationRequest: () => false,
@@ -144,13 +150,14 @@ export default function Touch({p, shell}: {p: Session; shell: PhoneShell}) {
         if (does.later) later = setTimeout(() => run(does.later), TAP_GAP_MS);
       },
       onPanResponderTerminate: () => {
-        letGo();
-        if (kind === 'seek') now.current.drag.cancel();
-        kind = null;
+        drop();
         setLevel(null);
       },
     });
+    return {pan: given, gone: drop};
   }, [p]);
+  // The film failed or ended under a finger: nobody hears it lift. It goes on as fast as it was, from where it was.
+  useEffect(() => gone, [gone]);
 
   return (
     <>
