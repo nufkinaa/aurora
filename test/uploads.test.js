@@ -159,6 +159,19 @@ test("refused when the disk would be nearly full", async () => {
   } finally { disk.space = real; }
 });
 
+test("a film and an episode sent at once share one disk: the second is refused when both do not fit", async () => {
+  const real = disk.space;
+  disk.space = async () => ({ free: 100 * 1024 ** 3, total: 1000 * 1024 ** 3, freePct: 10 });
+  try {
+    const film = await uploads.createUpload({ ...PLACE, title: "UT Long Film", files: [{ name: "a.mkv", size: 60 * 1024 ** 3 }] });
+    assert.ok(film.job, film.error);
+    const ep = await uploads.createUpload({ ...PLACE, title: "UT Long Show", episode: { season: 1, episode: 1 }, files: [{ name: "b.mkv", size: 60 * 1024 ** 3 }] });
+    assert.equal(ep.status, 507);
+    assert.match(ep.error, /Not enough room: 100\.0 GB free .* this needs 120\.0 GB/);
+    uploads.cancel(film.job.id);
+  } finally { disk.space = real; }
+});
+
 test("a chunked upload: a wrong offset is told the right one, a broken chunk keeps what arrived, then it lands and is scanned", async () => {
   const video = Buffer.alloc(300 * 1024 + 17);
   for (let i = 0; i < video.length; i++) video[i] = (i * 7 + 3) & 255;

@@ -177,9 +177,11 @@ const totalSize = (j) => (j.parts || []).reduce((n, p) => n + (p.size || 0), 0);
 const totalReceived = (j) => (j.parts || []).reduce((n, p) => n + (p.received || 0), 0);
 const ACTIVE = new Set(["waiting", "uploading", "queued", "downloading", "placing"]);
 
-// Bytes other unfinished jobs on the same volume will still write.
+// Bytes other unfinished jobs on the same volume will still write (films and shows are two folders of
+// one disk in most houses).
+const volumeOf = (root) => { const on = require("../lib/drives").onPath(root); return on ? on.drive.id : root; };
 const committed = (root, exceptId) => jobs().reduce((n, j) => {
-  if (j.id === exceptId || !ACTIVE.has(j.status) || rootFor(j) !== root) return n;
+  if (j.id === exceptId || !ACTIVE.has(j.status) || volumeOf(rootFor(j)) !== volumeOf(root)) return n;
   return n + Math.max(0, (totalSize(j) || 0) - totalReceived(j));
 }, 0);
 const gb = (n) => (n / 1024 ** 3).toFixed(1);
