@@ -46,3 +46,9 @@ test('with the shrinker on, nothing that is found by its name is taken out', () 
   // NewPipeExtractor's protobuf messages read their fields by name: "Field key_ not found"
   expect(r).toMatch(/^-keepclassmembers class \* extends com\.google\.protobuf\.GeneratedMessageLite \{ <fields>; \}$/m);
 });
+
+test('"Surround sound" switched off: the sound output is not told the TV\'s own capabilities', () => {
+  const stereo = read('patches/react-native-video+6.19.2.patch').split('aurora.audio.passthrough", "1"')[1];
+  // made with a context, media3 1.8 drops the capabilities it is given and asks the TV: Dolby went out as it is
+  expect(stereo).toMatch(/^[^;]*;\n\+ *\}\n\+ *return new androidx\.media3\.exoplayer\.audio\.DefaultAudioSink\.Builder\(\)\n/);
+});

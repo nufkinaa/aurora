@@ -424,9 +424,9 @@ index bc285e0..e66f466 100644
 +        // media3's audio sink asks the TV / soundbar what it takes as it is and
 +        // passes AC-3 / E-AC-3 (Atmos) / DTS / TrueHD through untouched. When the
 +        // person chose stereo, the app's AvModule sets aurora.audio.passthrough=0
-+        // before the player is built, and the sink gets the plain-stereo
-+        // capabilities instead: every track is decoded here (or the server makes
-+        // it AAC), nothing reaches the receiver as a bitstream.
++        // before the player is built, and the sink is made without a context (with one,
++        // media3 1.8 goes by the TV's capabilities, not by the ones it is given): every
++        // track is decoded here or made AAC by the server, nothing goes out as a bitstream.
          DefaultRenderersFactory renderersFactory =
 -                new DefaultRenderersFactory(getContext())
 +                new DefaultRenderersFactory(getContext()) {
@@ -436,7 +436,7 @@ index bc285e0..e66f466 100644
 +                        if (!"0".equals(System.getProperty("aurora.audio.passthrough", "1"))) {
 +                            return super.buildAudioSink(context, enableFloatOutput, enableAudioTrackPlaybackParams);
 +                        }
-+                        return new androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
++                        return new androidx.media3.exoplayer.audio.DefaultAudioSink.Builder()
 +                                .setAudioCapabilities(androidx.media3.exoplayer.audio.AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES)
 +                                .setEnableFloatOutput(enableFloatOutput)
 +                                .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
