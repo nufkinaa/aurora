@@ -822,8 +822,6 @@ const mover = () => {
       deps, data, save, live, stateOf, onPath, check, rules, run, limits, inUseDrives,
       candidatesFor: (kind) => candidatesFor(kind, { committedOn: (root, id) => deps.committedOn(root, id) }),
       finishRemove: (id, info) => finishRemove(id, info),
-      // Aurora's share of both drives, counted again
-      afterMove: (cur) => { for (const id of [cur.from, cur.to]) { const dr = live.drives.find((x) => x.id === id); if (dr) measureUsage(dr).catch(() => {}); } },
     });
   }
   return moverInst;
