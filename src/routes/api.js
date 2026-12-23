@@ -785,7 +785,8 @@ const withOriginalAudio = (item) => {
   }
 };
 
-router.get("/api/item/:id", (req, res) => {
+router.get("/api/item/:id", (req, res, next) => sendItem(req, res).catch(next));
+const sendItem = async (req, res) => {
   let id = req.params.id;
 
   // Torrent items are handed to the player directly by the Discover page. On a
@@ -851,10 +852,10 @@ router.get("/api/item/:id", (req, res) => {
         const down = require("../lib/drives").unavailableFor(entry.path);
         if (down) out = { ...out, unavailable: down };
       } else if (entry && entry.kind === "video") {
-        // an MP4's index: how big, and whether it comes first (the player's "stream or file?")
-        const index = playprep.indexInfo(entry.path);
-        if (index) out = { ...out, index };
         playprep.warm(id);
+        // an MP4's index: how big, and whether it comes first (the player's "stream or file?")
+        const index = await playprep.indexInfo(entry.path);
+        if (index) out = { ...out, index };
       }
     } catch {}
     // ?caps=<id>: the device that asks said what it can play (POST /api/caps)
@@ -884,7 +885,7 @@ router.get("/api/item/:id", (req, res) => {
     } catch {}
   }
   res.json(out);
-});
+};
 
 // ---------- search (src/media/search.js) ----------
 // One ranked answer for the website and the TV app: library, cached catalogue
