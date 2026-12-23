@@ -60,6 +60,7 @@ export function useSearch(profileId: string) {
   const asks = useRef(!child);
   asks.current = !child;
   const seq = useRef(0);
+  const last = useRef(''); // the words that are being answered, or have been
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const line = useRef<AbortController | null>(null); // (an ask for the catalogue holds one of the few places a device has, for seconds)
   const stop = () => {
@@ -78,6 +79,7 @@ export function useSearch(profileId: string) {
     setPhase('start');
     setFound(null);
     setRecent([]);
+    last.current = '';
     api.recentSearches(profileId).then(r => live && setRecent(r.items || []), () => {});
     return () => {
       live = false;
@@ -219,9 +221,11 @@ export function useSearch(profileId: string) {
   const type = useCallback(
     (text: string, {sent = false, voice = false}: {sent?: boolean; voice?: boolean} = {}) => {
       setQ(text);
+      const words = text.trim().slice(0, voice ? 200 : 80); // (as much as the server hears)
+      if (!sent && words && words === last.current) return; // (a space, before the next word)
+      last.current = words;
       stop();
       const my = ++seq.current;
-      const words = text.trim().slice(0, voice ? 200 : 80); // (as much as the server hears)
       if (!words) {
         setFound(null);
         return setPhase('start');

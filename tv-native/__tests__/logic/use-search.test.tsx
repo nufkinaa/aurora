@@ -94,6 +94,18 @@ test('a letter ends the asks of the one before: they hold the few places a devic
   expect(open.size).toBe(0);
 });
 
+test('a space before the next word asks nothing again: the page stays, and the catalogue goes on looking', async () => {
+  server(answer([title('breaking', 1000)], {pending: true}), answer([title('breaking', 1000), title('breaking bad', 900)]));
+  await type('breaking');
+  await pass(1200);
+  await type('breaking ');
+  expect([s.q, s.phase, mockAsk.mock.calls.length]).toEqual(['breaking ', 'shown', 2]);
+  await pass(1100);
+  expect([names(), mockAsk.mock.calls.length]).toEqual([['breaking', 'breaking bad'], 2]);
+  await type('breaking b');
+  expect([s.phase, mockAsk.mock.calls.length]).toEqual(['stale', 3]);
+});
+
 test('a weak answer waits a moment for the catalogue’s', async () => {
   server(answer([title('drifter', 500)], {pending: true}), answer([title('dune', 1000)]), 600);
   await type('dune');
