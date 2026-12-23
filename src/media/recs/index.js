@@ -309,15 +309,18 @@ const homeRowSteps = function* ({ profileId, used = [], allow = null, allowKey =
   const profiles = dep.profiles();
   const lib = libraryByImdb();
   const day = dayOf(now);
+  // (of a long history, only what could be suggested at all: the rest would only make
+  // the key below long, and another one with every episode)
   const usedIds = new Set();
+  const use = (id) => { if (state.entries.has(id)) usedIds.add(id); };
   for (const k of used) {
     if (!k) continue;
-    usedIds.add(k);
+    use(k);
     const item = /^tt\d+$/.test(k) ? null : dep.scanner().findById(k);
     if (item) {
       const show = item.showId ? dep.scanner().findById(item.showId) : item;
       const id = show && (show.imdbId || dep.identity().imdbIdFor(show));
-      if (id) usedIds.add(id);
+      if (id) use(id);
     }
   }
   const key = `rows|${ALGO}|${profileId}|${day}|${allow ? `kids${allowKey}` : ""}|${[...usedIds].sort().join(",")}`;
