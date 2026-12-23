@@ -342,6 +342,22 @@ describe('the end', () => {
     expect(nav.replace).toHaveBeenCalledWith('Player', expect.objectContaining({id: 'f2'}));
   });
 
+  test('a line that was gone over the credits: what comes after, and how it was, are asked again at the end', async () => {
+    let gone = true;
+    const says = (r: object) => () => (gone ? Promise.reject(new Error('Cannot reach server')) : r);
+    mockServer.franchiseNext = says({next: {kicker: 'Next', position: 2, total: 3, entry: {title: 'Dune: Part Two', type: 'movie', onServer: {id: 'f2', type: 'movie'}}}});
+    mockServer.mayAskHow = says({ask: true});
+    await open(film);
+    await start(5890);
+    await report(5940);
+    await wait(100);
+    gone = false;
+    await act(async () => mockVideo.props.onEnd());
+    await wait(300);
+    expect(said()).toContain('2 of 3 in the series');
+    expect(said()).toContain('How was it?');
+  });
+
   test('somebody is told once, however often they are pressed before the server has answered', async () => {
     mockServer.mayAskHow = {ask: true};
     mockServer.recommendPeople = {people: [{id: 'd', name: 'Dana', state: 'ok'}]};
