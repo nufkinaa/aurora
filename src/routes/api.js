@@ -683,7 +683,7 @@ const libraryStamp = () => `${libRev}.${scanner.index.version}.${scanner.index.e
 const librarySoft = () => `${discover.stamp()}.${blurRev()}`;
 // A grown-up's answer is kept ready, and may be behind by the soft part. A child's is
 // filtered by those age ratings, and by its request: made when it is asked for, by all of them.
-const keptAs = (req, { stamp, soft, make }, blur = blurKey(req)) => (req.kids ? { stamp: () => `${stamp()}.${soft()}` } : { stamp, soft, make: () => { const body = make(); return body && bodyOf(body, blur); } });
+const keptAs = (req, { stamp, soft, make }, blur = blurKey(req)) => (req.kids ? { stamp: () => `${stamp()}.${soft()}` } : { stamp, soft, make: async () => { const body = await make(); return body && bodyOf(body, blur); } });
 // (the bytes res.json would send: with the placeholders, for those who ask for them)
 const bodyOf = (body, blur) => {
   const map = blur ? blurupLib().annotate(body) : null;
@@ -1042,17 +1042,30 @@ const homeWho = (req, res, next) => {
   req.homeProfileId = profileId;
   artaheadLib().opened(profileId);
   const slim = req.query.slim === "1";
-  const key = `home|${profileId || ""}|${slim ? "slim" : "web"}|${kidKey(req)}|${blurKey(req)}`;
+  const key = (req.homeKey = `home|${profileId || ""}|${slim ? "slim" : "web"}|${kidKey(req)}|${blurKey(req)}`);
   // (a profile that is gone, or locked meanwhile, is not kept ready)
-  const make = () => (profileId && (!profiles.exists(profileId) || profiles.isLocked(profileId)) ? null : composeHome(profileId, null, slim));
+  const make = () => (profileId && (!profiles.exists(profileId) || profiles.isLocked(profileId)) ? null : slices.slowly(homeSteps(profileId, null, slim)));
   if (answermemo.begin(req, res, { key, ...keptAs(req, { stamp: () => homeStamp(profileId), soft: homeSoft, make }) })) return;
   next();
 };
 
-router.get("/api/home", homeWho, heavy.middleware(), keptMeanwhile, (req, res) => res.json(composeHome(req.homeProfileId, kidsFor(req), req.query.slim === "1")));
+// One Home after the other, a few milliseconds at a time (lib/slices.js): thirty people coming home
+// at once hold up nobody who presses Play meanwhile. Whoever asks for one that is on its way waits for it.
+let homeTurn = Promise.resolve();
+const homesOnWay = new Map(); // key -> the turn it is made in
+const sameHome = (req, res, next) => {
+  const on = homesOnWay.get(req.homeKey);
+  if (!on) return next();
+  on.then(() => { if (!res.destroyed && !answermemo.recheck(req, res)) sameHome(req, res, next); });
+};
+router.get("/api/home", homeWho, sameHome, heavy.middleware(), (req, res, next) => {
+  const turn = homeTurn.then(async () => {
+    if (res.destroyed || answermemo.recheck(req, res)) return;
+    res.json(await slices.slowly(homeSteps(req.homeProfileId, kidsFor(req), req.query.slim === "1"), { ms: 8 }));
+  }).catch((e) => { try { next(e); } catch {} }).then(() => { if (homesOnWay.get(req.homeKey) === turn) homesOnWay.delete(req.homeKey); });
+  homesOnWay.set(req.homeKey, (homeTurn = turn));
+});
 
-// (homeSteps: a little at a time, lib/slices.js, for one nobody is waiting for)
-const composeHome = (...who) => slices.finish(homeSteps(...who));
 const homeSteps = function* (profileId, kid, slim) {
   // A kids profile's rows are built from what it may see, so they are full
   // rows; the gate in front of this router still has the last word.
