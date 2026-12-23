@@ -605,7 +605,9 @@ export default function AppRoot({ui}: {ui: RootUi}) {
     let checking = false;
     let met = false;
     const ask = () => {
-      if (profileRef.current && stageRef.current === 'home' && !isHeld()) api.childMode(profileRef.current).catch(() => {});
+      const pid = profileRef.current;
+      // (no such page is also what an older server says of the question itself: only the history's word counts)
+      if (pid && stageRef.current === 'home' && !isHeld()) api.childMode(pid).catch(e => void (e?.status === 404 && api.state(pid).catch(() => {})));
     };
     // This profile is shut to the TV (api.ts says when): the wall, which asks for its password. Not over a film.
     onLockedOut((of, gone) => {

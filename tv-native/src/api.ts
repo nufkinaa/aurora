@@ -149,7 +149,7 @@ export const onLockedOut = (cb: typeof lockedOutCb) => {
 const isShut = (status: number, error: string | undefined, path: string) =>
   (status === 401 && error === 'locked' && !!token) ||
   (status === 403 && error === 'locked by admin') ||
-  (status === 404 && error === 'Not found' && /\/(state|child-mode)$/.test(path));
+  (status === 404 && error === 'Not found' && path.endsWith('/state'));
 // A film goes on over it, and the ones after that. What was known of the history then is all there is to know
 // (stateIfFresh), and the last place of each title waits until its owner is in again.
 let shut: string | null = null;

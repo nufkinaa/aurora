@@ -29,6 +29,7 @@ import {holdLibraryRefresh} from '../../src/realtime';
 const store: Map<string, string> = require('./async-storage-stub').__store;
 let good = 't1'; // the token this run of the server knows
 let shut: Answer | null = null; // Gil has no password: what else his profile answers with
+let older = false; // a server from before Children mode
 let saved: {body: Record<string, unknown>}[] = [];
 const answer = (url: string, method: string, headers: Record<string, string>, body: unknown): Answer => {
   const path = url.replace('http://10.0.0.1:4000', '');
@@ -36,6 +37,7 @@ const answer = (url: string, method: string, headers: Record<string, string>, bo
   if (path === '/api/profiles') return ok([{id: 'dana', name: 'Dana', hasPassword: true}, {id: 'gil', name: 'Gil'}]);
   if (!path.startsWith('/api/profiles/')) return ok({});
   if (path.startsWith('/api/profiles/dana/') && headers['X-Profile-Token'] !== good) return {status: 401, body: '{"error":"locked"}'};
+  if (older && path.endsWith('/child-mode')) return {status: 404, body: '{"error":"Not found"}'};
   if (shut && path.startsWith('/api/profiles/gil/')) return shut;
   if (method === 'POST' && path.endsWith('/progress')) saved.push({body: JSON.parse(String(body))});
   return ok({ok: true, progress: {}});
@@ -78,6 +80,7 @@ beforeEach(async () => {
   resetXhr();
   good = 't1';
   shut = null;
+  older = false;
   saved = [];
   mockSaid.length = 0;
   store.clear();
@@ -113,6 +116,28 @@ test('and when the TV was asleep meanwhile', async () => {
   await app('active');
   await pass();
   expect(now).toBe('gate');
+});
+
+test('a profile that was deleted while Home stood there', async () => {
+  await act(async () => leave());
+  await pass();
+  await act(async () => choose('gil', null));
+  await hears('welcome');
+  await pass();
+  shut = {status: 404, body: '{"error":"Not found"}'};
+  await app('active');
+  await pass();
+  expect([now, notice]).toEqual(['gate', 'This profile was deleted']);
+});
+
+test('a server that does not know the question has deleted nobody', async () => {
+  older = true;
+  await hears('welcome');
+  await hears('welcome');
+  await app('active');
+  await pass();
+  expect([now, who]).toEqual(['home', 'dana']);
+  expect(mockSaid).toHaveLength(0);
 });
 
 test('signed out from another device: once, and in its own words', async () => {
