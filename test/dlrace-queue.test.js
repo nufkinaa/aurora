@@ -369,6 +369,24 @@ test("race: the second source of a 'Wrong language' request is never one in that
   assert.deepEqual(jobOf(made.id).attempts.map((x) => x.infoHash), [A, C]);
 });
 
+test("race: a film that is all on disk and being checked after a restart is not a slow one", async () => {
+  await reset();
+  const [A, B] = ["a", "b"].map(HASH);
+  engine.define(A);
+  engine.define(B);
+  const req = movie(A);
+  sources[req.imdbId] = [source(A), source(B)];
+  const { id } = downloads.create(req).job;
+  await flush();
+  engine.set(A, 1, 0, { checking: true });
+  await run(600);
+  assert.equal(jobOf(id).raceCount || 0, 0, "no second copy of what is here");
+  assert.equal(engine.log.added.filter((x) => x.startsWith(B)).length, 0);
+  engine.set(A, 1, "all", { checking: false });
+  await run(10);
+  await until(() => jobOf(id).status === "done", "the film landing");
+});
+
 test("race: never while someone is watching, a torrent stream plays, the line is busy, or at the speed cap", async () => {
   const slowJob = async () => {
     await reset();

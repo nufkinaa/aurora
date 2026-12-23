@@ -1538,8 +1538,10 @@ const sample = (att, f, st, users, t, cfg) => {
   att.seeders = st.seeders != null ? st.seeders : st.peers || 0;
   att.connections = st.connections != null ? st.connections : st.peers || 0;
   att.rawSpeed = st.downloadSpeed || 0;
-  // (what is on disk already is being checked, which takes minutes: it is only then that it begins)
+  // (what is on disk already is being checked, which takes minutes: it is only then that it
+  // begins, for the race as well: nobody is connected to it, and nobody has to be)
   if (!att.metaAt || st.checking) att.metaAt = t;
+  if (st.checking) att.startedAt = t;
   if (!att.connectedAt && (att.seeders > 0 || att.connections > 0 || att.rawSpeed > 0 || f.completed > 0 || st.arrived > 0)) att.connectedAt = t;
   if (!att.seededAt && (att.seeders > 0 || att.rawSpeed > 0 || f.completed > 0)) att.seededAt = t;
   // aria2's speed is per TORRENT. Episodes of one pack share it, so each
