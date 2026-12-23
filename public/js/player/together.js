@@ -95,6 +95,7 @@ export const addTogether = (player) => {
     }
     clearTimeout(player.partyStartTimer);
     showWaiting(st.kind === "wait" ? st.waiting : null);
+    if (st.kind === "wait" && partyBuffering) partyHeld = true;
     const lead = startsIn(st, serverNow());
     player.partyStands = st.kind === "wait" || (st.playing && lead > 0);
     if (st.playing && lead > 0) {
@@ -325,6 +326,7 @@ export const addTogether = (player) => {
     }, 2500);
   }
   let partyBuffering = false; // we told the party we are loading
+  let partyHeld = false; // …and they waited for it
   let partyBufferSince = 0;
   let partyStall = 0;
   let partyLastT = -1;
@@ -347,6 +349,8 @@ export const addTogether = (player) => {
       if (readyToGo({ readyState: video.readyState, ahead, heavy: heavyStream(), ended: video.ended, waitedMs: now - partyBufferSince })) {
         partyBuffering = false;
         sendPartyBuffering(false, t);
+        // (they have gone on without it meanwhile: to where they are now)
+        if (partyHeld && st.playing) applyPartyState(landing(party.current), false);
       }
       return;
     }
@@ -364,6 +368,7 @@ export const addTogether = (player) => {
     if (partyStall >= SYNC.stallTicks) {
       partyStall = 0;
       partyBuffering = true;
+      partyHeld = false;
       partyBufferSince = now;
       sendPartyBuffering(true, t);
       return;

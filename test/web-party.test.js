@@ -226,3 +226,21 @@ test("…paused by a person", (t) => together(t, async ({ video, pass, server, d
   await pass(200);
   assert.equal(video.paused, true);
 }));
+
+// (his film has nothing to play for `ms`: it stands where it is)
+const hangs = async (video, pass, ms) => {
+  const real = Object.getOwnPropertyDescriptor(video, "currentTime");
+  let at = video.currentTime;
+  Object.defineProperty(video, "currentTime", { configurable: true, get: () => at, set: (x) => { at = x; } });
+  video.readyState = 1;
+  await pass(ms);
+  Object.defineProperty(video, "currentTime", real);
+  video.currentTime = at;
+  video.readyState = 4;
+};
+test("the others went on without him ('They will catch up'): he does, once his film is there", (t) => together(t, async ({ video, pass, heard, where }) => {
+  await hangs(video, pass, 28000); // (they wait twenty seconds, no longer)
+  assert.ok(heard.some((m) => m.gaveUp && m.gaveUp[0] === "Elia"));
+  await pass(6000);
+  assert.ok(Math.abs(video.currentTime - where()) < 1, `${(where() - video.currentTime).toFixed(1)} s behind them, and up to ten were left for twenty minutes`);
+}));
