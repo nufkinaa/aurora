@@ -339,6 +339,7 @@ const deps = {
   search: (q, kind) => require("./discover").searchKind(q, kind),
   known: (s) => knownCard(s),
   mark: (cards) => require("./identity").markLibrary(cards), // -> with inLibrary
+  idOf: (item) => require("./identity").imdbIdFor(item),
   findById: (id) => require("./scanner").findById(id),
   taste: (profileId) => recs().tasteSummary(profileId),
   personalise: (items, profileId, o) => recs().personaliseSimilar(items, profileId, o),
@@ -519,11 +520,17 @@ const resolveOne = async (s) => {
 // Catalogue cards -> what is sent. A local copy means instant playback, so prefer it as the
 // SOURCE. This happens after selection: owning a film never makes it more likely to be chosen.
 // Done when an answer goes out, not kept with it: a film may come or go in the meantime.
-const dressed = (cards) =>
-  deps.mark(cards.slice(0, WANT).map((c) => ({ ...c }))).map((c) => {
+// (The library is matched by name where it has no number, and by the beginning of one: a copy
+// known to be another film is not this one, and no copy stands for two.)
+const dressed = (cards) => {
+  const taken = new Set();
+  return deps.mark(cards.slice(0, WANT).map((c) => ({ ...c }))).map((c) => {
     const local = c.inLibrary ? deps.findById(c.inLibrary) : null;
-    return local ? { ...listEntry(local), imdbId: local.imdbId || c.imdbId, source: "downloaded", why: c.why, aiTitle: c.aiTitle } : { ...c, source: "stream", cover: c.poster || null };
+    if (!local || taken.has(local.id) || (deps.idOf(local) || c.imdbId) !== c.imdbId) return { ...c, inLibrary: null, source: "stream", cover: c.poster || null };
+    taken.add(local.id);
+    return { ...listEntry(local), imdbId: c.imdbId, source: "downloaded", why: c.why, aiTitle: c.aiTitle };
   });
+};
 
 // "A crime show like Breaking Bad" asks for shows, "a sad movie set in space" for films; the
 // apps send an even mix with every question. -> "show" | "movie" | null (both, or it does not

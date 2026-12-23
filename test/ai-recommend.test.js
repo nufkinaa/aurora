@@ -347,6 +347,25 @@ test("a title of the library: by its IMDb number also while the file does not kn
   assert.deepEqual([shows.items[0].id, shows.items[0].imdbId, shows.items[0].episodeCount, shows.items[0].seasons], ["fargo", idFor("Fargo"), 51, undefined]);
 });
 
+test("a film of the library that only begins alike is not the one that was meant, and no copy stands on the page twice", async (t) => {
+  const { index } = require("../src/media/scanner");
+  const was = index.movies;
+  t.after(() => { index.movies = was; });
+  index.movies = [
+    { id: "m1", type: "movie", title: "It Comes at Night", year: 2017 },
+    { id: "m2", type: "movie", title: "Dune Part One", year: 2021 },
+    { id: "m3", type: "movie", title: "Alien Romulus", year: 2024 }, // (its number is not known yet)
+  ];
+  const { remember } = require("../src/media/imdb");
+  remember("It Comes at Night", "movie", 2017, idFor("It Comes at Night"));
+  remember("Dune Part One", "movie", 2021, idFor("Dune"));
+  setup({ A: { picks: [pick("It", 2017), pick("Dune", 2021), pick("Alien Romulus", 2024), pick("Alien", 2024)] } }, { taste: null });
+  Object.assign(D, { mark: REAL.mark, idOf: REAL.idOf, findById: (id) => index.movies.find((m) => m.id === id) });
+  D.search = async (q) => { const r = await search(q); for (const c of r.movies) c.year = { It: 2017, Dune: 2021 }[q] || 2024; return r; };
+  const r = await recommend();
+  assert.deepEqual(r.items.map((i) => [i.aiTitle, i.title, i.id || i.inLibrary]), [["It", "It", null], ["Dune", "Dune Part One", "m2"], ["Alien Romulus", "Alien Romulus", "m3"], ["Alien", "Alien", null]]);
+});
+
 test("a question that names films or shows gets those: the apps ask for half and half every time", async () => {
   const want = {
     "A crime show like Breaking Bad": "show",
