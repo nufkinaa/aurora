@@ -98,3 +98,13 @@ test("a sibling that cannot be written (no such stream): the asked track alone, 
   assert.deepEqual(spawned[1], ["0:s:1"]);
   subtitles._deps.textTracks = () => [0, 1, 2];
 });
+
+test("a track as TEXT (AirPlay, Resync): had too when one of the others cannot be written and it is read alone", { skip: !HAVE_FFMPEG && "no ffmpeg" }, async () => {
+  subtitles.clearCache();
+  subtitles._deps.textTracks = () => [0, 1, 2, 9];
+  try {
+    assert.match(String(await subtitles.vttText({ videoPath: film, trackIndex: 1 })), /bravo line 6/);
+  } finally {
+    subtitles._deps.textTracks = () => [0, 1, 2];
+  }
+});

@@ -435,14 +435,11 @@ const vttText = async ({ subPath = null, videoPath = null, trackIndex = 0, origi
   if (fs.existsSync(cacheFile)) return read();
   // run the extraction into a sink that keeps nothing: what is wanted is
   // the cache file it leaves behind
-  const { Writable } = require("stream");
-  const sink = new Writable({ write(_c, _e, cb) { cb(); } });
-  Object.assign(sink, { headersSent: false, setHeader() {}, status() { return sink; }, send() { sink.end(); }, sendFile() { sink.end(); } });
-  extractEmbedded(videoPath, trackIndex, sink);
-  if (fs.existsSync(cacheFile)) return read();
-  const job = inflight.get(cacheFile);
-  if (!job) return null;
-  return (await job) ? read() : null;
+  await new Promise((done) => {
+    const sink = { headersSent: false, destroyed: false, setHeader() {}, status: () => sink, write() {}, send: done, sendFile: done, end: done };
+    extractEmbedded(videoPath, trackIndex, sink);
+  });
+  return read();
 };
 
 const clearCache = () => {
