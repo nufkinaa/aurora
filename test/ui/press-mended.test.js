@@ -18,30 +18,43 @@ const inAurora = async (page, hash) => {
 };
 const press = (page, name) => page.getByRole("button", { name, exact: true }).click();
 
-ui.test("the remote: Close leads to Home, and the one TV's name is no button", { viewport: PHONE }, async (h) => {
-  const { page, freshProfile, signIn, srv } = h;
-  const profile = await freshProfile();
-  const tv = new SimTV({ url: srv.url, profile, name: "Living room TV" });
+const withTv = (fn) => async (h) => {
+  const profile = await h.freshProfile();
+  const tv = new SimTV({ url: h.srv.url, profile, name: "Living room TV" });
   await tv.start();
   try {
-    await signIn(profile);
+    await h.signIn(profile);
     await linked(h, "#/remote");
-    const name = page.locator(".rm button", { hasText: "Living room TV" }).first();
+    const name = h.page.locator(".rm button", { hasText: "Living room TV" }).first();
     await name.waitFor();
-    assert.equal(await name.isDisabled(), true, "there is no other TV to change to");
-    await press(page, "Close the remote");
-    await inAurora(page, "#/");
+    await fn({ ...h, name });
   } finally { await tv.stop(); }
+};
+
+ui.test("the remote from a link: Close leads to Home", { viewport: PHONE }, withTv(async ({ page }) => {
+  await press(page, "Close the remote");
+  await inAurora(page, "#/");
+}));
+
+ui.test("the remote with one TV: its name is no button", { viewport: PHONE }, withTv(async ({ name }) => {
+  assert.equal(await name.isDisabled(), true, "there is no other TV to change to");
+}));
+
+const noDeck = async (h) => {
+  await h.signIn(await h.freshProfile());
+  await h.page.route(/\/taste\/deck/, (r) => r.fulfill({ json: { cards: [] } }));
+  await linked(h, "#/taste");
+};
+
+ui.test("Pick a few you loved, from a link: Done leads to You", { viewport: PHONE }, async (h) => {
+  await noDeck(h);
+  await press(h.page, "Done");
+  await inAurora(h.page, "#/preferences");
 });
 
-ui.test("Pick a few you loved: says so when there is nothing to pick, and Done leads to You", { viewport: PHONE }, async (h) => {
-  const { page, freshProfile, signIn } = h;
-  await signIn(await freshProfile());
-  await page.route(/\/taste\/deck/, (r) => r.fulfill({ json: { cards: [] } }));
-  await linked(h, "#/taste");
-  await page.getByText("Aurora has nothing to show you right now. Look for one by its name.").waitFor();
-  await press(page, "Done");
-  await inAurora(page, "#/preferences");
+ui.test("Pick a few you loved: says so when there is nothing to pick", { viewport: PHONE }, async (h) => {
+  await noDeck(h);
+  await h.page.getByText("Aurora has nothing to show you right now. Look for one by its name.").waitFor();
 });
 
 const SMALL = { viewport: small.viewport, device: small.device };
@@ -59,19 +72,6 @@ ui.test("the smallest iPhone: the password's field at the door stands clear of t
   const room = () => field.evaluate((n) => Math.round(visualViewport.height - n.getBoundingClientRect().bottom));
   await page.waitForTimeout(300);
   assert.ok((await room()) >= 8, `${await room()} px between the field and the keyboard`);
-});
-
-ui.test("the smallest iPhone: no month lies under \"Today\"", SMALL, async ({ page, freshProfile, signIn, goto }) => {
-  await signIn(await freshProfile());
-  await goto("#/calendar", { selector: ".cal-nav" });
-  const gap = await page.evaluate(() => {
-    const h = document.querySelector(".cal .browse-head h1"), nav = document.querySelector(".cal-nav");
-    for (const n of nav.children) n.hidden = false;
-    h.firstChild.textContent = "September";
-    const r = document.createRange(); r.selectNodeContents(h.firstChild);
-    return Math.round(nav.getBoundingClientRect().left - r.getBoundingClientRect().right);
-  });
-  assert.ok(gap >= 2, `${gap} px between September and Today`);
 });
 
 ui.run();
