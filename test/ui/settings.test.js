@@ -25,6 +25,7 @@ const watchedSome = async (h) => {
   return p;
 };
 const inYou = "#app .you";
+const SEEN = ".you-seen .row:not([aria-hidden]) .card"; // (not the grey ones that keep their place)
 
 ui.test("a phone: the groups stand on You, each one press away, and Back returns to it; their old address leads there", { viewport: PHONE }, async (h) => {
   const { page, goto } = h;
@@ -56,14 +57,14 @@ ui.test("a phone: You is full of you, and nothing on it stands a second time in 
   const { page, goto } = h;
   await watchedSome(h);
   await goto("#/you");
-  await page.locator(".you-seen .card").nth(1).waitFor();
+  await page.locator(SEEN).nth(1).waitFor();
   assert.match(await page.innerText(".you-head"), /1\u00a0movie · 1\u00a0show/);
   await page.click('.you-seen [data-ui="settings.history"]');
   await at(page, "#/preferences/watched");
   await page.locator(".seen .line").nth(1).waitFor();
   assert.equal(await page.innerText(".set-back"), "You");
   await page.click(".set-back");
-  await page.locator(".you-seen .card").first().click();
+  await page.locator(SEEN).first().click();
   await page.waitForSelector(".title-page");
   await page.goBack();
   await page.waitForSelector(inYou);
@@ -90,10 +91,10 @@ ui.test("a phone: somebody new has no empty shelf, and a server from before the 
   await page.route(/watch-history\?n=/, (r) => r.fulfill({ json: { items: old } }));
   await page.reload({ waitUntil: "domcontentloaded" });
   await waitForScreen(page);
-  await page.locator(".you-seen .card").first().waitFor();
+  await page.locator(SEEN).first().waitFor();
   await page.evaluate(() => { document.querySelector(".you-seen .row-scroller").scrollLeft = 1e5; });
   await page.waitForTimeout(300);
-  assert.equal(await page.locator(".you-seen .card").count(), 15);
+  assert.equal(await page.locator(SEEN).count(), 15);
 });
 
 ui.test("a tablet: You opens from the dock with every group beside it; Back leaves it in one step", { viewport: UPRIGHT, device: IPAD }, async (h) => {
@@ -103,7 +104,7 @@ ui.test("a tablet: You opens from the dock with every group beside it; Back leav
   await page.click('#dock [data-ui="nav.you"]');
   await at(page, "#/you");
   await page.locator(".set-main .you-head").waitFor();
-  await page.locator(".you-seen .card").first().waitFor();
+  await page.locator(SEEN).first().waitFor();
   const side = page.locator(".set-side");
   assert.deepEqual(await side.locator('a [class="line-icon"]').count(), 6, "You and the five");
   for (const name of [...GROUPS, "You", "Subtitles"]) {
@@ -147,7 +148,10 @@ ui.test("a phone on its side: You is there too, and Back from a group leads to i
   // (the list is taller than this screen: its last line comes with the page, not at the end of a long group)
   await page.locator('.set-side a:has-text("Subtitles")').click();
   await page.locator(".set-main h2", { hasText: "Subtitles" }).waitFor();
+  await page.waitForTimeout(300);
+  assert.ok((await page.evaluate(() => scrollY)) <= 200, "another group is shown from its top (the way back to the old place pulled it down for four seconds)");
   const last = () => page.evaluate(() => Math.round([...document.querySelectorAll(".set-side .focusable")].pop().getBoundingClientRect().bottom));
+  await page.evaluate(() => scrollTo(0, 0));
   const was = await last();
   await page.evaluate(() => scrollTo(0, 300));
   await page.waitForTimeout(100);
@@ -162,7 +166,7 @@ ui.test("You: a newer answer changes the shelf where it stands; what is cleared 
   const { page, goto, api, lib } = h;
   const p = await watchedSome(h);
   await goto("#/you");
-  await page.locator(".you-seen .card").nth(1).waitFor();
+  await page.locator(SEEN).nth(1).waitFor();
   await goto("#/list");
   await api.setProgress(p, lib.film2.id, 40, 60); // (watched on the TV meanwhile)
   await page.evaluate(async () => (await import("/js/api.js")).forgetWarm());
@@ -170,10 +174,10 @@ ui.test("You: a newer answer changes the shelf where it stands; what is cleared 
   const held = new Promise((r) => { answer = r; });
   await page.route(/watch-history\?n=/, async (r) => { await held; await r.fallback(); });
   await goto("#/you");
-  assert.equal(await page.locator(".you-seen .card").count(), 2, "what is known stands there at once");
+  assert.equal(await page.locator(SEEN).count(), 2, "what is known stands there at once");
   await page.evaluate(() => { document.querySelector(".you-seen .row-scroller").mark = 1; document.querySelector(".you-lines .line").mark = 1; });
   answer();
-  await page.locator(".you-seen .card").nth(2).waitFor();
+  await page.locator(SEEN).nth(2).waitFor();
   assert.deepEqual(await page.evaluate(() => [document.querySelector(".you-seen .row-scroller").mark, document.querySelector(".you-lines .line").mark]), [1, 1], "neither is made again under a finger");
   await page.unroute(/watch-history\?n=/);
   await page.click('.you-seen [data-ui="settings.history"]');
@@ -184,12 +188,13 @@ ui.test("You: a newer answer changes the shelf where it stands; what is cleared 
   await page.click(".set-back");
   await page.waitForSelector('[data-ui="settings.taste"]');
   await page.waitForTimeout(300);
-  assert.equal(await page.locator(".you-seen .card:not(:has(.skeleton))").count(), 0);
+  assert.equal(await page.locator(SEEN).count(), 0);
 });
 
 ui.test("a tablet: You left and opened again before its answer is here still gets it", { viewport: { width: 820, height: 1180 }, device: { isMobile: true, hasTouch: true } }, async (h) => {
   const { page, goto } = h;
   await watchedSome(h);
+  await goto("#/list");
   await page.evaluate(async () => (await import("/js/api.js")).forgetWarm());
   let answer;
   const held = new Promise((r) => { answer = r; });
@@ -198,10 +203,10 @@ ui.test("a tablet: You left and opened again before its answer is here still get
   await page.locator('.set-side a:has-text("Account")').click();
   await page.locator(".set-main h2", { hasText: "Account" }).waitFor();
   await page.locator('.set-side a:has-text("You")').click();
-  await page.locator(".you-seen .skeleton").first().waitFor();
+  await page.locator(".you-seen .row[aria-hidden]").waitFor();
   answer();
-  await page.locator(".you-seen .card:not(:has(.skeleton))").nth(1).waitFor();
-  assert.equal(await page.locator(".you-seen .skeleton").count(), 0);
+  await page.locator(SEEN).nth(1).waitFor();
+  assert.equal(await page.locator(".you-seen .row[aria-hidden]").count(), 0);
 });
 
 ui.test("You: while there is news, What's new stands near the top; once read, in its own place", { viewport: PHONE }, async (h) => {
