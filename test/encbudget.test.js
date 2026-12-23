@@ -299,6 +299,35 @@ test("the measurement: taken once, kept on disk, taken again only when the CPU o
   }
 });
 
+test("a server started while people watch is measured when they are done, not only after 25 seconds and ten minutes", async (t) => {
+  const config = require("../src/config");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-calwait-"));
+  const measure = config.MEASURE;
+  config.MEASURE = true;
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
+  const pass = async (ms) => { t.mock.timers.tick(ms); for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)); };
+  try {
+    await machine({ logical: 12, started: false }, async () => {
+      let busy = true;
+      let runs = 0;
+      Object.assign(B.deps, { cacheFile: () => path.join(dir, "cal.json"), version: async () => "ffmpeg test", viewerBusy: () => busy, run: async () => { runs++; return { cpuSec: 7.4, wallSec: 2 }; } });
+      budget.start();
+      await pass(26 * 1000);
+      await pass(10 * 60 * 1000);
+      await pass(10 * 60 * 1000);
+      assert.equal(runs, 0, "never while somebody's film is being encoded");
+      const guess = budget.slots();
+      busy = false; // the film is over
+      await pass(10 * 60 * 1000);
+      assert.equal(runs, 2);
+      assert.equal(budget.explain().measured, true);
+      assert.ok(budget.slots() > guess, "the guess was a slow machine");
+      await pass(60 * 60 * 1000);
+      assert.equal(runs, 2, "measured once");
+    });
+  } finally { config.MEASURE = measure; fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test("falling behind real time: new encodes are refused and background work is shed — only when a watched encode is slow on a busy machine", async () => {
   const feed = (key, speed, waited, m, secs = 20) => {
     for (let t = 0; t <= secs; t += 2) { budget.progress(key, t * speed, waited); m.tick(2000); }

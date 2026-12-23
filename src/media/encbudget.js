@@ -67,6 +67,7 @@ const state = {
   started: false,
   cal: null, // { speed, cpuSecPerFilmSec, wallSpeed, threads, at, key: { cpu, logical, ffmpeg } }
   calibrating: null,
+  due: false, // the measurement had to wait: somebody's stream was being encoded
   progress: new Map(), // key -> { samples: [{ t, film }], waited }
   overloadedUntil: 0,
   overloadWhy: null,
@@ -299,6 +300,7 @@ const calibrate = () => {
   if (state.calibrating) return state.calibrating;
   state.calibrating = (async () => {
     try {
+      state.due = false;
       const version = deps.version ? await deps.version() : await ffmpegVersion();
       const key = { ...cpuKey(), ffmpeg: version };
       const kept = readCache();
@@ -307,7 +309,7 @@ const calibrate = () => {
         return kept;
       }
       if (!version) return state.cal; // no ffmpeg: nothing to measure, nothing to encode
-      if (deps.viewerBusy()) return state.cal; // later (start() asks again)
+      if (deps.viewerBusy()) { state.due = true; return state.cal; } // later (start() asks again)
       const cal = await measure(key);
       if (!cal) return state.cal;
       const before = state.cal ? slots() : null;
@@ -479,15 +481,21 @@ const start = () => {
   if (!require("../config").MEASURE) return;
   // after the boot's own work; also notices a changed ffmpeg or CPU
   later(25 * 1000, async () => { const cal = await calibrate(); fresh = !!cal && cal.at >= bootAt; });
-  // a boot that had viewers at once gets its measurement here; a measurement
-  // made today is timed once more, and the faster one kept
-  later(10 * 60 * 1000, async () => { if (!state.cal || !state.cal.at) return calibrate(); if (fresh) return refine(); });
+  // a boot that had viewers at once gets its measurement here, or ten minutes later, until
+  // nobody is being encoded for; one made today is timed once more, and the faster one kept
+  const again = () => later(10 * 60 * 1000, async () => {
+    if (!state.due && state.cal && state.cal.at) return fresh ? refine() : null;
+    await calibrate();
+    if (state.due) again();
+  });
+  again();
 };
 
 const _reset = () => {
   state.started = false;
   state.cal = null;
   state.calibrating = null;
+  state.due = false;
   state.progress.clear();
   state.overloadedUntil = 0;
   state.overloadWhy = null;
