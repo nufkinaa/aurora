@@ -301,7 +301,7 @@ const checkBackups = async (ctx = {}) => {
     const list = says ? [] : await backup.listVerified();
     // A folder that cannot be reached is not an empty one (a NAS that restarts). One more
     // backup into it would only fail, and that is told as urgent.
-    if (says || (!list.length && lastSeen && !(await readdirSoon(config.BACKUP_DIR)))) return { enabled: true, away: true, newestOkAt: lastSeen || null };
+    if (says || (!list.length && lastSeen && !(await readdirSoon(config.BACKUP_DIR)))) return { enabled: true, away: says || "down", newestOkAt: lastSeen || null };
     const newest = list[0] || null;
     const ok = list.find((s) => s.verified) || null;
     const loc = backup.locations(config);
@@ -314,7 +314,7 @@ const checkBackups = async (ctx = {}) => {
       maxAgeH,
     };
   }, 10 * MIN);
-  if (x.away) return { status: "warn", quiet: true, summary: `the backup folder cannot be reached just now${x.newestOkAt ? ` · the newest working backup in it is ${fmtAge(now - x.newestOkAt)} old` : ""}` };
+  if (x.away) return { status: x.away === "paused" ? "ok" : "warn", quiet: true, summary: `${x.away === "paused" ? "the drive with the backups is being tuned" : "the backup folder cannot be reached just now"}${x.newestOkAt ? ` · the newest working backup in it is ${fmtAge(now - x.newestOkAt)} old` : ""}` };
   const j = judgeBackups(x, now);
   if (j.text && !j.none) return { status: j.status, summary: j.text, quiet: true };
   const findings = [];

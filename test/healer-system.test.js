@@ -306,6 +306,10 @@ test("the backups check: a backup folder that is away (the NAS restarts) is not 
     // known to be a network drive, and never one backup seen in it
     drives.onPath = () => ({ drive: { id: "nas" }, network: true, answering: false });
     assert.equal((await look({})).summary, "the backup folder cannot be reached just now");
+    // Aurora set it aside itself, for a few minutes: nothing is wrong
+    drives.onPath = () => ({ drive: { id: "nas" }, network: true, answering: false, paused: true });
+    const tuned = await look({});
+    assert.deepEqual([tuned.status, tuned.summary], ["ok", "the drive with the backups is being tuned"]);
     assert.deepEqual(asked, []);
     // there, and empty: that is no backup at all
     drives.onPath = () => null;
