@@ -49,7 +49,7 @@ const mockNav = {may: true};
 const mockToast = jest.fn();
 jest.mock('../../src/toast', () => ({showToast: (...a: unknown[]) => mockToast(...a)}));
 
-import {api, setActiveProfile, setBaseUrl} from '../../src/api';
+import {api, homeThere, setActiveProfile, setBaseUrl} from '../../src/api';
 import {heroArt} from '../../src/cardArt';
 import {clearProfileCaches} from '../../src/profileScope';
 import {setPrefetchProfile, warmSection} from '../../src/prefetch';
@@ -171,6 +171,15 @@ describe('a title is there', () => {
     await flush();
     expect(shown()).toMatch(/^tt\d+$/);
   });
+});
+
+test('Home read as somebody else, or for another age, and answered only after the change, chooses nothing', async () => {
+  hold = true;
+  const ahead = choiceAhead('p1');
+  clearProfileCaches(); // (AppRoot.tsx does this at every change)
+  await act(async () => answers.forEach(a => a.go()));
+  expect(await ahead).toBe(false);
+  expect(homeThere('p1')).toBeNull();
 });
 
 describe('nothing is fetched after a press', () => {

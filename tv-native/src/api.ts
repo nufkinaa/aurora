@@ -1321,7 +1321,8 @@ const readHome = (path: string): Promise<Home> => {
   const gen = historyGen;
   const p: Promise<Home> = (wait ? wait.then(read) : read())
     .then(h => {
-      if (homeKept && homeKept.value === h) homeKept.gen = gen;
+      // (homeThere: only of the read that is still wanted; the clearer below lets go of one set out as somebody else)
+      if (homeFlight && homeFlight.p === p && homeKept && homeKept.value === h) homeKept.gen = gen;
       return h;
     })
     .finally(() => {
