@@ -75,7 +75,8 @@ function More({page}: {page: TitlePage}) {
         <>
           <Group>How was it?</Group>
           {LIKED.map(l => (
-            <Line key={l.label} label={l.label} on={l === liked} uiId="detail.rate" onPress={now(() => rate(l.stars).then(ok => ok && showToast(l.said)))} />
+            // (the one that was said takes itself back)
+            <Line key={l.label} label={l.label} on={l === liked} uiId="detail.rate" onPress={now(() => rate(l === liked ? 0 : l.stars).then(ok => ok && l !== liked && showToast(l.said)))} />
           ))}
         </>
       ) : null}

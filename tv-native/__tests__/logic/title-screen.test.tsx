@@ -230,6 +230,22 @@ describe('a film with three copies', () => {
   });
 });
 
+test('what one thought of a film is taken back by pressing it again', async () => {
+  const rate = jest.fn(async () => ({}));
+  (api as never as Any).rate = rate;
+  server.item = () => ({...version('f1', 1080), type: 'movie', title: 'The Film', imdbId: 'tt1', duration: 6000});
+  server.state = {progress: {f1: {position: 6000, duration: 6000, finished: true, updatedAt: 1000}}, ratings: {tt1: 5}};
+  await open({id: 'f1', type: 'movie', title: 'The Film'});
+  await press('detail.more');
+  await press('Loved it');
+  expect(rate).toHaveBeenLastCalledWith('p1', 'tt1', 0);
+  expect(mockToast).not.toHaveBeenCalled();
+  await press('detail.more');
+  await press('It was good');
+  expect(rate).toHaveBeenLastCalledWith('p1', 'tt1', 4);
+  expect(mockToast).toHaveBeenLastCalledWith('It was good');
+});
+
 describe('a head start', () => {
   const rests = async (focused: boolean) => {
     mockRest.held = new Set();
