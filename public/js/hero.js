@@ -51,7 +51,7 @@ const forgetLogo = (id) => {
 };
 
 const titleOf = (item) => item.showTitle || item.title || "";
-const nameOf = (item, tag) => {
+const nameOf = (item, tag, patience = 900) => {
   const title = titleOf(item);
   const typed = () => el(tag, { class: `hero-name logo-words${title.length > 26 ? " long" : ""}`, dir: "auto" }, title);
   const id = imdbOf(item);
@@ -59,7 +59,7 @@ const nameOf = (item, tag) => {
   const h = el(tag, { class: "hero-name", "aria-label": title });
   const img = el("img", { class: "logo-art", alt: "", src: artUrl(`${HUB}/logo/medium/${id}/img`, 440), decoding: "async" });
   // (a slow line: the name is typed in the drawing's place until it comes)
-  const slow = setTimeout(() => h.append(el("span", { class: `logo-words${title.length > 26 ? " long" : ""}`, dir: "auto" }, title)), 900);
+  const slow = setTimeout(() => h.append(el("span", { class: `logo-words${title.length > 26 ? " long" : ""}`, dir: "auto" }, title)), patience);
   img.addEventListener("load", () => { clearTimeout(slow); h.querySelector(".logo-words")?.remove(); img.classList.add("in"); });
   img.addEventListener("error", () => { clearTimeout(slow); if (navigator.onLine !== false) forgetLogo(id); h.replaceWith(typed()); }, { once: true });
   h.append(img);
@@ -187,7 +187,10 @@ export const hero = (first, { tag = "h1", cls = "" } = {}) => {
       img.src = artUrl(src, w);
     };
     img.addEventListener("error", next);
+    // (the words are the new title's already: a picture that is not here yet does not leave the other title's behind them)
+    const slow = swap && setTimeout(() => { for (const old of art.querySelectorAll(".hero-img.in")) if (old !== img) old.classList.remove("in"); }, 250);
     img.addEventListener("load", async () => {
+      clearTimeout(slow);
       const look = img === newest && (await lookOf(img));
       if (img !== newest) return img.remove();
       if (look.place) img.style.objectPosition = look.place;
@@ -213,7 +216,7 @@ export const hero = (first, { tag = "h1", cls = "" } = {}) => {
     const had = same && say.querySelector(".hero-name");
     const drawn = had && had.querySelector(".logo-art.in");
     if (drawn) had.setAttribute("aria-label", titleOf(spec.item));
-    const name = had && (drawn || titleOf(shown.item) === titleOf(spec.item)) ? had : nameOf(spec.item, tag);
+    const name = had && (drawn || titleOf(shown.item) === titleOf(spec.item)) ? had : nameOf(spec.item, tag, shown ? 250 : 900);
     // (a button in the keyboard's focus keeps it when the words round it change)
     const at = say.contains(document.activeElement) && keysAt() ? [...say.querySelectorAll(".hero-do > *")].indexOf(document.activeElement) : -1;
     say.replaceChildren(...[

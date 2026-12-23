@@ -86,6 +86,8 @@ const rememberHome = (pid, data, { device = true } = {}) => {
 // Which suggestion led last, per person on this device, and the one the next visit opens on (homeLead.js opensOn).
 const LED = "aurora-led";
 const ledOf = (pid) => ls.json(LED, {})[pid] || undefined;
+const HERE = "aurora-led-here";
+const here = new Set(ls.json(HERE, [])); // the suggestions whose pictures this device has
 const keepLed = (pid, ...items) => {
   if (!pid || !items[0]) return;
   const { [pid]: _, ...rest } = ls.json(LED, {});
@@ -173,6 +175,7 @@ const pickSpec = (item, { onMore }) => {
       item.year ? el("span", {}, String(item.year)) : null,
       item.type === "show" ? el("span", {}, "Show") : item.duration ? el("span", {}, fmtDuration(item.duration)) : null,
       (item.genres || [])[0] ? el("span", { class: "kind" }, item.genres[0]) : null,
+      item.source === "stream" && !item.ready ? el("span", {}, "Not here yet") : null, // (Play fetches it: its page says how long)
     ].filter(Boolean),
     story: item.synopsis || null,
     actions: [
@@ -254,7 +257,7 @@ export const renderHome = async (root) => {
     paged: true,
     listed: true,
     first: [
-      nextOf(picks, item) && { icon: icons.switch, label: "Suggest another", do: () => turnTo(nextOf(picks, item)), ui: "home.hero.another" },
+      nextOf(picks, item) && { icon: icons.switch, label: "Suggest another", do: () => turnTo(nextOf(picks, item), true), ui: "home.hero.another" },
       item.imdbId && { icon: icons.thumbDown, label: "Not for me", do: () => notForMe(item), ui: "home.hero.dismiss" },
     ],
   }, { keys });
@@ -281,7 +284,8 @@ export const renderHome = async (root) => {
     const by = (e) => { const t = e.changedTouches[0]; return [t.clientX - from.x, t.clientY - from.y]; };
     node.addEventListener("touchstart", (e) => {
       const t = e.touches[0];
-      from = e.touches.length === 1 && picks.length > 1 && t.clientX > 24 && t.clientX < innerWidth - 24 ? { x: t.clientX, y: t.clientY } : null;
+      if (from) settle(); // (a second finger)
+      from = e.touches.length === 1 && !e.target.closest(".notes") && picks.length > 1 && t.clientX > 24 && t.clientX < innerWidth - 24 ? { x: t.clientX, y: t.clientY } : null;
     }, { passive: true });
     node.addEventListener("touchmove", (e) => {
       if (!from) return;
@@ -298,16 +302,22 @@ export const renderHome = async (root) => {
       const [x] = by(e);
       const to = from.on && Math.abs(x) > 56 && nextOf(picks, pick, x < 0 ? 1 : -1);
       settle();
-      if (to) { track("feat", { f: "hero-swipe" }); turnTo(to); turnedAt = 0; }
+      if (to) { track("feat", { f: "hero-swipe" }); turnTo(to, true); }
     }, { passive: true });
     node.addEventListener("touchcancel", settle, { passive: true });
+    // Its name leads to its page; under a finger the picture does too.
+    node.addEventListener("click", (e) => {
+      const on = (what) => e.composedPath().some((n) => n.matches?.(what)); // (a button may have drawn itself anew by now)
+      if (on(".hero-name") || (!on("a, button") && matchMedia("(pointer: coarse)").matches)) { track("feat", { f: "hero-open" }); navigate(pageOf(pick)); }
+    });
   };
   // The picture the next visit opens on, or a finger goes to, is fetched while nothing else is.
   let ahead = 0;
+  const led = () => { const next = nextOf(picks, pick); keepLed(pid, pick, ...(next && here.has(itemKey(next)) ? [next] : [])); };
   const warmNext = () => {
-    const on = pick;
-    const next = nextOf(picks, on);
-    if (next && quietLine() && fast()) afterPictures(() => warmPicture(next, "low", () => { if (pick === on) keepLed(pid, on, next); }));
+    if (!quietLine() || !fast()) return;
+    const back = matchMedia("(pointer: coarse)").matches && nextOf(picks, pick, -1);
+    for (const x of new Set([nextOf(picks, pick), back])) if (x && !here.has(itemKey(x))) afterPictures(() => warmPicture(x, "low", () => { here.add(itemKey(x)); ls.setJson(HERE, [...here].slice(-20)); if (pick) led(); }));
   };
   cleanups.push(() => clearTimeout(ahead));
   const paintTop = () => {
@@ -320,10 +330,10 @@ export const renderHome = async (root) => {
       warmTitle(pick);
       swipes(top.node);
     }
-    keepLed(pid, pick);
+    led();
     trail(pick);
     clearTimeout(ahead);
-    ahead = setTimeout(warmNext, 2500);
+    ahead = setTimeout(warmNext, 1500);
   };
   const onList = () => { for (const n of screen.querySelectorAll('[data-ui="home.hero.mylist"]')) n._paint(); };
   addEventListener("aurora-mylist", onList);
@@ -331,7 +341,6 @@ export const renderHome = async (root) => {
   // Not for me: gone, here and from what the server suggests, and the next one stands there.
   const notForMe = async (item) => {
     const say = (verdict) => api.tasteAnswer(pid, { imdbId: item.imdbId, id: item.id, title: item.title, verdict });
-    try { await say("nope"); } catch { return toast("That didn't work. Try again."); }
     const key = itemKey(item);
     const next = nextOf(picks, item);
     const were = suggested;
@@ -344,13 +353,15 @@ export const renderHome = async (root) => {
     };
     away.add(key);
     keep(were.filter((x) => itemKey(x) !== key));
-    if (screen.isConnected && pick && itemKey(pick) === key) turnTo(next);
-    toast("You won't see it here again", null, { label: "Undo", onClick: async () => {
-      try { await say(null); } catch { return toast("Couldn't undo that"); }
+    if (screen.isConnected && pick && itemKey(pick) === key) turnTo(next, true);
+    const putBack = () => {
       away.delete(key);
       keep(were);
-      if (screen.isConnected) turnTo(item);
-    } });
+      if (screen.isConnected) turnTo(item, true);
+    };
+    const told = say("nope");
+    toast("You won't see it here again", null, { label: "Undo", onClick: () => { putBack(); told.then(() => say(null)).catch(() => toast("Couldn't undo that")); } });
+    told.catch(() => { if (away.has(key)) { putBack(); toast("That didn't work. Try again."); } });
   };
   paintTop();
   const under = el("div", {});
@@ -367,14 +378,16 @@ export const renderHome = async (root) => {
   };
   paintNothing(data);
 
-  // Someone is watching together right now: one line, one press to join. Like the year's, it stands after
-  // the first row: a line that comes late moves nothing on the first screen.
+  // Someone is watching together right now: one line, one press to join. It comes late, so it lies on the
+  // picture, over its corner, where it moves nothing (without a picture: after the first row, as the year's).
   const parties = el("div", { class: "notes" });
-  const paintParties = (list) => parties.replaceChildren(...(list || []).filter((p) => p.code).map((p) =>
-    el("div", { class: "note" }, el("button", { type: "button", class: "note-go focusable", "data-ui": "home.party", "data-party": p.code, onclick: () => navigate(`#/party/${p.code}`) },
+  const paintParties = (list) => parties.replaceChildren(...(list || []).filter((p) => p.code).map((p) => {
+    const words = p.mine ? `You are watching ${p.title} together` : `${p.host} is watching ${p.title}`;
+    return el("div", { class: "note" }, el("button", { type: "button", class: "note-go focusable", "data-ui": "home.party", "data-party": p.code, "aria-label": `${words}. Join`, onclick: () => navigate(`#/party/${p.code}`) },
       el("span", { html: icons.people, class: "note-icon", "aria-hidden": "true" }),
-      el("span", { class: "note-words" }, p.mine ? `You are watching ${p.title} together` : `${p.host} is watching ${p.title}`),
-      el("b", {}, "Join")))));
+      el("span", { class: "note-words" }, words),
+      el("b", {}, "Join", p.mine ? null : el("span", { class: "note-who", dir: "auto" }, p.host)))); // (on a phone's picture: "Join Dana")
+  }));
   api.parties(state.profile && state.profile.id).then((d) => paintParties(d.parties)).catch(() => {});
   cleanups.push(onMessage("party_list", ({ parties: list }) => paintParties(list)));
 
@@ -382,14 +395,17 @@ export const renderHome = async (root) => {
   const watched = [state.progress, state.streamProgress, state.episodeProgress].some((p) => p && Object.keys(p).length);
   const promo = watched && !isKids() && wrappedPromo(state.profile); // the year, until 1 January
   if (promo) promo.classList.add("home-year");
-  under.append(parties, rowsHost, el("a", { class: "btn focusable home-choose", href: "#/choose", "data-ui": "home.choose" }, "Help me choose")); // (screens/choose.js)
+  under.append(rowsHost, el("a", { class: "btn focusable home-choose", href: "#/choose", "data-ui": "home.choose" }, "Help me choose")); // (screens/choose.js)
 
   const lines = [parties, promo].filter(Boolean);
   let placed = false;
   const placeLines = () => {
     const first = rowsHost.querySelector("[data-row-id]");
-    if (!first || first.nextElementSibling === parties) return;
-    first.after(...lines.filter((n) => !placed || n.isConnected)); // (the year's, once put away, does not come back)
+    if (top && parties.parentNode !== top.node) top.node.append(parties);
+    const late = lines.filter((n) => (n === parties ? !top : !placed || n.isConnected)); // (the year's, once put away, does not come back)
+    if (!first) return void (!top && under.prepend(parties));
+    if (!late.length || first.nextElementSibling === late[0]) return;
+    first.after(...late);
     placed = true;
   };
 
@@ -511,9 +527,23 @@ export const renderHome = async (root) => {
     return { rows, above, focus };
   };
   let lastLook = null;
+  // Continue Watching takes a new answer at once, also where it is on the screen. A press in that very moment
+  // was meant for the card that stood there (or for what stood there before the row came).
+  let stood = null;
+  const cwCards = () => [...rowsHost.querySelectorAll(`[data-row-id="${CW}"] .row-scroller > .card`)].slice(0, 12);
+  rowsHost.addEventListener("click", (e) => {
+    const card = e.isTrusted && e.detail && stood && Date.now() - stood.at < 500 && e.target.closest(`[data-row-id="${CW}"] .card`);
+    if (!card) return;
+    const was = stood.cards.find(([, l, r]) => e.clientX >= l && e.clientX < r);
+    if (was && was[0] === itemKey(card._item)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (was && !e.target.closest(".card-more")) cwCards().find((c) => itemKey(c._item) === was[0])?.click();
+  }, { capture: true });
   // The page now shows `next` instead of `prev`: only what differs is touched.
   const patchRows = (prev, next) => {
     ++renderToken; // a first-render pump still adding shelves stops; they are built here
+    if (cwOf(prev) !== cwOf(next)) stood = { at: Date.now(), cards: cwCards().map((c) => { const b = c.getBoundingClientRect(); return [itemKey(c._item), b.left, b.right]; }) };
     const have = rowNodes();
     const at = new Map(); // where each shelf is scrolled to: asked while nothing has moved yet
     for (const node of have.values()) if (node._scrolled) at.set(node, node.querySelector(".row-scroller").scrollLeft);
@@ -601,6 +631,7 @@ export const renderHome = async (root) => {
     fresh = rowsOf({ ...raw, rows: raw.rows.map(waits) });
     paintTop();
     paintNothing(fresh);
+    placeLines();
     applyFresh("quiet");
   };
   const refresh = () => { touched = false; forgetWarm("/api/home"); return api.home(pid).then(takeFresh).catch(() => {}); };
@@ -611,12 +642,13 @@ export const renderHome = async (root) => {
   let turns = 0;
   let turnedAt = 0;
   let turnedFrom = null;
-  const turnTo = (item) => {
+  const turnTo = (item, asked = false) => {
     turnedFrom = pick;
-    turnedAt = Date.now();
+    turnedAt = asked ? 0 : Date.now();
     pick = item;
     paintTop();
     paintNothing(shown);
+    placeLines();
   };
   const mayTurn = () => screen.isConnected && scrollY < 40 && !(film && film.busy) && quietLine() && !document.querySelector("dialog[open], [aria-modal=true]");
   const waitTurn = () => {

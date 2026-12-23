@@ -73,7 +73,7 @@ export const card = (item, { wide = false, eager = false, onRemove = null, remov
   const name = item.showTitle || item.title || "";
   const waiting = item.newEpisode ? Math.max(1, item.newEpisodeCount || 1) : 0;
   const number = episode || (item.season != null && item.episode != null) ? `S${item.season} E${item.episode}` : null;
-  const left = share !== null ? timeLeft(p) : item.upNext ? "Up next" : null;
+  const left = share !== null ? timeLeft(p) : item.upNext ? (going && item.duration > 0 ? fmtDuration(item.duration) : "Up next") : null;
   const which = going && number ? [number, item.title !== name && item.title].filter(Boolean).join(" \u00b7 ") : null;
   const fact = going ? [which, left].filter(Boolean).join(", ") : [number, item.meta || left].filter(Boolean).join(" \u00b7 ");
   const length = share !== null ? p.duration - p.position : item.upNext ? item.duration : 0;

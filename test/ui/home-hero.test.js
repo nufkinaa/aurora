@@ -10,7 +10,7 @@ const IPHONE = { hasTouch: true, isMobile: true, deviceScaleFactor: 2, userAgent
 const IPAD = { hasTouch: true, isMobile: false, userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15" };
 
 // Home's answer, made up: `picks` suggestions over a row of what is being watched and two of posters.
-const answer = (lib, { picks = 3, watching = 4, why = "Because you loved Arrival" } = {}) => {
+const answer = (lib, { picks = 3, watching = 4, why = "Because you loved Arrival", name = null } = {}) => {
   const pic = lib.film1.backdrop || lib.film1.cover;
   const film = (id, i, more) => ({ id: `${id}-${i}`, imdbId: `tt88${id.length}000${i}`, type: "movie", source: "stream", title: `${id} ${i}`, year: 2001 + i, rating: 8.1, genres: ["Drama"], cover: lib.film1.cover, backdrop: pic, ...more });
   const place = { progress: { position: 600, duration: 6000, updatedAt: 5 } };
@@ -18,7 +18,7 @@ const answer = (lib, { picks = 3, watching = 4, why = "Because you loved Arrival
     ? film("Watching", i, { type: "episode", showId: `wshow-${i}`, season: 2, episode: i, showTitle: `Watching ${i}`, title: "The one with a long name that has to end somewhere", ...place })
     : film("Watching", i, { source: "downloaded", ...place })));
   return {
-    hero: Array.from({ length: picks }, (_, i) => film("Suggested", i, { synopsis: "Two lines of what it is about, or more of them when there is a wide screen for them to stand on.", ...(i === 1 ? {} : { why: `${why}${i || ""}` }) })),
+    hero: Array.from({ length: picks }, (_, i) => film("Suggested", i, { ...(name ? { title: name } : {}), synopsis: "Two lines of what it is about, or more of them when there is a wide screen for them to stand on.", ...(i === 1 ? {} : { why: `${why}${i || ""}` }) })),
     rows: [
       ...(watching ? [{ id: "continue", title: "Continue Watching", live: true, items: going }] : []),
       ...["recs", "movies"].map((id) => ({ id, title: `Shelf ${id}`, items: Array.from({ length: 14 }, (_, i) => film(id, i)) })),
@@ -27,6 +27,8 @@ const answer = (lib, { picks = 3, watching = 4, why = "Because you loved Arrival
 };
 const serve = async (page, body) => {
   const st = { body, hold: null };
+  // (a picture for every title, and no drawn names)
+  await page.route(/\/img\/ext/, (r) => (/logo/.test(r.request().url()) ? r.fulfill({ status: 404 }) : r.fulfill({ status: 200, contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720"><rect width="1280" height="720" fill="#345"/></svg>' })));
   await page.route(/\/api\/home\?/, async (r) => { if (st.hold) await st.hold; await r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(st.body) }).catch(() => {}); });
   return st;
 };
@@ -44,7 +46,7 @@ const SIZES = [
 for (const [name, width, height, device] of SIZES) {
   ui.test(`${name}: what is being watched stands whole on the first screen, and nothing on the picture runs into anything`, { viewport: { width, height }, device: device || undefined, allow: ALLOW }, async ({ page, goto, signIn, freshProfile, lib }) => {
     await signIn(await freshProfile());
-    await serve(page, answer(lib, { why: "People who loved The Grand Budapest Hotel also loved this" }));
+    await serve(page, answer(lib, { why: "Loved by fans of The Grand Budapest Hotel", name: "The Grand Budapest Hotel" }));
     await goto("#/");
     await ready(page);
     await page.waitForTimeout(1200); // (the typed name, when there is no drawn one)
@@ -63,13 +65,31 @@ for (const [name, width, height, device] of SIZES) {
     assert.ok(m.cards <= m.floor, `the row ends at ${m.cards}, the screen at ${m.floor}`);
     assert.ok(m.second < width - 24, "the next card looks round the edge");
     assert.ok(m.row >= m.hero - 1, "the row begins under the picture");
-    assert.ok(m.name >= m.brand - 6, `the name (${m.name}) keeps clear of the bar (${m.brand})`);
+    assert.ok(m.name >= m.brand, `the name (${m.name}) keeps clear of the bar (${m.brand})`);
     assert.equal(new Set(m.do.map((b) => b[0] + b[3] / 2)).size, 1, `the buttons stand in one line: ${JSON.stringify(m.do)}`);
     assert.equal(m.do.length, 4);
     for (const [, right, w, h] of m.do) assert.ok(right <= width - 12 && w >= 44 && h >= 44, `a button: ${JSON.stringify(m.do)}`);
     assert.equal(m.size[0], m.size[1], "nothing is wider than the screen");
   });
 }
+
+ui.test("an iPhone on its side: the name, the buttons and the pictures of what is being watched, all on the screen; the cards begin under their heading", { viewport: { width: 852, height: 393 }, device: IPHONE, allow: ALLOW }, async ({ page, goto, signIn, freshProfile, lib }) => {
+  await signIn(await freshProfile());
+  await serve(page, answer(lib, { name: "The Grand Budapest Hotel" }));
+  await goto("#/");
+  await ready(page);
+  await page.waitForTimeout(600);
+  const m = await page.evaluate(() => {
+    const box = (s) => document.querySelector(s).getBoundingClientRect();
+    const [bar, name, play, pic, words] = [".bar nav, .bar .brand", ".hero-name", ".hero-do .btn-primary", '[data-row-id="continue"] .card-pic', '[data-row-id="continue"] .card-name'].map(box);
+    return { bar: bar.bottom, name: [name.top, name.right], play: [play.top, play.left], pic: [pic.left, pic.bottom], words: words.bottom, high: innerHeight };
+  });
+  assert.ok(m.play[0] >= m.bar - 6 && m.name[1] <= m.play[1], `side by side, under the bar: ${JSON.stringify(m)}`);
+  assert.ok(m.words <= m.high, `the cards and their names are on the screen: ${JSON.stringify(m)}`);
+  // (where the notch takes some of the side, the first card still begins under the heading)
+  const pad = await page.evaluate(() => { document.documentElement.style.setProperty("--safe-l", "59px"); const s = document.querySelector('[data-row-id="continue"] .row-scroller'); s.scrollBy(1, 0); return [getComputedStyle(s).scrollPaddingLeft, getComputedStyle(s).paddingLeft]; });
+  assert.equal(pad[0], pad[1]);
+});
 
 ui.test("a card says which episode, how much is left and when it ends; one press on the picture's My List saves the title", { viewport: { width: 393, height: 852 }, device: IPHONE, allow: ALLOW }, async ({ page, goto, signIn, freshProfile, lib, api }) => {
   const me = await freshProfile();
@@ -85,8 +105,11 @@ ui.test("a card says which episode, how much is left and when it ends; one press
   assert.equal(await list.getAttribute("aria-label"), "Add to My List");
   await list.tap();
   await page.waitForFunction(() => document.querySelector('[data-ui="home.hero.mylist"]').getAttribute("aria-label") === "Remove from My List");
-  const saved = await api.get(`/api/profiles/${me.id}/watchlist`, await api.as(me));
-  assert.ok(JSON.stringify(saved).includes("Suggested 0"));
+  const mine = await api.as(me);
+  let saved = "";
+  for (let i = 0; i < 40 && !saved.includes("Suggested 0"); i++) { saved = JSON.stringify(await api.get(`/api/profiles/${me.id}/watchlist`, mine)); await page.waitForTimeout(250); }
+  assert.ok(saved.includes("Suggested 0"), saved);
+  assert.match(await page.locator(".hero .facts").textContent(), /Not here yet/);
 });
 
 ui.test("a finger drawn across goes to the next suggestion and back; down the page it only scrolls; Not for me puts one away, with the way back", { viewport: { width: 393, height: 852 }, device: IPHONE, allow: ALLOW }, async ({ page, context, goto, signIn, freshProfile, lib, api }) => {
@@ -114,7 +137,7 @@ ui.test("a finger drawn across goes to the next suggestion and back; down the pa
   assert.ok(await page.evaluate(() => scrollY) > 40, "the page scrolled");
   await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
 
-  const pick = async (label) => { await page.tap('[data-ui="home.hero.more"]'); await page.locator(".menu-wrap:not(.leaving) .menu-line", { hasText: label }).tap(); await page.waitForTimeout(300); };
+  const pick = async (label) => { await page.tap('[data-ui="home.hero.more"]'); await page.locator(".menu-wrap:not(.leaving) .menu-line", { hasText: label }).tap(); await page.waitForFunction(() => !document.querySelector(".menu-wrap")); await page.waitForTimeout(200); };
   await pick("Suggest another");
   await is(1);
   await pick("Not for me");
@@ -124,6 +147,30 @@ ui.test("a finger drawn across goes to the next suggestion and back; down the pa
   await is(0); // (the one put away is not in the round)
   await page.locator("#toasts button", { hasText: "Undo" }).tap();
   await page.waitForFunction(() => document.querySelector(".hero-name").textContent === "Suggested 1");
+  // a press on the picture opens its page
+  await page.touchscreen.tap(196, 200);
+  await page.waitForURL(/tt88\d+1/);
+});
+
+ui.test("the row changes under a finger: the press goes to the title that stood there", { viewport: { width: 393, height: 852 }, device: IPHONE, allow: ALLOW }, async ({ page, goto, signIn, freshProfile, lib }) => {
+  await signIn(await freshProfile());
+  const st = await serve(page, answer(lib));
+  await page.clock.install();
+  await goto("#/");
+  await ready(page);
+  const [a, b, ...rest] = st.body.rows[0].items;
+  st.body = { ...st.body, rows: [{ ...st.body.rows[0], items: [b, a, ...rest] }, ...st.body.rows.slice(1)] };
+  const first = () => page.evaluate(() => { const c = document.querySelector('[data-row-id="continue"] .card'); const x = c.querySelector(".card-pic").getBoundingClientRect(); return { name: c.querySelector(".card-name").textContent, x: x.left + x.width / 2, y: x.top + x.height / 2 }; });
+  const spot = await first();
+  assert.equal(spot.name, "Watching 0");
+  // the new answer lands, and in the same moment (the clock stands) the finger comes down where "Watching 0" was
+  await page.clock.pauseAt(Date.now() + 3600e3);
+  await page.evaluate(() => dispatchEvent(new Event("aurora-watched")));
+  for (let i = 0; i < 80 && (await first()).name !== "Watching 1"; i++) await new Promise((r) => setTimeout(r, 100));
+  assert.equal((await first()).name, "Watching 1", "it was watched on the TV: it comes first at once");
+  await page.touchscreen.tap(spot.x, spot.y);
+  for (let i = 0; i < 80 && !/play/.test(page.url()); i++) await new Promise((r) => setTimeout(r, 100));
+  assert.match(decodeURIComponent(page.url()), /play\/Watching-0/);
 });
 
 ui.test("the new answer and a party to join change nothing on the first screen", { viewport: { width: 393, height: 852 }, device: IPHONE, allow: ALLOW }, async ({ page, goto, signIn, freshProfile, lib }) => {
@@ -134,7 +181,7 @@ ui.test("the new answer and a party to join change nothing on the first screen",
   await page.route(/\/api\/part(y|ies)\b/, (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ parties: party }) }));
   await goto("#/");
   await ready(page);
-  await page.waitForFunction((pid) => !!localStorage.getItem(`aurora-home-${pid}`), me.id);
+  await page.waitForFunction((pid) => !!localStorage.getItem(`aurora-home-${pid}`) && JSON.parse(localStorage.getItem("aurora-led") || "{}")[pid]?.length === 2, me.id);
   // the next visit: the kept copy first; the day's other suggestions and a party come after it
   let open;
   st.hold = new Promise((r) => (open = r));
@@ -153,6 +200,10 @@ ui.test("the new answer and a party to join change nothing on the first screen",
   await page.locator(".notes .note", { hasText: "Dana is watching Dune" }).waitFor();
   await page.waitForTimeout(400);
   assert.deepEqual([await said(page), await spots()], before);
+  const line = await page.locator(".notes .note button").boundingBox();
+  assert.ok(line.y < 130 && line.x > 120 && line.x + line.width <= 393 - 12, `beside the mark, at the top: ${JSON.stringify(line)}`);
+  await page.touchscreen.tap(line.x + line.width / 2, line.y + line.height / 2);
+  await page.waitForURL(/#\/party\/ABCD/);
 });
 
 ui.test("nothing begun: the picture and the rows; nothing to suggest: what is being watched begins the page", { allow: ALLOW }, async ({ page, goto, signIn, freshProfile, lib }) => {

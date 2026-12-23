@@ -1,7 +1,7 @@
 /* A row of titles: the pictures speak, nothing is printed on them */
 .row { margin-bottom: 42px; content-visibility: auto; contain-intrinsic-size: auto 330px; }
 .row-title { padding: 0 calc(var(--x) + var(--safe-r)) 0 calc(var(--x) + var(--safe-l)); margin-bottom: 12px; font-size: 1.36rem; } .row-sub { margin-inline-start: 12px; font-size: .95rem; font-weight: 500; letter-spacing: 0; color: var(--ink-3); }
-.row-scroller { display: flex; gap: 16px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; padding: 10px calc(var(--x) + var(--safe-r)) 16px calc(var(--x) + var(--safe-l)); scroll-padding: 0 var(--x); scroll-snap-type: x proximity; } .row-scroller::-webkit-scrollbar { display: none; }
+.row-scroller { display: flex; gap: 16px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; padding: 10px calc(var(--x) + var(--safe-r)) 16px calc(var(--x) + var(--safe-l)); scroll-padding: 0 calc(var(--x) + var(--safe-r)) 0 calc(var(--x) + var(--safe-l)); scroll-snap-type: x proximity; } .row-scroller::-webkit-scrollbar { display: none; }
 .card { position: relative; flex: none; display: block; width: clamp(128px, 12.2vw, 200px); text-align: start; scroll-snap-align: start; border-radius: var(--r); }
 .card.wide { width: clamp(250px, 23.5vw, 380px); }
 .card-pic { position: relative; aspect-ratio: 2 / 3; border-radius: var(--r); corner-shape: squircle; overflow: hidden; background: var(--pic); transition: transform 300ms var(--ease), box-shadow 300ms; } .card.wide .card-pic { aspect-ratio: 16 / 9; }
