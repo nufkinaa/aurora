@@ -368,3 +368,20 @@ test("a drive pulled out a moment after it was looked at: its files are away, no
     assert.equal(libroots.under(f), true, "(downloads.pruneGone would have forgotten who asked for it)");
   } finally { Date.now = clock; fs.renameSync(`${disk}-pulled`, disk); libroots._reset(); }
 });
+
+test("a file changed in place is not news to everybody at every look until the next whole walk", async (t) => {
+  const had = H.config.ffmpegAvailable;
+  H.config.ffmpegAvailable = true;
+  t.after(() => { H.config.ffmpegAvailable = had; });
+  const day = new Date(Date.now() - 24 * 3600e3);
+  const f = put(movies, "Alpha (2001)", "Alpha (2001).mkv");
+  fs.utimesSync(f, day, day);
+  scanner.scan();
+  // its tags were edited and it was probed since: the walk still has the date from before
+  const now = new Date();
+  fs.utimesSync(f, now, now);
+  metadata._store.data[f] = { v: 6, mtime: fs.statSync(f).mtimeMs, duration: 60, subtitleStreams: [], audioStreams: [] };
+  const said = new Promise((r) => scanner.events.once("enriched", r));
+  scanner.enrich();
+  assert.equal((await said).probed, 0);
+});

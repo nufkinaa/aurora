@@ -1425,9 +1425,10 @@ const enrich = () => {
     const p = paths[i++];
     // One file at a time, waited for and not blocked on
     // (metadata.probeAsync): requests are answered while ffprobe runs.
+    const had = metadata.getCached(p); // (tagged anew: the walk's date is the old one, and there is nothing to probe)
     metadata
       .probeAsync(p)
-      .then((r) => { if (r) probed++; }, () => {})
+      .then((r) => { if (r && r !== had) probed++; }, () => {})
       .then(() => setImmediate(step));
   };
   step();
