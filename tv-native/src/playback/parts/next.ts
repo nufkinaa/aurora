@@ -83,7 +83,8 @@ export const addNext = (p: Session) => {
       found: creditsFound(p.dur, p.credits),
     });
     if (plan.still) track('feat', {f: 'still_watching_shown'});
-    p.set({upNext: {next, ...plan, scene: p.creditsScene}, skip: null, ...(PHONE ? null : {controls: false, panel: null})});
+    // (in place of "How was it?", which was asked while this was still the last one there was)
+    p.set({upNext: {next, ...plan, scene: p.creditsScene}, how: null, skip: null, ...(PHONE ? null : {controls: false, panel: null})});
     if (plan.countdown != null) p.count();
   };
   p.takeBackNext = () => {

@@ -1,6 +1,6 @@
 // The TV's player around the intro, the credits and the next episode: a press in the wrong moment, a
 // count nobody watches, a server that is slow or away.
-import {episode, key, mockServer, mockVideo, nav, next, open, report, said, start, wait} from './player-rig';
+import {episode, key, mockServer, mockVideo, nav, next, open, press, report, said, start, wait} from './player-rig';
 
 const atCredits = async () => {
   mockServer.nextEpisode = next;
@@ -65,5 +65,24 @@ describe('the next episode counts', () => {
     expect(nav.replace).not.toHaveBeenCalled();
     await wait(7000);
     expect(nav.replace).toHaveBeenCalledWith('Player', begun);
+  });
+
+  test('"Watch the credits" is one press, also when it landed while "How was it?" was asked', async () => {
+    let asked = 0;
+    mockServer.nextEpisode = () => (asked++ ? new Promise(r => setTimeout(() => r(next), 3000)) : {next: null});
+    mockServer.mayAskHow = {ask: true};
+    mockServer.introAuto = {credits: {start: 2900}};
+    await open(episode);
+    await start(2890);
+    await report(2901);
+    await wait(100);
+    expect(said()).toContain('How was it?');
+    await wait(3000);
+    await report(2905);
+    expect(said()).toContain('Next episode');
+    await press('Watch the credits');
+    expect(said()).not.toContain('Next episode');
+    await wait(20000);
+    expect(nav.replace).not.toHaveBeenCalled();
   });
 });
