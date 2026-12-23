@@ -56,9 +56,10 @@ const MOCK_ANSWER = JSON.stringify([
 ]);
 const enabled = () => MOCK || !!config.OPENROUTER_KEY;
 
-// profile|mix|era|length|vibe -> {at, items}. The vibe is the asker's own words, so
+// profile|mix|era|length|vibe -> { cards, until }. The vibe is the asker's own words, so
 // the map is bounded: the 500 most recently used answers, none older than a day.
 const CACHE_MS = 24 * 60 * 60 * 1000;
+const PART_MS = 10 * 60 * 1000; // …and one that something is missing from
 const cache = new (require("../lib/caches").BoundedMap)({ max: 500, ttlMs: CACHE_MS, name: "AI picks: answers" });
 // (per person: the answer is shaped by who asked)
 const cacheKey = (vibe, mix, era, len, profileId = null) =>
@@ -334,6 +335,7 @@ const promptFor = (vibe, mix, eraId, lenId, flavour, askFor, { taste = null, avo
 
 // (tests replace these)
 const deps = {
+  patienceMs: 6000,
   ask: (o) => require("../lib/llm").ask(o),
   search: (q, kind) => require("./discover").searchKind(q, kind),
   known: (s) => knownCard(s),
@@ -517,8 +519,9 @@ const resolveOne = async (s) => {
 
 // Catalogue cards -> what is sent. A local copy means instant playback, so prefer it as the
 // SOURCE. This happens after selection: owning a film never makes it more likely to be chosen.
+// Done when an answer goes out, not kept with it: a film may come or go in the meantime.
 const dressed = (cards) =>
-  deps.mark(cards.map((c) => ({ ...c }))).map((c) => {
+  deps.mark(cards.slice(0, WANT).map((c) => ({ ...c }))).map((c) => {
     const local = c.inLibrary ? deps.findById(c.inLibrary) : null;
     return local ? { ...local, source: "downloaded", why: c.why, aiTitle: c.aiTitle } : { ...c, source: "stream", cover: c.poster || null };
   });
@@ -545,15 +548,28 @@ const recommend = async (vibeRaw, mixRaw, eraRaw, lenRaw, { fresh = false, profi
   // falls back to no constraint rather than being applied nonsensically.
   const lenId = LENGTHS[kind][lenRaw] ? lenRaw : "any";
 
-  const key = cacheKey(vibe, mix, eraId, lenId, profileId);
-  const hit = cache.get(key);
-  if (!fresh && hit && Date.now() - hit.at < CACHE_MS) return { items: hit.items, cached: true };
-  const avoid = fresh && hit ? hit.items.map((i) => i.aiTitle || i.title).filter(Boolean).slice(0, 20) : [];
-
   // The person (recs: in memory, no I/O). Never a reason to fail the search.
   let taste = null;
   if (profileId && !MOCK) { try { taste = deps.taste(profileId); } catch {} }
   const seenIds = new Set((taste && taste.seen) || []);
+
+  const key = cacheKey(vibe, mix, eraId, lenId, profileId);
+  const hit = cache.get(key);
+  if (!fresh && hit && Date.now() < hit.until) {
+    const cards = hit.cards.filter((c) => !seenIds.has(c.imdbId)); // (watched since)
+    if (cards.length) return { items: dressed(cards), cached: true };
+  }
+  // The same question on its way already (pressed twice, a second device, an app that stopped
+  // waiting and asks again): one answer for all of them.
+  if (!asking.has(key)) {
+    const avoid = fresh && hit ? hit.cards.slice(0, WANT).map((c) => c.aiTitle) : [];
+    asking.set(key, answer({ key, vibe, mix, eraId, lenId, kind, profileId, taste, seenIds, avoid }).finally(() => asking.delete(key)));
+  }
+  return asking.get(key);
+};
+const asking = new Map(); // key -> Promise of what recommend() returns
+
+const answer = async ({ key, vibe, mix, eraId, lenId, kind, profileId, taste, seenIds, avoid }) => {
   const seenNames = new Set(((taste && taste.seenTitles) || []).map((t) => `${t.type}|${norm(t.title)}|${t.year || ""}`));
 
   const started = Date.now();
@@ -568,21 +584,56 @@ const recommend = async (vibeRaw, mixRaw, eraRaw, lenRaw, { fresh = false, profi
   // All four at once, and each one's titles are looked up as soon as it answers, not when the
   // last one has. One that fails costs a quarter of the list, not the whole answer.
   let named = 0;
-  let failed = 0;
+  let failed = 0; // calls
+  let missed = 0; // lookups
   const parts = requestsFor(vibe, mix, eraId, lenId, { taste, avoid }).map((req) => {
     const part = { picks: [] };
     part.done = callModel(req).then(async (reply) => {
       const all = parseSuggestions(reply);
       named += all.length;
       part.picks = all.filter(suits);
-      await Promise.all(part.picks.map(async (s) => { try { s.card = await resolveOne(s); } catch {} }));
+      await Promise.all(part.picks.map(async (s) => { try { s.card = await resolveOne(s); } catch { missed++; } }));
     }).catch((e) => {
       failed++;
       console.warn(`[ai] one call failed after ${((Date.now() - started) / 1000).toFixed(1)}s:`, e && e.message);
     });
     return part;
   });
-  await Promise.all(parts.map((p) => p.done));
+
+  // The list as far as it has come. In the model's order, which puts the first call's
+  // crowd-pleasers ahead of the later calls' deeper cuts. Each work once (two calls name the
+  // same film, or one film by two names), none they have seen (the id knows better than the
+  // name), the era by the catalogue's own year.
+  const list = () => {
+    const once = new Set();
+    const cards = [];
+    for (const { card, why, title } of parts.flatMap((p) => p.picks)) {
+      if (!card || once.has(card.imdbId) || seenIds.has(card.imdbId) || !inEra(Number(card.year) || null, era)) continue;
+      once.add(card.imdbId);
+      cards.push({ ...card, why, aiTitle: title });
+    }
+    // …nudged by the person's fit, the way "More like this" is (recs: 70% the list's own
+    // order, 30% how well each title fits them; a title close to something they disliked
+    // goes to the back). Only with real evidence.
+    if (profileId && taste && !taste.cold && cards.length > 1) {
+      try {
+        const p = deps.personalise(cards, profileId, { limit: cards.length });
+        if (p && Array.isArray(p.items) && p.items.length) return p.items;
+      } catch {}
+    }
+    return cards;
+  };
+
+  // Once the first of them has something to show, the others get a few seconds more: one that
+  // hangs held everything for its 45 s. What it still brings is there for the next ask.
+  let whole = false;
+  let timer = null;
+  const all = Promise.all(parts.map((p) => p.done)).then(() => { whole = true; });
+  const enough = new Promise((go) => {
+    for (const p of parts) p.done.then(() => { if (!timer && list().length) timer = setTimeout(go, deps.patienceMs); });
+  });
+  await Promise.race([all, enough]);
+  clearTimeout(timer);
 
   if (failed === parts.length) {
     return { error: "The recommender didn't answer. Try again in a moment." };
@@ -591,36 +642,24 @@ const recommend = async (vibeRaw, mixRaw, eraRaw, lenRaw, { fresh = false, profi
     console.warn("[ai] model returned nothing usable");
     return { error: "The recommender got confused. Try rephrasing that." };
   }
-  const wanted = parts.flatMap((p) => p.picks);
-  if (!wanted.length) {
+  if (!parts.some((p) => p.picks.length)) {
     return { error: "Nothing it offered fits those filters. Try loosening one." };
   }
 
-  // In the model's order, which puts the first call's crowd-pleasers ahead of the later calls'
-  // deeper cuts. Each work once (two calls name the same film, or one film by two names), none
-  // they have seen (the id knows better than the name), the era by the catalogue's own year.
-  const once = new Set();
-  let cards = [];
-  for (const { card, why, title } of wanted) {
-    if (!card || once.has(card.imdbId) || seenIds.has(card.imdbId) || !inEra(Number(card.year) || null, era)) continue;
-    once.add(card.imdbId);
-    cards.push({ ...card, why, aiTitle: title });
-  }
-  // …nudged by the person's fit, the way "More like this" is (recs: 70% the list's own
-  // order, 30% how well each title fits them; a title close to something they disliked
-  // goes to the back). Only with real evidence.
-  if (profileId && taste && !taste.cold && cards.length > 1) {
-    try {
-      const p = deps.personalise(cards, profileId, { limit: cards.length });
-      if (p && Array.isArray(p.items) && p.items.length) cards = p.items;
-    } catch {}
-  }
-  const items = dressed(cards.slice(0, WANT));
+  // Kept for a day when nothing is missing from it: a quarter that failed or is late, a lookup
+  // that failed, somebody whose taste was not read yet (the server had just started).
+  const keep = () => {
+    const cards = list();
+    const good = whole && !failed && !missed && (!profileId || taste || MOCK);
+    if (cards.length) cache.set(key, { cards, until: Date.now() + (good ? CACHE_MS : PART_MS) });
+    return cards;
+  };
+  const items = dressed(keep());
+  if (!whole) all.then(keep);
 
   if (!items.length) {
     return { error: "Nothing it suggested could be found. Try a different angle." };
   }
-  cache.set(key, { at: Date.now(), items });
   console.log(
     `[ai] "${vibe.slice(0, 50)}" (${kind}, era ${eraId}, len ${lenId}${taste ? ", for a viewer" : ""}) -> ` +
       `${items.length} of ${named} proposed, ${((Date.now() - started) / 1000).toFixed(1)}s`

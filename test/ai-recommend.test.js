@@ -263,6 +263,60 @@ test("each title is looked up once, as the kind it is; what the server knows by 
   assert.deepEqual(r.items.map((i) => i.aiTitle), ["Thief", "The Town", "Heat", "Ronin", "Fargo"], "in the model's order all the same");
 });
 
+const names = (r) => r.items.map((i) => i.aiTitle);
+const recommend = (o = {}) => quiet(() => ai.recommend("a clever heist", 0, "any", "any", o));
+
+test("one call that hangs does not hold the answer; what it brings later is there for the next ask", { timeout: 20000 }, async () => {
+  let bring;
+  const late = new Promise((r) => { bring = () => r({ json: { picks: [pick("Rififi", 1955)] }, text: "" }); });
+  setup({ A, B, C: () => late }, { taste: null });
+  D.patienceMs = 30;
+  assert.deepEqual(names(await recommend()), ["Inside Man", "The Town", "Thief", "Sexy Beast", "The Nice Guys"]);
+  bring();
+  await new Promise((r) => setTimeout(r, 20));
+  const again = await recommend();
+  assert.deepEqual([again.cached, names(again).at(-1), asked.length], [true, "Rififi", 4]);
+});
+
+test("the same question twice at once: asked once, answered twice; another person's is their own", async () => {
+  setup({ A, B });
+  const [a, b, c] = await Promise.all([recommend({ profileId: "p1" }), recommend({ profileId: "p1" }), recommend({ profileId: "p2" })]);
+  assert.equal(asked.length, 8);
+  assert.deepEqual(names(a), names(b));
+  assert.equal(names(c).length, 5);
+});
+
+test("kept for a day only when nothing is missing: a call or a lookup that failed is asked again after ten minutes", async (t) => {
+  const start = Date.now();
+  t.mock.timers.enable({ apis: ["Date"], now: start });
+  const callsAfter = async (minutes) => { const n = asked.length; t.mock.timers.setTime(start + minutes * 60000); await recommend(); return asked.length - n; };
+  setup({ A, B: new Error("OpenRouter 503"), C: new Error("OpenRouter 503"), D: new Error("OpenRouter 503") }, { taste: null });
+  assert.equal(names(await recommend()).length, 3);
+  assert.deepEqual([await callsAfter(5), await callsAfter(11)], [0, 4]);
+  t.mock.timers.setTime(start);
+  setup({ A, B }, { taste: null });
+  D.search = async (q) => { if (q === "Thief") throw new Error("Cinemeta is slow"); return search(q); };
+  assert.equal(names(await recommend()).length, 4);
+  assert.equal(await callsAfter(11), 4);
+  t.mock.timers.setTime(start);
+  setup({ A, B }, { taste: null });
+  await recommend();
+  assert.deepEqual([await callsAfter(11), await callsAfter(23 * 60), await callsAfter(24 * 60 + 1)], [0, 0, 4]);
+});
+
+test("a kept answer is of this moment: a film that arrived or went since, a title watched since", async () => {
+  setup({ A }, { taste: null });
+  let library = { [idFor("Thief")]: { id: "m1", title: "Thief", type: "movie", cover: "/art/m1" } };
+  D.mark = (cards) => { for (const c of cards) c.inLibrary = library[c.imdbId] ? library[c.imdbId].id : null; return cards; };
+  D.findById = (id) => Object.values(library).find((x) => x.id === id) || null;
+  const from = (r) => r.items.map((i) => `${i.aiTitle}: ${i.source} ${i.id || ""}`.trim());
+  assert.deepEqual(from(await recommend({ profileId: "p1" })), ["Inside Man: stream", "The Town: stream", "Thief: downloaded m1"]);
+  library = { [idFor("The Town")]: { id: "m2", title: "The Town", type: "movie", cover: "/art/m2" } };
+  D.taste = () => ({ ...TASTE, cold: true, seen: [idFor("Inside Man")], seenTitles: [] });
+  const again = await recommend({ profileId: "p1" });
+  assert.deepEqual([asked.length, from(again)], [4, ["The Town: downloaded m2", "Thief: stream"]]);
+});
+
 test("Try again: the cache is skipped and what was shown is named as to avoid", async () => {
   setup({ A, B });
   await quiet(() => ai.recommend("a clever heist", 0, "any", "any", { profileId: "p1" }));
