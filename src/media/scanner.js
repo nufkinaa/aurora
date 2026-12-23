@@ -1508,6 +1508,13 @@ const ownIdOf = (videoAbs) => {
   return null;
 };
 
+// The id of the show folder this episode is in. Of a series in two folders the listing has
+// one id (mergeDuplicateShows), and which one changes with the number of episodes. -> id | null
+const showIdAt = (abs) => {
+  const root = (config.LIBRARIES.shows || []).find((r) => abs.startsWith(path.join(r, path.sep)));
+  return root ? makeId("show", relTo(root, abs).split(path.sep)[0]) : null;
+};
+
 // A library video's subtitle FILES as the disk has them now, by the rules the
 // listing is built with (findSubtitleFiles), each with the id its address carries.
 // For a question about ONE title that must not depend on the last build
@@ -1554,6 +1561,7 @@ module.exports = {
   resolve,
   subtitleFilesOf,
   ownIdOf,
+  showIdAt,
   idForPath,
   otherVideosOf,
   filmCopiesOf,

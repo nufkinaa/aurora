@@ -502,6 +502,21 @@ const make = (deps) => {
     return { ok: true };
   };
 
+  // The listing can give a title another id: a film's folder gets a version that comes first in
+  // it, a show in two folders goes by the one with more episodes. Its pin goes along.
+  const followPins = () => {
+    const { pins } = data();
+    let n = 0;
+    for (const id of Object.keys(pins)) {
+      const now = d.idNow(id);
+      if (!now || now === id) continue;
+      pins[now] = pins[now] || pins[id];
+      delete pins[id];
+      n++;
+    }
+    if (n) save();
+  };
+
   const setSettings = (body) => {
     const r = parseSettings(body, d.settingsData());
     if (r.error) return r;
@@ -537,7 +552,7 @@ const make = (deps) => {
     return { ...out, removed: x.removed.slice(0, 100), since: x.since };
   };
 
-  return { gather, seen, notePlay, noteUpload, moved, madeAt, noteRemoved, pin, setSettings, settings, backfill, settleReturns, _data: data };
+  return { gather, seen, notePlay, noteUpload, moved, madeAt, noteRemoved, pin, followPins, setSettings, settings, backfill, settleReturns, _data: data };
 };
 
 // ---------- the server's own wiring ----------
@@ -610,6 +625,15 @@ const realDeps = () => {
       }));
     },
     soon: (now) => require("./smartclean").comingNext(now),
+    // the id a title has today that once had this one, or null
+    idNow: (id) => {
+      const scanner = require("./scanner");
+      const it = scanner.findById(id);
+      if (it) return it.copyOf || id;
+      const there = (e) => { const f = scanner.resolve(e.id); return !!f && scanner.showIdAt(f.path) === id; };
+      const show = scanner.index.shows.find((s) => s.seasons.some((se) => se.episodes.some(there)));
+      return show ? show.id : null;
+    },
     // (from where it was put, also when it is somewhere else by now)
     idOf: (abs) => { const scanner = require("./scanner"); return scanner.idForPath(abs) || scanner.ownIdOf(abs); },
     uploadsDone: () => {
@@ -654,7 +678,13 @@ const realDeps = () => {
 
 let live = null;
 let liveDeps = null;
-const instance = () => live || (live = make((liveDeps = realDeps())));
+const instance = () => {
+  if (live) return live;
+  live = make((liveDeps = realDeps()));
+  live.followPins();
+  require("./scanner").events.on("scanned", ({ changed }) => { if (changed) live.followPins(); });
+  return live;
+};
 
 // The hooks never throw into their callers (a progress save, a heartbeat).
 const safe = (fn) => (...a) => { try { return fn(...a); } catch (e) { console.warn("[cleanup] note failed:", (e && e.message) || e); return undefined; } };

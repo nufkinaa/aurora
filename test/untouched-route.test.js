@@ -197,6 +197,35 @@ test("remove: only the confirmed keys; the away person's title only with the str
   assert.ok(untouched._internals.data().plays[ids.awayLast]);
 });
 
+test("\"Always keep it\" stays with the title when the library gives it another id", async () => {
+  // the admin's own episodes in one folder, Aurora's in another: one show, by the folder with more
+  const own = path.join(shows, "Marvels Kept Show", "Season 01");
+  const auroras = path.join(shows, "Marvel's Kept Show", "Season 01");
+  for (const e of [1, 2]) writeVideo(path.join(own, `Kept Show S01E0${e}.mkv`), 40 + e, 5000, 100);
+  writeVideo(path.join(auroras, "Kept Show S01E03.mkv"), 43, 5000, 100);
+  // and a film that gets a version by a name that comes first
+  const film = path.join(movies, "Kept Film (2015)");
+  writeVideo(path.join(film, "Kept Film 2160p.mkv"), 44, 9000, 100);
+  scanner.scan();
+  const show = () => scanner.index.shows.find((s) => /Kept Show$/.test(s.title));
+  const kept = () => scanner.index.movies.find((m) => m.title === "Kept Film");
+  const was = [show().id, kept().id];
+  for (const id of was) assert.equal((await call("POST", "/api/admin/library/keep", { body: { id, on: true } })).status, 200);
+  for (const e of [4, 5]) writeVideo(path.join(auroras, `Kept Show S01E0${e}.mkv`), 40 + e, 5000, 100);
+  writeVideo(path.join(film, "Kept Film 1080p.mkv"), 46, 5000, 100);
+  scanner.scan();
+  const now = [show().id, kept().id];
+  assert.notEqual(now[0], was[0]);
+  assert.notEqual(now[1], was[1]);
+  for (const id of now) assert.ok(untouched.isPinned(id), "the tidy-up asks this");
+  const d = await list();
+  assert.equal([...d.idle, ...d.never, ...d.duplicates].filter((r) => /Kept/.test(r.name)).length, 0);
+  assert.deepEqual(d.pinned.map((p) => p.name).filter((n) => /Kept/.test(n)).sort(), ["Kept Film (2015)", show().title].sort());
+  for (const id of now) assert.equal((await call("POST", "/api/admin/library/keep", { body: { id, on: false } })).status, 200, "and it can be taken off");
+  for (const dir of [film, path.dirname(own), path.dirname(auroras)]) fs.rmSync(dir, { recursive: true });
+  scanner.scan();
+});
+
 test("settings: days, uploads, My List — only the keys sent; a bad value changes nothing", async () => {
   let r = await call("POST", "/api/admin/library/freeup/settings", { body: { untouchedDays: 200 } });
   assert.equal(r.status, 200);
