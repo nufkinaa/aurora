@@ -7,7 +7,7 @@
 //   node tools/backend-perf/visit.js [--runs 5] [--only phone-good,desk-thin] [--visits cold,again,deploy] [--pages] [--label before] [--shots <folder>]
 //   -> <EFF_RESULTS>/visit[-label].json, and a table
 //
-// cold     a browser that kept nothing but who is in (the cookie, the profile)
+// cold     a browser that kept nothing but who is in (its caches were emptied)
 // again    the next visit, a moment later
 // deploy   the next visit after an update (a third of the modules and the styles changed)
 //

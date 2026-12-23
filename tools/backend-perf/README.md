@@ -23,6 +23,9 @@ node tools/backend-perf/soak.js   --minutes 150      # memory over hours of ordi
 node tools/backend-perf/boot.js   [--runs 5]         # start -> listening -> warm
 node tools/backend-perf/pages.js  [--mbit 12] [--cpu 4] [--desktop]
                                      # the website in Chrome: start, pages opening, scrolling, search
+node tools/backend-perf/visit.js  [--runs 5] [--only phone-good,desk-far] [--pages]
+                                     # opening the website over HTTPS and a shaped line, its caches and service worker on;
+                                     # --pages: from page to page, and a search
 ```
 
 Every tool takes `--ref <commit>` (that commit's `server.js` and `src/` instead
