@@ -12,6 +12,11 @@ test("a real adapter's private address, never a VPN's or a virtual switch's", ()
   assert.equal(lanaddr.address({ tailscale0: v4("100.64.0.3") }), null);
 });
 
+test("a server with no home network names the address it has", () => {
+  assert.equal(lanaddr.elsewhere({ lo: v4("127.0.0.1", true), tailscale0: v4("100.64.0.3"), eth0: v4("93.184.216.34") }), "93.184.216.34");
+  assert.equal(lanaddr.elsewhere({ lo: v4("127.0.0.1", true), eth0: v4("169.254.8.1") }), null);
+});
+
 test("on the network twice: the address the system itself would speak from", async () => {
   const said = await lanaddr.look();
   const all = lanaddr._internals.candidates();

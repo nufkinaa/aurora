@@ -747,7 +747,7 @@ server.on("listening", async () => {
     });
   const { movies, shows } = scanner.index;
   // (of two adapters the good one is named, which the system is asked for)
-  const network = (await lanaddr.look().catch(() => null)) || "localhost";
+  const network = (await lanaddr.look().catch(() => null)) || lanaddr.elsewhere() || "localhost";
   console.log("");
   console.log("  ⌘ Aurora is running");
   console.log("");
