@@ -35,6 +35,24 @@ const base = (over = {}) => ({
   ...over,
 });
 
+test("a day is said in the language of the sentence around it, and it is that day west of Greenwich too", async () => {
+  const { awardsFor, roastsFor } = await load();
+  const w = base({ binge: { title: "A", day: "2026-11-03", episodes: 6 }, biggestDay: { day: "2026-11-03", sec: 6 * H } });
+  const plain = Date.prototype.toLocaleDateString;
+  const tz = process.env.TZ;
+  // a browser and a clock set to Hebrew, in New York
+  Date.prototype.toLocaleDateString = function (l, o) { return plain.call(this, l && l.length ? l : "he", o); };
+  process.env.TZ = "America/New_York";
+  try {
+    assert.equal(awardsFor(w)[0].line, "6 episodes of “A” on November 3. “Next episode” never stood a chance.");
+    assert.equal(awardsFor(w).at(-1).line, "6.0 hours on November 3. The couch filed for overtime.");
+    assert.ok(roastsFor(w, "Elia").includes("On November 3 you watched 6.0 hours. The sun called — you let it go to voicemail."));
+  } finally {
+    Date.prototype.toLocaleDateString = plain;
+    if (tz === undefined) delete process.env.TZ; else process.env.TZ = tz;
+  }
+});
+
 test("viewer type: a plain year is The Casual; under three sittings, always The Newcomer", async () => {
   const { viewerType } = await load();
   assert.equal(viewerType(base()).id, "casual");

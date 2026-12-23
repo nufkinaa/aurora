@@ -208,8 +208,9 @@ export const viewerType = (w, { kids = false } = {}) => {
 };
 
 // ---------- the intervention ----------
-const dayName = (iso) => {
-  try { return new Date(iso).toLocaleDateString([], { month: "long", day: "numeric" }); } catch { return iso; }
+// "November 3", of a day ("2026-11-03": at noon it is that day everywhere), whatever language the device speaks
+const dayName = (day) => {
+  try { return new Date(`${day}T12:00:00`).toLocaleDateString("en", { month: "long", day: "numeric" }); } catch { return day; }
 };
 
 // The roast engine: rules over the stats, worst behavior first. Playful and
@@ -342,7 +343,7 @@ export const awardsFor = (w, { kids = false } = {}) => {
   if (b && b.episodes >= 4) {
     add("binge", "flame", "Binge of the Year", kids
       ? `${b.episodes} episodes of “${short(b.title)}” in one day. What an adventure.`
-      : `${b.episodes} episodes of “${short(b.title)}” on ${dayName(`${b.day}T12:00:00`)}. “Next episode” never stood a chance.`);
+      : `${b.episodes} episodes of “${short(b.title)}” on ${dayName(b.day)}. “Next episode” never stood a chance.`);
   }
   const a = w.abandoned;
   if (!kids && a && a.watchedSec >= 600) add("abandoned", "door", "The Unfinished Business Award", `You left “${short(a.title)}” at ${a.pct}% and never came back. It waited up.`);
@@ -357,7 +358,7 @@ export const awardsFor = (w, { kids = false } = {}) => {
   if (!kids && l && l.h >= 1) add("late", "moon", "Last Light On", `You started “${short(l.title)}” at ${timeLabel(l.h, l.m)}. Tomorrow-you was not consulted.`);
   if ((w.finished || 0) >= 5 && w.finished > (w.started || 0)) add("closer", "flag", "The Closer", kids ? `${w.finished} stories watched to the very end.` : `${w.finished} titles finished. The end credits know your face.`);
   if ((w.distinctTitles || 0) >= 20) add("buffet", "plate", "The Buffet Award", kids ? `${w.distinctTitles} different stories tried. A real explorer.` : `${w.distinctTitles} different titles. You tried everything on the menu.`);
-  if (w.biggestDay && w.biggestDay.sec >= 5 * 3600) add("sofa", "sofa", "The Sofa Marathon", kids ? `${capital(fmtH(w.biggestDay.sec))} of stories in one day. The couch loved it.` : `${capital(fmtH(w.biggestDay.sec))} on ${dayName(`${w.biggestDay.day}T12:00:00`)}. The couch filed for overtime.`);
+  if (w.biggestDay && w.biggestDay.sec >= 5 * 3600) add("sofa", "sofa", "The Sofa Marathon", kids ? `${capital(fmtH(w.biggestDay.sec))} of stories in one day. The couch loved it.` : `${capital(fmtH(w.biggestDay.sec))} on ${dayName(w.biggestDay.day)}. The couch filed for overtime.`);
   return out.slice(0, 4);
 };
 
