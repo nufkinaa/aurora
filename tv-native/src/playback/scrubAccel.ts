@@ -19,7 +19,7 @@ const RELEASE_REACTION_S = 0.25;
 const RELEASE_PULLBACK_MAX_S = 45;
 /** The quiet after the last input before the one seek is made. */
 export const COMMIT_PAUSE_MS = 700;
-/** A hold whose release was lost stops by itself. */
+/** A hold whose release was lost stops by itself: after this long, and never before it could cross the film. */
 export const HOLD_SAFETY_MS = 20000;
 /** After the seek the marker stays until the player reports a place this close to it… */
 const SETTLE_NEAR_S = 3;
@@ -125,8 +125,8 @@ export const scrubInterrupt = (s: ScrubSession, now: number): ScrubSession =>
 
 export const scrubTick = (s: ScrubSession, now: number): ScrubSession => {
   if (!s.open || !s.hold) return s;
-  if (now - s.hold.at < HOLD_SAFETY_MS) return s;
-  return {...stopHold(s, s.hold.at + HOLD_SAFETY_MS, false), lastInputAt: now};
+  const last = s.hold.at + Math.max(HOLD_SAFETY_MS, (s.duration / s.hold.vmax + HOLD_RAMP_S) * 1000);
+  return now < last ? s : {...stopHold(s, last, false), lastInputAt: now};
 };
 
 export const scrubShown = (s: ScrubSession, now: number): number | null => {

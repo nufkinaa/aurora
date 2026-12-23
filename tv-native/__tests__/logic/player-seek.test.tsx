@@ -23,6 +23,21 @@ describe('on its own', () => {
     expect(sought()).toBeCloseTo(to - 10, 0);
   });
 
+  test('a film of three hours: RIGHT held from its beginning to its end, and nothing stops it on the way', async () => {
+    await open({...film, duration: 10800});
+    await start();
+    await key('longRight', 0);
+    for (let i = 5; i < 35; i++) {
+      await wait(940);
+      await report(i);
+    }
+    expect(mockVideo.seeks).toEqual([]);
+    await key('longRight', 1);
+    await wait(1000);
+    expect(mockVideo.seeks).toHaveLength(1);
+    expect(sought()).toBeGreaterThan(8000);
+  });
+
   test("...nor does Skip intro come back for it", async () => {
     mockServer.introAuto = {intro: {start: 1000, end: 1060}};
     await open({...film, showId: 's1'});
