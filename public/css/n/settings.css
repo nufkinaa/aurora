@@ -9,7 +9,7 @@
 .set-main > h2 { font-size: 1.36rem; margin-bottom: 6px; }
 .set-part { margin-top: 38px; } .set-main > h2 + .set-part, .line.who + .set-part { margin-top: 0; } .set-main > h2 + .set-part > h3 { margin-top: 18px; }
 .set-part > h3 { font-size: .95rem; font-weight: 620; letter-spacing: 0; color: var(--ink-3); }
-.set .line { padding: 13px 0; } .set .line:last-child { border-bottom-color: transparent; } .set-part > div > .line:last-child, .set-under > .line:last-child { border-bottom-color: var(--line); } .set-part > :last-child > .line:last-child { border-bottom-color: transparent; }
+.set .line { padding: 13px 0; } .set .line:last-child { border-bottom-color: transparent; } .set-part > div > .line:last-child, .set-under > .line:last-child { border-bottom-color: var(--line); } .set-part > :last-child > .line:last-child, .set-part .line:has(+ [hidden]:last-child) { border-bottom-color: transparent; }
 .line-words { overflow-wrap: anywhere; }
 .line .val { flex: none; max-width: 56%; text-align: end; } .val > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .line-go { flex: none; display: block; margin-inline-end: -4px; color: var(--ink-3); } [dir="rtl"] .line-go { transform: scaleX(-1); }
 .line .val.done { color: var(--green); } .line.danger b { color: var(--red); }
@@ -54,7 +54,7 @@
 .seen .line .icon-btn { margin-inline-end: -11px; } .seen > .btn { margin-top: 20px; }
 
 /* a tablet: the names, each with its drawing, and more room beside them */
-.beside .set-body { grid-template-columns: 236px minmax(0, 1fr); gap: 56px; } .beside .set-main > :not(.you-seen) { max-width: 680px; }
+.beside .set-body { grid-template-columns: 236px minmax(0, 1fr); gap: 56px; } .beside .set-main > :not(.you-seen) { max-width: 680px; } .beside .set-main > h2 { margin-top: 5px; }
 .beside .set-side { margin-top: -6px; max-height: calc(100dvh - var(--bar-h) - var(--dock-h) - 40px); overflow-y: auto; scrollbar-width: none; }
 .iconed :is(a, button) { width: 100%; min-height: 48px; display: flex; align-items: center; gap: 15px; padding: 0; font-weight: 600; font-size: 1.04rem; text-align: start; color: var(--ink-2); transition: color 160ms; } .iconed a::after { display: none; } .iconed .line-icon { color: var(--ink-3); } .iconed [aria-current] .line-icon { color: #fff; }
 .iconed .you-part { width: 100%; margin-top: 18px; } .set-side > .you-part:first-child { margin-top: 0; } .iconed h3 { margin-bottom: 2px; }

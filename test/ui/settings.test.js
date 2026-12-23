@@ -12,18 +12,159 @@ const prefs = async (h, p) => ((await h.api.get("/api/profiles")).profiles || (a
 const until = async (fn, what) => { for (const end = Date.now() + 10000; ;) { if (await fn()) return; assert.ok(Date.now() < end, what); await new Promise((r) => setTimeout(r, 100)); } };
 const said = (page, re) => page.waitForFunction((s) => new RegExp(s).test(document.getElementById("toasts").innerText), re.source);
 
-ui.test("a phone: five names, each opens its own page and Back returns; nothing is wider than the screen", { viewport: PHONE }, async ({ page, goto, signIn, freshProfile }) => {
-  await signIn(await freshProfile());
+// (an iPad says it is a Mac)
+const IPAD = { hasTouch: true, isMobile: false, userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Safari/605.1.15" };
+const UPRIGHT = { width: 820, height: 1180 };
+const at = (page, hash) => page.waitForFunction((h) => (location.hash || "#/") === h, hash);
+// The page You with somebody's past on it
+const watchedSome = async (h) => {
+  const p = await h.freshProfile();
+  await h.api.setProgress(p, h.lib.film1.id, 40, 60);
+  await h.api.setProgress(p, h.lib.e1.id, 30, 45);
+  await h.signIn(p);
+  return p;
+};
+const inYou = "#app .you";
+
+ui.test("a phone: the groups stand on You, each one press away, and Back returns to it; their old address leads there", { viewport: PHONE }, async (h) => {
+  const { page, goto } = h;
+  await h.signIn(await h.freshProfile());
+  await goto("#/");
   await goto("#/preferences");
-  assert.deepEqual(await page.locator(".set-list b").allInnerTexts(), GROUPS);
+  await at(page, "#/you");
+  await page.goBack(); // (the old address is not a step on the way)
+  await at(page, "#/");
+  await goto("#/you");
+  assert.deepEqual(await page.locator(`${inYou} [data-ui="settings.group"] b`).allInnerTexts(), GROUPS);
+  assert.equal(await page.locator('[data-ui="you.settings"]').count(), 0, "no line that only leads to other lines");
   for (const name of GROUPS) {
-    await page.locator(".set-list .line", { hasText: name }).first().click();
+    await page.locator('[data-ui="settings.group"]', { hasText: name }).first().click();
     await page.locator(".set-main h2", { hasText: name }).waitFor();
     await assertNoHorizontalOverflow(page, name);
+    assert.equal(await page.innerText(".set-back"), "You");
     await page.click(".set-back");
-    await page.waitForSelector(".set-list");
+    await page.waitForSelector(inYou);
+  }
+  await goto("#/");
+  await goto("#/preferences/subtitles"); // (from elsewhere: back there, and it does not say You)
+  assert.equal(await page.innerText(".set-back"), "Back");
+  await page.click(".set-back");
+  await at(page, "#/");
+});
+
+ui.test("a phone: You is full of you, and nothing on it stands a second time in a group", { viewport: PHONE }, async (h) => {
+  const { page, goto } = h;
+  await watchedSome(h);
+  await goto("#/you");
+  await page.locator(".you-seen .card").nth(1).waitFor();
+  assert.match(await page.innerText(".you-head"), /1\u00a0movie · 1\u00a0show/);
+  await page.click('.you-seen [data-ui="settings.history"]');
+  await at(page, "#/preferences/watched");
+  await page.locator(".seen .line").nth(1).waitFor();
+  assert.equal(await page.innerText(".set-back"), "You");
+  await page.click(".set-back");
+  await page.locator(".you-seen .card").first().click();
+  await page.waitForSelector(".title-page");
+  await page.goBack();
+  await page.waitForSelector(inYou);
+  const here = await page.locator(`${inYou} .line b`).allInnerTexts();
+  assert.equal(new Set(here).size, here.length, `a line twice: ${here}`);
+  for (const g of ["account", "watching", "devices"]) {
+    await open(h, g);
+    await page.waitForTimeout(400); // (a part that asks the server first)
+    const inside = await page.locator(".set-main .line b").allInnerTexts();
+    assert.deepEqual(inside.filter((t) => here.includes(t)), [], `${g} says again what You says`);
+    assert.deepEqual(await page.locator(".set-part").evaluateAll((els) => els.filter((e) => !e.querySelector(".line, p")).map((e) => e.innerText)), [], `${g}: a part with nothing in it`);
   }
 });
+
+ui.test("a phone: somebody new has no empty shelf, and a server from before the counts still fills the page", { viewport: PHONE }, async (h) => {
+  const { page, goto } = h;
+  await h.signIn(await h.freshProfile());
+  await goto("#/you");
+  await page.waitForSelector('[data-ui="settings.taste"]');
+  await page.waitForTimeout(500);
+  assert.equal(await page.locator(".you-seen .row, .you-head small:not(:empty)").count(), 0);
+  assert.match(await page.innerText('[data-ui="settings.taste"]'), /Pick a few you loved/);
+  const old = Array.from({ length: 40 }, (_, i) => ({ key: `tt${9100000 + i}`, imdbId: `tt${9100000 + i}`, libraryId: null, type: "movie", title: `Old ${i}`, year: 2000, cover: null, episodes: 0, finished: true, at: 1 }));
+  await page.route(/watch-history\?n=/, (r) => r.fulfill({ json: { items: old } }));
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await waitForScreen(page);
+  await page.locator(".you-seen .card").first().waitFor();
+  await page.evaluate(() => { document.querySelector(".you-seen .row-scroller").scrollLeft = 1e5; });
+  await page.waitForTimeout(300);
+  assert.equal(await page.locator(".you-seen .card").count(), 15);
+});
+
+ui.test("a tablet: You opens from the dock with every group beside it; Back leaves it in one step", { viewport: UPRIGHT, device: IPAD }, async (h) => {
+  const { page, goto } = h;
+  await watchedSome(h);
+  await goto("#/movies");
+  await page.click('#dock [data-ui="nav.you"]');
+  await at(page, "#/you");
+  await page.locator(".set-main .you-head").waitFor();
+  await page.locator(".you-seen .card").first().waitFor();
+  const side = page.locator(".set-side");
+  assert.deepEqual(await side.locator('a [class="line-icon"]').count(), 6, "You and the five");
+  for (const name of [...GROUPS, "You", "Subtitles"]) {
+    await side.locator("a", { hasText: name }).click();
+    await page.locator(name === "You" ? ".set-main .you-head" : ".set-main h2", { hasText: name === "You" ? "" : name }).waitFor();
+    assert.equal(await side.locator("[aria-current]").innerText(), name);
+    assert.equal(await page.evaluate(() => scrollY), 0);
+  }
+  await at(page, "#/preferences/subtitles");
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.locator(".set-main h2", { hasText: "Subtitles" }).waitFor(); // (its address says which)
+  await page.goBack();
+  await at(page, "#/movies");
+  // a list taller than the screen is all in reach
+  await page.setViewportSize({ width: 1180, height: 640 });
+  await goto("#/you");
+  await side.locator('[data-ui="you.report"]').click();
+  await page.waitForSelector(".ui-overlay");
+  await page.keyboard.press("Escape");
+  await page.waitForSelector(".ui-overlay", { state: "detached" });
+  // the same window made narrow is a phone's page, and wide again the tablet's
+  await page.setViewportSize({ width: 507, height: 1000 });
+  await page.waitForSelector(inYou);
+  await page.setViewportSize(UPRIGHT);
+  await page.waitForSelector(".set.beside .you-head");
+});
+
+// Every switch of every group: pressed, it turns; after a reload it still is so.
+for (const [name, opts] of [["phone", { viewport: PHONE }], ["tablet", { viewport: UPRIGHT, device: IPAD }]]) {
+  ui.test(`a ${name}: every switch of every group turns, and is still so after a reload`, opts, async (h) => {
+    const { page } = h;
+    await h.signIn(await h.freshProfile());
+    const ASKS = "Also when Aurora is closed"; // (asks the browser first: a test of its own)
+    const all = () => page.locator('.set-main .line[role="switch"]:visible').evaluateAll((els) => els.map((e) => ({ name: e.querySelector("b").innerText, on: e.getAttribute("aria-checked"), h: Math.round(e.getBoundingClientRect().height) })));
+    const want = {};
+    for (const g of GROUPS.map((x) => x.toLowerCase())) {
+      await open(h, g);
+      await page.waitForTimeout(400);
+      // (one that shows others when it is turned: those are pressed too)
+      const pressed = new Set([ASKS]);
+      for (let one; (one = (await all()).find((x) => !pressed.has(x.name)));) {
+        pressed.add(one.name);
+        assert.ok(one.h >= 44, `${one.name} is ${one.h} px high`);
+        const it = page.locator('.set-main .line[role="switch"]:visible', { hasText: one.name }).first();
+        const was = await it.getAttribute("aria-checked");
+        await it.click();
+        await page.waitForFunction(([n, w]) => [...document.querySelectorAll('.set-main .line[role="switch"]')].some((e) => e.querySelector("b").innerText === n && e.getAttribute("aria-checked") !== w), [one.name, was]);
+      }
+      await page.waitForTimeout(300);
+      want[g] = (await all()).filter((x) => x.name !== ASKS).map((x) => `${x.name}: ${x.on}`);
+    }
+    assert.ok(Object.values(want).flat().length >= 7, JSON.stringify(want));
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await waitForScreen(page);
+    for (const g of Object.keys(want)) {
+      await open(h, g);
+      await page.waitForTimeout(400);
+      assert.deepEqual((await all()).filter((x) => x.name !== ASKS).map((x) => `${x.name}: ${x.on}`), want[g], g);
+    }
+  });
+}
 
 ui.test("a computer: the names stay at the left, one press shows another group, Back leaves Settings", async ({ page, goto, signIn, freshProfile }) => {
   await signIn(await freshProfile());
@@ -36,6 +177,11 @@ ui.test("a computer: the names stay at the left, one press shows another group, 
   }
   await page.goBack();
   await page.waitForFunction(() => location.hash === "#/movies");
+  await goto("#/you"); // (a phone's address)
+  await at(page, "#/preferences/account");
+  assert.deepEqual(await page.locator(".set-part h3").allInnerTexts(), []);
+  await goto("#/preferences/devices");
+  await page.locator(".set-part h3", { hasText: "Help" }).waitFor();
 });
 
 ui.test("what is chosen belongs to the person: kept on the profile and there after a reload", async (h) => {

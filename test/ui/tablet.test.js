@@ -44,7 +44,7 @@ ui.test("the places stand at the thumb at every size, and a mouse keeps the bar"
   assert.deepEqual((await places(page)).map((p) => p.ui), ["nav.home", "nav.search", "nav.mylist", "nav.downloads", "nav.you"]);
   // each leads there
   await turn(page, SIDE);
-  for (const [place, hash] of [["movies", "#/movies"], ["shows", "#/shows"], ["list", "#/list"], ["search", "#/search"], ["downloads", "#/downloads"], ["home", "#/"]]) {
+  for (const [place, hash] of [["movies", "#/movies"], ["shows", "#/shows"], ["list", "#/list"], ["search", "#/search"], ["downloads", "#/downloads"], ["you", "#/you"], ["home", "#/"]]) {
     await page.locator(`#dock [data-place="${place}"]:visible`).tap();
     await page.waitForFunction(([place, hash]) => (location.hash || "#/") === hash && [...document.querySelectorAll("#dock [aria-current]")].some((e) => e.dataset.place === place && e.getClientRects().length), [place, hash]);
   }
@@ -67,7 +67,7 @@ for (const [held, size, others] of [["upright", UPRIGHT, [[744, 1133], [639, 100
   for (const [name, hash, sel] of [
     ["Home", "#/", ".hero .btn"], ["Movies", "#/movies", ".grid .card"], ["My List", "#/list", ".screen"], ["Search", "#/search", "#find-own"],
     ["a film", `#/movie/${lib.film1.id}`, ".title-page .btn"], ["a show", `#/show/${lib.show.id}`, ".episodes .ep"], ["Calendar", "#/calendar", ".screen"],
-    ["Downloads", "#/downloads", ".screen"], ["Settings", "#/preferences", ".screen"], ["What's new", "#/new", ".screen"], ["Choose together", "#/group", ".screen .lobby"],
+    ["Downloads", "#/downloads", ".screen"], ["You", "#/you", ".you-rest button"], ...["account", "watching", "subtitles", "downloads", "devices"].map((g) => [`Settings, ${g}`, `#/preferences/${g}`, ".set-main .line"]), ["What's new", "#/new", ".screen"], ["Choose together", "#/group", ".screen .lobby"],
   ]) {
     await page.setViewportSize(size);
     await goto(hash);

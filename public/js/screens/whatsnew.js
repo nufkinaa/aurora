@@ -26,7 +26,7 @@ const NOW = [
 ];
 const EARLIER = [
   { title: "It knows your taste better", what: "Say how a movie was when it ends, and what people like you loved comes first. Can't decide? Help me choose offers one title at a time.", to: "#/choose" },
-  { title: "Your face came to life", what: "More than forty little characters in clay, neon, cut paper, crayon and more. Yours is already one of them, and it blinks.", to: "#/preferences/account" },
+  { title: "Your face came to life", what: "More than forty little characters in clay, neon, cut paper, crayon and more. Yours is already one of them, and it blinks.", to: "#/you" },
   { title: "Fill up for a trip", what: "Away for 2 hours, 5 hours or a week? Aurora puts that much of what you're watching on this device, and it plays with no internet.", to: "trip" },
   { title: "Home shows you more", what: "Leave Home alone for a moment and it goes on to titles picked for you, one at a time. On a computer and on the TV their trailers play too, without sound until you turn it on.", to: "#/" },
   { title: "Best is the movie as it is", what: "Choose Best while a movie plays, and this device keeps it: the original picture, never a smaller one, with the movie's own 5.1 where it can." },
