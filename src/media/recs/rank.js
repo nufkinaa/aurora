@@ -350,7 +350,7 @@ const rowSteps = function* (model, cands, opts = {}) {
     size: sizes.recommended, target: model.genreShare, exclude: used,
     lambdaDiv: opts.lambdaDiv ?? 0.25, lambdaCal: opts.lambdaCal ?? 0.8, simWeights: opts.simWeights,
   });
-  for (const s of forYou) s.why = reasonOf(s, model);
+  for (const s of forYou) s.why = s.alsoLoved || reasonOf(s, model);
   if (forYou.length >= 4) {
     rows.push({
       id: "recommended", title: "Picked for you", items: forYou,

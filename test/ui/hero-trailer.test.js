@@ -20,6 +20,7 @@ addEventListener("message", (e) => {
 });
 setInterval(() => { if (state === 1) at += 0.1; say({ event: "infoDelivery", info: { playerState: state, told, currentTime: at, duration: 60 } }); }, 100);
 addEventListener("aurora-end", () => { at = 59.5; });
+addEventListener("aurora-at", (e) => { at = e.detail; });
 </script>`;
 
 const prepare = async ({ page, lib }, { none = false, source } = {}) => {
@@ -64,6 +65,85 @@ ui.test("a suggestion: it plays without sound after a rest, a button turns the s
   await pictureBack(page);
   assert.ok(await page.evaluate(() => !!document.activeElement.closest(".hero-do")), "focus stands on the title's own buttons");
   assert.equal(st.films, 1);
+});
+
+// How far its trailer is, on the picture's horizon. The film here is 60 s long and ends 1.4 s early.
+const LONG = 58.6;
+const lightAt = (page) => page.evaluate(() => {
+  const sun = document.querySelector(".film-light .sun").getBoundingClientRect(), line = document.querySelector(".hero > .horizon:not(.film-light)").getBoundingClientRect();
+  const window = document.querySelector(".film-lit > div").getBoundingClientRect(), p = (sun.left - line.left) / line.width;
+  return { p, low: (sun.top - line.top) / line.height, reach: (window.right - line.left) / line.width - p };
+});
+const filmAt = (page, s) => fakeFrame(page).evaluate((x) => dispatchEvent(new CustomEvent("aurora-at", { detail: x })), s);
+// (within a second of the film's time: both go on while they are asked)
+const together = (page) => page.waitForFunction(async (long) => {
+  const sun = document.querySelector(".film-light .sun").getBoundingClientRect(), line = document.querySelector(".hero").getBoundingClientRect();
+  return Math.abs(((sun.left - line.left) / line.width) * long - (await new Promise((ok) => {
+    const hear = (e) => { let m; try { m = JSON.parse(e.data); } catch { return; } if (m.info && m.info.currentTime != null) { removeEventListener("message", hear); ok(m.info.currentTime); } };
+    addEventListener("message", hear);
+  }))) < 1;
+}, LONG, { polling: 200 });
+
+ui.test("while it plays, the horizon is lit as far as the film is: evenly, never back, and gone with the film", { allow: ALLOW }, async (h) => {
+  const { page, goto, signIn, freshProfile } = h;
+  await signIn(await freshProfile());
+  await prepare(h);
+  await goto("#/");
+  await page.waitForSelector(".hero-shade", { state: "attached" });
+  const still = () => page.evaluate(() => [".hero-do", "#app [data-row-id]"].map((s) => { const b = document.querySelector(s).getBoundingClientRect(); return [b.left, b.top, b.width, b.height]; }));
+  await page.waitForSelector("#app [data-row-id]");
+  const before = await still();
+  assert.equal(await page.locator(".film-light").count(), 0, "not while the picture is the title's own");
+  await plays(page);
+  await together(page);
+  assert.ok((await lightAt(page)).p < 0.3, "where the film is, and it has only begun");
+
+  await filmAt(page, 20);
+  await together(page);
+  const third = await lightAt(page);
+  assert.ok(third.p > 20 / LONG - 0.02 && third.p < 0.45, `a third of the way: ${third.p}`);
+  assert.ok(Math.abs(third.low - (2 * third.p - 1) ** 2) < 0.02, `on the line itself: ${JSON.stringify(third)}`);
+  assert.ok(Math.abs(third.reach - 0.05) < 0.002, "lit up to the sun, and a breath behind it");
+  assert.deepEqual(await still(), before, "the words' buttons and the row beneath stand where they stood");
+
+  // it runs by itself: nothing but transforms, and not a line of JavaScript a frame
+  const run = await page.evaluate(() => document.getAnimations().filter((a) => a.effect.target.closest(".film-light") && a.effect.getTiming().duration > 1000)
+    .map((a) => [...new Set(a.effect.getKeyframes().flatMap((k) => Object.keys(k).filter((x) => !/^(offset|easing|composite|computedOffset)$/.test(x))))].join()));
+  assert.deepEqual(run, ["transform", "transform", "transform", "transform"]);
+  assert.equal(await page.locator(".film-light").getAttribute("aria-hidden"), "true");
+
+  // the film falls behind (it waited for the line): the light waits for it, and does not go back
+  await filmAt(page, 17);
+  const seen = [];
+  for (let i = 0; i < 8; i++) { seen.push((await lightAt(page)).p); await page.waitForTimeout(100); }
+  assert.ok(seen.every((p, i) => !i || p >= seen[i - 1] - 0.0005), `never back: ${seen}`);
+  assert.ok(seen[7] - seen[5] < 0.002, `it waits: ${seen}`);
+
+  await fakeFrame(page).evaluate(() => dispatchEvent(new Event("aurora-end")));
+  await page.waitForFunction(() => !document.querySelector(".film-light"));
+  assert.equal(await page.locator(".hero > .horizon").count(), 1, "the plain line is left");
+});
+
+ui.test("another suggestion: the light goes with its film, and the next one's begins with its own", { allow: ALLOW }, async (h) => {
+  const { page, goto, signIn, freshProfile } = h;
+  await signIn(await freshProfile());
+  await prepare(h);
+  await goto("#/");
+  await plays(page);
+  await filmAt(page, 40);
+  await together(page);
+  const name = await page.locator(".hero-name").innerText();
+  const at = (await lightAt(page)).p;
+  await page.locator('[data-ui="home.hero.more"]').click();
+  await page.locator('[data-ui="home.hero.another"]').click();
+  await page.waitForFunction((was) => document.querySelector(".hero-name").innerText !== was, name);
+  const left = await page.evaluate(() => { const s = document.querySelector(".film-light .sun"); return s && s.getBoundingClientRect().left / document.querySelector(".hero").offsetWidth; });
+  assert.ok(left == null || Math.abs(left - at) < 0.05, `it fades where it stood (${at}), and jumps nowhere: ${left}`);
+  await pictureBack(page);
+  assert.equal(await page.locator(".film-light").count(), 0);
+  await plays(page);
+  await together(page);
+  assert.ok((await lightAt(page)).p < 0.3, "the next title's own film");
 });
 
 ui.test("down to the shelves ends it; the same title does not begin again", { allow: ALLOW }, async (h) => {

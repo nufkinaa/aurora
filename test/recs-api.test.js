@@ -138,18 +138,19 @@ test("the large picture suggests five titles of their taste, each with a true re
   assert.equal(body.hero.length, 5);
   const st = profiles.stateOf("p-heist");
   const names = [...TITLES.heist, ...TITLES.space].map((id) => recs._internals.state.entries.get(id).rec.title);
-  let told = 0;
+  let because = 0;
   for (const i of body.hero) {
     assert.ok(!st.titles[i.imdbId], `${i.title}: they have seen it`);
     assert.ok(i.backdrop && i.synopsis && i.title);
     if (i.type === "movie") assert.equal(i.duration, recs._internals.state.entries.get(i.imdbId).rec.rt * 60, "a film says how long it is");
     const said = /^Because you watched (.+)$/.exec(i.why || "");
-    if (said) { assert.ok(names.includes(said[1]), `one liked title, really theirs: ${i.why}`); told++; }
+    if (said) { assert.ok(names.includes(said[1]), `one liked title, really theirs: ${i.why}`); because++; }
     else if (i.why) assert.match(i.why, /^(You keep coming back to (heists|stories about con artists|stories about aliens)|Because you watch a lot of (crime stories|sci-fi|thrillers))$/);
     assert.equal(i.ready, undefined, "nothing is here");
   }
-  assert.ok(told >= 3, "most of them because of something they finished");
-  assert.ok(new Set(body.hero.map((i) => i.why)).size >= 4, `not all for one and the same reason: ${body.hero.map((i) => i.why).join(" | ")}`);
+  const given = body.hero.map((i) => i.why).filter(Boolean);
+  assert.ok(because >= 1 && given.length >= 3, `most of them say why: ${given.join(" | ")}`);
+  assert.equal(new Set(given).size, given.length, `not all for one and the same reason: ${given.join(" | ")}`);
   const below = new Set(personalRows(body).flatMap((r) => keys(r.items)));
   assert.ok(!keys(body.hero).some((id) => below.has(id)), "not once more in the rows picked for them");
 });
@@ -178,7 +179,7 @@ test("a film opened for a few seconds is lost nowhere: suggested still, until Co
   const play = async (position) => {
     profiles.setProgress("p-peek", `torrent|${"a".repeat(40)}|0`, { position, duration: 6000 }, { type: "movie", title: "Opened", imdbId: id });
     const { body } = await get("/api/home?profile=p-peek");
-    return { suggested: keys(body.hero).includes(id), going: body.continueWatching.some((i) => i.imdbId === id) };
+    return { suggested: keys(body.hero).includes(id), going: (body.rows.find((r) => r.id === "continue") || { items: [] }).items.some((i) => i.imdbId === id) };
   };
   assert.deepEqual(await play(5), { suggested: true, going: false });
   assert.deepEqual(await play(10), { suggested: true, going: false });

@@ -143,7 +143,24 @@ Rows, in order — no title appears in two of them, nothing watched appears at a
 | `person-<tmdbId>` (≤1) | From the director / creator of X | a maker behind two liked titles, or one loved one |
 | `stretch` | Something different | well-rated titles outside the person's usual genres and far from everything they liked |
 
-Every item carries `why`; every row carries `reason` and (optionally) `sub`.
+Every item carries `why`, which in `recommended` (and in Home's large picture) may be nothing;
+every row carries `reason` and (optionally) `sub`.
+
+**Why this title** (`reason.js`). The ranking goes by loose likenesses; a sentence that is read has
+to be true. So it asks for evidence of its own, in this order, and says nothing without any:
+
+- *Because you loved X*: the same series of films or maker, one recommended beside the other, four
+  titles recommended beside both, or the same clear subject in the same kind of story. Never a
+  children's film for one for grown-ups.
+- *You keep coming back to heists*: the title clearly carries the theme, and so do three they have
+  watched (My List does not count). "Clearly": two of the keywords listed for it under `says` in
+  `taxonomy.json`, or one and its synopsis. What is private is not listed there and never named:
+  whom somebody loves, grief, faith.
+- *Because you watch a lot of crime stories*: what the title mainly is, and a third of what they
+  watched. Not Drama, Adventure, Mystery or Family, which are true of nearly anything.
+
+"Seen before" begins at ten seconds, where Continue Watching takes a title (`continuerow.js`,
+`begun`): opened for less, it can still be suggested.
 
 Cold start (almost no history): the Settings genre picks + what other profiles
 in the household have liked in the last 90 days + quality. No picks and no

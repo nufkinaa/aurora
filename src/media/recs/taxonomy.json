@@ -186,7 +186,7 @@
   "post-apocalypse": {"as": "post-apocalyptic stories", "two": true, "kw": ["post-apocalyptic future", "post-apocalyptic", "apocalypse", "end of the world", "last man on earth", "collapse of society", "wasteland", "nuclear holocaust"]},
   "prison": {"as": "prison stories", "two": true, "kw": ["prison", "prisoner", "inmate", "jail", "death row", "prison life", "prison guard", "penitentiary", "women's prison"]},
   "school": {"as": "school stories", "kw": ["high school", "school", "boarding school", "high school student", "school life", "elite school", "campus", "private school"]},
-  "sea-voyage": {"as": "sea adventures", "in": ["Adventure"], "kw": ["pirate", "ship", "sea", "ocean", "sailing", "submarine", "seafaring", "shipwreck"]},
+  "sea-voyage": {"as": "sea adventures", "in": ["Adventure"], "kw": ["pirate", "ship", "sea", "ocean", "sailing", "submarine", "seafaring"]},
   "showbiz": {"as": "stories about show business", "kw": ["hollywood", "filmmaking", "film industry", "movie star", "show business", "film director", "movie business", "actor", "actress", "stand-up comedy", "fame"]},
   "small-town": {"as": "small-town mysteries", "in": ["Mystery"], "kw": ["small town", "town secrets", "small community", "isolated community", "village"]},
   "space": {"as": "stories set in space", "in": ["Sci-Fi"], "kw": ["space travel", "spacecraft", "astronaut", "space station", "outer space", "space mission", "space exploration", "spaceship", "space colony", "space adventure", "interstellar travel", "starship", "space battle", "space war", "mars", "nasa", "alien planet"]},
@@ -210,7 +210,7 @@
   "space-opera": {"as": "space operas", "in": ["Sci-Fi"], "kw": ["space opera", "galactic empire", "space war", "space battle", "starfleet", "jedi", "intergalactic"]},
   "superhero": {"as": "superhero stories", "two": true, "kw": ["superhero", "superhero team", "marvel cinematic universe (mcu)", "dc extended universe (dceu)", "super power", "superpowers", "supervillain", "super villain", "masked vigilante", "masked superhero", "superhuman", "x-men", "avengers", "dc universe (dcu)"]},
   "supernatural": {"as": "supernatural stories", "kw": ["supernatural", "paranormal", "paranormal phenomena", "paranormal investigation", "psychic", "supernatural being", "telekinesis"]},
-  "vampires-werewolves": {"as": "vampire stories", "kw": ["vampire", "vampires", "dracula", "vampire hunter", "vampire slayer", "teenage vampire"]},
+  "vampires-werewolves": {"as": "vampire stories", "kw": ["vampire", "vampires", "dracula", "vampire hunter", "vampire slayer"]},
   "zombies": {"as": "zombie stories", "kw": ["zombie", "zombies", "zombie apocalypse", "living dead"]}
 }
 }
