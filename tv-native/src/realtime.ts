@@ -120,6 +120,7 @@ export const send = (data: Record<string, unknown>) => {
   if (!isOpen()) return false;
   try {
     ws!.send(JSON.stringify(data));
+    saidAt = Date.now();
     return true;
   } catch {
     return false;
@@ -163,6 +164,8 @@ export const reportActivity = (
 // The app in front or in the background is said at once (the admin's "away").
 export const BEAT_MS = 60 * 1000;
 const ANSWER_MS = 15 * 1000;
+const SILENT_MS = 2.5 * BEAT_MS; // the server's own patience
+let saidAt = 0; // when this app last said a word
 let beatTimer: ReturnType<typeof setTimeout> | null = null;
 let answerTimer: ReturnType<typeof setTimeout> | null = null;
 // (beats are counted, not timed: a clock that jumps at a wake-up cannot fool it)
@@ -206,6 +209,8 @@ const stopBeat = () => {
 };
 AppState.addEventListener('change', s => {
   if (!wanted || halted) return;
+  // (asleep for longer than the server waits for a word: it has ended this one, whatever it looks like here)
+  if (s === 'active' && ws && serverBeats && Date.now() - saidAt > SILENT_MS) leave(ws);
   if (ws && ws.readyState === WebSocket.OPEN) beat();
   else if (s === 'active' && !ws) {
     // back in front with no socket: now, not after the backoff

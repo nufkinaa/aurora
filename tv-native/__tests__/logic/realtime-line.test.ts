@@ -98,3 +98,25 @@ test('a line that died without a word is left behind when its beat goes unanswer
   expect(FakeSocket.all).toHaveLength(2);
   expect(isOpen()).toBe(true);
 });
+
+test('a TV that slept longer than the server waits for a word gets a new line at once', () => {
+  connect();
+  last().opened();
+  app('background');
+  last().dead = true;
+  // (its timers stand while it sleeps, its clock goes on)
+  jest.setSystemTime(Date.now() + 8 * 3600e3);
+  app('active');
+  expect(untilOpen()).toBe(0);
+  expect(last().sent[0]).toMatchObject({type: 'hello', profileId: 'p1'});
+});
+
+test('put away for a moment: the same line goes on', () => {
+  connect();
+  last().opened();
+  app('background');
+  jest.setSystemTime(Date.now() + 100e3);
+  app('active');
+  expect(FakeSocket.all).toHaveLength(1);
+  expect(last().sent.filter(m => m.type === 'presence')).toHaveLength(3);
+});
