@@ -306,7 +306,7 @@ const DEVICE: Record<string, Record<string, string>> = {
     reporting: 'the report on its way',
     lastPost: 'how to send the report again (after a lie)',
   },
-  'trailers.ts': {failedAt: 'what failed on this network', appleFailed: 'what failed on this network', turnedAway: 'YouTube turned this address away'},
+  'trailers.ts': {failed: 'what failed on this network', turnedAway: 'YouTube turned this address away'},
   'voice.ts': {
     REFUSED: 'a constant table (Android error codes)',
     emitter: "the native module's event emitter",

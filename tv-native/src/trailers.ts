@@ -32,14 +32,23 @@ export type ResolvedTrailer = {
 type NativeResolved = {url: string; mime: string; kind: 'hls' | 'dash' | 'progressive'; quality: number};
 const native = NativeModules.AuroraTrailers as {resolve(id: string): Promise<NativeResolved>} | undefined;
 
-// A YouTube key that would not resolve is not tried again for a while in this
-// run of the app (and not reported again either); one that did is kept for a
-// few minutes, so the billboard coming back round does not ask YouTube twice.
+// What would not play is left alone for a while: a video YouTube does not give
+// out, or one the player refused, by everybody. A failure of the moment (no
+// connection, too slow, the address turned away) says nothing about the video:
+// what nobody asked for leaves it alone, a press on Trailer asks again.
+// One that did resolve is kept for a few minutes, so the billboard coming back
+// round does not ask YouTube twice.
 const FAIL_MS = 30 * 60000;
+const LINE_MS = 60000; // the connection went while the player had it: another one for now, and soon this one again
+const LINE = /NETWORK_CONNECTION_(FAILED|TIMEOUT)/; // (ExoPlayer's names)
 const KEEP_MS = 15 * 60000;
-const failedAt = new Map<string, number>();
+const failed = new Map<string, {until: number; quiet: boolean}>(); // YouTube keys, and Apple's playlists
 const resolved = new Map<string, {at: number; r: ResolvedTrailer}>();
-const appleFailed = new Set<string>(); // Apple playlists that would not play, this run
+const fail = (key: string, quiet: boolean, ms = FAIL_MS) => failed.set(key, {until: Date.now() + ms, quiet});
+const isOut = (key: string, quiet = false) => {
+  const f = failed.get(key);
+  return !!f && Date.now() < f.until && (quiet || !f.quiet);
+};
 // YouTube turns a whole address away at times ("confirm you're not a bot"). What nobody asked for
 // (Home's quiet trailer) then leaves it alone for the evening; a press on Trailer still asks.
 const AWAY_MS = 6 * 3600_000;
@@ -68,6 +77,7 @@ const resolveYoutube = async (id: string, imdbId: string | null, fresh = false):
   if (!fresh && hit && Date.now() - hit.at < KEEP_MS) return hit.r;
   if (!native) throw Object.assign(new Error('the trailer module is missing from this build'), {code: 'unavailable'});
   const n = await native.resolve(id);
+  failed.delete(id);
   const r: ResolvedTrailer = {uri: n.url, type: typeOf(n.kind), source: 'youtube', kind: n.kind, quality: n.quality, imdbId, ytId: id};
   resolved.set(id, {at: Date.now(), r});
   return r;
@@ -81,8 +91,8 @@ const why = (e: unknown) => {
 // The trailer to play for one title, or null for "none". `youtubeIds` are the
 // keys this screen already holds (Detail's streamMeta, the hero's meta): used
 // when the server has none of its own or cannot be asked. `maxYoutube` caps how
-// many keys are tried (each can take up to 15 s); `skip` are keys the caller
-// already saw fail this visit. `title`/`year` are carried for the log only.
+// many keys are tried (each can take up to 30 s); `quiet`: nobody asked for it.
+// `title`/`year` are carried for the log only.
 async function resolveTrailer(o: {
   imdbId?: string | null;
   type: 'movie' | 'show';
@@ -90,7 +100,6 @@ async function resolveTrailer(o: {
   year?: number | null;
   youtubeIds?: string[];
   maxYoutube?: number;
-  skip?: Set<string>;
   quiet?: boolean;
 }): Promise<ResolvedTrailer | null> {
   const imdbId = o.imdbId && /^tt\d+$/.test(o.imdbId) ? o.imdbId : null;
@@ -102,35 +111,34 @@ async function resolveTrailer(o: {
       answer = null; // the server could not be asked: the keys we hold still work
     }
   }
-  if (answer?.source === 'apple' && answer.hls && !appleFailed.has(answer.hls)) {
+  if (answer?.source === 'apple' && answer.hls && !isOut(answer.hls, o.quiet)) {
     return {uri: answer.hls, type: 'm3u8', source: 'apple', kind: 'hls', quality: answer.quality || 1080, imdbId};
   }
   const ids = [...new Set([...(answer?.source === 'youtube' ? answer.ids : []), ...(o.youtubeIds || [])])].filter(
-    id => /^[\w-]{6,20}$/.test(id) && !o.skip?.has(id) && !(Date.now() - (failedAt.get(id) || 0) < FAIL_MS),
+    id => /^[\w-]{6,20}$/.test(id) && !isOut(id, o.quiet),
   );
   for (const id of ids.slice(0, o.maxYoutube ?? 3)) {
     if (o.quiet && Date.now() - turnedAway < AWAY_MS) return null;
     try {
       return await resolveYoutube(id, imdbId);
     } catch (e) {
-      failedAt.set(id, Date.now());
-      if ((e as {code?: string} | null)?.code === 'blocked') turnedAway = Date.now();
+      const code = (e as {code?: string} | null)?.code;
+      fail(id, code !== 'unavailable');
       reportTrailerFailure({imdbId, source: 'youtube', stage: 'resolve', why: why(e), id});
+      if (code === 'blocked') turnedAway = Date.now();
     }
   }
   if (answer?.source === 'none') console.log('[trailer] none for', imdbId, o.title || '', answer.why || '');
   return null;
 }
 
-// The player gave up on a trailer: report it and keep it from being picked
-// again this run.
 // Resolved AHEAD of need (elia, 2026-10-09: resolving takes 1-2 s and the
 // hero holds 4.5 s before a trailer plays — so resolve during the hold, and
 // on a title page the moment it opens, and the trailer is ready when asked
 // for). One promise per title for 45 min (YouTube's stream addresses last
 // hours; Apple's playlist is stable); a miss or a play failure forgets it,
 // so the next ask tries again.
-const prepared = new Map<string, {at: number; p: Promise<ResolvedTrailer | null>}>();
+const prepared = new Map<string, {at: number; quiet: boolean; p: Promise<ResolvedTrailer | null>}>();
 const PREP_MS = 45 * 60 * 1000;
 // A profile is left: the trailers got ready for the titles IT was looking at
 // go with it (profileScope.ts). What was learnt about the network — which
@@ -143,24 +151,24 @@ export function prepareTrailer(o: Parameters<typeof resolveTrailer>[0]): Promise
   const key = (o.imdbId && /^tt\d+$/.test(o.imdbId) ? o.imdbId : null) || (o.youtubeIds || [])[0] || '';
   if (!key) return resolveTrailer(o);
   const hit = prepared.get(key);
-  if (hit && Date.now() - hit.at < PREP_MS) return hit.p;
+  // (nothing was found while nobody asked: a press asks for itself)
+  if (hit && Date.now() - hit.at < PREP_MS) return hit.quiet && !o.quiet ? hit.p.then(r => r || prepareTrailer(o)) : hit.p;
   const p = resolveTrailer(o)
     .catch(() => null)
     .then(r => {
       if (!r && prepared.get(key)?.p === p) prepared.delete(key);
       return r;
     });
-  prepared.set(key, {at: Date.now(), p});
+  prepared.set(key, {at: Date.now(), quiet: !!o.quiet, p});
   return p;
 }
 
+// The player gave up on a trailer: report it, and keep it from being picked
+// again for a while.
 export const trailerPlayFailed = (t: ResolvedTrailer, reason: string) => {
   if (t.imdbId) prepared.delete(t.imdbId);
-  if (t.source === 'apple') appleFailed.add(t.uri);
-  if (t.ytId) {
-    failedAt.set(t.ytId, Date.now());
-    resolved.delete(t.ytId);
-  }
+  if (t.ytId) resolved.delete(t.ytId);
+  fail(t.ytId || t.uri, false, LINE.test(reason) ? LINE_MS : FAIL_MS);
   reportTrailerFailure({imdbId: t.imdbId, source: t.source, stage: 'play', why: reason, id: t.ytId});
 };
 
