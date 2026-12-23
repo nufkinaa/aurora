@@ -37,6 +37,17 @@ test("an id learned later: the rows of that title alone move, for everybody, as 
   for (const id of ["ann", "bob"]) assert.equal(foldTitles(profiles.stateOf(id), H.S("media/identity").titleKeyFor), false, "a whole fold finds nothing more to do");
 });
 
+test("marked watched before the title's id is known: it stays a mark, not something watched", () => {
+  listing([film("m3", "Alien", 1979)]);
+  profiles.setProgress("bob", "m3", 1200, 7000);
+  profiles.markProgress("bob", [{ itemId: "m3", watched: true, duration: 7000 }]);
+  imdb.remember("Alien", "movie", 1979, "tt0078748");
+  const row = profiles.getTitleRow("bob", "tt0078748");
+  assert.deepEqual([row.finished, row.marked], [true, true], "red before: \"finished\", as if it had been watched here");
+  profiles.markProgress("bob", [{ itemId: "m3", watched: false }]);
+  assert.equal(profiles.getTitleRow("bob", "tt0078748").position, 1200, "red before: 0, the place in it was gone");
+});
+
 test("a film whose file goes stays on My List, and keeps its stars", () => {
   imdb.remember("Dune", "movie", 2021, "tt1160419");
   const two = film("d1", "Dune", 2021, { copies: ["d2"] });

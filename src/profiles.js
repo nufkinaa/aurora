@@ -1272,6 +1272,8 @@ const writeTitle = (state, key, row, itemId) => {
     itemId,
   };
   if (row.plays > 0) state.titles[key].plays = row.plays;
+  // (marked before anybody knew which title it was: still a mark, not a watch)
+  if (row.marked) Object.assign(state.titles[key], { marked: true, markedAt: row.markedAt, prior: row.prior || null });
   return true;
 };
 
@@ -1295,7 +1297,7 @@ const foldTitles = (state, keyFor, ids = null) => {
 // The progress map a client should see: the raw alias rows, plus every library item
 // filled in from its title row when that is the freshest, so `progress[libraryId]`
 // answers for a title first watched as a stream. Read-only: nothing is written back.
-const pickRow = (t) => ({ position: t.position, duration: t.duration, finished: !!t.finished, updatedAt: t.updatedAt });
+const pickRow = (t) => ({ position: t.position, duration: t.duration, finished: !!t.finished, updatedAt: t.updatedAt, ...(t.marked ? { marked: true } : {}) });
 const materializeProgress = (state, titleKeys) => {
   const out = { ...(state.progress || {}) };
   const { ids, first, copy } = titlePlaces(titleKeys);
