@@ -10,7 +10,7 @@ const src = (name) => fs.readFileSync(path.join(__dirname, "..", "public", "admi
 const asModule = (code) => import(`data:text/javascript,${encodeURIComponent(code)}`);
 
 test("the proxy says that nobody is there: Aurora is not answering, until it does", async (t) => {
-  const core = await asModule(`const FACES = [], FACES_V = "1", addEventListener = () => {};\n${src("core.js").replace(/^import .*facelist.*$/m, "")}`);
+  const core = await asModule(`const FACES = [], FACES_V = "1", addEventListener = () => {};\n${src("core.js").replace(/^import .*$/gm, "")}`);
   const real = global.fetch;
   t.after(() => { global.fetch = real; });
   const seen = [];
