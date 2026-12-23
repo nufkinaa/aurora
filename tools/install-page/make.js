@@ -137,8 +137,8 @@ const ensureMedia = () => {
 // ---------- the instance ----------
 const PEOPLE = [
   { name: "Dana", avatar: "🦊", color: "#8b7bff" },
-  { name: "Avi", avatar: "🐻", color: "#e0a72c" },
-  { name: "Noa", avatar: "🌸", color: "#e05c8a" },
+  { name: "Avi", avatar: "🧸", color: "#38b26c" },
+  { name: "Noa", avatar: "🦉", color: "#7a5cd6" },
   { name: "Ben", avatar: "🐧", color: "#2c9fe0" },
 ];
 
@@ -318,12 +318,12 @@ const fromDevice = async (name, target, port) => {
     adb(target, "shell", "am", "force-stop", app);
     adb(target, "shell", "monkey", "-p", app, "-c", `android.intent.category.${name === "tv" ? "LEANBACK_" : ""}LAUNCHER`, "1");
     await sleep(15000);
-    // "Who's watching?": Dana, by her name on the screen, or the face the remote starts on
+    // "Who's watching?": Dana. A TV has no taps: hers is the face below the one the remote starts on.
     let at = null;
-    try { at = /text="Dana"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(String(adb(target, "exec-out", "uiautomator", "dump", "/dev/tty"))); } catch {}
+    if (name === "tv") for (const key of ["20", "23"]) { adb(target, "shell", "input", "keyevent", key); await sleep(700); }
+    else try { at = /text="Dana"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(String(adb(target, "exec-out", "uiautomator", "dump", "/dev/tty"))); } catch {}
     if (at) adb(target, "shell", "input", "tap", String((+at[1] + +at[3]) / 2), String((+at[2] + +at[4]) / 2));
-    else adb(target, "shell", "input", "keyevent", "23");
-    await sleep(15000);
+    await sleep(8000); // (after ten seconds Home goes on to another title)
     fs.writeFileSync(file, adb(target, "exec-out", "screencap", "-p"));
     log("wrote", `${name}-wide`);
   } finally {
@@ -389,6 +389,7 @@ const main = async () => {
       await playing(page);
       await pauseAt(page, 4184.2);
       await sleep(700);
+      await page.evaluate(() => document.activeElement.blur());
       await page.mouse.move(700, 420);
       await page.mouse.move(720, 430);
       await sleep(900);
