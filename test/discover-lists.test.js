@@ -1,0 +1,73 @@
+// The lists of the catalogue (media/discover.js): "Popular now" and the pages of Movies and
+// Shows, when Cinemeta answers in full, in part, with nothing, or not at all.
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const config = require("../src/config");
+const discover = require("../src/media/discover");
+const { catalogCache, catalogStore, cacheKey, setFetchJson, trendingStore } = discover._internals;
+
+// Cinemeta: fifty titles a step, the place in the list is the number (films tt1…, series tt2…).
+const down = () => { throw new Error("ECONNREFUSED"); };
+const cinemeta = (url) => {
+  const type = /\/(movie|series)\//.exec(url)[1];
+  const skip = Number((/skip=(\d+)/.exec(url) || [0, 0])[1]);
+  return { metas: Array.from({ length: 50 }, (_, i) => ({ id: `tt${type === "movie" ? 1 : 2}${String(skip + i).padStart(6, "0")}`, name: `${type} ${skip + i}`, releaseInfo: "2024", poster: "https://images.metahub.space/p" })) };
+};
+let asked = [];
+const answer = (fn) => { asked = []; setFetchJson(async (url) => { asked.push(url); return fn(url); }); };
+const HOUR = 3600 * 1000;
+const older = (ms) => { trendingStore.data.fetchedAt -= ms; };
+test.beforeEach(() => {
+  catalogCache.clear();
+  for (const k of [...catalogStore.keys()]) catalogStore.delete(k);
+  trendingStore.data = { fetchedAt: 0, movies: [], shows: [] };
+});
+
+test("Popular now holds the first two hundred of Cinemeta's list, none left out", async () => {
+  answer(cinemeta);
+  const { movies, shows } = await discover.trending();
+  assert.deepEqual(movies.map((m) => m.title), Array.from({ length: 200 }, (_, i) => `movie ${i}`));
+  assert.equal(shows.length, 200);
+  assert.equal(asked.length, 8);
+  // Movies opens with these very pages: not asked for a second time
+  assert.equal((await discover.catalog({ type: "movie", page: 1 })).items[0].title, "movie 50");
+  assert.equal(asked.length, 8);
+});
+
+test("many homes opened at once ask for the list once", async () => {
+  answer(cinemeta);
+  await Promise.all(Array.from({ length: 30 }, () => discover.trending()));
+  assert.equal(asked.length, 8);
+});
+
+test("Cinemeta away when the day is over: yesterday's list stays, and is asked for again soon", async () => {
+  config.TMDB_KEY = "";
+  answer(cinemeta);
+  await discover.trending();
+  older(25 * HOUR);
+  catalogCache.clear();
+  for (const k of [...catalogStore.keys()]) catalogStore.delete(k);
+  // the films do not come at all, of the series one page is missing; TVmaze has a series
+  answer((url) => (url.includes("/movie/") || url.includes("skip=150") ? down() : url.includes("tvmaze") ? [{ show: { id: 1, name: "On today", image: { medium: "x" } } }] : cinemeta(url)));
+  const got = await discover.trending();
+  assert.equal(got.movies.length, 200, "the films of yesterday, not an empty row for a day");
+  assert.equal(got.shows.length, 200);
+  assert.ok(!asked.some((u) => u.includes("tvmaze")), "a stand-in is for when there is nothing");
+  // a quarter of an hour later it is asked again, not a day later
+  answer(cinemeta);
+  await discover.trending();
+  assert.equal(asked.length, 0);
+  older(16 * 60 * 1000);
+  await discover.trending();
+  assert.ok(asked.length > 0);
+  older(23 * HOUR);
+  asked = [];
+  await discover.trending();
+  assert.equal(asked.length, 0, "whole again: good for the day");
+});
+
+test("a page Cinemeta did not give is not the end of the list", async () => {
+  answer(down);
+  assert.deepEqual(await discover.catalog({ type: "movie", waiting: true }), { items: [], page: 0, hasMore: false, failed: true });
+});

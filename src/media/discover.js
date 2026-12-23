@@ -151,70 +151,42 @@ const trendingMoviesTmdb = async () => {
   }));
 };
 
-// Cinemeta popular catalogs — carry IMDb ids + posters, consistent with
-// search, so every trending card can open its detail page directly.
+// The first pages of the "Popular" lists Movies and Shows open with (sourcePage, below):
+// asked for once for all of them.
+const TRENDING_PAGES = 4;
 const trendingCinemeta = async (type) => {
-  // Cinemeta pages ~50 metas per skip step. Pull several pages so Browse has
-  // a deep catalog to scroll through, not just the first page of trending.
-  const pages = await Promise.all(
-    [0, 100, 200, 300].map((skip) =>
-      fetchJson(`https://v3-cinemeta.strem.io/catalog/${type}/top/skip=${skip}.json`).catch(() => ({ metas: [] }))
-    )
-  );
+  const pages = await Promise.all(Array.from({ length: TRENDING_PAGES }, (_, p) => sourcePage(type, CATALOGS.trending.id, null, p * PAGE_SIZE, false, true)));
   const seen = new Set();
-  return pages
-    .flatMap((d) => d.metas || [])
-    .map((m) => {
-      const imdbId = /^tt\d+/.test(m.id) ? m.id : null;
-      return {
-        type: type === "series" ? "show" : "movie",
-        title: m.name,
-        year: m.releaseInfo ? parseInt(String(m.releaseInfo).slice(0, 4), 10) : null,
-        poster: m.poster || null,
-        // Landscape art for the home hero (metahub serves one for virtually every IMDb id);
-        // without it the hero falls back to a blurred portrait poster.
-        backdrop: m.background || (imdbId ? `https://images.metahub.space/background/medium/${imdbId}/img` : null),
-        synopsis: (m.description || "").slice(0, 400),
-        rating: m.imdbRating ? parseFloat(m.imdbRating) : null,
-        genres: m.genres || [],
-        imdbId,
-      };
-    })
-    .filter((m) => {
-      if (!m.poster || !m.imdbId || seen.has(m.imdbId)) return false;
-      seen.add(m.imdbId);
-      return true;
-    })
-    .slice(0, 200);
+  const items = pages.flatMap((p) => p.items).filter((m) => !seen.has(m.imdbId) && seen.add(m.imdbId)).map((m) => ({ ...m }));
+  return { items, whole: items.length > 0 && !pages.some((p) => p.failed) };
 };
 
-const trending = async () => {
-  // Reuse cache only if fresh AND in the current shape (multi-page catalog)
-  if (
-    Date.now() - cache.data.fetchedAt < TRENDING_TTL &&
-    cache.data.shows.length &&
-    cache.data.shows[0].imdbId &&
-    cache.data.v === 3 // catalog version; older caches lack backdrops — refetch
-  ) {
-    return {
-      movies: markLibrary(cache.data.movies),
-      shows: markLibrary(cache.data.shows),
-    };
-  }
-  // Cinemeta first (ids + consistency); fall back to the older sources
-  let [shows, movies] = await Promise.all([
-    trendingCinemeta("series").catch(() => []),
-    trendingCinemeta("movie").catch(() => []),
+const TRENDING_V = 4; // of the list on disk: another one is made anew (4: the first 200, no page left out)
+const TRENDING_AGAIN = 15 * 60 * 1000; // Cinemeta gave only a part: asked again after this
+let trendingBusy = null;
+const refreshTrending = async () => {
+  const had = cache.data;
+  const [series, films] = await Promise.all([trendingCinemeta("series"), trendingCinemeta("movie")]);
+  // A list that came only in part does not take the place of a longer one; the older
+  // sources stand in where there is none at all.
+  const best = (now, before = [], standIn) => {
+    const list = now.whole || now.items.length > before.length ? now.items : before;
+    return list.length ? list : standIn().catch(() => []);
+  };
+  const [shows, movies] = await Promise.all([
+    best(series, had.shows, trendingShows),
+    best(films, had.movies, config.TMDB_KEY ? trendingMoviesTmdb : trendingMoviesWiki),
   ]);
-  if (shows.length === 0) shows = await trendingShows().catch(() => []);
-  if (movies.length === 0) {
-    movies = await (config.TMDB_KEY ? trendingMoviesTmdb() : trendingMoviesWiki()).catch(() => []);
+  if (!shows.length && !movies.length) return;
+  const whole = series.whole && films.whole;
+  cache.data = { fetchedAt: Date.now() - (whole ? 0 : TRENDING_TTL - TRENDING_AGAIN), movies, shows, v: TRENDING_V };
+  cache.save();
+};
+const trending = async () => {
+  if (Date.now() - cache.data.fetchedAt >= TRENDING_TTL || cache.data.v !== TRENDING_V) {
+    await (trendingBusy || (trendingBusy = refreshTrending().finally(() => { trendingBusy = null; })));
   }
-  if (shows.length || movies.length) {
-    cache.data = { fetchedAt: Date.now(), movies, shows, v: 3 };
-    cache.save();
-  }
-  return { movies: markLibrary(movies), shows: markLibrary(shows) };
+  return trendingCached() || { movies: [], shows: [] };
 };
 
 // ---------- browsable catalogs (paged) ----------
@@ -948,5 +920,5 @@ module.exports = {
   trending, trendingCached, search, meta, metaCached, metaAge, metaRecentlyFailed, catalog, catalogCachedItems, genres, normalize,
   certificateCached, certificateAge, certificateByTitle, warmCertificate, refreshCertificates, noteCertificate,
   searchCached, metaIndex, metaOnFile,
-  _internals: { showItem, catalogCache, catalogStore, metaCache, metaInflight, metaFails, metaStats, fetchMetaOnce, META_TTL, META_STALE_MAX, META_FAIL_MS, setFetchJson: (fn) => { fetchJsonImpl = fn; }, cacheKey, isNewRelease, isFullPage, PAGE_SIZE, NEW_SPAN, certStore, noteCertificate, certFresh, CERT_V },
+  _internals: { showItem, catalogCache, catalogStore, metaCache, metaInflight, metaFails, metaStats, fetchMetaOnce, META_TTL, META_STALE_MAX, META_FAIL_MS, setFetchJson: (fn) => { fetchJsonImpl = fn; }, trendingStore: cache, cacheKey, isNewRelease, isFullPage, PAGE_SIZE, NEW_SPAN, certStore, noteCertificate, certFresh, CERT_V },
 };
