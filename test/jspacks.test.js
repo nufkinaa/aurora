@@ -6,6 +6,12 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const { pathToFileURL } = require("url");
+// (what esbuild is asked to do while everything else waits)
+let onTheLoop = 0;
+try {
+  const at = require.resolve("esbuild"), es = require(at);
+  require.cache[at].exports = { ...es, transformSync: (...a) => { onTheLoop++; return es.transformSync(...a); } };
+} catch {}
 const jsassets = require("../src/lib/jsassets");
 const jspacks = require("../src/lib/jspacks");
 const assetver = require("../src/lib/assetver");
@@ -121,4 +127,34 @@ test("an import whose address is not written out stands in a module of /js/ itse
     if (/\/vendor\//.test(url) || !/\bimport\((?!["'\s])/.test(fs.readFileSync(path.join(PUBLIC, url), "utf-8").replace(/^\s*\/\/.*$/gm, ""))) continue;
     assert.match(url, /^\/js\/[^/]+\.js$/);
   }
+});
+
+const small = (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-packs-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(dir, "js", "screens"), { recursive: true });
+  const put = (f, text) => fs.writeFileSync(path.join(dir, f), text);
+  put("js/main.js", 'import { a } from "./a.js";\nconsole.log(a);\n');
+  put("js/offline.js", "export const c = 1;\n");
+  put("js/a.js", "export const a = 1;\n");
+  put("js/screens/title.js", 'import { a } from "../a.js";\nexport const title = a;\n');
+  put("index.html", '<link rel="stylesheet" href="/css/aurora.css" />\n<script type="module" src="/js/main.js"></script>\n');
+  const page = () => new Promise((resolve) => {
+    const res = { code: 200, setHeader() {}, status(c) { res.code = c; return res; }, type: () => res, send: (b) => resolve({ code: res.code, text: String(b) }) };
+    assetver._internals.finished.clear();
+    assetver.sendShell(dir)(res, "index.html");
+  });
+  return { dir, put, page };
+};
+const packIn = (text) => (/boot\.pack\.js\?v=(\w+)/.exec(text) || [])[1];
+
+test("code that changed on the disk (a pull, before the restart) is printed beside the event loop, not on it", { skip: none }, async (t) => {
+  const { put, page } = small(t);
+  const one = await page();
+  onTheLoop = 0;
+  put("js/a.js", "export const a = 2222; // longer\n");
+  put("js/screens/title.js", 'import { a } from "../a.js";\nexport const title = a + a;\n');
+  const two = await page();
+  assert.ok(packIn(one.text) && packIn(two.text) && packIn(one.text) !== packIn(two.text), "the next page has the new code");
+  assert.equal(onTheLoop, 0);
 });

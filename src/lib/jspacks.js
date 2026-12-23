@@ -95,24 +95,26 @@ const make = async (es, publicDir, pack) => {
 
 let made = { stamp: null, packs: [] }; // the last ones
 let making = null; // { stamp, p }
-let printed = null; // the first look at every module, off the event loop: a promise, then true
-const stampOf = (publicDir) => publicDir + jsassets.list(publicDir).map((u) => (jsassets.asset(publicDir, u) || {}).hash).join();
 
 // The packs for the files as they are now: [] where there are none. A promise only while they are being
-// made: the first second or so of a server, and after an edit.
-const current = (publicDir, bootEntries) => {
+// made: the first second or so of a server, and after an edit or a pull. What has changed is printed
+// off the event loop first (`printed`: that has been done, what changed since is printed here).
+const current = (publicDir, bootEntries, printed = false) => {
   const es = jsassets._minifier();
   if (!es) return [];
-  printed = printed || jsassets.warm(publicDir).catch(() => {}).then(() => { printed = true; });
-  if (printed !== true) return printed.then(() => current(publicDir, bootEntries));
-  const stamp = stampOf(publicDir);
+  const urls = jsassets.list(publicDir);
+  const all = urls.map((u) => jsassets.asset(publicDir, u, printed));
+  if (all.includes(undefined)) return jsassets.warm(publicDir).then(() => current(publicDir, bootEntries, true));
+  const stamp = publicDir + all.map((a) => (a || {}).hash).join();
   if (made.stamp === stamp) return made.packs;
   if (making && making.stamp === stamp) return making.p;
   const p = (async () => {
     let packs = [];
-    try { packs = await Promise.all(plan(publicDir, bootEntries).map((k) => make(es, publicDir, k))); }
+    try { packs = await Promise.all(jsassets.within(() => plan(publicDir, bootEntries)).map((k) => make(es, publicDir, k))); }
     catch (e) { console.warn(`[js] the modules are served one by one: ${String((e && e.message) || e).split("\n")[0]}`); }
-    for (const k of packs) jsassets.pack(`js:${k.hash}`, k.body);
+    // (compressed: the packs, then the modules that go out by themselves)
+    const inPack = new Set(packs.flatMap((k) => [...k.own]));
+    for (const a of [...packs, ...all.filter((a, i) => a && !inPack.has(urls[i]))]) jsassets.pack(`js:${a.hash}`, a.body);
     if (making && making.stamp === stamp) { made = { stamp, packs }; making = null; }
     return packs;
   })();

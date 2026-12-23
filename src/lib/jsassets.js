@@ -145,17 +145,15 @@ const within = (fn) => {
   scope = new Map();
   try { return fn(); } finally { scope = before; }
 };
-const asset = (publicDir, url) => {
-  if (scope) {
-    const k = `${publicDir}|${url}`;
-    if (scope.has(k)) return scope.get(k);
-    const a = assetNow(publicDir, url);
-    scope.set(k, a);
-    return a;
-  }
-  return assetNow(publicDir, url);
+// `print` false: undefined for one that is not printed yet, instead of printing it here.
+const asset = (publicDir, url, print = true) => {
+  const k = `${publicDir}|${url}`;
+  if (scope && scope.has(k)) return scope.get(k);
+  const a = assetNow(publicDir, url, print);
+  if (scope && a !== undefined) scope.set(k, a);
+  return a;
 };
-const assetNow = (publicDir, url) => {
+const assetNow = (publicDir, url, print) => {
   if (!/^\/js\/[A-Za-z0-9._/-]+\.js$/.test(url) || url.includes("..")) return null;
   const abs = path.join(publicDir, url);
   let st;
@@ -169,6 +167,7 @@ const assetNow = (publicDir, url) => {
   const stamp = `${st.mtimeMs}:${st.size}:${minifier() ? 1 : 0}`;
   const hit = assets.get(url);
   if (hit && hit.stamp === stamp && hit.abs === abs) return hit;
+  if (!print) return undefined;
   const source = fs.readFileSync(abs, "utf-8");
   const printed = minify(source, url);
   const body = Buffer.from(printed, "utf-8");
@@ -184,39 +183,41 @@ const assetNow = (publicDir, url) => {
   return a;
 };
 
-// warm() re-prints every module right after the server starts listening, with
-// esbuild's asynchronous API, and files the results where asset() looks. Done by the
-// first page load, one transformSync after another holds the event loop (14 s on a
-// loaded two-core box). A module asked for before warm() reached it is printed on
-// the spot.
+// warm() re-prints every module that is new or has changed (all of them right after the
+// server starts, some after a pull) with esbuild's asynchronous API, a few at a time, and
+// files the results where asset() looks. Done by a page load, one transformSync after
+// another holds the event loop (14 s on a loaded two-core box). A module asked for before
+// warm() reached it is printed on the spot. Nothing is compressed here: that fills the
+// thread pool these very file reads need, and most modules go out in a pack (jspacks.js).
+const AT_ONCE = 8;
 let warming = null;
 const warm = (publicDir) => {
   if (warming) return warming;
   warming = (async () => {
     const es = minifier();
     let made = 0;
-    for (const url of list(publicDir)) {
+    const one = async (url) => {
       const abs = path.join(publicDir, url);
       try {
         const st = await fs.promises.stat(abs);
-        if (!st.isFile()) continue;
+        if (!st.isFile()) return;
         const stamp = `${st.mtimeMs}:${st.size}:${es ? 1 : 0}`;
         const hit = assets.get(url);
-        if (hit && hit.stamp === stamp && hit.abs === abs) continue;
+        if (hit && hit.stamp === stamp && hit.abs === abs) return;
         const source = await fs.promises.readFile(abs, "utf-8");
         let printed = source;
         if (es && !/\.min\.js$/.test(url)) {
           try { printed = (await es.transform(source, { ...REPRINT, sourcefile: url })).code; } catch { printed = source; }
         }
         const again = assets.get(url);
-        if (again && again.stamp === stamp) continue; // a request made it meanwhile
+        if (again && again.stamp === stamp && again.abs === abs) return; // a request made it meanwhile
         const body = Buffer.from(printed, "utf-8");
         assets.set(url, { abs, stamp, body, reprinted: printed !== source, hash: crypto.createHash("md5").update(body).digest("hex").slice(0, 10), imports: importsOf(source, url) });
-        pack(`js:${assets.get(url).hash}`, body);
         made++;
       } catch {}
-      await new Promise((r) => setImmediate(r));
-    }
+    };
+    const left = [...list(publicDir)];
+    await Promise.all(Array.from({ length: AT_ONCE }, async () => { while (left.length) await one(left.shift()); }));
     return made;
   })().finally(() => { warming = null; });
   return warming;
