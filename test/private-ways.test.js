@@ -233,3 +233,19 @@ test("where everybody signs in, a report is of the one who sent it", async () =>
   await post("/api/reports", { text: "it stutters", profile: "dana" }, { Cookie: `aurora_session=${sessions.create("avi", { kind: "web" })}` });
   assert.deepEqual(S("routes/reports").open().filter((r) => r.text === "it stutters").map((r) => [r.by, r.profile]), [["avi", "avi"]]);
 });
+
+// ---------- a door that was closed ----------
+
+test("the server closed to people without a sign-in: a tab that was open hears nothing more of anybody", async () => {
+  settings.data.authMode = "open";
+  const stranger = await tab(null, "avi");
+  realtime.tellPerson("avi", { type: "party_invite", by: "dana" });
+  await until(() => heard(stranger, "party_invite") === 1, "an invitation, while faces are picked freely");
+  settings.data.authMode = "closed";
+  realtime.tellPerson("avi", { type: "party_invite", by: "dana" });
+  settings.data.authMode = "open";
+  realtime.tellPerson("avi", { type: "home_moved" });
+  await until(() => heard(stranger, "home_moved") === 1, "what came after");
+  assert.equal(heard(stranger, "party_invite"), 1);
+  stranger.close();
+});

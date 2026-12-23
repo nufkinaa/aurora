@@ -234,6 +234,8 @@ const broadcastAbout = (item, data) => broadcastEach((c, ws) => {
 const sendTo = (clientId, data) => {
   const c = clients.get(clientId);
   if (!c || !c.ws || c.ws.readyState !== WebSocket.OPEN) return false;
+  // (as in broadcastAll: the server may have been closed since this socket said who it is)
+  if (authmodeLib().get() === "closed" && !c.ws.authed && !c.ws.isAdmin) return false;
   return send(c.ws, JSON.stringify(data));
 };
 const party = require("./lib/party");
