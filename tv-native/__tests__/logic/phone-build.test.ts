@@ -44,3 +44,12 @@ test('the phone module is registered only in the phone build', () => {
 test('a QA address is never committed', () => {
   expect(read('src/api.ts')).not.toMatch(/QA VARIANT/);
 });
+
+test("what the phone lays on a title's picture is seen: only the TV's film has the picture over it", () => {
+  // (phone 2.0.1 had the picture drawn a second time over its own shade: light words on a light picture)
+  const art = read('android/app/src/main/java/com/auroratv/ui/view/AuroraHeroArtView.kt');
+  expect(art).toMatch(/val film get\(\) = childCount > 0 && stands < 1/);
+  expect(art.match(/childCount > 0/g)).toHaveLength(1);
+  expect(read('src/phone/ui/Hero.tsx')).not.toMatch(/stands=/);
+  expect(read('src/components/HomeHero.tsx')).toMatch(/stands=\{STANDS\}/);
+});

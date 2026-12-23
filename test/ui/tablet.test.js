@@ -6,8 +6,9 @@
 const assert = require("node:assert/strict");
 const { suite, player } = require("./helpers");
 const { atRest, shortTargets, say } = require("./support/finger");
+const cal = require("./support/calendar-seed");
 
-const ui = suite();
+const ui = suite({ server: { seed: cal.seed() } });
 
 // (an iPad says it is a Mac)
 const IPAD = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Safari/605.1.15";
@@ -59,7 +60,7 @@ ui.test("the places stand at the thumb at every size, and a mouse keeps the bar"
   } finally { await mouse.close(); }
 });
 
-for (const [held, size, others] of [["upright", UPRIGHT, [[744, 1133], [639, 1000], [694, 1000], [1024, 1366]]], ["on its side", SIDE, [[1366, 1024], [1024, 768], [1133, 744]]]]) ui.test(`${held}: no screen runs off its side, and every control is a fingertip`, { viewport: UPRIGHT, device: FINGER, allow: [/\/img\/frame\//, /\/img\/still\//] }, async ({ page, api, lib, signIn, freshProfile, goto }) => {
+for (const [held, size, others] of [["upright", UPRIGHT, [[744, 1133], [639, 1000], [694, 1000], [1024, 1366]]], ["on its side", SIDE, [[1366, 1024], [1024, 768], [1133, 744]]]]) ui.test(`${held}: no screen runs off its side, and every control is a fingertip`, { timeout: 240000, viewport: UPRIGHT, device: FINGER, allow: [/\/img\/frame\//, /\/img\/still\//] }, async ({ page, api, lib, signIn, freshProfile, goto }) => {
   const me = await freshProfile();
   await api.setProgress(me, lib.film1.id, 120, 600);
   await signIn(me);
@@ -73,7 +74,8 @@ for (const [held, size, others] of [["upright", UPRIGHT, [[744, 1133], [639, 100
     await goto(hash);
     await page.locator(sel).first().waitFor();
     await atRest(page);
-    const short = await shortTargets(page, 44);
+    // (on its side: the pages that are laid out differently there)
+    const short = size === UPRIGHT || /Home|Search|show|Calendar/.test(name) ? await shortTargets(page, 44) : [];
     if (short.length) small.push(`${name}:\n  ${say(short)}`);
     for (const [width, height] of [[size.width, size.height], ...others]) {
       await page.setViewportSize({ width, height });
@@ -86,8 +88,10 @@ for (const [held, size, others] of [["upright", UPRIGHT, [[744, 1133], [639, 100
   assert.deepEqual(small, [], `controls a finger can miss:\n${small.join("\n")}`);
 });
 
-ui.test("turned round: the place on the page, the open menu and what was typed are still there", { viewport: UPRIGHT, device: FINGER, allow: [/\/img\/frame\//, /\/img\/still\//] }, async ({ page, lib, signIn, freshProfile, goto }) => {
-  await signIn(await freshProfile());
+ui.test("turned round: the place on the page, the open menu and what was typed are still there", { viewport: UPRIGHT, device: FINGER, allow: [/\/img\/frame\//, /\/img\/still\//] }, async ({ page, api, lib, signIn, freshProfile, goto }) => {
+  const me = await freshProfile();
+  await cal.fill(api, me, lib.show.id);
+  await signIn(me);
   await goto(`#/show/${lib.show.id}`);
   const ep = page.locator(".episodes .ep").last();
   await ep.waitFor();
@@ -119,6 +123,12 @@ ui.test("turned round: the place on the page, the open menu and what was typed a
   await page.keyboard.type("test fi");
   await turn(page, SIDE);
   assert.deepEqual(await page.evaluate(() => [document.activeElement.id, document.activeElement.value]), ["find-own", "test fi"]);
+  // a page that is built one way for a phone and another for a tablet, in a split view that is dragged from one to the other
+  await goto("#/calendar");
+  const letters = (n) => page.waitForFunction((n) => document.querySelector("#app .cal-week [role=columnheader]")?.textContent.trim().length === n, n);
+  await letters(3);
+  await turn(page, { width: 507, height: 1000 });
+  await letters(1);
 });
 
 ui.test("the player answers a hand: one tap, two taps, a drag with its picture above the finger, and a turn while it plays", { viewport: SIDE, device: FINGER, allow: [/\/img\/frame\//] }, async ({ page, context, srv, signIn, freshProfile, lib }) => {

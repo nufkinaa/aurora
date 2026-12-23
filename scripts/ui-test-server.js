@@ -394,11 +394,10 @@ const start = async (opts = {}) => {
     });
 
     const url = `http://127.0.0.1:${port}`;
-    const wait = Number(process.env.UI_READY_MS) || 40000; // (a PC full of other work needs longer)
-    const deadline = Date.now() + wait;
+    const deadline = Date.now() + 100000; // (a PC with every core taken)
     for (;;) {
       if (child.exitCode !== null) throw new Error(`the test server exited (${child.exitCode}) before it was up:\n${log.slice(-30).join("\n")}`);
-      if (Date.now() > deadline) throw new Error(`the test server did not come up in ${wait / 1000}s:\n${log.slice(-30).join("\n")}`);
+      if (Date.now() > deadline) throw new Error(`the test server did not come up in 100 s:\n${log.slice(-30).join("\n")}`);
       try { if ((await getJson(`${url}/api/ping`)).status === 200) break; } catch {}
       await new Promise((r) => setTimeout(r, 120));
     }
@@ -406,13 +405,16 @@ const start = async (opts = {}) => {
     // durations, audio tracks and embedded subtitles are all in the answers.
     if (opts.waitForLibrary !== false) {
       for (;;) {
-        if (Date.now() > deadline) throw new Error(`the library was not ready in ${wait / 1000}s:\n${log.slice(-30).join("\n")}`);
+        if (Date.now() > deadline) throw new Error(`the library was not ready in 100 s:\n${log.slice(-30).join("\n")}`);
         try {
           const { body } = await getJson(`${url}/api/library`);
           if (body && body.enriched && body.movies.length && body.movies.every((m) => m.duration > 0)) break;
         } catch {}
         await new Promise((r) => setTimeout(r, 150));
       }
+      // (the first page waits for the modules to be put together: 44 s on a PC with every core taken,
+      // which is not for the first test to sit out)
+      await fetch(`${url}/`).then((r) => r.text()).catch(() => {});
     }
 
     return {
