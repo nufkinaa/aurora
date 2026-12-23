@@ -35,6 +35,7 @@ const http = require("http");
 const { spawn, execFile } = require("child_process");
 
 const EXIT = { OK: 0, FATAL: 1, HEAL: 3, RESTART: 75 }; // lib/supervisor.js EXIT (not required: the keeper loads nothing of the server's)
+const LOG_AGAIN_MS = 5 * 1000;
 
 const DEFAULTS = {
   baseDelayMs: 1000,
@@ -236,6 +237,7 @@ class Keeper {
     this.keeperSince = this.d.now();
     this.out = null;
     this.err = null;
+    this.logAgainAt = {}; // log key -> when to try its file again (set once it was open and got lost)
     this.onStopped = null;
   }
 
@@ -285,9 +287,16 @@ class Keeper {
     try {
       const fd = fs.openSync(this._logPath(key), "a");
       const st = fs.createWriteStream(null, { fd });
-      st.on("error", () => {});
+      // a stream that could not write once (the disk was full) never writes again
+      st.on("error", () => { if (this[key] === st) this[key] = this._logLost(key); });
       return st;
-    } catch { return null; }
+    } catch { return this._logLost(key); }
+  }
+
+  // No file for now: opened again by the first line after LOG_AGAIN_MS. -> null
+  _logLost(key) {
+    this.logAgainAt[key] = this.d.now() + LOG_AGAIN_MS;
+    return null;
   }
 
   _openLogs() {
@@ -307,7 +316,11 @@ class Keeper {
   // One chunk of the server's output (or the keeper's own line) into a log,
   // set aside first when it would pass logMaxBytes.
   _writeLog(key, chunk) {
-    if (!this[key]) return;
+    if (!this[key]) {
+      if (!(this.d.now() >= this.logAgainAt[key])) return;
+      this[key] = this._openStream(key);
+      if (!this[key]) return;
+    }
     this.logBytes = this.logBytes || {};
     const n = typeof chunk === "string" ? Buffer.byteLength(chunk) : (chunk && chunk.length) || 0;
     if ((this.logBytes[key] || 0) + n > this.cfg.logMaxBytes && (this.logBytes[key] || 0) > 0) {
