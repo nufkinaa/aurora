@@ -1,0 +1,62 @@
+// What this box says it can play, told to the server when something changes (src/av.ts), over a box, an
+// amplifier and a server that are played here.
+const mockBox = {
+  answers: {} as Record<string, unknown>,
+  asked: 0,
+  on: {} as Record<string, (e?: unknown) => void>,
+};
+const mockAv = {
+  getCapabilities: async () => {
+    mockBox.asked++;
+    return {...mockBox.answers};
+  },
+  matchFrameRate: async () => ({switched: true, fromHz: 60, toHz: 24}),
+  restoreFrameRate: () => {},
+  setPassthrough: () => {},
+  watchOutputs: () => {},
+};
+jest.mock('react-native', () => ({
+  ...jest.requireActual('./rn-stub.js'),
+  NativeModules: {AuroraAv: mockAv},
+  DeviceEventEmitter: {addListener: (name: string, fn: () => void) => void (mockBox.on[name] = fn)},
+  AppState: {addEventListener: (_: string, fn: () => void) => void (mockBox.on.app = fn)},
+}));
+
+type Report = {audio: {passthrough: string[]}; hdr: string[]};
+let av: typeof import('../../src/av');
+let sent: Report[] = [];
+let answer: (r: Report) => Promise<{id?: string}>;
+const post = (r: unknown) => {
+  sent.push(r as Report);
+  return answer(r as Report);
+};
+const last = () => sent[sent.length - 1].audio.passthrough;
+const wait = (ms: number) => jest.advanceTimersByTimeAsync(ms);
+const outputs = async () => {
+  mockBox.on.AuroraAvOutputs();
+  await wait(50);
+};
+
+beforeEach(async () => {
+  jest.useFakeTimers();
+  jest.resetModules();
+  jest.spyOn(console, 'log').mockImplementation(() => {});
+  require('@react-native-async-storage/async-storage').__store.clear();
+  mockBox.answers = {passthrough: ['ac3', 'eac3', 'dts'], hdr: ['hdr10'], maxChannels: 8};
+  mockBox.asked = 0;
+  sent = [];
+  answer = async () => ({id: String(sent.length).padStart(16, '0')});
+  av = require('../../src/av');
+  await av.reportCaps(post, 'http://srv');
+});
+afterEach(() => jest.useRealTimers());
+
+test('a sound that stands still: the server hears of it at once, the box is not asked all over again', async () => {
+  await av.noteHung('dts');
+  expect(last()).toEqual(['ac3', 'eac3']);
+  await av.noteLie({decode: ['eac3']});
+  expect([sent.length, mockBox.asked]).toEqual([3, 1]);
+  mockBox.answers = {...mockBox.answers, hdr: ['hdr10', 'hlg']};
+  await outputs();
+  expect([sent.length, mockBox.asked]).toEqual([4, 2]);
+});

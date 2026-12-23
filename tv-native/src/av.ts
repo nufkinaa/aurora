@@ -112,8 +112,10 @@ const loadHung = (): Promise<Hung> => AsyncStorage.getItem(HUNG_KEY).then(v => (
 const keepHung = (kept: Hung) => AsyncStorage.setItem(HUNG_KEY, JSON.stringify(kept)).catch(() => {});
 
 const LESS_AGAIN_MS = 5000;
-const read = async (n: AvNative) => {
-  const [caps, lies] = await Promise.all([n.getCapabilities(), loadLies()]);
+let box: NativeAv | null = null; // its last answer
+const read = async (n: AvNative, known: NativeAv | null = null) => {
+  const [caps, lies] = await Promise.all([known || n.getCapabilities(), loadLies()]);
+  box = caps;
   return buildReport(caps, mergeLies(lies, hung), isPhone() ? 'phone' : 'tv');
 };
 let said: Awaited<ReturnType<typeof read>> | null = null;
@@ -150,7 +152,8 @@ const watchOutputs = (n: AvNative) => {
 };
 
 /** Say what this box can play, to the server at `serverKey` (once per launch
- *  per server; `force` sends it again — after a lie, or another screen). */
+ *  per server; `force` sends it again, after a lie or on another screen, from
+ *  what the box said last: a film may stand still meanwhile). */
 export const reportCaps = (post: (r: unknown) => Promise<{id?: string}>, serverKey: string, force = false): Promise<string | null> => {
   const n = native();
   if (!n) return Promise.resolve(null);
@@ -159,7 +162,7 @@ export const reportCaps = (post: (r: unknown) => Promise<{id?: string}>, serverK
   reportedFor = serverKey;
   reporting = (async () => {
     try {
-      const report = (said = await read(n));
+      const report = (said = await read(n, force ? box : null));
       multichannel = takesMultichannel(report.audio);
       dolby = takesDolby(report.audio);
       AsyncStorage.setItem(MC_KEY, dolby ? 'dolby' : multichannel ? '1' : '0').catch(() => {});
