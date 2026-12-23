@@ -250,9 +250,10 @@ export const lieFrom = (
     return null;
   }
   if (dec) {
-    const audioSide = /audio\/|MediaCodecAudioRenderer/i.test(detail);
-    const videoSide = /video\/|MediaCodecVideoRenderer/i.test(detail);
-    if (audioSide && !videoSide) return play.audio === 'decode' && facts.audioCodec ? {decode: [facts.audioCodec]} : null;
+    // (who failed says it: the text names the file's container as well, which is "video/…" for its sound too)
+    const videoSide = /MediaCodecVideoRenderer/i.test(detail) || (/video\//i.test(detail) && !/MediaCodecAudioRenderer/i.test(detail));
+    const audioSide = !videoSide && /audio\/|MediaCodecAudioRenderer/i.test(detail);
+    if (audioSide) return play.audio === 'decode' && facts.audioCodec ? {decode: [facts.audioCodec]} : null;
     if (videoSide && facts.videoCodec) return {video: [facts.videoProfile ? `${facts.videoCodec}:${facts.videoProfile}` : facts.videoCodec]};
   }
   return null;

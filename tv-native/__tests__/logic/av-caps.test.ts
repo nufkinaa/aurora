@@ -112,6 +112,17 @@ describe('the lies', () => {
     expect(lieFrom({detail: 'ERROR_CODE_DECODING_FORMAT_UNSUPPORTED video/hevc'}, pass, {...facts, videoProfile: null})).toEqual({video: ['hevc']});
     expect(lieFrom({detail: 'ERROR_CODE_DECODER_INIT_FAILED MediaCodecAudioRenderer audio/eac3'}, {mode: 'direct', audio: 'decode'}, facts)).toEqual({decode: ['eac3']});
   });
+  // what react-native-video sends of a decoder that will not start (ExoPlayer's own words)
+  const refused = (renderer: string, sample: string, supported = 'YES') => ({
+    detail: `ExoPlaybackException: ERROR_CODE_DECODER_INIT_FAILED androidx.media3.exoplayer.ExoPlaybackException: ${renderer} error, index=1, format=Format(2, null, video/x-matroska, ${sample}, -1, en, [-1, -1, -1.0, null], [6, 48000]), format_supported=${supported}`,
+    code: '24001',
+  });
+  test('a sound decoder that will not start says nothing of the picture, whatever container the film is in', () => {
+    const film = refused('MediaCodecAudioRenderer', 'audio/eac3, null');
+    expect(lieFrom(film, {mode: 'direct', audio: 'decode'}, facts)).toEqual({decode: ['eac3']});
+    expect(lieFrom(film, pass, facts)).toBeNull();
+    expect(lieFrom(refused('MediaCodecVideoRenderer', 'video/hevc, hvc1.2.4.L153.90'), pass, facts)).toEqual({video: ['hevc:main10']});
+  });
   test('not a lie: damaged bytes, the network, a start the server did not decide, a non-direct start', () => {
     expect(lieFrom({detail: 'ERROR_CODE_DECODING_FAILED video/hevc', code: '24003'}, pass, facts)).toBeNull();
     expect(lieFrom({detail: 'ERROR_CODE_IO_NETWORK_CONNECTION_FAILED', code: '22001'}, pass, facts)).toBeNull();
