@@ -160,6 +160,43 @@ describe('a party made from the title’s page, of a film begun before', () => {
   });
 });
 
+describe('the film is over here, and nobody says any more where theirs is', () => {
+  const over = async () => {
+    answers({playing: true, position: 5980});
+    await opened(film);
+    await picture();
+    await wait(4000);
+    await report(5999, 1);
+    await state('sync', true, 5999);
+    await act(async () => mockVideo.props.onEnd());
+    for (let i = 0; i < 20 && !said().includes('The end'); i++) await wait(250); // (its words come a moment later)
+    expect(said()).toContain('The end');
+    mockVideo.seeks.length = 0;
+  };
+
+  test('the last page stays', async () => {
+    await over();
+    await wait(60000);
+    expect(mockVideo.seeks).toEqual([]);
+    expect(said()).toContain('The end');
+  });
+
+  test('...also when the line was away for a moment', async () => {
+    await over();
+    await told('party_joined', {party: room({playing: true, position: 6004}), rejoin: true});
+    await wait(5000);
+    expect(mockVideo.seeks).toEqual([]);
+    expect(said()).toContain('The end');
+  });
+
+  test('somebody goes back into it: along', async () => {
+    await over();
+    await state('seek', true, 5000, {at: Date.now() + 400, by: 'Dana'});
+    expect(mockVideo.seeks).toEqual([5000]);
+    expect(said()).not.toContain('The end');
+  });
+});
+
 describe('the party is over', () => {
   const together = async (o: object = {}) => {
     answers({playing: true, position: 500}, o);

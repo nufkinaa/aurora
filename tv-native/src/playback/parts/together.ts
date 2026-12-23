@@ -178,6 +178,8 @@ const makeSync = (p: Session) => {
     // The leader's tick moves nobody who is not far off, and nobody at all while a frame is held, or while
     // the film is on its way to a place already (a tick comes every three seconds, a stream takes longer).
     if (tick && (holding || settling())) return;
+    // (over here, and there: its last page stays)
+    if (st.kind === 'sync' && p.over && Math.abs(now - Math.min(target, p.dur)) <= SYNC.farOver) return;
     const farOver = slow ? SYNC.farOverHeavy : SYNC.farOver;
     if (tick && st.playing === !p.s.paused && Math.abs(now - target) <= farOver) return;
     stopStart();
@@ -458,7 +460,8 @@ export const useTogether = (p: Session) => {
       const slow = p.s.onServer || p.isTorrent;
       const due = now >= lookAt;
       if (due) lookAt = now + SYNC.alignEveryMs;
-      if (decide(p.time() - targetOf(st, serverNow()), {heavy: slow, sinceFixMs: now - fixedAt, due}).act === 'seek') {
+      // (once theirs is over too, the last word of it goes on counting: no further than the film is long)
+      if (decide(p.time() - Math.min(targetOf(st, serverNow()), p.dur || Infinity), {heavy: slow, sinceFixMs: now - fixedAt, due}).act === 'seek') {
         fixedAt = now;
         p.partyEcho = now + 4000; // let it land before looking again
         p.seekNow(targetOf(st, serverNow()) + (slow ? 0 : SYNC.seekLead));
