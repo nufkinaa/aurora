@@ -32,7 +32,7 @@ const PAGES = [
   { name: "a film that is here", hash: film, ready: ".title-page .btn" },
   { name: "a film that is not", hash: "#/discover/movie/tt7200006", ready: ".title-page .btn" },
   { name: "a show, some of it here", hash: show, ready: ".episodes .ep" },
-  { name: "a show: the next season", hash: (lib) => `${show(lib)}?s=2`, ready: ".episodes .ep" },
+  { name: "a show: the next season", hash: (lib) => `${show(lib)}?s=2&e=1`, ready: ".episodes .ep" },
   { name: "a show that is not", hash: "#/discover/series/tt7200102", ready: ".episodes .ep" },
   { name: "My List", hash: "#/list", ready: ".grids .card" },
   { name: "My List: Edit", hash: "#/list", ready: ".grids .card", then: tapOn('[data-ui="mylist.edit"]') },

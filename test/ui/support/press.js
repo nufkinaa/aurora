@@ -434,6 +434,8 @@ const press = async (h, { which, person, all = false, deep = 3, allow = [], seen
         const left = r.b.at === `/${from}` && CLOSES.test(c.said); // (that was the way back)
         // (one page beside another, as Settings has them on an iPad, is no step: Back leaves both)
         const beside = def.beside && def.beside.test(c.said);
+        // (a page opened together with a sheet of its own: Back closes that first)
+        if (r.b.over.length > (beside ? 0 : base.over.length)) await back(r.b.at, r.b.over.length - 1);
         const b = left ? null : r.b.at.startsWith("/#") ? await back(beside ? `/${from}` : base.at, beside ? 0 : base.over.length) : null;
         if (b) end = b;
         here = b || beside || left || r.told || r.went || !r.b.at.startsWith("/#") ? null : [];
