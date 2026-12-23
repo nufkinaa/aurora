@@ -66,6 +66,7 @@ const PROC = {
   "net/ipv4/tcp_congestion_control": "cubic",
   "net/core/default_qdisc": "fq_codel",
   "net/ipv4/tcp_slow_start_after_idle": "1",
+  "net/ipv4/tcp_notsent_lowat": "4294967295",
   "net/ipv4/tcp_available_congestion_control": "reno cubic",
   "net/core/rmem_max": "212992",
   "net/core/wmem_max": "212992",
@@ -147,6 +148,7 @@ test("apply: BBR, fq on every queue of the card, no slow start after a pause, ke
     assert.equal(s.cc, "bbr");
     assert.equal(s.defaultQdisc, "fq");
     assert.equal(s.slowStartAfterIdle, "0");
+    assert.equal(s.notsentLowat, "1048576", "a jump does not wait behind 4 MB of the film that is loading");
     assert.equal(s.queue, "fq");
     assert.equal(s.queueNow, true);
     assert.equal(s.file, true);
@@ -155,7 +157,7 @@ test("apply: BBR, fq on every queue of the card, no slow start after a pause, ke
     assert.doesNotMatch(sb.queues(), /fq_codel/, "both children of mq are fq now");
     assert.match(sb.queues(), /^qdisc mq 8001: root/m, "the multi-queue root stays, with a handle of its own");
     const conf = sb.file(CONF);
-    for (const l of ["net.core.default_qdisc = fq", "net.ipv4.tcp_congestion_control = bbr", "net.ipv4.tcp_slow_start_after_idle = 0", "net.core.rmem_max = 7500000"]) assert.ok(conf.includes(l), conf);
+    for (const l of ["net.core.default_qdisc = fq", "net.ipv4.tcp_congestion_control = bbr", "net.ipv4.tcp_slow_start_after_idle = 0", "net.ipv4.tcp_notsent_lowat = 1048576", "net.core.rmem_max = 7500000"]) assert.ok(conf.includes(l), conf);
     assert.equal(sb.file(MODS).trim(), "tcp_bbr");
     assert.ok(sb.calls().includes("modprobe tcp_bbr"));
     assert.match(sb.file(STATE), /^cc=cubic$/m);
@@ -173,6 +175,7 @@ test("undo after two applies: the values from before the FIRST one, files gone",
     assert.equal(u.cc, "cubic");
     assert.equal(u.defaultQdisc, "fq_codel");
     assert.equal(u.slowStartAfterIdle, "1");
+    assert.equal(u.notsentLowat, "4294967295");
     assert.equal(u.queue, "fq_codel");
     assert.equal(u.queueNow, true);
     assert.equal(sb.proc("net/core/rmem_max"), "212992");
@@ -180,6 +183,20 @@ test("undo after two applies: the values from before the FIRST one, files gone",
     assert.equal(sb.file(CONF), null);
     assert.equal(sb.file(MODS), null);
     assert.equal(sb.file(STATE), null);
+  } finally { sb.done(); }
+});
+
+test("a server where the helper before this one was applied: the way back learns the new value", { skip: SKIP }, () => {
+  const sb = sandbox({ proc: { "net/ipv4/tcp_congestion_control": "bbr", "net/ipv4/tcp_slow_start_after_idle": "0" } });
+  try {
+    const f = path.join(sb.root, ...STATE.split("/"));
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    fs.writeFileSync(f, "cc=cubic\nqdisc=fq_codel\nssai=1\nrmem=212992\nwmem=212992\nqueue=fq_codel\n");
+    assert.equal(sb.run(["apply"]).notsentLowat, "1048576");
+    sb.run(["apply"]); // (the second must not take 1 MB for what was there)
+    const u = sb.run(["undo"]);
+    assert.equal(u.cc, "cubic");
+    assert.equal(u.notsentLowat, "4294967295");
   } finally { sb.done(); }
 });
 

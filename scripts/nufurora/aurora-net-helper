@@ -1,7 +1,8 @@
 #!/bin/bash
 # aurora-net-helper — the ONE root task Aurora may ask for about the network:
-# make the server send over TCP with BBR, the fq queue and no slow start after
-# a pause (what keeps films playing on lossy long lines), or put back what was
+# make the server send over TCP with BBR, the fq queue, no slow start after a
+# pause (what keeps films playing on lossy long lines) and less waiting in the
+# socket (what lets a jump past the film that is loading), or put back what was
 # there.
 # The admin's Server → "Network for streaming" (docs/nufurora.md).
 #
@@ -13,8 +14,9 @@
 #
 # Commands (one line of JSON on stdout each time, exit 0 when ok):
 #   status   what is in force now, and whether this helper's settings are there
-#   apply    BBR + fq + no slow start after a pause, now and after a reboot
-#            (and HTTP/3's UDP buffers raised to 7.5 MB, never lowered)
+#   apply    BBR + fq + no slow start after a pause + at most 1 MB unsent in a
+#            socket, now and after a reboot (and HTTP/3's UDP buffers raised to
+#            7.5 MB, never lowered)
 #   undo     the values from before the first apply; the settings files removed
 #   caddy-h2 Caddy serves HTTP/1.1 + HTTP/2 only (no HTTP/3: Caddy's QUIC has
 #            its own sending, which BBR does not steer). A marked block in the
@@ -65,6 +67,12 @@ CONF="$R/etc/sysctl.d/90-aurora-streaming.conf"
 MODS="$R/etc/modules-load.d/aurora-bbr.conf"
 STATE="$R/var/lib/aurora-net-helper/before"
 UDP_BUF=7500000
+# How much may lie in a socket that has not left yet. The kernel's own answer is "no
+# limit": over HTTP/2 a film that is loading puts up to 4 MB there, and what is asked for
+# next on the same connection (a jump in the film) waits until it is through. Less than
+# 1 MB is quicker still, but makes films slower on a fast line that loses a little
+# (docs/nufurora.md, tools/front-door/line.js).
+LOWAT=1048576
 CADDYFILE="$R/etc/caddy/Caddyfile"
 MARK_A="# aurora-net-helper: HTTP/1.1 + HTTP/2 only (Aurora admin -> Server -> Network for streaming)"
 MARK_B="# /aurora-net-helper"
@@ -141,9 +149,9 @@ set_queue() {
 status_json() { # $1 = extra JSON fields (already formatted, leading comma)
   local i
   i=$(iface)
-  printf '{"ok":true,"version":%d,"cc":%s,"defaultQdisc":%s,"slowStartAfterIdle":%s,"available":%s,"rmemMax":%s,"wmemMax":%s,"iface":%s,"queue":%s,"file":%s,"saved":%s,"caddy":%s,"caddyLine":%s%s}\n' \
+  printf '{"ok":true,"version":%d,"cc":%s,"defaultQdisc":%s,"slowStartAfterIdle":%s,"notsentLowat":%s,"available":%s,"rmemMax":%s,"wmemMax":%s,"iface":%s,"queue":%s,"file":%s,"saved":%s,"caddy":%s,"caddyLine":%s%s}\n' \
     "$VERSION" "$(jstr "$(rd net/ipv4/tcp_congestion_control)")" "$(jstr "$(rd net/core/default_qdisc)")" \
-    "$(jstr "$(rd net/ipv4/tcp_slow_start_after_idle)")" "$(jstr "$(rd net/ipv4/tcp_available_congestion_control)")" \
+    "$(jstr "$(rd net/ipv4/tcp_slow_start_after_idle)")" "$(jstr "$(rd net/ipv4/tcp_notsent_lowat)")" "$(jstr "$(rd net/ipv4/tcp_available_congestion_control)")" \
     "$(jstr "$(rd net/core/rmem_max)")" "$(jstr "$(rd net/core/wmem_max)")" \
     "$(jstr "$i")" "$(jstr "$(queue_kind "$i")")" \
     "$([ -f "$CONF" ] && echo true || echo false)" "$([ -s "$STATE" ] && echo true || echo false)" \
@@ -172,6 +180,8 @@ case "$ACTION" in
         "$(rd net/core/rmem_max)" "$(rd net/core/wmem_max)" "$(queue_kind "$i")" > "$STATE.tmp" && mv -f "$STATE.tmp" "$STATE" \
         || out_fail write "could not write $STATE"
     fi
+    # (the note of an older helper does not know this one)
+    grep -q '^lowat=' "$STATE" || printf 'lowat=%s\n' "$(rd net/ipv4/tcp_notsent_lowat)" >> "$STATE" || out_fail write "could not write $STATE"
     rmem=$(rd net/core/rmem_max); wmem=$(rd net/core/wmem_max)
     num "$rmem" && [ "$rmem" -ge "$UDP_BUF" ] || rmem=$UDP_BUF
     num "$wmem" && [ "$wmem" -ge "$UDP_BUF" ] || wmem=$UDP_BUF
@@ -182,6 +192,7 @@ case "$ACTION" in
       echo "net.core.default_qdisc = fq"
       echo "net.ipv4.tcp_congestion_control = bbr"
       echo "net.ipv4.tcp_slow_start_after_idle = 0"
+      echo "net.ipv4.tcp_notsent_lowat = $LOWAT"
       echo "net.core.rmem_max = $rmem"
       echo "net.core.wmem_max = $wmem"
     } > "$CONF.tmp" && mv -f "$CONF.tmp" "$CONF" || out_fail write "could not write $CONF"
@@ -189,6 +200,7 @@ case "$ACTION" in
     wr net/core/default_qdisc fq || out_fail sysctl "the kernel refused the fq queue"
     wr net/ipv4/tcp_congestion_control bbr || out_fail sysctl "the kernel refused BBR"
     wr net/ipv4/tcp_slow_start_after_idle 0 || out_fail sysctl "the kernel refused slow_start_after_idle"
+    wr net/ipv4/tcp_notsent_lowat "$LOWAT" || out_fail sysctl "the kernel refused tcp_notsent_lowat"
     wr net/core/rmem_max "$rmem" || true
     wr net/core/wmem_max "$wmem" || true
     qnow=true
@@ -198,13 +210,14 @@ case "$ACTION" in
 
   undo)
     [ $# -eq 1 ] || out_fail args "undo takes no arguments"
-    cc=cubic; qdisc=fq_codel; ssai=1; rmem=""; wmem=""; queue=fq_codel
+    cc=cubic; qdisc=fq_codel; ssai=1; lowat=4294967295; rmem=""; wmem=""; queue=fq_codel
     if [ -s "$STATE" ]; then
       while IFS='=' read -r k v; do
         case "$k" in
           cc) word "$v" && cc=$v ;;
           qdisc) word "$v" && qdisc=$v ;;
           ssai) [[ "$v" =~ ^[01]$ ]] && ssai=$v ;;
+          lowat) num "$v" && lowat=$v ;;
           rmem) num "$v" && rmem=$v ;;
           wmem) num "$v" && wmem=$v ;;
           queue) word "$v" && queue=$v ;;
@@ -216,6 +229,7 @@ case "$ACTION" in
     wr net/core/default_qdisc "$qdisc" || out_fail sysctl "the kernel refused the queue $qdisc"
     wr net/ipv4/tcp_congestion_control "$cc" || out_fail sysctl "the kernel refused $cc"
     wr net/ipv4/tcp_slow_start_after_idle "$ssai" || true
+    wr net/ipv4/tcp_notsent_lowat "$lowat" || true
     [ -n "$rmem" ] && { wr net/core/rmem_max "$rmem" || true; }
     [ -n "$wmem" ] && { wr net/core/wmem_max "$wmem" || true; }
     qnow=true

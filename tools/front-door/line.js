@@ -1,13 +1,15 @@
 #!/usr/bin/env node
 // What a limit on the bytes that wait in a connection (net.ipv4.tcp_notsent_lowat) does for a
-// person and costs the server. Aurora does not set it (2026-12-23): a jump comes much sooner, but
-// two films on a fast line that loses a little run closer to empty (films, 200:1). The kernel's own
-// TCP between three network namespaces: a private Aurora with one film behind a stand-in for Caddy
-// (front.go), a router with the rate, the queue, the loss and the delay, and the person (HTTP/2 with
-// the windows of a browser). BBR and fq, as on nufurora. Linux with Go, as root:
+// person and costs the server. Aurora's helper sets 1 MB (2026-12-23): a jump comes two to five
+// times sooner on lines up to 100 Mbit/s. With 128 kB it comes sooner still, but films get slower
+// on a fast line that loses a little (full and films, 200:1). The kernel's own TCP between three
+// network namespaces: a private Aurora with one film behind a stand-in for Caddy (front.go), a
+// router with the rate, the queue, the loss and the delay, and the person (HTTP/2 with the windows
+// of a browser). BBR and fq, as on
+// nufurora. Linux with Go, as root:
 //
 //   sudo env "PATH=$PATH" node tools/front-door/line.js <work folder> [--do jump,full,films,cpu]
-//        [--lines 20,50,8:1,200] [--ways 0,131072/16] [--rounds 4] [--rtt 72] [--films 1] [--busy 4]
+//        [--lines 20,50,8:1,200] [--ways 0,1048576] [--rounds 4] [--rtt 72] [--films 1] [--busy 4]
 //
 //   --lines   Mbit/s[:percent lost], several with commas
 //   --ways    the limits compared, in bytes; 0 = none; 131072/16 = and a socket may hold 16 MB in
@@ -127,7 +129,7 @@ const main = async () => {
     c.on("exit", () => { kids.delete(c); const b = cpu(), o = JSON.parse(out.trim().split("\n").pop()); if (a) for (const k of ["node", "front", "all"]) o[k] = Math.round((b[k] - a[k]) / o.gb); ok(o); });
   });
 
-  const ways = arg("ways", "0,131072/16").split(","), rows = [];
+  const ways = arg("ways", "0,1048576").split(","), rows = [];
   for (const what of arg("do", "jump").split(",")) for (const l of what === "cpu" ? ["0"] : arg("lines", "20").split(",")) {
     const [mbit, loss = 0] = l.split(":").map(Number), got = ways.map(() => []);
     line(mbit, loss);

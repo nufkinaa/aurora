@@ -17,7 +17,7 @@ const SNMP = (out, retrans) => [
   "",
 ].join("\n");
 
-const linux = ({ cc = "cubic", qdisc = "fq_codel", ssai = "1", helper = null, counters = [1000, 1] } = {}) => {
+const linux = ({ cc = "cubic", qdisc = "fq_codel", ssai = "1", lowat = "4294967295", helper = null, counters = [1000, 1] } = {}) => {
   let t = 1_000_000;
   const calls = [];
   Object.assign(deps, {
@@ -26,7 +26,7 @@ const linux = ({ cc = "cubic", qdisc = "fq_codel", ssai = "1", helper = null, co
     readProc: (rel) => {
       const sys = {
         "sys/net/ipv4/tcp_congestion_control": cc, "sys/net/core/default_qdisc": qdisc,
-        "sys/net/ipv4/tcp_slow_start_after_idle": ssai, "sys/net/ipv4/tcp_available_congestion_control": "reno cubic bbr",
+        "sys/net/ipv4/tcp_slow_start_after_idle": ssai, "sys/net/ipv4/tcp_notsent_lowat": lowat, "sys/net/ipv4/tcp_available_congestion_control": "reno cubic bbr",
       };
       if (rel === "net/snmp") return SNMP(counters[0], counters[1]);
       if (rel in sys) return sys[rel] + "\n";
@@ -42,6 +42,7 @@ const linux = ({ cc = "cubic", qdisc = "fq_codel", ssai = "1", helper = null, co
       cc = args[0] === "apply" ? "bbr" : "cubic";
       qdisc = args[0] === "apply" ? "fq" : "fq_codel";
       ssai = args[0] === "apply" ? "0" : "1";
+      if (nettune._internals.versionOf(helper) >= 2) lowat = args[0] === "apply" ? "1048576" : "4294967295";
       return { code: 0, stdout: JSON.stringify({ ok: true, cc, queue: qdisc, queueNow: true }) + "\n", stderr: "" };
     },
   });
@@ -122,6 +123,18 @@ test("an older helper on the server is called out", async () => {
   linux({ helper: "#!/bin/bash\nVERSION=1\n" });
   deps.repoText = () => "VERSION=2\n";
   assert.equal((await nettune.status()).helper.outdated, true);
+});
+
+test("the helper that also limits what waits in a connection: on once that is set too, and its first version stays on without", async () => {
+  const applied = { cc: "bbr", qdisc: "fq", ssai: "0" };
+  linux({ ...applied, helper: "VERSION=1\n" });
+  assert.equal((await nettune.status()).on, true, "all that this helper can do is done");
+  linux({ ...applied, helper: "VERSION=2\n" });
+  assert.equal((await nettune.status()).on, false, "installed anew: there is something to turn on");
+  const a = await nettune.run("apply");
+  assert.equal(a.status.on, true);
+  assert.equal(a.status.unsent, 1048576);
+  assert.equal((await nettune.run("undo")).status.on, false);
 });
 
 test("data sent twice: over the kept minutes, and since the server started", async () => {
