@@ -7,6 +7,7 @@ const realtime = require("../realtime");
 const telemetry = require("../telemetry");
 const authz = require("../lib/authz");
 const { deviceWord } = require("../lib/util");
+const { wallOf } = require("../lib/wallclock");
 
 const router = express.Router();
 // Imports that have to stay inside functions (circular), asked for once instead of
@@ -964,10 +965,10 @@ router.post("/api/profiles/:id/taste/answer", gate, (req, res) => {
   });
 });
 
-// Aurora Wrapped: this profile's viewing, aggregated from the telemetry sessions (a
-// ring buffer, so the payload carries `since` and the UI never pretends it is a full
-// year), plus started/finished counts from progress and best-effort genres through
-// the library.
+// Aurora Wrapped: this profile's viewing in the year the apps name, aggregated from the
+// telemetry sessions (a ring buffer, so the payload carries `since` and the UI never
+// pretends it is a full year), plus started/finished counts from progress and best-effort
+// genres through the library.
 router.get("/api/profiles/:id/wrapped", gate, (req, res) => {
   const p = profiles.list().find((x) => x.id === req.params.id);
   // genres: match the watched titles against the library, weight by seconds. A title
@@ -990,7 +991,9 @@ router.get("/api/profiles/:id/wrapped", gate, (req, res) => {
     }
     return fits.get(name);
   });
-  const w = telemetry.wrappedFor(p, allows);
+  const wall = wallOf();
+  const year = telemetry.wrapYear(wall);
+  const w = telemetry.wrappedFor(p, allows, { wall, year });
   if (w.empty) return res.json({ empty: true });
   const genreSec = new Map();
   for (const t of w.titlesFull || []) {
@@ -1019,11 +1022,13 @@ router.get("/api/profiles/:id/wrapped", gate, (req, res) => {
     .map(([name, sec]) => ({ name, sec }));
   delete w.titlesFull;
 
-  // commitment issues: how many shows were started vs actually finished
+  // commitment issues: how many shows were started vs actually finished, that year
   const progress = profiles.getProgress(req.params.id);
   let started = 0;
   let finished = 0;
   for (const row of Object.values(progress)) {
+    // (marked by hand and never played: the day it was marked)
+    if (wall(row.updatedAt || row.markedAt || 0).getUTCFullYear() !== year) continue;
     if (row.finished) finished++;
     else if (row.position > 0) started++;
   }
@@ -1034,7 +1039,7 @@ router.get("/api/profiles/:id/wrapped", gate, (req, res) => {
   // Children-mode accounts are not in the field, nor is anyone under an hour.
   try {
     if (!profiles.kidsOf(p.id)) {
-      const rows = profiles.list().filter((x) => !profiles.kidsOf(x.id)).map((x) => ({ id: x.id, sec: telemetry.secondsOf(x) }));
+      const rows = profiles.list().filter((x) => !profiles.kidsOf(x.id)).map((x) => ({ id: x.id, sec: telemetry.secondsOf(x, undefined, year) }));
       // (this person's own seconds are the ones just counted: the place always agrees with the hours shown)
       const mine = rows.find((r) => r.id === p.id);
       if (mine) mine.sec = w.totalSec;

@@ -2,6 +2,7 @@
 // becomes, driven the ways a person drives it.
 const assert = require("node:assert/strict");
 const { suite, signIn: enter, PHONE, assertNoHorizontalOverflow } = require("./helpers");
+const path = require("node:path");
 const ws = require("./support/wrapped-seed");
 
 // a real PNG for one poster: the top title's art comes from the metadata
@@ -11,7 +12,7 @@ const PNG = ws.plainPng(200, 300, [70, 40, 120]);
 const ui = suite({
   // (the household for the leaderboard: three more people with hours — Wren's 136 make second of four;
   // Tiny is under an hour and Kiddo is in children mode: neither is in the field)
-  server: { seed: ws.seed({ rich: "Wren", tiny: "Tiny", kids: "Kiddo" }, { pngs: { tt8300002: PNG }, field: { Dana: 150, Noor: 130, Avi: 90 } }) },
+  server: { preload: [path.join(__dirname, "support", "wrapped-clock.js")], seed: ws.seed({ rich: "Wren", tiny: "Tiny", kids: "Kiddo" }, { pngs: { tt8300002: PNG }, field: { Dana: 150, Noor: 130, Avi: 90 } }) },
   setup: async (srv) => {
     srv.profiles.rich = await srv.api.createProfile("Wren", { open: true });
     srv.profiles.tiny = await srv.api.createProfile("Tiny", { open: true });
