@@ -237,10 +237,10 @@ const sumHours = (f, now, hours) => {
   return s;
 };
 
-// Everything the admin's Errors view needs. `q`: { app, version, model, level }.
+// Everything the admin's Errors view needs. `q`: { app, version, model, level, since }.
 const summary = (q = {}, now = Date.now(), opts = {}) => {
   const latest = latestVersions(opts.latest);
-  let rows = Object.values(state.fps).map((f) => view(f, now, latest));
+  let rows = Object.values(state.fps).filter((f) => !(f.last < q.since)).map((f) => view(f, now, latest));
   if (q.app) rows = rows.filter((r) => r.app === q.app);
   if (q.level) rows = rows.filter((r) => r.level === q.level);
   if (q.version) rows = rows.filter((r) => r.versions[q.version]);

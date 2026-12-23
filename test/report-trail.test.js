@@ -271,3 +271,17 @@ test("a report from an old client (no trail) is filed as before; a new one keeps
   const all = require("../src/routes/reports");
   assert.ok(all.openCount() >= 2);
 });
+
+test("a report says what this kind of app ran into just now, also where a hundred kinds of error are older and wider", () => {
+  const { errors, _reset } = require("../src/lib/tel");
+  _reset();
+  const now = Date.now();
+  const env = { app: "web", v: "1.0", device: "desktop", model: "chrome 140", os: "windows", net: "ok", auth: "open", flags: [] };
+  const word = (i) => String.fromCharCode(97 + (i % 26)) + String.fromCharCode(97 + Math.floor(i / 26));
+  for (let i = 0; i < 110; i++) for (const box of ["boxaaaaaaaaaaaa1", "boxaaaaaaaaaaaa2"]) errors.record([{ k: "js", m: `old fault ${word(i)}` }], env, box, now - 3 * 86400 * 1000);
+  errors.record([{ k: "js", m: "the one they are reporting" }], env, "boxaaaaaaaaaaaa3", now - 60000);
+  errors.record([{ k: "js", m: "another app's" }], { ...env, app: "tv" }, "boxaaaaaaaaaaaa4", now - 60000);
+  try {
+    assert.deepEqual(lib.serverFacts({ app: "web", now }).appErrors.map((e) => [e.m, e.ago]), [["the one they are reporting", 60]]);
+  } finally { _reset(); }
+});

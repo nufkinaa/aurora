@@ -128,8 +128,8 @@ const serverFacts = ({ profileId = null, clientId = null, app = null, now = Date
   // the kinds of error this kind of app reported in the last quarter of an hour (lib/tel —
   // counted by kind, never by person: these may be anyone's on the same app)
   out.appErrors = safe(() => {
-    const rows = require("./tel/errors").summary({ app: app || undefined }, now).top || [];
-    return rows.filter((r) => now - r.last <= 15 * 60 * 1000).slice(0, 6).map((r) => ({ kind: r.kind, level: r.level, m: str(r.message, 160), n: r.n, devices: r.devices, ago: Math.round((now - r.last) / 1000) }));
+    const rows = require("./tel/errors").summary({ app: app || undefined, since: now - 15 * 60 * 1000 }, now).top || [];
+    return rows.slice(0, 6).map((r) => ({ kind: r.kind, level: r.level, m: str(r.message, 160), n: r.n, devices: r.devices, ago: Math.round((now - r.last) / 1000) }));
   });
   for (const k of Object.keys(out)) if (out[k] === undefined) delete out[k];
   return out;
