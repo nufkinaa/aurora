@@ -156,7 +156,7 @@ const DEVICE: Record<string, Record<string, string>> = {
   'api.ts': {
     audienceCb: "the app's one handler (AppRoot: children mode followed when an answer's audience changes)",
     lockedOutCb: "the app's one handler (AppRoot: this device's profile is shut to it)",
-    shut: 'the profile the server shut to this device; forgotten when one is entered',
+    shut: 'the profile the server shut to this device; forgotten with the token it was refused to',
     refused: 'places a shut profile refused, keyed by that profile and sent only as it',
     baseUrl: 'which server',
     token: 'a credential: App.tsx sets and clears it around every profile change',
@@ -228,7 +228,7 @@ const DEVICE: Record<string, Record<string, string>> = {
     lastDown: 'key timing',
   },
   'homeScreen.ts': {noticesOn: 'this TV’s notifications: the box’s switch and the active person’s together', deviceNotices: 'a device-level setting (this TV’s notifications)', appRun: 'the runs of the app root (a new Activity), for the launch link'},
-  'navLock.ts': {lastNav: 'a debounce stamp', openedAt: 'the same, by the clock that only goes forward'},
+  'navLock.ts': {lastNav: 'a debounce stamp'},
   'navSection.ts': {newSeen: 'which release this TV has seen', newSubs: 'listeners', meSubs: 'listeners (who shows a profile record: told when it changes)'},
   'myList.ts': {changedFns: 'listeners'},
   'overlay.ts': {subs: 'listeners'},

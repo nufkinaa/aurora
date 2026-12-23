@@ -7,21 +7,20 @@
 // 2. A short global time gate for double-presses landing on the SAME still-
 //    focused screen within one JS flush (where isFocused() is still true).
 //    Kept short: a long window eats fast *intentional* presses and reads as lag.
-//    By the clock that only goes forward: a TV that finds its Wi-Fi puts its own clock right, and put back by
-//    ten minutes, no page opened for ten minutes.
-declare const performance: {now: () => number};
 let lastNav = 0;
-let openedAt = -Infinity;
 /** When the last navigation was let through (routeTiming.ts times screens from it). */
 export const lastNavAt = () => lastNav;
 
 const GATE_MS = 350;
-/** How long until a navigation is let through again. */
-export const navWait = () => Math.max(0, openedAt + GATE_MS - performance.now());
+/** How long until a navigation is let through again. (A clock that was put back says less than nothing has
+ *  passed: until it had caught up, no page opened any more.) */
+export const navWait = () => {
+  const since = Date.now() - lastNav;
+  return since < 0 || since >= GATE_MS ? 0 : GATE_MS - since;
+};
 
 export const navReady = (): boolean => {
   if (navWait()) return false;
-  openedAt = performance.now();
   lastNav = Date.now();
   return true;
 };
