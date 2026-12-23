@@ -12,6 +12,7 @@ import {tuning} from '../tuning';
 
 const GATHER_MS = 450;
 const CHAIN_MS = 900;
+const COARSE = 3.5; // times the window: a finger's width on the line is half a minute of a film, and a held key flies past more
 
 /** "+10 s", "+1 min 30 s" */
 export const jumpWords = (sec: number) => {
@@ -58,7 +59,8 @@ export const addSeek = (p: Session) => {
       p.stopCount();
       p.set({ended: false, series: null, how: null, ...(p.ours() ? null : {paused: false})});
     }
-    const loose = p.looseSeek && !p.ours();
+    const window = p.looseSeek && !p.ours() && !p.isTorrent ? tuning().seekWindowMs / 1000 : 0;
+    const near = p.looseSeek === 'coarse' ? window * COARSE : window;
     p.looseSeek = false;
     console.log(`[player] seek ${p.cur.toFixed(1)} -> ${target.toFixed(1)}`);
     // (stopped, being made again, or not loaded yet: the place it was to come to is this one now)
@@ -96,10 +98,10 @@ export const addSeek = (p: Session) => {
     const snap = tuning().seekSnapMs;
     if (snap > 0 && !p.s.onServer) target = seekOnKey(target, p.keys, snap / 1000);
     // (a person's own seek may land on a whole picture close by; a resume, a party, a skip land exactly)
-    p.video.current?.seek(toMedia(p.clockBase, target), loose && !p.isTorrent ? tuning().seekWindowMs / 1000 : 0);
+    p.video.current?.seek(toMedia(p.clockBase, target), near);
     p.cur = p.clockCur = target;
     p.clockAt = Date.now();
-    p.settle = {target, at: Date.now()};
+    p.settle = {target, at: Date.now(), near};
   };
 
   p.seekTo = sec => {

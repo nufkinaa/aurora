@@ -46,7 +46,7 @@ export const addScrub = (p: Session) => {
       if (target != null) p.show();
       return;
     }
-    p.looseSeek = true;
+    p.looseSeek = glided ? 'coarse' : true;
     p.marker.set({t: target, thumb: true});
     p.seekNow(target);
     p.show();

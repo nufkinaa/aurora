@@ -202,5 +202,7 @@ describe('after the seek', () => {
     expect(settleHolds(st, 498.5, 300)).toBe(false); // there
     expect(settleHolds(st, 100, SETTLE_MAX_MS)).toBe(false); // gave up waiting
     expect(settleHolds(null, 100, 0)).toBe(false);
+    expect(settleHolds({...st, near: 5}, 495, 300)).toBe(false); // a coarse one: on the whole picture beside it
+    expect(settleHolds({...st, near: 5}, 100, 300)).toBe(true);
   });
 });

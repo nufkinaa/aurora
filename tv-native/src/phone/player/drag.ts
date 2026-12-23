@@ -41,7 +41,7 @@ export const makeDrag = (p: Session) => {
       const to = at.get();
       done();
       if (to == null) return;
-      p.looseSeek = true;
+      p.looseSeek = 'coarse';
       p.seekNow(to);
       p.show();
       const back = from;

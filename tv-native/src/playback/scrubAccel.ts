@@ -151,6 +151,6 @@ export const scrubAlreadyThere = (s: ScrubSession, target: number): boolean =>
   s.sought != null && Math.abs(target - s.sought) < 0.05;
 
 /** The marker stays on the target while the player still reports the old place: no jump back and forth. */
-export type Settle = {target: number; at: number} | null;
+export type Settle = {target: number; at: number; near?: number} | null; // near: how far beside it may land
 export const settleHolds = (st: Settle, reported: number, now: number): boolean =>
-  !!st && now - st.at < SETTLE_MAX_MS && Math.abs(reported - st.target) > SETTLE_NEAR_S;
+  !!st && now - st.at < SETTLE_MAX_MS && Math.abs(reported - st.target) > Math.max(SETTLE_NEAR_S, (st.near || 0) + 0.5);

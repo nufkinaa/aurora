@@ -14,7 +14,7 @@ type Tuning = {
   resumeOnKey: boolean;
   /** a seek lands on a keyframe this close to its target; 0 = exactly there */
   seekSnapMs: number;
-  /** the same, chosen by the player itself, for a viewer's seek */
+  /** the same, chosen by the player itself, for a viewer's seek (coarse, a finger on the line or a held key: 3.5 times it) */
   seekWindowMs: number;
   /** a start may begin on this much film once the line has filled the buffer that much faster than
    *  real time (150 = 1.5 times); 0 = off */

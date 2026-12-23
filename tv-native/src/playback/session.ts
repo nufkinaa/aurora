@@ -193,7 +193,7 @@ const moving = (lastTouch: number) => ({
   // seeking
   pendingSeek: null as number | null,
   seekTimer: null as ReturnType<typeof setTimeout> | null,
-  looseSeek: false,
+  looseSeek: false as boolean | 'coarse', // a person's own: it may land on a whole picture close by, which is there at once
   scrub: scrubClosed() as ScrubSession,
   settle: null as Settle,
   // where the marker is while it is moved; `thumb`: with its picture
