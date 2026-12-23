@@ -18,6 +18,16 @@
 //     For a request that waited its turn (lib/admission.js): somebody else may have
 //     had the same answer composed meanwhile. The stamp is worked out again.
 //
+//   KEPT READY. People come back after an hour, not within half a minute, and then waited
+//   for a Home composed from nothing. A route that can make its body without a request says
+//   so with `make`: its answers are made again behind the scenes, one at a time, in their
+//   turn (lib/admission.js): when the stamp has moved and stood still for SETTLE_MS
+//   (somebody watching saves every few seconds), once SETTLE_MS after one was made for a
+//   request (what it set going has landed by then), and every REFRESH_MS. So one that is up to
+//   READY_AGE_MS old may be sent. `soft` is the part of the stamp that may be behind by
+//   that much (the catalogue's lists; never what the person or their household did).
+//   For as long as somebody asked for it in the last READY_FOR_MS.
+//
 // MAX_AGE_MS bounds what a stamp cannot see (a background fetch landing). pool({
 // name, maxEntries, maxAgeMs }) makes a separate set, so a route with a key per
 // profile never pushes Home's answers out. Answers over SYNC_MAX are compressed on
@@ -28,6 +38,11 @@ const crypto = require("crypto");
 
 const MAX_AGE_MS = 30 * 1000;
 const MAX_ENTRIES = 64;
+const SETTLE_MS = 15 * 1000;
+const REFRESH_MS = 5 * 60 * 1000;
+const READY_AGE_MS = 10 * 60 * 1000;
+const READY_FOR_MS = 3 * 24 * 3600 * 1000;
+const LOOK_MS = 3000;
 const BR_QUALITY = 6; // the same as server.js
 const SYNC_MAX = 64 * 1024; // up to this size, compressing in place costs well under a millisecond
 
@@ -109,22 +124,23 @@ const pools = new Set();
 
 // A set of kept answers. See the note at the top.
 const pool = ({ name = "answers", maxEntries = MAX_ENTRIES, maxAgeMs = MAX_AGE_MS } = {}) => {
-  const entries = new Map(); // key -> { stamp, at, raw: Buffer, hash, br, gzip }
-  const stats = { hits: 0, misses: 0, notModified: 0, stored: 0 };
+  const entries = new Map(); // key -> { stamp, soft, at, raw: Buffer, hash, br, gzip }
+  const ready = new Map(); // key -> { stampNow, softNow, make, askedAt, seen, since }
+  const stats = { hits: 0, misses: 0, notModified: 0, stored: 0, ahead: 0 };
 
-  const get = (key, stamp, now = Date.now()) => {
+  const get = (key, stamp, now = Date.now(), soft = "", made = false) => {
     const e = entries.get(key);
     if (!e) return null;
-    if (e.stamp !== stamp || now - e.at > maxAgeMs) {
+    if (e.stamp !== stamp || (made ? now - e.at > READY_AGE_MS : e.soft !== soft || now - e.at > maxAgeMs)) {
       entries.delete(key);
       return null;
     }
     return e;
   };
 
-  const put = (key, stamp, body, now = Date.now()) => {
+  const put = (key, stamp, body, now = Date.now(), soft = "") => {
     const raw = Buffer.isBuffer(body) ? body : Buffer.from(String(body), "utf8");
-    const e = { stamp, at: now, raw, hash: crypto.createHash("sha1").update(raw).digest("base64url").slice(0, 22), br: null, gzip: null };
+    const e = { stamp, soft, at: now, raw, hash: crypto.createHash("sha1").update(raw).digest("base64url").slice(0, 22), br: null, gzip: null };
     entries.delete(key);
     entries.set(key, e);
     while (entries.size > maxEntries) entries.delete(entries.keys().next().value);
@@ -135,10 +151,17 @@ const pool = ({ name = "answers", maxEntries = MAX_ENTRIES, maxAgeMs = MAX_AGE_M
   const self = { name, stats, MAX_AGE_MS: maxAgeMs, MAX_ENTRIES: maxEntries };
 
   // See the note at the top. Returns true when the request has been answered.
-  self.begin = (req, res, { key, stamp }) => {
+  self.begin = (req, res, { key, stamp, soft = "", make = null }) => {
     const stampNow = typeof stamp === "function" ? stamp : () => stamp;
-    const ctx = { key, stampNow, stamp: stampNow(), send: res.send, pool: self };
-    const hit = get(key, ctx.stamp);
+    const softNow = typeof soft === "function" ? soft : () => soft;
+    const ctx = { key, stampNow, softNow, made: !!make, stamp: stampNow(), soft: softNow(), send: res.send, pool: self };
+    if (make) {
+      ready.delete(key); // (the last one asked for stands last)
+      ready.set(key, { stampNow, softNow, make, askedAt: Date.now(), seen: ctx.stamp, since: Date.now() });
+      while (ready.size > maxEntries) ready.delete(ready.keys().next().value);
+      watch();
+    }
+    const hit = get(key, ctx.stamp, Date.now(), ctx.soft, ctx.made);
     if (hit) {
       stats.hits++;
       deliver(req, res, hit, stats);
@@ -153,7 +176,7 @@ const pool = ({ name = "answers", maxEntries = MAX_ENTRIES, maxAgeMs = MAX_AGE_M
       res.send = ctx.send;
       if (res.statusCode === 200 && (typeof body === "string" || Buffer.isBuffer(body)) && !res.headersSent) {
         try {
-          return void deliver(req, res, put(key, ctx.stamp, body), stats);
+          return void deliver(req, res, put(key, ctx.stamp, body, Date.now(), ctx.soft), stats);
         } catch {}
       }
       return ctx.send.call(this, body);
@@ -166,7 +189,8 @@ const pool = ({ name = "answers", maxEntries = MAX_ENTRIES, maxAgeMs = MAX_AGE_M
     const ctx = res._kept;
     if (!ctx || ctx.pool !== self) return false;
     ctx.stamp = ctx.stampNow(); // what the answer about to be composed is built from
-    const hit = get(ctx.key, ctx.stamp);
+    ctx.soft = ctx.softNow();
+    const hit = get(ctx.key, ctx.stamp, Date.now(), ctx.soft, ctx.made);
     if (!hit) return false;
     stats.hits++;
     stats.misses--; // it was counted as a miss on arrival; it was answered from memory after all
@@ -175,12 +199,40 @@ const pool = ({ name = "answers", maxEntries = MAX_ENTRIES, maxAgeMs = MAX_AGE_M
     return true;
   };
 
+  // One look at the answers that are kept ready: the first that is due is made again.
+  let making = false;
+  const look = (now = Date.now(), turn = (run) => require("./admission").heavy.enter("kept ready", run, () => { making = false; })) => {
+    if (making) return null;
+    for (const [key, r] of ready) {
+      if (now - r.askedAt > READY_FOR_MS) { ready.delete(key); continue; }
+      let stamp;
+      try { stamp = r.stampNow(); } catch { continue; }
+      if (r.seen !== stamp) { r.seen = stamp; r.since = now; }
+      const e = entries.get(key);
+      if (e && e.stamp === stamp ? now - e.at < (e.ahead ? REFRESH_MS : SETTLE_MS) : now - r.since < SETTLE_MS) continue;
+      making = true;
+      turn((release) => {
+        try {
+          const [st, soft] = [r.stampNow(), r.softNow()];
+          const body = r.make();
+          if (body) { put(key, st, body, now, soft).ahead = true; stats.ahead++; } else ready.delete(key);
+        } catch { ready.delete(key); } // (the next one who asks gets the route's own answer, or its error)
+        making = false;
+        release();
+      });
+      return key;
+    }
+    return null;
+  };
+  let timer = null;
+  const watch = () => { if (!timer) { timer = setInterval(() => look(), LOOK_MS); timer.unref(); } };
+
   self.clear = () => {
     const n = entries.size;
     entries.clear();
     return n;
   };
-  self._internals = { entries, get, put };
+  self._internals = { entries, ready, get, put, look };
   pools.add(self);
   return self;
 };
@@ -197,9 +249,9 @@ try {
 } catch {}
 
 module.exports = {
-  begin: main.begin, recheck: main.recheck, clear: main.clear, stats: main.stats, MAX_AGE_MS, MAX_ENTRIES, pool, pools,
+  begin: main.begin, recheck: main.recheck, clear: main.clear, stats: main.stats, MAX_AGE_MS, MAX_ENTRIES, SETTLE_MS, REFRESH_MS, READY_AGE_MS, pool, pools,
   _internals: {
-    entries: main._internals.entries, get: main._internals.get, put: main._internals.put,
+    ...main._internals,
     deliver: (req, res, e) => deliver(req, res, e, main.stats), pickEncoding, matches, compressed, SYNC_MAX,
   },
 };

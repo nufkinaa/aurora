@@ -665,9 +665,18 @@ const blurRev = () => { try { return blurupLib().generation(); } catch { return 
 // placeholders ride along (lib/blurup.js adds them for clients that ask).
 const kidKey = (req) => (req.kids ? `${req.kids.profile}:${req.kids.maxAge}` : "");
 const blurKey = (req) => (req.get("X-Blur") === "1" ? "blur" : "");
-// Built from: the library, the IMDb ids stamped on it, the age ratings (the
-// kids filter reads them), the placeholders known so far.
-const libraryStamp = () => `${libRev}.${scanner.index.version}.${scanner.index.enriched ? 1 : 0}.${imdbLib().version()}.${discover.stamp()}.${blurRev()}`;
+// Built from: the library and the IMDb ids stamped on it; and, moving all day while
+// anybody browses, the age ratings and the placeholders known so far.
+const libraryStamp = () => `${libRev}.${scanner.index.version}.${scanner.index.enriched ? 1 : 0}.${imdbLib().version()}`;
+const librarySoft = () => `${discover.stamp()}.${blurRev()}`;
+// A grown-up's answer is kept ready, and may be behind by the soft part. A child's is
+// filtered by those age ratings, and by its request: made when it is asked for, by all of them.
+const keptAs = (req, { stamp, soft, make }, blur = blurKey(req)) => (req.kids ? { stamp: () => `${stamp()}.${soft()}` } : { stamp, soft, make: () => { const body = make(); return body && bodyOf(body, blur); } });
+// (the bytes res.json would send: with the placeholders, for those who ask for them)
+const bodyOf = (body, blur) => {
+  const map = blur ? blurupLib().annotate(body) : null;
+  return JSON.stringify(map ? { ...body, _blur: map } : body);
+};
 // Home is built from all of that plus: the billboard pool, release verdicts,
 // the recommender's index, the settings, who the profiles are and their
 // limits — and, for a profile, ITS OWN writes (progress, list, ratings,
@@ -676,8 +685,11 @@ const libraryStamp = () => `${libRev}.${scanner.index.version}.${scanner.index.e
 const recsRev = () => { try { return recsLib()._internals.state.gen; } catch { return 0; } };
 // (…and what the household recommended to this profile: media/household.js)
 const householdRev = (profileId) => { try { return householdLib().instance().stamp(profileId); } catch { return 0; } };
+// (its three great sources come into memory one after another when the server starts)
+const homeWhole = () => `${hero.poolCached().length ? 1 : 0}${discover.trendingCached() ? 1 : 0}${recsRev() ? 1 : 0}`;
 const homeStamp = (profileId) =>
-  `${libraryStamp()}.${hero.poolStamp()}.${availability.stamp()}.${recsRev()}.${settingsLib().rev}.${profiles.shapeStamp()}.${profileId ? profiles.signalsStamp(profileId) : 0}.${profileId ? householdRev(profileId) : 0}.${dayNumber()}`;
+  `${libraryStamp()}.${homeWhole()}.${settingsLib().rev}.${profiles.shapeStamp()}.${profileId ? profiles.signalsStamp(profileId) : 0}.${profileId ? householdRev(profileId) : 0}.${dayNumber()}`;
+const homeSoft = () => `${librarySoft()}.${hero.poolStamp()}.${availability.stamp()}.${recsRev()}`;
 
 // `?slim=1&type=movie|show`: one kind, and of a title only what a wall of posters draws, sorts and
 // filters by. Ten thousand titles are then 3 MB in a television's memory, not 20.
@@ -687,7 +699,8 @@ const slimEntry = ({ id, type, title, year, cover, backdrop, genres, rating, cer
 
 const libraryKept = (req, res, next) => {
   const shape = req.query.slim === "1" ? `slim-${kindOf(req) || "all"}` : "";
-  if (answermemo.begin(req, res, { key: `library|${shape}|${kidKey(req)}|${blurKey(req)}`, stamp: libraryStamp })) return;
+  const make = () => composeLibrary(req.query.slim === "1", kindOf(req));
+  if (answermemo.begin(req, res, { key: `library|${shape}|${kidKey(req)}|${blurKey(req)}`, ...keptAs(req, { stamp: libraryStamp, soft: librarySoft, make }) })) return;
   next();
 };
 // After waiting its turn: the same answer may have been composed meanwhile
@@ -697,21 +710,21 @@ const keptMeanwhile = (req, res, next) => {
   next();
 };
 
-router.get("/api/library", libraryKept, heavy.middleware(), keptMeanwhile, (req, res) => {
+router.get("/api/library", libraryKept, heavy.middleware(), keptMeanwhile, (req, res) => res.json(composeLibrary(req.query.slim === "1", kindOf(req))));
+const composeLibrary = (slim, only) => {
   // Library items carry the IMDb id we already know for them (identity.js
   // stamps the index; a no-op unless the library or the id cache changed).
   identity.ensureStamped();
-  const slim = req.query.slim === "1";
-  const kind = slim ? kindOf(req) : null;
-  res.json({
+  const kind = slim ? only : null;
+  return {
     movies: kind === "show" ? [] : slim ? scanner.index.movies.map(slimEntry) : scanner.index.movies,
     shows: kind === "movie" ? [] : scanner.index.shows.map(slim ? slimEntry : listEntry),
     // (when what the library holds last changed: a rescan that found nothing
     // new leaves this answer — and its validator — as it was)
     scannedAt: scanner.index.changedAt || scanner.index.scannedAt,
     enriched: scanner.index.enriched,
-  });
-});
+  };
+};
 
 // The library copy of a stream identity, if we own it: the movie, or the one
 // episode named by season+episode (a show we own without that episode is
@@ -1000,8 +1013,11 @@ const homeWho = (req, res, next) => {
       : null;
   req.homeProfileId = profileId;
   artaheadLib().opened(profileId);
-  const key = `home|${profileId || ""}|${req.query.slim === "1" ? "slim" : "web"}|${kidKey(req)}|${blurKey(req)}`;
-  if (answermemo.begin(req, res, { key, stamp: () => homeStamp(profileId) })) return;
+  const slim = req.query.slim === "1";
+  const key = `home|${profileId || ""}|${slim ? "slim" : "web"}|${kidKey(req)}|${blurKey(req)}`;
+  // (a profile that is gone, or locked meanwhile, is not kept ready)
+  const make = () => (profileId && (!profiles.exists(profileId) || profiles.isLocked(profileId)) ? null : composeHome(profileId, null, slim));
+  if (answermemo.begin(req, res, { key, ...keptAs(req, { stamp: () => homeStamp(profileId), soft: homeSoft, make }) })) return;
   next();
 };
 
@@ -1173,7 +1189,7 @@ const composeHome = (profileId, kid, slim) => {
 artaheadLib().init({
   home: (profileId, last) => {
     if (!profiles.exists(profileId) || profiles.isLocked(profileId) || profiles.kidsOf(profileId)) return null;
-    const stamp = homeStamp(profileId);
+    const stamp = `${homeStamp(profileId)}.${homeSoft()}`;
     if (last.get(profileId) === stamp) return null;
     last.set(profileId, stamp);
     return composeHome(profileId, null, true);

@@ -18,6 +18,9 @@
 //   raw / br / gz the body as JSON, as brotli, as gzip (bytes on the wire)
 //   etag         none / weak (express's, the body is built every time) / strong
 //                (a kept answer); 304 p50: what an If-None-Match costs
+//   --fresh      before each request the person's place in a film is saved and every kept answer
+//                is dropped: what somebody meets who opens the app after a while (a kept answer
+//                lives half a minute, and a save ends it)
 //   --profile    a V8 CPU profile over the warm window: the top functions
 //   --bodies d   keep every /api answer (uncompressed) in folder d, and its sha1 in the table
 // --repeat k     the whole table k times on the same instance (medians), for a busy PC
@@ -126,8 +129,14 @@ const pathOf = (r, i) => (typeof r.path === "function" ? r.path(i) : r.path);
 const hdr = (r, extra) => ({ ...BR, ...(r.blur ? { "X-Blur": "1" } : {}), ...extra });
 const bodyOf = (r, i) => (r.body ? (typeof r.body === "function" ? r.body(i) : r.body) : null);
 
-const measure = async (srv, r, { n, wantProfile, bodies }) => {
+const measure = async (srv, r, { n, wantProfile, bodies, fresh }) => {
   const si = r.si || 0;
+  let pos = 700;
+  const moveOn = async (k) => {
+    if (!fresh) return;
+    await ask(srv, `/api/profiles/${srv.profile(si)}/progress`, { method: "POST", body: { itemId: srv.ds.sample.films[k % 5], position: (pos += 5), duration: 6000 }, si });
+    await srv.exec(path.join(__dirname, "inproc", "drop-kept.js"));
+  };
   const method = r.method || "GET";
   const first = await ask(srv, pathOf(r, 0), { method, headers: hdr(r), body: bodyOf(r, 0), si });
   const out = { name: r.name, clients: r.c, status: first.status, firstMs: round(first.ms, 1), firstServerMs: first.serverMs };
@@ -149,6 +158,7 @@ const measure = async (srv, r, { n, wantProfile, bodies }) => {
   const wall = [], server = [];
   const t0 = Date.now();
   for (let i = 0; i < n; i++) {
+    await moveOn(i);
     const x = await ask(srv, pathOf(r, i), { method, headers: hdr(r), body: bodyOf(r, i), si });
     wall.push(x.ms);
     if (x.serverMs != null) server.push(x.serverMs);
@@ -197,9 +207,9 @@ if (require.main === module) (async () => {
   const srv = await start({ weak, ref, probe: "light", config: { scanIntervalMinutes: 24 * 60 } });
   try {
     await srv.waitWarm();
-    await srv.waitQuiet();
+    if (!arg("soon")) await srv.waitQuiet(); // (--soon: a quick look, not for the record)
     // past the torrent engine's code preload (60 s after boot: seconds of the loop here)
-    { const s = await srv.snap(); if (s.uptimeMs < 80000) await sleep(80000 - s.uptimeMs); }
+    if (!arg("soon")) { const s = await srv.snap(); if (s.uptimeMs < 80000) await sleep(80000 - s.uptimeMs); }
     const s0 = await srv.snap();
     out.afterWarm = { rssMb: round(s0.mem.rss / 1048576, 1), heapMb: round(s0.mem.heapUsed / 1048576, 1) };
     let list = await prepare(srv, routesFor(srv));
@@ -208,7 +218,7 @@ if (require.main === module) (async () => {
     for (let k = 0; k < repeat; k++) {
       const rows = [];
       for (const r of list) {
-        const row = await measure(srv, r, { n, wantProfile: wantProfile && k === 0, bodies: k === 0 ? bodiesDir : null });
+        const row = await measure(srv, r, { n, wantProfile: wantProfile && k === 0, bodies: k === 0 ? bodiesDir : null, fresh: !!arg("fresh") });
         rows.push(row);
         process.stderr.write(`[routes] ${row.name}: ${row.status} srv p50 ${row.serverP50} ms  cpu ${row.cpuMs} ms  ${row.raw ?? ""}B -> br ${row.br ?? ""}B  ${row.etag || ""} ${row.inm || ""}\n`);
       }

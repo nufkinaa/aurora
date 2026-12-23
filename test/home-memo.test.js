@@ -123,6 +123,7 @@ test("the invalidation matrix: each kind of change ends exactly the kept answers
     nobody: (await fromMemory("/api/home")).kept,
     library: (await fromMemory("/api/library")).kept,
   });
+  const kidToo = async () => ({ ...(await state()), kid: (await fromMemory(HOME("kid"))).kept });
   const ALL_KEPT = { ann: true, bob: true, nobody: true, library: true };
   const item = (n) => ({ stream: true, imdbId: `tt91000${n}`, type: "movie", title: `Film ${n}`, poster: "https://images.example/p.jpg", year: 2012 });
 
@@ -163,18 +164,24 @@ test("the invalidation matrix: each kind of change ends exactly the kept answers
   assert.equal((await state()).ann, false, "a kids limit changed");
   profiles.setChildMode("kid", 7);
 
+  // ---- the catalogue's own lists move all day: a grown-up's answer may be a few minutes behind
+  // them (it is made again behind the scenes, below), a child's never is
+  S("media/recs")._internals.state.gen ||= 1;
   await prime();
+  await get(HOME("kid"));
   S("media/recs")._internals.state.gen++;
-  assert.deepEqual(await state(), { ann: false, bob: false, nobody: false, library: true }, "the recommender rebuilt its index");
+  assert.deepEqual(await kidToo(), { ...ALL_KEPT, kid: false }, "the recommender rebuilt its index");
 
   const rated = { imdbId: "tt9100003", type: "movie", title: "Grown Film 3", year: 2012, certificate: "PG" };
   await prime();
+  await get(HOME("kid"));
   S("media/discover").noteCertificate(rated);
-  assert.deepEqual(await state(), { ann: false, bob: false, nobody: false, library: false }, "an age rating was learnt");
+  assert.deepEqual(await kidToo(), { ...ALL_KEPT, kid: false }, "an age rating was learnt");
 
   await prime();
+  await get(HOME("kid"));
   S("media/discover").noteCertificate(rated);
-  assert.deepEqual(await state(), ALL_KEPT, "the same rating learnt again");
+  assert.deepEqual(await kidToo(), { ...ALL_KEPT, kid: true }, "the same rating learnt again");
 
   // ---- somebody else watching moves nothing of mine (the common case, every 5 s)
   await prime();
@@ -183,8 +190,37 @@ test("the invalidation matrix: each kind of change ends exactly the kept answers
 
   // ---- and time: nothing is kept past the window
   await prime();
+  await get(HOME("kid"));
   for (const e of memo._internals.entries.values()) e.at = Date.now() - memo.MAX_AGE_MS - 1;
-  assert.deepEqual(await state(), { ann: false, bob: false, nobody: false, library: false }, "thirty seconds");
+  assert.deepEqual(await kidToo(), { ...ALL_KEPT, kid: false }, "thirty seconds for a child's");
+  for (const e of memo._internals.entries.values()) e.at = Date.now() - memo.READY_AGE_MS - 1;
+  assert.deepEqual(await state(), { ann: false, bob: false, nobody: false, library: false }, "ten minutes for the others");
+});
+
+test("Home is kept ready: what the person did is in it once they have stopped, before they ask", async () => {
+  const { look, entries, ready } = memo._internals;
+  const now = Date.now();
+  const looks = (at) => { const did = []; for (let k; (k = look(at, (run) => run(() => {}))); ) did.push(k); return did; };
+  memo.clear();
+  ready.clear();
+  const before = await get(HOME("ann"));
+  await get(HOME("kid"));
+  const [key] = ready.keys();
+  assert.deepEqual([...ready.keys()], [key], "a child's is only ever made for a request");
+  assert.deepEqual(looks(now + memo.SETTLE_MS + 100), [key], "once more a moment after the first: what it set going has landed");
+  assert.deepEqual(looks(now + memo.SETTLE_MS + 200), []);
+
+  const lead = before.body.hero[0].imdbId;
+  profiles.setRating("ann", lead, 4);
+  const t = now + 60000;
+  assert.deepEqual(looks(t), [], "she may not be done");
+  assert.deepEqual(looks(t + memo.SETTLE_MS), [key]);
+  for (const e of entries.values()) e.at = Date.now();
+  const after = await fromMemory(HOME("ann"));
+  assert.equal(after.kept, true);
+  assert.ok(!after.body.hero.some((i) => i.imdbId === lead), "a title she rated has been seen: it no longer leads");
+  memo.clear();
+  assert.equal((await fromMemory(HOME("ann"))).text, after.text, "the same bytes as one made for a request");
 });
 
 test("a kids profile never gets another profile's kept answer — and its own is filtered every time it is served", async () => {
