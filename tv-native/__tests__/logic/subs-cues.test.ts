@@ -118,6 +118,21 @@ describe('parseVtt', () => {
     expect(parseVtt('WEBVTT\n\none\n00:01.000 --> 00:02.000\n\ntwo\n00:03.000 --> 00:04.000\nHi').map(c => c.text)).toEqual(['Hi']);
   });
 
+  // (a colour of its own for each, and each colour's mark alone on its line: "<font …>", "- One", "</font>")
+  test('two who speak, with an empty line between them', () => {
+    const srt = '1\n00:00:01,000 --> 00:00:02,000\n<font color="#ffff00">\n- One\n</font>\n<font color="#00ffff">\n- Two\n</font>\n\n2\n00:00:03,000 --> 00:00:04,000\nBye\n';
+    const want = [
+      {start: 1, end: 2, text: '- One\n- Two'},
+      {start: 3, end: 4, text: 'Bye'},
+    ];
+    expect(parseVtt(srt)).toEqual(want);
+    expect(parseVtt(srt.replace(/<[^>]*>/g, ''))).toEqual(want);
+  });
+  test('what follows an empty line and is nobody’s words', () => {
+    const vtt = 'WEBVTT\n\n00:01.000 --> 00:02.000\nHello\n\nNOTE from\nsomebody\n\n00:75.000 --> 01:20.000\nNo such time\n\nintro-2\n00:03.000 --> 00:04.000\nBye\n\n7\n';
+    expect(parseVtt(vtt).map(c => c.text)).toEqual(['Hello', 'Bye']);
+  });
+
   // (Android goes by the first letter of each line)
   test('a Hebrew line that begins with a Latin word is marked right to left, in a Hebrew file only', () => {
     const file = (...texts: string[]) => `WEBVTT\n\n${texts.map((t, i) => `00:0${i}.000 --> 00:0${i}.900\n${t}\n`).join('\n')}`;

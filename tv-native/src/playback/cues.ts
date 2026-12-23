@@ -94,6 +94,10 @@ const once = (c: Cue, i: number, all: Cue[]) => {
   return true;
 };
 
+const NUMBER = /^\s*\d+\s*$/;
+// What begins after an empty line and is nobody's words: the number of the next ones, a note, a time that is none.
+const NEXT = /^(?:\s*\d+\s*|(?:WEBVTT|NOTE|STYLE|REGION)(?:\s.*)?|.*-->.*)$/;
+
 export const parseVtt = (raw: string): Cue[] => {
   const out: Cue[] = [];
   if (typeof raw !== 'string' || !raw) return out;
@@ -102,35 +106,31 @@ export const parseVtt = (raw: string): Cue[] => {
   let body: string[] = [];
   const close = () => {
     if (cur) {
+      if (!body[body.length - 1]) body.pop();
       const text = cleanCueText(body.join('\n'));
       if (text && !DRAWN.test(text) && cur.end > cur.start) out.push({start: cur.start, end: cur.end, text});
     }
     cur = null;
     body = [];
   };
+  // An empty line does not end the words, what comes next does: a colour can stand alone on its line, above
+  // them or between two who speak, and the server takes it out.
   for (const rawLine of lines) {
     const line = rawLine.charCodeAt(0) === 0xfeff ? rawLine.slice(1) : rawLine;
+    const above = body[body.length - 1];
     const t = line ? timing(line) : null;
     if (t) {
-      // (the blank line before it went missing, or was taken for the words' own: what is just above is the
-      // next one's number)
-      if (cur && body.length && ((!body[0] && body.length === 2) || /^\s*\d+\s*$/.test(body[body.length - 1]))) body.pop();
+      // (just above it, after an empty line or a number: its own name)
+      if (above && (body[body.length - 2] === '' || NUMBER.test(above))) body.pop();
       close();
       cur = t;
-      continue;
-    }
-    if (!line.trim()) {
-      // (words that begin with an empty line: a colour stood alone on it, and the server took it out)
-      if (cur && !body[body.length - 1]) body = [''];
-      else close();
-      continue;
-    }
-    if (cur) {
-      body.push(line);
-      continue;
-    }
-    const d = assDialogue(line);
-    if (d) out.push(d);
+    } else if (!cur) {
+      const d = assDialogue(line);
+      if (d) out.push(d);
+    } else if (!line.trim()) {
+      if (above !== '') body.push('');
+    } else if (above === '' && body.length > 1 && NEXT.test(line)) close();
+    else body.push(line);
   }
   close();
   out.sort((x, y) => x.start - y.start || x.end - y.end);
