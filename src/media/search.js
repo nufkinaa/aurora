@@ -3,8 +3,8 @@
 //
 //   tier  what matched                                   example ("dune")
 //   1000  the title, exactly: case, accents, punctuation, a leading the/a/an,
-//         spacing ("walle"), numerals ("part 2", "se7en") and an optional
-//         year ("dune 2021") aside                       Dune
+//         spacing ("walle"), numerals ("part 2", "se7en", "rocky 5"), dr / doctor
+//         and an optional year ("dune 2021") aside       Dune
 //    900  the title starts with the query                Dune: Part Two, Dunkirk ("dun")
 //    890  one slip away from a title in the library, or from the catalogue's
 //         own first answer for these letters             "tory" → Troy
@@ -20,7 +20,7 @@
 //    360  a character's name
 //    200  every query word is in the synopsis or the genres
 //   the right name with the wrong year ("dune 1984" → Dune 2021): tier − 250
-//   an alternate title (the official Hebrew name too): the same when exact, else − 20
+//   an alternate title (the official Hebrew name too): the same
 // A query in Hebrew letters is also compared with the English titles by SOUND (media/hebrew.js):
 //    870  the whole title, sound for sound            "בריקינג בד" → Breaking Bad
 //    850  the start of the title                      "ספייד" → Spider-Man
