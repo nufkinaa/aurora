@@ -9,9 +9,9 @@ import Btn from '../components/Btn';
 import Icon from '../components/Icon';
 import {ErrorState} from '../components/States';
 import Words from '../components/Words';
-import {api, ApiError, ChildModeView} from '../api';
+import {api, ChildModeView} from '../api';
 import {useApp} from '../AppContext';
-import {adminWord, WORDS} from '../authFlow';
+import {adminWord, serverWords, WORDS} from '../authFlow';
 import {AGES, ageWords, childModeChanged, keepsLine, limitOf, validCode} from '../childMode';
 import {RootStackParamList} from '../navigation';
 import theme from '../theme';
@@ -30,7 +30,6 @@ const PASSCODE = {
   clean: digits,
   input: PIN,
 };
-const wordsOf = (e: unknown) => (e instanceof ApiError && e.status ? e.message : WORDS.offline);
 
 type Step = 'ages' | 'choose' | 'older' | 'leave' | 'forgot';
 
@@ -54,7 +53,7 @@ export default function ChildMode({navigation}: NativeStackScreenProps<RootStack
         setView(v);
         if (v.on && v.maxAge !== null) setAge(v.maxAge);
       })
-      .catch(e => setWrong(wordsOf(e)));
+      .catch(e => setWrong(serverWords(e)));
   }, [profileId]);
   useEffect(() => {
     load();
@@ -80,7 +79,7 @@ export default function ChildMode({navigation}: NativeStackScreenProps<RootStack
       childModeChanged({profileId, kids: limitOf(r.profile), note});
     } catch (e) {
       setCode('');
-      return wordsOf(e);
+      return serverWords(e);
     }
   };
   const press = async (request: () => Promise<{profile: Parameters<typeof limitOf>[0]}>) => {

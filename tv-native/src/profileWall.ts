@@ -15,7 +15,7 @@
 import {useEffect, useMemo, useRef, useState} from 'react';
 import {AppState} from 'react-native';
 import {api, getSession, setSession, ApiError, Profile} from './api';
-import {WORDS} from './authFlow';
+import {serverWords, WORDS} from './authFlow';
 import {
   clearKidsLock,
   KidsLock,
@@ -328,7 +328,7 @@ export function useProfileWall(onChosen: OnChosen) {
     } catch (e) {
       // 401 "That's not the PIN." / 429 "too many attempts — try again in a
       // few minutes": the server's words, as they are.
-      const msg = e instanceof ApiError && e.status ? e.message : "Can't reach Aurora. Check your connection and try again.";
+      const msg = serverWords(e);
       console.log('[kids] PIN refused:', e instanceof ApiError ? e.status : 0, msg);
       setPinError(msg);
       setPin('');

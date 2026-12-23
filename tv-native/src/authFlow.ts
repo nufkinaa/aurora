@@ -17,6 +17,7 @@ export const WORDS = {
   mismatch: "Those two aren't the same. Try again.",
   same: "That's the old password. Choose a different one.",
   noCode: 'Type the code.',
+  failed: "That didn't work. Try again.",
   spent: 'This has ended. Start again from “Forgot your password?”',
 } as const;
 
@@ -79,8 +80,16 @@ export function refusalWords(e: RefusalLike | null | undefined, where: Where, ad
   }
   if (where === 'resetComplete' && (code === 'expired' || code === 'used' || status === 410)) return {field: null, words: WORDS.spent};
   if (code === 'same') return {field: field || 'newPassword', words: WORDS.same};
-  return {field, words: e?.message && !/^\d{3} /.test(e.message) ? sentence(e.message) : "That didn't work. Try again."};
+  return {field, words: e?.message && !/^\d{3} /.test(e.message) ? sentence(e.message) : WORDS.failed};
 }
+
+/** The server's own sentence, for a refusal it writes for viewers. A refusal without one is not the server's (what
+ *  stands in front of it answers while it starts again), and its status and address are nothing to read. */
+export const serverWords = (e: unknown): string => {
+  const {status, message = ''} = (e || {}) as RefusalLike;
+  if (status && message && !/^\d{3} /.test(message)) return message;
+  return noAnswer(e) ? WORDS.offline : WORDS.failed;
+};
 
 // ---- a forgotten password ----
 

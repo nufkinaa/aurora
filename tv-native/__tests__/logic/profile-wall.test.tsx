@@ -52,6 +52,22 @@ test('children mode with a passcode of its own: nobody else opens without it', a
   expect(await loadKidsLock()).toEqual({id: 'mum', maxAge: 7});
 });
 
+test('the passcode while the server starts again: words, not a status and an address', async () => {
+  house[0] = face('mum', {kids: {maxAge: 7}});
+  await saveKidsLock({id: 'mum', maxAge: 7});
+  mockApi.kidsStatus = jest.fn(async () => ({pinSet: true}));
+  mockApi.kidsExit = jest.fn(async () => Promise.reject(no(502)));
+  await stand();
+  await press('dad');
+  await act(async () => wall.setPin('2468'));
+  await act(async () => void (await wall.submitPin()));
+  expect(wall.pinError).toBe("Can't reach Aurora. Check your connection and try again.");
+  mockApi.kidsExit.mockImplementation(async () => Promise.reject(Object.assign(no(401), {message: "That's not the passcode."})));
+  await act(async () => wall.setPin('1111'));
+  await act(async () => void (await wall.submitPin()));
+  expect(wall.pinError).toBe("That's not the passcode.");
+});
+
 describe('the page stood there while the house changed', () => {
   test('somebody new was let in: the TV wakes and they are there, and no network yet is no error', async () => {
     const listen = jest.spyOn(AppState, 'addEventListener');
