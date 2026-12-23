@@ -237,6 +237,10 @@ ui.test("while the keyboard is up a sheet with a field stands on it, and comes d
   assert.ok(await page.evaluate(() => document.querySelector(".modal-foot").getBoundingClientRect().bottom <= document.documentElement.clientHeight - 336 && document.querySelector(".modal").getBoundingClientRect().top > 0), "all of it is seen, its buttons too");
   await keys(0);
   assert.equal(await foot(), PHONE.height);
+  // (the cursor in a field is no keyboard: a sheet taller than the screen keeps its head and its buttons on it)
+  await page.evaluate(() => { document.querySelector(".modal-body").append(Object.assign(document.createElement("div"), { style: "height: 1200px" })); });
+  assert.equal(await page.evaluate(() => document.activeElement.tagName), "INPUT");
+  assert.ok(await page.evaluate(() => document.querySelector(".modal").getBoundingClientRect().top > 0), "no taller than the screen");
   await keys(80); // (a bar of the browser's own)
   assert.equal(await foot(), PHONE.height);
 });
