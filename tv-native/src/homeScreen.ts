@@ -288,8 +288,9 @@ export function onDownloadGone(id: string) {
   const left = lastJobs.all.filter(j => j.id !== id);
   if (left.length < lastJobs.all.length) known(left);
 }
-/** The socket opened: it said nothing of what happened before, so the next return to Home reads the list. */
-export const onLineBack = () => {
+/** Something may have changed that was not said: the socket only opened now, or the library changed (a landed film's
+ *  file was deleted). The next return to Home reads the list. */
+export const downloadsUnsure = () => {
   lastJobs = {...lastJobs, at: 0};
 };
 

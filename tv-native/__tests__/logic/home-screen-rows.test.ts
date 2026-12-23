@@ -13,7 +13,7 @@ jest.mock('../../src/api', () => ({...jest.requireActual('../../src/api'), api: 
 let mockLine = true;
 jest.mock('../../src/realtime', () => ({isOpen: () => mockLine}));
 
-import {clearHomeScreen, onDownloadGone, onDownloadLanded, onLineBack, syncHomeScreen} from '../../src/homeScreen';
+import {clearHomeScreen, downloadsUnsure, onDownloadGone, onDownloadLanded, syncHomeScreen} from '../../src/homeScreen';
 
 const film = (id: string, more: object = {}) => ({id, type: 'movie', title: `Film ${id}`, cover: `/img/${id}`, ...more});
 const rowsOf = (going: Any[], picks: Any[] = []): Any[] => [
@@ -91,7 +91,7 @@ test('what landed while the socket was down is on the row at the next return to 
   expect(shown()).toEqual(['Film m1', 'New: New f']);
   mockJobs = [landed('g'), landed('f', {seenAt: new Date(now).toISOString()})];
   mockLine = true;
-  onLineBack();
+  downloadsUnsure();
   now += 60 * 1000;
   await home(rowsOf([film('m1')]));
   expect(shown()).toEqual(['Film m1', 'New: New g']);
