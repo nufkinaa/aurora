@@ -719,6 +719,7 @@ const start = ({ id, q, ahead, e, job, place, vf = null }) => {
   let err = "";
   child.stderr.on("data", (d) => { job.lastOutputAt = Date.now(); err += d.toString().slice(-500); });
   let ended = false;
+  let refused = 0;
   const finish = (code, failure) => {
     if (ended) return;
     ended = true;
@@ -745,7 +746,12 @@ const start = ({ id, q, ahead, e, job, place, vf = null }) => {
       return pump();
     }
     if (!failure && code === 0 && fs.existsSync(tmp)) {
-      try { fs.renameSync(tmp, out); } catch {}
+      try { fs.renameSync(tmp, out); } catch (e) {
+        // (Windows refuses while a virus scanner still reads the new file: tried for a minute)
+        ended = false;
+        if (/^(EPERM|EBUSY|EACCES)$/.test(e.code) && ++refused < 240) return void setTimeout(finish, 250, code, null);
+        return finish(code, e.message);
+      }
       if (job.keepMs > 0) {
         try { const until = new Date(Date.now() + job.keepMs - KEEP_MS); fs.utimesSync(out, until, until); } catch {}
       }

@@ -278,6 +278,40 @@ test("a copy that failed can be asked for again, and one the sweep removed is ma
   });
 });
 
+test("a virus scanner still reads the finished copy (Windows): it is ready when it has its name, and one that never gets it is a failure, not 'ready'", async (t) => {
+  await harness(async ({ spawned }) => {
+    const { renameSync } = fs;
+    let held = 2;
+    fs.renameSync = (...a) => { if (held-- > 0) throw Object.assign(new Error("EBUSY: resource busy or locked, rename"), { code: "EBUSY" }); return renameSync(...a); };
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      const told = [];
+      const off = offline.onReady((id) => told.push(id));
+      offline.prepare("h264mkv00001", "original");
+      spawned[0].finish();
+      assert.equal(offline.status("h264mkv00001", "original").state, "working");
+      assert.deepEqual(told, []);
+      t.mock.timers.tick(250);
+      t.mock.timers.tick(250);
+      assert.equal(offline.status("h264mkv00001", "original").state, "ready");
+      assert.deepEqual(told, ["h264mkv00001"]);
+
+      held = Infinity;
+      offline.prepare("h264mkv00002", "original");
+      spawned[1].finish();
+      for (let i = 0; i < 300; i++) t.mock.timers.tick(250);
+      const st = offline.status("h264mkv00002", "original");
+      assert.equal(st.state, "error");
+      assert.match(st.error, /EBUSY/);
+      assert.equal(told.length, 1);
+      off();
+    } finally {
+      fs.renameSync = renameSync;
+      t.mock.timers.reset();
+    }
+  });
+});
+
 test("an ffmpeg that cannot start, or goes silent, ends as a failure the phone can show — never 'working' for ever", async () => {
   await harness(async ({ spawned, logs }) => {
     const realSpawn = O.spawner.spawn;
