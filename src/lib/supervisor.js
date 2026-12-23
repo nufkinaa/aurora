@@ -26,13 +26,14 @@ const DAY = 24 * 3600 * 1000;
 // What is supervising THIS process, from its environment alone:
 //   AURORA_SUPERVISOR=keeper   set by the keeper on its child
 //   pm_id / PM2_HOME           pm2
-//   INVOCATION_ID              a systemd unit running the server itself
+//   INVOCATION_ID              a systemd unit running the server itself (with no terminal: the
+//                              ones of a Linux desktop are units too, and hand theirs on)
 //   AURORA_SUPERVISED=1        "something restarts me" said by hand (Docker's
 //                              restart policy, NSSM, a loop of one's own)
-const detect = (env = process.env) => {
+const detect = (env = process.env, inTerminal = require("tty").isatty(0)) => {
   if (env.AURORA_SUPERVISOR === "keeper") return "keeper";
   if (env.pm_id || env.PM2_HOME) return "pm2";
-  if (env.INVOCATION_ID) return "systemd";
+  if (env.INVOCATION_ID && !inTerminal) return "systemd";
   if (/^(1|true|yes)$/i.test(String(env.AURORA_SUPERVISED || ""))) return "external";
   return null;
 };

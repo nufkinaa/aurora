@@ -210,7 +210,7 @@ class Keeper {
     this.dataDir = o.dataDir || path.join(this.cwd, "data");
     this.args = o.args || [];
     this.env = o.env || process.env;
-    this.host = o.host || (process.env.INVOCATION_ID ? "systemd" : "manual");
+    this.host = o.host || (process.env.INVOCATION_ID && !require("tty").isatty(0) ? "systemd" : "manual"); // (as lib/supervisor.js detect)
     this.quiet = !!o.quiet;
     this.stateFile = o.stateFile || path.join(this.dataDir, "keeper-state.json");
     const d = o.deps || {};
