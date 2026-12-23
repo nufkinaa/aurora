@@ -308,6 +308,20 @@ test("the phone's offline queue: real played time, bounded, dated by the phone b
   assert.equal(telemetry.sessions.data.filter((s) => s.offline).length, 3);
 });
 
+test("the phone's offline queue: a sitting that was heard, whose answer got lost, and that went on, counts to its end", () => {
+  const sent = (minutes) => telemetry.addOfflinePlay({ reportId: "off-going1", content: "Saved film", played: minutes * 60, duration: 5400, position: minutes * 60,
+    firstAt: T0, lastAt: T0 + minutes * 60000, profile: "Ann", profileId: "pid-Ann" });
+  t = T0 + 20 * 60000;
+  assert.equal(sent(20).session.watchedSec, 1200);
+  // (no answer came: the phone sends the same sitting again, with all that has played by then)
+  t = T0 + 80 * 60000;
+  assert.deepEqual(sent(80), { ok: true, duplicate: true });
+  assert.deepEqual(sent(20), { ok: true, duplicate: true }, "an older copy of it that comes late takes nothing back");
+  const all = sessionsOf("Saved film");
+  assert.equal(all.length, 1);
+  assert.deepEqual([all[0].watchedSec, all[0].position, Date.parse(all[0].startedAt), Date.parse(all[0].endedAt)], [4800, 4800, T0, t]);
+});
+
 test("the same title going on after a moment (a player remade, a socket back): the seconds in between still count, once", () => {
   const c = makeClient("Ann", "TV");
   const F = "Remade film";

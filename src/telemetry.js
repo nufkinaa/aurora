@@ -245,7 +245,8 @@ const startSweep = () => {
 // answers again: one closed session per sitting. Bounded like a live one: by the
 // wall span the phone measured (its own clock, so only the DIFFERENCE is used), by
 // the media's length (x2 + 5 min) and by 6 h; dated by the phone's clock, held
-// between 30 days ago and now. Sent twice, it is recorded once: `reportId`.
+// between 30 days ago and now. Sent twice, it is recorded once: `reportId`. (A sitting whose
+// answer got lost is sent again with what has played since: the record grows.)
 const OFFLINE_MAX_SEC = 6 * 3600;
 const REPORT_ID_RE = /^[A-Za-z0-9_-]{6,40}$/;
 const addOfflinePlay = (x = {}) => {
@@ -254,7 +255,6 @@ const addOfflinePlay = (x = {}) => {
   const content = typeof x.content === "string" ? x.content.slice(0, 120).trim() : "";
   const played = n(x.played);
   if (!reportId || !REPORT_ID_RE.test(reportId) || !content || played == null || played < 0) return { error: "bad report" };
-  if (sessions.data.some((s) => s.reportId === reportId)) return { ok: true, duplicate: true };
   const nowMs = clock.now();
   const oldest = nowMs - 30 * 86400 * 1000;
   // (the span first, then the date: a phone's clock that is ahead must not shorten the sitting)
@@ -266,6 +266,12 @@ const addOfflinePlay = (x = {}) => {
   let sec = Math.min(played, span / 1000 + watchtime.BANK_MAX_SEC, OFFLINE_MAX_SEC);
   if (dur) sec = Math.min(sec, dur * watchtime.SESSION_DUR_FACTOR + watchtime.SESSION_DUR_EXTRA_SEC);
   sec = Math.max(0, Math.round(sec));
+  const end = { updatedAt: iso(lastAt), lastPlayAt: iso(lastAt), endedAt: iso(lastAt), watchedSec: sec, position: n(x.position) != null ? Math.round(x.position) : null };
+  const known = sessions.data.find((s) => s.reportId === reportId);
+  if (known) {
+    if (sec > known.watchedSec) { Object.assign(known, end); sessions.save(); }
+    return { ok: true, duplicate: true };
+  }
   if (sec < 5) return { ok: true, ignored: true };
   const s = {
     id: crypto.randomBytes(6).toString("hex"),
@@ -276,11 +282,7 @@ const addOfflinePlay = (x = {}) => {
     device: x.device || { device: "Mobile", browser: "Aurora phone", os: "Android phone" },
     content,
     startedAt: iso(firstAt),
-    updatedAt: iso(lastAt),
-    lastPlayAt: iso(lastAt),
-    endedAt: iso(lastAt),
-    watchedSec: sec,
-    position: n(x.position) != null ? Math.round(x.position) : null,
+    ...end,
     duration: dur != null ? Math.round(dur) : null,
     acct: 2,
     offline: true,
