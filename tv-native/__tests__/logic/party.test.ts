@@ -93,3 +93,28 @@ test('the line goes twice in a moment: the place in the party is taken again on 
   await tick(100);
   expect(types()).toEqual(['party_join', 'party_join']);
 });
+
+test("joined on a box whose clock is wrong: where the others are is known from the answer itself", async () => {
+  const p = joinParty('ABCD');
+  const there = Date.now() - 7200e3; // (the server's clock)
+  hear('party_joined', {party: one('ABCD', {now: there})});
+  await p;
+  expect(Math.abs(serverNow() - there)).toBeLessThan(50);
+});
+
+test.each([
+  ['twenty seconds slow', 20e3],
+  ['an hour fast', -3600e3],
+])("this box's clock was %s and is put right during the party: the place is worked out from the new one at once", async (_, off) => {
+  await join();
+  const t0 = Date.now();
+  await tick(10);
+  hear('party_pong', {t0, now: t0 + off + 5});
+  expect(Math.abs(serverNow() - Date.now() - off)).toBeLessThan(50);
+  await tick(30000);
+  jest.setSystemTime(Date.now() + off);
+  const t1 = Date.now();
+  await tick(40);
+  hear('party_pong', {t0: t1, now: t1 + 20});
+  expect(Math.abs(serverNow() - Date.now())).toBeLessThan(50);
+});

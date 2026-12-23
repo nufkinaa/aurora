@@ -40,7 +40,9 @@ onMessage('party_pong', d => {
   const t0 = Number(d.t0);
   const now = Number(d.now);
   if (!now || !(t1 - t0 >= 0)) return;
-  samples = samples.filter(x => t1 - x.at < 60000).concat({...clockFrom(t0, t1, now), at: t1});
+  const one = {...clockFrom(t0, t1, now), at: t1};
+  // (two that cannot both be true: this box's clock was put right in between, and the older one is over)
+  samples = samples.filter(x => t1 - x.at < 60000 && Math.abs(x.offset - one.offset) <= (x.rtt + one.rtt) / 2 + 50).concat(one);
   const best = bestClock(samples);
   if (best) clockOffset = best.offset;
 });
@@ -130,6 +132,7 @@ export const joinParty = async (code: string) => {
   party.current = p;
   party.role = roleOf(p); // back on the same TV, a host is still the host
   party.me = p.you || null;
+  if (p.now) clockOffset = p.now - Date.now(); // (nearly; the pings make it exact)
   syncClock();
   return p;
 };
