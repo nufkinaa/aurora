@@ -8,6 +8,7 @@
 //   · Home's "Next for you": the first unwatched main entry after the furthest
 //     watched one (gaps the person skipped are theirs to keep). Not for a
 //     franchise already in Continue Watching; the most recently watched first.
+//     One the person has rated or answered about ("Not for me") is stepped over.
 "use strict";
 
 const ORDER_LABELS = { release: "Release order", story: "Story order" };
@@ -72,8 +73,9 @@ const nextAfter = (fr, imdbId, order, now = Date.now()) => {
 const nextKicker = (fr) => `Next in ${nameIn(fr)}`;
 
 // stateOf(entry) → "watched" | "started" | null; lastAt(entry) → ms or 0.
-// → { entry, position, total, at } | null
-const continueFor = (fr, order, { stateOf, lastAt = () => 0, now = Date.now() }) => {
+// seen(entry): somebody who rated it has seen it, wherever; athome(entry): it can be
+// watched at home by now. → { entry, position, total, at } | null
+const continueFor = (fr, order, { stateOf, lastAt = () => 0, seen = () => false, athome = () => true, now = Date.now() }) => {
   const list = listOf(fr, order);
   const main = mainOf(list);
   let far = -1;
@@ -87,10 +89,9 @@ const continueFor = (fr, order, { stateOf, lastAt = () => 0, now = Date.now() })
   if (far < 0) return null;
   for (let j = far + 1; j < main.length; j++) {
     const e = main[j];
-    if (!isOut(e, now)) return null;
-    const s = stateOf(e);
-    if (s === "watched") continue; // (cannot happen past the furthest, kept for clarity)
-    if (s === "started") return null; // it is in Continue Watching already
+    if (stateOf(e) === "started") return null; // it is in Continue Watching already
+    if (seen(e)) continue;
+    if (!isOut(e, now) || !athome(e)) return null;
     return { entry: e, position: j + 1, total: main.length, at };
   }
   return null;

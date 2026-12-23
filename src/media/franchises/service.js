@@ -19,6 +19,7 @@ const D = {
   profiles: lazy(require, "../../profiles"),
   identity: lazy(require, "../identity"),
   discover: lazy(require, "../discover"),
+  availability: lazy(require, "../availability"),
   catalogue: () => franchises.catalogue(),
   tmdb: () => tmdb,
 };
@@ -34,11 +35,12 @@ const metahubPoster = (imdbId) => `https://images.metahub.space/poster/small/${i
 // them, a copy of it all was most of what this file cost each Home.
 const personOf = (profileId, now = Date.now()) => {
   if (!profileId) return { stateOf: () => null, lastAt: () => 0, titles: {} };
-  let titles = {}; // "tt123" and "tt123:1:4" -> row
+  let said = {}; // everything the profile has said and seen
   try {
     profilesLib().getTitleRow(profileId, ""); // (what was played from the library is filed under its title by this)
-    titles = profilesLib().stateOf(profileId).titles || {};
+    said = profilesLib().stateOf(profileId);
   } catch {}
+  const titles = said.titles || {}; // "tt123" and "tt123:1:4" -> row
   let shows = null; // imdbId -> { done, any, updatedAt }: only once a series is asked about
   const showOf = (imdbId) => {
     if (!shows) {
@@ -77,7 +79,7 @@ const personOf = (profileId, now = Date.now()) => {
     return aired && s.done >= aired ? "watched" : "started";
   };
   const lastAt = (e) => ((e.type === "series" ? showOf(e.imdbId) : titles[e.imdbId]) || {}).updatedAt || 0;
-  return { stateOf, lastAt, titles };
+  return { stateOf, lastAt, titles, said };
 };
 
 const orderFor = (profileId, fr) => {
@@ -253,13 +255,26 @@ const homeRow = (profileId, { limit = 12, used = null } = {}) => {
   const onServer = onServerOf();
   const picks = [];
   const taken = new Set();
+  // (a rating may be filed under the library's id)
+  const { ratings = {}, likedTitles = [], dislikedTitles = [] } = person.said;
+  const answered = new Set([...Object.keys(ratings), ...[...likedTitles, ...dislikedTitles].flatMap((t) => [t.imdbId, t.id]).filter(Boolean)]);
+  const spoken = (e) => answered.has(e.imdbId) || answered.has((onServer(e) || {}).id);
+  // Only in cinemas: nothing to play yet (media/availability.js; asked behind this answer).
+  const ask = [];
+  const athome = (e) => {
+    if (onServer(e)) return true;
+    const t = { imdbId: e.imdbId, type: e.type === "series" ? "show" : "movie", year: e.year };
+    ask.push(t);
+    return D.availability().isReleased(t);
+  };
   for (const known of seen.values()) {
     const fr = known.source === "curated" ? grown(known) : known;
-    const c = logic.continueFor(fr, orderFor(profileId, fr), { stateOf: person.stateOf, lastAt: person.lastAt });
+    const c = logic.continueFor(fr, orderFor(profileId, fr), { stateOf: person.stateOf, lastAt: person.lastAt, seen: spoken, athome });
     if (!c || taken.has(c.entry.imdbId) || (used && used.has(c.entry.imdbId))) continue;
     taken.add(c.entry.imdbId);
     picks.push({ fr, c });
   }
+  if (ask.length) D.availability().warm(ask).catch(() => {});
   // the franchise watched most recently first; a tie, the bigger one
   picks.sort((a, b) => b.c.at - a.c.at || b.fr.priority - a.fr.priority);
   const out = [];
