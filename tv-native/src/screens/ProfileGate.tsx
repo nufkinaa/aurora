@@ -152,9 +152,7 @@ export default function ProfileGate({onChosen, notice}: {
       <ResetScreen
         who={{profileId: pwFor.id, name: pwFor.name}}
         onExit={() => setInstead(null)}
-        onSignedIn={r => {
-          if (r.profile?.id && r.profileToken) onChosen(r.profile.id, r.profileToken, r.session || null, r.mustReset ? {mustReset: true, typed: null} : undefined);
-        }}
+        onSignedIn={r => finish(r)}
       />
     );
   }

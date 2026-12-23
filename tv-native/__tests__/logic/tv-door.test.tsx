@@ -8,10 +8,12 @@ function mockHost(name: string) {
   return (p: object) => R.createElement(name, p);
 }
 let mockCells = 0; // how often a cell of a list was drawn
-jest.mock('react-native', () => ({
-  ...jest.requireActual('./rn-stub.js'),
-  FlatList: (p: {data: {id: string}[]; renderItem: (o: {item: unknown; index: number}) => React.ReactElement}) => p.data.map((item, index) => (mockCells++, jest.requireActual('react').cloneElement(p.renderItem({item, index}), {key: item.id}))),
-}));
+jest.mock('react-native', () => {
+  const RN = jest.requireActual('./rn-stub.js');
+  type List = {data: {id: string}[]; renderItem: (o: {item: unknown; index: number}) => React.ReactElement; ListHeaderComponent?: React.ReactNode};
+  const FlatList = (p: List) => [p.ListHeaderComponent, ...p.data.map((item, index) => (mockCells++, jest.requireActual('react').cloneElement(p.renderItem({item, index}), {key: item.id})))];
+  return {...RN, FlatList, Animated: {...RN.Animated, FlatList, event: () => undefined}};
+});
 jest.mock('react-native-svg', () => ({__esModule: true, default: () => null, Path: () => null}));
 jest.mock('../../src/screens/door', () => ({
   useBack: () => {},
@@ -26,6 +28,9 @@ jest.mock('../../src/components/NavRail', () => ({__esModule: true, default: () 
 jest.mock('../../src/components/Page', () => ({__esModule: true, default: () => null}));
 jest.mock('../../src/components/Focusable', () => ({__esModule: true, default: mockHost('Focusable')}));
 jest.mock('../../src/components/States', () => ({ErrorState: mockHost('ErrorState')}));
+jest.mock('../../src/components/Skeleton', () => ({__esModule: true, default: () => null}));
+jest.mock('../../src/realtime', () => ({connect: () => {}, disconnect: () => {}, onMessage: () => () => {}}));
+jest.mock('../../src/remote/wall', () => ({startWallTarget: () => {}, stopWallTarget: () => {}}));
 jest.mock('../../src/navSection', () => ({useMe: () => ({avatar: '🐼'}), patchMe: () => {}}));
 jest.mock('../../src/AppContext', () => ({useApp: () => ({profileId: 'p1'})}));
 jest.mock('../../src/useRouteShown', () => ({useRouteShown: () => {}}));
@@ -41,14 +46,17 @@ import {ChildChange, onChildModeChanged, own} from '../../src/childMode';
 import Face from '../../src/components/Face';
 import ChildMode from '../../src/screens/ChildMode';
 import NewPassword from '../../src/screens/NewPassword';
+import ProfileGate from '../../src/screens/ProfileGate';
 import Reset from '../../src/screens/Reset';
 import {PhoneCode} from '../../src/screens/SignIn';
 import YourFace from '../../src/screens/YourFace';
+import {loadRecentProfiles} from '../../src/storage';
 
 let tree: TestRenderer.ReactTestRenderer;
 const show = (el: React.ReactElement) => act(async () => void (tree = TestRenderer.create(el)));
 const pass = (ms: number) => act(async () => void (await jest.advanceTimersByTimeAsync(ms)));
 const props = (type: string) => tree.root.findByType(type as never).props;
+const button = (label: string, of = tree.root) => of.findAll(n => (n.type as unknown) === 'Btn' && n.props.label === label)[0].props;
 const line = (label: string) => tree.root.findAll(n => (n.type as unknown) === 'Line' && n.props.label === label)[0].props;
 const no = (status: number, more: object = {}) => Object.assign(new ApiError(status, `${status} /api/x`), more);
 
@@ -112,7 +120,6 @@ describe("the page with this TV's code", () => {
 
 describe('the Children mode page', () => {
   const screen = () => <ChildMode navigation={{goBack: () => {}} as never} route={{} as never} />;
-  const button = (label: string) => tree.root.findAll(n => (n.type as unknown) === 'Btn' && n.props.label === label)[0].props;
 
   test('"Forgot it?": what is said comes with "You choose a new passcode next time.", though the socket hears first', async () => {
     mockApi.childMode = jest.fn(async () => ({on: true, maxAge: 7, passcodeSet: true}));
@@ -126,7 +133,7 @@ describe('the Children mode page', () => {
     });
     await show(screen());
     await act(async () => button('Leave Children mode').onPress());
-    await act(async () => tree.root.findByType('Ask' as never).props.children.props.onPress());
+    await act(async () => button('Forgot it?').onPress());
     await act(async () => void (await props('Ask').onGo('secret')));
     off();
     expect(heard).toEqual([{profileId: 'p1', kids: null, note: 'You choose a new passcode next time.'}]);
@@ -192,4 +199,20 @@ test('a new password is due after a sign-in with Google: the old one, long forgo
   await show(<NewPassword profileId="p1" current={null} onDone={done} onSignOut={() => {}} />);
   await act(async () => void (await props('Ask').onGo('fresh-one', true)));
   expect(done).toHaveBeenCalledWith('t', 's');
+});
+
+test('in with a new password from "Forgot it?": the TV remembers who watched, like after any other way in', async () => {
+  mockApi.profiles = jest.fn(async () => [{id: 'p1', name: 'Dan', hasPassword: true}, {id: 'p2', name: 'Ann'}]);
+  mockApi.resetOptions = jest.fn(async () => ({admin: true}));
+  mockApi.resetWithCode = jest.fn(async () => ({token: 'T', name: 'Dan'}));
+  mockApi.resetComplete = jest.fn(async () => ({profile: {id: 'p1'}, profileToken: 't', session: 's'}));
+  const chosen = jest.fn();
+  await show(<ProfileGate onChosen={chosen} />);
+  await act(async () => tree.root.findAll(n => (n.type as unknown) === 'Focusable' && n.props.accessibilityLabel === 'Dan')[0].props.onPress());
+  await act(async () => button('Forgot it?').onPress());
+  await act(async () => line('I have a code from the admin').onPress());
+  await act(async () => void (await props('Ask').onGo('K7M4-Q2PX')));
+  await act(async () => void (await props('Ask').onGo('a new one', true)));
+  expect(chosen).toHaveBeenCalledWith('p1', 't', 's', undefined);
+  expect(await loadRecentProfiles()).toEqual(['p1']);
 });
