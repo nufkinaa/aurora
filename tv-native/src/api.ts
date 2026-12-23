@@ -1967,13 +1967,13 @@ export const api = {
   // place of forgetting it all): the one row it changed is the one row that
   // was stale. The player starting the NEXT episode reads the same state
   // without another round trip for it (streaming round 2), and a title opened
-  // again a moment later still resumes where it was just left. The row's other
-  // fields stay as the server said.
+  // again a moment later still resumes where it was just left. Finished is what
+  // the server will call it: a film seen before and begun again is not.
   noteProgress: (profileId: string, itemId: string, position: number, duration: number) => {
     if (!lastState || lastState.profileId !== profileId) return;
     const st = lastState.st as ProfileState;
     const was = (st.progress && st.progress[itemId]) || {};
-    lastState = {...lastState, st: {...st, progress: {...(st.progress || {}), [itemId]: {...was, position, duration, updatedAt: Date.now()}}}};
+    lastState = {...lastState, st: {...st, progress: {...(st.progress || {}), [itemId]: {...was, position, duration, finished: position / duration > 0.95, updatedAt: Date.now()}}}};
   },
   // The player's start-up tuning, as this server's admin set it (the
   // server's lib/tvtuning.js). {} — or no answer at all, from a server that
