@@ -109,6 +109,9 @@ test("the hours, felt: the number, its unit, and a comparison that fits the size
   assert.equal(hoursFelt(60).unit, "minute");
   assert.equal(hoursFelt(48 * H).lines[0], "That's 2 days, back to back.");
   assert.equal(hoursFelt(71.6 * H).lines[0], "That's 3 days, back to back."); // (not "2 days and 24 hours")
+  // rounded up to the next word: an hour is not "60 minutes", ten hours are not "10.0"
+  assert.deepEqual(hoursFelt(3590), hoursFelt(H));
+  assert.equal(hoursFelt(9.97 * H).value, "10");
 });
 
 test("chapters: a full year has them all; a tiny one and an older server's answer skip what they cannot show", async () => {
@@ -300,5 +303,5 @@ test("a full year has every chapter", async () => {
 
 test("a length in words: one is one, and an hour is an hour", async () => {
   const { fmtH } = await load();
-  assert.deepEqual([60, 125, 59 * 60, 3600, 3700, 5400, 40 * H].map(fmtH), ["1 minute", "2 minutes", "59 minutes", "1 hour", "1 hour", "1.5 hours", "40 hours"]);
+  assert.deepEqual([60, 125, 59 * 60, 3600, 3700, 5400, 9.97 * H, 40 * H].map(fmtH), ["1 minute", "2 minutes", "59 minutes", "1 hour", "1 hour", "1.5 hours", "10 hours", "40 hours"]);
 });

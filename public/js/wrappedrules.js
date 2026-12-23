@@ -22,7 +22,7 @@ export const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Fr
 export const fmtH = (sec) => {
   const h = sec / 3600;
   const m = Math.round(sec / 60);
-  return h >= 10 ? Math.round(h) + " hours" : h >= 1.05 ? h.toFixed(1) + " hours" : m >= 60 ? "1 hour" : `${m} minute${m === 1 ? "" : "s"}`;
+  return h >= 9.95 ? Math.round(h) + " hours" : h >= 1.05 ? h.toFixed(1) + " hours" : m >= 60 ? "1 hour" : `${m} minute${m === 1 ? "" : "s"}`;
 };
 
 // 3:41 — hours and minutes of a sitting
@@ -44,8 +44,9 @@ const fmtNum = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 // The big number of the Hours chapter, and what it feels like.
 export const hoursFelt = (sec) => {
   const h = sec / 3600;
-  const value = h >= 10 ? fmtNum(Math.round(h)) : h >= 1 ? h.toFixed(1) : String(Math.max(1, Math.round(sec / 60)));
-  const unit = h >= 10 ? "hours" : h >= 1 ? (value === "1.0" ? "hour" : "hours") : (value === "1" ? "minute" : "minutes");
+  const m = Math.round(sec / 60);
+  const value = h >= 9.95 ? fmtNum(Math.round(h)) : m >= 60 ? h.toFixed(1) : String(Math.max(1, m));
+  const unit = m >= 60 ? (value === "1.0" ? "hour" : "hours") : value === "1" ? "minute" : "minutes";
   const lines = [];
   if (h >= 48) {
     const whole = Math.round(h);
@@ -56,7 +57,7 @@ export const hoursFelt = (sec) => {
   if (h >= 44) lines.push(`Or flying London to Sydney ${plural(Math.round(h / 22), "time")} — without the jet lag.`);
   else if (h >= 16) lines.push(`Enough to fly London to New York ${Math.round(h / 8)} times.`);
   else if (h >= 4) lines.push(`About ${Math.round(h / 2)} feature-length movies, credits included.`);
-  else if (h >= 1) lines.push("About one feature-length movie, credits and all.");
+  else if (m >= 60) lines.push("About one feature-length movie, credits and all.");
   else lines.push("One episode and a snack. A gentle start.");
   return { value, unit, lines };
 };
