@@ -1,0 +1,44 @@
+// "Ready to watch" on Home (src/media/readyrow.js) once somebody has been at the title, and what
+// an id of the library was after its file went (src/media/gonetitles.js), where a title has
+// several files or very many episodes.
+"use strict";
+const { test, before } = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("fs");
+const path = require("path");
+const home = require("./support/home");
+
+let H, base, downloads, scanner, profiles;
+const ann = { id: "aaaaaaaaaaaa", name: "Ann", createdAt: Date.now(), prefs: {} };
+const HOUR = 3600e3;
+const write = (file) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, Buffer.alloc(4096, 7)); return file; };
+const film = (name, year, imdbId, ...qualities) => {
+  const files = qualities.map((q) => write(path.join(H.movies, `${name} (${year})`, `${name} (${year}) ${q}.mkv`)));
+  H.S("media/imdb").remember(name, "movie", year, imdbId);
+  scanner.scan();
+  return files;
+};
+let n = 0;
+const landed = (destPath, hours, over) => {
+  const at = new Date(Date.now() - hours * HOUR).toISOString();
+  downloads._internals.store.data.push({ id: `job${++n}`, infoHash: String(n).padStart(40, "a"), fileIdx: 0, type: "movie", status: "done", progress: 1, profile: ann.id, at, doneAt: at, destPath, ...over });
+};
+const ask = async (url) => { const r = await fetch(base + url); return { status: r.status, body: await r.json() }; };
+const row = async (id, title) => ((await ask(`/api/home?profile=${ann.id}`)).body.rows.find((r) => r.id === id) || { items: [] }).items.filter((i) => i.title === title || i.showTitle === title);
+
+before(async () => {
+  H = home();
+  downloads = H.S("media/downloads"); scanner = H.S("media/scanner"); profiles = H.S("profiles");
+  profiles._internals.store.data.profiles.push(ann);
+  base = await H.listen("routes/api", "routes/downloads");
+});
+
+test("a film stopped in its end credits is watched: it does not come back as ready to watch", async () => {
+  const [file] = film("Quiet Harbour", 2021, "tt7300001", "1080p");
+  landed(file, 24, { imdbId: "tt7300001", title: "Quiet Harbour" });
+  const id = scanner.idForPath(file);
+  profiles.setProgress(ann.id, id, 30, 6000); // (opened for a moment)
+  profiles.setProgress(ann.id, id, 5600, 6000);
+  assert.equal((await row("continue", "Quiet Harbour")).length, 0);
+  assert.equal((await row("ready", "Quiet Harbour")).length, 0);
+});

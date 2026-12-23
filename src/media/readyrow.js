@@ -14,7 +14,7 @@ const ms = (iso) => Date.parse(iso) || 0;
 // PURE.  jobs   [{ id, libraryId, imdbId, doneAt }] finished downloads this person asked for
 //        cw     the Continue Watching cards they have
 //        find   library id -> item (a film, an episode with showId, a show)
-//        done   library id -> watched to the end?
+//        done   library id -> watched to the end, as Continue Watching has it?
 //        letGo  (title) -> when they took it off Continue Watching (0: never)
 // -> the cards, the newest first: a film, or the show an episode is of
 const pick = (jobs, { cw = [], find, done, letGo = () => 0, now = Date.now() }) => {
@@ -43,7 +43,7 @@ const rowFor = (profileId, { cw = [], progress = {} } = {}) => {
   const items = pick(jobs, {
     cw,
     find: (id) => scanner.findById(id),
-    done: (id) => !!(progress[id] && progress[id].finished),
+    done: (id) => profiles.seenThrough(id, progress[id]),
     letGo: (title) => profiles.letGoAt(profileId, title),
   });
   // (`live`: a person's own state, taken as it comes and never mixed with an older answer)

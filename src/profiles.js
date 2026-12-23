@@ -1599,6 +1599,16 @@ const libraryCreditsAt = (episodeId, showId, prog) => {
   }
 };
 
+// Is this file of the library watched to the end, by the rule of Continue Watching (stopped in
+// the credits is)? `prog`: the person's row of it.
+const seenThrough = (id, prog) => {
+  if (!prog) return false;
+  if (prog.finished) return true;
+  const it = scanner.findById(id);
+  const episode = !!(it && it.showId);
+  return continueRowLib().isDone(prog, { episode, creditsAt: episode ? libraryCreditsAt(id, it.showId, prog) : null });
+};
+
 // A streamed title's credits, from the skip databases' cached answer for that
 // runtime (never a network call from here).
 const streamCreditsAt = (meta, prog) => {
@@ -2030,6 +2040,7 @@ module.exports = {
   tasteCounts,
   signalsStamp,
   letGoAt,
+  seenThrough,
   stateStamp,
   remove,
   setProgress,
