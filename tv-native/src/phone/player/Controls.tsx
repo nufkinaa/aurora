@@ -105,7 +105,7 @@ export default function Controls({p, shell, on, aside}: {p: Session; shell: Phon
       </View>
 
       <Shown on={on} style={s.head}>
-        <Heading p={p} place={place} bare={!!panel && place.wide}>
+        <Heading p={p} place={place} bare={!!panel}>
           {panel ? null : (
             <>
               {p.s.party ? <PartyKey p={p} /> : null}

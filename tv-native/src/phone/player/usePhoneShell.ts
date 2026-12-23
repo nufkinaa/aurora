@@ -22,7 +22,7 @@ const CARD_TALL = 150;
 // in the small window: how many of these letters stand beside each other in its width, and never larger than
 // this (for a moment its width is still the whole screen's)
 const PIP_WORDS = 21;
-const PIP_PX = 16;
+const PIP_PX = 13;
 
 export const usePhoneShell = (p: Session) => {
   const [now, setNow] = useState(heldNow);

@@ -150,7 +150,7 @@ onKidsLock(lock => {
 });
 const forChild = (x: Saved) => typeof x.age === 'number' && x.age <= child!.maxAge;
 
-const ready = (async () => {
+export const offlineRead = (async () => {
   try {
     const [raw, p, lock] = await Promise.all([AsyncStorage.getItem(KEY), AsyncStorage.getItem(PREFS_KEY), loadKidsLock()]);
     child = lock;
@@ -186,8 +186,8 @@ export const offlineForProfile = (profileId: string | null) =>
   items.filter(x => x.profileId === profileId && !removing.has(rk(x)) && (child?.id !== profileId || forChild(x)));
 export const listOffline = () => offlineForProfile(getActiveProfile());
 export const offlineFor = (id: string): Saved | null => get(id);
-/** Is it on this phone: the film, the episode, some of the show? */
-knowHere((i: HeroItem) => listOffline().some(c => c.state === 'done' && (c.id === i.id || (!!c.showId && (c.showId === i.id || (c.showId === i.showId && i.episode == null))))));
+/** Is it on this phone: the film, the episode, some of the show? (What stands under "On this device" is: there it is asked before anybody is in.) */
+knowHere((i: HeroItem) => 'eps' in i || listOffline().some(c => c.state === 'done' && (c.id === i.id || (!!c.showId && (c.showId === i.id || (c.showId === i.showId && i.episode == null))))));
 
 const useCopies = (read: () => Saved[], of: string | null) => {
   const [l, setL] = useState(read);
@@ -387,7 +387,7 @@ const add = (list: Saved[]) => {
 
 /** One film or episode of the server's onto this phone. */
 export async function saveOffline(item: SaveItem, choose: Chooser, o: SaveOpts = {}): Promise<SaveResult> {
-  await ready;
+  await offlineRead;
   const profileId = getActiveProfile();
   if (!N || !profileId) return 'failed';
   await letGo([item.id], profileId);
@@ -411,7 +411,7 @@ export async function saveOffline(item: SaveItem, choose: Chooser, o: SaveOpts =
 /** Several, one after another; what has to be asked is asked once, with the first. `onSize`: it is known.
  *  Which of them are coming; null when the question was closed. */
 export async function saveSeveral(all: SaveItem[], choose: Chooser, onSize?: (size: OfflineQuality) => void): Promise<string[] | null> {
-  await ready;
+  await offlineRead;
   const profileId = getActiveProfile();
   if (!N || !profileId) return [];
   await letGo(
@@ -561,7 +561,7 @@ export async function carryOn() {
   if (carrying || !N) return;
   carrying = true;
   try {
-    await ready;
+    await offlineRead;
     for (const it of listOffline()) {
       if (driving.has(rk(it)) || !(ACTIVE_STATES.includes(it.state) || (it.state === 'paused' && it.why === 'offline'))) continue;
       if (it.bare) {

@@ -37,12 +37,14 @@ export const CueText = React.memo(function CueText({
             <Text
               key={i}
               // the dark copies sit exactly under the text, moved by (x, y)
+              textBreakStrategy="balanced"
               style={[styles.text, base, styles.copy, {color: '#000', transform: [{translateX: x}, {translateY: y}]}]}>
               {text}
             </Text>
           ))
         : null}
       <Text
+        textBreakStrategy="balanced" // (a line too long becomes two of one length, no word alone)
         style={[
           styles.text,
           base,

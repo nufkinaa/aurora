@@ -12,23 +12,25 @@ import Head from '../ui/Head';
 import {Trouble} from '../ui/Note';
 import {hereOf, HereItem} from './hereRules';
 import {hereGroup, menuHere, openHere, useFree, watchedOf} from './Here';
-import {Saved, UNDO_MS, useOfflineOf} from './store';
+import {offlineRead, Saved, UNDO_MS, useOfflineOf} from './store';
 
 type Props = {onRetry: () => void; busy: React.MutableRefObject<boolean>; fallback: React.ReactNode};
-export default function OfflineHome({onRetry, busy, fallback}: Props) {
-  const insets = useSafeAreaInsets();
+/** Nothing is said before it is known what is here. */
+export default function OfflineHome(props: Props) {
   const [who, setWho] = useState<string | null | undefined>(undefined);
   useEffect(() => {
-    loadSession().then(
-      x => setWho(x.profileId || null),
-      () => setWho(null),
-    );
+    Promise.all([loadSession().catch(() => null), offlineRead]).then(([x]) => setWho(x?.profileId || null));
   }, []);
-  const copies = useOfflineOf(who ?? null);
+  return who === undefined ? null : <Page who={who} {...props} />;
+}
+
+function Page({who, onRetry, busy, fallback}: Props & {who: string | null}) {
+  const insets = useSafeAreaInsets();
+  const copies = useOfflineOf(who);
   const items = useMemo(() => hereOf(copies), [copies]);
   const free = useFree(copies.length);
   // (the last one was taken off: the page stays while that can be undone)
-  const [stays, setStays] = useState(false);
+  const [stays, setStays] = useState(items.length > 0);
   useEffect(() => {
     if (items.length) return setStays(true);
     const t = setTimeout(() => setStays(false), UNDO_MS);
@@ -53,7 +55,6 @@ export default function OfflineHome({onRetry, busy, fallback}: Props) {
   const play = useCallback((c: Saved) => setPlaying(c.id), []);
   const press = useCallback((i: HeroItem) => openHere(i as HereItem, play), [play]);
   const menu = useCallback((i: HeroItem) => menuHere(i as HereItem, play), [play]);
-  if (who === undefined) return null;
   if (playing && who) {
     // (loaded only when it is wanted: this page comes up at the start)
     const {OfflinePlayerView} = require('../screens/OfflinePlayer') as typeof import('../screens/OfflinePlayer');
