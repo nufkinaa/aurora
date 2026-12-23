@@ -480,7 +480,7 @@ const press = async (h, { which, person, all = false, deep = 3, allow = [], seen
         // (a page opened together with a sheet of its own: Back closes that first)
         const to = [beside ? `/${from}` : base.at, beside ? 0 : base.over.length];
         let b = left || !r.b.at.startsWith("/#") ? null : await back(...to);
-        if (b && r.b.over.length) b = await back(...to);
+        if (b && (r.b.over.length || (await look()).at === r.b.at)) b = await back(...to); // (its sheet may have come a moment later)
         if (b) end = [end, b].filter(Boolean).join("; ");
         here = b || beside || left || r.told || r.went || !r.b.at.startsWith("/#") ? null : [];
       }
