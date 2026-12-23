@@ -142,6 +142,15 @@ test("a file made overnight carries the sound the players start in: the film's o
     assert.equal(starts(), 2);
     prefs = { audioLang: "en" };
     assert.equal(starts(), 2);
+    // what language it was made in is not known, or is not in the file
+    prefs = {};
+    for (const meta of [null, { originalLanguage: "ja" }]) {
+      discover.metaCached = () => meta;
+      assert.equal(starts(), 0);
+      tracks[0].side = true;
+      assert.equal(starts(), 2);
+      tracks[0].side = false;
+    }
   } finally { [discover.metaCached, profiles.list] = was; }
 });
 

@@ -70,6 +70,12 @@ test('a commentary that lies before the film’s own sound is not what it starts
   expect(now()).toEqual([FILE, 2]);
 });
 
+test('…nor where the film’s own language is not known, or not in the file', async () => {
+  const tracks = [of(0, 'eng', 'English · Commentary', 'Stereo', {side: true, original: false}), of(1, 'eng', 'English', 'Dolby Digital 5.1', {original: false})];
+  await open({...film, audioTracks: tracks, play: {...play, tracks: [0, 1].map(index => ({index, audio: 'decode'}))}});
+  expect(now()).toEqual([FILE, 1]);
+});
+
 test('a file with one sound names none', async () => {
   await open({...film, play: {mode: 'direct', audio: 'decode', decodes: true, container: true, tracks: [{index: 0, audio: 'decode', form: 'aac'}]}});
   expect(now()).toEqual([FILE, undefined]);

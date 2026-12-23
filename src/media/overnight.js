@@ -186,7 +186,7 @@ const startTrack = (item, persons) => {
     const meta = imdbId ? discoverLib().metaCached(titleItem.type === "show" ? "series" : "movie", imdbId) : null;
     const lang = meta && meta.originalLanguage;
     const orig = lang ? tracks.find((t) => sameLanguage(t.language, lang)) : null;
-    return orig ? orig.index || 0 : 0;
+    return (orig || tracks[0] || all[0]).index || 0;
   } catch {
     return 0;
   }
