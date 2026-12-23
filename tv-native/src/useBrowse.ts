@@ -59,6 +59,7 @@ async function readOn(r: Run, kind: Kind, mine: Mine, left: () => boolean): Prom
       r.over = true;
     } else {
       const page = await api.catalog({type: kind, category: catalogueOf(view), genre: genreOf(view) || null, page: r.page + 1});
+      if (page.failed) throw new Error('not given');
       let on = r.shelf;
       if (!on) {
         const all = library.catch(() => null);

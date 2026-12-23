@@ -184,3 +184,13 @@ test('what this person has seen is asked again when it could not be read, and af
   await open({unseen: true, word: 'Comedy'});
   expect(names()[0]).toBe('Film 2');
 });
+
+test('a page the catalogue did not give is asked for again, and is not the end', async () => {
+  mockShelf.mockResolvedValue([mine(900, 1)]);
+  mockCatalog.mockResolvedValue({items: [], hasMore: false, failed: true});
+  await enter();
+  expect([names(), b.shown.state]).toEqual([['Film 900'], 'failed']); // (what is here can be seen all the same)
+  pages({items: films(0, 50), hasMore: true});
+  await pass(3100);
+  expect([names().length, b.shown.state]).toEqual([51, 'ready']);
+});

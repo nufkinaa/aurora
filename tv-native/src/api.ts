@@ -1824,7 +1824,12 @@ export const api = {
     if (params.genre) q.set('genre', params.genre);
     const path = `/api/catalog?${q.toString()}`;
     // Only the first page is memoised — that is the one prefetch warms.
-    const run = () => request<{ items: HeroItem[]; page: number; hasMore: boolean }>(path);
+    // (`failed`: the catalogue did not answer the server, so this is not the end of it and is not kept)
+    const run = () =>
+      request<{items: HeroItem[]; page: number; hasMore: boolean; failed?: boolean}>(path).then(r => {
+        if (r.failed) forgetMemo(path);
+        return r;
+      });
     return (params.page ?? 0) === 0 ? memo(path, 60000, run) : run();
   },
   // "More like this" for one title — the server's row, the same one the website

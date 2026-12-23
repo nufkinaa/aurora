@@ -105,3 +105,21 @@ test("a page of Movies outlives a restart, and an old one is sent while the new 
     for (const k of [...catalogStore.keys()]) catalogStore.delete(k);
   }
 });
+
+test("a page Cinemeta did not give is not the end of the list", async () => {
+  const discover = require("../src/media/discover");
+  const { catalogCache, catalogStore, setFetchJson } = discover._internals;
+  setFetchJson(async () => { throw new Error("offline"); });
+  try {
+    for (const category of ["trending", "new"]) {
+      const page = await discover.catalog({ type: "movie", category, page: 1 });
+      assert.deepStrictEqual([page.items, page.failed], [[], true], category);
+    }
+    setFetchJson(async () => ({ metas: [] }));
+    assert.ok(!("failed" in (await discover.catalog({ type: "movie", category: "trending", page: 2 }))));
+  } finally {
+    setFetchJson(null);
+    catalogCache.clear();
+    for (const k of [...catalogStore.keys()]) catalogStore.delete(k);
+  }
+});
