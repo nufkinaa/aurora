@@ -103,6 +103,13 @@ test("two people in one film: a seek stops the seeker's own old stream, not the 
   }
 });
 
+test("two people wait for the same first picture and one jumps on: the other still gets it", { skip: media.skip, timeout: 60000 }, async () => {
+  const film = media.minute();
+  const id = `twostart${process.pid}`;
+  const ask = (viewer, ss) => remux.ensure(film, id, { vcodec: "copy", ss, seek: true, viewer });
+  await Promise.all([ask("s:ann", 30), ask("s:bob", 30), ask("s:ann", 40)]);
+});
+
 test("remux: the routes' touch and noteViewer say whose a job is", () => {
   const jobs = remux._internals.jobs;
   const mtime = 1728000000000;

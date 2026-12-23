@@ -482,6 +482,7 @@ const ensureJob = (videoPath, id, opts, hdrFacts) => {
   // present) — a finished job whose dir was pruned leaves a stale promise.
   if (there && there.proc) {
     there.lastAccess = Date.now();
+    goodbye.note(there, viewer); // (whoever waits for its first picture is in it)
     there.ready.then(retireVictims, () => {});
     return there.ready;
   }
