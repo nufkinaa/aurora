@@ -81,6 +81,16 @@ test("the server started again today: what last night's plan still wanted is not
   assert.deepEqual(removed, [["ep|copy", "not needed for 7 days"]]);
 });
 
+test("turned off by the admin while the server runs: what the last plan had wanted goes like the rest, not only after the next start", () => {
+  files = [rec("ep", { madeAt: NOW - 9 * DAY }), rec("film")];
+  run.lastPlan = { keep: ["ep|copy"], make: [{ key: "film|copy" }] };
+  hourly();
+  assert.deepEqual(removed, [], "on: tonight's plan may want it again");
+  settings.data.overnight = { on: false };
+  hourly();
+  assert.deepEqual(removed, [["ep|copy", "not needed for 7 days"]]);
+});
+
 test("watched by everyone it was made for: the file's own row or the title's, whichever is newer, and one row read, not a whole history", (t) => {
   const kept = ["list", "getProgress", "getTitleRow", "getProgressView"].map((n) => [n, profiles[n]]);
   const stamped = identity.ensureStamped;

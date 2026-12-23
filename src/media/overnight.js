@@ -689,9 +689,10 @@ const start = () => {
   // the clean-up, by the day too (what has been watched since goes)
   tidyTimer = deps.setInterval(() => {
     try {
-      const w = run.lastPlan ? new Set([...run.lastPlan.keep, ...run.lastPlan.make.map((x) => x.key)]) : new Set();
+      const { on } = settings(); // (turned off: the last plan wants nothing any more)
+      const w = on && run.lastPlan ? new Set([...run.lastPlan.keep, ...run.lastPlan.make.map((x) => x.key)]) : new Set();
       // (no plan since the start: what is still wanted is not known before tonight's)
-      if (!run.job) tidyWith(w, deps.now(), !run.lastPlan && settings().on ? Infinity : undefined);
+      if (!run.job) tidyWith(w, deps.now(), on && !run.lastPlan ? Infinity : undefined);
     } catch {}
   }, 3600 * 1000);
 };
