@@ -34,6 +34,8 @@ import {sleepsAfter} from './sleeping';
 // How far ahead of the others a frame is held before it is set going: more than the slowest seek here.
 const HOLD_MS = 2000;
 const LAND_LOOK_MS = 2500;
+// How far ahead of the others a film that joins them is opened: about what it takes to its first picture.
+const OPEN_AHEAD_S = PHONE ? 2 : 3;
 
 type Timer = ReturnType<typeof setTimeout> | null;
 
@@ -84,7 +86,7 @@ const makeSync = (p: Session) => {
         p.seekNow(targetOf(st, serverNow()));
         return;
       }
-      holdAndGo(st);
+      if (!waitHere(st)) holdAndGo(st);
       look(fixes + 1, line, HOLD_MS + LAND_LOOK_MS);
     }, delay);
   };
@@ -102,21 +104,37 @@ const makeSync = (p: Session) => {
     p.set({paused: true});
     p.seekNow(aim);
     startTimer = setTimeout(
-      () => {
-        startTimer = null;
-        holding = false;
-        if (p.gone || !p.ours()?.state?.playing) return;
-        const ready = !settling();
-        if (!ready && !tries) return holdAndGo(st, 1);
-        timed = ready;
-        p.set({paused: false});
-        if (!ready) {
-          p.partyStalled = true;
-          sendPartyBuffering(true, p.time());
-        }
-      },
+      () => setGoing(st, tries),
       Math.max(0, (aim - targetOf(st, serverNow()) - startLag) * 1000),
     );
+  };
+  const setGoing = (st: NonNullable<SyncState>, tries: number) => {
+    startTimer = null;
+    holding = false;
+    if (p.gone || !p.ours()?.state?.playing) return;
+    timed = !settling();
+    const late = !timed && !heavy(); // (a stream is not ordered again for that)
+    if (late && !tries) return holdAndGo(st, 1);
+    p.set({paused: false});
+    if (late) {
+      p.partyStalled = true;
+      sendPartyBuffering(true, p.time());
+    }
+  };
+  // A little ahead of them already (opened there, or set going too early): the frame that is here waits
+  // for them, no longer than one that is sought, and nothing is sought.
+  const waitHere = (st: NonNullable<SyncState>) => {
+    const at = p.time();
+    const ahead = at - targetOf(st, serverNow());
+    if (p.isTorrent || settling() || ahead <= SYNC.landOver || ahead > (heavy() ? OPEN_AHEAD_S + 1 : HOLD_MS / 1000 + 0.2)) return false;
+    stopStart();
+    holding = true;
+    p.partyEcho = Date.now() + ahead * 1000 + 1500;
+    p.clockCur = at;
+    p.clockAt = Date.now();
+    p.set({paused: true});
+    startTimer = setTimeout(() => setGoing(st, 0), Math.max(0, (ahead - startLag) * 1000));
+    return true;
   };
 
   const apply = (st: PartyStateMsg, announce: boolean) => {
@@ -170,8 +188,9 @@ const makeSync = (p: Session) => {
       const off = Math.abs(now - target) > allowed && !!p.s.uri;
       // joining a film that plays, or a start together that came too late here
       const late = st.kind === 'resume' || st.kind === 'seek';
-      if (off && (st.rejoined || late) && st.playing && !slow) {
-        holdAndGo(st);
+      const waits = st.rejoined && st.playing && (off || slow) && waitHere(st);
+      if (waits || (off && (st.rejoined || late) && st.playing && !slow)) {
+        if (!waits && !waitHere(st)) holdAndGo(st);
         look(1, late ? {playing: true, position: st.position || 0, at: st.at} : null, HOLD_MS + LAND_LOOK_MS);
       } else {
         if (off) p.seekNow(target + (st.playing && !slow ? SYNC.seekLead : 0));
@@ -193,6 +212,14 @@ const makeSync = (p: Session) => {
 export const landing = (now: NonNullable<typeof party.current>): PartyStateMsg => {
   const waiting = now.waiting || [];
   return {...now.state!, now: serverNow(), kind: waiting.length ? 'wait' : 'sync', waiting, rejoined: true};
+};
+
+/** Where a film that joins them is opened: there already, a little ahead, when its first picture comes. */
+export const openAt = (p: Session): number | null => {
+  const st = p.pendingLand && !p.isTorrent ? party.current?.state : null;
+  if (!st) return null;
+  const at = targetOf(st, serverNow()) + (st.playing ? OPEN_AHEAD_S : 0);
+  return p.dur ? Math.min(at, Math.max(0, p.dur - 10)) : at;
 };
 
 const syncs = new WeakMap<Session, ReturnType<typeof makeSync>>();
@@ -309,9 +336,8 @@ export const useTogether = (p: Session) => {
         if (!live) return;
         p.set({party: one});
         p.tell(one.host ? `You are watching with ${one.host.name}` : 'You are watching together');
-        const land: PartyStateMsg = {...landing(one), now: one.now};
-        if (p.loaded) sync.apply(land, false);
-        else p.pendingLand = land;
+        if (p.loaded) sync.apply(landing(one), false);
+        else p.pendingLand = landing(one);
       } catch (e) {
         if (live) p.tell(`Joining didn't work. ${socketOpen() ? (e as Error).message : "Can't reach Aurora"}`);
       }

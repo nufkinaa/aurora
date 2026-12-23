@@ -1,0 +1,99 @@
+// Watching together, as the person with the remote meets it: where a film that joins the others is opened,
+// how long it stands before it goes with them, and what is left of the party when one of them goes.
+import {act} from 'react-test-renderer';
+import {close, episode, film, key, mockSent, mockServer, mockVideo, nav, open, press, Props, report, said, settle, start, told, wait} from './player-rig';
+import {party} from '../../src/party';
+
+const room = (state: object, o: object = {}) => ({
+  code: 'ABCD',
+  item: {id: 'f1'},
+  host: {id: 'h', name: 'Dana'},
+  you: 'me',
+  members: [
+    {id: 'h', name: 'Dana'},
+    {id: 'me', name: 'Me'},
+  ],
+  now: Date.now(),
+  state: {at: Date.now(), ...state},
+  ...o,
+});
+/** The server's answer to the joining comes at once, as it does at home. */
+const answers = (state: object, o: object = {}) => {
+  mockSent.push = function (this: Props[], d: Props) {
+    if (d.type === 'party_join') void told('party_joined', {party: room(state, o), ...(d.rejoin ? {rejoin: true} : {})});
+    return Array.prototype.push.call(this, d);
+  };
+};
+// (the title itself takes a moment longer than the word that one is in)
+const opened = (item: Props) => open(item, {party: 'ABCD'}, () => new Promise(r => setTimeout(() => r(item), 40)));
+const picture = async (duration = 6000) => {
+  await act(async () => {
+    mockVideo.props.onLoad({duration, naturalSize: {}, audioTracks: [{selected: true}]});
+    mockVideo.props.onReadyForDisplay();
+    mockVideo.props.onBuffer({isBuffering: false});
+  });
+  await wait(100);
+};
+const buffering = (on: boolean) => act(async () => mockVideo.props.onBuffer({isBuffering: on}));
+const state = (kind: string, playing: boolean, position: number, o: object = {}) => told('party_state', {code: 'ABCD', kind, playing, position, at: Date.now(), now: Date.now(), by: null, ...o});
+/** The server's streams that were started, by the second they begin at. */
+const jobs = () => {
+  const asked = (globalThis as Props).fetch.mock.calls.map((c: string[]) => /hls\/f1\/(\d+)\//.exec(c[0])?.[1]).filter(Boolean);
+  return asked.filter((s: string, i: number) => s !== asked[i - 1]).map(Number);
+};
+/** What the others were told, without the clock's pings. */
+const sent = () => mockSent.filter(d => d.type !== 'party_ping');
+
+afterEach(() => {
+  delete (mockSent as {push?: unknown}).push;
+  // (what a player left behind on purpose, for the next one)
+  Object.assign(party, {current: null, role: null, me: null, aside: false});
+});
+
+describe('joining a film that plays', () => {
+  test('it is opened where the others will be, and waits there for them: nothing is sought', async () => {
+    mockServer.tvTuning = {resumeAtSource: true};
+    mockServer.state = {progress: {f1: {position: 3000, duration: 6000}}};
+    const t0 = Date.now();
+    answers({playing: true, position: 500});
+    await opened(film);
+    const at = mockVideo.props.source.startPosition / 1000;
+    expect(at).toBeGreaterThan(502);
+    expect(at).toBeLessThan(505);
+    await wait(1500 - (Date.now() - t0));
+    await picture();
+    expect(mockVideo.props.paused).toBe(true);
+    while (mockVideo.props.paused && Date.now() - t0 < 20000) await wait(50);
+    const took = Date.now() - t0;
+    expect(mockVideo.seeks).toEqual([]);
+    expect(took).toBeLessThan(3400);
+    // (the frame it stood on, at the second the others get there)
+    expect(Math.abs(at - (500 + took / 1000))).toBeLessThan(0.4);
+  });
+
+  test.each([0, 1500])('a film that comes from the server, its picture there after %i ms: one stream, not a second one, and in step', async after => {
+    const t0 = Date.now();
+    answers({playing: true, position: 500});
+    await opened({...film, videoUrl: null});
+    await wait(after);
+    await picture(60);
+    expect(mockVideo.props.paused).toBe(true);
+    while (mockVideo.props.paused && Date.now() - t0 < 20000) await wait(50);
+    const took = Date.now() - t0;
+    for (let i = 0; i < 6; i++) await report(i + 0.1);
+    await wait(3000);
+    expect(jobs()).toHaveLength(1);
+    expect(Math.abs(jobs()[0] - (500 + took / 1000))).toBeLessThan(0.7); // (a stream begins at a whole second)
+    expect(mockVideo.props.paused).toBe(false);
+  });
+
+  test('the others stand: it is opened on their picture, and stands too', async () => {
+    mockServer.tvTuning = {resumeAtSource: true};
+    answers({playing: false, position: 700});
+    await opened(film);
+    await picture();
+    expect(mockVideo.props.source.startPosition).toBe(700000);
+    expect(mockVideo.seeks).toEqual([]);
+    expect(mockVideo.props.paused).toBe(true);
+  });
+});

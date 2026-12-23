@@ -8,6 +8,7 @@ import {clearImageMemory} from '../../perfTier';
 import {personNow} from '../../personSync';
 import {audioForLang} from '../../remote/playItem';
 import {fmt, PHONE, Session} from '../session';
+import {openAt} from './together';
 import {tuning} from '../tuning';
 import {dubFor, wayOf} from '../way';
 
@@ -30,7 +31,7 @@ const pickDub = (p: Session) => {
 const arm = (p: Session) => {
   const it = p.s.item!;
   const base = it.transcodeBase;
-  const at = p.resumeAt;
+  const at = openAt(p) ?? p.resumeAt;
   if (!p.audioChosen) pickDub(p);
   const dub = p.s.audioIdx;
 

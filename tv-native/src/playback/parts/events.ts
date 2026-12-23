@@ -49,6 +49,7 @@ export const addEvents = (p: Session) => {
     p.dur = Math.max(p.clockBase + p.localDur, p.s.item?.duration || 0);
     p.loaded = true;
     p.waits = false;
+    p.clockAt = Date.now(); // (it stood until now)
     p.set({duration: p.dur, buffering: false, seekPreview: null});
     if (p.pendingLand) {
       // the party as it is NOW: the answer to the joining is seconds old by the time the film has loaded
