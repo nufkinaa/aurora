@@ -101,9 +101,8 @@
        a main.js that died. -->
   <script>
     (() => {
-      const again = window.__auroraAgain = (after) => {
+      const again = window.__auroraAgain = (after, k = "aurora-mixed-reload") => {
         try {
-          const k = "aurora-mixed-reload";
           if (Date.now() - Number(sessionStorage.getItem(k) || 0) < 60000) return false;
           sessionStorage.setItem(k, String(Date.now()));
         } catch { return false; }
@@ -146,7 +145,7 @@
         sw.addEventListener("message", (e) => {
           if (newer || !e.data || e.data.type !== "newer") return;
           newer = true;
-          if (!document.querySelector("#app > *, .ui-overlay") && again(0)) return;
+          if (!document.querySelector("#app > *, .ui-overlay") && again(0, "aurora-newer-reload")) return;
           addEventListener("hashchange", (h) => {
             if (inUse(h)) return;
             h.stopImmediatePropagation();
