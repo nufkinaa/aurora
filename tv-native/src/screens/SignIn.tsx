@@ -12,7 +12,7 @@ import Reset from './Reset';
 
 declare const performance: {now: () => number};
 
-const POLL_MS = 3000;
+const POLL_MS = 1000;
 // a code that could not be made is asked for again after this
 const AGAIN_S = 20;
 
@@ -58,6 +58,7 @@ export function PhoneCode({title, notice, admin, finish, done, children}: {title
         // (10 s early, so the square on the screen can always be used)
         const ends = performance.now() + Math.max(30, (r.expiresIn || 300) - 10) * 1000;
         const ask = async () => {
+          const from = performance.now();
           let ended = false;
           try {
             const p = await api.devicePoll(r.code, r.secret);
@@ -68,7 +69,7 @@ export function PhoneCode({title, notice, admin, finish, done, children}: {title
           }
           if (!live || done.current) return;
           if (ended || performance.now() >= ends) start();
-          else later(ask, POLL_MS);
+          else later(ask, POLL_MS - (performance.now() - from));
         };
         later(ask, POLL_MS);
       } catch (e) {

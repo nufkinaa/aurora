@@ -79,4 +79,12 @@ describe("the page with this TV's code", () => {
     await pass(8000);
     expect(finish).toHaveBeenCalledTimes(1);
   });
+
+  test('the phone says yes: the TV goes on within a second', async () => {
+    await show(page());
+    await pass(10300);
+    yes = 'C1';
+    await pass(1000);
+    expect(finish).toHaveBeenCalledTimes(1);
+  });
 });
