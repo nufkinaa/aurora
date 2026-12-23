@@ -193,6 +193,29 @@ test("while a drive does not answer, nothing on it is offered, nor the copy that
   assert.equal(d.duplicates.length, 0, "the 720p is the only one anybody can play now");
 });
 
+test("a film kept in the same folder on two drives: with the one away the other is no second copy", async (t) => {
+  const { LIBRARIES } = S("config");
+  const nas = path.join(root, "nas", "movies");
+  const there = writeVideo(path.join(nas, "Mirrored Film (2014)", "Mirrored Film (2014).mkv"), 30, 9500, 94);
+  const here = writeVideo(path.join(movies, "Mirrored Film (2014)", "Mirrored Film (2014).mkv"), 30, 9500, 94);
+  LIBRARIES.movies.unshift(nas);
+  try {
+    await scanner.scanAsync({ force: true });
+    const spare = async () => (await call("GET", "/api/admin/library/freeup?days=60")).body.duplicates.filter((x) => x.name === "Mirrored Film (2014)");
+    const [row] = await spare();
+    assert.ok(row, "two of it");
+    t.mock.method(S("lib/drives"), "isDown", (abs) => abs.startsWith(nas));
+    assert.deepEqual(await spare(), [], "the one here is the only one anybody can play");
+    const r = await call("POST", "/api/admin/library/freeup/delete", { body: { keys: [row.key], days: 60 } });
+    assert.equal(r.body.deleted.length, 0);
+    assert.ok(fs.existsSync(here));
+  } finally {
+    LIBRARIES.movies.shift();
+    for (const p of [there, here]) fs.rmSync(path.dirname(p), { recursive: true });
+    await scanner.scanAsync({ force: true });
+  }
+});
+
 test("a film copied in by hand keeps its old date, and is as old here as its copy is", async () => {
   const list = async () => (await call("GET", "/api/admin/library/freeup?days=60")).body;
   assert.ok((await list()).safe.some((x) => x.key === `m:${ids.safe}`));

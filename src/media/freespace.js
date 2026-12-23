@@ -9,6 +9,7 @@
 // played right now is listed but marked inUse. gather() also carries the 45-day
 // rule's groups (media/untouched.js). safeTitles() and spareCopies() are pure.
 "use strict";
+const path = require("path");
 const { fmtGb, pad2: pad } = require("../lib/util");
 
 const DAY = 86400e3;
@@ -198,8 +199,10 @@ const gather = ({ days = DEFAULT_DAYS, now = Date.now() } = {}) => {
     console.warn("[freespace] copies view failed:", e && e.message ? e.message : e);
   }
   const skip = new Set(safe.flatMap((r) => r.ids));
-  // (a copy on a drive that is away is no copy to be left with)
-  const away = (c) => { const e = c.libraryId && scanner.resolve(c.libraryId); return !!e && isDown(e.path); };
+  // (a copy on a drive that is away is no copy to be left with. The same folder on two drives
+  // has one id, so a copy is looked for in every library folder)
+  const { movies: m, shows: s } = require("../config").LIBRARIES;
+  const away = (c) => [...m, ...s].some((root) => { const p = path.join(root, c.display); return isDown(p) && !!scanner.idForPath(p); });
   const duplicates = spareCopies(groups.filter((g) => g.copies.length > 1 && !g.copies.some(away)), skip, u ? u.stayIds : undefined, u ? u.suggestIds : undefined);
   const a = totalsOf(safe);
   const b = totalsOf(duplicates);
