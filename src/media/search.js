@@ -67,13 +67,7 @@ const norm = (s) => {
 };
 const ARTICLES = new Set(["the", "a", "an"]);
 const ROMAN = { __proto__: null, ii: "2", iii: "3", iv: "4", vi: "6", vii: "7", viii: "8", ix: "9" };
-const NUMWORD = {
-  __proto__: null, // (people do type "constructor")
-  one: "1", two: "2", three: "3", four: "4", five: "5", six: "6", seven: "7", eight: "8", nine: "9", ten: "10",
-  eleven: "11", twelve: "12", thirteen: "13", fourteen: "14", fifteen: "15", sixteen: "16", seventeen: "17", eighteen: "18", nineteen: "19",
-  twenty: "20", thirty: "30", forty: "40", fifty: "50", sixty: "60", seventy: "70", eighty: "80", ninety: "90",
-};
-const SHORT = { __proto__: null, doctor: "dr", mister: "mr" };
+const SHORT = { __proto__: null, doctor: "dr", mister: "mr" }; // (no prototype: people do type "constructor")
 const LEET = { 0: "o", 1: "i", 3: "e", 4: "a", 5: "s", 7: "v" };
 // "ii" → 2, "two" → 2, "se7en" → seven → 7: applied to the query AND the title, so
 // either spelling finds either. A digit only reads as a letter INSIDE a word (r2d2,
@@ -82,7 +76,20 @@ const LEET = { 0: "o", 1: "i", 3: "e", 4: "a", 5: "s", 7: "v" };
 const canonWord = (w, i) => {
   if (ROMAN[w] && i !== 0) return ROMAN[w];
   const x = /^[a-z]+\d[a-z]+$/.test(w) ? w.replace(/\d/, (d) => LEET[d] || d) : w;
-  return NUMWORD[x] || SHORT[x] || x;
+  return SHORT[x] || x;
+};
+// A number of several words is one number ("twenty eight", "one hundred and one", "nineteen eighty four"),
+// read as the microphone's are (media/spoken.js).
+const canonWords = (words) => {
+  const all = words.map(canonWord);
+  const { enNumber } = spokenLib()._internals;
+  const out = [];
+  for (let i = 0; i < all.length;) {
+    const n = enNumber(all, i) || (all[i] === "hundred" ? { value: 100, end: i + 1 } : null); // ("a hundred years")
+    out.push(n ? String(n.value) : all[i]);
+    i = n ? n.end : i + 1;
+  }
+  return out;
 };
 // What only the capitals and the dots of a title say, gone once it is words: a V, an X or an I at the
 // end of a name, or of its part before a colon or a dash, is a number ("Rocky V", "Star Wars: Episode
@@ -146,7 +153,7 @@ const forms = (text) => {
   const n = norm(key);
   const words = n ? n.split(" ") : [];
   const plain = spellOut(key);
-  const cw = (plain === key ? words : norm(plain).split(" ")).map(canonWord);
+  const cw = canonWords(plain === key ? words : norm(plain).split(" "));
   const lw = words.map(leetWord);
   const canon = cw.length !== words.length || cw.some((w, i) => w !== words[i]) ? mkView(cw) : null;
   const out = {
@@ -1776,5 +1783,5 @@ const _reset = () => { index = making = null; };
 
 module.exports = {
   search, suggest, legacy, stats, warm, hebrewWants,
-  _internals: { norm, forms, tierView, tierForms, parseQuery, titleScore: (...a) => ({ ...titleScore(...a) }), scoreDoc, rank, highlight, build, ensureIndex, anchorOf, _setSources, _reset, canonWord, layoutOf },
+  _internals: { norm, forms, tierView, tierForms, parseQuery, titleScore: (...a) => ({ ...titleScore(...a) }), scoreDoc, rank, highlight, build, ensureIndex, anchorOf, _setSources, _reset, layoutOf },
 };

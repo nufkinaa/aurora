@@ -255,7 +255,7 @@ const normalize = (input) => {
     }
     return out;
   };
-  // (1-10 the engine reads both ways itself; 11-99 it does not: "Ocean's 11")
+  // (the engine reads either way itself; the catalogue outside does not: "Ocean's 11")
   const wordsOf = (words) =>
     words.map((w) => {
       const c = core(w);
@@ -340,8 +340,8 @@ const better = (t, best) => {
   if (t.c.via === "as-said" && a >= STRONG && a >= b - 100) return true;
   if (a !== b) return a > b;
   // the same title either way ("seven samurai" / "7 samurai"): the words as
-  // they were said, which is how the title is written
-  if (a >= 1000 && t.c.via === "words" && best.c.via === "digits") return true;
+  // they were said, unless the digits are how the title is written ("1984")
+  if (a >= 1000 && t.c.via === "words" && best.c.via === "digits") return core(best.c.q) !== core(best.r.results[0].title);
   return a >= 1000 && t.c.q.split(" ").length > best.c.q.split(" ").length;
 };
 

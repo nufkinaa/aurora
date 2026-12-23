@@ -99,3 +99,17 @@ test("\"constructor\" is a word like any other", async () => {
   assert.deepEqual(engine.suggest("constructor").map((s) => s.title), ["The Constructor", "Constructors at Work"]);
   assert.equal(require("../src/media/spoken").normalize("play the constructor").q, "the constructor");
 });
+
+test("a number of several words is one number: 28 days later, 100 years of solitude, 101 dalmatians", async () => {
+  house({
+    library: [lib("L1", "show", "One Hundred Years of Solitude", 2024)],
+    movies: [cat("movie", "28 Days Later", 2002), cat("movie", "The 39 Steps", 1935), cat("movie", "One Hundred and One Dalmatians", 1961), cat("movie", "101 Dalmatians", 1996), cat("movie", "Nineteen Eighty-Four", 1984), cat("movie", "The Hundred-Foot Journey", 2014)],
+    shows: [cat("show", "Twenty Five Twenty One", 2022), cat("show", "20 Minutes", 2013), cat("show", "9-1-1", 2018)],
+  });
+  for (const [q, want] of [
+    ["100 years of solitude", "One Hundred Years of Solitude"], ["a hundred years of solitude", "One Hundred Years of Solitude"],
+    ["twenty eight days later", "28 Days Later"], ["the thirty-nine steps", "The 39 Steps"], ["1984", "Nineteen Eighty-Four"],
+    ["the 100 foot journey", "The Hundred-Foot Journey"], ["25 21", "Twenty Five Twenty One"], ["twenty minutes", "20 Minutes"], ["nine one one", "9-1-1"],
+  ]) assert.deepEqual(await found(q), [want], q);
+  for (const q of ["101 dalmatians", "one hundred and one dalmatians"]) assert.deepEqual((await found(q)).sort(), ["101 Dalmatians", "One Hundred and One Dalmatians"], q);
+});
