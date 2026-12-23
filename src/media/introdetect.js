@@ -78,7 +78,7 @@ const blackSegments = (file, from, length, threads = 2) =>
       "-vf", "fps=5,scale=160:-2,blackdetect=d=0.3:pic_th=0.92:pix_th=0.12",
       "-f", "null", "-",
     ];
-    const child = execFile(config.FFMPEG, args, { encoding: "utf-8", maxBuffer: 8 * 1024 * 1024, windowsHide: true, timeout: 90000 }, (err, stdout, stderr) => {
+    const child = execFile(config.FFMPEG, args, { encoding: "utf-8", maxBuffer: 8 * 1024 * 1024, windowsHide: true, timeout: 90000, killSignal: "SIGKILL" }, (err, stdout, stderr) => {
       resolve(parseBlackdetect(stderr));
     });
     cpuwork.background.lower(child);
@@ -110,7 +110,7 @@ const cardFrames = (file, from, length, threads = 2) =>
     const args = ["-hide_banner", "-nostats", "-nostdin", "-v", "error", "-threads", String(threads),
       "-ss", String(Math.max(0, from)), "-i", file, "-t", String(length), "-an", "-sn",
       "-vf", `fps=${CARD_FPS},scale=${CW}:${CH},format=gray`, "-f", "rawvideo", "-"];
-    const child = execFile(config.FFMPEG, args, { encoding: "buffer", maxBuffer: 16 * 1024 * 1024, windowsHide: true, timeout: 60000 }, (err, stdout) => {
+    const child = execFile(config.FFMPEG, args, { encoding: "buffer", maxBuffer: 16 * 1024 * 1024, windowsHide: true, timeout: 60000, killSignal: "SIGKILL" }, (err, stdout) => {
       const n = stdout ? Math.floor(stdout.length / (CW * CH)) : 0;
       const frames = [];
       for (let i = 0; i < n; i++) frames.push(stdout.subarray(i * CW * CH, (i + 1) * CW * CH));
