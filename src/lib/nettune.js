@@ -102,6 +102,7 @@ const status = async () => {
     cc: readSys("net/ipv4/tcp_congestion_control"),
     defaultQdisc: readSys("net/core/default_qdisc"),
     slowStartAfterIdle: ssai == null ? null : Number(ssai),
+    unsent: Number(readSys("net/ipv4/tcp_notsent_lowat")) || null, // bytes that may wait in a socket
     available: String(readSys("net/ipv4/tcp_available_congestion_control") || "").split(/\s+/).filter(Boolean),
     loss: lossNow(),
     helper,
@@ -116,7 +117,8 @@ const status = async () => {
     }
     else { helper.ready = false; helper.error = r.error; }
   }
-  out.on = out.cc === "bbr" && out.slowStartAfterIdle === 0 && out.defaultQdisc === "fq";
+  // (a helper from before the socket's limit cannot set it: what it did is all of it)
+  out.on = out.cc === "bbr" && out.slowStartAfterIdle === 0 && out.defaultQdisc === "fq" && (!(helper.version >= 2) || (out.unsent > 0 && out.unsent <= 1048576));
   return out;
 };
 
