@@ -36,3 +36,9 @@ test("an id learned later: the rows of that title alone move, for everybody, as 
   assert.equal(profiles.getProgressView("ann").m2b.position, 700);
   for (const id of ["ann", "bob"]) assert.equal(foldTitles(profiles.stateOf(id), H.S("media/identity").titleKeyFor), false, "a whole fold finds nothing more to do");
 });
+
+test("the next episode is another episode, not the same one's other file", () => {
+  listing([], [show("s2", "The Bear", [["b1", 1], ["b1x", 1], ["b2", 2], ["b2x", 2]])]);
+  assert.equal(profiles.nextEpisode("s2", "b1").id, "b2", "red before: b1x");
+  assert.equal(profiles.nextEpisode("s2", "b2"), null, "red before: a finished show had one more to go");
+});

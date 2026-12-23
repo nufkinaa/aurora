@@ -1664,8 +1664,10 @@ const nextEpisode = (showId, episodeId) => {
   if (!show || !show.seasons) return null;
   const flat = show.seasons.flatMap((s) => s.episodes);
   const i = flat.findIndex((e) => e.id === episodeId);
-  if (i === -1 || i + 1 >= flat.length) return null;
-  return { ...flat[i + 1], showId: show.id, showTitle: show.title, cover: show.cover };
+  if (i === -1) return null;
+  // (another version of the same episode is not the next one)
+  const next = flat.slice(i + 1).find((e) => e.season !== flat[i].season || e.episode !== flat[i].episode);
+  return next ? { ...next, showId: show.id, showTitle: show.title, cover: show.cover } : null;
 };
 
 // Resolve watchlist entries to card items: local ids via the scanner, stream refs
