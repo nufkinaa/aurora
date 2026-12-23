@@ -604,6 +604,28 @@ describe('when it stops', () => {
     expect([overlayOpen(), nav.goBack.mock.calls.length]).toEqual([false, 1]);
   });
 
+  test('a film that is over, or that cannot be played, is not playing on the phone either; Play there is "Try again"', async () => {
+    await open(film);
+    await start(5990);
+    expect(activePlayer()!.now()?.paused).toBe(false);
+    await act(async () => mockVideo.props.onEnd());
+    await wait(300);
+    expect(activePlayer()!.now()?.paused).toBe(true);
+    await act(async () => activePlayer()!.seekTo(1200));
+    await wait(1000);
+    expect(activePlayer()!.now()?.paused).toBe(false);
+    await close();
+    await open(film);
+    for (let i = 0; i < 6 && !said().includes('Try again'); i++) {
+      await act(async () => mockVideo.props.onError({error: {errorString: 'decoder', errorCode: '1'}}));
+      await wait(4000);
+    }
+    expect(said()).toContain('Try again');
+    expect(activePlayer()!.now()?.paused).toBe(true);
+    await act(async () => activePlayer()!.toggle());
+    expect(nav.replace).toHaveBeenCalledWith('Player', expect.objectContaining({id: 'f1'}));
+  });
+
   test('back to the best picture: the same track, the same speed, and stopping at the end', async () => {
     mockServer.features = {};
     await open({...film, audioTracks: [{index: 0, language: 'eng', original: true}, {index: 1}]});

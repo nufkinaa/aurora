@@ -7,6 +7,7 @@ import {notifyRemote, registerRemotePlayer} from '../../remote/player';
 import type {NowState} from '../../remote/protocol';
 import type {Session} from '../session';
 import {audioFull} from '../subTracks';
+import {tryLoading} from './asks';
 import {episodeOf, seasonOf} from './label';
 import {trackOn} from './subtitles';
 
@@ -32,7 +33,7 @@ const now = (p: Session): NowState | null => {
     backdrop: it.backdrop || p.stream?.backdrop || null,
     duration: p.dur,
     position: place(p),
-    paused: p.s.paused,
+    paused: p.s.paused || p.s.ended || !!p.s.error, // (nothing plays, and nothing will by itself)
     buffering: p.s.buffering,
     canSeek: !!uri && p.dur > 0,
     hasNext: !!next,
@@ -64,11 +65,17 @@ export const useRemote = (p: Session) => {
       uncover();
       if (!p.navigation.isFocused()) p.navigation.popTo('Player', undefined as never, {merge: true}); // (as it is)
     };
+    const goOn = () => {
+      seen();
+      if (p.s.error) tryLoading(p);
+      else p.toggle();
+    };
+    const stands = () => p.s.paused || !!p.s.error;
     return registerRemotePlayer({
       now: () => now(p),
-      play: () => touched(() => p.s.paused && (seen(), p.toggle())),
+      play: () => touched(() => stands() && goOn()),
       pause: () => touched(() => !p.s.paused && p.toggle()),
-      toggle: () => touched(() => (p.s.paused && seen(), p.toggle())),
+      toggle: () => touched(() => (stands() ? goOn() : p.toggle())),
       stop: () => {
         if (p.navigation.isFocused()) uncover();
         p.save();
@@ -103,6 +110,6 @@ export const useRemote = (p: Session) => {
     });
   }, [p]);
   // what it shows has changed: told at once
-  const {paused, buffering, subKey, audioIdx, next, tracks, item, delays, duration, uri} = p.s;
-  useEffect(() => notifyRemote(), [paused, buffering, subKey, audioIdx, next, tracks, item, delays, duration, uri]);
+  const {paused, buffering, ended, error, subKey, audioIdx, next, tracks, item, delays, duration, uri} = p.s;
+  useEffect(() => notifyRemote(), [paused, buffering, ended, error, subKey, audioIdx, next, tracks, item, delays, duration, uri]);
 };
