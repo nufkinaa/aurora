@@ -11,12 +11,13 @@ import type {HeroItem} from '../api';
 import {artForget, artIdle, limits} from '../artPrefetch';
 import {prefetchable} from '../cardArt';
 import {atRightEdge, focusJustMoved, pressMovedFocus, railOpen, useListClaim, useTVKeys} from '../focus';
-import {FIRST_ROWS, GAP, GridGroup, gridOf, GridRow, rowOf, rowSlots, rowsRound, TITLE_H} from '../gridRows';
+import {FIRST_ROWS, GAP, GridGroup, gridOf, GridRow, headingsRound, rowOf, rowSlots, rowsRound, TITLE_H} from '../gridRows';
 import {cardFocused} from '../holdHint';
 import {useListFocus} from '../listFocus';
 import {isLowRam} from '../perfTier';
 import {pageOf} from '../openItem';
 import {warmItem} from '../prefetch';
+import AuroraWall from '../specs/AuroraWallNativeComponent';
 import theme, {useTvMetrics} from '../theme';
 import {useArrived} from '../useArrived';
 
@@ -49,8 +50,6 @@ const useShape = () => {
 type RowProps = {
   row: GridRow;
   top: number;
-  // Its place among the rows: what a card in focus throws lies over the row above and under the row below.
-  over: number;
   gap: number;
   cols: number;
   dim?: boolean;
@@ -61,11 +60,11 @@ type RowProps = {
   onFocus: (item: HeroItem, index: number) => void;
 };
 const Cards = React.memo(
-  function CardsOfARow({row, top, over, gap, cols, dim, claim, nodeAt, markOf, onOpen, onFocus}: RowProps) {
-    if (row.title != null) return <Text style={[styles.title, {top, elevation: over}]}>{row.title}</Text>;
+  function CardsOfARow({row, top, gap, cols, dim, claim, nodeAt, markOf, onOpen, onFocus}: RowProps) {
+    if (row.title != null) return <Text style={[styles.title, {top}]}>{row.title}</Text>;
     return (
       // (LEFT and RIGHT end at the row's ends: there they belong to the rail and to the page's panel)
-      <TVFocusGuideView trapFocusLeft trapFocusRight style={[styles.row, styles.placed, {top, elevation: over, gap}, dim && styles.dim]}>
+      <TVFocusGuideView trapFocusLeft trapFocusRight style={[styles.row, styles.placed, {top, gap}, dim && styles.dim]}>
         {row.items.map((item, i) => (
           <Card
             key={i}
@@ -154,7 +153,7 @@ export default function Grid({
   }, [none, arrived, ahead, kept]);
   const {from, to} = rowsRound(rows.length, row, kept, ahead);
   const places = useMemo(() => new Map(rows.map((r, i) => [r.key, i])), [rows]);
-  const titles = useMemo(() => rows.flatMap((r, i) => (r.title != null ? [i] : [])), [rows]);
+  const titles = useMemo(() => headingsRound(rows, from, to), [rows, from, to]);
   const held = useRef<(string | null)[]>([]);
   const slots = useMemo(() => {
     held.current = rowSlots(held.current, rows, places, from, to, kept);
@@ -192,16 +191,24 @@ export default function Grid({
   const claims = useListClaim('grid', claim && items.length > 0);
   const claimFirst = claims(0);
   const cardsOf = (i: number, key: string) => (
-    <Cards key={key} row={rows[i]} top={headH + rows[i].y} over={i + 1} gap={gap} cols={cols} dim={dim} claim={claimFirst} nodeAt={nodeAt} markOf={markOf} onOpen={onOpen} onFocus={onFocus} />
+    <Cards key={key} row={rows[i]} top={rows[i].y} gap={gap} cols={cols} dim={dim} claim={claimFirst} nodeAt={nodeAt} markOf={markOf} onOpen={onOpen} onFocus={onFocus} />
   );
 
   return (
     <ScrollView ref={list} style={styles.list} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} fadingEdgeLength={FADE} removeClippedSubviews>
-      <View style={{height: headH}}>{head}</View>
-      {last ? <View style={{height: last.y + last.h}} /> : empty}
-      {slots.map((i, slot) => (i == null ? null : cardsOf(i, `slot-${slot}`)))}
-      {titles.map(i => (i >= from && i < to ? cardsOf(i, rows[i].key) : null))}
-      {foot ? <View style={{elevation: rows.length + 1}}>{foot}</View> : null}
+      {/* (one view: in pieces, those off the screen would be taken out, and could not have the focus back) */}
+      <View collapsable={false} style={{height: headH}}>
+        {head}
+      </View>
+      {last ? (
+        <AuroraWall removeClippedSubviews style={{height: last.y + last.h}}>
+          {slots.map((i, slot) => (i == null ? null : cardsOf(i, `slot-${slot}`)))}
+          {titles.map(i => cardsOf(i, rows[i].key))}
+        </AuroraWall>
+      ) : (
+        empty
+      )}
+      {foot ? <View collapsable={false}>{foot}</View> : null}
     </ScrollView>
   );
 }

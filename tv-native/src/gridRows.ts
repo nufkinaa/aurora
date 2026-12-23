@@ -51,6 +51,10 @@ export function rowsRound(n: number, at: number, most: number, ahead: number): {
   return {from, to: Math.min(n, Math.max(from, FIRST_ROWS) + most, r + 1 + ahead)};
 }
 
+/** The headings that stand among those rows (they have no cards, and no slot). */
+export const headingsRound = (rows: GridRow[], from: number, to: number): number[] =>
+  rows.flatMap((r, i) => (r.title != null && (i < FIRST_ROWS || (i >= from && i < to)) ? [i] : []));
+
 /** Which row's cards each slot holds (by key), after the rows [from, to) and the first few are wanted. */
 export function rowSlots(prev: Slots, rows: GridRow[], places: Map<string, number>, from: number, to: number, most: number): (string | null)[] {
   const want = [...rows.slice(0, Math.min(FIRST_ROWS, from)), ...rows.slice(from, to)].filter(r => r.title == null).map(r => r.key);

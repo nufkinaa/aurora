@@ -510,6 +510,11 @@ class AuroraFocusableView(context: Context) : ReactViewGroup(context) {
     if (isAttachedToWindow) claim()
   }
 
+  /** Now, or with its size when it has none yet. */
+  fun takeFocus() {
+    tooSmall = requestFocus() && width == 0
+  }
+
   private fun claim() {
     val mine = claimAt
     claimAt = 0L
@@ -518,7 +523,7 @@ class AuroraFocusableView(context: Context) : ReactViewGroup(context) {
     if (mine > claimed || now - claimedAt > TOGETHER_MS) {
       claimed = mine
       claimedAt = now
-      tooSmall = requestFocus() && width == 0
+      takeFocus()
     }
     main.postDelayed(disarmRunnable, PREFERRED_DISARM_MS)
   }

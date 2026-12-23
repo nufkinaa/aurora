@@ -9,7 +9,6 @@ import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
 import android.graphics.RectF
 import android.graphics.Shader
-import android.view.View
 import android.view.ViewGroup
 import com.auroratv.R
 import com.auroratv.ui.UiTheme
@@ -151,17 +150,17 @@ class AuroraRailPanelView(context: Context) : ReactViewGroup(context), RailLink.
     letsIn = opens
     descendantFocusability = if (opens) FOCUS_BEFORE_DESCENDANTS else FOCUS_BLOCK_DESCENDANTS
     importantForAccessibility = if (opens) IMPORTANT_FOR_ACCESSIBILITY_AUTO else IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-    if (opens) row(this, first, IntArray(1))?.requestFocus()
+    if (opens) row(this, first, IntArray(1))?.takeFocus()
     // (gone without giving the focus back: Android finds the page a new one)
     else if (hasFocus()) clearFocus()
   }
 
   /** The focusable number `n` under `v`, in the order they are read. */
-  private fun row(v: ViewGroup, n: Int, seen: IntArray): View? {
+  private fun row(v: ViewGroup, n: Int, seen: IntArray): AuroraFocusableView? {
     for (i in 0 until v.childCount) {
       val c = v.getChildAt(i)
       if (c is AuroraFocusableView) {
-        if (seen[0]++ == n) return c.takeIf { it.width > 0 }
+        if (seen[0]++ == n) return c
       } else if (c is ViewGroup) row(c, n, seen)?.let { return it }
     }
     return null

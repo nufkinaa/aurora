@@ -1,7 +1,7 @@
 // The order of Movies and Shows (src/browse.ts), and that ten thousand titles do not change what a page costs.
 import type {HeroItem, ProfileState} from '../../src/api';
 import {ADDED, arrived, PLAIN, seenBy, shelfFor, tasteOf} from '../../src/browse';
-import {FIRST_ROWS, gridOf, rowOf, rowSlots, rowsRound} from '../../src/gridRows';
+import {FIRST_ROWS, gridOf, headingsRound, rowOf, rowSlots, rowsRound} from '../../src/gridRows';
 
 const here = (n: number, more: Partial<HeroItem> = {}): HeroItem => ({id: `f${n}`, type: 'movie', title: `Here ${n}`, imdbId: `tt9${n}`, addedAt: n, genres: ['Drama'], source: 'downloaded', ...more});
 const far = (n: number, more: Partial<HeroItem> = {}) => ({type: 'movie', title: `Far ${n}`, imdbId: `tt1${n}`, genres: ['Comedy'], ...more}) as HeroItem;
@@ -81,6 +81,19 @@ test('a held key: one row gets new titles per press, none is made, and what is o
   const left = rowSlots(slots, short, new Map(short.map((r, i) => [r.key, i])), 0, short.length, MOST);
   expect(left.filter(Boolean).sort()).toEqual(['0.0', '0.1', '0.2']);
   expect(left.indexOf('0.1')).toBe(slots.indexOf('0.1'));
+});
+
+test('a heading among the first rows is there wherever the focus is: Back goes to it at once', () => {
+  const {rows} = gridOf([{title: 'Ready to watch', items: many(6, i => here(i))}, {title: 'Watched', items: many(300, i => here(100 + i))}], 6);
+  const on = (r: number) => {
+    const {from, to} = rowsRound(rows.length, r, 12, 15);
+    return headingsRound(rows, from, to).map(i => rows[i].title);
+  };
+  expect(on(0)).toEqual(['Ready to watch', 'Watched']);
+  expect(on(40)).toEqual(['Ready to watch', 'Watched']);
+  const far = gridOf([{items: many(120, i => here(i))}, {title: 'Watched', items: many(120, i => here(200 + i))}], 6).rows;
+  expect(headingsRound(far, 0, 15)).toEqual([]);
+  expect(headingsRound(far, 15, 30).map(i => far[i].title)).toEqual(['Watched']);
 });
 
 test('the row of a title, counted through the headings', () => {
