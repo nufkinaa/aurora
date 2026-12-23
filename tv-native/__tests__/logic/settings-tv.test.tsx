@@ -109,6 +109,12 @@ test('signing out does not wait for a server that does not answer', async () => 
   expect(mockSwitch).toHaveBeenCalled();
 });
 
+test('the sample stands on a picture of what Home holds: no list of every movie is read for it', async () => {
+  await rest('Subtitles');
+  expect(all('Image').map(p => p.source.uri)).toEqual(['https://images.metahub.space/background/medium/tt1/img']);
+  expect(mockApi.shelf).not.toHaveBeenCalled();
+});
+
 describe('looking for a newer version', () => {
   const answers = (fetched: () => Promise<unknown>) => {
     globalThis.fetch = jest.fn(fetched) as never;

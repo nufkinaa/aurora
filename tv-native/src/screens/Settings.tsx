@@ -10,7 +10,7 @@ import {KeepInViewProvider, RevealBox, useKeepInView, useReveal} from '../compon
 import Line, {LineProps} from '../components/Line';
 import NavRail from '../components/NavRail';
 import {Group} from '../components/Sheet';
-import {api, artSrc, getSession, setSession} from '../api';
+import {api, artSrc, getSession, homeNow, setSession} from '../api';
 import {useApp} from '../AppContext';
 import {soundOf, soundPrefs, Sound, SOUNDS} from '../audioFx';
 import {ageWords} from '../childMode';
@@ -256,7 +256,7 @@ function Watching({prefs, save, kid, navigation, people}: Shared & {people: Retu
 
 const CUE = {S: 18, M: 24, L: 30, XL: 36};
 
-function Subtitles({prefs, save}: Shared) {
+function Subtitles({prefs, save, profileId}: Shared) {
   const look = readStyle(prefs);
   // (what this TV can do, not what the last film's sound was)
   const cannot = useAudioFx(prefs.nightMode, prefs.dialogueBoost, {perFilm: false});
@@ -275,7 +275,7 @@ function Subtitles({prefs, save}: Shared) {
         <Choice uiId="settings.subs.lang" label="If there is none" options={[{id: 'none', label: 'Any language'}, ...LANGS.filter(l => l.id !== prefs.subLang)]} value={prefs.subLang2} set={id => save({subLang2: id as Prefs['subLang2']})} />
       )}
       <Group>How they look</Group>
-      <Sample prefs={prefs} />
+      <Sample prefs={prefs} profileId={profileId} />
       <Choice uiId="settings.subs.size" label="Size" options={SIZES} value={look.subSize} set={id => save({subSize: id as Prefs['subSize']})} />
       <Choice uiId="settings.subs.color" label="Colour" options={COLOURS} value={look.subColor} set={id => save({subColor: id as Prefs['subColor']})} />
       <Choice uiId="settings.subs.bg" label="Behind the words" options={BEHIND} value={behindOf(look)} set={id => save(behindPrefs(id))} />
@@ -291,24 +291,11 @@ function Subtitles({prefs, save}: Shared) {
   );
 }
 
-// The two lines as the player draws them, on a picture of something in the library.
-const Sample = React.memo(function Sample({prefs}: {prefs: Prefs}) {
-  const [art, setArt] = useState<string | null>(null);
-  useEffect(() => {
-    let live = true;
-    api
-      .shelf('movie')
-      .then(films => {
-        const one = films.find(x => x.imdbId);
-        if (live && one) setArt(`https://images.metahub.space/background/medium/${one.imdbId}/img`);
-      })
-      .catch(() => {});
-    return () => {
-      live = false;
-    };
-  }, []);
+// The two lines as the player draws them, on a picture of a movie on Home.
+const Sample = React.memo(function Sample({prefs, profileId}: {prefs: Prefs; profileId: string}) {
+  const [film] = useState(() => homeNow(profileId)?.rows.flatMap(r => r.items).find(x => x.type === 'movie' && x.imdbId)?.imdbId);
   const look = useMemo(() => cueLook(prefs), [prefs]);
-  const src = artSrc(art, PANE).src;
+  const src = artSrc(film && `https://images.metahub.space/background/medium/${film}/img`, PANE).src;
   const size = CUE[prefs.subSize];
   return (
     <View style={[styles.sample, prefs.subPos === 'raised' && styles.sampleHigh]} importantForAccessibility="no-hide-descendants">
