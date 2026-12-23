@@ -266,6 +266,12 @@ class MainActivity : ReactActivity() {
     resetGate()
   }
 
+  /** (Not at onPause: a permission dialog over Aurora only pauses it.) */
+  override fun onStop() {
+    super.onStop()
+    VoiceModule.onLeft()
+  }
+
   companion object {
     private const val TAG = "AuroraTV"
     private const val DOUBLE_PRESS_MS = 110L

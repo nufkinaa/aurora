@@ -136,7 +136,6 @@ export function useQuietTrailer(film: Film, rules: Rules) {
       }
     };
     const tick = () => {
-      if (AppState.currentState !== 'active') return end(true);
       const f = film.get();
       if (f?.on) {
         if (stuck !== null) stuck += TICK_MS;
@@ -179,6 +178,12 @@ export function useQuietTrailer(film: Film, rules: Rules) {
         film.handle.current?.cmd('play');
       }
     };
+    // (a timer stands still while Aurora is away: only this hears of it. Back again, it rests anew.)
+    const away = AppState.addEventListener('change', s => {
+      if (s === 'active') return;
+      key = null;
+      end(true);
+    });
     const no = () => false;
     Promise.all([AccessibilityInfo.isReduceMotionEnabled().catch(no), readsAloud().catch(no)]).then(([calm, read]) => {
       if (on && !calm && !read) timer = setInterval(tick, TICK_MS);
@@ -186,6 +191,7 @@ export function useQuietTrailer(film: Film, rules: Rules) {
     return () => {
       on = false;
       clearInterval(timer);
+      away.remove();
       film.said = () => {};
       end(true);
     };
