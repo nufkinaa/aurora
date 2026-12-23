@@ -5,7 +5,8 @@
 // NavRail's LEFT rule) the difference from the remote in the hand is one
 // thing only: the focus move and the key-up of ONE press arrive in the same
 // millisecond, in either order (the key-up can reach JS before the focus
-// event does). These run focus.ts's real exports on both orders, and against
+// event does). An arrow that moves nothing is told as it goes down too, before that.
+// These run focus.ts's real exports on both orders, and against
 // the same press made by a hand, so "the rail opens by itself" cannot come
 // back through the phone.
 import React from 'react';
@@ -50,12 +51,14 @@ const setT = (t: number) => {
   jest.setSystemTime(1_000_000 + t);
 };
 const keyUp = (eventType: string) => act(() => mockHandler!({eventType, eventKeyAction: 1}));
+const nowhere = (eventType: string) => act(() => mockHandler!({eventType, eventKeyAction: 0}));
 
 /** A press from the phone: down and up in the same millisecond. `moveTo`: where the
  *  focus engine moved on the key-down (none at an edge). `keyFirst`: the key-up
  *  reached JS before the focus event. */
 const injected = (t: number, key: string, moveTo: number | null, keyFirst: boolean) => {
   setT(t);
+  if (moveTo == null) nowhere(key);
   if (keyFirst) {
     keyUp(key);
     if (moveTo != null) focusTo(moveTo);
@@ -68,6 +71,7 @@ const injected = (t: number, key: string, moveTo: number | null, keyFirst: boole
 const hand = (t: number, key: string, moveTo: number | null, held = 150) => {
   setT(t);
   if (moveTo != null) focusTo(moveTo);
+  else nowhere(key);
   setT(t + held);
   keyUp(key);
 };
@@ -143,7 +147,7 @@ test('pressMovedFocus() answers an injected press exactly as it answers the same
   // (the probe runs after the press is over; the handler's own view is what the tests above pin)
   expect(keyFirst).toEqual(focusFirst);
   expect(byHand).toEqual([true, false, true, false]);
-  // the injected press's own move is booked to it, so the press AFTER it is never "arrived"
+  // (the press AFTER one that moved is never "arrived")
   expect([keyFirst[1], keyFirst[3]]).toEqual([false, false]);
 });
 

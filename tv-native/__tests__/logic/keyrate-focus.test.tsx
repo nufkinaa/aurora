@@ -169,6 +169,19 @@ describe('an arrow with nowhere to go is told as it goes down', () => {
   });
 });
 
+// The TV is busy (a film's picture, a page being made) and hears two presses in one go: the second one's
+// move was taken for the first one's, and the menu opened by itself.
+test('UP twice while the TV is busy goes two shelves up and does nothing more', () => {
+  focusTo(8);
+  run([
+    [1000, 'move', 4],
+    [1001, 'key', {eventType: 'up', eventKeyAction: 1}],
+    [1002, 'move', 0],
+    [1003, 'key', {eventType: 'up', eventKeyAction: 1}],
+  ]);
+  expect(seen.heroUp).toBe(0);
+});
+
 test('a tap is untouched: UP from the first shelf lands on the hero and does nothing more', () => {
   // the press passes the gate at once (repeatCount 0), so the move precedes its key-up as before
   focusTo(4);

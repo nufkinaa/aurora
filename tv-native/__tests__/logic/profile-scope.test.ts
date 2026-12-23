@@ -213,7 +213,6 @@ const DEVICE: Record<string, Record<string, string>> = {
     keySeq: 'focus engine',
     prevKeySeq: 'focus engine',
     lastKeyEvt: 'focus engine',
-    lastKeyAt: 'focus engine',
     ownMoveUntil: 'focus engine',
     fallbacks: 'focus engine (mounted fallbacks)',
     checking: 'focus engine',

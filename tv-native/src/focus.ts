@@ -55,9 +55,6 @@ let pressMoveSeq = 0;
 let keySeq = 0;
 let prevKeySeq = 0;
 let lastKeyEvt: unknown = null;
-let lastKeyAt = 0;
-// Shorter than any gap a hand leaves between releasing a key and pressing the next.
-const SAME_PRESS_MS = 40;
 // JS hears a press as its key comes UP, and an arrow with nowhere to go already as it goes DOWN
 // (MainActivity.arrowIsStuck): that one is acted on, and its key-up is `spent`.
 let goesDown = false;
@@ -79,11 +76,6 @@ export const noteFocus = (node: FocusNode, edgeLeft: boolean, edgeRight = false)
     noteMove();
     for (const f of fallbacks) if (f.was && f.live()) f.was = null;
     if (now < ownMoveUntil) ownMoveUntil = 0;
-    // A move that lands right behind a key event is that key's own: an injected
-    // key (adb, a phone remote) goes down and up in the same millisecond, and
-    // its key-up can reach JS before the focus event does. Booked under that
-    // key, it does not make the NEXT press look like the one that arrived.
-    else if (now - lastKeyAt < SAME_PRESS_MS) pressMoveSeq = keySeq;
     else pressMoveSeq = ++seq;
   }
   held = node;
@@ -168,7 +160,6 @@ export const noteKey = (evt: TvEvent) => {
   wentDown = goesDown ? evt.eventType : null;
   prevKeySeq = keySeq;
   keySeq = ++seq;
-  lastKeyAt = Date.now();
 };
 
 /** Where on the screen the element in focus stands. False: nothing has it, and `then` is not called. */
