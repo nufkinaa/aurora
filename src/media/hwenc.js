@@ -239,7 +239,7 @@ const probe = ({ force = false } = {}) => {
   if (state.result && !force) return Promise.resolve(state.result);
   if (!deps.ffmpeg()) return Promise.resolve((state.result = { at: deps.now(), encoders: {}, why: "no ffmpeg" }));
   state.probing = (async () => {
-    const list = await deps.run(["-hide_banner", "-encoders"], 10000);
+    const list = await tryRun(["-hide_banner", "-encoders"]);
     const have = listEncoders(list.out);
     const encoders = {};
     const plat = deps.platform();
@@ -249,9 +249,9 @@ const probe = ({ force = false } = {}) => {
     if (plat === "darwin") encoders.videotoolbox = await probeFamily("videotoolbox", have);
     state.result = { at: deps.now(), encoders };
     console.log(`[hwenc] ${sentence()}`);
-    // a family that exists but ran out of time (a machine too busy to answer)
-    // is asked again later, once
-    const starved = Object.values(encoders).some((e) => e && e.present && !e.chain && /in time/.test(String(e.why || "")));
+    // a family that exists but ran out of time (a machine too busy to answer), or a list
+    // that did, is asked again later, once
+    const starved = !list.ok || Object.values(encoders).some((e) => e && e.present && !e.chain && /in time/.test(String(e.why || "")));
     if (starved && !state.retried) {
       state.retried = true;
       const t = setTimeout(() => { probe({ force: true }).catch(() => {}); }, RETRY_PROBE_MS);

@@ -85,6 +85,24 @@ test("a machine with nothing: every probe step failing is just 'none available'"
   assert.match(hw.sentence(), /none available/);
 });
 
+test("a PC still so busy with its own start that ffmpeg cannot even list its encoders in time: its card is looked for again, and found", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  deps.ffmpeg = () => "ffmpeg";
+  deps.platform = () => "win32";
+  deps.setting = () => "auto";
+  let slow = true;
+  deps.run = async (args) => {
+    if (!args.includes("-encoders")) return { ok: true, out: "", err: "" };
+    return slow ? { ok: false, code: 1, out: "", err: "" } : { ok: true, out: " V....D h264_nvenc x\n V....D libx264 x\n", err: "" };
+  };
+  await hw.probe();
+  assert.equal(hw.canUse(f1080), false);
+  slow = false;
+  t.mock.timers.tick(10 * 60 * 1000 + 1);
+  await hw.probe(); // (the one under way)
+  assert.equal(hw.canUse(f1080), true);
+});
+
 test("the whole NVIDIA chain is tried step by step", async () => {
   deps.ffmpeg = () => "ffmpeg";
   const seen = [];
