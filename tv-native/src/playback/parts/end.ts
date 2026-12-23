@@ -99,7 +99,7 @@ export const addEnd = (p: Session) => {
           )
         : [];
       if (p.gone) return;
-      if (people.length && (began || p.s.ended)) return p.set({how: 'people', people, told: {}});
+      if (people.length && (began || p.s.ended)) return p.set({how: 'people', people, told: {}, ...(PHONE ? null : {controls: false, panel: null})});
     }
     p.afterHow();
   };

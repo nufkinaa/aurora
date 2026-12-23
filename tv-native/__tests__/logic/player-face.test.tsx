@@ -149,6 +149,24 @@ describe('over the credits', () => {
     expect(said()).not.toContain('Watch together');
   });
 
+  test('who would like it: a panel opened meanwhile makes room for the card', async () => {
+    mockServer.mayAskHow = {ask: true};
+    mockServer.sayHow = {};
+    mockServer.recommendPeople = () => new Promise(r => setTimeout(() => r({people: [{id: 'd', name: 'Dana', state: 'ok'}]}), 2000));
+    await open(film);
+    await start(5700);
+    await report(5960);
+    await wait(500);
+    await report(5961);
+    await press('Loved it');
+    await key('menu');
+    expect(said()).toContain('Watch together');
+    await wait(2500);
+    expect(said()).toContain('Who would like it?');
+    expect(said()).not.toContain('Watch together');
+    expect(mockFocus.on?.id).toBe('Tell Dana');
+  });
+
   test('an episode whose picture cannot be made leaves no empty box', async () => {
     mockServer.nextEpisode = next;
     mockServer.introAuto = {credits: {start: 2900}};
