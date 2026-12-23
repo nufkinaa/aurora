@@ -418,6 +418,53 @@ test("prune: non-snapshot names are in neither list; the rule can be changed; in
   assert.ok(backup.prune(all, now, { daily: 30 }).keep.length >= 30);
 });
 
+// ---------------------------------------------- the live folder's list, and its checks
+
+test("the list: a backup held by another program for a moment is not damaged from then on; good ones are not read again, after a restart either; 'Verify the backups' reads each", async () => {
+  const config = require("../src/config");
+  const { live } = backup._internals;
+  const f = fakeData();
+  const real = fs.promises.readFile;
+  const reads = [];
+  let held = false;
+  fs.promises.readFile = async (p, ...a) => {
+    if (isSnapshotName(path.basename(String(p)))) { if (held) throw Object.assign(new Error("EBUSY: resource busy or locked"), { code: "EBUSY" }); reads.push(path.basename(p)); }
+    return real(p, ...a);
+  };
+  try {
+    fs.rmSync(config.BACKUP_DIR, { recursive: true, force: true });
+    const now = Date.now();
+    for (let i = 3; i >= 1; i--) await backup.createSnapshot({ dataDir: f.dataDir, backupDir: config.BACKUP_DIR, now: now - i * DAY });
+    held = true;
+    assert.deepEqual((await backup.listVerified()).map((s) => s.verified), [false, false, false]);
+    held = false;
+    assert.equal(await backup.newestVerifiedAt(), timeOf(nameFor(now - DAY)), "the server has a working backup again");
+    assert.equal(reads.length, 1, "and one was enough to say so");
+    const both = await Promise.all([backup.listVerified(), backup.listVerified()]);
+    for (const l of both) assert.deepEqual(l.map((s) => s.verified), [true, true, true]);
+    assert.equal(reads.length, 3, "each read once, for two who ask at the same time");
+    live.checks = null; // (another run of the server)
+    assert.deepEqual((await backup.listVerified()).map((s) => s.verified), [true, true, true]);
+    assert.equal(reads.length, 3);
+
+    // a disk that loses a byte tells nobody: same size, same date
+    const [, second] = await backup.list(config.BACKUP_DIR);
+    const bytes = fs.readFileSync(second.path);
+    bytes[bytes.length >> 1] ^= 0xff;
+    const { atime, mtime } = fs.statSync(second.path);
+    fs.writeFileSync(second.path, bytes);
+    fs.utimesSync(second.path, atime, mtime);
+    const verify = require("../src/lib/adminactions")._internals.ACTIONS.find((a) => a.id === "backup-verify");
+    await assert.rejects(verify.run(() => {}), /1 of 3 snapshots failed/);
+    assert.deepEqual((await backup.listVerified()).map((s) => s.verified), [true, false, true]);
+  } finally {
+    fs.promises.readFile = real;
+    live.checks = null;
+    fs.rmSync(config.BACKUP_DIR, { recursive: true, force: true });
+    fs.rmSync(f.root, { recursive: true, force: true });
+  }
+});
+
 test("requiring the module starts nothing and knows where the live folders are", () => {
   const config = require("../src/config");
   assert.ok(path.isAbsolute(config.BACKUP_DIR));

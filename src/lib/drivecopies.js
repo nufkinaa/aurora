@@ -338,28 +338,13 @@ const runNow = async () => {
 };
 
 // ---------- for the admin ----------
-// The daily backups' own folder, each snapshot checked (remembered until the file changes).
-const mainChecked = new Map(); // "name|size|mtime" -> { ok, error }
-const mainCopies = async (dir) => {
-  let snaps = [];
-  try { snaps = await backup.list(dir); } catch {}
-  const out = [];
-  for (const s of snaps.slice(0, 30)) {
-    const key = `${s.name}|${s.size}|${s.mtimeMs}`;
-    if (!mainChecked.has(key)) { const v = await backup.verify(s.path); mainChecked.set(key, { ok: v.ok, error: v.ok ? null : v.error }); }
-    const v = mainChecked.get(key);
-    out.push({ name: s.name, size: s.size, createdAt: s.createdAt, verified: v.ok, error: v.error });
-  }
-  return out;
-};
-
 const status = async () => {
   const s = getSettings();
   const cfg = config();
   const now = deps.now();
   const ts = await targets();
   const st = loadState();
-  const main = await mainCopies(cfg.BACKUP_DIR);
+  const main = await backup.listVerified({ dir: cfg.BACKUP_DIR });
   const drives = ts.map((t) => {
     if (t.covered) {
       const newest = main.find((m) => m.verified);

@@ -408,7 +408,7 @@ const verifyBufferSync = (gz) => {
 
 const verify = async (archivePath) => {
   let gz;
-  try { gz = await fs.promises.readFile(archivePath); } catch (e) { return { ok: false, error: `cannot be opened: ${e.message}` }; }
+  try { gz = await fs.promises.readFile(archivePath); } catch (e) { return { ok: false, unopened: true, error: `cannot be opened: ${e.message}` }; }
   const r = await verifyBuffer(gz);
   if (r.ok) delete r.entries;
   return r;
@@ -666,7 +666,8 @@ const restore = async (archivePath, { into } = {}) => {
 const live = {
   running: null, // the snapshot in flight (a promise), so two never overlap
   last: null, // { at, ok, name?, error?, warnings?, removed? }
-  verified: new Map(), // "name|size|mtime" -> { ok, error? } (for the admin list)
+  checks: null, // "path|size|mtime" -> { ok, error, files, version, at } (checkOf)
+  checking: new Map(), // the same key -> the check under way
 };
 
 const liveOpts = () => {
@@ -784,30 +785,50 @@ const createNow = ({ prune: doPrune = true } = {}) => {
   return live.running;
 };
 
-// The admin's list: each snapshot with its size, date, and whether it passes
-// its check NOW (re-read from disk; remembered until the file changes).
-const listVerified = async () => {
-  const config = require("../config");
-  const snaps = await list(config.BACKUP_DIR);
+// Does a snapshot pass its check? Reading all fourteen takes many seconds in a big
+// house, so the answer is remembered until the file changes, for a week at most; good
+// ones across a restart too (backup-state.json). `fresh`: read it now.
+const CHECK_AGAIN_MS = 7 * DAY_MS;
+const keyOf = (s) => `${s.path}|${s.size}|${s.mtimeMs}`;
+const checkOf = (s, { fresh = false } = {}) => {
+  const { DATA_DIR } = require("../config");
+  if (!live.checks) live.checks = new Map(Object.entries(readState(DATA_DIR).checks || {}));
+  const key = keyOf(s);
+  const seen = live.checks.get(key);
+  if (seen && !fresh && Math.abs(Date.now() - seen.at) < CHECK_AGAIN_MS) return seen;
+  if (live.checking.has(key)) return live.checking.get(key);
+  const p = (async () => {
+    let r = await verify(s.path);
+    if (r.unopened) { await sleep(500); r = await verify(s.path); }
+    const v = { ok: r.ok, error: r.ok ? null : r.error, files: r.ok ? r.files : null, version: r.ok ? r.manifest.version : null, at: Date.now() };
+    // one that could not even be opened (a scanner holds it, the share is away) is not
+    // known to be damaged: asked again the next time
+    if (r.unopened) live.checks.delete(key);
+    else live.checks.set(key, v);
+    writeState(DATA_DIR, { checks: Object.fromEntries([...live.checks].filter(([, c]) => c.ok)) });
+    return v;
+  })().finally(() => live.checking.delete(key));
+  live.checking.set(key, p);
+  return p;
+};
+
+// The admin's list: each snapshot of a folder (the daily backups' own) with its size,
+// date, and whether it passes its check.
+const listVerified = async ({ fresh = false, dir = require("../config").BACKUP_DIR } = {}) => {
+  const snaps = await list(dir);
   const out = [];
-  const liveKeys = new Set();
   for (const s of snaps) {
-    const key = `${s.name}|${s.size}|${s.mtimeMs}`;
-    liveKeys.add(key);
-    if (!live.verified.has(key)) {
-      const r = await verify(s.path);
-      live.verified.set(key, { ok: r.ok, error: r.ok ? null : r.error, files: r.ok ? r.files : null, version: r.ok ? r.manifest.version : null });
-    }
-    const v = live.verified.get(key);
+    const v = await checkOf(s, { fresh });
     out.push({ name: s.name, size: s.size, createdAt: s.createdAt, verified: v.ok, error: v.error, files: v.files, version: v.version });
   }
-  for (const k of [...live.verified.keys()]) if (!liveKeys.has(k)) live.verified.delete(k);
+  const there = new Set(snaps.map(keyOf));
+  if (live.checks) for (const k of live.checks.keys()) if (k.startsWith(dir + path.sep) && !there.has(k)) live.checks.delete(k);
   return out;
 };
 
 // When the newest snapshot that passes its check was made (ms), or null.
 const newestVerifiedAt = async () => {
-  for (const s of await listVerified()) if (s.verified) return s.createdAt;
+  for (const s of await list(require("../config").BACKUP_DIR)) if ((await checkOf(s)).ok) return s.createdAt;
   return null;
 };
 
