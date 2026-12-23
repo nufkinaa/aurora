@@ -139,11 +139,13 @@ export const httpFailed = (method: string | undefined, path: string, status: num
   });
 };
 
-/** A picture that would not load (Card.tsx says "image <shape>: <why>"): one
+/** A picture's address without what says whose it is: a poster's can carry its title (`&t=`). */
+export const pictureShape = (address: string) => urlPattern(address.replace(/<id>/g, ':id').replace(/…/g, ''));
+/** A picture that would not load (Card.tsx says "image <address>: <why>"): one
  *  line per shape and status, however many posters it was. */
-export const imageFailed = (shape: string, why: string) => {
+export const imageFailed = (address: string, why: string) => {
   const m = /code=(\d{3})/.exec(why) || /\b([45]\d\d)\b/.exec(why);
-  note('img', 'error', urlPattern(shape.replace(/<id>/g, ':id').replace(/…/g, '')), {
+  note('img', 'error', pictureShape(address), {
     ctx: m ? {status: Number(m[1])} : null,
     raw: true,
   });

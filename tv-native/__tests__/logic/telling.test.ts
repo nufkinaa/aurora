@@ -317,3 +317,14 @@ test('…and not over the wall: the next person’s socket was never lost', asyn
   await tell();
   expect(timed('ws_reconnect')).toEqual([]);
 });
+
+test('a poster that would not load never says which title it was', async () => {
+  const {usage, enter} = boot();
+  await wait(100);
+  enter('ann');
+  usage.trackError('image /img/poster/tt0111161?type=movie&t=The%20Example%20Film: Unexpected HTTP code Response{protocol=http/1.1, code=404, message=Not Found, url=http://10.0.0.3:4000/img/poster/tt0111161?type=movie&t=The%20Example%20Film}');
+  await wait(21000);
+  expect(sent).toHaveLength(1);
+  expect(JSON.stringify(sent)).not.toMatch(/Example|Film/);
+  expect(sent[0].events.map(e => String(e.p.m))).toEqual([expect.stringMatching(/^image \/img\/poster\/:id\?type&t: Unexpected HTTP code/)]);
+});

@@ -194,7 +194,8 @@ export const trackError = (message: string, fatal?: boolean) => {
   if (img) tel.imageFailed(img[1], img[2]);
   else tel.jsError(msg, fatal);
   if (errors++ >= 5) return;
-  track('error', {m: normMessage(msg).slice(0, 120)}); // reduced before it leaves: no address, id or quoted phrase
+  // reduced before it leaves: no address, id or quoted phrase
+  track('error', {m: (img ? `image ${tel.pictureShape(img[1])}: ${normMessage(img[2])}` : normMessage(msg)).slice(0, 120)});
 };
 
 AppState.addEventListener('change', s => {
