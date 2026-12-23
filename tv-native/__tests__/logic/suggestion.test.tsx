@@ -161,6 +161,7 @@ test('Not for me: said to the server, the next one stands there; Undo brings it 
   expect([on(), (mockSaid[1] as any).verdict]).toEqual(['a', null]);
   api.another(-1); // (a finger drawn the other way)
   expect(on()).toBe('c');
-  await show(tree, home('a'));
+  expect(api.others()).toBe(true);
+  await show(tree, home('c'));
   expect(api.others()).toBe(false);
 });

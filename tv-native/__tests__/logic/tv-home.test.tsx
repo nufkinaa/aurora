@@ -16,6 +16,7 @@ function mockHost(name: string) {
 }
 jest.mock('react-native', () => ({
   ...jest.requireActual('./rn-stub.js'),
+  ActivityIndicator: 'ActivityIndicator',
   BackHandler: {addEventListener: (_: string, fn: () => boolean) => ((mockBack = fn), {remove: () => {}})},
 }));
 jest.mock('@react-navigation/native', () => ({StackActions: {}, createNavigationContainerRef: () => ({isReady: () => false})}));
@@ -82,7 +83,7 @@ const film = (id: string, more: object = {}) => ({id, imdbId: `tt-${id}`, type: 
 const begun = film('begun', {progress: {position: 600, duration: 1200}});
 const page = (hero: object[], watching: object[]) => ({hero, rows: [...(watching.length ? [{id: 'continue', title: 'Continue Watching', items: watching}] : []), {id: 'new', title: 'New', items: [film('n1')]}]});
 const push = jest.fn();
-const nav = {push, addListener: () => () => {}} as never;
+const nav = {push, isFocused: () => true, addListener: () => () => {}} as never;
 const el = () => <Home navigation={nav} route={{} as never} />;
 const open = async () => {
   let tree!: TestRenderer.ReactTestRenderer;
@@ -92,7 +93,7 @@ const open = async () => {
 type Tree = TestRenderer.ReactTestRenderer;
 const btn = (t: Tree, id: string) => t.root.findAll(n => (n.type as unknown) === 'Btn' && n.props.uiId === id)[0];
 const row = (t: Tree, title: string) => t.root.findAll(n => (n.type as unknown) === 'Row' && n.props.title === title)[0];
-const words = (t: Tree) => JSON.stringify(t.toJSON());
+const name = (t: Tree) => t.root.findAll(n => typeof n.props.name === 'string' && 'imdb' in n.props)[0]?.props.name;
 let clock = 1000;
 beforeEach(() => {
   mockFocused.length = mockPeeks.length = mockRail = 0;
@@ -107,7 +108,7 @@ test('a Home nobody sees yet already has the title of its first screen', async (
   mockData = page([film('hidden')], [begun]);
   let tree!: Tree;
   await act(async () => void (tree = TestRenderer.create(<Activity mode="hidden">{el()}</Activity>)));
-  expect(tree.root.findAll(n => n.props.accessibilityLabel === 'hidden' || n.props.children === 'hidden').length).toBeGreaterThan(0);
+  expect(name(tree)).toBe('hidden');
 });
 
 test('it opens on the first card of Continue Watching, under a suggestion that is not in it', async () => {
@@ -115,8 +116,7 @@ test('it opens on the first card of Continue Watching, under a suggestion that i
   const t = await open();
   expect(row(t, 'Continue Watching').props.claims).toBe(true);
   expect(btn(t, 'home.hero.play').props.hasTVPreferredFocus).toBe(false);
-  expect(t.root.findAll(n => n.props.name === 's1').length).toBeGreaterThan(0);
-  expect(words(t)).not.toContain('begun');
+  expect(name(t)).toBe('s1');
 });
 
 test('nothing begun: it opens on Play', async () => {
@@ -146,12 +146,11 @@ test('the first answer comes to a Home that is already up: the focus goes to the
 test('walking along the shelves leaves the suggestion where it is; Back from further down goes to the door, from there it leaves', async () => {
   mockData = page([film('s5'), film('s6')], [begun]);
   const t = await open();
-  const name = () => t.root.findAll(n => typeof n.props.name === 'string' && 'imdb' in n.props)[0].props.name;
-  const was = name();
+  const was = name(t);
   await act(async () => row(t, 'Continue Watching').props.onItemFocus(begun, 0));
-  expect([name(), mockBack()]).toEqual([was, false]);
+  expect([name(t), mockBack()]).toEqual([was, false]);
   await act(async () => row(t, 'New').props.onItemFocus(film('n1'), 1));
-  expect([name(), mockBack(), mockFocused]).toEqual([was, true, ['Continue Watching']]);
+  expect([name(t), mockBack(), mockFocused]).toEqual([was, true, ['Continue Watching']]);
 });
 
 test('Play: a film that is here starts; one that is not opens its page, which gets it. Once, however fast it is pressed', async () => {

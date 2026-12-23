@@ -14,7 +14,6 @@ import React, {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import {View, Text, StyleSheet, TVFocusGuideView} from 'react-native';
 import Card, {CARD_W, CARD_H, FRAME_W, FRAME_H} from './Card';
 import {HeroItem} from '../api';
-import {keyHeard} from '../focus';
 import {cardFocused} from '../holdHint';
 import {defer} from '../motion';
 import {aheadOf, heldWindow, mostSlid, nextRun, restWindow, rowWindow, runMargins, visibleRange, Dir, Margins, MARGINS, MARGINS_LOW, Run, RowGeom, SETTLE_MS} from '../rowWindow';
@@ -261,7 +260,7 @@ function Row({
     (item: HeroItem, index: number) => {
       claims.current = false;
       onItemFocus?.(item, rowIndex ?? 0);
-      if (keyHeard()) cardFocused();
+      if (!follows?.()) cardFocused(); // (not as Home opens: its first words are not about a button)
       pinShelf = me;
       focusKey.current = pinKey(item);
       focusItem.current = item;
@@ -316,7 +315,7 @@ function Row({
         return aheadOf(w, dir, count, limits().row).map(i => prefetchable(list[i], {wide, frame: wide}));
       });
     },
-    [onItemFocus, rowIndex, geom, wide, me],
+    [onItemFocus, follows, rowIndex, geom, wide, me],
   );
 
   const window = useMemo(() => list.slice(from, to), [list, from, to]);
