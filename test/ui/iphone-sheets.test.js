@@ -8,7 +8,7 @@ const { suite } = require("./helpers");
 const { iphone, finger, UA } = require("./support/iphone");
 
 const PHONE = { width: 393, height: 852 };
-const on = { viewport: PHONE, device: { userAgent: UA } };
+const on = { viewport: PHONE, device: { userAgent: UA }, allow: [/404.*\/img\/still\//] }; // (a still not made yet)
 const ui = suite();
 const OPEN = ".ui-overlay:not(.leaving), .player-panel:not(.leaving)";
 const at = (page) => page.evaluate(() => location.hash || "#/");
