@@ -111,6 +111,7 @@ test("sweepDisk: garbage and stale dirs go, then the oldest over budget; a live 
 });
 
 test("sweepDisk: a disk short of space gives up kept dirs even under budget", async () => {
+  fs.rmSync(path.join(tmp, "jit"), { recursive: true, force: true });
   const sig = sigOf(copyInput);
   const a = mkDir("f-a", { made: { algo: 2, sig }, ageMs: 1000 });
   let free = 0;
@@ -120,4 +121,63 @@ test("sweepDisk: a disk short of space gives up kept dirs even under budget", as
   free = 100;
   await jit.sweepDisk({ budget: 1e12, minFree: 10, free: () => free });
   assert.ok(fs.existsSync(b));
+});
+
+test("a server that was killed in the middle of a film: the next one's producer does not work in the folder that is being deleted", async () => {
+  const dir = mkDir("killed", { made: { algo: 2, sig: sigOf(copyInput) } });
+  fs.mkdirSync(path.join(dir, "p1"));
+  const job = jit.jobFor(dir, table);
+  let left = false;
+  const asked = jit.ensureSegment(dir, job, copyInput, 2, { gone: () => left });
+  const folders = [...job.runs].map((run) => path.basename(run.pdir));
+  left = true;
+  jit._internals.dropJob(dir);
+  await asked;
+  assert.equal(folders.length, 1, "it has a producer");
+  assert.ok(!["p1", "p3"].includes(folders[0]), folders[0]);
+});
+
+test("sweepDisk: a short disk takes the oldest dirs, and no more of them than it needs (they are deleted a moment later)", async () => {
+  const made = { algo: 2, sig: sigOf(copyInput) };
+  fs.rmSync(path.join(tmp, "jit"), { recursive: true, force: true });
+  const older = mkDir("g-older", { made, ageMs: 9000, bytes: 4000 });
+  const newer = mkDir("g-newer", { made, ageMs: 1000, bytes: 4000 });
+  await jit.sweepDisk({ budget: 1e12, minFree: 5000, free: () => 0 });
+  assert.equal(fs.existsSync(older), false);
+  assert.ok(fs.existsSync(newer));
+});
+
+test("a short disk: of a film being watched, what lies well behind its last viewer goes, and is made again for who jumps back", async () => {
+  const { trimBehind, BEHIND, coversRun, noteReader } = jit._internals;
+  const long = { key: "long-1", table: Array.from({ length: 300 }, (_, i) => ({ start: i * 6, dur: 6 })), durationSec: 1800 };
+  const dir = path.join(tmp, "jit", "long");
+  const job = jit.jobFor(dir, long);
+  for (let k = 0; k < 150; k++) fs.writeFileSync(jit.segPath(dir, k, null), "x");
+  const run = { fromSeg: 0, nextSeg: 150, proc: null };
+  job.producers.push(run);
+  job.runs.add(run);
+  const there = () => fs.readdirSync(dir).filter((f) => /^seg/.test(f)).length;
+  await trimBehind();
+  assert.equal(there(), 150, "nobody has asked for anything: nobody knows what is behind");
+  noteReader(job, 120, Date.now()); // two people
+  noteReader(job, 60, Date.now());
+  await trimBehind();
+  assert.equal(there(), 150 - (60 - BEHIND));
+  assert.ok(fs.existsSync(jit.segPath(dir, 60 - BEHIND, null)));
+  assert.ok(coversRun(run, 60) && coversRun(run, 150));
+  assert.equal(coversRun(run, 60 - BEHIND - 1), false, "its producer is past it: nobody waits for that one to make it");
+  // one of them jumps back to 10: made again from there up to what is still on disk, not one piece at a time
+  const pdir = path.join(dir, "p0");
+  fs.mkdirSync(pdir);
+  fs.writeFileSync(path.join(pdir, "g000000.ts"), "y");
+  const again = { fromSeg: 10, nextSeg: 10, cursor: 0, gops: [{ start: 60 }, { start: 66 }], ended: false, stopped: false, proc: null, queue: Promise.resolve(), pdir, fmt: null };
+  job.producers.push(again);
+  job.runs.add(again);
+  jit._internals.advance(dir, job, again);
+  await again.queue;
+  assert.equal(again.nextSeg, 11);
+  assert.ok(job.producers.includes(again), "it goes on");
+  assert.ok(fs.existsSync(jit.segPath(dir, 10, null)));
+  job.runs.clear();
+  jit._internals.dropJob(dir);
 });

@@ -129,3 +129,80 @@ test("remux: an offset job far ahead of its reader is paused, and resumed as the
     pp.resume = realR;
   }
 });
+
+test("memory runs short: the table of a film that is watched at a lighter picture, in the finer cut, stays", async () => {
+  J.tables.set("seen-1", { key: "seen-1", table: [{ start: 0, dur: 6 }, { start: 6, dur: 6 }], cues: [0, 3, 6, 9], durationSec: 12 });
+  J.tables.set("left-1", { key: "left-1", table: [] });
+  const dir = path.join(tmp, "seen");
+  jit.jobFor(dir, jit.cutOf(J.tables.get("seen-1"), "k"), { enc: true });
+  await require("../src/lib/watchdog").softHeal("test");
+  assert.ok(J.tables.has("seen-1"));
+  assert.ok(!J.tables.has("left-1"));
+  J.dropJob(dir);
+});
+
+test("a disk that is just full takes a part of a write and says nothing: a piece is whole, or not there", async () => {
+  const dir = path.join(tmp, "part");
+  const job = jit.jobFor(dir, { key: "part-1", table: [{ start: 0, dur: 6 }, { start: 6, dur: 6 }] });
+  const pdir = path.join(dir, "p0");
+  fs.mkdirSync(pdir);
+  for (const i of [0, 1]) fs.writeFileSync(path.join(pdir, `g00000${i}.ts`), Buffer.alloc(5000, i + 1));
+  const run = { fromSeg: 0, nextSeg: 0, cursor: 0, gops: [{ start: 0 }, { start: 3 }, { start: 6 }], ended: false, stopped: false, proc: null, queue: Promise.resolve(), pdir, fmt: null };
+  job.producers.push(run);
+  const { open } = fs.promises;
+  fs.promises.open = async (...a) => { const h = await open(...a); const { write } = h; h.write = (b) => write.call(h, b, 0, Math.min(b.length, 1000)); return h; };
+  try { J.advance(dir, job, run); await run.queue; } finally { fs.promises.open = open; }
+  assert.equal(fs.statSync(jit.segPath(dir, 0, null)).size, 10000);
+  J.dropJob(dir);
+});
+
+test("a film made well ahead: what comes next is looked for on the disk once, not at every request", async () => {
+  const dir = path.join(tmp, "ahead");
+  const job = jit.jobFor(dir, { key: "ahead-1", table: Array.from({ length: 200 }, (_, i) => ({ start: i * 2, dur: 2 })), per: 3 });
+  for (let k = 0; k < 120; k++) fs.writeFileSync(jit.segPath(dir, k, null), "x");
+  job.leadParked = true;
+  const { existsSync } = fs;
+  let looks = 0;
+  fs.existsSync = (f) => { looks++; return existsSync(f); };
+  try { for (let k = 0; k < 60; k++) await jit.ensureSegment(dir, job, { url: "film.mkv", extra: [], fmt: null }, k); } finally { fs.existsSync = existsSync; }
+  assert.equal(job.gen, 0);
+  assert.ok(looks < 60 * 4, `${looks} looks for 60 requests`);
+  J.dropJob(dir);
+});
+
+test("the owner is told of a film that is given up, not of a lighter picture or a finer cut of one that plays on", () => {
+  const signatures = require("../src/lib/healer-checks/signatures");
+  const run = (job) => job.producers.push({ fromSeg: 0, nextSeg: 0, cursor: 0, gops: [{ start: 1 }, { start: 9 }], queue: Promise.resolve(), pdir: tmp, stopped: false });
+  const table = [{ start: 0, dur: 6 }, { start: 6, dur: 6 }];
+  const { error, warn } = console;
+  const said = [];
+  console.error = console.warn = (m) => said.push(m);
+  try {
+    for (const [name, key, enc] of [["0a1b2c3d4e5f-7-h264-720", "0a1b2c3d4e5f-7", true], ["0a1b2c3d4e5f-7", "0a1b2c3d4e5f-7", false]]) {
+      const dir = path.join(tmp, name);
+      const job = jit.jobFor(dir, { key, table }, { enc });
+      run(job);
+      J.advance(dir, job, job.producers[0]);
+      assert.ok(jit.refused(job));
+      J.dropJob(dir);
+    }
+  } finally { console.error = error; console.warn = warn; }
+  assert.equal(said.length, 1);
+  assert.equal(signatures.classify(said[0]).id, "jit-declined");
+});
+
+test("a look-ahead that finds no encoder free is not a viewer refused", async () => {
+  const signals = require("../src/lib/signals");
+  const dir = path.join(tmp, "polite");
+  const job = jit.jobFor(dir, { key: "polite-1", table: Array.from({ length: 30 }, (_, i) => ({ start: i * 6, dur: 6 })) }, { enc: true });
+  for (let k = 0; k < 9; k++) fs.writeFileSync(jit.segPath(dir, k, null), "x");
+  const input = { url: "film.mkv", extra: [], fmt: null, enc: { videoArgs: [], audioRate: "96k" } };
+  signals._reset();
+  J.setOutsideEncodes(() => 1000); // everything taken
+  try {
+    for (let k = 4; k < 9; k++) assert.ok(await jit.ensureSegment(dir, job, input, k), "what is made is given");
+    assert.equal(signals.count("no-encoder", 60000), 0);
+    assert.equal(await jit.ensureSegment(dir, job, input, 9), null);
+    assert.equal(signals.count("no-encoder", 60000), 1, "now one was");
+  } finally { J.setOutsideEncodes(() => 0); J.dropJob(dir); signals._reset(); }
+});

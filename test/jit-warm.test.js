@@ -530,3 +530,15 @@ test("real ffmpeg: an encode a viewer waits on makes its first segment at ultraf
     forget();
   }
 });
+
+test("the pointer rests on the line while the film is made far ahead: the film's own producer still comes back in time", async () => {
+  forget();
+  const job = mkJob({ title: "parked" });
+  for (let k = 0; k < 20; k++) fs.writeFileSync(jit.segPath(job.dir, k, null), "x");
+  job.leadParked = true; // (stopped 40 segments ahead of its viewer)
+  assert.equal(jit.warmSegment(job.dir, job, fakeInput, 300, Date.now(), true), "started");
+  assert.ok(await until(() => !job.producers.length));
+  assert.ok(await jit.ensureSegment(job.dir, job, fakeInput, 12));
+  assert.deepEqual([...job.runs].map((r) => r.asked).filter((k) => k !== 300), [20], "the first one missing, eight before the viewer is there");
+  forget();
+});

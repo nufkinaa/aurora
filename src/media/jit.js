@@ -548,13 +548,16 @@ const stopRun = (job, run) => {
 };
 const stopProducers = (job) => { for (const run of [...job.producers]) stopRun(job, run); };
 
+// The first of a producer's segments that is on disk or coming (trimBehind takes them from behind).
+const firstOf = (run) => Math.max(run.fromSeg, run.gone || 0);
 // "Covered" means the producer will deliver k IMMINENTLY (at most a few segments
 // past the last one it decided), not merely someday: waiting for a distant k would
 // mean producing, and for torrents DOWNLOADING, everything between. The write head
 // is the producer's own: segments an earlier producer left further along say nothing
 // about how soon this one arrives.
 // (the counts here are in segments of the ordinary cut: a finer one has `per` to each)
-const coversRun = (run, k) => k >= run.fromSeg && k - run.nextSeg < COVER_AHEAD * (run.per || 1);
+// (and what it was started for, however much earlier it had to begin: startFrom)
+const coversRun = (run, k) => k >= firstOf(run) && (k - run.nextSeg < COVER_AHEAD * (run.per || 1) || k <= run.asked);
 const covering = (job, k) => job.producers.find((run) => coversRun(run, k)) || null;
 // Is somebody waiting, right now, on a segment this producer is about to make? A
 // request whose client has already hung up (a seek's abandoned one) waits on
@@ -821,9 +824,10 @@ const encodeAdmission = (job, essential, replacing = null) => {
 };
 // May this job start (or restart) an encoder now? Parks the renditions of its own
 // title that nobody is waiting on. Records a refusal so the route can say "busy".
-const admitEncode = (job, essential, replacing = null) => {
+const admitEncode = (job, essential, replacing = null, polite = false) => {
   const a = encodeAdmission(job, essential, replacing);
   if (!a.ok) {
+    if (polite) return false; // (a look-ahead: nobody was told no)
     job.refusedAt = Date.now();
     try { require("../lib/signals").hit("no-encoder", "rendition"); } catch {} // the healer counts these (a 503 follows)
     return false;
@@ -861,14 +865,15 @@ const encodeLoad = () => {
 };
 
 const BROKEN_RETRY_MS = 10 * 1000;
-const BACKOFF_MAX = 3; // segments a run may start before the one asked for
-const MAX_BRIDGE = 10; // declared segments one damaged stretch may share (about a minute)
+const MAX_BRIDGE = 10; // declared segments one damaged stretch may share, or a run begin before the one asked for (about a minute)
 const MAX_BRIDGES_PER_JOB = 5; // damaged stretches one rendition may bridge before the file is declined
 const failJob = (dir, job, why, declineFile) => {
   if (job.broken) return;
   job.broken = why;
   job.brokenAt = Date.now();
-  console.error(`[jit] ${path.basename(dir)}: ${why}${declineFile ? " — declining this file" : ""}`);
+  // (a lighter rendition or a finer cut refused is no news for the owner: the film plays as before)
+  if (declineFile && job.key !== job.title) console.log(`[jit] ${path.basename(dir)}: ${why} — declining this rendition of it`);
+  else console.error(`[jit] ${path.basename(dir)}: ${why}${declineFile ? " — declining this file" : ""}`);
   if (declineFile) decline(job.key, why);
   stopProducers(job);
   wake(job);
@@ -973,7 +978,8 @@ const publish = async (dir, job, run, k, members) => {
     const part = `${final}.${run.gen}.part`;
     const out = await fs.promises.open(part, "w");
     try {
-      for (const f of files) await out.write(await fs.promises.readFile(f));
+      // (not write(): on a disk that is just full it may take a part and say nothing)
+      for (const f of files) await out.appendFile(await fs.promises.readFile(f));
     } finally {
       await out.close();
     }
@@ -1006,11 +1012,12 @@ const advance = (dir, job, run) => {
     let step = nextSegment(job.table, run);
     if (step.wait) return;
     if (step.fail && step.backoff != null && run.fromSeg === step.backoff && step.backoff > 0) {
-      // the run began where the file has no keyframe: begin one segment
-      // earlier (at most BACKOFF_MAX), where the damaged-stretch rule applies
-      const k = step.backoff;
-      const from = (job.startFrom.get(k) ?? k) - 1;
-      if (k - from <= BACKOFF_MAX * (job.per || 1) && from >= 0) {
+      // the run began where the file has no keyframe: begin a segment of the ordinary cut
+      // earlier (at most MAX_BRIDGE before the one asked for), where the damaged-stretch
+      // rule applies
+      const k = run.asked ?? step.backoff;
+      const from = Math.max(0, run.fromSeg - (job.per || 1));
+      if (k - from <= MAX_BRIDGE * (job.per || 1)) {
         job.startFrom.set(k, from);
         console.warn(`[jit] ${path.basename(dir)}: ${step.fail} — a damaged stretch? starting from segment ${from} instead`);
         stopRun(job, run);
@@ -1039,7 +1046,7 @@ const advance = (dir, job, run) => {
     // bridged too often: this is not one damaged stretch, the index does not
     // describe the file. (Not on a finer cut: a grid is nobody's index, and on k the first
     // such place has already sent every new start to the ordinary cut, below.)
-    if (alias.length && !job.cut && ++job.bridges > MAX_BRIDGES_PER_JOB) return failJob(dir, job, `the index disagrees with the file at more than ${MAX_BRIDGES_PER_JOB} places (last: ${step.damaged})`, true);
+    if (alias.length && !job.cut && job.bridged.add(alias[0]).size > MAX_BRIDGES_PER_JOB) return failJob(dir, job, `the index disagrees with the file at more than ${MAX_BRIDGES_PER_JOB} places (last: ${step.damaged})`, true);
     // …and an ENCODED rendition is never bridged. Its keyframes follow what the decoder
     // calls one, which an HEVC film's open-GOP cue need not be, so bridging would cut
     // this rung where the copy does not, and a player that moves onto it at that seam
@@ -1088,7 +1095,7 @@ const advance = (dir, job, run) => {
     // here on the two would make the same segments. Its readers are the other one's now.
     // (What a producer decided before it is stopped is still published: the queue above
     // does not need the process.)
-    if (run.nextSeg < job.table.length && job.producers.some((o) => o !== run && o.warm == null && o.fromSeg <= run.nextSeg && run.nextSeg <= o.nextSeg)) {
+    if (run.nextSeg < job.table.length && job.producers.some((o) => o !== run && o.warm == null && firstOf(o) <= run.nextSeg && run.nextSeg <= o.nextSeg)) {
       console.log(`[jit] producer ${path.basename(dir)} from seg${run.fromSeg} met another at seg${run.nextSeg}`);
       stopRun(job, run);
       return wake(job);
@@ -1245,7 +1252,7 @@ const fastArgs = (args) => {
 const handOver = (dir, job, run) => {
   if (run.stopped || job.broken || !run.input || run.nextSeg >= job.table.length) return;
   // (a successor from the next segment, unless another producer already covers it)
-  if (job.producers.some((o) => o !== run && o.fromSeg <= run.nextSeg && run.nextSeg <= o.nextSeg + 1)) return;
+  if (job.producers.some((o) => o !== run && firstOf(o) <= run.nextSeg && run.nextSeg <= o.nextSeg + 1)) return;
   console.log(`[jit] fast start ${path.basename(dir)}: seg${run.fromSeg} out, the rest from seg${run.nextSeg} at the ladder's own preset`);
   const input = run.input;
   const from = run.nextSeg;
@@ -1253,14 +1260,20 @@ const handOver = (dir, job, run) => {
   startProducer(dir, job, input, from);
   wake(job);
 };
+// A producer's scratch folder has a name of its own, for this run of the server and the next: one
+// that a stopped producer, or a killed server, left behind is being deleted meanwhile.
+let lastGen = Date.now();
 const startProducer = (dir, job, input, fromSeg, { quiet = false, fast = false } = {}) => {
   checkKept(dir, job, input);
-  job.leadParked = false;
+  if (!quiet) job.leadParked = false; // (a warm-up is not the film's own)
   // (a segment whose own keyframe is missing is made by a run from earlier)
+  const asked = fromSeg;
   if (job.startFrom && job.startFrom.has(fromSeg)) fromSeg = job.startFrom.get(fromSeg);
-  const gen = ++job.gen;
+  job.low = Math.min(job.low, fromSeg);
+  job.gen++;
+  const gen = ++lastGen;
   const run = {
-    gen, fromSeg, fmt: input.fmt, avc: job.avc, cut: job.cut, per: job.per, lastPlain: job.lastPlain, table: job.table,
+    gen, fromSeg, asked, fmt: input.fmt, avc: job.avc, cut: job.cut, per: job.per, lastPlain: job.lastPlain, table: job.table,
     pdir: path.join(dir, `p${gen}`),
     gops: [], // per GOP file: { start (movie seconds) | null, closed }
     cursor: 0, // first GOP file not yet assigned to a segment
@@ -1404,7 +1417,7 @@ const acquire = (dir, job, input, k, now, polite = false) => {
   const step = plan(job, now, { room, polite });
   if (step.wait) return "busy";
   // an encoder needs a slot (a copy never does)
-  if (job.enc && !admitEncode(job, essential, step.steal || null)) return "refused";
+  if (job.enc && !admitEncode(job, essential, step.steal || null, polite)) return "refused";
   if (step.steal) stopRun(job, step.steal);
   // (a viewer is waiting on this one — not a look-ahead: its first segment fast)
   startProducer(dir, job, input, k, { fast: !polite && !!job.enc });
@@ -1431,6 +1444,7 @@ const ensureSegment = async (dir, job, input, k, { gone = null } = {}) => {
     input = { ...input, enc: job.encArgs || (job.encArgs = input.enc) };
   }
   checkKept(dir, job, input);
+  job.fmt = input.fmt;
   const reader = noteReader(job, k, now);
   // a viewer is here: no warm-up bound applies, and what was speculative is theirs — unless
   // it is another spot than the one they are at (warmSegment, a second beside the first)
@@ -1439,7 +1453,7 @@ const ensureSegment = async (dir, job, input, k, { gone = null } = {}) => {
     promote(dir, job, warm);
     // they jumped there: what was made for the spot they left ends, as in plan()
     if (!contended(job, now)) for (const run of [...job.producers]) if (run !== warm && !waitedOn(job, run)) stopRun(job, run);
-  } else if (warm && !covering(job, k) && !fs.existsSync(segPath(dir, k, input.fmt)) && ![...job.runs].some((run) => k >= run.fromSeg && k < run.nextSeg)) {
+  } else if (warm && !covering(job, k) && !fs.existsSync(segPath(dir, k, input.fmt)) && ![...job.runs].some((run) => k >= firstOf(run) && k < run.nextSeg)) {
     stopRun(job, warm); // they jumped elsewhere (a film that plays on has its next piece made)
   }
   // A producer that was lowered to the idle priority for running far ahead
@@ -1486,10 +1500,12 @@ const resumeAhead = (dir, job, input, k) => {
   // and one a warm-up made is started when it is asked for, as always)
   if (!job.enc && !job.leadParked) return;
   const last = Math.min(k + leadMin(job), job.table.length - 1);
-  for (let m = k + 1; m <= last; m++) {
-    if (fs.existsSync(segPath(dir, m, input.fmt))) continue;
+  // (what was found on disk is not looked for again at the next request, a segment further on)
+  const seen = job.seen && k + 1 >= job.seen.from && k <= job.seen.to ? job.seen : (job.seen = { from: k + 1, to: k });
+  for (let m = seen.to + 1; m <= last; m++) {
+    if (fs.existsSync(segPath(dir, m, input.fmt))) { seen.to = m; continue; }
     if (covering(job, m)) return;
-    for (const run of job.runs) if (m >= run.fromSeg && m < run.nextSeg) return; // on its way to disk
+    for (const run of job.runs) if (m >= firstOf(run) && m < run.nextSeg) return; // on its way to disk
     acquire(dir, job, input, m, Date.now(), true);
     return;
   }
@@ -1498,6 +1514,7 @@ const ensureSegmentInner = async (dir, job, input, k, gone = null) => {
   const file = segPath(dir, k, input.fmt);
   if (fs.existsSync(file)) return file;
   let spawns = 0;
+  let began; // where the last one began, if not at k
   let busySince = 0;
   const deadline = Date.now() + SEGMENT_WAIT_MS;
   while (Date.now() < deadline) {
@@ -1507,7 +1524,7 @@ const ensureSegmentInner = async (dir, job, input, k, gone = null) => {
     // not coming soon, or the producer died without delivering: aim here.
     if (!covering(job, k)) {
       // a publish already decided may still be on its way to disk
-      const pending = [...job.runs].find((run) => k >= run.fromSeg && k < run.nextSeg);
+      const pending = [...job.runs].find((run) => k >= firstOf(run) && k < run.nextSeg);
       if (pending) {
         await pending.queue;
         if (fs.existsSync(file)) return file;
@@ -1520,7 +1537,9 @@ const ensureSegmentInner = async (dir, job, input, k, gone = null) => {
         const got = acquire(dir, job, input, k, now);
         if (got === "refused") return null;
         if (got === "started") {
-          spawns++;
+          // (one begun earlier, before a damaged stretch, is not one that keeps dying)
+          spawns = job.startFrom.get(k) === began ? spawns + 1 : 1;
+          began = job.startFrom.get(k);
           busySince = 0;
         } else {
           // every producer is another reader's: its turn comes when one of
@@ -1718,7 +1737,9 @@ const jobFor = (dir, entry, { enc = false, hw = false } = {}) => {
     job = {
       producers: [], // live producers (runs), see "producers" above
       runs: new Set(), // every run whose publishes are not all on disk yet
-      gen: 0, lastAccess: Date.now(),
+      gen: 0, // producers started
+      low: 0, // no segment before this one is on disk (trimBehind)
+      lastAccess: Date.now(),
       table: entry.table, avc: !!entry.avc, key: blamed(entry, enc, hw),
       cut: entry.cut || null, per: entry.per || 1, lastPlain: entry.lastPlain, // (cutOf)
       hw: !!(enc && hw),
@@ -1730,7 +1751,7 @@ const jobFor = (dir, entry, { enc = false, hw = false } = {}) => {
       keptSig, made: null, // what the dir held from an earlier job, and how this one makes (checkKept)
       shortAt: new Map(), // segment -> runs that ended inside it (see advance)
       startFrom: new Map(), // segment -> the segment a run for it starts at (a damaged stretch)
-      bridges: 0, // damaged stretches bridged (see nextSegment)
+      bridged: new Set(), // damaged stretches bridged, by their first segment (see nextSegment)
     };
     jobs.set(dir, job);
   }
@@ -1739,9 +1760,32 @@ const jobFor = (dir, entry, { enc = false, hw = false } = {}) => {
   return job;
 };
 
+// A DISK RUNNING SHORT. What is watched lies in its job's dir whole, and no sweep touches that: a
+// few long films in one evening filled a small disk, and then everybody's film stopped. While
+// less than MIN_FREE is left, the segments more than BEHIND behind the last of a job's readers
+// go; for who jumps back there they are made again.
+const BEHIND = 20; // ~2 minutes of film
+const trimBehind = async () => {
+  let n = 0;
+  for (const [dir, job] of [...jobs]) {
+    const upTo = () => Math.min(...job.readers.map((r) => r.seg)) - BEHIND * (job.per || 1);
+    if (!job.readers.length) continue;
+    while (job.low < upTo()) {
+      const k = job.low++;
+      for (const run of job.runs) run.gone = Math.max(firstOf(run), Math.min(job.low, run.nextSeg));
+      await unlinkQuiet(segPath(dir, k, job.fmt));
+      n++;
+      job.seen = null;
+    }
+  }
+  if (n) console.log(`[jit] the disk is short of space: up to ${n} segments behind their viewers removed`);
+  return n;
+};
+
 // Idle reaper, and the producers a job has no reader for (see reapable).
 setInterval(() => {
   const now = Date.now();
+  if (jobs.size && require("../lib/disk").freeBytesCached(config.CACHE_DIR) < MIN_FREE) trimBehind().catch(() => {});
   for (const [dir, job] of jobs) {
     if (now - job.lastAccess > IDLE_MS) {
       stopProducers(job);
@@ -1786,8 +1830,8 @@ const dirSize = async (d) => {
   }
   return n;
 };
-const freeBytes = () => {
-  try { const sfs = fs.statfsSync(jitRoot()); return sfs.bavail * sfs.bsize; } catch { return Infinity; }
+const freeBytes = async () => {
+  try { const sfs = await fs.promises.statfs(jitRoot()); return sfs.bavail * sfs.bsize; } catch { return Infinity; }
 };
 let sweeping = null;
 const sweepDisk = ({ now = Date.now(), budget = budgetBytes(), minFree = MIN_FREE, free = freeBytes } = {}) => {
@@ -1800,6 +1844,7 @@ const sweepDisk = ({ now = Date.now(), budget = budgetBytes(), minFree = MIN_FRE
     let total = 0;
     let removed = 0;
     let freed = 0;
+    const room = await free(); // (before anything goes: what is dropped is deleted later, by rmqueue)
     const drop = async (abs, size) => {
       if (jobs.has(abs)) return false; // taken again since we looked
       removeDir(abs);
@@ -1826,7 +1871,7 @@ const sweepDisk = ({ now = Date.now(), budget = budgetBytes(), minFree = MIN_FRE
     }
     rows.sort((a, b) => a.last - b.last);
     for (const r of rows) {
-      if (total <= budget && free() >= minFree) break;
+      if (total <= budget && room + freed >= minFree) break;
       await drop(r.abs, r.size);
     }
     if (removed) console.log(`[jit] cache: ${removed} dir(s) removed, ${Math.round(freed / 1048576)} MB freed, ${Math.round(Math.max(0, total) / 1048576)} MB kept`);
@@ -1854,7 +1899,7 @@ try {
     // the file's index at once
     const now0 = Date.now();
     const used = new Set();
-    for (const j of jobs.values()) if (now0 - (j.lastAccess || 0) <= 120000 && j.key) used.add(String(j.key).replace(/\|(enc|hw|cut-[kg])$/, ""));
+    for (const j of jobs.values()) if (now0 - (j.lastAccess || 0) <= 120000) used.add(j.title);
     let n = 0;
     for (const k of [...tables.keys()]) if (!used.has(k)) { tables.delete(k); n++; }
     let killed = 0;
@@ -1939,7 +1984,7 @@ module.exports = {
     TARGET_SEG_SEC, TS_OFFSET_SEC, BOUNDARY_TOL_SEC, FINE_SEC, gridTable, gridKeys,
     COPY_AUDIO_KBPS, sourceRate, admitEncode, park, tables, building, MAX_TABLES, get MAX_ENCODES() { return budget.slots(); }, ENC_LEAD_MAX, ENC_LEAD_MIN, COPY_LEAD_MAX, COPY_LEAD_MIN,
     // producers and readers
-    plan, noteReader, usage, aheadOf, reapable, contended, coversRun, extraCount, stopRun,
+    plan, noteReader, usage, aheadOf, trimBehind, BEHIND, reapable, contended, coversRun, extraCount, stopRun,
     MAX_PRODUCERS_PER_JOB, MAX_EXTRA_PRODUCERS, CLAIM_MS, READER_TTL_MS, STEAL_LEAD, BUSY_WAIT_MS, COVER_AHEAD,
     setOutsideEncodes: (fn) => { outsideEncodes = fn; },
     sigOf, checkKept, readMade, MADE, KEEP_MS, jitRoot,

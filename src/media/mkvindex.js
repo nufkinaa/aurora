@@ -40,40 +40,45 @@ const CUE_TIME = 0xb3;
 const CUE_TRACK_POSITIONS = 0xb7;
 const CUE_CLUSTER_POSITION = 0xf1;
 
-// EBML varint. IDs keep their marker bit; sizes strip it.
-const readVint = (buf, pos, keepMarker) => {
-  if (pos >= buf.length) return null;
+// EBML varint: its length in bytes (0: there is none here), and its value from the first byte
+// as the caller wants it. IDs keep their marker bit; sizes strip it.
+const vintLength = (buf, pos) => {
   const first = buf[pos];
-  if (first === 0) return null;
-  let len = 1;
-  for (let mask = 0x80; !(first & mask); mask >>= 1) {
-    len++;
-    if (len > 8) return null;
-  }
-  if (pos + len > buf.length) return null;
-  let value = keepMarker ? first : first & (0xff >> len);
+  const len = first ? Math.clz32(first) - 23 : 0;
+  return pos + len > buf.length ? 0 : len;
+};
+const vintValue = (buf, pos, len, first) => {
+  let value = first;
   for (let i = 1; i < len; i++) value = value * 256 + buf[pos + i];
-  return { value, length: len };
+  return value;
+};
+const readVint = (buf, pos, keepMarker) => {
+  const length = vintLength(buf, pos);
+  return length ? { value: vintValue(buf, pos, length, keepMarker ? buf[pos] : buf[pos] & (0xff >> length)), length } : null;
 };
 
 // Walk children of a master element in `buf`, calling visit(id, start, size).
-// visit returns false to stop early.
+// visit returns false to stop early. (No object per element: a film with a dozen subtitle tracks
+// has 28,000 cue points of eight each.)
 const walk = (buf, from, to, visit) => {
   let pos = from;
   while (pos < to) {
-    const id = readVint(buf, pos, true);
-    if (!id) return;
-    const size = readVint(buf, pos + id.length, false);
-    if (!size) return;
-    const dataStart = pos + id.length + size.length;
-    if (visit(id.value, dataStart, size.value) === false) return;
-    pos = dataStart + size.value;
+    const idLen = vintLength(buf, pos);
+    if (!idLen) return;
+    const sizeAt = pos + idLen;
+    const sizeLen = vintLength(buf, sizeAt);
+    if (!sizeLen) return;
+    const size = vintValue(buf, sizeAt, sizeLen, buf[sizeAt] & (0xff >> sizeLen));
+    const dataStart = sizeAt + sizeLen;
+    if (visit(vintValue(buf, pos, idLen, buf[pos]), dataStart, size) === false) return;
+    pos = dataStart + size;
   }
 };
 
 const readFloat = (buf, start, size) =>
   size === 4 ? buf.readFloatBE(start) : size === 8 ? buf.readDoubleBE(start) : null;
 const readUint = (buf, start, size) => {
+  if (size > 8) return null; // (no number is longer: a damaged length, and counting to it would never end)
   let v = 0;
   for (let i = 0; i < size; i++) v = v * 256 + buf[start + i];
   return v;

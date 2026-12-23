@@ -31,6 +31,25 @@ test("an EBML header that is not matroska-shaped → null", async () => {
   assert.equal(await parseMkvIndex(bufferRange(buf), buf.length), null);
 });
 
+test("one damaged length in a film's index: that point is left out, and the server does not count to 2^54", () => {
+  // (in a process of its own: a reader that never comes back cannot be stopped in this one)
+  const film = () => {
+    const el = (id, ...body) => { const b = Buffer.concat(body); const n = Buffer.alloc(8); n.writeUIntBE(b.length, 2, 6); n[0] = 1; return Buffer.concat([Buffer.from(id, "hex"), n, b]); };
+    const num = (v, l = 4) => { const b = Buffer.alloc(l); b.writeUIntBE(v, 0, l); return b; };
+    const seconds = Buffer.alloc(8);
+    seconds.writeDoubleBE(24000);
+    const points = [0, 6000, 12000, 18000].map((t) => el("bb", el("b3", num(t)), el("b7", el("f7", num(1, 1)), el("f1", num(5000 + t)))));
+    points[2][11] = 0x40; // the length of its time: 4, and a wrong byte before it
+    const seek = (at) => el("114d9b74", el("4dbb", el("53ab", Buffer.from("1c53bb6b", "hex")), el("53ac", num(at))));
+    const info = el("1549a966", el("4489", seconds));
+    const tracks = el("1654ae6b", el("ae", el("d7", num(1, 1)), el("83", num(1, 1))));
+    const all = Buffer.concat([seek(seek(0).length + info.length + tracks.length), info, tracks, el("1c53bb6b", ...points)]);
+    return Buffer.concat([el("1a45dfa3", Buffer.alloc(4)), el("18538067", all)]);
+  };
+  const run = `const film = (${film})(); require(${JSON.stringify(require.resolve("../src/media/mkvindex"))}).parseMkvIndex(async (s, l) => film.subarray(s, s + l), film.length).then((r) => console.log(JSON.stringify(r && r.cues.map((c) => c.t))))`;
+  assert.deepEqual(JSON.parse(execFileSync(process.execPath, ["-e", run], { timeout: 20000 })), [0, 6, 18]);
+});
+
 test("a throwing readRange → null, never a throw", async () => {
   const boom = async () => { throw new Error("io failed"); };
   assert.equal(await parseMkvIndex(boom, 12345), null);

@@ -226,7 +226,7 @@ test("the transcoding check retries ONE declined file whose file changed, throug
   const signals = require("../src/lib/signals");
   signals._reset();
   for (let i = 0; i < 6; i++) signals.hit("no-encoder", "rendition", NOW - MIN);
-  const jit = { declinedList: () => [{ key: "0a1b2c3d4e5f-1000", why: "bad index", at: NOW - 5 * DAY }, { key: "111111111111-2000", why: "bad index", at: NOW - HOUR }, { key: "111111111111-2000|enc", why: "x", at: NOW - HOUR }], liveCount: () => 2 };
+  const jit = { declinedList: () => [{ key: "0a1b2c3d4e5f-1000", why: "bad index", at: NOW - 5 * DAY }, { key: "111111111111-2000", why: "bad index", at: NOW - HOUR }, ...["enc", "hw", "cut-k", "cut-k|enc"].map((of) => ({ key: `111111111111-2000|${of}`, why: "x", at: NOW - HOUR }))], liveCount: () => 2 };
   const remux = { encodeLoad: () => ({ active: 2, max: 2 }) };
   const asked = [];
   const r = await stats.checkTranscoding({
