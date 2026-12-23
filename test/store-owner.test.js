@@ -58,3 +58,55 @@ test("loading profiles.js arms no write", () => {
   assert.equal(out.timer, false, "no save armed at load");
   assert.equal(out.dirty, false);
 });
+
+// ---- a claim left behind (a power cut; Windows shut down), its number another program's now
+
+const saves = (dir) => {
+  const file = path.join(dir, "thing.json");
+  const s = new jsonstore.JsonStore(file, { n: 0 });
+  s.data.n = 5;
+  s.flush();
+  jsonstore._internals.instances.delete(s);
+  return fs.existsSync(file) && JSON.parse(fs.readFileSync(file, "utf8")).n === 5;
+};
+
+test("a claim from before the machine was started again holds nobody up, though its number is alive", () => {
+  const dir = tmp();
+  try {
+    fs.writeFileSync(path.join(dir, jsonstore.OWNER_FILE), JSON.stringify({ pid: process.ppid, at: new Date().toISOString(), up: os.uptime() + 3600 }));
+    assert.ok(saves(dir), "the household's changes are written");
+    assert.ok(jsonstore.claimOwnership(dir), "and the folder is the new server's");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a claim whose number is another program's now holds nobody up", async () => {
+  const dir = tmp();
+  const win = process.platform === "win32";
+  const other = win ? spawn("ping", ["-n", "60", "127.0.0.1"], { stdio: "ignore", windowsHide: true }) : spawn("sleep", ["60"], { stdio: "ignore" });
+  try {
+    await new Promise((r) => other.once("spawn", r));
+    fs.writeFileSync(path.join(dir, jsonstore.OWNER_FILE), JSON.stringify({ pid: other.pid, at: new Date().toISOString(), up: 1, exe: "node.exe", ...(win ? {} : { born: "another-boot/1" }) }));
+    assert.ok(saves(dir));
+  } finally {
+    other.kill();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a server that runs is known by its claim: another process writes nothing", async () => {
+  const dir = tmp();
+  const server = spawn(process.execPath, ["-e", `
+    require(${JSON.stringify(path.join(ROOT, "src", "lib", "jsonstore.js"))}).claimOwnership(${JSON.stringify(dir)});
+    console.log("claimed"); setTimeout(() => {}, 60000);
+  `], { stdio: ["ignore", "pipe", "ignore"], windowsHide: true });
+  try {
+    await new Promise((r) => server.stdout.on("data", (b) => { if (/claimed/.test(b)) r(); }));
+    assert.equal(saves(dir), false);
+    assert.throws(() => jsonstore.claimOwnership(dir), /another Aurora/);
+  } finally {
+    server.kill();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

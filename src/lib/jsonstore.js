@@ -33,6 +33,7 @@
 // (lib/sqlitestore.js); to their callers nothing changes.
 "use strict";
 const fs = require("fs");
+const os = require("os");
 const path = require("path");
 const crypto = require("crypto");
 const sqlitestore = require("./sqlitestore");
@@ -411,6 +412,36 @@ const pidAlive = (pid) => {
   if (!Number.isInteger(pid) || pid <= 0) return false;
   try { process.kill(pid, 0); return true; } catch (e) { return e && e.code === "EPERM"; }
 };
+// Is the process that claimed the folder still running? Its number alone does not say:
+// after a power cut, or a shutdown of Windows (which stops the server without a word), the
+// claim is still there, and by the next start another program may have the number. A
+// server that believed it saved nothing until its next restart.
+const bornAt = (pid) => { // which process this is, beyond its number (Linux)
+  try {
+    const stat = fs.readFileSync(`/proc/${pid}/stat`, "utf8");
+    return `${fs.readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim()}/${stat.slice(stat.lastIndexOf(")") + 2).split(" ")[19]}`;
+  } catch {
+    return null;
+  }
+};
+const programOf = new Map(); // pid -> its program's name (Windows; asked once, it takes half a second)
+const otherProgram = (pid, exe) => {
+  if (process.platform !== "win32") return false;
+  if (!programOf.has(pid)) {
+    const r = require("child_process").spawnSync("tasklist", ["/FI", `PID eq ${pid}`, "/FO", "CSV", "/NH"], { encoding: "utf8", windowsHide: true, timeout: 10000 });
+    programOf.set(pid, (/^"([^"]+)","\d+"/.exec(String(r.stdout || "").trim()) || [])[1] || null);
+  }
+  const name = programOf.get(pid);
+  return !!name && name.toLowerCase() !== String(exe || "node.exe").toLowerCase();
+};
+const ownerRuns = (owner) => {
+  const pid = Number(owner.pid);
+  if (!pidAlive(pid)) return false;
+  const born = owner.born ? bornAt(pid) : null;
+  if (born) return born === owner.born;
+  if (Number(owner.up) > os.uptime()) return false; // the machine was started again since
+  return !otherProgram(pid, owner.exe);
+};
 const foreignOwnerOf = (filePath) => {
   let dir = path.dirname(path.resolve(filePath));
   for (let i = 0; i < 4; i++) {
@@ -420,7 +451,7 @@ const foreignOwnerOf = (filePath) => {
       let owner = null;
       try { owner = JSON.parse(fs.readFileSync(path.join(dir, OWNER_FILE), "utf8")); } catch {}
       const pid = owner && Number(owner.pid);
-      rec = { at: Date.now(), foreign: !!(owner && pid !== process.pid && pidAlive(pid)), pid, exists: !!owner };
+      rec = { at: Date.now(), foreign: !!(owner && pid !== process.pid && ownerRuns(owner)), pid, exists: !!owner };
       ownerCache.set(dir, rec);
     }
     if (rec.exists) return rec.foreign ? rec.pid : null;
@@ -435,7 +466,7 @@ const claimOwnership = (dir) => {
   const file = path.join(abs, OWNER_FILE);
   const other = foreignOwnerOf(path.join(abs, "x"));
   if (other) throw new Error(`another Aurora (pid ${other}) owns ${abs}`);
-  fs.writeFileSync(file, JSON.stringify({ pid: process.pid, at: new Date().toISOString() }));
+  fs.writeFileSync(file, JSON.stringify({ pid: process.pid, at: new Date().toISOString(), up: os.uptime(), born: bornAt(process.pid), exe: path.basename(process.execPath) }));
   ownedDir = abs;
   ownerCache.delete(abs);
   return file;
