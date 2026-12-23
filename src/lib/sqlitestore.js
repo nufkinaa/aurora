@@ -157,8 +157,9 @@ const positions = (known) => {
 // with ops = { up: [{ coll, k, pos, v }], move: [{ coll, k, pos }], del: [{ coll, k
 // }], headChanged }. `fresh`: as a whole new copy, every row in `up`. Nothing in
 // `state` changes here except the identity keys of new elements and the counter they
-// come from: they are given out even when the write is refused then.
-const plan = (data, colls, state, { fresh = false } = {}) => {
+// come from: they are given out even when the write is refused then. `only` (a store
+// that is one array): the elements that can have changed; the others are not looked at.
+const plan = (data, colls, state, { fresh = false, only = null } = {}) => {
   const kinds = {};
   let headObj = null;
   let order = null;
@@ -204,7 +205,7 @@ const plan = (data, colls, state, { fresh = false } = {}) => {
           }
           seen.add(el);
           keys.push(k);
-          vals.push(JSON.stringify(el));
+          vals.push(only && old && !only.has(el) && old.has(k) ? null : JSON.stringify(el));
         }
       } else {
         for (let i = 0; i < val.length; i++) {
@@ -230,8 +231,9 @@ const plan = (data, colls, state, { fresh = false } = {}) => {
     const { pos } = positions(known);
     for (let i = 0; i < n; i++) {
       const e = entries[i];
-      const p = print(vals[i]);
-      if (!e || e.p !== p || e.n !== vals[i].length) up.push({ coll, k: keys[i], pos: pos[i], v: vals[i], p });
+      const v = vals[i];
+      const p = v === null ? e.p : print(v);
+      if (!e || e.p !== p || (v !== null && e.n !== v.length)) up.push({ coll, k: keys[i], pos: pos[i], v, p });
       else if (e.pos !== pos[i]) move.push({ coll, k: keys[i], pos: pos[i] });
     }
     if (old && hits < old.size) {
@@ -717,10 +719,10 @@ class Backend {
   // Another process may have written the same store since (two tools on a folder no
   // server owns): the difference would be wrong, so the store is written whole, and
   // the last writer wins as with a JSON file. `keys`: only these keys of the map
-  // changed (planKeys).
+  // (planKeys), or elements of the array, changed.
   write(data, keys = null) {
     const few = keys && isObject(data) && this.colls[0] === "" && this.state.head && JSON.parse(this.state.head).kinds[""] === "object";
-    let p = few ? planKeys(data, keys, this.state) : plan(data, this.colls, this.state);
+    let p = few ? planKeys(data, keys, this.state) : plan(data, this.colls, this.state, { only: keys && Array.isArray(data) ? keys : null });
     if (!p.changed) return "unchanged";
     const s = this.db.stmts;
     let whole = false;

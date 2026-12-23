@@ -815,6 +815,57 @@ test("a new element whose write was refused (the disk full for a moment) keeps i
   }
 });
 
+test("an array that says which element changed: only that one is written out again, whatever came, went or moved; a refused write and a second writer lose nothing", { skip }, () => {
+  const dir = tmp();
+  try {
+    const file = path.join(dir, "watch-sessions.json");
+    write(file, SEEDS["watch-sessions.json"]());
+    let s = open(file, []);
+    let looked = 0;
+    for (const el of s.data) Object.defineProperty(el, "toJSON", { value() { looked++; return { ...this }; } });
+    const saved = () => { looked = 0; assert.equal(s.flush(), true); return looked; };
+    const [live] = s.data;
+    live.position = 7;
+    s.save({ keys: [live] });
+    assert.equal(saved(), 1);
+    // one starts, another ends, the oldest goes, two change places
+    const born = session(999);
+    s.data.unshift(born);
+    s.save({ keys: [born] });
+    live.live = false;
+    s.save({ keys: [live] });
+    s.data.length = 290;
+    [s.data[20], s.data[30]] = [s.data[30], s.data[20]];
+    assert.equal(saved(), 1, "(and the new one)");
+    let want = JSON.stringify(s.data);
+    assert.equal(JSON.stringify(sq.exportFromFile(path.join(dir, sq.DB_NAME))["watch-sessions.json"].text), JSON.stringify(want));
+    // refused once: written with the next, though that names only its own
+    const db = s._sql.db.db;
+    live.position = 8;
+    s.save({ keys: [live] });
+    const begin = db.exec;
+    db.exec = () => { throw new Error("database or disk is full"); };
+    quiet(() => assert.equal(s.flush(), false));
+    db.exec = begin;
+    born.position = 9;
+    s.save({ keys: [born] });
+    s.flush();
+    // somebody else wrote it meanwhile: written whole
+    const other = new Q.Backend(s._sql.db, s.name);
+    other.load();
+    other.write([{ id: "theirs" }]);
+    live.position = 10;
+    s.save({ keys: [live] });
+    s.flush();
+    want = JSON.stringify(s.data);
+    s = reopen(s, []);
+    assert.equal(JSON.stringify(s.data), want);
+    forget(s);
+  } finally {
+    rm(dir);
+  }
+});
+
 test("a copy of the database that cannot be finished leaves no half of it behind", { skip }, async () => {
   const dir = tmp();
   try {

@@ -1031,8 +1031,9 @@ class JsonStore {
   // save({ within }): written at the latest `within` ms from now; a write due sooner
   // stands, one due later is brought forward.
   // save({ keys: ["a", "b"] }): a store that is one map says which keys changed (set
-  // or deleted), and in SQLite only those rows are worked out. Leave it out when not
-  // sure, or when the order of the map's keys matters.
+  // or deleted), one that is an array which of its elements changed (put in, taken out
+  // or moved ones are seen anyway), and in SQLite only those rows are worked out. Leave it
+  // out when not sure, or when the order of the map's keys matters.
   save(opts) {
     this.rev++;
     if (opts && opts.keys) { if (!this.dirty) this._keys = new Set(opts.keys); else if (this._keys) for (const k of opts.keys) this._keys.add(k); }
