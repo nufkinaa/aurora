@@ -3,8 +3,8 @@
 //  • After Home paints, what the other sections open with — the first posters
 //    of Movies and Shows, the genre lists, My List — so a nav press lands on a
 //    page that is already here.
-//  • A section the rail's focus rests on has its first pictures decoded, and
-//    what may have changed since read again.
+//  • A section the rail's focus rests on has its first pictures decoded, what
+//    may have changed since read again, and then its page made (pageAhead.ts).
 //  • A card that holds focus for a moment gets its Detail data fetched, and its
 //    picture, so the page opens filled instead of assembling itself.
 //
@@ -43,20 +43,35 @@ const firstPictures = (items: HeroItem[] | null) => artFirst((items || []).slice
 
 // The rail's focus rests on a section: this long, then what it opens with is made ready.
 const RAIL_DWELL_MS = 60;
+// …and this long, then its page is.
+const PAGE_DWELL_MS = 180;
 let section: (() => void) | null = null;
-export const warmSection = (key: NavSection | 'profile' | 'wrapped') => {
+let resting: string | null = null;
+export const warmSection = <K extends NavSection | 'profile' | 'wrapped'>(key: K, page?: (key: K) => void) => {
   section?.();
+  resting = key;
   section = whenSettled(() => {
     section = null;
     if (!profileId) return;
+    const make = () => {
+      if (page && resting === key) section = whenSettled(() => page(key), PAGE_DWELL_MS);
+    };
     const items =
       key === 'movies' ? warmBrowse('movie')
       : key === 'shows' ? warmBrowse('show')
       : key === 'list' ? warmMyList(profileId)
       : key === 'search' ? api.popular(profileId).then(r => r.items || [])
       : null;
-    items?.then(firstPictures).catch(() => {});
+    items?.then(got => {
+      firstPictures(got);
+      if (got?.length) make();
+    }).catch(() => {});
   }, RAIL_DWELL_MS);
+};
+/** The menu is closed: nothing more is made for it. */
+export const leaveSections = () => {
+  section?.();
+  section = resting = null;
 };
 
 let idleTimer: ReturnType<typeof setTimeout> | null = null;
@@ -131,7 +146,7 @@ export const stopPrefetch = () => {
   idleRest?.();
   dwell?.();
   section?.();
-  idleTimer = idleRest = dwell = section = null;
+  idleTimer = idleRest = dwell = section = resting = null;
 };
 
 // A profile is left: nothing is warmed for it any more — and the next one

@@ -87,6 +87,9 @@ object AuroraClock {
     post()
   }
 
+  /** Something moves. */
+  fun busy() = active.isNotEmpty()
+
   fun remove(d: AuroraDriver) {
     active.remove(d)
   }

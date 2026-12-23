@@ -6,6 +6,7 @@ import android.graphics.Rect
 import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
@@ -382,13 +383,25 @@ class AuroraFocusableView(context: Context) : ReactViewGroup(context) {
 
   private var isCard = false
 
+  /** It has just come on the screen: its layer comes later ([RestLayers]). */
+  private var justCame = false
+
   /** Asks the view's REAL layer type: React Native resets it at the end of every props transaction. */
   private fun syncLayer() {
     if (!layers || !isCard || !isAttachedToWindow) return
     val resting = !isFocused && timing == null && spring == null && ringValue == 0.0 && springValue == 0.0
+    if (resting && justCame) return
     if (resting != (layerType == LAYER_TYPE_HARDWARE)) {
       setLayerType(if (resting) LAYER_TYPE_HARDWARE else LAYER_TYPE_NONE, null)
     }
+  }
+
+  /** True = its layer was made now. */
+  fun rest(): Boolean {
+    justCame = false
+    val was = layerType
+    syncLayer()
+    return was != layerType
   }
 
   // ---- the shared ring ------------------------------------------------------------------------
@@ -489,9 +502,13 @@ class AuroraFocusableView(context: Context) : ReactViewGroup(context) {
     }
   }
 
+  /** When it asked for the focus, before it was on the screen. */
+  private var claimAt = 0L
+
   /**
    * hasTVPreferredFocus, honoured once: disarmed by the first focus or after a moment, so a prop
-   * applied again can never pull focus back (react-native-tvos#670).
+   * applied again can never pull focus back (react-native-tvos#670). A page made ahead (prefetch.ts)
+   * asks while another one is on the screen: it gets the focus as it comes on.
    */
   fun setPreferredFocus(wants: Boolean) {
     hasTVPreferredFocus = wants
@@ -499,7 +516,20 @@ class AuroraFocusableView(context: Context) : ReactViewGroup(context) {
     preferredArmed = true
     isFocusable = !focusDisabled
     isFocusableInTouchMode = true
-    requestFocus()
+    claimAt = ++claims
+    if (isAttachedToWindow) claim()
+  }
+
+  private fun claim() {
+    val mine = claimAt
+    claimAt = 0L
+    // (of several that come on together, the one that asked last)
+    val now = SystemClock.uptimeMillis()
+    if (mine > claimed || now - claimedAt > TOGETHER_MS) {
+      claimed = mine
+      claimedAt = now
+      requestFocus()
+    }
     main.postDelayed(disarmRunnable, PREFERRED_DISARM_MS)
   }
 
@@ -544,11 +574,16 @@ class AuroraFocusableView(context: Context) : ReactViewGroup(context) {
 
   override fun onAttachedToWindow() {
     super.onAttachedToWindow()
-    syncLayer()
+    if (layers && isCard) {
+      justCame = true
+      RestLayers.add(this)
+    }
+    if (claimAt > 0L) claim()
   }
 
   override fun onDetachedFromWindow() {
     super.onDetachedFromWindow()
+    RestLayers.remove(this)
     AuroraRingRegistry.release(this)
     cancelPress()
     // A page that fades out is drawn without its window; there a layer is made by the processor
@@ -590,6 +625,8 @@ class AuroraFocusableView(context: Context) : ReactViewGroup(context) {
     rnChildCount = 0
     isCard = false
     if (layers) setLayerType(LAYER_TYPE_NONE, null)
+    justCame = false
+    claimAt = 0L
     preferredArmed = false
     preferredDisarmed = false
     ringKind = "white"; ringWidth = 0.0; ringColor = 0; ringRadius = 0.0
@@ -610,5 +647,9 @@ class AuroraFocusableView(context: Context) : ReactViewGroup(context) {
     // as Pressable's
     const val LONG_PRESS_MS = 500L
     const val PREFERRED_DISARM_MS = 600L
+    const val TOGETHER_MS = 100L
+    var claims = 0L
+    var claimed = 0L
+    var claimedAt = 0L
   }
 }

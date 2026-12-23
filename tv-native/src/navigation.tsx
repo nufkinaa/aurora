@@ -1,7 +1,7 @@
 // The authenticated app's screen stack. Mounted only once a profile is chosen
 // (App.tsx owns the setup/gate flow outside the navigator). Android TV's
 // hardware Back pops this stack automatically via react-navigation.
-import React, {useEffect} from 'react';
+import React, {useEffect, useRef} from 'react';
 import {View, StyleSheet} from 'react-native';
 import {DefaultTheme, NavigationContainer} from '@react-navigation/native';
 import {createNativeStackNavigator} from '@react-navigation/native-stack';
@@ -9,6 +9,7 @@ import Home from './screens/Home';
 import Night from './components/Night';
 import Overlays from './components/Overlays';
 import {HeroItem, TorrentPlayItem} from './api';
+import {browseId} from './pageAhead';
 import {navRef} from './rootNav';
 import {routeStarted} from './routeTiming';
 import {frameScreen} from './perfTier';
@@ -142,6 +143,7 @@ export default function AppNavigator() {
   // the remote's search / voice key opens Search, listening (voiceKey.ts)
   useEffect(() => wireVoiceKey(), []);
   const first = useFirstStop(useApp().profileId);
+  const onShow = useRef<unknown>(null);
   if (first === null) return <Night />;
   return (
     <View style={styles.root}>
@@ -164,7 +166,8 @@ export default function AppNavigator() {
         // screen's name, which the admin page read as a load time (audit X5).
         onStateChange={() => {
           const r = navRef.getCurrentRoute();
-          if (!r) return;
+          if (!r || r === onShow.current) return; // (a page was made ahead)
+          onShow.current = r;
           const p = r.params as {kind?: string} | undefined;
           const name = r.name === 'Browse' && p?.kind ? `${r.name}/${p.kind}` : r.name;
           routeStarted(`tv:${name.toLowerCase()}`, r.key);
@@ -183,7 +186,7 @@ export default function AppNavigator() {
           contentStyle: {backgroundColor: 'transparent'},
         }}>
         <Stack.Screen name="Home" component={Home} />
-        <Stack.Screen name="Browse" getComponent={SCREENS.Browse} />
+        <Stack.Screen name="Browse" getComponent={SCREENS.Browse} getId={browseId as never} />
         <Stack.Screen name="MyList" getComponent={SCREENS.MyList} />
         <Stack.Screen name="Settings" getComponent={SCREENS.Settings} />
         <Stack.Screen name="Watched" getComponent={SCREENS.Watched} />

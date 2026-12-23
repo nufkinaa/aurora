@@ -1410,7 +1410,8 @@ function post<T>(path: string, body: unknown): Promise<T> {
 // check is what holds if a request slips in between.
 const MEMO_MAX = 80;
 // (`keep`: how long it stays for a caller that takes an older answer — itemToPlay)
-const memoStore = new Map<string, {at: number; ttl: number; keep: number; who: string | null; p: Promise<unknown>}>();
+type Memo = {at: number; ttl: number; keep: number; who: string | null; p: Promise<unknown>; v?: unknown};
+const memoStore = new Map<string, Memo>();
 // The profile's state as the server last gave it, and when (see api.state /
 // api.stateIfFresh): a screen that has just read it need not make the next
 // one wait for the same answer.
@@ -1428,9 +1429,15 @@ const memo = <T>(key: string, ttl: number, fn: () => Promise<T>, fresh = false, 
   memoStore.delete(key); // asked again: it goes back in at the young end
   for (const [k, v] of memoStore) if (now - v.at >= v.keep) memoStore.delete(k);
   while (memoStore.size >= MEMO_MAX) memoStore.delete(memoStore.keys().next().value as string);
-  memoStore.set(key, {at: now, ttl, keep, who: activeProfile, p});
-  p.catch(() => memoStore.delete(key)); // a failure is never cached
+  const it: Memo = {at: now, ttl, keep, who: activeProfile, p};
+  memoStore.set(key, it);
+  p.then(v => (it.v = v), () => memoStore.delete(key)); // a failure is never cached
   return p;
+};
+/** What a read came to, for a page's first picture: at once, or not at all. */
+const there = <T>(key: string): T | undefined => {
+  const hit = memoStore.get(key);
+  return hit && hit.who === activeProfile && Date.now() - hit.at < hit.keep ? (hit.v as T | undefined) : undefined;
 };
 export const forgetMemo = (prefix = '') => {
   for (const k of [...memoStore.keys()]) if (k.startsWith(prefix)) memoStore.delete(k);
@@ -1839,6 +1846,7 @@ export const api = {
     memo(`genres:${type}`, 10 * 60000, () =>
       request<{ genres: string[] }>(`/api/catalog/genres?type=${encodeURIComponent(type)}`),
     ),
+  genresThere: (type: 'movie' | 'show') => there<{genres: string[]}>(`genres:${type}`)?.genres,
   // The AI tab (src/routes/ai.js). status says whether a key is configured.
   aiStatus: () => request<{enabled: boolean}>('/api/ai/status'),
   // `fresh`: Try again — skip the server's day-long cache for this question.

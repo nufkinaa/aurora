@@ -37,11 +37,11 @@ export default function Browse({route, navigation}: NativeStackScreenProps<RootS
   const waiting = state === 'first';
   useRouteShown(!waiting);
 
-  const [genres, setGenres] = useState<string[]>([]);
+  const [genres, setGenres] = useState<string[]>(() => api.genresThere(kind) || []);
   useEffect(() => {
     let on = true;
     api.catalogGenres(kind).then(
-      r => on && setGenres(r.genres || []),
+      r => on && setGenres(g => (r.genres && r.genres.join() !== g.join() ? r.genres : g)),
       () => {},
     );
     return () => {
