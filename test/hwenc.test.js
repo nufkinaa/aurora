@@ -148,6 +148,8 @@ test("sessions: what the boot check opened at once, or the config's number", () 
   assert.match(hw.status().sessions.why, /7 opened at once/);
   hw._internals.setResult({ encoders: { nvenc: { ...NV_OK.encoders.nvenc, parallel: 5 } } });
   assert.equal(hw.capacity(), 4, "a GeForce limit of 5: one kept for other programs");
+  hw._internals.setResult({ encoders: { nvenc: { ...NV_OK.encoders.nvenc, parallel: 1 } } });
+  assert.equal(hw.capacity(), 1, "a card of two sessions while the PC's own recorder holds one: one, not the cautious three");
   hw._internals.setResult(NV_OK);
   assert.equal(hw.capacity(), hw.DEFAULT_SESSIONS);
   deps.sessionsSet = () => 10;

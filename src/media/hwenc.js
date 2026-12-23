@@ -291,6 +291,7 @@ const capacity = () => {
   const n = fam && state.result.encoders[fam].parallel;
   if (n >= PROBE_PARALLEL) return SESSIONS_CAP;
   if (n >= 2) return n - 1;
+  if (n === 1) return 1; // (another program holds the rest: a recorder, on a card with few)
   return DEFAULT_SESSIONS;
 };
 const sessionsWhy = () => {
@@ -299,6 +300,7 @@ const sessionsWhy = () => {
   const n = fam && state.result.encoders[fam].parallel;
   if (n >= PROBE_PARALLEL) return ` (${n} opened at once in the boot check)`;
   if (n >= 2) return ` (the driver allowed ${n} at once in the boot check; one is kept for other programs)`;
+  if (n === 1) return " (the driver allowed one in the boot check)";
   return " (a cautious default)";
 };
 
