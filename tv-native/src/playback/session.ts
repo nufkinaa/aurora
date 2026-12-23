@@ -194,6 +194,7 @@ const moving = (lastTouch: number) => ({
   pendingSeek: null as number | null,
   seekTimer: null as ReturnType<typeof setTimeout> | null,
   looseSeek: false as boolean | 'coarse', // a person's own: it may land on a whole picture close by, which is there at once
+  heldFrom: 0, // the film behind the picture is in the player's hands from here on (scrubAccel heldSince)
   scrub: scrubClosed() as ScrubSession,
   settle: null as Settle,
   // where the marker is while it is moved; `thumb`: with its picture
@@ -252,6 +253,7 @@ type Does = {
   seekTo: (sec: number) => void;
   seekNow: (sec: number) => void;
   commitSeek: () => void;
+  loadedAt: (sec: number) => boolean;
   skip: (dir: number) => void;
   dropScrub: () => number | null;
   scrubTap: (dir: 1 | -1) => void;

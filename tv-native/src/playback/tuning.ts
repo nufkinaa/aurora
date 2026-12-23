@@ -29,6 +29,7 @@ type Tuning = {
   bufferCap: boolean;
   capHeapPct: number;
   capBackBufferMs: number;
+  longBackMs: number;
   /** the film's first bytes are asked for before there is a player (ahead.ts): at most this much, this
    *  much with little memory, and this much while Play is only in focus (0 = not then) */
   headStart: boolean;
@@ -58,6 +59,7 @@ export const TUNING_DEFAULTS: Tuning = {
   bufferCap: true,
   capHeapPct: 45,
   capBackBufferMs: 10000,
+  longBackMs: 25000,
   headStart: false,
   headStartMb: 8,
   headStartLowRamMb: 4,
@@ -98,6 +100,8 @@ export const applyTuning = (raw: unknown, base: Tuning = TUNING_DEFAULTS): Tunin
   if (heap != null) out.capHeapPct = heap;
   const back = num(r.capBackBufferMs, 0, 30000);
   if (back != null) out.capBackBufferMs = back;
+  const long = num(r.longBackMs, 10000, 30000);
+  if (long != null) out.longBackMs = long;
   if (typeof r.headStart === 'boolean') out.headStart = r.headStart;
   const ahead = num(r.headStartMb, 1, 16);
   if (ahead != null) out.headStartMb = ahead;
