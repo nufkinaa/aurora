@@ -179,7 +179,7 @@ const ACTIVE = new Set(["waiting", "uploading", "queued", "downloading", "placin
 
 // Bytes other unfinished jobs on the same volume will still write (films and shows are two folders of
 // one disk in most houses).
-const volumeOf = (root) => { const on = require("../lib/drives").onPath(root); return on ? on.drive.id : root; };
+const volumeOf = (root) => { const on = require("../lib/drives").onPath(root); return on ? on.drive.id : path.parse(root).root; }; // (its letter, before Windows has named its drives)
 const committed = (root, exceptId) => jobs().reduce((n, j) => {
   if (j.id === exceptId || !ACTIVE.has(j.status) || volumeOf(rootFor(j)) !== volumeOf(root)) return n;
   return n + Math.max(0, (totalSize(j) || 0) - totalReceived(j));
