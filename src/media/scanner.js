@@ -1043,8 +1043,10 @@ const inputsOf = (snap) => `${snap.hash}|${storeRevs()}`;
 const mustBuild = (inputs) => inputs !== built.inputs || Date.now() - built.at > REBUILD_MS || !index.scannedAt;
 const apply = (snap) => { const inputs = inputsOf(snap); return use(snap, inputs, build(snap).now()); };
 // next: what build() made of it, or null (nothing it is built from moved)
+let uses = 0;
 const use = (snap, inputs, next) => {
   const now = Date.now();
+  uses++;
   let changed = false;
   if (next) {
     next.put();
@@ -1097,12 +1099,40 @@ const pruneProbes = (snap) => {
   return n;
 };
 
+// The last walk with these titles' folders read anew; null: a whole walk is needed
+const patched = (paths) => {
+  const folders = paths && [].concat(paths).filter(Boolean);
+  const snap = folders && folders.length && lastSnap && lastSnap.sums && scanwalk.patch(lastSnap, { ...walkOpts(false), folders });
+  return snap ? keepDownRoots(snap, downRoots()) : null;
+};
 const scan = (paths) => {
   syncScans++;
-  const folders = paths && [].concat(paths).filter(Boolean);
-  const opts = walkOpts(false);
-  const snap = (folders && folders.length && lastSnap && lastSnap.sums && scanwalk.patch(lastSnap, { ...opts, folders })) || scanwalk.walk(opts);
-  return apply(keepDownRoots(snap, downRoots()));
+  return apply(patched(paths) || keepDownRoots(scanwalk.walk(walkOpts(false)), downRoots()));
+};
+
+// scan(paths) built a few ms at a time, one after the other. What else is applied meanwhile
+// knows nothing of these folders, so they are read again on top of it; and a walk that is out
+// on either side of it is made once more.
+let ofs = Promise.resolve();
+const overtake = () => { syncScans++; if (asyncRun) asyncAgain = asyncWalk = true; };
+const scanOf = (paths) => {
+  const run = async () => {
+    for (let i = 0; i < 3; i++) {
+      const snap = patched(paths);
+      if (!snap) break;
+      overtake();
+      const before = uses;
+      const inputs = inputsOf(snap);
+      const next = await build(snap).slowly();
+      if (uses !== before) continue;
+      overtake();
+      return use(snap, inputs, next);
+    }
+    return scan(paths);
+  };
+  const p = ofs.then(run);
+  ofs = p.catch(() => {});
+  return p;
 };
 
 let asyncRun = null;
@@ -1509,6 +1539,7 @@ module.exports = {
   index,
   events,
   scan,
+  scanOf,
   scanAsync,
   rebuild,
   boot,
