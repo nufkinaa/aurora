@@ -88,6 +88,7 @@ export default function Words({
   const boxes = useRef(new Map<string, Box>()).current;
   const width = useRef(0);
   const held = useRef(false);
+  const first = useRef(on).current; // the focus is asked for once: another word chosen since is one it went to by itself
   // The start fades only when words are gone there: the first word is never dimmed.
   const [moved, setMoved] = useState(false);
   // The chosen word is in view before anybody goes there (season 20 of 23).
@@ -130,7 +131,7 @@ export default function Words({
         contentContainerStyle={[styles.row, {paddingLeft: inset - PAD - cut, paddingRight: theme.spacing.pageX}]}
         style={[styles.scroll, {marginLeft: cut}]}>
         {words.map((w, i) => (
-          <One key={w.id} id={w.id} label={w.label} count={w.count} chosen={w.id === on} claim={!!claimFocus && w.id === on} edgeLeft={edgeLeft && i === 0} uiId={uiId} onChosen={setChosenNode} {...hears} />
+          <One key={w.id} id={w.id} label={w.label} count={w.count} chosen={w.id === on} claim={!!claimFocus && w.id === first} edgeLeft={edgeLeft && i === 0} uiId={uiId} onChosen={setChosenNode} {...hears} />
         ))}
       </ScrollView>
     </TVFocusGuideView>
