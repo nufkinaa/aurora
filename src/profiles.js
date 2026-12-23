@@ -1209,11 +1209,18 @@ const setProgress = (profileId, itemId, position, duration, meta, opts = {}) => 
       ? now - Math.max(0, Math.floor(sentAt - at))
       : Math.min(now, Math.floor(at));
     const cur = state.progress[itemId];
-    const tkey = titleKeyOf(itemId, (meta && typeof meta === "object" ? meta : null) || state.streamItems[itemId]);
+    const item = (meta && typeof meta === "object" ? meta : null) || state.streamItems[itemId];
+    const tkey = titleKeyOf(itemId, item);
     const t = tkey ? state.titles[tkey] : null;
     // (a mark by hand and the ✕ are history too: a mark keeps the row's old stamp, and
     // a film's ✕ takes the row away. A series the ✕ hid stays hidden by itself.)
-    const off = !(opts && opts.undo) && state.dismissed && tkey && !tkey.includes(":") ? state.dismissed[tkey] || 0 : 0;
+    let off = 0;
+    if (!(opts && opts.undo)) {
+      if (state.dismissed && tkey && !tkey.includes(":")) off = state.dismissed[tkey] || 0;
+      // (and so is taking it out of the history, a line or all of it)
+      const f = state.forgotten;
+      if (f) off = Math.max(off, f.all || 0, f[watchHistoryLib().lineOf(itemId, item, historyDeps())] || 0);
+    }
     const last = (r) => (r ? Math.max(r.updatedAt || 0, (r.marked && r.markedAt) || 0) : 0);
     if (Math.max(last(cur), last(t), off) > stamp) return false;
   }
@@ -1829,12 +1836,16 @@ const watchHistory = (profileId) => {
   ensureTitles(profileId);
   return watchHistoryLib().list(stateFor(profileId), historyDeps());
 };
+const FORGOTTEN_MAX = 100;
 // One line of it (a film, or a show with all its episodes), or all of it with no key.
 const forgetHistory = (profileId, key = null) => {
   ensureTitles(profileId);
   const state = stateFor(profileId);
   const n = key ? watchHistoryLib().forget(state, key, historyDeps()) : watchHistoryLib().forgetAll(state);
   if (!n) return 0;
+  // (when: minutes of before that a phone still has to deliver do not bring it back. `setProgress`)
+  const kept = key ? Object.entries(state.forgotten || {}).sort((a, b) => b[1] - a[1]).slice(0, FORGOTTEN_MAX) : [];
+  state.forgotten = { ...Object.fromEntries(kept), [key || "all"]: Date.now() };
   bumpSignals(profileId);
   store.save(profileId);
   return n;

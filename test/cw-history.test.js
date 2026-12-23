@@ -142,6 +142,26 @@ test("minutes from the plane, delivered late, take back neither a mark nor a ✕
   assert.ok(!ids("ann").includes(film.id), "red before: the film came back");
 });
 
+test("minutes from the plane, delivered late, do not bring back what was taken out of \"What you've watched\" since", () => {
+  const plane = Date.now() - 3600 * 1000;
+  const film = { id: `torrent|${"fa".padEnd(40, "0")}|0`, type: "movie", title: "Ronin", imdbId: "tt0122690" };
+  const late = (f) => profiles.setProgress("bob", f.id, 1200, 7000, f, { at: plane, sentAt: Date.now() });
+  const other = { ...film, id: film.id.replace("fa", "fb"), title: "Alien", imdbId: "tt0078748" };
+  const listed = () => profiles.watchHistory("bob").map((l) => l.title);
+  profiles.setProgress("bob", film.id, 600, 7000, film);
+  profiles.forgetHistory("bob", film.imdbId);
+  assert.equal(late(film), false);
+  assert.ok(!listed().includes("Ronin"), "red before: there it was again");
+  assert.equal(late(other), true, "another film's minutes count");
+  assert.ok(listed().includes("Alien"));
+  profiles.forgetHistory("bob");
+  assert.equal(late(other), false);
+  assert.deepEqual(listed(), [], "red before: cleared, and one line in it by the evening");
+  // played since: that is his history now
+  assert.equal(profiles.setProgress("bob", film.id, 60, 7000, film), true);
+  assert.deepEqual(listed(), ["Ronin"]);
+});
+
 test("the Undo of a ✕ is written to profiles.json (the journal does not carry the lifted hide)", () => {
   const ep = SILO("u5", 4, 2);
   profiles.setProgress("bob", ep.id, 800, 3000, ep);
