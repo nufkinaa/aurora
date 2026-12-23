@@ -112,10 +112,12 @@ const signedIn = async () => {
   return box;
 };
 
-export const devices = () => {
+export const devices = async () => {
   const kid = !!state.profile.kids;
+  const tvs = !kid && tvPart();
+  if (tvs) await remote.firstDevices();
   return [
-    !kid && tvPart(),
+    tvs,
     thisPart(),
     !hasYou() && part("Help", // (on a phone and a tablet these two stand on You)
       goLine({ label: "What's new", to: "#/new", ui: "settings.whatsnew" }),
