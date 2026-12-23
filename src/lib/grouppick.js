@@ -550,6 +550,17 @@ const mergeAdds = (adds, cards, max) => {
   return out;
 };
 
+// Adding a title is a yes from every seat that added it (while it still votes).
+const addsAreYes = (s) => {
+  for (const a of s.adds) {
+    for (const seat of [a.by.seat, ...a.also]) {
+      const by = s.members.get(seat);
+      if (by && by.role === "voter") ballotOf(s, seat).set(a.card.key, "yes");
+    }
+  }
+  s.adds = [];
+};
+
 // The host deals the deck. `cards`: groupdeck.buildDeck for votersOf(code).
 const start = (code, actor, device, cards = [], { empty = null, notice = null } = {}) => {
   const r = hostAt(code, actor, device);
@@ -560,12 +571,7 @@ const start = (code, actor, device, cards = [], { empty = null, notice = null } 
   const added = s.adds.map((a) => ({ ...a.card, addedBy: a.by }));
   s.deck = mergeAdds(added, cards, opts.deckMax);
   if (!s.deck.length) return err(409, empty || "Nothing fits those choices — try another mood or length");
-  // adding a title is a yes from the seat that added it (while it still votes)
-  for (const a of s.adds) {
-    const by = s.members.get(a.by.seat);
-    if (by && by.role === "voter") ballotOf(s, by.key).set(a.card.key, "yes");
-  }
-  s.adds = [];
+  addsAreYes(s);
   s.notice = notice || null;
   s.phase = "swiping";
   s.startedAt = now();
@@ -590,11 +596,7 @@ const again = (code, actor, device, cards = [], { empty = null, notice = null } 
   for (const c of s.deck) s.shown.add(c.key);
   s.deck = mergeAdds(added, cards, opts.deckMax);
   s.ballots = new Map();
-  for (const a of s.adds) {
-    const by = s.members.get(a.by.seat);
-    if (by && by.role === "voter") ballotOf(s, by.key).set(a.card.key, "yes");
-  }
-  s.adds = [];
+  addsAreYes(s);
   s.notice = notice || null;
   s.result = null;
   s.round++;
@@ -644,7 +646,7 @@ const add = (code, actor, device, card) => {
     if (s.phase === "swiping" && m.role === "voter" && inDeck) {
       ballotOf(s, m.key).set(inDeck.key, "yes");
       bump(s);
-    }
+    } else if (inAdds) inAdds.also.push(m.key);
     return { ok: true, already: true, key: (inDeck || inAdds.card).key };
   }
   const mine = s.adds.filter((a) => a.by.profileId === m.profileId).length +
@@ -652,7 +654,7 @@ const add = (code, actor, device, card) => {
   if (mine >= opts.maxAddsEach) return err(409, `You can add ${opts.maxAddsEach} titles a round`);
   const by = { profileId: m.profileId, name: m.name, seat: m.key };
   if (s.phase === "lobby") {
-    s.adds.push({ card: { ...card, seenBy: card.seenBy || [] }, by });
+    s.adds.push({ card: { ...card, seenBy: card.seenBy || [] }, by, also: [] });
   } else {
     if (s.deck.length >= opts.deckMax) return err(409, "The deck is full");
     s.deck.push({ ...card, seenBy: card.seenBy || [], addedBy: by });

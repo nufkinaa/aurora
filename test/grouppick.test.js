@@ -449,6 +449,7 @@ test("adding titles: in the lobby they go in early and count as the adder's yes;
   assert.equal(sw.deck.findIndex((c) => c.key === "lib:x1"), 1, "second card");
   assert.equal(sw.deck[1].addedBy, "Dana");
   assert.deepEqual(sw.mine, { "lib:x1": "yes" });
+  assert.deepEqual(gp.get(s.code, P("avi"), "b").session.mine, { "lib:x1": "yes" }, "Avi added it too");
   // during swiping: at the end of everyone's deck
   assert.equal(gp.add(s.code, P("avi"), "b", { key: "tt777", imdbId: "tt777", title: "Late Add", type: "movie" }).ok, true);
   const later = gp.get(s.code, P("dana"), "a").session;
