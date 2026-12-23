@@ -334,13 +334,16 @@ const rowSteps = function* (model, cands, opts = {}) {
   let because = 0;
   for (const a of becauseAnchors(model)) {
     if (because >= 2) break;
-    yield;
     const near = [];
     // a neighbour worth showing is also somewhere in the person's top third
-    const best = scored.slice(0, 800).filter((s) => !used.has(s.id) && s.score > 0);
-    features.similarities([a.v], best.map((s) => s.c.v), opts.simWeights).forEach((sim, i) => {
-      if (sim >= 0.2) near.push({ ...best[i], score: 0.75 * sim + 0.25 * Math.max(0, best[i].score), anchorSim: sim });
-    });
+    for (let si = 0; si < scored.length && si < 800; si++) {
+      if (si % 64 === 0) yield;
+      const s = scored[si];
+      if (used.has(s.id) || s.score <= 0) continue;
+      const sim = features.similarity(s.c.v, a.v, opts.simWeights);
+      if (sim < 0.2) continue;
+      near.push({ ...s, score: 0.75 * sim + 0.25 * Math.max(0, s.score), anchorSim: sim });
+    }
     near.sort((x, y) => y.score - x.score || (x.id < y.id ? -1 : 1));
     const items = yield* rerankSteps(near, { size: sizes.because, pool: 60, lambdaDiv: 0.15, lambdaCal: 0, perFranchise: 2 });
     if (items.length < 5) continue;
