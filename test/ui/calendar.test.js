@@ -83,6 +83,39 @@ ui.test("phone: it fits; no answer has a way to try again", { viewport: PHONE, a
   await page.waitForSelector(".cal-side .cal-line");
 });
 
+ui.test("another day: the calendar opens on it, and a page left open over the night is drawn anew", async ({ page, goto, signIn, api, lib }) => {
+  await signIn(await filled(api, lib));
+  let ahead = 0;
+  await page.route(/\/api\/profiles\/[^/]+\/calendar(\?|$)/, async (route) => { // (what the server says `ahead` days from now)
+    const res = await route.fetch();
+    const cal = await res.json();
+    const today = keyIn(ahead);
+    return route.fulfill({ response: res, json: { ...cal, today, upcoming: cal.upcoming.filter((d) => d.day >= today) } });
+  });
+  const sleep = async (nights) => { ahead += nights; await page.clock.setFixedTime(Date.now() + ahead * 864e5); };
+  const wake = () => page.evaluate(() => { document.dispatchEvent(new Event("visibilitychange")); });
+  const go = (hash) => page.evaluate((h) => { location.hash = h; }, hash);
+  const todayIs = (key) => page.waitForFunction((k) => (document.querySelector(".cal-day.today") || { dataset: {} }).dataset.day === k, key, { timeout: 8000 });
+
+  await goto("#/calendar");
+  await page.waitForSelector(".cal-day.sel");
+  await pick(page, keyIn(9));
+  await go("#/list");
+  await page.waitForSelector(".soon");
+  assert.match(await page.textContent(".soon"), /Night Harbour/, "out tomorrow");
+  await sleep(2);
+  await wake();
+  await page.waitForFunction(() => { const s = document.querySelector(".soon"); return s && !/Night Harbour/.test(s.textContent); }, null, { timeout: 8000 });
+
+  await go("#/calendar");
+  await todayIs(keyIn(2));
+  assert.equal(await chosen(page), keyIn(3), "what comes next, not the day that was chosen the day before");
+  await sleep(1);
+  await wake();
+  await todayIs(keyIn(3));
+  assert.equal(await chosen(page), keyIn(3));
+});
+
 ui.test("nobody's titles yet: it says how to fill it", async ({ page, goto, signIn, freshProfile }) => {
   await signIn(await freshProfile());
   await goto("#/calendar");
