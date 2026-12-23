@@ -676,6 +676,36 @@ test("the copy's old name is free again; a title replaced twice keeps one pin an
   assert.ok(marks.some((m) => m.h === A) && marks.some((m) => m.h === B), "both replaced releases are remembered");
 });
 
+test("a replaced title keeps its id in another library folder: moved there by hand, or the folder itself has another address", async () => {
+  await reset();
+  const was = config.LIBRARIES.movies;
+  const second = path.join(root, "second-disk"), letter = path.join(root, "new-letter", "Films");
+  fs.mkdirSync(second, { recursive: true });
+  fs.mkdirSync(path.dirname(letter), { recursive: true });
+  try {
+    const f = seedFilm({ ext: ".mp4" });
+    engine.define(B, { ext: ".mkv" });
+    const r = await ask(f.id, GROWN, B);
+    await land(r.body.job.id, B);
+    const rest = path.relative(moviesRoot, jobOf(r.body.job.id).destPath);
+    const kept = (dir, what) => {
+      scanner.scan();
+      scanner.scan();
+      assert.equal(scanner.idForPath(path.join(dir, rest)), f.id, what);
+      assert.equal(Object.values(idpins.list()).filter((p) => p.id === f.id).length, 1, "one pin, the file's own");
+    };
+    config.LIBRARIES.movies = [...was, second];
+    fs.renameSync(f.dir, path.join(second, path.relative(moviesRoot, f.dir)));
+    kept(second, "its folder was moved to the other library folder");
+    fs.renameSync(second, letter);
+    config.LIBRARIES.movies = [...was, letter];
+    kept(letter, "that library folder has another address now");
+  } finally {
+    config.LIBRARIES.movies = was;
+    scanner.scan();
+  }
+});
+
 test("it is a person's download like any other: the per-account limit (3 at once) still applies", async () => {
   await reset();
   const f = seedFilm();

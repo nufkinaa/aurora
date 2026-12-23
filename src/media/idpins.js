@@ -8,12 +8,15 @@
 //
 // A pin counts only while the file it replaced is NOT on disk, and is dropped once
 // its own file is gone from a folder the walk could read (an unplugged drive is not
-// a deleted file).
+// a deleted file). An id does not say which library folder its file is in: a pin
+// whose file is at the same place in another one (the drive has a new letter, or
+// somebody moved the title by hand) goes there (elsewhere).
 "use strict";
 const path = require("path");
 const config = require("../config");
 const { JsonStore } = require("../lib/jsonstore");
 const { pathKey: norm } = require("../lib/util");
+const { isUnder } = require("../lib/libroots");
 
 const store = new JsonStore(path.join(config.DATA_DIR, "idpins.json"), {});
 const MAX = 5000;
@@ -59,6 +62,18 @@ const moved = (files, now = Date.now()) => {
   if (n) store.save();
 };
 
+const roots = () => [...config.LIBRARIES.movies, ...config.LIBRARIES.shows];
+// The same file in another library folder, as this walk saw it: its path, or null.
+const elsewhere = (file, lookup) => {
+  const home = roots().find((r) => isUnder(file, [r]));
+  // (a folder that is no library folder any more: which part of the path it was is not
+  // known, so the longest rest is looked for first)
+  const parts = file.split(/[\\/]+/);
+  const rests = home ? [path.relative(home, file)] : parts.map((_, i) => parts.slice(i).join(path.sep)).slice(1);
+  for (const rest of rests) for (const r of roots()) if (r !== home && lookup(path.join(r, rest))) return path.join(r, rest);
+  return null;
+};
+
 // The pins in force for one walk, as a Map(normalised path → id). `lookup` is the
 // walk's own view of a path (scanner.js snapLookup: a stat, null when the folder was
 // read and the file is not in it, undefined when the walk did not look). A pin whose
@@ -72,6 +87,14 @@ const active = (lookup, now = Date.now()) => {
   for (const [k, v] of Object.entries(d)) {
     if (!v || !v.id || !v.path) { delete d[k]; dropped = true; continue; }
     const own = lookup ? lookup(v.path) : undefined;
+    const there = lookup && !own ? elsewhere(v.path, lookup) : null;
+    if (there) {
+      delete d[k];
+      d[norm(there)] = { ...v, path: there, at: now };
+      out.set(norm(there), v.id);
+      dropped = true;
+      continue;
+    }
     if (own === null && now - (v.at || 0) > SETTLE_MS) { delete d[k]; dropped = true; continue; }
     if (v.from && lookup && lookup(v.from)) continue; // the old copy is back: it keeps its id
     out.set(k, v.id);
