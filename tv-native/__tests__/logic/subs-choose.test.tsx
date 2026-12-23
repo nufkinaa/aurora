@@ -171,3 +171,14 @@ describe('put in time by hand, and then by the server', () => {
     expect(said()).toContain('0.5 s earlier');
   });
 });
+
+test('a stream whose first subtitle cannot be had from its provider: the next one at once', async () => {
+  const stream = {id: 'torrent|abc|0', isTorrent: true, infoHash: 'abc', fileIdx: 0, title: 'Dune', type: 'movie', videoUrl: '/torrent/abc/0', transcodeBase: '/torrent/hls/abc/0', duration: 6000, imdbId: 'tt1160419'};
+  mockServer.torrentStatus = {peers: 3, progress: 0.1, downloadSpeed: 2e6, ready: true};
+  mockServer.torrentSubtitles = {subtitles: ['a', 'b'].map(x => ({label: `English ${x}`, lang: 'en', url: `/stream/subtitle/${x}`}))};
+  mockServer.torrentBye = {};
+  files(u => (/a$/.test(u) ? {ok: false, status: 502, text: async () => ''} : answer(EN)));
+  await open({id: stream.id, title: 'Dune'}, {stream});
+  await start();
+  expect(said()).toContain('Hello there');
+});

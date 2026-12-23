@@ -249,7 +249,7 @@ export const useSubtitles = (p: Session) => {
           if (!live) return;
           const {message} = e as Error;
           console.log(`[player] cues failed: ${url} (${message})`);
-          const answered = /^\d+$/.test(message) && !AWAY.test(message);
+          const answered = /^\d+$/.test(message) && (p.isTorrent || !AWAY.test(message)); // (a stream's: its provider is away, not Aurora)
           if (had || answered || tries >= ASK_AGAIN_MS.length) return failed();
           later = setTimeout(() => load(tries + 1), ASK_AGAIN_MS[tries]);
         });
