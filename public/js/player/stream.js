@@ -223,6 +223,9 @@ export const addStream = (player) => {
             // minutes into the film.
             startPosition: startAt,
             startOnSegmentBoundary: easy, // (settled when the playlist is here, below)
+            // the first segment is asked for as soon as its playlist is here, not at hls.js's
+            // next tenth of a second after the element is attached
+            startFragPrefetch: true,
             // The manifest and the first rendition playlist were asked for
             // while hls.js itself was loading (prestart): take those answers.
             pLoader: preLoaderFor(window.Hls),
@@ -413,20 +416,25 @@ export const addStream = (player) => {
           if (startAt > 0 && player.hls.config && player.hls.config.progressive) {
             const h = player.hls;
             const t0s = Date.now();
-            const iv = setInterval(() => {
-              if (player.exited || gen !== player.hlsGen || h !== player.hls || Date.now() - t0s > 90000) return void clearInterval(iv);
-              if (video.currentTime >= land - 0.25) return void clearInterval(iv); // hls.js (or a seek) got there
+            let there = false;
+            const done = () => { there = true; clearInterval(iv); };
+            const look = () => {
+              if (there) return;
+              if (player.exited || gen !== player.hlsGen || h !== player.hls || Date.now() - t0s > 90000) return done();
+              if (video.currentTime >= land - 0.25) return done(); // hls.js (or a seek) got there
               if (video.seeking) return;
               const b = video.buffered;
               for (let i = 0; i < b.length; i++) {
                 if (b.start(i) <= land + (land < startAt ? 0.3 : 0.05) && b.end(i) >= land + 0.4) {
-                  clearInterval(iv);
+                  done();
                   try { video.currentTime = Math.max(land, b.start(i)); } catch {}
                   tryPlay();
                   return;
                 }
               }
-            }, 100);
+            };
+            const iv = setInterval(look, 100);
+            h.on(window.Hls.Events.BUFFER_APPENDED, look);
           }
           // A rare attach race leaves the loader idle with an empty buffer for ~20 s: nudge it
           // once. Only an IDLE loader: on a slow line the first segment is still arriving, and
