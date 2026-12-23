@@ -344,6 +344,7 @@ const DEVICE: Record<string, Record<string, string>> = {
     gateAt: 'a profile was just picked (one timing)',
     homeSeen: 'Home was usable once this run',
     titleDim: 'library or catalogue, for the title page on show',
+    frozeAt: 'the picture stands still',
     seekAt: 'a seek in flight',
     seekTo: 'a seek in flight',
   },

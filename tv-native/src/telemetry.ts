@@ -315,7 +315,10 @@ AppState.addEventListener('change', s => {
     // (nobody waited for the connection while the TV slept)
     if (timers.running('ws_reconnect')) timers.start('ws_reconnect');
     markRun(inPlayer ? 'play' : 'fg');
-  } else markRun('bg');
+  } else {
+    playFreezeOver();
+    markRun('bg');
+  }
 });
 
 const boot = async () => {
@@ -359,6 +362,7 @@ const startedAt = now(); // the bundle began to run
  *  timing it gave the time they spent looking (Movies' "first poster", 2026-12-22:
  *  91 samples from 23 openings). Nothing is timed on a return. */
 export const setScreen = (pattern: string, back = false) => {
+  playFreezeOver();
   screen = pattern;
   navAt = now();
   navOnce = back ? {title_content: 1, grid_first_poster: 1} : {};
@@ -441,6 +445,7 @@ let seekAt = 0;
 let seekTo = 0;
 export const seekStarted = (target: number) => {
   if (playStarting()) return;
+  playFreezeOver();
   if (!seekAt) seekAt = now(); // a chain of presses is one seek, timed from its first commit
   seekTo = target;
 };
@@ -452,10 +457,17 @@ export const seekResumed = (position: number) => {
   timers.value('seek_resume', now() - seekAt, lastPath);
   seekAt = 0;
 };
-/** The picture stopped by itself mid-film and moves again (Player.tsx noteBuffering). */
-export const PLAY_FREEZE_MIN_MS = 250;
-export const playFreeze = (ms: number) => {
-  if (ms >= PLAY_FREEZE_MIN_MS) timers.value('play_freeze', ms, lastPath);
+/** The picture stopped by itself mid-film (parts/report.ts)… */
+let frozeAt = 0;
+export const playFroze = () => {
+  if (!frozeAt) frozeAt = now();
+};
+/** …and moves again (`moves`); or the viewer paused, went elsewhere in the film or left it, and the freeze
+ *  counts up to that, from two seconds (the site's rule). */
+export const playFreezeOver = (moves = false) => {
+  const ms = frozeAt ? now() - frozeAt : 0;
+  frozeAt = 0;
+  if (ms >= (moves ? 250 : 2000)) timers.value('play_freeze', ms, lastPath);
 };
 /** Is a seek being timed? (so the player's progress handler pays one boolean) */
 export const seeking = () => seekAt > 0;
