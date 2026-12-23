@@ -148,6 +148,40 @@ test("the keeper brings a server back after a crash, a hang and a restart reques
   }
 });
 
+test("whoever read the keeper's output is gone: the keeper goes on, says nothing of it, and still hears --stop", { timeout: 120000 }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-keeper-it-"));
+  const script = path.join(dir, "fake-server.js");
+  const data = path.join(dir, "data");
+  fs.writeFileSync(script, FAKE_SERVER.replace("server.listen(", 'setInterval(() => console.log("tick"), 50);\nserver.listen('));
+  const state = () => { try { return JSON.parse(fs.readFileSync(path.join(data, "keeper-state.json"), "utf8")); } catch { return null; } };
+  const log = () => { try { return fs.readFileSync(path.join(data, "server-stdout.log"), "utf8"); } catch { return ""; } };
+  const env = { ...process.env };
+  delete env.AURORA_SUPERVISOR; delete env.AURORA_KEEPER_STATE;
+  const keeper = spawn(process.execPath, [KEEPER, "--script", script, "--data", data, "--no-alert"], { cwd: dir, env, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
+  let keeperExit = null;
+  keeper.on("exit", (code) => { keeperExit = code; });
+  let child = null;
+  try {
+    child = (await until("a listening server", () => { const x = state(); return x && x.port && x.childPid ? x : null; })).childPid;
+    keeper.stdout.destroy();
+    keeper.stderr.destroy();
+    await new Promise((r) => setTimeout(r, 1000));
+    const ticks = () => (log().match(/^tick/gm) || []).length;
+    const before = ticks();
+    await until("the server's lines, still written to the log", () => ticks() > before + 5);
+    assert.ok(!log().includes("keeper error"), "not a word about it");
+    const st = spawnSync(process.execPath, [KEEPER, "--script", script, "--data", data, "--stop"], { cwd: dir, env, encoding: "utf8", timeout: 60000, windowsHide: true });
+    assert.equal(st.status, 0, st.stdout + st.stderr);
+    await until("the keeper to exit", () => keeperExit !== null);
+    assert.equal(keeperExit, 0);
+  } finally {
+    if (keeperExit === null) killTree(keeper.pid);
+    if (child && pidAlive(child)) killTree(child);
+    await new Promise((r) => setTimeout(r, 200));
+    try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch {}
+  }
+});
+
 test("a keeper that is killed takes its server with it (the channel closes), so the port is free for the next one", { timeout: 120000 }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-keeper-it-"));
   const script = path.join(dir, "fake-server.js");

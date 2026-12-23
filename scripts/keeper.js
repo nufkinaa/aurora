@@ -116,6 +116,9 @@ const alert = flag("no-alert")
 (async () => {
   const k = new Keeper({ script, cwd, dataDir, stateFile, host: opt("host") || undefined, quiet: flag("quiet"), cfg, deps: { alert } });
   k.nodeArgs = argv.map((a, i) => (argv[i - 1] === "--node-arg" ? a : null)).filter((a) => a !== null);
+  // Whoever read this output has gone (the terminal was closed, the pipe's other end
+  // ended): the log files are enough. Without this every line about it failed the same way.
+  for (const s of [process.stdout, process.stderr]) s.on("error", () => { k.quiet = true; });
   k._openLogs();
 
   const found = await reapOrphan(stateFile, { script }).catch(() => null);
