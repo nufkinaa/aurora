@@ -58,6 +58,20 @@ test("Windows: suspending switched off after failures in a row — no PowerShell
   assert.equal(spawned, pp.WIN_FAILS_OFF + 1, "tried again after the off time");
 });
 
+test("Windows: a pause whose PowerShell ran out of time may have happened: the process is resumed, not left standing", async () => {
+  const stopped = new Set();
+  win(async (script) => {
+    const pid = Number(/GetProcessById\((\d+)\)/.exec(script)[1]);
+    if (/NtSuspendProcess\(\$p/.test(script)) { stopped.add(pid); return null; } // paused, and killed before it could say so
+    stopped.delete(pid);
+    return true;
+  });
+  assert.equal(await pp.suspend(77), false);
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual([...stopped], [], "the film's encoder goes on");
+  assert.equal(pp.status().running, 0);
+});
+
 test("Linux: signals, no PowerShell", async () => {
   pp._internals._reset();
   const sent = [];
