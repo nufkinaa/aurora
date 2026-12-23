@@ -51,6 +51,7 @@ const world = (o = {}) => {
     sessionsLast: (pid) => w.sessions[pid] || 0,
     watchlist: (pid) => new Set(w.lists[pid] || []),
     jobs: () => w.jobs,
+    idOf: (p) => { const it = w.items.find((x) => x.path === p); return it ? it.id : null; },
     uploadsDone: () => w.uploads,
     items: () => w.items,
   });

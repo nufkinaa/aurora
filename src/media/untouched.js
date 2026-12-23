@@ -142,7 +142,8 @@ const askedByPerson = (j) => !j.smart && !j.auto;
 //   boosts   { id|key: { at, by } } a person came back to it (their last title)
 //   jobs     downloads: { status, smart, auto, destPath, imdbId, type, season,
 //            episode, at (ms), doneAt (ms), by (a name) }
-//   uploads  Map(normalized path → placed at)
+//   uploads  Map(normalized path, or "id:<library id>" → placed at): moved to another
+//            drive a file has another path and the same id
 //   people   [{ id, name, lastPlay: { itemId, key, at } | null, lastSeen,
 //            returned: { watchAt, at } | null, list: Set<library id> }]
 //   pins     { id: { at, name, kind } } a film, a show or an episode
@@ -221,7 +222,7 @@ const judge = ({ now, settings, items = [], plays = {}, boosts = {}, jobs = [], 
       if (askedByPerson(j) && j.at) asked = newer(asked, { at: j.at, by: j.by || null });
       if (LIVE_JOB.has(j.status)) writing = j;
     }
-    const up = uploads.get(at);
+    const up = uploads.get(at) || uploads.get(`id:${it.id}`);
     if (up) landed = Math.max(landed, up);
     const all = [
       played && { kind: "played", at: played.at, by: nameOf(played.by) || played.by || null },
@@ -439,7 +440,10 @@ const make = (deps) => {
   };
   const noteUpload = (absPath, t = d.now()) => {
     if (!absPath) return;
-    data().uploads[d.norm(absPath)] = t;
+    const x = data();
+    x.uploads[d.norm(absPath)] = t;
+    const id = d.idOf(absPath);
+    if (id) x.uploads[`id:${id}`] = t;
     save();
   };
   const noteRemoved = (rows) => {
@@ -489,7 +493,10 @@ const make = (deps) => {
     // forget what is long past
     for (const [k, b] of Object.entries(x.boosts)) if (now - b.at > BOOST_KEEP_MS) delete x.boosts[k];
     for (const k of Object.keys(x.plays)) if (noFile(k)) delete x.plays[k];
-    for (const u of d.uploadsDone()) if (u.path && !x.uploads[d.norm(u.path)]) { x.uploads[d.norm(u.path)] = u.at || now; save(); }
+    for (const u of d.uploadsDone()) {
+      const id = u.path && d.idOf(u.path);
+      if (u.path && (!x.uploads[d.norm(u.path)] || (id && !x.uploads[`id:${id}`]))) noteUpload(u.path, u.at || now);
+    }
     const people = d.people().map((p) => ({
       id: p.id, name: p.name, lastPlay: x.lastPlay[p.id] || null, returned: x.returns[p.id] || null,
       lastSeen: Math.max(x.lastSeen[p.id] || 0, d.accessLast(p.id) || 0, d.sessionsLast(p.id) || 0),
@@ -566,6 +573,8 @@ const realDeps = () => {
         type: j.type, season: j.season ?? null, episode: j.episode ?? null, at: ms(j.at), doneAt: ms(j.doneAt), by: who(j),
       }));
     },
+    // (from where it was put, also when it is somewhere else by now)
+    idOf: (abs) => { const scanner = require("./scanner"); return scanner.idForPath(abs) || scanner.ownIdOf(abs); },
     uploadsDone: () => {
       try {
         const up = require("./uploads");

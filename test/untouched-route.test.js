@@ -127,6 +127,29 @@ test("the groups, with why — and listing never removes a file", async () => {
   assert.equal(d.totals.all.count, d.idle.length + d.never.length + d.safe.length + d.duplicates.length);
 });
 
+test("the admin's own upload stays theirs when Aurora moves it to another drive", async () => {
+  const config = S("config");
+  const slow = path.join(path.dirname(movies), "slow drive");
+  const offered = async () => (await list()).never.some((r) => r.id === ids.never);
+  assert.ok(await offered());
+  untouched.noteUpload(paths.never);
+  try {
+    assert.ok(!(await offered()), "an upload is not suggested");
+    fs.mkdirSync(slow, { recursive: true });
+    fs.renameSync(path.dirname(paths.never), path.join(slow, path.basename(path.dirname(paths.never))));
+    config.LIBRARIES.movies = [movies, slow];
+    scanner.scan();
+    assert.ok(scanner.findById(ids.never), "the same title of the library");
+    assert.ok(!(await offered()), "still an upload");
+  } finally {
+    fs.renameSync(path.join(slow, path.basename(path.dirname(paths.never))), path.dirname(paths.never));
+    config.LIBRARIES.movies = [movies];
+    scanner.scan();
+    const { uploads } = untouched._internals.data();
+    for (const k of Object.keys(uploads)) delete uploads[k];
+  }
+});
+
 test("Keep pin: pinned is never suggested, listed as Kept by you; a mover's busy file is held and its delete refused", async () => {
   assert.equal((await call("POST", "/api/admin/library/keep", { body: { id: ids.pinned, on: true } })).status, 200);
   assert.equal((await call("POST", "/api/admin/library/keep", { body: { id: "nope", on: true } })).status, 404);
