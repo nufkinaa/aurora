@@ -444,12 +444,17 @@ const tellPerson = (profileId, data) => {
 // Something this person did on one device changes what their Home and My List hold: their
 // open devices read those again. Said once for a handful of changes, and not when the only one
 // open is the one it was done on (`by`: lib/viewer.js; none: it came from none of them). One
-// whose socket opens soon after is told too: what its page shows may have been read before.
+// whose socket opens soon after is told too; a page opened after the change has read it already.
 const HOME_MOVED_MS = 1000;
 const HOME_MOVED_NEWS_MS = 15 * 1000;
 const homeMoving = new Map(); // profile id -> who did it (null: several)
-const homeMovedAt = new Map(); // profile id -> when it was last said
+const homeMovedAt = new Map(); // profile id -> when something last changed
+const homeNews = (c, profileId) => {
+  const at = homeMovedAt.get(profileId) || 0;
+  return Date.now() - at < HOME_MOVED_NEWS_MS && !(c.pageFrom > at);
+};
 const homeMoved = (profileId, by) => {
+  homeMovedAt.set(profileId, Date.now());
   if (homeMoving.has(profileId)) {
     if (homeMoving.get(profileId) !== by) homeMoving.set(profileId, null);
     return;
@@ -458,10 +463,9 @@ const homeMoved = (profileId, by) => {
   setTimeout(() => {
     const who = homeMoving.get(profileId);
     homeMoving.delete(profileId);
-    homeMovedAt.set(profileId, Date.now());
     const open = screensOf(profilesLib().list().find((x) => x.id === profileId));
     if (open.length === 1 && who && open[0].ws.viewer === who) return;
-    for (const c of open) sendTo(c.id, { type: "home_moved", profile: profileId });
+    for (const c of open) if (homeNews(c, profileId)) sendTo(c.id, { type: "home_moved", profile: profileId });
   }, HOME_MOVED_MS).unref?.();
 };
 // Has this person Aurora in front of them right now?
@@ -534,8 +538,8 @@ const handleMessage = (client, data, ws) => {
       } else if (data.app === "web") client.app = "web";
       seenOn(client, ws);
       broadcastAdmins({ type: "client_update", client: publicClient(client) });
-      // (a page opened after the change has read it already)
-      if (Date.now() - (homeMovedAt.get(client.profileId) || 0) < Math.min(HOME_MOVED_NEWS_MS, data.age >= 0 ? data.age : Infinity)) sendTo(client.id, { type: "home_moved", profile: client.profileId });
+      client.pageFrom = data.age >= 0 ? Date.now() - data.age : 0;
+      if (homeNews(client, client.profileId)) sendTo(client.id, { type: "home_moved", profile: client.profileId });
       try {
         if (client.profileId && client.visible !== false && require("./media/household").instance().hasLoved(client.profileId)) send(ws, JSON.stringify({ type: "household_loved", profile: client.profileId }));
       } catch {}
