@@ -4,7 +4,9 @@
 //
 // The rules are deliberately STRICT, as a duplicate card beats a wrong merge ("Dune"
 // 1984 onto "Dune" 2021):
-//   1. A cached IMDb resolution for a library title is authoritative.
+//   1. A cached IMDb resolution for a library title is authoritative: it says yes, and to
+//      a title of the same name with another id it says no ("The Killer" of 2023 is not
+//      the one of 2024).
 //   2. Exact normalized-title match, as long as years don't CONTRADICT
 //      (a missing year on either side is fine).
 //   3. Prefix match either way (folder names carry junk words: "Avatar
@@ -89,11 +91,13 @@ const findLibraryFor = ({ imdbId, type, title, year } = {}, maps = null) => {
   if (!title) return null;
   const nq = norm(title);
   if (!nq) return null;
+  const another = (item) => /^tt\d/.test(imdbId || "") && (cachedIdOf(item) || imdbId) !== imdbId;
   // exact normalized title first (with year non-contradiction) …
   for (const item of m.byTitle.get(nq) || []) {
     if (
       item.type === wantType &&
-      !(item.year && year && Math.abs(item.year - year) > 1)
+      !(item.year && year && Math.abs(item.year - year) > 1) &&
+      !another(item)
     )
       return item;
   }
