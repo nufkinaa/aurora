@@ -302,13 +302,13 @@ export const renderHome = async (root) => {
       const [x] = by(e);
       const to = from.on && Math.abs(x) > 56 && nextOf(picks, pick, x < 0 ? 1 : -1);
       settle();
-      if (to) { track("feat", { f: "hero-swipe" }); turnTo(to, true); }
+      if (to) { track("feat", { f: "hero_swipe" }); turnTo(to, true); }
     }, { passive: true });
     node.addEventListener("touchcancel", settle, { passive: true });
     // Its name leads to its page; under a finger the picture does too.
     node.addEventListener("click", (e) => {
       const on = (what) => e.composedPath().some((n) => n.matches?.(what)); // (a button may have drawn itself anew by now)
-      if (on(".hero-name") || (!on("a, button") && matchMedia("(pointer: coarse)").matches)) { track("feat", { f: "hero-open" }); navigate(pageOf(pick)); }
+      if (on(".hero-name") || (!on("a, button") && matchMedia("(pointer: coarse)").matches)) { track("feat", { f: "hero_open" }); navigate(pageOf(pick)); }
     });
   };
   // The picture the next visit opens on, or a finger goes to, is fetched while nothing else is.
