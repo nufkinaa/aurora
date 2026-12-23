@@ -13,6 +13,7 @@ import {useApp} from '../AppContext';
 import {useFocusFallback, useListClaim} from '../focus';
 import {useMe} from '../navSection';
 import {RootStackParamList} from '../navigation';
+import {openItem} from '../openItem';
 import {openActions} from '../overlay';
 import theme, {useTvMetrics} from '../theme';
 import {showToast} from '../toast';
@@ -57,7 +58,7 @@ export default function Watched({navigation}: NativeStackScreenProps<RootStackPa
       ...(one.imdbId ? {imdbId: one.imdbId} : {}),
       ...(one.libraryId ? {} : {source: 'stream'}),
     } as HeroItem;
-    navigation.push('Detail', {item});
+    openItem(navigation, item);
   };
   const remove = async (one: WatchedTitle) => {
     const i = list.indexOf(one);
