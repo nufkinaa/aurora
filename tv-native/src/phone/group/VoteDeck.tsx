@@ -12,7 +12,7 @@ import {uiHit} from '../../telemetry';
 import {phoneNative} from '../native';
 import Btn, {IconBtn} from '../ui/Btn';
 import Pic, {artSrc} from '../ui/Pic';
-import {colors, radius, type} from '../theme';
+import {colors, radius, space, type} from '../theme';
 
 const ANSWERS: {verdict: GroupVerdict; way: string; word: string; uiId: string}[] = [
   {verdict: 'no', way: 'left', word: 'No', uiId: 'group.no'},
@@ -147,7 +147,7 @@ const Card = React.memo(function Card({role, card, w}: {role: 'card' | 'under'; 
 });
 
 const s2 = StyleSheet.create({
-  root: {flex: 1},
+  root: {flex: 1, paddingHorizontal: space.page},
   top: {flexDirection: 'row', alignItems: 'center', minHeight: 52, gap: 6},
   close: {marginLeft: -13},
   time: {minWidth: 70, alignItems: 'flex-end'},
