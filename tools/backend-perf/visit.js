@@ -30,10 +30,11 @@ const throttle = require("../throttle-proxy");
 
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true };
 const DESK = { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 };
-const GOOD = { down: 50000, up: 20000, latency: 15 }, THIN = { down: 3000, up: 1000, latency: 50 }, POOR = { down: 800, up: 400, latency: 100 };
+const GOOD = { down: 50000, up: 20000, latency: 15 }, THIN = { down: 3000, up: 1000, latency: 50 }, POOR = { down: 800, up: 400, latency: 100 }, FAR = { down: 50000, up: 20000, latency: 125 };
 const CASES = {
   "phone-good": { screen: PHONE, cpu: 4, line: GOOD }, "phone-thin": { screen: PHONE, cpu: 4, line: THIN }, "phone-800k": { screen: PHONE, cpu: 4, line: POOR },
   "desk-good": { screen: DESK, cpu: 1, line: GOOD }, "desk-thin": { screen: DESK, cpu: 1, line: THIN },
+  "phone-far": { screen: PHONE, cpu: 4, line: FAR }, "desk-far": { screen: DESK, cpu: 1, line: FAR }, // (another continent)
 };
 const RUNS = Number(arg("runs", 5));
 const only = String(arg("only", Object.keys(CASES).join(","))).split(",");
@@ -155,7 +156,7 @@ const deploy = (root) => {
   deployed++;
   const js = path.join(root, "public", "js");
   const all = fs.readdirSync(js, { recursive: true }).map(String).filter((f) => /\.js$/.test(f) && !/vendor/.test(f)).sort();
-  all.forEach((f, i) => { if (i % 3 === 0) fs.appendFileSync(path.join(js, f), `\nexport const _update${deployed} = ${deployed};\n`); });
+  all.forEach((f, i) => { if (i % 3 === 0) fs.appendFileSync(path.join(js, f), `\nexport const _update${deployed}_${i} = ${deployed};\n`); });
   fs.appendFileSync(path.join(root, "public", "css", "n", "base.css"), `\n.update-${deployed} { color: red; }\n`);
 };
 
