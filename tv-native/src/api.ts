@@ -1456,7 +1456,8 @@ export const forgetMemo = (prefix = '') => {
   for (const k of [...memoStore.keys()]) if (k.startsWith(prefix)) memoStore.delete(k);
 };
 // The library changed on the server: the reads it decides are forgotten — the
-// library list, every library item, and the catalogue pages (their cards
+// library list, every library item, the places in its file a start and a seek
+// go by (another version keeps the id), and the catalogue pages (their cards
 // carry `inLibrary`). What it does not touch stays: a title's Cinemeta
 // metadata, the genre lists, trailer answers, IMDb lookups, the changelog.
 // (This used to empty the whole store, so every screen then read everything
@@ -1464,6 +1465,7 @@ export const forgetMemo = (prefix = '') => {
 export const forgetLibraryReads = () => {
   forgetMemo('library');
   forgetMemo('/api/item/');
+  forgetMemo('/api/tv/');
   forgetMemo('/api/catalog');
 };
 /** Test-only. */

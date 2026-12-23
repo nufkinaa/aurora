@@ -81,6 +81,15 @@ test('a failed read is not kept', async () => {
   expect(_memoInternals.keys()).toEqual([]);
 });
 
+test('another version under the same id: the places in the old file are forgotten with it', async () => {
+  queue(ok({v: 1, reads: null}), ok({v: 1, keys: [0, 2]}), ok({v: 1, reads: null}), ok({v: 1, keys: [0, 3]}));
+  await api.start('a', 0, false);
+  await api.keyframes('a');
+  forgetLibraryReads();
+  await api.start('a', 0, false);
+  await expect(api.keyframes('a')).resolves.toMatchObject({keys: [0, 3]});
+});
+
 test('library_updated forgets the library, its items and the catalogue pages, and nothing else', async () => {
   queue(ok({movies: [], shows: []}), ok({id: 'a'}), ok({items: [], page: 0, hasMore: false}), ok({trailers: []}), ok({genres: []}), ok({source: 'none'}), ok({imdbId: 'tt1'}), ok({versions: []}));
   await api.library();
