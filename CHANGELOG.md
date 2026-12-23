@@ -4,6 +4,11 @@ Shown inside the app under What's new. Newest first; one "## version — date"
 heading per release, plain bullets under it. Releases before 1.15.31 are in this
 file's git history.
 
+## 1.16.3 — 2026-12-23
+
+- **Signing in with Google is finished only by the browser that began it.** Update soon if people sign in to your server with Google.
+- **Google sign-in in an iPhone's Home Screen app** comes back to Aurora by itself, and a sign-in that failed says so with a way back.
+
 ## 1.16.2 — 2026-12-23
 
 The website on an iPhone and an iPad.
