@@ -111,6 +111,12 @@ export function useSearch(profileId: string) {
       let ask = false; // the sentence is a question, once there is a page to answer it on
       const stands = Date.now() + (sent ? 0 : think());
       const add = (more: Partial<Found>) => setFound(f => f && {...f, ...more});
+      let question: Promise<HeroItem[]> | null = null;
+      const put = () =>
+        (question ??= api.aiRecommend(text, 50, 'any', 'any').then(r => {
+          answers.set(text, r.items || []);
+          return r.items || [];
+        }));
 
       const films = async () => {
         if (!asks.current || !(await canAsk()) || !live()) return false;
@@ -123,8 +129,7 @@ export function useSearch(profileId: string) {
             const rest = stands - Date.now();
             if (rest > 0) await new Promise<void>(ok => setTimeout(() => ok(), rest));
             if (!live()) return false;
-            items = (await api.aiRecommend(text, 50, 'any', 'any')).items || [];
-            answers.set(text, items);
+            items = await put();
           }
           if (items.length) say('there', items);
           else if (live()) add({films: null});
@@ -159,6 +164,8 @@ export function useSearch(profileId: string) {
             if (isSure(r) || !r.pending) show();
             else if (sentence || r.results.length) after(show, sentence ? HOLD_SENTENCE : HOLD);
             if (sentence) {
+              // (sent off, it is asked in any case: the films come while the catalogue still looks for a title that is called that)
+              if (sent && asks.current && !answers.has(text)) canAsk().then(yes => yes && live() && put().catch(() => {}));
               after(
                 () => {
                   ask = true;

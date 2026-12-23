@@ -132,6 +132,17 @@ test('a sentence is asked of the recommender, but not for a child', async () => 
   expect([mockThink.mock.calls.length, s.found!.films, s.found!.note]).toEqual([0, null, 'none']);
 });
 
+test('a question that was sent off leaves at once: the films do not wait for the catalogue to have looked', async () => {
+  server(answer([title('family', 480)], {pending: true}), answer([title('family', 480)]), 2000);
+  mockThink.mockImplementation(() => new Promise(ok => setTimeout(() => ok({items: [{id: 'paddington'}]}), 2500)));
+  await type('something funny for the family', {sent: true});
+  await pass(2100);
+  expect(s.found!.films).toMatchObject({state: 'asking'});
+  await pass(500);
+  expect(s.found!.films).toMatchObject({state: 'there', items: [{id: 'paddington'}]});
+  expect([mockThink.mock.calls.length, s.found!.note]).toEqual([1, null]);
+});
+
 test('a sentence typed with a remote is one question, not one for every letter', async () => {
   server(answer([title('family', 480)]), null);
   mockThink.mockResolvedValue({items: [{id: 'paddington'}]});
@@ -148,10 +159,11 @@ test('a sentence typed with a remote is one question, not one for every letter',
 test('one question that got no answer does not end the sentences for the evening', async () => {
   server(answer([title('family', 480)]), null);
   mockThink.mockResolvedValue({items: [{id: 'paddington'}]});
-  mockStatus.mockRejectedValueOnce(new Error('the server is starting'));
+  mockStatus.mockRejectedValue(new Error('the server is starting'));
   await type('something funny for the family', {sent: true});
   await pass(50);
   expect(s.found!.films).toBeNull();
+  mockStatus.mockResolvedValue({enabled: true});
   await type('something funny for all of us', {sent: true});
   await pass(50);
   expect(s.found!.films).toMatchObject({state: 'there', items: [{id: 'paddington'}]});
