@@ -365,6 +365,28 @@ test("the film's drive drops out half way: ffmpeg calls it a success, but the cu
   });
 });
 
+test("a virus scanner reads the new tables when their folder is to get its name (Windows): the film is not read again for it", async () => {
+  const child = fakeReader(TEN);
+  const { rename } = fs.promises;
+  let held = 2;
+  fs.promises.rename = async (from, to) => {
+    if (/\.part$/.test(from) && fs.statSync(from).isDirectory() && held-- > 0) throw Object.assign(new Error("EPERM: operation not permitted, rename"), { code: "EPERM" });
+    return rename(from, to);
+  };
+  try {
+    await withReader(child, async (spawns) => {
+      const p = dv5.curvesOf(filmFile());
+      while (!child.stdout.listenerCount("data")) await new Promise((r) => setTimeout(r, 2));
+      child.send(0, 10);
+      child.emit("close", 0);
+      const film = await p;
+      assert.ok(fs.existsSync(film.cmd));
+      assert.ok(held < 0);
+      assert.equal(spawns(), 1);
+    });
+  } finally { fs.promises.rename = rename; }
+});
+
 test("no curves in the table: the code is the value", () => {
   const t = tableOf(FLAT);
   assert.equal(t[0], 0);

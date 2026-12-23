@@ -410,7 +410,14 @@ const writeTables = async (dir, cuts, peak, { again = false } = {}) => {
   // (`dir`: the commands name their tables by full path; a moved data folder is read again)
   await fs.promises.writeFile(path.join(part, "index.json"), JSON.stringify({ v: V, dir, cuts: cuts.length, tables: files.size, peak }));
   await fs.promises.rm(dir, { recursive: true, force: true });
-  await fs.promises.rename(part, dir);
+  // (Windows refuses while a virus scanner reads the new tables: once more in a moment, or a film of
+  // tens of GB has been read for nothing)
+  for (let left = 40; ; left--) {
+    try { return await fs.promises.rename(part, dir); } catch (e) {
+      if (!left || !/^(EPERM|EBUSY|EACCES)$/.test(e.code)) throw e;
+      await new Promise((r) => setTimeout(r, 250));
+    }
+  }
 };
 // What the chain takes: the first table, the commands (none when the film has one set
 // of curves) and the peak.
