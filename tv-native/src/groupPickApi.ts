@@ -89,7 +89,8 @@ export const groupApi = {
 // server no longer knows the session (404) or this device is not in it (403).
 export type GroupFollow = {
   stop: () => void;
-  refresh: () => void; // ask now (after an action of our own)
+  refresh: () => void; // ask now
+  told: () => void; // an answer was taken: the socket has said so already, without one ask
   take: (s: GroupSession) => void; // an answer an action already brought back
   receivedAt: () => number; // Date.now() when the copy on screen arrived (for the countdown)
 };
@@ -108,7 +109,8 @@ export const followGroup = (
   let inFlight = false;
   let again = false;
   const take = (s: GroupSession) => {
-    if (stopped || !newer(had, s)) return;
+    // (the copy that is on screen, asked for once more: nothing to draw)
+    if (stopped || !newer(had, s) || s.rev === had?.rev) return;
     had = s;
     at = Date.now();
     onSession(s);
@@ -176,6 +178,9 @@ export const followGroup = (
       } catch {}
     },
     refresh: ask,
+    told: () => {
+      if (!isOpen()) ask();
+    },
     take,
     receivedAt: () => at,
   };

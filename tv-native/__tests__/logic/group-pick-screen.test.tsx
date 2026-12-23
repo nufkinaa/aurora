@@ -116,7 +116,7 @@ jest.mock('../../src/groupPickApi', () => ({
     live.code = code;
     live.push = take as never;
     live.lost = onLost;
-    return {stop: () => live.stopped++, refresh: () => {}, take, receivedAt: () => Date.now()};
+    return {stop: () => live.stopped++, refresh: () => {}, told: () => {}, take, receivedAt: () => Date.now()};
   },
   playTarget: (c: {id?: string; imdbId?: string; type: string}) =>
     c.id ? {kind: 'library', id: c.id, type: c.type} : c.imdbId ? {kind: 'discover', imdbId: c.imdbId, type: c.type} : null,
