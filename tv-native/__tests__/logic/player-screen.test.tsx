@@ -261,6 +261,7 @@ describe('the intro', () => {
     await key('select');
     await key('select');
     await go('player.settings.open');
+    await key('down', 1);
     await report(21);
     expect(said()).toContain('Skip intro');
     expect(mockFocus.on?.id).toContain('Settings');
