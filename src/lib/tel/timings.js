@@ -198,14 +198,12 @@ const middleware = (req, res, next) => {
 };
 
 // Downloads: asked → approved, approved → started (the wait for a slot), started →
-// in the library. From the job's own timestamps; the start is remembered here
-// (memory only), so the job record is untouched.
-const dlStarts = new Map();
+// in the library. From the job's own timestamps. Every start of a job comes by here,
+// and only its first ended a wait: the rest are a retry, a pause that ended, or this
+// server coming back (`firstStartedAt` is written just after the first).
 const downloadStarted = (job, now = Date.now()) => {
   try {
-    if (!job || !job.id) return;
-    if (dlStarts.size > 500) dlStarts.clear();
-    if (!dlStarts.has(job.id)) dlStarts.set(job.id, now);
+    if (!job || job.firstStartedAt) return;
     const asked = Date.parse(job.at || job.createdAt || "");
     const approved = Date.parse(job.approvedAt || "");
     if (asked && approved && approved >= asked) observe("dl_wait_approval", approved - asked, job.autoApproved ? "auto" : "asked", SERVER, now);
@@ -214,10 +212,9 @@ const downloadStarted = (job, now = Date.now()) => {
 };
 const downloadDone = (job, now = Date.now()) => {
   try {
-    if (!job || !job.id) return;
-    const started = dlStarts.get(job.id);
-    dlStarts.delete(job.id);
-    if (started) observe("dl_transfer", now - started, undefined, SERVER, now);
+    if (!job) return;
+    const started = Date.parse(job.firstStartedAt || "");
+    if (started && now >= started) observe("dl_transfer", now - started, undefined, SERVER, now);
     const asked = Date.parse(job.at || job.createdAt || "");
     if (asked && now >= asked) observe("dl_total", now - asked, undefined, SERVER, now);
   } catch {}
@@ -281,7 +278,7 @@ const boot = (filePath, now = Date.now()) => {
   } catch {}
   prune(now);
 };
-const _reset = () => { hists = {}; file = null; dirty = false; dlStarts.clear(); if (saveTimer) clearTimeout(saveTimer); saveTimer = null; };
+const _reset = () => { hists = {}; file = null; dirty = false; if (saveTimer) clearTimeout(saveTimer); saveTimer = null; };
 
 module.exports = {
   observe, record, summary, text, middleware, downloadStarted, downloadDone, prune, boot, saveNow, _reset,

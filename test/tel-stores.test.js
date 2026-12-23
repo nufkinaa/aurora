@@ -296,14 +296,19 @@ test("timings: a download's wait and transfer come from the job's own timestamps
   const t = Date.UTC(2026, 5, 1, 10, 0, 0);
   const job = { id: "j1", at: new Date(t).toISOString(), approvedAt: new Date(t + 5 * MIN).toISOString(), autoApproved: false };
   timings.downloadStarted(job, t + 7 * MIN);
-  timings.downloadDone(job, t + 37 * MIN);
+  job.firstStartedAt = new Date(t + 7 * MIN).toISOString(); // (downloads.js startJob, the next line there)
+  // the server is restarted, a source stops and is tried again: the same job starts, and has waited no longer
+  timings.downloadStarted({ ...job }, t + 20 * MIN);
+  timings.downloadStarted({ ...job }, t + 30 * MIN);
+  timings.downloadDone({ ...job }, t + 37 * MIN);
   const by = Object.fromEntries(timings.summary().rows.map((r) => [r.metric, r]));
   const near = (v, want) => Math.abs(v - want) / want < 0.08;
   assert.ok(near(by.dl_wait_approval.p50, 5 * MIN) && by.dl_wait_approval.dim === "asked");
   assert.ok(near(by.dl_wait_slot.p50, 2 * MIN));
+  assert.deepEqual([by.dl_wait_approval.n, by.dl_wait_slot.n], [1, 1], "each wait is counted once");
   assert.ok(near(by.dl_transfer.p50, 30 * MIN));
   assert.ok(near(by.dl_total.p50, 37 * MIN));
-  // a job this process never saw start (a restart mid-download) gives no transfer time, and never throws
+  // a job that does not say when it started gives no transfer time, and never throws
   timings.downloadDone({ id: "unknown" }, t);
   timings.downloadStarted(null);
   assert.equal(timings.summary().rows.find((r) => r.metric === "dl_transfer").n, 1);
