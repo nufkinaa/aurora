@@ -139,12 +139,21 @@ export const onPasswordResetRequired = (cb: ((profileId: string | null) => void)
   resetRequiredCb = cb;
 };
 
-// A profile with a password and no sign-in is open by its unlock token alone, and the server keeps those in memory:
-// started again, it answers 401 "locked" to everything of that profile. `save` (once more, after that): sends the
-// place it refused.
-let lockedOutCb: ((profileId: string, save?: () => void) => void) | null = null;
+// The profile this device is in is shut to it. One with a password and no sign-in is open by its unlock token
+// alone, and the server keeps those in memory: started again, it answers 401 "locked" to everything of that profile.
+// So it does (403) for one the admin locked, and one that was deleted from another device (`gone`) is not found.
+let lockedOutCb: ((profileId: string, gone: boolean) => void) | null = null;
 export const onLockedOut = (cb: typeof lockedOutCb) => {
   lockedOutCb = cb;
+};
+const isShut = (status: number, error: string | undefined, path: string) =>
+  (status === 401 && error === 'locked' && !!token) ||
+  (status === 403 && error === 'locked by admin') ||
+  (status === 404 && error === 'Not found' && /\/(state|child-mode)$/.test(path));
+// The places it refused, the last of each title (profile|title). They go once their owner is in again.
+const refused = new Map<string, () => void>();
+export const sendRefused = (profileId: string) => {
+  for (const [key, again] of [...refused]) if (key.startsWith(`${profileId}|`) && refused.delete(key)) again();
 };
 
 // The signed-in account card (prompt 10; profiles.signinPub). ACCOUNT =
@@ -1010,7 +1019,7 @@ class ApiError extends Error {
   passwordResetRequired?: boolean;
   // {signedOut:true} beside signinRequired: the credential was ended by the admin.
   signedOut?: boolean;
-  /** The unlock token of the profile this device is in is worth nothing any more (onLockedOut). */
+  /** The profile this device is in is shut to it (onLockedOut). */
   lockedOut?: boolean;
   // The server's machine word for a refusal, when it has one (the password
   // route: "same" = that is the old password, "needed" = one is required).
@@ -1234,9 +1243,9 @@ async function send(path: string, options: RequestInit = {}, allow304 = false, q
       }
     }
     // (not what was refused to the person before this one, or to a token that has been replaced)
-    if (res.status === 401 && body.error === 'locked' && token && headers['X-Profile-Token'] === token && path.startsWith(`/api/profiles/${activeProfile}/`)) {
+    if (activeProfile && path.startsWith(`/api/profiles/${activeProfile}/`) && headers['X-Profile-Token'] === (token || undefined) && isShut(res.status, body.error, path)) {
       err.lockedOut = true;
-      lockedOutCb?.(activeProfile!);
+      lockedOutCb?.(activeProfile, res.status === 404);
     }
     throw err;
   }
@@ -2070,7 +2079,8 @@ export const api = {
       () => saveSeq.get(key) === seq,
     )
       .catch(e => {
-        if ((e as ApiError).lockedOut) lockedOutCb?.(profileId, () => void api.saveProgress(profileId, itemId, position, duration, item, {...extra, at: madeAt, sentAt: Date.now()}).catch(() => {}));
+        if ((e as ApiError).lockedOut && saveSeq.get(key) === seq)
+          refused.set(key, () => void api.saveProgress(profileId, itemId, position, duration, item, {...extra, at: madeAt, sentAt: Date.now()}).catch(() => {}));
         throw e;
       })
       .finally(() => {

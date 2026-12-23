@@ -1,11 +1,26 @@
-// The server starts again while the app is open in a profile that has a password and no sign-in (src/AppRoot.tsx):
-// it knows the unlock token no more.
+// The profile the app is open in is shut to it (src/AppRoot.tsx): the server started again and knows the unlock token
+// of one with a password and no sign-in no more; the admin locked it; it was deleted on another device.
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import {Answer, queue, resetXhr, sent} from './fake-xhr';
 
 jest.mock('../../src/api', () => ({...jest.requireActual('../../src/api'), resolveServer: async () => 'http://10.0.0.1:4000', getAuthMode: () => 'open', saidBy: () => null}));
+jest.mock('react-native', () => {
+  const hear = new Set();
+  return {
+    ...jest.requireActual('./rn-stub.js'),
+    AppState: {currentState: 'active', hear, addEventListener: (_: string, fn: unknown) => (hear.add(fn), {remove: () => hear.delete(fn)})},
+  };
+});
+const mockLine = new Map<string, (d: object) => void>();
+jest.mock('../../src/realtime', () => ({
+  ...jest.requireActual('../../src/realtime'),
+  onMessage: (type: string, fn: (d: object) => void) => (mockLine.set(type, fn), () => mockLine.delete(type)),
+}));
+jest.mock('../../src/toast', () => ({showToast: (words: string) => mockSaid.push(words)}));
+const mockSaid: string[] = [];
 
+import {AppState} from 'react-native';
 import {AppContext} from '../../src/AppContext';
 import {api} from '../../src/api';
 import AppRoot, {RootUi} from '../../src/AppRoot';
@@ -13,6 +28,7 @@ import {holdLibraryRefresh} from '../../src/realtime';
 
 const store: Map<string, string> = require('./async-storage-stub').__store;
 let good = 't1'; // the token this run of the server knows
+let shut: Answer | null = null; // Gil has no password: what else his profile answers with
 let saved: {body: Record<string, unknown>}[] = [];
 const answer = (url: string, method: string, headers: Record<string, string>, body: unknown): Answer => {
   const path = url.replace('http://10.0.0.1:4000', '');
@@ -20,6 +36,7 @@ const answer = (url: string, method: string, headers: Record<string, string>, bo
   if (path === '/api/profiles') return ok([{id: 'dana', name: 'Dana', hasPassword: true}, {id: 'gil', name: 'Gil'}]);
   if (!path.startsWith('/api/profiles/')) return ok({});
   if (path.startsWith('/api/profiles/dana/') && headers['X-Profile-Token'] !== good) return {status: 401, body: '{"error":"locked"}'};
+  if (shut && path.startsWith('/api/profiles/gil/')) return shut;
   if (method === 'POST' && path.endsWith('/progress')) saved.push({body: JSON.parse(String(body))});
   return ok({ok: true, progress: {}});
 };
@@ -33,6 +50,7 @@ X.prototype.send = function (this: {url: string; method: string; headers: Record
 
 let now = '';
 let who: string | null = null;
+let leave: () => void = () => {};
 let notice = '';
 let choose: (profileId: string, token: string | null) => void = () => {};
 const page = (name: string) => () => ((now = name), null);
@@ -44,7 +62,11 @@ const ui = {
   Gate: (p: {onChosen: typeof choose; notice?: string}) => ((choose = p.onChosen), (notice = p.notice || ''), (now = 'gate'), null),
   SignIn: page('login'),
   NewPassword: page('reset'),
-  Main: () => ((who = React.useContext(AppContext)!.profileId), (now = 'home'), null),
+  Main: () => {
+    ({profileId: who, switchProfile: leave} = React.useContext(AppContext)!);
+    now = 'home';
+    return null;
+  },
 } as unknown as RootUi;
 // (what one step starts is drawn at its end: a new start of the app takes a few)
 const pass = async () => {
@@ -55,7 +77,9 @@ let tree: TestRenderer.ReactTestRenderer;
 beforeEach(async () => {
   resetXhr();
   good = 't1';
+  shut = null;
   saved = [];
+  mockSaid.length = 0;
   store.clear();
   for (const [k, v] of Object.entries({serverUrl: 'http://10.0.0.1:4000', profileId: 'dana', token: 't1'})) store.set(`aurora.${k}`, v);
   await act(async () => void (tree = TestRenderer.create(<AppRoot ui={ui} />)));
@@ -63,6 +87,56 @@ beforeEach(async () => {
   expect([now, who]).toEqual(['home', 'dana']);
 });
 afterEach(() => act(async () => tree.unmount()));
+
+const hears = (type: string, d: object = {}) => act(async () => mockLine.get(type)?.({type, ...d}));
+const app = (to: string) => act(async () => [...(AppState as unknown as {hear: Set<(s: string) => void>}).hear].forEach(fn => fn(to)));
+
+test('Home, which only loses its rows, asks when the server is back', async () => {
+  await hears('welcome'); // (the first of this start: it has just been asked)
+  await pass();
+  sent.length = 0;
+  good = 't2';
+  await hears('welcome');
+  await pass();
+  expect(now).toBe('gate');
+  expect(notice).toBe('You were signed out — sign in again.');
+  expect(mockSaid).toHaveLength(1);
+});
+
+test('and when the TV was asleep meanwhile', async () => {
+  await app('background');
+  good = 't2';
+  await hears('welcome');
+  await hears('welcome');
+  await pass();
+  expect(now).toBe('home');
+  await app('active');
+  await pass();
+  expect(now).toBe('gate');
+});
+
+test('signed out from another device: once, and in its own words', async () => {
+  good = 't2';
+  await hears('profile_signed_out', {profileId: 'dana'});
+  await pass();
+  expect(now).toBe('gate');
+  expect(mockSaid).toEqual(['This profile was signed out from another device']);
+});
+
+test.each([
+  ['locked by the admin', {status: 403, body: '{"error":"locked by admin"}'}, 'You were signed out — sign in again.'],
+  ['deleted on another device', {status: 404, body: '{"error":"Not found"}'}, 'This profile was deleted'],
+])('a profile that is %s is left', async (_, answers, words) => {
+  await act(async () => leave());
+  await pass();
+  await act(async () => choose('gil', null));
+  await pass();
+  expect([now, who]).toEqual(['home', 'gil']);
+  shut = answers;
+  await act(async () => void api.state('gil').catch(() => {}));
+  await pass();
+  expect([now, notice]).toEqual(['gate', words]);
+});
 
 test('the first refusal leads to the wall, which says why', async () => {
   good = 't2';
@@ -76,6 +150,7 @@ test('not over a film; and the place it was left at is there when they are back'
   holdLibraryRefresh('player:1', true);
   good = 't2';
   await act(async () => void api.saveProgress('dana', 'film1', 600, 6000).catch(() => {}));
+  await act(async () => void api.saveProgress('dana', 'film0', 5900, 6000).catch(() => {}));
   await pass();
   expect(now).toBe('home');
   holdLibraryRefresh('player:1', false);
@@ -86,7 +161,8 @@ test('not over a film; and the place it was left at is there when they are back'
   await act(async () => choose('dana', 't2'));
   await pass();
   expect(now).toBe('home');
-  expect(saved.map(s => [s.body.itemId, s.body.position])).toEqual([['film1', 4200]]);
+  // (the one that had ended before it, too)
+  expect(saved.map(s => [s.body.itemId, s.body.position]).sort()).toEqual([['film0', 5900], ['film1', 4200]]);
   expect(saved[0].body.at).toBeLessThanOrEqual(saved[0].body.sentAt as number);
 });
 
@@ -99,4 +175,10 @@ test('somebody else gets in: the place of the one before is not theirs', async (
   await act(async () => choose('gil', null));
   await pass();
   expect(sent.filter(s => s.method === 'POST')).toHaveLength(0);
+  // …and is still there for the one it is of
+  await act(async () => leave());
+  await pass();
+  await act(async () => choose('dana', 't2'));
+  await pass();
+  expect(saved.map(s => s.body.position)).toEqual([4200]);
 });

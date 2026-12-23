@@ -43,6 +43,7 @@
 // but nothing in it runs or asks). When the ping and the sign-in are fine, it only has to be shown; when
 // anything is otherwise (another server, another sign-in mode, a kids limit), it is all done again.
 import React, {Activity, useEffect, useInsertionEffect, useRef, useState} from 'react';
+import {AppState} from 'react-native';
 import './errors'; // the global error ring, installed once
 import {clearProfileCaches} from './profileScope';
 import {markLaunch, paintable, primedSnapshot, primeSnapshot, whenSnapshot} from './homeSnapshot';
@@ -64,6 +65,7 @@ import {
   onAudienceChange,
   resolveServer,
   saidBy,
+  sendRefused,
   SERVER_CANDIDATES,
   setActiveProfile,
   setBaseUrl,
@@ -514,8 +516,6 @@ export default function AppRoot({ui}: {ui: RootUi}) {
     clearProfileCaches(); // nothing of whoever was here before
     setToken(token);
     setActiveProfile(profileId);
-    if (place.current?.of === profileId) place.current.save();
-    place.current = null;
     if (sid) {
       setSession(sid);
       await saveAuthSession(sid);
@@ -609,7 +609,22 @@ export default function AppRoot({ui}: {ui: RootUi}) {
   leaveRef.current = leaveFor;
   useEffect(() => {
     let checking = false;
+    let met = false;
+    const ask = () => {
+      if (profileRef.current && stageRef.current === 'home' && !isHeld()) api.childMode(profileRef.current).catch(() => {});
+    };
+    // This profile is shut to the TV (api.ts says when): the wall, which asks for its password. Not over a film.
+    onLockedOut((of, gone) => {
+      if (checking || stageRef.current !== 'home' || of !== profileRef.current || busy.current || isHeld()) return;
+      leaveRef.current(gone ? 'This profile was deleted' : 'You were signed out — sign in again.');
+    });
+    // Home is refused nothing, it only loses its rows: so it is asked once when the server is back, and when the TV is.
+    const awake = AppState.addEventListener('change', now => now === 'active' && ask());
     const offs = [
+      onMessage('welcome', () => {
+        if (met) ask();
+        met = true;
+      }),
       // An admin signed this person out (People → Sign out, a forced reset)
       // or dropped this one socket. The server's reason is written for the
       // viewer; a bare kick has none.
@@ -640,8 +655,16 @@ export default function AppRoot({ui}: {ui: RootUi}) {
         }
       }),
     ];
-    return () => offs.forEach(off => off());
+    return () => {
+      offs.forEach(off => off());
+      awake.remove();
+      onLockedOut(null);
+    };
   }, []);
+  // The places of a film that went on meanwhile: its owner is in again.
+  useEffect(() => {
+    if (stage === 'home' && session.profileId) sendRefused(session.profileId);
+  }, [stage, session.profileId]);
 
   // The wall answered 401 {signinRequired:true} mid-session — the mode was
   // flipped to closed, or this session was revoked. Credentials are dead:
@@ -672,18 +695,6 @@ export default function AppRoot({ui}: {ui: RootUi}) {
       setStage(signedOut && getAuthMode() !== 'closed' ? 'gate' : 'login');
     });
     return () => onSigninRequired(null);
-  }, []);
-
-  // The server started again and knows this profile's unlock token no more: the wall asks for the password, and
-  // not over a film. The place it refused meanwhile is sent once its owner is in again.
-  const place = useRef<{of: string; save: () => void} | null>(null);
-  useEffect(() => {
-    onLockedOut((of, save) => {
-      if (save) return void (place.current = {of, save});
-      if (stageRef.current !== 'home' || of !== profileRef.current || busy.current || isHeld()) return;
-      leaveRef.current('You were signed out — sign in again.');
-    });
-    return () => onLockedOut(null);
   }, []);
 
   // ---- children mode: follow the account ----
