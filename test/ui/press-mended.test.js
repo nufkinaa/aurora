@@ -5,7 +5,7 @@
 const assert = require("node:assert/strict");
 const { suite, PHONE } = require("./helpers");
 const { SimTV } = require("./support/sim-tv");
-const { small, wear } = require("./support/apple");
+const { small, tabletSide, wear } = require("./support/apple");
 
 const ui = suite({ setup: (srv) => fetch(srv.url).then((r) => r.text()) }); // (a server that has just started writes its first page once, on a full machine for long)
 const linked = async ({ page, srv }, hash) => {
@@ -55,6 +55,12 @@ ui.test("Pick a few you loved, from a link: Done leads to You", { viewport: PHON
 ui.test("Pick a few you loved: says so when there is nothing to pick", { viewport: PHONE }, async (h) => {
   await noDeck(h);
   await h.page.getByText("Aurora has nothing to show you right now. Look for one by its name.").waitFor();
+});
+
+ui.test("Pick a few you loved, on an iPad on its side: its words stand beside the rail", { viewport: tabletSide.viewport, device: tabletSide.device }, async (h) => {
+  await noDeck(h);
+  const [words, title] = await Promise.all([h.page.getByText("Aurora has nothing to show you"), h.page.locator(".loved h1")].map(async (n) => { await n.waitFor(); return n.evaluate((e) => { const r = document.createRange(); r.selectNodeContents(e); return Math.round(r.getBoundingClientRect().left); }); }));
+  assert.ok(Math.abs(words - title) <= 3, `the words begin at ${words} px, the title above them at ${title} px`);
 });
 
 const SMALL = { viewport: small.viewport, device: small.device };
