@@ -57,6 +57,11 @@ describe('the report', () => {
     expect(profileFor('vp9', 10)).toBe('2');
     expect(profileFor('mpeg2', 8)).toBeNull();
   });
+  test('a richer sound it claims and did not deliver is told by itself: the player goes on sending it for as long as the box claims it', () => {
+    const all = {...MITV, passthrough: ['ac3', 'eac3', 'eac3-joc', 'dts', 'dtshd']};
+    expect(buildReport(all, {passthrough: ['dtshd', 'eac3-joc', 'ac3']}).audio).toMatchObject({passthrough: ['eac3', 'dts'], refused: ['eac3-joc', 'dtshd']});
+    expect(buildReport(MITV, {passthrough: ['dtshd', 'ac3']}).audio).not.toHaveProperty('refused');
+  });
   test('a box that could say nothing still sends a report the server reads', () => {
     const r = buildReport(null);
     expect(r).toMatchObject({client: 'tv', video: {}, hdr: [], dv: [], audio: {decode: [], passthrough: []}});

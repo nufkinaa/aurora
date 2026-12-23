@@ -47,7 +47,7 @@ type CapsReport = {
   hdr: string[];
   hdrConverts?: true;
   dv: number[];
-  audio: {decode: string[]; passthrough: string[]; maxChannels?: number};
+  audio: {decode: string[]; passthrough: string[]; refused?: string[]; maxChannels?: number};
   containers: Record<string, true>;
   display?: {w: number; h: number; hz: number; modes: number[][]};
 };
@@ -120,6 +120,9 @@ export const buildReport = (n: NativeAv | null | undefined, lies: Lies = {}, cli
     audio: {decode: list(src.audioDecode).filter(x => !lieDec.includes(x)), passthrough: pass},
     containers: Object.fromEntries(CONTAINERS.map(c => [c, true as const])),
   };
+  // (ExoPlayer sends the richer form for as long as the box claims it: no use trying the plain one in its place)
+  const refused = ['eac3-joc', 'dtshd'].filter(x => list(src.passthrough).includes(x) && liePass.includes(x));
+  if (refused.length) out.audio.refused = refused;
   if (src.hdrConverts) out.hdrConverts = true;
   if (src.maxChannels) out.audio.maxChannels = src.maxChannels;
   if (src.model) out.model = src.model;

@@ -75,6 +75,8 @@ const normalize = (raw) => {
     decode: pick(ra.decode, AUDIO_CODECS),
     passthrough: pick(ra.passthrough, AUDIO_CODECS),
   };
+  const refused = pick(ra.refused, ["eac3-joc", "dtshd"]);
+  if (refused.length) audio.refused = refused;
   const maxCh = int(ra.maxChannels, 1, 32);
   if (maxCh) audio.maxChannels = maxCh;
   const containers = {};
