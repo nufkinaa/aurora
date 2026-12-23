@@ -32,7 +32,15 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // ---------- the instance ----------
 // `tree`: a snapshot made by snapshot.js — the app comes from there instead
 // of the working tree.
-const startInstance = async ({ verbose = false, config = {}, tree = null } = {}) => {
+// `cores`: the server (and every ffmpeg it starts) gets that many of this machine's CPU
+// threads, the lowest ones: 8 is the public server (docs/nufurora.md).
+// TTFF_MORE: a folder with more films ("Name (Year)/Name (Year).mkv"); their key is their name in
+// small letters with dashes.
+const pinTo = (pid, n) => {
+  if (process.platform !== "win32") return void require("child_process").execFileSync("taskset", ["-a", "-p", "-c", `0-${n - 1}`, String(pid)], { stdio: "ignore" });
+  require("child_process").execFileSync("powershell", ["-NoProfile", "-Command", `(Get-Process -Id ${pid}).ProcessorAffinity = ${2 ** n - 1}`], { windowsHide: true });
+};
+const startInstance = async ({ verbose = false, config = {}, tree = null, cores = 0 } = {}) => {
   media.build({ quiet: true });
   const server = require(tree ? path.join(require("./snapshot").treeDir(tree), "scripts", "ui-test-server.js") : "../../scripts/ui-test-server");
   // The machine's encode speed, as the server measured it the first time (a
@@ -48,10 +56,11 @@ const startInstance = async ({ verbose = false, config = {}, tree = null } = {})
     verbose,
     ...(cal ? { seed: { "cache/encode-calibration.json": cal } } : {}),
     config: {
-      libraries: { movies: [path.join(media.ROOT, "movies")], shows: [path.join(media.ROOT, "shows")] },
+      libraries: { movies: [path.join(media.ROOT, "movies"), ...(process.env.TTFF_MORE ? [process.env.TTFF_MORE] : [])], shows: [path.join(media.ROOT, "shows")] },
       ...config,
     },
   });
+  if (cores > 0) pinTo(srv.pid, cores);
   const call = async (method, url, body, headers = {}) => {
     const res = await fetch(srv.url + url, {
       method,
@@ -95,6 +104,13 @@ const startInstance = async ({ verbose = false, config = {}, tree = null } = {})
       if (m) titles[t.key] = { key: t.key, id: m.id, duration: m.duration, item: m, why: t.why };
     }
   }
+  if (process.env.TTFF_MORE) {
+    for (const m of lib.movies) {
+      if (Object.values(titles).some((t) => t.id === m.id)) continue;
+      const key = m.title.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+      titles[key] = { key, id: m.id, duration: m.duration, item: m, why: "TTFF_MORE" };
+    }
+  }
   if (!cal) {
     const stop = srv.stop;
     srv.stop = async () => {
@@ -107,6 +123,36 @@ const startInstance = async ({ verbose = false, config = {}, tree = null } = {})
     };
   }
   return { srv, api, titles };
+};
+
+// Other people watching an encode while a start is measured: each reads a film's H.264 the way a
+// player does, thirty seconds ahead of the one it plays. Returns stop().
+const otherViewers = async (inst, n, { except = [], leadSec = 30, settleMs = 6000 } = {}) => {
+  const films = Object.values(inst.titles).filter((t) => !t.showId && t.duration > 1000 && !except.includes(t.key)).slice(0, n);
+  let on = true;
+  for (const t of films) {
+    (async () => {
+      const base = `${inst.srv.url}/stream/transcode/${t.id}/jit/`;
+      const from = 300;
+      const text = await (await fetch(`${base}index.m3u8?v=h264`)).text();
+      const t0 = Date.now();
+      let at = 0;
+      let dur = 0;
+      for (const line of text.split("\n")) {
+        const m = /^#EXTINF:([\d.]+)/.exec(line);
+        if (m) dur = parseFloat(m[1]);
+        if (!line || line[0] === "#") continue;
+        const start = at;
+        at += dur;
+        if (at <= from) continue;
+        while (on && start - from > (Date.now() - t0) / 1000 + leadSec) await sleep(200);
+        if (!on) return;
+        await (await fetch(new URL(line, base))).arrayBuffer();
+      }
+    })().catch(() => {});
+  }
+  await sleep(settleMs);
+  return () => { on = false; };
 };
 
 // ---------- the browser ----------
@@ -480,4 +526,4 @@ const digest = ({ t0, videos, requests, watchMs, expectFrom = 0 }) => {
   return out;
 };
 
-module.exports = { CONDITIONS, rttOf, sleep, startInstance, launch, PAGE_PROBE, netlog, digest, median, throttle, media, kindOf };
+module.exports = { CONDITIONS, rttOf, sleep, startInstance, launch, PAGE_PROBE, netlog, digest, median, throttle, media, kindOf, otherViewers };

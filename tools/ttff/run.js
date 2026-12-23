@@ -26,6 +26,8 @@
 //                    <kbps>   that figure
 //                  (default: whatever the plays before it left — as a real session goes)
 //   --cpu <n>      the page's processor n times slower (a phone: 4)
+//   --cores <n>    the server gets n CPU threads of this machine (8: the public server)
+//   --busy <n>     n other people are watching an encode meanwhile
 //   --headed       watch it
 //   --verbose      the instance's log
 //
@@ -37,7 +39,7 @@
 "use strict";
 const fs = require("fs");
 const path = require("path");
-const { CONDITIONS, rttOf, sleep, startInstance, launch, PAGE_PROBE, netlog, digest, throttle } = require("./lib");
+const { CONDITIONS, rttOf, sleep, startInstance, otherViewers, launch, PAGE_PROBE, netlog, digest, throttle } = require("./lib");
 
 const arg = (name, def) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -62,6 +64,8 @@ const TREE = arg("tree", ""); // the app from a snapshot (snapshot.js) instead o
 const FIRST_VISIT = flag("first-visit");
 const LINE = arg("line", "");
 const CPU = Number(arg("cpu", 1));
+const CORES = Number(arg("cores", 0));
+const BUSY = Number(arg("busy", 0));
 const IPHONE = flag("iphone");
 const NO_HEVC = flag("no-hevc"); // a browser that cannot decode HEVC (as Firefox, or Chrome without the hardware)
 const SETS = process.argv.map((a, i) => (a === "--set" ? process.argv[i + 1] : null)).filter(Boolean).map((kv) => kv.split("="));
@@ -132,7 +136,7 @@ const collect = async (page, net, since, { t0Kind = "click", watchMs, expectFrom
 const main = async () => {
   fs.mkdirSync(OUT_DIR, { recursive: true });
   const browser = await launch({ headed: flag("headed"), noHevc: NO_HEVC });
-  const meta = { label: LABEL, at: new Date().toISOString(), tree: TREE || "working tree", front: FRONT || "http/1.1", firstVisit: FIRST_VISIT, line: LINE || "as left", noHevc: NO_HEVC, hover: HOVER, cpu: CPU, sets: SETS, chrome: browser.version() };
+  const meta = { label: LABEL, at: new Date().toISOString(), tree: TREE || "working tree", front: FRONT || "http/1.1", firstVisit: FIRST_VISIT, line: LINE || "as left", noHevc: NO_HEVC, hover: HOVER, cpu: CPU, cores: CORES, busy: BUSY, sets: SETS, chrome: browser.version() };
   console.log(`ttff ${LABEL}: ${CONDS.join(", ")} × ${TITLES.join(", ")} × ${MODES.join(", ")} × ${RUNS} runs  (${meta.front}, Chrome ${meta.chrome})`);
   const write = (row) => fs.appendFileSync(OUT, JSON.stringify({ ...meta, ...row }) + "\n");
 
@@ -142,7 +146,8 @@ const main = async () => {
     const thin = cond.down <= 5000 || cond.pktloss;
     const watchMs = (thin || flag("watch-all") ? WATCH : Math.min(WATCH, 8)) * 1000;
     for (let run = 1; run <= RUNS; run++) for (const PASS of PASSES) {
-      const inst = await startInstance({ verbose: flag("verbose"), tree: TREE || null });
+      const inst = await startInstance({ verbose: flag("verbose"), tree: TREE || null, cores: CORES });
+      let others = null;
       let front = null;
       let proxy = null;
       let context = null;
@@ -176,6 +181,8 @@ const main = async () => {
         if (!FIRST_VISIT) {
           await page.evaluate(() => Promise.all(["/js/vendor/hls.min.js", "/js/screens/player.js"].map((u) => fetch(u).then((r) => r.arrayBuffer()).catch(() => null))));
         }
+
+        if (BUSY) others = await otherViewers(inst, BUSY, { except: TITLES });
 
         const play = async (title, mode, opts) => {
           const row = { cond: condName, rtt: rttOf(cond), down: cond.down, run, title: title.key, mode };
@@ -354,6 +361,7 @@ const main = async () => {
         try { if (context) await context.close(); } catch {}
         try { if (proxy) await proxy.close(); } catch {}
         try { if (front) await front.close(); } catch {}
+        if (others) others();
         await inst.srv.stop();
       }
     }
