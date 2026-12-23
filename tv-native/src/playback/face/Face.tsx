@@ -103,7 +103,7 @@ export default function Face({p, fxWhy}: {p: Session; fxWhy: string | null}) {
           {/* (over the shade of the card; away while the picture of another second stands where it is) */}
           {said ? (
             <Live value={p.marker}>
-              {m => (m?.thumb && s.pics ? null : <News key={s.note?.n || 'timing'} p={p} bottom={Card ? CARD_TOP : bar && !s.panel ? HIGH : LOW} text={said.text} />)}
+              {m => (m?.thumb && s.pics ? null : <News key={s.note?.n || 'timing'} p={p} bar={bar && !s.panel} card={!!Card} text={said.text} />)}
             </Live>
           ) : null}
           {s.panel === 'sound' ? <SoundSheet p={p} fxWhy={fxWhy} /> : s.panel === 'gear' ? <GearSheet p={p} /> : s.panel === 'episodes' ? <EpisodesSheet p={p} /> : s.panel === 'who' ? <PeopleSheet {...whoOf(p)} onClose={p.close} /> : null}

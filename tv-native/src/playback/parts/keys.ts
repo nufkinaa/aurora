@@ -87,7 +87,7 @@ export const useKeys = (p: Session) => {
       else if (act === 'hideChrome') p.hide();
       else {
         // Someone who leads others needs a second press: the first may only have been meant for the bar.
-        // (not where there is no film any more: no page says the question there)
+        // (not where there is no film any more: there is no bar to close there)
         const next = p.ours() && party.role === 'host' && !s.ended && !dead() ? nextHost() : null;
         if (!next || Date.now() - askedAt.current < LEAVE_AGAIN_MS) return false;
         askedAt.current = Date.now();

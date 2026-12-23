@@ -9,7 +9,7 @@ import {waitingWords} from '../../partySync';
 import theme, {EASE} from '../../theme';
 import {swarmNow} from '../parts/swarm';
 import type {Session} from '../session';
-import {HIGH, LOW, useZone} from './place';
+import {CARD_TOP, HIGH, LOW, useZone} from './place';
 import {Hearing, useHeard} from './Foot';
 
 const {colors, fontSize, motion, spacing} = theme;
@@ -52,7 +52,7 @@ export function SkipButton({p, bar, btn}: {p: Session; bar: boolean; btn: React.
 }
 
 // ---- one line of news, with at most one thing to do about it: up or down goes to it ----------------------
-export function News({p, bottom, text}: {p: Session; bottom: number; text: string}) {
+export function News({p, bar, card, text}: {p: Session; bar: boolean; card?: boolean; text: string}) {
   const act = p.s.note?.act;
   const focus = useZone(p, 'note');
   const run = () => {
@@ -61,7 +61,7 @@ export function News({p, bottom, text}: {p: Session; bottom: number; text: strin
     p.show();
   };
   return (
-    <Come style={[styles.news, {bottom}]}>
+    <Come style={[styles.news, {bottom: card ? CARD_TOP : bar ? HIGH : LOW}]}>
       {text ? <Text style={styles.said}>{text}</Text> : null}
       {act ? <Btn uiId={act.uiId} label={act.label} onFocusChange={focus} onPress={run} /> : null}
     </Come>
