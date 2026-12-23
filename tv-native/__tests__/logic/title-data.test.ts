@@ -160,4 +160,21 @@ describe('the copy that is here', () => {
     expect(libMatch(pool, '\u05d2\u05d1\u05e2\u05ea \u05d7\u05dc\u05e4\u05d5\u05df')?.id).toBe('b');
     expect(libMatch(pool, '\u05d4\u05d0\u05d7 \u05e9\u05dc\u05d9 2')).toBeNull();
   });
+  test('another film of the same name is not it', () => {
+    const pool = [lib('old', 'Dune', 1984, 'tt0087182'), lib('plain', 'Alien', 1979)];
+    expect(libMatch(pool, 'Dune', 2021, 'tt1160419')).toBeNull();
+    expect(libMatch(pool, 'Dune', 1984, 'tt0087182')?.id).toBe('old');
+    expect(libMatch(pool, 'Alien', 2024, 'tt9')).toBeNull();
+    expect(libMatch(pool, 'Alien!', 1980, 'tt0078748')?.id).toBe('plain');
+    expect(libMatch(pool, 'Alien')?.id).toBe('plain');
+  });
+  test('its IMDb id comes before a name; a show may carry the year of a season', () => {
+    const pool = [lib('us', 'The Office', 2005, 'tt0386676', 'show'), lib('uk', 'The Office', 2001, 'tt0290978', 'show'), lib('s', 'Severance', 2025, undefined, 'show')];
+    expect(libMatch(pool, 'The Office', 2001, 'tt0290978')?.id).toBe('uk');
+    expect(libMatch(pool, 'Severance', 2022, 'tt11280740')?.id).toBe('s');
+  });
+  test('a folder with more words in its name, of the same year', () => {
+    expect(libMatch([lib('x', 'Avatar Movie', 2009)], 'Avatar', 2009, 'tt0499549')?.id).toBe('x');
+    expect(libMatch([lib('x', 'Avatar Movie')], 'Avatar', 2009)).toBeNull();
+  });
 });

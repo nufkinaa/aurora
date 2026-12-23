@@ -32,7 +32,7 @@ const libraryIdOf = (c: HeroItem): string | null =>
 
 const findHere = async (kind: 'movie' | 'show', name: string, year: number | null | undefined, imdbId: string | null, fresh = false) => {
   const pool = await api.shelf(kind, fresh);
-  return (imdbId && pool.find(i => i.imdbId === imdbId)) || libMatch(pool, name, year) || null;
+  return libMatch(pool, name, year, imdbId);
 };
 
 export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnded: (job: MyDownload) => void) {

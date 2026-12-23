@@ -50,21 +50,24 @@ export const resolveImdb = async (
   }
 };
 
-// Find a library item for a STREAMED title — PURE. Exact normalized title first, then a
-// prefix match with the year agreeing: folder names carry extra words, and a
+// Find a library item for a STREAMED title — PURE. By its IMDb id, then the exact normalized title, then
+// a prefix match with the year agreeing: folder names carry extra words, and a
 // copy of Avatar (2009) sitting in a folder called "Avatar Movie" is still your
 // copy. This is what lets a Discover card's page say "Play" instead of sending
 // you to stream a film the server already holds on disk.
 // (letters of every script: of a Hebrew name nothing was left, or only the number in it)
 export const libNorm = (s?: string) => (s || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
-export const libMatch = <T extends {title: string; year?: number}>(
-  pool: T[],
-  title: string,
-  year?: number | null,
-): T | null => {
+type InLibrary = {title: string; year?: number; type?: string; imdbId?: string | null};
+export const libMatch = <T extends InLibrary>(pool: T[], title: string, year?: number | null, imdbId?: string | null): T | null => {
+  const own = imdbId && pool.find(i => i.imdbId === imdbId);
+  if (own) return own;
   const want = libNorm(title);
   if (!want) return null;
-  const exact = pool.find(i => libNorm(i.title) === want);
+  // Another title of the same name: Dune of 1984 is not the Dune that is here. (A show's year in the
+  // library may be a season's.)
+  const other = (i: T) =>
+    (!!imdbId && !!i.imdbId && i.imdbId !== imdbId) || (i.type !== 'show' && !!year && !!i.year && Math.abs(i.year - year) > 1);
+  const exact = pool.find(i => libNorm(i.title) === want && !other(i));
   if (exact) return exact;
   return (
     pool.find(i => {
@@ -75,7 +78,7 @@ export const libMatch = <T extends {title: string; year?: number}>(
       // requires both years present and agreeing — "alien" must not bind to an
       // unyeared "Alien Resurrection" folder. A library folder without a year
       // can still exact-match above; it just doesn't get the fuzzy benefit.
-      if (!year || !i.year || Math.abs(i.year - year) > 1) return false;
+      if (!year || !i.year || Math.abs(i.year - year) > 1 || other(i)) return false;
       if (Math.min(have.length, want.length) < 4) return false;
       return have.startsWith(want) || want.startsWith(have);
     }) || null
