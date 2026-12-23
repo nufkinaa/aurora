@@ -263,19 +263,20 @@ let laid = new Float64Array(0); // the taste by feature id; all zero between two
 const fits = (taste, list, weights) => {
   if (laid.length < names.length) laid = new Float64Array(names.length + 4096);
   const blocks = BLOCKS.filter((b) => weights[b] && taste[b]);
-  for (const b of blocks) for (const [k, v] of taste[b]) laid[k] = v;
+  const few = list.length < 20; // (laying a whole taste out costs more than looking those up)
+  if (!few) for (const b of blocks) for (const [k, v] of taste[b]) laid[k] = v;
   const out = list.map((v) => {
     let sum = 0;
     for (const b of blocks) {
       if (!v[b]) continue;
       const { k, w } = v[b];
       let s = 0;
-      for (let i = 0; i < k.length; i++) s += laid[k[i]] * w[i];
+      for (let i = 0; i < k.length; i++) s += (few ? taste[b].get(k[i]) || 0 : laid[k[i]]) * w[i];
       sum += weights[b] * s;
     }
     return sum;
   });
-  for (const b of blocks) for (const k of taste[b].keys()) laid[k] = 0;
+  if (!few) for (const b of blocks) for (const k of taste[b].keys()) laid[k] = 0;
   return out;
 };
 
