@@ -20,7 +20,7 @@ const stillsLib = lazy(require, "../media/stills");
 // before it deletes anything.
 const inuse = require("../lib/inuse");
 router.use(["/stream/video/:id", "/stream/hls/:id", "/stream/transcode/:id", "/stream/download/:id", "/stream/prepared/:id"], (req, res, next) => {
-  if (req.query.warm !== "1") inuse.touch(req.params.id); // (&warm=1: read ahead of a start; nobody is watching yet)
+  if (req.query.warm !== "1") inuse.hold(req.params.id, res); // (&warm=1: read ahead of a start; nobody is watching yet)
   next();
 });
 

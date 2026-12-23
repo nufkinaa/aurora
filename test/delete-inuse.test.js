@@ -125,6 +125,36 @@ test("a film being saved for offline (/stream/download) counts as in use: its fo
   assert.equal(fs.existsSync(path.dirname(f)), false, "the folder is gone");
 });
 
+test("a film that goes out over one long request is in use until that request ends, not for its first five minutes", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setInterval"], now: Date.now() });
+  const f = writeVideo(path.join(movies, "Long Film (2019)", "Long Film (2019).mkv"), 6);
+  fs.truncateSync(f, 64 * 1024 * 1024); // more than the line between them holds
+  scanner.scan();
+  const id = scanner.idForPath(f);
+  for (const route of ["video", "download"]) {
+    const res = await new Promise((done, fail) => require("http").get(`${base}/stream/${route}/${id}`, done).on("error", fail));
+    res.pause();
+    t.mock.timers.tick(8 * 60 * 1000);
+    assert.equal(inuse.streamingNow(id), true, `/stream/${route}: still playing after eight minutes`);
+    const refused = await call("DELETE", `/api/admin/library/movie/${id}`, { headers: admin });
+    assert.equal(refused.status, 409);
+    assert.equal(fs.existsSync(f), true);
+    res.destroy();
+    await new Promise((r) => setTimeout(r, 200));
+    t.mock.timers.tick(4 * 60 * 1000);
+    assert.equal(inuse.streamingNow(id), true, "(they may only have skipped, or lost the line)");
+    t.mock.timers.tick(2 * 60 * 1000);
+    assert.equal(inuse.streamingNow(id), false, "gone for five minutes");
+  }
+  // a client that left while the route was still looking something up
+  await new Promise((done) => {
+    const srv = require("http").createServer((req, res) => res.once("close", () => { inuse.hold(id, res); srv.close(done); req.socket.destroy(); }));
+    srv.listen(0, "127.0.0.1", () => { const q = require("http").get({ port: srv.address().port, host: "127.0.0.1" }); q.on("error", () => {}); setTimeout(() => q.destroy(), 50); });
+  });
+  t.mock.timers.tick(6 * 60 * 1000);
+  assert.equal(inuse.streamingNow(id), false, "not in use for ever");
+});
+
 test("the in-use check finds a file by any spelling of its path (case on Windows), and only files inside a folder count for it", () => {
   const fileinuse = S("lib/fileinuse");
   const f = writeVideo(path.join(movies, "Spelled Film (2021)", "Spelled Film (2021).mkv"), 4);
