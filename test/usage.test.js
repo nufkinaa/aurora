@@ -2,6 +2,8 @@
 // that the summary and its text form say the same thing.
 const test = require("node:test");
 const assert = require("node:assert");
+const fs = require("fs");
+const path = require("path");
 const usage = require("../src/lib/usage");
 
 const batch = (events, extra = {}) => ({ profile: "p1", sid: "abcd1234", device: "phone", look: "glass", events, ...extra });
@@ -55,6 +57,29 @@ test("the aggregate counts routes, features, plays and errors and renders as tex
   assert.match(t, /\/movie\/:id  1 · 1\.2s/);
   assert.match(t, /peek  2 · phone 1, desktop 1/);
   assert.match(t, /library\/jit  1 · 1\.5s/);
+});
+
+test("a start reads the month's file beside everything else, and counts what comes in meanwhile once", async () => {
+  const now = Date.now();
+  const line = JSON.stringify(batch([{ n: "route", t: now, p: { r: "/", ms: 300 } }, { n: "feat", t: now, p: { f: "peek" } }]));
+  const file = path.join(usage.DIR, `events-${new Date(now).toISOString().slice(0, 7)}.jsonl`);
+  fs.mkdirSync(usage.DIR, { recursive: true });
+  fs.writeFileSync(file, `${`${line}\n`.repeat(3000)}{"cut off by a power`);
+  try {
+    const done = usage.boot();
+    assert.strictEqual(usage.summary().batches, 0, "the server goes on starting");
+    usage.record(batch([{ n: "feat", t: now, p: { f: "peek" } }]), { persist: false });
+    fs.appendFileSync(file, `\n${line}\n`); // (written after it began: that one was counted as it came)
+    await done;
+    const s = usage.summary();
+    assert.strictEqual(s.batches, 3001);
+    assert.strictEqual(s.routes[0].n, 3000);
+    assert.strictEqual(s.features[0].n, 3001);
+    assert.deepStrictEqual(s.activeByDay.map((d) => d.day), [new Date(now).toISOString().slice(0, 10)]);
+  } finally {
+    fs.unlinkSync(file);
+    usage._reset();
+  }
 });
 
 test("an oversized batch is capped at 50 events", () => {

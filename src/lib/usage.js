@@ -7,6 +7,7 @@
 // percentiles.
 const fs = require("fs");
 const path = require("path");
+const readline = require("readline");
 const config = require("../config");
 const { pct } = require("./util");
 
@@ -34,7 +35,14 @@ const PERF_MAX_DEVICES = 200;
 const PERF_ROWS = 40;
 
 const monthOf = (t) => new Date(t).toISOString().slice(0, 7);
-const dayOf = (t) => new Date(t).toISOString().slice(0, 10);
+// (events come in the order they happened: nearly always the day of the one before)
+let dayN = null;
+let dayS = "";
+const dayOf = (t) => {
+  const n = Math.floor(t / 86400000);
+  if (n !== dayN) { dayN = n; dayS = new Date(t).toISOString().slice(0, 10); }
+  return dayS;
+};
 const fileFor = (month) => path.join(DIR, `events-${month}.jsonl`);
 
 // ---------- aggregate ----------
@@ -246,25 +254,24 @@ const record = (body, { persist = true } = {}) => {
   return batch.events.length;
 };
 
-// Rebuild the aggregate from this month's file (bounded by MAX_FILE_BYTES,
-// so never more than a few seconds even on the biggest month).
-const boot = () => {
+// Rebuild the aggregate from this month's file, a piece at a time beside everything
+// else a starting server has to do: nobody waits for it (a full month is 30 MB).
+// What comes in meanwhile is counted as it comes, so the file is read only as far as
+// it goes now.
+const boot = async () => {
   agg = fresh();
   prune();
-  const file = fileFor(monthOf(Date.now()));
-  let raw = "";
+  const month = monthOf(Date.now());
+  const size = sizeOf(month);
+  if (!size) return;
   try {
-    raw = fs.readFileSync(file, "utf8");
-  } catch {
-    return;
-  }
-  for (const line of raw.split("\n")) {
-    if (!line) continue;
-    try {
-      const b = JSON.parse(line);
-      if (b && Array.isArray(b.events)) apply(b);
-    } catch {}
-  }
+    for await (const line of readline.createInterface({ input: fs.createReadStream(fileFor(month), { end: size - 1 }) })) {
+      try {
+        const b = JSON.parse(line);
+        if (b && Array.isArray(b.events)) apply(b);
+      } catch {}
+    }
+  } catch {}
 };
 
 // ---------- the summary ----------
