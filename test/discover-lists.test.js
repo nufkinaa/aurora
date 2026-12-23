@@ -120,6 +120,32 @@ test("New: a page of the year that did not come is not the end of the list", asy
   assert.equal((await browse()).seen.length, 480 + 660);
 });
 
+test("a first start in a bad minute: what Home draws its new films from is whole again a quarter of an hour later", async () => {
+  config.TMDB_KEY = "";
+  const hero = require("../src/media/hero");
+  const genres = { catalogs: ["movie", "series"].map((type) => ({ type, id: "top", extra: [{ name: "genre", options: ["Drama"] }] })) };
+  const world = (url) => (url.includes("manifest") ? genres : url.includes("/year/") ? years()(url) : cinemeta(url));
+  answer((url) => (url.endsWith("/movie/top.json") ? cinemeta(url) : down()));
+  const now = Date.now();
+  await hero.warm(now);
+  assert.equal(hero.poolCached().length, 50);
+  answer(world);
+  await hero.warm(now + 5 * 60 * 1000);
+  assert.equal(asked.length, 0, "not at every Home");
+  await hero.warm(now + 16 * 60 * 1000);
+  assert.ok(hero.poolCached().length >= 200, `${hero.poolCached().length} titles`);
+  asked = [];
+  await hero.warm(now + 5 * 3600 * 1000);
+  assert.equal(asked.length, 0, "whole: good for six hours");
+  // and a bad minute later on does not take it away
+  const { length } = hero.poolCached();
+  catalogCache.clear();
+  for (const k of [...catalogStore.keys()]) catalogStore.delete(k);
+  answer((url) => (url.endsWith("/movie/top.json") ? cinemeta(url) : down()));
+  await hero.warm(now + 7 * 3600 * 1000);
+  assert.equal(hero.poolCached().length, length);
+});
+
 test("a first start while Cinemeta is away, without a TMDB key: only cards that can be opened", async () => {
   config.TMDB_KEY = "";
   const show = (id, name, imdb) => ({ show: { id, name, image: { medium: "x" }, externals: { imdb } } });
