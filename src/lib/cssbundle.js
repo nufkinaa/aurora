@@ -95,7 +95,7 @@ let lookedDir = null;
 const get = (cssDir) => {
   const now = Date.now();
   if (cache && lookedDir === cssDir && now - lookedAt < RECHECK_MS) return cache;
-  const stamp = stampOf(cssDir);
+  let stamp = stampOf(cssDir);
   lookedAt = now;
   lookedDir = cssDir;
   if (cache && cache.stamp === stamp) return cache;
@@ -104,7 +104,7 @@ const get = (cssDir) => {
     let raw = "";
     try {
       raw = fs.readFileSync(path.join(cssDir, f), "utf8");
-    } catch {}
+    } catch { stamp = null; } // held or refused for a moment: made again at the next look
     parts.push(`/* ${f} */\n${minify(raw)}`);
   }
   const css = nameScreens(parts.join("\n"));
