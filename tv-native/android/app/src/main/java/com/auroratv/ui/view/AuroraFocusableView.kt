@@ -384,7 +384,7 @@ class AuroraFocusableView(context: Context) : ReactViewGroup(context) {
 
   /** Asks the view's REAL layer type: React Native resets it at the end of every props transaction. */
   private fun syncLayer() {
-    if (!layers || !isCard) return
+    if (!layers || !isCard || !isAttachedToWindow) return
     val resting = !isFocused && timing == null && spring == null && ringValue == 0.0 && springValue == 0.0
     if (resting != (layerType == LAYER_TYPE_HARDWARE)) {
       setLayerType(if (resting) LAYER_TYPE_HARDWARE else LAYER_TYPE_NONE, null)
@@ -542,10 +542,18 @@ class AuroraFocusableView(context: Context) : ReactViewGroup(context) {
 
   // ---- lifecycle ------------------------------------------------------------------------------
 
+  override fun onAttachedToWindow() {
+    super.onAttachedToWindow()
+    syncLayer()
+  }
+
   override fun onDetachedFromWindow() {
     super.onDetachedFromWindow()
     AuroraRingRegistry.release(this)
     cancelPress()
+    // A page that fades out is drawn without its window; there a layer is made by the processor
+    // (14 ms a card on a Mi TV, all of them in the first frame of the way to the next page).
+    if (layerType == LAYER_TYPE_HARDWARE) setLayerType(LAYER_TYPE_NONE, null)
   }
 
   fun onDropped() {

@@ -8,10 +8,11 @@ import AuroraHeroArt from '../specs/AuroraHeroArtNativeComponent';
 import Btn from './Btn';
 import Ends from './Ends';
 import {Film, HeroFilm, useFilm} from './HeroTrailer';
-import {artPath, imgSrc, HeroItem, ImgSource, PartySummary} from '../api';
+import {HeroItem, ImgSource, PartySummary} from '../api';
+import {heroArt, HERO_PX, logoArt, sizedArt} from '../cardArt';
 import {COL_TOP_ID} from '../homeLayout';
 import {itemKey} from '../homeMerge';
-import {imdbOf, leadWords} from '../leadWords';
+import {leadWords} from '../leadWords';
 import {whenSettled} from '../settle';
 import theme, {EASE, onPicture, tight, useTvMetrics} from '../theme';
 import {track} from '../usage';
@@ -54,15 +55,7 @@ export function makeLead<T = HeroItem>(): Lead<T> {
 }
 
 // ---- the picture ------------------------------------------------------------------------------------
-const HUB = 'https://images.metahub.space';
-const HERO_PX = 1280;
-const sized = (url: string | null | undefined, px: number): ImgSource | null => (url ? imgSrc(artPath(url, px) || url) : null);
 const headersOf = (s: ImgSource | null) => (s?.headers ? JSON.stringify(s.headers) : '');
-/** The catalogue's artwork, else what the title itself has. */
-export const heroArt = (item: HeroItem): ImgSource | null => {
-  const id = imdbOf(item);
-  return sized(id ? `${HUB}/background/medium/${id}/img` : item.backdrop, HERO_PX);
-};
 
 export const HeroArt = React.memo(function HeroArtLayer({lead, link, film}: {lead: Lead; link: string; film: Film}) {
   const item = useSyncExternalStore(lead.subscribe, lead.get);
@@ -91,7 +84,7 @@ export const HeroPicture = React.memo(function HeroPicture({item, link = '', sha
   const {heroH, bend} = useTvMetrics();
   const first = heroArt(item);
   const poster = item.cover || item.poster;
-  const second = sized(item.backdrop || poster, item.backdrop ? HERO_PX : 480);
+  const second = sizedArt(item.backdrop || poster, item.backdrop ? HERO_PX : 480);
   return (
     <AuroraHeroArt
       style={[styles.art, {height: heroH}]}
@@ -123,7 +116,7 @@ const logos = new Map<string, {width: number; height: number} | null>();
 /** The title's drawn name, or its name in type. */
 export function Name({name, imdb}: {name: string; imdb: string | null}) {
   const [, redraw] = useState(0);
-  const src = imdb ? sized(`${HUB}/logo/medium/${imdb}/img`, 640) : null;
+  const src = logoArt(imdb);
   const box = src ? logos.get(src.uri) : null;
   const learn = (v: {width: number; height: number} | null) => {
     logos.set(src!.uri, v);

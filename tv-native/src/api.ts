@@ -1874,7 +1874,7 @@ export const api = {
       body: JSON.stringify(q == null ? {} : {q}),
     }),
   // "Popular in this house": what the household has been watching lately.
-  popular: (profileId: string) => request<{items: HeroItem[]}>(`/api/popular?profile=${encodeURIComponent(profileId)}`),
+  popular: (profileId: string) => memo('library:popular', 5 * 60000, () => request<{items: HeroItem[]}>(`/api/popular?profile=${encodeURIComponent(profileId)}`)),
   discoverMeta: (type: 'movie' | 'series', imdbId: string) =>
     memo(`meta:${type}:${imdbId}`, 10 * 60000, () =>
       request<DiscoverMeta>(`/api/discover/meta/${type}/${imdbId}`),
@@ -1956,8 +1956,9 @@ export const api = {
       request<{v: number; keys: number[] | null}>(`/api/tv/keyframes/${encodeURIComponent(id)}`),
     ),
   // Which bytes a start at `at` seconds reads, and the keyframes around it (playback/ahead.ts).
-  start: (id: string, at: number) => {
-    const path = `/api/tv/start/${encodeURIComponent(id)}?at=${Math.floor(at)}`;
+  // `packed`: of the film as its address with ?pk=1 gives it (playback/way.ts).
+  start: (id: string, at: number, packed: boolean) => {
+    const path = `/api/tv/start/${encodeURIComponent(id)}?at=${Math.floor(at)}${packed ? '&pk=1' : ''}`;
     return memo(path, 600000, () => request<unknown>(path));
   },
   // Hide a show's synthesized "up next" card. clearProgress can't (the card's

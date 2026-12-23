@@ -8,7 +8,7 @@ import {lastLineKbps} from '../av';
 import {resumePoint} from '../episodeRules';
 import {resumeOnKey} from './keyframes';
 import {refreshTuning, tuning} from './tuning';
-import {dubFor, wayOf} from './way';
+import {dubFor, isPacked, wayOf} from './way';
 
 type Span = [number, number]; // [from, to)
 type Saved = {position: number; duration?: number; finished?: boolean} | null | undefined;
@@ -98,7 +98,7 @@ export const startSeen = async () => {
   }
 };
 
-export const askReads = (id: string, at: number): Promise<Reads | null> => api.start(id, at).then(readReads, () => null);
+export const askReads = (id: string, at: number): Promise<Reads | null> => api.start(id, at, isPacked(id)).then(readReads, () => null);
 
 /** What a start of this file asks first, asked before the press. `bytes`: its Play is in focus, so its
  *  first bytes too, if the server's tuning says so; the answer is then the film to drop on leaving. */
