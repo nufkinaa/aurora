@@ -93,6 +93,34 @@ test("all that an app held on to while it could not send is counted; more than t
   assert.strictEqual(usage.record(batch(many), { persist: false }), 100);
 });
 
+test("a client's word that is also JavaScript's gets a row of its own, and nothing else in the server changes", () => {
+  usage._reset();
+  const now = Date.now();
+  const before = [Object, Object.prototype, Object.prototype.toString].map((o) => Object.getOwnPropertyNames(o).join());
+  try {
+    for (const word of ["constructor", "__proto__", "toString"]) {
+      const events = [
+        { n: "route", t: now, p: { r: word, ms: 5 } }, { n: "feat", t: now, p: { f: word } }, { n: "nav", t: now, p: { to: word } },
+        { n: "error", t: now, p: { m: word } }, { n: "net", t: now, p: { tier: "ok", src: word } }, { n: "perf", t: now, p: { screen: "device", model: word } },
+      ];
+      for (const e of events) { try { usage.record(batch([e]), { persist: false }); } catch {} } // (the route catches too)
+    }
+    assert.deepStrictEqual([Object, Object.prototype, Object.prototype.toString].map((o) => Object.getOwnPropertyNames(o).join()), before);
+    const s = usage.summary();
+    const rows = (list, key) => list.map((x) => [x[key], x.n]).sort();
+    const each = [["__proto__", 1], ["constructor", 1], ["toString", 1]];
+    assert.deepStrictEqual(rows(s.routes, "route"), each);
+    assert.deepStrictEqual(rows(s.features, "feature"), each);
+    assert.deepStrictEqual(rows(s.nav, "to"), each);
+    assert.deepStrictEqual(rows(s.errors, "message"), each);
+    assert.deepStrictEqual(rows(s.perf.devices, "model"), each);
+    assert.deepStrictEqual(Object.entries(s.net.sources).sort(), each);
+  } finally {
+    for (const o of [Object, Object.prototype, Object.prototype.toString]) for (const k of ["n", "lowram", "gpu", "mem_mb", "heap_mb"]) delete o[k];
+    usage._reset();
+  }
+});
+
 test("connection reports are counted per tier, with the measured line and who was slow", () => {
   const now = Date.now();
   usage.record(batch([

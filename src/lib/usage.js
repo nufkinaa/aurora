@@ -2,9 +2,9 @@
 // JSONL file under data/usage, and aggregated in memory for the admin's Analytics
 // tab. The summary also renders as plain text, for copying out of the admin.
 //
-// Bounded: 100 events per batch (as many as an app holds on to while it cannot send), short whitelisted names, 30 MB per month file (then
-// the month's tail is dropped), three months kept, reservoir samples for
-// percentiles.
+// Bounded: 100 events per batch (as many as an app holds on to while it cannot
+// send), short whitelisted names, 30 MB per month file (then the month's tail is
+// dropped), three months kept, reservoir samples for percentiles.
 const fs = require("fs");
 const path = require("path");
 const readline = require("readline");
@@ -46,6 +46,8 @@ const dayOf = (t) => {
 const fileFor = (month) => path.join(DIR, `events-${month}.jsonl`);
 
 // ---------- aggregate ----------
+// (a table keyed by a client's own words: one that says "constructor" gets a row like any other)
+const table = () => Object.create(null);
 const fresh = () => ({
   since: null,
   last: null,
@@ -53,15 +55,15 @@ const fresh = () => ({
   batches: 0,
   devices: {}, // class -> events
   apps: {}, // web|tv|phone -> events
-  routes: {}, // pattern -> { n, ms: [], byDevice: {} }
-  features: {}, // name -> { n, byDevice: {} }
-  nav: {}, // destination -> n
+  routes: table(), // pattern -> { n, ms: [], byDevice: {} }
+  features: table(), // name -> { n, byDevice: {} }
+  nav: table(), // destination -> n
   plays: {}, // `${kind}/${path}` -> { n, ms: [], byDevice: {} }
-  errors: {}, // message -> n
-  net: { tiers: {}, byDevice: {}, sources: {}, kbps: [], rtt: [] }, // connection quality, per report
+  errors: table(), // message -> n
+  net: { tiers: {}, byDevice: {}, sources: table(), kbps: [], rtt: [] }, // connection quality, per report
   perf: {
     screens: {}, // `${screen}|${v}|${impl}` -> { n, frames, p50: [], p90: [], jank: [], low, lite }
-    devices: {}, // model -> { n, sdk: {}, mem_mb, heap_mb, gpu, lowram, low: { no, android, mem, heap, frames, trim } }
+    devices: table(), // model -> { n, sdk: {}, mem_mb, heap_mb, gpu, lowram, low: { no, android, mem, heap, frames, trim } }
     trims: {}, // ComponentCallbacks2 level -> n
   },
   profilesByDay: {}, // day -> Set
