@@ -12,6 +12,7 @@ const path = require("path");
 const budget = require("../src/media/encbudget");
 const B = budget._internals;
 const LOGICAL = B.deps.logical;
+const { totalmem, freemem } = B.deps;
 
 // A machine: n logical CPUs, a per-thread speed against the reference, RAM.
 const machine = async ({ logical, speed = 1, freeGb = 12, totalGb = 16, setting = "auto", model = "Test CPU", started = true }, fn) => {
@@ -246,6 +247,42 @@ test("memory is a limit of its own: an encoder that does not fit in what is free
     assert.equal(budget.admit({ cost: 2.4, memMb: mem4k, running: 1.23 }).ok, true);
     assert.ok(budget.explain().memory.budgetMb <= 16 * 1024 * 0.6, "never more than 60% of all memory to encoders");
   });
+});
+
+test("in a container with 4 GB of a 64 GB machine it is the container's memory that counts, without the pages of films it has just read", async (t) => {
+  const GB = 1024 ** 3;
+  const memlimits = require("../src/lib/memlimits");
+  for (const v1 of [false, true]) {
+    const dir = v1 ? "/sys/fs/cgroup/memory/" : "/sys/fs/cgroup/";
+    const held = {}; // what the kernel says of the group
+    const says = (processes, films) => {
+      held[`${dir}${v1 ? "memory.usage_in_bytes" : "memory.current"}`] = `${(processes + films) * GB}\n`;
+      held[`${dir}memory.stat`] = `anon ${processes * GB}\ninactive_anon 0\ninactive_file ${films * GB}\nactive_file 0\n`;
+    };
+    held["/proc/self/cgroup"] = v1 ? "4:memory:/\n" : "0::/\n";
+    held[`${dir}${v1 ? "memory.limit_in_bytes" : "memory.max"}`] = `${4 * GB}\n`;
+    const real = fs.readFileSync;
+    const platform = process.platform;
+    Object.defineProperty(process, "platform", { value: "linux" });
+    t.mock.method(fs, "readFileSync", (p, ...a) => {
+      if (held[p] !== undefined) return held[p];
+      if (/^\/(proc|sys)\//.test(p)) throw new Error("ENOENT");
+      return real(p, ...a);
+    });
+    t.mock.method(os, "totalmem", () => 64 * GB);
+    t.mock.method(os, "freemem", () => 48 * GB);
+    memlimits._reset();
+    try {
+      await machine({ logical: 16 }, async () => {
+        Object.assign(B.deps, { totalmem, freemem });
+        const next = () => budget.admit({ cost: 2.4, memMb: budget.memOf(P4K), running: 2.4 });
+        says(0.7, 3.2); // a server, one encoder, and the kernel's copy of what they read
+        assert.equal(next().ok, true);
+        says(2.6, 1.3); // two encoders of 4K more
+        assert.deepEqual(next(), { ok: false, why: "memory" }, "one more would be killed by the kernel, or the server would");
+      });
+    } finally { Object.defineProperty(process, "platform", { value: platform }); t.mock.restoreAll(); memlimits._reset(); }
+  }
 });
 
 test("the override: a fixed number is a plain count again; 'auto' and nonsense are automatic; before start() it is the old 2", async () => {

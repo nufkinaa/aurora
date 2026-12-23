@@ -27,6 +27,7 @@ const { execFile } = require("child_process");
 const lazy = require("../lib/lazy");
 const settingsLib = lazy(require, "../lib/settings");
 const cpucountLib = lazy(require, "../lib/cpucount");
+const memlimitsLib = lazy(require, "../lib/memlimits");
 
 const HEADROOM = 0.7;
 const COST_REF = 1.23; // 1080p HEVC → 1080p H.264 at 24 fps: "one transcode"
@@ -53,8 +54,9 @@ const deps = {
   // affinity mask, a container's cpuset, a cgroup CPU quota). Counted once a minute there:
   // listing them (os.cpus) takes 0.5–1 ms on Windows, and one Play asks about ten times.
   logical: () => cpucountLib().count(),
-  totalmem: () => os.totalmem(),
-  freemem: () => os.freemem(),
+  // the machine's memory, or the container's when it has a limit of its own
+  totalmem: () => memlimitsLib().limits().total,
+  freemem: () => memlimitsLib().free(),
   now: () => Date.now(),
   ffmpeg: () => require("../config").FFMPEG,
   cacheFile: () => path.join(require("../config").CACHE_DIR, "encode-calibration.json"),
