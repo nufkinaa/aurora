@@ -275,7 +275,9 @@ const run = ({ force = false, why = "the daily copy" } = {}) => {
       try { fs.rmSync(staged.dir, { recursive: true, force: true }); } catch {}
     }
     const st = loadState();
-    if (made && !staged.warnings.length) st.lastSummary = staged.summary;
+    // (also when it had shrunk: said once and rotated nothing away, as the daily backup
+    // does; against the numbers from before, every copy after it would do so for good)
+    if (made && staged.summary.profiles != null) st.lastSummary = staged.summary;
     st.lastRun = { at: now, ok: failed === 0, why, name: staged.name, size: staged.size, warnings: staged.warnings, made, skipped, failed, drives: due.length, secretsLeftOut: staged.secretsLeftOut };
     saveState();
     console.log(`[drive-copies] ${staged.name} (${Math.round(staged.size / 1024)} KB): copied to ${made} of ${due.length} drive(s)${skipped ? `, ${skipped} skipped` : ""}${failed ? `, ${failed} FAILED` : ""}`);

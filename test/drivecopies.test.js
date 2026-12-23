@@ -309,6 +309,25 @@ test("a copy that keeps failing raises one warning after 3 days; a full drive is
   } finally { ops.deps.statfs = realStatfs; }
 });
 
+test("a household that became smaller on purpose: the first copy says so and rotates nothing away, the ones after it are ordinary again", async () => {
+  const r = fakeRoot();
+  const a = tmp("driveA");
+  const h = harness(r, [{ id: a, name: "A", mount: a }]);
+  dc.setSettings({ enabled: true });
+  put(r.dataDir, "profiles.json", profiles(["Noa", "Ari", "Test one", "Test two", "Test three"]));
+  const counts = [];
+  const warned = [];
+  for (let day = 0; day < 25; day++) {
+    if (day === 2) put(r.dataDir, "profiles.json", profiles(["Noa", "Ari"])); // three test people deleted
+    h.set(h.at() + DAY);
+    await dc.run({ force: true });
+    if ((await dc.status()).lastRun.warnings.length) warned.push(day);
+    counts.push(namesIn(path.join(a, "Aurora", ".backups")).length);
+  }
+  assert.deepEqual(warned, [2]);
+  assert.ok(counts[24] <= 11, `7 dailies and up to 4 weeklies, not ${counts[24]}`);
+});
+
 test("the drive that holds the daily backups gets no second copy beside them: it is listed as covered", async () => {
   const r = fakeRoot();
   const sys = path.dirname(r.dataDir); // the "drive" the data (and data/backups) is on
