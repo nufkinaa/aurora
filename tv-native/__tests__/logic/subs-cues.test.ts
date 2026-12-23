@@ -1,9 +1,7 @@
 // Reading subtitle files and finding the cue on screen (playback/cues.ts).
-import {
-  cueTextAt,
-  parseTs,
-  parseVtt,
-} from '../../src/playback/cues';
+import {Cue, cuesAt, parseTs, parseVtt} from '../../src/playback/cues';
+
+const cueTextAt = (cues: Cue[] | null, t: number) => cuesAt(cues, t).text;
 
 const BOM = String.fromCharCode(0xfeff);
 
@@ -132,6 +130,9 @@ describe('the cue on screen', () => {
   test('two cues at once are both shown, in order', () => {
     expect(cueTextAt(cues, 6.5)).toBe('two\nthree');
     expect(cueTextAt(cues, 7.5)).toBe('three');
+  });
+  test('and till when: its own end, the next one, or never', () => {
+    expect([0, 1, 5, 6.5, 7.5, 12, 30].map(t => cuesAt(cues, t).till)).toEqual([1, 3, 6, 7, 8, 20, Infinity]);
   });
   test('stateless: a delay nudge or a seek either way lands on the right cue at once', () => {
     const delayed = (clock: number, delay: number) => cueTextAt(cues, clock - delay);

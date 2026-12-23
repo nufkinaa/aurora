@@ -1,5 +1,6 @@
 // What the TV draws over the film, where two of its things meet: a line of news and the picture of
 // another second, a card and the bar, the skip button and a button somebody is on his way to.
+import {act} from 'react-test-renderer';
 import {drawn, film, key, mockServer, mockVideo, open, report, said, start, wait} from './player-rig';
 import {along} from '../../src/playback/face/Light';
 
@@ -13,6 +14,21 @@ test('OK: the film is told at once, not with the drawing of the bar', async () =
   await key('select');
   await key('select');
   expect(mockVideo.does).toEqual(['pause', 'resume']);
+});
+
+test('subtitles come with their first word and go with their last', async () => {
+  (globalThis as {fetch?: unknown}).fetch = jest.fn(async () => ({ok: true, status: 200, text: async () => 'WEBVTT\n\n00:00:05.090 --> 00:00:06.310\nHello there\n', headers: {get: () => null}}));
+  await open(film);
+  await start();
+  await act(async () => mockVideo.props.onProgress({currentTime: 5, playableDuration: 60, seekableDuration: 0}));
+  await act(async () => void jest.advanceTimersByTime(80));
+  expect(said()).not.toContain('Hello there');
+  await act(async () => void jest.advanceTimersByTime(25));
+  expect(said()).toContain('Hello there');
+  await act(async () => void jest.advanceTimersByTime(1190));
+  expect(said()).toContain('Hello there');
+  await act(async () => void jest.advanceTimersByTime(30));
+  expect(said()).not.toContain('Hello there');
 });
 
 describe('the marker', () => {

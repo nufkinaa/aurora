@@ -1,10 +1,11 @@
-// The subtitles, drawn here and not by the native player, in the person's own look. It looks five times
-// a second and draws only when the words change, so the player around it is never drawn for them.
+// The subtitles, drawn here and not by the native player, in the person's own look. It looks when the
+// words change, and five times a second for a film that was moved; only new words are drawn, so the
+// player around it is never drawn for them.
 import React, {useEffect, useState} from 'react';
 import {StyleSheet, View} from 'react-native';
 import {CueText} from '../../playerOptions';
 import type {CueLook} from '../../subStyle';
-import {Cue, cueTextAt} from '../cues';
+import {Cue, cuesAt} from '../cues';
 
 const LOOK_MS = 200;
 
@@ -22,10 +23,18 @@ export default React.memo(function Cues({cues, time, late, sizePx, look, bottom,
   const [text, setText] = useState('');
   useEffect(() => {
     if (!cues?.length) return setText('');
-    const tick = () => setText(cueTextAt(cues, time() - late));
+    let was = NaN;
+    let timer: ReturnType<typeof setTimeout>;
+    const tick = () => {
+      const at = time() - late;
+      const now = cuesAt(cues, at);
+      setText(now.text);
+      // (a film that stands has no next words)
+      timer = setTimeout(tick, at === was ? LOOK_MS : Math.max(10, Math.min(LOOK_MS, (now.till - at) * 1000)));
+      was = at;
+    };
     tick();
-    const iv = setInterval(tick, LOOK_MS);
-    return () => clearInterval(iv);
+    return () => clearTimeout(timer);
   }, [cues, time, late]);
   if (!text) return null;
   return (
