@@ -30,6 +30,9 @@ const data = () => {
 };
 const save = () => deps.store.save();
 const capsOf = (w) => ({ hevc: !!w.hevc, id: w.caps || null, mc: !!w.mc });
+// The copy a ready wish is about, as the device will ask for it: the quality, and which of the
+// file's sounds when that is not the first ("720~a1", media/offline.js).
+const copyOf = (w) => `${w.readyQuality || w.quality}${w.readySound ? `~a${w.readySound}` : ""}`;
 
 // What a client sees: the wish, plus how far the server's copy is when it is
 // ready (the copy's own status — a client may poll /api/offline/status too).
@@ -46,7 +49,7 @@ const publicWish = (w) => {
   };
   if (w.state === "ready" && w.libraryId) {
     try {
-      const st = deps.offline.status(w.libraryId, w.readyQuality || w.quality, capsOf(w));
+      const st = deps.offline.status(w.libraryId, copyOf(w), capsOf(w));
       out.copy = { state: st.state, progress: st.progress || (st.state === "ready" ? 1 : 0), sizeBytes: st.sizeBytes || null, error: st.error || null };
     } catch {}
   }
@@ -149,7 +152,7 @@ const remove = (profileId, id, { saved = false } = {}) => {
   const gone = [w, ...(saved ? [] : data().filter((x) => x.parentId === w.id))];
   for (const x of gone) {
     if (!saved && x.asked && x.libraryId) {
-      try { deps.offline.cancel(x.libraryId, x.readyQuality || x.quality, capsOf(x), { who: `wish:${x.id}` }); } catch {}
+      try { deps.offline.cancel(x.libraryId, copyOf(x), capsOf(x), { who: `wish:${x.id}` }); } catch {}
     }
   }
   const ids = new Set(gone.map((x) => x.id));
@@ -212,7 +215,8 @@ const makeReady = (w, libId, { quiet = false } = {}) => {
   // copies, and the copy folder keeps it a few days, in case the phone only comes back
   // tomorrow.
   try {
-    const st = deps.offline.prepare(libId, q, capsOf(w), { keepMs: KEEP_COPY_MS, person: true, who: `wish:${w.id}` });
+    w.readySound = deps.soundOf(w.profileId, libId);
+    const st = deps.offline.prepare(libId, copyOf(w), capsOf(w), { keepMs: KEEP_COPY_MS, person: true, who: `wish:${w.id}` });
     w.asked = st && (st.state === "queued" || st.state === "working");
     if (st && st.state === "error") w.note = [w.note, `The server could not prepare it yet: ${st.error}.`].filter(Boolean).join(" ");
     else if (st && st.state === "ready") pushReady(w);
@@ -339,11 +343,11 @@ const pushReady = (w) => {
 };
 const copyReady = (libId, q) => {
   if (!deps) return;
-  // (an original has a word more for what this device hears: original~a1~mc)
-  const made = String(q).startsWith("original") ? "original" : String(q);
+  // (an original's sound is said in its own way, by what this device hears: original~a1~mc)
+  const plain = (v) => (String(v).startsWith("original") ? "original" : String(v));
   let changed = false;
   for (const w of data()) {
-    if (w.state !== "ready" || w.libraryId !== libId || (w.readyQuality || w.quality) !== made) continue;
+    if (w.state !== "ready" || w.libraryId !== libId || plain(copyOf(w)) !== plain(q)) continue;
     w.asked = false;
     pushReady(w);
     tell(w);
@@ -378,6 +382,13 @@ const realDeps = () => {
     probed: (id) => {
       const e = require("./scanner").resolve(id);
       return !!(e && require("./metadata").getCached(e.path));
+    },
+    // The sound a person's copy carries: the site and the phone app ask for this one by themselves
+    // (defaultSound), and another one would be made a second time while they wait.
+    soundOf: (profileId, id) => {
+      const scanner = require("./scanner");
+      const audioTracks = scanner.audioTracksOf(require("./metadata").getCached((scanner.resolve(id) || {}).path)); // (the library's own list may be older than the probe)
+      return audioTracks ? require("./overnight")._internals.startTrack({ ...scanner.findById(id), audioTracks }, [profileId]) : 0;
     },
     findLibraryPlayable: (identity) => require("./identity").findLibraryPlayable(identity),
     liveJobs: () => require("./downloads").list().filter((j) => ["pending", "approved", "downloading"].includes(j.status)),

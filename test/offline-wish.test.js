@@ -19,6 +19,7 @@ const fresh = ({ library = {}, options = null, live = [] } = {}) => {
     library, // "tt|s|e" -> { id, title }
     paths: {}, // destPath -> library id
     probed: new Set(),
+    sounds: {}, // library id -> which of its sounds this person hears
     live,
     options: options || ((id) => ({ options: ["original", "1080", "720", "480"].map((quality) => ({ quality })) })),
     prepState: "queued",
@@ -37,6 +38,7 @@ const fresh = ({ library = {}, options = null, live = [] } = {}) => {
     },
     idForPath: (p) => world.paths[p] || null,
     probed: (id) => world.probed.has(id),
+    soundOf: (profileId, id) => world.sounds[id] || 0,
     findLibraryPlayable: (w) => world.library[`${w.imdbId}|${w.season ?? ""}|${w.episode ?? ""}`] || null,
     liveJobs: () => world.live,
     broadcast: (profileId, msg) => world.sent.push({ profileId, msg }),
@@ -285,6 +287,30 @@ test("the copy being ready pushes to the ONE browser that asked, once; no pushKe
   world.prepState = "ready";
   wishes.add("p1", film({ pushKey: key }));
   assert.equal(world.pushes.length, 1);
+});
+
+test("a film with several sounds: the copy is made with the one this person hears, which the device then asks for", () => {
+  fresh();
+  const key = "a".repeat(64);
+  wishes.add("p1", film({ pushKey: key }));
+  world.paths["/p.mkv"] = "libp";
+  world.probed.add("libp");
+  world.sounds.libp = 1; // (the English dub of an anime)
+  wishes.landed(job(), "/p.mkv");
+  assert.deepEqual(world.prepared.map((p) => [p.id, p.q]), [["libp", "720~a1"]]);
+  assert.equal(wishes.list("p1")[0].readyQuality, "720", "the device is told the plain quality, as ever");
+  copyReady("libp", "720");
+  assert.equal(world.pushes.length, 0, "the copy with the other sound is not this one");
+  copyReady("libp", "720~a1");
+  assert.equal(world.pushes.length, 1);
+  // Cancel stops that one
+  const again = wishes.add("p1", film({ deviceId: DEV2, imdbId: "tt1000009" })).wish;
+  world.sounds.lib9 = 2;
+  world.paths["/9.mkv"] = "lib9";
+  world.probed.add("lib9");
+  wishes.landed(job({ imdbId: "tt1000009" }), "/9.mkv");
+  wishes.remove("p1", again.id);
+  assert.deepEqual(world.cancelled, [{ id: "lib9", q: "720~a2" }]);
 });
 
 test("Cancel stops the copy the server was preparing for the wish; Dismiss of a failed one asks nothing of the server; other profiles can't touch it", () => {
