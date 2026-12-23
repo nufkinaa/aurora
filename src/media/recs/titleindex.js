@@ -178,6 +178,17 @@ const fromCard = (item) => {
   };
 };
 
+// TMDB files a series under two genres at once ("Sci-Fi & Fantasy", "Action & Adventure").
+// Where the catalogue's card names one half, the other is not its genre: `g` without it.
+const LUMPS = { 10759: ["Action", "Adventure"], 10765: ["Sci-Fi", "Fantasy"] };
+const unlumped = (g, card, gid = []) => {
+  const not = gid.flatMap((id) => {
+    const said = (LUMPS[id] || []).filter((x) => card.includes(x));
+    return said.length === 1 && g.includes(said[0]) ? LUMPS[id].filter((x) => x !== said[0]) : [];
+  });
+  return g.filter((x) => !not.includes(x));
+};
+
 const put = (rec) => {
   if (!rec || !rec.id) return null;
   const s = open();
@@ -187,7 +198,7 @@ const put = (rec) => {
   // genres learned from a catalogue card survive the upgrade to a full record
   if (cur && cur.g && cur.g.length && !rec.lite) {
     rec.g = canonGenres([...cur.g, ...rec.g]);
-    if (cur.cg) rec.cg = 1;
+    if (cur.cg) { rec.cg = 1; rec.g = unlumped(rec.g, cur.g, rec.gid); }
   }
   if (cur && !rec.poster) rec.poster = cur.poster;
   if (cur && !rec.backdrop) rec.backdrop = cur.backdrop;
@@ -208,14 +219,15 @@ const noteCards = (items) => {
     if (!item || !item.imdbId) continue;
     const cur = s.data.titles[item.imdbId];
     if (cur) {
-      if (!cur.cg && (item.genres || []).length) {
-        // (another record, not the same one changed: vectors and themes are kept per record)
-        const g = canonGenres([...item.genres, ...(cur.g || [])]);
-        s.data.titles[cur.id] = { ...cur, cg: 1, g };
-        saveSoon(cur.id);
-        // (10765, TMDB's lumped genre, weighs more once a card has confirmed it: features.js)
-        if (g.join("|") !== (cur.g || []).join("|") || (cur.gid || []).includes(10765)) changed++;
-      }
+      const card = canonGenres(item.genres);
+      if (!card.length) continue;
+      const had = cur.g || [];
+      const g = unlumped(cur.cg ? had : canonGenres([...card, ...had]), card, cur.gid);
+      if (cur.cg && g.length === had.length) continue;
+      // (another record, not the same one changed: vectors and themes are kept per record)
+      s.data.titles[cur.id] = { ...cur, cg: 1, g };
+      saveSoon(cur.id);
+      if (g.join("|") !== had.join("|")) changed++;
       continue;
     }
     const rec = fromCard(item);

@@ -76,6 +76,32 @@ test("genres learnt from a card reach whoever has read the record already", () =
   useMemory();
 });
 
+test("a series' card says Fantasy: TMDB's 'Sci-Fi & Fantasy' does not make it Sci-Fi, whichever of the two comes first", () => {
+  const id = idOf(7);
+  const card = { imdbId: id, type: "show", title: "Dragons", genres: ["Drama", "Fantasy"] };
+  const learnt = () => fromTmdb({ id: 7, name: "Dragons", genres: [{ id: 10765, name: "Sci-Fi & Fantasy" }, { id: 10759, name: "Action & Adventure" }], external_ids: { imdb_id: id } }, "tv");
+  const want = ["Drama", "Fantasy", "Action", "Adventure"]; // (nothing speaks against either half of the other pair)
+  useMemory();
+  titleindex.noteCards([card]);
+  titleindex.put(learnt()); // as its page and somebody's watching it do: without the card's words
+  assert.deepEqual(titleindex.get(id).g, want);
+  titleindex.put(learnt());
+  assert.deepEqual(titleindex.get(id).g, want, "learnt again after six weeks");
+  useMemory();
+  titleindex.put(learnt());
+  assert.ok(titleindex.get(id).g.includes("Sci-Fi"), "no card yet: it may be either");
+  titleindex.noteCards([card]);
+  assert.deepEqual(titleindex.get(id).g, want);
+  // one that is on disk with both, from before
+  useMemory({ v: 1, titles: { [id]: { ...learnt(), g: ["Drama", "Fantasy", "Sci-Fi", "Action", "Adventure"], cg: 1 } }, tm: {}, miss: {}, lists: {} });
+  assert.equal(titleindex.noteCards([card]), 1);
+  assert.deepEqual(titleindex.get(id).g, want);
+  assert.equal(titleindex.noteCards([card]), 0);
+  assert.equal(titleindex.noteCards([{ ...card, genres: ["Sci-Fi"] }]), 0, "a card that says otherwise does not take the last one away");
+  assert.deepEqual(titleindex.get(id).g, want);
+  useMemory();
+});
+
 test("how long a series' episodes are, when TMDB has no usual length for it", () => {
   const show = (over) => fromTmdb({ id: 9, name: "Show", external_ids: { imdb_id: idOf(9) }, ...over }, "tv").rt;
   assert.equal(show({ episode_run_time: [45], last_episode_to_air: { runtime: 70 } }), 45);
