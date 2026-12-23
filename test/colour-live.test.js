@@ -112,6 +112,18 @@ test("a film whose filters failed is plain until the next start, not for ever", 
   }
 });
 
+test("two pictures of one film whose filters fail: each of them is encoded another way from then on, not only the first to fail", async () => {
+  await machine(235);
+  ladder._internals.seedFacts("film-8", { ...HDR });
+  const input = async (name) => (await ladder.encInput({ url: "film.mkv", extra: [] }, { key: "film-8", name, fmt: null, audio: 0, jit })).enc;
+  await lines(async () => {
+    const both = [await input("h264"), await input("h264-720")]; // (two people in it, both encoders running)
+    // (true: jit lets go of the arguments that job was started with)
+    assert.deepEqual(both.map((enc) => enc.onExit(1, "[Parsed_zscale_1] code 3074: no path between colorspaces")), [true, true]);
+    assert.equal((await input("h264-720")).onExit, null);
+  });
+});
+
 test("a library film's colours come from what is kept of it: no probe, and none that can run out of time", async () => {
   await machine(235);
   const file = path.join(tmp, "not there to be probed.mkv");
@@ -142,7 +154,10 @@ test("real ffprobe: the filters failed on a film: its stream, its pictures and i
   await lines(() => assert.equal(tonemap.vetoFile(file, "[Parsed_zscale_1] code 3074: no path between colorspaces"), true, "the copy is made again, without them"));
   assert.equal(await tonemap.mapped(file, "scale=-2:90"), null);
   assert.equal((await tonemap.sourceFacts(`${file}:${mtimeMs}`, file)).veto, true);
-  assert.equal(tonemap.vetoFile(file, "[Parsed_zscale_1] code 3074"), false, "once");
+  // a second copy (another size, for somebody else) that was being made with them when the first one failed
+  let again;
+  assert.deepEqual(await lines(() => { again = tonemap.vetoFile(file, "[Parsed_zscale_1] code 3074"); }), [], "said once");
+  assert.equal(again, true, "it is made again as well");
 });
 
 test("real ffmpeg: a film converted for the TV: what a title page is warming up is not another viewer", { skip: media.skip, timeout: 60000 }, async () => {

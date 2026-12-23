@@ -566,11 +566,12 @@ const vfFor = (f, { scale, outHeight = 0, busy = false, label = "", from = null 
 // way on every retry: a title that plays grey without the filter and not at all with
 // it. The first such failure switches tone mapping off for that source until
 // restart. Failures that are not about the filters (a torrent's bad piece, a kill)
-// change nothing.
+// change nothing. (True for every job that failed on them, also when another said so first: two
+// pictures of one film fail side by side, and each has to be made again without them.)
 const veto = (f, stderr) => {
-  if (!f || f.veto || !/zscale|tonemap|lut[13]d|filter/i.test(String(stderr || ""))) return false;
+  if (!f || !/zscale|tonemap|lut[13]d|filter/i.test(String(stderr || ""))) return false;
+  if (!f.veto) console.log("[tonemap] the filter chain failed on this source — plain encode from now on");
   f.veto = true;
-  console.log("[tonemap] the filter chain failed on this source — plain encode from now on");
   return true;
 };
 
