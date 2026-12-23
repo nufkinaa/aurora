@@ -299,13 +299,48 @@ test("the phone's offline queue: real played time, bounded, dated by the phone b
   // more played than the phone's own clock let pass → the span (+ the bank)
   const lie = telemetry.addOfflinePlay({ reportId: "off-lie001", content: "Saved film 2", played: 9000, duration: 5400, firstAt: T0 - 600 * 1000, lastAt: T0 - 100 * 1000 });
   assert.equal(lie.session.watchedSec, 500 + watchtime.BANK_MAX_SEC);
-  // a phone whose clock is a day ahead: dated now, not tomorrow
+  // a phone whose clock is a day ahead: it ended now, not tomorrow, and all of it was watched
   const fut = telemetry.addOfflinePlay({ reportId: "off-fut001", content: "Saved film 3", played: 600, firstAt: T0 + 86400000, lastAt: T0 + 86400000 + 600000 });
-  assert.equal(Date.parse(fut.session.startedAt), T0);
-  assert.ok(fut.session.watchedSec <= watchtime.BANK_MAX_SEC, "no span measurable from a clock in the future");
+  assert.deepEqual([fut.session.startedAt, fut.session.endedAt].map(Date.parse), [T0 - 600000, T0]);
+  assert.equal(fut.session.watchedSec, 600);
   assert.equal(telemetry.addOfflinePlay({ reportId: "x", content: "Bad", played: 5 }).error, "bad report");
   assert.equal(telemetry.addOfflinePlay({ reportId: "off-neg001", content: "Bad", played: -5 }).error, "bad report");
   assert.equal(telemetry.sessions.data.filter((s) => s.offline).length, 3);
+});
+
+test("the phone's offline queue: a sitting that was heard, whose answer got lost, and that went on, counts to its end", () => {
+  const sent = (minutes) => telemetry.addOfflinePlay({ reportId: "off-going1", content: "Saved film", played: minutes * 60, duration: 5400, position: minutes * 60,
+    firstAt: T0, lastAt: T0 + minutes * 60000, profile: "Ann", profileId: "pid-Ann" });
+  t = T0 + 20 * 60000;
+  assert.equal(sent(20).session.watchedSec, 1200);
+  // (no answer came: the phone sends the same sitting again, with all that has played by then)
+  t = T0 + 80 * 60000;
+  assert.deepEqual(sent(80), { ok: true, duplicate: true });
+  assert.deepEqual(sent(20), { ok: true, duplicate: true }, "an older copy of it that comes late takes nothing back");
+  const all = sessionsOf("Saved film");
+  assert.equal(all.length, 1);
+  assert.deepEqual([all[0].watchedSec, all[0].position, Date.parse(all[0].startedAt), Date.parse(all[0].endedAt)], [4800, 4800, T0, t]);
+});
+
+test("a film paused in a tab that is out of sight is one sitting: the browser lets it report once a minute", () => {
+  const c = makeClient("Ann", "Desktop");
+  const F = "Paused in a tab";
+  let pos = 0;
+  newReport(c, F, pos, 7200, 0);
+  const play = () => { for (let i = 0; i < 24; i++) { step(5); pos += 5; newReport(c, F, pos, 7200, 5); } };
+  // (the server looks for quiet players every 15 s: once somewhere between 45 and 60 s after a report)
+  const hidden = (minutes) => { newReport(c, F, pos, 7200, 0, "paused"); for (let i = 0; i < minutes; i++) { for (const s of [10, 15, 15, 15]) { step(s); telemetry.sweep(t); } step(5); newReport(c, F, pos, 7200, 0, "paused"); } };
+  play();
+  hidden(20);
+  play();
+  assert.deepEqual(sessionsOf(F).map((s) => [s.live, s.watchedSec]), [[true, 240]]);
+  // …and it is over after half an hour, as on a TV, and stays over for as long as it stands there
+  hidden(31);
+  const starts = telemetry.sessions.data.length;
+  assert.equal(sessionsOf(F)[0].endReason, "paused");
+  hidden(60);
+  assert.equal(telemetry.sessions.data.length, starts);
+  assert.equal(telemetry.liveSessionOf(c.id), null);
 });
 
 test("the same title going on after a moment (a player remade, a socket back): the seconds in between still count, once", () => {

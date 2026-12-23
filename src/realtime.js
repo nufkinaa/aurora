@@ -162,8 +162,9 @@ const BEAT_MAX_SEC = 300;
 //   quiet      the player said "Watching" but has sent nothing for SILENT_MS:
 //              not counted as watching; gone at the heartbeat deadline
 const SILENT_MS = 45 * 1000;
+const SILENT_STILL_MS = 2 * 60 * 1000; // (…and not playing: a silent tab out of sight speaks once a minute; telemetry.js STALE_STILL_MS)
 const presenceOf = (c, nowMs = Date.now()) => {
-  if (c.activity === "Watching" && c.lastMsgAt && nowMs - c.lastMsgAt > SILENT_MS) return "quiet";
+  if (c.activity === "Watching" && c.lastMsgAt && nowMs - c.lastMsgAt > (c.playState === "playing" ? SILENT_MS : SILENT_STILL_MS)) return "quiet";
   if (c.activity === "Watching") return c.playState === "playing" ? "watching" : "paused";
   if (c.visible === false) return "away";
   if (!c.profile && !c.profileId) return "wall";

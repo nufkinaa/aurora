@@ -122,6 +122,15 @@ test("a server restart: nobody is remembered; a live session is closed where it 
   assert.equal(s.position, 1200);
 });
 
+test("a film that stands paused in a tab out of sight stays 'paused': the browser lets it speak once a minute", () => {
+  const c = add();
+  const at = Date.now();
+  say(c, { type: "hello", profile: "Ann", hb: 60 }, at);
+  say(c, { type: "activity", action: "Watching", details: "Paused film", position: 60, duration: 600, played: 0, state: "paused" }, at);
+  for (const sec of [10, 46, 61]) assert.equal(realtime.presenceOf(c, at + sec * 1000), "paused", `${sec} s after its last word`);
+  assert.equal(realtime.presenceOf(c, at + 121000), "quiet");
+});
+
 test("a player that said Watching and then went silent for 45 s is 'quiet': not counted as watching", () => {
   const c = add();
   const t = Date.now();
