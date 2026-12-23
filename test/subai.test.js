@@ -494,6 +494,26 @@ test("a batch that fails stops the ones not begun, and what was spent is counted
   assert.ok(Math.abs(subai._internals.dayUse().usd - spent - 0.002) < 1e-9);
 });
 
+test("the model's service away for a moment in the middle of a film: it is left alone for half a minute, and the rest is translated", async (t) => {
+  // four at once are soon the failures in a row after which lib/upstream.js asks nobody for 30 s
+  const film = newFilm(400);
+  let n = 0;
+  const waits = [];
+  swap(t, {
+    model: async (...a) => {
+      if (++n >= 4 && !waits.some((ms) => ms > 30e3)) throw Object.assign(new Error("openrouter.ai is not answering — not asked again for 30 s"), { status: 503 });
+      return fakeModel(...a);
+    },
+    wait: async (ms) => { waits.push(ms); },
+  });
+  calls.length = 0;
+  subai.ensure(idOf(film));
+  await idle();
+  assert.equal(subsync.parse(fs.readFileSync(aiFile(film), "utf8")).length, 400);
+  assert.equal(calls.length, 15, "what was translated before is not paid for again");
+  assert.equal(waits.filter((ms) => ms > 30e3).length, 1);
+});
+
 test("the model's service away: not this title's fault, so an hour and not a week, and a player that asks gets it at once", async (t) => {
   const film = newFilm();
   let down = true;
@@ -621,6 +641,7 @@ test("a player that asks while the background is asking waits no longer than on 
   const { asked, answer } = slow(t);
   calls.length = 0;
   subai.landed(film, ["p-he"]);
+  while (!asked.length) await new Promise((r) => setTimeout(r, 2));
   const r = await call("POST", "/api/subtitles/fetch", { id: idOf(film), lang: "he" });
   assert.deepEqual(r.body, { tracks: [], ai: "translating" });
   assert.deepEqual(asked, [undefined]);

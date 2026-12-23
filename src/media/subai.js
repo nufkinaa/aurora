@@ -318,18 +318,22 @@ const cuesOfTrack = async (track, video) => {
   return text ? deps.subsync().parse(text) : [];
 };
 
-// fn over the list, `n` side by side. The first failure stops what has not begun, and
-// is thrown once what has begun is over (its cost is counted like any other).
+// fn over the list, `n` side by side. The first failure stops what has not begun, and once
+// what has begun is over (its cost is counted like any other) it is thrown; or, when it is
+// one that passes, what was not done is answered.
 const inLanes = async (list, n, fn) => {
-  let next = 0;
+  const left = [...list];
+  const undone = [];
   let failed = null;
   const lane = async () => {
-    while (next < list.length && !failed) {
-      try { await fn(list[next++]); } catch (e) { failed = failed || e; }
+    while (left.length && !failed) {
+      const x = left.shift();
+      try { await fn(x); } catch (e) { undone.push(x); if (!failed || failed.passing) failed = e; }
     }
   };
   await Promise.all(Array.from({ length: Math.min(n, list.length) }, lane));
-  if (failed) throw failed;
+  if (failed && !failed.passing) throw failed;
+  return [...undone, ...left];
 };
 
 // Translate `cues` -> { cues (translated), kept, usd, calls, tokens }.
@@ -374,9 +378,15 @@ const translateCues = async (cues, from, { maxUsd = opts().maxUsd, meter = { usd
   };
   // The first alone: it writes the cache the others read (a tenth of the price). A film
   // is about 40 calls: one after the other it took minutes that somebody waits for.
+  // When the service goes away in the middle, four at once are soon enough failures for
+  // lib/upstream.js to leave it alone for half a minute: what is left is asked for after
+  // that, again one alone first (it throws when the service is still away).
   const one = async (b) => take(await askBatch(b, from, context), b.items);
-  if (list.length) await one(list[0]);
-  await inLanes(list.slice(1), o.atOnce, one);
+  for (let left = list; left.length; ) {
+    await one(left[0]);
+    left = await inLanes(left.slice(1), o.atOnce, one);
+    if (left.length) await deps.wait(31e3);
+  }
   // what came back missing or untranslated: asked again in small batches, alone
   const missing = items.filter((it) => !answers[it.id]);
   if (missing.length) {
