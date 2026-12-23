@@ -115,6 +115,18 @@ test('the soundbar is still waking, or headphones were put on: a sound that foun
   expect(last()).toEqual(['ac3', 'eac3']);
 });
 
+test('a month is a month: a film that fails the same way again does not keep the rest off any longer', async () => {
+  const day = 24 * 3600 * 1000;
+  await av.noteLie({passthrough: ['dts']});
+  await av.noteLie({video: ['dv:8']});
+  await wait(20 * day);
+  await av.noteLie({video: ['dv:8']});
+  expect(last()).toEqual(['ac3', 'eac3']);
+  await wait(11 * day);
+  await outputs();
+  expect(last()).toEqual(['ac3', 'eac3', 'dts']);
+});
+
 test('an old film in mono that the output does not take: Dolby Digital in 5.1 goes on', async () => {
   await av.noteLie({passthrough: ['ac3']}, true);
   expect([lies(), last(), av.outputsDolby()]).toEqual(['', ['ac3', 'eac3', 'dts'], true]);

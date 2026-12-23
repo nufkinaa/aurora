@@ -209,8 +209,10 @@ export const noteLie = async (lie: Lies | null, silent = false): Promise<void> =
   if (lie.passthrough?.includes('ac3')) dolby = false; // (at once: the next address is made now)
   try {
     if (!lie.passthrough || ((await stillTakes(lie.passthrough)) && !silent)) {
-      const next = mergeLies(await loadLies(), lie);
-      await AsyncStorage.setItem(LIES_KEY, JSON.stringify({at: Date.now(), lies: next}));
+      const kept = await loadLies();
+      const next = mergeLies(kept, lie);
+      // (one that is known already does not begin the month again, for the others with it)
+      if (JSON.stringify(next) !== JSON.stringify(kept)) await AsyncStorage.setItem(LIES_KEY, JSON.stringify({at: Date.now(), lies: next}));
       console.log('[av] a capability did not hold:', JSON.stringify(lie));
     }
   } catch {}
