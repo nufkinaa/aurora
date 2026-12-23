@@ -12,7 +12,7 @@ import {patchMe, useMe} from './navSection';
 import {enterPerson, leavePerson, onPersonPrefs, personNow, refreshPerson, setProfileReadSink} from './personSync';
 import {readyText} from './readyNotice';
 import {setPrefetchProfile, stopPrefetch} from './prefetch';
-import {connect, disconnect, onMessage, setIdentity} from './realtime';
+import {connect, disconnect, onMessage, onSocketOpen, setIdentity} from './realtime';
 import {replaceEndedToast} from './replaceLogic';
 import {setRootIdentity} from './rootNav';
 import {loadPrefs} from './storage';
@@ -81,9 +81,12 @@ export default function SessionWiring() {
   // once per launch (per server), so every title read after it comes back
   // with how it plays HERE — the file as it is when this box decodes it and
   // the TV / soundbar takes its sound. Signed in by now (the report is behind
-  // the same wall as the library).
+  // the same wall as the library). Asked again whenever the socket opens: a
+  // box is awake before its Wi-Fi, and a report that got lost is owed.
   useEffect(() => {
-    reportCaps(api.postCaps, getBaseUrl());
+    const say = () => void reportCaps(api.postCaps, getBaseUrl());
+    say();
+    return onSocketOpen(say);
   }, [profileId]);
 
   useEffect(() => {
