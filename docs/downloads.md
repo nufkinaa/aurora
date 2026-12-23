@@ -17,7 +17,7 @@ are Aurora's.
 The rules are plain functions with a `DEFAULTS` table each; `config.json` can
 override them with `"downloadHealth"`, `"downloadPriority"` and
 `"downloadEngine"`. Tests: `test/dlhealth`, `dlprio`, `dlfallback`,
-`aria2-args`, and `dlv2-queue`, which plays the whole queue on a fake engine and
+`aria2-args`, `aria2-engine`, `badreleases`, and `dlv2-queue`, which plays the whole queue on a fake engine and
 a fake clock. `tools/dl-rig/` runs the real flows against the real aria2 and a
 swarm that lives on this machine (nothing leaves it).
 
@@ -28,7 +28,8 @@ swarm that lives on this machine (nothing leaves it).
 2. **Queued** by class, then by who has waited longest.
 3. **Fetched** into a staging folder on the local disk.
 4. **Checked.** The file list is checked as soon as it is known (a program, an
-   archive, only a sample or another episode is a fake). The finished file must
+   archive, only a sample, another episode, or a kind of file the library does
+   not list, like `.ts`, is a fake). The finished file must
    be a real video, and its language is read from its audio tracks.
 5. **Landed**: linked (Linux, same disk) or copied into the library under a
    hidden name and then put in place, with subtitles and a cover.
@@ -52,9 +53,12 @@ engine did not answer counts against no download.
 **The next copy** comes from the normal source list: never one already tried or
 blocked, a cinema copy, a dub (unless the first was one) or the wrong size; the
 same resolution first, then one step down, then one step up if it is not much
-bigger. It switches in place: same job, same slot. The copy given up on is
-remembered as dead for three days, or as fake for good. At most four copies, then
-the job waits (15, 30, 60, 120, 240 minutes) and fails in plain words.
+bigger. An ordinary copy far smaller than the one asked for (a remux of 60 GB)
+is taken when nothing of about its size is left. It switches in place: same job, same slot. The copy given up on is
+remembered for three days as dead or as one that did not work, or as fake for good. At most four copies, then
+the job waits (15, 30, 60, 120, 240 minutes) and fails in plain words. A fake, or
+a copy in the wrong language, is never fetched twice: with nothing else left only
+the list is looked at again.
 
 A full disk is not a failure: the job is held with its bytes and carries on when
 there is room.

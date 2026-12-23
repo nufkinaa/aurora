@@ -90,6 +90,16 @@ test("hysteresis: one stray piece does not bring a stalled download back; real b
   assert.equal(H.assess(a, t1 + 30 * 1000, cfg).state, "ok");
 });
 
+test("dead, and then something arrives again (a second source kept it running): not given up on while it picks up", () => {
+  const a = att({ metaAt: T0, connectedAt: T0, lastProgressAt: T0, connections: 2, completed: 1000 });
+  const hs = H.assess(a, T0 + 12 * MIN, cfg);
+  assert.equal(hs.state, "dead");
+  a.completed += 200 * KIB;
+  a.lastProgressAt = T0 + 13 * MIN;
+  const v = H.assess(a, T0 + 13 * MIN + 1000, cfg);
+  assert.deepEqual([v.state, v.code], ["stalled", "recovering"]);
+});
+
 test("the people connected don't have the missing pieces: dead after 6 min instead of 12", () => {
   const a = att({ metaAt: T0, connectedAt: T0, lastProgressAt: T0, completed: 400e6, connections: 6, seeders: 0, avail: 0.6, availLowSince: T0 + 4 * MIN });
   assert.equal(H.assess(a, T0 + 5 * MIN, cfg).state, "stalled");

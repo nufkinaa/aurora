@@ -193,6 +193,19 @@ test("a dead copy: the next-best copy, in place — same job, same place; filed 
   console.log(`[dlv2] dead copy detected ${detect}s after the start, the next copy running at once (${(T - t0) / 1000}s in all)`);
 });
 
+test("nobody shares one torrent, and another torrent of the very same release is alive: that one, not a lower resolution", async () => {
+  await reset();
+  const [A, B, C] = ["a", "b", "c"].map(HASH);
+  for (const h of [A, B, C]) engine.define(h);
+  const release = "Film.2021.1080p.WEB-GROUP";
+  const req = movie(A, { release });
+  sources[req.imdbId] = [source(A, { release }), source(B, { release }), source(C, { quality: "720p" })];
+  const j = downloads.create(req).job;
+  await flush();
+  await runUntil(() => jobOf(j.id).infoHash !== A, 900);
+  assert.equal(jobOf(j.id).infoHash, B);
+});
+
 test("no copy left: it waits and tries again (15, 30, 60, 120, 240 min), then says plainly no one is sharing it — never a loop", async () => {
   await reset();
   const A = HASH("a");
@@ -351,6 +364,74 @@ test("a fake: a program where the film should be is filed as fake (for good) and
   assert.equal(mark.exp, undefined, "a fake does not get better");
 });
 
+test("a film that comes as a kind of file the library does not list (.m2ts) is not fetched: the next copy", async () => {
+  await reset();
+  const [A, B] = ["a", "b"].map(HASH);
+  engine.define(A, { ext: ".m2ts" });
+  engine.define(B);
+  const req = movie(A);
+  sources[req.imdbId] = [source(A), source(B)];
+  const j = downloads.create(req).job;
+  await flush();
+  await run(10);
+  assert.equal(jobOf(j.id).infoHash, B);
+  engine.set(B, 1, "all");
+  await run(10);
+  await until(() => jobOf(j.id).status === "done", "the copy that can be shown");
+  assert.equal(libraryFiles(jobOf(j.id)).length, 1);
+});
+
+test("a fake is fetched once: when no copy is left, the one that failed is tried again, and with nothing but fakes only the list is", async () => {
+  await reset();
+  const [A, B, C] = ["a", "b", "c"].map(HASH);
+  for (const h of [A, B, C]) engine.define(h);
+  const damaged = { invalid: true, video: false, duration: 0 };
+  probes[path.join(engine.stagingDir(A), "file1.mkv")] = damaged;
+  probes[path.join(engine.stagingDir(C), "file1.mkv")] = damaged;
+  const nextRound = async (id) => { T = Date.parse(jobOf(id).retryAt) + 1000; downloads.pumpNow(); await flush(); };
+  // A is a fake with every byte of it here, B has nobody
+  const req = movie(A);
+  sources[req.imdbId] = [source(A), source(B)];
+  const { id } = downloads.create(req).job;
+  await flush();
+  engine.set(A, 1, "all");
+  await run(10);
+  await until(() => jobOf(id).infoHash === B, "the next copy");
+  await runUntil(() => jobOf(id).status === "approved", 900);
+  for (let round = 0; round < 7; round++) {
+    assert.equal(jobOf(id).infoHash, B, `round ${round + 1}: the copy that may come back`);
+    await nextRound(id);
+    await runUntil(() => jobOf(id).status !== "downloading", 900);
+  }
+  assert.equal(engine.log.added.filter((x) => x.startsWith(A)).length, 1);
+  downloads.remove(id);
+  await flush();
+  // a film with nothing but a fake on its list yet
+  const only = movie(C);
+  sources[only.imdbId] = [source(C)];
+  const two = downloads.create(only).job.id;
+  await flush();
+  engine.set(C, 1, "all");
+  await run(10);
+  await until(() => jobOf(two).status === "approved", "the first wait");
+  assert.ok(engine.log.purged.includes(C), "what cannot be used does not lie on the disk for two weeks");
+  for (let round = 0; round < 7; round++) {
+    const asked = lookups;
+    await nextRound(two);
+    await until(() => jobOf(two).status === "approved" && Date.parse(jobOf(two).retryAt) > T, "the next wait");
+    assert.equal(lookups, asked + 1, "the list was looked at");
+  }
+  assert.equal(engine.log.added.filter((x) => x.startsWith(C)).length, 1, "the fake was not fetched again");
+  // …and the day a real one is on the list it comes
+  engine.define(B);
+  sources[only.imdbId] = [source(C), source(B)];
+  await nextRound(two);
+  await until(() => jobOf(two).infoHash === B, "the real one");
+  engine.set(B, 1, "all");
+  await run(10);
+  await until(() => jobOf(two).status === "done", "the real one landing");
+});
+
 test("the listed file is a sample: the feature is fetched instead, from the same copy", async () => {
   await reset();
   const A = HASH("a");
@@ -368,6 +449,128 @@ test("the listed file is a sample: the feature is fetched instead, from the same
   const files = libraryFiles(jobOf(j.id));
   assert.equal(files.length, 1);
   assert.equal(fs.statSync(path.join(config.LIBRARIES.movies[0], `${req.title} (${req.year})`, files[0])).size, 100000, "the feature, not the sample");
+});
+
+test("a film whose title has a word for extras in it is the film", async () => {
+  await reset();
+  const [A, B] = ["a", "b"].map(HASH);
+  engine.define(A, { names: ["The.Bonus.2021.1080p.mkv"] });
+  engine.define(B);
+  const req = movie(A, { title: "The Bonus" });
+  sources[req.imdbId] = [source(A), source(B)];
+  const j = downloads.create(req).job;
+  await flush();
+  await run(10);
+  assert.equal(jobOf(j.id).infoHash, A);
+  assert.deepEqual(badreleases.forTitle(req.imdbId), []);
+});
+
+test("a short film lands: the catalogue knows it is seven minutes long", async () => {
+  await reset();
+  const [A, B] = ["a", "b"].map(HASH);
+  engine.define(A);
+  engine.define(B);
+  const req = movie(A);
+  sources[req.imdbId] = [source(A), source(B)];
+  probes[path.join(engine.stagingDir(A), "file1.mkv")] = { invalid: false, video: true, duration: 7 * 60 };
+  const known = D.seams.minutes;
+  D.seams.minutes = () => 7;
+  try {
+    const j = downloads.create(req).job;
+    await flush();
+    engine.set(A, 1, "all", { speed: 1e6, seeders: 3, connections: 3 });
+    await run(10);
+    await until(() => jobOf(j.id).status === "done" || jobOf(j.id).infoHash !== A, "the short film");
+    assert.equal(jobOf(j.id).infoHash, A);
+    assert.equal(libraryFiles(jobOf(j.id)).length, 1);
+  } finally { D.seams.minutes = known; }
+});
+
+test("big pieces from slow people: bytes that arrive count before the first whole piece is in", async () => {
+  await reset();
+  const [A, B] = ["a", "b"].map(HASH);
+  engine.define(A);
+  engine.define(B);
+  const req = movie(A);
+  sources[req.imdbId] = [source(A), source(B)];
+  const j = downloads.create(req).job;
+  await flush();
+  let arrived = 0;
+  await run(15 * 60, 10, () => engine.set(A, 1, null, { speed: 20000, connections: 2, arrived: (arrived += 200000) }));
+  assert.equal(jobOf(j.id).infoHash, A, "not given up on");
+  assert.equal(D.active.get(j.id).main.hs.state, "slow");
+  await run(5 * 60, 10, () => engine.set(A, 1, null, { speed: 0, connections: 2 }));
+  assert.equal(D.active.get(j.id).main.hs.state, "stalled", "nothing more comes");
+});
+
+test("a big film on disk already (the server was started again as it was finished): the minutes its check takes are not held against it", async () => {
+  await reset();
+  const [A, B] = ["a", "b"].map(HASH);
+  engine.define(A);
+  engine.define(B);
+  const req = movie(A);
+  sources[req.imdbId] = [source(A), source(B)];
+  const j = downloads.create(req).job;
+  await flush();
+  engine.set(A, 1, null, { checking: true });
+  await run(10 * 60);
+  assert.equal(jobOf(j.id).infoHash, A);
+  engine.set(A, 1, "all", { speed: 1, seeders: 1 });
+  await run(10);
+  await until(() => jobOf(j.id).status === "done", "the film");
+});
+
+test("two episodes of one pack: what the one gets does not make the other look alive", async () => {
+  await reset();
+  const A = HASH("a");
+  engine.define(A, { files: 2 });
+  const ep = (n) => downloads.create({ infoHash: A, fileIdx: n - 1, type: "show", imdbId: "tt6600950", title: "Pack Show", season: 1, episode: n, quality: "1080p", sizeBytes: 100000, seeders: 5, profile: "aaaaaaaaaaaa" }).job;
+  const [one, two] = [ep(1), ep(2)];
+  await flush();
+  let got = 0;
+  await run(6 * 60, 10, () => engine.set(A, 1, (got += 1000), { speed: 1e6, connections: 2 }));
+  assert.equal(D.active.get(one.id).main.hs.state, "ok");
+  assert.equal(D.active.get(two.id).main.hs.state, "stalled");
+});
+
+test("a season pack that nobody shares is not the first choice for the next episode because it is 'already downloading'", async () => {
+  await reset();
+  const [A, B, P] = ["a", "b", "d"].map(HASH);
+  engine.define(A);
+  engine.define(B);
+  engine.define(P, { files: 2 });
+  const show = { type: "show", imdbId: "tt6600951", title: "Quiet Pack", season: 1, quality: "1080p", sizeBytes: 100000, seeders: 5, profile: "aaaaaaaaaaaa" };
+  const pack = downloads.create({ ...show, infoHash: P, fileIdx: 1, episode: 2 }).job;
+  await flush();
+  // (details in, nobody to connect to; then somebody for a moment, so that it is not given up on yet)
+  await run(5 * 60);
+  engine.set(P, 2, 1000, { connections: 1 });
+  await run(4 * 60);
+  const one = downloads.create({ ...show, infoHash: A, fileIdx: 0, episode: 1 }).job;
+  sources[show.imdbId] = [source(A), source(B, { seeders: 500 }), source(P, { fileIdx: 0, seeders: 20, pack: true })];
+  await flush();
+  await run(10);
+  engine.fail(A, "unknown error");
+  assert.equal(jobOf(pack.id).health.state, "stalled");
+  await run(10);
+  assert.equal(jobOf(pack.id).infoHash, P);
+  assert.equal(jobOf(one.id).infoHash, B, "the one five hundred people share");
+});
+
+test("a copy that only did not work this time is tried again another week, unlike a fake", async () => {
+  await reset();
+  const [A, B] = ["a", "b"].map(HASH);
+  engine.define(A);
+  engine.define(B);
+  const req = movie(A);
+  sources[req.imdbId] = [source(A), source(B)];
+  const j = downloads.create(req).job;
+  await flush();
+  engine.fail(A, "unknown error");
+  await run(10);
+  assert.equal(jobOf(j.id).infoHash, B);
+  assert.ok(badreleases.match(req.imdbId, { infoHash: A }), "not now");
+  assert.deepEqual(badreleases.forTitle(req.imdbId, T + 7 * 86400e3), []);
 });
 
 test("the bytes are all there and ffprobe says it is not a film: nothing lands, the next copy", async () => {

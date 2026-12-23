@@ -144,6 +144,11 @@ const seams = {
     const meta = await Promise.race([discover.meta(kind, job.imdbId).catch(() => null), new Promise((r) => { const t = setTimeout(() => r(null), 2500); t.unref?.(); })]);
     return (meta && meta.originalLanguage) || null;
   },
+  // how long the film is, in minutes, as its page said (0: not known)
+  minutes: (job) => {
+    const meta = job.imdbId && job.type !== "show" ? require("./discover").metaCached("movie", job.imdbId) : null;
+    return (meta && require("./whichfilm").minutesOf(meta.runtime)) || 0;
+  },
   // does this person want to hear when a download of theirs lands (Settings →
   // "Tell me when a download is ready", prefs.readyNotice; on unless switched off)
   readyNotice: (who) => {
@@ -1494,6 +1499,9 @@ const startJob = async (job) => {
   // being looked for: a dead source never gets past this point, and it is exactly the
   // one a second source is for.
   startPolling();
+  // (nothing but a fake was left to wait with: not that one again, the list as it is now)
+  const known = (job.tried || []).find((x) => sameHash(x.h, job.infoHash) && sameFileAgain(x));
+  if (known) return switchNow(job, rec, { kind: known.kind, why: known.why });
   return runAttempt(job, rec, att);
 };
 
@@ -1657,9 +1665,16 @@ const giveBack = (ms, t) => {
   }
 };
 
-// Fold one status answer into an attempt.
-const sample = (att, f, st, sharers, t, cfg) => {
-  if (f.fraction > att.fraction || !att.lastSampleAt) att.lastProgressAt = t; // the healer's stall clock
+// Fold one status answer into an attempt. `users`: every attempt riding on the torrent.
+// Bytes of a piece still under way are bytes arriving too: with big pieces from slow
+// people the first whole one takes many minutes. In a pack they may be a sibling's: once
+// one of them has got a piece, only this file's own count.
+const sample = (att, f, st, users, t, cfg) => {
+  const own = f.fraction > att.fraction;
+  const more = st.arrived > (att.arrived || 0);
+  if (own) att.pieceAt = t;
+  if (own || !att.lastSampleAt || (more && !users.some((u) => u.att !== att && u.att.pieceAt > att.lastProgressAt))) att.lastProgressAt = t; // the healer's stall clock
+  if (more) att.arrived = st.arrived;
   att.fraction = f.fraction;
   att.completed = f.completed;
   att.length = f.length;
@@ -1667,12 +1682,15 @@ const sample = (att, f, st, sharers, t, cfg) => {
   att.seeders = st.seeders != null ? st.seeders : st.peers || 0;
   att.connections = st.connections != null ? st.connections : st.peers || 0;
   att.rawSpeed = st.downloadSpeed || 0;
-  if (!att.metaAt) att.metaAt = t;
-  if (!att.connectedAt && (att.seeders > 0 || att.connections > 0 || att.rawSpeed > 0 || f.completed > 0)) att.connectedAt = t;
+  // (what is on disk already is being checked, which takes minutes: it is only then that it
+  // begins, for the race as well: nobody is connected to it, and nobody has to be)
+  if (!att.metaAt || st.checking) att.metaAt = t;
+  if (st.checking) att.startedAt = t;
+  if (!att.connectedAt && (att.seeders > 0 || att.connections > 0 || att.rawSpeed > 0 || f.completed > 0 || st.arrived > 0)) att.connectedAt = t;
   if (!att.seededAt && (att.seeders > 0 || att.rawSpeed > 0 || f.completed > 0)) att.seededAt = t;
   // aria2's speed is per TORRENT. Episodes of one pack share it, so each
   // attempt riding on the download is credited an equal share.
-  const share = att.rawSpeed / Math.max(1, sharers);
+  const share = att.rawSpeed / Math.max(1, users.length);
   att.speed = att.lastSampleAt ? dlrace.ewma(att.speed, share, t - att.lastSampleAt, cfg.speedTauSec * 1000) : share;
   att.lastSampleAt = t;
 };
@@ -1778,7 +1796,7 @@ const poll = async () => {
         const done = (st.files || []).find((x) => x.index === att.fileIndex && x.selected && x.length > 0);
         if (done) {
           const f = { ...done, completed: done.length, fraction: 1 };
-          sample(att, f, { ...st, downloadSpeed: 0 }, users.length, t, cfg);
+          sample(att, f, { ...st, downloadSpeed: 0 }, users, t, cfg);
           claimWin(job, rec, att, f, st);
           continue;
         }
@@ -1792,7 +1810,7 @@ const poll = async () => {
 
       const f = aria2.fileProgress(st, att.fileIndex);
       if (!f) continue;                       // torrent details not in yet
-      sample(att, f, st, users.length, t, cfg);
+      sample(att, f, st, users, t, cfg);
       // what the availability check needs (dlhealth.availability)
       att.engine = { files: st.files, pieceLength: st.pieceLength, numPieces: st.numPieces, bitfield: st.bitfield };
 
@@ -1897,7 +1915,7 @@ const completeJob = async (job, rec, file, engineStatus) => {
   // bytes, a renamed sample): ffprobe says, before anything lands in the library
   // (dlfallback.checkProbe).
   const facts = await seams.probe(file.path);
-  const bad = dlfallback.checkProbe(facts, job, file.length);
+  const bad = dlfallback.checkProbe(facts, { type: job.type, minutes: seams.minutes(job) }, file.length);
   if (bad) throw Object.assign(new Error(bad), { fakeFile: true });
   if (active.get(job.id) !== rec) throw Object.assign(new Error("stopped before it was copied"), { quiet: true });
   // Is it in the language it was fetched for? (media/langcheck.js) A copy
@@ -2107,12 +2125,14 @@ const promote = (job, rec, oldOutcome, note) => {
   broadcast(job);
 };
 
-// Every source some OTHER live job is fetching (its own, and its challenger).
+// Every source some OTHER live job is fetching (its own, and its challenger). `running`: a
+// season pack of these is nearly free for a sibling, so it goes first; not one that is
+// stalled.
 const otherSources = (exceptId) => {
   const out = [];
   for (const j of store.data) {
     if (j.id === exceptId || !LIVE_STATUSES.includes(j.status)) continue;
-    const running = j.status === "downloading";
+    const running = j.status === "downloading" && !(j.health && j.health.state === "stalled");
     out.push({ infoHash: j.infoHash, fileIdx: j.fileIdx || 0, running });
     const ch = j.attempts && j.attempts[1];
     if (ch) out.push({ infoHash: ch.infoHash, fileIdx: ch.fileIdx || 0, running });
@@ -2205,9 +2225,11 @@ const beginRace = async (job, rec, why) => {
     const t = seams.clock();
     if (!dlrace.shouldRace(candidateView(job, rec), raceEnv(t), cfg, t).race) return;
 
+    const accept = acceptFor(job);
     const pick = dlrace.chooseChallenger({
-      // (a release somebody reported bad here is never the second source)
-      job, streams: ((found && found.streams) || []).filter((x) => !x.badHere), history: sourceMemory.forTitle(dlrace.titleKey(job)),
+      // (a release somebody reported bad here is never the second source, nor one in the
+      // language a "Wrong language" request is there to get rid of)
+      job, streams: ((found && found.streams) || []).filter((x) => !x.badHere && (!accept || accept(x))), history: sourceMemory.forTitle(dlrace.titleKey(job)),
       live: otherSources(job.id), cfg, now: t,
     });
     if (!pick.source) {
@@ -2255,6 +2277,9 @@ const raceTick = (t, cfg) => {
       }
       continue;
     }
+
+    // (both held to a trickle for somebody's next episode: their speeds are ours)
+    if (rec.heldBack) { rec.ko = null; ch.racingAt = t; continue; }
 
     // 8. early knockout — on time remaining
     const etaMain = etaOf(job, rec.main);
@@ -2315,7 +2340,7 @@ const sourceDesc = (src) => [src.quality, gbText(src.sizeBytes)].filter(Boolean)
 const checkTorrentFiles = (job, rec, att, st) => {
   const files = st.files.map((f) => ({ index: f.index, path: f.path, length: f.length }));
   const v = dlfallback.checkFiles(files, {
-    type: job.type, season: job.season, episode: job.episode,
+    type: job.type, title: job.title, season: job.season, episode: job.episode,
     sizeBytes: att.src.sizeBytes || job.sizeBytes, fileIndex: att.fileIndex,
   });
   if (v.verdict === "ok") return false;
@@ -2499,6 +2524,8 @@ const KEEP_COPIES = 2;
 const BACKOFF_MIN = [15, 30, 60, 120, 240];   // waiting rounds when no copy is left: ~7.75 h for a person's download
 const DAILY_LOOKS = 14;                        // …then once a day, from a fresh list: what nobody shares today is often there next week
 const AUTO_RETRIES = 3;                        // …1 h 45 min for an automatic one
+// Found to be a fake or in the wrong language: fetched again it would be the same file.
+const sameFileAgain = (x) => x.kind === "fake" || x.kind === "language";
 const triedSet = (job) => new Set([...(job.tried || []).map((x) => lc(x.h)), ...(job.shelved || []).map((x) => lc(x.infoHash))]);
 // Never the copy a "Get another version" is replacing.
 const excludeFor = (job) => {
@@ -2649,7 +2676,7 @@ const switchSource = async (job, rec, { kind, why, lead, back }) => {
     if (kind !== "language") remember(job, old.infoHash, kind === "dead" ? "stalled" : "failed");
     if (key) {
       try {
-        badreleases.record(key, { infoHash: old.infoHash, release: job.release || old.src.release || null, reason: kind === "dead" ? "dead" : kind === "language" ? "language" : "fake", auto: true, byName: "Aurora" }, wall);
+        badreleases.record(key, { infoHash: old.infoHash, release: job.release || old.src.release || null, reason: kind === "dead" ? "dead" : kind === "language" ? "language" : "fake", passing: kind === "failed", auto: true, byName: "Aurora" }, wall);
       } catch (e) { console.warn("[download] could not file the copy:", errText(e)); }
     }
     const tried = (job.tried || []).filter((x) => !sameHash(x.h, old.infoHash));
@@ -2756,11 +2783,10 @@ const waitAndRetry = (job, rec, reason) => {
       ? `No one is sharing this right now — tried ${copies} over ${over}. Try again later.`
       : `It would not download — tried ${copies} over ${over} (last: ${last.why || last.kind}). Try again later.`);
   }
-  // what to try when the time comes (never a copy found in the wrong language: it
-  // would be the same file)
+  // what to try when the time comes (nothing: startJob looks at the list instead)
   const pool = [
     ...(job.shelved || []).slice().sort((a, b) => (b.bytes || 0) - (a.bytes || 0)).map((x) => ({ ...x, fileIdx: x.fileIdx || 0 })),
-    ...(job.tried || []).filter((x) => x.kind !== "language" && !(job.shelved || []).some((y) => sameHash(y.infoHash, x.h))).map((x) => ({
+    ...(job.tried || []).filter((x) => !sameFileAgain(x) && !(job.shelved || []).some((y) => sameHash(y.infoHash, x.h))).map((x) => ({
       infoHash: x.h, fileIdx: x.fileIdx || 0, quality: x.q, sizeBytes: x.size, provider: x.provider, seeders: x.seeders, release: x.rel,
     })),
   ];
@@ -2769,8 +2795,11 @@ const waitAndRetry = (job, rec, reason) => {
   job.progress = (next && next.fraction) || 0; // (what is kept of that one)
   // (four copies are the most one round tries: a new day begins from none, and the one
   // it starts with failing brings the whole list again)
-  if (daily) job.tried = (job.tried || []).filter((x) => x.kind === "language");
+  if (daily) job.tried = (job.tried || []).filter((x) => x.kind === "language" || (!next && sameHash(x.h, job.infoHash)));
   stopActive(job.id, `no copy left to try right now (${reason}) — waiting`);
+  // the bytes of the copy just given up on, all of them when it is a fake
+  if (next) purgeAfterSwitch(job, rec.main.infoHash);
+  else purgeIfUnused(rec.main.infoHash, job.id);
   const delay = daily ? 24 * 3600 * 1000 : BACKOFF_MIN[job.retries - 1] * 60 * 1000;
   job.status = "approved";
   job.phase = null;
