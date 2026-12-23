@@ -249,3 +249,14 @@ test("the server closed to people without a sign-in: a tab that was open hears n
   assert.equal(heard(stranger, "party_invite"), 1);
   stranger.close();
 });
+
+test("somebody the admin has paused is out of the parties and hears no more invitations, on the device that is open too", async () => {
+  settings.data.authMode = "closed";
+  const avi = await tab(sessions.create("avi", { kind: "web" }), "avi");
+  profiles.setLocked("avi", true);
+  avi.ask({ type: "party_create", item: { id: "x", title: "Private Film" } });
+  const over = await avi.over;
+  profiles.setLocked("avi", false);
+  assert.equal(over, 1000);
+  assert.equal(heard(avi, "party_created"), 0);
+});

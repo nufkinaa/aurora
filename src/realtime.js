@@ -418,12 +418,13 @@ const stampSocket = (ws, req) => {
   } catch {}
 };
 // ...and only while that sign-in lasts. Once it is over (signed out in another tab, taken off the
-// list of devices, run out) nothing is said to the socket or taken from it, and it is closed: the
-// device connects again as who it is now. (An admin's socket stands on the password it gave.)
+// list of devices, run out, its person paused by the admin) nothing is said to the socket or taken
+// from it, and it is closed: the device connects again as who it is now. (An admin's socket stands
+// on the password it gave.)
 const signInEnded = (ws) => {
   if (!ws.signIn || ws.isAdmin) return false;
   const row = sessionsLib()._internals.store.data[ws.signIn];
-  if (row && row.expiresAt > Date.now()) return false;
+  if (row && row.expiresAt > Date.now() && !profilesLib().isLocked(ws.profileId)) return false;
   ws.authed = false;
   ws.profileId = ws.signIn = null;
   try { ws.close(1000, "signed out"); } catch {}
