@@ -47,6 +47,29 @@ test("the sound tracks' bit rates: a probe that failed (a drive still waking up)
   }
 });
 
+test("the sound tracks' bit rates: a probe that could not even be started (no memory for a process) costs that playlist nothing, and the next one asks", async () => {
+  const ladder = require("../src/media/ladder");
+  const cp = require("child_process");
+  const real = cp.execFile;
+  const realProbe = config.FFPROBE;
+  config.FFPROBE = config.FFPROBE || "ffprobe";
+  const key = "nomemory|1";
+  ladder._internals.seedFacts(key, { codec: "h264", width: 1920, height: 1080, fps: 24 });
+  const jit = { encodeDeclined: () => null, encodeRoom: () => true };
+  const play = () => ladder.master({ rate: { avg: 9_000_000, peak: 14_000_000 } }, { key, input: "x.mkv", jit });
+  try {
+    cp.execFile = () => { throw Object.assign(new Error("spawn ENOMEM"), { code: "ENOMEM" }); }; // (as Node does)
+    assert.ok((await play()).text);
+    cp.execFile = (cmd, args, opts, cb) => { setImmediate(() => cb(null, "640000\n", "")); };
+    assert.ok((await play()).text);
+    ladder._internals.forgetMemory();
+    assert.equal(ladder._internals.factsOnDisk()[key].f.otherBps, 640000);
+  } finally {
+    cp.execFile = real;
+    config.FFPROBE = realProbe;
+  }
+});
+
 test("a probe is asked once; after a restart it is read back, not asked again", async () => {
   const tonemap = require("../src/media/tonemap");
   const ladder = require("../src/media/ladder");

@@ -375,7 +375,7 @@ const withOthers = async (key, input, f, http) => {
   if (!f || http || f.otherBps !== undefined) return f;
   let p = asking.get(key);
   if (!p) {
-    p = otherStreamsBps(input).then((bps) => {
+    p = otherStreamsBps(input).catch(() => null).then((bps) => { // (no memory to start a process: that throws)
       asking.delete(key);
       if (bps === null) { missed.add(key); return; }
       missed.delete(key);
