@@ -1294,6 +1294,8 @@ const historyWrites = new Map<Promise<unknown>, string | undefined>();
 // waits, at once.
 type Unsaved = {profileId: string; at: number; again?: () => void};
 const unsaved = new Map<string, Unsaved>();
+/** The person said otherwise since: what still waits of these titles is not sent any more. */
+const overruled = (profileId: string, itemIds: string[]) => itemIds.forEach(id => unsaved.delete(`${profileId}|${id}`));
 let historyGen = 0;
 const historyWrite = <T,>(p: Promise<T>, itemId?: string): Promise<T> => {
   historyGen++;
@@ -2034,7 +2036,10 @@ export const api = {
       request<{ ok: boolean }>(
         `/api/profiles/${profileId}/progress/${encodeURIComponent(itemId)}`,
         { method: 'DELETE' },
-      ),
+      ).then(r => {
+        overruled(profileId, [itemId]);
+        return r;
+      }),
     ),
   // Mark watched / unwatched by hand (src/routes/profiles.js /progress/mark):
   // never read as "watched it just now" — no smart download of the next
@@ -2042,7 +2047,12 @@ export const api = {
   // replaced; `restore` sends this client's own snapshot of the row instead
   // (null = there was none). One call for a whole season.
   markWatched: (profileId: string, items: MarkEntry[]) =>
-    historyChange(post<{ok: boolean; count: number}>(`/api/profiles/${profileId}/progress/mark`, {items})),
+    historyChange(
+      post<{ok: boolean; count: number}>(`/api/profiles/${profileId}/progress/mark`, {items}).then(r => {
+        overruled(profileId, items.map(i => i.itemId));
+        return r;
+      }),
+    ),
   // Everything this person has watched, one line per film or show; one line gone, or (no key) all of it.
   watchHistory: (profileId: string) => request<{items: WatchedTitle[]}>(`/api/profiles/${profileId}/watch-history`),
   forgetHistory: (profileId: string, key?: string) =>

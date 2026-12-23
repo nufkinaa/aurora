@@ -161,11 +161,21 @@ test('it goes only as the one who watched it, and never again once it is refused
   expect(ways()).toBe('POST POST POST GET POST GET GET');
 }));
 
-test.each([
+const BY_HAND: [string, () => Promise<unknown>][] = [
   ['marked as watched or not', () => api.markWatched('p1', [{itemId: 'm1', watched: false, duration: 6000}])],
   ['taken off Continue Watching', () => api.clearProgress('p1', 'm1')],
   ['taken out of what was watched', () => api.forgetHistory('p1', 'm1')],
-])('%s: a film started right after asks the server for its place', async (_, write) => {
+];
+test.each(BY_HAND.slice(0, 2))('%s: a save that waited to go again does not bring the film back', (_, write) => onTheClock(async () => {
+  queue(GONE, ok());
+  left().catch(() => {});
+  await wait(100);
+  write();
+  await wait(20000);
+  expect(sent).toHaveLength(2);
+})());
+
+test.each(BY_HAND)('%s: a film started right after asks the server for its place', async (_, write) => {
   queue(at(2400), ok());
   await api.state('p1');
   await write();
