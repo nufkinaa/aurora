@@ -587,37 +587,13 @@ const destinationFor = async (job) => {
   return { dir, base: baseName, root };
 };
 
+// (`job.dest`: the file is in the library already. What comes after it can take minutes, and a server
+// that was restarted in it, or Try again, goes on from there: the bytes are no longer in the hold.)
+const landed = (job) => !!job.dest && !!rootFor(job) && fs.existsSync(path.join(rootFor(job), job.dest));
 const place = async (job) => {
   try {
-    const { dir, base: baseName, root } = await destinationFor(job);
-    await fs.promises.mkdir(dir, { recursive: true });
-    const video = job.parts[0];
-    const ext = video.ext || extOf(video.name);
-    if (!videoExts().includes(ext)) throw new Error("Not a video file.");
-    let finalBase = null;
-    let dest = null;
-    for (let n = 1; n <= 99 && !dest; n++) {
-      const name = n === 1 ? baseName : `${baseName} (${n})`;
-      if (await nameTaken(dir, name, ext)) continue;
-      if (n === 1 && job.type !== "show" && (await hasVideoIn(dir))) continue; // a film's folder holds one film
-      const candidate = path.join(dir, `${name}${ext}`);
-      if (!inside(candidate, root)) throw new Error("Refused: outside the library folder.");
-      if (await placeNoClobber(partPath(job, 0), candidate)) { dest = candidate; finalBase = name; }
-    }
-    if (!dest) throw new Error(`Too many copies of "${baseName}" already.`);
-    // subtitles beside it, named after it
-    for (let i = 1; i < job.parts.length; i++) {
-      const p = job.parts[i];
-      const sx = subSuffix(p.name, video.name);
-      for (let n = 1; n <= 20; n++) {
-        const to = path.join(dir, `${finalBase}${sx}${n > 1 ? `.${n}` : ""}${p.ext}`);
-        if (!inside(to, root)) break;
-        if (await placeNoClobber(partPath(job, i), to)) break;
-      }
-    }
-    await fs.promises.rm(tempDirOf(job), { recursive: true, force: true }).catch(() => {});
-    job.dest = path.relative(root, dest);
-    console.log(`[upload] ${job.id} placed as ${dest}`);
+    if (!landed(job)) await intoLibrary(job);
+    const dest = path.join(rootFor(job), job.dest);
     if (!job.lookup) await markCustom(job, dest);
     await rescanFor(job, dest);
     job.status = "done";
@@ -630,6 +606,38 @@ const place = async (job) => {
   } catch (e) {
     fail(job, `Couldn't put it in the library: ${(e && e.message) || e}`);
   }
+};
+const intoLibrary = async (job) => {
+  const { dir, base: baseName, root } = await destinationFor(job);
+  await fs.promises.mkdir(dir, { recursive: true });
+  const video = job.parts[0];
+  const ext = video.ext || extOf(video.name);
+  if (!videoExts().includes(ext)) throw new Error("Not a video file.");
+  let finalBase = null;
+  let dest = null;
+  for (let n = 1; n <= 99 && !dest; n++) {
+    const name = n === 1 ? baseName : `${baseName} (${n})`;
+    if (await nameTaken(dir, name, ext)) continue;
+    if (n === 1 && job.type !== "show" && (await hasVideoIn(dir))) continue; // a film's folder holds one film
+    const candidate = path.join(dir, `${name}${ext}`);
+    if (!inside(candidate, root)) throw new Error("Refused: outside the library folder.");
+    if (await placeNoClobber(partPath(job, 0), candidate)) { dest = candidate; finalBase = name; }
+  }
+  if (!dest) throw new Error(`Too many copies of "${baseName}" already.`);
+  // subtitles beside it, named after it
+  for (let i = 1; i < job.parts.length; i++) {
+    const p = job.parts[i];
+    const sx = subSuffix(p.name, video.name);
+    for (let n = 1; n <= 20; n++) {
+      const to = path.join(dir, `${finalBase}${sx}${n > 1 ? `.${n}` : ""}${p.ext}`);
+      if (!inside(to, root)) break;
+      if (await placeNoClobber(partPath(job, i), to)) break;
+    }
+  }
+  job.dest = path.relative(root, dest);
+  save();
+  await throwAway(job);
+  console.log(`[upload] ${job.id} placed as ${dest}`);
 };
 
 // The scanner's title for the folder (what online.js / imdb.js key on).
@@ -698,13 +706,13 @@ const retry = async (id) => {
   job.error = null;
   job.updatedAt = Date.now();
   const complete = job.parts.every((p) => p.size > 0 && p.received >= p.size);
-  if (job.kind === "link" && !(complete && placingFailed)) {
+  if (job.kind === "link" && !(complete && placingFailed) && !landed(job)) {
     job.status = "queued";
     if (wasCanceled) for (const p of job.parts) { p.received = 0; p.size = 0; p.ext = ""; }
     save();
     tell(job, true);
     pump();
-  } else if (complete && (await exists(partPath(job, 0)))) {
+  } else if (landed(job) || (complete && fs.existsSync(partPath(job, 0)))) {
     job.status = "placing";
     save();
     place(job).catch(() => {});
@@ -748,6 +756,7 @@ const resume = async () => {
   for (const job of jobs()) {
     if (!ACTIVE.has(job.status)) continue;
     if (!rootFor(job)) { fail(job, "That library folder is no longer configured."); continue; }
+    if (landed(job)) { place(job); continue; }
     for (let i = 0; i < (job.parts || []).length; i++) {
       let size = 0;
       try { size = (await fs.promises.stat(partPath(job, i))).size; } catch {}

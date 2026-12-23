@@ -249,6 +249,30 @@ test("cancel throws the bytes away; the job can be removed once it is over", asy
   assert.equal(uploads.get(a.job.id), null);
 });
 
+test("the server restarts between the file landing and the library knowing it: it goes on from there, one copy", async () => {
+  const scanner = require("../src/media/scanner");
+  const was = { scanOf: scanner.scanOf, scanAsync: scanner.scanAsync };
+  let go;
+  const held = new Promise((r) => { go = r; });
+  scanner.scanOf = scanner.scanAsync = () => held;
+  const dir = path.join(MOVIES, "UT Restarted");
+  try {
+    const a = await uploads.createUpload({ ...PLACE, title: "UT Restarted", files: [{ name: "r.mp4", size: 4 }] });
+    await uploads.writeChunk(a.job.id, 0, 0, fakeReq(Buffer.from("film")));
+    await until(() => fs.existsSync(path.join(dir, "UT Restarted.mp4")) && !fs.existsSync(path.join(MOVIES, ".aurora-uploads", a.job.id)), "the file is in its folder");
+    assert.equal(uploads.get(a.job.id).status, "placing");
+    Object.assign(scanner, was);
+    await uploads.resume(); // (what a start does with the list as it was saved)
+    const done = await waitFor(a.job.id, ["done", "error"]);
+    assert.equal(done.status, "done", done.error);
+    assert.ok(done.libId);
+    assert.deepEqual(fs.readdirSync(dir), ["UT Restarted.mp4"]);
+  } finally {
+    Object.assign(scanner, was);
+    go();
+  }
+});
+
 const holdOf = (id) => path.join(MOVIES, ".aurora-uploads", id);
 test("Stop, then Try again at once: the folder that Stop clears a moment later is not the one the new bytes go into", async () => {
   const a = await uploads.createUpload({ ...PLACE, title: "UT Second Thoughts", files: [{ name: "s.mp4", size: 10 }] });
