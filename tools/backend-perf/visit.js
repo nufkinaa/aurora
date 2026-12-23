@@ -247,4 +247,5 @@ const main = async () => {
   if (goes.length) console.log(table(goes, [["", "what"], ["there", "there"], ["pics", "pics"], ["block", "block"]]));
   console.log(saveJson(`visit${arg("label") ? `-${arg("label")}` : ""}.json`, { runs: RUNS, rows, all }));
 };
-main().catch((e) => { console.error(e); process.exit(1); });
+if (require.main === module) main().catch((e) => { console.error(e); process.exit(1); });
+module.exports = { CASES, GOOD, middle, open, visit, pages, deploy };

@@ -8,7 +8,7 @@ import * as offline from "./offline.js";
 import { ls } from "./store.js";
 
 export const PLACE = "On this device";
-export const deviceIcon = icons.downloadDevice;
+const deviceIcon = icons.downloadDevice;
 
 // ---------- the words ----------
 export const pctOf = (p) => Math.max(0, Math.min(100, Math.round((Number(p) || 0) * 100)));
@@ -52,7 +52,7 @@ export const whenIndexed = () =>
 // The copy of one title this person may see here (the slim row), or null.
 export const copyHere = (id) => { const c = index && index.get(id); return c && offline.maySee(c, viewer()) ? c : null; };
 // What a title is called in a line: "Show S1 E2" or the film's name.
-export const nameOf = (item) => (item && item.showTitle && item.season != null ? `${item.showTitle} S${item.season} E${item.episode}` : (item && item.title) || "It");
+export const copyName = (item) => (item && item.showTitle && item.season != null ? `${item.showTitle} S${item.season} E${item.episode}` : (item && item.title) || "It");
 
 // ---------- removing, with Undo ----------
 // The copies leave the screen at once; the bytes go when the line with Undo is gone, or when
@@ -116,7 +116,7 @@ const landed = (id, title) => {
   const c = copyHere(id);
   if (!own && c && c.showId && c.episode != null) setTimeout(nudgeNext, 6200);
 };
-const titleOf = (j) => (j.item && j.item.showTitle ? nameOf(j.item) : j.title) || (j.item && j.item.title) || "";
+const titleOf = (j) => (j.item && j.item.showTitle ? copyName(j.item) : j.title) || (j.item && j.item.title) || "";
 const watchLandings = () => {
   const now = new Map(offline.listJobs().map((j) => [j.id, { state: j.state, title: titleOf(j) }]));
   const said = new Set();

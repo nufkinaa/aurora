@@ -117,7 +117,7 @@ test("the boot list is everything main.js needs before it can run", () => {
   for (const url of boot) for (const dep of jsassets.asset(PUBLIC, url).imports) assert.ok(boot.includes(dep), `${url} -> ${dep}`);
 });
 
-test("the shell: an import map, the preload script ahead of the stylesheet, a versioned entry", () => {
+test("the shell: an import map, the preload script ahead of the stylesheet, one entry", () => {
   const raw = fs.readFileSync(path.join(PUBLIC, "index.html"), "utf-8");
   const html = assetver.withModules(raw, PUBLIC);
   const map = JSON.parse(/<script type="importmap">(.*?)<\/script>/.exec(html)[1]).imports;
@@ -126,7 +126,7 @@ test("the shell: an import map, the preload script ahead of the stylesheet, a ve
   assert.ok(!/<link rel="modulepreload"/.test(html), "the hand-kept list is replaced, not added to");
   const at = (s) => { const i = html.indexOf(s); assert.ok(i >= 0, s); return i; };
   assert.ok(at('<script type="importmap">') < at("modulepreload") && at("modulepreload") < at('<link rel="stylesheet" href="/css/aurora.css'));
-  assert.ok(html.includes(`<script type="module" src="${map["/js/main.js"]}"></script>`));
+  assert.ok(html.includes('<script type="module">import "/js/main.js"</script>'), "the entry: by its plain address, the map says where that is");
   // the preload script is valid JavaScript and asks for versioned or plain addresses by what the browser can do
   const code = /<script>(\(function\(\)\{var S=.*?)<\/script>/.exec(html)[1];
   // supportsMaps: true / false, or a user-agent string for a browser that cannot be asked
@@ -138,15 +138,14 @@ test("the shell: an import map, the preload script ahead of the stylesheet, a ve
     return links.map((l) => l.href);
   };
   // Chrome 89–95 read import maps but have no supports(): the version answers
-  assert.ok(run("Mozilla/5.0 (Linux; Android 11) AppleWebKit/537.36 Chrome/92.0.4515.159 Mobile Safari/537.36").slice(1).every((h) => h.includes("?v=")));
-  assert.ok(run("Mozilla/5.0 (Linux; Android 9) AppleWebKit/537.36 Chrome/80.0.3987.99 Mobile Safari/537.36").slice(1).every((h) => !h.includes("?")));
-  assert.ok(run("Mozilla/5.0 (iPhone; CPU iPhone OS 15_6 like Mac OS X) AppleWebKit/605.1.15 Version/15.6 Mobile/15E148 Safari/604.1").slice(1).every((h) => !h.includes("?")));
+  assert.ok(run("Mozilla/5.0 (Linux; Android 11) AppleWebKit/537.36 Chrome/92.0.4515.159 Mobile Safari/537.36").every((h) => h.includes("?v=")));
+  assert.ok(run("Mozilla/5.0 (Linux; Android 9) AppleWebKit/537.36 Chrome/80.0.3987.99 Mobile Safari/537.36").every((h) => !h.includes("?")));
+  assert.ok(run("Mozilla/5.0 (iPhone; CPU iPhone OS 15_6 like Mac OS X) AppleWebKit/605.1.15 Version/15.6 Mobile/15E148 Safari/604.1").every((h) => !h.includes("?")));
   const modern = run(true);
   const old = run(false);
   assert.equal(modern.length, jsassets.closure(PUBLIC, assetver.BOOT_ENTRIES).length);
   assert.ok(modern.every((h) => /\?v=[0-9a-f]{10}$/.test(h)));
-  assert.equal(old[0], map["/js/main.js"], "the entry is versioned for every browser");
-  assert.ok(old.slice(1).every((h) => !h.includes("?")), "a browser without import maps preloads what its imports will ask for");
+  assert.ok(old.length === modern.length && old.every((h) => !h.includes("?")), "a browser without import maps preloads what its imports will ask for");
   // a shell without the app's entry script is left alone
   const other = fs.readFileSync(path.join(PUBLIC, "admin", "index.html"), "utf-8");
   assert.equal(assetver.withModules(other, PUBLIC), other);
@@ -339,10 +338,12 @@ test("the offline worker's list (/sw-manifest.json) is the page, the stylesheet 
     const manifest = await res.json();
     const key = (f) => (typeof f === "string" ? f : f.url);
     const modules = manifest.files.filter((f) => key(f).startsWith("/js/"));
-    // walked from the folder, never listed by hand: every module there is, once
-    assert.deepEqual(modules.map(key).sort(), jsassets.list(PUBLIC));
-    const map = jsassets.importMap(PUBLIC);
-    for (const f of modules) assert.equal(f.from, map[f.url], `${f.url} is copied from the address the import map gives it`);
+    // everything the page's import map points at, once, from the address it gives
+    const packs = await require("../src/lib/jspacks").current(PUBLIC, assetver.BOOT_ENTRIES);
+    const html = assetver.withModules(fs.readFileSync(path.join(PUBLIC, "index.html"), "utf-8"), PUBLIC, packs);
+    const map = JSON.parse(/<script type="importmap">(.*?)<\/script>/.exec(html)[1]).imports;
+    assert.deepEqual(modules.map((f) => f.from).sort(), [...new Set(Object.values(map))].sort());
+    for (const f of modules) assert.equal(f.from.split("?")[0], f.url);
     assert.deepEqual(manifest.files.filter((f) => !key(f).startsWith("/js/")).map(key), ["/", "/index.html", "/fonts/aurora-text-latin.woff2", "/css/aurora.css"]);
     assert.match(manifest.version, /^\d+-[0-9a-f]{8}$/);
   } finally {

@@ -295,4 +295,4 @@ const serve = (publicDir) => (req, res, next) => {
   send(req, res, `js:${a.hash}`, a.body);
 };
 
-module.exports = { serve, asset, within, list, closure, importMap, importsOf, minify, send, accepts, warm, _minifier: minifier, _internals: { assets } };
+module.exports = { REPRINT, pack, serve, asset, within, list, closure, importMap, importsOf, minify, send, accepts, warm, _minifier: minifier, _internals: { assets } };

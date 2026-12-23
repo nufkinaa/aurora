@@ -81,7 +81,7 @@ window.addEventListener("touchmove", onMove, { capture: true, passive: true });
 let playAt = 0;
 const playStarting = () => playAt > 0 && t() - playAt < 60000;
 // usage.js asks before every batch (a hidden page sends regardless).
-export const quiet = () => idleNow({ sinceInputMs: t() - lastInput, playStarting: playStarting() });
+const quiet = () => idleNow({ sinceInputMs: t() - lastInput, playStarting: playStarting() });
 
 // ---------- controls ----------
 // One delegated listener. A control says what it is (`data-ui`); nothing is

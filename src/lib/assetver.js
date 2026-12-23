@@ -105,7 +105,7 @@ const routeEntries = (publicDir) => {
 const PRELOAD_BLOCK = /(?:[ \t]*<link rel="modulepreload" href="[^"]+" \/>\r?\n)+/;
 const STYLESHEET = /([ \t]*)<link rel="stylesheet" href="\/css\/aurora\.css/;
 const ENTRY = '<script type="module" src="/js/main.js"></script>';
-const withModules = (html, publicDir) => {
+const withModules = (html, publicDir, packs = []) => {
   if (!html.includes(ENTRY) || !STYLESHEET.test(html)) return html;
   let jsassets;
   try {
@@ -115,31 +115,30 @@ const withModules = (html, publicDir) => {
   }
   const map = jsassets.importMap(publicDir);
   if (!map["/js/main.js"]) return html;
-  const pair = (url) => [url, map[url].split("?v=")[1]];
-  const bootUrls = jsassets.closure(publicDir, BOOT_ENTRIES);
-  const boot = bootUrls.map(pair);
+  for (const pack of packs) for (const url of pack.own) map[url] = `${pack.url}?v=${pack.hash}`;
+  const boot = jsassets.closure(publicDir, BOOT_ENTRIES);
+  const places = (urls) => [...new Set(urls.map((url) => map[url]))];
+  const first = places(boot);
   // The screen the address names, when it is not Home, joins the list with what it
   // imports: a page opened on a title or Search then needs no further round trip for
   // code.
   const routes = routeEntries(publicDir)
-    .map(([pattern, entry]) => [pattern, jsassets.closure(publicDir, [entry]).filter((url) => !bootUrls.includes(url)).map(pair)])
+    .map(([pattern, entry]) => [pattern, places(jsassets.closure(publicDir, [entry])).filter((url) => !first.includes(url))])
     .filter(([, list]) => list.length);
-  // (the entry is asked for by its versioned URL in every browser — see ENTRY below)
   const preloader =
     // (Chrome 89–95 read import maps but cannot be asked whether they do —
     // HTMLScriptElement.supports arrived in 96 — so there the version number answers)
     "(function(){var S=window.HTMLScriptElement&&HTMLScriptElement.supports," +
     "m=S?S.call(HTMLScriptElement,\"importmap\"):/Chrom(e|ium)\\/(89|9\\d|[1-9]\\d\\d)/.test(navigator.userAgent)," +
-    `L=${JSON.stringify(boot)},R=${JSON.stringify(routes)},h=document.head,i,l;` +
-    "for(i=0;i<R.length;i++)if(new RegExp(R[i][0]).test(location.hash)){L=L.concat(R[i][1]);break}" +
-    "for(i=0;i<L.length;i++){l=document.createElement(\"link\");l.rel=\"modulepreload\";" +
-    "l.href=L[i][0]+(m||!i?\"?v=\"+L[i][1]:\"\");h.appendChild(l)}})();";
+    `L=m?${JSON.stringify(first)}:${JSON.stringify(boot)},R=${JSON.stringify(routes)},h=document.head,i,l;` +
+    "for(i=0;m&&i<R.length;i++)if(new RegExp(R[i][0]).test(location.hash)){L=L.concat(R[i][1]);break}" +
+    "for(i=0;i<L.length;i++){l=document.createElement(\"link\");l.rel=\"modulepreload\";l.href=L[i];h.appendChild(l)}})();";
   return html
     .replace(PRELOAD_BLOCK, "")
     .replace(STYLESHEET, (whole, indent) =>
       `${indent}<script type="importmap">${JSON.stringify({ imports: map })}</script>\n` +
       `${indent}<script>${preloader}</script>\n${whole}`)
-    .replace(ENTRY, `<script type="module" src="${map["/js/main.js"]}"></script>`);
+    .replace(ENTRY, '<script type="module">import "/js/main.js"</script>');
 };
 
 // Serve an HTML shell from public/ with versioned stylesheet hrefs. The finished
@@ -149,18 +148,25 @@ const withModules = (html, publicDir) => {
 const SHELL_RECHECK_MS = 2000;
 const finished = new Map(); // abs path -> { at, html }
 const renderShell = (publicDir, name) => {
-  const run = () =>
-    withModules(readShell(path.join(publicDir, name)), publicDir).replace(
+  let whole = true;
+  const run = () => {
+    // (packs still being made: the modules one by one this once, and the page is not kept)
+    let packs = [];
+    try { packs = require("./jspacks").current(publicDir, BOOT_ENTRIES); } catch {}
+    if (packs.then) { whole = false; packs = []; }
+    return withModules(readShell(path.join(publicDir, name)), publicDir, packs).replace(
       /href="(\/css\/[^"?]+\.css)"/g,
-      (whole, href) => {
+      (all, href) => {
         const v = versionFor(path.join(publicDir, href.replace(/^\//, "")));
-        return v ? `href="${href}?v=${v}"` : whole;
+        return v ? `href="${href}?v=${v}"` : all;
       }
     );
+  };
   // (each module looked at once for the whole shell: jsassets.within)
   let js = null;
   try { js = require("./jsassets"); } catch {}
-  return js && js.within ? js.within(run) : run();
+  const html = js && js.within ? js.within(run) : run();
+  return { at: whole ? Date.now() : 0, html };
 };
 const sendShell = (publicDir) => (res, name) => {
   const abs = path.join(publicDir, name);
@@ -170,8 +176,7 @@ const sendShell = (publicDir) => (res, name) => {
     try {
       // The window starts when the shell is written, not when it was asked for: a cold
       // first render takes seconds and would be stale before it was kept.
-      const html = renderShell(publicDir, name);
-      hit = { at: Date.now(), html };
+      hit = renderShell(publicDir, name);
     } catch {
       finished.delete(abs);
       return res.status(404).type("text/plain").send("Not found");

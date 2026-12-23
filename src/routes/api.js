@@ -546,16 +546,16 @@ router.get("/api/person/:id", async (req, res) => {
   }
 });
 
-router.get("/sw-manifest.json", (req, res) => {
+router.get("/sw-manifest.json", async (req, res) => {
   const fs = require("fs");
   const pub = path.join(__dirname, "..", "..", "public");
   if (Date.now() - shellManifest.at > 30000 || !shellManifest.data) {
     // What the app shell is made of: the page, the ONE stylesheet it loads
     // (the bundle — the six source sheets used to be listed too, 76 KB a
     // phone downloaded and nothing ever asked its cache for) and every
-    // module. A module is listed as { url, from }: kept by the worker under
-    // `url`, fetched from `from` — the content-addressed address the page
-    // itself loaded (lib/jsassets.js), so the browser's cache answers and the
+    // module: in its pack (lib/jspacks.js) or by itself. Listed as { url, from }:
+    // kept by the worker under `url`, fetched from `from` — the content-addressed
+    // address the page itself loads, so the browser's cache answers and the
     // worker's copy costs no second download.
     const files = ["/", "/index.html", "/fonts/aurora-text-latin.woff2"];
     let stamp = 0;
@@ -567,12 +567,19 @@ router.get("/sw-manifest.json", (req, res) => {
       made += v || "";
     } catch { files.push("/css/aurora.css"); }
     const jsassets = require("../lib/jsassets");
+    const packed = new Set();
+    for (const k of await require("../lib/jspacks").current(pub, require("../lib/assetver").BOOT_ENTRIES)) {
+      files.push({ url: k.url, from: `${k.url}?v=${k.hash}` });
+      made += k.hash;
+      for (const url of k.own) packed.add(url);
+    }
     const walk = (dir, prefix, list) => {
       for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
         if (e.isDirectory()) walk(path.join(dir, e.name), `${prefix}/${e.name}`, list);
         else if (/\.(js|css)$/.test(e.name)) {
           if (list) {
             const url = `${prefix}/${e.name}`;
+            if (packed.has(url)) continue;
             const a = jsassets.asset(pub, url);
             files.push(a ? { url, from: `${url}?v=${a.hash}` } : url);
             made += a ? a.hash : "";

@@ -372,6 +372,7 @@ app.get("/.well-known/assetlinks.json", require("./src/lib/assetlinks").handler)
 // (lib/jsassets.js): immutable with ?v=<hash>, no-cache + ETag without. An unknown
 // path falls through to the static mount. x.js.map leads developer tools back to the
 // file as written.
+app.get(/^\/js\/pack\/.+\.js$/, require("./src/lib/jspacks").serve(path.join(__dirname, "public")));
 app.get(/^\/js\/.+\.js(?:\.map)?$/, require("./src/lib/jsassets").serve(path.join(__dirname, "public")));
 
 // Code revalidates on every load so updates land at once; images cache for a day. A
@@ -693,7 +694,10 @@ server.listen({ port: config.PORT, backlog: 4096 }, () => {
 
   // The website's modules re-printed now, off the event loop, instead of
   // on the first page load (lib/jsassets.js warm).
-  try { require("./src/lib/jsassets").warm(path.join(__dirname, "public")).catch(() => {}); } catch {}
+  try {
+    const site = path.join(__dirname, "public");
+    require("./src/lib/jsassets").warm(site).then(() => require("./src/lib/jspacks").current(site, require("./src/lib/assetver").BOOT_ENTRIES)).catch(() => {});
+  } catch {}
   // The franchise list (165 small files), read with async reads now instead of
   // synchronously by the first Home (3.3 s of the event loop on a busy Windows box).
   setTimeout(() => { try { require("./src/media/franchises").warm(); } catch {} }, 5000).unref();

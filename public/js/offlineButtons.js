@@ -12,7 +12,7 @@ import { openMenu } from "./menu.js";
 import { navigate } from "./router.js";
 import { isChild } from "./state.js";
 import * as offline from "./offline.js";
-import { mark, setMark, words, failWords, ACTIVE, pickSize, whenIndexed, copyHere, nameOf, hush, removeCopies, leaving, onLeaving } from "./offlineUi.js";
+import { mark, setMark, words, failWords, ACTIVE, pickSize, whenIndexed, copyHere, copyName, hush, removeCopies, leaving, onLeaving } from "./offlineUi.js";
 
 const openPage = () => navigate("#/downloads");
 export const lookOf = (id) => {
@@ -44,7 +44,7 @@ export const download = async (item, { again = false } = {}) => {
     return saved;
   } catch (e) {
     const j = offline.jobFor(item.id);
-    if (!(j && j.state === "paused" && j.why === "user")) sayFailure(e, nameOf(item));
+    if (!(j && j.state === "paused" && j.why === "user")) sayFailure(e, copyName(item));
     return null;
   } finally { asking.delete(item.id); }
 };
@@ -54,7 +54,7 @@ export const linesOf = (item) => {
   const stop = { icon: icons.close, label: "Stop", do: () => offline.cancelJob(item.id), ui: "download.stop" };
   if (L.st === "saved") return [
     { icon: icons.play, label: "Play", do: () => navigate(`#/play/${item.id}?offline=1`), ui: "download.play" },
-    { icon: icons.trash, label: "Remove from this device", do: () => removeCopies([item.id], `Removed ${nameOf(item)}`), ui: "download.remove" }];
+    { icon: icons.trash, label: "Remove from this device", do: () => removeCopies([item.id], `Removed ${copyName(item)}`), ui: "download.remove" }];
   if (ACTIVE(L.st)) return [{ icon: icons.pause, label: "Pause", do: () => offline.pauseJob(item.id), ui: "download.pause" }, stop];
   if (L.st === "paused" && L.why === "wifi") return [{ icon: icons.download, label: "Use mobile data this time", do: () => offline.letOnMobile(item.id), ui: "download.mobile" }, stop];
   if (L.st) return [{ icon: L.st === "failed" ? icons.replay : icons.play, label: L.st === "failed" ? "Try again" : "Carry on", do: () => download(item, { again: true }), ui: "download.again" }, stop];
@@ -62,7 +62,7 @@ export const linesOf = (item) => {
 };
 export const pressDownload = (item, anchor) => {
   const lines = linesOf(item);
-  if (lines.length) openMenu(anchor, lines, { label: nameOf(item), title: nameOf(item) });
+  if (lines.length) openMenu(anchor, lines, { label: copyName(item), title: copyName(item) });
   else download(item);
 };
 export const downloadLine = (item, anchor = null) => {
@@ -75,7 +75,7 @@ const LOOK = { ep: "icon-btn", rail: "icon-btn", menu: "menu-line", tool: "tool"
 // variant "tool" (an icon over its word), "hero" (a button), "ep" (a bare icon), "menu" (a line)
 export const saveButton = (item, { variant = "hero", ep = null, onLeave = null, ui = null, onPress = null } = {}) => {
   if (!offline.available() || !item || !item.id) return null;
-  const name = ep ? ep.label : nameOf(item);
+  const name = ep ? ep.label : copyName(item);
   const m = mark("none");
   const word = variant === "ep" || variant === "rail" ? null : el("span", { class: variant === "menu" ? "menu-words" : null });
   const btn = el("button", { type: "button", "data-ui": ui || (variant === "ep" ? "detail.episode.offline" : "detail.offline"), class: `${LOOK[variant] || "btn"} focusable`, onclick: () => { if (onPress) onPress(lookOf(item.id).st); pressDownload(item, btn); } }, m, word);
