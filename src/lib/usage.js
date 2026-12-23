@@ -2,7 +2,7 @@
 // JSONL file under data/usage, and aggregated in memory for the admin's Analytics
 // tab. The summary also renders as plain text, for copying out of the admin.
 //
-// Bounded: 50 events per batch, short whitelisted names, 30 MB per month file (then
+// Bounded: 100 events per batch (as many as an app holds on to while it cannot send), short whitelisted names, 30 MB per month file (then
 // the month's tail is dropped), three months kept, reservoir samples for
 // percentiles.
 const fs = require("fs");
@@ -188,7 +188,7 @@ const validate = (body, now = Date.now()) => {
   if (!/^[A-Za-z0-9_-]{1,40}$/.test(profile)) return null;
   const sid = String(body.sid || "").slice(0, 16).replace(/[^a-z0-9]/gi, "") || "none";
   const device = DEVICES.has(body.device) ? body.device : "desktop";
-  const raw = Array.isArray(body.events) ? body.events.slice(0, 50) : [];
+  const raw = Array.isArray(body.events) ? body.events.slice(0, 100) : [];
   const events = [];
   for (const ev of raw) {
     if (!ev || typeof ev !== "object" || !NAME_RE.test(String(ev.n || ""))) continue;

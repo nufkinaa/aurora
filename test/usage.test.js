@@ -82,11 +82,15 @@ test("a start reads the month's file beside everything else, and counts what com
   }
 });
 
-test("an oversized batch is capped at 50 events", () => {
+test("all that an app held on to while it could not send is counted; more than that is not", () => {
   usage._reset();
   const now = Date.now();
-  const many = Array.from({ length: 80 }, () => ({ n: "nav", t: now, p: { to: "#/" } }));
-  assert.strictEqual(usage.record(batch(many), { persist: false }), 50);
+  const many = Array.from({ length: 180 }, () => ({ n: "nav", t: now, p: { to: "#/" } }));
+  for (const f of ["public/js/usage.js", "tv-native/src/usage.ts"]) {
+    const held = Number(/MAX_QUEUE = (\d+)/.exec(fs.readFileSync(path.join(__dirname, "..", f), "utf8"))[1]);
+    assert.strictEqual(usage.record(batch(many.slice(0, held)), { persist: false }), held, f);
+  }
+  assert.strictEqual(usage.record(batch(many), { persist: false }), 100);
 });
 
 test("connection reports are counted per tier, with the measured line and who was slow", () => {

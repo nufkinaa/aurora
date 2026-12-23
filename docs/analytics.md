@@ -71,7 +71,7 @@ One `POST /api/usage` per batch, at most every 20 seconds while there is somethi
 | `perf` | `screen`, frame numbers, the box | the TV's frame monitor |
 | `app` | `v` | the TV app was opened |
 
-50 events a batch, names `^[a-z][a-z0-9_]{0,31}$`, 10 props each, strings cut at 120.
+100 events a batch, names `^[a-z][a-z0-9_]{0,31}$`, 10 props each, strings cut at 120.
 
 ### Error and warning reports (`tel.e`)
 
