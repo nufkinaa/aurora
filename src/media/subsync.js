@@ -164,10 +164,17 @@ const overrunFactor = (cues, duration) => {
 
 const RTL = /[֐-׿؀-ۿ]/;
 const LEAD = /^([.,!?:;…]+)(\s*)(?=[֐-׿؀-ۿ"'\d])/;
+const LEAD_ALL = /^["”“]*[.,!?:;…]+[.,!?:;…"”“]*\s*(?=[֐-׿؀-ۿ'\d])/; // with the quotes among it
+const TAIL_QUOTE = /["”“]\s*$/;
+const HEAD_QUOTE = /^["”“]/;
+const mirrored = (s) => [...s.trim()].reverse().join("");
+// (the mark inside צה"ל is no quote)
+const quotes = (s) => (s.match(/(?<![֐-׿])["”“]|["”“](?![֐-׿])/g) || []).length;
 
 // Lines like ".שלום" / "?מה" (full stop first, so a renderer without bidi would show
 // it last): the punctuation goes back to the end, and a dialogue dash parked at the
-// end ("שלום -") back to the front. Only when such lines are common in the file (one
+// end ("שלום -") back to the front, as does the quote that opens a line; the one that
+// closes it, in front with the full stop, goes to the end. Only when such lines are common in the file (one
 // in five of its RTL lines): a correctly written file is never touched.
 const fixRtlPunctuation = (text) => {
   const lines = String(text || "").split("\n");
@@ -185,8 +192,15 @@ const fixRtlPunctuation = (text) => {
     const dash = /\s*-\s*$/.exec(body);
     const spoken = !!dash && /[֐-׿؀-ۿ"'\d]/.test(body.slice(0, dash.index).slice(-1));
     if (spoken) body = body.slice(0, dash.index);
-    const lead = LEAD.exec(body);
-    if (lead) body = body.slice(lead[0].length) + lead[1];
+    const odd = quotes(body) % 2 === 1;
+    const lead = LEAD_ALL.exec(body);
+    const opens = TAIL_QUOTE.exec(body);
+    const front = opens && (odd || (lead && /["”“]/.test(lead[0]))) ? opens[0].trim() : "";
+    const closes = !lead && !front && odd && HEAD_QUOTE.test(body) ? body[0] : "";
+    if (front) body = body.slice(0, opens.index);
+    if (lead) body = body.slice(lead[0].length) + mirrored(lead[0]);
+    if (closes) body = body.slice(1) + closes;
+    body = front + body;
     if (spoken) body = `- ${body}`;
     if (body !== before) changed++;
     return pre + body + post;

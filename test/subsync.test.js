@@ -115,6 +115,32 @@ test("Hebrew punctuation authored for players without bidi is put back — and a
   assert.match(s.fixRtlPunctuation(`${both}\n.פריט מס' 2-`).text, /^- פריט מס' 2\.$/m);
 });
 
+test("a mirrored file: its quotes go back to their ends too, on the server and in the browser alike", async () => {
+  const { fixRtlPunctuation: web } = await import("../public/js/localsubs.js");
+  const file = Array(25).fill(".שלום");
+  for (const [mirrored, right] of [
+    ['זה הנשק הראשון"', '"זה הנשק הראשון'], // a quote over two lines
+    ['".שנשלף בזמן עימות', 'שנשלף בזמן עימות."'],
+    [',שפה היא יסוד הציוויליזציה"', '"שפה היא יסוד הציוויליזציה,'],
+    ['."אני קורא לו "צרות', 'אני קורא לו "צרות".'],
+    ['?"מי אמר "לא-', '- מי אמר "לא"?'],
+    ['.הוא אמר "שלום"', 'הוא אמר "שלום".'],
+    ['.צה"ל כאן', 'צה"ל כאן.'],
+    ['צה"ל כאן', 'צה"ל כאן'],
+    ['"שלום"', '"שלום"'],
+    ["!?מה", "מה?!"],
+    ["?...ומה איתך", "ומה איתך...?"],
+    [".לנסות שוב-", "- לנסות שוב."],
+    [".10 דקות", "10 דקות."],
+  ]) {
+    assert.equal(s.fixRtlPunctuation([...file, mirrored].join("\n")).text.split("\n").pop(), right);
+    assert.equal(web([...file, mirrored]).pop(), right, "in the browser");
+  }
+  const fine = [...Array(25).fill("שלום."), '"זה הנשק הראשון', 'שנשלף בזמן עימות."'];
+  assert.equal(s.fixRtlPunctuation(fine.join("\n")).changed, 0, "a file written the right way round is never touched");
+  assert.deepEqual(web(fine), fine);
+});
+
 test("repair: the reference wins; without one the provider's frame rate; nothing when nothing is known", () => {
   const ref = track(500);
   const pal = ref.map((c) => ({ ...c, start: (c.start * 23.976) / 25, end: (c.end * 23.976) / 25 }));

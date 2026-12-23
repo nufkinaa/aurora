@@ -134,10 +134,17 @@ const assToVtt = (text) => {
 
 // ---------- right-to-left lines ----------
 const RTL_CHAR = /[֐-׿؀-ۿ]/;
-const LEAD = /^([.,!?:;…]+)(\s*)(?=[֐-׿؀-ۿ"'])/;
-// Files made for players without bidi carry punctuation at the START (".שלום"): moved to the
-// end when such lines are common (the server's src/media/subsync.js fixRtlPunctuation).
-const fixRtlPunctuation = (lines) => {
+const LEAD = /^([.,!?:;…]+)(\s*)(?=[֐-׿؀-ۿ"'\d])/;
+const LEAD_ALL = /^["”“]*[.,!?:;…]+[.,!?:;…"”“]*\s*(?=[֐-׿؀-ۿ'\d])/; // with the quotes among it
+const TAIL_QUOTE = /["”“]\s*$/;
+const HEAD_QUOTE = /^["”“]/;
+const mirrored = (s) => [...s.trim()].reverse().join("");
+// (the mark inside צה"ל is no quote; looked at by hand: an older Safari cannot look behind)
+const quotes = (s) => [...s].filter((c, i) => /["”“]/.test(c) && !(/[֐-׿]/.test(s[i - 1] || "") && /[֐-׿]/.test(s[i + 1] || ""))).length;
+// Files made for players without bidi carry punctuation at the START (".שלום"), and their quotes and
+// dialogue dashes at the other end: put back when such lines are common (the server's
+// src/media/subsync.js fixRtlPunctuation; test/subsync.test.js holds the two to the same answers).
+export const fixRtlPunctuation = (lines) => {
   const rtl = lines.filter((l) => RTL_CHAR.test(l));
   if (rtl.length < 20) return lines;
   const reversed = rtl.filter((l) => LEAD.test(l.replace(/<[^>]*>/g, "").trim()) || /[֐-׿؀-ۿ]\s*-\s*$/.test(l)).length;
@@ -146,11 +153,18 @@ const fixRtlPunctuation = (lines) => {
     if (!RTL_CHAR.test(line)) return line;
     const m = /^(\s*(?:<[^>]+>)*)(.*?)((?:<\/[^>]+>)*\s*)$/.exec(line);
     let [, pre, body, post] = m;
-    const lead = LEAD.exec(body);
-    if (lead) body = body.slice(lead[0].length) + lead[1];
     const dash = /\s*-\s*$/.exec(body);
-    if (dash && RTL_CHAR.test(body.slice(0, dash.index).slice(-1))) body = "- " + body.slice(0, dash.index);
-    return pre + body + post;
+    const spoken = !!dash && /[֐-׿؀-ۿ"'\d]/.test(body.slice(0, dash.index).slice(-1));
+    if (spoken) body = body.slice(0, dash.index);
+    const odd = quotes(body) % 2 === 1;
+    const lead = LEAD_ALL.exec(body);
+    const opens = TAIL_QUOTE.exec(body);
+    const front = opens && (odd || (lead && /["”“]/.test(lead[0]))) ? opens[0].trim() : "";
+    const closes = !lead && !front && odd && HEAD_QUOTE.test(body) ? body[0] : "";
+    if (front) body = body.slice(0, opens.index);
+    if (lead) body = body.slice(lead[0].length) + mirrored(lead[0]);
+    if (closes) body = body.slice(1) + closes;
+    return pre + (spoken ? "- " : "") + front + body + post;
   });
 };
 // Every line with Hebrew or Arabic goes between two RIGHT-TO-LEFT MARKS, so its punctuation
