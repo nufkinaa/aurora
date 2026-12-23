@@ -102,7 +102,6 @@ object HomeScreenRows {
         val b = WatchNextProgram.Builder()
         val episode = m["episode"] != null
         b.setType(if (episode) TvContractCompat.WatchNextPrograms.TYPE_TV_EPISODE else TvContractCompat.WatchNextPrograms.TYPE_MOVIE)
-        b.setWatchNextType(TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE)
         // The launcher orders the row by this, among every app's titles: when it was watched, not when it is
         // written here. (An episode that is up next has no time, and the server's clock may run ahead.)
         val at = num(m, "at").toLong()
@@ -123,6 +122,8 @@ object HomeScreenRows {
         }
         val dur = (num(m, "duration") * 1000).toInt()
         val pos = (num(m, "position") * 1000).toInt()
+        // (nothing of it was seen yet: it comes next, nobody stopped in the middle of it)
+        b.setWatchNextType(if (pos > 0) TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE else TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_NEXT)
         if (dur > 0) {
           b.setDurationMillis(dur)
           b.setLastPlaybackPositionMillis(pos.coerceIn(0, dur))
