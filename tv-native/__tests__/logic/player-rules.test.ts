@@ -47,8 +47,8 @@ describe('the server’s answer', () => {
 
   test('two files of one episode: the next one is the next episode, and the list has one line for it', () => {
     const files = [['a3', 3], ['b3', 3], ['a4', 4], ['b4', 4], ['a5', 5]].map(([id, episode]) => ({id: String(id), season: 1, episode: Number(episode)}));
-    expect(nextFile([{episodes: files}], 'a3')?.id).toBe('a4');
-    expect(nextFile([{episodes: files}], 'b4')?.id).toBe('a5');
+    expect(nextFile([{episodes: files}], 'a3')).toMatchObject({id: 'a4'});
+    expect(nextFile([{episodes: files}], 'b4')).toMatchObject({id: 'a5'});
     expect(oneEach(files, 'b4').map(e => e.id)).toEqual(['a3', 'b4', 'a5']);
     expect(oneEach(files, 'a4', ['b3', 'b4']).map(e => e.id)).toEqual(['b3', 'a4', 'a5']);
   });
