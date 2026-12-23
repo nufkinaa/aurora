@@ -92,12 +92,22 @@ const relTo = (from, to) => {
 };
 
 let byPath = new Map(); // absPath -> id (the downloads queue asks "what did my file become?")
+// id -> path of the files that went by their whole path once. When the first of two copies
+// goes, the other takes over the title's id, and whoever is watching it goes on (resolve).
+const seconds = new Map();
 // A replaced file keeps the id of the file it replaced (media/idpins.js):
 // the pins in force for the build that is running, by normalised path.
 let pinsNow = null;
 const register = (kind, absPath, relPath) => {
   const pinned = kind === "video" && pinsNow && pinsNow.size ? pinsNow.get(idpins.norm(absPath)) : null;
-  const id = pinned || makeId(kind, relPath);
+  let id = pinned || makeId(kind, relPath);
+  // The same path in two library folders (a film copied to the second disk, a film and a
+  // show of one name): the first has the id, the others go by their whole path.
+  const taken = registry.get(id);
+  if (taken && taken.path !== absPath) {
+    id = makeId(kind, absPath);
+    if (kind === "video") seconds.set(id, absPath);
+  }
   registry.set(id, { path: absPath, kind });
   byPath.set(absPath, id);
   return id;
@@ -1506,7 +1516,7 @@ const findById = (id) => {
   return { ...hit.ep, showId: s.id, showTitle: s.title, cover: s.cover };
 };
 
-const resolve = (id) => registry.get(id) || null;
+const resolve = (id) => registry.get(id) || registry.get(byPath.get(seconds.get(id))) || null;
 
 // The id a library video's path has of its own: what its addresses carried before a
 // pin (media/idpins.js) gave the file the title's old id. -> id | null

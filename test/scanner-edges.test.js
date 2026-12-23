@@ -61,6 +61,36 @@ test("a drive that fails in the middle of the walk deletes nothing: the titles s
   assert.equal(film("Alpha"), undefined);
 });
 
+test("the same folder on two disks is two copies, each with its own id; the first disk's keeps the title's", () => {
+  const a = put(movies, "Dune (2021)", "Dune (2021).mkv");
+  scanner.scan();
+  const id = film("Dune").id;
+  const b = put(second, "Dune (2021)", "Dune (2021).mkv");
+  H.config.LIBRARIES.movies = [movies, second];
+  scanner.scan();
+  const both = scanner.index.movies.filter((m) => m.title === "Dune");
+  assert.equal(new Set(both.map((m) => m.id)).size, 2);
+  assert.deepEqual(both.map((m) => scanner.resolve(m.id).path).sort(), [a, b].sort());
+  assert.equal(scanner.resolve(id).path, a);
+  assert.equal(scanner.idForPath(b), both.find((m) => m.id !== id).id);
+  // the first one deleted: the title goes on under its id with the other copy
+  fs.rmSync(path.dirname(a), { recursive: true });
+  scanner.scan();
+  assert.equal(scanner.resolve(id).path, b);
+  assert.equal(scanner.resolve(both.find((m) => m.id !== id).id).path, b, "somebody in the middle of it goes on");
+});
+
+test("a film and a show in folders of one name have each their own poster", () => {
+  const a = put(movies, "Fargo", "cover.jpg");
+  put(movies, "Fargo", "Fargo.mkv");
+  const b = put(shows, "Fargo", "cover.jpg");
+  put(shows, "Fargo", "Season 1", "Fargo S01E01.mkv");
+  scanner.scan();
+  const pictureOf = (item) => scanner.resolve(item.cover.split("/").pop()).path;
+  assert.equal(pictureOf(film("Fargo")), a);
+  assert.equal(pictureOf(show("Fargo")), b);
+});
+
 // ---------- a library folder whose drive is away (lib/libroots.js) ----------
 test("the empty mount point of a drive that is not mounted is no emptied library", async () => {
   const libroots = H.S("lib/libroots");
