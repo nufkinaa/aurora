@@ -416,6 +416,13 @@ test("a reason longer than the card ends with a whole word", async () => {
   assert.deepEqual((await recommend()).items.map((i) => i.why), ["A quiet and patient story about two brothers who come home for one summer and find that the house was never…", "Short."]);
 });
 
+test("the model is told which year it is, on the day of the question", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(2027, 0, 1, 0, 5) });
+  setup({ A });
+  await quiet(() => ai.recommend("the best films of last year", 0, "any", "any", { profileId: "p1" }));
+  for (const o of asked) { assert.match(o.variable, /It is 2027 now\./); assert.doesNotMatch(o.stable.join(), /2027/); }
+});
+
 test("Try again: the cache is skipped and what was shown is named as to avoid", async () => {
   setup({ A, B });
   await quiet(() => ai.recommend("a clever heist", 0, "any", "any", { profileId: "p1" }));

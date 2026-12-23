@@ -300,6 +300,7 @@ const viewerBlock = (taste) => {
 // The per-request part: never cached, so everything that varies lives here. `mix` is
 // 0..100: 0 = only films, 100 = only series. It shapes the prompt AND is enforced
 // again on the way out, because a model told "mostly films" still slips a series in.
+// (The year is told: a model takes "this year" for the last one it read about.)
 const requestFor = (vibe, mix, eraId, lenId, flavour, askFor, avoid = [], seen = []) => {
   const wantShows = Math.round((mix / 100) * askFor);
   const wantMovies = askFor - wantShows;
@@ -317,7 +318,7 @@ const requestFor = (vibe, mix, eraId, lenId, flavour, askFor, avoid = [], seen =
     .map((r) => `- ${r}`)
     .join("\n");
   return (
-    `REQUEST\nMood / request: ${vibe}\nFlavour: ${flavour}\n${split}` +
+    `REQUEST\nMood / request: ${vibe}\nIt is ${new Date().getFullYear()} now.\nFlavour: ${flavour}\n${split}` +
     (rules ? `\nHard requirements — a title that breaks one is wrong; check each pick against them:\n${rules}` : "") +
     (seen.length ? `\nThe viewer has already seen these — not one of them: ${seen.join("; ")}.` : "") +
     (avoid.length ? `\nAlready shown for this request — choose different titles: ${avoid.join("; ")}.` : "") +
