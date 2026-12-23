@@ -208,6 +208,18 @@ describe('a film with three copies', () => {
     await press('detail.play');
     expect(nav.push).toHaveBeenLastCalledWith('Player', expect.objectContaining({id: 'small'}));
   });
+  test('the one its card named was deleted: another that is here plays', async () => {
+    server.shelf = [{id: 'mid', type: 'movie', title: 'The Film', imdbId: 'tt1'}];
+    const all = server.item;
+    chosen = 'mid';
+    server.item = id => {
+      if (id === 'best') throw refused(404, 'Not found');
+      return all(id);
+    };
+    await open({id: 'best', type: 'movie', title: 'The Film', imdbId: 'tt1'});
+    await press('detail.play');
+    expect(nav.push).toHaveBeenLastCalledWith('Player', expect.objectContaining({id: 'mid'}));
+  });
 });
 
 describe('a head start', () => {

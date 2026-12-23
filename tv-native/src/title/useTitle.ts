@@ -30,9 +30,22 @@ const MARKS_AT_ONCE = 250; // (one request takes at most this many)
 const libraryIdOf = (c: HeroItem): string | null =>
   c.source === 'stream' ? c.inLibrary || (c.away && c.showId) || null : /^(tt\d|torrent\||stream\|)/.test(String(c.id)) || !c.id ? c.inLibrary || null : c.id;
 
-const findHere = async (kind: 'movie' | 'show', name: string, year: number | null | undefined, imdbId: string | null, fresh = false) => {
-  const pool = await api.shelf(kind, fresh);
-  return libMatch(pool, name, year, imdbId);
+type Which = {kind: 'movie' | 'show'; name: string; year?: number | null; imdbId: string | null};
+/** The copy that is here. One whose id is gone may have another beside it (a version was deleted, and the card is
+ *  older than that): then that one. */
+const findHere = async (id: string | null, {kind, name, year, imdbId}: Which, profileId: string, again = false): Promise<Item | null> => {
+  let lost: Refused | null = null;
+  if (id)
+    try {
+      return await api.item(id, profileId, again);
+    } catch (e) {
+      lost = e as Refused;
+      if (lost.status !== 404) throw e;
+    }
+  const hit = libMatch(await api.shelf(kind, again || !!lost), name, year, imdbId);
+  if (hit && hit.id !== id) return api.item(hit.id, profileId, again);
+  if (lost) throw lost;
+  return null;
 };
 
 export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnded: (job: MyDownload) => void) {
@@ -64,11 +77,7 @@ export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnd
     (async () => {
       let item: Item | null = null;
       try {
-        if (id) item = await api.item(id, profileId);
-        else {
-          const hit = await findHere(of, c.title, c.year, imdb);
-          if (hit) item = await api.item(hit.id, profileId);
-        }
+        item = await findHere(id, {kind: of, name: c.title, year: c.year, imdbId: imdb}, profileId);
       } catch (e) {
         // (a copy that has gone: the title's page stays, as one that is not here)
         const err = e as Refused;
@@ -125,8 +134,8 @@ export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnd
       const was = now.current;
       forgetMemo('/api/item/');
       try {
-        const here = id || was.lib?.id || (await findHere(was.isShow ? 'show' : 'movie', was.name, was.year, was.imdbId, true))?.id;
-        if (here) setLib(await api.item(here, profileId, true));
+        const here = await findHere(id || was.lib?.id || null, {kind: was.isShow ? 'show' : 'movie', name: was.name, year: was.year, imdbId: was.imdbId}, profileId, true);
+        if (here) setLib(here);
       } catch (e) {
         if ((e as Refused).status === 404) setLib(null);
       }
