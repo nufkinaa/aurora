@@ -98,9 +98,15 @@ object DownloadNotices {
     }
   }
 
+  // how many times somebody left: a notice whose poster was on its way then is not theirs to post any more
+  private var left = 0
+
   /** The person these were for leaves this TV (HomeScreenRows.clear): what is still up goes with them. */
   fun takeDown(ctx: Context) {
-    cancelBut(ctx, emptySet())
+    synchronized(lock) {
+      left++
+      cancelBut(ctx, emptySet())
+    }
   }
   private fun cancelBut(ctx: Context, stay: Set<String>) {
     val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -159,7 +165,9 @@ object DownloadNotices {
     }
     val entry = HomeScreenRows.landedItem(job) ?: return false
     val done = doneAtMs(job) ?: return false
+    val was: Int
     synchronized(lock) {
+      was = left
       val p = prefs(ctx)
       if (!p.getBoolean(KEY_ON, true)) return false
       if (!p.contains(KEY_SINCE)) {
@@ -180,8 +188,7 @@ object DownloadNotices {
       return false
     }
     return try {
-      post(ctx, id, job, entry.second, base, session)
-      true
+      post(ctx, id, job, entry.second, base, session, was)
     } catch (e: Exception) {
       Log.w(TAG, "not posted: ${e.message}")
       false
@@ -197,7 +204,7 @@ object DownloadNotices {
     nm.createNotificationChannel(ch)
   }
 
-  private fun post(ctx: Context, id: String, job: JSONObject, link: String, base: String?, session: String?) {
+  private fun post(ctx: Context, id: String, job: JSONObject, link: String, base: String?, session: String?, was: Int): Boolean {
     ensureChannel(ctx)
     val what = HomeScreenRows.landedName(job)
     val epTitle = HomeScreenRows.landedEpisodeTitle(job)
@@ -217,8 +224,12 @@ object DownloadNotices {
       .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
       .setPriority(NotificationCompat.PRIORITY_HIGH)
     poster(job, base, session)?.let { b.setLargeIcon(it) }
-    NotificationManagerCompat.from(ctx).notify(TAG_PREFIX + id, 1, b.build())
+    synchronized(lock) {
+      if (left != was) return false
+      NotificationManagerCompat.from(ctx).notify(TAG_PREFIX + id, 1, b.build())
+    }
     Log.i(TAG, "posted: $what")
+    return true
   }
 
   // The poster, small, or nothing — a notification is never held up for long.
