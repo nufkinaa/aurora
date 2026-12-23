@@ -308,14 +308,15 @@ router.post("/api/kids/enter", async (req, res) => {
   const id = String((req.body || {}).profile || "");
   const k = profiles.kidsOf(id);
   if (!k) return res.status(400).json({ error: "not a kids profile" });
-  const cur = liveLock(req) || kidsSession(req); // (signed in as one, from another device's switch: no lock here)
+  const lock = liveLock(req);
+  const cur = lock || kidsSession(req); // (signed in as one, from another device's switch: no lock here)
   if (cur && cur.profile !== id && k.maxAge > cur.maxAge && (canLeave(cur.profile) || profiles.kidsPinSet())) {
     const r = await passAttempt(req, cur.profile, (req.body || {}).pin);
     if (!r.ok) return res.status(r.status).json({ error: r.error, pinRequired: true });
   }
   // re-entering the same profile keeps the original stamp (see resolveKids:
   // the stamp is compared with sign-ins made after it)
-  const at = cur && cur.profile === id ? (kidsRules.readLock(req) || {}).at : Date.now();
+  const at = lock && lock.profile === id ? kidsRules.readLock(req).at : Date.now();
   // (back inside a kids profile: the "left it" mark of an earlier PIN goes)
   res.setHeader("Set-Cookie", [kidsRules.lockCookie(id, { secure: authz.isHttps(req), at }), kidsRules.clearRelease()]);
   res.json({ ok: true, lock: { profile: id, maxAge: k.maxAge } });

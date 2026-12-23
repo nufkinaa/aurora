@@ -607,6 +607,10 @@ test("a lock from an EARLIER stretch of children mode never pulls a device back 
   assert.deepEqual([ids(dad.body), dad.kids], [LIB.map((m) => m.id), null], "dad's browser is not pulled into mum's children mode");
   const dadTok = (await srv.call("POST", "/api/profiles/dad/unlock", { password: "dad-pass" }, {}, { ...stale })).body.token;
   assert.equal((await srv.call("GET", "/api/profiles/dad/state", null, { "X-Profile-Token": dadTok }, { ...stale })).status, 200, "dad's own routes open");
+  // a browser signed in as mum opens on her account again: that void lock does not stand in the way of a new one
+  const own = { ...stale };
+  assert.equal((await srv.call("POST", "/api/kids/enter", { profile: "mum" }, signIn("mum"), own)).status, 200);
+  assert.equal((await srv.call("POST", "/api/profiles/dad/unlock", { password: "dad-pass" }, {}, own)).status, 403, "locked to her account");
   // the void lock is cleared with no passcode (the app does this when told "off")
   const clear = { ...stale };
   assert.equal((await srv.call("POST", "/api/kids/exit", {}, {}, clear)).status, 200);
