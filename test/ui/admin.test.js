@@ -145,6 +145,11 @@ ui.test("while people watch, a page follows them by itself: a jump in the film s
       for (let i = 0; i < 12; i++) { viewer.at(i % 2 ? 100 : 5000); await page.waitForTimeout(400); }
       assert.deepEqual(calls.filter((c) => c.includes(path)), [], to);
     }
+    // ...and on the person's own page all of it moves together: the line under the name too
+    await page.locator(".who p", { hasText: "Watching The Long Film" }).waitFor();
+    viewer.close();
+    await page.locator(".who p", { hasText: "Last here" }).waitFor({ timeout: 4000 });
+    assert.equal(await page.locator(".live").count(), 0);
   } finally { viewer.close(); }
 });
 

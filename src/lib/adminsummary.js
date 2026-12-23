@@ -238,8 +238,9 @@ const gather = async () => {
   const roots = safe(() => [...new Set([...config.LIBRARIES.movies, ...config.LIBRARIES.shows])], []);
   const disk = require("./disk");
   const disks = (await Promise.all(roots.map(async (root) => {
-    const s = await within(disk.space(root), rooms.has(root) ? 300 : 1500, null); // (a busy drive is slow to say: what it said last will do)
+    const s = await within(disk.space(root), rooms.has(root) ? 300 : 1500, undefined); // (a busy drive is slow to say: what it said last will do)
     if (s) rooms.set(root, { root, free: s.free, total: s.total });
+    else if (s === null) rooms.delete(root); // (it is not there any more)
     return rooms.get(root);
   }))).filter(Boolean);
   const drives = safe(() => require("./drives").summaryFacts(), []);

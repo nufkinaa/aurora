@@ -721,7 +721,8 @@ const kickProfile = (p, reason, extra = {}) => {
 };
 
 const openScreens = () => [...realtime.clients.values()].map(realtime.publicClient);
-const screensOf = (p, clients) => clients.filter((c) => c.profile && (c.profile === p.name || c.profile === p.id));
+// (by who they are; a screen that only knows a name goes by that)
+const screensOf = (p, clients) => clients.filter((c) => (c.profileId ? c.profileId === p.id : !!c.profile && (c.profile === p.name || c.profile === p.id)));
 // One person as a line of a list: who, how they sign in, what they do now.
 const personLine = (p, clients) => ({
   id: p.id,
@@ -796,6 +797,7 @@ router.get("/api/admin/people", (req, res) => {
       return { id: r.id, profileId: r.profileId, name: p ? p.name : "?", note: r.note, requestedAt: r.requestedAt, ip: r.ip, device: r.device };
     }),
     bans: Object.entries(bans).map(([ip, b]) => ({ ip, reason: (b && b.reason) || "", at: b && b.at })),
+    ...(req.query.list ? {} : { clients }), // every open screen, whole
     people,
   });
 });

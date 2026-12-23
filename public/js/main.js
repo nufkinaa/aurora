@@ -444,14 +444,14 @@ const boot = async () => {
     }
     // Google's answer to a page that is gone (google.js oneWindow): finished here, and then
     // on to where it was asked.
-    const back = /^#\/google\/([0-9a-f]{32})$/.exec(location.hash || "");
+    const back = /^#\/google\/([0-9a-f]{32}(?:\.[0-9a-f]{32})?)$/.exec(location.hash || "");
     if (back) {
       const { googleFinishHere } = await import("./google.js");
       const came = await googleFinishHere(back[1]);
-      try { history.replaceState(history.state, "", (came && came.asked.back) || "#/"); } catch {}
-      const { intent } = (came && came.asked) || {};
+      try { history.replaceState(history.state, "", came.asked.back || "#/"); } catch {}
+      const { intent } = came.asked;
       if (intent === "link" || intent === "childmode") afterStart = () => googleCameBack(came);
-      else if (came && (!state.user || (came.got && came.got.reset))) {
+      else if (!state.user || (came.got && came.got.reset)) {
         const res = await showLoginScreen({ view: "google", google: came, stay: true, skippable: state.authMode !== "closed" });
         if (res && res.profile) { state.user = res.user || null; loginEntry = res; }
       }

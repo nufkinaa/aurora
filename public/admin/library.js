@@ -1,5 +1,5 @@
 // Library: how much room is left, what is on its way, and every film and show.
-import { h, nm, call, soft, fillIn, shared, forget, row, section, words, cover, btn, empty, waiting, seek, n, bytes, ago } from "/admin/core.js";
+import { h, nm, call, fillIn, shared, forget, row, section, words, cover, btn, empty, waiting, seek, n, bytes, ago } from "/admin/core.js";
 import { tiles } from "/admin/places.js";
 import { jobRow, underway, hearJobs, stop } from "/admin/downloads.js";
 import { answers, downloadRow, open } from "/admin/waits.js";
@@ -64,7 +64,7 @@ export default {
       if (!s.ui.room) shared(FREEUP, 60000).then((f) => { s.ui.room = f; if (s.live && s.data) s.draw(); }).catch(() => {});
       // (thousands of titles take a while over a far line: the newest forty come first)
       const all = shared("/api/admin/titles", 60000);
-      const jobs = soft("/api/downloads", []);
+      const jobs = call("/api/downloads");
       const { titles, count } = s.data || await Promise.race([all, call(`/api/admin/titles?first=${FIRST}`)]);
       return fillIn(s, { titles, count }, { jobs, titles: all.then((d) => d.titles), count: all.then((d) => d.count) });
     },

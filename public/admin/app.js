@@ -60,6 +60,7 @@ class Screen {
     this.el = document.createElement("div");
     this.el.className = `screen t${PLACES.findIndex((p) => p.to === spot.place)}`;
     this.el.dataset.at = path;
+    this.missed = [];
   }
   get data() { return this.kept.data; }
   get ui() { return this.kept.ui; }
@@ -93,8 +94,18 @@ class Screen {
       if (e.status === 403) return lock("Please sign in again.");
       if (this.data && !quiet && e.status) toast(e.message);
     } finally { this.busy = false; }
+    for (const m of this.missed.splice(0)) this.hear(m);
     if (this.live) this.draw();
     if (this.more) { this.more = false; if (this.live) this.load({ quiet: true }); }
+  }
+  // What the server says by itself. The screen moves with it, or asks again shortly after
+  // (many at once count as one). A word that comes while an answer is on its way is said
+  // again over that answer: the answer may be the older of the two.
+  hear(m) {
+    if (this.busy) { this.missed.push(m); if (!this.data) return; }
+    const d = this.def;
+    if (d.heard && this.data && d.heard(m, this) === true) return;
+    if (d.news && d.news.includes(m.type)) this.soon(/^client|history/.test(m.type) ? 2500 : 500);
   }
   again() { if (here) here.draw(); } // (whichever screen is open by now)
   back() { if (trail.length > 1) history.back(); else location.hash = `#/${this.def.up || ""}`; }
@@ -174,9 +185,10 @@ addEventListener("keydown", (e) => {
 });
 
 // ---------- live ----------
-// What a message on the socket makes stale. A screen names the ones it cares
-// about in `news`; it asks again shortly after (many at once count as one).
+// What the server says goes to the open screen (Screen.hear): it names what concerns it
+// in `news`, and what it can take in without asking in `heard`.
 let sock = null;
+let joined = false;
 const listen = () => {
   let ws;
   try { ws = sock = new WebSocket(`${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}`); } catch { return; }
@@ -190,8 +202,9 @@ const listen = () => {
     if (m.type === "report_new") toast("Somebody reported a problem");
     const s = here;
     if (!s || document.hidden) return;
-    const known = s.def.heard && s.data && s.def.heard(m, s) === true;
-    if (!known && s.def.news && s.def.news.includes(m.type)) s.soon(/^client|history/.test(m.type) ? 2500 : 500);
+    // (the line was gone for a while: what was said meanwhile was not heard)
+    if (m.type === "admin_ok") { if (joined) s.load({ quiet: true }); joined = true; }
+    s.hear(m);
     // (what waits, in the menus)
     if (WAITS.test(m.type) && s.path) { forget("/api/admin/home"); waits(); }
   };

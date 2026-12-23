@@ -33,11 +33,10 @@ const begin = (intent, keep) => {
 // to Google, and the answer finishes in a fresh page (#/google/<state>, main.js).
 const oneWindow = () => navigator.standalone === true;
 
-// That fresh page: -> { asked, got } or { asked, error }; null when this browser asked nothing.
+// That fresh page: -> { asked, got } or { asked, error }.
 export const googleFinishHere = async (state) => {
-  const asked = ls.json(ASKED);
+  const asked = ls.json(ASKED) || {};
   ls.drop(ASKED);
-  if (!asked || !asked.here || Date.now() - asked.at > 10 * 60 * 1000) return null;
   try { return { asked, got: await api.googleWebFinish(state, asked.keep, asked.here) }; }
   catch (e) { return { asked, error: (e && e.message) || "Google didn't finish. Try again." }; }
 };
@@ -51,10 +50,13 @@ export const googleWebFlow = (intent = "login", keep = undefined) =>
   new Promise((resolve, reject) => {
     const { here, url } = begin(intent, keep);
     const w = oneWindow() ? null : window.open(url, "aurora-google", "width=480,height=680,menubar=no,toolbar=no");
-    if (!w) return void location.assign(url); // (also where the browser blocks a second window)
+    // (also where the browser blocks a second window. Asked first whether Aurora is in reach:
+    // this window has no way back from a page that did not come)
+    if (!w) return void fetch("/api/ping", { cache: "no-store" }).then((r) => { if (!r.ok) throw 0; location.assign(url); }).catch(() => { ls.drop(ASKED); reject(new Error("Can't reach Aurora. Check your connection and try again.")); });
     let settled = false;
     let got = false;
     const cleanup = () => {
+      ls.drop(ASKED);
       clearInterval(iv);
       window.removeEventListener("message", onMsg);
     };
@@ -68,7 +70,6 @@ export const googleWebFlow = (intent = "login", keep = undefined) =>
       if (e.origin !== location.origin || !e.data || !e.data.auroraGoogle) return;
       got = true;
       try {
-        ls.drop(ASKED);
         finish(resolve, await api.googleWebFinish(e.data.auroraGoogle.state, keep, here));
       } catch (err) {
         finish(reject, err);

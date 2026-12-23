@@ -115,6 +115,7 @@ const publicClient = (c) => ({
   ip: c.ip,
   device: c.device,
   profile: c.profile,
+  profileId: c.profileId || null,
   activity: c.activity,
   details: c.details,
   position: c.position,

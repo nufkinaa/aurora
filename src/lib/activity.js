@@ -13,7 +13,7 @@ const splitLabel = (content) => {
 const RANK = { watching: 6, paused: 5, browsing: 4, wall: 3, away: 2, quiet: 1 };
 const rank = (g) => RANK[g.presence] || 0;
 
-// clients: publicClient() plus { profileId, session }; sessions: every viewing kept;
+// clients: publicClient() plus { session }; sessions: every viewing kept;
 // personOf(id, name) and titleOf(title, isEpisode) add a face and a poster.
 const build = ({ now, clients, sessions, personOf = () => null, titleOf = () => null }) => {
   const rows = [];
@@ -98,7 +98,7 @@ const gather = () => {
   };
   // (an admin page's own socket is not a screen anyone watches on)
   const clients = [...realtime.clients.values()].filter((c) => !(c.ws && c.ws.isAdmin))
-    .map((c) => ({ ...realtime.publicClient(c), profileId: c.profileId || null, session: telemetry.liveSessionOf(c.id) }));
+    .map((c) => ({ ...realtime.publicClient(c), session: telemetry.liveSessionOf(c.id) }));
   return build({ now: Date.now(), clients, sessions: telemetry.sessions.data, personOf, titleOf });
 };
 

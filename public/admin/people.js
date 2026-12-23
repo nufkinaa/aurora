@@ -6,23 +6,31 @@ import { tiles } from "/admin/places.js";
 const PATH = "/api/admin/people?list=1";
 const everyone = (s) => { if (s.data) forget("people"); return shared(PATH); };
 const news = ["client_connected", "client_disconnected", "client_update", "profile_request_new", "password_reset_request"];
-// A screen's own word of what it does moves its person's line without asking about all of them.
+// (by who they are: two people may have one name)
+export const isTheirs = (p, c) => (c.profileId ? c.profileId === p.id : !!c.profile && (c.profile === p.name || c.profile === p.id));
+// A screen's own word of what it does moves its person's line without asking about all of
+// them. -> did anything move
+export const follow = (people, m) => {
+  const c = m.type === "client_update" ? m.client : null;
+  const id = c ? c.id : m.clientId;
+  let moved = false;
+  for (const p of people) {
+    const old = p.live.find((l) => l.id === id);
+    const now = c && isTheirs(p, c);
+    if (now && old && old.activity === c.activity && old.details === c.details) continue;
+    if (!now && !old) continue;
+    const others = p.live.filter((l) => l !== old);
+    p.live = now ? [...others, { ...old, id, ip: c.ip, device: c.device, activity: c.activity, details: c.details, connectedAt: c.connectedAt }] : others;
+    if (!now) p.lastSeen = Date.now();
+    moved = true;
+  }
+  return moved;
+};
 const hear = (m, s) => {
   if (m.type === "client_connected") return true; // (who it is comes with its first word)
-  const id = m.type === "client_disconnected" ? m.clientId : m.type === "client_update" ? m.client.id : null;
-  if (!id) return false;
-  const c = m.client;
-  const { people } = s.data;
-  const was = people.find((p) => p.live.some((l) => l.id === id));
-  const is = c && c.profile ? people.find((p) => p.name === c.profile || p.id === c.profile) : null;
-  if (c && c.profile && !is) return false;
-  const now = is && { id, activity: c.activity, details: c.details };
-  const old = was && was.live.find((l) => l.id === id);
-  if (was === (is || undefined) && old && old.activity === now.activity && old.details === now.details) return true;
-  if (was) { was.live = was.live.filter((l) => l !== old); was.lastSeen = Date.now(); }
-  if (is) is.live = [...is.live, now];
-  s.draw();
-  return true;
+  if (m.type !== "client_update" && m.type !== "client_disconnected") return false;
+  if (follow(s.data.people, m)) s.draw();
+  return !m.client || !(m.client.profileId || m.client.profile) || s.data.people.some((p) => isTheirs(p, m.client));
 };
 
 const doing = (p) => p.live.find((l) => l.activity === "Watching" && l.details);

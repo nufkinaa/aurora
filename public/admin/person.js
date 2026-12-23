@@ -1,6 +1,6 @@
 // One person: help them in, what they watch, where they are signed in.
 import { h, nm, call, post, del, forget, row, btn, section, toggle, face, sheet, ask, buttons, cancel, toast, later, n, bytes, dur, ago, when } from "/admin/core.js";
-import { stateOf } from "/admin/people.js";
+import { stateOf, follow, isTheirs } from "/admin/people.js";
 import { codeSheet } from "/admin/waits.js";
 import { deviceName, deviceKind, screenButtons, nowList, hearLive, liveNews, stamp, beat } from "/admin/live.js";
 
@@ -118,8 +118,16 @@ const on = {
 export default {
   person: {
     title: (s) => (s.data ? s.data.name : ""), quiet: true, up: "people", view, on, every: 60, news: [...liveNews, "watch_history_update", "download_update"], tick: beat,
-    // (what the others in the house do is not this page's business)
-    heard: (m, s) => (m.type === "client_update" && m.client.profile !== s.data.name && !s.data.now.some((x) => x.key === m.client.id)) || (m.type === "download_update" && !s.data.downloads.some((j) => j.id === m.job.id)) || hearLive(m, s),
+    heard: (m, s) => {
+      const p = s.data;
+      if (m.type === "download_update") return !p.downloads.some((j) => j.id === m.job.id);
+      if (!/^client_/.test(m.type)) return false;
+      const id = m.type === "client_disconnected" ? m.clientId : m.client.id;
+      const known = p.live.some((l) => l.id === id) || p.now.some((x) => x.key === id);
+      if (!known && !(m.type === "client_update" && isTheirs(p, m.client))) return true; // (what the others in the house do is not this page's business)
+      if (follow([p], m)) s.draw();
+      return hearLive(m, s);
+    },
     load: async (s) => stamp(await call(`/api/admin/people/${encodeURIComponent(s.args[0])}`)),
   },
 };

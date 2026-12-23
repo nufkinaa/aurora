@@ -67,7 +67,7 @@ export const hearLive = (m, s) => {
   if (on && !(r && r.said === c.details && r.profile === (c.profile || null))) return false; // another title, or somebody new
   if (c && !on && (g ? g.profile !== (c.profile || null) : c.presence !== "wall")) return false;
   if (on) {
-    if (c.position != null) { r.position = c.position; r.posAt = c.posAt || r.posAt; }
+    if (c.position != null && (c.posAt || 0) >= (r.posAt || 0)) { r.position = c.position; r.posAt = c.posAt || r.posAt; }
     r.duration = c.mediaDuration || r.duration;
     r.state = c.presence === "watching" ? "playing" : c.playState || "paused";
     r.rate = c.rate || r.rate;
@@ -82,7 +82,7 @@ export const hearLive = (m, s) => {
     d.counts = { watching: playing, paused: d.now.length - playing, screens: d.screens.length - back, away: back };
   }
   s.draw();
-  return true;
+  return !(g && g.more && !on); // (one of several tabs stopped: what the others do, the server knows)
 };
 export const liveNews = ["client_connected", "client_disconnected", "client_update"];
 

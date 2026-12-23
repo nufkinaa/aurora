@@ -604,6 +604,32 @@ test("the SMTP sender speaks SMTP (a local fake server; nothing leaves this mach
 
 // ---------- the website, where no window opened Google's ----------
 
+// Google's answer, as the browser it was given to reads it from the page: "<state>.<given>"
+const answered = async (srv, url) => (/var s="([^"]*)"/.exec(await (await fetch(srv.base + url)).text()) || [])[1];
+
+test("website: a link to Google sent to somebody else brings the one who sent it nothing", async () => {
+  await withServer(async (srv) => {
+    await addProfile("p-ana", { username: "ana", password: "ana-pass", googleSub: "g-ana" });
+    const Host = "nufurora.test";
+    for (const intent of ["login", "reset"]) {
+      const here = "w".repeat(24);
+      const start = await srv.call("GET", `/api/auth/google/web-start?intent=${intent}&here=${here}`, null, { Host });
+      const state = new URL(start.location).searchParams.get("state");
+      const url = googleSays(start.location, ANA);
+      const theirs = await answered(srv, url); // Ana's browser
+      assert.match(theirs, new RegExp(`^${state}\\.[0-9a-f]{32}$`));
+      assert.equal(await answered(srv, url), theirs, "the same answer loaded twice says the same");
+      // the sender knows the state and their own word, and can ask for the page without Google's code
+      assert.equal(await answered(srv, `/api/auth/google/web-callback?state=${state}`), state);
+      assert.equal(await answered(srv, `/api/auth/google/web-callback?state=${state}&code=guess`), state);
+      for (const s of [state, `${state}.`, `${state}.${"0".repeat(32)}`]) assert.equal((await srv.call("POST", "/api/auth/google/web-finish", { state: s, here })).status, 404);
+      // ...and Ana's browser never had the word
+      assert.equal((await srv.call("POST", "/api/auth/google/web-finish", { state: theirs })).status, 404);
+      assert.equal((await srv.call("POST", "/api/auth/google/web-finish", { state: theirs, here })).status, 200, "one browser with both");
+    }
+  });
+});
+
 test("website: an attempt begun with a word of the browser's own is finished only with that word", async () => {
   await withServer(async (srv) => {
     await addProfile("p-ana", { username: "ana", password: "ana-pass", googleSub: "g-ana" });
@@ -611,8 +637,7 @@ test("website: an attempt begun with a word of the browser's own is finished onl
     const round = async (here) => {
       const start = await srv.call("GET", `/api/auth/google/web-start?intent=login${here ? `&here=${here}` : ""}`, null, { Host });
       assert.equal(start.status, 302);
-      assert.equal((await srv.call("GET", googleSays(start.location, ANA), null, { Host })).status, 200);
-      return new URL(start.location).searchParams.get("state");
+      return answered(srv, googleSays(start.location, ANA));
     };
     const word = "w".repeat(24);
     const state = await round(word);
