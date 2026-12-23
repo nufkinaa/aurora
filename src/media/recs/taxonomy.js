@@ -8,8 +8,8 @@
 //   subgenre   the finer genre    cyberpunk, neo-noir, superhero, zombie, period-drama…
 //   form       how it is made     true-story, mockumentary, anthology, anime, stand-up…
 // A theme matches when one of its keywords is on the title (exact, lower-case), when
-// a keyword contains one of its `has` fragments, or, at half weight, when its `plot`
-// pattern is in the synopsis. tools/recs-eval/keywords.js lists the common keywords
+// a word of a keyword begins with one of its `has` fragments, or, at half weight, when
+// its `plot` pattern is in the synopsis. tools/recs-eval/keywords.js lists the common keywords
 // no theme claims yet.
 // Also here: the canonical GENRE names (TMDB says "Science Fiction", and lumps
 // "Sci-Fi & Fantasy" for series).
@@ -65,7 +65,7 @@ const canonGenres = (list, { rest = false } = {}) => {
 // ---------- themes ----------
 const THEMES = data.themes;
 const byKeyword = new Map(); // exact keyword -> [slug]
-const fragments = []; // [fragment, slug]
+const fragments = []; // [RegExp, slug]
 const plots = []; // [RegExp, slug]
 for (const [slug, t] of Object.entries(THEMES)) {
   for (const k of t.kw || []) {
@@ -73,7 +73,7 @@ for (const [slug, t] of Object.entries(THEMES)) {
     if (!byKeyword.has(key)) byKeyword.set(key, []);
     byKeyword.get(key).push(slug);
   }
-  for (const f of t.has || []) fragments.push([f.toLowerCase(), slug]);
+  for (const f of t.has || []) fragments.push([new RegExp(`\\b${f}`, "i"), slug]); // (an atheist is no heist)
   if (t.plot) plots.push([new RegExp(t.plot, "i"), slug]);
 }
 
@@ -87,7 +87,7 @@ const slugsForKeyword = (kw) => {
   let hit = fragmentCache.get(kw);
   if (hit === undefined) {
     hit = [];
-    for (const [f, slug] of fragments) if (kw.includes(f) && !hit.includes(slug)) hit.push(slug);
+    for (const [rx, slug] of fragments) if (rx.test(kw) && !hit.includes(slug)) hit.push(slug);
     if (fragmentCache.size > 20000) fragmentCache.clear();
     fragmentCache.set(kw, hit);
   }

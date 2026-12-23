@@ -44,6 +44,13 @@ test("themes: the synopsis alone counts a little, and lifts a single keyword", (
   assert.equal(both.heist, 1);
 });
 
+test("themes: a keyword counts where one of its words begins with the fragment, not where it hides in another word", () => {
+  const has = (k) => Object.keys(tax.themesOf({ keywords: [k] }));
+  assert.deepEqual(has("atheist"), []);
+  assert.ok(has("diamond heist").includes("heist") && has("heist planning").includes("heist"));
+  assert.ok(has("zombie apocalypse").includes("post-apocalypse") && has("teen superhero").includes("superhero") && has("space centre").includes("space"));
+});
+
 test("themes: a synopsis is read in every form a word comes in, and in no other word", () => {
   const says = {
     kidnapping: ["her daughter is kidnapped", "the kidnappers call", "a kidnapping gone wrong"],
