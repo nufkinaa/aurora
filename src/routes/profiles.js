@@ -968,7 +968,8 @@ router.post("/api/profiles/:id/taste/answer", gate, (req, res) => {
 // Aurora Wrapped: this profile's viewing in the year the apps name, aggregated from the
 // telemetry sessions (a ring buffer, so the payload carries `since` and the UI never
 // pretends it is a full year), plus started/finished counts from progress and best-effort
-// genres through the library.
+// genres through the library. ?tz= (an IANA zone): the hours, the days and the year are
+// the asking device's; left out, the server's.
 router.get("/api/profiles/:id/wrapped", gate, (req, res) => {
   const p = profiles.list().find((x) => x.id === req.params.id);
   // genres: match the watched titles against the library, weight by seconds. A title
@@ -991,7 +992,7 @@ router.get("/api/profiles/:id/wrapped", gate, (req, res) => {
     }
     return fits.get(name);
   });
-  const wall = wallOf();
+  const wall = wallOf(req.query.tz);
   const year = telemetry.wrapYear(wall);
   const w = telemetry.wrappedFor(p, allows, { wall, year });
   if (w.empty) return res.json({ empty: true });

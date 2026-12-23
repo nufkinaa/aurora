@@ -1,6 +1,7 @@
-// Which year Wrapped tells: the apps say "your 2026" all through January and
-// "your 2027" from February on (tv-native play/wrapped/story.ts yearOf), and so do the numbers.
-// (src/telemetry.js, src/lib/wallclock.js, GET /api/profiles/:id/wrapped)
+// Whose year Wrapped tells, and by whose clock: the apps say "your 2026" all through January and
+// "your 2027" from February on (tv-native play/wrapped/story.ts yearOf), and the hours are the ones on the
+// wall of the person who watched, wherever the server stands. (src/telemetry.js, src/lib/wallclock.js,
+// GET /api/profiles/:id/wrapped)
 const test = require("node:test");
 const assert = require("node:assert/strict");
 
@@ -87,6 +88,25 @@ test("all there ever was stays all there ever was for the page You", () => {
   assert.equal(telemetry.secondsOf({ id: "wren" }, undefined, 2026), 120 * 60);
   assert.equal(telemetry.secondsOf({ id: "wren" }, undefined, 2027), 128 * 60);
   assert.equal(telemetry.secondsOf({ id: "wren" }), 248 * 60);
+});
+
+test("the hours, the days and the year are the asking person's, not the server's", () => {
+  const utc = (t) => new Date(`${t}Z`);
+  const night = [
+    sat("wren", "Low Orbit · S1 E4", utc("2026-12-31T22:30"), 30), // Jerusalem: half past midnight on New Year's Day
+    sat("wren", "Low Orbit · S1 E3", utc("2026-12-04T23:15"), 60), // Saturday 5 December, 01:15
+    sat("wren", "Low Orbit · S1 E2", utc("2026-07-10T21:05"), 60), // summer: Saturday 11 July, 00:05
+    sat("wren", "Low Orbit · S1 E1", utc("2026-07-09T18:00"), 60), // Thursday 9 July, 21:00
+  ];
+  const w = asked("wren", on(2027, 1, 10), { rows: night, tz: "Asia/Jerusalem" });
+  assert.equal(w.plays, 3);
+  assert.deepEqual(w.byHour.flatMap((sec, h) => (sec ? [h] : [])), [0, 1, 21]);
+  assert.deepEqual(w.byWeekday.map((sec) => sec / 3600), [0, 0, 0, 0, 1, 0, 2]);
+  assert.deepEqual(w.latestStart, { h: 1, m: 15, title: "Low Orbit" });
+  assert.equal(w.latestFinish.hour, 2);
+  assert.deepEqual([w.nightsFrom, w.streak.to], ["2026-07-09", "2026-12-05"]);
+  const la = asked("wren", on(2027, 1, 10), { rows: night, tz: "America/Los_Angeles" });
+  assert.deepEqual([la.plays, la.lateNightSessions, la.latestStart], [4, 0, null]);
 });
 
 test("a wall's clock: the same as the zone's own at every hour of two years, the days the clocks change among them; an unknown zone is the server's", () => {

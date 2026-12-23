@@ -19,7 +19,8 @@ export function useYear(profileId: string, wide = true) {
   const ask = useCallback(() => {
     const id = ++asked.current;
     setLoad({status: 'loading'});
-    Promise.all([apiRequest<WrappedStats>(`/api/profiles/${encodeURIComponent(profileId)}/wrapped`), loadMe(profileId)])
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; // (the hours are this device's)
+    Promise.all([apiRequest<WrappedStats>(`/api/profiles/${encodeURIComponent(profileId)}/wrapped?tz=${encodeURIComponent(zone)}`), loadMe(profileId)])
       .then(([stats, me]) => {
         if (asked.current === id) setLoad({status: 'ok', stats: stats || null, name: me?.name || '', kids: me ? limitOf(me) !== null : true});
       })

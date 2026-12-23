@@ -202,7 +202,8 @@ describe('the show', () => {
   it.each([[YEAR, 14], [TINY, 6]])('asks for this profile and shows the pages the rules list, in their order', async (year, n) => {
     answer(year);
     await mount();
-    expect(mockApi.request.mock.calls).toEqual([['/api/profiles/p%201/wrapped']]);
+    const zone = encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone);
+    expect(mockApi.request.mock.calls).toEqual([[`/api/profiles/p%201/wrapped?tz=${zone}`]]);
     const want = chaptersFor(year);
     expect(want).toHaveLength(n);
     const seen: string[] = [];
