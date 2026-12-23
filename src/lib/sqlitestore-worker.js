@@ -27,8 +27,9 @@ parentPort.on("message", (m) => {
   if (op === "sync") { try { sync(); return parentPort.postMessage({ id: m.id, ok: true }); } catch { op = "checkpoint"; } } // (which syncs it too)
   try {
     if (op === "checkpoint") {
-      const mode = m.mode === "TRUNCATE" ? "TRUNCATE" : "PASSIVE";
-      const r = db.prepare(`PRAGMA wal_checkpoint(${mode})`).get();
+      let r = db.prepare("PRAGMA wal_checkpoint(PASSIVE)").get();
+      // (this one keeps the server from writing while it runs: with nothing left to carry over it is short)
+      if (m.mode === "TRUNCATE") r = db.prepare("PRAGMA wal_checkpoint(TRUNCATE)").get();
       parentPort.postMessage({ id: m.id, ok: true, r });
     } else {
       parentPort.postMessage({ id: m.id, ok: false, error: `unknown op ${op}` });
