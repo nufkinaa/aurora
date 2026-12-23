@@ -606,10 +606,12 @@ const create = (fields) => {
   // Already downloaded / in library? (title match, same as requests.js)
   const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim();
   const wanted = type === "show" ? "show" : "movie";
-  // (a remake shares its title: with both IMDb ids known, they must match)
-  const libHit = scanner.allItems().find(
-    (i) => i.type === wanted && norm(i.title) === norm(title) && !(imdbId && i.imdbId && String(i.imdbId).toLowerCase() !== String(imdbId).toLowerCase())
-  );
+  // (a remake shares its title: with both IMDb ids known they must match, else the years)
+  const same = (i) => {
+    const id = imdbId && require("./identity").imdbIdFor(i);
+    return id ? String(id).toLowerCase() === String(imdbId).toLowerCase() : !(i.year && Math.abs(i.year - parseInt(year, 10)) > 1);
+  };
+  const libHit = scanner.allItems().find((i) => i.type === wanted && norm(i.title) === norm(title) && same(i));
   // For movies a library hit means "already have it"; for shows it doesn't mean this
   // specific episode exists, so episode downloads are still allowed. Not for a
   // replacement (that is FOR a title in the library), nor for `another` (a further
