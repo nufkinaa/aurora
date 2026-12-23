@@ -116,7 +116,7 @@ export default function Reset({admin, googleDevice, who, onSignedIn, onExit}: {
     if (w === 'email' && typeof target !== 'string') return go('email');
     setBusy(true);
     const at = turn.current;
-    let bad: string | void;
+    let bad: string | void = undefined;
     if (w === 'email') bad = await sendMail(target as string);
     else {
       try {
