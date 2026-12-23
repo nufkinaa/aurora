@@ -173,6 +173,24 @@ test("publicJob exposes what the pages and admin read, and hides the rest", () =
   assert.equal(downloads.publicJob({ id: "x" }).by, null);
 });
 
+test("a download is told under the name its person has now, and under the old one when they are gone", () => {
+  const people = require("../src/profiles").list();
+  const jobs = downloads._internals.store.data;
+  const job = { id: "aabbccddeeff", status: "done", profile: "0123456789ab", profileName: "Guest 2" };
+  people.push({ id: "0123456789ab", name: "Dor" });
+  jobs.push(job);
+  const making = () => require("../src/media/untouched")._internals.use({}).jobs().at(-1).by; // (Make room's "brought by")
+  try {
+    assert.equal(downloads.publicJob(job).by, "Dor");
+    assert.equal(making(), "Dor");
+    people.pop();
+    assert.equal(downloads.publicJob(job).by, "Guest 2");
+    assert.equal(making(), "Guest 2");
+  } finally {
+    jobs.pop();
+  }
+});
+
 test("publicJob says which automatic kind queued a download, and who else asked for it (admin's who-and-when, 2026-11-08)", () => {
   const pj = (j) => downloads.publicJob({ id: "x", at: "2026-11-06T19:14:00.000Z", ...j });
   // a person's own request: not automatic

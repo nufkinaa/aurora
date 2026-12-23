@@ -192,17 +192,17 @@ const episodeLookup = () => {
   };
 };
 
-// The requester's display name: stored with newer jobs; looked up for jobs that
-// carry only the id; the stored value itself for the oldest jobs, which kept the
-// name (an id is twelve hex characters, a name is not).
+// The requester's display name: what they are called now; the name stored with the
+// job for somebody who is gone; the stored value itself for the oldest jobs, which
+// kept the name (an id is twelve hex characters, a name is not).
 const whoAsked = (j) => {
   if (!j) return null;
-  if (j.profileName) return j.profileName;
-  if (!j.profile) return null;
   try {
-    const p = require("../profiles").list().find((x) => x.id === j.profile);
+    const p = j.profile && require("../profiles").list().find((x) => x.id === j.profile);
     if (p && p.name) return p.name;
   } catch {}
+  if (j.profileName) return j.profileName;
+  if (!j.profile) return null;
   return /^[0-9a-f]{12}$/i.test(j.profile) ? null : j.profile;
 };
 // The others who asked for the same download after it was on its way (`also`,
