@@ -323,6 +323,25 @@ test("what the parent reported, and is fixed since, waits for the parent; what t
   assert.deepEqual(await news(), [], "once");
 }));
 
+test("a notification still on its way when Children mode goes on is not read out to the child", withServer("closed", async (srv) => {
+  await family();
+  const S = signIn("mum");
+  const push = require("../src/lib/push");
+  const { store, keyOf } = push._internals;
+  const was = store.data;
+  store.data = { vapid: null, subs: [], pending: {} };
+  try {
+    const waiting = async (who) => (await srv.call("GET", `/api/push/pending?k=${keyOf(`https://fcm.googleapis.com/fcm/send/${who}`)}`, null, S)).body.messages.map((m) => m.title);
+    for (const who of ["mum", "dad"]) {
+      push.subscribe(who, `https://fcm.googleapis.com/fcm/send/${who}`);
+      store.data.pending[keyOf(`https://fcm.googleapis.com/fcm/send/${who}`)] = [{ title: "Horror", body: "Downloaded and ready to watch.", at: Date.now() - 1000 }];
+    }
+    await srv.call("POST", "/api/profiles/mum/child-mode", { maxAge: 7, newPasscode: "2468" }, S);
+    assert.deepEqual(await waiting("mum"), []);
+    assert.deepEqual(await waiting("dad"), ["Horror"]);
+  } finally { store.data = was; }
+}));
+
 test("More like this: a child's row is what fits of all that is known, not what is left of the first fourteen", withServer("closed", async (srv) => {
   await family();
   const S = signIn("mum");

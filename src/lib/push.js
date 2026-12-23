@@ -148,7 +148,10 @@ const countFor = (profileId) => (store.data.subs || []).filter((s) => s.profileI
 // What the service worker reads when the tickle lands — and clears.
 const takePending = (key) => {
   const p = store.data.pending || {};
-  const list = (p[key] || []).filter((m) => Date.now() - m.at < PENDING_TTL_MS);
+  // (Children mode went on meanwhile: what was said before it was said to the parent)
+  const sub = (store.data.subs || []).find((s) => s.key === key);
+  const since = sub ? require("../profiles").childSince(sub.profileId) : 0;
+  const list = (p[key] || []).filter((m) => Date.now() - m.at < PENDING_TTL_MS && m.at >= since);
   if (p[key]) {
     delete p[key];
     store.save();
