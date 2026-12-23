@@ -305,6 +305,22 @@ test("a parent's account in children mode keeps the parent's own to itself: what
   } finally { loved.takeLoved = was; }
 }));
 
+test("an address in capitals, or with a slash at its end, is filtered like any other", withServer("closed", async (srv) => {
+  await family();
+  const S = signIn("mum");
+  await srv.call("POST", "/api/profiles/mum/child-mode", { maxAge: 7, newPasscode: "2468" }, S);
+  for (const url of ["/API/library", "/api/library/", "/Api/Library/"]) {
+    assert.deepEqual(ids((await srv.call("GET", url, null, S)).body), ["m-all"], url);
+  }
+  for (const url of ["/API/item/m-18", "/api/item/m-18/", "/Stream/video/m-18", "/stream/Video/m-18/", "/Offline/file/m-18"]) {
+    assert.equal((await srv.call("GET", url, null, S)).status, 403, url);
+  }
+  assert.equal((await srv.call("GET", "/API/item/m-all", null, S)).status, 200, "what fits still opens");
+  assert.equal((await srv.call("POST", "/api/profiles/mum/signout-everywhere/", {}, S)).status, 403);
+  // the sign-in wall of a closed server asks the same question of an address
+  for (const url of ["/api/library", "/API/library", "/Stream/video/m-18", "/Img/m-18", "/Offline/file/m-18"]) assert.ok(resetgate.GATED(url), url);
+}));
+
 test("closed sign-in: a dead cookie beside a live X-Session does not lift the age limit (a TV that was paired again)", withServer("closed", async (srv) => {
   await family();
   const S = signIn("mum");

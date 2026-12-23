@@ -202,7 +202,7 @@ const resolveKids = (req, deps) => {
   if (typeof header === "string" && /^[\w-]{1,40}$/.test(header)) named.push(header);
   if (req.query && typeof req.query.profile === "string") named.push(req.query.profile);
   if (req.body && typeof req.body === "object" && typeof req.body.profile === "string") named.push(req.body.profile);
-  const inPath = /^\/api\/profiles\/([^/]+)/.exec(req.path || "");
+  const inPath = /^\/api\/profiles\/([^/]+)/i.exec(req.path || "");
   if (inPath) { try { named.push(decodeURIComponent(inPath[1])); } catch {} }
   let best = null;
   for (const id of named) {
@@ -252,7 +252,10 @@ const createGate = (deps) => {
   };
 
   return (req, res, next) => {
-    const p = req.path || "";
+    // Express finds a route whatever the case of the address, with or without a slash at
+    // its end, and the gate has to read it that way too: `p` for the words, `at` for ids.
+    const at = (req.path || "").replace(/\/$/, "");
+    const p = at.toLowerCase();
     // (/img/: stills and frames cut from the film itself, and — since the
     // second pass — posters, wherever a picture can be tied to a title)
     const watched = p.startsWith("/api/") || p.startsWith("/stream/") || p.startsWith("/offline/") ||
@@ -315,11 +318,11 @@ const createGate = (deps) => {
     });
 
     // ----- the profile's own routes -----
-    const prof = /^\/api\/profiles\/([^/]+)(\/.*)?$/.exec(p);
+    const prof = /^\/api\/profiles\/([^/]+)(\/.*)?$/i.exec(at);
     if (prof) {
       let id = prof[1];
       try { id = decodeURIComponent(id); } catch {}
-      const rest = prof[2] || "";
+      const rest = (prof[2] || "").toLowerCase();
       // This device is locked to a kids profile: every other profile's data (and its
       // unlock) is out of reach until the PIN lifts the lock.
       //
@@ -451,7 +454,7 @@ const createGate = (deps) => {
     if (p === "/api/ai/recommend") return deny("The recommender is switched off in Children mode.");
 
     // ----- one title, asked for directly -----
-    const itemM = /^\/api\/item\/(.+)$/.exec(p);
+    const itemM = /^\/api\/item\/(.+)$/i.exec(at);
     if (itemM && method === "GET") {
       let id = itemM[1];
       try { id = decodeURIComponent(id); } catch {}
@@ -489,11 +492,11 @@ const createGate = (deps) => {
       // embedded: a subtitle track out of the film's own file. airplay: a title's AirPlay
       // playlists. prepared: the copy made overnight for a device that can't play the
       // file.
-      /^\/stream\/(?:video|download|hls|transcode|embedded|airplay|prepared)\/([^/]+)/.exec(p) ||
-      /^\/offline\/file\/([^/]+)/.exec(p) ||
-      /^\/img\/(?:still|frame|scrub)\/([^/]+)/.exec(p) ||
-      /^\/api\/scrub\/([^/]+)/.exec(p) ||
-      /^\/api\/offline\/(?:options|prepare|status|cancel)\/([^/]+)/.exec(p);
+      /^\/stream\/(?:video|download|hls|transcode|embedded|airplay|prepared)\/([^/]+)/i.exec(at) ||
+      /^\/offline\/file\/([^/]+)/i.exec(at) ||
+      /^\/img\/(?:still|frame|scrub)\/([^/]+)/i.exec(at) ||
+      /^\/api\/scrub\/([^/]+)/i.exec(at) ||
+      /^\/api\/offline\/(?:options|prepare|status|cancel)\/([^/]+)/i.exec(at);
     if (fileM) {
       let id = fileM[1];
       try { id = decodeURIComponent(id); } catch {}
@@ -513,7 +516,7 @@ const createGate = (deps) => {
       else if (p.startsWith("/img/poster/")) imdbId = tt(p.slice("/img/poster/".length));
       if (imdbId) return ok({ imdbId }) ? next() : tooOld();
       if (p === "/img/ext" || p.startsWith("/img/poster/")) return next();
-      const owners = deps.itemsByArt ? deps.itemsByArt(p) : null;
+      const owners = deps.itemsByArt ? deps.itemsByArt(`/img/${at.slice(5)}`) : null;
       if (Array.isArray(owners) && owners.length) return owners.some(ok) ? next() : tooOld();
       return next();
     }
