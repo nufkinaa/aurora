@@ -13,10 +13,11 @@ const CloseCtx = createContext<Close>(then => then?.());
 /** Sends the sheet this stands in away, then does `then` (which may open another). */
 export const useCloseSheet = () => useContext(CloseCtx);
 /** The field a sheet opens with. (Android brings the keyboard only to a window that has settled: asked for
- *  as the sheet rises, and again until it has come.) */
-export function useFirstField() {
+ *  as the sheet rises, and again until it has come. A field's own `autoFocus` asks once, too soon.) */
+export function useFirstField(wanted = true) {
   const field = useRef<TextInput>(null);
   useEffect(() => {
+    if (!wanted) return;
     let asked = 0;
     let t = setTimeout(function ask() {
       const f = field.current;
@@ -26,7 +27,7 @@ export function useFirstField() {
       t = setTimeout(ask, 600);
     }, 300);
     return () => clearTimeout(t);
-  }, []);
+  }, [wanted]);
   return field;
 }
 /** The button that does nothing but that: Cancel, Not now. */

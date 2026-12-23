@@ -9,7 +9,7 @@ import {phoneNative} from '../native';
 import Field, {CODE_KEYS} from '../ui/Field';
 import Icon from '../ui/Icon';
 import Pic from '../ui/Pic';
-import Sheet, {useCloseSheet} from '../ui/Sheet';
+import Sheet, {useCloseSheet, useFirstField} from '../ui/Sheet';
 import Tap from '../ui/Tap';
 import {colors, DISABLED, radius, type} from '../theme';
 
@@ -22,6 +22,7 @@ export const CodeSheet = ({onClose, ...rest}: CodeProps & {onClose: () => void})
 );
 function Code({join, onParty}: CodeProps) {
   const close = useCloseSheet();
+  const field = useFirstField();
   const [text, setText] = useState('');
   const [wrong, setWrong] = useState('');
   const asking = useRef(false);
@@ -42,7 +43,7 @@ function Code({join, onParty}: CodeProps) {
   };
   return (
     <Field
-      autoFocus
+      ref={field}
       value={text}
       error={wrong}
       accessibilityLabel="Code"
@@ -64,6 +65,7 @@ function Code({join, onParty}: CodeProps) {
 
 const ASK_MS = 220;
 export function AddSheet({code, onAdded, onClose}: {code: string; onAdded: () => void; onClose: () => void}) {
+  const field = useFirstField();
   const [q, setQ] = useState('');
   const [found, setFound] = useState<{of: string; hits: GroupSearchHit[]} | null>(null);
   const [mine, setMine] = useState<string[]>([]);
@@ -94,7 +96,7 @@ export function AddSheet({code, onAdded, onClose}: {code: string; onAdded: () =>
   };
   return (
     <Sheet title="Add a title" sub="It counts as your yes." onClose={onClose}>
-      <Field autoFocus icon="search" value={q} error={wrong} onChangeText={setQ} onClear={() => setQ('')} placeholder="A movie or a show" autoCorrect={false} returnKeyType="search" style={s.field} />
+      <Field ref={field} icon="search" value={q} error={wrong} onChangeText={setQ} onClear={() => setQ('')} placeholder="A movie or a show" autoCorrect={false} returnKeyType="search" style={s.field} />
       <View style={s.list}>
         {found?.hits.map(h => {
           const isIn = h.inDeck || mine.includes(h.key);

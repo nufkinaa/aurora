@@ -72,3 +72,15 @@ test('a code put right while the first one is asked about is asked about too, an
   await act(async () => answers[1]('No room has this code'));
   expect(JSON.stringify(r.toJSON())).toContain('No room has this code');
 });
+
+// A field's own `autoFocus` asks for the keyboard before the sheet's window is there: the field had the light,
+// and nothing to type with, until it was pressed.
+test('no sheet leaves the keyboard to autoFocus', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const src = path.join(__dirname, '../../src/phone');
+  const read = (f: string) => fs.readFileSync(path.join(src, f), 'utf8') as string;
+  const sheets = (fs.readdirSync(src, {recursive: true}) as string[]).filter(f => /\.tsx$/.test(f) && /from '[./]+(ui\/)?Sheet'/.test(read(f)));
+  expect(sheets.length).toBeGreaterThan(5);
+  expect(sheets.filter(f => /\sautoFocus[\s=]/.test(read(f).replace(/^import.*$/gm, '')))).toEqual([]);
+});
