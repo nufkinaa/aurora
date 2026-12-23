@@ -262,6 +262,8 @@ test("every question can be put: an address, a conversation or bytes, and no two
   assert.deepEqual(twice, []);
   for (const q of all) if (q.needs) assert.ok(all.findIndex((x) => x.name === q.needs) < all.indexOf(q) && all.some((x) => x.name === q.needs), `${q.name} needs ${q.needs}`);
   assert.deepEqual(all.filter((q) => /torrent|\/drives|\/net\/|update\/restart/.test(String(q.p))).map((q) => q.name), [], "nothing that reaches out of the test");
+  const dealt = (key, _blur) => ({ body: { session: { deck: [{ key }], round: 1 }, ...(_blur ? { _blur } : {}) } });
+  assert.deepEqual(real(diff(dealt("a", { "/img/a": "x" }), dealt("b")), new Set(), all.find((q) => q.name === "tonight: the result").luck), [], "other titles, other pictures");
   for (const app of ["web", "tv", "phone", "old", "none"]) assert.ok(all.some((q) => q.app === app), app);
 });
 

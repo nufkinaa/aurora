@@ -72,5 +72,5 @@ the same 750 questions at the same moment (what the website, TV 6.0.1, phone
 pictures; the socket; the admin; Clipwave) and compares every status, header
 and byte. What the two old ones answer differently is chance and is left out
 (and listed). Exit 0: no difference; 1: there is one, or a route is gone; 2:
-it could not be asked. A change that is meant shows up too: read the list.
+it could not be tried, or two old ones never agreed about a question. A change that is meant shows up too: read the list.
 `compare.js` says what counts as the same, `questions.js` holds the questions.

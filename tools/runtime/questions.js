@@ -321,8 +321,8 @@ module.exports = (ds) => {
   post("off again", `${c}/off`, { passcode: PASS });
 
   // ---------------------------------------------------------------- what do we watch tonight
-  // (the deck is dealt by lot, so which titles are in it and who said what to them is too)
-  part("tonight", { who: 0, app: "tv", luck: /\.session\.(deck|mine|result|chosen)\b/ });
+  // (the deck is dealt by lot, so which titles are in it, who said what to them and their pictures are too)
+  part("tonight", { who: 0, app: "tv", luck: /\.session\.(deck|mine|result|chosen)\b|^\.body\._blur\b/ });
   const g = (who, rest = "") => (m) => `/api/profiles/${P(who)}/group/${m.v.group || "none"}${rest}`;
   const dev = (who) => `devicedevice${who}`;
   const two = { who: 2, app: "phone" };
