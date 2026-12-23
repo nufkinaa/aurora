@@ -180,6 +180,44 @@ test("a Dolby Vision 5 film whose curves cannot be read just now has colours tha
   }
 });
 
+test("a Dolby Vision 5 film asked for as a copy (another dub, or a repair) is encoded: copied, it plays green and purple", async () => {
+  const remux = require("../src/media/remux");
+  const metadata = require("../src/media/metadata");
+  const saved = { resolve: scanner.resolve, ensure: remux.ensure, getCached: metadata.getCached, ffmpegAvailable: config.ffmpegAvailable };
+  const file = path.join(tmp, "asked for as a copy.mkv");
+  fs.writeFileSync(file, "a film");
+  const dir = path.join(tmp, "its stream");
+  fs.mkdirSync(dir);
+  fs.writeFileSync(path.join(dir, "index.m3u8"), "#EXTM3U\n#EXTINF:6,\nseg00000.ts\n");
+  let video;
+  const made = [];
+  scanner.resolve = () => ({ kind: "video", path: file });
+  metadata.getCached = () => ({ video });
+  remux.ensure = async (_p, _id, o) => { made.push(o.vcodec); return dir; };
+  config.ffmpegAvailable = true;
+  const app = require("express")();
+  app.use(require("../src/routes/stream"));
+  const server = await new Promise((r) => { const s = app.listen(0, "127.0.0.1", () => r(s)); });
+  const ask = async (v, of) => {
+    video = of;
+    const text = await (await fetch(`http://127.0.0.1:${server.address().port}/stream/transcode/five/0/index.m3u8?v=${v}&a=1`)).text();
+    return [made.pop(), /seg00000\.ts\?v=([^&\n]*)/.exec(text)[1]];
+  };
+  try {
+    assert.deepEqual(await ask("copy", { hdr: "dolby-vision", dvProfile: 5, dvCompat: 0 }), ["h264", "h264"]);
+    assert.deepEqual(await ask("h264-720", { hdr: "dolby-vision", dvProfile: 5, dvCompat: 0 }), ["h264-720", "h264-720"]);
+    // one with an HDR10 layer under it, and a film nobody has looked at yet: the copy, as ever
+    assert.deepEqual(await ask("copy", { hdr: "dolby-vision", dvProfile: 8, dvCompat: 1 }), ["copy", "copy"]);
+    assert.deepEqual(await ask("copy", undefined), ["copy", "copy"]);
+  } finally {
+    await new Promise((r) => server.close(r));
+    scanner.resolve = saved.resolve;
+    remux.ensure = saved.ensure;
+    metadata.getCached = saved.getCached;
+    config.ffmpegAvailable = saved.ffmpegAvailable;
+  }
+});
+
 const hdrFilm = () => media.film("colour-live-hdr.mkv", ["-f", "lavfi", "-i", "testsrc2=size=320x180:rate=24:duration=14", "-f", "lavfi", "-i", "sine=frequency=440:duration=14",
   "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-g", "24", "-color_primaries", "bt2020", "-color_trc", "smpte2084", "-colorspace", "bt2020nc", "-c:a", "aac", "-shortest"]);
 
