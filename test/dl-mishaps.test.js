@@ -1,0 +1,140 @@
+// What can go wrong around a running download, played out against a fake engine on a
+// fake clock: the disk fills up, the server or the engine goes down at the wrong moment,
+// somebody takes it back while its file is looked at, a second copy is a fake.
+//
+// Private server and fake download engine: test/support/home.js, fake-engine.js.
+const { test, before } = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("fs");
+const path = require("path");
+const { Writable } = require("stream");
+const home = require("./support/home");
+const makeEngine = require("./support/fake-engine");
+
+const MIN = 60 * 1000;
+let S, downloads, D, config, settings, badreleases;
+let engine;
+let T = Date.now();
+let load = { watching: 0, streams: 0 };
+let sources = {};
+let probe = async () => null;
+
+const HASH = (c) => String(c).repeat(40).slice(0, 40);
+// (setImmediate only: some tests put the timers on a clock of their own)
+const flush = async (n = 8) => { for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)); };
+const until = async (fn, what, ms = 15000) => {
+  const end = Date.now() + ms;
+  while (!fn()) {
+    if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);
+    await flush(4);
+  }
+};
+
+before(() => {
+  const H = home();
+  S = H.S;
+  config = S("config");
+  downloads = S("media/downloads");
+  settings = S("lib/settings");
+  badreleases = S("media/badreleases");
+  D = downloads._internals;
+  engine = makeEngine({ staging: H.staging, fileProgress: S("media/aria2").fileProgress });
+  D.setEngine(engine);
+  D.seams.auto = false;
+  D.seams.clock = () => T;
+  D.seams.wall = () => T;
+  D.seams.load = () => load;
+  D.seams.streaming = () => new Set();
+  D.seams.probe = (file) => probe(file);
+  D.seams.findSources = async (job) => {
+    if (!sources[job.imdbId]) throw new Error("no such title");
+    return { streams: badreleases.apply(job.imdbId, sources[job.imdbId]) };
+  };
+});
+
+const reset = async () => {
+  D.resetPreempt();
+  for (const j of downloads.rawJobs()) downloads.remove(j.id);
+  await flush();
+  engine.reset();
+  D.line.total = 0; D.line.at = 0; D.line.peak = null;
+  D.store.data.length = 0;
+  load = { watching: 0, streams: 0 };
+  sources = {};
+  probe = async () => null;
+  settings.data.maxActiveDownloads = 4;
+  config.DOWNLOAD_RACE = false;
+  config.DOWNLOAD_MIN_FREE_PERCENT = 0;
+  T += 24 * 3600e3;
+};
+const source = (hash, over = {}) => ({
+  infoHash: hash, fileIdx: 0, quality: "1080p", sizeBytes: 100000, seeders: 50, provider: `prov-${hash.slice(0, 2)}`,
+  release: `Release.${hash.slice(0, 4)}`, cam: false, dubbed: false, pack: false, ...over,
+});
+let n = 0;
+const film = (hash, over = {}) => ({ infoHash: hash, fileIdx: 0, type: "movie", imdbId: `tt55${String(++n).padStart(5, "0")}`, title: `Mishap ${n}`, year: 2021, quality: "1080p", sizeBytes: 100000, seeders: 50, profile: "aaaaaaaaaaaa", ...over });
+const jobOf = (id) => downloads.rawJobs().find((j) => j.id === id);
+const start = async (req) => {
+  const r = downloads.create(req);
+  assert.ok(r.job && !r.error, JSON.stringify(r));
+  await flush();
+  return r.job.id;
+};
+const run = async (seconds, step = 10) => { for (let s = 0; s < seconds; s += step) { T += step * 1000; await D.poll(); await flush(); } };
+const inLibrary = (req) => {
+  const dir = path.join(config.LIBRARIES.movies[0], `${req.title} (${req.year})`);
+  return fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => /\.(mkv|part)$/.test(f)) : [];
+};
+// The server stops here and another one starts on what is written down.
+const restart = () => {
+  const saved = JSON.parse(JSON.stringify(downloads.rawJobs()));
+  D.active.clear();
+  D.store.data.length = 0;
+  D.store.data.push(...saved);
+  D.resume();
+};
+
+test("the only download, held because the disk is full, goes on by itself when there is room: also after a restart", async (t) => {
+  await reset();
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
+  D.seams.auto = true;
+  t.after(() => { D.seams.auto = false; });
+  const A = HASH("a");
+  engine.define(A);
+  const id = await start(film(A));
+  const full = async () => {
+    t.mock.timers.tick(1000);
+    await flush();
+    engine.set(A, 1, null, { state: "error", error: "Not enough disk space", errorCode: 9 });
+    t.mock.timers.tick(1000);
+    await flush();
+    assert.deepEqual([jobOf(id).status, jobOf(id).diskHold, D.active.size], ["pending", true, 0]);
+  };
+  const aMinuteOn = async () => { T += 61e3; t.mock.timers.tick(61e3); await flush(); };
+  await full();
+  await aMinuteOn();
+  assert.equal(jobOf(id).status, "downloading", "nothing else has to run for it to be looked at again");
+  await full();
+  restart();
+  await aMinuteOn();
+  assert.equal(jobOf(id).status, "downloading", "after a restart too");
+  downloads.remove(id);
+  await flush();
+});
+
+test("held for a full disk, it does not start over while the disk is still too full for it", async () => {
+  await reset();
+  const A = HASH("a");
+  engine.define(A);
+  const id = await start(film(A));
+  jobOf(id).sizeBytes = 900e12; // (more than any disk here; the free-space rule is off)
+  engine.set(A, 1, null, { state: "error", error: "Not enough disk space", errorCode: 9 });
+  await run(10);
+  assert.equal(jobOf(id).status, "pending");
+  D.diskRecheck();
+  assert.equal(jobOf(id).status, "pending");
+  jobOf(id).sizeBytes = 100000;
+  D.diskRecheck();
+  await flush();
+  assert.equal(jobOf(id).status, "downloading");
+});

@@ -1455,7 +1455,7 @@ const roomFor = (job) => {
 
 // The drive filled up under a running download: it waits, with what it has, for an
 // admin or for room, and never fails (another copy would not fit either). It starts
-// again by itself once the disk gate passes (healthTick).
+// again by itself once there is room (watchDisk).
 const holdForDisk = (job, message) => {
   stopActive(job.id, `held: the disk is full (${message})`);
   const root = job.destRoot || destRoot(job.type);
@@ -1469,6 +1469,7 @@ const holdForDisk = (job, message) => {
   broadcast(job);
   realtime.broadcastAdmins({ type: "download_new", job: publicJob(job) });
   notify.send("Aurora: disk full", `"${job.label || job.title}" stopped: the disk is full. It carries on by itself when there is room, or approve it in /admin → Downloads.`);
+  watchDisk();
   pump();
 };
 
@@ -2164,8 +2165,6 @@ const checkTorrentFiles = (job, rec, att, st) => {
 
 // ---------- health: stalled jobs stop holding a slot ----------
 const AVAIL_EVERY_MS = 30 * 1000;   // the availability check, at most this often per stalled download
-const DISK_RECHECK_MS = 60 * 1000;  // a download held for a full disk: look for room this often
-let diskCheckedAt = 0;
 // The line and the admin's cap have room: a slow download may stop counting against
 // "Downloads at once" (if everything is slow because the line is full, starting more
 // would only make each one slower).
@@ -2233,7 +2232,6 @@ const healthTick = (t) => {
     if (v.state === "dead" && !rec.ch && !rec.raceBusy) switchNow(job, rec, { kind: "dead", why: v.why, code: v.code });
   }
   shelveExcess(t);
-  if (t - diskCheckedAt >= DISK_RECHECK_MS) { diskCheckedAt = t; diskRecheck(); }
   if (slotsChanged) Promise.resolve().then(pump);
 };
 
@@ -2281,12 +2279,21 @@ const shelveExcess = (t) => {
   scheduleRetry();
 };
 
-// A download held for a full disk carries on once the disk gate passes.
+// A download held for a full disk carries on once the disk gate passes and the rest of it
+// fits. Its own timer: the poller only runs while something is downloading, and what is
+// held may be all there is.
+const DISK_RECHECK_MS = 60 * 1000;
+let diskTimer = null;
+const watchDisk = () => {
+  if (diskTimer || !seams.auto || !store.data.some((j) => j.status === "pending" && j.diskHold)) return;
+  diskTimer = setTimeout(() => { diskTimer = null; diskRecheck(); watchDisk(); }, DISK_RECHECK_MS);
+  diskTimer.unref?.();
+};
 const diskRecheck = () => {
   let any = false;
   for (const j of store.data) {
     if (j.status !== "pending" || !j.diskHold) continue;
-    if (!diskGate(j.type, j.sizeBytes, j.id).ok) continue;
+    if (!diskGate(j.type, j.sizeBytes, j.id).ok || roomFor(j) === false) continue;
     j.status = "approved";
     j.approvedAt = j.approvedAt || now();
     j.holdReason = null;
@@ -3028,6 +3035,7 @@ const resume = () => {
     // Defer so the server finishes booting before we hit the network.
     later(pump, 4000);
   }
+  watchDisk();
 };
 
 module.exports = {
@@ -3041,7 +3049,7 @@ module.exports = {
     safeName, folderKey, chooseFolder, diskGate, destinationFor, store, typeOf,
     landingName, placeNoClobber, tempNameFor, nameTakenAny: nameTaken,
     active, seams, line, resume: () => resume(), poll: () => poll(), raceTick: () => raceTick(seams.clock(), raceCfg()),
-    healthTick: () => healthTick(seams.clock()), preemptTick: () => preemptTick(seams.clock()),
+    healthTick: () => healthTick(seams.clock()), diskRecheck: () => diskRecheck(), preemptTick: () => preemptTick(seams.clock()),
     preempt: () => preempt, endPreempt: (why) => endPreempt(why), resetPreempt: () => { preempt = null; preemptEndedAt = 0; },
     setEngine: (engine) => { aria2 = engine; },
   },

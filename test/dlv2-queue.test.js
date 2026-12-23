@@ -326,8 +326,7 @@ test("the disk fills up mid-download: the job waits for room (never failed, neve
   assert.equal(lookups, 0);
   assert.ok(!engine.log.purged.includes(A), "what it had is kept");
   // room again (the gate is off in this test, so the next look finds room)
-  T += 2 * MIN;
-  D.healthTick();
+  D.diskRecheck();
   await flush();
   assert.equal(jobOf(j.id).status, "downloading", "it carried on by itself");
   assert.equal(jobOf(j.id).diskHold, undefined);
