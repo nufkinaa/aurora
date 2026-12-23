@@ -1,7 +1,7 @@
 // Choosing a password or a passcode: typed once if it was in plain sight, once more if it was not.
 import React, {useState} from 'react';
 import {TextInput} from 'react-native';
-import {newPasswordProblem} from '../authFlow';
+import {newPasswordProblem, WORDS} from '../authFlow';
 import {PASSWORD_HELP, passwordStrength} from '../passRules';
 import {Ask, useBack} from './door';
 
@@ -36,6 +36,7 @@ export default function ChooseSecret({title, sub, rules, go, uiId, onSave, child
   const [fresh, setFresh] = useState('');
   const [again, setAgain] = useState('');
   const [twice, setTwice] = useState(false);
+  const [wrong, setWrong] = useState(''); // about the first one, once the server has seen it
   useBack(
     twice
       ? () => {
@@ -47,7 +48,22 @@ export default function ChooseSecret({title, sub, rules, go, uiId, onSave, child
   const clean = rules.clean || (v => v);
   const same = {...rules.input, secret: true, label: rules.label, go, uiId, under, children};
   return twice ? (
-    <Ask {...same} key="again" title="Once more, to be sure" value={again} onChange={v => setAgain(clean(v))} onGo={v => rules.problem(fresh, v) || onSave(fresh)} />
+    <Ask
+      {...same}
+      key="again"
+      title="Once more, to be sure"
+      value={again}
+      onChange={v => setAgain(clean(v))}
+      onGo={async v => {
+        const said = rules.problem(fresh, v) || (await onSave(fresh));
+        if (said !== WORDS.same) return said;
+        // (another one is wanted, and here nothing but the same again is right)
+        setFresh('');
+        setAgain('');
+        setTwice(false);
+        setWrong(said);
+      }}
+    />
   ) : (
     <Ask
       {...same}
@@ -56,7 +72,11 @@ export default function ChooseSecret({title, sub, rules, go, uiId, onSave, child
       sub={sub}
       note={rules.note(fresh)}
       value={fresh}
-      onChange={v => setFresh(clean(v))}
+      wrong={wrong}
+      onChange={v => {
+        setFresh(clean(v));
+        setWrong('');
+      }}
       onGo={(v, seen) => {
         const bad = rules.problem(v);
         if (bad) return bad;

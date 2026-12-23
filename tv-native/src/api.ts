@@ -1751,8 +1751,8 @@ export const api = {
   childModeForgot: (id: string, body: {password?: string; googleToken?: string}) =>
     post<{ok: boolean; profile: Profile; childMode: ChildModeView}>(`/api/profiles/${encodeURIComponent(id)}/child-mode/forgot`, body),
   // ---- kids profiles ----
-  // Is a household PIN set at all? (No PIN: leaving a kids profile asks nothing.)
-  kidsStatus: () => request<{pinSet: boolean; guard?: boolean}>('/api/kids/status'),
+  // Does leaving this kids profile take a passcode, its own or the household's?
+  kidsStatus: (profile: string) => request<{pinSet: boolean; guard?: boolean}>(`/api/kids/status?profile=${encodeURIComponent(profile)}`),
   // Leaving the kids profile this TV is in: the server checks the PIN. Throws
   // ApiError 401 (wrong PIN — the message is the server's) or 429 (too many
   // tries). The TV names the profile; it carries no cookie lock.
