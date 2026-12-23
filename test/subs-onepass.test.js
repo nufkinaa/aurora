@@ -86,6 +86,23 @@ test("a track of a file already read is served from the cache: no ffmpeg", { ski
   assert.equal(spawned.length, 0);
 });
 
+test("the folder of tracks taken out of films keeps to its number: the oldest go", { skip: !HAVE_FFMPEG && "no ffmpeg" }, async () => {
+  const dir = path.join(config.CACHE_DIR, "vtt");
+  fs.mkdirSync(dir, { recursive: true });
+  for (const f of fs.readdirSync(dir)) fs.rmSync(path.join(dir, f));
+  for (let i = 0; i < 40; i++) {
+    const f = path.join(dir, `old${i}.vtt`);
+    fs.writeFileSync(f, "WEBVTT");
+    fs.utimesSync(f, 1e9 + i, 1e9 + i);
+  }
+  Object.assign(subtitles._deps.keep || {}, { max: 30, down: 20 });
+  assert.equal((await get("/e/0")).status, 200);
+  const left = () => fs.readdirSync(dir).filter((f) => f.startsWith("old"));
+  for (const end = Date.now() + 5000; left().length > 20 && Date.now() < end;) await new Promise((r) => setTimeout(r, 20));
+  assert.ok(left().length <= 20, `${left().length} old ones are still there`);
+  assert.ok(left().includes("old39.vtt") && !left().includes("old0.vtt"));
+});
+
 test("a sibling that cannot be written (no such stream): the asked track alone, still served", { skip: !HAVE_FFMPEG && "no ffmpeg" }, async () => {
   // a fresh cache: nothing of this file read yet
   for (const f of fs.readdirSync(path.join(config.CACHE_DIR, "vtt"))) fs.rmSync(path.join(config.CACHE_DIR, "vtt", f));
