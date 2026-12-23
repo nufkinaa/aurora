@@ -29,7 +29,7 @@ export const addFace = (player) => {
   player.panelButtons = { sound: soundBtn, episodes: episodesBtn, gear: gearBtn };
   player.nextKnown = null;
 
-  const who = el("button", { type: "button", "data-ui": "player.xray", class: "player-who focusable", onclick: () => player.togglePanel("who") }, "Who is this?");
+  const who = el("button", { type: "button", "data-ui": "player.xray", class: "player-who focusable", "aria-label": "Who is this?", onclick: () => player.togglePanel("who") }, "Who", el("span", {}, " is this"), "?");
   const canAskWho = item._offline ? !!item.xray : !item._local;
 
   const controls = el("div", { class: "player-controls" },
