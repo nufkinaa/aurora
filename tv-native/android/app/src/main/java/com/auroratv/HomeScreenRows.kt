@@ -3,7 +3,10 @@ package com.auroratv
 import android.app.job.JobInfo
 import android.app.job.JobScheduler
 import android.content.ComponentName
+import android.content.ContentProviderOperation
+import android.content.ContentResolver
 import android.content.ContentUris
+import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
 import android.os.Build
@@ -87,10 +90,10 @@ object HomeScreenRows {
       val b0 = if (base.isNullOrEmpty()) prefs.getString(KEY_BASE, null) else base
       val s0 = if (session.isNullOrEmpty()) prefs.getString(KEY_SESSION, null) else session
       // pictures first, then the swap (as the row does)
+      val had = artNames(ctx)
       val used = HashSet<String>()
       val arts = items.map { m -> str(m, "art")?.let { artUri(ctx, it, b0, s0, used) } }
-      cr.delete(TvContractCompat.WatchNextPrograms.CONTENT_URI, null, null)
-      var n = 0
+      val tiles = ArrayList<Tile>()
       var time = System.currentTimeMillis()
       for ((i, m) in items.withIndex()) {
         val link = str(m, "link") ?: continue
@@ -101,7 +104,9 @@ object HomeScreenRows {
         // The launcher orders the row by this, among every app's titles: when it was watched, not when it is
         // written here. (An episode that is up next has no time, and the server's clock may run ahead.)
         val at = num(m, "at").toLong()
-        time = if (at in 1 until time) at else time - 1000
+        val known = at in 1 until time
+        time = if (known) at else time - 1000
+        val after = if (known) null else items.drop(i + 1).maxOfOrNull { num(it, "at").toLong() } ?: 0
         b.setLastEngagementTimeUtcMillis(time)
         b.setTitle(str(m, "title") ?: "Aurora")
         str(m, "episodeTitle")?.let { b.setEpisodeTitle(it) }
@@ -122,12 +127,62 @@ object HomeScreenRows {
         }
         b.setIntentUri(Uri.parse(link))
         b.setInternalProviderId(str(m, "id") ?: link)
-        if (cr.insert(TvContractCompat.WatchNextPrograms.CONTENT_URI, b.build().toContentValues()) != null) n++
+        tiles.add(Tile(b.build().toContentValues(), arts[i]?.lastPathSegment in used - had, after))
       }
+      val n = swap(cr, TvContractCompat.WatchNextPrograms.CONTENT_URI, tiles)
       sweepArt(ctx, KEY_ART_NEXT, used)
       return n
     }
   }
+
+  // ------------------------------------------------------------- into the TV
+
+  /**
+   * An entry as the TV keeps it. [again]: its picture was not on this disk a moment ago. [after]: when it was watched
+   * is not known, so the time the TV has for it stands, as long as it is later than this one (the next entry's).
+   */
+  private class Tile(val values: ContentValues, val again: Boolean, val after: Long? = null)
+
+  /**
+   * Makes [table] say [tiles] and nothing else, in one go: the launcher is told once and never draws the row empty
+   * or half of it, whatever becomes of the app meanwhile. An entry that says what it said is left alone, and one
+   * that somebody took off on the TV's home screen stays off until more of it has been watched.
+   */
+  private fun swap(cr: ContentResolver, table: Uri, tiles: List<Tile>): Int {
+    val left = LinkedHashMap<String, Tile>()
+    for (t in tiles) left.getOrPut(t.values.getAsString(ID)) { t }
+    val n = left.size
+    val ops = ArrayList<ContentProviderOperation>()
+    cr.query(table, null, null, null, null)?.use { c ->
+      while (c.moveToNext()) {
+        fun has(k: String) = c.getColumnIndex(k).let { if (it < 0) null else c.getString(it) }
+        val uri = ContentUris.withAppendedId(table, c.getLong(c.getColumnIndexOrThrow(TvContractCompat.PreviewPrograms._ID)))
+        val id = has(ID) ?: ""
+        val t = left.remove(id)
+        val off = has(TvContractCompat.PreviewPrograms.COLUMN_BROWSABLE) == "0"
+        if (t == null || (if (off) has(PLACE) != t.values.getAsString(PLACE) else t.again)) {
+          // (the launcher asks once for a picture, and shows what was taken off only when it is a new entry)
+          ops.add(ContentProviderOperation.newDelete(uri).build())
+          if (t != null) left[id] = t
+        } else if (!off) {
+          if (t.after != null && (has(TIME)?.toLong() ?: 0) in t.after + 1..t.values.getAsLong(TIME)) t.values.remove(TIME)
+          for (k in SOMETIMES) if (!t.values.containsKey(k)) t.values.putNull(k)
+          if (t.values.keySet().any { has(it) != t.values.getAsString(it) }) ops.add(ContentProviderOperation.newUpdate(uri).withValues(t.values).build())
+        }
+      }
+    }
+    for (t in left.values) ops.add(ContentProviderOperation.newInsert(table).withValues(t.values).build())
+    if (ops.isNotEmpty()) cr.applyBatch(TvContractCompat.AUTHORITY, ops)
+    return n
+  }
+  private const val ID = TvContractCompat.PreviewPrograms.COLUMN_INTERNAL_PROVIDER_ID
+  private const val TIME = TvContractCompat.WatchNextPrograms.COLUMN_LAST_ENGAGEMENT_TIME_UTC_MILLIS
+  private const val PLACE = TvContractCompat.PreviewPrograms.COLUMN_LAST_PLAYBACK_POSITION_MILLIS
+  // what an entry may have today and not tomorrow
+  private val SOMETIMES = listOf(
+    TvContractCompat.PreviewPrograms.COLUMN_SHORT_DESCRIPTION, TvContractCompat.PreviewPrograms.COLUMN_EPISODE_TITLE,
+    TvContractCompat.PreviewPrograms.COLUMN_POSTER_ART_URI, TvContractCompat.PreviewPrograms.COLUMN_DURATION_MILLIS, PLACE,
+  )
 
   // ------------------------------------------------------------------- the row
 
@@ -151,6 +206,7 @@ object HomeScreenRows {
   }
 
   private fun artDir(ctx: Context) = File(ctx.cacheDir, "homescreen")
+  private fun artNames(ctx: Context): Set<String> = artDir(ctx).list().orEmpty().toSet()
 
   /**
    * A picture the launcher can actually load. The launcher fetches art itself,
@@ -259,10 +315,10 @@ object HomeScreenRows {
       val id = channelId(ctx, name)
       // Pictures first, and only then the swap: fetching them takes seconds,
       // and the row used to sit empty on the launcher for all of that time.
+      val had = artNames(ctx)
       val used = HashSet<String>()
       val arts = items.map { m -> str(m, "art")?.let { artUri(ctx, it, base, session, used) } }
-      cr.delete(TvContractCompat.buildPreviewProgramsUriForChannel(id), null, null)
-      var n = 0
+      val tiles = ArrayList<Tile>()
       for ((i, m) in items.withIndex()) {
         val link = str(m, "link") ?: continue
         val b = PreviewProgram.Builder()
@@ -286,8 +342,9 @@ object HomeScreenRows {
         b.setWeight(items.size - i)
         b.setIntentUri(Uri.parse(link))
         b.setInternalProviderId(str(m, "id") ?: link)
-        if (cr.insert(TvContractCompat.PreviewPrograms.CONTENT_URI, b.build().toContentValues()) != null) n++
+        tiles.add(Tile(b.build().toContentValues(), arts[i]?.lastPathSegment in used - had))
       }
+      val n = swap(cr, TvContractCompat.PreviewPrograms.CONTENT_URI, tiles)
       sweepArt(ctx, KEY_ART_ROW, used)
       return n
     }
