@@ -425,12 +425,13 @@ test("the list: a backup held by another program for a moment is not damaged fro
   const config = require("../src/config");
   const { live } = backup._internals;
   const f = fakeData();
-  const real = fs.promises.readFile;
+  const real = live.offLoop;
   const reads = [];
   let held = false;
-  fs.promises.readFile = async (p, ...a) => {
-    if (isSnapshotName(path.basename(String(p)))) { if (held) throw Object.assign(new Error("EBUSY: resource busy or locked"), { code: "EBUSY" }); reads.push(path.basename(p)); }
-    return real(p, ...a);
+  live.offLoop = async (op, p, ...a) => {
+    if (held) return { ok: false, unopened: true, error: "cannot be opened: EBUSY: resource busy or locked" };
+    reads.push(path.basename(p));
+    return real(op, p, ...a);
   };
   try {
     fs.rmSync(config.BACKUP_DIR, { recursive: true, force: true });
@@ -459,10 +460,43 @@ test("the list: a backup held by another program for a moment is not damaged fro
     await assert.rejects(verify.run(() => {}), /1 of 3 snapshots failed/);
     assert.deepEqual((await backup.listVerified()).map((s) => s.verified), [true, false, true]);
   } finally {
-    fs.promises.readFile = real;
+    live.offLoop = real;
     live.checks = null;
     fs.rmSync(config.BACKUP_DIR, { recursive: true, force: true });
     fs.rmSync(f.root, { recursive: true, force: true });
+  }
+});
+
+test("the server's own backup, made by a thread: what was not written yet is in it, the second folder gets it, a restore of it works; a job that fails says why", async () => {
+  const config = require("../src/config");
+  const { JsonStore, _internals: J } = require("../src/lib/jsonstore");
+  const { live, copyFromSnapshotsSync } = backup._internals;
+  const mirror = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-mirror-"));
+  const was = { mirror: config.BACKUP_MIRROR_DIR, log: console.log };
+  const profiles = path.join(config.DATA_DIR, "profiles.json");
+  let s = null;
+  try {
+    console.log = () => {};
+    config.BACKUP_MIRROR_DIR = mirror;
+    fs.rmSync(config.BACKUP_DIR, { recursive: true, force: true });
+    fs.mkdirSync(config.DATA_DIR, { recursive: true });
+    fs.writeFileSync(profiles, JSON.stringify({ profiles: [{ id: "a", name: "Ann" }, { id: "b", name: "Ben" }], state: {} }));
+    s = new JsonStore(path.join(config.DATA_DIR, "downloads.json"), []);
+    s.data.push({ id: "just now" });
+    s.save();
+    const r = await backup.createNow();
+    assert.deepEqual([r.ok, r.warnings, r.summary.profiles, s.dirty], [true, [], 2, false]);
+    for (const dir of [config.BACKUP_DIR, mirror]) assert.deepEqual(JSON.parse(copyFromSnapshotsSync("downloads.json", [dir]).text), s.data);
+    assert.equal((await backup.drillNow()).profiles, 2);
+    await assert.rejects(live.offLoop("createSnapshot", {}), /dataDir and backupDir are required/);
+    assert.equal((await live.offLoop("verify", path.join(mirror, r.name))).ok, true, "and the thread goes on");
+  } finally {
+    console.log = was.log;
+    config.BACKUP_MIRROR_DIR = was.mirror;
+    live.checks = null;
+    if (s) { clearTimeout(s.saveTimer); J.instances.delete(s); }
+    require("../src/lib/sqlitestore").closeAll();
+    for (const p of [profiles, path.join(config.DATA_DIR, "downloads.json"), path.join(config.DATA_DIR, "aurora.db"), config.BACKUP_DIR, mirror]) fs.rmSync(p, { recursive: true, force: true });
   }
 });
 

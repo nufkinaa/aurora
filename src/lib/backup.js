@@ -272,7 +272,7 @@ const collect = async (dataDir, configFiles = []) => {
   for (const dir of INCLUDE_DIRS) await walk(path.join(dataDir, dir), dir, out);
   for (const c of configFiles) {
     try {
-      if ((await fs.promises.stat(c.abs)).isFile()) out.push({ abs: c.abs, as: c.as, ...(c.transform ? { transform: c.transform } : {}) });
+      if (c.data || (await fs.promises.stat(c.abs)).isFile()) out.push(c);
     } catch {}
   }
   return out;
@@ -421,8 +421,9 @@ const verify = async (archivePath) => {
 // and only then named.
 //
 // opts: { dataDir, backupDir, configFiles?, version?, now?, hooks?, manifestExtra? }
-// (configFiles: [{ abs, as, transform? }], transform(Buffer) -> Buffer | null)
-// returns { name, path, size, files, bytes, warnings, manifest }
+// (configFiles: [{ as, abs }], or [{ as, data }] for one that is not taken as it is on the
+// disk: the drive copies leave the secrets out of config.json, lib/drivecopies.js)
+// returns { name, path, size, sha256, files, bytes, warnings, manifest, summary }
 const createSnapshot = async (opts) => {
   const { dataDir, backupDir } = opts;
   if (!dataDir || !backupDir) throw new Error("dataDir and backupDir are required");
@@ -434,20 +435,16 @@ const createSnapshot = async (opts) => {
   const warnings = [];
   let total = 0;
   for (const w of wanted) {
-    let data;
-    let st;
+    let data = w.data ? Buffer.from(w.data) : null;
+    let st = { mtimeMs: now };
     try {
-      data = await fs.promises.readFile(w.abs);
-      st = await fs.promises.stat(w.abs);
+      if (!data) {
+        data = await fs.promises.readFile(w.abs);
+        st = await fs.promises.stat(w.abs);
+      }
     } catch (e) {
       if (e.code !== "ENOENT") warnings.push(`${w.as} could not be read (${e.code || e.message})`);
       continue; // gone between listing and reading: it was being replaced or removed
-    }
-    // (a config file can be changed on its way in — the drive copies leave
-    // the secrets out of config.json, lib/drivecopies.js; null leaves it out)
-    if (w.transform) {
-      try { data = w.transform(data); } catch { data = null; }
-      if (!data) continue;
     }
     // A store that does not parse is copied all the same (it may be all there is), but
     // said: the caller must not rotate good snapshots away for copies of a broken file.
@@ -476,7 +473,7 @@ const createSnapshot = async (opts) => {
   // its file would hold, all from ONE consistent VACUUM INTO copy, plus that copy as
   // sqlite/aurora.db.
   let sqlEntries = [];
-  try { sqlEntries = await require("./sqlitestore").backupEntries(dataDir); } catch (e) { warnings.push(`the stores in SQLite could not be copied (${(e && e.message) || e}) — this snapshot does not hold them`); }
+  try { sqlEntries = require("./sqlitestore").backupEntries(dataDir); } catch (e) { warnings.push(`the stores in SQLite could not be copied (${(e && e.message) || e}) — this snapshot does not hold them`); }
   for (const e of sqlEntries) {
     // (an older JSON file still lying beside the database, its renaming refused at the
     // start: the rows are the truth, backupEntries leaves out what a newer file replaces)
@@ -526,7 +523,7 @@ const createSnapshot = async (opts) => {
     try { await fs.promises.unlink(partial); } catch {}
     throw e;
   }
-  return { name, path: final, size: gz.length, files: files.length, bytes: total, warnings, manifest, summary };
+  return { name, path: final, size: gz.length, sha256: sha256(gz), files: files.length, bytes: total, warnings, manifest, summary };
 };
 
 // A snapshot's numbers: from its manifest, or counted from its files when an older
@@ -663,7 +660,42 @@ const restore = async (archivePath, { into } = {}) => {
 
 // ------------------------------------------- the live server's side
 
+// Reading, hashing and packing a big household's data is pure work: the live server has it
+// done by a thread (backup-worker.js), started when it is needed and gone ten seconds
+// after. The CLI does it itself.
+const thread = { w: null, jobs: new Map(), seq: 0, rest: null };
+const offLoop = (op, ...args) => new Promise((resolve, reject) => {
+  clearTimeout(thread.rest);
+  if (!thread.w) {
+    // (no execArgv: a preload given to the server, -r …, must not run again in there)
+    const w = new (require("worker_threads").Worker)(path.join(__dirname, "backup-worker.js"), { execArgv: [] });
+    const over = (e) => {
+      if (thread.w !== w) return;
+      thread.w = null;
+      for (const j of thread.jobs.values()) j.reject(e);
+      thread.jobs.clear();
+    };
+    w.on("message", (m) => {
+      const j = thread.jobs.get(m.id);
+      thread.jobs.delete(m.id);
+      if (!thread.jobs.size) {
+        w.unref();
+        thread.rest = setTimeout(() => { thread.w = null; w.terminate(); }, 10000);
+        thread.rest.unref?.();
+      }
+      if (m.error) j.reject(new Error(m.error)); else j.resolve(m.value);
+    });
+    w.on("error", over);
+    w.on("exit", () => over(new Error("the thread that makes the backups stopped")));
+    thread.w = w;
+  }
+  thread.jobs.set(++thread.seq, { resolve, reject });
+  thread.w.ref(); // an answer being waited for keeps the process up
+  thread.w.postMessage({ id: thread.seq, op, args });
+});
+
 const live = {
+  offLoop,
   running: null, // the snapshot in flight (a promise), so two never overlap
   last: null, // { at, ok, name?, error?, warnings?, removed? }
   checks: null, // "path|size|mtime" -> { ok, error, files, version, at } (checkOf)
@@ -732,22 +764,22 @@ const createNow = ({ prune: doPrune = true } = {}) => {
     try {
       // Stores save 1.5 s after a change: write the pending ones first, so the snapshot
       // holds what the server knows.
-      try { require("./jsonstore").flushAll(); } catch {}
+      await require("./jsonstore").writePending();
       // the household as the newest good snapshot counted it, to compare with
       let previousSummary = null;
       try {
         for (const s of await list(opts.backupDir)) {
-          previousSummary = await summaryOf(s.path);
+          previousSummary = await live.offLoop("summaryOf", s.path);
           if (previousSummary) break;
         }
       } catch {}
-      const snap = await createSnapshot({ ...opts, previousSummary });
+      const snap = await live.offLoop("createSnapshot", { ...opts, previousSummary });
       let removed = [];
       if (doPrune && !snap.warnings.length) removed = await applyRetention(opts.backupDir, Date.now(), config.BACKUP_KEEP);
       // the second location: copied, checked there, kept by the same rule
       let mirror = null;
       if (opts.mirrorDir) {
-        mirror = await mirrorSnapshot(snap.path, opts.mirrorDir);
+        mirror = await live.offLoop("mirrorSnapshot", snap.path, opts.mirrorDir);
         mirror.dir = opts.mirrorDir;
         mirror.at = Date.now();
         if (mirror.ok) {
@@ -798,8 +830,8 @@ const checkOf = (s, { fresh = false } = {}) => {
   if (seen && !fresh && since(seen.at) < CHECK_AGAIN_MS) return seen;
   if (live.checking.has(key)) return live.checking.get(key);
   const p = (async () => {
-    let r = await verify(s.path);
-    if (r.unopened) { await sleep(500); r = await verify(s.path); }
+    let r = await live.offLoop("verify", s.path);
+    if (r.unopened) { await sleep(500); r = await live.offLoop("verify", s.path); }
     const v = { ok: r.ok, error: r.ok ? null : r.error, files: r.ok ? r.files : null, version: r.ok ? r.manifest.version : null, at: Date.now() };
     // one that could not even be opened (a scanner holds it, the share is away) is not
     // known to be damaged: asked again the next time
@@ -958,7 +990,7 @@ const drillSentence = (r) => {
 // The live server's drill: both locations, the result remembered and said.
 const drillNow = async () => {
   const config = require("../config");
-  const r = await drill({ backupDirs: [config.BACKUP_DIR, config.BACKUP_MIRROR_DIR] });
+  const r = await live.offLoop("drill", { backupDirs: [config.BACKUP_DIR, config.BACKUP_MIRROR_DIR] });
   const prev = readState(config.DATA_DIR);
   writeState(config.DATA_DIR, { lastDrill: r, lastDrillOkAt: r.ok ? r.at : prev.lastDrillOkAt || null });
   lookAgain();
@@ -982,7 +1014,7 @@ const drillIfDue = async (now = Date.now()) => {
   if (!last) {
     // a new house: its first copy may be older than its first profile
     const [first] = await list(config.BACKUP_DIR);
-    const held = first && await summaryOf(first.path).catch(() => null);
+    const held = first && await live.offLoop("summaryOf", first.path).catch(() => null);
     if (held && !held.profiles && !(held.problems || []).length) return "nobody has a profile in the newest copy yet";
   }
   const r = await drillNow();

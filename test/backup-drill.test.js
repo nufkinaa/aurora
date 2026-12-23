@@ -180,8 +180,8 @@ test("the newest snapshot is the one of what a restore replaced: 'newest', the d
     put(f.dataDir, "profiles.json", JSON.stringify(house(1, 0))); // the empty house somebody wants to be rid of
     const r = await backup.restoreLive({ archivePath: good.path, dataDir: f.dataDir, backupDir: f.backupDir, now: T0 + 3600e3 });
     assert.equal((await backup.list(f.backupDir))[0].name, r.preRestore);
-    assert.equal((await B.newestGood([f.backupDir, null])).pick.name, good.name, "restore-live newest, a second time");
     assert.equal((await backup.drill({ backupDirs: [f.backupDir] })).profiles, 6);
+    assert.equal((await B.newestGood([f.backupDir, null])).pick.name, good.name, "restore-live newest, a second time");
     assert.equal(JSON.parse(B.copyFromSnapshotsSync("profiles.json", [f.backupDir]).text).profiles.length, 6);
     fs.unlinkSync(good.path); // …and when there is no other, it is better than nothing
     assert.equal((await B.newestGood([f.backupDir])).pick.name, r.preRestore);

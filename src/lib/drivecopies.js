@@ -193,24 +193,29 @@ const stripSecrets = (raw) => {
 // The archive, made once per round in a temporary folder.
 const stage = async (now) => {
   const cfg = config();
-  try { require("./jsonstore").flushAll(); } catch {}
+  await require("./jsonstore").writePending();
   const dir = fs.mkdtempSync(path.join(deps.tmpdir(), "aurora-drive-copies-"));
-  let left = [".env"];
-  const snap = await backup.createSnapshot({
+  const left = [".env"];
+  const configFiles = [];
+  try {
+    const r = stripSecrets(await fs.promises.readFile(path.join(cfg.HOME, "config.json")));
+    left.push(...r.left);
+    if (r.buf) configFiles.push({ as: "config/config.json", data: r.buf });
+  } catch {} // (there is none)
+  const snap = await backup._internals.live.offLoop("createSnapshot", {
     dataDir: cfg.DATA_DIR,
     backupDir: dir,
     now,
     version: deps.version(),
     previousSummary: loadState().lastSummary || null,
-    configFiles: [{ abs: path.join(cfg.HOME, "config.json"), as: "config/config.json", transform: (raw) => { const r = stripSecrets(raw); left = [...left, ...r.left]; return r.buf; } }],
+    configFiles,
     manifestExtra: {
       kind: "drive-copy",
-      get secretsLeftOut() { return left; },
+      secretsLeftOut: left,
       note: "A copy of the household's data from Aurora (src/lib/drivecopies.js). data/* goes into Aurora's data folder. config/config.json is the server's settings WITHOUT its secrets (the admin password, API keys, alert tokens) — put those back by hand; .env is not in this copy.",
     },
   });
-  const buf = fs.readFileSync(snap.path);
-  return { dir, path: snap.path, name: snap.name, size: snap.size, sha256: backup._internals.sha256(buf), warnings: snap.warnings, summary: snap.summary, secretsLeftOut: left };
+  return { dir, path: snap.path, name: snap.name, size: snap.size, sha256: snap.sha256, warnings: snap.warnings, summary: snap.summary, secretsLeftOut: left };
 };
 
 const short = (e) => String((e && e.message) || e || "").slice(0, 300);
@@ -433,7 +438,7 @@ const restore = async ({ location, name, confirm } = {}) => {
     const dst = path.join(pendingDir, name);
     const res = await deps.ask("backupFetch", { dir: loc.dir, name, dst }, { timeoutMs: TIMEOUT.network, key: `${loc.id}:drive-copy-read`, low: true });
     if (!res || !res.ok) throw new Error(res && res.timeout ? "the drive did not answer in time" : short(res && res.error));
-    const v = await backup.verify(dst);
+    const v = await backup._internals.live.offLoop("verify", dst);
     if (!v.ok) throw new Error(`the fetched copy failed its check: ${v.error}`);
     requestedAt = deps.now();
     require("./jsonstore").atomicWriteSync(path.join(cfg.DATA_DIR, PENDING_FILE), JSON.stringify({

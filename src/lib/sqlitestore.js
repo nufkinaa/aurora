@@ -524,7 +524,7 @@ class Db {
     try {
       const { Worker } = require("worker_threads");
       // (no execArgv: a preload given to the server, -r …, must not run again in here)
-      this.worker = new Worker(path.join(__dirname, "sqlitestore-worker.js"), { workerData: { file: this.file, mod: __filename }, execArgv: [] });
+      this.worker = new Worker(path.join(__dirname, "sqlitestore-worker.js"), { workerData: { file: this.file }, execArgv: [] });
       this.worker.on("message", (m) => {
         const w = this.waiting.get(m.id);
         if (!w) return;
@@ -558,7 +558,7 @@ class Db {
     const id = ++this.seq;
     return new Promise((res, rej) => {
       this.waiting.set(id, { res, rej });
-      w.ref(); // an answer being waited for keeps the process up (a backup)
+      w.ref(); // an answer being waited for keeps the process up
       w.postMessage({ ...msg, id });
     });
   }
@@ -804,19 +804,14 @@ const exportFromFile = (file) => {
 };
 
 let snapSeq = 0;
-// A consistent copy of `dir`'s database (VACUUM INTO), through the worker when this
-// process has it open, else directly. Resolves the copy's path (a temp file the
-// caller removes).
-const snapshotTo = async (dir, to) => {
+// A consistent copy of `dir`'s database (VACUUM INTO, a connection of its own: whoever has
+// it open goes on writing). Returns the copy's path (a temp file the caller removes).
+const snapshotTo = (dir, to) => {
   const abs = path.resolve(dir);
   const file = path.join(abs, DB_NAME);
   if (!fs.existsSync(file)) return null;
   const target = to || path.join(os.tmpdir(), `aurora-db-snapshot-${process.pid}-${Date.now()}-${++snapSeq}.db`);
   try { fs.unlinkSync(target); } catch {}
-  const d = dbs.get(abs);
-  if (d && d.db && !d.readOnly) {
-    try { await d.ask({ op: "vacuumInto", to: target }); return target; } catch {}
-  }
   const sqlite = loadEngine();
   if (!sqlite) throw new Error(engineProblem);
   const db = new sqlite.DatabaseSync(file);
@@ -847,19 +842,13 @@ const rowsAsFiles = (dataDir, stores = null) => {
 // For lib/backup.js: what a snapshot of `dataDir` holds for the stores in SQLite:
 // rowsAsFiles of one consistent copy, and the copy itself as sqlite/aurora.db. Empty when
 // there is no database.
-const backupEntries = async (dataDir) => {
+const backupEntries = (dataDir) => {
   const abs = path.resolve(dataDir);
   if (!fs.existsSync(path.join(abs, DB_NAME)) || !loadEngine()) return [];
-  const snap = await snapshotTo(abs);
+  const snap = snapshotTo(abs);
   if (!snap) return [];
   try {
-    const d = dbs.get(abs);
-    let stores;
-    if (d && d.worker && !d.workerFailed) {
-      try { stores = (await d.ask({ op: "export", file: snap })).stores; } catch { stores = null; }
-    }
-    if (!stores) stores = exportFromFile(snap);
-    const out = rowsAsFiles(abs, stores);
+    const out = rowsAsFiles(abs, exportFromFile(snap));
     out.push({ as: `sqlite/${DB_NAME}`, data: fs.readFileSync(snap), mtime: Date.now() });
     return out;
   } finally {
