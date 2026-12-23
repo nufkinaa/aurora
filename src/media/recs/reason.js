@@ -44,7 +44,8 @@ const apart = (a, b) => a.age != null && b.age != null && Math.min(a.age, b.age)
 // How surely one title is a reason for the other. 2: the same series of films, the same
 // maker, each recommended beside the other; or one of them, or four beside both, when they
 // are alike too (TMDB sets Indiana Jones beside The Matrix, Endgame beside Interstellar).
-// 1: the same clear subject in the same kind of story, and close besides. 0: not at all.
+// 1: two films, or two series, with the same clear subject in the same kind of story, and
+// close besides. 0: not at all.
 const tieOf = (a, b, sim = features.similarity(a, b)) => {
   if (a.col && b.col && share([...a.col.k], [...b.col.k]).length) return 2;
   if (apart(a, b)) return 0;
@@ -53,9 +54,12 @@ const tieOf = (a, b, sim = features.similarity(a, b)) => {
   const y = beside(b);
   const ways = x.all.has(y.self) + y.all.has(x.self);
   const both = [...x.all].filter((k) => y.all.has(k)).length;
-  if (ways === 2 || (ways && sim >= (both ? 0.28 : 0.34)) || (both >= 4 && sim >= 0.3)) return 2;
   const [ga, gb] = [a.genres || [], b.genres || []];
-  return sim >= 0.3 && share(a.told || [], b.told || []).length && ga.includes(gb[0]) && gb.includes(ga[0]) ? 1 : 0;
+  const same = share(a.told || [], b.told || []).length;
+  // (Crime holds the thief and the detective alike: Lupin is no reason for DCI Banks)
+  const near = same || !(ga.includes("Crime") && gb.includes("Crime"));
+  if (ways === 2 || (near && ((ways && sim >= (both ? 0.28 : 0.34)) || (both >= 4 && sim >= 0.3)))) return 2;
+  return sim >= 0.3 && same && !a.tv === !b.tv && ga.includes(gb[0]) && gb.includes(ga[0]) ? 1 : 0;
 };
 
 const GENRES = {
@@ -85,7 +89,8 @@ const reasonOf = (s, model, said = new Set()) => {
   const fans = /^People who loved (.+) also loved this$/.exec(s.alsoLoved || "");
   if (fans && !said.has(fans[1])) return say(fans[1], `Loved by fans of ${fans[1]}`); // (one line on a small phone)
 
-  const ties = model.pos.filter((a) => a.title !== "it").map((a) => { const sim = features.similarity(v, a.v); return { a, sim, tie: tieOf(v, a.v, sim) }; })
+  // (never by its own name: the new Moana "because you loved Moana")
+  const ties = model.pos.filter((a) => a.title !== "it" && a.title !== (s.c.rec || {}).title).map((a) => { const sim = features.similarity(v, a.v); return { a, sim, tie: tieOf(v, a.v, sim) }; })
     .filter((t) => t.tie).sort((p, q) => q.tie - p.tie || q.sim - p.sim);
   const because = ({ a }) => say(a.title, becauseOf(a));
   const other = ties.find((t) => !said.has(t.a.title));

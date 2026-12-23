@@ -284,7 +284,7 @@ const title = (name, genres, kw, more = {}) => {
     id, title: name, release_date: `${more.year || 2010}-05-01`, status: "Released", genres: genres.map((g, i) => ({ id: i, name: g })),
     keywords: { keywords: kw.map((k, i) => ({ id: 5000 + i, name: k })) }, credits: { crew: (more.by || []).map((d) => ({ id: d, name: `D ${d}`, job: "Director" })), cast: [] },
     external_ids: { imdb_id: `tt${String(id).padStart(7, "0")}` }, vote_average: 7, vote_count: 900, overview: more.overview || "",
-    recommendations: { results: (more.recs || []).map((x) => ({ id: x, media_type: "movie" })) },
+    recommendations: { results: (more.recs || []).map((x) => ({ id: x, media_type: "movie", poster_path: "/p.jpg" })) },
     ...(more.saga ? { belongs_to_collection: { id: more.saga, name: "Saga" } } : {}),
     ...(more.cert ? { release_dates: { results: [{ iso_3166_1: "US", release_dates: [{ certification: more.cert }] }] } } : {}),
   }, "movie");
@@ -309,6 +309,15 @@ test("'Because you watched X' only when X is a reason somebody who knows both wo
   const kids = title("The Incredibles", ["Animation", "Action"], ["superhero", "super power"], { cert: "G" });
   const grown = title("Invincible", ["Animation", "Action"], ["superhero", "super power"], { cert: "R" });
   assert.equal(why(grown, [kids]), null);
+  // Crime holds the thief and the detective alike: recommended beside each other is not enough there
+  const pair = (genre) => {
+    const thief = title("Lupin", [genre, "Drama"], ["heist", "thief"], { recs: [7001, 7002, 7003, 7004] });
+    const inspector = title("Inspector Morse", [genre, "Drama"], ["detective", "murder investigation"], { recs: [thief.tm, 7001, 7002, 7003, 7004] });
+    return tieOf(thief.v, inspector.v, 0.4);
+  };
+  assert.deepEqual([pair("Crime"), pair("Fantasy")], [0, 2]);
+  // a film made again is not suggested "because you watched" its own name
+  assert.equal(why(title("Saga I", ["Fantasy"], ["ring"], { saga: 77, year: 2026 }), [one]), null);
 });
 
 test("'You keep coming back to …' only when the title clearly carries it, and three they have watched do", () => {

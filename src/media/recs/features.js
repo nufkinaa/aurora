@@ -223,6 +223,7 @@ const vectorOf = (rec, stats) => {
     told: tax.told({ keywords: (rec.kw || []).map((k) => k[1]), overview: rec.ov, genres: rec.g || [], themes }), // those it clearly carries, for reasons (reason.js)
     genres: rec.g || [],
     age: rec.age ?? null,
+    tv: rec.k === "tv",
     lite: !!rec.lite,
   };
 };

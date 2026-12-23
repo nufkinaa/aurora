@@ -152,8 +152,9 @@ Help me choose on the website and in the apps, which shows the `why` it is given
 to be true. So it asks for evidence of its own, in this order, and says nothing without any:
 
 - *Because you loved X*: the same series of films or maker, one recommended beside the other, four
-  titles recommended beside both, or the same clear subject in the same kind of story. Never a
-  children's film for one for grown-ups.
+  titles recommended beside both, or the same clear subject in the same kind of story. Two crime
+  stories need the subject in any case (Lupin is no reason for DCI Banks). Never a children's film
+  for one for grown-ups.
 - *You keep coming back to heists*: the title clearly carries the theme, and so do three they have
   watched (My List does not count). "Clearly": two of the keywords listed for it under `says` in
   `taxonomy.json`, or one and its synopsis. What is private is not listed there and never named:
