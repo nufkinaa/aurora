@@ -1,0 +1,106 @@
+// The TV's own update (src/update.ts, src/useUpdateOffer.ts) over a fake of the native half (UpdaterModule.kt).
+import React from 'react';
+import TestRenderer, {act} from 'react-test-renderer';
+
+const mockTv = {
+  supported: true,
+  mayInstall: true,
+  status: 0,
+  at: 0,
+  published: '9.0.1',
+  asked: [] as string[],
+  done: (_: string) => {},
+  fail: (_: Error) => {},
+  quiet: [] as string[],
+  onLeaving: [] as string[],
+  steps: [] as string[],
+  errors: [] as string[],
+  app: new Set<(s: string) => void>(),
+};
+jest.mock('react-native', () => ({
+  ...jest.requireActual('./rn-stub.js'),
+  AppState: {
+    currentState: 'active',
+    addEventListener: (_: string, fn: (s: string) => void) => {
+      mockTv.app.add(fn);
+      return {remove: () => mockTv.app.delete(fn)};
+    },
+  },
+  NativeModules: {
+    AuroraUpdater: {
+      download: (url: string) => {
+        mockTv.asked.push(url);
+        return new Promise<string>((done, fail) => Object.assign(mockTv, {done, fail}));
+      },
+      cancel: () => mockTv.fail(new Error('cancelled')),
+      canInstall: async () => mockTv.mayInstall,
+      install: async () => mockTv.steps.push('install'),
+      armRelaunch: async () => mockTv.steps.push('armRelaunch'),
+      quietStatus: async () => ({supported: mockTv.supported, status: mockTv.status, at: mockTv.at}),
+      installQuietly: async (p: string) => {
+        mockTv.quiet.push(p);
+        return 'committed';
+      },
+      installOnLeaving: (p: string) => void mockTv.onLeaving.push(p),
+    },
+  },
+}));
+jest.mock('../../src/telemetry', () => ({cleanExit: () => {}, reportError: (_: string, w: string) => mockTv.errors.push(w), tmValue: () => {}, updateOffered: () => {}}));
+jest.mock('../../src/api', () => ({getBaseUrl: () => 'http://tv.test', getSession: () => null}));
+jest.mock('../../src/rootNav', () => ({currentRouteName: () => 'Home'}));
+import type * as Update from '../../src/update';
+
+const MIN = 60000;
+const later = (ms = 0) => act(async () => void (await jest.advanceTimersByTimeAsync(ms)));
+const build = {version: '9.0.1', url: 'http://tv.test/download'};
+let u: typeof Update;
+let overlay: typeof import('../../src/overlay');
+let Home: (p: {live: boolean}) => null;
+let home: TestRenderer.ReactTestRenderer | null = null;
+const show = (live: boolean) => act(() => (home ? home.update(<Home live={live} />) : void (home = TestRenderer.create(<Home live={live} />))));
+const leaveHome = () => {
+  act(() => home?.unmount());
+  home = null;
+};
+// (the sheet that is up, and closed with "Later")
+const sheet = () => {
+  const up = overlay.overlayOpen();
+  act(() => overlay.closeOverlay());
+  return up;
+};
+beforeEach(() => {
+  jest.useFakeTimers({now: Date.UTC(2026, 11, 23)});
+  Object.assign(mockTv, {supported: true, mayInstall: true, status: 0, at: 0, asked: [], quiet: [], onLeaving: [], steps: [], errors: []});
+  mockTv.app.clear();
+  (globalThis as {fetch: unknown}).fetch = async () => ({ok: true, json: async () => ({versionName: '9.0.1'})});
+  jest.doMock('react', () => React); // (one React for the hook and the renderer)
+  jest.isolateModules(() => {
+    u = require('../../src/update');
+    overlay = require('../../src/overlay');
+    const {useUpdateOffer} = require('../../src/useUpdateOffer');
+    Home = ({live}) => (useUpdateOffer(live), null);
+  });
+});
+afterEach(() => {
+  leaveHome();
+  jest.useRealTimers();
+});
+
+describe('a TV that has to be asked', () => {
+  beforeEach(() => void (mockTv.supported = false));
+
+  test('the build comes while the question is read', async () => {
+    show(true);
+    await later(5000);
+    expect(overlay.overlayOpen()).toBe(true);
+    expect(mockTv.asked).toEqual([build.url]);
+  });
+
+  test('…not when Android does not let Aurora install yet: nothing is fetched for nothing', async () => {
+    mockTv.mayInstall = false;
+    show(true);
+    await later(5000);
+    expect(overlay.overlayOpen()).toBe(true);
+    expect(mockTv.asked).toEqual([]);
+  });
+});

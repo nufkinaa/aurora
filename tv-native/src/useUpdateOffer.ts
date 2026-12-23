@@ -4,7 +4,7 @@
 import {useEffect, useRef} from 'react';
 import {openUpdate, openUpdateReady, overlayOpen} from './overlay';
 import {currentRouteName} from './rootNav';
-import {checkForUpdate, holdPromptFor, onUpdateReady, updateReady} from './update';
+import {checkForUpdate, fetchAhead, holdPromptFor, onUpdateReady, updateReady} from './update';
 
 const LATER_MS = 10 * 60000;
 
@@ -19,6 +19,7 @@ export function useUpdateOffer(live: boolean) {
       if (!on || !u || (await holdPromptFor(u)) || !on) return;
       if (overlayOpen() || Date.now() - lastOffer.current < LATER_MS) return;
       lastOffer.current = Date.now();
+      fetchAhead(u);
       openUpdate(u);
     };
     const t = setTimeout(offer, launching.current ? 4000 : 1500);

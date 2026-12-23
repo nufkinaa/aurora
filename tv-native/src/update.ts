@@ -84,6 +84,12 @@ export const downloadUpdate = async (url: string, onProgress: (p: Progress) => v
 };
 export const cancelDownload = () => native?.cancel();
 export const canInstall = () => (native ? native.canInstall() : Promise.resolve(false));
+/** While the question is read the build comes already: "Update now" joins it, or finds it on the TV. */
+export const fetchAhead = (info: UpdateInfo) => {
+  canInstall()
+    .then(ok => (ok ? native?.download(info.url, getSession()) : undefined))
+    .catch(() => {});
+};
 export const openInstallSettings = () => (native ? native.openInstallSettings() : Promise.resolve(false));
 export const installUpdate = (path: string) => {
   if (!native) throw new Error('This build cannot update itself');
