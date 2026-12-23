@@ -227,6 +227,24 @@ test("a file replaced while a round is at it: what was read of the old one is no
   assert.deepEqual([I.store.data.e3.mtime, I.store.data.e3.intro], [6, measured.intro]);
 });
 
+test("the internet goes in the middle of the daily round: it stops, and the next one goes on from there", async () => {
+  library(Array.from({ length: 40 }, (_, i) => `e${i + 1}`), { imdbId: "tt7000001" });
+  config.SKIP_DATABASES = true;
+  stub(skipsegments, "refreshRecent", async () => null);
+  let up = 15;
+  asked = [];
+  stub(skipsegments, "lookup", async (q) => {
+    asked.push(q.episode);
+    return asked.length > up || q.episode === 3 ? { ...answer({ source: null }), failed: true } : answer({ credits: seg(2600, null) });
+  });
+  await assert.rejects(introdetect.refreshFromDatabases(), /unreachable/);
+  assert.equal(asked.length, 25, "ten in a row (one alone is nothing)");
+  up = Infinity;
+  asked = [];
+  await introdetect.refreshFromDatabases();
+  assert.deepEqual([asked.length, asked.includes(3), asked.includes(1)], [26, true, false]);
+});
+
 test("a start that could not be read is not 'no intro' for good, though the end was read", async () => {
   library(["e1", "e2", "e3"]);
   let slow = true;

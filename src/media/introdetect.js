@@ -1403,16 +1403,19 @@ const refreshFromDatabases = async () => {
   const due = askable()
     .filter((t) => !(t.known && t.known.db) || now - (t.known.db.at || 0) >= DB_FRESH_MS)
     .sort((x, y) => (noAnswer(y) - noAnswer(x)) || ((x.known && x.known.db && x.known.db.at) || 0) - ((y.known && y.known.db && y.known.db.at) || 0));
-  let asked = 0, found = 0, changed = 0, unreached = 0;
+  let asked = 0, found = 0, changed = 0, unreached = 0, inARow = 0;
   for (const t of due) {
     const r = await askOne(skipsegments, t, { force: true, within: ROUND_SAVE_MS });
     asked++;
     if (!r.reached) {
-      // both databases down: stop rather than walk the whole library failing; tomorrow's
-      // round (or the hourly retry) picks it up
-      if (++unreached >= 10 && unreached === asked) throw new Error("the skip databases are unreachable");
+      // the databases, or our own line, are down: stop rather than walk the rest of the
+      // library failing (hours, the backup waiting behind them) and call the day done. The
+      // hourly retry (lib/daily.js) goes on from here.
+      unreached++;
+      if (++inARow >= 10) throw new Error("the skip databases are unreachable");
       continue;
     }
+    inARow = 0;
     if (r.found) found++;
     if (r.changed) changed++;
     await new Promise((r) => setImmediate(r));
