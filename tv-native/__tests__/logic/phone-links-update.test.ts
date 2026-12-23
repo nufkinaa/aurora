@@ -87,7 +87,9 @@ describe('every address the website and the server hand out opens the right plac
     expect(parsePhoneLink('https://nufurora.com/#/household/sent')).toEqual({kind: 'screen', name: 'Household', params: {tab: 'sent'}});
     expect(parsePhoneLink('https://nufurora.com/#/household')).toEqual({kind: 'screen', name: 'Household', params: undefined});
     expect(parsePhoneLink('https://nufurora.com/#/saved')).toEqual({kind: 'tab', tab: 'downloads'});
-    expect(parsePhoneLink('https://nufurora.com/#/you')).toEqual({kind: 'tab', tab: 'you'});
+    // (the groups of Settings stand on You: its address from before leads there, a group's to the group)
+    for (const was of ['you', 'preferences', 'settings', 'preferences/nothing-like-it', 'preferences/constructor']) expect(parsePhoneLink(`https://nufurora.com/#/${was}`)).toEqual({kind: 'tab', tab: 'you'});
+    for (const page of ['account', 'watching', 'subtitles', 'downloads', 'devices', 'watched']) expect(parsePhoneLink(`https://nufurora.com/#/preferences/${page}`)).toEqual({kind: 'screen', name: 'Settings', params: {page}});
     expect(parsePhoneLink('https://nufurora.com/#/movies')).toEqual({kind: 'screen', name: 'Browse', params: {kind: 'movie'}});
     expect(parsePhoneLink('https://nufurora.com/#/calendar')).toEqual({kind: 'screen', name: 'Calendar'});
     expect(parsePhoneLink('https://nufurora.com/#/wrapped')).toEqual({kind: 'screen', name: 'Wrapped'});

@@ -28,7 +28,7 @@ test("the story's fields: weekday and hour totals, the nights, the streak, shows
     S("Wren", "Arcadia Bay", at(2026, 3, 13, 20), 20), // a second run of three: the LATER one is kept
     S("Other", "Low Orbit · S1 E4", at(2026, 3, 5, 21), 99),
   );
-  const w = telemetry.wrappedFor("Wren");
+  const w = telemetry.wrappedFor({ name: "Wren" });
   assert.equal(w.plays, 7);
   // sums: the week and the day add up to everything
   assert.equal(w.byWeekday.length, 7);
@@ -57,7 +57,7 @@ test("equal streaks: the later one is the constellation", () => {
     S("Wren", "A", at(2026, 5, 1, 20), 30), S("Wren", "A", at(2026, 5, 2, 20), 30),
     S("Wren", "A", at(2026, 5, 9, 20), 30), S("Wren", "A", at(2026, 5, 10, 20), 30),
   );
-  const w = telemetry.wrappedFor("Wren");
+  const w = telemetry.wrappedFor({ name: "Wren" });
   assert.equal(w.bestStreak, 2);
   assert.deepEqual(w.streak, { from: "2026-05-09", to: "2026-05-10" });
 });
@@ -65,17 +65,17 @@ test("equal streaks: the later one is the constellation", () => {
 test("one sitting: a streak of one, one night, nothing breaks; no sittings: empty", () => {
   telemetry.sessions.data.length = 0;
   telemetry.sessions.data.push(S("Wren", "A", at(2026, 6, 1, 20), 42));
-  const w = telemetry.wrappedFor("Wren");
+  const w = telemetry.wrappedFor({ name: "Wren" });
   assert.equal(w.bestStreak, 1);
   assert.deepEqual(w.streak, { from: "2026-06-01", to: "2026-06-01" });
   assert.deepEqual(w.nights, [[0, 42]]);
-  assert.deepEqual(telemetry.wrappedFor("Nobody"), { empty: true });
+  assert.deepEqual(telemetry.wrappedFor({ name: "Nobody" }), { empty: true });
 });
 
 test("the nights are capped to the most recent 400", () => {
   telemetry.sessions.data.length = 0;
   for (let d = 0; d < 450; d++) telemetry.sessions.data.push(S("Wren", "A", new Date(2025, 0, 1 + d, 20).toISOString(), 10));
-  const w = telemetry.wrappedFor("Wren");
+  const w = telemetry.wrappedFor({ name: "Wren" });
   assert.equal(w.nights.length, 400);
   assert.equal(w.activeDays, 450);
   assert.equal(w.nights[0][0], 0);
@@ -94,11 +94,11 @@ test("binge of the year: the most different episodes of one show in one day", ()
     ...[1, 2, 3].map((e) => S("Wren", `Kingdom of Ash · S2 E${e}`, at(2026, 3, 8, 12 + e), 40)),
     S("Wren", "Arcadia Bay", at(2026, 3, 9, 20), 90),
   );
-  assert.deepEqual(telemetry.wrappedFor("Wren").binge, { title: "Low Orbit", day: "2026-03-07", episodes: 5 });
+  assert.deepEqual(telemetry.wrappedFor({ name: "Wren" }).binge, { title: "Low Orbit", day: "2026-03-07", episodes: 5 });
   // two episodes in a day is an evening, not a binge
   telemetry.sessions.data.length = 0;
   telemetry.sessions.data.push(S("Wren", "Low Orbit · S1 E1", at(2026, 3, 7, 20), 40), S("Wren", "Low Orbit · S1 E2", at(2026, 3, 7, 21), 40));
-  assert.equal(telemetry.wrappedFor("Wren").binge, null);
+  assert.equal(telemetry.wrappedFor({ name: "Wren" }).binge, null);
 });
 
 test("rewatch: watched time against the title's own length; an episode names its show", () => {
@@ -108,12 +108,12 @@ test("rewatch: watched time against the title's own length; an episode names its
     SD("Wren", "Low Orbit · S1 E2", at(2026, 3, 2, 20), 45, 45), SD("Wren", "Low Orbit · S1 E2", at(2026, 3, 3, 20), 45, 45),
     SD("Wren", "Ember & Frost", at(2026, 3, 4, 20), 60, 110), SD("Wren", "Ember & Frost", at(2026, 3, 5, 20), 50, 110), // seen once, in two sittings
   );
-  const w = telemetry.wrappedFor("Wren");
+  const w = telemetry.wrappedFor({ name: "Wren" });
   assert.deepEqual(w.rewatch, { title: "Arcadia Bay", episode: null, times: 3 });
   telemetry.sessions.data.splice(0, 3);
-  assert.deepEqual(telemetry.wrappedFor("Wren").rewatch, { title: "Low Orbit", episode: "S1 E2", times: 2 });
+  assert.deepEqual(telemetry.wrappedFor({ name: "Wren" }).rewatch, { title: "Low Orbit", episode: "S1 E2", times: 2 });
   telemetry.sessions.data.splice(0, 2);
-  assert.equal(telemetry.wrappedFor("Wren").rewatch, null);
+  assert.equal(telemetry.wrappedFor({ name: "Wren" }).rewatch, null);
 });
 
 test("the one you abandoned: a film given real time, never past 60 %, left alone for two weeks", () => {
@@ -127,10 +127,10 @@ test("the one you abandoned: a film given real time, never past 60 %, left alone
     SD("Wren", "Low Orbit · S1 E1", ago(50), 10, 45, 10), // an episode is not a film
     SD("Wren", "Short Thing", ago(50), 11, 20), // too short to count as walking out
   );
-  assert.deepEqual(telemetry.wrappedFor("Wren").abandoned, { title: "The Glass Orchard", watchedSec: 23 * 60, pct: 19 });
+  assert.deepEqual(telemetry.wrappedFor({ name: "Wren" }).abandoned, { title: "The Glass Orchard", watchedSec: 23 * 60, pct: 19 });
   // went back and got further: no longer abandoned
   telemetry.sessions.data.push(SD("Wren", "The Glass Orchard", ago(30), 60, 118, 90));
-  assert.equal(telemetry.wrappedFor("Wren").abandoned.title, "Signal Lost");
+  assert.equal(telemetry.wrappedFor({ name: "Wren" }).abandoned.title, "Signal Lost");
 });
 
 test("the earliest morning start and the latest start after midnight", () => {
@@ -139,12 +139,12 @@ test("the earliest morning start and the latest start after midnight", () => {
     S("Wren", "A", at(2026, 3, 1, 6, 12), 30), S("Wren", "B", at(2026, 3, 2, 9, 0), 30),
     S("Wren", "C", at(2026, 3, 3, 0, 40), 30), S("Wren", "D · S1 E1", at(2026, 3, 4, 2, 5), 30), S("Wren", "E", at(2026, 3, 5, 21), 30),
   );
-  const w = telemetry.wrappedFor("Wren");
+  const w = telemetry.wrappedFor({ name: "Wren" });
   assert.deepEqual(w.earliest, { h: 6, m: 12, title: "A" });
   assert.deepEqual(w.latestStart, { h: 2, m: 5, title: "D" });
   telemetry.sessions.data.length = 0;
   telemetry.sessions.data.push(S("Wren", "E", at(2026, 3, 5, 21), 30));
-  const v = telemetry.wrappedFor("Wren");
+  const v = telemetry.wrappedFor({ name: "Wren" });
   assert.equal(v.earliest, null);
   assert.equal(v.latestStart, null);
 });

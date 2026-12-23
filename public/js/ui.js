@@ -514,12 +514,12 @@ if (typeof window !== "undefined" && window.addEventListener) {
 }
 
 // Re-apply a saved scroll offset until the page is tall enough to hold it
-// (grids and rows fill in over several frames). Any real scroll input wins
-// immediately. Returns a stop() for the route's cleanup. (Same pattern the
+// (grids and rows fill in over several frames). Any real input wins
+// immediately, a press of the mouse too: it opens something else. Returns a stop() for the route's cleanup. (Same pattern the
 // browse grids proved out — hoisted here so Home/Search/My List share it.)
 export const restoreScrollY = (y, forMs = 2000) => {
   if (!y) return () => {};
-  const ABORT_ON = ["wheel", "touchstart", "keydown"];
+  const ABORT_ON = ["wheel", "touchstart", "pointerdown", "keydown"];
   let stop = false;
   const until = performance.now() + forMs;
   const give = () => {
