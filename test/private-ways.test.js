@@ -189,3 +189,17 @@ test("signed out, the unlock this device had opens nothing any more, in another 
   await post("/api/auth/logout", {}, mine);
   assert.equal((await get("/api/profiles/dana/watch-history", mine)).status, 401);
 });
+
+test("a new password from Settings ends every other way to a new one: the link that was sent, the code, what the admin was asked", async () => {
+  settings.data.authMode = "closed";
+  const pwreset = S("lib/pwreset");
+  const me = { Cookie: `aurora_session=${sessions.create("roni", { kind: "web" })}` };
+  const token = pwreset.issueToken("roni", "email", pwreset.TTL.tokenLong);
+  const { code } = pwreset.issueCode("roni");
+  const { row } = pwreset.request({ profileId: "roni", note: "somebody else" });
+  assert.equal((await post("/api/profiles/roni/password", { currentPassword: "pw-1234", newPassword: "pw-5678" }, me)).status, 200);
+  assert.equal((await post("/api/auth/reset/complete", { token, newPassword: "theirs-1" })).status, 410);
+  assert.equal(pwreset.redeemCode("roni", code), "none");
+  assert.equal(pwreset.decide(row.id, true), null, "and the admin has nothing left to approve");
+  assert.equal((await profiles.login("roni", "pw-5678")).ok, true);
+});

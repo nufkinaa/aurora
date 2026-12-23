@@ -146,6 +146,7 @@ router.post("/api/profiles/:id/password", gate, async (req, res) => {
   if (result.error) {
     return res.status(result.error === "not found" ? 404 : result.code ? 400 : 401).json(result);
   }
+  require("../lib/pwreset").closeAllFor(id); // (a link, a code, a request to the admin: as in /api/auth/password)
   if (due) return res.json({ ...result, ...require("../lib/resetgate").finish(req, res, id) });
   // Every other BROWSER that was kept signed in asks for the new password (the apps
   // keep their sign-in); this device goes on, with a new unlock in place of the one
