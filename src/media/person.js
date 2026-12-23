@@ -444,7 +444,7 @@ const create = (deps = {}) => {
     // budget is spent. The lookups carry on after it — the next answer has them.
     // (one that is only due again is taken as it is, and looked up behind the answer)
     const due = picked.map((x) => x.credit).filter((c) => !titleCached(c));
-    const isKnown = (c) => { const t = titles().get(titleKey(c)); return !!t && t.v === V && t.a == null && !t.c; }; // (no age rating yet: due every week)
+    const isKnown = (c) => { const t = titles().get(titleKey(c)); return !!t && t.v === V; };
     const missing = due.filter((c) => !isKnown(c));
     const again = due.filter(isKnown);
     const lookUp = (list) => {

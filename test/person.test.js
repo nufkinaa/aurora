@@ -400,6 +400,18 @@ test("a credit TMDB has taken away does not leave the sheet waiting for more eve
   assert.equal(t.calls.length, n);
 });
 
+test("nobody waits for a title whose rating is only due to be looked at again", async () => {
+  const { p, t, clock } = make();
+  await p.get("tmdb:525");
+  clock.t += 130 * 24 * 3600 * 1000;
+  t.hold();
+  const r = await p.get("tmdb:525", { budgetMs: 40 });
+  assert.deepEqual([r.credits.length, r.partial], [5, false]);
+  t.go();
+  await new Promise((r2) => setTimeout(r2, 20));
+  assert.ok(t.calls.filter((c) => c.startsWith("/movie/1?")).length === 2, "looked up behind the answer");
+});
+
 test("on disk: what an older build kept in its JSON files is still known", async () => {
   const fs = require("fs");
   const { CACHE_DIR } = require("../src/config");
