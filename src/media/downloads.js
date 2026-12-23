@@ -582,7 +582,7 @@ const typeOf = (type, { season = null, episode = null } = {}) => {
 
 const create = (fields) => {
   const {
-    infoHash, fileIdx, imdbId, title, label, year, poster,
+    infoHash, fileIdx, imdbId, title, label, poster,
     quality, sizeBytes, season, episode, provider, seeders, profile, smart, release,
   } = fields || {};
   const type = typeOf((fields || {}).type, { season, episode });
@@ -602,6 +602,9 @@ const create = (fields) => {
   if (!aria2.available()) {
     return { error: "The download engine (aria2) isn't installed on the server." };
   }
+
+  // ("Try again" does not say the year; the request it repeats did)
+  const year = fields.year || (imdbId && (store.data.find((j) => j.imdbId === imdbId && j.year) || {}).year) || null;
 
   // Already downloaded / in library? (title match, same as requests.js)
   const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim();
@@ -674,7 +677,7 @@ const create = (fields) => {
     imdbId: imdbId || null,
     title: String(title || "Untitled").slice(0, 160),
     label: label ? String(label).slice(0, 200) : null,
-    year: year || null,
+    year,
     poster: poster || null,
     quality: quality || null,
     sizeBytes: sizeBytes || 0,

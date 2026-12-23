@@ -93,3 +93,22 @@ test("another film of the same name is no film that is here: the Dune of 1984 co
   S("media/imdb").remember("Dune", "movie", 2021, "tt1160419");
   assert.ok(downloads.create(film(B, { title: "Dune", year: 1999, imdbId: "tt1160419" })).alreadyAvailable, "the id says it is the same, whatever the year");
 });
+
+test("Try again does not say the year: the film still gets its own folder, not that of the other film of its name", async () => {
+  await reset();
+  put(inLibrary("Heat (1995)", "Heat (1995).mkv"));
+  scanner.scan();
+  const [A, B] = ["a", "b"].map(HASH);
+  engine.define(A);
+  engine.define(B);
+  const req = film(A, { title: "Heat", year: 1986, imdbId: "tt0093164" });
+  const first = await ask(req);
+  downloads.cancel(first, "admin");
+  const { year, ...again } = req; // (what the website and the apps send)
+  const id = await ask({ ...again, infoHash: B });
+  assert.equal(jobOf(id).year, year);
+  downloads.remove(first);
+  const job = await land(B, id);
+  assert.equal(path.relative(inLibrary(), job.destPath), path.join("Heat (1986)", "Heat (1986).mkv"));
+  assert.deepEqual(fs.readdirSync(inLibrary("Heat (1995)")).filter((f) => /\.mkv$/.test(f)), ["Heat (1995).mkv"]);
+});
