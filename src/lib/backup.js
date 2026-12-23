@@ -39,7 +39,7 @@ const path = require("path");
 const zlib = require("zlib");
 const crypto = require("crypto");
 const { promisify } = require("util");
-const { pad2, since } = require("./util");
+const { pad2, since, makeDir } = require("./util");
 
 const gzip = promisify(zlib.gzip);
 const gunzip = promisify(zlib.gunzip);
@@ -515,7 +515,7 @@ const createSnapshot = async (opts) => {
   const manifestBuf = Buffer.from(JSON.stringify(manifest, null, 2));
   const gz = await gzip(tarPack([{ name: "manifest.json", data: manifestBuf, mtime: now }, ...entries]));
 
-  await fs.promises.mkdir(backupDir, { recursive: true });
+  makeDir(backupDir);
   const name = nameFor(now);
   const final = path.join(backupDir, name);
   if (fs.existsSync(final)) throw new Error(`${name} already exists`);
@@ -1069,7 +1069,6 @@ const restoreLive = async ({ archivePath, dataDir, backupDir, root, withConfig =
   const done = [];
   try {
     for (const t of todo) {
-      fs.mkdirSync(path.dirname(t.abs), { recursive: true });
       const had = fs.existsSync(t.abs);
       t.before = had ? fs.readFileSync(t.abs) : null;
       atomicWriteSync(t.abs, check.entries.get(t.from));

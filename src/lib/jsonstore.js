@@ -39,7 +39,7 @@ const path = require("path");
 const crypto = require("crypto");
 const sqlitestore = require("./sqlitestore");
 const slices = require("./slices");
-const { sleepSync, md5, mtimeOf } = require("./util");
+const { sleepSync, md5, mtimeOf, isRoot, makeDir } = require("./util");
 
 const DEBOUNCE_MS = 1500;
 const GOOD_EVERY_MS = 10 * 60 * 1000; // a last-good copy at most this often
@@ -165,18 +165,19 @@ const NEW_FILE = 0o666;
 const modeIn = (st) => (st.mode & 0o777) | 0o200;
 const modeOf = (file) => { try { return modeIn(fs.statSync(file)); } catch { return NEW_FILE; } };
 const modeOfAsync = (file) => fs.promises.stat(file).then(modeIn, () => NEW_FILE);
-// And it belongs to the same user. Only root can give a file away, and only root has to: after
-// a restore with sudo a closed file would be root's, and the server's own user could not read it.
-const isRoot = () => !!process.getuid && process.getuid() === 0;
-const giveBack = (fd, file) => { if (isRoot()) { try { const { uid, gid } = fs.statSync(file); fs.fchownSync(fd, uid, gid); } catch {} } };
-const giveBackAsync = async (fh, file) => { if (isRoot()) { try { const { uid, gid } = await fs.promises.stat(file); await fh.chown(uid, gid); } catch {} } };
+// And it belongs to the same user; one that was not there, to whoever has the folder. Only root
+// can give a file away, and only root has to: after a restore with sudo a closed file would be
+// root's, and the server's own user could not read it.
+const ownerFor = (file) => { try { return fs.statSync(file); } catch { return fs.statSync(path.dirname(file)); } };
+const giveBack = (fd, file) => { if (isRoot()) { try { const { uid, gid } = ownerFor(file); fs.fchownSync(fd, uid, gid); } catch {} } };
+const giveBackAsync = async (fh, file) => { if (isRoot()) { try { const { uid, gid } = ownerFor(file); await fh.chown(uid, gid); } catch {} } };
 
 // Write `text` to `file` so that the file is always whole: temp file, fsync (unless
 // `durable: false`), rename with retries, fsync of the folder. The temp file never
 // survives a failure. Throws when it cannot be done.
 const atomicWriteSync = (file, text, { durable = true } = {}) => {
   const dir = path.dirname(file);
-  fs.mkdirSync(dir, { recursive: true });
+  makeDir(dir);
   const tmp = `${file}.${process.pid}.tmp`;
   let fd = null;
   try {

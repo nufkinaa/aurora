@@ -189,6 +189,30 @@ test("the newest snapshot is the one of what a restore replaced: 'newest', the d
   } finally { rm(f.root); }
 });
 
+test("a restore with sudo where the folders were lost: the server's own user has them again, and what is in them", async () => {
+  const f = dataFolder(2, 1);
+  const { uid, gid } = fs.statSync(f.root);
+  const real = { getuid: process.getuid, chownSync: fs.chownSync, fchownSync: fs.fchownSync };
+  try {
+    put(f.dataDir, "avatars/p0.jpg", "a photo");
+    const good = await backup.createSnapshot({ dataDir: f.dataDir, backupDir: f.backupDir, now: T0 });
+    rm(f.dataDir);
+    const given = [];
+    let files = 0;
+    fs.chownSync = (d, ...who) => { assert.deepEqual(who, [uid, gid]); given.push(path.relative(f.root, d)); };
+    fs.fchownSync = (fd, ...who) => { assert.deepEqual(who, [uid, gid]); files++; };
+    process.getuid = () => 0;
+    const r = await backup.restoreLive({ archivePath: good.path, dataDir: f.dataDir, backupDir: f.backupDir, now: T0 + 3600e3 });
+    assert.equal(fs.readFileSync(path.join(f.dataDir, "avatars", "p0.jpg"), "utf8"), "a photo");
+    assert.deepEqual(given.sort(), ["data", path.join("data", "avatars")], "(root's, the server could save nothing there: no new photo, no profile)");
+    assert.equal(files, r.restored);
+  } finally {
+    if (real.getuid) process.getuid = real.getuid; else delete process.getuid;
+    Object.assign(fs, { chownSync: real.chownSync, fchownSync: real.fchownSync });
+    rm(f.root);
+  }
+});
+
 test("a snapshot made while the clock stood months ahead is not the newest until that day comes: not for a store's recovery, the drill, 'newest' or the check that backups go on", async () => {
   const f = dataFolder(6, 3);
   const config = require("../src/config");
