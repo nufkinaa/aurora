@@ -219,9 +219,13 @@ describe('dub names', () => {
     expect(langName('english')).toBe('English');
   });
   test('every language the server knows has its name here too', () => {
-    const {normLang} = jest.requireActual('../../../src/media/subnames.js');
+    // (read as it is: made over for the app it would want modules that only the app's folder has)
+    const file = require('path').join(__dirname, '../../../src/media/subnames.js');
+    const server = {exports: {} as {normLang: (tag: string) => {code: string; name: string} | null}};
+    new Function('module', require('fs').readFileSync(file, 'utf8'))(server);
+    const {normLang} = server.exports;
     const abc = [...'abcdefghijklmnopqrstuvwxyz'];
-    const known = abc.flatMap(x => abc.map(y => normLang(x + y))).concat(normLang('fil')).filter(Boolean);
+    const known = abc.flatMap(x => abc.map(y => normLang(x + y))).concat(normLang('fil')).filter(l => !!l);
     expect(known.length).toBeGreaterThan(60);
     expect(known.filter(l => langName(l.code) !== l.name).map(l => l.name)).toEqual([]);
   });
