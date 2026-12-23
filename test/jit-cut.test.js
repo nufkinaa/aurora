@@ -110,11 +110,11 @@ for (const [name, film] of [["irregular", () => media.irregular()], ["ntsc", nts
 // ---------- a film damaged where only the finer cut looks ----------
 // Its keyframes at 7.5, 15... s are whole (the ordinary cut), seven of those between are not,
 // nor is the last one of the film.
-const damaged = (dir) => {
+const damaged = (dir, cues = [4, 7, 10, 13, 16, 19, 23]) => {
   const from = media.film("quarters.mkv", [...media.picture(60, "640x360"), ...media.tone(60), "-map", "0:v", "-map", "1:a", ...media.x264(60), ...media.AC3]);
   const buf = Buffer.from(fs.readFileSync(from));
   return parseMkvIndex(media.rangeOf(buf), buf.length).then((ix) => {
-    for (const n of [4, 7, 10, 13, 16, 19, 23]) buf.fill(0x55, ix.cues[n].offset, ix.cues[n].offset + 1500);
+    for (const n of cues) buf.fill(0x55, ix.cues[n].offset, ix.cues[n].offset + 1500);
     const file = path.join(dir, "damaged.mkv");
     fs.writeFileSync(file, buf);
     return file;
@@ -172,3 +172,29 @@ test("a piece is slow when it took longer than it plays", () => {
   assert.equal(jit.slowPiece(table, 1, 3900), false);
   assert.equal(jit.slowPiece(table, 1, 4100), true, "four seconds is a wait whatever the piece");
 });
+
+// The same film (a keyframe every 2.5 s, the ordinary cut at every third) with one longer hole in it.
+const inDamaged = async (cues, cut, run) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-cut-"));
+  J.setDeclinedFile(path.join(dir, "declined.json"));
+  const d = path.join(dir, "job");
+  try {
+    const url = await damaged(dir, cues);
+    const buf = fs.readFileSync(url);
+    const key = `hole-${cut}-${cues.join("-")}`;
+    const job = jit.jobFor(d, jit.cutOf(await jit.tableFor(key, media.rangeOf(buf), buf.length), cut));
+    await run((k) => jit.ensureSegment(d, job, { url, extra: [], fmt: null, vtagHvc1: false, audio: 0 }, k), job);
+    assert.equal(job.broken, null);
+    assert.equal(jit.declinedReason(key), null);
+  } finally {
+    J.dropJob(d);
+    await media.remove(dir);
+    J.setDeclinedFile(path.join(os.tmpdir(), "aurora-jit-declined-test.json"));
+  }
+};
+for (const [cut, k, cues] of [["k", 13, [9, 10, 11, 12, 13]], [null, 4, [9, 12]], [null, 6, [6, 9, 12, 15, 18]]]) {
+  test(`a jump into a damaged stretch longer than one piece (cut ${cut}, piece ${k}) is served, and the film is not given up`, { skip: media.skip }, () => inDamaged(cues, cut, async (ask) => {
+    assert.ok(await ask(k), "at the first asking");
+    assert.ok(await ask(k + 1), "and the film goes on");
+  }));
+}

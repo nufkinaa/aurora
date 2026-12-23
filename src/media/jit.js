@@ -554,7 +554,8 @@ const stopProducers = (job) => { for (const run of [...job.producers]) stopRun(j
 // is the producer's own: segments an earlier producer left further along say nothing
 // about how soon this one arrives.
 // (the counts here are in segments of the ordinary cut: a finer one has `per` to each)
-const coversRun = (run, k) => k >= run.fromSeg && k - run.nextSeg < COVER_AHEAD * (run.per || 1);
+// (and what it was started for, however much earlier it had to begin: startFrom)
+const coversRun = (run, k) => k >= run.fromSeg && (k - run.nextSeg < COVER_AHEAD * (run.per || 1) || k <= run.asked);
 const covering = (job, k) => job.producers.find((run) => coversRun(run, k)) || null;
 // Is somebody waiting, right now, on a segment this producer is about to make? A
 // request whose client has already hung up (a seek's abandoned one) waits on
@@ -861,8 +862,7 @@ const encodeLoad = () => {
 };
 
 const BROKEN_RETRY_MS = 10 * 1000;
-const BACKOFF_MAX = 3; // segments a run may start before the one asked for
-const MAX_BRIDGE = 10; // declared segments one damaged stretch may share (about a minute)
+const MAX_BRIDGE = 10; // declared segments one damaged stretch may share, or a run begin before the one asked for (about a minute)
 const MAX_BRIDGES_PER_JOB = 5; // damaged stretches one rendition may bridge before the file is declined
 const failJob = (dir, job, why, declineFile) => {
   if (job.broken) return;
@@ -1006,11 +1006,12 @@ const advance = (dir, job, run) => {
     let step = nextSegment(job.table, run);
     if (step.wait) return;
     if (step.fail && step.backoff != null && run.fromSeg === step.backoff && step.backoff > 0) {
-      // the run began where the file has no keyframe: begin one segment
-      // earlier (at most BACKOFF_MAX), where the damaged-stretch rule applies
-      const k = step.backoff;
-      const from = (job.startFrom.get(k) ?? k) - 1;
-      if (k - from <= BACKOFF_MAX * (job.per || 1) && from >= 0) {
+      // the run began where the file has no keyframe: begin a segment of the ordinary cut
+      // earlier (at most MAX_BRIDGE before the one asked for), where the damaged-stretch
+      // rule applies
+      const k = run.asked ?? step.backoff;
+      const from = Math.max(0, run.fromSeg - (job.per || 1));
+      if (k - from <= MAX_BRIDGE * (job.per || 1)) {
         job.startFrom.set(k, from);
         console.warn(`[jit] ${path.basename(dir)}: ${step.fail} — a damaged stretch? starting from segment ${from} instead`);
         stopRun(job, run);
@@ -1257,10 +1258,11 @@ const startProducer = (dir, job, input, fromSeg, { quiet = false, fast = false }
   checkKept(dir, job, input);
   job.leadParked = false;
   // (a segment whose own keyframe is missing is made by a run from earlier)
+  const asked = fromSeg;
   if (job.startFrom && job.startFrom.has(fromSeg)) fromSeg = job.startFrom.get(fromSeg);
   const gen = ++job.gen;
   const run = {
-    gen, fromSeg, fmt: input.fmt, avc: job.avc, cut: job.cut, per: job.per, lastPlain: job.lastPlain, table: job.table,
+    gen, fromSeg, asked, fmt: input.fmt, avc: job.avc, cut: job.cut, per: job.per, lastPlain: job.lastPlain, table: job.table,
     pdir: path.join(dir, `p${gen}`),
     gops: [], // per GOP file: { start (movie seconds) | null, closed }
     cursor: 0, // first GOP file not yet assigned to a segment
@@ -1498,6 +1500,7 @@ const ensureSegmentInner = async (dir, job, input, k, gone = null) => {
   const file = segPath(dir, k, input.fmt);
   if (fs.existsSync(file)) return file;
   let spawns = 0;
+  let began; // where the last one began, if not at k
   let busySince = 0;
   const deadline = Date.now() + SEGMENT_WAIT_MS;
   while (Date.now() < deadline) {
@@ -1520,7 +1523,9 @@ const ensureSegmentInner = async (dir, job, input, k, gone = null) => {
         const got = acquire(dir, job, input, k, now);
         if (got === "refused") return null;
         if (got === "started") {
-          spawns++;
+          // (one begun earlier, before a damaged stretch, is not one that keeps dying)
+          spawns = job.startFrom.get(k) === began ? spawns + 1 : 1;
+          began = job.startFrom.get(k);
           busySince = 0;
         } else {
           // every producer is another reader's: its turn comes when one of
