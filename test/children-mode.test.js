@@ -126,7 +126,7 @@ const boot = async () => {
             else jar[k.trim()] = v.join("=");
           }
         }
-        resolve({ status: res.statusCode, body: json, kids: res.headers["x-aurora-kids"] || null });
+        resolve({ status: res.statusCode, body: json, kids: res.headers["x-aurora-kids"] || null, headers: res.headers });
       });
     });
     req.on("error", reject);
@@ -227,6 +227,19 @@ test("while on: lowering the age is free; raising it takes the passcode", withSe
   assert.equal((await srv.call("POST", "/api/profiles/mum/child-mode", { maxAge: 16, passcode: "2468" }, S)).status, 200);
   assert.deepEqual(profiles.kidsOf("mum"), { maxAge: 16 });
   assert.equal(raw("mum").childMode.since, since, "the same stretch of children mode");
+}));
+
+// A store that keeps answers (the apps' OkHttp, a browser) goes on with the header it has when a 304 brings none.
+test("a grown-up's answer says that it is not filtered, a 304 of it too", withServer("open", async (srv) => {
+  await family();
+  await addProfile("noa", { kids: { maxAge: 7 } });
+  const child = await srv.call("GET", "/api/profiles", null, { "X-Profile": "noa" });
+  const same = { "If-None-Match": child.headers.etag };
+  const grown = await srv.call("GET", "/api/profiles", null, { "X-Profile": "dad", ...same });
+  assert.deepEqual([child.status, child.headers["x-aurora-kids"]], [200, "7"]);
+  assert.deepEqual([grown.status, grown.headers["x-aurora-kids"]], [304, ""], "the same bytes for both");
+  const back = await srv.call("GET", "/api/profiles", null, { "X-Profile": "noa", ...same });
+  assert.deepEqual([back.status, back.headers["x-aurora-kids"]], [304, "7"]);
 }));
 
 // ---------- the whole account, on every device — and only that account ----------
