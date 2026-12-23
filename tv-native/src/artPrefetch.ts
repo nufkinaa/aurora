@@ -64,7 +64,7 @@ const wants = new Map<string, () => (ImgSource | null | undefined)[]>();
 let timer: (() => void) | null = null;
 let queue: ImgSource[] = [];
 let flying = 0;
-// Asked for and not failed (so a rest does not ask twice while one is in flight).
+// Waiting or in flight (so a rest does not ask twice for one).
 const asked = new Set<string>();
 let batch = {n: 0, hit: 0, ok: 0, fail: 0, t0: 0};
 
@@ -83,9 +83,9 @@ const pump = () => {
       .then(r => {
         flying--;
         b[r === 'hit' || r === 'ok' ? r : 'fail']++;
+        asked.delete(s.uri);
         // in the cache: a card that mounts now skips the blur-up placeholder
-        if (r === 'fail') asked.delete(s.uri);
-        else markDrawn(s.uri);
+        if (r !== 'fail') markDrawn(s.uri);
         if (b.hit + b.ok + b.fail === b.n) {
           console.log(`[art] prefetch n=${b.n} hit=${b.hit} ok=${b.ok} fail=${b.fail} ms=${Date.now() - b.t0}`);
         }
@@ -95,7 +95,6 @@ const pump = () => {
 };
 
 const wish = (all: (ImgSource | null | undefined)[]) => {
-  if (asked.size > 3000) asked.clear();
   const plan = planPrefetch(all, u => asked.has(u) || wasDrawn(u), limits().total);
   for (const s of plan) asked.add(s.uri);
   return plan;

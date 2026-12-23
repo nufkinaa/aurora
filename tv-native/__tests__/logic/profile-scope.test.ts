@@ -186,7 +186,7 @@ const DEVICE: Record<string, Record<string, string>> = {
   'artPrefetch.ts': {
     native: 'the native module',
     flying: 'a count of requests in flight',
-    asked: 'pictures already asked for, by address — a picture is the box’s',
+    asked: 'pictures waiting or in flight, by address — a picture is the box’s',
     batch: 'a log counter',
     askedAt: 'a debounce stamp',
   },

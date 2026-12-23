@@ -3,7 +3,8 @@
 // starts during a run of presses, and a move drops what had not started.
 import {setActiveProfile, setBaseUrl, setSession, HeroItem} from '../../src/api';
 import {cardArt, prefetchable} from '../../src/cardArt';
-import {wasDrawn} from '../../src/blur';
+import {forgetDrawn, markDrawn, wasDrawn} from '../../src/blur';
+import {clearImageMemory} from '../../src/perfTier';
 import {clearProfileCaches} from '../../src/profileScope';
 import {artFirst, artIdle, artNow, planPrefetch, IDLE_MS, LIMITS, LIMITS_LITE, LIMITS_LOW, _artInternals} from '../../src/artPrefetch';
 
@@ -15,6 +16,7 @@ beforeEach(() => {
   setSession('sess-1');
   setActiveProfile('prof-1');
   _artInternals.reset();
+  forgetDrawn();
 });
 
 describe('the address is the card\'s', () => {
@@ -188,6 +190,28 @@ describe('at rest only, a few at a time', () => {
     artIdle('row', wish(1000, 6));
     jest.advanceTimersByTime(IDLE_MS);
     expect(calls.map(c => c.uri)).toEqual(uris(1000, 6));
+  });
+
+  test('after a film has taken the pictures\' memory they are fetched again', async () => {
+    artIdle('row', wish(1100, 4));
+    jest.advanceTimersByTime(IDLE_MS);
+    for (let i = 0; i < 4; i++) calls[i].done('ok');
+    await flush();
+    clearImageMemory();
+    expect(wasDrawn(calls[0].uri)).toBe(false); // (a card has its placeholder again)
+    artIdle('row', wish(1100, 4));
+    jest.advanceTimersByTime(IDLE_MS);
+    expect(calls.length).toBe(8);
+  });
+
+  test('a picture that has made room for many others since is not counted as in memory', () => {
+    markDrawn('first');
+    markDrawn('second');
+    for (let i = 0; i < 100; i++) markDrawn(`p${i}`);
+    markDrawn('first'); // (seen again)
+    for (let i = 100; i < 119; i++) markDrawn(`p${i}`);
+    expect(wasDrawn('second')).toBe(false);
+    expect(wasDrawn('first')).toBe(true);
   });
 
   test('without the native module nothing happens', () => {
