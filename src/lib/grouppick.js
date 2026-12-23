@@ -509,6 +509,7 @@ const keepTo = (code, allow) => {
     s.result.picks = kept(picks);
     s.result.index = Math.max(0, s.result.picks.indexOf(current));
     s.result.method = deck.methodOf(s.result.picks);
+    if (s.result.picks.length < picks.length) s.result.at = now(); // (another result: the website draws it again by this)
   }
   if (!out) return;
   if (s.phase === "swiping" && !s.deck.length) toResult(s, "done");

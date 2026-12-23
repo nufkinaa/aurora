@@ -101,6 +101,27 @@ test("a child who was in the room and left: the others are dealt their own title
   assert.deepEqual(titles(await ask("dana", "post", `/${code}/start`)), ["Film 11", "Film 12", "Film 13"]);
 });
 
+test("a child who comes in at the pick: every screen hears that the pick is another one", async () => {
+  const mild = film(1), rough = film(2);
+  world({ library: [mild, rough] });
+  rated(mild, 7);
+  rated(rough, 18);
+  const code = await open("dana");
+  await ask("avi", "post", "/join", { code });
+  const { deck } = (await ask("dana", "post", `/${code}/start`)).session;
+  const say = async (who, title, verdict) => ask(who, "post", `/${code}/vote`, { key: deck.find((c) => c.title === title).key, verdict });
+  await say("dana", "Film 1", "maybe"); await say("avi", "Film 1", "yes");
+  await say("dana", "Film 2", "yes"); await say("avi", "Film 2", "yes");
+  const had = (await ask("dana", "get", `/${code}`)).session.result;
+  assert.equal(had.picks[had.index].card.title, "Film 2");
+  await new Promise((r) => setTimeout(r, 5));
+  await ask("noa", "post", "/join", { code });
+  const now = (await ask("dana", "get", `/${code}`)).session.result;
+  assert.equal(now.picks[now.index].card.title, "Film 1");
+  // (the website draws the pick again when its place or its time is another: screens/group.js)
+  assert.notDeepEqual([now.index, now.at], [had.index, had.at]);
+});
+
 test("somebody who comes in while the others swipe is not dealt the same titles another night", async () => {
   world({ library: Array.from({ length: 30 }, (_, i) => film(i)) });
   let code = await open("dana");
