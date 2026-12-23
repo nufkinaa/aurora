@@ -16,6 +16,7 @@ const config = require("../src/config");
 const scanner = require("../src/media/scanner");
 const scanwalk = require("../src/media/scanwalk");
 const statsnap = require("../src/lib/statsnap");
+const slices = require("../src/lib/slices");
 
 let root, movies, shows, savedLibraries;
 const touch = (...p) => {
@@ -115,6 +116,7 @@ test("folder dates: an unchanged folder keeps its files' dates without a stat; a
 test("one title read anew gives what a whole walk gives: a new film, a new episode, a deleted film", () => {
   const opts = { movies: [movies], shows: [shows], statExts: EXTS };
   const first = scanwalk.walk(opts);
+  const patch = (prev, more) => slices.finish(scanwalk.patching(prev, { ...opts, ...more }));
   const same = (snap, name) => {
     const all = scanwalk.walk(opts);
     assert.equal(snap.hash, all.hash, name);
@@ -125,12 +127,12 @@ test("one title read anew gives what a whole walk gives: a new film, a new episo
   const film = touch(movies, "Zeta (2009)", "Zeta (2009).mkv");
   const episode = touch(shows, "Gamma", "Season 2", "Gamma S02E01.mkv");
   try {
-    const next = same(scanwalk.patch(first, { ...opts, folders: [film, episode] }), "both named");
+    const next = same(patch(first, { folders: [film, episode] }), "both named");
     assert.equal(next.reused, 2, "the other films are not read");
     fs.rmSync(path.dirname(film), { recursive: true });
-    same(scanwalk.patch(next, { ...opts, folders: [film] }), "the film is gone");
+    same(patch(next, { folders: [film] }), "the film is gone");
     const odd = touch(root, "elsewhere", "x.mkv");
-    assert.equal(scanwalk.patch(next, { ...opts, folders: [odd] }), null, "a path that is in no library folder: walk it all");
+    assert.equal(patch(next, { folders: [odd] }), null, "a path that is in no library folder: walk it all");
   } finally {
     for (const f of [path.dirname(film), path.dirname(episode), path.join(root, "elsewhere")]) fs.rmSync(f, { recursive: true, force: true });
   }

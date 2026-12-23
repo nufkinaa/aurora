@@ -11,9 +11,11 @@
 //                     dates: one stat instead of one per file. The listing is
 //                     always read, as some file systems do not date folders. A
 //                     file rewritten in place is missed: every few walks are full.
-//   patch(prev, { movies, shows, statExts, folders }) -> snapshot
+//   patching(prev, { movies, shows, statExts, folders }) -> snapshot, in steps (lib/slices.js)
 //     prev again, with only the title folders in `folders` read anew, and those
 //     that appeared in or left a root. Null: one could not be placed, walk it all.
+//   keep(prev, snap, folder)
+//     what prev knew of a folder and everything in it, put into snap
 //   snapshot = {
 //     dirs:  { [folder]: [[name, kind], ...] }   kind 1 folder, 2 file, 0 other
 //     dirAt: { [folder]: mtimeMs }               (folders it could read)
@@ -94,24 +96,30 @@ const walk = ({ movies = [], shows = [], ...opts } = {}) => {
   return finish(out);
 };
 
-const patch = (prev, { movies = [], shows = [], statExts = [], folders = [] } = {}) => {
+const keep = (prev, out, dir) => {
+  const list = prev.dirs[dir];
+  if (!list) return;
+  out.dirs[dir] = list;
+  if (prev.dirAt[dir] != null) out.dirAt[dir] = prev.dirAt[dir];
+  out.sums[dir] = prev.sums[dir];
+  out.reused++;
+  for (const [name, kind] of list) {
+    const abs = path.join(dir, name);
+    if (kind === DIR) keep(prev, out, abs); else if (prev.files[abs]) out.files[abs] = prev.files[abs];
+  }
+};
+
+const patching = function* (prev, { movies = [], shows = [], statExts = [], folders = [] } = {}) {
   const { out, read, deep } = reader({ statExts });
   const wanted = folders.map((f) => path.resolve(f));
   const found = new Set();
   const touched = (dir) => wanted.filter((f) => f === dir || f.startsWith(dir + path.sep)).map((f) => found.add(f)).length > 0;
-  const keep = (dir) => {
-    const list = prev.dirs[dir];
-    out.dirs[dir] = list;
-    if (prev.dirAt[dir] != null) out.dirAt[dir] = prev.dirAt[dir];
-    out.sums[dir] = prev.sums[dir];
-    out.reused++;
-    for (const [name, kind] of list) {
-      const abs = path.join(dir, name);
-      if (kind === DIR) { if (prev.dirs[abs]) keep(abs); } else if (prev.files[abs]) out.files[abs] = prev.files[abs];
+  for (const [roots, look] of [[movies, read], [shows, deep]]) {
+    for (const root of roots) for (const dir of titleFolders(root, read(root))) {
+      if (!touched(dir) && prev.dirs[dir]) keep(prev, out, dir); else look(dir);
+      yield;
     }
-  };
-  for (const root of movies) for (const dir of titleFolders(root, read(root))) if (!touched(dir) && prev.dirs[dir]) keep(dir); else read(dir);
-  for (const root of shows) for (const dir of titleFolders(root, read(root))) if (!touched(dir) && prev.dirs[dir]) keep(dir); else deep(dir);
+  }
   // (a path that is there and under no title folder: written another way than the roots are)
   return wanted.some((f) => !found.has(f) && fs.existsSync(f)) ? null : finish(out);
 };
@@ -137,4 +145,4 @@ const digest = (sums) => {
   return h.digest("hex");
 };
 
-module.exports = { walk, patch, DIR, FILE };
+module.exports = { walk, patching, keep, finish, DIR, FILE };

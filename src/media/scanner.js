@@ -949,10 +949,11 @@ const mergeDuplicateShows = (shows) => {
 };
 
 // ---------- scan: walk, then build ----------
-// scan(paths)  looks at the title folders of `paths` on THIS thread and builds:
-//              for a caller that needs the index to show a change right now.
-//              Without paths it walks the whole library here (a second at
-//              10,000 files): for the tests, and when the worker fails.
+// scanOf(paths) looks at the title folders of `paths` and builds, a few milliseconds
+//              at a time: for whoever has just written or deleted something there.
+// scan(paths)  the same in one go (0.6 s at 20,000 files, with everybody waiting).
+//              Without paths it walks the whole library here: for the tests, and
+//              when the worker fails.
 // scanAsync()  walks in a worker thread (media/scanworker.js), then builds a few
 //              milliseconds at a time.
 //              Concurrent calls share one run (and one more after it when they
@@ -979,19 +980,14 @@ const drivesLib = require("../lib/lazy")(require, "../lib/drives");
 const isDownRoot = (dir) => { try { return drivesLib().isDown(dir); } catch { return false; } };
 const upRoots = (list) => (list || []).filter((d) => !isDownRoot(d));
 const downRoots = () => [...config.LIBRARIES.movies, ...config.LIBRARIES.shows].filter(isDownRoot);
-const keepDownRoots = (snap, down) => {
-  if (!down.length || !snap) return snap;
-  const libroots = require("../lib/libroots");
-  const prev = lastSnap;
-  if (prev) {
-    for (const [k, v] of Object.entries(prev.dirs || {})) if (!snap.dirs[k] && libroots.isUnder(k, down)) snap.dirs[k] = v;
-    for (const [k, v] of Object.entries(prev.dirAt || {})) if (snap.dirAt && snap.dirAt[k] == null && libroots.isUnder(k, down)) snap.dirAt[k] = v;
-    for (const [k, v] of Object.entries(prev.files || {})) if (!snap.files[k] && libroots.isUnder(k, down)) snap.files[k] = v;
+const keepUnread = (snap) => {
+  const down = downRoots();
+  if (!down.length) return snap;
+  for (const d of down) {
+    if (lastSnap) scanwalk.keep(lastSnap, snap, d);
+    if (!snap.dirs[d]) snap.dirs[d] = [];
   }
-  for (const d of down) if (!snap.dirs[d]) snap.dirs[d] = [];
-  snap.hash = `${snap.hash}|kept:${down.join("|")}`;
-  snap.keptDown = down;
-  return snap;
+  return scanwalk.finish(snap);
 };
 const walkOpts = (skipUnchanged) => ({
   movies: upRoots(config.LIBRARIES.movies),
@@ -1100,35 +1096,35 @@ const pruneProbes = (snap) => {
 };
 
 // The last walk with these titles' folders read anew; null: a whole walk is needed
-const patched = (paths) => {
-  const folders = paths && [].concat(paths).filter(Boolean);
-  const snap = folders && folders.length && lastSnap && lastSnap.sums && scanwalk.patch(lastSnap, { ...walkOpts(false), folders });
-  return snap ? keepDownRoots(snap, downRoots()) : null;
+const patched = function* (paths) {
+  const folders = [].concat(paths || []).filter(Boolean);
+  const snap = folders.length && lastSnap && lastSnap.sums ? yield* scanwalk.patching(lastSnap, { ...walkOpts(false), folders }) : null;
+  return snap ? keepUnread(snap) : null;
 };
+// What was just read a few ms at a time is newer than a walk that is out: that one is made once more
+const overtake = () => { syncScans++; if (asyncRun) asyncAgain = asyncWalk = true; };
 const scan = (paths) => {
   syncScans++;
-  return apply(patched(paths) || keepDownRoots(scanwalk.walk(walkOpts(false)), downRoots()));
+  return apply(slices.finish(patched(paths)) || keepUnread(scanwalk.walk(walkOpts(false))));
 };
 
-// scan(paths) built a few ms at a time, one after the other. What else is applied meanwhile
-// knows nothing of these folders, so they are read again on top of it; and a walk that is out
-// on either side of it is made once more.
+// scan(paths) read and built a few ms at a time, one after the other. What else is applied
+// meanwhile knows nothing of these folders, so they are read again on top of it.
 let ofs = Promise.resolve();
-const overtake = () => { syncScans++; if (asyncRun) asyncAgain = asyncWalk = true; };
 const scanOf = (paths) => {
   const run = async () => {
     for (let i = 0; i < 3; i++) {
-      const snap = patched(paths);
-      if (!snap) break;
       overtake();
       const before = uses;
+      const snap = await slices.slowly(patched(paths));
+      if (!snap) break;
       const inputs = inputsOf(snap);
       const next = await build(snap).slowly();
       if (uses !== before) continue;
       overtake();
       return use(snap, inputs, next);
     }
-    return scan(paths);
+    return scanAsync();
   };
   const p = ofs.then(run);
   ofs = p.catch(() => {});
@@ -1167,7 +1163,7 @@ const scanAsync = ({ force = false, full = false, walk = true } = {}) => {
         if (read) try {
           const full = workerWalks++ % FULL_WALK_EVERY === 0 || asyncFull;
           asyncFull = false;
-          snap = keepDownRoots(await scanworkerLib().walk(walkOpts(!full), { have: lastSnap }), downRoots());
+          snap = keepUnread(await scanworkerLib().walk(walkOpts(!full), { have: lastSnap }));
         } catch (e) {
           // the walk did not come back in time (a drive that stopped answering mid-walk): this
           // round is given up, the index stays as it was
@@ -1206,37 +1202,47 @@ const savedFile = () => path.join(config.CACHE_DIR, "library-walk.json");
 let savedHash = null;
 let saving = false;
 let saveNext = null; // a newer walk that arrived while one was being written
-const saveWalk = (snap) => {
+// (a few megabytes: made in pieces, a few milliseconds at a time)
+const savedText = function* (snap) {
+  const text = [JSON.stringify({ v: SAVED_V, roots: { movies: config.LIBRARIES.movies, shows: config.LIBRARIES.shows }, hash: snap.hash }).slice(0, -1)];
+  for (const what of ["dirs", "dirAt", "files", "sums"]) {
+    const keys = Object.keys(snap[what]);
+    text.push(`,"${what}":{`);
+    for (let i = 0; i < keys.length; i += 200) {
+      const some = {};
+      for (const k of keys.slice(i, i + 200)) some[k] = snap[what][k];
+      text.push((i ? "," : "") + JSON.stringify(some).slice(1, -1));
+      yield;
+    }
+    text.push("}");
+  }
+  text.push("}");
+  return text;
+};
+const saveWalk = async (snap) => {
   if (!snap) return;
   if (saving) { saveNext = snap; return; }
   if (snap.hash === savedHash) return;
   saving = true;
-  const done = () => {
-    saving = false;
-    const next = saveNext;
-    saveNext = null;
-    if (next) saveWalk(next);
-  };
   const file = savedFile();
-  const roots = { movies: config.LIBRARIES.movies, shows: config.LIBRARIES.shows };
-  let text;
-  try {
-    text = JSON.stringify({ v: SAVED_V, roots, dirs: snap.dirs, dirAt: snap.dirAt, files: snap.files, sums: snap.sums, hash: snap.hash });
-  } catch { done(); return; }
   // a temp name of this process's own: another process of the same checkout
   // (a tool, a test file) saving at the same moment never writes into it
   const tmp = `${file}.${process.pid}.tmp`;
-  fs.writeFile(tmp, text, (err) => {
-    if (err) { fs.unlink(tmp, () => {}); return done(); }
+  try {
+    await fs.promises.writeFile(tmp, await slices.slowly(savedText(snap)));
     // (Windows refuses while a scanner or a backup has the old file open: once more in a moment)
-    const put = (left) => fs.rename(tmp, file, (err2) => {
-      if (err2 && left && /^(EPERM|EBUSY|EACCES)$/.test(err2.code)) return setTimeout(put, 100, left - 1).unref();
-      if (!err2) savedHash = snap.hash;
-      else fs.unlink(tmp, () => {});
-      done();
-    });
-    put(10);
-  });
+    for (let left = 10; ; left--) {
+      try { await fs.promises.rename(tmp, file); break; } catch (e) {
+        if (!left || !/^(EPERM|EBUSY|EACCES)$/.test(e.code)) throw e;
+        await new Promise((r) => setTimeout(r, 100).unref());
+      }
+    }
+    savedHash = snap.hash;
+  } catch { fs.unlink(tmp, () => {}); }
+  saving = false;
+  const next = saveNext;
+  saveNext = null;
+  return saveWalk(next);
 };
 const readSavedWalk = () => {
   try {
