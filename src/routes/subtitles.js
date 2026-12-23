@@ -72,13 +72,9 @@ const fetchFor = async (id, lang) => {
     .slice(0, PER_FETCH * 2);
   if (!tracks.length) return { tracks: [] };
   const before = new Set((item.subtitles || []).map((t) => t.url));
-  // the best two; the two after them when neither is usable (a dead link, another language)
-  let written = [];
-  for (let at = 0; !written.length && at < tracks.length; at += PER_FETCH) {
-    ({ written } = await websubs.writeSidecars(tracks.slice(at, at + PER_FETCH), entry.path, {
-      facts: { fps: facts.video && facts.video.fps, duration: facts.duration },
-    }));
-  }
+  const { written } = await websubs.writeSidecars(tracks.slice(0, PER_FETCH), entry.path, {
+    facts: { fps: facts.video && facts.video.fps, duration: facts.duration },
+  });
   if (!written.length) return { tracks: [] };
   await rescanSoon(entry.path); // (sidecars get their ids here)
   // the fresh files are lined up against the video's own text track, if it has one, in
