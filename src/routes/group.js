@@ -292,6 +292,7 @@ const cardOut = (c) => ({
   ...(c.runtime ? { runtime: c.runtime } : {}),
   ...(c.rating ? { rating: c.rating } : {}),
   line: firstSentence(c.about),
+  ...(c.certificate ? { certificate: c.certificate } : {}), // (for a child who comes later: grouppick.keepTo)
   lib: !!c.lib,
   groupFit: c.groupFit || 0,
   seenBy: c.seenBy || [],

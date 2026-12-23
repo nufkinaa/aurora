@@ -159,7 +159,7 @@ const nameOf = (s, pid) => {
 };
 
 const publicCard = (s, c) => {
-  const { seenBy, addedBy, ...rest } = c;
+  const { seenBy, addedBy, certificate, ...rest } = c;
   const seen = (seenBy || []).map((pid) => nameOf(s, pid)).filter(Boolean);
   return {
     ...rest,

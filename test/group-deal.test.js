@@ -33,7 +33,7 @@ const world = ({ library = [], known = [], popular = [], index = null } = {}) =>
   wellknown._internals.useStore({ data: { v: 1, at: Date.now(), tried: 0, titles: known.map((m, k) => ({ k, ...m })) }, save() {} });
   discover.trendingCached = () => ({ movies: popular, shows: [] });
   discover.catalogCachedItems = () => [];
-  const entries = (index || []).map((m) => ({ id: m.imdbId, v: { themes: null }, rec: { id: m.imdbId, k: "movie", title: m.title, year: m.year, poster: m.poster, g: m.genres, vc: m.votes || 0, va: 8 } }));
+  const entries = (index || []).map((m) => ({ id: m.imdbId, v: { themes: null }, rec: { id: m.imdbId, k: "movie", title: m.title, year: m.year, poster: m.poster, g: m.genres, vc: m.votes || 0, va: 8, cert: m.cert } }));
   recs.ready = () => !!index;
   recs._internals.state.entries = new Map(entries.map((e) => [e.id, e]));
   recs._internals.candidatesFor = () => entries;
@@ -44,7 +44,8 @@ const ask = async (who, method, path, body = {}) => {
   const code = (/^\/([A-Z0-9]{4})(?=\/|$)/.exec(path) || [])[1];
   const { stack } = router.stack.find((l) => l.route && l.route.path === route && l.route.methods[method]).route;
   const res = { code: 200, status(c) { this.code = c; return this; }, json(b) { this.body = b; return this; } };
-  await stack[stack.length - 1].handle({ params: { id: who, code }, query: { device: `${who}-1` }, body: { device: `${who}-1`, ...body } }, res);
+  // (req.kids: routes/api.js says it of every request made as a child)
+  await stack[stack.length - 1].handle({ params: { id: who, code }, query: { device: `${who}-1`, ...body }, body: { device: `${who}-1`, ...body }, kids: profiles.kidsOf(who) }, res);
   return { status: res.code, ...res.body };
 };
 const open = async (who, body = {}) => (await ask(who, "post", "", { settings: { kind: "movie" }, ...body })).session.code;
@@ -79,6 +80,17 @@ test("a child who comes in late: what is over their age leaves the titles added,
   const there = await ask("dana", "get", `/${code}`);
   assert.deepEqual(there.session.result.picks.map((p) => p.card.title).sort(), ["Film 2", "Film 3"]);
   assert.deepEqual((await ask("noa", "post", "/join", { code })).session.result.picks.map((p) => p.card.title), ["Film 3"]);
+});
+
+test("a child who comes in late: what is right for them stays", async () => {
+  // the recommender's index has them, each with its rating; nothing else on the server knows one
+  world({ index: [film(11, { cert: "7" }), film(12, { cert: "7" }), film(13, { cert: "18" })] });
+  const code = await open("dana");
+  await ask("avi", "post", "/join", { code });
+  assert.equal((await ask("dana", "post", `/${code}/start`)).session.deck.length, 3);
+  const there = await ask("noa", "post", "/join", { code });
+  assert.deepEqual(titles(there), ["Film 11", "Film 12"]);
+  assert.ok(!there.session.deck.some((c) => "certificate" in c), "(the server's own note)");
 });
 
 test("somebody who comes in while the others swipe is not dealt the same titles another night", async () => {
