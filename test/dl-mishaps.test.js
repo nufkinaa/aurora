@@ -256,3 +256,43 @@ test("a download that was held back for an episode somebody watches is not given
   assert.deepEqual([jobOf(id).infoHash, jobOf(id).health.state, jobOf(id).tried], [X, "ok", undefined]);
   downloads.remove(ep);
 });
+
+test("a second source that is a fake is dropped the moment its files are known: the slow original keeps what it has", async () => {
+  await reset();
+  config.DOWNLOAD_RACE = undefined;
+  const [A, B] = ["a", "b"].map(HASH);
+  engine.define(A);
+  engine.define(B, { names: ["Film.2021.1080p.exe"] });
+  const req = film(A);
+  sources[req.imdbId] = [source(A), source(B)];
+  const id = await start(req);
+  engine.set(A, 1, 500, { speed: 2, seeders: 1, connections: 1 });
+  while (!jobOf(id).race) { await run(10); assert.ok(engine.log.added.length < 3); }
+  engine.set(B, 1, "all", { speed: 5e6, seeders: 90, connections: 90 }); // (a small program is there in no time)
+  await run(20);
+  await flush(20);
+  assert.ok(!engine.log.removed.includes(A) && !engine.log.purged.includes(A), "the original is not thrown away for it");
+  assert.deepEqual([jobOf(id).status, jobOf(id).infoHash, jobOf(id).race], ["downloading", A, null]);
+  assert.ok(engine.log.removed.includes(B));
+});
+
+test("a second source listed with its sample's number is raced with the film in it", async () => {
+  await reset();
+  config.DOWNLOAD_RACE = undefined;
+  const [A, B] = ["a", "b"].map(HASH);
+  engine.define(A);
+  engine.define(B, { names: ["Sample/film-sample.mkv", "Film.2021.1080p.mkv"], lengths: [2000, 100000] });
+  const req = film(A);
+  sources[req.imdbId] = [source(A), source(B)];
+  const id = await start(req);
+  engine.set(A, 1, 500, { speed: 2, seeders: 1, connections: 1 });
+  while (!jobOf(id).race) { await run(10); assert.ok(engine.log.added.length < 3); }
+  engine.set(B, 1, "all", { speed: 5e6, seeders: 90, connections: 90 });
+  await run(20);
+  assert.deepEqual([jobOf(id).infoHash, jobOf(id).fileIdx], [A, 0], "a finished sample wins nothing");
+  engine.set(B, 2, "all");
+  await run(10);
+  await until(() => jobOf(id).status === "done", "the landing");
+  assert.deepEqual([jobOf(id).infoHash, jobOf(id).fileIdx], [B, 1]);
+  assert.equal(fs.statSync(jobOf(id).destPath).size, 100000);
+});

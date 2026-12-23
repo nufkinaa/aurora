@@ -2141,10 +2141,10 @@ const sourceDesc = (src) => [src.quality, gbText(src.sizeBytes)].filter(Boolean)
 // ---------- is the file the torrent hands us the right one? ----------
 // The first look at a copy's file list (media/dlfallback.js checkFiles): the listed
 // file may be a sample, an extra, another episode, or the torrent may be a fake (a
-// program, an archive, no video at all). → true when the copy was given up on (the
-// caller skips it for this poll).
+// program, an archive, no video at all). A second source is looked at the same way: one
+// that is a fake would win the race with a file of no size. → true when the copy was
+// given up on (the caller skips it for this poll).
 const checkTorrentFiles = (job, rec, att, st) => {
-  if (att !== rec.main) return false;        // a second source is judged by its probe
   const files = st.files.map((f) => ({ index: f.index, path: f.path, length: f.length }));
   const v = dlfallback.checkFiles(files, {
     type: job.type, season: job.season, episode: job.episode,
@@ -2157,7 +2157,7 @@ const checkTorrentFiles = (job, rec, att, st) => {
     att.fileIndex = v.fileIndex;
     att.fileIdx = v.fileIndex - 1;
     att.src = { ...att.src, fileIdx: v.fileIndex - 1 };
-    job.fileIdx = v.fileIndex - 1;
+    if (att === rec.main) job.fileIdx = v.fileIndex - 1;
     if (f && f.length) att.src.sizeBytes = f.length;
     store.save();
     console.log(`[download] ${job.id.slice(0, 6)} "${job.label || job.title}": ${v.why} — fetching ${f ? path.basename(f.path) : `file #${v.fileIndex}`} instead`);
@@ -2169,7 +2169,8 @@ const checkTorrentFiles = (job, rec, att, st) => {
       .catch((e) => console.warn(`[download] ${job.id.slice(0, 6)} could not change the file: ${errText(e)}`));
     return false;
   }
-  switchNow(job, rec, { kind: "fake", why: v.why });
+  if (att === rec.ch) attemptFailed(job, rec, att, v.why);
+  else switchNow(job, rec, { kind: "fake", why: v.why });
   return true;
 };
 
