@@ -151,7 +151,7 @@ export function PersonSheet({who, of, type, overFilm, onClose}: Who & {overFilm?
         />
       ) : data || failed ? (
         <>
-          <Say>{failed ? AWAY : data?.kids ? 'Nothing of theirs fits this profile.' : 'No titles are known yet.'}</Say>
+          <Say>{failed === 'away' ? AWAY : data?.kids ? 'Nothing of theirs fits this profile.' : 'No titles are known yet.'}</Say>
           <Line label="Close" focus onPress={onClose} />
         </>
       ) : (

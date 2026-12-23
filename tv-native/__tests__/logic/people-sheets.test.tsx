@@ -58,3 +58,14 @@ test('who is in this: a server that was not there to ask is not "nobody is known
   await show(<PeopleSheet query={{itemId: 'a'} as never} title="Alpha" onClose={none} />);
   expect(says()).toEqual(['Nobody is known for this one yet.']);
 });
+
+test('one person: somebody nobody knows is not a matter of trying again', async () => {
+  mockApi.person.mockRejectedValue(refused(404));
+  await show(<PersonSheet who={{name: 'Dana', role: null, photo: null, id: null} as never} onClose={none} />);
+  expect(says()).toContain('No titles are known yet.');
+  expect(says()).not.toContain(AWAY);
+  act(() => r.unmount());
+  mockApi.person.mockRejectedValue(refused(502));
+  await show(<PersonSheet who={{name: 'Dana', role: null, photo: null, id: null} as never} onClose={none} />);
+  expect(says()).toContain(AWAY);
+});
