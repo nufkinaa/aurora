@@ -164,10 +164,10 @@ export function useQuietTrailer(film: Film, rules: Rules) {
       }
       if (found === null) return; // (perhaps only now: a TV that wakes has no line yet. Asked again when it comes round.)
       if (rest > GIVE_UP_MS) {
+        if (!f) return; // (a weak TV can take twenty seconds to find one: it lies ready for the next time)
         had.add(id);
-        if (f && !ready) late++;
-        if (f) end(true);
-        return;
+        if (!ready) late++;
+        return end(true);
       }
       if (found && !f && rest >= LOAD_MS) film.set({trailer: found, key: id, on: false, muted: true});
       if (f && ready && !going && rest >= REST_MS) {

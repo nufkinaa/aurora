@@ -4,6 +4,7 @@ import TestRenderer, {act} from 'react-test-renderer';
 
 let mockLite = false;
 let mockCalm = false;
+let mockSlow = 0;
 let mockWants: boolean | undefined = true;
 const mockAsked: string[] = [];
 let mockFound: any = {uri: 'u', source: 'apple'};
@@ -20,6 +21,7 @@ jest.mock('../../src/usage', () => ({track: () => {}}));
 jest.mock('../../src/trailers', () => ({
   prepareTrailer: async (o: {imdbId: string}) => {
     mockAsked.push(o.imdbId);
+    if (mockSlow) await new Promise(r => setTimeout(r, mockSlow));
     return mockFound;
   },
 }));
@@ -72,6 +74,7 @@ beforeEach(() => {
   mockFound = {uri: 'u', source: 'apple'};
   mockLite = mockCalm = false;
   mockWants = true;
+  mockSlow = 0;
 });
 afterEach(() => jest.useRealTimers());
 
@@ -141,6 +144,21 @@ test('nothing was found while the TV was only waking up: it comes when the title
   await wait(250);
   await plays();
   expect(mockAsked).toEqual([one.imdbId, one.imdbId]);
+});
+
+test('a TV that takes long to find it: too late for this rest, and there for the next', async () => {
+  const one = item;
+  mockSlow = 18_000;
+  await open();
+  await wait(40_000);
+  expect(f.get()).toBeNull();
+  mockSlow = 0; // (it lies ready: trailers.ts)
+  item = null; // down to the shelves, and back
+  await wait(500);
+  item = one;
+  cmds = [];
+  await wait(250);
+  await plays();
 });
 
 test('not on a weak box, not when it is switched off, not for who asked for stillness', async () => {
