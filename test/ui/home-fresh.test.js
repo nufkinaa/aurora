@@ -309,8 +309,7 @@ ui.test("the stars breathe while the page is used, and stand still when nobody m
   await goto("#/movies");
   await page.waitForSelector("#app .tune");
   const stars = () => page.evaluate(() => [...new Set([...document.querySelectorAll(".sky b")].map((b) => getComputedStyle(b).animationPlayState))].join());
-  await page.touchscreen.tap(200, 300).catch(() => {});
-  await page.evaluate(() => scrollTo(0, 1));
+  await page.mouse.move(120, 100);
   await page.clock.runFor(5000);
   assert.equal(await stars(), "running", "in use: they breathe");
   await page.clock.runFor(20000);

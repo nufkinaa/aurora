@@ -3,7 +3,7 @@
 // compositor), sheets, typing, standing still, and a long walk about. The household is dataset.js's
 // (EFF_SIZE=3tb: 2500 films, so the lists are long).
 //
-//   node tools/backend-perf/inuse.js [--on iphone,ipad] [--runs 3] [--scenes home,shelf,movies,deep,list,sheet,under,typing,reading,still] [--cpu 1] [--label x] [--why]
+//   node tools/backend-perf/inuse.js [--on iphone,ipad] [--runs 3] [--scenes home,shelf,movies,deep,list,sheet,under,typing,reading,still] [--cpu 1] [--minutes 5] [--label x] [--why]
 //   node tools/backend-perf/inuse.js --walk 60 [--on iphone]      rounds through the site: what stays in memory
 //   --vary "no-stars: .sky b { display: none } | no-drift: .sky > * { animation: none !important }"   the same with each of these styles,
 //                      in turns within every run (a busy machine is as busy for the one as for the other)
@@ -181,7 +181,8 @@ const main = async () => {
   try {
     await srv.waitWarm();
     await sleep(8000);
-    for (const name of on) {
+    const end = Number(arg("minutes")) ? Date.now() + Number(arg("minutes")) * 60e3 : Infinity;
+    for (let run = 0; run < (arg("walk") ? 1 : RUNS); run++) for (const name of on) {
       const make = async ([, css] = ways[0]) => {
         const ctx = await browser.newContext({ ...ON[name], serviceWorkers: "block" });
         const url = `http://127.0.0.1:${mid.port}/`;
@@ -200,11 +201,13 @@ const main = async () => {
         return { ctx, page, cdp, vp: ON[name].viewport, name };
       };
       if (arg("walk")) { await walk(await make(), Number(arg("walk")), all, name); continue; }
-      for (let run = 0; run < RUNS; run++) for (const way of run % 2 ? [...ways].reverse() : ways) {
+      for (const way of run % 2 ? [...ways].reverse() : ways) {
+        if (Date.now() > end) break;
         let b = null;
         try { b = await make(way); } catch (e) { console.error(`[inuse] ${name}${way[0]}: ${String(e.message).split("\n")[0]}`); continue; }
         if (CPU > 1) await b.cdp.send("Emulation.setCPUThrottlingRate", { rate: CPU });
         for (const s of scenes) {
+          if (Date.now() > end) break;
           try {
             const act = await SCENES[s](b);
             const c0 = await chromeCpu();
