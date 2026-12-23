@@ -161,7 +161,16 @@ const progressRows = (pid, since) => {
   return rows;
 };
 
-const rowOf = (pid, id) => { try { return (profilesLib().getProgressView(pid) || {})[id] || null; } catch { return null; } };
+// One line of getProgressView, without the view: that is a walk over the whole library.
+const rowOf = (pid, id) => {
+  try {
+    const P = profilesLib();
+    const own = P.getProgress(pid)[id] || null;
+    const key = require("./identity").ensureStamped().get(id);
+    const shared = key && P.getTitleRow(pid, key);
+    return shared && (!own || (own.updatedAt || 0) < (shared.updatedAt || 0)) ? shared : own;
+  } catch { return null; }
+};
 const finishedBy = (id, pid) => plan.isFinished(rowOf(pid, id));
 const partWay = (id) => {
   try {
