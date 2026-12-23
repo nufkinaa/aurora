@@ -92,14 +92,17 @@ export const parseVtt = (raw: string): Cue[] => {
     const line = rawLine.charCodeAt(0) === 0xfeff ? rawLine.slice(1) : rawLine;
     const t = line ? timing(line) : null;
     if (t) {
-      // (the blank line before it went missing: the number just above is the next one's)
-      if (cur && body.length && /^\s*\d+\s*$/.test(body[body.length - 1])) body.pop();
+      // (the blank line before it went missing, or was taken for the words' own: what is just above is the
+      // next one's number)
+      if (cur && body.length && ((!body[0] && body.length === 2) || /^\s*\d+\s*$/.test(body[body.length - 1]))) body.pop();
       close();
       cur = t;
       continue;
     }
     if (!line.trim()) {
-      close();
+      // (words that begin with an empty line: a colour stood alone on it, and the server took it out)
+      if (cur && !body[body.length - 1]) body = [''];
+      else close();
       continue;
     }
     if (cur) {

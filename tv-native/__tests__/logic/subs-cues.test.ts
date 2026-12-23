@@ -109,6 +109,15 @@ describe('parseVtt', () => {
     expect(parseVtt(vtt).map(c => c.text)).toEqual(['A', 'B']);
   });
 
+  test('words that begin with an empty line; one with no words stays none', () => {
+    const srt = '1\n00:00:01,000 --> 00:00:02,000\n\nHello\nthere\n\n2\n00:00:03,000 --> 00:00:04,000\n\n\n3\n00:00:05,000 --> 00:00:06,000\n\n1984\n\n';
+    expect(parseVtt(srt)).toEqual([
+      {start: 1, end: 2, text: 'Hello\nthere'},
+      {start: 5, end: 6, text: '1984'},
+    ]);
+    expect(parseVtt('WEBVTT\n\none\n00:01.000 --> 00:02.000\n\ntwo\n00:03.000 --> 00:04.000\nHi').map(c => c.text)).toEqual(['Hi']);
+  });
+
   test('nothing to read', () => {
     expect(parseVtt('')).toEqual([]);
     expect(parseVtt('WEBVTT\n\n')).toEqual([]);
