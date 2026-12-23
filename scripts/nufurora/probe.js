@@ -103,6 +103,13 @@ const pidAlive = (pid) => {
   try { process.kill(pid, 0); return true; } catch (e) { return !!e && e.code === "EPERM"; }
 };
 
+// Is it still the keeper? Pids are given out again: after a restart of the machine the one
+// in the file can be any program's, and that one restarts nothing. (No /proc: Windows.)
+const isKeeper = (pid) => {
+  if (!pidAlive(pid)) return false;
+  try { return /keeper/i.test(fs.readFileSync(`/proc/${pid}/cmdline`, "utf8")); } catch { return true; }
+};
+
 const out = (s) => process.stdout.write(`${s}\n`);
 
 const main = async () => {
@@ -119,7 +126,7 @@ const main = async () => {
     let s = null;
     try { s = JSON.parse(fs.readFileSync(path.join(dir, "data", "keeper-state.json"), "utf8")); } catch {}
     const pid = s && Number(s.keeperPid);
-    if (pid && pidAlive(pid)) { out(String(pid)); return 0; }
+    if (pid && isKeeper(pid)) { out(String(pid)); return 0; }
     return 1;
   }
 

@@ -568,7 +568,16 @@ describe("nufurora auto-update (scripts/nufurora/update.sh)", { concurrency: tru
     const auto = { RESTART_CMD: "auto" };
     const dry = { DRY_RUN: "1" };
 
-    keeperState(process.pid); // a live pid
+    // a live pid, of a program that has "keeper" in its command line
+    const keeper = spawn(process.execPath, ["-e", "setInterval(() => {}, 1e6)", "scripts/keeper.js"], { stdio: "ignore", windowsHide: true });
+    t.after(() => keeper.kill());
+    if (fs.existsSync("/proc/self/cmdline")) { // after a restart of the machine the pid is another program's
+      keeperState(process.pid);
+      const r0 = await run(fx, auto, { ...dry, FAKE_SYSTEMD_ACTIVE: "1" });
+      assert.doesNotMatch(r0.log, /restart via keeper/, r0.out);
+      fs.rmSync(path.join(dataDir, "auto-update.log"));
+    }
+    keeperState(keeper.pid);
     let r = await run(fx, auto, dry);
     assert.equal(r.code, 0, r.out);
     assert.match(r.log, /restart via keeper \(the keeper \(pid \d+\)\)/);
