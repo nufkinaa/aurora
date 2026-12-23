@@ -255,6 +255,11 @@ ui.test("the embedded track is found in time; of two in Hebrew the one that matc
   assert.equal(await page.evaluate(() => [...document.querySelector(".player video").textTracks].find((t) => t.mode === "showing").label), "Hebrew");
   assert.deepEqual((await player.menu(page, "Subtitles")).map((i) => [i.text, i.active]), [["Off", false], ["Hebrew", true], ["English", false]]);
   assert.match(await page.textContent('.player [data-ui="player.subtitles.another"]'), /Another version, 1 of 2/);
+  // the panel is open: the lines stand beside it, and back in the middle once it is gone
+  const middle = () => page.evaluate(() => [...document.querySelector(".player video").textTracks].find((t) => t.mode === "showing").cues[0].position);
+  assert.ok((await middle()) < 45, `beside the panel (${await middle()})`);
+  await player.closePanel(page);
+  assert.equal(await middle(), "auto");
 
   const { words } = await resync(page, "English");
   assert.equal(words, "Already in time — nothing to move");

@@ -54,6 +54,7 @@ html.film { overflow: hidden; }
 
 /* ---------- small things over the picture ---------- */
 .player-note { position: absolute; z-index: 4; left: var(--side); bottom: calc(var(--deck) + var(--safe-b)); max-width: min(560px, calc(100vw - 2 * var(--side))); display: flex; align-items: center; gap: 14px; padding: 0 18px; min-height: 48px; font-weight: 580; border-radius: var(--r-btn); corner-shape: squircle; background: var(--glass); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); box-shadow: var(--glass-edge); animation: toast-in var(--t-in) var(--ease); }
+.player.panel-open .player-note { top: calc(76px + var(--safe-t)); bottom: auto; } /* (a panel, or the subtitles beside it, are where it stands) */
 .player-note:empty { display: none; } .player-note span:empty { display: none; } .note-act { min-height: 48px; font-weight: 700; white-space: nowrap; } @media (hover: hover) { .note-act:hover { text-decoration: underline; text-underline-offset: 3px; } }
 body:has(.player) #toasts { bottom: calc(128px + var(--safe-b)); } /* (the rest of the site's news: above the controls too) */
 .player-skipspot { position: absolute; z-index: 4; right: var(--side); bottom: calc(var(--deck) + var(--safe-b)); display: flex; align-items: center; gap: 8px; } .skip-intro { min-height: 50px; animation: fade-in 200ms; }
@@ -88,7 +89,7 @@ body:has(.player) #toasts { bottom: calc(128px + var(--safe-b)); } /* (the rest 
 .panel-h { padding: 8px 13px 8px; font-size: 1.1rem; font-weight: 700; } .panel-said { padding: 4px 13px 12px; color: var(--ink-2); }
 .player-panel :is(.menu-icon, .dev-mark) { width: 21px; height: 21px; } .player-panel .dev-mark[data-state="none"] { color: var(--ink-2); } .player-panel hr { border: 0; height: 1px; margin: 7px 13px; background: var(--line); }
 .voices { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); } .voices:first-of-type { margin-top: 0; padding-top: 0; border: 0; } .at-sound section > div:nth-child(2).voices { margin-top: 0; padding-top: 0; border-top: 0; }
-.panel-more { min-height: 38px; margin: -4px 0 4px 47px; font-weight: 580; color: var(--ink-2); } @media (hover: hover) { .panel-more:hover { color: #fff; text-decoration: underline; text-underline-offset: 3px; } }
+.panel-more { display: block; min-height: 38px; margin: -4px 0 4px 47px; font-weight: 580; color: var(--ink-2); } @media (hover: hover) { .panel-more:hover { color: #fff; text-decoration: underline; text-underline-offset: 3px; } }
 .panel-timing { padding: 2px 0 8px 34px; } .timing-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 13px 6px; } .timing-row .btn { padding: 0 14px; } .timing-now { white-space: nowrap; font-size: .95rem; font-weight: 600; color: var(--ink-2); font-variant-numeric: tabular-nums; } .timing-said { padding: 6px 13px; color: var(--ink-2); }
 .menu-line.plain .menu-icon { display: none; }
 .player-panel .btn.small { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--fill-2); box-shadow: none; }
@@ -149,7 +150,6 @@ body:has(.player) #toasts { bottom: calc(128px + var(--safe-b)); } /* (the rest 
   .player-controls { padding-bottom: calc(8px + var(--safe-b)); } .player-tools { gap: 0; } .track-row { gap: 10px; } .track-time { font-size: .92rem; min-width: 2.9em; }
   .player-ring { width: 104px; height: 104px; margin: -52px; }
   .player-note { bottom: calc(var(--deck) + var(--safe-b) + var(--over, 0px)); }
-  .player.panel-open .player-note { top: calc(76px + var(--safe-t)); bottom: auto; } /* (the panel is where it stands) */
   .player-panel, .player-panel.at-sound, .player-panel.at-episodes { left: 0; right: 0; bottom: 0; width: auto; max-width: none; max-height: 68dvh; padding: 14px 10px calc(16px + var(--safe-b)); border-radius: var(--r-panel) var(--r-panel) 0 0; animation-name: sheet-in; animation-duration: 280ms; } .player-panel.at-sound { display: block; } .player-panel.at-sound > section:nth-child(n) { width: auto; } .at-sound > section + section { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
   .player-panel.leaving { opacity: 1; transform: translateY(100%); } .season-row { margin-left: -10px; margin-right: -10px; padding-left: 23px; padding-right: 23px; }
   .player-card { grid-template-columns: auto 1fr; padding: 14px; } .card-art { width: 108px; } .end-poster { width: 104px; } .end-title { width: 104px; } .end-row { gap: 12px; } .end-next { gap: 18px; } .end-body { gap: 38px; } .end-words .btn { padding: 0 14px; font-size: .97rem; min-height: 48px; }

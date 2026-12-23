@@ -44,6 +44,22 @@ export const addCues = (player) => {
       .reduce((n, l) => n + Math.max(1, Math.ceil(l.length / perLine)), 0);
     return Math.max(0, at.pct - ((lines * linePx) / at.h) * 100);
   };
+  // Beside "Subtitles and sound" on a wide screen: what is chosen there is read at once, not under it.
+  const asideCues = new WeakMap(); // cue -> where its middle was put
+  const besidePanel = () => {
+    const panel = overlay.querySelector(".player-panel.at-sound:not(.leaving)");
+    const v = video.getBoundingClientRect();
+    const free = panel ? panel.offsetLeft - v.left : 0;
+    return free > 480 && !native ? { position: (free / 2 / v.width) * 100, size: ((free - 40) / v.width) * 100, w: free } : null;
+  };
+  const putAside = (cue, side) => {
+    if (side ? asideCues.get(cue) === side.position || (!asideCues.has(cue) && cue.position !== "auto") : !asideCues.has(cue)) return false;
+    cue.position = side ? side.position : "auto";
+    cue.size = side ? side.size : 100;
+    if (side) asideCues.set(cue, side.position);
+    else asideCues.delete(cue);
+    return true;
+  };
   // true when the cue actually moved
   const placeCue = (cue, at) => {
     if (at != null) {
@@ -81,6 +97,12 @@ export const addCues = (player) => {
     return v.height ? { pct: RAISED_PCT, w: v.width, h: v.height } : null;
   };
   const aimNow = () => {
+    const at = lineNow();
+    const side = besidePanel();
+    if (side && at) at.w = side.w;
+    return (cue) => { const moved = putAside(cue, side); return placeCue(cue, at) || moved; };
+  };
+  const lineNow = () => {
     const under = underPicture();
     if (under) return under;
     if (!cuesLifted) return restLine();
@@ -89,10 +111,10 @@ export const addCues = (player) => {
     return l;
   };
   const placeAllCues = player.placeAllCues = () => {
-    const line = aimNow();
+    const place = aimNow();
     for (const tt of video.textTracks) {
       if (tt.mode !== "showing" || !tt.cues) continue;
-      const moved = Array.from(tt.cues).filter((cue) => placeCue(cue, line));
+      const moved = Array.from(tt.cues).filter(place);
       redrawActive(tt, moved);
     }
   };
@@ -108,8 +130,7 @@ export const addCues = (player) => {
   const onCueChange = (e) => {
     const tt = e.target;
     if (tt.mode !== "showing" || !tt.activeCues) return;
-    const line = aimNow();
-    redrawActive(tt, Array.from(tt.activeCues).filter((cue) => placeCue(cue, line)));
+    redrawActive(tt, Array.from(tt.activeCues).filter(aimNow()));
   };
   for (const tt of video.textTracks) tt.addEventListener("cuechange", onCueChange);
   video.textTracks.addEventListener("addtrack", (e) => e.track && e.track.addEventListener("cuechange", onCueChange));

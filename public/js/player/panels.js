@@ -62,7 +62,7 @@ export const addPanels = (player) => {
     setTimeout(() => node.remove(), 200);
     overlay.classList.remove("panel-open");
     if (kinds[kind].closed) kinds[kind].closed();
-    if (!player.exited) player.showControls();
+    if (!player.exited) { player.showControls(); player.placeAllCues(); }
     return true;
   };
   player.openPanel = (kind) => {
@@ -77,6 +77,7 @@ export const addPanels = (player) => {
     overlay.classList.add("panel-open");
     player.showControls();
     fill();
+    player.placeAllCues(); // (beside it)
     pushScope(node);
     // it opens at what is chosen
     const at = node.querySelector("[data-here]") || node.querySelector("[aria-checked=true]");
