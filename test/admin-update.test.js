@@ -9,6 +9,7 @@ const { execFileSync } = require("child_process");
 const dir = fs.mkdtempSync(path.join(require("os").tmpdir(), "aurora-update-"));
 const [github, server] = [path.join(dir, "github"), path.join(dir, "server")];
 require("../src/config").ROOT = server;
+process.env.npm_config_update_notifier = "false"; // (npm asks nobody whether there is a newer npm)
 const updatecheck = require("../src/lib/updatecheck");
 updatecheck.resetLock = async () => ""; // (it looks at the real folder)
 const actions = require("../src/lib/adminactions");
@@ -30,7 +31,7 @@ test("npm install fails: the old version is what a restart would start, and the 
   version("1.1.0", { preinstall: "node -e process.exit(1)" });
   for (const time of ["first", "second"]) {
     const { run } = actions.start("update-all");
-    const done = await until(() => { const r = actions.getRun(run.id); return r.status !== "running" && r; });
+    const done = await until(() => { const r = actions.getRun(run.id); return r.status !== "running" && r; }, `the ${time} update to end`, 240000); // (npm starts slowly on a busy PC)
     assert.equal(done.status, "failed", `${time}: ${done.output}`);
     assert.match(done.output, /npm install failed/);
     assert.equal(git(server, "rev-parse", "HEAD"), before);
