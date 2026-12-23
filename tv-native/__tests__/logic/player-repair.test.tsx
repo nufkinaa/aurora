@@ -1,10 +1,14 @@
 // A film that stopped: how soon it is there again, by which way, and what is said meanwhile
 // (src/playback/parts/repair.ts, events.ts, report.ts).
 import {act} from 'react-test-renderer';
+import {activePlayer} from '../../src/remote/player';
 import {film, mockServer, mockVideo, open, press, report, said, start, wait} from './player-rig';
+
+jest.mock('../../src/av', () => ({...jest.requireActual('../../src/av')}));
 
 type Answer = {ok: boolean; status: number; text: () => Promise<string>; headers: {get: () => null}};
 const answer = (status: number): Answer => ({ok: status < 300, status, text: async () => '#EXTM3U\n#EXTINF:6,\n0.ts\n', headers: {get: () => null}});
+const av = jest.requireMock('../../src/av') as Record<string, unknown>;
 /** The server's stream answers with this; `null`: nothing answers. */
 let stream: number | null = 200;
 const asked: string[] = [];
@@ -13,6 +17,7 @@ beforeEach(() => {
   stream = 200;
   asked.length = 0;
   opened.clear();
+  Object.assign(av, {outputsMultichannel: () => false, lastLineKbps: () => null});
   (globalThis as {fetch: unknown}).fetch = jest.fn(async (u: string) => {
     asked.push(u);
     if (stream == null) throw new Error('Network request failed');
@@ -47,6 +52,17 @@ const onServer = async () => {
   for (let i = 1; i <= 3; i++) await report(598 + i);
   expect(uri()).toMatch(/hls.f1.59\d.index.m3u8.v=copy/);
 };
+
+test('a stream is kept by its own address, whatever sound would be asked for now', async () => {
+  av.outputsMultichannel = () => true;
+  await onServer();
+  expect(uri()).toContain('&snd=mc');
+  await act(async () => activePlayer()!.pause());
+  av.lastLineKbps = () => 900; // (the line was measured since: too thin for 5.1)
+  asked.length = 0;
+  await wait(61000);
+  expect(asked).toEqual([uri().replace(/&g=\d+$/, '')]);
+});
 
 describe('the server starts again under its own stream', () => {
   test('a no at once is asked again every two seconds: there within two of the server', async () => {
