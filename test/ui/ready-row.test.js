@@ -69,9 +69,9 @@ ui.test("its file is gone: Play says which one and stands on its page, where it 
   await signIn(me);
   await goto("#/");
   await card(page, "Vanished Film").waitFor();
-  const dir = path.join(srv.media, "movies");
-  const folder = fs.readdirSync(dir).find((d) => /^Vanished Film/.test(d));
-  for (const f of fs.readdirSync(path.join(dir, folder))) if (/\.(mp4|mkv)$/.test(f)) fs.unlinkSync(path.join(dir, folder, f));
+  const files = fs.readdirSync(srv.root, { recursive: true }).filter((f) => /Vanished Film[^\\/]*\.mp4$/.test(f));
+  assert.ok(files.length, "it landed somewhere under the test's own folder");
+  for (const f of files) fs.unlinkSync(path.join(srv.root, f));
   await page.evaluate((id) => { location.hash = `#/play/${id}`; }, item.id);
   await page.waitForFunction(() => location.hash === "#/discover/movie/tt9820002", null, { timeout: 15000 });
   const said = page.locator("#toasts .toast", { hasText: "Vanished Film isn't on Aurora any more" });

@@ -122,7 +122,7 @@ ui.test("what Aurora has and this device has not is not here: not as a poster, n
   await page.waitForTimeout(5200); // (the list is not asked for twice in a moment)
   await goto("#/downloads");
   await row(page, "a").waitFor({ timeout: 20000 });
-  assert.deepEqual(await page.locator(".dl:not([hidden]) h2").allInnerTexts(), ["Getting ready", "On this device"]);
+  assert.deepEqual(await page.locator(".dl h2:visible").allInnerTexts(), ["Getting ready", "On this device"]);
   assert.match(await page.innerText("#app"), /On this device\s*Nothing yet\. What you download plays here/);
   assert.doesNotMatch(await page.innerText("#app"), /Promised/);
   await row(page, "a").locator('[data-ui="downloads.open"]').click();
