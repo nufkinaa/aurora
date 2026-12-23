@@ -1,6 +1,8 @@
 // The picture behind a title. metahub's is usually the better one, but where it has only a small
 // copy (1280 wide) that copy often has the film's name printed in it, and the page draws the name
-// too. TMDB's own is full HD and without letters, so a small one is swapped for it.
+// too. TMDB's own is full HD and without letters, so a small one is swapped for it; where TMDB has
+// none, for metahub's large copy. Every device asks for the one address ("medium"), so a title has
+// one picture everywhere.
 "use strict";
 
 const tmdb = require("./recs/tmdb");
@@ -24,10 +26,13 @@ const widthOf = (b) => {
 const betterThan = async (url, buf, get = tmdb.get) => {
   const id = (ONE.exec(url) || [])[1];
   const wide = id && widthOf(buf);
-  if (!wide || wide >= FULL || (get === tmdb.get && !tmdb.hasKey())) return null;
-  const found = await get(`find/${id}`, "&external_source=imdb_id");
+  if (!wide || wide >= FULL) return null;
+  const large = url.replace(/\/background\/\w+\//, "/background/large/");
+  const own = large === url ? null : large;
+  if (get === tmdb.get && !tmdb.hasKey()) return own;
+  const found = await get(`find/${id}`, "&external_source=imdb_id").catch(() => ({}));
   const t = [...(found.movie_results || []), ...(found.tv_results || [])][0];
-  return t && t.backdrop_path ? `https://image.tmdb.org/t/p/w1920_and_h1080_bestv2${t.backdrop_path}` : null;
+  return t && t.backdrop_path ? `https://image.tmdb.org/t/p/w1920_and_h1080_bestv2${t.backdrop_path}` : own;
 };
 
 module.exports = { isOne, betterThan, widthOf };

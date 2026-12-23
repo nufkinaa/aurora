@@ -51,7 +51,7 @@ export const addStage = (player) => {
     const { item } = player;
     const id = (/tt\d+/.exec(String(item.imdbId || item.seriesKey || "")) || [])[0];
     const w = Math.min(1920, Math.ceil(Math.max(innerWidth, (innerHeight * 16) / 9) / 80) * 80);
-    const tries = [id && `${HUB}/background/${w * Math.min(2, devicePixelRatio || 1) > 1280 ? "large" : "medium"}/${id}/img`, item.backdrop, item.cover || item.poster]
+    const tries = [id && `${HUB}/background/medium/${id}/img`, item.backdrop, item.cover || item.poster]
       .filter((u) => u && !u.startsWith("/img/still/")); // (a still is cut out of the film: the same disk the start is reading)
     if (item._local || !tries.length) return;
     const img = el("img", { alt: "", decoding: "async", fetchpriority: "low" });

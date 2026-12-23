@@ -308,6 +308,7 @@ const keepExtImage = async (file, buf) => {
 // a little for it; a later one takes the first one's place on disk.
 const backdrops = lazy(require, "../media/backdrop");
 const BETTER_WAIT_MS = 1500;
+const smallForNow = new Set(); // files whose better picture is still on its way
 const fetchExtImage = (url, file) => {
   let p = extImgInflight.get(url);
   if (p) return p;
@@ -316,7 +317,10 @@ const fetchExtImage = (url, file) => {
     const better = backdrops().isOne(url) ? backdrops().betterThan(url, buf).then((u) => u && extImgBytes(u)).catch(() => null) : null;
     const now = better && await Promise.race([better, new Promise((r) => setTimeout(r, BETTER_WAIT_MS))]);
     await keepExtImage(file, now || buf);
-    if (better && now === undefined) better.then((b) => b && keepExtImage(file, b)).catch(() => {});
+    if (better && now === undefined) {
+      smallForNow.add(file);
+      better.then((b) => b && keepExtImage(file, b)).catch(() => {}).finally(() => smallForNow.delete(file));
+    }
     return file;
   })();
   p.startedAt = Date.now();
@@ -365,6 +369,7 @@ const artCache = (opts, long) =>
   opts.shed ? "public, max-age=60" : opts.avifPending ? `public, max-age=${AVIF_PENDING_S}` : `public, max-age=${long}`;
 const sendArt = async (res, file, width, blur) => {
   const opts = artOpts(res.req, res);
+  if (smallForNow.has(file)) opts.shed = true;
   const v = width || blur ? await imgVariant(file, width, opts) : null;
   const out = v || file;
   res.setHeader("Content-Type", mimeOfFile(out) || "image/jpeg");

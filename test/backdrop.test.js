@@ -29,5 +29,8 @@ test("a small one is swapped, for a film and for a show; a full one or an unknow
   assert.equal(await betterThan(URL_, jpeg(1280), found("movie_results")), full);
   assert.equal(await betterThan(URL_, jpeg(1279), found("tv_results")), full);
   assert.equal(await betterThan(URL_, jpeg(1920), () => assert.fail("nothing to ask")), null);
-  assert.equal(await betterThan(URL_, jpeg(1280), async () => ({})), null);
+  const large = "https://images.metahub.space/background/large/tt1757678/img";
+  assert.equal(await betterThan(URL_, jpeg(1280), async () => ({})), large, "TMDB has none: metahub's large one");
+  assert.equal(await betterThan(URL_, jpeg(1280), async () => { throw new Error("away"); }), large);
+  assert.equal(await betterThan(large, jpeg(1280), async () => ({})), null, "that one is small too: kept");
 });
