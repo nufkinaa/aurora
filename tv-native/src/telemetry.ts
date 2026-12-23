@@ -319,7 +319,7 @@ export const setScreen = (pattern: string, back = false) => {
   navAt = Date.now();
   navOnce = back ? {title_content: 1, grid_first_poster: 1} : {};
   const was = inPlayer;
-  inPlayer = pattern === 'tv:player';
+  inPlayer = pattern.endsWith(':player'); // (the phone's too)
   playAt = inPlayer ? Date.now() : 0;
   if (!inPlayer) seekAt = 0;
   if (active && inPlayer !== was) markRun(inPlayer ? 'play' : 'fg');

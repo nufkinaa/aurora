@@ -180,3 +180,17 @@ test('…and in a film that had been left for a moment and come back to: while p
   await wait(100);
   expect(await lastRun(new Map(store))).toEqual(['the last run ended while playing']);
 });
+
+test('the phone’s player is a player too: a start holds the batches back, its own seek is no seek, and an end is “while playing”', async () => {
+  (globalThis as {__AURORA_PHONE__?: boolean}).__AURORA_PHONE__ = true;
+  const {tel, store} = boot();
+  await wait(5000);
+  tel.setScreen('phone:player');
+  expect(tel.quiet()).toBe(false);
+  tel.seekStarted(1200); // to where the person left
+  expect(tel.seeking()).toBe(false);
+  tel.playFirstFrame(900, {});
+  expect(tel.quiet()).toBe(true);
+  await wait(100);
+  expect(await lastRun(new Map(store))).toEqual(['the last run ended while playing']);
+});
