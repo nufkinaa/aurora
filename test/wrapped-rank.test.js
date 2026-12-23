@@ -50,7 +50,7 @@ test("what leaves is four numbers: nothing of anyone else", () => {
 const kept = [];
 test.before(() => { kept.push(...telemetry.sessions.data.splice(0)); });
 test.after(() => { telemetry.sessions.data.length = 0; telemetry.sessions.data.push(...kept); telemetry._internals.boardReset(); js.flushAll(); });
-const S = (profile, min) => ({ id: Math.random().toString(16).slice(2), profile, content: "A", startedAt: new Date(2026, 4, 1, 20).toISOString(), watchedSec: min * 60, device: { device: "TV" } });
+const S = (profile, min) => ({ id: Math.random().toString(16).slice(2), profile, content: "A", startedAt: new Date(telemetry.wrapYear(), 4, 1, 20).toISOString(), watchedSec: min * 60, device: { device: "TV" } });
 
 const only = (...rows) => { telemetry.sessions.data.length = 0; telemetry.sessions.data.push(...rows); telemetry._internals.boardReset(); };
 const has = (person) => [telemetry.secondsOf(person) / 60, (telemetry.wrappedFor(person).totalSec || 0) / 60];
