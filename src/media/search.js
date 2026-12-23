@@ -1704,7 +1704,7 @@ const suggest = (q, opts = {}) => {
     type: c.doc.type,
     title: c.doc.title,
     year: c.doc.year,
-    cover: c.doc.cover,
+    cover: c.doc.cover || (c.doc.item && c.doc.item.cover), // (identity.js finds one later for a title without)
     inLibrary: c.doc.inLibrary,
     hl: c.tier >= 700 && c.kind === "title" ? highlight(c.doc.title, Q) : [],
     ...(c.kind === "aka" && c.label ? { aka: c.label } : {}),

@@ -82,6 +82,14 @@ test("the matched letters of a suggestion are marked in Hebrew and in a name typ
   assert.deepEqual(hl("fast & fur"), [[0, 4], [7, 10]]);
 });
 
+test("a title without a cover of its own is suggested with the poster found for it since", () => {
+  const item = lib("L1", "movie", "Walnut Harbour", 2020, "tt0000001", { cover: null });
+  house({ library: [item] });
+  engine.stats(); // (the index is there before the poster is: identity.js ensureStamped, at the first Home)
+  item.cover = "/img/backup/tt0000001";
+  assert.equal(engine.suggest("walnut")[0].cover, "/img/backup/tt0000001");
+});
+
 test("a library read again while the index was on its way is built behind too, not by the next search", async () => {
   let stamp = 1;
   let reads = 0;
