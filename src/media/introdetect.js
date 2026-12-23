@@ -182,11 +182,12 @@ const fromChapters = (chapters, duration) => {
 // opens the memo and drops it when it ends; outside a run every call reads the disk.
 let mtimeMemo = null;
 const mtimeOf = (p) => {
-  if (mtimeMemo && mtimeMemo.has(p)) return mtimeMemo.get(p);
   // the scanner's last walk dated every library video (at most one rescan old): no
-  // stat at all for a pass over a settled library
+  // stat at all for a pass over a settled library. It comes before the memo: a run can
+  // take days, and a file may be replaced in them.
   const walked = scanner.walkedStat ? scanner.walkedStat(p) : null;
   if (walked) return Math.floor(walked.mtimeMs);
+  if (mtimeMemo && mtimeMemo.has(p)) return mtimeMemo.get(p);
   let m = 0;
   try { m = Math.floor(fs.statSync(p).mtimeMs); } catch { m = 0; }
   if (mtimeMemo) mtimeMemo.set(p, m);
@@ -207,6 +208,10 @@ const analysisDue = (have, mtime, now = Date.now()) => {
   if (have.checkDue || have.creditsDue) return true;
   return !!have.none && now - (have.at || 0) > NONE_RETRY_MS;
 };
+// The file an episode has now is still the one dated `mtime`: a round lists its work and
+// is at it for hours, and what it read of a file that has been replaced since must not
+// be written over what is on file about the new one.
+const sameFile = (id, mtime) => { const e = scanner.resolve(id); return !!e && mtimeOf(e.path) === mtime; };
 // Its library folder cannot be read now (an unplugged drive): a read that failed says
 // nothing about the file.
 const away = (id) => { try { return require("../lib/libroots").under(scanner.resolve(id).path); } catch { return false; } };
@@ -768,6 +773,7 @@ const busy = () => (running && !held) || urgentRunning;
 // never overwritten. `res.heard`: the databases' answer the analysis held against the
 // sound; one that came later is still to be checked.
 const write = (id, mtime, res) => {
+  if (!sameFile(id, mtime)) return;
   const now = store.data[id];
   const same = now && now.mtime === mtime ? now : null;
   if (!res || (res.none && same && (same.intro || same.credits))) {
@@ -1082,6 +1088,7 @@ const cvPass = async () => {
   for (const t of todo) {
     await serveSoon(); // an episode that just landed does not wait for the whole library's picture
     const label = `${t.show.title} S${t.season.number}E${t.ep.episode} (credits picture)`;
+    if (!sameFile(t.ep.id, t.mtime)) continue; // (replaced or gone since the list was made: next pass)
     let out;
     try {
       out = await pictureOf(t.entry.path, t.duration, label);
@@ -1090,6 +1097,7 @@ const cvPass = async () => {
       continue;
     }
     if (out.aborted) { cvAborts++; continue; } // a viewer came: next pass
+    if (!sameFile(t.ep.id, t.mtime) || (out.failed && away(t.ep.id))) continue;
     // re-read: the audio pass or the database fill may have written meanwhile
     const now = store.data[t.ep.id];
     const base = now && now.mtime === t.mtime ? now : { mtime: t.mtime, at: Date.now(), intro: null, credits: null, source: null };
