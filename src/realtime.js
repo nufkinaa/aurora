@@ -433,15 +433,18 @@ const tellPerson = (profileId, data) => {
 };
 // Something this person did on one device changes what their Home and My List hold: their
 // open devices read those again. Said once for a handful of changes, and only when there is
-// more than one device to say it to.
+// more than one device to say it to. (`all`: it did not come from one of them, so one is enough)
 const HOME_MOVED_MS = 1000;
 const homeMoving = new Map(); // profile id -> timer
-const homeMoved = (profileId) => {
+const homeMovedToAll = new Set();
+const homeMoved = (profileId, { all = false } = {}) => {
+  if (all) homeMovedToAll.add(profileId);
   if (homeMoving.has(profileId)) return;
   const t = setTimeout(() => {
     homeMoving.delete(profileId);
+    const one = homeMovedToAll.delete(profileId);
     const open = screensOf(profilesLib().list().find((x) => x.id === profileId));
-    if (open.length > 1) for (const c of open) sendTo(c.id, { type: "home_moved", profile: profileId });
+    if (open.length > (one ? 0 : 1)) for (const c of open) sendTo(c.id, { type: "home_moved", profile: profileId });
   }, HOME_MOVED_MS);
   if (t.unref) t.unref();
   homeMoving.set(profileId, t);
