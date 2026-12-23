@@ -156,12 +156,14 @@ export function useHome(profileId: string, live: boolean, look: React.RefObject<
     if (!live) return;
     if (dataRef.current && Date.now() - readAt.current < FRESH_MS && readGen.current === historyGeneration()) return;
     let on = true;
+    let came = false;
     readAt.current = Date.now();
     readGen.current = historyGeneration();
     api
       .home(profileId)
       .then(h => {
         if (!on) return;
+        came = true;
         take(h);
         noteShown(h.rows.find(r => r.id === 'household')?.items as never); // no toast for what the row shows
         syncHomeScreen(h.rows, profileId);
@@ -169,6 +171,7 @@ export function useHome(profileId: string, live: boolean, look: React.RefObject<
       .catch(e => on && !dataRef.current && setError(String(e?.message || e)));
     return () => {
       on = false;
+      if (!came) readAt.current = 0; // (left before it came: not read)
     };
   }, [profileId, live, tick, take]);
   useEffect(() => {

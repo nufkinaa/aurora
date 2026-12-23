@@ -208,6 +208,25 @@ test('Home stays on with something of the new answer held back: it is not merged
   expect(mockMerges).toBeLessThanOrEqual(1);
 });
 
+test('Home is left again before its answer came: the next look at it asks anew', async () => {
+  const p = start();
+  const a = await p.open();
+  await p.later(20000);
+  await a.live(false); // a film is watched to its end
+  server.home = homeOf(['y']);
+  let come = () => {};
+  server.gate = new Promise<void>(r => (come = r));
+  await a.live(true); // back on Home, asked, and at once on to another title
+  await p.later(300);
+  await a.live(false);
+  await p.act(async () => come());
+  server.gate = null;
+  await p.later(3000);
+  await a.live(true);
+  await p.later(100);
+  expect(a.row('continue')).toEqual(['y']);
+});
+
 test("the launcher's rows are not written for a profile that was left while the answer was on its way", async () => {
   const p = start();
   const a = await p.open();
