@@ -161,7 +161,7 @@ export const pictureShape = (address: string) => urlPattern(address.replace(/<id
 /** A picture that would not load (Card.tsx says "image <address>: <why>"): one
  *  line per shape and status, however many posters it was. */
 export const imageFailed = (address: string, why: string) => {
-  const m = /code=(\d{3})/.exec(why) || /\b([45]\d\d)\b/.exec(why);
+  const m = /code=(\d{3})/.exec(why); // (Fresco's words; any other number is a port, a size or a time)
   note('img', 'error', pictureShape(address), {
     ctx: m ? {status: Number(m[1])} : null,
     raw: true,

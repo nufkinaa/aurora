@@ -442,3 +442,16 @@ test('Back is a key: it is in a report’s steps, and holds a batch back like an
   expect(tel.quiet()).toBe(false);
   expect(trail.trailTake().slice(-1)).toEqual([expect.objectContaining({k: 'key', key: 'back'})]);
 });
+
+test('a server that is not there answered nothing: the port it was looked for at is no status', async () => {
+  const {usage, enter} = boot();
+  await wait(100);
+  enter('ann');
+  usage.trackError('image /img/<id>?w=256: Failed to connect to aurora.test/203.0.113.7:443');
+  usage.trackError('image /img/<id>?w=416: Unexpected HTTP code Response{protocol=h2, code=502, message=, url=https://aurora.test/img/<id>?w=416}');
+  await wait(21000);
+  expect(sent[0].tel?.e?.map(e => [e.m, e.c?.status])).toEqual([
+    ['/img/:id?w=256', undefined],
+    ['/img/:id?w=416', 502],
+  ]);
+});
