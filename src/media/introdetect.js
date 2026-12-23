@@ -194,16 +194,25 @@ const mtimeOf = (p) => {
 };
 
 // An episode the analysis could say NOTHING about (its sound could not be decoded,
-// or is too short to fingerprint) gets a record that says so, or it would be read
-// again after every scan. Tried again after NONE_RETRY_MS (a decode can fail for a
-// passing reason) or when the file changes.
+// or is too short to fingerprint) gets a record that says so (`none`), or it would be
+// read again after every scan; so does one of whose two ends only one could be read.
+// Tried again after NONE_RETRY_MS (a decode can fail for a passing reason) or when the
+// file changes.
 const NONE_RETRY_MS = 7 * 24 * 3600 * 1000;
 // Does this episode need the audio pass now?
 const analysisDue = (have, mtime, now = Date.now()) => {
-  if (!have || have.mtime !== mtime || have.v !== ANALYSIS_V) return true;
+  if (!have || have.mtime !== mtime) return true;
+  if (have.tried && now - have.tried <= NONE_RETRY_MS) return false; // (write)
+  if (have.v !== ANALYSIS_V) return true;
   if (have.checkDue || have.creditsDue) return true;
   return !!have.none && now - (have.at || 0) > NONE_RETRY_MS;
 };
+// Its library folder cannot be read now (an unplugged drive): a read that failed says
+// nothing about the file.
+const away = (id) => { try { return require("../lib/libroots").under(scanner.resolve(id).path); } catch { return false; } };
+// A read of the sound that failed is noted, unless it was an urgent one (its time is
+// short), its drive is away, or a viewer's encoder has the machine: the next pass reads it.
+const noteFailure = (id, cache) => !cache.urgent && !away(id) && !cpuwork.viewer.busy();
 // The record for "looked, nothing to say", or null when what is on file for this
 // very file already holds an answer: that is never replaced by nothing.
 const noneRecord = (have, mtime, now = Date.now()) => {
@@ -555,6 +564,8 @@ const analyzeCredits = async (ctx, cache, { threads = null } = {}) => {
   }
   return { ...r, start: round2(start), ...(snapped ? { snapped: true } : {}), ...(card ? { card: true } : {}) };
 };
+// Its last minutes could not be read (a short episode has no tail of its own: tailOf).
+const tailUnread = async (ctx, cache) => ctx.duration > TAIL_S + 30 && !(await tailOf(cache, ctx.entry.path, ctx.duration)).tail;
 // The decision alone (tools/intro-eval too): this tail against the others'.
 // -> { start, end, scene? } in the file's clock, or null
 const creditsFrom = async (tail, others, tailStart, duration) => {
@@ -665,6 +676,7 @@ const analyzeEpisode = async (ctx, cache, { urgent = false, introOnly = false, t
   const ch = fromChapters(await chaptersOf(ctx.entry.path), ctx.duration);
   let part = { intro: null, introSource: null };
   let readable = false;
+  let unread = false; // an end of it that could not be read: not "nothing there"
   let head = null;
   let recapCheck = null;
   // what the databases have said about this episode by the time there is something to
@@ -683,6 +695,7 @@ const analyzeEpisode = async (ctx, cache, { urgent = false, introOnly = false, t
   } else {
     const a = await analyzeIntro(ctx, cache, { urgent });
     readable = !!a.head;
+    unread = !a.head;
     head = a.head;
     db = dbNow();
     part = introFields(ctx, a, db);
@@ -700,7 +713,8 @@ const analyzeEpisode = async (ctx, cache, { urgent = false, introOnly = false, t
   else {
     credits = await analyzeCredits(ctx, cache, { threads });
     if (credits) { creditsSource = "audio"; readable = true; }
-    else if ((cache.get(ctx.entry.path) || {}).tail) readable = true;
+    else if (await tailUnread(ctx, cache)) unread = true;
+    else readable = true;
   }
   if (!readable && !creditsDue) return null;
   return {
@@ -708,6 +722,7 @@ const analyzeEpisode = async (ctx, cache, { urgent = false, introOnly = false, t
     credits,
     source: part.introSource || creditsSource || "audio",
     creditsSource,
+    ...(unread ? { none: true } : {}),
     ...(recapCheck ? { recapCheck } : {}),
     ...(creditsDue ? { creditsDue: true } : {}),
     // (the recap of an urgent read is checked with its credits; no credits left to
@@ -716,22 +731,23 @@ const analyzeEpisode = async (ctx, cache, { urgent = false, introOnly = false, t
   };
 };
 // An episode measured before whose databases have a new answer (dbChanged): that
-// answer is held against the sound; what was measured stays. `urgent`: the recap, up
-// to three whole episodes to read, stays due.
+// answer is held against the sound; what was measured stays. Null when the sound could
+// not be read. `urgent`: the recap, up to three whole episodes to read, stays due.
 const recheck = async (ctx, cache, have, { urgent = false } = {}) => {
-  const { checkDue, mtime, at, v, db, cv, ...rec } = have;
+  const { checkDue, tried, mtime, at, v, db, cv, ...rec } = have;
   let head = null;
   if (!rec.intro && db && db.intro) {
     const a = await analyzeIntro(ctx, cache, { urgent });
     head = a.head;
-    if (head) {
-      for (const k of ["compared", "dbCheck"]) delete rec[k];
-      Object.assign(rec, introFields(ctx, a, db));
-      rec.source = rec.introSource || rec.creditsSource || "audio";
-    }
+    if (!head) return null;
+    for (const k of ["compared", "dbCheck"]) delete rec[k];
+    Object.assign(rec, introFields(ctx, a, db));
+    rec.source = rec.introSource || rec.creditsSource || "audio";
   }
   if (db && db.recap && !urgent) {
-    const chk = await checkRecap(ctx, cache, head || (await headOf(cache, ctx.entry.path, ctx.duration)), db.recap);
+    head = head || (await headOf(cache, ctx.entry.path, ctx.duration));
+    if (!head) return null;
+    const chk = await checkRecap(ctx, cache, head, db.recap);
     if (chk) rec.recapCheck = chk;
   }
   return { ...rec, heard: urgent && db ? { ...db, recap: null } : db };
@@ -754,9 +770,10 @@ const busy = () => (running && !held) || urgentRunning;
 const write = (id, mtime, res) => {
   const now = store.data[id];
   const same = now && now.mtime === mtime ? now : null;
-  if (!res) {
-    const none = noneRecord(same, mtime);
-    if (none) { store.data[id] = none; store.save({ keys: [id] }); }
+  if (!res || (res.none && same && (same.intro || same.credits))) {
+    // (an answer it already has stays; tried again after NONE_RETRY_MS too)
+    store.data[id] = noneRecord(same, mtime) || { ...same, tried: Date.now() };
+    store.save({ keys: [id] });
     return;
   }
   const { heard, ...fields } = res;
@@ -791,13 +808,16 @@ const runEpisode = (ctx, cache, { urgent = false, mode = "full", threads = null 
       const recapCheck = db && db.recap ? await checkRecap(ctx, cache, await headOf(cache, ctx.entry.path, ctx.duration), db.recap) : null;
       const now = store.data[ctx.ep.id];
       if (!now || now.mtime !== ctx.mtime) return;
+      const lost = !credits && (await tailUnread(ctx, cache));
+      if (lost && !noteFailure(ctx.ep.id, cache)) return;
       const { creditsDue, ...rest } = now;
-      store.data[ctx.ep.id] = { ...rest, credits: credits || null, creditsSource: credits ? "audio" : null, source: rest.introSource || (credits ? "audio" : rest.source || "audio"), ...(recapCheck ? { recapCheck } : {}) };
+      store.data[ctx.ep.id] = { ...rest, ...(lost ? { none: true, at: Date.now() } : {}), credits: credits || null, creditsSource: credits ? "audio" : null, source: rest.introSource || (credits ? "audio" : rest.source || "audio"), ...(recapCheck ? { recapCheck } : {}) };
       store.save({ keys: [ctx.ep.id] });
       try { scoreSources(ctx, store.data[ctx.ep.id]); } catch {}
       return;
     }
     const res = mode === "check" ? await recheck(ctx, cache, have, { urgent }) : await analyzeEpisode(ctx, cache, { urgent, introOnly: mode === "intro", threads });
+    if ((!res || res.none) && !noteFailure(ctx.ep.id, cache)) return;
     write(ctx.ep.id, ctx.mtime, res);
     try { scoreSources(ctx, store.data[ctx.ep.id]); } catch {}
   });
