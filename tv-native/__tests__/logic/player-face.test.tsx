@@ -1,7 +1,7 @@
 // What the TV draws over the film, where two of its things meet: a line of news and the picture of
 // another second, a card and the bar, the skip button and a button somebody is on his way to.
 import {act} from 'react-test-renderer';
-import {back, drawn, episode, film, key, mockFocus, mockServer, mockVideo, next, open, press, report, said, start, wait} from './player-rig';
+import {back, drawn, episode, film, key, mockFocus, mockServer, mockVideo, next, open, press, report, said, start, told, wait} from './player-rig';
 import {along} from '../../src/playback/face/Light';
 
 const images = () => drawn().findAll(n => (n.type as unknown) === 'Image' && typeof n.props.source === 'object').map(n => n.props);
@@ -234,4 +234,34 @@ describe('Back closes only what can be seen', () => {
     await stops();
     expect(await back()).toBe(false);
   });
+});
+
+test('who leads others leaves the last page with one Back: no question that nobody can read', async () => {
+  const now = Date.now();
+  await open(film);
+  await start(300);
+  await key('menu');
+  await press('Watch together');
+  await press('Start with a code');
+  await told('party_created', {
+    party: {
+      code: 'ABCD',
+      item: {id: 'f1'},
+      host: {id: 'h', name: 'Me'},
+      you: 'h',
+      members: [
+        {id: 'h', name: 'Me'},
+        {id: 'd', name: 'Dana'},
+      ],
+      now,
+      state: {at: now, playing: true, position: 304},
+    },
+  });
+  await back();
+  await back();
+  await report(5999);
+  await act(async () => mockVideo.props.onEnd());
+  await wait(3000);
+  expect(said()).toContain('The end');
+  expect(await back()).toBe(false);
 });
