@@ -18,6 +18,7 @@ const MAX_RECOVERIES = 4;
 const RECOVERY_WINDOW_MS = 30000;
 
 const HEARD_S = 30; // a sound that played this long comes through
+const SAME_END_S = 5; // ended this close to where it ended before: there is no more of it
 
 export const addEvents = (p: Session) => {
   p.onLoad = (d: OnLoadData) => {
@@ -57,6 +58,11 @@ export const addEvents = (p: Session) => {
       p.pendingLand = null;
       p.resumeAt = p.from = 0; // their place, not the saved one
       setTimeout(() => !p.gone && !p.unseen() && p.applyParty(land, false), 50);
+    }
+    if (p.s.stop && p.s.paused) {
+      // (paused it will not move, which is how the card goes else: that it is there again is enough)
+      p.cameBack();
+      p.show();
     }
     if (p.resumeAt <= 0) return;
     const at = p.resumeAt;
@@ -129,12 +135,15 @@ export const addEvents = (p: Session) => {
     if (d.currentTime > 0) p.firstPicture();
   };
 
+  let endedAt = -1;
   p.onEnd = () => {
     trail('play', {e: 'ended', at: Math.round(p.cur)});
     // Far before the end: a stream that was cut short, not the end of the film. Again from there, a few
-    // times at most (a length on paper may simply be too long), and never from the beginning.
+    // times at most, once at one place (a length on paper may simply be too long), and never from the beginning.
     const base = p.streamBase();
-    if (p.s.onServer && base && p.dur && p.dur - p.cur > 90) {
+    const more = p.isTorrent || endedAt < 0 || Math.abs(p.cur - endedAt) > SAME_END_S;
+    endedAt = p.cur;
+    if (p.s.onServer && base && p.dur && p.dur - p.cur > 90 && more) {
       const now = Date.now();
       if (now - p.lastRecoveryAt > RECOVERY_WINDOW_MS) p.recoveries = 0;
       if (p.recoveries < MAX_RECOVERIES) {
@@ -143,7 +152,9 @@ export const addEvents = (p: Session) => {
         p.startStreamAt(base, p.cur, p.codec).then(ok => {
           if (ok || p.gone) return;
           p.set({buffering: false});
-          p.filmOver();
+          // (not to be had: it stopped, it is not over)
+          if (p.isTorrent) p.filmOver();
+          else p.stopped('stream');
         });
         return;
       }
