@@ -86,9 +86,10 @@ export default function Franchise({route, navigation}: NativeStackScreenProps<Ro
           keyExtractor={(p, i) => `${p.imdbId}${i}`}
           columnWrapperStyle={styles.row}
           contentContainerStyle={[styles.grid, {paddingBottom: CLEARANCE.below + safeBottom}]}
-          initialNumToRender={cols * 2}
-          maxToRenderPerBatch={cols}
-          windowSize={5}
+          // (these count rows)
+          initialNumToRender={3}
+          maxToRenderPerBatch={2}
+          windowSize={11}
           removeClippedSubviews={false} // (a clipped head cannot be reached with UP)
           ListHeaderComponentStyle={styles.head}
           ListHeaderComponent={
