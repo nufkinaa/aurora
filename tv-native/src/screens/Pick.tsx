@@ -62,7 +62,7 @@ export default function Pick({navigation}: NativeStackScreenProps<RootStackParam
         {state === 'failed' ? (
           <ErrorState message="Can't reach Aurora" detail="Check your connection, or give it a moment." onAction={choice.retry} />
         ) : (
-          <Empty message="Nothing to suggest yet" detail="Watch or rate a few titles, and suggestions follow." actionLabel="Go to Home" onAction={() => navigation.navigate('Home')} />
+          <Empty message="Nothing to suggest yet" detail="Watch or rate a few titles, and suggestions follow." actionLabel="Go to Home" onAction={() => navigation.popToTop()} />
         )}
         <NavRail key="menu" active="ai" />
       </View>
