@@ -102,6 +102,13 @@ test("the connection went during Apple's trailer: it plays again soon, not only 
   expect(await t.prepareTrailer(press)).toMatchObject({uri: APPLE});
 });
 
+test('refused part-way and got again: the next press starts from the new address', async () => {
+  const first = (await t.prepareTrailer(press))!;
+  const second = (await t.refreshTrailer(first))!;
+  expect(second.uri).not.toBe(first.uri);
+  expect((await t.prepareTrailer(press))!.uri).toBe(second.uri);
+});
+
 test("a phone looks nothing up: YouTube's own app plays it there", async () => {
   (globalThis as {__AURORA_PHONE__?: boolean}).__AURORA_PHONE__ = true;
   expect(await t.prepareTrailer(page())).toBeNull();

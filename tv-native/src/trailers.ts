@@ -186,7 +186,10 @@ export const trailerPlayFailed = (t: ResolvedTrailer, reason: string) => {
 export const refreshTrailer = async (t: ResolvedTrailer): Promise<ResolvedTrailer | null> => {
   if (t.source !== 'youtube' || !t.ytId) return null;
   try {
-    return await resolveYoutube(t.ytId, t.imdbId, true);
+    const r = await resolveYoutube(t.ytId, t.imdbId, true);
+    // (the next press starts from this address, not from the one that was refused)
+    if (t.imdbId) prepared.set(t.imdbId, {at: Date.now(), quiet: false, p: Promise.resolve(r)});
+    return r;
   } catch {
     return null;
   }
