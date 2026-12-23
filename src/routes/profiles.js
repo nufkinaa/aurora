@@ -636,8 +636,9 @@ router.post("/api/profiles/:id/progress", gate, (req, res) => {
   // (older than what the history holds: nothing was written, and nothing downstream is told)
   if (saved === false) return res.json({ ok: true, stale: true });
   res.json({ ok: true });
-  // (begun, really watched, or over: the only saves that change what a Home holds)
-  if (stood !== profiles.homeStage(req.params.id, itemId, profiles.getProgress(req.params.id)[itemId])) realtime.homeMoved(req.params.id);
+  // (begun, really watched, over, or gone on with: the only saves that change what a Home holds)
+  const row = profiles.getProgress(req.params.id)[itemId];
+  if (stood !== profiles.homeStage(req.params.id, itemId, row) || profiles.takenUpAgain(req.params.id, prevRow, row)) realtime.homeMoved(req.params.id);
   untouchedLib().notePlay(req.params.id, itemId, prev, position, item);
   // a title with no Hebrew subtitles played by somebody who watches with Hebrew ones:
   // one is translated (media/subai.js; only with an AI key, and a title is queued

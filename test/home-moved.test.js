@@ -60,6 +60,25 @@ test("an episode only looked into takes the card once it is watched", async () =
   assert.deepEqual(await save("e3", 2390, 2400), { moved: true, told: 1 }, "finished");
 });
 
+test("going on with an older episode or film changes the row, and the other Home hears it once", async () => {
+  await save("e1", 900, 2400);
+  await save("film", 3000);
+  await save("e2", 900, 2400);
+  const ago = (id, min) => { profiles.stateOf(P).progress[id].updatedAt = Date.now() - min * 60000; };
+  ago("e1", 60);
+  ago("film", 40);
+  ago("e2", 20);
+  assert.deepEqual(row(), ["e2", "film"]);
+  assert.deepEqual(await save("e1", 905, 2400), { moved: true, told: 1 }, "the show's card is episode 1 now");
+  assert.deepEqual(row(), ["e1", "film"]);
+  assert.deepEqual(await save("e1", 910, 2400), { moved: false, told: 0 });
+  assert.deepEqual(await save("film", 3005), { moved: true, told: 1 }, "the film comes first");
+  // what is first already stays where it is, however long the break
+  ago("e1", 30);
+  ago("film", 20);
+  assert.deepEqual(await save("film", 3010), { moved: false, told: 0 });
+});
+
 test("a mark by an older app, and what is taken out of the history, are told too", async () => {
   await save("film", 3000);
   await save("film2", 3000);

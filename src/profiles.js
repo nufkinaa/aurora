@@ -1550,6 +1550,11 @@ const homeStage = (profileId, itemId, row) => {
   const e = continueRowLib().resolve(itemId, row, continueDeps(stateFor(profileId)), { keepOwned: true });
   return continueRowLib().stageOf(row, { episode: !!(e && e.ser), creditsAt: row && e ? e.creditsAt() : null });
 };
+// …or one begun earlier is gone on with after something else was played: its card comes first
+// again, and a show's card turns into that episode.
+const takenUpAgain = (profileId, was, is) =>
+  !!was && !!is && is.updatedAt - was.updatedAt > TICK_GAP_MS &&
+  Object.values(stateFor(profileId).progress).some((r) => r.updatedAt > was.updatedAt && r.updatedAt < is.updatedAt);
 
 // The lookups the Continue Watching rules need, over one profile's state.
 const continueDeps = (state, view = null) => {
@@ -2069,6 +2074,7 @@ module.exports = {
   toggleWatchlist,
   continueWatching,
   homeStage,
+  takenUpAgain,
   watchlistItems,
   nextEpisode,
   realEpisodeName,
