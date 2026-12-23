@@ -189,9 +189,10 @@ const videoVerdict = (f, caps) => {
   return { ok: true, why: `${v.codec} ${need || ""}${h.as !== "sdr" ? ` ${h.as}` : ""}${h.why ? ` (${h.why})` : ""}`.replace(/\s+/g, " ").trim() };
 };
 
-// The forms a track can be passed through as, the richest first.
+// The forms a track can be passed through as, the richest first. (DTS-HD in 7.1 has the one: the box was
+// asked for just that, its DTS core with it, and one that takes DTS in 5.1 alone plays the film silent.)
 const passForms = (t) =>
-  t.codec === "eac3" && t.atmos ? ["eac3-joc", "eac3"] : t.codec === "dtshd" ? ["dtshd", "dts"] : t.codec === "truehd" ? ["truehd"] : [t.codec];
+  t.codec === "eac3" && t.atmos ? ["eac3-joc", "eac3"] : t.codec === "dtshd" ? (t.channels > 6 ? ["dtshd"] : ["dtshd", "dts"]) : t.codec === "truehd" ? ["truehd"] : [t.codec];
 // The decoder that plays the track (a DTS core decoder plays DTS-HD's core,
 // an E-AC-3 decoder plays Atmos' E-AC-3 bed).
 const decodeForms = (t) => (t.codec === "dtshd" ? ["dtshd", "dts"] : t.codec === "eac3" ? ["eac3"] : [t.codec]);

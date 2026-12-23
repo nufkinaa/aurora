@@ -159,8 +159,11 @@ test("passthrough forms: Atmos rides as E-AC-3 JOC, DTS-HD falls back to its DTS
   const noJoc = avcaps.normalize({ ...JSON.parse(JSON.stringify(MITV)), audio: { decode: ["aac"], passthrough: ["ac3", "eac3"] } });
   assert.equal(d(HEVC10_ATMOS, noJoc).form, "eac3");
   const dtsOnly = avcaps.normalize({ ...JSON.parse(JSON.stringify(MITV)), audio: { decode: ["aac"], passthrough: ["dts"] } });
-  assert.equal(d(HEVC_DTSHD, dtsOnly).form, "dts");
-  assert.equal(d(HEVC_DTSHD, dtsOnly).mode, "direct");
+  const dtshd = (channels) => file({ video: { codec: "hevc", bitDepth: 10 }, audio: [{ index: 0, codec: "dtshd", channels }] });
+  assert.equal(d(dtshd(6), dtsOnly).form, "dts");
+  assert.equal(d(dtshd(6), dtsOnly).mode, "direct");
+  // in 7.1 the output was asked for by itself: one that takes DTS in 5.1 alone would play it silent
+  assert.equal(shape(d(dtshd(8), dtsOnly)), "remux/copy/convert");
 });
 
 test('"Surround sound: Stereo only": nothing is passed through — decoded here, or made AAC', () => {
