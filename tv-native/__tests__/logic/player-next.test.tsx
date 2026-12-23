@@ -3,7 +3,7 @@
 import {act} from 'react-test-renderer';
 import {closeOverlay, openReport, overlayOpen} from '../../src/overlay';
 import {activePlayer} from '../../src/remote/player';
-import {back, close, drawn, episode, film, key, last, mockSent, mockServer, mockVideo, nav, next, open, press, report, said, show, start, told, wait} from './player-rig';
+import {back, close, drawn, episode, film, key, last, mockFocus, mockSent, mockServer, mockVideo, nav, next, open, press, report, said, show, start, told, wait} from './player-rig';
 
 const atCredits = async () => {
   mockServer.nextEpisode = next;
@@ -252,4 +252,16 @@ describe('a server that was away over the credits', () => {
     await over();
     expect(said()).toContain('More like it');
   });
+});
+
+test('the bar that was there under a card goes by itself once the card is answered', async () => {
+  await atCredits();
+  await key('playPause');
+  await wait(1000);
+  await key('playPause');
+  await wait(5000);
+  await press('Watch the credits');
+  await wait(8000);
+  expect(said()).not.toContain('Settings');
+  expect(mockFocus.on?.id).toBe('rest');
 });
