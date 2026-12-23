@@ -31,3 +31,10 @@ test('Continue watching says when each title was watched: the TV sorts every app
   ]);
   expect(next.map(e => e.at)).toEqual([1760000001000, 0]);
 });
+
+test('an episode that is up next and not here says so: its show opens by its id, not by a search of every show', async () => {
+  const {next, row} = await publish([
+    {id: 'stream|tt1|1|4', source: 'stream', type: 'show', imdbId: 'tt1', showId: 'abc', title: 'Silo', season: 1, episode: 4, progress: null, upNext: true, away: true},
+  ]);
+  for (const e of [next[0], row[0]]) expect(JSON.parse(decodeURIComponent(e.link.split('&d=')[1]))).toMatchObject({showId: 'abc', away: true});
+});

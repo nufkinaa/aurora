@@ -501,7 +501,7 @@ object HomeScreenRows {
   // Only what opening the title needs (homeScreen.ts KEEP — same names, same order).
   private val KEEP = arrayOf(
     "id", "type", "title", "year", "cover", "poster", "backdrop", "imdbId", "inLibrary", "source",
-    "showId", "showTitle", "season", "episode", "progress", "videoUrl", "transcodeBase", "infoHash", "transcodeV", "quality",
+    "showId", "showTitle", "season", "episode", "progress", "videoUrl", "transcodeBase", "infoHash", "transcodeV", "quality", "away",
   )
   private val PLAIN_EPISODE = Regex("^Episode \\d+$")
 

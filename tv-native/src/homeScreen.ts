@@ -38,7 +38,7 @@ const NEW_MS = 7 * 24 * 60 * 60 * 1000;
 // Only what opening the title needs — a link is not the place for a synopsis.
 const KEEP: (keyof HeroItem)[] = [
   'id', 'type', 'title', 'year', 'cover', 'poster', 'backdrop', 'imdbId', 'inLibrary', 'source',
-  'showId', 'showTitle', 'season', 'episode', 'progress', 'videoUrl', 'transcodeBase', 'infoHash', 'transcodeV', 'quality',
+  'showId', 'showTitle', 'season', 'episode', 'progress', 'videoUrl', 'transcodeBase', 'infoHash', 'transcodeV', 'quality', 'away',
 ];
 const slim = (item: HeroItem) => {
   const out: Record<string, unknown> = {};
