@@ -122,6 +122,7 @@ let homeScrollY = 0;
 // coming back from a title finds the row you were browsing where you left
 // it, instead of every shelf snapped back to its first card.
 const rowScrollX = new Map();
+const rowHigh = new Map(); // how high each shelf really was: one that is built again keeps that room (Safari does not hold the page still when a guess was wrong)
 
 // Put a shelf back where it was. Rows below the fold are `content-visibility:
 // auto` — they have no layout yet, so a scrollLeft written now is clamped to
@@ -431,6 +432,7 @@ export const renderHome = async (root) => {
       node.dataset.rowId = r.id;
       node.dataset.kind = r.id === "continue" ? "continue" : "shelf";
       node.dataset.sig = rowSig(r);
+      if (rowHigh.has(r.id)) node.style.containIntrinsicSize = `auto ${rowHigh.get(r.id)}px`;
       if (r.id === "household") syncShowAll(node, r);
     }
     return node;
@@ -826,6 +828,7 @@ export const renderHome = async (root) => {
     for (const node of rowsHost.querySelectorAll("[data-row-id]")) {
       const scroller = node.querySelector(".row-scroller");
       if (scroller) rowScrollX.set(node.dataset.rowId, scroller.scrollLeft);
+      if (node.offsetHeight) rowHigh.set(node.dataset.rowId, node.offsetHeight);
     }
     stopRestore();
     for (const fn of cleanups) fn();
