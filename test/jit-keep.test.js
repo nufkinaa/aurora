@@ -111,6 +111,7 @@ test("sweepDisk: garbage and stale dirs go, then the oldest over budget; a live 
 });
 
 test("sweepDisk: a disk short of space gives up kept dirs even under budget", async () => {
+  fs.rmSync(path.join(tmp, "jit"), { recursive: true, force: true });
   const sig = sigOf(copyInput);
   const a = mkDir("f-a", { made: { algo: 2, sig }, ageMs: 1000 });
   let free = 0;
@@ -134,4 +135,14 @@ test("a server that was killed in the middle of a film: the next one's producer 
   await asked;
   assert.equal(folders.length, 1, "it has a producer");
   assert.ok(!["p1", "p3"].includes(folders[0]), folders[0]);
+});
+
+test("sweepDisk: a short disk takes the oldest dirs, and no more of them than it needs (they are deleted a moment later)", async () => {
+  const made = { algo: 2, sig: sigOf(copyInput) };
+  fs.rmSync(path.join(tmp, "jit"), { recursive: true, force: true });
+  const older = mkDir("g-older", { made, ageMs: 9000, bytes: 4000 });
+  const newer = mkDir("g-newer", { made, ageMs: 1000, bytes: 4000 });
+  await jit.sweepDisk({ budget: 1e12, minFree: 5000, free: () => 0 });
+  assert.equal(fs.existsSync(older), false);
+  assert.ok(fs.existsSync(newer));
 });

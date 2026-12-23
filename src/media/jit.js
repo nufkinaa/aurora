@@ -1796,8 +1796,8 @@ const dirSize = async (d) => {
   }
   return n;
 };
-const freeBytes = () => {
-  try { const sfs = fs.statfsSync(jitRoot()); return sfs.bavail * sfs.bsize; } catch { return Infinity; }
+const freeBytes = async () => {
+  try { const sfs = await fs.promises.statfs(jitRoot()); return sfs.bavail * sfs.bsize; } catch { return Infinity; }
 };
 let sweeping = null;
 const sweepDisk = ({ now = Date.now(), budget = budgetBytes(), minFree = MIN_FREE, free = freeBytes } = {}) => {
@@ -1810,6 +1810,7 @@ const sweepDisk = ({ now = Date.now(), budget = budgetBytes(), minFree = MIN_FRE
     let total = 0;
     let removed = 0;
     let freed = 0;
+    const room = await free(); // (before anything goes: what is dropped is deleted later, by rmqueue)
     const drop = async (abs, size) => {
       if (jobs.has(abs)) return false; // taken again since we looked
       removeDir(abs);
@@ -1836,7 +1837,7 @@ const sweepDisk = ({ now = Date.now(), budget = budgetBytes(), minFree = MIN_FRE
     }
     rows.sort((a, b) => a.last - b.last);
     for (const r of rows) {
-      if (total <= budget && free() >= minFree) break;
+      if (total <= budget && room + freed >= minFree) break;
       await drop(r.abs, r.size);
     }
     if (removed) console.log(`[jit] cache: ${removed} dir(s) removed, ${Math.round(freed / 1048576)} MB freed, ${Math.round(Math.max(0, total) / 1048576)} MB kept`);
