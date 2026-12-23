@@ -5,6 +5,7 @@
 import {useEffect} from 'react';
 import {AppState} from 'react-native';
 import {
+  askMore,
   backInParty,
   createParty,
   joinParty,
@@ -267,15 +268,26 @@ export const addTogether = (p: Session) => {
     return {id: fileOf(p), title: it?.title || p.title, showTitle: it?.showTitle, season: it?.season, episode: it?.episode, cover: it?.cover ?? null, type: it?.type};
   };
 
+  let making: Promise<unknown> | null = null;
   p.startParty = async (to = []) => {
+    // (pressed again before the answer: the same party)
+    if (making) {
+      await making;
+      if (to.length) askMore(to);
+      return;
+    }
+    const made = createParty(p.partyItem(), to);
+    making = made.catch(() => {});
     try {
-      const one = await createParty(p.partyItem(), to);
+      const one = await made;
       if (p.gone) return leaveParty(); // (left before the answer)
       p.set({party: one});
       track('feat', {f: 'party_start'});
       sendPartyState(!p.s.paused, p.cur, 'sync'); // it begins where this film is
     } catch (e) {
       p.tell(`That didn't work. ${(e as Error).message}`);
+    } finally {
+      making = null;
     }
   };
   p.endParty = () => {

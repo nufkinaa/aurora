@@ -205,3 +205,17 @@ describe('left before the server answered', () => {
     expect(sent()).toEqual([{type: 'party_leave'}]);
   });
 });
+
+test('"Start with a code" pressed twice: one party, and the code on the screen is its code', async () => {
+  await open(film);
+  await start(300);
+  await key('menu');
+  await press('Watch together');
+  mockSent.length = 0;
+  await press('Start with a code');
+  await press('Start with a code');
+  expect(sent().filter(d => d.type === 'party_create')).toHaveLength(1);
+  expect(said()).not.toContain("didn't work");
+  await told('party_created', {party: room({playing: false, position: 0}, {you: 'h'})});
+  expect(said()).toContain('ABCD');
+});
