@@ -84,6 +84,17 @@ test('changed on the phone while this TV is asking: it asks once more', async ()
   expect(personNow()!.subLang).toBe('he');
 });
 
+test('what a write is answered with is remembered whole: the next press leaves the other settings alone', async () => {
+  server.p1 = {subLang: 'he'}; // (changed on the phone; the word of it never came)
+  setPersonPref('autoplayNext', false);
+  await flush();
+  await answer(writes);
+  expect(personNow()!.subLang).toBe('he');
+  setPersonPref('autoplayNext', true);
+  expect(personNow()!.subLang).toBe('he');
+  expect(record().v.subLang).toBe('he');
+});
+
 test('a write that waits its turn is not sent as the next person', async () => {
   setPersonPref('usageStats', false);
   await flush();

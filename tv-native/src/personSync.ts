@@ -84,8 +84,9 @@ const push = async (who: Person, values: Partial<PersonPrefs>) => {
     const said = (answer && (answer.prefs as Record<string, unknown>)) || {};
     onProfileRead?.(id, said);
     if (!active || active.id !== id) return;
-    const rec = afterPush(active.rec, values, readPerson(said));
-    apply(active, rec, resolvePerson(readPerson(said), rec).effective);
+    // (what the answer says of the other settings is remembered too, not only shown)
+    const r = resolvePerson(readPerson(said), afterPush(active.rec, values, readPerson(said)));
+    apply(active, r.rec, r.effective);
   } catch {
     // still owed: the next refresh sends it again
   }
