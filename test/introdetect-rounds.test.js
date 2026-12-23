@@ -154,6 +154,31 @@ test("a new recap from the databases: heard in the episode before, and nothing e
   assert.deepEqual(reads.filter((r) => /whole/.test(r)), ["/lib/e4.mkv whole"], "the two episodes before that are not read");
 });
 
+test("a recap the databases time for another cut is listened for where this file has it", async () => {
+  library(["e1", "e2", "e3", "e4", "e5"], { imdbId: "tt7000001" });
+  // half a minute of somebody's logo, then ten seconds out of e4 (theirs has no logo)
+  const wholeOf4 = noise(DUR + 5, 9);
+  stub(printPool, "read", async (file, start, length) => {
+    const fp = await read(file, start, length);
+    if (file.includes("e4") && length > 1000) return wholeOf4;
+    if (file.includes("e5") && !start) fp.codes.set(wholeOf4.codes.subarray(5000, 5000 + 150), Math.floor(32 * P.FPS));
+    return fp;
+  });
+  const at = introAt(5);
+  const theirs = answer({ recap: seg(0, 14), intro: seg(at - 30, at + 30) });
+  I.store.data.e5 = { mtime: 5, at: 1, intro: null, credits: null, source: null, db: theirs };
+  await introdetect.run();
+  const recap = () => introdetect.get("e5").recap;
+  assert.ok(recap() && Math.abs(recap().start - 30) < 0.5 && Math.abs(recap().end - 44) < 0.5, JSON.stringify(I.store.data.e5));
+  // one that was listened for at the databases' own time is listened for again, once
+  I.store.data.e5 = { ...I.store.data.e5, recapCheck: { recap: seg(0, 14), verdict: "not heard", covered: 0 } };
+  await introdetect.run();
+  assert.ok(recap(), JSON.stringify(I.store.data.e5));
+  reads = [];
+  await introdetect.run();
+  assert.deepEqual(reads, []);
+});
+
 test("an episode there in two versions: a recap is looked for in the episodes before, not in the other version", async () => {
   library(["e2", "e3", "e4", "c4", "e5"], { imdbId: "tt7000001" }); // (two files of episode 4)
   await introdetect.run();

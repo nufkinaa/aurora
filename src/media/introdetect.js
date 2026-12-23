@@ -208,7 +208,7 @@ const analysisDue = (have, mtime, now = Date.now()) => {
   if (!have || have.mtime !== mtime) return true;
   if (triedLately(have, now)) return false;
   if (have.v !== ANALYSIS_V) return true;
-  if (have.checkDue || have.creditsDue) return true;
+  if (have.checkDue || have.creditsDue || recapMoved(have)) return true;
   return !!have.none && now - (have.at || 0) > NONE_RETRY_MS;
 };
 // The file an episode has now is still the one dated `mtime`: a round lists its work and
@@ -635,11 +635,15 @@ const previousOf = (show, season, ep, max = 2) => {
   }
   return out;
 };
-const checkRecap = async (ctx, cache, head, recap) => {
-  if (!head || !recap || !Number.isFinite(recap.start) || !Number.isFinite(recap.end) || recap.end <= recap.start) return null;
-  const at = { start: recap.start, end: recap.end };
+// `shift`: how far their cut is from this file (dbShift): it is listened for where it
+// will be shown.
+const checkRecap = async (ctx, cache, head, theirs, shift = 0) => {
+  if (!head || !theirs || !Number.isFinite(theirs.start) || !Number.isFinite(theirs.end) || theirs.end <= theirs.start) return null;
+  const at = { start: theirs.start, end: theirs.end };
+  const recap = movedBy(at, shift);
   const before = previousOf(ctx.show, ctx.season, ctx.ep, RECAP_BACK);
-  if (!before.length) return { recap: at, verdict: "unverifiable", covered: 0 };
+  const said = { recap: at, ...(shift ? { shift } : {}) };
+  if (!before.length) return { ...said, verdict: "unverifiable", covered: 0 };
   // the nearest first: heard in it, the ones before it are not read (each a whole episode)
   const wholes = [];
   for (const b of before) {
@@ -649,7 +653,7 @@ const checkRecap = async (ctx, cache, head, recap) => {
     if (introprint.reheard(head, whole, recap.start, recap.end).covered >= RECAP_HEARD_S) break;
   }
   const verdict = recapVerdict(head, wholes, recap);
-  if (verdict.verdict !== "heard") return verdict;
+  if (verdict.verdict !== "heard") return { ...verdict, ...said };
   // and one episode that is NOT before it: what is heard there too is the
   // show's own (its intro, a logo), not a recap
   const controls = [];
@@ -659,7 +663,7 @@ const checkRecap = async (ctx, cache, head, recap) => {
     if (fp && !introprint.sameRecording(head, fp)) controls.push(fp); // (a copy of this episode has its recap too)
     if (controls.length) break;
   }
-  return recapVerdict(head, wholes, recap, controls);
+  return { ...recapVerdict(head, wholes, recap, controls), ...said };
 };
 // The decision alone (tools/intro-eval too): `recap` in `head`, against the sound of
 // the episodes before. -> { recap, verdict, covered }
@@ -733,7 +737,7 @@ const analyzeEpisode = async (ctx, cache, { urgent = false, introOnly = false, t
   // a recap the databases name: is it the episode before, heard again?
   if (!urgent && db && db.recap) {
     if (!head) head = await headOf(cache, ctx.entry.path, ctx.duration);
-    recapCheck = await checkRecap(ctx, cache, head, db.recap);
+    recapCheck = await checkRecap(ctx, cache, head, db.recap, dbShift({ intro: part.intro, db }));
   }
   let credits = null;
   let creditsSource = null;
@@ -778,7 +782,7 @@ const recheck = async (ctx, cache, have, { urgent = false } = {}) => {
   if (db && db.recap && !urgent) {
     head = head || (await headOf(cache, ctx.entry.path, ctx.duration));
     if (!head) return null;
-    const chk = await checkRecap(ctx, cache, head, db.recap);
+    const chk = await checkRecap(ctx, cache, head, db.recap, dbShift({ intro: rec.intro, db }));
     if (chk) rec.recapCheck = chk;
   }
   return { ...rec, heard: urgent && db ? { ...db, recap: null } : db };
@@ -839,7 +843,7 @@ const runEpisode = (ctx, cache, { urgent = false, mode = "full", threads = 2 } =
       // to press Play: it reads whole episodes at the lowest priority, see pumpUrgent)
       const db = have.db || null;
       const recapDue = !!(db && db.recap);
-      const recapCheck = recapDue && !cache.urgent ? await checkRecap(ctx, cache, await headOf(cache, ctx.entry.path, ctx.duration), db.recap) : null;
+      const recapCheck = recapDue && !cache.urgent ? await checkRecap(ctx, cache, await headOf(cache, ctx.entry.path, ctx.duration), db.recap, dbShift(have)) : null;
       const now = store.data[ctx.ep.id];
       if (!now || now.mtime !== ctx.mtime) return;
       const lost = !credits && (await tailUnread(ctx, cache));
@@ -898,7 +902,7 @@ const sideBySide = async (items, fn) => {
 };
 const modeFor = (have, mtime) => {
   if (!have || have.mtime !== mtime || have.v !== ANALYSIS_V || have.none) return "full";
-  return have.creditsDue ? "credits" : have.checkDue ? "check" : "full";
+  return have.creditsDue ? "credits" : have.checkDue || recapMoved(have) ? "check" : "full";
 };
 const label = (ctx) => `${ctx.show.title} S${ctx.season.number}E${ctx.ep.episode}`;
 const serveSoon = async () => {
@@ -1291,6 +1295,10 @@ const dbShift = (r) => {
   if (Math.abs((own.end - own.start) - (db.end - db.start)) > 4) return 0;
   return round2(d);
 };
+// (its recap was listened for at another place than it has by now: our intro, or theirs,
+// came or changed since)
+const recapMoved = (r) => !!(r.recapCheck && r.db && r.db.recap) && (r.recapCheck.shift || 0) !== dbShift(r);
+const movedBy = (x, shift) => (x && shift ? { start: round2(x.start + shift), end: round2(x.end + shift) } : x || null);
 // Which recap the player gets: heard in this file's sound (checkRecap), or, when it
 // could not be checked, the strict rules (recaprules.js). -> { recap, source } or
 // null
@@ -1300,10 +1308,11 @@ const chooseRecap = (r, episodeId, intro) => {
   const at = locate(episodeId);
   const who = { season: at ? (at.ep.season != null ? at.ep.season : at.season.number) : null, episode: at ? at.ep.episode : null, intro };
   const chk = r.recapCheck && r.recapCheck.recap && Math.abs(r.recapCheck.recap.start - rc.start) < 0.05 && Math.abs(r.recapCheck.recap.end - rc.end) < 0.05 ? r.recapCheck : null;
-  if (!recaprules.plausibleRecap(rc, who)) return null;
+  const here = movedBy(rc, dbShift(r)); // (our intro is this file's, their recap another cut's)
+  if (!recaprules.plausibleRecap(here, who)) return null;
   if (chk && chk.verdict === "heard") return { recap: rc, source: "database, heard here" };
   if (chk && chk.verdict === "not heard") return null;
-  return recaprules.trustRecap(rc, { ...who, agreed: !!(r.db.agreed && r.db.agreed.recap) }) ? { recap: rc, source: "databases (both)" } : null;
+  return recaprules.trustRecap(here, { ...who, agreed: !!(r.db.agreed && r.db.agreed.recap) }) ? { recap: rc, source: "databases (both)" } : null;
 };
 
 // ---------- the databases' turn ----------
@@ -1500,13 +1509,12 @@ const get = (episodeId) => {
   // The databases' times are for SOME cut: when our own intro and theirs are
   // the same intro at another place, their recap and preview move with it.
   const shift = dbShift(r);
-  const moved = (x) => (x && shift ? { start: round2(x.start + shift), end: round2(x.end + shift) } : x || null);
   const recapPick = chooseRecap(r, episodeId, intro);
   return {
     intro,
     credits,
-    recap: recapPick ? moved(recapPick.recap) : null,
-    preview: moved(db.preview),
+    recap: recapPick ? movedBy(recapPick.recap, shift) : null,
+    preview: movedBy(db.preview, shift),
     source: r.intro || r.credits ? r.source || null : db.source || r.source || (pick ? pick.source : null),
     sources: {
       intro: introPick ? introPick.source : null,
