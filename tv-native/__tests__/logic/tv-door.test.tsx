@@ -1,0 +1,82 @@
+// The TV's door (src/screens): the pages somebody goes through before they are in, as the remote and a phone
+// beside it drive them.
+import React from 'react';
+import TestRenderer, {act} from 'react-test-renderer';
+
+const mockHost = (name: string) => {
+  const R = jest.requireActual('react');
+  return (p: object) => R.createElement(name, p);
+};
+jest.mock('react-native-svg', () => ({__esModule: true, default: () => null, Path: () => null}));
+jest.mock('../../src/screens/door', () => ({
+  useBack: () => {},
+  Door: ({children}: {children: React.ReactNode}) => children,
+  ...Object.fromEntries(['Ask', 'Tell', 'CodePage'].map(n => [n, mockHost(n)])),
+}));
+jest.mock('../../src/components/Btn', () => ({__esModule: true, default: mockHost('Btn')}));
+jest.mock('../../src/components/Line', () => ({__esModule: true, default: mockHost('Line')}));
+const mockApi: Record<string, jest.Mock> = {};
+jest.mock('../../src/api', () => ({
+  ...jest.requireActual('../../src/api'),
+  getBaseUrl: () => 'http://here',
+  api: new Proxy({}, {get: (_t, k: string) => (...a: unknown[]) => mockApi[k](...a)}),
+}));
+
+import {ApiError} from '../../src/api';
+import {PhoneCode} from '../../src/screens/SignIn';
+
+let tree: TestRenderer.ReactTestRenderer;
+const show = (el: React.ReactElement) => act(async () => void (tree = TestRenderer.create(el)));
+const pass = (ms: number) => act(async () => void (await jest.advanceTimersByTimeAsync(ms)));
+const props = (type: string) => tree.root.findByType(type as never).props;
+const no = (status: number, more: object = {}) => Object.assign(new ApiError(status, `${status} /api/x`), more);
+
+beforeEach(() => {
+  jest.useFakeTimers();
+  for (const k of Object.keys(mockApi)) delete mockApi[k];
+  mockApi.serverInfo = jest.fn(async () => ({}));
+});
+afterEach(async () => {
+  await act(async () => tree.unmount());
+  jest.useRealTimers();
+});
+
+describe("the page with this TV's code", () => {
+  // the server: a code lives five minutes
+  const codes: {code: string; at: number}[] = [];
+  let yes = '';
+  const finish = jest.fn();
+  const page = () => <PhoneCode title="" admin="the admin" finish={finish} done={{current: false}} children={null} />;
+  beforeEach(() => {
+    codes.length = 0;
+    yes = '';
+    finish.mockClear();
+    mockApi.deviceStart = jest.fn(async () => {
+      codes.push({code: `C${codes.length + 1}`, at: Date.now()});
+      return {code: `C${codes.length}`, secret: 's', expiresIn: 300, linkPath: `/link?code=C${codes.length}`};
+    });
+    mockApi.devicePoll = jest.fn(async (code: string) => {
+      if (Date.now() - codes.find(c => c.code === code)!.at > 300000) throw no(410);
+      return code === yes ? {profile: {id: 'p1'}} : {pending: true};
+    });
+  });
+
+  test('back from another app after the code had ended: one new code, and the TV listens for it', async () => {
+    await show(page());
+    // back in front, all that was due comes at once: the question about the old code, and the end of that code
+    const poll = mockApi.devicePoll.getMockImplementation()!;
+    mockApi.devicePoll.mockImplementation(async (code: string) => {
+      if (code !== 'C1' || Date.now() - codes[0].at < 287000) return poll(code);
+      await new Promise<void>(r => setTimeout(() => r(), 3000));
+      throw no(410);
+    });
+    await pass(296000);
+    expect(codes).toHaveLength(2);
+    // (it once made a new one every three seconds from here on)
+    await pass(600000);
+    expect(codes).toHaveLength(4);
+    yes = props('CodePage').code;
+    await pass(8000);
+    expect(finish).toHaveBeenCalledTimes(1);
+  });
+});
