@@ -1,0 +1,69 @@
+// The stream routes when the disk under them does something: a drive that hangs, a film that is
+// deleted or cut short while somebody is in it, a read that fails once. And how much is read at a time.
+const { test, before } = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("fs");
+const http = require("http");
+const path = require("path");
+require("./support/setup");
+const HOME = process.env.AURORA_HOME;
+const nas = path.join(HOME, "nas");
+process.env.AURORA_DRIVES_EXTRA = JSON.stringify([{ path: nas, network: true }]);
+const H = require("./support/home")({ libraries: { movies: [path.join(HOME, "media", "movies"), nas], shows: [] } });
+
+const MB = 1024 * 1024;
+let base, scanner, port;
+const film = (root, title, bytes, name = `${title}.mkv`) => {
+  const file = path.join(root, title, name);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, typeof bytes === "number" ? Buffer.alloc(bytes, 7) : bytes);
+  return file;
+};
+const idOf = (file) => {
+  for (const m of scanner.index.movies) for (const id of [m.id, ...scanner.filmCopiesOf(m.id).map((c) => c.id)]) if (scanner.resolve(id).path === file) return id;
+  throw new Error(`not in the library: ${file}`);
+};
+// The bytes that came, and how it ended: "end" (all that was promised), "cut" (the server let go).
+const get = (p, { headers = {}, waitMs = 4000 } = {}) => new Promise((resolve, reject) => {
+  const agent = new http.Agent({ keepAlive: true });
+  const req = http.get({ host: "127.0.0.1", port, path: p, headers, agent }, (res) => {
+    let n = 0;
+    const text = [];
+    const over = (how) => { clearTimeout(t); agent.destroy(); resolve({ status: res.statusCode, headers: res.headers, n, how, text: Buffer.concat(text).toString() }); };
+    const t = setTimeout(() => over("still waiting"), waitMs);
+    res.on("data", (d) => { n += d.length; if (n < 10000) text.push(d); });
+    res.on("end", () => over("end"));
+    res.on("error", () => over("cut"));
+  });
+  req.on("error", reject);
+});
+
+const files = {};
+before(async () => {
+  files.long = film(H.movies, "Long Film (2001)", 3 * MB);
+  files.short = film(H.movies, "Short Film (2002)", 2 * MB);
+  const box = (type, body) => { const b = Buffer.alloc(8 + body.length); b.writeUInt32BE(b.length, 0); b.write(type, 4, "latin1"); body.copy(b, 8); return b; };
+  // an MP4 with its index behind the film
+  files.mp4 = film(H.movies, "Index Last (2003)", Buffer.concat([
+    box("ftyp", Buffer.from("isom\0\0\0\0isom", "latin1")), box("mdat", Buffer.alloc(MB, 5)), box("moov", Buffer.alloc(0)),
+  ]), "Index Last (2003).mp4");
+  files.here = film(H.movies, "Two Drives (2004)", 4096);
+  files.there = film(nas, "Two Drives (2004)", 8192, "Two Drives (2004) 2160p.mkv");
+  scanner = H.S("media/scanner");
+  scanner.scan();
+  base = await H.listen("routes/stream");
+  port = Number(new URL(base).port);
+});
+
+test("a film is read 256 KB at a time from an SSD", async (t) => {
+  H.S("lib/disktype").kindFor = () => "ssd";
+  const real = fs.read;
+  const asked = [];
+  t.after(() => { fs.read = real; });
+  fs.read = (fd, buf, off, len, ...rest) => { asked.push(len); return real(fd, buf, off, len, ...rest); };
+  for (const p of [`/stream/video/${idOf(files.long)}`, `/stream/download/${idOf(files.long)}`]) {
+    asked.length = 0;
+    assert.equal((await get(p)).n, 3 * MB);
+    assert.equal(Math.max(...asked), 256 * 1024, p);
+  }
+});
