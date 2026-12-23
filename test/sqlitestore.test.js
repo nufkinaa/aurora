@@ -815,6 +815,28 @@ test("a new element whose write was refused (the disk full for a moment) keeps i
   }
 });
 
+test("a copy of the database that cannot be finished leaves no half of it behind", { skip }, async () => {
+  const dir = tmp();
+  try {
+    const s = open(path.join(dir, "watch-sessions.json"), []);
+    for (let i = 0; i < 3000; i++) s.data.push(session(i));
+    s.save();
+    s.flush();
+    forget(s);
+    sq.closeAll();
+    const file = path.join(dir, sq.DB_NAME);
+    const b = fs.readFileSync(file);
+    const page = Math.floor((b.length * 0.8) / 4096) * 4096;
+    b.fill(0xee, page, page + 4096); // (stands for whatever stops it; a full disk leaves the most)
+    fs.writeFileSync(file, b);
+    const to = path.join(dir, "copy.db");
+    await assert.rejects(async () => sq.snapshotTo(dir, to), /malformed/);
+    assert.equal(fs.existsSync(to), false);
+  } finally {
+    rm(dir);
+  }
+});
+
 test("status: which stores are in SQLite, their rows, the database", { skip }, () => {
   const dir = tmp();
   try {

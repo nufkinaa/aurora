@@ -820,11 +820,15 @@ const snapshotTo = async (dir, to) => {
   const sqlite = loadEngine();
   if (!sqlite) throw new Error(engineProblem);
   const db = new sqlite.DatabaseSync(file);
+  let whole = false;
   try {
     db.exec(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}`);
     db.prepare("VACUUM INTO ?").run(target);
+    whole = true;
   } finally {
     db.close();
+    // (the disk full: half a copy would stay there, one more at every try)
+    if (!whole) { try { fs.unlinkSync(target); } catch {} }
   }
   return target;
 };
