@@ -55,7 +55,7 @@ export function mergeAnswer(prev: Home, fresh: Home, mode: Mode, seen: Look & {s
   const m = mergeHome(shown, {...fresh, hero}, locksFor(mode, seen, shown.rows));
   const home = m.home || fresh;
   const mine = going(home);
-  if (had || !mine || home.rows[0] === mine) return {home, pending: m.pending, held: m.held};
+  if (had || !mine) return {home, pending: m.pending, held: m.held};
   const rest = home.rows.filter(r => r !== mine);
   if (seen.focus ? mode === 'away' || seen.still : seen.heroVisible !== false) return {home: {...home, rows: [mine, ...rest]}, pending: m.pending, held: m.held};
   const same = home.hero === prev.hero && rest.length === prev.rows.length && rest.every((r, i) => r === prev.rows[i]);
