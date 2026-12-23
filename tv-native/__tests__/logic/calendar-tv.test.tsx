@@ -177,7 +177,6 @@ test('from day to day the lines on the right stay, and RIGHT goes to the first o
   expect(goes()).toBe(1);
   act(() => by('calendar.open')[1].props.onFocusChange(true)); // (it was left from there: it comes back there)
   expect(goes()).toBe(0);
-  act(() => by('calendar.open')[1].props.onFocusChange(false));
   act(() => day('2026-11-10').props.onFocusChange(true));
   await later(120);
   expect(titles()).toEqual(['Away', 'Later']);
@@ -188,4 +187,15 @@ test('from day to day the lines on the right stay, and RIGHT goes to the first o
   await later(120);
   expect(goes()).toBe(1);
   expect(mockFocus).not.toHaveBeenCalled();
+});
+
+test('DOWN and at once RIGHT: the titles are those of the day one was on, and the focus is on the first', async () => {
+  await mount();
+  act(() => day('2026-11-10').props.onFocusChange(true));
+  act(() => by('calendar.open')[1].props.onFocusChange(true));
+  await later(1);
+  expect(titles()).toEqual(['Away', 'Later']);
+  expect(mockFocus).toHaveBeenLastCalledWith('Away');
+  await later(300);
+  expect(mockFocus).toHaveBeenCalledTimes(1);
 });

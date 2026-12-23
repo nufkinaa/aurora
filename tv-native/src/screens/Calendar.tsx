@@ -133,22 +133,40 @@ function Month({cal, onOpen, onPlay}: {cal: WithMonth; onOpen: (e: CalendarEntry
   const firstTitle = useRef<Node>(null);
   useFocusFallback(dayRef);
   const inGrid = useRef(false);
+  const inList = useRef(false);
   const claim = useRef(true); // (once: a day that takes the focus as it appears would pull it off an arrow)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const rests = useRef<string | null>(null); // (the day that is about to be chosen)
   const settle = () => {
     if (timer.current) clearTimeout(timer.current);
-    timer.current = null;
+    timer.current = rests.current = null;
   };
   useEffect(() => settle, []);
   const onDay = useCallback((key: string, focused: boolean) => {
     if (!focused) return;
     claim.current = false;
     inGrid.current = true;
+    inList.current = false;
     settle();
-    if (key !== now.current) timer.current = setTimeout(() => setPick(key), PICK_AFTER_MS);
+    if (key === now.current) return;
+    rests.current = key;
+    timer.current = setTimeout(() => {
+      rests.current = null;
+      setPick(key);
+    }, PICK_AFTER_MS);
   }, []);
   const outside = useCallback((f: boolean) => {
-    if (f) inGrid.current = false;
+    if (f) inGrid.current = inList.current = false;
+  }, []);
+  // (RIGHT before the day was chosen: it is chosen now, and its first title has the focus)
+  const inTitles = useCallback((f: boolean) => {
+    if (!f) return;
+    inGrid.current = false;
+    inList.current = true;
+    const key = rests.current;
+    if (!key) return;
+    settle();
+    setPick(key);
   }, []);
   const onPressDay = useCallback((key: string) => {
     settle();
@@ -226,7 +244,7 @@ function Month({cal, onOpen, onPlay}: {cal: WithMonth; onOpen: (e: CalendarEntry
             </View>
           ))}
         </TVFocusGuideView>
-        <Titles cal={cal} pick={pick} first={firstTitle} onFocus={outside} onOpen={onOpen} onPlay={onPlay} />
+        <Titles cal={cal} pick={pick} first={firstTitle} inside={inList} onFocus={inTitles} onOpen={onOpen} onPlay={onPlay} />
       </View>
     </>
   );
@@ -278,7 +296,7 @@ const Day = memo(function CalendarDay({
 type TitleActs = {onOpen: (e: CalendarEntry) => void; onPlay: (e: CalendarEntry) => void; onFocus: (f: boolean) => void};
 /** The chosen day, and what comes after it. From day to day the lines that are in both lists stay: one made
  *  anew for every day the remote rests on was most of what a press here cost. */
-const Titles = memo(function Titles({cal, pick, first, onFocus, ...acts}: TitleActs & {cal: WithMonth; pick: string; first: React.RefObject<Node>}) {
+const Titles = memo(function Titles({cal, pick, first, inside, onFocus, ...acts}: TitleActs & {cal: WithMonth; pick: string; first: React.RefObject<Node>; inside: React.RefObject<boolean>}) {
   const {grid} = cal;
   const days = useMemo(() => fromDay(grid, pick), [grid, pick]);
   const lines = days.flatMap(d => d.items.map((e, i) => ({e, key: `${d.key} ${e.key}`, head: i || d.key === pick ? null : dayName(grid, d.key)})));
@@ -294,10 +312,8 @@ const Titles = memo(function Titles({cal, pick, first, onFocus, ...acts}: TitleA
     },
     [first],
   );
-  const inside = useRef(false);
   const focused = useCallback(
     (f: boolean) => {
-      inside.current = f;
       if (f) setAt(was => (was.been ? was : {...was, been: true}));
       onFocus(f);
     },
@@ -307,7 +323,7 @@ const Titles = memo(function Titles({cal, pick, first, onFocus, ...acts}: TitleA
   useEffect(() => {
     list.current?.scrollTo({y: 0, animated: false});
     if (inside.current) first.current?.requestTVFocus?.();
-  }, [pick, first]);
+  }, [pick, first, inside]);
   return (
     <TVFocusGuideView autoFocus trapFocusRight destinations={comesTo} style={styles.right}>
       <ScrollView ref={list} showsVerticalScrollIndicator={false} fadingEdgeLength={FADE} contentContainerStyle={styles.list}>
