@@ -387,6 +387,24 @@ test("the apps hear of a film once; when its subtitles come after it, once more,
   assert.deepEqual(told, ["film of 5400 s", "film of 5400 s", "subtitles: he"]);
 });
 
+test("a virus scanner still reads the new file, on a drive without hard links: it lands when the scanner is done", async (t) => {
+  await reset();
+  const H = HASH("f");
+  engine.define(H, { fill: 0xf6, length: 200000 });
+  const real = { link: fs.linkSync, rename: fs.renameSync };
+  t.after(() => { fs.linkSync = real.link; fs.renameSync = real.rename; });
+  fs.linkSync = () => { throw Object.assign(new Error("EPERM: operation not permitted, link"), { code: "EPERM" }); };
+  let held = 3;
+  fs.renameSync = (from, to) => {
+    if (/\.mkv$/.test(to) && held-- > 0) throw Object.assign(new Error("EBUSY: resource busy or locked, rename"), { code: "EBUSY" });
+    return real.rename(from, to);
+  };
+  const job = await land(H, await start(film(H)));
+  assert.ok(held < 0, "it was refused a few times");
+  assert.equal(fs.statSync(job.destPath).size, 200000);
+  assert.deepEqual(everything(path.dirname(job.destPath)).filter((f) => /\.(mkv|part)$/.test(f)), [path.basename(job.destPath)]);
+});
+
 test("on the same volume (not Windows) a finished file is a hard link into the library, not a second copy", async (t) => {
   const linkWas = D.seams.link;
   D.seams.link = true;
