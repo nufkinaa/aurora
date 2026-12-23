@@ -215,6 +215,7 @@ export function useHome(profileId: string, live: boolean, look: React.RefObject<
   // Gone at once here, and put back when the server did not take it. The next episode of a show
   // ("up next") goes by its show: its own id has no saved place to clear.
   // `undo`: the toast can take it back (a finger reaches a toast, a remote does not).
+  const removals = useRef<Record<string, number>>({}); // (taken away once more before the server had said yes to the Undo)
   const remove = useCallback(
     (item: HeroItem, undo = false) => {
       if (!item.id || !dataRef.current) return;
@@ -224,14 +225,23 @@ export function useHome(profileId: string, live: boolean, look: React.RefObject<
         if (dataRef.current) put(withBack(dataRef.current, item, at));
       };
       const p = item.progress;
+      const mine = (removals.current[item.id] = (removals.current[item.id] || 0) + 1);
+      const away = () => {
+        if (fresh.current) fresh.current = without(fresh.current, item.id);
+        if (dataRef.current) put(without(dataRef.current, item.id));
+      };
+      // (back under the finger at once; and once more with the server's yes, in case Home was read between)
       const takeBack = () => {
         const {progress, upNext, ...stream} = item;
+        putBack();
         api
           .saveProgress(profileId, item.id, p!.position, p!.duration, item.id.startsWith('torrent|') ? stream : undefined, {undo: true, ...(p!.updatedAt ? {at: p!.updatedAt} : {})})
-          .then(putBack, () => showToast("Couldn't undo that"));
+          .then(() => removals.current[item.id] === mine && putBack(), () => {
+            away();
+            showToast("Couldn't undo that");
+          });
       };
-      if (fresh.current) fresh.current = without(fresh.current, item.id);
-      put(without(dataRef.current, item.id));
+      away();
       const call = item.upNext && item.showId ? api.dismissUpNext(profileId, item.showId, item.id) : api.clearProgress(profileId, item.id);
       call.then(
         () => {

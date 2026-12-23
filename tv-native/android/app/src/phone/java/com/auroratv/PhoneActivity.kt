@@ -6,10 +6,13 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
+import android.view.ViewGroup
 import androidx.annotation.RequiresApi
+import androidx.core.view.children
 import com.auroratv.phone.NightDrawable
 import com.auroratv.phone.PhoneModule
 import com.auroratv.phone.PhoneUpdaterModule
+import com.facebook.react.R as ReactR
 import com.facebook.react.ReactActivity
 import com.facebook.react.ReactActivityDelegate
 import com.facebook.react.defaults.DefaultNewArchitectureEntryPoint.fabricEnabled
@@ -43,6 +46,16 @@ class PhoneActivity : ReactActivity() {
       }
 
   /**
+   * No page of the app is on the screen: React has not drawn one yet, or it is the one that waits for
+   * the server and says so itself (PhoneApp.tsx `Loading`).
+   */
+  private fun empty(): Boolean {
+    val app = findViewById<ViewGroup>(android.R.id.content)?.getChildAt(0) as? ViewGroup
+    val pages = app?.getChildAt(0) as? ViewGroup ?: return true
+    return pages.childCount == 0 || pages.children.any { it.getTag(ReactR.id.view_tag_native_id) == WAITING }
+  }
+
+  /**
    * In the small window. Android calls an activity there paused, though it is on the screen, and
    * React Native told of that pause draws nothing more and stops every timer: the next episode never
    * came, a pause by the others in a party was not followed, the place was not kept. So it is told
@@ -65,7 +78,13 @@ class PhoneActivity : ReactActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     setEdgeToEdgeFeatureFlagOn()
     super.onCreate(null)
-    window.setBackgroundDrawable(NightDrawable(resources))
+    val night = NightDrawable(resources)
+    night.bare = true
+    window.setBackgroundDrawable(night)
+    window.decorView.viewTreeObserver.addOnPreDrawListener {
+      night.bare = empty()
+      true
+    }
     PhoneModule.attach(this)
     // opened by the installer's answer (the update went through: this is the new version)
     if (PhoneUpdaterModule.onStatusIntent(this, intent)) return
@@ -159,5 +178,6 @@ class PhoneActivity : ReactActivity() {
   private companion object {
     const val STOPS_MS = 600L
     const val BETWEEN_MS = 400L
+    const val WAITING = "waiting"
   }
 }

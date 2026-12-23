@@ -5,4 +5,7 @@
     <item>
         <bitmap android:src="@drawable/phone_sky" android:gravity="fill" android:filter="true" />
     </item>
+    <item android:width="129dp" android:height="129dp" android:gravity="center">
+        <bitmap android:src="@drawable/phone_mark" android:gravity="fill" android:filter="true" />
+    </item>
 </layer-list>

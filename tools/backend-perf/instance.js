@@ -22,6 +22,7 @@
 //   noBlur   start WITHOUT the blur-up placeholders (the first-run state)
 //   mode     sign-in mode, default "closed" (the wall up: what nufurora.com runs)
 //   config   extra config.json keys          nodeArgs   extra node flags
+//   keeper   run it under scripts/keeper.js
 const fs = require("fs");
 const os = require("os");
 const net = require("net");
@@ -75,7 +76,7 @@ const startOnce = async (opts = {}) => {
     // the code: the working tree, or a commit
     if (opts.ref) {
       const tar = path.join(root, "code.tar");
-      execFileSync("git", ["-C", REPO, "archive", "--format=tar", "-o", tar, opts.ref, "server.js", "src", "package.json", "CHANGELOG.md"], { stdio: "ignore" });
+      execFileSync("git", ["-C", REPO, "archive", "--format=tar", "-o", tar, opts.ref, "server.js", "src", "scripts/keeper.js", "package.json", "CHANGELOG.md"], { stdio: "ignore" });
       execFileSync("tar", ["-xf", "code.tar"], { cwd: root, stdio: "ignore" });
       fs.rmSync(tar);
       fs.renameSync(path.join(root, "server.js"), path.join(root, "ui-instance.js"));
@@ -83,6 +84,7 @@ const startOnce = async (opts = {}) => {
       for (const f of ["package.json", "CHANGELOG.md"]) fs.copyFileSync(path.join(REPO, f), path.join(root, f));
       fs.copyFileSync(path.join(REPO, "server.js"), path.join(root, "ui-instance.js"));
       fs.cpSync(path.join(REPO, "src"), path.join(root, "src"), { recursive: true });
+      fs.cpSync(path.join(REPO, "scripts", "keeper.js"), path.join(root, "scripts", "keeper.js"));
     }
     fs.writeFileSync(path.join(root, "ui-preload.js"), `require(${JSON.stringify(path.join(REPO, "test", "ui", "support", "server-preload.js"))});\n`);
     fs.copyFileSync(path.join(__dirname, "probe.js"), path.join(root, "eff-probe.js"));
@@ -136,7 +138,9 @@ const startOnce = async (opts = {}) => {
       ...(opts.env || {}),
     });
     const nodeArgs = [...(opts.weak ? [`--max-old-space-size=${WEAK.heapMb}`] : []), "--expose-gc", ...(opts.nodeArgs || []),
-      "-r", "./ui-preload.js", ...(opts.probe === "off" ? [] : ["-r", "./eff-probe.js"]), opts.script ? "eff-script.js" : "ui-instance.js"];
+      "-r", "./ui-preload.js", ...(opts.probe === "off" ? [] : ["-r", "./eff-probe.js"]), ...(opts.keeper ? [] : [opts.script ? "eff-script.js" : "ui-instance.js"])];
+    // (keeper: as an installed server runs. `pid` is then the keeper's.)
+    if (opts.keeper) nodeArgs.splice(0, nodeArgs.length, path.join("scripts", "keeper.js"), "--script", path.join(root, "ui-instance.js"), "--data", path.join(root, "data"), "--no-alert", ...nodeArgs.flatMap((a) => ["--node-arg", a]));
     const log = [];
     const spawnedAt = Date.now();
     const child = spawn(process.execPath, nodeArgs, { cwd: root, env, windowsHide: true, stdio: ["ignore", "pipe", "pipe"], detached: process.platform !== "win32" });

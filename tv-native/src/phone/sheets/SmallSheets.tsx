@@ -9,10 +9,10 @@ import {pushScreen, rootNav} from '../../rootNav';
 import {showToast} from '../../toast';
 import {track} from '../../usage';
 import Btn from '../ui/Btn';
-import Field from '../ui/Field';
+import Field, {CODE_KEYS} from '../ui/Field';
 import Line from '../ui/Line';
 import Icon from '../ui/Icon';
-import Sheet from '../ui/Sheet';
+import Sheet, {useFirstField} from '../ui/Sheet';
 import {colors, type} from '../theme';
 import Hand, {Closer} from './Hand';
 
@@ -20,6 +20,7 @@ const CODE = 4;
 
 export function JoinPartySheet() {
   const hand: Closer = useRef(null);
+  const field = useFirstField();
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -48,9 +49,8 @@ export function JoinPartySheet() {
             setCode(t.replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 8));
           }}
           error={error}
-          autoFocus
-          autoCapitalize="characters"
-          autoCorrect={false}
+          ref={field}
+          {...CODE_KEYS}
           placeholder="ABCD"
           returnKeyType="go"
           onSubmitEditing={join}
@@ -67,6 +67,7 @@ const ELSE = ANSWERS[3];
  *  one was, for whoever reads it. */
 export function ReportSheet({hint, of}: {hint?: string; of?: {id: string; title: string}}) {
   const hand: Closer = useRef(null);
+  const field = useFirstField(!!of);
   const [answer, setAnswer] = useState(of ? ELSE : '');
   const [more, setMore] = useState('');
   const [busy, setBusy] = useState(false);
@@ -100,7 +101,7 @@ export function ReportSheet({hint, of}: {hint?: string; of?: {id: string; title:
           ))}
         </View>
       )}
-      <Field multiline value={more} onChangeText={setMore} error={error} autoFocus={!!of} accessibilityLabel="More about it" placeholder={answer === ELSE ? 'What happened?' : 'Anything to add? (optional)'} style={s.pad} />
+      <Field ref={field} multiline value={more} onChangeText={setMore} error={error} accessibilityLabel="More about it" placeholder={answer === ELSE ? 'What happened?' : 'Anything to add? (optional)'} style={s.pad} />
       <Text style={[type.small, s.note]}>Your last steps in Aurora and facts about this device go along. Nothing you typed, except a search.</Text>
     </Sheet>
   );

@@ -6,7 +6,26 @@ file's git history.
 
 ## 1.17.0 — 2026-12-23 (TV 6.1.0, phone 2.1.0)
 
-Everything is quicker, on every device, and Aurora is at home on a tablet. Nothing looks different for it, and no picture or sound was made smaller.
+Everything is quicker, on every device, and Aurora is at home on a tablet. No picture and no sound was made smaller for it.
+
+**Home**
+
+- **The large picture is only for suggestions now**: a movie or a show you have not seen, with one true line that says why it is there ("Because you loved Arrival"), and another one leading each time you come. Not for you? Say so in its menu, and the next takes its place.
+- **What you are watching stands right under it**, whole, on the first screen, with the episode, what is left and when it ends.
+- **"Ready to watch"**: what you asked for and has come waits there until you begin it. You can take it off the row.
+
+**You, Settings and Downloads**
+
+- **You is a page of its own** on a phone and a tablet: what you have watched, your year, your taste, and every group of Settings one press away. A group took two presses and takes one.
+- **Downloads is what is on this device**, nothing else. What Aurora still fetches stands over it as "Getting ready".
+- **A film that is gone from the server** says so, and offers to get it again, instead of failing at Play.
+- **A new name loses nobody their hours**, on You and in Wrapped.
+
+**A tablet**
+
+- **The places stand at your thumb**: a dock when it is upright, a rail at the left when it is on its side, and pages laid out for its size (the iPad mini and a split view too).
+- **Everything is large enough for a finger**, the player's line above all, and the time shows over it while you seek.
+- **Turning it keeps your place**, the open menu and what you typed.
 
 **The TV**
 
@@ -15,6 +34,35 @@ Everything is quicker, on every device, and Aurora is at home on a tablet. Nothi
 - **Pages turn without a wait**: Movies, Shows, My List and a title you rest on are ready before you press.
 - **Aurora opens in under a second**, with the large picture already there. Home is made while the server is asked.
 - **An update no longer makes the app slow for a day.** Android used to learn it anew each time; the update now brings that knowledge along (from the next update on, Android 12 and newer).
+
+**The website**
+
+- **It opens from the device's own copy** and asks the server behind it; a page's code comes in one file instead of sixty. On a phone with a far line, Home stood after 1.0 second instead of 2.8, and a title opened after 0.15 instead of 0.76.
+- **Movies start sooner**: what a start needs is ready while the pointer rests on Play or the finger comes down.
+- **The keyboard no longer covers what you type** in a menu or a dialog, and news on the screen no longer lies over an open menu.
+- **What you press before a page has finished loading stays pressed.**
+
+**The phone app**
+
+- **A film no longer waits for the phone's own screen** (one to five seconds).
+- **The first seconds are never an empty sky**, and a notification opens its page at once.
+- **Two quick presses open one page**, a film that ends under a held finger is not left at double speed, and "Mark as watched" undone gives your place back.
+
+**The server**
+
+- **A restart turns nobody away**: requests wait for the next server instead of failing.
+- **It no longer stands still** while a film lands, thirty people come home at once, or the lists are made: those are done a few milliseconds at a time. Its longest pause on a busy evening fell from 160 to 60 ms.
+- **A finished download is in the library at once**, copied 3 to 12 times faster on Windows; poster and subtitles follow.
+- **A damaged place in a film** no longer stops it or plays twice.
+
+## 1.16.2 — 2026-12-23
+
+The website on an iPhone and an iPad.
+
+- **Every line of a menu that leads to a page works again**: hold a poster or press its three dots, then Play, Resume, Details or Episodes. On an iPhone they opened the page and left it again in the same moment.
+- **Menus and sheets are drawn whole.** Safari blurred only a part of what lay behind them, so posters showed through the words.
+- **The finger that held a card** no longer presses what has come up under it, and a press beside a menu only closes the menu.
+- **A press that rolls a little** counts as a press, not as a pull.
 
 ## 1.16.1 — 2026-12-23 (TV 6.0.1, phone 2.0.1)
 

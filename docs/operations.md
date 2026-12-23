@@ -24,6 +24,9 @@ until somebody starts it again. Admin → Server says when it could not restart.
   without an answer in 5 s or with the event loop blocked for longer;
 - after five crashes in ten minutes writes `GIVING UP`, sends one alert (ntfy or
   Telegram, when set up) and tries only every 15 minutes;
+- holds the port open while the server restarts: whoever asks meanwhile waits for
+  the new one instead of being turned away (not when the keeper itself is
+  restarted, which an update of `src/lib/keeper.js` needs to take effect);
 - keeps `data/server-stdout.log` and `data/server-stderr.log`, set aside at
   50 MB, two older copies kept;
 - writes `data/keeper-state.json`, which the admin page reads.
