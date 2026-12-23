@@ -215,7 +215,7 @@ const make = async (file, duration, opts = {}) => {
   }
   const sheets = [];
   try { for (const f of fs.readdirSync(part)) if (/^\d+\.jpg$/.test(f)) sheets.push(f); } catch {}
-  if (r.code !== 0 || !sheets.length) {
+  if (r.code !== 0 || !sheets.length || require("./cutshort")(r.stderr)) {
     try { fs.rmSync(part, { recursive: true, force: true }); } catch {}
     return { failed: true, why: (String(r.stderr || "").trim().split(/\r?\n/).filter((l) => !/^bench:/.test(l)).pop() || `ffmpeg exited ${r.code}`).slice(0, 200) };
   }

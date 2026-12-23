@@ -135,6 +135,26 @@ test("a file ffmpeg cannot read: no pictures, no folder left behind", { skip: me
   }
 });
 
+test("the film's drive drops out half way: the pictures of half a film are not kept as all of them", { skip: media.skip, timeout: 60000 }, async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-scrub-"));
+  const before = { ...deps };
+  deps.dir = path.join(tmp, "scrub");
+  // ffmpeg made what it could read and exits 0; this is what it says (6, word for word)
+  deps.spawn = (...a) => {
+    const c = before.spawn(...a);
+    setImmediate(() => c.stderr.emit("data", Buffer.from("Error demuxing input file 0: Input/output error\nfilm.mkv: Input/output error\n")));
+    return c;
+  };
+  try {
+    const r = await sprites.make(media.minute(), 7200, { threads: 1 });
+    assert.equal(r.failed, true);
+    assert.deepEqual(fs.readdirSync(deps.dir), []);
+  } finally {
+    Object.assign(deps, before);
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
 test("stopped for a viewer: the run is thrown away, nothing is kept", { skip: media.skip, timeout: 60000 }, async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-scrub-"));
   const film = media.minute();
