@@ -46,6 +46,10 @@ test("somebody who gets to it soon keeps it; somebody far away, or who stopped, 
   assert.equal(decide(base({ others: [[partway(1, 1, 1, 20)]] })).clean, true, "a peek is not watching");
   assert.equal(decide(base({ others: [[seen(1, 5, 1)]] })).clean, true, "already past it");
   assert.equal(decide(base({ others: [[seen(1, 1, 5), seen(1, 3, 4)]] })).clean, true, "already seen it");
+  const ticked = [...Array(10)].map((_, i) => seen(1, i + 1, 1)); // "seen up to here", all at one time
+  const next = { job: job({ episode: 12 }), mine: [seen(1, 12, 3), partway(1, 13, 0)] };
+  assert.equal(why({ ...next, others: [ticked] }), "someone else gets to it soon", "they are at episode 10, not at 1");
+  assert.equal(why({ ...next, others: [ticked.slice().reverse()] }), "someone else gets to it soon");
   const far = base({ job: job({ season: 1, episode: 12 }), mine: [seen(1, 12, 3), partway(1, 13, 0)], others: [[seen(1, 1, 1)]] });
   assert.equal(decide(far).clean, true, "eleven episodes away");
 });

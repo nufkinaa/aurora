@@ -81,7 +81,8 @@ const decide = ({ job, requester, mine = [], others = [], order = null, firstSha
     const theirs = rows.find((r) => same(r, ep));
     if (theirs && theirs.finished) continue;
     if (theirs && watched(theirs) && now - (theirs.updatedAt || 0) < PARTWAY_MS) return keep("someone else is part-way through it");
-    const last = rows.filter(watched).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0];
+    // (a season ticked off as seen in one go has one time: they are at its last episode)
+    const last = rows.filter(watched).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0) || (before(a, b) ? 1 : -1))[0];
     if (!last || !(last.updatedAt > 0) || now - last.updatedAt >= COMING_MS || !before(last, ep)) continue;
     if (apart(last, ep, order) <= COMING_EPISODES) return keep("someone else gets to it soon");
   }
