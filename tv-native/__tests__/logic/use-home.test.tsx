@@ -476,4 +476,38 @@ describe('news that comes while Home is being read', () => {
     expect(a.row('fresh')).toEqual(['a', 'b', 'c', 'landed']);
     expect(homes().length).toBe(2);
   });
+
+  test('the TV wakes and its question hangs on the line that is gone: Home is there soon after the new line, not when that is given up', async () => {
+    const p = start();
+    const a = await p.open();
+    await p.later(100);
+    await p.app('background');
+    await p.later(100);
+    let giveUp = () => {};
+    server.gate = new Promise<void>(r => (giveUp = r));
+    server.down = true;
+    await p.app('active');
+    await p.later(5000);
+    server.home = homeOf(['new', 'x', 'y']);
+    server.down = false;
+    server.gate = null;
+    await p.hear('welcome');
+    await p.later(4000);
+    expect(a.row('continue')).toEqual(['new', 'x', 'y']);
+    await p.act(async () => giveUp());
+    await p.later(1000);
+    expect(a.row('continue')).toEqual(['new', 'x', 'y']);
+  });
+
+  test('a start like any other, greeted by the server while its first read is on its way, reads once', async () => {
+    const p = start();
+    let come = () => {};
+    server.gate = new Promise<void>(r => (come = r));
+    await p.open();
+    await p.later(400);
+    await p.hear('welcome');
+    await p.act(async () => come());
+    await p.later(5000);
+    expect(homes().length).toBe(1);
+  });
 });

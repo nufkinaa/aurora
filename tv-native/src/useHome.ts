@@ -18,6 +18,8 @@ const IDLE_APPLY_MS = 5000;
 const VIEW_SETTLE_MS = 700;
 // Home shown again this soon after a read, with nothing played since: not read again.
 const FRESH_MS = 15000;
+// A question this old when the line comes back was asked of a line that was gone.
+const HANGS_MS = 3000;
 
 // The box's copy, when it may be painted: this profile's, this server's, at most a day old, and
 // filtered for the audience the profile has now.
@@ -170,7 +172,7 @@ export function useHome(profileId: string, live: boolean, look: React.RefObject<
   const readAt = useRef(0);
   const readGen = useRef(-1);
   const takenGen = useRef(-1); // the same, of the answer that was taken last
-  const missed = useRef(false); // the last one did not come
+  const owed = useRef(0); // an answer has not come: since when (1: it failed); 0 when it is here
   const news = useRef(false); // something changed since the last one was asked for
   const again = useCallback(() => {
     news.current = true;
@@ -185,13 +187,13 @@ export function useHome(profileId: string, live: boolean, look: React.RefObject<
     // (with nothing on screen yet even the answer from before the news is drawn, and asked again after)
     const anew = news.current && !!dataRef.current;
     if (anew) news.current = false;
-    readAt.current = Date.now();
+    owed.current = readAt.current = Date.now();
     readGen.current = historyGeneration();
     api
       .home(profileId, anew)
       .then(h => {
         if (!on) return;
-        missed.current = false;
+        owed.current = 0;
         // Something was played or taken off here while it was on its way: it may not know of that yet.
         if (readGen.current !== historyGeneration()) {
           again();
@@ -206,7 +208,7 @@ export function useHome(profileId: string, live: boolean, look: React.RefObject<
       })
       .catch(e => {
         if (!on) return;
-        missed.current = true;
+        owed.current = 1;
         if (!dataRef.current) setError(String(e?.message || e));
       });
     return () => {
@@ -229,8 +231,9 @@ export function useHome(profileId: string, live: boolean, look: React.RefObject<
         }
         again();
       }),
-      // (a TV that wakes asks before its Wi-Fi is back: once more when the line is)
-      onMessage('welcome', () => missed.current && again()),
+      // (a TV that wakes asks before its Wi-Fi is back, and is refused at once or waits for minutes: once more
+      // when the line is there)
+      onMessage('welcome', () => owed.current && Date.now() - owed.current > HANGS_MS && again()),
     ];
     return () => offs.forEach(off => off());
   }, [again, put]);
