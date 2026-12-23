@@ -347,6 +347,8 @@ const ACTIONS = [
         files += n;
         bytes += b;
       }
+      require("../media/stills").forget();
+      require("./imgvariant").forget();
       return `Removed ${files} files, ${mb(bytes)}.`;
     },
   },

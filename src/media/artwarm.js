@@ -59,6 +59,7 @@ const frames = async ({ breath = BREATH_MS } = {}) => {
   for (const show of [...scanner.index.shows].sort((a, b) => b.addedAt - a.addedAt)) {
     const eps = show.seasons.flatMap((s) => s.episodes).filter((e) => e.duration > 0 && !done.has(e.id));
     if (!eps.length) continue;
+    if ((await stillsLib().room()) <= 0) return made;
     const meta = show.imdbId ? discoverLib().metaOnFile(`series|${show.imdbId}`) : null;
     const pictured = new Set(((meta && meta.seasons) || []).flatMap((s) => s.episodes).filter((e) => e.thumbnail).map((e) => `${e.season}:${e.episode}`));
     for (const ep of eps) {
