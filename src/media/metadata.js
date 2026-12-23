@@ -5,6 +5,7 @@ const path = require("path");
 const { execFileSync } = require("child_process");
 const config = require("../config");
 const { JsonStore } = require("../lib/jsonstore");
+const { awake } = require("../lib/awake");
 
 const store = new JsonStore(path.join(config.DATA_DIR, "metadata-cache.json"), {});
 
@@ -168,6 +169,9 @@ const probe = (videoPath) => {
 // Files are still probed one at a time.
 const probeAsync = async (videoPath) => {
   if (!config.ffmpegAvailable) return null;
+  // (a drive that hangs: whoever waited here for its film waited for ever, and every film
+  // after it with them)
+  if (!(await awake(videoPath, { waitMs: 30 * 1000 }))) return null;
 
   let mtime;
   try {
