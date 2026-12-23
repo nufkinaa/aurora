@@ -36,6 +36,7 @@ const worker = ({ online = true } = {}) => {
     let answer = null;
     const req = more.request || new Request(url);
     handlers.fetch({ ...more, request: req, respondWith: (p) => { answer = p; }, waitUntil: () => {} });
+    if (more.late) more.late(); // (what happens before the server has answered)
     assert.ok(answer, `the worker answers ${url}`);
     const res = await answer;
     return { res, text: await res.clone().text() };
@@ -117,4 +118,14 @@ test("signing out, and entering or leaving a child's profile, drops the answers 
   assert.deepEqual(w.dropped, []);
   for (const p of ["auth/logout", "kids/enter", "kids/exit"]) w.pass(`https://aurora.test/api/${p}`);
   assert.deepEqual(w.dropped, Array(3).fill("aurora-api-v1"));
+});
+
+test("an answer that was on its way while somebody signed out is not kept after them", async () => {
+  const w = worker();
+  const url = "https://aurora.test/api/home?profile=d";
+  const kept = async () => { await new Promise((r) => setTimeout(r, 5)); return w.store.has(url); };
+  await w.ask(url, { late: () => w.pass("https://aurora.test/api/auth/logout") });
+  assert.equal(await kept(), false);
+  await w.ask(url);
+  assert.equal(await kept(), true, "the next person's is");
 });
