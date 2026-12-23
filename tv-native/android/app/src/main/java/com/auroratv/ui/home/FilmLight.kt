@@ -1,14 +1,14 @@
 package com.auroratv.ui.home
 
-import kotlin.math.exp
 import kotlin.math.max
+import kotlin.math.min
 
 /**
  * How far the film in the picture is, for the light on the horizon under it. Its player sends a word now and
  * then: which film (each has a number of its own), where it is, how long it is, whether it runs. Between two
  * of them the light goes on by itself, though not for long: a film that stands says nothing (the app was left
- * for a moment, its line gave out). Where a word differs, the light is there in a moment, faster or slower,
- * and never by going back. All times in ms.
+ * for a moment, its line gave out). It never goes back: ahead of the film it waits, behind it hurries a little,
+ * far behind it goes straight there (the website's: public/js/quietTrailer.js, lightOf). All times in ms.
  */
 class FilmLight {
   private var film = 0
@@ -17,7 +17,7 @@ class FilmLight {
   private var of = 0.0
   private var runs = false
   private var since = 0L
-  private var behind = 0.0 // the light, when the last word came
+  private var from = 0.0 // the light, when the last word came
   private var place = 0.0
 
   /** A film runs, or stands still for a moment; false: it has ended, or gone with its title. */
@@ -28,14 +28,15 @@ class FilmLight {
     val another = film != this.film
     // (the last words of one that is over)
     if (of <= 0 || over && !another) return false
-    if (another) place = at else go(now)
+    if (!another) go(now)
+    if (another || at - place > LOST) place = at
     this.film = film
     this.at = at
     this.of = of
     this.runs = runs
     over = false
     since = now
-    behind = at - place
+    from = place
     return another
   }
 
@@ -57,7 +58,8 @@ class FilmLight {
   private fun go(now: Long) {
     if (over || !runs) return
     val t = (now - since).coerceIn(0, ALONE).toDouble()
-    place = max(place, at + t - behind * exp(-t / MEETS))
+    val off = at - from
+    place = max(place, if (off > TOGETHER) min(from + HURRIES * t, at + t) else if (off < -TOGETHER) at + t else from + t)
   }
 
   fun clear() {
@@ -68,7 +70,9 @@ class FilmLight {
   }
 
   private companion object {
-    const val MEETS = 1200.0
+    const val TOGETHER = 300.0
+    const val LOST = 3000.0
+    const val HURRIES = 1.25
     const val ALONE = 3000L // (a word comes every two seconds: components/HeroTrailer.tsx)
   }
 }

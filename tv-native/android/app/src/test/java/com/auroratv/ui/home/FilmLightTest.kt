@@ -61,7 +61,7 @@ class FilmLightTest {
     // (back again: it waits for the film, which is not far behind)
     light.word(1, 19_900.0, long, true, 60_000)
     assertEquals(62, light.wait(1 / 1920.0, 60_000))
-    assertEquals(30_000 / long, run(60_000, 70_100, 40_100), 1e-4)
+    assertEquals(30_000 / long, run(60_000, 70_100, 40_100), .3e3 / long)
   }
 
   @Test
@@ -81,23 +81,29 @@ class FilmLightTest {
     assertEquals(20_000 / long, run(20_000, 24_000), 1e-9)
     light.word(1, 20_100.0, long, true, 24_100)
     assertEquals(20_000 / long, light.share(24_100), 1e-9)
-    assertEquals(30_000 / long, run(24_100, 34_000, 4000), 1e-5)
+    assertEquals(30_000 / long, run(24_100, 34_000, 4000), .3e3 / long)
   }
 
   @Test
-  fun `ahead of the film it slows down, behind it hurries, and it is even again within five seconds`() {
+  fun `ahead of the film it waits, behind it runs a quarter faster, far behind it goes straight there`() {
     light.word(1, 0.0, long, true, 0)
     run(0, 20_000, 0)
-    light.word(1, 19_000.0, long, true, 20_000) // (a word that came late)
-    assertEquals(24_000 / long, run(20_000, 25_000, 1000), 2e-4)
-    light.word(1, 26_000.0, long, true, 25_000)
-    assertEquals(light.share(25_000), light.share(25_010), 1e-3)
-    assertEquals(31_000 / long, run(25_000, 30_000, -1000), 3e-4)
-    // (far ahead: it waits)
-    light.word(1, 20_000.0, long, true, 30_000)
-    val p = light.share(30_000)
-    assertEquals(p, light.share(31_000), 1e-9)
-    assertEquals(40_000 / long, run(31_000, 50_000, 10_000), 1e-4)
+    // a second ahead: it stands for that second
+    light.word(1, 19_000.0, long, true, 20_000)
+    assertEquals(20_000 / long, light.share(20_990), 1e-9)
+    assertEquals(20_500 / long, light.share(21_500), 1e-9)
+    // two seconds behind: there in eight
+    light.word(1, 24_000.0, long, true, 23_000)
+    assertEquals(22_000 / long, light.share(23_000), 1e-9)
+    assertEquals(23_250 / long, light.share(24_000), 1e-9)
+    assertEquals(25_750 / long, run(24_000, 26_000, -1000), 1e-9)
+    assertEquals(33_000 / long, run(26_000, 32_000, -1000), .3e3 / long)
+    // more than three
+    light.word(1, 40_000.0, long, true, 32_000)
+    assertEquals(40_000 / long, light.share(32_000), 1e-9)
+    // three tenths are nothing: it goes on as it was
+    light.word(1, 41_250.0, long, true, 33_000)
+    assertEquals(42_000 / long, light.share(34_000), 1e-9)
   }
 
   @Test

@@ -208,10 +208,10 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
 
   /** Where the film is (src/components/HeroTrailer.tsx says it now and then). */
   fun onFilm(film: Int, at: Double, of: Double, runs: Boolean) {
-    if (filmLight.word(film, at, of, runs, SystemClock.uptimeMillis())) {
-      filmGlow = 0.0
-      goOn(true)
-    }
+    val another = filmLight.word(film, at, of, runs, SystemClock.uptimeMillis())
+    if (!filmLight.lit) return
+    if (another) filmGlow = 0.0
+    goOn(another)
     filmFade()
   }
 
@@ -226,7 +226,6 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
       filmGlow = it
       tip?.invalidate()
     }
-    tip?.invalidate()
   }
 
   private fun show() {
