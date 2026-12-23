@@ -84,6 +84,7 @@ export default function Settings({navigation}: Props) {
 
   // Back from a line goes to its group, from there out.
   const chosen = useRef<{requestTVFocus?: () => void} | null>(null);
+  const lines = useRef<{requestTVFocus?: () => void} | null>(null);
   const inside = useRef(false);
   useFocusFallback(chosen);
   useFocusEffect(
@@ -125,6 +126,8 @@ export default function Settings({navigation}: Props) {
                 edgeLeft
                 hasTVPreferredFocus={on}
                 accessibilityLabel={on ? `${p.label}, chosen` : p.label}
+                // (its lines are beside it already; OK goes to them, as RIGHT does)
+                onPress={() => lines.current?.requestTVFocus?.()}
                 onFocusChange={f => {
                   if (!f) return;
                   inside.current = false;
@@ -142,7 +145,7 @@ export default function Settings({navigation}: Props) {
           })}
         </TVFocusGuideView>
       </View>
-      <TVFocusGuideView key={part} autoFocus trapFocusUp trapFocusDown trapFocusRight style={styles.pane}>
+      <TVFocusGuideView key={part} ref={lines as never} autoFocus trapFocusUp trapFocusDown trapFocusRight style={styles.pane}>
         <ScrollView ref={scroll} {...keep.scrollProps} fadingEdgeLength={FADE} showsVerticalScrollIndicator={false} contentContainerStyle={[styles.lines, {paddingBottom: safeBottom + spacing.lg}]}>
           <KeepInViewProvider value={reveal}>
             {part === 'account' ? <Account {...shared} /> : null}
