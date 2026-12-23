@@ -1,7 +1,8 @@
 // A start: the screen's rate and the film's first bytes are asked for at once, and the player gets the film
 // only when the screen has settled (src/playback/parts/load.ts, arm.ts; ahead.ts).
 import {act} from 'react-test-renderer';
-import {close, film, mockServer, mockVideo, open, report, start, wait} from './player-rig';
+import * as tier from '../../src/perfTier';
+import {close, film, key, mockServer, mockVideo, open, press, report, start, wait} from './player-rig';
 
 const {NativeModules} = jest.requireMock('react-native') as {NativeModules: Record<string, unknown>};
 const MB = 1048576;
@@ -143,6 +144,22 @@ test('a film that stopped is opened again AT its place: its beginning is never d
   const seeks = mockVideo.seeks.length;
   await act(async () => mockVideo.props.onLoad({duration: 6000, naturalSize: {}, audioTracks: [{selected: true}]}));
   expect(mockVideo.seeks.length).toBe(seeks);
+});
+
+test('the lighter picture of a heavy film: a TV with little memory keeps film behind it by the weight of what plays', async () => {
+  jest.spyOn(tier, 'isLowRam').mockReturnValue(true);
+  jest.spyOn(tier, 'deviceInfo').mockReturnValue({memoryClass: 256} as never);
+  mockServer.features = {};
+  const behind = () => mockVideo.props.source.bufferConfig.backBufferDurationMs;
+  await open({...film, sizeBytes: 30e9}); // (40 Mbit/s)
+  await start(600);
+  expect(behind()).toBe(10000);
+  await key('menu');
+  await press('Less data');
+  await wait(1000);
+  expect(source()!.uri).toContain('v=h264-720');
+  expect(behind()).toBe(25000); // (ten seconds back is still there, as in any light film)
+  jest.restoreAllMocks();
 });
 
 test('left before it plays: what was held of it goes', async () => {
