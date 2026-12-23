@@ -71,3 +71,24 @@ test("another copy that takes the film's place during the reading is read itself
   assert.equal(sublang.forVideo(film), null, "the old copy's language is not the new one's");
   assert.ok(!sublang.known(film));
 });
+
+test("a language in the FILM's name is not its subtitles' language", () => {
+  const scanner = H.S("media/scanner");
+  const put = (folder, ...names) => {
+    fs.mkdirSync(path.join(dir, folder), { recursive: true });
+    for (const n of names) fs.writeFileSync(path.join(dir, folder, n), "x");
+  };
+  const korean = "Parasite.2019.KOREAN.1080p.BluRay.x264";
+  put("Parasite (2019)", `${korean}.mkv`, `${korean}.Hebrew.srt`, `${korean}.Hebrew 2.srt`, `${korean}.English.srt`, `${korean}.Korean.srt`);
+  put("The English Patient (1996)", "The English Patient (1996).mkv", "The English Patient (1996).he.srt");
+  put("Ice Age (2002)", "Ice.Age.2002.1080p.mkv", "Ice Age (2002).srt");
+  put("French Kiss (1995)", "French.Kiss.1995.720p.mkv", "French Kiss (1995) heb.srt");
+  put("Up (2009)", "Up.2009.1080p.mkv", "2_English.srt", "3_Heb.srt");
+  scanner.scan();
+  const tracks = (title) => scanner.index.movies.find((m) => m.title === title).subtitles.map((t) => `${t.label}/${t.lang}`).sort();
+  assert.deepEqual(tracks("Parasite"), ["English/en", "Hebrew 2/he", "Hebrew/he", "Korean/ko"]);
+  assert.deepEqual(tracks("The English Patient"), ["Hebrew/he"]);
+  assert.deepEqual(tracks("Ice Age"), ["Ice Age (2002)/undefined"], "nothing says it: its text is read");
+  assert.deepEqual(tracks("French Kiss"), ["Hebrew/he"]);
+  assert.deepEqual(tracks("Up"), ["English/en", "Hebrew/he"]);
+});

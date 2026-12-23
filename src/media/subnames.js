@@ -103,14 +103,24 @@ for (const [alias, name] of [
 
 const NO_LANGUAGE = /^(und|unknown|mis|mul|zxx|qaa|none|n\/a)$/i;
 
+// Tags that are ordinary words or names: in front of other words they are read as one ("Ice Age",
+// "It (2017)", "Mr Bean", "In English"), unless only a region, a script or a track's flags follow.
+const WORDS_TOO = new Set(("no is it in he my be am id hi la el de da et mr ms ne si pa uk ice sin cat ben dan may mar mon " +
+  "mac fin per arm lit bel est kat pan").split(" "));
+const AFTER_TAG = /^(?:[a-z]{2}|\d|\d{3}|[a-z]+\d[a-z\d]*|hans|hant|latn|cyrl|arab|guru|forced|sdh|full|subs?|subtitles?|signs?|songs?|commentary|track|default|srt|dub|dubbed|original|audio|stereo|mono|surround|aac|dts)$/;
+const headLang = (raw, cut) => {
+  const head = raw.split(cut)[0];
+  if (WORDS_TOO.has(head) && !raw.slice(head.length).split(/[^\p{L}\p{N}]+/u).every((w) => !w || AFTER_TAG.test(w))) return null;
+  return BY_TAG.get(head) || BY_NAME.get(head) || null;
+};
+
 // A language tag as it arrives ("eng", "he", "iw", "pt-BR", "zh-Hans",
 // "English") -> { name, code (ISO 639-1 when there is one), tag3 } | null.
 const normLang = (tag) => {
   if (tag == null) return null;
   const raw = String(tag).trim().toLowerCase();
   if (!raw || NO_LANGUAGE.test(raw)) return null;
-  const head = raw.split(/[-_ ]/)[0];
-  return BY_TAG.get(raw) || BY_TAG.get(head) || BY_NAME.get(raw) || BY_NAME.get(head) || null;
+  return headLang(raw, /[-_ ]/);
 };
 
 // ---------- what a track title says ----------
@@ -153,7 +163,7 @@ const titleFacts = (title, langName) => {
   out.commentary = COMMENTARY_RE.test(t);
   if (isJunkTitle(t)) return out;
   // a title that is a language name of its own (an untagged track titled "Hebrew")
-  const titleLang = normLang(t) || normLang(t.split(/[\s(\[,.:;\/-]+/)[0]);
+  const titleLang = normLang(t) || headLang(t.toLowerCase(), /[\s(\[,.:;\/-]+/);
   if (titleLang) out.name = titleLang.name;
   // take out the language name(s), the flags and the generic words
   let rest = t;

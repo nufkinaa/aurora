@@ -138,3 +138,13 @@ test("audio tracks that are not the film's own sound, and which of two dubs in o
   assert.equal(audioName({ language: "spa", title: "Latin American Spanish" }).region, "latin american");
   assert.equal(of("English").region, undefined);
 });
+
+test("a title that is a sentence, not a tag, names no language: 'Ice Age' is not Icelandic", () => {
+  for (const t of ["Ice Age", "It (2017)", "No Time to Die", "In English", "Mr Bean", "Ben-Hur", "El Camino"]) assert.equal(n.normLang(t), null, t);
+  // …and is not taken for one, so that its text is read
+  assert.equal(label(null, "Ice Age", {}, { lang: "eng" }), "English");
+  for (const [t, name] of [["he-IL", "Hebrew"], ["he forced", "Hebrew"], ["It 5.1", "Italian"], ["no", "Norwegian"], ["be-BY", "Belarusian"], ["Rus Dub, Blu-ray CEE", "Russian"], ["ENG BluRay", "English"], ["Spanish (Latin America)", "Spanish"]]) {
+    assert.equal((n.normLang(t) || {}).name, name, t);
+  }
+  assert.equal(label(null, "he.sdh"), "Hebrew (SDH)");
+});

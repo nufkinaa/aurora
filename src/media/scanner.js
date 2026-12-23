@@ -327,6 +327,7 @@ const subtitleBelongsTo = (subBase, videoBase) => {
   );
 };
 
+const wordsOf = (s) => s.toLowerCase().split(/[^\p{L}]+/u).filter(Boolean);
 const KNOWN_LANGUAGE_WORDS = new Set(Object.values(LANGUAGE_NAMES).map((n) => n.toLowerCase()));
 const externalSubtitleLabel = (subFile, videoFile) => {
   const base = path.basename(subFile, path.extname(subFile));
@@ -352,16 +353,18 @@ const externalSubtitleLabel = (subFile, videoFile) => {
       if (lang) return `${lang} ${m[2]}`;
     }
   }
-  for (const token of base.toLowerCase().split(/[^a-z]+/)) {
-    if (known.has(token)) return token.charAt(0).toUpperCase() + token.slice(1);
-  }
+  // Only what the name adds to the video's: a film's own words name no language ("The English
+  // Patient.Hebrew.srt", "Parasite.2019.KOREAN.1080p.Hebrew.srt", "Ice Age (2002).srt")
+  const own = wordsOf(videoBase);
+  const added = wordsOf(base).filter((w) => {
+    const i = own.indexOf(w);
+    if (i >= 0) own.splice(i, 1);
+    return i < 0;
+  });
+  for (const w of added) if (known.has(w)) return w.charAt(0).toUpperCase() + w.slice(1);
 
-  let label = base;
-  if (base.startsWith(videoBase)) {
-    const suffix = base.slice(videoBase.length).replace(/^[ ._\-()[\]]+/, "");
-    if (suffix) label = suffix;
-  }
-  return languageName(label) || label;
+  const suffix = base.startsWith(videoBase) ? base.slice(videoBase.length).replace(/^[ ._\-()[\]]+/, "") : "";
+  return languageName(suffix || added.join(" ")) || suffix || base;
 };
 
 // The subtitle and video files of a folder with their names less the ending. A season's folder is
@@ -413,11 +416,12 @@ const findSubtitleFiles = (dir, videoFile, extraDirs = []) => {
 // stream the file left untagged, the language media/sublang.js read off its text.
 const embeddedSubtitleTrack = (stream, detected) => subnames.subtitleName(stream, detected, stream.index);
 
-// The language a sidecar's label names ("Hebrew 2" -> he), or null.
+// The language a sidecar's label names ("Hebrew 2" -> he), or null: a label that is the
+// file's name as it stands ("French Kiss (1995)") names none.
 const labelLang = (label) => {
-  const l = subnames.normLang(String(label || "").replace(/\s+\d+$/, "")) ||
-    subnames.normLang(String(label || "").split(/[\s(]/)[0]);
-  return l ? l.code : null;
+  const name = label.replace(/\s+\d+$/, "");
+  const l = subnames.normLang(name);
+  return l && l.name === name ? l.code : null;
 };
 
 // Two different tracks can arrive with the same name (a sidecar called "English"
