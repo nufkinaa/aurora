@@ -203,7 +203,11 @@ const json = async (url, options = {}, attempt = 0) => {
     let msg = "";
     let body = null;
     try { body = JSON.parse(await readText(res, url, giveUp)); msg = (body && body.error) || ""; } catch {}
-    const err = new Error(msg || (res.status >= 500 ? NO_WORDS : `${res.status} ${url}`));
+    // `net`: nobody answered. The worker says so ("offline", sw.js), or a proxy without a word of
+    // Aurora's, as while Aurora starts again.
+    const away = res.status === 503 && msg === "offline";
+    const err = new Error(away ? NO_ANSWER : msg || (res.status >= 500 ? NO_WORDS : `${res.status} ${url}`));
+    if (away || (!msg && res.status >= 502 && res.status <= 504)) err.net = true;
     // the status, and the one flag a caller acts on: "ask for the household PIN"
     err.status = res.status;
     if (body && body.pinRequired) err.pinRequired = true;

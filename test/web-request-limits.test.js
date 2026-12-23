@@ -103,6 +103,23 @@ test("a press that did not get through says so in words: never the browser's own
     await settle();
     assert.equal(o.error.status, 502);
     assert.equal(o.error.message, "Something went wrong on the server. Try again in a moment.");
+    assert.equal(o.error.net, true, "nobody answered");
+  });
+});
+
+test("the worker's own \"offline\" is no word for a person; a refusal in Aurora's words stays one", async (t) => {
+  const { api } = await load("api.js");
+  await withPage(t, async ({ calls }) => {
+    const said = async (body, status) => {
+      const o = outcome(api.item("m1"));
+      await settle();
+      calls.at(-1).resolve(jsonResponse(body, status));
+      await settle();
+      return [o.error.message, !!o.error.net, o.error.status];
+    };
+    assert.deepEqual(await said({ error: "offline" }, 503), ["Can't reach Aurora. Check your connection and try again.", true, 503]);
+    assert.deepEqual(await said({ error: "Couldn't reach the source provider." }, 502), ["Couldn't reach the source provider.", false, 502]);
+    assert.deepEqual(await said({ error: "Not found" }, 404), ["Not found", false, 404]);
   });
 });
 
