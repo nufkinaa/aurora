@@ -2,7 +2,7 @@
 // language; from which second. And the screen takes the film's own frame rate before the first picture.
 import {useEffect} from 'react';
 import {assetUrl} from '../../api';
-import {matchFrameRate, restoreFrameRate, setPassthrough, setPlayerTuning} from '../../av';
+import {knownNoMode, matchFrameRate, restoreFrameRate, setPassthrough, setPlayerTuning} from '../../av';
 import {readPlay, wantsFrameRate} from '../../avCaps';
 import {clearImageMemory} from '../../perfTier';
 import {personNow} from '../../personSync';
@@ -104,14 +104,16 @@ export const askRate = (p: Session) => {
   };
   if (p.stream || !wantsFrameRate(personNow()?.matchFrameRate, fps)) return ready();
   const t0 = Date.now();
-  // (a phone's own screen changes its rate without going dark, or never says that it did: nothing waits)
-  if (PHONE) ready();
+  // (a phone's own screen changes its rate without going dark, or never says that it did: nothing waits;
+  // nor where the answer is known: many a TV has one rate)
+  const waits = !PHONE && !knownNoMode(fps);
+  if (!waits) ready();
   matchFrameRate(fps, PHONE ? 0 : Math.max(0, tuning().rateSettleMs - BUILD_MS)).then(r => {
     console.log(
       `[av] frame rate ${fps}: ${r.switched ? `${r.fromHz} → ${r.toHz} Hz, settled in ${r.ms} ms${r.timedOut ? ' (timed out)' : ''}` : `not switched (${r.reason || '-'})`}`,
     );
     p.mark('fps', {fps, switched: !!r.switched, from: r.fromHz ?? null, to: r.toHz ?? null, ms: r.ms ?? Date.now() - t0, sound: r.soundMs ?? null});
-    if (!PHONE) ready();
+    if (waits) ready();
   });
 };
 

@@ -144,6 +144,7 @@ const watchOutputs = (n: AvNative) => {
   n.watchOutputs();
   DeviceEventEmitter.addListener('AuroraAvOutputs', () => {
     hung = {};
+    noMode.clear();
     lookAgain();
   });
   AppState.addEventListener('change', s => s === 'active' && lookAgain());
@@ -218,6 +219,17 @@ export const noteHeard = async (form: string) => {
  *  switched" (no matching mode, already right, no native side) is as good as
  *  any for the caller, which starts the film either way. */
 export const matchFrameRate = async (fps: number, settleMs: number): Promise<FrameRateResult> => {
+  const r = await askMode(fps, settleMs);
+  if (/^no mode/.test(r.reason || '')) noMode.add(fps);
+  else noMode.delete(fps);
+  return r;
+};
+// The rates this screen has said it has no mode for. It is asked again all the same (that also calls a
+// restore off), but a film need not wait to hear it a second time.
+const noMode = new Set<number>();
+export const knownNoMode = (fps: number) => noMode.has(fps);
+
+const askMode = async (fps: number, settleMs: number): Promise<FrameRateResult> => {
   const n = native();
   if (!n || typeof n.matchFrameRate !== 'function') return {switched: false, reason: 'no native side'};
   try {

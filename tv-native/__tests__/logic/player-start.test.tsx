@@ -43,6 +43,32 @@ test('the first bytes set out while the screen changes; the player waits for the
   expect(source()).toMatchObject({uri: 'http://srv/stream/file/f1'});
 });
 
+test('a screen without a mode for the film says so once: the next film does not wait to hear it again', async () => {
+  const answers: ((r: unknown) => void)[] = [];
+  match.mockImplementation(() => new Promise(r => void answers.push(r)));
+  const other = {...direct, play: {mode: 'direct', fps: 25}};
+  await open(other);
+  await wait(2000);
+  expect(source()).toBeUndefined(); // (it may have one)
+  await act(async () => answers.pop()!({switched: false, reason: 'no mode for 25.0 fps'}));
+  await wait(50);
+  expect(source()).toMatchObject({uri: 'http://srv/stream/file/f1'});
+  await close();
+  mockVideo.props = {};
+  await open(other);
+  expect(source()).toMatchObject({uri: 'http://srv/stream/file/f1'});
+  expect(match).toHaveBeenCalledTimes(2); // (asked all the same: the restore of the film before is called off)
+  await close();
+  // another screen, with such a mode: heard, and waited for from then on
+  await act(async () => answers.pop()!({switched: true, ms: 600}));
+  mockVideo.props = {};
+  await open(other);
+  await wait(2000);
+  expect(source()).toBeUndefined();
+  await act(async () => answers.pop()!({switched: true, ms: 600}));
+  match.mockImplementation(() => new Promise(r => (settled = () => r({switched: true, ms: 600}))));
+});
+
 test('a resume: from the last known place at once, from where it really is when the history has come', async () => {
   let history: (v: unknown) => void = () => {};
   mockServer.stateKept = saved;
