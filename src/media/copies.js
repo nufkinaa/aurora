@@ -8,17 +8,9 @@
 // lib/inuse.js. Which copy may go: deletable().
 const fs = require("fs");
 const path = require("path");
-const { titleKey: norm } = require("../lib/util");
+const { titleKey: norm, pathKey } = require("../lib/util");
 
 const LIVE = ["pending", "approved", "downloading", "done"];
-
-// Paths compare the way the file system does: case-blind on Windows.
-const samePath = (a, b) => {
-  if (!a || !b) return false;
-  const x = path.resolve(a);
-  const y = path.resolve(b);
-  return process.platform === "win32" ? x.toLowerCase() === y.toLowerCase() : x === y;
-};
 
 // "1080p" from what the file really is (its probed height), else from its
 // name, else from what the download said it was.
@@ -66,18 +58,19 @@ const group = (files, jobs) => {
     }
     return x;
   };
-  for (const f of files) g(f.key, f).copies.push({ ...f, jobs: [] });
+  const byPath = new Map(); // (every finished job asks for its file, among thousands)
+  for (const f of files) {
+    const copy = { ...f, jobs: [] };
+    g(f.key, f).copies.push(copy);
+    if (f.abs) byPath.set(pathKey(f.abs), copy);
+  }
   for (const j of jobs) {
     if (!LIVE.includes(j.status)) continue;
     // A finished job belongs to the file it wrote.
     if (j.status === "done" && j.destPath) {
-      let home = null;
-      for (const x of byKey.values()) {
-        home = x.copies.find((c) => samePath(c.abs, j.destPath));
-        if (home) break;
-      }
-      if (home) { home.jobs.push(j); continue; }
       // (a finished job whose file is gone is history the queue prunes itself)
+      const home = byPath.get(pathKey(j.destPath));
+      if (home) home.jobs.push(j);
       continue;
     }
     if (!j.key) continue;
@@ -181,18 +174,14 @@ const collect = () => {
     }
   }
   const chosen = profiles.chosenVersions();
-  const rootOf = (abs) => {
-    for (const kind of ["movies", "shows"]) {
-      const roots = config.LIBRARIES[kind] || [];
-      for (let i = 0; i < roots.length; i++) if (inside(roots[i], abs)) return { kind, i, root: roots[i] };
-    }
-    return null;
-  };
+  // (the scanner's paths begin with the library folder as it is written in the settings)
+  const roots = ["movies", "shows"].flatMap((kind) => (config.LIBRARIES[kind] || []).map((root, i) => ({ kind, i, at: path.join(root, path.sep) })));
   // Sizes and dates come from the scan for indexed files (a library is thousands of
   // them); only the unindexed extra videos of a movie folder are stat'ed.
   const fileRow = (abs, base, known) => {
-    const r = rootOf(abs);
+    const r = roots.find((x) => abs.startsWith(x.at));
     if (!r) return null;
+    const display = abs.slice(r.at.length).split(path.sep).join("/");
     let size = known ? known.sizeBytes : 0;
     let addedAt = known ? known.addedAt : 0;
     if (!known) {
@@ -204,8 +193,8 @@ const collect = () => {
     return {
       ...base,
       abs,
-      ref: refOf(r.kind, r.i, r.root, abs),
-      display: path.relative(r.root, abs).split(path.sep).join("/"),
+      ref: `${r.kind}:${r.i}:${display}`,
+      display,
       fileName: path.basename(abs),
       sizeBytes: size || 0,
       addedAt: addedAt || 0,
@@ -288,8 +277,9 @@ const view = () => {
 // The live group + copy a ref names, or null when that file is not one of a title's copies.
 const findCopy = (abs) => {
   const { files, jobs } = collect();
+  const want = pathKey(abs);
   for (const grp of group(files, jobs)) {
-    const copy = grp.copies.find((c) => samePath(c.abs, abs));
+    const copy = grp.copies.find((c) => pathKey(c.abs) === want);
     if (copy) return { grp, copy };
   }
   return null;
