@@ -389,3 +389,20 @@ test("the admin said yes to a download on a full disk: its next copy needs no se
   await run(9 * 60);
   assert.deepEqual([jobOf(id).status, jobOf(id).infoHash], ["downloading", B]);
 });
+
+test("a next copy the disk has no room for is the one that starts when the admin says yes", async () => {
+  await reset();
+  const [A, B] = ["a", "b"].map(HASH);
+  engine.define(A);
+  engine.define(B);
+  const req = film(A);
+  sources[req.imdbId] = [source(A), source(B)];
+  const id = await start(req);
+  config.DOWNLOAD_MIN_FREE_PERCENT = 100;
+  await run(9 * 60);
+  assert.equal(jobOf(id).status, "pending");
+  downloads.approve(id);
+  await flush();
+  assert.deepEqual([jobOf(id).status, jobOf(id).infoHash], ["downloading", B]);
+  assert.ok(engine.log.purged.includes(A), "the dead one's bytes are gone");
+});

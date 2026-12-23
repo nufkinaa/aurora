@@ -2549,23 +2549,24 @@ const switchSource = async (job, rec, { kind, why, lead }) => {
       if (!keep) purgeAfterSwitch(job, old.infoHash);
       return waitAndRetry(job, rec, (pick && pick.reason) || "no other copy");
     }
-    // 5. the disk has to take it (unless the admin said yes to it: see approve())
+    // 5. it is the job's copy from here on, also when the disk makes it wait: the admin's yes
+    // starts this one, not the one just given up on
+    const src = asSource(pick.source);
+    adopt(job, src);
+    job.progress = 0;
+    if (!keep) purgeAfterSwitch(job, old.infoHash);
+    // 6. the disk has to take it (unless the admin said yes to it: see approve())
     const gate = job.autoApproved === false ? { ok: true } : diskGate(job.type, pick.source.sizeBytes, job.id);
     if (!gate.ok) {
-      if (!keep) purgeAfterSwitch(job, old.infoHash);
       stopActive(job.id, "the next copy does not fit on the disk");
       return demote(job, gate.reason);
     }
-    // 6. switch, in place
-    const src = asSource(pick.source);
-    adopt(job, src);
-    if (!keep) purgeAfterSwitch(job, old.infoHash);
+    // 7. start it, in the same slot
     const att = newAttempt("original", src, seams.clock());
     rec.main = att;
     rec.health = null;
     rec.whyNot = null;
     job.phase = "finding";
-    job.progress = 0;
     job.downloadSpeed = 0;
     job.peers = 0;
     job.etaSec = null;
