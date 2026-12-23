@@ -3,7 +3,7 @@
 import { api } from "../api.js";
 import { track } from "../usage.js";
 import { netTier, dataMode, slowNoteDue, slowNoteShown, slowNoteDismissed } from "../net.js";
-import { FILM_PEAK_RATIO } from "../playstart.js";
+import { FILM_PEAK_RATIO, easyStart } from "../playstart.js";
 import { preparedFor, lineKbps, resumePoint, jitUrlFor, wholeUrlFor, ladderMixedOk, streamBeatsFile, copyBeatsFile } from "./start.js";
 import { preflight } from "./hls.js";
 
@@ -264,6 +264,8 @@ export const addBegin = (player) => {
       // (encoders busy) is the same single stream again: the caller keeps what it has, instead
       // of restarting it every ten seconds.
       if (useLadder && startH && !r.text.includes(`v=h264-${startH}`)) return false;
+      // (not where the second matters: a remote's, a watch party's)
+      if (atStart && !remoteStart && !(player.inParty && player.inParty())) fromSec = easyStart(r.text, fromSec);
     }
     if (player.exited) return true; // switched-to-nothing: just don't start legacy
     mark("path", { path: useLadder ? "ladder" : "jit", from: fromSec || 0 });

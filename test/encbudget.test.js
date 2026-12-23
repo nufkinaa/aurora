@@ -425,7 +425,7 @@ test("the order things degrade in: a lower rung that fits → a short wait → t
       assert.match(none.message, /Server is busy/);
       assert.ok(asked.includes("wait"), "it waited for room first");
       // …and if room appears during the wait, the full ladder is the answer
-      const soon = await ladder.master(entry, { key, input: "x", query: { top: "h264" }, jit: { encodeDeclined: () => null, encodeRoom: (() => { let n = 0; return () => n++ > 3; })(), encodeRoomSoon: async () => true } });
+      const soon = await ladder.master(entry, { key, input: "x", query: { top: "h264" }, jit: { encodeDeclined: () => null, encodeRoom: (() => { let n = 0; return () => n++ > 2; })(), encodeRoomSoon: async () => true } });
       assert.equal(soon.status, undefined);
       assert.equal(soon.rungs[0].name, "h264");
       // the rung asked for with need=1 is admitted as essential

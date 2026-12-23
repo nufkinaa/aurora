@@ -288,8 +288,9 @@ export const forgetWarm = (prefix = "") => {
   if (!prefix || "/api/home".startsWith(prefix)) homeInFlight.clear();
 };
 
-const post = (url, body) =>
+const post = (url, body, more = null) =>
   json(url, {
+    ...more,
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -634,7 +635,7 @@ export const api = {
   // at, sentAt } when the position was reached earlier (sentAt is this device's clock, so its
   // offset does not matter), or { undo: true }.
   saveProgress: (id, itemId, position, duration, item, extra = null) =>
-    historyWrite(post(`/api/profiles/${id}/progress`, { itemId, position, duration, item, ...(extra || {}) })),
+    historyWrite(post(`/api/profiles/${id}/progress`, { itemId, position, duration, item, ...(extra || {}) }, { keepalive: true })), // (it outlives a page that is closed)
   clearProgress: (id, itemId) =>
     historyWrite(json(`/api/profiles/${id}/progress/${encodeURIComponent(itemId)}`, { method: "DELETE" })),
   // What this person has watched, one line per film or show; one line of it gone, or (no key) all.

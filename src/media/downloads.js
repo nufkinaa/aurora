@@ -2851,7 +2851,7 @@ const finish = async (job, destPath) => {
   store.save();
 
   broadcast(job);
-  if (!job.smart) for (const who of new Set([job.profile, ...(job.also || [])])) if (who) realtime.homeMoved(who, { all: true }); // ("Ready to watch" has it from now)
+  if (!job.smart) for (const who of new Set([job.profile, ...(job.also || [])])) if (who) realtime.homeMoved(who); // ("Ready to watch" has it from now)
   scanner.enrich();
   // An episode's intro / recap / credits go on file NOW, while nobody is watching yet.
   // Fire-and-forget; the audio pass still runs after enrichment and its answer,

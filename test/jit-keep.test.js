@@ -121,3 +121,13 @@ test("sweepDisk: a disk short of space gives up kept dirs even under budget", as
   await jit.sweepDisk({ budget: 1e12, minFree: 10, free: () => free });
   assert.ok(fs.existsSync(b));
 });
+
+test("sweep: what the CPU encoded is still there the evening after; a copy, which is made again in a second, is not", async () => {
+  const sig = sigOf(copyInput);
+  const day = { made: { algo: 2, sig }, ageMs: 24 * 3600 * 1000, bytes: 10 };
+  const copy = mkDir("e-copy-g", day);
+  const enc = mkDir("e-film-h264-720-g", day);
+  await jit.sweepDisk({ budget: 1e9, free: () => Infinity });
+  assert.equal(fs.existsSync(copy), false);
+  assert.ok(fs.existsSync(enc));
+});

@@ -799,7 +799,11 @@ export const renderHome = async (root) => {
   };
   cleanups.push(onMessage("library_updated", again));
   // begun, finished or taken off on another device of yours
-  cleanups.push(onMessage("home_moved", (msg) => { if (msg.profile === pid && document.visibilityState === "visible") again(); }));
+  let movedMeanwhile = false; // (while this tab was not looked at)
+  cleanups.push(onMessage("home_moved", (msg) => {
+    if (msg.profile !== pid) return;
+    if (document.visibilityState === "visible") again(); else movedMeanwhile = true;
+  }));
   // marked as watched from a menu here: the large picture or the card moves on at once
   addEventListener("aurora-watched", refresh);
   cleanups.push(() => removeEventListener("aurora-watched", refresh));
@@ -812,8 +816,9 @@ export const renderHome = async (root) => {
     // (away for half an hour, with the app left open: a new visit, so another suggestion)
     const next = now - hidAt > AWAY_MS && scrollY < 40 && !(film && film.busy) && nextOf(picks, pick);
     if (next) { turnTo(next); turns = 0; waitTurn(); }
-    if (now - seenAt < 15000) return;
+    if (!movedMeanwhile && now - seenAt < 15000) return;
     seenAt = now;
+    movedMeanwhile = false;
     again();
   };
   document.addEventListener("visibilitychange", onVisible);

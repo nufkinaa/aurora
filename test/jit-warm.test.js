@@ -273,18 +273,22 @@ test("warm-up answers 'ready' for a segment on disk and 'no' outside the film or
   forget();
 });
 
-test("warm-up of an ENCODED rendition is refused while any encoder is running, here or elsewhere", () => {
+test("warm-up of an ENCODED rendition is refused where it does not fit beside the encoders that run, and while somebody waits for a piece", () => {
   forget();
-  let outside = 1;
+  let outside = 2; // (the budget of a server that has not measured itself: two)
   J.setOutsideEncodes(() => outside);
   try {
     const job = mkJob({ enc: true, title: "film" });
     const input = { ...fakeInput, enc: { videoArgs: [], audioRate: "96k" } };
-    assert.equal(jit.warmSegment(job.dir, job, input, 0), "refused", "an encode outside jit");
-    outside = 0;
+    assert.equal(jit.warmSegment(job.dir, job, input, 0), "refused", "two encodes outside jit");
+    outside = 1;
     const watched = mkJob({ enc: true, title: "someone else's film" });
     producer(watched, 0, 3);
-    assert.equal(jit.warmSegment(job.dir, job, input, 0), "refused", "another title's encoder");
+    assert.equal(jit.warmSegment(job.dir, job, input, 0), "refused", "one there and another title's here");
+    outside = 0;
+    watched.waiting = 1;
+    assert.equal(jit.warmSegment(job.dir, job, input, 0), "refused", "room, but that title's viewer is waiting for a piece");
+    watched.waiting = 0;
     assert.equal(job.producers.length, 0);
     assert.equal(J.warmStarts.length, 0, "a refusal is not charged to the minute's budget");
   } finally {
