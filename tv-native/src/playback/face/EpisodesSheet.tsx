@@ -7,6 +7,7 @@ import Icon from '../../components/Icon';
 import Line from '../../components/Line';
 import Sheet, {LIST_FADE, Say, sheetStyles} from '../../components/Sheet';
 import Words from '../../components/Words';
+import {oneOfEach} from '../../playerRules';
 import theme from '../../theme';
 import {nameOf} from '../parts/label';
 import {stillOf} from '../parts/next';
@@ -20,7 +21,7 @@ const SEEN = 0.95;
 
 const bare = (title?: string | null) => !title || /^Episode \d+$/.test(title);
 
-const Row = React.memo(function EpisodeRow({e, name, share, here, focus, onPick}: {e: Episode; name: string; share: number; here: boolean; focus: boolean; onPick: (e: Episode) => void}) {
+const Row = React.memo(function EpisodeRow({e, name, share, here, focus, onRest, onPick}: {e: Episode; name: string; share: number; here: boolean; focus: boolean; onRest: Session['restsOn']; onPick: (e: Episode) => void}) {
   const seen = !here && share >= SEEN;
   return (
     <View style={styles.row}>
@@ -29,6 +30,9 @@ const Row = React.memo(function EpisodeRow({e, name, share, here, focus, onPick}
         uiId="player.episodes.pick"
         hasTVPreferredFocus={focus}
         accessibilityLabel={`${name}, episode ${e.episode}${here ? ', you are watching this one' : seen ? ', watched' : ''}`}
+        onFocusChange={on => {
+          if (!here) onRest(e.id, on);
+        }}
         onPress={() => onPick(e)}
         style={styles.press}
         invert={ink => (
@@ -60,18 +64,22 @@ const Row = React.memo(function EpisodeRow({e, name, share, here, focus, onPick}
 export default function EpisodesSheet({p}: {p: Session}) {
   const showId = p.s.item!.showId!;
   const {id, profileId} = p;
-  const [show, setShow] = useState<Item | null>(null);
-  const [places, setPlaces] = useState<ProfileState['progress']>({});
+  // (drawn from what is known on this device: the places are asked for again beside it)
+  const [show, setShow] = useState<Item | null>(() => api.itemThere(showId, profileId) || null);
+  const [places, setPlaces] = useState<ProfileState['progress']>(() => api.stateKept(profileId)?.progress || {});
   const [names, setNames] = useState<Map<string, string | undefined>>(new Map());
   const [failed, setFailed] = useState(false);
   const [season, setSeason] = useState(p.s.item!.season ?? 0);
   const [moved, setMoved] = useState(false); // to another season: the focus stays on its word
   useEffect(() => {
     let live = true;
-    Promise.all([api.item(showId, profileId), api.state(profileId).catch(() => null)]).then(
-      ([one, st]) => {
+    api.state(profileId).then(
+      st => live && setPlaces(st.progress || {}),
+      () => {},
+    );
+    Promise.resolve(api.itemThere(showId, profileId) || api.item(showId, profileId)).then(
+      one => {
         if (!live) return;
-        setPlaces(st?.progress || {});
         setShow(one);
         if (!one.imdbId || !(one.seasons || []).some(s => s.episodes.some(e => bare(e.title)))) return;
         api
@@ -98,9 +106,11 @@ export default function EpisodesSheet({p}: {p: Session}) {
   const shareOf = (e: Episode) => {
     if (e.id === id) return p.dur ? p.cur / p.dur : 0;
     const at = places?.[e.id];
+    // (left in its credits it is watched, as on its page and on Home: the server says so)
+    if (at?.finished) return 1;
     return at?.duration ? at.position / at.duration : 0;
   };
-  const list = now?.episodes || [];
+  const list = useMemo(() => oneOfEach(now?.episodes || [], [id, ...(show?.chosenVersions || [])]), [now, show, id]);
   const at = Math.max(0, list.findIndex(e => e.id === id));
 
   return (
@@ -144,6 +154,7 @@ export default function EpisodesSheet({p}: {p: Session}) {
                 share={shareOf(e)}
                 here={e.id === id}
                 focus={!moved && index === at}
+                onRest={p.restsOn}
                 onPick={pick}
               />
             )}

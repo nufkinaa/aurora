@@ -77,7 +77,7 @@ export const useKeys = (p: Session) => {
       const act = backAction({
         onTop: p.navigation.isFocused(),
         menuOpen: !!s.panel && !dead(),
-        upNext: (!!s.upNext || !!s.series || !!s.how) && !s.ended && !s.stop && !dead(),
+        upNext: (!!s.upNext || !!s.series || !!s.how || s.skip === 'ask') && !s.ended && !s.stop && !dead(),
         chrome: !PHONE && s.controls && s.pictured && !s.stop,
         playing: !!s.uri && !s.error && !s.ended,
       });

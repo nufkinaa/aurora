@@ -75,8 +75,8 @@ describe('the marker', () => {
     expect(sheets()).toHaveLength(0);
     expect(light()).toBeCloseTo(mockVideo.seeks[0], 0);
     expect(said()).toContain('−'); // how much is left
+    await wait(5000); // (a report from far off just after a jump is of the old place, and not believed)
     await report(3000);
-    await wait(5000);
     await key('right'); // (the bar comes anew, at the place of now)
     expect(drawn().findAll(n => 'marks' in n.props)[0].props.x).toBeCloseTo(3010 / 6000, 5);
   });

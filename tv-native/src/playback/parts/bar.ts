@@ -56,7 +56,8 @@ export const addBar = (p: Session) => {
     p.hideTimer = setTimeout(
       () => {
         const s = p.s;
-        // never over a standing picture, a panel, or while the marker is moved: each of those asks again
+        // never over a standing picture, a panel, or while the marker is moved (under a card it goes too: it
+        // would stand there for good once the card is answered)
         if (p.gone || s.panel || s.paused || p.scrub.open) return;
         p.set({controls: false});
       },
