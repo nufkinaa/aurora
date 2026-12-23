@@ -1,4 +1,4 @@
-// "Play a file from this device" on the Downloads page: videos of this computer or phone,
+// "Play your own file" on the Downloads page: videos of this computer or phone,
 // with the subtitles each one found. One line until there is something; then a card a title.
 // A drop anywhere on the page, or one pick of any mix of videos, subtitles and folders, adds
 // them; a subtitle no video claimed asks which one it is for. js/localplay.js keeps the list,
@@ -69,7 +69,7 @@ export const yourFilesSection = () => {
   const addMenu = (ev) => (canFolder && matchMedia("(hover: hover)").matches
     ? openMenu(ev.currentTarget, [{ icon: icons.film, label: "Files", do: () => pickFiles() }, { icon: icons.plus, label: "A whole folder", do: () => pickFolder() }], { label: "Add" }) : pickFiles());
   const first = el("button", { type: "button", class: "line focusable lf-drop", "data-ui": "downloads.file", onclick: () => pickFiles() },
-    el("span", { class: "line-words" }, el("b", {}, "Play a file from this device"), el("small", {}, "A video of your own, with its subtitles. Nothing is uploaded.")), el("span", { class: "val" }, el("i", { class: "line-go", html: icons.chevronRight })));
+    el("span", { class: "line-words" }, el("b", {}, "Play your own file")), el("span", { class: "val" }, el("i", { class: "line-go", html: icons.chevronRight })));
   const reconnectBtn = el("button", { type: "button", class: "link-btn focusable lf-reconnect", hidden: true, onclick: () => doReconnect() });
   const cards = el("div", { class: "lf-cards" });
   const looseHost = el("div", { class: "lf-loose", hidden: true });

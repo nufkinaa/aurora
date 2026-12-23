@@ -61,7 +61,7 @@ export const openTitle = async (player, id) => {
       else {
         const rest = await import("../offlineRest.js").catch(() => null);
         if (rest && rest.unreachable(e)) { rest.restPlay(id); return null; }
-        if (e && e.status === 404) toast("That one isn't on the server any more");
+        if (e && e.status === 404) return goInstead((await import("../gone.js")).playInstead(e));
       }
       return goInstead("#/");
     }

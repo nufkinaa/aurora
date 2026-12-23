@@ -19,10 +19,11 @@ type Told = ProfileState['progress'] | undefined;
 type Play = (c: Saved) => void;
 
 export function hereGroup(items: HereItem[], room: {free: number; watched: Saved[]}): Group {
-  const bytes = items.reduce((n, i) => n + i.eps.reduce((m, e) => m + (e.sizeBytes || 0), 0), 0);
-  return {key: 'here', items, head: items.length ? <Room bytes={bytes} {...room} /> : null};
+  return {key: 'here', items, head: items.length ? <HereHead items={items} {...room} /> : null};
 }
-function Room({bytes, free, watched}: {bytes: number; free: number; watched: Saved[]}) {
+/** The words over what is on this phone, and what is coming onto it (`children`). */
+export function HereHead({items, free, watched, children}: {items: HereItem[]; free: number; watched: Saved[]; children?: React.ReactNode}) {
+  const bytes = items.reduce((n, i) => n + i.eps.reduce((m, e) => m + (e.sizeBytes || 0), 0), 0);
   const n = watched.length;
   return (
     <View style={s.head}>
@@ -32,8 +33,13 @@ function Room({bytes, free, watched}: {bytes: number; free: number; watched: Sav
         </Text>
         {n ? <Btn small quiet uiId="downloads.clearwatched" label={`Remove ${n} watched`} onPress={() => removeOffline(watched, `Removed ${n} watched`)} style={s.clear} /> : null}
       </View>
-      {free ? <Track share={bytes / (bytes + free)} style={s.track} /> : null}
-      <Text style={type.small}>{`${fmtSize(bytes)} used${free ? `, room for ${fmtSize(free)}` : ''}`}</Text>
+      {items.length ? (
+        <>
+          {free ? <Track share={bytes / (bytes + free)} style={s.track} /> : null}
+          <Text style={type.small}>{`${fmtSize(bytes)} used${free ? `, room for ${fmtSize(free)}` : ''}`}</Text>
+        </>
+      ) : null}
+      {children}
     </View>
   );
 }
