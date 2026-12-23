@@ -308,6 +308,19 @@ const once = (key, fn) => {
   return p;
 };
 
+// One episode looked up and kept: a month. One that has not aired, or only in the last days, a
+// day: its guests are not listed yet. One made while a source did not answer (now, or when the
+// title was looked up: without its TVMaze number nobody was asked for the guests) ten minutes.
+const NEW_MS = 3 * 24 * 3600 * 1000;
+const lookUp = (key, titleHit, season, episode) => once(key, async () => {
+  const f0 = failures;
+  const data = await buildEpisode(titleHit.data, season, episode);
+  const partial = failures !== f0 || !!titleHit.partial;
+  const had = store.get(key);
+  if (whole(had) && partial) return store.set(key, { ...had, at: Date.now() - EPISODE_TTL + EMPTY_TTL });
+  remember(key, data, (!data.guests.length && !data.overview) || Date.now() - Date.parse(data.aired) < NEW_MS, partial);
+});
+
 // The whole answer for the page. `season`/`episode` optional (series only).
 const get = async ({ type, imdbId, season = null, episode = null, rateKeys = [] }) => {
   type = type === "series" || type === "show" ? "series" : "movie";
@@ -336,10 +349,9 @@ const get = async ({ type, imdbId, season = null, episode = null, rateKeys = [] 
     const eKey = `e|${imdbId}|${season}|${episode}`;
     let eHit = store.get(eKey);
     if (!fresh(eHit, eHit && eHit.empty ? EMPTY_TTL : EPISODE_TTL)) {
-      const f1 = failures;
-      const data = await once(eKey, () => buildEpisode(title, season, episode));
-      remember(eKey, data, !data.guests.length && !data.overview, failures !== f1);
-      eHit = store.get(eKey);
+      const made = lookUp(eKey, hit, season, episode);
+      if (whole(eHit)) made.catch(() => {}); // (a month old: sent as it is, like the title)
+      else { await made; eHit = store.get(eKey); }
     }
     ep = eHit.data;
     // Someone stepping through a season asks for the next one next: have it
@@ -347,11 +359,7 @@ const get = async ({ type, imdbId, season = null, episode = null, rateKeys = [] 
     const next = (title._videos || []).find((v) => (v.season === season && v.episode === episode + 1) || (v.season === season + 1 && v.episode === 1));
     if (next) {
       const nKey = `e|${imdbId}|${next.season}|${next.episode}`;
-      if (!store.has(nKey) && !inflight.has(nKey)) {
-        once(nKey, () => buildEpisode(title, next.season, next.episode))
-          .then((data) => remember(nKey, data, !data.guests.length && !data.overview))
-          .catch(() => {});
-      }
+      if (!store.has(nKey)) lookUp(nKey, hit, next.season, next.episode).catch(() => {});
     }
   }
   const home = household([imdbId, ...rateKeys]);

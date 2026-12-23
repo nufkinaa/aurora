@@ -77,10 +77,58 @@ const EP = (n, airdate) => ({ id: n * 10, name: `E${n}`, airdate, summary: "What
 const GUESTS = (name) => ({ _embedded: { guestcast: cast([name]), guestcrew: [{ guestCrewType: "Director", person: { name: "Eve Stone" } }] } });
 const guests = (r) => r.episode.guests.map((g) => g.name);
 
+test("TVMaze does not answer while the title is looked up: the episode's guests are there once it does, not a month later", async (t) => {
+  const { later } = house(t);
+  world = { cinemeta: WORDS };
+  const ask = { type: "series", imdbId: "tt7100001", season: 1, episode: 1 };
+  assert.deepEqual(guests(await get(ask)), []);
+  later(HOUR);
+  world = { cinemeta: WORDS, lookup: { id: 5 }, cast: REGULARS, byNumber: { 1: EP(1, "2020-01-01") }, episode: { 10: { ...EP(1), ...GUESTS("Guest One") } } };
+  const r = await get(ask);
+  assert.equal(r.cast.length, 4);
+  assert.deepEqual(guests(r), ["Guest One"]);
+  assert.deepEqual(r.episode.directors, ["Eve Stone"]);
+});
+
+test("the next episode, looked up ahead while TVMaze fails, is asked for again", async (t) => {
+  const { later } = house(t);
+  world = { cinemeta: WORDS, lookup: { id: 5 }, cast: REGULARS, byNumber: { 1: EP(1, "2020-01-01") }, episode: { 10: { ...EP(1), ...GUESTS("Guest One") } } };
+  const ask = { type: "series", imdbId: "tt7100002", season: 1 };
+  await get({ ...ask, episode: 1 });
+  for (let i = 0; i < 50 && !asked.some((u) => u.includes("number=2")); i++) await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setTimeout(r, 50));
+  later(HOUR);
+  world.byNumber[2] = EP(2, "2020-01-02");
+  world.episode[20] = { ...EP(2), ...GUESTS("Guest Two") };
+  assert.deepEqual(guests(await get({ ...ask, episode: 2 })), ["Guest Two"]);
+});
+
+test("an episode looked at before it aired has its guests once it has", async (t) => {
+  const { later } = house(t);
+  world = { cinemeta: WORDS, lookup: { id: 5 }, cast: REGULARS, byNumber: { 1: EP(1, "2026-12-26") }, episode: { 10: EP(1) } };
+  const ask = { type: "series", imdbId: "tt7100003", season: 1, episode: 1 };
+  assert.deepEqual(guests(await get(ask)), []);
+  later(6 * DAY); // three days after it
+  world.episode[10] = { ...EP(1), ...GUESTS("Guest One") };
+  assert.deepEqual(guests(await get(ask)), ["Guest One"]);
+});
+
 test("TVMaze knows the show but not its cast right now: the billed names stand there, it is no anthology", async (t) => {
   house(t);
   world = { cinemeta: WORDS, lookup: { id: 5 } };
   const r = await get({ type: "series", imdbId: "tt7100004" });
   assert.equal(r.anthology, false);
   assert.deepEqual(r.cast.map((p) => p.name), ["Ada Lowe"]);
+});
+
+test("an episode looked up a month ago is sent at once and renewed behind the answer", async (t) => {
+  const { later } = house(t);
+  world = { cinemeta: WORDS, lookup: { id: 5 }, cast: REGULARS, byNumber: { 3: EP(3, "2020-01-03") }, episode: { 30: { ...EP(3), ...GUESTS("Guest One") } } };
+  const ask = { type: "series", imdbId: "tt7100005", season: 1, episode: 3 };
+  await get(ask);
+  later(40 * DAY);
+  world.episode[30] = { ...EP(3), ...GUESTS("Guest Two") };
+  assert.deepEqual(guests(await get(ask)), ["Guest One"]);
+  for (let i = 0; i < 100 && guests(await get(ask))[0] !== "Guest Two"; i++) await new Promise((r) => setTimeout(r, 20));
+  assert.deepEqual(guests(await get(ask)), ["Guest Two"]);
 });
