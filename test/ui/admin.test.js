@@ -273,6 +273,28 @@ ui.test("Make room, everything: a library with thousands of episodes nobody watc
   await page.locator("dialog", { hasText: /2,300\stitles stayed/ }).waitFor();
 });
 
+ui.test("an update, on a phone that is put away meanwhile: a lost connection is no restart, and one that is long over is seen", { viewport: PHONE, allow: [/Failed to load resource/] }, async ({ page, srv }) => {
+  const run = { id: "r1", title: "Update and restart", status: "running", output: "$ npm install" };
+  let polls = 0;
+  let restarted = false;
+  await page.route("**/api/admin/update-check*", (r) => r.fulfill({ json: { available: true } }));
+  await page.route("**/api/admin/actions/update-all/run", (r) => r.fulfill({ json: { run } }));
+  await page.route("**/api/admin/actions/runs/r1", (r) => (++polls === 2 ? r.abort() : r.fulfill(restarted ? { status: 404, json: { error: "No such run" } } : { json: run })));
+  await page.route("**/api/admin/home", async (r) => {
+    const response = await r.fetch();
+    const d = await response.json();
+    d.summary.uptimeSec = restarted ? 120 : 9000;
+    return r.fulfill({ response, json: d });
+  });
+  await openAdmin(page, srv, "server");
+  await page.click(".screen [data-do=update]");
+  await page.locator("dialog button", { hasText: "Update" }).click();
+  await until(() => polls > 3, "it goes on following the update");
+  await page.locator("dialog", { hasText: "Working on it" }).waitFor();
+  restarted = true;
+  await page.locator("dialog", { hasText: "Aurora is back" }).waitFor();
+});
+
 ui.test("a problem report: read, marked as fixed, off the list", async ({ page, srv, api, freshProfile }) => {
   const who = await freshProfile();
   await api.post("/api/reports", { text: "The sound is late", context: {} }, await api.as(who));
