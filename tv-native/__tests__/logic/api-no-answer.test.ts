@@ -28,3 +28,34 @@ test('a request that never arrived is in the report trail and in App health, as 
   expect(told.filter(e => e.includes('taste')).length).toBe(1);
   expect(told.filter(e => e.includes('watch-history')).length).toBe(1);
 });
+
+// ---- a server that is starting again behind its proxy: 502 without a word of Aurora's
+test('the proxy saying that nobody is there is no answer, and never printed as "502 /api/…"', async () => {
+  queue({status: 502, body: ''}, {status: 504, body: '<html>Gateway timeout</html>'});
+  for (let i = 0; i < 2; i++) {
+    const e = (await api.taste('p1').catch((x: unknown) => x)) as ApiError;
+    expect([e.status, e.message]).toEqual([0, 'Cannot reach server']);
+  }
+  // (App health still says which it was)
+  expect(JSON.stringify(tel.take())).toContain('502');
+});
+
+test("a 502 in Aurora's own words is a refusal, as before", async () => {
+  queue({status: 502, body: '{"error":"Couldn\'t load that franchise right now"}'});
+  await expect(api.taste('p1')).rejects.toMatchObject({status: 502, message: "Couldn't load that franchise right now"});
+});
+
+test('a play mark sent while the server starts again is held, and stays held until it is there', async () => {
+  queue({status: 502, body: ''});
+  await expect(api.playMark('m1', {name: 'stall'})).rejects.toBeInstanceOf(ApiError);
+  expect(heldMarkCount()).toBe(1);
+  // one answer got through, and then it was away again
+  queue({status: 200, body: '[]'}, {status: 502, body: ''});
+  await api.profiles();
+  await new Promise<void>(r => setTimeout(r, 30));
+  expect(heldMarkCount()).toBe(1);
+  queue({status: 200, body: '[]'}, {status: 200, body: '{"ok":true}'});
+  await api.profiles();
+  await marksWent();
+  expect(heldMarkCount()).toBe(0);
+});

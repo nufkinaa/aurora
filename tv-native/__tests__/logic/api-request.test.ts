@@ -34,8 +34,8 @@ test("an error status still carries the server's own words", async () => {
 });
 
 test('an error status with a page for a body falls back to the status line', async () => {
-  queue({status: 502, body: '<html>Bad gateway</html>'});
-  await expect(api.profiles()).rejects.toMatchObject({status: 502, message: '502 /api/profiles'});
+  queue({status: 500, body: '<html>Oh</html>'});
+  await expect(api.profiles()).rejects.toMatchObject({status: 500, message: '500 /api/profiles'});
 });
 
 // ---- the forced reset and the admin's sign-out (server 1.6.91, lib/resetgate.js)

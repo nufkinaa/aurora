@@ -1195,6 +1195,9 @@ async function send(path: string, options: RequestInit = {}, allow304 = false, q
     try {
       body = await res.json();
     } catch {}
+    // Without a word from Aurora: what stands before it (Caddy) says that nobody is there, as it does while
+    // the server starts again. That is no answer, not a refusal: waited for, held and said like one.
+    if (!body.error && res.status >= 502 && res.status <= 504) throw new ApiError(0, 'Cannot reach server');
     const err = new ApiError(res.status, body.error || `${res.status} ${path}`);
     if (body.pinRequired) err.pinRequired = true;
     if (typeof body.code === 'string') err.code = body.code;
