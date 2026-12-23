@@ -355,6 +355,20 @@ test("race: nothing healthy at that resolution → no race, an honest note, and 
   assert.equal(lookups, 1, "…and it is not looked up again every second");
 });
 
+test("race: the second source of a 'Wrong language' request is never one in that language", async () => {
+  await reset();
+  const [A, B, C] = ["a", "b", "c"].map(HASH);
+  for (const h of [A, B, C]) engine.define(h);
+  const req = movie(A);
+  sources[req.imdbId] = [source(A), source(B, { release: "Film.2020.RUSSIAN.1080p" }), source(C)];
+  const { job: made } = downloads.create(req);
+  jobOf(made.id).langFit = { want: ["en"], wrong: ["ru"] };
+  await flush();
+  engine.set(A, 1, 500, { speed: 2, seeders: 1, connections: 1 });
+  await run(330);
+  assert.deepEqual(jobOf(made.id).attempts.map((x) => x.infoHash), [A, C]);
+});
+
 test("race: never while someone is watching, a torrent stream plays, the line is busy, or at the speed cap", async () => {
   const slowJob = async () => {
     await reset();

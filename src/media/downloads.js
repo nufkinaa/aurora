@@ -2039,9 +2039,11 @@ const beginRace = async (job, rec, why) => {
     const t = seams.clock();
     if (!dlrace.shouldRace(candidateView(job, rec), raceEnv(t), cfg, t).race) return;
 
+    const accept = acceptFor(job);
     const pick = dlrace.chooseChallenger({
-      // (a release somebody reported bad here is never the second source)
-      job, streams: ((found && found.streams) || []).filter((x) => !x.badHere), history: sourceMemory.forTitle(dlrace.titleKey(job)),
+      // (a release somebody reported bad here is never the second source, nor one in the
+      // language a "Wrong language" request is there to get rid of)
+      job, streams: ((found && found.streams) || []).filter((x) => !x.badHere && (!accept || accept(x))), history: sourceMemory.forTitle(dlrace.titleKey(job)),
       live: otherSources(job.id), cfg, now: t,
     });
     if (!pick.source) {
