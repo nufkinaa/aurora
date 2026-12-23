@@ -1325,40 +1325,42 @@ const readLibrary = (): Promise<Library> =>
   readKept<Library>('/api/library', libraryKept, k => {
     libraryKept = k;
   });
-// The posters of one kind (the server's `?slim=1`): what a list draws, sorts and filters by. Asked again
-// it is a 304, so ten thousand titles are carried and read once, and kept once.
-const shelves = new Map<string, {who: string | null; etag: string | null; items: HeroItem[]}>();
-async function readShelf(kind: 'movie' | 'show'): Promise<HeroItem[]> {
+/** With the mark of the answer that is kept: 304 says it still holds. */
+const ask = (path: string, etag?: string | null): Promise<Response> =>
+  etag
+    ? send(path, {headers: {'If-None-Match': etag}}, true).catch(e => {
+        // An answer from the server (401, 500…) is the answer. Anything else — the line, or a network
+        // stack that will not carry a conditional read — is asked once more the plain way, so this can
+        // never be the reason a page stops refreshing.
+        if (e instanceof ApiError && e.status !== 0) throw e;
+        return send(path);
+      })
+    : send(path);
+// What nearly every page asks for and is nearly always what it was: the history (hundreds of KB for
+// somebody who watches a lot), My List, the downloads, the posters of one kind. Each is carried and read
+// once, and kept once; asked again it is a 304 and THE SAME OBJECT, which draws nothing again.
+const answers = new Map<string, {who: string | null; etag: string | null; value: unknown}>();
+async function readAgain<T, A = T>(path: string, take: (answer: A) => T = a => a as unknown as T): Promise<T> {
   const who = activeProfile;
-  const kept = shelves.get(kind);
-  const mine = kept && kept.who === who ? kept : null;
-  const path = `/api/library?slim=1&type=${kind}`;
-  const res = mine?.etag ? await send(path, {headers: {'If-None-Match': mine.etag}}, true).catch(() => send(path)) : await send(path);
-  if (mine && res.status === 304) return mine.items;
-  const l = await readJson<{movies?: HeroItem[]; shows?: HeroItem[]}>(res);
-  const items = (kind === 'show' ? l.shows : l.movies) || [];
-  for (const i of items) i.source = 'downloaded';
-  shelves.set(kind, {who, etag: res.headers.get('etag'), items});
-  return items;
+  const was = answers.get(path);
+  const mine = was && was.who === who ? was : null;
+  const res = await ask(path, mine?.etag);
+  if (mine && res.status === 304) return mine.value as T;
+  const value = take(await readJson<A>(res));
+  answers.set(path, {who, etag: res.headers.get('etag'), value});
+  return value;
 }
+// (the server's `?slim=1`: what a list draws, sorts and filters by)
+const readShelf = (kind: 'movie' | 'show') =>
+  readAgain(`/api/library?slim=1&type=${kind}`, (l: {movies?: HeroItem[]; shows?: HeroItem[]}) => {
+    const items = (kind === 'show' ? l.shows : l.movies) || [];
+    for (const i of items) i.source = 'downloaded';
+    return items;
+  });
 async function readKept<T>(path: string, last: Kept<T> | null, keep: (k: Kept<T>) => void): Promise<T> {
   const who = activeProfile;
   const kept = last && last.path === path && last.who === who ? last : null;
-  let res: Response;
-  if (kept?.etag) {
-    try {
-      res = await send(path, {headers: {'If-None-Match': kept.etag}}, true);
-    } catch (e) {
-      // An answer from the server (401, 500…) is the answer. Anything else —
-      // the line, or a network stack that will not carry a conditional read —
-      // is asked once more the plain way, so this can never be the reason
-      // Home's rows stop refreshing.
-      if (e instanceof ApiError && e.status !== 0) throw e;
-      res = await send(path);
-    }
-  } else {
-    res = await send(path);
-  }
+  const res = await ask(path, kept?.etag);
   if (kept && res.status === 304) return kept.value;
   const text = await res.text();
   if (kept && text === kept.text) {
@@ -1460,7 +1462,7 @@ registerProfileCache('api', () => {
   memoStore.clear();
   homeKept = null;
   libraryKept = null;
-  shelves.clear();
+  answers.clear();
   homeFlight = null;
   lastState = null;
 });
@@ -1925,7 +1927,7 @@ export const api = {
   /** The answer, kept as stars. `itemId` is what was playing; the server knows its title. */
   sayHow: (profileId: string, itemId: string, verdict: How) => post<{stars: number}>(`/api/profiles/${profileId}/verdict`, {itemId, verdict}),
   state: (profileId: string) =>
-    request<ProfileState>(`/api/profiles/${profileId}/state`).then(st => {
+    readAgain<ProfileState>(`/api/profiles/${profileId}/state`).then(st => {
       lastState = {profileId, at: Date.now(), st};
       return st;
     }),
@@ -2354,7 +2356,7 @@ export const api = {
   },
   // This profile's own download requests (`mine`), for the My downloads page.
   myDownloads: (profileId: string) =>
-    request<MyDownload[]>(`/api/downloads?profile=${encodeURIComponent(profileId)}`),
+    readAgain<MyDownload[]>(`/api/downloads?profile=${encodeURIComponent(profileId)}`),
   downloadSeen: (id: string, profile: string) =>
     post<{ok: boolean}>(`/api/downloads/${encodeURIComponent(id)}/seen`, {profile}),
   downloadCancel: (id: string, profile: string) =>
@@ -2402,7 +2404,7 @@ export const api = {
     post<{ok?: boolean; request?: unknown; error?: string}>('/api/auth/signup', fields),
 
   watchlist: (profileId: string) =>
-    request<{ items: HeroItem[] }>(`/api/profiles/${profileId}/watchlist`),
+    readAgain<{ items: HeroItem[] }>(`/api/profiles/${profileId}/watchlist`),
   toggleWatchlist: (
     profileId: string,
     itemOrRef: string | StreamRef,
