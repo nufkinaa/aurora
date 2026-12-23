@@ -1,0 +1,105 @@
+// What the apps measure and tell (usage.ts, telemetry.ts, trail.ts): the real modules, over a remote, a
+// clock, a store and a server that are stand-ins. `boot()` starts the app; again with the store it left,
+// and it is the next start of the same box.
+type Fn = (...a: any[]) => any;
+type Tel = {s?: 1; e?: {k: string; m: string; n: number; c?: Record<string, number>}[]; t?: [string, number, string?][]; u?: [string, string, string, number, 1?][]};
+type Batch = {profile: string; events: {n: string; p: Record<string, unknown>}[]; tel?: Tel};
+
+let sent: Batch[] = [];
+// what the server says to the next batch: a status, with its headers, or null when it is not there
+let answer: () => {status: number; headers?: Record<string, string>} | null = () => ({status: 200});
+const words = {error: console.error, warn: console.warn};
+
+const boot = (left: Map<string, string> | null = null) => {
+  jest.resetModules();
+  Object.assign(console, words);
+  const apps: Fn[] = [];
+  const remote: Fn[] = [];
+  const stub = jest.requireActual('./rn-stub.js');
+  jest.doMock('react-native', () => ({
+    ...stub,
+    AppState: {currentState: 'active', addEventListener: (_: string, fn: Fn) => (apps.push(fn), {remove: () => {}})},
+    TVEventHandler: {addListener: (fn: Fn) => (remote.push(fn), {remove: () => {}})},
+  }));
+  const store: Map<string, string> = require('@react-native-async-storage/async-storage').__store;
+  store.clear();
+  if (left) for (const [k, v] of left) store.set(k, v);
+  const usage = require('../../src/usage') as typeof import('../../src/usage');
+  const tel = require('../../src/telemetry') as typeof import('../../src/telemetry');
+  const trail = require('../../src/trail') as typeof import('../../src/trail');
+  const {clearProfileCaches} = require('../../src/profileScope') as typeof import('../../src/profileScope');
+  require('../../src/api').setBaseUrl('http://tv.test');
+  return {
+    usage,
+    tel,
+    trail,
+    store,
+    change: clearProfileCaches,
+    /** Somebody comes in, and says yes to usage stats. */
+    enter: (id: string, on = true) => {
+      usage.setUsageProfile(id);
+      usage.setUsageEnabled(on);
+    },
+    /** A batch leaves (timings and counts go with the next thing there is to say). */
+    tell: async () => {
+      usage.track('feat', {f: 'test'});
+      await wait(21000);
+    },
+    app: (s: 'active' | 'background') => apps.forEach(f => f(s)),
+    key: (eventType: string, eventKeyAction?: number) => remote.forEach(f => f({eventType, eventKeyAction})),
+  };
+};
+const wait = (ms: number) => {
+  jest.advanceTimersByTime(Math.max(0, ms - 50));
+  return jest.advanceTimersByTimeAsync(Math.min(ms, 50));
+};
+const kinds = (b?: Batch) => (b?.tel?.e || []).map(e => e.m);
+const timed = (name: string) => sent.flatMap(b => b.tel?.t || []).filter(t => t[0] === name).map(t => t[1]);
+
+beforeEach(() => {
+  jest.useFakeTimers({now: new Date('2026-12-23T18:00:00Z')});
+  sent = [];
+  answer = () => ({status: 200});
+  (globalThis as {fetch: unknown}).fetch = async (_: string, o: {body: string}) => {
+    const a = answer();
+    if (!a) throw new TypeError('Network request failed');
+    if (a.status < 400) sent.push(JSON.parse(o.body));
+    return {status: a.status, headers: {get: (k: string) => a.headers?.[k] ?? null}};
+  };
+});
+afterEach(() => {
+  jest.clearAllTimers();
+  jest.useRealTimers();
+  Object.assign(console, words);
+  delete (globalThis as {__AURORA_PHONE__?: boolean}).__AURORA_PHONE__;
+});
+
+test('a profile is left: what was counted under it goes out with it', async () => {
+  const {tel, enter, change} = boot();
+  await wait(100);
+  enter('ann');
+  tel.reportError('media', 'the film stopped');
+  tel.uiHit('detail.play');
+  tel.tmValue('seek_resume', 900, 'direct');
+  change();
+  await wait(100);
+  expect(sent).toHaveLength(1);
+  expect(sent[0].profile).toBe('ann');
+  expect(kinds(sent[0])).toEqual(['the film stopped']);
+  expect(sent[0].tel?.u).toHaveLength(1);
+  expect(sent[0].tel?.t).toEqual([['seek_resume', 900, 'direct']]);
+});
+
+test('what went wrong at the wall or the sign-in waits for whoever comes in; what the last person’s screens still said does not', async () => {
+  const {tel, enter, change} = boot();
+  await wait(100);
+  enter('ann');
+  change(); // she leaves
+  tel.reportError('js', 'said by her screens as they closed');
+  change(); // the wall is up
+  tel.reportError('js', 'the wall could not be drawn');
+  change(); // somebody is chosen
+  enter('ben');
+  await wait(21000);
+  expect(sent.map(b => [b.profile, ...kinds(b)])).toEqual([['ben', 'the wall could not be drawn']]);
+});

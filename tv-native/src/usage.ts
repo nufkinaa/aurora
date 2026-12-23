@@ -51,13 +51,16 @@ const forget = () => {
 // telemetry.ts counts nothing while the answer is a known "no"
 const sayOff = () => tel.setOff(profileAllows === false);
 
+// Somebody has just left, and the screens they left may still be closing.
+let left = false;
 export const setUsageProfile = (id: string | null) => {
-  if (profile && profile !== id) {
-    flush(true);
-    // what could not be sent under the profile it happened under is not
-    // carried over to the next person
-    forget();
-  }
+  const leaving = !!profile && profile !== id;
+  if (leaving) flush(true);
+  // What could not be sent under the profile it happened under is not carried over to the next person, nor
+  // what their screens still said as they closed. (At the wall and the sign-in nobody is in: what goes
+  // wrong there waits for whoever comes in.)
+  if (leaving || left) forget();
+  left = leaving && !id;
   profile = id;
   profileAllows = null;
   sayOff();
@@ -194,12 +197,11 @@ AppState.addEventListener('change', s => {
   if (s !== 'active') flush(true);
 });
 
-// A profile is left: what it did is sent as it (setUsageProfile flushes), what
-// could not be sent is dropped — unsent reports included, by design — and
-// nothing more is counted under its name (profileScope.ts).
+// A profile is left: what it did is sent as it, unsent reports included, what
+// could not be sent is dropped (setUsageProfile), and nothing more is counted
+// under its name (profileScope.ts).
 registerProfileCache('usage', () => {
   setUsageProfile(null);
   queue.length = 0;
   errors = 0;
-  tel.clear();
 });

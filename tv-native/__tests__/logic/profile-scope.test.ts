@@ -54,7 +54,7 @@ const PROFILE: Record<string, string[]> = {
   'remote/target.ts': ['session'],
   'screens/Calendar.tsx': ['lastPick'],
   // (telemetry's unsent books — errors, timings, control counts — are objects
-  // this table's pattern does not see; its registration empties them: clear())
+  // this table's pattern does not see; usage.ts sends or empties them when the profile is left)
   'telemetry.ts': ['off'],
   // [report trail] the last request timings (the steps themselves are a Trail object: emptied by the same registration)
   'trail.ts': ['reqs'],
@@ -64,7 +64,7 @@ const PROFILE: Record<string, string[]> = {
   'useGroup.ts': ['mine'],
   'useMyList.ts': ['kept', 'view', 'lost', 'turnOf'],
   'useSearch.ts': ['askable', 'answers'],
-  'usage.ts': ['queue', 'profile', 'errors', 'profileAllows'],
+  'usage.ts': ['queue', 'profile', 'errors', 'profileAllows', 'left'],
 };
 
 // file → variable → why it is NOT a profile's

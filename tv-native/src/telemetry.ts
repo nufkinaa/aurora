@@ -473,11 +473,10 @@ export const clear = () => {
   controls.clear();
 };
 
-// A profile is left: what was counted under it and not sent yet — error
-// reports, timings, control counts — is dropped, by design (it is never
-// carried over to the next person), and the switch is "not known" again until
-// usage.ts says what the next profile chose (profileScope.ts).
+// A profile is left: the switch is "not known" again until usage.ts says what
+// the next one chose (profileScope.ts). What was counted and not sent yet is
+// usage.ts' to send or to drop: it is asked after this file, and would find
+// nothing left to send.
 registerProfileCache('telemetry', () => {
-  clear();
   off = false;
 });
