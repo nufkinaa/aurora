@@ -466,6 +466,26 @@ describe('when it stops', () => {
     expect(mockPlayed.s - before).toBeGreaterThan(10);
   });
 
+  test('the connection is gone for a moment: what was watched meanwhile is told when it is back', async () => {
+    await open(film);
+    await start(600);
+    const seconds = async (from: number, n: number) => {
+      for (let i = from; i < from + n; i++) {
+        await report(600 + i);
+        await wait(1000);
+      }
+    };
+    await seconds(1, 10);
+    const before = mockPlayed.s;
+    mockPlayed.away = true;
+    await seconds(11, 20);
+    expect(mockPlayed.s).toBe(before);
+    mockPlayed.away = false;
+    await seconds(31, 6);
+    expect(mockPlayed.s - before).toBeGreaterThan(20);
+    expect(mockPlayed.s).toBeLessThan(38);
+  });
+
   test('another language: from the same second in the form it plays in; refused, the old one stays', async () => {
     mockServer.state = {progress: {f1: {position: 900, duration: 6000}}};
     await open({...film, audioTracks: [{index: 0, language: 'eng', original: true}, {index: 1, language: 'fre'}]});

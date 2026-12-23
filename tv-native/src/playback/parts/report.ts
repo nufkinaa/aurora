@@ -142,15 +142,18 @@ export const useReport = (p: Session) => {
   const label = p.label();
   useEffect(() => {
     if (!label) return;
-    const say = () =>
-      reportActivity('Watching', p.label(), {
+    const say = () => {
+      const played = p.watch.take();
+      const told = reportActivity('Watching', p.label(), {
         position: p.cur,
         duration: p.dur,
-        played: p.watch.take(),
+        played,
         state: !PHONE && AppState.currentState !== 'active' ? 'paused' : stateNow(p),
         rate: p.s.rate || 1,
         visible: AppState.currentState === 'active',
       });
+      if (!told) p.watch.back(played);
+    };
     p.sayWatching = say;
     say();
     const first = setTimeout(say, 1500);

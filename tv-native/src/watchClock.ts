@@ -18,6 +18,7 @@ type WatchClock = {
   tick(pos: number, o?: {playing?: boolean; rate?: number}): void;
   reset(): void;
   take(): number;
+  back(sec: number): void;
   readonly total: number;
 };
 
@@ -50,6 +51,10 @@ export const createWatchClock = (now: () => number = () => Date.now()): WatchClo
       const v = Math.floor(unsent * 10) / 10;
       unsent -= v;
       return v;
+    },
+    /** What was taken did not leave (the connection was gone): the next report carries it. */
+    back(sec) {
+      unsent += sec;
     },
     get total() {
       return total;

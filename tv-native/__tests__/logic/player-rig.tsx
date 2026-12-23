@@ -120,7 +120,7 @@ jest.mock('../../src/api', () => ({
 // ---- the others: what they are told, and what they say
 export const mockSent: Props[] = [];
 /** The seconds that really played, as the server is told of them. */
-export const mockPlayed = {s: 0};
+export const mockPlayed = {s: 0, away: false};
 jest.mock('../../src/realtime', () => {
   const hears: [string, (d: object) => void][] = [];
   return {
@@ -129,8 +129,8 @@ jest.mock('../../src/realtime', () => {
     isOpen: () => true,
     send: (d: Props) => !!mockSent.push(d),
     reportActivity: (_: string, __: string, of?: Props) => {
-      mockPlayed.s += of?.played || 0;
-      return false;
+      if (!mockPlayed.away) mockPlayed.s += of?.played || 0;
+      return !mockPlayed.away;
     },
     onMessage: (type: string, fn: (d: object) => void) => {
       hears.push([type, fn]);
@@ -258,7 +258,7 @@ beforeEach(() => {
   mockCalls.length = 0;
   mockVideo.seeks.length = 0;
   mockSent.length = 0;
-  mockPlayed.s = 0;
+  Object.assign(mockPlayed, {s: 0, away: false});
   mockFocus.on = null;
   nav.goBack.mockClear();
   nav.replace.mockClear();
