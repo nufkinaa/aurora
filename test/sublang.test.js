@@ -86,7 +86,21 @@ test("a language in the FILM's name is not its subtitles' language", () => {
   put("Up (2009)", "Up.2009.1080p.mkv", "2_English.srt", "3_Heb.srt");
   // (as Plex, Bazarr and Jellyfin name them; a forced one has too few lines to be told by its text)
   put("Heat (1995)", "Heat (1995).mkv", "Heat (1995).he.srt", "Heat (1995).he.forced.srt", "Heat (1995).en.sdh.srt", "Heat (1995).pt-BR.srt", "Heat (1995).director notes.srt");
+  // …but a name that does not begin as the film's does is all its own
+  const amelie = "Amelie.2001.FRENCH.1080p";
+  put("Amelie (2001)", `${amelie}.mkv`, "2_French.srt", "3_English.srt", "French.forced.srt");
+  put("English Vinglish (2012)", "English.Vinglish.2012.1080p.mkv", "English.forced.srt", "2_English.srt");
+  // for the hard of hearing, as YTS and Bazarr write it; a film's own "Forced" is not its subtitles'
+  put("Dune (2021)", "Dune (2021).mkv", "Dune (2021).en.hi.srt", "Dune (2021).hi.srt", "Dune (2021).eng.srt", "Dune (2021).default.he.srt");
+  put("Arrival (2016)", "Arrival.2016.1080p.mkv", "SDH.eng.HI.srt", "English.srt");
+  put("Forced Vengeance (1982)", "Forced.Vengeance.1982.mkv", "Forced.Vengeance.1982.heb.srt", "Forced.Vengeance.1982.heb.forced.srt");
   scanner.scan();
+  const flagged = (title) => scanner.index.movies.find((m) => m.title === title).subtitles.map((t) => `${t.label}/${t.lang}${t.forced ? "/forced" : ""}${t.sdh ? "/sdh" : ""}`).sort();
+  assert.deepEqual(flagged("Amelie"), ["English/en", "French (Forced)/fr/forced", "French/fr"]);
+  assert.deepEqual(flagged("English Vinglish"), ["English (Forced)/en/forced", "English/en"]);
+  assert.deepEqual(flagged("Dune"), ["English (SDH)/en/sdh", "English/en", "Hebrew/he", "Hindi/hi"]);
+  assert.deepEqual(flagged("Arrival"), ["English (SDH)/en/sdh", "English/en"]);
+  assert.deepEqual(flagged("Forced Vengeance"), ["Hebrew (Forced)/he/forced", "Hebrew/he"]);
   const tracks = (title) => scanner.index.movies.find((m) => m.title === title).subtitles.map((t) => `${t.label}/${t.lang}`).sort();
   assert.deepEqual(tracks("Parasite"), ["English/en", "Hebrew 2/he", "Hebrew/he", "Korean/ko"]);
   assert.deepEqual(tracks("The English Patient"), ["Hebrew/he"]);
