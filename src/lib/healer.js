@@ -608,7 +608,9 @@ const CHECKS = [
 // A check flipping to fail (or recovering) goes out once, with a cooldown so a
 // flapping check can't page anyone every minute. The ONE alert path of the healer. A
 // check whose subject lib/health.js already announces (an unreachable drive, a stale
-// backup) answers `quiet: true`, so nobody is paged twice for one fault.
+// backup) answers `quiet: true`, so nobody is paged twice for one fault. Only an answer
+// ends a fault: "info" (nothing to judge by) is none, nor is a check that was too slow or
+// threw (round() leaves those out).
 const firstFinding = (r) => (r.findings || []).find((f) => f.level === "fail") || (r.findings || []).find((f) => f.level === "warn") || null;
 const alertBody = (r) => {
   const f = firstFinding(r);
@@ -630,7 +632,7 @@ const maybeNotify = (id, name, result, send = sendAlert) => {
       send(`Aurora healer: ${name}`, alertBody(result));
       state.notified.set(id, { status: "fail", at: now });
     }
-  } else if (result.status !== "fail" && prev.status === "fail") {
+  } else if (result.status !== "fail" && result.status !== "info" && prev.status === "fail") {
     send(`Aurora healer: ${name} recovered`, result.summary);
     state.notified.set(id, { status: result.status, at: now });
   }
@@ -643,15 +645,17 @@ const round = async (o) => {
   const ctx = context();
   for (const [id, name, group, fn] of o.checks || CHECKS) {
     let r;
+    let answered = true;
+    const none = (summary) => { answered = false; return { status: "warn", summary }; };
     const c0 = Date.now();
     try {
-      r = await withTimeout(fn(ctx), 20000, { status: "warn", summary: "the check itself took more than 20 s" });
+      r = await withTimeout(fn(ctx), 20000, null) || none("the check itself took more than 20 s");
     } catch (e) {
-      r = { status: "warn", summary: `the check threw: ${(e && e.message) || e}` };
+      r = none(`the check threw: ${(e && e.message) || e}`);
     }
     checks.push({ id, name, group, ms: Date.now() - c0, ...r, alert: undefined });
     await breathe(); // (fifty checks of up to 7 ms: not in one go)
-    maybeNotify(id, name, r, o.send);
+    if (answered) maybeNotify(id, name, r, o.send);
     // a check may hand over ONE finished alert of its own (healer-checks/clients.js,
     // rate-limited there)
     if (r && r.alert && r.alert.title) (o.send || sendAlert)(String(r.alert.title).slice(0, 120), String(r.alert.body || "").slice(0, 1200));

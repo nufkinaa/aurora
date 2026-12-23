@@ -331,6 +331,28 @@ test("alerts: a new finding class pages at most once per cooldown, sends 'recove
   unwire();
 });
 
+test("alerts: a check that could not answer, or had nothing to judge by, is not a recovery", async () => {
+  wire();
+  const state = healer._internals.state;
+  state.notified.clear();
+  const sent = [];
+  const send = (title, body) => sent.push([title, body]);
+  let answer = () => ({ status: "fail", summary: "the server's clock is 3 minutes behind" });
+  const checks = [["clock", "Clock", "Updates & delivery", async () => answer()]];
+  await healer.run({ checks, send });
+  assert.equal(sent.length, 1);
+  answer = () => { throw new Error("the disk did not answer"); };
+  await healer.run({ checks, send });
+  answer = () => ({ status: "info", summary: "no reading yet" }); // the line went down: nothing to compare the clock with
+  await healer.run({ checks, send });
+  assert.equal(sent.length, 1, "the clock is as wrong as it was");
+  answer = () => ({ status: "ok", summary: "within 1 s of the outside world" });
+  await healer.run({ checks, send });
+  assert.deepEqual(sent[1], ["Aurora healer: Clock recovered", "within 1 s of the outside world"]);
+  state.notified.clear();
+  unwire();
+});
+
 test("the alert names what the healer did and the exact button", () => {
   const body = healer._internals.alertBody({
     status: "fail", summary: "1 error, 0 warnings in the last 15 min · 1 known problem",
