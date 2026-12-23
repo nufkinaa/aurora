@@ -16,8 +16,12 @@ const LINES = ".set-main .line, .set-main .card, .set-main .btn";
 const film = ({ film1 }) => `#/movie/${film1.id}`;
 const show = ({ show }) => `#/show/${show.id}`;
 // (the film stands still, or its controls leave in the middle of a press)
-const still = async ({ page }) => {
-  await page.waitForFunction(() => { const v = document.querySelector(".player video"); return v && v.readyState >= 3 && !document.querySelector(".player.waiting"); });
+const still = async ({ page, tap }) => {
+  const plays = () => page.waitForFunction(() => { const v = document.querySelector(".player video"); return v && !v.paused && v.readyState >= 3 && !document.querySelector(".player.waiting"); }, null, { timeout: 2500 }).then(() => true, () => false);
+  for (let i = 0; i < 5 && !(await plays()); i++) { // (opened by its address it waits for a press)
+    const b = await page.locator('.player button[aria-label="Play"]').boundingBox().catch(() => null);
+    if (b) await tap(b.x + b.width / 2, b.y + b.height / 2);
+  }
   await page.evaluate(() => document.querySelector(".player video").pause());
   await page.waitForSelector(".player.paused:not(.quiet)");
 };

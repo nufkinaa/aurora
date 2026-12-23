@@ -205,7 +205,7 @@ const ANEW = /^(delete|sign out)/i; // (the site starts again after it)
 const BEFORE = "#/preferences"; // a light page
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const press = async (h, { which, person, all = false, deep = 3, allow = [], seen = new Set(), log = null, shots = "" }) => {
+const press = async (h, { which, person, all = false, deep = 3, allow = [], seen = new Set(), log = null, shots = "", slow = 0 }) => {
   const { page, srv } = h;
   const cdp = await wear(page, which);
   await page.addInitScript(inPage);
@@ -219,6 +219,10 @@ const press = async (h, { which, person, all = false, deep = 3, allow = [], seen
     localStorage.setItem("aurora-kbd-hint", "1");
     localStorage.setItem("aurora-line-kbps", JSON.stringify({ kbps: 1e5, at: Date.now() }));
   });
+
+  // A server far away: every answer takes `slow` ms. A press has to show at once that it was heard.
+  let far = false;
+  if (slow) await page.route(/\/api\//, async (r) => { if (far) await sleep(slow); await r.fallback().catch(() => {}); });
 
   // ---------- what goes on meanwhile ----------
   let wrong = [];
@@ -263,7 +267,7 @@ const press = async (h, { which, person, all = false, deep = 3, allow = [], seen
     const go = () => page.goto(url, { waitUntil: "domcontentloaded", timeout: 45000 });
     await go().catch((e) => { if (!/ERR_ABORTED/.test(e.message)) throw e; return go(); }); // (the page was just on its way elsewhere)
     const drawn = (sel) => page.waitForFunction((sel) => document.querySelector(sel) && !document.querySelector(".route-skel") && document.fonts.status === "loaded", sel, { timeout: 30000 });
-    if (from !== hash) { await drawn("#app .screen"); await page.evaluate((h) => { location.hash = h; }, hash); await page.waitForFunction((h) => window.__press.shown() === h, hash); }
+    if (from !== hash) { await drawn("#app .screen"); from = await on("shown"); await page.evaluate((h) => { location.hash = h; }, hash); await page.waitForFunction((h) => window.__press.shown() === h, hash); }
     await drawn(def.ready || "#app .screen");
     mark("ready");
     if (def.then) await def.then({ page, tap, swipe, on, look, who, srv, lib: srv.lib });
@@ -307,7 +311,11 @@ const press = async (h, { which, person, all = false, deep = 3, allow = [], seen
     return out.join(", ");
   };
   const t0 = Date.now();
-  const act = async (c, how, { patience = 1600 } = {}) => {
+  const act = async (c, how, { patience = slow ? slow * 0.7 : 1600 } = {}) => {
+    far = true;
+    try { return await acted(c, how, patience); } finally { far = false; }
+  };
+  const acted = async (c, how, patience) => {
     const p = await on("place", c);
     if (!p) return { gone: true };
     if (p.covered) return { covered: p.covered };
@@ -415,7 +423,7 @@ const press = async (h, { which, person, all = false, deep = 3, allow = [], seen
       if (r.gone || r.covered || (!r.what && !c.now) || (r.wrong && r.wrong.length)) {
         // once more, on a page fresh from the server and with more patience: is it so?
         here = null; base = null;
-        if (await arrive(def, path)) { const again = await act(c, step.how, { patience: 3500 }); if (!again.gone || r.gone) r = again; }
+        if (await arrive(def, path)) { const again = await act(c, step.how, { patience: slow ? undefined : 3500 }); if (!again.gone || r.gone) r = again; }
       }
       if (r.gone) { say(def, at, "(not there any more)"); here = null; continue; }
       if (r.covered) { say(def, at, `cannot be pressed: ${r.covered} lies over it`, true); here = null; continue; }
@@ -427,7 +435,7 @@ const press = async (h, { which, person, all = false, deep = 3, allow = [], seen
       if (!end && r.what === "it closes" && !c.now && !CLOSES.test(c.said) && !c.said.startsWith(base.title)) {
         // (what was chosen in it shows on the page under it, now or in a moment)
         let done = false;
-        for (let i = 0; i < 8 && !done; i++) { if (i) await sleep(200); done = !asBase(await look()); }
+        for (let i = 0; i < (slow ? 1 : 8) && !done; i++) { if (i) await sleep(200); done = !asBase(await look()); }
         if (!done) end = "NOTHING else";
       }
       if (moved && !anew) {
@@ -435,8 +443,8 @@ const press = async (h, { which, person, all = false, deep = 3, allow = [], seen
         // (one page beside another, as Settings has them on an iPad, is no step: Back leaves both)
         const beside = def.beside && def.beside.test(c.said);
         // (a page opened together with a sheet of its own: Back closes that first)
-        if (r.b.over.length > (beside ? 0 : base.over.length)) await back(r.b.at, r.b.over.length - 1);
-        const b = left ? null : r.b.at.startsWith("/#") ? await back(beside ? `/${from}` : base.at, beside ? 0 : base.over.length) : null;
+        const to = [beside ? `/${from}` : base.at, beside ? 0 : base.over.length];
+        const b = left || !r.b.at.startsWith("/#") ? null : (await back(...to)) && (r.b.over.length ? await back(...to) : `Back led to ${(await look()).at}, not to ${to[0]}`);
         if (b) end = b;
         here = b || beside || left || r.told || r.went || !r.b.at.startsWith("/#") ? null : [];
       }
