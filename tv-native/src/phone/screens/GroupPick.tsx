@@ -10,6 +10,7 @@ import {routeFor, waitingFor} from '../../groupPickTv';
 import {canNavigate} from '../../navLock';
 import {showToast} from '../../toast';
 import {useGroup} from '../../useGroup';
+import {useRouteShown} from '../../useRouteShown';
 import {Found, Lobby, Mood, Result} from '../group/Pages';
 import {Clock, FIRST, Said, Seats, useColours} from '../group/Room';
 import {AddSheet, CodeSheet} from '../group/Sheets';
@@ -33,6 +34,7 @@ export default function GroupPick({navigation, route}: NativeStackScreenProps<Ph
   );
   const g = useGroup(route.params?.code || undefined, start, 'voter');
   const {session: s, run, leave} = g;
+  useRouteShown(!!s || !!g.failed);
   const colours = useColours();
   const [sheet, setSheet] = useState<null | 'add' | 'code'>(null);
   const [menu, setMenu] = useState<MenuLines | null>(null);

@@ -24,7 +24,7 @@ const SRC = path.join(__dirname, '../../src');
 const PROFILE: Record<string, string[]> = {
   // whose suggestions have shown their trailer
   'components/HeroTrailer.tsx': ['had'],
-  'api.ts': ['homeKept', 'libraryKept', 'shelves', 'homeFlight', 'memoStore', 'lastState'],
+  'api.ts': ['homeKept', 'libraryKept', 'historyKept', 'shelves', 'homeFlight', 'memoStore', 'lastState'],
   'artPrefetch.ts': ['wants', 'queue', 'timer'],
   'homeSnapshot.ts': ['primed', 'owed'],
   'homeScreen.ts': ['lastNext', 'lastChannel', 'lastConfig', 'lastRows', 'lastProfile', 'lastJobs', 'personNotices'],

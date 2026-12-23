@@ -18,7 +18,10 @@ const router = express.Router();
 
 router.use("/api/admin", realtime.adminOnly);
 
-router.get("/api/admin/overview", (req, res) => {
+// (config.ocrAvailable starts python and waits for it when nobody has looked yet)
+const toolsKnown = (req, res, next) => config.lookForPython().then(() => next(), next);
+
+router.get("/api/admin/overview", toolsKnown, (req, res) => {
   const { movies, shows } = scanner.index;
   const episodeCount = shows.reduce((n, s) => n + s.episodeCount, 0);
   // watching = the player is open AND playing; paused players are counted apart
@@ -619,7 +622,7 @@ router.get("/api/admin/sessions", (req, res) => {
 });
 
 // Server + torrent health for the Server tab.
-router.get("/api/admin/server", (req, res) => {
+router.get("/api/admin/server", toolsKnown, (req, res) => {
   const mem = process.memoryUsage();
   const cl = torrent.clientIfLoaded();
   const torrents = (cl ? cl.torrents : []).map((t) => ({

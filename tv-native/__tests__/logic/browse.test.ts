@@ -20,6 +20,14 @@ test('one that is here after every five popular ones, the newest arrival first, 
   expect(s.add([far(3), far(20)], true).map(i => i.title)).toEqual(['Far 20']);
 });
 
+test('begun with what is here, before the catalogue has answered: its pages go on, and nothing comes twice', () => {
+  const s = shelfFor(PLAIN, [here(1), here(2), here(3)], no, none);
+  expect(names(s.begin(2))).toEqual(['Here 3', 'Here 2']);
+  const page = many(6, i => far(i));
+  page[0] = {...page[0], inLibrary: 'f3', imdbId: 'tt93'};
+  expect(names(s.add(page, true))).toEqual(['Far 1', 'Far 2', 'Far 3', 'Far 4', 'Far 5', 'Here 1']);
+});
+
 test('the last page brings whatever is here and has not come up', () => {
   const s = shelfFor({...PLAIN, order: 'top'}, [here(1, {rating: 5}), here(2, {rating: 9})], no, none);
   expect(names(s.add([far(1)], true))).toEqual(['Far 1', 'Here 2', 'Here 1']);

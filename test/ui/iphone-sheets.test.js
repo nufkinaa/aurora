@@ -142,16 +142,20 @@ ui.test("the dots of a show under way, and Remove", on, async (h) => {
 
 ui.test("My List, Search and Downloads", on, async (h) => {
   const { page, lib, goto } = h;
-  const job = (n, o) => ({ id: String(n).repeat(12), infoHash: String(n).repeat(40), fileIdx: 0, imdbId: "tt9100001", title: "Ready Show", label: "Ready Show", type: "show", status: "done", mine: true, at: new Date().toISOString(), doneAt: new Date().toISOString(), seenAt: null, smart: false, resolvedAt: null, ...o });
-  await page.route((u) => u.pathname === "/api/downloads", (r) => r.fulfill({ json: [job(1, { season: 1, episode: 1, libraryId: lib.e1.id }), job(2, { season: 1, episode: 2, libraryId: lib.e2.id })] }));
-  await page.route(/\/api\/downloads\/.*\/seen/, (r) => r.fulfill({ json: { ok: true } }));
+  const film = { id: "a".repeat(12), infoHash: "a".repeat(40), fileIdx: 0, imdbId: "tt9100007", title: "Coming Film", label: "Coming Film", type: "movie", status: "downloading", phase: "downloading", progress: 0.4, etaSec: 900, mine: true, at: new Date().toISOString(), seenAt: null, smart: false, resolvedAt: null };
+  await page.route((u) => u.pathname === "/api/downloads", (r) => r.fulfill({ json: [film] }));
   const { press, hold } = await begin(h);
   await goto("#/downloads");
-  const ready = page.locator('#app .card[data-ui="downloads.play"]').first();
-  await ready.waitFor();
-  for (const [how, open] of [["dots", () => press(ready.locator(".card-more"))], ["held", () => hold(ready)]]) {
-    const did = await pressAll(page, press, open, "#/downloads", `Downloads, ${how}`);
-    assert.deepEqual(did, ["Play S1 E1", "Details"]);
+  const coming = page.locator(".dl-row").first();
+  await coming.waitFor();
+  for (const [how, open] of [["dots", () => press(coming.locator('[data-ui="downloads.more"]'))], ["held", () => hold(coming)]]) {
+    await open();
+    await line(page, "Stop getting it").waitFor();
+    await page.waitForTimeout(400);
+    await press(line(page, "Stop getting it"));
+    await page.locator(".modal").waitFor();
+    await page.goBack();
+    await stays(page, "#/downloads", `Downloads, ${how}, Stop getting it, then Back`);
   }
   await goto("#/search/Test");
   const found = card(page, lib.film1.title);
