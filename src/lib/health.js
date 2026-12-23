@@ -35,6 +35,8 @@ const TICK_MS = 60 * 1000;
 const PING_MS = 5 * 60 * 1000;
 const TOOLS_OK_FOR_MS = HOUR; // a tool that ran is not asked again for an hour
 const BACKUP_LOOK_MS = 5 * 60 * 1000;
+const SLEPT_MS = 10 * 60 * 1000; // no round for this long: the computer was off or asleep
+const BACK_FOR_MS = 90 * 60 * 1000; // …and has made the day's backup by then (lib/daily.js looks every hour)
 const BOOTS_KEPT = 20;
 const EVENTS_KEPT = 50;
 
@@ -205,12 +207,14 @@ const decideDownloader = (x) => {
   return { ...base, level: "ok", message: `running, ${n} download${n === 1 ? "" : "s"} in hand` };
 };
 
-// { enabled, newestAt, firstSeenAt, lastError }
+// { enabled, newestAt, firstSeenAt, lastError, backAt }; backAt: when the computer was last switched on or woke
 const decideBackup = (x, now, t) => {
   const base = { id: "backup-stale", name: "Backups", recovered: "A fresh, verified backup exists again." };
   if (!x.enabled) return { ...base, level: "ok", message: "switched off in config.json (\"backups\": false)" };
   const maxAge = t.backupMaxAgeHours * HOUR;
   const why = x.lastError ? ` The last attempt said: ${x.lastError}.` : "";
+  // after days off the newest is old and nobody could have made another: nothing is said until it could
+  if (now - (x.backAt || 0) < BACK_FOR_MS && !x.lastError && now - (x.newestAt || x.firstSeenAt || now) > maxAge) return [];
   if (!x.newestAt) {
     if (now - (x.firstSeenAt || now) < maxAge) return { ...base, level: "ok", message: "the first backup has not been made yet" };
     return { ...base, level: "critical", message: `Aurora has no working backup at all. If the data folder were lost today, every profile and all watch history would go with it.${why}` };
@@ -265,6 +269,7 @@ const live = {
   mem: { firstSeenAt: 0, boots: [], checks: {}, events: [] }, // used until start() (and in tests)
   latest: new Map(), // id -> { id, name, level, message } as last observed
   lastRunAt: 0,
+  backAt: 0,
   running: false,
   timer: null,
   pingTimer: null,
@@ -399,7 +404,7 @@ const gatherBackup = async (config, now) => {
   const last = backup._internals.live.last;
   let offDisk = null;
   try { offDisk = backup.locations(config).offDisk; } catch {}
-  return { enabled: config.BACKUPS, newestAt: live.backup.newestAt, firstSeenAt: data().firstSeenAt, lastError: last && !last.ok ? last.error : null, offDisk };
+  return { enabled: config.BACKUPS, newestAt: live.backup.newestAt, firstSeenAt: data().firstSeenAt, backAt: live.backAt, lastError: last && !last.ok ? last.error : null, offDisk };
 };
 
 const gatherCrashes = (now) => {
@@ -420,6 +425,7 @@ const run = async () => {
     const { config, t, enabled } = cfg();
     if (!enabled) return;
     const now = Date.now();
+    if (now - live.lastRunAt > SLEPT_MS) live.backAt = now;
     const d = data();
     d.checks = d.checks || {};
     const stored = JSON.stringify(d);
