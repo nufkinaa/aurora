@@ -37,6 +37,11 @@ const clockKnown = () => clockOffset != null;
 const syncClock = () => {
   for (let i = 0; i < 5; i++) setTimeout(() => send({type: 'party_ping', t0: Date.now()}), i * 250);
 };
+// (nearly, from the answer that brings the party; the pings make it exact)
+const roughClock = (p: Party) => {
+  if (p.now) clockOffset = p.now - Date.now();
+  syncClock();
+};
 onMessage('party_pong', d => {
   const t1 = Date.now();
   const t0 = Number(d.t0);
@@ -133,7 +138,7 @@ export const createParty = async (item: PartyItem, to: string[] = []) => {
   party.role = 'host';
   party.fresh = true;
   party.me = p.you || null;
-  syncClock();
+  roughClock(p);
   return p;
 };
 export const joinParty = async (code: string) => {
@@ -142,8 +147,7 @@ export const joinParty = async (code: string) => {
   party.role = roleOf(p); // back on the same TV, a host is still the host
   party.fresh = false;
   party.me = p.you || null;
-  if (p.now) clockOffset = p.now - Date.now(); // (nearly; the pings make it exact)
-  syncClock();
+  roughClock(p);
   return p;
 };
 // What somebody without Aurora open is sent.

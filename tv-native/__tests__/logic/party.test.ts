@@ -14,6 +14,7 @@ jest.mock('../../src/realtime', () => {
 const mockToasts: string[] = [];
 jest.mock('../../src/toast', () => ({showToast: (t: string) => void mockToasts.push(t)}));
 import {createParty, joinParty, leaveParty, onPartyUpdate, party, sendPartyState, serverNow} from '../../src/party';
+import {startsIn} from '../../src/partySync';
 import {clearProfileCaches} from '../../src/profileScope';
 const mockLine = jest.requireMock('../../src/realtime').line as {open: boolean; sent: Msg[]; hears: [string, (d: Msg) => void][]; opens: Set<() => void>; hurried: number};
 
@@ -133,6 +134,18 @@ test('the one who leads is signed out, or children mode comes on: the others go 
   clearProfileCaches();
   expect(party.current).toBeNull();
   expect(mockLine.sent.pop()).toEqual({type: 'party_leave', handover: true});
+});
+
+test('started on a box whose clock is two hours fast: its film is not taken for one that begins in two hours', async () => {
+  const made = createParty({id: 'f1', title: 'Dune'} as never);
+  const there = Date.now() - 7200e3;
+  hear('party_created', {party: one('ABCD', {you: 'h', now: there})});
+  await made;
+  sendPartyState(true, 300, 'sync');
+  const t0 = Date.now();
+  await tick(20);
+  hear('party_pong', {t0, now: there + 10});
+  expect(startsIn(party.current!.state, serverNow())).toBeLessThan(100);
 });
 
 test('the line goes twice in a moment: the place in the party is taken again on the second one too', async () => {
