@@ -148,7 +148,7 @@ const sweep = async ({ now = Date.now(), tight = isTight } = {}) => {
     }
   }
   if (cleaned.length) {
-    scanner.scan(gone);
+    await scanner.scanOf(gone);
     downloads.pruneGone(); // the jobs whose files just left drop off every downloads page
     realtime.libraryUpdated();
   }

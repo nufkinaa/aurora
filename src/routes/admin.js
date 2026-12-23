@@ -166,6 +166,11 @@ router.post("/api/admin/drives/stop-using", async (req, res) => {
 // (strictly INSIDE one of the roots, never a root itself: the only folders
 // this API may delete)
 const { insideARoot } = libfiles;
+// The library looks at what was just deleted. (It is gone, whatever comes of the look.)
+const lookAgain = async (paths) => {
+  await scanner.scanOf(paths).catch((e) => console.warn(`[scan] after a delete: ${(e && e.message) || e}`));
+  realtime.libraryUpdated();
+};
 
 // Delete ONE video file: { status, body }, the answer the route sends (shared with
 // "Free up space" below). A HARD delete, no trash; watch-state is KEPT, it links
@@ -210,8 +215,7 @@ const deleteLibraryFile = async (id, { rescan = true } = {}) => {
     }
   }
   if (rescan) {
-    scanner.scan(entry.path);
-    realtime.libraryUpdated();
+    await lookAgain(entry.path);
   }
   console.log(`[admin] deleted file ${id} → ${result.deleted.join(", ")} (${result.freedBytes} bytes)`);
   try { require("../lib/drives").recountSoon(entry.path); } catch {} // Aurora's share of that drive, counted again shortly
@@ -223,7 +227,7 @@ router.delete("/api/admin/library/file/:id", async (req, res) => {
 });
 
 // Delete a movie's folder or a whole show's folder from disk, then rescan.
-const deleteLibraryTitle = (type, id, { rescan = true } = {}) => {
+const deleteLibraryTitle = async (type, id, { rescan = true } = {}) => {
   const R = (status, body) => ({ status, body });
   let folder = null;
 
@@ -273,15 +277,14 @@ const deleteLibraryTitle = (type, id, { rescan = true } = {}) => {
     return R(500, { error: `Delete failed: ${err.message}` });
   }
   if (rescan) {
-    scanner.scan(folder);
-    realtime.libraryUpdated();
+    await lookAgain(folder);
   }
   console.log(`[admin] deleted ${type} "${id}" → ${folder}`);
   try { require("../lib/drives").recountSoon(folder); } catch {} // Aurora's share of that drive, counted again shortly
   return R(200, { ok: true });
 };
-router.delete("/api/admin/library/:type/:id", (req, res) => {
-  const r = deleteLibraryTitle(req.params.type, req.params.id);
+router.delete("/api/admin/library/:type/:id", async (req, res) => {
+  const r = await deleteLibraryTitle(req.params.type, req.params.id);
   res.status(r.status).json(r.body);
 });
 
@@ -296,7 +299,7 @@ const noteRemoved = (rows) => { if (rows.length) require("../media/untouched").n
 // still one of a title's copies right now. A copy someone is playing is refused; the
 // last copy on disk needs confirmLast. The download jobs that wrote it go with it;
 // watch history stays (it is per title).
-const deleteCopy = (ref, confirmLast, { rescan = true } = {}) => {
+const deleteCopy = async (ref, confirmLast, { rescan = true } = {}) => {
   const copies = require("../media/copies");
   const R = (status, body) => ({ status, body });
   const where = copies.resolveRef(ref, config.LIBRARIES, config.VIDEO_EXTENSIONS);
@@ -330,15 +333,14 @@ const deleteCopy = (ref, confirmLast, { rescan = true } = {}) => {
     if (!downloads.remove(j.id).error) jobsRemoved.push(j.id);
   }
   if (rescan) {
-    scanner.scan(where.abs);
-    realtime.libraryUpdated();
+    await lookAgain(where.abs);
   }
   console.log(`[admin] deleted copy of "${hit.grp.title}"${hit.grp.kind === "episode" ? ` S${hit.grp.season}E${hit.grp.episode}` : ""} → ${result.deleted.join(", ")} (${result.freedBytes} bytes)${hit.grp.files <= 1 ? " — it was the last copy" : ""}${jobsRemoved.length ? `; removed download ${jobsRemoved.join(", ")}` : ""}`);
   return R(200, { ok: true, ...result, jobsRemoved, wasLast: hit.grp.files <= 1 });
 };
-router.post("/api/admin/library/copies/delete", (req, res) => {
+router.post("/api/admin/library/copies/delete", async (req, res) => {
   const { ref, confirmLast } = req.body || {};
-  const r = deleteCopy(ref, confirmLast);
+  const r = await deleteCopy(ref, confirmLast);
   res.status(r.status).json(r.body);
 });
 
@@ -424,11 +426,11 @@ router.post("/api/admin/library/freeup/delete", async (req, res) => {
     let bytes = 0;
     let fail = null;
     if (row.group === "idle" || row.group === "never" || row.group === "away") {
-      const r = row.kind === "movie" ? deleteLibraryTitle("movie", row.id, { rescan: false }) : await deleteLibraryFile(row.id, { rescan: false });
+      const r = row.kind === "movie" ? await deleteLibraryTitle("movie", row.id, { rescan: false }) : await deleteLibraryFile(row.id, { rescan: false });
       if (r.status === 200) bytes = typeof r.body.freedBytes === "number" ? r.body.freedBytes : row.fileBytes;
       else fail = r;
     } else if (row.kind === "movie") {
-      const r = deleteLibraryTitle("movie", row.ids[0], { rescan: false });
+      const r = await deleteLibraryTitle("movie", row.ids[0], { rescan: false });
       if (r.status === 200) bytes = row.sizeBytes;
       else fail = r;
     } else if (row.kind === "show") {
@@ -441,7 +443,7 @@ router.post("/api/admin/library/freeup/delete", async (req, res) => {
       }
       if (any) fail = null;
     } else if (row.kind === "copy") {
-      const r = deleteCopy(row.ref, false, { rescan: false });
+      const r = await deleteCopy(row.ref, false, { rescan: false });
       if (r.status === 200) bytes = typeof r.body.freedBytes === "number" ? r.body.freedBytes : row.sizeBytes;
       else fail = r;
     }
