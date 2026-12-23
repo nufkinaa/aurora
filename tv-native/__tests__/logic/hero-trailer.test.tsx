@@ -21,7 +21,7 @@ jest.mock('../../src/usage', () => ({track: () => {}}));
 jest.mock('../../src/trailers', () => ({
   prepareTrailer: async (o: {imdbId: string}) => {
     mockAsked.push(o.imdbId);
-    if (mockSlow) await new Promise(r => setTimeout(r, mockSlow));
+    if (mockSlow) await new Promise<void>(r => setTimeout(r, mockSlow));
     return mockFound;
   },
 }));
@@ -180,6 +180,31 @@ test('found only just before the time is up: that says nothing about the line', 
   cmds = [];
   await wait(250);
   await plays();
+});
+
+test('it could not be fetched: nothing more in this rest, and the title has its trailer the next time', async () => {
+  const one = item;
+  await open();
+  await wait(3500);
+  f.said('error');
+  expect(f.get()).toBeNull();
+  await wait(30_000);
+  expect(f.get()).toBeNull();
+  expect(mockAsked).toEqual([one.imdbId]);
+  item = null;
+  await wait(500);
+  item = one;
+  cmds = [];
+  await wait(250);
+  await plays();
+  // and part-way it has been seen
+  f.said('error');
+  await wait(600);
+  item = null;
+  await wait(500);
+  item = one;
+  await wait(9000);
+  expect(f.get()).toBeNull();
 });
 
 test('not on a weak box, not when it is switched off, not for who asked for stillness', async () => {

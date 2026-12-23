@@ -171,7 +171,7 @@ export function prepareTrailer(o: Parameters<typeof resolveTrailer>[0]): Promise
 }
 
 // The player gave up on a trailer: report it, and keep it from being picked
-// again for a while. `begun`: it had played, so it plays again from a new address.
+// again for a while. `begun`: it had played, or its address was an old one: it plays from a new one.
 export const trailerPlayFailed = (t: ResolvedTrailer, reason: string, begun = false) => {
   if (t.imdbId) prepared.delete(t.imdbId);
   if (t.ytId) resolved.delete(t.ytId);

@@ -129,7 +129,9 @@ export function useQuietTrailer(film: Film, rules: Rules) {
         track('feat', {f: 'trailer_play'});
         film.set({...f, on: true});
       } else if (s === 'ended' || s === 'error') {
-        had.add(f.key);
+        // (an address that no longer held, a line that went: not in this rest. What is broken trailers.ts knows.)
+        if (s === 'error' && !f.on) found = null;
+        else had.add(f.key);
         end();
       }
     };
