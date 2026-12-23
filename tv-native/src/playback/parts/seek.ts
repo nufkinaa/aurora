@@ -23,10 +23,13 @@ export const jumpWords = (sec: number) => {
 };
 
 export const addSeek = (p: Session) => {
+  // For the others: held for a moment, to start with them, or while they wait for somebody, it plays.
+  const plays = () => !p.s.paused || p.aboutToGo() || p.s.waiting.length > 0;
+
   // A place outside what the server's stream holds: a new stream there, asked for up to four times (a
   // quick no is the server still ending the one before). When it cannot be had, the film goes on where
   // it was: the asking ended its old stream, so that one is handed over again.
-  const farSeek = async (base: string, target: number, seq: number) => {
+  const farSeek = async (base: string, target: number, seq: number, mine?: boolean) => {
     const current = () => !p.gone && seq === p.seekSeq;
     p.set({seekPreview: target, buffering: true});
     if (p.isTorrent) {
@@ -45,6 +48,7 @@ export const addSeek = (p: Session) => {
     }
     p.set({seekPreview: null});
     p.tell("That part isn't ready yet. Try again in a moment");
+    if (mine && p.ours()) sendPartyState(plays(), p.cur, 'seek'); // (they came along: back with this one)
     if (p.cur > p.clockBase + 5) p.resumeAt = p.cur;
     p.set({uri: `${p.streamUrl(base, p.offset, p.codec)}&g=${++p.gen}`});
   };
@@ -73,18 +77,15 @@ export const addSeek = (p: Session) => {
     p.settle = {target, at: Date.now()};
     seekStarted(target);
     trail('play', {e: 'seek', from: Math.round(p.cur), to: Math.round(target)});
-    // Shared with the others, unless it came from them. (Held for a moment, to start with them, or while
-    // they wait for somebody: it plays.)
-    if (p.ours() && (mine || Date.now() >= p.partyEcho)) {
-      sendPartyState(!p.s.paused || p.aboutToGo() || p.s.waiting.length > 0, target, 'seek');
-    }
+    // Shared with the others when a person here went there: not what came from them, nor the player's own.
+    if (mine && p.ours()) sendPartyState(plays(), target, 'seek');
 
     // Every seek ends the ones before it, a near one included: else a late answer for the old place
     // would pull the film there.
     const seq = ++p.seekSeq;
     const base = p.streamBase();
     if (p.s.onServer && base && (target < p.clockBase || target >= p.clockBase + p.localDur + 4)) {
-      return farSeek(base, target, seq);
+      return farSeek(base, target, seq, mine);
     }
     if (p.isTorrent && !p.s.onServer && target > p.buf + 2) {
       p.set({buffering: true, seekWait: {target, at: Date.now()}});

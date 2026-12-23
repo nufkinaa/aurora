@@ -249,4 +249,37 @@ describe('in a room', () => {
     await wait(1000);
     expect(jumps().map(d => d.playing)).toEqual([true]);
   });
+
+  test('somebody jumps, and this screen cannot get there now: it goes on where it was and takes nobody back', async () => {
+    mockServer.state = {progress: {f1: {position: 3004, duration: 6000}}};
+    await together(converted, 0);
+    await report(60, 60);
+    answers(404);
+    await told('party_state', {code: 'ABCD', playing: true, position: 2000, at: Date.now() + 400, now: Date.now(), kind: 'seek', by: 'Dana'});
+    await wait(8000);
+    expect(said()).toContain("isn't ready yet");
+    await comes();
+    await wait(500);
+    expect(sought()).toBeCloseTo(60, 0);
+    expect(jumps()).toEqual([]);
+  });
+
+  test('the one who jumped cannot get there: the others come back too', async () => {
+    mockServer.state = {progress: {f1: {position: 3004, duration: 6000}}};
+    await together(converted, 0);
+    await report(60, 60);
+    answers(404);
+    await key('longLeft', 0);
+    await wait(3000);
+    await key('longLeft', 1);
+    await wait(750);
+    await echo(jumps()[0].position);
+    await wait(8000);
+    await comes();
+    await wait(500);
+    expect(jumps().map(d => [Math.round(d.position), d.playing])).toEqual([
+      [Math.round(jumps()[0].position), true],
+      [3060, true],
+    ]);
+  });
 });

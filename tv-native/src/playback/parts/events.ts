@@ -64,7 +64,7 @@ export const addEvents = (p: Session) => {
     if (p.isTorrent || p.s.onServer) {
       // (the place may not be in what there is yet: the seek knows what to do then)
       p.pendingSeek = at;
-      return p.commitSeek();
+      return p.commitSeek(false);
     }
     p.video.current?.seek(toMedia(p.clockBase, at));
     p.cur = p.clockCur = at;
