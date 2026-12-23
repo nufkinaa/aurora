@@ -9,7 +9,9 @@
 // history changes), REQUEST (never cached). The cache lives an hour: a household
 // searches in bursts, sometimes an hour apart.
 const config = require("../config");
-const { wordsOf: norm } = require("../lib/util");
+const { titleKey } = require("../lib/util");
+// a title as plain words: "Amélie" is "Amelie", "Lilo & Stitch" is "Lilo and Stitch"
+const norm = (s) => titleKey(String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/&/g, " and "));
 
 // (discover and the scanner are asked for when a search runs, not at load:
 // loading this file for its prompt must not open the stores)
@@ -428,18 +430,25 @@ const clean = (arr) => {
 
 // ---------------------------------------------------------------- resolution
 
-// Best candidate for a proposed title: same type, title match, year close by.
+// Best candidate for a proposed title: same type, title match, year close by. A name that
+// only holds the other one ("Dune: Part One") counts by whole words and in the same year or
+// the next: any further and it is another work, under a reason written for this one.
+const startsWith = (a, b) => `${a} `.startsWith(`${b} `);
+const holds = (a, b) => ` ${a} `.includes(` ${b} `);
 const bestMatch = (suggestion, results) => {
   const want = norm(suggestion.title);
+  if (!want) return null;
   let best = null;
   let bestScore = -1;
   for (const r of results) {
     if (!r || !r.imdbId) continue;
     const rt = norm(r.title);
+    if (!rt) continue; // (a name in other letters says nothing about this one)
     let score = 0;
     if (rt === want) score += 10;
-    else if (rt.startsWith(want) || want.startsWith(rt)) score += 6;
-    else if (rt.includes(want) || want.includes(rt)) score += 3;
+    else if (suggestion.year && r.year && Math.abs(Number(r.year) - suggestion.year) > 1) continue;
+    else if (startsWith(rt, want) || startsWith(want, rt)) score += 6;
+    else if (holds(rt, want) || holds(want, rt)) score += 3;
     else continue; // unrelated title — never accept it
     if (suggestion.year && r.year) {
       const gap = Math.abs(Number(r.year) - suggestion.year);

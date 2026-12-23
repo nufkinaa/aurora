@@ -224,6 +224,21 @@ test("parsing: fenced text from a fallback model, a malformed reply, a refusal, 
   assert.match((await quiet(() => ai.recommend("a clever heist", 0, "any", "any", {}))).error, /confused/);
 });
 
+test("the title it means, or none: accents and & aside, never another work whose name begins alike or is written in other letters", async () => {
+  const CATALOGUE = {
+    Amelie: [["Amélie", 2001]],
+    "Lilo & Stitch": [["Lilo and Stitch", 2002]],
+    Dune: [["Dune: Part One", 2021]],
+    "The Quiet": [["The Quiet Place Beyond", 2018]], // (2005)
+    It: [["Italian Job", 2017]],
+    "Your Sister's Sister": [["君の名は。", 2011]],
+  };
+  setup({ A: { picks: [pick("Amelie", 2001), pick("Lilo & Stitch", 2002), pick("Dune", 2021), pick("The Quiet", 2005), pick("It", 2017), pick("Your Sister's Sister", 2011)] } }, { taste: null });
+  D.search = async (q) => ({ movies: CATALOGUE[q].map(([title, year]) => ({ title, year, imdbId: idFor(title), poster: "/p.jpg" })), shows: [] });
+  const r = await quiet(() => ai.recommend("anything at all", 0, "any", "any", {}));
+  assert.deepEqual(r.items.map((i) => i.title), ["Amélie", "Lilo and Stitch", "Dune: Part One"]);
+});
+
 test("Try again: the cache is skipped and what was shown is named as to avoid", async () => {
   setup({ A, B });
   await quiet(() => ai.recommend("a clever heist", 0, "any", "any", { profileId: "p1" }));
