@@ -98,7 +98,7 @@ module.exports = (ds) => {
     q("household settings", `/api/profiles/${me}/household/settings`);
     q("whom to send it", `/api/profiles/${me}/recommend/people?key=${film.imdbId}&type=movie`);
     q("children mode", `/api/profiles/${me}/child-mode`);
-    q("remark", `/api/profiles/${me}/remark?tzo=-120&tz=${enc("Asia/Jerusalem")}`);
+    q("remark", `/api/profiles/${me}/remark?tzo=-120&tz=${enc("Asia/Jerusalem")}`, { luck: /^\.body\.(id|text|kind)$/ });
     q("another copy?", `/api/replace/${f[0]}?profile=${me}`);
     q("tonight, choices", `/api/profiles/${me}/group/options`);
     q("offline wishes", `/api/profiles/${me}/offline-wishes?device=devicedevice1`);
