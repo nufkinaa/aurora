@@ -218,8 +218,9 @@ const extractYear = (name) => {
   return (rest.match(/\b(?:19|20)\d{2}\b/g) || []).map(Number).find((y) => y <= next) || null;
 };
 
+// (a Mac writes "é" as an e and an accent: composed here, as every catalogue has it)
 const cleanTitle = (name) =>
-  name
+  name.normalize("NFC")
     .replace(/\((19|20)\d{2}\)/g, "")
     .replace(/\s+/g, " ")
     .trim();
@@ -253,7 +254,7 @@ const cleanEpisodeTitle = (fileName, showTitle = "") => {
 
 // The name as cleanEpisodeTitle knows it: "S21E1071", "S2019E01" with fewer digits, words as numbers.
 const shortNumbers = (fileName) => {
-  const name = fileName.replace(PICTURE_SIZE, "");
+  const name = fileName.normalize("NFC").replace(PICTURE_SIZE, "");
   return /S\d{1,4}[\s._-]*E\d|\dx\d/i.test(name) ? name.replace(/(S\d{1,2})\d*([\s._-]*E\d{1,3})\d*/i, "$1$2") : name.replace(IN_WORDS, "S1E1");
 };
 

@@ -282,6 +282,14 @@ test("a sample or a trailer is no version of the film, and does not cost it its 
   assert.equal(show("Gamma").episodeCount, 1);
 });
 
+test("a title copied from a Mac is called what the same title is called everywhere else", () => {
+  put(movies, "Ame\u0301lie (2001)", "Ame\u0301lie (2001).mkv");
+  put(shows, "Pokemo\u0301n", "Pokemo\u0301n - Name (1x01).mkv");
+  scanner.scan();
+  assert.ok(film("Am\u00e9lie"));
+  assert.deepEqual(numbers(show("Pokem\u00f3n")), ["1x1 Name"]);
+});
+
 // ---------- a library folder whose drive is away (lib/libroots.js) ----------
 test("the empty mount point of a drive that is not mounted is no emptied library", async () => {
   const libroots = H.S("lib/libroots");
