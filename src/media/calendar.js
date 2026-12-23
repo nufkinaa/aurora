@@ -755,7 +755,7 @@ const warmFew = async (titles, mods = live(), seen = [], max = MAX_WARM) => {
 // The daily round ("calendar", lib/daily.js): every title on anyone's calendar is
 // asked again: a show's episode list when its answer is a day old (a show that has
 // not aired for half a year: once a week), a recent film's release dates when they
-// are not settled. Two at a time.
+// are not settled, and what it is called once a week. Two at a time.
 // Nobody answers: it throws, and is made again an hour later.
 const isAnswer = (e) => !!e && e.code === "status" && e.status < 500 && ![403, 408, 429].includes(e.status);
 const REFRESH_AGE_MS = 20 * 3600 * 1000;
@@ -797,11 +797,11 @@ const refresh = async (mods = live(), now = Date.now()) => {
   let asked = 0;
   let failed = 0;
   let away = 0;
-  const fetchOnce = discover._internals && discover._internals.fetchMetaOnce;
+  const ask = (discover._internals && discover._internals.fetchMetaOnce) || discover.meta;
   for (let i = 0; i < todo.length; i += 2) {
     await Promise.all(
       todo.slice(i, i + 2).map((id) =>
-        (fetchOnce ? fetchOnce("series", id) : discover.meta("series", id)).then(
+        ask("series", id).then(
           () => { asked++; },
           (e) => { failed++; if (!isAnswer(e)) away++; },
         ),
@@ -810,6 +810,10 @@ const refresh = async (mods = live(), now = Date.now()) => {
   }
   await availability.warm([...films.values()].map((t) => asFilm(t, now))).catch(() => {});
   if (away > asked) throw new Error(`the catalogue did not answer for ${away} of ${todo.length} shows`);
+  // a film's name, year and picture, which a visit takes as they are on file too: of one that
+  // is new or still to come, once a week
+  const old = [...films.values()].filter((t) => discover.metaAge("movie", t.imdbId, now) >= QUIET_REFRESH_MS && availability.isAmbiguous(asFilm(t, now), now));
+  for (const { imdbId } of old) await ask("movie", imdbId).catch(() => {});
   return `${shows.size} shows (${asked} asked again${failed ? `, ${failed} failed` : ""}), ${films.size} movies`;
 };
 

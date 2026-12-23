@@ -516,6 +516,21 @@ test("a visit answers from what is on file: a show whose answer is old is asked 
   }
 });
 
+test("refresh(): a film still to come gets its real name, year and picture: asked again once a week", async () => {
+  const film = (n, year) => ({ imdbId: `tt000021${n}`, type: "movie", title: "Untitled Sequel", year });
+  const year = new Date(NOW).getFullYear();
+  const age = { tt0000211: 8 * DAY, tt0000212: 6 * DAY, tt0000214: 8 * DAY, tt0000215: 30 * DAY };
+  const list = [film(1, year + 1), film(2, year + 1), film(3, year + 1), film(4, 1994), film(5, undefined)];
+  const asked = [];
+  const mods = modsOf({
+    list,
+    discover: { metaAge: (kind, id) => (kind === "movie" ? age[id] ?? null : null), _internals: { fetchMetaOnce: async (kind, id) => { asked.push(`${kind} ${id}`); throw new Error("no"); } } },
+    availability: { isAmbiguous: require("../src/media/availability").isAmbiguous },
+  });
+  assert.equal(await calendar.refresh(mods, NOW), "0 shows (0 asked again), 5 movies");
+  assert.deepEqual(asked, ["movie tt0000215", "movie tt0000211"], "not one from 1994, nor one nobody ever looked up");
+});
+
 test("a film put in the list before it had a year: its dates are asked for all the same", async () => {
   const availability = require("../src/media/availability");
   const warmed = [];
