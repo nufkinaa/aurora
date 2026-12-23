@@ -30,6 +30,7 @@ export const addSeek = (p: Session) => {
   const farSeek = async (base: string, target: number, seq: number) => {
     const current = () => !p.gone && seq === p.seekSeq;
     p.set({seekPreview: target, buffering: true});
+    p.aim = target;
     if (p.isTorrent) {
       p.fetchRegion(target);
       p.tell('Getting that part');
@@ -40,10 +41,11 @@ export const addSeek = (p: Session) => {
         if (!current()) return;
       }
       const t0 = Date.now();
-      if (await p.startStreamAt(base, target, p.codec)) return;
+      if (await p.startStreamAt(base, target, p.formFor(p.s.audioIdx))) return;
       if (!current()) return;
       if (Date.now() - t0 >= 20000) break; // a slow no: it cannot be had now
     }
+    p.aim = null;
     p.set({seekPreview: null});
     p.tell("That part isn't ready yet. Try again in a moment");
     if (p.cur > p.clockBase + 5) p.resumeAt = p.cur;
@@ -95,6 +97,7 @@ export const addSeek = (p: Session) => {
     if (p.s.uri) {
       ++p.probeToken;
       p.probing = false;
+      p.aim = null;
       p.set({seekWait: null, seekPreview: null});
     }
     const snap = tuning().seekSnapMs;
@@ -106,6 +109,12 @@ export const addSeek = (p: Session) => {
     p.cur = p.clockCur = target;
     p.clockAt = Date.now();
     p.settle = {target, at: Date.now(), near};
+  };
+
+  // What took a far seek's place on the server is refused: that place is still where the person went.
+  p.jumpOn = () => {
+    const base = p.streamBase();
+    if (p.aim != null && p.pendingSeek == null && base) farSeek(base, p.aim, ++p.seekSeq);
   };
 
   p.loadedAt = sec =>

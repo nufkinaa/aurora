@@ -73,6 +73,7 @@ const DEVICE: Record<string, Record<string, string>> = {
   'pageAhead.ts': {made: 'counts the pages made ahead, for their keys'},
   'character.tsx': {byId: "a constant (Aurora's own faces, by their emoji)", pictures: "the app's own pictures of them"},
   'glyph.ts': {sizes: 'a style per size of icon'},
+  'subStyle.ts': {looks: 'an object per look the subtitles can have'},
   'phone/ui/Icon.tsx': {arts: 'the icons, as the native view reads them'},
   'components/Trailer.tsx': {came: 'about the line: how fast the last trailer came'},
   'components/HeroTrailer.tsx': {late: 'about the line: how many trailers were not there in time', row: 'how many played while nobody touched the remote'},

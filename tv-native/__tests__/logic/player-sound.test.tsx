@@ -2,7 +2,7 @@
 // the server is asked only for what this box does not take (src/playback/way.ts, parts/stream.ts).
 import {act} from 'react-test-renderer';
 import {activePlayer} from '../../src/remote/player';
-import {film, key, mockServer, mockVideo, open, report, said, settle, wait} from './player-rig';
+import {film, key, mockServer, mockVideo, open, press, report, said, settle, wait} from './player-rig';
 
 const {NativeModules} = jest.requireMock('react-native') as {NativeModules: Record<string, unknown>};
 const of = (index: number, language: string, label: string, sound: string, more: object = {}) => ({index, language, label, sound, original: language === 'eng', ...more});
@@ -74,6 +74,101 @@ test('another one: at once in the same file; through the server only what this b
   await choose(1);
   expect(now()).toEqual([FILE, 1]);
   expect(from()).toBeGreaterThan(90000); // (at the same second, not at the beginning)
+});
+
+// the server's answer to the next stream it is asked for, given when the test says so
+const held = () => {
+  const usual = globalThis.fetch;
+  const wait: (() => void)[] = [];
+  (globalThis as {fetch: unknown}).fetch = jest.fn((u: string) => (/hls/.test(u) ? new Promise(done => wait.push(() => done(usual(u)))) : usual(u)));
+  return async () => {
+    await act(async () => wait.splice(0).forEach(go => go()));
+    await settle();
+  };
+};
+
+test('"Less data" pressed twice and refused: another sound of the file is still at once in the file', async () => {
+  mockServer.features = {};
+  await open(dubbed);
+  await loads(1);
+  await runs(100);
+  const usual = globalThis.fetch;
+  const no = async () => ({ok: false, status: 500, text: async () => '', headers: {get: () => null}});
+  (globalThis as {fetch: unknown}).fetch = jest.fn((u: string) => (/hls/.test(u) ? new Promise(done => setTimeout(() => done(no()), 1000)) : usual(u)));
+  await key('menu');
+  await press('Less data');
+  await press('Less data');
+  await wait(3000);
+  expect(said()).toContain('A lighter picture is not possible right now');
+  await choose(2);
+  expect(now()).toEqual([FILE, 2]);
+});
+
+test('a sound for the server, "Less data" that is refused, and back at the sound of the file: the file goes on', async () => {
+  mockServer.features = {};
+  await open(dubbed);
+  await loads(1);
+  await runs(100);
+  const no = {ok: false, status: 500, text: async () => '', headers: {get: () => null}};
+  const usual = globalThis.fetch;
+  (globalThis as {fetch: unknown}).fetch = jest.fn((u: string) => (/v=h264/.test(u) ? new Promise(done => setTimeout(() => done(no), 1000)) : usual(u)));
+  await choose(1);
+  await key('menu');
+  await press('Less data');
+  await act(async () => void activePlayer()!.setAudio('3'));
+  await act(async () => void activePlayer()!.setAudio('1'));
+  await press('Less data');
+  await wait(5000);
+  expect(said()).toContain('A lighter picture is not possible right now');
+  expect(now()).toEqual([FILE, 1]);
+});
+
+test('back at a sound of the file before the server had the other one ready: the file goes on', async () => {
+  await open(dubbed);
+  await loads(1);
+  await runs(100);
+  const answers = held();
+  await choose(3);
+  await choose(1);
+  expect(now()).toEqual([FILE, 1]);
+  await answers();
+  expect(now()).toEqual([FILE, 1]);
+});
+
+test('back at a sound of the file while a jump the server said no to waits to be asked again: the file goes on, there', async () => {
+  await open(dubbed);
+  await loads(1);
+  await runs(100);
+  await choose(3);
+  await act(async () => mockVideo.props.onLoad({duration: 300, naturalSize: {}, audioTracks: [{selected: true}]}));
+  await runs(5);
+  const usual = globalThis.fetch;
+  const no = async () => ({ok: false, status: 500, text: async () => '', headers: {get: () => null}});
+  (globalThis as {fetch: unknown}).fetch = jest.fn((u: string) => (/hls/.test(u) ? no() : usual(u)));
+  await act(async () => void activePlayer()!.seekTo(3000));
+  await wait(600);
+  (globalThis as {fetch: unknown}).fetch = usual;
+  await choose(1);
+  expect(now()).toEqual([FILE, 1]);
+  await wait(3000);
+  expect(now()).toEqual([FILE, 1]);
+  expect(from()).toBe(3000000);
+});
+
+test('a jump before the server had the other sound ready: it comes, at the new place', async () => {
+  await open(dubbed);
+  await loads(1);
+  await runs(100);
+  const answers = held();
+  await choose(3);
+  await key('right');
+  await wait(1500);
+  const place = mockVideo.seeks[mockVideo.seeks.length - 1];
+  expect(place).toBeGreaterThan(105);
+  await answers();
+  await answers();
+  expect(now()[0]).toMatch(/v=copy&a=3/);
+  expect(Math.abs(Number(/f1\/(\d+)\//.exec(now()[0] as string)![1]) - place)).toBeLessThan(5);
 });
 
 test('the player gives another sound than was asked for, or sees other sounds in the file: the server’s copy', async () => {

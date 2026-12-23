@@ -49,7 +49,8 @@ export const addEvents = (p: Session) => {
     p.dur = Math.max(p.clockBase + p.localDur, p.s.item?.duration || 0);
     p.loaded = true;
     p.waits = false;
-    p.set({duration: p.dur, buffering: false, seekPreview: null});
+    // (one that was still loading when a seek went on to another place is not what that waits for)
+    p.set({duration: p.dur, buffering: false, seekPreview: p.aim});
     if (p.pendingLand) {
       // the party as it is NOW: the answer to the joining is seconds old by the time the film has loaded
       const now = party.current;

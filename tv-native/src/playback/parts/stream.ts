@@ -33,6 +33,8 @@ export const addStream = (p: Session) => {
     ++p.gen; // (whatever a stream before it still waits for is over)
     ++p.probeToken;
     p.offset = p.clockBase = p.localDur = 0;
+    ++p.seekSeq; // (nor is a jump from before asked for again)
+    p.aim = null;
     p.loadedUri = null;
     p.heard = heard;
     p.resumeAt = at;
@@ -128,6 +130,7 @@ export const addStream = (p: Session) => {
     p.localDur = 0;
     p.loadedUri = null;
     p.codec = v;
+    p.light = p.aim = before = null; // (what was chosen is heard from here on)
     p.resumeAt = 0; // it begins there: no seek on top
     p.cur = p.buf = p.clockCur = p.heldFrom = sec;
     p.clockAt = Date.now();
@@ -192,8 +195,10 @@ export const addStream = (p: Session) => {
   };
 
   // The form the server sends this title in: the one it plays in now; of a file played as it is, its copy,
-  // unless this device cannot show the picture (one made overnight played in its place).
+  // unless this device cannot show the picture (one made overnight played in its place). A lighter picture
+  // that was chosen and is not there yet stays chosen.
   p.formFor = dub => {
+    if (p.light) return p.light;
     if (p.s.onServer || !p.s.item) return p.codec;
     const way = wayOf(p.s.item, dub);
     return way.kind === 'prepared' ? way.prep.kind : way.kind === 'server' ? way.v : 'copy';
@@ -204,37 +209,55 @@ export const addStream = (p: Session) => {
   // changes nothing there.
   let before: number | null = null; // what is heard while another one is on its way
   let asks = 0;
+  const ownWay = (idx: number) => {
+    const way = p.s.item && !p.switched && (p.s.onServer ? p.codec === 'copy' : p.loaded) ? wayOf(p.s.item, idx) : null;
+    return way?.kind === 'direct' && way.told && way.heard ? {url: way.url, play: way.play, heard: way.heard} : null;
+  };
   p.switchAudio = (idx, label) => {
     const base = p.streamBase();
-    const way = p.s.item && !p.switched && (p.s.onServer ? p.codec === 'copy' : p.loaded) ? wayOf(p.s.item, idx) : null;
-    const inFile = way?.kind === 'direct' && way.told && !!way.heard;
-    if (idx === p.s.audioIdx || !(base || inFile)) return;
+    if (idx === p.s.audioIdx || !(base || ownWay(idx))) return;
     track('feat', {f: 'audio_track'});
     trail('play', {e: 'audio', v: label});
     p.audioChosen = true;
+    const asked = before != null;
     before ??= p.s.audioIdx;
     const mine = ++asks;
     p.set({audioIdx: idx});
     p.tell(`Sound: ${label}`);
     const lang = audioPick((p.s.item?.audioTracks || []).find(t => t.index === idx)?.language);
     if (lang) rememberPick(p.profileId, 'audioLang', lang);
-    const at = p.s.seekPreview ?? p.cur;
-    if (way?.kind === 'direct' && way.told && way.heard) {
+    const inFile = (at: number) => {
+      const way = ownWay(idx);
+      if (!way) return false;
       before = null;
       const own = !p.s.onServer && !!p.decision; // (the file is what plays)
       p.believe(way.play);
       p.heard = way.heard;
+      if (own && asked) {
+        // (the stream with the one chosen before it is not wanted any more)
+        ++p.probeToken;
+        p.probing = false;
+        p.set({seekWait: null, buffering: p.waits});
+      }
       if (own) p.set({track: way.heard.track});
       else p.playFile(way.url, at, way.heard);
-      return;
-    }
-    p.startStreamAt(base!, at, p.formFor(idx), {fallbackToZero: at < 5}).then(ok => {
+      return true;
+    };
+    const ask = async (sec: number): Promise<void> => {
+      if (inFile(sec)) return;
+      const g = p.gen;
+      const ok = await p.startStreamAt(base!, sec, p.formFor(idx), {fallbackToZero: sec < 5});
+      while (ok && p.probing && !p.gone) await sleep(300);
       if (p.gone || mine !== asks) return; // (one chosen after it goes on asking)
-      const was = before!;
+      // (a jump or a lighter picture took this one's place, and no stream came of it: the sound is wanted there)
+      if (ok && p.everPlayed && p.gen === g) return ask(p.s.seekPreview ?? p.cur);
+      const was = before;
       before = null;
-      if (ok) return;
+      if (ok || was == null) return;
       p.set({audioIdx: was, buffering: p.waits, seekPreview: null});
       p.tell("That sound isn't ready yet. Try again in a moment");
-    });
+      p.jumpOn();
+    };
+    ask(p.s.seekPreview ?? p.cur);
   };
 };

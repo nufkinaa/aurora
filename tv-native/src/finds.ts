@@ -1,6 +1,7 @@
 // What a search's answer becomes on the page: the person or the one title that was meant, then the
 // rest. A later answer only ever adds to it. Pure; the website's js/finds.js, the same rules.
-import type {HeroItem, ProfileState, SearchEpisode, SearchItem, SearchPerson} from './api';
+import type {Episode, HeroItem, Item, ProfileState, SearchEpisode, SearchItem, SearchPerson} from './api';
+import {buildTitle, placeIn} from './title/data';
 
 const LIST = 30; // titles under the best one
 const OBSCURE = 7; // …of which so many that nobody has rated
@@ -72,15 +73,6 @@ export function grown(shown: Finds, next: Finds): Finds & {late: {person: Search
 export const lineOf = (i: SearchItem, between = ', ') =>
   (typeof i.why === 'string' && i.why) || ((i.match?.kind === 'episode' || i.match?.kind === 'role') && i.meta) || [i.type === 'show' ? 'Show' : 'Movie', i.year].filter(Boolean).join(between);
 
-type Ep = {id?: string; season?: number; episode?: number; title?: string};
-/** A show that is here: the episode you are in the middle of, else the first one after the last you
- *  finished, else the first. */
-export function nextEpisode(show: {seasons?: {number?: number; episodes?: Ep[]}[]} | null, progress: ProfileState['progress']): Ep | null {
-  const all = (show?.seasons || []).filter(s => s.number !== 0).flatMap(s => (s.episodes || []).filter(e => e.id).map(e => ({...e, season: e.season ?? s.number})));
-  const p = (e: Ep) => progress?.[e.id!];
-  const going = all.filter(e => !p(e)?.finished && (p(e)?.position || 0) > 10).sort((a, b) => (p(b)?.updatedAt || 0) - (p(a)?.updatedAt || 0))[0];
-  if (going) return going;
-  let last = all.length - 1;
-  while (last >= 0 && !p(all[last])?.finished) last--;
-  return all.slice(last + 1).find(e => !p(e)?.finished) || all[0] || null;
-}
+/** A show that is here: the episode its own page plays (one rule for every Play, as on the website). */
+export const nextEpisode = (show: Item, progress: ProfileState['progress']): Episode | null =>
+  placeIn(buildTitle(show, show, null, null), {progress}).ep?.local || null;

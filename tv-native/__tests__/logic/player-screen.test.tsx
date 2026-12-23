@@ -168,6 +168,41 @@ describe('the panels', () => {
     expect(nav.goBack).toHaveBeenCalled();
   });
 
+  test("beside a panel nothing is drawn for the clock of the bar it covers; closed, the bar is at the film's place", async () => {
+    await open(film);
+    await start();
+    await key('down');
+    await press('Settings');
+    const {props} = mockVideo;
+    for (let t = 5; t <= 15; t++) await report(t);
+    expect(mockVideo.props).toBe(props);
+    await back();
+    expect(said()).toContain('−1:39:45');
+    // (a timer's minutes stand in the panel)
+    await press('Settings');
+    await press('30 min');
+    jest.setSystemTime(Date.now() + 61000);
+    await report(16);
+    expect(said()).toContain('Stops in 29 min');
+  });
+
+  test('the words of the film are not drawn again with every second of the bar, only in another look', async () => {
+    await open(film);
+    await start();
+    await key('up');
+    await press('Hebrew');
+    await wait(500);
+    await back();
+    await key('down');
+    const cue = () => drawn().findAll(n => (n.type as unknown) === 'Text' && n.children.join('').includes('שלום'))[0].props;
+    const was = cue();
+    await report(5);
+    await report(6);
+    expect(cue()).toBe(was);
+    await act(async () => void activePlayer()!.pause());
+    expect(cue()).toBe(was);
+  });
+
   test('DOWN: the episodes of a show, open at this one; another one is played', async () => {
     mockServer.nextEpisode = next;
     await open(episode);
@@ -449,6 +484,174 @@ describe('watching together', () => {
 describe('when it stops', () => {
   const audioOn = () => drawn().findAll(n => /, chosen$/.test(String(n.props.accessibilityLabel || ''))).map(n => n.props.accessibilityLabel).join(' ');
   const busy = () => ({ok: false, status: 503, text: async () => '', headers: {get: () => null}});
+  test('"Less data", and a jump before the server had it ready: the lighter picture comes, at the new place', async () => {
+    mockServer.features = {};
+    await open(film);
+    await start(600);
+    const usual = globalThis.fetch;
+    const waits: (() => void)[] = [];
+    (globalThis as {fetch: unknown}).fetch = jest.fn((u: string) => new Promise(done => waits.push(() => done(usual(u)))));
+    const answers = async () => {
+      await act(async () => waits.splice(0).forEach(go => go()));
+      await wait(100);
+    };
+    await key('menu');
+    await press('Less data');
+    await back();
+    await back();
+    await key('right');
+    await wait(1500);
+    const place = mockVideo.seeks[mockVideo.seeks.length - 1];
+    expect(place).toBeGreaterThan(605);
+    await answers();
+    await answers();
+    expect(mockVideo.props.source.uri).toMatch(/v=h264-/);
+    expect(Math.abs(Number(/f1\/(\d+)\//.exec(mockVideo.props.source.uri)![1]) - place)).toBeLessThan(5);
+  });
+
+  test.each([
+    ['another sound', () => activePlayer()!.setAudio('1'), /f1\/\d\/index\.m3u8\?v=h264-720&a=1/],
+    ['a jump far away', () => activePlayer()!.seekTo(3000), /f1\/2998\/index\.m3u8\?v=h264-720/],
+  ])('"Less data", and %s before the server had it ready: the lighter picture still comes', async (_, then, comes) => {
+    await open({...film, audioTracks: [...film.audioTracks, {index: 1, language: 'fra'}], audio: {compatible: false}});
+    await start();
+    await act(async () => mockVideo.props.onLoad({duration: 300, naturalSize: {}, audioTracks: [{selected: true}]}));
+    expect(mockVideo.props.source.uri).toContain('v=copy');
+    const usual = globalThis.fetch;
+    const waits: (() => void)[] = [];
+    (globalThis as {fetch: unknown}).fetch = jest.fn((u: string) => new Promise(done => waits.push(() => done(usual(u)))));
+    await key('menu');
+    await press('Less data');
+    await act(async () => void then());
+    await wait(500);
+    for (let i = 0; i < 2; i++) {
+      await act(async () => waits.splice(0).forEach(go => go()));
+      await wait(100);
+    }
+    expect(mockVideo.props.source.uri).toMatch(comes);
+  });
+
+  test('"Less data", then a jump far away the server says a quick no to at first: the lighter picture still comes', async () => {
+    await open({...film, audio: {compatible: false}});
+    await start();
+    await act(async () => mockVideo.props.onLoad({duration: 300, naturalSize: {}, audioTracks: [{selected: true}]}));
+    const usual = globalThis.fetch;
+    const answers = [() => new Promise(() => {}), async () => ({...busy(), status: 500})];
+    (globalThis as {fetch: unknown}).fetch = jest.fn((u: string) => (answers.shift() || usual)(u as never));
+    await key('menu');
+    await press('Less data');
+    await act(async () => void activePlayer()!.seekTo(3000));
+    await wait(3000);
+    expect(answers).toHaveLength(0);
+    expect(mockVideo.props.source.uri).toMatch(/f1\/2998\/index\.m3u8\?v=h264-720/);
+  });
+
+  // A film from the server that is asked for a place far away, whose answer waits; then `no` is what
+  // the server says to every stream but the one that plays.
+  const jumping = async () => {
+    await open({...film, audioTracks: [...film.audioTracks, {index: 1, language: 'fra'}], audio: {compatible: false}});
+    await start();
+    await act(async () => mockVideo.props.onLoad({duration: 300, naturalSize: {}, audioTracks: [{selected: true}]}));
+    const usual = globalThis.fetch;
+    let first = true;
+    (globalThis as {fetch: unknown}).fetch = jest.fn((u: string) => {
+      const no = !first && /a=1|v=h264-/.test(u);
+      const held = first;
+      first = false;
+      return held ? new Promise(() => {}) : no ? Promise.resolve({...busy(), status: 500}) : usual(u);
+    });
+    await act(async () => void activePlayer()!.seekTo(3000));
+    await wait(600);
+  };
+
+  test.each([
+    ['another sound', () => activePlayer()!.setAudio('1'), "That sound isn't ready yet"],
+    ['"Less data"', () => press('Less data'), 'A lighter picture is not possible right now'],
+  ])('a jump far away, and %s before it is there, which is refused: the jump still comes', async (_, then, says) => {
+    await jumping();
+    await key('menu');
+    await act(async () => void (await then()));
+    await wait(1000);
+    expect(said()).toContain(says);
+    expect(mockVideo.props.source.uri).toMatch(/f1\/2998\/index\.m3u8\?v=copy(?!&a=)/);
+  });
+
+  test('a jump far away while the stream of the one before still loads: a sound chosen then comes at the last place', async () => {
+    await jumping();
+    await act(async () => mockVideo.props.onLoad({duration: 300, naturalSize: {}, audioTracks: [{selected: true}]}));
+    (globalThis as {fetch: unknown}).fetch = jest.fn(async () => ({...busy(), ok: true, status: 200}));
+    await act(async () => void activePlayer()!.setAudio('1'));
+    await wait(1000);
+    expect(mockVideo.props.source.uri).toMatch(/f1\/2998\/index\.m3u8\?v=copy&a=1/);
+  });
+
+  test('"Best" while a jump far away is on its way: the film is opened there, not at the place it left', async () => {
+    await open({...film, audio: {compatible: false}});
+    await start();
+    await act(async () => mockVideo.props.onLoad({duration: 300, naturalSize: {}, audioTracks: [{selected: true}]}));
+    await key('menu');
+    await press('Less data');
+    await wait(500);
+    await start(0);
+    await act(async () => mockVideo.props.onLoad({duration: 300, naturalSize: {}, audioTracks: [{selected: true}]}));
+    (globalThis as {fetch: unknown}).fetch = jest.fn(() => new Promise(() => {}));
+    await act(async () => void activePlayer()!.seekTo(3000));
+    await wait(600);
+    await press('Best');
+    expect(nav.replace).toHaveBeenCalledWith('Player', expect.objectContaining({remote: expect.objectContaining({position: 3000})}));
+  });
+
+  test('another sound, then "Less data" that is refused before the sound is there: the sound still comes', async () => {
+    mockServer.features = {};
+    await open({...film, audioTracks: ['eng', 'fre'].map((language, index) => ({index, language, original: !index}))});
+    await start(600);
+    const usual = globalThis.fetch;
+    const refused = async () => ({...busy(), status: 500});
+    (globalThis as {fetch: unknown}).fetch = jest.fn((u: string) => new Promise(done => setTimeout(() => done((/v=h264-/.test(u) ? refused : usual)(u)), 1000)));
+    await act(async () => void activePlayer()!.setAudio('1'));
+    await key('menu');
+    await press('Less data');
+    await wait(5000);
+    expect(said()).toContain('A lighter picture is not possible right now');
+    expect(mockVideo.props.source.uri).toMatch(/v=copy&a=1/);
+  });
+
+  test('a sound that came along with "Less data", then the one before it, refused: the tick is on the one that is heard', async () => {
+    mockServer.features = {};
+    await open({...film, audioTracks: ['eng', 'fre'].map((language, index) => ({index, language, original: !index}))});
+    await start(600);
+    const usual = globalThis.fetch;
+    const no = async () => ({...busy(), status: 500});
+    // (the answer about the sound alone is still on its way)
+    (globalThis as {fetch: unknown}).fetch = jest.fn((u: string) => (/v=copy&a=1/.test(u) ? new Promise(() => {}) : /a=1/.test(u) ? usual(u) : no()));
+    await act(async () => void activePlayer()!.setAudio('1'));
+    await key('menu');
+    await press('Less data');
+    await wait(1000);
+    expect(mockVideo.props.source.uri).toMatch(/v=h264-720&a=1/);
+    await start(0);
+    await back();
+    await act(async () => void activePlayer()!.setAudio('0'));
+    await wait(1000);
+    expect(said()).toContain("That sound isn't ready yet");
+    await key('up');
+    expect(audioOn()).toMatch(/French/);
+  });
+
+  test('another sound, "Less data" and a step ahead, all before the server had either ready: both come', async () => {
+    mockServer.features = {};
+    await open({...film, audioTracks: ['eng', 'fre'].map((language, index) => ({index, language, original: !index}))});
+    await start(600);
+    const usual = globalThis.fetch;
+    (globalThis as {fetch: unknown}).fetch = jest.fn((u: string) => new Promise(done => setTimeout(() => done(usual(u)), 2000)));
+    await act(async () => void activePlayer()!.setAudio('1'));
+    await key('menu');
+    await press('Less data');
+    await act(async () => void activePlayer()!.seekTo(620));
+    await wait(8000);
+    expect(mockVideo.props.source.uri).toMatch(/v=h264-720&a=1/);
+  });
+
   test('"Less data" the server has no room for: the film goes on, and is not taken for one that waits', async () => {
     mockServer.features = {};
     await open(film);
