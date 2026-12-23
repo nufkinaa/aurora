@@ -65,6 +65,18 @@ ui.test("Pick a few you loved, on an iPad on its side: its words stand beside th
 
 const SMALL = { viewport: small.viewport, device: small.device };
 
+ui.test("switching profile leads Home, also when the browser's own step back comes late", SMALL, async ({ page, goto, signIn, api }) => {
+  const [one, two] = [await api.createProfile(`One ${Date.now().toString(36).slice(-4)}`, { open: true }), await api.createProfile(`Two ${Date.now().toString(36).slice(-4)}`, { open: true })];
+  await signIn(one);
+  await goto("#/preferences/devices");
+  await page.evaluate(() => { const back = history.back.bind(history); history.back = () => setTimeout(back, 1200); });
+  await page.evaluate(async () => (await import("/js/face.js")).switchProfile());
+  await page.locator(".door-face", { hasText: two.name }).tap();
+  await page.waitForFunction((id) => localStorage.getItem("aurora-profile") === id, two.id);
+  await page.waitForTimeout(3500);
+  assert.equal(await page.evaluate(() => location.hash), "#/");
+});
+
 ui.test("the smallest iPhone, a full house: the last face at the door stands clear of the ground", SMALL, async ({ page, api, srv }) => {
   for (let i = 0; i < 12; i++) await api.createProfile(`House ${i} ${Date.now().toString(36).slice(-3)}`, { open: true });
   await page.goto(`${srv.url}/`, { waitUntil: "domcontentloaded", timeout: 45000 });
