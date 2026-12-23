@@ -26,8 +26,8 @@ test("now and today from one set of fixtures", () => {
     sess({ profile: "Kim", content: "Arrival", startedAt: iso(NOW - 90 * 60000), endedAt: null, watchedSec: 2900, live: true, state: "paused" }),
     sess({ content: "Silo S3E0", startedAt: iso(NOW - 3 * H), watchedSec: 2400 }),
     sess({ content: "opened, never played", startedAt: iso(NOW - 4 * H), watchedSec: 2 }),
-    sess({ profile: "Kim", content: "Arrival", startedAt: iso(NOW - 26 * H), watchedSec: 1200 }), // yesterday
-    sess({ content: "Old film", startedAt: iso(NOW - 9 * 24 * H), watchedSec: 7000 }), // over a week ago
+    sess({ profile: "Kim", content: "Arrival", startedAt: iso(NOW - 26 * H), endedAt: iso(NOW - 25 * H), watchedSec: 1200 }), // yesterday
+    sess({ content: "Old film", startedAt: iso(NOW - 9 * 24 * H), endedAt: iso(NOW - 9 * 24 * H + 2 * H), watchedSec: 7000 }), // over a week ago
   ];
   const a = build({ now: NOW, clients, sessions });
 
@@ -56,4 +56,19 @@ test("open screens: one row a device, the busiest tab speaks for it; faces and p
   assert.equal(a.now[0].screen, "t1", "its row leads to its screen");
   assert.deepEqual([a.now[0].person, a.now[0].item], [{ id: "p1", avatar: "fox" }, { id: "s1", cover: "/img/x.jpg" }]);
   assert.deepEqual(a.counts, { watching: 0, paused: 1, screens: 2, away: 1 });
+});
+
+test("a film that runs past midnight: what is watched after it is today's", () => {
+  const now = new Date(2027, 0, 1, 0, 40).getTime(); // 1 January, 00:40
+  const m = 60000;
+  const at = (min) => iso(now + min * m);
+  const a = build({
+    now, clients: [],
+    sessions: [
+      sess({ profile: "Ann", startedAt: at(-100), lastPlayAt: at(0), updatedAt: at(0), endedAt: null, watchedSec: 6000, live: true }), // from 23:00, still on
+      sess({ profile: "Kim", startedAt: at(-60), lastPlayAt: at(-30), endedAt: at(-30), watchedSec: 1800 }), // 23:40 to 00:10
+      sess({ profile: "Bob", startedAt: at(-160), lastPlayAt: at(-41), updatedAt: at(5), endedAt: at(-41), watchedSec: 7000 }), // over before midnight
+    ],
+  });
+  assert.deepEqual(a.today, { watchSec: 40 * 60 + 10 * 60, plays: 2, people: 2 });
 });
