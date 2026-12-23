@@ -21,7 +21,7 @@ import type {Cue} from './cues';
 import type {Fill} from './lineRoom';
 import {liveValue} from './liveValue';
 import {StopKind, watchNew} from './recovery';
-import {scrubClosed, ScrubSession, Settle} from './scrubAccel';
+import {Hold, scrubClosed, ScrubSession, Settle} from './scrubAccel';
 import type {ScrubPics} from './ScrubThumb';
 import type {Track as SubTrack} from './subTracks';
 import type {Heard} from './way';
@@ -199,6 +199,7 @@ const moving = (lastTouch: number) => ({
   settle: null as Settle,
   // where the marker is while it is moved; `thumb`: with its picture
   marker: liveValue<{t: number; thumb: boolean} | null>(null),
+  glide: liveValue<Hold | null>(null), // while a held key moves it: the bar draws that by itself, on every frame
   hideTimer: null as ReturnType<typeof setTimeout> | null,
   // intro, recap, credits
   intro: null as Range | null,
