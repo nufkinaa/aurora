@@ -41,10 +41,10 @@ export const oneOfEach = <E extends {id: string; episode: number}>(files: E[], f
 
 /** The next file of the show, which may skip an episode that is not on the disk. */
 export const nextFile = (
-  seasons: {episodes?: {id: string; season?: number; episode?: number; title?: string}[]}[] | null | undefined,
+  seasons: {episodes?: {id: string; season?: number; episode: number; title?: string}[]}[] | null | undefined,
   id: string,
 ): NextEp | null => {
-  const flat = (seasons || []).flatMap(s => s.episodes || []);
+  const flat = (seasons || []).flatMap(s => oneOfEach(s.episodes || [], [id]));
   const i = flat.findIndex(e => e.id === id);
   const n = i >= 0 ? flat[i + 1] : null;
   if (!n) return null;
