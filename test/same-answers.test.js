@@ -1,0 +1,258 @@
+// tools/runtime/answers.js, the gate a new version of the server has to pass: the same version against
+// itself is no difference, whatever a clock or chance puts in an answer; one changed answer is found.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const http = require("http");
+const zlib = require("zlib");
+const crypto = require("crypto");
+const { WebSocketServer } = require("ws");
+const { diff, compare, noiseOf, real, names, view, shape } = require("../tools/runtime/compare");
+const { client, run, routesOf, reached } = require("../tools/runtime/answers");
+
+const places = (d) => d.map((x) => `${x.kind} ${x.at}`);
+const json = (v, headers = []) => ({ status: 200, headers: ["Content-Type", "application/json; charset=utf-8", ...headers], body: Buffer.from(typeof v === "string" ? v : JSON.stringify(v)) });
+
+test("two answers: every kind of difference is found, at its place", () => {
+  assert.deepEqual(places(diff({ a: 1 }, { a: 2 })), ["value .a"]);
+  assert.deepEqual(places(diff({ a: 1 }, {})), ["gone .a"]);
+  assert.deepEqual(places(diff({}, { a: 1 })), ["new .a"]);
+  assert.deepEqual(places(diff({ a: 1 }, { a: "1" })), ["type .a"]);
+  assert.deepEqual(places(diff({ a: [] }, { a: null })), ["type .a"]);
+  assert.deepEqual(places(diff([1, 2], [1])), ["length .length"]);
+  assert.deepEqual(places(diff({ a: 1, b: 2 }, { b: 2, a: 1 })), ["order "], "an app may read the first field");
+  assert.deepEqual(diff({ a: [{ b: 1 }] }, { a: [{ b: 1 }] }), []);
+});
+
+test("a time both read off the clock is the same; another day is not, nor a size", () => {
+  const now = Date.now();
+  assert.deepEqual(diff({ at: now, iso: new Date(now).toISOString(), s: Math.round(now / 1000) }, { at: now + 900, iso: new Date(now + 900).toISOString(), s: Math.round(now / 1000) + 1 }), []);
+  assert.deepEqual(places(diff({ at: now }, { at: now - 86400000 })), ["value .at"]);
+  assert.deepEqual(places(diff({ at: now }, { at: new Date(now).toISOString() })), ["type .at"], "a number that became a text");
+  assert.deepEqual(places(diff({ day: "2026-12-23" }, { day: "2026-12-24" })), ["value .day"]);
+  assert.deepEqual(places(diff({ size: 1000 }, { size: 1001 })), ["value .size"]);
+});
+
+test("what two old servers answer differently is chance; what changes its kind is not", () => {
+  const old = { items: [{ id: 1, n: 5 }, { id: 2, n: 6 }], up: 3 }, again = { items: [{ id: 1, n: 9 }, { id: 2, n: 6 }], up: 4 };
+  const noise = noiseOf(diff(old, again));
+  assert.deepEqual(real(diff(old, { items: [{ id: 1, n: 5 }, { id: 2, n: 1 }], up: 9 }), noise), [], "the same field of another row");
+  assert.deepEqual(places(real(diff(old, { items: [{ id: 1, n: 5 }, { id: 3, n: 1 }], up: 9 }), noise)), ["value .items.1.id"]);
+  assert.deepEqual(places(real(diff(old, { items: [{ id: 1, n: 5 }, { id: 2, n: "6" }], up: null }), noise)), ["type .items.1.n", "type .up"]);
+  // a list that is now longer, now shorter: nothing in it can be laid side by side, the rest can
+  const loose = noiseOf(diff({ log: ["a", "b"], v: 1 }, { log: ["a"], v: 1 }));
+  assert.deepEqual(places(real(diff({ log: ["a", "b"], v: 1 }, { log: ["x", "y", "z"], v: 2 }), loose)), ["value .v"]);
+});
+
+test("names a server made up by chance are one word; a word that only contains one is not touched", () => {
+  const a = names(), b = names();
+  a.set("K7QX", "party"); b.set("ZZ31", "party"); a.set(null, "nothing"); a.set("ab", "too short to be told from any word");
+  const of = (n, code) => view(json({ code, url: `/party/${code}`, other: `${code}x`, ab: 1 }), n).body;
+  assert.deepEqual(of(a, "K7QX"), { code: "<party>", url: "/party/<party>", other: "K7QXx", ab: 1 });
+  assert.deepEqual(places(diff(of(a, "K7QX"), of(b, "ZZ31"))), ["value .other"]);
+});
+
+test("the answer as it is compared: unpacked, without its date, with the spelling of names and of JSON", () => {
+  const plain = view(json({ a: 1 }, ["ETag", 'W/"1"', "Date", "Wed, 23 Dec 2026 10:00:00 GMT", "Server-Timing", "app;dur=3.1"]));
+  assert.deepEqual(plain, { status: 200, headers: { "Content-Type": "application/json; charset=utf-8", ETag: 'W/"1"', "Server-Timing": "app" }, body: { a: 1 } });
+  for (const [enc, pack] of [["br", zlib.brotliCompressSync], ["gzip", zlib.gzipSync], ["deflate", zlib.deflateSync]]) {
+    const packed = pack(Buffer.from('{"a":1}'));
+    const v = view({ status: 200, headers: ["Content-Type", "application/json", "Content-Encoding", enc, "Content-Length", String(packed.length)], body: packed });
+    assert.deepEqual(v.body, { a: 1 }, enc);
+    assert.equal(v.headers["Content-Length"], undefined, "how small it was packed is not the answer");
+  }
+  assert.match(view({ status: 200, headers: ["Content-Type", "application/json", "Content-Encoding", "gzip"], body: Buffer.from("no gzip") }).error, /cannot be unpacked/);
+  assert.deepEqual(places(compare(view(json({ a: 1 })), view(json('{"a": 1}')))), ["new .spelling"], "the same JSON, other bytes");
+  assert.deepEqual(places(compare(view(json({ a: 1 }, ["ETag", '"1"'])), view(json({ a: 1 }, ["Etag", '"1"'])))), ["gone .headers.ETag", "new .headers.Etag"]);
+  // where the body differs its tag and length say nothing more; where it does not, they do
+  assert.deepEqual(places(compare(view(json({ a: 1 }, ["ETag", '"1"'])), view(json({ a: 2 }, ["ETag", '"2"'])))), ["value .body.a"]);
+  assert.deepEqual(places(compare(view(json({ a: 1 }, ["ETag", '"1"'])), view(json({ a: 1 }, ["ETag", '"2"'])))), ["value .headers.ETag"]);
+  assert.deepEqual(places(compare(view(json({ a: 1, now: Date.now() }, ["ETag", '"1"'])), view(json({ a: 1, now: Date.now() + 9 }, ["ETag", '"2"'])))), [], "two clocks, so two tags");
+  // the packed answer to HEAD and a 304 have no body to unpack
+  assert.equal(view({ status: 200, headers: ["Content-Type", "application/json", "Content-Encoding", "gzip"], body: Buffer.alloc(0) }).error, undefined);
+  const bytes = (b) => view({ status: 206, headers: ["Content-Type", "video/x-matroska"], body: Buffer.from(b) });
+  assert.deepEqual(places(compare(bytes([1, 2, 3]), bytes([1, 2, 4]))), ["value .body.sha1"]);
+  // a file made on the way: its tag is its size and its date
+  const file = (tag) => view({ status: 200, headers: ["Content-Type", "image/webp", "ETag", tag], body: Buffer.from([1]) });
+  assert.deepEqual(places(compare(file('W/"2ba8-1a2a4549331"'), file('W/"2ba8-1a2a4549327"'))), []);
+  assert.deepEqual(places(compare(file('W/"2ba8-1a2a4549331"'), file('W/"2ba9-1a2a4549327"'))), ["value .headers.ETag"]);
+  assert.deepEqual(places(compare(file('W/"2ba8-1a2a4549331"'), file('W/"2ba8-18bcfe56800"'))), ["value .headers.ETag"]);
+  assert.deepEqual(shape({ a: [{ b: 1 }, { b: 2 }], c: null, d: [] }), { a: [{ b: "number" }], c: "null", d: [] });
+});
+
+test("a time inside a text is a time, and what is drawn by lot is not a difference", () => {
+  const cookie = (at) => `aurora_kid=eff000000001.${at}; Path=/`;
+  assert.deepEqual(diff({ c: cookie(1798052138644) }, { c: cookie(1798052139000) }), []);
+  assert.equal(diff({ c: cookie(1798052138644) }, { c: cookie(1798052138644).replace("0001", "0002") }).length, 1);
+  assert.equal(diff({ c: cookie(1798052138644) }, { c: cookie(1798042138644) }).length, 1, "hours apart is another time");
+  const left = (a, b, luck) => places(real(diff({ body: a }, { body: b }), new Set(), luck));
+  assert.deepEqual(left({ tookMs: 1, q: "a" }, { tookMs: 2, q: "b" }), ["value .body.q"]);
+  assert.deepEqual(left({ tookMs: 1 }, { tookMs: "2" }), ["type .body.tookMs"]);
+  // a placeholder that was not ready yet, against one that is another picture, against none at all
+  assert.deepEqual(left({ _blur: { "/img/a.1": "x" } }, { _blur: { "/img/a.1": "x", "https://b.c/2.jpg": "y" } }), []);
+  assert.deepEqual(left({ _blur: { "/img/a.1": "x" } }, { _blur: { "/img/a.1": "y" } }), ["value .body._blur./img/a.1"]);
+  assert.deepEqual(left({ _blur: { a: "x" } }, {}), ["gone .body._blur"]);
+  // the same of the subtitles that are laid beside the sound in the background
+  const sub = (more) => ({ subtitles: [{ lang: "en", ...more }] });
+  assert.deepEqual(left(sub({ star: true, starWhy: "x" }), sub({ timing: { verdict: "unmatched" } })), []);
+  assert.deepEqual(left(sub({ timing: { verdict: "unmatched" } }), sub({ timing: { verdict: "fits" } })), ["value .body.subtitles.0.timing.verdict"]);
+  assert.deepEqual(left({ deck: [{ key: "a" }], n: 1 }, { deck: [{ key: "b" }, { key: "c" }], n: 2 }, /\.deck\b/), ["value .body.n"]);
+  assert.deepEqual(left({ deck: ["a"] }, { deck: [1] }, /\.deck\b/), ["type .body.deck.0"], "what kind of thing it is still counts");
+});
+
+// ---------------------------------------------------------------- whole servers, small ones
+// change(name, answer): what this version answers instead
+const house = async (t, { change = (_, x) => x, chance = false, slow = 0 } = {}) => {
+  let asked = 0, saved = 0;
+  const secret = crypto.randomBytes(8).toString("hex");
+  const srv = http.createServer((req, res) => {
+    let body = "";
+    req.on("data", (d) => { body += d; });
+    req.on("end", () => {
+      const name = `${req.method} ${req.url.split("?")[0]}`;
+      let out = { "GET /api/me": { you: req.headers["x-session"] || req.headers.cookie || null, app: req.headers["x-aurora-app"] || null, now: Date.now() },
+        "POST /api/begin": { code: secret }, "GET /api/list": { rows: [{ title: "Silent River", rank: chance ? Math.random() : 1 }], late: asked >= slow, saved, at: `http://127.0.0.1:${srv.address().port}/x` },
+        "POST /api/save": { ok: true } }[name];
+      if (name === "GET /api/list") asked++;
+      if (name === "POST /api/save") saved += JSON.parse(body).n;
+      if (req.url.startsWith("/api/code/")) out = { found: req.url === `/api/code/${secret}`, code: req.url.slice(10) };
+      if (name === "GET /api/kept") {
+        res.setHeader("ETag", '"kept"');
+        if (req.headers["if-none-match"] === '"kept"') { res.statusCode = 304; return res.end(); }
+        out = { kept: true };
+      }
+      if (!out) { res.statusCode = 404; out = { error: "none" }; }
+      out = change(name, out);
+      res.setHeader("Content-Type", "application/json");
+      res.end(typeof out === "string" ? out : JSON.stringify(out));
+    });
+  });
+  const wss = new WebSocketServer({ server: srv });
+  wss.on("connection", (ws) => ws.on("message", (d) => { let m = null; try { m = JSON.parse(d); } catch { return; } ws.send(JSON.stringify({ type: "library_updated" })); if (m.type === "hello") ws.send(JSON.stringify(change("hello", { type: "hello_ok", code: secret }))); if (m.type === "join") ws.send(JSON.stringify({ type: "joined", right: m.code === secret })); }));
+  await new Promise((ok) => srv.listen(0, "127.0.0.1", ok));
+  const port = srv.address().port;
+  t.after(() => { for (const c of wss.clients) c.terminate(); srv.closeAllConnections(); srv.close(); });
+  return client({ url: `http://127.0.0.1:${port}`, port, session: (i) => ({ "X-Session": `session-${i}` }), profile: (i) => `person-${i}` }, "a house");
+};
+const questions = [
+  { name: "me on a TV", group: "a", p: "/api/me", who: 0, app: "tv" }, { name: "me on the website", group: "a", p: "/api/me", who: 1, app: "web" }, { name: "nobody", group: "a", p: "/api/me", who: null },
+  { name: "begin", group: "a", m: "POST", p: "/api/begin", b: {}, learn: (j, m) => { m.v.code = m.name(j.code, "code"); } }, { name: "what began", group: "a", p: (m) => `/api/code/${m.v.code}` },
+  { name: "save", group: "a", m: "POST", p: "/api/save", b: { n: 3 } }, { name: "list", group: "a", p: "/api/list" }, { name: "kept", group: "a", p: "/api/kept" }, { name: "none", group: "a", p: "/api/none" },
+  { name: "talk", group: "a", talk: [{ on: "x", open: { who: 0, app: "tv" } }, { on: "x", say: { type: "hello" }, learn: (msgs, m) => { m.v.said = msgs[0].code; } }, { on: "x", say: (m) => ({ type: "join", code: m.v.said }) }, { on: "x", say: "{not JSON" }] },
+  { name: "no HTTP", group: "a", raw: "hello\r\n\r\n" },
+];
+const ask = async (t, change, { chance = false, slow = [0, 0, 0], control = true } = {}) => {
+  const [before, after, again] = await Promise.all([house(t, { chance, slow: slow[0] }), house(t, { chance, change, slow: slow[1] }), house(t, { chance, slow: slow[2] })]);
+  const r = await run({ before, after, control: control ? again : null, questions, waits: [5, 10] });
+  for (const c of [before, after, again]) c.close();
+  return r;
+};
+
+test("the same version against itself: no difference, though the clock, the ports and the codes differ", async (t) => {
+  const r = await ask(t, undefined, { chance: true });
+  assert.deepEqual(r.different.map((d) => [d.name, places(d.diffs)]), []);
+  assert.equal(r.of, questions.length);
+  assert.deepEqual(r.chance.map((c) => [c.name, c.places]), [["list", ["value .body.rows.n.rank"]]], "and it says what it left out");
+  assert.equal(r.same, questions.length - 1);
+});
+
+test("a planted change in one answer is found, and only that one", async (t) => {
+  const planted = [
+    ["GET /api/list", (x) => ({ ...x, rows: [{ ...x.rows[0], title: "Silent Rivers" }] }), "list", "value .body.rows.0.title"],
+    ["GET /api/list", ({ saved, ...x }) => x, "list", "gone .body.saved"],
+    ["POST /api/save", () => '{"ok": true}', "save", "new .spelling"],
+    ["GET /api/me", (x) => ({ ...x, now: x.now - 3600000 }), "me on a TV", "value .body.now"],
+    ["hello", (x) => ({ ...x, code: 5 }), "talk", "type .body.steps.1.x hello_ok.0.code"],
+  ];
+  for (const [at, how, question, where] of planted) {
+    const r = await ask(t, (name, x) => (name === at ? how(x) : x), { chance: true });
+    const d = r.different.find((x) => x.name === question);
+    assert.ok(d, `${question}: not found`);
+    assert.ok(places(d.diffs).includes(where), `${question}: ${places(d.diffs)}`);
+    if (question === "list" || question === "save") assert.deepEqual(r.different.map((x) => x.name), [question]);
+  }
+});
+
+test("a new answer under the old tag is said: an app that holds the old one never sees it", async (t) => {
+  const r = await ask(t, (name, x) => (name === "GET /api/kept" ? { kept: "otherwise" } : x));
+  assert.deepEqual(r.different.map((d) => [d.name, d.held]), [["kept", true]]);
+});
+
+test("a server that was only not ready yet is asked again, and named", async (t) => {
+  const r = await ask(t, undefined, { slow: [0, 2, 0] });
+  assert.deepEqual([r.different.length, r.late], [0, ["list"]]);
+});
+
+test("without the third server chance counts as a difference", async (t) => {
+  const r = await ask(t, undefined, { chance: true, control: false });
+  assert.deepEqual(r.different.map((d) => d.name), ["list"]);
+});
+
+test("the routes of a version are read from its code, and which of them were asked", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-answers-test-"));
+  try {
+    fs.mkdirSync(path.join(root, "src", "routes"), { recursive: true });
+    fs.writeFileSync(path.join(root, "server.js"), 'app.get("/healthz", x);\napp.get("*", y);');
+    fs.writeFileSync(path.join(root, "src", "routes", "a.js"), 'const BASE = "/clip/v1";\nrouter.get("/api/item/:id", x);\nrouter.post("/api/item/:id", x);\nrouter.get("/api/item/none", x);\nrouter.get(`${BASE}/ping`, x);');
+    const routes = routesOf(root);
+    assert.deepEqual(routes, ["GET /api/item/:id", "GET /api/item/none", "GET /clip/v1/ping", "GET /healthz", "POST /api/item/:id"]);
+    assert.deepEqual([...reached(routes, [["GET", "/api/item/none?x=1"], ["HEAD", "/healthz"]])], ["GET /api/item/none", "GET /healthz"]);
+    assert.deepEqual([...reached(routes, [["GET", "/api/item/5"]])], ["GET /api/item/:id"]);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test("every question can be put: an address, a conversation or bytes, and no two with one name", () => {
+  const ids = (n, w) => Array.from({ length: n }, (_, i) => `${w}${String(i).padStart(11, "0")}`);
+  const ds = { sessions: ids(6, "p").map((profileId) => ({ profileId, sid: "s" })), sample: { jit: "jit000000000", film: { id: "f" }, show: { id: "show00000000", imdbId: "tt0000002" }, episode: "e", films: ids(20, "f"), episodes: ids(20, "e"), catalogue: ids(20, "c").map((x, i) => ({ type: i % 2 ? "movie" : "show", imdbId: `tt00000${10 + i}`, title: x })) } };
+  const all = require("../tools/runtime/questions")(ds);
+  assert.ok(all.length > 500, String(all.length));
+  for (const q of all) assert.equal([q.p, q.talk, q.raw].filter(Boolean).length, 1, q.name);
+  const twice = all.map((q) => q.name).filter((n, i, a) => a.indexOf(n) !== i);
+  assert.deepEqual(twice, []);
+  assert.deepEqual(all.filter((q) => /torrent|\/drives|\/net\/|update\/restart/.test(String(q.p))).map((q) => q.name), [], "nothing that reaches out of the test");
+  for (const app of ["web", "tv", "phone", "old", "none"]) assert.ok(all.some((q) => q.app === app), app);
+});
+
+// ---------------------------------------------------------------- the private server itself
+const { start } = require("../tools/backend-perf/instance");
+test("a private server runs the code of another folder, by itself, and leaves neither a folder nor a link", async (t) => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-answers-test-"));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const tree = path.join(tmp, "tree"), seedDir = path.join(tmp, "seed"), blurDir = path.join(tmp, "blur");
+  for (const d of [path.join(tree, "src"), path.join(tree, "public", "js"), seedDir, blurDir, path.join(tmp, "films")]) fs.mkdirSync(d, { recursive: true });
+  for (const n of ["a", "b"]) fs.writeFileSync(path.join(blurDir, `${n}.b64`), n);
+  fs.writeFileSync(path.join(tree, "package.json"), "{}");
+  fs.writeFileSync(path.join(tree, "CHANGELOG.md"), "");
+  fs.writeFileSync(path.join(tree, "public", "app.apk"), "big");
+  fs.writeFileSync(path.join(tree, "public", "js", "a.js"), "1");
+  fs.writeFileSync(path.join(tree, "src", "who.js"), 'module.exports = "the other folder";');
+  fs.writeFileSync(path.join(tree, "server.js"), `const fs = require("fs"), path = require("path"), cp = require("child_process");
+const c = JSON.parse(fs.readFileSync(path.join(__dirname, "config.json"), "utf8"));
+fs.writeFileSync(path.join(__dirname, "data", "cache", "blur", "made-here.b64"), "x");
+require("http").createServer((q, r) => { const said = { who: require("./src/who"), ws: require.resolve("ws"), public: fs.readdirSync(path.join(__dirname, "public")), blur: fs.readdirSync(path.join(__dirname, "data", "cache", "blur")).sort(), node: process.version, env: Object.keys(process.env).filter((k) => /^(INVOCATION_ID|AURORA_TEST_X|NODE_TEST_CONTEXT)$/.test(k)), git: process.env.GIT_DIR, mtime: Math.round(fs.statSync(path.join(__dirname, "public", "js", "a.js")).mtimeMs) };
+  if (q.url !== "/engine") return r.end(JSON.stringify(said));
+  cp.spawn("aria2c", ["--version"]).on("error", (e) => r.end(JSON.stringify({ code: e.code, path: e.path }))); }).listen(c.port, "127.0.0.1");`);
+  process.env.INVOCATION_ID = "x"; process.env.AURORA_TEST_X = "x";
+  t.after(() => { delete process.env.INVOCATION_ID; delete process.env.AURORA_TEST_X; });
+  const ds = { seedDir, blurDir, library: { movies: path.join(tmp, "films"), shows: path.join(tmp, "films") }, sessions: [{ profileId: "p", sid: "s" }] };
+  const links = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isSymbolicLink() ? [e.name] : e.isDirectory() ? links(path.join(dir, e.name)) : []));
+  for (const round of [1, 2]) {
+    const srv = await start({ ds, ref: tree, probe: "off", sameTimes: true });
+    try {
+      assert.deepEqual(links(srv.root), [], "nothing in its folder is a link");
+      const said = await (await fetch(srv.url)).json();
+      assert.equal(said.who, "the other folder");
+      assert.deepEqual(said.public, ["js"], "an app's package is not carried along");
+      assert.match(said.ws, /node_modules/, "found further up, as every program finds it");
+      assert.deepEqual(said.blur, ["a.b64", "b.b64", "made-here.b64"], `round ${round}`);
+      assert.deepEqual([said.env, said.mtime], [[], 1.7e12]);
+      assert.equal(said.git, path.join(srv.root, "no-git"));
+      assert.deepEqual(await (await fetch(`${srv.url}/engine`)).json(), { code: "ENOENT", path: "no-such-program-fence" }, "the download engine never starts");
+    } finally { await srv.stop(); }
+    assert.equal(fs.existsSync(srv.root), false);
+    assert.deepEqual(fs.readdirSync(blurDir).sort(), ["a.b64", "b.b64"], "what a server makes stays its own");
+    assert.equal(fs.readdirSync(tmp).filter((n) => n.startsWith("blur.spare-")).length, 1, "its folder is kept for the next one");
+  }
+});
