@@ -8,6 +8,7 @@ import Line from '../../components/Line';
 import Sheet, {LIST_FADE, Say, sheetStyles} from '../../components/Sheet';
 import Words from '../../components/Words';
 import theme from '../../theme';
+import {oneEach} from '../../playerRules';
 import {nameOf} from '../parts/label';
 import {stillOf} from '../parts/next';
 import type {Session} from '../session';
@@ -100,7 +101,7 @@ export default function EpisodesSheet({p}: {p: Session}) {
     const at = places?.[e.id];
     return at?.duration ? at.position / at.duration : 0;
   };
-  const list = now?.episodes || [];
+  const list = useMemo(() => oneEach(now?.episodes || [], id, show?.chosenVersions), [now, id, show]);
   const at = Math.max(0, list.findIndex(e => e.id === id));
 
   return (

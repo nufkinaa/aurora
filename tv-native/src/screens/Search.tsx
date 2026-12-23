@@ -162,6 +162,7 @@ export default function Search({navigation, route}: NativeStackScreenProps<RootS
     <>
       <View style={styles.field}>
         <Field
+          edgeLeft
           value={voice.on ? voice.words : q}
           onChangeText={t => {
             voice.stop();

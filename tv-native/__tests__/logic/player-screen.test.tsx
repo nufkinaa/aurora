@@ -3,6 +3,7 @@
 import {act} from 'react-test-renderer';
 import {back, close, drawn, episode, film, key, last, mockBack, mockFocus, mockPlayed, mockSent, mockServer, mockVideo, nav, next, open, press, report, said, start, told, wait} from './player-rig';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import {ApiError} from '../../src/api';
 import {cueBeside, cueRoom} from '../../src/playback/face/Face';
 import {HOLD_SAFETY_MS, holdDistance, holdVmax} from '../../src/playback/scrubAccel';
 import {activePlayer} from '../../src/remote/player';
@@ -710,6 +711,12 @@ describe('when it stops', () => {
     await open({id: 'x', title: 'Lost'}, {}, () => Promise.reject(new Error('gone')));
     expect(said()).toContain("Can't reach Aurora");
     expect(mockFocus.on?.id).toContain('Try again');
+  });
+
+  test('an answer without words is said in words, not as the address that was asked', async () => {
+    await open({id: 'x', title: 'Lost'}, {}, () => Promise.reject(new ApiError(503, '503 /api/item/x?profile=me')));
+    expect(said()).toContain("Aurora didn't answer");
+    expect(said()).not.toContain('/api/');
   });
 });
 

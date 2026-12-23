@@ -81,7 +81,7 @@ export default function Lead({
           </Text>
         ) : null}
         <View style={styles.acts}>
-          <Btn uiId="search.best.play" ref={playRef} primary icon="play" label="Play" edgeLeft onPress={onPlay} />
+          <Btn uiId="search.best.play" ref={playRef} primary icon="play" label="Play" edgeLeft holdLeft onPress={onPlay} />
           {listable(item) ? <Btn uiId="search.best.mylist" label="" icon={listed ? 'check' : 'plus'} onPress={toggle} /> : null}
           <Btn uiId="search.best.more" label="" icon="more" onPress={() => openPeek(item)} />
         </View>

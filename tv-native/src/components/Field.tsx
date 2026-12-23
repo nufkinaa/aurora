@@ -8,7 +8,9 @@ import theme from '../theme';
 
 const {colors} = theme;
 
-export default function Field({nodeRef, ...rest}: React.ComponentProps<typeof TextInput> & {nodeRef?: React.Ref<{requestTVFocus: () => void}>}) {
+// `edgeLeft`: the first of its line on a page with the menu: LEFT opens it. (The arrows are the keyboard's own
+// while that is open, so here they are only heard once it has closed.)
+export default function Field({nodeRef, edgeLeft = false, ...rest}: React.ComponentProps<typeof TextInput> & {nodeRef?: React.Ref<{requestTVFocus: () => void}>; edgeLeft?: boolean}) {
   const input = useRef<TextInput>(null);
   const node = useRef({requestTVFocus: () => input.current?.focus()});
   useImperativeHandle(nodeRef, () => node.current, []);
@@ -18,9 +20,9 @@ export default function Field({nodeRef, ...rest}: React.ComponentProps<typeof Te
     const me = node.current;
     // It takes the focus as it appears. Android says so only once the keyboard has begun to open, and focus.ts
     // had by then given it to the button beside: the arrows moved behind an open keyboard.
-    if (autoFocus) noteFocus(me, false);
+    if (autoFocus) noteFocus(me, edgeLeft);
     return () => noteFocusLost(me);
-  }, [autoFocus]);
+  }, [autoFocus, edgeLeft]);
   return (
     <TextInput
       ref={input}
@@ -30,7 +32,7 @@ export default function Field({nodeRef, ...rest}: React.ComponentProps<typeof Te
       {...rest}
       style={[sheetStyles.input, on && sheetStyles.inputOn, rest.style]}
       onFocus={e => {
-        noteFocus(node.current, false);
+        noteFocus(node.current, edgeLeft);
         setOn(true);
         rest.onFocus?.(e);
       }}

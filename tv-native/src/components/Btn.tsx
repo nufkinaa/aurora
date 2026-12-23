@@ -24,6 +24,7 @@ export default function Btn({
   dim,
   hasTVPreferredFocus,
   edgeLeft,
+  holdLeft,
   onPress,
   onFocusChange,
   onLongPress,
@@ -51,6 +52,8 @@ export default function Btn({
   dim?: boolean;
   hasTVPreferredFocus?: boolean;
   edgeLeft?: boolean;
+  // LEFT from here stays put (Focusable's holdLeft).
+  holdLeft?: boolean;
   onPress: () => void;
   onLongPress?: () => void;
   onFocusChange?: (focused: boolean) => void;
@@ -64,6 +67,7 @@ export default function Btn({
       scaleTo={1.04}
       hasTVPreferredFocus={hasTVPreferredFocus}
       edgeLeft={edgeLeft}
+      holdLeft={holdLeft}
       uiId={uiId}
       accessibilityLabel={says || label || icon}
       onFocusChange={onFocusChange}
