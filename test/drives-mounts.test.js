@@ -85,6 +85,18 @@ test("Windows drive letters: fixed, removable and network — never a CD drive o
   assert.deepEqual(m.parseWindowsDisks("not json"), []);
 });
 
+test("a disk mounted at a second place too: a library folder there is on that disk, not on the system's", () => {
+  const list = m.candidates(m.parseMounts([
+    "28 1 252:3 / / rw,relatime shared:1 - ext4 /dev/vda3 rw",
+    "33 28 8:17 / /srv/pool/films rw,relatime - ext4 /dev/sdb1 rw", // (two bind mounts of it, one before and one after the mount itself)
+    "31 28 8:17 / /data rw,relatime - ext4 /dev/sdb1 rw",
+    "32 28 8:17 /media /srv/media rw,relatime - ext4 /dev/sdb1 rw",
+  ].join("\n")));
+  assert.deepEqual(list.map((d) => d.mount), ["/", "/data"]);
+  for (const p of ["/data/x.mkv", "/srv/media/Movies/x.mkv", "/srv/pool/films/x.mkv"]) assert.equal(m.driveOf(p, list, "linux").mount, "/data", p);
+  assert.equal(m.driveOf("/srv/other/x.mkv", list, "linux").mount, "/");
+});
+
 test("driveOf: the longest mount point that holds the path", () => {
   const list = m.candidates(m.parseMounts(MOUNTINFO));
   assert.equal(m.driveOf("/mnt/storagespace/Aurora/Movies/X (2020)/x.mkv", list, "linux").mount, "/mnt/storagespace");
