@@ -98,6 +98,16 @@ test("a film in two folders comes off My List from either of its cards", () => {
   assert.deepEqual(profiles.getWatchlist("bob"), ["d9"], "red before: the same, from Search");
 });
 
+test("a profile that is deleted takes its photo with it", () => {
+  const fs = require("fs"), path = require("path");
+  const file = path.join(H.config.DATA_DIR, "avatars", "cleo.jpg");
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, "x");
+  store.data.profiles.push({ id: "cleo", name: "Cleo", color: "#888888", avatar: "🐱", avatarImage: "/avatars/cleo.jpg?v=1" });
+  assert.equal(profiles.remove("cleo"), true);
+  assert.equal(fs.existsSync(file), false, "red before: anybody with the address still saw it, and so did every backup");
+});
+
 test("the next episode is another episode, not the same one's other file", () => {
   listing([], [show("s2", "The Bear", [["b1", 1], ["b1x", 1], ["b2", 2], ["b2x", 2]])]);
   assert.equal(profiles.nextEpisode("s2", "b1").id, "b2", "red before: b1x");

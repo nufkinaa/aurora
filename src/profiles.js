@@ -1175,6 +1175,7 @@ const remove = (id) => {
   delete store.data.access[id]; // no orphan device log for a profile that's gone
   store.save();
   try { require("./lib/push").dropProfile(id); } catch {} // nor a phone still asking for its pushes
+  try { require("fs").rmSync(path.join(config.DATA_DIR, "avatars", `${id}.jpg`), { force: true }); } catch {} // nor their photo
   return true;
 };
 
