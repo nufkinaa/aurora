@@ -981,13 +981,13 @@ const pass = async () => {
   // entries for episodes that left the library go with them, but never while a library
   // folder cannot be read: an unplugged drive makes every episode on it "gone", and
   // their timestamps took hours to work out
-  let pruned = 0;
+  const pruned = [];
   let rootAway = false;
   try { rootAway = require("../lib/libroots").missing().length > 0; } catch {}
   for (const id of rootAway ? [] : Object.keys(store.data)) {
-    if (!seen.has(id) && !scanner.resolve(id)) { delete store.data[id]; pruned++; }
+    if (!seen.has(id) && !scanner.resolve(id)) { delete store.data[id]; pruned.push(id); }
   }
-  if (pruned) store.save();
+  if (pruned.length) store.save({ keys: pruned });
   if (done) console.log(`[intro] analyzed ${done} episode(s) for intros and credits`);
 };
 // ---------- the picture's pass (creditscv.js) ----------
@@ -1277,20 +1277,29 @@ const askable = () => {
   return out;
 };
 
-const askOne = async (skipsegments, { show, ep, entry, seasonNo, mtime }, force) => {
+// Ask about one episode and put the answer on its record. `within`: a round's records
+// may wait this long for the disk.
+const askOne = async (skipsegments, { show, ep, entry, seasonNo, known }, { force = false, within } = {}) => {
   const meta = metadata.getCached(entry.path);
   const duration = (meta && meta.duration) || 0;
-  const res = await skipsegments.lookup({ imdbId: show.imdbId, season: seasonNo, episode: ep.episode, duration }, { force });
-  // re-read: the audio pass may have written this record meanwhile
-  const rec = store.data[ep.id];
-  const known = rec && rec.mtime === mtime ? rec : null;
-  if (res.failed) return { reached: false, known };
+  const res = await skipsegments.lookup({ imdbId: show.imdbId, season: seasonNo, episode: ep.episode, duration }, { force, library: true, known: known && known.db });
+  if (res.failed) return { reached: false };
   const db = dbRecord(res);
-  const before = known && known.db ? JSON.stringify({ ...known.db, at: 0 }) : null;
-  // a season of one episode never got a record from the audio pass
-  store.data[ep.id] = known ? { ...dbChanged(known, db), db } : { mtime, at: Date.now(), intro: null, credits: null, source: null, db };
-  return { reached: true, found: !!res.source, changed: before !== JSON.stringify({ ...db, at: 0 }) };
+  // the record and the file as they are NOW: a round is hours long, the audio pass may
+  // have written this record since, about another file even
+  const now = scanner.resolve(ep.id);
+  if (!now) return { reached: true, found: false, changed: false, db };
+  const mtime = mtimeOf(now.path);
+  const rec = store.data[ep.id];
+  const mine = rec && rec.mtime === mtime ? rec : null;
+  const before = mine && mine.db ? JSON.stringify({ ...mine.db, at: 0 }) : null;
+  store.data[ep.id] = mine ? { ...dbChanged(mine, db), db } : { mtime, at: Date.now(), intro: null, credits: null, source: null, db };
+  store.save({ keys: [ep.id], within });
+  // (measured already: each database is marked against what we measured)
+  try { scoreSources({ show, ep }, store.data[ep.id]); } catch {}
+  return { reached: true, found: !!res.source, changed: before !== JSON.stringify({ ...db, at: 0 }), db };
 };
+const ROUND_SAVE_MS = 60 * 1000;
 
 const fillFromDatabases = async () => {
   const skipsegments = require("./skipsegments");
@@ -1302,13 +1311,11 @@ const fillFromDatabases = async () => {
     if (asked >= DB_PER_PASS) break;
     if (t.known && t.known.db) continue; // on file: the daily round re-asks it
     asked++;
-    const r = await askOne(skipsegments, t, false);
+    const r = await askOne(skipsegments, t, { within: ROUND_SAVE_MS });
     if (r.found) found++;
-    if (asked % 20 === 0) store.save();
     await new Promise((r) => setImmediate(r));
   }
   if (asked) {
-    store.save();
     console.log(`[intro] asked the public databases about ${asked} new episode(s), ${found} had timestamps`);
   }
 };
@@ -1324,7 +1331,7 @@ const refreshFromDatabases = async () => {
     .sort((x, y) => (noAnswer(y) - noAnswer(x)) || ((x.known && x.known.db && x.known.db.at) || 0) - ((y.known && y.known.db && y.known.db.at) || 0));
   let asked = 0, found = 0, changed = 0, unreached = 0;
   for (const t of due) {
-    const r = await askOne(skipsegments, t, true);
+    const r = await askOne(skipsegments, t, { force: true, within: ROUND_SAVE_MS });
     asked++;
     if (!r.reached) {
       // both databases down: stop rather than walk the whole library failing; tomorrow's
@@ -1334,10 +1341,8 @@ const refreshFromDatabases = async () => {
     }
     if (r.found) found++;
     if (r.changed) changed++;
-    if (asked % 20 === 0) store.save();
     await new Promise((r) => setImmediate(r));
   }
-  store.save();
   const streamed = await skipsegments.refreshRecent();
   return { library: { asked, withTimestamps: found, changed, unreached }, streamed };
 };
@@ -1357,23 +1362,12 @@ const fillEpisode = async (episodeId) => {
       if (!show.imdbId) return null;
       const entry = scanner.resolve(ep.id);
       if (!entry) return null;
-      const meta = metadata.getCached(entry.path);
       const seasonNo = ep.season != null ? ep.season : season.number;
       if (!seasonNo || !ep.episode) return null;
-      const res = await skipsegments.lookup({
-        imdbId: show.imdbId,
-        season: seasonNo,
-        episode: ep.episode,
-        duration: (meta && meta.duration) || 0,
-      });
-      const mtime = mtimeOf(entry.path);
-      const rec = store.data[ep.id];
-      if (res.failed) return null; // unreachable: the next scan's fill asks again
-      const db = dbRecord(res);
-      store.data[ep.id] = rec && rec.mtime === mtime ? { ...dbChanged(rec, db), db } : { mtime, at: Date.now(), intro: null, credits: null, source: null, db };
-      store.save();
-      if (res.source) console.log(`[intro] ${show.title} S${seasonNo}E${ep.episode}: timestamps on file from ${res.source}`);
-      return db;
+      const r = await askOne(skipsegments, { show, ep, entry, seasonNo, known: store.data[ep.id] });
+      if (!r.reached) return null; // unreachable: the next scan's fill asks again
+      if (r.found) console.log(`[intro] ${show.title} S${seasonNo}E${ep.episode}: timestamps on file from ${r.db.source}`);
+      return r.db;
     }
   }
   return null;
@@ -1515,7 +1509,7 @@ const coverage = () => {
 const forget = (episodeId) => {
   if (!episodeId || !store.data[episodeId]) return false;
   delete store.data[episodeId];
-  store.save();
+  store.save({ keys: [episodeId] });
   return true;
 };
 
