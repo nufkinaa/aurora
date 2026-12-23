@@ -5,8 +5,6 @@
 //                             → { id }   the name to send as ?caps= on the
 //                             reads that ask how a title plays
 //   GET  /api/caps/:id        the report as it was kept (404 when unknown)
-//   GET  /api/caps/:id/play/:itemId    the decision for one library title,
-//                             with every line of `why`
 //
 // /api/item/:id?caps=<id> and /api/torrents/sources?caps=<id> carry the decision as
 // `play` (decisionFor below); without ?caps= they do not.
