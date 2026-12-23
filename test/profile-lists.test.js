@@ -37,6 +37,26 @@ test("an id learned later: the rows of that title alone move, for everybody, as 
   for (const id of ["ann", "bob"]) assert.equal(foldTitles(profiles.stateOf(id), H.S("media/identity").titleKeyFor), false, "a whole fold finds nothing more to do");
 });
 
+test("a film whose file goes stays on My List, and keeps its stars", () => {
+  imdb.remember("Dune", "movie", 2021, "tt1160419");
+  const two = film("d1", "Dune", 2021, { copies: ["d2"] });
+  listing([two, film("m1", "Heat", 1995), film("x1", "Home video", 2020)]);
+  for (const id of ["d1", "m1", "x1"]) profiles.toggleWatchlist("ann", id, true);
+  profiles.setRating("ann", "d1", 5);
+  // the admin deletes the first of its two files: the other one is the film now
+  listing([film("d2", "Dune", 2021), film("m1", "Heat", 1995), film("x1", "Home video", 2020)]);
+  assert.deepEqual(profiles.watchlistItems("ann").map((c) => c.id), ["x1", "m1", "d2"], "red before: Dune was off the list");
+  // and then that one too
+  listing([film("m1", "Heat", 1995)]);
+  const left = profiles.watchlistItems("ann");
+  assert.deepEqual(left.map((c) => c.title), ["Heat", "Dune"], "(a film nobody knows the id of has nothing to stay as)");
+  assert.deepEqual([left[1].source, left[1].imdbId, left[1].type, left[1].year], ["stream", "tt1160419", "movie", 2021]);
+  assert.deepEqual(profiles.getRatings("ann"), { tt1160419: 5 });
+  // it is downloaded again: one card, the library's
+  listing([film("m1", "Heat", 1995), film("d9", "Dune", 2021)]);
+  assert.deepEqual(profiles.watchlistItems("ann").map((c) => c.id), ["m1", "d9"]);
+});
+
 test("a film in two folders comes off My List from either of its cards", () => {
   listing([film("h1", "Heat", 1995), film("h2", "Heat", 1995), film("d9", "Dune", 2021)]);
   profiles.stateOf("bob").watchlist = ["h1", "d9"];

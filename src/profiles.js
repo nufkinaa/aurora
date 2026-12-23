@@ -1372,7 +1372,44 @@ scanner.events.on("scanned", () => {
   try { ensureTitles(); } catch (e) {
     console.warn("[profiles] title history fold failed:", e && e.message ? e.message : e);
   }
+  try { keepForGone(); } catch (e) {
+    console.warn("[profiles] lists and stars of gone files:", e && e.message ? e.message : e);
+  }
 });
+
+// A library id that left the listing (the file deleted or renamed, or its film's other
+// file now stands for it): My List and the stars people have under it go on under the
+// title. (A drive that is away keeps its titles listed: scanner.js keepDownRoots.)
+let listed = null; // the lists as the last scan left them
+const titlesById = ({ movies, shows }) => new Map([...movies, ...shows].flatMap((t) => [t.id, ...(t.copies || [])].map((id) => [id, t])));
+const keepForGone = () => {
+  const { movies, shows } = scanner.index;
+  const before = listed;
+  listed = { movies, shows };
+  if (!before || (before.movies === movies && before.shows === shows)) return;
+  const here = titlesById(listed);
+  const gone = new Map(); // id -> the title, as My List keeps one that is not in the library
+  for (const [id, t] of titlesById(before)) {
+    const imdbId = here.has(id) ? null : t.imdbId || identityLib().imdbIdFor(t);
+    if (imdbId) gone.set(id, { stream: true, imdbId, type: t.type, title: t.title, poster: null, year: t.year || null, genres: t.genres || [], rating: t.rating || null });
+  }
+  if (!gone.size) return;
+  let changed = false;
+  for (const p of store.data.profiles) {
+    const s = stateFor(p.id);
+    const starred = Object.keys(s.ratings).filter((id) => gone.has(id));
+    if (!starred.length && !s.watchlist.some((e) => gone.has(e))) continue;
+    s.watchlist = s.watchlist.map((e) => gone.get(e) || e);
+    for (const id of starred) {
+      const { imdbId } = gone.get(id);
+      if (!s.ratings[imdbId]) s.ratings[imdbId] = s.ratings[id];
+      delete s.ratings[id];
+    }
+    bumpSignals(p.id);
+    changed = true;
+  }
+  if (changed) store.save();
+};
 
 // Raw alias rows — what was played, as played. Aggregators (Wrapped, taste)
 // read this so a title is never counted twice.
