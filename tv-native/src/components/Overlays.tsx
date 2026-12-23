@@ -139,7 +139,9 @@ function ReportSheet({hint}: {hint?: string}) {
       if (here.current) closeOverlay();
       showToast('Sent. Thank you.');
     } catch (e) {
-      setErr((e as Error).message || 'That did not work. Try again.');
+      const no = (e as Error).message || 'That did not work. Try again.';
+      if (!here.current) return showToast(no); // (else they think it was sent)
+      setErr(no);
       setBusy(false);
     }
   };

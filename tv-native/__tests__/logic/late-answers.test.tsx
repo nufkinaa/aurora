@@ -91,6 +91,20 @@ describe('watch together', () => {
   });
 });
 
+test('a report that does not arrive after Back says so too', async () => {
+  Object.assign(api, {report: async () => Promise.reject(new Error('Cannot reach server'))});
+  act(() => openReport());
+  await press("It won't play");
+  expect(words()).toContain('Cannot reach server');
+  expect(mockSaid).toEqual([]);
+  let lost!: () => void;
+  Object.assign(api, {report: () => new Promise((_, fail) => (lost = () => fail(new Error('Cannot reach server'))))});
+  await press("It won't play");
+  act(() => closeOverlay());
+  await later(() => lost());
+  expect(mockSaid).toEqual(['Cannot reach server']);
+});
+
 test('a report that arrives after Back says so, and closes nothing', async () => {
   Object.assign(api, {report: wait});
   act(() => openReport());
