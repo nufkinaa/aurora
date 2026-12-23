@@ -13,6 +13,7 @@ import android.os.Build
 import android.os.StatFs
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import com.auroratv.UpdateProfile
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
@@ -158,7 +159,7 @@ class PhoneUpdaterModule(private val ctx: ReactApplicationContext) : ReactContex
         headers.getString(k)?.let { v -> req.addRequestHeader(k, v) }
       }
       val id = dm().enqueue(req)
-      prefs().edit().putLong(KEY_ID, id).putString(KEY_VERSION, version).putString(KEY_FILE, file.absolutePath).apply()
+      prefs().edit().putLong(KEY_ID, id).putString(KEY_VERSION, version).putString(KEY_FILE, file.absolutePath).putString(KEY_URL, url).apply()
       val out = Arguments.createMap()
       out.putDouble("id", id.toDouble())
       out.putString("file", file.absolutePath)
@@ -277,6 +278,7 @@ class PhoneUpdaterModule(private val ctx: ReactApplicationContext) : ReactContex
         val want = certsOf(mine)
         val have = certsOf(info)
         if (want.isNotEmpty() && (have.isEmpty() || want.intersect(have).isEmpty())) return@execute fail("signer")
+        prefs().getString(KEY_URL, null)?.let { UpdateProfile.fetch(it, f) }
         out.putBoolean("ok", true)
         promise.resolve(out)
       } catch (t: Throwable) {
@@ -306,6 +308,7 @@ class PhoneUpdaterModule(private val ctx: ReactApplicationContext) : ReactContex
           file.inputStream().use { it.copyTo(out, 256 * 1024) }
           session.fsync(out)
         }
+        UpdateProfile.write(session, "aurora-phone.apk", file, prefs())
         // The answer goes to the phone's activity (PhoneActivity → onStatusIntent): it is where
         // Android's question is opened from, and — after a successful update, in the new
         // version's process — what brings the app back on screen.
@@ -354,6 +357,7 @@ class PhoneUpdaterModule(private val ctx: ReactApplicationContext) : ReactContex
     const val KEY_ID = "downloadId"
     const val KEY_VERSION = "version"
     const val KEY_FILE = "file"
+    const val KEY_URL = "url"
     const val KEY_INSTALL_AT = "installAt"
     private var current: WeakReference<PhoneUpdaterModule>? = null
 
@@ -369,6 +373,7 @@ class PhoneUpdaterModule(private val ctx: ReactApplicationContext) : ReactContex
       if (intent == null || intent.action != ACTION_STATUS) return false
       val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
       val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
+      UpdateProfile.heard(status, activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE))
       when (status) {
         PackageInstaller.STATUS_PENDING_USER_ACTION -> {
           @Suppress("DEPRECATION")

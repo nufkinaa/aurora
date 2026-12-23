@@ -432,6 +432,9 @@ const APPS = {
   phone: { key: "phone", package: "com.aurora.phone", out: "aurora-phone-release.apk", publish: "aurora-phone.apk", json: "phone-version.json", gradleArgs: ["-Paurora=phone"], constant: "PHONE_APP_VERSION", label: "phone" },
 };
 
+// (what Android compiles while it installs the update, beside the APK: tools/app-profile.js)
+const dmOf = (a) => a.publish.replace(/\.apk$/, ".dm");
+
 function findBuildTool(sdk, name) {
   const dir = path.join(sdk, "build-tools");
   let versions = [];
@@ -653,6 +656,8 @@ async function release(o, deps = {}) {
     }
     for (const a of apps) {
       x.doing(`copy ${path.join(staging, a.publish)} -> ${path.join(o.repo, "public", a.publish)}`, () => fs.copyFileSync(state.apps[a.key].staged, path.join(o.repo, "public", a.publish)));
+      const dm = path.join(o.repo, "public", dmOf(a));
+      x.doing(`make ${dm} from the build's profile`, () => require("./app-profile").make(state.apps[a.key].staged, path.join(outDir, "baselineProfiles", "0", a.out.replace(/\.apk$/, ".dm")), dm));
     }
 
     // ---------------------------------------------------------------- 8 notes json
@@ -669,7 +674,7 @@ async function release(o, deps = {}) {
   const summary = o.summary || summaryFromNotes(notes.entry || "release");
   const msg = commitMessage({ version: v, tvName: o.tv && ((state.apps.tv || {}).versionName || "<TV versionName>"), phoneName: o.phone && ((state.apps.phone || {}).versionName || "<phone versionName>"), summary, trailers: o.trailers });
   x.say(`  message: ${msg.split("\n")[0]}`);
-  const files = ["CHANGELOG.md", "package.json", "package-lock.json", ...apps.flatMap((a) => [`public/${a.publish}`, `public/${a.json}`])]
+  const files = ["CHANGELOG.md", "package.json", "package-lock.json", ...apps.flatMap((a) => [`public/${a.publish}`, `public/${dmOf(a)}`, `public/${a.json}`])]
     .filter((f) => x.dry || fs.existsSync(path.join(o.repo, f)));
   await must(await x.run("git", ["-C", o.repo, "add", "--", ...files]), "git add");
   const msgFile = path.join(os.tmpdir(), `aurora-release-msg-${process.pid}.txt`);
