@@ -60,6 +60,7 @@ ui.test("a subtitle that is slow to come does not hold the picture — not at th
   await page.waitForFunction(() => [...document.querySelector(".player video").textTracks].some((t) => t.mode === "showing" && t.cues && t.cues.length > 0), null, { timeout: 25000 });
 });
 const goto0 = async (page, srv, id) => {
+  player.here(srv, id);
   if (!page.url().startsWith(srv.url)) await page.goto(`${srv.url}/#/movies`);
   await page.evaluate((h) => { location.hash = h; }, `#/play/${id}`);
   await page.waitForSelector("#app .player video");

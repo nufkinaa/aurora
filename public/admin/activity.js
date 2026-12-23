@@ -152,7 +152,7 @@ export default {
     },
   },
   playing: {
-    title: "Playback problems", up: "activity", view: playingView, every: 60, load: () => call(FRESH),
+    title: "Playback problems", up: "activity", view: playingView, every: 60, load: () => call(`${FRESH}?part=errors`),
     on: {
       mark: async (fp, s, el) => {
         const { to } = el.dataset;
@@ -164,7 +164,7 @@ export default {
     },
   },
   used: {
-    title: "Most used buttons", up: "activity", view: usedView, load: () => call(FRESH),
+    title: "Most used buttons", up: "activity", view: usedView, load: () => call(`${FRESH}?part=controls`),
     on: { app: (id, s) => { s.ui.app = id; s.ui.show = 25; s.draw(); }, more: (_, s) => { s.ui.show = (s.ui.show || 25) + 50; s.draw(); } },
   },
 };

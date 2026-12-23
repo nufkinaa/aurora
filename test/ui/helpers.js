@@ -174,8 +174,8 @@ const describeLibrary = async (api) => {
 const OFFLINE = /Failed to load resource.*\/(api\/(discover|catalog|torrents|xray|segments|subtitles|popular|ai)\b|img\/(ext|poster|meta)\b)/;
 // WebKit, as a page is left: it closes the socket before the goodbye goes out (nobody is left to say it for),
 // and calls what was still being fetched an "access control" fault.
-const LEAVING = [/404.*\/api\/presence\/bye/, /cannot load http:\/\/127\.0\.0\.1:\S+ due to access control checks/];
-const ALWAYS_ALLOWED = [OFFLINE, ...(safari.on ? LEAVING : [])];
+const LEAVING = safari.on ? [/404.*\/api\/presence\/bye/, /cannot load http:\/\/127\.0\.0\.1:\S+ due to access control checks/] : [];
+const ALWAYS_ALLOWED = [OFFLINE, ...LEAVING];
 
 const watch = (page, origin, allowed) => {
   const problems = [];
@@ -508,11 +508,14 @@ const player = {
       },
     };
   },
+  // (Safari's engine on this machine plays a film only as its file: Test Film Two is an MKV.)
+  here: (srv, id) => { if (safari.on && id === srv.lib.film2.id) throw new safari.NotInWebkit("this build has no HLS and no MediaSource"); },
   // Open #/play/<id> and wait until the picture is really moving.
   // (From a screen of the app, as a viewer gets there: leaving the player
   // goes back in history, and a tab that began on the player has nothing of
   // the app to go back to.)
   open: async (page, srv, id, { query = "", min = 0.5 } = {}) => {
+    player.here(srv, id);
     if (!page.url().startsWith(srv.url)) await goto(page, srv, "#/movies");
     await goto(page, srv, `#/play/${id}${query}`, { selector: "#app .player video" });
     await player.playing(page, { id, min });
@@ -615,10 +618,13 @@ const player = {
   // Move the film without touching anything a viewer would touch (so it does
   // not count as "someone is there"): for getting near the end of an episode.
   jump: (page, seconds) => page.evaluate((s) => { document.querySelector(".player video").currentTime = s; }, seconds),
-  mediaSession: (page) => page.evaluate(() => {
-    const m = navigator.mediaSession && navigator.mediaSession.metadata;
-    return m ? { title: m.title, artist: m.artist, album: m.album, artwork: m.artwork.length } : null;
-  }),
+  mediaSession: async (page) => {
+    if (safari.on && !await page.evaluate(() => "mediaSession" in navigator)) throw new safari.NotInWebkit("this build has no Media Session");
+    return page.evaluate(() => {
+      const m = navigator.mediaSession && navigator.mediaSession.metadata;
+      return m ? { title: m.title, artist: m.artist, album: m.album, artwork: m.artwork.length } : null;
+    });
+  },
 };
 let wakeX = 500;
 
@@ -632,8 +638,9 @@ const openAdmin = async (page, srv, screen = "") => {
 };
 
 module.exports = {
+  LEAVING,
   shot, suite, signIn, goto, waitForScreen, assertNoHorizontalOverflow, quietFor, player,
   launchBrowser, makeApi, describeLibrary, warmJit, openAdmin,
-  DESKTOP, PHONE, ARTIFACTS,
+  DESKTOP, PHONE, ARTIFACTS, LEAVING,
   FILM_SECONDS: server.FILM_SECONDS, EPISODE_SECONDS: server.EPISODE_SECONDS, IDS: server.IDS, certificatesSeed: server.certificatesSeed,
 };

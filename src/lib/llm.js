@@ -244,17 +244,20 @@ const once = async (o = {}) => {
     throw Object.assign(new Error(`OpenRouter ${res ? res.status : "?"} after ${secs(deps.now() - t0)}: ${String(text).slice(0, 200)}`), { status: res ? res.status : 0 });
   }
   const data = await res.json();
-  if (data && data.error && !data.choices) {
-    const st = Number(data.error.code) || 502;
-    throw Object.assign(new Error(`OpenRouter ${st} after ${secs(deps.now() - t0)}: ${String(data.error.message || "").slice(0, 200)}`), { status: st });
-  }
   const choice = (data && data.choices && data.choices[0]) || {};
   const msg = choice.message || {};
   const text = typeof msg.content === "string" ? msg.content : Array.isArray(msg.content) ? msg.content.map((p) => (p && p.text) || "").join("") : "";
   const finish = choice.finish_reason || null;
+  // A host that broke down while it wrote says so INSIDE a 200: beside the choices, in the
+  // choice, or only as its finish_reason. What it had written by then is a cut-off answer.
+  const broke = (data && data.error) || choice.error || (finish === "error" ? { message: "the host broke off" } : null);
+  if (broke && !text) {
+    const st = Number(broke.code) || 502;
+    throw Object.assign(new Error(`OpenRouter ${st} after ${secs(deps.now() - t0)}: ${String(broke.message || "").slice(0, 200)}`), { status: st });
+  }
   const native = choice.native_finish_reason || null;
   const refused = !!msg.refusal || native === "refusal" || finish === "content_filter";
-  const truncated = finish === "length" || native === "max_tokens";
+  const truncated = !!broke || finish === "length" || native === "max_tokens";
   const model = (data && data.model) || body.model;
   const usage = usageOf(data && data.usage);
   const usd = costOf(usage, model, o.price, o.ttl);
@@ -265,7 +268,7 @@ const once = async (o = {}) => {
       `${o.log || "[ai]"} ${model}${o.tag || ""} answered in ${secs(ms)}: ${usage.in} in (${usage.cachedIn} cached, ${usage.cacheWrite} written), ` +
         `${usage.out} out${usage.reasoning ? ` (${usage.reasoning} thinking)` : ""}, $${usd.toFixed(5)}` +
         (model !== body.model ? ` — the fallback answered (${body.model} did not)` : "") +
-        (refused ? " — refused" : truncated ? " — cut off at max_tokens" : ""),
+        (refused ? " — refused" : broke ? " — broken off by its host" : truncated ? " — cut off at max_tokens" : ""),
     );
   }
   // provider: which host OpenRouter used (each keeps its own prompt cache)
@@ -327,8 +330,9 @@ const watch = async ({ force = false, fetch: f = null } = {}) => {
   try {
     const res = await (f || deps.fetch)(MODELS_URL, { method: "GET", timeoutMs: 15000, maxBytes: 8 * 1024 * 1024, headers: { Accept: "application/json" } });
     if (!res || !res.ok) throw new Error(`status ${res && res.status}`);
-    const data = await res.json();
-    const result = judge((data && data.data) || [], modelsInUse(), now);
+    const list = ((await res.json()) || {}).data;
+    if (!Array.isArray(list) || !list.length) throw new Error("it came without a single model");
+    const result = judge(list, modelsInUse(), now);
     watched.at = now;
     watched.failedAt = 0;
     watched.result = result;

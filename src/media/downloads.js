@@ -3108,7 +3108,8 @@ const finish = async (job, destPath) => {
 
 // ---------- what the healer (lib/healer.js) reads and may do ----------
 // The queue as a health picture: running jobs with their live records (the stall
-// clocks live there), how long the oldest approved job has waited with a free slot,
+// clocks live there), how long the oldest approved job has waited for a slot (one that
+// waits because its person already has their share running is not waiting for a slot),
 // how many died in the last hour, whether the poller that should be ticking actually
 // is.
 const queueHealth = () => {
@@ -3119,8 +3120,10 @@ const queueHealth = () => {
     if (job) activeJobs.push({ job, rec, racing: !!rec.ch, raceState: rec.ch ? rec.ch.state : null, whyNot: rec.whyNot });
   }
   const approved = waitingJobs();
-  const oldestApproved = approved.reduce((m, j) => Math.max(m, nowMs - (Date.parse(j.approvedAt || j.at) || nowMs)), 0);
+  const oldestApproved = approved.filter((j) => !overLimit.has(j.id)).reduce((m, j) => Math.max(m, nowMs - (Date.parse(j.approvedAt || j.at) || nowMs)), 0);
   const slots = slotState();
+  const failedAt = (j) => Date.parse(j.resolvedAt || j.at) || 0; // (the list goes by when it was asked for)
+  const failed = store.data.filter((j) => j.status === "error").sort((a, b) => failedAt(b) - failedAt(a));
   return {
     active: activeJobs,
     activeCount: active.size,
@@ -3134,8 +3137,8 @@ const queueHealth = () => {
     approvedWaiting: approved.length,
     oldestApprovedAgeMs: oldestApproved,
     pending: store.data.filter((j) => j.status === "pending").length,
-    errorsLastHour: store.data.filter((j) => j.status === "error" && nowMs - (Date.parse(j.resolvedAt || j.at) || 0) < 3600e3).length,
-    lastError: (store.data.find((j) => j.status === "error") || {}).error || null,
+    errorsLastHour: failed.filter((j) => nowMs - failedAt(j) < 3600e3).length,
+    lastError: (failed[0] || {}).error || null,
     doneLastDay: store.data.filter((j) => j.status === "done" && nowMs - (Date.parse(j.doneAt) || 0) < 86400e3).length,
     pollerExpected: [...active.values()].some((r) => !r.copying && (r.main.gid || (r.ch && r.ch.gid))),
     pollerRunning: !!poller,

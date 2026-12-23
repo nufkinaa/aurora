@@ -362,6 +362,15 @@ test("is any backup off the data's disk? — the folder itself, or the second lo
   const both = backup.locations(cfg("/srv/aurora/data/backups", "/mnt/usb/aurora"), deps);
   assert.deepEqual([both.sameDiskAsData, both.mirrorSameDisk, both.offDisk], [true, false, true], "the default folder kept, a second one elsewhere");
   assert.equal(backup.locations(cfg("/srv/aurora/data/backups", "/srv/other"), deps).offDisk, false, "a second folder on the same disk does not count");
+  // a network place is told by its name, not by asking it: one that is off would hold the server
+  const drives = require("../src/lib/drives");
+  const was = drives.onPath;
+  const nas = path.resolve("/mnt/nas");
+  drives.onPath = (p) => (p.startsWith(nas) ? { drive: { id: nas }, network: true, answering: false } : null);
+  try {
+    const c = { DATA_DIR: os.tmpdir(), BACKUP_DIR: path.join(os.tmpdir(), "backups"), BACKUP_MIRROR_DIR: path.join(nas, "aurora") };
+    assert.deepEqual(backup.locations(c), { dir: c.BACKUP_DIR, mirrorDir: c.BACKUP_MIRROR_DIR, sameDiskAsData: true, mirrorSameDisk: false, offDisk: true });
+  } finally { drives.onPath = was; }
 });
 
 test("the healer's reading of the drill and of the stores", () => {

@@ -3,6 +3,9 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
 const health = require("../src/lib/health");
 const { step, freshState, thresholds, diskLevel, decideDisk, decideTools, decideDownloader, decideBackup, decideRestarts, decideProcess, applyResults, validPingUrl, DEFAULTS } = health._internals;
 
@@ -346,6 +349,27 @@ test("looplag: a blocked loop shows up in the window, and the window rolls", asy
   }
 });
 
+test("looplag: a loop held again and again, free for a moment in between, is not a quiet one", async () => {
+  const lag = require("../src/lib/looplag");
+  const hold = () => { const t0 = Date.now(); while (Date.now() - t0 < 400) {} };
+  const turn = () => new Promise((r) => setImmediate(r));
+  lag.start();
+  try {
+    await new Promise((r) => setTimeout(r, 60));
+    lag._roll();
+    for (let i = 0; i < 4; i++) {
+      hold();
+      await turn();
+      // (its only samples are its stalls: the shortest is not the machine's clock)
+      assert.ok(lag.read().maxMs >= 250, `held ${i + 1} times, reads ${lag.read().maxMs} ms`);
+      if (i) lag._roll(); // …and with one turn in a whole window there is no sample at all
+    }
+    assert.ok(lag.read().maxMs >= 250, "the finished window keeps it");
+  } finally {
+    lag.stop();
+  }
+});
+
 test("the ping URL must be http(s); requiring the module starts no timers", () => {
   assert.equal(validPingUrl("https://hc-ping.com/abc"), true);
   assert.equal(validPingUrl("http://10.0.0.5:8000/ping/abc"), true);
@@ -354,6 +378,220 @@ test("the ping URL must be http(s); requiring the module starts no timers", () =
   assert.equal(live.timer, null);
   assert.equal(live.pingTimer, null);
   assert.equal(live.store, null); // data/health.json is only opened by start()
+});
+
+// ---------- a round against stand-ins for the machine ----------
+// A round of health.run() with `over` laid over the config, network drives as `drives` says ({ id: { answering, space } })
+// and the backups as `backups` says; what is stored and what was said stay in `w`.
+const round = async (w, { over = {}, drives = {}, backups = {} } = {}) => {
+  const config = require("../src/config");
+  const D = require("../src/lib/drives");
+  const B = require("../src/lib/backup");
+  const live = health._internals.live;
+  w.store = w.store || { data: { firstSeenAt: 1, boots: [], checks: {}, events: [] }, save() {}, flush() {} };
+  w.said = w.said || [];
+  const was = { config: {}, D: { ...D }, B: { ...B }, live: { ...live }, latest: new Map(live.latest) };
+  for (const k of Object.keys(over)) { was.config[k] = config[k]; config[k] = over[k]; }
+  const on = (p) => { const id = Object.keys(drives).find((d) => p === d || p.startsWith(d + path.sep)); return id ? { id, ...drives[id] } : null; };
+  D.onPath = (p) => { const d = on(p); return d ? { drive: { id: d.id }, network: true, answering: d.answering !== false, state: {} } : null; };
+  D.spaceOf = (p) => { const d = on(p); return d ? (d.answering === false ? null : d.space || sp(500, 1000)) : undefined; };
+  Object.assign(B, backups);
+  live.store = w.store;
+  live.deliver = (c, a) => w.said.push(`${c.id} ${a.type} ${a.level}`);
+  live.backup = w.backup || { at: 0, newestAt: null };
+  try {
+    await health.run();
+  } finally {
+    w.backup = live.backup;
+    Object.assign(config, was.config);
+    Object.assign(D, was.D);
+    Object.assign(B, was.B);
+    Object.assign(live, { store: was.live.store, deliver: was.live.deliver, backup: was.live.backup, lastRunAt: was.live.lastRunAt });
+    live.latest.clear();
+    for (const [k, v] of was.latest) live.latest.set(k, v);
+  }
+};
+const NAS = path.resolve("/mnt/nas");
+
+test("a round never holds the event loop with a question to a network place, nor for the backup folder", async () => {
+  const asked = [];
+  const real = { existsSync: fs.existsSync, statSync: fs.statSync };
+  for (const k of Object.keys(real)) fs[k] = (p, ...a) => { asked.push(String(p)); return real[k](p, ...a); };
+  try {
+    const over = { BACKUPS: true, BACKUP_DIR: path.join(NAS, "aurora", "backups"), BACKUP_MIRROR_DIR: path.join(NAS, "second") };
+    await round({}, { over, drives: { [NAS]: {} }, backups: { newestVerifiedAt: async () => Date.now() } });
+    await round({}, { over, backups: { newestVerifiedAt: async () => Date.now(), locations: () => ({ offDisk: true }) } }); // (not known to be one)
+  } finally { Object.assign(fs, real); }
+  assert.deepEqual(asked.filter((p) => p.startsWith(NAS)), []);
+});
+
+test("a backup folder that is away for a while (the NAS restarts) is not an empty one", async () => {
+  for (const drives of [{ [NAS]: { answering: false } }, {}]) { // known to be a network drive, or just gone (unplugged, a \\\\nas\\share)
+    const w = {};
+    const over = { BACKUPS: true, BACKUP_DIR: path.join(NAS, "aurora"), BACKUP_MIRROR_DIR: null };
+    const D = require("../src/lib/disk");
+    const space = D.space;
+    try {
+      await round(w, { over, drives: { [NAS]: {} }, backups: { newestVerifiedAt: async () => Date.now() - 5 * HOUR } });
+      D.space = async (dir) => (dir.startsWith(NAS) || NAS.startsWith(dir) ? null : space(dir)); // (nor what is above it)
+      for (let i = 0; i < 3; i++) {
+        w.backup.at -= 6 * MIN; // (looked at every five minutes)
+        await round(w, { over, drives, backups: { newestVerifiedAt: async () => null } });
+      }
+      w.backup = null; // …nor when the server starts again before the NAS does (a power cut)
+      for (let i = 0; i < 3; i++) await round(w, { over, drives, backups: { newestVerifiedAt: async () => null } });
+    } finally { D.space = space; }
+    assert.equal(w.store.data.checks["backup-stale"].level, "ok", w.store.data.checks["backup-stale"].message);
+    assert.deepEqual(w.said.filter((x) => x.startsWith("backup-stale")), []);
+  }
+});
+
+test("a full network drive that goes away and comes back is not told a second time", async () => {
+  const w = {};
+  const over = { BACKUPS: false, LIBRARIES: { movies: [path.join(NAS, "Movies")], shows: [] } };
+  const low = { drives: { [NAS]: { space: sp(30, 1000) } }, over };
+  const disk = () => w.said.filter((x) => x.startsWith(`disk:${NAS}`));
+  await round(w, low);
+  await round(w, low);
+  assert.equal(disk().length, 1, "said once");
+  for (let i = 0; i < 2; i++) await round(w, { over, drives: { [NAS]: { answering: false } } });
+  for (let i = 0; i < 3; i++) await round(w, low);
+  assert.equal(disk().length, 1, "still as full as it was: nothing new to say");
+  // …and one taken out of config.json is forgotten
+  await round(w, { over: { ...over, LIBRARIES: { movies: [], shows: [] } } });
+  assert.deepEqual(Object.keys(w.store.data.checks).filter((id) => id.startsWith(`disk:${NAS}`)), []);
+});
+
+test("one drive that is unplugged is told once, whatever is on it, and so is its return", async () => {
+  const usb = path.resolve(process.platform === "win32" ? "Q:\\" : "/mnt/usb"); // (neither exists here)
+  const [movies, shows] = [path.join(usb, "Movies"), path.join(usb, "Series")];
+  const D = require("../src/lib/disk");
+  const space = D.space;
+  let there = true;
+  D.space = async (dir) => (dir.startsWith(usb) ? (there ? sp(105, 1000) : null) : usb.startsWith(dir) ? null : space(dir));
+  const w = {};
+  const said = [];
+  const go = async (n) => {
+    for (let i = 0; i < n; i++) await round(w, { over: { BACKUPS: false, LIBRARIES: { movies: [movies], shows: [shows] } } });
+    said.push(...w.store.data.events.splice(0).filter((e) => /disk:/.test(e.id) && e.id.includes(usb)).map((e) => `${e.type}: ${e.message}`));
+  };
+  try {
+    await go(2);
+    there = false;
+    await go(3);
+    there = true;
+    await go(3);
+  } finally { D.space = space; }
+  assert.deepEqual(said, [
+    `alert: The media drive cannot be reached (${movies}, ${shows}) — it may be unplugged, asleep or offline. Nothing on it can be played until it is back.`,
+    `recovered: The media drive (${movies}, ${shows}) is reachable again.`,
+  ]);
+});
+
+test("a check that never answers (a mount that hangs) is left behind; the others go on being asked", { timeout: 30000 }, async () => {
+  const live = health._internals.live;
+  const patience = live.patienceMs;
+  live.patienceMs = 200;
+  const w = {};
+  let asked = 0;
+  let answer;
+  const backups = { newestVerifiedAt: () => { asked++; return new Promise((r) => { answer = r; }); } };
+  const media = path.resolve("/no/such/folder");
+  const over = { BACKUPS: true, LIBRARIES: { movies: [media], shows: [] } };
+  try {
+    const three = (async () => { for (let i = 0; i < 3; i++) await round(w, { over, backups }); return "came back"; })();
+    let t;
+    assert.equal(await Promise.race([three, new Promise((r) => { t = setTimeout(() => r("still waiting"), 15000); })]), "came back");
+    clearTimeout(t);
+    assert.ok(w.said.includes(`disk:${media} alert critical`), "the drive that is gone is told");
+    assert.equal(asked, 1, "no second question behind the first");
+    answer(Date.now());
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(live.out.size, 0, "answered late: asked again from now on");
+  } finally {
+    live.patienceMs = patience;
+    live.running = false;
+  }
+});
+
+test("three restarts somebody asked for are no crash loop; three crashes are", async () => {
+  const shutdown = require("../src/lib/shutdown");
+  const { EXIT } = require("../src/lib/supervisor");
+  const live = health._internals.live;
+  const was = { store: live.store, deliver: live.deliver, latest: new Map(live.latest) };
+  const said = [];
+  live.deliver = (c, a) => said.push(`${c.id} ${a.type}`);
+  // the server starts, and ends: { reason, code } of a clean stop, or a crash (nothing runs)
+  const life = async (end) => {
+    shutdown._internals._reset();
+    live.store = null;
+    await new Promise((r) => setTimeout(r, 5)); // (two starts are never in the same millisecond)
+    health.start();
+    health.stop();
+    if (end) for (const h of shutdown._internals.state.hooks) await h.fn(end);
+    live.store.flush();
+  };
+  try {
+    await life({ reason: "restart from the admin page", code: EXIT.RESTART });
+    await life({ reason: "the keeper asked (asked to restart (keeper.js --restart))", code: 0 });
+    await life({ reason: "restart from the admin page", code: EXIT.RESTART });
+    assert.equal(live.store.data.boots.length, 3, "every start is still written down");
+    await life(null); // this one was asked for; the next ones were not
+    assert.deepEqual(said, []);
+    await life(null);
+    await life(null);
+    assert.deepEqual(said, ["restarts alert"]);
+  } finally {
+    shutdown._internals._reset();
+    live.store = was.store;
+    live.deliver = was.deliver;
+    live.latest.clear();
+    for (const [k, v] of was.latest) live.latest.set(k, v);
+  }
+});
+
+test("a trouble with backups that config.json no longer asks for is over", async () => {
+  const ids = ["backup-mirror", "backup-failed", "backup-drill"];
+  const backups = { newestVerifiedAt: async () => Date.now() };
+  const left = async (over) => {
+    const w = { store: { data: { firstSeenAt: 1, boots: [], events: [], checks: Object.fromEntries(ids.map((id) => [id, { ...freshState(), level: "critical", alerted: true, alertedLevel: "critical", message: "x" }])) }, save() {}, flush() {} } };
+    await round(w, { over, backups });
+    return ids.filter((id) => w.store.data.checks[id]);
+  };
+  assert.deepEqual(await left({ BACKUPS: true, BACKUP_MIRROR_DIR: path.join(os.tmpdir(), "second") }), ids, "asked for: they stay until a backup says otherwise");
+  assert.deepEqual(await left({ BACKUPS: true, BACKUP_MIRROR_DIR: null }), ["backup-failed", "backup-drill"]);
+  assert.deepEqual(await left({ BACKUPS: false, BACKUP_MIRROR_DIR: null }), []);
+});
+
+test("\"health\": false: nothing is sent to a phone, and nothing from before stays on the admin page", () => {
+  const config = require("../src/config");
+  const notify = require("../src/lib/notify");
+  const live = health._internals.live;
+  const was = { HEALTH: config.HEALTH, send: notify.send, live: { ...live }, latest: new Map(live.latest), warn: console.error };
+  const sent = [];
+  notify.send = (title) => sent.push(title);
+  console.error = () => {};
+  live.deliver = null;
+  live.started = true;
+  live.latest.clear();
+  live.store = { data: { firstSeenAt: 1, boots: [], events: [], checks: { "disk:/mnt/old": { ...freshState(), level: "critical", message: "x" } } }, save() {}, flush() {} };
+  try {
+    config.HEALTH = false;
+    health.raise("backup-failed", "critical", "The backup failed.");
+    assert.deepEqual(sent, []);
+    assert.deepEqual(health.status().checks.map((c) => c.id), ["backup-failed"], "the admin still sees what went wrong since the start");
+    config.HEALTH = {};
+    health.raise("backup-drill", "critical", "A test restore failed.");
+    assert.deepEqual(sent, ["Aurora: URGENT"]);
+    assert.deepEqual(health.status().checks.map((c) => c.id).sort(), ["backup-drill", "backup-failed", "disk:/mnt/old"]);
+  } finally {
+    config.HEALTH = was.HEALTH;
+    notify.send = was.send;
+    console.error = was.warn;
+    Object.assign(live, was.live);
+    live.latest.clear();
+    for (const [k, v] of was.latest) live.latest.set(k, v);
+  }
 });
 
 // ---------- a round that changes nothing writes nothing ----------

@@ -14,12 +14,16 @@
 //   - an iPhone is not offered the switches in the player, and gets no graph.
 const assert = require("node:assert/strict");
 const { suite, player, assertNoHorizontalOverflow, waitForScreen, DESKTOP, PHONE, shot } = require("./helpers");
+const safari = require("./support/safari");
 // an async check is asked from the test's side (support/poll.js says why)
 const { pollPage } = require("./support/poll");
 
 const ui = suite();
 
-const fxState = (page) => page.evaluate(() => document.querySelector(".player video").auroraFx.state());
+const fxState = async (page) => {
+  if (safari.on && !await page.evaluate(() => "AudioContext" in window)) throw new safari.NotInWebkit("this build has no Web Audio");
+  return page.evaluate(() => document.querySelector(".player video").auroraFx.state());
+};
 const fxLevels = async (page) => {
   // a few reads a beat apart, averaged (one window of a tone is steady, but
   // the first read after the taps are hung is empty)

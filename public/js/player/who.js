@@ -1,6 +1,6 @@
 // "Who is this?": asked while the film is paused. The people of this episode or film, with
 // their faces and who they play.
-import { el, artUrl } from "../ui.js";
+import { el, artUrl, initials } from "../ui.js";
 import { api } from "../api.js";
 import { track } from "../usage.js";
 import { heading } from "./panels.js";
@@ -33,7 +33,7 @@ export const addWho = (player) => {
       people === null ? el("p", { class: "panel-said" }, "Looking…")
         : !people.length ? el("p", { class: "panel-said" }, "Aurora doesn't know who plays in this one")
           : el("ul", { class: "who-list" }, people.map((p) => el("li", {},
-            el("span", { class: "who-face" }, p.photo ? el("img", { src: artUrl(p.photo, 160), alt: "", loading: "lazy", decoding: "async", onerror: (e) => e.target.remove() }) : null),
+            el("span", { class: "who-face", "aria-hidden": "true" }, initials(p.name), p.photo ? el("img", { src: artUrl(p.photo, 160), alt: "", loading: "lazy", decoding: "async", onerror: (e) => e.target.remove() }) : null),
             el("b", { dir: "auto" }, p.name), p.role ? el("small", { dir: "auto" }, p.role) : null))),
     ],
   };

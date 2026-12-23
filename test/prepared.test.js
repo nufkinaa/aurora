@@ -261,6 +261,37 @@ test("a title gone from the library cannot be made; a stray file in the folder i
   assert.equal(t.removed, 2);
 });
 
+test("Windows holds the finished file for a moment (a virus scanner reads it): it is kept, not hours of work thrown away", { skip: media.skip }, async () => {
+  const { seams } = prepared._internals;
+  const was = { spawn: seams.spawn, rename: fs.renameSync, resolve: scanner.resolve };
+  const src = path.join(tmp, "held.mkv");
+  fs.writeFileSync(src, "x");
+  scanner.resolve = (id) => (id === "held0000001" ? { kind: "video", path: src } : was.resolve(id));
+  prepared._internals.setDir(path.join(tmp, "prepared"));
+  seams.spawn = (cmd, args) => {
+    const child = new (require("events").EventEmitter)();
+    child.kill = () => {};
+    fs.writeFileSync(args[args.length - 1], "the whole film");
+    setImmediate(() => child.emit("close", 0));
+    return child;
+  };
+  let refused = 0;
+  fs.renameSync = (from, to) => {
+    if (String(from).endsWith("-copy.mp4.part") && refused < 2) { refused++; throw Object.assign(new Error("EPERM: operation not permitted, rename"), { code: "EPERM" }); }
+    return was.rename(from, to);
+  };
+  try {
+    const ctl = await prepared.start({ id: "held0000001", kind: "copy", label: "Held", persons: [], facts: factsOf("h264"), duration: 60 });
+    const r = await ctl.done;
+    assert.equal(r.ok, true, JSON.stringify(r));
+    assert.equal(refused, 2);
+    assert.equal(fs.readFileSync(prepared.fileFor("held0000001", "copy"), "utf8"), "the whole film");
+  } finally {
+    seams.spawn = was.spawn; fs.renameSync = was.rename; scanner.resolve = was.resolve;
+    prepared.remove(prepared.keyOf("held0000001", "copy"));
+  }
+});
+
 test("an HDR10 source: the h264 one is tone mapped to SDR (bt709), never a grey 10-bit fold", { skip: media.skip }, async () => {
   const hdr = media.film("hdr.mkv", ["-f", "lavfi", "-i", "testsrc2=size=640x360:rate=24:duration=1", "-f", "lavfi", "-i", "sine=frequency=500:duration=1",
     "-vf", "format=yuv420p10le", "-c:v", "libx265", "-preset", "ultrafast", "-x265-params", "log-level=error:colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc",

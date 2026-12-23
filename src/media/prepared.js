@@ -259,7 +259,7 @@ const start = async (job, { threads = 0 } = {}) => {
   stall.unref?.();
   const done = new Promise((resolve) => {
     let ended = false;
-    const finish = (code, failure) => {
+    const finish = async (code, failure) => {
       if (ended) return;
       ended = true;
       clearInterval(stall);
@@ -268,7 +268,13 @@ const start = async (job, { threads = 0 } = {}) => {
       if (!failure && NO_ROOM.test(st.err)) { tight.add(name); failure = "its index did not fit"; }
       if (!st.stopped && !failure && code === 0 && fs.existsSync(tmp)) {
         try {
-          fs.renameSync(tmp, final);
+          // (Windows refuses while a virus scanner reads the new file: tried for a minute)
+          for (let left = 120; ; left--) {
+            try { fs.renameSync(tmp, final); break; } catch (e) {
+              if (!left || !/^(EPERM|EBUSY|EACCES)$/.test(e.code)) throw e;
+              await new Promise((r) => setTimeout(r, 500));
+            }
+          }
           const bytes = fs.statSync(final).size;
           const key = keyOf(job.id, job.kind);
           // a record made for the file that was here before goes with this one

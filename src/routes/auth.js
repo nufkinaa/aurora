@@ -280,6 +280,7 @@ router.post("/api/auth/claim", async (req, res) => {
   const old = readCookie(req);
   if (old) sessions.revoke(old);
   const sid = visitOnly(req) ? null : newSession(req, result.profileId, "claim");
+  if (old) require("../lib/push").signedInAgain(old, sid);
   if (sid) setSessionCookie(req, res, sid);
   res.json({ ok: true, user: result.user, profile: result.profile, session: sid, mustReset: !!result.mustReset });
 });

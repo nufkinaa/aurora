@@ -764,7 +764,7 @@ const negWhy = (a) => {
   return `you did not like ${a.title}`;
 };
 const SEEN_KINDS = /^(finished|rewatch|mostly|devoted|regular|binge|marked|rated\d|dismissed|abandoned|dropped|notforme)$/;
-const tasteSummary = (profileId, { now = Date.now(), loved = 12, disliked = 6, themes = 8, seen = 300 } = {}) => {
+const tasteSummary = (profileId, { now = Date.now(), loved = 12, disliked = 6, themes = 8, seen = 250 } = {}) => {
   if (!profileId || !ready()) return null;
   let model;
   let events;
@@ -790,9 +790,10 @@ const tasteSummary = (profileId, { now = Date.now(), loved = 12, disliked = 6, t
   const seenIds = [];
   for (const t of events.titles.values()) if (knows(t)) seenIds.push(t.id);
   seenIds.sort();
-  const seenTitles = seenIds.map(about).filter(Boolean)
+  // (of more than fit, the best known: those are the ones a model would name)
+  const votes = (id) => (state.entries.get(id) || { rec: {} }).rec.vc || 0;
+  const seenTitles = [...seenIds].sort((a, b) => votes(b) - votes(a)).map(about).filter(Boolean).slice(0, seen)
     .sort((a, b) => a.title.localeCompare(b.title, "en") || (a.year || 0) - (b.year || 0) || a.id.localeCompare(b.id))
-    .slice(0, seen)
     .map(({ title, year, type }) => ({ title, year, type }));
   return {
     profileId,

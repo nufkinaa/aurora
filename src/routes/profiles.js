@@ -1183,9 +1183,10 @@ router.get("/api/push/key", (req, res) => res.json({ publicKey: push.publicKey()
 router.post("/api/profiles/:id/push", gate, (req, res) => {
   const b = req.body || {};
   if (b.on === false) return res.json(push.unsubscribe(String(b.endpoint || "")));
-  const r = push.subscribe(req.params.id, String(b.endpoint || ""), req.headers["user-agent"], req.headers.origin);
+  const s = authz.sessionFor(req); // (where faces are picked freely it may be somebody else's)
+  const r = push.subscribe(req.params.id, String(b.endpoint || ""), req.headers["user-agent"], req.headers.origin, s && s.profile.id === req.params.id ? s.sessionKey : null);
   if (r.error) return res.status(400).json(r);
-  if (b.test) push.send(req.params.id, { title: "Aurora", body: "Notifications are on for this device.", url: "/", tag: "aurora-test" });
+  if (b.test) push.sendToKey(req.params.id, push.keyOf(b.endpoint), { title: "Aurora", body: "Notifications are on for this device.", url: "/", tag: "aurora-test" });
   res.json({ ...r, devices: push.countFor(req.params.id) });
 });
 router.get("/api/push/pending", (req, res) => {

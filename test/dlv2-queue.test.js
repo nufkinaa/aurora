@@ -790,3 +790,26 @@ test("aria2 reports a finished download as COMPLETE with 0 bytes per file (seed-
   await until(() => jobOf(j.id).status === "done", "the finished download to land");
   assert.equal(libraryFiles(jobOf(j.id)).length, 1);
 });
+
+test("the healer: a fourth download of one person waits for her own three, with a slot free — that queue is not stuck", async () => {
+  await reset();
+  const mine = ["a", "b", "c", "d"].map((c) => { engine.define(HASH(c)); return downloads.create(movie(HASH(c))).job; });
+  await flush();
+  assert.equal(D.active.size, 3, "three for one person, of four slots");
+  const waits = jobOf(mine[3].id);
+  waits.approvedAt = new Date(Date.now() - 60 * MIN).toISOString();
+  assert.equal(downloads.queueHealth().approvedWaiting, 1);
+  assert.equal(downloads.queueHealth().oldestApprovedAgeMs, 0, "waiting for her others, not for a slot");
+  const other = downloads.create(movie(HASH("e"), { profile: "bbbbbbbbbbbb" })).job;
+  assert.equal(jobOf(other.id).status, "downloading", "somebody else gets the fourth");
+});
+
+test("the healer: \"3 downloads failed in the last hour (last: …)\" quotes the last to fail, not the last to be asked for", async () => {
+  await reset();
+  const failedAgo = (min, error) => ({ id: `f${min}`, status: "error", error, title: "A film", at: new Date(Date.now() - 20 * 24 * 60 * MIN).toISOString(), resolvedAt: new Date(Date.now() - min * MIN).toISOString() });
+  D.store.data.push(failedAgo(10 * 24 * 60, "no such title"), failedAgo(30, "no peers"), failedAgo(5, "the drive is full"), failedAgo(50, "no peers")); // newest request first
+  const q = downloads.queueHealth();
+  assert.deepEqual([q.errorsLastHour, q.lastError], [3, "the drive is full"]);
+  D.store.data.length = 0;
+  assert.equal(downloads.queueHealth().lastError, null);
+});

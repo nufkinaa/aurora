@@ -135,6 +135,14 @@ test("other profiles' names come out as “someone”, whole words only, any scr
     assert.equal(out[1].m, "Doris and someone are here", who);
     assert.equal(out[2].l, "Continue as someone", who);
   }
+  // one whose name begins with another's leaves nothing of it, on the device or here
+  const names = ["Dana", "Dana Levi"];
+  for (const [who, m] of await both()) {
+    const t = new m.Trail();
+    t.add("toast", { m: "Dana Levi joined Dana" });
+    assert.equal(t.take({ names })[0].m, "someone joined someone", who);
+  }
+  assert.equal(lib.cleanTrail([{ t: 1, k: "toast", m: "Dana Levi joined Dana" }], { names })[0].m, "someone joined someone");
 });
 
 test("the same words on every client: each kind of step as a line, flagged where it went wrong", async () => {
@@ -262,4 +270,18 @@ test("a report from an old client (no trail) is filed as before; a new one keeps
   // the store keeps the heavy parts on the newest reports only
   const all = require("../src/routes/reports");
   assert.ok(all.openCount() >= 2);
+});
+
+test("a report says what this kind of app ran into just now, also where a hundred kinds of error are older and wider", () => {
+  const { errors, _reset } = require("../src/lib/tel");
+  _reset();
+  const now = Date.now();
+  const env = { app: "web", v: "1.0", device: "desktop", model: "chrome 140", os: "windows", net: "ok", auth: "open", flags: [] };
+  const word = (i) => String.fromCharCode(97 + (i % 26)) + String.fromCharCode(97 + Math.floor(i / 26));
+  for (let i = 0; i < 110; i++) for (const box of ["boxaaaaaaaaaaaa1", "boxaaaaaaaaaaaa2"]) errors.record([{ k: "js", m: `old fault ${word(i)}` }], env, box, now - 3 * 86400 * 1000);
+  errors.record([{ k: "js", m: "the one they are reporting" }], env, "boxaaaaaaaaaaaa3", now - 60000);
+  errors.record([{ k: "js", m: "another app's" }], { ...env, app: "tv" }, "boxaaaaaaaaaaaa4", now - 60000);
+  try {
+    assert.deepEqual(lib.serverFacts({ app: "web", now }).appErrors.map((e) => [e.m, e.ago]), [["the one they are reporting", 60]]);
+  } finally { _reset(); }
 });

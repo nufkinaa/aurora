@@ -154,6 +154,21 @@ test("trend: with almost no history nothing is called a spike; with a day of it,
   assert.deepEqual(Object.keys(old), [hourKey(NOW - DAY)]);
 });
 
+test("trend: a server whose log has been silent for weeks has a yardstick: nothing is usual, and sixty errors in an hour are said", async () => {
+  const f = fresh([]);
+  assert.match((await logs.checkErrorTrend(f.ctx({ now: NOW - 20 * DAY }))).summary, /not enough history yet/);
+  await logs.checkErrorTrend(f.ctx({ now: NOW - 6 * DAY }));
+  for (let i = 0; i < 60; i++) f.logbuffer.push({ t: NOW - 2 * MIN, msg: "[jit] producer exited 1 (0a1b2c3d4e5f-1 @seg3): bad" });
+  const r = await logs.checkErrorTrend(f.ctx());
+  assert.equal(r.status, "warn");
+  assert.match(r.summary, /60 problem lines this hour · usual: 0/);
+  // the hours of two weeks are kept: months of running are not months of silence
+  const busy = {};
+  for (let d = 1; d <= 13; d++) busy[hourKey(NOW - d * DAY)] = 8;
+  busy[hourKey(NOW)] = 12;
+  assert.equal(L.spike(busy, NOW, { since: hourKey(NOW - 90 * DAY) }).usual, 8);
+});
+
 test("the errors check: names the known problem, says what to press, and tries the safe repair for a full disk", async () => {
   const f = fresh([
     { t: NOW - 3 * MIN, msg: "Failed to save C:\\elia\\aurora\\data\\profiles.json: ENOSPC: no space left on device, write" },
@@ -227,6 +242,13 @@ test("the new-errors check: one note, one finding with message and count; the ne
   assert.match(later.summary, /no new kind of error · 1 kind seen before and only counted/);
 });
 
+test("a few slow answers are no error at all: not a new kind, not counted against this hour", async () => {
+  const f = fresh([1840, 2210, 1302].map((ms, i) => ({ t: NOW - (3 - i) * MIN, level: "warn", msg: `[slow] GET /api/home/:id 200 first byte after ${ms} ms — tmdb ${ms - 300}` })));
+  const r = await logs.checkNewErrors(f.ctx());
+  assert.deepEqual([r.status, r.findings], ["ok", []]);
+  assert.match((await logs.checkErrorTrend(f.ctx())).summary, /^0 problem lines this hour/);
+});
+
 test("the new-errors check shows a model's explanation beside the error, and its suggested action only as a button", async () => {
   const rows = [0, 1, 2].map((i) => ({ t: NOW - i * MIN, msg: "[xray] something entirely new went wrong" }));
   const f = fresh(rows);
@@ -257,6 +279,17 @@ test("the offenders and trend checks phrase what the pure parts found", async ()
   assert.match(tr.summary, /50 problem lines this hour · usual: 2/);
   t.st.data.errHours[hourKey(NOW)] = 3;
   assert.equal((await logs.checkErrorTrend(t.ctx())).status, "ok");
+});
+
+test("a clock that was three hours fast is put right: the log is read on, and what was in it is not the last quarter of an hour for three hours", async () => {
+  const boom = (t) => ({ t, msg: "Failed to save C:\\elia\\aurora\\data\\profiles.json: EBUSY" });
+  const f = fresh([boom(NOW + 3 * HOUR - MIN)]);
+  const at = (now) => f.ctx({ now, force: false });
+  assert.equal((await logs.checkErrors(at(NOW + 3 * HOUR))).findings.length, 1);
+  const fixed = await logs.checkErrors(at(NOW));
+  assert.deepEqual([fixed.status, fixed.findings], ["ok", []]);
+  f.logbuffer.push(boom(NOW + MIN));
+  assert.equal((await logs.checkErrors(at(NOW + 2 * MIN))).findings.length, 1, "what goes wrong now is seen now");
 });
 
 test("the pass reads the log once per line, files problem lines under their hour, and leaves routine lines out", () => {

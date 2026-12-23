@@ -9,11 +9,13 @@
 // Circular imports, asked for once instead of on every call (lib/lazy.js).
 const lazy = require("../lazy");
 const librootsLib = lazy(require, "../libroots");
+const drivesLib = lazy(require, "../drives");
 const fs = require("fs");
 const path = require("path");
-const { fmtBytes, fmtAge, plural, pressFor } = require("./util");
+const { fmtBytes, fmtAge, plural, lookSoon, pressFor } = require("./util");
 const { readJson } = require("../util");
 const { isTitle, visible } = require("../../media/scanwalk");
+const { breathe } = require("../slices");
 
 const MIN = 60 * 1000;
 const HOUR = 60 * MIN;
@@ -31,13 +33,16 @@ const slowlyOr = (ctx) => ctx.slowly || ((id, fn) => fn());
 //   back        it was missing last time and is fine now
 // "Away" is sticky: a library scan drops the titles of an away folder from the
 // index, and that must not turn "the drive is unplugged" into "the folder is just
-// empty". It ends when the folder has something in it again, or after a week.
+// empty". It ends when the folder has something in it again, when the owner has had the
+// library rescanned since (`rescannedAt`: "I really did empty it"), or after a week.
+// A folder whose drive Aurora itself has set aside for a moment (`paused`) is not judged.
 const EMPTY_ACCEPTED_MS = 7 * 24 * 3600 * 1000;
-const judgeRoots = (prev, observed, now) => {
+const judgeRoots = (prev, observed, now, rescannedAt = 0) => {
   const out = { missing: [], suspicious: [], back: [], fine: [] };
   for (const r of observed) {
+    if (r.paused) { out.fine.push(r); continue; }
     const was = prev[r.dir];
-    const stillAway = !!was && was.ok === false && now - (was.since || now) < EMPTY_ACCEPTED_MS;
+    const stillAway = !!was && was.ok === false && now - (was.since || now) < EMPTY_ACCEPTED_MS && !(rescannedAt > was.since);
     const emptyButIndexed = r.ok && r.entries === 0 && (r.indexed > 0 || stillAway);
     const good = r.ok && !emptyButIndexed;
     const seen = { ...r, indexed: r.indexed || (was && was.indexed) || 0 };
@@ -59,6 +64,7 @@ const judgeRoots = (prev, observed, now) => {
 //   truncated  too small to be a video, or far too small for its length
 // A file changed in the last ten minutes may still be copying: left alone.
 const TINY = 64 * 1024;
+const tooSmall = (f) => f.size < TINY || (f.duration >= 60 && f.size / f.duration < 3000);
 const judgeFiles = (files, awayRoots, now) => {
   const away = new Set(awayRoots);
   const out = { gone: [], empty: [], truncated: [], checked: 0 };
@@ -68,53 +74,83 @@ const judgeFiles = (files, awayRoots, now) => {
     if (!f.exists) { out.gone.push(f.name); continue; }
     if (now - (f.mtimeMs || 0) < 10 * MIN) continue;
     if (f.size === 0) out.empty.push(f.name);
-    else if (f.size < TINY || (f.duration >= 60 && f.size / f.duration < 3000)) out.truncated.push(f.name);
+    else if (tooSmall(f)) out.truncated.push(f.name);
   }
   return out;
 };
 
-const statSoon = (p, ms = 3000) =>
-  Promise.race([fs.promises.stat(p).catch(() => null), new Promise((r) => setTimeout(() => r(null), ms))]);
-const readdirSoon = (p, ms = 3000) =>
-  Promise.race([fs.promises.readdir(p).catch(() => null), new Promise((r) => setTimeout(() => r(null), ms))]);
+const readdirSoon = (p, ms) => lookSoon(p, (dir) => fs.promises.readdir(dir, { withFileTypes: true }), ms);
+// What lib/drives knows of the drive a library folder is on (it asks the network ones
+// from a process of its own, with a deadline): "down", "paused", or null: look yourself.
+const driveSays = (dir) => {
+  try {
+    const o = drivesLib().onPath(dir);
+    return !o || !o.network || o.answering ? null : o.paused ? "paused" : "down";
+  } catch { return null; }
+};
 
-// Every video file the index holds, with what the disk says about it.
-// Bounded (a library of tens of thousands of episodes is not stat'ed whole).
-const gatherFiles = async (scanner, roots, budget = 6000) => {
+// Every video file the index holds in the folders that can be read now, with its size and
+// date, and which entries of those folders the index knows. The scanner has walked all of
+// it a few minutes ago (scanner.walkedStat), so the disk is asked only about what is not
+// where the walk saw it, or looks wrong: a file that was still being copied then may be
+// whole by now.
+//   tops: library folder -> its entries, read this round
+const gatherFiles = async (scanner, tops, budget = 6000) => {
   const items = [];
   for (const m of scanner.index.movies || []) items.push(m);
   for (const s of scanner.index.shows || []) for (const se of s.seasons || []) for (const ep of se.episodes || []) items.push(ep);
-  const out = [];
+  const roots = [...tops].map(([dir, ents]) => ({ dir, start: path.join(dir, path.sep), here: new Set(ents.map((e) => e.name)), known: new Set() }));
+  const files = [];
+  const silent = new Set();
   let n = 0;
   for (const it of items) {
-    if (n++ >= budget) break;
+    if (++n % 500 === 0) await breathe();
     const e = scanner.resolve(it.id);
-    if (!e) continue;
-    const root = (roots.find((r) => librootsLib().isUnder(e.path, [r.dir])) || {}).dir || null;
-    const st = await fs.promises.stat(e.path).catch(() => null);
-    out.push({ name: path.basename(e.path), root, size: st ? st.size : 0, mtimeMs: st ? st.mtimeMs : 0, duration: it.duration || 0, exists: !!st });
-    if (n % 200 === 0) await new Promise((r) => setImmediate(r));
+    const root = e && roots.find((r) => e.path.startsWith(r.start));
+    if (!root) continue; // (in a folder that is away: not judged)
+    const top = e.path.slice(root.start.length).split(path.sep, 1)[0];
+    root.known.add(top);
+    const f = { name: path.basename(e.path), root: root.dir, duration: it.duration || 0, size: 0, mtimeMs: 0, exists: false };
+    const saw = (st) => Object.assign(f, { size: st.size, mtimeMs: st.mtimeMs, exists: true });
+    const walked = root.here.has(top) && scanner.walkedStat ? scanner.walkedStat(e.path) : null;
+    if (walked) saw(walked);
+    if (!walked || tooSmall(f)) {
+      if (silent.has(root) || budget-- <= 0) continue;
+      const st = await lookSoon(e.path, (p) => fs.promises.stat(p));
+      if (st === undefined) { silent.add(root); continue; }
+      if (st) saw(st); else f.exists = false;
+    }
+    files.push(f);
   }
-  return out;
+  return { files, known: new Map(roots.map((r) => [r.dir, r.known])) };
 };
+
+// What a system keeps at the top of a drive for itself: with a whole drive as the library
+// folder, a film deleted by hand lies in one of these.
+const NOT_TITLES = /^(\$recycle\.bin|recycler|system volume information|lost\+found|#recycle|@recycle|@eadir)$/i;
 
 // Top-level folders of a library folder that hold video files, none of which the
 // index knows: a film or a show copied in and not picked up. Folders touched since
-// the last scan wait.
-const gatherUnscanned = async (scanner, roots, config, olderThanMs) => {
+// the last scan wait. (A copy keeps the date of the original: when it arrived is ctime.)
+const gatherUnscanned = async (scanner, tops, known, config, olderThanMs, now = Date.now()) => {
   const exts = (config.VIDEO_EXTENSIONS || [".mkv", ".mp4"]).map((x) => x.toLowerCase());
   const isVideo = (name) => visible(name) && exts.includes(path.extname(name).toLowerCase());
   const out = [];
   let budget = 4000;
-  for (const r of roots) {
-    const top = await fs.promises.readdir(r.dir, { withFileTypes: true }).catch(() => []);
-    for (const d of top) {
-      if (!d.isDirectory() || !isTitle(d.name) || budget <= 0) continue;
-      const dir = path.join(r.dir, d.name);
+  for (const [root, ents] of tops) {
+    const have = known.get(root) || new Set();
+    let silent = false;
+    const list = async (p) => {
+      const ents = silent ? null : await lookSoon(p, (dir) => fs.promises.readdir(dir, { withFileTypes: true }));
+      if (ents === undefined) silent = true;
+      return ents || [];
+    };
+    for (const d of ents) {
+      if (!d.isDirectory() || have.has(d.name) || !isTitle(d.name) || budget <= 0) continue;
+      const dir = path.join(root, d.name);
       const vids = [];
       const walk = async (p, depth) => {
-        const ents = await fs.promises.readdir(p, { withFileTypes: true }).catch(() => []);
-        for (const e of ents) {
+        for (const e of await list(p)) {
           if (budget-- <= 0) return;
           if (e.isFile() && isVideo(e.name)) vids.push(path.join(p, e.name));
           else if (e.isDirectory() && depth < 2 && !e.name.startsWith(".")) await walk(path.join(p, e.name), depth + 1);
@@ -122,12 +158,21 @@ const gatherUnscanned = async (scanner, roots, config, olderThanMs) => {
       };
       await walk(dir, 0);
       if (!vids.length || vids.some((v) => scanner.idForPath(v))) continue;
-      const st = await fs.promises.stat(vids[0]).catch(() => null);
-      if (st && Date.now() - st.mtimeMs > olderThanMs) out.push(d.name);
+      const st = silent ? null : await lookSoon(vids[0], (p) => fs.promises.stat(p));
+      if (st && now - Math.max(st.mtimeMs, st.ctimeMs) > olderThanMs) out.push(d.name);
     }
   }
   return out;
 };
+
+// When somebody last pressed Rescan and it went through. (The healer's own do not count.)
+const rescannedByHand = () => {
+  const run = require("../adminactions").list().runs.find((r) => r.action === "rescan" && r.by === "admin" && r.status === "ok");
+  return run ? run.startedAt : 0;
+};
+
+// The scan (index.scannedAt) before which files were found that a rescan puts right; 0: none.
+let wantsScanAfter = 0;
 
 const checkLibrary = async (ctx = {}) => {
   const now = ctx.now || Date.now();
@@ -138,17 +183,22 @@ const checkLibrary = async (ctx = {}) => {
   if (!roots.length) return { status: "info", summary: "no library folders are configured" };
   // every round: can each folder be read, and does it hold anything?
   const observed = [];
+  const tops = new Map(); // folder -> its entries
+  // how many titles the library has from it: only a folder that is not simply fine needs it
+  const titlesIn = (r) => ((r.kind === "movies" ? scanner.index.movies : scanner.index.shows) || []).filter((it) => {
+    const e = scanner.resolve(it.id) || (it.seasons && it.seasons[0] && it.seasons[0].episodes[0] && scanner.resolve(it.seasons[0].episodes[0].id));
+    return e && librootsLib().isUnder(e.path, [r.dir]);
+  }).length;
   for (const r of roots) {
-    const s = await statSoon(r.dir);
-    const names = s && s.isDirectory() ? await readdirSoon(r.dir) : null;
-    const indexed = ((r.kind === "movies" ? scanner.index.movies : scanner.index.shows) || []).filter((it) => {
-      const e = scanner.resolve(it.id) || (it.seasons && it.seasons[0] && it.seasons[0].episodes[0] && scanner.resolve(it.seasons[0].episodes[0].id));
-      return e && librootsLib().isUnder(e.path, [r.dir]);
-    }).length;
-    observed.push({ kind: r.kind, dir: r.dir, ok: !!names, entries: names ? names.filter((n) => !n.startsWith(".")).length : 0, indexed });
+    const says = driveSays(r.dir);
+    if (says === "paused") { observed.push({ kind: r.kind, dir: r.dir, paused: true }); continue; }
+    const ents = says ? null : await readdirSoon(r.dir, ctx.waitMs);
+    if (ents) tops.set(r.dir, ents);
+    const entries = ents ? ents.filter((e) => !e.name.startsWith(".")).length : 0;
+    observed.push({ kind: r.kind, dir: r.dir, ok: !!ents, entries, indexed: entries && st.data.roots[r.dir] ? 0 : titlesIn(r) });
   }
   const before = JSON.stringify(st.data.roots);
-  const j = judgeRoots(st.data.roots, observed, now);
+  const j = judgeRoots(st.data.roots, observed, now, ctx.rescannedAt === undefined ? rescannedByHand() : ctx.rescannedAt);
   if (JSON.stringify(st.data.roots) !== before) st.save();
   const findings = [];
   const healed = [];
@@ -171,13 +221,16 @@ const checkLibrary = async (ctx = {}) => {
     findings.push(f);
   }
   // every few minutes: the files themselves
-  const away = [...j.missing, ...j.suspicious].map((r) => r.dir);
+  const away = [...j.missing, ...j.suspicious, ...observed.filter((r) => r.paused)].map((r) => r.dir);
+  if (wantsScanAfter && scanner.index.scannedAt !== wantsScanAfter && ctx.forget) ctx.forget("library-files"); // it has been: look again
   const deep = await slowlyOr(ctx)("library-files", async () => {
-    const readable = roots.filter((r) => !away.includes(r.dir));
-    const files = ctx.files || await gatherFiles(scanner, roots);
+    const scannedAt = scanner.index.scannedAt || 0;
+    for (const dir of away) tops.delete(dir);
+    const { files, known } = ctx.files ? { files: ctx.files, known: new Map() } : await gatherFiles(scanner, tops);
     const verdict = judgeFiles(files, away, Date.now());
     let unscanned = [];
-    try { unscanned = ctx.unscanned || await gatherUnscanned(scanner, readable, config, 2 * (config.SCAN_INTERVAL_MS || 10 * MIN) + MIN); } catch {}
+    try { unscanned = ctx.unscanned || await gatherUnscanned(scanner, tops, known, config, 2 * (config.SCAN_INTERVAL_MS || 10 * MIN) + MIN, now); } catch {}
+    wantsScanAfter = verdict.gone.length || unscanned.length ? scannedAt : 0;
     return { ...verdict, unscanned };
   }, 10 * MIN);
   const list = (a) => `${a.slice(0, 4).map((n) => `“${n}”`).join(", ")}${a.length > 4 ? ` and ${a.length - 4} more` : ""}`;
@@ -198,10 +251,12 @@ const checkLibrary = async (ctx = {}) => {
 
 // ------------------------------------------------------------ backups
 
-// x: { enabled, newestAt, newestVerified, newestOkAt, sameDisk, maxAgeH, count }
+// x: { enabled, newestAt, newestVerified, newestOkAt, sameDisk, maxAgeH, count, firstSeenAt }
+// or { enabled, away, newestOkAt }. (firstSeenAt, and the newest backup seen while there is
+// nothing to look at: lib/health.js)
 const judgeBackups = (x, now) => {
   if (!x.enabled) return { status: "info", stale: false, text: "switched off in config.json (\"backups\": false)" };
-  if (!x.count) return { status: "ok", stale: false, none: true, text: "no backup has been made yet" };
+  if (!x.count && !(x.firstSeenAt && now - x.firstSeenAt > x.maxAgeH * HOUR)) return { status: "ok", stale: false, none: true, text: "no backup has been made yet" };
   const age = now - (x.newestOkAt || 0);
   const stale = !x.newestOkAt || age > x.maxAgeH * HOUR;
   return { status: stale || x.newestVerified === false ? "warn" : "ok", stale, age, broken: x.newestVerified === false, text: null };
@@ -235,21 +290,32 @@ const checkBackups = async (ctx = {}) => {
   const x = ctx.backup || await slowlyOr(ctx)("backups", async () => {
     const backup = require("../backup");
     if (!config.BACKUPS) return { enabled: false };
-    const list = await backup.listVerified();
+    let maxAgeH = 48;
+    let firstSeenAt = 0;
+    let lastSeen = 0;
+    try {
+      const health = require("../health")._internals;
+      maxAgeH = health.thresholds(config.HEALTH || {}).backupMaxAgeHours;
+      ({ firstSeenAt, newestBackupAt: lastSeen } = health.live.store.data);
+    } catch {}
+    const says = driveSays(config.BACKUP_DIR);
+    const list = says ? [] : await backup.listVerified();
+    // A folder that cannot be reached is not an empty one (a NAS that restarts). One more
+    // backup into it would only fail, and that is told as urgent.
+    if (says || (!list.length && lastSeen && !(await readdirSoon(config.BACKUP_DIR)))) return { enabled: true, away: says || "down", newestOkAt: lastSeen || null };
     const newest = list[0] || null;
     const ok = list.find((s) => s.verified) || null;
-    let maxAgeH = 48;
-    try { maxAgeH = require("../health")._internals.thresholds(config.HEALTH || {}).backupMaxAgeHours; } catch {}
     const loc = backup.locations(config);
     const state = backup._internals.readState(config.DATA_DIR);
     return {
-      enabled: true, count: list.length, newestAt: newest ? newest.createdAt : null, newestVerified: newest ? !!newest.verified : null, newestName: newest ? newest.name : null, newestOkAt: ok ? ok.createdAt : null,
+      enabled: true, firstSeenAt, count: list.length, newestAt: newest ? newest.createdAt : null, newestVerified: newest ? !!newest.verified : null, newestName: newest ? newest.name : null, newestOkAt: ok ? ok.createdAt : null,
       // "same disk" = no location at all is off the data's volume (the backup folder, or the second one)
       sameDisk: loc.offDisk ? false : true, mirrorDir: loc.mirrorDir, mirror: backup._internals.live.mirror || null,
       drill: state.lastDrill || null, drillOkAt: state.lastDrillOkAt || null, oldestAt: list.length ? Math.min(...list.map((s) => s.createdAt)) : null,
       maxAgeH,
     };
   }, 10 * MIN);
+  if (x.away) return { status: x.away === "paused" ? "ok" : "warn", quiet: true, summary: `${x.away === "paused" ? "the drive with the backups is being tuned" : "the backup folder cannot be reached just now"}${x.newestOkAt ? ` · the newest working backup in it is ${fmtAge(now - x.newestOkAt)} old` : ""}` };
   const j = judgeBackups(x, now);
   if (j.text && !j.none) return { status: j.status, summary: j.text, quiet: true };
   const findings = [];
@@ -290,7 +356,7 @@ const checkBackups = async (ctx = {}) => {
   }
   return {
     status, quiet: true, // health alerts already announce a stale backup (and a failed restore test)
-    summary: `newest working backup ${x.newestOkAt ? `${fmtAge(now - x.newestOkAt)} old` : "missing"} · newest snapshot ${x.newestVerified ? "passes its check" : "FAILS its check"} · ${plural(x.count, "snapshot")}${x.sameDisk !== false ? " · on the same disk as the data" : " · on a different disk from the data"} · ${d.words}`,
+    summary: `newest working backup ${x.newestOkAt ? `${fmtAge(now - x.newestOkAt)} old` : "missing"}${x.count ? ` · newest snapshot ${x.newestVerified ? "passes its check" : "FAILS its check"}` : ""} · ${plural(x.count, "snapshot")}${x.sameDisk !== false ? " · on the same disk as the data" : " · on a different disk from the data"} · ${d.words}`,
     findings, healed,
   };
 };
@@ -464,6 +530,10 @@ const fmtSkew = (sec) => (sec >= 120 ? `${Math.round(sec / 60)} minutes` : `${se
 const SANE = { store: 25 * 1024 ** 2, db: 250 * 1024 ** 2, usage: 120 * 1024 ** 2, log: 200 * 1024 ** 2, perf: 20 * 1024 ** 2 };
 const OLD_LOG_SAY_BYTES = 50 * 1024 ** 2; // an old set-aside log this big is named, with how to delete it
 
+// SQLite's log beside its database goes up to 64 MB and starts over
+// (lib/sqlitestore.js): that is not growth.
+const STARTS_OVER = /-wal$/;
+
 // samples: [{ at, bytes }] oldest first. Fast = grew by half AND by 5 MB in a day.
 const growthOf = (samples, now) => {
   const s = (samples || []).filter((x) => now - x.at <= DAY + HOUR);
@@ -484,7 +554,7 @@ const judgeGrowth = (items, history, now) => {
     while (h.length > 50) h.shift();
     if (it.bytes > (SANE[it.kind] || SANE.store)) big.push(it);
     const g = growthOf(h, now);
-    if (g.fast) fast.push({ ...it, perDay: g.perDay });
+    if (g.fast && !STARTS_OVER.test(it.name)) fast.push({ ...it, perDay: g.perDay });
   }
   for (const k of Object.keys(history)) if (!items.some((i) => i.name === k)) delete history[k];
   return { big, fast };

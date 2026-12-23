@@ -231,6 +231,34 @@ test("a hang: N missed checks in a row and the server is killed and started agai
   assert.match(ex[ex.length - 1].detail, /event loop blocked/);
 });
 
+test("a hung server the first attempt did not end is ended again until it is gone", async () => {
+  const w = world({ probeEveryMs: 10000, probeFailures: 3 });
+  const kill = w.keeper.d.killTree;
+  let refuse = 2; // (Windows out of memory: taskkill cannot start)
+  w.keeper.d.killTree = (pid) => { if (refuse-- > 0) { w.killed.push(pid); return Promise.resolve(); } return kill(pid); };
+  w.keeper.start();
+  w.last().emit("message", { type: "listening", port: 4000 });
+  w.probeAnswer = () => null;
+  await w.advance(120000);
+  assert.deepEqual(w.killed.slice(0, 3), [1000, 1000, 1000]);
+  assert.ok(w.children.length > 1, "the next server is started");
+  assert.equal(w.state().exits[0].reason, "hang");
+});
+
+test("killTree ends the server also when taskkill cannot be started", async () => {
+  const p = require("child_process").spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore", windowsHide: true });
+  const gone = new Promise((r) => p.on("exit", () => r(true)));
+  const was = process.env.PATH;
+  try {
+    process.env.PATH = "";
+    await K.killTree(p.pid);
+    assert.ok(await Promise.race([gone, new Promise((r) => setTimeout(() => r(false), 5000))]), "gone");
+  } finally {
+    process.env.PATH = was;
+    p.kill("SIGKILL");
+  }
+});
+
 test("a server that never says it is listening is ended after the boot grace", async () => {
   const w = world({ bootGraceMs: 60000 });
   w.keeper.start();

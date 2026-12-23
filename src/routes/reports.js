@@ -144,9 +144,12 @@ router.get("/api/admin/reports", adminOnly, (req, res) => {
 router.post("/api/admin/reports/:id/status", adminOnly, (req, res) => {
   const r = store.data.reports.find((x) => x.id === req.params.id);
   if (!r) return res.status(404).json({ error: "not found" });
-  r.status = (req.body || {}).status === "closed" ? "closed" : "open";
-  r.told = r.status === "open" || !r.by; // (closed: the person has not heard yet)
-  store.save();
+  const status = (req.body || {}).status === "closed" ? "closed" : "open";
+  if (status !== r.status) { // (closed twice, from a list that was not fresh: the person has heard)
+    r.status = status;
+    r.told = status === "open" || !r.by; // (closed: the person has not heard yet)
+    store.save();
+  }
   res.json({ ok: true, report: r });
 });
 router.delete("/api/admin/reports/:id", adminOnly, (req, res) => {

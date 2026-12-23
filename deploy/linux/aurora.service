@@ -47,8 +47,12 @@ Environment=UV_THREADPOOL_SIZE=16
 # keeper. Running server.js straight from a unit instead? Then add them here:
 # Environment=MALLOC_ARENA_MAX=2 MALLOC_MMAP_THRESHOLD_=131072 MALLOC_TRIM_THRESHOLD_=131072)
 
-Restart=always
+# (not "always": `node scripts/keeper.js --stop` ends the keeper cleanly, and stopped means stopped)
+Restart=on-failure
 RestartSec=3
+# Out of memory, the kernel ends the largest helper (an ffmpeg): Aurora starts that one
+# again. systemd's own default would stop the whole service with it, and every film.
+OOMPolicy=continue
 # Stop: SIGTERM goes to the keeper, which asks the server to stop cleanly
 # (stores saved, viewers told) and ends it after 12 s if it has not. Whatever
 # is left in the service's control group after 25 s is killed.

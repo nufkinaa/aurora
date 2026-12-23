@@ -58,6 +58,12 @@ test("a folder that opens but is EMPTY while the library has titles from it is a
   // …and one that has stayed empty for a week is accepted as really empty
   const old = { "/mnt/media/Movies": { ok: false, since: NOW - 8 * DAY, indexed: 120 } };
   assert.equal(Y.judgeRoots(old, empty(0), NOW).fine.length, 1);
+  // …or once the owner has had the library rescanned since, as the finding says to
+  const emptied = { "/mnt/media/Movies": { ok: false, since: NOW - HOUR, indexed: 25 } };
+  assert.equal(Y.judgeRoots(emptied, empty(0), NOW, NOW - 2 * HOUR).suspicious.length, 1, "a rescan from before it was empty says nothing");
+  assert.equal(Y.judgeRoots(emptied, empty(25), NOW, NOW - MIN).suspicious.length, 1, "the rescan has not got to it yet");
+  assert.equal(Y.judgeRoots(emptied, empty(0), NOW, NOW - MIN).fine.length, 1);
+  assert.equal(Y.judgeRoots(emptied, empty(0), NOW).fine.length, 1, "and that holds");
   // a folder taken out of config.json leaves no ghost
   const ghost = { "X:/Old": { ok: false, since: NOW } };
   Y.judgeRoots(ghost, [], NOW);
@@ -146,6 +152,111 @@ test("the library check: damaged and vanished files are named, and new folders n
   assert.equal(r.findings.find((f) => /no longer on disk/.test(f.title)).press.action, "rescan");
 });
 
+// A NAS that has been switched off: every look at it holds a thread of the server's file
+// work and never gives it back.
+const onNetworkDrive = (t, dir, state, paused = false) => {
+  const { live } = require("../src/lib/drives")._internals;
+  const was = { drives: live.drives, mountsAt: live.mountsAt };
+  live.drives = [{ id: dir, mount: dir, source: "nas:/films", fstype: "nfs", network: true }];
+  live.mountsAt = Date.now();
+  live.state.set(dir, { roots: {}, ...state });
+  if (paused) live.paused.set(dir, { release() {} });
+  t.after(() => { Object.assign(live, was); live.state.delete(dir); live.paused.delete(dir); });
+};
+const countLooks = (t, under, answer) => {
+  const fs = require("fs");
+  const looks = [];
+  for (const k of ["stat", "readdir"]) {
+    const real = fs.promises[k];
+    fs.promises[k] = (p, ...rest) => (String(p).startsWith(under) ? (looks.push(p), answer ? answer(p) : real(p, ...rest)) : real(p, ...rest));
+    t.after(() => { fs.promises[k] = real; });
+  }
+  return looks;
+};
+
+test("the library check: a network drive that is not answering is away, and nothing on it is touched", async (t) => {
+  const dir = path.join(__dirname, "nas");
+  onNetworkDrive(t, dir, { answering: false });
+  const looks = countLooks(t, dir);
+  const st = store.useMemory({ roots: { [dir]: { ok: true, since: NOW - DAY, indexed: 3 } } });
+  const sc = { index: { movies: [{ id: "m1" }], shows: [] }, resolve: () => ({ path: path.join(dir, "A Film", "a.mkv") }), idForPath: () => null };
+  const r = await system.checkLibrary({ now: NOW, store: st, roots: [{ kind: "movies", dir }], scanner: sc, config: {} });
+  assert.equal(r.status, "fail");
+  assert.match(r.summary, /1 of 1 library folders is away/);
+  assert.deepEqual(looks, [], "lib/drives asks it from a process of its own; from here every look would hang");
+});
+
+test("the library check: a share that hangs is looked at once, not once more every minute", async (t) => {
+  const dir = path.join(__dirname, "hung-share");
+  const looks = countLooks(t, dir, () => new Promise(() => {}));
+  const st = store.useMemory();
+  const ctx = { now: NOW, store: st, roots: [{ kind: "movies", dir }], scanner: scannerOf(), config: {}, files: [], unscanned: [], waitMs: 20 };
+  for (let round = 0; round < 3; round++) assert.equal((await system.checkLibrary(ctx)).status, "fail");
+  assert.equal(looks.length, 1, "each one more would keep another of the few threads all file work goes through");
+});
+
+test("the library check: a drive Aurora has set aside to tune is not a missing one, and gets no rescan after it", async (t) => {
+  const dir = path.join(__dirname, "tuned");
+  onNetworkDrive(t, dir, { answering: true }, true);
+  const st = store.useMemory({ roots: { [dir]: { ok: true, since: NOW - DAY, indexed: 3 } } });
+  const r = await system.checkLibrary({ now: NOW, store: st, roots: [{ kind: "movies", dir }], scanner: scannerOf(), config: {} });
+  assert.equal(r.status, "ok");
+  assert.deepEqual(st.data.roots, { [dir]: { ok: true, since: NOW - DAY, indexed: 3 } });
+});
+
+test("the library check: what the scanner's walk saw is not read again; only what looks wrong, is gone or is new is looked at", async (t) => {
+  const fs = require("fs");
+  const dir = fs.mkdtempSync(path.join(require("os").tmpdir(), "aurora-walked-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const put = (f, bytes) => { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), Buffer.alloc(bytes)); fs.utimesSync(path.join(dir, f), new Date(NOW - DAY), new Date(NOW - DAY)); };
+  put("Fine (2001)/fine.mkv", 1);
+  put("Copied (2002)/copied.mkv", 100 * 1024); // half there when the walk came by, whole now
+  put("Cut (2003)/cut.mkv", 10);
+  const paths = { fine: "Fine (2001)/fine.mkv", copied: "Copied (2002)/copied.mkv", cut: "Cut (2003)/cut.mkv", gone: "Gone (2004)/gone.mkv" };
+  const at = Object.fromEntries(Object.entries(paths).map(([id, f]) => [id, path.join(dir, f)]));
+  const walked = { [at.fine]: 3e9, [at.copied]: 10, [at.cut]: 10, [at.gone]: 3e9 };
+  const sc = {
+    index: { movies: Object.keys(paths).map((id) => ({ id })), shows: [] },
+    resolve: (id) => ({ path: at[id] }), idForPath: () => null,
+    walkedStat: (p) => ({ size: walked[p], mtimeMs: NOW - DAY }),
+  };
+  const looks = countLooks(t, dir);
+  const r = await system.checkLibrary({ now: NOW, store: store.useMemory(), roots: [{ kind: "movies", dir }], scanner: sc, config: {} });
+  assert.match(r.summary, /4 files checked: 1 gone, 1 damaged, 0 not yet in the library/);
+  assert.match(r.findings.find((f) => /cut short/.test(f.title)).text, /“cut\.mkv”/);
+  assert.match(r.findings.find((f) => /no longer on disk/.test(f.title)).text, /“gone\.mkv”/);
+  assert.deepEqual(looks.sort(), [dir, at.copied, at.cut, at.gone].sort());
+});
+
+test("the library check: \"press Rescan\" is gone after the rescan, not up to ten minutes later", async () => {
+  const { slowly, forget } = require("../src/lib/healer")._internals.context();
+  const sc = { ...scannerOf(), index: { movies: [], shows: [], scannedAt: NOW - MIN } };
+  const ctx = { now: NOW, store: store.useMemory(), roots: [{ kind: "movies", dir: __dirname }], scanner: sc, config: {}, slowly, forget, unscanned: [], files: [{ name: "Gone.mkv", root: __dirname, exists: false }] };
+  forget("library-files");
+  assert.equal((await system.checkLibrary(ctx)).status, "warn");
+  ctx.files = [];
+  assert.equal((await system.checkLibrary(ctx)).status, "warn", "nothing has looked since");
+  sc.index.scannedAt = NOW;
+  assert.equal((await system.checkLibrary(ctx)).status, "ok");
+  forget("library-files");
+});
+
+test("the library check: a film in the drive's recycle bin is not a folder the library has missed", async (t) => {
+  const fs = require("fs");
+  const dir = fs.mkdtempSync(path.join(require("os").tmpdir(), "aurora-wholedrive-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  for (const f of ["$RECYCLE.BIN/S-1-5-21/$RAB12CD.mkv", "#recycle/Old Film (1999)/old.mkv", "New Film (2026)/new.mkv"]) {
+    fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true });
+    fs.writeFileSync(path.join(dir, f), "x");
+    fs.utimesSync(path.join(dir, f), new Date(NOW - DAY), new Date(NOW - DAY));
+  }
+  const ctx = { store: store.useMemory(), roots: [{ kind: "movies", dir }], scanner: scannerOf(), config: {}, files: [] };
+  const justNow = await system.checkLibrary({ ...ctx, now: Date.now() });
+  assert.deepEqual(justNow.findings, [], "copied in a moment ago, with the date of the original: no scan has been due yet");
+  const r = await system.checkLibrary({ ...ctx, now: Date.now() + HOUR });
+  assert.match(r.findings.find((f) => /not picked up/.test(f.title)).text, /^“New Film \(2026\)” has video files/);
+});
+
 test("libroots: a path is under a folder only as a whole path segment", () => {
   assert.equal(libroots.isUnder("D:/Movies/A Film/a.mkv", ["D:/Movies"]), true);
   assert.equal(libroots.isUnder("D:/Movies", ["D:/Movies"]), true);
@@ -164,6 +275,52 @@ test("backups: fresh is fine; older than the alert line is stale; a newest snaps
   assert.deepEqual([broken.status, broken.stale, broken.broken], ["warn", false, true]);
   assert.equal(Y.judgeBackups({ enabled: false }, NOW).status, "info");
   assert.equal(Y.judgeBackups({ enabled: true, count: 0 }, NOW).none, true);
+});
+
+test("the backups check: not one backup is nothing to say on a new server; weeks later (their drive is unplugged, or none ever worked) it is", async () => {
+  const none = { enabled: true, count: 0, newestAt: null, newestVerified: null, newestName: null, newestOkAt: null, sameDisk: false, oldestAt: null, maxAgeH: 48 };
+  const asked = [];
+  const ctx = { now: NOW, config: {}, repair: (name, o) => { asked.push([name, o.subject]); return ok(); } };
+  const young = await system.checkBackups({ ...ctx, store: store.useMemory(), backup: { ...none, firstSeenAt: NOW - 20 * HOUR } });
+  assert.deepEqual([young.status, young.summary, asked], ["ok", "no backup has been made yet", []]);
+  const r = await system.checkBackups({ ...ctx, store: store.useMemory(), backup: { ...none, firstSeenAt: NOW - 30 * DAY } });
+  assert.deepEqual([r.status, r.healed, asked], ["warn", "started a backup", [["backup-now", "stale"]]]);
+  assert.equal(r.quiet, true, "the health alerts say this one already");
+  assert.match(r.findings[0].text, /^The newest working backup is missing/);
+  assert.equal(r.summary, "newest working backup missing · 0 snapshots · on a different disk from the data · a restore has not been tested yet");
+});
+
+test("the backups check: a backup folder that is away (the NAS restarts) is not an empty one, and no backup is tried into it", async () => {
+  const health = require("../src/lib/health");
+  const drives = require("../src/lib/drives");
+  const { live } = health._internals;
+  const was = { store: live.store, onPath: drives.onPath };
+  const away = require("path").join(require("os").tmpdir(), "no-such-nas", "backups");
+  const config = { BACKUPS: true, BACKUP_DIR: away, DATA_DIR: require("os").tmpdir() };
+  const asked = [];
+  const look = (data) => { live.store = { data: { firstSeenAt: NOW - 30 * DAY, ...data } }; return system.checkBackups({ now: NOW, config, store: store.useMemory(), repair: (name) => { asked.push(name); return ok(); } }); };
+  try {
+    // (a drive letter that is gone, a \\\\nas\\share: lib/drives does not know it)
+    const r = await look({ newestBackupAt: NOW - 5 * HOUR });
+    assert.deepEqual([r.status, r.quiet, r.summary, asked], ["warn", true, "the backup folder cannot be reached just now · the newest working backup in it is 5 h old", []]);
+    // known to be a network drive, and never one backup seen in it
+    drives.onPath = () => ({ drive: { id: "nas" }, network: true, answering: false });
+    assert.equal((await look({})).summary, "the backup folder cannot be reached just now");
+    // Aurora set it aside itself, for a few minutes: nothing is wrong
+    drives.onPath = () => ({ drive: { id: "nas" }, network: true, answering: false, paused: true });
+    const tuned = await look({});
+    assert.deepEqual([tuned.status, tuned.summary], ["ok", "the drive with the backups is being tuned"]);
+    assert.deepEqual(asked, []);
+    // there, and empty: that is no backup at all
+    drives.onPath = () => null;
+    config.BACKUP_DIR = require("fs").mkdtempSync(require("path").join(require("os").tmpdir(), "no-backups-"));
+    await look({ newestBackupAt: NOW - 5 * HOUR });
+    assert.deepEqual(asked, ["backup-now"]);
+  } finally {
+    live.store = was.store;
+    drives.onPath = was.onPath;
+    if (config.BACKUP_DIR !== away) require("fs").rmSync(config.BACKUP_DIR, { recursive: true, force: true });
+  }
 });
 
 test("the backups check: a stale backup starts ONE backup through the repair; 'same disk' is said once and then only in the summary", async () => {
@@ -305,6 +462,13 @@ test("growth: fast means half as big again AND five megabytes in a day; a file p
   assert.equal(history["gone.json"], undefined);
   Y.judgeGrowth(items, history, NOW + 10 * MIN);
   assert.equal(history["profiles.json"].length, 1, "one sample an hour");
+});
+
+test("growth: SQLite's own log fills up and starts over; that is not a file growing fast", () => {
+  const MB = 1024 ** 2;
+  const history = { "aurora.db-wal": [{ at: NOW - 12 * HOUR, bytes: 2 * MB }], "history.json": [{ at: NOW - 12 * HOUR, bytes: 2 * MB }] };
+  const j = Y.judgeGrowth([{ name: "aurora.db-wal", kind: "db", bytes: 40 * MB }, { name: "history.json", kind: "store", bytes: 20 * MB }], history, NOW);
+  assert.deepEqual(j.fast.map((f) => f.name), ["history.json"]);
 });
 
 test("the growth check trims only what is designed to be trimmed (old usage months) and names what it will not touch", async () => {

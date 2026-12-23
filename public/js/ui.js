@@ -138,6 +138,8 @@ const PROXY_ART_HOSTS = new Set([
 // covers (/img/<id>) and proxied catalogue art both take it; stills, frames
 // and unknown hosts pass through untouched.
 const ART_MAX = 1920;
+// The first letters of a name, where there is no photograph of somebody.
+export const initials = (name) => String(name).trim().split(/\s+/).map((w) => [...w][0] || "").slice(0, 2).join("");
 export const artUrl = (u, w) => {
   if (!u || typeof u !== "string") return u;
   // On a slow line (net.js) the picture is asked for at the size it is drawn,

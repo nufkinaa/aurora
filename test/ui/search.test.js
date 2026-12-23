@@ -264,4 +264,34 @@ ui.test("phone: its own field, the same answer, nothing wider than the screen; n
   assert.ok(m.sw <= m.iw + 1, `the page overflows sideways: ${m.sw} > ${m.iw}`);
 });
 
+const asked = async (page, text) => { await page.locator(WIDE).fill(text); await page.keyboard.press("Enter"); };
+const suggested = (page) => page.waitForFunction(() => /Made Up 1[^]*Made Up 2/.test(document.querySelector(".find-films")?.innerText || ""));
+const answer = { items: [1, 2].map((n) => ({ type: "movie", title: `Made Up ${n}`, year: 2001, imdbId: `tt880000${n}`, poster: null, source: "stream", why: `Reason ${n}` })) };
+
+ui.test("a question the recommender could not answer: Try again asks it again", { allow: [/400/] }, async ({ page, goto, signIn, freshProfile }) => {
+  let n = 0;
+  await page.route("**/api/ai/status", (route) => route.fulfill({ json: { enabled: true } }));
+  await page.route("**/api/ai/recommend", (route) => (++n === 1 ? route.fulfill({ status: 400, json: { error: "The recommender didn't answer. Try again in a moment." } }) : route.fulfill({ json: answer })));
+  await signIn(await freshProfile());
+  await goto("#/search");
+  await asked(page, "a sad movie set in space");
+  await page.click('.find-films [data-ui="search.retry"]');
+  await suggested(page);
+  assert.equal(n, 2);
+});
+
+ui.test("whether questions can be asked is asked again when the server did not say", { allow: [/503/] }, async ({ page, goto, signIn, freshProfile }) => {
+  let up = false;
+  await page.route("**/api/ai/status", (route) => route.fulfill(up ? { json: { enabled: true } } : { status: 503, json: { error: "Starting" } }));
+  await page.route("**/api/ai/recommend", (route) => route.fulfill({ json: answer }));
+  await signIn(await freshProfile());
+  const said = page.waitForResponse("**/api/ai/status");
+  await goto("#/search");
+  await said;
+  await page.waitForTimeout(300);
+  up = true;
+  await asked(page, "a sad movie set in space");
+  await suggested(page);
+});
+
 ui.run();

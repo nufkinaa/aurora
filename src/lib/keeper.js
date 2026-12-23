@@ -40,6 +40,7 @@ const http = require("http");
 const { spawn, execFile } = require("child_process");
 
 const EXIT = { OK: 0, FATAL: 1, HEAL: 3, RESTART: 75 }; // lib/supervisor.js EXIT (not required: the keeper loads nothing of the server's)
+const LOG_AGAIN_MS = 5 * 1000;
 
 const DEFAULTS = {
   baseDelayMs: 1000,
@@ -135,7 +136,11 @@ const killTree = (pid) =>
   new Promise((resolve) => {
     if (!pid) return resolve();
     if (process.platform === "win32") {
-      execFile("taskkill", ["/PID", String(pid), "/T", "/F"], { windowsHide: true }, () => resolve());
+      execFile("taskkill", ["/PID", String(pid), "/T", "/F"], { windowsHide: true }, (err) => {
+        // (it is a process of its own: one that could not start has ended nothing)
+        if (err) { try { process.kill(pid, "SIGKILL"); } catch {} }
+        resolve();
+      });
       return;
     }
     try { process.kill(-pid, "SIGKILL"); } catch { try { process.kill(pid, "SIGKILL"); } catch {} }
@@ -223,7 +228,7 @@ class Keeper {
     this.dataDir = o.dataDir || path.join(this.cwd, "data");
     this.args = o.args || [];
     this.env = o.env || process.env;
-    this.host = o.host || (process.env.INVOCATION_ID ? "systemd" : "manual");
+    this.host = o.host || (process.env.INVOCATION_ID && !(process.env.MANAGERPID && require("tty").isatty(0)) ? "systemd" : "manual"); // (as lib/supervisor.js detect)
     this.quiet = !!o.quiet;
     this.stateFile = o.stateFile || path.join(this.dataDir, "keeper-state.json");
     const d = o.deps || {};
@@ -254,6 +259,7 @@ class Keeper {
     this.keeperSince = this.d.now();
     this.out = null;
     this.err = null;
+    this.logAgainAt = {}; // log key -> when to try its file again (set once it was open and got lost)
     this.onStopped = null;
     this.port = null; // { number, handle }: the server's listening socket, held over a restart
   }
@@ -310,9 +316,16 @@ class Keeper {
     try {
       const fd = fs.openSync(this._logPath(key), "a");
       const st = fs.createWriteStream(null, { fd });
-      st.on("error", () => {});
+      // a stream that could not write once (the disk was full) never writes again
+      st.on("error", () => { if (this[key] === st) this[key] = this._logLost(key); });
       return st;
-    } catch { return null; }
+    } catch { return this._logLost(key); }
+  }
+
+  // No file for now: opened again by the first line after LOG_AGAIN_MS. -> null
+  _logLost(key) {
+    this.logAgainAt[key] = this.d.now() + LOG_AGAIN_MS;
+    return null;
   }
 
   _openLogs() {
@@ -332,7 +345,11 @@ class Keeper {
   // One chunk of the server's output (or the keeper's own line) into a log,
   // set aside first when it would pass logMaxBytes.
   _writeLog(key, chunk) {
-    if (!this[key]) return;
+    if (!this[key]) {
+      if (!(this.d.now() >= this.logAgainAt[key])) return;
+      this[key] = this._openStream(key);
+      if (!this[key]) return;
+    }
     this.logBytes = this.logBytes || {};
     const n = typeof chunk === "string" ? Buffer.byteLength(chunk) : (chunk && chunk.length) || 0;
     if ((this.logBytes[key] || 0) + n > this.cfg.logMaxBytes && (this.logBytes[key] || 0) > 0) {
@@ -469,7 +486,7 @@ class Keeper {
       if (this.child !== c || c.listening || c.gone) return;
       this.log(`the server did not finish starting in ${Math.round(this.cfg.bootGraceMs / 1000)} s — ending it`);
       c.killedFor = "never-up";
-      this.d.killTree(c.pid);
+      this._end(c);
     }, this.cfg.bootGraceMs);
     // stayed up: the streak is over
     this.timers.stable = this.d.setTimeout(() => {
@@ -485,6 +502,14 @@ class Keeper {
       }
     }, this.cfg.stableMs);
     this.save();
+  }
+
+  // End it, and again every few seconds until it is gone: nothing else would start the
+  // next server.
+  _end(c) {
+    if (c.gone) return;
+    this.d.killTree(c.pid);
+    this.timers.stop = this.d.setTimeout(() => this._end(c), this.cfg.probeEveryMs);
   }
 
   _scheduleProbe(c) {
@@ -505,7 +530,7 @@ class Keeper {
           this.log(`the server has not answered ${c.fails} checks in a row — ending it (pid ${c.pid}) and starting again`);
           c.killedFor = "hang";
           c.hangWhy = v.why;
-          this.d.killTree(c.pid);
+          this._end(c);
           return;
         }
       }
@@ -613,7 +638,7 @@ class Keeper {
     this.timers.stop = this.d.setTimeout(() => {
       if (c.gone) return;
       this.log(`the server did not stop in ${Math.round(this.cfg.stopTimeoutMs / 1000)} s — ending it`);
-      this.d.killTree(c.pid);
+      this._end(c);
     }, this.cfg.stopTimeoutMs);
     return true;
   }
@@ -644,7 +669,7 @@ class Keeper {
       this.timers.stop = this.d.setTimeout(() => {
         if (c.gone) return;
         this.log(`the server did not stop in ${Math.round(this.cfg.stopTimeoutMs / 1000)} s — ending it`);
-        this.d.killTree(c.pid);
+        this._end(c);
       }, this.cfg.stopTimeoutMs);
     });
     return this._stopPromise;

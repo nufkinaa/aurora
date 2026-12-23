@@ -141,7 +141,8 @@ const activeShows = (rows, { now = Date.now(), activeDays = TIMING.activeDays, w
  * (specials left out, across seasons): the anchor itself first when it is not
  * finished, then what follows, `depth` of them, never one that has not aired.
  * [] when the catalogue does not know the anchor or the series ends there.
- *   seasons  [{ number, episodes: [{ season, episode, title, released }] }]
+ *   seasons      [{ number, episodes: [{ season, episode, title, released }] }]
+ *   anchor.seen  (season, episode) → marked as watched: passed over
  */
 const upcoming = (seasons, anchor, depth, now = Date.now()) => {
   if (!anchor || !(depth > 0)) return [];
@@ -153,6 +154,7 @@ const upcoming = (seasons, anchor, depth, now = Date.now()) => {
   if (i < 0) return [];
   const out = [];
   for (let j = anchor.finished ? i + 1 : i; j < flat.length && out.length < depth; j++) {
+    if (j > i && anchor.seen && anchor.seen(Number(flat[j].season), Number(flat[j].episode))) continue;
     const e = flat[j];
     if (j > i ? !nextIsOut(flat, j - 1, now) : Date.parse(e.released) > now) break; // not aired yet: nothing after it has either
     out.push({ season: Number(e.season), episode: Number(e.episode), title: e.title || null, nth: out.length });
@@ -216,8 +218,14 @@ const copyFacts = (f, { track = 0 } = {}) => {
   return { container: "mp4", width: f.width || 0, height: f.height || 0, video: { ...v }, audio: soundsOf(f, track) };
 };
 
-/** The height of the h264 rendition: the source's, never more than 1080 (never upscaled). */
-const h264Height = (f) => (f && f.height > 0 ? Math.min(1080, f.height) : 1080);
+/** The height of the h264 rendition: the source's, never more than fits 1920 x 1080 (never
+ *  upscaled). A film in 4K is mostly 3840 x 1600: 1080 lines of it are 2592 wide, which an
+ *  H.264 decoder made for 1080p does not play. */
+const h264Height = (f) => {
+  if (!(f && f.height > 0)) return 1080;
+  const wide = f.width > 1920 ? Math.floor((1920 * f.height) / f.width / 2) * 2 : 1080;
+  return Math.min(1080, f.height, wide);
+};
 
 /** The facts of the "h264" rendition, or null. `tonemap`: this server can map HDR to SDR. */
 const h264Facts = (f, { tonemap = true, track = 0 } = {}) => {
@@ -385,7 +393,7 @@ const fit = ({ wants = [], have = new Map(), budget = 0 } = {}) => {
  *   items  [{ key, id, kind, bytes, persons, madeAt, usedAt, srcMtime }]
  *   f      { mtimeOf(id) → ms | null (not in the library), finished(id, person) → bool,
  *            partWay(id) → bool (someone is in the middle of it), playing(id) → bool,
- *            wanted: Set(key) }
+ *            wanted: Set(key), away: a library folder cannot be read now }
  * → [{ key, why }]
  */
 const cleanup = (items, f, { now = Date.now(), staleDays = TIMING.staleDays } = {}) => {
@@ -394,8 +402,9 @@ const cleanup = (items, f, { now = Date.now(), staleDays = TIMING.staleDays } = 
     if (!it || !it.key) continue;
     if (f.playing && f.playing(it.id)) continue; // never from under somebody
     const mt = f.mtimeOf(it.id);
-    if (mt == null) { out.push({ key: it.key, why: "the title is no longer in the library" }); continue; }
-    if (it.srcMtime && Math.floor(mt) !== Math.floor(it.srcMtime)) { out.push({ key: it.key, why: "the file it was made from was replaced" }); continue; }
+    // (a library drive that is not there now: its titles are, once it is back)
+    if (mt == null && !f.away) { out.push({ key: it.key, why: "the title is no longer in the library" }); continue; }
+    if (mt != null && it.srcMtime && Math.floor(mt) !== Math.floor(it.srcMtime)) { out.push({ key: it.key, why: "the file it was made from was replaced" }); continue; }
     const wanted = !!(f.wanted && f.wanted.has(it.key));
     const persons = (it.persons || []).filter(Boolean);
     if (!wanted && persons.length && persons.every((p) => f.finished(it.id, p)) && !(f.partWay && f.partWay(it.id))) {
@@ -430,10 +439,8 @@ const step = ({ on = true, inWindow: inside = false, forced = false, busy = fals
       if (!job.paused) return "pause";
       return job.pausedMs >= timing.maxPauseMs ? "stop" : "hold";
     }
-    if (job.paused) {
-      if (job.pausedMs >= timing.maxPauseMs) return "stop";
-      return quietMs >= timing.resumeQuietMs ? "resume" : "hold";
-    }
+    // (they are done: it goes on in a moment, however long they watched)
+    if (job.paused) return quietMs >= timing.resumeQuietMs ? "resume" : "hold";
     return "go-on";
   }
   if (!allowed || !pending) return "idle";

@@ -165,14 +165,13 @@ const alertSettings = () => {
 };
 
 // ---------- everything, for the admin ----------
-const summary = (q = {}, now = Date.now()) => {
-  const a = alertSettings();
-  return {
-    errors: errors.summary(q, now, { spikeMin: a.spikeMin, spikeFactor: a.spikeFactor }),
-    timings: timings.summary({ device: q.device, net: q.net }),
-    controls: controls.summary(now),
-  };
+// (`q.part`: only that one, for a page that shows no more: full books take a while to add up)
+const PARTS = {
+  errors: (q, now) => { const a = alertSettings(); return errors.summary(q, now, { spikeMin: a.spikeMin, spikeFactor: a.spikeFactor }); },
+  timings: (q) => timings.summary({ device: q.device, net: q.net }),
+  controls: (q, now) => controls.summary(now),
 };
+const summary = (q = {}, now = Date.now()) => Object.fromEntries((q.part ? [q.part] : Object.keys(PARTS)).map((k) => [k, PARTS[k](q, now)]));
 const text = (now = Date.now()) => {
   const a = alertSettings();
   return [errors.text(now, { spikeMin: a.spikeMin, spikeFactor: a.spikeFactor }), "", timings.text(), "", controls.text(now)].join("\n");

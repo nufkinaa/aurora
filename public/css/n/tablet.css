@@ -33,6 +33,10 @@
 @media (--rail) and (min-width: 1100px) { :root { --cards: 6.4; --gaps: 96px; } }
 @media (--rail) and (min-width: 1300px) { :root { --cards: 7.4; --gaps: 112px; --wides: 4.3; --wide-gaps: 64px; } }
 
+/* What stands at the page's edge by itself stands clear of an iPhone's island (the phone on its side), and beside the rail */
+.page-pad, .page-head, .dl-page, .lobby, .loved-foot, .found, .numbers { padding-left: calc(var(--x) + var(--safe-l)); padding-right: calc(var(--x) + var(--safe-r)); }
+.note { margin-left: calc(var(--x) + var(--safe-l)); margin-right: calc(var(--x) + var(--safe-r)); }
+
 /* The rail: the dock, stood up at the left where the thumb of a hand that holds a wide tablet is.
    The picture and the night run on under it. */
 @media (--rail) {
@@ -49,9 +53,7 @@
   .bar.away { transform: none; } .bar.away > * { opacity: 1; }
   .bar::before, .bar::after { inset: 0 auto auto 0; width: 100vw; height: var(--safe-t); } .bar::before { opacity: 0; }
 
-  /* what stands at the page's edge by itself stands beside the rail */
-  .page-pad, .page-head, .dl-page, .lobby, .loved-foot, .found, .numbers { padding-left: calc(var(--x) + var(--safe-l)); }
-  .note { margin-left: calc(var(--x) + var(--safe-l)); } .pick-bar { left: var(--safe-l); } .net-line { left: calc(50% + 44px); }
+  .pick-bar { left: var(--safe-l); } .net-line { left: calc(50% + 44px); }
   /* (what covers the rail has the whole width) */
   .door { --bar-h: calc(58px + var(--safe-t)); } html.door .bar { inset: 0 0 auto; width: auto; height: calc(58px + var(--safe-t)); padding: var(--safe-t) 0 0; flex-direction: row; } html.door .bar .brand :is(img, svg) { width: 28px; height: 28px; border-radius: 8px; }
   .player, .door, html.film #toasts, html:is(.stage, .remote-open) #app { --safe-l: env(safe-area-inset-left, 0px); }
@@ -67,7 +69,7 @@
 
 /* The player: a time line that is easy to hold, and its picture above the hand, not under it */
 @media (--tablet) {
-  .player { --deck: 138px; } .scrubber { height: 50px; } .track-line { height: 6px; } .track-dot::before { width: 22px; height: 22px; left: -11px; top: -11px; }
+  .player { --deck: 138px; } .scrubber { height: 50px; } .track-line { height: 6px; } .track-dot::before { width: 22px; height: 22px; right: -11px; top: -11px; }
   .scrub-tip { bottom: 62px; font-size: 1.15rem; } .track-time { font-size: 1.05rem; }
   .player.panel-open .player-card:not(.big) { visibility: hidden; }
   /* (Safari lays its own way out of full screen over the corner: Back stands below it) */
@@ -103,10 +105,7 @@
 /* A phone on its side has the bar of a computer, for a finger; and the camera takes a strip of
    the page, left or right. */
 @media (pointer: coarse) and (max-height: 499.98px) {
-  .bar .brand { flex: none; min-width: 44px; } .tabs a { white-space: nowrap; } /* (on Search the field gives way, not the words) */
-  .bar .face { width: 44px; height: 44px; } .find { min-width: 0; height: 44px; } .find input { font-size: 16px; } /* (smaller letters: an iPhone brings the whole page nearer) */
+  .bar .brand { min-width: 44px; } .bar .face { width: 44px; height: 44px; } .find { height: 44px; }
   .browse-head .genres > :first-child { min-width: 33px; } /* ("All" stands at the very edge of its row: nothing to its left can be pressed) */
-  .page-pad, .page-head, .dl-page, .lobby, .loved-foot, .found, .numbers { padding-left: calc(var(--x) + var(--safe-l)); padding-right: calc(var(--x) + var(--safe-r)); }
-  .note { margin-left: calc(var(--x) + var(--safe-l)); margin-right: calc(var(--x) + var(--safe-r)); }
 }
 @media (pointer: coarse) { .face-colours button { position: relative; } .face-colours button::before { content: ""; position: absolute; inset: -5px; } }

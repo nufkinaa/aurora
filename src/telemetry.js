@@ -49,6 +49,8 @@ const clock = { now: () => Date.now() };
 const iso = (ms) => new Date(ms).toISOString();
 // A live session that hears nothing for this long is closed at its last report (nine reports missed).
 const STALE_MS = 45 * 1000;
+// …and one that is not playing, for this long: a browser wakes a silent tab that is out of sight once a minute.
+const STALE_STILL_MS = 2 * 60 * 1000;
 // A session that has stood paused this long is over: it is closed at the last
 // moment it played; playing again starts a new one (a new sitting).
 const PAUSE_CLOSE_MS = 30 * 60 * 1000;
@@ -244,7 +246,7 @@ const sweep = (nowMs = clock.now()) => {
   let n = 0;
   for (const [clientId, s] of [...liveByClient]) {
     const last = Date.parse(s.updatedAt) || 0;
-    if (nowMs - last > STALE_MS) { closeSession(clientId, { at: last, reason: "silent" }); n++; continue; }
+    if (nowMs - last > (s.state === "playing" ? STALE_MS : STALE_STILL_MS)) { closeSession(clientId, { at: last, reason: "silent" }); n++; continue; }
     const played = Date.parse(s.lastPlayAt || s.startedAt) || 0;
     if (s.state !== "playing" && nowMs - played > PAUSE_CLOSE_MS) { closeSession(clientId, { reason: "paused" }); n++; }
   }
@@ -264,7 +266,8 @@ const startSweep = () => {
 // answers again: one closed session per sitting. Bounded like a live one: by the
 // wall span the phone measured (its own clock, so only the DIFFERENCE is used), by
 // the media's length (x2 + 5 min) and by 6 h; dated by the phone's clock, held
-// between 30 days ago and now. Sent twice, it is recorded once: `reportId`.
+// between 30 days ago and now. Sent twice, it is recorded once: `reportId`. (A sitting whose
+// answer got lost is sent again with what has played since: the record grows.)
 const OFFLINE_MAX_SEC = 6 * 3600;
 const REPORT_ID_RE = /^[A-Za-z0-9_-]{6,40}$/;
 const addOfflinePlay = (x = {}) => {
@@ -273,14 +276,23 @@ const addOfflinePlay = (x = {}) => {
   const content = typeof x.content === "string" ? x.content.slice(0, 120).trim() : "";
   const played = n(x.played);
   if (!reportId || !REPORT_ID_RE.test(reportId) || !content || played == null || played < 0) return { error: "bad report" };
-  if (sessions.data.some((s) => s.reportId === reportId)) return { ok: true, duplicate: true };
   const nowMs = clock.now();
-  const firstAt = Math.min(nowMs, Math.max(nowMs - 30 * 86400 * 1000, n(x.firstAt) || nowMs));
-  const lastAt = Math.min(nowMs, Math.max(firstAt, n(x.lastAt) || firstAt));
+  const oldest = nowMs - 30 * 86400 * 1000;
+  // (the span first, then the date: a phone's clock that is ahead must not shorten the sitting)
+  const ended = n(x.lastAt) || n(x.firstAt) || nowMs;
+  const span = Math.max(0, ended - (n(x.firstAt) || ended));
+  const lastAt = Math.min(nowMs, Math.max(oldest, ended));
+  const firstAt = Math.max(oldest, lastAt - span);
   const dur = n(x.duration) > 0 ? n(x.duration) : null;
-  let sec = Math.min(played, (lastAt - firstAt) / 1000 + watchtime.BANK_MAX_SEC, OFFLINE_MAX_SEC);
+  let sec = Math.min(played, span / 1000 + watchtime.BANK_MAX_SEC, OFFLINE_MAX_SEC);
   if (dur) sec = Math.min(sec, dur * watchtime.SESSION_DUR_FACTOR + watchtime.SESSION_DUR_EXTRA_SEC);
   sec = Math.max(0, Math.round(sec));
+  const end = { updatedAt: iso(lastAt), lastPlayAt: iso(lastAt), endedAt: iso(lastAt), watchedSec: sec, position: n(x.position) != null ? Math.round(x.position) : null };
+  const known = sessions.data.find((s) => s.reportId === reportId);
+  if (known) {
+    if (sec > known.watchedSec) { Object.assign(known, end); sessions.save(); }
+    return { ok: true, duplicate: true };
+  }
   if (sec < 5) return { ok: true, ignored: true };
   const s = {
     id: crypto.randomBytes(6).toString("hex"),
@@ -291,11 +303,7 @@ const addOfflinePlay = (x = {}) => {
     device: x.device || { device: "Mobile", browser: "Aurora phone", os: "Android phone" },
     content,
     startedAt: iso(firstAt),
-    updatedAt: iso(lastAt),
-    lastPlayAt: iso(lastAt),
-    endedAt: iso(lastAt),
-    watchedSec: sec,
-    position: n(x.position) != null ? Math.round(x.position) : null,
+    ...end,
     duration: dur != null ? Math.round(dur) : null,
     acct: 2,
     offline: true,
@@ -340,114 +348,94 @@ const start = (getGauges) => {
 // ---------- analytics (computed from sessions) ----------
 
 const analytics = (days = 14) => {
-  const cutoff = Date.now() - days * 86400 * 1000;
-  const inRange = sessions.data.filter((s) => new Date(s.startedAt).getTime() >= cutoff);
+  const cutoff = iso(Date.now() - days * 86400 * 1000);
+  // (these times compare as text; opened and never played is no play: lib/activity.js, the same)
+  const inRange = sessions.data.filter((s) => s.startedAt >= cutoff && (s.live || s.watchedSec >= 5));
+  // One person is one row under the name of now, whatever they were called at the time.
+  const nameNow = new Map();
+  try { for (const p of require("./profiles").list()) nameNow.set(p.id, p.name); } catch {}
+  const nameOf = (s) => nameNow.get(s.profileId) || s.profile;
 
   const byDay = {};
   const heatmap = Array.from({ length: 7 }, () => Array(24).fill(0)); // [weekday][hour] watch seconds
-  const byProfile = {};
+  const byProfile = Object.create(null); // (a person or a film may be called "constructor")
   const byDevice = {};
-  const byOs = {};
-  const byTitle = {};
-  const byViewer = {};
+  const byTitle = Object.create(null);
 
   for (const s of inRange) {
     const started = new Date(s.startedAt);
     const watched = s.watchedSec || 0;
+    const name = nameOf(s);
 
-    const dk = dayKey(s.startedAt);
+    const dk = dayKey(started);
     const day = byDay[dk] || (byDay[dk] = { watchSec: 0, plays: 0 });
     day.watchSec += watched;
     day.plays++;
 
-    heatmap[started.getDay()][started.getHours()] += watched;
+    // (over the hours it took: a film begun at nine is not two hours watched at nine)
+    let from = started.getTime();
+    const to = Math.max(from + 1, Date.parse(s.endedAt || s.updatedAt) || 0);
+    for (const perMs = watched / (to - from); from < to;) {
+      const d = new Date(from);
+      const next = Math.min(to, from + (60 - d.getMinutes()) * 60000 - d.getSeconds() * 1000 - d.getMilliseconds());
+      heatmap[d.getDay()][d.getHours()] += (next - from) * perMs;
+      from = next;
+    }
 
-    const pk = s.profile || "(no profile)";
-    const p = byProfile[pk] || (byProfile[pk] = { watchSec: 0, plays: 0, titles: new Set(), lastSeen: null });
+    const pk = name || "(no profile)";
+    const p = byProfile[pk] || (byProfile[pk] = { watchSec: 0, plays: 0, titles: new Set() });
     p.watchSec += watched;
     p.plays++;
     p.titles.add(s.content);
-    if (!p.lastSeen || s.startedAt > p.lastSeen) p.lastSeen = s.startedAt;
 
-    const dev = s.device || {};
-    const dvk = dev.device || "Other";
+    const dvk = (s.device && s.device.device) || "Other";
     byDevice[dvk] = (byDevice[dvk] || { watchSec: 0, plays: 0 });
     byDevice[dvk].watchSec += watched;
     byDevice[dvk].plays++;
-    const osk = dev.os || "Other";
-    byOs[osk] = (byOs[osk] || { watchSec: 0, plays: 0 });
-    byOs[osk].watchSec += watched;
-    byOs[osk].plays++;
 
-    const t = byTitle[s.content] || (byTitle[s.content] = {
-      watchSec: 0, plays: 0, viewers: new Set(), completions: [], lastPlayed: null,
-    });
+    const t = byTitle[s.content] || (byTitle[s.content] = { watchSec: 0, plays: 0, viewers: new Set(), completions: [] });
     t.watchSec += watched;
     t.plays++;
-    t.viewers.add(s.profile || s.ip);
+    t.viewers.add(name || s.ip);
     if (s.duration > 0 && s.position != null) t.completions.push(Math.min(1, s.position / s.duration));
-    if (!t.lastPlayed || s.startedAt > t.lastPlayed) t.lastPlayed = s.startedAt;
-
-    const v = byViewer[s.ip] || (byViewer[s.ip] = {
-      watchSec: 0, plays: 0, profiles: new Set(), devices: new Set(), lastSeen: null,
-    });
-    v.watchSec += watched;
-    v.plays++;
-    if (s.profile) v.profiles.add(s.profile);
-    v.devices.add(dvk);
-    if (!v.lastSeen || s.startedAt > v.lastSeen) v.lastSeen = s.startedAt;
   }
 
-  // Fill every day in range so the bar chart has no gaps
+  // Fill every day in range so the bar chart has no gaps (by the calendar: a day the clocks change has 23 hours, or 25)
   const daysOut = [];
+  const today = new Date();
   for (let i = days - 1; i >= 0; i--) {
-    const dk = dayKey(new Date(Date.now() - i * 86400 * 1000).toISOString());
+    const dk = dayKey(new Date(today.getFullYear(), today.getMonth(), today.getDate() - i));
     daysOut.push({ day: dk, watchSec: byDay[dk]?.watchSec || 0, plays: byDay[dk]?.plays || 0 });
   }
 
-  const setSize = (s) => (s instanceof Set ? s.size : 0);
+  const mostFirst = (a, b) => b.watchSec - a.watchSec;
   return {
     days,
     totals: {
       watchSec: inRange.reduce((n, s) => n + (s.watchedSec || 0), 0),
       plays: inRange.length,
-      uniqueTitles: Object.keys(byTitle).length,
-      uniqueViewers: Object.keys(byViewer).length,
+      uniqueViewers: new Set(inRange.map((s) => s.ip)).size,
     },
     byDay: daysOut,
-    heatmap,
+    heatmap: heatmap.map((day) => day.map(Math.round)),
     byProfile: Object.entries(byProfile)
-      .map(([name, p]) => ({ name, watchSec: p.watchSec, plays: p.plays, titles: setSize(p.titles), lastSeen: p.lastSeen }))
-      .sort((a, b) => b.watchSec - a.watchSec),
+      .map(([name, p]) => ({ name, watchSec: p.watchSec, plays: p.plays, titles: p.titles.size }))
+      .sort(mostFirst),
     byDevice: Object.entries(byDevice)
       .map(([name, d]) => ({ name, ...d }))
-      .sort((a, b) => b.watchSec - a.watchSec),
-    byOs: Object.entries(byOs)
-      .map(([name, d]) => ({ name, ...d }))
-      .sort((a, b) => b.watchSec - a.watchSec),
+      .sort(mostFirst),
     topTitles: Object.entries(byTitle)
       .map(([content, t]) => ({
         content,
         watchSec: t.watchSec,
         plays: t.plays,
-        viewers: setSize(t.viewers),
+        viewers: t.viewers.size,
         avgCompletion: t.completions.length
           ? t.completions.reduce((a, b) => a + b, 0) / t.completions.length
           : null,
-        lastPlayed: t.lastPlayed,
       }))
-      .sort((a, b) => b.watchSec - a.watchSec)
+      .sort(mostFirst)
       .slice(0, 30),
-    byViewer: Object.entries(byViewer)
-      .map(([ip, v]) => ({
-        ip,
-        watchSec: v.watchSec,
-        plays: v.plays,
-        profiles: [...v.profiles],
-        devices: [...v.devices],
-        lastSeen: v.lastSeen,
-      }))
-      .sort((a, b) => b.watchSec - a.watchSec),
   };
 };
 

@@ -725,12 +725,22 @@ const liveOpts = () => {
   };
 };
 
+// A network place is known by its name and never asked: a dead one would hold the event
+// loop, and everybody's film, for 21 seconds (Windows) or for good (NFS).
+const netKey = (p) => {
+  const root = path.parse(path.resolve(p)).root.toLowerCase();
+  if (root.startsWith("\\\\")) return `root:${root}`;
+  const on = require("./drives").onPath(p);
+  return on && on.network ? `net:${on.drive.id}` : null;
+};
 // Do the data folder and the backup folder sit on the same volume? (Then the backup
 // does not survive the disk.) null when it can't be told. By the device id the OS
 // gives a folder, so another mount of the same tree is another volume; where it
 // gives none, Windows paths fall back to the drive letter or \\server\share. `deps`
 // is for tests: { stat: (p) => ({ dev }), exists: (p) => bool, platform }.
 const volumeKey = (p, deps = {}) => {
+  const net = deps.stat ? null : netKey(p);
+  if (net) return net;
   const exists = deps.exists || fs.existsSync;
   const stat = deps.stat || fs.statSync;
   const platform = deps.platform || process.platform;

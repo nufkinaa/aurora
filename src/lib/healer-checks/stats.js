@@ -7,7 +7,7 @@
 // own.
 "use strict";
 const path = require("path");
-const { fmtAge, fmtMs, plural, median, pct, dayKey, pressFor } = require("./util");
+const { fmtAge, fmtMs, plural, median, pct, dayKey, lookSoon, pressFor } = require("./util");
 
 const MIN = 60 * 1000;
 const HOUR = 60 * MIN;
@@ -93,6 +93,17 @@ const pruneDays = (days, now) => {
   for (const k of Object.keys(days)) if (k < cutoff) delete days[k];
 };
 
+// The day's numbers for the record. The play marks live in memory only: what the day had
+// before the server was started again is what is on record when this process first looks.
+let earlier = null; // { st, key, had }
+const dayNumbers = (st, key, mine, watchSec) => {
+  if (!earlier || earlier.st !== st) earlier = { st, key, had: st.data.days[key] || {} };
+  const had = earlier.key === key ? earlier.had : {};
+  const out = { ttffP50: (had.started || 0) > mine.started ? had.ttffP50 : mine.ttff.p50, watchSec };
+  for (const k of ["plays", "started", "startFailures", "stalls", "errors"]) out[k] = (had[k] || 0) + mine[k];
+  return out;
+};
+
 const nameOfId = (id) => {
   try {
     const scanner = require("../../media/scanner");
@@ -115,7 +126,8 @@ const checkPlayback = async (ctx = {}) => {
   const key = dayKey(now);
   const days = st.data.days;
   const prev = days[key] || {};
-  const next = { ...prev, plays: today.plays, started: today.started, startFailures: today.startFailures, stalls: today.stalls, errors: today.errors, ttffP50: today.ttff.p50, watchSec: today.watchSec };
+  const sinceMidnight = now - new Date(now).setHours(0, 0, 0, 0);
+  const next = { ...prev, ...dayNumbers(st, key, pm.summarize(pm.list(), now, sinceMidnight), watchSecIn(sessions, now, sinceMidnight)) };
   if (JSON.stringify(prev) !== JSON.stringify(next)) { days[key] = next; pruneDays(days, now); st.save(); }
   if (!today.plays && !today.stalls && !today.errors) return { status: "ok", summary: "nothing has been played in the last day" };
   const findings = judgePlayback(today, baselineDays(days, key), ctx.nameOf || nameOfId);
@@ -177,6 +189,10 @@ const checkSessions = async (ctx = {}) => {
 
 // ------------------------------------------------------------ transcoding
 
+// A declined key of the ordinary fast path: not of one kind of encode, one cut, or the
+// graphics card alone (the processor does those instead, and the file is sound).
+const slowFile = (d) => !/\|(enc|hw|cut-[kg])$/.test(d.key);
+
 // x: { refused15, refused24, segSlow, segAll, newDeclined: [names], slots: { active, max }, producers }
 const judgeTranscoding = (x) => {
   const findings = [];
@@ -192,6 +208,15 @@ const judgeTranscoding = (x) => {
   return findings;
 };
 
+// When the library file of `id` was last changed; null when that cannot be seen (it is
+// gone, or its drive is away), undefined when the disk did not answer in time.
+const fileChangedAt = async (id) => {
+  const e = require("../../media/scanner").resolve(id);
+  if (!e || require("../drives").isDown(e.path)) return null;
+  const st = await lookSoon(e.path, (p) => require("fs").promises.stat(p));
+  return st ? Math.floor(st.mtimeMs) : st;
+};
+
 const checkTranscoding = async (ctx = {}) => {
   const now = ctx.now || Date.now();
   const config = require("../../config");
@@ -201,7 +226,7 @@ const checkTranscoding = async (ctx = {}) => {
   const remux = ctx.remux || require("../../media/remux");
   const seg = signals.byKey("seg-wait", 15 * MIN, now);
   const declined = jit.declinedList();
-  const fresh = declined.filter((d) => now - d.at < DAY && !/\|(enc|hw|cut-[kg])$/.test(d.key));
+  const fresh = declined.filter((d) => now - d.at < DAY && slowFile(d));
   const nameOf = ctx.nameOf || nameOfId;
   const x = {
     refused15: signals.count("no-encoder", 15 * MIN, now),
@@ -217,13 +242,14 @@ const checkTranscoding = async (ctx = {}) => {
   let healed = null;
   try {
     const actions = ctx.actions || require("../adminactions");
-    const scanner = require("../../media/scanner");
-    const fs = require("fs");
-    const stale = actions._internals.staleDeclined(declined, ctx.mtimeOf || ((id) => {
-      const e = scanner.resolve(id);
-      if (!e) return null;
-      try { return Math.floor(fs.statSync(e.path).mtimeMs); } catch { return null; }
-    }));
+    const changedAt = new Map();
+    for (const { key } of declined) {
+      const id = key.slice(0, 12);
+      if (changedAt.has(id)) continue;
+      changedAt.set(id, await (ctx.mtimeOf || fileChangedAt)(id));
+      if (changedAt.get(id) === undefined) break;
+    }
+    const stale = actions._internals.staleDeclined(declined, (id) => changedAt.get(id));
     const done = [];
     for (const s of stale.slice(0, 3)) {
       if (!ctx.repair) break;
@@ -236,7 +262,7 @@ const checkTranscoding = async (ctx = {}) => {
   const segLine = x.segAll ? ` · ${x.segSlow} of ${x.segAll} pieces slow in 15 min` : "";
   return {
     status: findings.some((f) => f.level === "warn") ? "warn" : "ok",
-    summary: `${plural(x.producers, "repackager")} running · ${x.slots.active} of ${x.slots.max} encoders in use · ${x.refused24} refused for lack of an encoder in 24 h${segLine} · ${plural(declined.filter((d) => !/\|(enc|hw|cut-[kg])$/.test(d.key)).length, "file")} on the slow path`,
+    summary: `${plural(x.producers, "repackager")} running · ${x.slots.active} of ${x.slots.max} encoders in use · ${x.refused24} refused for lack of an encoder in 24 h${segLine} · ${plural(declined.filter(slowFile).length, "file")} on the slow path`,
     findings, healed,
   };
 };
@@ -248,6 +274,7 @@ const downloadNumbers = (jobs, now, days = 7) => {
   const win = days * DAY;
   const t = (v) => Date.parse(v) || 0;
   const out = { done: 0, failed: 0, took: [], raced: 0, secondWon: 0, pending: 0, pendingOld: 0, oldestPendingMs: 0, lastError: null };
+  let lastErrorAt = 0; // (the list goes by when a download was asked for, not when it failed)
   for (const j of jobs || []) {
     if (j.status === "done" && now - t(j.doneAt) <= win) {
       out.done++;
@@ -257,7 +284,8 @@ const downloadNumbers = (jobs, now, days = 7) => {
       if (j.secondSourceWon) out.secondWon++;
     } else if (j.status === "error" && now - t(j.resolvedAt || j.at) <= win) {
       out.failed++;
-      if (!out.lastError && j.error) out.lastError = String(j.error).slice(0, 120);
+      const at = t(j.resolvedAt || j.at);
+      if (j.error && at > lastErrorAt) { lastErrorAt = at; out.lastError = String(j.error).slice(0, 120); }
     } else if (j.status === "pending") {
       out.pending++;
       const age = now - t(j.at);
@@ -475,6 +503,6 @@ const checkTrailers = async (ctx = {}) => {
 };
 
 module.exports = {
-  checkPlayback, checkSessions, checkTranscoding, checkDownloadStats, checkMemTrend, checkHelpers, checkTrailers,
+  checkPlayback, checkSessions, checkTranscoding, checkDownloadStats, checkMemTrend, checkHelpers, checkTrailers, fileChangedAt,
   _internals: { judgeTrailers, TRAILER_MIN, judgePlayback, judgeSessions, judgeTranscoding, downloadNumbers, judgeDownloads, memTrend, stuckHelpers, watchSecIn, baselineDays, pruneDays, pathLine },
 };

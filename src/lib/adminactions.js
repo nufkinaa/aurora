@@ -27,6 +27,8 @@ const KEEP_RUNS = 30;
 const npm = (...args) => (WIN ? { cmd: `npm ${args.join(" ")}`, args: [], shell: true } : { cmd: "npm", args });
 const node = (...args) => ({ cmd: process.execPath, args });
 const git = (...args) => ({ cmd: "git", args });
+// (as `npm test` does: each test file on a home of its own, never on the data of this server)
+const tests = (...files) => node("-r", "./test/support/setup.js", "--test", "--test-force-exit", "--test-reporter=spec", ...files);
 const GIT_ENV = { ...process.env, GIT_TERMINAL_PROMPT: "0" };
 
 const runs = []; // newest last: { id, action, title, startedAt, endedAt, status, output, code, by, why }
@@ -63,10 +65,13 @@ const exec = (run, spec, { timeoutMs = 10 * 60000, env } = {}) =>
     }
     const timer = setTimeout(() => {
       append(run, `\n(stopped: still running after ${Math.round(timeoutMs / 60000)} minutes)\n`);
-      try { child.kill(); } catch {}
+      // (on Windows npm is a shell around npm: ending the shell alone leaves npm running. And
+      // whatever is left holds the output open, so "close" is not waited for)
+      if (WIN) require("./keeper").killTree(child.pid);
+      else child.kill();
+      resolve(false);
     }, timeoutMs);
-    child.stdout.on("data", (d) => append(run, d));
-    child.stderr.on("data", (d) => append(run, d));
+    for (const out of [child.stdout, child.stderr]) out.setEncoding("utf8").on("data", (d) => append(run, d));
     child.on("error", (e) => {
       clearTimeout(timer);
       append(run, `could not start: ${e.message}\n`);
@@ -142,7 +147,13 @@ const ACTIONS = [
       const changed = await capture(git("diff", "--name-only", before, after));
       if (/^package(-lock)?\.json$/m.test(changed)) {
         log("\nDependencies changed:\n");
-        if (!(await exec(run, npm("install", "--omit=dev", "--no-audit", "--no-fund"), { timeoutMs: 15 * 60000 }))) throw new Error("npm install failed — not restarted; the old code is still running");
+        if (!(await exec(run, npm("install", "--omit=dev", "--no-audit", "--no-fund"), { timeoutMs: 15 * 60000 }))) {
+          // The new code does not go without its packages: back to the version they fit, or the
+          // next restart would not come up and this button would find nothing to update.
+          await require("./updatecheck").resetLock();
+          await exec(run, git("reset", "--keep", before), { timeoutMs: 60000, env: GIT_ENV });
+          throw new Error("npm install failed — not restarted; the old code is still running");
+        }
         const lockAfter = await require("./updatecheck").resetLock();
         if (lockAfter) log(lockAfter + "\n");
       } else log("\nDependencies unchanged — npm install skipped.\n");
@@ -174,6 +185,7 @@ const ACTIONS = [
     confirm: "Restart Aurora now? Anyone watching is interrupted for a few seconds.",
     danger: true, kind: "task",
     run: async () => {
+      if (updating()) throw new Error(updating());
       const r = restartSoon();
       if (!r.ok) throw new Error(r.error);
       return "Restarting…";
@@ -184,12 +196,12 @@ const ACTIONS = [
   {
     id: "self-test", group: "Checks", title: "Run the test suite (npm test)",
     about: "Every unit test, about a minute. Read-only: it does not touch the library or anyone's progress.",
-    kind: "command", steps: [node("--test", "--test-reporter=spec", "test/*.test.js")], timeoutMs: 10 * 60000,
+    kind: "command", steps: [tests("test/*.test.js")], timeoutMs: 10 * 60000,
   },
   {
     id: "stream-test", group: "Checks", title: "Test streaming on this machine",
     about: "The transcoder's and the quality ladder's tests against this machine's ffmpeg — run it after moving to a new host or updating ffmpeg.",
-    kind: "command", steps: [node("--test", "--test-reporter=spec", "test/jit.test.js", "test/jit-exact.test.js", "test/ladder.test.js")], timeoutMs: 5 * 60000,
+    kind: "command", steps: [tests("test/jit.test.js", "test/jit-exact.test.js", "test/ladder.test.js")], timeoutMs: 5 * 60000,
   },
   {
     id: "versions", group: "Checks", title: "Tool versions",
@@ -222,6 +234,7 @@ const ACTIONS = [
     kind: "task",
     run: async (log) => {
       const healer = require("./healer");
+      healer.forget();
       await healer.run();
       const last = healer.status().last || {};
       for (const c of last.checks || []) log(`${String(c.status || "ok").toUpperCase().padEnd(8)} ${c.name || c.id}: ${c.summary || ""}
@@ -398,14 +411,15 @@ const ACTIONS = [
     run: async (log, run, ctx) => {
       const jit = require("../media/jit");
       const scanner = require("../media/scanner");
-      const mtimeOf = (id) => {
-        const e = scanner.resolve(id);
-        if (!e) return null; // not in the library right now (or its drive is away): not "changed"
-        try { return Math.floor(fs.statSync(e.path).mtimeMs); } catch { return null; }
-      };
+      const { fileChangedAt } = require("./healer-checks/stats"); // (not in the library right now, or its drive is away: not "changed")
       // the healer names ONE entry; it is checked again here, never taken on trust
-      let stale = staleDeclined(jit.declinedList(), mtimeOf);
-      if (ctx && ctx.subject) stale = stale.filter((s) => s.key === ctx.subject);
+      const list = jit.declinedList().filter((d) => !(ctx && ctx.subject) || d.key === ctx.subject);
+      const changedAt = new Map();
+      for (const id of new Set(list.map((d) => String(d.key).slice(0, 12)))) {
+        changedAt.set(id, await fileChangedAt(id));
+        if (changedAt.get(id) === undefined) break; // the disk does not answer: ask it nothing more
+      }
+      const stale = staleDeclined(list, (id) => changedAt.get(id));
       let n = 0;
       for (const s of stale) {
         if (!jit.forgetDeclined(s.key)) continue;
@@ -460,6 +474,11 @@ const staleDeclined = (list, mtimeOf) => {
 const NEVER_BY_HEALER = new Set(["update-all", "git-pull", "npm-install", "restart", "self-test", "subs-backfill", "notify-test", "clear-images", "clear-meta"]);
 const mayHealerRun = (a) => !!a && a.healer === true && !NEVER_BY_HEALER.has(a.id);
 
+const stillRunning = (run) => `"${run.title}" is still running — wait for it to finish.`;
+// Why not to restart just now, or null: the new version is not all there yet (half its files,
+// or half its packages), and a server started on that does not come up.
+const updating = () => (busy && ["update-all", "git-pull", "npm-install"].includes(busy.action) ? stillRunning(busy) : null);
+
 const byId = new Map(ACTIONS.map((a) => [a.id, a]));
 const isExclusive = (a) => a.kind === "command" || !!a.exclusive;
 
@@ -498,7 +517,7 @@ const start = (id, opts = {}) => {
   const by = opts && opts.by === "healer" ? "healer" : "admin";
   if (by === "healer" && !mayHealerRun(a)) return { status: 403, error: `The healer is not allowed to run "${a.title}".` };
   const why = by === "healer" ? String((opts && opts.why) || "").replace(/[\x00-\x1f]/g, " ").slice(0, 300) || null : null;
-  if (isExclusive(a) && busy) return { status: 409, error: `"${busy.title}" is still running — wait for it to finish.`, run: publicRun(busy, false) };
+  if (isExclusive(a) && busy) return { status: 409, error: stillRunning(busy), run: publicRun(busy, false) };
   const run = newRun(a, by, why);
   if (isExclusive(a)) busy = run;
   const done = (ok) => {
@@ -530,4 +549,4 @@ const start = (id, opts = {}) => {
   return { run: publicRun(run, false) };
 };
 
-module.exports = { list, start, getRun, mayHealerRun: (id) => mayHealerRun(byId.get(String(id))), _internals: { ACTIONS, byId, emptyDir, runs, exec, isExclusive, staleDeclined, NEVER_BY_HEALER } };
+module.exports = { list, start, getRun, updating, mayHealerRun: (id) => mayHealerRun(byId.get(String(id))), _internals: { ACTIONS, byId, emptyDir, runs, exec, isExclusive, staleDeclined, NEVER_BY_HEALER } };

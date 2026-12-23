@@ -44,7 +44,7 @@ html.film .net-line { z-index: 95; top: calc(var(--safe-t) + 18px); bottom: auto
 html.net-off .tvbar { display: none; }
 .net-off .card[data-rest] { opacity: .4; } @media (--phone) { html.net-off #toasts { bottom: calc(var(--dock-h) + 70px); } }
 @media (--phone) {
-  .downloads .page-head { padding: calc(var(--bar-h) + 8px) var(--x) 24px; } .dl { margin-bottom: 36px; } .dl-head h2 { font-size: 1.18rem; } .dl-list { gap: 2px; }
+  .downloads .page-head { padding-block: calc(var(--bar-h) + 8px) 24px; } .dl { margin-bottom: 36px; } .dl-head h2 { font-size: 1.18rem; } .dl-list { gap: 2px; }
   .dl-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px 11px; } .dl-cards .card-words { padding: 0; margin-top: 8px; } .dl-cards .card-name { font-size: .95rem; } .dl-cards .card-meta { min-height: 32px; padding-inline-end: 28px; font-size: .82rem; line-height: 1.3; white-space: normal; } .dl-cards .card-more { top: auto; bottom: -4px; right: -9px; }
   .wn > .page-title { margin-bottom: 24px; } .wn-one h2 { font-size: 1.36rem; } .wn-one .btn { margin-top: 18px; }
   .lf-cards { grid-template-columns: 1fr; } .dl-room { display: grid; gap: 9px; font-size: .95rem; } .dl-room .track { width: auto; }

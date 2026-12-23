@@ -17,6 +17,11 @@ export const isSure = (r) => !!r && (!!r.episode || !!(r.person && r.person.firs
 // A sentence is a question for the recommender; a title, a name, an episode is not.
 export const isSentence = (q, r) => q.trim().split(/\s+/).length >= 4 && !isSure(r) && !(byName(((r && r.results) || [])[0]) && tierOf(r.results[0]) >= PART);
 
+// …and is it one about shows? Not "show me", nor the title after "like" (the server's media/ai.js, the same).
+const ASIDE = /\b(to show|show (me|us|some\w*|any\w*))\b|\b(that|who|it) shows\b|\bon ((the|my|our) )?tv\b|\bseries of\b|\b(not|no) (an? )?(tv )?(movies?|films?|shows?|series)\b|(^|\s)(לא|בלי) (סדר(ה|ת|ות)|סרט)|(['’]d|\bwould|\bfeels?) like\b/gi;
+export const wantsShows = (q) =>
+  /\b(shows?|(mini)?series|sitcoms?|tv)\b|סדר(ה|ת|ות)(?!י)/i.test(q.replace(ASIDE, " ").split(/\b(like|similar to)\b|(^|\s)כמו\s/i)[0]);
+
 // Titles people know first, in the order they came; a few of the others after them. Both among
 // what is called that, and only then what has the words somewhere (an episode's name, a role).
 const knownFirst = (list) => {

@@ -64,6 +64,7 @@ const deps = {
   busyWhy: () => require("./audience").busyWhy(),
   supervised: supervisedBy,
   shutdown: (o) => require("./shutdown").run(o),
+  cpus: () => os.cpus(),
 };
 
 const mb = (b) => Math.round(b / MB);
@@ -209,6 +210,22 @@ const probeLag = () => {
   setTimeout(() => { lagMs = Math.max(0, Date.now() - lagProbeAt - 500); }, 500).unref?.();
 };
 
+// How busy the computer was over the last round, 0 to 100: every program on it, the
+// encoders first (this process's own share says nothing about those).
+let cpuSeen = null;
+let cpuPercent = null;
+const lookAtCpu = () => {
+  let busy = 0;
+  let all = 0;
+  for (const { times: t } of deps.cpus()) {
+    const b = t.user + t.nice + t.sys + t.irq;
+    busy += b;
+    all += b + t.idle;
+  }
+  if (cpuSeen && all > cpuSeen.all) cpuPercent = Math.round((100 * (busy - cpuSeen.busy)) / (all - cpuSeen.all));
+  cpuSeen = { busy, all };
+};
+
 // Is the machine itself at risk because of this process? -> why, or null.
 const danger = (m, l) => {
   if (m.rss > l.hardRss) return `memory ${madeOf(m)}, over ${mb(l.hardRss)} MB`;
@@ -230,6 +247,7 @@ const tick = () => {
   const lagNow = lagMs;
   history.push({ at: now, rss: m.rss, heapUsed: m.heapUsed, heapTotal: m.heapTotal, external: m.external, lagMs: lagNow, ffmpeg: ffmpegCount() });
   if (history.length > HISTORY) history.shift();
+  lookAtCpu();
   lagMs = 0; // each strike must come from its own probe
   probeLag();
 
@@ -282,7 +300,7 @@ const status = () => {
   const l = deps.limits();
   const s = rstore;
   return {
-    now: { rss: m.rss, heapUsed: m.heapUsed, heapTotal: m.heapTotal, external: m.external, native: Math.max(0, m.rss - m.heapTotal - m.external), lagMs, ffmpeg: ffmpegCount(), uptimeSec: Math.floor(process.uptime()), load: os.loadavg() },
+    now: { rss: m.rss, heapUsed: m.heapUsed, heapTotal: m.heapTotal, external: m.external, native: Math.max(0, m.rss - m.heapTotal - m.external), lagMs, ffmpeg: ffmpegCount(), cpuPercent, uptimeSec: Math.floor(process.uptime()), load: os.loadavg() },
     thresholds: { softRss: l.softRss, restRss: l.restRss, hardRss: l.hardRss, total: l.total, softLagMs: SOFT_LAG_MS, hardLagMs: HARD_LAG_MS },
     waiting, // a restart that waits until nobody is watching, and why
     pm2: !!supervisedBy(), // the name the admin page has always read: "something restarts it"
@@ -302,7 +320,7 @@ const status = () => {
 
 const _reset = () => {
   history.length = 0; events.length = 0;
-  lastSoftAt = 0; softGap = SOFT_COOLDOWN_MS; dangerStrikes = 0; lagStrikes = 0; overSince = 0; quietSince = 0; waiting = null; recordedAt = 0; lagMs = 0;
+  lastSoftAt = 0; softGap = SOFT_COOLDOWN_MS; dangerStrikes = 0; lagStrikes = 0; overSince = 0; quietSince = 0; waiting = null; recordedAt = 0; lagMs = 0; cpuSeen = cpuPercent = null;
 };
 
 module.exports = { start, status, softHeal, hardHeal, onSoftHeal, _internals: { tick, history, events, deps, _reset, setStore: (s) => { rstore = s; }, setLag: (ms) => { lagMs = ms; } } };

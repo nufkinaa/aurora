@@ -251,8 +251,9 @@ ui.test("left more than a day ago: it picks up twenty seconds earlier, not four"
     await r.fulfill({ json: got });
   });
   await signIn(me);
+  const said = page.waitForFunction(() => { const n = document.querySelector(".player .player-note"); return n && /^From /.test(n.textContent) && n.textContent; }, null, { polling: 100, timeout: 60000 }); // (it stands for four seconds)
   await player.open(page, srv, lib.film1.id, { min: 5 });
-  assert.match(await page.textContent(".player .player-note"), /From 0:15(?!\d)/);
+  assert.match(await (await said).jsonValue(), /From 0:15(?!\d)/);
 });
 
 ui.test("Start over from the note goes back to the top", async ({ page, srv, signIn, freshProfile, api, lib }) => {

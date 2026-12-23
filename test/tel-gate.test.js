@@ -61,6 +61,7 @@ test("a batch is counted into the three stores; \"errors only\" keeps the rest o
   assert.deepEqual(s.errors.top[0].flags, { lite: 12 });
   assert.equal(s.timings.rows[0].metric, "nav_paint");
   assert.equal(s.controls.tv.sessions, 1);
+  for (const part of ["errors", "timings", "controls"]) assert.deepEqual(tel.summary({ part }), { [part]: s[part] }, "a page may ask for the one it shows");
   tel._reset();
   assert.deepEqual(tel.record(batch(), { only: ["e"] }), { errors: 1, timings: 0, controls: 0 });
   s = tel.summary();
@@ -179,6 +180,24 @@ test("two problems inside the cooldown go out together, later — never two aler
   assert.match(after.sent.title, /2 problems on people's devices/);
   assert.match(after.sent.body, /second fault[\s\S]*third fault|third fault[\s\S]*second fault/);
   assert.equal(clients.round(now + 62 * MIN).sent, null);
+  tel._reset();
+});
+
+test("what somebody hid, or said they know about, while its alert was waiting is not announced after all", () => {
+  tel._reset();
+  const now = Date.now();
+  const twoBoxes = (m, at) => { for (const box of ["boxaaaaaaaaaaaa1", "boxaaaaaaaaaaaa2"]) tel.record(batch({ iid: box, tel: { e: [{ k: "js", m }] } }), {}, at); };
+  twoBoxes("first fault", now);
+  assert.ok(clients.round(now).sent);
+  for (const m of ["hidden fault", "known fault", "open fault"]) twoBoxes(m, now + 5 * MIN);
+  const waiting = clients.round(now + 7 * MIN).hits;
+  const fp = (m) => waiting.find((h) => h.msg.includes(m)).fp;
+  tel.errors.setState(fp("hidden fault"), "ignored");
+  tel.errors.setState(fp("known fault"), "known");
+  const { sent } = clients.round(now + 31 * MIN);
+  assert.equal(sent.items, 1);
+  assert.match(sent.body, /open fault/);
+  assert.doesNotMatch(sent.body, /hidden fault|known fault/);
   tel._reset();
 });
 

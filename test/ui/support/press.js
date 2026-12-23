@@ -258,7 +258,7 @@ const press = async (h, { which, person, all = false, deep = 3, allow = [], eyes
   let went = [];
   const passes = (t) => [NO_LOGO, ...allow].some((a) => a.test(t));
   page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text()) && !passes(m.text())) wrong.push(`error in the console: ${m.text().slice(0, 200)}`); });
-  page.on("pageerror", (e) => { if (!passes(String(e))) wrong.push(`error: ${String((e && e.stack) || e).slice(0, 300)}`); });
+  page.on("pageerror", (e) => { if (!passes(`${e} ${(e && e.stack) || ""}`)) wrong.push(`error: ${String((e && e.stack) || e).slice(0, 300)}`); });
   page.on("response", (r) => { const u = new URL(r.url()); if (r.status() >= 400 && u.origin === srv.url && !passes(`${r.status()} ${u.pathname}${u.search}`)) wrong.push(`${r.status()} ${r.request().method()} ${u.pathname}${u.search.slice(0, 60)}`); });
   page.on("request", (r) => { const u = new URL(r.url()); if (r.method() !== "GET" && u.origin === srv.url && !QUIET.test(u.pathname)) told.push(`${r.method()} ${u.pathname.replace(/[0-9a-f]{10,}/g, "…")}`); });
   page.on("filechooser", () => went.push("asks for a file"));

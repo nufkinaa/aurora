@@ -188,6 +188,29 @@ test("the plan: the next episodes, the top of Continue watching, what was asked 
 // ---------- while an episode plays ----------
 const playing = (episode, position) => smartdl.onProgress("p1", `torrent|x${episode}|0`, position, 3000, { imdbId: SHOW, season: 1, episode, quality: "1080p" });
 const asked = () => created.map((c) => [c.episode, c.auto]);
+test("somebody finished E1 and marked E2 and E3 as watched (seen elsewhere): E4 and E5 are what they play next — downloaded ahead, and prepared", async () => {
+  const names = ["list", "showHistories", "getProgressView", "getStreamItems", "getTitleRow", "continueWatching"];
+  const kept = Object.fromEntries(names.map((n) => [n, profiles[n]]));
+  const findById = scanner.findById, rawJobs = downloads.rawJobs;
+  const at = NOW - HOUR;
+  Object.assign(profiles, {
+    list: () => [ME], showHistories: () => new Map(), continueWatching: () => [],
+    getProgressView: () => ({ "torrent|x1|0": { position: 2700, duration: 2700, finished: true, updatedAt: at } }), // (a mark is no play: its row has no time)
+    getStreamItems: () => ({ "torrent|x1|0": { imdbId: SHOW, season: 1, episode: 1, quality: "1080p" } }),
+    getTitleRow: (id, key) => ({ [`${SHOW}:1:1`]: { finished: true, updatedAt: at }, [`${SHOW}:1:2`]: { finished: true, marked: true, updatedAt: 0 }, [`${SHOW}:1:3`]: { finished: true, marked: true, updatedAt: 0 } })[key] || null,
+  });
+  scanner.findById = (id) => (/^lib-/.test(id) ? lib(id, { showId: "show1" }) : ITEMS[id] || null);
+  downloads.rawJobs = () => [];
+  overnight._internals.setState({ data: { devices: {}, ahead: [], runs: [] }, save() {} });
+  try {
+    await overnight._internals.sweepAhead(NOW);
+    assert.deepEqual(created.map((c) => [c.episode, c.auto]), [[4, "next"], [5, "ahead"]]);
+    onDisk = new Set(["1:2", "1:3", "1:4"]);
+    const g = await overnight.gatherWants(NOW);
+    assert.deepEqual(g.considered.map((c) => [c.id, c.reason]), [["lib-1-4", "next"]]);
+  } finally { Object.assign(profiles, kept); scanner.findById = findById; downloads.rawJobs = rawJobs; overnight._internals.setState(null); }
+});
+
 test("watching: the next one is asked for three minutes in, once; the one after only when few share", async () => {
   patch(profiles, "list", () => [ME]);
   history = [{ season: 1, episode: 1, finished: true, position: 3000, updatedAt: 1 }];

@@ -335,6 +335,18 @@ test("the list is worked out a few files at a time, and one title's copies witho
   assert.deepEqual(value, [one], "both files of that film, and nothing else");
 });
 
+test("a film whose drive is away is not said to be deleted", async () => {
+  const libroots = S("lib/libroots");
+  fs.renameSync(movies, `${movies}-away`);
+  libroots._reset();
+  const r = await call("POST", "/api/admin/library/freeup/delete", { body: { keys: [`m:${ids.safe}`], days: 60 } });
+  fs.renameSync(`${movies}-away`, movies);
+  libroots._reset();
+  assert.deepEqual([r.status, r.body.deleted, r.body.freedBytes], [200, [], 0]);
+  assert.match(r.body.skipped[0].why, /drive/);
+  assert.deepEqual((await call("GET", "/api/admin/library/freeup?days=60")).body.removed, [], "nor listed under Deleted lately");
+});
+
 test("remove: only the confirmed keys, each checked again; a key no longer safe and a made-up key are kept", async () => {
   // between the list and the yes, Ben puts Later Film on his My List
   onList("p-ben", ids.later);

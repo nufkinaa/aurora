@@ -36,6 +36,7 @@ const clientChecks = require("./healer-checks/clients"); // errors reported by p
 
 const CHECK_MS = 60 * 1000;
 const UPSTREAM_MS = 5 * 60 * 1000; // outside reachability, less often
+const AGAIN_MS = 4000; // what gave no answer is asked once more after this long
 const HISTORY_MAX = 240; // four hours of rounds
 const EVENTS_MAX = 80;
 const NOTIFY_COOLDOWN_MS = 30 * 60 * 1000;
@@ -43,14 +44,14 @@ const NOTIFY_COOLDOWN_MS = 30 * 60 * 1000;
 // Download stall rules (see the `downloads` check).
 const FINDING_STALL_MS = 12 * 60 * 1000; // no torrent details / no first byte
 const PROGRESS_STALL_MS = 15 * 60 * 1000; // no progress and no speed
-const QUEUE_STUCK_MS = 5 * 60 * 1000; // approved, a slot free, still waiting
+const QUEUE_STUCK_MS = 5 * 60 * 1000; // approved, a slot free all that time, still waiting
 const STAGING_ORPHAN_AGE_MS = 60 * 60 * 1000;
 // Slow-moving things are measured every few minutes, not every round.
 const SLOW_CHECK_MS = 5 * 60 * 1000;
 const TEMP_WARN_BYTES = 20 * 1024 ** 3; // temporary files worth a look
 const TIGHT_FREE_BYTES = 10 * 1024 ** 3; // below this, temporary files are cleared eagerly
 const DATA_FILE_WARN_BYTES = 25 * 1024 ** 2; // a JSON store this big makes every save slow
-const ENCODE_SATURATED_ROUNDS = 10; // both encode slots busy this many rounds running
+const ENCODE_SATURATED_MS = 9 * 60 * 1000; // every encode slot busy, round after round, for this long
 const OFFLINE_JOB_STUCK_MS = 3 * 3600 * 1000;
 const OFFLINE_WAIT_WARN_MS = 30 * 60 * 1000;
 const DISK_TREND_MIN_MS = 3 * 3600 * 1000; // history needed before forecasting
@@ -66,7 +67,8 @@ const state = {
   clock: null, // { skews: [ms], at } — server Date headers against this clock, from the upstream check's answers
   slow: {}, // id -> { at, result } for the every-few-minutes checks
   diskTrend: new Map(), // volume key -> [{ at, free }] (hourly, in memory)
-  encodeBusyRounds: 0,
+  encodeBusySince: 0, // every encode slot has been busy since then
+  slotFreeSince: 0, // jobs are waiting and a slot has been free since then
   timer: null,
 };
 
@@ -124,8 +126,18 @@ const checkProcess = async () => {
   let manyFfmpeg = 6;
   try { manyFfmpeg = Math.max(6, require("../media/encbudget").slots() + 4); } catch {}
   if (n.ffmpeg > manyFfmpeg && status === "ok") { status = "warn"; notes.push(`${n.ffmpeg} ffmpeg children`); }
-  return { status, summary: bits.join(" · "), detail: notes.join("; ") || null };
+  // (one long pause is no fault: lib/health.js pages when three rounds in a row say it)
+  return { status, quiet: true, summary: bits.join(" · "), detail: notes.join("; ") || null };
 };
+
+// Which volume a folder is on. Its size does not say: two disks of one model have the same.
+const volumeOf = async (dir) => {
+  try { const o = require("./drives").onPath(dir); if (o && o.network) return o.drive.id; } catch {}
+  try { return `dev:${(await fs.promises.stat(dir)).dev}`; } catch { return dir; }
+};
+
+// Aurora has set the drive aside for a few minutes itself (lib/drives/tune.js).
+const beingTuned = (dir) => { try { return !!(require("./drives").onPath(dir) || {}).paused; } catch { return false; } };
 
 const checkDisk = async () => {
   const config = require("../config");
@@ -140,27 +152,29 @@ const checkDisk = async () => {
   const lines = [];
   const forecast = [];
   let status = "ok";
+  let quiet = true; // the drives with the library and the data are lib/health.js's to announce, a network one lib/drives'
   for (const [kind, dir] of roots) {
     const sp = await disk.space(dir);
+    if (!sp && beingTuned(dir)) { lines.push(`${kind}: ${dir} is being tuned`); continue; }
     if (!sp) {
       if (kind !== "staging") { status = "fail"; lines.push(`${kind}: ${dir} is not reachable`); }
       continue;
     }
-    const key = `${sp.total}|${sp.free}`;
+    const key = await volumeOf(dir);
     if (seen.has(key)) continue; // same volume as one already listed
     seen.add(key);
     let tone = "";
-    if (sp.free < 2 * 1024 ** 3) { status = "fail"; tone = " — nearly full"; }
+    if (sp.free < 2 * 1024 ** 3) { status = "fail"; tone = " — nearly full"; if (kind === "staging" && key !== await volumeOf(config.DATA_DIR)) quiet = false; }
     else if (sp.free < 10 * 1024 ** 3 || (sp.freePct != null && sp.freePct < 5)) { if (status === "ok") status = "warn"; tone = " — getting tight"; }
     lines.push(`${kind}: ${fmtBytes(sp.free)} free of ${fmtBytes(sp.total)}${tone}`);
     // Where is it heading? One sample an hour per volume; after a few hours a disk that
     // is filling says when it will be full.
-    const trend = state.diskTrend.get(String(sp.total)) || [];
+    const trend = state.diskTrend.get(key) || [];
     const now = Date.now();
     if (!trend.length || now - trend[trend.length - 1].at >= 3600 * 1000) {
       trend.push({ at: now, free: sp.free });
       if (trend.length > 72) trend.shift();
-      state.diskTrend.set(String(sp.total), trend);
+      state.diskTrend.set(key, trend);
     }
     const eta = fullIn(trend, sp.free, now);
     if (eta != null && eta < DISK_FORECAST_MS) {
@@ -168,7 +182,7 @@ const checkDisk = async () => {
       forecast.push(`${kind}: filling — full in about ${fmtAge(eta)} at this rate`);
     }
   }
-  return { status, summary: lines.join(" · ") || "no library folders configured", detail: forecast.join(" · ") || null };
+  return { status, quiet, summary: lines.join(" · ") || "no library folders configured", detail: forecast.join(" · ") || null };
 };
 
 // Milliseconds until the disk is full at the rate the samples show, or null
@@ -200,15 +214,25 @@ const dirSize = async (dir, budget = { left: 40000 }) => {
 
 // Run `fn` at most every `everyMs`; between runs answer with the last result.
 // forget(id) makes the next round measure again (after a repair that should have
-// changed the answer).
-const slowly = async (id, fn, everyMs = SLOW_CHECK_MS) => {
+// changed the answer). One that takes longer than a round is waited for by the next
+// round, not begun again beside itself.
+const measuring = new Map(); // id -> the run that is out
+const slowly = (id, fn, everyMs = SLOW_CHECK_MS) => {
   const hit = state.slow[id];
-  if (hit && Date.now() - hit.at < everyMs) return hit.result;
-  const result = await fn();
-  state.slow[id] = { at: Date.now(), result };
-  return result;
+  if (hit && Date.now() - hit.at < everyMs) return Promise.resolve(hit.result);
+  if (!measuring.has(id)) {
+    measuring.set(id, (async () => {
+      const result = await fn();
+      state.slow[id] = { at: Date.now(), result };
+      return result;
+    })().finally(() => measuring.delete(id)));
+  }
+  return measuring.get(id);
 };
-const forget = (id) => { delete state.slow[id]; };
+const forget = (id) => {
+  if (id) delete state.slow[id];
+  else { state.slow = {}; state.upstream = null; } // (somebody asks by hand: look, do not remember)
+};
 
 // Temporary files: everything under data/cache can be made again, and left alone it
 // only grows. Expired phone copies and streams untouched for a day are cleared every
@@ -260,14 +284,16 @@ const checkEncoding = async () => {
   if (!config.ffmpegAvailable) return { status: "info", summary: "no ffmpeg — nothing is ever converted" };
   const e = remux.encodeLoad();
   const o = offline.load();
-  state.encodeBusyRounds = e.active >= e.max ? state.encodeBusyRounds + 1 : 0;
+  if (e.active < e.max) state.encodeBusySince = 0;
+  else if (!state.encodeBusySince) state.encodeBusySince = Date.now();
+  const busyMs = state.encodeBusySince ? Date.now() - state.encodeBusySince : 0;
   const bits = [`${e.active} of ${e.max} encode slots in use`];
   if (o.running) bits.push(`preparing a phone copy (${Math.round(o.progress * 100)}%${o.queued ? `, ${o.queued} waiting` : ""})`);
   let status = "ok";
   const notes = [];
-  if (state.encodeBusyRounds >= ENCODE_SATURATED_ROUNDS) {
+  if (busyMs >= ENCODE_SATURATED_MS) {
     status = "warn";
-    notes.push(`every encode slot has been busy for ${state.encodeBusyRounds} minutes — new viewers who need one are being refused`);
+    notes.push(`every encode slot has been busy for ${Math.round(busyMs / 60000)} minutes — new viewers who need one are being refused`);
   }
   if (o.running && o.since && Date.now() - o.since > OFFLINE_JOB_STUCK_MS && o.progress < 0.99) {
     status = "warn";
@@ -334,7 +360,8 @@ const checkData = () => slowly("data", async () => {
 // An app: is the APK the server hands out the version the devices are told about,
 // and the one the source says it should be? Read from the file itself.
 const appCheck = (which) => () => slowly(which === "phone" ? "phoneapp" : "tvapp", async () => {
-  const s = require("./tvapp")[which].status();
+  // (without the checksum: that reads all 50 MB of it on the server's own thread)
+  const s = require("./tvapp")[which].status({ hash: false });
   if (s.apk.error) {
     const none = /no APK/.test(s.apk.error);
     return { status: none ? "info" : "fail", summary: s.apk.error };
@@ -349,7 +376,7 @@ const appCheck = (which) => () => slowly(which === "phone" ? "phoneapp" : "tvapp
 const checkTvApp = appCheck("tv");
 const checkPhoneApp = appCheck("phone");
 
-// "torrents": false in config.json — the four checks below have nothing to
+// "torrents": false in config.json — the five checks below have nothing to
 // watch, and must not "heal" an engine that is off on purpose.
 const torrentsOff = () => !require("./torrentgate").enabled();
 const offInfo = () => ({ status: "info", summary: "switched off in config.json (torrents: false)" });
@@ -370,7 +397,7 @@ const checkAria2 = async () => {
   }
   const answers = () => withTimeout(aria2.ping().then(() => true).catch(() => false), 6000, false);
   // (asked twice: one that is only just starting, or busy for a moment, is not a dead one)
-  if (await answers() || (await new Promise((r) => setTimeout(r, 4000)), await answers())) return { status: "ok", summary: `engine answering · ${q.activeCount} of ${q.maxActive} slots busy` };
+  if (await answers() || (await new Promise((r) => setTimeout(r, AGAIN_MS)), await answers())) return { status: "ok", summary: `engine answering · ${q.activeCount} of ${q.maxActive} slots busy` };
   // running but deaf: a hung daemon fails every poll, every add, forever
   aria2.shutdown();
   downloads.pumpNow();
@@ -407,7 +434,11 @@ const checkDownloads = async () => {
     }
     status = "warn";
   }
-  if (q.approvedWaiting > 0 && q.activeCount < q.maxActive && q.oldestApprovedAgeMs > QUEUE_STUCK_MS) {
+  // (oldestApprovedAgeMs leaves out who waits only for their own three to finish. A slot
+  // that has only just come free, or whose viewer has only just left, is filled by the queue.)
+  if (!(q.oldestApprovedAgeMs > 0 && q.activeCount < q.maxActive)) state.slotFreeSince = 0;
+  else if (!state.slotFreeSince) state.slotFreeSince = now;
+  if (state.slotFreeSince && Math.min(q.oldestApprovedAgeMs, now - state.slotFreeSince) >= QUEUE_STUCK_MS) {
     downloads.pumpNow();
     healed.push(`pumped a queue with ${q.approvedWaiting} waiting and a free slot`);
     note("queue pumped", `${q.approvedWaiting} approved job(s) waited ${fmtAge(q.oldestApprovedAgeMs)} with a free slot`);
@@ -435,7 +466,21 @@ const checkDownloads = async () => {
   return { status, summary, detail: notes.join("; ") || null, healed: healed.join("; ") || null };
 };
 
+// When anything in a staging folder was last written. (The folder's own date stands still
+// while the files in it grow.)
+const stagedAt = async (dir) => {
+  let at = (await fs.promises.stat(dir)).mtimeMs;
+  for (const e of await fs.promises.readdir(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    at = Math.max(at, e.isDirectory() ? await stagedAt(p) : (await fs.promises.stat(p)).mtimeMs);
+  }
+  return at;
+};
+
+// The staging folder is one for the whole computer: what no job here wants may be what
+// another Aurora on it is downloading this very moment.
 const checkStaging = async () => {
+  if (torrentsOff()) return offInfo();
   const aria2 = require("../media/aria2");
   const downloads = require("../media/downloads");
   if (!aria2.available()) return { status: "info", summary: "no staging (aria2 not installed)" };
@@ -446,10 +491,7 @@ const checkStaging = async () => {
   const orphans = [];
   for (const name of dirs) {
     if (live.has(name.toLowerCase())) continue;
-    try {
-      const st = fs.statSync(path.join(aria2.STAGING_ROOT, name));
-      if (now - st.mtimeMs > STAGING_ORPHAN_AGE_MS) orphans.push(name);
-    } catch {}
+    try { if (now - await stagedAt(path.join(aria2.STAGING_ROOT, name)) > STAGING_ORPHAN_AGE_MS) orphans.push(name); } catch {}
   }
   for (const h of orphans) aria2.purge(h).catch(() => {});
   if (orphans.length) note("staging purged", `${orphans.length} folder(s) no job wanted`);
@@ -466,10 +508,11 @@ const UPSTREAMS = [
   ["artwork (metahub)", "https://images.metahub.space/poster/small/tt0816692/img"],
 ];
 const checkUpstream = async () => {
-  if (state.upstream && Date.now() - state.upstreamAt < UPSTREAM_MS) return state.upstream;
+  // (with nothing answering, every round looks whether the line is back)
+  if (state.upstream && state.upstream.status !== "fail" && Date.now() - state.upstreamAt < UPSTREAM_MS) return state.upstream;
   // "torrents": false — the source provider is not this server's business.
   const asked = torrentsOff() ? UPSTREAMS.filter(([, url]) => !/torrentio/.test(url)) : UPSTREAMS;
-  const results = await Promise.all(
+  const ask = () => Promise.all(
     asked.map(async ([name, url]) => {
       const t0 = Date.now();
       try {
@@ -485,6 +528,13 @@ const checkUpstream = async () => {
       }
     }),
   );
+  let results = await ask();
+  // (all of them at once is this machine's own line. A moment without it is no fault, and
+  // the only outage whose alert arrives: during a real one nothing gets out.)
+  if (!results.some((r) => r.ok)) {
+    await new Promise((r) => setTimeout(r, AGAIN_MS));
+    results = await ask();
+  }
   const down = results.filter((r) => !r.ok);
   const out = {
     status: down.length === results.length ? "fail" : down.length ? "warn" : "ok",
@@ -515,7 +565,7 @@ const checkScanner = async () => {
     // (in the background: the walk off the event loop, every file re-dated)
     try { scanner.scanAsync({ full: true }).catch(() => {}); } catch {}
     note("scan run", `last scan was ${fmtAge(age)} ago (every ${fmtAge(every)})`);
-    return { status: "warn", summary: `library scan was ${fmtAge(age)} overdue`, healed: "ran a scan" };
+    return { status: "warn", summary: `library scan was ${fmtAge(age - every)} overdue`, healed: "ran a scan" };
   }
   return { status: "ok", summary: `library scanned ${fmtAge(age)} ago · ${scanner.index.movies.length} movies, ${scanner.index.shows.length} series` };
 };
@@ -601,7 +651,9 @@ const CHECKS = [
 // A check flipping to fail (or recovering) goes out once, with a cooldown so a
 // flapping check can't page anyone every minute. The ONE alert path of the healer. A
 // check whose subject lib/health.js already announces (an unreachable drive, a stale
-// backup) answers `quiet: true`, so nobody is paged twice for one fault.
+// backup) answers `quiet: true`, so nobody is paged twice for one fault. Only an answer
+// ends a fault: "info" (nothing to judge by) is none, nor is a check that was too slow or
+// threw (round() leaves those out).
 const firstFinding = (r) => (r.findings || []).find((f) => f.level === "fail") || (r.findings || []).find((f) => f.level === "warn") || null;
 const alertBody = (r) => {
   const f = firstFinding(r);
@@ -613,19 +665,36 @@ const alertBody = (r) => {
   else if (f && f.setting) lines.push(f.setting);
   return lines.join("\n").slice(0, 900);
 };
+// Which checks were announced as failing is kept with the healer's records: a restart
+// neither says the same fault a second time nor forgets to say that it is over.
+const told = () => {
+  if (!state.toldRead) {
+    state.toldRead = true;
+    try { for (const [id, v] of Object.entries(require("./healer-checks/store").data().notes.notified || {})) state.notified.set(id, v); } catch {}
+  }
+  return state.notified;
+};
+const tell = (id, status, at) => {
+  told().set(id, { status, at });
+  try {
+    const st = require("./healer-checks/store").get();
+    st.data.notes.notified = Object.fromEntries(state.notified);
+    st.save();
+  } catch {}
+};
 const sendAlert = (title, body) => { try { require("./notify").send(title, body); } catch {} };
 const maybeNotify = (id, name, result, send = sendAlert) => {
-  const prev = state.notified.get(id) || { status: "ok", at: 0 };
+  const prev = told().get(id) || { status: "ok", at: 0 };
   const now = Date.now();
   if (result.status === "fail" && prev.status !== "fail") {
     if (result.quiet) return;
-    if (now - prev.at > NOTIFY_COOLDOWN_MS) {
+    if (Math.abs(now - prev.at) > NOTIFY_COOLDOWN_MS) { // (abs: the clock may have been put back since)
       send(`Aurora healer: ${name}`, alertBody(result));
-      state.notified.set(id, { status: "fail", at: now });
+      tell(id, "fail", now);
     }
-  } else if (result.status !== "fail" && prev.status === "fail") {
+  } else if (result.status !== "fail" && result.status !== "info" && prev.status === "fail") {
     send(`Aurora healer: ${name} recovered`, result.summary);
-    state.notified.set(id, { status: result.status, at: now });
+    tell(id, result.status, now);
   }
 };
 
@@ -636,15 +705,17 @@ const round = async (o) => {
   const ctx = context();
   for (const [id, name, group, fn] of o.checks || CHECKS) {
     let r;
+    let answered = true;
+    const none = (summary) => { answered = false; return { status: "warn", summary }; };
     const c0 = Date.now();
     try {
-      r = await withTimeout(fn(ctx), 20000, { status: "warn", summary: "the check itself took more than 20 s" });
+      r = await withTimeout(fn(ctx), 20000, null) || none("the check itself took more than 20 s");
     } catch (e) {
-      r = { status: "warn", summary: `the check threw: ${(e && e.message) || e}` };
+      r = none(`the check threw: ${(e && e.message) || e}`);
     }
     checks.push({ id, name, group, ms: Date.now() - c0, ...r, alert: undefined });
     await breathe(); // (fifty checks of up to 7 ms: not in one go)
-    maybeNotify(id, name, r, o.send);
+    if (answered) maybeNotify(id, name, r, o.send);
     // a check may hand over ONE finished alert of its own (healer-checks/clients.js,
     // rate-limited there)
     if (r && r.alert && r.alert.title) (o.send || sendAlert)(String(r.alert.title).slice(0, 120), String(r.alert.body || "").slice(0, 1200));
