@@ -1,0 +1,28 @@
+// media/search.js: what the index is made of. No network, no disk: the engine reads the titles below.
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const engine = require("../src/media/search");
+
+const lib = (id, type, title, year, over = {}) => ({ id, type, title, year, cover: `/img/${id}`, rating: 7, genres: [], synopsis: "", ...over });
+const cat = (type, title, year, imdbId, over = {}) => ({ type, title, year, imdbId, poster: `https://p/${imdbId}.jpg`, rating: 7, genres: [], ...over });
+const house = (over = {}) => engine._internals._setSources({
+  stamp: () => 1, libraryItems: () => [], imdbIdFor: (i) => i.imdbId || null, markLibrary: (list) => list,
+  trending: () => null, knownTitles: () => [], knownStamp: () => "", learned: () => "", recTitles: () => [],
+  facts: () => [], seenTitles: () => [], seenPeople: () => [], hebrewTitle: () => null,
+  liveCached: () => null, live: async () => ({ movies: [], shows: [] }), remember: () => {},
+  similarCached: () => null, collectionCached: () => null, canFetchSimilar: () => false, canFetchPeople: () => false, personCached: () => null,
+  ...over,
+});
+const found = async (q) => (await engine.search(q, { localOnly: true, commit: true })).results;
+
+test("a well-known title is found by what it is about, once any list says what that is", async () => {
+  // (the list of the 5,000 best known has no synopses; the recommender's titles do, and come after it)
+  house({
+    knownTitles: () => [cat("movie", "March of the Penguins", 2005, "tt0428803", { k: 1 })],
+    recTitles: () => [cat("movie", "March of the Penguins", 2005, "tt0428803", { votes: 900, synopsis: "Emperor penguins cross Antarctica to breed." }), cat("movie", "Encounters at the End", 2007, "tt1093824", { votes: 300, synopsis: "The people who live in Antarctica." })],
+  });
+  const r = await found("emperor antarctica");
+  assert.deepEqual(r.map((x) => x.title), ["March of the Penguins"]);
+  assert.equal(r[0].synopsis, "Emperor penguins cross Antarctica to breed.");
+});

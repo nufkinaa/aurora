@@ -887,6 +887,7 @@ const building = function* () {
     if (had) {
       had.pop = Math.max(had.pop, pop);
       if (!had.genres.length && m.genres && m.genres.length) had.genres = m.genres;
+      if (!had.synopsis && m.synopsis) had.synopsis = m.synopsis;
       return had;
     }
     if (!(m.poster || m.cover)) return null;
