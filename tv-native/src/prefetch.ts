@@ -105,8 +105,10 @@ export const warmSections = () => {
       return;
     }
     const step = steps[i++];
+    let here = true;
+    idleRest = () => void (here = false); // (the person left while it was read)
     step().catch(() => {}).finally(() => {
-      idleTimer = setTimeout(rested, 700);
+      if (here) idleTimer = setTimeout(rested, 700);
     });
   };
   // each read STARTS at rest: the gap has passed AND focus is not moving

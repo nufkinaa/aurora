@@ -274,6 +274,17 @@ describe('a section the rail rests on', () => {
       await pass(20000);
       expect(catalog).toHaveBeenCalledTimes(2);
     });
+    test('the person left while one was read: the others are not asked for', async () => {
+      let answer: (v: object) => void = () => {};
+      catalog.mockImplementationOnce(() => new Promise(r => (answer = r)));
+      await pass(3000);
+      expect(catalog).toHaveBeenCalledTimes(1);
+      stopPrefetch();
+      answer({items: [], page: 0, hasMore: false});
+      await pass(20000);
+      expect(genres).not.toHaveBeenCalled();
+      expect(catalog).toHaveBeenCalledTimes(1);
+    });
   });
 
   test('walked over: nothing is asked for it', async () => {
