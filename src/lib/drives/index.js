@@ -257,15 +257,15 @@ const deps = {
     }
     if (n) store.save();
   },
-  // …and its id, when it has the one of a file it replaced, what somebody said about its
-  // subtitles' timing, and the pictures of its seek bar: all of it is kept by path and date ({ rel, size, mtimeMs } of each file, there and here)
-  carryMade: async (src, was, dst, is) => {
-    const at = new Map(is.map((f) => [f.rel, f]));
-    const files = new Map();
-    for (const f of was) {
-      const now = at.get(f.rel);
-      if (now && now.size === f.size) files.set(path.join(src, f.rel), { path: path.join(dst, f.rel), was: f.mtimeMs, now: now.mtimeMs });
-    }
+  // …and its id, when it has the one of a file it replaced, what somebody said about its subtitles'
+  // timing, and the pictures of its seek bar: all but the id is kept by the file's date
+  carryMade: async ({ src, dst, files: list, landed }) => {
+    const beside = new Set((landed && landed.beside) || []);
+    const files = new Map((list || []).map((f) => {
+      const { dir, name, ext } = path.parse(path.join(dst, f.rel));
+      const other = path.join(dir, `${name} (moved)${ext}`);
+      return [path.join(src, f.rel), { path: beside.has(other) ? other : path.join(dst, f.rel), was: f.was, now: f.mtimeMs }];
+    }));
     require("../../media/idpins").moved(files);
     require("../../media/sublang").moved(files);
     require("../../media/subaudio").moved(files);

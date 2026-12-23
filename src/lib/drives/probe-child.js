@@ -386,8 +386,8 @@ const tree = ({ dir }) => {
       if (e.isSymbolicLink()) continue;
       if (e.isDirectory()) { stack.push(r); continue; }
       if (!e.isFile()) continue;
-      const { size, mtimeMs } = fs.statSync(path.join(dir, r));
-      files.push({ rel: r, size, mtimeMs });
+      const size = fs.statSync(path.join(dir, r)).size;
+      files.push({ rel: r, size });
       bytes += size;
     }
   }
@@ -420,7 +420,12 @@ const copy = ({ src, dst, maxMs = 15000, resume = false }) => {
     }
     io.sync(out);
   } finally { fs.closeSync(inp); fs.closeSync(out); }
-  return { size, copied: at, done: at >= size };
+  if (at < size) return { size, copied: at, done: false };
+  // the copy is as old as the original: by a file's date a title is new or not, and its
+  // probe still counts (a share that keeps no dates: it is new there, as ever)
+  const { atime, mtime, mtimeMs: was } = fs.statSync(src);
+  try { fs.utimesSync(dst, atime, mtime); } catch {}
+  return { size, copied: at, done: true, was, mtimeMs: fs.statSync(dst).mtimeMs };
 };
 
 // A quick fingerprint of a file: its length, and a hash of its first and last MB.

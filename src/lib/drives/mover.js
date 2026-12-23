@@ -240,7 +240,7 @@ module.exports = (ctx) => {
         }
         const before = cur.files.slice(0, cur.fileIdx).reduce((n, x) => n + x.size, 0);
         cur.copied = before + r.result.copied;
-        if (r.result.done) cur.fileIdx++;
+        if (r.result.done) { Object.assign(f, { was: r.result.was, mtimeMs: r.result.mtimeMs }); cur.fileIdx++; }
         ctx.save();
         continue;
       }
@@ -276,11 +276,10 @@ module.exports = (ctx) => {
         if (cur.ids.some((x) => playingIds().has(x))) return pause(cur, "it is being played — the original goes when it stops");
         try { deps.carryDownloads(cur); } catch {}
         try { deps.carryProbes(cur.src, cur.dst, cur.files); } catch {}
-        const was = await ask(cur.from, "tree", { dir: cur.src }, L.stepTimeoutMs);
+        // (before the original goes: a walk that looks in between would find the file nowhere)
+        try { await deps.carryMade(cur); } catch {}
         const r = await ask(cur.from, "rmtree", { dir: cur.src }, L.stepTimeoutMs);
         if (!r || !r.ok) return pause(cur, "the original could not be deleted yet");
-        const is = await ask(cur.to, "tree", { dir: cur.dst }, L.stepTimeoutMs);
-        if (was && was.ok && is && is.ok) await deps.carryMade(cur.src, was.result.files, cur.dst, is.result.files).catch(() => {});
         await Promise.resolve(deps.rescan()).catch(() => {});
         if (cur.reason === "evacuate" && evac()[cur.from]) evac()[cur.from].moved = (evac()[cur.from].moved || 0) + 1;
         try { if (ctx.afterMove) ctx.afterMove(cur); } catch {}
