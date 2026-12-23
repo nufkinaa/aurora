@@ -338,10 +338,9 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
   }
 
   private fun pictures(canvas: Canvas) {
-    if (topAlpha < 1.0) picture(canvas, 1 - top, 255)
-    picture(canvas, top, alpha8(topAlpha))
+    picture(canvas, 1.0)
     super.dispatchDraw(canvas)
-    if (childCount > 0 && stands < 1) picture(canvas, top, alpha8(still))
+    if (childCount > 0 && stands < 1) picture(canvas, still)
     if (bare && (topAlpha >= 1.0 || !slots[1 - top].there)) return
     // (beside the words: the sky itself, which the picture's left side and its foot go over into)
     AuroraBitmaps.raw(context, if (stands < 1) R.drawable.aurora_hero_side else R.drawable.aurora_hero_scrim)?.let { canvas.drawBitmap(it, null, shade, AuroraImages.BITMAP_PAINT) }
@@ -363,13 +362,19 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
     return opaque
   }
 
+  /** `k` of it: the last title's, and the new one's over it as far as that has come. */
+  private fun picture(canvas: Canvas, k: Double) {
+    if (topAlpha < 1.0) slot(canvas, 1 - top, alpha8(k))
+    slot(canvas, top, alpha8(k * topAlpha))
+  }
+
   private fun light(canvas: Canvas, slot: Int, k: Double) {
     val s = slots[slot]
     lightPaint.alpha = alpha8(s.lit * k)
     if (lightPaint.alpha > 0) s.light?.let { canvas.drawBitmap(it, null, beside, lightPaint) }
   }
 
-  private fun picture(canvas: Canvas, slot: Int, alpha: Int) {
+  private fun slot(canvas: Canvas, slot: Int, alpha: Int) {
     val holder = slots[slot].holder
     if (alpha <= 0 || holder.controller == null) return
     val d = holder.topLevelDrawable ?: return
