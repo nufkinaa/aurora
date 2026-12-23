@@ -39,7 +39,7 @@ jest.mock('../../src/remote/open', () => ({
   goHomeOnTv: () => true,
 }));
 
-import {NativeModules} from 'react-native';
+import {AppState, NativeModules} from 'react-native';
 import {connect, disconnect} from '../../src/realtime';
 import {_targetSession, startTarget, stopTarget} from '../../src/remote/target';
 import {_resetIdentity, setTvName} from '../../src/remote/identity';
@@ -89,6 +89,27 @@ afterEach(() => {
   disconnect();
   jest.useRealTimers();
 });
+
+// The app put away, or back in front. (Put away, its timers stand still: only promises run.)
+let appTo: (st: string) => Promise<void>;
+beforeEach(() => {
+  const heard: ((st: string) => void)[] = [];
+  jest.spyOn(AppState, 'addEventListener').mockImplementation((_, fn) => (heard.push(fn as (st: string) => void), {remove: () => {}}) as never);
+  appTo = async st => {
+    heard.forEach(fn => fn(st));
+    await flush();
+  };
+});
+const film = (n: object = {}) => ({
+  id: 'm1', title: 'Dune', showTitle: null, epTitle: null, season: null, episode: null, poster: '/img/m1.jpg', backdrop: null,
+  duration: 6000, position: 12, paused: false, buffering: false, canSeek: true, hasNext: false, nextLabel: null,
+  subs: [], sub: null, audios: [], audio: null, subDelay: 0, ...n,
+});
+const filmOn = (now: () => ReturnType<typeof film>, over: object = {}) =>
+  registerRemotePlayer({
+    now, play: () => {}, pause: () => {}, toggle: () => {}, stop: () => {}, position: () => 12, seekTo: () => {},
+    next: () => false, setSub: () => true, setAudio: () => true, subDelay: () => 0, setSubDelay: () => true, ...over,
+  });
 
 const started = async () => {
   connect();
@@ -156,15 +177,7 @@ test('every command is answered once, with its ref', async () => {
 test('with a player up: the state carries what plays, and a change is reported at once', async () => {
   const sock = await started();
   let paused = false;
-  const now = () => ({
-    id: 'm1', title: 'Dune', showTitle: null, epTitle: null, season: null, episode: null, poster: '/img/m1.jpg', backdrop: null,
-    duration: 6000, position: 12, paused, buffering: false, canSeek: true, hasNext: false, nextLabel: null,
-    subs: [], sub: null, audios: [], audio: null, subDelay: 0,
-  });
-  const off = registerRemotePlayer({
-    now, play: () => (paused = false), pause: () => (paused = true), toggle: () => (paused = !paused), stop: () => {},
-    position: () => 12, seekTo: () => {}, next: () => false, setSub: () => true, setAudio: () => true, subDelay: () => 0, setSubDelay: () => true,
-  });
+  const off = filmOn(() => film({paused}), {pause: () => (paused = true)});
   await wait(100);
   const states = () => sock.of('device_state').map(m => m.state as {now: {paused: boolean} | null});
   expect(states().pop()?.now).toMatchObject({id: 'm1', paused: false});
@@ -175,6 +188,19 @@ test('with a player up: the state carries what plays, and a change is reported a
   off();
   await wait(100);
   expect(states().pop()?.now).toBeNull();
+});
+
+test('the TV is switched to another app while a film is on: the phones hear it now, though the timers of an app put away stand still', async () => {
+  const sock = await started();
+  const off = filmOn(() => film());
+  await wait(100);
+  sock.sent.length = 0;
+  await appTo('background');
+  expect(sock.of('device_state').map(m => (m.state as {appState: string}).appState)).toEqual(['background']);
+  await appTo('active');
+  await wait(100);
+  expect((sock.of('device_state').pop()?.state as {appState: string}).appState).toBe('active');
+  off();
 });
 
 test('remote_watch on: a state every second; off: quiet again', async () => {

@@ -67,6 +67,8 @@ const stateOf = (s: Session): RemoteState =>
   buildState({screen: currentRouteName() || null, appState: s.appState, now: nowOf(), volume: s.volume});
 
 const changedSoon = (s: Session, ms = 40) => {
+  // (in the background this app's timers stand still: said now, not when somebody opens it again)
+  if (s.appState === 'background') return s.reporter.changed();
   if (s.changeTimer) return;
   s.changeTimer = setTimeout(() => {
     s.changeTimer = null;
