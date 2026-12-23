@@ -561,7 +561,8 @@ class AuroraFocusableView(context: Context) : ReactViewGroup(context) {
     if (!isConfirm(keyCode)) return super.onKeyUp(keyCode, event)
     val wasPressed = pressed
     cancelPress()
-    if (wasPressed && !longSent && hasPress) {
+    // (cancelled: another window took the keys while OK was down)
+    if (wasPressed && !longSent && hasPress && !event.isCanceled) {
       try {
         (context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager)?.playSoundEffect(AudioManager.FX_KEY_CLICK)
       } catch (_: Throwable) {}
