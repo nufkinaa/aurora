@@ -6,7 +6,7 @@ const path = require("path");
 const config = require("../config");
 const discover = require("./discover");
 const { JsonStore } = require("../lib/jsonstore");
-const { wordsOf: norm } = require("../lib/util");
+const { wordsOf: norm, nameKey } = require("../lib/util");
 
 const store = new JsonStore(path.join(config.DATA_DIR, "imdb-map.json"), {});
 const NEGATIVE_TTL = 7 * 24 * 3600 * 1000; // retry "no match" after a week
@@ -14,7 +14,7 @@ const NEGATIVE_TTL = 7 * 24 * 3600 * 1000; // retry "no match" after a week
 // The one spelling of a cache key: resolve() writes it, cachedIdFor() and
 // remember() read/write it — a drift between them silently loses every id.
 const keyFor = (type, title, year) =>
-  `${type === "show" ? "show" : "movie"}|${norm(String(title || ""))}|${year || ""}`;
+  `${type === "show" ? "show" : "movie"}|${nameKey(title, " ")}|${year || ""}`;
 
 // Bumped on every write, so callers that memoize over the cache (the library
 // listing) know when a remembered or resolved id has changed the answer.

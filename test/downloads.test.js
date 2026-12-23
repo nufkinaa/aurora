@@ -246,3 +246,10 @@ test("pruneGone drops finished jobs whose file the admin deleted", () => {
     fs.unlinkSync(tmp);
   }
 });
+
+test("an episode with a Hebrew name goes into its own show's folder, not into another Hebrew one", () => {
+  const existing = ["פאודה (2015)", "אבא 2"];
+  assert.equal(chooseFolder(existing, "שטיסל", 2013), "שטיסל (2013)");
+  assert.equal(chooseFolder(existing, "אמא 2", null), "אמא 2");
+  assert.equal(chooseFolder(existing, "פאודה", null), "פאודה (2015)");
+});

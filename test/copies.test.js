@@ -215,3 +215,9 @@ test("an episode's name is shown only when its copies agree on it", () => {
   assert.equal(copies.group([ep("a.mkv", "Pilot"), ep("b.mkv", "Pilot")], [])[0].episodeTitle, "Pilot");
   assert.equal(copies.group([ep("a.mkv", "Pilot"), ep("b.mkv", "Show 1080p WEB")], [])[0].episodeTitle, null);
 });
+
+test("two films with Hebrew names from one year are not copies of each other", () => {
+  const { norm } = require("../src/media/copies")._internals;
+  assert.notEqual(norm("אבא 2"), norm("אמא 2"));
+  assert.equal(norm("Don't Look Up"), "dont look up");
+});

@@ -8,7 +8,8 @@
 // lib/inuse.js. Which copy may go: deletable().
 const fs = require("fs");
 const path = require("path");
-const { titleKey: norm } = require("../lib/util");
+const { nameKey } = require("../lib/util");
+const norm = (title) => nameKey(String(title || "").replace(/['’]/g, ""), " ");
 
 const LIVE = ["pending", "approved", "downloading", "done"];
 

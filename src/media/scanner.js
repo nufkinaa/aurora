@@ -24,6 +24,7 @@ const idpins = require("./idpins");
 const scanworkerLib = require("../lib/lazy")(require, "./scanworker");
 const statsnap = require("../lib/statsnap");
 const slices = require("../lib/slices");
+const { nameKey } = require("../lib/util");
 
 const events = new EventEmitter();
 
@@ -895,8 +896,7 @@ const scanShows = function* () {
 // progress survives. The entry with the most episodes keeps its id.
 let mergedBefore = 0;
 const mergeDuplicateShows = (shows) => {
-  const key = (s) =>
-    `${(s.title || "").toLowerCase().replace(/[^a-z0-9]+/g, "")}|${s.year || ""}`;
+  const key = (s) => `${nameKey(s.title)}|${s.year || ""}`;
   const byKey = new Map();
   for (const show of shows) {
     const k = key(show);
