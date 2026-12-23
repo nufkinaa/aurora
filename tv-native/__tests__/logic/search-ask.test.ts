@@ -19,6 +19,6 @@ test('an ask that is dropped is taken off the line and says nothing', async () =
   expect(sent.map(r => r.url)).toEqual(['http://tv.test/api/search?v=2&q=dun&ahead=1', 'http://tv.test/api/search?v=2&q=dune&wait=1']);
   // (one that was dropped before it began does not begin)
   api.searchAll('du', {signal: line.signal}).then(said, said);
-  await new Promise(ok => setTimeout(ok, 5));
+  await new Promise<void>(ok => setTimeout(() => ok(), 5));
   expect([sent.length, said.mock.calls.length, mockFailed.mock.calls.length]).toEqual([2, 0, 0]);
 });

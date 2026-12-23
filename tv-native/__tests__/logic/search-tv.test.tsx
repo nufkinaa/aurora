@@ -124,3 +124,30 @@ describe('a sentence that was sent off, its films seconds away', () => {
     expect(mockFocus.mock.calls).toEqual([['search.voice']]);
   });
 });
+
+describe('the microphone heard nothing, and its words stand where the answer goes', () => {
+  const answerShown = () => [all('Lead').length, all('Grid')[0].groups.length > 0, mockFocus.mock.calls.pop()];
+  beforeEach(async () => {
+    mockMic.failed = true;
+    await act(async () => r.update(page()));
+  });
+  test('words from the TV’s own search are answered', async () => {
+    await act(async () => r.update(page({q: 'dune'})));
+    await pass(50);
+    expect(answerShown()).toEqual([1, true, ['play']]);
+  });
+  test('and so are the ones in the field, sent off again', async () => {
+    await act(async () => r.unmount());
+    mockMic.failed = false;
+    await act(async () => {
+      r = TestRenderer.create(page());
+    });
+    await typed('dune');
+    await pass(300);
+    mockMic.failed = true;
+    await act(async () => r.update(page()));
+    await ok();
+    await pass(50);
+    expect(answerShown()).toEqual([1, true, ['play']]);
+  });
+});

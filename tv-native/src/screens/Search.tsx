@@ -91,32 +91,34 @@ export default function Search({navigation, route}: NativeStackScreenProps<RootS
     if (best.current) best.current.requestTVFocus?.();
     else grid.current?.top();
   }, []);
+  // (opened with the microphone or with words: no keyboard)
+  const ready = useRef(!!route.params?.voice || !!route.params?.q).current;
+  const voice = useSearchVoice(navigation, !!route.params?.voice, text => send(text, true));
+  const speaking = voice.on || voice.failed;
+  const {stop: hush} = voice;
   const shown = useRef('');
-  shown.current = phase === 'shown' && something && !found!.note ? found!.q : '';
+  shown.current = phase === 'shown' && !speaking && something && !found!.note ? found!.q : '';
   const send = useCallback(
-    (text: string, voice = false) => {
+    (text: string, spoken = false) => {
       const words = text.trim();
       if (!words) return;
-      if (!voice && words === shown.current && words.split(/\s+/).length < 4) {
+      hush(); // (what it says stands where the answer goes)
+      if (!spoken && words === shown.current && words.split(/\s+/).length < 4) {
         remember(words);
         return land(); // (it stands there already, from the typing)
       }
       jump.current = true;
       noteOwnFocusMove();
       mic.current?.requestTVFocus?.();
-      type(text, {sent: true, voice});
+      type(text, {sent: true, voice: spoken});
     },
-    [type, remember, land],
+    [type, remember, land, hush],
   );
   useEffect(() => {
     if (jump.current && phase === 'shown' && something) land();
   }, [phase, something, land]);
 
-  // ---- the microphone, and the TV's own search ----
-  // (opened with the microphone or with words: no keyboard)
-  const ready = useRef(!!route.params?.voice || !!route.params?.q).current;
-  const voice = useSearchVoice(navigation, !!route.params?.voice, text => send(text, true));
-  const speaking = voice.on || voice.failed;
+  // ---- the TV's own search ----
   const openedWith = route.params?.q;
   useEffect(() => {
     if (openedWith == null) return;
