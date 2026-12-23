@@ -212,7 +212,7 @@ describe('the arrival toast', () => {
 });
 
 // ------------------------------------------------------------ the live half
-jest.mock('../../src/api', () => ({api: {household: jest.fn()}}));
+jest.mock('../../src/api', () => ({api: {household: jest.fn(), householdLoved: jest.fn()}}));
 jest.mock('../../src/toast', () => ({showToast: jest.fn()}));
 jest.mock('../../src/usage', () => ({track: jest.fn()}));
 const mockHandlers = new Map<string, (d: Record<string, unknown>) => void>();
@@ -291,6 +291,30 @@ describe('householdLive: a ping becomes one toast, once', () => {
     await flush();
     expect(showToast).not.toHaveBeenCalled();
     off();
+  });
+
+  test('somebody loved it while nobody looks at this screen: the server says so once, so the line waits', async () => {
+    jest.resetModules();
+    const {AppState} = require('react-native');
+    const fns: ((s: string) => void)[] = [];
+    const heard = jest.spyOn(AppState, 'addEventListener').mockImplementation(((_: string, fn: (s: string) => void) => (fns.push(fn), {remove: () => {}})) as never);
+    const now = require('../../src/householdLive');
+    const {api: asked} = require('../../src/api');
+    const {showToast: said} = require('../../src/toast');
+    asked.householdLoved.mockResolvedValue({items: [{line: 'Dana loved Arrival'}]});
+    const off = now.startHouseholdLive('me');
+    AppState.currentState = 'background'; // (the TV went to another app, or to sleep)
+    mockHandlers.get('household_loved')!({type: 'household_loved', profile: 'me'});
+    await flush();
+    expect(asked.householdLoved).not.toHaveBeenCalled();
+    AppState.currentState = 'active';
+    fns.forEach(fn => fn('active'));
+    await flush();
+    expect(said.mock.calls.map((c: string[]) => c[0].slice(1))).toEqual(['Dana loved Arrival']);
+    fns.forEach(fn => fn('active')); // (and nothing is asked at every return)
+    expect(asked.householdLoved).toHaveBeenCalledTimes(1);
+    off();
+    heard.mockRestore();
   });
 
   test('a profile left forgets what it had been shown', async () => {

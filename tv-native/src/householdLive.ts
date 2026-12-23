@@ -22,6 +22,7 @@
 // row holds (a ping, Not for me, a send) tells Home, which reads its rows
 // again the way it does on library_updated. What was waved off ("Not for me",
 // "No more from Dana") is named, and Home takes those cards out at once.
+import {AppState} from 'react-native';
 import {api, HeroItem} from './api';
 import {arrivalToast, lovedToast, ltr, newestAt, HhCard} from './householdRecs';
 import {registerProfileCache} from './profileScope';
@@ -87,10 +88,17 @@ const check = async () => {
   }
 };
 
+// The server tells such a line to the first app that asks, and never again: one that nobody looks at (the TV
+// went to another app, the phone is in a pocket) leaves it to the one in their hand, and asks when it is back.
+let lovedWaits = false;
+AppState.addEventListener('change', s => void (s === 'active' && lovedWaits && checkLoved()));
+
 /** Somebody loved what this person sent: one line, once. */
 const checkLoved = async () => {
   const me = profile;
   if (!me) return;
+  lovedWaits = AppState.currentState === 'background';
+  if (lovedWaits) return;
   const text = lovedToast((await api.householdLoved(me).catch(() => null))?.items);
   if (text && profile === me) showToast(ltr(text), 5000);
 };
@@ -116,7 +124,7 @@ export const startHouseholdLive = (profileId: string) => {
 registerProfileCache('householdLive', () => {
   profile = null;
   newest = 0;
-  asking = another = false;
+  asking = another = lovedWaits = false;
 });
 
 /** for the tests */
