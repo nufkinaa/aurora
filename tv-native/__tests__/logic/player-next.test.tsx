@@ -1,6 +1,6 @@
 // The TV's player around the intro, the credits and the next episode: a press in the wrong moment, a
 // count nobody watches, a server that is slow or away.
-import {episode, key, mockServer, mockVideo, nav, next, open, press, report, said, start, wait} from './player-rig';
+import {back, close, episode, key, mockSent, mockServer, mockVideo, nav, next, open, press, report, said, start, told, wait} from './player-rig';
 
 const atCredits = async () => {
   mockServer.nextEpisode = next;
@@ -85,4 +85,21 @@ describe('the next episode counts', () => {
     await wait(20000);
     expect(nav.replace).not.toHaveBeenCalled();
   });
+});
+
+test('together: the others are told which episode of what comes next', async () => {
+  mockServer.nextEpisode = next;
+  await open(episode);
+  await start(300);
+  await key('menu');
+  await press('Watch together');
+  await press('Start with a code');
+  const both = [{id: 'h', name: 'Dana'}, {id: 'me', name: 'Me'}];
+  await told('party_created', {party: {code: 'ABCD', item: {id: 'e4'}, host: both[0], you: 'h', members: both, now: Date.now(), state: {playing: true, position: 304, at: Date.now()}}});
+  while (said().includes('Watch')) await back();
+  await key('select');
+  mockSent.length = 0;
+  await press('Next episode');
+  expect(mockSent.find(d => d.type === 'party_item')?.item).toMatchObject({id: 'e5', showTitle: 'Dark', season: 1, episode: 5, title: 'Five'});
+  await close();
 });
