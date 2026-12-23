@@ -31,15 +31,16 @@ const slowlyOr = (ctx) => ctx.slowly || ((id, fn) => fn());
 //   back        it was missing last time and is fine now
 // "Away" is sticky: a library scan drops the titles of an away folder from the
 // index, and that must not turn "the drive is unplugged" into "the folder is just
-// empty". It ends when the folder has something in it again, or after a week.
+// empty". It ends when the folder has something in it again, when the owner has had the
+// library rescanned since (`rescannedAt`: "I really did empty it"), or after a week.
 // A folder whose drive Aurora itself has set aside for a moment (`paused`) is not judged.
 const EMPTY_ACCEPTED_MS = 7 * 24 * 3600 * 1000;
-const judgeRoots = (prev, observed, now) => {
+const judgeRoots = (prev, observed, now, rescannedAt = 0) => {
   const out = { missing: [], suspicious: [], back: [], fine: [] };
   for (const r of observed) {
     if (r.paused) { out.fine.push(r); continue; }
     const was = prev[r.dir];
-    const stillAway = !!was && was.ok === false && now - (was.since || now) < EMPTY_ACCEPTED_MS;
+    const stillAway = !!was && was.ok === false && now - (was.since || now) < EMPTY_ACCEPTED_MS && !(rescannedAt > was.since);
     const emptyButIndexed = r.ok && r.entries === 0 && (r.indexed > 0 || stillAway);
     const good = r.ok && !emptyButIndexed;
     const seen = { ...r, indexed: r.indexed || (was && was.indexed) || 0 };
@@ -147,6 +148,12 @@ const gatherUnscanned = async (scanner, roots, config, olderThanMs) => {
   return out;
 };
 
+// When somebody last pressed Rescan and it went through. (The healer's own do not count.)
+const rescannedByHand = () => {
+  const run = require("../adminactions").list().runs.find((r) => r.action === "rescan" && r.by === "admin" && r.status === "ok");
+  return run ? run.startedAt : 0;
+};
+
 const checkLibrary = async (ctx = {}) => {
   const now = ctx.now || Date.now();
   const config = ctx.config || require("../../config");
@@ -167,7 +174,7 @@ const checkLibrary = async (ctx = {}) => {
     observed.push({ kind: r.kind, dir: r.dir, ok: !!names, entries: names ? names.filter((n) => !n.startsWith(".")).length : 0, indexed });
   }
   const before = JSON.stringify(st.data.roots);
-  const j = judgeRoots(st.data.roots, observed, now);
+  const j = judgeRoots(st.data.roots, observed, now, ctx.rescannedAt === undefined ? rescannedByHand() : ctx.rescannedAt);
   if (JSON.stringify(st.data.roots) !== before) st.save();
   const findings = [];
   const healed = [];

@@ -58,6 +58,12 @@ test("a folder that opens but is EMPTY while the library has titles from it is a
   // …and one that has stayed empty for a week is accepted as really empty
   const old = { "/mnt/media/Movies": { ok: false, since: NOW - 8 * DAY, indexed: 120 } };
   assert.equal(Y.judgeRoots(old, empty(0), NOW).fine.length, 1);
+  // …or once the owner has had the library rescanned since, as the finding says to
+  const emptied = { "/mnt/media/Movies": { ok: false, since: NOW - HOUR, indexed: 25 } };
+  assert.equal(Y.judgeRoots(emptied, empty(0), NOW, NOW - 2 * HOUR).suspicious.length, 1, "a rescan from before it was empty says nothing");
+  assert.equal(Y.judgeRoots(emptied, empty(25), NOW, NOW - MIN).suspicious.length, 1, "the rescan has not got to it yet");
+  assert.equal(Y.judgeRoots(emptied, empty(0), NOW, NOW - MIN).fine.length, 1);
+  assert.equal(Y.judgeRoots(emptied, empty(0), NOW).fine.length, 1, "and that holds");
   // a folder taken out of config.json leaves no ghost
   const ghost = { "X:/Old": { ok: false, since: NOW } };
   Y.judgeRoots(ghost, [], NOW);
