@@ -16,6 +16,7 @@ const authmodeLib = lazy(require, "../lib/authmode");
 const smartdlLib = lazy(require, "../media/smartdl");
 const untouchedLib = lazy(require, "../media/untouched");
 const sessionsLib = lazy(require, "../lib/sessions");
+const downloadsLib = lazy(require, "../media/downloads");
 const apiRoutes = lazy(require, "./api");
 
 // Who is on the other end of this request — used for the per-profile device log
@@ -641,6 +642,8 @@ router.post("/api/profiles/:id/progress", gate, (req, res) => {
   // one is translated (media/subai.js; only with an AI key, and a title is queued
   // once)
   try { require("../media/subai").played(req.params.id, itemId); } catch {}
+  // …and one that had only just landed is "ready to watch" no more
+  downloadsLib().played(itemId, profiles.list().find((p) => p.id === req.params.id));
   // Most of the way through an episode? Queue the next one (media/smartdl.js).
   // After the response, never on its critical path.
   smartdlLib()
