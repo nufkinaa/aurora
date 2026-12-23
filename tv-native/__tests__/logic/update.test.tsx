@@ -156,6 +156,24 @@ describe('a TV that has to be asked', () => {
     expect(mockTv.asked).toEqual([build.url]);
   });
 
+  test('…once: a question that comes back after "Later" does not read 50 MB again; one that broke off is begun again', async () => {
+    const ask = async () => {
+      show(true);
+      await later(5000);
+      expect(sheet()).toBe(true);
+      show(false);
+    };
+    await ask();
+    mockTv.fail(new Error('timeout'));
+    await later(11 * MIN);
+    await ask();
+    expect(mockTv.asked).toHaveLength(2);
+    mockTv.done('/a.apk');
+    await later(11 * MIN);
+    await ask();
+    expect(mockTv.asked).toHaveLength(2);
+  });
+
   test('…not when Android does not let Aurora install yet: nothing is fetched for nothing', async () => {
     mockTv.mayInstall = false;
     show(true);

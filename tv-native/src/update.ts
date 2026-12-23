@@ -84,10 +84,12 @@ export const downloadUpdate = async (url: string, onProgress: (p: Progress) => v
 };
 export const cancelDownload = () => native?.cancel();
 export const canInstall = () => (native ? native.canInstall() : Promise.resolve(false));
+let aheadFor = ''; // the version that came while its question was read
 /** While the question is read the build comes already: "Update now" joins it, or finds it on the TV. */
 export const fetchAhead = (info: UpdateInfo) => {
+  if (aheadFor === info.version) return; // (asking for it again reads all 50 MB, to see that they are whole)
   canInstall()
-    .then(ok => (ok ? native?.download(info.url, getSession()) : undefined))
+    .then(ok => ok && native?.download(info.url, getSession()).then(() => void (aheadFor = info.version)))
     .catch(() => {});
 };
 export const openInstallSettings = () => (native ? native.openInstallSettings() : Promise.resolve(false));

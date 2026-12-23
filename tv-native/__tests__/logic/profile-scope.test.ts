@@ -319,6 +319,7 @@ const DEVICE: Record<string, Record<string, string>> = {
     quietFetching: 'the app update',
     readyInfo: 'the app update',
     readyHandler: 'the app update',
+    aheadFor: 'the app update',
   },
   'useUpdateOffer.ts': {
     lastOffer: 'the app update: when this TV was last asked',
