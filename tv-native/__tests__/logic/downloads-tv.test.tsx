@@ -30,7 +30,7 @@ jest.mock('../../src/AppContext', () => ({useApp: () => ({profileId: 'p1'})}));
 jest.mock('../../src/authFlow', () => ({adminWord: (n?: string) => n || 'the admin'}));
 let mockLive = true;
 jest.mock('@react-navigation/native', () => ({useIsFocused: () => mockLive}));
-jest.mock('../../src/focus', () => ({useFocusFallback: () => {}, useListClaim: jest.requireActual('../../src/focus').useListClaim}));
+jest.mock('../../src/focus', () => ({...jest.requireActual('../../src/focus'), useFocusFallback: () => {}}));
 jest.mock('../../src/navLock', () => ({canNavigate: () => true}));
 jest.mock('../../src/navSection', () => ({goSection: jest.fn()}));
 const mockOpen = jest.fn();
@@ -47,16 +47,24 @@ jest.mock('../../src/realtime', () => ({
 jest.mock('../../src/toast', () => ({showToast: jest.fn()}));
 jest.mock('../../src/useRouteShown', () => ({useRouteShown: () => {}}));
 
+import {noteFocus} from '../../src/focus';
 import DownloadsScreen from '../../src/screens/Downloads';
 
 const job = (id: string, over: object = {}) => ({id, mine: true, status: 'downloading', type: 'movie', title: id, imdbId: `tt-${id}`, infoHash: `h-${id}`, at: new Date().toISOString(), ...over});
 const nav = {push: jest.fn()};
 let r: TestRenderer.ReactTestRenderer;
 const screen = () => React.createElement(DownloadsScreen as React.ComponentType<object>, {navigation: nav, route: {params: undefined}} as object);
+const mockFocus = jest.fn();
+const nodes: Record<string, {requestTVFocus: () => void}> = {};
 const mount = async (jobs: object[]) => {
   mockApi.myDownloads.mockResolvedValue(jobs);
   await act(async () => {
-    r = TestRenderer.create(screen());
+    r = TestRenderer.create(screen(), {
+      createNodeMock: el => {
+        const {title} = el.props as {title: string};
+        return (nodes[title] = {requestTVFocus: () => mockFocus(title)});
+      },
+    });
   });
 };
 const all = (name: string) => r.root.findAll(n => (n.type as unknown) === name).map(n => n.props);
@@ -193,6 +201,32 @@ test('"All 10" shows the others and goes on with the first of them (its button g
   // (later another one stands in its place: it does not take the focus)
   await act(async () => mockSocket.download_removed({id: 'Film 0'}));
   expect(all('TitleLine').filter(p => p.focus).map(p => p.title)).toEqual(['Film 6']);
+});
+
+test('a line that goes gives the focus to the one after it, and to the one before it at the end', async () => {
+  const lost = {status: 'error'};
+  await mount([job('Heat'), job('Dune'), job('Alien', lost), job('Jaws', lost)]);
+  noteFocus(nodes.Dune, true);
+  await act(async () => {
+    mockSocket.download_update({job: done('Dune')});
+    jest.advanceTimersByTime(1);
+  });
+  await act(async () => void jest.advanceTimersByTime(1));
+  expect(mockFocus.mock.calls).toEqual([["Couldn't find Alien"]]);
+  // (taken off in the panel: it goes once the panel has given the focus back)
+  noteFocus({}, true);
+  await press("Couldn't find Jaws");
+  await choose('Take it off this page');
+  expect(lines()).toHaveLength(3);
+  noteFocus(nodes["Couldn't find Jaws"], true);
+  await act(async () => void jest.advanceTimersByTime(20));
+  await act(async () => void jest.advanceTimersByTime(1));
+  expect(lines()).toEqual(['Heat', "Couldn't find Alien"]);
+  expect(mockFocus).toHaveBeenLastCalledWith("Couldn't find Alien");
+  // (one the remote is not on)
+  await act(async () => mockSocket.download_removed({id: 'Heat'}));
+  await act(async () => void jest.advanceTimersByTime(1));
+  expect(mockFocus).toHaveBeenCalledTimes(2);
 });
 
 test("one that moves on draws its own line; somebody else's, or one Aurora gets by itself, draws nothing", async () => {
