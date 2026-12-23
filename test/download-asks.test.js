@@ -158,6 +158,33 @@ test("the admin's Try again starts now, and from the first copy again: not tomor
   assert.deepEqual([jobOf(id).status, jobOf(id).infoHash, jobOf(id).error], ["downloading", B, null], "the copy that is there now is found");
 });
 
+test("the admin's Try again on something that came from another copy meanwhile: it is not fetched a second time", async () => {
+  await reset();
+  const [A, B, C] = ["a", "b", "c"].map(HASH);
+  for (const h of [A, B, C]) engine.define(h);
+  for (const [make, more] of [[film, { title: "Second Try" }], [episode, { title: "Second Show", imdbId: "tt7700601" }]]) {
+    const req = make(A, more);
+    const id = await ask(req);
+    downloads.cancel(id, "admin");
+    const other = await ask({ ...req, infoHash: B });
+    assert.deepEqual(downloads.approve(id), { error: "It is on its way already." });
+    const { destPath } = await land(B, other);
+    assert.deepEqual(downloads.approve(id), { error: "It is here already." });
+    assert.equal(jobOf(id).status, "canceled");
+    assert.deepEqual(fs.readdirSync(path.dirname(destPath)).filter((f) => /\.mkv$/.test(f)), [path.basename(destPath)]);
+    // …the next episode is another thing, and so is a further version somebody wants
+    const more2 = await ask(make(C, { ...more, imdbId: req.imdbId, ...(req.episode ? { episode: 3 } : { another: true }) }));
+    downloads.cancel(more2, "admin");
+    downloads.approve(more2);
+    await flush();
+    assert.equal(jobOf(more2).status, "downloading");
+    downloads.cancel(more2, "admin");
+    engine.define(C);
+    engine.define(A);
+    engine.define(B);
+  }
+});
+
 test("the film was in before the admin's Stop was pressed: it stays a finished download", async () => {
   await reset();
   const A = HASH("a");

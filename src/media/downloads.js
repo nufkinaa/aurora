@@ -762,8 +762,17 @@ const approve = (id) => {
   }
   // (one that had ended starts over: at once, and with the copies that let it down to try again)
   if (job.status !== "pending") {
+    // (not when it came from another copy meanwhile, or is about to: it would be there twice)
+    const { imdbId, type, season, episode } = job;
+    if (imdbId && !job.replaces) {
+      const same = (j) => j !== job && !j.replaces && j.imdbId === imdbId && Number(j.season) === Number(season) && Number(j.episode) === Number(episode);
+      if (store.data.some((j) => LIVE_STATUSES.includes(j.status) && same(j))) return { error: "It is on its way already." };
+      if (!job.another && require("./identity").findLibraryPlayable({ imdbId, type, season, episode })) return { error: "It is here already." };
+    }
     delete job.retryAt;
     delete job.dupTries;
+    delete job.firstStartedAt;
+    job.progress = 0;
     job.retries = 0;
     job.note = null;
     job.tried = (job.tried || []).filter((x) => x.kind === "language");
