@@ -379,6 +379,7 @@ test("a helper process that ends while it is idle takes no other one off the lis
   t.mock.timers.enable({ apis: ["setTimeout"] });
   await readSound(__filename, 0, 60);
   const { child } = background.helpers[0];
+  child.ref();
   child.kill("SIGKILL"); // (out of memory, say)
   await require("node:events").once(child, "exit");
   t.mock.timers.tick(30 * 1000);
