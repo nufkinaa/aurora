@@ -453,6 +453,7 @@ test('skip intro is one press, and the next episode a card that counts', async (
   await press('Skip intro');
   await wait(600);
   expect(sought()).toBe(80);
+  await report(81);
   await report(2901);
   expect(said()).toContain('Next episode');
   expect(said()).toContain('Five');

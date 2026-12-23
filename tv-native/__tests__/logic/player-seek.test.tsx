@@ -3,6 +3,40 @@ import {back, film, key, mockSent, mockServer, mockVideo, open, press, report, s
 
 const sought = () => mockVideo.seeks[mockVideo.seeks.length - 1];
 
+describe('on its own', () => {
+  const hold = async (dir: 'longLeft' | 'longRight', ms: number) => {
+    await key(dir, 0);
+    await wait(ms);
+    await key(dir, 1);
+  };
+
+  test("the film's last word of the old place comes after the jump: the next press starts from the new one", async () => {
+    await open(film);
+    await start(1000);
+    await hold('longRight', 3000);
+    await wait(900);
+    const to = sought();
+    expect(to).toBeGreaterThan(1100);
+    await report(1007); // (it was on its way when the jump was made)
+    await key('left');
+    await wait(1000);
+    expect(sought()).toBeCloseTo(to - 10, 0);
+  });
+
+  test("...nor does Skip intro come back for it", async () => {
+    mockServer.introAuto = {intro: {start: 1000, end: 1060}};
+    await open({...film, showId: 's1'});
+    await start(1000);
+    await press('Skip intro');
+    await wait(500);
+    expect(sought()).toBe(1060);
+    await report(1005);
+    expect(said()).not.toContain('Skip intro');
+    await report(1061);
+    expect(said()).not.toContain('Skip intro');
+  });
+});
+
 describe('in a room', () => {
   const room = (state: object) => ({
     code: 'ABCD',

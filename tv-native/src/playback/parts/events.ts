@@ -78,6 +78,10 @@ export const addEvents = (p: Session) => {
     if (!p.loadedUri) return;
     const now = Date.now();
     const at = toContent(p.clockBase, d.currentTime);
+    // (Nor a last word of the place before a seek: from the moment it is told, the player is at the new one.)
+    const old = settleHolds(p.settle, at, now);
+    if (old && p.s.seekPreview == null && !p.s.seekWait) return;
+    if (!old) p.settle = null;
     const step = at - p.lastStep;
     p.lastStep = p.cur = p.clockCur = at;
     p.clockAt = p.lastProgressAt = now;
@@ -117,11 +121,7 @@ export const addEvents = (p: Session) => {
     if (d.currentTime > 2) p.recoveries = 0;
     // Drawn only while the bar is there, and never over a seek that is on its way.
     if (p.s.controls && p.pendingSeek == null && p.s.seekPreview == null) {
-      if (settleHolds(p.settle, at, now)) p.set({buffered: p.buf});
-      else {
-        p.settle = null;
-        p.set({current: at, buffered: p.buf});
-      }
+      p.set({...(old ? null : {current: at}), buffered: p.buf});
     }
     p.lookForSkip();
     nextTick(p);
