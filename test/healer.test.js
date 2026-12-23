@@ -207,6 +207,17 @@ test("unfinished downloads: what is still being written belongs to somebody (ano
   assert.deepEqual(purged, [ids[1]]);
 });
 
+test("the app checks read the version out of an APK, never the whole file for its checksum: that stops everybody's film for a moment", async (t) => {
+  const apkinfo = require("../src/lib/apkinfo");
+  const was = apkinfo.read;
+  const asked = [];
+  apkinfo.read = (file, { hash = true } = {}) => { asked.push([require("path").basename(file), hash]); return { versionName: "1.0.0", versionCode: 1, sizeBytes: 1 }; };
+  t.after(() => { apkinfo.read = was; });
+  for (const id of ["tvapp", "phoneapp"]) h.context().forget(id);
+  for (const id of ["tvapp", "phoneapp"]) await h.CHECKS.find((c) => c[0] === id)[3]();
+  assert.deepEqual(asked, [["aurora-tv.apk", false], ["aurora-phone.apk", false]]);
+});
+
 test("a slow measurement that outlives its round is waited for, not begun again beside itself", async () => {
   let begun = 0;
   let finish;

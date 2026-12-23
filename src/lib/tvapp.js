@@ -134,8 +134,8 @@ const appFor = (app) => {
     const v = gradleVersions(readText(GRADLE_PATH))[app.key];
     return { versionName: v.versionName, versionCode: v.versionCode, appVersion: constantIn(readText(UPDATE_TS_PATH), app.words.constant) };
   };
-  const status = () => {
-    const apk = apkinfo.read(app.apkPath);
+  const status = (opts) => {
+    const apk = apkinfo.read(app.apkPath, opts);
     const json = readJson();
     const source = readSource();
     const problems = problemsOf(apk, json, source, app.words);
@@ -175,8 +175,8 @@ const phone = appFor(PHONE);
 // for at /.well-known/assetlinks.json (App Links), and where that came from.
 {
   const base = phone.status;
-  phone.status = () => {
-    const s = base();
+  phone.status = (opts) => {
+    const s = base(opts);
     let links = null;
     try { links = require("./assetlinks").fingerprints(); } catch {}
     s.appLinks = links && links.fingerprints ? { sha256: links.fingerprints, source: links.source } : { sha256: [], source: null };

@@ -357,7 +357,8 @@ const checkData = () => slowly("data", async () => {
 // An app: is the APK the server hands out the version the devices are told about,
 // and the one the source says it should be? Read from the file itself.
 const appCheck = (which) => () => slowly(which === "phone" ? "phoneapp" : "tvapp", async () => {
-  const s = require("./tvapp")[which].status();
+  // (without the checksum: that reads all 50 MB of it on the server's own thread)
+  const s = require("./tvapp")[which].status({ hash: false });
   if (s.apk.error) {
     const none = /no APK/.test(s.apk.error);
     return { status: none ? "info" : "fail", summary: s.apk.error };
