@@ -65,6 +65,8 @@ const setup = (byFlavour, { taste = TASTE } = {}) => {
   Object.assign(D, REAL, {
     ask: stubAsk(byFlavour),
     search,
+    known: () => null,
+    mark: (cards) => cards,
     findById: () => null,
     taste: () => taste,
     personalise: (items) => ({ items: [...items].reverse(), personalised: true }),
@@ -237,6 +239,28 @@ test("the title it means, or none: accents and & aside, never another work whose
   D.search = async (q) => ({ movies: CATALOGUE[q].map(([title, year]) => ({ title, year, imdbId: idFor(title), poster: "/p.jpg" })), shows: [] });
   const r = await quiet(() => ai.recommend("anything at all", 0, "any", "any", {}));
   assert.deepEqual(r.items.map((i) => i.title), ["Amélie", "Lilo and Stitch", "Dune: Part One"]);
+});
+
+test("each title is looked up once, as the kind it is; what the server knows by that name and year is not looked up at all", async () => {
+  const titleindex = require("../src/media/recs/titleindex");
+  const recs = require("../src/media/recs");
+  titleindex._internals.useMemory();
+  const know = (n, title, year, over = {}) => titleindex.put({ ...titleindex._internals.fromCard({ imdbId: `tt900000${n}`, title, year, type: "movie", poster: "/k.jpg" }), ...over });
+  know(1, "Thief", 1981);
+  know(2, "The Town", 2011); // (another year)
+  know(3, "Heat", 1995);
+  know(4, "Heat", 1995); // two of that name in one year
+  know(5, "Ronin", 1998, { poster: null });
+  know(6, "Fargo", 2014); // the film; the series is meant
+  await recs.prepare();
+  setup({ A: { picks: [pick("Thief", 1981), pick("The Town", 2010), pick("Heat", 1995), pick("Ronin", 1998), pick("Fargo", 2014, "show")] } }, { taste: null });
+  D.known = REAL.known;
+  const looked = [];
+  D.search = async (q, kind) => { looked.push([q, kind]); return search(q); };
+  const r = await quiet(() => ai.recommend("a clever heist", 50, "any", "any", {}));
+  assert.deepEqual(looked.map((l) => l.join()).sort(), ["Fargo,show", "Heat,movie", "Ronin,movie", "The Town,movie"]);
+  assert.deepEqual([r.items[0].imdbId, r.items[0].cover, r.items[0].source, r.items[0].why], ["tt9000001", "/k.jpg", "stream", pick("Thief").why]);
+  assert.deepEqual(r.items.map((i) => i.aiTitle), ["Thief", "The Town", "Heat", "Ronin", "Fargo"], "in the model's order all the same");
 });
 
 test("Try again: the cache is skipped and what was shown is named as to avoid", async () => {
