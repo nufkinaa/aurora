@@ -193,6 +193,18 @@ test("next in order: the person's order, the end of a franchise, and the second 
   assert.equal((await service.nextFor("tt0000009", "p1")).next, null);
 });
 
+test("next in order: a film that is only in cinemas is not offered at the end of the one before, its copy on the server is", async () => {
+  const w = world();
+  const fresh = `${THIS_YEAR}-01-01`;
+  w.catalogue = [{ ...SAGA, story: null, entries: [...SAGA.entries.slice(0, 3), e(4, fresh)] }, SIDE];
+  assert.equal((await service.nextFor("tt0000003", "p1")).next.entry.imdbId, "tt0000007", "the other series it is in goes on");
+  assert.deepEqual(w.asked, ["tt0000004", "tt0000007"]);
+  w.catalogue = w.catalogue.slice(0, 1);
+  assert.equal((await service.nextFor("tt0000003", "p1")).next, null);
+  w.library.tt0000004 = { id: "lib4", type: "movie", title: "F4" };
+  assert.equal((await service.nextFor("tt0000003", "p1")).next.entry.onServer.id, "lib4");
+});
+
 test("continue the franchise: the next film for each franchise mid-way, most recent first", async () => {
   const w = world();
   assert.deepEqual(service.homeRow("p1"), [], "nothing watched, no row");

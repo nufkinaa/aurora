@@ -4,7 +4,8 @@
 //   · An order the franchise does not have is its release order.
 //   · Only MAIN entries are counted ("12 of 34"); an optional one has no number.
 //   · Next in order (the end card): the first MAIN entry after this one. Not out
-//     yet → nothing. Not on the server → still the answer (shown, never started).
+//     yet, or in cinemas only → nothing. Not on the server → still the answer (shown,
+//     never started).
 //   · Home's "Next for you": the first unwatched main entry after the furthest
 //     watched one (gaps the person skipped are theirs to keep). Not for a
 //     franchise already in Continue Watching, or whose next film was taken off it

@@ -121,6 +121,17 @@ const onServerOf = () => {
   };
 };
 
+// Is there anything to play: a copy here, or out at home by now (a film that is only in
+// cinemas is not: media/availability.js). `ask`: whose release somebody should look up
+// behind the answer.
+const athomeOf = (onServer, ask) => (e) => {
+  if (onServer(e)) return true;
+  const t = { imdbId: e.imdbId, type: e.type === "series" ? "show" : "movie", year: e.year };
+  ask.push(t);
+  return D.availability().isReleased(t);
+};
+const lookUp = (ask) => { if (ask.length) D.availability().warm(ask).catch(() => {}); };
+
 // ---------- which franchises a title is in ----------
 // A curated franchise with the films that came out since the lists were checked, as far
 // as the TMDB collections it covers are known here: last, in both orders.
@@ -227,22 +238,25 @@ const page = async (id, profileId, wantOrder = null) => {
 const nextFor = async (imdbId, profileId, opts = {}) => {
   const frs = await franchisesFor(imdbId, opts);
   const onServer = onServerOf();
+  const ask = [];
+  const athome = athomeOf(onServer, ask);
+  let next = null;
   for (const fr of frs) {
     const order = orderFor(profileId, fr);
     const n = logic.nextAfter(fr, imdbId, order);
-    if (!n) continue;
-    return {
-      next: {
-        franchise: { id: fr.id, name: fr.name, the: !!fr.the },
-        order,
-        kicker: logic.nextKicker(fr),
-        position: n.position,
-        total: n.total,
-        entry: cardOf(n.entry, onServer, { position: n.position }),
-      },
+    if (!n || !athome(n.entry)) continue;
+    next = {
+      franchise: { id: fr.id, name: fr.name, the: !!fr.the },
+      order,
+      kicker: logic.nextKicker(fr),
+      position: n.position,
+      total: n.total,
+      entry: cardOf(n.entry, onServer, { position: n.position }),
     };
+    break;
   }
-  return { next: null };
+  lookUp(ask);
+  return { next };
 };
 
 // Home's "Next for you": cache only, no network (Home never waits).
@@ -268,14 +282,8 @@ const homeRow = (profileId, { limit = 12, used = null } = {}) => {
   const spoken = (e) => answered.has(e.imdbId) || answered.has((onServer(e) || {}).id);
   // Begun and taken off Continue Watching with ✕ (its row went with it): not put back here.
   const stateOf = (e) => person.stateOf(e) || (dismissed[e.imdbId] && !spoken(e) ? "started" : null);
-  // Only in cinemas: nothing to play yet (media/availability.js; asked behind this answer).
   const ask = [];
-  const athome = (e) => {
-    if (onServer(e)) return true;
-    const t = { imdbId: e.imdbId, type: e.type === "series" ? "show" : "movie", year: e.year };
-    ask.push(t);
-    return D.availability().isReleased(t);
-  };
+  const athome = athomeOf(onServer, ask);
   for (const known of seen.values()) {
     const fr = known.source === "curated" ? grown(known) : known;
     const c = logic.continueFor(fr, orderFor(profileId, fr), { stateOf, lastAt: person.lastAt, seen: spoken, athome });
@@ -283,7 +291,7 @@ const homeRow = (profileId, { limit = 12, used = null } = {}) => {
     taken.add(c.entry.imdbId);
     picks.push({ fr, c });
   }
-  if (ask.length) D.availability().warm(ask).catch(() => {});
+  lookUp(ask);
   // the franchise watched most recently first; a tie, the bigger one
   picks.sort((a, b) => b.c.at - a.c.at || b.fr.priority - a.fr.priority);
   const out = [];
