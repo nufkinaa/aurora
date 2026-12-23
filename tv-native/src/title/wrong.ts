@@ -18,7 +18,7 @@ type Said = {title: string; words: string; reason?: string};
 type About = {libraryId: string; title: string; context?: Record<string, unknown>};
 
 /** `close`: takes the panel down. Undo is for whoever draws a toast with a button (a phone). */
-export function useWrong({libraryId, context}: About, app: 'tv' | 'phone', close: () => void) {
+export function useWrong({libraryId, title, context}: About, app: 'tv' | 'phone', close: () => void) {
   const {profileId, profileName} = rootNav();
   const who = profileId || '';
   const [view, setView] = useState<ReplaceView | null>(null);
@@ -33,11 +33,17 @@ export function useWrong({libraryId, context}: About, app: 'tv' | 'phone', close
     },
     [],
   );
+  const going = useRef(false);
+  const leave = useRef(close);
+  leave.current = close;
   const read = useCallback(() => {
     api.replaceView(libraryId, who).then(
       async v => {
         const all = v.active?.jobId ? await api.myDownloads(who).catch(() => null) : null;
         if (!live.current) return;
+        // It is in, or it ended (a toast says which): not a word more about the copy that is here now.
+        if (going.current && !v.active) return leave.current();
+        going.current = !!v.active;
         setJob(all?.find(j => j.id === v.active!.jobId) || null);
         setView(v);
       },
@@ -59,7 +65,7 @@ export function useWrong({libraryId, context}: About, app: 'tv' | 'phone', close
     return () => clearInterval(t);
   }, [active, read]);
 
-  const facts = (note: string | null) => ({...clientContext(), route: `${app}:${currentRouteName()}`, ...(context || {}), note});
+  const facts = (note: string | null) => ({...clientContext(), route: `${app}:${currentRouteName()}`, title, itemId: libraryId, ...(context || {}), note});
   const cancel = () => api.replaceCancel(libraryId, who).then(() => showToast(STOPPED), (e: Error) => showToast(e?.message || FAILED));
   const pick = async (reason: string, label: string) => {
     setLooking(true);
@@ -76,7 +82,7 @@ export function useWrong({libraryId, context}: About, app: 'tv' | 'phone', close
       const note = reason === 'other' ? label : null;
       await api.replaceRequest(libraryId, {profile: who, reason, note: note || undefined, source: {infoHash: best.infoHash, fileIdx: best.fileIdx || 0}, context: facts(note)});
       track('feat', {f: 'replace'});
-      close();
+      if (live.current) close(); // (Back meanwhile: another panel may be up by now)
       showToast('Getting another one. This one plays until then.', 5200, {label: 'Undo', onPress: cancel});
     } catch (e) {
       none((e as Error)?.message || "The search didn't answer. Try again in a moment.");
@@ -91,7 +97,7 @@ export function useWrong({libraryId, context}: About, app: 'tv' | 'phone', close
     active: active && {
       mine: active.mine,
       share: (coming && shareOf(coming)) || 0,
-      words: active.waiting ? 'Ready. It takes over when nobody is watching this one.' : `${whenWords(coming!, admin)}. This one plays until then.`,
+      words: active.waiting ? 'Ready. It takes over when nobody is watching this one.' : `${whenWords(coming!, admin).replace(/\.$/, '')}. This one plays until then.`,
     },
     /** There is no better one, or the server says no. */
     said: said || (view && !view.can && !active ? {title: WRONG_TITLE, words: view.why || "This one can't be replaced from here."} : null),

@@ -30,7 +30,7 @@ export const EARLY_WORDS = 'What there is now was filmed in a cinema: the pictur
 // Play turned into "Keep browsing" under the finger: a second press right after the first means nothing.
 const SAME_PRESS_MS = 1200;
 const LANDED_MS = 60000;
-type Wait = {at: At | null; id: string; since: number; landed?: boolean};
+type Wait = {at: At | null; id: string; since: number; landed?: boolean; restart?: boolean};
 
 /** A title's page, as its panels and shelves use it. */
 export type TitlePage = ReturnType<typeof useTitle> & {
@@ -121,11 +121,11 @@ export function usePage(
   const playFile = (id: string, ep: Ep | null, restart?: boolean) => {
     if (canNavigate(navigation as never)) navigation.push('Player', {id, title: nameOf(ep), epTitle: ep?.name || undefined, restart});
   };
-  const waitFor = (ep: Ep | null, job: {id: string}) => {
-    setWait({at: ep, id: job.id, since: Date.now()});
+  const waitFor = (ep: Ep | null, job: {id: string}, restart?: boolean) => {
+    setWait({at: ep, id: job.id, since: Date.now(), restart});
     doors.onWait?.();
   };
-  const fetch = async (ep: Ep | null, s: Stream, quiet?: boolean) => {
+  const fetch = async (ep: Ep | null, s: Stream, quiet?: boolean, restart?: boolean) => {
     if (busy.current) return;
     ask(true);
     const another = copiesOf(t, ep).length > 0;
@@ -138,17 +138,17 @@ export function usePage(
     know.addJob(job);
     askWithDownload();
     if (another) showToast(`Another one is on its way. ${whenWords(job, know.admin)}.`);
-    else if (!quiet) waitFor(ep, job);
+    else if (!quiet) waitFor(ep, job, restart);
   };
-  const get = async (ep: Ep | null, quiet?: boolean) => {
+  const get = async (ep: Ep | null, quiet?: boolean, restart?: boolean) => {
     if (!canGet) return showToast(`${t.isShow ? 'That episode' : t.name} isn't on this server`);
     if (busy.current) return;
     const going = jobOf(t, jobs, ep);
-    if (going) return quiet ? undefined : waitFor(ep, going);
+    if (going) return quiet ? undefined : waitFor(ep, going, restart);
     ask(true);
     const {best, streams, release, failed} = await look(t, ep);
     ask(false);
-    if (best) return fetch(ep, best, quiet);
+    if (best) return fetch(ep, best, quiet, restart);
     if (failed) return showToast("The search didn't answer. Try again in a moment.");
     if (overlayOpen() || !navigation.isFocused()) return;
     // Only copies from before it came out: said plainly, and never by itself.
@@ -178,7 +178,7 @@ export function usePage(
     if (t.isShow && !ep) return;
     const of = ep && t.seasons.find(s => s.number === ep.season);
     if (of && !airedOf(of).includes(ep)) return showToast(ep.released ? `It comes out on ${fmtAirDate(ep.released)}` : 'Nobody knows yet when it comes out');
-    get(ep);
+    get(ep, false, restart);
   };
   const stream = (ep: Ep | null, s: Stream, all: Stream[]) => {
     const about = {type: t.isShow ? ('series' as const) : ('movie' as const), imdbId: t.imdbId!, title: nameOf(ep), year: t.year, season: ep?.season, episode: ep?.episode, runtime: t.runtime, poster: t.poster};
@@ -189,6 +189,7 @@ export function usePage(
   };
   const straight = async (ep: Ep | null) => {
     const found = await look(t, ep);
+    if (overlayOpen() || !navigation.isFocused()) return; // (they went on to something else)
     if (found.best) stream(ep, found.best, found.streams);
     else doors.versions(now.current, ep, true);
   };
@@ -326,7 +327,7 @@ export function usePage(
       return () => clearTimeout(give);
     }
     setWait(null);
-    if (live && !overlayOpen()) now.current.playFile(here.id, ep);
+    if (live && !overlayOpen()) now.current.playFile(here.id, ep, wait.restart);
   }, [wait, t, live]);
   const waitsFor = live && waiting && wait ? wait.id : null;
   useEffect(() => {

@@ -62,6 +62,9 @@ export async function warmMyList(profileId: string): Promise<HeroItem[]> {
   return kept ? lotsOf(kept, view).next : [];
 }
 
+/** What is on it, by what was read last (null: nothing yet). */
+export const listThere = () => kept && kept.items;
+
 /** `live`: somebody looks at it. */
 export function useMyList(profileId: string, live: boolean) {
   const [data, setData] = useState(kept);

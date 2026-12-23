@@ -15,6 +15,8 @@ import type {TitlePage} from './usePage';
 import {openVersions} from './Versions';
 
 type Lines = (React.ReactElement | false | null | undefined)[];
+// The two lines of it on the page hold 135 letters or more: a longer one is told here to its end.
+const STORY_FITS = 130;
 
 // This panel gives focus back first, so whatever opens next returns there too.
 const then = (go: () => void) => () => {
@@ -40,15 +42,17 @@ function More({page}: {page: TitlePage}) {
   const at = ep ? epCode(ep) : null;
   const aired = season ? airedOf(season) : [];
   const all = aired.length > 0 && aired.every(e => isWatched(t, state, e));
+  // (an episode that is not out yet has no copies anywhere)
+  const canAsk = canGet && !kids && (!t.isShow || t.seasons.some(s => airedOf(s).includes(ep!)));
 
   return (
     <Sheet title={t.name} onClose={closeOverlay}>
-      {t.story.length > 170 ? <Text style={styles.story}>{t.story}</Text> : null}
+      {t.story.length > STORY_FITS ? <Text style={styles.story}>{t.story}</Text> : null}
       {first([
         t.trailers.length > 0 && (
           <Line key="trailer" icon="film" label="Trailer" uiId="detail.trailer" onPress={then(() => openTrailer(t.trailers, t.name, {imdbId: t.imdbId, type: t.isShow ? 'show' : 'movie', year: t.year}))} />
         ),
-        ((canGet && !kids && (!t.isShow || !!ep)) || copies > 1) && (
+        (canAsk || copies > 1) && (
           <Line key="versions" icon="reel" label="Versions" value={at || (copies > 1 ? String(copies) : null)} uiId="detail.sources" onPress={then(() => openVersions(page, ep))} />
         ),
         !t.isShow && <Line key="seen" icon={seen ? 'close' : 'check'} label={seen ? 'Mark as not watched' : 'Mark as watched'} uiId="detail.watched" onPress={now(() => page.mark([null], !seen))} />,
@@ -67,13 +71,14 @@ function More({page}: {page: TitlePage}) {
         !!file && canReplace(page, file.id) && (
           <Line key="wrong" icon="warning" label={`Something wrong with ${at || 'this one'}?`} uiId="detail.replace" onPress={then(() => openReplace({libraryId: file.id, title: at ? `${t.name}, ${at}` : t.name}))} />
         ),
-        !file && canGet && !kids && (!t.isShow || !!ep) && <Line key="stream" icon="play" label="Play without waiting" sub="It may stop now and then" uiId="detail.source.play" onPress={now(() => page.straight(ep))} />,
+        !file && canAsk && <Line key="stream" icon="play" label="Play without waiting" sub="It may stop now and then" uiId="detail.source.play" onPress={now(() => page.straight(ep))} />,
       ])}
       {(place.done || seen) && rate ? (
         <>
           <Group>How was it?</Group>
           {LIKED.map(l => (
-            <Line key={l.label} label={l.label} on={l === liked} uiId="detail.rate" onPress={now(() => rate(l.stars).then(ok => ok && showToast(l.said)))} />
+            // (the one that was said takes itself back)
+            <Line key={l.label} label={l.label} on={l === liked} uiId="detail.rate" onPress={now(() => rate(l === liked ? 0 : l.stars).then(ok => ok && l !== liked && showToast(l.said)))} />
           ))}
         </>
       ) : null}
@@ -87,6 +92,7 @@ function EpisodeMenu({page, ep}: {page: TitlePage; ep: Ep}) {
   const seen = isWatched(t, state, ep);
   const p = seen ? null : progressOf(t, state, ep);
   const file = ep.local;
+  const before = ep.season > 0 && ep.episode > 1 ? upTo(t, ep) : [];
   const name = `${t.name}, ${epCode(ep)}`;
   return (
     <Sheet
@@ -99,8 +105,8 @@ function EpisodeMenu({page, ep}: {page: TitlePage; ep: Ep}) {
       {ep.story ? <Say faint>{ep.story}</Say> : null}
       {first([
         <Line key="seen" icon={seen ? 'close' : 'check'} label={seen ? 'Mark as not watched' : 'Mark as watched'} uiId="detail.episode.watched" onPress={now(() => page.mark([ep], !seen))} />,
-        ep.season > 0 && ep.episode > 1 && (
-          <Line key="upto" icon="check" label="Watched up to here" uiId="detail.season.watched" onPress={now(() => page.mark(upTo(t, ep), true, `Watched up to ${epCode(ep)}`))} />
+        before.some(e => !isWatched(t, state, e)) && (
+          <Line key="upto" icon="check" label="Watched up to here" uiId="detail.season.watched" onPress={now(() => page.mark(before, true, `Watched up to ${epCode(ep)}`))} />
         ),
         !!p && p.position > 10 && <Line key="restart" icon="refresh" label="Start from the beginning" uiId="detail.restart" onPress={now(() => page.play(ep, true))} />,
         ((page.canGet && !page.kids) || ep.files.length > 1) && (

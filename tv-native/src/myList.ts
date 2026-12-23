@@ -1,5 +1,6 @@
 // My List, as every screen of the TV app asks and changes it. An episode stands for its show.
 import {api, HeroItem, StreamRef} from './api';
+import {registerProfileCache} from './profileScope';
 
 type Listed = Pick<HeroItem, 'id' | 'type' | 'title'> & Partial<HeroItem>;
 const isEpisode = (i: Listed) => !!i.showId && i.type !== 'show';
@@ -26,8 +27,19 @@ export const onListChanged = (fn: Changed) => {
 };
 export const sameTitle = (a: Listed, b: Listed) => (!!a.id && a.id === b.id) || (!!a.imdbId && a.imdbId === b.imdbId);
 
+const pressed = new Map<string, boolean>(); // put there or taken off on this device, by title
+registerProfileCache('myList', () => pressed.clear());
+const titleOf = (i: Listed) => {
+  const id = isEpisode(i) ? i.showId! : i.id;
+  return {...i, id, imdbId: i.imdbId || id};
+};
+/** Is it there, without asking: by what was pressed here, else by the list read last (null: none was). */
+export const onMyListKept = (i: Listed, list: Listed[] | null): boolean | null =>
+  pressed.get(titleOf(i).imdbId) ?? (list ? list.some(x => sameTitle(x, titleOf(i))) : null);
+
 export const setMyList = async (profileId: string, i: Listed, on: boolean) => {
   const r = await send(profileId, i, on);
+  pressed.set(titleOf(i).imdbId, on);
   for (const fn of [...changedFns]) fn(i, on);
   return r;
 };
