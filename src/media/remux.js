@@ -743,8 +743,9 @@ const noteFetch = (job, k, now) => {
 };
 
 // A job dir name as dirName() writes it. The segment route refuses anything else, so
-// a name this pattern doesn't know is a stream whose every segment 404s.
-const DIR_RE = /^[a-z0-9]+-\d+(-(?:h264(?:-(?:720|480))?|copy)-\d+)?(-f4)?(-a\d+)?(-sd?[3-6])?$/;
+// a name this pattern doesn't know is a stream whose every segment 404s. (A file's date is
+// below 0 before 1970: a family film from tape, dated the day it was shot.)
+const DIR_RE = /^[a-z0-9]+--?\d+(-(?:h264(?:-(?:720|480))?|copy)-\d+)?(-f4)?(-a\d+)?(-sd?[3-6])?$/;
 const validDir = (dir) => DIR_RE.test(dir);
 
 const filePath = (dir, file) => {
