@@ -177,6 +177,12 @@ const timeOf = (name) => {
   return t;
 };
 const isSnapshotName = (name) => timeOf(name) !== null;
+// Newest first; what is dated more than a day ahead (made while the clock was wrong) comes
+// after all others, or it would pass for the newest until that day.
+const newestFirst = (snaps) => {
+  const line = Date.now() + DAY_MS;
+  return snaps.sort((a, b) => (a.createdAt > line) - (b.createdAt > line) || b.createdAt - a.createdAt);
+};
 
 // ---------------------------------------------------------- retention
 
@@ -473,7 +479,8 @@ const createSnapshot = async (opts) => {
   // its file would hold, all from ONE consistent VACUUM INTO copy, plus that copy as
   // sqlite/aurora.db.
   let sqlEntries = [];
-  try { sqlEntries = require("./sqlitestore").backupEntries(dataDir); } catch (e) { warnings.push(`the stores in SQLite could not be copied (${(e && e.message) || e}) — this snapshot does not hold them`); }
+  const broken = (name, why) => warnings.push(`${name} could not be read out of the database (${why}) — this snapshot does not hold it`);
+  try { sqlEntries = require("./sqlitestore").backupEntries(dataDir, broken); } catch (e) { warnings.push(`the stores in SQLite could not be copied (${(e && e.message) || e}) — this snapshot does not hold them`); }
   for (const e of sqlEntries) {
     // (an older JSON file still lying beside the database, its renaming refused at the
     // start: the rows are the truth, backupEntries leaves out what a newer file replaces)
@@ -567,11 +574,11 @@ const copyFromSnapshotsSync = (storeName, dirs) => {
     let names = [];
     try { names = fs.readdirSync(dir); } catch { continue; }
     for (const n of names) {
-      const at = timeOf(n);
-      if (at !== null) snaps.push({ name: n, at, path: path.join(dir, n) });
+      const createdAt = timeOf(n);
+      if (createdAt !== null) snaps.push({ name: n, createdAt, path: path.join(dir, n) });
     }
   }
-  snaps.sort((a, b) => b.at - a.at);
+  newestFirst(snaps);
   let tried = 0;
   let replaced = null;
   for (const sn of snaps) {
@@ -582,7 +589,7 @@ const copyFromSnapshotsSync = (storeName, dirs) => {
     if (!r.ok) continue;
     const data = r.entries.get(`data/${storeName}`);
     if (!data || readStore(storeName, data).bad) continue;
-    const hit = { text: data.toString("utf8"), at: sn.at, name: sn.name };
+    const hit = { text: data.toString("utf8"), at: sn.createdAt, name: sn.name };
     if (r.manifest.kind !== BEFORE_RESTORE) return hit;
     if (!replaced) replaced = hit;
   }
@@ -604,7 +611,7 @@ const list = async (backupDir) => {
       out.push({ name, path: path.join(backupDir, name), size: st.size, createdAt, mtimeMs: st.mtimeMs });
     } catch {}
   }
-  return out.sort((a, b) => b.createdAt - a.createdAt);
+  return newestFirst(out);
 };
 
 // Delete what the retention rule does not keep, and half-written leftovers older
@@ -911,7 +918,7 @@ const status = async () => {
 const newestGood = async (dirs) => {
   const all = [];
   for (const dir of dirs.filter(Boolean)) for (const s of await list(dir)) all.push({ ...s, dir });
-  all.sort((a, b) => b.createdAt - a.createdAt);
+  newestFirst(all);
   let replaced = null;
   for (const s of all) {
     const v = await verify(s.path);
@@ -1036,6 +1043,11 @@ const drillIfDue = async (now = Date.now()) => {
 // Returns { restored, preRestore, summary, configRestored }.
 const restoreLive = async ({ archivePath, dataDir, backupDir, root, withConfig = false, version = null, now = Date.now() } = {}) => {
   if (!archivePath || !dataDir || !backupDir) throw new Error("restoreLive needs archivePath, dataDir and backupDir");
+  const { atomicWriteSync, foreignOwnerOf, OWNER_FILE } = require("./jsonstore");
+  // (one that hangs, or listens on another port than this shell knows, answers nobody and would
+  // still save its memory over the restored files)
+  const owner = foreignOwnerOf(path.join(dataDir, "x"));
+  if (owner) throw new Error(`Aurora is running (process ${owner}) and holds ${dataDir}. Stop it first — nothing was changed. (If process ${owner} is not Aurora, delete ${OWNER_FILE} in that folder.)`);
   const gz = await fs.promises.readFile(archivePath);
   const check = await verifyBuffer(gz);
   if (!check.ok) throw new Error(`this snapshot is damaged (${check.error}) — nothing was changed`);
@@ -1054,7 +1066,6 @@ const restoreLive = async ({ archivePath, dataDir, backupDir, root, withConfig =
     if (parts[0] === "data") todo.push({ abs: path.join(dataDir, ...parts.slice(1)), from: f.path });
     else if (parts[0] === "config" && withConfig && root && parts.length === 2) todo.push({ abs: path.join(root, parts[1]), from: f.path, config: true });
   }
-  const { atomicWriteSync } = require("./jsonstore");
   const done = [];
   try {
     for (const t of todo) {
@@ -1071,6 +1082,7 @@ const restoreLive = async ({ archivePath, dataDir, backupDir, root, withConfig =
   }
   for (const t of todo) if (!t.config) for (const ext of [".good1", ".good2", ".start-empty"]) { try { fs.unlinkSync(t.abs + ext); } catch {} }
   const replaced = new Set(todo.map((t) => t.abs));
+  require("./sqlitestore").restored(dataDir, [...replaced].map((p) => path.relative(dataDir, p)));
   for (const n of fs.readdirSync(dataDir)) {
     if (!/-journal\.json$/i.test(n) || replaced.has(path.join(dataDir, n))) continue;
     for (const ext of ["", ".good1", ".good2"]) { try { fs.unlinkSync(path.join(dataDir, n + ext)); } catch {} }

@@ -190,11 +190,10 @@ const stripSecrets = (raw) => {
   return { buf: Buffer.from(JSON.stringify(cfg, null, 2) + "\n"), left };
 };
 
-// The archive, made once per round in a temporary folder.
-const stage = async (now) => {
+// The archive, made once per round in a temporary folder (`dir`).
+const stage = async (now, dir) => {
   const cfg = config();
   await require("./jsonstore").writePending();
-  const dir = fs.mkdtempSync(path.join(deps.tmpdir(), "aurora-drive-copies-"));
   const left = [".env"];
   const configFiles = [];
   try {
@@ -215,11 +214,13 @@ const stage = async (now) => {
       note: "A copy of the household's data from Aurora (src/lib/drivecopies.js). data/* goes into Aurora's data folder. config/config.json is the server's settings WITHOUT its secrets (the admin password, API keys, alert tokens) — put those back by hand; .env is not in this copy.",
     },
   });
-  return { dir, path: snap.path, name: snap.name, size: snap.size, sha256: snap.sha256, warnings: snap.warnings, summary: snap.summary, secretsLeftOut: left };
+  return { path: snap.path, name: snap.name, size: snap.size, sha256: snap.sha256, warnings: snap.warnings, summary: snap.summary, secretsLeftOut: left };
 };
 
 const short = (e) => String((e && e.message) || e || "").slice(0, 300);
 const copyRows = (copies) => (copies || []).slice(0, 20).map((c) => ({ name: c.name, size: c.size, createdAt: c.createdAt, ok: !!c.ok, error: c.ok ? null : c.error || "damaged", summary: c.summary || null, version: c.version || null, kind: c.kind || null }));
+
+const failedCopy = (rec, now, error) => Object.assign(rec, { result: "failed", why: null, note: null, error, lastFailedAt: now });
 
 // One drive: the copy, its check, its rotation — in a child process.
 const copyTo = async (t, staged, now) => {
@@ -240,7 +241,7 @@ const copyTo = async (t, staged, now) => {
   } else if (res && (res.timeout || res.busy)) {
     skip("not-answering", `The drive did not answer in ${Math.round((t.network ? TIMEOUT.network : TIMEOUT.local) / SEC)} s — tried again in half an hour.`);
   } else {
-    Object.assign(rec, { result: "failed", why: null, note: null, error: short(res && res.error) || "the copy failed", lastFailedAt: now });
+    failedCopy(rec, now, short(res && res.error) || "the copy failed");
   }
   return rec;
 };
@@ -256,14 +257,21 @@ const run = ({ force = false, why = "the daily copy" } = {}) => {
     const all = (await targets()).filter((t) => !t.covered);
     const due = all.filter((t) => force || isDue(driveState(t.id), now, time));
     if (!due.length) return { made: 0, skipped: 0, failed: 0, drives: 0 };
+    let dir = null;
     let staged;
+    const tidy = () => { if (dir) { try { fs.rmSync(dir, { recursive: true, force: true }); } catch {} } };
     try {
-      staged = await stage(now);
+      dir = fs.mkdtempSync(path.join(deps.tmpdir(), "aurora-drive-copies-"));
+      staged = await stage(now, dir);
     } catch (e) {
+      tidy();
       const st = loadState();
       st.lastRun = { at: now, ok: false, error: short(e), why };
+      // (no drive got its copy: each is tried again and judged as after a copy that failed)
+      for (const t of due) failedCopy(driveState(t.id), now, short(e)).lastAttemptAt = now;
       saveState();
       console.error(`[drive-copies] the copy could not be made: ${short(e)}`);
+      judge(all, now);
       throw e;
     }
     let made = 0; let skipped = 0; let failed = 0;
@@ -276,9 +284,7 @@ const run = ({ force = false, why = "the daily copy" } = {}) => {
         else failed++;
         saveState();
       }
-    } finally {
-      try { fs.rmSync(staged.dir, { recursive: true, force: true }); } catch {}
-    }
+    } finally { tidy(); }
     const st = loadState();
     // (also when it had shrunk: said once and rotated nothing away, as the daily backup
     // does; against the numbers from before, every copy after it would do so for good)
