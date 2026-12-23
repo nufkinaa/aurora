@@ -289,6 +289,7 @@ export default function AppRoot({ui}: {ui: RootUi}) {
       // the phone must not be asked for again here — and is dropped once the
       // server lets the profile in.
       const land = async (profileId: string, forced = false) => {
+        setNotice(''); // (they are in: why they had to start over is not for the next time somebody leaves)
         if (forced) {
           setReset({profileId, typed: null});
           go('reset');
