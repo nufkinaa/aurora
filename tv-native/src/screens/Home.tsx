@@ -209,6 +209,9 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
     [heroH, height, rowH, rowY],
   );
   const focusRow = useRef(-1); // the shelf focus is on; -1: the first screen's buttons
+  // It may stand elsewhere in a new answer (Continue Watching above it came to its end).
+  const focusId = useRef('');
+  if (focusRow.current >= 0) focusRow.current = rows.findIndex(r => r.id === focusId.current);
   const syncTargets = useCallback(() => {
     const L = measured();
     column.current?.setTargets(columnTargets(L, colH.current, spacing.pageY));
@@ -232,6 +235,7 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
   const toRow = useCallback(
     (index: number) => {
       focusRow.current = index;
+      focusId.current = rowsRef.current[index]?.id;
       const rest = restOffset(index, measured(), colH.current, spacing.pageY);
       if (rest == null) return;
       // Should never print: the slide brings in a shelf that is not mounted yet.
