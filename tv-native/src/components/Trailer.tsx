@@ -8,7 +8,7 @@ import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {StyleSheet, View, ViewStyle, StyleProp} from 'react-native';
 import Video, {OnBufferData, OnPlaybackStateChangedData, OnProgressData, OnVideoErrorData, SelectedTrack, SelectedTrackType, ViewType} from 'react-native-video';
 import {lastLineKbps} from '../av';
-import {refreshTrailer, ResolvedTrailer, trailerPlayFailed} from '../trailers';
+import {isOldTrailer, refreshTrailer, ResolvedTrailer, trailerPlayFailed} from '../trailers';
 import {track} from '../usage';
 
 // 'waiting': it stands still until more of it is here.
@@ -36,6 +36,7 @@ const zoomed = (k: number): ViewStyle => {
   return {position: 'absolute', left: over, top: over, width: all, height: all};
 };
 
+const ADDRESS = /IO_(BAD_HTTP_STATUS|FILE_NOT_FOUND)/; // (ExoPlayer's names: refused, or gone from this TV)
 const errText = (e: OnVideoErrorData) => {
   const x = (e && (e as {error?: Record<string, unknown>}).error) || {};
   return String(x.errorCode || '') + ' ' + String(x.errorString || x.errorException || x.error || 'player error');
@@ -116,7 +117,9 @@ export default function TrailerFrame({
       // A YouTube stream turned away part-way (403 after about a minute on
       // some videos): resolve the same video again, once, and carry on from
       // where it was. (Not Home's: it would stand still for as long as that takes.)
-      if (!hero && src.source === 'youtube' && started.current && !retried.current) {
+      // The same for one that lay ready for a while and is refused before it began.
+      const again = src.source === 'youtube' && (started.current || (ADDRESS.test(reason) && isOldTrailer(src)));
+      if (!hero && again && !retried.current) {
         retried.current = true;
         onState('waiting');
         const at = pos.current;
@@ -128,7 +131,7 @@ export default function TrailerFrame({
           return;
         }
       }
-      trailerPlayFailed(src, reason, hero && started.current);
+      trailerPlayFailed(src, reason, hero && again);
       onState('error');
     },
     [onState, src, hero],

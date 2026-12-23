@@ -117,6 +117,16 @@ test("Home's stopped part-way: a press on Trailer still has it, from a new addre
   expect(next.uri).not.toBe(first.uri);
 });
 
+test('what lay ready may no longer hold; what was given just now does', async () => {
+  const r = (await t.prepareTrailer(page()))!;
+  clock += 20_000;
+  expect(t.isOldTrailer(r)).toBe(false);
+  clock += 20 * MIN;
+  expect(await t.prepareTrailer(press)).toBe(r);
+  expect(t.isOldTrailer(r)).toBe(true);
+  expect(t.isOldTrailer((await t.refreshTrailer(r))!)).toBe(false);
+});
+
 test("a phone looks nothing up: YouTube's own app plays it there", async () => {
   (globalThis as {__AURORA_PHONE__?: boolean}).__AURORA_PHONE__ = true;
   expect(await t.prepareTrailer(page())).toBeNull();

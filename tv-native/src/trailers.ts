@@ -179,6 +179,9 @@ export const trailerPlayFailed = (t: ResolvedTrailer, reason: string, begun = fa
   reportTrailerFailure({imdbId: t.imdbId, source: t.source, stage: 'play', why: reason, id: t.ytId});
 };
 
+/** Its address was not given just now: it may no longer hold, or Android has cleared away what lay ready. */
+export const isOldTrailer = (t: ResolvedTrailer) => Date.now() - (resolved.get(t.ytId || '')?.at || 0) > LINE_MS;
+
 // A YouTube stream refused part-way (the extractor's current client has its
 // stream URLs turned away after about a minute on some videos, HTTP 403 —
 // NewPipe issue #13824): the same key resolved again, fresh. Null for Apple

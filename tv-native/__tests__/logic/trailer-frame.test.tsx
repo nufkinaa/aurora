@@ -14,7 +14,9 @@ jest.mock('react-native-video', () => ({
   SelectedTrackType: {DISABLED: 'disabled'},
   ViewType: {SURFACE: 1},
 }));
+let mockOld = false;
 jest.mock('../../src/trailers', () => ({
+  isOldTrailer: () => mockOld,
   prepareTrailer: async () => ({uri: 'file://a.mpd', type: 'mpd', source: 'youtube', kind: 'dash', quality: 1080, imdbId: 'tt1', ytId: 'videoAAAA'}),
   refreshTrailer: () => new Promise(r => (mockFresh = r)),
   trailerPlayFailed: (...a: unknown[]) => mockFailed(...a),
@@ -59,6 +61,7 @@ beforeEach(() => {
   said = [];
   mockVideo = null;
   mockLine = null;
+  mockOld = false;
   mockFailed.mockClear();
   jest.spyOn(console, 'log').mockImplementation(() => {});
 });
@@ -91,6 +94,43 @@ test('refused part-way: got again, and on from there; it waits meanwhile', async
   await act(async () => mockFresh({...YT, uri: 'file://b.mpd'}));
   expect(mockVideo.source).toMatchObject({uri: 'file://b.mpd', startPosition: 61400});
   expect(mockFailed).not.toHaveBeenCalled();
+});
+
+test('it lay ready for a while and its address no longer holds: got again, once, and the video is not given up', async () => {
+  const gone = {error: {errorCode: '22005', errorString: 'ExoPlaybackException: ERROR_CODE_IO_FILE_NOT_FOUND'}};
+  for (const e of [refused, gone]) {
+    said = [];
+    mockOld = true;
+    await open();
+    await act(async () => void mockVideo.onError(e));
+    expect(said).toEqual(['waiting']);
+    mockOld = false;
+    await act(async () => mockFresh({...YT, uri: 'file://b.mpd'}));
+    expect(mockVideo.source).toMatchObject({uri: 'file://b.mpd', startPosition: undefined});
+    expect(mockFailed).not.toHaveBeenCalled();
+  }
+  await act(async () => void mockVideo.onError(refused)); // (the new one too)
+  expect(said).toEqual(['waiting', 'error']);
+  expect(mockFailed).toHaveBeenCalledWith(expect.objectContaining({uri: 'file://b.mpd'}), expect.stringContaining('BAD_HTTP_STATUS'), false);
+});
+
+test('refused though it was given just now, or not to be decoded: another one, at once', async () => {
+  await open();
+  await act(async () => void mockVideo.onError(refused));
+  expect(said).toEqual(['error']);
+  mockOld = true;
+  await open();
+  await act(async () => void mockVideo.onError({error: {errorCode: '24003', errorString: 'ERROR_CODE_DECODING_FAILED'}}));
+  expect(said).toEqual(['error', 'error']);
+  expect(mockFailed.mock.calls.map(c => c[2])).toEqual([false, false]);
+});
+
+test("Home's lay ready too long: a press on Trailer still has the video", async () => {
+  mockOld = true;
+  await open({hero: true, muted: true});
+  await act(async () => void mockVideo.onError(refused));
+  expect(said).toEqual(['error']);
+  expect(mockFailed).toHaveBeenCalledWith(YT, expect.stringContaining('BAD_HTTP_STATUS'), true);
 });
 
 test("Home's does not stand still for that: it is over at once", async () => {
