@@ -1,6 +1,7 @@
 // The title that carries a page, beside the page and not in it: what draws it listens here, so another
 // title re-renders the picture and the words and no shelf.
 import type {HeroItem} from './api';
+import {itemKey, MergeItem} from './homeMerge';
 import {whenSettled} from './settle';
 
 const REST_MS = 180;
@@ -8,8 +9,8 @@ const MEANT_MS = 450;
 export type Lead<T = HeroItem> = {
   get: () => T | null;
   subscribe: (fn: () => void) => () => void;
-  /** This title, now. */
-  set: (item: T | null) => void;
+  /** This title, now. `asked`: by a press, and the next press is for the new one. */
+  set: (item: T | null, asked?: boolean) => void;
   /** This title, from within the drawing of the page itself; who listens already hears of it after that (`tell`). */
   put: (item: T | null) => void;
   tell: () => void;
@@ -26,15 +27,17 @@ export function makeLead<T = HeroItem>(): Lead<T> {
   const tell = () => {
     for (const fn of [...subs]) fn();
   };
+  const key = (item: T | null) => itemKey(item as MergeItem | null);
   const put = (item: T | null) => {
-    was = {at: Date.now(), item: shown};
+    if (key(item) !== key(shown)) was = {at: Date.now(), item: shown};
     shown = item;
   };
-  const set = (item: T | null) => {
+  const set = (item: T | null, asked = false) => {
     off?.();
     off = null;
     if (item === shown) return;
     put(item);
+    if (asked) was.item = null;
     tell();
   };
   return {

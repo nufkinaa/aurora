@@ -6,6 +6,7 @@ import {AppState} from 'react-native';
 import {api, mediaHeaders} from '../../api';
 import {setPlayingContext} from '../../errors';
 import {stallClockFirstFrame, stallClockFor, stallClockNew, stallClockOff, stallClockOn, STALL_MARK_MS} from '../../playerRules';
+import {notePlayed} from '../../playedHere';
 import {holdLibraryRefresh, reportActivity} from '../../realtime';
 import {startupOf, stepsText} from '../../startline';
 import {playFreeze, seeking} from '../../telemetry';
@@ -45,6 +46,7 @@ export const addReport = (p: Session) => {
   // Never over a history that could not be read.
   p.save = () => {
     if (p.historyUnread || !p.moved || !p.cur || !p.dur) return;
+    notePlayed(p.id, p.cur, p.dur, p.credits);
     api.noteProgress(p.profileId, p.id, p.cur, p.dur);
     api.saveProgress(p.profileId, p.id, p.cur, p.dur, p.streamCard()).catch(() => {});
   };

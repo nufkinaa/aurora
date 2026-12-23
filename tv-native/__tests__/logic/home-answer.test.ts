@@ -3,7 +3,10 @@ jest.mock('../../src/homeScreen', () => ({syncHomeScreen: () => {}}));
 jest.mock('../../src/realtime', () => ({onMessage: () => () => {}, setHomeOnScreen: () => {}}));
 jest.mock('../../src/overlay', () => ({overlayOpen: () => false}));
 jest.mock('../../src/perfTier', () => ({readsAloud: async () => false}));
-import {mergeAnswer, withBegun} from '../../src/useHome';
+import React from 'react';
+import TestRenderer, {act} from 'react-test-renderer';
+import {api} from '../../src/api';
+import {mergeAnswer, useHome, withBegun} from '../../src/useHome';
 
 const some = (s: string) => s.split('').map(id => ({id, title: id}));
 const home = (hero: string, watching: string | null, ...shelves: string[]) =>
@@ -40,8 +43,10 @@ test('…but not while somebody is on a shelf: it waits, and nothing is drawn me
   }
   // Home is left: nobody sees it come in
   expect(ids(mergeAnswer(shown, fresh, 'away', on).home)[0]).toBe('continue:w');
-  // a phone scrolled down
-  expect(mergeAnswer(shown, fresh, 'quiet', {...see('r1'), heroVisible: false}).home).toBe(shown);
+  // …or they have only just come back to that shelf
+  expect(ids(mergeAnswer(shown, fresh, 'quiet', {...on, still: true}).home)[0]).toBe('continue:w');
+  // a phone scrolled down: its list would stand somewhere else
+  for (const mode of ['quiet', 'away'] as const) expect(mergeAnswer(shown, fresh, mode, {...see('r1'), heroVisible: false}).home).toBe(shown);
   expect(ids(mergeAnswer(shown, fresh, 'quiet', see('r0')).home)[0]).toBe('continue:w');
 });
 
@@ -52,4 +57,17 @@ test('begun here a moment ago: it stands first at once, and the answer takes its
   expect(ids(shown)).toEqual(['continue:x', 'r0:kl']);
   const r = mergeAnswer(shown, home('abc', 'xw', 'kl'), 'quiet', see('continue'));
   expect(ids(r.home)).toEqual(['continue:xw', 'r0:kl']);
+});
+
+test('the first answer is asked for after nothing was done here', async () => {
+  const seen: number[] = [];
+  jest.spyOn(api, 'home').mockResolvedValue(home('abc', null, 'kl'));
+  const Page = () => {
+    const h = useHome('p1', true, {current: () => ({})});
+    seen.push(h.asOf.current);
+    return null;
+  };
+  await act(async () => void TestRenderer.create(React.createElement(Page)));
+  expect(seen.length).toBeGreaterThan(1);
+  expect(new Set(seen).size).toBe(1);
 });

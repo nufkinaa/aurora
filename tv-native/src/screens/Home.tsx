@@ -70,7 +70,7 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
   const heroH = homeHeroH(height, GAP);
   // Pushed screens freeze rendering, not timers: everything below that waits asks this first.
   const live = useIsLive();
-  const lookNow = useRef<() => Look>(() => ({}));
+  const lookNow = useRef<() => Look & {still?: boolean}>(() => ({}));
   const {data, audience, asOf, begun, error, retry, remove, viewMoved} = useHome(profileId, live, lookNow);
   useUpdateOffer(live);
   const parties = useParties(live, profileId);
@@ -171,7 +171,7 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
   const focusRow = useRef(-1); // the shelf that has the focus; -1: the first screen's buttons
   const onButtons = useRef(false);
   const untouched = useRef(true); // since Home came on
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (live) untouched.current = true;
   }, [live]);
   const inView = () => focusRow.current < 1 && !railOpen() && !overlayOpen();
@@ -189,11 +189,9 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
     live,
     may: () => inView() && !film.get(),
     soon: i => artIdle('lead', () => [heroArt(i), logoArt(imdbOf(i))]),
+    played: begun,
     // what they have just seen a part of is the first thing to go on with
-    played: card => {
-      toFirst.current = true;
-      begun(card);
-    },
+    began: () => void (toFirst.current = untouched.current && focusRow.current < 0),
     again: left => {
       if (!left || overlayOpen() || railOpen()) return;
       untouched.current = true;
@@ -215,7 +213,9 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
   useEffect(() => {
     const on = going.get();
     const now = on && rows[0]?.items.find(i => itemKey(i) === itemKey(on)); // (what a new answer says of it)
-    if (now) going.set(now);
+    if (!now) return;
+    going.put(now); // (and one the ring is on its way to still comes)
+    going.tell();
   }, [rows, going]);
 
   const watch = useCallback(
@@ -299,13 +299,16 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
   // ---- where focus is -----------------------------------------------------------------------------------------
   const lastCard = useRef(new Map<string, number>()).current; // by shelf id
   const focusKey = useRef<string | null>(null);
+  const moved = useRef(false); // that shelf has another place now: the column follows once it lies there
   const focusId = useRef(''); // the shelf's own name: Continue Watching may come in above it while Home is away
   useLayoutEffect(() => {
     const at = focusRow.current < 0 ? -1 : rows.findIndex(r => r.id === focusId.current);
-    if (at >= 0) focusRow.current = at;
+    if (at < 0 || at === focusRow.current) return;
+    focusRow.current = at;
+    moved.current = true;
   }, [rows]);
-  lookNow.current = () =>
-    lookOf({
+  lookNow.current = () => ({
+    ...lookOf({
       rows,
       layout: layoutNow(),
       rest: travelled.current,
@@ -313,7 +316,9 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
       focusRow: focusRow.current,
       focusKey: rows[0]?.id === CONTINUE && follows() && !lastCard.get(CONTINUE) ? null : focusKey.current,
       geomOf: id => shelfGeom(id === CONTINUE, width),
-    });
+    }),
+    still: untouched.current,
+  });
   const onCard = useCallback(
     (item: HeroItem, index: number) => {
       const row = rowsRef.current[index];
@@ -395,6 +400,10 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
           markLaunch('usable');
         }
         syncTargets();
+        if (moved.current && i === focusRow.current) {
+          moved.current = false;
+          requestAnimationFrame(() => focusRow.current >= 0 && toRow(focusRow.current)); // (the others have said where they lie, too)
+        }
       }}>
       <Row
         title={r.title}

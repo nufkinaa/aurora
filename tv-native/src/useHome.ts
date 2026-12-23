@@ -45,8 +45,9 @@ const withBack = (h: Home, item: HeroItem, at: number): Home => ({
 /** The new answer over what is shown (homeMerge.ts), with two rules of this page's own. The suggestions are the
  *  answer's: which one is on show, and for how long, is useSuggestion.ts's to say. And Continue Watching, when it
  *  is new (somebody has begun the first thing there is to go on with), stands first; not over a shelf that
- *  somebody is on: then it `waits` until they are not, or until Home is left. */
-export function mergeAnswer(prev: Home, fresh: Home, mode: Mode, seen: Look): {home: Home; pending: boolean; waits?: boolean; held: number} {
+ *  somebody is on: then it `waits` until they are not, or until Home is left. (`still`: they have only just
+ *  come back to that shelf and pressed nothing: it comes in, and the page keeps the shelf in its place.) */
+export function mergeAnswer(prev: Home, fresh: Home, mode: Mode, seen: Look & {still?: boolean}): {home: Home; pending: boolean; waits?: boolean; held: number} {
   const going = (h: Home) => h.rows.find(r => r.id === CONTINUE && r.items.length);
   const had = !!going(prev);
   const hero = prev.hero.length === fresh.hero.length && prev.hero.every((x, i) => sameItem(x, fresh.hero[i])) ? prev.hero : fresh.hero;
@@ -56,7 +57,7 @@ export function mergeAnswer(prev: Home, fresh: Home, mode: Mode, seen: Look): {h
   const mine = going(home);
   if (had || !mine || home.rows[0] === mine) return {home, pending: m.pending, held: m.held};
   const rest = home.rows.filter(r => r !== mine);
-  if (mode === 'away' || (!seen.focus && seen.heroVisible !== false)) return {home: {...home, rows: [mine, ...rest]}, pending: m.pending, held: m.held};
+  if (seen.focus ? mode === 'away' || seen.still : seen.heroVisible !== false) return {home: {...home, rows: [mine, ...rest]}, pending: m.pending, held: m.held};
   const same = home.hero === prev.hero && rest.length === prev.rows.length && rest.every((r, i) => r === prev.rows[i]);
   return {home: same ? prev : {...home, rows: rest}, pending: mode === 'quiet' && m.pending, waits: true, held: m.held};
 }
@@ -88,7 +89,7 @@ export function useHome(profileId: string, live: boolean, look: React.RefObject<
   const shownAud = useRef<string | null>(first.current ? first.current.audience : null);
   // how much had been watched, marked or removed here (api.ts) when the last read began, and the one on screen
   const readGen = useRef(-1);
-  const asOf = useRef(-1);
+  const asOf = useRef(historyGeneration());
   const liveRef = useRef(live);
   liveRef.current = live;
 

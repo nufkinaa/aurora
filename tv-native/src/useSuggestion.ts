@@ -18,9 +18,8 @@ const NEW_VISIT_MS = 30 * 60_000;
 /** Back on Home, an answer that comes this soon is about what they did meanwhile. */
 const BACK_MS = 15_000;
 const NEXT_MS = 1500;
-// (what the server calls begun, and what it calls seen: src/media/continuerow.js)
+// (what the server calls begun: src/media/continuerow.js)
 const BEGUN_S = 10;
-const SEEN = 0.92;
 
 type Rules = {
   profileId: string;
@@ -37,6 +36,8 @@ type Rules = {
   soon: (i: HeroItem) => void;
   /** they are back from having played the one on show, and are in the middle of it: its card */
   played: (i: HeroItem) => void;
+  /** just back, and the one that stood there is in Continue Watching now */
+  began?: () => void;
   /** they were away for long. `left`: they had left Aurora, not only Home */
   again?: (left: boolean) => void;
 };
@@ -64,7 +65,10 @@ export function useSuggestion(rules: Rules) {
     const strict = said || madeFor.current !== audience.current;
     madeFor.current = audience.current;
     knew.current = asOf.current;
-    lead.set(staysOn(data, lead.get(), isGone, strict) || insteadOf(lead.get(), now.current, picks));
+    const on = lead.get();
+    const to = staysOn(data, on, isGone, strict) || insteadOf(on, now.current, picks);
+    if (on && data && itemKey(to) !== itemKey(on) && Date.now() - backAt.current < BACK_MS && !picksOf({...data, hero: [on]}).length) r.current.began?.();
+    lead.set(to);
     now.current = picks;
   }, [data, picks, isGone, audience, asOf, lead]);
 
@@ -113,7 +117,7 @@ export function useSuggestion(rules: Rules) {
       if (p && at && at.position > BEGUN_S) {
         const {why, ...card} = p.item;
         setGone(g => [...g, itemKey(p.item)]);
-        if (at.position < at.duration * SEEN) r.current.played({...card, id: p.copy, source: card.source === 'stream' ? 'downloaded' : card.source, progress: {position: at.position, duration: at.duration, updatedAt: at.at}});
+        if (!at.over) r.current.played({...card, id: p.copy, source: card.source === 'stream' ? 'downloaded' : card.source, progress: {position: at.position, duration: at.duration, updatedAt: at.at}});
       } else if (long) lead.set(nextOf(now.current, lead.get()) || lead.get());
       if (long) r.current.again?.(app);
     };
@@ -123,7 +127,7 @@ export function useSuggestion(rules: Rules) {
   }, [live, lead]);
 
   // ---- what its menu offers ----
-  const another = useCallback((by: 1 | -1 = 1) => void lead.set(nextOf(now.current, lead.get(), by) || lead.get()), [lead]);
+  const another = useCallback((by: 1 | -1 = 1) => void lead.set(nextOf(now.current, lead.get(), by) || lead.get(), true), [lead]);
   const dismiss = useCallback(
     (i: HeroItem) => {
       const say = (verdict: Verdict | null) => api.tasteAnswer(profileId, {imdbId: String(i.imdbId), id: i.id, title: i.title, verdict});
@@ -136,7 +140,7 @@ export function useSuggestion(rules: Rules) {
             say(null).then(
               () => {
                 setGone(g => g.filter(k => k !== key));
-                lead.set(i);
+                lead.set(i, true);
               },
               () => showToast("Couldn't undo that"),
             );

@@ -6,7 +6,6 @@ import {PixelRatio} from 'react-native';
 import {httpFailed} from './telemetry'; // [analytics] (telemetry.ts imports nothing of the app's)
 import {trailRequest} from './trail'; // [report trail] (imports nothing of the app's)
 import {takeBlur} from './blur';
-import {notePlayed} from './playedHere';
 import {registerProfileCache} from './profileScope';
 import {tooManyWait, TOO_MANY_RETRIES} from './serverManners';
 import {pickServerPatiently} from './serverPick';
@@ -2033,7 +2032,6 @@ export const api = {
     // [round 3] a save that did not arrive (no line, a 502) goes again, as of
     // the moment it was made, unless a newer save of this title went since
     // (progressRetry.ts)
-    if (!extra) notePlayed(itemId, position, duration);
     const key = `${profileId}|${itemId}`;
     const seq = (saveSeq.get(key) || 0) + 1;
     saveSeq.set(key, seq);

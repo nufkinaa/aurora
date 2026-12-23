@@ -33,7 +33,7 @@ const asOf = {current: 0};
 let card: any;
 const events: string[] = [];
 const Page = ({data, live = true}: {data: any; live?: boolean}) => {
-  api = useSuggestion({profileId: who, data, audience, asOf, live, may: () => true, soon: i => void events.push(`soon ${i.id}`), played: i => void (card = i), again: left => void events.push(`again ${left}`)});
+  api = useSuggestion({profileId: who, data, audience, asOf, live, may: () => true, soon: i => void events.push(`soon ${i.id}`), played: i => void (card = i), began: () => void events.push('began'), again: left => void events.push(`again ${left}`)});
   return null;
 };
 const on = () => api.lead.get()?.id ?? null;
@@ -138,8 +138,12 @@ describe('played from here, and back', () => {
     expect(card).toMatchObject({id: 'file-a', imdbId: 'tt-a', title: 'a', progress: {position: 600, duration: 6000}});
     expect(card.why).toBeUndefined();
   });
-  test('seen to its end: it goes, and there is nothing to go on with', async () => {
-    await back('a', () => notePlayed('a', 5900, 6000));
+  test.each([
+    ['', () => notePlayed('a', 5900, 6000)],
+    [', which is where its credits begin', () => notePlayed('a', 5400, 6000, 5390)],
+    [', and into the next film', () => (notePlayed('a', 5900, 6000), notePlayed('other', 600, 6000))],
+  ])('seen to its end%s: it goes, and there is nothing to go on with', async (_, stops) => {
+    await back('a', stops);
     expect([on(), card]).toEqual(['b', null]);
   });
   test.each([
@@ -162,16 +166,45 @@ test('marked as watched in its own menu: the answer that knows of it leaves it o
   expect(on()).toBe('b');
 });
 
-test('a press in the very moment it changed was meant for the title that stood there', async () => {
+test('the first answer of the day is not about anything done here: what stands there stays', async () => {
+  asOf.current = 7;
+  const tree = await open(home('abc'));
+  await wait(2000);
+  await show(tree, home('vwx'));
+  expect(on()).toBe('a');
+});
+
+test('just back, and the answer has it in Continue Watching: Home hears of it; later on it does not', async () => {
+  const tree = await open(home('abc'));
+  await show(tree, home('abc'), false);
+  await wait(600_000);
+  await show(tree, home('abc'));
+  await wait(3000);
+  await show(tree, home('bc', 'a'));
+  expect([on(), events.filter(e => e === 'began')]).toEqual(['b', ['began']]);
+  await wait(60_000);
+  await show(tree, home('c', 'ab')); // (watched on a phone meanwhile)
+  expect([on(), events.filter(e => e === 'began').length]).toEqual(['c', 1]);
+});
+
+test('a press in the very moment it changed was meant for the title that stood there', () => {
   jest.setSystemTime(1_000_000);
-  const lead = makeLead<string>();
-  lead.put('a');
-  expect(lead.meant('a')).toBe('a');
+  const [a, b] = [film('a'), film('b')];
+  const lead = makeLead();
+  lead.put(a);
+  expect(lead.meant(a)).toBe(a);
   jest.setSystemTime(1_010_000);
-  lead.set('b');
-  expect(lead.meant('b')).toBe('a');
+  lead.set(b);
+  expect(lead.meant(b)).toBe(a);
   jest.setSystemTime(1_010_500);
-  expect(lead.meant('b')).toBe('b');
+  expect(lead.meant(b)).toBe(b);
+  // the same title, drawn anew
+  const anew = film('b');
+  lead.set(anew);
+  expect(lead.meant(anew)).toBe(anew);
+  // one they asked for themselves: they press what they see
+  lead.set(a, true);
+  expect(lead.meant(a)).toBe(a);
 });
 
 test('away for half an hour: it is a new visit, and says whether Aurora itself was left', async () => {
