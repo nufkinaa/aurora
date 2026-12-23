@@ -679,6 +679,30 @@ test("start empty on purpose (.start-empty) works for a store in SQLite too", { 
   }
 });
 
+test("the saves of an evening do not each begin the WAL anew (and wait for the disk): once in ten minutes, and all is there after a kill", { skip }, async () => {
+  const dir = tmp();
+  try {
+    const s = open(path.join(dir, "watch-sessions.json"), []);
+    const db = Q.dbFor(dir);
+    const begun = () => fs.readFileSync(path.join(dir, "aurora.db-wal")).readUInt32BE(12); // (how often, in its header)
+    const save = async () => { s.data.unshift(session(s.data.length)); s.flush(); assert.equal(await db.checkpoint(), true); };
+    await save(); // (after a start the first is a checkpoint)
+    await save();
+    const n = begun();
+    for (let i = 0; i < 5; i++) await save();
+    assert.equal(begun(), n);
+    const killed = path.join(dir, "killed");
+    fs.mkdirSync(killed);
+    for (const f of ["aurora.db", "aurora.db-wal"]) fs.copyFileSync(path.join(dir, f), path.join(killed, f));
+    same(JSON.parse(sq.exportFromFile(path.join(killed, "aurora.db"))["watch-sessions.json"].text), s.data);
+    db.checkpointedAt -= 10 * 60 * 1000;
+    await save();
+    await save();
+    assert.equal(begun(), n + 1, "ten minutes later");
+    forget(s);
+  } finally { rm(dir); }
+});
+
 test("the checkpoint worker runs without the server's preloads (-r …), and a process it ran in still exits by itself", { skip, timeout: 60000 }, () => {
   const dir = tmp();
   try {

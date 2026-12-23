@@ -17,7 +17,11 @@
 // JSON.parse(JSON.stringify(store.data)).
 //
 // WRITES. One transaction per store write, on the event loop, usually under a
-// millisecond; a worker thread checkpoints the WAL (the part that fsyncs).
+// millisecond; a worker thread brings the WAL to the disk (the part that fsyncs) and,
+// now and then, into the main file (a checkpoint). The first write after a checkpoint
+// begins the WAL anew and has to wait for an fsync itself: SQLite's order against damage by
+// a power cut. So checkpoints are few: after every write there was one, and everybody waited
+// for the disk at the next.
 //
 // FROM A JSON FILE, once per store: load it, write its rows in ONE transaction, read
 // them back and compare, commit only on a match, rename the file to
@@ -40,12 +44,13 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const crypto = require("crypto");
-const { sleepSync, md5, mtimeOf } = require("./util");
+const { sleepSync, md5, mtimeOf, since } = require("./util");
 
 const DB_NAME = "aurora.db";
 const SCHEMA_VERSION = 1;
 const BUSY_TIMEOUT_MS = 2000; // a writer waits at most this for another connection
-const CHECKPOINT_EVERY_MS = 5000; // while something changed
+const SYNC_EVERY_MS = 5000; // while something changed
+const CHECKPOINT_EVERY_MS = 10 * 60 * 1000;
 const WAL_LIMIT_BYTES = 64 * 1024 * 1024; // the WAL is truncated after a checkpoint beyond this
 const FALLBACK_AFTER_FAILURES = 3; // consecutive failed SQLite writes before a store goes back to JSON
 const OPEN_TRIES = 20; // x 100 ms: a database locked for a moment is not damaged
@@ -360,6 +365,7 @@ class Db {
     this.damaged = null; // it was damaged at open and set aside: { problem, keptAs }
     this.readOnly = false;
     this.dirty = false;
+    this.checkpointedAt = 0;
     this.worker = null;
     this.workerFailed = false;
     this.timer = null;
@@ -514,10 +520,10 @@ class Db {
     return this.stmts.rows.all(name);
   }
 
-  // ---- checkpoints, off the loop
+  // ---- what waits for the disk, off the loop
   _schedule() {
     if (this.timer || this.readOnly) return;
-    this.timer = setTimeout(() => { this.timer = null; this.checkpoint(); }, CHECKPOINT_EVERY_MS);
+    this.timer = setTimeout(() => { this.timer = null; this.checkpoint(); }, SYNC_EVERY_MS);
     this.timer.unref?.();
   }
 
@@ -570,8 +576,10 @@ class Db {
     this.dirty = false;
     let walBytes = 0;
     try { walBytes = fs.statSync(`${this.file}-wal`).size; } catch {}
-    const mode = walBytes > WAL_LIMIT_BYTES ? "TRUNCATE" : "PASSIVE";
-    return this.ask({ op: "checkpoint", mode }).then(() => true, () => {
+    const long = walBytes > WAL_LIMIT_BYTES;
+    const due = since(this.checkpointedAt) >= CHECKPOINT_EVERY_MS;
+    if (due) this.checkpointedAt = Date.now();
+    return this.ask(long || due ? { op: "checkpoint", mode: long ? "TRUNCATE" : "PASSIVE" } : { op: "sync" }).then(() => true, () => {
       // no worker: SQLite's own autocheckpoint has taken over
       return false;
     });
@@ -899,5 +907,5 @@ process.on("exit", closeAll);
 module.exports = {
   DB_NAME,
   loadEngine, switchedOff, backendFor, exportFromFile, snapshotTo, backupEntries, rowsAsFiles, restored, status, checkpointAll, closeAll, stamp, md5,
-  _internals: { hooks, plan, applied, rebuild, positions, newState, Backend, Db, dbs, dbFor, ck, CHECKPOINT_EVERY_MS, FALLBACK_AFTER_FAILURES },
+  _internals: { hooks, plan, applied, rebuild, positions, newState, Backend, Db, dbs, dbFor, ck, FALLBACK_AFTER_FAILURES },
 };

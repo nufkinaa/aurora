@@ -1014,7 +1014,8 @@ class JsonStore {
 
   // ------------------------------------------------ writing into SQLite
   // One transaction of what changed since the last write (Backend.write), on the loop:
-  // no fsync (the checkpoints are a worker's), so it is short. Unsaved and tried again
+  // no fsync (that is a worker's; only the first after a checkpoint has one, every ten
+  // minutes at most), so it is short. Unsaved and tried again
   // on a failure; after a few in a row the store goes back to its JSON file for the
   // rest of the run, and the next start imports it again.
   // good: "sync" | "async", how a due last-good copy is taken.
