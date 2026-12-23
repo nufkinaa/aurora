@@ -461,3 +461,21 @@ test("a jump while everyone waits for somebody: they wait there, and go on from 
   assert.deepEqual(log.filter((m) => m.data.kind === "resume").map((m) => m.id).sort(), ["g", "h", "k"], "nobody is left on a standing picture");
   assert.deepEqual([party.get(p.code).state.playing, party.get(p.code).state.position], [true, 700]);
 });
+
+test("the others go on to something above a child's age: the child is not taken along, and is not told what it is", () => {
+  reset();
+  const { log, send } = sentTo();
+  const p = three(send);
+  const mayOf = (id) => (id === "pk" || id === "pg" ? (item) => item.id !== "m-18" : null);
+  party.join(mkd("a", "Gil", "pg"), p.code, send, { device: "d" });
+  party.drop(mkd("a", "Gil", "pg"), send); // (away: comes back later)
+  log.length = 0;
+  party.setItem(mkd("h", "Elia", "pe"), { id: "lib2", title: "For all" }, send, mayOf);
+  assert.deepEqual(log.filter((m) => m.type === "party_item").map((m) => m.id).sort(), ["g", "k"], "one that fits: along");
+  log.length = 0;
+  party.setItem(mkd("h", "Elia", "pe"), { id: "m-18", title: "Not for children" }, send, mayOf);
+  assert.deepEqual(log.filter((m) => m.id === "k").map((m) => m.data), [{ type: "party_ended", code: p.code, reason: null }]);
+  assert.deepEqual(party.get(p.code).members.map((m) => m.name), ["Elia", "Dana"]);
+  assert.deepEqual(log.filter((m) => m.type === "party_item").map((m) => m.id), ["g"]);
+  assert.ok(party.setState(mkd("k", "Kim", "pk"), { playing: false, kind: "pause" }, send).error, "it is not in it any more");
+});

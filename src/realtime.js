@@ -631,7 +631,7 @@ const handleMessage = (client, data, ws) => {
       party.react(client, data, sendTo);
       break;
     case "party_item": {
-      const r = party.setItem(client, data.item, sendTo);
+      const r = party.setItem(client, data.item, sendTo, mayOf);
       if (r.error) send(ws, JSON.stringify({ type: "party_error", message: r.error }));
       else tellParties();
       break;
