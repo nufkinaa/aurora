@@ -102,3 +102,10 @@ test("config: a file saved by Notepad or PowerShell with a byte order mark is re
 test("config: a number in quotes is used, as the log says", () => {
   assert.deepEqual(readBack('{"downloadMinFreePercent": "20", "port": "4123"}', ["DOWNLOAD_MIN_FREE_PERCENT", "PORT"]), [20, 4123]);
 });
+
+test("config: every setting docs/configuration.md lists is known (\"sqlite\": false was called one that does nothing)", () => {
+  const doc = require("fs").readFileSync(require("path").join(__dirname, "..", "docs", "configuration.md"), "utf8").split("## `.env`")[0];
+  const listed = [...doc.matchAll(/^\| `([A-Za-z0-9]+)/gm)].map((m) => m[1]);
+  assert.ok(listed.includes("sqlite") && listed.length > 20);
+  assert.deepEqual(listed.filter((k) => !configcheck.SCHEMA[k]), []);
+});
