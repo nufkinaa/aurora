@@ -691,3 +691,47 @@ test("a save that failed, and the change taken back: what the disk holds is what
     rm(dir);
   }
 });
+
+test("a file that cannot be READ at the start (held by another program, or closed to this user) is not known to be damaged: nothing is written over it before it is kept", async () => {
+  const real = { ...I.io };
+  const copy = fs.copyFileSync;
+  const WHOLE = JSON.stringify({ marks: "years of them" });
+  for (const code of ["EBUSY", "EACCES"]) {
+    for (const name of ["intros.json", "settings.json"]) {
+      const dir = tmp();
+      const file = path.join(dir, name);
+      fs.writeFileSync(file, WHOLE);
+      let held = true;
+      const no = () => { throw Object.assign(new Error(`${code}: ${file}`), { code }); };
+      I.io.sleepSync = () => {};
+      I.io.readFileSync = (f, ...a) => (held && f === file ? no() : real.readFileSync(f, ...a));
+      fs.copyFileSync = (from, ...a) => (held && from === file ? no() : copy(from, ...a));
+      // (held open it cannot be moved either; a file closed to this user can, in a folder that is his)
+      I.io.renameSync = (from, to) => (held && code === "EBUSY" && (from === file || to === file) ? no() : real.renameSync(from, to));
+      let s;
+      const kept = () => files(dir).filter((n) => /\.corrupt-/.test(n)).map((n) => fs.readFileSync(path.join(dir, n), "utf8"));
+      try {
+        await quiet(async () => {
+          s = new JsonStore(file, {}, { backupLookup: () => null });
+          s.leaveSafeMode(); // (settings.json: "start it empty")
+          s.data.marks = "one new";
+          assert.equal(s.flush(), code === "EACCES", `${name} ${code}`);
+          if (code === "EBUSY") {
+            assert.equal(fs.readFileSync(file, "utf8"), WHOLE);
+            assert.deepEqual(js.status().unsaved, [name], "and the admin sees that it is not saved");
+            held = false;
+            assert.equal(await s.persist(), true);
+          }
+        });
+        assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), { marks: "one new" });
+        assert.deepEqual(kept(), [WHOLE], `${name} ${code}: the whole file is still there`);
+        assert.match(js.recoverySentence(I.readRecoveries(dir)[0]), /kept as .+\.corrupt-/);
+      } finally {
+        Object.assign(I.io, real);
+        fs.copyFileSync = copy;
+        if (s) forget(s);
+        rm(dir);
+      }
+    }
+  }
+});

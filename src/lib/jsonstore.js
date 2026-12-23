@@ -521,6 +521,7 @@ class JsonStore {
     this.failures = 0;
     this.safeMode = null; // { since, problem, keptAs } — never written while set
     this.recovered = null; // how this run's data was recovered, if it was
+    this._unread = false; // the file could not be read, nor copied: see _keepUnread
     this.lastSavedAt = 0;
     this.lastGoodAt = 0;
     this.writes = 0;
@@ -788,6 +789,7 @@ class JsonStore {
     if (!candidates.length && live.problem === "missing") return fallbackValue(); // a first start
 
     const keptAs = override ? override.keptAs || null : live.problem === "missing" || live.problem === "empty" ? null : this._copyAside();
+    this._unread = !override && !keptAs && /^unreadable/.test(live.problem);
     const dir = path.dirname(file);
     if (candidates.length) {
       const c = candidates[0];
@@ -798,16 +800,18 @@ class JsonStore {
       const text = JSON.stringify(c.data);
       this._size = text.length;
       if (this._digestOnLoad) this.loadedMd5 = md5(text);
-      try {
-        atomicWriteSync(file, text);
-        this._written = digest(text);
-      } catch (e) {
-        console.error(`Failed to save ${this.filePath}: ${e.message} (the restored copy is in memory; it will be written again)`);
-        this.dirty = true;
-        this._retryLater();
-      }
       this.recovered = rec;
       recordRecovery(dir, rec);
+      if (this._mayWrite()) {
+        try {
+          atomicWriteSync(file, text);
+          this._written = digest(text);
+        } catch (e) {
+          console.error(`Failed to save ${this.filePath}: ${e.message} (the restored copy is in memory; it will be written again)`);
+          this.dirty = true;
+          this._retryLater();
+        }
+      }
       return c.data;
     }
 
@@ -835,6 +839,26 @@ class JsonStore {
     } catch {
       return null;
     }
+  }
+
+  // A file that could not be read at the start (another program holds it; it is closed to
+  // this user) may well be whole: kept before anything is written over it. False: not yet.
+  _keepUnread() {
+    if (!this._unread || this.backend !== "json") return true;
+    if (fs.existsSync(this.filePath)) {
+      let to = this._copyAside();
+      if (!to) {
+        to = `${this.filePath}.corrupt-${Date.now()}`;
+        try { io.renameSync(this.filePath, to); } catch { return false; }
+      }
+      const { at } = this.recovered;
+      this.recovered.keptAs = path.basename(to);
+      console.warn(`[store] ${this.name}: the file that could not be read at the start is kept as ${this.recovered.keptAs}`);
+      const dir = path.dirname(this.filePath);
+      writeRecoveries(dir, readRecoveries(dir).map((r) => (r.store === this.name && r.at === at ? { ...r, keptAs: this.recovered.keptAs } : r)));
+    }
+    this._unread = false;
+    return true;
   }
 
   // A cache that cannot be read: kept beside it, said, forgotten.
@@ -892,7 +916,11 @@ class JsonStore {
   _mayWrite() {
     if (this.safeMode) return false;
     const other = foreignOwnerOf(this.filePath);
-    if (!other) return true;
+    if (!other) {
+      if (this._keepUnread()) return true;
+      this._failed(new Error("the file there can be neither read nor moved"));
+      return false;
+    }
     if (!refusedOnce.has(this.filePath)) {
       refusedOnce.add(this.filePath);
       console.warn(`[store] ${this.name}: not written — the running server (pid ${other}) owns this data folder`);
