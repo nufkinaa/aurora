@@ -69,7 +69,9 @@ export function refusalWords(e: RefusalLike | null | undefined, where: Where, ad
   if (status === 0) return {field: null, words: WORDS.offline};
   if (status === 429 || e?.code === 'limited') return {field: null, words: tooManyWords(e?.retryAfter)};
   const field: FieldName | null = e?.field ? FIELD_OF[e.field] || null : null;
-  if (where === 'signin' && (status === 401 || status === 400 || status === 403) && !e?.field) return {field: 'password', words: WORDS.badSignin};
+  // (a profile the admin locked: the server says so once the password was right, and with the same status)
+  const locked = /\blocked\b/.test(e?.message || '');
+  if (where === 'signin' && !locked && (status === 401 || status === 400 || status === 403) && !e?.field) return {field: 'password', words: WORDS.badSignin};
   const code = e?.code;
   if (code === 'mismatch') return {field: field || 'confirm', words: WORDS.mismatch};
   if (code === 'short') return {field: field || 'newPassword', words: `Use at least ${MIN_PASSWORD} characters.`};
