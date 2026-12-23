@@ -451,7 +451,7 @@ object HomeScreenRows {
   /**
    * What the job does: ask the server for this profile's home, turn it into
    * the two lists, and write them. Returns one line saying what happened
-   * (logged by the job; also what `refreshNow` hands back to JS).
+   * (logged by the job).
    *
    * It never writes on doubt. /api/home answers 200 with the GENERIC rows
    * when the profile's unlock token has died (they live in server memory),

@@ -21,10 +21,8 @@ import com.facebook.react.modules.core.PermissionAwareActivity
  *   mostly reserves such rows for partner apps, so it may not appear there.
  *
  * Every entry carries an `aurora://open?...` link that opens the app on that
- * title (the JS side reads it — homeScreen.ts). Both lists are REPLACED on
- * each call: the provider only ever shows this app its own rows, so deleting
- * "everything" deletes ours alone. The JS side only calls when the list has
- * actually changed.
+ * title (the JS side reads it — homeScreen.ts). Each call says the whole list;
+ * the JS side only calls when it has changed.
  *
  * This class is only the bridge. The writing itself lives in HomeScreenRows,
  * shared with the background job (HomeScreenJob) that keeps the rows fresh
@@ -90,21 +88,6 @@ class HomeScreenModule(private val ctx: ReactApplicationContext) : ReactContextB
     } catch (e: Exception) {
       promise.resolve(false)
     }
-  }
-
-  /**
-   * Runs the background job's work right now and says what it did — the way
-   * to test the native path without waiting three hours for the system.
-   */
-  @ReactMethod
-  fun refreshNow(promise: Promise) {
-    Thread {
-      try {
-        promise.resolve(HomeScreenRows.refresh(ctx.applicationContext))
-      } catch (e: Throwable) {
-        promise.resolve("failed: ${e.message}")
-      }
-    }.start()
   }
 
   // ---- "ready to watch" notifications (DownloadNotices.kt) ----

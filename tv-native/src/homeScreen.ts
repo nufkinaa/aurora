@@ -18,10 +18,8 @@ type Native = {
   setWatchNext: (items: object[], base: string | null, session: string | null) => Promise<number>;
   setChannel: (name: string, items: object[], base: string | null, session: string | null) => Promise<number>;
   clear: () => Promise<boolean>;
-  // 5.1.20+: who the background refresh job asks the server as, and a way to
-  // run that job's work on demand. Optional — an older native build has neither.
+  // 5.1.20+: who the background refresh job asks the server as.
   configure?: (base: string | null, session: string | null, profileId: string | null, profileToken: string | null) => Promise<boolean>;
-  refreshNow?: () => Promise<string>;
   // 5.1.28+: "ready to watch" notifications (DownloadNotices.kt).
   announceDownload?: (jobJson: string, base: string | null, session: string | null) => Promise<boolean>;
   setDownloadNotices?: (on: boolean) => Promise<boolean>;
