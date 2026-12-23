@@ -1383,7 +1383,9 @@ scanner.events.on("scanned", () => {
     // (only the profiles there are, not a state left behind for an id that is no profile)
     for (const id of Object.keys(store.data.state || {})) if (exists(id)) { ensureTitles(id); yield; }
   })()).catch((e) => console.warn("[profiles] title history fold failed:", e && e.message ? e.message : e));
-  try { keepForGone(); } catch (e) {
+});
+scanner.events.on("swapped", (before, after) => {
+  try { keepForGone(before, after); } catch (e) {
     console.warn("[profiles] lists and stars of gone files:", e && e.message ? e.message : e);
   }
 });
@@ -1391,14 +1393,9 @@ scanner.events.on("scanned", () => {
 // A library id that left the listing (the file deleted or renamed, or its film's other
 // file now stands for it): My List and the stars people have under it go on under the
 // title. (A drive that is away keeps its titles listed: scanner.js keepDownRoots.)
-let listed = null; // the lists as the last scan left them
 const titlesById = ({ movies, shows }) => new Map([...movies, ...shows].flatMap((t) => [t.id, ...(t.copies || [])].map((id) => [id, t])));
-const keepForGone = () => {
-  const { movies, shows } = scanner.index;
-  const before = listed;
-  listed = { movies, shows };
-  if (!before || (before.movies === movies && before.shows === shows)) return;
-  const here = titlesById(listed);
+const keepForGone = (before, after) => {
+  const here = titlesById(after);
   const gone = new Map(); // id -> the title, as My List keeps one that is not in the library
   for (const [id, t] of titlesById(before)) {
     const imdbId = here.has(id) ? null : t.imdbId || identityLib().imdbIdFor(t);

@@ -14,8 +14,10 @@ for (const id of ["ann", "bob"]) store.data.profiles.push({ id, name: id === "an
 const film = (id, title, year, more = {}) => ({ id, type: "movie", title, year, cover: null, genres: ["Drama"], videoUrl: "x", ...more });
 const show = (id, title, episodes) => ({ id, type: "show", title, year: null, cover: null, genres: [], seasons: [{ number: 1, episodes: episodes.map(([eid, n]) => ({ id: eid, season: 1, episode: n, title: `Episode ${n}`, videoUrl: "x" })) }] });
 const listing = (movies, shows = []) => {
+  const before = { movies: scanner.index.movies, shows: scanner.index.shows };
   Object.assign(scanner.index, { movies, shows });
   scanner.index.version++;
+  scanner.events.emit("swapped", before, scanner.index);
   scanner.events.emit("scanned", { changed: true });
 };
 
