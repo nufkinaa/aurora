@@ -7,11 +7,10 @@ import {useApp} from './AppContext';
 import {MyDownload} from './api';
 import {api, getBaseUrl} from './api';
 import {reportCaps} from './av'; // what this box can play (TV round 2026-10-19)
-import {onDownloadLanded, setDownloadNotices, setPersonReadyNotice} from './homeScreen';
+import {downloadsUnsure, onDownloadGone, onDownloadLanded, setDownloadNotices, setPersonReadyNotice} from './homeScreen';
 import {JUST_READ_MS, loadMe, patchMe, useMe} from './navSection';
 import {enterPerson, leavePerson, onPersonPrefs, personNow, refreshPerson, setProfileReadSink} from './personSync';
 import {readyText} from './readyNotice';
-import {downloadsUnsure, onDownloadGone} from './homeScreen';
 import {setPrefetchProfile, stopPrefetch} from './prefetch';
 import {connect, disconnect, onMessage, setIdentity} from './realtime';
 import {replaceEndedToast} from './replaceLogic';
