@@ -308,7 +308,7 @@ require("http").createServer((q, r) => { const said = { who: require("./src/who"
 });
 
 // ---------------------------------------------------------------- the made-up household
-const { execFileSync, spawn } = require("child_process");
+const { execFileSync, spawn, spawnSync } = require("child_process");
 const ROOT = path.join(__dirname, "..");
 const { which } = require("../tools/backend-perf/lib");
 const DAY = 86400000;
@@ -325,6 +325,46 @@ const workFolder = (t) => {
   fs.writeFileSync(path.join(work, "blur2-6-1x4", ".ready"), "0");
   return work;
 };
+
+// (a server whose code is only this; it finds its port in config.json)
+const tinyServer = (t, code) => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-answers-test-"));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  for (const d of ["tree/src", "tree/public", "seed", "films"]) fs.mkdirSync(path.join(tmp, d), { recursive: true });
+  for (const f of ["package.json", "CHANGELOG.md"]) fs.writeFileSync(path.join(tmp, "tree", f), "{}");
+  fs.writeFileSync(path.join(tmp, "tree", "server.js"), `const c = require("./config.json"), fs = require("fs"), http = require("http"), started = ${JSON.stringify(path.join(tmp, "started"))};\n${code}`);
+  const films = path.join(tmp, "films");
+  return { tmp, ref: path.join(tmp, "tree"), probe: "off", ds: { seedDir: path.join(tmp, "seed"), library: { movies: films, shows: films }, sessions: [{ profileId: "p", sid: "s" }] } };
+};
+
+test("a private server that is killed while it starts is reported at once, not after minutes", { skip: process.platform === "win32" && "Windows knows no signals", timeout: 60000 }, async (t) => {
+  const { tmp, ...opts } = tinyServer(t, 'process.kill(process.pid, "SIGKILL");');
+  await assert.rejects(start({ ...opts, bootTimeoutMs: 40000 }), /exited \(SIGKILL\) before it was up/);
+});
+
+test("a private server whose port was taken before it could listen is started again on another", { timeout: 60000 }, async (t) => {
+  const { tmp, ...opts } = tinyServer(t, `const serve = () => http.createServer((q, r) => r.end("me")).on("error", (e) => { console.error("[fatal] server failed to listen:", e.message); process.exit(1); }).listen(c.port, "127.0.0.1");
+if (fs.existsSync(started)) serve();
+else { fs.writeFileSync(started, ""); require("net").createServer().listen(c.port, "127.0.0.1", serve); }`);
+  const srv = await start(opts);
+  try { assert.equal(await (await fetch(srv.url)).text(), "me"); } finally { await srv.stop(); }
+});
+
+test("a lived-in household whose copying was stopped half way is not one to start from", { timeout: 60000 }, async (t) => {
+  const { tmp, ...opts } = tinyServer(t, 'http.createServer((q, r) => r.end(fs.readFileSync("data/last.json"))).listen(c.port, "127.0.0.1");');
+  const lived = `${opts.ds.seedDir}-lived`;
+  process.env.EFF_LIVED = "1";
+  t.after(() => { delete process.env.EFF_LIVED; });
+  fs.mkdirSync(lived);
+  fs.writeFileSync(path.join(lived, "first.json"), "{}");
+  await assert.rejects(start(opts).then((srv) => srv.stop()), /lived\.js/);
+  for (const f of ["last.json", ".dataset.json"]) fs.writeFileSync(path.join(lived, f), "{}");
+  const srv = await start(opts);
+  try {
+    assert.equal(await (await fetch(srv.url)).text(), "{}");
+    assert.equal(fs.existsSync(path.join(srv.root, "data", ".dataset.json")), false);
+  } finally { await srv.stop(); }
+});
 
 test("the made-up household: nothing is left for a server to make, and it is never older than a day", { skip: !which("ffmpeg") && "ffmpeg is not here" }, (t) => {
   const work = workFolder(t);
@@ -365,9 +405,14 @@ test("the made-up household: nothing is left for a server to make, and it is nev
 
 test("two runs that find the household missing at the same moment both get a whole one", { skip: !which("ffmpeg") && "ffmpeg is not here" }, async (t) => {
   const work = workFolder(t);
+  const killed = spawnSync(process.execPath, ["-e", ""]).pid; // (a run that was stopped while it made one)
+  for (const n of [`library2-6-1x4.${killed}`, `blur2-1200-60x10.${killed}`]) { fs.mkdirSync(path.join(work, n)); fs.writeFileSync(path.join(work, n, "a"), "a"); }
+  fs.writeFileSync(path.join(work, `${killed}-jit-sample.mkv`), "a");
+  const busy = `blur2-1200-60x10.${process.pid}`;
+  fs.mkdirSync(path.join(work, busy));
   const one = () => new Promise((ok) => { let out = ""; const c = spawn(process.execPath, household(work), { cwd: ROOT, env: { ...process.env, EFF_WORK: work, NODE_TEST_CONTEXT: undefined } }); c.stdout.on("data", (d) => { out += d; }); c.stderr.on("data", (d) => { out += d; }); c.on("close", (code) => ok({ code, out })); });
   for (const r of await Promise.all([one(), one(), one()])) assert.equal(r.code, 0, r.out);
-  assert.deepEqual(fs.readdirSync(work).filter((n) => /\.\d+$|^\d+-/.test(n)), [], "nothing half made is left");
+  assert.deepEqual(fs.readdirSync(work).filter((n) => /\.\d+$|^\d+-/.test(n)), [busy], "nothing half made is left, but what somebody is making now");
   const films = path.join(work, "library2-6-1x4", "movies");
   assert.equal(fs.readdirSync(films).length, 7);
   for (const d of fs.readdirSync(films)) assert.ok(fs.statSync(path.join(films, d, `${d}.mkv`)).size > 10000, d);

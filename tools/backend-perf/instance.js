@@ -135,7 +135,7 @@ const startOnce = async (opts = {}) => {
     if (opts.script) fs.copyFileSync(opts.script, path.join(root, "eff-script.js"));
     // (EFF_LIVED=1: the household after its first minutes on an Aurora, see lived.js)
     const seed = process.env.EFF_LIVED === "1" ? `${ds.seedDir}-lived` : ds.seedDir;
-    if (!fs.existsSync(seed)) throw new Error(`EFF_LIVED=1 starts from what lived.js made today, and ${seed} is not there: node tools/backend-perf/lived.js`);
+    if (seed !== ds.seedDir && !fs.existsSync(path.join(seed, ".dataset.json"))) throw new Error(`EFF_LIVED=1 starts from what lived.js made today, and ${seed} is not there: node tools/backend-perf/lived.js`);
     fs.cpSync(seed, path.join(root, "data"), { recursive: true });
     fs.rmSync(path.join(root, "data", ".dataset.json"), { force: true });
     if (opts.cold) fs.rmSync(path.join(root, "data", "metadata-cache.json"), { force: true });
@@ -211,7 +211,10 @@ const startOnce = async (opts = {}) => {
     }
     let pingAt = 0;
     for (;;) {
-      if (child.exitCode !== null) throw new Error(`the instance exited (${child.exitCode}) before it was up:\n${log.slice(-30).join("\n")}`);
+      if (child.exitCode !== null || child.signalCode) {
+        // (its port, too, was chosen before it started: the caller starts it again)
+        throw Object.assign(new Error(`the instance exited (${child.exitCode ?? child.signalCode}) before it was up:\n${log.slice(-30).join("\n")}`), { retry: log.some((l) => /EADDRINUSE/.test(l)) });
+      }
       if (Date.now() > deadline) throw new Error(`the instance did not come up:\n${log.slice(-30).join("\n")}`);
       try { const r = await fetch(`${url}/api/ping`, { signal: AbortSignal.timeout(3000) }); if (r.status === 200) { pingAt = Date.now(); break; } } catch {}
       await sleep(25);

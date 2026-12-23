@@ -161,6 +161,9 @@ const build = (opts = {}) => {
   if (opts.rebuild) fs.rmSync(seedDir, { recursive: true, force: true });
   if (!fs.existsSync(path.join(blurDir, ".ready"))) fs.rmSync(path.join(seedDir, ".dataset.json"), { force: true });
   whole(seedDir, ".dataset.json", (at) => fillSeed(at, { key, V, lib, films, shows, episodes, nProfiles, rows, usageMb, blurDir }));
+  // (what a run that was killed left half made)
+  const gone = (pid) => { try { process.kill(pid, 0); return false; } catch (e) { return e.code === "ESRCH"; } };
+  for (const d of fs.readdirSync(WORK)) { const m = /^(?:library|blur)\d-\d+-\d+x\d+\.(\d+)$|^(\d+)-/.exec(d); if (m && gone(+(m[1] || m[2]))) { try { fs.rmSync(path.join(WORK, d), { recursive: true, force: true }); } catch {} } }
   // (those of the days before yesterday; at midnight somebody may still be copying yesterday's)
   for (const d of fs.readdirSync(WORK)) if (/^seed\d-\d{4}-\d\d-\d\d-/.test(d) && d.slice(6, 16) < day(Date.now() - 86400000)) { try { fs.rmSync(path.join(WORK, d), { recursive: true, force: true }); } catch {} }
   return { ...JSON.parse(fs.readFileSync(path.join(seedDir, ".dataset.json"), "utf8")), library: { movies: lib.movies, shows: lib.shows }, seedDir, blurDir };
