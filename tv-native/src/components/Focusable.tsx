@@ -345,7 +345,7 @@ function NativeFocusable({
     },
     [ref],
   );
-  // The unmounting cell may hold focus, and Android hands that focus nowhere: say so.
+  // The unmounting cell may hold the focus: say so.
   useEffect(() => {
     const node = facade.current;
     return () => noteFocusLost(node);

@@ -11,7 +11,7 @@ jest.mock('react-native', () => ({
     },
   },
 }));
-jest.mock('../../src/focus', () => ({noteOwnFocusMove: () => {}, useFocusFallback: () => {}, useIsLive: () => true}));
+jest.mock('../../src/focus', () => ({noteOwnFocusMove: () => {}, passFocus: () => {}, useFocusFallback: () => {}, useIsLive: () => true}));
 
 import {useListFocus} from '../../src/listFocus';
 

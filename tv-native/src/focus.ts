@@ -5,8 +5,9 @@
 //
 //   1. A LIST THAT REMOUNTS DROPS FOCUS AND NOTHING RECLAIMS IT. Change Browse's
 //      filter and every cell unmounts, including the focused one. Android hands
-//      that focus nowhere, so the screen ends up with nothing lit and the remote
-//      is dead until you happen to press a direction that finds something.
+//      that focus to the first thing on the page (`passFocus` names a better one),
+//      or to nothing that can be seen: nothing is lit and the remote is dead until
+//      you happen to press a direction that finds something.
 //      `noteFocusLost` + `useFocusFallback` close it.
 //
 //   2. `useTVEventHandler` IS GLOBAL. Every mounted handler hears every key —
@@ -181,6 +182,12 @@ export const captureFocus = () => {
       node.requestTVFocus();
     }
   };
+};
+
+/** `from` leaves the page: when it is what holds focus, `to` gets it. Android by itself gives it to the first
+ *  thing on the page, whatever that is, and then nobody has lost it as far as `noteFocusLost` can tell. */
+export const passFocus = (from: FocusNode | undefined, to: () => FocusNode) => {
+  if (from && from === held) setTimeout(() => to()?.requestTVFocus?.(), 0);
 };
 
 /** Runs `fn` once focus has left the element that holds it now — or after `maxMs`, whatever
