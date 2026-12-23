@@ -308,14 +308,16 @@ test("a parent's account in children mode keeps the parent's own to itself: what
   } finally { loved.takeLoved = was; }
 }));
 
-test("what the parent reported, and is fixed since, waits for the parent", withServer("closed", async (srv) => {
+test("what the parent reported, and is fixed since, waits for the parent; what the child reported is said to the child", withServer("closed", async (srv) => {
   await family();
   const S = signIn("mum");
-  const r = reportsRouter.add({ text: "The end of Horror is cut off", profileId: "mum", quiet: true });
-  Object.assign(r, { status: "closed", told: false });
+  const fixed = (text) => Object.assign(reportsRouter.add({ text, profileId: "mum", quiet: true }), { status: "closed", told: false });
+  fixed("The end of Horror is cut off").at -= 1000;
   const news = async () => (await srv.call("POST", "/api/profiles/mum/reports/told", {}, S)).body.reports.map((x) => x.text);
   await srv.call("POST", "/api/profiles/mum/child-mode", { maxAge: 7, newPasscode: "2468" }, S);
   assert.deepEqual(await news(), [], "not said to the child");
+  fixed("Cartoon has no sound");
+  assert.deepEqual(await news(), ["Cartoon has no sound"], "its own is");
   await srv.call("POST", "/api/profiles/mum/child-mode/off", { passcode: "2468" }, S);
   assert.deepEqual(await news(), ["The end of Horror is cut off"]);
   assert.deepEqual(await news(), [], "once");
