@@ -1302,6 +1302,11 @@ const historyWrite = <T,>(p: Promise<T>, itemId?: string): Promise<T> => {
   p.then(done, done);
   return p;
 };
+/** A write whose outcome only the server knows: what is kept of the history (api.state) is not it any more. */
+const historyChange = <T,>(p: Promise<T>): Promise<T> => {
+  lastState = null;
+  return historyWrite(p);
+};
 /** Moves on every write to the watch history from this device (a progress
  *  save, a ✕ on Continue Watching, a mark): Home reads again after one. */
 export const historyGeneration = (): number => historyGen;
@@ -1998,7 +2003,7 @@ export const api = {
     ),
   // "Back on the pile" — the site's Mark-unwatched.
   clearProgress: (profileId: string, itemId: string) =>
-    historyWrite(
+    historyChange(
       request<{ ok: boolean }>(
         `/api/profiles/${profileId}/progress/${encodeURIComponent(itemId)}`,
         { method: 'DELETE' },
@@ -2010,11 +2015,11 @@ export const api = {
   // replaced; `restore` sends this client's own snapshot of the row instead
   // (null = there was none). One call for a whole season.
   markWatched: (profileId: string, items: MarkEntry[]) =>
-    historyWrite(post<{ok: boolean; count: number}>(`/api/profiles/${profileId}/progress/mark`, {items})),
+    historyChange(post<{ok: boolean; count: number}>(`/api/profiles/${profileId}/progress/mark`, {items})),
   // Everything this person has watched, one line per film or show; one line gone, or (no key) all of it.
   watchHistory: (profileId: string) => request<{items: WatchedTitle[]}>(`/api/profiles/${profileId}/watch-history`),
   forgetHistory: (profileId: string, key?: string) =>
-    historyWrite(request<{ok: boolean}>(`/api/profiles/${profileId}/watch-history${key ? `/${encodeURIComponent(key)}` : ''}`, {method: 'DELETE'})),
+    historyChange(request<{ok: boolean}>(`/api/profiles/${profileId}/watch-history${key ? `/${encodeURIComponent(key)}` : ''}`, {method: 'DELETE'})),
   // What a saved copy played with no server (phone/offline/store.ts): the
   // server records each sitting once (by reportId), bounded (telemetry.addOfflinePlay).
   reportWatched: (

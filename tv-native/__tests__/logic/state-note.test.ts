@@ -80,6 +80,18 @@ test('the next episode does not wait for the last save of the one before it', as
   await Promise.all([saved, read]);
 });
 
+test.each([
+  ['marked as watched or not', () => api.markWatched('p1', [{itemId: 'm1', watched: false, duration: 6000}])],
+  ['taken off Continue Watching', () => api.clearProgress('p1', 'm1')],
+  ['taken out of what was watched', () => api.forgetHistory('p1', 'm1')],
+])('%s: a film started right after asks the server for its place', async (_, write) => {
+  queue(at(2400), ok());
+  await api.state('p1');
+  await write();
+  expect(api.stateIfFresh('p1', 30000)).toBeNull();
+  expect(api.stateKept('p1')).toBeNull();
+});
+
 test('a title left days ago and watched again just now was left just now', async () => {
   queue(ok({progress: {m1: {position: 100, duration: 6000, updatedAt: Date.now() - 3 * 86400000}}}));
   await api.state('p1');
