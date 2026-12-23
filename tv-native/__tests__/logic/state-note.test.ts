@@ -54,6 +54,13 @@ test('a film seen long ago and begun again goes on where it was left, not from t
   expect(api.stateKept('p1')!.progress.m1.finished).toBe(true);
 });
 
+test('an episode left in its credits stays seen: the server knows where they begin', async () => {
+  queue(ok({progress: {e1: {position: 2680, duration: 2880, finished: true}}}));
+  await api.state('p1'); // (read as the credits came, for the next episode)
+  api.noteProgress('p1', 'e1', 2690, 2880);
+  expect(api.stateKept('p1')!.progress.e1).toMatchObject({position: 2690, finished: true});
+});
+
 // Back out of the film right after a seek: its last save and the page's read of the history leave together.
 const place = (st: {progress: Record<string, {position: number}>} | null) => st?.progress.m1?.position;
 const at = (position: number) => ok({progress: {m1: {position, duration: 6000}}});
