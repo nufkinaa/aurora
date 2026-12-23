@@ -34,16 +34,18 @@ export const useHeroHeight = () => {
  *  bar over it). The story is for a tablet's width. (A phone on its side has no room for both.) */
 export type Low = false | 'low' | 'least';
 export type HomeHero = {h: number; low: Low; story: boolean};
-const ROW = 22 + 30 + 6 + GOING_WORDS + 12; // the gap, the heading, the cards' own air, their words, a breath
+const LETTERS = 30 + GOING_WORDS; // the heading, the cards' words
+const AIR = 22 + 6 + 12; // the gap, the cards' own air, a breath
 export const useHomeHero = () => {
-  const {width, height} = useWindowDimensions();
+  const {width, height, fontScale} = useWindowDimensions();
   const dock = useDockHeight();
   const usual = useHeroHeight();
   return (going: boolean): HomeHero => {
     if (!going || height < 480) return {h: usual, low: false, story: width >= 600};
-    const left = height - dock - ROW - (cardWidth(width, true) * 9) / 16;
+    const left = height - dock - AIR - LETTERS * fontScale - (cardWidth(width, true) * 9) / 16;
     const h = Math.round(Math.max(286, Math.min(left, 620)));
-    return {h, low: h < 330 ? 'least' : h < 390 && 'low', story: width >= 600 && h >= 450};
+    const room = h - 120 * (fontScale - 1); // (larger letters take more of it)
+    return {h, low: room < 330 ? 'least' : room < 390 && 'low', story: width >= 600 && h >= 450};
   };
 };
 

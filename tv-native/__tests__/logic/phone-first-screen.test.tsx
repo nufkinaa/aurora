@@ -16,8 +16,8 @@ jest.mock('../../src/phone/ui/sides', () => ({useSides: () => ({out: null})}));
 import type {HomeHero} from '../../src/phone/ui/Hero';
 const {Say, useHomeHero} = require('../../src/phone/ui/Hero') as typeof import('../../src/phone/ui/Hero');
 
-const room = (width: number, height: number): HomeHero => {
-  mockSize = {...mockSize, width, height};
+const room = (width: number, height: number, fontScale = 1): HomeHero => {
+  mockSize = {width, height, fontScale};
   let r!: HomeHero;
   const Ask = () => ((r = useHomeHero()(true)), null);
   act(() => void TestRenderer.create(<Ask />));
@@ -35,6 +35,12 @@ test('Continue Watching is whole under it, and its words draw closer the smaller
     // (its picture is half as high as the card is wide and a little; the heading and the words are 144)
     expect(room(w, h).h).toBeLessThanOrEqual(h - 84 - 144 - 118);
   }
+});
+
+test('larger letters take their room from the picture, and its words draw closer for them', () => {
+  expect(room(390, 760, 1.3).h).toBeLessThan(room(390, 760).h);
+  // (the name ran into the bar over it)
+  expect([room(360, 760, 1.3), room(384, 800, 1.3), room(412, 915, 1.3)].map(r => r.low)).toEqual(['low', 'low', false]);
 });
 
 test('where there is little height the reason stands in the place of the facts, and never nothing', () => {

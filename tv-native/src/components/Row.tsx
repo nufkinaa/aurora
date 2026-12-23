@@ -152,6 +152,8 @@ function Row({
   const itemsRef = useRef<HeroItem[]>([]);
   // The title the ring was on when a new answer put another one there.
   const replaced = useRef<{at: number; was: HeroItem} | null>(null);
+  // Its title is on its way out: the focus belongs on the card that takes this place.
+  const refocusAt = useRef<number | null>(null);
   const pinned = useMemo(() => {
     // Home was opened on the first card and nobody has touched the remote: what they saw last, on whatever
     // device, stands under the ring, in the view that has the focus.
@@ -169,6 +171,18 @@ function Row({
     // episode now — held, it stood beside its successor (cw-fix, 2026-11-19).
     const pin: Pin<HeroItem> | null =
       pinShelf === me && focusKey.current != null && (!holdsFocus || holdsFocus(rowIndex ?? 0)) ? {key: focusKey.current, index: lastIdx.current, item: onRemove ? undefined : focusItem.current} : null;
+    // The title under the ring has left this shelf: the card now in its place is drawn by the view that has the
+    // focus. (Any other would leave that view to a card coming in at the far end, and the shelf would follow it.)
+    const gone = itemsRef.current[lastIdx.current];
+    const at = Math.min(lastIdx.current, (items || []).length - 1);
+    const next = onRemove && pinShelf === me && (pin || refocusAt.current != null) ? (items || [])[at] : undefined;
+    if (gone && next && !(items || []).some(it => pinKey(it) === pinKey(gone))) {
+      slotKeys.current = handOver(slotKeys.current, keyOf(gone, lastIdx.current), keyOf(next, at));
+      lastIdx.current = at;
+      focusKey.current = pinKey(next);
+      focusItem.current = next;
+      return {list: items || [], pin, now: next};
+    }
     return {list: pinFocused(items || [], pinKey, pin), pin, now: null};
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items]);
@@ -186,8 +200,10 @@ function Row({
     // handed to an entering card under the focus. The refocus effect below
     // (the ✕'s) runs in this same commit.
     if (server < 0 && onRemove) {
-      focusKey.current = null;
-      focusItem.current = undefined;
+      if (!pinned.now) {
+        focusKey.current = null;
+        focusItem.current = undefined;
+      }
       if ((items || []).length && (!holdsFocus || holdsFocus(rowIndex ?? 0))) refocusAt.current = lastIdx.current;
     }
     // (adb logcat -s ReactNativeJS | grep "\[row\] reread") kept=held: the re-read no longer
@@ -222,7 +238,6 @@ function Row({
     }
     return fn;
   };
-  const refocusAt = useRef<number | null>(null);
   const claims = useRef<boolean | undefined>(undefined);
   if (claims.current === undefined) claims.current = !!opens?.();
   useLayoutEffect(() => {

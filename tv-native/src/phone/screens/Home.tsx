@@ -236,7 +236,7 @@ type Press = (i: HeroItem) => void;
 function First({lead, room, profileId, onPlay, onPage, onMore, onSwipe}: {lead: Lead; room: HomeHero; profileId: string; onPlay: Press; onPage: Press; onMore: Press; onSwipe: (by: 1 | -1) => void}) {
   const item = useSyncExternalStore(lead.subscribe, lead.get);
   const {width, fontScale} = useWindowDimensions();
-  // the word Play always has room: Details gives way first, then it is its icon alone
+  // the word Play always has room: Details gives way first, then it is its icon alone, then My List is in the menu only
   const narrow = width < (fontScale > 1.1 ? 380 : 356);
   if (!item) return null;
   const w = pickWords(item);
@@ -244,7 +244,7 @@ function First({lead, room, profileId, onPlay, onPage, onMore, onSwipe}: {lead: 
     <Hero item={item} height={room.h} low={room.low} why={w.why} facts={[w.score ? {score: w.score} : null, ...w.facts]} story={room.story ? w.story : null} onSwipe={onSwipe}>
       <Btn primary wide icon="play" label="Play" uiId="home.hero.play" onPress={() => onPlay(item)} />
       <Btn label={narrow ? undefined : 'Details'} icon={narrow ? 'info' : undefined} says="Details" uiId="home.hero.details" style={!narrow && width < 384 && s.close} onPress={() => onPage(item)} />
-      {listable(item) ? <Listed item={item} lead={lead} profileId={profileId} /> : null}
+      {width >= 340 && listable(item) ? <Listed item={item} lead={lead} profileId={profileId} /> : null}
       <Btn icon="more" says="More" uiId="home.hero.more" onPress={() => onMore(item)} />
     </Hero>
   );
