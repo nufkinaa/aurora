@@ -44,6 +44,8 @@ Everything is quicker, on every device, and Aurora is at home on a tablet. No pi
 - **The keyboard no longer covers what you type** in a menu or a dialog, and news on the screen no longer lies over an open menu.
 - **What you press before a page has finished loading stays pressed.**
 - **A movie that has to be converted starts even when the server is busy**: with two others being converted, a third was refused for 14 seconds and gave up; now it plays in about two, in 720p. A 4K movie goes on in half the time, and the next episode is there at once.
+- **Safari finds its way back by itself**: when a part of the site was lost on a bad line, or after an update, "Try again" could bring the same failure again until the page was closed. Now it asks for everything anew.
+- **Menus and sheets stand still on an iPhone**: the page behind them no longer moves with the finger, and Search no longer zooms in when the phone is on its side.
 - **On an iPhone and an iPad one tap on Play plays**, with sound, and the next episode begins by itself, in full screen too. Safari had left the movie standing still until a second tap.
 - **The player's panels no longer cover the movie**: picture and subtitles stay beside or above them, upright and sideways.
 - **Your place is kept when the app goes to the background.**
@@ -68,6 +70,10 @@ Everything is quicker, on every device, and Aurora is at home on a tablet. No pi
 - **It no longer stands still** while a film lands, thirty people come home at once, or the lists are made: those are done a few milliseconds at a time. Its longest pause on a busy evening fell from 160 to 60 ms.
 - **A finished download is in the library at once**, copied 3 to 12 times faster on Windows; poster and subtitles follow.
 - **A damaged place in a film** no longer stops it or plays twice.
+
+## 1.16.4 — 2026-12-23
+
+- **A request for a download is taken with its own fields only.** Update soon if other people have a profile on your server.
 
 ## 1.16.3 — 2026-12-23
 

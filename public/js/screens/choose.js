@@ -19,6 +19,7 @@ let kept = null; // { owner, kind, past, seen }: back from a title, the same one
 
 // Home's own suggestions, in three heaps: what fits you, what is here already,
 // what is a little different.
+const POPULAR = "Popular right now"; // (all that is said of a person's taste comes with the title: src/media/recs/reason.js)
 const heaps = (rows) => {
   const fits = [], here = [], other = [];
   const had = new Set();
@@ -30,7 +31,7 @@ const heaps = (rows) => {
       if ((it.season != null && it.type !== "show") || had.has(keyOf(it)) || !(it.cover || it.poster) || watchState(raw).finished) continue;
       had.add(keyOf(it));
       // (a reason, or nothing: "it is here" is not one)
-      const why = it.why || (named ? row.title : null) || (row.id.startsWith("trending") ? "Many people are watching it now" : row.id.startsWith("new") ? "New, and well liked" : null);
+      const why = it.why || (named ? row.title : null) || (row.id.startsWith("trending") ? POPULAR : row.id === "new-movies" ? "A new film" : null);
       (row.id === "stretch" || row.id.startsWith("trending") ? other : it.inLibrary ? here : fits).push({ it, why });
     }
   }
@@ -162,7 +163,7 @@ export const renderChoose = async (root) => {
     all = heaps(rows || []);
     if (all.flat().length < 3) {
       const { items } = await api.catalog({ type: "movie", category: "trending", page: 0 }).catch(() => ({ items: [] }));
-      all[2].push(...items.map((it) => ({ it: placed(it), why: "Many people are watching it now" })));
+      all[2].push(...items.map((it) => ({ it: placed(it), why: POPULAR })));
     }
   } catch {
     if (!past.length) return void screen.replaceChildren(emptyState({ title: "Can't reach Aurora", text: "Check your connection, or give it a moment.", action: { label: "Try again", ui: "choose.retry", onclick: () => navigate("#/choose") } }));
