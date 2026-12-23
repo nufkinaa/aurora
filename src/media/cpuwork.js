@@ -314,6 +314,9 @@ const background = {
   },
 };
 
+// How many pieces of work have begun since the server started (encbudget.js: did one since it last looked?).
+const begun = () => viewerSeq + specSeq + bgSeq;
+
 // For the admin page and the healer: what is running for whom.
 const status = () => ({
   viewers: viewer.list(),
@@ -339,4 +342,4 @@ const _reset = () => {
   for (const k of Object.keys(stats)) stats[k] = 0;
 };
 
-module.exports = { viewer, background, speculative, status, PRIORITY, QUIET_MS, budget, budgetWhy, _internals: { deps, jobs, viewers, waiters, stats, drain, _reset } };
+module.exports = { viewer, background, speculative, begun, status, PRIORITY, QUIET_MS, budget, budgetWhy, _internals: { deps, jobs, viewers, waiters, stats, drain, _reset } };

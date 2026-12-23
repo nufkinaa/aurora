@@ -167,10 +167,17 @@ const cpuTotals = () => {
 };
 // Is something of ours working the CPUs? A viewer's encode, a warm-up, or a background job
 // that holds its place: also one whose own process nobody has named (intro detection reads
-// in helpers of its own, up to six at once: it was taken for other programs).
+// in helpers of its own, up to six at once: it was taken for other programs). Or did something
+// since the last look, and is done already: a viewer's encoder runs ten seconds, and is stopped
+// until its reader has caught up (jit.js).
 const ours = () => {
   if (state.calibrating) return true;
-  try { const cw = require("./cpuwork"); return cw.viewer.busy() || cw.speculative.count() > 0 || cw.background.list().length > 0; } catch { return false; }
+  try {
+    const cw = require("./cpuwork");
+    const before = state.other.begun;
+    state.other.begun = cw.begun();
+    return state.other.begun !== before || cw.viewer.busy() || cw.speculative.count() > 0 || cw.background.list().length > 0;
+  } catch { return false; }
 };
 // One look. `encoding`: something of ours is encoding right now — then the
 // reading says nothing about the others, and the next one starts afresh.

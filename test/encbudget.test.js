@@ -172,6 +172,38 @@ test("Aurora's own intro detection is not taken for other programs: a new season
   } finally { config.MEASURE = measure; Object.assign(cpuwork._internals.deps, place); cpuwork._internals._reset(); }
 });
 
+test("a viewer's encoder works in bursts of a few seconds: one that began and ended between two looks is not taken for other programs either", async (t) => {
+  const cpuwork = require("../src/media/cpuwork");
+  const { EventEmitter } = require("events");
+  const config = require("../src/config");
+  const measure = config.MEASURE;
+  config.MEASURE = false;
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  try {
+    await machine({ logical: 12, speed: 0.86, started: false }, async (m) => {
+      budget.start();
+      B.state.cal = { speed: 0.86, key: {} };
+      const free = budget.slots();
+      const quarterMinute = (share) => {
+        for (const c of m.cpu) { c.times.user += share * 1000; c.times.idle += (1 - share) * 1000; }
+        t.mock.timers.tick(15 * 1000);
+      };
+      quarterMinute(0.02);
+      // ten minutes of an evening: every half minute one of the films gets its next stretch
+      for (let i = 0; i < 40; i++) {
+        if (i % 2) {
+          const child = Object.assign(new EventEmitter(), { pid: 4000 + i });
+          cpuwork.viewer.track(child, { kind: "ladder", cost: 1.23 });
+          child.emit("exit", 0); // ten seconds later: far enough ahead of its reader
+        }
+        quarterMinute(i % 2 ? 0.6 : 0.02);
+      }
+      assert.equal(B.otherShare(), 0);
+      assert.equal(budget.slots(), free);
+    });
+  } finally { config.MEASURE = measure; cpuwork._internals._reset(); }
+});
+
 test("asking whether another encode fits does not list the CPUs each time (0.5-1 ms on Windows, about ten times for one Play)", async () => {
   await machine({ logical: 12 }, async () => {
     B.deps.logical = LOGICAL;
