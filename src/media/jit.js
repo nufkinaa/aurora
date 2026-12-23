@@ -174,7 +174,7 @@ const tableFor = async (indexKey, readRange, fileSize, { mp4 = false } = {}) => 
     if (!index) return null;
     const table = buildTable(index);
     if (!table || table.length < 2) return null;
-    const entry = { key: indexKey, table, durationSec: index.durationSec, rate: sourceRate(index, table) };
+    const entry = { key: indexKey, table, durationSec: index.durationSec, avc: !!index.avc, rate: sourceRate(index, table) };
     while (tables.size >= MAX_TABLES) tables.delete(tables.keys().next().value);
     tables.set(indexKey, entry);
     return entry;
@@ -233,6 +233,7 @@ const segPath = (dir, k, fmt) => path.join(dir, `seg${String(k).padStart(5, "0")
 const gopPath = (run, i) => path.join(run.pdir, `g${String(i).padStart(6, "0")}.${extOf(run.fmt)}`);
 
 // ---------- the producer's command line ----------
+const ownHeaders = (avc, input) => !!avc && !input.enc && input.fmt !== "fmp4";
 const producerArgs = (run, input, startSec) => [
   // verbose: the segment muxer announces each file it opens together with the
   // timestamp of the keyframe that opened it, the earliest moment a boundary can be
@@ -263,6 +264,7 @@ const producerArgs = (run, input, startSec) => [
         // Apple requires the hvc1 sample tag for HEVC-in-fMP4 (ffmpeg's default hev1 gives a
         // black screen).
         ...(input.vtagHvc1 ? ["-tag:v", "hvc1"] : []),
+        ...(ownHeaders(run.avc, input) ? require("./tsheaders") : []),
       ]),
   // The sound (media/sound.js): the route's plan (`input.sound`: the film's own
   // channels for a device that takes them, 192k per pair); without one (the torrent
@@ -819,10 +821,10 @@ const ffmpegId = () => {
   }
   return ffmpegStamp;
 };
-const sigOf = (input) => {
+const sigOf = (input, avc) => {
   const what = input && input.enc
     ? ["enc", input.enc.inputArgs || null, input.enc.videoArgs, input.enc.audioRate]
-    : ["copy", !!(input && input.vtagHvc1)];
+    : ["copy", !!(input && input.vtagHvc1), ...(input && ownHeaders(avc, input) ? ["headers"] : [])];
   // (the film's own channels — sound.js — are part of what made a dir; the
   // stereo plan is what every dir always held and leaves the signature as it was)
   const snd = input && input.sound && input.sound.tag ? [`snd${input.sound.ch}@${input.sound.kbps}fast`] : [];
@@ -851,7 +853,7 @@ const emptyDir = (dir) => {
 // here are this job's only if they were made the same way.
 const checkKept = (dir, job, input) => {
   if (job.made) return;
-  const sig = sigOf(input);
+  const sig = sigOf(input, job.avc);
   if (job.keptSig != null && job.keptSig !== sig) {
     console.log(`[jit] ${path.basename(dir)}: what was kept was made differently - starting it afresh`);
     emptyDir(dir);
@@ -1157,7 +1159,7 @@ const startProducer = (dir, job, input, fromSeg, { quiet = false, fast = false }
   if (job.startFrom && job.startFrom.has(fromSeg)) fromSeg = job.startFrom.get(fromSeg);
   const gen = ++job.gen;
   const run = {
-    gen, fromSeg, fmt: input.fmt,
+    gen, fromSeg, fmt: input.fmt, avc: job.avc,
     pdir: path.join(dir, `p${gen}`),
     gops: [], // per GOP file: { start (movie seconds) | null, closed }
     cursor: 0, // first GOP file not yet assigned to a segment
@@ -1602,7 +1604,7 @@ const jobFor = (dir, entry, { enc = false, hw = false } = {}) => {
       producers: [], // live producers (runs), see "producers" above
       runs: new Set(), // every run whose publishes are not all on disk yet
       gen: 0, lastAccess: Date.now(),
-      table: entry.table, key: entry.key ? (hw ? hwKey(entry.key) : enc ? encKey(entry.key) : entry.key) : null,
+      table: entry.table, avc: !!entry.avc, key: entry.key ? (hw ? hwKey(entry.key) : enc ? encKey(entry.key) : entry.key) : null,
       hw: !!(enc && hw),
       broken: null, waiters: new Set(), waiting: 0,
       wanted: [], // the segments being waited on right now

@@ -27,6 +27,7 @@ const CLUSTER = 0x1f43b675;
 const TRACK_ENTRY = 0xae;
 const TRACK_NUMBER = 0xd7;
 const TRACK_TYPE = 0x83;
+const CODEC_ID = 0x86;
 const TRACK_TYPE_VIDEO = 1;
 const CUE_TRACK = 0xf7;
 const SEEK = 0x4dbb;
@@ -90,12 +91,14 @@ const firstVideoTrack = (buf, from, to) => {
     if (id !== TRACK_ENTRY || start + size > buf.length) return;
     let number = null;
     let type = null;
+    let codec = "";
     walk(buf, start, start + size, (tid, tstart, tsize) => {
       if (tid === TRACK_NUMBER) number = readUint(buf, tstart, tsize);
       if (tid === TRACK_TYPE) type = readUint(buf, tstart, tsize);
+      if (tid === CODEC_ID) codec = buf.toString("latin1", tstart, tstart + tsize);
     });
     if (type === TRACK_TYPE_VIDEO && number != null) {
-      found = number;
+      found = { number, avc: codec.startsWith("V_MPEG4/ISO/AVC") };
       return false;
     }
   });
@@ -197,7 +200,7 @@ const parseMkvIndex = async (readRange, fileSize) => {
             if (tid === CUE_TRACK) track = readUint(cues, tstart, tsize);
             if (tid === CUE_CLUSTER_POSITION) pos = readUint(cues, tstart, tsize);
           });
-          if (track === videoTrack && pos != null) cluster = pos;
+          if (track === videoTrack.number && pos != null) cluster = pos;
         }
       });
       if (t != null && cluster != null) {
@@ -209,7 +212,7 @@ const parseMkvIndex = async (readRange, fileSize) => {
     // one entry per distinct time (a muxer may repeat a cue point)
     const unique = points.filter((p, i) => i === 0 || p.t > points[i - 1].t);
     if (unique.length < 2) return null;
-    return { durationSec, cues: unique, videoTrack, cuePoints, cuesAt: [cuesOffset, cuesDataStart + csize.value] };
+    return { durationSec, cues: unique, videoTrack: videoTrack.number, avc: videoTrack.avc, cuePoints, cuesAt: [cuesOffset, cuesDataStart + csize.value] };
   } catch {
     return null;
   }

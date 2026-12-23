@@ -58,9 +58,9 @@ test("a copy segment named for this version of the file is kept; others are reva
   assert.equal(pl.status, 200);
   const segs = pl.body.toString().split("\n").filter((l) => /^seg\d{5}\.ts/.test(l));
   assert.ok(segs.length >= 2);
-  const m = /[?&]m=([0-9a-z]+)/.exec(segs[0]);
+  const m = /[?&]m=([0-9a-z-]+)/.exec(segs[0]);
   assert.ok(m, "every segment URL names the file's version");
-  assert.equal(m[1], Math.floor(fs.statSync(film).mtimeMs).toString(36));
+  assert.equal(m[1], Math.floor(fs.statSync(film).mtimeMs).toString(36) + "-b");
   const kept = await get(`/stream/transcode/film/jit/${segs[1]}`);
   assert.equal(kept.status, 200);
   assert.ok(kept.body.length > 1000);

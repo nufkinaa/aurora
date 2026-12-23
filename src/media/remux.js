@@ -523,6 +523,7 @@ const ensureJob = (videoPath, id, { vcodec = "copy", ss = 0, seek = false, fmt =
       })
     : null;
   const videoArgs = videoArgsFor(vcodec, vf);
+  if (!heavy && fmt !== "fmp4" && ((require("./metadata").getCached(videoPath) || {}).video || {}).codec === "h264") videoArgs.push(...require("./tsheaders"));
 
   const proc = spawn(
     config.FFMPEG,

@@ -571,8 +571,9 @@ const clientIpOf = (req) => { try { return require("../realtime").clientIp(req);
 // tag, else the device's address and browser — lib/viewer.js.
 const { viewerOf } = require("../lib/viewer");
 
-// The version of a file a jit segment URL names (&m=): its mtime, base 36.
-const segVersion = (st) => Math.floor(st.mtimeMs).toString(36);
+// The version of a file a jit segment URL names (&m=): its mtime, base 36, and a letter
+// for how its pieces are made (another one when that changes: browsers keep them).
+const segVersion = (st) => `${Math.floor(st.mtimeMs).toString(36)}-b`;
 
 // The file's segment table (cached by jit; read from the file when it is not).
 // (the index is read with async reads: on a sleeping hard disk a read of

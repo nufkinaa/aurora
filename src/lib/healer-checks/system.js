@@ -633,7 +633,7 @@ const judgeSupervisor = (x) => {
       evidence: "no keeper, pm2 or systemd in this process's environment",
       setting: "Start Aurora through its keeper: start-aurora.cmd (Windows) or the systemd unit in deploy/linux — the steps are in docs/operations.md.",
     });
-    return { status: "warn", summary: "not supervised — a crash or a hang lasts until somebody notices", findings };
+    return { status: "warn", summary: "nothing starts Aurora again if it stops", findings };
   }
   const bits = [`supervised by ${x.byWords || x.by}`];
   let status = "ok";

@@ -118,7 +118,9 @@ const readTrack = (moov, trak) => {
     }
     delay = empty; // in MOVIE timescale — scaled by the caller
   }
-  return { timescale, stts, ctts: box("ctts"), stss: box("stss"), stsc, stsz, stco, co64, mediaStart, delayMovie: delay };
+  const stsd = box("stsd"); // (its first entry's kind says the codec)
+  const avc = !!stsd && stsd.end - stsd.start >= 16 && /^avc[1-4]$/.test(type4(moov, stsd.start + 12));
+  return { avc, timescale, stts, ctts: box("ctts"), stss: box("stss"), stsc, stsz, stco, co64, mediaStart, delayMovie: delay };
 };
 
 const parseMp4Index = async (readRange, fileSize) => {
@@ -270,6 +272,7 @@ const parseMp4Index = async (readRange, fileSize) => {
     return {
       durationSec,
       cues: unique,
+      avc: tr.avc,
       samples: count,
       // where the index sits, for whoever decides how the file is best played
       moov: { at: mv.at, size: mv.size, front: !mdat || mv.at < mdat.at },

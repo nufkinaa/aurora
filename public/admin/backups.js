@@ -20,7 +20,7 @@ const view = ({ main: m, drives: c }, s) => {
   const lr = c.lastRestore;
   const others = c.drives.filter((x) => !x.covered);
   return h`<div class="room" data-k="fact"><p class="fact">${m.running ? "Copying now" : newest ? `Last copy ${ago(newest.at)}` : "No copy yet"}</p>
-      <p class="still">People, what they watched, lists and settings. The films themselves are not in it.${m.dir ? h` They lie in ${m.dir}.` : ""}</p>
+      <p class="still">People, what they watched, lists and settings. The films themselves are not in it.${m.dir ? h` The copies are in ${m.dir}.` : ""}</p>
       ${old ? h`<p class="alarm">It should be younger than two days.</p>` : ""}
       <div class="ends start">${btn("make", "Make a copy now", { cls: "white", off: m.running })}</div></div>
     ${lr && Date.now() - (lr.at || lr.endedAt || 0) < 7 * 86400e3 ? h`<p class="${lr.status === "done" || lr.status === "applying" ? "lead" : "alarm"}" data-k="lr">${LAST[lr.status] || ""}${lr.createdAt ? `, made ${when(lr.createdAt)}` : ""}.${lr.error ? ` ${lr.error}` : ""}</p>` : ""}
