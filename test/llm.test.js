@@ -155,6 +155,13 @@ test("errors: a non-ok answer throws 'OpenRouter <status> after <s>s: <body>' wi
       (e) => e.status === 429 && /^OpenRouter 429 after/.test(e.message),
     );
     await assert.rejects(llm.ask({ variable: "x", fetch: async () => { throw new Error("network down"); } }), /network down/);
+    // a host that broke down half-way: said inside a 200, in the choice itself
+    const broken = (over) => llm.ask({ variable: "x", quiet: true, schema: SCHEMA, fetch: async () => okReply({ choices: [{ message: { content: "" }, finish_reason: "error", ...over }] }) });
+    await assert.rejects(broken({ error: { code: 529, message: "Overloaded" } }), (e) => e.status === 529 && /Overloaded/.test(e.message));
+    await assert.rejects(broken({}), (e) => e.status === 502);
+    // …with something written: a cut-off answer, not a whole one
+    const half = await broken({ error: { code: 502, message: "gone" }, message: { content: '{"a":"b' } });
+    assert.deepEqual([half.truncated, half.json, half.text], [true, null, '{"a":"b']);
   });
 });
 
