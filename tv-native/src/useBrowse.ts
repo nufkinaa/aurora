@@ -31,6 +31,10 @@ registerProfileCache('useBrowse', () => {
   kept.clear();
   turnOf++;
 });
+const still = (kind: Kind) => {
+  const last = kept.get(kind);
+  return last && Date.now() - last.at < KEPT_FOR ? last : null;
+};
 
 // The next posters of a run, woven in. (An answer is `null` when the run was left meanwhile.)
 type Mine = () => Promise<ProfileState | null>;
@@ -78,11 +82,11 @@ async function readOn(r: Run, kind: Kind, mine: Mine, left: () => boolean): Prom
 const nothing = (ms: number) => new Promise<null>(r => setTimeout(() => r(null), ms));
 /** The page's first posters before it is opened, for a remote that is about to: what it shows then, or null. */
 export async function warmBrowse(kind: Kind): Promise<HeroItem[] | null> {
-  const last = kept.get(kind);
-  if (last && Date.now() - last.at < KEPT_FOR) return last.items;
+  const last = still(kind);
+  if (last) return last.items;
   const who = turnOf;
   const r = startOf(PLAIN);
-  return (await readOn(r, kind, async () => null, () => who !== turnOf || kept.has(kind))) ? r.items : kept.get(kind)?.items || null;
+  return (await readOn(r, kind, async () => null, () => who !== turnOf || !!still(kind))) ? r.items : still(kind)?.items || null;
 }
 const append = (have: HeroItem[], more: HeroItem[]) => {
   const ids = new Set(have.map(i => i.imdbId || i.id));
@@ -90,8 +94,7 @@ const append = (have: HeroItem[], more: HeroItem[]) => {
 };
 
 export function useBrowse(kind: Kind, profileId: string) {
-  const last = kept.get(kind);
-  const back = last && Date.now() - last.at < KEPT_FOR ? last : null;
+  const [back] = useState(() => still(kind));
   const run = useRef<Run>(back || startOf(PLAIN));
   const [shown, setShown] = useState<Shown>({view: run.current.view, items: run.current.items, state: back ? 'ready' : 'first'});
   const live = useIsLive();
