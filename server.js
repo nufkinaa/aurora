@@ -444,22 +444,22 @@ realtime.attach(server);
 
 // Library events -> clients
 scanner.events.on("updated", () => realtime.libraryUpdated());
-scanner.events.on("enriched", (info) => {
+scanner.events.on("enriched", async (info) => {
   // Only when the pass found something: every ten-minute rescan ends in "enriched",
   // and each "ask again" makes every connected app refetch the library, its state and
   // Home.
   if (scanner.enrichedChanged(info)) realtime.libraryUpdated();
   // Now that embedded-subtitle info is known, queue OCR for bitmap-only videos
-  for (const v of scanner.bitmapOnlyVideos()) ocr.enqueue(v.path, v.name);
+  for (const v of await scanner.work.ocr()) ocr.enqueue(v.path, v.name);
   // …and read the language of the subtitle tracks nothing names off their
   // text, so the menu says "Spanish", not "Track 7" (media/sublang.js)
-  for (const job of scanner.unnamedSubtitleWork()) require("./src/media/sublang").enqueue(job);
+  for (const job of await scanner.work.language()) require("./src/media/sublang").enqueue(job);
   // …and line sidecars up against the video's own text track, where it has
   // one (a provider's file timed for another release — media/subsync.js)
-  for (const job of scanner.subtitleSyncWork()) require("./src/media/sublang").enqueue(job);
+  for (const job of await scanner.work.subtitleSync()) require("./src/media/sublang").enqueue(job);
   // …and line every sidecar up with what is SAID in the film (Hebrew first;
   // media/subaudio.js — applied only when confident, embedded tracks scored only)
-  for (const job of scanner.audioSyncWork()) require("./src/media/subaudio").enqueue(job);
+  for (const job of await scanner.work.audioSync()) require("./src/media/subaudio").enqueue(job);
 });
 // What the background passes learn (a title's words and poster, a subtitle's language
 // or timing, an OCR'd track) reaches the library in ONE rescan per burst: a pass
@@ -578,14 +578,15 @@ require("./src/media/wellknown").start();
 // their official Hebrew names (TMDB he-IL), a round every half hour until all are known
 require("./src/media/hetitles").start();
 {
-  const t = setTimeout(() => require("./src/media/search").warm(), 20 * 1000);
+  const t = setTimeout(() => require("./src/media/search").warm(), 3 * 1000);
   t.unref?.();
 }
-// The recommender reads its index into memory a little after boot and after each
-// scan. No network. Until the first build is done Home uses the simpler taste model.
+// The recommender reads its index into memory right after boot and after each scan, a
+// few ms at a time. No network. Until the first build is done Home uses the simpler
+// taste model.
 {
   const warmRecs = () => require("./src/media/recs").warm().catch(() => {});
-  const t = setTimeout(warmRecs, 15 * 1000);
+  const t = setTimeout(warmRecs, 500);
   t.unref?.();
   scanner.events.on("scanned", warmRecs);
 }
@@ -701,9 +702,8 @@ server.listen({ port: config.PORT, backlog: 4096 }, () => {
   // The website's modules re-printed now, off the event loop, instead of
   // on the first page load (lib/jsassets.js warm).
   try { require("./src/lib/jsassets").warm(path.join(__dirname, "public")).catch(() => {}); } catch {}
-  // The franchise list (165 small files), read with async reads now instead of
-  // synchronously by the first Home (3.3 s of the event loop on a busy Windows box).
-  setTimeout(() => { try { require("./src/media/franchises").warm(); } catch {} }, 5000).unref();
+  // The franchise list (165 small files), a file at a time: the first Home needs it.
+  require("./src/media/franchises").warm().catch(() => {});
   // The code the apps' first requests load (lib/warmup.js), one module at a
   // time from 30 s on, instead of on the spot by the first visitor of each.
   try { require("./src/lib/warmup").warm(); } catch {}
@@ -728,8 +728,8 @@ server.listen({ port: config.PORT, backlog: 4096 }, () => {
   console.log("");
   console.log(fromSaved ? `    Library  ${movies.length} movies, ${shows.length} shows` : "    Library  being read");
   console.log(`    ffmpeg   ${config.ffmpegAvailable ? "ok" : "MISSING - no embedded subtitles"}`);
-  console.log(`    auto-OCR ${config.ocrAvailable ? "ok" : "unavailable (needs python + tesseract)"}`);
   console.log("");
+  config.lookForPython().then(() => console.log(`    auto-OCR ${config.ocrAvailable ? "ok" : "unavailable (needs python + tesseract)"}`));
   if (!config.ADMIN_PASSWORD) {
     console.warn(
       "    ⚠ No admin password set — /admin is disabled. Set AURORA_ADMIN_PASSWORD in .env (see .env.example)."

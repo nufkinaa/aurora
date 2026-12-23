@@ -17,6 +17,7 @@ const { RowStore } = require("../../lib/rowstore");
 const tmdb = require("./tmdb");
 const certification = require("../certification");
 const { canonGenres } = require("./taxonomy");
+const slices = require("../../lib/slices");
 
 const V = 1; // record shape version
 const REFRESH_MS = 45 * 24 * 3600 * 1000;
@@ -31,22 +32,33 @@ const SAVE_MS = 20 * 1000;
 // TMDB does not have, and small cached lists — a small JSON file of their own
 const blank = () => ({ v: V, titles: {}, tm: {}, miss: {}, lists: {} });
 let store = null;
+let opening = null; // the generator that is reading it
+const again = (e) => { opening = null; throw e; }; // (one that threw starts over the next time)
 const open = () => {
-  if (!store) {
-    const OLD = path.join(config.CACHE_DIR, "recs-titles.json");
-    const rows = new RowStore("recs-titles", {
-      dir: config.CACHE_DIR, version: V, keepBytes: 0,
-      legacy: { file: OLD, rows: (d) => (d.v === V ? d.titles : null) },
-    });
-    const side = new JsonStore(path.join(config.CACHE_DIR, "recs-lists.json"), { miss: {}, lists: {} });
-    if (!Object.keys(side.data.miss).length && !Object.keys(side.data.lists).length) {
-      try { const old = JSON.parse(fs.readFileSync(OLD, "utf8")); side.data = { miss: old.miss || {}, lists: old.lists || {} }; side.save({ within: SAVE_MS }); } catch {}
-    }
-    const data = { v: V, titles: {}, tm: {}, miss: side.data.miss, lists: side.data.lists };
-    rows.each((rec, id) => { data.titles[id] = rec; if (rec.tm) data.tm[`${rec.k}:${rec.tm}`] = id; });
-    store = { data, rows, changed: new Set(), side };
-  }
+  if (!store) { try { slices.finish((opening = opening || opener())); } catch (e) { again(e); } }
   return store;
+};
+// The same a few ms at a time, before anybody needs it.
+const openSoon = async () => { if (!store) await slices.slowly((opening = opening || opener())).catch(again); };
+const opener = function* () {
+  const OLD = path.join(config.CACHE_DIR, "recs-titles.json");
+  const rows = new RowStore("recs-titles", {
+    dir: config.CACHE_DIR, version: V, keepBytes: 0,
+    legacy: { file: OLD, rows: (d) => (d.v === V ? d.titles : null) },
+  });
+  const side = new JsonStore(path.join(config.CACHE_DIR, "recs-lists.json"), { miss: {}, lists: {} });
+  if (!Object.keys(side.data.miss).length && !Object.keys(side.data.lists).length) {
+    try { const old = JSON.parse(fs.readFileSync(OLD, "utf8")); side.data = { miss: old.miss || {}, lists: old.lists || {} }; side.save({ within: SAVE_MS }); } catch {}
+  }
+  const data = { v: V, titles: {}, tm: {}, miss: side.data.miss, lists: side.data.lists };
+  for (const id of [...rows.keys()]) {
+    const rec = rows.get(id, { keep: false });
+    if (!rec) continue;
+    data.titles[id] = rec;
+    if (rec.tm) data.tm[`${rec.k}:${rec.tm}`] = id;
+    yield;
+  }
+  store = { data, rows, changed: new Set(), side };
 };
 
 // Bumped whenever a record is added or replaced — feature caches key on it.
@@ -354,6 +366,6 @@ const cachedList = async (key, load) => {
 };
 
 module.exports = {
-  get, byTmdb, all, size, stamp, put, noteCards, ensure, cachedList, stale, flush, prune, setKeep, keepSet,
+  openSoon, get, byTmdb, all, size, stamp, put, noteCards, ensure, cachedList, stale, flush, prune, setKeep, keepSet,
   _internals: { fromTmdb, fromCard, useMemory, open, V, REFRESH_MS, MAX_TITLES, APPEND },
 };

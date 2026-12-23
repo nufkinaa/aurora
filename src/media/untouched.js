@@ -485,6 +485,7 @@ const realDeps = () => {
   const { JsonStore } = require("../lib/jsonstore");
   const settingsStore = require("../lib/settings");
   const profiles = require("../profiles");
+  const identity = require("../lib/lazy")(require, "./identity"); // (asked per watched title)
   const driveName = (abs) => {
     try {
       const o = require("../lib/drives").onPath(abs);
@@ -511,7 +512,7 @@ const realDeps = () => {
     progressView: (pid) => { try { return profiles.getProgressView(pid); } catch { return {}; } },
     titles: (pid) => { try { return (profiles.stateOf(pid) || {}).titles || {}; } catch { return {}; } },
     streamItems: (pid) => { try { return profiles.getStreamItems(pid) || {}; } catch { return {}; } },
-    titleKeyFor: (itemId, meta) => require("./identity").titleKeyFor(itemId, meta),
+    titleKeyFor: (itemId, meta) => identity().titleKeyFor(itemId, meta),
     accessLast: (pid) => { try { return profiles.lastSeenBefore(pid) || 0; } catch { return 0; } },
     sessionsLast: (pid) => {
       try { return (require("../lib/sessions").listFor(pid) || []).reduce((m, s) => Math.max(m, s.lastSeenAt || 0), 0); } catch { return 0; }

@@ -677,7 +677,11 @@ const learnSoon = (profileId) => {
 // Boot: read the index, note the cards already cached, build the vectors.
 // No network. Called once from server.js a little after start.
 const warm = async () => {
-  try { titleindex.noteCards(cardsSeen()); } catch {}
+  try {
+    await titleindex.openSoon();
+    const cards = cardsSeen();
+    for (let i = 0; i < cards.length; i += 200) { titleindex.noteCards(cards.slice(i, i + 200)); await slices.breathe(); }
+  } catch {}
   return prepare();
 };
 

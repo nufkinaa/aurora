@@ -89,7 +89,8 @@ const startOnce = async (opts = {}) => {
     if (opts.script) fs.copyFileSync(opts.script, path.join(root, "eff-script.js"));
     fs.cpSync(path.join(REPO, "public"), path.join(root, "public"), { recursive: true, filter: (src) => !/\.apk$/i.test(src) });
     fs.symlinkSync(path.join(REPO, "node_modules"), path.join(root, "node_modules"), "junction");
-    fs.cpSync(ds.seedDir, path.join(root, "data"), { recursive: true });
+    // (EFF_LIVED=1: the household after its first minutes on an Aurora, see lived.js)
+    fs.cpSync(process.env.EFF_LIVED === "1" ? `${ds.seedDir}-lived` : ds.seedDir, path.join(root, "data"), { recursive: true });
     fs.rmSync(path.join(root, "data", ".dataset.json"), { force: true });
     if (opts.cold) fs.rmSync(path.join(root, "data", "metadata-cache.json"), { force: true });
     // the blur-up placeholders of a settled server (dataset.js): a link to the shared folder

@@ -118,11 +118,13 @@ module.exports = (ctx) => {
   };
   const planNext = () => {
     const m = moves();
-    const all = deps.libraryTitles();
+    // (every title with its folder: only when there is something to move)
+    let titles = null;
+    const all = () => (titles = titles || deps.libraryTitles());
     const playing = playingIds();
     // 1. evacuations first: a drive the admin is taking out of use
     for (const [id, ev] of Object.entries(evac())) {
-      const left = titlesOn(id, all);
+      const left = titlesOn(id, all());
       ev.left = left.length;
       if (!left.length) {
         if (!deps.downloadsTo(id)) { ctx.finishRemove(id, { moved: ev.moved || 0 }); }
@@ -150,7 +152,7 @@ module.exports = (ctx) => {
     if (!need) { delete m.coldActive[fast]; return null; }
     m.coldActive[fast] = true;
     const fastScore = fs_.score == null ? 50 : fs_.score;
-    const cands = rules.coldTitles(titlesOn(fast, all).map((t) => ({ ...t, playing: t.ids.some((x) => playing.has(x)), skipUntil: m.skip[t.id] || 0 })), { now: now(), idleDays: L.idleDays });
+    const cands = rules.coldTitles(titlesOn(fast, all()).map((t) => ({ ...t, playing: t.ids.some((x) => playing.has(x)), skipUntil: m.skip[t.id] || 0 })), { now: now(), idleDays: L.idleDays });
     for (const t of cands) {
       const target = targetFor(t, { exclude: [fast, ...Object.keys(evac())], slowerThan: fastScore });
       if (target) return plan(t, target, "cold");

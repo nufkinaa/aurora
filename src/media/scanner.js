@@ -639,11 +639,7 @@ const audioSyncWork = () => {
     const todo = subs.filter((s) => subaudio._internals.needsWork(s, entry.path));
     if (todo.some((s) => s.kind === "file")) jobs.push({ video: entry.path, subs: todo, hebrew });
   };
-  index.movies.forEach(check);
-  for (const s of index.shows) {
-    for (const season of s.seasons) season.episodes.forEach(check);
-  }
-  return jobs;
+  return { jobs, check };
 };
 
 // ---------- scan ----------
@@ -1343,7 +1339,7 @@ const enrich = () => {
 
 // Videos that need OCR: bitmap embedded subs, no usable subtitles
 const bitmapOnlyVideos = () => {
-  const result = [];
+  const jobs = [];
   const check = (item) => {
     const entry = registry.get(item.id);
     if (!entry) return;
@@ -1351,14 +1347,10 @@ const bitmapOnlyVideos = () => {
     if (!meta) return;
     const hasBitmap = meta.subtitleStreams.some((s) => !s.text);
     if (hasBitmap && item.subtitles.length === 0) {
-      result.push({ path: entry.path, name: path.basename(entry.path) });
+      jobs.push({ path: entry.path, name: path.basename(entry.path) });
     }
   };
-  index.movies.forEach(check);
-  for (const s of index.shows) {
-    for (const season of s.seasons) season.episodes.forEach(check);
-  }
-  return result;
+  return { jobs, check };
 };
 
 // Subtitle tracks nothing names (embedded text streams with no language tag or
@@ -1380,11 +1372,7 @@ const unnamedSubtitleWork = () => {
       if (sub && sub.path && !sublang.known(sub.path)) jobs.push({ kind: "file", path: sub.path });
     }
   };
-  index.movies.forEach(check);
-  for (const s of index.shows) {
-    for (const season of s.seasons) season.episodes.forEach(check);
-  }
-  return jobs;
+  return { jobs, check };
 };
 
 // Sidecars of videos that carry a text track of their own, not yet lined up against
@@ -1410,12 +1398,21 @@ const subtitleSyncWork = () => {
     }
     if (subs.length) jobs.push({ kind: "sync", path: entry.path, ref, subs });
   };
-  index.movies.forEach(check);
-  for (const s of index.shows) {
-    for (const season of s.seasons) season.episodes.forEach(check);
-  }
-  return jobs;
+  return { jobs, check };
 };
+
+// One of these lists over the whole library, at once or a few ms at a time. (The dates
+// they compare come from the last walk, not the disk: statsnap.js.)
+const overLibrary = (of) => {
+  const { jobs, check } = of();
+  return (function* () {
+    for (const m of index.movies) { check(m); yield; }
+    for (const s of index.shows) for (const season of s.seasons) for (const ep of season.episodes) { check(ep); yield; }
+    return jobs;
+  })();
+};
+const listNow = (of) => () => withLastWalk(() => slices.finish(overLibrary(of)));
+const listSlowly = (of) => () => slices.slowly(overLibrary(of), { by: (gen, ms) => withLastWalk(() => slices.step(gen, ms)) });
 
 // Did an "enriched" pass change what clients have? (No info at all — an
 // emitter from before the info existed — counts as yes.)
@@ -1531,11 +1528,10 @@ module.exports = {
   filmCopiesOf,
   findById,
   allItems,
-  bitmapOnlyVideos,
-  // (the dates these compare come from the last walk, not the disk: statsnap.js)
-  unnamedSubtitleWork: () => withLastWalk(unnamedSubtitleWork),
-  subtitleSyncWork: () => withLastWalk(subtitleSyncWork),
-  audioSyncWork: () => withLastWalk(audioSyncWork),
+  subtitleSyncWork: listNow(subtitleSyncWork),
+  audioSyncWork: listNow(audioSyncWork),
+  // what the background passes have to do in the whole library -> Promise<[job]>
+  work: { ocr: listSlowly(bitmapOnlyVideos), language: listSlowly(unnamedSubtitleWork), subtitleSync: listSlowly(subtitleSyncWork), audioSync: listSlowly(audioSyncWork) },
   starBest,
   makeId,
   subtitleDownloadName,

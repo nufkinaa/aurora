@@ -1,7 +1,7 @@
 // Central configuration: config.json + resolved tool paths + data dirs.
 const fs = require("fs");
 const path = require("path");
-const { execSync } = require("child_process");
+const { exec, execSync } = require("child_process");
 
 const ROOT = path.join(__dirname, "..");
 // Where config.json, .env and data/ live: beside the code, or in AURORA_HOME
@@ -42,9 +42,7 @@ try {
 }
 
 // Always the full path of a program: spawn() uses no shell, so PATH shims that
-// satisfy execSync can fail there. `where` on Windows, `command -v` elsewhere, asked
-// once for every program in ONE child process (lib/whichtools.js): each blocking
-// process start delays the listening (0.8 to 1.1 s together on two cores).
+// satisfy execSync can fail there (lib/whichtools.js).
 const isWindows = process.platform === "win32";
 const TOOLS = ["ffmpeg", "ffprobe", "tesseract", "aria2c", "python", "python3"];
 let located = null;
@@ -93,17 +91,24 @@ const ARIA2 = (() => {
 // to read its version held up every boot.
 let pythonPath;
 const python = () => (pythonPath === undefined ? (pythonPath = findPython()) : pythonPath);
+// `python` is often absent on Linux (only `python3` exists); try both.
+const pythonExe = () => resolveExe("python") || resolveExe("python3");
+const versionOf = (exe) => [`"${exe}" --version 2>&1`, { encoding: "utf-8", shell: isWindows ? undefined : "/bin/sh", timeout: 10000, windowsHide: true }];
 const findPython = () => {
-  // `python` is often absent on Linux (only `python3` exists); try both.
-  const p = resolveExe("python") || resolveExe("python3");
+  const p = pythonExe();
   if (!p) return null;
   try {
-    const v = execSync(`"${p}" --version 2>&1`, { encoding: "utf-8", shell: isWindows ? undefined : "/bin/sh", timeout: 10000, windowsHide: true });
-    return /Python 3/.test(v) ? p : null;
+    return /Python 3/.test(execSync(...versionOf(p))) ? p : null;
   } catch {
     return null;
   }
 };
+// The same without holding anybody up: the server asks as it starts.
+const lookForPython = () => new Promise((resolve) => {
+  const p = pythonExe();
+  if (!p) return resolve((pythonPath = null));
+  exec(...versionOf(p), (err, out) => resolve((pythonPath = !err && /Python 3/.test(out) ? p : null)));
+});
 
 // The server times this machine after a start (encoding, graphics card, drives).
 // AURORA_MEASURE=0 turns it off, as the tests' servers do.
@@ -286,6 +291,7 @@ module.exports = {
   FFMPEG,
   FFPROBE,
   get PYTHON() { return python(); },
+  lookForPython,
   ARIA2,
   aria2Available: !!ARIA2,
   // RPC port for our own aria2c instance. Only bound on localhost.
