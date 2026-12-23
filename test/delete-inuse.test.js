@@ -125,6 +125,19 @@ test("a film being saved for offline (/stream/download) counts as in use: its fo
   assert.equal(fs.existsSync(path.dirname(f)), false, "the folder is gone");
 });
 
+test("a delete that breaks in the middle is answered, not left waiting", async (t) => {
+  writeVideo(path.join(movies, "Broken Film (2020)", "Broken Film (2020).mkv"), 5);
+  scanner.scan();
+  const id = scanner.index.movies.find((m) => m.title === "Broken Film").id;
+  const broken = () => { throw new Error("broken"); };
+  t.mock.method(S("lib/fileinuse"), "folderInUse", broken);
+  t.mock.method(S("media/copies"), "resolveRef", broken);
+  t.mock.method(console, "error", () => {}); // (express writes it down)
+  const soon = { headers: admin, signal: AbortSignal.timeout(5000) };
+  assert.equal((await fetch(`${base}/api/admin/library/movie/${id}`, { ...soon, method: "DELETE" })).status, 500);
+  assert.equal((await fetch(`${base}/api/admin/library/copies/delete`, { ...soon, method: "POST" })).status, 500);
+});
+
 test("a show on two disks is deleted from both; one that can be deleted only in part is listed as what is left of it", async (t) => {
   const disk2 = path.join(root, "disk2");
   config.LIBRARIES.shows = [shows, disk2];

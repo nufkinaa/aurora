@@ -282,9 +282,8 @@ const deleteLibraryTitle = async (type, id, { rescan = true } = {}) => {
   console.log(`[admin] deleted ${type} "${id}" → ${folders.join(", ")}`);
   return R(200, { ok: true });
 };
-router.delete("/api/admin/library/:type/:id", async (req, res) => {
-  const r = await deleteLibraryTitle(req.params.type, req.params.id);
-  res.status(r.status).json(r.body);
+router.delete("/api/admin/library/:type/:id", (req, res, next) => {
+  deleteLibraryTitle(req.params.type, req.params.id).then((r) => res.status(r.status).json(r.body)).catch(next);
 });
 
 // "Removed recently": what the admin removed through "Free up space", and why.
@@ -337,10 +336,9 @@ const deleteCopy = async (ref, confirmLast, { rescan = true } = {}) => {
   console.log(`[admin] deleted copy of "${hit.grp.title}"${hit.grp.kind === "episode" ? ` S${hit.grp.season}E${hit.grp.episode}` : ""} → ${result.deleted.join(", ")} (${result.freedBytes} bytes)${hit.grp.files <= 1 ? " — it was the last copy" : ""}${jobsRemoved.length ? `; removed download ${jobsRemoved.join(", ")}` : ""}`);
   return R(200, { ok: true, ...result, jobsRemoved, wasLast: hit.grp.files <= 1 });
 };
-router.post("/api/admin/library/copies/delete", async (req, res) => {
+router.post("/api/admin/library/copies/delete", (req, res, next) => {
   const { ref, confirmLast } = req.body || {};
-  const r = await deleteCopy(ref, confirmLast);
-  res.status(r.status).json(r.body);
+  deleteCopy(ref, confirmLast).then((r) => res.status(r.status).json(r.body)).catch(next);
 });
 
 // ---------- Overnight (media/overnight.js) ----------
