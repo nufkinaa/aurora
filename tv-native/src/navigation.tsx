@@ -14,6 +14,7 @@ import {navRef} from './rootNav';
 import {routeStarted} from './routeTiming';
 import {frameScreen} from './perfTier';
 import {focusJustMoved} from './focus';
+import {lastNavAt} from './navLock';
 import {wireVoiceKey} from './voiceKey';
 import {trailScreen} from './trail'; // [report trail]
 import {useApp} from './AppContext';
@@ -61,7 +62,9 @@ const SCREENS = {
 const FILM_ON_MS = 1500;
 const WARM_FIRST_MS = 6000; // after Home's own first seconds (its rows, its pictures, the trailer lookup)
 const WARM_GAP_MS = 600;
-const WARM_IDLE_MS = 1500; // "the remote is at rest": no focus move for this long
+const WARM_IDLE_MS = 1500; // "the remote is at rest": no focus move, and no page opened, for this long
+// (a film's first seconds are the busiest the app has, and nobody opens another page out of it)
+const filmOnShow = () => navRef.isReady() && navRef.getCurrentRoute()?.name === 'Player';
 function warmScreens() {
   const todo = Object.values(SCREENS);
   let i = 0;
@@ -69,8 +72,9 @@ function warmScreens() {
   const next = () => {
     timer = null;
     if (i >= todo.length) return;
-    if (focusJustMoved(WARM_IDLE_MS)) {
-      timer = setTimeout(next, 1000);
+    const film = filmOnShow();
+    if (film || focusJustMoved(WARM_IDLE_MS) || Date.now() - lastNavAt() < WARM_IDLE_MS) {
+      timer = setTimeout(next, film ? WARM_FIRST_MS : 1000);
       return;
     }
     try {
