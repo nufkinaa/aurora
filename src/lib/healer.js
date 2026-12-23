@@ -43,7 +43,7 @@ const NOTIFY_COOLDOWN_MS = 30 * 60 * 1000;
 // Download stall rules (see the `downloads` check).
 const FINDING_STALL_MS = 12 * 60 * 1000; // no torrent details / no first byte
 const PROGRESS_STALL_MS = 15 * 60 * 1000; // no progress and no speed
-const QUEUE_STUCK_MS = 5 * 60 * 1000; // approved, a slot free, still waiting
+const QUEUE_STUCK_MS = 5 * 60 * 1000; // approved, a slot free all that time, still waiting
 const STAGING_ORPHAN_AGE_MS = 60 * 60 * 1000;
 // Slow-moving things are measured every few minutes, not every round.
 const SLOW_CHECK_MS = 5 * 60 * 1000;
@@ -67,6 +67,7 @@ const state = {
   slow: {}, // id -> { at, result } for the every-few-minutes checks
   diskTrend: new Map(), // volume key -> [{ at, free }] (hourly, in memory)
   encodeBusyRounds: 0,
+  slotFreeSince: 0, // jobs are waiting and a slot has been free since then
   timer: null,
 };
 
@@ -426,7 +427,11 @@ const checkDownloads = async () => {
     }
     status = "warn";
   }
-  if (q.approvedWaiting > 0 && q.activeCount < q.maxActive && q.oldestApprovedAgeMs > QUEUE_STUCK_MS) {
+  // (oldestApprovedAgeMs leaves out who waits only for their own three to finish. A slot
+  // that has only just come free, or whose viewer has only just left, is filled by the queue.)
+  if (!(q.oldestApprovedAgeMs > 0 && q.activeCount < q.maxActive)) state.slotFreeSince = 0;
+  else if (!state.slotFreeSince) state.slotFreeSince = now;
+  if (state.slotFreeSince && Math.min(q.oldestApprovedAgeMs, now - state.slotFreeSince) >= QUEUE_STUCK_MS) {
     downloads.pumpNow();
     healed.push(`pumped a queue with ${q.approvedWaiting} waiting and a free slot`);
     note("queue pumped", `${q.approvedWaiting} approved job(s) waited ${fmtAge(q.oldestApprovedAgeMs)} with a free slot`);

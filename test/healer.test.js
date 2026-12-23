@@ -123,6 +123,25 @@ test("the disk check: a network drive Aurora is tuning is not an unreachable one
   assert.match(r.summary, /is being tuned/);
 });
 
+test("the queue is called stuck when a slot has stood empty for minutes, not the moment one comes free", async (t) => {
+  const downloads = require("../src/media/downloads");
+  const was = { queueHealth: downloads.queueHealth, pumpNow: downloads.pumpNow, now: Date.now };
+  let at = was.now();
+  let pumped = 0;
+  const q = { active: [], activeCount: 2, maxActive: 2, holding: true, approvedWaiting: 5, oldestApprovedAgeMs: 180 * MIN, pending: 0, doneLastDay: 0, errorsLastHour: 0, healthManaged: true };
+  Object.assign(downloads, { queueHealth: () => q, pumpNow: () => { pumped++; } });
+  Date.now = () => at;
+  t.after(() => { Date.now = was.now; Object.assign(downloads, { queueHealth: was.queueHealth, pumpNow: was.pumpNow }); });
+  assert.equal((await h.checkDownloads()).status, "ok", "two at once while somebody watches");
+  Object.assign(q, { maxActive: 4, holding: false }); // the film is over: the queue looks again within 20 s
+  assert.equal((await h.checkDownloads()).status, "ok");
+  at += 4 * MIN;
+  assert.equal((await h.checkDownloads()).status, "ok");
+  at += MIN;
+  assert.match((await h.checkDownloads()).healed, /pumped a queue with 5 waiting and a free slot/);
+  assert.equal(pumped, 1);
+});
+
 test("a slow measurement that outlives its round is waited for, not begun again beside itself", async () => {
   let begun = 0;
   let finish;

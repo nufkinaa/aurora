@@ -577,3 +577,16 @@ test("aria2 reports a finished download as COMPLETE with 0 bytes per file (seed-
   await until(() => jobOf(j.id).status === "done", "the finished download to land");
   assert.equal(libraryFiles(jobOf(j.id)).length, 1);
 });
+
+test("the healer: a fourth download of one person waits for her own three, with a slot free — that queue is not stuck", async () => {
+  await reset();
+  const mine = ["a", "b", "c", "d"].map((c) => { engine.define(HASH(c)); return downloads.create(movie(HASH(c))).job; });
+  await flush();
+  assert.equal(D.active.size, 3, "three for one person, of four slots");
+  const waits = jobOf(mine[3].id);
+  waits.approvedAt = new Date(Date.now() - 60 * MIN).toISOString();
+  assert.equal(downloads.queueHealth().approvedWaiting, 1);
+  assert.equal(downloads.queueHealth().oldestApprovedAgeMs, 0, "waiting for her others, not for a slot");
+  const other = downloads.create(movie(HASH("e"), { profile: "bbbbbbbbbbbb" })).job;
+  assert.equal(jobOf(other.id).status, "downloading", "somebody else gets the fourth");
+});

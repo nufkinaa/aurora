@@ -2867,7 +2867,8 @@ const finish = async (job, destPath) => {
 
 // ---------- what the healer (lib/healer.js) reads and may do ----------
 // The queue as a health picture: running jobs with their live records (the stall
-// clocks live there), how long the oldest approved job has waited with a free slot,
+// clocks live there), how long the oldest approved job has waited for a slot (one that
+// waits because its person already has their share running is not waiting for a slot),
 // how many died in the last hour, whether the poller that should be ticking actually
 // is.
 const queueHealth = () => {
@@ -2878,7 +2879,7 @@ const queueHealth = () => {
     if (job) activeJobs.push({ job, rec, racing: !!rec.ch, raceState: rec.ch ? rec.ch.state : null, whyNot: rec.whyNot });
   }
   const approved = waitingJobs();
-  const oldestApproved = approved.reduce((m, j) => Math.max(m, nowMs - (Date.parse(j.approvedAt || j.at) || nowMs)), 0);
+  const oldestApproved = approved.filter((j) => !overLimit.has(j.id)).reduce((m, j) => Math.max(m, nowMs - (Date.parse(j.approvedAt || j.at) || nowMs)), 0);
   const slots = slotState();
   return {
     active: activeJobs,
