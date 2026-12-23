@@ -371,6 +371,15 @@ test("episodes that are only announced, without dates, have not aired: a show se
   assert.deepEqual(kept(metas, { tt0000120: upTo(8), tt0000121: upTo(4), tt0000122: upTo(5) }), ["tt0000120", "tt0000122"]);
 });
 
+test("a long My List of old films leaves room for the shows somebody watches", () => {
+  const film = (i, year) => ({ imdbId: `tt30${10000 + i}`, type: "movie", title: `Film ${i}`, year });
+  const of = (watchlist) => collect({ watchlist, episodeRows: { "tt0000130:1:1": { finished: true, updatedAt: NOW } }, now: NOW }).map((t) => t.imdbId);
+  const old = Array.from({ length: 230 }, (_, i) => film(i, 1950 + (i % 70)));
+  const titles = of([film(900, 2027), ...old, film(901, undefined)]);
+  assert.deepEqual([...titles].slice(0, 3), ["tt3010901", "tt3010900", "tt0000130"], "what can still come out goes first");
+  assert.equal(titles.length, 200);
+});
+
 test("one title in My List twice (a library copy and a stream ref) is still one title", () => {
   const titles = collect({
     watchlist: ["lib-b", { stream: true, imdbId: "tt0000070", type: "show", title: "Twin" }],

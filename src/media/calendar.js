@@ -30,7 +30,7 @@ const { breathe } = require("../lib/slices");
 const DAY_MS = 24 * 3600 * 1000;
 const AHEAD_DAYS = 60;
 const RECENT_DAYS = 14;
-const MAX_TITLES = 200; // per person; a list longer than this keeps its newest
+const MAX_TITLES = 200; // per person; a list longer than this keeps its newest, and old films last
 const MAX_WARM = 8; // titles a calendar visit may look up in the background
 const IMDB = /^tt\d{4,12}$/;
 
@@ -298,7 +298,7 @@ const collect = ({ watchlist = [], episodeRows = {}, films = [], unwanted = new 
     if (!IMDB.test(String(imdbId || ""))) return;
     let t = byId.get(imdbId);
     if (!t) {
-      t = { imdbId, type: fields.type === "movie" ? "movie" : "show", title: "", year: null, poster: null, libId: null, why: [], after: fields.after || null, order: byId.size };
+      t = { imdbId, type: fields.type === "movie" ? "movie" : "show", title: "", year: null, poster: null, libId: null, why: [], after: fields.after || null };
       byId.set(imdbId, t);
     }
     // the first source to know a field fills it; a library id is the strongest link
@@ -309,7 +309,7 @@ const collect = ({ watchlist = [], episodeRows = {}, films = [], unwanted = new 
     if (fields.type && fields.type !== t.type && fields.strongType) t.type = fields.type === "movie" ? "movie" : "show";
     if (!t.why.includes(why)) t.why.push(why);
   };
-  // My List, newest first (a list longer than MAX_TITLES keeps its newest)
+  // My List, newest first
   for (const entry of [...(watchlist || [])].reverse()) {
     if (typeof entry === "string") {
       const item = findById(entry);
@@ -342,7 +342,9 @@ const collect = ({ watchlist = [], episodeRows = {}, films = [], unwanted = new 
       if (!seen.has(m.imdbId) && !unwanted.has(m.imdbId)) add(m.imdbId, { ...m, type: "movie" }, "sequel");
     }
   }
-  return [...byId.values()].slice(0, MAX_TITLES).map(({ order, ...t }) => t);
+  // (a film from before last year has no dates to come: those go last, and off first)
+  const old = (t) => (t.type === "movie" && t.year && t.year < new Date(now).getFullYear() - 1 ? 1 : 0);
+  return [...byId.values()].sort((a, b) => old(a) - old(b)).slice(0, MAX_TITLES);
 };
 
 // ---------- the calendar ----------
