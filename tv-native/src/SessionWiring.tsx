@@ -8,7 +8,7 @@ import {MyDownload} from './api';
 import {api, getBaseUrl} from './api';
 import {reportCaps} from './av'; // what this box can play (TV round 2026-10-19)
 import {onDownloadLanded, setDownloadNotices, setPersonReadyNotice} from './homeScreen';
-import {JUST_READ_MS, loadMe, patchMe, peekMe, useMe} from './navSection';
+import {JUST_READ_MS, loadMe, patchMe, useMe} from './navSection';
 import {enterPerson, leavePerson, onPersonPrefs, personNow, refreshPerson, setProfileReadSink} from './personSync';
 import {readyText} from './readyNotice';
 import {setPrefetchProfile, stopPrefetch} from './prefetch';
@@ -104,10 +104,10 @@ export default function SessionWiring() {
     const p = onMessage('profile_updated', d => {
       if (String(d.profileId || '') === profileId) refreshPerson();
     });
-    // The line is back: such a word was not heard meanwhile, and a TV that wakes asks before its Wi-Fi is there.
+    // The line is there again: such a word was not heard meanwhile, and a TV that wakes asks before its Wi-Fi is up.
     let heard = false;
     const w = onMessage('welcome', () => {
-      if (heard || !peekMe(profileId)) refreshPerson();
+      refreshPerson(heard ? undefined : id => loadMe(id, JUST_READ_MS)); // (a start's first: mostly just read)
       heard = true;
     });
     const a = onMessage('admin_message', d => d.message && showToast(String(d.message)));

@@ -130,6 +130,16 @@ test('changed on the phone while the TV slept, and its Wi-Fi was not back when i
   expect(names[names.length - 1]).toBe('Dana');
 });
 
+test('the line that was long in coming: what was changed before it was there arrives too', async () => {
+  await start();
+  mockName = 'Dana';
+  const now = Date.now();
+  const clock = jest.spyOn(Date, 'now').mockReturnValue(now + 20000);
+  await lineIsBack();
+  clock.mockRestore();
+  expect(names[names.length - 1]).toBe('Dana');
+});
+
 test('nobody could be read at the start: the rail has a name, and the server a hello, once the line is there', async () => {
   mockNoLine = true;
   await start();
