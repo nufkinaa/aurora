@@ -118,6 +118,21 @@ describe('parseVtt', () => {
     expect(parseVtt('WEBVTT\n\none\n00:01.000 --> 00:02.000\n\ntwo\n00:03.000 --> 00:04.000\nHi').map(c => c.text)).toEqual(['Hi']);
   });
 
+  // (Android goes by the first letter of each line)
+  test('a Hebrew line that begins with a Latin word is marked right to left, in a Hebrew file only', () => {
+    const file = (...texts: string[]) => `WEBVTT\n\n${texts.map((t, i) => `00:0${i}.000 --> 00:0${i}.900\n${t}\n`).join('\n')}`;
+    const read = (...texts: string[]) => parseVtt(file(...texts)).map(c => c.text);
+    expect(read('FBI, פתחו את הדלת!', '- OK, הולכים.\n- לאן?', 'שלום, John', 'Hello', '3 דקות', '\u200FCIA כאן')).toEqual([
+      '\u200FFBI, פתחו את הדלת!',
+      '\u200F- OK, הולכים.\n- לאן?',
+      'שלום, John',
+      'Hello',
+      '3 דקות',
+      '\u200FCIA כאן',
+    ]);
+    expect(read('He said שלום to me', 'And left', 'For good')[0]).toBe('He said שלום to me');
+  });
+
   test('nothing to read', () => {
     expect(parseVtt('')).toEqual([]);
     expect(parseVtt('WEBVTT\n\n')).toEqual([]);

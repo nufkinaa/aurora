@@ -74,6 +74,18 @@ const assDialogue = (line: string): Cue | null => {
   return text ? {start, end, text} : null;
 };
 
+// Android lays a line out by the first letter in it: a Hebrew one that begins with "FBI" would go left to
+// right, its parts in the wrong order. In a file of such a language a mark in front says which way.
+const RTL = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFC]/;
+const LATIN_FIRST = /^[^A-Za-z\u00C0-\u052F\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFC\u200E\u200F]*[A-Za-z\u00C0-\u052F]/;
+const markRtl = (cues: Cue[]) => {
+  const rtl = cues.filter(c => RTL.test(c.text));
+  if (rtl.length * 2 <= cues.length) return;
+  for (const c of rtl) {
+    if (/[A-Za-z\u00C0-\u052F]/.test(c.text)) c.text = c.text.split('\n').map(l => (RTL.test(l) && LATIN_FIRST.test(l) ? `\u200F${l}` : l)).join('\n');
+  }
+};
+
 export const parseVtt = (raw: string): Cue[] => {
   const out: Cue[] = [];
   if (typeof raw !== 'string' || !raw) return out;
@@ -114,6 +126,7 @@ export const parseVtt = (raw: string): Cue[] => {
   }
   close();
   out.sort((x, y) => x.start - y.start || x.end - y.end);
+  markRtl(out);
   return out;
 };
 
