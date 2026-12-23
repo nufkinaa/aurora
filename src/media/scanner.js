@@ -1057,9 +1057,11 @@ const use = (snap, inputs, next) => {
   if (next) {
     next.put();
     if (next.hash !== built.hash || !index.scannedAt) {
+      const before = { movies: index.movies, shows: index.shows };
       index.movies = next.movies;
       index.shows = next.shows;
       index.version++;
+      if (index.scannedAt) events.emit("swapped", before, index); // (media/gonetitles.js)
       index.changedAt = now;
       built.hash = next.hash;
       changed = true;
@@ -1106,14 +1108,14 @@ const pruneProbes = (snap) => {
 };
 
 // The last walk with these titles' folders read anew; null: a whole walk is needed
-const patched = (paths) => {
+const patchedSteps = function* (paths) {
   const folders = paths && [].concat(paths).filter(Boolean);
-  const snap = folders && folders.length && lastSnap && lastSnap.sums && scanwalk.patch(lastSnap, { ...walkOpts(false), folders });
+  const snap = folders && folders.length && lastSnap && lastSnap.sums && (yield* scanwalk.patchSteps(lastSnap, { ...walkOpts(false), folders }));
   return snap ? keepDownRoots(snap, downRoots()) : null;
 };
 const scan = (paths) => {
   syncScans++;
-  return apply(patched(paths) || keepDownRoots(scanwalk.walk(walkOpts(false)), downRoots()));
+  return apply(slices.finish(patchedSteps(paths)) || keepDownRoots(scanwalk.walk(walkOpts(false)), downRoots()));
 };
 
 // scan(paths) built a few ms at a time, one after the other. What else is applied meanwhile
@@ -1124,10 +1126,11 @@ const overtake = () => { syncScans++; if (asyncRun) asyncAgain = asyncWalk = tru
 const scanOf = (paths) => {
   const run = async () => {
     for (let i = 0; i < 3; i++) {
-      const snap = patched(paths);
-      if (!snap) break;
-      overtake();
       const before = uses;
+      const snap = await slices.slowly(patchedSteps(paths));
+      if (!snap) break;
+      if (uses !== before) continue;
+      overtake();
       const inputs = inputsOf(snap);
       const next = await build(snap).slowly();
       if (uses !== before) continue;
@@ -1224,15 +1227,10 @@ const saveWalk = (snap) => {
     if (next) saveWalk(next);
   };
   const file = savedFile();
-  const roots = { movies: config.LIBRARIES.movies, shows: config.LIBRARIES.shows };
-  let text;
-  try {
-    text = JSON.stringify({ v: SAVED_V, roots, dirs: snap.dirs, dirAt: snap.dirAt, files: snap.files, sums: snap.sums, hash: snap.hash });
-  } catch { done(); return; }
   // a temp name of this process's own: another process of the same checkout
   // (a tool, a test file) saving at the same moment never writes into it
   const tmp = `${file}.${process.pid}.tmp`;
-  fs.writeFile(tmp, text, (err) => {
+  slices.slowly(walkText(snap)).then((text) => fs.writeFile(tmp, text, (err) => {
     if (err) { fs.unlink(tmp, () => {}); return done(); }
     // (Windows refuses while a scanner or a backup has the old file open: once more in a moment)
     const put = (left) => fs.rename(tmp, file, (err2) => {
@@ -1242,7 +1240,17 @@ const saveWalk = (snap) => {
       done();
     });
     put(10);
-  });
+  }), done);
+};
+// (a few thousand folders and files: several megabytes)
+const walkText = function* (snap) {
+  const parts = [`"v":${SAVED_V}`, `"roots":${JSON.stringify({ movies: config.LIBRARIES.movies, shows: config.LIBRARIES.shows })}`, `"hash":${JSON.stringify(snap.hash)}`];
+  for (const of of ["dirs", "dirAt", "files", "sums"]) {
+    const rows = [];
+    for (const k of Object.keys(snap[of])) { rows.push(`${JSON.stringify(k)}:${JSON.stringify(snap[of][k])}`); yield; }
+    parts.push(`"${of}":{${rows.join(",")}}`);
+  }
+  return `{${parts.join(",")}}`;
 };
 const readSavedWalk = () => {
   try {

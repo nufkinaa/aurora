@@ -43,11 +43,13 @@ const wishesOf = async (srv, profile) => (await srv.api.get(`/api/profiles/${pro
 
 const onItsWay = (page, title) => page.locator('.dl-row[data-key^="s:"]', { hasText: title });
 const waits = (page, title) => page.locator('.dl-row[data-key^="w:"]', { hasText: title });
+// (one line for the two of it: getting it, then onto this device)
+const comesAfter = (page, title) => onItsWay(page, title).filter({ hasText: "then it downloads" });
 // "Download when it's ready", from the menu of a film on its way
 const wish = async (page, title, size = "Best") => {
   await menu(page, onItsWay(page, title), "Download when it's ready");
   await page.locator('[data-ui="download.size"]', { hasText: new RegExp(`^${size}`) }).click();
-  await waits(page, title).waitFor();
+  await comesAfter(page, title).waitFor();
 };
 
 ui.test("a phone: a film on its way → Download when it's ready → it lands → it is here by itself, and plays with the network cut", { allow: [/Failed to load resource/, /ERR_INTERNET_DISCONNECTED/, /WebSocket/] }, async ({ srv, freshProfile }) => {
@@ -57,7 +59,7 @@ ui.test("a phone: a film on its way → Download when it's ready → it lands �
   const { context, page, errors } = await open(srv, profile, PHONE);
   try {
     await wish(page, "Wish Film");
-    assert.match(await waits(page, "Wish Film").innerText(), /Downloads when it's ready/);
+    assert.equal(await page.locator(".dl-row", { hasText: "Wish Film" }).count(), 1, "one film, one line");
     const [w] = await wishesOf(srv, profile);
     assert.deepEqual([w.state, w.quality], ["waiting", "original"]);
     await stage(srv, { op: "land", hash });

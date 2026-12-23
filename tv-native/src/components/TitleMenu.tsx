@@ -10,11 +10,11 @@ import {afterFocusLeaves} from '../focus';
 import {holdKnown} from '../holdHint';
 import {hear, householdChanged} from '../householdLive';
 import {fromLine, ltr, noteLineShown, titleKey} from '../householdRecs';
-import {leadWords} from '../leadWords';
+import {nameOf} from '../leadWords';
 import {listable, onMyList, setMyList} from '../myList';
 import {useMe} from '../navSection';
 import {openItem} from '../openItem';
-import {closeOverlay, openRecommend} from '../overlay';
+import {closeOverlay, openRecommend, Peek} from '../overlay';
 import {currentRouteName, pushScreen, rootNav} from '../rootNav';
 import {showToast} from '../toast';
 import {track} from '../usage';
@@ -24,7 +24,7 @@ import theme from '../theme';
 const {colors, fontSize} = theme;
 const FAILED = 'That did not work. Try again.';
 
-export default function TitleMenu({item, onRemove}: {item: HeroItem; onRemove?: (item: HeroItem) => void}) {
+export default function TitleMenu({item, onRemove, lead, listed: beside, onAnother, onDismiss}: {item: HeroItem; onRemove?: (item: HeroItem) => void} & Peek) {
   const {profileId, nav} = rootNav();
   const kids = !!useMe(profileId!)?.kids;
   const episode = !!item.showId && item.type !== 'show';
@@ -46,7 +46,6 @@ export default function TitleMenu({item, onRemove}: {item: HeroItem; onRemove?: 
     };
   }, [item, plays, profileId]);
 
-  const words = leadWords(item);
   const p = item.progress;
   const left = p && !p.finished && p.duration > 0 && p.position > 10 ? p.duration - p.position : 0;
   const pictures = lyingPictures(item);
@@ -116,12 +115,14 @@ export default function TitleMenu({item, onRemove}: {item: HeroItem; onRemove?: 
 
   const mine = listed !== null && <Line key="l" icon={listed ? 'check' : 'plus'} label={listed ? 'Remove from My List' : 'Add to My List'} uiId="menu.mylist" onPress={list} />;
   const lines = [
+    onAnother && <Line key="a" icon="refresh" label="Suggest another" uiId="home.hero.another" onPress={then(onAnother)} />,
+    onDismiss && <Line key="z" icon="thumbDown" label="Not for me" uiId="home.hero.dismiss" onPress={then(onDismiss)} />,
     inList && mine,
     onRemove && <Line key="x" icon="close" label="Remove from Continue Watching" uiId="menu.remove" onPress={then(() => onRemove(item))} />,
     from && <Line key="n" icon="close" label="Not for me" uiId="menu.dismiss" onPress={notForMe} />,
-    plays && <Line key="p" icon="play" label={left ? 'Resume' : 'Play'} value={left ? `${lengthWords(left)} left` : null} uiId="menu.play" onPress={play} />,
-    <Line key="d" icon={episode ? 'tv' : 'info'} label={episode ? 'Episodes' : 'Details'} uiId="menu.details" onPress={page} />,
-    !inList && mine,
+    plays && !lead && <Line key="p" icon="play" label={left ? 'Resume' : 'Play'} value={left ? `${lengthWords(left)} left` : null} uiId="menu.play" onPress={play} />,
+    !lead && <Line key="d" icon={episode ? 'tv' : 'info'} label={episode ? 'Episodes' : 'Details'} uiId="menu.details" onPress={page} />,
+    !inList && !beside && mine,
     plays && seen !== null && <Line key="w" icon="xray" label={seen ? 'Mark as not watched' : 'Mark as watched'} uiId="menu.watched" onPress={watched} />,
     !!titleKey(item) && <Line key="r" icon="send" label="Share" uiId="menu.recommend" onPress={then(() => openRecommend(item))} />,
     ...((!kids && from?.from) || []).slice(0, 3).map(f => !!f.id && <Line key={`m${f.id}`} icon="close" label={`No more from ${f.name}`} sub="They aren't told" uiId="menu.mute" onPress={() => mute(f)} />),
@@ -135,7 +136,7 @@ export default function TitleMenu({item, onRemove}: {item: HeroItem; onRemove?: 
           <View style={styles.art}>{art ? <Image key={bad} source={art as ImgSource} style={styles.pic} resizeMode="cover" fadeDuration={0} onError={() => setBad(n => n + 1)} /> : null}</View>
           <View style={styles.words}>
             <Text style={styles.name} numberOfLines={2}>
-              {words.name}
+              {nameOf(item)}
             </Text>
             {about ? (
               <Text style={styles.about} numberOfLines={1}>

@@ -1,7 +1,7 @@
 /* A row of titles: the pictures speak, nothing is printed on them */
 .row { margin-bottom: 42px; content-visibility: auto; contain-intrinsic-size: auto 330px; }
 .row-title { padding: 0 calc(var(--x) + var(--safe-r)) 0 calc(var(--x) + var(--safe-l)); margin-bottom: 12px; font-size: 1.36rem; } .row-sub { margin-inline-start: 12px; font-size: .95rem; font-weight: 500; letter-spacing: 0; color: var(--ink-3); }
-.row-scroller { display: flex; gap: 16px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; padding: 10px calc(var(--x) + var(--safe-r)) 16px calc(var(--x) + var(--safe-l)); scroll-padding: 0 var(--x); scroll-snap-type: x proximity; } .row-scroller::-webkit-scrollbar { display: none; }
+.row-scroller { display: flex; gap: 16px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; padding: 10px calc(var(--x) + var(--safe-r)) 16px calc(var(--x) + var(--safe-l)); scroll-padding: 0 calc(var(--x) + var(--safe-r)) 0 calc(var(--x) + var(--safe-l)); scroll-snap-type: x proximity; } .row-scroller::-webkit-scrollbar { display: none; }
 .card { position: relative; flex: none; display: block; width: clamp(128px, 12.2vw, 200px); text-align: start; scroll-snap-align: start; border-radius: var(--r); }
 .card.wide { width: clamp(250px, 23.5vw, 380px); }
 .card-pic { position: relative; aspect-ratio: 2 / 3; border-radius: var(--r); corner-shape: squircle; overflow: hidden; background: var(--pic); transition: transform 300ms var(--ease), box-shadow 300ms; } .card.wide .card-pic { aspect-ratio: 16 / 9; }
@@ -21,6 +21,9 @@
 /* how far: the colours belong to the whole track */
 .track { position: relative; height: 4px; border-radius: 4px; overflow: hidden; background: rgba(255, 255, 255, .26); } .track i { position: absolute; inset: 0; border-radius: inherit; background: var(--track); clip-path: inset(0 calc(100% - var(--p, 0) * 100%) 0 0 round 4px); transition: clip-path 500ms var(--ease); }
 .card .track { position: absolute; left: 12px; right: 12px; bottom: 11px; } .card.has-track .card-pic::before { content: ""; position: absolute; z-index: 1; inset: 60% 0 0; background: linear-gradient(0deg, rgba(7, 7, 13, .72), transparent); } .card .track { z-index: 2; }
+/* what they are in the middle of: how much is left, and where they are, a point of light on the line */
+.card-left { color: var(--ink-2); font-weight: 560; margin-inline-end: -34px; } .card-left .ends { margin-inline-start: 9px; color: var(--ink-3); font-weight: 400; }
+.going .row-scroller { align-items: flex-start; } .going .track { overflow: visible; } .going .track::after { content: ""; position: absolute; left: calc(var(--p) * 100%); top: 50%; width: 34px; height: 34px; margin: -17px; background: radial-gradient(50% 50%, #fff 0 13%, rgba(214, 230, 255, .55) 22%, rgba(150, 190, 255, .2) 45%, transparent 70%); }
 /* at most one small word about a title: here already, or something new */
 .mark { position: absolute; z-index: 2; left: 9px; bottom: 9px; display: flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px; border-radius: 9px; font-size: .78rem; font-weight: 660; background: rgba(9, 8, 18, .92); color: var(--ink); } .mark svg { width: 15px; height: 15px; color: var(--green); }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 26px 18px; padding: 0 calc(var(--x) + var(--safe-r)) 40px calc(var(--x) + var(--safe-l)); } .grid .card { width: auto; content-visibility: auto; contain-intrinsic-size: auto 320px; } .grid .card:focus-within { content-visibility: visible; } @media (hover: hover) { .grid .card:hover { content-visibility: visible; } } /* (it cuts the frame and the lift) */
@@ -37,5 +40,5 @@
   .row { margin-bottom: 28px; } .row-title { font-size: 1.18rem; margin-bottom: 6px; } .row-scroller { gap: 11px; padding-top: 6px; }
   .card { width: 30.5vw; } .card.wide { width: 66vw; } .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 11px; }
 }
-/* Home: what is said once a year stands after the first row, never above it */
+/* Home: a party to join, and what is said once a year, stand after the first row, never above it */
 .home > .under-hero { display: flex; flex-direction: column; align-items: stretch; } .home-rows { display: contents; } .home-rows > * { min-width: 0; }

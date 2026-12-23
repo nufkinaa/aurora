@@ -40,7 +40,7 @@ function Panels() {
   }, [o]);
   switch (o?.kind) {
     case 'peek':
-      return <TitleMenu item={o.item} onRemove={o.onRemove} removeLabel={o.removeLabel} lead={o.lead} />;
+      return <TitleMenu {...o} />;
     case 'actions':
       return (
         <Menu

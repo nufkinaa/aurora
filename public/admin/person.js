@@ -1,8 +1,8 @@
 // One person: help them in, what they watch, where they are signed in.
-import { h, nm, call, post, del, forget, row, btn, section, toggle, icon, face, sheet, ask, buttons, cancel, toast, later, n, bytes, dur, ago, when, ms, Fail } from "/admin/core.js";
-import { everyone, news, stateOf } from "/admin/people.js";
+import { h, nm, call, post, del, forget, row, btn, section, toggle, face, sheet, ask, buttons, cancel, toast, later, n, bytes, dur, ago, when } from "/admin/core.js";
+import { stateOf, follow, isTheirs } from "/admin/people.js";
 import { codeSheet } from "/admin/waits.js";
-import { deviceName, deviceKind, screenButtons, nowList, hearLive, liveNews, stamp } from "/admin/live.js";
+import { deviceName, deviceKind, screenButtons, nowList, hearLive, liveNews, stamp, beat } from "/admin/live.js";
 
 const EVENT = {
   "reset-asked": "Asked for a new password", "reset-approved": "You gave a code", "reset-declined": "You said no to a code",
@@ -21,7 +21,8 @@ const view = (p, s) => {
   return h`
     <div class="who" data-k="who">${face(p)}<div class="grow"><h1>${nm(p.name)}</h1><p>${stateOf(p)}</p></div></div>
     ${about.length ? h`<p class="still" data-k="about">${about.map((x, i) => h`${i ? ", " : ""}${nm(x)}`)}</p>` : ""}
-    <div class="ends start" data-k="help">${p.locked ? btn("lock", "Let them back in", { cls: "white" }) : ""}${btn("help", "Help them sign in", { ic: "key", cls: p.locked ? "glass" : "white" })}</div>
+    <div class="ends start" data-k="help">${p.locked ? btn("lock", "Let them back in", { cls: "white" }) : ""}${p.kids || cm.on ? "" : btn("code", "Give a code", { ic: "key", cls: p.locked ? "glass" : "white" })}${btn("setpw", "Set a password", { ic: "pen", cls: p.kids || cm.on ? "white" : "glass" })}</div>
+    ${p.kids || cm.on ? "" : h`<p class="still" data-k="how">Forgot the password? With a code they choose a new one themselves.</p>`}
     ${p.mustReset ? h`<p class="still" data-k="must">They have to choose a new password before they can watch. ${btn("reset", "Take that back", { cls: "link" })}</p>` : ""}
     <div class="two">
     <div data-k="left">
@@ -38,6 +39,7 @@ const view = (p, s) => {
       ${section("This profile", h`<div class="rows">
         ${cm.on ? row({ ic: "person", name: "Children mode", note: `Shows ${upTo(cm.maxAge)}. Turned on ${cm.since ? ago(cm.since) : "in their settings"}.`, act: toggle("child", true, "Children mode") }) : ""}
         ${cm.passcodeSet ? row({ ic: "key", name: "Children mode passcode", note: "Forgotten? Clear it: the mode goes off and they choose a new one.", act: btn("passcode", "Clear", { cls: "small glass" }) }) : ""}
+        ${p.hasPassword && !p.mustReset ? row({ ic: "again", name: "Ask for a new password", note: "They are signed out and have to choose another.", act: btn("reset", "Ask", { cls: "small glass" }) }) : ""}
         ${p.locked ? "" : row({ ic: "pause", name: "Pause this profile", note: "Nobody can use it until you let them back in.", act: btn("lock", "Pause", { cls: "small glass" }) })}
         ${row({ ic: "bin", name: "Delete this profile", note: "Their list, ratings and places in movies go with it.", act: btn("remove", "Delete", { cls: "small quiet red" }) })}</div>`)}
       ${p.authLog.length ? h`<section data-k="log"><details><summary>Sign-in history</summary><div class="rows">${p.authLog.map((e, i) => row({ k: `${e.at}-${i}`, name: EVENT[e.type] || e.type, note: `${when(e.at)}${e.device ? `, ${e.device}` : ""}${e.ip ? `, ${e.ip}` : ""}` }))}</div></details></section>` : ""}
@@ -49,15 +51,6 @@ const again = (s) => { forget("people"); return s.load({ quiet: true }); };
 const on = {
   ...screenButtons,
   all: (_, s) => { s.ui.all = true; s.draw(); },
-  help: (_, s) => {
-    const p = s.data;
-    const way = (act, ic, name, note) => h`<button type="button" class="row way" data-do="${act}"><span class="ic">${icon(ic)}</span><span class="grow"><b>${name}</b><small>${note}</small></span><span class="chev">${icon("next")}</span></button>`;
-    const go = (act) => ({ sheet: x }) => { x.close(); return on[act](null, s); };
-    sheet(() => h`<h2>Help ${nm(p.name)} sign in</h2><div class="rows">
-      ${p.kids || (p.childMode && p.childMode.on) ? "" : way("code", "key", "Give a code", "They type it on the sign-in screen and choose a new password.")}
-      ${way("setpw", "pen", "Set a password", "You choose it and tell them.")}
-      ${p.hasPassword && !p.mustReset ? way("reset", "again", "Ask for a new one", "They are signed out and have to choose another.") : ""}</div>${buttons(cancel())}`, { code: go("code"), setpw: go("setpw"), reset: go("reset") });
-  },
   code: async (_, s) => codeSheet(s.data.name, await post(`${at(s)}/reset-code`)),
   setpw: (_, s) => {
     const { name, id } = s.data;
@@ -124,16 +117,17 @@ const on = {
 
 export default {
   person: {
-    title: (s) => (s.data ? s.data.name : ""), quiet: true, up: "people", view, on, news: [...news, ...liveNews, "download_update"], heard: hearLive,
-    tick: (s) => { if (s.data.now.length) s.draw(); },
-    load: async (s) => {
-      const p = (await everyone(s)).people.find((x) => x.id === s.args[0]);
-      if (!p) throw new Fail("That person is not here any more.", 404);
-      const [sessions, live] = await Promise.all([
-        call(`/api/admin/sessions?limit=60&profile=${encodeURIComponent(p.name)}`).catch(() => []),
-        call("/api/admin/activity").catch(() => ({ at: Date.now(), now: [] })),
-      ]);
-      return stamp({ ...p, recent: sessions.filter((x) => x.live || x.watchedSec >= 5), at: live.at, screens: live.screens || [], now: live.now.filter((x) => x.person && x.person.id === p.id) });
+    title: (s) => (s.data ? s.data.name : ""), quiet: true, up: "people", view, on, every: 60, news: [...liveNews, "watch_history_update", "download_update"], tick: beat,
+    heard: (m, s) => {
+      const p = s.data;
+      if (m.type === "download_update") return !p.downloads.some((j) => j.id === m.job.id);
+      if (!/^client_/.test(m.type)) return false;
+      const id = m.type === "client_disconnected" ? m.clientId : m.client.id;
+      const known = p.live.some((l) => l.id === id) || p.now.some((x) => x.key === id);
+      if (!known && !(m.type === "client_update" && isTheirs(p, m.client))) return true; // (what the others in the house do is not this page's business)
+      if (follow([p], m)) s.draw();
+      return hearLive(m, s);
     },
+    load: async (s) => stamp(await call(`/api/admin/people/${encodeURIComponent(s.args[0])}`)),
   },
 };

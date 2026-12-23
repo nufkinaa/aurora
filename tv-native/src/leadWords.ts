@@ -1,49 +1,40 @@
-// What Home's first screen says about the title it carries (the website's screens/home.js leadSpec,
-// pickSpec). Pure.
+// What a title says of itself where it stands large: the suggestion on Home (the website's screens/home.js
+// pickSpec), and in a card of Continue Watching. Pure.
 import type {HeroItem} from './api';
 import {lengthWords} from './when';
 
-export type LeadWords = {
-  name: string;
-  /** The catalogue's number, for its artwork and its drawn name. */
-  imdb: string | null;
-  /** The public score. */
-  score: string | null;
-  small: string;
-  big: string;
-  /** Seconds of it still to run (0: not known). */
-  left: number;
-  /** How far through, 0 to 1. */
-  share: number;
-  /** The one button. `opens`: it leads to the title's page, there is nothing to play yet. */
-  act: string;
-  opens: boolean;
-  /** The page behind it, when that is another place than the button's. */
-  page: 'Episodes' | 'Details' | null;
-};
-
-const isEpisode = (i: HeroItem) => i.season != null && i.episode != null;
 export const imdbOf = (i: HeroItem): string | null => (/tt\d+/.exec(`${i.imdbId || ''} ${i.seriesKey || ''}`) || [null])[0];
+export const nameOf = (i: HeroItem): string => String(i.showTitle || i.title || '');
 
-export function leadWords(i: HeroItem): LeadWords {
+/** A suggestion: why this one (the server's own reason, or none), what it is, and what it is about. */
+export const pickWords = (i: HeroItem) => ({
+  name: nameOf(i),
+  why: i.why || null,
+  score: i.rating ? String(i.rating) : null,
+  facts: [i.year ? String(i.year) : null, i.type === 'show' ? 'Show' : i.duration ? lengthWords(i.duration) : null, i.genres?.[0]].filter(Boolean) as string[],
+  story: i.synopsis || null,
+});
+
+/** The file a film plays from at once, or null: a show, and a title that is not here, open their page. */
+export const copyOf = (i: HeroItem): string | null =>
+  i.type !== 'movie' || String(i.id).startsWith('torrent|') ? null : (i.source !== 'stream' ? i.id : i.inLibrary) || null;
+
+/** An episode, a film or a stream chosen once that the player can take as it is. */
+export const playsAtOnce = (i: HeroItem) =>
+  (i.source !== 'stream' || !!i.inLibrary || String(i.id).startsWith('torrent|')) && (i.type !== 'show' || (i.season != null && i.episode != null));
+
+/** What somebody is in the middle of. `left`: seconds of it still to run (0: not known); `share`: how far through. */
+export function goingWords(i: HeroItem) {
   const p = i.upNext ? null : i.progress;
-  const share = p && p.duration > 0 && !p.finished ? Math.min(1, p.position / p.duration) : 0;
-  const episode = isEpisode(i);
-  const here = i.source !== 'stream' || !!i.inLibrary || String(i.id).startsWith('torrent|');
-  const opens = i.type === 'show' ? !episode || !here : !here;
-  const runs = (p && p.duration) || i.duration || 0;
+  const on = p && p.duration > 0 && !p.finished && p.position > 10 ? p : null;
+  const episode = i.season != null && i.episode != null;
+  const left = on ? on.duration - on.position : i.upNext ? i.duration || 0 : 0;
   return {
-    name: String(i.showTitle || i.title || ''),
-    imdb: imdbOf(i),
-    score: !episode && i.rating ? String(i.rating) : null,
-    small: episode
-      ? `${i.upNext ? 'Up next \u00b7 ' : ''}S${i.season} E${i.episode}${i.showTitle && i.title && i.title !== i.showTitle ? ` \u00b7 ${i.title}` : ''}`
-      : [i.year, ...(i.genres || []).slice(0, 2)].filter(Boolean).join(' \u00b7 '),
-    big: share > 0 ? `${lengthWords(p!.duration - p!.position)} left` : runs ? lengthWords(runs) : '',
-    left: share > 0 ? p!.duration - p!.position : runs,
-    share,
-    act: share > 0 && p!.position > 10 ? 'Resume' : opens && !i.seriesKey ? 'Have a look' : 'Play',
-    opens,
-    page: opens ? null : episode ? 'Episodes' : 'Details',
+    number: episode ? `S${i.season} E${i.episode}` : null,
+    /** the episode's own name */
+    called: episode && i.title && i.title !== i.showTitle ? i.title : null,
+    much: on ? `${lengthWords(left)} left` : i.upNext ? 'Up next' : null,
+    left,
+    share: on ? Math.min(1, on.position / on.duration) : null,
   };
 }

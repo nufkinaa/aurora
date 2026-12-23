@@ -17,7 +17,7 @@
 //   #/wrapped, #/taste, #/choose                  the year, Pick a few you loved, Help me choose
 //   #/pick                                        AI pick (shown when the server has AI)
 //   #/requests                                    a website-only page: said so, nothing opened
-//   https://nufurora.com/#/downloads, #/list, #/movies, #/shows, #/preferences
+//   https://nufurora.com/#/downloads, #/list, #/movies, #/shows, #/you, #/preferences[/<group>]
 //   https://nufurora.com/link?code=<CODE>         a TV's sign-in QR: "Sign in this TV?"
 //   https://nufurora.com/link, #/pair[/<CODE>]    the same, or its type-the-code field
 //   https://nufurora.com/#/reset/<token>          an emailed reset link: choose a new password
@@ -43,6 +43,9 @@ export type PhoneLink =
   | {kind: 'googleAuth'; code: string | null; error: string | null}
   // [auth-round] an emailed reset link ({site}/#/reset/<token>): the sign-in screens' too
   | {kind: 'resetLink'; token: string};
+
+/** The pages of Settings by their address (screens/Settings.tsx); the list of them stands on You. */
+const SETTINGS = ['account', 'watching', 'subtitles', 'downloads', 'devices', 'watched'];
 
 /** A reset token as the server makes it (random, base64url). */
 const RESET_TOKEN = /^[A-Za-z0-9_-]{20,200}$/;
@@ -159,7 +162,7 @@ export function parsePhoneLink(url: string | null | undefined, hosts: string[] =
       return {kind: 'tab', tab: 'downloads'};
     case 'preferences':
     case 'settings':
-      return {kind: 'screen', name: 'Settings'};
+      return SETTINGS.includes(parts[1]) ? {kind: 'screen', name: 'Settings', params: {page: parts[1]}} : {kind: 'tab', tab: 'you'};
     case 'search': {
       const q = (get(query, 'q') || parts.slice(1).join(' ') || '').trim().slice(0, 80);
       return q ? {kind: 'search', q} : {kind: 'tab', tab: 'browse'};

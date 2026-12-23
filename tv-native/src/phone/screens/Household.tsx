@@ -11,6 +11,7 @@ import type {RootStackParamList} from '../../navigation';
 import {openItem} from '../../openItem';
 import {openPeek} from '../../overlay';
 import {became, TOLD_NOTHING, TOLD_WORDS, useHousehold} from '../../useHousehold';
+import {useRouteShown} from '../../useRouteShown';
 import {usePNav} from '../nav';
 import Bone from '../ui/Bone';
 import Card from '../ui/Card';
@@ -33,6 +34,7 @@ export default function Household() {
   const route = useRoute<RouteProp<RootStackParamList, 'Household'>>();
   const {profileId} = useApp();
   const {page, setPage, list, failed, again, faces} = useHousehold(profileId, useIsFocused(), route.params?.tab);
+  useRouteShown(!!list || !!failed);
   const top = useTop();
   const dock = useDockSpace();
   const inner = useSides().width - space.page * 2;

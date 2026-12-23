@@ -15,7 +15,8 @@
 //      request, so each module is compressed in the background and sent from memory;
 //      until then the `compression` middleware does it.
 //
-// Everything is rebuilt per file when its mtime or size changes.
+// Everything is rebuilt per file when its mtime or size changes, and kept on disk from one
+// start of the server to the next (keepIn below).
 const fs = require("fs");
 const path = require("path");
 const zlib = require("zlib");
@@ -54,6 +55,44 @@ const minify = (source, file) => {
     console.warn(`[js] ${file} served as written: ${String((e && e.message) || e).split("\n")[0]}`);
     return source;
   }
+};
+
+// ---------- kept from one start of the server to the next ----------
+// What esbuild made, in one file, by what it was made from: a restart makes nothing again and does
+// not even start esbuild's own process. (The page waits for the packs. On a machine with nothing to
+// spare making them took from six seconds to more than a minute.)
+let kept = null; // { file, had, used, fresh }: until the first time everything is there
+let maker = "";
+const keyOf = (...parts) => {
+  // (another esbuild, or other code here, makes other text of the same source)
+  maker = maker || ["jsassets.js", "jspacks.js"].map((f) => fs.readFileSync(path.join(__dirname, f), "utf-8")).join() + minifier().version;
+  return crypto.createHash("md5").update([maker, ...parts].join("\0")).digest("hex");
+};
+const keepIn = (file) => {
+  let had = null;
+  try { had = JSON.parse(fs.readFileSync(file, "utf-8")); } catch {}
+  kept = { file, had: had || {}, used: {}, fresh: false };
+};
+// The text kept under `key`, or what `make` makes. (esbuild's own process, 120 MB, would stay as long as
+// the server: it goes a second after the last thing asked of it, and the next edit starts it again.)
+let atWork = 0;
+const remembered = async (key, make) => {
+  let text = kept && kept.had[key];
+  if (typeof text !== "string") {
+    atWork++;
+    try { text = await make(); }
+    finally { if (!--atWork) setTimeout(() => { if (!atWork) minifier().stop(); }, 1000).unref(); }
+    if (kept) kept.fresh = true;
+  }
+  if (kept) kept.used[key] = text;
+  return text;
+};
+const keepNow = () => {
+  const k = kept;
+  kept = null;
+  if (!k || !k.fresh) return null;
+  const part = `${k.file}.${process.pid}.part`;
+  return fs.promises.writeFile(part, JSON.stringify(k.used)).then(() => fs.promises.rename(part, k.file)).catch(() => fs.promises.unlink(part).catch(() => {}));
 };
 
 // ---------- pre-compression ----------
@@ -99,7 +138,8 @@ const send = (req, res, key, body) => {
 };
 
 // ---------- the modules ----------
-const assets = new Map(); // "/js/ui.js" -> { abs, stamp, body, hash, imports }
+const assets = new Map(); // "/js/ui.js" -> { abs, stamp, done (printed), body, hash, imports }
+let warming = null; // warm() at work: a promise
 let listed = { at: 0, dir: null, urls: [] };
 
 const walk = (dir, prefix, out) => {
@@ -145,17 +185,15 @@ const within = (fn) => {
   scope = new Map();
   try { return fn(); } finally { scope = before; }
 };
-const asset = (publicDir, url) => {
-  if (scope) {
-    const k = `${publicDir}|${url}`;
-    if (scope.has(k)) return scope.get(k);
-    const a = assetNow(publicDir, url);
-    scope.set(k, a);
-    return a;
-  }
-  return assetNow(publicDir, url);
+// `print` false: undefined for one that is not printed yet, instead of printing it here.
+const asset = (publicDir, url, print = true) => {
+  const k = `${publicDir}|${url}`;
+  if (scope && scope.has(k)) return scope.get(k);
+  const a = assetNow(publicDir, url, print);
+  if (scope && a !== undefined) scope.set(k, a);
+  return a;
 };
-const assetNow = (publicDir, url) => {
+const assetNow = (publicDir, url, print) => {
   if (!/^\/js\/[A-Za-z0-9._/-]+\.js$/.test(url) || url.includes("..")) return null;
   const abs = path.join(publicDir, url);
   let st;
@@ -166,15 +204,18 @@ const assetNow = (publicDir, url) => {
     return null;
   }
   if (!st.isFile()) return null;
-  const stamp = `${st.mtimeMs}:${st.size}:${minifier() ? 1 : 0}`;
+  const stamp = `${st.mtimeMs}:${st.size}`;
+  const now = !warming; // (while warm() is at it, a module it has not reached goes out as written: printed here, each would start a process and hold everybody up)
   const hit = assets.get(url);
-  if (hit && hit.stamp === stamp && hit.abs === abs) return hit;
+  if (hit && hit.stamp === stamp && hit.abs === abs && (hit.done || (print && !now))) return hit;
+  if (!print) return undefined;
   const source = fs.readFileSync(abs, "utf-8");
-  const printed = minify(source, url);
+  const printed = now ? minify(source, url) : source;
   const body = Buffer.from(printed, "utf-8");
   const a = {
     abs,
     stamp,
+    done: now,
     body,
     reprinted: printed !== source,
     hash: crypto.createHash("md5").update(body).digest("hex").slice(0, 10),
@@ -184,39 +225,39 @@ const assetNow = (publicDir, url) => {
   return a;
 };
 
-// warm() re-prints every module right after the server starts listening, with
-// esbuild's asynchronous API, and files the results where asset() looks. Done by the
+// warm() re-prints every module that is new or has changed (all of them right after the
+// server starts listening, some after a pull), with esbuild's asynchronous API, and files the results where asset() looks. Done by the
 // first page load, one transformSync after another holds the event loop (14 s on a
-// loaded two-core box). A module asked for before warm() reached it is printed on
-// the spot.
-let warming = null;
+// loaded two-core box). Several at a time: each is a trip to esbuild's own process and
+// back, and on a busy machine every trip waits for its turn.
+const AT_ONCE = 24;
 const warm = (publicDir) => {
   if (warming) return warming;
   warming = (async () => {
     const es = minifier();
     let made = 0;
-    for (const url of list(publicDir)) {
+    const one = async (url) => {
       const abs = path.join(publicDir, url);
       try {
         const st = await fs.promises.stat(abs);
-        if (!st.isFile()) continue;
-        const stamp = `${st.mtimeMs}:${st.size}:${es ? 1 : 0}`;
+        if (!st.isFile()) return;
+        const stamp = `${st.mtimeMs}:${st.size}`;
         const hit = assets.get(url);
-        if (hit && hit.stamp === stamp && hit.abs === abs) continue;
+        if (hit && hit.done && hit.stamp === stamp && hit.abs === abs) return;
         const source = await fs.promises.readFile(abs, "utf-8");
         let printed = source;
         if (es && !/\.min\.js$/.test(url)) {
-          try { printed = (await es.transform(source, { ...REPRINT, sourcefile: url })).code; } catch { printed = source; }
+          try { printed = await remembered(keyOf(source), async () => (await es.transform(source, { ...REPRINT, sourcefile: url })).code); } catch {}
         }
-        const again = assets.get(url);
-        if (again && again.stamp === stamp) continue; // a request made it meanwhile
         const body = Buffer.from(printed, "utf-8");
-        assets.set(url, { abs, stamp, body, reprinted: printed !== source, hash: crypto.createHash("md5").update(body).digest("hex").slice(0, 10), imports: importsOf(source, url) });
-        pack(`js:${assets.get(url).hash}`, body);
+        assets.set(url, { abs, stamp, done: true, body, reprinted: printed !== source, hash: crypto.createHash("md5").update(body).digest("hex").slice(0, 10), imports: importsOf(source, url) });
         made++;
       } catch {}
-      await new Promise((r) => setImmediate(r));
-    }
+    };
+    const rest = [...list(publicDir)];
+    await Promise.all(Array.from({ length: AT_ONCE }, async () => {
+      for (let url; (url = rest.shift()); await new Promise((r) => setImmediate(r))) await one(url);
+    }));
     return made;
   })().finally(() => { warming = null; });
   return warming;
@@ -274,6 +315,9 @@ const sourceMap = (publicDir, url) => {
 
 // GET /js/**.js (and /js/**.js.map — "LINE NUMBERS" above)
 const serve = (publicDir) => (req, res, next) => {
+  // (under its own name only: "/js//ui.js" and "/js/./ui.js" are the same file on the disk, and each
+  // such spelling was kept as one more module, for good)
+  if (!list(publicDir).includes(req.path.replace(/\.map$/, ""))) return next();
   if (req.path.endsWith(".js.map")) {
     const map = sourceMap(publicDir, req.path.slice(0, -4));
     if (!map) return next();
@@ -295,4 +339,4 @@ const serve = (publicDir) => (req, res, next) => {
   send(req, res, `js:${a.hash}`, a.body);
 };
 
-module.exports = { REPRINT, pack, serve, asset, within, list, closure, importMap, importsOf, minify, send, accepts, warm, _minifier: minifier, _internals: { assets } };
+module.exports = { REPRINT, pack, serve, asset, within, list, closure, importMap, importsOf, minify, send, accepts, warm, keepIn, keepNow, keyOf, remembered, _minifier: minifier, _internals: { assets } };

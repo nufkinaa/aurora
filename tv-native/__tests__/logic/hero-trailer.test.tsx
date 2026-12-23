@@ -13,7 +13,8 @@ jest.mock('react-native', () => ({
   StyleSheet: {create: (x: unknown) => x},
 }));
 jest.mock('../../src/components/Trailer', () => ({__esModule: true, default: () => null}));
-jest.mock('../../src/perfTier', () => ({isLite: () => mockLite, readsAloud: async () => false}));
+let mockMeasured = true;
+jest.mock('../../src/perfTier', () => ({isLite: () => mockLite, measured: () => mockMeasured, readsAloud: async () => false}));
 jest.mock('../../src/personSync', () => ({personNow: () => ({homeTrailers: mockWants})}));
 jest.mock('../../src/theme', () => ({__esModule: true, default: {motion: {horizon: 420}}}));
 jest.mock('../../src/usage', () => ({track: () => {}}));
@@ -69,9 +70,21 @@ beforeEach(() => {
   mockAsked.length = 0;
   mockFound = {uri: 'u', source: 'apple'};
   mockLite = mockCalm = false;
-  mockWants = true;
+  mockWants = mockMeasured = true;
 });
 afterEach(() => jest.useRealTimers());
+
+test('the box is still being judged by how smooth a still Home is: the film waits for that', async () => {
+  mockMeasured = false;
+  await open();
+  await wait(8000);
+  expect(f.get()).toBeNull();
+  mockMeasured = true;
+  await wait(500);
+  f.said('ready');
+  await wait(500);
+  expect(cmds).toEqual(['play']);
+});
 
 test('five seconds of rest, then it plays without sound; at its end the picture is back, and it does not come twice', async () => {
   await open();

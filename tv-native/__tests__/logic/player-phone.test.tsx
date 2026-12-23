@@ -168,6 +168,19 @@ test('a finger drawn sideways moves the marker; the film goes there once, and th
   expect(Math.round(sought())).toBe(604);
 });
 
+test('the film ends under a held finger: it is not left at double speed, and nothing says it is', async () => {
+  await open(film);
+  await start(600);
+  await down(480);
+  await wait(600);
+  expect(film_().rate).toBe(2);
+  expect(said()).toContain('Double speed while you hold');
+  await act(async () => film_().onEnd());
+  await wait(100);
+  expect(film_().rate).toBe(1);
+  expect(said()).not.toContain('Double speed while you hold');
+});
+
 test('a tap on the line goes there, and one drawn along it too', async () => {
   await open(film);
   await start(600);

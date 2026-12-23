@@ -1,13 +1,17 @@
-// Downloads: what you asked for and what is on this device, on one page.
-//   On its way       server downloads of yours, copies onto this device, and what waits for the
-//                    server (offlineWish.js): when it is ready, and one track
-//   Ready to watch   what the server fetched for you; it leaves when it is watched
-//   On this device   the offline copies: a poster plays, its menu removes (with Undo)
-// "Fill up for a trip" is offlinePack.js. With no server the same page holds what is here.
+// Downloads: what is on THIS device. "Download" means that everywhere in Aurora.
+//   Getting ready    what Aurora is still fetching for you, on the server: when it is ready, and
+//                    one track. One pressed "Download" says that it downloads after that
+//                    (offlineWish.js). What has come is on Home ("Ready to watch"), never here:
+//                    a poster on this page would say it is on the device. Only one that comes
+//                    while you look stays as a line until you leave.
+//   On this device   what is coming onto it, and the copies: a poster plays, its menu removes
+//                    (with Undo)
+// "Fill up for a trip" is offlinePack.js. With no server only the second is here.
 import { el, icons, posterImg, backupPosterUrl, fmtBytes, fmtDuration, toast, emptyState, openDialog } from "../ui.js";
 import { navigate, untilLeave } from "../router.js";
 import { api } from "../api.js";
-import { state, viewer, isChild, downloads, myDownloads, readyToWatch, progressFor } from "../state.js";
+import { state, viewer, isChild, downloads, myDownloads, progressFor } from "../state.js";
+import { lookAgain } from "../arrivals.js";
 import { onMessage } from "../ws.js";
 import { ls } from "../store.js";
 import { openMenu } from "../menu.js";
@@ -19,13 +23,12 @@ import { leaving, removeCopies, keepCopies, words, failWords, pctOf } from "../o
 import { askCancelDownload } from "../dlcancel.js";
 import { whenWords, shareOf } from "../onway.js";
 import { yourFilesSection } from "../localview.js";
-import { sinceWords } from "../settings/lines.js";
 import { timeLeft } from "../components.js";
 import { land } from "../land.js";
 
 const DAY = 86400e3;
 const FAILED_FOR = 7 * DAY; // a failed one is forgotten
-const FEW = 6; // on their way, before "All 40"
+const FEW = 6; // getting ready, before "All 40"; two above what is on the device
 const ENDED = ["error", "declined", "canceled"];
 const ms = (iso) => Date.parse(iso) || 0;
 const byAt = (a, b) => ms(a.at) - ms(b.at);
@@ -67,12 +70,18 @@ const keep = (host, rows, make, update) => {
   });
 };
 
-// a thing on its way: its picture, when, how far
+// a thing on its way: its picture, when, how far. A press opens its page (or plays it, once it
+// has come); hold, or the dots, for the rest.
 const makeMoving = (r) => {
   const note = el("small", {});
   const track = el("span", { class: "track", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-label": r.name }, el("i"));
+  const go = el("button", { type: "button", class: "dl-go", onclick: () => n._row.open() }, el("b", { dir: "auto" }, r.name));
+  const dots = more(r.name, () => n._row.lines());
+  dots.addEventListener("pointerdown", (e) => e.stopPropagation());
   const n = el("div", { class: "dl-row", "data-key": r.key }, pic(r.cover, [...r.name][0], "dl-pic", 92),
-    el("div", { class: "dl-words" }, el("b", { dir: "auto" }, r.name), note, track), more(r.name, () => n._row.lines()));
+    el("div", { class: "dl-words" }, go, note, track), dots);
+  attachHold(n, (at) => openMenu(go, n._row.lines(), { label: r.name, title: r.name, at, keys: !at }));
+  n._go = go;
   n._note = note;
   n._track = track;
   return n;
@@ -80,6 +89,8 @@ const makeMoving = (r) => {
 const setMoving = (n, r) => {
   n._row = r;
   if (n._note.textContent !== r.note) n._note.textContent = r.note;
+  n._go.disabled = !r.open;
+  n._go.dataset.ui = r.ui || "downloads.open";
   n._track.style.setProperty("--p", r.share.toFixed(4));
   n._track.classList.toggle("idle", !r.share); // (not started: no empty bar, its place kept)
   n._track.setAttribute("aria-valuenow", String(Math.round(r.share * 100)));
@@ -127,84 +138,97 @@ const again = async (j) => {
       sizeBytes: j.sizeBytes || 0, season: j.season || null, episode: j.episode || null, provider: j.provider || null, release: j.release || null, profile: state.profile.id,
     });
     if (r.error) throw new Error(r.error);
+    const w = waitingFor(j);
+    if (w && w.state === "failed") wishes.addWish(wanted(j), w.quality).catch(() => {});
     forget(j);
   } catch { if (page) navigate(page); else toast("That didn't work. Try again in a moment."); }
 };
 const wanted = (j) => ({ type: j.type, imdbId: j.imdbId, season: j.season, episode: j.episode, jobId: j.id, title: nameOfJob(j), showTitle: j.type === "show" ? j.title : undefined, poster: j.poster });
-const forget = (j) => { downloads.delete(j.id); dispatchEvent(new Event("aurora-downloads-local")); api.downloadDismiss(j.id, state.profile.id).catch(() => {}); };
+const forget = (j) => {
+  downloads.delete(j.id);
+  dispatchEvent(new Event("aurora-downloads-local"));
+  api.downloadDismiss(j.id, state.profile.id).catch(() => {});
+  const w = waitingFor(j); // (this device gave up on it with the server)
+  if (w && w.state === "failed") wishes.removeWish(w.id);
+};
+// This device waits for exactly this one ("Download" was pressed before it was on the server)
+const waitingFor = (j) => { const w = j.imdbId ? wishes.wishFor(j) : null; return w && w.scope === "title" ? w : null; };
+const landed = (j) => j.status === "done" && !!j.libraryId;
+const moving = (j) => ["pending", "approved", "downloading"].includes(j.status) || (j.status === "done" && !j.libraryId && Date.now() - ms(j.doneAt) < 3600e3); // (done, and the library has not listed it yet)
 
 export const renderDownloads = async (root) => {
   const can = offline.available();
   const screen = el("div", { class: "screen downloads" });
-  const online = () => !state.noServer && navigator.onLine !== false;
+  const online = () => !state.noServer && navigator.onLine !== false && !document.documentElement.classList.contains("net-off");
   const trip = can ? el("button", { type: "button", class: "btn small focusable", "data-ui": "downloads.trip", hidden: true, onclick: () => import("../offlinePack.js").then((m) => m.openTrip()) }, "Fill up for a trip") : null;
-  const down = el("p", { class: "dl-note", role: "status", hidden: true }, "No connection. What's on this device still plays. ", el("button", { type: "button", class: "link-btn focusable", onclick: () => location.reload() }, "Try again"));
+  const downWords = el("span", {});
+  const down = el("p", { class: "dl-note", role: "status", hidden: true }, downWords, el("button", { type: "button", class: "link-btn focusable", onclick: () => location.reload() }, "Try again"));
   const failed = el("div", { class: "dl-failed" });
-  const moving = section("On its way", "dl-list");
+  const getting = section("Getting ready", "dl-list");
   let folded = true; // the first few, until all are asked for
   const all = el("button", { type: "button", class: "btn small quiet focusable set-all", hidden: true, "data-ui": "downloads.all", onclick: () => { folded = false; paint(); } });
-  moving.body.after(all);
-  const ready = section("Ready to watch", "dl-cards");
+  getting.body.after(all);
   const clear = el("button", { type: "button", class: "link-btn focusable", hidden: true, "data-ui": "downloads.clearwatched" });
   const here = section("On this device", "dl-cards", clear);
   const roomWords = el("span", {});
   const roomTrack = el("span", { class: "track", "aria-hidden": "true" }, el("i"));
   const room = el("div", { class: "dl-room", hidden: true }, roomTrack, roomWords);
   const safari = el("p", { class: "dl-note", hidden: true });
-  here.body.before(room, safari);
+  const coming = el("div", { class: "dl-list dl-coming" }); // onto this device, now
+  const none = el("p", { class: "dl-note", hidden: true }, "Nothing yet. What you download plays here, even without internet.");
+  here.body.before(room, safari, coming, none);
   const nothing = el("div", { hidden: true });
   const files = yourFilesSection();
   // (its parts stand one above the other: they come together, once both lists were read)
-  const body = el("div", { class: "dl-page", hidden: true }, down, moving.node, failed, ready.node, here.node, nothing, files);
+  const body = el("div", { class: "dl-page", hidden: true }, down, getting.node, failed, here.node, nothing, files);
   root.append(screen);
   screen.append(el("div", { class: "page-head" }, el("h1", { class: "page-title" }, "Downloads"), trip), body);
 
-  // ---------- what the server fetches ----------
-  const serverRows = () => (isChild() ? [] : myDownloads()).filter((j) => !j.smart && (["pending", "approved", "downloading"].includes(j.status) || (j.status === "done" && !j.libraryId))).sort((a, b) => (b.status === "downloading") - (a.status === "downloading") || byAt(a, b)).map((j) => ({
-    key: `s:${j.id}`, name: nameOfJob(j), cover: coverOf(j), note: whenWords(j), share: shareOf(j),
-    lines: () => [
-      can && j.imdbId && !wishes.wishFor(wanted(j)) && { icon: icons.downloadDevice, label: "Download when it's ready", sub: "Onto this device", do: () => wishes.askWish(wanted(j)).catch(() => toast("That didn't work. Try again.")), ui: "downloads.offline.wish" },
-      titlePage(j) && { icon: icons.info, label: "Details", to: titlePage(j), ui: "downloads.open" },
-      j.status !== "done" && { icon: icons.close, label: "Stop getting it", do: () => askCancelDownload(j), ui: "downloads.cancel" }],
-  }));
-  const copyRows = () => offline.listJobsFor(viewer()).map((j) => {
-    const it = j.item || {};
-    return { key: `d:${j.id}`, name: it.showTitle ? `${it.showTitle} S${it.season} E${it.episode}` : j.title || it.title, cover: it.cover || j.cover, note: savingWords(j), share: j.pct || 0, lines: () => linesOf(it.id ? it : { ...it, id: j.id }) };
-  });
-  const wishRows = () => (isChild() ? [] : wishes.listWishes()).filter((w) => !w.parentId && w.state !== "ready").map((w) => ({
-    key: `w:${w.id}`, cover: coverOf(w), share: 0,
-    name: w.showTitle ? (w.scope === "title" ? `${w.showTitle} S${w.season} E${w.episode}` : w.showTitle) : w.title || "",
-    note: w.state === "failed" ? "It didn't download" : w.scope === "title" ? "Downloads when it's ready" : "New episodes download by themselves",
-    lines: () => [{ icon: icons.close, label: "Stop", do: () => wishes.removeWish(w.id), ui: "download.unwish" }],
-  }));
-  const came = (at) => { const w = sinceWords(ms(at)); return w.charAt(0).toUpperCase() + w.slice(1); };
-  const seasonEp = (j) => (j.season != null && j.episode != null ? `S${j.season} E${j.episode}` : "");
-  const readyRows = () => {
-    const groups = new Map();
-    for (const j of readyToWatch()) {
-      const k = j.type === "show" ? j.imdbId || j.title : j.id;
-      if (!groups.has(k)) groups.set(k, []);
-      groups.get(k).push(j);
-    }
-    return [...groups].map(([k, js]) => {
-      js.sort((a, b) => (a.season || 0) - (b.season || 0) || (a.episode || 0) - (b.episode || 0));
-      const j = js[0];
-      const p = progressFor(j.libraryId);
-      const play = () => { if (!j.seenAt) api.downloadSeen(j.id, state.profile.id).catch(() => {}); navigate(`#/play/${j.libraryId}`); };
-      const ep = seasonEp(j);
-      return {
-        key: k, at: Math.max(...js.map((x) => ms(x.doneAt))), name: j.type === "show" ? j.title : nameOfJob(j), cover: coverOf(j), ui: "downloads.play", open: play,
-        meta: js.length > 1 ? `${js.length} episodes` : ep || (p && p.position > 10 ? "" : came(j.doneAt)), share: p && p.duration > 0 && p.position > 10 ? p.position / p.duration : 0,
-        lines: () => [
-          { icon: icons.play, label: js.length > 1 ? `Play ${ep}` : "Play", do: play, ui: "downloads.play" },
-          titlePage(j) && { icon: icons.info, label: "Details", to: titlePage(j), ui: "downloads.open" },
-          can && js.length === 1 && { icon: icons.downloadDevice, label: "Download to this device", do: () => bring(j), ui: "downloads.save" }],
-      };
-    }).sort((a, b) => b.at - a.at);
-  };
+  // ---------- what Aurora is still getting ----------
+  const watchedMove = new Set(); // seen on its way during this visit
   const bring = async (j) => {
     try { (await import("../offlineButtons.js")).download(await api.item(j.libraryId)); } catch { toast("That didn't work. Try again."); }
   };
+  const playIt = (j) => { if (!j.seenAt) api.downloadSeen(j.id, state.profile.id).catch(() => {}); navigate(`#/play/${j.libraryId}`); };
+  const serverRows = () => (isChild() ? [] : myDownloads()).filter((j) => !j.smart && (moving(j) || (landed(j) && watchedMove.has(j.id) && !wishes.wishFor(j) && !offline.listJobs().some((d) => d.id === j.libraryId))))
+    .sort((a, b) => landed(b) - landed(a) || (b.status === "downloading") - (a.status === "downloading") || byAt(a, b)).map((j) => {
+      const page = titlePage(j) && (() => navigate(titlePage(j)));
+      if (landed(j)) return {
+        key: `s:${j.id}`, name: nameOfJob(j), cover: coverOf(j), share: 0, note: can ? "Ready, plays with internet" : "Ready to play", ui: "downloads.play", open: () => playIt(j),
+        lines: () => [
+          { icon: icons.play, label: "Play", do: () => playIt(j), ui: "downloads.play" },
+          can && { icon: icons.downloadDevice, label: "Download", sub: "To watch without internet", do: () => bring(j), ui: "downloads.save" },
+          page && { icon: icons.info, label: "Details", to: titlePage(j), ui: "downloads.open" }],
+      };
+      watchedMove.add(j.id);
+      const w = can ? waitingFor(j) : null;
+      const waits = w && w.state !== "failed";
+      return {
+        key: `s:${j.id}`, name: nameOfJob(j), cover: coverOf(j), share: shareOf(j), open: page,
+        note: !waits ? whenWords(j) : /\.$/.test(whenWords(j)) ? `${whenWords(j)} Then it downloads.` : `${whenWords(j)}, then it downloads`,
+        lines: () => [
+          can && j.imdbId && !wishes.wishFor(wanted(j)) && { icon: icons.downloadDevice, label: "Download when it's ready", sub: "To watch without internet", do: () => wishes.askWish(wanted(j)).catch(() => toast("That didn't work. Try again.")), ui: "downloads.offline.wish" },
+          page && { icon: icons.info, label: "Details", to: titlePage(j), ui: "downloads.open" },
+          waits && { icon: icons.close, label: "Don't download it after", do: () => wishes.removeWish(w.id), ui: "download.unwish" },
+          j.status !== "done" && { icon: icons.close, label: "Stop getting it", do: () => askCancelDownload(j), ui: "downloads.cancel" }],
+      };
+    });
+  // this device waits, and nothing on the server says so any more (or it is a whole show's order)
+  const wishRows = (dead) => (isChild() ? [] : wishes.listWishes()).filter((w) => !w.parentId && w.state !== "ready" && !(w.scope === "title" && [...myDownloads().filter(moving), ...dead].some((j) => waitingFor(j) === w))).map((w) => {
+    const page = titlePage(w);
+    return {
+      key: `w:${w.id}`, cover: coverOf(w), share: 0, order: w.scope !== "title", open: page && (() => navigate(page)),
+      name: w.showTitle ? (w.scope === "title" ? `${w.showTitle} S${w.season} E${w.episode}` : w.showTitle) : w.title || "",
+      note: w.state === "failed" ? "It didn't download" : w.scope === "title" ? "Downloads when it's ready" : "New episodes download by themselves",
+      lines: () => [{ icon: icons.close, label: "Stop", do: () => wishes.removeWish(w.id), ui: "download.unwish" }],
+    };
+  });
+  // onto this device, now
+  const copyRows = () => offline.listJobsFor(viewer()).map((j) => {
+    const it = j.item || {};
+    const page = it.showId ? `#/show/${it.showId}` : it.id ? `#/movie/${it.id}` : null;
+    return { key: `d:${j.id}`, name: it.showTitle ? `${it.showTitle} S${it.season} E${it.episode}` : j.title || it.title, cover: it.cover || j.cover, note: savingWords(j), share: j.pct || 0, open: page && (() => navigate(page)), lines: () => linesOf(it.id ? it : { ...it, id: j.id }) };
+  });
 
   // ---------- what is on this device ----------
   let copies = []; // the offline copies this person may see, and what is known of each (out: being removed)
@@ -237,12 +261,12 @@ export const renderDownloads = async (root) => {
       return {
         key, name, cover: it.cover, ui: "saved.play", share: next.pos > 10 && next.duration ? next.pos / next.duration : 0,
         rank: going ? 0 : eps.every((e) => e.done) ? 2 : 1, at: Math.min(...eps.map((e) => e.savedAt || 0)),
-        meta: one ? [show ? `S${it.season} E${it.episode}` : null, facts(it)].filter(Boolean).join(" · ") : `${eps.length} episodes · ${fmtBytes(bytes)}`,
+        meta: one ? [show ? `S${it.season} E${it.episode}` : null, facts(it)].filter(Boolean).join(" · ") : `${eps.length} episodes`,
         open: () => (one ? play(it) : openShow(key)),
         lines: () => [
           { icon: icons.play, label: one ? "Play" : `Play S${next.season} E${next.episode}`, do: () => play(next), ui: "saved.play" },
           !one && { icon: icons.episodes, label: "Episodes", do: () => openShow(key), ui: "saved.episodes" },
-          { icon: icons.trash, label: one ? "Remove from this device" : "Remove them all", do: remove, ui: "saved.remove" }],
+          { icon: icons.trash, label: one ? "Remove from this device" : "Remove them all", sub: one ? null : `${fmtBytes(bytes)} on this device`, do: remove, ui: "saved.remove" }],
         eps, next,
       };
     }).sort((a, b) => a.rank - b.rank || b.at - a.at);
@@ -312,30 +336,35 @@ export const renderDownloads = async (root) => {
     body.hidden = !(known && (read || waited));
     if (trip) trip.hidden = !(net && state.profile);
     down.hidden = net;
-    const going = [...(can ? copyRows() : []), ...(state.noServer ? [] : serverRows()), ...(can && !state.noServer ? wishRows() : [])];
-    moving.node.hidden = !going.length;
-    const few = folded && going.length > FEW + 2 ? going.slice(0, FEW) : going;
+    const dead = !net ? [] : myDownloads().filter((j) => !j.smart && ENDED.includes(j.status) && !(j.status === "canceled" && j.canceledBy !== "admin") && Date.now() - ms(j.resolvedAt || j.doneAt || j.at) < FAILED_FOR).sort(byAt);
+    const wished = can && net ? wishRows(dead) : [];
+    const going = net ? [...serverRows(), ...wished.filter((w) => !w.order)] : [];
+    const coming_ = can ? [...copyRows(), ...wished.filter((w) => w.order)] : [];
+    const mine = copyCards();
+    // (what is on the device is what this page is for: it is never pushed off the first screen)
+    const some = mine.length || coming_.length ? 2 : FEW;
+    getting.node.hidden = !going.length;
+    const few = folded && going.length > some + 1 ? going.slice(0, some) : going;
     all.hidden = few === going;
     all.textContent = `All ${going.length}`;
-    keep(moving.body, few, makeMoving, setMoving);
-    const dead = state.noServer ? [] : myDownloads().filter((j) => !j.smart && ENDED.includes(j.status) && !(j.status === "canceled" && j.canceledBy !== "admin") && Date.now() - ms(j.resolvedAt || j.doneAt || j.at) < FAILED_FOR).sort(byAt);
+    keep(getting.body, few, makeMoving, setMoving);
     keep(failed, dead.map((j) => ({ key: j.id, j })), ({ j }) => el("div", { class: "line", role: "status" }, el("span", { class: "line-words", dir: "auto" }, failedLine(j)),
       j.status !== "declined" && el("button", { type: "button", class: "btn small quiet focusable", "data-ui": "downloads.retry", onclick: (e) => { e.currentTarget.disabled = true; again(j); } }, j.replaces ? "Choose another" : "Try again"),
       el("button", { type: "button", class: "icon-btn focusable", "aria-label": "Take this off the page", "data-ui": "downloads.remove", html: icons.close, onclick: () => forget(j) })), () => {});
-    const done = state.noServer ? [] : readyRows();
-    ready.node.hidden = !done.length;
-    keep(ready.body, done, makeCard, setCard);
-    const mine = copyCards();
-    here.node.hidden = !mine.length;
+    const there = mine.length > 0 || coming_.length > 0;
+    here.node.hidden = !can || !(there || going.length || dead.length);
+    none.hidden = there;
+    keep(coming, coming_, makeMoving, setMoving);
     keep(here.body, mine, makeCard, setCard);
     if (repaintShow) repaintShow();
-    const empty = known && read && !going.length && !dead.length && !done.length && !mine.length;
+    downWords.textContent = `${navigator.onLine === false ? "No connection." : "Can't reach Aurora."} ${mine.length ? "What's on this device still plays. " : ""}`;
+    const empty = known && read && !going.length && !dead.length && !there;
     nothing.hidden = !empty;
     if (empty) nothing.replaceChildren(state.downloadsFailed && net
       ? emptyState({ title: "Can't reach Aurora", text: "It tries again by itself." })
       : emptyState({
-        title: "Nothing here yet",
-        text: can ? "Download a movie or an episode and it plays here, even without internet." : "What you ask Aurora to get shows up here.",
+        title: can ? "Nothing on this device yet" : "Nothing here yet",
+        text: can ? (net ? "Download a movie or an episode and it plays here, even without internet." : "What you download plays here, even without internet.") : "What you ask Aurora to get shows up here until it's ready.",
         hint: can ? null : "To keep movies on this device, open Aurora at its secure address.",
         action: net ? { label: "Find something", onclick: () => navigate("#/movies"), ui: "downloads.find" } : null,
       }));
@@ -344,10 +373,11 @@ export const renderDownloads = async (root) => {
   let due = 0;
   const soon = () => { if (!due) due = requestAnimationFrame(() => { due = 0; if (screen.isConnected) paint(); }); };
   paint();
-  // (looked at: the dot on your face goes out)
-  const looked = () => { ls.set("aurora-ready-looked", String(Date.now())); dispatchEvent(new Event("aurora-news")); };
-  looked();
-  untilLeave(looked);
+  // (the list may be older than what the server holds: a tab from this morning, a phone that slept)
+  lookAgain();
+  const shown = () => { if (document.visibilityState === "visible") lookAgain(); };
+  document.addEventListener("visibilitychange", shown);
+  untilLeave(() => document.removeEventListener("visibilitychange", shown));
   await readCopies().catch(() => {});
   known = true;
   if (!screen.isConnected) return;
@@ -367,5 +397,5 @@ export const renderDownloads = async (root) => {
     untilLeave((await import("../offlineUi.js")).onLeaving(readCopies));
     untilLeave(offline.onIndex(readCopies));
   }
-  for (const e of ["online", "offline"]) { addEventListener(e, soon); untilLeave(() => removeEventListener(e, soon)); }
+  for (const e of ["online", "offline", "aurora-net-off", "aurora-net-on"]) { addEventListener(e, soon); untilLeave(() => removeEventListener(e, soon)); }
 };

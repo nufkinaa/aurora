@@ -45,7 +45,7 @@ const land = async ({ page, goto }, first, then) => {
   await page.waitForFunction(() => window.__sockets.some((s) => s.readyState === 1) && window.__sockets.length > 1, null, { timeout: 15000 });
   for (let i = 0; i < 100 && asks <= before; i++) await page.waitForTimeout(100);
   assert.ok(asks > before, "the list was asked for again");
-  await page.locator('.card[data-ui="downloads.play"]').first().waitFor();
+  await page.locator('.dl-row [data-ui="downloads.play"]').first().waitFor();
 };
 const toasts = (page) => page.evaluate(() => document.getElementById("toasts").innerText);
 

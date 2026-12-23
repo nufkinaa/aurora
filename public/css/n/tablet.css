@@ -2,6 +2,7 @@
    and here is what a hand needs on top: its places at the thumb, whole cards with the
    next one looking round the edge, and nothing smaller than a fingertip. */
 @media (--tablet) {
+  html { touch-action: manipulation; } /* (two taps are not a magnifying glass; two fingers still are) */
   .dock { padding-inline: calc(max(10px, 50vw - 390px) + var(--safe-l)) calc(max(10px, 50vw - 390px) + var(--safe-r)); -webkit-user-select: none; user-select: none; }
   .dock a { font-size: .78rem; -webkit-touch-callout: none; }
   /* (the bar goes, and leaves a strip of itself behind the clock) */

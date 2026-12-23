@@ -63,7 +63,17 @@ const setup = ({ now = 1, copied = 1, age = 60e3, stamped = true, search = "" } 
   };
   const file = async (p) => { let answer; handlers.fetch({ request: { url: `https://aurora.test${p}`, method: "GET", mode: "cors", headers: new Headers() }, respondWith: (x) => { answer = x; }, waitUntil: () => {} }); const r = await answer; return [r.status, await r.text()]; };
   const ping = async () => { const waits = []; handlers.message({ data: { type: "precache" }, waitUntil: (p) => waits.push(p) }); await Promise.all(waits); };
-  return { site, store, told, open, page, file, ping, text: (k) => store.get(k).clone().text() };
+  // an address opened that is not the site: does the worker have a hand in it?
+  const visit = async (p) => {
+    let answer = null;
+    const waits = [];
+    handlers.fetch({ request: { url: `https://aurora.test${p}`, method: "GET", mode: "navigate", cache: "default", headers: new Headers() }, preloadResponse: Promise.resolve(undefined), respondWith: (x) => { answer = x; }, waitUntil: (x) => waits.push(x) });
+    if (answer) await answer;
+    await Promise.all(waits);
+    await new Promise((r) => setTimeout(r, 0));
+  };
+  const anew = () => handlers.message({ data: { type: "anew" }, waitUntil: () => {} });
+  return { site, store, told, open, page, file, ping, visit, anew, text: (k) => store.get(k).clone().text() };
 };
 
 test("opened again, the page comes from the device, and the server is asked behind it", async () => {
@@ -96,6 +106,17 @@ test("asked to load again, the page is the server's; so it is for a copy with ho
   assert.equal((await setup({ now: 2, copied: 0 }).open()).said, "<html>page 2</html>");
   assert.equal((await setup({ now: 2, age: -2 * DAY }).open()).said, "<html>page 2</html>", "(a clock that was wrong)");
   assert.equal((await setup({ now: 2 }).open({ url: "https://aurora.test/admin" })).said, "code 2", "another page is not this one");
+});
+
+test("a browser that does not say it loads again (Safari): the page says so before, and gets the server's", async () => {
+  const w = setup({ now: 2 });
+  w.anew();
+  assert.equal((await w.open()).said, w.page(2));
+  // (no server there: the copy still)
+  const off = setup();
+  off.site.up = false;
+  off.anew();
+  assert.equal((await off.open({ preload: false })).said, off.page(1));
 });
 
 test("no server, or one in trouble: the copy, and it stays as it is", async () => {
@@ -144,4 +165,13 @@ test("a browser without import maps has a worker of its own name: it asks for th
   const usual = setup({ now: 2 });
   await usual.ping();
   assert.equal(usual.site.asked[0], "/sw-manifest.json");
+});
+
+test("an app's file (some 50 MB) fetched in the browser is not kept a second time in the device's copy of the site", async () => {
+  const w = setup();
+  const before = [...w.store.keys()];
+  for (const p of ["/download", "/download/phone", "/download/tv/latest", "/aurora-tv.apk"]) await w.visit(p);
+  assert.deepEqual([...w.store.keys()], before);
+  await w.visit("/install");
+  assert.ok(w.store.has("/install") || [...w.store.keys()].length > before.length, "a page still is");
 });

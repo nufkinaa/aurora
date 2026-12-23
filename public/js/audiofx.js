@@ -26,6 +26,7 @@
 // 
 // PURE apart from the Web Audio objects it is handed: test/ui/player-options measures the same
 // chain in an OfflineAudioContext.
+import { appleWebKit } from "./player/element.js";
 
 export const AUDIO_FX_DEFAULTS = { nightMode: false, dialogueBoost: false };
 export const AUDIO_FX_KEYS = Object.keys(AUDIO_FX_DEFAULTS);
@@ -62,8 +63,7 @@ export const FX_TRIM = {
 //   hasCtx  the browser has Web Audio at all
 export const fxBlocked = ({ ua = "", hasCtx = true } = {}) => {
   if (!hasCtx) return "This browser can't change the sound.";
-  const apple = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && /Safari\//.test(ua) && !/Chrome|Chromium|Edg|Firefox|OPR/.test(ua));
-  if (apple) return "Not on iPhone, iPad or Safari — Apple's player keeps the sound to itself.";
+  if (appleWebKit(ua)) return "Not on iPhone, iPad or Safari — Apple's player keeps the sound to itself.";
   return null;
 };
 

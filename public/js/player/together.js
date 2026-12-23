@@ -231,6 +231,7 @@ export const addTogether = (player) => {
   function goAlong(next, p) {
     if (String(next.id).startsWith("torrent|")) state.pendingItems[next.id] = next;
     player.keepParty = true;
+    player.keepNativeFs(next.id);
     player.note(`${p && p.host ? p.host.name : "The host"} went on to ${next.showTitle ? `S${next.season} E${next.episode}` : next.title || "the next title"}`);
     goPlay(`#/play/${encodeURIComponent(next.id)}?party=${p ? p.code : partyCode}`);
   }

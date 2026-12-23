@@ -62,6 +62,12 @@ const exportsOf = (source) => [
 // are, so that an error report still names the file (public/js/telemetry-core.js locOf).
 const MARK = "aurora:";
 const make = async (es, publicDir, pack) => {
+  const body = Buffer.from(await jsassets.remembered(
+    jsassets.keyOf(pack.url, ...pack.entries, "", ...[...pack.own].map((u) => u + jsassets.asset(publicDir, u).hash)),
+    () => write(es, publicDir, pack)), "utf-8");
+  return { ...pack, body, hash: crypto.createHash("md5").update(body).digest("hex").slice(0, 10) };
+};
+const write = async (es, publicDir, pack) => {
   const built = await es.build({
     stdin: { contents: pack.entries.map((u) => `export * from ${JSON.stringify(u)};`).join("\n"), resolveDir: publicDir },
     bundle: true, write: false, format: "esm", target: "esnext", charset: "utf8", legalComments: "none", logLevel: "silent",
@@ -85,47 +91,70 @@ const make = async (es, publicDir, pack) => {
   // (a text over several lines, in a module: those lines are its own too, "" here)
   const whose = parts.flatMap((part, i) => part.split("\n").map((_, n) => (n || !i ? "" : names[i - 1])));
   const text = `(self.auroraPacks??={})[${JSON.stringify(pack.url)}]=${JSON.stringify(whose)};${parts.join("\n")}`;
-  const body = Buffer.from(text, "utf-8");
   // Every name has to go out, or a page would die on the import of the missing one.
   // (Read from what was written: esbuild leaves a doubled name out without a word.)
   const out = new Set(exportsOf(built.outputFiles[0].text));
   for (const url of pack.entries) for (const n of exportsOf(fs.readFileSync(path.join(publicDir, url), "utf-8"))) if (!out.has(n)) throw new Error(`two modules export "${n}" (${url})`);
-  return { ...pack, body, hash: crypto.createHash("md5").update(body).digest("hex").slice(0, 10) };
+  return text;
 };
 
-let made = { stamp: null, packs: [] }; // the last ones
+let made = { stamp: null, packs: [], again: 0 }; // the last ones
 let making = null; // { stamp, p }
-let printed = null; // the first look at every module, off the event loop: a promise, then true
-const stampOf = (publicDir) => publicDir + jsassets.list(publicDir).map((u) => (jsassets.asset(publicDir, u) || {}).hash).join();
+const AGAIN_MS = 60000; // packs that could not be made (esbuild was ended by a machine out of memory) are tried again
 
 // The packs for the files as they are now: [] where there are none. A promise only while they are being
-// made: the first second or so of a server, and after an edit.
-const current = (publicDir, bootEntries) => {
+// made: the first second or so of a server, and after an edit or a pull. What has changed is printed
+// off the event loop first (`printed`: that has been done, what changed since is printed here).
+const current = (publicDir, bootEntries, printed = false) => {
   const es = jsassets._minifier();
   if (!es) return [];
-  printed = printed || jsassets.warm(publicDir).catch(() => {}).then(() => { printed = true; });
-  if (printed !== true) return printed.then(() => current(publicDir, bootEntries));
-  const stamp = stampOf(publicDir);
-  if (made.stamp === stamp) return made.packs;
-  if (making && making.stamp === stamp) return making.p;
+  const urls = jsassets.list(publicDir);
+  const all = urls.map((u) => jsassets.asset(publicDir, u, printed));
+  if (all.includes(undefined)) return jsassets.warm(publicDir).then(() => current(publicDir, bootEntries, true));
+  const stamp = publicDir + all.map((a) => (a || {}).hash).join();
+  const had = made.stamp === stamp ? made.packs : null; // (while they are tried again nobody waits)
+  if (had && Date.now() < made.again) return had;
+  if (making && making.stamp === stamp) return had || making.p;
   const p = (async () => {
     let packs = [];
-    try { packs = await Promise.all(plan(publicDir, bootEntries).map((k) => make(es, publicDir, k))); }
+    try { packs = await Promise.all(jsassets.within(() => plan(publicDir, bootEntries)).map((k) => make(es, publicDir, k))); }
     catch (e) { console.warn(`[js] the modules are served one by one: ${String((e && e.message) || e).split("\n")[0]}`); }
+    // (compressed now is what a page asks for: the packs, and the modules in none of them)
+    const own = new Set(packs.flatMap((k) => [...k.own]));
     for (const k of packs) jsassets.pack(`js:${k.hash}`, k.body);
-    if (making && making.stamp === stamp) { made = { stamp, packs }; making = null; }
+    for (const u of packs.length ? jsassets.list(publicDir) : []) if (!own.has(u)) { const a = jsassets.asset(publicDir, u); if (a) jsassets.pack(`js:${a.hash}`, a.body); }
+    if (packs.length) jsassets.keepNow();
+    if (making && making.stamp === stamp) { made = { stamp, packs, again: packs.length ? Infinity : Date.now() + AGAIN_MS }; making = null; }
     return packs;
   })();
   making = { stamp, p };
-  return p;
+  return had || p;
+};
+
+// The packs, or null when they are not there `ms` after the first who asked: whoever waits then gets the
+// modules one by one. (esbuild is a program of its own. On a machine with nothing to spare it takes its
+// time, and a page that waits for ever is worse than sixty small files.)
+const PATIENCE_MS = 4000;
+let asked = 0;
+const soon = (publicDir, bootEntries, ms = PATIENCE_MS) => {
+  const p = current(publicDir, bootEntries);
+  if (!p.then) return p;
+  const done = () => { asked = 0; };
+  if (!asked) p.then(done, done);
+  asked = asked || Date.now();
+  const left = asked + ms - Date.now();
+  if (left <= 0) return null;
+  let t = 0;
+  return Promise.race([p, new Promise((r) => { t = setTimeout(r, left, null); })]).finally(() => clearTimeout(t));
 };
 
 // GET /js/*.pack.js. Asked for under a version (every page does), it is that version or a 404: code of
 // another day in an old page would lack a name the page imports. The page then loads itself anew.
-const serve = (publicDir, bootEntries) => async (req, res) => {
+const serve = (publicDir, bootEntries) => (req, res, next) => send(publicDir, bootEntries, req, res).catch(next);
+const send = async (publicDir, bootEntries, req, res) => {
   const { v } = req.query;
   const of = (packs) => packs.find((x) => x.url === req.path && (!v || x.hash === v));
-  const k = (v && of(made.packs)) || of(await current(publicDir, bootEntries));
+  const k = (v && of(made.packs)) || of((await soon(publicDir, bootEntries, 5 * PATIENCE_MS)) || []);
   if (!k) return res.status(404).set("Cache-Control", "no-store").type("text/plain").send("Not found");
   const etag = `"${k.hash}"`;
   res.setHeader("Content-Type", "text/javascript; charset=utf-8");
@@ -135,4 +164,4 @@ const serve = (publicDir, bootEntries) => async (req, res) => {
   jsassets.send(req, res, `js:${k.hash}`, k.body);
 };
 
-module.exports = { exportsOf, plan, current, serve };
+module.exports = { exportsOf, plan, current, soon, PATIENCE_MS, serve };

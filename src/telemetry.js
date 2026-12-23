@@ -75,6 +75,25 @@ const bankFor = (x, content, nowMs) => {
   return b;
 };
 
+// ---------- whose a sitting is ----------
+// The one rule, for everything that adds up what a person ({ id, name }) watched: by the profile's
+// id, whatever it is called now. Rows from before 4 November 2026 kept only the name, and go by it.
+const whoseOf = (s) => (s.profileId ? `id ${s.profileId}` : s.profile ? `name ${s.profile}` : null);
+const keysOf = ({ id, name }) => [id && `id ${id}`, name && `name ${name}`].filter(Boolean);
+const sittingsOf = (person) => {
+  const keys = keysOf(person);
+  return sessions.data.filter((s) => keys.includes(whoseOf(s)));
+};
+// A profile that was called `was` has another name from now on (profiles.js update): its rows that
+// kept only the name get its id, while it is still known whose they are.
+const renamed = (id, was) => {
+  const old = sessions.data.filter((s) => !s.profileId && s.profile === was);
+  for (const s of old) s.profileId = id;
+  if (!old.length) return;
+  board = null; // (secondsOf: the hours it holds are filed under the old name)
+  sessions.save();
+};
+
 // ---------- session lifecycle ----------
 
 // `opts.at` (ms): when it ended, if not now (the sweeper closes a session at its last report).
@@ -459,9 +478,9 @@ const ABANDON_DAYS = 14;
 const WRAP_NIGHTS = 400;
 // ("Silo · S3 E1", and "Silo S3E1" as some streams were called: one show)
 const showOf = (content) => String(content || "").replace(/(?:\s*·\s*|\s+)S\d{1,3}\s*E\d+.*$/i, "").trim() || "?";
-// `allows(title, isShow)`: Children mode's word on each title; what it refuses was never watched here.
-const wrappedFor = (profileName, allows = null) => {
-  let mine = sessions.data.filter((s) => s.profile === profileName && s.watchedSec > 0);
+// `person`: { id, name }. `allows(title, isShow)`: Children mode's word on each title; what it refuses was never watched here.
+const wrappedFor = (person, allows = null) => {
+  let mine = sittingsOf(person).filter((s) => s.watchedSec > 0);
   if (allows) mine = mine.filter((s) => allows(showOf(s.content), showOf(s.content) !== String(s.content || "").trim()));
   if (!mine.length) return { empty: true };
 
@@ -593,23 +612,24 @@ const wrappedFor = (profileName, allows = null) => {
   };
 };
 
-// ---------- Wrapped's leaderboard: seconds watched per profile name ----------
-// One walk of the sessions for everyone, held for BOARD_MS, so opening Wrapped does
-// not count the whole house again on the event loop. The same sum as wrappedFor's
+// ---------- hours watched: the page You, and Wrapped's leaderboard ----------
+// One walk of the sessions for everyone, held for BOARD_MS, so opening either does
+// not count the whole house again on the event loop. The same sittings as wrappedFor's
 // totalSec, so a place on the board always agrees with the hours beside it. Who is
 // in the field, and what may leave the server: lib/wrappedrank.js and the route
 // (routes/profiles.js).
 const BOARD_MS = 5 * 60 * 1000;
-let board = null; // { at, map }
-const hoursBoard = (now = Date.now()) => {
-  if (board && now - board.at >= 0 && now - board.at < BOARD_MS) return board.map;
-  const map = new Map();
-  for (const s of sessions.data) {
-    if (!s.profile || !(s.watchedSec > 0)) continue;
-    map.set(s.profile, (map.get(s.profile) || 0) + s.watchedSec);
+let board = null; // { at, map: whoseOf -> seconds }
+const secondsOf = (person, now = Date.now()) => {
+  if (!board || now - board.at < 0 || now - board.at >= BOARD_MS) {
+    const map = new Map();
+    for (const s of sessions.data) {
+      const who = s.watchedSec > 0 && whoseOf(s);
+      if (who) map.set(who, (map.get(who) || 0) + s.watchedSec);
+    }
+    board = { at: now, map };
   }
-  board = { at: now, map };
-  return map;
+  return keysOf(person).reduce((sec, k) => sec + (board.map.get(k) || 0), 0);
 };
 
 module.exports = {
@@ -624,7 +644,9 @@ module.exports = {
   addOfflinePlay,
   analytics,
   wrappedFor,
-  hoursBoard,
+  sittingsOf,
+  secondsOf,
+  renamed,
   LIVE_WRITE_MS,
   _internals: { isSeek, clock, banks, acct, liveByClient, pausedOut, tidyReport, BOARD_MS, boardReset: () => { board = null; } },
 };

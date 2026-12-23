@@ -1,5 +1,6 @@
 // Aurora boot: profile gate -> router -> screens.
 import "./focus.js";
+import "./player/element.js"; // (a press anywhere makes a film's element ready: Safari)
 // A weak device (two cores, 2 GB, or data saver on) gets glass without the
 // live blur, from its first frame.
 try {
@@ -144,9 +145,9 @@ route("/party/:code", async (root, p) => {
   location.replace(`#/play/${encodeURIComponent(party.item.id)}?party=${code}`);
 });
 route("/discover/:type/:id", (root, p) => titlePage(root, { source: "discover", type: p.type, address: p.id }));
-route("/preferences", lazy("./screens/preferences.js", "renderPreferences", { name: "Settings" }));
+route("/preferences", lazy("./screens/preferences.js", "renderPreferences"));
 route("/preferences/:group", lazy("./screens/preferences.js", "renderPreferences"));
-route("/you", lazy("./screens/you.js", "renderYou"));
+route("/you", lazy("./screens/preferences.js", "renderYou")); // (a phone's and a tablet's: Settings stands on it)
 route("/wrapped", lazy("./screens/wrapped.js", "renderWrapped"));
 route("/taste", lazy("./screens/taste.js", "renderTaste"));
 route("/choose", lazy("./screens/choose.js", "renderChoose")); // "Help me choose": one title, and why
@@ -389,6 +390,14 @@ onMessage("password_reset_required", resetRefused);
 let booted = false;
 let bootProbing = false;
 
+// Google was asked from inside the app (Settings, Children mode's passcode), and answers now.
+let afterStart = null;
+const googleCameBack = async ({ asked, got, error }) => {
+  if (error) return toast(error);
+  if (got.linked) { state.user = got.user || state.user; return toast("Google is connected"); }
+  if (got.childReset) return (await childMod()).forgotWithGoogle(got.childReset.token);
+};
+
 const boot = async () => {
   connect();
 
@@ -434,6 +443,20 @@ const boot = async () => {
         loginEntry = res;
       }
     }
+    // Google's answer to a page that is gone (google.js oneWindow): finished here, and then
+    // on to where it was asked.
+    const back = /^#\/google\/([0-9a-f]{32}(?:\.[0-9a-f]{32})?)$/.exec(location.hash || "");
+    if (back) {
+      const { googleFinishHere } = await import("./google.js");
+      const came = await googleFinishHere(back[1]);
+      try { history.replaceState(history.state, "", came.asked.back || "#/"); } catch {}
+      const { intent } = came.asked;
+      if (intent === "link" || intent === "childmode") afterStart = () => googleCameBack(came);
+      else if (!state.user || (came.got && came.got.reset)) {
+        const res = await showLoginScreen({ view: "google", google: came, stay: true, skippable: state.authMode !== "closed" });
+        if (res && res.profile) { state.user = res.user || null; loginEntry = res; }
+      }
+    }
     if (state.authMode === "closed" && !state.user) {
       // No sign-in on a server that requires one: until somebody is in again
       // the next load asks nothing early as the remembered profile (it would
@@ -474,6 +497,7 @@ const boot = async () => {
     paintFace(state.profile);
     startRouter(document.getElementById("app"));
     appRunning(); // from here on, losing the sign-in is session.js's business
+    if (afterStart) { afterStart(); afterStart = null; }
     // What this browser can play, said to the server once per load (TV round
     // 2026-10-19, parity with the TV app): the title reads after it come back
     // with how each file plays HERE (avcaps.js, src/media/playpath.js).

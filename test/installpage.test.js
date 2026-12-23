@@ -66,6 +66,13 @@ test("what the app's own What's new page says is there to read, a title and a se
   assert.deepEqual(ip.cards("something else"), [], "a page of another shape says nothing");
 });
 
+test("a server with its hands full reads them slower, and still says them", (t) => {
+  const vm = require("vm");
+  const real = vm.runInNewContext;
+  t.mock.method(vm, "runInNewContext", (code, ...a) => real(`{ const t = Date.now(); while (Date.now() - t < 250); }\n${code}`, ...a));
+  assert.ok(ip.cards().length >= 3);
+});
+
 test("which device is asking", () => {
   const is = (ua) => ip.deviceOf(ua);
   assert.equal(is("Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36"), "android");
@@ -84,6 +91,20 @@ test("which device is asking", () => {
 test("dates read like dates", () => {
   assert.equal(ip.fmtDate("2026-10-28"), "28 October 2026");
   assert.equal(ip.fmtDate("soon"), "soon");
+});
+
+test("the page's styles: every kind of screen is written out, a phone gets a phone's page and a tablet no room for a rail that is not there", () => {
+  const css = ip.styles();
+  assert.doesNotMatch(css, /@custom-media|@media[^{]*\(--/, "a name no browser knows: its rules would never apply");
+  const phone = /@media (\(max-width: 560px\)[^{]*)\{\n:root \{ --x: 18px;/.exec(css);
+  assert.ok(phone, "a phone's margins");
+  assert.match(css, /@media \(max-width: 560px\)[^{]*\{ \.sky-far \{ background-image: url\(\/css\/n\/night-tall\.webp\)/, "and its own picture of the sky");
+  // of the :root rules for a tablet the last one counts, and that is this page's own
+  const roots = [...css.matchAll(/@media (\(pointer: coarse\)[^{]*)\{ :root \{([^}]*)\}/g)].filter((m) => /--safe-l:/.test(m[2]));
+  assert.ok(roots.length >= 2 && roots[0][2].includes("--rail"));
+  const own = roots[roots.length - 1];
+  assert.match(own[1], /min-width: 560\.02px/, "every tablet, so also one with a rail");
+  assert.match(own[2], /--safe-l: env\(safe-area-inset-left, 0px\);/);
 });
 
 // ---------- the QR encoder ----------

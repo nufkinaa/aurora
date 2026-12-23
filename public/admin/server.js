@@ -1,11 +1,9 @@
 // Server: its version, update and restart; what the checks found; repairs.
-import { h, call, post, shared, forget, row, btn, section, later, ask, sheet, buttons, toast, copy, n, bytes, ago } from "/admin/core.js";
+import { h, call, soft, fillIn, post, shared, forget, row, btn, section, later, ask, sheet, buttons, toast, copy, n, bytes, ago } from "/admin/core.js";
 import { problems, fixing } from "/admin/waits.js";
 import { restart, run, update } from "/admin/actions.js";
 import { tiles } from "/admin/places.js";
 import { busy } from "/admin/live.js";
-
-const soft = (path, fallback = null) => call(path).catch((e) => { if (e.status === 403 || !e.status) throw e; return fallback; });
 
 // ---------- the place ----------
 const up = (sec) => (sec < 5400 ? n(Math.max(1, Math.round(sec / 60)), "minute") : sec < 2 * 86400 ? `${Math.round(sec / 3600)} hours` : `${Math.floor(sec / 86400)} days`);
@@ -27,14 +25,14 @@ const serverView = (d, s) => {
   const half = u.restartNeeded || (sum.waiting.update && !sum.waiting.update.available);
   return h`<div class="two"><div>
     <div class="room" data-k="fact"><p class="fact">Aurora ${sum.version}</p>
-      <p class="still">${newer ? "A new version is ready." : half ? "The new version is here. Restart to use it." : u.error ? `Could not ask for a new version${u.error === "offline" ? "" : `: ${u.error}`}.` : "This is the newest version."} Running for ${up(sum.uptimeSec)}.</p>
+      <p class="still">${newer ? "A new version is ready." : half ? "The new version is here. Restart to use it." : !d.update ? "" : u.error ? `Could not ask for a new version${u.error === "offline" ? "" : `: ${u.error}`}.` : "This is the newest version."} Running for ${up(sum.uptimeSec)}.</p>
       <div class="ends start">${newer ? btn("update", "Update now", { ic: "down", cls: "white" }) : ""}${btn("restart", "Restart", { ic: "again", cls: half && !newer ? "white" : "glass", off: alone })}${newer ? "" : btn("ask", "Look for a new version", { cls: "quiet" })}</div>
       ${!alone && busy(d.home) ? h`<p class="still">${busy(d.home)} A restart stops them for a few seconds.</p>` : ""}
       ${alone ? h`<p class="still">Restart is off: nothing on that computer would start Aurora again.</p>` : ""}</div>
-    ${tiles("server", { "server/checks": last ? (off ? `${off} to look at` : "All fine") : "", "server/backups": d.backups && d.backups.snapshots.length ? ago(d.backups.snapshots[0].createdAt) : lastCopy(d.backups), "server/video": c && c.now ? `${c.now} now` : "" })}
+    ${tiles("server", { "server/checks": last ? (off ? `${off} to look at` : "All fine") : "", "server/backups": !d.backups ? "" : d.backups.snapshots.length ? ago(d.backups.snapshots[0].createdAt) : lastCopy(d.backups), "server/video": c && c.now ? `${c.now} now` : "" })}
     <div class="desk" data-k="how">${section("How it is", h`<div class="rows">
-      ${row({ to: "server/checks", ic: "pulse", name: "Checks", note: checksSay(d.healer && d.healer.last) })}
-      ${row({ to: "server/backups", ic: "past", name: "Backups", note: lastCopy(d.backups) })}
+      ${row({ to: "server/checks", ic: "pulse", name: "Checks", note: d.healer ? checksSay(d.healer.last) : "" })}
+      ${row({ to: "server/backups", ic: "past", name: "Backups", note: d.backups ? lastCopy(d.backups) : "" })}
       ${c ? row({ to: "server/video", ic: "chip", name: "Converting video", note: c.now ? `For ${n(c.now, "person", "people")} now${c.most ? `, room for ${c.most}` : ""}` : `Nobody needs it now${c.most ? `. Room for ${c.most}` : ""}` }) : ""}</div>`)}</div>
     </div><div>
     ${section("Tell everybody", h`<label class="field"><span class="sr">Message</span><textarea data-input="text" maxlength="300" placeholder="Shows up on every open screen, for example: Restarting in five minutes"></textarea></label><div class="ends start">${btn("tell", "Send", { ic: "tell", cls: "glass", off: !(s.ui.text || "").trim() })}</div>`)}
@@ -122,8 +120,10 @@ export default {
     load: async (s) => {
       const force = s.ui.force ? "?force=1" : "";
       s.ui.force = false;
-      const [home, upd, info, healer, backups, busy] = await Promise.all([call("/api/admin/home"), soft(`/api/admin/update-check${force}`), soft("/api/admin/server"), soft("/api/admin/healer"), soft("/api/admin/backups"), soft("/api/admin/metrics")]);
-      return { home, summary: home.summary, update: upd, info, healer, backups, busy };
+      const late = { update: soft(`/api/admin/update-check${force}`), info: soft("/api/admin/server"), healer: soft("/api/admin/healer"), backups: soft("/api/admin/backups"), busy: soft("/api/admin/metrics") };
+      if (force) await late.update; // (the button that asks waits for the answer)
+      const home = await call("/api/admin/home");
+      return fillIn(s, { home, summary: home.summary }, late);
     },
     on: {
       restart: (_, s) => restart(s), update: (_, s) => update(s),

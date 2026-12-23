@@ -1,9 +1,9 @@
 // The root of the phone app (index.phone.js registers it as "AuroraPhone"). Starting, signing in and every
 // rule about who is in which profile are the TV app's own (../AppRoot.tsx); this file hands it the phone's
 // screens and, once inside a profile, the places and the stack (navigation.tsx).
-import React, {useEffect} from 'react';
-import {ActivityIndicator, AppState, Image, Platform, StatusBar, StyleSheet, Text, View} from 'react-native';
-import {SafeAreaProvider} from 'react-native-safe-area-context';
+import React, {useEffect, useState} from 'react';
+import {ActivityIndicator, AppState, Platform, StatusBar, StyleSheet, Text, TurboModuleRegistry, View} from 'react-native';
+import {Metrics, SafeAreaProvider} from 'react-native-safe-area-context';
 import AppRoot, {RootUi} from '../AppRoot';
 import SessionWiring from '../SessionWiring';
 import {useApp} from '../AppContext';
@@ -28,14 +28,25 @@ console.log(`[phone] low-end: ${LOW_END ? 'yes' : 'no'} (${((deviceInfo()?.total
 
 setClock24(phoneNative.clock24());
 
-const LOGO = require('../assets/logo-mark.png');
-
-const Frame = ({children}: {children?: React.ReactNode}) => (
-  <SafeAreaProvider>
-    <StatusBar barStyle="light-content" />
-    <View style={s.root}>{children}</View>
-  </SafeAreaProvider>
-);
+// How far the system's bars reach in, asked for before the first page is made. (The provider draws nothing
+// until it has been told, and by itself that takes a round trip through a busy start.)
+const barsNow = (): Metrics | null => {
+  try {
+    const its = TurboModuleRegistry.get('RNCSafeAreaContext') as unknown as {getConstants?: () => {initialWindowMetrics?: Metrics | null}} | null;
+    return its?.getConstants?.().initialWindowMetrics || null;
+  } catch {
+    return null;
+  }
+};
+const Frame = ({children}: {children?: React.ReactNode}) => {
+  const [bars] = useState(barsNow);
+  return (
+    <SafeAreaProvider initialMetrics={bars}>
+      <StatusBar barStyle="light-content" />
+      <View style={s.root}>{children}</View>
+    </SafeAreaProvider>
+  );
+};
 
 const Notice = ({title, detail, onAction}: {title: string; detail: string; onAction: () => void}) => (
   <View style={s.center}>
@@ -74,13 +85,15 @@ function Main() {
 const PHONE_UI: RootUi = {
   Frame,
   Loading: ({note}) => (
-    <View style={s.center}>
-      <Image source={LOGO} style={s.logo} fadeDuration={0} />
-      <ActivityIndicator color={colors.textDim} style={s.wait} />
-      {/* the patient first launch (serverPick.ts): said once it is taking a while */}
-      <Text style={[type.body, s.note, !note && s.hidden]} accessibilityLiveRegion="polite">
-        {note || ' '}
-      </Text>
+    // (Aurora's mark over it is the window's own, there before React is: PhoneActivity.kt knows this page by its name)
+    <View nativeID="waiting" style={s.root}>
+      <View style={s.wait}>
+        <ActivityIndicator color={colors.textDim} />
+        {/* the patient first launch (serverPick.ts): said once it is taking a while */}
+        <Text style={[type.body, s.note, !note && s.hidden]} accessibilityLiveRegion="polite">
+          {note || ' '}
+        </Text>
+      </View>
     </View>
   ),
   // no server at all: what is saved on this device plays (offline/OfflineHome.tsx); with nothing
@@ -119,8 +132,8 @@ export default function PhoneApp() {
 const s = StyleSheet.create({
   root: {flex: 1},
   center: {flex: 1, alignItems: 'center', justifyContent: 'center', padding: space.page * 2},
-  logo: {width: 72, height: 72, borderRadius: 20},
-  wait: {marginTop: 22},
+  // (the mark's foot is 42 under the middle)
+  wait: {position: 'absolute', top: '50%', left: space.page * 2, right: space.page * 2, marginTop: 66, alignItems: 'center'},
   note: {marginTop: 14, textAlign: 'center'},
   hidden: {opacity: 0},
 });

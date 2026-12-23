@@ -32,7 +32,7 @@ export const addLocal = (player) => {
     video.addEventListener("playing", () => {
       setTimeout(async () => {
         if (player.exited || localNoSoundSaid || localRefusedShown || video.paused) return;
-        if (typeof video.webkitAudioDecodedByteCount !== "number" || video.webkitAudioDecodedByteCount > 0) return;
+        if (video.webkitAudioDecodedByteCount !== 0 || !(video.webkitVideoDecodedByteCount > 0)) return; // (rescue.js)
         const info = await sniffLocal(item.id);
         if (!info.audio || player.exited) return;
         localNoSoundSaid = true;

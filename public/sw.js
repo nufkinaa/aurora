@@ -7,7 +7,7 @@
 //   /offline/media/<id>   the saved copy (put there by js/offline.js) — cache
 //                         only, Range-aware, never touches the network: from
 //                         its parts, or the one entry of an older save
-//   /stream/*, /api/admin/*, /proxy/*, /avatars/*   untouched (live only)
+//   /stream/*, /api/admin/*, /proxy/*, /avatars/*, /download*   untouched (live only)
 //   /api/*  (GET)         network first; a short allow-list of answers is
 //                         kept for offline (profiles, state, library, home…)
 //   /img/*                cache first (posters don't change; fills as you go)
@@ -25,7 +25,7 @@ const API_KEEP = [
   /^\/api\/library$/, /^\/api\/item\//, /^\/api\/home/, /^\/api\/changelog$/, /^\/api\/downloads/,
   /^\/api\/library\/for/, /^\/api\/party$/, /^\/api\/xray/,
 ];
-const LIVE_ONLY = [/^\/stream\//, /^\/api\/admin\//, /^\/proxy/, /^\/avatars\//, /^\/offline\/file\//, /^\/api\/offline\//, /^\/api\/torrents\//];
+const LIVE_ONLY = [/^\/stream\//, /^\/api\/admin\//, /^\/proxy/, /^\/avatars\//, /^\/offline\/file\//, /^\/download(\/|$)/, /^\/aurora-(tv|phone)\.apk$/, /^\/api\/offline\//, /^\/api\/torrents\//];
 
 // Precache the whole shell from the server's manifest — every JS module and
 // the stylesheet, plus "/" — so what lands here is what the server has now.
@@ -115,6 +115,8 @@ self.addEventListener("activate", (e) => {
 
 self.addEventListener("message", (e) => {
   if (e.data && e.data.type === "precache") e.waitUntil(precache().catch(() => {}));
+  // the page is about to be loaded again (index.html): from the server, then
+  if (e.data && e.data.type === "anew") old = true;
   // a saved copy was removed (js/offline.js): its manifest is no longer the truth
   if (e.data && e.data.type === "offline-removed" && e.data.id) { manifests.delete(String(e.data.id)); opfsDirs.delete(String(e.data.id)); }
 });
@@ -349,7 +351,8 @@ self.addEventListener("backgroundfetchclick", (e) => e.waitUntil(self.clients.op
 // told to the one that is open, which goes over to it at its next change of screen, or at once if
 // nothing is drawn yet (index.html), and takes the copy's place with its files: an update is one
 // screen late, at most one visit. Asked to load again (the browser's button, a pull, the app's own
-// reload), or while the copy is known to be old, the page comes from the server, always.
+// reload), or while the copy is known to be old, the page comes from the server, always. (Safari does
+// not say that it loads again: the page says so before it does, "anew".)
 const KEPT_PAGE_MS = 7 * 24 * 3600 * 1000;
 let old = false;
 const keptPage = async (req) => {

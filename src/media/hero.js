@@ -1,4 +1,5 @@
-// What the home screen puts on its billboard. The candidate pool rotates by the day,
+// What the home screen suggests to somebody the recommender knows nothing about
+// (suggest.js), and the day's catalogue. The candidate pool rotates by the day,
 // so the same handful of titles does not come back forever.
 //
 // It rotates on BREADTH, not depth. Paging deeper does not buy worse titles but
@@ -290,10 +291,10 @@ const sample = (tasteRanked, blindRanked, n, random) => {
 // ---------- selection ----------
 
 // Everything the billboard could show, from all three sources, deduped by title.
-const candidates = ({ local = [], streamAll = [], allow = null }) => {
+const candidates = ({ local = [], streamAll = [], allow = null, pool: drawn = poolCached() }) => {
   const out = [];
   const seen = new Set();
-  for (const item of [...poolCached(), ...streamAll, ...local]) {
+  for (const item of [...drawn, ...streamAll, ...local]) {
     const key = titleKey(item);
     if (!key || seen.has(key) || !item.cover || (allow && !allow(item))) continue;
     seen.add(key);
@@ -325,8 +326,8 @@ const watchedGenresFrom = (watched, catalogue) => {
 
 // Everything shared by the billboard and the Recommended row: who you are, and
 // what is worth offering you.
-const taste = ({ local, streamAll, ratings, likedGenres, progress, streamItems, watched = watchedIndex({ progress, streamItems }), allow }) => {
-  const all = candidates({ local, streamAll, allow });
+const taste = ({ local, streamAll, ratings, likedGenres, progress, streamItems, watched = watchedIndex({ progress, streamItems }), allow, pool: drawn }) => {
+  const all = candidates({ local, streamAll, allow, pool: drawn });
   const catalogue = catalogueOf(all);
   return {
     all,
@@ -365,6 +366,7 @@ const select = ({
   streamItems = {},
   watched, // (watchedIndex of the two, when the caller has it already)
   allow = null, // (a child: only what it may see is drawn from)
+  pool: drawn, // (instead of the day's own)
   count = 8,
   now = Date.now(),
   random = Math.random,
@@ -378,6 +380,7 @@ const select = ({
     streamItems,
     watched,
     allow,
+    pool: drawn,
   });
 
   // A film still only in cinemas has no business being the thing the home screen

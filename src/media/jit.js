@@ -186,6 +186,19 @@ const cutOf = (entry, cut) => {
   }
   return kept[cut];
 };
+// Where a resume of a film that is dear to decode (4K) has its picture sooner: ffmpeg decodes
+// everything from the keyframe before, up to ten seconds of 4K for two that are shown. So
+// the first piece after that keyframe (and after the second a producer reaches back), a few
+// seconds before `at`. null: no such place, `at` as it is.
+const EASY_BACK_SEC = 8;
+const easyStart = (view, at) => {
+  if (!view || view.cut !== "g" || !view.cues || !(at > 0)) return null;
+  let key = null;
+  for (const t of view.cues) { if (t > at) break; key = t; }
+  if (key == null) return null;
+  const s = view.table.find((x) => x.start >= key + SEEK_BACK_SEC + 0.15);
+  return s && s.start > 0 && at - s.start >= 1 && at - s.start <= EASY_BACK_SEC ? s.start : null;
+};
 const cutFromQuery = (q) => (q === "k" || q === "g" ? q : null);
 // The cut a new playlist gets. `encoded`: every rendition its player can move to is one.
 // `rungs`: there are encodes beside the copy (one of them failed on k: the ordinary cut for
@@ -722,11 +735,6 @@ const encodeCount = (except = null) => {
 let outsideEncodes = () => {
   try { return require("./cpuwork").viewer.load((v) => v.kind !== "ladder"); } catch { return 0; }
 };
-// Is anything being encoded for a viewer, by anyone (the registry every
-// viewer-facing encoder is in)? — what a warm-up asks before it starts.
-const viewerEncodes = () => {
-  try { return require("./cpuwork").viewer.count(); } catch { return 0; }
-};
 // Stop every encoder of a rendition (what it made stays).
 const park = (dir, job, why) => {
   if (!job.producers.length) return;
@@ -844,7 +852,7 @@ const encodeRoom = (title, essential, cost = 0) => {
 // The same question, asked for a little while: an encoder that is about to be parked
 // frees its room within seconds, and a person pressing Play is better served by a
 // short wait than by "busy". True as soon as there is room, false after `ms`.
-const encodeRoomSoon = async (title, essential, cost = 0, ms = 3000) => {
+const encodeRoomSoon = async (title, essential, cost = 0, ms = 7000) => {
   const until = Date.now() + ms;
   for (;;) {
     if (encodeRoom(title, essential, cost)) return true;
@@ -1058,7 +1066,7 @@ const advance = (dir, job, run) => {
     if (job.enc) paceEncoder(job, run, Date.now());
     // a fast first segment is out (once it is on disk; as much film of a finer cut): the
     // rest at the ladder's own preset
-    if (run.fast && !run.handed && run.nextSeg - run.fromSeg >= (job.per || 1)) {
+    if (run.fast && !run.handed && run.warm == null && run.nextSeg - run.fromSeg >= (job.per || 1)) {
       run.handed = true;
       run.queue = run.queue.then(() => handOver(dir, job, run)).catch(() => {});
     }
@@ -1220,11 +1228,15 @@ const settle = (job, run) => {
 //
 // THE FIRST SEGMENT FAST. A CPU encode a viewer is waiting on makes its first
 // segment at x264 "ultrafast" and then hands over to an ordinary producer (handOver,
-// from advance): ten softer seconds, a second or more sooner.
+// from advance): ten softer seconds, a second or more sooner. (A warm-up too, which is
+// over with them: whoever comes for them gets the ordinary producer after them.)
 // It has to be THE SAME STREAM as the producer that takes over. Plain ultrafast is
 // Constrained Baseline without B-frames, and the new sequence header mid-play is a
 // 120–140 ms hitch in the decoder. With these arguments the header is superfast's
 // byte for byte, and only what each picture says of itself differs.
+// Not of a 4K source (enc.oneRun): there x264 is a tenth of the work, and what the
+// second producer decodes again, from the keyframe before, is up to ten seconds of 4K
+// while the viewer has six in hand.
 const FAST_PRESET = "ultrafast";
 const FAST_X264 = "8x8dct=1:bframes=3:b-adapt=0:b-pyramid=normal";
 // In fMP4 that is not enough. The header stands ONCE, in the init segment, for every
@@ -1272,7 +1284,7 @@ const startProducer = (dir, job, input, fromSeg, { quiet = false, fast = false }
     queue: Promise.resolve(), // file work, strictly in order
     yielding: false, // an encoder: running below normal priority (see below)
     // the first segment fast (see FAST_PRESET): a CPU encode somebody waits on
-    fast: !!(fast && !quiet && input.enc && !input.enc.hw && Array.isArray(input.enc.videoArgs) && input.enc.videoArgs.includes("-preset") && fromSeg < job.table.length - 1),
+    fast: !!(fast && input.enc && !input.enc.hw && !input.enc.oneRun && Array.isArray(input.enc.videoArgs) && input.enc.videoArgs.includes("-preset") && fromSeg < job.table.length - 1),
     input,
   };
   fs.mkdirSync(run.pdir, { recursive: true });
@@ -1546,10 +1558,13 @@ const ensureSegmentInner = async (dir, job, input, k, gone = null) => {
 // and &warm=1. A hint can never cost a viewer anything:
 //  • a job with a producer gets one only when it copies a file that is here (half a second of
 //    one core, beside the film's own: the line's pointer rests somewhere), one at a time — a
-//    warm-up nobody came for ends — and it is nobody's reader;
+//    warm-up nobody came for ends — and it is nobody's reader. (Tried for an encode, Dec 2026:
+//    the click came no sooner, two encoders stood in each other's way);
 //  • it stops by itself WARM_AHEAD segments on, unless a real request arrives
 //    first, which makes it an ordinary producer;
-//  • an ENCODED rendition is warmed only while no encoder is running anywhere;
+//  • an ENCODED rendition is warmed only where it fits beside the encoders that run
+//    (the same sum as a viewer's own start), one such warm-up at a time, a few seconds of
+//    film;
 //  • WARM_MAX_PER_MIN starts a minute across the server, and as many rests on the line.
 // Returns "ready" (already on disk), "coming" (a producer is about to make it),
 // "started", or why not: "busy", "refused", "throttled", "no".
@@ -1560,7 +1575,9 @@ const warmRests = []; // (the pointer on the line: `line`)
 const warmSegment = (dir, job, input, k, now = Date.now(), line = false) => {
   if (job.broken || !(k >= 0 && k < job.table.length)) return "no";
   job.lastAccess = now;
-  // (what a job kept is vouched for by the arguments that would make it)
+  // (what a job kept is vouched for by the arguments that would make it; nothing is thrown
+  // away for a hint)
+  if (job.enc && !job.encArgs && job.keptSig != null && job.keptSig !== sigOf(input, job.avc)) return "refused";
   checkKept(dir, job, job.enc ? { ...input, enc: job.encArgs || input.enc } : input);
   if (fs.existsSync(segPath(dir, k, input.fmt))) return "ready";
   if (covering(job, k)) return "coming";
@@ -1568,25 +1585,34 @@ const warmSegment = (dir, job, input, k, now = Date.now(), line = false) => {
   const film = job.producers.filter((r) => r.warm == null).length;
   if (film && (job.enc || /^https?:/.test(input.url) || film >= MAX_PRODUCERS_PER_JOB || extraCount() >= MAX_EXTRA_PRODUCERS + (job.producers.length > film ? 1 : 0))) return "busy";
   if (job.enc) {
-    // Speculative work never takes room a viewer could want: only while nothing at all
-    // is being encoded (cpuwork's viewer registry, any other warm-up), not while the
-    // viewers' encoders are behind real time (encbudget), and only if it fits the
-    // machine's memory. Once running it is counted against nobody and is the first thing
-    // stopped.
-    if (encodeCount(job) + outsideEncodes() > 0 || viewerEncodes() > 0) return "refused";
+    // Speculative work never takes room a viewer could want: only what the machine can
+    // carry beside every encoder running now (encbudget), not while those are behind real
+    // time, nor while somebody waits for a piece. Once running it is counted against nobody,
+    // is the first thing stopped, and is a few seconds of film.
     if (budget.overloaded()) return "refused";
-    input = { ...input, enc: job.encArgs || (job.encArgs = input.enc) };
-    if (input.enc.cost > 0 && !(job.cost > 0)) job.cost = input.enc.cost;
-    if (input.enc.memMb > 0 && !(job.memMb > 0)) job.memMb = input.enc.memMb;
-    if (!budget.admit({ cost: costOfJob(job), memMb: job.memMb || 0, running: 0, essential: false }).ok) return "refused";
+    // (an HDR film that would be left grey now, for want of CPU: not on a hint, the arguments
+    // hold for the whole film)
+    if (!job.encArgs && input.enc.grey) return "refused";
+    const enc = job.encArgs || input.enc;
+    let running = outsideEncodes();
+    for (const j of jobs.values()) {
+      if (!j.enc || j === job || !j.producers.length) continue;
+      if (j.waiting > 0 || speculative(j)) return "refused";
+      running += j.producers.length * costOfJob(j);
+    }
+    if (!budget.admit({ cost: enc.cost || budget.unit(), memMb: enc.memMb || 0, running, essential: !!enc.essential }).ok) return "refused";
+    input = { ...input, enc: (job.encArgs = enc) };
+    if (enc.cost > 0) job.cost = enc.cost;
+    if (enc.memMb > 0) job.memMb = enc.memMb;
   }
   const made = line ? warmRests : warmStarts;
   while (made.length && now - made[0] > 60000) made.shift();
   if (made.length >= WARM_MAX_PER_MIN) return "throttled";
   made.push(now);
   for (const old of [...job.producers]) if (old.warm != null) stopRun(job, old); // (another spot's)
-  const run = startProducer(dir, job, input, k, { quiet: true });
-  run.warm = k + WARM_AHEAD * (job.per || 1);
+  const run = startProducer(dir, job, input, k, { quiet: true, fast: !!job.enc });
+  // (a fast one is over with its first segment)
+  run.warm = run.fast ? k + (job.per || 1) - 1 : k + WARM_AHEAD * (job.per || 1);
   return "started";
 };
 
@@ -1766,12 +1792,16 @@ setInterval(() => {
 
 // ---------- the jit cache on disk, bounded ----------
 // Every dir under <cache>/jit that no job in memory holds is either KEPT (a manifest
-// of today's rule, used within KEEP_MS) or garbage. Garbage goes; kept dirs go
+// of today's rule, used within KEEP_MS or KEEP_ENC_MS) or garbage. Garbage goes; kept dirs go
 // oldest first while the cache is over its byte budget (config "jitCacheGB", default
 // 20) or the disk is short of MIN_FREE. A dir a job holds is never touched. Async
 // throughout, and each removal is a rename first, re-checked against the jobs at
 // that moment.
 const KEEP_MS = 6 * 3600 * 1000;
+// What the CPU has encoded (a copy is made again in a second): until the evening after,
+// when the film left half-way is gone on with. The byte budget is the same.
+const KEEP_ENC_MS = 36 * 3600 * 1000;
+const keepMsOf = (dir) => (/-h264(-|$)/.test(path.basename(dir)) ? KEEP_ENC_MS : KEEP_MS);
 const MIN_FREE = 5 * 1024 * 1024 * 1024;
 const jitRoot = () => path.join(config.CACHE_DIR, "jit");
 const budgetBytes = () => (config.JIT_CACHE_GB > 0 ? config.JIT_CACHE_GB : 20) * 1024 * 1024 * 1024;
@@ -1821,7 +1851,7 @@ const sweepDisk = ({ now = Date.now(), budget = budgetBytes(), minFree = MIN_FRE
         made = JSON.parse(await fs.promises.readFile(path.join(abs, MADE), "utf8"));
         last = (await fs.promises.stat(path.join(abs, MADE))).mtimeMs;
       } catch {}
-      if (!made || made.algo !== ALGO || now - last > KEEP_MS) { await drop(abs, size); continue; }
+      if (!made || made.algo !== ALGO || now - last > keepMsOf(abs)) { await drop(abs, size); continue; }
       rows.push({ abs, size, last });
     }
     rows.sort((a, b) => a.last - b.last);
@@ -1899,6 +1929,7 @@ module.exports = {
   playlistText,
   playlistStart,
   cutOf,
+  easyStart,
   cutFor,
   cutFromQuery,
   cutDeclined: (key, cut) => !!cut && !!declinedReason(cutKey(key, cut)),

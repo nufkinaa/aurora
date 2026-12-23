@@ -82,6 +82,7 @@ const LOW_RAM_FRAME_P90_MS = 33;
 
 let lite = typeof Platform.Version === 'number' && Platform.Version <= 28;
 let measuring = false;
+let judged = false;
 let lowRamWhy: string | null = device
   ? device.isLowRamDevice
     ? 'android'
@@ -93,6 +94,8 @@ let lowRamWhy: string | null = device
   : null;
 
 export const isLite = () => lite;
+/** Home's frames have been timed (or need not be). */
+export const measured = () => judged || lite;
 /** Invisible memory economies (see the header). */
 export const isLowRam = () => lowRamWhy !== null;
 const markLowRam = (why: string) => {
@@ -117,6 +120,7 @@ export function measureOnce() {
     const sorted = deltas.slice().sort((a, b) => a - b);
     const p90 = sorted[Math.floor(sorted.length * 0.9)] || 0;
     if (p90 > 40) lite = true;
+    judged = true;
   };
   requestAnimationFrame(tick);
 }

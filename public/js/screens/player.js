@@ -9,6 +9,7 @@
 //   face    stage track face panels choose gear season who together next skips end input
 import { cameFrom, navStartedAt, untilLeave } from "../router.js";
 import { popScope } from "../focus.js";
+import { land } from "../land.js";
 import { reportActivity } from "../ws.js";
 import { party, leaveParty } from "../party.js";
 import { setPlayingContext } from "../report.js";
@@ -301,6 +302,6 @@ export const renderPlayer = async (root, { id }) => {
   player.paintVolume();
   player.paintPlay();
   player.showControls();
-  player.whenHere(() => { if (!player.panelOpen()) player.playBtn.focus({ preventScroll: true }); });
+  player.whenHere(() => { if (!player.panelOpen()) land(player.playBtn); });
   player.video.addEventListener("playing", () => player.learnName().catch(() => {}), { once: true });
 };

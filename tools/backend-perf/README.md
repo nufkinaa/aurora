@@ -24,6 +24,9 @@ node tools/backend-perf/soak.js   --minutes 150      # memory over hours of ordi
 node tools/backend-perf/boot.js   [--runs 5]         # start -> listening -> warm
 node tools/backend-perf/pauses.js [--seconds 100]    # every moment the server answered nobody, and which function it was
 node tools/backend-perf/firsts.js [--after 150]      # what the first person waits for when the outside world is slow (made up: fakenet.js)
+node tools/backend-perf/evening.js [--weak] [--films 0 --after 60]
+                                     # thirty people browsing, five films starting, a scan and a landing: who held everybody up
+node tools/backend-perf/restart.js [--runs 3]        # a restart under the keeper: who is turned away, how long the others wait
 node tools/backend-perf/pages.js  [--mbit 12] [--cpu 4] [--desktop]
                                      # the website in Chrome: start, pages opening, scrolling, search
 node tools/backend-perf/visit.js  [--runs 5] [--only phone-good,desk-far] [--pages]
@@ -39,10 +42,11 @@ a 512 MB heap).
 
 | File | What it is |
 | --- | --- |
-| `dataset.js` | Builds the household once. `EFF_SIZE=3tb` in front of any of the tools: 2,500 films and 250 shows of 30 episodes (10,000 files, about 3 TB of real ones). |
+| `dataset.js` | Builds the household once. `EFF_SIZE=3tb` in front of any of the tools: 2,500 films and 250 shows of 30 episodes (10,000 files, about 3 TB of real ones); `EFF_SIZE=house`: 150 films, 25 shows, 10 people. `EFF_PROFILES=30`: that many people. |
 | `lived.js` | Lets a private server run for a while and keeps its data folder: `EFF_LIVED=1` in front of any of the tools then starts from it (a server that has run before, not one on its first day). |
 | `instance.js` | Starts a private server on that data, network out refused, ending with its parent. |
 | `probe.js` | Preloaded into it: blocking file calls, writes, timers, child processes, CPU profiles; runs a script inside the process. |
+| `people.js` | What a device asks on each screen, for `browse.js` and `evening.js`. |
 | `inproc/` | The scripts run inside the server. |
 
 - **CPU ms per request**: the process's user + system time over a window of

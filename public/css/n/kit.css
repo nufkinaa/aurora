@@ -47,8 +47,9 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
 /* Panels: a menu beside its button, a dialog in the middle, a sheet on a phone */
 .panel, .modal { background: var(--glass-panel); -webkit-backdrop-filter: blur(34px) saturate(1.6) brightness(.6); backdrop-filter: blur(34px) saturate(1.6) brightness(.6); box-shadow: var(--glass-edge), var(--lift); border-radius: var(--r-panel); corner-shape: squircle; }
 [data-fx="low"] .panel, [data-fx="low"] .modal { -webkit-backdrop-filter: none; backdrop-filter: none; }
+@supports (-webkit-touch-callout: none) { .panel, .modal { --blur: none; -webkit-backdrop-filter: none; backdrop-filter: none; } } /* (tokens.css says why) */
 .menu-wrap { position: fixed; z-index: 75; inset: 0; }
-.menu { position: absolute; min-width: 252px; max-width: min(360px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto; scrollbar-width: none; padding: 8px; transform-origin: var(--from, 100% 0); animation: menu-in 200ms var(--ease); }
+.menu { position: absolute; min-width: 252px; max-width: min(360px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; padding: 8px; transform-origin: var(--from, 100% 0); animation: menu-in 200ms var(--ease); }
 @keyframes menu-in { from { opacity: 0; transform: scale(.96); } }
 .menu-wrap.leaving { pointer-events: none; } .menu-wrap.leaving .menu { opacity: 0; transform: scale(.98); transition: 140ms; }
 .menu-line { width: 100%; display: flex; align-items: center; gap: 13px; min-height: 46px; padding: 6px 13px; border-radius: 14px; corner-shape: squircle; font-weight: 580; text-align: start; }
@@ -61,9 +62,11 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
   .menu { left: 0 !important; right: 0; top: auto !important; bottom: 0; max-width: none; max-height: 82dvh; padding: 12px 12px calc(12px + var(--safe-b)); border-radius: var(--r-panel) var(--r-panel) 0 0; animation-name: sheet-in; animation-duration: 280ms; }
   .menu-wrap.leaving { opacity: 0; transition: opacity 180ms; } .menu-wrap.leaving .menu { opacity: 1; transform: translateY(100%); transition: transform 180ms; }
   .menu-line { min-height: 54px; font-size: 1.04rem; }
+  body:has(:is(.menu-wrap, .player-panel):not(.leaving)) #toasts { top: calc(14px + var(--safe-t)); bottom: auto; } /* (the news lay over a sheet's lines and took the press) */
+  body:has(:is(.menu-wrap, .player-panel):not(.leaving)) .toast { pointer-events: none; } body:has(:is(.menu-wrap, .player-panel):not(.leaving)) .toast-act { pointer-events: auto; } /* (a press beside the sheet closes it, on the news too) */
   .menu::before, .player-panel::before { content: ""; display: block; flex: none; width: 38px; height: 5px; margin: -3px auto 10px; border-radius: 3px; background: rgba(226, 222, 255, .28); }
 }
-.modal-backdrop { position: fixed; z-index: 70; inset: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; padding: 24px; background: rgba(4, 4, 9, .62); animation: fade-in 200ms; }
+.modal-backdrop { position: fixed; z-index: 70; inset: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; padding: 24px max(24px, env(safe-area-inset-right, 0px)) 24px max(24px, env(safe-area-inset-left, 0px)); background: rgba(4, 4, 9, .62); animation: fade-in 200ms; }
 @keyframes fade-in { from { opacity: 0; } }
 .modal { width: 100%; max-width: 560px; max-height: min(760px, 100%); display: flex; flex-direction: column; animation: modal-in var(--t-in) var(--ease); }
 @keyframes modal-in { from { opacity: 0; transform: translateY(18px) scale(.985); } }
@@ -89,7 +92,7 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
 #toasts { position: fixed; z-index: 90; left: calc(var(--x) + var(--safe-l)); bottom: calc(24px + var(--dock-h)); display: grid; gap: 10px; justify-items: start; pointer-events: none; }
 .toast { pointer-events: auto; display: flex; align-items: center; gap: 12px; max-width: 440px; min-height: 50px; padding: 11px 18px; font-weight: 560; background: #1b1930; box-shadow: var(--glass-edge), var(--lift); border-radius: var(--r-btn); corner-shape: squircle; animation: toast-in var(--t-in) var(--ease); } .toast svg { width: 20px; height: 20px; flex: none; }
 @keyframes toast-in { from { opacity: 0; transform: translateY(16px); } }
-.toast.hide { opacity: 0; transition: opacity var(--t-out); }
+.toast.hide { opacity: 0; transition: opacity var(--t-out); pointer-events: none; }
 .toast-act { flex: none; white-space: nowrap; margin-inline-start: 6px; padding: 6px 4px; font-weight: 700; color: var(--green); }
 @media (--phone) { #toasts { left: 14px; right: 14px; justify-items: stretch; } .toast { max-width: none; } }
 
@@ -98,7 +101,7 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
 .menu:focus, .menu:focus-visible { outline: none; }
 /* Aurora's own word, last (it wraps in the width that is there) */
 .voice { margin: 0; width: 0; min-width: 100%; color: var(--ink-2); line-height: 1.45; text-wrap: pretty; opacity: 0; transition: opacity .4s ease; } .voice.on { opacity: 1; } .voice:empty { display: none; }
-.menu .voice { padding: 10px 14px 9px; font-size: .92rem; } .you .voice { padding: 20px 2px 0; }
+.menu .voice { padding: 10px 14px 9px; font-size: .92rem; } :is(.you, .set-main) .voice { padding: 26px 0 0; }
 .menu-title { padding: 8px 13px 10px; font-weight: 700; font-size: 1.1rem; letter-spacing: -.02em; }
 /* one line that wants a word with you: somebody is watching, your year is ready */
 .note { display: flex; align-items: center; margin: 0 var(--x) 30px; border-bottom: 1px solid var(--line); }
@@ -109,3 +112,6 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
 /* over an open sheet on a phone the news comes at the top: it never covers Send */
 @media (--phone) { body:has(.modal-backdrop:not(.leaving)) #toasts { top: calc(14px + var(--safe-t)); bottom: auto; } }
 .line:focus-visible { border-radius: 10px; outline-offset: 4px; }
+/* a phone's keyboard is up (js/keyboard.js): a dialog stands on it, whole */
+html.keys-up .modal-backdrop { padding-bottom: var(--keys); } html.keys-up .modal { max-height: min(760px, calc(100dvh - var(--keys) - var(--safe-t) - 12px)); padding-bottom: 0; }
+@media (max-height: 700px) { html.keys-up .modal-foot { flex-direction: row; padding-block: 8px 12px; } html.keys-up .modal-foot .btn { flex: 1; width: auto; min-width: 0; padding-inline: 8px; } } /* (a small phone: its two buttons side by side, or the field had no room) */

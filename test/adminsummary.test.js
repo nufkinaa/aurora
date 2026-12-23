@@ -2,7 +2,7 @@
 // it to "needs you", and what stays a minor note.
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { decide } = require("../src/lib/adminsummary");
+const { decide, roomOf } = require("../src/lib/adminsummary");
 
 const GB = 1024 ** 3;
 const calm = (o = {}) => ({
@@ -134,6 +134,13 @@ test("drives: several in use — the Disk line counts the ones that take new dow
   assert.equal(s.state, "works", "a full drive that takes no new downloads is nobody's emergency");
   const line = Object.fromEntries(s.areas.map((a) => [a.id, a.line]));
   assert.equal(line.disk, `${Math.round((1095 * GB) / GB)} GB free on 2 drives`);
+  assert.equal(s.numbers.disk.free, 1095 * GB);
+});
+
+test("the room there is: said the same on Home and on Make room; no drive at all is no number", () => {
+  assert.equal(roomOf([], []), null);
+  assert.equal(roomOf([], [null, { free: 9 * GB, total: 10 * GB }, { free: 2 * GB, total: 10 * GB }]).free, 2 * GB, "the fullest");
+  assert.equal(roomOf([{ id: "a", mount: "a", free: GB, total: 2 * GB }], [{ free: 5 * GB, total: 9 * GB }]).free, 5 * GB, "one drive: its folders");
 });
 
 test("drives: one not answering — Needs you, with when and how many titles", () => {
@@ -170,4 +177,15 @@ test("the household's clock is the server's: its time zone, locale and hour cycl
   } finally {
     if (was === undefined) delete process.env.TZ; else process.env.TZ = was;
   }
+});
+
+test("the update line: nothing when the server is up to date; a pull that waits for its restart is said with GitHub out of reach too", () => {
+  const { updateWaiting } = require("../src/lib/adminsummary")._internals;
+  const u = (o) => updateWaiting({ available: false, restartNeeded: false, error: null, ...o });
+  // (the page shows a line for whatever stands there: public/admin/home.js, places.js, server.js)
+  assert.equal(u(), null);
+  assert.equal(updateWaiting(null), null);
+  assert.equal(u({ error: "offline" }), null);
+  assert.deepEqual(u({ available: true }), { available: true, restartNeeded: false });
+  assert.deepEqual(u({ error: "offline", restartNeeded: true }), { available: false, restartNeeded: true });
 });

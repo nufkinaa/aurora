@@ -137,11 +137,45 @@ const requestRestart = (reason, deps = {}) => {
   return { ok: true, by };
 };
 
-// Tell the keeper something over the channel it opened (a no-op elsewhere).
-const tell = (msg) => {
-  try {
-    if (typeof process.send === "function" && process.connected) process.send(msg);
-  } catch {}
+// THE PORT STAYS OPEN over a restart. The first server that listens gives the keeper a second
+// hold on its socket ("listening", below), and the next one gets it back ("port"). While nobody is
+// there to answer, the system goes on taking connections: who asks in those seconds waits for the
+// new server instead of being turned away. The keeper never answers on it, and lets go of it when
+// the server is stopped, moved to another port, or not coming back soon (lib/keeper.js).
+// (Called while the server's code is still being loaded: the message cannot have gone by yet.)
+const PORT_WAIT_MS = 2000;
+const listen = (server, { port, backlog }, onListening, deps = {}) => {
+  const p = deps.process || process;
+  const env = p.env;
+  const up = (own) => {
+    try { onListening(); } finally {
+      const at = { type: "listening", port, pid: p.pid };
+      try { if (p.connected) p.send(at, own && env.AURORA_KEEPS_PORT ? server._handle : undefined); } catch {}
+    }
+  };
+  // (server.js asks for the port as its first thing: then it is bound already, and only says so later)
+  const bind = () => { server.once("listening", () => up(true)); if (!server.listening) server.listen({ port, backlog }); };
+  if (env.AURORA_KEEPS_PORT !== "kept") return bind();
+  let settled = false;
+  const done = (handle) => {
+    if (settled) return;
+    settled = true;
+    clearTimeout(late);
+    p.removeListener("message", got);
+    if (handle) server.listen(handle, backlog, () => up(false));
+    else bind();
+  };
+  const got = (m, handle) => {
+    if (!m || m.type !== "port") return;
+    if (handle && m.port === Number(port)) return done(handle);
+    // (the port was changed in config.json: the old one is not ours any more)
+    if (handle) handle.close();
+    done(null);
+  };
+  // (counted from the first turn of the event loop: what is still being loaded now may take longer than that)
+  let late = null;
+  setImmediate(() => { late = setTimeout(() => done(null), PORT_WAIT_MS); });
+  p.on("message", got);
 };
 
-module.exports = { EXIT, detect, info, readState, requestRestart, tell, NOT_SUPERVISED };
+module.exports = { EXIT, detect, info, readState, requestRestart, listen, NOT_SUPERVISED };

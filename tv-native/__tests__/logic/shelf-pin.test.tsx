@@ -19,6 +19,8 @@ const mockSeen = {
   item: {} as Record<number, HeroItem>,
   remove: {} as Record<number, ((item: HeroItem) => void) | undefined>,
   focused: [] as string[], // requestTVFocus calls, by title
+  view: {} as Record<number, object>, // which view draws the card at an index
+  by: new Map<string, object>(), // …and which one a title
 };
 jest.mock('../../src/components/Card', () => {
   const R = require('react');
@@ -26,6 +28,9 @@ jest.mock('../../src/components/Card', () => {
     mockSeen.focus[p.index] = p.onFocus;
     mockSeen.remove[p.index] = p.onRemove;
     const self = p.item.id!;
+    const view = R.useRef({}).current;
+    mockSeen.view[p.index] = view;
+    mockSeen.by.set(p.item.id!, view);
     R.useLayoutEffect(() => {
       if (typeof p.ref !== 'function') return;
       p.ref({requestTVFocus: () => mockSeen.focused.push(self)});
@@ -36,10 +41,11 @@ jest.mock('../../src/components/Card', () => {
     const id = p.item.id!;
     R.useEffect(
       () => () => {
+        if (mockSeen.by.get(id) !== view) return; // (another view draws it now)
         mockSeen.at.delete(id);
         mockSeen.unmounted.push(id);
       },
-      [id],
+      [id, view],
     );
     return null;
   });
@@ -209,6 +215,27 @@ test('the focused title removed (the ✕ on Continue Watching): not brought back
   // and focus goes to the card that took its place (not to the billboard)
   rest();
   expect(mockSeen.focused).toEqual(['c3']);
+});
+
+// the view that has the focus went to the card coming in at the right, and the shelf slid after it and back
+test('a title that leaves under the ring gives its view to the card that takes its place', () => {
+  for (const by of ['its menu', 'an answer']) {
+    let r!: TestRenderer.ReactTestRenderer;
+    const onItemFocus = jest.fn();
+    const row = (items: HeroItem[]) => <Row title="cw" items={items} onSelect={onSelect} onItemFocus={onItemFocus} wide onRemove={() => r.update(row(ITEMS.slice(1, 12)))} />;
+    act(() => void (r = TestRenderer.create(row(ITEMS.slice(0, 12)))));
+    press(0);
+    rest();
+    const lit = mockSeen.view[0];
+    act(() => (by === 'its menu' ? mockSeen.remove[0]!(mockSeen.item[0]) : r.update(row(ITEMS.slice(1, 12)))));
+    expect([by, mockSeen.item[0].id, mockSeen.view[0] === lit]).toEqual([by, 'c1', true]);
+    // the ring has not moved, so nobody else says which card it is on now
+    expect(onItemFocus.mock.calls.map(c => c[0].id)).toEqual(['c0', 'c1']);
+    // …and it is this one that a later answer keeps in its place
+    act(() => r.update(row([ITEMS[2], ITEMS[1], ...ITEMS.slice(3, 12)])));
+    expect(mockSeen.item[0].id).toBe('c1');
+    act(() => r.unmount());
+  }
 });
 
 test('the last card removed: focus goes to the one before it', () => {

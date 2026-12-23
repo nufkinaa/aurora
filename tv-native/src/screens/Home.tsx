@@ -1,33 +1,40 @@
-// Home: the title you are in the middle of, then the shelves.
+// Home: something Aurora suggests, large, then what you are in the middle of, then the shelves.
+//
+// It opens with the focus on the first card of Continue Watching, so to go on is one press; the suggestion is
+// one press up. (Nothing begun: it opens on the suggestion's Play.) The large picture never follows the focus:
+// it is what Aurora suggests, and goes on to the next by itself while nobody touches the remote.
 //
 // One column holds the words of the first screen and every shelf, and slides (AuroraSlideColumnView.kt)
 // so the focused shelf rests in view; the picture lies behind it, stands still and fades. The first
-// shelf drives the first screen (HomeHero.tsx). What is on it: useHome.ts.
+// screen: HomeHero.tsx; which title is on it: useSuggestion.ts; the shelves: useHome.ts.
 import React, {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {ActivityIndicator, BackHandler, StyleSheet, View} from 'react-native';
 import {NativeStackScreenProps} from '@react-navigation/native-stack';
 import Btn from '../components/Btn';
 import Column, {ColumnApi} from '../components/Column';
 import {makeFilm, useQuietTrailer} from '../components/HeroTrailer';
-import {HeroArt, HeroWords, makeLead} from '../components/HomeHero';
+import {GAP, Going, HeroArt, HeroWords} from '../components/HomeHero';
 import NavRail from '../components/NavRail';
-import Row, {shelfGeom} from '../components/Row';
+import Row, {RowApi, shelfGeom} from '../components/Row';
 import {Empty, ErrorState} from '../components/States';
 import {HeroItem, HomeRow, PartySummary} from '../api';
 import {useApp} from '../AppContext';
 import {artForget, artIdle, limits as artLimits} from '../artPrefetch';
 import {emptyHomeLine} from '../browseCopy';
-import {heroArt, prefetchable} from '../cardArt';
+import {heroArt, logoArt, prefetchable} from '../cardArt';
 import {noteOwnFocusMove, pressMovedFocus, railOpen, requestRailOpen, useFocusFallback, useIsLive, useTVKeys} from '../focus';
-import {colRowId, columnTargets, EST_SHELF_H, EST_WIDE_H, Layout, layoutOf, restOffset, visibleBetween} from '../homeLayout';
+import {colRowId, columnTargets, EST_SHELF_H, EST_WIDE_H, homeHeroH, Layout, layoutOf, restOffset, visibleBetween} from '../homeLayout';
 import {lookOf} from '../homeLook';
 import {itemKey, Look} from '../homeMerge';
 import {useHomeScreenLinks} from '../homeScreen';
 import {markLaunch} from '../homeSnapshot';
 import {isShowAll, withShowAll} from '../householdRecs';
+import {makeLead} from '../lead';
+import {copyOf, imdbOf} from '../leadWords';
 import {defer} from '../motion';
 import {RootStackParamList} from '../navigation';
 import {canNavigate} from '../navLock';
+import {listable} from '../myList';
 import {useMe} from '../navSection';
 import {openItem, pageOf} from '../openItem';
 import {titleParams} from '../pageAhead';
@@ -40,37 +47,42 @@ import {overHome} from '../remote/open';
 import {restWindow} from '../rowWindow';
 import {homeUsable} from '../telemetry';
 import theme, {useTvMetrics} from '../theme';
-import {nextOf, picksOf, stays, useTurns} from '../turns';
+import {CONTINUE} from '../turns';
 import {track} from '../usage';
 import {useHome} from '../useHome';
 import {useParties} from '../useParties';
 import {useRouteShown} from '../useRouteShown';
+import {useSuggestion} from '../useSuggestion';
 import {useUpdateOffer} from '../useUpdateOffer';
 
 const {colors, spacing} = theme;
-const CONTINUE = 'continue';
 const NO_ROWS: HomeRow[] = [];
 const rowsOf = (rows: HomeRow[] | undefined) => (rows ? rows.filter(r => r.items.length) : NO_ROWS);
 
 let columnLinks = 0;
 
-/** A film with a copy on disk starts from Continue Watching; a show or a title that is not here opens its page. */
-const copyOf = (item: HeroItem) => (item.type !== 'movie' || String(item.id).startsWith('torrent|') ? null : item.source !== 'stream' ? item.id : item.inLibrary);
+type Focus = {requestTVFocus?: () => void} | null;
 
 export default function Home({navigation}: NativeStackScreenProps<RootStackParamList, 'Home'>) {
   const {profileId, switchProfile} = useApp();
   const emptyLine = emptyHomeLine(useMe(profileId)?.kids?.maxAge ?? null);
-  const {width, height, heroH, safeBottom} = useTvMetrics();
+  const {width, height, safeBottom} = useTvMetrics();
+  const heroH = homeHeroH(height, GAP);
   // Pushed screens freeze rendering, not timers: everything below that waits asks this first.
   const live = useIsLive();
-  const lookNow = useRef<() => Look>(() => ({}));
-  const {data, error, retry, remove, viewMoved} = useHome(profileId, live, lookNow);
+  const lookNow = useRef<() => Look & {still?: boolean}>(() => ({}));
+  const {data, audience, asOf, begun, error, retry, remove, viewMoved} = useHome(profileId, live, lookNow);
   useUpdateOffer(live);
   const parties = useParties(live, profileId);
   useRouteShown(data !== null);
-  // Where focus goes when it is lost: the first button of whatever state shows.
-  const escape = useRef<{requestTVFocus?: () => void} | null>(null);
-  useFocusFallback(escape);
+  // Home's door, where it opens and where Back and a lost focus lead: the first card of Continue Watching, or
+  // the suggestion's Play. (While there is nothing yet: Switch profile.)
+  const playBtn = useRef<Focus>(null);
+  const waiting = useRef<Focus>(null);
+  const shelf = useRef<RowApi | null>(null);
+  const below = useRef((): boolean => true); // the door is the shelf
+  const door = useRef<Focus>({requestTVFocus: () => (waiting.current || (below.current() && shelf.current) || playBtn.current)?.requestTVFocus?.()});
+  useFocusFallback(door);
   useEffect(() => {
     if (data) warmSections();
   }, [data]);
@@ -84,6 +96,11 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
   const rows = useMemo(() => rowsOf(data?.rows), [data]);
   const rowsRef = useRef(rows);
   rowsRef.current = rows;
+  const opening = useRef(true); // the shelves come on for the first time (or after an error)
+  if (!rows.length) opening.current = true;
+  useEffect(() => {
+    if (rows.length) opening.current = false;
+  }, [rows]);
 
   // ---- opening things --------------------------------------------------------------------------------------
   const player = useCallback(
@@ -149,47 +166,80 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
     ),
   );
 
-  // ---- the title on the first screen ---------------------------------------------------------------------------
-  const lead = useRef(makeLead()).current;
-  const film = useRef(makeFilm()).current; // the trailer of one that is suggested, in its picture
-  // The first shelf's title focus was last on, else its first. (Set before the paint, so the first frame
-  // with shelves has it too.)
-  const leadKey = useRef<string | null>(null);
-  const firstItems = rows[0]?.items;
-  const own = useCallback((): HeroItem | null => (firstItems && (firstItems.find(i => itemKey(i) === leadKey.current) || firstItems.find(i => !i.cta))) || null, [firstItems]);
-  // While nobody touches the remote it goes on to a few titles picked for them, and back (turns.ts).
-  const onButtons = useRef(false); // focus is on one of the first screen's
-  const mayTurn = useRef(false); // and on one that every title has
-  const picks = useMemo(() => picksOf(data), [data]);
-  const turnedTo = useRef<HeroItem | null>(null); // the pick on show
-  if (!lead.get()) lead.set(own()); // (as Home is made, before anybody listens: a Home made ahead is whole)
+  // ---- the suggestion on the first screen ----------------------------------------------------------------------
+  const film = useRef(makeFilm()).current; // its trailer, in its picture
+  const focusRow = useRef(-1); // the shelf that has the focus; -1: the first screen's buttons
+  const onButtons = useRef(false);
+  const untouched = useRef(true); // since Home came on
   useLayoutEffect(() => {
-    turnedTo.current = stays(turnedTo.current, data);
-    lead.set(turnedTo.current || own());
-  }, [own, data, lead]);
-  const {stop, meant} = useTurns({
+    if (live) untouched.current = true;
+  }, [live]);
+  const inView = () => focusRow.current < 1 && !railOpen() && !overlayOpen();
+  const toDoor = useCallback(() => {
+    noteOwnFocusMove();
+    if (below.current() && shelf.current) shelf.current.first();
+    else door.current?.requestTVFocus?.();
+  }, []);
+  const toFirst = useRef(false);
+  const {lead, start, stop, plays, another, others, dismiss} = useSuggestion({
+    profileId,
+    data,
+    audience,
+    asOf,
     live,
-    next: () => (mayTurn.current && !railOpen() && !film.get()?.on ? nextOf(picks, turnedTo.current && itemKey(turnedTo.current), itemKey(own())) : undefined),
-    now: lead.get,
-    soon: i => artIdle('lead', () => [heroArt(i)]),
-    go: i => {
-      turnedTo.current = i;
-      lead.set(i || own());
+    may: () => inView() && !film.get(),
+    soon: i => artIdle('lead', () => [heroArt(i), logoArt(imdbOf(i))]),
+    played: begun,
+    // what they have just seen a part of is the first thing to go on with
+    began: () => void (toFirst.current = untouched.current && focusRow.current < 0),
+    again: left => {
+      if (!left || overlayOpen() || railOpen()) return;
+      untouched.current = true;
+      start();
+      toDoor();
     },
   });
+  below.current = () => rowsRef.current[0]?.id === CONTINUE || !lead.get();
+  const opensBelow = useCallback(() => opening.current && below.current(), []);
+  const opensAbove = useCallback(() => opening.current && !below.current(), []);
+  useLayoutEffect(() => {
+    if (toFirst.current) toDoor();
+    toFirst.current = false;
+  }, [rows, toDoor]);
+  // the first card of Continue Watching is the newest thing, for as long as nobody has touched the remote
+  const follows = useCallback(() => untouched.current && focusRow.current === 0, []);
+  const going = useRef(makeLead()).current; // the card there that the ring rests on
+  const beside = useMemo(() => <Going of={going} />, [going]);
+  useEffect(() => {
+    const on = going.get();
+    const now = on && rows[0]?.items.find(i => itemKey(i) === itemKey(on)); // (what a new answer says of it)
+    if (!now) return;
+    going.put(now); // (and one the ring is on its way to still comes)
+    going.tell();
+  }, [rows, going]);
 
-  const picked = useCallback((i: HeroItem) => i === turnedTo.current || picks.includes(i), [picks]);
+  const watch = useCallback(
+    (item: HeroItem) => {
+      const copy = copyOf(item);
+      if (copy) player(copy, item.title);
+      else if (canNavigate(navigation)) navigation.push('Detail', {item, save: true}); // (its page gets it, and plays it)
+      if (copy) plays(item, copy);
+    },
+    [navigation, player, plays],
+  );
+  const more = useCallback(
+    (item: HeroItem) => openPeek(item, undefined, {lead: true, listed: listable(item), onAnother: others() ? () => another() : undefined, onDismiss: item.imdbId ? () => dismiss(item) : undefined}),
+    [another, others, dismiss],
+  );
+
   const endFilm = useQuietTrailer(film, {
     live,
-    may: () => {
-      const i = lead.get();
-      return i && mayTurn.current && !railOpen() && !overlayOpen() && picked(i) ? i : null;
-    },
-    there: () => (onButtons.current || railOpen()) && !overlayOpen(),
+    may: () => (inView() && (untouched.current || onButtons.current) ? lead.get() : null),
+    there: () => (untouched.current || onButtons.current || railOpen()) && !overlayOpen(),
     gone: () => {
-      if (!film.onButton || !escape.current?.requestTVFocus) return;
+      if (!film.onButton || !playBtn.current?.requestTVFocus) return;
       noteOwnFocusMove();
-      escape.current.requestTVFocus();
+      playBtn.current.requestTVFocus();
     },
   });
   useEffect(() => navigation.addListener('blur', () => endFilm(true)), [navigation, endFilm]);
@@ -231,7 +281,6 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [count > 0]);
 
-  const focusRow = useRef(-1); // -1: the first screen's buttons
   const toRow = useCallback(
     (index: number) => {
       focusRow.current = index;
@@ -250,16 +299,26 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
   // ---- where focus is -----------------------------------------------------------------------------------------
   const lastCard = useRef(new Map<string, number>()).current; // by shelf id
   const focusKey = useRef<string | null>(null);
-  lookNow.current = () =>
-    lookOf({
+  const moved = useRef(false); // that shelf has another place now: the column follows once it lies there
+  const focusId = useRef(''); // the shelf's own name: Continue Watching may come in above it while Home is away
+  useLayoutEffect(() => {
+    const at = focusRow.current < 0 ? -1 : rows.findIndex(r => r.id === focusId.current);
+    if (at < 0 || at === focusRow.current) return;
+    focusRow.current = at;
+    moved.current = true;
+  }, [rows]);
+  lookNow.current = () => ({
+    ...lookOf({
       rows,
       layout: layoutNow(),
       rest: travelled.current,
       lastCard,
       focusRow: focusRow.current,
-      focusKey: focusKey.current,
+      focusKey: rows[0]?.id === CONTINUE && follows() && !lastCard.get(CONTINUE) ? null : focusKey.current,
       geomOf: id => shelfGeom(id === CONTINUE, width),
-    });
+    }),
+    still: untouched.current,
+  });
   const onCard = useCallback(
     (item: HeroItem, index: number) => {
       const row = rowsRef.current[index];
@@ -267,15 +326,12 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
       const at = row ? row.items.findIndex(x => itemKey(x) === key) : -1;
       if (row && at >= 0) lastCard.set(row.id, at);
       focusKey.current = key;
+      focusId.current = row?.id || '';
       toRow(index);
       viewMoved();
       if (!item.cta) warmItem(item, row?.id === CONTINUE && copyOf(item) ? undefined : pageOf);
-      if (index === 0 && !item.cta) {
-        leadKey.current = key;
-        turnedTo.current = null;
-        lead.aim(item);
-        artIdle('lead', () => row.items.slice(at + 1, at + (artLimits().row > 2 ? 3 : 2)).map(heroArt));
-      }
+      if (row?.id === CONTINUE) going.aim(item);
+      else going.set(null);
       // at rest: the first pictures of the shelf that is not mounted yet
       artIdle('shelves', () =>
         rowsRef.current.slice(index + 4, index + 4 + artLimits().shelves).flatMap(r => {
@@ -284,7 +340,7 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
         }),
       );
     },
-    [lastCard, lead, toRow, viewMoved, width],
+    [going, lastCard, toRow, viewMoved, width],
   );
   useEffect(
     () => () => {
@@ -297,35 +353,38 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
 
   // UP from the buttons opens the rail, as LEFT from the first one does.
   const onHero = useCallback(
-    (on: boolean, own?: boolean) => {
+    (on: boolean) => {
       onButtons.current = on;
-      mayTurn.current = on && !own;
       if (!on) return;
       focusRow.current = -1;
+      going.set(null);
       slide(0);
       viewMoved();
     },
-    [slide, viewMoved],
+    [going, slide, viewMoved],
   );
   useTVKeys(
     useCallback((evt: {eventType: string}) => {
-      if (evt.eventType !== 'focus' && evt.eventType !== 'blur') stop();
+      if (evt.eventType !== 'focus' && evt.eventType !== 'blur') {
+        untouched.current = false;
+        stop();
+      }
       // (not the press that only just arrived here from the shelf below)
-      if (evt.eventType === 'up' && onButtons.current && focusRow.current < 0 && !pressMovedFocus()) requestRailOpen();
-    }, [stop]),
+      const top = lead.get() ? onButtons.current && focusRow.current < 0 : focusRow.current < 1;
+      if (evt.eventType === 'up' && top && !pressMovedFocus()) requestRailOpen();
+    }, [lead, stop]),
   );
   // Back from further down goes to the top, as in every list; from there it leaves.
   useEffect(() => {
     if (!live) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (focusRow.current < 1 || !escape.current?.requestTVFocus) return false;
+      if (focusRow.current < 1) return false;
       noteOwnFocusMove();
-      escape.current.requestTVFocus();
+      door.current?.requestTVFocus?.();
       return true;
     });
     return () => sub.remove();
   }, [live]);
-  const more = useCallback((item: HeroItem) => openPeek(item, rowsRef.current[0]?.id === CONTINUE && rowsRef.current[0].items.includes(item) ? remove : undefined), [remove]);
 
   const renderRow = (r: HomeRow, i: number) => (
     <View
@@ -341,6 +400,10 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
           markLaunch('usable');
         }
         syncTargets();
+        if (moved.current && i === focusRow.current) {
+          moved.current = false;
+          requestAnimationFrame(() => focusRow.current >= 0 && toRow(focusRow.current)); // (the others have said where they lie, too)
+        }
       }}>
       <Row
         title={r.title}
@@ -352,6 +415,10 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
         wide={r.id === CONTINUE}
         onRemove={r.id === CONTINUE ? remove : undefined}
         holdsFocus={r.id === CONTINUE ? holdsFocus : undefined}
+        api={i === 0 ? shelf : undefined}
+        opens={i === 0 ? opensBelow : undefined}
+        follows={i === 0 && r.id === CONTINUE ? follows : undefined}
+        aside={r.id === CONTINUE ? beside : undefined}
       />
     </View>
   );
@@ -367,7 +434,7 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
         ) : (
           <>
             <ActivityIndicator color={colors.text} size="large" />
-            <Btn uiId="home.switchprofile" ref={escape} label="Switch profile" hasTVPreferredFocus edgeLeft onPress={switchProfile} />
+            <Btn uiId="home.switchprofile" ref={waiting} label="Switch profile" hasTVPreferredFocus edgeLeft onPress={switchProfile} />
           </>
         )}
         <NavRail active="home" />
@@ -376,7 +443,7 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
   }
   return (
     <View style={styles.root}>
-      <HeroArt lead={lead} link={link} film={film} />
+      <HeroArt lead={lead} link={link} film={film} heroH={heroH} />
       <Column
         style={styles.column}
         link={link}
@@ -394,7 +461,7 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
             if (focusRow.current >= 0) toRow(focusRow.current);
           }
         }}>
-        <HeroWords lead={lead} film={film} picked={picked} meant={meant} playRef={escape} onPlay={play} onPage={openPage} onMore={more} onFocus={onHero} parties={parties} onJoin={join} />
+        <HeroWords lead={lead} heroH={heroH} profileId={profileId} film={film} playRef={playBtn} opens={opensAbove} onPlay={watch} onPage={openPage} onMore={more} onFocus={onHero} parties={parties} onJoin={join} />
         {rows.slice(0, reach + 1).map(renderRow)}
         <View style={{height: safeBottom}} />
       </Column>

@@ -27,7 +27,7 @@ const SETTLE_NEAR_S = 3;
 export const SETTLE_MAX_MS = 2500;
 export const SCRUB_TICK_MS = 33;
 
-type Hold = {
+export type Hold = {
   dir: 1 | -1;
   /** when the long press arrived (ms) */
   at: number;
@@ -129,9 +129,12 @@ export const scrubTick = (s: ScrubSession, now: number): ScrubSession => {
   return {...stopHold(s, s.hold.at + HOLD_SAFETY_MS, false), lastInputAt: now};
 };
 
+/** Where a held key has it `ms` after the hold began. */
+export const glidePlace = (h: Hold, ms: number, duration: number): number => clampT(glideAt(h, h.at + ms), duration);
+
 export const scrubShown = (s: ScrubSession, now: number): number | null => {
   if (!s.open) return null;
-  return s.hold ? clampT(glideAt(s.hold, now), s.duration) : s.target;
+  return s.hold ? glidePlace(s.hold, now - s.hold.at, s.duration) : s.target;
 };
 
 export const scrubCommitDue = (s: ScrubSession, now: number): boolean =>

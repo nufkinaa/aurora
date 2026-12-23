@@ -611,7 +611,7 @@ async function release(o, deps = {}) {
         if (!exp.versionName || !exp.versionCode) x.fail(`build.gradle has no ${a.label} versionName/versionCode`);
         const constant = lib.tvapp.constantIn(updateTs, a.constant);
         if (constant !== exp.versionName) x.fail(`build.gradle says ${a.label} ${exp.versionName} but tv-native/src/update.ts ${a.constant} says ${constant}: bump both on the branch`);
-        const pub = lib.apkinfo.read(path.join(o.repo, "public", a.publish), { hash: false });
+        const pub = lib.apkinfo.read(path.join(o.repo, "public", a.publish));
         if (pub && !pub.error && !(exp.versionCode > pub.versionCode && cmpVersion(exp.versionName, pub.versionName) > 0)) {
           x.fail(`the ${a.label} source is ${exp.versionName} (${exp.versionCode}) but the published APK is already ${pub.versionName} (${pub.versionCode}): the branches did not bump the ${a.label} app`);
         }
@@ -635,7 +635,7 @@ async function release(o, deps = {}) {
         x.say(dryVerifyLine(a, tools, o));
         continue;
       }
-      const info = lib.apkinfo.read(staged, { hash: false });
+      const info = lib.apkinfo.read(staged);
       if (info.error) x.fail(`the new ${a.label} APK could not be read: ${info.error}`);
       if (info.package && info.package !== a.package) x.fail(`the new ${a.label} APK is package ${info.package}, expected ${a.package}`);
       if (info.versionName !== exp.versionName || info.versionCode !== exp.versionCode) x.fail(`the new ${a.label} APK is ${info.versionName} (${info.versionCode}), build.gradle says ${exp.versionName} (${exp.versionCode})`);
@@ -822,7 +822,7 @@ async function qaTv(o, x, { tools, staging, lib, javaEnv, release, gradlewOf: gw
     }
   }
   if (!x.dry) {
-    const info = lib.apkinfo.read(built, { hash: false });
+    const info = lib.apkinfo.read(built);
     if (info.error || info.versionCode !== qaCode) x.fail(`the QA APK is ${info.error || `versionCode ${info.versionCode}`}, expected ${qaCode}`);
     const badging = parseAapt(x.read(tools.aapt, ["dump", "badging", built]).out);
     if (!badging || badging.package !== "com.auroratv") x.fail("the QA APK is not com.auroratv");

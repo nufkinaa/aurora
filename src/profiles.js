@@ -18,6 +18,7 @@ const watchHistoryLib = lazy(require, "./media/watchhistory");
 const introdetectLib = lazy(require, "./media/introdetect");
 const skipsegmentsLib = lazy(require, "./media/skipsegments");
 const torrentgateLib = lazy(require, "./lib/torrentgate");
+const telemetryLib = lazy(require, "./telemetry");
 
 // profiles.json is written whole on every change except a playback tick; ticks go to
 // the watch journal between full writes (lib/watchjournal.js).
@@ -615,13 +616,13 @@ const searchesOf = (id) => {
   return (Array.isArray(s.searches) ? s.searches : []).map((x) => x.q);
 };
 const addSearch = (id, q) => {
-  if (getRaw(id) && noteSearch(stateFor(id), q)) store.save();
+  if (getRaw(id) && noteSearch(stateFor(id), q)) store.save(id);
   return searchesOf(id);
 };
 const removeSearch = (id, q) => {
   if (!getRaw(id)) return [];
   dropSearch(stateFor(id), q);
-  store.save();
+  store.save(id);
   return searchesOf(id);
 };
 
@@ -815,13 +816,13 @@ const recordAccess = (profileId, { ip, device, failed = false } = {}) => {
       rows.length = ACCESS_MAX_ROWS;
     }
     if (failed) row.fails++; else row.count++;
-    store.save();
+    store.save(profileId);
     return;
   }
   const stale = now - (row.last || 0) > ACCESS_TOUCH_MS;
   row.last = now;
   if (failed) row.fails++; else row.count++;
-  if (failed || stale) store.save();
+  if (failed || stale) store.save(profileId);
 };
 
 const accessFor = (profileId) =>
@@ -863,7 +864,12 @@ const update = (id, fields) => {
   if (!p) return null;
   // `fields.kids` is deliberately NOT read here — see setChildMode: this route is
   // reachable with the profile's own password, kids mode needs the PIN.
-  if (fields.name) p.name = String(fields.name).slice(0, 24);
+  if (fields.name) {
+    const was = p.name;
+    p.name = String(fields.name).slice(0, 24);
+    // (what was watched under the old name alone stays theirs; two of one name: nobody can say whose)
+    if (was !== p.name && !store.data.profiles.some((x) => x.name === was)) telemetryLib().renamed(id, was);
+  }
   if (typeof fields.color === "string" && HEX_COLOR.test(fields.color)) p.color = fields.color;
   // The avatar stays SHORT text (emoji) — the TV prints it literally at
   // fontSize 48, so a path or long string here would render as text there.
@@ -970,7 +976,7 @@ const update = (id, fields) => {
   }
   // Home row composition: {order: [rowIds], hidden: [rowIds]}. Ids are opaque strings,
   // bounded and never interpreted. Empty prefs delete the field (back to defaults).
-  store.save();
+  store.save(id);
   return pub(p);
 };
 
@@ -996,7 +1002,7 @@ const setFranchiseOrder = (id, franchiseId, order) => {
   for (const k of keys.slice(0, Math.max(0, keys.length - 200))) delete m[k];
   if (Object.keys(m).length) p.prefs.franchiseOrder = m;
   else delete p.prefs.franchiseOrder;
-  store.save();
+  store.save(id);
   return order;
 };
 
@@ -1016,12 +1022,11 @@ const signalsStamp = (profileId) => signalStamps.get(profileId) || 0;
 // reader compares a serialisation of a few kilobytes.
 //
 // stateStamp: what one profile's /state answer is built from (routes/profiles.js).
-// Every write of profiles.json moves it (savedRev), and every playback save of THIS
-// profile, which goes to the watch journal (stateRevs); the library and the IMDb ids
-// decide the title rows a library id is filled from (ensureTitles). A write that
-// does not touch this profile still moves it.
+// Every write that names THIS profile (`store.save(id)`) or nobody (savedRev) moves it, and
+// every playback save of it, which goes to the watch journal (stateRevs); the library and the
+// IMDb ids decide the title rows a library id is filled from (ensureTitles).
 let savedRev = 0;
-const stateRevs = new Map(); // profile id -> playback saves (bounded by the profiles there are)
+const stateRevs = new Map(); // profile id -> its own writes (bounded by the profiles there are)
 const bumpState = (profileId) => {
   if (!stateRevs.has(profileId) && stateRevs.size >= 2000) stateRevs.clear(); // (never in practice; a bound all the same)
   stateRevs.set(profileId, (stateRevs.get(profileId) || 0) + 1);
@@ -1034,7 +1039,7 @@ let shapeSeen = "";
 let shapeN = 0;
 {
   const save = store.save.bind(store);
-  store.save = () => { shapeStale = true; savedRev++; return save(); };
+  store.save = (of = null) => { shapeStale = true; if (of) bumpState(of); else savedRev++; return save(); };
 }
 const shapeStamp = () => {
   if (shapeStale) {
@@ -1070,7 +1075,7 @@ const setLikedTitles = (profileId, list) => {
     if (state.dislikedTitles) state.dislikedTitles = state.dislikedTitles.filter((t) => !loved.has(t.imdbId));
     if (state.tasteSkipped) state.tasteSkipped = state.tasteSkipped.filter((t) => !loved.has(t.imdbId));
   }
-  store.save();
+  store.save(profileId);
   return state.likedTitles;
 };
 const getLikedTitles = (profileId) => stateFor(profileId).likedTitles || [];
@@ -1118,7 +1123,7 @@ const setTasteAnswer = (profileId, title, verdict) => {
   if (!state.tasteSkipped.length) delete state.tasteSkipped;
   // a skip says nothing about taste; love and "not for me" do
   if (verdict === "love" || verdict === "nope" || was === "love" || was === "nope") bumpSignals(profileId);
-  store.save();
+  store.save(profileId);
   return { verdict: verdict || null, was };
 };
 const getDislikedTitles = (profileId) => stateFor(profileId).dislikedTitles || [];
@@ -1320,30 +1325,24 @@ const clearTitle = (state, itemId, keyFor) => {
   }
 };
 
-// Keep every profile's title rows current with the library and the IMDb cache.
+// Keep a profile's title rows current with the library and the IMDb cache.
 // Memoized on identity.js's stamp: a no-op on the hot path, a full fold when
-// something changed.
-let titlesFor = null;
-const ensureTitles = () => {
+// something changed. After a scan everybody's are folded, a person at a time.
+const titlesFor = new Map(); // profileId -> the stamp its rows were folded under
+const ensureTitles = (profileId) => {
   const identity = identityLib();
   const keys = identity.ensureStamped();
-  const imdb = imdbLib();
-  const stamp = `${scanner.index.version}|${imdb.version()}`;
-  if (stamp === titlesFor) return keys;
-  let changed = false;
-  // (only the profiles there are, not a state left behind for an id that is no profile)
-  for (const profileId of Object.keys(store.data.state || {})) {
-    if (!exists(profileId)) continue;
-    if (foldTitles(stateFor(profileId), identity.titleKeyFor)) changed = true;
-  }
-  titlesFor = stamp;
-  if (changed) store.save();
+  const stamp = `${scanner.index.version}|${imdbLib().version()}`;
+  if (titlesFor.get(profileId) === stamp) return keys;
+  if (foldTitles(stateFor(profileId), identity.titleKeyFor)) store.save(profileId);
+  titlesFor.set(profileId, stamp);
   return keys;
 };
 scanner.events.on("scanned", () => {
-  try { ensureTitles(); } catch (e) {
-    console.warn("[profiles] title history fold failed:", e && e.message ? e.message : e);
-  }
+  require("./lib/slices").slowly((function* () {
+    // (only the profiles there are, not a state left behind for an id that is no profile)
+    for (const id of Object.keys(store.data.state || {})) if (exists(id)) { ensureTitles(id); yield; }
+  })()).catch((e) => console.warn("[profiles] title history fold failed:", e && e.message ? e.message : e));
 });
 
 // Raw alias rows — what was played, as played. Aggregators (Wrapped, taste)
@@ -1355,12 +1354,12 @@ const getProgress = (profileId) => stateFor(profileId).progress;
 const stateOf = (profileId) => stateFor(profileId);
 
 // The client-facing view: raw rows plus library ids filled from their title.
-const getProgressView = (profileId) => materializeProgress(stateFor(profileId), ensureTitles());
+const getProgressView = (profileId) => materializeProgress(stateFor(profileId), ensureTitles(profileId));
 
 // Title rows split the way the browser reads them: episodes keyed
 // "imdbId:season:episode", films keyed by IMDb id. Covers library-played titles too.
 const titleRows = (profileId, wantEpisodes) => {
-  ensureTitles();
+  ensureTitles(profileId);
   const out = {};
   for (const [key, t] of Object.entries(stateFor(profileId).titles)) {
     if (key.includes(":") !== wantEpisodes) continue;
@@ -1403,7 +1402,7 @@ const clientHistory = (profileId) => {
 // One title's shared history row as stored ("tt123" / "tt123:1:4"), marks
 // and all. Null when this profile has no history of it.
 const getTitleRow = (profileId, key) => {
-  ensureTitles();
+  ensureTitles(profileId);
   return stateFor(profileId).titles[key] || null;
 };
 
@@ -1424,7 +1423,7 @@ const getWatchlist = (profileId) => stateFor(profileId).watchlist;
 const showHistory = (profileId, imdbId) => showHistories(profileId).get(imdbId) || [];
 /** Every show of theirs at once: imdbId -> the same rows. */
 const showHistories = (profileId) => {
-  ensureTitles();
+  ensureTitles(profileId);
   const out = new Map();
   for (const [key, t] of Object.entries(stateFor(profileId).titles)) {
     if (!t || !key.includes(":")) continue;
@@ -1463,7 +1462,7 @@ const toggleWatchlist = (profileId, item, add) => {
     const deps = { findLibrary: (r) => identity.findLibraryFor(r, maps) };
     state.watchlist = state.watchlist.filter((e) => !sameIdentity(e, item, deps));
   }
-  store.save();
+  store.save(profileId);
   return state.watchlist;
 };
 
@@ -1474,7 +1473,7 @@ const setRating = (profileId, itemId, stars) => {
   const n = Math.round(Number(stars) || 0);
   if (n >= 1 && n <= 5) state.ratings[itemId] = n;
   else delete state.ratings[itemId];
-  store.save();
+  store.save(profileId);
   return state.ratings;
 };
 
@@ -1505,7 +1504,7 @@ const askVerdict = (profileId, itemId) => {
   if (!ids.length || kidsOf(profileId) || ids.some((id) => state.ratings[id] || asked[id])) return false;
   const kept = Object.entries(asked).sort((a, b) => a[1] - b[1]).slice(-(ASKED_MAX - 1));
   state.verdictAsked = Object.fromEntries([...kept, [ids[ids.length - 1], Date.now()]]);
-  store.save();
+  store.save(profileId);
   return true;
 };
 // The answer (null takes it back). -> { itemId, stars } or null
@@ -1523,7 +1522,7 @@ const setLikedGenres = (profileId, genres) => {
   bumpSignals(profileId);
   const state = stateFor(profileId);
   state.likedGenres = Array.isArray(genres) ? genres.filter((g) => typeof g === "string").slice(0, 40) : [];
-  store.save();
+  store.save(profileId);
   return state.likedGenres;
 };
 
@@ -1714,11 +1713,11 @@ const watchlistItems = (profileId) => {
 const clearProgress = (profileId, itemId) => {
   bumpSignals(profileId);
   const state = stateFor(profileId);
-  ensureTitles();
+  ensureTitles(profileId);
   noteDismissed(state, itemId, titleKeyOf);
   hideSeries(state, itemId);
   clearTitle(state, itemId, titleKeyOf);
-  store.save();
+  store.save(profileId);
 };
 
 // ---------- what you've watched (Settings, Watching; media/watchhistory.js) ----------
@@ -1733,17 +1732,17 @@ const historyDeps = () => {
   };
 };
 const watchHistory = (profileId) => {
-  ensureTitles();
+  ensureTitles(profileId);
   return watchHistoryLib().list(stateFor(profileId), historyDeps());
 };
 // One line of it (a film, or a show with all its episodes), or all of it with no key.
 const forgetHistory = (profileId, key = null) => {
-  ensureTitles();
+  ensureTitles(profileId);
   const state = stateFor(profileId);
   const n = key ? watchHistoryLib().forget(state, key, historyDeps()) : watchHistoryLib().forgetAll(state);
   if (!n) return 0;
   bumpSignals(profileId);
-  store.save();
+  store.save(profileId);
   return n;
 };
 
@@ -1804,6 +1803,12 @@ const noteDismissed = (state, itemId, keyFor, now = Date.now()) => {
     keys.sort((a, b) => state.dismissed[a] - state.dismissed[b]);
     for (const k of keys.slice(0, keys.length - DISMISSED_MAX)) delete state.dismissed[k];
   }
+};
+
+// When this person last took a title off Continue Watching, by any of its ids (0: never).
+const letGoAt = (profileId, { id = null, imdbId = null } = {}) => {
+  const state = stateFor(profileId);
+  return Math.max(0, ...[id, imdbId].filter(Boolean).flatMap((k) => [state.dismissed, state.cwHidden].map((m) => (m && m[k]) || 0)));
 };
 
 // ---------- marked watched, not watched ----------
@@ -1924,13 +1929,13 @@ const restoreTitle = (state, itemId, snap, opts, keyFor) => {
 const markProgress = (profileId, entries) => {
   bumpSignals(profileId); // the recommender's cache stamp only — not a watch
   const state = stateFor(profileId);
-  ensureTitles();
+  ensureTitles(profileId);
   for (const e of entries) {
     const opts = { duration: e.duration, meta: e.meta };
     if (!e.watched && "restore" in e) restoreTitle(state, e.itemId, e.restore, opts, titleKeyOf);
     else markTitle(state, e.itemId, !!e.watched, opts, titleKeyOf);
   }
-  store.save();
+  store.save(profileId);
 };
 
 // Which file of a title this person plays, when the library holds several
@@ -1942,7 +1947,7 @@ const setVersion = (profileId, key, itemId) => {
   if ((versions[key] || null) === (itemId || null)) return;
   if (itemId) versions[key] = String(itemId);
   else delete versions[key];
-  store.save();
+  store.save(profileId);
 };
 
 // Hide the synthesized "up next" card for one show. clearProgress cannot do this:
@@ -1954,7 +1959,7 @@ const dismissUpNext = (profileId, showId, episodeId, hidden = true) => {
   const state = stateFor(profileId);
   if (hidden) state.upNextDismissed[String(showId)] = String(episodeId);
   else delete state.upNextDismissed[String(showId)];
-  store.save();
+  store.save(profileId);
 };
 
 module.exports = {
@@ -2022,6 +2027,7 @@ module.exports = {
   getTasteSkipped,
   tasteCounts,
   signalsStamp,
+  letGoAt,
   stateStamp,
   remove,
   setProgress,

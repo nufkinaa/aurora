@@ -39,7 +39,8 @@ import kotlin.math.roundToInt
 /**
  * "AuroraHeroArt": the picture that carries Home and a title's page, and the horizon where it ends.
  * Bottom to top: the picture (the last one stays until the next has loaded, then they cross-fade),
- * the React children (a trailer) with the picture over them until they move, the shade the words lie on, beside the words the picture's own light
+ * the React children (a trailer beside the words, with the picture over it until it moves; on the phone a shade of
+ * the page's own), the shade the words lie on, beside the words the picture's own light
  * ([HeroLight]), all cut along the planet's edge; then the light over it ([Horizon]), which slides from
  * the last title's place to this one's.
  *
@@ -301,11 +302,14 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
     horizon.draw(canvas, lit.toFloat(), glow.toFloat(), sun.toFloat())
   }
 
+  /** A film lies in here: only where the picture stands beside the words (the TV). */
+  private val film get() = childCount > 0 && stands < 1
+
   private fun pictures(canvas: Canvas) {
     if (topAlpha < 1.0) picture(canvas, 1 - top, 255)
     picture(canvas, top, alpha8(topAlpha))
     super.dispatchDraw(canvas)
-    if (childCount > 0) picture(canvas, top, alpha8(still))
+    if (film) picture(canvas, top, alpha8(still))
     if (uri.isEmpty() && fallbackUri.isEmpty()) return
     // (beside the words: the sky itself, which the picture's left side and its foot go over into)
     AuroraBitmaps.raw(context, if (stands < 1) R.drawable.aurora_hero_side else R.drawable.aurora_hero_scrim)?.let { canvas.drawBitmap(it, null, shade, AuroraImages.BITMAP_PAINT) }
@@ -313,14 +317,14 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
       // (the last one goes as the new picture comes)
       if (topAlpha < 1.0) light(canvas, 1 - top, 1 - topAlpha)
       // (its light is the picture's, not the film's: it steps back)
-      light(canvas, top, if (childCount > 0) FILM_LIGHT + (1 - FILM_LIGHT) * still else 1.0)
+      light(canvas, top, if (film) FILM_LIGHT + (1 - FILM_LIGHT) * still else 1.0)
     }
   }
 
   /** A film lies under the window and is seen through it, but not only it: the shade and the light are drawn there too. */
   override fun gatherTransparentRegion(region: Region?): Boolean {
     val opaque = super.gatherTransparentRegion(region)
-    if (region != null && childCount > 0) {
+    if (region != null && film) {
       getLocationInWindow(spot)
       region.op(spot[0], spot[1], spot[0] + width, spot[1] + height, Region.Op.DIFFERENCE)
     }

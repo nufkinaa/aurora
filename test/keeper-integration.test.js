@@ -179,4 +179,70 @@ test("a keeper that is killed takes its server with it (the channel closes), so 
     try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch {}
   }
 });
+
+// A server that listens the way Aurora does (lib/supervisor.js listen), and takes a while to start. (Its port in quotes, as a config.json may have it.)
+const KEPT_SERVER = `
+const http = require("http");
+const server = http.createServer((req, res) => {
+  if (req.url === "/crash") { res.end("bye"); return setTimeout(() => process.exit(1), 20); }
+  res.setHeader("Content-Type", "application/json");
+  res.end(JSON.stringify({ ok: true, pid: process.pid, loop: { maxMs: 1 } }));
+});
+const stop = () => { server.close(() => process.exit(0)); server.closeIdleConnections(); setTimeout(() => process.exit(0), 500).unref(); };
+process.on("message", (m) => { if (m && m.type === "shutdown") stop(); });
+process.on("disconnect", () => process.exit(0));
+server.on("error", () => process.exit(1));
+Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 700);
+require(${JSON.stringify(path.join(__dirname, "..", "src", "lib", "supervisor"))}).listen(server, { port: process.env.TEST_PORT, backlog: 100 }, () => {});
+`;
+const freePort = () => new Promise((resolve) => { const s = http.createServer(); s.listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => resolve(port)); }); });
+
+test("who asks while the server restarts waits for the new one and is not turned away; a version that opens the port itself still comes up", { timeout: 120000 }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-keeper-it-"));
+  const script = path.join(dir, "fake-server.js");
+  const data = path.join(dir, "data");
+  fs.writeFileSync(script, KEPT_SERVER);
+  const port = await freePort();
+  const state = () => { try { return JSON.parse(fs.readFileSync(path.join(data, "keeper-state.json"), "utf8")); } catch { return null; } };
+  const env = { ...process.env, TEST_PORT: String(port) };
+  delete env.AURORA_SUPERVISOR; delete env.AURORA_KEEPER_STATE; delete env.AURORA_KEEPS_PORT;
+  const keeper = spawn(process.execPath, [KEEPER, "--script", script, "--data", data, "--no-alert", "--quiet", "--set", "baseDelayMs=100"], { cwd: dir, env, stdio: "ignore", windowsHide: true });
+  let keeperExit = null;
+  keeper.on("exit", (code) => { keeperExit = code; });
+  const newer = (pid) => until("the next server to listen", () => { const x = state(); return x && x.port && x.childPid && x.childPid !== pid ? x : null; });
+  const tell = (cmd) => fs.writeFileSync(path.join(data, "keeper-control.json"), JSON.stringify({ cmd, at: Date.now() }));
+  try {
+    let s = await newer(null);
+    assert.equal(s.port, port);
+    // three restarts (the third hold on the socket is as good as the first), and a crash
+    for (const how of ["restart", "restart", "restart", "crash"]) {
+      const was = s.childPid;
+      const answers = [];
+      const asking = setInterval(() => answers.push(get(port, "/healthz", 20000)), 40);
+      try {
+        if (how === "crash") await get(port, "/crash"); else tell(how);
+        s = await newer(was);
+        await new Promise((r) => setTimeout(r, 200));
+      } finally { clearInterval(asking); }
+      const got = await Promise.all(answers);
+      // (one that was on its way to the old server as it left is cut off, as ever)
+      assert.ok(got.filter((a) => a === null).length <= 2, `${how}: ${got.filter((a) => a === null).length} of ${got.length} turned away`);
+      assert.equal(got[got.length - 1].pid, s.childPid);
+    }
+    // an older version, which knows nothing of the kept port
+    fs.writeFileSync(script, FAKE_SERVER.replace("server.listen(0,", `server.listen(${port},`));
+    const last = s.childPid;
+    tell("restart");
+    await until("the older version to answer", async () => { const r = await get(port, "/healthz"); return r && r.pid !== last; });
+    tell("stop");
+    await until("the keeper to exit", () => keeperExit !== null);
+    assert.equal(await get(port, "/healthz", 500), null, "nothing holds the port any more");
+  } finally {
+    if (keeperExit === null) killTree(keeper.pid);
+    const x = state();
+    if (x && x.childPid && pidAlive(x.childPid)) killTree(x.childPid);
+    await new Promise((r) => setTimeout(r, 200));
+    try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch {}
+  }
+});
 });

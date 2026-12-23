@@ -12,26 +12,31 @@ export const addCues = (player) => {
   // line count and the height Chrome gives a line (max(1.53 x font, 6 % of the video's
   // height)). Safari and Firefox take lineAlign "end".
   let cuesLifted = false;
+  // (where the film stands by itself: a panel moves it up, and for a moment it is on its way)
+  const filmBox = () => { const { offsetTop: top, offsetWidth: width, offsetHeight: height } = video; return { left: 0, top, width, height, bottom: top + height }; };
   const liftedCues = new WeakMap(); // cue -> the line it was given
   const LINE_ALIGN = typeof VTTCue !== "undefined" && "lineAlign" in VTTCue.prototype;
   const liftLine = () => {
-    const v = video.getBoundingClientRect();
+    const v = filmBox();
     const d = dockEl && dockEl.getBoundingClientRect();
     if (!v.height || !d || !d.height) return null;
-    // (a phone upright: news, the skip button and the next card take the width above the controls)
-    const over = v.width > 760 ? [] : [...overlay.querySelectorAll(".player-note, .player-skipspot, .player-card")].map((n) => n.getBoundingClientRect()).filter((r) => r.height);
-    const bottom = Math.min(v.bottom, d.top - 12, ...over.map((r) => r.top - 12));
-    return { pct: Math.max(8, Math.min(96, ((bottom - v.top) / v.height) * 100)), w: v.width, h: v.height };
+    // (a phone upright: news, the skip button and the next card take the width above the controls. On its
+    // side they stand in the corners, and higher up are the big buttons)
+    const over = v.width > 760 || v.height <= 500 ? [] : [...overlay.querySelectorAll(".player-note, .player-skipspot, .player-card")].map((n) => n.getBoundingClientRect()).filter((r) => r.height && r.top > v.height / 2);
+    const { sheet } = player; // (a panel over all of that, and the picture moved up: panels.js)
+    const bottom = sheet ? sheet.top - 12 + sheet.up : Math.min(v.bottom, d.top - 12, ...over.map((r) => r.top - 12)) - v.top;
+    return { pct: Math.max(8, Math.min(96, (bottom / v.height) * 100)), w: v.width, h: v.height };
   };
   // A phone or a tablet held upright has black under the picture: there the words stand right under it,
   // where the eyes are, and nothing on the screen ever moves them.
   let native = false; // (iPhone's own fullscreen: it draws them itself)
   const underPicture = () => {
-    const v = video.getBoundingClientRect();
+    const v = filmBox();
     if (native || !video.videoWidth || !v.height || styleNow().subPos === "raised") return null;
     const bottom = (v.height + (v.width * video.videoHeight) / video.videoWidth) / 2;
-    const room = 140 + cueFontPx() * 1.53 * 2.5; // (the controls, and two lines)
-    return v.height - bottom < room ? null : { top: ((bottom + 10) / v.height) * 100 };
+    const lines = cueFontPx() * 1.53 * 2.5; // (two)
+    const { sheet } = player;
+    return (sheet ? sheet.top + sheet.up - bottom < lines : v.height - bottom < 140 + lines) ? null : { top: ((bottom + 10) / v.height) * 100 };
   };
   // Where a cue's top goes so its bottom sits on `at.pct` (no lineAlign).
   const cueTopFor = (cue, at) => {
@@ -44,13 +49,21 @@ export const addCues = (player) => {
       .reduce((n, l) => n + Math.max(1, Math.ceil(l.length / perLine)), 0);
     return Math.max(0, at.pct - ((lines * linePx) / at.h) * 100);
   };
-  // Beside "Subtitles and sound" on a wide screen: what is chosen there is read at once, not under it.
+  // Beside "Subtitles and sound" on a wide screen, and beside every panel on a phone or a tablet: what
+  // is chosen there is read at once, not under it. Held on its side also beside the next card.
+  const atTheSide = () => {
+    const v = filmBox();
+    const touch = matchMedia("(pointer: coarse)").matches;
+    const card = touch && v.width > v.height ? ", .player-card:not(.big)" : "";
+    return overlay.querySelector(`.player-panel${touch ? "" : ".at-sound"}:not(.leaving)${card}`);
+  };
   const asideCues = new WeakMap(); // cue -> where its middle was put
   const besidePanel = () => {
-    const panel = overlay.querySelector(".player-panel.at-sound:not(.leaving)");
-    const v = video.getBoundingClientRect();
+    const v = filmBox();
+    const touch = matchMedia("(pointer: coarse)").matches;
+    const panel = atTheSide();
     const free = panel ? panel.offsetLeft - v.left : 0;
-    return free > 480 && !native ? { position: (free / 2 / v.width) * 100, size: ((free - 40) / v.width) * 100, w: free } : null;
+    return free > (touch ? 240 : 480) && !native ? { position: (free / 2 / v.width) * 100, size: ((free - 40) / v.width) * 100, w: free } : null;
   };
   const putAside = (cue, side) => {
     if (side ? asideCues.get(cue) === side.position || (!asideCues.has(cue) && cue.position !== "auto") : !asideCues.has(cue)) return false;
@@ -93,7 +106,7 @@ export const addCues = (player) => {
   // the higher of the two.
   const restLine = () => {
     if (styleNow().subPos !== "raised") return null;
-    const v = video.getBoundingClientRect();
+    const v = filmBox();
     return v.height ? { pct: RAISED_PCT, w: v.width, h: v.height } : null;
   };
   const aimNow = () => {
@@ -105,7 +118,7 @@ export const addCues = (player) => {
   const lineNow = () => {
     const under = underPicture();
     if (under) return under;
-    if (!cuesLifted) return restLine();
+    if (!cuesLifted && !player.sheet) return restLine();
     const l = liftLine();
     if (l && styleNow().subPos === "raised") l.pct = Math.min(l.pct, RAISED_PCT);
     return l;
@@ -140,8 +153,8 @@ export const addCues = (player) => {
   video.addEventListener("webkitbeginfullscreen", () => { native = true; cuesLifted = false; placeAllCues(); });
   video.addEventListener("webkitendfullscreen", () => { native = false; placeAllCues(); });
   // (the picture's shape is known, or another one came)
-  video.addEventListener("resize", () => placeAllCues());
   // a resize / fullscreen flip moves the dock and the picture — aimed again
-  const onLiftResize = player.onLiftResize = () => placeAllCues();
+  const onLiftResize = player.onLiftResize = () => { player.giveWay(); placeAllCues(); };
+  video.addEventListener("resize", onLiftResize);
   window.addEventListener("resize", onLiftResize);
 };

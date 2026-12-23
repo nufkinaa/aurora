@@ -115,12 +115,13 @@ const buildLibrary = ({ films, shows, episodes }) => {
 
 // ---------- the data folder ----------
 const build = (opts = {}) => {
-  const size = process.env.EFF_SIZE === "3tb" ? { films: 2500, shows: 250, episodes: 30 } : { films: 1200, shows: 60, episodes: 10 };
+  // (EFF_SIZE: "3tb" a library of 10,000 videos, "house" what a house of ten has; the default is between)
+  const size = { "3tb": { films: 2500, shows: 250, episodes: 30 }, house: { films: 150, shows: 25, episodes: 12, profiles: 10, rows: 300 } }[process.env.EFF_SIZE] || { films: 1200, shows: 60, episodes: 10 };
   const films = +(opts.films ?? size.films);
   const shows = +(opts.shows ?? size.shows);
   const episodes = +(opts.episodes ?? size.episodes);
-  const nProfiles = +(opts.profiles ?? 8);
-  const rows = +(opts.rows ?? 1500);
+  const nProfiles = +(opts.profiles ?? process.env.EFF_PROFILES ?? size.profiles ?? 8);
+  const rows = +(opts.rows ?? size.rows ?? 1500);
   const usageMb = +(opts.usageMb ?? 0.5);
   const lib = buildLibrary({ films, shows, episodes });
   const key = `seed4-${films}-${shows}x${episodes}-p${nProfiles}-r${rows}-u${usageMb}`;

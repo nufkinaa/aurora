@@ -3,7 +3,7 @@
 // bottom. A tap on the picture, Back or the same button closes them; a choice moves its tick and
 // the panel stays, so two things can be set in one visit.
 //   player.panels.<kind> = { label, build(), closed?(), start? }
-import { el, icons } from "../ui.js";
+import { el, icons, isPhone } from "../ui.js";
 import { pushScope, popScope } from "../focus.js";
 import { holdBack } from "../back.js";
 import { pullAway } from "../pull.js";
@@ -31,12 +31,32 @@ export const addPanels = (player) => {
 
   player.panelOpen = (kind = null) => !!open && (!kind || open.kind === kind);
 
+  // Upright on a phone a panel comes from the bottom, and the film gives way: the picture and the
+  // words under it move up into what is left above it. player.sheet: { top, up } meanwhile.
+  const WORDS = 70; // two lines under the picture
+  const giveWay = player.giveWay = () => {
+    const { video } = player;
+    const { clientWidth: w, clientHeight: h } = overlay;
+    if (open && h > w && isPhone() && !video.videoWidth) return; // (its stream is made again: where it was)
+    player.sheet = null;
+    if (open && h > w && isPhone()) {
+      const top = h - open.node.offsetHeight;
+      const free = (h - Math.min(h, (w * video.videoHeight) / video.videoWidth)) / 2; // the black above it, and under it
+      const safe = parseFloat(getComputedStyle(overlay.querySelector(".player-top")).paddingTop) || 0;
+      player.sheet = { top, up: Math.max(0, Math.min(h - free + WORDS - top, free - safe)) };
+    }
+    overlay.style.setProperty("--up", `${player.sheet ? -player.sheet.up : 0}px`);
+  };
+
   const fill = () => {
     const { kind, node } = open;
     const at = node.contains(document.activeElement) ? document.activeElement.dataset.key : null;
     const top = node.scrollTop;
     node.replaceChildren(...[].concat(kinds[kind].build()).filter(Boolean));
     node.scrollTop = top;
+    const up = player.sheet && player.sheet.up;
+    giveWay();
+    if (player.sheet && player.sheet.up !== up) player.placeAllCues();
     if (at) {
       const same = [...node.querySelectorAll("[data-key]")].find((x) => x.dataset.key === at) || node.querySelector("[aria-checked=true]");
       if (same) same.focus({ preventScroll: true });
@@ -61,6 +81,7 @@ export const addPanels = (player) => {
     node.classList.add("leaving");
     setTimeout(() => node.remove(), 200);
     overlay.classList.remove("panel-open");
+    giveWay();
     if (kinds[kind].closed) kinds[kind].closed();
     if (!player.exited) { player.showControls(); player.placeAllCues(); }
     return true;

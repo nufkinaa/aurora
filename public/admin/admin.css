@@ -75,12 +75,14 @@ header > a, header > button { color: var(--ink2); font-size: 15px; font-weight: 
 .chev svg { width: 18px; height: 18px; }
 .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--ink3); flex: none; align-self: flex-start; margin-top: 7px; }
 /* (on a phone the answers stand under the words, which then have the whole line) */
-@media (max-width: 560px) { .wrong, .asks { flex-wrap: wrap; } .wrong > .grow, .asks > .grow { flex-basis: calc(100% - 40px); } .wrong > .btn, .asks > .grow + .btn { margin-left: 38px; } }
+/* (in a narrow place, a phone or a tablet's second column, what to press goes under the words) */
+.rows { container: rows / inline-size; }
+@container rows (max-width: 420px) { .wrong, .asks, .under { flex-wrap: wrap; } .wrong > .grow, .asks > .grow { flex-basis: calc(100% - 40px); } .under > .grow { flex-basis: 100%; } .wrong > .btn, .asks > .grow + .btn { margin-left: 38px; } .under > .grow + .btn { margin-left: -10px; } }
 .wrong .dot { background: var(--red); } .wrong .ic { color: var(--red); }
 .good .dot, .dot.good { background: var(--green); }
 /* the house in numbers */
 .numbers { display: grid; grid-template-columns: 1fr 1fr; gap: 20px 18px; margin: 26px 0 0; }
-.numbers a { display: grid; grid-template-columns: 24px minmax(0, 1fr); column-gap: 12px; align-content: start; }
+.numbers > * { display: grid; grid-template-columns: 24px minmax(0, 1fr); column-gap: 12px; align-content: start; }
 .numbers svg { grid-row: 1 / 4; margin-top: 3px; color: var(--c); }
 .numbers b { font-size: 22px; line-height: 1.2; font-weight: 680; letter-spacing: -.025em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .numbers span { font-size: 14px; line-height: 1.35; font-weight: 560; color: var(--ink2); }
@@ -88,11 +90,11 @@ header > a, header > button { color: var(--ink2); font-size: 15px; font-weight: 
 .numbers .on svg { color: var(--green); } .numbers .slow svg, .numbers .slow b { color: var(--red); }
 
 /* somebody watching, to the second */
-.live { display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: 0 16px; padding: 16px 0; border-bottom: 1px solid var(--line); }
+.live { container: live / inline-size; display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: 0 16px; padding: 16px 0; border-bottom: 1px solid var(--line); }
 .live:last-child { border: 0; }
 .cover { position: relative; width: 58px; height: 87px; border-radius: 10px; background: var(--hold); display: grid; place-items: center; overflow: hidden; color: var(--ink3); flex: none; }
 .cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; } img[data-pic]:not([src]) { visibility: hidden; }
-.live .cover { grid-row: 1 / 5; }
+.live > .cover, .live > .pic { grid-row: 1 / 5; }
 .row > .cover, .row > .into > .cover, .hit .cover { width: 38px; height: 57px; border-radius: 7px; } .row > .cover, .row > .into > .cover { margin: -3px 0; }
 .cover svg { width: 20px; height: 20px; }
 .live .what { display: flex; align-items: baseline; gap: 12px; }
@@ -103,9 +105,13 @@ header > a, header > button { color: var(--ink2); font-size: 15px; font-weight: 
 .by > a, .by > button { display: flex; align-items: center; gap: 7px; min-width: 0; min-height: 28px; } .by > a { color: var(--ink); font-weight: 560; }
 .by > button { color: var(--ink3); font-weight: 500; } .by > button svg { width: 17px; height: 17px; }
 .by .face { width: 22px; height: 22px; border-radius: 7px; font-size: 12px; }
+/* (what a finger may miss by: the lines stay as close as they are) */
+.live .t, .by > * { position: relative; } .live .t::after, .by > *::after { content: ""; position: absolute; inset: -14px 0 -4px; } .by > *::after { inset: -4px -5px -14px; }
 .live .track { height: 5px; margin: 10px 0 7px; }
 .clock { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; line-height: 1.35; color: var(--ink3); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .clock b { color: var(--ink); } .clock .sat, .clock .left { display: none; }
+@container live (min-width: 400px) { .clock .left { display: inline; } }
+@container live (min-width: 500px) { .clock .sat { display: block; } }
 button.row { width: 100%; } .here .ic { color: var(--green); } .asks .ic { color: var(--amber); } .plain .ic { color: var(--ink2); }
 .scr .ic { position: relative; color: var(--ink3); } .scr.browsing .ic { color: var(--ink); }
 .now { flex-wrap: wrap; row-gap: 11px; }
@@ -202,7 +208,7 @@ label.row { cursor: pointer; }
 @keyframes sweep { from { background-position: 100% 0; } to { background-position: 0 0; } }
 
 /* panels */
-.sheet { position: fixed; inset: auto 0 0; width: 100%; max-width: none; max-height: min(88dvh, 100%); margin: 0; padding: 0; border: 0; color: inherit; background: rgba(20, 18, 36, .94); -webkit-backdrop-filter: blur(22px) saturate(1.7); backdrop-filter: blur(22px) saturate(1.7);
+.sheet { position: fixed; inset: auto 0 var(--keys, 0px); width: 100%; max-width: none; max-height: min(88dvh, 100% - var(--keys, 0px)); margin: 0; padding: 0; border: 0; color: inherit; background: rgba(20, 18, 36, .94); -webkit-backdrop-filter: blur(22px) saturate(1.7); backdrop-filter: blur(22px) saturate(1.7);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .20), 0 -24px 60px -24px rgba(0, 0, 0, .85); border-radius: 24px 24px 0 0; corner-shape: squircle; overflow: auto; overscroll-behavior: contain; animation: rise .32s var(--ease); }
 .sheet .inside { padding: 26px var(--side) calc(22px + var(--bottom)); }
 .sheet::backdrop { background: rgba(4, 4, 9, .62); animation: dim .32s; }
@@ -233,6 +239,7 @@ body:has(dialog[open]) #toast { inset: calc(14px + env(safe-area-inset-top)) aut
 #quiet.on { transform: none; opacity: 1; }
 
 /* the password */
+.gate [name=username] { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; pointer-events: none; }
 .locked { display: grid; place-items: center; min-height: 100dvh; padding-bottom: 12vh !important; }
 .gate { width: min(100%, 360px); text-align: center; }
 .gate .arc { margin: -80px -20px -74px; }
@@ -251,9 +258,8 @@ body:has(dialog[open]) #toast { inset: calc(14px + env(safe-area-inset-top)) aut
   .arc { --tall: 110px; }
   .numbers { grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 26px 20px; } .numbers b { font-size: 25px; }
   .tiles { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); } .tiles a:last-child:nth-child(odd) { grid-column: auto; }
-  .clock .sat { display: block; } .clock .left { display: inline; }
   .dock { padding-left: calc(50% - 270px); padding-right: calc(50% - 270px); } .pool { left: calc(50% - 270px); width: 108px; }
-  .sheet { inset: 0; margin: auto; width: min(520px, calc(100vw - 64px)); height: fit-content; border-radius: 24px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .20), inset 0 0 0 1px rgba(226, 222, 255, .10), 0 24px 60px -24px rgba(0, 0, 0, .85); }
+  .sheet { inset: 0 0 var(--keys, 0px); margin: auto; width: min(520px, calc(100vw - 64px)); height: fit-content; border-radius: 24px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .20), inset 0 0 0 1px rgba(226, 222, 255, .10), 0 24px 60px -24px rgba(0, 0, 0, .85); }
   .sheet .inside { padding: 30px 32px 26px; }
   .sheet .ends .btn { flex: none; }
   .sheet.wide { width: min(760px, calc(100vw - 64px)); }
@@ -261,9 +267,11 @@ body:has(dialog[open]) #toast { inset: calc(14px + env(safe-area-inset-top)) aut
 }
 @media (max-width: 999px) {
   .desk, .calm { display: none; }
-  .mix { display: flex; flex-direction: column; } .mix > div { display: contents; }
-  .mix > * > * { order: 5; } .mix [data-k="Watching now"] { order: 1; } .mix [data-k="Waiting for you"], .mix [data-k="Also open"] { order: 2; } .mix [data-k="On the way"], .mix .tiles { order: 3; } .mix > .numbers { order: 4; margin-top: 40px; }
+  .mix { display: flex; flex-direction: column; } .mix > div:not(.numbers) { display: contents; }
+  .mix > * > * { order: 5; } .mix [data-k="Waiting for you"] { order: 1; } .mix [data-k="Watching now"], .mix [data-k="Also open"] { order: 2; } .mix [data-k="On the way"], .mix .tiles { order: 3; } .mix > .numbers { order: 4; margin-top: 40px; }
 }
+/* (a full house on a small screen: the same facts, closer together) */
+@media (max-width: 699px) { .many .live { grid-template-columns: 46px minmax(0, 1fr); gap: 0 14px; padding: 11px 0; } .many .cover { width: 46px; height: 69px; } .many .by { margin-top: 0; } .many .track { margin: 6px 0 4px; } }
 @media (min-width: 1000px) {
   #app { max-width: 1400px; }
   #app:not(.locked) { display: grid; grid-template-columns: 236px minmax(0, 1fr); gap: 56px; padding-bottom: 80px; }

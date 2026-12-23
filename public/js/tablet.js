@@ -1,4 +1,6 @@
 // What a tablet needs that styles cannot do (shell.js loads this only there).
+import { isPhone } from "./ui.js";
+import { cameFrom } from "./router.js";
 
 // ---------- turned round, you are still where you were ----------
 // The page is longer upright than on its side. What stood near the top of the
@@ -32,8 +34,18 @@ addEventListener("resize", () => {
   // (a long grid lays its sheets again a moment later, and what is only drawn when it is seen has its height then)
   for (const ms of [0, 60, 240, 420]) setTimeout(put, ms);
   clearTimeout(over);
-  over = setTimeout(() => { held = null; later(); }, 440);
+  over = setTimeout(() => { held = null; again(); later(); }, 440);
 });
+
+// ---------- a split view, made narrower than a tablet or wider than a phone ----------
+// These pages are built one way for a phone and another for everybody else: they are built anew.
+let phone = isPhone();
+export const again = (was = phone) => {
+  phone = isPhone();
+  if (phone === was) return;
+  if (!/^#\/(you|preferences|calendar)\b/.test(location.hash) || document.querySelector(".ui-overlay, .modal-backdrop")) return;
+  dispatchEvent(new HashChangeEvent("hashchange", { oldURL: new URL(cameFrom() || "#/", location.href).href }));
+};
 
 // ---------- a trackpad on the case ----------
 // The screen stays a finger's; what lights up under a pointer does so while one is used.

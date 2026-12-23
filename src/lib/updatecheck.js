@@ -5,12 +5,14 @@
 // "Different sha" is NOT enough: a server may run commits that are not pushed yet.
 // The remote sha counts as an update only when it is NOT an ancestor of local HEAD.
 const { execFile } = require("child_process");
+const fs = require("fs");
 const path = require("path");
 
 const ROOT = path.join(__dirname, "..", "..");
 const CACHE_MS = 60 * 60 * 1000;
+const RETRY_MS = 5 * 60 * 1000; // GitHub could not be asked: tried again sooner
 
-let cache = { at: 0, result: null };
+let cache = { at: 0, head: "", result: null };
 
 // The sha this PROCESS was started from, captured once at boot (server.js calls
 // captureBoot() from its listen callback). After a pull, HEAD on disk moves but this
@@ -33,19 +35,38 @@ const git = (args, timeout = 5000) =>
     );
   });
 
-// exit 0 → ancestor (we already have it); anything else → we don't
+// exit 0 → ancestor (we already have it); anything else → we don't. One that was
+// stopped for taking too long has said neither: that is an error, asked again soon.
 const isAncestor = (sha) =>
-  new Promise((resolve) => {
+  new Promise((resolve, reject) => {
     execFile(
       "git",
       ["merge-base", "--is-ancestor", sha, "HEAD"],
       { cwd: ROOT, timeout: 5000, env: GIT_ENV, windowsHide: true },
-      (err) => resolve(!err),
+      (err) => (err && err.killed ? reject(err) : resolve(!err)),
     );
   });
 
+// Moves with every pull and commit (git's own list of where HEAD has been): looked at without starting git.
+const headMark = () => {
+  try { const st = fs.statSync(path.join(ROOT, ".git", "logs", "HEAD")); return `${st.mtimeMs}:${st.size}`; } catch { return ""; }
+};
+// (a pull since then changes the whole answer: nothing newer any more, and a restart to do)
+const fresh = () => !!cache.result && Date.now() - cache.at < (cache.result.error ? RETRY_MS : CACHE_MS) && headMark() === cache.head;
+let asking = null; // one question to GitHub at a time, shared by whoever asks
 const check = async (force = false) => {
-  if (!force && cache.result && Date.now() - cache.at < CACHE_MS) return cache.result;
+  if (!force && fresh()) return cache.result;
+  asking = asking || ask().finally(() => { asking = null; });
+  return asking;
+};
+// What is known this moment, for a page that must not wait for GitHub (null: nothing
+// yet). An answer older than an hour is asked for again behind it.
+const known = () => {
+  if (!fresh()) check().catch(() => {});
+  return cache.result;
+};
+const ask = async () => {
+  const head = headMark();
   const result = {
     checkedAt: Date.now(),
     available: false,
@@ -75,7 +96,7 @@ const check = async (force = false) => {
   result.running = runningSha;
   if (!result.local) result.local = await git(["rev-parse", "HEAD"]);
   result.restartNeeded = !!(runningSha && result.local && runningSha !== result.local);
-  cache = { at: Date.now(), result };
+  cache = { at: Date.now(), head, result };
   return result;
 };
 
@@ -98,4 +119,4 @@ const resetLock = (root = ROOT) =>
     });
   });
 
-module.exports = { check, resetLock, captureBoot, _internals: { git, isAncestor } };
+module.exports = { check, known, resetLock, captureBoot, _internals: { git, isAncestor } };

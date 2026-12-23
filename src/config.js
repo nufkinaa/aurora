@@ -105,11 +105,12 @@ const findPython = () => {
   }
 };
 // The same without holding anybody up: the server asks as it starts.
-const lookForPython = () => new Promise((resolve) => {
+let looking = null;
+const lookForPython = () => (looking = looking || new Promise((resolve) => {
   const p = pythonExe();
   if (!p) return resolve((pythonPath = null));
   exec(...versionOf(p), (err, out) => resolve((pythonPath = !err && /Python 3/.test(out) ? p : null)));
-});
+}));
 
 // The server times this machine after a start (encoding, graphics card, drives).
 // AURORA_MEASURE=0 turns it off, as the tests' servers do.

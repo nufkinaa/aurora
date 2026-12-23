@@ -34,6 +34,7 @@
 // liked" keeps a profile two people share (cartoons and horror) from averaging into
 // neither. Pure: collectEvents() takes the stored profile state as data.
 const features = require("./features");
+const { begun } = require("../continuerow");
 
 const W = {
   rate5: 3, rate4: 2, rate3: 0.3, rate2: -2, rate1: -3,
@@ -155,13 +156,13 @@ const collectEvents = (state, opts = {}) => {
 
   // watch history, one row per title (films) / per episode (series)
   const shows = new Map();
-  const touched = new Set(); // anything with a history row, verdict or not
+  const touched = new Set(); // anything begun, verdict or not
   for (const [key, row] of Object.entries((state && state.titles) || {})) {
     if (!row) continue;
     const parts = key.split(":");
     const id = tt(parts[0]);
     if (!id) continue;
-    touched.add(id);
+    if (begun(row) || row.plays > 0) touched.add(id); // (seen before, and opened again)
     if (parts.length > 1) {
       if (!shows.has(id)) shows.set(id, []);
       shows.get(id).push(row);
