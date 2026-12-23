@@ -6,6 +6,7 @@
 const assert = require("node:assert/strict");
 const { suite } = require("./helpers");
 const { iphone, finger, UA } = require("./support/iphone");
+const safari = require("./support/safari");
 
 const PHONE = { width: 393, height: 852 };
 const on = { viewport: PHONE, device: { userAgent: UA }, allow: [/404.*\/img\/still\//] }; // (a still not made yet)
@@ -272,6 +273,37 @@ ui.test("while the keyboard is up a sheet with a field stands on it, and comes d
   await keys(253);
   const small = await page.evaluate(() => { const f = document.activeElement.getBoundingClientRect(); const b = document.querySelector(".modal-body").getBoundingClientRect(); return { above: Math.round(f.top - b.top), below: Math.round(b.bottom - f.bottom) }; });
   assert.ok(small.above >= 0 && small.below >= 0, `the passcode is seen: ${JSON.stringify(small)}`);
+});
+
+// (WebKit's build here moves nothing for a finger: there it is told by who took the drag)
+ui.test("the page under a sheet lies still under a finger; what is long in a sheet moves", on, async (h) => {
+  const { page, lib, goto } = h;
+  const { pull, hold } = await begin(h);
+  await goto("#/movies");
+  await page.addStyleTag({ content: "#app { min-height: 3000px }" });
+  await page.evaluate(() => { window.took = []; addEventListener("touchmove", (e) => took.push(e.defaultPrevented)); });
+  const drag = async (what) => {
+    const y = await page.evaluate(() => { took = []; return scrollY; });
+    await pull(what, -160);
+    await page.waitForTimeout(250);
+    return page.evaluate((y) => ({ moved: Math.round(scrollY - y), held: took.filter(Boolean).length > took.length / 2 }), y);
+  };
+  await hold(card(page, lib.film1.title));
+  await lines(page).first().waitFor();
+  assert.deepEqual(await drag({ x: 196, y: 240 }), { moved: 0, held: true }, "beside the sheet");
+  assert.deepEqual(await drag(lines(page).first()), { moved: 0, held: true }, "on a menu that is all in sight");
+  assert.equal(await lines(page).count() > 0, true, "the menu is still there");
+  await page.goBack();
+  await stays(page, "#/movies", "Back");
+  await page.evaluate(async () => { const { openDialog } = await import("/js/ui.js"); openDialog({ title: "Long", body: Array.from({ length: 60 }, (_, i) => Object.assign(document.createElement("p"), { textContent: `Line ${i}` })) }); });
+  await page.locator(".modal-body").waitFor();
+  await page.waitForTimeout(320);
+  assert.deepEqual(await drag({ x: 196, y: 600 }), { moved: 0, held: false }, "in a long sheet");
+  if (!safari.on) assert.ok(await page.locator(".modal-body").evaluate((n) => n.scrollTop) > 60, "the sheet moved");
+  await page.goBack();
+  await stays(page, "#/movies", "Back");
+  const free = await drag({ x: 196, y: 600 });
+  assert.ok(!free.held && (safari.on || free.moved > 60), `with no sheet the page moves: ${JSON.stringify(free)}`);
 });
 
 // Safari paints a live blur in parts and loses some of them under a sheet that slides in

@@ -32,7 +32,7 @@ const iphone = async (page, { lands = 0, standalone = true } = {}) => {
 };
 
 // A finger. press(): down and up on one spot. hold(): long enough for a card's
-// menu; the finger lifts where it lies. pull(): so many pixels down, one after the other.
+// menu; the finger lifts where it lies. pull(): so many pixels down, one after the other (up: less than 0).
 const finger = async (page) => {
   const cdp = await page.context().newCDPSession(page);
   const send = (type, at) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: at ? [at] : [] });
@@ -51,7 +51,8 @@ const finger = async (page) => {
   const pull = async (what, far) => {
     const { x, y } = await spot(what);
     await send("touchStart", { x, y });
-    for (let dy = 1; dy <= far; dy++) await send("touchMove", { x, y: y + dy });
+    const step = Math.sign(far) * (Math.abs(far) > 40 ? 8 : 1);
+    for (let dy = step; Math.abs(dy) <= Math.abs(far); dy += step) await send("touchMove", { x, y: y + dy });
     await send("touchEnd");
   };
   const press = async (what) => { const at = await spot(what); await page.touchscreen.tap(at.x, at.y); };
