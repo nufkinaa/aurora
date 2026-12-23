@@ -1633,6 +1633,12 @@ const poll = async () => {
           claimWin(job, rec, att, f, st);
           continue;
         }
+        // It was finishing as it was told that this file is wanted too (the listed one was a
+        // small sample; another episode of the pack was the last): it is asked for anew.
+        if ((st.files || []).some((x) => x.index === att.fileIndex && !x.selected)) {
+          attemptVanished(jobId, att, "the torrent finished without this file");
+          continue;
+        }
       }
 
       const f = aria2.fileProgress(st, att.fileIndex);

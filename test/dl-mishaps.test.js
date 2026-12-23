@@ -296,3 +296,23 @@ test("a second source listed with its sample's number is raced with the film in 
   assert.deepEqual([jobOf(id).infoHash, jobOf(id).fileIdx], [B, 1]);
   assert.equal(fs.statSync(jobOf(id).destPath).size, 100000);
 });
+
+test("the torrent finishes before the engine was told which file it is: the right one is asked for, not waited for", async (t) => {
+  await reset();
+  const A = HASH("a");
+  engine.define(A, { names: ["Sample/film-sample.mkv", "Film.2021.1080p.mkv"], lengths: [20000, 100000] });
+  const realSelect = engine.select;
+  t.after(() => { engine.select = realSelect; });
+  engine.select = async () => { throw new Error("aria2.changeOption: Cannot change option for GID#1"); }; // (what a finished one says)
+  const id = await start(film(A));
+  engine.set(A, 1, "all", { state: "complete" });
+  await run(10);
+  downloads.pumpNow();
+  await flush();
+  assert.ok(engine.log.added.includes(`${A}#2`), `asked for: ${engine.log.added}`);
+  engine.set(A, 2, "all");
+  await run(10);
+  await until(() => jobOf(id).status === "done", "the film to land");
+  assert.equal(fs.statSync(jobOf(id).destPath).size, 100000);
+  assert.equal(jobOf(id).tried, undefined, "and the copy is not held to be a bad one");
+});
