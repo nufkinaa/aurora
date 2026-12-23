@@ -39,7 +39,7 @@ const path = require("path");
 const zlib = require("zlib");
 const crypto = require("crypto");
 const { promisify } = require("util");
-const { pad2 } = require("./util");
+const { pad2, since } = require("./util");
 
 const gzip = promisify(zlib.gzip);
 const gunzip = promisify(zlib.gunzip);
@@ -795,7 +795,7 @@ const checkOf = (s, { fresh = false } = {}) => {
   if (!live.checks) live.checks = new Map(Object.entries(readState(DATA_DIR).checks || {}));
   const key = keyOf(s);
   const seen = live.checks.get(key);
-  if (seen && !fresh && Math.abs(Date.now() - seen.at) < CHECK_AGAIN_MS) return seen;
+  if (seen && !fresh && since(seen.at) < CHECK_AGAIN_MS) return seen;
   if (live.checking.has(key)) return live.checking.get(key);
   const p = (async () => {
     let r = await verify(s.path);
@@ -978,7 +978,7 @@ const drillIfDue = async (now = Date.now()) => {
   const config = require("../config");
   if (!config.BACKUPS) return "switched off (\"backups\": false)";
   const last = readState(config.DATA_DIR).lastDrill;
-  if (last && last.ok && now - last.at < DRILL_EVERY_MS) return `not due (tested ${Math.round((now - last.at) / DAY_MS)} day(s) ago)`;
+  if (last && last.ok && since(last.at, now) < DRILL_EVERY_MS) return `not due (tested ${Math.round((now - last.at) / DAY_MS)} day(s) ago)`;
   if (!last) {
     // a new house: its first copy may be older than its first profile
     const [first] = await list(config.BACKUP_DIR);

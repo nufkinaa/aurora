@@ -21,6 +21,13 @@ test("a task is due when it has never run, or last finished about a day ago", ()
     assert.equal(d.due(name, now), false, "failed ten minutes ago: wait for the hourly retry");
     d.store.data[name] = { at: now - 25 * H, failedAt: now - 2 * H };
     assert.equal(d.due(name, now), true, "failed two hours ago: try again");
+    // the clock stood a month ahead for an evening and was put right
+    d.store.data[name] = { at: now + 30 * 24 * H };
+    assert.equal(d.due(name, now), true, "not a month without backups and fresh rows");
+    d.store.data[name] = { at: now - 25 * H, failedAt: now + 30 * 24 * H };
+    assert.equal(d.due(name, now), true);
+    d.store.data[name] = { at: now + 60e3 };
+    assert.equal(d.due(name, now), false, "a clock put back by a minute runs nothing twice");
   } finally {
     delete d.store.data[name];
   }

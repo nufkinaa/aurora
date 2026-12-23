@@ -8,6 +8,7 @@
 const path = require("path");
 const config = require("../config");
 const { JsonStore } = require("./jsonstore");
+const { since } = require("./util");
 
 const store = new JsonStore(path.join(config.DATA_DIR, "daily.json"), {});
 const DAY_MS = 24 * 3600 * 1000;
@@ -24,8 +25,7 @@ const rec = (name) => store.data[name] || (store.data[name] = {});
 
 const due = (name, now = Date.now()) => {
   const r = store.data[name] || {};
-  if (r.failedAt && now - r.failedAt < RETRY_MS) return false;
-  return !r.at || now - r.at >= DUE_MS;
+  return since(r.failedAt, now) >= RETRY_MS && since(r.at, now) >= DUE_MS;
 };
 
 // `force` (the admin page's "run it now") runs every task whether or not it is due.

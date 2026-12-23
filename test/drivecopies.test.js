@@ -391,6 +391,8 @@ test("the schedule: the newest due moment, and a copy made after it is not due a
   assert.equal(isDue({ lastOkAt: at(10, 4, 5) }, at(11, 4, 0), "04:00"), true);
   assert.equal(isDue({ lastAttemptAt: at(10, 4, 5) }, at(10, 4, 20), "04:00"), false);
   assert.equal(isDue({ lastAttemptAt: at(10, 4, 5) }, at(10, 4, 5) + RETRY_MS, "04:00"), true);
+  // made while the clock stood ten days ahead: today's is due all the same
+  assert.equal(isDue({ lastOkAt: at(20, 4, 5), lastAttemptAt: at(20, 4, 5) }, at(10, 12, 0), "04:00"), true);
 });
 
 // ---------------------------------------------------------------- restore

@@ -32,7 +32,7 @@ const lazy = require("./lazy");
 const backup = require("./backup");
 
 const configLib = lazy(require, "../config");
-const { readJson } = require("./util");
+const { readJson, since } = require("./util");
 
 const SEC = 1000;
 const MIN = 60 * SEC;
@@ -133,8 +133,8 @@ const nextScheduled = (now, time) => {
 // (after a failed or skipped try) its retry time has come.
 const isDue = (rec, now, time) => {
   const at = latestScheduled(now, time);
-  if (rec.lastOkAt && rec.lastOkAt >= at) return false;
-  if (rec.lastAttemptAt && rec.lastAttemptAt >= at && now - rec.lastAttemptAt < RETRY_MS) return false;
+  if (since(rec.lastOkAt, now) <= now - at) return false;
+  if (rec.lastAttemptAt >= at && since(rec.lastAttemptAt, now) < RETRY_MS) return false;
   return true;
 };
 
@@ -294,8 +294,7 @@ const judge = (all, now) => {
   const bad = all.filter((t) => {
     const rec = driveState(t.id);
     if (rec.result !== "failed") return false;
-    const since = rec.lastOkAt || s.enabledAt || now;
-    return now - since >= ALERT_AFTER_MS;
+    return now - (rec.lastOkAt || s.enabledAt || now) >= ALERT_AFTER_MS;
   });
   deps.health((h) => {
     if (bad.length) h.raise("drive-copies", "warn", `The copy of the household's data could not be written to ${bad.map((t) => t.mount).join(", ")} for 3 days (${driveState(bad[0].id).error}). The older copies there are kept.`, "Backups");
