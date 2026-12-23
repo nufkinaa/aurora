@@ -4,6 +4,10 @@ Shown inside the app under What's new. Newest first; one "## version — date"
 heading per release, plain bullets under it. Releases before 1.15.31 are in this
 file's git history.
 
+## 1.16.4 — 2026-12-23
+
+- **A request for a download is taken with its own fields only.** Update soon if other people have a profile on your server.
+
 ## 1.16.3 — 2026-12-23
 
 - **Signing in with Google is finished only by the browser that began it.** Update soon if people sign in to your server with Google.
