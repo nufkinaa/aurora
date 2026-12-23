@@ -40,7 +40,7 @@ import {openItem, pageOf} from '../openItem';
 import {titleParams} from '../pageAhead';
 import {openPeek, overlayOpen} from '../overlay';
 import {resolvePartyRoute} from '../party';
-import {measureOnce} from '../perfTier';
+import {glance, measureOnce} from '../perfTier';
 import {warmStart} from '../playback/ahead';
 import {warmItem, warmSections} from '../prefetch';
 import {overHome} from '../remote/open';
@@ -89,8 +89,14 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
   // judge the box once Home has had a few seconds to settle (perfTier.ts)
   useEffect(() => {
     if (!live) return;
+    let enough = () => {};
+    const first = setTimeout(() => (enough = glance()), 2000);
     const t = setTimeout(measureOnce, 5000);
-    return () => clearTimeout(t);
+    return () => {
+      clearTimeout(first);
+      clearTimeout(t);
+      enough();
+    };
   }, [live]);
 
   const rows = useMemo(() => rowsOf(data?.rows), [data]);

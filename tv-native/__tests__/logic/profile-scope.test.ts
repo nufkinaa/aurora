@@ -241,6 +241,7 @@ const DEVICE: Record<string, Record<string, string>> = {
     judged: 'whether this box has been judged in this run',
     lite: 'what this box can do',
     measuring: 'frame monitor',
+    named: 'the screen whose frames are counted',
     lowRamWhy: 'what this box can do',
     perfSent: 'frame monitor',
     perfTimer: 'frame monitor',

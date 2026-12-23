@@ -26,7 +26,7 @@ const mockTrack = jest.fn();
 jest.mock('../../src/usage', () => ({track: (...a: unknown[]) => mockTrack(...a)}));
 
 import {NativeModules} from 'react-native';
-import {frameScreen, _perfInternals} from '../../src/perfTier';
+import {countFrames, frameScreen, _perfInternals} from '../../src/perfTier';
 
 const mockNative = NativeModules.AuroraDevice as unknown as FakeNative;
 
@@ -45,6 +45,15 @@ test('a screen with enough frames is reported and its counts start over', async 
   await _perfInternals.report();
   expect(perfEvents()).toEqual([expect.objectContaining({screen: 'home', frames: 400, p90: 31})]);
   expect(_perfInternals.pending.home).toBeUndefined();
+});
+
+test('while a trailer runs on Home its frames are not counted, and after it those of the page on show', () => {
+  frameScreen('home');
+  countFrames(false);
+  countFrames(true);
+  frameScreen('detail');
+  countFrames(true);
+  expect(mockNative.setFrameScreen.mock.calls.map(c => c[0])).toEqual(['home', '', 'home', 'detail', 'detail']);
 });
 
 test('a brief visit is kept, and reported once the visits add up', async () => {
