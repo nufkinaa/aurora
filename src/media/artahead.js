@@ -23,6 +23,7 @@ const lazy = require("../lib/lazy");
 const logoink = lazy(require, "../lib/logoink");
 const cpuwork = lazy(require, "./cpuwork");
 const discover = lazy(require, "./discover");
+const calendar = lazy(require, "./calendar");
 
 const START_MS = 60 * 1000;
 const EVERY_MS = 30 * 60 * 1000;
@@ -71,28 +72,30 @@ const size = async (url, w, opts, how) => {
 };
 
 // ---------- for somebody who is about to ask ----------
-const start = (url, client) => {
+const start = (url, client, soon) => {
   if (!extart.extAllowed(url) || extart.failed(url)) return;
   const how = client != null && (lastOf.get(String(client)) || {})[kindOf(url)];
-  (how ? size(url, how.w, { ...how, client }) : extart.has(url) || extart.get(url)).catch(() => {});
+  (how ? size(url, how.w, { ...how, client, ahead: !soon }) : extart.has(url) || extart.get(url)).catch(() => {});
 };
 const title = (id, client) => {
   if (!/^tt\d+$/.test(id)) return;
-  start(`https://images.metahub.space/background/medium/${id}/img`, client);
-  start(`https://images.metahub.space/logo/medium/${id}/img`, client);
+  start(`https://images.metahub.space/background/medium/${id}/img`, client, true);
+  start(`https://images.metahub.space/logo/medium/${id}/img`, client, true);
 };
 // Every list of titles in an answer: the picture each card draws, in the order they stand in.
-const lists = (body) => [body.items, body.results, ...(Array.isArray(body.rows) ? body.rows.map((r) => r && r.items) : [])].filter(Array.isArray);
+// (the calendar's are days, each with its items)
+const days = (list) => (Array.isArray(list) ? list.flatMap((d) => (d && d.items) || []) : null);
+const lists = (body) => [body.items, body.results, days(body.upcoming), days(body.recent), ...(Array.isArray(body.rows) ? body.rows.map((r) => r && r.items) : [])].filter(Array.isArray);
 const cardOf = (i) => i && (i.cover || i.poster);
 const answer = (body, client) => {
-  for (const i of (Array.isArray(body.hero) ? body.hero : []).slice(0, 3)) if (i) start(i.backdrop, client);
+  for (const i of (Array.isArray(body.hero) ? body.hero : []).slice(0, 3)) if (i) start(i.backdrop, client, true);
   let n = 0;
   for (const list of lists(body)) for (const i of list.slice(0, body.rows ? PER_ROW : PER_ANSWER)) {
     if (n++ >= PER_ANSWER) return;
     start(cardOf(i), client);
   }
 };
-const LISTS = /^\/api\/(home|catalog|search|person\/|discover\/(similar|search|trending))/;
+const LISTS = /^\/api\/(home|catalog|search|popular|person\/|discover\/(similar|search|trending)|profiles\/[\w-]+\/(calendar|watchlist))/;
 const middleware = (req, res, next) => {
   if (req.method !== "GET" || !LISTS.test(req.path)) return next();
   const json = res.json.bind(res);
@@ -110,13 +113,14 @@ const middleware = (req, res, next) => {
 // ---------- before anybody is there ----------
 let composeHome = null; // (profileId) => { hero, rows }: routes/api.js
 const homes = new Map(); // profileId -> the stamp its Home was looked through under
+const months = new Map(); // profileId -> the day its calendar was
 const opened = (profileId) => {
   if (!profileId || store.data.homes[profileId] === today()) return;
   store.data.homes[profileId] = today();
   store.save();
 };
 
-const quiet = async () => { while (cpuwork().viewer.busy() || imgvariant._internals.queue.length) await sleep(5000); };
+const quiet = async () => { while (cpuwork().viewer.busy() || imgvariant._internals.queue.length || imgvariant._internals.later.length) await sleep(5000); };
 const seen = new Set(); // made since the start, in every size asked for until then
 const make = async (url) => {
   if (!extart.extAllowed(url) || extart.failed(url)) return false;
@@ -126,7 +130,7 @@ const make = async (url) => {
   let all = true;
   for (const how of sizes) {
     await quiet();
-    const opts = { ...how, client: "ahead", maxWaitMs: 60 * 1000 };
+    const opts = { ...how, ahead: true, maxWaitMs: 60 * 1000 };
     if (!(await size(url, how.w, opts, { ahead: true })) || opts.shed) all = false;
   }
   if (!sizes.length && !extart.has(url)) { await quiet(); await extart.get(url, { ahead: true }); }
@@ -150,7 +154,7 @@ const renew = (url, w, { blur, fmt }) => {
       if (extart.failed(d.url)) continue;
       try {
         if (extart.age(d.url) > imgvariant.RENEW_MS) await extart.get(d.url, { ahead: true });
-        await extart.makeSize(d.url, d.w, { blur: d.blur, fmt: d.fmt, client: "ahead", again: true, maxWaitMs: 60 * 1000 });
+        await extart.makeSize(d.url, d.w, { blur: d.blur, fmt: d.fmt, ahead: true, again: true, maxWaitMs: 60 * 1000 });
       } catch {}
       await sleep(200);
     }
@@ -169,6 +173,10 @@ const pass = async () => {
       if (i.imdbId) { urls.add(`https://images.metahub.space/logo/medium/${i.imdbId}/img`); words.set(i.imdbId, i.type); }
     }
     for (const row of home.rows) for (const i of row.items.slice(0, PER_ROW)) if (cardOf(i)) urls.add(cardOf(i));
+    await sleep(1000);
+    if (months.get(id) === today()) continue;
+    months.set(id, today());
+    try { for (const list of lists(calendar().forProfile(id, {}))) for (const i of list) if (cardOf(i)) urls.add(cardOf(i)); } catch {}
     await sleep(1000);
   }
   for (const type of ["movie", "show"]) await discover().genres(type).catch(() => {});

@@ -32,7 +32,7 @@ const pass = async ({ breath = BREATH_MS } = {}) => {
     while (cpuworkLib().viewer.busy() || imgvariant._internals.queue.length) await sleep(BUSY_MS);
     let all = true;
     for (const w of WIDTHS) {
-      const opts = { client: "warm", maxWaitMs: 60 * 1000 };
+      const opts = { ahead: true, maxWaitMs: 60 * 1000 };
       if (!(await imgvariant.variant(file, w, opts).catch(() => null)) || opts.shed) all = false;
     }
     if (all) { done.add(item.cover); made++; }

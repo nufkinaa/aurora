@@ -58,6 +58,10 @@ const waitingOf = new Map(); // client -> jobs waiting
 const shedStats = { shed: 0 };
 let running = 0;
 const queue = [];
+// Made ahead of anybody asking (`opts.ahead`): behind every one that somebody waits for, never
+// in the last free place, and moved to the other queue the moment somebody asks for it.
+const later = [];
+const MAX_LATER = 600;
 const inflight = new Map(); // out path -> promise
 const failed = new Map(); // out path -> failedAt (don't retry a broken source every request)
 const FAIL_TTL = 10 * 60 * 1000;
@@ -167,8 +171,8 @@ const sweepAvif = () =>
   require("./dirsweep").trim(DIR, { max: AVIF_MAX_FILES, down: AVIF_MAX_FILES - 500, filter: isAvifName, usedAt: (f) => used.get(f), onRemoved: () => { fast.clear(); bySrc.clear(); } }).catch(() => 0);
 
 const pump = () => {
-  while (running < MAX_CONCURRENT && queue.length) {
-    const job = queue.shift();
+  while (running < MAX_CONCURRENT && (queue.length || (later.length && running < MAX_CONCURRENT - 1))) {
+    const job = queue.shift() || later.shift();
     if (job.client != null) {
       const n = (waitingOf.get(job.client) || 1) - 1;
       if (n > 0) waitingOf.set(job.client, n); else waitingOf.delete(job.client);
@@ -205,7 +209,7 @@ const cpuworkLib = require("./lazy")(require, "../media/cpuwork");
 const avifDeps = { viewerBusy: () => { try { return cpuworkLib().viewer.busy(); } catch { return false; } } };
 const pumpAvif = () => {
   while (avifRunning < AVIF_CONCURRENT && avifQueue.length) {
-    if (queue.length || running > 0) return; // pump() calls again when one ends
+    if (queue.length || later.length || running > 0) return; // pump() calls again when one ends
     if (avifDeps.viewerBusy()) {
       if (!avifTimer) {
         avifStats.heldForViewers++;
@@ -393,6 +397,7 @@ const hasAlpha = (src) => {
 //   opts.id      a picture from outside: the name its sizes are found by (`src` may be gone)
 //   opts.look    only what is made already, never an encode
 //   opts.again   make it again over the one there is
+//   opts.ahead   nobody has asked for it yet
 //   opts.blur    pre-blurred, at `width` or, without a usable one, at the original size
 //   opts.fmt     "webp": the blurred variant as WebP (the JPEG where ffmpeg has no libwebp)
 //   opts.avif    the route's wantsAvif: the AVIF when it is made, else the other variant
@@ -472,15 +477,20 @@ const variant = async (src, width, opts = {}) => {
   if (!st || (opts && opts.look)) return null;
   if (Date.now() - (failed.get(out) || 0) < FAIL_TTL) return null;
   let p = inflight.get(out);
+  const ahead = !!(opts && opts.ahead);
+  if (p && !ahead) {
+    const i = later.findIndex((j) => j.out === out);
+    if (i >= 0) { queue.push(later.splice(i, 1)[0]); pump(); }
+  }
   if (!p) {
-    const client = opts && opts.client != null ? String(opts.client) : null;
-    if (running >= MAX_CONCURRENT && !roomFor(client)) {
+    const client = !ahead && opts && opts.client != null ? String(opts.client) : null;
+    if (ahead ? later.length >= MAX_LATER : running >= MAX_CONCURRENT && !roomFor(client)) {
       shedStats.shed++;
       if (opts && typeof opts === "object") opts.shed = true;
       return null; // the original, now — not a place in a queue that long
     }
     p = new Promise((resolve, reject) => {
-      queue.push({ client, run: () => encode(src, out, w, blur).then(resolve, reject) });
+      (ahead ? later : queue).push({ out, client, run: () => encode(src, out, w, blur).then(resolve, reject) });
       if (client != null) waitingOf.set(client, (waitingOf.get(client) || 0) + 1);
       pump();
     });
@@ -520,4 +530,4 @@ const variant = async (src, width, opts = {}) => {
 };
 const LATE = Symbol("late");
 
-module.exports = { variant, RENEW_MS, snap, blurOf, fmtOf, acceptsAvif, wantsAvif, filterFor, blurChain, codecFor, hasWebp, hasAvif, LADDER, DIR, MAX_QUEUE, MAX_QUEUE_CLIENT, TRUST_MS, forget: () => { fast.clear(); bySrc.clear(); avifWait.clear(); }, _internals: { used, limits, queue, waitingOf, shedStats, waitStats, roomFor, inflight, fast, fastStats, sweep, sweepAvif, nearest, bySrc, avifQueue, avifInflight, avifWait, avifStats, avifDeps, pumpAvif, probe: { set: (v) => { if ("aom" in v) aom = v.aom; if ("avifMux" in v) avifMux = v.avifMux; if ("webp" in v) webp = v.webp; }, get: () => ({ aom, avifMux, webp }) } } };
+module.exports = { variant, RENEW_MS, snap, blurOf, fmtOf, acceptsAvif, wantsAvif, filterFor, blurChain, codecFor, hasWebp, hasAvif, LADDER, DIR, MAX_QUEUE, MAX_QUEUE_CLIENT, TRUST_MS, forget: () => { fast.clear(); bySrc.clear(); avifWait.clear(); }, _internals: { used, limits, queue, later, waitingOf, shedStats, waitStats, roomFor, inflight, fast, fastStats, sweep, sweepAvif, nearest, bySrc, avifQueue, avifInflight, avifWait, avifStats, avifDeps, pumpAvif, probe: { set: (v) => { if ("aom" in v) aom = v.aom; if ("avifMux" in v) avifMux = v.avifMux; if ("webp" in v) webp = v.webp; }, get: () => ({ aom, avifMux, webp }) } } };
