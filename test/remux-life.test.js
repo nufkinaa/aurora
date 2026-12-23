@@ -40,6 +40,22 @@ test("a film with no sound at all is copied and converted like any other", O, as
   }
 });
 
+test("made before the server started again: still somebody's film", O, async () => {
+  const film = media.minute();
+  const id = newId();
+  const dir = await remux.ensure(film, id, { vcodec: "copy", ss: 20, seek: true });
+  await until(() => jobs.get(dir)?.proc == null, "made");
+  for (const again of [() => remux.ensure(film, id, { vcodec: "copy", ss: 20 }), async () => remux.touch(id, mtime(film), "copy", 20, null, 0, "s:a", "seg00001.ts")]) {
+    jobs.delete(dir); // (the new process knows of none)
+    await again();
+    await remux.sweepIdle();
+    assert.ok(remux.filePath(path.basename(dir), "seg00001.ts"), "nobody clears it away under its reader");
+  }
+  jobs.delete(dir);
+  await remux.sweepIdle();
+  assert.equal(remux.filePath(path.basename(dir), "seg00001.ts"), null, "read by nobody: cleared as always");
+});
+
 test("the disk runs full while somebody watches: theirs goes on, only a new one is refused", O, async () => {
   const film = long("long.mkv");
   const id = newId();

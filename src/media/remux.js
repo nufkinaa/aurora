@@ -225,7 +225,7 @@ const soundOf = (videoPath, audio = 0, want = null) => {
 // stop it (release, below). `file`: the segment asked for (segNNNNN), for the
 // ahead-of-the-reader rule below.
 const touch = (id, mtime, vcodec, ss, fmt, audio = 0, viewer = null, file = null, snd = "") => {
-  const job = jobs.get(jobDir(id, mtime, vcodec, ss, fmt, audio, snd));
+  const job = jobs.get(jobDir(id, mtime, vcodec, ss, fmt, audio, snd)) || adopt(jobDir(id, mtime, vcodec, ss, fmt, audio, snd));
   if (job) {
     job.lastAccess = Date.now();
     goodbye.note(job, viewer);
@@ -237,6 +237,15 @@ const touch = (id, mtime, vcodec, ss, fmt, audio = 0, viewer = null, file = null
       if (job.paused || job.leadLow) pace(job); // (a reader catching up: resumed / raised at once if it must be)
     }
   }
+};
+
+// A stream that was made to its end before this server started: its reader asks for pieces
+// only, and to pruneOld and the sweeps it is nobody's until it is known here.
+const adopt = (dir) => {
+  if (!fs.existsSync(path.join(dir, "index.m3u8"))) return null;
+  const job = { proc: null, done: true, dir, readSeg: -1, lastAccess: Date.now() };
+  jobs.set(dir, job);
+  return job;
 };
 
 // ---------- not further ahead of the reader than needed ----------
@@ -448,27 +457,24 @@ const ensureJob = (videoPath, id, { vcodec = "copy", ss = 0, seek = false, fmt =
   // Finished or in-progress job with a playlist already on disk. Checked AFTER the
   // loop above, so a deliberate move still retires what it replaces no matter which
   // request lands first (the player fires its claim and its playlist load together).
+  const there = jobs.get(dir) || adopt(dir);
   if (fs.existsSync(playlist)) {
     // A playlist request means a player is still on this stream: mark it in use. hls.js
     // stops fetching segments once its buffer is full or the viewer pauses, and the idle
     // sweeper would reap the transcode mid-watch.
-    const running = jobs.get(dir);
-    if (running) running.lastAccess = Date.now();
+    if (there) there.lastAccess = Date.now();
     retireVictims();
     return Promise.resolve(dir);
   }
 
   // Reuse an in-flight job only if it's still valid (running, or playlist still
   // present) — a finished job whose dir was pruned leaves a stale promise.
-  if (jobs.has(dir)) {
-    const j = jobs.get(dir);
-    if (j.proc) {
-      j.lastAccess = Date.now();
-      j.ready.then(retireVictims, () => {});
-      return j.ready;
-    }
-    jobs.delete(dir);
+  if (there && there.proc) {
+    there.lastAccess = Date.now();
+    there.ready.then(retireVictims, () => {});
+    return there.ready;
   }
+  if (there) jobs.delete(dir);
 
   // (failed here: never again for a poll, and after twice not for a seek either, for a
   // while: see `failed`. A 404, so the player does not ask again)
