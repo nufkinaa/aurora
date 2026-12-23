@@ -64,6 +64,19 @@ afterEach(async () => {
   jest.useRealTimers();
 });
 
+test('back with nothing watched since, the page is the same; with something, it is not', async () => {
+  const state = () => ({progress: {b: {position: 50, duration: 100, updatedAt: 1}}, episodeProgress: {}, streamProgress: {}, ratings: {}});
+  mockList.mockImplementation(async () => ({items: [film('a'), film('b')]}));
+  mockState.mockImplementation(async () => state());
+  await enter();
+  const {data} = l;
+  await act(async () => void (await l.read()));
+  expect(l.data).toBe(data);
+  mockState.mockImplementation(async () => ({...state(), progress: {b: {position: 60, duration: 100, updatedAt: 2}}}));
+  await act(async () => void (await l.read()));
+  expect(l.data).not.toBe(data);
+});
+
 test('is it on the list: the server says yes or no; an older one sends the list', async () => {
   mockHas.mockResolvedValue({on: true});
   expect(await onMyList('ann', film('a'))).toBe(true);

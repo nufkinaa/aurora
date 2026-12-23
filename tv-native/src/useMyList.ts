@@ -28,6 +28,15 @@ registerProfileCache('useMyList', () => {
   lost = [];
 });
 
+const ROWS = ['progress', 'episodeProgress', 'streamProgress'] as const;
+/** Nothing was watched in between. (Row by row: as text it is 300 KB for somebody who watches a lot.) */
+const sameState = (a: ProfileState | null | undefined, b: ProfileState | null) =>
+  ROWS.every(k => {
+    const was = a?.[k] || {};
+    const now = b?.[k] || {};
+    const ids = Object.keys(now);
+    return ids.length === Object.keys(was).length && ids.every(i => was[i] && was[i].position === now[i].position && was[i].duration === now[i].duration && was[i].finished === now[i].finished);
+  });
 /** What the page shows, read. (What is late for `first` look is kept for the next one; nothing on screen moves.) */
 async function readList(profileId: string, first: boolean): Promise<MyListData> {
   const old = kept && Date.now() - kept.calAt < CALENDAR_KEPT ? kept.cal : null;
@@ -39,7 +48,7 @@ async function readList(profileId: string, first: boolean): Promise<MyListData> 
     first ? Promise.race([days, new Promise<null>(r => setTimeout(() => r(null), CALENDAR_WAIT))]) : null,
   ]);
   const was = kept || {cal: now, calAt: now ? Date.now() : 0};
-  return {items: asBefore(kept?.items, list.items || []), state: sameItem(kept?.state, state) ? kept!.state : state, cal: was.cal, calAt: was.calAt};
+  return {items: asBefore(kept?.items, list.items || []), state: kept?.state && sameState(kept.state, state) ? kept.state : state, cal: was.cal, calAt: was.calAt};
 }
 /** What did not change is the same object still: its card is not made again. */
 const asBefore = (old: HeroItem[] | undefined, now: HeroItem[]) => {
