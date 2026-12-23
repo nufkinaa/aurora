@@ -118,7 +118,7 @@ test("the Clipwave app's poster: a disk that is asleep holds nobody, a drive tha
   const { token } = H.S("lib/clipwavetokens").create("test");
   const ask = (file) => get(`/clipwave/v1/items/${scanner.idForPath(file)}/poster`, { headers: { Authorization: `Bearer ${token}` } });
   assert.equal((await ask(local)).status, 200);
-  assert.equal((await ask(away)).status, 404);
+  assert.equal((await ask(away)).status, 503);
   assert.deepEqual(held, []);
 });
 

@@ -247,7 +247,7 @@ const extractRun = (videoPath, indices, opts = {}) =>
         else drop(parts.get(i));
         try { out[i] = cachedText(videoPath, i, f); } catch {}
       }
-      if (proc.overtaken) return resolve(extractAll(videoPath, indices, opts));
+      if (proc.overtaken && code !== 0) return resolve(extractAll(videoPath, indices, opts));
       if (code !== 0) console.error(`[subs] extracting ${todo.length} track(s) from ${path.basename(videoPath)} failed:`, stderr.trim().slice(-200) || code);
       resolve(out);
     };

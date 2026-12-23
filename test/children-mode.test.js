@@ -399,7 +399,7 @@ test("the year in Children mode counts what was begun and finished without the p
   const real = { wrappedFor: telemetry.wrappedFor, certificateAge: discover.certificateAge };
   telemetry.wrappedFor = () => ({ totalSec: 9000, topTitles: [] });
   discover.certificateAge = (id) => (id === "tt7800005" ? 18 : null);
-  const seen = (finished) => ({ position: 50, duration: 100, finished, updatedAt: 1000 });
+  const seen = (finished) => ({ position: 50, duration: 100, finished, updatedAt: Date.UTC(telemetry.wrapYear(), 5) });
   profiles._internals.store.data.state.mum = {
     progress: { "m-18": seen(true), "torrent|x|0": seen(true), "m-12": seen(false), "m-all": seen(true) },
     streamItems: { "torrent|x|0": { title: "Horror 2", type: "movie", imdbId: "tt7800005" } },
