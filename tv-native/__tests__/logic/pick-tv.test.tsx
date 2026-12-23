@@ -212,3 +212,22 @@ describe('nothing is fetched after a press', () => {
     expect(pictures(shown()!)).toBe(2);
   });
 });
+
+describe('Play', () => {
+  const openWith = async (items: Any[]) => {
+    server['/api/home'] = homeOf(items);
+    await open();
+    await flush();
+  };
+  test('a movie that is here starts; nothing stands between', async () => {
+    await openWith([1, 2, 3].map(n => film(films + n, {id: `lib${n}`, source: 'downloaded'})));
+    await press('choose.play');
+    expect(pushed).toEqual([['Player', {id: expect.stringMatching(/^lib/), title: expect.any(String)}]]);
+  });
+
+  test.each([['a movie that is not here', {}], ['a show', {type: 'show', source: 'downloaded'}]])('%s opens its page with Play pressed', async (_what, o) => {
+    await openWith([1, 2, 3].map(n => film(films + n, o)));
+    await press('choose.play');
+    expect(pushed).toEqual([['Detail', {item: expect.objectContaining(o), save: true}]]);
+  });
+});

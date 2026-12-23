@@ -21,6 +21,7 @@ import {canNavigate} from '../navLock';
 import {openPeek} from '../overlay';
 import {pageOf} from '../openItem';
 import {titleParams} from '../pageAhead';
+import {playFrom} from '../playFrom';
 import {warmItem} from '../prefetch';
 import {whenSettled} from '../settle';
 import theme, {EASE, useTvMetrics} from '../theme';
@@ -73,9 +74,14 @@ export default function Pick({navigation}: NativeStackScreenProps<RootStackParam
       </View>
     );
   }
+  const play = () => {
+    if (!it) return;
+    if (it.type !== 'show') playFrom(navigation, profileId!, it);
+    // (its page knows which episode, also of those that are not here)
+    else if (canNavigate(navigation as never)) navigation.push('Detail', {item: it, save: true});
+  };
   const f = now && choiceFacts(now.it, choice.known(now));
   const lines = f ? [f.year, f.seasons || (f.long ? lengthWords(f.long) : null)].filter(Boolean) as string[] : [];
-  const go = (save: boolean) => it && canNavigate(navigation as never) && navigation.push('Detail', save ? {item: it, save} : titleParams(it));
 
   return (
     <View style={styles.root}>
@@ -121,7 +127,7 @@ export default function Pick({navigation}: NativeStackScreenProps<RootStackParam
             edgeLeft
             onPress={() => {
               track('feat', {f: 'choose_play'});
-              go(true);
+              play();
             }}
           />
           <Btn
@@ -132,7 +138,7 @@ export default function Pick({navigation}: NativeStackScreenProps<RootStackParam
               choice.again();
             }}
           />
-          <Btn uiId="choose.open" label="Details" onPress={() => go(false)} />
+          <Btn uiId="choose.open" label="Details" onPress={() => it && canNavigate(navigation as never) && navigation.push('Detail', titleParams(it))} />
           <Btn uiId="choose.more" label="" icon="more" onPress={() => it && openPeek(it)} />
         </TVFocusGuideView>
       </View>
