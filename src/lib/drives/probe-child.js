@@ -384,12 +384,15 @@ const tree = ({ dir }) => {
     const rel = stack.pop();
     for (const e of fs.readdirSync(path.join(dir, rel), { withFileTypes: true })) {
       const r = rel ? path.join(rel, e.name) : e.name;
-      if (e.isSymbolicLink()) continue;
       if (e.isDirectory()) { stack.push(r); continue; }
-      if (!e.isFile()) continue;
-      const size = fs.statSync(path.join(dir, r)).size;
-      files.push({ rel: r, size });
-      bytes += size;
+      const link = e.isSymbolicLink();
+      if (!e.isFile() && !link) continue;
+      // (a link to a file is one of the title's files, as for the library walk)
+      let st;
+      try { st = fs.statSync(path.join(dir, r)); } catch (err) { if (link) continue; throw err; }
+      if (!st.isFile()) continue;
+      files.push({ rel: r, size: st.size });
+      bytes += st.size;
     }
   }
   files.sort((a, b) => (a.rel < b.rel ? -1 : a.rel > b.rel ? 1 : 0));
@@ -485,18 +488,18 @@ const rmtree = ({ dir }) => {
 };
 
 // The original of a moved title goes: every file that is in `moved` with the same length,
-// links, and the folders this leaves empty. What came into `dir` while it was copied (an
-// episode that landed, subtitles) was never copied and stays.
+// links that lead to no file, and the folders this leaves empty. What came into `dir` while
+// it was copied (an episode that landed, subtitles) was never copied and stays.
 const drop = ({ dir, moved }) => {
-  const size = (p) => { try { return fs.statSync(p).size; } catch { return -1; } };
+  const size = (p) => { try { const st = fs.statSync(p); return st.isFile() ? st.size : -1; } catch { return -1; } };
   let kept = 0;
   const empty = (rel) => {
     const at = path.join(dir, rel);
     for (const e of fs.readdirSync(at, { withFileTypes: true })) {
       const r = path.join(rel, e.name);
       if (e.isDirectory()) { empty(r); continue; }
-      const n = e.isSymbolicLink() ? null : size(path.join(dir, r));
-      if (n != null && ![r, besideOf(r)].some((x) => size(path.join(moved, x)) === n)) { kept++; continue; }
+      const n = size(path.join(dir, r));
+      if (!(n < 0 && e.isSymbolicLink()) && ![r, besideOf(r)].some((x) => size(path.join(moved, x)) === n)) { kept++; continue; }
       fs.rmSync(path.join(dir, r), { force: true });
     }
     if (!fs.readdirSync(at).length) fs.rmdirSync(at);

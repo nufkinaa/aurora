@@ -95,6 +95,20 @@ test("an episode that lands in a show while it is being moved is not deleted wit
   assert.deepEqual(fs.readdirSync(lib(A, "Shows")), [], "nothing is left on the old drive");
 });
 
+test("a show whose episodes are links to files elsewhere plays on after it moved", { timeout: 120000, skip: process.platform === "win32" }, async () => {
+  const ep = (n) => `A Show/Season 01/A Show S01E0${n}.mkv`;
+  const real = put(path.join(base, "seeding"), "a.show.s01e01.mkv", "the real one");
+  await start(() => {
+    put(lib(A, "Shows"), ep(2), "two");
+    fs.symlinkSync(real, path.join(lib(A, "Shows"), ep(1)));
+    fs.symlinkSync(path.join(base, "nowhere"), path.join(lib(A, "Shows"), "A Show/old.nfo"));
+  });
+  await empty();
+  assert.equal(fs.readFileSync(path.join(lib(B, "Shows"), ep(1)), "utf8"), "the real one");
+  assert.equal(scanner.index.shows[0].seasons[0].episodes.length, 2);
+  assert.deepEqual([fs.existsSync(path.join(lib(A, "Shows"), "A Show")), fs.existsSync(real)], [false, true]);
+});
+
 test("a show of hundreds of files moves: its copy is checked a few files at a time", { timeout: 120000 }, async () => {
   const name = "A Show With A Very Long Name That Goes On For A Good While So That Its Paths Are Long (1989)";
   await start(() => { for (let i = 1; i <= 260; i++) put(lib(A, "Shows"), `${name}/Season 01/${name} S01E${i} 1080p WEB-DL Some Group.mkv`, `episode ${i}`); });
