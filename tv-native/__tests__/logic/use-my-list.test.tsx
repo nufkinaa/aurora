@@ -7,6 +7,15 @@ const mockList = jest.fn();
 const mockHas = jest.fn();
 const mockState = jest.fn();
 const mockDays = jest.fn();
+const mockApp: {say: (s: string) => void} = {say: () => {}};
+jest.mock('react-native', () => ({
+  AppState: {
+    addEventListener: (_: string, fn: (s: string) => void) => {
+      mockApp.say = fn;
+      return {remove: () => (mockApp.say = () => {})};
+    },
+  },
+}));
 jest.mock('../../src/api', () => ({
   LIST_ADDED: 'Added',
   api: {
@@ -218,4 +227,15 @@ test('the first look of a new day waits for the days again', async () => {
   await enter();
   await pass(600);
   expect((l.data!.cal as unknown as Any).name).toBe('friday');
+});
+
+test('the app comes back to the front: the list is read again', async () => {
+  await enter();
+  mockList.mockResolvedValue({items: [film('c'), film('a'), film('b')]}); // put there on a phone
+  await act(async () => mockApp.say('background'));
+  await pass(50);
+  expect(names()).toEqual(['a', 'b']);
+  await act(async () => mockApp.say('active'));
+  await pass(50);
+  expect(names()).toEqual(['c', 'a', 'b']);
 });

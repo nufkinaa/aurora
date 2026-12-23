@@ -1,6 +1,7 @@
 // My List as its page shows it: what was saved, how far each is, and the days of "Coming up". Kept for
 // this visit, so the page is there at once and read again behind it.
 import {useCallback, useEffect, useRef, useState} from 'react';
+import {AppState} from 'react-native';
 import {api, HeroItem, ProfileState} from './api';
 import {Calendar, loadComingUp} from './calendar';
 import {sameItem} from './homeMerge';
@@ -126,7 +127,11 @@ export function useMyList(profileId: string, live: boolean) {
   }, [profileId, show]);
   // on every return: a title's page may have changed the list, or watched some of it
   useEffect(() => {
-    if (live) read();
+    if (!live) return;
+    read();
+    // (the app was put away with it open: it may have been watched on a phone meanwhile, and a day gone by)
+    const sub = AppState.addEventListener('change', s => s === 'active' && read());
+    return () => sub.remove();
   }, [live, read]);
   useEffect(() => onHouseholdChanged(read), [read]);
 
