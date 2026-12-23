@@ -48,12 +48,20 @@ Everything is quicker, on every device, and Aurora is at home on a tablet. No pi
 - **The first seconds are never an empty sky**, and a notification opens its page at once.
 - **Two quick presses open one page**, a film that ends under a held finger is not left at double speed, and "Mark as watched" undone gives your place back.
 
+**The admin**
+
+- **Everything opens faster**, on a phone above all: the Library after 1 second instead of 28, Make room after 3 instead of 59, People after half a second.
+- **What people watch is followed as it happens**: a jump or a pause is there at once.
+- **On an iPhone and an iPad** sheets stand on the keyboard instead of behind it, and nothing runs into the next column.
+
 **The server**
 
 - **A restart turns nobody away**: requests wait for the next server instead of failing.
+- **"Make room" no longer holds everybody up** (half a minute, on a large library).
 - **It no longer stands still** while a film lands, thirty people come home at once, or the lists are made: those are done a few milliseconds at a time. Its longest pause on a busy evening fell from 160 to 60 ms.
 - **A finished download is in the library at once**, copied 3 to 12 times faster on Windows; poster and subtitles follow.
 - **A damaged place in a film** no longer stops it or plays twice.
+
 ## 1.16.3 — 2026-12-23
 
 - **Signing in with Google is finished only by the browser that began it.** Update soon if people sign in to your server with Google.
