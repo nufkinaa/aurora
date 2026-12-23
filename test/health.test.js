@@ -522,6 +522,19 @@ test("three restarts somebody asked for are no crash loop; three crashes are", a
   }
 });
 
+test("a trouble with backups that config.json no longer asks for is over", async () => {
+  const ids = ["backup-mirror", "backup-failed", "backup-drill"];
+  const backups = { newestVerifiedAt: async () => Date.now() };
+  const left = async (over) => {
+    const w = { store: { data: { firstSeenAt: 1, boots: [], events: [], checks: Object.fromEntries(ids.map((id) => [id, { ...freshState(), level: "critical", alerted: true, alertedLevel: "critical", message: "x" }])) }, save() {}, flush() {} } };
+    await round(w, { over, backups });
+    return ids.filter((id) => w.store.data.checks[id]);
+  };
+  assert.deepEqual(await left({ BACKUPS: true, BACKUP_MIRROR_DIR: path.join(os.tmpdir(), "second") }), ids, "asked for: they stay until a backup says otherwise");
+  assert.deepEqual(await left({ BACKUPS: true, BACKUP_MIRROR_DIR: null }), ["backup-failed", "backup-drill"]);
+  assert.deepEqual(await left({ BACKUPS: false, BACKUP_MIRROR_DIR: null }), []);
+});
+
 // ---------- a round that changes nothing writes nothing ----------
 test("run(): health.json is saved when a round changed what is stored, and only then", async () => {
   const live = health._internals.live;

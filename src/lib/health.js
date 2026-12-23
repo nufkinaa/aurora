@@ -468,6 +468,9 @@ const run = async () => {
     if ([...seenIds].some((id) => id.startsWith("disk:"))) {
       for (const id of Object.keys(d.checks)) if (id.startsWith("disk:") && !seenIds.has(id) && !live.away.has(id.slice(5))) { delete d.checks[id]; live.latest.delete(id); }
     }
+    // …and so does a trouble with backups, or a second place for them, no longer asked for:
+    // only the next backup could have cleared it, and there is none
+    for (const id of config.BACKUPS ? (config.BACKUP_MIRROR_DIR ? [] : ["backup-mirror"]) : ["backup-mirror", "backup-failed", "backup-drill"]) { delete d.checks[id]; live.latest.delete(id); }
     live.lastRunAt = now;
     // Written only when the round changed something: a save every minute would keep an
     // idle server's disk from resting.
