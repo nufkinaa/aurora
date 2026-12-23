@@ -325,6 +325,18 @@ test("MicroDVD that declares no frame rate is read at the one the provider says"
   fs.rmSync(path.dirname(video), { recursive: true, force: true });
 });
 
+test("SubStation: a drawing is no text, a hard space is a space, an empty line does not cut the cue", () => {
+  const line = (text) => `Dialogue: 0,0:00:01.00,0:00:03.50,Default,,0,0,0,,${text}`;
+  const srt = toSrt([
+    "[Script Info]", "ScriptType: v4.00+", "[Events]",
+    "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
+    line("{\\an7\\p1}m 0 0 l 100 0 100 50 0 50{\\p0}"),
+    line("{\\pos(320,40)}one\\htwo"),
+    line("first\\N\\Nsecond"),
+  ].join("\n"));
+  assert.equal(srt, "1\n00:00:01,000 --> 00:00:03,500\none two\n\n2\n00:00:01,000 --> 00:00:03,500\nfirst\nsecond\n");
+});
+
 test("SubStation (.ass/.ssa) is converted to SRT", () => {
   const ass = [
     "[Script Info]",

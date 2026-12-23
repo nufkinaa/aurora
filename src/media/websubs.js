@@ -365,8 +365,10 @@ const subStationToSrt = (text) => {
     const end = toMs(parts[iEnd]);
     if (start == null || end == null) continue;
     const body = parts.slice(iText).join(",")
+      .replace(/\{[^}]*\\p[1-9][^}]*\}[^{]*/g, "") // a drawing: its coordinates are no words
       .replace(/\{[^}]*\}/g, "")        // style overrides
-      .replace(/\\N|\\n/gi, "\n")
+      .replace(/\\h/g, " ")
+      .replace(/(?:\s*\\n\s*)+/gi, "\n") // (an empty line would end the cue)
       .trim();
     if (!body) continue;
     out.push(`${++n}\n${srtTime(start)} --> ${srtTime(end)}\n${body}\n`);
