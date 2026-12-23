@@ -105,6 +105,12 @@ const ask = async (msg: Record<string, unknown>, waitMs: number) => {
     send(msg);
   });
 };
+// An answer nobody waits for any more (it came too late): out again, else the others have somebody among
+// them who is not there.
+const answered = (p: unknown) => {
+  if (pending) settle(true, p);
+  else if (!party.current) send({type: 'party_leave'});
+};
 
 /** What the others call you: the name you went in with. */
 export const myPartyName = (): string | null => party.current?.members.find(m => m.id === party.me)?.name || null;
@@ -221,9 +227,9 @@ export const sendPartyState = (playing: boolean, position: number, kind: PartySt
   send({type: 'party_state', playing: !!playing, position: pos, kind, ...(at ? {at} : {})});
 };
 
-onMessage('party_created', d => settle(true, d.party));
+onMessage('party_created', d => answered(d.party));
 onMessage('party_joined', d => {
-  if (!d.rejoin) return settle(true, d.party);
+  if (!d.rejoin) return answered(d.party);
   rejoining = false;
   const p = d.party as Party | undefined;
   if (!party.current || !p || p.code !== party.current.code) return;

@@ -67,3 +67,17 @@ test('no line, and none comes: that is said, a little later', async () => {
   expect(await said).toBe('not connected to the server');
   expect(mockLine.sent).toEqual([]);
 });
+
+test('an answer that comes after the asking was given up: out of that party again', async () => {
+  const said = joinParty('ABCD').catch(e => e.message);
+  await tick(6000);
+  expect(await said).toBe("the server didn't answer");
+  hear('party_joined', {party: one()});
+  expect(types()).toEqual(['party_join', 'party_leave']);
+  expect(party.current).toBeNull();
+  // (and the one asked for next is the one that is kept)
+  mockLine.sent.length = 0;
+  await join('EFGH');
+  expect(party.current?.code).toBe('EFGH');
+  expect(types()).toEqual([]);
+});
