@@ -91,6 +91,9 @@ What protects them, without anyone doing anything:
 
 - Every save is written to a temporary file, flushed and renamed, so a crash
   leaves the old version or the new one, never half a file.
+- A film that is playing is kept at every report of its player, every 5 seconds
+  (`data/watch-journal.json`): after a hard crash or a power cut it goes on about
+  5 seconds earlier.
 - Two last-good copies (`.good1`, `.good2`) sit beside every store that is not a cache.
 - A daily verified backup in `data/backups`: 7 daily, 4 weekly, 3 monthly, and a
   test restore every week.
