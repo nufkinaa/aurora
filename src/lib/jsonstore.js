@@ -299,14 +299,14 @@ class FileWriter {
   idle() { return this.inflight ? this.inflight.then(() => this.idle(), () => this.idle()) : Promise.resolve(); }
 }
 
-// Read one file as a store would: { ok, data } or { ok: false, problem }. `problem`
+// Read one file as a store would: { ok, data, raw } or { ok: false, problem }. `problem`
 // is "missing", "empty", "not valid JSON" or the shape's words.
 //
 // A file that is only LOCKED for the moment (Windows: EPERM / EBUSY / EACCES) is
 // asked for again for up to two seconds: a good store must never be "recovered" from
 // an older copy because something else was reading it during the boot.
 const READ_TRIES = 20;
-const readChecked = (file, check, { keepRaw = false } = {}) => {
+const readChecked = (file, check) => {
   let raw;
   for (let i = 0; ; i++) {
     try {
@@ -323,7 +323,7 @@ const readChecked = (file, check, { keepRaw = false } = {}) => {
   try { data = JSON.parse(marked ? raw.slice(1) : raw); } catch { return { ok: false, problem: "not valid JSON" }; }
   const bad = check ? check(data) : null;
   if (bad) return { ok: false, problem: `the wrong shape (${bad})` };
-  return { ok: true, data, marked, size: raw.length, ...(keepRaw ? { raw } : {}) };
+  return { ok: true, data, raw, marked };
 };
 
 const digest = (text) => (text.length < 4096 ? text : `${text.length}:${md5(text)}`);
@@ -713,13 +713,13 @@ class JsonStore {
   // rows could not be used).
   _loadJson(fallbackValue, override = null) {
     const file = this.filePath;
-    const live = override || readChecked(file, this._check, { keepRaw: this._digestOnLoad });
+    const live = override || readChecked(file, this._check);
     if (live.ok) {
       if (this._digestOnLoad) this.loadedMd5 = md5(live.raw);
       this._written = null;
-      this._size = live.size;
+      this._size = live.raw.length;
       if (live.marked) { this.dirty = true; this._retryLater(); } // written again without it: a backup reads the file too
-      if (this.kind !== "cache") this._noteGoodAtLoad();
+      if (this.kind !== "cache") this._noteGoodAtLoad(live.raw);
       return live.data;
     }
     if (this.kind === "cache") {
@@ -827,9 +827,12 @@ class JsonStore {
   }
 
   // A live file that just loaded fine IS a good state: make sure a copy of
-  // it exists (a settings file may not be saved again for months).
-  _noteGoodAtLoad() {
-    try { if (!this._goodSince(mtimeOf(this.filePath))) this._writeGood(fs.readFileSync(this.filePath, "utf-8")); } catch {}
+  // it exists (a settings file may not be saved again for months). A large one is
+  // copied while the server goes on starting.
+  _noteGoodAtLoad(text) {
+    if (this._goodSince(mtimeOf(this.filePath))) return;
+    if (text.length < SLICE_FROM) this._writeGood(text);
+    else this._writeGoodAsync(text);
   }
 
   // Rotate in one more last-good copy: written beside the others, read back
