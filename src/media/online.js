@@ -369,9 +369,13 @@ const refresh = async (items) => {
   let asked = 0, changed = 0;
   try {
     const now = Date.now();
+    // (data moved to another machine without its caches, or a cache emptied by hand: the words
+    // are here and name a poster that is not)
+    const there = new Set(await fs.promises.readdir(POSTER_DIR).catch(() => []));
+    const bare = (entry) => !!entry && !entry.failed && !!entry.poster && !there.has(entry.poster);
     const due = items
       .map((item) => ({ item, key: keyOfItem(item) }))
-      .filter(({ item, key }) => refreshDue(item, store.data[key], now))
+      .filter(({ item, key }) => refreshDue(item, store.data[key], now) || bare(store.data[key]))
       .sort((a, b) => (store.data[a.key].checkedAt || store.data[a.key].fetchedAt || 0) - (store.data[b.key].checkedAt || store.data[b.key].fetchedAt || 0))
       .slice(0, REFRESH_PER_DAY);
     for (const { item, key } of due) {
@@ -394,7 +398,7 @@ const refresh = async (items) => {
         }
         if (meta.posterUrl) {
           const name = crypto.createHash("md5").update(meta.posterUrl).digest("hex") + ".jpg";
-          if (name !== cur.poster) {
+          if (name !== cur.poster || !there.has(name)) {
             const poster = await cachePoster(meta.posterUrl);
             if (poster) {
               cur.poster = poster;

@@ -78,6 +78,25 @@ test("a poster that was found but could not be kept (a full disk) is looked for 
   assert.ok(name && require("../src/media/online").posterFile(name));
 });
 
+test("the house moved to another machine without its caches: the daily round brings its posters back", async (t) => {
+  const { refresh, posterFile, _internals: { store } } = require("../src/media/online");
+  const url = "https://static.tvmaze.com/uploads/moved.jpg";
+  const picture = Buffer.alloc(4096, 0x20);
+  picture.set([0xff, 0xd8, 0xff, 0xe0]);
+  const asked = t.mock.method(require("../src/lib/upstream"), "fetch", async (u) => (u === url
+    ? new Response(picture, { headers: { "content-type": "image/jpeg" } })
+    : Response.json({ name: "Moved House", genres: [], summary: "", status: "Ended", image: { original: url } })));
+  const poster = require("crypto").createHash("md5").update(url).digest("hex") + ".jpg";
+  const show = { type: "show", title: "Moved House" };
+  store.data["show|moved house"] = { matchedTitle: "Moved House", status: "Ended", poster, fetchedAt: Date.now() - 3600 * 1000 };
+  assert.equal(posterFile(poster), null);
+  await refresh([show]);
+  assert.ok(posterFile(poster));
+  const times = asked.mock.callCount();
+  await refresh([show]);
+  assert.equal(asked.mock.callCount(), times, "nothing is missing: not looked at again for a month");
+});
+
 test("a provider that throws is skipped, not fatal", async () => {
   const urls = await collect({ imdbId: "tt5", type: "show", title: "X" }, async () => { throw new Error("down"); });
   assert.deepEqual(urls, ["https://images.metahub.space/poster/medium/tt5/img"]);
