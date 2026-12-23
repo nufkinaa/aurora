@@ -229,6 +229,23 @@ const remember = (s) => {
 
 let support = null; // resolved value, once known
 let supportP = null;
+// Not a word on what this ffmpeg can do, but on the minute it was asked in (the machine was busy):
+// asked again in a quiet one, until there is an answer, or no film here would have its colours
+// before the next start. Nobody waits for it.
+const passing = (r) => !!r && !r.ok && (!!r.unsure || !/^(filters missing|no )/.test(r.why));
+const AGAIN_MS = 5 * 60 * 1000;
+let againT = null;
+const askAgain = () => {
+  clearTimeout(againT);
+  againT = setTimeout(async () => {
+    if (viewersEncode()) return askAgain();
+    if (passing(support)) supportP = Promise.resolve(await askSupport());
+    else if (support && passing(support.dv5)) await askDv5(support);
+  }, AGAIN_MS);
+  againT.unref?.();
+};
+// A timing taken beside somebody's encode takes their cores, and reads low.
+const viewersEncode = () => { try { return require("./cpuwork").viewer.busy(); } catch { return false; } };
 const measureSupport = async () => {
   const text = await io.filters();
   const zscale = text !== null && /^\s*\S+\s+zscale\s/m.test(text);
@@ -245,9 +262,8 @@ const measureSupport = async () => {
   const mpps = ((CAL_LONG - CAL_SHORT) * CAL_W * CAL_H) / 1e6 / (ms / 1000);
   return { ok: true, zscale, tonemap, mpps: Math.round(mpps) };
 };
-const probeSupport = () => {
-  if (supportP) return supportP;
-  supportP = (async () => {
+const askSupport = () =>
+  (async () => {
     if (!config.FFMPEG) return { ok: false, zscale: false, tonemap: false, mpps: 0, why: "no ffmpeg" };
     const kept = await remembered();
     if (kept) {
@@ -261,6 +277,8 @@ const probeSupport = () => {
     remember(s);
     return s;
   })().then((s) => {
+    if (passing(s)) askAgain();
+    if (passing(s) && passing(support)) return support; // (said once)
     support = s;
     const eg = (w, h, oh) => predictSpeed({ width: w, height: h, outHeight: oh, fps: 24, mpps: s.mpps }).toFixed(1);
     console.log(
@@ -270,8 +288,7 @@ const probeSupport = () => {
     );
     return s;
   });
-  return supportP;
-};
+const probeSupport = () => supportP || (supportP = askSupport());
 const supportNow = () => support;
 
 // The same two questions about profile 5's chain, asked when the first such film is:
@@ -284,7 +301,7 @@ let dv5P = null;
 const measureDv5 = async () => {
   const text = await io.filters();
   const missing = dv5.FILTERS.filter((f) => !new RegExp(`^\\s*\\S+\\s+${f}\\s`, "m").test(text || ""));
-  if (missing.length) return { ok: false, why: `no ${missing.join(", ")}` };
+  if (missing.length) return { ok: false, why: `no ${missing.join(", ")}`, ...(text === null ? { unsure: true } : {}) };
   const film = await dv5.plain();
   const vf = dv5.chain({ scale: "null", film, lut: await dv5.lutFile(film.peak) });
   const ms = {};
@@ -299,20 +316,20 @@ const measureDv5 = async () => {
   const took = (kind) => Math.max(1, ms[`${kind}:${CAL_LONG}`] - ms[`${kind}:${CAL_SHORT}`]);
   return { ok: true, speed: Math.round((took("pq") / took("dv5")) * 100) / 100 };
 };
+const askDv5 = (s) =>
+  measureDv5().catch((e) => ({ ok: false, why: e.message })).then((r) => {
+    dv5P = null;
+    if (passing(r)) askAgain();
+    if (passing(r) && passing(s.dv5)) return s.dv5; // (said once)
+    s.dv5 = r;
+    remember(s);
+    console.log(r.ok ? `[tonemap] Dolby Vision profile 5 available — ${r.speed}x the speed of the HDR10 chain` : `[tonemap] Dolby Vision profile 5 unavailable (${r.why}) — those re-encodes stay as they were`);
+    return r;
+  });
 const probeDv5 = async () => {
   const s = await probeSupport();
   if (!s.ok) return { ok: false, why: s.why };
-  if (s.dv5) return s.dv5;
-  if (!dv5P) {
-    dv5P = measureDv5().catch((e) => ({ ok: false, why: e.message })).then((r) => {
-      dv5P = null;
-      s.dv5 = r;
-      remember(s);
-      console.log(r.ok ? `[tonemap] Dolby Vision profile 5 available — ${r.speed}x the speed of the HDR10 chain` : `[tonemap] Dolby Vision profile 5 unavailable (${r.why}) — those re-encodes stay as they were`);
-      return r;
-    });
-  }
-  return dv5P;
+  return s.dv5 || dv5P || (dv5P = askDv5(s));
 };
 
 // What decide() needs for a profile 5 film ({ film, lut }: its curves and the fixed
@@ -347,10 +364,8 @@ const recalibrate = async () => {
   if (!s.ok) return s;
   // settled: what this host can do is known, nothing is run (see above)
   if (timings >= SETTLED_AFTER) return s;
-  // not while somebody's stream is being encoded: the timing would take their cores
-  // and read low anyway. Not counted as a timing either, so it is taken on a later,
-  // quieter start.
-  try { if (require("./cpuwork").viewer.busy()) return s; } catch {}
+  // (not counted as a timing, so it is taken on a later, quieter start)
+  if (viewersEncode()) return s;
   const short = await io.runChain("hlg", CAL_SHORT);
   const long = short === null ? null : await io.runChain("pq", CAL_LONG);
   if (short === null || long === null) return s;
@@ -579,6 +594,6 @@ module.exports = {
   _internals: {
     tonemapChain, defaultScale, REF_MPPS, MIN_SPEED, SETTLED_AFTER, CAL_SHORT, CAL_LONG, CAL_W, CAL_H, io,
     // tests: a new start of the server (what is in memory forgotten, the file kept)
-    restart: () => { support = null; supportP = null; dv5P = null; timings = 0; },
+    restart: () => { clearTimeout(againT); support = null; supportP = null; dv5P = null; timings = 0; },
   },
 };
