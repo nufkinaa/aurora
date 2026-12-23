@@ -193,10 +193,11 @@ const parseMp4Index = async (readRange, fileSize) => {
     const chunks = u32(co.at);
     const wide = !!tr.co64;
     if (!(chunks > 0) || co.at + 4 + chunks * (wide ? 8 : 4) > (tr.co64 || tr.stco).end) return null;
-    const chunkAt = (k) => (wide ? Number(moov.readBigUInt64BE(co.at + 4 + k * 8)) : u32(co.at + 4 + k * 4));
+    const chunkAt = (k) => (wide ? u32(co.at + 4 + k * 8) * 4294967296 + u32(co.at + 8 + k * 8) : u32(co.at + 4 + k * 4));
 
     // One pass over the samples, keeping what the sync samples need.
-    const wanted = sync ? new Set(sync) : null;
+    const wanted = sync ? new Uint8Array(count) : null;
+    if (sync) for (const i of sync) wanted[i] = 1;
     const keys = []; // { pts (track timescale), offset }
     let dts = 0;
     let ti = 0;
@@ -213,7 +214,7 @@ const parseMp4Index = async (readRange, fileSize) => {
     let off = chunkAt(0);
     let lastEnd = 0; // dts + delta of the last sample
     for (let i = 0; i < count; i++) {
-      if (!wanted || wanted.has(i)) keys.push({ pts: dts + cOff, offset: off });
+      if (!wanted || wanted[i]) keys.push({ pts: dts + cOff, offset: off });
       // advance time
       lastEnd = dts + tDelta;
       dts += tDelta;
