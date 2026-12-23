@@ -327,6 +327,9 @@ test('Something else is the next pick; at the last one, more films', async () =>
   expect(mockGroup.pick).toHaveBeenCalledWith('AB7K', 1);
   expect(words()).toContain('Beta');
   mockGroup.again.mockResolvedValue({session: swiping()});
+  await press('group.again'); // (OK pressed twice: it was meant for "Something else")
+  expect(mockGroup.again).not.toHaveBeenCalled();
+  await wait(720);
   await press('group.again');
   expect(mockGroup.again).toHaveBeenCalledWith('AB7K');
 });

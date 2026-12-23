@@ -38,7 +38,7 @@ import {useRouteShown} from '../useRouteShown';
 const {colors, fontSize, motion, radius, spacing} = theme;
 const ARC = require('../assets/arc.png');
 const QR = 184;
-// An OK meant for the page before does not start a film for the whole room.
+// An OK meant for what stood there before does not start a film, or new cards, for the whole room.
 const ARM_MS = 700;
 
 type Main = React.RefObject<{requestTVFocus?: () => void} | null>;
@@ -299,10 +299,11 @@ function Lobby({g, s, main, quiet, guest, voting, swap, letAurora, onMore}: {
 
 // ---------------------------------------------------------------- the pick
 const asItem = (c: GroupCard): HeroItem => ({id: c.id || c.imdbId || c.key, imdbId: c.imdbId, title: c.title, type: c.type, year: c.year || undefined, poster: c.poster || null, backdrop: c.backdrop || null}) as HeroItem;
-const useArmed = () => {
-  const [at] = useState(Date.now);
+const useArmed = (what?: boolean) => {
+  const since = useRef({what, at: Date.now()});
+  if (since.current.what !== what) since.current = {what, at: Date.now()};
   return (fn: () => void) => () => {
-    if (Date.now() - at >= ARM_MS) fn();
+    if (Date.now() - since.current.at >= ARM_MS) fn();
   };
 };
 
@@ -332,6 +333,7 @@ function Result({g, s, main, quiet, onMore, letAurora}: {g: Group; s: GroupSessi
   const c = pick.card;
   const r = s.result!;
   const next = hasNextPick(s);
+  const armedLast = useArmed(next); // (at the last pick "Something else" turns into "More movies" under the finger)
   useReady(s, c);
   // ("Something else" shows this one)
   const after = next ? r.picks[r.index + 1].card : null;
@@ -361,7 +363,7 @@ function Result({g, s, main, quiet, onMore, letAurora}: {g: Group; s: GroupSessi
           {next ? (
             <Btn uiId="group.next" label="Something else" busy={g.busy === 'next'} onPress={() => g.run('next', code => groupApi.pick(code, r.index + 1))} />
           ) : (
-            <Btn uiId="group.again" label="More movies" busy={g.busy === 'again'} onPress={again} />
+            <Btn uiId="group.again" label="More movies" busy={g.busy === 'again'} onPress={armedLast(again)} />
           )}
           <Btn uiId="group.more" label="" icon="more" onPress={() => onMore(others)} />
         </TVFocusGuideView>
