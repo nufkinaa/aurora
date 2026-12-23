@@ -388,7 +388,7 @@ test("alignInWorker runs the alignment off the event loop", async () => {
       assertx.deepEqual(children[1].killed, [], "not stopped while paused");
       paused = false;
       children[1].stdout.emit("data", Buffer.alloc(32000));
-      await new Promise((r) => setTimeout(r, 50));
+      await new Promise(setImmediate); // (not by the clock: on a busy PC 50 ms were the limit's 150)
       children[1].emit("close", 0, null);
       const rows = await p;
       assertx.ok(rows instanceof Float32Array);
