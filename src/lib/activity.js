@@ -26,6 +26,7 @@ const build = ({ now, clients, sessions, personOf = () => null, titleOf = () => 
       profile: c.profile || null,
       person: personOf(c.profileId, c.profile),
       ...label,
+      said: c.details || "", // (as the player says it: the page knows by it that the title is still the same)
       item: titleOf(label.title, !!label.episode),
       position: typeof c.position === "number" ? Math.round(c.position) : null,
       duration: typeof c.mediaDuration === "number" && c.mediaDuration > 0 ? Math.round(c.mediaDuration) : (s && s.duration) || null,
@@ -48,7 +49,7 @@ const build = ({ now, clients, sessions, personOf = () => null, titleOf = () => 
     const key = [c.profile || "", c.ip, d.device, d.browser, d.os].join("|");
     let g = groups.get(key);
     if (!g) groups.set(key, g = { key: c.id, tabs: 0, profile: c.profile || null, person: personOf(c.profileId, c.profile), device: d, app: c.app || null, ip: c.ip, presence: c.presence, doing: null, since: c.connectedAt });
-    g.tabs++;
+    if (g.tabs++) (g.more = g.more || [g.key]).push(c.id); // every tab's id, where there are several
     if (c.id < g.key) g.key = c.id;
     if (rank(c) > rank(g)) g.presence = c.presence;
     if (c.activity === "Watching" && c.details) g.doing = c.details;
