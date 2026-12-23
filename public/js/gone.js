@@ -4,6 +4,7 @@
 // where Play gets it again; the word that says so offers the same in one press.
 import { toast } from "./ui.js";
 import { state, isChild } from "./state.js";
+import { api, forgetWarm } from "./api.js";
 import { navigate } from "./router.js";
 
 const nameOf = (w) => (w.season != null ? `${w.title} S${w.season} E${w.episode}` : w.title);
@@ -21,4 +22,11 @@ export const playInstead = ({ was, now }) => {
   const at = was.season != null ? `?s=${was.season}&e=${was.episode}` : "";
   toast(words, null, { label: "Get it again", onClick: () => navigate(`${pageOf(was)}${at}${at ? "&" : "?"}save=1`) });
   return `${pageOf(was)}${at}`;
+};
+// The player is open on a file the server serves nothing of (its page was read a moment before
+// the file went): asked once more, and the person is told as if Play had been pressed now.
+export const askStillHere = async (player) => {
+  forgetWarm("/api/item/");
+  const gone = await api.item(player.item.id).then(() => null, (e) => (e && e.status === 404 ? e : null));
+  if (gone && !player.exited) location.replace(playInstead(gone));
 };

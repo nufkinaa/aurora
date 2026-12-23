@@ -69,6 +69,8 @@ ui.test("its file is gone: Play says which one and stands on its page, where it 
   await signIn(me);
   await goto("#/");
   await card(page, "Vanished Film").waitFor();
+  let kept = false;
+  const record = await (await fetch(`${srv.url}/api/item/${item.id}?profile=${me.id}`)).json();
   const files = fs.readdirSync(srv.root, { recursive: true }).filter((f) => /Vanished Film[^\\/]*\.mp4$/.test(f));
   assert.ok(files.length, "it landed somewhere under the test's own folder");
   for (const f of files) fs.unlinkSync(path.join(srv.root, f));
@@ -77,6 +79,17 @@ ui.test("its file is gone: Play says which one and stands on its page, where it 
   const said = page.locator("#toasts .toast", { hasText: "Vanished Film isn't on Aurora any more" });
   await said.waitFor();
   assert.equal(await said.locator(".toast-act").innerText(), "Get it again");
+  // read about a moment before the file went, as a title's page does ahead of Play: said all the same
+  await page.route(`**/api/item/${item.id}?*`, async (route) => {
+    if (kept) return route.continue();
+    kept = true;
+    await route.fulfill({ json: record });
+  });
+  await goto("#/", { selector: "[data-row-id]" });
+  await page.evaluate((id) => { location.hash = `#/play/${id}`; }, item.id);
+  await page.waitForFunction(() => location.hash === "#/discover/movie/tt9820002", null, { timeout: 30000 });
+  assert.ok(kept);
+  await page.unroute(`**/api/item/${item.id}?*`);
   // the page it had in the library
   await goto("#/", { selector: "[data-row-id]" });
   await ready(page).waitFor({ state: "detached", timeout: 15000 });

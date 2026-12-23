@@ -14,3 +14,9 @@ export const goneErr = (w: GoneTitle) => ({
   retry: false,
   again: w.imdbId ? {id: w.imdbId, imdbId: w.imdbId, type: w.type, title: w.title, season: w.season, episode: w.episode, source: 'stream' as const} : undefined,
 });
+/** Asked again when a film does not play: null, or that its file has gone. */
+export const whyNot = (id: string, profileId: string) =>
+  api.item(id, profileId, true).then(
+    () => null,
+    (e: ApiError) => (e.gone?.was ? goneErr(e.gone.was) : null),
+  );

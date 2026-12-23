@@ -2,6 +2,7 @@
 // and the way to get it again. And what came, taken off Home's "Ready to watch" (src/useMyDownloads.ts).
 const mockApi = {
   itemToPlay: jest.fn(),
+  item: jest.fn(),
   myDownloads: jest.fn(),
   downloadDismiss: jest.fn(async () => ({ok: true})),
 };
@@ -13,7 +14,7 @@ jest.mock('../../src/overlay', () => ({}));
 jest.mock('../../src/authFlow', () => ({}));
 jest.mock('../../src/navLock', () => ({}));
 
-import {goneErr, itemOf} from '../../src/playback/parts/gone';
+import {goneErr, itemOf, whyNot} from '../../src/playback/parts/gone';
 import {takeOffReady} from '../../src/useMyDownloads';
 
 const gone = (now: string | null) => Object.assign(new Error('Not found'), {status: 404, gone: {was: null, now}});
@@ -37,6 +38,16 @@ test('it has none: said by name, with the title to get again', () => {
     again: {id: 'tt1', imdbId: 'tt1', type: 'show', title: 'Night Ferry', season: 1, episode: 2, source: 'stream'},
   });
   expect(goneErr({imdbId: null, type: 'movie', title: 'Home video'}).again).toBeUndefined();
+});
+
+test('a film that does not play is asked about once more, past what is kept', async () => {
+  mockApi.item.mockResolvedValueOnce({id: 'film'});
+  expect(await whyNot('film', 'p1')).toBeNull();
+  mockApi.item.mockRejectedValueOnce(Object.assign(new Error('no line'), {status: 0}));
+  expect(await whyNot('film', 'p1')).toBeNull();
+  mockApi.item.mockRejectedValueOnce(Object.assign(new Error('Not found'), {status: 404, gone: {was: {imdbId: 'tt1', type: 'movie', title: 'Heat'}, now: null}}));
+  expect(await whyNot('film', 'p1')).toMatchObject({title: "Heat isn't on Aurora any more", retry: false});
+  expect(mockApi.item).toHaveBeenLastCalledWith('film', 'p1', true);
 });
 
 test('taken off "Ready to watch": a show with every episode that came, and Undo brings them back', async () => {

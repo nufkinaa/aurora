@@ -9,7 +9,7 @@ import {NO_FILE, Session, sleep} from '../session';
 import {refreshTuning, tuning} from '../tuning';
 import {dubFor, wayOf} from '../way';
 import {askRate, placed} from './arm';
-import {goneErr, itemOf} from './gone';
+import {goneErr, itemOf, whyNot} from './gone';
 
 // A film that is not in the library, as an item: everything after this asks nothing special of it.
 const itemOfStream = (p: Session): Item => {
@@ -41,7 +41,16 @@ const aheadOf = (p: Session, it: Item): string | null => {
 
 export const useLoad = (p: Session) => {
   const {profileId} = p;
-  const {loadTry} = p.s;
+  const {loadTry, error} = p.s;
+  // It does not play, and what was read about it may be minutes old: its file may have gone since.
+  useEffect(() => {
+    if (!error || p.isTorrent) return;
+    let live = true;
+    whyNot(p.id, profileId).then(loadErr => live && loadErr && p.set({loadErr}));
+    return () => {
+      live = false;
+    };
+  }, [p, profileId, error]);
   useEffect(() => {
     let live = true;
     p.historyUnread = false; // (read again when the title is)
