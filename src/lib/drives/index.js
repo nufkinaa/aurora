@@ -258,7 +258,7 @@ const deps = {
     if (n) store.save();
   },
   // …and its id, when it has the one of a file it replaced, what somebody said about its subtitles'
-  // timing, and the pictures of its seek bar: all but the id is kept by the file's date
+  // timing, its measured intro and credits, and the pictures of its seek bar: all but the id is kept by the file's date
   carryMade: async ({ src, dst, files: list, landed }) => {
     const beside = new Set((landed && landed.beside) || []);
     const files = new Map((list || []).map((f) => {
@@ -269,6 +269,7 @@ const deps = {
     require("../../media/idpins").moved(files);
     require("../../media/sublang").moved(files);
     require("../../media/subaudio").moved(files);
+    require("../../media/introdetect").moved(files);
     await require("../../media/scrubsprites").moved(files);
   },
 };

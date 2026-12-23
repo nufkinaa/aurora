@@ -355,6 +355,29 @@ test("a title that was replaced by another version keeps its id on the drive it 
   assert.equal(scanner.idForPath(here), id, "what people have of it is filed under this id");
 });
 
+// What was measured holds for the file's date. Every episode's sound and credits were read once
+// more after a move, and until then the player had only what the databases say of any cut.
+test("a show that is moved keeps its measured intros and credits", { timeout: 150000 }, async () => {
+  const introdetect = require("../src/media/introdetect");
+  const scanner = require("../src/media/scanner");
+  const { store, ANALYSIS_V } = introdetect._internals;
+  lowFast();
+  const file = path.join(show(A, "Measured Show"), "Season 01", "Measured Show S01E01.mkv");
+  meta = { "Measured Show": { lastPlayed: Date.now() - 200 * DAY } };
+  playing = [];
+  await fresh([A, B], { scores: { [A]: 92, [B]: 66 } });
+  scanner.scan();
+  const id = scanner.idForPath(file);
+  store.data[id] = { mtime: Math.floor(fs.statSync(file).mtimeMs), at: 1, v: ANALYSIS_V, intro: { start: 30, end: 90 }, introSource: "audio", credits: null, source: "audio" };
+  assert.deepEqual(introdetect.get(id).intro, { start: 30, end: 90 });
+  await settle();
+  const here = path.join(lib(B, "Shows"), "Measured Show", "Season 01", "Measured Show S01E01.mkv");
+  assert.ok(!fs.existsSync(file) && fs.existsSync(here), "it moved");
+  scanner.scan();
+  assert.equal(scanner.idForPath(here), id);
+  assert.deepEqual(introdetect.get(id).intro, { start: 30, end: 90 });
+});
+
 test("a title that starts playing mid-copy: the move stops, the original is untouched, the temp copy goes", { timeout: 150000 }, async (t) => {
   for (const d of [A, B]) for (const k of ["Movies", "Shows"]) fs.rmSync(lib(d, k), { recursive: true, force: true }), fs.mkdirSync(lib(d, k), { recursive: true });
   const dir = film(A, "Played Now (1995)", 20);
