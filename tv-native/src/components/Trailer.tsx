@@ -6,7 +6,7 @@
 // ancestor's opacity reaches it the same way on every Android.
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {StyleSheet, View, ViewStyle, StyleProp} from 'react-native';
-import Video, {OnBufferData, OnPlaybackStateChangedData, OnProgressData, OnVideoErrorData, SelectedTrack, SelectedTrackType, ViewType} from 'react-native-video';
+import Video, {OnBandwidthUpdateData, OnBufferData, OnPlaybackStateChangedData, OnProgressData, OnVideoErrorData, SelectedTrack, SelectedTrackType, ViewType} from 'react-native-video';
 import {lastLineKbps} from '../av';
 import {isOldTrailer, refreshTrailer, ResolvedTrailer, trailerPlayFailed} from '../trailers';
 import {track} from '../usage';
@@ -20,9 +20,11 @@ const MAX_BITRATE_SHEET = 9_000_000;
 // (a good line is supposed: the first pictures are the ones that are looked at, and on a bad line it is
 // not here in time and the picture stays. Little ahead: it may be left at any moment.)
 const HERO_BUFFERS = {initialBitrate: 9_000_000, minBufferMs: 8000, maxBufferMs: 20_000};
-// The full screen's begins in the picture the line had room for when a film last played. (Left to itself the
-// player takes it for 1 Mbit/s after every start of Aurora, and the first ten seconds are a blur.)
-const sheetBuffers = () => ({initialBitrate: Math.min(lastLineKbps() || 5000, 13_000) * 1000, minBufferMs: 15_000, maxBufferMs: 30_000});
+// The full screen's begins in the picture the line had room for when the last trailer played, or else a film,
+// which comes from nearer. (Left to itself the player takes it for 1 Mbit/s after every start of Aurora, and
+// the first ten seconds are a blur.)
+let came = 0; // bit/s, by the player's own count
+const sheetBuffers = () => ({initialBitrate: Math.min(came || (lastLineKbps() || 5000) * 1000, 13_000_000), minBufferMs: 15_000, maxBufferMs: 30_000});
 
 // 'stop' ends the player's work for good, for an owner that cannot unmount it
 // at once (Home, while its screen is frozen on the way out).
@@ -149,6 +151,13 @@ export default function TrailerFrame({
     [src, hero],
   );
 
+  const onLine = useCallback(
+    ({bitrate}: OnBandwidthUpdateData) => {
+      if (bitrate !== source.bufferConfig.initialBitrate) came = bitrate; // (until it has measured, it says what it was told)
+    },
+    [source],
+  );
+
   // (Home's: nothing of it is left, the picture stands behind it)
   if (stopped) return hero ? null : <View style={[styles.wrap, style]} pointerEvents="none" />;
   return (
@@ -181,6 +190,8 @@ export default function TrailerFrame({
         onLoad={() => onState('ready')}
         onPlaybackStateChanged={onPlaying}
         onBuffer={onBuffer}
+        reportBandwidth
+        onBandwidthUpdate={onLine}
         onProgress={onProgress}
         onEnd={() => onState('ended')}
         onError={onError}

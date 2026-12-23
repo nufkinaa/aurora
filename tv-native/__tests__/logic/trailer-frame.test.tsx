@@ -156,6 +156,24 @@ test('the first picture is as sharp as the line was when a film last played, and
   expect(await guess(3_000_000)).toBe(13_000_000); // (more than the player can count to)
 });
 
+test('…and as the last trailer came, once there was one: films come from nearer', async () => {
+  mockLine = 900_000;
+  await open();
+  await act(async () => mockVideo.onBandwidthUpdate({bitrate: 13_000_000})); // (its first guess, told back)
+  await open();
+  expect(mockVideo.source.bufferConfig.initialBitrate).toBe(13_000_000);
+  await act(async () => mockVideo.onBandwidthUpdate({bitrate: 3_100_000}));
+  mockLine = null;
+  await open();
+  expect(mockVideo.source.bufferConfig.initialBitrate).toBe(3_100_000);
+  // Home's counts too, and itself always begins sharp
+  await open({hero: true, muted: true});
+  expect(mockVideo.source.bufferConfig.initialBitrate).toBe(9_000_000);
+  await act(async () => mockVideo.onBandwidthUpdate({bitrate: 40_000_000}));
+  await open();
+  expect(mockVideo.source.bufferConfig.initialBitrate).toBe(13_000_000);
+});
+
 const window = async () => {
   const Overlays = require('../../src/components/Overlays').default;
   const {closeOverlay, openTrailer} = require('../../src/overlay');
