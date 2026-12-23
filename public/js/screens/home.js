@@ -5,12 +5,12 @@ import { api, forgetWarm } from "../api.js";
 import { state, watchState, isKids } from "../state.js";
 import { hero, playButton, moreButton, warmPicture } from "../hero.js";
 import { openCardMenu, pageOf, warmMyList } from "../cardmenu.js";
-import { shelfRow, continueRow, letGo, goOn, placeIn, timeLeft, ensureRowFilled, patchShelf } from "../components.js";
+import { shelfRow, continueRow, letGo, goOn, warmGoOn, placeIn, timeLeft, ensureRowFilled, patchShelf } from "../components.js";
 import { itemKey, locksFor, mergeHome, visibleMoves } from "../homeMerge.js";
 import { CW, cwOf, nextOf, openOn, whole } from "../homeLead.js";
 import { navigate } from "../router.js";
 import { onMessage } from "../ws.js";
-import { allowed as quietLine, fromHome as prefetchFromHome, warmTitle } from "../prefetch.js";
+import { allowed as quietLine, fromHome as prefetchFromHome, warmTitle, warmOnReach } from "../prefetch.js";
 import { homeUsable } from "../telemetry.js"; // [analytics]
 import { wrappedPromo } from "../wrappedPromo.js";
 import { ls } from "../store.js";
@@ -139,7 +139,7 @@ const leadSpec = (item, { onMore }) => {
     small: episode ? `${item.upNext ? "Up next \u00b7 " : ""}S${item.season} E${item.episode}${item.showTitle && item.title && item.title !== item.showTitle ? ` \u00b7 ${item.title}` : ""}` : [item.year, (item.genres || [])[0]].filter(Boolean).join(" \u00b7 "),
     big: length ? [share > 0 ? timeLeft(p) : fmtDuration(length), endsAt(share > 0 ? length - p.position : length)] : null,
     actions: [
-      playButton(share > 0 && p.position > 10 ? "Resume" : "Play", () => goOn(item), { "data-ui": "home.hero.play" }),
+      warmOnReach(playButton(share > 0 && p.position > 10 ? "Resume" : "Play", () => goOn(item), { "data-ui": "home.hero.play" }), () => warmGoOn(item)),
       page && el("a", { class: "btn focusable", href: page, "data-ui": "home.hero.details" }, episode ? "Episodes" : "Details"),
       more,
     ],
@@ -162,7 +162,7 @@ const pickSpec = (item, { onMore }) => {
     story: item.synopsis || null,
     actions: [
       here
-        ? playButton("Play", () => navigate(`#/play/${item.id}`), { "data-ui": "home.hero.play" })
+        ? warmOnReach(playButton("Play", () => navigate(`#/play/${item.id}`), { "data-ui": "home.hero.play" }), () => warmGoOn(item))
         : el("a", { class: "btn btn-primary focusable", href: pageOf(item), "data-ui": "home.hero.details" }, "Have a look"),
       more,
     ],

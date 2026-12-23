@@ -7,7 +7,7 @@ import { state, progressFor } from "./state.js";
 import { api } from "./api.js";
 import { attachRowArrows } from "./rowArrows.js";
 import { attachMenu, canPlay, openCardMenu, playItem } from "./cardmenu.js";
-import { warmTitle } from "./prefetch.js";
+import { warmTitle, warmStart, warmOnReach } from "./prefetch.js";
 import { warmFirst, warmAllowed, warmScrolling } from "./warm.js";
 import { land } from "./land.js";
 
@@ -40,6 +40,8 @@ export const goOn = (item) => {
   takePlace(item);
   playItem(item);
 };
+
+export const warmGoOn = (item) => { takePlace(item); warmStart(item); };
 
 // Where this person is in it: the card's own place or this tab's, the newer.
 export const placeIn = (item) => {
@@ -121,6 +123,7 @@ export const card = (item, { wide = false, eager = false, onRemove = null, remov
     // the pointer arriving, or focus, warms the title's page (once, quietly)
     const intent = () => warmTitle(item);
     for (const t of ["pointerenter", "focus", "pointerdown"]) node.addEventListener(t, intent, { passive: true });
+    if (open === goOn) warmOnReach(node, () => warmGoOn(item));
   }
   return node;
 };

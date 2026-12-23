@@ -8,7 +8,7 @@
 //   --label        names the result file: tools/ttff/.runs/<label>.jsonl (appended to)
 //   --conditions   lines to test (lib.js CONDITIONS; default: the four corners)
 //   --titles       which test files (media.js keys; default: a representative set)
-//   --modes        cold,warm,resume,next,autonext,seek (default cold,warm,resume)
+//   --modes        cold,warm,resume,next,autonext,seek,goon,goon2 (default cold,warm,resume)
 //   --runs         how many times each (default 5)
 //   --watch        seconds watched after the first frame on a thin line (default 30; 8 on a fast one)
 //   --watch-all    watch that long on a fast line too (to see a climb from a lighter start)
@@ -246,6 +246,35 @@ const main = async () => {
               await play(title, mode, () => fromPage(title, { expectFrom: at - 4 }));
               await leave();
               await inst.api.clearProgress(profile, title.id).catch(() => {});
+            } else if (mode === "goon" || mode === "goon2") {
+              // from Home: Resume on the billboard (the last thing watched), or the card of the one
+              // before it (a finger or a button is down for 90 ms; --hover: how long the mouse rests first)
+              const second = mode === "goon2";
+              const at = Math.round(title.duration * 0.4);
+              const other = second && Object.values(inst.titles).find((t) => t.id !== title.id && !t.showId);
+              await inst.api.setProgress(profile, title.id, at, title.duration);
+              if (other) { await sleep(1100); await inst.api.setProgress(profile, other.id, Math.round(other.duration * 0.4), other.duration); }
+              await page.reload({ waitUntil: "domcontentloaded" });
+              await gotoHash(page, origin, "#/", second ? '[data-kind="continue"] .card' : '[data-ui="home.hero.play"]');
+              await idle(net);
+              await sleep(thin ? 6500 : 4000);
+              await play(title, mode, async () => {
+                const el = page.locator(second ? '[data-kind="continue"] .card' : '[data-ui="home.hero.play"]').first();
+                await el.scrollIntoViewIfNeeded();
+                net.reset();
+                const since = await pageNow(page);
+                const box = await el.boundingBox();
+                await page.mouse.move(box.x + box.width / 2, box.y + Math.min(60, box.height / 2));
+                if (HOVER > 0) await sleep(HOVER);
+                await page.mouse.down();
+                await sleep(90);
+                await page.mouse.up();
+                const started = await waitPlaying(page, since, 120000);
+                await sleep(started ? watchMs : 1000);
+                return collect(page, net, since, { watchMs, expectFrom: at - 4 });
+              });
+              await leave();
+              for (const t of [title, other]) if (t) await inst.api.clearProgress(profile, t.id).catch(() => {});
             } else if (mode === "seek") {
               // far jumps: a click on the line, until a picture from there is on the screen
               // (each a row of its own; "from" is where the first picture was, against the click)
