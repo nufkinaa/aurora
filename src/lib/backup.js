@@ -506,7 +506,7 @@ const createSnapshot = async (opts) => {
     files,
   };
   const manifestBuf = Buffer.from(JSON.stringify(manifest, null, 2));
-  const gz = await gzip(tarPack([{ name: "manifest.json", data: manifestBuf, mtime: now }, ...entries]), { level: 9 });
+  const gz = await gzip(tarPack([{ name: "manifest.json", data: manifestBuf, mtime: now }, ...entries]));
 
   await fs.promises.mkdir(backupDir, { recursive: true });
   const name = nameFor(now);
