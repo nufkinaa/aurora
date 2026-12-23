@@ -298,8 +298,9 @@ export const copy = async (text, said = "Copied") => {
     ta.value = text;
     (document.querySelector("dialog[open]") || document.body).append(ta);
     ta.select();
-    document.execCommand("copy");
+    const done = document.execCommand("copy");
     ta.remove();
+    if (!done) return toast("That could not be copied. Press once more.");
   }
   toast(said);
 };

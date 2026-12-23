@@ -9,7 +9,7 @@ export const FREEUP = "/api/admin/library/freeup?days=60";
 const SORTS = {
   newest: ["Newest", (a, b) => b.addedAt - a.addedAt],
   biggest: ["Biggest", (a, b) => b.sizeBytes - a.sizeBytes],
-  unwatched: ["Nobody watched", (a, b) => a.addedAt - b.addedAt, (t) => !t.watched && !t.midway],
+  unwatched: ["Unwatched", (a, b) => a.addedAt - b.addedAt, (t) => !t.watched && !t.midway],
   az: ["A to Z", (a, b) => a.title.localeCompare(b.title)],
 };
 const about = (t) => {

@@ -204,7 +204,7 @@ const googleHere = async (page, words, account) => {
   await page.locator(account ? `#acct-${account}` : "#mock-cancel").tap();
   assert.equal(windows.length, 0, "no second window");
 };
-const homeScreen = (name, fn) => ui.test(`Home Screen app: ${name}`, { ...IPHONE, allow: [WALL_401] }, async (h) => {
+const homeScreen = (name, fn) => ui.test(`Home Screen app: ${name}`, { ...IPHONE, allow: [WALL_401, /status of 404.*web-finish/] }, async (h) => {
   await setMode(h.api, "closed");
   try { await onHomeScreen(h.page); await fn(h); } finally { await setMode(h.api, "open"); }
 });

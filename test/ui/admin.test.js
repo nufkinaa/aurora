@@ -153,6 +153,17 @@ ui.test("while people watch, a page follows them by itself: a jump in the film s
   } finally { viewer.close(); }
 });
 
+ui.test("an iPad held upright: how far somebody is stays inside its own column", { viewport: { width: 1024, height: 1366 } }, async ({ page, srv, freshProfile }) => {
+  const viewer = await watching(srv, (await freshProfile()).name, "The Upright Film");
+  try {
+    viewer.at(600);
+    await openAdmin(page, srv);
+    const clock = page.locator(".live", { hasText: "The Upright Film" }).locator(".clock");
+    await clock.waitFor();
+    assert.ok(await clock.evaluate((e) => e.lastElementChild.getBoundingClientRect().right <= e.closest(".live").getBoundingClientRect().right + 1));
+  } finally { viewer.close(); }
+});
+
 ui.test("away and back again before the other screen came: the one you are on stays", { viewport: PHONE }, async ({ page, srv }) => {
   let come;
   const file = new Promise((ok) => { come = ok; });

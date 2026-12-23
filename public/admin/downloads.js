@@ -34,7 +34,7 @@ const overRow = (j) => {
   const note = h`${j.by ? h`${nm(j.by)}, ` : ""}${when(j.doneAt || j.resolvedAt || j.at)}${j.sizeBytes ? `, ${bytes(j.sizeBytes)}` : ""}${failedOne(j) && j.error ? h`. ${j.error}` : ""}`;
   const here = j.status === "done";
   return row({
-    k: j.id, to: here && j.libraryId ? `library/title/${j.libraryId}` : null, name: nm(label(j)), note, value: END[j.status],
+    k: j.id, cls: failedOne(j) ? "under" : "", to: here && j.libraryId ? `library/title/${j.libraryId}` : null, name: nm(label(j)), note, value: END[j.status],
     act: here ? "" : h`${btn("clear", "Clear", { id: j.id, cls: "small quiet" })}${failedOne(j) ? btn("again", "Try again", { id: j.id, cls: "small glass" }) : ""}`,
   });
 };
