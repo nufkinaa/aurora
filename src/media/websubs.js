@@ -292,6 +292,24 @@ const fetchSrt = async (track) => {
   return decode(Buffer.from(await res.arrayBuffer()));
 };
 
+// The files nobody waits for, a few at a time over all titles. lib/upstream.js refuses a
+// call that has waited five seconds for its turn, or that finds 48 waiting before it, and a
+// season that lands asks for hundreds at once: its last episodes got none.
+const AT_ONCE = 4; // (of a host's 6: a player's own two files find a free place)
+let taking = 0;
+const waiting = [];
+const inTurn = async (fn) => {
+  if (taking < AT_ONCE) taking++;
+  else await new Promise((go) => waiting.push(go));
+  try {
+    return await fn();
+  } finally {
+    const next = waiting.shift();
+    if (next) next();
+    else taking--;
+  }
+};
+
 // ---------- making sure it's actually a usable subtitle ----------
 //
 // Providers hand back three things that look fine until someone tries to watch them:
@@ -412,6 +430,7 @@ const rejectReason = (srt, langKey) => {
 // Deduplicated by content here, not in list(): a title's Hebrew entries are often
 // the same file re-listed under several release names, which would fill the subtitle
 // menu with identical choices.
+// `opts.patient`: nobody is waiting for them (inTurn).
 const writeSidecars = async (tracks, videoPath, opts = {}) => {
   const fs = require("fs");
   const path = require("path");
@@ -427,7 +446,7 @@ const writeSidecars = async (tracks, videoPath, opts = {}) => {
   const fetched = await Promise.all((tracks || []).map(async (t) => {
     let raw;
     try {
-      raw = await get(t);
+      raw = await (opts.patient ? inTurn(() => get(t)) : get(t));
     } catch (e) {
       if (e.status && e.status !== 404 && e.status !== 410) failed++;
       return null;

@@ -474,7 +474,7 @@ const saveExternalSubtitles = async (job, destPath) => {
   } catch {
     return 0;
   }
-  const { written, duplicates } = await websubs.writeSidecars(tracks, destPath, { facts: { fps, duration: facts.duration } });
+  const { written, duplicates } = await websubs.writeSidecars(tracks, destPath, { facts: { fps, duration: facts.duration }, patient: true });
   if (written.length) {
     console.log(
       `[download] ${job.id.slice(0, 6)} saved ${written.length} subtitle track(s) for "${job.title}"` +

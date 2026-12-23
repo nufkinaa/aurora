@@ -165,7 +165,7 @@ const main = async () => {
     }
 
     try {
-      const res = await websubs.writeSidecars(wanted, item.file, { force: FORCE });
+      const res = await websubs.writeSidecars(wanted, item.file, { force: FORCE, patient: true });
       written += res.written.length;
       console.log(
         `${prefix} — wrote ${res.written.length}` +

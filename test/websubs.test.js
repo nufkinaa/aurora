@@ -260,6 +260,29 @@ test("a disk that fills up leaves no cut-off subtitle behind", async (t) => {
   fs.rmSync(path.dirname(video), { recursive: true, force: true });
 });
 
+test("a season that lands gets every file its providers list, and a player's own do not wait for them", async (t) => {
+  let now = 0;
+  let most = 0;
+  t.mock.method(globalThis, "fetch", async (url) => {
+    most = Math.max(most, ++now);
+    await new Promise((r) => setTimeout(r, 5));
+    now--;
+    return new Response(fakeSrt("English", url));
+  });
+  const listed = (ep, n) => Array.from({ length: n }, (_, i) => track("English", `https://subs5.strem.io/${ep}/${i}`));
+  const season = Array.from({ length: 10 }, () => tmpVideo());
+  const landing = Promise.all(season.map((v, ep) => websubs.writeSidecars(listed(ep, 16), v, { patient: true })));
+  const video = tmpVideo();
+  const press = websubs.writeSidecars(listed("player", 2), video);
+  let landed = false;
+  landing.then(() => { landed = true; });
+  assert.equal((await press).written.length, 2);
+  assert.equal(landed, false);
+  assert.deepEqual((await landing).map((r) => r.written.length), season.map(() => 16));
+  assert.ok(most <= 6, `${most} at once`);
+  for (const v of [...season, video]) fs.rmSync(path.dirname(v), { recursive: true, force: true });
+});
+
 test("a dead link is an answer; a provider that is down is not", async (t) => {
   let status = 404;
   t.mock.method(upstream, "fetch", async () => new Response("gone", { status }));
