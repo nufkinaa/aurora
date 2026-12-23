@@ -13,7 +13,10 @@
 const { describe, it } = require("node:test");
 const assert = require("node:assert");
 const { skip } = require("./support/media");
+const fs = require("fs");
 const http = require("http");
+const os = require("os");
+const path = require("path");
 const WebSocket = require("ws");
 
 const call = (srv, method, url, body) =>
@@ -106,6 +109,32 @@ describe("the server and its keeper", { concurrency: true }, () => {
       assert.match(sup.summary, /supervised by Aurora's keeper/);
     } finally {
       await srv.stop();
+    }
+  });
+
+  it("a start that fails while the code is read ends at once, and the keeper starts it again", { skip, timeout: 120000 }, async () => {
+    const { start } = require("../scripts/ui-test-server");
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-badstart-"));
+    // (the first time only, as when a virus scanner looks at a file an update just brought)
+    const held = path.join(dir, "held.js");
+    fs.writeFileSync(held, `const fs = require("fs"), path = require("path"), M = require("module"), load = M._load;
+      const said = path.join(${JSON.stringify(dir)}, "once");
+      M._load = function (id, ...rest) {
+        if (id === "./src/media/dv5" && !fs.existsSync(said)) {
+          fs.writeFileSync(said, "");
+          throw Object.assign(new Error("EBUSY: resource busy or locked, open 'dv5.js'"), { code: "EBUSY" });
+        }
+        return load.call(this, id, ...rest);
+      };`);
+    let srv = null;
+    try {
+      srv = await start({ keeper: { set: { probeEveryMs: 500, baseDelayMs: 200 } }, waitForLibrary: false, preload: [held] });
+      assert.ok(fs.existsSync(path.join(dir, "once")), "the first start did fail");
+      const h = await call(srv, "GET", "/api/admin/health");
+      assert.equal(h.body.supervisor.lastExit.reason, "crash");
+    } finally {
+      if (srv) await srv.stop();
+      fs.rmSync(dir, { recursive: true, force: true });
     }
   });
 
