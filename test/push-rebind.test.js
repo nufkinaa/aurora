@@ -24,6 +24,7 @@ const { store, keyOf } = push._internals;
 store.save = () => {};
 
 // the sender, stubbed: every "push" is a line in this list
+const until = require("./support/until");
 const sent = [];
 const realFetch = global.fetch;
 const stubFetch = () => {
@@ -204,7 +205,7 @@ test("\"Notifications are on for this device\" is said on the device they were s
   withRoutes(async (post) => {
     await post("/push", { endpoint: EP });
     assert.equal((await post("/push", { endpoint: EP2, test: true })).status, 200);
-    await flush();
+    await until(() => sent.length, "the message leaves", 5000);
     assert.deepEqual(sent, [EP2]);
     assert.deepEqual(push.takePending(keyOf(EP)), []);
     assert.deepEqual(push.takePending(keyOf(EP2)).map((m) => m.body), ["Notifications are on for this device."]);
@@ -215,26 +216,51 @@ test("three episodes land at once: the phone is called once and reads all three;
   const topics = [];
   global.fetch = async (url, init) => { topics.push(new Headers(init.headers).get("topic")); return new Response(null, { status: 201 }); };
   try {
+    const calls = (n) => until(() => topics.length === n, `${n} calls`, 5000);
     push.subscribe("p-a", EP, "ua");
     for (const e of [1, 2, 3]) push.send("p-a", { title: `Haven · S1 E${e}`, tag: `dl-${e}` });
+    await calls(1);
     await flush();
     assert.equal(topics.length, 1, "a second call would find nothing left and say \"Something new is ready\"");
     assert.ok(/^[\w-]{1,32}$/.test(topics[0]), "of the calls a phone was off for, the push service keeps the last");
     assert.equal(push.takePending(keyOf(EP)).length, 3);
     push.send("p-a", { title: "Haven · S1 E4", tag: "dl-4" });
-    await flush();
-    assert.equal(topics.length, 2);
+    await calls(2);
 
     // a call that did not go out does not hold the next one back
     push.takePending(keyOf(EP));
     global.fetch = async () => { topics.push(null); throw new Error("no line"); };
     push.send("p-a", { title: "Haven · S1 E5" });
+    await calls(3);
     await flush();
     push.send("p-a", { title: "Haven · S1 E6" });
-    await flush();
-    assert.equal(topics.length, 4);
+    await calls(4);
   } finally {
     global.fetch = realFetch;
     reset();
   }
 });
+
+test("a phone signed out from another device hears nothing more; the device that is still signed in does", () =>
+  withRoutes(async (post) => {
+    const lost = sessions.create("p-open", { kind: "web" });
+    const here = sessions.create("p-open", { kind: "web" });
+    await post("/push", { endpoint: EP }, { "X-Session": lost });
+    await post("/push", { endpoint: EP2 }, { "X-Session": here });
+    assert.equal(push.countFor("p-open"), 2);
+    const out = await (await post("/signout-everywhere", {}, { "X-Session": here })).json();
+    assert.equal(out.ended, 1);
+    push.send("p-open", { title: "Dana recommended Arrival" });
+    await until(() => sent.length, "the message leaves", 5000);
+    assert.deepEqual(sent, [EP2]);
+    assert.deepEqual(push.takePending(keyOf(EP)), []);
+    // a username taken in Settings replaces the sign-in, not the person
+    const named = sessions.create("p-open", { kind: "web" });
+    sessions.revoke(here);
+    push.signedInAgain(here, named);
+    assert.equal(push.countFor("p-open"), 1);
+    // somebody else's sign-in in this browser is not this person's
+    const other = sessions.create("p-b", { kind: "web" });
+    await post("/push", { endpoint: EP }, { "X-Session": other });
+    assert.equal(push.countFor("p-open"), 2);
+  }));

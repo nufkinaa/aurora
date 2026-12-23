@@ -6,7 +6,9 @@
 // sha256 of the subscription's endpoint, which only that browser and this server
 // know.
 //
-// Subscriptions belong to a profile; a push service that answers 404/410 drops the subscription.
+// Subscriptions belong to a profile, and to the sign-in they were made with: signed out
+// from elsewhere (a lost phone, Kick, a new password), a device is told nothing more. A push
+// service that answers 404/410 drops the subscription.
 "use strict";
 const path = require("path");
 const crypto = require("crypto");
@@ -124,7 +126,8 @@ const pruneBadSubs = (data = store.data, extraHosts = config.PUSH_HOSTS) => {
   }
 }
 
-const subscribe = (profileId, endpoint, ua, origin) => {
+// `session`: the stored key of the sign-in this browser asked with, null without one.
+const subscribe = (profileId, endpoint, ua, origin, session = null) => {
   if (!profileId || !okEndpoint(endpoint)) return { error: "bad subscription" };
   const key = keyOf(endpoint);
   // One browser, one profile: the same endpoint filed again moves to whoever files it
@@ -133,7 +136,7 @@ const subscribe = (profileId, endpoint, ua, origin) => {
   const was = (store.data.subs || []).find((s) => s.key === key);
   if (was && was.profileId !== profileId && store.data.pending) delete store.data.pending[key];
   store.data.subs = (store.data.subs || []).filter((s) => s.key !== key);
-  store.data.subs.push({ key, endpoint, profileId, ua: String(ua || "").slice(0, 160), origin: /^https:\/\//.test(String(origin || "")) ? String(origin).slice(0, 200) : null, at: Date.now() });
+  store.data.subs.push({ key, endpoint, profileId, session, ua: String(ua || "").slice(0, 160), origin: /^https:\/\//.test(String(origin || "")) ? String(origin).slice(0, 200) : null, at: Date.now() });
   store.save();
   return { ok: true };
 };
@@ -151,7 +154,21 @@ const dropProfile = (profileId) => {
   for (const s of (store.data.subs || []).filter((x) => x.profileId === profileId)) unsubscribe(s.endpoint);
 };
 
-const countFor = (profileId) => (store.data.subs || []).filter((s) => s.profileId === profileId).length;
+// This browser's sign-in was replaced where it stands (a username taken in Settings).
+const signedInAgain = (oldSid, sid) => {
+  const { hash } = require("./sessions")._internals;
+  const mine = (store.data.subs || []).filter((s) => s.session === hash(oldSid));
+  for (const s of mine) s.session = sid ? hash(sid) : null;
+  if (mine.length) store.save();
+};
+
+const subsOf = (profileId) => {
+  const signedIn = new Set(require("./sessions").listFor(profileId).map((r) => r.key));
+  const mine = (store.data.subs || []).filter((s) => s.profileId === profileId);
+  for (const s of mine) if (s.session && !signedIn.has(s.session)) unsubscribe(s.endpoint);
+  return mine.filter((s) => !s.session || signedIn.has(s.session));
+};
+const countFor = (profileId) => subsOf(profileId).length;
 
 // What the service worker reads when the tickle lands — and clears.
 const takePending = (key) => {
@@ -220,7 +237,6 @@ const tell = (subs, msg) => {
   for (const s of subs) tickle(s); // fire-and-forget
   return subs.length;
 };
-const subsOf = (profileId) => (store.data.subs || []).filter((s) => s.profileId === profileId);
 // To every device this profile switched on.
 const send = (profileId, msg) => tell(subsOf(profileId), msg);
 
@@ -249,6 +265,7 @@ module.exports = {
   sendToKey,
   publicKey: () => vapid().publicKey,
   subscribe,
+  signedInAgain,
   unsubscribe,
   dropProfile,
   countFor,
