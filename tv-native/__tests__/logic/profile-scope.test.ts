@@ -69,6 +69,7 @@ const PROFILE: Record<string, string[]> = {
 
 // file → variable → why it is NOT a profile's
 const DEVICE: Record<string, Record<string, string>> = {
+  'led.ts': {led: 'which suggestion led Home last, by profile and only ever read for that one (it is kept on the box besides)'},
   'useMyList.ts': {shown: 'how many pages show it now'},
   'pageAhead.ts': {made: 'counts the pages made ahead, for their keys'},
   'character.tsx': {byId: "a constant (Aurora's own faces, by their emoji)", pictures: "the app's own pictures of them"},
@@ -236,6 +237,7 @@ const DEVICE: Record<string, Record<string, string>> = {
   'playback/way.ts': {whole: 'files that did not begin in pieces (the files’, not a person’s)'},
   'playback/tuning.ts': {current: 'what the server said about how a film starts (the admin’s, not a person’s)', asked: 'a debounce stamp'},
   'perfTier.ts': {
+    judged: 'whether this box has been judged in this run',
     lite: 'what this box can do',
     measuring: 'frame monitor',
     lowRamWhy: 'what this box can do',
