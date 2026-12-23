@@ -79,7 +79,7 @@ One entry per **kind of thing that went wrong**, with a count — forty failed p
 
 | Field | Meaning |
 |---|---|
-| `k` | the kind: `js` uncaught error · `promise` unhandled rejection · `console` console.error / console.warn · `http` a request answered ≥ 400 or not at all · `img` a picture that would not load · `media` the video element, hls.js or ExoPlayer · `sw` service worker · `stall` the main/JS thread or the player stood still · `crash` the last run ended while on screen · `mem` the system asked for memory back · `ws` the live socket · `update` the TV's self-update |
+| `k` | the kind: `js` uncaught error · `promise` unhandled rejection · `console` console.error / console.warn · `http` a request answered ≥ 400 or not at all · `img` a picture that would not load · `media` the video element, hls.js or ExoPlayer · `sw` service worker · `stall` the main/JS thread or the player stood still · `crash` the last run ended while on screen (an uncaught error that closed the app is said by the next run, as `js` with `fatal`) · `mem` the system asked for memory back · `ws` the live socket · `update` the TV's self-update |
 | `l` | `error` or `warn` |
 | `m` | the reduced message. For `http` and `img`: the method and the address's shape — the server builds the sentence (`GET /api/item/:id → 404`) itself |
 | `s` | where, website only: the first two frames in the app's own files as `screens/player.js:onStall` — no line, column, host or version stamp. The TV sends none (Hermes stacks are byte offsets) |

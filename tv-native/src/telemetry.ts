@@ -37,6 +37,7 @@ import {
   Report,
   Timers,
   idleNow,
+  normMessage,
   playPath,
   urlPattern,
   ControlRow,
@@ -109,20 +110,24 @@ export const uiHit = (id: string, input: 'remote' | 'touch' = 'remote') => {
 };
 
 // ---------- errors ----------
-const note = (kind: Kind, level: Level, message: unknown, o: {ctx?: Record<string, number> | null; raw?: boolean} = {}) => {
+const note = (kind: Kind, level: Level, message: unknown, o: {ctx?: Record<string, number> | null; raw?: boolean; screen?: string} = {}) => {
   // [report trail] what went wrong, as a report will tell it (requests are the trail's own: api.ts)
   if (kind !== 'http') trail('err', {w: kind, lv: level === 'warn' ? 'warn' : undefined, m: String(message), st: o.ctx?.status, code: o.ctx?.code});
   if (off) return;
   try {
-    if (book.add(kind, level, message, {screen, ctx: o.ctx || null, raw: !!o.raw})) poke();
+    if (book.add(kind, level, message, {screen: o.screen || screen, ctx: o.ctx || null, raw: !!o.raw})) poke();
   } catch {}
 };
 /** reportError('media', 'player error', {ctx: {code: 4003}}) */
 export const reportError = (kind: Kind, message: unknown, o: {level?: Level; ctx?: Record<string, number> | null} = {}) =>
   note(kind, o.level || 'error', message, {ctx: o.ctx});
 
-/** An uncaught JS error (errors.ts' global handler, through usage.trackError). */
-export const jsError = (message: unknown, fatal?: boolean) => note('js', 'error', message, {ctx: fatal ? {fatal: 1} : null});
+/** An uncaught JS error (errors.ts' global handler, through usage.trackError). A fatal one closes the app
+ *  before a batch leaves: its reduced words are left with the marker below, and the next run says them. */
+export const jsError = (message: unknown, fatal?: boolean) => {
+  note('js', 'error', message, {ctx: fatal ? {fatal: 1} : null});
+  if (fatal && !off) markRun(inPlayer ? 'play' : 'fg', normMessage(message));
+};
 
 /** A request the server refused, or that never arrived (api.ts): by its shape. */
 export const httpFailed = (method: string | undefined, path: string, status: number) => {
@@ -258,10 +263,10 @@ setInterval(() => {
 // the system killing a frozen app, or the power going. (Power cuts make this
 // a warning, not an error; it is the COUNT across boxes that says "crash".)
 let runState = '';
-const markRun = (state: string) => {
-  if (state === runState) return;
+const markRun = (state: string, died?: string) => {
+  if (state === runState && !died) return;
   runState = state;
-  AsyncStorage.setItem(K_RUN, JSON.stringify({s: state, v: version})).catch(() => {});
+  AsyncStorage.setItem(K_RUN, JSON.stringify({s: state, v: version, ...(died ? {m: died, r: screen} : {})})).catch(() => {});
 };
 /** The app is about to be replaced or closed on purpose (update.ts): not a crash. */
 export const cleanExit = () => markRun('bg');
@@ -293,6 +298,7 @@ const boot = async () => {
       const run = r ? JSON.parse(r) : null;
       if (run && (run.s === 'fg' || run.s === 'play') && run.v === version) {
         note('crash', 'warn', run.s === 'play' ? 'the last run ended while playing' : 'the last run ended while on screen', {raw: true});
+        if (run.m) note('js', 'error', run.m, {ctx: {fatal: 1}, screen: run.r}); // (what it died of)
       }
     } catch {}
   } catch {

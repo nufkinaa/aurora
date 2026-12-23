@@ -265,3 +265,28 @@ test('…and as ever: straight onto Home, and from the wall to Home', async () =
   expect(timed('app_start_home')).toEqual([1500]);
   expect(timed('gate_home')).toEqual([700]);
 });
+
+test('an error that closes the app is told by the next run: this one is gone before a batch leaves', async () => {
+  const first = boot();
+  await wait(100);
+  first.enter('ann');
+  first.tel.setScreen('tv:player');
+  first.usage.trackError('Cannot read property "duration" of undefined', true);
+  await wait(0);
+  expect(sent).toEqual([]);
+  const next = boot(new Map(first.store));
+  await wait(100);
+  next.enter('ann');
+  await wait(21000);
+  expect(sent[0].tel?.e?.map(e => [e.k, e.m, e.c?.fatal, (e as {r?: string}).r])).toEqual([
+    ['crash', 'the last run ended while playing', undefined, 'tv:start'],
+    ['js', "Cannot read property 'duration' of undefined", 1, 'tv:player'],
+  ]);
+  // (once)
+  sent = [];
+  const third = boot(new Map(next.store));
+  await wait(100);
+  third.enter('ann');
+  await wait(21000);
+  expect(kinds(sent[0])).toEqual(['the last run ended while on screen']);
+});
