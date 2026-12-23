@@ -39,3 +39,13 @@ test("metadata: airing shows are re-checked daily, everything else monthly, fail
   assert.equal(online.refreshDue(show, { status: "Running", fetchedAt: now - 48 * H, checkedAt: now - H }, now), false, "a check with no change still counts");
   assert.equal(online.refreshDue(show, { failed: true, fetchedAt: 0 }, now), false);
 });
+
+test("the round: the household's backup first, the task that takes hours last", () => {
+  // server.js runs them in the order it names them. An evening is shorter than the last one:
+  // what stood behind it was never done on a computer that is switched off for the night.
+  const server = require("fs").readFileSync(require("path").join(__dirname, "..", "server.js"), "utf8");
+  const names = [...server.matchAll(/daily\.register\("([^"]+)"/g)].map((m) => m[1]);
+  assert.ok(names.length >= 8, names.join());
+  assert.equal(names[0], "backup");
+  assert.equal(names.at(-1), "skip-timestamps");
+});

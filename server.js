@@ -562,16 +562,17 @@ require("./src/media/dv5").start();
 // The daily round asks the outside world again: skip timestamps for the library and
 // recently streamed episodes, library metadata and art. Episode lists and catalogue
 // rows expire by themselves (6 to 24 h).
+// One after the other, in this order: a computer that is on for an evening does the
+// household's own first, and gets as far with the last one, which takes hours, as it gets.
 {
   const daily = require("./src/lib/daily");
-  daily.register("skip-timestamps", () => require("./src/media/introdetect").refreshFromDatabases());
-  daily.register("library-metadata", () => online.refresh(scanner.allItems()));
   // One verified snapshot a day of what cannot be rebuilt — profiles, watch
   // state, sign-ins, settings, config (lib/backup.js; restore steps there).
   daily.register("backup", () => require("./src/lib/backup").runDaily());
   // …and once a week the newest snapshot is proved restorable: unpacked into
   // a temporary folder, read as the server would read it, counted, removed.
   daily.register("backup-drill", () => require("./src/lib/backup").drillIfDue());
+  daily.register("library-metadata", () => online.refresh(scanner.allItems()));
   // older than 90 days, or from / to a profile that is gone
   daily.register("household-recs", () => require("./src/media/household").instance().daily());
   // The recommender's knowledge of titles (media/recs): what people watched, the
@@ -584,6 +585,8 @@ require("./src/media/dv5").start();
   daily.register("calendar", () => require("./src/media/calendar").refresh());
   // what the subtitle stores remember about files deleted two weeks ago
   daily.register("gone-files", () => require("./src/lib/gonefiles").daily());
+  // (every episode, a second each)
+  daily.register("skip-timestamps", () => require("./src/media/introdetect").refreshFromDatabases());
   daily.start();
 }
 // Search: the well-known titles (on disk, refreshed weekly off the request path),
