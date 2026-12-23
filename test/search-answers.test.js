@@ -123,6 +123,16 @@ test("a Hebrew name with its year: the catalogue is asked for the name as it is 
   assert.deepEqual(asked, ["her 2013", "her"]);
 });
 
+test("a name with a dash is asked of the catalogue as one word too: as it is written, without its year", async () => {
+  const asked = [];
+  house({ live: async (q) => { asked.push(q); return { movies: q === "walle" ? [cat("movie", "WALL·E", 2008, "tt0910970")] : [], shows: [] }; } });
+  const first = async (q) => { asked.length = 0; return titles(await find(q, { wait: true, noHebrewFallback: true })); };
+  assert.deepEqual(await first("wall-e 2008"), ["WALL·E"]);
+  assert.deepEqual(asked, ["wall e 2008", "wall e", "walle"]);
+  await first("ספיידר-מן");
+  assert.deepEqual(asked, ["ספיידר מן", "ספיידרמן"], "(its last letter as it stands at the end of a word)");
+});
+
 test("two Hebrew searches within the hour are two questions to the catalogue", async () => {
   const discover = require("../src/media/discover");
   const asked = [];

@@ -1409,8 +1409,9 @@ const search = async (q, opts = {}) => {
   // does not understand "her 2013").
   const asks = [liveText(Q.text)];
   if (Q.baseText) asks.push(asks[0].replace(/ \d{4}$/, "")); // (as written: Q's own words have no final letters, "ספיידרמנ")
-  // "WALL·E", "wall-e": the catalogue knows it as one word
-  const joined = /[\p{L}\p{N}][·•.\-][\p{L}\p{N}]/u.test(Q.text) && Q.words.length <= 3 ? Q.f.raw.q : null;
+  // "WALL·E", "wall-e 2008": the catalogue knows it as one word (its year is none of it)
+  const name = asks[asks.length - 1].split(" ");
+  const joined = /[\p{L}\p{N}][·•.\-][\p{L}\p{N}]/u.test(Q.text) && name.length <= 3 ? name.join("").replace(/['’&]/g, "").toLowerCase() : null;
   if (joined && !asks.includes(joined)) asks.push(joined);
   const lives = [];
   for (const ask of asks) {
