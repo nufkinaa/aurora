@@ -5,6 +5,7 @@ const storage = require('./async-storage-stub').default;
 
 import {api} from '../../src/api';
 import * as sync from '../../src/personSync';
+import {loadPrefs, savePrefs} from '../../src/storage';
 
 const {_personInternals, enterPerson, leavePerson, onPersonPrefs, personNow, refreshPerson, setPersonPref} = sync;
 type Said = Record<string, unknown>;
@@ -142,4 +143,11 @@ test('nothing changed is nothing written to the box', async () => {
   await answer(reads);
   expect(personNow()!.subLang).toBe('he');
   expect(wrote).not.toHaveBeenCalled();
+});
+
+test('a page that was open all the while saves its own setting, not its old copy of the others', async () => {
+  const old = await loadPrefs();
+  await savePrefs({...old, lastSubSet: true, lastSubLang: 'he'}); // the player, meanwhile
+  await savePrefs({downloadNotices: false} as never);
+  expect(await loadPrefs()).toMatchObject({lastSubSet: true, lastSubLang: 'he', downloadNotices: false, cueSize: 'M'});
 });

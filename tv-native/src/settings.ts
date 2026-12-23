@@ -23,7 +23,7 @@ export function usePrefs() {
     setPrefs(cur => ({...cur, ...values}));
     const theirs = readPerson(values);
     if (Object.keys(theirs).length) setPersonPrefs(theirs);
-    if (Object.keys(values).some(k => !(k in theirs))) loadPrefs().then(box => savePrefs({...box, ...values}));
+    if (Object.keys(values).some(k => !(k in theirs))) savePrefs(values);
     if (values.usageStats !== undefined) setUsageEnabled(values.usageStats);
   }, []);
   return {prefs, save};
