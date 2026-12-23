@@ -99,12 +99,15 @@ export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnd
       setImdbId(which);
       if (!which) setAsked(true);
     })();
-    const slow = setTimeout(() => on && setLate(true), LATE_MS);
     return () => {
       on = false;
-      clearTimeout(slow);
     };
   }, [profileId, tries]);
+  useEffect(() => {
+    if (asked) return;
+    const slow = setTimeout(() => setLate(true), LATE_MS);
+    return () => clearTimeout(slow);
+  }, [asked]);
 
   // ---- the catalogue's half ----------------------------------------------------------------------------------
   useEffect(() => {
