@@ -77,6 +77,18 @@ test("the calendar's films: what is new or still to come in the collection of on
   assert.deepEqual(calls, []);
 });
 
+test("a film that was still to come is part of it from its day on, before anybody asks TMDB again", async () => {
+  const hit = tmdb._internals.db().data.colls[10];
+  const was = hit.soon;
+  try {
+    hit.soon = was.map((m) => ({ ...m, date: new Date().toISOString().slice(0, 10) }));
+    calls.length = 0;
+    assert.deepEqual(tmdb.cachedFor("tt0000001").orders.release.map((e) => e.imdbId), ["tt0000001", "tt0000002", "tt0000003"]);
+    assert.deepEqual((await tmdb.forTitle("tt0000001")).entries.map((e) => e.imdbId), ["tt0000001", "tt0000002", "tt0000003"]);
+    assert.deepEqual(calls, []);
+  } finally { hit.soon = was; }
+});
+
 test("a film in no collection is remembered as such; one TMDB cannot place is not", async () => {
   calls.length = 0;
   assert.equal(await tmdb.forTitle("tt0000077"), null);

@@ -8,8 +8,8 @@
 // The shape is the curated one (index.js build()), so logic.js serves both:
 //   { id: "tmdb-<collectionId>", name, the: false, priority: 0, source: "tmdb",
 //     tmdbCollection, orders: { release: [entry…] }, sources }
-// Films not out yet are not in it: there is nothing to play. The calendar asks for
-// them with latestOf().
+// Films not out yet are not in it: there is nothing to play. They are kept apart
+// (`soon`) until their day comes; the calendar asks for them with latestOf().
 "use strict";
 const path = require("path");
 const config = require("../../config");
@@ -33,22 +33,25 @@ const SAVE_WITHIN_MS = 60 * 1000;
 // "The Matrix Collection" → "The Matrix"; "Toy Story - Coleção" stays as it is
 const cleanName = (name) => String(name || "").replace(/\s+(?:Collection|Saga|Series)$/i, "").trim() || String(name || "");
 
-const asFranchise = (collId, hit) =>
-  hit && Array.isArray(hit.parts) && hit.parts.length > 1
-    ? {
-        id: `tmdb-${collId}`,
-        name: cleanName(hit.name),
-        the: false,
-        priority: 0,
-        source: "tmdb",
-        tmdbCollection: Number(collId),
-        entries: hit.parts,
-        orders: { release: hit.parts },
-        sources: [`https://www.themoviedb.org/collection/${collId}`],
-      }
-    : null;
-
 const today = () => new Date().toISOString().slice(0, 10);
+
+const asFranchise = (collId, hit) => {
+  if (!hit || !Array.isArray(hit.parts)) return null;
+  const now = today();
+  const out = [...hit.parts, ...(hit.soon || []).filter((m) => m.date <= now)];
+  if (out.length < 2) return null;
+  return {
+    id: `tmdb-${collId}`,
+    name: cleanName(hit.name),
+    the: false,
+    priority: 0,
+    source: "tmdb",
+    tmdbCollection: Number(collId),
+    entries: out,
+    orders: { release: out },
+    sources: [`https://www.themoviedb.org/collection/${collId}`],
+  };
+};
 
 // One collection by id, fetched when it is not cached (or is old). → franchise | null
 const collection = async (collId, { network = true } = {}) => {
