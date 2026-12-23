@@ -252,6 +252,13 @@ test("a library folder inside another one is no title of the outer one", () => {
   assert.deepEqual(scanner.index.shows.map((s) => s.title), ["Delta", "Gamma"]);
 });
 
+test("a film called by a year is not of that year", () => {
+  const years = { "1917": null, "2012 2009": 2009, "1917 (2019)": 2019, "Death Race 1975": 1975, "Death Race 2000 1975": 1975, "2001 A Space Odyssey 1968": 1968, "1999 - The Matrix": 1999, "Planet 2005-2012": 2005 };
+  for (const name of Object.keys(years)) put(movies, name, `${name}.mkv`);
+  scanner.scan();
+  for (const m of scanner.index.movies) assert.equal(m.year, years[path.basename(scanner.resolve(m.id).path, ".mkv")], m.title);
+});
+
 // ---------- a library folder whose drive is away (lib/libroots.js) ----------
 test("the empty mount point of a drive that is not mounted is no emptied library", async () => {
   const libroots = H.S("lib/libroots");

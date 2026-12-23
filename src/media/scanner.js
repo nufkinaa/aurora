@@ -213,7 +213,9 @@ const extractYear = (name) => {
   const m = name.match(/\(((?:19|20)\d{2})\)/);
   if (m) return parseInt(m[1], 10);
   const next = new Date().getFullYear() + 1;
-  return (name.match(/\b(?:19|20)\d{2}\b/g) || []).map(Number).find((y) => y <= next) || null;
+  // (a title may be a year: "1923", "1917 2019", "Wonder Woman 1984 2020", "2001 A Space Odyssey 1968")
+  const rest = name.replace(/^\s*(?:19|20)\d{2}(?=\s*$|.*\b(?:19|20)\d{2}\b)|\b(?:19|20)\d{2}(?=[\s._]+(?:19|20)\d{2}\b)/, "");
+  return (rest.match(/\b(?:19|20)\d{2}\b/g) || []).map(Number).find((y) => y <= next) || null;
 };
 
 const cleanTitle = (name) =>
