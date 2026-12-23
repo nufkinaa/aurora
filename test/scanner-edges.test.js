@@ -91,6 +91,15 @@ test("a film and a show in folders of one name have each their own poster", () =
   assert.equal(pictureOf(show("Fargo")), b);
 });
 
+test("a file that is still being copied is dated again at the next walk, though its folder has not changed", async () => {
+  const f = put(movies, "Copied (2010)", "Copied (2010).mp4");
+  await scanner.scanAsync({ full: true });
+  assert.equal(film("Copied").sizeBytes, fs.statSync(f).size);
+  fs.appendFileSync(f, "the rest of it");
+  await scanner.scanAsync();
+  assert.equal(film("Copied").sizeBytes, fs.statSync(f).size);
+});
+
 // ---------- a library folder whose drive is away (lib/libroots.js) ----------
 test("the empty mount point of a drive that is not mounted is no emptied library", async () => {
   const libroots = H.S("lib/libroots");

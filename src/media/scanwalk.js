@@ -11,12 +11,15 @@
 //                     dates: one stat instead of one per file. The listing is
 //                     always read, as some file systems do not date folders. A
 //                     file rewritten in place is missed: every few walks are full.
+//                     A file that was new then may have been in the middle of being
+//                     copied, which does not date its folder: looked at again.
 //   patching(prev, { movies, shows, statExts, folders }) -> snapshot, in steps (lib/slices.js)
 //     prev again, with only the title folders in `folders` read anew, and those
 //     that appeared in or left a root. Null: one could not be placed, walk it all.
 //   keep(prev, snap, folder)
 //     what prev knew of a folder and everything in it, put into snap
 //   snapshot = {
+//     at:    when it was begun
 //     dirs:  { [folder]: [[name, kind], ...] }   kind 1 folder, 2 file, 0 other
 //     dirAt: { [folder]: mtimeMs }               (folders it could read)
 //     files: { [file]: [size, mtimeMs] }         (statExts only)
@@ -36,6 +39,7 @@ const FILE = 2;
 
 // An error that says "it is not there" or "not for you"; any other is the drive's.
 const GONE = /^(ENOENT|ENOTDIR|EPERM|EACCES)$/;
+const FRESH_MS = 10 * 60 * 1000;
 
 const reader = ({ movies = [], shows = [], statExts = [], prev = null, skipUnchanged = false }) => {
   const exts = new Set(statExts.map((e) => String(e).toLowerCase()));
@@ -46,7 +50,7 @@ const reader = ({ movies = [], shows = [], statExts = [], prev = null, skipUncha
   const calls = { readdir: 0, stat: 0 };
   const roots = new Set([...movies, ...shows]);
   const usable = skipUnchanged && prev && prev.dirs && prev.dirAt && prev.files;
-  const out = { dirs, dirAt, files, sums, devs: {}, unread: [], exts: [...exts], calls, reused: 0 };
+  const out = { at: Date.now(), dirs, dirAt, files, sums, devs: {}, unread: [], exts: [...exts], calls, reused: 0 };
 
   const statFile = (abs, dir) => {
     calls.stat++;
@@ -85,7 +89,7 @@ const reader = ({ movies = [], shows = [], statExts = [], prev = null, skipUncha
       if (kind !== FILE || !exts.has(path.extname(name).toLowerCase())) continue;
       const abs = path.join(dir, name);
       const known = same ? prev.files[abs] : null;
-      if (known) files[abs] = known;
+      if (known && prev.at - known[1] > FRESH_MS) files[abs] = known;
       else statFile(abs, dir);
     }
     sums[dir] = sumOf(dir, list, files);
