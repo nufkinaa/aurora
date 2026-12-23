@@ -180,11 +180,12 @@ type Seen = HeroItem & {newEpisode?: boolean; newEpisodeCount?: number};
 export function lotsOf(d: MyListData, by: ListView) {
   const fresh = freshShows(d.cal, d.state);
   const {next, seen} = ordered(d.items, by, fresh, finishedOf(d.state));
-  const progress = d.state?.progress || {};
+  const {progress = {}, streamProgress = {}} = d.state || {};
   const said = (i: HeroItem): Seen => {
     const news = i.type === 'show' && i.imdbId ? fresh.get(i.imdbId) : null;
     if (news) return {...i, newEpisode: true, newEpisodeCount: news.count};
-    const p = i.type !== 'show' && progress[i.id];
+    // (a film that is not here is known by its title)
+    const p = i.type !== 'show' && (progress[i.id] || streamProgress[i.imdbId || '']);
     return p && !p.finished ? {...i, progress: p} : i;
   };
   return {next: next.map(said), seen};

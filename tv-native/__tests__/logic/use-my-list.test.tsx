@@ -120,6 +120,14 @@ test('a watched film stays with the watched when how far each is cannot be read'
   expect(lots()).toEqual([[['b', 50]], ['a']]);
 });
 
+test('a film that was begun and is not here any more says how far it is', async () => {
+  const gone = film('disc:tt77', {imdbId: 'tt77', source: 'stream'});
+  mockList.mockResolvedValue({items: [gone, film('b')]});
+  mockState.mockResolvedValue({progress: {b: {position: 50, duration: 100}}, streamProgress: {tt77: {position: 30, duration: 100}}});
+  await enter();
+  expect(lotsOf(l.data!, l.view).next.map(i => i.progress?.position)).toEqual([30, 50]);
+});
+
 test('the days of "Coming up" that came before a slow list are shown with it', async () => {
   mockDays.mockReturnValue(later(2500, days('ann')));
   mockList.mockReturnValue(later(3000, {items: [film('a')]}));
