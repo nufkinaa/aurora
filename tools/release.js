@@ -300,7 +300,7 @@ function collectSecrets(dirs, buildDir) {
   const add = (v) => { if (typeof v === "string" && v.length >= 3) out.add(v); };
   add(process.env.AURORA_ADMIN_PASSWORD);
   for (const d of dirs.filter(Boolean)) {
-    try { add(JSON.parse(fs.readFileSync(path.join(d, "config.json"), "utf8")).adminPassword); } catch {}
+    try { add(JSON.parse(fs.readFileSync(path.join(d, "config.json"), "utf8").replace(/^\uFEFF/, "")).adminPassword); } catch {}
     try {
       for (const line of fs.readFileSync(path.join(d, ".env"), "utf8").split(/\r?\n/)) {
         const m = line.match(/^\s*AURORA_ADMIN_PASSWORD\s*=\s*(.*?)\s*$/);
