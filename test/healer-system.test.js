@@ -213,7 +213,10 @@ test("the library check: a film in the drive's recycle bin is not a folder the l
     fs.writeFileSync(path.join(dir, f), "x");
     fs.utimesSync(path.join(dir, f), new Date(NOW - DAY), new Date(NOW - DAY));
   }
-  const r = await system.checkLibrary({ store: store.useMemory(), roots: [{ kind: "movies", dir }], scanner: scannerOf(), config: {}, files: [] });
+  const ctx = { store: store.useMemory(), roots: [{ kind: "movies", dir }], scanner: scannerOf(), config: {}, files: [] };
+  const justNow = await system.checkLibrary({ ...ctx, now: Date.now() });
+  assert.deepEqual(justNow.findings, [], "copied in a moment ago, with the date of the original: no scan has been due yet");
+  const r = await system.checkLibrary({ ...ctx, now: Date.now() + HOUR });
   assert.match(r.findings.find((f) => /not picked up/.test(f.title)).text, /^“New Film \(2026\)” has video files/);
 });
 

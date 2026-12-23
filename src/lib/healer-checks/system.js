@@ -115,8 +115,8 @@ const NOT_TITLES = /^(\$recycle\.bin|recycler|system volume information|lost\+fo
 
 // Top-level folders of a library folder that hold video files, none of which the
 // index knows: a film or a show copied in and not picked up. Folders touched since
-// the last scan wait.
-const gatherUnscanned = async (scanner, roots, config, olderThanMs) => {
+// the last scan wait. (A copy keeps the date of the original: when it arrived is ctime.)
+const gatherUnscanned = async (scanner, roots, config, olderThanMs, now = Date.now()) => {
   const exts = (config.VIDEO_EXTENSIONS || [".mkv", ".mp4"]).map((x) => x.toLowerCase());
   const isVideo = (name) => exts.includes(path.extname(name).toLowerCase());
   const out = [];
@@ -142,7 +142,7 @@ const gatherUnscanned = async (scanner, roots, config, olderThanMs) => {
       await walk(dir, 0);
       if (!vids.length || vids.some((v) => scanner.idForPath(v))) continue;
       const st = silent ? null : await lookSoon(vids[0], (p) => fs.promises.stat(p));
-      if (st && Date.now() - st.mtimeMs > olderThanMs) out.push(d.name);
+      if (st && now - Math.max(st.mtimeMs, st.ctimeMs) > olderThanMs) out.push(d.name);
     }
   }
   return out;
@@ -203,7 +203,7 @@ const checkLibrary = async (ctx = {}) => {
     const files = ctx.files || await gatherFiles(scanner, roots, away);
     const verdict = judgeFiles(files, away, Date.now());
     let unscanned = [];
-    try { unscanned = ctx.unscanned || await gatherUnscanned(scanner, readable, config, 2 * (config.SCAN_INTERVAL_MS || 10 * MIN) + MIN); } catch {}
+    try { unscanned = ctx.unscanned || await gatherUnscanned(scanner, readable, config, 2 * (config.SCAN_INTERVAL_MS || 10 * MIN) + MIN, now); } catch {}
     return { ...verdict, unscanned };
   }, 10 * MIN);
   const list = (a) => `${a.slice(0, 4).map((n) => `“${n}”`).join(", ")}${a.length > 4 ? ` and ${a.length - 4} more` : ""}`;
