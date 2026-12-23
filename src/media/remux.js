@@ -655,6 +655,9 @@ const ensureJob = (videoPath, id, opts, hdrFacts) => {
       } else if (code === 0) {
         failed.delete(dir);
         console.log(`Remux complete: ${path.basename(videoPath)}`);
+      } else {
+        clearInterval(check);
+        reject(new Error("Transcode was superseded")); // (nothing, when its playlist was out)
       }
     });
   });

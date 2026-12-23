@@ -57,6 +57,16 @@ test("left and opened again at once at the same second: a stream of its own, not
   assert.ok(pieces(dir).every((f) => remux.filePath(path.basename(dir), f)), "and all its pieces are there");
 });
 
+test("jumped on before the first picture was there: whoever asked for the place before is told so, not left waiting for 20 s", O, async () => {
+  const film = long("long.mkv");
+  const id = newId();
+  const asked = Date.now();
+  const before = assert.rejects(remux.ensure(film, id, { vcodec: "h264", ss: 20, seek: true, viewer: "s:a" }), /superseded/);
+  await remux.ensure(film, id, { vcodec: "h264", ss: 40, seek: true, viewer: "s:a" });
+  await before;
+  assert.ok(Date.now() - asked < 10000);
+});
+
 test("ffmpeg killed from outside (the system out of memory) or crashed: what is left is no whole film", O, async () => {
   const film = long("long.mkv");
   const id = newId();
