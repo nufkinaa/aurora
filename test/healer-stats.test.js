@@ -243,6 +243,13 @@ test("the transcoding check retries ONE declined file whose file changed, throug
   signals._reset();
 });
 
+test("a file only the graphics card could not encode is not on the slow path, and nobody is told to replace it", async () => {
+  const jit = { declinedList: () => [{ key: "0a1b2c3d4e5f-1000|hw", why: "the card missed a boundary", at: NOW - HOUR }], liveCount: () => 0 };
+  const r = await stats.checkTranscoding({ now: NOW, force: true, jit, remux: { encodeLoad: () => ({ active: 0, max: 2 }) }, signals: require("../src/lib/signals"), nameOf: () => "Sound.mkv", mtimeOf: () => 1000 });
+  assert.deepEqual(r.findings, []);
+  assert.match(r.summary, /0 files on the slow path/);
+});
+
 test("a declined file on a drive that is not answering is not asked for: a blocking look at it would stop the whole server", async (t) => {
   const fs = require("fs");
   const scanner = require("../src/media/scanner");
