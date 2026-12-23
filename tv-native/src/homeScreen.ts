@@ -62,7 +62,11 @@ let lastConfig = '';
 // without waiting for Home to fetch again.
 let lastRows: HomeRow[] | null = null;
 let lastProfile: string | null = null;
-let lastJobs: MyDownload[] = [];
+// Every download of the household, up to 200, and when they were read. Too much to read at each return to Home;
+// in between the socket says what landed, was opened or went (SessionWiring.tsx).
+const NO_JOBS = {all: [] as MyDownload[], at: 0};
+let lastJobs = NO_JOBS;
+const JOBS_MS = 10 * 60 * 1000;
 
 // ---- a landed download → what opens it. THE SAME RULES AS HomeScreenRows.landedItem (Kotlin). ----
 const isLandedEpisode = (j: MyDownload) => j.type === 'show' && j.season != null && j.episode != null;
@@ -187,17 +191,18 @@ export function syncHomeScreen(rows: HomeRow[] | undefined, profileId?: string) 
   }
 
   // another profile's downloads never stand in for this one's
-  if (profileId && profileId !== lastProfile) lastJobs = [];
+  if (profileId && profileId !== lastProfile) lastJobs = NO_JOBS;
   lastRows = rows;
   lastProfile = profileId || lastProfile;
   // The row waits for this profile's downloads (its "New: …" entries); if they
   // cannot be read, the last list known stands in.
   const pid = lastProfile;
   if (!pid) return writeChannel(rows, cont);
+  if (Date.now() - lastJobs.at < JOBS_MS) return writeChannel(rows, cont);
   api
     .myDownloads(pid)
     .then(jobs => {
-      if (Array.isArray(jobs)) lastJobs = jobs;
+      if (Array.isArray(jobs) && lastProfile === pid) lastJobs = {all: jobs, at: Date.now()};
     })
     .catch(() => {})
     .then(() => {
@@ -236,7 +241,7 @@ function writeChannel(rows: HomeRow[], cont: HeroItem[]) {
     link: linkFor('detail', i),
   }));
   // what the viewer is part-way through, then what just landed, then picks
-  const landed = landedEntries(lastJobs, new Set(cont.map(i => i.id)));
+  const landed = landedEntries(lastJobs.all, new Set(cont.map(i => i.id)));
   const row = [...resume, ...landed, ...picks];
   // the title too: a "New: …" entry learns its episode name after indexing
   const sigChannel = JSON.stringify(row.map(p => [p.id, Math.round(p.position / 30), p.title]));
@@ -268,10 +273,17 @@ export function onDownloadLanded(job: MyDownload) {
       .catch(() => {});
   }
   if (!lastRows) return;
-  const i = lastJobs.findIndex(j => j.id === job.id);
-  lastJobs = i >= 0 ? lastJobs.map(j => (j.id === job.id ? job : j)) : [job, ...lastJobs];
-  const cont = (lastRows.find(r => r.id === 'continue')?.items || []).slice(0, MAX_NEXT);
-  writeChannel(lastRows, cont);
+  const {all} = lastJobs;
+  known(all.some(j => j.id === job.id) ? all.map(j => (j.id === job.id ? job : j)) : [job, ...all]);
+}
+const known = (all: MyDownload[]) => {
+  lastJobs = {...lastJobs, all};
+  if (lastRows) writeChannel(lastRows, (lastRows.find(r => r.id === 'continue')?.items || []).slice(0, MAX_NEXT));
+};
+/** …and that this one is gone: its file, or its line in the list. */
+export function onDownloadGone(id: string) {
+  const left = lastJobs.all.filter(j => j.id !== id);
+  if (left.length < lastJobs.all.length) known(left);
 }
 
 // The Settings switch "Tell me when a download lands" (storage.ts downloadNotices,
@@ -312,7 +324,7 @@ export function clearHomeScreen() {
   lastConfig = '';
   lastRows = null;
   lastProfile = null;
-  lastJobs = [];
+  lastJobs = NO_JOBS;
   // the person's "Tell me when it's ready" leaves with them (the next one's
   // arrives with their settings: SessionWiring.tsx)
   if (!personNotices) {
