@@ -164,4 +164,5 @@ by itself.
 - **Never by itself**: films, whatever people asked for, and a show's first episode, so
   that the next person can begin.
 - **When you say so**: Admin → Library → "Make room" offers what nobody watched for the
-  number of days set there, films and episodes alike, the first ones included.
+  number of days set there, films and episodes alike, the first ones included. Not the
+  next eight episodes of a show somebody is watching.

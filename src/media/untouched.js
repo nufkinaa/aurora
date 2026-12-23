@@ -9,6 +9,8 @@
 //   offered      its drive not answering;
 //              - pinned "Keep" by the admin; an admin upload (by default);
 //              - on someone's My List, when that setting is on;
+//              - an episode somebody comes to next in a show they are watching
+//                (media/smartclean.js comingNext);
 //              - THE LAST THING SOMEONE WATCHED (and the next episode on disk)
 //                while that person has not been connected at all since then
 //   back       when that person connects again, those titles count as touched
@@ -147,8 +149,9 @@ const askedByPerson = (j) => !j.smart && !j.auto;
 //   people   [{ id, name, lastPlay: { itemId, key, at } | null, lastSeen,
 //            returned: { watchAt, at } | null, list: Set<library id> }]
 //   pins     { id: { at, name, kind } } a film, a show or an episode
+//   soon     Set(id) the episodes somebody comes to next
 // → { days, idle, never, away, pinned, held, exempt, keepIds, suggestIds }
-const judge = ({ now, settings, items = [], plays = {}, boosts = {}, jobs = [], uploads = new Map(), people = [], pins = {}, norm = (p) => String(p || "") }) => {
+const judge = ({ now, settings, items = [], plays = {}, boosts = {}, jobs = [], uploads = new Map(), people = [], pins = {}, soon = new Set(), norm = (p) => String(p || "") }) => {
   const s = readSettings(settings);
   const days = s.untouchedDays;
   const limit = days * DAY;
@@ -285,6 +288,7 @@ const judge = ({ now, settings, items = [], plays = {}, boosts = {}, jobs = [], 
       away.push(r);
       continue;
     }
+    if (soon.has(it.id)) { keepIds.add(it.id); continue; }
     if (t.upload && !s.untouchedUploads) { keepIds.add(it.id); exempt.uploads++; continue; }
     if (s.untouchedKeepMyList && people.some((p) => p.list && (p.list.has(it.id) || (it.show && p.list.has(it.show.id))))) { keepIds.add(it.id); exempt.mylist++; continue; }
     const hold = t.writing ? "a download for it is on its way" : it.busy ? String(it.busy) : it.down ? "its drive is not answering" : null;
@@ -504,7 +508,7 @@ const make = (deps) => {
     }));
     const out = judge({
       now, settings: d.settingsData(), items: d.items(), plays: x.plays, boosts: x.boosts, jobs: d.jobs(),
-      uploads: new Map(Object.entries(x.uploads)), people, pins: x.pins, norm: d.norm,
+      uploads: new Map(Object.entries(x.uploads)), people, pins: x.pins, soon: d.soon(now), norm: d.norm,
     });
     return { ...out, removed: x.removed.slice(0, 100), since: x.since };
   };
@@ -573,6 +577,7 @@ const realDeps = () => {
         type: j.type, season: j.season ?? null, episode: j.episode ?? null, at: ms(j.at), doneAt: ms(j.doneAt), by: who(j),
       }));
     },
+    soon: (now) => require("./smartclean").comingNext(now),
     // (from where it was put, also when it is somewhere else by now)
     idOf: (abs) => { const scanner = require("./scanner"); return scanner.idForPath(abs) || scanner.ownIdOf(abs); },
     uploadsDone: () => {

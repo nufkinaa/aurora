@@ -53,6 +53,7 @@ const world = (o = {}) => {
     jobs: () => w.jobs,
     idOf: (p) => { const it = w.items.find((x) => x.path === p); return it ? it.id : null; },
     uploadsDone: () => w.uploads,
+    soon: () => new Set(o.soon || []),
     items: () => w.items,
   });
   return w;

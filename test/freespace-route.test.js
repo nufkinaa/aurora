@@ -131,6 +131,34 @@ test("somebody in the middle of a film's other version is in the middle of the f
   delete ben[other];
 });
 
+test("the episodes somebody comes to next are not offered: not as \"everybody finished it\", not as \"nobody ever watched it\"", async () => {
+  const offered = async () => {
+    const d = (await call("GET", "/api/admin/library/freeup?days=60")).body;
+    return [...d.safe.flatMap((x) => x.ids), ...d.never.map((x) => x.id)].filter((id) => [ids.e1, ids.e2, ids.e3].includes(id)).sort();
+  };
+  const all = [ids.e1, ids.e2, ids.e3].sort();
+  const ann = pstate("p-ann").progress;
+  const ben = pstate("p-ben").progress;
+  assert.deepEqual(await offered(), all, "Ann finished the show");
+  finished("p-ben", ids.e1);
+  assert.deepEqual(await offered(), [ids.e1], "Ben finished the first one some days ago");
+  delete ann[ids.e3];
+  const { plays, boosts } = S("media/untouched")._internals.data();
+  const played = plays[ids.e3];
+  for (const k of Object.keys(boosts)) delete boosts[k]; // (which of hers was the last is a matter of a millisecond here)
+  delete plays[ids.e3];
+  assert.deepEqual(await offered(), [ids.e1], "nor what neither of them has got to");
+  ben[ids.e1].updatedAt = Date.now() - 30 * DAY;
+  ann[ids.e2].updatedAt = Date.now() - 30 * DAY;
+  ann[ids.e1].updatedAt = Date.now() - 31 * DAY;
+  assert.deepEqual(await offered(), all, "both gave it up a month ago");
+  finished("p-ann", ids.e1);
+  finished("p-ann", ids.e2);
+  finished("p-ann", ids.e3);
+  plays[ids.e3] = played;
+  delete ben[ids.e1];
+});
+
 test("while a drive does not answer, nothing on it is offered, nor the copy that is left on another", async (t) => {
   const list = async () => (await call("GET", "/api/admin/library/freeup?days=60")).body;
   const before = await list();
