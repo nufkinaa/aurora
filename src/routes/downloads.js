@@ -28,7 +28,9 @@ router.get("/api/downloads", (req, res) => {
 // Create a download request (pending admin approval).
 router.post("/api/downloads", gate.requireOn, (req, res) => {
   const viewer = viewerFor(req, (req.body || {}).profile);
-  const result = downloads.create({ ...(req.body || {}), profile: viewer.id || (req.body || {}).profile, profileName: viewer.name });
+  // (`replaces` names a file of the library to take the place of: only media/replace.js says that)
+  const { replaces, ...asked } = req.body || {};
+  const result = downloads.create({ ...asked, profile: viewer.id || asked.profile, profileName: viewer.name });
   if (result.error) return res.status(400).json(result);
   res.json(result);
 });
