@@ -60,3 +60,37 @@ test("a drive that fails in the middle of the walk deletes nothing: the titles s
   scanner.scan();
   assert.equal(film("Alpha"), undefined);
 });
+
+// ---------- a library folder whose drive is away (lib/libroots.js) ----------
+test("the empty mount point of a drive that is not mounted is no emptied library", async () => {
+  const libroots = H.S("lib/libroots");
+  const missing = () => { libroots._reset(); return libroots.missing().map((r) => r.dir); };
+  const f = put(movies, "Alpha (2001)", "Alpha (2001).mkv");
+  await scanner.scanAsync();
+  assert.deepEqual(missing(), [], "a folder never used is only empty");
+  // the owner deletes the last film
+  empty(movies);
+  await scanner.scanAsync();
+  assert.deepEqual(missing(), []);
+  assert.equal(libroots.under(f), false);
+  // the film back, the server stopped, and started without the drive
+  put(movies, "Alpha (2001)", "Alpha (2001).mkv");
+  await scanner.scanAsync();
+  const file = path.join(H.config.CACHE_DIR, "library-walk.json");
+  let saved = null;
+  for (const end = Date.now() + 15000; Date.now() < end;) {
+    try { saved = JSON.parse(fs.readFileSync(file, "utf8")); if (saved.hash === scanner.scanStats().last.hash) break; } catch {}
+    await new Promise((r) => setTimeout(r, 20));
+  }
+  fs.writeFileSync(file, JSON.stringify({ ...saved, devs: { [movies]: 1 + fs.statSync(movies).dev } })); // (as if it had been another device)
+  empty(movies);
+  assert.equal(scanner.boot(), true);
+  await scanner.scanAsync();
+  assert.deepEqual(missing(), [movies]);
+  assert.equal(libroots.under(f), true, "what is known about its films is kept");
+  await scanner.scanAsync();
+  assert.deepEqual(missing(), [movies], "however long it takes");
+  put(movies, "Beta (2002)", "Beta (2002).mkv");
+  await scanner.scanAsync();
+  assert.deepEqual(missing(), []);
+});

@@ -1059,6 +1059,7 @@ const use = (snap, inputs, next) => {
     built.at = now;
     scanStats.builds++;
   } else scanStats.skipped++;
+  snap.devs = { ...(lastSnap && lastSnap.devs), ...snap.devs };
   lastSnap = snap;
   index.scannedAt = now;
   scanStats.last = { at: now, changed, calls: snap.calls, reused: snap.reused, hash: snap.hash };
@@ -1200,12 +1201,13 @@ const rebuild = () => scanAsync({ walk: false });
 // (libraryReady).
 const SAVED_V = 2;
 const savedFile = () => path.join(config.CACHE_DIR, "library-walk.json");
+const savedAs = (snap) => `${snap.hash}|${JSON.stringify(snap.devs || {})}`;
 let savedHash = null;
 let saving = false;
 let saveNext = null; // a newer walk that arrived while one was being written
 // (a few megabytes: made in pieces, a few milliseconds at a time)
 const savedText = function* (snap) {
-  const text = [JSON.stringify({ v: SAVED_V, roots: { movies: config.LIBRARIES.movies, shows: config.LIBRARIES.shows }, hash: snap.hash }).slice(0, -1)];
+  const text = [JSON.stringify({ v: SAVED_V, roots: { movies: config.LIBRARIES.movies, shows: config.LIBRARIES.shows }, hash: snap.hash, devs: snap.devs }).slice(0, -1)];
   for (const what of ["dirs", "dirAt", "files", "sums"]) {
     const keys = Object.keys(snap[what]);
     text.push(`,"${what}":{`);
@@ -1223,7 +1225,7 @@ const savedText = function* (snap) {
 const saveWalk = async (snap) => {
   if (!snap) return;
   if (saving) { saveNext = snap; return; }
-  if (snap.hash === savedHash) return;
+  if (savedAs(snap) === savedHash) return;
   saving = true;
   const file = savedFile();
   // a temp name of this process's own: another process of the same checkout
@@ -1238,7 +1240,7 @@ const saveWalk = async (snap) => {
         await new Promise((r) => setTimeout(r, 100).unref());
       }
     }
-    savedHash = snap.hash;
+    savedHash = savedAs(snap);
   } catch { fs.unlink(tmp, () => {}); }
   saving = false;
   const next = saveNext;
@@ -1251,8 +1253,8 @@ const readSavedWalk = () => {
     if (!d || d.v !== SAVED_V || !d.dirs || !d.files || !d.dirAt || !d.sums) return null;
     const same = (a, b) => JSON.stringify(a || []) === JSON.stringify(b || []);
     if (!same(d.roots && d.roots.movies, config.LIBRARIES.movies) || !same(d.roots && d.roots.shows, config.LIBRARIES.shows)) return null;
-    savedHash = d.hash;
-    return { dirs: d.dirs, dirAt: d.dirAt, files: d.files, sums: d.sums, hash: d.hash, calls: { readdir: 0, stat: 0 }, reused: 0, saved: true };
+    savedHash = savedAs(d);
+    return { dirs: d.dirs, dirAt: d.dirAt, files: d.files, sums: d.sums, hash: d.hash, devs: d.devs, calls: { readdir: 0, stat: 0 }, reused: 0, saved: true };
   } catch {
     return null;
   }
@@ -1294,6 +1296,8 @@ const rootFolders = (root) => {
   const list = lastSnap && lastSnap.dirs && lastSnap.dirs[root];
   return list ? list.filter((e) => e[1] === scanwalk.DIR && !String(e[0]).startsWith(".")).map((e) => e[0]) : null;
 };
+// The device a library folder was on when it last held anything (lib/libroots.js)
+const rootDev = (root) => (lastSnap && lastSnap.devs ? lastSnap.devs[root] : undefined);
 // A library file's { size, mtimeMs } as the last walk saw it, or null when the walk did not
 // date it (not a video / extra / subtitle, not in the library).
 const walkedStat = (absPath) => {
@@ -1553,6 +1557,7 @@ module.exports = {
   libraryReady,
   walkedStat,
   rootFolders,
+  rootDev,
   withLastWalk,
   scanStats: () => ({ ...scanStats, version: index.version, worker: (() => { try { return require("./scanworker").stats(); } catch { return null; } })() }),
   enrich,

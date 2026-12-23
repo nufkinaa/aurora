@@ -22,6 +22,7 @@
 //     files: { [file]: [size, mtimeMs] }         (statExts only)
 //     sums:  { [folder]: digest }                of its listing and its files' sizes and dates
 //     hash:  the digest of all of them (equal: nothing on disk changed)
+//     devs:  { [root]: device }                  of the roots that hold anything (lib/libroots.js)
 //     unread: [folder]                           there, but the drive did not hand it over
 //     calls: { readdir, stat }, reused: folders taken from prev
 //   }
@@ -36,15 +37,16 @@ const FILE = 2;
 // An error that says "it is not there" or "not for you"; any other is the drive's.
 const GONE = /^(ENOENT|ENOTDIR|EPERM|EACCES)$/;
 
-const reader = ({ statExts = [], prev = null, skipUnchanged = false }) => {
+const reader = ({ movies = [], shows = [], statExts = [], prev = null, skipUnchanged = false }) => {
   const exts = new Set(statExts.map((e) => String(e).toLowerCase()));
   const dirs = Object.create(null);
   const dirAt = Object.create(null);
   const files = Object.create(null);
   const sums = Object.create(null);
   const calls = { readdir: 0, stat: 0 };
+  const roots = new Set([...movies, ...shows]);
   const usable = skipUnchanged && prev && prev.dirs && prev.dirAt && prev.files;
-  const out = { dirs, dirAt, files, sums, unread: [], exts: [...exts], calls, reused: 0 };
+  const out = { dirs, dirAt, files, sums, devs: {}, unread: [], exts: [...exts], calls, reused: 0 };
 
   const statFile = (abs, dir) => {
     calls.stat++;
@@ -70,7 +72,11 @@ const reader = ({ statExts = [], prev = null, skipUnchanged = false }) => {
     dirs[dir] = list;
     let at = null;
     calls.stat++;
-    try { at = fs.statSync(dir).mtimeMs; } catch {}
+    try {
+      const st = fs.statSync(dir);
+      at = st.mtimeMs;
+      if (list.length && roots.has(dir)) out.devs[dir] = st.dev;
+    } catch {}
     if (at != null) dirAt[dir] = at;
     const before = usable && at != null && prev.dirAt[dir] === at ? prev.dirs[dir] : null;
     const same = !!before && sameList(before, list);
@@ -97,7 +103,7 @@ const finish = (snap) => {
 };
 
 const walk = ({ movies = [], shows = [], ...opts } = {}) => {
-  const { out, read, deep } = reader(opts);
+  const { out, read, deep } = reader({ movies, shows, ...opts });
   for (const root of movies) for (const dir of titleFolders(root, read(root))) read(dir);
   for (const root of shows) for (const dir of titleFolders(root, read(root))) deep(dir);
   return finish(out);
@@ -117,7 +123,7 @@ const keep = (prev, out, dir) => {
 };
 
 const patching = function* (prev, { movies = [], shows = [], statExts = [], folders = [] } = {}) {
-  const { out, read, deep } = reader({ statExts });
+  const { out, read, deep } = reader({ movies, shows, statExts });
   const wanted = folders.map((f) => path.resolve(f));
   const found = new Set();
   const touched = (dir) => wanted.filter((f) => f === dir || f.startsWith(dir + path.sep)).map((f) => found.add(f)).length > 0;

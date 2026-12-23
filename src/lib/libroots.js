@@ -23,11 +23,20 @@ const roots = () => {
   return out;
 };
 
+// Nothing in it, on another device than when there was: the mount point of a drive that is
+// not mounted. (Emptied by its owner, it is on the same one.)
+const unmounted = (dir, dev) => {
+  const was = require("../media/scanner").rootDev(dir);
+  return was !== undefined && was !== dev;
+};
 const readable = (dir) => {
   // a folder on a network drive: as of lib/drives' last check (never a
   // blocking stat of a mount that may be hung)
   try { const r = require("./drives").rootReadable(dir); if (r !== undefined) return r; } catch {}
-  try { return fs.statSync(dir).isDirectory() && (fs.readdirSync(dir), true); } catch { return false; }
+  try {
+    const st = fs.statSync(dir);
+    return st.isDirectory() && (fs.readdirSync(dir).length > 0 || !unmounted(dir, st.dev));
+  } catch { return false; }
 };
 
 const missing = (now = Date.now()) => {
