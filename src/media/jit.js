@@ -1931,6 +1931,7 @@ const dropJob = (dir) => {
 module.exports = {
   bootSweep,
   sweepDisk,
+  budgetBytes,
   liveCount,
   helpers,
   declinedList,

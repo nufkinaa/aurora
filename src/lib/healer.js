@@ -255,7 +255,11 @@ const checkTemp = () => slowly("temp", async () => {
   const top = sizes.filter((s) => s[1] > 0).slice(0, 3).map(([n, b]) => `${n} ${fmtBytes(b)}`).join(", ");
   let status = "ok";
   let detail = null;
-  if (total > TEMP_WARN_BYTES || (sp && total > sp.free)) {
+  // (the jit cache and the phone copies keep within limits of their own, which the owner can
+  // raise: only what is beyond those counts)
+  const may = { jit: require("../media/jit").budgetBytes(), offline: offline.MAX_BYTES };
+  const beyond = sizes.reduce((n, [name, b]) => n + Math.max(0, b - (may[name] || 0)), 0);
+  if (beyond > TEMP_WARN_BYTES || (sp && total > sp.free)) {
     status = "warn";
     detail = "temporary files are taking real room — the biggest folders are listed; they can be deleted with the server stopped, everything in them is rebuilt on demand";
   }
