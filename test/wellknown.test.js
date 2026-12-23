@@ -56,3 +56,34 @@ test("a round that comes back thin (offline, the catalogue down) never replaces 
   assert.equal(await wk.refresh({ pause: 0, fetchPage: async () => [] }), 0);
   assert.deepEqual(wk.all(), []);
 });
+
+test("the catalogue going away half way through a round: the other list is renewed, this one stands and is asked for again the same day", async () => {
+  const depth = { movie: 300, series: 200 };
+  const s = memory();
+  await wk.refresh({ pause: 0, depth, fetchPage: pages({ movie: 300, series: 200 }) });
+  const shows = () => wk.all().filter((t) => t.type === "show").length;
+  assert.equal(shows(), 200);
+  const due = () => { s.data.at = Date.now() - 8 * 24 * 3600 * 1000; s.data.tried = 0; };
+  due();
+  const breaks = (type, from) => async (t, skip) => { if (t === type && skip >= from) throw new Error("cinemeta 503"); return pages({ movie: 300, series: 200 })(t, skip); };
+  const before = wk.stamp();
+  await wk.refresh({ pause: 0, depth, fetchPage: breaks("series", 0) });
+  assert.equal(shows(), 200, "every series is still suggested");
+  assert.equal(wk.all().length, 500);
+  assert.notEqual(wk.stamp(), before, "the films are the new ones");
+  assert.equal(wk.due(), false);
+  assert.equal(wk.due(Date.now() + 7 * 3600 * 1000), true, "asked again later the same day, not in a week");
+  // broken off after the first pages: the same
+  due();
+  await wk.refresh({ pause: 0, depth, fetchPage: breaks("series", 150) });
+  assert.equal(shows(), 200);
+  // a first round that breaks off is better than nothing, and not the week's answer
+  const first = memory();
+  await wk.refresh({ pause: 0, depth, fetchPage: breaks("series", 50) });
+  assert.equal(wk.all().length, 350);
+  assert.equal(wk.due(Date.now() + 7 * 3600 * 1000), true);
+  first.data.tried = 0;
+  await wk.refresh({ pause: 0, depth, fetchPage: pages({ movie: 300, series: 200 }) });
+  assert.equal(wk.all().length, 500);
+  assert.equal(wk.due(Date.now() + 24 * 3600 * 1000), false);
+});

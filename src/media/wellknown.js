@@ -59,31 +59,41 @@ const refresh = ({ pause = PAUSE_MS, depth = DEPTH, fetchPage: page = fetchPage 
   running = (async () => {
     const s = open();
     s.data.tried = Date.now();
-    const out = [];
-    const seen = new Set();
+    const old = s.data.titles || [];
+    const lists = [];
+    let whole = true, news = 0;
     for (const type of ["movie", "series"]) {
+      const list = [];
       let k = 0;
       let misses = 0;
+      let broke = false;
       for (let skip = 0; skip < depth[type]; skip += PAGE) {
         let metas = [];
-        try { metas = await page(type, skip); } catch { metas = []; }
+        try { metas = await page(type, skip); } catch { broke = true; }
         if (!metas.length) {
           if (++misses >= 2) break; // the list ended, or the catalogue is not answering
         } else misses = 0;
         for (const m of metas) {
           const rec = fromMeta(m, type, k++);
-          if (!rec || seen.has(rec.imdbId)) continue;
-          seen.add(rec.imdbId);
-          out.push(rec);
+          if (rec) list.push(rec);
         }
         if (pause) await new Promise((r) => { const t = setTimeout(r, pause); if (t.unref) t.unref(); });
       }
+      // a list with a hole in it or that came back thin (offline, catalogue down) never replaces a
+      // longer one: films and series each for themselves
+      const had = old.filter((t) => t && t.type === (type === "series" ? "show" : "movie"));
+      const thin = broke || list.length < had.length / 2;
+      if (thin) whole = false;
+      const keep = thin && had.length >= list.length;
+      if (!keep) news += list.length;
+      lists.push(keep ? had : list);
     }
-    // a round that came back thin (offline, catalogue down) never replaces a good file
-    if (out.length >= Math.max(200, (s.data.titles || []).length / 2)) {
+    const seen = new Set();
+    const out = lists.flat().filter((r) => !seen.has(r.imdbId) && seen.add(r.imdbId));
+    if (news && out.length >= Math.max(200, old.length / 2)) {
       s.data.v = V;
       s.data.titles = out;
-      s.data.at = Date.now();
+      if (whole) s.data.at = Date.now(); // (not whole: still due, later the same day)
       version++;
     }
     s.save();
