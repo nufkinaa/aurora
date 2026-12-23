@@ -10,6 +10,8 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const http = require("http");
+const { EventEmitter } = require("events");
+const { PassThrough } = require("stream");
 const { execFileSync } = require("child_process");
 const express = require("express");
 
@@ -124,4 +126,27 @@ test("the cache folder's drive is full: the viewer has the whole track, and no h
     fs.createWriteStream = real;
   }
   assert.match((await get("/e/0")).text, /alpha line 6/, "asked again");
+});
+
+test("a film of 60 GB on a USB drive is half an hour's reading: not stopped after ten minutes, and still not left for ever", { skip: !HAVE_FFMPEG && "no ffmpeg" }, async (t) => {
+  const big = path.join(tmp, "big.mp4");
+  fs.writeFileSync(big, "x");
+  const { spawn, lower } = subtitles._deps;
+  const stat = fs.statSync;
+  let stopped = 0;
+  subtitles._deps.lower = () => {};
+  subtitles._deps.spawn = () => Object.assign(new EventEmitter(), { stdout: new PassThrough(), stderr: new PassThrough(), kill() { stopped++; } });
+  fs.statSync = (p, o) => (p === big ? Object.assign(stat(p, o), { size: 60e9 }) : stat(p, o));
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    subtitles.serveEmbedded(big, 0, Object.assign(new PassThrough(), { setHeader() {} }));
+    await new Promise((r) => setImmediate(r));
+    t.mock.timers.tick(40 * 60 * 1000);
+    assert.equal(stopped, 0);
+    t.mock.timers.tick(20 * 60 * 1000);
+    assert.equal(stopped, 1);
+  } finally {
+    fs.statSync = stat;
+    Object.assign(subtitles._deps, { spawn, lower });
+  }
 });

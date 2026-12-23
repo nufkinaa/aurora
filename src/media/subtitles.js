@@ -289,8 +289,9 @@ const drop = (part) => { try { fs.unlinkSync(part); } catch {} };
 const extractEmbedded = (videoPath, trackIndex, res, { alone = false, whole = false } = {}) => {
 
   let mtime = 0;
+  let size = 0;
   try {
-    mtime = fs.statSync(videoPath).mtimeMs;
+    ({ mtimeMs: mtime, size } = fs.statSync(videoPath));
   } catch {
     return res.status(404).send("Video not found");
   }
@@ -370,10 +371,11 @@ const extractEmbedded = (videoPath, trackIndex, res, { alone = false, whole = fa
 
     try { childrenLib().track(ffmpeg, "subtitle"); } catch {}
     // Bounded: only the end of what it said is logged. And a time limit: a hung read
-    // would keep every later request for this subtitle waiting for ever.
+    // would keep every later request for this subtitle waiting for ever. (Ten minutes, or
+    // what the film takes at 20 MB a second: a disc's copy on a USB drive.)
     let stderr = "";
     ffmpeg.stderr.on("data", (d) => { stderr = (stderr + d.toString()).slice(-4000); });
-    const hung = setTimeout(() => { try { ffmpeg.kill("SIGKILL"); } catch {} }, 10 * 60 * 1000);
+    const hung = setTimeout(() => { try { ffmpeg.kill("SIGKILL"); } catch {} }, Math.max(10 * 60 * 1000, size / 20000));
     hung.unref?.();
     let over = false;
     const end = (code) => {
