@@ -72,3 +72,17 @@ test("a copy segment named for this version of the file is kept; others are reva
   const stale = await get(`/stream/transcode/film/jit/${segs[1].replace(/&m=[^&]*/, "&m=abc")}`);
   assert.equal(stale.headers["cache-control"], "no-cache", "a URL from another version of the file");
 });
+
+test("a piece that could not be read as it was sent is not kept for a day", { skip: !HAVE_FFMPEG && "no ffmpeg" }, async (t) => {
+  const jit = require("../src/media/jit");
+  const pl = await get("/stream/transcode/film/jit/index.m3u8");
+  const seg = pl.body.toString().split("\n").find((l) => /^seg00001\.ts/.test(l));
+  const real = jit.ensureSegment;
+  t.after(() => { jit.ensureSegment = real; });
+  jit.ensureSegment = async (...a) => `${await real(...a)}.swept`;
+  const lost = await get(`/stream/transcode/film/jit/${seg}`);
+  assert.equal(lost.status, 404);
+  assert.equal(lost.headers["cache-control"], undefined, "the player would have this 404 from its own cache until tomorrow");
+  jit.ensureSegment = real;
+  assert.equal((await get(`/stream/transcode/film/jit/${seg}`)).status, 200);
+});

@@ -6,20 +6,22 @@
 //   { "<library id>": { imdbId, type, title, season?, episode?, at } }
 //
 // Written when a scan's new listing no longer holds an id the last one did. (A drive that is
-// away keeps its titles listed, scanner.js keepDownRoots: nothing of it lands here.)
+// away keeps its titles listed, scanner.js keepUnread: nothing of it lands here.)
 "use strict";
+const fs = require("fs");
 const path = require("path");
 const config = require("../config");
 const { JsonStore } = require("../lib/jsonstore");
 const lazy = require("../lib/lazy");
+const { inTime } = require("../lib/playprep");
 const scanner = require("./scanner");
 const identityLib = lazy(require, "./identity");
 
-const KEEP = 400;
+const KEEP = 400; // films and shows, and as many episodes
 const store = new JsonStore(path.join(config.DATA_DIR, "gone-titles.json"), {});
 
 function* playable({ movies, shows }) {
-  for (const m of movies || []) yield [m.id, m, null];
+  for (const m of movies || []) for (const id of [m.id, ...(m.copies || [])]) yield [id, m, null]; // (each version of it)
   for (const s of shows || []) {
     yield [s.id, s, null];
     for (const se of s.seasons || []) for (const e of se.episodes || []) yield [e.id, s, e];
@@ -37,8 +39,11 @@ const note = (before, after, now = Date.now()) => {
   let n = 0;
   for (const [id, title, ep] of playable(before)) if (!have.has(id)) { data[id] = recordOf(title, ep, now); n++; }
   if (!n) return 0;
-  const ids = Object.keys(data);
-  if (ids.length > KEEP) for (const id of ids.sort((a, b) => data[a].at - data[b].at).slice(0, ids.length - KEEP)) delete data[id];
+  // (counted apart: a show of 500 episodes that goes would push out its own page, and every film)
+  for (const one of [true, false]) {
+    const ids = Object.keys(data).filter((id) => (data[id].season == null) === one);
+    if (ids.length > KEEP) for (const id of ids.sort((a, b) => data[a].at - data[b].at).slice(0, ids.length - KEEP)) delete data[id];
+  }
   store.data = data;
   store.save();
   return n;
@@ -60,9 +65,11 @@ const lookup = (id) => {
   } catch {}
   return { was: rest, now };
 };
-// Is this file gone from under a listing that still holds it? (never "its drive is away")
-const fileGone = (abs) => {
-  try { return !require("fs").existsSync(abs) && !require("../lib/libroots").under(abs); } catch { return false; }
+// Is this file gone from under a listing that still holds it? (never "its drive is away", and
+// not on a disk that is still waking up: nobody else waits for that look, lib/playprep.js)
+const fileGone = async (abs) => {
+  const gone = fs.promises.access(abs).then(() => false, () => true);
+  try { return !!(await inTime(gone)) && !require("../lib/libroots").under(abs); } catch { return false; }
 };
 
 module.exports = { lookup, note, fileGone, _internals: { store, KEEP } };

@@ -145,6 +145,7 @@ export const addSeek = (player) => {
   player.pendingSeek = null;
   player.seekDebounce = null;
   let farSeekSeq = 0;
+  let forParty = false; // the pending one goes to where the others are (seekTo's `party`)
   // Where a far seek is HEADED, kept on the scrubber for the whole restart (pendingSeek lives
   // only until the debounce commits).
   player.seekPreview = null;
@@ -156,7 +157,9 @@ export const addSeek = (player) => {
     if (player.pendingSeek == null) return;
     const target = player.pendingSeek;
     player.pendingSeek = null;
-    if (party.current && Date.now() >= player.partyEcho) sendPartyState(!video.paused, target, "seek");
+    // A person's jump goes to the others, however soon after the last one (its start together may
+    // still be on the way: the film stands, and goes on). One that came from them never does.
+    if (party.current && !forParty) sendPartyState(!video.paused || player.partyStands, target, "seek");
     if (player.usingTranscode) {
       // The live playlist spans only [windowStart, transcoded edge]: a seek outside it restarts
       // the transcode at the target, for torrents once the target's bytes are here
@@ -309,8 +312,10 @@ export const addSeek = (player) => {
       } catch { list = null; }
     }, REST_MS);
   };
-  const seekTo = player.seekTo = (sec, { viewer = false, click = false } = {}) => {
+  // `party`: to where the others are, not a person's press
+  const seekTo = player.seekTo = (sec, { viewer = false, click = false, party: toOthers = false } = {}) => {
     if (seekLocked()) return; // scrubber retargets wait for the landing too
+    if (toOthers && !forParty && player.seekDebounce != null) return; // (a press is about to go out: they come to it)
     // (stall recovery) a seek is the viewer's own business: whatever was being
     // timed or held is void
     stall.userAt = Date.now();
@@ -320,6 +325,7 @@ export const addSeek = (player) => {
     // Debounced: a burst of skips moves the preview at once and touches the network once, after
     // the last press; every committed seek aborts the open stream.
     player.pendingSeek = target;
+    forParty = toOthers;
     clearTimeout(player.seekDebounce);
     if (viewer && (!player.usingTranscode || player.jitMode) && !party.current && (click || seekBuffered(target))) { commitSeek(click); return "now"; }
     updateScrubber();

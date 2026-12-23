@@ -125,7 +125,7 @@ const pools = new Set();
 
 // A set of kept answers. See the note at the top.
 const pool = ({ name = "answers", maxEntries = MAX_ENTRIES, maxAgeMs = MAX_AGE_MS } = {}) => {
-  const entries = new Map(); // key -> { stamp, soft, at, raw: Buffer, hash, br, gzip }
+  const entries = new Map(); // key -> { stamp, soft, at, life, raw: Buffer, hash, br, gzip }
   const ready = new Map(); // key -> { stampNow, softNow, make, askedAt, seen, since }
   const stats = { hits: 0, misses: 0, notModified: 0, stored: 0, ahead: 0 };
 
@@ -141,7 +141,9 @@ const pool = ({ name = "answers", maxEntries = MAX_ENTRIES, maxAgeMs = MAX_AGE_M
 
   const put = (key, stamp, body, now = Date.now(), soft = "") => {
     const raw = Buffer.isBuffer(body) ? body : Buffer.from(String(body), "utf8");
-    const e = { stamp, soft, at: now, raw, hash: crypto.createHash("sha1").update(raw).digest("base64url").slice(0, 22), br: null, gzip: null };
+    const e = { stamp, soft, at: now, life: ready.has(key) ? READY_AGE_MS : maxAgeMs, raw, hash: crypto.createHash("sha1").update(raw).digest("base64url").slice(0, 22), br: null, gzip: null };
+    // (too old to be sent to anybody: a child's whole library is megabytes)
+    for (const [k, old] of entries) if (now - old.at > old.life) entries.delete(k);
     entries.delete(key);
     entries.set(key, e);
     // (one that is kept ready would only be made again: the others make room)

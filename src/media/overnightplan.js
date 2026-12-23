@@ -14,6 +14,7 @@
 // that only lacks DTS keeps its 4K).
 "use strict";
 const playpath = require("./playpath");
+const { nextIsOut } = require("./nextep");
 const { plural, clockOf, numbersOver } = require("../lib/util");
 
 const MIN = 60 * 1000;
@@ -92,23 +93,16 @@ const inWindow = (t, s) => {
   return a < b ? m >= a && m < b : m >= a || m < b;
 };
 
-const atMinute = (t, minute) => {
-  const c = new Date(t);
-  c.setHours(Math.floor(minute / 60), minute % 60, 0, 0);
-  return c;
+// (each day's from the setting: the night the clocks go forward 02:00 is 03:00, the night after it is 02:00 again)
+const atMinute = (t, minute, day = 0) => {
+  const d = new Date(t);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + day, 0, minute).getTime();
 };
+const nextAt = (t, minute) => { const c = atMinute(t, minute); return c > t ? c : atMinute(t, minute, 1); };
 /** When the next quiet hours begin (strictly after `t`). */
-const nextStart = (t, s) => {
-  const c = atMinute(t, minutesOf(s.from));
-  if (c.getTime() <= t) c.setDate(c.getDate() + 1);
-  return c.getTime();
-};
+const nextStart = (t, s) => nextAt(t, minutesOf(s.from));
 /** When the quiet hours `t` is in (or the next ones) end. */
-const windowEnd = (t, s) => {
-  const c = atMinute(t, minutesOf(s.to));
-  if (c.getTime() <= t) c.setDate(c.getDate() + 1);
-  return c.getTime();
-};
+const windowEnd = (t, s) => nextAt(t, minutesOf(s.to));
 
 // ------------------------------------------------------------- who watches what
 /** A progress row counts as finished: marked so, or within the last tenth. */
@@ -140,7 +134,8 @@ const activeShows = (rows, { now = Date.now(), activeDays = TIMING.activeDays, w
  * (specials left out, across seasons): the anchor itself first when it is not
  * finished, then what follows, `depth` of them, never one that has not aired.
  * [] when the catalogue does not know the anchor or the series ends there.
- *   seasons  [{ number, episodes: [{ season, episode, title, released }] }]
+ *   seasons      [{ number, episodes: [{ season, episode, title, released }] }]
+ *   anchor.seen  (season, episode) → marked as watched: passed over
  */
 const upcoming = (seasons, anchor, depth, now = Date.now()) => {
   if (!anchor || !(depth > 0)) return [];
@@ -152,8 +147,9 @@ const upcoming = (seasons, anchor, depth, now = Date.now()) => {
   if (i < 0) return [];
   const out = [];
   for (let j = anchor.finished ? i + 1 : i; j < flat.length && out.length < depth; j++) {
+    if (j > i && anchor.seen && anchor.seen(Number(flat[j].season), Number(flat[j].episode))) continue;
     const e = flat[j];
-    if (e.released && Date.parse(e.released) > now) break; // not aired yet: nothing after it has either
+    if (j > i ? !nextIsOut(flat, j - 1, now) : Date.parse(e.released) > now) break; // not aired yet: nothing after it has either
     out.push({ season: Number(e.season), episode: Number(e.episode), title: e.title || null, nth: out.length });
   }
   return out;
@@ -215,8 +211,14 @@ const copyFacts = (f, { track = 0 } = {}) => {
   return { container: "mp4", width: f.width || 0, height: f.height || 0, video: { ...v }, audio: soundsOf(f, track) };
 };
 
-/** The height of the h264 rendition: the source's, never more than 1080 (never upscaled). */
-const h264Height = (f) => (f && f.height > 0 ? Math.min(1080, f.height) : 1080);
+/** The height of the h264 rendition: the source's, never more than fits 1920 x 1080 (never
+ *  upscaled). A film in 4K is mostly 3840 x 1600: 1080 lines of it are 2592 wide, which an
+ *  H.264 decoder made for 1080p does not play. */
+const h264Height = (f) => {
+  if (!(f && f.height > 0)) return 1080;
+  const wide = f.width > 1920 ? Math.floor((1920 * f.height) / f.width / 2) * 2 : 1080;
+  return Math.min(1080, f.height, wide);
+};
 
 /** The facts of the "h264" rendition, or null. `tonemap`: this server can map HDR to SDR. */
 const h264Facts = (f, { tonemap = true, track = 0 } = {}) => {
@@ -287,15 +289,15 @@ const needsOf = (facts, devices, opts = {}) => {
  * full picture), then the h264, only one that plays DIRECTLY there, and the
  * h264 only where the file itself would be a live encode, and none that loses the film's
  * channels where the live copy keeps them. null = play the file.
- *   ready   [{ kind, facts }]   original  the decision for the file as it is
+ *   ready   [{ kind, facts }]   original  the decision for the file as it is, made with `prefs`
  */
-const pickReady = (ready, caps, original) => {
+const pickReady = (ready, caps, original, prefs) => {
   if (!caps || !original || original.mode === "direct") return null;
   for (const kind of KINDS) {
     if (kind === "h264" && original.mode !== "transcode") continue;
     const r = (ready || []).find((x) => x && x.kind === kind && x.facts);
     if (!r) continue;
-    const d = playpath.decide(r.facts, caps);
+    const d = playpath.decide(r.facts, caps, { prefs });
     if (d && d.mode === "direct" && !losesSound(original, d, caps)) return { ...r, play: d };
   }
   return null;
@@ -384,7 +386,7 @@ const fit = ({ wants = [], have = new Map(), budget = 0 } = {}) => {
  *   items  [{ key, id, kind, bytes, persons, madeAt, usedAt, srcMtime }]
  *   f      { mtimeOf(id) → ms | null (not in the library), finished(id, person) → bool,
  *            partWay(id) → bool (someone is in the middle of it), playing(id) → bool,
- *            wanted: Set(key) }
+ *            wanted: Set(key), away: a library folder cannot be read now }
  * → [{ key, why }]
  */
 const cleanup = (items, f, { now = Date.now(), staleDays = TIMING.staleDays } = {}) => {
@@ -393,8 +395,9 @@ const cleanup = (items, f, { now = Date.now(), staleDays = TIMING.staleDays } = 
     if (!it || !it.key) continue;
     if (f.playing && f.playing(it.id)) continue; // never from under somebody
     const mt = f.mtimeOf(it.id);
-    if (mt == null) { out.push({ key: it.key, why: "the title is no longer in the library" }); continue; }
-    if (it.srcMtime && Math.floor(mt) !== Math.floor(it.srcMtime)) { out.push({ key: it.key, why: "the file it was made from was replaced" }); continue; }
+    // (a library drive that is not there now: its titles are, once it is back)
+    if (mt == null && !f.away) { out.push({ key: it.key, why: "the title is no longer in the library" }); continue; }
+    if (mt != null && it.srcMtime && Math.floor(mt) !== Math.floor(it.srcMtime)) { out.push({ key: it.key, why: "the file it was made from was replaced" }); continue; }
     const wanted = !!(f.wanted && f.wanted.has(it.key));
     const persons = (it.persons || []).filter(Boolean);
     if (!wanted && persons.length && persons.every((p) => f.finished(it.id, p)) && !(f.partWay && f.partWay(it.id))) {
@@ -429,10 +432,8 @@ const step = ({ on = true, inWindow: inside = false, forced = false, busy = fals
       if (!job.paused) return "pause";
       return job.pausedMs >= timing.maxPauseMs ? "stop" : "hold";
     }
-    if (job.paused) {
-      if (job.pausedMs >= timing.maxPauseMs) return "stop";
-      return quietMs >= timing.resumeQuietMs ? "resume" : "hold";
-    }
+    // (they are done: it goes on in a moment, however long they watched)
+    if (job.paused) return quietMs >= timing.resumeQuietMs ? "resume" : "hold";
     return "go-on";
   }
   if (!allowed || !pending) return "idle";

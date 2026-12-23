@@ -3,6 +3,7 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const L = require("../src/media/langcheck");
+const { iso1, sameLanguage } = require("../src/lib/lang");
 
 const t = (language, title = null) => ({ language, title });
 
@@ -17,6 +18,15 @@ test("a track's title beats its tag (a dub tagged 'eng')", () => {
   assert.equal(v.verdict, "wrong");
   assert.deepEqual(v.has, ["ru"]);
   assert.equal(L.verdict({ audio: [t(null, "Hebrew AC3")], want: ["he"] }).verdict, "right");
+  // …also in the language's own name
+  assert.equal(L.verdict({ audio: [t("eng", "עברית")], want: ["he"] }).verdict, "right");
+  assert.deepEqual(L.verdict({ audio: [t("und", "Русский дубляж")], want: ["he", "en"] }), { verdict: "wrong", has: ["ru"], named: [], untagged: 0 });
+  assert.equal(L.verdict({ audio: [t(null, "Swedish 5.1")], want: ["sv"] }).verdict, "right");
+  // (the film's name is not)
+  assert.equal(L.verdict({ audio: [t("eng", "Swedish.Auto.2010.1080p.BluRay")], want: ["en"] }).verdict, "right");
+  assert.equal(L.verdict({ audio: [t("eng", "Swedish Auto")], want: ["en"] }).verdict, "right");
+  assert.equal(L.verdict({ audio: [t("eng", "The.Italian.Job.2003.1080p.BluRay.x264")], want: ["en"] }).verdict, "right");
+  assert.equal(L.verdict({ audio: [t("eng", "The.Italian.Job.2003.1080p.BluRay.RUSSIAN")], want: ["en"] }).verdict, "wrong");
 });
 
 test("wrong: every track says its language and none is wanted", () => {
@@ -41,6 +51,20 @@ test("with nothing to look for: wrong only when every track is in the copy-repla
   assert.equal(L.verdict({ audio: [t("eng")], want: [], wrong: ["en"] }).verdict, "wrong");
   assert.equal(L.verdict({ audio: [t("fre")], want: [], wrong: ["en"] }).verdict, "unknown");
   assert.equal(L.verdict({ audio: [t("eng")], want: [], wrong: [] }).verdict, "unknown");
+});
+
+// TMDB's code for Cantonese is "cn", a file's is "chi" or "yue": every copy of Ip Man was
+// fetched whole, found "wrong" and thrown away for the next one.
+test("one language under two codes is one language", () => {
+  assert.equal(L.verdict({ audio: [t("chi")], want: ["en", "cn"] }).verdict, "right");
+  assert.equal(L.verdict({ audio: [t("yue")], want: ["en", "cn"] }).verdict, "right");
+  assert.equal(L.verdict({ audio: [t("rus")], want: ["cn"] }).verdict, "wrong");
+  assert.equal(L.lines.keptWrong(["ru"], [iso1("cn")]), "This copy is in Russian — no copy in Chinese was found.");
+  assert.equal(L.verdict({ audio: [t("heb")], want: ["iw"] }).verdict, "right");
+  assert.equal(L.verdict({ audio: [t("nob")], want: ["nb"] }).verdict, "right");
+  // a language it had no name for "said nothing", though it is not the one wanted
+  assert.equal(L.verdict({ audio: [t("geo")], want: ["en"] }).verdict, "wrong");
+  assert.ok(sameLanguage("geo", "ka"));
 });
 
 test("the sentences", () => {

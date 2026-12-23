@@ -13,7 +13,8 @@ const cpucount = require("../src/lib/cpucount");
 
 const real = { ...prio._deps };
 afterEach(() => Object.assign(prio._deps, real));
-const as = (platform, uid) => { prio._deps.platform = () => platform; prio._deps.uid = () => uid; };
+const ALL = "Name:\tnode\nCapEff:\t000001ffffffffff\n";
+const as = (platform, uid, status = ALL, uidMap = "         0          0 4294967295\n") => { prio._deps.platform = () => platform; prio._deps.uid = () => uid; prio._deps.status = () => status; prio._deps.uidMap = () => uidMap; };
 const { PRIORITY_NORMAL, PRIORITY_BELOW_NORMAL, PRIORITY_LOW } = os.constants.priority;
 
 test("Linux, not root: viewer work stays at normal; the background stays lowest", () => {
@@ -30,6 +31,22 @@ test("Windows, and root anywhere: below normal, as before (it can be raised agai
   assert.equal(cpuwork.PRIORITY.viewer, PRIORITY_BELOW_NORMAL);
   as("linux", 0);
   assert.equal(prio.viewer(), PRIORITY_BELOW_NORMAL);
+});
+
+test("the root of a container, which may not raise a priority (Docker as it comes): viewer work stays at normal", () => {
+  as("linux", 0, "Name:\tnode\nCapEff:\t00000000a80425fb\n");
+  assert.equal(prio.canRaise(), false);
+  assert.equal(prio.viewer(), PRIORITY_NORMAL);
+  as("linux", 0, "Name:\tnode\nCapEff:\t00000000a88425fb\n"); // --cap-add SYS_NICE
+  assert.equal(prio.canRaise(), true);
+  as("darwin", 0, "", "");
+  assert.equal(prio.canRaise(), true);
+});
+
+test("the root of an unprivileged container (Proxmox makes them so, rootless Podman): it has every right, but only in there", () => {
+  as("linux", 0, ALL, "         0     100000      65536\n");
+  assert.equal(prio.canRaise(), false);
+  assert.equal(prio.viewer(), PRIORITY_NORMAL);
 });
 
 test("a jit encoder that has made its first segment yields to the viewers' priority — normal on Linux", () => {

@@ -183,12 +183,12 @@ const finish = (req, res, id) => {
   const realtime = require("../realtime");
   sessions.revokeAllFor(id);
   const raw = profiles.list().find((x) => x.id === id);
-  const out = { token: profiles.issueToken(id), passwordReset: "done" };
   // (`session`: the TV stores this and sends it as X-Session)
-  if (raw) Object.assign(out, authz.wallSession(req, res, raw, {
+  const signin = (raw && authz.wallSession(req, res, raw, {
     ip: realtime.clientIp(req),
     device: realtime.parseDevice(req.headers["user-agent"] || ""),
-  }) || {});
+  })) || {};
+  const out = { token: authz.tokenFor(req, id, signin.session), passwordReset: "done", ...signin };
   tellSignedOut(id, (req.body || {}).clientId);
   return out;
 };

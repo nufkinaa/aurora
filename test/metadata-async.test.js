@@ -83,6 +83,42 @@ test("a file ffprobe cannot read gets the same empty entry, and a missing file g
   assert.equal(metadata.probe(path.join(root, "nope.mkv")), null);
 });
 
+test("a probe that was cut off (a sleeping disk, a restart) is asked again an hour later; the film is not without length and tracks for good", { skip }, async (t) => {
+  const spawner = require("../src/lib/spawner");
+  const real = spawner.run;
+  t.after(() => { spawner.run = real; });
+  const cutOff = [
+    { code: null, signal: "SIGTERM", stdout: Buffer.alloc(0), stderr: "", timedOut: false }, // systemd stops everything the server started
+    { code: 0xc000013a, signal: null, stdout: Buffer.alloc(0), stderr: "", timedOut: false }, // CTRL-C in the server's window
+    { code: null, signal: "SIGKILL", stdout: Buffer.alloc(0), stderr: "", timedOut: true }, // 15 s over
+  ];
+  for (const [i, answer] of cutOff.entries()) {
+    const p = path.join(root, `cut-off-${i}.mkv`);
+    fs.copyFileSync(clip, p);
+    spawner.run = async () => answer;
+    assert.equal((await metadata.probeAsync(p)).duration, 0);
+    spawner.run = real;
+    assert.equal(metadata.needsProbe(p), false, "not at every pass");
+    const now = Date.now();
+    t.mock.timers.enable({ apis: ["Date"], now: now + 61 * 60 * 1000 });
+    assert.equal(metadata.needsProbe(p), true);
+    const again = await metadata.probeAsync(p);
+    t.mock.timers.reset();
+    assert.ok(again.duration > 0.5);
+    assert.equal(again.audioStreams.length, 2);
+    assert.equal(metadata.needsProbe(p), false);
+  }
+  // an empty answer of an older server does not say which it was: asked once more, then believed
+  const old = path.join(root, "old-empty.mkv");
+  fs.writeFileSync(old, "this is not a video");
+  const { unreadable, ...before } = await metadata.probeAsync(old);
+  assert.equal(unreadable, true);
+  metadata._store.data[old] = before;
+  assert.equal(metadata.needsProbe(old), true);
+  await metadata.probeAsync(old);
+  assert.equal(metadata.needsProbe(old), false);
+});
+
 test("enrich: every new file probed, in order, without one blocking probe — then the same events and index", { skip }, async () => {
   const names = ["Alpha (2001)", "Beta (2002)", "Gamma (2003)"];
   for (const n of names) {
@@ -148,4 +184,22 @@ test("enrich: every new file probed, in order, without one blocking probe — th
   assert.equal(scanner.enrichedChanged(quiet), false);
   assert.equal(scanner.enrichedChanged({ probed: 0, first: true }), true, "the first pass since boot always counts");
   assert.equal(scanner.enrichedChanged(undefined), true, "an event with no info is treated as a change");
+});
+
+test("a film nobody may read yet is asked again once it may be, though its date is the same", { skip: skip || (process.getuid && process.getuid() === 0 ? "root may read everything" : false) }, async () => {
+  const f = path.join(root, "closed.mkv");
+  fs.copyFileSync(clip, f);
+  const win = process.platform === "win32";
+  if (win) cp.execFileSync("icacls", [f, "/deny", "*S-1-1-0:(RD)"], { stdio: "ignore" }); else fs.chmodSync(f, 0o000);
+  const { mtimeMs } = fs.statSync(f);
+  try {
+    assert.equal(await metadata.probeAsync(f), null);
+  } finally {
+    if (win) cp.execFileSync("icacls", [f, "/remove:d", "*S-1-1-0"], { stdio: "ignore" }); else fs.chmodSync(f, 0o644);
+  }
+  assert.equal(fs.statSync(f).mtimeMs, mtimeMs, "the same file, the same date");
+  assert.equal(metadata.needsProbe(f, mtimeMs), true, "the next pass asks");
+  const now = await metadata.probeAsync(f);
+  assert.ok(now.duration > 0.5, "its length");
+  assert.equal(now.audioStreams.length, 2, "its tracks");
 });

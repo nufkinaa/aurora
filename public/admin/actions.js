@@ -5,24 +5,30 @@ import { busy } from "/admin/live.js";
 
 const nap = (t) => new Promise((r) => setTimeout(r, t));
 
-// Until the new process answers. The old one still does for a moment.
-const comeBack = async (before) => {
+const now = async () => (await call("/api/admin/home")).summary;
+// When the process that says this began, by its own clock.
+const began = (sum) => sum.at - sum.uptimeSec * 1000;
+// Until another process answers than the one from before (it may have been up for minutes: a
+// phone that was put away asks late). `job`: the one from before still does it, so only the
+// connection was lost.
+const comeBack = async (before, job) => {
   const from = Date.now();
-  while (Date.now() - from < 150000) {
+  do {
     await nap(1200);
     try {
       const r = await fetch(`/api/ping?t=${Date.now()}`, { cache: "no-store" });
-      if (!r.ok || Date.now() - from < 2500) continue;
-      const d = await call("/api/admin/home");
-      if (d.summary.uptimeSec * 1000 > Date.now() - from + 4000) continue;
-      return { back: true, version: d.summary.version, changed: d.summary.version !== before };
+      if (!r.ok) continue;
+      const sum = await now();
+      if (began(sum) > began(before) + 3000) return { back: true, version: sum.version, changed: sum.version !== before.version };
+      if (job && await call(runOf(job))) return { still: true };
     } catch {}
-  }
+  } while (Date.now() - from < 150000);
   return { back: false };
 };
-const waitFor = async (s, said, before) => {
+const waitFor = async (s, said, before, job) => {
   s.stage = "away"; s.said = said; s.paint();
-  const r = await comeBack(before);
+  const r = await comeBack(before, job);
+  if (r.still) { s.stage = ""; return r; }
   forget();
   s.stage = r.back ? "back" : "lost"; s.now = r; s.paint();
   return r;
@@ -39,24 +45,20 @@ const cutsOff = (d) => (busy(d) ? `${busy(d)} Their movie stops for a few second
 export const restart = async (screen) => {
   const { summary, ...d } = await call("/api/admin/home");
   if (!await ask({ title: "Restart Aurora?", text: cutsOff(d), yes: "Restart" })) return;
-  const before = summary.version;
   try { await post("/api/admin/update/restart"); } catch (e) { if (e.status) { toast(e.message); return; } }
-  const s = sheet(away, common(screen, before), { start: (x) => waitFor(x, "Restarting", before) });
+  const s = sheet(away, common(screen, summary), { start: (x) => waitFor(x, "Restarting", summary) });
   await s.done;
   if (screen && screen.live) screen.load({ quiet: true });
 };
-const version = async (screen) => {
-  const sum = screen && screen.data && screen.data.summary;
-  return sum ? sum.version : (await call("/api/admin/home")).summary.version;
-};
 
 // One of the server's jobs, followed to its end with its own words.
+const runOf = (id) => `/api/admin/actions/runs/${encodeURIComponent(id)}`;
 const follow = async (s, id, restarts, before) => {
   let lost = 0;
   while (s.el.isConnected) {
     let r;
-    try { r = await call(`/api/admin/actions/runs/${encodeURIComponent(id)}`); lost = 0; } catch (e) {
-      if (restarts) return waitFor(s, "Restarting", before);
+    try { r = await call(runOf(id)); lost = 0; } catch (e) {
+      if (restarts) { if ((await waitFor(s, "Restarting", before, id)).still) continue; return; }
       if (e.status === 404 || ++lost > 4) { s.run = { ...s.run, status: "lost" }; s.paint(); return; }
       await nap(1500);
       continue;
@@ -82,7 +84,7 @@ export const run = async (id, screen, { sure = null } = {}) => {
   if (id === "restart") return restart(screen);
   if (id === "notify-test") sure = { title: "Send a test alert?", text: "It goes to the phone the alerts go to.", yes: "Send it" };
   if (sure && !await ask(sure)) return;
-  const before = RESTARTS.has(id) ? await version(screen) : null;
+  const before = RESTARTS.has(id) ? await now() : null;
   const r = await post(`/api/admin/actions/${encodeURIComponent(id)}/run`);
   const first = r.run || r;
   const s = sheet((x) => (x.stage ? away(x) : running({ run: x.run || first })), common(screen, before), { start: (x) => { x.run = first; follow(x, first.id, RESTARTS.has(id), before); } });

@@ -9,10 +9,9 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const { spawn } = require("child_process");
-const { Worker } = require("worker_threads");
 
 const js = require("../src/lib/jsonstore");
-const { JsonStore, FileWriter } = js;
+const { JsonStore } = js;
 const I = js._internals;
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "aurora-async-"));
@@ -41,10 +40,8 @@ test("a timer's write leaves the loop free while the disk is slow, and is durabl
   const s = new JsonStore(path.join(dir, "downloads.json"), [], { sqlite: false });
   try {
     s.data.push({ id: 1 });
-    const t0 = Date.now();
     const p = s.persist();
-    const turn = await new Promise((r) => setImmediate(() => r(Date.now() - t0)));
-    assert.ok(turn < 100, `the loop turned in ${turn} ms while the write waited 400 ms for the disk`);
+    await new Promise((r) => setImmediate(r)); // the loop turns while the write waits for the disk
     assert.equal(s.dirty, true, "unwritten until it has landed");
     assert.equal(await p, true);
     assert.deepEqual(read(s.filePath), [{ id: 1 }]);
@@ -124,27 +121,31 @@ test("a synchronous flush (shutdown) overtakes a slow write under way: the newes
   }
 });
 
-test("a synchronous write waits for a rename already under way in another thread, so the older file cannot land last", async () => {
+test("flush() while an older write waits for its rename, however long (the threads are busy with slow reads): the older one never lands last", async () => {
   const dir = tmp();
-  const file = path.join(dir, "x.json");
-  const older = path.join(dir, "x.json.older.tmp");
-  fs.writeFileSync(older, JSON.stringify({ v: "older" }));
-  const w = new FileWriter(file);
-  w.renaming = older; // as if a threadpool rename of `older` is on its way
-  const worker = new Worker(`
-    const fs = require("fs");
-    const { workerData } = require("worker_threads");
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200);
-    fs.renameSync(workerData.from, workerData.to);
-  `, { eval: true, workerData: { from: older, to: file } });
+  const real = { ...I.aio };
+  let reached;
+  const waiting = new Promise((r) => { reached = r; });
+  let go;
+  const freed = new Promise((r) => { go = r; });
+  I.aio.rename = async (a, b) => { if (b.endsWith("push.json")) { reached(); await freed; } return real.rename(a, b); };
+  const s = new JsonStore(path.join(dir, "push.json"), { v: 0 });
   try {
-    await new Promise((r) => setTimeout(r, 30));
-    const t0 = Date.now();
-    w.writeSync(JSON.stringify({ v: "newer" }));
-    assert.ok(Date.now() - t0 >= 100, "it waited for the rename");
-    await new Promise((r) => worker.once("exit", r));
-    assert.equal(read(file).v, "newer");
+    s.data.v = "older";
+    const p = s.persist();
+    await waiting;
+    s.data.v = "newer";
+    assert.equal(s.flush(), true); // the server is stopping
+    go();
+    await p;
+    await s.idle();
+    assert.equal(read(s.filePath).v, "newer");
+    assert.equal(s.dirty, false);
+    assert.equal(s.failures, 0, "being overtaken is not a failure");
+    assert.ok(!files(dir).some((n) => n.endsWith(".tmp")));
   } finally {
+    Object.assign(I.aio, real);
+    forget(s);
     rm(dir);
   }
 });
@@ -226,6 +227,236 @@ test("a process killed while writing off the loop flat out never leaves an unrea
       last = d.n;
     }
   } finally {
+    rm(dir);
+  }
+});
+
+// ------------------------------------------------ a large store, in slices
+
+// a household large enough to be made into text in slices (some 4 MB: 700 KB were two slices on a fast PC at rest)
+const crowd = (people = 40, rows = 1200) => {
+  const d = { profiles: [], state: {}, pending: [], access: {} };
+  for (let i = 0; i < people; i++) {
+    d.profiles.push({ id: `p${i}`, name: `אורח ${i} 🍿` });
+    const s = (d.state[`p${i}`] = { progress: {}, watchlist: [] });
+    for (let k = 0; k < rows; k++) s.progress[`film-${i}-${k}`] = { position: k, duration: 7200, finished: false, updatedAt: 1700000000000 + k };
+  }
+  return d;
+};
+// the store, and every whole text that is written (off the loop) from here on
+const crowdStore = async (dir, opts = {}) => {
+  const file = path.join(dir, "crowd.json");
+  fs.writeFileSync(file, JSON.stringify(crowd()));
+  const s = new JsonStore(file, () => ({ profiles: [], state: {} }), opts);
+  await s.idle(); // (its last-good copy, of the start)
+  const written = [];
+  const write = s._writer.write.bind(s._writer);
+  s._writer.write = (t) => { written.push(Array.isArray(t) ? Buffer.concat(t).toString() : t); return write(t); };
+  return { s, file, written };
+};
+
+test("a large store is made into text a few ms at a time, and the file holds exactly JSON.stringify of it", async () => {
+  const dir = tmp();
+  const heard = [];
+  const { s, file, written } = await crowdStore(dir, { prepare: () => 7, afterWrite: (...a) => heard.push(a) });
+  try {
+    let turns = 0;
+    let on = true;
+    const spin = () => { if (!written.length) turns++; if (on) setImmediate(spin); };
+    setImmediate(spin);
+    s.data.state.p3.watchlist.push("tt1");
+    s.lastGoodAt = 0;
+    assert.equal(await s.persist(), true);
+    await s.idle();
+    on = false;
+    assert.ok(turns >= 3, `the loop turned ${turns} times before the text was whole`);
+    const text = fs.readFileSync(file, "utf8");
+    assert.equal(text, JSON.stringify(s.data));
+    assert.deepEqual(heard, [[null, 7, js.md5(text)]], "what prepare returned, and the md5 of what the disk holds");
+    assert.equal(fs.readFileSync(`${file}.good1`, "utf8"), text, "a last-good copy of the same");
+    assert.equal(s.dirty, false);
+    assert.equal(await s.persist(), true);
+    assert.equal(s.writes, 1, "nothing changed: nothing written");
+  } finally { forget(s); rm(dir); }
+});
+
+test("the text in parts is JSON.stringify's, whatever is in the store", () => {
+  const odd = [
+    {}, [], { a: {}, b: [] }, [[], {}, null, undefined, 1], { a: undefined, b: () => 1, c: { d: undefined, e: null }, f: [undefined, () => 1] },
+    { at: new Date(0), "שם \"x\"\n": "\ud800 lone", n: NaN, z: -0, deep: { deeper: { deepest: [1, { a: 2 }] } } },
+    { list: [{ a: 1 }, [2], "3"], t: { toJSON: () => "mine" }, gone: { toJSON: () => undefined } }, { 2: "b", 1: "a", x: Object.create(null) },
+    Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`k${i}`, { i, u: undefined }])), Array.from({ length: 50 }, (_, i) => (i % 7 ? { i } : undefined)),
+  ];
+  for (const d of odd) assert.equal([...I.partsOf(d)].join(""), JSON.stringify(d));
+});
+
+test("a change while the text is being made begins it again: nobody's half of a change is ever written", async () => {
+  const dir = tmp();
+  const { s, written } = await crowdStore(dir);
+  try {
+    s.data.state.p0.watchlist.push("tt1");
+    const p = s.persist();
+    await new Promise((r) => setImmediate(() => setImmediate(r))); // the first people are in the text by now
+    // one row goes from the last person to the first: written in between, it would be nowhere
+    const row = s.data.state.p39.progress["film-39-7"];
+    delete s.data.state.p39.progress["film-39-7"];
+    s.data.state.p0.progress["film-39-7"] = row;
+    s.save();
+    await p;
+    await s.idle();
+    assert.ok(written.length >= 1);
+    for (const t of written) assert.equal(t.split('"film-39-7"').length, 2, "the row is there, once");
+    assert.equal(s.dirty, false, "the change went with it");
+  } finally { forget(s); rm(dir); }
+});
+
+test("flush() while the text is being made: what it wrote is not written over by older slices", async () => {
+  const dir = tmp();
+  let gen = 0;
+  const heard = [];
+  const { s, file } = await crowdStore(dir, { prepare: () => gen, afterWrite: (t, upTo) => heard.push(upTo) });
+  try {
+    s.data.state.p39.watchlist.push("tt1");
+    const p = s.persist();
+    await new Promise((r) => setImmediate(() => setImmediate(r)));
+    s.data.state.p0.progress["film-0-1"].position = 999; // a playback tick: no save(), the journal has it as number 1
+    gen = 1;
+    assert.equal(s.flush(), true); // (a backup begins) the journal's row 1 is let go
+    await p;
+    await s.idle();
+    assert.equal(read(file).state.p0.progress["film-0-1"].position, 999);
+    assert.equal(heard.at(-1), 1);
+  } finally { forget(s); rm(dir); }
+});
+
+test("a large store changed all the time is written all the same", async () => {
+  const dir = tmp();
+  const { s, file } = await crowdStore(dir);
+  let on = true;
+  const busy = () => { if (!on) return; s.data.n = (s.data.n || 0) + 1; s.rev++; s.dirty = true; setImmediate(busy); };
+  try {
+    busy();
+    assert.equal(await s.persist(), true);
+    assert.ok(read(file).n > 0);
+  } finally { on = false; await s.idle(); forget(s); rm(dir); }
+});
+
+// ------------------------------------------------ a flush meets a write under way
+
+test("a flush while an older write is being given its name: the store knows which of the two the disk holds", async () => {
+  const dir = tmp();
+  const real = { ...I.aio };
+  let named;
+  const renamed = new Promise((r) => { named = r; });
+  let go;
+  I.aio.rename = async (a, b) => { await real.rename(a, b); if (!b.endsWith("bans.json")) return; named(); await new Promise((r) => { go = r; }); };
+  const heard = [];
+  const s = new JsonStore(path.join(dir, "bans.json"), {}, { afterWrite: (t) => heard.push(t) });
+  try {
+    s.data.on = true;
+    const p = s.persist();
+    await renamed; // the disk has it, the loop has not heard yet
+    s.data.on = false;
+    assert.equal(s.flush(), true);
+    go();
+    await p;
+    assert.equal(heard.at(-1), '{"on":false}', "the last word is what the disk holds (the watch journal is based on it)");
+    s.data.on = true;
+    s.flush();
+    assert.deepEqual(read(s.filePath), { on: true }, "switched on again: written, not taken for what is there already");
+  } finally {
+    Object.assign(I.aio, real);
+    forget(s);
+    rm(dir);
+  }
+});
+
+test("switched on and off again while the first is being written: a flush does not leave it on", async () => {
+  const dir = tmp();
+  const s = new JsonStore(path.join(dir, "bans.json"), {});
+  s.data.on = false;
+  s.flush();
+  const restore = slowDisk(150, []);
+  try {
+    s.data.on = true;
+    const p = s.persist();
+    s.data.on = false;
+    s.save();
+    assert.equal(s.flush(), true);
+    await p;
+    await s.idle();
+    js.flushAll();
+    assert.deepEqual(read(s.filePath), { on: false });
+  } finally {
+    restore();
+    forget(s);
+    rm(dir);
+  }
+});
+
+test("what is due is not put off by a later save that may wait", async (t) => {
+  const dir = tmp();
+  const real = { ...I.aio };
+  const gates = [];
+  I.aio.open = async (...a) => { await new Promise((r) => gates.push(r)); return real.open(...a); };
+  const s = new JsonStore(path.join(dir, "cache", "watch.json"), {});
+  const gate = async () => { const until = Date.now() + 5000; while (!gates.length && Date.now() < until) await new Promise((r) => setImmediate(r)); return gates.shift(); };
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    s.data.film = "started";
+    s.persist();
+    const first = await gate(); // on a slow disk
+    s.data.film = "stopped at 1:02:03";
+    s.save(); // matters: within 1.5 s
+    t.mock.timers.tick(I.DEBOUNCE_MS); // its time has come, the first is still being written
+    s.data.tick = 1;
+    s.save({ within: 3600 * 1000 }); // may wait
+    first();
+    const second = await gate();
+    assert.ok(second, "the write that was due follows at once");
+    second();
+    await s.idle();
+    assert.deepEqual(read(s.filePath), { film: "stopped at 1:02:03", tick: 1 });
+  } finally {
+    t.mock.timers.reset();
+    Object.assign(I.aio, real);
+    forget(s);
+    rm(dir);
+  }
+});
+
+test("a store closed to the other users of the machine (chmod 600) stays closed after a save, its last-good copies too", async () => {
+  const dir = tmp();
+  const file = path.join(dir, "profiles.json");
+  const win = process.platform === "win32"; // (it has no such modes: what would be asked of the system is looked at)
+  const house = (name) => ({ profiles: [{ id: "a", name }], state: {} });
+  fs.writeFileSync(file, JSON.stringify(house("Ann")));
+  if (!win) fs.chmodSync(file, 0o600);
+  const real = { statSync: fs.statSync, stat: fs.promises.stat, openSync: fs.openSync, open: I.aio.open };
+  const asked = {};
+  const note = (p, flags, mode) => { if (flags === "w") (asked[path.basename(p).replace(/\.json\..*/, ".json")] ||= []).push(mode); };
+  const closed = (p, st) => { if (win && String(p).startsWith(file)) st.mode = 0o100600; return st; };
+  fs.statSync = (p, ...a) => closed(p, real.statSync(p, ...a));
+  fs.promises.stat = async (p, ...a) => closed(p, await real.stat(p, ...a));
+  fs.openSync = (p, flags, mode) => { note(p, flags, mode); return real.openSync(p, flags, mode); };
+  I.aio.open = (p, flags, mode) => { note(p, flags, mode); return real.open(p, flags, mode); };
+  let s;
+  try {
+    s = new JsonStore(file, () => house("Watcher")); // (a last-good copy, at once)
+    s.data.profiles[0].name = "Ann B.";
+    s.flush();
+    s.lastGoodAt = 1; // (another one is due)
+    s.data.profiles[0].name = "Ann C.";
+    await s.persist();
+    await s.idle();
+    assert.equal(asked["profiles.json"].length, 4, "two saves, two last-good copies");
+    assert.ok(asked["profiles.json"].every((m) => m === 0o600), String(asked["profiles.json"]));
+    if (!win) for (const n of ["", ".good1", ".good2"]) assert.equal(fs.statSync(file + n).mode & 0o777, 0o600, n);
+  } finally {
+    Object.assign(fs, { statSync: real.statSync, openSync: real.openSync });
+    fs.promises.stat = real.stat;
+    I.aio.open = real.open;
+    if (s) forget(s);
     rm(dir);
   }
 });

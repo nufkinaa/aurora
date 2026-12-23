@@ -21,7 +21,7 @@
 // an SVG is not one of those — passed in as { pngs: { imdbId: Buffer } },
 // written to data/cache/posters and named in the metadata (the server's
 // /img/meta/<name>). Without them every title is a title without a picture.
-// Deterministic: the same seed draws the same year (relative to today).
+// Deterministic: the same seed draws the same year (relative to today()).
 "use strict";
 
 const showcase = require("./calendar-showcase");
@@ -52,9 +52,13 @@ const rng = (seed) => () => {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 };
 
-// local midnight `daysAgo` days before today, plus `hour` (may pass 24)
+// The day the year is looked at from: today in December, else the New Year's Eve before (Wrapped tells one
+// year, and these need eleven months of it). wrapped-clock.js puts the instance there too.
+const today = () => { const d = new Date(); return d.getMonth() === 11 ? d : new Date(d.getFullYear() - 1, 11, 31, 12); };
+
+// local midnight `daysAgo` days before today(), plus `hour` (may pass 24)
 const at = (daysAgo, hour, minute = 0) => {
-  const d = new Date();
+  const d = today();
   d.setHours(0, 0, 0, 0);
   d.setDate(d.getDate() - daysAgo);
   return new Date(d.getTime() + (hour * 60 + minute) * 60000);
@@ -229,4 +233,4 @@ const plainPng = (w = 40, h = 60, [r, g, b] = [40, 60, 140], to = null) => {
   return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", ihdr), chunk("IDAT", zlib.deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
 };
 
-module.exports = { seed, posterSvgs, plainPng, TITLES, LONG_TITLE, richYear, tinyYear, hugeYear };
+module.exports = { seed, posterSvgs, plainPng, TITLES, LONG_TITLE, richYear, tinyYear, hugeYear, today };

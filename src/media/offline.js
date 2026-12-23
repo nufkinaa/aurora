@@ -38,14 +38,53 @@ const MAX_BYTES = Math.max(1, Number(config.offlineCacheGb) || 8) * 1024 ** 3;
 const IN_USE_MS = 30 * 60 * 1000;
 const HEADROOM_BYTES = 5 * 1024 ** 3; // free space that must remain after a copy is made
 
-// "<id>|<quality>" -> { state, progress, error, caps, keepMs, ahead, wanted,
+// "<id>|<quality>" -> { state, progress, error, caps, keepMs, ahead, house, wanted,
 //   lane, child, place, startedAt, queuedAt, lastOutputAt, shed, cancelled, stalled }
 //   ahead   made ahead of time (preconvert.js): nobody is waiting for it
-//   wanted  how many people's requests are waiting for it (cancel() counts down)
+//   house   it was asked for ahead of time as well: a person's cancel does not stop it
+//   wanted  who waits for it (a Set): a device that asks again (it paused, it was off the line)
+//           is one still, or its cancel would leave the server making a copy for nobody
 const jobs = new Map();
 const queue = []; // { id, q, ahead, lane } — in the order asked; a person's go first (takeNext)
 const lanes = { copy: null, encode: null }; // the job key running in each lane
 let encodeAsk = null; // a place at cpuwork's gate is being asked for (which job gets it is chosen when it comes)
+
+// What is asked for outlives a restart of the server: people's devices go on asking "is it ready?",
+// and an "I know of no such copy" is the end of the download there; a copy made ahead of time is asked
+// for once, when its film lands. Three times at most, in case it is the copy that ends the server.
+const RECALLS = 3;
+let kept = null;
+const keptJobs = () => {
+  const { JsonStore } = require("../lib/jsonstore");
+  return kept || (kept = new JsonStore(path.join(config.CACHE_DIR, "offline-jobs.json"), { jobs: [] }));
+};
+let recalled = false;
+const remember = () => {
+  if (!recalled) return; // (what the last run left is not read yet)
+  const s = keptJobs();
+  s.data.jobs = [...jobs].filter(([, j]) => (j.wanted.size || j.house) && (j.state === "queued" || j.state === "working"))
+    .map(([key, j]) => ({ key, caps: j.caps, keepMs: j.keepMs, house: j.house, wanted: [...j.wanted], queuedAt: j.queuedAt, recalls: j.recalls || 0 }));
+  s.save();
+};
+const recall = () => {
+  if (recalled || !scanner.index.scannedAt) return recalled;
+  recalled = true;
+  for (const j of keptJobs().data.jobs || []) {
+    const [id, q] = j.key.split("|");
+    const e = entryFor(id);
+    if (!e || jobs.has(j.key) || j.recalls >= RECALLS || Date.now() - j.queuedAt > Math.max(KEEP_MS, j.keepMs) || fs.existsSync(outFileFor(id, e.path, q))) continue;
+    const lane = isEncode(q) ? "encode" : "copy";
+    const ahead = !j.wanted.length;
+    jobs.set(j.key, { state: "queued", progress: 0, caps: j.caps, keepMs: j.keepMs, ahead, house: j.house, wanted: new Set(j.wanted), lane, queuedAt: j.queuedAt, recalls: j.recalls + 1 });
+    queue.push({ id, q, ahead, lane });
+    console.log(`[offline] ${id} at ${q}: the server was restarted ${ahead ? "before it was made" : "while somebody waited for it"} — queued again`);
+    // (it hears of finished copies from its first use on, and tells the device)
+    if (j.wanted.some((w) => w.startsWith("wish:"))) require("./offlinewish").prune();
+  }
+  pump();
+  return true;
+};
+
 const STALL_MS = 10 * 60 * 1000; // no word from ffmpeg for this long (not paused): it is stuck
 
 // A copy is a quality AND a sound. The sound rides in the quality as a VARIANT
@@ -242,6 +281,19 @@ const roomFor = (bytes) => {
   } catch { return null; }
 };
 
+const SHORT = "the server is short on disk space — try a smaller size, or again later";
+// About what a copy will weigh: the file itself, or what the size says for its length.
+const weightOf = (srcPath, v) => {
+  const { q } = splitV(v);
+  const m = q === "original" ? null : metadata.getCached(srcPath);
+  return (m && m.duration ? Math.round((KBPS[q] * 1000 / 8) * m.duration) : 0) || fs.statSync(srcPath).size;
+};
+// ...and what the copy being made in the other lane still has to write
+const stillToWrite = (lane) => {
+  const job = lanes[lane] ? jobs.get(lanes[lane]) : null;
+  return job && job.state === "working" ? (job.weight || 0) * (1 - (job.progress || 0)) : 0;
+};
+
 // What a repackaging costs: the picture is copied in seconds, but a sound the device
 // can't play (AC-3, DTS, E-AC-3: most films) is converted, at roughly 20× real time
 // on a busy server. A 2-hour film is minutes.
@@ -382,6 +434,7 @@ const waitOf = (key, job) => {
 const status = (id, quality, caps = {}) => {
   const e = entryFor(id);
   if (!e) return { state: "error", error: "not found" };
+  recall();
   // (jobs and files are keyed by the variant; answers say the plain quality)
   const { v: q, way } = variantOf(e.path, normQuality(quality), caps);
   const { q: base, a: audio } = splitV(q);
@@ -419,12 +472,15 @@ const status = (id, quality, caps = {}) => {
 // A request WITHOUT keepMs is a person's: it goes ahead of every copy made ahead of
 // time, and one of those running in its lane is set aside for it. `person: true`
 // with a keepMs: a device's wish (offlinewish.js), kept until the phone comes back
-// and still ahead of the copies made ahead of time.
-const prepare = (id, quality, caps = {}, { keepMs = 0, person: asPerson = null } = {}) => {
+// and still ahead of the copies made ahead of time. `who`: whose request it is
+// (a session, a wish); a caller that does not say is somebody else every time.
+let nobody = 0;
+const prepare = (id, quality, caps = {}, { keepMs = 0, person: asPerson = null, who = null } = {}) => {
   const e = entryFor(id);
   const q = e ? variantOf(e.path, normQuality(quality), caps).v : normQuality(quality);
   const key = jobKey(id, q);
   const person = asPerson != null ? !!asPerson : !(keepMs > 0);
+  recall();
   // a copy that failed before is tried again when somebody asks again
   const old = jobs.get(key);
   if (old && old.state === "error") jobs.delete(key);
@@ -432,8 +488,10 @@ const prepare = (id, quality, caps = {}, { keepMs = 0, person: asPerson = null }
   if (st.state === "ready") return st;
   if (st.state === "working" || st.state === "queued") {
     const job = jobs.get(key);
-    if (job && person) {
-      job.wanted = (job.wanted || 0) + 1;
+    job.keepMs = Math.max(job.keepMs || 0, keepMs);
+    if (!person) job.house = true;
+    if (person) {
+      job.wanted.add(who || `?${++nobody}`);
       if (job.ahead) {
         // the copy being made ahead of time is the one this person wants: it
         // is theirs now, with their place in the line
@@ -454,14 +512,12 @@ const prepare = (id, quality, caps = {}, { keepMs = 0, person: asPerson = null }
   // Room first: clear what is not needed, then refuse rather than fill the disk the
   // library and the downloads live on.
   sweep();
-  const opt = (options(id, caps).options || []).find((o) => o.quality === splitV(q).q);
-  const need = (opt && opt.sizeBytes) || fs.statSync(e.path).size;
-  if (roomFor(need) === false) {
+  if (roomFor(weightOf(e.path, q)) === false) {
     console.warn(`[offline] ${id} at ${q}: not made — the server is short on disk space`);
-    return { state: "error", quality: splitV(q).q, error: "the server is short on disk space — try a smaller size, or again later" };
+    return { state: "error", quality: splitV(q).q, error: SHORT };
   }
   const lane = isEncode(q) ? "encode" : "copy";
-  jobs.set(key, { state: "queued", progress: 0, caps, keepMs, ahead: !person, wanted: person ? 1 : 0, lane, queuedAt: Date.now() });
+  jobs.set(key, { state: "queued", progress: 0, caps, keepMs, ahead: !person, house: !person, wanted: new Set(person ? [who || `?${++nobody}`] : []), lane, queuedAt: Date.now() });
   queue.push({ id, q, ahead: !person, lane });
   if (person) makeRoomFor(key);
   pump();
@@ -486,15 +542,17 @@ const makeRoomFor = (key) => {
 
 // A person's Cancel. The copy stops when nobody else is waiting for it; one that is
 // also being made ahead of time goes back to being that.
-const cancel = (id, quality, caps = {}) => {
+const cancel = (id, quality, caps = {}, { who = null } = {}) => {
   const e = entryFor(id);
   const q = e ? variantOf(e.path, normQuality(quality), caps).v : normQuality(quality);
   const key = jobKey(id, q);
+  recall();
   const job = jobs.get(key);
   if (!job || (job.state !== "queued" && job.state !== "working")) return { state: "idle", quality: splitV(q).q, cancelled: false };
-  if (job.wanted > 0) job.wanted--;
-  if (job.wanted > 0) return { ...status(id, q, job.caps || {}), cancelled: false };
-  if (job.keepMs > 0) {
+  if (!job.wanted.delete(who)) job.wanted.delete([...job.wanted].find((x) => x.startsWith("?")));
+  remember();
+  if (job.wanted.size) return { ...status(id, q, job.caps || {}), cancelled: false };
+  if (job.house) {
     job.ahead = true;
     for (const x of queue) if (jobKey(x.id, x.q) === key) x.ahead = true;
     return { ...status(id, q, job.caps || {}), cancelled: false };
@@ -514,14 +572,14 @@ const cancel = (id, quality, caps = {}) => {
 
 // The ffmpeg arguments for one job: this is where "original" becomes a copy instead
 // of an encode. `threads` (the background cap, cpuwork.js) is set on decoder,
-// filters and encoder alike, or ffmpeg takes every core for each.
-const argsFor = (srcPath, tmp, v, { threads = 0, vf = null } = {}) => {
+// filters and encoder alike, or ffmpeg takes every core for each. `room`: prepared.indexRoom.
+const argsFor = (srcPath, tmp, v, { threads = 0, vf = null, room = 0 } = {}) => {
   const { q, a: audio, s: as } = splitV(v);
   const m = metadata.getCached(srcPath);
   const cap = threads > 0 ? ["-threads", String(threads)] : [];
   // (the sound asked for — the first when none was)
   const head = ["-v", "error", "-nostdin", "-y", ...cap, ...(threads > 0 ? ["-filter_threads", String(threads)] : []), "-i", srcPath, "-map", "0:v:0", "-map", `0:a:${audio}?`];
-  const tail = ["-movflags", "+faststart", "-progress", "pipe:1", "-f", "mp4", tmp];
+  const tail = [...(room > 0 ? ["-moov_size", String(room)] : ["-movflags", "+faststart"]), "-progress", "pipe:1", "-f", "mp4", tmp];
   if (q === "original") {
     const hevc = m && m.video && m.video.codec === "hevc";
     const t = m && (m.audioStreams || [])[audio];
@@ -593,6 +651,7 @@ const failStart = (job, key, err) => {
 const pump = () => {
   pumpCopy();
   pumpEncode();
+  remember();
 };
 
 // Repackagings: one at a time, at once, whatever else is happening.
@@ -678,12 +737,17 @@ const pumpEncode = () => {
 };
 
 const start = ({ id, q, ahead, e, job, place, vf = null }) => {
+  const prepared = require("./prepared");
   fs.mkdirSync(DIR, { recursive: true });
   const out = outFileFor(id, e.path, q);
   const tmp = out + ".part";
   const meta = metadata.getCached(e.path);
   const duration = meta && meta.duration ? meta.duration : 0;
   const lane = job.lane || (place ? "encode" : "copy");
+  // (there was room when it was asked for; the copies before it in the line have been made since)
+  job.weight = weightOf(e.path, q);
+  const need = job.weight + stillToWrite(lane === "copy" ? "encode" : "copy");
+  if (roomFor(need) === false && (sweep(), roomFor(need) === false)) throw new Error(SHORT);
   job.state = "working";
   job.progress = 0;
   job.shed = false;
@@ -692,9 +756,10 @@ const start = ({ id, q, ahead, e, job, place, vf = null }) => {
   job.startedAt = Date.now();
   job.lastOutputAt = job.startedAt;
   job.place = place || null;
+  const room = isEncode(q) || job.noRoom ? 0 : prepared.indexRoom(meta, fs.statSync(e.path).size);
   console.log(`[offline] preparing ${id} at ${q} (${path.basename(e.path)})${ahead ? " — made ahead of time" : ""}`);
   const child = require("../lib/children").track(
-    spawner.spawn(config.FFMPEG, argsFor(e.path, tmp, q, { threads: place ? cpuwork.background.threads() : 0, vf }), { windowsHide: true, stdio: ["ignore", "pipe", "pipe"] }),
+    spawner.spawn(config.FFMPEG, argsFor(e.path, tmp, q, { threads: place ? cpuwork.background.threads() : 0, vf, room }), { windowsHide: true, stdio: ["ignore", "pipe", "pipe"] }),
     "offline",
   );
   job.child = child;
@@ -717,14 +782,21 @@ const start = ({ id, q, ahead, e, job, place, vf = null }) => {
     }
   });
   let err = "";
-  child.stderr.on("data", (d) => { job.lastOutputAt = Date.now(); err += d.toString().slice(-500); });
+  child.stderr.on("data", (d) => { job.lastOutputAt = Date.now(); err = (err + d).slice(-2000); }); // (a damaged film says something at every picture)
   let ended = false;
+  let refused = 0;
   const finish = (code, failure) => {
     if (ended) return;
     ended = true;
+    if (!failure && code === 0 && prepared.cutShort(err)) failure = prepared.CUT_SHORT;
     if (lanes[lane] === jobKey(id, q)) lanes[lane] = null;
     job.child = null;
     job.place = null;
+    if (code !== 0 && !job.cancelled && require("../lib/shutdown").stopping()) {
+      // stopped with the server: not a failure, it goes on after the restart (recall)
+      try { fs.unlinkSync(tmp); } catch {}
+      return;
+    }
     const mine = jobs.get(jobKey(id, q)) === job;
     if (job.cancelled || !mine) {
       try { fs.unlinkSync(tmp); } catch {}
@@ -744,8 +816,20 @@ const start = ({ id, q, ahead, e, job, place, vf = null }) => {
       console.log(`[offline] ${id} at ${q} was set aside — queued again`);
       return pump();
     }
-    if (!failure && code === 0 && fs.existsSync(tmp)) {
-      try { fs.renameSync(tmp, out); } catch {}
+    if (room && prepared.NO_ROOM.test(err)) {
+      // more pictures or pieces of sound than its facts said: once more, the index moved in at the end
+      try { fs.unlinkSync(tmp); } catch {}
+      job.noRoom = true;
+      job.state = "queued";
+      job.progress = 0;
+      queue.unshift({ id, q, ahead: !!job.ahead, lane });
+    } else if (!failure && code === 0 && fs.existsSync(tmp)) {
+      try { fs.renameSync(tmp, out); } catch (e) {
+        // (Windows refuses while a virus scanner still reads the new file: tried for a minute)
+        ended = false;
+        if (/^(EPERM|EBUSY|EACCES)$/.test(e.code) && ++refused < 240) return void setTimeout(finish, 250, code, null);
+        return finish(code, e.message);
+      }
       if (job.keepMs > 0) {
         try { const until = new Date(Date.now() + job.keepMs - KEEP_MS); fs.utimesSync(out, until, until); } catch {}
       }
@@ -781,12 +865,15 @@ const onReady = (fn) => { readyListeners.add(fn); return () => readyListeners.de
 
 // Nothing from ffmpeg for STALL_MS, and not paused on purpose: stopped, as a failure
 // the phone can show.
+let looked = Date.now();
 const checkStalls = (now = Date.now()) => {
   const stopped = [];
+  const slept = now - looked > 3 * 60 * 1000; // (the computer, and ffmpeg with it: that time was no silence)
+  looked = now;
   for (const key of [lanes.copy, lanes.encode]) {
     const job = key ? jobs.get(key) : null;
     if (!job || job.state !== "working" || !job.child || job.stalled) continue;
-    if (job.place && typeof job.place.paused === "function" && job.place.paused()) { job.lastOutputAt = now; continue; }
+    if (slept || (job.place && typeof job.place.paused === "function" && job.place.paused())) { job.lastOutputAt = now; continue; }
     if (now - (job.lastOutputAt || job.startedAt || now) < require("./prepared").stallAfter(job.progress || 0)) continue;
     job.stalled = true;
     console.warn(`[offline] ${key.replace("|", " at ")} made no progress for ${Math.round(STALL_MS / 60000)} minutes — stopping it`);
@@ -809,6 +896,9 @@ const fileFor = (id, quality) => {
 
 // hourly, and once shortly after boot (leftovers from before a restart)
 setTimeout(sweep, 60 * 1000).unref();
+// (a device that is off asks nothing: its copy is gone on with all the same)
+const recallSoon = () => { if (!recall()) setTimeout(recallSoon, 60 * 1000).unref(); };
+setTimeout(recallSoon, 60 * 1000).unref();
 setInterval(sweep, 3600 * 1000).unref();
 
 // For the healer: the conversion in progress (if any; the encode first, the one that
@@ -825,4 +915,4 @@ const load = () => {
   return { running: running || null, since: j ? j.startedAt : null, progress: j ? j.progress || 0 : 0, queued: queue.length, waitingSince: oldest };
 };
 
-module.exports = { normQuality, status, prepare, cancel, fileFor, options, wishOptions, sweep, load, onReady, DIR, MAX_BYTES, QUALITIES, STALL_MS, _internals: { repackNote, toRemove, KEEP_MS, isDirect, originalMode, originalOf, argsFor, normQuality, outFileFor, DIRECT_CONTAINERS, isEncode, spawner, jobs, queue, lanes, pump, checkStalls, waitOf, _reset: () => { jobs.clear(); queue.length = 0; lanes.copy = null; lanes.encode = null; encodeAsk = null; } } };
+module.exports = { normQuality, status, prepare, cancel, fileFor, options, wishOptions, sweep, load, onReady, DIR, MAX_BYTES, QUALITIES, STALL_MS, _internals: { repackNote, toRemove, KEEP_MS, isDirect, originalMode, originalOf, argsFor, normQuality, outFileFor, DIRECT_CONTAINERS, isEncode, spawner, jobs, queue, lanes, pump, checkStalls, waitOf, _reset: () => { if (kept) kept.flush(); kept = null; recalled = false; jobs.clear(); queue.length = 0; lanes.copy = null; lanes.encode = null; encodeAsk = null; } } };

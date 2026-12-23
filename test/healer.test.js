@@ -71,6 +71,187 @@ test("disk forecast: silent without history or when not filling, a time when it 
   assert.equal(h.fullIn([{ at: now - 5 * H, free: 60 }, { at: now, free: 50 }], 50, now), 25 * H);
 });
 
+// What the Disk check says of two library folders. `space` and `dev`: what the system answers for each.
+const diskSays = async (t, folders, { at = Date.now() } = {}) => {
+  const fs = require("fs");
+  const config = require("../src/config");
+  const disk = require("../src/lib/disk");
+  const was = { libraries: config.LIBRARIES, space: disk.space, stat: fs.promises.stat, now: Date.now };
+  config.LIBRARIES = { movies: [folders[0].dir], shows: folders.slice(1).map((f) => f.dir) };
+  disk.space = async (dir) => { const f = folders.find((x) => x.dir === dir); return f && f.total ? { free: f.free, total: f.total, freePct: (f.free / f.total) * 100 } : null; };
+  fs.promises.stat = async (p, ...rest) => { const f = folders.find((x) => x.dir === p); return f ? { dev: f.dev } : was.stat(p, ...rest); };
+  Date.now = () => at;
+  try { return await h.CHECKS.find((c) => c[0] === "disk")[3](); } finally { config.LIBRARIES = was.libraries; disk.space = was.space; fs.promises.stat = was.stat; Date.now = was.now; }
+};
+
+test("disk forecast: two disks of one model are two disks: the fuller one is not \"filling\"", async (t) => {
+  h.state.diskTrend.clear();
+  const TB = 1024 ** 4;
+  const folders = [{ dir: "D:/Movies", dev: 1, total: 4 * TB, free: 2 * TB }, { dir: "E:/Shows", dev: 2, total: 4 * TB, free: 0.3 * TB }];
+  const t0 = Date.now();
+  for (let hour = 0; hour <= 5; hour++) {
+    const r = await diskSays(t, folders, { at: t0 + hour * 3600 * 1000 });
+    assert.deepEqual([r.status, r.detail], ["ok", null], `after ${hour} hours in which nothing was written to either`);
+  }
+  h.state.diskTrend.clear();
+});
+
+test("what the health alerts announce themselves is not paged from here as well: a full or unplugged library drive, one long pause", async (t) => {
+  const GB = 1024 ** 3;
+  const full = await diskSays(t, [{ dir: "D:/Movies", dev: 1, total: 4000 * GB, free: GB }]);
+  assert.deepEqual([full.status, full.quiet], ["fail", true]);
+  const gone = await diskSays(t, [{ dir: "D:/Movies", dev: 1, total: 4000 * GB, free: 900 * GB }, { dir: "E:/Shows" }]);
+  assert.deepEqual([gone.status, gone.quiet], ["fail", true]);
+  assert.match(gone.summary, /E:\/Shows is not reachable/);
+  const watchdog = require("../src/lib/watchdog");
+  const was = watchdog.status;
+  watchdog.status = () => ({ now: { rss: 4e8, lagMs: 60000, ffmpeg: 0, uptimeSec: 600 }, thresholds: { restRss: 2e9, hardRss: 3e9, softLagMs: 1500, hardLagMs: 5000 } });
+  t.after(() => { watchdog.status = was; });
+  const stuck = await h.CHECKS.find((c) => c[0] === "process")[3]();
+  assert.deepEqual([stuck.status, stuck.quiet], ["fail", true]);
+});
+
+test("the disk check: a network drive Aurora is tuning is not an unreachable one", async (t) => {
+  const { live } = require("../src/lib/drives")._internals;
+  const was = { drives: live.drives, mountsAt: live.mountsAt };
+  const dir = require("path").resolve("/mnt/nas/films");
+  Object.assign(live, { drives: [{ id: dir, mount: dir, source: "nas:/films", fstype: "nfs", network: true }], mountsAt: Date.now() });
+  live.paused.set(dir, { release() {} });
+  t.after(() => { Object.assign(live, was); live.paused.delete(dir); live.state.delete(dir); });
+  const r = await diskSays(t, [{ dir }]);
+  assert.equal(r.status, "ok");
+  assert.match(r.summary, /is being tuned/);
+});
+
+test("\"Check\" pressed after putting something right looks again, at everything", async (t) => {
+  const healer = require("../src/lib/healer");
+  const run = healer.run;
+  t.after(() => { healer.run = run; h.state.slow = {}; h.state.upstream = null; });
+  let broken = true;
+  const look = () => h.slowly("growth", async () => (broken ? "an old log of 300 MB" : "fine"), 30 * MIN);
+  let seen;
+  healer.run = async () => { seen = await look(); };
+  const route = require("../src/routes/admin").stack.find((l) => l.route && l.route.path === "/api/admin/healer/run").route.stack[0].handle;
+  await look();
+  h.state.upstream = { status: "warn", summary: "artwork not answering" };
+  h.state.upstreamAt = Date.now();
+  broken = false; // (deleted, as the finding says to)
+  await route({}, { json: () => {}, status: () => ({ json: (x) => assert.fail(x.error) }) });
+  assert.equal(seen, "fine");
+  assert.equal(h.state.upstream, null, "and the sites are asked again");
+  broken = true;
+  assert.equal(await look(), "fine", "a round of its own goes on remembering");
+});
+
+test("the queue is called stuck when a slot has stood empty for minutes, not the moment one comes free", async (t) => {
+  const downloads = require("../src/media/downloads");
+  const was = { queueHealth: downloads.queueHealth, pumpNow: downloads.pumpNow, now: Date.now };
+  let at = was.now();
+  let pumped = 0;
+  const q = { active: [], activeCount: 2, maxActive: 2, holding: true, approvedWaiting: 5, oldestApprovedAgeMs: 180 * MIN, pending: 0, doneLastDay: 0, errorsLastHour: 0, healthManaged: true };
+  Object.assign(downloads, { queueHealth: () => q, pumpNow: () => { pumped++; } });
+  Date.now = () => at;
+  t.after(() => { Date.now = was.now; Object.assign(downloads, { queueHealth: was.queueHealth, pumpNow: was.pumpNow }); });
+  assert.equal((await h.checkDownloads()).status, "ok", "two at once while somebody watches");
+  Object.assign(q, { maxActive: 4, holding: false }); // the film is over: the queue looks again within 20 s
+  assert.equal((await h.checkDownloads()).status, "ok");
+  at += 4 * MIN;
+  assert.equal((await h.checkDownloads()).status, "ok");
+  at += MIN;
+  assert.match((await h.checkDownloads()).healed, /pumped a queue with 5 waiting and a free slot/);
+  assert.equal(pumped, 1);
+});
+
+test("the line gone for a moment is not an outage; a real one is noticed to be over in the next round", async (t) => {
+  const real = global.fetch;
+  let line = "down";
+  let asked = 0;
+  global.fetch = async () => { asked++; if (line === "down") throw new TypeError("fetch failed"); return { ok: true, status: 200, headers: new Headers() }; };
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  t.after(() => { global.fetch = real; h.state.upstream = null; });
+  const settle = async () => { for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r)); };
+  h.state.upstream = null;
+  let round = h.checkUpstream();
+  await settle();
+  line = "up";
+  t.mock.timers.tick(4000);
+  assert.equal((await round).status, "ok", "asked once more before anybody is told the internet is out");
+  assert.equal((await h.checkUpstream()).status, "ok");
+  assert.equal(asked, 6, "all well: remembered for five minutes");
+  h.state.upstream = null;
+  line = "down";
+  round = h.checkUpstream();
+  await settle();
+  t.mock.timers.tick(4000);
+  assert.equal((await round).status, "fail");
+  line = "up";
+  assert.equal((await h.checkUpstream()).status, "ok");
+});
+
+test("how long every encoder has been busy is told in minutes, not in rounds (a low-power server's are three minutes apart)", async (t) => {
+  const remux = require("../src/media/remux");
+  const config = require("../src/config");
+  const was = { encodeLoad: remux.encodeLoad, ffmpeg: config.ffmpegAvailable, now: Date.now };
+  let at = was.now();
+  remux.encodeLoad = () => ({ active: 1, max: 1 });
+  Object.defineProperty(config, "ffmpegAvailable", { value: true, configurable: true, writable: true });
+  Date.now = () => at;
+  t.after(() => { Date.now = was.now; remux.encodeLoad = was.encodeLoad; config.ffmpegAvailable = was.ffmpeg; });
+  const encoding = h.CHECKS.find((c) => c[0] === "encoding")[3];
+  let r;
+  for (let round = 0; round <= 4; round++) { r = await encoding(); at += 3 * MIN; }
+  assert.equal(r.status, "warn");
+  assert.match(r.detail, /busy for 12 minutes/);
+});
+
+test("unfinished downloads: what is still being written belongs to somebody (another Aurora on this computer), what is not is cleared", async (t) => {
+  const fs = require("fs");
+  const path = require("path");
+  const aria2 = require("../src/media/aria2");
+  const was = { available: aria2.available, purge: aria2.purge };
+  const purged = [];
+  Object.assign(aria2, { available: () => true, purge: async (name) => { purged.push(name); } });
+  const ids = ["a".repeat(40), "b".repeat(40)];
+  t.after(() => { Object.assign(aria2, was); for (const id of ids) fs.rmSync(path.join(aria2.STAGING_ROOT, id), { recursive: true, force: true }); }); // (never the folder itself: a real server's lies there too)
+  const old = new Date(Date.now() - 3 * 60 * MIN);
+  const staged = (name, fileAt) => {
+    const dir = path.join(aria2.STAGING_ROOT, name, "A Film (2020)");
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, "a.mkv"), "x");
+    fs.utimesSync(path.join(dir, "a.mkv"), fileAt, fileAt);
+    for (const d of [dir, path.dirname(dir)]) fs.utimesSync(d, old, old);
+  };
+  staged(ids[0], new Date());
+  staged(ids[1], old);
+  await h.CHECKS.find((c) => c[0] === "staging")[3]();
+  assert.deepEqual(purged, [ids[1]]);
+});
+
+test("the app checks read the version out of an APK, never the whole file for its checksum: that stops everybody's film for a moment", async (t) => {
+  const apkinfo = require("../src/lib/apkinfo");
+  const was = apkinfo.read;
+  const asked = [];
+  apkinfo.read = (file, { hash = true } = {}) => { asked.push([require("path").basename(file), hash]); return { versionName: "1.0.0", versionCode: 1, sizeBytes: 1 }; };
+  t.after(() => { apkinfo.read = was; });
+  for (const id of ["tvapp", "phoneapp"]) h.context().forget(id);
+  for (const id of ["tvapp", "phoneapp"]) await h.CHECKS.find((c) => c[0] === id)[3]();
+  assert.deepEqual(asked, [["aurora-tv.apk", false], ["aurora-phone.apk", false]]);
+});
+
+test("a slow measurement that outlives its round is waited for, not begun again beside itself", async () => {
+  let begun = 0;
+  let finish;
+  const walk = () => { begun++; return new Promise((r) => { finish = r; }); };
+  const rounds = [h.slowly("test-slow", walk), h.slowly("test-slow", walk), h.slowly("test-slow", walk)];
+  await new Promise((r) => setImmediate(r));
+  assert.equal(begun, 1, "a cold disk read by three rounds at once is slower for all of them");
+  finish("done");
+  assert.deepEqual(await Promise.all(rounds), ["done", "done", "done"]);
+  assert.equal(await h.slowly("test-slow", walk), "done");
+  await assert.rejects(h.slowly("test-throws", async () => { throw new Error("no"); }), /no/);
+  assert.equal(await h.slowly("test-throws", async () => "again"), "again", "one that failed is tried again");
+});
+
 test("folder sizes are bounded: a huge cache is not walked to the end", async () => {
   const fs = require("fs");
   const os = require("os");

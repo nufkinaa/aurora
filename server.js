@@ -6,9 +6,41 @@ require("./src/lib/logbuffer");
 
 const os = require("os");
 const path = require("path");
-const express = require("express");
 
 const config = require("./src/config");
+
+// The port next, before the seconds that reading the library and the stores takes: who
+// comes meanwhile (every device, after a restart) waits in the kernel's queue and is
+// answered the moment the server is up, instead of being refused and trying again
+// seconds later. Nothing is answered early: "listening", accepting and requests all
+// wait for the end of this file, which runs in one go.
+// Keep-alive, header and request timeouts: lib/httplimits.js has the numbers and why.
+let app = null;
+const newServer = () => require("./src/lib/httplimits").createServer((req, res) => app(req, res), config.HTTP);
+// Connections waiting to be accepted. Node's default (511) overflows when hundreds
+// of devices reconnect at the same instant after a library change (500 devices:
+// 2,168 refused). The OS caps it: net.core.somaxconn on Linux, about 200 on desktop
+// Windows.
+const AT = { port: config.PORT, backlog: 4096 };
+let server = newServer();
+// (after a restart the keeper holds the port, so nobody is refused, and hands it to
+// supervisor.listen at the end of this file)
+if (process.env.AURORA_KEEPS_PORT !== "kept") {
+  server.on("error", () => {}).listen(AT);
+  // (the server before us may still be on its way out: asked for again there too)
+  if (!server.listening) server = newServer();
+}
+// Failing to bind must end the process, and this listener must be registered FIRST:
+// realtime.attach's WebSocketServer re-emits server errors on the wss, which has no
+// error listener, so it throws and later listeners never run. The keep-alive guard
+// below would swallow that throw and leave a server without a port, while an older
+// instance goes on answering.
+server.on("error", (err) => {
+  console.error("[fatal] server failed to listen:", err && err.message ? err.message : err);
+  process.exit(1);
+});
+
+const express = require("express");
 // A restore the admin asked for (lib/restoreboot.js) is put in place NOW, before any
 // store reads its file.
 require("./src/lib/restoreboot").applyPendingSync({ dataDir: config.DATA_DIR, backupDir: config.BACKUP_DIR, version: (() => { try { return require("./package.json").version; } catch { return null; } })() });
@@ -53,9 +85,15 @@ for (const ev of ["uncaughtException", "unhandledRejection"]) {
   }
 }
 
+// …but not a throw of this file itself, before its last line (one module could not be
+// read: a virus scanner held it, an update was half way). That left a process without a
+// port, alive for whoever watches it: the keeper waited ten minutes, pm2 for ever.
+// (Until that line it is not `loaded`. What a timer or a socket throws right after it is
+// survived like any other.)
 process.on("uncaughtException", (err) => {
   if (isDroppedWebPeer(err)) return noteDroppedWebPeer();
   console.error("[uncaughtException]", err && err.stack ? err.stack : err);
+  if (!module.loaded) process.exit(1);
 });
 process.on("unhandledRejection", (reason) => {
   if (isDroppedWebPeer(reason)) return noteDroppedWebPeer();
@@ -63,44 +101,32 @@ process.on("unhandledRejection", (reason) => {
 });
 
 // Sweep torrent staging left by previous runs (file locks on Windows, killed
-// processes): it can grow to tens of GB. Entries younger than 6 h stay, so a
-// download in flight survives a restart. Before any torrent client exists, so
-// nothing is locked.
+// processes): it can grow to tens of GB. Entries younger than 6 h stay. Before any
+// torrent client exists, so nothing is locked. (WebTorrent's store, for streaming. The
+// downloads' own staging is the healer's, who knows what the queue still wants: what waits
+// for tomorrow or for room on the disk has not been touched for days, checkStaging.)
 {
   const fs = require("fs");
   const cutoff = Date.now() - 6 * 3600 * 1000;
   let freed = 0;
-  // Both staging roots: WebTorrent's default store (streaming) and aria2's
-  // download staging (see STAGING_ROOT in media/aria2.js).
-  for (const stage of [path.join(os.tmpdir(), "webtorrent"), path.join(os.tmpdir(), "aurora-downloads")]) {
-    try {
-      for (const e of fs.readdirSync(stage, { withFileTypes: true })) {
-        const abs = path.join(stage, e.name);
-        try {
-          if (fs.statSync(abs).mtimeMs < cutoff) {
-            fs.rmSync(abs, { recursive: true, force: true });
-            freed++;
-          }
-        } catch {}
-      }
-    } catch {}
-  }
+  const stage = path.join(os.tmpdir(), "webtorrent");
+  try {
+    for (const e of fs.readdirSync(stage, { withFileTypes: true })) {
+      const abs = path.join(stage, e.name);
+      try {
+        if (fs.statSync(abs).mtimeMs < cutoff) {
+          fs.rmSync(abs, { recursive: true, force: true });
+          freed++;
+        }
+      } catch {}
+    }
+  } catch {}
   if (freed) console.log(`[boot] swept ${freed} stale torrent staging entries`);
 }
 
-const app = express();
-// Keep-alive, header and request timeouts: lib/httplimits.js has the numbers and why.
-const server = require("./src/lib/httplimits").createServer(app, config.HTTP);
-
-// Failing to bind must end the process, and this listener must be registered FIRST:
-// realtime.attach's WebSocketServer re-emits server errors on the wss, which has no
-// error listener, so it throws and later listeners never run. The keep-alive guard
-// above would swallow that throw and leave a server without a port, while an older
-// instance goes on answering.
-server.on("error", (err) => {
-  console.error("[fatal] server failed to listen:", err && err.message ? err.message : err);
-  process.exit(1);
-});
+app = express();
+// (anything else, and Express answers an error with its stack: folders and code)
+app.set("env", "production");
 
 // While the server is stopping (lib/shutdown.js) every answer closes its
 // connection, so a keep-alive client's next request reaches the new process.
@@ -187,7 +213,7 @@ app.use(require("./src/lib/airtoken").middleware);
     if (req.air) return next();
     if (authz.sessionFor(req)) return next();
     if (realtime.isAdmin(req)) return next();
-    if (require("./src/lib/internalpass").ok(req)) return next(); // the server reading its own /img (blur-up)
+    if (require("./src/lib/internalpass").ok(req)) return next(); // the server's own ffmpeg reading a stream
     // Which credential a refused request carried (never its value), one line per path
     // prefix a minute: a TV without pictures is otherwise a silent wall.
     const sessions = require("./src/lib/sessions");
@@ -411,9 +437,9 @@ app.get("*", (req, res) => {
   shell(res, "index.html");
 });
 
-// Not errors, so not logged as such: a client that hung up while sending its
-// request, and a cached picture swept between being chosen and being sent. The rest
-// goes on to Express's default handler.
+// Not errors, so not logged as such: a client that hung up while sending its request,
+// an address that cannot be read, and a cached picture swept between being chosen and
+// being sent. The rest goes on to Express's default handler.
 const badBodySaid = { at: 0, n: 0 };
 app.use((err, req, res, next) => {
   // a body over its limit, or one that is not the JSON it says it is: the
@@ -427,7 +453,8 @@ app.use((err, req, res, next) => {
     if (!res.headersSent) res.status(err.type === "entity.too.large" ? 413 : 400).json({ error: err.type === "entity.too.large" ? "request body too large" : "request body is not valid JSON" });
     return;
   }
-  if (err && (err.type === "request.aborted" || err.code === "ECONNABORTED" || err.code === "ECONNRESET")) {
+  // (URIError: an address no browser writes, "/%c0%ae")
+  if (err && (err instanceof URIError || err.type === "request.aborted" || err.code === "ECONNABORTED" || err.code === "ECONNRESET")) {
     if (!res.headersSent) { try { res.status(400).end(); } catch {} }
     return;
   }
@@ -440,12 +467,11 @@ app.use((err, req, res, next) => {
 
 realtime.attach(server);
 
-// Stopping well, on a signal or when the keeper asks (lib/shutdown.js). The download
-// engine gets its tidy stop here too.
+// Stopping well, on a signal or when the keeper asks (lib/shutdown.js). (The download
+// engine's own tidy stop: media/aria2.js.)
 {
   const shutdown = require("./src/lib/shutdown");
   shutdown.install({ server });
-  shutdown.register("download engine", () => { try { require("./src/media/aria2").shutdown(); } catch {} });
   shutdown.register("usage statistics", () => { try { require("./src/lib/tel").flush(); } catch {} });
   require("./src/lib/looplag").start();
 }
@@ -453,9 +479,8 @@ realtime.attach(server);
 // Library events -> clients
 scanner.events.on("updated", () => realtime.libraryUpdated());
 scanner.events.on("enriched", async (info) => {
-  // Only when the pass found something: every ten-minute rescan ends in "enriched",
-  // and each "ask again" makes every connected app refetch the library, its state and
-  // Home.
+  // Only when there is something new: every ten-minute rescan ends in "enriched", and each
+  // "ask again" makes every connected app refetch the library, its state and Home.
   if (scanner.enrichedChanged(info)) realtime.libraryUpdated();
   const { work } = scanner;
   const sublang = require("./src/media/sublang");
@@ -478,7 +503,16 @@ scanner.events.on("enriched", async (info) => {
 // back for the library. `gapMs` after the last one at the earliest; somebody waiting
 // (Resync, Undo) gets theirs at once. files: false: no file was written, so no folder
 // is read again.
-const BG_RESCAN_GAP_MS = 30 * 1000;
+//
+// A new library's passes go on for days, and nobody waits for most of what they learn: it
+// comes every five minutes, and every half minute only for a film somebody is watching
+// or one that came in today.
+const BG_RESCAN_GAP_MS = 5 * 60 * 1000;
+const BG_RESCAN_SOON_MS = 30 * 1000;
+const waitedFor = (video) => {
+  const file = scanner.walkedStat(video);
+  return !file || Date.now() - file.mtimeMs < 24 * 3600 * 1000 || require("./src/lib/inuse").streamingNow(scanner.idForPath(video));
+};
 const bgRescan = (() => {
   let timer = null;
   let due = Infinity;
@@ -499,7 +533,8 @@ const bgRescan = (() => {
     (read ? scanner.scanAsync() : scanner.rebuild()).catch(() => scanner.scan()).catch((e) => {
       console.warn(`[scan] the rescan failed: ${(e && e.message) || e} — the library keeps what it had`);
     }).then(() => {
-      realtime.libraryUpdated();
+      // (most of what a pass looks at turns out as it was: nobody asks again for that)
+      realtime.libraryMoved();
       for (const fn of these) { try { fn(); } catch {} }
     });
   };
@@ -528,9 +563,11 @@ const bgRescan = (() => {
       if (id) realtime.broadcastAll({ type: "subtitle_sync", id, source });
     }
   };
+  // (what it learned is in its own store: no file was written)
   require("./src/media/subaudio").events.on("synced", ({ video, source }) => {
+    if (waitedFor(video)) bgRescan({ files: false, gapMs: BG_RESCAN_SOON_MS });
     touched.set(video, source);
-    bgRescan({ now: source === "resync" || source === "undo", after: tell });
+    bgRescan({ now: source === "resync" || source === "undo", after: tell, files: false });
   });
   // A Hebrew track was translated for a title that had none (media/subai.js):
   // the library lists it, and the players watching that title add it.
@@ -540,7 +577,7 @@ const bgRescan = (() => {
   });
 }
 // A file's tracks were just named from their text: the library learns the names.
-require("./src/media/sublang").events.on("detected", () => bgRescan({ files: false }));
+require("./src/media/sublang").events.on("detected", (video) => bgRescan({ files: false, gapMs: waitedFor(video) ? BG_RESCAN_SOON_MS : BG_RESCAN_GAP_MS }));
 
 // Online metadata (genres, synopsis, art) fills in after each scan
 scanner.events.on("scanned", () => online.enrich(scanner.allItems()));
@@ -559,16 +596,17 @@ require("./src/media/dv5").start();
 // The daily round asks the outside world again: skip timestamps for the library and
 // recently streamed episodes, library metadata and art. Episode lists and catalogue
 // rows expire by themselves (6 to 24 h).
+// One after the other, in this order: a computer that is on for an evening does the
+// household's own first, and gets as far with the last one, which takes hours, as it gets.
 {
   const daily = require("./src/lib/daily");
-  daily.register("skip-timestamps", () => require("./src/media/introdetect").refreshFromDatabases());
-  daily.register("library-metadata", () => online.refresh(scanner.allItems()));
   // One verified snapshot a day of what cannot be rebuilt — profiles, watch
   // state, sign-ins, settings, config (lib/backup.js; restore steps there).
   daily.register("backup", () => require("./src/lib/backup").runDaily());
   // …and once a week the newest snapshot is proved restorable: unpacked into
   // a temporary folder, read as the server would read it, counted, removed.
   daily.register("backup-drill", () => require("./src/lib/backup").drillIfDue());
+  daily.register("library-metadata", () => online.refresh(scanner.allItems()));
   // older than 90 days, or from / to a profile that is gone
   daily.register("household-recs", () => require("./src/media/household").instance().daily());
   // The recommender's knowledge of titles (media/recs): what people watched, the
@@ -581,6 +619,8 @@ require("./src/media/dv5").start();
   daily.register("calendar", () => require("./src/media/calendar").refresh());
   // what the subtitle stores remember about files deleted two weeks ago
   daily.register("gone-files", () => require("./src/lib/gonefiles").daily());
+  // (every episode, a second each)
+  daily.register("skip-timestamps", () => require("./src/media/introdetect").refreshFromDatabases());
   daily.start();
 }
 // Search: the well-known titles (on disk, refreshed weekly off the request path),
@@ -628,9 +668,9 @@ require("./src/lib/drivecopies").start();
 }
 online.events.on("updated", () => bgRescan({ files: false, waitMs: 0, gapMs: 10 * 1000 }));
 
-ocr.events.on("job", (job) => {
-  if (job.status === "done") bgRescan(); // pick up the new .srt
-  realtime.broadcastAll({ type: "subtitle_ocr", ...job });
+ocr.events.on("job", ({ path: file, ...job }) => {
+  if (job.status === "done") bgRescan({ gapMs: BG_RESCAN_SOON_MS }); // pick up the new .srt
+  realtime.broadcastAbout(scanner.findById(scanner.idForPath(file)), { type: "subtitle_ocr", ...job });
 });
 
 // Downloads that were in flight at the last stop go on. With "torrents": false the
@@ -640,12 +680,12 @@ if (require("./src/lib/torrentgate").enabled()) require("./src/media/downloads")
 // Profiles ARE the accounts, so sign-in has nothing to migrate: only say the mode.
 console.log(`[auth] mode=${require("./src/lib/authmode").get()}`);
 
-// Kids profiles judge a title by the STRICTEST rating any board gave it. Ratings
-// kept as one country's label are asked about again here when the house has a kids
-// profile; until then the gate uses the label.
+// Children mode judges a title by the STRICTEST rating any board gave it. Ratings kept
+// in an older shape are asked about again here when somebody in the house has it on;
+// until then the gate uses what it has.
 setTimeout(() => {
   try {
-    if (require("./src/profiles").list().some((p) => p.kids)) require("./src/media/discover").refreshCertificates();
+    if (require("./src/profiles").anyLimited()) require("./src/media/discover").refreshCertificates();
   } catch {}
 }, 20000).unref();
 
@@ -654,16 +694,15 @@ setTimeout(() => {
 // With nothing saved, library requests wait for that first walk
 // (scanner.libraryReady).
 scanner.boot();
-// Periodic rescan: the walk off the event loop (media/scanworker.js)
+// Periodic rescan: the walk off the event loop (media/scanworker.js). What it found is said
+// before the probes: a film deleted by hand has none, and a new library's go on for hours.
 setInterval(() => {
-  scanner.scanAsync().catch((e) => { console.warn(`[scan] rescan failed: ${(e && e.message) || e}`); }).then(() => scanner.enrich());
+  scanner.scanAsync().catch((e) => { console.warn(`[scan] rescan failed: ${(e && e.message) || e}`); }).then(() => { realtime.libraryMoved(); scanner.enrich(); });
 }, config.SCAN_INTERVAL_MS);
 
-// Connections waiting to be accepted. Node's default (511) overflows when hundreds
-// of devices reconnect at the same instant after a library change (500 devices:
-// 2,168 refused). The OS caps it: net.core.somaxconn on Linux, about 200 on desktop
-// Windows.
-require("./src/lib/supervisor").listen(server, { port: config.PORT, backlog: 4096 }, () => {
+// (bound at the top of this file, unless the keeper holds the port for us or the server before us
+// still had it: then now)
+require("./src/lib/supervisor").listen(server, AT, () => {
   // Last run's unfinished transcodes go only now that the port is OURS: a second
   // instance that lost the port must not delete the live one's. Synchronous, so it is
   // done before any request.
@@ -727,14 +766,15 @@ require("./src/lib/supervisor").listen(server, { port: config.PORT, backlog: 409
     // "restart to apply"
     () => require("./src/lib/updatecheck").captureBoot(),
     // what kind of disk each library root is (lib/disktype.js), so the first viewer already gets the right
-    // read pattern
+    // read pattern; a folder on a network drive that hangs must not hold the server
     () => {
-      for (const root of [...(config.LIBRARIES.movies || []), ...(config.LIBRARIES.shows || [])]) {
-        try { require("./src/lib/disktype").kindFor(root, require("fs").statSync(root).dev); } catch {}
+      for (const root of [...config.LIBRARIES.movies, ...config.LIBRARIES.shows]) {
+        require("fs").promises.stat(root).then((st) => require("./src/lib/disktype").kindFor(root, st.dev)).catch(() => {});
       }
     },
     () => config.lookForPython().then(() => console.log(`    auto-OCR ${config.ocrAvailable ? "ok" : "unavailable (needs python + tesseract)"}`)),
-    () => lanaddr.look().catch(() => null).then((ip) => sayWhere(ip || "localhost")),
+    // (of two adapters the good one is named, which the system is asked for)
+    () => lanaddr.look().catch(() => null).then((ip) => sayWhere(ip || lanaddr.elsewhere() || "localhost")),
   ] });
   setInterval(() => lanaddr.look().catch(() => {}), 3600 * 1000).unref();
 });

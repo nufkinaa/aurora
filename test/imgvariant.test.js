@@ -275,6 +275,89 @@ test("a variant found once is answered without a filesystem call for the trust w
   }
 });
 
+test("a plain dark picture, a few hundred bytes small, is made once and not at every look", { skip: !config.FFMPEG }, async (t) => {
+  await probeLanded();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-ivdark-"));
+  try {
+    const src = path.join(dir, "dark.jpg");
+    execFileSync(config.FFMPEG, ["-v", "error", "-y", "-f", "lavfi", "-i", "color=c=0x080a10:size=600x900:rate=1:duration=1", "-frames:v", "1", src]);
+    const runs = t.mock.method(require("../src/lib/spawner"), "run");
+    const made = await iv.variant(src, 256, { maxWaitMs: MADE });
+    assert.ok(fs.statSync(made).size < 512, `${fs.statSync(made).size} bytes`);
+    iv.forget();
+    assert.equal(await iv.variant(src, 256, { maxWaitMs: MADE }), made);
+    assert.equal(runs.mock.callCount(), 1);
+  } finally {
+    await cleanUp(dir);
+  }
+});
+
+test("a size that could not be made: the original goes out for a minute only, not for a week", { skip: !config.FFMPEG }, async (t) => {
+  await probeLanded();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-ivfail-"));
+  try {
+    const src = path.join(dir, "poster.jpg");
+    fs.writeFileSync(src, "x".repeat(4096));
+    // (a machine so busy that ffmpeg did not end in time)
+    const runs = t.mock.method(require("../src/lib/spawner"), "run", async () => ({ code: null, timedOut: true, stdout: Buffer.alloc(0), stderr: "" }));
+    for (const when of ["the one who asked first", "whoever asks in the minutes after it"]) {
+      const how = { maxWaitMs: MADE };
+      assert.equal(await iv.variant(src, 256, how), null);
+      assert.equal(how.shed, true, when);
+    }
+    assert.equal(runs.mock.callCount(), 1);
+  } finally {
+    await cleanUp(dir);
+  }
+});
+
+test("the folder of sizes was deleted while the server runs: they are made again, not only after a restart", { skip: !config.FFMPEG }, async () => {
+  await probeLanded();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-ivgone-"));
+  try {
+    const src = path.join(dir, "poster.jpg");
+    execFileSync(config.FFMPEG, ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=600x900:rate=1:duration=1", "-frames:v", "1", src]);
+    await Promise.allSettled([...iv._internals.inflight.values()]);
+    fs.rmSync(iv.DIR, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    iv.forget();
+    const made = await iv.variant(src, 256, { maxWaitMs: MADE });
+    assert.ok(made && fs.existsSync(made));
+  } finally {
+    await cleanUp(dir);
+  }
+});
+
+test("right after a start, before ffmpeg has said what it can do: sizes on the disk are sent, and a drawn name is not put on a black box", { skip: !config.FFMPEG }, async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-ivstart-"));
+  const at = require.resolve("../src/lib/imgvariant");
+  const real = require.cache[at];
+  const asked = [];
+  t.mock.method(require("child_process"), "execFile", (cmd, args, o, cb) => { asked.push({ what: args[1], cb }); });
+  const started = () => { delete require.cache[at]; return require(at); };
+  try {
+    const src = path.join(dir, "name.png");
+    execFileSync(config.FFMPEG, ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=600x240:rate=1:duration=1,format=rgba,colorchannelmixer=aa=0.5", "-frames:v", "1", src]);
+    const now = started();
+    const how = { maxWaitMs: 50 };
+    assert.equal(await now.variant(src, 256, how), null);
+    assert.equal(how.shed, true, "the original, for a minute only");
+    assert.equal(now._internals.inflight.size, 0, "nothing is made of it yet");
+    // (the machine was too busy for an answer in time)
+    asked.find((a) => a.what === "-encoders").cb(Object.assign(new Error("timed out"), { killed: true }));
+    const again = asked.filter((a) => a.what === "-encoders");
+    assert.equal(again.length, 2);
+    const waits = now.variant(src, 256, { maxWaitMs: MADE });
+    setTimeout(() => again[1].cb(null, " V....D libwebp              libwebp WebP image"), 20);
+    const made = await waits;
+    assert.match(made, /\.webp$/);
+    // the next start
+    assert.equal(await started().variant(src, 256, { maxWaitMs: 50 }), made);
+  } finally {
+    require.cache[at] = real;
+    await cleanUp(dir);
+  }
+});
+
 // Waiting is bounded by time too (server round, 2026-10-18): a request whose
 // variant is not made in time gets the nearest size already made, or the
 // original, at once — marked shed — and the variant is still made, once.

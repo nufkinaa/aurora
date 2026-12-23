@@ -71,8 +71,7 @@ const spaceOf = (dir) => { try { return deps.statfs(dir); } catch { return { fre
 
 // Rotation counts only the copies that pass their check: a damaged one must not push
 // a good one out. It stays, shown as damaged, until it is older than every window.
-const rotate = (dir, now, keep) => {
-  const copies = copiesIn(dir);
+const rotate = (dir, copies, now, keep) => {
   const good = copies.filter((c) => c.ok);
   const { remove } = backup.prune(good, now, keep);
   const removed = [];
@@ -139,9 +138,10 @@ const backupCopy = ({ dir, src, sha256: wantSha, size, now = Date.now(), keep = 
       throw e;
     }
   }
-  const removed = noPrune ? [] : rotate(dir, now, keep);
+  const copies = copiesIn(dir); // (each one read whole and checked: once)
+  const removed = noPrune ? [] : rotate(dir, copies, now, keep);
   const after = spaceOf(dir);
-  return { ok: true, name, size: buf.length, removed, free: after.free, total: after.total, copies: copiesIn(dir) };
+  return { ok: true, name, size: buf.length, removed, free: after.free, total: after.total, copies: copies.filter((c) => !removed.includes(c.name)) };
 };
 
 const backupInspect = ({ dir, name }) => {

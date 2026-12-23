@@ -268,6 +268,9 @@ const lock = (said = "") => {
     note.textContent = "";
     usePassword(pw);
     try {
+      // (typed with the keyboard still on Hebrew: a header cannot carry those letters, so the
+      // browser sends nothing, and that is not the server failing to answer)
+      if (/[^\x00-\xff]/.test(pw)) throw new Fail("", 403);
       const home = await shared("/api/admin/home", 5000);
       useClock(home.summary.clock);
       unlock();

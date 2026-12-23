@@ -15,6 +15,12 @@ const home = require("./support/home");
 let root, base, S, recs, profiles;
 const DAY = 86400000;
 
+// Home's second reason, the order of the rows and what the large picture suggests are another choice every day:
+// here it is always 23 December 2026 (on other days no row went beyond the obvious, and the suite was red).
+const ahead = Date.parse("2026-12-23T10:00:00Z") - Date.now();
+const clock = Date.now;
+Date.now = () => clock() + ahead;
+
 const KINDS = {
   heist: { genres: ["Crime", "Thriller"], kw: ["heist", "bank robbery", "con artist", "caper", "double cross"], cert: "R" },
   ghost: { genres: ["Horror", "Mystery"], kw: ["haunted house", "ghost", "supernatural horror", "possession", "demon"], cert: "R" },
@@ -57,7 +63,8 @@ before(async () => {
         keywords: { keywords: [0, 1, 2].map((j) => k.kw[(i + j) % 5]).map((name, x) => ({ id: x, name })) },
         credits: { crew: [{ id: 500 + (id % 11), name: `Director ${id % 11}`, job: "Director" }], cast: [] },
         external_ids: { imdb_id: idOf(id) },
-        release_dates: { results: [{ iso_3166_1: "US", release_dates: [{ certification: k.cert }] }] },
+        // (the later heists are for teenagers too: what a parent saw resembles something a child may see)
+        release_dates: { results: [{ iso_3166_1: "US", release_dates: [{ certification: kind === "heist" && i > 12 ? "PG-13" : k.cert }] }] },
         vote_average: 5.8 + ((i * 7) % 28) / 10, vote_count: 500 + ((i * 131) % 4000),
         poster_path: "/p.jpg", backdrop_path: "/b.jpg", overview: `A ${kind} story number ${i}.`,
       }, "movie");
@@ -86,6 +93,9 @@ before(async () => {
   profiles.stateOf("p-picker").likedGenres = ["Horror"];
   add("p-kid", { kids: { maxAge: 7 } });
   Object.assign(profiles.stateOf("p-kid").titles, finished(TITLES.family.slice(6, 12)), finished(TITLES.ghost.slice(6, 9), 3));
+
+  add("p-parent", { kids: { maxAge: 16 } }); // a parent's account in Children mode
+  Object.assign(profiles.stateOf("p-parent").titles, finished(TITLES.heist.slice(6, 13)), finished(TITLES.space.slice(6, 10), 3));
 
   recs = S("media/recs");
   base = await H.listen("routes/api", "routes/discover");
@@ -279,6 +289,16 @@ test("kids: the personalised rows hold only what the profile may watch — and a
   for (const row of rows) for (const item of row.items) assert.ok(!/ghost/.test(item.why || ""), item.why);
 });
 
+test("a parent's account in Children mode: no heading and no reason names a film above the age", async () => {
+  const r = await get("/api/home?profile=p-parent");
+  const rows = personalRows(r.body);
+  assert.ok(rows.length >= 2, `rows with a reason (${rows.map((x) => x.title)})`);
+  assert.ok(rows.some((x) => x.items.some((i) => /^heist (1[3-9]|2\d)$/.test(i.title))), "a heist for teenagers is recommended");
+  const said = rows.flatMap((x) => [x.title, x.sub, x.reason, ...x.items.map((i) => i.why)]).filter(Boolean);
+  assert.deepEqual(said.filter((s) => /heist ([6-9]|1[0-2])\b/.test(s)), [], "the heists this account has seen are rated R");
+  assert.ok(said.some((s) => /space \d/.test(s)), "what fits is still named");
+});
+
 test("More like this: one endpoint, from the server's own index when TMDB cannot be asked", async () => {
   const src = TITLES.heist[0];
   const r = await get(`/api/discover/similar/movie/${src}`);
@@ -311,6 +331,68 @@ test("More like this for a person: what they have watched is gone, the flag says
   assert.deepEqual(bad.body, { items: [] });
 });
 
+test("More like this: what the person said \"Not for me\" to is gone from it", async () => {
+  const src = TITLES.heist[0];
+  const url = `/api/discover/similar/movie/${src}?profile=p-heist`;
+  const [first, second] = (await get(url)).body.items;
+  profiles.setTasteAnswer("p-heist", { imdbId: second.imdbId, title: second.title }, "nope");
+  const now = (await get(url)).body.items.map((i) => i.imdbId);
+  assert.ok(!now.includes(second.imdbId));
+  assert.ok(now.includes(first.imdbId));
+  profiles.setTasteAnswer("p-heist", { imdbId: second.imdbId, title: second.title }, null);
+});
+
+test("a film somebody said they loved is not suggested to them: beside another, or by the AI", async () => {
+  const [film, ...others] = TITLES.space.slice(0, 5);
+  const beside = () => recs.personaliseSimilar(TITLES.space.slice(0, 5).map((imdbId) => ({ imdbId })), "p-picker").items.map((i) => i.imdbId);
+  assert.ok(beside().includes(film));
+  profiles.setLikedTitles("p-picker", [{ imdbId: film, title: "space 0", type: "movie" }]); // ("Pick a few you loved")
+  recs._internals.caches.clear();
+  try {
+    assert.deepEqual(beside().sort(), others);
+    const t = recs.tasteSummary("p-picker");
+    assert.ok(t.loved.some((x) => x.id === film) && t.seen.includes(film));
+  } finally { profiles.setLikedTitles("p-picker", []); recs._internals.caches.clear(); }
+});
+
+test("a film of the library whose IMDb number is learnt after the scan is suggested as the library's", () => {
+  const scanner = S("media/scanner");
+  const imdb = S("media/imdb");
+  const { movies } = scanner.index;
+  const [a, b] = TITLES.space.map((id) => recs._internals.state.entries.get(id).rec);
+  const file = (rec) => ({ type: "movie", id: `file-${rec.id}`, title: `${rec.title} by hand`, year: rec.year, genres: [] });
+  scanner.index.movies = [file(a), file(b)];
+  scanner.index.version++;
+  try {
+    imdb.remember(`${a.title} by hand`, "movie", a.year, a.id);
+    assert.equal(recs.cardOf(a).id, `file-${a.id}`);
+    assert.equal(recs.cardOf(b).source, "stream", "not known yet");
+    imdb.remember(`${b.title} by hand`, "movie", b.year, b.id); // (media/librarywarm.js, some seconds after the scan)
+    assert.equal(recs.cardOf(b).id, `file-${b.id}`);
+  } finally {
+    scanner.index.movies = movies;
+    scanner.index.version++;
+  }
+});
+
+test("a film the server hears is only in cinemas is suggested no more, the same day", () => {
+  const availability = S("media/availability");
+  const { isReleased, stamp } = availability;
+  const now = Date.now();
+  const suggested = () => recs.homeRows({ profileId: "p-heist", now }).rows.flatMap((r) => r.items.map((i) => i.imdbId));
+  const film = suggested()[0];
+  const { rec } = recs._internals.state.entries.get(film);
+  const { year } = rec;
+  rec.year = new Date(now).getUTCFullYear();
+  try {
+    assert.ok(suggested().includes(film) && recs._internals.candidatesFor(now, null).some((e) => e.id === film), "nobody has asked yet: it counts as out");
+    availability.isReleased = (i, at) => i.imdbId !== film && isReleased(i, at);
+    availability.stamp = () => "asked";
+    assert.ok(!suggested().includes(film), "gone from the rows that are kept");
+    assert.ok(!recs._internals.candidatesFor(now, null).some((e) => e.id === film), "and not in the next ones");
+  } finally { Object.assign(availability, { isReleased, stamp }); rec.year = year; }
+});
+
 test("More like this in a kids profile: the gate still has the last word", async () => {
   const r = await get(`/api/discover/similar/movie/${TITLES.family[0]}?profile=p-kid`);
   assert.equal(r.status, 200);
@@ -325,6 +407,24 @@ test("a new signal reshapes the rows on the next load: a finished title leaves t
   const afterwards = await get("/api/home?profile=p-ghost");
   const still = personalRows(afterwards.body).flatMap((x) => x.items).some((i) => i.imdbId === target.imdbId);
   assert.equal(still, false, "watched a minute ago: not recommended any more");
+});
+
+test("other genres picked in Settings, and a title rated, count on the very next Home, not the one after next", async () => {
+  profiles._internals.store.data.profiles.push({ id: "p-change", name: "p-change", color: "#888", avatar: "x" });
+  const mostly = async () => {
+    const kinds = (await get("/api/home?profile=p-change")).body.rows.find((x) => x.id === "recommended").items.map((i) => i.title.split(" ")[0]);
+    const of = (k) => kinds.filter((x) => x === k).length;
+    return kinds.sort((a, b) => of(b) - of(a))[0];
+  };
+  profiles.setLikedGenres("p-change", ["Horror"]);
+  assert.equal(await mostly(), "ghost");
+  profiles.setLikedGenres("p-change", ["Romance"]);
+  assert.equal(await mostly(), "romcom");
+  for (const id of TITLES.space.slice(0, 3)) profiles.setRating("p-change", id, 5);
+  assert.equal(await mostly(), "space");
+  const before = recs._internals.modelFor("p-change");
+  profiles.setProgress("p-change", `stream|${TITLES.family[3]}`, 60, 6000);
+  assert.equal(recs._internals.modelFor("p-change"), before, "a minute more of what is playing makes nothing again");
 });
 
 test("what is kept for a person is small, and one person's heartbeat does not read the whole house again", async () => {
@@ -391,6 +491,12 @@ test("a person's taste in words (tasteSummary): what they love and why, what the
   for (const id of TITLES.heist.slice(6, 13)) assert.ok(t.seen.includes(id), `${id} seen`);
   assert.deepEqual(t.seen, [...t.seen].sort(), "sorted ids");
   assert.ok(t.seenTitles.every((x) => x.title && !("id" in x)));
+  // of a long history the best known are told, not the first of the alphabet
+  const votes = (x) => { const [kind, i] = x.title.split(" "); return kind === "heist" || kind === "space" ? 500 + ((i * 131) % 4000) : 0; };
+  const few = recs.tasteSummary("p-heist", { seen: 4 });
+  assert.equal(few.seen.length, t.seen.length, "every one of them stays out of the answer");
+  assert.deepEqual(few.seenTitles.map(votes).sort((a, b) => a - b), t.seenTitles.map(votes).sort((a, b) => a - b).slice(-4));
+  assert.deepEqual(few.seenTitles.map((x) => x.title), few.seenTitles.map((x) => x.title).sort());
   // deterministic: it sits inside a cached prompt prefix
   assert.equal(JSON.stringify(recs.tasteSummary("p-heist")), JSON.stringify(t));
   // nothing scored, nothing dated
@@ -401,6 +507,31 @@ test("a person's taste in words (tasteSummary): what they love and why, what the
   assert.deepEqual(fresh.loved, []);
   assert.deepEqual(recs.tasteSummary("p-picker").picked, ["Horror"]);
   assert.equal(recs.tasteSummary(null), null);
+});
+
+test("the daily round with nothing left to learn: whoever asks for something gets a turn between two people", async () => {
+  const titleindex = S("media/recs/titleindex");
+  const config = S("config");
+  const { ensure, cachedList } = titleindex;
+  const { signalsStamp } = profiles;
+  const turnOf = new Map(); // person -> the turn their taste was read in
+  let turn = 0;
+  let on = true;
+  (function next() { turn++; if (on) setImmediate(next); })();
+  try {
+    config.TMDB_KEY = "test-key";
+    titleindex.ensure = async () => ({ asked: 0, got: 0, failed: 0 });
+    titleindex.cachedList = async () => [];
+    profiles.signalsStamp = (id) => { turnOf.set(id, turn); return signalsStamp(id); };
+    await recs.sync();
+    assert.ok(turnOf.size >= 5);
+    assert.equal(new Set(turnOf.values()).size, turnOf.size);
+  } finally {
+    on = false;
+    Object.assign(titleindex, { ensure, cachedList });
+    profiles.signalsStamp = signalsStamp;
+    config.TMDB_KEY = null;
+  }
 });
 
 test("the daily round: no key → not one request; with a key → capped, and what people watched is learned first", async () => {
@@ -444,6 +575,55 @@ test("the daily round: no key → not one request; with a key → capped, and wh
   } finally {
     tmdb.setFetch(null);
     config.TMDB_KEY = null;
+  }
+});
+
+test("a series somebody only gave stars to is learned as well, and what people have stays when the index is full", async () => {
+  const tmdb = S("media/recs/tmdb");
+  const titleindex = S("media/recs/titleindex");
+  const config = S("config");
+  profiles.stateOf("p-new").ratings.tt0096111 = 5; // (never seen here: nothing says it is a series)
+  tmdb.setFetch(async (url) => {
+    const at = /\/3\/([^?]+)/.exec(String(url))[1];
+    if (at === "find/tt0096111") return { ok: true, status: 200, json: async () => ({ tv_results: [{ id: 96111 }] }) };
+    if (at === "tv/96111") return { ok: true, status: 200, json: async () => ({ id: 96111, name: "A series", genres: [{ id: 18, name: "Drama" }], external_ids: { imdb_id: "tt0096111" } }) };
+    return { ok: false, status: 404, json: async () => ({}) };
+  });
+  try {
+    config.TMDB_KEY = "test-key";
+    await recs.sync({ budget: 20 });
+    assert.equal((titleindex.get("tt0096111") || {}).k, "tv");
+  } finally {
+    tmdb.setFetch(null);
+    config.TMDB_KEY = null;
+    delete profiles.stateOf("p-new").ratings.tt0096111;
+  }
+  // a server that has just started knows what people watched before anything is pruned
+  titleindex.setKeep([]);
+  await recs.warm();
+  assert.ok(TITLES.heist.slice(6, 13).every((id) => titleindex.keepSet().has(id)));
+});
+
+test("what somebody has just rated is learned the same evening, and stays when the index is full", async () => {
+  const tmdb = S("media/recs/tmdb");
+  const titleindex = S("media/recs/titleindex");
+  const config = S("config");
+  const id = "tt0097222";
+  tmdb.setFetch(async () => ({ ok: true, status: 200, json: async () => ({ id: 97222, title: "Little known", genres: [{ id: 18, name: "Drama" }], external_ids: { imdb_id: id }, vote_count: 3 }) }));
+  titleindex.setKeep(titleindex.all().slice(1).map((r) => r.id)); // (one well-known title is nobody's)
+  profiles.setRating("p-ghost", id, 5);
+  try {
+    config.TMDB_KEY = "test-key";
+    recs._internals.caches.clear(); // (an answer stands for 45 s)
+    recs.homeRows({ profileId: "p-ghost" });
+    for (let i = 0; i < 100 && !titleindex.get(id); i++) await new Promise((r) => setTimeout(r, 20));
+    assert.equal(titleindex.get(id).title, "Little known");
+    titleindex.prune(undefined, 1);
+    assert.ok(titleindex.get(id), "it is theirs, whatever the number of its votes");
+  } finally {
+    tmdb.setFetch(null);
+    config.TMDB_KEY = null;
+    profiles.setRating("p-ghost", id, 0);
   }
 });
 

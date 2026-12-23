@@ -42,6 +42,19 @@ test("a sized copy is a real encode at that height, never upscaled", () => {
   });
 });
 
+test("a big film that is copied keeps room for its index in front; a small one, an encode, and one of unknown length are written twice as before", () => {
+  const { indexRoom } = require("../src/media/prepared");
+  const two = { duration: 7200, video: { fps: 23.976 } };
+  const room = indexRoom(two, 8e9);
+  assert.ok(room > 1.9 * 7e6 && room < 20e6, `twice what a real one took (7 MB), nothing beside the film: ${room}`);
+  assert.equal(indexRoom(two, 1e9), 0);
+  assert.equal(indexRoom({ duration: 7200, video: {} }, 8e9), 0);
+  assert.equal(indexRoom({ duration: 0, video: { fps: 24 } }, 8e9), 0);
+  assert.equal(indexRoom(null, 8e9), 0);
+  assert.match(argsFor("/m/a.mkv", "/tmp/o.part", "original", { room }).join(" "), new RegExp(`-moov_size ${room} `));
+  assert.match(argsFor("/m/a.mkv", "/tmp/o.part", "original").join(" "), /-movflags \+faststart/);
+});
+
 test("quality names: unknown falls back to 720, and 720 keeps the old file name", () => {
   assert.equal(normQuality("banana"), "720");
   assert.equal(normQuality("original"), "original");

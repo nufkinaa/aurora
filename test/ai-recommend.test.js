@@ -1,13 +1,14 @@
 // The mood recommender (src/media/ai.js) with every outside call stood in:
 // the model (lib/llm.js ask), the title search, the person's taste. What is
 // held:
-//   * the request: Claude Haiku 5.5 through lib/llm.js — no temperature, low
-//     effort, the strict schema, the cache breakpoints after the frozen
+//   * the request: Claude Haiku 5.5 through lib/llm.js — no temperature, no
+//     thinking, the strict schema, the cache breakpoints after the frozen
 //     instructions and after the person;
 //   * the cached prefix is BYTE-STABLE: the same bytes for two different
 //     moods, both flavours, and (the viewer piece) the same person twice;
 //   * it is long enough to be cached at all (Haiku 5.5: 512 tokens);
-//   * the reply: parsed object, fenced text, malformed, refused, one call down;
+//   * the reply: parsed object, fenced text, malformed, refused, one call down
+//     or late;
 //   * the rules checked in code afterwards: films/series, era, length, what
 //     the person has already seen; the person's fit nudges the order.
 const test = require("node:test");
@@ -45,7 +46,7 @@ const YEARS = {};
 const search = async (q) => {
   const year = YEARS[q] || 2015;
   const card = { title: q, year, imdbId: q === "Ocean's Eleven" ? "tt0240772" : idFor(q), poster: "/p.jpg" };
-  return { movies: [card], shows: [card] };
+  return { movies: [{ ...card, type: "movie" }], shows: [{ ...card, type: "show" }] };
 };
 
 const pick = (title, year, type = "movie", why = `A concrete reason about ${title} here.`) => ({ title, year, type, mins: type === "movie" ? 110 : 0, seasons: type === "show" ? 2 : 0, why });
@@ -65,6 +66,8 @@ const setup = (byFlavour, { taste = TASTE } = {}) => {
   Object.assign(D, REAL, {
     ask: stubAsk(byFlavour),
     search,
+    known: () => null,
+    mark: (cards) => cards,
     findById: () => null,
     taste: () => taste,
     personalise: (items) => ({ items: [...items].reverse(), personalised: true }),
@@ -224,6 +227,203 @@ test("parsing: fenced text from a fallback model, a malformed reply, a refusal, 
   assert.match((await quiet(() => ai.recommend("a clever heist", 0, "any", "any", {}))).error, /confused/);
 });
 
+test("the title it means, or none: accents and & aside, never another work whose name begins alike or is written in other letters", async () => {
+  const CATALOGUE = {
+    Amelie: [["Amélie", 2001]],
+    "Lilo & Stitch": [["Lilo and Stitch", 2002]],
+    Dune: [["Dune: Part One", 2021]],
+    "The Quiet": [["The Quiet Place Beyond", 2018]], // (2005)
+    It: [["Italian Job", 2017]],
+    "Your Sister's Sister": [["君の名は。", 2011]],
+    Us: [["Us Again", null]], // (announced, no year yet)
+  };
+  setup({ A: { picks: [pick("Amelie", 2001), pick("Lilo & Stitch", 2002), pick("Dune", 2021), pick("The Quiet", 2005), pick("It", 2017), pick("Your Sister's Sister", 2011), pick("Us", 2019)] } }, { taste: null });
+  D.search = async (q) => ({ movies: CATALOGUE[q].map(([title, year]) => ({ title, year, imdbId: idFor(title), poster: "/p.jpg" })), shows: [] });
+  const r = await quiet(() => ai.recommend("anything at all", 0, "any", "any", {}));
+  assert.deepEqual(r.items.map((i) => i.title), ["Amélie", "Lilo and Stitch", "Dune: Part One"]);
+});
+
+test("each title is looked up once, as the kind it is; what the server knows by that name and year is not looked up at all", async () => {
+  const titleindex = require("../src/media/recs/titleindex");
+  const recs = require("../src/media/recs");
+  titleindex._internals.useMemory();
+  const know = (n, title, year, over = {}) => titleindex.put({ ...titleindex._internals.fromCard({ imdbId: `tt900000${n}`, title, year, type: "movie", poster: "/k.jpg" }), ...over });
+  know(1, "Thief", 1981);
+  know(2, "The Town", 2011); // (another year)
+  know(3, "Heat", 1995);
+  know(4, "Heat", 1995); // two of that name in one year
+  know(5, "Ronin", 1998, { poster: null });
+  know(6, "Fargo", 2014); // the film; the series is meant
+  await recs.prepare();
+  setup({ A: { picks: [pick("Thief", 1981), pick("The Town", 2010), pick("Heat", 1995), pick("Ronin", 1998), pick("Fargo", 2014, "show")] } }, { taste: null });
+  D.known = REAL.known;
+  const looked = [];
+  D.search = async (q, kind) => { looked.push([q, kind]); return search(q); };
+  const r = await quiet(() => ai.recommend("a clever heist", 50, "any", "any", {}));
+  assert.deepEqual(looked.map((l) => l.join()).sort(), ["Fargo,show", "Heat,movie", "Ronin,movie", "The Town,movie"]);
+  assert.deepEqual([r.items[0].imdbId, r.items[0].cover, r.items[0].source, r.items[0].why], ["tt9000001", "/k.jpg", "stream", pick("Thief").why]);
+  assert.deepEqual(r.items.map((i) => i.aiTitle), ["Thief", "The Town", "Heat", "Ronin", "Fargo"], "in the model's order all the same");
+});
+
+const names = (r) => r.items.map((i) => i.aiTitle);
+const recommend = (o = {}) => quiet(() => ai.recommend("a clever heist", 0, "any", "any", o));
+
+test("one call that hangs does not hold the answer; what it brings later is there for the next ask", { timeout: 20000 }, async () => {
+  let bring;
+  const late = new Promise((r) => { bring = () => r({ json: { picks: [pick("Rififi", 1955)] }, text: "" }); });
+  setup({ A, B, C: () => late }, { taste: null });
+  D.patienceMs = 30;
+  assert.deepEqual(names(await recommend()), ["Inside Man", "The Town", "Thief", "Sexy Beast", "The Nice Guys"]);
+  bring();
+  await new Promise((r) => setTimeout(r, 20));
+  const again = await recommend();
+  assert.deepEqual([again.cached, names(again).at(-1), asked.length], [true, "Rififi", 4]);
+});
+
+test("the same question twice at once: asked once, answered twice; another person's is their own", async () => {
+  setup({ A, B });
+  const [a, b, c] = await Promise.all([recommend({ profileId: "p1" }), recommend({ profileId: "p1" }), recommend({ profileId: "p2" })]);
+  assert.equal(asked.length, 8);
+  assert.deepEqual(names(a), names(b));
+  assert.equal(names(c).length, 5);
+});
+
+test("five people at once: all their calls are on their way together, nobody is refused", { timeout: 20000 }, async (t) => {
+  setup({}, { taste: null });
+  D.ask = REAL.ask;
+  const real = globalThis.fetch;
+  t.after(() => { globalThis.fetch = real; });
+  let here = 0;
+  let open;
+  const together = new Promise((r) => { open = r; });
+  globalThis.fetch = async () => {
+    if (++here === 20) open();
+    await together;
+    return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(A) }, finish_reason: "stop" }] }), { headers: { "content-type": "application/json" } });
+  };
+  const answers = await quiet(() => Promise.all([1, 2, 3, 4, 5].map((i) => ai.recommend(`a clever heist ${i}`, 0, "any", "any", {}))));
+  assert.deepEqual(answers.map((r) => r.error || r.items.length), [3, 3, 3, 3, 3]);
+});
+
+test("kept for a day only when nothing is missing: a call or a lookup that failed is asked again after ten minutes", async (t) => {
+  const start = Date.now();
+  t.mock.timers.enable({ apis: ["Date"], now: start });
+  const callsAfter = async (minutes) => { const n = asked.length; t.mock.timers.setTime(start + minutes * 60000); await recommend(); return asked.length - n; };
+  setup({ A, B: new Error("OpenRouter 503"), C: new Error("OpenRouter 503"), D: new Error("OpenRouter 503") }, { taste: null });
+  assert.equal(names(await recommend()).length, 3);
+  assert.deepEqual([await callsAfter(5), await callsAfter(11)], [0, 4]);
+  t.mock.timers.setTime(start);
+  setup({ A, B }, { taste: null });
+  D.search = async (q) => { if (q === "Thief") throw new Error("Cinemeta is slow"); return search(q); };
+  assert.equal(names(await recommend()).length, 4);
+  assert.equal(await callsAfter(11), 4);
+  // …or that broke off half-way
+  t.mock.timers.setTime(start);
+  setup({ A, B: () => ({ json: null, text: `{"picks":[${JSON.stringify(pick("Sexy Beast", 2000))},{"title":"The Ni`, truncated: true }) }, { taste: null });
+  assert.equal(names(await recommend()).length, 4);
+  assert.deepEqual([await callsAfter(5), await callsAfter(11)], [0, 4]);
+  t.mock.timers.setTime(start);
+  setup({ A, B }, { taste: null });
+  await recommend();
+  assert.deepEqual([await callsAfter(11), await callsAfter(23 * 60), await callsAfter(24 * 60 + 1)], [0, 0, 4]);
+});
+
+test("a kept answer is of this moment: a film that arrived or went since, a title watched since", async () => {
+  setup({ A }, { taste: null });
+  let library = { [idFor("Thief")]: { id: "m1", title: "Thief", type: "movie", cover: "/art/m1" } };
+  D.mark = (cards) => { for (const c of cards) c.inLibrary = library[c.imdbId] ? library[c.imdbId].id : null; return cards; };
+  D.findById = (id) => Object.values(library).find((x) => x.id === id) || null;
+  const from = (r) => r.items.map((i) => `${i.aiTitle}: ${i.source} ${i.id || ""}`.trim());
+  assert.deepEqual(from(await recommend({ profileId: "p1" })), ["Inside Man: stream", "The Town: stream", "Thief: downloaded m1"]);
+  library = { [idFor("The Town")]: { id: "m2", title: "The Town", type: "movie", cover: "/art/m2" } };
+  D.taste = () => ({ ...TASTE, cold: true, seen: [idFor("Inside Man")], seenTitles: [] });
+  const again = await recommend({ profileId: "p1" });
+  assert.deepEqual([asked.length, from(again)], [4, ["The Town: downloaded m2", "Thief: stream"]]);
+});
+
+test("a title of the library: by its IMDb number also while the file does not know its own, and without its episodes", async () => {
+  setup({ A: { picks: [pick("Heat", 1996), pick("Fargo", 2014, "show")] } });
+  const LIB = { heat: { id: "heat", title: "Heat 1995 Remastered", type: "movie" }, fargo: { id: "fargo", title: "Fargo", type: "show", episodeCount: 51, seasons: [{ number: 1, episodes: [{ id: "e1" }] }] } };
+  D.search = async (q) => { const r = await search(q); for (const c of [...r.movies, ...r.shows]) { c.inLibrary = q.toLowerCase(); c.year = q === "Heat" ? 1995 : 2014; if (q === "Heat") c.imdbId = "tt0113277"; } return r; };
+  D.findById = (id) => LIB[id];
+  const r = await recommend({ profileId: "p1" });
+  assert.match(r.error, /could be found/, "they have seen Heat: tt0113277");
+  const shows = await quiet(() => ai.recommend("a clever heist", 100, "any", "any", { profileId: "p1" }));
+  assert.deepEqual(names(shows), ["Fargo"]);
+  assert.deepEqual([shows.items[0].id, shows.items[0].imdbId, shows.items[0].episodeCount, shows.items[0].seasons], ["fargo", idFor("Fargo"), 51, undefined]);
+});
+
+test("a film of the library that only begins alike is not the one that was meant, and no copy stands on the page twice", async (t) => {
+  const { index } = require("../src/media/scanner");
+  const was = index.movies;
+  t.after(() => { index.movies = was; });
+  index.movies = [
+    { id: "m1", type: "movie", title: "It Comes at Night", year: 2017 },
+    { id: "m2", type: "movie", title: "Dune Part One", year: 2021 },
+    { id: "m3", type: "movie", title: "Alien Romulus", year: 2024 }, // (its number is not known yet)
+  ];
+  const { remember } = require("../src/media/imdb");
+  remember("It Comes at Night", "movie", 2017, idFor("It Comes at Night"));
+  remember("Dune Part One", "movie", 2021, idFor("Dune"));
+  setup({ A: { picks: [pick("It", 2017), pick("Dune", 2021), pick("Alien Romulus", 2024), pick("Alien", 2024)] } }, { taste: null });
+  Object.assign(D, { mark: REAL.mark, idOf: REAL.idOf, findById: (id) => index.movies.find((m) => m.id === id) });
+  D.search = async (q) => { const r = await search(q); for (const c of r.movies) c.year = { It: 2017, Dune: 2021 }[q] || 2024; return r; };
+  const r = await recommend();
+  assert.deepEqual(r.items.map((i) => [i.aiTitle, i.title, i.id || i.inLibrary]), [["It", "It", null], ["Dune", "Dune Part One", "m2"], ["Alien Romulus", "Alien Romulus", "m3"], ["Alien", "Alien", null]]);
+});
+
+test("a question that names films or shows gets those: the apps ask for half and half every time", async () => {
+  const want = {
+    "A crime show like Breaking Bad": "show",
+    "A sad movie set in space": "movie",
+    "Something funny for the whole family": "movie,show",
+    "show me something scary tonight": "movie,show",
+    "show me a movie about chess": "movie",
+    "I'd like a short TV series about chefs": "show",
+    "something like The Truman Show": "movie,show",
+    "משהו כמו הסדרה פאודה": "movie,show",
+    "a film like the show Dark": "movie",
+    "a movie or a series about chess": "movie,show",
+    "the greatest showman kind of music": "movie,show",
+    "סדרת מתח ישראלית טובה": "show",
+    "סרט מצחיק לכל המשפחה": "movie",
+    "which shows are good right now": "show",
+    // words that only look like it
+    "something funny to watch on TV tonight": "movie,show",
+    "something to show the kids tonight": "movie,show",
+    "show something really scary": "movie,show",
+    "something that shows how it really was": "movie,show",
+    "a thriller about a series of murders": "movie,show",
+    "something short, not a series": "movie,show",
+    "a film, not a series": "movie",
+    "משהו אפל על רוצח סדרתי": "movie,show",
+    "סדרה על רופאים שמטפלים בסרטן": "show",
+    "משהו אמיתי על מחלת הסרטן": "movie,show",
+    "כמו הסדרה פאודה אבל מצחיק": "movie,show",
+  };
+  for (const [words, kinds] of Object.entries(want)) {
+    setup({ A: { picks: [pick("Heat", 1995), pick("Fargo", 2014, "show")] } }, { taste: null });
+    const r = await quiet(() => ai.recommend(words, 50, "any", "any", {}));
+    assert.equal(r.items.map((i) => i.type).join(), kinds, words);
+    assert.match(asked[0].variable, { movie: /All 7 must be MOVIES/, show: /All 7 must be TV SERIES/, "movie,show": /roughly \d movies and \d TV series/ }[kinds], words);
+  }
+  setup({ A: { picks: [pick("Heat", 1995), pick("Fargo", 2014, "show")] } }, { taste: null });
+  assert.equal((await quiet(() => ai.recommend("a crime show", 0, "any", "any", {}))).items[0].type, "movie", "somebody who chose films by hand gets films");
+});
+
+test("a reason longer than the card ends with a whole word", async () => {
+  const long = "A quiet and patient story about two brothers who come home for one summer and find that the house was never really theirs at all.";
+  setup({ A: { picks: [pick("Thief", 1981, "movie", long), pick("Heat", 1995, "movie", "Short.")] } }, { taste: null });
+  assert.deepEqual((await recommend()).items.map((i) => i.why), ["A quiet and patient story about two brothers who come home for one summer and find that the house was never…", "Short."]);
+});
+
+test("the model is told which year it is, on the day of the question", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(2027, 0, 1, 0, 5) });
+  setup({ A });
+  await quiet(() => ai.recommend("the best films of last year", 0, "any", "any", { profileId: "p1" }));
+  for (const o of asked) { assert.match(o.variable, /It is 2027 now\./); assert.doesNotMatch(o.stable.join(), /2027/); }
+});
+
 test("Try again: the cache is skipped and what was shown is named as to avoid", async () => {
   setup({ A, B });
   await quiet(() => ai.recommend("a clever heist", 0, "any", "any", { profileId: "p1" }));
@@ -243,4 +443,28 @@ test("no key: off, and nothing is asked", async () => {
     assert.match((await ai.recommend("a clever heist", 0, "any", "any", {})).error, /isn't configured/);
     assert.equal(asked.length, 0);
   } finally { config.OPENROUTER_KEY = "sk-or-test-not-real"; }
+});
+
+// ---------- the route ----------
+const ask = async (port, body) => {
+  const r = await fetch(`http://127.0.0.1:${port}/api/ai/recommend`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  return r.status;
+};
+test("ten questions a minute: somebody refused who goes on trying is let in again when the minute is over", async (t) => {
+  setup({ A, B });
+  const express = require("express");
+  const server = express().use(express.json(), require("../src/routes/ai")).listen(0, "127.0.0.1");
+  await new Promise((r) => server.once("listening", r));
+  t.after(() => server.close());
+  const { port } = server.address();
+  const start = Date.now();
+  t.mock.timers.enable({ apis: ["Date"], now: start });
+  await quiet(async () => {
+    for (let i = 0; i < 10; i++) assert.equal(await ask(port, { vibe: "a clever heist", mix: 0 }), 200);
+    assert.equal(await ask(port, { vibe: "a clever heist", mix: 0 }), 429);
+    // …and again every five seconds, as people do
+    const answers = [];
+    for (let s = 5; s <= 65; s += 5) { t.mock.timers.setTime(start + s * 1000); answers.push(await ask(port, { vibe: "a clever heist", mix: 0 })); }
+    assert.deepEqual(answers, [...Array(11).fill(429), 200, 200]);
+  });
 });

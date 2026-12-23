@@ -178,3 +178,14 @@ test("the household's clock is the server's: its time zone, locale and hour cycl
     if (was === undefined) delete process.env.TZ; else process.env.TZ = was;
   }
 });
+
+test("the update line: nothing when the server is up to date; a pull that waits for its restart is said with GitHub out of reach too", () => {
+  const { updateWaiting } = require("../src/lib/adminsummary")._internals;
+  const u = (o) => updateWaiting({ available: false, restartNeeded: false, error: null, ...o });
+  // (the page shows a line for whatever stands there: public/admin/home.js, places.js, server.js)
+  assert.equal(u(), null);
+  assert.equal(updateWaiting(null), null);
+  assert.equal(u({ error: "offline" }), null);
+  assert.deepEqual(u({ available: true }), { available: true, restartNeeded: false });
+  assert.deepEqual(u({ error: "offline", restartNeeded: true }), { available: false, restartNeeded: true });
+});

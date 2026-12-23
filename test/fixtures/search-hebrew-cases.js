@@ -113,6 +113,7 @@ module.exports = [
   { q: "vtrh puyr", want: ["Harry Potter*"], kind: "layout" },
   { q: "xphhsrni", want: ["Spider-Man*"], kind: "layout" },
   { q: "nyrhex", want: ["The Matrix"], kind: "layout" },
+  { q: "xphhsrni 2", want: ["Spider-Man 2"], kind: "layout" }, // (its number is where it always is)
   { q: "prbsx", want: ["Friends"], kind: "layout" },
   { q: "tuuytr", want: ["Avatar"], kind: "layout" },
   { q: "aucr auru,", want: ["Breaking Bad"], kind: "layout" },
@@ -123,6 +124,10 @@ module.exports = [
   { q: "כרןקמגד", want: ["Friends"], kind: "layout" },
   { q: "ןמבקפאןםמ", want: ["Inception"], kind: "layout" },
   { q: "עשצק םכ אירםמקד", want: ["Game of Thrones"], kind: "layout" },
+  { q: "דאשר 'שרד", want: ["Star Wars*"], kind: "layout" }, // (the w is a ' there, the q a /)
+  { q: "'קדא'םרךג", want: ["Westworld"], kind: "layout" },
+  { q: "ד/וןג עשצק", want: ["Squid Game"], kind: "layout" },
+  { q: "אםט דאםרט 3", want: ["Toy Story 3"], kind: "layout" },
 
   // ---- English typos ----
   { q: "brekaing bad", want: ["Breaking Bad"], kind: "typo" },

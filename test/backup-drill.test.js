@@ -149,6 +149,65 @@ test("a damaged profiles.json with no last-good copy is restored from the backup
   }
 });
 
+test("the newest snapshot holds the damaged file itself (a copy made before looking further): the store comes back from an older one, not into safe mode", async () => {
+  const f = dataFolder(6, 3);
+  const { JsonStore, _internals: I } = require("../src/lib/jsonstore");
+  let s = null;
+  const saved = console.error;
+  try {
+    const good = await backup.createSnapshot({ dataDir: f.dataDir, backupDir: f.backupDir, now: T0 });
+    const file = path.join(f.dataDir, "profiles.json");
+    for (const [i, damaged] of [fs.readFileSync(file, "utf8").slice(0, 200), "{}", ""].entries()) {
+      fs.writeFileSync(file, damaged);
+      await backup.createSnapshot({ dataDir: f.dataDir, backupDir: f.backupDir, now: T0 + (i + 1) * 3600e3 });
+    }
+    console.error = () => {};
+    s = new JsonStore(file, () => ({ profiles: [], state: {} }), { backupLookup: (p) => B.copyFromSnapshotsSync(path.basename(p), [f.backupDir]) });
+    assert.equal(s.safeMode, null);
+    assert.equal(s.data.profiles.length, 6);
+    assert.match(s.recovered.from, new RegExp(good.name));
+  } finally {
+    console.error = saved;
+    if (s) I.instances.delete(s);
+    rm(f.root);
+  }
+});
+
+test("the newest snapshot is the one of what a restore replaced: 'newest', the drill and a store's recovery take the newest of the others", async () => {
+  const f = dataFolder(6, 3);
+  try {
+    const good = await backup.createSnapshot({ dataDir: f.dataDir, backupDir: f.backupDir, now: T0 });
+    put(f.dataDir, "profiles.json", JSON.stringify(house(1, 0))); // the empty house somebody wants to be rid of
+    const r = await backup.restoreLive({ archivePath: good.path, dataDir: f.dataDir, backupDir: f.backupDir, now: T0 + 3600e3 });
+    assert.equal((await backup.list(f.backupDir))[0].name, r.preRestore);
+    assert.equal((await backup.drill({ backupDirs: [f.backupDir] })).profiles, 6);
+    assert.equal((await B.newestGood([f.backupDir, null])).pick.name, good.name, "restore-live newest, a second time");
+    assert.equal(JSON.parse(B.copyFromSnapshotsSync("profiles.json", [f.backupDir]).text).profiles.length, 6);
+    fs.unlinkSync(good.path); // …and when there is no other, it is better than nothing
+    assert.equal((await B.newestGood([f.backupDir])).pick.name, r.preRestore);
+    assert.equal(JSON.parse(B.copyFromSnapshotsSync("profiles.json", [f.backupDir]).text).profiles.length, 1);
+  } finally { rm(f.root); }
+});
+
+test("a snapshot made while the clock stood months ahead is not the newest until that day comes: not for a store's recovery, the drill, 'newest' or the check that backups go on", async () => {
+  const f = dataFolder(6, 3);
+  const config = require("../src/config");
+  const was = config.BACKUP_DIR;
+  try {
+    const now = Date.now();
+    const ahead = await backup.createSnapshot({ dataDir: f.dataDir, backupDir: f.backupDir, now: now + 90 * 86400e3 });
+    put(f.dataDir, "profiles.json", JSON.stringify(house(7, 9))); // months go by
+    const last = await backup.createSnapshot({ dataDir: f.dataDir, backupDir: f.backupDir, now: now - 3600e3 });
+    assert.equal(JSON.parse(B.copyFromSnapshotsSync("profiles.json", [f.backupDir]).text).profiles.length, 7);
+    assert.equal((await backup.drill({ backupDirs: [f.backupDir] })).snapshot, last.name);
+    assert.equal((await B.newestGood([f.backupDir])).pick.name, last.name);
+    config.BACKUP_DIR = f.backupDir;
+    assert.equal(await backup.newestVerifiedAt(), B.timeOf(last.name));
+    fs.unlinkSync(last.path); // …and when there is no other, it is as good as any
+    assert.equal((await B.newestGood([f.backupDir])).pick.name, ahead.name);
+  } finally { config.BACKUP_DIR = was; B.live.checks = null; rm(f.root); }
+});
+
 test("the restore drill: the newest good snapshot is restored into a temp folder, read as the server would, counted — and nothing live is touched", async () => {
   const f = dataFolder(5, 12);
   const scratch = tmp("scratch");
@@ -236,6 +295,42 @@ test("a real restore: the present is snapshotted FIRST, then the data files are 
   } finally { rm(f.root); }
 });
 
+test("a real restore beside a running server changes nothing, also when it does not answer on the port (it hangs, or listens on another one)", async () => {
+  const f = dataFolder(6, 4);
+  try {
+    const good = await backup.createSnapshot({ dataDir: f.dataDir, backupDir: f.backupDir, now: T0 });
+    const now = JSON.stringify(house(2, 1));
+    put(f.dataDir, "profiles.json", now);
+    put(f.dataDir, ".aurora-owner.json", JSON.stringify({ pid: process.ppid })); // (what a server that holds the folder leaves there: some other living process)
+    await assert.rejects(backup.restoreLive({ archivePath: good.path, dataDir: f.dataDir, backupDir: f.backupDir, now: T0 + 3600e3 }), /running.*nothing was changed/);
+    assert.equal(fs.readFileSync(path.join(f.dataDir, "profiles.json"), "utf8"), now);
+    assert.deepEqual(fs.readdirSync(f.backupDir), [good.name]);
+  } finally { rm(f.root); }
+});
+
+test("a real restore that cannot write one of the files leaves the data as it was, and says so; a journal the snapshot does not know goes", async () => {
+  const f = dataFolder(6, 4);
+  try {
+    const good = await backup.createSnapshot({ dataDir: f.dataDir, backupDir: f.backupDir, now: T0 });
+    const now = JSON.stringify(house(2, 1));
+    put(f.dataDir, "profiles.json", now);
+    put(f.dataDir, "profiles.json.good1", now);
+    put(f.dataDir, "watch-journal.json", JSON.stringify({ v: 1, base: null, at: 1, rows: { p0: { progress: { m0: { position: 5, updatedAt: 9 } } } } }));
+    fs.unlinkSync(path.join(f.dataDir, "downloads.json"));
+    fs.unlinkSync(path.join(f.dataDir, "settings.json"));
+    fs.mkdirSync(path.join(f.dataDir, "settings.json")); // (stands for whatever refuses the write: a full disk, a file held open)
+    const files = () => fs.readdirSync(f.dataDir).sort();
+    const before = files();
+    await assert.rejects(backup.restoreLive({ archivePath: good.path, dataDir: f.dataDir, backupDir: f.backupDir, now: T0 + 3600e3 }), /nothing was changed/);
+    assert.deepEqual(files(), before, "nothing added, nothing gone");
+    assert.equal(fs.readFileSync(path.join(f.dataDir, "profiles.json"), "utf8"), now, "not half the old household and half the new one");
+    fs.rmdirSync(path.join(f.dataDir, "settings.json"));
+    await backup.restoreLive({ archivePath: good.path, dataDir: f.dataDir, backupDir: f.backupDir, now: T0 + 7200e3 });
+    assert.equal(JSON.parse(fs.readFileSync(path.join(f.dataDir, "profiles.json"), "utf8")).profiles.length, 6);
+    assert.deepEqual(files(), ["downloads.json", "profiles.json", "sessions.json", "settings.json"], "neither the last-good copy nor the journal of the state that was replaced");
+  } finally { rm(f.root); }
+});
+
 test("same volume or not: by the device the OS reports; by drive letter or share where it reports none; for folders that do not exist yet", () => {
   // Linux: two mounts, device ids differ
   const linux = { platform: "linux", exists: (p) => ["/", "/srv", "/srv/aurora", "/srv/aurora/data", "/mnt", "/mnt/nas"].includes(p), stat: (p) => ({ dev: p.startsWith("/mnt/nas") ? 2049 : 2050 }) };
@@ -267,6 +362,15 @@ test("is any backup off the data's disk? — the folder itself, or the second lo
   const both = backup.locations(cfg("/srv/aurora/data/backups", "/mnt/usb/aurora"), deps);
   assert.deepEqual([both.sameDiskAsData, both.mirrorSameDisk, both.offDisk], [true, false, true], "the default folder kept, a second one elsewhere");
   assert.equal(backup.locations(cfg("/srv/aurora/data/backups", "/srv/other"), deps).offDisk, false, "a second folder on the same disk does not count");
+  // a network place is told by its name, not by asking it: one that is off would hold the server
+  const drives = require("../src/lib/drives");
+  const was = drives.onPath;
+  const nas = path.resolve("/mnt/nas");
+  drives.onPath = (p) => (p.startsWith(nas) ? { drive: { id: nas }, network: true, answering: false } : null);
+  try {
+    const c = { DATA_DIR: os.tmpdir(), BACKUP_DIR: path.join(os.tmpdir(), "backups"), BACKUP_MIRROR_DIR: path.join(nas, "aurora") };
+    assert.deepEqual(backup.locations(c), { dir: c.BACKUP_DIR, mirrorDir: c.BACKUP_MIRROR_DIR, sameDiskAsData: true, mirrorSameDisk: false, offDisk: true });
+  } finally { drives.onPath = was; }
 });
 
 test("the healer's reading of the drill and of the stores", () => {

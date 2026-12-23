@@ -136,6 +136,21 @@ test("readers: requests moving along the film are one reader; a seek is another"
   assert.deepEqual(job.readers.map((r) => r.seg), [20]);
 });
 
+test("readers: somebody trying one spot after another does not push out the one who has been watching all along", () => {
+  const job = mkJob();
+  const a = producer(job, 0, 5);
+  let t = T0;
+  noteReader(job, 0, t); // she watches, a piece every six seconds
+  for (let i = 1; i <= 8; i++) {
+    noteReader(job, 100 * i, (t += 3000)); // he looks for a scene
+    if (i % 2) noteReader(job, (i + 1) / 2, t + 500);
+  }
+  assert.equal(job.readers.length, 8, "the list stays short");
+  assert.ok(job.readers.some((r) => r.seg === 4), "she is still known");
+  assert.equal(usage(job, a, t).at, t - 2500);
+  assert.deepEqual(plan(job, t, { room: true }), { spawn: true }, "and her producer is not taken for him");
+});
+
 test("readers: going back and forth between two places is two players — for a while", () => {
   const job = mkJob();
   let t = T0;
@@ -154,6 +169,64 @@ test("readers: going back and forth between two places is two players — for a 
   noteReader(slow, 1, T0 + 1000 + CLAIM_MS);
   noteReader(slow, 401, T0 + 2000 + 2 * CLAIM_MS);
   assert.equal(contended(slow, T0 + 2000 + 2 * CLAIM_MS), false);
+});
+
+test("one person who goes back and forth, and then on: every jump takes their own producer, at once", () => {
+  const job = mkJob({ enc: true });
+  let t = T0;
+  const at = (k) => noteReader(job, k, (t += 3000), "anna");
+  producer(job, 10, 14);
+  for (const k of [10, 11, 200, 201, 12, 13, 202, 203, 14]) at(k); // the scene, back, again, back
+  assert.equal(contended(job, t), false, "still one person");
+  at(500);
+  assert.deepEqual(plan(job, t, { room: false }), { steal: job.producers[0] }, "nobody else is there to wait for");
+  // …and what she reads now is hers
+  at(501);
+  job.producers[0].fromSeg = 500;
+  job.producers[0].nextSeg = 503;
+  assert.deepEqual(plan(job, t, { room: true, polite: true }), { spawn: true });
+});
+
+test("two people in a film: the one who looks for a scene uses up his own producer, never hers", () => {
+  const job = mkJob({ enc: true });
+  let t = T0;
+  const hers = producer(job, 0, 4);
+  const his = producer(job, 100, 103);
+  for (let i = 0; i < 3; i++) { noteReader(job, i, (t += 1000), "anna"); noteReader(job, 100 + i, (t += 1000), "ben"); }
+  assert.equal(contended(job, t), true);
+  for (const k of [300, 550, 420]) {
+    noteReader(job, k, (t += 1000), "ben");
+    assert.deepEqual(plan(job, t, { room: false }), { steal: his }, `his jump to ${k}`);
+    his.fromSeg = his.nextSeg = k;
+  }
+  // somebody who left a spot where the other one still reads has not left it empty
+  noteReader(job, 3, (t += 1000), "ben");
+  noteReader(job, 4, (t += 1000), "anna");
+  noteReader(job, 700, (t += 1000), "ben");
+  assert.equal(usage(job, hers, t).at, t - 1000);
+});
+
+test("two players under one name (two tabs) come to a producer each all the same", () => {
+  const job = mkJob();
+  let t = T0;
+  const a = producer(job, 0, 4);
+  const b = producer(job, 400, 404);
+  for (let i = 0; i < 6; i++) { noteReader(job, i, (t += 2000), "one"); noteReader(job, 400 + i, (t += 2000), "one"); }
+  assert.equal(contended(job, t), true);
+  noteReader(job, 6, (t += 2000), "one");
+  assert.equal(usage(job, a, t).at, t);
+  assert.equal(usage(job, b, t).at, t - 2000, "the other one's is still read");
+});
+
+test("who asks for a piece is known from what the route said just before", async () => {
+  const job = mkJob();
+  const dir = made_dirs[made_dirs.length - 1];
+  for (const k of [3, 90]) fs.writeFileSync(jit.segPath(dir, k, null), "x");
+  const input = { url: "film.mkv", extra: [], fmt: null, audio: 0 };
+  jit.noteViewer(job, "anna");
+  assert.ok(await jit.ensureSegment(dir, job, input, 3));
+  assert.ok(await jit.ensureSegment(dir, job, input, 90));
+  assert.deepEqual(job.readers.map((r) => [r.seg, !!r.left]), [[3, true], [90, false]]);
 });
 
 test("usage: a producer's reader is the one in its range, and its lead is counted from that reader", () => {

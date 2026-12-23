@@ -16,9 +16,10 @@ const MAX_PLAYS = 1500;
 const KEEP_MS = 26 * 3600 * 1000;
 const SAME_PLAY_MS = 6 * 3600 * 1000; // marks this long after a mount still belong to it
 const START_GRACE_MS = 60 * 1000; // a mount with no first frame after this long failed to start
+const CARD_AGAIN_MS = 60 * 1000; // the website tries again every 30 s behind its error card: one failure
 
 const plays = []; // oldest first
-const latest = new Map(); // `${ip}|${id}` -> play
+const latest = new Map(); // `${ip}|${id}|${user agent}` -> play (two devices of one home, one film: two plays)
 
 // The apps say what they are (their requests carry okhttp's user-agent,
 // which reads as a TV below): "tv" the TV app, "phone" the phone app.
@@ -41,13 +42,13 @@ const prune = (now) => {
 // One mark from a client. `extra` is the rest of the posted body.
 const record = ({ id, name, ms = 0, extra = {}, ip = "", ua = "", now = Date.now() }) => {
   if (!id || !name) return null;
-  const key = `${ip}|${id}`;
+  const key = `${ip}|${id}|${ua || ""}`;
   let p = latest.get(key);
   if (name === "mount" || !p || now - p.at > SAME_PLAY_MS) {
     p = {
-      key, id: String(id), ip, at: now - (name === "mount" ? 0 : ms || 0), mounted: name === "mount",
+      key, id: String(id), ip, ua, at: now - (name === "mount" ? 0 : ms || 0), mounted: name === "mount",
       app: appOf(extra.app), device: deviceOf(ua, extra.app), path: appOf(extra.app) !== "web" ? appOf(extra.app) : null,
-      ffMs: null, stalls: 0, stallOpenAt: 0, errors: 0, errMsg: null, lastAt: now, lastName: name,
+      ffMs: null, stalls: 0, stallOpenAt: 0, cardAt: 0, errors: 0, errMsg: null, lastAt: now, lastName: name,
     };
     plays.push(p);
     latest.set(key, p);
@@ -74,18 +75,25 @@ const record = ({ id, name, ms = 0, extra = {}, ip = "", ua = "", now = Date.now
     if (!stage || stage === "nudge") { if (!bySeek) p.stalls++; p.stallOpenAt = now; }
     if (stage === "card") { p.errors++; p.errMsg = "playback stopped after a stall"; p.stallOpenAt = now; }
   } else if (name === "stall-end") p.stallOpenAt = 0;
-  else if (name === "error") { p.errors++; p.errMsg = String(extra.m || "error").slice(0, 60); p.stallOpenAt = p.stallOpenAt || now; }
+  else if (name === "media-error" && extra.did === "card" && p.app === "web") {
+    // the website's word for "gave up" (the apps say "error")
+    if (!(now - p.cardAt < CARD_AGAIN_MS)) { p.errors++; p.errMsg = "the player gave up"; }
+    p.cardAt = now;
+    p.stallOpenAt = p.stallOpenAt || now;
+  } else if (name === "error") { p.errors++; p.errMsg = String(extra.m || "error").slice(0, 60); p.stallOpenAt = p.stallOpenAt || now; }
   return p;
 };
 
-// Was this address in trouble moments ago — a stall that never ended, or an
-// error — when its session closed? (telemetry asks, to mark an abnormal end.)
+// Was a device at this address in trouble moments ago — a stall that never ended, or an
+// error — when its session closed? (telemetry asks, to mark an abnormal end.) Each device
+// stands where its newest play stands: another one's film says nothing about it.
 const troubledJustNow = (ip, now = Date.now(), withinMs = 120000) => {
+  const seen = new Set();
   for (let i = plays.length - 1; i >= 0 && now - plays[i].lastAt <= SAME_PLAY_MS; i--) {
     const p = plays[i];
-    if (p.ip !== ip) continue;
-    if (now - p.lastAt > withinMs) return false;
-    return !!p.stallOpenAt || p.lastName === "error";
+    if (p.ip !== ip || seen.has(p.ua)) continue;
+    seen.add(p.ua);
+    if (now - p.lastAt <= withinMs && (p.stallOpenAt || p.lastName === "error")) return true;
   }
   return false;
 };

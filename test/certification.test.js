@@ -122,6 +122,15 @@ test("a country that answered NR is passed over like one that didn't answer", ()
   assert.strictEqual(pickCertificate(tvResults({ NL: "NR", GB: "15" }), "show"), "15+");
 });
 
+test("one country, several ratings: an unrated festival copy hides none of them, and the oldest age counts for a child", () => {
+  // TMDB lists a country's releases by date: the premiere ("NR") first, the cinemas after it.
+  assert.strictEqual(pickCertificate(movieResults({ US: ["NR", "R"] }), "movie"), "17+");
+  assert.strictEqual(strictestAge(movieResults({ US: ["NR", "R"], DE: "12" }), "movie"), 17);
+  // rated twice: a cut for the cinemas, then the whole film
+  assert.strictEqual(strictestAge(movieResults({ DE: ["12", "16"], US: ["PG-13", "", "R"] }), "movie"), 17);
+  assert.strictEqual(pickCertificate(movieResults({ DE: ["12", "16"] }), "movie"), "12+", "the badge says the first");
+});
+
 test("countries we don't read are ignored rather than picked at random", () => {
   assert.strictEqual(pickCertificate(movieResults({ FR: "12", JP: "G" }), "movie"), null);
 });

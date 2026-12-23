@@ -1,5 +1,7 @@
 /* Get Aurora (/install): the device in your hand and its one button, over the planet's edge.
    Below the edge is the planet: dark ground, a line for each other screen, then pictures. */
+/* (a tablet's rail and margins, tokens.css, are the app's: there is no rail here) */
+@media (--tablet) { :root { --x: clamp(20px, 4.4vw, 72px); --safe-l: env(safe-area-inset-left, 0px); } }
 .wrap { width: 100%; max-width: calc(1312px + 2 * var(--x)); margin: 0 auto; padding: 0 calc(var(--x) + var(--safe-r)) 0 calc(var(--x) + var(--safe-l)); }
 #download, #new, .foot { max-width: calc(860px + 2 * var(--x)); }
 main h2 { font-size: 1.62rem; }

@@ -112,3 +112,19 @@ test("a hover look is for a real pointer only: after a tap it would stay on", ()
   }
   assert.deepStrictEqual(loose, []);
 });
+
+test("a sheet that cannot be read for a moment is in the styles again at the next look, not after the next restart", (t) => {
+  const dir = fs.mkdtempSync(path.join(require("os").tmpdir(), "aurora-css-held-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(dir, "n"));
+  for (const f of ORDER) fs.writeFileSync(path.join(dir, f), `.${f.replace(/\W/g, "_")} { color: red; }\n`);
+  const { get: look, _internals } = require("../src/lib/cssbundle");
+  const real = fs.readFileSync;
+  fs.readFileSync = function (file, ...a) {
+    if (String(file).endsWith("player.css")) throw Object.assign(new Error("EBUSY: resource busy or locked, open"), { code: "EBUSY", syscall: "open" });
+    return real.call(this, file, ...a);
+  };
+  try { assert.ok(!look(dir).css.includes(".n_player_css")); } finally { fs.readFileSync = real; }
+  _internals.lookAgain();
+  assert.ok(look(dir).css.includes(".n_player_css"));
+});

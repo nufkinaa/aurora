@@ -14,7 +14,7 @@ const ms = (iso) => Date.parse(iso) || 0;
 // PURE.  jobs   [{ id, libraryId, imdbId, doneAt }] finished downloads this person asked for
 //        cw     the Continue Watching cards they have
 //        find   library id -> item (a film, an episode with showId, a show)
-//        done   library id -> watched to the end?
+//        done   library id -> watched to the end, as Continue Watching has it?
 //        letGo  (title) -> when they took it off Continue Watching (0: never)
 // -> the cards, the newest first: a film, or the show an episode is of
 const pick = (jobs, { cw = [], find, done, letGo = () => 0, now = Date.now() }) => {
@@ -26,9 +26,10 @@ const pick = (jobs, { cw = [], find, done, letGo = () => 0, now = Date.now() }) 
     const title = file && (file.showId ? find(file.showId) : file);
     if (!title || done(file.id)) continue;
     const imdbId = title.imdbId || j.imdbId || null;
-    if ([title.id, imdbId].some((k) => k && going.has(k)) || letGo({ id: title.id, imdbId }) > at) continue;
-    const have = cards.get(title.id);
-    if (!have || have.at < at) cards.set(title.id, { item: title, at });
+    const id = title.copyOf || title.id; // (asked for once more in another quality: one film, the newest file of it)
+    if ([title.id, id, imdbId].some((k) => k && going.has(k)) || letGo({ id, imdbId }) > at) continue;
+    const have = cards.get(id);
+    if (!have || have.at < at) cards.set(id, { item: title, at });
   }
   return [...cards.values()].sort((a, b) => b.at - a.at).slice(0, MAX).map((c) => c.item);
 };
@@ -43,7 +44,7 @@ const rowFor = (profileId, { cw = [], progress = {} } = {}) => {
   const items = pick(jobs, {
     cw,
     find: (id) => scanner.findById(id),
-    done: (id) => !!(progress[id] && progress[id].finished),
+    done: (id) => profiles.seenThrough(id, progress[id]),
     letGo: (title) => profiles.letGoAt(profileId, title),
   });
   // (`live`: a person's own state, taken as it comes and never mixed with an older answer)

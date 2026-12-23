@@ -44,6 +44,7 @@ const start = ({ ip = null, device = null } = {}) => {
     device,
     profileId: null,
     used: false,
+    waiting: [], // polls that are held (answered, below)
   });
   return { code, secret, expiresIn: TTL_MS / 1000 };
 };
@@ -63,7 +64,19 @@ const approve = (code, profileId) => {
   if (!p) return { error: "that code expired — ask the TV for a fresh one" };
   if (p.profileId) return { error: "already approved" };
   p.profileId = profileId;
+  for (const go of p.waiting.splice(0)) go();
   return { ok: true };
+};
+
+// Resolves once the phone has said yes, or after `ms` (at once when there is nothing to
+// wait for: no such code, another's secret).
+const answered = (code, secret, ms) => {
+  const p = pairs.get(String(code || "").toUpperCase());
+  if (!p || p.secret !== secret || p.profileId) return Promise.resolve();
+  return new Promise((done) => {
+    const timer = setTimeout(done, ms);
+    p.waiting.push(() => { clearTimeout(timer); done(); });
+  });
 };
 
 // Consume (called by the polling TV, code + ITS secret): hand over the
@@ -79,4 +92,4 @@ const consume = (code, secret) => {
   return { profileId: p.profileId };
 };
 
-module.exports = { start, describe, approve, consume, _internals: { pairs, ALPHABET, TTL_MS } };
+module.exports = { start, describe, approve, answered, consume, _internals: { pairs, ALPHABET, TTL_MS } };

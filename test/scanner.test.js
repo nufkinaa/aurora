@@ -177,3 +177,12 @@ test("the show's own name in front of an episode's is not part of it", () => {
   assert.equal(name("S01E05 - Ted.mkv", "Ted"), "Ted");
   assert.equal(name("Silo S03E01 (2).mkv", "Silo"), "", "a second copy's mark is no name");
 });
+
+test("two shows with Hebrew names stay two shows; one of them in two folders is one", () => {
+  const merged = mergeDuplicateShows([
+    show("A", "פאודה", null, [[1, [ep("e1", 1, 1)]]]),
+    show("B", "שטיסל", null, [[1, [ep("e2", 1, 1)]]]),
+    show("C", "שטיסל", null, [[2, [ep("e3", 2, 1)]]]),
+  ]);
+  assert.deepEqual(merged.map((s) => [s.title, s.episodeCount]).sort(), [["פאודה", 1], ["שטיסל", 2]]);
+});

@@ -12,6 +12,12 @@ export const sinceWords = (at: number, now = Date.now()): string => {
   if (days < 60) return `${Math.round(days / 7)} weeks ago`;
   return `in ${new Date(at).toLocaleDateString('en', {month: 'long', year: 'numeric'})}`;
 };
+/** The day an episode comes out. A plain date (midnight in Greenwich) is that day wherever it is read, as in
+ *  the calendar: west of Greenwich its moment is still the evening before. (The website's airDay, js/ui.js.) */
+export const airDay = (released: string): Date => {
+  const d = new Date(released);
+  return d.getTime() % DAY ? d : new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+};
 export const capital = (s: string) => s.replace(/^./, c => c.toUpperCase());
 /** 6720 seconds: "1h 52m", as on the site. */
 export const lengthWords = (seconds: number): string => {

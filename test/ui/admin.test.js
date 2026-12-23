@@ -49,6 +49,10 @@ ui.test("getting in: nothing is asked before the password, a wrong one is refuse
   await page.getByText("That is not the password.").waitFor();
   assert.equal(await page.inputValue("input[type=password]"), "");
   assert.equal(calls.length, 1, "one refused check, and nothing else");
+  await page.fill("input[type=password]", "שדגכעי"); // (the keyboard was still on Hebrew)
+  await page.press("input[type=password]", "Enter");
+  await page.waitForFunction(() => document.querySelector(".said").textContent);
+  assert.equal(await page.textContent(".said"), "That is not the password.");
   await page.fill("input[type=password]", srv.adminPassword);
   await page.press("input[type=password]", "Enter");
   await page.waitForSelector(".verdict");
@@ -253,6 +257,42 @@ ui.test("what cannot be undone asks first: restart, and deleting a profile", asy
   await page.click("dialog [data-do=yes]");
   await until(async () => !(await api.profile(p.id)), "Fay is gone");
   await page.waitForFunction(() => location.hash === "#/people");
+});
+
+ui.test("Make room, everything: a library with thousands of episodes nobody watched", async ({ page, srv }) => {
+  const never = Array.from({ length: 2300 }, (_, i) => ({ key: `x:${String(i).padStart(12, "0")}`, name: `Old Show E${i}`, sizeBytes: 7e8, fileBytes: 7e8, why: "Never played" }));
+  await page.route("**/api/admin/library/freeup?*", async (route) => {
+    const response = await route.fetch();
+    return route.fulfill({ response, json: { ...await response.json(), never } });
+  });
+  await openAdmin(page, srv, "library/room");
+  await page.click("[data-do=want][data-id=all]");
+  await page.click(".bar [data-do=delete]");
+  await page.locator("dialog button", { hasText: "Delete" }).click();
+  // (the server knows none of them: it says so of each, and does not turn the whole away)
+  await page.locator("dialog", { hasText: /2,300\stitles stayed/ }).waitFor();
+});
+
+ui.test("an update, on a phone that is put away meanwhile: a lost connection is no restart, and one that is long over is seen", { viewport: PHONE, allow: [/Failed to load resource/] }, async ({ page, srv }) => {
+  const run = { id: "r1", title: "Update and restart", status: "running", output: "$ npm install" };
+  let polls = 0;
+  let restarted = false;
+  await page.route("**/api/admin/update-check*", (r) => r.fulfill({ json: { available: true } }));
+  await page.route("**/api/admin/actions/update-all/run", (r) => r.fulfill({ json: { run } }));
+  await page.route("**/api/admin/actions/runs/r1", (r) => (++polls === 2 ? r.abort() : r.fulfill(restarted ? { status: 404, json: { error: "No such run" } } : { json: run })));
+  await page.route("**/api/admin/home", async (r) => {
+    const response = await r.fetch();
+    const d = await response.json();
+    d.summary.uptimeSec = restarted ? 120 : 9000;
+    return r.fulfill({ response, json: d });
+  });
+  await openAdmin(page, srv, "server");
+  await page.click(".screen [data-do=update]");
+  await page.locator("dialog button", { hasText: "Update" }).click();
+  await until(() => polls > 3, "it goes on following the update");
+  await page.locator("dialog", { hasText: "Working on it" }).waitFor();
+  restarted = true;
+  await page.locator("dialog", { hasText: "Aurora is back" }).waitFor();
 });
 
 ui.test("a problem report: read, marked as fixed, off the list", async ({ page, srv, api, freshProfile }) => {

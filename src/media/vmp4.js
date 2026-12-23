@@ -50,6 +50,16 @@ const u32s = (...n) => {
   n.forEach((v, i) => b.writeUInt32BE(v >>> 0, i * 4));
   return b;
 };
+/** `n` numbers of 32 bits as they lie in the file from `at` on, all in one go. */
+const numbers = (buf, at, n) => {
+  const out = new Uint32Array(n);
+  const b = Buffer.from(out.buffer);
+  buf.copy(b, 0, at, at + n * 4);
+  b.swap32();
+  return out;
+};
+const word = (name) => Buffer.from(name, "latin1").readUInt32BE(0);
+const [MOOF, MFHD, TRAF, TFHD, TFDT, TRUN, MDAT] = ["moof", "mfhd", "traf", "tfhd", "tfdt", "trun", "mdat"].map(word);
 const u64 = (v) => {
   const b = Buffer.alloc(8);
   b.writeBigUInt64BE(BigInt(v), 0);
@@ -74,7 +84,9 @@ const breather = () => {
   };
 };
 
-// ---------- one track's tables, written out ----------
+// ---------- one track's tables ----------
+// A film has a million samples, and its tables say most of it in runs: when each is decoded and
+// where it lies is kept as runs too, and worked out where it is asked.
 const refuse = (why) => { throw Object.assign(new Error(why), { refused: true }); };
 
 const readTrack = async (moov, trak, movieScale, breathe) => {
@@ -129,45 +141,21 @@ const readTrack = async (moov, trak, movieScale, breathe) => {
   if (!count) return null;
   if (count > MAX_SAMPLES || (!same && stsz.start + 12 + count * 4 > stsz.end)) refuse("sizes");
 
-  const sizes = new Uint32Array(count);
-  let largest = 0;
-  for (let i = 0; i < count; i++) {
-    const s = same || u32(stsz.start + 12 + i * 4);
-    sizes[i] = s;
-    if (s > largest) largest = s;
-  }
-  await breathe();
+  const sizes = same ? new Uint32Array(count).fill(same) : numbers(moov, stsz.start + 12, count);
 
   // when each is decoded
-  const dts = new Float64Array(count);
-  const durs = new Uint32Array(count);
-  let i = 0;
-  let t = 0;
-  for (let k = 0, n = u32(stts.start + 4); k < n && i < count; k++) {
-    if (stts.start + 16 + k * 8 > stts.end) refuse("times");
-    const d = u32(stts.start + 12 + k * 8);
-    for (let left = u32(stts.start + 8 + k * 8); left > 0 && i < count; left--) {
-      dts[i] = t;
-      durs[i++] = d;
-      t += d;
-    }
-  }
-  if (i < count) refuse("times end early");
+  const times = runsOf(numbers(moov, stts.start + 8, Math.min(u32(stts.start + 4), Math.floor((stts.end - stts.start - 8) / 8)) * 2), count);
+  if (!times) refuse("times");
   await breathe();
 
   // how much later it is shown: signed, as writers mean it in both versions, and handed on without
   // a sign (the whole track later, and begun that much later: readers differ over a minus here)
   let ctos = null;
   if (ctts) {
+    const held = Math.min(u32(ctts.start + 4), Math.floor((ctts.end - ctts.start - 8) / 8));
     ctos = new Int32Array(count);
-    let least = 0;
-    i = 0;
-    for (let k = 0, n = u32(ctts.start + 4); k < n && i < count; k++) {
-      if (ctts.start + 16 + k * 8 > ctts.end) refuse("offsets");
-      const o = moov.readInt32BE(ctts.start + 12 + k * 8);
-      for (let left = u32(ctts.start + 8 + k * 8); left > 0 && i < count; left--) ctos[i++] = o;
-      if (o < least) least = o;
-    }
+    const { least, told } = offsetsOf(numbers(moov, ctts.start + 8, held * 2), ctos);
+    if (told < count && held < u32(ctts.start + 4)) refuse("offsets");
     if (least < 0) {
       for (let s = 0; s < count; s++) ctos[s] -= least;
       mediaStart -= least;
@@ -176,61 +164,127 @@ const readTrack = async (moov, trak, movieScale, breathe) => {
   }
 
   // where it lies
-  const offs = new Float64Array(count);
   const chunks = co64 || stco;
   const chunkCount = u32(chunks.start + 4);
   if (chunks.start + 8 + chunkCount * (co64 ? 8 : 4) > chunks.end) refuse("places");
   const runs = u32(stsc.start + 4);
   if (!runs || stsc.start + 8 + runs * 12 > stsc.end) refuse("chunks");
-  i = 0;
-  let before = -1;
+  const places = numbers(moov, chunks.start + 8, chunkCount * (co64 ? 2 : 1));
+  const lie = { n: 0, first: new Uint32Array(chunkCount + 1), at: new Float64Array(chunkCount), end: new Float64Array(chunkCount) };
+  let i = 0;
   for (let r = 0; r < runs && i < count; r++) {
     const at = stsc.start + 8 + r * 12;
     const last = r + 1 < runs ? u32(at + 12) - 1 : chunkCount;
     const per = u32(at + 4);
     if (!per) refuse("chunks");
     for (let c = u32(at) - 1; c < last && i < count; c++) {
-      if (c < 0 || c >= chunkCount) refuse("chunks");
-      let o = co64 ? Number(moov.readBigUInt64BE(chunks.start + 8 + c * 8)) : u32(chunks.start + 8 + c * 4);
-      if (o <= before) refuse("out of order");
-      for (let s = 0; s < per && i < count; s++) {
-        offs[i] = o;
-        o += sizes[i++];
-      }
-      before = o - 1;
+      if (c < 0 || c >= chunkCount || lie.n >= chunkCount) refuse("chunks");
+      const o = co64 ? places[c * 2] * 2 ** 32 + places[c * 2 + 1] : places[c];
+      if (lie.n && o < lie.end[lie.n - 1]) refuse("out of order");
+      lie.first[lie.n] = i;
+      lie.at[lie.n] = o;
+      const stop = Math.min(count, i + per);
+      lie.end[lie.n++] = o + sum(sizes, i, stop);
+      i = stop;
     }
   }
   if (i < count) refuse("places end early");
+  lie.first[lie.n] = count;
   await breathe();
 
-  let sync = null; // null: every one
-  if (stss && kind === "video") {
+  let sync = null; // the whole pictures
+  if (kind === "video" && !stss) sync = new Uint32Array(count).map((_, k) => k);
+  else if (kind === "video") {
     const n = u32(stss.start + 4);
     if (!n || stss.start + 8 + n * 4 > stss.end) refuse("whole pictures");
-    sync = new Uint32Array(n);
-    for (let k = 0; k < n; k++) sync[k] = u32(stss.start + 8 + k * 4) - 1;
+    sync = numbers(moov, stss.start + 8, n).map((k) => k - 1);
     if (sync[0] !== 0) refuse("begins on half a picture");
+    if (sync.some((k, x) => k >= count || (x && k <= sync[x - 1]))) refuse("whole pictures out of order");
   }
   const pixels = kind === "video" ? moov.readUInt16BE(stsd.start + 40) * moov.readUInt16BE(stsd.start + 42) : 0;
   // (with no word about it from the file, the player gives a picture this much room)
-  if (kind === "video" && largest + 64 > pixels * (codec === "vp09" ? 0.375 : 0.75)) refuse("very large pictures");
-  return { trak, mdia, minf, stbl, stsd, tkhd, mdhd, id, kind, timescale, mediaStart, delay, count, sizes, dts, durs, ctos, offs, sync, total: t };
+  if (kind === "video" && sizes.reduce((a, b) => (a > b ? a : b)) + 64 > pixels * (codec === "vp09" ? 0.375 : 0.75)) refuse("very large pictures");
+  return { trak, mdia, minf, stbl, stsd, tkhd, mdhd, id, kind, timescale, mediaStart, delay, count, sizes, times, ctos, lie, sync, seen: { c: -1, i: 0, o: 0 } };
 };
 
+const sum = (sizes, from, to) => {
+  let n = 0;
+  for (let i = from; i < to; i++) n += sizes[i];
+  return n;
+};
+/** [how many, how long] over and over → the runs: `first` sample of each, when that one is decoded
+ *  (`at`), and how `long` each of its samples is. The one after the last run is the track's end. */
+const runsOf = (table, count) => {
+  const n = table.length / 2;
+  const first = new Uint32Array(n + 1);
+  const at = new Float64Array(n + 1);
+  const long = new Uint32Array(n);
+  let r = 0;
+  let i = 0;
+  let t = 0;
+  for (let k = 0; k < n && i < count; k++) {
+    const many = Math.min(table[k * 2], count - i);
+    if (!many) continue;
+    first[r] = i;
+    at[r] = t;
+    long[r++] = table[k * 2 + 1];
+    i += many;
+    t += many * table[k * 2 + 1];
+  }
+  if (i < count) return null;
+  first[r] = count;
+  at[r] = t;
+  return { n: r, first, at, long };
+};
+const offsetsOf = (table, out) => {
+  let least = 0;
+  let i = 0;
+  for (let k = 0; k < table.length && i < out.length; k += 2) {
+    const o = table[k + 1] | 0;
+    for (let left = table[k]; left > 0 && i < out.length; left--) out[i++] = o;
+    if (o < least) least = o;
+  }
+  return { least, told: i };
+};
+/** The last of the first `n` in a list that goes up that is no more than `x` (0 when none is). */
+const lastUpTo = (list, n, x) => {
+  let lo = 0;
+  let hi = n - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (list[mid] <= x) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo;
+};
+/** When sample `i` is decoded, in the track's own time. */
+const decodedAt = ({ times }, i) => {
+  const r = lastUpTo(times.first, times.n, i);
+  return times.at[r] + (i - times.first[r]) * times.long[r];
+};
 /** When sample `i` is shown, in seconds of the film. */
-const shownAt = (tr, i) => (tr.dts[i] + (tr.ctos ? tr.ctos[i] : 0) - tr.mediaStart + tr.delay) / tr.timescale;
+const shownAt = (tr, i) => (decodedAt(tr, i) + (tr.ctos ? tr.ctos[i] : 0) - tr.mediaStart + tr.delay) / tr.timescale;
 
 /** The last of a track's samples decoded no later than `sec`. */
 const sampleAt = (tr, sec) => {
   const want = sec * tr.timescale + tr.mediaStart - tr.delay;
-  let lo = 0;
-  let hi = tr.count - 1;
-  while (lo < hi) {
-    const mid = (lo + hi + 1) >> 1;
-    if (tr.dts[mid] <= want) lo = mid;
-    else hi = mid - 1;
-  }
-  return lo;
+  const { n, first, at, long } = tr.times;
+  const r = lastUpTo(at, n, want);
+  const last = first[r + 1] - 1;
+  if (!long[r]) return at[r] <= want ? last : first[r];
+  let i = Math.max(first[r], Math.min(last, first[r] + Math.floor((want - at[r]) / long[r])));
+  while (i < last && at[r] + (i + 1 - first[r]) * long[r] <= want) i++;
+  while (i > first[r] && at[r] + (i - first[r]) * long[r] > want) i--;
+  return i;
+};
+/** Where sample `i` lies. (Asked in the film's order: counted on from the one asked before.) */
+const placeOf = (tr, i) => {
+  const { lie, sizes, seen } = tr;
+  const c = lastUpTo(lie.first, lie.n, i);
+  if (seen.c !== c || seen.i > i) Object.assign(seen, { c, i: lie.first[c], o: lie.at[c] });
+  seen.o += sum(sizes, seen.i, i);
+  seen.i = i;
+  return seen.o;
 };
 
 // ---------- the head ----------
@@ -276,25 +330,26 @@ const build = async (readRange, fileSize) => {
   const sounds = tracks.filter((t) => t.kind === "audio");
   if (new Set(tracks.map((t) => t.id)).size !== tracks.length) refuse("track numbers");
   let end = 0;
-  for (const t of tracks) end = Math.max(end, t.offs[t.count - 1] + t.sizes[t.count - 1]);
+  for (const { lie } of tracks) end = Math.max(end, lie.end[lie.n - 1]);
   if (end > fileSize) refuse("the file is cut short");
 
   // ---- the stretches: each from the first byte of what is seen and heard at a whole picture ----
-  const cuts = [Math.min(...tracks.map((t) => t.offs[0]))];
+  const cuts = [Math.min(...tracks.map((t) => t.lie.at[0]))];
   const times = [Math.max(0, shownAt(v, 0))];
-  const keys = v.sync || { length: v.count };
-  let firstOfLast = 0; // the last stretch's own whole picture
+  const keys = v.sync;
+  let last = v.lie.at[0]; // where the last stretch's own whole picture lies
   for (let k = 1; k < keys.length; k++) {
-    const i = v.sync ? v.sync[k] : k;
+    const i = keys[k];
     const sec = shownAt(v, i);
     if (sec - times[times.length - 1] < LEAST_S) continue;
-    let from = v.offs[i];
-    for (const a of sounds) from = Math.min(from, a.offs[sampleAt(a, sec)]);
-    if (v.offs[i] - from > MAX_LEAD) refuse("sound far from its picture");
-    if (from <= v.offs[firstOfLast]) continue; // (it would take the one before along)
+    const own = placeOf(v, i);
+    let from = own;
+    for (const a of sounds) from = Math.min(from, placeOf(a, sampleAt(a, sec)));
+    if (own - from > MAX_LEAD) refuse("sound far from its picture");
+    if (from <= last) continue; // (it would take the one before along)
     cuts.push(from);
     times.push(sec);
-    firstOfLast = i;
+    last = own;
     if (!(k & 1023)) await breathe();
   }
   if (times.length < 2 || times.length > 65000) refuse("too few whole pictures");
@@ -302,37 +357,53 @@ const build = async (readRange, fileSize) => {
   const n = times.length;
 
   // ---- each stretch's index ----
-  const at = tracks.map(() => 0); // the next sample of each track
-  const nextSync = { k: 0 };
+  const next = tracks.map((t) => ({ i: 0, c: 0, o: t.lie.at[0] })); // each track's next sample, its chunk and place
+  let nextKey = 0;
   const parts = [];
   const packAt = new Float64Array(n + 1);
   for (let f = 0; f < n; f++) {
     const trafs = [];
+    const cut = cuts[f + 1];
     for (let j = 0; j < tracks.length; j++) {
       const tr = tracks[j];
-      const first = at[j];
-      let i = first;
-      const steady = tr.durs[first];
-      let even = true;
-      const truns = []; // [first sample, one past the last, whole picture first?]
+      const { lie, sizes, sync, times: { first: runs, long } } = tr;
+      let { i, c, o } = next[j];
+      const first = i;
+      const truns = []; // [first sample, one past the last, where it lies, whole picture first?]
       let from = i;
-      let next = -1; // where the sample after this one lies when nothing is between them
+      let place = o;
+      let end = o; // where the sample after this one lies when nothing is between them
       let whole = false;
-      while (i < tr.count && tr.offs[i] < cuts[f + 1]) {
-        const isKey = tr.kind === "video" && (!tr.sync || tr.sync[nextSync.k] === i);
-        if (isKey) nextSync.k++;
-        if (i > from && (tr.offs[i] !== next || isKey)) {
-          truns.push([from, i, whole]);
+      while (c < lie.n && o < cut) {
+        if (o !== end && i > from) {
+          truns.push([from, i, place, whole]);
           from = i;
+          place = o;
+          whole = false;
         }
-        if (i === from) whole = isKey;
-        if (tr.durs[i] !== steady) even = false;
-        next = tr.offs[i] + tr.sizes[i];
-        i++;
+        // what of this chunk lies before the cut: `i` up to `to`
+        const stop = lie.first[c + 1];
+        let to = stop;
+        end = lie.end[c];
+        if (end >= cut) for (to = i, end = o; to < stop && end < cut; to++) end += sizes[to];
+        for (; sync && sync[nextKey] >= i && sync[nextKey] < to; nextKey++) {
+          if (sync[nextKey] > from) truns.push([from, sync[nextKey], place, whole]);
+          from = sync[nextKey];
+          place = placeOf(tr, from);
+          whole = true;
+        }
+        i = to;
+        if (i === stop) o = ++c < lie.n ? lie.at[c] : Infinity;
+        else o = end;
       }
-      if (i > from) truns.push([from, i, whole]);
-      at[j] = i;
-      if (truns.length) trafs.push({ tr, first, steady, even, truns });
+      if (i > from) truns.push([from, i, place, whole]);
+      next[j] = { i, c, o };
+      if (!truns.length) continue;
+      const run = lastUpTo(runs, tr.times.n, first);
+      const steady = long[run];
+      let even = true;
+      for (let r = run + 1; r < tr.times.n && runs[r] < i; r++) if (long[r] !== steady) even = false;
+      trafs.push({ tr, first, run, steady, even, truns });
     }
     // A whole picture is named sample by sample (0x400): the flags a run may give for its first
     // sample alone (0x004) count for ExoPlayer in the first run of a fragment only.
@@ -340,45 +411,56 @@ const build = async (readRange, fileSize) => {
     let size = 8 + 16;
     for (const g of trafs) {
       g.size = 8 + 24 + 20;
-      for (const [a, b, w] of g.truns) g.size += 20 + (b - a) * each(g, w);
+      for (const [a, b, , w] of g.truns) g.size += 20 + (b - a) * each(g, w);
       size += g.size;
     }
-    const b = Buffer.allocUnsafe(size + 8);
+    // (all of it is 32 bits wide: written as this machine's own numbers, and turned round in one go,
+    // all stretches together)
+    const b = new Uint32Array((size + 8) / 4);
     let p = 0;
-    const w32 = (x) => { p = b.writeUInt32BE(x >>> 0, p); };
-    const name = (s) => { p += b.write(s, p, "latin1"); };
-    w32(size); name("moof");
-    w32(16); name("mfhd"); w32(0); w32(f + 1);
+    b[p++] = size; b[p++] = MOOF;
+    b[p++] = 16; b[p++] = MFHD; b[p++] = 0; b[p++] = f + 1;
     for (const g of trafs) {
-      const { tr } = g;
-      w32(g.size); name("traf");
+      const { tr, even } = g;
+      const { sizes, ctos, times: { first: runs, long } } = tr;
+      let r = g.run;
+      b[p++] = g.size; b[p++] = TRAF;
       // default-base-is-moof, a default duration, default flags
-      w32(24); name("tfhd"); w32(0x020028); w32(tr.id); w32(g.steady); w32(tr.kind === "video" ? NOT_SYNC : SYNC);
-      w32(20); name("tfdt"); w32(0x01000000); p = b.writeBigUInt64BE(BigInt(tr.dts[g.first] + tr.delay), p);
-      const flags = 0x01 | 0x200 | (g.even ? 0 : 0x100) | (tr.ctos ? 0x800 : 0);
-      for (const [from, to, whole] of g.truns) {
-        w32(20 + (to - from) * each(g, whole)); name("trun");
-        w32(flags | (whole ? 0x400 : 0));
-        w32(to - from);
-        w32(size + 8 + tr.offs[from] - cuts[f]);
+      b[p++] = 24; b[p++] = TFHD; b[p++] = 0x020028; b[p++] = tr.id; b[p++] = g.steady; b[p++] = tr.kind === "video" ? NOT_SYNC : SYNC;
+      const begins = decodedAt(tr, g.first) + tr.delay;
+      b[p++] = 20; b[p++] = TFDT; b[p++] = 0x01000000; b[p++] = Math.floor(begins / 2 ** 32); b[p++] = begins;
+      const flags = 0x01 | 0x200 | (even ? 0 : 0x100) | (ctos ? 0x800 : 0);
+      for (const [from, to, place, whole] of g.truns) {
+        b[p++] = 20 + (to - from) * each(g, whole); b[p++] = TRUN;
+        b[p++] = flags | (whole ? 0x400 : 0);
+        b[p++] = to - from;
+        b[p++] = size + 8 + place - cuts[f];
+        if (even && !whole && !ctos) {
+          b.set(sizes.subarray(from, to), p);
+          p += to - from;
+          continue;
+        }
         for (let i = from; i < to; i++) {
-          if (!g.even) w32(tr.durs[i]);
-          w32(tr.sizes[i]);
-          if (whole) w32(i === from ? SYNC : NOT_SYNC);
-          if (tr.ctos) w32(tr.ctos[i]);
+          if (!even) {
+            while (runs[r + 1] <= i) r++;
+            b[p++] = long[r];
+          }
+          b[p++] = sizes[i];
+          if (whole) b[p++] = i === from ? SYNC : NOT_SYNC;
+          if (ctos) b[p++] = ctos[i];
         }
       }
     }
-    if (p !== size) throw new Error("moof size");
-    w32(cuts[f + 1] - cuts[f] + 8); name("mdat");
-    parts.push(b);
-    packAt[f + 1] = packAt[f] + b.length;
+    if (p * 4 !== size) throw new Error("moof size");
+    b[p++] = cut - cuts[f] + 8; b[p++] = MDAT;
+    parts.push(Buffer.from(b.buffer));
+    packAt[f + 1] = packAt[f] + b.byteLength;
     await breathe();
   }
-  if (tracks.some((t, j) => at[j] !== t.count)) refuse("samples left over");
+  if (tracks.some((t, j) => next[j].i !== t.count)) refuse("samples left over");
 
   // ---- the head ----
-  const lengthS = Math.max(...tracks.map((t) => (t.total - t.mediaStart + t.delay) / t.timescale));
+  const lengthS = Math.max(...tracks.map((t) => (t.times.at[t.times.n] - t.mediaStart + t.delay) / t.timescale));
   const moovNew = box("moov",
     lengthless(moov, mvhd, 16, 24),
     ...tracks.map((t) => trackHead(moov, t)),
@@ -388,7 +470,7 @@ const build = async (readRange, fileSize) => {
   const tick = (sec) => Math.round(sec * v.timescale);
   const lengthOf = (f) => (packAt[f + 1] - packAt[f]) + (cuts[f + 1] - cuts[f]);
   const refs = Buffer.alloc(n * 12);
-  const filmEnd = Math.max(shownAt(v, v.count - 1) + v.durs[v.count - 1] / v.timescale, times[n - 1] + 1 / v.timescale);
+  const filmEnd = Math.max(shownAt(v, v.count - 1) + v.times.long[v.times.n - 1] / v.timescale, times[n - 1] + 1 / v.timescale);
   for (let f = 0; f < n; f++) {
     const len = lengthOf(f);
     if (len > 0x7fffffff) refuse("a very long stretch");
@@ -401,7 +483,7 @@ const build = async (readRange, fileSize) => {
   const starts = new Float64Array(n + 1);
   starts[0] = head.length;
   for (let f = 0; f < n; f++) starts[f + 1] = starts[f] + lengthOf(f);
-  return { size: starts[n], head, pack: Buffer.concat(parts), packAt, cuts: Float64Array.from(cuts), starts, places: { t: times, at: starts.subarray(0, n) } };
+  return { size: starts[n], head, pack: Buffer.concat(parts).swap32(), packAt, cuts: Float64Array.from(cuts), starts, places: { t: times, at: starts.subarray(0, n) } };
 };
 
 module.exports = { build };

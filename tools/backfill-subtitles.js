@@ -141,7 +141,7 @@ const main = async () => {
     try {
       tracks = await websubs.list(
         item.kind === "show" ? "series" : "movie",
-        imdbId, item.season, item.episode
+        imdbId, item.season, item.episode, { patient: true }
       );
     } catch (e) {
       failed++;
@@ -165,7 +165,7 @@ const main = async () => {
     }
 
     try {
-      const res = await websubs.writeSidecars(wanted, item.file, { force: FORCE });
+      const res = await websubs.writeSidecars(wanted, item.file, { force: FORCE, patient: true });
       written += res.written.length;
       console.log(
         `${prefix} — wrote ${res.written.length}` +

@@ -250,6 +250,7 @@ const COPYABLE = new Set(["h264", "hevc"]); // what the copy streams carry (TS /
  * report. `opts.track`: which audio track (index, default the first);
  * `opts.prefs`: the person's { surround: 'auto'|'stereo' }.
  * → { v, mode, video, audio, form?, decodes, container, why[], tracks[] }
+ * `decodes` and `container`: the file itself plays here with any sound that needs no converting.
  * `tracks`: every sound track, { index, audio, form?, best? }; `best` is the index of
  * the one to play instead of it on this device. `surround`: the one that plays has more
  * than two channels, and so has the device.
@@ -301,7 +302,8 @@ const decide = (facts, caps, opts = {}) => {
     mode,
     video: mode === "direct" ? "direct" : mode === "remux" ? "copy" : "encode",
     audio: av.audio,
-    decodes: vv.ok && !ownOnly,
+    // (a browser takes the file for this whatever becomes of its sound: there it says no)
+    decodes: vv.ok && !(ownOnly && caps.client === "web"),
     container: containerOk,
     why,
     tracks: tracks.map((t) => {

@@ -16,10 +16,10 @@
 //   4. each data file of the copy is written over its live one, atomically; the last-good
 //      copies of those stores are removed (they hold the replaced state), and so is a
 //      journal the copy does not have (it would be laid over the restored profiles)
-//   5. restore-last.json says "done"
-// A failure in 4 puts the aside copy back; a run that died in 4 is put back the same
-// way at the next start. config.json and .env are never touched. A request older
-// than 30 minutes is not carried out (the restart it was for did not happen).
+//   5. how it went is written into the aside folder and into restore-last.json ("done")
+// A failure in 2 changes nothing; one in 4 puts the aside copy back; a run that died in 4
+// is put back the same way at the next start. config.json and .env are never touched. A
+// request older than 30 minutes is not carried out (the restart it was for did not happen).
 "use strict";
 const fs = require("fs");
 const path = require("path");
@@ -32,8 +32,9 @@ const LAST_FILE = "restore-last.json";
 const PENDING_DIR = ".restore-pending";
 const MAX_AGE_MS = 30 * 60 * 1000;
 const ASIDE_PREFIX = "before-restore-";
+const OVER_FILE = ".over.json"; // in the aside folder: that restore has ended, and how; nothing is put back after that
 
-const { tarPack, sha256, verifyBufferSync, nameFor, EXCLUDE_FILES, INCLUDE_DIRS } = backup._internals;
+const { tarPack, sha256, verifyBufferSync, nameFor, isState, INCLUDE_DIRS, BEFORE_RESTORE } = backup._internals;
 
 const write = (file, data) => require("./jsonstore").atomicWriteSync(file, typeof data === "string" || Buffer.isBuffer(data) ? data : JSON.stringify(data, null, 1));
 const stamp = (ms) => new Date(ms).toISOString().replace(/[-:]/g, "").replace(/\..*$/, "").replace("T", "-");
@@ -44,7 +45,7 @@ const householdFiles = (dataDir) => {
   let top = [];
   try { top = fs.readdirSync(dataDir, { withFileTypes: true }); } catch {}
   for (const e of top) {
-    if (e.isFile() && e.name.toLowerCase().endsWith(".json") && !e.name.startsWith(".") && !EXCLUDE_FILES.has(e.name.toLowerCase())) out.push({ rel: e.name, abs: path.join(dataDir, e.name) });
+    if (e.isFile() && isState(e.name)) out.push({ rel: e.name, abs: path.join(dataDir, e.name) });
   }
   const walk = (abs, rel) => {
     let es = [];
@@ -60,9 +61,10 @@ const householdFiles = (dataDir) => {
 };
 
 // The data as it is now: copied file by file into `asideDir`, and packed as a
-// snapshot (named like every other) into `backupDir`.
-const putAside = (dataDir, backupDir, now, version) => {
-  const asideDir = path.join(dataDir, `${ASIDE_PREFIX}${stamp(now)}`);
+// snapshot (named like every other) into `backupDir`, with the stores kept in SQLite as
+// the files they would be (no store is open yet, so the database is read here; the
+// restore itself never touches it).
+const putAside = (dataDir, asideDir, backupDir, now, version) => {
   fs.mkdirSync(asideDir, { recursive: true });
   const entries = [];
   const files = [];
@@ -76,9 +78,20 @@ const putAside = (dataDir, backupDir, now, version) => {
     entries.push({ name: `data/${f.rel}`, data, mtime: st.mtimeMs });
     files.push({ path: `data/${f.rel}`, size: data.length, sha256: sha256(data), mtime: new Date(st.mtimeMs).toISOString() });
   }
+  const notIn = (what, why) => console.warn(`[restore] ${what} not in the snapshot of the data before the restore (${why}); what the restore replaces of it is kept beside the database`);
+  try {
+    for (const s of require("./sqlitestore").rowsAsFiles(dataDir, (name, why) => notIn(`${name} is`, why))) {
+      const at = files.findIndex((f) => f.path === s.as);
+      if (at >= 0) { files.splice(at, 1); entries.splice(at, 1); }
+      entries.push({ name: s.as, data: s.data, mtime: s.mtime });
+      files.push({ path: s.as, size: s.data.length, sha256: sha256(s.data), mtime: new Date(s.mtime).toISOString() });
+    }
+  } catch (e) {
+    notIn("the stores in SQLite are", (e && e.message) || e);
+  }
   let snapshot = null;
   try {
-    const manifest = { format: "aurora-backup", formatVersion: 1, app: "aurora", version, createdAt: new Date(now).toISOString(), host: require("os").hostname(), platform: process.platform, kind: "before-restore", note: "The data as it was just before a restore (lib/restoreboot.js).", warnings: [], files };
+    const manifest = { format: "aurora-backup", formatVersion: 1, app: "aurora", version, createdAt: new Date(now).toISOString(), host: require("os").hostname(), platform: process.platform, kind: BEFORE_RESTORE, note: "The data as it was just before a restore (lib/restoreboot.js).", warnings: [], files };
     const gz = zlib.gzipSync(tarPack([{ name: "manifest.json", data: Buffer.from(JSON.stringify(manifest, null, 2)), mtime: now }, ...entries]), { level: 6 });
     fs.mkdirSync(backupDir, { recursive: true });
     let t = now;
@@ -92,33 +105,51 @@ const putAside = (dataDir, backupDir, now, version) => {
   } catch (e) {
     console.warn(`[restore] the snapshot of the data before the restore could not be made (${(e && e.message) || e}); the copy in ${asideDir} is kept`);
   }
-  return { asideDir, snapshot, files: files.length };
+  return snapshot;
 };
 
-// Put the aside copy back: every file of it in place, and what the restore
-// added that was not there before removed.
+// Put the aside copy back: what the restore added that was not there before removed, and
+// every file in place as it was. One that cannot be written does not keep the others from
+// it: { n: files in place, stuck: [names] }.
 const rollBack = (dataDir, asideDir, added = []) => {
   let n = 0;
+  const stuck = [];
+  for (const rel of added) { try { fs.unlinkSync(path.join(dataDir, ...rel.split("/"))); } catch {} }
   const walk = (abs, rel) => {
     let es = [];
     try { es = fs.readdirSync(abs, { withFileTypes: true }); } catch { return; }
     for (const e of es) {
       const r = rel ? `${rel}/${e.name}` : e.name;
       if (e.isDirectory()) walk(path.join(abs, e.name), r);
-      else if (e.isFile()) { write(path.join(dataDir, ...r.split("/")), fs.readFileSync(path.join(abs, e.name))); n++; }
+      else if (e.isFile()) {
+        const to = path.join(dataDir, ...r.split("/"));
+        try {
+          const was = fs.readFileSync(path.join(abs, e.name));
+          let there = null;
+          try { there = fs.readFileSync(to); } catch {}
+          if (!there || !there.equals(was)) write(to, was);
+          n++;
+        } catch { stuck.push(r); }
+      }
     }
   };
   walk(asideDir, "");
-  for (const rel of added) { try { fs.unlinkSync(path.join(dataDir, ...rel.split("/"))); } catch {} }
-  return n;
+  return { n, stuck };
 };
+const putBackWords = ({ stuck }, rec) => (stuck.length ? `${stuck.join(", ")} could not be put back as before: ${rec.beforeSnapshot || `data/${rec.aside}`} holds everything from before` : "the data from before was put back");
 
 const cleanPending = (dataDir) => {
   try { fs.unlinkSync(path.join(dataDir, PENDING_FILE)); } catch {}
   try { fs.rmSync(path.join(dataDir, PENDING_DIR), { recursive: true, force: true }); } catch {}
 };
 
-const say = (dataDir, rec) => { try { write(path.join(dataDir, LAST_FILE), rec); } catch {} };
+const say = (dataDir, rec) => { try { write(path.join(dataDir, LAST_FILE), rec); return true; } catch { return false; } };
+// How it went, said twice: left at "applying" (a scanner holds the file, the disk is full)
+// the next start, weeks later, would put the household back to before the restore.
+const end = (dataDir, rec) => {
+  try { fs.writeFileSync(path.join(dataDir, rec.aside, OVER_FILE), JSON.stringify(rec)); } catch {}
+  if (!say(dataDir, rec)) setTimeout(() => say(dataDir, rec), 10000).unref();
+};
 
 // -> { applied, ... } | { skipped: why } | { failed: error } — never throws.
 const applyPendingSync = ({ dataDir, backupDir, version = null, now = Date.now() } = {}) => {
@@ -128,10 +159,14 @@ const applyPendingSync = ({ dataDir, backupDir, version = null, now = Date.now()
     const last = readJson(path.join(dataDir, LAST_FILE));
     if (last && last.status === "applying" && last.aside) {
       const asideDir = path.join(dataDir, last.aside);
-      let n = 0;
-      try { n = rollBack(dataDir, asideDir, last.added || []); } catch (e) { console.error(`[restore] putting the data back after an interrupted restore failed: ${(e && e.message) || e}`); }
-      say(dataDir, { ...last, status: "failed", error: "the server stopped while the copy was being put in place; the data from before was put back", rolledBack: n, endedAt: now });
-      console.error(`[restore] the restore of ${last.name} was interrupted — the data from before it was put back (${n} files)`);
+      const over = path.join(asideDir, OVER_FILE);
+      if (!fs.existsSync(asideDir) || fs.existsSync(over)) say(dataDir, readJson(over) || { ...last, status: "done" });
+      else {
+        const back = rollBack(dataDir, asideDir, last.added || []);
+        const words = putBackWords(back, last);
+        end(dataDir, { ...last, status: "failed", error: `the server stopped while the copy was being put in place; ${words}`, rolledBack: back.n, endedAt: now });
+        console.error(`[restore] the restore of ${last.name} was interrupted — ${words} (${back.n} files)`);
+      }
     }
     const reqFile = path.join(dataDir, PENDING_FILE);
     if (!fs.existsSync(reqFile)) return { skipped: "nothing to restore" };
@@ -173,14 +208,24 @@ const applyPendingSync = ({ dataDir, backupDir, version = null, now = Date.now()
         say(dataDir, { ...base, status: "failed", at: now, error: `unsafe path in the copy (${f.path}); nothing was changed` });
         return { failed: "unsafe path" };
       }
-      if (parts.length === 2 && parts[1].startsWith(".")) continue; // (an older backup's copy of the server's lock file: never put back)
+      if (parts.length === 2 && !isState(parts[1])) continue; // (what an older backup took too: the server's lock file, what a restore had set aside)
       todo.push({ rel: parts.slice(1).join("/"), data: check.entries.get(f.path) });
     }
-    const aside = putAside(dataDir, backupDir || path.join(dataDir, "backups"), now, version);
-    const had = new Set(householdFiles(dataDir).map((f) => f.rel));
-    const added = todo.map((t) => t.rel).filter((r) => !had.has(r));
-    const rec = { ...base, status: "applying", at: now, aside: path.basename(aside.asideDir), beforeSnapshot: aside.snapshot, added };
-    say(dataDir, rec);
+    const asideDir = path.join(dataDir, `${ASIDE_PREFIX}${stamp(now)}`);
+    let rec;
+    try {
+      const beforeSnapshot = putAside(dataDir, asideDir, backupDir || path.join(dataDir, "backups"), now, version);
+      const had = new Set(householdFiles(dataDir).map((f) => f.rel));
+      rec = { ...base, status: "applying", at: now, aside: path.basename(asideDir), beforeSnapshot, added: todo.map((t) => t.rel).filter((r) => !had.has(r)) };
+      if (!say(dataDir, rec)) throw new Error(`${LAST_FILE} cannot be written`);
+    } catch (e) {
+      cleanPending(dataDir);
+      try { fs.rmSync(asideDir, { recursive: true, force: true }); } catch {}
+      const error = `the data of now could not be kept first (${(e && e.message) || e}); nothing was changed`;
+      say(dataDir, { ...base, status: "failed", at: now, error });
+      console.error(`[restore] ${req.name}: ${error}`);
+      return { failed: error };
+    }
     cleanPending(dataDir);
     let written = 0;
     try {
@@ -190,6 +235,7 @@ const applyPendingSync = ({ dataDir, backupDir, version = null, now = Date.now()
         for (const extra of [`${abs}.good1`, `${abs}.good2`, `${abs}.start-empty`]) { try { fs.unlinkSync(extra); } catch {} }
         written++;
       }
+      require("./sqlitestore").restored(dataDir, todo.map((t) => t.rel));
       // a journal the copy does not have would be laid over the restored store at boot
       const restored = new Set(todo.map((t) => t.rel));
       const dropped = [];
@@ -198,15 +244,15 @@ const applyPendingSync = ({ dataDir, backupDir, version = null, now = Date.now()
         try { fs.unlinkSync(path.join(dataDir, name)); dropped.push(name); } catch {}
         for (const extra of [".good1", ".good2"]) { try { fs.unlinkSync(path.join(dataDir, name + extra)); } catch {} }
       }
-      say(dataDir, { ...rec, status: "done", files: written, dropped, endedAt: Date.now() });
-      console.log(`[restore] ${req.name} (made ${req.createdAt ? new Date(req.createdAt).toISOString() : "?"}) is in place: ${written} files. The data from before is in data/${rec.aside}${aside.snapshot ? ` and ${aside.snapshot}` : ""}.`);
-      return { applied: true, files: written, aside: rec.aside, beforeSnapshot: aside.snapshot };
+      end(dataDir, { ...rec, status: "done", files: written, dropped, endedAt: Date.now() });
+      console.log(`[restore] ${req.name} (made ${req.createdAt ? new Date(req.createdAt).toISOString() : "?"}) is in place: ${written} files. The data from before is in data/${rec.aside}${rec.beforeSnapshot ? ` and ${rec.beforeSnapshot}` : ""}.`);
+      return { applied: true, files: written, aside: rec.aside, beforeSnapshot: rec.beforeSnapshot };
     } catch (e) {
       const error = (e && e.message) || String(e);
-      let n = 0;
-      try { n = rollBack(dataDir, aside.asideDir, added); } catch {}
-      say(dataDir, { ...rec, status: "failed", error: `${error} — the data from before was put back`, rolledBack: n, endedAt: Date.now() });
-      console.error(`[restore] ${req.name} could not be put in place (${error}) — the data from before was put back (${n} files)`);
+      const back = rollBack(dataDir, asideDir, rec.added);
+      const words = putBackWords(back, rec);
+      end(dataDir, { ...rec, status: "failed", error: `${error} — ${words}`, rolledBack: back.n, endedAt: Date.now() });
+      console.error(`[restore] ${req.name} could not be put in place (${error}) — ${words} (${back.n} files)`);
       return { failed: error };
     }
   } catch (e) {

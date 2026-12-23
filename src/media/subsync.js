@@ -175,18 +175,22 @@ const quotes = (s) => (s.match(/(?<![֐-׿])["”“]|["”“](?![֐-׿])/g) ||
 // it last): the punctuation goes back to the end, and a dialogue dash parked at the
 // end ("שלום -") back to the front, as does the quote that opens a line; the one that
 // closes it, in front with the full stop, goes to the end. Only when such lines are common in the file (one
-// in five of its RTL lines): a correctly written file is never touched.
+// in five of its RTL lines): a correctly written file is never touched. (A line can begin with
+// marks: "<i>", and "{\an8}", which srtToVtt takes off after this.)
 const fixRtlPunctuation = (text) => {
   const lines = String(text || "").split("\n");
   const rtl = lines.filter((l) => RTL.test(l));
   if (rtl.length < 20) return { text, changed: 0 };
-  const reversed = rtl.filter((l) => LEAD.test(l.replace(/<[^>]*>/g, "").trim()) || /[֐-׿؀-ۿ]\s*-\s*$/.test(l)).length;
+  const reversed = rtl.filter((l) => LEAD.test(l.replace(/<[^>]*>|\{\\[^}]*\}/g, "").trim()) || /[֐-׿؀-ۿ]\s*-\s*$/.test(l)).length;
   if (reversed < rtl.length * 0.2) return { text, changed: 0 };
   let changed = 0;
   const out = lines.map((line) => {
     if (!RTL.test(line)) return line;
-    const m = /^(\s*(?:<[^>]+>)*)(.*?)((?:<\/[^>]+>)*\s*)$/.exec(line);
+    const m = /^(\s*(?:<[^>]+>|\{\\[^}]*\})*)(.*?)((?:<\/[^>]+>)*\s*)$/.exec(line);
     let [, pre, body, post] = m;
+    // ("- סוף -": a caption between two dashes keeps both)
+    const caption = /^(\s*-\s*)(.*\S)(\s*-\s*)$/.exec(body);
+    if (caption) { pre += caption[1]; body = caption[2]; post = caption[3] + post; }
     const before = body;
     // (the dash first: a line can have both, ".לנסות שוב-")
     const dash = /\s*-\s*$/.exec(body);

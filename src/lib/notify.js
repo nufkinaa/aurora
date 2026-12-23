@@ -30,16 +30,20 @@ const noteOutcome = (channel, ok, error) => {
 };
 const outcomes = () => JSON.parse(JSON.stringify(outcome));
 
+// ntfy takes the title as an HTTP header. A dash or a Hebrew letter in it made the whole
+// call fail before it left, "the server keeps crashing" among them: such a title goes
+// encoded (RFC 2047), and ntfy shows it as it is written.
+const asHeader = (s) => (/^[\x20-\x7e]*$/.test(s) ? s : `=?UTF-8?B?${Buffer.from(s).toString("base64")}?=`);
+
 // opts (optional): { priority: "urgent" | "high" | "default" | "low", tags: "warning" }
 // — ntfy only; health alerts use it so a critical one breaks through.
 const send = (title, message, opts = {}) => {
   const n = config.NOTIFICATIONS || {};
-  // Keep HTTP headers ASCII-safe (titles can be Hebrew) — details go in the body.
   if (n.ntfy && n.ntfy.topic) {
     // (lib/upstream.js: timeout and a fair share; never refused by a breaker)
     require("./upstream").fetch(`https://ntfy.sh/${encodeURIComponent(n.ntfy.topic)}`, {
       method: "POST",
-      headers: { Title: title, Tags: opts.tags || "clapper", ...(opts.priority ? { Priority: opts.priority } : {}) },
+      headers: { Title: asHeader(String(title)), Tags: opts.tags || "clapper", ...(opts.priority ? { Priority: opts.priority } : {}) },
       body: message,
       timeoutMs: 10000,
       breaker: false,

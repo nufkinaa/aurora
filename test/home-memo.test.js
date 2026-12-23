@@ -223,6 +223,24 @@ test("Home is kept ready: what the person did is in it once they have stopped, b
   assert.equal((await fromMemory(HOME("ann"))).text, after.text, "the same bytes as one made for a request");
 });
 
+test("Next for you: an episode stopped in its end credits is not new again", async () => {
+  const discover = S("media/discover");
+  const was = discover.metaCached;
+  const released = new Date(Date.now() - 3 * 86400e3).toISOString();
+  discover.metaCached = (type, id) => id === "tt9400001"
+    ? { imdbId: id, type: "show", title: "Short Show", seasons: [{ number: 1, episodes: [{ season: 1, episode: 1, title: "One", released }] }] }
+    : was(type, id);
+  try {
+    profiles.toggleWatchlist("bob", { stream: true, imdbId: "tt9400001", type: "show", title: "Short Show" }, true);
+    const next = async () => ((await get(HOME("bob"))).body.rows.find((r) => r.id === "new-episodes") || { items: [] }).items.map((i) => i.title);
+    assert.deepEqual(await next(), ["Short Show"]);
+    const ep = `torrent|${"9".repeat(40)}|0`;
+    profiles.setProgress("bob", ep, 610, 660, { title: "Short Show · S1 E1", imdbId: "tt9400001", season: 1, episode: 1 }); // 50 s left
+    assert.equal(profiles.clientHistory("bob").progress[ep].finished, true, "its page shows the tick");
+    assert.deepEqual(await next(), []);
+  } finally { discover.metaCached = was; }
+});
+
 test("a kids profile never gets another profile's kept answer — and its own is filtered every time it is served", async () => {
   memo.clear();
   const grown = await get(HOME("ann"));

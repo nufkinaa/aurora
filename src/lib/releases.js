@@ -52,11 +52,10 @@ const fileName = (entry, version) => entry.filename.replace("{version}", safeVer
 // page after a new build may not have it yet: that page is not kept (installpage
 // `complete`), the next one has it.
 const hashes = new Map(); // abs path -> { key, hex }
-const sha256 = (file, st, known) => {
+const sha256 = (file, st) => {
   const key = `${st.size}|${Math.floor(st.mtimeMs)}`;
   const had = hashes.get(file);
   if (had && had.key === key) return had.hex;
-  if (known) { hashes.set(file, { key, hex: known }); return known; }
   const slot = { key, hex: null };
   hashes.set(file, slot);
   const h = crypto.createHash("sha256");
@@ -73,7 +72,7 @@ const sha256 = (file, st, known) => {
 const checksumOf = (file) => {
   let st;
   try { st = fs.statSync(file); } catch { return null; }
-  return sha256(file, st, null);
+  return sha256(file, st);
 };
 
 // ---------- one entry's facts ----------
@@ -96,12 +95,10 @@ const resolve = (entry, { root = ROOT, dateFor = null, pkg = null } = {}) => {
   let st;
   try { st = fs.statSync(file); } catch { out.state = "soon"; return out; }
   let version = null;
-  let known = null;
   if (entry.read === "apk") {
-    const info = apkinfo.read(file, { hash: false });
+    const info = apkinfo.read(file);
     if (info.error) { out.state = "soon"; return out; }
     version = info.versionName;
-    known = info.sha256 || null; // (read with its hash elsewhere already: lib/tvapp.js)
   } else if (entry.read === "sidecar") {
     const j = readJson(abs(entry.meta, root));
     version = j && j.version;
@@ -114,7 +111,7 @@ const resolve = (entry, { root = ROOT, dateFor = null, pkg = null } = {}) => {
   out.date = (entry.dated === "changelog" && dateFor && dateFor(entry, version)) || (typeof meta.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(meta.date) ? meta.date : null) || isoDay(st.mtimeMs);
   out.href = `/download/${entry.id}/latest`;
   out.filename = fileName(entry, version);
-  out.sha256 = sha256(file, st, known);
+  out.sha256 = sha256(file, st);
   return out;
 };
 

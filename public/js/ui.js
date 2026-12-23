@@ -618,14 +618,19 @@ const airTime = (value) => {
   if (typeof value === "number") return value;
   return Date.parse(value);
 };
+// Its day. A plain date (midnight in Greenwich) is that day wherever it is read, as in the calendar:
+// west of Greenwich its moment is still the evening before.
+export const airDay = (released) => {
+  const d = new Date(airTime(released));
+  return d.getTime() % 86400000 ? d : new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+};
 
 // An episode's air date, short enough to sit on one line next to a runtime.
 // Same-year dates drop the year, because "12 Mar" reads faster than
 // "12 Mar 2026" when every other episode on the page says 2026 too.
 export const fmtAirDate = (released) => {
-  const t = airTime(released);
-  if (!Number.isFinite(t)) return "";
-  const d = new Date(t);
+  const d = airDay(released);
+  if (isNaN(d)) return "";
   const sameYear = d.getFullYear() === new Date().getFullYear();
   return d.toLocaleDateString(undefined, {
     day: "numeric",

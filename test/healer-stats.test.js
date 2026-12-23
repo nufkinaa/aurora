@@ -74,6 +74,42 @@ test("a start failure needs a sane wait: a mount seconds ago is not one yet; a s
   playmarks._reset();
 });
 
+test("two devices of one home begin the same film together: two plays that both started", () => {
+  playmarks._reset();
+  const home = { id: "aaaaaaaaaaaa", ip: "10.0.0.2" };
+  const tv = { ...home, ua: "okhttp/4.12" };
+  const app = { app: "tv" };
+  playmarks.record({ ...home, ua: CHROME, name: "mount", now: NOW });
+  playmarks.record({ ...tv, name: "mount", extra: app, now: NOW + 300 });
+  playmarks.record({ ...home, ua: CHROME, name: "first-frame", ms: 900, extra: { transcode: "false" }, now: NOW + 900 });
+  playmarks.record({ ...tv, name: "first-frame", ms: 1500, extra: app, now: NOW + 1800 });
+  const s = playmarks.summarize(playmarks.list(), NOW + 5 * MIN);
+  assert.deepEqual([s.plays, s.started, s.startFailures], [2, 2, 0]);
+  assert.deepEqual([s.byPath.direct.p50, s.byPath.tv.p50], [900, 1500], "each its own time");
+  playmarks._reset();
+});
+
+test("the website giving up is an error, once for all its tries behind the card", () => {
+  playmarks._reset();
+  const a = { id: "aaaaaaaaaaaa", ip: "10.0.0.2", ua: CHROME };
+  playmarks.record({ ...a, name: "mount", now: NOW });
+  playmarks.record({ ...a, name: "first-frame", ms: 800, now: NOW + 800 });
+  playmarks.record({ ...a, name: "media-error", extra: { did: "rebuild", why: "bufferAppendError" }, now: NOW + MIN });
+  assert.equal(playmarks.summarize(playmarks.list(), NOW + 2 * MIN).errors, 0, "put right by itself");
+  for (let i = 0; i < 4; i++) playmarks.record({ ...a, name: "media-error", extra: { did: "card", why: "bufferAppendError" }, now: NOW + 2 * MIN + i * 32 * 1000 });
+  const s = playmarks.summarize(playmarks.list(), NOW + 5 * MIN);
+  assert.equal(s.errors, 1);
+  assert.deepEqual(s.failuresByTitle, { aaaaaaaaaaaa: 1 });
+  assert.equal(playmarks.troubledJustNow("10.0.0.2", NOW + 4 * MIN), true, "left in front of the card: an abnormal end");
+  // the TV says "error" beside its own media-error: not counted twice
+  const tv = { id: "bbbbbbbbbbbb", ip: "10.0.0.3", ua: "okhttp" };
+  playmarks.record({ ...tv, name: "mount", extra: { app: "tv" }, now: NOW });
+  playmarks.record({ ...tv, name: "error", extra: { app: "tv", m: "decoder" }, now: NOW + 1000 });
+  playmarks.record({ ...tv, name: "media-error", extra: { app: "tv", did: "card" }, now: NOW + 1001 });
+  assert.equal(playmarks.summarize(playmarks.list(), NOW + 5 * MIN).errors, 2);
+  playmarks._reset();
+});
+
 test("troubledJustNow: a stall that never ended, or an error, moments before a session closed", () => {
   playmarks._reset();
   const a = { id: "aaaaaaaaaaaa", ip: "10.0.0.2", ua: CHROME };
@@ -89,6 +125,22 @@ test("troubledJustNow: a stall that never ended, or an error, moments before a s
   playmarks.record({ ...tv, name: "stall", extra: { app: "tv" }, now: NOW - 40 * 1000 });
   playmarks.record({ ...tv, name: "stall-end", extra: { app: "tv" }, now: NOW - 30 * 1000 });
   assert.equal(playmarks.troubledJustNow("10.0.0.3", NOW), false, "the stall ended: an ordinary stop");
+  playmarks._reset();
+});
+
+test("troubledJustNow: the TV stuck in front of its film counts although a phone of the same home began one after it", () => {
+  playmarks._reset();
+  const tv = { id: "bbbbbbbbbbbb", ip: "10.0.0.2", ua: "okhttp/4.12", extra: { app: "tv" } };
+  const phone = { id: "aaaaaaaaaaaa", ip: "10.0.0.2", ua: "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)" };
+  playmarks.record({ ...tv, name: "mount", now: NOW - 40 * MIN });
+  playmarks.record({ ...phone, name: "mount", now: NOW - 20 * MIN });
+  playmarks.record({ ...phone, name: "first-frame", ms: 700, now: NOW - 20 * MIN + 700 });
+  assert.equal(playmarks.troubledJustNow("10.0.0.2", NOW), false);
+  playmarks.record({ ...tv, name: "stall", now: NOW - 30 * 1000 });
+  assert.equal(playmarks.troubledJustNow("10.0.0.2", NOW), true);
+  // the TV went on to another film that runs: its stuck one is behind it
+  playmarks.record({ ...tv, id: "cccccccccccc", name: "mount", now: NOW - 10 * 1000 });
+  assert.equal(playmarks.troubledJustNow("10.0.0.2", NOW), false);
   playmarks._reset();
 });
 
@@ -177,6 +229,32 @@ test("the playback check saves the day's numbers as tomorrow's baseline and phra
   assert.match((await stats.checkPlayback({ now: NOW, store: store.useMemory(), sessions: [] })).summary, /nothing has been played/);
 });
 
+test("the playback check: a restart in the evening does not wipe what the day had so far", async () => {
+  const play = (i, at, shown = true) => {
+    const p = { id: "aaaaaaaaaaaa", ip: `10.0.0.${i}`, ua: CHROME };
+    playmarks.record({ ...p, name: "mount", now: at });
+    if (shown) playmarks.record({ ...p, name: "first-frame", ms: 700, now: at + 700 });
+  };
+  const at = (h) => NOW + (h - 21) * HOUR; // (NOW is nine in the evening)
+  playmarks._reset();
+  let st = store.useMemory();
+  play(0, at(-2)); // ten o'clock the evening before: yesterday's
+  for (let i = 1; i <= 5; i++) play(i, at(18));
+  play(6, at(19), false);
+  await stats.checkPlayback({ now: NOW, store: st, sessions: [] });
+  // started again: the marks are gone, the healer's records are not
+  playmarks._reset();
+  st = store.useMemory(st.data);
+  await stats.checkPlayback({ now: at(21.1), store: st, sessions: [] });
+  play(7, at(22));
+  for (const h of [22.5, 23.9]) await stats.checkPlayback({ now: at(h), store: st, sessions: [] });
+  const d = st.data.days[dayKey(NOW)];
+  assert.deepEqual([d.plays, d.started, d.startFailures, d.ttffP50], [7, 6, 1, 700], "tomorrow's yardstick is the whole day, each play once");
+  await stats.checkPlayback({ now: at(24.5), store: st, sessions: [] });
+  assert.equal(st.data.days[dayKey(at(24.5))].plays, 0, "a new day starts at nothing");
+  playmarks._reset();
+});
+
 // ------------------------------------------------------------ sessions
 
 test("sessions: abnormal ends are a rate, and a finding only when it jumps", () => {
@@ -226,7 +304,7 @@ test("the transcoding check retries ONE declined file whose file changed, throug
   const signals = require("../src/lib/signals");
   signals._reset();
   for (let i = 0; i < 6; i++) signals.hit("no-encoder", "rendition", NOW - MIN);
-  const jit = { declinedList: () => [{ key: "0a1b2c3d4e5f-1000", why: "bad index", at: NOW - 5 * DAY }, { key: "111111111111-2000", why: "bad index", at: NOW - HOUR }, { key: "111111111111-2000|enc", why: "x", at: NOW - HOUR }], liveCount: () => 2 };
+  const jit = { declinedList: () => [{ key: "0a1b2c3d4e5f-1000", why: "bad index", at: NOW - 5 * DAY }, { key: "111111111111-2000", why: "bad index", at: NOW - HOUR }, ...["enc", "hw", "cut-k", "cut-k|enc"].map((of) => ({ key: `111111111111-2000|${of}`, why: "x", at: NOW - HOUR }))], liveCount: () => 2 };
   const remux = { encodeLoad: () => ({ active: 2, max: 2 }) };
   const asked = [];
   const r = await stats.checkTranscoding({
@@ -241,6 +319,61 @@ test("the transcoding check retries ONE declined file whose file changed, throug
   assert.match(r.summary, /2 repackagers running · 2 of 2 encoders in use · 6 refused for lack of an encoder in 24 h · 2 files on the slow path/);
   assert.ok(r.findings.some((f) => /“Fresh\.mkv”/.test(f.text)), "the file declined in the last day is named");
   signals._reset();
+});
+
+test("a file only the graphics card could not encode is not on the slow path, and nobody is told to replace it", async () => {
+  const jit = { declinedList: () => [{ key: "0a1b2c3d4e5f-1000|hw", why: "the card missed a boundary", at: NOW - HOUR }], liveCount: () => 0 };
+  const r = await stats.checkTranscoding({ now: NOW, force: true, jit, remux: { encodeLoad: () => ({ active: 0, max: 2 }) }, signals: require("../src/lib/signals"), nameOf: () => "Sound.mkv", mtimeOf: () => 1000 });
+  assert.deepEqual(r.findings, []);
+  assert.match(r.summary, /0 files on the slow path/);
+});
+
+test("a declined file on a drive that is not answering is not asked for: a blocking look at it would stop the whole server", async (t) => {
+  const fs = require("fs");
+  const scanner = require("../src/media/scanner");
+  const drives = require("../src/lib/drives");
+  const file = "/mnt/nas/A Film/a.mkv";
+  const was = { resolve: scanner.resolve, isDown: drives.isDown, statSync: fs.statSync, stat: fs.promises.stat };
+  const looks = [];
+  scanner.resolve = () => ({ path: file });
+  drives.isDown = (p) => p === file;
+  fs.statSync = (p, ...rest) => (p === file ? (looks.push("sync"), { mtimeMs: 1 }) : was.statSync(p, ...rest));
+  fs.promises.stat = (p, ...rest) => (p === file ? (looks.push("async"), Promise.resolve({ mtimeMs: 1 })) : was.stat(p, ...rest));
+  t.after(() => { scanner.resolve = was.resolve; drives.isDown = was.isDown; fs.statSync = was.statSync; fs.promises.stat = was.stat; });
+  const jit = { declinedList: () => [{ key: "0a1b2c3d4e5f-1000", why: "bad index", at: NOW - 5 * DAY }], liveCount: () => 0 };
+  const ctx = { now: NOW, force: true, jit, remux: { encodeLoad: () => ({ active: 0, max: 2 }) }, signals: require("../src/lib/signals"), nameOf: (id) => id };
+  const asked = [];
+  ctx.repair = (name, o) => { asked.push(o.subject); return { ran: true, sentence: "" }; };
+  await stats.checkTranscoding(ctx);
+  assert.deepEqual([looks, asked], [[], []]);
+  drives.isDown = () => false;
+  await stats.checkTranscoding(ctx);
+  assert.deepEqual([looks, asked], [["async"], ["0a1b2c3d4e5f-1000"]], "on a drive that answers: looked at, without holding everybody else up");
+});
+
+test("the retry itself, which the healer presses, holds nobody up either: it looks at the one file it was sent for", async (t) => {
+  const fs = require("fs");
+  const scanner = require("../src/media/scanner");
+  const jit = require("../src/media/jit");
+  const actions = require("../src/lib/adminactions");
+  const at = { "0a1b2c3d4e5f": "/mnt/nas/A Film/a.mkv", "111111111111": "/mnt/nas/Another/b.mkv" };
+  const was = { resolve: scanner.resolve, statSync: fs.statSync, stat: fs.promises.stat, list: jit.declinedList, forget: jit.forgetDeclined };
+  const looks = [];
+  const forgot = [];
+  const mine = (p) => Object.values(at).includes(p);
+  scanner.resolve = (id) => (at[id] ? { path: at[id] } : was.resolve(id));
+  fs.statSync = (p, ...rest) => (mine(p) ? (looks.push(`sync ${p}`), { mtimeMs: 5 }) : was.statSync(p, ...rest));
+  fs.promises.stat = (p, ...rest) => (mine(p) ? (looks.push(`async ${p}`), Promise.resolve({ mtimeMs: 5 })) : was.stat(p, ...rest));
+  jit.declinedList = () => [{ key: "0a1b2c3d4e5f-1000", why: "bad index", at: NOW }, { key: "111111111111-2000", why: "bad index", at: NOW }];
+  jit.forgetDeclined = (key) => { forgot.push(key); return true; };
+  t.after(() => { scanner.resolve = was.resolve; fs.statSync = was.statSync; fs.promises.stat = was.stat; jit.declinedList = was.list; jit.forgetDeclined = was.forget; });
+  const press = async (o) => new Promise((done) => actions.start("jit-forget-changed", { ...o, onDone: done }));
+  const run = await press({ by: "healer", subject: "0a1b2c3d4e5f-1000", why: "its file changed" });
+  assert.deepEqual([looks, forgot], [["async /mnt/nas/A Film/a.mkv"], ["0a1b2c3d4e5f-1000"]]);
+  assert.match(run.output, /forgot a\.mkv[\s\S]*Forgot 1 entry whose file changed/);
+  forgot.length = 0;
+  await press({ by: "admin" });
+  assert.deepEqual(forgot, ["0a1b2c3d4e5f-1000", "111111111111-2000"], "pressed by a person: every one that changed");
 });
 
 // ------------------------------------------------------------ downloads
@@ -264,6 +397,13 @@ test("downloads: success and failure over the last days, time to finish, second 
   assert.match(f[0].text, /1 download request has been waiting more than a day for your approval; the oldest for 3 d/);
   const bad = S.judgeDownloads({ ...n, failed: 4, pendingOld: 0, lastError: "no seeders" });
   assert.match(bad[0].text, /4 of the last 7 downloads failed — the most recent said: no seeders/);
+});
+
+test("downloads: \"the most recent said\" is the last to fail, not the last to be asked for", () => {
+  const failed = (askedAgo, failedAgo, error) => ({ status: "error", at: iso(NOW - askedAgo), resolvedAt: iso(NOW - failedAgo), error });
+  // (the list goes by when a download was asked for, newest first)
+  const n = S.downloadNumbers([failed(2 * DAY, 2 * DAY, "no one is sharing it"), failed(3 * DAY, HOUR, "the disk is full"), failed(4 * DAY, 4 * DAY, "timed out")], NOW);
+  assert.equal(n.lastError, "the disk is full");
 });
 
 test("the download-results check phrases the numbers", async () => {

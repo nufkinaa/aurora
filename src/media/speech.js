@@ -14,9 +14,12 @@ const path = require("path");
 const crypto = require("crypto");
 const os = require("os");
 const { spawn, execFile } = require("child_process");
+const cutShort = require("./cutshort");
 const { Worker } = require("worker_threads");
 const config = require("../config");
 const vad = require("./vad");
+const statsnap = require("../lib/statsnap");
+const { awake } = require("../lib/awake");
 
 const V = 2; // bump when the detector changes: every timeline is made again
 const DIR = path.join(config.CACHE_DIR, "speech");
@@ -32,13 +35,14 @@ const deps = {
   dir: () => DIR, // where timelines are kept (tests point it elsewhere)
   segmentSeconds: () => SEGMENT_S, // decodeStaged's pieces (tests make them short)
   stallMs: () => STALL_MS, // (tests make it short)
-  // a media file's own start time (s)
-  startOf: (file) => new Promise((resolve) => {
-    execFile(config.FFPROBE, ["-v", "error", "-show_entries", "format=start_time", "-of", "csv=p=0", file], { encoding: "utf-8", timeout: 15000, windowsHide: true }, (err, out) => resolve(err ? 0 : +String(out).trim() || 0));
+  // a media file's own start time (s). Not known is a failure, never 0: a piece from the
+  // middle would be laid over the beginning, and the timeline is kept.
+  startOf: (file) => new Promise((resolve, reject) => {
+    execFile(config.FFPROBE, ["-v", "error", "-show_entries", "format=start_time", "-of", "csv=p=0", file], { encoding: "utf-8", timeout: 15000, windowsHide: true }, (err, out) => (err ? reject(err) : resolve(+String(out).trim() || 0)));
   }),
 };
 
-const mtimeOf = (p) => { try { return fs.statSync(p).mtimeMs; } catch { return null; } };
+const mtimeOf = (p) => statsnap.mtimeMs(p);
 const keyOf = (videoPath, mtime, audio) => crypto.createHash("md5").update(`${videoPath}|${mtime}|${audio}|v${V}`).digest("hex");
 const fileOf = (key) => path.join(deps.dir(), `${key}.u8`);
 
@@ -119,7 +123,7 @@ const runToRows = ({ args, skip = 0, priority, onSpawn, onBytes, signal, isPause
     done.catch(() => {});
     let stderr = "";
     let toSkip = skip * 2; // bytes
-    child.stderr.on("data", (d) => { if (stderr.length < 2000) stderr += d; });
+    child.stderr.on("data", (d) => { stderr = (stderr + d).slice(-2000); });
     child.stdout.on("data", (d) => {
       if (onBytes) onBytes(d.length);
       if (toSkip > 0) {
@@ -152,7 +156,7 @@ const runToRows = ({ args, skip = 0, priority, onSpawn, onBytes, signal, isPause
         w.terminate();
         return reject(new Error(`ffmpeg sent nothing for ${Math.round(stallMs / 1000)} s and was stopped`));
       }
-      if (code !== 0 || (signal && signal.aborted)) {
+      if (code !== 0 || cutShort(stderr) || (signal && signal.aborted)) {
         w.terminate();
         return reject(new Error(signal && signal.aborted ? "stopped" : `ffmpeg: ${stderr.trim().slice(-200) || code}`));
       }
@@ -189,7 +193,7 @@ const decodePart = ({ videoPath, audio, stream, from, len, last, priority, onSpa
 // that starts late keeps its delay) and are placed on the 10 ms grid by their own
 // start.
 const SEGMENT_S = 300;
-// folders a stopped run could not remove (a file still open on Windows)
+// folders of a run that the server's own end cut short
 // (asynchronous: nothing waits for it)
 const sweepTmp = () => {
   const dir = deps.dir();
@@ -203,10 +207,10 @@ const sweepTmp = () => {
   }, () => {});
 };
 const decodeStaged = async ({ key, videoPath, audio, stream, dur, priority, concurrency, onProgress, signal }) => {
-  sweepTmp();
   const tmp = path.join(deps.dir(), `tmp-${key}-${process.pid}-${Date.now().toString(36)}`);
   fs.mkdirSync(tmp, { recursive: true });
   const list = path.join(tmp, "list.csv");
+  const ended = []; // settled when the programs that work in `tmp` have ended
   const stop = new AbortController();
   const onOuter = () => stop.abort();
   if (signal) {
@@ -225,10 +229,11 @@ const decodeStaged = async ({ key, videoPath, audio, stream, dur, priority, conc
     ], { stdio: ["ignore", "ignore", "pipe"], windowsHide: true });
     if (priority != null && reader.pid) { try { os.setPriority(reader.pid, priority); } catch {} }
     let readerErr = "";
-    reader.stderr.on("data", (d) => { if (readerErr.length < 2000) readerErr += d; });
+    reader.stderr.on("data", (d) => { readerErr = (readerErr + d).slice(-2000); });
     const killReader = () => { try { reader.kill("SIGKILL"); } catch {} };
     stop.signal.addEventListener("abort", killReader, { once: true });
     const readerDone = new Promise((resolve) => reader.on("close", (code) => resolve(code)));
+    ended.push(readerDone);
     reader.on("error", () => {});
     // 2. the pieces, decoded as they come
     const seen = new Set();
@@ -257,7 +262,7 @@ const decodeStaged = async ({ key, videoPath, audio, stream, dur, priority, conc
       while (running < concurrency && queue.length && !failed) {
         const { file, end } = queue.shift();
         running++;
-        decodeOne(file, end).then((r) => results.push(r), (e) => { failed = failed || e; stop.abort(); }).finally(() => { running--; kick(); });
+        ended.push(decodeOne(file, end).then((r) => results.push(r), (e) => { failed = failed || e; stop.abort(); }).finally(() => { running--; kick(); }));
       }
     };
     const poll = () => {
@@ -288,7 +293,7 @@ const decodeStaged = async ({ key, videoPath, audio, stream, dur, priority, conc
       }
       if (readerCode != null) {
         poll();
-        if (readerCode !== 0) throw new Error(stop.signal.aborted ? "stopped" : `ffmpeg: ${readerErr.trim().slice(-200) || readerCode}`);
+        if (readerCode !== 0 || cutShort(readerErr)) throw new Error(stop.signal.aborted ? "stopped" : `ffmpeg: ${readerErr.trim().slice(-200) || readerCode}`);
         if (!queue.length && !running) break;
       }
       await new Promise((resolve) => { wake = resolve; setTimeout(kick, 200); });
@@ -317,7 +322,11 @@ const decodeStaged = async ({ key, videoPath, audio, stream, dur, priority, conc
   } finally {
     if (signal) signal.removeEventListener("abort", onOuter);
     stop.abort();
-    try { fs.rmSync(tmp, { recursive: true, force: true }); } catch {}
+    try {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    } catch { // (on Windows nothing that is still open is removed, and what was just stopped has not ended yet)
+      Promise.all(ended).then(() => fs.promises.rm(tmp, { recursive: true, force: true })).catch(() => {});
+    }
   }
 };
 
@@ -372,6 +381,7 @@ const timeline = async (videoPath, { audio = 0, urgent = false, onProgress = nul
 };
 
 const startJob = (key, videoPath, audio, urgent, signal, partsWanted) => {
+  sweepTmp();
   const listeners = new Set();
   const progress = (x) => { for (const f of listeners) { try { f(x); } catch {} } };
   const stop = new AbortController(); // this job's own decode
@@ -412,6 +422,8 @@ const startJob = (key, videoPath, audio, urgent, signal, partsWanted) => {
     }
     try {
       if (stop.signal.aborted) throw new Error("stopped");
+      // (its disk may have gone to sleep while this waited, or its drive hang)
+      if (!(await awake(videoPath, { waitMs: 30 * 1000 }))) throw new Error("the film's drive does not answer");
       // (an urgent run may have made it while this waited for its place)
       const again = cached(videoPath, audio);
       if (again) return again;
@@ -441,6 +453,7 @@ const startJob = (key, videoPath, audio, urgent, signal, partsWanted) => {
         onSpawn: place ? (child) => place.attach(child) : null,
         isPaused: place && place.paused ? () => place.paused() : null,
       })));
+      if (rowsParts.length === 1) return await finish(rowsParts[0]); // (29 MB for a two-hour film: not copied)
       let size = 0;
       for (const r of rowsParts) size += r.length;
       const rows = new Float32Array(size);

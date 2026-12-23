@@ -131,7 +131,9 @@ router.post("/api/reports", (req, res) => {
   const b = req.body || {};
   const text = clean(b.text, 2000);
   if (!text) return res.status(400).json({ error: "say what went wrong" });
-  const report = add({ text, profile: b.profile, context: b.context, ip: realtime.clientIp(req), req });
+  // (where everybody signs in, the sign-in says whose it is; elsewhere the page does)
+  const s = require("../lib/authmode").get() === "closed" ? require("../lib/authz").sessionFor(req) : null;
+  const report = add({ text, profile: s ? s.profile.name : b.profile, context: b.context, ip: realtime.clientIp(req), req });
   res.json({ ok: true, id: report.id });
 });
 
@@ -144,9 +146,12 @@ router.get("/api/admin/reports", adminOnly, (req, res) => {
 router.post("/api/admin/reports/:id/status", adminOnly, (req, res) => {
   const r = store.data.reports.find((x) => x.id === req.params.id);
   if (!r) return res.status(404).json({ error: "not found" });
-  r.status = (req.body || {}).status === "closed" ? "closed" : "open";
-  r.told = r.status === "open" || !r.by; // (closed: the person has not heard yet)
-  store.save();
+  const status = (req.body || {}).status === "closed" ? "closed" : "open";
+  if (status !== r.status) { // (closed twice, from a list that was not fresh: the person has heard)
+    r.status = status;
+    r.told = status === "open" || !r.by; // (closed: the person has not heard yet)
+    store.save();
+  }
   res.json({ ok: true, report: r });
 });
 router.delete("/api/admin/reports/:id", adminOnly, (req, res) => {
@@ -157,9 +162,9 @@ router.delete("/api/admin/reports/:id", adminOnly, (req, res) => {
   res.json({ ok: true });
 });
 
-// What this person reported and is closed since: each is told once (routes/profiles.js).
-const tell = (profileId) => {
-  const news = store.data.reports.filter((r) => r.by === profileId && r.status === "closed" && r.told === false);
+// What this person reported (from `since` on) and is closed since: each is told once (routes/profiles.js).
+const tell = (profileId, since = 0) => {
+  const news = store.data.reports.filter((r) => r.by === profileId && r.status === "closed" && r.told === false && r.at >= since);
   for (const r of news) r.told = true;
   if (news.length) store.save();
   return news.map((r) => ({ id: r.id, at: r.at, text: r.text.slice(0, 200) }));

@@ -128,6 +128,10 @@ const readText = async (res, url, giveUp = null) => {
 export const SAME = Symbol("same");
 const tagOf = new WeakMap();
 export const etagOf = (answer) => tagOf.get(answer) || null;
+// In words, because screens print an error's message: the browser's own ("Failed to fetch", "Load
+// failed") and "502 /api/profiles/x" are nothing for a person. (door.js whyNot says the same.)
+const NO_ANSWER = "Can't reach Aurora. Check your connection and try again.";
+const NO_WORDS = "Something went wrong on the server. Try again in a moment.";
 const json = async (url, options = {}, attempt = 0) => {
   let res = null;
   const limit = requestLimitMs(url, options);
@@ -174,6 +178,7 @@ const json = async (url, options = {}, attempt = 0) => {
         await new Promise((r) => setTimeout(r, 350 * (attempt + 1) + Math.random() * 150));
         return json(url, options, attempt + 1);
       }
+      if (/failed to fetch|networkerror|load failed/i.test(err.message)) err.message = NO_ANSWER;
       throw err;
     } finally {
       clearTimeout(timer);
@@ -193,11 +198,16 @@ const json = async (url, options = {}, attempt = 0) => {
   if (!res.ok) {
     // Surface the server's own `error` when it sent one: routes reject with a
     // message written for the viewer ("that name is already taken"), which is
-    // far more use than "400 /api/profiles". Falls back to the status line.
+    // far more use than "400 /api/profiles". Falls back to the status line (a proxy's own page
+    // while the server restarts: to a sentence).
     let msg = "";
     let body = null;
     try { body = JSON.parse(await readText(res, url, giveUp)); msg = (body && body.error) || ""; } catch {}
-    const err = new Error(msg || `${res.status} ${url}`);
+    // `net`: nobody answered. The worker says so ("offline", sw.js), or a proxy without a word of
+    // Aurora's, as while Aurora starts again.
+    const away = res.status === 503 && msg === "offline";
+    const err = new Error(away ? NO_ANSWER : msg || (res.status >= 500 ? NO_WORDS : `${res.status} ${url}`));
+    if (away || (!msg && res.status >= 502 && res.status <= 504)) err.net = true;
     // the status, and the one flag a caller acts on: "ask for the household PIN"
     err.status = res.status;
     if (body && body.pinRequired) err.pinRequired = true;
@@ -499,9 +509,15 @@ export const api = {
   setFranchiseOrder: (id, profileId, order) => post(`/api/franchises/${encodeURIComponent(id)}/order`, { profile: profileId, order }),
   // One page of a Browse category (see /api/catalog). Paged per genre, so a
   // niche genre has a deep list of its own rather than a slice of trending.
-  catalog: ({ type, category, genre, page = 0, low = false }) =>
-    warmed(`/api/catalog?type=${encodeURIComponent(type)}&category=${encodeURIComponent(category)}` +
-      (genre ? `&genre=${encodeURIComponent(genre)}` : "") + `&page=${page}`, WARM_TTL, { low }),
+  // (`failed`: the catalogue did not give the page. Not the end of the list, and not kept.)
+  catalog: ({ type, category, genre, page = 0, low = false }) => {
+    const url = `/api/catalog?type=${encodeURIComponent(type)}&category=${encodeURIComponent(category)}` +
+      (genre ? `&genre=${encodeURIComponent(genre)}` : "") + `&page=${page}`;
+    return warmed(url, WARM_TTL, { low }).then((r) => {
+      if (r && r.failed) { warm.delete(url); throw new Error("the catalogue did not give the page"); }
+      return r;
+    });
+  },
   catalogGenres: (type, { low = false } = {}) => warmed(`/api/catalog/genres?type=${encodeURIComponent(type)}`, 10 * 60 * 1000, { low }),
   // The IMDb id for a library title, so the one detail page can also offer
   // stream sources for something you already own (see /api/imdb-for).
@@ -586,7 +602,7 @@ export const api = {
   setPassword: (id, newPassword, currentPassword, clientId) =>
     post(`/api/profiles/${id}/password`, { newPassword, currentPassword, keep: keepHere(id), ...(clientId ? { clientId } : {}) }),
   createProfile: (fields) => post("/api/profiles", fields),
-  wrapped: (id) => json(`/api/profiles/${id}/wrapped`),
+  wrapped: (id) => json(`/api/profiles/${id}/wrapped?tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || "")}`), // (the hours are this device's)
   // one line in Aurora's voice (src/lib/remarks), by this device's clock -> { id, text, kind }, or null
   remark: (id) => json(`/api/profiles/${id}/remark?tzo=${new Date().getTimezoneOffset()}&tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || "")}`),
   uploadAvatar: (id, file) =>

@@ -57,7 +57,7 @@ const addrOf = (from) => {
 const message = ({ from, to, subject, text }) => {
   const enc = (s) => (/^[\x20-\x7e]*$/.test(s) ? s : `=?UTF-8?B?${Buffer.from(s, "utf-8").toString("base64")}?=`);
   return [
-    `From: ${from}`,
+    `From: ${from.replace(/^\s*"?([^"<]*[^\x20-\x7e][^"<]*?)"?\s*</, (_, name) => `${enc(name)} <`)}`,
     `To: ${to}`,
     `Subject: ${enc(subject)}`,
     `Date: ${new Date().toUTCString()}`,

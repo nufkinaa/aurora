@@ -155,6 +155,13 @@ test("errors: a non-ok answer throws 'OpenRouter <status> after <s>s: <body>' wi
       (e) => e.status === 429 && /^OpenRouter 429 after/.test(e.message),
     );
     await assert.rejects(llm.ask({ variable: "x", fetch: async () => { throw new Error("network down"); } }), /network down/);
+    // a host that broke down half-way: said inside a 200, in the choice itself
+    const broken = (over) => llm.ask({ variable: "x", quiet: true, schema: SCHEMA, fetch: async () => okReply({ choices: [{ message: { content: "" }, finish_reason: "error", ...over }] }) });
+    await assert.rejects(broken({ error: { code: 529, message: "Overloaded" } }), (e) => e.status === 529 && /Overloaded/.test(e.message));
+    await assert.rejects(broken({}), (e) => e.status === 502);
+    // …with something written: a cut-off answer, not a whole one
+    const half = await broken({ error: { code: 502, message: "gone" }, message: { content: '{"a":"b' } });
+    assert.deepEqual([half.truncated, half.json, half.text], [true, null, '{"a":"b']);
   });
 });
 
@@ -252,6 +259,13 @@ test("the model check runs once a day, only with a key; a failed read waits an h
       fail = false;
       await llm.watch({ fetch });
       assert.equal(calls, 3);
+      // a list with nothing in it (an error page, half a minute of maintenance) says nothing about our models
+      for (const odd of [{ data: [] }, { error: { message: "Internal" } }]) {
+        now += 25 * 3600 * 1000;
+        assert.equal((await llm.watch({ fetch: async () => okReply(odd) })).status, "ok", "the last answer stands");
+      }
+      W.result = null;
+      assert.equal((await llm.watch({ force: true, fetch: async () => okReply({}) })).status, "info", "never 'no longer offered'");
     });
   } finally {
     D.now = realNow;

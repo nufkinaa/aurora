@@ -89,7 +89,8 @@ const readName = (line) => {
     if (t === "HC") { hardsub = true; take("hc"); return; }
     const next = tokens[i + 1];
     if (next && HARD_TWO.some(([a, b]) => a.test(t) && b.test(next))) { hardsub = true; return; }
-    take(preKindOf(t, false));
+    // (also as two words: "Cam Rip", "Pre-DVDRip", "Tele-Sync"; "Film 2020 HD.ts" is a file's ending)
+    take(preKindOf(t, false) || (next && t.length > 1 && next !== "ts" ? preKindOf(t + next, true) : null));
   });
   return { prerelease, hardsub };
 };

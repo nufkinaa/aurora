@@ -230,6 +230,7 @@ const withReader = async (child, fn) => {
   io.spawn = () => { spawns++; return child; };
   try { return await silent(() => fn(() => spawns)); } finally { io.spawn = spawn; }
 };
+const listening = async (child) => { while (!child.stdout.listenerCount("data")) await new Promise((r) => setTimeout(r, 2)); }; // (on a busy machine: not at once)
 let made = 0;
 const filmFile = () => { const p = path.join(dir, `film ${++made}.mkv`); fs.writeFileSync(p, `film ${made}`); return p; };
 const TEN = [0, 0, 0, 0, 1, 1, 1, 0, 0, 0].map((k) => SCENES[k]);
@@ -238,8 +239,8 @@ test("a stream does not wait for the whole film: it starts with what is read, an
   const file = filmFile();
   const child = fakeReader(TEN);
   await withReader(child, async (spawns) => {
-    const first = dv5.curvesOf(file, { waitMs: 40 });
-    await new Promise((r) => setTimeout(r, 5));
+    const first = dv5.curvesOf(file, { waitMs: 300 });
+    await listening(child);
     child.send(0, 6);
     const early = await first;
     assert.equal(early.early, true);
@@ -270,7 +271,7 @@ test("one picture of a film does not wait for its curves, nor is it kept without
     const at = await dv5.curvesHere(file);
     assert.equal(at.early, true);
     assert.equal(at.cmd, null);
-    await new Promise((r) => setTimeout(r, 5));
+    await listening(child);
     child.send(0, 10);
     child.emit("close", 0);
     await reading;
@@ -301,11 +302,92 @@ test("a season's pictures at once: its films are read one after another", async 
   } finally { io.spawn = spawn; }
 });
 
+test("Play while a film that just came in is being read quietly: the film is read once, for the stream, and both have its curves", async () => {
+  const children = [];
+  const spawn = io.spawn;
+  io.spawn = () => { const c = fakeReader(TEN); children.push(c); return c; };
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const readers = async (n) => { for (let i = 0; i < 400 && !(children.length === n && children[n - 1].stdout.listenerCount("data")); i++) await wait(5); };
+  try {
+    await silent(async () => {
+      const file = filmFile();
+      const next = filmFile();
+      const quiet = dv5.curvesOf(file, { quiet: true });
+      await readers(1);
+      children[0].send(0, 5);
+      let ended = false;
+      children[0].on("close", () => { ended = true; });
+      const waiting = dv5.curvesOf(next, { quiet: true }); // (the next episode, in the line behind it)
+      const stream = dv5.curvesOf(file, { waitMs: 60000 });
+      await readers(2);
+      assert.equal(ended, true, "the quiet read stops");
+      // the line goes on: the next film's turn, with the stream's own read still under way
+      await readers(3);
+      const nextStream = dv5.curvesOf(next, { waitMs: 60000 });
+      await readers(4);
+      for (const c of children.slice(1)) { c.send(0, 10); c.emit("close", 0); }
+      const [a, b, c, d] = await Promise.all([quiet, stream, waiting, nextStream]);
+      assert.ok(b.cmd);
+      assert.deepEqual(a, b);
+      assert.deepEqual(c, d);
+      assert.equal(children.length, 4);
+      assert.ok((await dv5.curvesOf(file, { quiet: true })).cmd);
+      assert.equal(children.length, 4);
+    });
+  } finally { io.spawn = spawn; }
+});
+
+test("…and it starts with what the quiet read had found, when that is more than its own first seconds gave", async () => {
+  const children = [];
+  const spawn = io.spawn;
+  io.spawn = () => { const c = fakeReader(TEN); children.push(c); return c; };
+  const listening = async (n) => { for (let i = 0; i < 400 && !(children.length === n && children[n - 1].stdout.listenerCount("data")); i++) await new Promise((r) => setTimeout(r, 5)); };
+  try {
+    await silent(async () => {
+      const file = filmFile();
+      const quiet = dv5.curvesOf(file, { quiet: true });
+      await listening(1);
+      children[0].send(0, 8);
+      const early = await dv5.curvesOf(file, { waitMs: 40 });
+      assert.equal(early.early, true);
+      assert.equal(fs.readFileSync(early.cmd, "utf8").trim().split("\n").length, 3);
+      await listening(2);
+      children[1].send(0, 10); children[1].emit("close", 0);
+      assert.equal((await quiet).early, undefined);
+    });
+  } finally { io.spawn = spawn; }
+});
+
+test("Play while a film waits in the quiet line: its turn is not one more reading of it", async () => {
+  const children = [];
+  const spawn = io.spawn;
+  io.spawn = () => { const c = fakeReader(TEN); children.push(c); return c; };
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  try {
+    await silent(async () => {
+      const first = dv5.curvesOf(filmFile(), { quiet: true });
+      const file = filmFile();
+      const quiet = dv5.curvesOf(file, { quiet: true });
+      for (let i = 0; i < 400 && children.length < 1; i++) await wait(5);
+      await wait(20);
+      const stream = dv5.curvesOf(file, { waitMs: 60000 });
+      for (let i = 0; i < 400 && children.length < 2; i++) await wait(5);
+      await wait(20);
+      children[0].send(0, 10); children[0].emit("close", 0); // the line comes to it while the stream still reads
+      await first;
+      await wait(60);
+      assert.equal(children.length, 2);
+      children[1].send(0, 10); children[1].emit("close", 0);
+      assert.deepEqual(await quiet, await stream);
+    });
+  } finally { io.spawn = spawn; }
+});
+
 test("RPUs one picture late (an old mkvmerge) are put back where they belong", async () => {
   const child = fakeReader(TEN, { shifted: true });
   const film = await withReader(child, () => {
     const p = dv5.curvesOf(filmFile());
-    setTimeout(() => { child.send(0, 10); child.emit("close", 0); }, 30);
+    listening(child).then(() => { child.send(0, 10); child.emit("close", 0); });
     return p;
   });
   assert.deepEqual(fs.readFileSync(film.cmd, "utf8").trim().split("\n").map((l) => l.split(" ")[0]), ["0.000000-0.140000", "0.140000-0.260000", "0.260000"]);
@@ -316,7 +398,7 @@ test("what cannot be mapped is remembered; what could not be read is asked again
   const other = fakeReader([{ ...SCENES[0], matrix: [9574, 0, 13802, 9574, -1540, -5348, 9574, 17610, 0] }]);
   await withReader(other, async (spawns) => {
     const p = dv5.curvesOf(odd);
-    setTimeout(() => other.send(0, 1), 30);
+    listening(other).then(() => other.send(0, 1));
     assert.equal(await p, null);
     assert.equal(await dv5.curvesOf(odd), null);
     assert.equal(spawns(), 1);
@@ -325,7 +407,7 @@ test("what cannot be mapped is remembered; what could not be read is asked again
   const bare = fakeReader([]);
   const film = await withReader(bare, () => {
     const p = dv5.curvesOf(filmFile());
-    setTimeout(() => bare.emit("close", 0), 30);
+    listening(bare).then(() => bare.emit("close", 0));
     return p;
   });
   assert.equal(film.cmd, null);
@@ -333,7 +415,7 @@ test("what cannot be mapped is remembered; what could not be read is asked again
   const hurt = fakeReader([SCENES[1], Buffer.from([0, 0, 0, 1, 0x7c, 1, 25, 8, 9, 9, 9]), SCENES[1]]);
   const kept = await withReader(hurt, () => {
     const p = dv5.curvesOf(filmFile());
-    setTimeout(() => { hurt.send(0, 3); hurt.emit("close", 0); }, 30);
+    listening(hurt).then(() => { hurt.send(0, 3); hurt.emit("close", 0); });
     return p;
   });
   assert.equal(kept.cmd, null);
@@ -343,11 +425,48 @@ test("what cannot be mapped is remembered; what could not be read is asked again
   const killed = fakeReader(TEN);
   await withReader(killed, async (spawns) => {
     const p = dv5.curvesOf(gone);
-    setTimeout(() => { killed.send(0, 5); killed.kill(); }, 30);
+    listening(killed).then(() => { killed.send(0, 5); killed.kill(); });
     await assert.rejects(p, /exited/);
     await assert.rejects(dv5.curvesOf(gone), /a moment ago/);
     assert.equal(spawns(), 1);
   });
+});
+
+test("the film's drive drops out half way: ffmpeg calls it a success, but the curves of half a film are not kept", async () => {
+  const child = fakeReader(TEN);
+  await withReader(child, async () => {
+    const p = dv5.curvesOf(filmFile());
+    const cut = (async () => {
+      while (!child.stdout.listenerCount("data")) await new Promise((r) => setTimeout(r, 2));
+      child.send(0, 5);
+      child.stderr.emit("data", "Error demuxing input file 0: Input/output error\nfilm.mkv: Input/output error\n"); // (ffmpeg 6, word for word)
+      child.emit("close", 0);
+    })();
+    await assert.rejects(p, /exited/);
+    await cut;
+  });
+});
+
+test("a virus scanner reads the new tables when their folder is to get its name (Windows): the film is not read again for it", async () => {
+  const child = fakeReader(TEN);
+  const { rename } = fs.promises;
+  let held = 2;
+  fs.promises.rename = async (from, to) => {
+    if (/\.part$/.test(from) && fs.statSync(from).isDirectory() && held-- > 0) throw Object.assign(new Error("EPERM: operation not permitted, rename"), { code: "EPERM" });
+    return rename(from, to);
+  };
+  try {
+    await withReader(child, async (spawns) => {
+      const p = dv5.curvesOf(filmFile());
+      while (!child.stdout.listenerCount("data")) await new Promise((r) => setTimeout(r, 2));
+      child.send(0, 10);
+      child.emit("close", 0);
+      const film = await p;
+      assert.ok(fs.existsSync(film.cmd));
+      assert.ok(held < 0);
+      assert.equal(spawns(), 1);
+    });
+  } finally { fs.promises.rename = rename; }
 });
 
 test("no curves in the table: the code is the value", () => {

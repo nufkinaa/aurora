@@ -6,11 +6,13 @@ const scanner = require("../media/scanner");
 const subtitles = require("../media/subtitles");
 const faststart = require("../media/faststart");
 const packedFilm = require("../media/packed");
+const { ownDecoderOnly } = require("../media/playpath");
 
 const router = express.Router();
 // Imports that have to stay inside functions (circular), asked for once
 // instead of on every call — lib/lazy.js has the why.
 const lazy = require("../lib/lazy");
+const { awake } = require("../lib/awake");
 const configLib = lazy(require, "../config");
 const admissionLib = lazy(require, "../lib/admission");
 const stillsLib = lazy(require, "../media/stills");
@@ -20,33 +22,36 @@ const stillsLib = lazy(require, "../media/stills");
 // before it deletes anything.
 const inuse = require("../lib/inuse");
 router.use(["/stream/video/:id", "/stream/hls/:id", "/stream/transcode/:id", "/stream/download/:id", "/stream/prepared/:id"], (req, res, next) => {
-  if (req.query.warm !== "1") inuse.touch(req.params.id); // (&warm=1: read ahead of a start; nobody is watching yet)
+  if (req.query.warm !== "1") inuse.hold(req.params.id, res); // (&warm=1: read ahead of a start; nobody is watching yet)
   next();
 });
 
 // A library file on a network drive that is not answering (lib/drives):
 // the request is answered at once — 503 with the sentence every app shows —
 // instead of a file call that would wait for ever and, a few of them later,
-// hold the server for everyone. Other titles are not touched. Local drives
-// pass straight through (no look at the disk here).
+// hold the server for everyone. Other titles are not touched. A local disk may
+// be asleep: only who asked waits until it is awake (lib/awake.js).
 const drivesLib = lazy(require, "../lib/drives");
 const viewerLib = lazy(require, "../lib/viewer");
-router.use(["/stream/video/:id", "/stream/hls/:id", "/stream/transcode/:id", "/stream/download/:id", "/stream/airplay/:id", "/stream/subtitle/:id", "/stream/embedded/:id", "/img/:id"], (req, res, next) => {
+router.use(["/stream/video/:id", "/stream/hls/:id", "/stream/transcode/:id", "/stream/download/:id", "/stream/airplay/:id", "/stream/subtitle/:id", "/stream/embedded/:id", "/offline/file/:id", "/img/:id"], (req, res, next) => {
   const entry = scanner.resolve(req.params.id);
   if (!entry || !entry.path) return next();
-  let drives;
-  try { drives = drivesLib(); } catch { return next(); }
-  const o = drives.onPath(entry.path);
-  if (!o || !o.network) return next();
+  // (a cover lies beside its film, and the sizes of it that are asked for lie elsewhere)
+  if (entry.kind === "image" && !(drivesLib().onPath(entry.path) || {}).network) return next();
+  lookFirst(entry.path, req, res, next);
+});
+const lookFirst = (file, req, res, next) => {
+  const o = drivesLib().onPath(file);
+  if (!o || !o.network) return awake(file).then(() => next());
   let who = null;
   try { who = viewerLib().viewerOf(req); } catch {}
-  drives.guard(entry.path, who).then((g) => {
+  drivesLib().guard(file, who).then((g) => {
     if (g.ok) return next();
     res.set("Retry-After", "60");
     res.set("X-Aurora-Error", g.code);
     res.status(g.status || 503).json({ error: g.message, code: g.code });
   }, () => next());
-});
+};
 
 const MIME = {
   ".mp4": "video/mp4",
@@ -60,6 +65,11 @@ const MIME = {
   ".png": "image/png",
   ".webp": "image/webp",
 };
+
+// Files are read 256 KB at a time. With Node's own 64 KB the same film held the event loop more than
+// twice as long (1.9 s a GB, now 0.8), and a player waited 79 ms for a piece of 6 MB, now 33.
+const READ = 256 * 1024;
+const SEND = { highWaterMark: READ };
 
 const resolveKind = (id, kind) => {
   const entry = scanner.resolve(id);
@@ -100,7 +110,7 @@ router.get("/stream/video/:id", async (req, res) => {
   if (req.query.pk === "1") {
     try { packed = await packedFilm.planFor(entry.path, stat); } catch { return onErr(); }
   }
-  if (!packed) { try { plan = await faststart.planForAsync(entry.path, stat); } catch { plan = null; } }
+  if (!packed) { try { plan = await faststart.planForAsync(entry.path, stat); } catch { return onErr(); } }
   if (res.destroyed || res.writableEnded) return;
   const total = packed ? packed.size : stat.size;
   const etag = rangeserve.etagOf(stat, packed ? "pk" : plan ? "fs" : "");
@@ -134,17 +144,19 @@ router.get("/stream/video/:id", async (req, res) => {
   // HEAD: the headers are the answer — the file is not read
   if (req.method === "HEAD" || total === 0) return res.end();
   rangeserve.watch(res); // a client that stopped reading for good is let go
-  // big reads in turns on a spinning disk; on an SSD the plain reader, as
-  // before (lib/diskread.js policyFor; lib/disktype.js asks the OS once per disk)
+  // big reads in turns on a spinning disk; on an SSD the plain reader
+  // (lib/diskread.js policyFor; lib/disktype.js asks the OS once per disk)
   const policy = diskread.policyFor(disktype.kindFor(entry.path, stat.dev));
   const disk = disktype.diskKey(entry.path, stat.dev);
   const open = policy
     ? (file, o) => diskread.createReadStream(file, { ...o, dev: disk, limit: policy.limit, highWaterMark: policy.read })
-    : (file, o) => fs.createReadStream(file, o);
+    : (file, o) => fs.createReadStream(file, { ...o, highWaterMark: READ });
   if (packed) return packedFilm.pipe(entry.path, packed, start, end, res, onErr, open);
   if (plan) return faststart.pipe(entry.path, plan, start, end, res, onErr, open);
   const s = open(entry.path, { start, end });
   s.on("error", onErr);
+  // (the file became shorter while it was sent: broken off, not a short answer that the player waits on)
+  s.on("end", () => { if (s.bytesRead < end - start + 1) onErr(); });
   s.pipe(res);
   res.on("close", () => s.destroy());
 });
@@ -159,7 +171,7 @@ router.get("/stream/download/:id", (req, res) => {
   ) {
     return res.status(404).send("Not found");
   }
-  res.download(entry.path, path.basename(entry.path));
+  res.download(entry.path, path.basename(entry.path), SEND);
 });
 
 // A sidecar subtitle downloaded next to its video: the original .srt/.vtt
@@ -203,7 +215,7 @@ router.get("/offline/file/:id", (req, res) => {
   let etag = null;
   try { etag = `"${path.basename(file, ".mp4")}-${fs.statSync(file).size.toString(16)}"`; } catch {}
   if (etag) res.setHeader("ETag", etag);
-  res.sendFile(file, { etag: !etag, lastModified: !etag });
+  res.sendFile(file, { ...SEND, etag: !etag, lastModified: !etag });
 });
 
 // A file made overnight for devices that cannot play the title as it is
@@ -213,7 +225,7 @@ router.get("/stream/prepared/:id", (req, res) => {
   const file = require("../media/prepared").fileFor(req.params.id, String(req.query.k || ""));
   if (!file) return res.status(404).send("Not prepared");
   res.setHeader("Cache-Control", "private, max-age=0");
-  res.sendFile(file, { headers: { "Content-Type": "video/mp4" } });
+  res.sendFile(file, { ...SEND, headers: { "Content-Type": "video/mp4" } });
 });
 
 // A frame at a given second (?t=), for "resume from here" prompts.
@@ -249,7 +261,8 @@ router.get("/img/scrub/:id/:sheet", (req, res) => {
   if (!file) return res.status(404).send("Not found");
   // (the address carries the file's key: a new copy of the title is a new address)
   res.setHeader("Cache-Control", "private, max-age=31536000, immutable");
-  res.sendFile(file, (err) => { if (err && !res.headersSent) res.status(404).send("Not found"); });
+  // (not there, or not readable for a moment: that is not kept for a year)
+  res.sendFile(file, (err) => { if (err && !res.headersSent) { res.removeHeader("Cache-Control"); res.status(404).send("Not found"); } });
 });
 
 // ---------- external artwork proxy-cache ----------
@@ -369,7 +382,7 @@ router.get("/img/poster/:imdbId", async (req, res) => {
     // yet" — not kept by the client — and the search goes on and is kept)
     const looking = pf.resolve({
       imdbId: req.params.imdbId,
-      type: req.query.type === "show" ? "show" : "movie",
+      type: /^(show|series)$/.test(req.query.type) ? "show" : "movie", // (the phone app says "series")
       title: req.query.t ? String(req.query.t).slice(0, 80) : "",
       year: parseInt(req.query.y, 10) || null,
     });
@@ -423,6 +436,13 @@ router.get("/img/:id", async (req, res) => {
   }
 });
 
+// The file is not there (its drive is away for a moment, or it was swept): no screen may keep that
+// for the week it would have kept the picture.
+router.use("/img", (err, req, res, next) => {
+  if (!res.headersSent) res.removeHeader("Cache-Control");
+  next(err);
+});
+
 // Compatibility remux (HLS, video copied + audio -> AAC) for files whose
 // audio the browser can't decode (AC-3, DTS...). Playlist request starts the
 // job; segments stream as ffmpeg produces them.
@@ -468,7 +488,7 @@ router.get("/stream/hls/:id/:file", (req, res) => {
   if (!abs) return res.status(404).send("Not found");
   res.setHeader("Content-Type", "video/mp2t");
   res.setHeader("Cache-Control", "no-cache");
-  res.sendFile(abs);
+  res.sendFile(abs, SEND);
 });
 
 // Offset-aware library transcode (HLS). ?v=h264 re-encodes video for devices
@@ -503,6 +523,7 @@ const clientIpOf = (req) => { try { return require("../realtime").clientIp(req);
 // remux.release for the offset jobs): the sign-in session, the TV app's own
 // tag, else the device's address and browser — lib/viewer.js.
 const { viewerOf } = require("../lib/viewer");
+const airtoken = require("../lib/airtoken");
 
 // The version of a file a jit segment URL names (&m=): its mtime, base 36, and a letter
 // for how its pieces are made (another one when that changes: browsers keep them).
@@ -704,8 +725,12 @@ router.get("/stream/transcode/:id/jit/index.m3u8", async (req, res) => {
 // (remux.release, same ownership rule — media/goodbye.js): the TV app plays
 // those, and sends this beacon on leaving the player; before, its job ran on
 // until the idle sweep, 2.5 minutes later, holding an encoder for nobody.
-router.post("/stream/transcode/:id/jit/bye", (req, res) => {
+// `link`: the AirPlay link the player itself played through (an iPhone with a TV in reach,
+// js/airplay.js "THE IPHONE"). That reader is this player, and leaves with it.
+router.post("/stream/transcode/:id/jit/bye", async (req, res) => {
   const viewer = viewerOf(req);
+  const link = airtoken.verify((req.body || {}).link);
+  const leaving = link ? [viewer, viewerOf({ air: { viewer: link.n, title: link.t } })] : [viewer];
   // (every version of the title: the one the person chose played, and an older app says
   // goodbye to the one it had asked for)
   const several = require("../media/versions").group(req.params.id);
@@ -713,9 +738,13 @@ router.post("/stream/transcode/:id/jit/bye", (req, res) => {
     const entry = resolveKind(id, "video");
     if (!entry) continue;
     try {
-      const st = fs.statSync(entry.path);
-      jit.release(`${id}-${Math.floor(st.mtimeMs)}`, viewer);
-      remux.release(id, st.mtimeMs, viewer);
+      // (another version may lie on another drive than the one this request was let through for)
+      if (drivesLib().isDown(entry.path) || !(await drivesLib().guard(entry.path, viewer)).ok) continue;
+      const st = await fs.promises.stat(entry.path);
+      for (const who of leaving) {
+        jit.release(`${id}-${Math.floor(st.mtimeMs)}`, who);
+        remux.release(id, st.mtimeMs, who);
+      }
     } catch {}
   }
   res.status(204).end();
@@ -810,10 +839,18 @@ router.get("/stream/transcode/:id/jit/:file", async (req, res) => {
     // encoded — tone mapped or not, on the CPU or the card — which can differ
     // from one job to the next; those are revalidated, as before)
     res.setHeader("Cache-Control", v === "copy" && req.query.m && req.query.m === segVersion(st) ? "private, max-age=86400, immutable" : "no-cache");
-    res.sendFile(file);
+    res.sendFile(file, SEND);
   } catch (err) {
+    // the film was deleted, or replaced by another file, while somebody was in it
+    if (err.code === "ENOENT" && err.path === entry.path) return res.status(404).send("Not found");
     res.status(500).send(err.message);
   }
+});
+// The piece was swept or could not be read as it was sent: no player keeps that answer for the day it
+// would have kept the piece.
+router.use("/stream/transcode", (err, req, res, next) => {
+  if (!res.headersSent) res.removeHeader("Cache-Control");
+  next(err);
 });
 
 // (/base/:ss/index.m3u8?v=) so the player reuses one code path — and unlike
@@ -823,11 +860,17 @@ router.get("/stream/transcode/:id/:ss/index.m3u8", async (req, res) => {
   if (!entry || !fs.existsSync(entry.path)) return res.status(404).send("Not found");
   if (!configLib().ffmpegAvailable) return res.status(503).send("ffmpeg not available");
   const ss = Math.max(0, parseInt(req.params.ss, 10) || 0);
-  // effectiveVcodec (now the identity — offset copy is PTS-honest, see
-  // remux.js) is still applied here so the segment URIs below always name
-  // the same job dir the segment route computes.
-  const v = remux.effectiveVcodec(remux.vcodecFromQuery(req.query.v), ss);
   try {
+    // (a film nobody has looked at yet, or another one under the old one's name: what its picture
+    // is, how many channels it has and when its clock begins is asked first, or the next list
+    // would be of another stream than this one)
+    await require("../media/metadata").probeAsync(entry.path);
+    // effectiveVcodec (now the identity — offset copy is PTS-honest, see
+    // remux.js) is still applied here so the segment URIs below always name
+    // the same job dir the segment route computes.
+    let v = remux.effectiveVcodec(remux.vcodecFromQuery(req.query.v), ss);
+    // (Dolby Vision that is nothing without its own decoder: copied into a stream it plays green and purple)
+    if (v === "copy" && ownDecoderOnly((require("../media/metadata").getCached(entry.path) || {}).video)) v = "h264";
     // ?seek=1 marks a deliberate seek by the viewer (the player probe sets it;
     // hls.js playlist refreshes never do). Only that may re-create an offset we
     // just retired — see `retired` in remux.js.
@@ -911,7 +954,7 @@ router.get("/stream/transcode/:id/:ss/:file", (req, res) => {
   if (!abs) return res.status(404).send("Not found");
   res.setHeader("Content-Type", /\.(m4s|mp4)$/.test(req.params.file) ? "video/mp4" : "video/mp2t");
   res.setHeader("Cache-Control", "no-cache");
-  res.sendFile(abs);
+  res.sendFile(abs, SEND);
 });
 
 // ---------- AirPlay: the film WITH its subtitles, for an Apple TV ----------
@@ -924,6 +967,8 @@ router.get("/stream/transcode/:id/:ss/:file", (req, res) => {
 // WebVTT rendition the receiver's own subtitle menu offers.
 //   ?sub=<n>   the one showing on the sender: DEFAULT=YES (the receiver
 //              starts with it on); the rest AUTOSELECT=YES, DEFAULT=NO
+//   &s=<key>   the same one by its own name (airSubKey): the sender's list keeps the order it
+//              was opened with, this one's changes. Without it (an older page): its place
 // Each subtitle is ONE segment as long as the film; its cues are timed from
 // the film's start, and X-TIMESTAMP-MAP ties them to the jit media clock
 // (movie time + jit.TS_OFFSET_SEC, in 90 kHz units).
@@ -943,6 +988,9 @@ const airQuery = (q) => {
   if (soundLib.wantFromQuery(q.snd)) parts.push("snd=mc"); // (an Apple TV plays the film's own 5.1: sound.js)
   return parts.length ? `?${parts.join("&")}` : "";
 };
+// Which subtitle an address means: a file's own id, or the track's number in the film. (Its place in the
+// title's list changes when another one lands.)
+const airSubKey = (s) => (/^\/stream\/(?:subtitle|embedded\/[^/]+)\/([^/?]+)$/.exec(s.url || "") || [])[1] || "";
 const airLabel = (s) => String(s || "Subtitles").replace(/["\r\n]/g, "'").slice(0, 60);
 // What the one variant IS — its picture size, frame rate and codecs — as the
 // ladder's own master says it of the same stream (media/ladder.js describe):
@@ -971,7 +1019,8 @@ router.get("/stream/airplay/:id/master.m3u8", async (req, res) => {
   if (!found) return res.status(404).send("Not found");
   const { entry, item } = found;
   const subs = Array.isArray(item.subtitles) ? item.subtitles.slice(0, 40) : [];
-  const def = parseInt(req.query.sub, 10);
+  const named = String(req.query.s || "");
+  const def = named ? subs.findIndex((s) => airSubKey(s) === named) : parseInt(req.query.sub, 10);
   // BANDWIDTH is required on a variant: the file's own rate (the copy) or
   // the full encode's ceiling, with the audio on top — an upper bound, as
   // the attribute is defined
@@ -985,7 +1034,7 @@ router.get("/stream/airplay/:id/master.m3u8", async (req, res) => {
     // LANGUAGE from the track's language (media/subnames.js: ISO 639-1, or
     // the 3-letter code) so the receiver's own menu and auto-pick know it
     const lang = /^[a-z]{2,3}$/i.test(String(s.lang || "")) ? `,LANGUAGE="${String(s.lang).toLowerCase()}"` : "";
-    lines.push(`#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subs",NAME="${airLabel(s.label)}"${lang},DEFAULT=${i === def ? "YES" : "NO"},AUTOSELECT=YES,FORCED=NO,URI="sub/${i}.m3u8"`);
+    lines.push(`#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subs",NAME="${airLabel(s.label)}"${lang},DEFAULT=${i === def ? "YES" : "NO"},AUTOSELECT=YES,FORCED=NO,URI="sub/${i}.m3u8?s=${encodeURIComponent(airSubKey(s))}"`);
   });
   const attrs = [`BANDWIDTH=${bandwidth}`];
   if (rung && rung.w > 0 && rung.h > 0) attrs.push(`RESOLUTION=${rung.w}x${rung.h}`);
@@ -1008,7 +1057,8 @@ router.get("/stream/airplay/:id/sub/:file", async (req, res) => {
   const found = m ? airItem(req.params.id) : null;
   if (!found) return res.status(404).send("Not found");
   const { entry, item } = found;
-  const sub = (item.subtitles || [])[Number(m[1])];
+  const key = String(req.query.s || "");
+  const sub = key ? (item.subtitles || []).find((s) => airSubKey(s) === key) : (item.subtitles || [])[Number(m[1])];
   if (!sub) return res.status(404).send("Not found");
   if (m[2] === "m3u8") {
     const dur = item.duration > 0 ? item.duration : 4 * 3600;
@@ -1016,7 +1066,7 @@ router.get("/stream/airplay/:id/sub/:file", async (req, res) => {
     res.setHeader("Cache-Control", "no-cache");
     return res.send([
       "#EXTM3U", "#EXT-X-VERSION:3", `#EXT-X-TARGETDURATION:${Math.ceil(dur)}`, "#EXT-X-MEDIA-SEQUENCE:0",
-      "#EXT-X-PLAYLIST-TYPE:VOD", `#EXTINF:${dur.toFixed(3)},`, `${m[1]}.vtt`, "#EXT-X-ENDLIST", "",
+      "#EXT-X-PLAYLIST-TYPE:VOD", `#EXTINF:${dur.toFixed(3)},`, `${m[1]}.vtt${key ? `?s=${encodeURIComponent(key)}` : ""}`, "#EXT-X-ENDLIST", "",
     ].join("\n"));
   }
   // the subtitle's own text: a sidecar file, or a track inside the film
@@ -1061,3 +1111,4 @@ router.get("/stream/embedded/:id/:track", (req, res) => {
 });
 
 module.exports = router;
+module.exports.lookFirst = lookFirst;

@@ -139,6 +139,8 @@ const timeOf = (f) => (f * HOP + CENTRE) / SR;
 const FPS = SR / HOP;
 
 // ---------- where two fingerprints line up ----------
+const HALVES = 1 << 17; // 16 bits, twice: a low and a high half are different things
+const START = new Int32Array(HALVES + 1); // (filled anew by every call)
 // The offsets o (B[i + o] is A[i]) with the most exact 16-bit half matches,
 // strongest first: [{ offset, score }]. A half that occurs very often in B is no
 // evidence of anything and does not vote.
@@ -146,26 +148,37 @@ const offsets = (A, B, k = 3) => {
   const nA = A.codes.length;
   const nB = B.codes.length;
   if (!nA || !nB) return [];
-  const index = new Map();
+  // B's frames sorted by half, in one flat list: those that hold half h are
+  // where[START[h]] up to where[START[h + 1]]
+  START.fill(0);
   for (let j = 0; j < nB; j++) {
     if (!B.valid[j]) continue;
     const c = B.codes[j];
-    for (const h of [c & 0xffff, 0x10000 | (c >>> 16)]) {
-      const l = index.get(h);
-      if (l) l.push(j); else index.set(h, [j]);
-    }
+    START[c & 0xffff]++;
+    START[0x10000 | (c >>> 16)]++;
   }
-  const votes = new Float32Array(nA + nB + 1);
+  for (let h = 1; h <= HALVES; h++) START[h] += START[h - 1];
+  const where = new Int32Array(START[HALVES]);
+  for (let j = nB - 1; j >= 0; j--) {
+    if (!B.valid[j]) continue;
+    const c = B.codes[j];
+    where[--START[c & 0xffff]] = j;
+    where[--START[0x10000 | (c >>> 16)]] = j;
+  }
+  const votes = new Int32Array(nA + nB + 1);
+  const vote = (h, i) => {
+    const from = START[h];
+    const to = START[h + 1];
+    if (to - from > 200) return;
+    for (let q = from; q < to; q++) votes[where[q] - i + nA]++;
+  };
   for (let i = 0; i < nA; i++) {
     if (!A.valid[i]) continue;
     const c = A.codes[i];
-    for (const h of [c & 0xffff, 0x10000 | (c >>> 16)]) {
-      const l = index.get(h);
-      if (!l || l.length > 200) continue;
-      for (let q = 0; q < l.length; q++) votes[l[q] - i + nA] += 1;
-    }
+    vote(c & 0xffff, i);
+    vote(0x10000 | (c >>> 16), i);
   }
-  const smooth = new Float32Array(votes.length);
+  const smooth = new Int32Array(votes.length);
   for (let o = 1; o < votes.length - 1; o++) smooth[o] = votes[o - 1] + votes[o] + votes[o + 1];
   const taken = new Uint8Array(votes.length);
   const out = [];

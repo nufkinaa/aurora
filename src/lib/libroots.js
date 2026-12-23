@@ -7,7 +7,8 @@
 //   under(absPath)   is this path inside one of them?
 //
 // Whoever prunes records of "gone" files asks under() first and keeps what it cannot
-// see. Cached for a few seconds: synchronous stats on a hot path.
+// see. Cached for a few seconds: synchronous stats on a hot path. That they are all
+// there for one second only: the file that is asked about has gone a moment ago.
 "use strict";
 const fs = require("fs");
 const path = require("path");
@@ -23,15 +24,24 @@ const roots = () => {
   return out;
 };
 
+// Nothing in it, on another device than when there was: the mount point of a drive that is
+// not mounted. (Emptied by its owner, it is on the same one.)
+const unmounted = (dir, dev) => {
+  const was = require("../media/scanner").rootDev(dir);
+  return was !== undefined && was !== dev;
+};
 const readable = (dir) => {
   // a folder on a network drive: as of lib/drives' last check (never a
   // blocking stat of a mount that may be hung)
   try { const r = require("./drives").rootReadable(dir); if (r !== undefined) return r; } catch {}
-  try { return fs.statSync(dir).isDirectory() && (fs.readdirSync(dir), true); } catch { return false; }
+  try {
+    const st = fs.statSync(dir);
+    return st.isDirectory() && (fs.readdirSync(dir).length > 0 || !unmounted(dir, st.dev));
+  } catch { return false; }
 };
 
 const missing = (now = Date.now()) => {
-  if (now - cache.at < CACHE_MS) return cache.list;
+  if (now - cache.at < (cache.list.length ? CACHE_MS : 1000)) return cache.list;
   cache = { at: now, list: roots().filter((r) => !readable(r.dir)) };
   return cache.list;
 };

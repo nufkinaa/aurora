@@ -210,6 +210,30 @@ test("approval refuses a username claimed while the request waited", async () =>
   profiles.rejectRequest(r.request.id);
 });
 
+test("a double tap asks once: two requests (or two claims) in the same moment do not both go through", async () => {
+  const ask = () => profiles.requestProfile({ name: "Twice", username: "twice", email: "twice@example.com", password: "abcd1234" });
+  // (whichever hash is ready first is the one: which of the two is chance)
+  const one = (all, why) => {
+    assert.equal(all.filter((r) => r.ok).length, 1, why);
+    return all.findIndex((r) => r.ok);
+  };
+  const got = await Promise.all([ask(), ask()]);
+  const first = one(got, "red before: the admin saw two, and two profiles came of it");
+  assert.equal(got[1 - first].code, "taken");
+  assert.equal(profStore().pending.filter((r) => r.name === "Twice").length, 1);
+  profiles.rejectRequest(got[first].request.id);
+
+  addProfile({ id: "p-one", name: "One" });
+  addProfile({ id: "p-two", name: "Two" });
+  const ids = ["p-one", "p-two"];
+  const both = await Promise.all(ids.map((profileId) => profiles.claimSignin({ profileId, username: "samename", password: "abcd1234" })));
+  const free = ids[1 - one(both, "red before: one username, two profiles")];
+  const words = ["abcd1234", "efgh5678"];
+  const same = await Promise.all(words.map((password, i) => profiles.claimSignin({ profileId: free, username: `two${i}`, password })));
+  const won = one(same, "red before: the later password took the place of the one just answered with");
+  assert.equal((await profiles.login(`two${won}`, words[won])).ok, true);
+});
+
 test("a Google signup request needs a password too (auth-round); sub uniqueness enforced", async () => {
   const none = await profiles.requestProfile({
     name: "Googler", googleSub: "sub-123", googleEmail: "g@example.com",
@@ -227,6 +251,17 @@ test("a Google signup request needs a password too (auth-round); sub uniqueness 
   assert.equal(profiles.isClaimed(profiles.byGoogleSub("sub-123")), true);
   const again = await profiles.requestProfile({ name: "Googler2", googleSub: "sub-123" });
   assert.ok(again.error, "one Google identity, one profile");
+});
+
+test("one Google account never ends up on two profiles", async () => {
+  const first = await profiles.requestProfile({ name: "Hana", googleSub: "sub-hana", googleEmail: "h@example.com", password: "goog-pass" });
+  assert.equal(first.ok, true);
+  // while the request waits she links the account to the profile she already had
+  addProfile({ id: "p-hana", name: "Hana old" });
+  profiles.linkGoogle("p-hana", "sub-hana");
+  assert.ok(profiles.approveRequest(first.request.id).error, "red before: a second profile Google could never open");
+  assert.equal(profStore().profiles.filter((p) => p.googleSub === "sub-hana").length, 1);
+  profiles.rejectRequest(first.request.id);
 });
 
 test("on a closed server the only name somebody signs in with cannot be taken off", () => {

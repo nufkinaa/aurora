@@ -11,16 +11,17 @@
 "use strict";
 const { iso1 } = require("../lib/lang");
 const copylang = require("./copylang");
+const { titleLang, RELEASE_NAME } = require("./subnames");
 
 const uniq = (list) => [...new Set(list.filter(Boolean))];
 
 // The languages one audio track says it is in ([] when it does not say).
 const trackLangs = (t) => {
   if (!t) return [];
-  const byTitle = copylang.wordsIn(t.title);
+  const byTitle = copylang.wordsIn(String(t.title || "").replace(RELEASE_NAME, " ")); // ("The.Italian.Job.2003.1080p")
   if (byTitle.length) return byTitle;
-  const tag = iso1(t.language);
-  return tag ? [tag] : [];
+  const said = iso1((titleLang(t.title) || {}).code || t.language); // (in its own words too: "עברית", "Русский")
+  return said ? [said] : [];
 };
 
 // → { verdict, has, named, untagged }

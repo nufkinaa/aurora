@@ -159,7 +159,7 @@ const nameOf = (s, pid) => {
 };
 
 const publicCard = (s, c) => {
-  const { seenBy, addedBy, ...rest } = c;
+  const { seenBy, addedBy, certificate, ...rest } = c;
   const seen = (seenBy || []).map((pid) => nameOf(s, pid)).filter(Boolean);
   return {
     ...rest,
@@ -360,7 +360,28 @@ const memberAt = (code, actor, device) => {
   m.seenAt = now();
   s.touchedAt = now();
   if (actor.name) m.name = actor.name;
+  m.maxAge = actor.maxAge;
+  hostBack(s, m);
   return { s, m };
+};
+// Only the host can start. One who is away (a phone that went dark, a closed tab) does
+// not keep the room waiting: somebody who is here leads until they are back.
+const nextHost = (s, t) => {
+  const here = [...s.members.values()].filter((m) => m.key !== s.hostKey && !isAway(m, t));
+  return here.find((m) => m.role === "voter") || here[0] || null;
+};
+const hostAway = (s, t) => {
+  const next = isAway(s.members.get(s.hostKey), t) && nextHost(s, t);
+  if (!next) return false;
+  s.hostWas = s.hostWas || s.hostKey;
+  s.hostKey = next.key;
+  return true;
+};
+const hostBack = (s, m) => {
+  if (s.hostWas !== m.key) return;
+  s.hostWas = null;
+  s.hostKey = m.key;
+  bump(s);
 };
 const hostAt = (code, actor, device) => {
   const r = memberAt(code, actor, device);
@@ -376,6 +397,7 @@ const memberOf = (actor, device, role, app) => ({
   avatar: actor.avatar || null,
   avatarImage: actor.avatarImage || null,
   color: actor.color || null,
+  maxAge: actor.maxAge, // a child's request (Children mode): the limit it came with
   device: tidyDevice(device),
   role: roleOf(role),
   app: appOf(app),
@@ -384,13 +406,13 @@ const memberOf = (actor, device, role, app) => ({
   live: 0,
 });
 
-// actor: { profileId, name, avatar?, avatarImage? }
+// actor: { profileId, name, avatar?, avatarImage?, maxAge? }
 const create = (actor, settings = {}, { device, role, app } = {}) => {
   sweep();
   if (!actor || !actor.profileId) return err(400, "who is starting it?");
   // one session at a time per person and device: starting again ends the old one
   for (const s of sessions.values()) {
-    if (s.hostKey === memberKey(actor.profileId, device) && s.phase !== "ended" && s.phase !== "chosen") endSession(s, "A new session was started");
+    if ((s.hostWas || s.hostKey) === memberKey(actor.profileId, device) && s.phase !== "ended" && s.phase !== "chosen") endSession(s, "A new session was started");
   }
   const code = newCode();
   if (!code) return err(503, "No free codes right now — try again in a minute");
@@ -404,12 +426,14 @@ const create = (actor, settings = {}, { device, role, app } = {}) => {
     createdAt: t,
     touchedAt: t,
     hostKey: m.key,
+    hostWas: null, // who opened it, while they are away and somebody else leads
     settings: { ...deck.cleanSettings(settings), limitSec: limitOf(settings.limitSec) },
     members: new Map([[m.key, m]]),
     deck: [],
     adds: [],
     ballots: new Map(),
     shown: new Set(),
+    gone: new Set(), // the keys of the cards keepTo took out
     ai: null, // "Let Aurora pick": { round, vibes: Map seat -> { moods, text, round }, picks, shown, askId, … }
     result: null,
     deadline: null,
@@ -443,7 +467,9 @@ const join = (actor, code, { device, role, app } = {}) => {
     if (actor.avatar) known.avatar = actor.avatar;
     if (actor.avatarImage) known.avatarImage = actor.avatarImage;
     if (actor.color) known.color = actor.color;
+    known.maxAge = actor.maxAge;
     s.touchedAt = now();
+    hostBack(s, known);
     bump(s);
     return { session: view(s, key), rejoined: true };
   }
@@ -461,6 +487,35 @@ const get = (code, actor, device) => {
   return { session: view(r.s, r.m.key) };
 };
 
+// Somebody the titles must be right for came in (a child): what `allow(card)` refuses goes,
+// from the titles added, the deck and the picks.
+const keepTo = (code, allow) => {
+  const s = sessions.get(tidyCode(code));
+  if (!s || s.phase === "ended" || s.phase === "chosen") return;
+  let out = 0;
+  const kept = (list) => list.filter((x) => {
+    const card = x.card || x;
+    if (allow(card)) return true;
+    s.gone.add(card.key);
+    out++;
+    return false;
+  });
+  s.adds = kept(s.adds);
+  s.deck = kept(s.deck);
+  if (s.ai) s.ai.picks = kept(s.ai.picks);
+  if (s.result) {
+    const { picks, index } = s.result;
+    const current = picks[index];
+    s.result.picks = kept(picks);
+    s.result.index = Math.max(0, s.result.picks.indexOf(current));
+    s.result.method = deck.methodOf(s.result.picks);
+    if (s.result.picks.length < picks.length) s.result.at = now(); // (another result: the website draws it again by this)
+  }
+  if (!out) return;
+  if (s.phase === "swiping" && !s.deck.length) toResult(s, "done");
+  else settle(s);
+};
+
 // Someone leaves on purpose. The host leaving hands it on to the next voter
 // who is here (else anyone); with nobody left, it ends.
 const leave = (code, actor, device) => {
@@ -474,12 +529,7 @@ const leave = (code, actor, device) => {
     endSession(s, `${m.name} left`);
     return { ok: true };
   }
-  if (m.key === s.hostKey) {
-    const t = now();
-    const rest = [...s.members.values()];
-    const next = rest.find((o) => o.role === "voter" && !isAway(o, t)) || rest.find((o) => !isAway(o, t)) || rest[0];
-    s.hostKey = next.key;
-  }
+  if (m.key === s.hostKey) s.hostKey = (nextHost(s, now()) || s.members.values().next().value).key;
   settle(s);
   return { ok: true };
 };
@@ -521,6 +571,11 @@ const peopleOf = (code) => {
   const s = sessions.get(tidyCode(code));
   return s ? [...new Set([...s.members.values()].map((m) => m.profileId))] : [];
 };
+// The age limits this room's children came with.
+const agesOf = (code) => {
+  const s = sessions.get(tidyCode(code));
+  return s ? [...s.members.values()].map((m) => m.maxAge) : [];
+};
 const settingsOf = (code) => {
   const s = sessions.get(tidyCode(code));
   return s ? { ...s.settings } : null;
@@ -531,23 +586,26 @@ const shownOf = (code) => {
 };
 
 // The titles people added go in early (every other card from the second),
-// so they are not left to the end of a deck nobody finishes.
+// so they are not left to the end of a deck nobody finishes. One that was dealt too is
+// the added one: it says who wanted it.
 const mergeAdds = (adds, cards, max) => {
-  const out = [];
-  const seen = new Set();
-  const push = (c) => {
-    if (!c || seen.has(c.key) || (c.imdbId && seen.has(c.imdbId)) || out.length >= max) return;
-    seen.add(c.key);
-    if (c.imdbId) seen.add(c.imdbId);
-    out.push(c);
-  };
+  const added = new Set(adds.flatMap((c) => [c.key, c.imdbId]).filter(Boolean));
   const a = [...adds];
-  const b = [...cards];
-  while (a.length || b.length) {
-    if (b.length && (out.length % 2 === 0 || !a.length)) push(b.shift());
-    else push(a.shift());
-  }
+  const b = cards.filter((c) => !added.has(c.key) && !added.has(c.imdbId));
+  const out = [];
+  while (out.length < max && (a.length || b.length)) out.push(b.length && (out.length % 2 === 0 || !a.length) ? b.shift() : a.shift());
   return out;
+};
+
+// Adding a title is a yes from every seat that added it (while it still votes).
+const addsAreYes = (s) => {
+  for (const a of s.adds) {
+    for (const seat of [a.by.seat, ...a.also]) {
+      const by = s.members.get(seat);
+      if (by && by.role === "voter") ballotOf(s, seat).set(a.card.key, "yes");
+    }
+  }
+  s.adds = [];
 };
 
 // The host deals the deck. `cards`: groupdeck.buildDeck for votersOf(code).
@@ -560,12 +618,7 @@ const start = (code, actor, device, cards = [], { empty = null, notice = null } 
   const added = s.adds.map((a) => ({ ...a.card, addedBy: a.by }));
   s.deck = mergeAdds(added, cards, opts.deckMax);
   if (!s.deck.length) return err(409, empty || "Nothing fits those choices — try another mood or length");
-  // adding a title is a yes from the seat that added it (while it still votes)
-  for (const a of s.adds) {
-    const by = s.members.get(a.by.seat);
-    if (by && by.role === "voter") ballotOf(s, by.key).set(a.card.key, "yes");
-  }
-  s.adds = [];
+  addsAreYes(s);
   s.notice = notice || null;
   s.phase = "swiping";
   s.startedAt = now();
@@ -590,15 +643,12 @@ const again = (code, actor, device, cards = [], { empty = null, notice = null } 
   for (const c of s.deck) s.shown.add(c.key);
   s.deck = mergeAdds(added, cards, opts.deckMax);
   s.ballots = new Map();
-  for (const a of s.adds) {
-    const by = s.members.get(a.by.seat);
-    if (by && by.role === "voter") ballotOf(s, by.key).set(a.card.key, "yes");
-  }
-  s.adds = [];
+  addsAreYes(s);
   s.notice = notice || null;
   s.result = null;
   s.round++;
   s.phase = "swiping";
+  s.startedAt = now();
   s.deadline = now() + s.settings.limitSec * 1000;
   schedule(s);
   bump(s);
@@ -618,7 +668,11 @@ const vote = (code, actor, device, key, verdict) => {
   const { s, m } = r;
   if (s.phase !== "swiping") return err(409, s.phase === "result" ? "The result is in" : "The deck is not dealt yet");
   if (m.role !== "voter") return err(409, "This screen is not swiping");
-  if (!s.deck.some((c) => c.key === key)) return err(400, "That card is not in the deck");
+  if (!s.deck.some((c) => c.key === key)) {
+    // (a card taken out meanwhile, still in somebody's hand: answered, and on to the next)
+    if (s.gone.has(key)) return { ok: true, answered: answeredBy(s, m.key), of: s.deck.length };
+    return err(400, "That card is not in the deck");
+  }
   if (verdict != null && !deck.VERDICTS.includes(verdict)) return err(400, "yes, maybe or no");
   const b = ballotOf(s, m.key);
   if (verdict == null) b.delete(key);
@@ -643,7 +697,7 @@ const add = (code, actor, device, card) => {
     if (s.phase === "swiping" && m.role === "voter" && inDeck) {
       ballotOf(s, m.key).set(inDeck.key, "yes");
       bump(s);
-    }
+    } else if (inAdds) inAdds.also.push(m.key);
     return { ok: true, already: true, key: (inDeck || inAdds.card).key };
   }
   const mine = s.adds.filter((a) => a.by.profileId === m.profileId).length +
@@ -651,7 +705,7 @@ const add = (code, actor, device, card) => {
   if (mine >= opts.maxAddsEach) return err(409, `You can add ${opts.maxAddsEach} titles a round`);
   const by = { profileId: m.profileId, name: m.name, seat: m.key };
   if (s.phase === "lobby") {
-    s.adds.push({ card: { ...card, seenBy: card.seenBy || [] }, by });
+    s.adds.push({ card: { ...card, seenBy: card.seenBy || [] }, by, also: [] });
   } else {
     if (s.deck.length >= opts.deckMax) return err(409, "The deck is full");
     s.deck.push({ ...card, seenBy: card.seenBy || [], addedBy: by });
@@ -674,7 +728,7 @@ const extend = (code, actor, device) => {
   if (r.e) return r.e;
   const { s } = r;
   if (s.phase !== "swiping") return err(409, "Not now");
-  const cap = s.startedAt + opts.maxLimitSec * 1000 * Math.max(1, s.round);
+  const cap = s.startedAt + opts.maxLimitSec * 1000; // (of this round)
   s.deadline = Math.min(Math.max(s.deadline, now()) + opts.extendSec * 1000, Math.max(cap, s.deadline));
   schedule(s);
   bump(s);
@@ -813,9 +867,11 @@ const watch = (code, profileId, device, delta) => {
   if (!m) return false;
   const wasAway = isAway(m);
   m.live = Math.max(0, m.live + (delta > 0 ? 1 : -1));
-  if (delta > 0) m.seenAt = now();
   // someone dropping off can be the last thing "everyone is done" waited for —
-  // but only once they count as away (a blip is not a goodbye): the sweep does that
+  // but only once they count as away (a blip is not a goodbye): they were here until
+  // now, whenever they last asked something; the sweep does the rest
+  m.seenAt = now();
+  if (delta > 0) hostBack(s, m);
   if (wasAway !== isAway(m)) bump(s);
   return true;
 };
@@ -834,12 +890,11 @@ const tick = () => {
   for (const s of sessions.values()) {
     if (s.phase === "ended" || s.phase === "chosen") continue;
     const t = now();
+    const moved = hostAway(s, t);
     const sig = [...s.members.values()].map((m) => (isAway(m, t) ? "1" : "0")).join("");
-    if (awayState.get(s.code) !== sig) {
-      const first = !awayState.has(s.code);
-      awayState.set(s.code, sig);
-      if (!first) settle(s, t);
-    }
+    const changed = awayState.has(s.code) && awayState.get(s.code) !== sig;
+    awayState.set(s.code, sig);
+    if (changed || moved) settle(s, t);
   }
   for (const code of awayState.keys()) if (!sessions.has(code)) awayState.delete(code);
 };
@@ -864,9 +919,9 @@ const reset = () => {
 };
 
 module.exports = {
-  create, join, get, leave, end, setSettings, setRole, start, again, vote, add, finish, extend, pickAt, choose,
+  create, join, get, leave, keepTo, end, setSettings, setRole, start, again, vote, add, finish, extend, pickAt, choose,
   aiStart, aiVibe, aiAsk, aiRoom, aiResult,
-  watch, isMember, votersOf, peopleOf, settingsOf, shownOf, sweep, tick, startTicker, configure, count,
+  watch, isMember, votersOf, peopleOf, agesOf, settingsOf, shownOf, sweep, tick, startTicker, configure, count,
   LIMITS,
   _internals: { sessions, opts, reset, memberKey, tidyCode, mergeAdds, everyoneDone, everyoneVibed, isAway, view },
 };

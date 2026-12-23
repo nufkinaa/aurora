@@ -23,6 +23,10 @@ const path = require("path");
 const slices = require("../../lib/slices");
 
 const DATA_DIR = path.join(__dirname, "list");
+// The day the lists were last held against what is out. A film of their TMDB collections
+// that is older and not on them was left out on purpose (their notes say why); a newer
+// one joins by itself (service.js). Move it when the lists are gone through again.
+const CHECKED = "2026-11-09";
 const TYPES = new Set(["movie", "series"]);
 const ID_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const IMDB_RE = /^tt\d{7,10}$/;
@@ -179,4 +183,4 @@ const _reset = (list = null) => { cache = list ? build(list) : null; steps = nul
 // is done reads what is left of it.
 const warm = async () => { if (!cache) await slices.slowly((steps = steps || making())); };
 
-module.exports = { catalogue, warm, readAll, validate, build, DATA_DIR, _reset };
+module.exports = { catalogue, warm, readAll, validate, build, DATA_DIR, CHECKED, _reset };

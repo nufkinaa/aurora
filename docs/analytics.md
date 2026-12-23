@@ -71,7 +71,7 @@ One `POST /api/usage` per batch, at most every 20 seconds while there is somethi
 | `perf` | `screen`, frame numbers, the box | the TV's frame monitor |
 | `app` | `v` | the TV app was opened |
 
-50 events a batch, names `^[a-z][a-z0-9_]{0,31}$`, 10 props each, strings cut at 120.
+100 events a batch, names `^[a-z][a-z0-9_]{0,31}$`, 10 props each, strings cut at 120.
 
 ### Error and warning reports (`tel.e`)
 
@@ -142,6 +142,8 @@ Aggregates, not logs. Nothing below grows with use beyond its cap.
 | `tel-timings.json` | one histogram per metric × app × version × device class × connection × split: 140 buckets, each 15 % wider than the last (a percentile is within ±7 %) | 3000 histograms, the 4 newest versions per app, 45 days untouched |
 | `tel-controls.json` | per day × app × control: presses, sessions that used it, by screen, by input | 30 days |
 
+Each is written whole: the errors at most twice a minute, the other two every ten minutes, all three when the server stops.
+
 Per device per day the server accepts at most 3000 batches, 400 error reports, 3000 timings and 4000 control rows; one address may post 60 batches a minute.
 
 ## Alerts
@@ -164,10 +166,10 @@ One alert carries everything that qualified since the last one; at most one per 
 Kept apart from the usage stats (`src/lib/watchtime.js`, `data/watch-sessions.json`), and shown in the admin under Activity.
 
 - **Watch time is media that really played**, times the server's clock allows: each report adds at most what the clock let through since the last one, never more than 60 seconds, and a session never counts more than twice the title's length plus five minutes. A paused player, a sleeping laptop and a device with a wrong clock add nothing.
-- **A session ends** after 45 seconds without a report, after 30 minutes on pause, or when the player closes; its end is the last moment something played.
+- **A session ends** after 45 seconds without a report (two minutes when it is not playing: a browser lets a silent tab that is out of sight speak once a minute), after 30 minutes on pause, or when the player closes; its end is the last moment something played.
 - **Two screens of one person on one title** count once. Two people count twice.
 - **A saved copy watched offline** is reported when the server can be reached again, one record per sitting.
-- **Connected** means the screen's socket answers. The server pings every 30 seconds; a client that says nothing for 150 seconds is gone. "Not answering" is a screen that said it was playing and then went quiet for 45 seconds.
+- **Connected** means the screen's socket answers. The server pings every 30 seconds; a client that says nothing for 150 seconds is gone. "Not answering" is a screen that said it was playing and then went quiet for 45 seconds (two minutes when it was not playing).
 
 ## How to add
 

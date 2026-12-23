@@ -15,7 +15,7 @@ const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
 const apps = require("./releases"); // the one list of releases
-const { minify } = require("./cssbundle");
+const { minify, nameScreens } = require("./cssbundle");
 
 const ROOT = path.join(__dirname, "..", "..");
 const PUBLIC = path.join(ROOT, "public");
@@ -103,7 +103,7 @@ const scrub = (lines, words) => lines.filter((t) => /\s\S/.test(t || "") && !NOT
 // ones, a title and one sentence each.
 const cards = (text = read("public", "js", "screens", "whatsnew.js")) => {
   try {
-    const of = (name) => vm.runInNewContext(new RegExp(`const ${name} = (\\[[\\s\\S]*?\\n\\]);`).exec(text)[1], {}, { timeout: 200 });
+    const of = (name) => vm.runInNewContext(new RegExp(`const ${name} = (\\[[\\s\\S]*?\\n\\]);`).exec(text)[1]);
     const list = [...of("NOW"), ...of("EARLIER")];
     // (its first sentence; a question comes with its answer)
     return list.map((f) => ({ title: String(f.title), what: /^(?:[^.!?]*\?\s)*[^.!?]*[.!?]?/.exec(String(f.what))[0].trim() }));
@@ -217,6 +217,8 @@ const picturesHtml = () => {
 };
 
 // ---------- the page ----------
+// (nameScreens: a phone's rules stand under a name in these sheets that no browser knows)
+const styles = () => nameScreens(SHEETS.map((s) => minify(read("public", "css", "n", `${s}.css`))).join("\n"));
 const hostOf = (req) => String(req.headers["x-forwarded-host"] || req.headers.host || "").split(",")[0].trim().replace(/[^A-Za-z0-9.:\-[\]]/g, "") || "this-server";
 const app = (name, r) => ({
   [`${name}.state`]: r ? "ready" : "none",
@@ -228,7 +230,7 @@ const render = (file, { host, device, android }) => {
   const f = facts();
   const text = { device, host, android, ...app("tv", f.tv), ...app("phone", f.phone), versions: [f.web && `Aurora ${f.web.version}`, f.tv && `TV ${f.tv.version}`, f.phone && `phone ${f.phone.version}`].filter(Boolean).join(" · ") };
   const html = {
-    css: SHEETS.map((s) => minify(read("public", "css", "n", `${s}.css`))).join("\n"),
+    css: styles(),
     "ios.steps": IOS_STEPS, more: moreHtml(f.downloads), later: laterHtml(f.downloads), sums: sumsHtml(f.downloads),
     news: newsHtml(f.news), releases: releasesHtml(f.notes), pictures: picturesHtml(),
     ...Object.fromEntries(Object.entries(ICON).map(([k, v]) => [`icon.${k}`, v])),
@@ -268,4 +270,4 @@ const send = (file) => (req, res) => {
   res.type("html").send(hit.html);
 };
 
-module.exports = { send, _internals: { deviceOf, parseChangelog, headline, scrub, wordRe, householdWords, cards, fmtDate, moreHtml, laterHtml, sumsHtml, newsHtml } };
+module.exports = { send, _internals: { deviceOf, parseChangelog, headline, scrub, wordRe, householdWords, cards, fmtDate, moreHtml, laterHtml, sumsHtml, newsHtml, styles } };

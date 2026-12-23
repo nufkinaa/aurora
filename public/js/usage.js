@@ -87,9 +87,14 @@ const flush = (force = false) => {
     } catch {}
   }
   const forProfile = state.profile.id;
+  // it did not get through: its error reports wait for the next batch, when that is still this person's
+  const again = () => { if (tel && extra && state.profile && state.profile.id === forProfile) tel.giveBack(extra); };
   fetch("/api/usage", { method: "POST", headers: { "Content-Type": "application/json" }, body, keepalive: body.length < 60000 })
-    .then((res) => { if (res.headers.get("X-Usage") === "off") refusedFor = forProfile; })
-    .catch(() => { if (tel && extra) tel.giveBack(extra); });
+    .then((res) => {
+      if (res.headers.get("X-Usage") === "off") refusedFor = forProfile;
+      else if (res.status >= 500) again(); // (a server that is starting again)
+    })
+    .catch(again);
 };
 const arm = () => { if (!timer) timer = setTimeout(flush, FLUSH_MS); };
 // telemetry.js has something to send and no event to carry it

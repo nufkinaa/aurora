@@ -5,7 +5,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert");
-const { decide, nextFor } = require("../src/media/nextep");
+const { decide, nextFor, lastIn } = require("../src/media/nextep");
 
 const NOW = Date.parse("2026-10-10T00:00:00Z");
 const ep = (season, episode, extra = {}) => ({ id: `s${season}e${episode}`, season, episode, title: `Ep ${episode}`, ...extra });
@@ -52,6 +52,50 @@ test("the next episode has not aired: nothing next, and when it comes", () => {
   const r = decide({ cur: libFlat[0], libFlat, show, real: seasons, imdbId: "tt100", now: NOW });
   assert.deepStrictEqual([r.next, r.why], [null, "not-aired"]);
   assert.deepStrictEqual([r.soon.season, r.soon.episode, r.soon.released], [1, 4, "2026-12-01T00:00:00Z"], "the player says when it comes");
+});
+
+test("a season that is announced stands in the catalogue without dates: not out yet; an old episode without one is", () => {
+  const after = (cur, seasons, more = {}) => {
+    const r = decide({ cur, real: seasons, imdbId: "tt100", now: NOW, ...more });
+    return [r.next && `${r.next.season}x${r.next.episode}`, r.why];
+  };
+  const undated = { released: null };
+  // "Landman" after the finale of its second season, "Ted" in the middle of its first
+  assert.deepStrictEqual(after({ season: 2, episode: 10 }, real({ 1: 10, 2: 10, 3: [undated] })), [null, "not-aired"]);
+  assert.deepStrictEqual(after({ season: 1, episode: 8 }, real({ 1: [...Array(8).fill({}), undated, undated] })), [null, "not-aired"]);
+  assert.deepStrictEqual(after({ season: 1, episode: 8 }, real({ 1: [...Array(8).fill({}), undated, { released: "2026-12-01T00:00:00Z" }] })), [null, "not-aired"]);
+  // "Sesame Street", 1977: what came later is out
+  assert.deepStrictEqual(after({ season: 1, episode: 2 }, real({ 1: [{}, {}, undated, undated], 2: 3 })), ["1x3", "not-owned"]);
+  // the one that plays has no date either: dates say nothing here
+  assert.deepStrictEqual(after({ season: 1, episode: 3 }, real({ 1: [{}, {}, undated, undated] })), ["1x4", "not-owned"]);
+  // …and one that is here is here
+  assert.deepStrictEqual(after({ season: 2, episode: 10 }, real({ 2: 10, 3: [undated] }), { findOwned: () => ep(3, 1) }), ["3x1", "owned"]);
+});
+
+test("two copies of an episode on disk: after the first comes the next episode, not the second copy", () => {
+  const libFlat = [ep(1, 1), ep(1, 2), ep(1, 2, { id: "s1e2-copy", fileName: "Show S01E02 (2).mkv" }), ep(1, 3)];
+  for (const cur of [libFlat[1], libFlat[2]]) {
+    const r = decide({ cur, libFlat, show, real: null, imdbId: null, now: NOW });
+    assert.deepStrictEqual([r.next && r.next.id, r.why], ["s1e3", "adjacent"], cur.id);
+  }
+  // …and with nothing behind them there is nothing to start by itself
+  const last = decide({ cur: libFlat[1], libFlat: libFlat.slice(0, 3), show, real: null, imdbId: null, now: NOW });
+  assert.strictEqual(last.next, null);
+});
+
+test("a file that holds two episodes: the third is next, not the second again", () => {
+  for (const fileName of ["Show.S01E01E02.1080p.mkv", "Show S01E01-E02.mkv", "Show - S01E01-02 - Pilot.mkv"]) {
+    const libFlat = [ep(1, 1, { fileName }), ep(1, 3)];
+    const owned = decide({ cur: libFlat[0], libFlat, show, real: real({ 1: 4 }), imdbId: "tt100", now: NOW });
+    assert.deepStrictEqual([owned.next.kind, owned.next.id], ["library", "s1e3"], fileName);
+    const away = decide({ cur: libFlat[0], libFlat: libFlat.slice(0, 1), show, real: real({ 1: 4 }), imdbId: "tt100", now: NOW });
+    assert.deepStrictEqual([away.next.kind, away.next.episode], ["stream", 3], fileName);
+  }
+  // a size, a depth or a copy's mark behind the number is no second episode
+  for (const fileName of ["Show.S01E01-720p.mkv", "Show.S01E01.1080p.mkv", "Show S01E08-10bit.mkv", "Show S01E01 (2).mkv", "Show S01E01-2.mkv"]) {
+    const n = Number(/E(\d+)/.exec(fileName)[1]);
+    assert.strictEqual(lastIn({ episode: n, fileName }), n, fileName);
+  }
 });
 
 test("specials are never next, and a special that is playing falls back to the next file", () => {
@@ -121,6 +165,12 @@ test("nextFor by library id: the adjacent file costs no catalogue lookup; a gap 
   assert.deepStrictEqual([a.next.id, a.why, d.calls.meta], ["s1e3", "adjacent", 0]);
   const b = await nextFor({ id: "s1e4" }, d);
   assert.deepStrictEqual([b.next.kind, b.next.episode, d.calls.meta], ["stream", 5, 1]);
+});
+
+test("nextFor by library id: the next one lies in the show's other folder, and is played from there", async () => {
+  const other = { id: "o5", showId: "show2", season: 1, episode: 5, title: "Five" };
+  const r = await nextFor({ id: "s1e4" }, deps({ findLibraryPlayable: (q) => (q.imdbId === "tt100" && q.season === 1 && q.episode === 5 ? other : null) }));
+  assert.deepStrictEqual(r.next, { kind: "library", ...other });
 });
 
 test("nextFor: the catalogue being down never takes Up next away from a library episode", async () => {

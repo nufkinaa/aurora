@@ -192,7 +192,7 @@ const harness = (r, drives, { watching = 0, supervised = "keeper", askHook = nul
   dc._internals.reset();
   Object.assign(dc.deps, {
     now: () => clock,
-    config: () => ({ DATA_DIR: r.dataDir, BACKUP_DIR: r.backupDir, HOME: r.root, BACKUPS: true }),
+    config: () => ({ DATA_DIR: r.dataDir, BACKUP_DIR: r.backupDir, HOME: r.root, BACKUPS: true, LIBRARIES: { movies: r.movies || [], shows: [] } }),
     settings: () => settings,
     watchingNow: () => watching,
     tmpdir: () => tmp("t"),
@@ -279,6 +279,26 @@ test("a drive that isn't answering is skipped and tried again after half an hour
   assert.equal(fs.existsSync(path.join(c, "Aurora", ".backups")), false);
 });
 
+test("a drive that is away all night: no archive of the household's data is made every half hour for it", async () => {
+  const r = fakeRoot();
+  const n = tmp("driveN");
+  const nas = { id: n, name: "NAS", mount: n, network: true, answering: false };
+  const h = harness(r, [nas]);
+  let made = 0; // (an archive is made in a folder of its own)
+  dc.deps.tmpdir = () => { made++; return tmp("t"); };
+  dc.setSettings({ enabled: true, time: "04:00" });
+  h.set(new Date(2026, 9, 10, 4, 1).getTime());
+  for (let i = 0; i < 12; i++) { assert.equal(await dc.tick(), "ran"); h.set(h.at() + 31 * 60e3); }
+  assert.equal(made, 0);
+  let d = (await dc.status()).drives[0];
+  assert.deepEqual([d.status, d.why], ["skipped", "not-answering"]);
+  nas.answering = true;
+  assert.equal(await dc.tick(), "ran");
+  d = (await dc.status()).drives[0];
+  assert.equal(d.status, "ok");
+  assert.equal(made, 1);
+});
+
 test("a copy that keeps failing raises one warning after 3 days; a full drive is only a note", async () => {
   const r = fakeRoot();
   const a = tmp("driveA"); const f = tmp("driveF");
@@ -307,6 +327,82 @@ test("a copy that keeps failing raises one warning after 3 days; a full drive is
     st = await dc.status();
     assert.equal(st.lastRun.failed, 1);
   } finally { ops.deps.statfs = realStatfs; }
+});
+
+test("an archive that cannot be made at all (no room in the temp folder) is tried every half hour, leaves nothing behind, and is said after 3 days like a copy that fails", async () => {
+  const r = fakeRoot();
+  const a = tmp("driveA");
+  const h = harness(r, [{ id: a, name: "A", mount: a }]);
+  const room = tmp("temp");
+  dc.deps.tmpdir = () => room;
+  h.set(new Date(2026, 9, 10, 5, 0).getTime());
+  dc.setSettings({ enabled: true, time: "04:00" });
+  const { live } = backup._internals;
+  const real = live.offLoop;
+  let tries = 0;
+  live.offLoop = async () => { tries++; throw new Error("ENOSPC: no space left on device, write"); };
+  try {
+    for (let i = 0; i < 12; i++) { await dc.tick(); h.set(h.at() + 5 * 60e3); } // an hour of the timer
+    assert.equal(tries, 2, "the whole archive is not packed again every five minutes");
+    assert.deepEqual(fs.readdirSync(room), []);
+    const [d] = (await dc.status()).drives;
+    assert.equal(d.status, "failed");
+    assert.match(d.error, /ENOSPC/);
+    assert.ok(!h.health.some((x) => x[0] === "raise"));
+    h.set(h.at() + 3 * DAY);
+    await dc.tick();
+    assert.match(h.health.find((x) => x[0] === "raise")[3], /ENOSPC/);
+    live.offLoop = real; // room again
+    h.set(h.at() + 31 * 60e3);
+    await dc.tick();
+    assert.equal((await dc.status()).drives[0].status, "ok");
+    assert.equal(h.health.at(-1)[0], "clear");
+  } finally { live.offLoop = real; }
+});
+
+test("a household that became smaller on purpose: the first copy says so and rotates nothing away, the ones after it are ordinary again", async () => {
+  const r = fakeRoot();
+  const a = tmp("driveA");
+  const h = harness(r, [{ id: a, name: "A", mount: a }]);
+  dc.setSettings({ enabled: true });
+  put(r.dataDir, "profiles.json", profiles(["Noa", "Ari", "Test one", "Test two", "Test three"]));
+  const counts = [];
+  const warned = [];
+  for (let day = 0; day < 25; day++) {
+    if (day === 2) put(r.dataDir, "profiles.json", profiles(["Noa", "Ari"])); // three test people deleted
+    h.set(h.at() + DAY);
+    await dc.run({ force: true });
+    if ((await dc.status()).lastRun.warnings.length) warned.push(day);
+    counts.push(namesIn(path.join(a, "Aurora", ".backups")).length);
+  }
+  assert.deepEqual(warned, [2]);
+  assert.ok(counts[24] <= 11, `7 dailies and up to 4 weeklies, not ${counts[24]}`);
+});
+
+test("the warning about a drive that keeps failing goes when that drive is taken out of use", async () => {
+  const r = fakeRoot();
+  const a = tmp("driveA");
+  const drives = [{ id: a, name: "A", mount: a }];
+  const h = harness(r, drives, { askHook: () => ({ ok: false, error: "EIO: i/o error, write" }) });
+  dc.setSettings({ enabled: true, time: "04:00" });
+  await dc.run({ force: true });
+  h.set(h.at() + 3 * DAY + 1000);
+  assert.equal(await dc.tick(), "ran");
+  assert.equal(h.health.at(-1)[0], "raise");
+  // the disk that fails drops out for a while: that is no "written again"
+  r.movies = [path.join(a, "Aurora", "Movies")];
+  const [disk] = drives.splice(0);
+  h.set(h.at() + DAY);
+  assert.equal(await dc.tick(), "not due");
+  assert.equal(h.health.at(-1)[0], "raise");
+  drives.push(disk);
+  assert.equal(await dc.tick(), "ran");
+  assert.equal(h.health.at(-1)[0], "raise");
+  drives.length = 0; // "Stop using this drive"
+  r.movies = [];
+  h.set(h.at() + DAY);
+  assert.equal(await dc.tick(), "not due");
+  assert.equal(h.health.at(-1)[0], "clear");
 });
 
 test("the drive that holds the daily backups gets no second copy beside them: it is listed as covered", async () => {
@@ -372,9 +468,49 @@ test("the schedule: the newest due moment, and a copy made after it is not due a
   assert.equal(isDue({ lastOkAt: at(10, 4, 5) }, at(11, 4, 0), "04:00"), true);
   assert.equal(isDue({ lastAttemptAt: at(10, 4, 5) }, at(10, 4, 20), "04:00"), false);
   assert.equal(isDue({ lastAttemptAt: at(10, 4, 5) }, at(10, 4, 5) + RETRY_MS, "04:00"), true);
+  // made while the clock stood ten days ahead: today's is due all the same
+  assert.equal(isDue({ lastOkAt: at(20, 4, 5), lastAttemptAt: at(20, 4, 5) }, at(10, 12, 0), "04:00"), true);
 });
 
 // ---------------------------------------------------------------- restore
+test("restore: pressed twice, or for another copy, while a slow drive is still being read: the first one is staged, the other is refused", async () => {
+  const r = fakeRoot();
+  const a = tmp("driveA");
+  let wait = null;
+  const h = harness(r, [{ id: a, name: "A", mount: a }], { askHook: (op) => (op === "backupInspect" ? wait : null) });
+  dc.setSettings({ enabled: true });
+  await dc.run({ force: true });
+  h.set(h.at() + DAY);
+  await dc.run({ force: true });
+  const [older, newer] = namesIn(path.join(a, "Aurora", ".backups"));
+  let go;
+  wait = new Promise((ok) => { go = ok; }); // the drive wakes up
+  const first = dc.restore({ location: a, name: older, confirm: "RESTORE" });
+  const second = dc.restore({ location: a, name: newer, confirm: "RESTORE" });
+  const daily = dc.tick();
+  go();
+  assert.equal((await first).ok, true);
+  assert.equal((await second).status, 409);
+  assert.equal(await daily, "restoring");
+  assert.equal(h.restarts(), 1);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(r.dataDir, "restore-pending.json"), "utf8")).name, older);
+  assert.deepEqual(fs.readdirSync(path.join(r.dataDir, ".restore-pending")), [older]);
+});
+
+test("restore: a copy that could not be read holds nothing up: the next press is taken", async () => {
+  const r = fakeRoot();
+  const a = tmp("driveA");
+  let broken = false;
+  harness(r, [{ id: a, name: "A", mount: a }], { askHook: (op) => (broken && op === "backupInspect" ? { ok: false, error: "gone" } : null) });
+  dc.setSettings({ enabled: true });
+  await dc.run({ force: true });
+  const [name] = namesIn(path.join(a, "Aurora", ".backups"));
+  broken = true;
+  assert.equal((await dc.restore({ location: a, name, confirm: "RESTORE" })).status, 502);
+  broken = false;
+  assert.equal((await dc.restore({ location: a, name, confirm: "RESTORE" })).ok, true);
+});
+
 test("restore: needs the typed word and a supervisor; then it is staged and the server restarts — and no copy is made meanwhile", async () => {
   const r = fakeRoot();
   const a = tmp("driveA");
@@ -452,6 +588,75 @@ test("restore at the next start: the current data is copied aside, the copy goes
   assert.ok(!snap2.manifest.files.some((f) => /before-restore|restore-last|restore-pending/.test(f.path)));
 });
 
+test("restore at the next start, and back again: the stores kept in SQLite come back both times; what a restore set aside is in no backup", { skip: require("../src/lib/sqlitestore").loadEngine() ? false : "node:sqlite is not available here" }, async () => {
+  const sq = require("../src/lib/sqlitestore");
+  const { JsonStore, _internals: I } = require("../src/lib/jsonstore");
+  const r = fakeRoot();
+  const file = path.join(r.dataDir, "downloads.json");
+  const say = { log: console.log, warn: console.warn };
+  // one run of the server: starts, changes the list or not, stops; what it holds
+  const run = (change) => {
+    const s = new JsonStore(file, []);
+    if (change) { change(s.data); s.flush(); }
+    const held = JSON.stringify(s.data);
+    clearTimeout(s.saveTimer);
+    I.instances.delete(s);
+    sq.closeAll();
+    return held;
+  };
+  try {
+    console.log = () => {}; console.warn = () => {};
+    const old = run((d) => d.push({ id: "of last week" }));
+    const snap = await backup.createSnapshot({ dataDir: r.dataDir, backupDir: tmp("d"), configFiles: [] });
+    const today = run((d) => d.unshift({ id: "of today" }));
+    await stageRestore(r, snap.path);
+    const res = restoreboot.applyPendingSync({ dataDir: r.dataDir, backupDir: r.backupDir });
+    assert.equal(res.applied, true, JSON.stringify(res));
+    assert.equal(run(), old, "the copy is in place");
+    await stageRestore(r, path.join(r.backupDir, res.beforeSnapshot)); // the wrong copy: back to how it was
+    assert.equal(restoreboot.applyPendingSync({ dataDir: r.dataDir, backupDir: r.backupDir }).applied, true);
+    assert.equal(run(), today, "and so is what was there before it");
+    assert.ok(fs.readdirSync(r.dataDir).some((n) => /\.sqlite-before-/.test(n)));
+    const later = await backup.createSnapshot({ dataDir: r.dataDir, backupDir: tmp("d2"), configFiles: [] });
+    assert.deepEqual(later.manifest.files.filter((f) => /downloads/.test(f.path)).map((f) => f.path), ["data/downloads.json"]);
+  } finally { Object.assign(console, say); sq.closeAll(); }
+});
+
+test("a restore counts, whatever the clock said when the rows in SQLite were last written: from the admin page and from the command line", { skip: require("../src/lib/sqlitestore").loadEngine() ? false : "node:sqlite is not available here" }, async () => {
+  const sq = require("../src/lib/sqlitestore");
+  const { JsonStore, _internals: I } = require("../src/lib/jsonstore");
+  const real = Date.now;
+  const say = { log: console.log, warn: console.warn };
+  // one run of the server, its clock `ahead` ms off
+  const run = (dataDir, change, ahead = 0) => {
+    Date.now = () => real() + ahead;
+    try {
+      const s = new JsonStore(path.join(dataDir, "downloads.json"), []);
+      if (change) { change(s.data); s.flush(); }
+      const held = JSON.stringify(s.data);
+      clearTimeout(s.saveTimer);
+      I.instances.delete(s);
+      sq.closeAll();
+      return held;
+    } finally { Date.now = real; }
+  };
+  try {
+    console.log = () => {}; console.warn = () => {};
+    for (const how of ["page", "command line"]) {
+      const r = fakeRoot();
+      const old = run(r.dataDir, (d) => d.push({ id: "of last week" }));
+      const snap = await backup.createSnapshot({ dataDir: r.dataDir, backupDir: tmp("d"), configFiles: [] });
+      run(r.dataDir, (d) => d.unshift({ id: "wrong" }), 2 * 3600e3); // (Linux beside Windows on one PC: two hours, until the clock is set)
+      if (how === "page") {
+        await stageRestore(r, snap.path);
+        assert.equal(restoreboot.applyPendingSync({ dataDir: r.dataDir, backupDir: r.backupDir }).applied, true);
+      } else await backup.restoreLive({ archivePath: snap.path, dataDir: r.dataDir, backupDir: r.backupDir });
+      assert.equal(run(r.dataDir), old, how);
+      assert.equal(run(r.dataDir), old, `${how}, and it stays so`);
+    }
+  } finally { Object.assign(console, say); Date.now = real; sq.closeAll(); }
+});
+
 test("restore at the next start: a request that is too old, or a damaged copy, changes nothing", async () => {
   const r = fakeRoot();
   const snap = await backup.createSnapshot({ dataDir: r.dataDir, backupDir: tmp("d"), configFiles: [] });
@@ -496,6 +701,77 @@ test("restore at the next start: a failure half-way puts the data from before ba
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(r.dataDir, "profiles.json"), "utf8")).profiles.map((x) => x.name), ["Before", "Crash"]);
   assert.equal(fs.existsSync(path.join(r.dataDir, "added-by-restore.json")), false);
   assert.equal(JSON.parse(fs.readFileSync(path.join(r.dataDir, "restore-last.json"), "utf8")).status, "failed");
+});
+
+test("restore at the next start: when how it went cannot be written, a later start does not take it for a restore that died, and puts no old data back", async () => {
+  const js = require("../src/lib/jsonstore");
+  for (const [word, was] of [["done", "Damaged"], ["failed", "Solo"]]) {
+    const r = fakeRoot();
+    const snap = await backup.createSnapshot({ dataDir: r.dataDir, backupDir: tmp("d"), configFiles: [] });
+    put(r.dataDir, "profiles.json", profiles([was]));
+    await stageRestore(r, snap.path);
+    const real = js.atomicWriteSync;
+    js.atomicWriteSync = (file, text, o) => {
+      // (a scanner still reading the file written a moment ago, or the disk full to the last block)
+      if (/restore-last\.json$/.test(file) && text.includes(`"${word}"`)) throw Object.assign(new Error("EPERM: operation not permitted, rename"), { code: "EPERM" });
+      if (word === "failed" && /settings\.json$/.test(file)) throw new Error("ENOSPC: no space left on device, write");
+      return real(file, text, o);
+    };
+    let res;
+    try { res = restoreboot.applyPendingSync({ dataDir: r.dataDir, backupDir: r.backupDir }); } finally { js.atomicWriteSync = real; }
+    assert.ok(word === "done" ? res.applied : res.failed, JSON.stringify(res));
+    // weeks later: somebody new, and the next start
+    const now = profiles(["Noa", "Ari", "Born since"]);
+    put(r.dataDir, "profiles.json", now);
+    restoreboot.applyPendingSync({ dataDir: r.dataDir, backupDir: r.backupDir });
+    assert.equal(fs.readFileSync(path.join(r.dataDir, "profiles.json"), "utf8"), now, word);
+    const last = path.join(r.dataDir, "restore-last.json");
+    const rec = JSON.parse(fs.readFileSync(last, "utf8"));
+    assert.equal(rec.status, word);
+    // and whoever threw the folder of what was before away loses nothing by it either
+    fs.rmSync(path.join(r.dataDir, rec.aside), { recursive: true });
+    fs.writeFileSync(last, JSON.stringify({ ...rec, status: "applying", added: ["watch-history.json"] }));
+    restoreboot.applyPendingSync({ dataDir: r.dataDir, backupDir: r.backupDir });
+    assert.ok(fs.existsSync(path.join(r.dataDir, "watch-history.json")));
+  }
+});
+
+test("restore at the next start: one file that cannot be put back does not keep the others from it, and the answer says so", async () => {
+  const js = require("../src/lib/jsonstore");
+  const r = fakeRoot();
+  const snap = await backup.createSnapshot({ dataDir: r.dataDir, backupDir: tmp("d"), configFiles: [] });
+  const before = profiles(["Solo"]);
+  put(r.dataDir, "profiles.json", before);
+  put(r.dataDir, "downloads.json", "[1]");
+  await stageRestore(r, snap.path);
+  const real = js.atomicWriteSync;
+  let held = false; // (somebody opens downloads.json just after the restore has written it)
+  js.atomicWriteSync = (file, text, o) => {
+    if (/settings\.json$/.test(file)) { held = true; throw new Error("ENOSPC: no space left on device, write"); }
+    if (held && /downloads\.json$/.test(file)) throw Object.assign(new Error("EBUSY"), { code: "EBUSY" });
+    return real(file, text, o);
+  };
+  try { assert.match(restoreboot.applyPendingSync({ dataDir: r.dataDir, backupDir: r.backupDir }).failed, /ENOSPC/); } finally { js.atomicWriteSync = real; }
+  assert.equal(fs.readFileSync(path.join(r.dataDir, "profiles.json"), "utf8"), before, "the profiles are back");
+  const last = JSON.parse(fs.readFileSync(path.join(r.dataDir, "restore-last.json"), "utf8"));
+  assert.match(last.error, /— downloads\.json could not be put back/, "only the one the restore had replaced");
+  assert.ok(last.error.includes(last.beforeSnapshot), "and what holds it");
+});
+
+test("restore at the next start: no room to keep the data of now first: nothing is changed, nothing half is left behind, and the admin page is told", async () => {
+  const r = fakeRoot();
+  const snap = await backup.createSnapshot({ dataDir: r.dataDir, backupDir: tmp("d"), configFiles: [] });
+  const before = profiles(["Solo"]);
+  put(r.dataDir, "profiles.json", before);
+  await stageRestore(r, snap.path);
+  const real = fs.writeFileSync;
+  fs.writeFileSync = (file, ...a) => { if (/before-restore-.*sessions\.json$/.test(String(file))) throw Object.assign(new Error("ENOSPC: no space left on device, write"), { code: "ENOSPC" }); return real(file, ...a); };
+  try { assert.match(restoreboot.applyPendingSync({ dataDir: r.dataDir, backupDir: r.backupDir }).failed, /ENOSPC/); } finally { fs.writeFileSync = real; }
+  assert.equal(fs.readFileSync(path.join(r.dataDir, "profiles.json"), "utf8"), before);
+  const last = JSON.parse(fs.readFileSync(path.join(r.dataDir, "restore-last.json"), "utf8"));
+  assert.equal(last.status, "failed");
+  assert.match(last.error, /ENOSPC.*nothing was changed/);
+  assert.deepEqual(fs.readdirSync(r.dataDir).filter((x) => /restore/.test(x)), ["restore-last.json"], "no half copy on a full disk, and not tried again at every start");
 });
 
 test("in its own process (lib/drives/run.js, the lowest priority): the copy lands; a hung drive only costs the deadline", async () => {

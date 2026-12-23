@@ -25,7 +25,7 @@ const rules = require("./rules");
 const run = require("./run");
 const lazy = require("../lazy");
 const configLib = lazy(require, "../../config");
-const { clockOf: clock } = require("../util");
+const { clockOf: clock, nameKey } = require("../util");
 
 const SEC = 1000;
 const MIN = 60 * SEC;
@@ -33,6 +33,7 @@ const NET_CHECK_MS = 15 * SEC;     // a network drive in use, asked this often
 const NET_IDLE_CHECK_MS = 60 * SEC; // one not in use
 const LOCAL_CHECK_MS = 60 * SEC;
 const MOUNTS_MS = 30 * SEC;
+const WIN_MOUNTS_MS = 5 * MIN; // (Windows asks PowerShell for its drive letters: not every half minute)
 // (an object, so a test can shorten them)
 // The speed check: 256 MB in 18 s at most on a local disk, 128 MB in about a minute
 // on a network drive (each step stops on its share of the time and keeps what it
@@ -103,27 +104,23 @@ const deps = {
   announce: (id, name, type, level, message) => {
     try { require("../health").announce(id, name, type, level, message); } catch {}
   },
+  // -> false when no walk came to its end
   rescan: () => {
     try {
       const scanner = require("../../media/scanner");
-      return Promise.resolve(scanner.scanAsync({ force: true })).then(() => { try { require("../../realtime").libraryUpdated(); } catch {} }).catch(() => {});
-    } catch { return Promise.resolve(); }
+      const from = Date.now();
+      return Promise.resolve(scanner.scanAsync({ force: true })).then(() => { try { require("../../realtime").libraryUpdated(); } catch {} return scanner.index.scannedAt >= from; }).catch(() => false);
+    } catch { return Promise.resolve(false); }
   },
   configFile: () => path.join(configLib().HOME, "config.json"),
+  // titles (a film, a show with any of its episodes) with a file under one of `dirs`, from the
+  // index, no disk; null before the library was read (which is not "none")
   titlesUnder: (dirs) => {
-    // titles (a film, a show) with a file under one of `dirs` — from the index, no disk
-    try {
-      const scanner = require("../../media/scanner");
-      const libroots = require("../libroots");
-      let n = 0;
-      for (const m of scanner.index.movies) { const e = scanner.resolve(m.id); if (e && libroots.isUnder(e.path, dirs)) n++; }
-      for (const s of scanner.index.shows) {
-        const ep = s.seasons && s.seasons[0] && s.seasons[0].episodes && s.seasons[0].episodes[0];
-        const e = ep && scanner.resolve(ep.id);
-        if (e && libroots.isUnder(e.path, dirs)) n++;
-      }
-      return n;
-    } catch { return 0; }
+    const scanner = require("../../media/scanner");
+    if (!scanner.index.scannedAt) return null;
+    const at = dirs.map((d) => path.join(d, path.sep)); // (as the scanner's paths begin)
+    const here = (x) => { const e = scanner.resolve(x.id); return !!e && at.some((a) => e.path.startsWith(a)); };
+    return scanner.index.movies.filter(here).length + scanner.index.shows.filter((s) => (s.seasons || []).some((se) => (se.episodes || []).some(here))).length;
   },
   stagingRoot: () => { try { return require("../../media/aria2").STAGING_ROOT; } catch { return path.join(os.tmpdir(), "aurora-downloads"); } },
   // titles played from `drive` in the last `ms` (every byte request stamps its
@@ -154,11 +151,11 @@ const deps = {
   },
   // ---- for the mover (mover.js) ----
   // the titles of the library, one per folder in one library folder (a show in two
-  // library folders is two)
+  // library folders is two); null before the library was read
   libraryTitles: () => {
     const scanner = require("../../media/scanner");
+    if (!scanner.index.scannedAt) return null;
     const profiles = require("../../profiles");
-    const libroots = require("../libroots");
     const config = configLib();
     const last = new Map();
     const midway = new Set();
@@ -178,18 +175,20 @@ const deps = {
     }
     let jobs = [];
     try { jobs = require("../../media/downloads").rawJobs().filter((j) => ["pending", "approved", "downloading"].includes(j.status)); } catch {}
-    const key = (t) => String(t || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-    const downloading = (kind, title, imdbId) => jobs.some((j) => (j.type === "show" ? "show" : "movie") === kind &&
-      ((imdbId && j.imdbId && String(j.imdbId).toLowerCase() === String(imdbId).toLowerCase()) || key(j.title) === key(title)));
-    const rootOf = (abs, kind) => ((kind === "show" ? config.LIBRARIES.shows : config.LIBRARIES.movies) || []).find((r) => libroots.isUnder(abs, [r])) || null;
+    const coming = new Set(jobs.flatMap((j) => { const kind = j.type === "show" ? "show" : "movie"; return [`${kind} ${nameKey(j.title)}`, ...(j.imdbId ? [`${kind}#${String(j.imdbId).toLowerCase()}`] : [])]; }));
+    const downloading = (kind, title, imdbId) => coming.has(`${kind} ${nameKey(title)}`) || (!!imdbId && coming.has(`${kind}#${String(imdbId).toLowerCase()}`));
+    // (as the scanner's paths begin; of two folders inside each other the inner one: it is no title of the outer one)
+    const rootsAt = (list) => (list || []).map((root) => ({ root, at: path.join(root, path.sep) })).sort((a, b) => b.at.length - a.at.length);
+    const roots = { movie: rootsAt(config.LIBRARIES.movies), show: rootsAt(config.LIBRARIES.shows) };
+    const rootOf = (abs, kind) => roots[kind].find((r) => abs.startsWith(r.at)) || null;
     const out = [];
     for (const m of scanner.index.movies) {
       const e = scanner.resolve(m.id);
       if (!e) continue;
-      const root = rootOf(e.path, "movie");
-      if (!root) continue;
+      const r = rootOf(e.path, "movie");
+      if (!r) continue;
       const imdb = m.imdbId ? String(m.imdbId).toLowerCase() : null;
-      out.push({ id: m.id, ids: [m.id], kind: "movie", title: m.title, root, dir: path.dirname(e.path), sizeBytes: m.sizeBytes || 0,
+      out.push({ id: m.id, ids: [m.id], kind: "movie", title: m.title, root: r.root, dir: path.dirname(e.path), sizeBytes: m.sizeBytes || 0,
         lastPlayed: last.get(m.id) || 0, addedAt: m.addedAt || 0, midway: midway.has(m.id), onList: listed.has(m.id) || (!!imdb && listedImdb.has(imdb)),
         downloading: downloading("movie", m.title, m.imdbId) });
     }
@@ -198,12 +197,11 @@ const deps = {
       for (const se of s.seasons || []) for (const ep of se.episodes || []) {
         const e = scanner.resolve(ep.id);
         if (!e) continue;
-        const root = rootOf(e.path, "show");
-        if (!root) continue;
-        const first = path.relative(root, e.path).split(/[\\/]/)[0];
-        const dir = path.join(root, first);
+        const r = rootOf(e.path, "show");
+        if (!r) continue;
+        const dir = e.path.slice(0, e.path.indexOf(path.sep, r.at.length)); // (the show's folder: an episode is always inside one)
         let u = units.get(dir);
-        if (!u) { u = { id: `${s.id}@${dir}`, showId: s.id, ids: [], kind: "show", title: s.title, root, dir, sizeBytes: 0, lastPlayed: 0, addedAt: 0, midway: false, onList: false, downloading: false }; units.set(dir, u); }
+        if (!u) { u = { id: `${s.id}@${dir}`, showId: s.id, ids: [], kind: "show", title: s.title, root: r.root, dir, sizeBytes: 0, lastPlayed: 0, addedAt: 0, midway: false, onList: false, downloading: false }; units.set(dir, u); }
         u.ids.push(ep.id);
         u.sizeBytes += ep.sizeBytes || 0;
         u.lastPlayed = Math.max(u.lastPlayed, last.get(ep.id) || 0);
@@ -231,22 +229,54 @@ const deps = {
     } catch {}
     return out;
   },
+  // "Get another version" of a file in this folder, on its way: it takes that file's place
+  replacing: (dir) => {
+    try {
+      return require("../../media/downloads").rawJobs().some((j) => j.replaces && ["pending", "approved", "downloading"].includes(j.status) && String(j.replaces.path).startsWith(dir + path.sep));
+    } catch { return false; }
+  },
   // a download on its way to a library folder on this drive
   downloadsTo: (driveId) => {
     try {
       return require("../../media/downloads").rawJobs().some((j) => ["approved", "downloading"].includes(j.status) && j.destRoot && (() => { const o = onPath(j.destRoot); return o && o.drive.id === driveId; })());
     } catch { return false; }
   },
+  // a finished download knows where its file is now (beside another of its name: "<name> (moved)")
+  carryDownloads: ({ src, dst, files, landed }) => {
+    const beside = new Set((landed && landed.beside) || []);
+    require("../../media/downloads").filesMoved(new Map((files || []).map((f) => {
+      const { dir, name, ext } = path.parse(path.join(dst, f.rel));
+      const other = path.join(dir, `${name} (moved)${ext}`);
+      return [path.join(src, f.rel), beside.has(other) ? other : path.join(dst, f.rel)];
+    })));
+  },
   committedOn: () => 0,
-  // a moved file keeps its probe (length, tracks): no new ffprobe of it on the new drive
+  // a moved file keeps its probe (length, tracks): no new ffprobe of it on the new drive.
+  // (A probe counts for the date its file had: `was` on the old drive, `mtimeMs` on the new.)
   carryProbes: (src, dst, files) => {
     const store = require("../../media/metadata")._store;
-    let n = 0;
+    const keys = [];
     for (const f of files || []) {
-      const a = path.join(src, f.rel);
-      if (store.data[a] && !store.data[path.join(dst, f.rel)]) { store.data[path.join(dst, f.rel)] = store.data[a]; n++; }
+      const p = store.data[path.join(src, f.rel)];
+      const to = path.join(dst, f.rel);
+      if (p && p.mtime === f.was && !store.data[to]) { store.data[to] = { ...p, mtime: f.mtimeMs }; keys.push(to); }
     }
-    if (n) store.save();
+    if (keys.length) store.save({ keys });
+  },
+  // …and its id, when it has the one of a file it replaced, what somebody said about its subtitles'
+  // timing, its measured intro and credits, and the pictures of its seek bar: all but the id is kept by the file's date
+  carryMade: async ({ src, dst, files: list, landed }) => {
+    const beside = new Set((landed && landed.beside) || []);
+    const files = new Map((list || []).map((f) => {
+      const { dir, name, ext } = path.parse(path.join(dst, f.rel));
+      const other = path.join(dir, `${name} (moved)${ext}`);
+      return [path.join(src, f.rel), { path: beside.has(other) ? other : path.join(dst, f.rel), was: f.was, now: f.mtimeMs }];
+    }));
+    require("../../media/idpins").moved(files);
+    require("../../media/sublang").moved(files);
+    require("../../media/subaudio").moved(files);
+    require("../../media/introdetect").moved(files);
+    await require("../../media/scrubsprites").moved(files);
   },
 };
 
@@ -334,8 +364,10 @@ const dirsOn = (drive) => auroraDirs().filter((d) => {
 // ---------- the mount list ----------
 const refreshMounts = async () => {
   let list = [];
+  let known = true; // (false: Windows gave no answer in time, at a busy start)
   if (deps.platform() === "win32") {
     const json = await deps.windowsDisks();
+    known = !!json;
     list = json ? mounts.parseWindowsDisks(json) : live.drives.filter((d) => !d.extra);
     for (const d of list) {
       // PowerShell gave the numbers already: a local drive needs no other look
@@ -351,7 +383,7 @@ const refreshMounts = async () => {
   // a drive in use that is not mounted now (a cancelled network share): still listed,
   // as not answering, so it can be removed
   for (const [id, a] of Object.entries(data().added || {})) {
-    if (list.some((d) => d.id === id)) continue;
+    if (!known || list.some((d) => d.id === id)) continue;
     const config = configLib();
     const roots = [...(config.LIBRARIES.movies || []), ...(config.LIBRARIES.shows || [])];
     if (!(a && [a.movies, a.shows].some((dir) => dir && roots.some((r) => normDir(r) === normDir(dir))))) continue;
@@ -364,8 +396,14 @@ const refreshMounts = async () => {
     const old = live.drives.find((d) => d.id === id);
     if (old) list.push(old);
   }
+  // one that is mounted only now (a share that came after the server at boot, a disk plugged in):
+  // its titles are in the library at once, not at the next walk
+  const had = live.drives.filter((d) => !d.gone).map((d) => d.id);
+  const came = had.length ? list.filter((d) => !d.gone && !had.includes(d.id)) : [];
   live.drives = list;
-  live.mountsAt = deps.now();
+  if (came.some((d) => dirsOn(d).some((x) => x.kind === "movies" || x.kind === "shows"))) deps.rescan();
+  // (asked again half a minute after no answer, not five minutes)
+  live.mountsAt = known ? deps.now() : deps.now() - WIN_MOUNTS_MS + MOUNTS_MS;
   return list;
 };
 
@@ -444,7 +482,7 @@ const stepAlert = (drive) => {
   const id = `drive:${drive.id}`;
   const name = `Storage drive ${drive.mount}`;
   if (send.type === "down") {
-    const titles = titlesOn(drive);
+    const titles = titlesOn(drive) || 0;
     const tried = state.viewers.length;
     deps.announce(id, name, "alert", "critical",
       `Storage drive ${drive.mount} isn't answering since ${clock(state.downSince)} — ${titles} title${titles === 1 ? "" : "s"} can't play.` +
@@ -460,7 +498,7 @@ const titlesOn = (drive, now = deps.now(), fresh = false) => {
   if (!fresh && hit && now - hit.at < 30 * SEC) return hit.n;
   const dirs = dirsOn(drive).filter((d) => d.kind === "movies" || d.kind === "shows").map((d) => d.dir);
   const n = dirs.length ? deps.titlesUnder(dirs) : 0;
-  live.titles.by.set(drive.id, { at: now, n });
+  if (n != null) live.titles.by.set(drive.id, { at: now, n });
   return n;
 };
 
@@ -593,8 +631,7 @@ const round2 = (v) => (v == null ? null : Math.round(v * 100) / 100);
 // ---------- the rounds ----------
 const round = async ({ all = false } = {}) => {
   const now = deps.now();
-  // (Windows asks PowerShell for its drive letters: not every half minute)
-  const mountsEvery = deps.platform() === "win32" ? 5 * MIN : MOUNTS_MS;
+  const mountsEvery = deps.platform() === "win32" ? WIN_MOUNTS_MS : MOUNTS_MS;
   if (all || now - live.mountsAt >= mountsEvery || !live.mountsAt) await refreshMounts();
   for (const d of live.drives) {
     if (isPaused(d.id)) continue;
@@ -609,7 +646,7 @@ const round = async ({ all = false } = {}) => {
       const u = data().usage[d.id];
       if (!u || now - u.at >= USAGE_EVERY_MS) measureUsage(d).catch(() => {});
       const sc = data().scores[d.id];
-      if (configLib().MEASURE !== false && (!sc || (!sc.value && !sc.errorAt))) queueSpeed(d.id);
+      if (configLib().MEASURE !== false && (!sc || (sc.value == null && !sc.errorAt))) queueSpeed(d.id);
     }
   }
   // titles to move (an evacuation, or the fast drive running low): one at a time, in the background
@@ -716,7 +753,24 @@ const rootReadable = (dir) => {
 // with a deadline, so a hang holds one pool thread and not the server; past it the
 // drive is marked "not answering" and later requests fail at once without touching
 // it.
-const pending = new Map(); // drive id -> stats out
+// At most LOOKS of them are out on a drive (a hung one holds its pool thread until the
+// drive is back, and comes off the count then); who comes meanwhile gets the last one's
+// verdict.
+const LOOKS = 4;
+const looks = new Map(); // drive id -> { out, verdict }
+const lookAt = (id, abs) => {
+  const l = looks.get(id) || { out: 0, verdict: null };
+  if (l.out >= LOOKS) return { verdict: l.verdict, own: false };
+  looks.set(id, l);
+  l.out++;
+  const stat = deps.stat(abs).then(() => "ok", (e) => (e && /^(ENOENT|ENOTDIR)$/.test(e.code || "") ? "ok" : "error")).finally(() => { l.out--; });
+  let timer;
+  l.verdict = Promise.race([
+    stat,
+    new Promise((r) => { timer = setTimeout(() => r("timeout"), limits.guardTimeoutMs); timer.unref?.(); }),
+  ]).finally(() => clearTimeout(timer));
+  return { verdict: l.verdict, own: true };
+};
 const guard = async (abs, who = null) => {
   const o = onPath(abs);
   if (!o || !o.network) return { ok: true };
@@ -727,18 +781,10 @@ const guard = async (abs, who = null) => {
     return { ok: false, status: 503, code: CODE, message: VIEWER_MESSAGE };
   };
   if (!o.answering) return blocked();
-  // one look at a time per drive is enough to notice a hang
-  const n = pending.get(o.drive.id) || 0;
-  if (n >= 4) return blocked();
-  pending.set(o.drive.id, n + 1);
-  let timer;
-  const verdict = await Promise.race([
-    deps.stat(abs).then(() => "ok", (e) => (e && /^(ENOENT|ENOTDIR)$/.test(e.code || "") ? "ok" : "error")),
-    new Promise((r) => { timer = setTimeout(() => r("timeout"), limits.guardTimeoutMs); timer.unref?.(); }),
-  ]).finally(() => clearTimeout(timer));
-  // (a hung stat never settles: its count stays, which is what keeps the next ones off the drive)
-  if (verdict !== "timeout") pending.set(o.drive.id, Math.max(0, (pending.get(o.drive.id) || 1) - 1));
+  const look = lookAt(o.drive.id, abs);
+  const verdict = await look.verdict;
   if (verdict === "ok") return { ok: true };
+  if (!look.own) return blocked(); // (who looked says so)
   markDown(o.drive, verdict === "timeout" ? `a file did not answer in ${limits.guardTimeoutMs / SEC} s` : "a file could not be read");
   // look again at once (the check decides when it is back)
   check(o.drive).catch(() => {});
@@ -817,8 +863,6 @@ const mover = () => {
       deps, data, save, live, stateOf, onPath, check, rules, run, limits, inUseDrives,
       candidatesFor: (kind) => candidatesFor(kind, { committedOn: (root, id) => deps.committedOn(root, id) }),
       finishRemove: (id, info) => finishRemove(id, info),
-      // Aurora's share of both drives, counted again
-      afterMove: (cur) => { for (const id of [cur.from, cur.to]) { const dr = live.drives.find((x) => x.id === id); if (dr) measureUsage(dr).catch(() => {}); } },
     });
   }
   return moverInst;
@@ -851,7 +895,7 @@ const removeLibrariesFromConfig = (dirs) => writeConfig((cfg) => {
   }
 });
 const finishRemove = (id, { moved = 0, forced = false } = {}) => {
-  const titles = titlesOn(live.drives.find((d) => d.id === id) || { id }, deps.now(), true);
+  const titles = titlesOn(live.drives.find((d) => d.id === id) || { id }, deps.now(), true) || 0;
   const libs = libraryDirsOf(id);
   const dirs = libs.map((d) => d.dir);
   const config = configLib();
@@ -906,6 +950,7 @@ const stopUsing = async (id, how = "remove") => {
   // what the server knows of the drive without touching it
   const answeringNow = stateOf(id).answering !== false && !drive.gone;
   const n = titlesOn(drive, deps.now(), true);
+  if (n == null) return { error: "The library is still being read — try again in a minute." };
   // the data folder or the staging folder there: Aurora itself needs the drive
   const own = dirsOn(drive).filter((x) => x.kind === "data");
   if (own.length) return { error: "Aurora's own data folder is on this drive — it can't stop using it." };
@@ -947,7 +992,7 @@ const shortErr = (e) => String((e && e.message) || e || "").slice(0, 300);
 const writeConfig = (change) => {
   const file = deps.configFile();
   let raw = "{}";
-  try { raw = fs.readFileSync(file, "utf8"); } catch (e) { if (e.code !== "ENOENT") throw e; }
+  try { raw = require("../textof")(fs.readFileSync(file)); } catch (e) { if (e.code !== "ENOENT") throw e; }
   const cfg = JSON.parse(raw);
   change(cfg);
   const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\..*$/, "").replace("T", "-");
@@ -961,7 +1006,9 @@ const writeConfig = (change) => {
     for (const f of olds.slice(0, Math.max(0, olds.length - 5))) fs.unlinkSync(path.join(dir, f));
   } catch {}
   const tmp = `${file}.tmp-${process.pid}`;
-  const fd = fs.openSync(tmp, "w");
+  let mode = 0o666;
+  try { mode = fs.statSync(file).mode & 0o777; } catch {} // (its passwords stay as private as the owner made them)
+  const fd = fs.openSync(tmp, "w", mode);
   try { fs.writeSync(fd, JSON.stringify(cfg, null, 2) + "\n"); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
   fs.renameSync(tmp, file);
   return { file, backup };
@@ -1014,7 +1061,9 @@ const setNewDownloads = (id, on) => {
   const drive = live.drives.find((d) => d.id === id);
   if (!drive) return { error: "That drive is not on this server's list — reload." };
   if (!dirsOn(drive).some((d) => d.kind === "movies" || d.kind === "shows")) return { error: "Aurora keeps no movies or shows on this drive." };
-  if (on) delete data().noNew[id];
+  const tuning = ((data().tunes || {})[id] || {}).running;
+  if (tuning) tuning.prevNoNew = !on; // (none while it is tuned; as asked here after that)
+  else if (on) delete data().noNew[id];
   else data().noNew[id] = true;
   save();
   console.log(`[drives] ${drive.mount}: ${on ? "takes new downloads again" : "no new downloads"}`);
@@ -1091,5 +1140,5 @@ module.exports = {
   deps, limits,
   // for lib/drives/tune.js
   tuneSeams: { live, data, save, stateOf, check, refreshMounts, measureSpeed, testDirFor, dirsOn, pause, unpause, isPaused },
-  _internals: { live, data, round, check, refreshMounts, addLibrariesToConfig, stepAlert, pumpSpeed, queueSpeed, measureSpeed, measureUsage, topDirs, sweepDrive, finishRemove, inUseDrives, pause, unpause, reset: () => { live.drives = []; live.state.clear(); live.mountsAt = 0; live.lazyAt = 0; live.speedQueue = []; live.speedRunning = null; live.swept.clear(); if (moverInst) moverInst.stop(); moverInst = null; live.titles.by.clear(); for (const p of live.paused.values()) p.release(); live.paused.clear(); pending.clear(); for (const k of Object.keys(mem)) mem[k] = {}; store = null; } },
+  _internals: { live, data, round, check, refreshMounts, addLibrariesToConfig, stepAlert, pumpSpeed, queueSpeed, measureSpeed, measureUsage, topDirs, sweepDrive, finishRemove, inUseDrives, pause, unpause, reset: () => { live.drives = []; live.state.clear(); live.mountsAt = 0; live.lazyAt = 0; live.speedQueue = []; live.speedRunning = null; live.swept.clear(); if (moverInst) moverInst.stop(); moverInst = null; live.titles.by.clear(); for (const p of live.paused.values()) p.release(); live.paused.clear(); looks.clear(); for (const k of Object.keys(mem)) mem[k] = {}; store = null; } },
 };

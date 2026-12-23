@@ -18,8 +18,9 @@ const deps = {
   platform: () => process.platform,
   kill: (pid, sig) => process.kill(pid, sig),
   now: () => Date.now(),
+  // → true, false, or null: ended at its time limit, before it said
   powershell: (script) => new Promise((resolve) => {
-    execFile("powershell", ["-NoProfile", "-NonInteractive", "-Command", script], { windowsHide: true, timeout: 20000 }, (err) => resolve(!err));
+    execFile("powershell", ["-NoProfile", "-NonInteractive", "-Command", script], { windowsHide: true, timeout: 20000 }, (err) => resolve(err ? (err.killed ? null : false) : true));
   }),
 };
 
@@ -64,6 +65,9 @@ const suspend = async (pid) => {
   recent.push(now);
   const ok = await winCall("NtSuspendProcess", pid);
   if (ok) { failsInARow = 0; stats.suspended++; return true; }
+  // It may have been paused all the same, and the caller is told it was not: nobody would
+  // ever resume it. (Resuming a process that runs does nothing.)
+  if (ok === null) undo(pid);
   stats.failed++;
   if (++failsInARow >= WIN_FAILS_OFF) {
     stats.offUntil = deps.now() + WIN_OFF_MS;
@@ -72,6 +76,10 @@ const suspend = async (pid) => {
   }
   return false;
 };
+// The PC that stopped the pause at its limit may stop this one too: asked until it answers, about 5 minutes.
+const undo = async (pid) => {
+  for (let i = 0; i < 15; i++) if (await winCall("NtResumeProcess", pid).catch(() => null) !== null) return;
+};
 const resume = async (pid) => {
   if (!(pid > 0)) return false;
   if (deps.platform() !== "win32") {
@@ -79,7 +87,7 @@ const resume = async (pid) => {
   }
   const ok = await winCall("NtResumeProcess", pid);
   if (ok) stats.resumed++; else stats.failed++;
-  return ok;
+  return !!ok;
 };
 
 const status = () => ({ ...stats, running, queued: queue.length, suspendsLastMinute: recent.length, limits: { atOnce: WIN_AT_ONCE, suspendsPerMin: WIN_SUSPENDS_PER_MIN, failsOff: WIN_FAILS_OFF, offMs: WIN_OFF_MS } });

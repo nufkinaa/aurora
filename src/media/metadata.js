@@ -5,6 +5,7 @@ const path = require("path");
 const { execFileSync } = require("child_process");
 const config = require("../config");
 const { JsonStore } = require("../lib/jsonstore");
+const { awake } = require("../lib/awake");
 
 const store = new JsonStore(path.join(config.DATA_DIR, "metadata-cache.json"), {});
 
@@ -42,6 +43,17 @@ const blankResult = (mtime) => ({
   audioStreams: [],
   subtitleStreams: [],
 });
+
+// ffprobe ends with 0 or 1. Anything else is a probe that was cut off (15 s over on a disk still
+// waking up, a restart in the middle of it): it says nothing about the file, which is asked again an
+// hour later. An empty answer from before this was told apart is asked once more.
+const CUT_OFF_MS = 3600 * 1000;
+const isEmpty = (r) => r.duration === 0 && !r.video && !(r.audioStreams || []).length;
+const settle = (result, code) => {
+  if (code !== 0 && code !== 1) result.again = Date.now() + CUT_OFF_MS;
+  else if (isEmpty(result)) result.unreadable = true;
+};
+const stands = (r) => (r.again ? Date.now() < r.again : !!r.unreadable || !isEmpty(r));
 
 // "24000/1001" -> 23.976
 const frameRate = (r) => {
@@ -149,25 +161,36 @@ const probe = (videoPath) => {
   }
 
   const cached = store.data[videoPath];
-  if (cached && cached.mtime === mtime && cached.v === PROBE_VERSION) return cached;
+  if (cached && cached.mtime === mtime && cached.v === PROBE_VERSION && stands(cached)) return cached;
 
   const result = blankResult(mtime);
+  let code = 0;
   try {
     fillFromProbe(result, execFileSync(config.FFPROBE, probeArgs(videoPath), { encoding: "utf-8", timeout: 15000, windowsHide: true }));
-  } catch {
+  } catch (e) {
     // Unprobeable file - cache the empty result so we don't retry every scan
+    if (e && "status" in e) code = e.status;
   }
+  settle(result, code);
 
   store.data[videoPath] = result;
   store.save({ keys: [videoPath], within: 10 * 1000 }); // (a cache: ten seconds of it lost are ten files asked again)
   return result;
 };
 
+// A file with a date that nobody may read now (its permissions; another program holding it)
+// has said nothing about itself. An empty answer kept under that date outlived the reason:
+// the film stayed without length and tracks after the permissions were put right.
+const readable = (file) => fs.promises.open(file, "r").then((h) => h.close().then(() => true), () => false);
+
 // The same probe, answer and cache entry without holding the event loop: a blocking
 // ffprobe is 160 ms a file on a two-core box, 48 s of freezes for 300 new files.
 // Files are still probed one at a time.
 const probeAsync = async (videoPath) => {
   if (!config.ffmpegAvailable) return null;
+  // (a drive that hangs: whoever waited here for its film waited for ever, and every film
+  // after it with them)
+  if (!(await awake(videoPath, { waitMs: 30 * 1000 }))) return null;
 
   let mtime;
   try {
@@ -177,15 +200,19 @@ const probeAsync = async (videoPath) => {
   }
 
   const cached = store.data[videoPath];
-  if (cached && cached.mtime === mtime && cached.v === PROBE_VERSION) return cached;
+  if (cached && cached.mtime === mtime && cached.v === PROBE_VERSION && stands(cached)) return cached;
 
+  if (!(await readable(videoPath))) return null;
   const result = blankResult(mtime);
+  let code = 0;
   try {
     const r = await require("../lib/spawner").run(config.FFPROBE, probeArgs(videoPath), { timeoutMs: 15000, name: "probe" });
-    if (r.code === 0) fillFromProbe(result, r.stdout.toString("utf8"));
+    code = r.timedOut ? null : r.code;
+    if (code === 0) fillFromProbe(result, r.stdout.toString("utf8"));
   } catch {
     // Unprobeable file - cache the empty result so we don't retry every scan
   }
+  settle(result, code);
 
   store.data[videoPath] = result;
   store.save({ keys: [videoPath], within: 10 * 1000 }); // (a cache: ten seconds of it lost are ten files asked again)
@@ -199,7 +226,7 @@ const getCached = (videoPath) => store.data[videoPath] || null;
 // has a new date, and its old probe is no answer for it.
 const needsProbe = (videoPath, mtime = null) => {
   const entry = store.data[videoPath];
-  if (!entry || entry.v !== PROBE_VERSION) return true;
+  if (!entry || entry.v !== PROBE_VERSION || !stands(entry)) return true;
   return mtime != null && entry.mtime !== mtime;
 };
 

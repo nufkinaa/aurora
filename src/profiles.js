@@ -31,7 +31,7 @@ const store = new JsonStore(path.join(config.DATA_DIR, "profiles.json"), () => (
 }), {
   digestOnLoad: true,
   prepare: () => (journal ? journal.upTo() : 0),
-  afterWrite: (text, upTo) => { if (journal) journal.mainWritten(text, upTo); },
+  afterWrite: (text, upTo, sum) => { if (journal) journal.mainWritten(text, upTo, sum); },
 });
 
 // Backfill for stores written before profile approval / access logging existed.
@@ -39,7 +39,10 @@ if (!Array.isArray(store.data.pending)) store.data.pending = [];
 if (!store.data.access || typeof store.data.access !== "object") store.data.access = {};
 
 const stateFor = (profileId) => {
-  const s = store.data.state[profileId] || (store.data.state[profileId] = {});
+  // (the id often comes from a request as it is: whoever is no profile has an empty history, not kept)
+  const all = store.data.state;
+  const s = Object.hasOwn(all, profileId) ? all[profileId]
+    : store.data.profiles.some((p) => p.id === profileId) ? (all[profileId] = {}) : {};
   // Older profiles.json files gain new fields here.
   if (!s.progress) s.progress = {};
   if (!s.watchlist) s.watchlist = [];
@@ -168,7 +171,7 @@ const login = async (identifier, password) => {
   const p = byUsername(identifier) || byEmail(identifier);
   const ok =
     p && isClaimed(p) && p.passwordHash
-      ? await verifyHash(password, p.passwordSalt, p.passwordHash)
+      ? await opens(p, password)
       : (await hashPassword(String(password || "x")), false);
   if (!ok) return { error: "That username and password don't match. Check them, or reset your password.", code: "wrong" };
   if (p.locked) return { error: `that profile is locked — talk to ${config.ADMIN_NAME}` };
@@ -192,18 +195,26 @@ const claimableFor = (profileId) => {
 const claimSignin = async ({ profileId, username, email, password }) => {
   const p = getRaw(profileId);
   if (!p) return { error: "no such profile" };
-  if (p.locked) return { error: "that profile is locked" };
-  if (isClaimed(p)) return { error: "this profile is already set up — sign in instead", claimed: true };
   const uname = normUsername(username);
-  if (uname.length < 2) return { error: "pick a username (letters/numbers, 2+ chars)" };
-  if (usernameTaken(uname)) return { error: "that username is taken" };
   const e = normEmail(email);
-  if (e && !validEmail(e)) return { error: "that email doesn't look right" };
-  if (e && emailTaken(e)) return { error: "that email is already in use" };
+  const refusal = () => {
+    if (p.locked) return { error: "that profile is locked" };
+    if (isClaimed(p)) return { error: "this profile is already set up — sign in instead", claimed: true };
+    if (uname.length < 2) return { error: "pick a username (letters/numbers, 2+ chars)" };
+    if (usernameTaken(uname)) return { error: "that username is taken" };
+    if (e && !validEmail(e)) return { error: "that email doesn't look right" };
+    if (e && emailTaken(e)) return { error: "that email is already in use" };
+    return null;
+  };
+  const refused = refusal();
+  if (refused) return refused;
   if (!p.passwordHash) {
     const bad = require("./lib/passrules").check(password);
     if (bad) return bad;
     const { salt, hash } = await hashPassword(String(password));
+    // (the hash takes a moment: another device may have been quicker)
+    const late = refusal();
+    if (late) return late;
     p.passwordHash = hash;
     p.passwordSalt = salt;
     delete p.mustReset; // a password picked just now is what a reset asks for (as in setPassword)
@@ -242,8 +253,8 @@ const setEmail = (profileId, email) => {
 };
 
 // Admin: give a profile a new password without knowing the old one. Live unlock
-// tokens end with the old password, as in setPassword.
-const adminSetPassword = async (profileId, newPassword) => {
+// tokens end with the old password, as in setPassword. `end`: how (revokeTokensFor).
+const adminSetPassword = async (profileId, newPassword, end) => {
   const p = getRaw(profileId);
   if (!p) return { error: "not found" };
   const { salt, hash } = await hashPassword(String(newPassword));
@@ -251,14 +262,14 @@ const adminSetPassword = async (profileId, newPassword) => {
   p.passwordSalt = salt;
   delete p.mustReset;
   delete p.mustSetPassword;
-  for (const [t, pid] of tokens) if (pid === profileId) tokens.delete(t);
+  revokeTokensFor(profileId, end);
   store.save();
   return { ok: true };
 };
 // A password set without the current one, after the person proved who they are
 // another way (a reset token, a trusted signed-in device). routes/auth.js decides
 // that, never this.
-const resetPassword = (profileId, newPassword) => adminSetPassword(profileId, newPassword);
+const resetPassword = (profileId, newPassword, end) => adminSetPassword(profileId, newPassword, end);
 
 // A profile that signs in with Google ONLY owes a password: the next Google sign-in
 // sets this, and until a password is saved its credentials are restricted ones
@@ -301,6 +312,13 @@ const verifyHash = async (password, salt, hash) => {
   const b = Buffer.from(hash, "hex");
   // Constant-time compare: never a plain === on secrets.
   return test.length === b.length && crypto.timingSafeEqual(test, b);
+};
+
+// Does this password open the profile? Not when it was changed while it was being checked: the
+// sign-ins that a new password ends would miss the one that is made after them.
+const opens = async (p, password) => {
+  const { passwordSalt, passwordHash } = p;
+  return (await verifyHash(password, passwordSalt, passwordHash)) && p.passwordHash === passwordHash;
 };
 
 const tokens = new Map(); // token -> profileId
@@ -498,9 +516,7 @@ const unlock = async (id, password) => {
   if (p.locked) return { error: "locked by admin" };
   // no password: it opens freely (a Google-only one is still asked for its first password)
   if (!p.passwordHash) return { ok: true, token: issueToken(id), mustReset: resetDue(id), ...(setupDue(id) ? { passwordSetup: true } : {}) };
-  if (!(await verifyHash(password, p.passwordSalt, p.passwordHash))) {
-    return { error: "wrong password" };
-  }
+  if (!(await opens(p, password))) return { error: "wrong password" };
   return { ok: true, token: issueToken(id), mustReset: resetDue(id) };
 };
 
@@ -560,12 +576,12 @@ const resetDue = (id) => {
 };
 // Admin "kick": every unlock token of this profile, gone (routes/admin.js revokes
 // the sign-in sessions too). `remember`: a request that still shows one of them is
-// told to sign in again.
-const revokeTokensFor = (id, { remember = false } = {}) => {
+// told to sign in again (`but`: not the one of the device that asked for this).
+const revokeTokensFor = (id, { remember = false, but = null } = {}) => {
   for (const [t, pid] of tokens) {
     if (pid !== id) continue;
     tokens.delete(t);
-    if (remember) rememberEnded(t);
+    if (remember && t !== but) rememberEnded(t);
   }
 };
 
@@ -684,10 +700,11 @@ const pendingPub = (r) => ({
   viaGoogle: !!r.googleSub,
 });
 
-const nameTaken = (name) => {
+const NAME_TAKEN = { error: "That name is taken. Add a letter or a number to it.", field: "name", code: "taken" };
+const nameTaken = (name, by = null) => {
   const n = String(name).trim().toLowerCase();
   return (
-    store.data.profiles.some((p) => (p.name || "").trim().toLowerCase() === n) ||
+    store.data.profiles.some((p) => p !== by && (p.name || "").trim().toLowerCase() === n) ||
     store.data.pending.some((r) => (r.name || "").trim().toLowerCase() === n)
   );
 };
@@ -698,15 +715,20 @@ const nameTaken = (name) => {
 const requestProfile = async ({ name, color, avatar, password, realName, note, ip, device, username, email, googleSub, googleEmail }) => {
   const clean = String(name || "").trim().slice(0, 24);
   if (!clean) return { error: "Enter your name.", field: "name" };
-  if (nameTaken(clean)) return { error: "That name is taken. Add a letter or a number to it.", field: "name", code: "taken" };
   // Sign-in identity (optional — the wall's flow sends none of these).
   const uname = normUsername(username);
-  if (username && uname.length < 2) return { error: "Use at least 2 letters or numbers.", field: "username" };
-  if (uname && usernameTaken(uname)) return { error: "That username is taken. Try another.", field: "username", code: "taken" };
   const e = normEmail(email);
-  if (e && !validEmail(e)) return { error: "That email doesn't look right.", field: "email" };
-  if (e && emailTaken(e)) return { error: "That email is already used by a profile.", field: "email", code: "taken" };
-  if (googleSub && byGoogleSub(googleSub)) return { error: "That Google account is already linked to a profile. Sign in with it instead." };
+  const refusal = () => {
+    if (nameTaken(clean)) return NAME_TAKEN;
+    if (username && uname.length < 2) return { error: "Use at least 2 letters or numbers.", field: "username" };
+    if (uname && usernameTaken(uname)) return { error: "That username is taken. Try another.", field: "username", code: "taken" };
+    if (e && !validEmail(e)) return { error: "That email doesn't look right.", field: "email" };
+    if (e && emailTaken(e)) return { error: "That email is already used by a profile.", field: "email", code: "taken" };
+    if (googleSub && byGoogleSub(googleSub)) return { error: "That Google account is already linked to a profile. Sign in with it instead." };
+    return null;
+  };
+  const refused = refusal();
+  if (refused) return refused;
   // A password is what makes the profile private: REQUIRED, for a Google request too.
   // The rule is lib/passrules.js, as for every new password.
   const bad = require("./lib/passrules").check(password);
@@ -717,12 +739,15 @@ const requestProfile = async ({ name, color, avatar, password, realName, note, i
     return { error: `The list of requests is full. Ask ${config.ADMIN_NAME} to go through it, then try again.` };
   }
   const hashed = password ? await hashPassword(String(password)) : null;
+  // (the hash takes a moment: a double tap's second request is in by now)
+  const late = refusal();
+  if (late) return late;
   const face = freshFace(store.data.profiles.map((p) => p.avatar));
   const req = {
     id: crypto.randomBytes(6).toString("hex"),
     name: clean,
-    color: color || face.colour,
-    avatar: avatar || face.id,
+    color: isColour(color) ? color : face.colour,
+    avatar: isFace(avatar) ? avatar : face.id,
     realName: String(realName || "").trim().slice(0, 60),
     note: String(note || "").trim().slice(0, 200),
     requestedAt: Date.now(),
@@ -754,6 +779,9 @@ const approveRequest = (reqId) => {
   }
   if (r.email && byEmail(r.email)) {
     return { error: `${r.email} got claimed while this request waited — reject it and have them re-request` };
+  }
+  if (byGoogleSub(r.googleSub)) {
+    return { error: "That Google account got linked to a profile while this request waited — reject it and have them re-request" };
   }
   const [req] = store.data.pending.splice(i, 1);
   const profile = {
@@ -789,6 +817,7 @@ const rejectRequest = (reqId) => {
 // row's `last` is only persisted every few minutes; a new row or a failed password
 // is saved at once, since those are what an admin wants to see.
 const ACCESS_MAX_ROWS = 30;
+const ACCESS_MAX_GUESSES = 10; // of them, rows that never got in
 const ACCESS_TOUCH_MS = 5 * 60 * 1000;
 
 const rowsFor = (profileId) => {
@@ -807,21 +836,22 @@ const recordAccess = (profileId, { ip, device, failed = false } = {}) => {
   const now = Date.now();
   let row = rows.find((r) => r.key === key);
   if (!row) {
-    row = { key, ip: addr, device: device || null, first: now, last: now, count: 0, fails: 0 };
+    row = { key, ip: addr, device: device || null, first: now, last: now, count: failed ? 0 : 1, fails: failed ? 1 : 0, ...(failed ? {} : { in: now }) };
     rows.push(row);
-    // Oldest-seen rows fall off first so an attacker cycling IPs can't push the
-    // legitimate devices out of the list.
+    // The one not seen for the longest goes: an old guess while there are many of them,
+    // so that an attacker cycling IPs can't push the person's own devices out.
     if (rows.length > ACCESS_MAX_ROWS) {
-      rows.sort((a, b) => b.last - a.last);
-      rows.length = ACCESS_MAX_ROWS;
+      const guesses = rows.filter((r) => !r.count);
+      const from = guesses.length > ACCESS_MAX_GUESSES ? guesses : rows.filter((r) => r.count);
+      rows.splice(rows.indexOf(from.reduce((a, b) => (b.last < a.last ? b : a))), 1);
     }
-    if (failed) row.fails++; else row.count++;
     store.save(profileId);
     return;
   }
   const stale = now - (row.last || 0) > ACCESS_TOUCH_MS;
+  if (failed) { row.fails++; row.in = row.in || (row.count && row.last) || 0; }
+  else { row.count++; row.in = now; }
   row.last = now;
-  if (failed) row.fails++; else row.count++;
   if (failed || stale) store.save(profileId);
 };
 
@@ -829,14 +859,19 @@ const accessFor = (profileId) =>
   [...rowsFor(profileId)].sort((a, b) => b.last - a.last);
 
 // When this profile was last used from ANY device, before right now. Call it BEFORE
-// recordAccess(), or you just get the current moment back.
+// recordAccess(), or you just get the current moment back. (`in`: the row's last time with the
+// right password; a guess is nobody's visit. A row from before that says so by its `count`.)
 const lastSeenBefore = (profileId) => {
   let last = 0;
-  for (const r of rowsFor(profileId)) if ((r.last || 0) > last) last = r.last;
-  return last || 0;
+  for (const r of rowsFor(profileId)) last = Math.max(last, r.in || (r.count && r.last) || 0);
+  return last;
 };
 
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+const isColour = (v) => typeof v === "string" && HEX_COLOR.test(v);
+// The avatar stays SHORT text (emoji) — the TV prints it literally at
+// fontSize 48, so a path or long string here would render as text there.
+const isFace = (v) => typeof v === "string" && v.length > 0 && v.length <= 8;
 const THEMES = ["aurora", "oled", "warm"];
 // The on/off choices a profile carries (see `update` for each).
 // (groupTutorialSeen: "What do we watch tonight?" has shown this person its
@@ -864,21 +899,21 @@ const update = (id, fields) => {
   if (!p) return null;
   // `fields.kids` is deliberately NOT read here — see setChildMode: this route is
   // reachable with the profile's own password, kids mode needs the PIN.
-  if (fields.name) {
+  // (one name, one person, as when the profile was asked for: the admin's lists and what
+  // was watched go by it)
+  const name = String(fields.name || "").trim().slice(0, 24);
+  if (name && name !== p.name) {
+    if (nameTaken(name, p)) return NAME_TAKEN;
     const was = p.name;
-    p.name = String(fields.name).slice(0, 24);
+    p.name = name;
     // (what was watched under the old name alone stays theirs; two of one name: nobody can say whose)
-    if (was !== p.name && !store.data.profiles.some((x) => x.name === was)) telemetryLib().renamed(id, was);
+    if (!store.data.profiles.some((x) => x.name === was)) telemetryLib().renamed(id, was);
   }
-  if (typeof fields.color === "string" && HEX_COLOR.test(fields.color)) p.color = fields.color;
-  // The avatar stays SHORT text (emoji) — the TV prints it literally at
-  // fontSize 48, so a path or long string here would render as text there.
-  if (typeof fields.avatar === "string" && fields.avatar.length > 0 && fields.avatar.length <= 8) {
-    p.avatar = fields.avatar;
-  }
+  if (isColour(fields.color)) p.color = fields.color;
+  if (isFace(fields.avatar)) p.avatar = fields.avatar;
   // Appearance follows the profile to every device.
   if (typeof fields.theme === "string" && THEMES.includes(fields.theme)) p.theme = fields.theme;
-  if (typeof fields.accent === "string" && HEX_COLOR.test(fields.accent)) p.accent = fields.accent;
+  if (isColour(fields.accent)) p.accent = fields.accent;
   if (fields.accent === null) delete p.accent; // back to the default violet
   // Boolean switches only, by name: nothing arbitrary lands in the store.
   // WHAT LIVES HERE FOLLOWS THE PERSON to every device (website, every TV):
@@ -1150,9 +1185,11 @@ const remove = (id) => {
   if (i === -1) return false;
   store.data.profiles.splice(i, 1);
   delete store.data.state[id];
+  try { require("./lib/groupdealt").forget(id); } catch {} // and what Pick together dealt them
   delete store.data.access[id]; // no orphan device log for a profile that's gone
   store.save();
   try { require("./lib/push").dropProfile(id); } catch {} // nor a phone still asking for its pushes
+  try { require("fs").rmSync(path.join(config.DATA_DIR, "avatars", `${id}.jpg`), { force: true }); } catch {} // nor their photo
   return true;
 };
 
@@ -1181,10 +1218,23 @@ const setProgress = (profileId, itemId, position, duration, meta, opts = {}) => 
       ? now - Math.max(0, Math.floor(sentAt - at))
       : Math.min(now, Math.floor(at));
     const cur = state.progress[itemId];
-    const tkey = titleKeyOf(itemId, (meta && typeof meta === "object" ? meta : null) || state.streamItems[itemId]);
+    const item = (meta && typeof meta === "object" ? meta : null) || state.streamItems[itemId];
+    const tkey = titleKeyOf(itemId, item);
     const t = tkey ? state.titles[tkey] : null;
-    if (Math.max((cur && cur.updatedAt) || 0, (t && t.updatedAt) || 0) > stamp) return false;
+    // (a mark by hand and the ✕ are history too: a mark keeps the row's old stamp, and
+    // a film's ✕ takes the row away. A series the ✕ hid stays hidden by itself.)
+    let off = 0;
+    if (!(opts && opts.undo)) {
+      if (state.dismissed && tkey && !tkey.includes(":")) off = state.dismissed[tkey] || 0;
+      // (and so is taking it out of the history, a line or all of it)
+      const f = state.forgotten;
+      if (f) off = Math.max(off, f.all || 0, f[watchHistoryLib().lineOf(itemId, item, historyDeps())] || 0);
+    }
+    const last = (r) => (r ? Math.max(r.updatedAt || 0, (r.marked && r.markedAt) || 0) : 0);
+    if (Math.max(last(cur), last(t), off) > stamp) return false;
   }
+  // Seen to its end, and opened again for a moment: it stays seen, whichever copy was opened.
+  if (!continueRowLib().begun({ position }) && seenBefore(state, itemId, meta)) return true;
   bumpSignals(profileId);
   const finished = duration > 0 && position / duration > 0.95;
   const row = {
@@ -1223,6 +1273,12 @@ const setProgress = (profileId, itemId, position, duration, meta, opts = {}) => 
   return true;
 };
 
+const seenBefore = (state, itemId, meta) => {
+  const key = titleKeyOf(itemId, state.streamItems[itemId] || (typeof meta === "object" ? meta : null));
+  const row = (key && state.titles[key]) || state.progress[itemId];
+  return !!row && (!!row.finished || leftInCredits(state, key || itemId, row));
+};
+
 // Pure: how many times the title under `prev` has been come back to, once
 // `next` replaces it.
 const REWATCH_GAP_MS = 6 * 3600 * 1000;
@@ -1257,6 +1313,8 @@ const writeTitle = (state, key, row, itemId) => {
     itemId,
   };
   if (row.plays > 0) state.titles[key].plays = row.plays;
+  // (marked before anybody knew which title it was: still a mark, not a watch)
+  if (row.marked) Object.assign(state.titles[key], { marked: true, markedAt: row.markedAt, prior: row.prior || null });
   return true;
 };
 
@@ -1277,7 +1335,7 @@ const foldTitles = (state, keyFor) => {
 // The progress map a client should see: the raw alias rows, plus every library item
 // filled in from its title row when that is the freshest, so `progress[libraryId]`
 // answers for a title first watched as a stream. Read-only: nothing is written back.
-const pickRow = (t) => ({ position: t.position, duration: t.duration, finished: !!t.finished, updatedAt: t.updatedAt });
+const pickRow = (t) => ({ position: t.position, duration: t.duration, finished: !!t.finished, updatedAt: t.updatedAt, ...(t.marked ? { marked: true } : {}) });
 const materializeProgress = (state, titleKeys) => {
   const out = { ...(state.progress || {}) };
   for (const [libId, key] of titleKeys) {
@@ -1308,13 +1366,22 @@ const clearTitle = (state, itemId, keyFor) => {
 // Keep a profile's title rows current with the library and the IMDb cache.
 // Memoized on identity.js's stamp: a no-op on the hot path, a full fold when
 // something changed. After a scan everybody's are folded, a person at a time.
+// (A file that was taken for another title: its row leaves that one, or a title nobody
+// saw would go on counting as watched.)
 const titlesFor = new Map(); // profileId -> the stamp its rows were folded under
 const ensureTitles = (profileId) => {
   const identity = identityLib();
   const keys = identity.ensureStamped();
   const stamp = `${scanner.index.version}|${imdbLib().version()}`;
   if (titlesFor.get(profileId) === stamp) return keys;
-  if (foldTitles(stateFor(profileId), identity.titleKeyFor)) store.save(profileId);
+  const state = stateFor(profileId);
+  const wrong = [];
+  for (const key of Object.keys(state.titles)) {
+    const row = state.titles[key];
+    if ((keys.get(row.itemId) || key) !== key) { wrong.push(row); delete state.titles[key]; }
+  }
+  for (const row of wrong) writeTitle(state, keys.get(row.itemId), row, row.itemId);
+  if (foldTitles(state, identity.titleKeyFor) || wrong.length) store.save(profileId);
   titlesFor.set(profileId, stamp);
   return keys;
 };
@@ -1324,6 +1391,40 @@ scanner.events.on("scanned", () => {
     for (const id of Object.keys(store.data.state || {})) if (exists(id)) { ensureTitles(id); yield; }
   })()).catch((e) => console.warn("[profiles] title history fold failed:", e && e.message ? e.message : e));
 });
+scanner.events.on("swapped", (before, after) => {
+  try { keepForGone(before, after); } catch (e) {
+    console.warn("[profiles] lists and stars of gone files:", e && e.message ? e.message : e);
+  }
+});
+
+// A library id that left the listing (the file deleted or renamed, or its film's other
+// file now stands for it): My List and the stars people have under it go on under the
+// title. (A drive that is away keeps its titles listed: scanner.js keepDownRoots.)
+const titlesById = ({ movies, shows }) => new Map([...movies, ...shows].flatMap((t) => [t.id, ...(t.copies || [])].map((id) => [id, t])));
+const keepForGone = (before, after) => {
+  const here = titlesById(after);
+  const gone = new Map(); // id -> the title, as My List keeps one that is not in the library
+  for (const [id, t] of titlesById(before)) {
+    const imdbId = here.has(id) ? null : t.imdbId || identityLib().imdbIdFor(t);
+    if (imdbId) gone.set(id, { stream: true, imdbId, type: t.type, title: t.title, poster: null, year: t.year || null, genres: t.genres || [], rating: t.rating || null });
+  }
+  if (!gone.size) return;
+  let changed = false;
+  for (const p of store.data.profiles) {
+    const s = stateFor(p.id);
+    const starred = Object.keys(s.ratings).filter((id) => gone.has(id));
+    if (!starred.length && !s.watchlist.some((e) => gone.has(e))) continue;
+    s.watchlist = s.watchlist.map((e) => gone.get(e) || e);
+    for (const id of starred) {
+      const { imdbId } = gone.get(id);
+      if (!s.ratings[imdbId]) s.ratings[imdbId] = s.ratings[id];
+      delete s.ratings[id];
+    }
+    bumpSignals(p.id);
+    changed = true;
+  }
+  if (changed) store.save();
+};
 
 // Raw alias rows — what was played, as played. Aggregators (Wrapped, taste)
 // read this so a title is never counted twice.
@@ -1353,30 +1454,34 @@ const titleRows = (profileId, wantEpisodes) => {
 // page and Home name the same episode. A film is said to be finished only where its credits are
 // known: the row may leave out one stopped at 92 %, but opened again it goes on from there and
 // not from the beginning. The stored rows stay as they are.
-const clientHistory = (profileId) => {
-  const { isDone, inCredits } = continueRowLib();
+const clientHistory = (profileId) => ({
+  progress: getSeenView(profileId),
+  episodeProgress: asSaid(profileId, titleRows(profileId, true)),
+  streamProgress: asSaid(profileId, titleRows(profileId, false)),
+});
+const asSaid = (profileId, rows) => {
   const state = stateFor(profileId);
-  const said = (rows, what) => {
-    for (const [id, p] of Object.entries(rows)) {
-      if (!p || p.finished || !(p.duration > 0) || p.position < p.duration * 0.6) continue;
-      const { episode, creditsAt } = what(id, p);
-      if (episode ? isDone(p, { episode, creditsAt }) : inCredits(p, creditsAt)) rows[id] = { ...p, finished: true };
+  for (const [id, p] of Object.entries(rows)) if (leftInCredits(state, id, p)) rows[id] = { ...p, finished: true };
+  return rows;
+};
+// The title view alone, told the same way: what Home counts as seen.
+const getSeenView = (profileId) => asSaid(profileId, getProgressView(profileId));
+// `id`: what was played, or a title's key.
+const leftInCredits = (state, id, p) => {
+  if (!p || p.finished || !(p.duration > 0) || p.position < p.duration * 0.6) return false;
+  const { isDone, inCredits } = continueRowLib();
+  const stream = (meta) => ({ episode: !!meta && meta.season != null && meta.season !== "", creditsAt: streamCreditsAt(meta, p) });
+  const what = () => {
+    if (/^(torrent|stream)\|/.test(id)) return stream(state.streamItems[id]);
+    if (/^tt\d/.test(id)) {
+      const [imdbId, season, episode] = id.split(":");
+      return stream(season == null ? { imdbId } : { imdbId, season: Number(season), episode: Number(episode) });
     }
-    return rows;
+    const it = scanner.findById(id);
+    return it && it.showId ? { episode: true, creditsAt: libraryCreditsAt(id, it.showId, p) } : { episode: false, creditsAt: null };
   };
-  const stream = (meta, p) => ({ episode: !!meta && meta.season != null && meta.season !== "", creditsAt: streamCreditsAt(meta, p) });
-  return {
-    progress: said(getProgressView(profileId), (id, p) => {
-      if (/^(torrent|stream)\|/.test(id)) return stream(state.streamItems[id], p);
-      const it = scanner.findById(id);
-      return it && it.showId ? { episode: true, creditsAt: libraryCreditsAt(id, it.showId, p) } : { episode: false, creditsAt: null };
-    }),
-    episodeProgress: said(titleRows(profileId, true), (key, p) => {
-      const [imdbId, season, episode] = key.split(":");
-      return stream({ imdbId, season: Number(season), episode: Number(episode) }, p);
-    }),
-    streamProgress: said(titleRows(profileId, false), (imdbId, p) => stream({ imdbId }, p)),
-  };
+  const { episode, creditsAt } = what();
+  return episode ? isDone(p, { episode, creditsAt }) : inCredits(p, creditsAt);
 };
 
 // One title's shared history row as stored ("tt123" / "tt123:1:4"), marks
@@ -1385,6 +1490,8 @@ const getTitleRow = (profileId, key) => {
   ensureTitles(profileId);
   return stateFor(profileId).titles[key] || null;
 };
+/** All of them, as stored: title key -> row. Read-only. */
+const titlesOf = (profileId) => { ensureTitles(profileId); return stateFor(profileId).titles; };
 
 // The stored play-item for a streamed title: it rebuilds a torrent item after a page
 // refresh, when the client's in-memory pendingItems is gone.
@@ -1405,14 +1512,15 @@ const showHistory = (profileId, imdbId) => showHistories(profileId).get(imdbId) 
 const showHistories = (profileId) => {
   ensureTitles(profileId);
   const out = new Map();
-  for (const [key, t] of Object.entries(stateFor(profileId).titles)) {
+  const state = stateFor(profileId);
+  for (const [key, t] of Object.entries(state.titles)) {
     if (!t || !key.includes(":")) continue;
     const [id, s, e] = key.split(":");
     const season = Number(s);
     const episode = Number(e);
     if (!Number.isFinite(season) || !Number.isFinite(episode)) continue;
     if (!out.has(id)) out.set(id, []);
-    out.get(id).push({ season, episode, position: t.position || 0, finished: !!t.finished, updatedAt: (t.marked && t.markedAt) || t.updatedAt || 0 });
+    out.get(id).push({ season, episode, position: t.position || 0, finished: !!t.finished || [t.itemId, key].some((k) => leftInCredits(state, k, t)), updatedAt: (t.marked && t.markedAt) || t.updatedAt || 0 });
   }
   return out;
 };
@@ -1440,17 +1548,31 @@ const toggleWatchlist = (profileId, item, add) => {
     const identity = identityLib();
     const maps = identity._internals.libraryMaps();
     const deps = { findLibrary: (r) => identity.findLibraryFor(r, maps) };
-    state.watchlist = state.watchlist.filter((e) => !sameIdentity(e, item, deps));
+    // (two folders of one film are two library ids: the card pressed may be the other one's)
+    const known = (e) => (typeof e === "string" ? scanner.findById(e) : e) || {};
+    const it = known(item);
+    const imdbId = it.imdbId || identity.imdbIdFor(it);
+    const twin = (e) => {
+      const o = known(e);
+      if (!imdbId || (o.imdbId || identity.imdbIdFor(o)) !== imdbId) return false;
+      // (two library titles that were given one id by mistake stay two)
+      return typeof e !== "string" || typeof item !== "string" || o.title === it.title || identity.titlesMatch(o.title, o.year, it.title, it.year);
+    };
+    state.watchlist = state.watchlist.filter((e) => !sameIdentity(e, item, deps) && !twin(e));
   }
   store.save(profileId);
   return state.watchlist;
 };
 
-// 1..5 stars; 0/null clears the rating.
+// 1..5 stars; 0/null clears the rating. A title has one rating: what stands under its other
+// id goes (the answer at the end of a film is kept under the library's id, its page rates
+// by the IMDb id, and shows whichever there is).
 const setRating = (profileId, itemId, stars) => {
   bumpSignals(profileId);
   const state = stateFor(profileId);
   const n = Math.round(Number(stars) || 0);
+  const ids = titleIdsOf(profileId, itemId);
+  if (ids.includes(itemId)) for (const id of ids) delete state.ratings[id];
   if (n >= 1 && n <= 5) state.ratings[itemId] = n;
   else delete state.ratings[itemId];
   store.save(profileId);
@@ -1510,14 +1632,27 @@ const getLikedGenres = (profileId) => stateFor(profileId).likedGenres;
 
 // Items for the Continue Watching row: in-progress videos, most recent first, one
 // card per series, nothing finished. The rules live in media/continuerow.js.
-const continueWatching = (profileId) => {
+const continueWatching = (profileId, { allow = null } = {}) => {
   const state = stateFor(profileId);
   // The title view: a library episode first watched as a stream shows up
   // under its library id here, with the stream's position.
   const view = getProgressView(profileId);
-  const items = continueRowLib().pick(Object.entries(view), continueDeps(state, view));
+  const items = continueRowLib().pick(Object.entries(view), continueDeps(state, view), { allow });
   return items.map(realEpisodeName);
 };
+
+// Where a row stands in those rules (continuerow.stageOf): only when that changes does a
+// save change what a Home holds.
+const homeStage = (profileId, itemId, row) => {
+  const e = continueRowLib().resolve(itemId, row, continueDeps(stateFor(profileId)), { keepOwned: true });
+  return continueRowLib().stageOf(row, { episode: !!(e && e.ser), creditsAt: row && e ? e.creditsAt() : null });
+};
+const TICK_GAP_MS = 90 * 1000; // (a player says where it is every few seconds: longer than this apart, it was taken up again)
+// …or one begun earlier is gone on with after something else was played: its card comes first
+// again, and a show's card turns into that episode.
+const takenUpAgain = (profileId, was, is) =>
+  !!was && !!is && is.updatedAt - was.updatedAt > TICK_GAP_MS &&
+  Object.values(stateFor(profileId).progress).some((r) => r.updatedAt > was.updatedAt && r.updatedAt < is.updatedAt);
 
 // The lookups the Continue Watching rules need, over one profile's state.
 const continueDeps = (state, view = null) => {
@@ -1579,6 +1714,16 @@ const libraryCreditsAt = (episodeId, showId, prog) => {
   }
 };
 
+// Is this file of the library watched to the end, by the rule of Continue Watching (stopped in
+// the credits is)? `prog`: the person's row of it.
+const seenThrough = (id, prog) => {
+  if (!prog) return false;
+  if (prog.finished) return true;
+  const it = scanner.findById(id);
+  const episode = !!(it && it.showId);
+  return continueRowLib().isDone(prog, { episode, creditsAt: episode ? libraryCreditsAt(id, it.showId, prog) : null });
+};
+
 // A streamed title's credits, from the skip databases' cached answer for that
 // runtime (never a network call from here).
 const streamCreditsAt = (meta, prog) => {
@@ -1615,8 +1760,10 @@ const nextEpisode = (showId, episodeId) => {
   if (!show || !show.seasons) return null;
   const flat = show.seasons.flatMap((s) => s.episodes);
   const i = flat.findIndex((e) => e.id === episodeId);
-  if (i === -1 || i + 1 >= flat.length) return null;
-  return { ...flat[i + 1], showId: show.id, showTitle: show.title, cover: show.cover };
+  if (i === -1) return null;
+  // (another version of the same episode is not the next one)
+  const next = flat.slice(i + 1).find((e) => e.season !== flat[i].season || e.episode !== flat[i].episode);
+  return next ? { ...next, showId: show.id, showTitle: show.title, cover: show.cover } : null;
 };
 
 // Resolve watchlist entries to card items: local ids via the scanner, stream refs
@@ -1696,7 +1843,9 @@ const clearProgress = (profileId, itemId) => {
   ensureTitles(profileId);
   noteDismissed(state, itemId, titleKeyOf);
   hideSeries(state, itemId);
-  clearTitle(state, itemId, titleKeyOf);
+  // (a film nobody knows the IMDb id of: each of its files has a row of its own)
+  const files = titleKeyOf(itemId, state.streamItems[itemId]) ? null : require("./media/versions").group(itemId);
+  for (const id of files ? files.ids : [itemId]) clearTitle(state, id, titleKeyOf);
   store.save(profileId);
 };
 
@@ -1715,12 +1864,16 @@ const watchHistory = (profileId) => {
   ensureTitles(profileId);
   return watchHistoryLib().list(stateFor(profileId), historyDeps());
 };
+const FORGOTTEN_MAX = 100;
 // One line of it (a film, or a show with all its episodes), or all of it with no key.
 const forgetHistory = (profileId, key = null) => {
   ensureTitles(profileId);
   const state = stateFor(profileId);
   const n = key ? watchHistoryLib().forget(state, key, historyDeps()) : watchHistoryLib().forgetAll(state);
   if (!n) return 0;
+  // (when: minutes of before that a phone still has to deliver do not bring it back. `setProgress`)
+  const kept = key ? Object.entries(state.forgotten || {}).sort((a, b) => b[1] - a[1]).slice(0, FORGOTTEN_MAX) : [];
+  state.forgotten = { ...Object.fromEntries(kept), [key || "all"]: Date.now() };
   bumpSignals(profileId);
   store.save(profileId);
   return n;
@@ -1788,7 +1941,7 @@ const noteDismissed = (state, itemId, keyFor, now = Date.now()) => {
 // When this person last took a title off Continue Watching, by any of its ids (0: never).
 const letGoAt = (profileId, { id = null, imdbId = null } = {}) => {
   const state = stateFor(profileId);
-  return Math.max(0, ...[id, imdbId].filter(Boolean).flatMap((k) => [state.dismissed, state.cwHidden].map((m) => (m && m[k]) || 0)));
+  return Math.max(0, ...[id, imdbId].filter(Boolean).flatMap((k) => [state.dismissed, state.cwHidden, state.upNextAt].map((m) => (m && m[k]) || 0)));
 };
 
 // ---------- marked watched, not watched ----------
@@ -1802,8 +1955,8 @@ const letGoAt = (profileId, { id = null, imdbId = null } = {}) => {
 // It is reversible: the first mark of a row keeps what was there in `prior`
 // ({position, duration, finished, updatedAt}, or null when the mark created the
 // row), and unmarking puts it back. A row finished by real watching (no prior)
-// unmarks by clearing the flag; its position stays, unless it sits in the credits
-// (>95%), where it goes to 0. Real progress after a mark replaces the row wholesale
+// unmarks by clearing the flag; its position stays, unless it sits in the credits,
+// where it goes to 0. Real progress after a mark replaces the row wholesale
 // (setProgress / writeTitle), mark included.
 const snapRow = (r) =>
   r ? { position: r.position || 0, duration: r.duration || 0, finished: !!r.finished, updatedAt: r.updatedAt || 0 } : null;
@@ -1819,8 +1972,9 @@ const markRow = (row, dur, now) => {
   row.markedAt = now;
 };
 
-// true = the mark created this row, so it goes
-const unmarkRow = (row) => {
+// true = the mark created this row, so it goes. `over`: it stands in the end credits
+// without being finished, which every app shows as watched (clientHistory).
+const unmarkRow = (row, over = () => false) => {
   if (row.marked) {
     const prior = row.prior;
     delete row.marked;
@@ -1831,28 +1985,39 @@ const unmarkRow = (row) => {
     row.duration = prior.duration;
     row.finished = !!prior.finished;
     row.updatedAt = prior.updatedAt;
-    return false;
-  }
-  if (row.finished) {
+  } else if (row.finished) {
     row.finished = false;
     if (row.duration > 0 && row.position / row.duration > 0.95) row.position = 0;
   }
+  if (over(row)) row.position = 0;
   return false;
+};
+
+// The rows played under each title, `itemId`'s own with them: one walk of the history,
+// however many episodes are marked at once.
+const rowsByTitle = (state, keyFor) => {
+  const by = new Map();
+  const rowsOf = (key, itemId) => {
+    const ids = by.get(key);
+    if (!ids) by.set(key, [itemId]);
+    else if (!ids.includes(itemId)) ids.push(itemId);
+    return by.get(key);
+  };
+  for (const id of Object.keys(state.progress || {})) {
+    const key = keyFor(id, state.streamItems && state.streamItems[id]);
+    if (key) rowsOf(key, id);
+  }
+  return rowsOf;
 };
 
 // Pure over the state + a key resolver (like clearTitle): the row played
 // under `itemId`, every alias of the same title, and the title row itself.
-const markTitle = (state, itemId, watched, opts, keyFor) => {
-  const { duration, meta, now = Date.now() } = opts || {};
+const markTitle = (state, itemId, watched, opts, keyFor, rowsOf = rowsByTitle(state, keyFor)) => {
+  const { duration, meta, now = Date.now(), over = () => false } = opts || {};
   const dur = Number.isFinite(duration) && duration > 0 ? Math.floor(duration) : 1;
   if (meta && typeof meta === "object" && /^(torrent|stream)\|/.test(itemId)) state.streamItems[itemId] = meta;
   const key = keyFor(itemId, state.streamItems[itemId]);
-  const ids = new Set([itemId]);
-  if (key) {
-    for (const id of Object.keys(state.progress || {})) {
-      if (keyFor(id, state.streamItems && state.streamItems[id]) === key) ids.add(id);
-    }
-  }
+  const ids = key ? rowsOf(key, itemId) : [itemId];
   if (watched) {
     const base = key && state.titles[key];
     if (!state.progress[itemId]) {
@@ -1877,20 +2042,20 @@ const markTitle = (state, itemId, watched, opts, keyFor) => {
   }
   for (const id of ids) {
     const row = state.progress[id];
-    if (row && unmarkRow(row)) {
+    if (row && unmarkRow(row, (r) => over(id, r))) {
       delete state.progress[id];
       if (id.startsWith("stream|")) delete state.streamItems[id];
     }
   }
-  if (key && state.titles[key] && unmarkRow(state.titles[key])) delete state.titles[key];
+  if (key && state.titles[key] && unmarkRow(state.titles[key], (r) => over(key, r))) delete state.titles[key];
 };
 
 // Unmark, then lay the client's own snapshot (what it saw before it marked) over the
 // row it names: the snapshot wins for that row, the server's `prior` rule covers
 // every alias. A null snapshot means "nothing was there", which the prior rule
 // already handles.
-const restoreTitle = (state, itemId, snap, opts, keyFor) => {
-  markTitle(state, itemId, false, opts, keyFor);
+const restoreTitle = (state, itemId, snap, opts, keyFor, rowsOf) => {
+  markTitle(state, itemId, false, opts, keyFor, rowsOf);
   if (!snap || typeof snap !== "object") return;
   const num = (v) => (Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0);
   const row = {
@@ -1910,10 +2075,11 @@ const markProgress = (profileId, entries) => {
   bumpSignals(profileId); // the recommender's cache stamp only — not a watch
   const state = stateFor(profileId);
   ensureTitles(profileId);
+  const rowsOf = rowsByTitle(state, titleKeyOf);
   for (const e of entries) {
     const opts = { duration: e.duration, meta: e.meta };
-    if (!e.watched && "restore" in e) restoreTitle(state, e.itemId, e.restore, opts, titleKeyOf);
-    else markTitle(state, e.itemId, !!e.watched, opts, titleKeyOf);
+    if (!e.watched && "restore" in e) restoreTitle(state, e.itemId, e.restore, opts, titleKeyOf, rowsOf);
+    else markTitle(state, e.itemId, !!e.watched, { ...opts, over: (id, row) => leftInCredits(state, id, row) }, titleKeyOf, rowsOf);
   }
   store.save(profileId);
 };
@@ -1921,7 +2087,13 @@ const markProgress = (profileId, entries) => {
 // Which file of a title this person plays, when the library holds several
 // (media/versions.js finds the title's key and checks the file is still there).
 const chosenVersions = () => new Set(Object.values(store.data.state || {}).flatMap((s) => Object.values((s && s.versions) || {})));
-const versionFor = (profileId, key) => (profileId && exists(profileId) && stateFor(profileId).versions[key]) || null;
+// (`ids`, the files of the title: one of them chosen under another key, before the server learnt or
+// corrected which title it is, is the chosen one still)
+const versionFor = (profileId, key, ids) => {
+  if (!profileId || !exists(profileId)) return null;
+  const { versions } = stateFor(profileId);
+  return versions[key] || Object.values(versions).find((id) => ids.includes(id)) || null;
+};
 const setVersion = (profileId, key, itemId) => {
   const { versions } = stateFor(profileId);
   if ((versions[key] || null) === (itemId || null)) return;
@@ -1934,16 +2106,26 @@ const setVersion = (profileId, key, itemId) => {
 // the card's id is the NEXT episode's, while the progress row that spawns it lives
 // under the PREVIOUS one. Stored per (show, episode): watching past the dismissed
 // episode changes the candidate and un-hides it. `hidden` false: the way back.
+// (Filed under its number and not its file, which may be downloaded again, or deleted, before
+// the show is watched again; and with the time: watched again after it, it is offered again.)
+// `upNextAt`: when, so that "Ready to watch" does not bring the show back at once (letGoAt).
 const dismissUpNext = (profileId, showId, episodeId, hidden = true) => {
   bumpSignals(profileId); // Continue Watching changes: the Home memo's stamp for this profile
   const state = stateFor(profileId);
-  if (hidden) state.upNextDismissed[String(showId)] = String(episodeId);
-  else delete state.upNextDismissed[String(showId)];
+  const ep = scanner.findById(episodeId);
+  const [season, episode] = ep ? [ep.season, ep.episode] : String(episodeId).split("|").slice(2); // ("stream|tt…|1|7": one that is not here)
+  const id = season != null && episode != null ? `stream|${Date.now()}|${season}|${episode}` : String(episodeId);
+  if (!state.upNextAt) state.upNextAt = {};
+  for (const [map, value] of [[state.upNextDismissed, id], [state.upNextAt, Date.now()]]) {
+    if (hidden) map[String(showId)] = value;
+    else delete map[String(showId)];
+  }
   store.save(profileId);
 };
 
 module.exports = {
   versionFor,
+  streamCreditsAt,
   chosenVersions,
   setVersion,
   PREF_SWITCHES,
@@ -2008,15 +2190,18 @@ module.exports = {
   tasteCounts,
   signalsStamp,
   letGoAt,
+  seenThrough,
   stateStamp,
   remove,
   setProgress,
   getProgress,
   stateOf,
   getProgressView,
+  getSeenView,
   clientHistory,
   getStreamItem,
   getTitleRow,
+  titlesOf,
   getStreamItems,
   getWatchlist,
   streamEpisodeProgress,
@@ -2029,6 +2214,8 @@ module.exports = {
   forgetHistory,
   toggleWatchlist,
   continueWatching,
+  homeStage,
+  takenUpAgain,
   watchlistItems,
   nextEpisode,
   realEpisodeName,

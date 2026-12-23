@@ -11,11 +11,15 @@
 //   3. inside a step: a season pack ALREADY downloading (one more file costs
 //      nothing), then the best seeded by order of magnitude, then the list's
 //      own ranking;
-//   4. at most MAX_SOURCES copies per job; then it waits and tries again later.
+//   4. of about the size asked for; an ordinary copy (ORDINARY_BYTES) far smaller than
+//      that, as every copy is beside a remux of 60 GB, when nothing nearer is left;
+//   5. at most MAX_SOURCES copies per job; then it waits and tries again later.
 "use strict";
 const path = require("path");
+const config = require("../config");
 
 const MAX_SOURCES = 4;        // the original + three others
+const ORDINARY_BYTES = { movie: 1e9, show: 200e6 };
 
 const lc = (s) => String(s || "").toLowerCase();
 
@@ -59,21 +63,23 @@ const chooseFallback = ({ job, streams, tried, exclude, live, accept, original }
   const reportsSeeders = list.some((s) => (s.seeders || 0) > 0);
   const skipped = { tried: 0, bad: 0, kind: 0, size: 0, dead: 0, busy: 0, lang: 0 };
   const ok = [];
+  const small = [];
   list.forEach((s, rank) => {
     const h = lc(s.infoHash);
     if (h === own || triedSet.has(h) || never.has(h)) { skipped.tried++; return; }
     if (s.badHere) { skipped.bad++; return; }
     if (s.cam || s.prerelease || (s.dubbed && !me.dubbed && !job.dubbed)) { skipped.kind++; return; }
     if (!(s.sizeBytes > 0)) { skipped.size++; return; }               // the disk gate could not count it
-    if (size > 0 && (s.sizeBytes < size * 0.25 || s.sizeBytes > size * 3)) { skipped.size++; return; }
+    const far = size > 0 && s.sizeBytes < size * 0.25;
+    if (size > 0 && (s.sizeBytes > size * 3 || (far && s.sizeBytes < ORDINARY_BYTES[job.type === "show" ? "show" : "movie"]))) { skipped.size++; return; }
     if (reportsSeeders && !(s.seeders > 0)) { skipped.dead++; return; }
     if (liveFiles.has(`${h}|${s.fileIdx || 0}`)) { skipped.busy++; return; }
     if (accept && !accept(s)) { skipped.lang++; return; }
-    ok.push({ s, rank });
+    (far ? small : ok).push({ s, rank });
   });
   const want = resolutionOf(job.quality || me.quality);
-  for (const step of steps(want)) {
-    let pool = ok.filter(({ s }) => step == null || resolutionOf(s.quality) === step);
+  for (const from of [ok, small]) for (const step of steps(want)) {
+    let pool = from.filter(({ s }) => step == null || resolutionOf(s.quality) === step);
     // one step UP only when it is not much bigger than what was asked for
     if (want && step && LADDER.indexOf(step) > LADDER.indexOf(want) && size > 0) pool = pool.filter(({ s }) => s.sizeBytes <= size * 1.5);
     // burned-in subtitles only when nothing clean is left at this step
@@ -98,24 +104,40 @@ const chooseFallback = ({ job, streams, tried, exclude, live, accept, original }
 };
 
 // ---------- is this the right file? ----------
-const VIDEO = [".mkv", ".mp4", ".m4v", ".avi", ".mov", ".webm", ".ts", ".m2ts", ".wmv", ".mpg", ".mpeg"];
+// (what the library lists: a .ts or .wmv would land and never be seen there)
+const VIDEO = config.VIDEO_EXTENSIONS;
 const DANGER = [".exe", ".scr", ".bat", ".cmd", ".com", ".lnk", ".msi", ".vbs", ".js", ".jar", ".apk", ".ps1"];
 const ARCHIVE = /\.(zip|rar|7z|r\d\d|tar|gz)$/i;
-const JUNK = /(^|[\s._\-\[(\\/])(sample|trailer|teaser|extras?|featurettes?|behind[\s._-]the[\s._-]scenes|deleted[\s._-]scenes|bonus)($|[\s._\-\])\\/])/i;
+const JUNK = /(?<![^\s._\-\[(\\/])(?:sample|trailer|teaser|extras?|featurettes?|behind[\s._-]the[\s._-]scenes|deleted[\s._-]scenes|bonus)(?![^\s._\-\])\\/])/gi;
 const MIN_FILM_BYTES = 150e6;   // a real film is never under this, even at 480p
 const MIN_EPISODE_BYTES = 30e6; // …an episode, at 480p, half an hour
 
 const isVideo = (f) => VIDEO.includes(path.extname(String(f.path || "")).toLowerCase());
-const isJunk = (f) => JUNK.test(String(f.path || "").replace(/\.[a-z0-9]{2,4}$/i, ""));
+const plain = (s) => lc(s).replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+// A sample or an extra, by its name: not by a word of the title itself ("Extras", "Trailer
+// Park Boys"), nor by the folder everything lies in ("Film (2010) + Extras (1080p)/Film
+// (2010).mkv"), which is the first `shared` characters of the path.
+const isJunk = (f, title = "", shared = 0) => {
+  const own = ` ${plain(title)} `;
+  const words = String(f.path || "").slice(shared).replace(/\.[a-z0-9]{2,4}$/i, "").match(JUNK);
+  return !!words && words.some((w) => !own.includes(` ${plain(w)} `));
+};
+const sharedFolder = (files) => {
+  const dirs = files.map((f) => String(f.path || "").replace(/[^\\/]*$/, ""));
+  let n = 0;
+  for (let i = 0; i < dirs[0].length && dirs.every((d) => d[i] === dirs[0][i]); i++) if (/[\\/]/.test(dirs[0][i])) n = i + 1;
+  return n;
+};
 // Does the name say which episode it is? true / false / null (it does not say).
 const episodeMatch = (f, season, episode) => {
   const name = path.basename(String(f.path || ""));
   const s = Number(season);
   const e = Number(episode);
   if (!(s > 0) || !(e > 0)) return null;
-  // (a double episode is "E03E04", "E03-E04" or "E03-04" — never the
-  // ".1080" of "S01E02.1080p", which once read as episodes 2 to 108)
-  const all = [...name.matchAll(/s(\d{1,2})[\s._-]*e(\d{1,3})(?:(?:-?e|-)(\d{1,3})(?![\dp]))?/gi)];
+  // (a double episode is "E03E04", "E03-E04" or "E03-04", and cartoons come three and four
+  // to a file: the last number counts — never the ".1080" of "S01E02.1080p", which once
+  // read as episodes 2 to 108)
+  const all = [...name.matchAll(/s(\d{1,2})[\s._-]*e(\d{1,3})(?:(?:-?e|-)(\d{1,3})(?![\dp]))*/gi)];
   const x = [...name.matchAll(/(?:^|[^0-9a-z])(\d{1,2})x(\d{2,3})(?:[^0-9]|$)/gi)];
   if (!all.length && !x.length) return null;
   for (const m of all) {
@@ -131,7 +153,7 @@ const episodeMatch = (f, season, episode) => {
 // The files a torrent turned out to have → is the file we were told to fetch
 // the right one?
 //   files  [{ index (1-based), path, length }]
-//   job    { type, season, episode, sizeBytes (listed), fileIndex (wanted) }
+//   job    { type, title, season, episode, sizeBytes (listed), fileIndex (wanted) }
 // → { verdict: "ok" | "switch" | "fake", fileIndex, why }
 const checkFiles = (files, job) => {
   const list = (files || []).filter((f) => f && f.index > 0);
@@ -144,10 +166,12 @@ const checkFiles = (files, job) => {
   const allVideos = list.filter(isVideo);
   const listed = Number(job.sizeBytes) > 0 && !(allVideos.length > 1 && Number(job.sizeBytes) >= total * 0.9) ? Number(job.sizeBytes) : 0;
   const bigEnough = (f) => (listed > 0 ? f.length >= listed * 0.25 : true);
-  const videos = allVideos.filter((f) => !isJunk(f));
+  const shared = sharedFolder(list);
+  const junk = (f) => isJunk(f, job.title, shared);
+  const videos = allVideos.filter((f) => !junk(f));
   const bySize = (a, b) => b.length - a.length;
   const wanted = list.find((f) => f.index === Number(job.fileIndex));
-  const right = (f) => f && isVideo(f) && !isJunk(f) && bigEnough(f) && (!show || episodeMatch(f, job.season, job.episode) !== false);
+  const right = (f) => f && isVideo(f) && !junk(f) && bigEnough(f) && (!show || episodeMatch(f, job.season, job.episode) !== false);
   if (right(wanted)) return { verdict: "ok", fileIndex: wanted.index, why: null };
 
   // the right file is another one in the same torrent
@@ -163,37 +187,42 @@ const checkFiles = (files, job) => {
   }
   if (pick && (!wanted || pick.index !== wanted.index)) {
     const why = !wanted ? "the file it was listed with is not in the torrent"
-      : isJunk(wanted) && isVideo(wanted) ? "the listed file is a sample or an extra"
+      : junk(wanted) && isVideo(wanted) ? "the listed file is a sample or an extra"
       : !isVideo(wanted) ? "the listed file is not a video"
       : !bigEnough(wanted) ? "the listed file is far smaller than it should be"
       : "the listed file is another episode";
     return { verdict: "switch", fileIndex: pick.index, why };
   }
 
+  // the listed file names this very episode, and only the episode's own title makes it
+  // look like an extra ("S02E07 The Trailer")
+  if (show && !pick && wanted && isVideo(wanted) && bigEnough(wanted) && episodeMatch(wanted, job.season, job.episode) === true && !/sample/i.test(path.basename(String(wanted.path)))) return { verdict: "ok", fileIndex: wanted.index, why: null };
+
   // nothing in it is the real thing: a fake
   const biggest = list.slice().sort(bySize)[0];
   const ext = path.extname(String(biggest.path || "")).toLowerCase();
   if (DANGER.includes(ext)) return { verdict: "fake", fileIndex: null, why: `it is a program (${ext}), not a video` };
-  if (!allVideos.length) return { verdict: "fake", fileIndex: null, why: ARCHIVE.test(String(biggest.path || "")) ? "it is a packed archive, not a video" : "there is no video in it" };
+  if (!allVideos.length) return { verdict: "fake", fileIndex: null, why: ARCHIVE.test(String(biggest.path || "")) ? "it is a packed archive, not a video" : "there is no video in it that the library can show" };
   if (!videos.length) return { verdict: "fake", fileIndex: null, why: "its only video is a sample" };
   if (listed > 0 && !videos.some(bigEnough)) return { verdict: "fake", fileIndex: null, why: "its video is far smaller than the copy was listed as — a sample or a fake" };
   // a video, but not clearly this one: take what was listed (most packs name
   // their episodes; when this one does not, the listing is the best answer)
   if (show && !videos.some((f) => episodeMatch(f, job.season, job.episode) !== false)) return { verdict: "fake", fileIndex: null, why: "this episode is not in it" };
-  if (wanted && isVideo(wanted) && !isJunk(wanted)) return { verdict: "ok", fileIndex: wanted.index, why: null };
+  if (wanted && isVideo(wanted) && !junk(wanted)) return { verdict: "ok", fileIndex: wanted.index, why: null };
   return { verdict: "switch", fileIndex: videos.sort(bySize)[0].index, why: "the listed file is not the video" };
 };
 
 // After the bytes are in: what the file itself says (media/downloads.js seams.probe:
 // { video: bool, duration: s, invalid: bool }). → null when it is fine, else why it
-// is not a film. A probe that timed out is never held against a copy.
+// is not a film. A probe that timed out is never held against a copy. `job.minutes`: how
+// long the catalogue says the film is (0: not known): a short film is short.
 const checkProbe = (facts, job, sizeBytes = 0) => {
   if (!facts) return null;
   if (facts.invalid) return "the file is damaged or not a video at all";
   if (!facts.video) return "it has no picture";
   const d = Number(facts.duration) || 0;
   // a sample: short AND small (a real short episode is still a normal size)
-  const floor = job.type === "show" ? 90 : 10 * 60;
+  const floor = job.type === "show" ? 90 : Math.min(10 * 60, job.minutes > 0 ? job.minutes * 30 : Infinity);
   if (d > 0 && d < floor && (Number(sizeBytes) || 0) < 300e6) return `it is only ${Math.max(1, Math.round(d / 60))} min long — a sample, not the ${job.type === "show" ? "episode" : "film"}`;
   return null;
 };

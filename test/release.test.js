@@ -108,8 +108,9 @@ test("redaction: secrets as whole tokens and URL credentials never reach the out
   assert.equal(red("https://user:ghp_abc@github.com/a/b.git"), "https://***@github.com/a/b.git");
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rel-secrets-"));
   try {
-    fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify({ adminPassword: "adm-PW-1" }));
-    fs.writeFileSync(path.join(dir, ".env"), "AURORA_ADMIN_PASSWORD='env-PW-2'\n");
+    // (as Notepad and PowerShell's ">" save them)
+    fs.writeFileSync(path.join(dir, "config.json"), "\uFEFF" + JSON.stringify({ adminPassword: "adm-PW-1" }));
+    fs.writeFileSync(path.join(dir, ".env"), "\uFEFFAURORA_ADMIN_PASSWORD='env-PW-2'\n", "utf16le");
     fs.mkdirSync(path.join(dir, "tv-native", "android"), { recursive: true });
     fs.writeFileSync(path.join(dir, "tv-native", "android", "keystore.properties"), "storeFile=aurora.keystore\nstorePassword=store-PW-3\nkeyAlias=aurora\nkeyPassword=key-PW-4\n");
     const s = R.collectSecrets([dir], dir);

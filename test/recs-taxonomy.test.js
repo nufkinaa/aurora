@@ -91,6 +91,38 @@ test("themes: the synopsis alone counts a little, and lifts a single keyword", (
   assert.equal(both.heist, 1);
 });
 
+test("themes: a keyword counts where one of its words begins with the fragment, not where it hides in another word", () => {
+  const has = (k) => Object.keys(tax.themesOf({ keywords: [k] }));
+  assert.deepEqual(has("atheist"), []);
+  assert.ok(has("diamond heist").includes("heist") && has("heist planning").includes("heist"));
+  assert.ok(has("zombie apocalypse").includes("post-apocalypse") && has("teen superhero").includes("superhero") && has("space centre").includes("space"));
+});
+
+test("themes: a synopsis is read in every form a word comes in, and in no other word", () => {
+  const says = {
+    kidnapping: ["her daughter is kidnapped", "the kidnappers call", "a kidnapping gone wrong"],
+    "con-artist": ["a swindler charms a widow", "two con men", "a pair of con artists", "swindled out of a fortune"],
+    grief: ["a mourning father", "she mourns her sister"],
+    magic: ["a young sorcerer", "the sorceress returns", "a world of sorcery"],
+    period: ["a penniless aristocrat", "an aristocratic family"],
+    dystopia: ["in a dystopian future"],
+    political: ["corrupt politicians"],
+    "drug-trade": ["two drug dealers", "the drug lords of Medellin"],
+    survival: ["how he survives the winter", "those who survived"],
+    "time-travel": ["a time-traveling fighter pilot", "a time traveller from 2043", "caught in time loops"],
+    manhunt: ["two fugitives"],
+    "serial-killer": ["on the trail of serial killers"],
+    disappearance: ["unexplained disappearances"],
+    detective: ["his investigations lead him to Paris"],
+    heist: ["daring heists", "a string of bank robberies"],
+    terrorism: ["a bomb on a bus", "the bombing of a train", "hijackers take a plane"],
+  };
+  for (const [slug, lines] of Object.entries(says)) {
+    for (const overview of lines) assert.equal(tax.themesOf({ overview })[slug], 0.4, `${overview}: ${slug}`);
+  }
+  for (const overview of ["a love story in Bombay", "a blonde bombshell", "a bombastic host"]) assert.equal(tax.themesOf({ overview }).terrorism, undefined, overview);
+});
+
 test("themes: a mood, a setting and a plot can all be read off one title", () => {
   const t = tax.themesOf({
     keywords: ["dystopia", "totalitarianism", "slow burn", "philosophical", "artificial intelligence (a.i.)", "android"],

@@ -72,8 +72,9 @@ const HOSTS = {
   "v3-cinemeta.strem.io": { concurrency: 6 },
   "api.tvmaze.com": { concurrency: 4 }, // 20 calls / 10 s per address
   // the language model (lib/llm.js): a mood search is FOUR short parallel calls
-  // (media/ai.js), beside one subtitle batch and the odd healer note
-  "openrouter.ai": { concurrency: 6, timeoutMs: 60000, retries: 0 },
+  // (media/ai.js), beside one subtitle batch and the odd healer note. Six places were one
+  // person and a half: of four who asked in the same few seconds the last was refused.
+  "openrouter.ai": { concurrency: 32, timeoutMs: 60000, retries: 0 },
   "oauth2.googleapis.com": { concurrency: 4, retries: 0 },
   "www.googleapis.com": { concurrency: 4, retries: 0 },
   "ntfy.sh": { concurrency: 2, retries: 0 },
@@ -490,6 +491,8 @@ const statusError = (host, status, url) => {
 //               catalogue SEARCHES, often slower than a page waits while the host is
 //               fine: typing one word makes five of them in a second, enough to open
 //               the breaker for the title pages too. Real failures still count.
+//   trim        (value) => void: takes out of a fresh answer what no caller of this url
+//               reads, before it is kept and handed to the others
 //   + every fetch() option
 const json = (url, opts = {}) => {
   const host = hostOf(url);
@@ -516,17 +519,18 @@ const json = (url, opts = {}) => {
     rec = { late: false, q: null, at: clock.now() };
     const r = rec;
     r.q = (async () => {
-      const { ttlMs: _a, staleMs: _b, negativeMs: _c, cacheKey: _k, deadlineMs: _d, strike: _s, ...fo } = opts;
+      const { ttlMs: _a, staleMs: _b, negativeMs: _c, cacheKey: _k, deadlineMs: _d, strike: _s, trim, ...fo } = opts;
       const res = await run(url, { ...fo, method: "GET" });
       if (res.status === 404 || res.status === 410) {
         if (negMs) cachePut(key, { at: clock.now(), ttl: negMs, stale: 0, neg: true, status: res.status, z: null, bytes: 256 });
         throw statusError(host, res.status, url);
       }
       if (!res.ok) throw statusError(host, res.status, url);
-      const text = await res.text();
+      let text = await res.text();
       // parsed once here; the FIRST caller gets this object, any other one
       // parses its own copy from the text (nobody can change another's)
       try { r.first = JSON.parse(text); } catch { throw new UpstreamError("status", host, `${host}: answer is not JSON`, 502); }
+      if (trim) { trim(r.first); text = JSON.stringify(r.first); }
       if (ttl) { const z = pack(text); cachePut(key, { at: clock.now(), ttl, stale, neg: false, status: res.status, z, bytes: z.length + 256 }); }
       if (r.late) h.n.lateFills++;
       return text;

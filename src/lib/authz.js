@@ -47,6 +47,11 @@ const setSessionCookie = (req, res, sid, { visit = visitOnly(req) } = {}) => {
 const clearSessionCookie = (req, res) => {
   res.setHeader("Set-Cookie", `${COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`);
 };
+// The cookie of somebody who keeps coming back is given again, for 90 days from now.
+const renewCookie = (req, res) => {
+  const sid = readCookie(req);
+  if (sid && sessions.get(sid) && sessions.cookieDue(sid)) setSessionCookie(req, res, sid, { visit: false });
+};
 
 // Cookie first (browsers), X-Session header second (the TV app: RN cookies are
 // unreliable across restarts). Works on a plain http.IncomingMessage too (the
@@ -130,11 +135,26 @@ const trustedForReset = (s, now = Date.now()) => {
   return { ok: true, why: "trusted" };
 };
 
+// An unlock token for the device that has just signed in with `sid`, or that asks as this
+// profile: it ends when that sign-in is ended from the list of devices.
+const tokenFor = (req, id, sid = null) => {
+  const s = sid ? null : sessionFor(req);
+  return sessions.holdToken(sid || (s && s.profile.id === id ? s.sessionKey : ""), profiles.issueToken(id));
+};
+
 // May this request touch this profile's data? Only "closed" mode asks for a session.
 const profileAllowed = (req, profileId) => {
   if (authmodeLib().get() !== "closed") return true;
   const s = sessionFor(req);
   return !!s && s.profile.id === profileId;
+};
+
+// May this request do something in this person's name? What opening their profile takes
+// (routes/profiles.js gate): their sign-in, or their unlock token when they have a password.
+const mayActAs = (req, profileId) => {
+  if (!profileId || !profileAllowed(req, profileId) || profiles.isLocked(profileId)) return false;
+  const s = sessionFor(req);
+  return (!!s && s.profile.id === profileId) || !profiles.isProtected(profileId) || profiles.tokenValid(profileId, req.get("X-Profile-Token"));
 };
 
 // Whose request this is. On a closed server: the session's person, whatever it says. Where the
@@ -155,7 +175,10 @@ module.exports = {
   keepSaid, visitOnly, wallSession,
   setSessionCookie,
   clearSessionCookie,
+  renewCookie,
   sessionFor,
+  tokenFor,
   profileAllowed,
   askerId,
+  mayActAs,
 };

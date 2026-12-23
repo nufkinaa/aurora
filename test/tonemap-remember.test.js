@@ -8,8 +8,12 @@
 // is the measured one.
 const { test, beforeEach, after } = require("node:test");
 const assert = require("node:assert");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
 
 const tonemap = require("../src/media/tonemap");
+const dv5 = require("../src/media/dv5");
 const config = require("../src/config");
 const { io, restart, SETTLED_AFTER, CAL_SHORT, CAL_LONG, CAL_W, CAL_H } = tonemap._internals;
 
@@ -176,5 +180,75 @@ test("a kept file that is damaged, from another version, or without a speed is i
     restart(); runs = []; speeds = [205];
     const s = await silent(() => tonemap.probeSupport());
     assert.deepEqual([s.ok, s.mpps, runs.length], [true, 205, 3], bad.slice(0, 30));
+  }
+});
+
+// ---------- an answer that belongs to a busy moment ----------
+const cpuwork = require("../src/media/cpuwork");
+const AGAIN = 5 * 60 * 1000;
+// (five minutes on, and whatever that sets going)
+const later = async (t) => { await silent(async () => { t.mock.timers.tick(AGAIN); for (let i = 0; i < 50; i++) await settle(); }); };
+
+test("a chain that failed in a busy moment is tried again until it runs: the films after that have their colours without a restart", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const said = [];
+  const log = console.log;
+  console.log = (s) => said.push(s);
+  try {
+    speeds = [null];
+    assert.equal((await tonemap.probeSupport()).ok, false);
+    await later(t); // …still busy
+    assert.equal(tonemap.supportNow().ok, false);
+  } finally { console.log = log; }
+  assert.equal(said.length, 1, "said once");
+  speeds = [210];
+  const { busy } = cpuwork.viewer;
+  cpuwork.viewer.busy = () => true;
+  runs = [];
+  try { await later(t); } finally { cpuwork.viewer.busy = busy; }
+  assert.deepEqual(runs, [], "not beside somebody's encode");
+  await later(t);
+  assert.deepEqual([tonemap.supportNow().ok, (await tonemap.probeSupport()).mpps], [true, 210]);
+  await settle();
+  assert.equal(kept().mpps, 210);
+  runs = [];
+  await later(t);
+  assert.deepEqual(runs, [], "answered: not asked again");
+});
+
+test("ffmpeg did not come up with its list of filters: asked again; a list without them is an answer", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  filtersText = null;
+  assert.equal((await silent(() => tonemap.probeSupport())).ok, false);
+  filtersText = FILTERS;
+  await later(t);
+  assert.equal(tonemap.supportNow().ok, true);
+
+  restart(); disk.clear();
+  filtersText = " T.. scale             V->V       Scale the input video size.\n";
+  assert.equal((await silent(() => tonemap.probeSupport())).ok, false);
+  filterCalls = 0;
+  await later(t);
+  assert.equal(filterCalls, 0);
+});
+
+test("the same for Dolby Vision profile 5's chain", async (t) => {
+  const cache = config.CACHE_DIR;
+  config.CACHE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-dv5-again-"));
+  try {
+    filtersText = FILTERS + dv5.FILTERS.map((f) => ` T.. ${f}             V->V       x\n`).join("");
+    await silent(() => tonemap.probeSupport());
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const { runChain } = io;
+    io.runChain = async () => null;
+    assert.deepEqual(await silent(() => tonemap.probeDv5()), { ok: false, why: "chain failed" });
+    io.runChain = runChain;
+    speeds = [200];
+    await later(t);
+    for (const until = Date.now() + 5000; Date.now() < until && !(await tonemap.probeDv5()).ok;) await settle(); // (it writes its table to the disk first)
+    assert.equal((await tonemap.probeDv5()).ok, true);
+  } finally {
+    fs.rmSync(config.CACHE_DIR, { recursive: true, force: true });
+    config.CACHE_DIR = cache;
   }
 });

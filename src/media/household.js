@@ -83,6 +83,22 @@ const cleanTitle = (t) => {
 const make = (deps) => {
   const { store } = deps;
   const now = () => deps.now();
+  // A library film recommended before its IMDb id was known goes by that id from the
+  // moment the server learns it: its page, "Not for me" and the next send all ask by it.
+  let keyed = null;
+  const rekey = (recs) => {
+    const at = deps.idsRev();
+    if (at === keyed) return;
+    keyed = at;
+    for (const r of [...recs]) {
+      const imdbId = r && String(r.key).startsWith("lib:") ? deps.imdbIdOf(r.title.id) : null;
+      if (!imdbId) continue;
+      const twin = recs.find((o) => o && o.key === imdbId && o.from === r.from && o.to === r.to);
+      if (twin) { twin.dismissedAt = twin.dismissedAt || r.dismissedAt; recs.splice(recs.indexOf(r), 1); continue; }
+      r.key = imdbId;
+      r.title = { ...r.title, imdbId, key: imdbId };
+    }
+  };
   const data = () => {
     const d = store.data;
     if (!d || typeof d !== "object") store.data = blank();
@@ -90,6 +106,7 @@ const make = (deps) => {
     if (!Array.isArray(s.recs)) s.recs = [];
     if (!s.sends || typeof s.sends !== "object") s.sends = {};
     if (!s.settings || typeof s.settings !== "object") s.settings = {};
+    rekey(s.recs);
     return s;
   };
   // per recipient: moves on every change that can change what they see
@@ -141,7 +158,8 @@ const make = (deps) => {
       : `You've sent a lot this hour — you can recommend more in ${waitWords(w.ms)}`;
 
   // ---------- what a person has done with a title ----------
-  // deps.titleState(profileId, title) -> { inList, watching, watched }
+  // deps.titleState(profileId, title) -> { inList, watching, watched, gone }
+  // gone: only the library had it, and it has left the library (there is nothing to open)
   const stateOf = (pid, title) => {
     try { return deps.titleState(pid, title) || {}; } catch { return {}; }
   };
@@ -220,6 +238,7 @@ const make = (deps) => {
     const refused = [];
     const t = now();
     const touched = new Set();
+    const heard = new Set(); // who is told
     for (const to of ids) {
       const p = personOf(to);
       if (!p || to === from || p.locked) {
@@ -237,14 +256,19 @@ const make = (deps) => {
           continue;
         }
       }
+      const muted = settingsOf(to).muted.includes(from);
       const mine = existing(from, to, title.key);
-      if (mine) {
-        // the same title again: the note is updated, nothing is counted
+      if (mine && (muted || !mine.muted)) {
+        // the same title again: the note is updated, nothing is counted. They hear of it
+        // when there is something new to read, and they would find it
+        const news = !!note && note !== mine.note;
         if (note) mine.note = note;
         mine.updatedAt = t;
         mine.title = { ...mine.title, ...title };
         sent.push({ to, name: p.name, updated: true });
+        if (muted) continue;
         touched.add(to);
+        if (news && visible(to).some((g) => g.key === title.key)) heard.add(to);
         continue;
       }
       if (stateOf(to, title).watched) {
@@ -256,7 +280,7 @@ const make = (deps) => {
         refused.push({ to, name: p.name, reason: "limit", line: limitLine(w, p.name), waitMin: minutes(w.ms) });
         continue;
       }
-      const muted = settingsOf(to).muted.includes(from);
+      if (mine) data().recs.splice(data().recs.indexOf(mine), 1); // (sent while they had the sender muted: it arrives now)
       data().recs.push({
         id: `${t.toString(36)}${Math.random().toString(36).slice(2, 8)}`,
         from, to, key: title.key, title, note, at: t,
@@ -265,13 +289,16 @@ const make = (deps) => {
       const log = (data().sends[from] = sendsOf(from));
       log.push({ to, at: t });
       sent.push({ to, name: p.name, updated: false });
-      if (!muted) touched.add(to);
+      if (muted) continue;
+      touched.add(to);
+      // (not of a title they said "Not for me" to: it is hidden, whoever sends it)
+      if (!data().recs.some((r) => r.to === to && r.key === title.key && r.dismissedAt)) heard.add(to);
     }
     if (sent.length) {
       prune();
       store.save();
       bump(...touched);
-      for (const to of touched) { try { deps.notify(to, { from: sender.name, title, note }); } catch {} }
+      for (const to of heard) { try { deps.notify(to, { from: sender.name, title, note }); } catch {} }
     }
     return { sent, refused };
   };
@@ -300,7 +327,7 @@ const make = (deps) => {
       // the newest copy of the title's details (a later send may carry a better poster)
       const title = g.recs.reduce((a, r) => ((r.updatedAt || r.at) >= (a.updatedAt || a.at) ? r : a)).title;
       const st = stateOf(to, title);
-      if (st.inList || st.watched || st.watching) continue;
+      if (st.gone || st.inList || st.watched || st.watching) continue;
       if (me.kids && ageOf(to, title) !== "ok") continue;
       const recs = g.recs.sort((a, b) => b.at - a.at);
       out.push({
@@ -364,8 +391,11 @@ const make = (deps) => {
   // Everything this person has been shown counts as looked at (the Show all page).
   const markSeen = (to) => {
     const t = now();
+    const me = personOf(to);
+    // (in Children mode what does not fit was not shown: it stays new)
+    const shown = (r) => !(me && me.kids) || ageOf(to, r.title) === "ok";
     let n = 0;
-    for (const r of data().recs) if (r.to === to && !r.seenAt) { r.seenAt = t; n++; }
+    for (const r of data().recs) if (r.to === to && !r.seenAt && shown(r)) { r.seenAt = t; n++; }
     if (n) { store.save(); bump(to); }
     return { ok: true, n };
   };
@@ -379,10 +409,11 @@ const make = (deps) => {
     const groups = new Map();
     for (const r of data().recs) {
       if (r.from !== from || !alive.has(r.to)) continue;
+      const st = stateOf(r.to, r.title);
+      if (st.gone) continue;
       let g = groups.get(r.key);
       if (!g) groups.set(r.key, (g = { key: r.key, title: r.title, to: [], at: 0 }));
-      const st = r.muted ? {} : stateOf(r.to, r.title);
-      const status = st.watched ? "watched" : st.watching ? "watching" : st.inList ? "added" : r.seenAt || r.dismissedAt ? "seen" : "sent";
+      const status = r.muted ? "sent" : st.watched ? "watched" : st.watching ? "watching" : st.inList ? "added" : r.seenAt || r.dismissedAt ? "seen" : "sent";
       g.to.push({ id: r.to, name: alive.get(r.to).name, status, at: r.at, note: r.note || "", ...(r.lovedAt ? { loved: true } : {}) });
       g.at = Math.max(g.at, r.updatedAt || r.at);
       g.title = r.title;
@@ -453,6 +484,7 @@ const make = (deps) => {
     const d = data();
     const t = now();
     const ids = new Set(people().map((p) => p.id));
+    if (!deps.peopleKnown()) return { removed: 0 };
     const before = d.recs.length;
     let recs = d.recs.filter((r) => r && typeof r === "object" && ids.has(r.from) && ids.has(r.to) && t - (r.updatedAt || r.at || 0) < KEEP_DAYS * DAY_MS);
     // bounded: per recipient, then in all — the oldest go first
@@ -508,59 +540,46 @@ const realDeps = () => {
   const realtime = require("../realtime");
   const certOf = (item) => require("../routes/api")._internals.kidsCertOf(item);
 
-  // Everything a person has a relationship with, by title key, worked out once per
-  // profile per change (their own writes move signalsStamp; the library moving moves
-  // scanner.index.version).
-  const memo = new Map(); // profileId -> { stamp, inList:Set, watching:Set, watched:Set }
-  const factsOf = (pid) => {
-    const st = `${profiles.signalsStamp(pid)}|${scanner.index.version}`;
-    const hit = memo.get(pid);
-    if (hit && hit.stamp === st) return hit;
-    const libKeyOf = (id) => {
-      const item = scanner.findById(id);
-      if (!item) return [`lib:${id}`];
-      const show = item.showId ? scanner.findById(item.showId) : null;
-      const t = show || item;
-      const imdb = t.imdbId || identity.imdbIdFor(t);
-      return [`lib:${t.id}`, ...(imdb ? [imdb] : [])];
+  // What one person has done with one title, read from their history as it is kept (by
+  // title: profiles.titlesOf) and asked for only when somebody looks at the answer. (The
+  // apps' view of a history goes over the whole library, for every person asked about.)
+  const begun = (row) => !!row && (row.position > 0 || !!row.finished);
+  // imdbId -> every library item of it (one film in two folders is two of them)
+  let owned = null;
+  let ownedAt = null;
+  const itemsOf = (imdbId) => {
+    const at = identity.ensureStamped();
+    if (at !== ownedAt) {
+      ownedAt = at;
+      owned = new Map();
+      for (const i of scanner.allItems()) if (i.imdbId) owned.set(i.imdbId, [...(owned.get(i.imdbId) || []), i]);
+    }
+    return owned.get(imdbId) || [];
+  };
+  const stateFor = (pid, title) => {
+    const titles = profiles.titlesOf(pid);
+    const { progress, ratings } = profiles.stateOf(pid);
+    const own = title.id ? scanner.findById(title.id) : null;
+    const imdbId = title.imdbId || (own && own.imdbId) || null; // (the library may have learned it since)
+    // every library id of this title: a film's files and a show's own, then its episodes'
+    const libs = [...new Set([own, ...itemsOf(imdbId)])].filter(Boolean);
+    const files = [title.id, ...libs.flatMap((l) => [l.copyOf || l.id, ...scanner.filmCopiesOf(l.copyOf || l.id).map((c) => c.id)])];
+    const ids = [...files];
+    for (const l of libs) for (const season of l.seasons || []) for (const e of season.episodes || []) ids.push(e.id);
+    const row = titles[imdbId] || files.map((k) => progress[k]).filter(Boolean).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0];
+    return {
+      gone: !imdbId && !own,
+      get inList() { return profiles.getWatchlist(pid).some((e) => (typeof e === "string" ? e === imdbId || ids.includes(e) : !!e && !!imdbId && e.imdbId === imdbId)); },
+      get watching() {
+        if (begun(row) || ids.some((k) => begun(progress[k]))) return true;
+        if (title.type === "show" && imdbId) for (const k in titles) if (k.startsWith(`${imdbId}:`) && begun(titles[k])) return true;
+        return false;
+      },
+      // (a rated title has been seen by definition: Home reads it the same way)
+      get watched() { return !!(row && row.finished) || imdbId in ratings || ids.some((k) => k in ratings); },
     };
-    const inList = new Set();
-    for (const e of profiles.getWatchlist(pid) || []) {
-      if (typeof e === "string") for (const k of libKeyOf(e)) inList.add(k);
-      else if (e && e.imdbId) inList.add(e.imdbId);
-    }
-    const watching = new Set();
-    const watched = new Set();
-    const view = profiles.getProgressView(pid) || {};
-    for (const [id, row] of Object.entries(view)) {
-      if (!row) continue;
-      const item = scanner.findById(id);
-      const isEpisode = !!(item && item.showId);
-      const keys = id.startsWith("torrent|") || id.startsWith("stream|") ? [] : libKeyOf(id);
-      for (const k of keys) {
-        if (row.finished && !isEpisode) watched.add(k);
-        else if (row.position > 0 || row.finished) watching.add(k);
-      }
-    }
-    const stateRaw = profiles.stateOf(pid) || {};
-    for (const [k, row] of Object.entries(stateRaw.titles || {})) {
-      if (!row) continue;
-      const [imdb, s] = String(k).split(":");
-      if (s === undefined && row.finished) watched.add(imdb);
-      else if (row.position > 0 || row.finished) watching.add(imdb);
-    }
-    // a rated title has been seen by definition (Home reads it the same way)
-    for (const k of Object.keys(stateRaw.ratings || {})) {
-      if (IMDB_RE.test(k)) watched.add(k);
-      else for (const x of libKeyOf(k)) watched.add(x);
-    }
-    const rec = { stamp: st, inList, watching, watched };
-    memo.set(pid, rec);
-    if (memo.size > 200) memo.delete(memo.keys().next().value);
-    return rec;
   };
   const ping = (id, type) => realtime.tellPerson(id, { type, profile: id });
-  const keysOf = (title) => [title.key, title.imdbId, title.id ? `lib:${title.id}` : null].filter(Boolean);
 
   return {
     store: new JsonStore(path.join(config.DATA_DIR, "household-recs.json"), blank),
@@ -569,28 +588,18 @@ const realDeps = () => {
       id: p.id, name: p.name, avatar: p.avatar, avatarImage: p.avatarImage || null, color: p.color,
       locked: !!p.locked, kids: profiles.kidsOf(p.id),
     })),
-    titleState: (pid, title) => {
-      const f = factsOf(pid);
-      const ks = keysOf(title);
-      // the library copy of a catalogue title is the same title
-      if (title.imdbId) {
-        try {
-          const lib = identity.findLibraryFor({ imdbId: title.imdbId, type: title.type });
-          if (lib) ks.push(`lib:${lib.id}`);
-        } catch {}
-      }
-      return {
-        inList: ks.some((k) => f.inList.has(k)),
-        watching: ks.some((k) => f.watching.has(k)),
-        watched: ks.some((k) => f.watched.has(k)),
-      };
-    },
+    // (profiles.json could not be read, lib/jsonstore.js safe mode: the server runs with one
+    // made-up profile, and the people may come back)
+    peopleKnown: () => !require("../lib/jsonstore").inSafeMode("profiles.json"),
+    titleState: stateFor,
+    idsRev: () => identity.ensureStamped(),
+    imdbIdOf: (id) => (scanner.findById(id) || {}).imdbId || null,
     ageCheck: (pid, title) => {
       const k = profiles.kidsOf(pid);
       if (!k) return "ok";
       const item = { imdbId: title.imdbId || undefined, type: title.type, ...(title.id ? { id: title.id } : {}) };
       const age = kids.ageOf(certOf(item));
-      if (age == null) return "unrated";
+      if (age == null) { require("./discover").warmCertificate(title.type, title.imdbId); return "unrated"; } // (known at the next look)
       return age <= k.maxAge ? "ok" : "too-old";
     },
     // A ping to a person's open apps: "something new arrived", never what: the app asks

@@ -7,6 +7,36 @@ const assert = require("node:assert");
 const { cacheKey, isNewRelease, isFullPage, PAGE_SIZE, NEW_SPAN } =
   require("../src/media/discover")._internals;
 
+// ---------- a search is kept under its own words ----------
+
+test("two searches in Hebrew are two searches, one after the other and side by side", async () => {
+  const discover = require("../src/media/discover");
+  const shows = { "שטיסל": "Shtisel", "פאודה": "Fauda", "טהרן": "Tehran", "כיפת ברזל": "Iron Dome", "दीवाना": "Deewana", "दीवानी": "Deewani" };
+  const asked = [];
+  discover._internals.setFetchJson(async (url) => {
+    const q = decodeURIComponent((/[?&]q=([^&]+)/.exec(url) || [])[1] || "");
+    if (/tvmaze/.test(url)) { asked.push(q); return [{ show: { name: shows[q], image: { medium: "https://static.tvmaze.com/a.jpg" } } }]; }
+    return /wikipedia/.test(url) ? { query: { search: [] } } : { metas: [] };
+  });
+  try {
+    const first = await discover.search("שטיסל");
+    assert.deepStrictEqual(first.shows.map((s) => s.title), ["Shtisel"]);
+    assert.strictEqual(discover.searchCached("פאודה"), null, "the answer to another name is not this one's");
+    const second = await discover.search("פאודה");
+    assert.deepStrictEqual(second.shows.map((s) => s.title), ["Fauda"]);
+    const both = await Promise.all([discover.search("טהרן"), discover.search("כיפת ברזל")]);
+    assert.deepStrictEqual(both.map((r) => r.shows[0].title), ["Tehran", "Iron Dome"]);
+    // the same words are still one search, however they are typed
+    await discover.search("  כיפת-ברזל ");
+    assert.strictEqual(asked.length, 4);
+    // (in Hindi a vowel sign is the whole difference between two names)
+    await discover.search("दीवाना");
+    assert.deepStrictEqual((await discover.search("दीवानी")).shows.map((s) => s.title), ["Deewani"]);
+  } finally {
+    discover._internals.setFetchJson(null);
+  }
+});
+
 // ---------- cache keys ----------
 
 test("New and Trending in the same genre do not share a cache key", () => {

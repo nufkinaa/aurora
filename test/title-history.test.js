@@ -68,6 +68,13 @@ test("materialize: the library copy of a streamed title shows the stream's posit
   assert.deepEqual(state.progress.ep101, undefined); // read-only: nothing written back
 });
 
+test("materialize: every file of a title has its row, in the library's order", () => {
+  const files = new Map([["b4k", "tt2"], ["ep101", "tt1:1:1"], ["b1080", "tt2"], ["new", "tt3"]]);
+  const row = (updatedAt) => ({ position: 60, duration: 600, finished: false, updatedAt });
+  const view = materializeProgress({ progress: { ep101: row(5) }, titles: { tt3: row(1), tt2: row(2), "tt1:1:1": row(9), tt8: row(3) } }, files);
+  assert.deepEqual(Object.entries(view).map(([id, r]) => [id, r.updatedAt]), [["ep101", 9], ["b4k", 2], ["b1080", 2], ["new", 1]]);
+});
+
 test("materialize: a fresher watch of the file itself wins over the title row", () => {
   const state = mkState();
   foldTitles(state, keyFor);

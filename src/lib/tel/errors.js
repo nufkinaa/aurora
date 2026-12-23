@@ -43,6 +43,17 @@ const bumpFacet = (obj, key, n = 1) => {
   obj[key] = (obj[key] || 0) + n;
 };
 
+// Versions keep coming (one a day at times): the oldest makes room, so that whether an error is still
+// there in the newest one can be read.
+const bumpVersion = (obj, v, n) => {
+  const named = Object.keys(obj).filter((k) => k !== "other").sort(cmpVer);
+  if (named.length >= MAX_FACETS && !(v in obj)) {
+    if (cmpVer(v, named[0]) < 0) v = "other";
+    else { obj.other = (obj.other || 0) + obj[named[0]]; delete obj[named[0]]; }
+  }
+  obj[v] = (obj[v] || 0) + n;
+};
+
 // The install id is never stored as it was sent: hashed with a salt this server made
 // up, and only six characters kept, enough to count "three different devices".
 const anon = (iid) => crypto.createHash("sha256").update(`${state.salt}|${iid}`).digest("hex").slice(0, 6);
@@ -129,7 +140,7 @@ const record = (list, env, iid, now = Date.now()) => {
     if (r.level === "error") f.level = "error"; // the worse of what was reported
     f.n += r.n;
     f.last = Math.max(f.last, r.t1, now - 1);
-    bumpFacet(f.versions, env.v || "?", r.n);
+    bumpVersion(f.versions, env.v || "?", r.n);
     bumpFacet(f.models, env.model || env.device || "?", r.n);
     bumpFacet(f.screens, r.screen || "?", r.n);
     bumpFacet(f.auth, env.auth || "?", r.n);
@@ -226,10 +237,10 @@ const sumHours = (f, now, hours) => {
   return s;
 };
 
-// Everything the admin's Errors view needs. `q`: { app, version, model, level }.
+// Everything the admin's Errors view needs. `q`: { app, version, model, level, since }.
 const summary = (q = {}, now = Date.now(), opts = {}) => {
   const latest = latestVersions(opts.latest);
-  let rows = Object.values(state.fps).map((f) => view(f, now, latest));
+  let rows = Object.values(state.fps).filter((f) => !(f.last < q.since)).map((f) => view(f, now, latest));
   if (q.app) rows = rows.filter((r) => r.app === q.app);
   if (q.level) rows = rows.filter((r) => r.level === q.level);
   if (q.version) rows = rows.filter((r) => r.versions[q.version]);

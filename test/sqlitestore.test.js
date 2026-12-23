@@ -44,6 +44,7 @@ const same = (a, b, msg) => assert.equal(JSON.stringify(a), JSON.stringify(b), m
 
 // Data shaped like each store's real content (see the callers).
 const now = 1762680000000;
+const T1 = Date.UTC(2026, 9, 8);
 const session = (i) => ({ id: `s${i}`, clientId: `c${i % 7}`, profile: `p${i % 5}`, ip: "192.168.1.20", device: { device: "TV", os: "Android" }, content: { title: `Film ${i}`, type: "movie" }, startedAt: now - i * 3600e3, updatedAt: now - i * 3600e3 + 60e3, position: i * 10, watchSec: i, live: false });
 const SEEDS = {
   "watch-sessions.json": () => Array.from({ length: 300 }, (_, i) => session(i)),
@@ -658,6 +659,45 @@ test("writes that keep failing: unsaved and retried, then the store goes back to
   }
 });
 
+// (Windows has no folder that is closed to writing in this way; root may write everywhere)
+const closed = skip || (process.platform === "win32" || process.getuid() === 0 ? "needs a folder this user cannot write in" : false);
+test("a data folder closed to writing at the start (a disk made read-only after a fault): the stores are what the database holds, not an older copy, and stay so when it is open again", { skip: closed }, () => {
+  const dir = tmp();
+  const NAMES = ["watch-sessions.json", "downloads.json", "auth-log.json", "sub-langs.json"];
+  const mode = (m) => { for (const n of files(dir)) fs.chmodSync(path.join(dir, n), m ? 0o644 : 0o444); fs.chmodSync(dir, m ? 0o755 : 0o555); };
+  const fallbackOf = (n) => (Array.isArray(SEEDS[n]()) ? [] : {});
+  const all = (stores) => stores.map((s) => JSON.stringify(s.data));
+  try {
+    let stores = NAMES.map((n) => { write(path.join(dir, n), SEEDS[n]()); return open(path.join(dir, n), fallbackOf(n)); });
+    // an evening later: no last-good copy has it yet
+    quiet(() => { for (const s of stores) { MUTATE[s.name](s.data); s.flush(); } });
+    const evening = all(stores);
+    for (const s of stores) forget(s);
+    sq.closeAll();
+    mode(false);
+    const t0 = Date.now();
+    stores = NAMES.map((n) => open(path.join(dir, n), fallbackOf(n)));
+    const took = Date.now() - t0;
+    assert.deepEqual(all(stores), evening);
+    assert.deepEqual(stores.map((s) => s.recovered), [null, null, null, null], "nothing was damaged");
+    assert.ok(took < 4000, `${took} ms: the database is waited for once, not once a store`);
+    // open again while the server runs, and something is saved
+    mode(true);
+    stores[1].data.unshift({ id: "new", status: "queued" });
+    quiet(() => assert.equal(stores[1].flush(), true));
+    const later = all(stores);
+    for (const s of stores) forget(s);
+    sq.closeAll();
+    stores = NAMES.map((n) => open(path.join(dir, n), fallbackOf(n)));
+    assert.deepEqual(stores.map((s) => s.backend), ["sqlite", "sqlite", "sqlite", "sqlite"]);
+    assert.deepEqual(all(stores), later);
+    for (const s of stores) forget(s);
+  } finally {
+    try { mode(true); } catch {}
+    rm(dir);
+  }
+});
+
 test("start empty on purpose (.start-empty) works for a store in SQLite too", { skip }, () => {
   const dir = tmp();
   try {
@@ -732,6 +772,194 @@ test("a backup holds each SQLite store as data/<name>.json (from one consistent 
   } finally {
     rm(dir);
     rm(bdir);
+  }
+});
+
+test("a backup holds the rows, not an old JSON file whose renaming was refused at the start; a newer one (written because SQLite would not take it) is what it holds", { skip }, async () => {
+  const backup = require("../src/lib/backup");
+  const dir = tmp();
+  const bdir = tmp();
+  try {
+    const file = path.join(dir, "downloads.json");
+    write(file, SEEDS["downloads.json"]());
+    const s = open(file, []);
+    const old = fs.readFileSync(path.join(dir, files(dir).find((n) => /^downloads\.json\.migrated-/.test(n))));
+    MUTATE["downloads.json"](s.data);
+    s.flush();
+    fs.writeFileSync(file, old); // a scanner held it: it could not be renamed, and stays until the next start
+    fs.utimesSync(file, new Date(Date.now() - 3600e3), new Date(Date.now() - 3600e3));
+    const now = Date.UTC(2026, 9, 8);
+    const snap = await backup.createSnapshot({ dataDir: dir, backupDir: bdir, now });
+    assert.equal(backup._internals.copyFromSnapshotsSync(s.name, [bdir]).text, JSON.stringify(s.data));
+    const v = await backup.verify(snap.path);
+    assert.deepEqual([v.ok, v.files, v.bytes], [true, 2, snap.bytes], "downloads.json once, and the database's own copy");
+    fs.writeFileSync(file, '[{"id":"written as a file"}]');
+    fs.utimesSync(file, new Date(Date.now() + 5000), new Date(Date.now() + 5000));
+    await backup.createSnapshot({ dataDir: dir, backupDir: bdir, now: now + 1000 });
+    assert.equal(backup._internals.copyFromSnapshotsSync(s.name, [bdir]).text, '[{"id":"written as a file"}]');
+    forget(s);
+  } finally {
+    rm(dir);
+    rm(bdir);
+  }
+});
+
+test("one damaged row costs a backup, and the way back to an older build, only its own store; no room in the temp folder costs nothing", { skip }, async () => {
+  const backup = require("../src/lib/backup");
+  const dir = tmp();
+  const bdir = tmp();
+  const env = { TEMP: process.env.TEMP, TMP: process.env.TMP, TMPDIR: process.env.TMPDIR };
+  try {
+    const names = ["downloads.json", "reports.json", "watch-sessions.json"];
+    for (const n of names) { write(path.join(dir, n), SEEDS[n]()); forget(open(path.join(dir, n), Array.isArray(SEEDS[n]()) ? [] : {})); }
+    sq.closeAll();
+    const inIt = async (now) => {
+      const snap = await backup.createSnapshot({ dataDir: dir, backupDir: bdir, now });
+      return { warnings: snap.warnings, stores: snap.manifest.files.map((f) => f.path).filter((p) => /^data\/\w/.test(p)).map((p) => p.slice(5)).sort() };
+    };
+    for (const k of Object.keys(env)) process.env[k] = path.join(dir, "no such folder"); // (stands for a full one: the copy of the database cannot be made there)
+    assert.deepEqual(await inIt(T1), { warnings: [], stores: names });
+    Object.assign(process.env, env);
+    // a disk that loses a bit: SQLite has no checksum over its rows and finds nothing wrong
+    const db = new (sq.loadEngine().DatabaseSync)(path.join(dir, sq.DB_NAME));
+    db.exec("UPDATE rows SET v = '{\"id\":' WHERE store = 'downloads.json' AND k = '3'");
+    db.close();
+    const got = await inIt(T1 + 1000);
+    assert.deepEqual(got.stores, ["reports.json", "watch-sessions.json"]);
+    assert.equal(got.warnings.length, 1);
+    assert.match(got.warnings[0], /downloads\.json/);
+    const out = spawnSync(process.execPath, [path.join(__dirname, "..", "scripts", "sqlite-export.js"), "--data", dir], { encoding: "utf8", timeout: 30000 });
+    assert.equal(out.status, 1);
+    assert.match(out.stderr, /downloads\.json\s+FAILED/);
+    assert.match(out.stdout, /2 of 3 stores written/);
+  } finally {
+    for (const [k, v] of Object.entries(env)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+    rm(dir);
+    rm(bdir);
+  }
+});
+
+test("the same backup put back a second time counts again: a file byte for byte the one the rows came from, but written after them", { skip }, () => {
+  const dir = tmp();
+  try {
+    const file = path.join(dir, "watch-sessions.json");
+    const copy = JSON.stringify(SEEDS["watch-sessions.json"]());
+    let s = null;
+    for (const round of ["the first time", "the second time"]) {
+      fs.writeFileSync(file, copy); // (as restore-live and the admin's restore put it back, the server stopped)
+      fs.utimesSync(file, new Date(Date.now() + 5), new Date(Date.now() + 5));
+      s = open(file, []);
+      assert.equal(JSON.stringify(s.data), copy, round);
+      MUTATE["watch-sessions.json"](s.data); // the household goes on
+      s.flush();
+      const later = JSON.stringify(s.data);
+      s = reopen(s, []);
+      assert.equal(JSON.stringify(s.data), later, "and is kept while nothing is put back");
+      forget(s);
+      sq.closeAll();
+    }
+    assert.ok(files(dir).some((n) => /\.sqlite-before-/.test(n)), "what the second one replaced is kept");
+  } finally {
+    rm(dir);
+  }
+});
+
+test("a new element whose write was refused (the disk full for a moment) keeps its row to itself: the next new one does not take it", { skip }, () => {
+  const dir = tmp();
+  try {
+    const file = path.join(dir, "watch-sessions.json");
+    write(file, SEEDS["watch-sessions.json"]());
+    let s = open(file, []);
+    const db = s._sql.db.db;
+    const pages = Object.values(db.prepare("PRAGMA page_count").get())[0];
+    db.exec(`PRAGMA max_page_count = ${pages}`); // (what a full disk answers: "database or disk is full")
+    s.data.unshift({ id: "first", note: "x".repeat(200000) });
+    s.save();
+    quiet(() => assert.equal(s.flush(), false, "refused"));
+    db.exec("PRAGMA max_page_count = 1073741823"); // room again
+    s.data.unshift({ id: "second" });
+    s.save();
+    s.flush();
+    const want = JSON.stringify(s.data);
+    s = reopen(s, []);
+    assert.equal(s.recovered, null, "not taken for a damaged database at the next start");
+    assert.equal(JSON.stringify(s.data), want);
+    forget(s);
+  } finally {
+    rm(dir);
+  }
+});
+
+test("an array that says which element changed: only that one is written out again, whatever came, went or moved; a refused write and a second writer lose nothing", { skip }, () => {
+  const dir = tmp();
+  try {
+    const file = path.join(dir, "watch-sessions.json");
+    write(file, SEEDS["watch-sessions.json"]());
+    let s = open(file, []);
+    let looked = 0;
+    for (const el of s.data) Object.defineProperty(el, "toJSON", { value() { looked++; return { ...this }; } });
+    const saved = () => { looked = 0; assert.equal(s.flush(), true); return looked; };
+    const [live] = s.data;
+    live.position = 7;
+    s.save({ keys: [live] });
+    assert.equal(saved(), 1);
+    // one starts, another ends, the oldest goes, two change places
+    const born = session(999);
+    s.data.unshift(born);
+    s.save({ keys: [born] });
+    live.live = false;
+    s.save({ keys: [live] });
+    s.data.length = 290;
+    [s.data[20], s.data[30]] = [s.data[30], s.data[20]];
+    assert.equal(saved(), 1, "(and the new one)");
+    let want = JSON.stringify(s.data);
+    assert.equal(JSON.stringify(sq.exportFromFile(path.join(dir, sq.DB_NAME))["watch-sessions.json"].text), JSON.stringify(want));
+    // refused once: written with the next, though that names only its own
+    const db = s._sql.db.db;
+    live.position = 8;
+    s.save({ keys: [live] });
+    const begin = db.exec;
+    db.exec = () => { throw new Error("database or disk is full"); };
+    quiet(() => assert.equal(s.flush(), false));
+    db.exec = begin;
+    born.position = 9;
+    s.save({ keys: [born] });
+    s.flush();
+    // somebody else wrote it meanwhile: written whole
+    const other = new Q.Backend(s._sql.db, s.name);
+    other.load();
+    other.write([{ id: "theirs" }]);
+    live.position = 10;
+    s.save({ keys: [live] });
+    s.flush();
+    want = JSON.stringify(s.data);
+    s = reopen(s, []);
+    assert.equal(JSON.stringify(s.data), want);
+    forget(s);
+  } finally {
+    rm(dir);
+  }
+});
+
+test("a copy of the database that cannot be finished leaves no half of it behind", { skip }, async () => {
+  const dir = tmp();
+  try {
+    const s = open(path.join(dir, "watch-sessions.json"), []);
+    for (let i = 0; i < 3000; i++) s.data.push(session(i));
+    s.save();
+    s.flush();
+    forget(s);
+    sq.closeAll();
+    const file = path.join(dir, sq.DB_NAME);
+    const b = fs.readFileSync(file);
+    const page = Math.floor((b.length * 0.8) / 4096) * 4096;
+    b.fill(0xee, page, page + 4096); // (stands for whatever stops it; a full disk leaves the most)
+    fs.writeFileSync(file, b);
+    const to = path.join(dir, "copy.db");
+    await assert.rejects(async () => sq.snapshotTo(dir, to), /malformed/);
+    assert.equal(fs.existsSync(to), false);
+  } finally {
+    rm(dir);
   }
 });
 

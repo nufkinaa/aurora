@@ -14,7 +14,7 @@
 //                        JSON file would hold it)
 //   sqlite/aurora.db     a consistent copy (VACUUM INTO) of the database; restores do
 //                        not need it, the server imports the JSON files again
-//   data/usage/…  data/avatars/…
+//   data/usage/…  data/avatars/…  data/franchises/…
 //   config/config.json  config/.env
 //
 // Taken: every top-level *.json in the data folder EXCEPT the ones in EXCLUDE_FILES,
@@ -39,7 +39,7 @@ const path = require("path");
 const zlib = require("zlib");
 const crypto = require("crypto");
 const { promisify } = require("util");
-const { pad2 } = require("./util");
+const { pad2, since } = require("./util");
 
 const gzip = promisify(zlib.gzip);
 const gunzip = promisify(zlib.gunzip);
@@ -65,10 +65,16 @@ const EXCLUDE_FILES = new Set([
   "restore-pending.json",
   "restore-last.json",
 ]);
-const INCLUDE_DIRS = ["usage", "avatars"];
+const INCLUDE_DIRS = ["usage", "avatars", "franchises"]; // (franchises: the household's own orders, media/franchises)
+// Is this file of the data folder part of a backup? A dot file is the machine's:
+// .aurora-owner.json is the running server's lock, and a restored one would name an old
+// pid. <store>.json.sqlite-before-<time>.json is what a restore replaced, kept by
+// lib/jsonstore.js: once beside the data is enough.
+const isState = (name) => /\.json$/i.test(name) && !name.startsWith(".") && !EXCLUDE_FILES.has(name.toLowerCase()) && !/\.sqlite-before-[\d-]+\.json$/i.test(name);
 const MAX_TOTAL_BYTES = 1024 ** 3; // a snapshot is built in memory; state is kilobytes, not this
 const DEFAULT_KEEP = { daily: 7, weekly: 4, monthly: 3 };
 const DAY_MS = 24 * 3600 * 1000;
+const BEFORE_RESTORE = "before-restore"; // manifest.kind: what a restore replaced (here and lib/restoreboot.js)
 
 const sha256 = (buf) => crypto.createHash("sha256").update(buf).digest("hex");
 
@@ -171,6 +177,12 @@ const timeOf = (name) => {
   return t;
 };
 const isSnapshotName = (name) => timeOf(name) !== null;
+// Newest first; what is dated more than a day ahead (made while the clock was wrong) comes
+// after all others, or it would pass for the newest until that day.
+const newestFirst = (snaps) => {
+  const line = Date.now() + DAY_MS;
+  return snaps.sort((a, b) => (a.createdAt > line) - (b.createdAt > line) || b.createdAt - a.createdAt);
+};
 
 // ---------------------------------------------------------- retention
 
@@ -260,16 +272,13 @@ const collect = async (dataDir, configFiles = []) => {
   const first = (n) => (/-journal\.json$/i.test(n) ? 0 : 1);
   top.sort((a, b) => first(a.name) - first(b.name) || (a.name < b.name ? -1 : 1));
   for (const e of top) {
-    // a dot file is the machine's: .aurora-owner.json is the running server's lock, and
-    // a restored one would name an old pid
-    if (!e.isFile() || !e.name.toLowerCase().endsWith(".json") || e.name.startsWith(".")) continue;
-    if (EXCLUDE_FILES.has(e.name.toLowerCase())) continue;
+    if (!e.isFile() || !isState(e.name)) continue;
     out.push({ abs: path.join(dataDir, e.name), as: `data/${e.name}` });
   }
   for (const dir of INCLUDE_DIRS) await walk(path.join(dataDir, dir), dir, out);
   for (const c of configFiles) {
     try {
-      if ((await fs.promises.stat(c.abs)).isFile()) out.push({ abs: c.abs, as: c.as, ...(c.transform ? { transform: c.transform } : {}) });
+      if (c.data || (await fs.promises.stat(c.abs)).isFile()) out.push(c);
     } catch {}
   }
   return out;
@@ -279,11 +288,20 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ------------------------------------------- what a snapshot holds, counted
 
+// One store's file as the server would find it at a start: { d } or { bad: "is not valid JSON" }.
+const readStore = (name, buf) => {
+  if (!buf.length) return { bad: "is empty" };
+  let d;
+  try { d = JSON.parse(buf.toString("utf8")); } catch { return { bad: "is not valid JSON" }; }
+  const check = require("./jsonstore").SHAPES[name.toLowerCase()];
+  const bad = check ? check(d) : null;
+  return bad ? { bad: `has the wrong shape (${bad})` } : { d };
+};
+
 // entries: Map of archive name -> Buffer. Reads every store the way the server does
 // at boot and counts the household: { profiles, historyRows, sessions, stores,
 // newestChangeAt, problems: ["data/x.json …"] }.
 const summarize = (entries, manifest = null) => {
-  const { SHAPES } = require("./jsonstore");
   const out = { profiles: null, historyRows: null, sessions: null, stores: 0, newestChangeAt: null, problems: [] };
   let profileState = null;
   let journalRows = null;
@@ -291,12 +309,8 @@ const summarize = (entries, manifest = null) => {
     const m = /^data\/([^/]+\.json)$/.exec(name);
     if (!m) continue;
     out.stores++;
-    if (!buf.length) { out.problems.push(`${name} is empty`); continue; }
-    let d;
-    try { d = JSON.parse(buf.toString("utf8")); } catch { out.problems.push(`${name} is not valid JSON`); continue; }
-    const check = SHAPES[m[1].toLowerCase()];
-    const bad = check ? check(d) : null;
-    if (bad) { out.problems.push(`${name} has the wrong shape (${bad})`); continue; }
+    const { d, bad } = readStore(m[1], buf);
+    if (bad) { out.problems.push(`${name} ${bad}`); continue; }
     if (m[1] === "profiles.json") {
       out.profiles = d.profiles.length;
       let rows = 0;
@@ -400,7 +414,7 @@ const verifyBufferSync = (gz) => {
 
 const verify = async (archivePath) => {
   let gz;
-  try { gz = await fs.promises.readFile(archivePath); } catch (e) { return { ok: false, error: `cannot be opened: ${e.message}` }; }
+  try { gz = await fs.promises.readFile(archivePath); } catch (e) { return { ok: false, unopened: true, error: `cannot be opened: ${e.message}` }; }
   const r = await verifyBuffer(gz);
   if (r.ok) delete r.entries;
   return r;
@@ -413,8 +427,9 @@ const verify = async (archivePath) => {
 // and only then named.
 //
 // opts: { dataDir, backupDir, configFiles?, version?, now?, hooks?, manifestExtra? }
-// (configFiles: [{ abs, as, transform? }], transform(Buffer) -> Buffer | null)
-// returns { name, path, size, files, bytes, warnings, manifest }
+// (configFiles: [{ as, abs }], or [{ as, data }] for one that is not taken as it is on the
+// disk: the drive copies leave the secrets out of config.json, lib/drivecopies.js)
+// returns { name, path, size, sha256, files, bytes, warnings, manifest, summary }
 const createSnapshot = async (opts) => {
   const { dataDir, backupDir } = opts;
   if (!dataDir || !backupDir) throw new Error("dataDir and backupDir are required");
@@ -426,20 +441,16 @@ const createSnapshot = async (opts) => {
   const warnings = [];
   let total = 0;
   for (const w of wanted) {
-    let data;
-    let st;
+    let data = w.data ? Buffer.from(w.data) : null;
+    let st = { mtimeMs: now };
     try {
-      data = await fs.promises.readFile(w.abs);
-      st = await fs.promises.stat(w.abs);
+      if (!data) {
+        data = await fs.promises.readFile(w.abs);
+        st = await fs.promises.stat(w.abs);
+      }
     } catch (e) {
       if (e.code !== "ENOENT") warnings.push(`${w.as} could not be read (${e.code || e.message})`);
       continue; // gone between listing and reading: it was being replaced or removed
-    }
-    // (a config file can be changed on its way in — the drive copies leave
-    // the secrets out of config.json, lib/drivecopies.js; null leaves it out)
-    if (w.transform) {
-      try { data = w.transform(data); } catch { data = null; }
-      if (!data) continue;
     }
     // A store that does not parse is copied all the same (it may be all there is), but
     // said: the caller must not rotate good snapshots away for copies of a broken file.
@@ -468,9 +479,13 @@ const createSnapshot = async (opts) => {
   // its file would hold, all from ONE consistent VACUUM INTO copy, plus that copy as
   // sqlite/aurora.db.
   let sqlEntries = [];
-  try { sqlEntries = await require("./sqlitestore").backupEntries(dataDir); } catch (e) { warnings.push(`the stores in SQLite could not be copied (${(e && e.message) || e}) — this snapshot does not hold them`); }
+  const broken = (name, why) => warnings.push(`${name} could not be read out of the database (${why}) — this snapshot does not hold it`);
+  try { sqlEntries = require("./sqlitestore").backupEntries(dataDir, broken); } catch (e) { warnings.push(`the stores in SQLite could not be copied (${(e && e.message) || e}) — this snapshot does not hold them`); }
   for (const e of sqlEntries) {
-    if (entries.some((x) => x.name === e.as)) continue;
+    // (an older JSON file still lying beside the database, its renaming refused at the
+    // start: the rows are the truth, backupEntries leaves out what a newer file replaces)
+    const old = entries.findIndex((x) => x.name === e.as);
+    if (old >= 0) { total -= entries[old].data.length; entries.splice(old, 1); files.splice(old, 1); }
     total += e.data.length;
     if (total > MAX_TOTAL_BYTES) throw new Error("the state to back up is over 1 GB — something that is not state is in the data folder");
     files.push({ path: e.as, size: e.data.length, sha256: sha256(e.data), mtime: new Date(e.mtime).toISOString() });
@@ -498,7 +513,7 @@ const createSnapshot = async (opts) => {
     files,
   };
   const manifestBuf = Buffer.from(JSON.stringify(manifest, null, 2));
-  const gz = await gzip(tarPack([{ name: "manifest.json", data: manifestBuf, mtime: now }, ...entries]), { level: 9 });
+  const gz = await gzip(tarPack([{ name: "manifest.json", data: manifestBuf, mtime: now }, ...entries]));
 
   await fs.promises.mkdir(backupDir, { recursive: true });
   const name = nameFor(now);
@@ -515,7 +530,7 @@ const createSnapshot = async (opts) => {
     try { await fs.promises.unlink(partial); } catch {}
     throw e;
   }
-  return { name, path: final, size: gz.length, files: files.length, bytes: total, warnings, manifest, summary };
+  return { name, path: final, size: gz.length, sha256: sha256(gz), files: files.length, bytes: total, warnings, manifest, summary };
 };
 
 // A snapshot's numbers: from its manifest, or counted from its files when an older
@@ -549,21 +564,23 @@ const mirrorSnapshot = async (snapshotPath, mirrorDir) => {
   }
 };
 
-// One store's file out of the newest snapshot that passes its check, read
-// synchronously (a store loading at boot cannot wait): { text, at, name } or null.
-// `dirs` are searched together, newest first.
+// One store's file out of the newest snapshot that passes its check and holds one the
+// store can load (a damaged file is backed up too, as it is), read synchronously (a
+// store loading at boot cannot wait): { text, at, name } or null. `dirs` are searched
+// together, newest first; a snapshot made just before a restore only after all others.
 const copyFromSnapshotsSync = (storeName, dirs) => {
   const snaps = [];
   for (const dir of dirs) {
     let names = [];
     try { names = fs.readdirSync(dir); } catch { continue; }
     for (const n of names) {
-      const at = timeOf(n);
-      if (at !== null) snaps.push({ name: n, at, path: path.join(dir, n) });
+      const createdAt = timeOf(n);
+      if (createdAt !== null) snaps.push({ name: n, createdAt, path: path.join(dir, n) });
     }
   }
-  snaps.sort((a, b) => b.at - a.at);
+  newestFirst(snaps);
   let tried = 0;
+  let replaced = null;
   for (const sn of snaps) {
     if (tried++ >= 20) break;
     let gz;
@@ -571,10 +588,12 @@ const copyFromSnapshotsSync = (storeName, dirs) => {
     const r = verifyBufferSync(gz);
     if (!r.ok) continue;
     const data = r.entries.get(`data/${storeName}`);
-    if (!data || !data.length) continue;
-    return { text: data.toString("utf8"), at: sn.at, name: sn.name };
+    if (!data || readStore(storeName, data).bad) continue;
+    const hit = { text: data.toString("utf8"), at: sn.createdAt, name: sn.name };
+    if (r.manifest.kind !== BEFORE_RESTORE) return hit;
+    if (!replaced) replaced = hit;
   }
-  return null;
+  return replaced;
 };
 
 // Every snapshot in `backupDir`, newest first. Files with any other name are
@@ -592,7 +611,7 @@ const list = async (backupDir) => {
       out.push({ name, path: path.join(backupDir, name), size: st.size, createdAt, mtimeMs: st.mtimeMs });
     } catch {}
   }
-  return out.sort((a, b) => b.createdAt - a.createdAt);
+  return newestFirst(out);
 };
 
 // Delete what the retention rule does not keep, and half-written leftovers older
@@ -648,10 +667,47 @@ const restore = async (archivePath, { into } = {}) => {
 
 // ------------------------------------------- the live server's side
 
+// Reading, hashing and packing a big household's data is pure work: the live server has it
+// done by a thread (backup-worker.js), started when it is needed and gone ten seconds
+// after. The CLI does it itself.
+const thread = { w: null, jobs: new Map(), seq: 0, rest: null };
+const offLoop = (op, ...args) => new Promise((resolve, reject) => {
+  clearTimeout(thread.rest);
+  if (!thread.w) {
+    // (no execArgv: a preload given to the server, -r …, must not run again in there)
+    const w = new (require("worker_threads").Worker)(path.join(__dirname, "backup-worker.js"), { execArgv: [] });
+    const over = (e) => {
+      if (thread.w !== w) return;
+      thread.w = null;
+      for (const j of thread.jobs.values()) j.reject(e);
+      thread.jobs.clear();
+    };
+    w.on("message", (m) => {
+      const j = thread.jobs.get(m.id);
+      thread.jobs.delete(m.id);
+      if (!thread.jobs.size) {
+        w.unref();
+        thread.rest = setTimeout(() => { thread.w = null; w.terminate(); }, 10000);
+        thread.rest.unref?.();
+      }
+      if (m.error) j.reject(new Error(m.error)); else j.resolve(m.value);
+    });
+    w.on("error", over);
+    w.on("exit", () => over(new Error("the thread that makes the backups stopped")));
+    thread.w = w;
+  }
+  thread.jobs.set(++thread.seq, { resolve, reject });
+  thread.w.ref(); // an answer being waited for keeps the process up
+  thread.w.postMessage({ id: thread.seq, op, args });
+});
+
 const live = {
+  offLoop,
   running: null, // the snapshot in flight (a promise), so two never overlap
   last: null, // { at, ok, name?, error?, warnings?, removed? }
-  verified: new Map(), // "name|size|mtime" -> { ok, error? } (for the admin list)
+  checks: null, // "path|size|mtime" -> { ok, error, files, version, at } (checkOf)
+  checking: new Map(), // the same key -> the check under way
+  patience: { times: 6, gapMs: 10 * 1000 }, // for a drive that does not answer (silent)
 };
 
 const liveOpts = () => {
@@ -670,12 +726,22 @@ const liveOpts = () => {
   };
 };
 
+// A network place is known by its name and never asked: a dead one would hold the event
+// loop, and everybody's film, for 21 seconds (Windows) or for good (NFS).
+const netKey = (p) => {
+  const root = path.parse(path.resolve(p)).root.toLowerCase();
+  if (root.startsWith("\\\\")) return `root:${root}`;
+  const on = require("./drives").onPath(p);
+  return on && on.network ? `net:${on.drive.id}` : null;
+};
 // Do the data folder and the backup folder sit on the same volume? (Then the backup
 // does not survive the disk.) null when it can't be told. By the device id the OS
 // gives a folder, so another mount of the same tree is another volume; where it
 // gives none, Windows paths fall back to the drive letter or \\server\share. `deps`
 // is for tests: { stat: (p) => ({ dev }), exists: (p) => bool, platform }.
 const volumeKey = (p, deps = {}) => {
+  const net = deps.stat ? null : netKey(p);
+  if (net) return net;
   const exists = deps.exists || fs.existsSync;
   const stat = deps.stat || fs.statSync;
   const platform = deps.platform || process.platform;
@@ -706,6 +772,24 @@ const tellHealth = (fn) => { try { fn(require("./health")); } catch {} };
 // (the healer remembers what it saw of the backups for ten minutes)
 const lookAgain = () => { try { require("./healer").forget("backups"); } catch {} };
 
+// Is `dir` on a drive that does not answer (a NAS that is switched off)? Asked before a
+// backup goes there: the copying would wait for ever, and with it every later backup and
+// the daily round. One that is only slow, or starting again, has a minute.
+const silent = async (dir) => {
+  for (let i = 1; ; i++) {
+    const o = await require("./drives").confirm(dir);
+    if (!o || !o.network || o.answering) return false;
+    if (i >= live.patience.times) return true;
+    await new Promise((r) => setTimeout(r, live.patience.gapMs));
+  }
+};
+const SILENT = "its drive does not answer";
+const mirrorFailed = (dir, error) => {
+  console.error(`[backup] the copy to the second location failed (${dir}): ${error}`);
+  tellHealth((h) => h.raise("backup-mirror", "warn",
+    `The backup was made, but its copy to the second location (${dir}) failed: ${error}. Until that folder is reachable again the backups exist only beside the data.`, "Backups"));
+};
+
 // Snapshot the live data folder now. `prune: true` also applies retention, unless
 // the snapshot carries warnings: an older one may then hold the last good copy.
 const createNow = ({ prune: doPrune = true } = {}) => {
@@ -714,37 +798,42 @@ const createNow = ({ prune: doPrune = true } = {}) => {
     const config = require("../config");
     const opts = liveOpts();
     try {
+      if (await silent(opts.backupDir)) throw new Error(SILENT);
       // Stores save 1.5 s after a change: write the pending ones first, so the snapshot
       // holds what the server knows.
-      try { require("./jsonstore").flushAll(); } catch {}
+      await require("./jsonstore").writePending();
       // the household as the newest good snapshot counted it, to compare with
       let previousSummary = null;
       try {
         for (const s of await list(opts.backupDir)) {
-          previousSummary = await summaryOf(s.path);
+          previousSummary = await live.offLoop("summaryOf", s.path);
           if (previousSummary) break;
         }
       } catch {}
-      const snap = await createSnapshot({ ...opts, previousSummary });
+      const snap = await live.offLoop("createSnapshot", { ...opts, previousSummary });
       let removed = [];
       if (doPrune && !snap.warnings.length) removed = await applyRetention(opts.backupDir, Date.now(), config.BACKUP_KEEP);
+      const away = opts.mirrorDir && (await silent(opts.mirrorDir)) ? { ok: false, error: SILENT, dir: opts.mirrorDir, at: Date.now() } : null;
+      if (away) {
+        mirrorFailed(away.dir, away.error);
+        opts.mirrorDir = null;
+        live.mirror = away;
+      }
       // the second location: copied, checked there, kept by the same rule
       let mirror = null;
       if (opts.mirrorDir) {
-        mirror = await mirrorSnapshot(snap.path, opts.mirrorDir);
+        mirror = await live.offLoop("mirrorSnapshot", snap.path, opts.mirrorDir);
         mirror.dir = opts.mirrorDir;
         mirror.at = Date.now();
         if (mirror.ok) {
           if (doPrune && !snap.warnings.length) { try { await applyRetention(opts.mirrorDir, Date.now(), config.BACKUP_KEEP); } catch {} }
           tellHealth((h) => h.clear("backup-mirror", `The second backup location (${opts.mirrorDir}) is being written again.`));
         } else {
-          console.error(`[backup] the copy to the second location failed (${opts.mirrorDir}): ${mirror.error}`);
-          tellHealth((h) => h.raise("backup-mirror", "warn",
-            `The backup was made, but its copy to the second location (${opts.mirrorDir}) failed: ${mirror.error}. Until that folder is reachable again the backups exist only beside the data.`, "Backups"));
+          mirrorFailed(opts.mirrorDir, mirror.error);
         }
         live.mirror = mirror;
       }
-      live.last = { at: Date.now(), ok: true, name: snap.name, size: snap.size, files: snap.files, warnings: snap.warnings, removed, summary: snap.summary, mirror };
+      live.last = { at: Date.now(), ok: true, name: snap.name, size: snap.size, files: snap.files, warnings: snap.warnings, removed, summary: snap.summary, mirror: mirror || away };
       console.log(`[backup] ${snap.name} — ${snap.files} files, ${(snap.size / 1024).toFixed(0)} KB, verified${mirror && mirror.ok ? ", copied to the second location" : ""}${removed.length ? `; removed ${removed.length} old` : ""}`);
       if (snap.warnings.length) {
         console.error(`[backup] ${snap.name} has warnings: ${snap.warnings.join("; ")}`);
@@ -769,30 +858,50 @@ const createNow = ({ prune: doPrune = true } = {}) => {
   return live.running;
 };
 
-// The admin's list: each snapshot with its size, date, and whether it passes
-// its check NOW (re-read from disk; remembered until the file changes).
-const listVerified = async () => {
-  const config = require("../config");
-  const snaps = await list(config.BACKUP_DIR);
+// Does a snapshot pass its check? Reading all fourteen takes many seconds in a big
+// house, so the answer is remembered until the file changes, for a week at most; good
+// ones across a restart too (backup-state.json). `fresh`: read it now.
+const CHECK_AGAIN_MS = 7 * DAY_MS;
+const keyOf = (s) => `${s.path}|${s.size}|${s.mtimeMs}`;
+const checkOf = (s, { fresh = false } = {}) => {
+  const { DATA_DIR } = require("../config");
+  if (!live.checks) live.checks = new Map(Object.entries(readState(DATA_DIR).checks || {}));
+  const key = keyOf(s);
+  const seen = live.checks.get(key);
+  if (seen && !fresh && since(seen.at) < CHECK_AGAIN_MS) return seen;
+  if (live.checking.has(key)) return live.checking.get(key);
+  const p = (async () => {
+    let r = await live.offLoop("verify", s.path);
+    if (r.unopened) { await sleep(500); r = await live.offLoop("verify", s.path); }
+    const v = { ok: r.ok, error: r.ok ? null : r.error, files: r.ok ? r.files : null, version: r.ok ? r.manifest.version : null, at: Date.now() };
+    // one that could not even be opened (a scanner holds it, the share is away) is not
+    // known to be damaged: asked again the next time
+    if (r.unopened) live.checks.delete(key);
+    else live.checks.set(key, v);
+    writeState(DATA_DIR, { checks: Object.fromEntries([...live.checks].filter(([, c]) => c.ok)) });
+    return v;
+  })().finally(() => live.checking.delete(key));
+  live.checking.set(key, p);
+  return p;
+};
+
+// The admin's list: each snapshot of a folder (the daily backups' own) with its size,
+// date, and whether it passes its check.
+const listVerified = async ({ fresh = false, dir = require("../config").BACKUP_DIR } = {}) => {
+  const snaps = await list(dir);
   const out = [];
-  const liveKeys = new Set();
   for (const s of snaps) {
-    const key = `${s.name}|${s.size}|${s.mtimeMs}`;
-    liveKeys.add(key);
-    if (!live.verified.has(key)) {
-      const r = await verify(s.path);
-      live.verified.set(key, { ok: r.ok, error: r.ok ? null : r.error, files: r.ok ? r.files : null, version: r.ok ? r.manifest.version : null });
-    }
-    const v = live.verified.get(key);
+    const v = await checkOf(s, { fresh });
     out.push({ name: s.name, size: s.size, createdAt: s.createdAt, verified: v.ok, error: v.error, files: v.files, version: v.version });
   }
-  for (const k of [...live.verified.keys()]) if (!liveKeys.has(k)) live.verified.delete(k);
+  const there = new Set(snaps.map(keyOf));
+  if (live.checks) for (const k of live.checks.keys()) if (k.startsWith(dir + path.sep) && !there.has(k)) live.checks.delete(k);
   return out;
 };
 
 // When the newest snapshot that passes its check was made (ms), or null.
 const newestVerifiedAt = async () => {
-  for (const s of await listVerified()) if (s.verified) return s.createdAt;
+  for (const s of await list(require("../config").BACKUP_DIR)) if ((await checkOf(s)).ok) return s.createdAt;
   return null;
 };
 
@@ -837,6 +946,23 @@ const status = async () => {
   };
 };
 
+// The newest snapshot that passes its check, out of these folders. One made just
+// before a restore holds what somebody wanted to be rid of: only when there is no
+// other. { pick, count }
+const newestGood = async (dirs) => {
+  const all = [];
+  for (const dir of dirs.filter(Boolean)) for (const s of await list(dir)) all.push({ ...s, dir });
+  newestFirst(all);
+  let replaced = null;
+  for (const s of all) {
+    const v = await verify(s.path);
+    if (!v.ok) continue;
+    if (v.manifest.kind !== BEFORE_RESTORE) return { pick: s, count: all.length };
+    if (!replaced) replaced = s;
+  }
+  return { pick: replaced, count: all.length };
+};
+
 // ------------------------------------------------- the restore drill
 
 // <data>/backup-state.json: when a restore was last tried, and how it went.
@@ -863,16 +989,8 @@ const writeState = (dataDir, patch) => {
 const drill = async ({ backupDirs, tmpRoot } = {}) => {
   const t0 = Date.now();
   const { readChecked, SHAPES } = require("./jsonstore");
-  const dirs = (backupDirs || []).filter(Boolean);
-  let pick = null;
-  const all = [];
-  for (const dir of dirs) for (const s of await list(dir)) all.push({ ...s, dir });
-  all.sort((a, b) => b.createdAt - a.createdAt);
-  for (const s of all) {
-    const v = await verify(s.path);
-    if (v.ok) { pick = s; break; }
-  }
-  if (!pick) return { ok: false, at: Date.now(), error: all.length ? "no snapshot passes its check" : "there is no snapshot to restore", tookMs: Date.now() - t0 };
+  const { pick, count } = await newestGood(backupDirs || []);
+  if (!pick) return { ok: false, at: Date.now(), error: count ? "no snapshot passes its check" : "there is no snapshot to restore", tookMs: Date.now() - t0 };
   const into = await fs.promises.mkdtemp(path.join(tmpRoot || os.tmpdir(), "aurora-restore-drill-"));
   try {
     const r = await restore(pick.path, { into: path.join(into, "restored") });
@@ -910,10 +1028,19 @@ const drillSentence = (r) => {
   return `${r.snapshot} restores: ${n(r.profiles, "profile", "profiles")}, ${n(r.historyRows, "history row", "history rows")}, newest change ${r.newestChangeAt ? new Date(r.newestChangeAt).toISOString().replace("T", " ").slice(0, 16) + " UTC" : "unknown"}`;
 };
 
-// The live server's drill: both locations, the result remembered and said.
+// The live server's drill: both locations (or the one that answers), the result
+// remembered and said.
+const answering = async () => {
+  const { BACKUP_DIR, BACKUP_MIRROR_DIR } = require("../config");
+  const dirs = [];
+  for (const dir of [BACKUP_DIR, BACKUP_MIRROR_DIR]) if (dir && !(await silent(dir))) dirs.push(dir);
+  if (!dirs.length) throw new Error(`the backups cannot be read: ${SILENT}`);
+  return dirs;
+};
 const drillNow = async () => {
+  const backupDirs = await answering();
   const config = require("../config");
-  const r = await drill({ backupDirs: [config.BACKUP_DIR, config.BACKUP_MIRROR_DIR] });
+  const r = await live.offLoop("drill", { backupDirs });
   const prev = readState(config.DATA_DIR);
   writeState(config.DATA_DIR, { lastDrill: r, lastDrillOkAt: r.ok ? r.at : prev.lastDrillOkAt || null });
   lookAgain();
@@ -933,11 +1060,12 @@ const drillIfDue = async (now = Date.now()) => {
   const config = require("../config");
   if (!config.BACKUPS) return "switched off (\"backups\": false)";
   const last = readState(config.DATA_DIR).lastDrill;
-  if (last && last.ok && now - last.at < DRILL_EVERY_MS) return `not due (tested ${Math.round((now - last.at) / DAY_MS)} day(s) ago)`;
+  if (last && last.ok && since(last.at, now) < DRILL_EVERY_MS) return `not due (tested ${Math.round((now - last.at) / DAY_MS)} day(s) ago)`;
   if (!last) {
+    if (await silent(config.BACKUP_DIR)) throw new Error(`the backups cannot be read: ${SILENT}`);
     // a new house: its first copy may be older than its first profile
     const [first] = await list(config.BACKUP_DIR);
-    const held = first && await summaryOf(first.path).catch(() => null);
+    const held = first && await live.offLoop("summaryOf", first.path).catch(() => null);
     if (held && !held.profiles && !(held.problems || []).length) return "nobody has a profile in the newest copy yet";
   }
   const r = await drillNow();
@@ -950,42 +1078,61 @@ const drillIfDue = async (now = Date.now()) => {
 
 // Put a snapshot's data files back into `dataDir`. For a STOPPED server (the CLI
 // checks). First the data as it is now is snapshotted into `backupDir`; then every
-// data/ file is written over its live counterpart, each atomically, and the
-// last-good copies of the replaced stores are removed (they must not "recover" the
-// replaced state later). Files the snapshot does not have are left alone.
-// config.json / .env only with `withConfig`.
+// data/ file is written over its live counterpart, each atomically; when one of them
+// cannot be written (a full disk, a file held open) those already replaced are put
+// back. Then the last-good copies of the replaced stores are removed (they must not
+// "recover" the replaced state later), and a journal the snapshot does not have (it
+// would be laid over the restored profiles). Other files the snapshot does not have
+// are left alone. config.json / .env only with `withConfig`.
 // Returns { restored, preRestore, summary, configRestored }.
 const restoreLive = async ({ archivePath, dataDir, backupDir, root, withConfig = false, version = null, now = Date.now() } = {}) => {
   if (!archivePath || !dataDir || !backupDir) throw new Error("restoreLive needs archivePath, dataDir and backupDir");
+  const { atomicWriteSync, foreignOwnerOf, OWNER_FILE } = require("./jsonstore");
+  // (one that hangs, or listens on another port than this shell knows, answers nobody and would
+  // still save its memory over the restored files)
+  const owner = foreignOwnerOf(path.join(dataDir, "x"));
+  if (owner) throw new Error(`Aurora is running (process ${owner}) and holds ${dataDir}. Stop it first — nothing was changed. (If process ${owner} is not Aurora, delete ${OWNER_FILE} in that folder.)`);
   const gz = await fs.promises.readFile(archivePath);
   const check = await verifyBuffer(gz);
   if (!check.ok) throw new Error(`this snapshot is damaged (${check.error}) — nothing was changed`);
   // the way back, before anything is touched
   let pre;
   try {
-    pre = await createSnapshot({ dataDir, backupDir, version, now, configFiles: root ? [{ abs: path.join(root, "config.json"), as: "config/config.json" }, { abs: path.join(root, ".env"), as: "config/.env" }] : [] });
+    pre = await createSnapshot({ dataDir, backupDir, version, now, manifestExtra: { kind: BEFORE_RESTORE }, configFiles: root ? [{ abs: path.join(root, "config.json"), as: "config/config.json" }, { abs: path.join(root, ".env"), as: "config/.env" }] : [] });
   } catch (e) {
     throw new Error(`could not snapshot the current state first (${(e && e.message) || e}) — nothing was changed`);
   }
-  const { atomicWriteSync } = require("./jsonstore");
-  let restored = 0;
-  let configRestored = 0;
+  const todo = [];
   for (const f of check.manifest.files) {
     const parts = f.path.split("/");
     if (parts.some((seg) => !seg || seg === "." || seg === "..") || f.path.includes("\\")) throw new Error(`unsafe path in the archive: ${f.path}`);
-    const data = check.entries.get(f.path);
-    if (parts[0] === "data" && parts.length === 2 && parts[1].startsWith(".")) continue; // (the lock file an older backup took: never put back)
-    if (parts[0] === "data") {
-      const abs = path.join(dataDir, ...parts.slice(1));
-      await fs.promises.mkdir(path.dirname(abs), { recursive: true });
-      atomicWriteSync(abs, data);
-      for (const extra of [`${abs}.good1`, `${abs}.good2`, `${abs}.start-empty`]) { try { fs.unlinkSync(extra); } catch {} }
-      restored++;
-    } else if (parts[0] === "config" && withConfig && root && parts.length === 2) {
-      atomicWriteSync(path.join(root, parts[1]), data);
-      configRestored++;
-    }
+    if (parts[0] === "data" && parts.length === 2 && !isState(parts[1])) continue; // (what an older backup took too: the server's lock file, what a restore had set aside)
+    if (parts[0] === "data") todo.push({ abs: path.join(dataDir, ...parts.slice(1)), from: f.path });
+    else if (parts[0] === "config" && withConfig && root && parts.length === 2) todo.push({ abs: path.join(root, parts[1]), from: f.path, config: true });
   }
+  const done = [];
+  try {
+    for (const t of todo) {
+      fs.mkdirSync(path.dirname(t.abs), { recursive: true });
+      const had = fs.existsSync(t.abs);
+      t.before = had ? fs.readFileSync(t.abs) : null;
+      atomicWriteSync(t.abs, check.entries.get(t.from));
+      done.push(t);
+    }
+  } catch (e) {
+    let stuck = 0;
+    for (const t of done) { try { if (t.before) atomicWriteSync(t.abs, t.before); else fs.unlinkSync(t.abs); } catch { stuck++; } }
+    throw new Error(`${(e && e.message) || e} — ${stuck ? `${stuck} file(s) could not be put back as they were: restore ${pre.name}, it holds everything from before` : "nothing was changed: the files already replaced were put back"}`);
+  }
+  for (const t of todo) if (!t.config) for (const ext of [".good1", ".good2", ".start-empty"]) { try { fs.unlinkSync(t.abs + ext); } catch {} }
+  const replaced = new Set(todo.map((t) => t.abs));
+  require("./sqlitestore").restored(dataDir, [...replaced].map((p) => path.relative(dataDir, p)));
+  for (const n of fs.readdirSync(dataDir)) {
+    if (!/-journal\.json$/i.test(n) || replaced.has(path.join(dataDir, n))) continue;
+    for (const ext of ["", ".good1", ".good2"]) { try { fs.unlinkSync(path.join(dataDir, n + ext)); } catch {} }
+  }
+  const configRestored = todo.filter((t) => t.config).length;
+  const restored = todo.length - configRestored;
   return { restored, configRestored, preRestore: pre.name, summary: check.manifest.summary || summarize(check.entries, check.manifest), snapshot: path.basename(archivePath) };
 };
 
@@ -1013,7 +1160,7 @@ module.exports = {
   createSnapshot, verify, restore, list, prune, applyRetention,
   createNow, listVerified, newestVerifiedAt, pathForDownload, status, runDaily,
   drill, drillNow, drillIfDue, drillSentence, restoreLive, newestGoodCopySync, mirrorSnapshot, summaryOf, locations,
-  _internals: { sha256, PARTIAL_RE, tarPack, tarUnpack, splitName, nameFor, timeOf, isSnapshotName, collect, sameVolume, volumeKey, summarize, shrinkage, copyFromSnapshotsSync, verifyBufferSync, readState, writeState, EXCLUDE_FILES, INCLUDE_DIRS, DEFAULT_KEEP, NAME_RE, DRILL_EVERY_MS, live },
+  _internals: { sha256, PARTIAL_RE, tarPack, tarUnpack, splitName, nameFor, timeOf, isSnapshotName, collect, sameVolume, volumeKey, summarize, shrinkage, copyFromSnapshotsSync, verifyBufferSync, readState, writeState, newestGood, isState, EXCLUDE_FILES, INCLUDE_DIRS, DEFAULT_KEEP, NAME_RE, DRILL_EVERY_MS, BEFORE_RESTORE, live },
 };
 
 // ---------------------------------------------------------------- CLI
@@ -1062,11 +1209,9 @@ if (require.main === module) {
       const withConfig = args.includes("--with-config");
       let archive = resolveArchive(a);
       if (a === "newest") {
-        archive = null;
-        for (const s of [...(await list(config.BACKUP_DIR)), ...(config.BACKUP_MIRROR_DIR ? await list(config.BACKUP_MIRROR_DIR) : [])].sort((x, y) => y.createdAt - x.createdAt)) {
-          if ((await verify(s.path)).ok) { archive = s.path; break; }
-        }
-        if (!archive) throw new Error("there is no snapshot that passes its check");
+        const { pick } = await newestGood([config.BACKUP_DIR, config.BACKUP_MIRROR_DIR]);
+        if (!pick) throw new Error("there is no snapshot that passes its check");
+        archive = pick.path;
       }
       // a running server would write its memory over the restored files
       const up = await new Promise((resolve) => {

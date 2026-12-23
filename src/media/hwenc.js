@@ -239,7 +239,7 @@ const probe = ({ force = false } = {}) => {
   if (state.result && !force) return Promise.resolve(state.result);
   if (!deps.ffmpeg()) return Promise.resolve((state.result = { at: deps.now(), encoders: {}, why: "no ffmpeg" }));
   state.probing = (async () => {
-    const list = await deps.run(["-hide_banner", "-encoders"], 10000);
+    const list = await tryRun(["-hide_banner", "-encoders"]);
     const have = listEncoders(list.out);
     const encoders = {};
     const plat = deps.platform();
@@ -249,9 +249,9 @@ const probe = ({ force = false } = {}) => {
     if (plat === "darwin") encoders.videotoolbox = await probeFamily("videotoolbox", have);
     state.result = { at: deps.now(), encoders };
     console.log(`[hwenc] ${sentence()}`);
-    // a family that exists but ran out of time (a machine too busy to answer)
-    // is asked again later, once
-    const starved = Object.values(encoders).some((e) => e && e.present && !e.chain && /in time/.test(String(e.why || "")));
+    // a family that exists but ran out of time (a machine too busy to answer), or a list
+    // that did, is asked again later, once
+    const starved = !list.ok || Object.values(encoders).some((e) => e && e.present && !e.chain && /in time/.test(String(e.why || "")));
     if (starved && !state.retried) {
       state.retried = true;
       const t = setTimeout(() => { probe({ force: true }).catch(() => {}); }, RETRY_PROBE_MS);
@@ -291,6 +291,7 @@ const capacity = () => {
   const n = fam && state.result.encoders[fam].parallel;
   if (n >= PROBE_PARALLEL) return SESSIONS_CAP;
   if (n >= 2) return n - 1;
+  if (n === 1) return 1; // (another program holds the rest: a recorder, on a card with few)
   return DEFAULT_SESSIONS;
 };
 const sessionsWhy = () => {
@@ -299,6 +300,7 @@ const sessionsWhy = () => {
   const n = fam && state.result.encoders[fam].parallel;
   if (n >= PROBE_PARALLEL) return ` (${n} opened at once in the boot check)`;
   if (n >= 2) return ` (the driver allowed ${n} at once in the boot check; one is kept for other programs)`;
+  if (n === 1) return " (the driver allowed one in the boot check)";
   return " (a cautious default)";
 };
 

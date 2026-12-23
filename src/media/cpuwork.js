@@ -18,7 +18,7 @@
 // Everything that touches the OS is a replaceable dependency (deps).
 "use strict";
 const os = require("os");
-const { execFile } = require("child_process");
+const { idleIo } = require("../lib/idleio");
 // asked for once, not per call (lib/lazy.js): budget() runs on every drain, and a
 // require() inside a function cost 1.6 s of a loaded box's three minutes
 const lazy = require("../lib/lazy");
@@ -52,10 +52,7 @@ const deps = {
   now: () => Date.now(),
   setTimeout: (fn, ms) => { const t = setTimeout(fn, ms); t.unref?.(); return t; },
   clearTimeout: (t) => clearTimeout(t),
-  ionice: (pid) => {
-    // the idle I/O class, where the tool exists (util-linux); never an error
-    try { execFile("ionice", ["-c", "3", "-p", String(pid)], { timeout: 3000 }, () => {}); } catch {}
-  },
+  ionice: (pid) => idleIo(pid), // the idle I/O class
 };
 
 const PRIORITY = {
@@ -274,9 +271,13 @@ const background = {
   // A small helper process (a placeholder picture, a probe): the lowest
   // priority is all its manners — it is not counted and not held back.
   lower,
+  // Is this process paused now, for a viewer's encode? (A time limit on it does not count that
+  // time: subtitles.js extractAll.)
+  isPaused: (child) => [...jobs.values()].some((j) => j.child === child && j.paused),
   list: () => [...jobs.values()].map((j) => ({ id: j.id, kind: j.kind, label: j.label, weight: j.weight, paused: j.paused, since: j.since, pid: (j.child && j.child.pid) || null })),
   // The viewers' encoders are falling behind: stop the newest background job
-  // that can be put back in its queue. Returns its label, or null.
+  // that can be put back in its queue. Returns its label, or null. (Not one that is paused:
+  // it takes no CPU, and the copy a phone waits for would begin again.)
   shedNewest(why = "") {
     // what nobody is waiting for at all goes first
     if (specs.size) {
@@ -284,11 +285,10 @@ const background = {
       speculative.shedAll(why);
       return label;
     }
-    const cand = [...jobs.values()].filter((j) => typeof j.onShed === "function" && j.child).sort((x, y) => y.since - x.since || y.id - x.id)[0];
+    const cand = [...jobs.values()].filter((j) => typeof j.onShed === "function" && j.child && !j.paused).sort((x, y) => y.since - x.since || y.id - x.id)[0];
     if (!cand) return null;
     stats.shed++;
     console.warn(`[cpu] shedding ${cand.kind} (${cand.label})${why ? ` — ${why}` : ""}; it goes back in its queue`);
-    try { if (cand.paused) deps.kill(cand.child, "SIGCONT"); } catch {}
     try { cand.onShed(); } catch {}
     return cand.label || cand.kind;
   },
@@ -300,14 +300,19 @@ const background = {
       background._arm();
     }
   },
-  // Look again when the quiet period is over.
+  // Look again when the quiet period is over. (Once it is, whoever still waits waits for
+  // a place, and release() hands that on.)
   _arm() {
     if (quietTimer || viewer.busy()) return;
     if (!waiters.length && ![...jobs.values()].some((j) => j.paused)) return;
-    const wait = Math.max(0, lastViewerEndedAt + QUIET_MS - deps.now());
+    const wait = lastViewerEndedAt + QUIET_MS - deps.now();
+    if (wait <= 0) return;
     quietTimer = deps.setTimeout(() => { quietTimer = null; drain(); background._arm(); }, wait + 5);
   },
 };
+
+// How many pieces of work have begun since the server started (encbudget.js: did one since it last looked?).
+const begun = () => viewerSeq + specSeq + bgSeq;
 
 // For the admin page and the healer: what is running for whom.
 const status = () => ({
@@ -334,4 +339,4 @@ const _reset = () => {
   for (const k of Object.keys(stats)) stats[k] = 0;
 };
 
-module.exports = { viewer, background, speculative, status, PRIORITY, QUIET_MS, budget, budgetWhy, _internals: { deps, jobs, viewers, waiters, stats, drain, _reset } };
+module.exports = { viewer, background, speculative, begun, status, PRIORITY, QUIET_MS, budget, budgetWhy, _internals: { deps, jobs, viewers, waiters, stats, drain, _reset } };

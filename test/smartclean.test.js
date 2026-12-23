@@ -46,8 +46,22 @@ test("somebody who gets to it soon keeps it; somebody far away, or who stopped, 
   assert.equal(decide(base({ others: [[partway(1, 1, 1, 20)]] })).clean, true, "a peek is not watching");
   assert.equal(decide(base({ others: [[seen(1, 5, 1)]] })).clean, true, "already past it");
   assert.equal(decide(base({ others: [[seen(1, 1, 5), seen(1, 3, 4)]] })).clean, true, "already seen it");
+  const ticked = [...Array(10)].map((_, i) => seen(1, i + 1, 1)); // "seen up to here", all at one time
+  const next = { job: job({ episode: 12 }), mine: [seen(1, 12, 3), partway(1, 13, 0)] };
+  assert.equal(why({ ...next, others: [ticked] }), "someone else gets to it soon", "they are at episode 10, not at 1");
+  assert.equal(why({ ...next, others: [ticked.slice().reverse()] }), "someone else gets to it soon");
   const far = base({ job: job({ season: 1, episode: 12 }), mine: [seen(1, 12, 3), partway(1, 13, 0)], others: [[seen(1, 1, 1)]] });
   assert.equal(decide(far).clean, true, "eleven episodes away");
+});
+
+test("somebody who begins a show again has it all in front of them, however long ago they saw it", () => {
+  const whole = [...Array(8)].map((_, i) => seen(1, i + 1, 400 - i)); // (all of it, a year ago)
+  const again = [seen(1, 1, 2), seen(1, 2, 1), ...whole.slice(2)];
+  assert.equal(why({ others: [again] }), "someone else gets to it soon", "they come to episode 3 tomorrow");
+  assert.equal(decide(base({ others: [whole] })).clean, true, "seen, and not begun again");
+  // the one it was fetched for: at episode 2 again, with 3 fetched just now
+  assert.equal(why({ mine: again }), "they are watching the show again");
+  assert.equal(decide(base({ mine: [seen(1, 1, 5), seen(1, 2, 4), seen(1, 3, 3), partway(1, 4, 0), ...whole.slice(4)] })).clean, true, "past it again: it goes");
 });
 
 test("how far somebody is counts across seasons", () => {
@@ -108,7 +122,7 @@ test("end to end: the watched episode + its subtitles leave the disk; everything
 
   config.LIBRARIES.shows = [root];
   config.LIBRARIES.movies = [];
-  scanner.scan = () => {}; // the real scan would re-index the live library roots
+  scanner.scan();
 
   const dstore = downloads._internals.store;
   dstore.save = () => {};
@@ -142,6 +156,15 @@ test("end to end: the watched episode + its subtitles leave the disk; everything
 
   // properly into E4
   pstore.data.state["p-alice"].titles["tt0903747:1:4"].position = 300;
+
+  // Bob wants every new episode of it on his phone, and the phone has been off since this one came
+  const wishes = require("../src/media/offlinewish");
+  const wish = { id: "w3", profileId: "p-bob", deviceId: "phone-bob", scope: "title", type: "show", state: "ready", libraryId: scanner.idForPath(ep3), quality: "720", readyAt: Date.now() - 3 * DAY };
+  wishes._internals.setDeps({ store: { data: { wishes: [wish] }, save() {} }, offline: {}, now: () => Date.now(), log() {}, broadcast() {} });
+  assert.deepEqual((await smartclean.sweep()).cleaned, []);
+  assert.ok(require("../src/lib/slices").finish(smartclean.coming()).has(wish.libraryId), "nor does Make room offer it");
+  wishes.remove("p-bob", "w3", { saved: true }); // his phone has it
+
   r = await smartclean.sweep();
   assert.equal(r.cleaned.length, 1);
   assert.equal(r.cleaned[0].job, "j3");

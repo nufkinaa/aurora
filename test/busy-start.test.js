@@ -33,7 +33,7 @@ before(async () => {
   require("../src/media/ladder")._internals.seedFacts(`film-${Math.floor(fs.statSync(film).mtimeMs)}`, { codec: "hevc", width: 1920, height: 1080, fps: 24, pixFmt: "yuv420p", transfer: "bt709", primaries: "bt709", matrix: "bt709", range: "tv", profile: "Main", level: 120, dv: null, otherBps: 0 });
   const cpu = Array.from({ length: 8 }, () => ({ model: "Test CPU", times: { user: 0, sys: 0, nice: 0, irq: 0, idle: 1 } }));
   budget._internals.state.started = true;
-  Object.assign(budget._internals.deps, { cpus: () => cpu, totalmem: () => 16 * 1024 ** 3, freemem: () => 12 * 1024 ** 3, setting: () => "auto" });
+  Object.assign(budget._internals.deps, { cpus: () => cpu, logical: () => cpu.length, totalmem: () => 16 * 1024 ** 3, freemem: () => 12 * 1024 ** 3, setting: () => "auto" });
   const app = express();
   app.use(require("../src/routes/stream"));
   server = http.createServer(app);

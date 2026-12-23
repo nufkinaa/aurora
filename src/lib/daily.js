@@ -8,29 +8,40 @@
 const path = require("path");
 const config = require("../config");
 const { JsonStore } = require("./jsonstore");
+const { since } = require("./util");
 
 const store = new JsonStore(path.join(config.DATA_DIR, "daily.json"), {});
 const DAY_MS = 24 * 3600 * 1000;
 const DUE_MS = DAY_MS - 30 * 60 * 1000; // a little slack so the hourly check doesn't drift a day
 const CHECK_MS = 60 * 60 * 1000;
-const RETRY_MS = CHECK_MS;
+const RETRY_MS = CHECK_MS / 2; // (slack too: the tasks before it in a round can take minutes)
 const BOOT_DELAY_MS = 3 * 60 * 1000; // let boot, the first scan and enrichment settle
 
 const tasks = new Map(); // name -> fn
 let running = null; // name of the task in flight
+let round = null; // { force, done }: the round it belongs to
 let timer = null;
 
 const rec = (name) => store.data[name] || (store.data[name] = {});
 
 const due = (name, now = Date.now()) => {
   const r = store.data[name] || {};
-  if (r.failedAt && now - r.failedAt < RETRY_MS) return false;
-  return !r.at || now - r.at >= DUE_MS;
+  return since(r.failedAt, now) >= RETRY_MS && since(r.at, now) >= DUE_MS;
 };
 
-// `force` (the admin page's "run it now") runs every task whether or not it is due.
+// `force` (the admin page's "run it now") runs every task whether or not it is due: after
+// the round that is under way, which runs only what was due.
 const tick = async (force = false) => {
-  if (running) return;
+  while (round) {
+    if (!force) return;
+    if (round.force) return round.done;
+    await round.done;
+  }
+  const mine = { force, done: runAll(force).finally(() => { round = null; }) };
+  round = mine;
+  return mine.done;
+};
+const runAll = async (force) => {
   for (const [name, fn] of tasks) {
     if (!force && !due(name)) continue;
     running = name;

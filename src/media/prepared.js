@@ -31,6 +31,25 @@ const STALL_MS = 10 * 60 * 1000; // no word from ffmpeg for this long (not pause
 const LAST_STEP_MS = 90 * 60 * 1000;
 const stallAfter = (progress) => (progress >= 0.95 ? LAST_STEP_MS : STALL_MS);
 
+const cutShort = require("./cutshort"); // (its drive dropped out: half a film)
+const CUT_SHORT = "the file could not be read to its end";
+
+// An MP4 opens at once when its index stands in front, but the index is known only at the end:
+// "faststart" then writes the whole file a second time. For a big film that is copied, that is
+// most of the disk's work and up to half of the wait, so the index's room is kept free from the
+// beginning: the most a picture and a piece of sound can take, about twice what they do (7 MB for
+// two hours). → bytes, or 0: the second writing (a small file, or one whose length nobody knows).
+const FRONT_FROM = 2 * 1024 ** 3;
+const indexRoom = (m, sizeBytes, tracks = 1) => {
+  const secs = (m && m.duration) || 0;
+  const fps = (m && m.video && m.video.fps) || 0;
+  if (!(secs > 0 && fps > 0 && sizeBytes >= FRONT_FROM)) return 0;
+  const pictures = secs * fps;
+  const sounds = secs * 100;
+  return Math.ceil(1024 ** 2 + pictures * 40 + tracks * (sounds * 6 + Math.min(pictures, sounds) * 20));
+};
+const NO_ROOM = /reserved_moov_size is too small/; // (it ends as if all were well, with a file nothing opens)
+
 let store = null;
 const theStore = () => {
   if (store) return store;
@@ -76,13 +95,14 @@ const ready = (id) => {
  * What a device plays for this title instead of its file, or null.
  *   caps      the device's report (media/avcaps.js)
  *   original  the decision for the file as it is (media/playpath.js)
+ *   prefs     the person's, as that decision had them
  * → { url, kind, audioIndex, height, sizeBytes, play, why }
  */
-const forItem = (id, caps, original) => {
+const forItem = (id, caps, original, prefs) => {
   try {
     const have = ready(id);
     if (!have.length) return null;
-    const pick = plan.pickReady(have, caps, original);
+    const pick = plan.pickReady(have, caps, original, prefs);
     if (!pick) return null;
     return {
       url: `/stream/prepared/${encodeURIComponent(id)}?k=${pick.kind}`,
@@ -161,20 +181,22 @@ const freeBytes = () => {
  *   kind "h264": libx264 veryfast crf 21, High profile, `vf` (the scale, and
  *                the tone map for an HDR source)
  *   `surround`: the Dolby Digital 5.1 track beside the stereo one
+ *   `room`: indexRoom
  */
-const argsFor = ({ src, tmp, kind, codec = null, audioIndex = 0, threads = 0, vf = null, surround = false }) => {
+const argsFor = ({ src, tmp, kind, codec = null, audioIndex = 0, threads = 0, vf = null, surround = false, room = 0 }) => {
   const cap = threads > 0 ? ["-threads", String(threads)] : [];
   const track = `0:a:${Math.max(0, audioIndex | 0)}?`;
   const head = ["-v", "error", "-nostdin", "-y", ...cap, ...(threads > 0 ? ["-filter_threads", String(threads)] : []), "-i", src,
     "-map", "0:v:0", ...[track, ...(surround ? [track] : [])].flatMap((t) => ["-map", t]), "-sn", "-dn", "-map_chapters", "-1"];
   const tail = ["-c:a:0", "aac", "-b:a:0", "192k", "-ac:a:0", "2",
     ...(surround ? ["-c:a:1", "ac3", "-b:a:1", "640k", "-ac:a:1", "6", "-disposition:a:0", "default", "-disposition:a:1", "0"] : []),
-    "-movflags", "+faststart", "-progress", "pipe:1", "-f", "mp4", tmp];
+    ...(room > 0 ? ["-moov_size", String(room)] : ["-movflags", "+faststart"]), "-progress", "pipe:1", "-f", "mp4", tmp];
   if (kind === "copy") return [...head, "-c:v", "copy", ...(codec === "hevc" ? ["-tag:v", "hvc1"] : []), ...tail];
   return [...head, "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-maxrate", "8M", "-bufsize", "16M", ...cap,
     "-profile:v", "high", "-vf", vf || "scale=-2:'min(1080,ih)'", "-pix_fmt", "yuv420p", ...tail];
 };
 
+const tight = new Set(); // files whose index did not fit in its room: the second writing, next time
 const seams = { spawn: (cmd, args, opts) => spawn(cmd, args, opts), now: () => Date.now() };
 
 /**
@@ -200,7 +222,8 @@ const start = async (job, { threads = 0 } = {}) => {
   const name = fileName(job.id, src.mtime, job.kind);
   const final = path.join(DIR, name);
   const tmp = final + ".part";
-  const args = argsFor({ src: src.path, tmp, kind: job.kind, codec: facts.video && facts.video.codec, audioIndex: job.audioIndex || 0, threads, vf, surround: out.audio.length > 1 });
+  const room = tight.has(name) ? 0 : indexRoom({ ...facts, duration: job.duration }, plan.estimateBytes(job.kind, { sizeBytes: src.size, duration: job.duration, height: out.height }), out.audio.length);
+  const args = argsFor({ src: src.path, tmp, kind: job.kind, codec: facts.video && facts.video.codec, audioIndex: job.audioIndex || 0, threads, vf, surround: out.audio.length > 1, room });
   const startedAt = seams.now();
   let child;
   try {
@@ -225,21 +248,33 @@ const start = async (job, { threads = 0 } = {}) => {
     }
   });
   if (child.stderr) child.stderr.on("data", (d) => { st.lastOutputAt = seams.now(); st.err = (st.err + d.toString()).slice(-600); });
+  let looked = startedAt;
   const stall = setInterval(() => {
+    const slept = seams.now() - looked > 90 * 1000; // (the computer, and ffmpeg with it: that time was no silence)
+    looked = seams.now();
+    if (slept) st.lastOutputAt = looked;
     if (st.paused || st.stopped) return;
     if (seams.now() - st.lastOutputAt > stallAfter(st.progress)) { st.stuck = true; st.stopped = "it made no progress"; try { child.kill("SIGKILL"); } catch {} }
   }, 30 * 1000);
   stall.unref?.();
   const done = new Promise((resolve) => {
     let ended = false;
-    const finish = (code, failure) => {
+    const finish = async (code, failure) => {
       if (ended) return;
       ended = true;
       clearInterval(stall);
       const ms = seams.now() - startedAt;
+      if (!failure && code === 0 && cutShort(st.err)) failure = CUT_SHORT;
+      if (!failure && NO_ROOM.test(st.err)) { tight.add(name); failure = "its index did not fit"; }
       if (!st.stopped && !failure && code === 0 && fs.existsSync(tmp)) {
         try {
-          fs.renameSync(tmp, final);
+          // (Windows refuses while a virus scanner reads the new file: tried for a minute)
+          for (let left = 120; ; left--) {
+            try { fs.renameSync(tmp, final); break; } catch (e) {
+              if (!left || !/^(EPERM|EBUSY|EACCES)$/.test(e.code)) throw e;
+              await new Promise((r) => setTimeout(r, 500));
+            }
+          }
           const bytes = fs.statSync(final).size;
           const key = keyOf(job.id, job.kind);
           // a record made for the file that was here before goes with this one
@@ -296,6 +331,6 @@ const start = async (job, { threads = 0 } = {}) => {
 };
 
 module.exports = {
-  get DIR() { return DIR; }, list, usedBytes, ready, forItem, fileFor, remove, reconcile, freeBytes, start, stallAfter, sourceOf, keyOf,
+  get DIR() { return DIR; }, list, usedBytes, ready, forItem, fileFor, remove, reconcile, freeBytes, start, stallAfter, cutShort, CUT_SHORT, indexRoom, NO_ROOM, sourceOf, keyOf,
   _internals: { argsFor, fileName, seams, theStore, setStore: (s) => { store = s; }, files, setDir: (d) => { DIR = d; store = null; } },
 };

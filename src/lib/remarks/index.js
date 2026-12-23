@@ -13,7 +13,7 @@ const { roastsFrom } = require("./roasts");
 const { ID_RE, BY_ID } = require("./bank");
 
 const MAX_PROFILES = 500;
-const memories = new Map(); // profileId → picker memory (+ visits)
+const memories = new Map(); // profileId (…|kids in Children mode) → picker memory (+ visits)
 const roastMemories = new Map();
 
 const memoryOf = (map, id) => {
@@ -33,10 +33,11 @@ const parseSeen = (raw) => String(raw || "").split(",").map((s) => s.trim())
 // profile: { id, name, kids }. opts: { now, tzo, tz, seen }.
 const remarkFor = (profile, { now = Date.now(), tzo, tz, seen } = {}) => {
   const clock = clockOf(now, tzo, tz);
-  const memory = memoryOf(memories, profile.id);
-  absorbSeen(memory, parseSeen(seen));
   const kids = !!profile.kids;
-  const facts = kids ? {} : factsFor(profile, { now, tzo: clock.tzo });
+  // (a parent's account in Children mode: the line held for the parent is not said to the child)
+  const memory = memoryOf(memories, kids ? `${profile.id}|kids` : profile.id);
+  absorbSeen(memory, parseSeen(seen));
+  const facts = kids ? {} : factsFor(profile, { now, tzo: clock.tzo, tz });
   // visits today that drew a fresh line, for "several visits, nothing played"
   const day = new Date(now - clock.tzo * 60000).toISOString().slice(0, 10);
   if (!memory.visits || memory.visits.day !== day) memory.visits = { day, n: 0 };

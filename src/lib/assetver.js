@@ -167,25 +167,26 @@ const renderShell = (publicDir, name) => {
   try { js = require("./jsassets"); } catch {}
   return js && js.within ? js.within(run) : run();
 };
-const sendShell = (publicDir) => function send(res, name) {
+// (or a promise of it; throws when it cannot be written)
+const shell = (publicDir, name) => {
   const abs = path.join(publicDir, name);
-  const now = Date.now();
-  let hit = finished.get(abs);
-  if (!hit || now - hit.at > SHELL_RECHECK_MS) {
-    try {
-      const html = renderShell(publicDir, name);
-      if (html.then) return html.then(() => send(res, name));
-      // The window starts when the shell is written, not when it was asked for: a cold
-      // first render takes seconds and would be stale before it was kept.
-      hit = { at: Date.now(), html };
-    } catch {
-      finished.delete(abs);
-      return res.status(404).type("text/plain").send("Not found");
-    }
-    finished.set(abs, hit);
-  }
-  res.setHeader("Cache-Control", "no-cache");
-  res.type("html").send(hit.html);
+  const hit = finished.get(abs);
+  if (hit && Date.now() - hit.at <= SHELL_RECHECK_MS) return hit.html;
+  finished.delete(abs);
+  const html = renderShell(publicDir, name);
+  if (html.then) return html.then(() => shell(publicDir, name));
+  // The window starts when the shell is written, not when it was asked for: a cold
+  // first render takes seconds and would be stale before it was kept.
+  finished.set(abs, { at: Date.now(), html });
+  return html;
+};
+const sendShell = (publicDir) => (res, name) => {
+  const gone = () => res.status(404).type("text/plain").send("Not found");
+  const answer = (html) => { res.setHeader("Cache-Control", "no-cache"); res.type("html").send(html); };
+  let html;
+  try { html = shell(publicDir, name); } catch { return gone(); }
+  if (html.then) return html.then(answer, gone);
+  answer(html);
 };
 
-module.exports = { sendShell, versionFor, withModules, BOOT_ENTRIES, routeEntries, SHELL_RECHECK_MS, _internals: { finished } };
+module.exports = { sendShell, shell, versionFor, withModules, BOOT_ENTRIES, routeEntries, SHELL_RECHECK_MS, _internals: { finished } };

@@ -44,7 +44,7 @@ test("the ffmpeg run: key frames only, one input read, low on threads, the chain
   const s = a.join(" ");
   assert.match(s, /-skip_frame nokey -i \/m\/film\.mkv/);
   assert.match(s, /-threads 1 /);
-  assert.match(s, /-vf fps=1\/10:eof_action=pass,scale=240:-2:flags=bilinear,tile=10x10 /);
+  assert.match(s, /-vf fps=1\/10:eof_action=pass,scale=240:round\(120\/dar\)\*2:flags=bilinear,tile=10x10 /);
   assert.match(s, /-an -sn -dn/);
   assert.equal(a[a.length - 1], path.join("/out", "%d.jpg"));
   // an HDR source's tone-map chain replaces the plain scale
@@ -119,6 +119,20 @@ test("a real file: the picture at 0, 10, 20 … s is the one the film shows ther
   }
 });
 
+test("a DVD's film: the pictures have the shape it is shown in, not the disc's narrow one", { skip: media.skip, timeout: 60000 }, async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-scrub-"));
+  const dvd = media.film("dvd.mkv", ["-f", "lavfi", "-i", "color=c=red:s=720x576:r=5:d=20", "-vf", "setsar=64/45", "-c:v", "libx264", "-preset", "ultrafast", "-g", "5", "-pix_fmt", "yuv420p"]);
+  const before = deps.dir;
+  deps.dir = path.join(tmp, "scrub");
+  try {
+    const { index } = await sprites.make(dvd, 20, { threads: 1 });
+    assert.deepEqual([index.w, index.h], [240, 136]); // (16:9)
+  } finally {
+    deps.dir = before;
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
 test("a file ffmpeg cannot read: no pictures, no folder left behind", { skip: media.skip, timeout: 60000 }, async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-scrub-"));
   const bad = path.join(tmp, "Broken.mkv");
@@ -131,6 +145,78 @@ test("a file ffmpeg cannot read: no pictures, no folder left behind", { skip: me
     assert.deepEqual(fs.existsSync(deps.dir) ? fs.readdirSync(deps.dir) : [], []);
   } finally {
     deps.dir = before;
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("an HDR film whose colours cannot be had just now gets its pictures another day, not grey ones for good", { skip: media.skip, timeout: 60000 }, async () => {
+  const tonemap = require("../src/media/tonemap");
+  const dv5 = require("../src/media/dv5");
+  const { io, restart } = tonemap._internals;
+  const was = { io: { ...io }, probeVideo: tonemap.probeVideo, spawn: dv5._internals.io.spawn, dir: deps.dir, cache: config.CACHE_DIR, log: console.log, warn: console.warn };
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-scrub-"));
+  const film = path.join(tmp, "film.mkv");
+  fs.copyFileSync(media.minute(), film);
+  deps.dir = path.join(tmp, "scrub");
+  config.CACHE_DIR = tmp;
+  console.log = console.warn = () => {};
+  const facts = { transfer: "smpte2084", primaries: "bt2020", matrix: "bt2020nc", width: 160, height: 90, fps: 24, dv: null };
+  const filters = (names) => async () => names.map((n) => ` T.. ${n} V->V x\n`).join("");
+  const later = async (why) => {
+    const r = await sprites.make(film, 60, { threads: 1 });
+    assert.deepEqual([r.failed, fs.readdirSync(deps.dir)], [true, []], why);
+  };
+  io.key = () => null;
+  try {
+    tonemap.probeVideo = async () => facts;
+    io.filters = filters(["zscale", "tonemap", ...dv5.FILTERS]);
+    io.runChain = async () => null;
+    restart();
+    await later("ffmpeg did not get to it in a busy minute");
+    // Dolby Vision 5, its curves unreadable just then (the film's drive)
+    tonemap.probeVideo = async () => ({ ...facts, dv: { profile: 5, compat: 0 } });
+    io.runChain = async () => 100;
+    dv5._internals.io.spawn = () => {
+      const c = Object.assign(new (require("events").EventEmitter)(), { stdout: new (require("events").EventEmitter)(), stderr: new (require("events").EventEmitter)(), kill() {} });
+      setImmediate(() => c.emit("close", 1));
+      return c;
+    };
+    restart();
+    await later("without its curves");
+    // an ffmpeg that has no such filters: plain ones, as good as they get here
+    tonemap.probeVideo = async () => facts;
+    io.filters = filters(["scale"]);
+    restart();
+    const r = await sprites.make(film, 60, { threads: 1 });
+    assert.deepEqual([r.ok, r.index && r.index.tonemapped], [true, undefined]);
+  } finally {
+    Object.assign(io, was.io);
+    restart();
+    tonemap.probeVideo = was.probeVideo;
+    dv5._internals.io.spawn = was.spawn;
+    deps.dir = was.dir;
+    config.CACHE_DIR = was.cache;
+    Object.assign(console, { log: was.log, warn: was.warn });
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("the film's drive drops out half way: the pictures of half a film are not kept as all of them", { skip: media.skip, timeout: 60000 }, async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-scrub-"));
+  const before = { ...deps };
+  deps.dir = path.join(tmp, "scrub");
+  // ffmpeg made what it could read and exits 0; this is what it says (6, word for word)
+  deps.spawn = (...a) => {
+    const c = before.spawn(...a);
+    setImmediate(() => c.stderr.emit("data", Buffer.from("Error demuxing input file 0: Input/output error\nfilm.mkv: Input/output error\n")));
+    return c;
+  };
+  try {
+    const r = await sprites.make(media.minute(), 7200, { threads: 1 });
+    assert.equal(r.failed, true);
+    assert.deepEqual(fs.readdirSync(deps.dir), []);
+  } finally {
+    Object.assign(deps, before);
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });

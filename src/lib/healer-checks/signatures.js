@@ -156,7 +156,8 @@ const SIGNATURES = [
     id: "routine", title: "Routine", level: "quiet",
     // server.js (webrtc, boot banner), lib/health.js (its own alerts), media/torrent.js (self-recovering reads),
     // media/downloads.js (re-queues the healer itself causes), lib/push.js (boot prune), media/ai.js (salvaged reply),
-    re: /^\[webrtc\] .*\(benign\)|^\[health\] (?:ALERT|the health ping|health alerts have nowhere|healthPingUrl)|^\[torrent\] (?:bitfield distrusted|read stalled|.+ — resuming)|^\[download\] \w+ (?:re-queued|no second source)|^\[download\] could not remember a source outcome|^\[push\] dropped \d+ subscription|^\[ai\] reply was truncated|^\s*⚠ /,
+    // lib/metrics.js (a request that took over a second: counted on the Health card)
+    re: /^\[webrtc\] .*\(benign\)|^\[health\] (?:ALERT|the health ping|health alerts have nowhere|healthPingUrl)|^\[torrent\] (?:bitfield distrusted|read stalled|.+ — resuming)|^\[download\] \w+ (?:re-queued|no second source)|^\[download\] could not remember a source outcome|^\[push\] dropped \d+ subscription|^\[ai\] reply was truncated|^\[slow\] |^\s*⚠ /,
   },
   {
     id: "background", title: "A background job keeps failing", level: "warn", min: 10,

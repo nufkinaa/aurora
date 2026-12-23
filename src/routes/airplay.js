@@ -98,14 +98,15 @@ router.post("/api/airplay/link", async (req, res) => {
   // A page opened on the server machine itself (localhost): the TV can't reach that
   // name, so it is given this machine's address on the home network (`origin`). Any
   // other page: its own address is the one.
-  const lan = localHost(req.headers.host) ? lanOrigin(req) : null;
+  const lan = localHost(req.headers.host) ? await lanOrigin(req) : null;
   res.json({ url: `${airtoken.PREFIX}${token}${raw}`, expiresAt, needed: closed, ...(lan ? { origin: lan } : {}) });
 });
 
 const localHost = (host) => /^(localhost|127(\.\d{1,3}){3}|\[::1\])(:\d+)?$/i.test(String(host || ""));
 // This machine on the home network, as an Apple TV reaches it; null when it is on none.
-const lanOrigin = (req) => {
-  const ip = require("../lib/lanaddr").address();
+// (Looked up now: the better of two adapters may have come up after Aurora did.)
+const lanOrigin = async (req) => {
+  const ip = await require("../lib/lanaddr").look().catch(() => null);
   const port = req.socket && req.socket.localPort;
   return ip && port ? `${authzLib().isHttps(req) ? "https" : "http"}://${ip}:${port}` : null;
 };

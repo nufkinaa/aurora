@@ -52,6 +52,8 @@ const apiRouter = require("../src/routes/api");
 const profilesRouter = require("../src/routes/profiles");
 const householdRouter = require("../src/routes/household");
 const adminRouter = require("../src/routes/admin");
+const discoverRouter = require("../src/routes/discover");
+const reportsRouter = require("../src/routes/reports");
 const { fails } = authRouter._internals;
 
 // ---------- a stub Google: the device flow, one account at a time ----------
@@ -101,6 +103,7 @@ const boot = async () => {
   app.use(profilesRouter);
   app.use(householdRouter);
   app.use(adminRouter);
+  app.use(discoverRouter);
   const server = http.createServer(app);
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   const port = server.address().port;
@@ -140,7 +143,7 @@ const sockets = [];
 const socketOf = (profileId) => {
   const got = [];
   const id = "c-" + crypto.randomBytes(4).toString("hex");
-  realtime.clients.set(id, { id, profileId, ws: { readyState: 1, bufferedAmount: 0, send: (m) => got.push(JSON.parse(m)) } });
+  realtime.clients.set(id, { id, profileId, ws: { readyState: 1, bufferedAmount: 0, authed: true, send: (m) => got.push(JSON.parse(m)) } });
   sockets.push(id);
   return got;
 };
@@ -322,6 +325,108 @@ test("a parent's account in children mode keeps the parent's own to itself: what
   } finally { loved.takeLoved = was; }
 }));
 
+test("what the parent reported, and is fixed since, waits for the parent; what the child reported is said to the child", withServer("closed", async (srv) => {
+  await family();
+  const S = signIn("mum");
+  const fixed = (text) => Object.assign(reportsRouter.add({ text, profileId: "mum", quiet: true }), { status: "closed", told: false });
+  fixed("The end of Horror is cut off").at -= 1000;
+  const news = async () => (await srv.call("POST", "/api/profiles/mum/reports/told", {}, S)).body.reports.map((x) => x.text);
+  await srv.call("POST", "/api/profiles/mum/child-mode", { maxAge: 7, newPasscode: "2468" }, S);
+  assert.deepEqual(await news(), [], "not said to the child");
+  fixed("Cartoon has no sound");
+  assert.deepEqual(await news(), ["Cartoon has no sound"], "its own is");
+  await srv.call("POST", "/api/profiles/mum/child-mode/off", { passcode: "2468" }, S);
+  assert.deepEqual(await news(), ["The end of Horror is cut off"]);
+  assert.deepEqual(await news(), [], "once");
+}));
+
+test("a notification still on its way when Children mode goes on is not read out to the child", withServer("closed", async (srv) => {
+  await family();
+  const S = signIn("mum");
+  const push = require("../src/lib/push");
+  const { store, keyOf } = push._internals;
+  const was = store.data;
+  store.data = { vapid: null, subs: [], pending: {} };
+  try {
+    const waiting = async (who) => (await srv.call("GET", `/api/push/pending?k=${keyOf(`https://fcm.googleapis.com/fcm/send/${who}`)}`, null, S)).body.messages.map((m) => m.title);
+    for (const who of ["mum", "dad"]) {
+      push.subscribe(who, `https://fcm.googleapis.com/fcm/send/${who}`);
+      store.data.pending[keyOf(`https://fcm.googleapis.com/fcm/send/${who}`)] = [{ title: "Horror", body: "Downloaded and ready to watch.", at: Date.now() - 1000 }];
+    }
+    await srv.call("POST", "/api/profiles/mum/child-mode", { maxAge: 7, newPasscode: "2468" }, S);
+    assert.deepEqual(await waiting("mum"), []);
+    assert.deepEqual(await waiting("dad"), ["Horror"]);
+  } finally { store.data = was; }
+}));
+
+test("More like this: a child's row is what fits of all that is known, not what is left of the first fourteen", withServer("closed", async (srv) => {
+  await family();
+  const S = signIn("mum");
+  const similar = require("../src/media/similar");
+  const real = similar.similar;
+  similar.similar = async () => ({ source: "vibe", items: Array.from({ length: 17 }, (_, i) => ({ type: "movie", imdbId: `tt770${String(i).padStart(4, "0")}`, title: `Film ${i}`, certificate: i < 14 ? "18+" : "ALL" })) });
+  try {
+    const row = async () => (await srv.call("GET", "/api/discover/similar/movie/tt7700099?profile=mum", null, S)).body.items.map((i) => i.title);
+    assert.equal((await row()).length, 14);
+    await srv.call("POST", "/api/profiles/mum/child-mode", { maxAge: 7, newPasscode: "2468" }, S);
+    assert.deepEqual(await row(), ["Film 14", "Film 15", "Film 16"]);
+  } finally { similar.similar = real; }
+}));
+
+test("Home asks for the age of a title it has to leave out for having none", withServer("closed", async (srv) => {
+  await family();
+  const S = signIn("mum");
+  const discover = require("../src/media/discover");
+  const real = { trendingCached: discover.trendingCached, trending: discover.trending, warmCertificate: discover.warmCertificate };
+  const asked = new Set();
+  discover.trending = async () => null;
+  discover.trendingCached = () => ({ movies: [{ type: "movie", imdbId: "tt7800001", title: "Brand new", poster: "p" }], shows: [{ type: "show", imdbId: "tt7800002", title: "New show", poster: "p" }] });
+  discover.warmCertificate = (type, id) => { if (type) asked.add(`${type} ${id}`); }; // (without a type it asks for nothing it has not met before)
+  try {
+    await srv.call("POST", "/api/profiles/mum/child-mode", { maxAge: 7, newPasscode: "2468" }, S);
+    const home = await srv.call("GET", "/api/home?profile=mum", null, S);
+    assert.equal(home.status, 200);
+    assert.equal(JSON.stringify(home.body).includes("Brand new"), false);
+    assert.deepEqual([...asked].sort(), ["movie tt7800001", "series tt7800002"]);
+  } finally { Object.assign(discover, real); }
+}));
+
+test("the year in Children mode counts what was begun and finished without the parent's films", withServer("closed", async (srv) => {
+  await family();
+  const S = signIn("mum");
+  const telemetry = require("../src/telemetry");
+  const discover = require("../src/media/discover");
+  const real = { wrappedFor: telemetry.wrappedFor, certificateAge: discover.certificateAge };
+  telemetry.wrappedFor = () => ({ totalSec: 9000, topTitles: [] });
+  discover.certificateAge = (id) => (id === "tt7800005" ? 18 : null);
+  const seen = (finished) => ({ position: 50, duration: 100, finished, updatedAt: Date.UTC(telemetry.wrapYear(), 5) });
+  profiles._internals.store.data.state.mum = {
+    progress: { "m-18": seen(true), "torrent|x|0": seen(true), "m-12": seen(false), "m-all": seen(true) },
+    streamItems: { "torrent|x|0": { title: "Horror 2", type: "movie", imdbId: "tt7800005" } },
+  };
+  try {
+    const counts = async () => { const { started, finished } = (await srv.call("GET", "/api/profiles/mum/wrapped", null, S)).body; return [started, finished]; };
+    assert.deepEqual(await counts(), [1, 3]);
+    await srv.call("POST", "/api/profiles/mum/child-mode", { maxAge: 7, newPasscode: "2468" }, S);
+    assert.deepEqual(await counts(), [0, 1]);
+  } finally { telemetry.wrappedFor = real.wrappedFor; discover.certificateAge = real.certificateAge; }
+}));
+
+test("sharing a film nobody knows the age of with a child asks for its age", withServer("closed", async (srv) => {
+  await family();
+  const discover = require("../src/media/discover");
+  const real = { certificateAge: discover.certificateAge, warmCertificate: discover.warmCertificate };
+  let age = null;
+  discover.certificateAge = (id) => (id === "tt7800003" ? age : null);
+  discover.warmCertificate = (type, id) => { if (type === "movie" && id === "tt7800003") age = 6; };
+  try {
+    await srv.call("POST", "/api/profiles/mum/child-mode", { maxAge: 7, newPasscode: "2468" }, signIn("mum"));
+    const mum = async () => (await srv.call("GET", "/api/profiles/dad/recommend/people?key=tt7800003&type=movie", null, signIn("dad"))).body.people.find((p) => p.id === "mum");
+    assert.equal((await mum()).line, "No age rating yet");
+    assert.equal((await mum()).state, "ok", "and it is there for the next look");
+  } finally { Object.assign(discover, real); }
+}));
+
 test("an address in capitals, or with a slash at its end, is filtered like any other", withServer("closed", async (srv) => {
   await family();
   const S = signIn("mum");
@@ -378,6 +483,43 @@ test("leaving: a wrong passcode is refused and rate-limited (per device and per 
   for (let i = 0; i < 30; i++) require("../src/lib/authlimit").recordFail(keys[1][0]);
   const r = await childmode.attempt("10.9.9.9", "mum", "2468", profiles.verifyChildPass);
   assert.equal(r.status, 429, "30 wrong tries a day on the account, from anywhere, and it waits");
+}));
+
+test("guesses sent all at once are counted like guesses sent one by one", async () => {
+  fails.clear();
+  let checked = 0;
+  const wrong = async () => { checked++; await new Promise((r) => setTimeout(r, 5)); return false; };
+  const all = await Promise.all(Array.from({ length: 60 }, (_, i) => childmode.attempt("10.9.9.8", "mum", String(1000 + i), wrong)));
+  assert.equal(checked, 5, "five a device in a quarter of an hour, not sixty");
+  assert.equal(all.filter((r) => r.status === 429).length, 55);
+  // the right one costs no try, however often
+  for (let i = 0; i < 12; i++) assert.deepEqual(await childmode.attempt("10.9.9.7", "mum2", "2468", async () => true), { ok: true });
+  fails.clear();
+});
+
+test("…and so are guesses at the household PIN", withServer("open", async (srv) => {
+  await profiles.setKidsPin("4321");
+  await addProfile("noa", { kids: { maxAge: 0 } });
+  await addProfile("gran"); // no password: the PIN opens it while there is a child in the house
+  const guess = (pin) => srv.call("POST", "/api/profiles/gran/unlock", { pin });
+  const all = await Promise.all(Array.from({ length: 40 }, (_, i) => guess(String(1000 + i))));
+  assert.deepEqual([401, 429].map((s) => all.filter((r) => r.status === s).length), [10, 30]);
+  fails.clear();
+  for (let i = 0; i < 12; i++) assert.equal((await guess("4321")).status, 200, "the right one, however often");
+}));
+
+test("from one child's account to a less strict one takes the passcode, also in a browser that is only signed in", withServer("open", async (srv) => {
+  await family();
+  const S = signIn("mum");
+  const jar = {};
+  await srv.call("POST", "/api/profiles/mum/child-mode", { maxAge: 7, newPasscode: "2468" }, S); // (from another device: this browser has no lock)
+  await addProfile("teen");
+  profiles.setChildMode("teen", 16);
+  const no = await srv.call("POST", "/api/kids/enter", { profile: "teen" }, S, jar);
+  assert.deepEqual([no.status, no.body.pinRequired, jar.aurora_kid], [401, true, undefined]);
+  assert.equal((await srv.call("POST", "/api/kids/enter", { profile: "teen", pin: "2468" }, S, jar)).status, 200);
+  assert.ok(jar.aurora_kid.startsWith("teen."));
+  assert.equal((await srv.call("POST", "/api/kids/enter", { profile: "mum" }, S, {})).status, 200, "into its own: nothing asked");
 }));
 
 test("no way out without the passcode: old exit, old kids switch, plain update, sign-in changes, reset, other accounts", withServer("open", async (srv) => {
@@ -557,6 +699,10 @@ test("a lock from an EARLIER stretch of children mode never pulls a device back 
   assert.deepEqual([ids(dad.body), dad.kids], [LIB.map((m) => m.id), null], "dad's browser is not pulled into mum's children mode");
   const dadTok = (await srv.call("POST", "/api/profiles/dad/unlock", { password: "dad-pass" }, {}, { ...stale })).body.token;
   assert.equal((await srv.call("GET", "/api/profiles/dad/state", null, { "X-Profile-Token": dadTok }, { ...stale })).status, 200, "dad's own routes open");
+  // a browser signed in as mum opens on her account again: that void lock does not stand in the way of a new one
+  const own = { ...stale };
+  assert.equal((await srv.call("POST", "/api/kids/enter", { profile: "mum" }, signIn("mum"), own)).status, 200);
+  assert.equal((await srv.call("POST", "/api/profiles/dad/unlock", { password: "dad-pass" }, {}, own)).status, 403, "locked to her account");
   // the void lock is cleared with no passcode (the app does this when told "off")
   const clear = { ...stale };
   assert.equal((await srv.call("POST", "/api/kids/exit", {}, {}, clear)).status, 200);

@@ -14,6 +14,14 @@ test("chapters named Intro / Credits are taken as the answer", () => {
   ];
   assert.deepEqual(fromChapters(ch, 2620), { intro: { start: 12, end: 92 }, credits: { start: 2500 } });
   assert.deepEqual(fromChapters([{ start: 0, end: 100, title: "Chapter 1" }], 2620), { intro: null, credits: null });
+  // a release that names both: "Intro" is the scene before the titles (anime), and an
+  // opening scene is no titles at all
+  const intro = (...titles) => (fromChapters(titles.map((title, i) => ({ start: i * 90, end: i * 90 + 90, title })), 1440).intro || {}).start;
+  assert.equal(intro("Intro", "OP", "Part A", "Part B", "ED"), 90);
+  assert.equal(intro("Intro", "Opening", "Part A"), 90);
+  assert.equal(intro("Cold Opening", "Intro", "Part A"), 90);
+  assert.equal(intro("Opening", "Part A"), 0);
+  assert.equal(intro("Opening Scene", "Part A"), undefined);
 });
 
 test("coverage: counts every library episode (a season of one is compared with the show's others now), and what the store says about them", () => {

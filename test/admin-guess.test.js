@@ -23,6 +23,23 @@ test("twenty wrong passwords from one address: it waits, others do not", async (
   assert.equal((await ask("right-one")).status, 200);
 });
 
+test("a report that two of the admin's screens close is told to the person once", async () => {
+  const base = await H.listen("routes/reports");
+  const reports = H.S("routes/reports");
+  const { id } = reports.add({ text: "it froze", quiet: true, profileId: "p-ann" });
+  const set = (status) => fetch(`${base}/api/admin/reports/${id}/status`, { method: "POST", headers: { "Content-Type": "application/json", "X-Admin-Password": "right-one" }, body: JSON.stringify({ status }) }).then((r) => r.json());
+  const told = () => reports.tell("p-ann").length;
+  assert.equal((await set("closed")).report.status, "closed");
+  assert.equal(told(), 1);
+  await set("closed"); // (the other screen, open since before)
+  assert.equal(told(), 0);
+  // opened again and closed again is news again
+  await set("open");
+  assert.equal(told(), 0);
+  await set("closed");
+  assert.equal(told(), 1);
+});
+
 test("the download rules: what one page does not send, it does not undo", async () => {
   const base = await H.listen("routes/admin");
   const send = (body) => fetch(`${base}/api/admin/aria2-limits`, { method: "POST", headers: { "Content-Type": "application/json", "X-Admin-Password": "right-one" }, body: JSON.stringify(body) }).then((r) => r.json());

@@ -24,13 +24,13 @@ const HDR10P_TAIL = /hdr10\+/i; // "HDR10+" ends in a symbol, so no end edge
 const HDR10 = re("hdr10");
 const HDR = re("hdr");
 const HLG = re("hlg");
-const ATMOS = reSnd("atmos");
+const ATMOS = reSnd("(?:atmos|ddpa)"); // ("DDPA5.1": Dolby Digital+ with Atmos)
 const DTSX = re("dts[ ._:-]?x");
 const DTSHDMA = reSnd("dts[ ._-]?hd[ ._-]?ma");
 const DTSHD = reSnd("dts[ ._-]?hd(?:[ ._-]?hra)?");
 const TRUEHD = reSnd("true[ ._-]?hd");
 const DTS = reSnd("dts");
-const DDP = /(?<![A-Za-z0-9])(?:ddp|dd\+|e[ ._-]?ac[ ._-]?3|dolby[ ._-]?digital[ ._-]?plus)(?![A-Za-z])/i;
+const DDP = /(?<![A-Za-z0-9])(?:ddp(?:lus)?|dd\+|e[ ._-]?ac[ ._-]?3|dolby[ ._-]?digital[ ._-]?plus)(?![A-Za-z])/i;
 const DD = /(?<![A-Za-z0-9])(?:dd|ac[ ._-]?3|dolby[ ._-]?digital)(?:[ ._-]?[257]\.?[01])?(?![A-Za-z])/i;
 
 const formats = (...parts) => {

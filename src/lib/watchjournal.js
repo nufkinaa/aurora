@@ -22,7 +22,8 @@
 //   - anything else (put back from a copy, edited by hand, an OLDER build ran in between):
 //     MERGED. A row is taken only when it is newer (updatedAt) or there is none; nothing is
 //     removed. Then a checkpoint is written at once.
-// A profiles.json in safe mode takes nothing from the journal, which stays as it is on disk.
+// A profiles.json in safe mode takes nothing from the journal, which stays as it is on disk
+// until the admin decides (then everything is as always, at once).
 //
 // AT A FULL WRITE of profiles.json (afterWrite) the journal is emptied and re-based
 // on the new file's md5.
@@ -175,10 +176,13 @@ class WatchJournal {
 
   // profiles.json was just written whole (or found already holding `text`): every row
   // noted up to `upTo` is in it (the gen when its text was taken: the write happened
-  // off the loop, and ticks went on meanwhile).
-  mainWritten(text, upTo) {
-    if (this.disabled) return;
-    this.base = md5(text);
+  // off the loop, and ticks went on meanwhile). `sum`: the text's md5 when it is known.
+  mainWritten(text, upTo, sum = null) {
+    if (this.disabled) { // out of safe mode: the admin started profiles.json fresh
+      this.disabled = false;
+      delete this.store._writeNow;
+    }
+    this.base = sum || md5(text);
     this.lastCheckpointAt = this.now();
     this.stats.checkpoints++;
     const limit = Number.isFinite(upTo) ? upTo : Infinity;

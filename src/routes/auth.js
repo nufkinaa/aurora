@@ -14,7 +14,7 @@ const sessions = require("../lib/sessions");
 const { freshFace } = require("../lib/faces");
 const realtime = require("../realtime");
 const {
-  readCookie, setSessionCookie, visitOnly, clearSessionCookie, sessionFor, appKind, trustedForReset,
+  readCookie, setSessionCookie, renewCookie, visitOnly, clearSessionCookie, sessionFor, tokenFor, appKind, trustedForReset, isHttps,
 } = require("../lib/authz");
 const resetgate = require("../lib/resetgate");
 const limit = require("../lib/authlimit");
@@ -45,6 +45,13 @@ const adminNameFor = (req) => (authmodeLib().get() !== "closed" || sessionFor(re
 // A new sign-in session, remembering what asked and how the person proved it.
 const newSession = (req, profileId, via) =>
   sessions.create(profileId, { ip: realtime.clientIp(req), device: deviceOf(req), kind: appKind(req), via, visit: visitOnly(req) });
+// A browser holds one sign-in at a time: the one its cookie still held ends with the next
+// (as in authz.wallSession), or it stays in the person's list of devices for 90 days.
+const giveCookie = (req, res, sid) => {
+  const old = appKind(req) === "web" ? readCookie(req) : null;
+  if (old && old !== sid) sessions.revoke(old);
+  setSessionCookie(req, res, sid);
+};
 
 // Children mode is on for the account: its sign-in stays as it is until a grown-up
 // leaves it (lib/kids.js refuses the same on /api/profiles/:id/*).
@@ -94,6 +101,7 @@ router.get("/api/me", (req, res) => {
     });
   }
   const s = sessionFor(req);
+  if (s) renewCookie(req, res);
   // (`kids`: a TV draws last evening's Home before anything else is asked, and must know for whom)
   const kids = s ? profiles.kidsOf(s.profile.id) : null;
   res.json({ authMode, user: s ? { ...s.user, kids: kids ? { maxAge: kids.maxAge } : null } : null });
@@ -137,26 +145,28 @@ router.post("/api/auth/login", async (req, res) => {
     return res.status(401).json({ error: result.error, ...(result.code ? { code: result.code } : {}) });
   }
   const sid = newSession(req, result.profileId, "password");
-  setSessionCookie(req, res, sid);
+  giveCookie(req, res, sid);
   profiles.recordAccess(result.profileId, { ip, device: deviceOf(req) });
   res.json({
     ok: true,
     user: result.user,
     profile: result.profile,
-    profileToken: profiles.issueToken(result.profileId),
+    profileToken: tokenFor(req, result.profileId, sid),
     session: sid, // the TV stores this and sends it as X-Session
     mustReset: !!result.mustReset,
   });
 });
 
 router.post("/api/auth/logout", (req, res) => {
-  // "Sign out" on the pick-a-new-password screen: the unlock token of a profile that
-  // owes a new password goes too (an unclaimed profile has no session, the token is
-  // all the device holds). Then both sessions: a TV may carry a cookie from an unlock
-  // AND its header sid.
+  // The unlock token goes too: where faces are picked freely it opens the profile by itself
+  // (an unclaimed profile has no session, the token is all the device holds). Not one of
+  // another person than the sign-in: the phone app lets go of somebody else's, made by
+  // mistake, and its own person stays. Then both sessions: a TV may carry a cookie from an
+  // unlock AND its header sid.
   const token = req.get("X-Profile-Token");
   const tokenOf = token ? profiles.tokenProfile(token) : null;
-  if (tokenOf && profiles.resetDue(tokenOf)) profiles.revokeToken(token);
+  const s = sessionFor(req);
+  if (tokenOf && (!s || s.profile.id === tokenOf || profiles.resetDue(tokenOf))) profiles.revokeToken(token);
   for (const sid of [readCookie(req), req.get("X-Session")]) if (sid) sessions.revoke(sid);
   clearSessionCookie(req, res);
   res.json({ ok: true });
@@ -272,6 +282,7 @@ router.post("/api/auth/claim", async (req, res) => {
   const old = readCookie(req);
   if (old) sessions.revoke(old);
   const sid = visitOnly(req) ? null : newSession(req, result.profileId, "claim");
+  if (old) require("../lib/push").signedInAgain(old, sid);
   if (sid) setSessionCookie(req, res, sid);
   res.json({ ok: true, user: result.user, profile: result.profile, session: sid, mustReset: !!result.mustReset });
 });
@@ -331,7 +342,7 @@ router.post("/api/auth/password", async (req, res) => {
       if (await profiles.checkPassword(id, String(newPassword)).catch(() => false)) return res.status(400).json({ error: "That's the old password. Choose a different one.", code: "same", field: "newPassword" });
     }
     forgot = true;
-    r = await profiles.resetPassword(id, String(newPassword));
+    r = await profiles.resetPassword(id, String(newPassword), { remember: true, but: req.get("X-Profile-Token") });
   } else {
     r = await limit.guess(keys, () => profiles.setPassword(id, String(newPassword), currentPassword || ""), (x) => x.error === "wrong password");
   }
@@ -351,10 +362,10 @@ router.post("/api/auth/password", async (req, res) => {
   // (the change ended the profile's unlock tokens: this device gets a new one)
   // Every other BROWSER asks for the new password. The TVs and phones stay signed in,
   // unless "sign out the others" was asked or the old password was not given.
-  const others = sessions.revokeAllExcept(id, s.sessionKey, { web: !(signOutOthers || forgot) });
-  const { clientId } = req.body || {}; // (a page that does not say which it is would put itself out)
-  if (clientId) resetgate.tellSignedOut(id, clientId, { web: true });
-  res.json({ ok: true, token: profiles.issueToken(id), ...(others ? { signedOutOthers: others } : {}) });
+  const web = !(signOutOthers || forgot);
+  const others = sessions.revokeAllExcept(id, s.sessionKey, { web });
+  resetgate.tellSignedOut(id, (req.body || {}).clientId, { web });
+  res.json({ ok: true, token: tokenFor(req, id), ...(others ? { signedOutOthers: others } : {}) });
 });
 
 // Exchange my session for a profile unlock token: the session was minted by the very
@@ -365,7 +376,7 @@ router.post("/api/auth/profile-token", (req, res) => {
   profiles.recordAccess(s.profile.id, {
     ip: realtime.clientIp(req), device: deviceOf(req),
   });
-  res.json({ ok: true, profileId: s.profile.id, token: profiles.issueToken(s.profile.id) });
+  res.json({ ok: true, profileId: s.profile.id, token: tokenFor(req, s.profile.id) });
 });
 
 // "Sessions on my profile" — list and revoke (the key is the sha256 handle,
@@ -387,7 +398,10 @@ router.delete("/api/auth/sessions/:key", (req, res) => {
   if (profiles.kidsOf(s.profile.id)) return res.status(403).json({ error: CHILD_NO, childMode: true });
   const mine = sessions.listFor(s.profile.id).some((r) => r.key === req.params.key);
   if (!mine) return res.status(404).json({ error: "not found" });
-  sessions.revoke(req.params.key);
+  // (the unlock token that device holds, too: where faces are picked freely, a TV went on with it)
+  for (const t of sessions.tokensOf(req.params.key)) profiles.revokeToken(t);
+  sessions.revoke(req.params.key, { remember: true });
+  resetgate.tellSignedOut(s.profile.id);
   res.json({ ok: true });
 });
 
@@ -439,8 +453,14 @@ router.post("/api/auth/device/approve", (req, res) => {
 });
 
 // The TV's poll: code + its secret. Single-use — the session is minted once.
-router.post("/api/auth/device/poll", (req, res) => {
+//
+// A poll that finds nothing yet is held a moment: the TV asks every 3 s, and goes on at once
+// when the phone says yes meanwhile. (Under SLOW_MS of lib/metrics.js, or each is a "slow" line.)
+const HOLD_MS = 900;
+router.post("/api/auth/device/poll", async (req, res) => {
   const { code, secret } = req.body || {};
+  await devicepair.answered(code, secret, HOLD_MS);
+  if (res.destroyed) return; // (the TV has gone: the pairing is not spent on nobody)
   const r = devicepair.consume(code, secret);
   if (r.gone) return res.status(410).json({ error: "that code expired — start again" });
   if (r.pending) return res.json({ pending: true });
@@ -451,7 +471,7 @@ router.post("/api/auth/device/poll", (req, res) => {
     ok: true,
     user: profiles.signinPub(p),
     profile: profiles.pub(p),
-    profileToken: profiles.issueToken(p.id),
+    profileToken: tokenFor(req, p.id, sid),
     session: sid, // the TV stores this and sends it as X-Session
     mustReset: profiles.resetDue(p.id),
     ...(profiles.setupDue(p.id) ? { passwordSetup: true } : {}),
@@ -493,9 +513,13 @@ router.post("/api/admin/signin/:profileId/password", adminOnly, async (req, res)
   if (!newPassword || String(newPassword).length < 4) {
     return res.status(400).json({ error: "password too short (4+ chars)" });
   }
+  // Every sign-in dies with the old password; remembered and told, as in admin.js kickProfile,
+  // or a TV goes on as a visitor where faces are picked freely.
+  profiles.revokeTokensFor(req.params.profileId, { remember: true });
   const r = await profiles.adminSetPassword(req.params.profileId, newPassword);
   if (r.error) return res.status(404).json(r);
-  sessions.revokeAllFor(req.params.profileId); // old sessions die with the old password
+  sessions.revokeAllFor(req.params.profileId, { remember: true });
+  resetgate.tellSignedOut(req.params.profileId);
   pwreset.closeAllFor(req.params.profileId);
   authlog.add("password-set-by-admin", { profileId: req.params.profileId, by: "admin" });
   res.json(r);
@@ -531,6 +555,7 @@ const intentOf = (raw) => {
 //     unknown account is held (server-side) for a sign-up request; a locked profile is
 //     refused.
 const googleOutcomeFor = (info, req, intent = "signin") => {
+  if (intent === "link") return { error: "Sign in first." }; // (web-start knew nobody to link it to)
   const prof = profiles.byGoogleSub(info.sub);
   if (intent === "childmode") {
     if (!prof) return { error: "No Aurora account is linked to that Google account." };
@@ -549,11 +574,12 @@ const googleOutcomeFor = (info, req, intent = "signin") => {
   if (prof) {
     const setup = profiles.requirePasswordSetup(prof.id);
     if (setup) authlog.add("password-setup-asked", { profileId: prof.id, via: "google" });
+    const session = newSession(req, prof.id, "google");
     return {
-      session: newSession(req, prof.id, "google"),
+      session,
       user: profiles.signinPub(prof),
       profile: profiles.pub(prof),
-      profileToken: profiles.issueToken(prof.id),
+      profileToken: tokenFor(req, prof.id, session),
       mustReset: profiles.resetDue(prof.id),
       ...(setup ? { passwordSetup: true } : {}),
     };
@@ -625,7 +651,7 @@ router.post("/api/auth/google/poll", async (req, res) => {
   const pollId = (req.body || {}).pollId;
   const p = gPolls.get(pollId);
   if (!p) return res.status(404).json({ error: "That sign-in attempt expired. Start again." });
-  if (p.done) {
+  const answer = () => {
     if (p.error) {
       gPolls.delete(pollId);
       return res.status(401).json({ error: p.error });
@@ -636,10 +662,10 @@ router.post("/api/auth/google/poll", async (req, res) => {
     gPolls.delete(pollId);
     if (p.reset) return res.json({ ok: true, reset: p.reset });
     if (p.childReset) return res.json({ ok: true, childReset: p.childReset });
-    if (visitOnly(req)) sessions.makeVisit(p.session);
-    setSessionCookie(req, res, p.session);
+    giveCookie(req, res, p.session);
     return res.json(outcomeBody(p));
-  }
+  };
+  if (p.done) return answer();
   if (Date.now() > p.expiresAt) {
     gPolls.delete(pollId);
     return res.status(410).json({ error: "The code expired. Start again." });
@@ -648,19 +674,22 @@ router.post("/api/auth/google/poll", async (req, res) => {
   if (Date.now() - p.lastPoll >= p.interval) {
     p.lastPoll = Date.now();
     try {
-      const d = await google.devicePoll(p.deviceCode);
+      // (Google hands its token over once: kept, or a hiccup while it is checked loses the sign-in)
+      const d = p.idToken ? { id_token: p.idToken } : await google.devicePoll(p.deviceCode);
       if (d.error === "authorization_pending" || d.error === "slow_down") {
         if (d.error === "slow_down") p.interval += 5000;
       } else if (d.error) {
         p.done = true;
         p.error = d.error === "access_denied" ? "You declined the sign-in." : "Google sign-in didn't work. Try again.";
       } else if (d.id_token) {
+        p.idToken = d.id_token;
         const info = await google.tokenInfo(d.id_token);
         if (info.aud !== google.ids().tv || !info.sub) {
           p.done = true;
           p.error = "Google sign-in didn't work. Try again.";
-        } else if (p.intent !== "reset" && p.intent !== "childmode" && sessionFor(req)) {
-          // already signed in → this flow is a LINK, not a login
+        } else if (p.intent === "signin" && sessionFor(req)) {
+          // already signed in → this flow is a LINK, not a login (somebody who asks for a profile
+          // of their own, in a browser that keeps another person signed in, is not that person)
           p.done = true;
           p.linkSub = info.sub;
         } else {
@@ -670,6 +699,8 @@ router.post("/api/auth/google/poll", async (req, res) => {
       }
     } catch {} // transient network error: stay pending
   }
+  // (nobody is listening any more: the outcome waits for the next poll)
+  if (p.done && !res.destroyed) return answer();
   res.json({ pending: true });
 });
 
@@ -684,7 +715,7 @@ router.post("/api/auth/google/poll", async (req, res) => {
 //     /google/app-finish with the verifier only it holds.
 // A device that reached the server by raw IP can't use it (Google forbids IP
 // redirect URIs) and is told to use the code flow (the mock has no such rule).
-const gStates = new Map(); // state -> {createdAt, redirectUri, linkProfileId, intent, app: {challenge}, here, code, work, given, outcome}
+const gStates = new Map(); // state -> {createdAt, redirectUri, linkProfileId, intent, app: {challenge}, here, code, work, given, outcome | info}
 const IP_HOST = /^(\d{1,3}\.){3}\d{1,3}(:\d+)?$|^\[/;
 const LOCAL_HOST = /^localhost(:\d+)?$/i;
 const STATE_TTL = 10 * 60 * 1000;
@@ -706,10 +737,13 @@ const sayNo = (req, res, status, error, more = {}) => (req.accepts(["json", "htm
 
 // Shared by /web-start and /app-start: remember the attempt, send the browser on.
 const startWebFlow = (req, res, extra) => {
+  const ip = realtime.clientIp(req);
+  if (tooMany("gapp:" + ip, 30)) return extra.app ? limit.refuse(res, [["gapp:" + ip, 30]]) : sayNo(req, res, 429, "Too many tries. Wait a few minutes, then try again.");
+  recordFail("gapp:" + ip);
   const host = String(req.headers.host || "");
   for (const [k, v] of gStates) if (Date.now() - v.createdAt > STATE_TTL) gStates.delete(k);
   if (gStates.size > 2000) return sayNo(req, res, 429, "Too many sign-ins at once. Try again in a minute.");
-  const proto = require("../lib/authz").isHttps(req) ? "https" : "http";
+  const proto = isHttps(req) ? "https" : "http";
   const redirectUri = `${proto}://${host}/api/auth/google/web-callback`;
   const state = crypto.randomBytes(16).toString("hex");
   gStates.set(state, { createdAt: Date.now(), redirectUri, ...extra });
@@ -756,9 +790,6 @@ router.get("/api/auth/google/app-start", (req, res) => {
   }
   const challenge = String(req.query.challenge || "");
   if (!CHALLENGE.test(challenge)) return res.status(400).type("html").send(appPage(400, "That sign-in link isn't complete. Go back to the app and try again."));
-  const ip = realtime.clientIp(req);
-  if (tooMany("gapp:" + ip, 30)) return limit.refuse(res, [["gapp:" + ip, 30]]);
-  recordFail("gapp:" + ip);
   startWebFlow(req, res, { intent: intentOf(req.query.intent), app: { challenge } });
 });
 
@@ -797,7 +828,7 @@ router.get("/api/auth/google/web-callback", async (req, res) => {
     gStates.delete(stateKey);
     const once = crypto.randomBytes(32).toString("base64url");
     for (const [k, v] of handoffs) if (v.expiresAt < Date.now()) handoffs.delete(k);
-    handoffs.set(sha(once), { challenge: st.app.challenge, outcome: st.outcome, expiresAt: Date.now() + HANDOFF_TTL_MS });
+    handoffs.set(sha(once), { challenge: st.app.challenge, intent: st.intent, info: st.info, outcome: st.outcome, expiresAt: Date.now() + HANDOFF_TTL_MS });
     return res.redirect(`aurora-phone://auth/google?code=${encodeURIComponent(once)}`);
   }
   page("Done. You can close this window.", `${stateKey}.${st.given}`);
@@ -816,7 +847,7 @@ const webAnswer = async (st, req) => {
       if (profiles.byGoogleSub(info.sub)) throw new Error(LINKED);
       st.outcome = { link: info.sub }; // (linked when the browser that asked collects it)
     } else {
-      st.outcome = googleOutcomeFor(info, req, st.intent);
+      st.info = info; // (what it means is worked out for whoever collects it: finished, below)
     }
   } catch (err) {
     st.outcome = {
@@ -827,13 +858,18 @@ const webAnswer = async (st, req) => {
   }
 };
 
+// The outcome, for the device that asks for it: the sign-in is the phone app's or the page's
+// own, not one of the browser window Google was opened in (which made the phone's session a
+// "browser", ended by the next change of password).
+const finished = (x, req) => x.outcome || (x.info ? googleOutcomeFor(x.info, req, x.intent) : {});
+
 router.post("/api/auth/google/web-finish", (req, res) => {
   const body = req.body || {};
   const [key, given = ""] = String(body.state || "").split(".");
   const st = gStates.get(key);
-  if (!st || !st.outcome || st.app || given !== st.given || (st.here || "") !== String(body.here || "")) return res.status(404).json({ error: "That sign-in with Google has ended. Try again." });
-  const o = st.outcome;
+  if (!st || !(st.outcome || st.info) || st.app || given !== st.given || (st.here || "") !== String(body.here || "")) return res.status(404).json({ error: "That sign-in with Google has ended. Try again." });
   gStates.delete(key);
+  const o = finished(st, req);
   if (o.error) return res.status(401).json({ error: o.error });
   if (o.link) {
     if (profiles.byGoogleSub(o.link)) return res.status(401).json({ error: LINKED });
@@ -845,8 +881,7 @@ router.post("/api/auth/google/web-finish", (req, res) => {
   // channel the device flow uses — one consumption path
   if (o.signupSub) return res.json(holdSignup(o.signupSub));
   if (o.reset || o.childReset) return res.json(outcomeBody(o));
-  if (visitOnly(req)) sessions.makeVisit(o.session);
-  setSessionCookie(req, res, o.session);
+  giveCookie(req, res, o.session);
   res.json(outcomeBody(o));
 });
 
@@ -876,7 +911,7 @@ router.post("/api/auth/google/app-finish", (req, res) => {
     authlog.add("google-handoff-refused", { ip, device: logDevice(req), outcome: "wrong device" });
     return res.status(400).json({ error: "This sign-in was started on another device. Start again with Google here.", code: "wrong-device" });
   }
-  const o = h.outcome || {};
+  const o = finished(h, req);
   if (o.error) return res.status(401).json({ error: o.error });
   if (o.signupSub) return res.json(holdSignup(o.signupSub));
   if (o.reset || o.childReset) return res.json(outcomeBody(o));
@@ -1025,19 +1060,22 @@ router.post("/api/auth/reset/complete", async (req, res) => {
   if (tooMany("rck:" + ip, 30)) return limit.refuse(res, [["rck:" + ip, 30]]);
   const bad = passrules.check(newPassword, "newPassword");
   if (bad) return res.status(400).json(bad);
-  const t = pwreset.readToken(String(token || ""), { consume: true });
+  const t = pwreset.readToken(String(token || ""));
   const p = t ? profiles.list().find((x) => x.id === t.profileId) : null;
-  if (!p || p.locked) {
+  // (a forced reset wants a DIFFERENT password, as in /api/auth/password: asked before the token is spent)
+  if (p && !p.locked && profiles.resetDue(p.id) && (await profiles.checkPassword(p.id, String(newPassword)))) {
+    return res.status(400).json({ error: "That's the old password. Choose a different one.", code: "same", field: "newPassword" });
+  }
+  if (!p || p.locked || !pwreset.readToken(String(token), { consume: true })) {
     recordFail("rck:" + ip);
     return res.status(410).json({ error: "This reset has expired or was already used. Start again.", code: "expired" });
   }
-  const r = await profiles.resetPassword(p.id, String(newPassword));
+  const r = await profiles.resetPassword(p.id, String(newPassword), { remember: signOutOthers !== false });
   if (r.error) return res.status(400).json({ error: "Couldn't save that password. Try again." });
   pwreset.closeAllFor(p.id);
   let others = 0;
   if (signOutOthers !== false) {
     others = sessions.revokeAllFor(p.id, { remember: true });
-    profiles.revokeTokensFor(p.id, { remember: true });
     try {
       const msg = JSON.stringify({ type: "profile_signed_out", profileId: p.id });
       for (const c of realtime.clientsOfProfile(p)) { try { c.ws.send(msg); } catch {} }
@@ -1045,13 +1083,13 @@ router.post("/api/auth/reset/complete", async (req, res) => {
   }
   authlog.add("password-reset", { profileId: p.id, via: t.via, ip, device: logDevice(req), others });
   const sid = newSession(req, p.id, "reset");
-  setSessionCookie(req, res, sid);
+  giveCookie(req, res, sid);
   profiles.recordAccess(p.id, { ip, device: deviceOf(req) });
   res.json({
     ok: true,
     user: profiles.signinPub(p),
     profile: profiles.pub(p),
-    profileToken: profiles.issueToken(p.id),
+    profileToken: tokenFor(req, p.id, sid),
     session: sid,
     mustReset: false,
     signedOutOthers: others,

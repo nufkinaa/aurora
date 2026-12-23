@@ -79,6 +79,18 @@ test("ahead: an unfinished streamed episode is fetched itself first; on disk or 
   assert.deepEqual(again.episodes.map((e) => [e.episode, e.state]), [[4, "on-disk"], [5, "queued"]]);
 });
 
+test("ahead: the season after the finale is announced, without dates: nobody is asked for it", async () => {
+  const was = discover.meta;
+  const undated = [6, 7].map((e) => ({ season: 1, episode: e, title: `Episode ${e}`, released: null }));
+  discover.meta = async () => ({ ...META, seasons: [{ number: 1, episodes: [...META.seasons[0].episodes, ...undated] }] });
+  try {
+    const r = await smartdl.ahead(ME, { imdbId: SHOW, anchor: { season: 1, episode: 4, finished: true, quality: "1080p" }, depth: 2, now: NOW });
+    assert.deepEqual(r.episodes.map((e) => e.episode), [5]);
+    assert.deepEqual((await smartdl.ahead(ME, { imdbId: SHOW, anchor: { season: 1, episode: 5, finished: true }, depth: 2, now: NOW })).episodes, []);
+    assert.deepEqual(created.map((c) => c.episode), [5]);
+  } finally { discover.meta = was; }
+});
+
 test("ahead: one try per episode per six hours; the person's switch and the torrent switch are obeyed; depth 0 is nothing", async () => {
   torrent.getSources = async () => ({ streams: [] }); // nobody shares it
   const r1 = await smartdl.ahead(ME, { imdbId: SHOW, anchor: { season: 1, episode: 1, finished: true }, depth: 1, now: NOW });
@@ -176,6 +188,29 @@ test("the plan: the next episodes, the top of Continue watching, what was asked 
 // ---------- while an episode plays ----------
 const playing = (episode, position) => smartdl.onProgress("p1", `torrent|x${episode}|0`, position, 3000, { imdbId: SHOW, season: 1, episode, quality: "1080p" });
 const asked = () => created.map((c) => [c.episode, c.auto]);
+test("somebody finished E1 and marked E2 and E3 as watched (seen elsewhere): E4 and E5 are what they play next — downloaded ahead, and prepared", async () => {
+  const names = ["list", "showHistories", "getProgressView", "getStreamItems", "getTitleRow", "continueWatching"];
+  const kept = Object.fromEntries(names.map((n) => [n, profiles[n]]));
+  const findById = scanner.findById, rawJobs = downloads.rawJobs;
+  const at = NOW - HOUR;
+  Object.assign(profiles, {
+    list: () => [ME], showHistories: () => new Map(), continueWatching: () => [],
+    getProgressView: () => ({ "torrent|x1|0": { position: 2700, duration: 2700, finished: true, updatedAt: at } }), // (a mark is no play: its row has no time)
+    getStreamItems: () => ({ "torrent|x1|0": { imdbId: SHOW, season: 1, episode: 1, quality: "1080p" } }),
+    getTitleRow: (id, key) => ({ [`${SHOW}:1:1`]: { finished: true, updatedAt: at }, [`${SHOW}:1:2`]: { finished: true, marked: true, updatedAt: 0 }, [`${SHOW}:1:3`]: { finished: true, marked: true, updatedAt: 0 } })[key] || null,
+  });
+  scanner.findById = (id) => (/^lib-/.test(id) ? lib(id, { showId: "show1" }) : ITEMS[id] || null);
+  downloads.rawJobs = () => [];
+  overnight._internals.setState({ data: { devices: {}, ahead: [], runs: [] }, save() {} });
+  try {
+    await overnight._internals.sweepAhead(NOW);
+    assert.deepEqual(created.map((c) => [c.episode, c.auto]), [[4, "next"], [5, "ahead"]]);
+    onDisk = new Set(["1:2", "1:3", "1:4"]);
+    const g = await overnight.gatherWants(NOW);
+    assert.deepEqual(g.considered.map((c) => [c.id, c.reason]), [["lib-1-4", "next"]]);
+  } finally { Object.assign(profiles, kept); scanner.findById = findById; downloads.rawJobs = rawJobs; overnight._internals.setState(null); }
+});
+
 test("watching: the next one is asked for three minutes in, once; the one after only when few share", async () => {
   patch(profiles, "list", () => [ME]);
   history = [{ season: 1, episode: 1, finished: true, position: 3000, updatedAt: 1 }];
@@ -197,6 +232,66 @@ test("watching: the next one is here already, but the one after is hard to get",
   sharers = { 4: 2 };
   await playing(2, 185);
   assert.deepEqual(asked(), [[4, "ahead"]]);
+});
+test("watching: an episode that was fetched ahead brings the one after it, too", async () => {
+  history = [{ season: 1, episode: 1, finished: true, position: 3000, updatedAt: 1 }];
+  await smartdl.ahead(ME, { imdbId: SHOW, anchor: { season: 1, episode: 1, quality: "1080p", finished: true }, depth: 1, now: Date.now() });
+  assert.deepEqual(asked(), [[2, "next"]]);
+  onDisk = new Set(["1:2"]);
+  queue = [];
+  await playing(2, 185); // …the same evening
+  assert.deepEqual(asked(), [[2, "next"], [3, "next"]]);
+});
+test("watching: nobody answered, so it is asked again in a few minutes, not after the episode", async (t) => {
+  history = [{ season: 1, episode: 1, finished: true, position: 3000, updatedAt: 1 }];
+  const start = Date.now();
+  t.mock.timers.enable({ apis: ["Date"], now: start });
+  const back = [torrent.getSources, discover.meta];
+  try {
+    torrent.getSources = async () => { throw new Error("timeout"); };
+    await playing(2, 185);
+    torrent.getSources = back[0];
+    t.mock.timers.setTime(start + 6 * 60000);
+    discover.meta = async () => { throw new Error("busy"); };
+    await playing(2, 545);
+    discover.meta = back[1];
+    await playing(2, 600);
+    assert.deepEqual(asked(), [], "not at every beat of the player");
+    t.mock.timers.setTime(start + 12 * 60000);
+    await playing(2, 905);
+    assert.deepEqual(asked(), [[3, "next"]]);
+  } finally { [torrent.getSources, discover.meta] = back; }
+});
+test("watching a file: the next one is fetched in the quality it is in", async () => {
+  const was = [scanner.findById, torrent.getSources];
+  let size = {};
+  scanner.findById = (id) => (id === "file2" ? { id, showId: "show1", season: 1, episode: 2, fileName: "Night.Show.S01E02.mkv", video: { codec: "hevc" }, ...size } : id === "show1" ? { id, imdbId: SHOW, seasons: [] } : null);
+  torrent.getSources = async (...a) => ({ streams: [...SOURCES(a[3], a[4]), { ...SOURCES(a[3], a[4])[0], infoHash: "4".repeat(40), quality: "2160p", recommended: false }, { ...SOURCES(a[3], a[4])[0], infoHash: "7".repeat(40), quality: "720p", recommended: false }] });
+  history = [{ season: 1, episode: 1, finished: true, position: 3000, updatedAt: 1 }];
+  try {
+    for (const [width, height, quality] of [[3840, 2160, "2160p"], [3840, 1600, "2160p"], [1920, 1080, "1080p"], [1920, 800, "1080p"], [1280, 720, "1080p"], [0, 0, "1080p"]]) {
+      size = { width, height };
+      created = []; queue = [];
+      smartdl._internals.tried.clear();
+      await smartdl.onProgress("p1", "file2", 185, 3000, null);
+      assert.deepEqual(created.map((c) => [c.episode, c.quality]), [[3, quality]], `${width}x${height}`);
+    }
+  } finally { [scanner.findById, torrent.getSources] = was; }
+});
+test("a file that holds two episodes: the second is here, the third is fetched", async () => {
+  const file = { id: "file1", showId: "show1", season: 1, episode: 1, fileName: "Night.Show.S01E01E02.1080p.mkv", width: 1920, height: 1080 };
+  const lib = { id: "show1", type: "show", imdbId: SHOW, seasons: [{ number: 1, episodes: [file] }] };
+  const was = [scanner.findById, identity.findLibraryFor];
+  scanner.findById = (id) => (id === "file1" ? file : id === "show1" ? lib : null);
+  identity.findLibraryFor = () => lib;
+  history = [{ season: 1, episode: 4, finished: true, position: 3000, updatedAt: 1 }];
+  try {
+    await smartdl.onProgress("p1", "file1", 185, 3000, null);
+    assert.deepEqual(asked(), [[3, "next"]]);
+    created = []; queue = [];
+    const r = await smartdl.ahead(ME, { imdbId: SHOW, anchor: { season: 1, episode: 1, quality: "1080p", finished: true }, depth: 2, now: Date.now() + 7 * HOUR });
+    assert.deepEqual(r.episodes.map((e) => [e.episode, e.state]), [[2, "on-disk"], [3, "queued"]]);
+  } finally { [scanner.findById, identity.findLibraryFor] = was; }
 });
 test("watching: the first episode anybody tries of a show waits until a third of it", async () => {
   await playing(1, 200);

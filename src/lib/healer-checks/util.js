@@ -56,6 +56,23 @@ const topMessages = (rows, n = 3) => {
   return [...tally.values()].sort((a, b) => b.n - a.n).slice(0, n);
 };
 
+// A look at a folder or file of the library: null when it failed, undefined when it has
+// not come back within `ms`. On a share that has stopped answering it never does, and it
+// keeps one of the few threads that all the server's file work goes through: so while one
+// is out no second one is begun for the same path, and whoever hears undefined asks
+// nothing more of that drive.
+const looks = new Map(); // path -> the look that is out
+const lookSoon = async (p, fn, ms = 3000) => {
+  let out = looks.get(p);
+  if (!out) {
+    out = Promise.resolve(fn(p)).catch(() => null).finally(() => { if (looks.get(p) === out) looks.delete(p); });
+    looks.set(p, out);
+  }
+  let timer;
+  const late = new Promise((r) => { timer = setTimeout(r, ms); });
+  try { return await Promise.race([out, late]); } finally { clearTimeout(timer); }
+};
+
 const worst = (statuses) =>
   statuses.includes("fail") ? "fail" : statuses.includes("warn") ? "warn" : "ok";
 
@@ -73,4 +90,4 @@ const pressFor = (actionId) => {
   return { action: actionId, label: title };
 };
 
-module.exports = { PATH_WIN, PATH_POSIX, fmtBytes, fmtAge, fmtMs, plural, normalizeMessage, topMessages, worst, median, pct, dayKey, hourKey, pressFor };
+module.exports = { PATH_WIN, PATH_POSIX, fmtBytes, fmtAge, fmtMs, plural, normalizeMessage, topMessages, lookSoon, worst, median, pct, dayKey, hourKey, pressFor };

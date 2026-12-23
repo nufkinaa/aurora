@@ -28,7 +28,7 @@ const lastProgress = (out) => {
 // moving a title never slows a stream down.
 const lower = (pid) => {
   try { require("os").setPriority(pid, 19); } catch {}
-  if (process.platform === "linux") { try { require("child_process").execFile("ionice", ["-c", "3", "-p", String(pid)], { timeout: 3000 }, () => {}); } catch {} }
+  require("../idleio").idleIo(pid);
 };
 const ask = (op, args = {}, { timeoutMs = 8000, key = null, env = process.env, low = false } = {}) =>
   new Promise((resolve) => {
@@ -62,6 +62,9 @@ const ask = (op, args = {}, { timeoutMs = 8000, key = null, env = process.env, l
       finish({ ok: false, timeout: true, pid: child.pid, progress: lastProgress(out) });
     }, timeoutMs);
     timer.unref?.();
+    // (as text: a Hebrew letter of a file's name can come in two pieces)
+    child.stdout.setEncoding("utf8");
+    child.stderr.setEncoding("utf8");
     child.stdout.on("data", (c) => { out += c; if (out.length > 1e6) out = out.slice(-1e6); });
     child.stderr.on("data", (c) => { err += c; if (err.length > 1e5) err = err.slice(-1e5); });
     child.on("error", (e) => {

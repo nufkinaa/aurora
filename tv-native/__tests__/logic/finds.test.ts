@@ -1,5 +1,5 @@
 // What a search's answer becomes on the page (src/finds.ts): the rules of the website's js/finds.js.
-import {grown, isSentence, isSure, lineOf, nextEpisode, viewOf} from '../../src/finds';
+import {grown, isSentence, isSure, lineOf, nextEpisode, viewOf, wantsShows} from '../../src/finds';
 import type {SearchItem} from '../../src/api';
 
 const it_ = (key: string, tier: number, over: object = {}) => ({key, id: key, title: key, type: 'movie', imdbId: `tt-${key}`, match: {tier, kind: 'title'}, ...over}) as unknown as SearchItem;
@@ -45,6 +45,12 @@ test('a sentence is a question; a name or a title is not', () => {
   expect(isSentence('the lord of the rings', {results: [it_('x', 1000)]})).toBe(false);
   expect(isSentence('heat', {results: []})).toBe(false);
   expect(viewOf({results: [it_('funny', 480), it_('family', 800)]}, true).list).toEqual([]);
+});
+
+test('a question about shows is one that names them: not "show me", not a title it is to be like', () => {
+  const about = ['A crime show like Breaking Bad', 'a short TV series about chefs', 'סדרת מתח ישראלית טובה', "I'd like a show about chess", 'סדרה על רופאים שמטפלים בסרטן', 'which shows are good right now'];
+  const not = ['something funny to watch on TV tonight', 'something to show the kids tonight', 'a thriller about a series of murders', 'a film, not a series', 'משהו אפל על רוצח סדרתי', 'כמו הסדרה פאודה אבל מצחיק', 'show me a funny movie tonight', 'a film like the show Dark', 'something like The Truman Show', 'משהו כמו הסדרה פאודה'];
+  expect([...about, ...not].filter(wantsShows)).toEqual(about);
 });
 
 test("a show's next episode: the one half seen, else after the last one finished, else the first", () => {

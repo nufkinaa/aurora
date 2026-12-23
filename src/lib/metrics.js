@@ -130,16 +130,6 @@ const requests = () =>
     };
   }).sort((a, b) => b.n - a.n);
 
-let lastCpu = { at: process.hrtime.bigint(), u: process.cpuUsage() };
-const cpuPercent = () => {
-  const now = process.hrtime.bigint();
-  const u = process.cpuUsage();
-  const wall = Number(now - lastCpu.at) / 1e3; // µs
-  const used = (u.user - lastCpu.u.user) + (u.system - lastCpu.u.system);
-  lastCpu = { at: now, u };
-  return wall > 0 ? Math.round((used / wall) * 1000) / 10 : 0;
-};
-
 const safe = (fn, fallback = null) => { try { return fn(); } catch { return fallback; } };
 
 const snapshot = () => {
@@ -160,7 +150,7 @@ const snapshot = () => {
     since: new Date(startedAt).toISOString(),
     node: process.version,
     eventLoop: { p50Ms: loop.p50Ms != null ? loop.p50Ms : null, p99Ms: loop.p99Ms != null ? loop.p99Ms : null, maxMs: loop.maxMs != null ? loop.maxMs : null, meanMs: loop.meanMs != null ? loop.meanMs : null, windowMs: loop.windowMs || null },
-    cpuPercent: cpuPercent(),
+    cpuPercent: watch.now ? watch.now.cpuPercent : null, // the whole computer's
     memory: { rss: m.rss, heapUsed: m.heapUsed, heapTotal: m.heapTotal, external: m.external, arrayBuffers: m.arrayBuffers, watchdog: watch.thresholds || null },
     work: {
       requestsInFlight: total.inflight,

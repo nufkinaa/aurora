@@ -137,6 +137,27 @@ test('half of it is here and the server now makes another file: that half goes, 
   store.removeOffline('f5', null);
 });
 
+test('Stop on one that was paused while the server was still making it: the server hears of it, and only then', async () => {
+  const told: unknown[][] = [];
+  Object.assign(api, {
+    offlineOptions: async () => ({options: [{quality: '720', sizeBytes: 100}], audio: [{index: 0, language: 'jpn'}, {index: 1, language: 'eng'}]}),
+    offlinePrepare: async () => ({state: 'working', progress: 0.1}),
+    offlineStatus: async () => ({state: 'working', progress: 0.2}),
+    offlineCancel: async (id: string, q: string, _d: object, audio: number) => (told.push([id, q, audio]), {}),
+  });
+  const saving = store.saveOffline({...film, id: 'f6', originalLanguage: 'en'}, best);
+  await later(30);
+  expect(store.offlineFor('f6')).toMatchObject({state: 'preparing', audio: 1});
+  await store.pauseOffline('f6');
+  expect(told).toEqual([]);
+  await store.cancelOffline('f6');
+  await later(30);
+  expect(told).toEqual([['f6', '720', 1]]);
+  expect(store.offlineFor('f6')).toBeNull();
+  expect(await saving).toBe('stopped');
+  Object.assign(api, {offlinePrepare: async () => ({state: 'ready', url: '/f.mp4', sizeBytes: 100})});
+});
+
 test('in Children mode only what fits the age is shown, and nothing nobody knows an age of', async () => {
   const {saveKidsLock, clearKidsLock} = require('../../src/storage') as typeof import('../../src/storage');
   const ages: Record<string, number | null> = {cartoon: 0, thriller: 16, unknown: null};

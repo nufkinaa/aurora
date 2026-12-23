@@ -96,6 +96,8 @@ test("one title's folder, a few milliseconds at a time: whatever else is looked 
 
 test("folder dates: an unchanged folder keeps its files' dates without a stat; a changed one is read again", () => {
   const opts = { movies: [movies], shows: [shows], statExts: EXTS };
+  const day = new Date(Date.now() - 24 * 3600e3); // (what is new is looked at again: test/scanner-edges.test.js)
+  for (const f of Object.keys(scanwalk.walk(opts).files)) fs.utimesSync(f, day, day);
   const first = scanwalk.walk(opts);
   const again = scanwalk.walk({ ...opts, prev: first, skipUnchanged: true });
   assert.equal(again.hash, first.hash);

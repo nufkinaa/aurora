@@ -9,6 +9,7 @@
 // played right now is listed but marked inUse. gather() also carries the 45-day
 // rule's groups (media/untouched.js). safeTitles() and spareCopies() are pure.
 "use strict";
+const path = require("path");
 const { fmtGb, pad2: pad } = require("../lib/util");
 const { finish } = require("../lib/slices");
 
@@ -26,13 +27,18 @@ const names = (list) => {
 const daysWord = (d) => (d === 1 ? "1 day" : `${d} days`);
 
 // people: [{ id, name, progress: { itemId: { finished, position, updatedAt } }, list: Set<library id> }]
-// → for one library id: { finishers: [names], midway: n, lastWatched }
-const watchOf = (people, id) => {
+// → for one library id: { finishers: [names], midway: n, lastWatched }. A film's other
+// versions (`copies`: ids) have rows of their own: where somebody was last is what counts.
+const watchOf = (people, id, copies = null) => {
   const finishers = [];
   let midway = 0;
   let lastWatched = 0;
   for (const p of people) {
-    const pr = p.progress && p.progress[id];
+    let pr = p.progress && p.progress[id];
+    for (const c of copies || []) {
+      const other = p.progress && p.progress[c];
+      if (other && (!pr || (other.updatedAt || 0) > (pr.updatedAt || 0))) pr = other;
+    }
     if (!pr) continue;
     if (pr.finished) {
       finishers.push(p.name);
@@ -58,7 +64,7 @@ const safeTitles = ({ movies = [], shows = [], people = [], now = Date.now(), da
   const rows = [];
   for (const m of movies) {
     if (!(m.sizeBytes > 0) || !oldEnough(m.addedAt) || exclude.has(m.id)) continue;
-    const w = watchOf(people, m.id);
+    const w = watchOf(people, m.id, m.copies);
     if (!w.finishers.length || w.midway) continue;
     if (onListOf(people, m.id).length) continue;
     const age = ageDays(m.addedAt);
@@ -104,13 +110,27 @@ const safeTitles = ({ movies = [], shows = [], people = [], now = Date.now(), da
   return rows;
 };
 
+// Are these two files the same film, or episode? Two files in one folder need not be: CD 1 and
+// CD 2, the longer cut, the making-of, the next film of the series; nor two folders that were
+// given one IMDb id. (A copy 4 % shorter is a European one, a little faster.)
+const PART = /\b(?:cd|dvd|disc|disk|part|pt)[ ._-]*(\d{1,2})\b/i;
+const YEAR = /\b((?:19|20)\d\d)\b/;
+const sameCut = (a, b) => {
+  const said = (re, c) => (re.exec(path.posix.basename(c.display || "")) || re.exec(c.display || "") || [])[1]; // (the file's name, else its folder's)
+  const [year, other] = [said(YEAR, a), said(YEAR, b)];
+  return said(PART, a) === said(PART, b) && (!year || !other || year === other)
+    && (!a.duration || !b.duration || Math.abs(a.duration - b.duration) <= 0.05 * Math.max(a.duration, b.duration));
+};
+
 // The extra copies from media/copies.js view() groups: every copy but the first
 // (copies.js sorts the one the app plays first, then the biggest). A title already
 // offered whole above (skipIds: its library ids) is left out: removing it takes
-// every copy anyway.
-//   → [{ key: "c:<ref>", kind: "copy", ref, name, quality, sizeBytes, keeps, inUse, why }]
+// every copy anyway. `stay`: the files the admin keeps (untouched.js stayIds).
+// `above`: what is offered for itself in the 45-day groups; where that is the copy that
+// would stay, another one stays (a film's second file goes with it either way).
+//   → [{ key: "c:<ref>", kind: "copy", id, ref, name, quality, sizeBytes, keeps, inUse, why }]
 const height = (q) => parseInt(String(q || "").replace(/\D/g, ""), 10) || 0;
-const spareCopies = (groups = [], skipIds = new Set()) => {
+const spareCopies = (groups = [], skipIds = new Set(), stay = new Set(), above = new Set()) => {
   const rows = [];
   for (const g of groups) {
     const copies = g.copies || [];
@@ -124,10 +144,12 @@ const spareCopies = (groups = [], skipIds = new Set()) => {
     for (const c of copies.slice(1)) {
       if (!c.ref || !(c.sizeBytes > 0)) continue;
       // the version somebody chose, or is in the middle of, is not a spare one
-      if (c.chosen || c.midway > 0) continue;
+      if (c.chosen || c.midway > 0 || stay.has(c.libraryId)) continue;
+      if (c.indexed && above.has(keep.libraryId) && !above.has(c.libraryId)) continue;
+      if (!sameCut(keep, c)) continue;
       const inUse = !!c.streaming;
       rows.push({
-        key: `c:${c.ref}`, kind: "copy", ref: c.ref, name, cover: g.cover || null, quality: c.quality || null, fileName: c.fileName || null,
+        key: `c:${c.ref}`, kind: "copy", id: c.libraryId || null, ref: c.ref, name, cover: g.cover || null, quality: c.quality || null, fileName: c.fileName || null,
         sizeBytes: inUse ? 0 : c.sizeBytes, fileBytes: c.sizeBytes, inUse,
         keeps: keepWord,
         why: `an extra ${c.quality ? c.quality + " " : ""}copy — ${keepWord} stays${keep.indexed ? " and is the one the app plays" : ""}${height(c.quality) > height(keep.quality) ? " (this one is the sharper copy: to keep it instead, use More than one copy)" : ""}`,
@@ -160,6 +182,8 @@ const gathering = function* ({ days = DEFAULT_DAYS, now = Date.now() } = {}) {
   const scanner = require("./scanner");
   const profiles = require("../profiles");
   const inuse = require("../lib/inuse");
+  const { cameAt, isDown, listed } = require("./untouched");
+  const addedAt = (it) => cameAt(scanner, it);
   days = cleanDays(days);
   const people = [];
   for (const p of profiles.list()) {
@@ -167,19 +191,21 @@ const gathering = function* ({ days = DEFAULT_DAYS, now = Date.now() } = {}) {
     let progress = {};
     let list = new Set();
     try { progress = profiles.getProgressView(p.id) || {}; } catch {}
-    try { list = new Set((profiles.watchlistItems(p.id) || []).map((c) => c && c.id).filter(Boolean)); } catch {}
+    try { list = listed(profiles, p.id); } catch {}
     people.push({ id: p.id, name: p.name, progress, list });
   }
   yield;
+  // (a film goes with all its versions: that is what comes back)
   const movies = scanner.index.movies.map((m) => ({
-    id: m.id, title: m.title, year: m.year, cover: m.cover || null, addedAt: m.addedAt || 0, sizeBytes: m.sizeBytes || 0,
-    streaming: inuse.streamingNow(m.id),
+    id: m.id, title: m.title, year: m.year, cover: m.cover || null, addedAt: addedAt(m),
+    sizeBytes: scanner.filmCopiesOf(m.id).reduce((n, c) => n + (c.sizeBytes || 0), m.sizeBytes || 0),
+    streaming: inuse.streamingNow(m.id), copies: m.copies || null,
   }));
   const shows = scanner.index.shows.map((s) => ({
     id: s.id, title: s.title, year: s.year, cover: s.cover || null,
     seasons: (s.seasons || []).map((se) => ({
       episodes: (se.episodes || []).map((e) => ({
-        id: e.id, season: e.season, episode: e.episode, title: e.title, addedAt: e.addedAt || 0, sizeBytes: e.sizeBytes || 0,
+        id: e.id, season: e.season, episode: e.episode, title: e.title, addedAt: addedAt(e), sizeBytes: e.sizeBytes || 0,
         streaming: inuse.streamingNow(e.id),
       })),
     })),
@@ -196,12 +222,18 @@ const gathering = function* ({ days = DEFAULT_DAYS, now = Date.now() } = {}) {
   try { groups = yield* require("./copies").viewing(); } catch (e) {
     console.warn("[freespace] copies view failed:", e && e.message ? e.message : e);
   }
-  const skip = new Set(safe.filter((r) => r.kind === "movie").flatMap((r) => r.ids));
-  const duplicates = spareCopies(groups, skip);
+  const skip = new Set(safe.flatMap((r) => r.ids));
+  // (a copy on a drive that is away is no copy to be left with)
+  const away = (c) => { const e = c.libraryId && scanner.resolve(c.libraryId); return !!e && isDown(e.path); };
+  const long = (c) => ({ ...c, duration: ((c.libraryId && scanner.findById(c.libraryId)) || {}).duration || 0 });
+  groups = groups.filter((g) => g.copies.length > 1 && !g.copies.some(away)).map((g) => ({ ...g, copies: g.copies.map(long) }));
+  const duplicates = spareCopies(groups, skip, u ? u.stayIds : undefined, u ? u.suggestIds : undefined);
   const a = totalsOf(safe);
   const b = totalsOf(duplicates);
-  const idle = u ? u.idle : [];
-  const never = u ? u.never : [];
+  // (each file once)
+  const spare = new Set(duplicates.map((r) => r.id));
+  const idle = u ? u.idle.filter((r) => !spare.has(r.id)) : [];
+  const never = u ? u.never.filter((r) => !spare.has(r.id)) : [];
   const c = totalsOf(idle);
   const n = totalsOf(never);
   const untouched = u

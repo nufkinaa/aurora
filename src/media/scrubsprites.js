@@ -23,6 +23,7 @@ const scannerLib = lazy(require, "./scanner");
 const metadataLib = lazy(require, "./metadata");
 const cpuworkLib = lazy(require, "./cpuwork");
 const tonemapLib = lazy(require, "./tonemap");
+const { breathe } = require("../lib/slices");
 
 const V = 1; // bump when what is made changes: every title is made again (quiet hours)
 const INTERVAL_S = 10;
@@ -56,13 +57,14 @@ const tileAt = (index, t) => {
 // The ffmpeg arguments that make the sheets of `file` into `outDir`.
 // `film`: the filters go by the film's clock (Dolby Vision profile 5, media/dv5.js: a
 // scene's own curves), so they come before fps, which gives every picture a new time.
+// The height goes by the shape the film is shown in (`dar`): a DVD's pixels are not square.
 const argsFor = (file, outDir, plan, { threads = 1, vf = null, film = false } = {}) => [
   "-hide_banner", "-nostdin", "-nostats", "-benchmark",
   "-threads", String(threads),
   "-skip_frame", "nokey",
   "-i", file,
   "-map", "0:v:0", "-an", "-sn", "-dn",
-  "-vf", `${film ? `${vf},` : ""}fps=1/${plan.interval}:eof_action=pass,${film ? "" : `${vf || `scale=${TILE_W}:-2:flags=bilinear`},`}tile=${COLS}x${ROWS}`,
+  "-vf", `${film ? `${vf},` : ""}fps=1/${plan.interval}:eof_action=pass,${film ? "" : `${vf || `scale=${TILE_W}:round(${TILE_W / 2}/dar)*2:flags=bilinear`},`}tile=${COLS}x${ROWS}`,
   "-fps_mode", "vfr",
   "-q:v", String(JPEG_Q),
   "-start_number", "0",
@@ -102,6 +104,7 @@ const deps = {
   date: () => new Date(),
   ffmpeg: () => config.FFMPEG,
   available: () => !!config.ffmpegAvailable,
+  free: () => require("../lib/disk").freeBytesCached(config.CACHE_DIR),
   // the machine is busy with something other than our viewers' encodes
   // (cpuwork already waits for those): Linux's one-minute load
   cpuBusy: () => {
@@ -139,7 +142,9 @@ const readIndex = (file) => {
     if (memo.size > 5000) memo.clear();
     memo.set(dir, idx);
     return idx;
-  } catch {
+  } catch (e) {
+    // (damaged by a power cut: the folder's name says "made", so it goes, and is made again)
+    if (e instanceof SyntaxError) { try { fs.rmSync(dir, { recursive: true, force: true }); } catch {} }
     return null;
   }
 };
@@ -182,12 +187,24 @@ const make = async (file, duration, opts = {}) => {
   try {
     const tm = tonemapLib();
     const facts = tm.enabled() && (await tm.probeVideo(file));
+    // (HDR, and its colours could not be read in time: a disk that slept. Pale pictures would
+    // stay for good: tomorrow, then)
+    const known = metadataLib().getCached(file);
+    if (facts === null && known && known.video && known.video.hdr && (await tm.probeSupport()).ok) {
+      fs.rmSync(part, { recursive: true, force: true });
+      return { failed: true, why: "its HDR colours could not be read" };
+    }
     if (facts && tm.isHdr(facts)) {
       const support = await tm.probeSupport();
       const dv5 = await tm.dv5Ready(facts, file, { whole: true });
       const d = tm.decide({ ...facts, dv5, scale: `scale=${TILE_W}:-2:flags=bilinear`, available: support, force: true, from: 0 });
       vf = d.vf || null;
       film = !!vf && d.kind === "dv5";
+      // (they are kept for good: grey, or in colours that are only near, they would stay so)
+      if (tm.notNow(facts) || (dv5 && dv5.film.early)) {
+        fs.rmSync(part, { recursive: true, force: true });
+        return { failed: true, why: "its HDR colours cannot be had just now" };
+      }
     }
   } catch {
     vf = null;
@@ -215,7 +232,7 @@ const make = async (file, duration, opts = {}) => {
   }
   const sheets = [];
   try { for (const f of fs.readdirSync(part)) if (/^\d+\.jpg$/.test(f)) sheets.push(f); } catch {}
-  if (r.code !== 0 || !sheets.length) {
+  if (r.code !== 0 || !sheets.length || require("./cutshort")(r.stderr)) {
     try { fs.rmSync(part, { recursive: true, force: true }); } catch {}
     return { failed: true, why: (String(r.stderr || "").trim().split(/\r?\n/).filter((l) => !/^bench:/.test(l)).pop() || `ffmpeg exited ${r.code}`).slice(0, 200) };
   }
@@ -234,9 +251,17 @@ const make = async (file, duration, opts = {}) => {
     count, sheets: sheets.length, duration: Math.round(duration), bytes, cpuMs: cpuMsOf(r.stderr), wallMs, at: deps.now(),
     file: path.basename(file), mtime, ...(vf ? { tonemapped: true } : {}),
   };
-  fs.writeFileSync(path.join(part, "index.json"), JSON.stringify(index));
+  // (on the disk before the folder gets its name: a named folder is a finished one, after a power cut too)
+  const f = await fs.promises.open(path.join(part, "index.json"), "w");
+  try { await f.writeFile(JSON.stringify(index)); await f.sync(); } finally { await f.close(); }
   try { fs.rmSync(dir, { recursive: true, force: true }); } catch {}
-  fs.renameSync(part, dir);
+  // (Windows refuses while a virus scanner reads the new pictures: once more in a moment)
+  for (let left = 20; ; left--) {
+    try { fs.renameSync(part, dir); break; } catch (e) {
+      if (!left || !/^(EPERM|EBUSY|EACCES)$/.test(e.code)) throw e;
+      await new Promise((r) => deps.setTimeout(r, 250));
+    }
+  }
   memo.delete(dir);
   return { ok: true, index };
 };
@@ -249,6 +274,7 @@ let pumping = false;
 const failures = new Map(); // `${file}|${mtime}` -> { at, why }: not tried again for a day
 const FAIL_RETRY_MS = 24 * 3600 * 1000;
 const BUSY_WAIT_MS = 60 * 1000;
+const MIN_FREE = 5 * 1024 ** 3; // a big library's pictures are 10 GB and more: this much stays for what people watch
 
 const wantsPictures = (id, now = deps.now()) => {
   const entry = scannerLib().resolve(id);
@@ -278,7 +304,7 @@ const runOne = async (id, label = id) => {
       threads: 1,
       aborted: () => ref.aborted,
       onChild: (c) => { ref.child = c; place.attach(c); if (ref.aborted) stop(); },
-    });
+    }).catch((e) => ({ failed: true, why: e.message })); // (this title's trouble: the others still get theirs)
     if (out.aborted) return "aborted";
     if (out.failed) {
       failures.set(`${want.entry.path}|${want.mtime}`, { at: deps.now(), why: out.why });
@@ -306,20 +332,33 @@ const waitWhileBusy = async () => {
   while (deps.cpuBusy()) await new Promise((r) => deps.setTimeout(r, BUSY_WAIT_MS));
 };
 
-// Every library video, newest file first (what just arrived is what people open).
+// Every library video, a film's other versions too, newest file first (what just arrived is
+// what people open): [{ id, path, at }].
 const libraryVideos = () => {
   const out = [];
   const scanner = scannerLib();
-  for (const m of scanner.index.movies || []) out.push(m.id);
-  for (const show of scanner.index.shows || []) {
-    for (const season of show.seasons || []) for (const ep of season.episodes || []) out.push(ep.id);
-  }
-  const at = new Map();
-  for (const id of out) {
+  const add = (id) => {
     const e = scanner.resolve(id);
-    at.set(id, e ? mtimeOf(e.path) || 0 : 0);
+    const at = e && mtimeOf(e.path);
+    if (at) out.push({ id, path: e.path, at });
+  };
+  for (const m of scanner.index.movies || []) for (const f of [m, ...scanner.filmCopiesOf(m.id)]) add(f.id);
+  for (const show of scanner.index.shows || []) {
+    for (const season of show.seasons || []) for (const ep of season.episodes || []) add(ep.id);
   }
-  return out.filter((id) => at.get(id)).sort((a, b) => at.get(b) - at.get(a));
+  return out.sort((a, b) => b.at - a.at);
+};
+// Those without pictures, one after the other. What is made is known from the folder's list,
+// read once: an index read per title was 20,000 files for every picture made, on the main thread.
+// (On a drive that is switched off: nothing tonight, and no failure that would cost it a day.)
+const unmade = async function* () {
+  const { under } = require("../lib/libroots");
+  const made = new Set(await fs.promises.readdir(baseDir()).catch(() => []));
+  let n = 0;
+  for (const v of libraryVideos()) {
+    if (++n % 200 === 0) await breathe();
+    if (!made.has(keyOf(v.path, v.at)) && wantsPictures(v.id) && !under(v.path)) yield v.id;
+  }
 };
 
 const quietNow = () => inQuiet(deps.date());
@@ -330,25 +369,32 @@ const pump = async () => {
   if (pumping || !deps.available()) return;
   pumping = true;
   try {
+    const rest = unmade();
+    let again = null;
     for (;;) {
       let id = null;
       let night = false;
-      if (queue.size) {
+      const room = deps.free() >= MIN_FREE;
+      if (room && queue.size) {
         id = queue.values().next().value;
         queue.delete(id);
-      } else if (quietNow()) {
-        id = libraryVideos().find((x) => wantsPictures(x));
+      } else if (room && quietNow()) {
+        id = again || (await rest.next()).value;
         night = true;
       }
-      if (!id) break;
+      if (!id) {
+        await sweep();
+        if (room && queue.size) continue; // (landed meanwhile)
+        break;
+      }
       await waitWhileBusy();
-      if (night && !quietNow() && !queue.size) break;
+      if (night && !quietNow()) continue; // (morning: only what landed)
       const r = await runOne(id, labelOf(id));
       // stopped for a viewer: back in line (a landing first); the gate waits for the quiet
-      if (r === "aborted" && !night) queue.add(id);
-      await new Promise((res) => setImmediate(res));
+      if (night) again = r === "aborted" ? id : null;
+      else if (r === "aborted") queue.add(id);
+      await breathe();
     }
-    sweep();
   } catch (e) {
     console.warn("[scrub] pass failed:", e && e.message ? e.message : e);
   } finally {
@@ -366,18 +412,17 @@ const landed = (id) => {
 // Pictures of files that left the library go, but never while a library folder
 // cannot be read: an unplugged drive makes every title on it "gone".
 let lastSweep = 0;
-const sweep = (now = deps.now()) => {
+const sweep = async (now = deps.now()) => {
   if (now - lastSweep < 6 * 3600 * 1000) return 0;
   lastSweep = now;
   try { if (require("../lib/libroots").missing().length > 0) return 0; } catch { return 0; }
   let names;
-  try { names = fs.readdirSync(baseDir()); } catch { return 0; }
+  try { names = await fs.promises.readdir(baseDir()); } catch { return 0; }
   const keep = new Set();
-  const scanner = scannerLib();
-  for (const id of libraryVideos()) {
-    const e = scanner.resolve(id);
-    const m = e && mtimeOf(e.path);
-    if (m != null) keep.add(keyOf(e.path, m));
+  let k = 0;
+  for (const v of libraryVideos()) {
+    if (++k % 200 === 0) await breathe();
+    keep.add(keyOf(v.path, v.at));
   }
   if (!keep.size) return 0; // an empty library is not a reason to throw everything away
   let n = 0;
@@ -385,11 +430,21 @@ const sweep = (now = deps.now()) => {
     const base = name.replace(/\.part$/, "");
     if (keep.has(base) && !name.endsWith(".part")) continue;
     if (name.endsWith(".part") && current) continue; // (the one being made)
-    try { fs.rmSync(path.join(baseDir(), name), { recursive: true, force: true }); n++; } catch {}
+    try { await fs.promises.rm(path.join(baseDir(), name), { recursive: true, force: true }); n++; } catch {}
   }
   memo.clear();
   if (n) deps.log(`[scrub] swept the pictures of ${n} file(s) no longer in the library`);
   return n;
+};
+
+// Files Aurora moved to another drive (old path -> { path, was, now }: the dates there and
+// here): their pictures go along.
+const moved = async (files) => {
+  for (const [old, f] of files) {
+    const dir = dirFor(old, Math.floor(f.was));
+    memo.delete(dir);
+    await fs.promises.rename(dir, dirFor(f.path, Math.floor(f.now))).catch(() => {}); // (it had none)
+  }
 };
 
 // The quiet hours' clock: looked at every ten minutes.
@@ -401,7 +456,7 @@ const start = () => {
 };
 
 module.exports = {
-  answerFor, sheetFile, landed, start, pump, make,
+  answerFor, sheetFile, landed, moved, start, pump, make,
   V,
-  _internals: { planFor, tileAt, argsFor, cpuMsOf, jpegSize, inQuiet, keyOf, deps, queue, memo, failures, readIndex, wantsPictures, libraryVideos, quietNow },
+  _internals: { planFor, tileAt, argsFor, cpuMsOf, jpegSize, inQuiet, keyOf, deps, queue, memo, failures, readIndex, wantsPictures, libraryVideos, unmade, sweep, quietNow },
 };

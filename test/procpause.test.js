@@ -58,6 +58,40 @@ test("Windows: suspending switched off after failures in a row — no PowerShell
   assert.equal(spawned, pp.WIN_FAILS_OFF + 1, "tried again after the off time");
 });
 
+test("Windows: a pause whose PowerShell ran out of time may have happened: the process is resumed, not left standing", async () => {
+  const stopped = new Set();
+  win(async (script) => {
+    const pid = Number(/GetProcessById\((\d+)\)/.exec(script)[1]);
+    if (/NtSuspendProcess\(\$p/.test(script)) { stopped.add(pid); return null; } // paused, and killed before it could say so
+    stopped.delete(pid);
+    return true;
+  });
+  assert.equal(await pp.suspend(77), false);
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual([...stopped], [], "the film's encoder goes on");
+  assert.equal(pp.status().running, 0);
+});
+
+test("Windows: on a PC that busy the resume runs out of time as well: it is asked again until it gets an answer", async () => {
+  let stopped = false, tries = 0;
+  win(async (script) => {
+    if (/NtSuspendProcess\(\$p/.test(script)) { stopped = true; return null; }
+    if (++tries < 4) return null; // (ended before it did anything)
+    stopped = false;
+    return true;
+  });
+  assert.equal(await pp.suspend(77), false);
+  for (let i = 0; i < 50; i++) await new Promise((r) => setImmediate(r));
+  assert.equal(stopped, false, "the film's encoder goes on");
+  assert.equal(tries, 4);
+  // ...but not for ever
+  tries = -1000;
+  await pp.suspend(78);
+  for (let i = 0; i < 200; i++) await new Promise((r) => setImmediate(r));
+  assert.ok(tries > -1000 && tries <= -980, String(tries));
+  assert.equal(pp.status().running, 0);
+});
+
 test("Linux: signals, no PowerShell", async () => {
   pp._internals._reset();
   const sent = [];
