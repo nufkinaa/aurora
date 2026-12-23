@@ -1,7 +1,27 @@
 // Moving through the film with the remote: the ten seconds, the held key, and what the others are told.
+import {act} from 'react-test-renderer';
 import {back, film, key, mockSent, mockServer, mockVideo, open, press, report, said, start, told, wait} from './player-rig';
 
 const sought = () => mockVideo.seeks[mockVideo.seeks.length - 1];
+/** A stream of the server's that comes: its first pictures are there. */
+const comes = () =>
+  act(async () => {
+    mockVideo.props.onLoad({duration: 60, naturalSize: {}, audioTracks: [{selected: true}]});
+    mockVideo.props.onBuffer({isBuffering: false});
+  });
+const converted = {...film, audio: {compatible: false}};
+/** What the server answers when a stream is asked for; and how often a person's place was. */
+const asked: string[] = [];
+const answers = (status: number | null, base?: (sec: number) => number) => {
+  asked.length = 0;
+  (globalThis as {fetch: unknown}).fetch = async (u: string) => {
+    const sec = /\/hls\/f1\/(\d+)\/.*seek=1/.exec(u);
+    if (!sec) return {ok: true, status: 200, text: async () => '', headers: {get: () => null}};
+    asked.push(sec[1]);
+    if (status == null) return new Promise(() => {});
+    return {ok: status < 300, status, headers: {get: (h: string) => (base && h === 'X-Aurora-Base' ? String(base(Number(sec[1]))) : null)}};
+  };
+};
 
 describe('on its own', () => {
   const hold = async (dir: 'longLeft' | 'longRight', ms: number) => {
@@ -130,6 +150,21 @@ describe('on its own', () => {
     expect(said()).not.toContain('Skip intro');
     await report(1061);
     expect(said()).not.toContain('Skip intro');
+  });
+
+  test('a converted film: the new part begins some seconds before the place that was asked for, and is known to from its first report on', async () => {
+    mockServer.state = {progress: {f1: {position: 3004, duration: 6000}}};
+    await open(converted);
+    await start();
+    answers(200, sec => sec - 8);
+    await hold('longLeft', 3000);
+    await wait(750);
+    expect(asked).toHaveLength(1);
+    await comes();
+    await report(0.5);
+    await key('right');
+    await wait(1000);
+    expect(sought()).toBeCloseTo(10.5, 1);
   });
 });
 
