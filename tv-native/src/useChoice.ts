@@ -80,7 +80,8 @@ export function useChoice(profileId: string | null) {
         const more = await api.catalog({type: 'movie', category: 'trending', page: 0}).catch(e => {
           if (!found.flat().length) throw e;
         });
-        if (more) found[2].push(...more.items.map(it => ({it, why: TRENDING})));
+        // (the catalogue does not say where a title is: it has to come first, unless `inLibrary` names a copy)
+        if (more) found[2].push(...more.items.map(it => ({it: {...it, source: 'stream'} as HeroItem, why: TRENDING})));
       }
       all.current = found;
       const {kind, past, ahead} = live.current;

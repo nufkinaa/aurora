@@ -268,6 +268,22 @@ describe('the remote', () => {
   });
 });
 
+test('when it would end is said of a film that is here, not of one out of the catalogue, which has to come first', async () => {
+  server['/api/home'] = homeOf([film(films + 1, {id: 'lib1', source: 'downloaded'})]);
+  server['/api/catalog'] = {items: [film(films + 2, {id: undefined, source: undefined})], page: 0, hasMore: false}; // (as the server sends it)
+  server['/api/discover/meta'] = {runtime: '120 min'};
+  await open();
+  await flush();
+  const says: Record<string, boolean> = {};
+  for (let i = 0; i < 2; i++) {
+    await flush(); // (how long it is comes a little later)
+    says[shown()!] = texts().some(t => t.startsWith('ends '));
+    expect(texts()).toContain('2h');
+    await press('choose.again');
+  }
+  expect(says).toEqual({[`tt${films + 1}`]: true, [`tt${films + 2}`]: false});
+});
+
 describe('the server does not answer', () => {
   // a title chosen earlier stands there again, and something was watched since: Home has to be asked, and is not there
   const backWithout = async () => {
