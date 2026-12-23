@@ -165,3 +165,36 @@ test("the library drive fills up while a finished film is copied in: it waits wi
   await until(() => jobOf(id).status === "done", "the landing");
   assert.deepEqual(inLibrary(req), [`${req.title} (${req.year}).mkv`]);
 });
+
+test("taken back while its file is looked at, and that finds a fake: it stays taken back, it has not failed", async () => {
+  await reset();
+  const A = HASH("a");
+  engine.define(A);
+  let answer;
+  probe = () => new Promise((r) => { answer = () => r({ invalid: true, video: false, duration: 0 }); });
+  const id = await start(film(A));
+  engine.set(A, 1, "all");
+  await run(10);
+  await until(() => answer, "the look at the file");
+  downloads.cancel(id, "self");
+  answer();
+  await flush(20);
+  assert.deepEqual([jobOf(id).status, jobOf(id).error], ["canceled", null]);
+  // …and asked for again meanwhile: the new start is not stopped by the old look
+  answer = null;
+  engine.define(A);
+  downloads.approve(id);
+  await flush();
+  engine.set(A, 1, "all");
+  await run(10);
+  await until(() => answer, "the second look");
+  const old = answer;
+  downloads.cancel(id, "self");
+  engine.define(A);
+  downloads.approve(id);
+  await flush();
+  const rec = D.active.get(id);
+  old();
+  await flush(20);
+  assert.deepEqual([jobOf(id).status, D.active.get(id) === rec], ["downloading", true]);
+});

@@ -1703,9 +1703,13 @@ const claimWin = (job, rec, att, file, engineStatus) => {
   completeJob(job, rec, file, engineStatus).catch((e) => {
     rec.copying = false;
     if (e && e.quiet) return;
+    const mine = active.get(job.id) === rec;
+    // Taken back while its file was looked at, and perhaps asked for anew: nothing here is
+    // about it any more. (A replacement that handed its slot back runs on without one.)
+    if (!mine && (active.has(job.id) || findJob(job.id) !== job || job.status !== "downloading")) return;
     // the bytes are all there and they are not the film: the next copy
-    if (e && e.fakeFile && active.get(job.id) === rec) return switchNow(job, rec, { kind: "fake", why: e.message });
-    if (e && e.wrongLanguage && active.get(job.id) === rec) return switchNow(job, rec, { kind: "language", why: e.message, lead: e.lead });
+    if (e && e.fakeFile && mine) return switchNow(job, rec, { kind: "fake", why: e.message });
+    if (e && e.wrongLanguage && mine) return switchNow(job, rec, { kind: "language", why: e.message, lead: e.lead });
     if (e && e.code === "ENOSPC") return holdForDisk(job, e.message); // the library's drive: every byte of it is here already
     fail(job, errText(e));
   });
