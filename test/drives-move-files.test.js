@@ -79,3 +79,18 @@ test("a title moved to another drive is as old as it was, and is not probed agai
   assert.ok(Math.abs(scanner.index.movies[0].addedAt - before) < 1, `added ${new Date(scanner.index.movies[0].addedAt).toISOString()}`);
   assert.equal(metadata.getCached(now).mtime, fs.statSync(now).mtimeMs, "its probe counts for the file there");
 });
+
+test("an episode that lands in a show while it is being moved is not deleted with the original: it moves too", { timeout: 120000 }, async () => {
+  const eps = (n) => `A Show/Season 01/A Show S01E0${n}.mkv`;
+  await start(() => { put(lib(A, "Shows"), eps(1), "one"); put(lib(A, "Shows"), "A Show/Season 01/A Show S01E01.en.srt", "a"); put(lib(B, "Shows"), "A Show/Season 01/A Show S01E01.en.srt", "another"); });
+  let came = false;
+  drives.deps.ask = async (op, ...rest) => {
+    const r = await realAsk(op, ...rest);
+    if (op === "copy" && !came) { came = true; put(lib(A, "Shows"), eps(2), "the second"); put(lib(A, "Shows"), "A Show/Season 01/A Show S01E02.he.srt", "ab"); }
+    return r;
+  };
+  await empty();
+  assert.equal(fs.readFileSync(path.join(lib(B, "Shows"), eps(2)), "utf8"), "the second");
+  assert.deepEqual(fs.readdirSync(path.join(lib(B, "Shows"), "A Show/Season 01")).sort(), ["A Show S01E01.en (moved).srt", "A Show S01E01.en.srt", "A Show S01E01.mkv", "A Show S01E02.he.srt", "A Show S01E02.mkv"]);
+  assert.deepEqual(fs.readdirSync(lib(A, "Shows")), [], "nothing is left on the old drive");
+});

@@ -19,6 +19,7 @@
 //   ends     { paths }                 length + hash of the first and last MB of each
 //   land     { temp, dst }             rename each file of temp into dst, then drop temp
 //   rmtree   { dir }                   delete a folder and everything in it
+//   drop     { dir, moved }            delete what of `dir` is in `moved` too, once landed
 //   backupCopy / backupInspect / backupFetch   lib/drivecopies-ops.js
 "use strict";
 const fs = require("fs");
@@ -446,6 +447,9 @@ const ends = ({ paths = [] }) => {
   return out;
 };
 
+// where a file lands when another one of its name is in its place
+const besideOf = (p) => { const ext = path.extname(p); return path.join(path.dirname(p), `${path.basename(p, ext)} (moved)${ext}`); };
+
 // Put every file of the temp folder in place under `dst`, one rename each. A file
 // already there with the same fingerprint is that file (a landing picked up again);
 // one that differs is kept, and the incoming file lands beside it as "<name>
@@ -464,8 +468,7 @@ const land = ({ temp, dst }) => {
       const a = fingerprint(from);
       const b = fingerprint(to);
       if (a.size === b.size && a.head === b.head && a.tail === b.tail) { fs.unlinkSync(from); same++; continue; }
-      const ext = path.extname(to);
-      to = path.join(path.dirname(to), `${path.basename(to, ext)} (moved)${ext}`);
+      to = besideOf(to);
       if (fs.existsSync(to)) throw Object.assign(new Error(`${to} is in the way`), { code: "EEXIST" });
       beside.push(to);
     }
@@ -479,6 +482,27 @@ const land = ({ temp, dst }) => {
 const rmtree = ({ dir }) => {
   fs.rmSync(dir, { recursive: true, force: true });
   return { gone: !fs.existsSync(dir) };
+};
+
+// The original of a moved title goes: every file that is in `moved` with the same length,
+// links, and the folders this leaves empty. What came into `dir` while it was copied (an
+// episode that landed, subtitles) was never copied and stays.
+const drop = ({ dir, moved }) => {
+  const size = (p) => { try { return fs.statSync(p).size; } catch { return -1; } };
+  let kept = 0;
+  const empty = (rel) => {
+    const at = path.join(dir, rel);
+    for (const e of fs.readdirSync(at, { withFileTypes: true })) {
+      const r = path.join(rel, e.name);
+      if (e.isDirectory()) { empty(r); continue; }
+      const n = e.isSymbolicLink() ? null : size(path.join(dir, r));
+      if (n != null && ![r, besideOf(r)].some((x) => size(path.join(moved, x)) === n)) { kept++; continue; }
+      fs.rmSync(path.join(dir, r), { force: true });
+    }
+    if (!fs.readdirSync(at).length) fs.rmdirSync(at);
+  };
+  if (fs.existsSync(dir)) empty("");
+  return { kept };
 };
 
 const OPS = {
@@ -499,6 +523,7 @@ const OPS = {
   ends,
   land,
   rmtree,
+  drop,
   // the household's data on every drive (lib/drivecopies-ops.js)
   backupCopy: (a) => require("../drivecopies-ops").backupCopy(a),
   backupInspect: (a) => require("../drivecopies-ops").backupInspect(a),

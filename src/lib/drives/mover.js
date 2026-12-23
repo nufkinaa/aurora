@@ -278,7 +278,7 @@ module.exports = (ctx) => {
         // both copies are complete now; the original goes only while nobody plays it
         if (cur.ids.some((x) => playingIds().has(x))) return pause(cur, "it is being played — the original goes when it stops");
         try { deps.carryProbes(cur.src, cur.dst, cur.files); } catch {}
-        const r = await ask(cur.from, "rmtree", { dir: cur.src }, L.stepTimeoutMs);
+        const r = await ask(cur.from, "drop", { dir: cur.src, moved: cur.dst }, L.stepTimeoutMs);
         if (!r || !r.ok) return pause(cur, "the original could not be deleted yet");
         await Promise.resolve(deps.rescan()).catch(() => {});
         if (cur.reason === "evacuate" && evac()[cur.from]) evac()[cur.from].moved = (evac()[cur.from].moved || 0) + 1;
