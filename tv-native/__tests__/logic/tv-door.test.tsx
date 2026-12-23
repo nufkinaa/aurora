@@ -121,3 +121,16 @@ describe('the Children mode page', () => {
     expect(tree.root.findAllByType('ErrorState' as never)).toHaveLength(1);
   });
 });
+
+test('asking the admin for a new password: the page waits through a restart of the server, and hears the yes', async () => {
+  mockApi.resetOptions = jest.fn(async () => ({admin: true}));
+  mockApi.resetRequest = jest.fn(async () => ({ticket: 'T'}));
+  mockApi.resetStatus = jest.fn(async () => Promise.reject(no(502)));
+  await show(<Reset admin="Elia" googleDevice={false} who={{profileId: 'p1', name: 'Dan'}} onSignedIn={() => {}} onExit={() => {}} />);
+  await act(async () => line('Ask Elia').onPress());
+  await pass(9000);
+  expect(props('Tell')).toMatchObject({title: 'Elia has your message', wrong: '', waiting: "Can't reach Aurora. Check your connection and try again."});
+  mockApi.resetStatus.mockImplementation(async () => ({status: 'approved', token: 't', name: 'Dan'}));
+  await pass(4000);
+  expect(props('Ask')).toMatchObject({title: 'Choose a new password', sub: 'For Dan'});
+});
