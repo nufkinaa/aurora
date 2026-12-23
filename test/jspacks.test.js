@@ -162,6 +162,27 @@ test("code that changed on the disk (a pull, before the restart) is printed besi
   assert.equal(onTheLoop, 0);
 });
 
+test("a module that cannot be read for a moment (too many open files): the page and its code are answered, and the next ones are whole", { skip: none }, async (t) => {
+  const { dir, page } = small(t);
+  const held = path.join(dir, "js", "a.js");
+  const no = (...a) => String(a[0]) === held && Object.assign(new Error("EMFILE: too many open files, open"), { code: "EMFILE", syscall: "open" });
+  const sync = fs.readFileSync, later = fs.promises.readFile;
+  fs.readFileSync = function (...a) { const e = no(...a); if (e) throw e; return sync.apply(this, a); };
+  fs.promises.readFile = async function (...a) { const e = no(...a); if (e) throw e; return later.apply(this, a); };
+  try {
+    assert.equal((await page()).code, 404);
+    const went = await new Promise((resolve) => {
+      const res = { setHeader() {}, set: () => res, status: () => res, type: () => res, send: resolve, end: resolve };
+      const r = jspacks.serve(dir, assetver.BOOT_ENTRIES)({ path: "/js/boot.pack.js", query: { v: "0123456789" }, headers: {} }, res, resolve);
+      if (r && r.catch) r.catch(() => {});
+    });
+    assert.equal(went && went.code, "EMFILE", "handed to Express's own error answer");
+  } finally { fs.readFileSync = sync; fs.promises.readFile = later; }
+  const whole = await page();
+  assert.equal(whole.code, 200);
+  assert.ok(packIn(whole.text));
+});
+
 test("esbuild's own process goes when the packs are made", { skip: none }, async (t) => {
   await small(t).page();
   assert.ok(helpers.length, "it had one");

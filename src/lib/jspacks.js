@@ -129,7 +129,8 @@ const current = (publicDir, bootEntries, printed = false) => {
 
 // GET /js/*.pack.js. Asked for under a version (every page does), it is that version or a 404: code of
 // another day in an old page would lack a name the page imports. The page then loads itself anew.
-const serve = (publicDir, bootEntries) => async (req, res) => {
+const serve = (publicDir, bootEntries) => (req, res, next) => send(publicDir, bootEntries, req, res).catch(next);
+const send = async (publicDir, bootEntries, req, res) => {
   const { v } = req.query;
   const of = (packs) => packs.find((x) => x.url === req.path && (!v || x.hash === v));
   const k = (v && of(made.packs)) || of(await current(publicDir, bootEntries));

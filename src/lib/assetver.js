@@ -170,17 +170,20 @@ const renderShell = (publicDir, name) => {
 const sendShell = (publicDir) => function send(res, name) {
   const abs = path.join(publicDir, name);
   const now = Date.now();
+  const gone = () => {
+    finished.delete(abs);
+    return res.status(404).type("text/plain").send("Not found");
+  };
   let hit = finished.get(abs);
   if (!hit || now - hit.at > SHELL_RECHECK_MS) {
     try {
       const html = renderShell(publicDir, name);
-      if (html.then) return html.then(() => send(res, name));
+      if (html.then) return html.then(() => send(res, name), gone);
       // The window starts when the shell is written, not when it was asked for: a cold
       // first render takes seconds and would be stale before it was kept.
       hit = { at: Date.now(), html };
     } catch {
-      finished.delete(abs);
-      return res.status(404).type("text/plain").send("Not found");
+      return gone();
     }
     finished.set(abs, hit);
   }
