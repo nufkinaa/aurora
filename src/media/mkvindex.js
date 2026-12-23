@@ -74,6 +74,7 @@ const walk = (buf, from, to, visit) => {
 const readFloat = (buf, start, size) =>
   size === 4 ? buf.readFloatBE(start) : size === 8 ? buf.readDoubleBE(start) : null;
 const readUint = (buf, start, size) => {
+  if (size > 8) return null; // (no number is longer: a damaged length, and counting to it would never end)
   let v = 0;
   for (let i = 0; i < size; i++) v = v * 256 + buf[start + i];
   return v;
