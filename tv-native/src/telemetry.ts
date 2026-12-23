@@ -462,9 +462,10 @@ export const take = (): Tel | null => {
   if (e.length) AsyncStorage.setItem(K_DAY, JSON.stringify({day: today(), n: book.sentToday + book.seen.size})).catch(() => {});
   return out;
 };
-/** A batch that did not get through: its error reports wait for the next one. */
+/** A batch that did not get through: its error reports wait for the next one, and so does that this run began. */
 export const giveBack = (tel: Tel | null) => {
   if (tel && tel.e) book.restore(tel.e);
+  if (tel && tel.s) firstBatch = true;
 };
 /** Opted out (here or on the server): everything held is forgotten. */
 export const clear = () => {

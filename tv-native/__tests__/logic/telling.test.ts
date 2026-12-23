@@ -103,3 +103,50 @@ test('what went wrong at the wall or the sign-in waits for whoever comes in; wha
   await wait(21000);
   expect(sent.map(b => [b.profile, ...kinds(b)])).toEqual([['ben', 'the wall could not be drawn']]);
 });
+
+test('a batch the server was not there for comes back only to the person it was about', async () => {
+  const {tel, enter} = boot();
+  await wait(100);
+  enter('ann');
+  tel.reportError('js', 'hers');
+  answer = () => null;
+  enter('ben'); // hers goes out as she leaves, and does not arrive
+  await wait(100);
+  answer = () => ({status: 200});
+  tel.reportError('js', 'his');
+  await wait(21000);
+  expect(sent.map(b => [b.profile, ...kinds(b)])).toEqual([['ben', 'his']]);
+});
+
+test('…and not to one who has said no meanwhile', async () => {
+  const {tel, usage, enter, app} = boot();
+  await wait(100);
+  enter('ann');
+  tel.reportError('js', 'before the no');
+  answer = () => null;
+  app('background');
+  usage.setUsageEnabled(false);
+  await wait(100);
+  expect(tel.pending()).toBe(false);
+});
+
+test('a server that is starting again (502) has not taken the batch: its errors, and that this run began, are said again', async () => {
+  const {tel, enter} = boot();
+  await wait(100);
+  enter('ann');
+  tel.reportError('js', 'the first');
+  answer = () => ({status: 502});
+  await wait(21000);
+  expect(sent).toEqual([]);
+  answer = () => ({status: 200});
+  tel.reportError('js', 'the second');
+  await wait(21000);
+  expect(sent).toHaveLength(1);
+  expect(kinds(sent[0]).sort()).toEqual(['the first', 'the second']);
+  expect(sent[0].tel?.s).toBe(1);
+  // (said once)
+  tel.reportError('js', 'the third');
+  await wait(21000);
+  expect(kinds(sent[1])).toEqual(['the third']);
+  expect(sent[1].tel?.s).toBeUndefined();
+});

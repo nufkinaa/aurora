@@ -116,6 +116,10 @@ const flush = (force = false) => {
   const who = deviceFacts();
   const forProfile = profile;
   const session = getSession();
+  // It did not get through: its error reports wait for the next batch, when that is still this person's.
+  const again = () => {
+    if (profile === forProfile && profileAllows !== false) tel.giveBack(extra);
+  };
   // a plain fetch (not api.usage): the answer's header is the point
   fetch(base + '/api/usage', {
     method: 'POST',
@@ -145,9 +149,9 @@ const flush = (force = false) => {
         profileAllows = false;
         sayOff();
         forget();
-      }
+      } else if (res.status >= 500) again(); // (a server that is starting again)
     })
-    .catch(() => tel.giveBack(extra));
+    .catch(again);
 };
 function arm() {
   if (!timer) timer = setTimeout(flush, FLUSH_MS);
