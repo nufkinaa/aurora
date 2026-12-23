@@ -73,15 +73,19 @@ for (const [name, width, height, device] of SIZES) {
   });
 }
 
-ui.test("as an app on an iPhone's Home Screen the picture is measured by the whole screen (100svh leaves out the notch there: WebKit 254868)", { viewport: { width: 393, height: 852 }, device: IPHONE, allow: ALLOW }, async ({ page, context, goto, signIn, freshProfile, lib }) => {
+ui.test("as an app on an iPhone's Home Screen the picture is measured by the whole screen (100svh leaves out the notch there: WebKit 254868)", { viewport: { width: 393, height: 852 }, device: IPHONE, allow: ALLOW }, async ({ page, goto, signIn, freshProfile, lib }) => {
   await signIn(await freshProfile());
   await serve(page, answer(lib));
   await goto("#/");
   await ready(page);
-  const tall = () => page.evaluate(() => getComputedStyle(document.querySelector(".home")).getPropertyValue("--tall").trim());
-  assert.equal(await tall(), "100svh");
-  await (await context.newCDPSession(page)).send("Emulation.setEmulatedMedia", { features: [{ name: "display-mode", value: "standalone" }] });
-  assert.equal(await tall(), "100vh");
+  // (Chrome cannot be told that it is an installed app: what the stylesheet says for one, after what it says for a tab)
+  const tall = await page.evaluate(() => {
+    const found = [];
+    const walk = (rules, where) => { for (const r of rules) { if (r.media) walk(r.cssRules, r.media.mediaText); else if (r.selectorText === ".home" && r.style.getPropertyValue("--tall")) found.push([where, r.style.getPropertyValue("--tall").trim()]); } };
+    for (const s of document.styleSheets) try { walk(s.cssRules, ""); } catch {}
+    return found;
+  });
+  assert.deepEqual(tall, [["", "100svh"], ["(display-mode: standalone)", "100vh"]]);
 });
 
 ui.test("an iPhone on its side: the name, the buttons and the pictures of what is being watched, all on the screen; the cards begin under their heading", { viewport: { width: 852, height: 393 }, device: IPHONE, allow: ALLOW }, async ({ page, goto, signIn, freshProfile, lib }) => {
@@ -218,7 +222,14 @@ ui.test("the new answer and a party to join change nothing on the first screen",
 });
 
 ui.test("nothing begun: the picture and the rows; nothing to suggest: what is being watched begins the page", { allow: ALLOW }, async ({ page, goto, signIn, freshProfile, lib }) => {
-  await signIn(await freshProfile());
+  const me = await freshProfile();
+  await signIn(me);
+  // (a visit that has nothing kept; what is kept is written when the page is at rest, so it is waited for)
+  const anew = async () => {
+    await page.waitForFunction((id) => !!localStorage.getItem(`aurora-home-${id}`), me.id);
+    await page.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith("aurora-home-")) localStorage.removeItem(k); });
+    await page.reload({ waitUntil: "domcontentloaded" });
+  };
   const st = await serve(page, answer(lib, { watching: 0 }));
   await goto("#/");
   await ready(page);
@@ -226,14 +237,11 @@ ui.test("nothing begun: the picture and the rows; nothing to suggest: what is be
   assert.equal((await said(page)).name, "Suggested 0");
   const tall = await page.evaluate(() => document.querySelector(".hero").offsetHeight);
   st.body = answer(lib, { picks: 0 });
-  await page.evaluate(() => localStorage.removeItem("aurora-home-kept"));
-  await page.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith("aurora-home-")) localStorage.removeItem(k); });
-  await page.reload({ waitUntil: "domcontentloaded" });
+  await anew();
   await page.waitForSelector('[data-row-id="continue"] .card');
   assert.equal(await page.locator(".hero").count(), 0);
   st.body = answer(lib);
-  await page.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith("aurora-home-")) localStorage.removeItem(k); });
-  await page.reload({ waitUntil: "domcontentloaded" });
+  await anew();
   await ready(page);
   assert.equal(await page.evaluate(() => document.querySelector(".hero").offsetHeight), tall, "as high with the row as without it");
 });
