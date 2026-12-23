@@ -66,6 +66,8 @@ const PROFILE_ORDER: Record<string, string[]> = {
   vp9: ['0', '2', '3'],
   av1: ['main', 'high', 'professional'],
 };
+// The names a file's picture has (ffprobe) where the report has another (the server's playpath.js knows both).
+const IN_REPORT: Record<string, string> = {mpeg2video: 'mpeg2', msmpeg4v3: 'mpeg4', wmv3: 'vc1', h265: 'hevc'};
 /** The profile the decision leaned on, for a file of this codec and depth
  *  (what a decoder failure on it is pinned to). */
 export const profileFor = (codec: string | null | undefined, bitDepth: number | null | undefined): string | null => {
@@ -259,7 +261,8 @@ export const lieFrom = (
     if (audioSide) return play.audio === 'decode' && facts.audioCodec ? {decode: [facts.audioCodec]} : null;
     const dv = /video\/dolby-vision, d\w+\.(\d+)/i.exec(detail);
     if (dv) return {video: [`dv:${Number(dv[1])}`]};
-    if (videoSide && facts.videoCodec) return {video: [facts.videoProfile ? `${facts.videoCodec}:${facts.videoProfile}` : facts.videoCodec]};
+    const codec = facts.videoCodec && (IN_REPORT[facts.videoCodec] || facts.videoCodec);
+    if (videoSide && codec) return {video: [facts.videoProfile ? `${codec}:${facts.videoProfile}` : codec]};
   }
   return null;
 };

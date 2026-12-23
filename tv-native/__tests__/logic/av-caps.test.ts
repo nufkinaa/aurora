@@ -137,6 +137,14 @@ describe('the lies', () => {
     expect(buildReport({...box, dv: [5]}, {video: ['dv:5']})).toMatchObject({dv: [], hdr: ['hdr10']});
     expect(buildReport({...box, dv: []})).toMatchObject({dv: [], hdr: ['dv', 'hdr10']});
   });
+  test('a decoder is left out by the name the report has for it, not by the one the film’s file gives', () => {
+    const box: NativeAv = {video: {mpeg2: {}, mpeg4: {}, vc1: {}, h264: {profiles: ['high']}}};
+    const film = refused('MediaCodecVideoRenderer', 'video/mpeg2, null');
+    const left = (codec: string) => Object.keys(buildReport(box, lieFrom(film, pass, {videoCodec: codec}) || {}).video);
+    expect(left('mpeg2video')).toEqual(['mpeg4', 'vc1', 'h264']);
+    expect(left('msmpeg4v3')).toEqual(['mpeg2', 'vc1', 'h264']);
+    expect(left('wmv3')).toEqual(['mpeg2', 'mpeg4', 'h264']);
+  });
   test('one film over the decoder’s size or rate does not condemn the others of its kind', () => {
     expect(lieFrom(refused('MediaCodecVideoRenderer', 'video/hevc, hvc1.2.4.H186.90', 'NO_EXCEEDS_CAPABILITIES'), pass, facts)).toBeNull();
   });
