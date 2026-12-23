@@ -6,7 +6,7 @@
 //   { "<library id>": { imdbId, type, title, season?, episode?, at } }
 //
 // Written when a scan's new listing no longer holds an id the last one did. (A drive that is
-// away keeps its titles listed, scanner.js keepDownRoots: nothing of it lands here.)
+// away keeps its titles listed, scanner.js keepUnread: nothing of it lands here.)
 "use strict";
 const fs = require("fs");
 const path = require("path");

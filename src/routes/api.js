@@ -650,8 +650,10 @@ router.get("/api/offline/options/:id", (req, res) => {
 });
 // `a`: which of the file's sounds (0 = the first, as before; "q=720~a1" says the same)
 const offlineQ = (req) => require("../media/offline").normQuality(req.query.q, req.query.a);
+// (whose request it is: the same device asking twice waits for it once)
+const offlineWho = (req) => ({ who: (authzLib().sessionFor(req) || {}).sessionKey || `${require("../lib/netaddr").clientIp(req)} ${req.headers["user-agent"] || ""}` });
 router.post("/api/offline/prepare/:id", (req, res) => {
-  res.json(require("../media/offline").prepare(req.params.id, offlineQ(req), offlineCaps(req)));
+  res.json(require("../media/offline").prepare(req.params.id, offlineQ(req), offlineCaps(req), offlineWho(req)));
 });
 router.get("/api/offline/status/:id", (req, res) => {
   res.json(require("../media/offline").status(req.params.id, offlineQ(req), offlineCaps(req)));
@@ -668,7 +670,7 @@ router.get("/api/offline/wish-options", (req, res) => {
 });
 // The phone's Cancel: the copy stops when nobody else is waiting for it.
 router.post("/api/offline/cancel/:id", (req, res) => {
-  res.json(require("../media/offline").cancel(req.params.id, offlineQ(req), offlineCaps(req)));
+  res.json(require("../media/offline").cancel(req.params.id, offlineQ(req), offlineCaps(req), offlineWho(req)));
 });
 
 // Watch parties: what's on right now (the Home strip), and one party by

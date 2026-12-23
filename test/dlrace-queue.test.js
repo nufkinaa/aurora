@@ -81,8 +81,8 @@ const movie = (hash, over = {}) => {
 const jobOf = (id) => downloads.rawJobs().find((j) => j.id === id);
 // Advance the fake clock in steps, polling at each (a poll is one "second" of
 // the real server's life, however far the clock jumped).
-const run = async (seconds, step = 10) => {
-  for (let s = 0; s < seconds; s += step) { T += step * 1000; await D.poll(); await flush(); }
+const run = async (seconds, step = 10, each = null) => {
+  for (let s = 0; s < seconds; s += step) { T += step * 1000; if (each) each(); await D.poll(); await flush(); }
 };
 const libraryFiles = (job) => {
   const dir = path.join(config.LIBRARIES.movies[0], `${job.title} (${job.year})`);
@@ -355,6 +355,38 @@ test("race: nothing healthy at that resolution → no race, an honest note, and 
   assert.equal(lookups, 1, "…and it is not looked up again every second");
 });
 
+test("race: the second source of a 'Wrong language' request is never one in that language", async () => {
+  await reset();
+  const [A, B, C] = ["a", "b", "c"].map(HASH);
+  for (const h of [A, B, C]) engine.define(h);
+  const req = movie(A);
+  sources[req.imdbId] = [source(A), source(B, { release: "Film.2020.RUSSIAN.1080p" }), source(C)];
+  const { job: made } = downloads.create(req);
+  jobOf(made.id).langFit = { want: ["en"], wrong: ["ru"] };
+  await flush();
+  engine.set(A, 1, 500, { speed: 2, seeders: 1, connections: 1 });
+  await run(330);
+  assert.deepEqual(jobOf(made.id).attempts.map((x) => x.infoHash), [A, C]);
+});
+
+test("race: a film that is all on disk and being checked after a restart is not a slow one", async () => {
+  await reset();
+  const [A, B] = ["a", "b"].map(HASH);
+  engine.define(A);
+  engine.define(B);
+  const req = movie(A);
+  sources[req.imdbId] = [source(A), source(B)];
+  const { id } = downloads.create(req).job;
+  await flush();
+  engine.set(A, 1, 0, { checking: true });
+  await run(600);
+  assert.equal(jobOf(id).raceCount || 0, 0, "no second copy of what is here");
+  assert.equal(engine.log.added.filter((x) => x.startsWith(B)).length, 0);
+  engine.set(A, 1, "all", { checking: false });
+  await run(10);
+  await until(() => jobOf(id).status === "done", "the film landing");
+});
+
 test("race: never while someone is watching, a torrent stream plays, the line is busy, or at the speed cap", async () => {
   const slowJob = async () => {
     await reset();
@@ -453,6 +485,45 @@ test("race: early knockout — a challenger far ahead on time remaining takes ov
   assert.ok(engine.log.removed.includes(r.B) && engine.log.purged.includes(r.B));
 });
 
+test("race: held back for somebody's next episode, neither source is judged by the trickle it gets", async () => {
+  await reset();
+  const [A, B] = ["a", "b"].map(HASH);
+  engine.define(A);
+  engine.define(B);
+  const req = movie(A);
+  sources[req.imdbId] = [source(A), source(B)];
+  const { id } = downloads.create(req).job;
+  await flush();
+  engine.set(A, 1, 500, { speed: 10, seeders: 1, connections: 1 });
+  await run(320);
+  engine.set(B, 1, 1000, { speed: 25, seeders: 8, connections: 9 });
+  await run(150);
+  assert.equal(jobOf(id).race.state, "racing");
+  // somebody is watching: the next episode goes first, and it is quick
+  const E = HASH("e");
+  engine.define(E);
+  const ep = downloads.create({ infoHash: E, fileIdx: 0, type: "show", imdbId: "tt7799998", title: "Next Show", season: 1, episode: 3, quality: "1080p", sizeBytes: 100000, seeders: 120 }).job;
+  await flush();
+  assert.deepEqual(downloads.urgentAfter({ imdbId: "tt7799998", season: 1, episode: 2 }, Date.now() + 3600e3), [ep.id]);
+  engine.set(E, 1, 1000, { speed: 5000, seeders: 40, connections: 40 });
+  await run(10);
+  assert.ok(jobOf(id).heldBack, "the film is held to a trickle, both its sources");
+  engine.set(A, 1, null, { speed: 1 });
+  engine.set(B, 1, null, { speed: 1 });
+  let got = 1000;
+  await run(300, 10, () => engine.set(E, 1, (got += 1000)));
+  assert.ok(jobOf(id).heldBack);
+  assert.equal(jobOf(id).attempts && jobOf(id).attempts.length, 2, "the faster source is still there");
+  assert.equal(jobOf(id).raceNote, null);
+  // the episode is in: the race goes on from there
+  engine.set(E, 1, "all");
+  await run(10);
+  await until(() => jobOf(ep.id).status === "done", "the episode landing");
+  engine.set(B, 1, null, { speed: 200 });
+  await run(300);
+  assert.equal(jobOf(id).infoHash, B, "and the faster one takes over");
+});
+
 test("race: a pack a sibling episode is already downloading is preferred, and its bytes survive losing", async () => {
   await reset();
   const A = HASH("a"), B = HASH("b"), P = HASH("d");
@@ -463,9 +534,10 @@ test("race: a pack a sibling episode is already downloading is preferred, and it
   const made = downloads.create({ ...show, infoHash: A, fileIdx: 0, season: 1, episode: 1 }).job;
   sources[show.imdbId] = [source(A), source(B), source(P, { fileIdx: 2, pack: true })];
   await flush();
-  engine.set(P, 4, 2000, { speed: 3000, seeders: 9, connections: 9 });
+  let got = 2000;
+  engine.set(P, 4, got, { speed: 3000, seeders: 9, connections: 9 });
   engine.set(A, 1, 500, { speed: 2, seeders: 1, connections: 1 });
-  await run(330);
+  await run(330, 10, () => engine.set(P, 4, (got += 1000)));
   let job = jobOf(made.id);
   assert.ok(job.race, "episode 1 is slow and gets a second source");
   assert.equal(job.attempts[1].infoHash, P, "the pack already running for episode 2, ahead of the better-ranked single release");

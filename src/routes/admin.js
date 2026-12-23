@@ -170,6 +170,11 @@ router.post("/api/admin/drives/stop-using", async (req, res) => {
 // (strictly INSIDE one of the roots, never a root itself: the only folders
 // this API may delete)
 const { insideARoot } = libfiles;
+// The library looks at what was just deleted. (It is gone, whatever comes of the look.)
+const lookAgain = async (paths) => {
+  await scanner.scanOf(paths).catch((e) => console.warn(`[scan] after a delete: ${(e && e.message) || e}`));
+  realtime.libraryUpdated();
+};
 
 // Delete ONE video file: { status, body }, the answer the route sends (shared with
 // "Free up space" below). A HARD delete, no trash; watch-state is KEPT, it links
@@ -214,8 +219,7 @@ const deleteLibraryFile = async (id, { rescan = true } = {}) => {
     }
   }
   if (rescan) {
-    scanner.scan(entry.path);
-    realtime.libraryUpdated();
+    await lookAgain(entry.path);
   }
   console.log(`[admin] deleted file ${id} → ${result.deleted.join(", ")} (${result.freedBytes} bytes)`);
   try { require("../lib/drives").recountSoon(entry.path); } catch {} // Aurora's share of that drive, counted again shortly
@@ -226,33 +230,31 @@ router.delete("/api/admin/library/file/:id", async (req, res) => {
   res.status(r.status).json(r.body);
 });
 
-// Delete a movie's folder or a whole show's folder from disk, then rescan.
-const deleteLibraryTitle = (type, id, { rescan = true } = {}) => {
+// Delete a movie's folder or all of a show's folders (one per disk it lives on, or one
+// with and one without the year) from disk, then rescan.
+const deleteLibraryTitle = async (type, id, { rescan = true } = {}) => {
   const R = (status, body) => ({ status, body });
-  let folder = null;
+  let folders = [];
 
   if (type === "movie") {
     const movie = scanner.index.movies.find((m) => m.id === id);
     const entry = movie && scanner.resolve(id);
     if (!entry || entry.kind !== "video") return R(404, { error: "Movie not found" });
-    folder = path.dirname(entry.path); // one folder per movie, under the root
-    if (!insideARoot(folder, config.LIBRARIES.movies)) {
+    folders = [path.dirname(entry.path)]; // one folder per movie, under the root
+    if (!insideARoot(folders[0], config.LIBRARIES.movies)) {
       return R(400, { error: "Refusing to delete outside the movies library" });
     }
   } else if (type === "show") {
     const show = scanner.index.shows.find((s) => s.id === id);
-    const firstEp = show && show.seasons[0] && show.seasons[0].episodes[0];
-    const entry = firstEp && scanner.resolve(firstEp.id);
-    if (!entry) return R(404, { error: "Show not found" });
-    // The show folder is the first path segment under whichever root holds it.
-    for (const root of config.LIBRARIES.shows) {
-      const rel = path.relative(path.resolve(root), path.resolve(entry.path));
-      if (rel && !rel.startsWith("..") && !path.isAbsolute(rel)) {
-        folder = path.join(root, rel.split(path.sep)[0]);
-        break;
-      }
-    }
-    if (!folder || !insideARoot(folder, config.LIBRARIES.shows)) {
+    const files = show ? show.seasons.flatMap((s) => s.episodes).map((e) => scanner.resolve(e.id)).filter(Boolean) : [];
+    if (!files.length) return R(404, { error: "Show not found" });
+    // A show folder is the first path segment under whichever root holds it.
+    folders = [...new Set(files.map((f) => {
+      // (the innermost: of a library folder inside another one only the show goes)
+      const root = config.LIBRARIES.shows.filter((r) => insideARoot(f.path, [r])).sort((a, b) => path.resolve(b).length - path.resolve(a).length)[0];
+      return root ? path.join(root, path.relative(root, f.path).split(path.sep)[0]) : null;
+    }))];
+    if (!folders.every((f) => f && insideARoot(f, config.LIBRARIES.shows))) {
       return R(400, { error: "Refusing to delete outside the shows library" });
     }
   } else {
@@ -260,33 +262,33 @@ const deleteLibraryTitle = (type, id, { rescan = true } = {}) => {
   }
   // Not while anybody is playing a file in it (lib/fileinuse.js).
   const inUse = require("../lib/fileinuse");
-  if (inUse.folderInUse(folder)) {
-    console.warn(`[admin] ${type} delete refused (someone is playing a file in it): ${folder}`);
+  const played = folders.find((f) => inUse.folderInUse(f));
+  if (played) {
+    console.warn(`[admin] ${type} delete refused (someone is playing a file in it): ${played}`);
     return R(409, { error: inUse.FOLDER_MESSAGE, code: "streaming" });
   }
-  const busyWhy = require("../lib/busyfiles").busyWhy(folder);
+  const busyWhy = folders.map((f) => require("../lib/busyfiles").busyWhy(f)).find(Boolean);
   if (busyWhy) {
-    console.warn(`[admin] ${type} delete refused (${busyWhy}): ${folder}`);
+    console.warn(`[admin] ${type} delete refused (${busyWhy}): ${folders.join(", ")}`);
     return R(503, { error: `This title is ${busyWhy} — try again when that is done.`, code: "busy" });
   }
 
-  try {
-    fs.rmSync(folder, { recursive: true, force: true });
-  } catch (err) {
-    // A file can be locked mid-stream on Windows: say so instead of half-deleting silently.
-    return R(500, { error: `Delete failed: ${err.message}` });
+  let failed = null;
+  for (const folder of folders) {
+    // (Windows: a file the server's own background readers have open is free within seconds)
+    try { await fs.promises.rm(folder, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 }); } catch (err) { failed = failed || err; }
+    try { require("../lib/drives").recountSoon(folder); } catch {} // Aurora's share of that drive, counted again shortly
   }
-  if (rescan) {
-    scanner.scan(folder);
-    realtime.libraryUpdated();
+  // (also after a failure: some of its files may be gone)
+  if (rescan || failed) {
+    await lookAgain(folders);
   }
-  console.log(`[admin] deleted ${type} "${id}" → ${folder}`);
-  try { require("../lib/drives").recountSoon(folder); } catch {} // Aurora's share of that drive, counted again shortly
+  if (failed) return R(500, { error: `Delete failed: ${failed.message}` });
+  console.log(`[admin] deleted ${type} "${id}" → ${folders.join(", ")}`);
   return R(200, { ok: true });
 };
-router.delete("/api/admin/library/:type/:id", (req, res) => {
-  const r = deleteLibraryTitle(req.params.type, req.params.id);
-  res.status(r.status).json(r.body);
+router.delete("/api/admin/library/:type/:id", (req, res, next) => {
+  deleteLibraryTitle(req.params.type, req.params.id).then((r) => res.status(r.status).json(r.body)).catch(next);
 });
 
 // "Removed recently": what the admin removed through "Free up space", and why.
@@ -300,7 +302,7 @@ const noteRemoved = (rows) => { if (rows.length) require("../media/untouched").n
 // still one of a title's copies right now. A copy someone is playing is refused; the
 // last copy on disk needs confirmLast. The download jobs that wrote it go with it;
 // watch history stays (it is per title).
-const deleteCopy = (ref, confirmLast, { rescan = true } = {}) => {
+const deleteCopy = async (ref, confirmLast, { rescan = true } = {}) => {
   const copies = require("../media/copies");
   const R = (status, body) => ({ status, body });
   const where = copies.resolveRef(ref, config.LIBRARIES, config.VIDEO_EXTENSIONS);
@@ -334,16 +336,14 @@ const deleteCopy = (ref, confirmLast, { rescan = true } = {}) => {
     if (!downloads.remove(j.id).error) jobsRemoved.push(j.id);
   }
   if (rescan) {
-    scanner.scan(where.abs);
-    realtime.libraryUpdated();
+    await lookAgain(where.abs);
   }
   console.log(`[admin] deleted copy of "${hit.grp.title}"${hit.grp.kind === "episode" ? ` S${hit.grp.season}E${hit.grp.episode}` : ""} → ${result.deleted.join(", ")} (${result.freedBytes} bytes)${hit.grp.files <= 1 ? " — it was the last copy" : ""}${jobsRemoved.length ? `; removed download ${jobsRemoved.join(", ")}` : ""}`);
   return R(200, { ok: true, ...result, jobsRemoved, wasLast: hit.grp.files <= 1 });
 };
-router.post("/api/admin/library/copies/delete", (req, res) => {
+router.post("/api/admin/library/copies/delete", (req, res, next) => {
   const { ref, confirmLast } = req.body || {};
-  const r = deleteCopy(ref, confirmLast);
-  res.status(r.status).json(r.body);
+  deleteCopy(ref, confirmLast).then((r) => res.status(r.status).json(r.body)).catch(next);
 });
 
 // ---------- Overnight (media/overnight.js) ----------
@@ -427,11 +427,11 @@ router.post("/api/admin/library/freeup/delete", async (req, res) => {
     let bytes = 0;
     let fail = null;
     if (row.group === "idle" || row.group === "never" || row.group === "away") {
-      const r = row.kind === "movie" ? deleteLibraryTitle("movie", row.id, { rescan: false }) : await deleteLibraryFile(row.id, { rescan: false });
+      const r = row.kind === "movie" ? await deleteLibraryTitle("movie", row.id, { rescan: false }) : await deleteLibraryFile(row.id, { rescan: false });
       if (r.status === 200) bytes = typeof r.body.freedBytes === "number" ? r.body.freedBytes : row.fileBytes;
       else fail = r;
     } else if (row.kind === "movie") {
-      const r = deleteLibraryTitle("movie", row.ids[0], { rescan: false });
+      const r = await deleteLibraryTitle("movie", row.ids[0], { rescan: false });
       if (r.status === 200) bytes = row.sizeBytes;
       else fail = r;
     } else if (row.kind === "show") {
@@ -444,7 +444,7 @@ router.post("/api/admin/library/freeup/delete", async (req, res) => {
       }
       if (any) fail = null;
     } else if (row.kind === "copy") {
-      const r = deleteCopy(row.ref, false, { rescan: false });
+      const r = await deleteCopy(row.ref, false, { rescan: false });
       if (r.status === 200) bytes = typeof r.body.freedBytes === "number" ? r.body.freedBytes : row.sizeBytes;
       else fail = r;
     }

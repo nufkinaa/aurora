@@ -32,6 +32,7 @@ const lazy = require("./lazy");
 const backup = require("./backup");
 
 const configLib = lazy(require, "../config");
+const { driveOf } = require("./drives/mounts");
 const { readJson, since } = require("./util");
 
 const SEC = 1000;
@@ -307,9 +308,14 @@ const judge = (all, now) => {
     if (rec.result !== "failed") return false;
     return now - (rec.lastOkAt || s.enabledAt || now) >= ALERT_AFTER_MS;
   });
+  // (one that failed and is away for now, unplugged or not mounted, keeps its warning: it holds a library folder)
+  const cfg = config();
+  const on = (id, dir) => !!dir && !!driveOf(dir, [{ mount: id }]);
+  const away = Object.entries(loadState().drives).some(([id, rec]) => rec.result === "failed" && !all.some((t) => t.id === id)
+    && Object.values(cfg.LIBRARIES || {}).flat().some((dir) => on(id, dir)) && !on(id, cfg.BACKUP_DIR));
   deps.health((h) => {
     if (bad.length) h.raise("drive-copies", "warn", `The copy of the household's data could not be written to ${bad.map((t) => t.mount).join(", ")} for 3 days (${driveState(bad[0].id).error}). The older copies there are kept.`, "Backups");
-    else h.clear("drive-copies", "The copies of the household's data on the drives are being written again.");
+    else if (!away) h.clear("drive-copies", "The copies of the household's data on the drives are being written again.");
   });
 };
 
@@ -321,7 +327,11 @@ const tick = async () => {
   if (restoringNow()) { live.waiting = "a restore is under way"; return "restoring"; }
   const now = deps.now();
   const all = (await targets()).filter((t) => !t.covered);
-  if (!all.some((t) => isDue(driveState(t.id), now, s.time))) { live.waiting = null; return "not due"; }
+  if (!all.some((t) => isDue(driveState(t.id), now, s.time))) {
+    live.waiting = null;
+    judge(all, now); // (the drive that failed may have been taken out of use: then no copy is due that would say so)
+    return "not due";
+  }
   if (deps.watchingNow() > 0) { live.waiting = "someone is watching — the copy waits until nobody is"; return "watching"; }
   if (backup._internals.live.running) { live.waiting = "the daily backup is running"; return "busy"; }
   live.waiting = null;

@@ -45,6 +45,27 @@ test("Windows: asked once per drive, in the background; a UNC path is a share", 
   assert.equal(dt.kindFor("\\\\nas\\films\\b.mkv", 0), "network");
 });
 
+test("Windows: a question that got no answer in time is asked again ten minutes later, not once per start", async (t) => {
+  deps.platform = () => "win32";
+  const answers = [null, "HDD|SATA|Disk", "SSD|SATA|Disk"];
+  let asked = 0;
+  deps.powershell = async () => answers[asked++];
+  const now = Date.now;
+  t.after(() => { Date.now = now; });
+  dt.kindFor("E:\\films\\a.mkv", 0);
+  await settle();
+  assert.equal(dt.kindFor("E:\\films\\a.mkv", 0), "unknown");
+  assert.equal(asked, 1, "not for every read");
+  Date.now = () => now() + 11 * 60 * 1000;
+  dt.kindFor("E:\\films\\a.mkv", 0);
+  await settle();
+  assert.equal(dt.kindFor("E:\\films\\a.mkv", 0), "hdd");
+  Date.now = () => now() + 60 * 60 * 1000;
+  assert.equal(dt.kindFor("E:\\films\\a.mkv", 0), "hdd");
+  await settle();
+  assert.equal(asked, 2, "known: not asked again");
+});
+
 test("Linux: rotational of the device (or its disk, for a partition); network mounts", async () => {
   deps.platform = () => "linux";
   const files = {

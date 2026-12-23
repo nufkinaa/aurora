@@ -6,7 +6,9 @@
 //    owns "Name.1080p.en.srt": the longer basename wins), nor those a same-named copy
 //    in another container still uses;
 //  • directories left EMPTY are removed, upward, but never a root;
-//  • any failure throws: the caller reports it instead of half-deleting silently.
+//  • a video that cannot be deleted throws, and nothing else is touched. Once it is gone,
+//    a subtitle that somebody has open stays behind: the title has left the library, and
+//    the caller has to say so.
 const fs = require("fs");
 const path = require("path");
 
@@ -55,13 +57,17 @@ const deleteVideoFile = (absPath, roots, subExts = SUB_EXTS, videoExts = VIDEO_E
   const deleted = [];
   let freedBytes = 0;
   for (const p of [absPath, ...sidecars]) {
-    const st = fs.statSync(p);
-    fs.unlinkSync(p);
-    freedBytes += st.size;
-    deleted.push(path.basename(p));
+    try {
+      const st = fs.statSync(p);
+      fs.unlinkSync(p);
+      freedBytes += st.size;
+      deleted.push(path.basename(p));
+    } catch (e) {
+      if (p === absPath) throw e;
+    }
   }
   let d = dir;
-  while (insideARoot(d, roots)) {
+  while (insideARoot(d, roots) && !isARoot(d, roots)) { // (a library folder may be inside another one)
     try {
       if (fs.readdirSync(d).length > 0) break;
       fs.rmdirSync(d);

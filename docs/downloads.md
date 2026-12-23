@@ -17,7 +17,7 @@ are Aurora's.
 The rules are plain functions with a `DEFAULTS` table each; `config.json` can
 override them with `"downloadHealth"`, `"downloadPriority"` and
 `"downloadEngine"`. Tests: `test/dlhealth`, `dlprio`, `dlfallback`,
-`aria2-args`, and `dlv2-queue`, which plays the whole queue on a fake engine and
+`aria2-args`, `aria2-engine`, `badreleases`, and `dlv2-queue`, which plays the whole queue on a fake engine and
 a fake clock. `tools/dl-rig/` runs the real flows against the real aria2 and a
 swarm that lives on this machine (nothing leaves it).
 
@@ -28,7 +28,8 @@ swarm that lives on this machine (nothing leaves it).
 2. **Queued** by class, then by who has waited longest.
 3. **Fetched** into a staging folder on the local disk.
 4. **Checked.** The file list is checked as soon as it is known (a program, an
-   archive, only a sample or another episode is a fake). The finished file must
+   archive, only a sample, another episode, or a kind of file the library does
+   not list, like `.ts`, is a fake). The finished file must
    be a real video, and its language is read from its audio tracks.
 5. **Landed**: linked (Linux, same disk) or copied into the library under a
    hidden name and then put in place, with subtitles and a cover.
@@ -46,14 +47,18 @@ swarm that lives on this machine (nothing leaves it).
 
 A stalled download keeps looking (four at most), so a seeder that comes back is
 used at once. It counts as healthy again after 2 MiB, or at 96 KiB/s. All timers
-run on a clock that cannot jump.
+run on a clock that cannot jump, and time in which the computer slept or the
+engine did not answer counts against no download.
 
 **The next copy** comes from the normal source list: never one already tried or
 blocked, a cinema copy, a dub (unless the first was one) or the wrong size; the
 same resolution first, then one step down, then one step up if it is not much
-bigger. It switches in place: same job, same slot. The copy given up on is
-remembered as dead for three days, or as fake for good. At most four copies, then
-the job waits (15, 30, 60, 120, 240 minutes) and fails in plain words.
+bigger. An ordinary copy far smaller than the one asked for (a remux of 60 GB)
+is taken when nothing of about its size is left. It switches in place: same job, same slot. The copy given up on is
+remembered for three days as dead or as one that did not work, or as fake for good. At most four copies, then
+the job waits (15, 30, 60, 120, 240 minutes) and fails in plain words. A fake, or
+a copy in the wrong language, is never fetched twice: with nothing else left only
+the list is looked at again.
 
 A full disk is not a failure: the job is held with its bytes and carries on when
 there is room.
@@ -85,7 +90,8 @@ tag; the release name counts too).
   copy is tried; unknown lands and the person is told to say so if it is wrong.
 - For any other download: checked only when the person chose an audio language.
   Wanted is that language or the title's own. Wrong goes to the next copy, but
-  lands anyway when there is none, and says so.
+  lands anyway when there is none, and says so. A copy listed as a dub, which only
+  a person ever picks, lands as it is.
 
 "Tell me when it's ready" (Settings) decides whether a person hears about a title
 they asked for: in the app, and by push on devices that allowed it.
@@ -178,9 +184,11 @@ by itself.
 
 - **By itself**: only an episode Aurora fetched by itself, two days after its person
   finished it and went on (twelve hours when the drive is nearly full). It stays longer
-  while somebody else is in the middle of it or up to eight episodes before it, and always
+  while somebody else is in the middle of it, somebody is up to eight episodes before it
+  (its own person too, watching the show again) or a device is still to save it, and always
   when somebody asked for it by hand. Each person can switch this off ("Tidy up after me").
 - **Never by itself**: films, whatever people asked for, and a show's first episode, so
   that the next person can begin.
 - **When you say so**: Admin → Library → "Make room" offers what nobody watched for the
-  number of days set there, films and episodes alike, the first ones included.
+  number of days set there, films and episodes alike, the first ones included. Not the
+  next eight episodes of a show somebody is watching, nor what a device is still to save.

@@ -39,13 +39,13 @@ const rescanSoon = (file) =>
     scanWaiters.push(resolve);
     scanPaths.push(file);
     if (scanTimer) return;
-    scanTimer = setTimeout(() => {
+    scanTimer = setTimeout(async () => {
       scanTimer = null;
       const waiters = scanWaiters;
       scanWaiters = [];
       const paths = scanPaths;
       scanPaths = [];
-      try { scanner.scan(paths); } catch {}
+      await scanner.scanOf(paths).catch(() => {});
       for (const w of waiters) w();
     }, 400);
   });

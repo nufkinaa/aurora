@@ -93,12 +93,22 @@ const relTo = (from, to) => {
 };
 
 let byPath = new Map(); // absPath -> id (the downloads queue asks "what did my file become?")
+// id -> path of the files that went by their whole path once. When the first of two copies
+// goes, the other takes over the title's id, and whoever is watching it goes on (resolve).
+const seconds = new Map();
 // A replaced file keeps the id of the file it replaced (media/idpins.js):
 // the pins in force for the build that is running, by normalised path.
 let pinsNow = null;
 const register = (kind, absPath, relPath) => {
   const pinned = kind === "video" && pinsNow && pinsNow.size ? pinsNow.get(idpins.norm(absPath)) : null;
-  const id = pinned || makeId(kind, relPath);
+  let id = pinned || makeId(kind, relPath);
+  // The same path in two library folders (a film copied to the second disk, a film and a
+  // show of one name): the first has the id, the others go by their whole path.
+  const taken = registry.get(id);
+  if (taken && taken.path !== absPath) {
+    id = makeId(kind, absPath);
+    if (kind === "video") seconds.set(id, absPath);
+  }
   registry.set(id, { path: absPath, kind });
   byPath.set(absPath, id);
   return id;
@@ -200,27 +210,33 @@ const LANGUAGE_NAMES = {
 const languageName = (code) =>
   code ? LANGUAGE_NAMES[code.toLowerCase()] || (require("./subnames").normLang(code) || {}).name || null : null;
 
+// (without its brackets, a year still to come is part of the title: "Blade Runner 2049")
 const extractYear = (name) => {
-  const m = name.match(/\((19|20)\d{2}\)/) || name.match(/\b(19|20)\d{2}\b/);
-  return m ? parseInt(m[0].replace(/[()]/g, ""), 10) : null;
+  const m = name.match(/\(((?:19|20)\d{2})\)/);
+  if (m) return parseInt(m[1], 10);
+  const next = new Date().getFullYear() + 1;
+  // (a title may be a year: "1923", "1917 2019", "Wonder Woman 1984 2020", "2001 A Space Odyssey 1968")
+  const rest = name.replace(/^\s*(?:19|20)\d{2}(?=\s*$|.*\b(?:19|20)\d{2}\b)|\b(?:19|20)\d{2}(?=[\s._]+(?:19|20)\d{2}\b)/, "");
+  return (rest.match(/\b(?:19|20)\d{2}\b/g) || []).map(Number).find((y) => y <= next) || null;
 };
 
+// (a Mac writes "é" as an e and an accent: composed here, as every catalogue has it)
 const cleanTitle = (name) =>
-  name
+  name.normalize("NFC")
     .replace(/\((19|20)\d{2}\)/g, "")
     .replace(/\s+/g, " ")
     .trim();
 
-// "Show S01E02", "Show (1x11)", "Show 1x11"
+// "Show S01E02", "Show (1x11)", "Show 1x11", "Show Season 1 Episode 2", "Episode 2", "E02"
+const PICTURE_SIZE = /(?<!\d)\d{3,4}x\d{3,4}(?!\d)/gi; // ("1920x1080" is no season 20)
+const IN_WORDS = /(?<![^\s._-])(?:(?:season|\u05e2\u05d5\u05e0\u05d4)[\s._-]*(\d{1,4})(?!\d).*?[\s._-])?(?:(?:ep(?:isode)?|\u05e4\u05e8\u05e7)[\s._-]*|e(?=\d\d))(\d{1,4})(?!\d)/i;
 const parseEpisode = (fileName) => {
-  const base = path.basename(fileName, path.extname(fileName));
+  const base = path.basename(fileName, path.extname(fileName)).replace(PICTURE_SIZE, "");
   const m =
-    base.match(/S(\d{1,2})[\s._-]*E(\d{1,3})/i) ||
-    base.match(/\(?(\d{1,2})x(\d{1,3})\)?/);
-  if (m) {
-    return { season: parseInt(m[1], 10), episode: parseInt(m[2], 10) };
-  }
-  return { season: null, episode: null };
+    base.match(/S(\d{1,4})[\s._-]*E(\d{1,4})/i) ||
+    base.match(/\(?(\d{1,2})x(\d{1,3})\)?/) ||
+    base.match(IN_WORDS);
+  return { season: m && m[1] ? parseInt(m[1], 10) : null, episode: m ? parseInt(m[2], 10) : null };
 };
 
 // "Ted - Just Say Yes (1x1)", "Ted S01E01 Just Say Yes": the show's own name in front is
@@ -244,9 +260,16 @@ const cleanEpisodeTitle = (fileName, showTitle = "") => {
   return /^\(\d\)$/.test(cleaned) ? "" : cleaned; // ("S01E02 (2)": a second copy's mark, no name)
 };
 
+// The name as cleanEpisodeTitle knows it: "S21E1071", "S2019E01" with fewer digits, words as numbers.
+const shortNumbers = (fileName) => {
+  const name = fileName.normalize("NFC").replace(PICTURE_SIZE, "");
+  return /S\d{1,4}[\s._-]*E\d|\dx\d/i.test(name) ? name.replace(/(S\d{1,2})\d*([\s._-]*E\d{1,3})\d*/i, "$1$2") : name.replace(IN_WORDS, "S1E1");
+};
+
 const seasonFromFolder = (relDir) => {
-  const m = relDir.match(/season[\s._-]*(\d{1,2})/i);
-  return m ? parseInt(m[1], 10) : null;
+  const m = relDir.match(/(?:season|\u05e2\u05d5\u05e0\u05d4|(?<![^\\/\s._-])s(?=\d))[\s._-]*(\d{1,4})/i);
+  if (m) return parseInt(m[1], 10);
+  return /(^|[\\/])specials$/i.test(relDir) ? 0 : null;
 };
 
 // ---------- folder helpers ----------
@@ -261,7 +284,7 @@ let building = null; // { snap, lists: Map<dir, entries>, names: Map<dir, mediaN
 const readDir = (dir) => {
   if (isDownRoot(dir)) return [];
   try {
-    return fs.readdirSync(dir, { withFileTypes: true });
+    return fs.readdirSync(dir, { withFileTypes: true }).filter((e) => scanwalk.visible(e.name));
   } catch {
     return [];
   }
@@ -316,13 +339,12 @@ const statSafe = (p) => {
 const hasExt = (file, exts) => exts.includes(path.extname(file).toLowerCase());
 
 const findCover = (dir) => {
-  const entries = listDir(dir).filter((e) => e.isFile());
-  const preferred = entries.find((e) =>
-    /^(cover|poster|folder)\./i.test(e.name),
-  );
-  const any =
-    preferred || entries.find((e) => hasExt(e.name, config.IMAGE_EXTENSIONS));
-  return any && hasExt(any.name, config.IMAGE_EXTENSIONS) ? any.name : null;
+  const pictures = listDir(dir).filter((e) => e.isFile() && hasExt(e.name, config.IMAGE_EXTENSIONS));
+  const named = (re) => pictures.find((e) => re.test(e.name));
+  // ("Film (2001)-poster.jpg" is one too. What is no poster hides the one that is looked up.)
+  const any = named(/^(cover|poster|folder)\./i) || named(/^(?!season).*-(cover|poster|folder)\./i) ||
+    pictures.find((e) => !/(?:^|-)(?:fanart|backdrop|background|banner|landscape|(?:clear)?logo|clearart|disc(?:art)?)\d*\./i.test(e.name));
+  return any ? any.name : null;
 };
 
 // ---------- external subtitles ----------
@@ -397,7 +419,8 @@ const mediaNames = (dir) => {
 
 // Find subtitle files for a video. Subs named after a different video in the folder
 // are excluded; a folder-wide fallback applies only to single-video folders
-// (movies). extraDirs contribute name-matched subs only.
+// (movies), and not to what is numbered as another episode. extraDirs contribute
+// name-matched subs only.
 const findSubtitleFiles = (dir, videoFile, extraDirs = []) => {
   const found = [];
   const seen = new Set();
@@ -406,8 +429,16 @@ const findSubtitleFiles = (dir, videoFile, extraDirs = []) => {
   const collect = (folder, matchedOnly) => {
     const { subs, videos } = mediaNames(folder);
     if (!subs.length) return;
-    let result = subs.filter((f) => subtitleBelongsTo(f.base, videoBase));
-    if (!result.length && !matchedOnly && !videos.some((v) => v.name !== videoFile)) result = [...subs];
+    // ("Dune (2).Hebrew.srt" begins with "Dune" too, and is the second copy's)
+    const longer = videos.filter((v) => v.base.length > videoBase.length && subtitleBelongsTo(v.base, videoBase));
+    let result = subs.filter((f) => subtitleBelongsTo(f.base, videoBase) && !longer.some((v) => subtitleBelongsTo(f.base, v.base)));
+    if (!result.length && !matchedOnly && !videos.some((v) => v.name !== videoFile && !isPiece(v.name))) {
+      const own = parseEpisode(videoFile);
+      result = subs.filter((f) => {
+        const its = parseEpisode(f.name);
+        return own.episode === null || its.episode === null || (its.episode === own.episode && its.season === own.season);
+      });
+    }
     result.sort((a, b) => (a.base === videoBase ? 0 : 1) - (b.base === videoBase ? 0 : 1) || naturalCompare(a.name, b.name));
     for (const f of result) {
       const abs = path.join(folder, f.name);
@@ -657,7 +688,11 @@ const isCopyName = (fileName) => {
   const m = COPY_MARK.exec(path.basename(fileName, path.extname(fileName)));
   return !!m && Number(m[1]) >= 2;
 };
-const copyLastCompare = (a, b) => (isCopyName(a) ? 1 : 0) - (isCopyName(b) ? 1 : 0) || naturalCompare(a, b);
+// …and a piece of it ("Film-trailer.mkv", "sample.mkv") after both.
+const PIECE = /(?:^|[\s._-])(?:sample|trailer)$/i;
+const isPiece = (fileName) => PIECE.test(path.basename(fileName, path.extname(fileName)));
+const lateness = (fileName) => (isPiece(fileName) ? 2 : isCopyName(fileName) ? 1 : 0);
+const copyLastCompare = (a, b) => lateness(a) - lateness(b) || naturalCompare(a, b);
 
 // What belongs to one FILE of a film (the rest belongs to the film).
 const filmFile = (root, dir, videoFile) => {
@@ -687,18 +722,30 @@ const filmFile = (root, dir, videoFile) => {
   };
 };
 
+// Library folders that are inside another one ("D:\\Films", and in it "Series" for the shows):
+// their titles are their own, they are none of the outer one.
+const innerRoots = () => {
+  const { isUnder } = require("../lib/libroots");
+  const all = [...config.LIBRARIES.movies, ...config.LIBRARIES.shows];
+  const inner = all.filter((r) => all.some((o) => idpins.norm(o) !== idpins.norm(r) && isUnder(r, [o]))).map(idpins.norm);
+  return (dir) => inner.length > 0 && inner.includes(idpins.norm(dir));
+};
+
 // (both in steps, one title each: build() below)
 const scanMovies = function* () {
   const movies = [];
+  const inner = innerRoots();
   for (const root of config.LIBRARIES.movies) {
     for (const entry of listDir(root)) {
       if (!entry.isDirectory()) continue;
-      if (entry.name.startsWith(".")) continue; // skip hidden/staging folders
+      if (!scanwalk.isTitle(entry.name)) continue; // skip hidden/staging folders
       const dir = path.join(root, entry.name);
+      if (inner(dir)) continue;
       const videos = listDir(dir)
         .filter((e) => e.isFile() && hasExt(e.name, config.VIDEO_EXTENSIONS))
         .map((e) => e.name)
-        .sort(copyLastCompare);
+        .sort(copyLastCompare)
+        .filter((name, i) => i === 0 || !isPiece(name)); // (a trailer or a sample is no version of the film)
       if (videos.length === 0) continue;
 
       const file = filmFile(root, dir, videos[0]);
@@ -756,11 +803,13 @@ const scanMovies = function* () {
 
 const scanShows = function* () {
   const shows = [];
+  const inner = innerRoots();
   for (const root of config.LIBRARIES.shows) {
     for (const entry of listDir(root)) {
       if (!entry.isDirectory()) continue;
-      if (entry.name.startsWith(".")) continue; // skip hidden/staging folders
+      if (!scanwalk.isTitle(entry.name)) continue; // skip hidden/staging folders
       const showDir = path.join(root, entry.name);
+      if (inner(showDir)) continue;
       const title = cleanTitle(entry.name);
       const episodes = [];
       const extras = [];
@@ -769,7 +818,7 @@ const scanShows = function* () {
         for (const e of listDir(dir)) {
           const abs = path.join(dir, e.name);
           if (e.isDirectory()) {
-            walk(abs);
+            if (!inner(abs) && !/^samples?$/i.test(e.name)) walk(abs); // (a release's sample: no episode)
           } else if (hasExt(e.name, config.VIDEO_EXTENSIONS)) {
             const rel = relTo(root, abs);
             const id = register("video", abs, rel);
@@ -779,7 +828,7 @@ const scanShows = function* () {
             const season =
               parsed.season !== null
                 ? parsed.season
-                : seasonFromFolder(relDir) || 1;
+                : seasonFromFolder(relDir) ?? 1;
             const extraDirs = dir !== showDir ? [showDir] : [];
             const meta = metadata.getCached(abs);
 
@@ -787,7 +836,7 @@ const scanShows = function* () {
               id,
               season,
               episode: parsed.episode,
-              title: cleanEpisodeTitle(e.name, title) || null,
+              title: cleanEpisodeTitle(shortNumbers(e.name), title) || null,
               fileName: e.name,
               videoUrl: `/stream/video/${id}`,
               hlsUrl: `/stream/hls/${id}/index.m3u8`,
@@ -823,23 +872,25 @@ const scanShows = function* () {
 
       if (episodes.length === 0 && extras.length === 0) continue;
 
-      episodes.sort(
-        (a, b) =>
-          a.season - b.season ||
-          (a.episode || 0) - (b.episode || 0) ||
-          copyLastCompare(a.fileName, b.fileName),
-      );
-      // Number unnumbered episodes by their position within the season
-      const counters = {};
+      const inOrder = (a, b) => a.season - b.season || (a.episode || 0) - (b.episode || 0) || copyLastCompare(a.fileName, b.fileName);
+      episodes.sort(inOrder);
+      // Files without a number are counted, by their names: 1, 2… up to the first episode that
+      // has one, and on from the last. (A "Behind the scenes" beside S01E01 is no episode 1.)
+      const counted = {};
       for (const ep of episodes) {
-        counters[ep.season] = (counters[ep.season] || 0) + 1;
-        if (ep.episode === null) ep.episode = counters[ep.season];
+        const c = (counted[ep.season] ||= { next: 1, first: Infinity, last: 0 });
+        if (ep.episode !== null) { c.first = Math.min(c.first, ep.episode); c.last = Math.max(c.last, ep.episode); }
+      }
+      for (const ep of episodes) {
+        const c = counted[ep.season];
+        if (ep.episode === null) ep.episode = c.next < c.first ? c.next++ : ++c.last;
         // "Show S01E01.mp4" cleans to just the show name - not a real title
         if (!ep.title || ep.title.toLowerCase() === title.toLowerCase()) {
           ep.title = `Episode ${ep.episode}`;
         }
       }
 
+      episodes.sort(inOrder);
       const seasons = [];
       for (const ep of episodes) {
         let s = seasons.find((x) => x.number === ep.season);
@@ -952,10 +1003,11 @@ const mergeDuplicateShows = (shows) => {
 };
 
 // ---------- scan: walk, then build ----------
-// scan(paths)  looks at the title folders of `paths` on THIS thread and builds:
-//              for a caller that needs the index to show a change right now.
-//              Without paths it walks the whole library here (a second at
-//              10,000 files): for the tests, and when the worker fails.
+// scanOf(paths) looks at the title folders of `paths` and builds, a few milliseconds
+//              at a time: for whoever has just written or deleted something there.
+// scan(paths)  the same in one go (0.6 s at 20,000 files, with everybody waiting).
+//              Without paths it walks the whole library here: for the tests, and
+//              when the worker fails.
 // scanAsync()  walks in a worker thread (media/scanworker.js), then builds a few
 //              milliseconds at a time.
 //              Concurrent calls share one run (and one more after it when they
@@ -976,25 +1028,21 @@ const storeRevs = () => {
   return s;
 };
 // A library folder on a network drive that is not answering (lib/drives) is not
-// walked (a walk into a hung NFS mount never comes back), and what the last walk saw
-// there is kept: its titles stay listed, nothing is dropped as "deleted".
+// walked (a walk into a hung NFS mount never comes back). What the last walk saw there,
+// and in a folder the drive failed on this time, is kept: its titles stay listed,
+// nothing is dropped as "deleted".
 const drivesLib = require("../lib/lazy")(require, "../lib/drives");
 const isDownRoot = (dir) => { try { return drivesLib().isDown(dir); } catch { return false; } };
 const upRoots = (list) => (list || []).filter((d) => !isDownRoot(d));
 const downRoots = () => [...config.LIBRARIES.movies, ...config.LIBRARIES.shows].filter(isDownRoot);
-const keepDownRoots = (snap, down) => {
-  if (!down.length || !snap) return snap;
-  const libroots = require("../lib/libroots");
-  const prev = lastSnap;
-  if (prev) {
-    for (const [k, v] of Object.entries(prev.dirs || {})) if (!snap.dirs[k] && libroots.isUnder(k, down)) snap.dirs[k] = v;
-    for (const [k, v] of Object.entries(prev.dirAt || {})) if (snap.dirAt && snap.dirAt[k] == null && libroots.isUnder(k, down)) snap.dirAt[k] = v;
-    for (const [k, v] of Object.entries(prev.files || {})) if (!snap.files[k] && libroots.isUnder(k, down)) snap.files[k] = v;
+const keepUnread = (snap) => {
+  const down = [...downRoots(), ...(snap.unread || [])];
+  if (!down.length) return snap;
+  for (const d of down) {
+    if (lastSnap) scanwalk.keep(lastSnap, snap, d);
+    if (!snap.dirs[d]) snap.dirs[d] = [];
   }
-  for (const d of down) if (!snap.dirs[d]) snap.dirs[d] = [];
-  snap.hash = `${snap.hash}|kept:${down.join("|")}`;
-  snap.keptDown = down;
-  return snap;
+  return scanwalk.finish(snap);
 };
 const walkOpts = (skipUnchanged) => ({
   movies: upRoots(config.LIBRARIES.movies),
@@ -1067,6 +1115,7 @@ const use = (snap, inputs, next) => {
     built.at = now;
     scanStats.builds++;
   } else scanStats.skipped++;
+  snap.devs = { ...(lastSnap && lastSnap.devs), ...snap.devs };
   lastSnap = snap;
   index.scannedAt = now;
   scanStats.last = { at: now, changed, calls: snap.calls, reused: snap.reused, hash: snap.hash };
@@ -1106,20 +1155,20 @@ const pruneProbes = (snap) => {
 
 // The last walk with these titles' folders read anew; null: a whole walk is needed
 const patchedSteps = function* (paths) {
-  const folders = paths && [].concat(paths).filter(Boolean);
-  const snap = folders && folders.length && lastSnap && lastSnap.sums && (yield* scanwalk.patchSteps(lastSnap, { ...walkOpts(false), folders }));
-  return snap ? keepDownRoots(snap, downRoots()) : null;
+  const folders = [].concat(paths || []).filter((f) => f && !isDownRoot(f));
+  const snap = folders.length && lastSnap && lastSnap.sums ? yield* scanwalk.patchSteps(lastSnap, { ...walkOpts(false), folders }) : null;
+  return snap ? keepUnread(snap) : null;
 };
+// What was just read is newer than a walk that is out: that one is made once more
+const overtake = () => { syncScans++; if (asyncRun) asyncAgain = asyncWalk = true; };
 const scan = (paths) => {
-  syncScans++;
-  return apply(slices.finish(patchedSteps(paths)) || keepDownRoots(scanwalk.walk(walkOpts(false)), downRoots()));
+  overtake();
+  return apply(slices.finish(patchedSteps(paths)) || keepUnread(scanwalk.walk(walkOpts(false))));
 };
 
-// scan(paths) built a few ms at a time, one after the other. What else is applied meanwhile
-// knows nothing of these folders, so they are read again on top of it; and a walk that is out
-// on either side of it is made once more.
+// scan(paths) read and built a few ms at a time, one after the other. What else is applied
+// meanwhile knows nothing of these folders, so they are read again on top of it.
 let ofs = Promise.resolve();
-const overtake = () => { syncScans++; if (asyncRun) asyncAgain = asyncWalk = true; };
 const scanOf = (paths) => {
   const run = async () => {
     for (let i = 0; i < 3; i++) {
@@ -1134,7 +1183,7 @@ const scanOf = (paths) => {
       overtake();
       return use(snap, inputs, next);
     }
-    return scan(paths);
+    return scanAsync({ full: true });
   };
   const p = ofs.then(run);
   ofs = p.catch(() => {});
@@ -1173,7 +1222,7 @@ const scanAsync = ({ force = false, full = false, walk = true } = {}) => {
         if (read) try {
           const full = workerWalks++ % FULL_WALK_EVERY === 0 || asyncFull;
           asyncFull = false;
-          snap = keepDownRoots(await scanworkerLib().walk(walkOpts(!full), { have: lastSnap }), downRoots());
+          snap = keepUnread(await scanworkerLib().walk(walkOpts(!full), { have: lastSnap }));
         } catch (e) {
           // the walk did not come back in time (a drive that stopped answering mid-walk): this
           // round is given up, the index stays as it was
@@ -1209,45 +1258,51 @@ const rebuild = () => scanAsync({ walk: false });
 // (libraryReady).
 const SAVED_V = 2;
 const savedFile = () => path.join(config.CACHE_DIR, "library-walk.json");
+const savedAs = (snap) => `${snap.hash}|${JSON.stringify(snap.devs || {})}`;
 let savedHash = null;
 let saving = false;
 let saveNext = null; // a newer walk that arrived while one was being written
-const saveWalk = (snap) => {
+// (a few megabytes: made in pieces, a few milliseconds at a time)
+const walkText = function* (snap) {
+  const text = [JSON.stringify({ v: SAVED_V, roots: { movies: config.LIBRARIES.movies, shows: config.LIBRARIES.shows }, hash: snap.hash, devs: snap.devs }).slice(0, -1)];
+  for (const what of ["dirs", "dirAt", "files", "sums"]) {
+    const keys = Object.keys(snap[what]);
+    text.push(`,"${what}":{`);
+    for (let i = 0; i < keys.length; i += 200) {
+      const some = {};
+      for (const k of keys.slice(i, i + 200)) some[k] = snap[what][k];
+      text.push((i ? "," : "") + JSON.stringify(some).slice(1, -1));
+      yield;
+    }
+    text.push("}");
+  }
+  text.push("}");
+  return text;
+};
+const saveWalk = async (snap) => {
   if (!snap) return;
   if (saving) { saveNext = snap; return; }
-  if (snap.hash === savedHash) return;
+  if (savedAs(snap) === savedHash) return;
   saving = true;
-  const done = () => {
-    saving = false;
-    const next = saveNext;
-    saveNext = null;
-    if (next) saveWalk(next);
-  };
   const file = savedFile();
   // a temp name of this process's own: another process of the same checkout
   // (a tool, a test file) saving at the same moment never writes into it
   const tmp = `${file}.${process.pid}.tmp`;
-  slices.slowly(walkText(snap)).then((text) => fs.writeFile(tmp, text, (err) => {
-    if (err) { fs.unlink(tmp, () => {}); return done(); }
+  try {
+    await fs.promises.writeFile(tmp, await slices.slowly(walkText(snap)));
     // (Windows refuses while a scanner or a backup has the old file open: once more in a moment)
-    const put = (left) => fs.rename(tmp, file, (err2) => {
-      if (err2 && left && /^(EPERM|EBUSY|EACCES)$/.test(err2.code)) return setTimeout(put, 100, left - 1).unref();
-      if (!err2) savedHash = snap.hash;
-      else fs.unlink(tmp, () => {});
-      done();
-    });
-    put(10);
-  }), done);
-};
-// (a few thousand folders and files: several megabytes)
-const walkText = function* (snap) {
-  const parts = [`"v":${SAVED_V}`, `"roots":${JSON.stringify({ movies: config.LIBRARIES.movies, shows: config.LIBRARIES.shows })}`, `"hash":${JSON.stringify(snap.hash)}`];
-  for (const of of ["dirs", "dirAt", "files", "sums"]) {
-    const rows = [];
-    for (const k of Object.keys(snap[of])) { rows.push(`${JSON.stringify(k)}:${JSON.stringify(snap[of][k])}`); yield; }
-    parts.push(`"${of}":{${rows.join(",")}}`);
-  }
-  return `{${parts.join(",")}}`;
+    for (let left = 10; ; left--) {
+      try { await fs.promises.rename(tmp, file); break; } catch (e) {
+        if (!left || !/^(EPERM|EBUSY|EACCES)$/.test(e.code)) throw e;
+        await new Promise((r) => setTimeout(r, 100).unref());
+      }
+    }
+    savedHash = savedAs(snap);
+  } catch { fs.unlink(tmp, () => {}); }
+  saving = false;
+  const next = saveNext;
+  saveNext = null;
+  return saveWalk(next);
 };
 const readSavedWalk = () => {
   try {
@@ -1255,8 +1310,8 @@ const readSavedWalk = () => {
     if (!d || d.v !== SAVED_V || !d.dirs || !d.files || !d.dirAt || !d.sums) return null;
     const same = (a, b) => JSON.stringify(a || []) === JSON.stringify(b || []);
     if (!same(d.roots && d.roots.movies, config.LIBRARIES.movies) || !same(d.roots && d.roots.shows, config.LIBRARIES.shows)) return null;
-    savedHash = d.hash;
-    return { dirs: d.dirs, dirAt: d.dirAt, files: d.files, sums: d.sums, hash: d.hash, calls: { readdir: 0, stat: 0 }, reused: 0, saved: true };
+    savedHash = savedAs(d);
+    return { dirs: d.dirs, dirAt: d.dirAt, files: d.files, sums: d.sums, hash: d.hash, devs: d.devs, calls: { readdir: 0, stat: 0 }, reused: 0, saved: true };
   } catch {
     return null;
   }
@@ -1296,13 +1351,15 @@ const libraryReady = (req, res, next) => {
 // the way (media/downloads.js: where does a show live?).
 const rootFolders = (root) => {
   const list = lastSnap && lastSnap.dirs && lastSnap.dirs[root];
-  return list ? list.filter((e) => e[1] === scanwalk.DIR && !String(e[0]).startsWith(".")).map((e) => e[0]) : null;
+  return list ? list.filter((e) => e[1] === scanwalk.DIR && scanwalk.isTitle(e[0])).map((e) => e[0]) : null;
 };
-// A library file's { size, mtimeMs } as the last walk saw it, or null when the walk did not
+// The device a library folder was on when it last held anything (lib/libroots.js)
+const rootDev = (root) => (lastSnap && lastSnap.devs ? lastSnap.devs[root] : undefined);
+// A library file's { size, mtimeMs, born } as the last walk saw it, or null when the walk did not
 // date it (not a video / extra / subtitle, not in the library).
 const walkedStat = (absPath) => {
   const f = lastSnap && lastSnap.files[absPath];
-  return f ? { size: f[0], mtimeMs: f[1] } : null;
+  return f ? { size: f[0], mtimeMs: f[1], born: f[2] || 0 } : null;
 };
 
 // Run fn with the last walk's dates standing in for the disk (the background work
@@ -1343,6 +1400,7 @@ const enrich = () => {
   // (with the date the walk saw: a file replaced under its old name is probed again)
   const paths = allVideoPaths().filter((p) => { const w = walkedStat(p); return metadata.needsProbe(p, w ? w.mtimeMs : null); });
   let i = 0;
+  let probed = 0; // (a file that is not there at the moment gives no answer)
 
   const step = () => {
     if (i >= paths.length) {
@@ -1354,9 +1412,9 @@ const enrich = () => {
         enriching = false;
         const first = !index.enriched;
         index.enriched = true;
-        events.emit("enriched", { probed: paths.length, first });
+        events.emit("enriched", { probed, first });
       };
-      if (paths.length > 0) {
+      if (probed > 0) {
         // rebuild the index with the new metadata (the walk off the event loop)
         scanAsync()
           .catch((e) => { console.warn(`[scan] rescan after probing failed: ${(e && e.message) || e}`); scan(); })
@@ -1370,9 +1428,10 @@ const enrich = () => {
     const p = paths[i++];
     // One file at a time, waited for and not blocked on
     // (metadata.probeAsync): requests are answered while ffprobe runs.
+    const had = metadata.getCached(p); // (tagged anew: the walk's date is the old one, and there is nothing to probe)
     metadata
       .probeAsync(p)
-      .catch(() => {})
+      .then((r) => { if (r && r !== had) probed++; }, () => {})
       .then(() => setImmediate(step));
   };
   step();
@@ -1506,17 +1565,26 @@ const findById = (id) => {
   return { ...hit.ep, showId: s.id, showTitle: s.title, cover: s.cover };
 };
 
-const resolve = (id) => registry.get(id) || null;
+const resolve = (id) => registry.get(id) || registry.get(byPath.get(seconds.get(id))) || null;
+
+// The library folder this path is in: of two inside each other the inner one (innerRoots).
+const rootAt = (abs, roots) => {
+  const { isUnder } = require("../lib/libroots");
+  return (roots || []).filter((r) => isUnder(abs, [r])).sort((a, b) => b.length - a.length)[0] || null;
+};
 
 // The id a library video's path has of its own: what its addresses carried before a
 // pin (media/idpins.js) gave the file the title's old id. -> id | null
 const ownIdOf = (videoAbs) => {
-  if (!videoAbs) return null;
-  const libroots = require("../lib/libroots");
-  for (const root of [...(config.LIBRARIES.movies || []), ...(config.LIBRARIES.shows || [])]) {
-    if (libroots.isUnder(videoAbs, [root])) return makeId("video", relTo(root, videoAbs));
-  }
-  return null;
+  const root = videoAbs && rootAt(videoAbs, [...(config.LIBRARIES.movies || []), ...(config.LIBRARIES.shows || [])]);
+  return root ? makeId("video", relTo(root, videoAbs)) : null;
+};
+
+// The id of the show folder this episode is in. Of a series in two folders the listing has
+// one id (mergeDuplicateShows), and which one changes with the number of episodes. -> id | null
+const showIdAt = (abs) => {
+  const root = rootAt(abs, config.LIBRARIES.shows);
+  return root ? makeId("show", relTo(root, abs).split(path.sep)[0]) : null;
 };
 
 // A library video's subtitle FILES as the disk has them now, by the rules the
@@ -1527,14 +1595,10 @@ const subtitleFilesOf = (videoAbs) => {
   if (!videoAbs || building) return [];
   const dir = path.dirname(videoAbs);
   const extraDirs = [];
-  const libroots = require("../lib/libroots");
-  for (const root of config.LIBRARIES.shows || []) {
-    if (!libroots.isUnder(videoAbs, [root])) continue;
-    const rel = relTo(root, dir);
-    const first = rel.split(path.sep)[0];
-    if (first && first !== rel) extraDirs.push(path.join(root, first));
-    break;
-  }
+  const root = rootAt(videoAbs, config.LIBRARIES.shows);
+  const rel = root ? relTo(root, dir) : "";
+  const first = rel.split(path.sep)[0];
+  if (first && first !== rel) extraDirs.push(path.join(root, first));
   try {
     return findSubtitleFiles(dir, path.basename(videoAbs), extraDirs).map((f) => {
       const abs = path.join(f.dir, f.file);
@@ -1557,6 +1621,7 @@ module.exports = {
   libraryReady,
   walkedStat,
   rootFolders,
+  rootDev,
   withLastWalk,
   scanStats: () => ({ ...scanStats, version: index.version, worker: (() => { try { return require("./scanworker").stats(); } catch { return null; } })() }),
   enrich,
@@ -1565,6 +1630,7 @@ module.exports = {
   resolve,
   subtitleFilesOf,
   ownIdOf,
+  showIdAt,
   idForPath,
   otherVideosOf,
   filmCopiesOf,

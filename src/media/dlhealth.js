@@ -115,8 +115,9 @@ const judge = (att, t, cfg, env, hs) => {
     if (!seeded && quiet >= cfg.bytesDeadMs) return { state: "dead", code: "no-bytes", why: `nothing has arrived for ${fmtMin(quiet)} and no one with the whole file is connected` };
     if (seeded && quiet >= cfg.zombieDeadMs) return { state: "dead", code: "zombie", why: `connected to ${att.seeders} with the whole file, but nothing has arrived for ${fmtMin(quiet)}` };
     if (quiet >= cfg.bytesStallMs) return { state: "stalled", code: anyone ? "no-bytes" : "no-peers", why: anyone ? `nothing has arrived for ${fmtMin(quiet)}` : "no one is sharing it right now" };
-    // quiet for less than the stall time but not recovered yet: stays down
-    return { state: hs.state, code: "recovering", why: "picking up again" };
+    // quiet for less than the stall time but not recovered yet: stays down (stalled: a
+    // dead one that something came from again is not given up on)
+    return { state: "stalled", code: "recovering", why: "picking up again" };
   }
   // 4. alive. Slow?
   if (age < cfg.slowGraceMs || !(att.speed >= 0)) { hs.slowSince = 0; return { state: hs.state === "starting" && !moved ? "starting" : "ok", code: "ok", why: null }; }

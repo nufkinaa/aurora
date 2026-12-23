@@ -17,7 +17,8 @@ const path = require("path");
 const { execFile } = require("child_process");
 
 const KINDS = new Set(["hdd", "ssd", "network", "unknown"]);
-const byDev = new Map(); // dev -> { kind, why, at }
+const byDev = new Map(); // dev -> { kind, why, at, unanswered }
+const ASK_AGAIN_MS = 10 * 60 * 1000;
 const asking = new Set();
 
 const deps = {
@@ -58,7 +59,8 @@ const askWindows = async (file) => {
   return parseWindows(out, L);
 };
 const parseWindows = (out, L = "?") => {
-  if (!out || out === "error") return { kind: "unknown", why: `Windows would not say what drive ${L}: is` };
+  if (!out) return { kind: "unknown", unanswered: true, why: `Windows did not say in time what drive ${L}: is, asked again later` };
+  if (out === "error") return { kind: "unknown", why: `Windows would not say what drive ${L}: is` };
   if (out === "network") return { kind: "network", why: `drive ${L}: is a network drive` };
   const [media, bus, name] = out.split("|");
   const m = String(media || "").toUpperCase();
@@ -119,7 +121,8 @@ const kindFor = (file, dev) => {
   const o = fromOverride(file);
   if (o) return o.kind;
   const hit = byDev.get(key);
-  if (hit) return hit.kind;
+  // (no answer in time, at a busy start: that is not what the disk is for as long as the server runs)
+  if (hit && !(hit.unanswered && Date.now() - hit.at > ASK_AGAIN_MS)) return hit.kind;
   if (!asking.has(key)) {
     asking.add(key);
     const ask = deps.platform() === "win32" ? askWindows(file) : deps.platform() === "linux" ? askLinux(file, dev) : Promise.resolve({ kind: "unknown", why: `not asked on ${deps.platform()}` });

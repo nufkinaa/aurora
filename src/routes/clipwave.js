@@ -427,7 +427,7 @@ router.get(`${BASE}/items/:id/file`, (req, res) => {
   if (driveDown(file)) return fail(res, "busy", "The drive this file is on is not answering right now.", { retryAfter: 60 });
   const st = rangeserve.statOf(file);
   if (!st) return fail(res, "not_found", "The file is not on disk.");
-  try { require("../lib/inuse").touch(hit.item.id); } catch {}
+  require("../lib/inuse").hold(hit.item.id, res);
   const total = st.size;
   const etag = rangeserve.etagOf(st);
   const lastModified = rangeserve.lastModifiedOf(st);
@@ -554,7 +554,7 @@ router.get(`${BASE}/items/:id/clip`, (req, res) => {
   if (meta && meta.duration > 0 && start >= meta.duration) return fail(res, "bad_request", `start is past the end (${Math.floor(meta.duration)} s).`);
   const a = audioIndexOf(req, meta);
   if (a.error) return fail(res, "bad_request", a.error);
-  try { require("../lib/inuse").touch(hit.item.id); } catch {}
+  require("../lib/inuse").hold(hit.item.id, res);
   const args = [
     "-hide_banner", "-nostdin", "-loglevel", "error",
     "-ss", String(start), "-i", file, "-t", String(Math.round((end - start) * 1000) / 1000),
@@ -578,7 +578,7 @@ router.get(`${BASE}/items/:id/audio`, async (req, res) => {
   const a = audioIndexOf(req, meta);
   if (a.error) return fail(res, "bad_request", a.error);
   if (a.none) return fail(res, "bad_request", "This item has no audio track.");
-  try { require("../lib/inuse").touch(hit.item.id); } catch {}
+  require("../lib/inuse").hold(hit.item.id, res);
   const args = [
     "-hide_banner", "-nostdin", "-loglevel", "error",
     "-i", file, "-map", `0:a:${a.n}`, "-vn", "-sn", "-dn",

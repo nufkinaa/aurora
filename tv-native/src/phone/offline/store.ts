@@ -590,7 +590,8 @@ export async function cancelOffline(id: string) {
   items = items.filter(x => rk(x) !== rk(it));
   emit();
   tell({kind: 'stopped', it});
-  if (it.state === 'preparing') phoneSays().then(d => api.offlineCancel(id, it.quality, d, it.audio || 0)).catch(() => {});
+  // (paused while the server was still making it: that work is for nobody now either)
+  if (it.state === 'preparing' || (it.state === 'paused' && !it.file)) phoneSays().then(d => api.offlineCancel(id, it.quality, d, it.audio || 0)).catch(() => {});
   if (it.key) await N?.stopSave(it.key).catch(() => false);
   if (it.file) await N?.remove(it.file).catch(() => false);
 }

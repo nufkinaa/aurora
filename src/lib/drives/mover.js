@@ -27,6 +27,7 @@ const crypto = require("crypto");
 
 const SEC = 1000;
 const DAY = 86400 * SEC;
+const CHECK_FILES = 25;
 const size = (b) => (b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(b / 1e6))} MB`);
 
 module.exports = (ctx) => {
@@ -50,7 +51,8 @@ module.exports = (ctx) => {
   const keepFast = () => ctx.data().keepFast !== false;
   const now = () => deps.now();
   const driveById = (id) => ctx.live.drives.find((d) => d.id === id) || null;
-  const answering = (id) => ctx.stateOf(id).answering !== false;
+  // (one that is not on the list is not mounted now: what it holds is not known)
+  const answering = (id) => !!driveById(id) && ctx.stateOf(id).answering !== false;
   const label = (t) => t.title || path.basename(t.src || t.dir || "");
 
   // The title being moved is busy for the deletes (lib/busyfiles.js): its original,
@@ -116,7 +118,8 @@ module.exports = (ctx) => {
       phase: "listing", startedAt: now(), paused: null,
     };
   };
-  const planNext = () => {
+  // { emptied: id }: that drive holds nothing of the library any more (unless it is in `kept`)
+  const planNext = (kept = []) => {
     const m = moves();
     // (every title with its folder: only when there is something to move)
     let titles = null;
@@ -124,16 +127,20 @@ module.exports = (ctx) => {
     const playing = playingIds();
     // 1. evacuations first: a drive the admin is taking out of use
     for (const [id, ev] of Object.entries(evac())) {
+      // (a drive that is away, or a library not read yet after a start, is not an empty one)
+      if (!answering(id)) { ev.why = "the drive isn't answering"; continue; }
+      if (!all()) return null;
       const left = titlesOn(id, all());
       ev.left = left.length;
       if (!left.length) {
-        if (!deps.downloadsTo(id)) { ctx.finishRemove(id, { moved: ev.moved || 0 }); }
-        else ev.why = "waits for a download that is landing there";
+        if (deps.downloadsTo(id)) ev.why = "waits for a download that is landing there";
+        else if (!kept.includes(id)) return { emptied: id };
         continue;
       }
-      if (!answering(id)) { ev.why = "the drive isn't answering"; continue; }
-      const ready = left.filter((t) => !t.downloading && !t.ids.some((x) => playing.has(x)));
-      if (!ready.length) { ev.why = "its titles are being played or downloaded"; continue; }
+      const free = left.filter((t) => !t.downloading && !t.ids.some((x) => playing.has(x)));
+      if (!free.length) { ev.why = "its titles are being played or downloaded"; continue; }
+      const ready = free.filter((t) => !(ev.failed && ev.failed[t.id] > now()));
+      if (!ready.length) { ev.why = `${free.length} title${free.length === 1 ? "" : "s"} could not be copied, tried again in a day`; continue; }
       let pickT = null;
       let target = null;
       for (const t of ready) { target = targetFor(t, { exclude: Object.keys(evac()) }); if (target) { pickT = t; break; } }
@@ -150,6 +157,7 @@ module.exports = (ctx) => {
     const fs_ = infos.find((d) => d.id === fast);
     const need = rules.coldNeed(fs_, !!m.coldActive[fast]);
     if (!need) { delete m.coldActive[fast]; return null; }
+    if (!all()) return null;
     m.coldActive[fast] = true;
     const fastScore = fs_.score == null ? 50 : fs_.score;
     const cands = rules.coldTitles(titlesOn(fast, all()).map((t) => ({ ...t, playing: t.ids.some((x) => playing.has(x)), skipUntil: m.skip[t.id] || 0 })), { now: now(), idleDays: L.idleDays });
@@ -158,6 +166,18 @@ module.exports = (ctx) => {
       if (target) return plan(t, target, "cold");
     }
     return null;
+  };
+
+  // Nothing of the library is on it, says the last walk. A drive that was mounted after that
+  // walk may be full of titles nobody knows of yet: it is taken out of use after a new one.
+  // -> false: it stays for now
+  const letGo = async (id) => {
+    const walked = (await deps.rescan()) !== false;
+    const ev = evac()[id];
+    const all = walked && ev && answering(id) && deps.libraryTitles();
+    if (!all || deps.downloadsTo(id)) return false;
+    if (titlesOn(id, all).length) return true; // (they move first)
+    return !ctx.finishRemove(id, { moved: ev.moved || 0 }).error;
   };
 
   // ---------- one move, step by step ----------
@@ -173,10 +193,18 @@ module.exports = (ctx) => {
     ctx.save();
     console.log(`[drives] ${line}`);
   };
+  const dropTemp = async (drive, dir) => {
+    if (!answering(drive)) return false;
+    const r = await ask(drive, "rmtree", { dir }, L.stepTimeoutMs);
+    if (r && r.timeout) ctx.check(driveById(drive)).catch(() => {});
+    return !!(r && r.ok && r.result.gone);
+  };
   const abandon = async (cur, why, { skipDays = 0 } = {}) => {
-    // the original was never touched: only the temp copy goes
-    await ask(cur.to, "rmtree", { dir: cur.temp }, L.stepTimeoutMs).catch(() => {});
-    if (skipDays) moves().skip[cur.titleId] = now() + skipDays * DAY;
+    // the original was never touched: only the temp copy goes (now, or once its drive answers)
+    if (!(await dropTemp(cur.to, cur.temp))) (moves().leftovers = moves().leftovers || []).push({ drive: cur.to, dir: cur.temp });
+    // (a drive being emptied keeps its own list: the others move first)
+    const ev = cur.reason === "evacuate" && evac()[cur.from];
+    if (skipDays) (ev ? (ev.failed = ev.failed || {}) : moves().skip)[cur.titleId] = now() + skipDays * DAY;
     finish(cur, `stopped: ${why}`, `move of "${cur.title}" to ${cur.toRoot} stopped: ${why} (the original is untouched)`);
     return "abandoned";
   };
@@ -216,7 +244,7 @@ module.exports = (ctx) => {
         cur.files = r.result.files;
         cur.bytes = r.result.bytes;
         const room = roomOf(cur.to);
-        if (room != null && room < cur.bytes) return abandon(cur, "no room on the target drive any more");
+        if (room != null && room < cur.bytes) return abandon(cur, "no room on the target drive any more", { skipDays: 1 });
         cur.phase = "copying";
         ctx.save();
         console.log(`[drives] moving "${cur.title}" (${size(cur.bytes)}, ${cur.files.length} file${cur.files.length === 1 ? "" : "s"}) from ${cur.fromRoot} to ${cur.toRoot} — ${cur.reason === "cold" ? "nobody has played it for a long while and the fast drive is running low" : "the drive is being taken out of use"}`);
@@ -240,23 +268,27 @@ module.exports = (ctx) => {
         }
         const before = cur.files.slice(0, cur.fileIdx).reduce((n, x) => n + x.size, 0);
         cur.copied = before + r.result.copied;
-        if (r.result.done) cur.fileIdx++;
+        if (r.result.done) { Object.assign(f, { was: r.result.was, mtimeMs: r.result.mtimeMs }); cur.fileIdx++; }
         ctx.save();
         continue;
       }
       if (cur.phase === "verifying") {
-        const srcs = cur.files.map((f) => path.join(cur.src, f.rel));
-        const dsts = cur.files.map((f) => path.join(cur.temp, f.rel));
+        // (a few at a time: the names go to the child on its command line, which holds 32,000
+        // letters on Windows, and it has one step's time to read their ends)
+        const files = cur.files.slice(cur.checked || 0, (cur.checked || 0) + CHECK_FILES);
+        const srcs = files.map((f) => path.join(cur.src, f.rel));
+        const dsts = files.map((f) => path.join(cur.temp, f.rel));
         const a = await ask(cur.from, "ends", { paths: srcs }, L.stepTimeoutMs);
         const b = await ask(cur.to, "ends", { paths: dsts }, L.stepTimeoutMs);
         if (!a || !a.ok || !b || !b.ok) return pause(cur, "a drive did not answer while the copy was checked");
-        const bad = cur.files.find((f, i) => {
+        const bad = files.find((f, i) => {
           const x = a.result[srcs[i]];
           const y = b.result[dsts[i]];
           return !x || !y || x.error || y.error || x.size !== y.size || x.head !== y.head || x.tail !== y.tail;
         });
         if (bad) return abandon(cur, `the copy of ${bad.rel} did not match`, { skipDays: 1 });
-        cur.phase = "landing";
+        cur.checked = (cur.checked || 0) + files.length;
+        if (cur.checked >= cur.files.length) cur.phase = "landing";
         ctx.save();
         continue;
       }
@@ -267,19 +299,25 @@ module.exports = (ctx) => {
           return abandon(cur, `the files could not be put in place (${(r && r.error) || "no answer"})`, { skipDays: 1 });
         }
         cur.landed = r.result;
+        // (to "Make room" they are as old as they were)
+        require("../../media/untouched").moved(cur.files.map((f) => path.join(cur.src, f.rel)));
         cur.phase = "removing";
         ctx.save();
         continue;
       }
       if (cur.phase === "removing") {
-        // both copies are complete now; the original goes only while nobody plays it
-        if (cur.ids.some((x) => playingIds().has(x))) return pause(cur, "it is being played — the original goes when it stops");
+        // both copies are complete now; the original goes only while nobody plays it (as long as
+        // both are listed it may have an id of its own: scanner.js register)
+        if (deps.playingNow().some((p) => cur.ids.includes(p.id) || (p.path && p.path.startsWith(cur.src + path.sep)))) return pause(cur, "it is being played — the original goes when it stops");
+        // (a drive that was let go of as it is keeps it: it is not the library's any more)
+        const inUse = ctx.candidatesFor(cur.kind).some((c) => c.root === cur.fromRoot);
+        if (inUse && !answering(cur.from)) return pause(cur, "a drive isn't answering");
+        try { deps.carryDownloads(cur); } catch {}
         try { deps.carryProbes(cur.src, cur.dst, cur.files); } catch {}
-        const r = await ask(cur.from, "rmtree", { dir: cur.src }, L.stepTimeoutMs);
+        const r = inUse ? await ask(cur.from, "drop", { dir: cur.src, moved: cur.dst }, L.stepTimeoutMs) : { ok: true };
         if (!r || !r.ok) return pause(cur, "the original could not be deleted yet");
         await Promise.resolve(deps.rescan()).catch(() => {});
         if (cur.reason === "evacuate" && evac()[cur.from]) evac()[cur.from].moved = (evac()[cur.from].moved || 0) + 1;
-        try { if (ctx.afterMove) ctx.afterMove(cur); } catch {}
         // both drives' shares are counted again shortly (index.js recountSoon)
         try { require("./index").recountSoon(cur.src); require("./index").recountSoon(cur.dst); } catch {}
         finish(cur, "moved", `moved "${cur.title}" (${size(cur.bytes || 0)}) from ${cur.fromRoot} to ${cur.toRoot}${cur.landed && cur.landed.beside && cur.landed.beside.length ? ` (${cur.landed.beside.length} file(s) landed beside one of the same name)` : ""}`);
@@ -292,7 +330,10 @@ module.exports = (ctx) => {
   const step = async () => {
     const m = moves();
     if (!m.current) {
-      const p = planNext();
+      for (const x of m.leftovers || []) if (await dropTemp(x.drive, x.dir)) m.leftovers = m.leftovers.filter((y) => y !== x);
+      const kept = [];
+      let p = planNext();
+      while (p && p.emptied) { if (!(await letGo(p.emptied))) kept.push(p.emptied); p = planNext(kept); }
       ctx.save();
       if (!p) { st.nextAt = now() + L.idleEveryMs; return "idle"; }
       m.current = p;

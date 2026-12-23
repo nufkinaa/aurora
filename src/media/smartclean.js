@@ -6,8 +6,13 @@
 //     and goes like a film (media/untouched.js: the admin's list, after the days set there);
 //   - the person finished it KEEP_MS ago (KEEP_TIGHT_MS when the disk is nearly
 //     full) and has gone on to a later episode;
-//   - nobody else is part-way through it, or a few episodes before it (COMING_*);
-//   - nobody is playing the file right now (lib/fileinuse.js);
+//   - nobody else is part-way through it;
+//   - nobody is a few episodes before it (COMING_*), whoever saw it long ago included:
+//     they are watching the show again;
+//   - no phone or browser has yet to fetch it ("Save it to this device", media/offlinewish.js);
+//   - nobody is playing the file right now (lib/fileinuse.js), and it is not on its
+//     way to another drive (lib/busyfiles.js);
+//   - the admin did not pin the show or the episode ("Always keep it", media/untouched.js);
 //   - the person did not switch this off (prefs.smartCleanup === false).
 // Deletion goes through libfiles.deleteVideoFile, which refuses anything outside a library root.
 const path = require("path");
@@ -19,6 +24,7 @@ const downloads = require("./downloads");
 const profiles = require("../profiles");
 const libfiles = require("../lib/libfiles");
 const { fileInUse } = require("../lib/fileinuse");
+const { busyWhy } = require("../lib/busyfiles");
 const realtime = require("../realtime");
 
 const HOUR = 3600e3;
@@ -52,6 +58,15 @@ const apart = (a, b, order) => {
   return b.season === a.season + 1 ? b.episode : Infinity;
 };
 
+// Where somebody is in a show: the last thing they watched of it, or null when that is long ago.
+const placeOf = (rows, now) => {
+  // (a season ticked off as seen in one go has one time: they are at its last episode)
+  const last = rows.filter(watched).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0) || (before(a, b) ? 1 : -1))[0];
+  return last && now - last.updatedAt < COMING_MS ? last : null;
+};
+// Will they get to `ep` soon: is it a few episodes further on?
+const comesTo = (at, ep, order) => !!at && before(at, ep) && apart(at, ep, order) <= COMING_EPISODES;
+
 // The whole rulebook, pure: every input is handed in.
 //   job, requester  the smart download as stored; { id, name, prefs }
 //   mine         the requester's rows of this show:
@@ -60,9 +75,10 @@ const apart = (a, b, order) => {
 //   order        the show's episodes in order ([{ season, episode }]) or null
 //   firstShare   true when the same file holds the show's first episode (two in one file)
 //   manualShare  true when a non-smart job points at the same file
+//   toFetch      true when a device is still to save it
 //   inUse        true when somebody is reading the file's bytes right now
 //   tight        true when the disk is nearly full
-const decide = ({ job, requester, mine = [], others = [], order = null, firstShare = false, manualShare = false, inUse = false, tight = false, now = Date.now() }) => {
+const decide = ({ job, requester, mine = [], others = [], order = null, firstShare = false, manualShare = false, toFetch = false, inUse = false, tight = false, now = Date.now() }) => {
   const keep = (why) => ({ clean: false, why });
   if (!job || !job.smart) return keep("not a smart download");
   if (job.status !== "done" || !job.destPath) return keep("not finished downloading");
@@ -74,15 +90,14 @@ const decide = ({ job, requester, mine = [], others = [], order = null, firstSha
   if (!own || !own.finished) return keep("not finished");
   if (!mine.some((r) => before(ep, r) && watched(r))) return keep("nothing later watched yet");
   if (now - (own.updatedAt || 0) < (tight ? KEEP_TIGHT_MS : KEEP_MS)) return keep("finished a short while ago");
+  if (comesTo(placeOf(mine, now), ep, order)) return keep("they are watching the show again");
   if (manualShare) return keep("someone asked for it by hand");
   for (const rows of others) {
     const theirs = rows.find((r) => same(r, ep));
-    if (theirs && theirs.finished) continue;
-    if (theirs && watched(theirs) && now - (theirs.updatedAt || 0) < PARTWAY_MS) return keep("someone else is part-way through it");
-    const last = rows.filter(watched).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0];
-    if (!last || !(last.updatedAt > 0) || now - last.updatedAt >= COMING_MS || !before(last, ep)) continue;
-    if (apart(last, ep, order) <= COMING_EPISODES) return keep("someone else gets to it soon");
+    if (theirs && !theirs.finished && watched(theirs) && now - (theirs.updatedAt || 0) < PARTWAY_MS) return keep("someone else is part-way through it");
+    if (comesTo(placeOf(rows, now), ep, order)) return keep("someone else gets to it soon");
   }
+  if (toFetch) return keep("a device is still to save it");
   if (inUse) return keep("someone is playing it right now");
   return { clean: true, why: "watched and moved on" };
 };
@@ -105,6 +120,44 @@ const orderOf = (imdbId) => {
   }
 };
 
+// The library's episodes that somebody comes to next: "Make room" does not offer them
+// either (media/untouched.js). -> Set of library ids, worked out a little at a time (lib/slices.js)
+const coming = function* (now = Date.now()) {
+  require("./identity").ensureStamped();
+  const out = require("./offlinewish").toFetch(COMING_MS); // (what a device has yet to save, too)
+  for (const p of profiles.list()) {
+    yield;
+    const history = profiles.showHistories(p.id);
+    let progress = null;
+    for (const s of scanner.index.shows) {
+      let rows = s.imdbId && history.get(s.imdbId);
+      if (!s.imdbId) { // (nobody knows the show: its rows are under the files' ids)
+        progress = progress || profiles.getProgressView(p.id);
+        rows = s.seasons.flatMap((se) => se.episodes).filter((e) => progress[e.id]).map((e) => {
+          const r = progress[e.id];
+          return { season: Number(e.season), episode: Number(e.episode), position: r.position || 0, finished: !!r.finished, updatedAt: (r.marked && r.markedAt) || r.updatedAt || 0 };
+        });
+      }
+      const at = rows && placeOf(rows, now);
+      if (!at) continue;
+      yield;
+      const order = s.imdbId ? orderOf(s.imdbId) : null;
+      for (const se of s.seasons) for (const e of se.episodes) {
+        if (comesTo(at, { season: Number(e.season), episode: Number(e.episode) }, order)) out.add(e.id);
+      }
+    }
+  }
+  return out;
+};
+
+// "Always keep it" on the admin's page of the show (or of the episode).
+const pinned = (abs) => {
+  const untouched = require("./untouched");
+  const id = scanner.idForPath(abs);
+  const item = id && scanner.findById(id);
+  return untouched.isPinned(id) || untouched.isPinned(item && item.showId);
+};
+
 const sweep = async ({ now = Date.now(), tight = isTight } = {}) => {
   const jobs = downloads.smartOnDisk().filter((j) => j.imdbId);
   if (!jobs.length) return { cleaned: [] };
@@ -112,12 +165,14 @@ const sweep = async ({ now = Date.now(), tight = isTight } = {}) => {
   const all = downloads.rawJobs();
   const roots = [...config.LIBRARIES.movies, ...config.LIBRARIES.shows];
   const shows = new Map(); // imdbId -> { order, rows: Map(profile id -> rows) }
+  const history = new Map(people.map((p) => [p.id, profiles.showHistories(p.id)]));
   const showOf = (imdbId) => {
     if (!shows.has(imdbId)) {
-      shows.set(imdbId, { order: orderOf(imdbId), rows: new Map(people.map((p) => [p.id, profiles.showHistory(p.id, imdbId)])) });
+      shows.set(imdbId, { order: orderOf(imdbId), rows: new Map(people.map((p) => [p.id, history.get(p.id).get(imdbId) || []])) });
     }
     return shows.get(imdbId);
   };
+  const toFetch = require("./offlinewish").toFetch(COMING_MS);
   const cleaned = [];
   const gone = [];
   for (const job of jobs) {
@@ -132,11 +187,13 @@ const sweep = async ({ now = Date.now(), tight = isTight } = {}) => {
       order: show.order,
       firstShare: all.some((j) => j !== job && j.destPath === job.destPath && j.imdbId === job.imdbId && isFirst(j, show.order)),
       manualShare: all.some((j) => j !== job && !j.smart && j.destPath === job.destPath),
+      toFetch: toFetch.has(scanner.idForPath(job.destPath)),
       inUse: fileInUse(job.destPath),
       tight: tight(path.dirname(job.destPath)),
       now,
     });
-    if (!verdict.clean) continue;
+    // (half-way to another drive it would come back there, or the move would fail)
+    if (!verdict.clean || busyWhy(job.destPath) || pinned(job.destPath)) continue;
     try {
       const r = libfiles.deleteVideoFile(job.destPath, roots, config.SUBTITLE_EXTENSIONS);
       gone.push(job.destPath);
@@ -148,7 +205,7 @@ const sweep = async ({ now = Date.now(), tight = isTight } = {}) => {
     }
   }
   if (cleaned.length) {
-    scanner.scan(gone);
+    await scanner.scanOf(gone);
     downloads.pruneGone(); // the jobs whose files just left drop off every downloads page
     realtime.libraryUpdated();
   }
@@ -164,4 +221,4 @@ const start = () => {
   timer.unref();
 };
 
-module.exports = { sweep, start, _internals: { decide, before, apart, KEEP_MS, KEEP_TIGHT_MS, COMING_MS, COMING_EPISODES, PARTWAY_MS } };
+module.exports = { sweep, start, coming, _internals: { decide, before, apart, KEEP_MS, KEEP_TIGHT_MS, COMING_MS, COMING_EPISODES, PARTWAY_MS } };

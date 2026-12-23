@@ -554,9 +554,10 @@ const bgRescan = (() => {
       if (id) realtime.broadcastAll({ type: "subtitle_sync", id, source });
     }
   };
+  // (what it learned is in its own store: no file was written)
   require("./src/media/subaudio").events.on("synced", ({ video, source }) => {
     touched.set(video, source);
-    bgRescan({ now: source === "resync" || source === "undo", after: tell });
+    bgRescan({ now: source === "resync" || source === "undo", after: tell, files: false });
   });
   // A Hebrew track was translated for a title that had none (media/subai.js):
   // the library lists it, and the players watching that title add it.

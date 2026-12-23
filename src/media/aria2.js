@@ -122,6 +122,11 @@ const spawnDaemon = () => {
     console.warn(`[aria2] daemon exited (code ${code})`);
     if (proc === child) { proc = null; startup = null; }
   });
+  // (the program is not there any more, or was not let start: no "exit" follows)
+  child.on("error", (e) => {
+    console.warn(`[aria2] daemon could not be started: ${e.message}`);
+    if (proc === child) { proc = null; startup = null; }
+  });
   return child;
 };
 
@@ -220,6 +225,15 @@ const isMetadataPlaceholder = (files) =>
 // waits for the first and joins it.
 const adding = new Map();
 
+// aria2 refuses a torrent whose files lie there without its .aria2 file ("Download was
+// canceled in order to prevent your file from being truncated"): a complete one has none
+// any more, one that was killed in its first seconds has none yet. Told to check the
+// pieces first, it carries on with what is there.
+const withoutControlFile = (dir) => {
+  const names = fs.readdirSync(dir).filter((f) => !/\.torrent$/i.test(f));
+  return names.length > 0 && !names.some((f) => /\.aria2$/i.test(f));
+};
+
 // Start (or join) the download of one torrent, wanting `fileIndex` (1-based, as
 // aria2 numbers files). Returns the GID of the real torrent download.
 // NOT an async function on purpose: the in-flight entry has to be registered in the
@@ -245,6 +259,7 @@ const add = (magnet, infoHash, fileIndex, opts = {}) => {
       dir,
       "select-file": String(fileIndex),
       "bt-save-metadata": "true",
+      ...(withoutControlFile(dir) ? { "check-integrity": "true" } : {}),
     }]);
 
     // Wait out the metadata phase and return the GID that actually has files.
@@ -292,7 +307,10 @@ const findByInfoHash = async (infoHash) => {
 };
 
 // Add (or drop) a file from what this download is fetching. aria2 takes the complete
-// list every time, so read the current selection and adjust it.
+// list every time, so read the current selection and adjust it. A new list makes it
+// start the download over, everybody it was connected to let go: so none is sent when
+// nothing is left to change by it, the file that is wanted already is, or the one to
+// drop is complete.
 //
 // One change at a time PER DOWNLOAD: two episodes of a pack joining at once would
 // read the same selection, and the second write would drop the first episode, which
@@ -310,6 +328,9 @@ const selectNow = async (gid, fileIndex, wanted) => {
   const chosen = new Set(
     files.filter((f) => f.selected === "true").map((f) => Number(f.index))
   );
+  const mine = files.find((f) => Number(f.index) === Number(fileIndex));
+  const done = !!mine && Number(mine.completedLength) >= Number(mine.length);
+  if (chosen.has(Number(fileIndex)) === !!wanted || (!wanted && done)) return true;
   if (wanted) chosen.add(Number(fileIndex));
   else chosen.delete(Number(fileIndex));
   if (!chosen.size) return false;            // nothing left to want
@@ -322,7 +343,7 @@ const selectNow = async (gid, fileIndex, wanted) => {
 const status = async (gid) => {
   const st = await rpc("aria2.tellStatus", [gid, [
     "status", "errorCode", "errorMessage", "downloadSpeed", "connections", "numSeeders", "files", "infoHash",
-    "pieceLength", "numPieces", "bitfield",
+    "pieceLength", "numPieces", "bitfield", "completedLength", "verifiedLength", "verifyIntegrityPending",
   ]]);
   return {
     state: st.status,                                   // active | waiting | paused | complete | error | removed
@@ -334,12 +355,16 @@ const status = async (gid) => {
     numPieces: Number(st.numPieces || 0),
     bitfield: st.bitfield || null,
     downloadSpeed: Number(st.downloadSpeed || 0),
-    peers: Number(st.numSeeders || st.connections || 0),
+    // (they come as text, and "0" is a text like any other)
+    peers: Number(st.numSeeders) || Number(st.connections) || 0,
     // The two numbers `peers` is made of, kept apart: "connected to someone"
     // and "connected to someone who HAS the file" are different questions.
     seeders: Number(st.numSeeders || 0),
     connections: Number(st.connections || 0),
     infoHash: st.infoHash || null,
+    // Bytes in, the pieces still under way too: a file's own `completed` counts whole ones only.
+    arrived: Number(st.completedLength || 0),
+    checking: !!st.verifiedLength || st.verifyIntegrityPending === "true", // the pieces on disk, before it goes on
     files: (st.files || []).map((f) => ({
       index: Number(f.index),
       path: f.path,
@@ -496,5 +521,5 @@ module.exports = {
   getGlobalOptions, setGlobalLimits, running, ping, applyEnginePlan,
   // Test-only: the rule that tells the real download apart from the metadata
   // placeholder. Getting this wrong parks every job at 0%, so it is pinned.
-  _internals: { isMetadataPlaceholder },
+  _internals: { isMetadataPlaceholder, withoutControlFile },
 };

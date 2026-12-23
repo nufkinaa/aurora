@@ -72,6 +72,7 @@ before(async () => {
   paths.busy = writeVideo(path.join(movies, "Being Moved (2006)", "Being Moved (2006).mkv"), 6, 20000, 200);
   paths.watchNow = writeVideo(path.join(movies, "Watched Today (2007)", "Watched Today (2007).mkv"), 7, 20000, 200);
   for (let e = 1; e <= 3; e++) paths[`e${e}`] = writeVideo(path.join(shows, "Old Show", "Season 01", `Old Show S01E0${e}.mkv`), 10 + e, 10000 + e * 1000, 150);
+  untouched._internals.use({ bornAt: () => 0 }); // (the dates set above are the ages meant)
   scanner.scan();
   for (const k of Object.keys(paths)) ids[k] = scanner.idForPath(paths[k]);
   for (const [k, v] of Object.entries(ids)) assert.ok(v, `${k} is in the library`);
@@ -137,6 +138,29 @@ test("listing looks no module up for every file", async () => {
   assert.ok(asked <= 2, `${asked} look-ups`);
 });
 
+test("the admin's own upload stays theirs when Aurora moves it to another drive", async () => {
+  const config = S("config");
+  const slow = path.join(path.dirname(movies), "slow drive");
+  const offered = async () => (await list()).never.some((r) => r.id === ids.never);
+  assert.ok(await offered());
+  untouched.noteUpload(paths.never);
+  try {
+    assert.ok(!(await offered()), "an upload is not suggested");
+    fs.mkdirSync(slow, { recursive: true });
+    fs.renameSync(path.dirname(paths.never), path.join(slow, path.basename(path.dirname(paths.never))));
+    config.LIBRARIES.movies = [movies, slow];
+    scanner.scan();
+    assert.ok(scanner.findById(ids.never), "the same title of the library");
+    assert.ok(!(await offered()), "still an upload");
+  } finally {
+    fs.renameSync(path.join(slow, path.basename(path.dirname(paths.never))), path.dirname(paths.never));
+    config.LIBRARIES.movies = [movies];
+    scanner.scan();
+    const { uploads } = untouched._internals.data();
+    for (const k of Object.keys(uploads)) delete uploads[k];
+  }
+});
+
 test("Keep pin: pinned is never suggested, listed as Kept by you; a mover's busy file is held and its delete refused", async () => {
   assert.equal((await call("POST", "/api/admin/library/keep", { body: { id: ids.pinned, on: true } })).status, 200);
   assert.equal((await call("POST", "/api/admin/library/keep", { body: { id: "nope", on: true } })).status, 404);
@@ -182,6 +206,35 @@ test("remove: only the confirmed keys; the away person's title only with the str
   assert.ok(!scanner.index.movies.some((m) => m.id === ids.never), "gone from the library index");
   // watch history is kept: Maya's history and the module's memory of her play are untouched
   assert.ok(untouched._internals.data().plays[ids.awayLast]);
+});
+
+test("\"Always keep it\" stays with the title when the library gives it another id", async () => {
+  // the admin's own episodes in one folder, Aurora's in another: one show, by the folder with more
+  const own = path.join(shows, "Marvels Kept Show", "Season 01");
+  const auroras = path.join(shows, "Marvel's Kept Show", "Season 01");
+  for (const e of [1, 2]) writeVideo(path.join(own, `Kept Show S01E0${e}.mkv`), 40 + e, 5000, 100);
+  writeVideo(path.join(auroras, "Kept Show S01E03.mkv"), 43, 5000, 100);
+  // and a film that gets a version by a name that comes first
+  const film = path.join(movies, "Kept Film (2015)");
+  writeVideo(path.join(film, "Kept Film 2160p.mkv"), 44, 9000, 100);
+  scanner.scan();
+  const show = () => scanner.index.shows.find((s) => /Kept Show$/.test(s.title));
+  const kept = () => scanner.index.movies.find((m) => m.title === "Kept Film");
+  const was = [show().id, kept().id];
+  for (const id of was) assert.equal((await call("POST", "/api/admin/library/keep", { body: { id, on: true } })).status, 200);
+  for (const e of [4, 5]) writeVideo(path.join(auroras, `Kept Show S01E0${e}.mkv`), 40 + e, 5000, 100);
+  writeVideo(path.join(film, "Kept Film 1080p.mkv"), 46, 5000, 100);
+  scanner.scan();
+  const now = [show().id, kept().id];
+  assert.notEqual(now[0], was[0]);
+  assert.notEqual(now[1], was[1]);
+  for (const id of now) assert.ok(untouched.isPinned(id), "the tidy-up asks this");
+  const d = await list();
+  assert.equal([...d.idle, ...d.never, ...d.duplicates].filter((r) => /Kept/.test(r.name)).length, 0);
+  assert.deepEqual(d.pinned.map((p) => p.name).filter((n) => /Kept/.test(n)).sort(), ["Kept Film (2015)", show().title].sort());
+  for (const id of now) assert.equal((await call("POST", "/api/admin/library/keep", { body: { id, on: false } })).status, 200, "and it can be taken off");
+  for (const dir of [film, path.dirname(own), path.dirname(auroras)]) fs.rmSync(dir, { recursive: true });
+  scanner.scan();
 });
 
 test("settings: days, uploads, My List — only the keys sent; a bad value changes nothing", async () => {
