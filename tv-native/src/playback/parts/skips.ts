@@ -33,13 +33,15 @@ export const addSkips = (p: Session) => {
 
   p.skipNow = () => {
     if (p.scrub.open) return p.scrubOk(); // (OK while the marker is moved goes there)
-    const seg = skippableAt(p.cur, ranges(p));
-    if (!seg) return;
-    track('feat', {f: seg.kind === 'recap' ? 'skip_recap' : 'skip_intro'});
+    // (what the button says, not where the film was last heard: it is there up to a second before that)
+    const {skip} = p.s;
+    const range = skip && skip !== 'ask' ? ranges(p)[skip] : null;
+    if (!range) return;
+    track('feat', {f: skip === 'recap' ? 'skip_recap' : 'skip_intro'});
     p.set({skip: null});
-    p.seekTo(seg.range.end);
+    p.seekTo(range.end);
     const show = showOf(p);
-    if (seg.kind !== 'intro' || !show || p.stream || wanted()) return;
+    if (skip !== 'intro' || !show || p.stream || wanted()) return;
     loadSkipRun(p.profileId).then(was => {
       const {run, ask} = afterSkip(was, show, p.id);
       saveSkipRun(p.profileId, run);
