@@ -267,6 +267,12 @@ test("a library folder that leaves the list while a film is sent to another one:
     const gone = await uploads.createUpload({ lookup: true, root: 0, title: "UT Nowhere", files: [{ name: "a.mp4", size: 10 }] });
     config.LIBRARIES.movies.splice(0, 1, OLD);
     assert.equal(uploads.get(gone.job.id).root, null);
+    for (const _ of [1, 2]) {
+      const r = await uploads.writeChunk(gone.job.id, 0, 0, fakeReq(Buffer.alloc(10)));
+      assert.equal(r.status, 409);
+      assert.equal(r.offset, undefined, "the page does not send it again and again");
+    }
+    assert.match(uploads.get(gone.job.id).error, /no longer configured/);
   } finally {
     config.LIBRARIES.movies.splice(0, Infinity, MOVIES);
   }

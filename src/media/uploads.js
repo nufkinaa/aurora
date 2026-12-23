@@ -272,6 +272,7 @@ const writeChunk = async (id, partIdx, offset, req) => {
   const job = find(id);
   if (!job || job.kind !== "file") return { status: 404, error: "No such upload." };
   if (!["waiting", "uploading"].includes(job.status)) return { status: 409, error: `This upload is ${job.status}.`, job: publicJob(job) };
+  if (!rootFor(job)) { fail(job, "That library folder is no longer configured."); return { status: 409, error: job.error, job: publicJob(job) }; }
   const part = job.parts[partIdx];
   if (!part) return { status: 400, error: "No such file in this upload." };
   const len = Number(req.headers["content-length"]);
