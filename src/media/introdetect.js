@@ -418,8 +418,9 @@ const learn = (ctx, head, intro, trust, margin = PRINT_MARGIN_S) => {
   const len = Math.round((intro.end - intro.start) * 10) / 10;
   const { list, changed } = mergePrints(printsOf(ctx.show.id), slice, { from: ctx.ep.id, mtime: ctx.mtime, season: num(ctx.season.number), trust, len });
   if (!changed) return;
-  prints.data[ctx.show.id] = { prints: list };
-  prints.save();
+  // (what is known of the databases in this show, scoreSources', stays)
+  prints.data[ctx.show.id] = { ...(prints.data[ctx.show.id] || {}), prints: list };
+  prints.save({ keys: [ctx.show.id] });
 };
 
 // ---------- the intro ----------
@@ -1122,7 +1123,7 @@ const scoreSources = (ctx, rec) => {
   }
   if (!changed) return;
   prints.data[ctx.show.id] = { ...(prints.data[ctx.show.id] || { prints: [] }), dbTrust: book };
-  prints.save();
+  prints.save({ keys: [ctx.show.id] });
 };
 // The database that has been right in this show for `kind`, with its answer
 // for this episode: { name, said, n, ok } or null.
