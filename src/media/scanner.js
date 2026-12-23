@@ -846,23 +846,25 @@ const scanShows = function* () {
 
       if (episodes.length === 0 && extras.length === 0) continue;
 
-      episodes.sort(
-        (a, b) =>
-          a.season - b.season ||
-          (a.episode || 0) - (b.episode || 0) ||
-          copyLastCompare(a.fileName, b.fileName),
-      );
-      // Number unnumbered episodes by their position within the season
-      const counters = {};
+      const inOrder = (a, b) => a.season - b.season || (a.episode || 0) - (b.episode || 0) || copyLastCompare(a.fileName, b.fileName);
+      episodes.sort(inOrder);
+      // Files without a number are counted, by their names: 1, 2… up to the first episode that
+      // has one, and on from the last. (A "Behind the scenes" beside S01E01 is no episode 1.)
+      const counted = {};
       for (const ep of episodes) {
-        counters[ep.season] = (counters[ep.season] || 0) + 1;
-        if (ep.episode === null) ep.episode = counters[ep.season];
+        const c = (counted[ep.season] ||= { next: 1, first: Infinity, last: 0 });
+        if (ep.episode !== null) { c.first = Math.min(c.first, ep.episode); c.last = Math.max(c.last, ep.episode); }
+      }
+      for (const ep of episodes) {
+        const c = counted[ep.season];
+        if (ep.episode === null) ep.episode = c.next < c.first ? c.next++ : ++c.last;
         // "Show S01E01.mp4" cleans to just the show name - not a real title
         if (!ep.title || ep.title.toLowerCase() === title.toLowerCase()) {
           ep.title = `Episode ${ep.episode}`;
         }
       }
 
+      episodes.sort(inOrder);
       const seasons = [];
       for (const ep of episodes) {
         let s = seasons.find((x) => x.number === ep.season);

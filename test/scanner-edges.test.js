@@ -214,6 +214,16 @@ test("a second copy's subtitles are its own: the film beside it does not show th
   assert.deepEqual(labels(scanner.idForPath(two)), ["Hebrew"]);
 });
 
+test("a video without a number beside numbered episodes comes after them, not as another episode 1", () => {
+  for (const f of ["Gamma S01E01.mkv", "Gamma S01E02.mkv", "Behind the scenes.mkv"]) put(shows, "Gamma", "Season 1", f);
+  for (const f of ["a.mkv", "b.mkv"]) put(shows, "Delta", "Season 1", f);
+  for (const f of ["Pilot.mkv", "Zeta S01E02.mkv", "Zeta S01E03.mkv"]) put(shows, "Zeta", "Season 1", f);
+  scanner.scan();
+  assert.deepEqual(numbers(show("Gamma")), ["1x1 Episode 1", "1x2 Episode 2", "1x3 Behind the scenes"]);
+  assert.deepEqual(numbers(show("Delta")), ["1x1 a", "1x2 b"]);
+  assert.deepEqual(numbers(show("Zeta")), ["1x1 Pilot", "1x2 Episode 2", "1x3 Episode 3"]);
+});
+
 // ---------- a library folder whose drive is away (lib/libroots.js) ----------
 test("the empty mount point of a drive that is not mounted is no emptied library", async () => {
   const libroots = H.S("lib/libroots");
