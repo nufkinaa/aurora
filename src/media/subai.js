@@ -75,10 +75,10 @@ const wantsHebrew = (who) => {
 const isFull = (t) => !t.forced && !t.commentary && !/forced|(?:^|[^a-z])signs?(?:[^a-z]|$)|songs|commentary/i.test(String(t.label || ""));
 const hasHebrew = (subs) => (subs || []).some((t) => t && t.lang === "he" && isFull(t));
 
-// The track to translate from: English first, then any other language; a full track
+// The tracks to translate from, the best first: English, then any other language; a full track
 // before SDH; the ★ (matches this release) first, then one inside the file, then a
 // sidecar found in time, never one that matched nothing.
-const pickSource = (subs) => {
+const sourcesOf = (subs) => {
   const score = (t) => {
     let s = 0;
     if (t.lang !== "en") s += 100;
@@ -91,9 +91,9 @@ const pickSource = (subs) => {
     return s;
   };
   const ok = (subs || []).filter((t) => t && t.url && !t.ai && t.lang && t.lang !== "he" && isFull(t));
-  ok.sort((a, b) => score(a) - score(b));
-  return ok[0] || null;
+  return ok.sort((a, b) => score(a) - score(b));
 };
+const pickSource = (subs) => sourcesOf(subs)[0] || null;
 
 // ---------- the store ----------
 const today = () => new Date(deps.now()).toISOString().slice(0, 10);
@@ -409,6 +409,20 @@ const translateCues = async (cues, from, { maxUsd = opts().maxUsd, meter = { usd
   return { cues: out, kept, usd, calls, tokens, sent: items.length, names: names.length };
 };
 
+// A forced track that no file marks as one has a few lines of the whole film. When the
+// best track is that short (a film with little talk has five lines a minute), one with
+// four times its lines is taken instead: the rule of media/sublang.js for such a track.
+const fullOf = async (src, item, video) => {
+  let cues = await cuesOfTrack(src, video);
+  const short = () => cues.length < 5 || cues.length < (Math.max(item.duration || 0, cues[cues.length - 1].end) / 60) * 2;
+  for (const t of sourcesOf(item.subtitles)) {
+    if (!short()) break;
+    const c = await cuesOfTrack(t, video);
+    if (cues.length < c.length * 0.25) { src = t; cues = c; }
+  }
+  return src;
+};
+
 const run = async (job) => {
   const scanner = deps.scanner();
   const fresh = () => scanner.findById(job.id);
@@ -444,6 +458,7 @@ const run = async (job) => {
     (unanswered ? putOff : remember)(job.video, "no subtitle to translate from");
     return { ok: false, why: "no subtitle to translate from" };
   }
+  src = await fullOf(src, item, job.video);
   const o = opts();
   const cues = await cuesOfTrack(src, job.video);
   if (cues.length < 5) { remember(job.video, `the ${src.label} track has no lines`); return { ok: false, why: "nothing to translate" }; }

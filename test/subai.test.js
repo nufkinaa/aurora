@@ -357,6 +357,25 @@ test("the source: English first, the ★ or the file's own, never a forced track
   assert.equal(subai.hasHebrew([{ label: "Hebrew", lang: "he" }]), true);
 });
 
+test("a forced track nobody marked as one (a few lines in a whole film) is not what is translated, when there is more", async () => {
+  // ("English 2" is listed first; its lines reach as far as the film does)
+  const few = (n) => Array.from({ length: n }, (_, i) => ({ start: 60 + i * 300, end: 62 + i * 300, text: "We have them surrounded." }));
+  for (const n of [3, 20]) {
+    const film = mkFilm(`Unmarked ${n} (2039)`, { "English 2": subsync.toSrt(few(n)), English: subsync.toSrt(englishCues(120)) });
+    scanner.scan();
+    assert.equal(subai.pickSource(itemOf(film).subtitles).label, "English 2");
+    subai.ensure(idOf(film));
+    await idle();
+    assert.equal(subsync.parse(fs.readFileSync(film.replace(/\.mkv$/, ".Hebrew (AI).srt"), "utf8")).length, 120);
+  }
+  // …and when it is all there is, it is
+  const film = mkFilm("Few Words (2039)", { English: subsync.toSrt(few(20)) });
+  scanner.scan();
+  subai.ensure(idOf(film));
+  await idle();
+  assert.equal(subsync.parse(fs.readFileSync(film.replace(/\.mkv$/, ".Hebrew (AI).srt"), "utf8")).length, 20);
+});
+
 test("the ★: the translated track has it only where it is its language's one full track", () => {
   const { starBest } = scanner;
   const starred = (tracks) => starBest(tracks.map((t) => ({ ...t }))).filter((t) => t.star).map((t) => t.label);
