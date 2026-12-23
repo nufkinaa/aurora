@@ -16,6 +16,6 @@ const tell = () => {
   root.style.setProperty("--keys", `${covered}px`);
   // (a long sheet has just become shorter: the field may have gone below its fold)
   const at = covered && document.activeElement;
-  if (at && at.closest(".modal-body")) at.scrollIntoView({ block: "nearest" });
+  if (at && at.closest(".modal-body, .door")) at.scrollIntoView({ block: "nearest" });
 };
 if (vv) for (const t of ["resize", "scroll"]) vv.addEventListener(t, tell);

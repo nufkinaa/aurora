@@ -39,6 +39,7 @@ const asStream = (m) => ({ imdbId: m.id, type: m.type === "series" ? "show" : "m
 
 // for suite({ setup }): the others of the house
 const setup = async (srv) => {
+  await fetch(srv.url).then((r) => r.text()); // (a server that has just started writes its first page once, on a full machine for long)
   const { api, profiles } = srv;
   profiles.Avi = await api.createProfile("Avi", { open: true });
   profiles.Noa = await api.createProfile("Noa"); // (with a password)
