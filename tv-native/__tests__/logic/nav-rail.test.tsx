@@ -146,30 +146,6 @@ test('a page left through the menu has its focus where it was on the way back', 
   expect(mockAsked[0]).toBe('Arrival');
 });
 
-test('an arrow that moves nothing is acted on as it goes down, once, however long it is held', () => {
-  key('left', 0);
-  expect(strip().open).toBe(true);
-  focus('Movies');
-  key('longLeft', 0);
-  key('longLeft');
-  key('right', 0);
-  expect(strip().closing).toBe(true);
-  key('right');
-  slidOut();
-  focus('Arrival');
-  later(700);
-  // the same key again, heard only as it comes up (on an element that is at no edge the system tells no more)
-  key('left');
-  expect(strip().open).toBe(true);
-});
-
-test('LEFT, LEFT: the second opens the menu also right after the first has moved the focus', () => {
-  focus('Play');
-  later(100);
-  key('left', 0);
-  expect(strip().open).toBe(true);
-});
-
 test('a page gone under another one opens nothing; the menu, whose page has left, does', () => {
   const {StackActions, StackRouter} = jest.requireActual('@react-navigation/routers');
   const names = {routeNames: ['Home', 'Settings', 'Taste'], routeParamList: {}, routeGetIdList: {}};

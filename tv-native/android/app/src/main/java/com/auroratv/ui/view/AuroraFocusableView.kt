@@ -19,7 +19,6 @@ import com.auroratv.ui.anim.AuroraTiming
 import com.auroratv.ui.focus.AuroraRingRegistry
 import com.facebook.react.R
 import com.facebook.react.bridge.Arguments
-import com.facebook.react.bridge.ReactContext
 import com.facebook.react.bridge.ReadableArray
 import com.facebook.react.uimanager.BackgroundStyleApplicator
 import com.facebook.react.uimanager.LengthPercentage
@@ -550,32 +549,10 @@ class AuroraFocusableView(context: Context) : ReactViewGroup(context) {
 
   private fun parents(v: View?) = generateSequence(v?.parent) { it.parent }
 
-  // ---- the arrows ------------------------------------------------------------------------------
-
-  /**
-   * LEFT at the left edge (it opens the menu) and RIGHT at the right one (it leaves the menu, or opens the
-   * page's panel) move no focus, so JS is told as the key goes down. React Native tells it as the key comes
-   * up, 60 to 250 ms later, and of one held longer only as "longLeft".
-   */
-  private fun tellEdge(keyCode: Int) {
-    val left = keyCode == KeyEvent.KEYCODE_DPAD_LEFT && edgeLeft
-    if (!left && !(keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && edgeRight)) return
-    val next = focusSearch(if (left) FOCUS_LEFT else FOCUS_RIGHT)
-    if (next != null && next !== this) return
-    // (as ReactAndroidHWInputDeviceHelper does)
-    (context as? ReactContext)?.emitDeviceEvent("onHWKeyEvent", Arguments.createMap().apply {
-      putString("eventType", if (left) "left" else "right")
-      putInt("eventKeyAction", KeyEvent.ACTION_DOWN)
-    })
-  }
-
   // ---- OK: a press on release, or a long press while held -------------------------------------
 
   override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-    if (!isConfirm(keyCode)) {
-      if (event.repeatCount == 0) tellEdge(keyCode)
-      return super.onKeyDown(keyCode, event)
-    }
+    if (!isConfirm(keyCode)) return super.onKeyDown(keyCode, event)
     if (event.repeatCount == 0) {
       pressed = true
       longSent = false

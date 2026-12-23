@@ -28,7 +28,6 @@ import {noteMove} from './settle';
 // (View.js:38-57), so this is the shape of a Focusable's native node.
 type FocusNode = {requestTVFocus?: () => void} | null;
 type NodeRef = React.RefObject<FocusNode>;
-type TvEvent = {eventType: string; eventKeyAction?: number | string};
 
 // ---------------------------------------------------------------- who has focus
 
@@ -56,11 +55,6 @@ let keySeq = 0;
 let prevKeySeq = 0;
 let lastKeyEvt: unknown = null;
 let lastKeyAt = 0;
-// JS hears a press as its key comes UP, and one at the edge of a page, which moves no focus, already as it
-// goes DOWN (AuroraFocusableView.tellEdge): that one is acted on, and its key-up is `spent`.
-let goesDown = false;
-let wentDown: string | null = null;
-let spent = false;
 // Shorter than any gap a hand leaves between releasing a key and pressing the next.
 const SAME_PRESS_MS = 40;
 // The app is about to move focus itself (the rail opening, a trap or the rail
@@ -114,7 +108,7 @@ export const atRightEdge = () => heldEdgeRight;
  *  the edge, the timestamp ages out, and the rail opens — which is what holding
  *  LEFT should do. */
 export const focusJustMoved = (withinMs: number) =>
-  !goesDown && Date.now() - lastFocusMoveAt < withinMs;
+  Date.now() - lastFocusMoveAt < withinMs;
 
 /** True when the key event being handled is the RELEASE of the press that
  *  moved focus to where it is now.
@@ -140,18 +134,15 @@ export const focusJustMoved = (withinMs: number) =>
  *  within PRESS_MS of it. The moves the app makes itself and announces
  *  (noteOwnFocusMove) cost nothing. */
 export const pressMovedFocus = () =>
-  !goesDown && pressMoveSeq > prevKeySeq && Date.now() - lastFocusMoveAt < PRESS_MS;
+  pressMoveSeq > prevKeySeq && Date.now() - lastFocusMoveAt < PRESS_MS;
 const PRESS_MS = 600;
 
 /** Every key event JS hears takes a ticket, once (the same event object goes
  *  to every mounted handler). Called by useTVKeys before its gates, so a key
  *  that a trap swallows still counts as "a key came after that focus move". */
-export const noteKey = (evt: TvEvent) => {
+export const noteKey = (evt: unknown) => {
   if (evt === lastKeyEvt) return;
   lastKeyEvt = evt;
-  goesDown = Number(evt.eventKeyAction) === 0;
-  spent = Number(evt.eventKeyAction) === 1 && evt.eventType === wentDown;
-  wentDown = goesDown ? evt.eventType : null;
   prevKeySeq = keySeq;
   keySeq = ++seq;
   lastKeyAt = Date.now();
@@ -357,8 +348,29 @@ export function useKeyTrap(active: boolean) {
   }, [active]);
 }
 
-/** One press, one event: not the key-up of a press that was acted on as it went down. (After noteKey.) */
-export const acceptTvEvent = () => !spent;
+// One press, one event. react-native-tvos reports a D-pad press TWICE on
+// Android — once when the key goes down (eventKeyAction 0) and once when it
+// comes up (1) — and a handler that acts on both moves two steps for one
+// press. Seen on a touchpad remote ("sometimes two clicks", elia,
+// 2026-10-08): a swipe's down and up arrive far enough apart to read as two
+// presses. The key-down is acted on (it is the one the native focus engine
+// moves on, so the app and the system agree); the key-up is ignored when its
+// key-down was seen a moment ago, and honoured only when it was not (an
+// input path that reports only key-ups keeps working).
+const lastDown = new Map<string, number>();
+export function acceptTvEvent(evt: {eventType: string; eventKeyAction?: number | string}): boolean {
+  const action = Number(evt.eventKeyAction);
+  const now = Date.now();
+  if (action === 0) {
+    lastDown.set(evt.eventType, now);
+    return true;
+  }
+  if (action === 1) {
+    const down = lastDown.get(evt.eventType) || 0;
+    return now - down > 1500;
+  }
+  return true;
+}
 
 /** A global key handler with the two gates every one of them needs: this screen
  *  must be the live one, and no trap may be up. `deaf` is for a component that
@@ -370,10 +382,10 @@ export function useTVKeys(
   const live = useIsLive();
   const deaf = !!opts?.deaf;
   const onTV = useCallback(
-    (evt: TvEvent) => {
+    (evt: {eventType: string; eventKeyAction?: number | string}) => {
       noteKey(evt);
       if (!live || deaf || traps > 0) return;
-      if (!acceptTvEvent()) return;
+      if (!acceptTvEvent(evt)) return;
       handler(evt);
     },
     [live, deaf, handler],
