@@ -173,4 +173,23 @@ describe('My List', () => {
     await press('Empty');
     expect(taking()).toEqual(['mine0']);
   });
+
+  test('up from the posters to "Coming up": its heading and the page\'s name are there too', async () => {
+    mockCal.days = [{day: '2026-12-24', label: 'Tomorrow', items: [{key: 'k', kind: 'episode', title: 'Severance', what: 'New episode', item: {}}]}];
+    await open('MyList');
+    await focus('mine0');
+    mockScrolls.length = 0;
+    await act(async () => all('TitleLine')[0].onFocusChange(true));
+    expect(mockScrolls).toEqual([0]);
+  });
+});
+
+test('Search: up from the posters to Play, and the best match is seen whole', async () => {
+  mockSearch.found = {q: 'heat', sent: true, finds: {lead: {id: 'tt1', imdbId: 'tt1', title: 'Heat', type: 'movie', synopsis: 'Two men.'}, episode: null, person: null, theirs: [], list: titles(20, 'like')}, tail: [], films: null, note: null};
+  Object.assign(mockApi, {popular: async () => ({items: []})});
+  await open('Search');
+  await focus('like8');
+  mockScrolls.length = 0;
+  await act(async () => btn('search.best.play').onFocusChange(true));
+  expect(mockScrolls).toEqual([0]);
 });

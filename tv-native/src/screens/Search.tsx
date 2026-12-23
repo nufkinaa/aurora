@@ -146,6 +146,7 @@ export default function Search({navigation, route}: NativeStackScreenProps<RootS
   const choose = () => goSection(navigation, 'search', 'ai');
 
   // ---- the page ----
+  const toStart = useCallback((on: boolean) => on && grid.current?.start(), []);
   const start = phase === 'start';
   const say = askable && !child ? SAY : [];
   const looked = recent.slice(0, RECENT);
@@ -213,7 +214,7 @@ export default function Search({navigation, route}: NativeStackScreenProps<RootS
           <Skeleton width={260} height={28} round={radius.s} />
         </View>
       ) : finds?.lead ? (
-        <Lead key={finds.lead.key || finds.lead.id} item={finds.lead} episode={finds.episode} profileId={profileId} dim={phase === 'stale'} playRef={best} onPlay={play} />
+        <Lead key={finds.lead.key || finds.lead.id} item={finds.lead} episode={finds.episode} profileId={profileId} dim={phase === 'stale'} playRef={best} onPlay={play} onFocusChange={toStart} />
       ) : finds?.person ? (
         <Person person={finds.person} pressRef={best} onPress={() => setPerson(finds.person)} />
       ) : null}

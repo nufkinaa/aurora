@@ -45,6 +45,8 @@ export default function MyList({navigation}: NativeStackScreenProps<RootStackPar
     if (canNavigate(navigation)) navigation.push('Calendar');
   }, [navigation]);
 
+  const toStart = useCallback((on: boolean) => on && grid.current?.start(), []);
+
   // ---- the panel ----
   const [panel, setPanel] = useState(false);
   const openPanel = useCallback(() => setPanel(true), []);
@@ -87,7 +89,7 @@ export default function MyList({navigation}: NativeStackScreenProps<RootStackPar
               {sortable ? <Btn uiId="browse.sort.open" small label="" icon="sliders" edgeLeft={!bare} onPress={openPanel} /> : null}
             </PageHead>
             <View style={styles.air} />
-            {days.length ? <Soon days={days} onOpen={openEntry} onCalendar={openCalendar} /> : null}
+            {days.length ? <Soon days={days} onOpen={openEntry} onCalendar={openCalendar} onFocusChange={toStart} /> : null}
           </>
         }
         headH={HEAD_H + (days.length ? SOON_H : 0)}

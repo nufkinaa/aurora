@@ -38,6 +38,8 @@ const NEAR_END = 7;
 export type GridHandle = {
   /** The first row and its first card. While there is none: the first one that comes takes the focus. */
   top: () => void;
+  /** The start of the page. (For what stands low in its head: Android scrolls no further than to it.) */
+  start: () => void;
   /** What comes next takes no focus: who asked for it stays where he is. */
   stay: () => void;
 };
@@ -194,6 +196,7 @@ export default function Grid({
         takes.current = null;
         turn.current++;
       },
+      start: () => list.current?.scrollToOffset({offset: 0, animated: true}),
       stay: () => {
         takes.current = false;
       },
