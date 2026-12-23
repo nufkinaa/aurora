@@ -234,6 +234,12 @@ test("a download is not 'never played' when the title was seen before it, or as 
   assert.equal(f.unwatchedDownloads, 1, "Dune");
 });
 
+test("Wrapped never counts one in the plural", () => {
+  const w = { totalSec: 40 * 3600, plays: 12, distinctTitles: 1, started: 9, finished: 1, topTitles: [], byDevice: [], topGenres: [] };
+  for (let i = 0; i < 40; i++) for (const line of roastsFrom(w, "Dana", newMemory(), { rng: seeded(i) })) assert.doesNotMatch(line, /\b1 [a-z]+s\b/);
+  assert.equal(roastsFrom({ ...w, distinctTitles: 2, started: 0, finished: 0 }, "Dana", newMemory(), { rng: seeded(1) }).length, 1);
+});
+
 test("facts read only this person's history (gathered from the live stores)", () => {
   const path = require("path");
   const stub = (rel, exports) => {

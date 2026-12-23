@@ -48,6 +48,8 @@ const ID_RE = /^[a-z][a-z0-9]{1,3}-\d{1,4}$/;
 const fill = (template, fields, kindDef) => {
   let bad = false;
   const limits = kindDef.fieldMax;
+  // ("1 endings": a line that counts in the plural is not said of one)
+  for (const [, key] of template.matchAll(/\{([a-z]+)\} [a-z]+s\b/g)) if (fields && fields[key] === 1) return null;
   let out = template.replace(/\{([a-z]+)\}/g, (_, key) => {
     const v = fields && fields[key];
     if (v == null || v === "") { bad = true; return ""; }
