@@ -15,7 +15,7 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {AppState} from 'react-native';
 import {api, getSession, setSession, ApiError, Profile} from './api';
-import {serverWords, WORDS} from './authFlow';
+import {noAnswer, serverWords, WORDS} from './authFlow';
 import {paintable, primeNext} from './homeSnapshot';
 import {
   clearKidsLock,
@@ -33,6 +33,9 @@ export type OnChosen = (profileId: string, token: string | null, sid?: string | 
  *  sent a title): in, the password is asked for, the PIN is, the admin locked
  *  them, or it went wrong. */
 type Door = 'in' | 'password' | 'pin' | 'locked' | 'error';
+
+// no answer about the faces: asked again after this
+const AGAIN_MS = 3000;
 
 /** Home's last answer for them, kept on this device, is read while the server opens the door, and their Home starts
  *  with it. Without one it is asked for as they come in, while its page is made. */
@@ -111,15 +114,23 @@ export function useProfileWall(onChosen: OnChosen) {
     return {list, lock: now};
   }, []);
   useEffect(() => {
+    let live = true;
+    let later: ReturnType<typeof setTimeout> | undefined;
     here.current = true;
     if (getSession()) whose().catch(() => {});
     // Deliberately NOT clearing loadError here: doing so unmounts the Retry
     // button for the whole in-flight window, and with nothing else focusable
     // during a retry that is a dead remote on the one screen with no way back.
     // The error (and its button) clear on success instead.
-    read().catch(() => here.current && !known.current && setLoadError(WORDS.offline));
+    read().catch(e => {
+      if (!live) return;
+      if (!known.current) setLoadError(WORDS.offline);
+      // (a TV is awake before its network is; asleep, it asks when it wakes)
+      if (noAnswer(e) && AppState.currentState !== 'background') later = setTimeout(() => setAttempt(n => n + 1), AGAIN_MS);
+    });
     return () => {
-      here.current = false;
+      live = here.current = false;
+      clearTimeout(later);
     };
   }, [attempt, read]);
 

@@ -84,6 +84,32 @@ describe('the page stood there while the house changed', () => {
     expect(wall.ordered.map(p => p.id)).toEqual(['dad', 'mum', 'zoe']);
   });
 
+  test('the network comes later than the TV, or than this page: the faces are asked for until they are there', async () => {
+    jest.useFakeTimers();
+    const pass = (ms: number) => act(async () => void (await jest.advanceTimersByTimeAsync(ms)));
+    const listen = jest.spyOn(AppState, 'addEventListener');
+    const answers = mockApi.profiles.getMockImplementation();
+    const silent = () => mockApi.profiles.mockImplementation(async () => Promise.reject(no(0)));
+    silent();
+    await stand();
+    expect(wall.loadError).toBe("Can't reach Aurora. Check your connection and try again.");
+    mockApi.profiles.mockImplementation(answers);
+    await pass(3000);
+    expect([wall.ordered.length, wall.loadError]).toEqual([2, '']);
+    // standby, and somebody new
+    house.push(face('zoe'));
+    silent();
+    await act(async () => listen.mock.calls.forEach(([, hears]) => hears('active')));
+    await pass(4000);
+    mockApi.profiles.mockImplementation(answers);
+    await pass(3000);
+    expect(wall.ordered.map(p => p.id)).toEqual(['dad', 'mum', 'zoe']);
+    mockApi.profiles.mockClear();
+    await pass(60000);
+    expect(mockApi.profiles).not.toHaveBeenCalled();
+    jest.useRealTimers();
+  });
+
   test('somebody has a password since: it is asked for, and not called wrong', async () => {
     await stand();
     house[1].hasPassword = true;
