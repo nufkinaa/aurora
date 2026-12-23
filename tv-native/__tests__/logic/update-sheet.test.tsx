@@ -118,3 +118,49 @@ test('Cancel on a line that stands still: what is open by the time it is noticed
   await later(() => mockTv.running!.fail(new Error('cancelled')));
   expect(overlayOpen()).toBe(true);
 });
+
+describe('the same build came by itself (useUpdateOffer.ts)', () => {
+  const comes = async () => {
+    await act(async () => void (await holdPromptFor(info)));
+    expect(mockTv.fetched).toBe(1);
+  };
+  test('it is here: Settings, Update offers the restart, and fetches nothing again', async () => {
+    await comes();
+    await later(() => mockTv.running!.done('/a.apk'));
+    act(() => openUpdate(info));
+    expect(words()).toContain('An update is ready');
+    await press('Restart now');
+    expect(mockTv.quiet).toEqual(['/a.apk']);
+    expect(mockTv.fetched).toBe(1);
+  });
+  test('it is on its way: Update now waits for that one', async () => {
+    await comes();
+    act(() => openUpdate(info));
+    await press('Update now');
+    await later(() => mockTv.bytes.forEach(fn => fn({received: 10 * 1048576, total: 40 * 1048576})));
+    expect(words()).toContain('10 MB of 40 MB');
+    await later(() => mockTv.running!.done('/a.apk'));
+    expect(words()).toContain('An update is ready');
+    expect(mockTv.installed).toEqual([]);
+  });
+  test('…and is lost: Try again fetches it', async () => {
+    await comes();
+    act(() => openUpdate(info));
+    await press('Update now');
+    await later(() => mockTv.running!.fail(new Error('timeout')));
+    await press('Try again');
+    expect(mockTv.fetched).toBe(2);
+  });
+  test('it does not go in by itself: said, and the ordinary way is there', async () => {
+    await comes();
+    await later(() => mockTv.running!.done('/a.apk'));
+    act(() => openUpdateReady(info));
+    mockTv.quietFails = 'not allowed to install apps yet';
+    await press('Restart now');
+    expect(words()).toContain('not allowed to install apps yet');
+    expect(updateReady()).toBeNull();
+    mockTv.mayInstall = false;
+    await press('Update now');
+    expect(buttons()).toEqual(['Open that screen', 'Later']);
+  });
+});

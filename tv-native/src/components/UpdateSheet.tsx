@@ -16,6 +16,7 @@ import {
   openRelaunchSettings,
   restartIntoUpdate,
   UpdateInfo,
+  updateReady,
 } from '../update';
 import {track} from '../usage';
 import theme from '../theme';
@@ -42,7 +43,6 @@ export function UpdateReadySheet({info}: {info: UpdateInfo}) {
   useFront(() => canRelaunch().then(setReopens));
   const now = async () => {
     setBusy(true);
-    setErr('');
     try {
       await restartIntoUpdate(); // (the system replaces the app from here)
     } catch (e) {
@@ -50,6 +50,7 @@ export function UpdateReadySheet({info}: {info: UpdateInfo}) {
       setErr((e as Error)?.message || 'The update did not start.');
     }
   };
+  if (err) return <UpdateSheet info={info} wrong={err} />;
   return (
     <Sheet title="An update is ready" onClose={closeOverlay}>
       <Say>
@@ -58,7 +59,6 @@ export function UpdateReadySheet({info}: {info: UpdateInfo}) {
           : `Aurora ${info.version} is on this TV. It closes for a few seconds and comes back.`}
       </Say>
       <Say faint>Later puts it in the next time you leave Aurora.</Say>
-      {err ? <Wrong>{err}</Wrong> : null}
       <View style={sheetStyles.answers}>
         <Btn wide primary uiId="update.restart" label={busy ? 'Installing' : 'Restart now'} busy={busy} onPress={now} hasTVPreferredFocus />
         {busy ? null : <Btn wide label="Later" onPress={closeOverlay} />}
@@ -79,10 +79,13 @@ export function UpdateReadySheet({info}: {info: UpdateInfo}) {
 const mb = (b: number) => `${(b / 1048576).toFixed(0)} MB`;
 type Stage = 'offer' | 'coming' | 'permission' | 'installing' | 'failed';
 
-export function UpdateSheet({info}: {info: UpdateInfo}) {
+// (`wrong`: it was here, and did not go in by itself)
+export function UpdateSheet({info, wrong = ''}: {info: UpdateInfo; wrong?: string}) {
+  const isHere = () => updateReady()?.version === info.version;
+  const [ready, setReady] = useState(isHere);
   const [stage, setStage] = useState<Stage>('offer');
   const [got, setGot] = useState({received: 0, total: 0});
-  const [err, setErr] = useState('');
+  const [err, setErr] = useState(wrong);
   const path = useRef<string | null>(null);
   // Once this sheet is gone (Later, a film sent from the phone, another person) nothing more is fetched or installed.
   const here = useRef(true);
@@ -111,6 +114,7 @@ export function UpdateSheet({info}: {info: UpdateInfo}) {
         coming.current = true;
         path.current = await downloadUpdate(info.url, setGot).finally(() => (coming.current = false));
         if (!here.current) return;
+        if (isHere()) return setReady(true);
       }
       setStage('installing');
       await installUpdate(path.current);
@@ -125,6 +129,7 @@ export function UpdateSheet({info}: {info: UpdateInfo}) {
 
   const share = got.total > 0 ? Math.min(1, got.received / got.total) : 0;
 
+  if (ready) return <UpdateReadySheet info={info} />;
   return (
     <Sheet title={`Aurora ${info.version} is here`} onClose={closeOverlay}>
       {stage === 'offer' ? (

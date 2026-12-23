@@ -66,14 +66,15 @@ const native = NativeModules.AuroraUpdater as Native | undefined;
 
 type Progress = {received: number; total: number};
 
-// Fetch the APK into the app's cache. `onProgress` fires a few times a second.
+// Fetch the APK into the app's cache. `onProgress` fires a few times a second. One that is on its way by
+// itself (below) is waited for: there is one file, and the native half refuses a second download.
 export const downloadUpdate = async (url: string, onProgress: (p: Progress) => void): Promise<string> => {
   if (!native) throw new Error('This build cannot update itself');
   const emitter = new NativeEventEmitter(NativeModules.AuroraUpdater);
   const sub = emitter.addListener('AuroraUpdaterProgress', (p: Progress) => onProgress(p));
   const startedAt = Date.now(); // [analytics]
   try {
-    const path = await native.download(url, getSession());
+    const path = await (quietFetching || native.download(url, getSession()));
     tmValue('update_download', Date.now() - startedAt); // [analytics]
     return path;
   } catch (e) {
@@ -117,7 +118,7 @@ const quiet = NativeModules.AuroraUpdater as (Native & QuietNative) | undefined;
 
 let quietPath: string | null = null; // the downloaded APK, waiting for the app to leave the screen
 let quietFor: string | null = null; // the version it is
-let quietFetching = false;
+let quietFetching: Promise<string> | null = null;
 let quietArmed = false;
 
 const prepareQuiet = (info: UpdateInfo) => {
@@ -132,9 +133,8 @@ const prepareQuiet = (info: UpdateInfo) => {
     });
   }
   if (quietFetching || quietFor === info.version) return;
-  quietFetching = true;
-  quiet
-    .download(info.url, getSession())
+  quietFetching = quiet.download(info.url, getSession());
+  quietFetching
     .then(p => {
       quietPath = p;
       quietFor = info.version;
@@ -146,7 +146,7 @@ const prepareQuiet = (info: UpdateInfo) => {
     })
     .catch(() => {})
     .then(() => {
-      quietFetching = false;
+      quietFetching = null;
     });
 };
 
@@ -179,12 +179,12 @@ export const openRelaunchSettings = async () => {
 export const restartIntoUpdate = async (): Promise<void> => {
   if (!quiet || !quiet.installQuietly || !quietPath) throw new Error('The update is no longer waiting');
   const p = quietPath;
+  quietPath = null; // (one attempt here as well: after it, the ordinary way)
   try {
     await quiet.armRelaunch?.();
   } catch {}
   const r = await quiet.installQuietly(p);
   if (r !== 'committed') throw new Error('This TV cannot install it by itself');
-  quietPath = null;
 };
 
 /** True when this TV is going to try the update quietly, so the prompt should
