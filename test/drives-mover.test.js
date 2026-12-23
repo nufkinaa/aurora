@@ -261,25 +261,6 @@ test("a moved title keeps the timing somebody chose for its subtitles, and the p
   assert.deepEqual(Object.keys(subaudio._internals.store.data).filter((k) => k.includes(there)), [], "nothing stays of the files that are gone");
 });
 
-// Its record said the old place, where nothing is: the title fell off the Downloads page of who
-// asked for it, "Make room" did not know that anybody had, and a next episode was never tidied away.
-test("a download that is moved to another drive stays somebody's download", { timeout: 150000 }, async () => {
-  const downloads = require("../src/media/downloads");
-  lowFast();
-  const name = "Asked For (2004)";
-  const video = path.join(film(A, name), `${name}.mkv`);
-  downloads._internals.store.data = [{ id: "job-asked", status: "done", type: "movie", title: "Asked For", profile: "p1", destPath: video, createdAt: 1, doneAt: 2 }];
-  meta = { [name]: { lastPlayed: Date.now() - 200 * DAY } };
-  playing = [];
-  await fresh([A, B], { scores: { [A]: 92, [B]: 66 } });
-  await settle();
-  const here = path.join(lib(B, "Movies"), name, `${name}.mkv`);
-  assert.ok(!fs.existsSync(video) && fs.existsSync(here), "it moved");
-  assert.deepEqual(downloads.listFor(null).map((j) => j.id), ["job-asked"]);
-  assert.equal(downloads.rawJobs()[0].destPath, here);
-  downloads._internals.store.data = [];
-});
-
 // "Get another version" put an .mp4 where an .mkv was: the title keeps the .mkv's id, by a pin on
 // the new file's path. Without it the film is a new one: no progress, not on My List, unrated.
 test("a title that was replaced by another version keeps its id on the drive it is moved to", { timeout: 150000 }, async () => {

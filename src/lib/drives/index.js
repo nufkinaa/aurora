@@ -248,7 +248,7 @@ const deps = {
     }
     if (n) store.save();
   },
-  // …and the download that brought it, its id, when it has the one of a file it replaced, what somebody said about its
+  // …and its id, when it has the one of a file it replaced, what somebody said about its
   // subtitles' timing, and the pictures of its seek bar: all of it is kept by path and date ({ rel, size, mtimeMs } of each file, there and here)
   carryMade: async (src, was, dst, is) => {
     const at = new Map(is.map((f) => [f.rel, f]));
@@ -257,7 +257,6 @@ const deps = {
       const now = at.get(f.rel);
       if (now && now.size === f.size) files.set(path.join(src, f.rel), { path: path.join(dst, f.rel), was: f.mtimeMs, now: now.mtimeMs });
     }
-    require("../../media/downloads").filesMoved(files);
     require("../../media/idpins").moved(files);
     require("../../media/sublang").moved(files);
     require("../../media/subaudio").moved(files);
