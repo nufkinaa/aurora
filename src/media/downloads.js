@@ -760,6 +760,7 @@ const create = (fields) => {
       `${what} — ${job.holdReason} Approve it in /admin → Downloads.`
     );
   }
+  if (!active.has(job.id)) broadcast(job); // (one that starts has said so itself)
   return { job: publicJob(job), needsApproval: !gate.ok, holdReason: job.holdReason };
 };
 

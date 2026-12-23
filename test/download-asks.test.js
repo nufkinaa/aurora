@@ -377,3 +377,22 @@ test("the disk gate: what downloads to another drive has all of its file still t
   tempOn = "C:";
   assert.equal(await goesOn({}), "pending", "nor what is on another drive");
 });
+
+test("asked for while the queue is full: the person's other devices hear of it at once, not when it starts", async (t) => {
+  await reset();
+  const [settings, realtime] = [S("lib/settings").data, S("realtime")];
+  const real = [settings.maxActiveDownloads, realtime.broadcastEach];
+  t.after(() => { [settings.maxActiveDownloads, realtime.broadcastEach] = real; config.DOWNLOAD_MIN_FREE_PERCENT = 0; });
+  settings.maxActiveDownloads = 1;
+  const heard = [];
+  realtime.broadcastEach = (fn) => { const { job } = fn({ profileId: "aaaaaaaaaaaa" }); heard.push([job.id, job.status, job.mine]); };
+  const [A, B, C] = ["a", "b", "c"].map(HASH);
+  for (const h of [A, B, C]) engine.define(h);
+  const one = await ask(film(A));
+  const two = await ask(film(B));
+  assert.deepEqual(heard.filter(([id]) => id === two), [[two, "approved", true]]);
+  config.DOWNLOAD_MIN_FREE_PERCENT = 100;
+  const three = await ask(film(C));
+  assert.deepEqual(heard.filter(([id]) => id === three), [[three, "pending", true]], "and of one the admin is asked about");
+  assert.equal(heard.filter(([id, status]) => id === one && status !== "downloading").length, 0);
+});
