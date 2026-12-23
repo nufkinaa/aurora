@@ -601,6 +601,27 @@ test("a disk that takes only a part of a write (Linux, just before it is full) n
   }
 });
 
+test("a clock that stood ahead for a while does not stop the last-good copies", () => {
+  const dir = tmp();
+  const file = path.join(dir, "settings.json");
+  fs.writeFileSync(file, JSON.stringify({ v: "today" }));
+  fs.writeFileSync(`${file}.good1`, JSON.stringify({ v: "from the month the clock was wrong" }));
+  const ahead = new Date(Date.now() + 40 * 24 * 3600 * 1000);
+  fs.utimesSync(`${file}.good1`, ahead, ahead);
+  const good = () => JSON.parse(fs.readFileSync(`${file}.good1`, "utf8")).v;
+  const s = new JsonStore(file, {});
+  try {
+    assert.equal(good(), "today", "at a start");
+    s.lastGoodAt = ahead.getTime(); // (set right while the server runs)
+    s.data.v = "later";
+    s.flush();
+    assert.equal(good(), "later", "and at a write");
+  } finally {
+    forget(s);
+    rm(dir);
+  }
+});
+
 test("a file edited by hand with a byte order mark (Notepad, PowerShell) is read, not taken for damaged", () => {
   const dir = tmp();
   const file = path.join(dir, "settings.json");

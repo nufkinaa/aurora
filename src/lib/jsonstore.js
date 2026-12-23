@@ -44,6 +44,8 @@ const GOOD_EVERY_MS = 10 * 60 * 1000; // a last-good copy at most this often
 // A large store in SQLite less often: the copy is the whole of it as text, made on
 // the loop, and the rows are safe in the database either way.
 const goodEvery = (bytes) => Math.min(12 * 3600 * 1000, GOOD_EVERY_MS * Math.max(1, bytes / (2 * 1048576)));
+// Is another one due? (One from the future is: the clock stood ahead for a while.)
+const goodDue = (at, every = GOOD_EVERY_MS) => Math.abs(Date.now() - at) >= every;
 const GOOD_COPIES = 2;
 const RENAME_TRIES = 6; // at once: 10 + 20 + 40 + 80 + 160 ms
 const RETRY_LATER_MS = 2000; // and then again, without blocking
@@ -694,16 +696,16 @@ class JsonStore {
     this._startEmptyMarker = null;
   }
 
-  // As _noteGoodAtLoad, for a store loaded from SQLite: is there a last-good copy not
-  // older than the rows (or taken in the last ten minutes)?
+  // As _noteGoodAtLoad, for a store loaded from SQLite.
   _noteGoodAtLoadSql(data, reg) {
     if (this.kind === "cache") return;
-    try {
-      const good = mtimeOf(this._goodPath(1));
-      this.lastGoodAt = good;
-      if (good && (good >= reg.updated_at || Date.now() - good < GOOD_EVERY_MS)) return;
-      this._writeGood(JSON.stringify(data));
-    } catch {}
+    try { if (!this._goodSince(reg.updated_at)) this._writeGood(JSON.stringify(data)); } catch {}
+  }
+
+  // Is there a last-good copy not older than `at`, or taken in the last ten minutes?
+  _goodSince(at) {
+    const good = (this.lastGoodAt = mtimeOf(this._goodPath(1)));
+    return !goodDue(good) || (good >= at && good < Date.now());
   }
 
   // The JSON side of a load. `override`: what to make of the live copy instead of
@@ -827,14 +829,7 @@ class JsonStore {
   // A live file that just loaded fine IS a good state: make sure a copy of
   // it exists (a settings file may not be saved again for months).
   _noteGoodAtLoad() {
-    try {
-      const good = mtimeOf(this._goodPath(1));
-      this.lastGoodAt = good;
-      if (good && good >= mtimeOf(this.filePath)) return;
-      const text = fs.readFileSync(this.filePath, "utf-8");
-      if (good && Date.now() - good < GOOD_EVERY_MS) return;
-      this._writeGood(text);
-    } catch {}
+    try { if (!this._goodSince(mtimeOf(this.filePath))) this._writeGood(fs.readFileSync(this.filePath, "utf-8")); } catch {}
   }
 
   // Rotate in one more last-good copy: written beside the others, read back
@@ -921,7 +916,7 @@ class JsonStore {
     this.lastSavedAt = Date.now();
     this.writes++;
     if (this._startEmptyMarker) { try { fs.unlinkSync(this._startEmptyMarker); } catch {} this._startEmptyMarker = null; }
-    if (this.kind !== "cache" && Date.now() - this.lastGoodAt >= GOOD_EVERY_MS) {
+    if (this.kind !== "cache" && goodDue(this.lastGoodAt)) {
       let fine = false;
       try { fine = !this._check(this.data); } catch {}
       if (fine) {
@@ -959,7 +954,7 @@ class JsonStore {
     else this.writes++;
     if (this._startEmptyMarker) { try { fs.unlinkSync(this._startEmptyMarker); } catch {} this._startEmptyMarker = null; }
     let text = null;
-    if (r !== "unchanged" && this.kind !== "cache" && Date.now() - this.lastGoodAt >= goodEvery(this._sql.bytes())) {
+    if (r !== "unchanged" && this.kind !== "cache" && goodDue(this.lastGoodAt, goodEvery(this._sql.bytes()))) {
       let fine = false;
       try { fine = !this._check(this.data); } catch {}
       if (fine) {
