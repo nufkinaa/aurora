@@ -314,13 +314,18 @@ const poolSteps = function* (code, { exclude = new Set(), anyMood = false } = {}
   const entries = entriesNow();
   const allow = allowFor(code);
   // filter first (cheap), then ask each person's fit only for what is left
-  const seenKeys = new Set();
+  const first = new Map(); // key -> the card that came first
+  const lately = new Date().getFullYear() - 1;
   const allowed = [];
   let fitting = 0;
   let n = 0;
   const take = (c) => {
-    if (!c || seenKeys.has(c.key)) return;
-    seenKeys.add(c.key);
+    if (!c) return;
+    const had = first.get(c.key);
+    // (only the well-known list says what everybody has seen: groupdeck.js FAMOUS_POP)
+    if (had && c.known && c.pop >= groupdeck.FAMOUS_POP && !(had.year >= lately)) { had.known = true; had.pop = c.pop; }
+    if (had) return;
+    first.set(c.key, c);
     if (!(settings.kind === "both" || c.type === settings.kind)) return;
     if ((!anyMood && !groupdeck.moodMatch(c, settings.mood)) || !groupdeck.lengthOk(c, settings.length)) return;
     if (allow && !allow(c)) return;

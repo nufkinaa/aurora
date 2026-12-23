@@ -106,6 +106,22 @@ test("a film still only in cinemas is not dealt, whichever list it is on", async
   } finally { availability.isReleased = isReleased; }
 });
 
+test("the most famous films count as seen, also when the recommender's index has them", async () => {
+  // twenty everybody knows, and thirty others; a deck is twenty cards
+  const famous = Array.from({ length: 20 }, (_, i) => film(i, { votes: 2e6 }));
+  const others = Array.from({ length: 30 }, (_, i) => film(100 + i, { votes: 2e4 }));
+  const dealt = async (index) => {
+    world({ known: famous, popular: others, index });
+    const code = await open("dana");
+    const deck = titles(await ask("dana", "post", `/${code}/start`));
+    return deck.filter((t) => famous.some((f) => f.title === t)).length;
+  };
+  const without = await dealt(null);
+  assert.ok(without <= 4, `${without} of 20 without the index`);
+  const withIt = await dealt([...famous, ...others]);
+  assert.ok(withIt <= 4, `${withIt} of 20 with it`);
+});
+
 test("a child's account on the TV that only shows the room counts too", async () => {
   const mild = film(1), rough = film(2);
   world({ library: [mild, rough] });
