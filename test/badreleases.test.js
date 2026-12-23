@@ -27,3 +27,10 @@ test("a cancelled request takes back its own mark, not what somebody said about 
   assert.equal(B.unrecord("tt2", "r1"), true);
   assert.deepEqual(marks("tt2"), []);
 });
+
+test("a full list: the server's own marks make room, a person's word stays", () => {
+  B.record("tt3", { infoHash: H("a"), reason: "sound", by: "one", rid: "r1" });
+  for (let i = 0; i < 30; i++) B.record("tt3", { infoHash: String(i).padStart(40, "b"), reason: "dead", auto: true });
+  assert.equal(B.forTitle("tt3").length, 20);
+  assert.ok(marks("tt3").includes("a:sound"));
+});

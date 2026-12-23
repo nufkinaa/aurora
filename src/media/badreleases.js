@@ -81,11 +81,14 @@ const record = (key, { infoHash, release, reason, by, byName, rid, auto = false 
     // (a request that is cancelled gives back what was said about the copy before it)
     ...(rid && prev.length ? { was: prev.map(({ was, ...e }) => e) } : {}),
   });
-  d[k] = rest.slice(0, PER_TITLE);
+  // too many: the server's own marks make room before anybody's word does (none: -1, the last)
+  while (rest.length > PER_TITLE) rest.splice(rest.findLastIndex((e) => e.auto), 1);
+  d[k] = rest;
   const keys = Object.keys(d);
   if (keys.length > MAX_TITLES) {
-    // the titles touched longest ago go first
-    keys.sort((a, b) => ((d[a][0] && d[a][0].at) || 0) - ((d[b][0] && d[b][0].at) || 0));
+    // the titles only the server said something about go first, then those touched longest ago
+    const said = (x) => (d[x].some((e) => !e.auto) ? 1 : 0);
+    keys.sort((a, b) => said(a) - said(b) || ((d[a][0] && d[a][0].at) || 0) - ((d[b][0] && d[b][0].at) || 0));
     for (const old of keys.slice(0, keys.length - MAX_TITLES)) delete d[old];
   }
   store.save();
