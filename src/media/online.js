@@ -197,6 +197,7 @@ const fetchMovieMetaWiki = async (title, year) => {
     `https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=5` +
       `&srsearch=${encodeURIComponent(`${title} ${year || ""} film`.trim())}`
   );
+  if (search.error) throw new Error(search.error.code || "no answer"); // (busy, it says so in a 200)
   const hits = search.query?.search || [];
   if (hits.length === 0) return null;
 

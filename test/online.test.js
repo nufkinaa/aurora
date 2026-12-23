@@ -115,6 +115,20 @@ test("a title nobody knows is still left alone for a week", async (t) => {
   assert.equal(asked.length, 2);
 });
 
+test("Wikipedia too busy to search: not 'no such film', and the film is asked for again within hours", async (t) => {
+  hurry(t, 50);
+  let busy = true;
+  net = (u) => {
+    if (/api\.php/.test(u.pathname)) return json(busy ? { error: { code: "cirrussearch-too-busy-error", info: "Search is currently too busy. Please try again later." } } : { query: { search: [{ title: "Footnote (film)" }] } });
+    return json({ title: "Footnote (film)", extract: "Footnote is a 2011 Israeli drama film." });
+  };
+  await online.enrich([film("Footnote", 2011)]);
+  busy = false;
+  later(2 * HOUR);
+  await online.enrich([film("Footnote", 2011)]);
+  assert.equal(online.get("movie", "Footnote")?.year, 2011);
+});
+
 test("TMDB away and Wikipedia without the film: that is not 'no such film'", async (t) => {
   hurry(t, 50);
   H.config.TMDB_KEY = "k";
