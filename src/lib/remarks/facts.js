@@ -129,15 +129,21 @@ const factsFrom = (inp) => {
   }
 
   // shows, from the progress rows of library episodes
-  const findById = inp.findById || (() => null);
+  const findById = (id) => { try { return (inp.findById && inp.findById(id)) || null; } catch { return null; } };
+  // (the title rows know what was watched as a stream, or from a file that is gone or replaced since)
+  const lastOf = new Map(); // IMDb id -> when
+  for (const [key, row] of Object.entries(inp.titles || {})) {
+    const imdbId = key.split(":")[0];
+    if (row) lastOf.set(imdbId, Math.max(lastOf.get(imdbId) || 0, row.updatedAt || 0));
+  }
+  const imdbOf = (item) => item && (item.showId ? (findById(item.showId) || {}).imdbId : item.imdbId);
   const latestByShow = new Map();
   const watchedIds = new Set();
   const watchedShows = new Set();
   for (const [itemId, row] of Object.entries(progress)) {
     if (!row) continue;
     watchedIds.add(itemId);
-    let item = null;
-    try { item = findById(itemId); } catch {}
+    const item = findById(itemId);
     if (!item || !item.showId) continue;
     watchedShows.add(item.showId);
     const cur = latestByShow.get(item.showId);
@@ -147,6 +153,7 @@ const factsFrom = (inp) => {
   for (const [showId, v] of latestByShow) {
     const age = now - (v.row.updatedAt || 0);
     if (!v.title || v.row.marked) continue;
+    if (lastOf.get(imdbOf({ showId })) > (v.row.updatedAt || 0)) continue; // watched on since, not from the library
     let more = true;
     if (v.row.finished) { try { more = !!(inp.nextEpisode && inp.nextEpisode(showId, v.itemId)); } catch { more = true; } }
     // (the newest episode of a series that goes on is not its end)
@@ -160,8 +167,7 @@ const factsFrom = (inp) => {
   let rewatch = null;
   for (const row of Object.values(inp.titles || {})) {
     if (!row || !(row.plays >= 2) || now - (row.updatedAt || 0) > 21 * DAY) continue;
-    let item = null;
-    try { item = findById(row.itemId); } catch {}
+    const item = findById(row.itemId);
     const title = item && (item.showTitle || item.title);
     if (title && (!rewatch || row.plays > rewatch.n - 1)) rewatch = { title, n: row.plays + 1 };
   }
@@ -177,9 +183,8 @@ const factsFrom = (inp) => {
     try { id = inp.idForPath ? inp.idForPath(j.destPath) : null; } catch {}
     if (!id) continue;
     if (watchedIds.has(id) || watchedShows.has(id)) continue;
-    let item = null;
-    try { item = findById(id); } catch {}
-    if (item && item.showId && watchedShows.has(item.showId)) continue;
+    const item = findById(id);
+    if (item && (watchedShows.has(item.showId) || watchedIds.has(item.copyOf) || lastOf.has(imdbOf(item)))) continue;
     unwatched++;
   }
   f.unwatchedDownloads = unwatched;

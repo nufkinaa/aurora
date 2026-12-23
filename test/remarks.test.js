@@ -199,6 +199,41 @@ test("the newest episode of a series that goes on is not its end", () => {
   assert.equal(factsFrom({ ...inp, moreToCome: (show, ep) => show === "s" && ep === "e9" }).finishedSeries || null, null);
 });
 
+test("a show watched on as a stream was not walked out on, nor finished with the library's last episode", () => {
+  const now = Date.parse("2026-11-10T10:00:00Z");
+  const DAY = 86400000;
+  const items = { e3: { id: "e3", showId: "s", showTitle: "Slow Horses", season: 1, episode: 3 }, s: { id: "s", type: "show", title: "Slow Horses", imdbId: "tt1" } };
+  const inp = (days, next) => ({
+    now, tzo: 0, sessions: [], findById: (id) => items[id] || null, nextEpisode: () => next,
+    progress: { e3: { position: 3000, duration: 3000, finished: true, updatedAt: now - days * DAY } },
+    titles: { "tt1:1:3": { finished: true, updatedAt: now - days * DAY, itemId: "e3" } },
+  });
+  const since = { "tt1:2:4": { position: 900, duration: 3000, updatedAt: now - DAY, itemId: "torrent|x|0" } };
+  const left = inp(20, { id: "e4" });
+  assert.equal(factsFrom(left).leftShow, "Slow Horses");
+  assert.equal(factsFrom({ ...left, titles: { ...left.titles, ...since } }).leftShow || null, null);
+  const done = inp(2, null);
+  assert.equal(factsFrom(done).finishedSeries, "Slow Horses");
+  assert.equal(factsFrom({ ...done, titles: { ...done.titles, ...since } }).finishedSeries || null, null);
+});
+
+test("a download is not 'never played' when the title was seen before it, or as another of its files", () => {
+  const now = Date.parse("2026-11-10T10:00:00Z");
+  const items = {
+    new: { id: "new", type: "movie", title: "Heat", imdbId: "tt1" }, // the file that took the place of the one that was watched
+    b: { id: "b", type: "movie", title: "Home film", copyOf: "a" }, a: { id: "a", type: "movie", title: "Home film" },
+    e: { id: "e", showId: "s", showTitle: "Show" }, s: { id: "s", type: "show", imdbId: "tt3" },
+    never: { id: "never", type: "movie", title: "Dune", imdbId: "tt2" },
+  };
+  const jobs = Object.keys(items).filter((id) => id !== "a" && id !== "s").map((id) => ({ status: "done", doneAt: new Date(now - 5 * 86400000).toISOString(), destPath: id }));
+  const f = factsFrom({
+    now, tzo: 0, sessions: [], findById: (id) => items[id] || null, idForPath: (p) => p, jobs,
+    progress: { gone: { finished: true, updatedAt: 1 }, a: { finished: true, updatedAt: 1 } },
+    titles: { tt1: { finished: true, updatedAt: 1, itemId: "gone" }, "tt3:1:1": { finished: true, updatedAt: 1, itemId: "torrent|x|0" } },
+  });
+  assert.equal(f.unwatchedDownloads, 1, "Dune");
+});
+
 test("facts read only this person's history (gathered from the live stores)", () => {
   const path = require("path");
   const stub = (rel, exports) => {
