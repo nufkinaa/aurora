@@ -160,8 +160,10 @@ test("supervised by what: read from the environment alone", () => {
   assert.equal(supervisor.detect({ AURORA_SUPERVISOR: "keeper" }), "keeper");
   assert.equal(supervisor.detect({ pm_id: "0" }), "pm2");
   assert.equal(supervisor.detect({ PM2_HOME: "/x" }), "pm2");
-  assert.equal(supervisor.detect({ INVOCATION_ID: "abc" }, false), "systemd");
-  assert.equal(supervisor.detect({ INVOCATION_ID: "abc" }, true), null, "typed into the terminal of a Linux desktop, which is a systemd unit itself");
+  assert.equal(supervisor.detect({ INVOCATION_ID: "abc" }), "systemd");
+  assert.equal(supervisor.detect({ INVOCATION_ID: "abc", MANAGERPID: "9" }, false), "systemd", "a unit of the user's own systemd");
+  assert.equal(supervisor.detect({ INVOCATION_ID: "abc", MANAGERPID: "9" }, true), null, "typed into a terminal of a Linux desktop, which is such a unit itself");
+  assert.equal(supervisor.detect({ INVOCATION_ID: "abc" }, true), "systemd", "a unit that runs it in screen or tmux");
   assert.equal(supervisor.detect({ AURORA_SUPERVISED: "1" }), "external");
   assert.equal(supervisor.detect({ AURORA_SUPERVISED: "0" }), null);
   assert.equal(supervisor.detect({ AURORA_SUPERVISOR: "keeper", INVOCATION_ID: "abc" }), "keeper", "the keeper under systemd is still the keeper");
