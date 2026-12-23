@@ -770,7 +770,7 @@ const sha = (s) => crypto.createHash("sha256").update(String(s)).digest("hex");
 const usedHandoffs = new Map(); // sha -> when used (to say "used" rather than "expired")
 
 router.get("/api/auth/google/web-callback", async (req, res) => {
-  const stateKey = String(req.query.state || "");
+  const stateKey = /^[0-9a-f]{32}$/.test(req.query.state) ? req.query.state : ""; // (it is printed into the page)
   const st = gStates.get(stateKey);
   // The window tells the page that opened it, and closes. Without one (a phone's Home
   // Screen app has a single window, and some browsers cut the tie) it goes on into
