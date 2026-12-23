@@ -68,6 +68,7 @@ jest.mock('../../src/useRouteShown', () => ({useRouteShown: () => {}}));
 
 import Settings from '../../src/screens/Settings';
 import {_personInternals, enterPerson} from '../../src/personSync';
+import {APP_VERSION} from '../../src/update';
 
 let r: TestRenderer.ReactTestRenderer;
 const all = (name: string) => r.root.findAll(n => (n.type as unknown) === name).map(n => n.props as Props);
@@ -106,6 +107,28 @@ test('signing out does not wait for a server that does not answer', async () => 
   expect(mockApi.logout).toHaveBeenCalled();
   expect(mockSession).toHaveBeenCalledWith(null);
   expect(mockSwitch).toHaveBeenCalled();
+});
+
+describe('looking for a newer version', () => {
+  const answers = (fetched: () => Promise<unknown>) => {
+    globalThis.fetch = jest.fn(fetched) as never;
+  };
+  const looked = async () => {
+    await rest('This TV');
+    await press(`Version ${APP_VERSION}`);
+    return mockToast.mock.calls.map(c => c[0]);
+  };
+  test('a server that does not answer, or cannot, is not the newest version', async () => {
+    answers(() => Promise.reject(new Error('down')));
+    expect(await looked()).toEqual(["Can't reach Aurora. Check your connection and try again."]);
+    answers(() => Promise.resolve({ok: false, status: 502}));
+    expect(await looked()).toHaveLength(2);
+    expect(mockToast).not.toHaveBeenCalledWith('You have the newest version');
+  });
+  test('the newest is the newest', async () => {
+    answers(() => Promise.resolve({ok: true, json: () => Promise.resolve({versionName: APP_VERSION})}));
+    expect(await looked()).toEqual(['You have the newest version']);
+  });
 });
 
 test('one press that is two settings is one write to the profile', async () => {

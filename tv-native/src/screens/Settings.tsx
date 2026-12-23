@@ -355,7 +355,7 @@ function ThisTv({prefs, save, navigation, newUnseen}: Shared & {newUnseen: boole
   useEffect(() => {
     let live = true;
     systemName().then(n => live && setSystem(n));
-    checkForUpdate().then(u => live && setUpdate(u));
+    checkForUpdate().then(u => live && setUpdate(u || null));
     return () => {
       live = false;
     };
@@ -365,9 +365,9 @@ function ThisTv({prefs, save, navigation, newUnseen}: Shared & {newUnseen: boole
     if (update) return openUpdate(update);
     setUpdate('asking');
     const u = await checkForUpdate();
-    setUpdate(u);
+    setUpdate(u || null);
     if (u) openUpdate(u);
-    else showToast('You have the newest version');
+    else showToast(u === null ? 'You have the newest version' : "Can't reach Aurora. Check your connection and try again.");
   };
   const names = [...new Set([system, name, ...TV_NAMES].filter((n): n is string => !!n))];
   return (

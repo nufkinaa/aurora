@@ -29,9 +29,10 @@ const cmp = (a: string, b: string) => {
 
 export type UpdateInfo = {version: string; url: string; notes?: string};
 
-export async function checkForUpdate(): Promise<UpdateInfo | null> {
+/** A newer build; null when this is the newest; undefined when the server could not say. */
+export async function checkForUpdate(): Promise<UpdateInfo | null | undefined> {
   const base = getBaseUrl();
-  if (!base) return null;
+  if (!base) return undefined;
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), 4000);
   const askedAt = Date.now(); // [analytics]
@@ -40,17 +41,17 @@ export async function checkForUpdate(): Promise<UpdateInfo | null> {
     // max-age (measured on the Streamer).
     const res = await fetch(`${base}/${isPhone() ? 'phone' : 'tv'}-version.json?t=${Date.now()}`, {signal: ctrl.signal});
     clearTimeout(t);
-    if (!res.ok) return null;
+    if (!res.ok) return res.status === 404 ? null : undefined;
     const j = (await res.json()) as {versionName?: string; notes?: string};
     tmValue('update_check', Date.now() - askedAt); // [analytics]
     if (j.versionName && cmp(runningVersion(), j.versionName) < 0) {
       updateOffered(j.versionName); // [analytics] offered → running it, across the restart
       return {version: j.versionName, url: isPhone() ? `${base}/download/phone` : `${base}/download`, notes: j.notes};
     }
+    return null;
   } catch {
     clearTimeout(t);
   }
-  return null;
 }
 
 // ---- the native half (UpdaterModule.kt) ----
