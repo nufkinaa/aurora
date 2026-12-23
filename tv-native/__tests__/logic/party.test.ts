@@ -14,6 +14,7 @@ jest.mock('../../src/realtime', () => {
 const mockToasts: string[] = [];
 jest.mock('../../src/toast', () => ({showToast: (t: string) => void mockToasts.push(t)}));
 import {createParty, joinParty, leaveParty, onPartyUpdate, party, sendPartyState, serverNow} from '../../src/party';
+import {clearProfileCaches} from '../../src/profileScope';
 const mockLine = jest.requireMock('../../src/realtime').line as {open: boolean; sent: Msg[]; hears: [string, (d: Msg) => void][]; opens: Set<() => void>; hurried: number};
 
 const hear = (type: string, d: Msg = {}) => mockLine.hears.forEach(([t, fn]) => t === type && fn({type, ...d}));
@@ -79,6 +80,41 @@ test('an answer that comes after the asking was given up: out of that party agai
   mockLine.sent.length = 0;
   await join('EFGH');
   expect(party.current?.code).toBe('EFGH');
+  expect(types()).toEqual([]);
+});
+
+test('one left for another before the server answered: its late answer is not taken for the other one', async () => {
+  const first = joinParty('ABCD').catch(e => e.message);
+  await tick(300);
+  const second = joinParty('EFGH');
+  expect(await first).toBe('replaced by a newer request');
+  hear('party_joined', {party: one('ABCD')});
+  await tick();
+  expect(party.current).toBeNull();
+  hear('party_joined', {party: one('EFGH')});
+  expect((await second).code).toBe('EFGH');
+  expect(types()).toEqual(['party_join', 'party_join']); // (going into the second is going out of the first)
+});
+
+test('two asked for while there is no line: only the last one is gone into', async () => {
+  mockLine.open = false;
+  const first = joinParty('ABCD').catch(e => e.message);
+  const second = joinParty('EFGH');
+  opened();
+  await tick();
+  expect(mockLine.sent.filter(d => d.type === 'party_join').map(d => d.code)).toEqual(['EFGH']);
+  expect(await first).toBe('replaced by a newer request');
+  hear('party_joined', {party: one('EFGH')});
+  expect((await second).code).toBe('EFGH');
+});
+
+test('the profile was left while there was no line: the next one is not taken into its party', async () => {
+  mockLine.open = false;
+  const said = joinParty('ABCD').catch(e => e.message);
+  clearProfileCaches();
+  opened();
+  await tick();
+  expect(await said).toBe('replaced by a newer request');
   expect(types()).toEqual([]);
 });
 

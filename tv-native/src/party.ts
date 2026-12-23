@@ -79,7 +79,7 @@ export const onPartyEnded = (fn: (d: {reason?: string}) => void) => (listeners.e
 export const onPartyItem = (fn: (d: {item: PartyItem; party: Party; moved?: boolean}) => void) => (listeners.item.add(fn), () => listeners.item.delete(fn));
 export const onPartyReact = (fn: (d: {emoji: string; by?: string}) => void) => (listeners.react.add(fn), () => listeners.react.delete(fn));
 
-let pending: {resolve: (p: Party) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout>} | null = null;
+let pending: {code: unknown; resolve: (p: Party) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout>} | null = null;
 const settle = (ok: boolean, value: unknown) => {
   if (!pending) return;
   const p = pending;
@@ -100,20 +100,26 @@ const line = (ms: number) =>
     const t = setTimeout(end, ms);
     hurry();
   });
+let asks = 0;
+const REPLACED = 'replaced by a newer request';
 const ask = async (msg: Record<string, unknown>, waitMs: number) => {
+  const mine = ++asks;
+  settle(false, REPLACED);
   if (!isOpen()) await line(waitMs);
+  // (another one was asked for while this one waited, or the profile was left)
+  if (mine !== asks) throw new Error(REPLACED);
   return new Promise<Party>((resolve, reject) => {
     if (!isOpen()) return reject(new Error('not connected to the server'));
-    settle(false, 'replaced by a newer request');
-    pending = {resolve, reject, timer: setTimeout(() => settle(false, "the server didn't answer"), 6000)};
+    pending = {code: msg.code, resolve, reject, timer: setTimeout(() => settle(false, "the server didn't answer"), 6000)};
     send(msg);
   });
 };
 // An answer nobody waits for any more (it came too late): out again, else the others have somebody among
-// them who is not there.
-const answered = (p: unknown) => {
-  if (pending) settle(true, p);
-  else if (!party.current) send({type: 'party_leave'});
+// them who is not there. (Left for another one before the answer: going into that one is going out of this.)
+// `code`: the one gone into, none for one just made.
+const answered = (p: Party, code?: string) => {
+  if (pending) return void (pending.code === code && settle(true, p));
+  if (!party.current) send({type: 'party_leave'});
 };
 
 /** What the others call you: the name you went in with. */
@@ -209,6 +215,7 @@ export const sendPartyReaction = (emoji: string) => {
 // A profile is left: so is its party, and a question still waiting for the
 // server's answer is dropped (profileScope.ts).
 registerProfileCache('party', () => {
+  asks++;
   settle(false, 'left the profile');
   back = false;
   pressed = null;
@@ -241,11 +248,11 @@ export const sendPartyState = (playing: boolean, position: number, kind: PartySt
   send({type: 'party_state', playing: !!playing, position: pos, kind, ...(at ? {at} : {})});
 };
 
-onMessage('party_created', d => answered(d.party));
+onMessage('party_created', d => answered(d.party as Party));
 onMessage('party_joined', d => {
-  if (!d.rejoin) return answered(d.party);
-  rejoining = false;
   const p = d.party as Party | undefined;
+  if (!d.rejoin) return p && answered(p, p.code);
+  rejoining = false;
   if (!party.current || !p || p.code !== party.current.code) return;
   const {item} = party.current;
   const led = party.role === 'host';
