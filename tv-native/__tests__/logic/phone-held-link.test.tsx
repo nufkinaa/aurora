@@ -5,17 +5,20 @@ import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 
 const LINK = 'aurora://open?a=detail&d=%7B%22id%22%3A%22a1%22%2C%22title%22%3A%22X%22%2C%22type%22%3A%22movie%22%7D';
-let mockArrive: (e: {url: string}) => void = () => {};
+// (kept on the globe: links.ts listens while it is loaded, before anything of this file is there)
+type Arrive = (e: {url: string}) => void;
+const arrive: Arrive = e => (globalThis as unknown as {mockArrive: Arrive}).mockArrive(e);
 jest.mock('react-native', () => ({
   ...jest.requireActual('./rn-stub.js'),
   Linking: {
     getInitialURL: () => Promise.resolve('aurora://open?a=detail&d=%7B%22id%22%3A%22a1%22%2C%22title%22%3A%22X%22%2C%22type%22%3A%22movie%22%7D'),
-    addEventListener: (_: string, fn: typeof mockArrive) => {
-      mockArrive = fn;
+    addEventListener: (_: string, fn: unknown) => {
+      (globalThis as {mockArrive?: unknown}).mockArrive = fn;
       return {remove: () => {}};
     },
   },
 }));
+jest.mock('@react-navigation/native', () => ({StackActions: jest.requireActual('@react-navigation/routers').StackActions}));
 let mockUp = false;
 const mockOpened: {name: string; params?: object; at: number}[] = [];
 jest.mock('../../src/rootNav', () => ({
@@ -44,9 +47,9 @@ test('the page opens as soon as the screens are up, once', async () => {
   await act(async () => jest.advanceTimersByTime(60));
   expect(mockOpened.map(o => [o.name, (o.params as {item: {id: string}}).item.id])).toEqual([['Detail', 'a1']]);
   expect(mockOpened[0].at - began).toBeLessThanOrEqual(360);
-  act(() => mockArrive({url: LINK}));
+  act(() => arrive({url: LINK}));
   expect(mockOpened.length).toBe(1);
-  act(() => mockArrive({url: LINK.replace('a1', 'b2')}));
+  act(() => arrive({url: LINK.replace('a1', 'b2')}));
   expect(mockOpened.length).toBe(2);
   jest.useRealTimers();
 });

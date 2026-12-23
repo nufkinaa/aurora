@@ -26,6 +26,7 @@ export default function Touch({p, shell}: {p: Session; shell: PhoneShell}) {
   now.current = shell;
   const [level, setLevel] = useState<Level>(null);
   const [ripples, setRipples] = useState<{key: number; x: number; y: number}[]>([]);
+  const ripple = useRef(0);
 
   const {pan, gone} = useMemo(() => {
     const taps = makeTaps();
@@ -67,7 +68,7 @@ export default function Touch({p, shell}: {p: Session; shell: PhoneShell}) {
         now.current.setFit(fit);
       } else if (what) {
         phoneNative.haptic('tick');
-        const key = Date.now();
+        const key = ++ripple.current; // (not the time: a busy phone hands over two taps in one millisecond)
         setRipples(l => [...l.slice(-2), {key, x: at.x, y: at.y}]);
         setTimeout(() => setRipples(l => l.filter(r => r.key !== key)), 620);
         p.skip(what.jump);

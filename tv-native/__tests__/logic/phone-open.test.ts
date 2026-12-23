@@ -1,7 +1,7 @@
 // How the phone's pages are opened and left: a second press while the page is still on its way opens nothing
 // twice, and "Go to Home" goes there from a page that lies over the places.
-import fs from 'fs';
-import path from 'path';
+const fs = require('fs');
+const path = require('path');
 
 const mockDid: {type: string; name?: string}[] = [];
 const mockOn: {name: string; params?: object}[] = [{name: 'Home'}];
