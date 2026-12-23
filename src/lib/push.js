@@ -182,8 +182,13 @@ const takePending = (key) => {
     delete p[key];
     store.save();
   }
-  return list;
+  return list.filter((m) => !m.until || Date.now() < m.until);
 };
+
+// How long the push service keeps the call for a phone that is off, in seconds: a day, or
+// less when all that waits is over before that (a party).
+const DAY_S = 24 * 3600;
+const keptFor = (key) => Math.max(0, ...((store.data.pending || {})[key] || []).map((m) => (m.until ? Math.min(DAY_S, Math.ceil((m.until - Date.now()) / 1000)) : DAY_S)));
 
 const tickle = async (sub, again = 0) => {
   if (Date.now() - (called.get(sub.key) || 0) < ON_ITS_WAY_MS) return;
@@ -197,7 +202,7 @@ const tickle = async (sub, again = 0) => {
       method: "POST",
       redirect: "manual", // a push service has no business sending us elsewhere
       headers: {
-        TTL: "86400",
+        TTL: String(keptFor(sub.key)),
         Urgency: "normal",
         Topic: TOPIC,
         "Content-Length": "0",
@@ -224,11 +229,12 @@ const tickle = async (sub, again = 0) => {
   }
   if (later && again < AGAIN_MS.length) setTimeout(() => {
     // (read, signed out or switched off meanwhile: nothing to call for)
-    if ((store.data.pending || {})[sub.key] && subsOf(sub.profileId).some((s) => s.key === sub.key)) tickle(sub, again + 1);
+    if (keptFor(sub.key) && subsOf(sub.profileId).some((s) => s.key === sub.key)) tickle(sub, again + 1);
   }, AGAIN_MS[again]).unref();
 };
 
 // { title, body, url, tag } waits for each of these browsers, and each is called to read it.
+// `forMs`: after that it is no longer true, and is not said.
 const tell = (subs, msg) => {
   if (!subs.length) return 0;
   store.data.pending = store.data.pending || {};
@@ -238,6 +244,7 @@ const tell = (subs, msg) => {
     url: String(msg.url || "/").slice(0, 200),
     tag: String(msg.tag || "aurora").slice(0, 60),
     at: Date.now(),
+    ...(msg.forMs ? { until: Date.now() + msg.forMs } : {}),
   };
   for (const s of subs) {
     const q = store.data.pending[s.key] || (store.data.pending[s.key] = []);

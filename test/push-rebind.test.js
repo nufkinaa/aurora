@@ -269,6 +269,35 @@ test("the push service cannot be reached as the film lands: it is asked again, u
   }
 });
 
+test("a phone that was off for the whole party is not asked into it the next morning; what else waits is said", async (t) => {
+  reset();
+  const ttl = [];
+  global.fetch = async (url, init) => { ttl.push(Number(new Headers(init.headers).get("ttl"))); return new Response(null, { status: 201 }); };
+  try {
+    push.subscribe("p-a", EP, "ua");
+    const party = { title: "Dana is watching Arrival", forMs: 2 * 3600 * 1000 };
+    push.send("p-a", party);
+    await until(() => ttl.length === 1, "the call", 5000);
+    assert.ok(ttl[0] > 7100 && ttl[0] <= 7200, `kept for the phone while the party may last: ${ttl[0]} s`);
+    assert.equal(push.takePending(keyOf(EP)).length, 1);
+
+    push.send("p-a", party);
+    push.send("p-a", { title: "Ready to watch" });
+    await until(() => ttl.length === 2, "the call", 5000);
+    const now = Date.now();
+    t.mock.method(Date, "now", () => now + 9 * 3600 * 1000);
+    assert.deepEqual(push.takePending(keyOf(EP)).map((m) => m.title), ["Ready to watch"]);
+    t.mock.restoreAll();
+    push.send("p-a", { title: "Ready to watch" });
+    await until(() => ttl.length === 3, "the call", 5000);
+    assert.equal(ttl[2], 86400);
+  } finally {
+    t.mock.restoreAll();
+    stubFetch();
+    reset();
+  }
+});
+
 test("a phone signed out from another device hears nothing more; the device that is still signed in does", () =>
   withRoutes(async (post) => {
     const lost = sessions.create("p-open", { kind: "web" });
