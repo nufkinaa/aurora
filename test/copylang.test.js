@@ -135,3 +135,22 @@ test("any other reason: a voice-over not in this person's languages goes to the 
   assert.deepEqual(copylang.sinkVoiceOver([ru, en], ["ru"]).map((s) => s.release), [HAVEN_RU, en.release]);
   assert.equal(copylang.sinkVoiceOver([ru, en], ["ru"])[0].recommended, true);
 });
+
+test("an episode's language stands between its number and the technical words", () => {
+  const says = (release) => copylang.languagesOf(src(release)).join();
+  assert.equal(says("Dark.Matter.S01E01.GERMAN.DL.1080p.WEB.x264-GRP"), "de");
+  assert.equal(says("Dark Matter S01E01 iTA ENG 1080p WEB-DL"), "it,en");
+  assert.equal(says("Dark.Matter.S01E01.Are.You.Happy.FRENCH.720p.HDTV"), "fr");
+  assert.equal(says("Dark.Matter.1x01.SPANISH.HDTV"), "es");
+  assert.equal(says("Dark.Matter.S01.GERMAN.1080p.WEB"), "de");
+  assert.equal(says("Dark.Matter.S01E01.KOR.SUB.1080p.WEB"), "", "its subtitles");
+  // the episode's own name is not a language, with a year in front or without
+  assert.equal(says("Supernatural.S06E15.The.French.Mistake.1080p.BluRay"), "");
+  assert.equal(says("Supernatural.2005.S06E15.The.French.Mistake.1080p.BluRay"), "");
+  assert.equal(says("The.German.Doctor.S01E02.1080p.WEB"), "");
+  assert.equal(copylang.voiceOverOf(src("Dark.Matter.S01E01.MVO.1080p.WEB")), "ru");
+
+  const fit = copylang.fitFor({ copy: ["rus"], original: "en" });
+  const out = copylang.arrange([src("Dark.Matter.S01E01.GERMAN.1080p.WEB", { seeders: 900 }), src("Dark.Matter.S01E01.1080p.WEB")], fit);
+  assert.deepEqual(out.streams.map((s) => `${s.release} ${s.langFit}`), ["Dark.Matter.S01E01.1080p.WEB unknown", "Dark.Matter.S01E01.GERMAN.1080p.WEB other"]);
+});
