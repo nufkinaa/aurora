@@ -337,6 +337,24 @@ test("More like this: a child's row is what fits of all that is known, not what 
   } finally { similar.similar = real; }
 }));
 
+test("Home asks for the age of a title it has to leave out for having none", withServer("closed", async (srv) => {
+  await family();
+  const S = signIn("mum");
+  const discover = require("../src/media/discover");
+  const real = { trendingCached: discover.trendingCached, trending: discover.trending, warmCertificate: discover.warmCertificate };
+  const asked = new Set();
+  discover.trending = async () => null;
+  discover.trendingCached = () => ({ movies: [{ type: "movie", imdbId: "tt7800001", title: "Brand new", poster: "p" }], shows: [{ type: "show", imdbId: "tt7800002", title: "New show", poster: "p" }] });
+  discover.warmCertificate = (type, id) => { if (type) asked.add(`${type} ${id}`); }; // (without a type it asks for nothing it has not met before)
+  try {
+    await srv.call("POST", "/api/profiles/mum/child-mode", { maxAge: 7, newPasscode: "2468" }, S);
+    const home = await srv.call("GET", "/api/home?profile=mum", null, S);
+    assert.equal(home.status, 200);
+    assert.equal(JSON.stringify(home.body).includes("Brand new"), false);
+    assert.deepEqual([...asked].sort(), ["movie tt7800001", "series tt7800002"]);
+  } finally { Object.assign(discover, real); }
+}));
+
 test("an address in capitals, or with a slash at its end, is filtered like any other", withServer("closed", async (srv) => {
   await family();
   const S = signIn("mum");
