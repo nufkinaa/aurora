@@ -20,7 +20,7 @@ class RelaunchReceiver : BroadcastReceiver() {
       prefs.edit().remove(UpdaterModule.KEY_RELAUNCH).apply()
       if (at <= 0L || System.currentTimeMillis() - at > 3 * 60 * 1000L) return
       val launch = Intent(context, MainActivity::class.java)
-      launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+      launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) // (they may have opened it already: that one stays)
       context.startActivity(launch)
     } catch (_: Exception) {}
   }
