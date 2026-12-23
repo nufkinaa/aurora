@@ -612,6 +612,8 @@ module.exports = {
   pin: (id, on, about) => instance().pin(id, on, about),
   setSettings: (body) => instance().setSettings(body),
   settings: () => instance().settings(),
+  // "Always keep it": is this film, show or episode (library id) pinned by the admin?
+  isPinned: (id) => !!(id && instance()._data().pins[id]),
   totalsOf,
   make,
   _internals: {

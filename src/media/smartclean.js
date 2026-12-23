@@ -9,6 +9,7 @@
 //   - nobody else is part-way through it, or a few episodes before it (COMING_*);
 //   - nobody is playing the file right now (lib/fileinuse.js), and it is not on its
 //     way to another drive (lib/busyfiles.js);
+//   - the admin did not pin the show or the episode ("Always keep it", media/untouched.js);
 //   - the person did not switch this off (prefs.smartCleanup === false).
 // Deletion goes through libfiles.deleteVideoFile, which refuses anything outside a library root.
 const path = require("path");
@@ -108,6 +109,14 @@ const orderOf = (imdbId) => {
   }
 };
 
+// "Always keep it" on the admin's page of the show (or of the episode).
+const pinned = (abs) => {
+  const untouched = require("./untouched");
+  const id = scanner.idForPath(abs);
+  const item = id && scanner.findById(id);
+  return untouched.isPinned(id) || untouched.isPinned(item && item.showId);
+};
+
 const sweep = async ({ now = Date.now(), tight = isTight } = {}) => {
   const jobs = downloads.smartOnDisk().filter((j) => j.imdbId);
   if (!jobs.length) return { cleaned: [] };
@@ -141,7 +150,7 @@ const sweep = async ({ now = Date.now(), tight = isTight } = {}) => {
       now,
     });
     // (half-way to another drive it would come back there, or the move would fail)
-    if (!verdict.clean || busyWhy(job.destPath)) continue;
+    if (!verdict.clean || busyWhy(job.destPath) || pinned(job.destPath)) continue;
     try {
       const r = libfiles.deleteVideoFile(job.destPath, roots, config.SUBTITLE_EXTENSIONS);
       gone.push(job.destPath);
