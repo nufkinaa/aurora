@@ -196,14 +196,17 @@ export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnd
   const [jobsKnown, setJobsKnown] = useState(false);
   const [admin, setAdmin] = useState(adminWord());
   const jobsNow = useRef(jobs);
+  const jobsDrawn = useRef(jobs);
   const ended = useRef(onEnded);
   ended.current = onEnded;
   const keep = useCallback((next: MyDownload[]) => {
-    const was = jobsNow.current;
-    // (the server says how far every second: only what the page can show draws it again)
+    const was = jobsDrawn.current;
+    // (the server says how far every second: only what is seen to be another than what stands there draws it again)
     const same = was.length === next.length && next.every((j, i) => j.id === was[i].id && whenWords(j) === whenWords(was[i]) && Math.abs((shareOf(j) || 0) - (shareOf(was[i]) || 0)) < 0.005);
     jobsNow.current = next;
-    if (!same) setJobs(next);
+    if (same) return;
+    jobsDrawn.current = next;
+    setJobs(next);
   }, []);
   // (each keeps its place: with two on their way, moved to the end every second, the page was drawn every time)
   const put = useCallback((j: MyDownload) => keep(jobsNow.current.some(x => x.id === j.id) ? jobsNow.current.map(x => (x.id === j.id ? j : x)) : [...jobsNow.current, j]), [keep]);

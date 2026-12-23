@@ -389,6 +389,21 @@ describe('a show that is here', () => {
     await flush(6000);
     plays('e3');
   });
+  test('a long download, less each time than can be seen: its light moves all the same', async () => {
+    const job = {id: 'j1', status: 'downloading', progress: 0.5, etaSec: 36000, mine: true, imdbId: 'tt7654321', season: 2, episode: 1};
+    server.jobs = [job];
+    let share = 0;
+    const Probe = () => {
+      share = useTitle(card as never, 'p1', true, () => {}).jobs[0]?.progress || 0;
+      return null;
+    };
+    await act(async () => {
+      tree = TestRenderer.create(<Probe />);
+    });
+    await flush();
+    for (let i = 1; i <= 50; i++) await act(async () => mockSocket.hear.download_update({job: {...job, progress: 0.5 + i * 0.002}}));
+    expect(share).toBeGreaterThan(0.59);
+  });
   test('two episodes on their way: how far each is draws the page only when it shows', async () => {
     const jobs = [1, 2].map(n => ({id: `j${n}`, status: 'downloading', progress: 0.5, etaSec: 600, mine: true, imdbId: 'tt7654321', season: 2, episode: n}));
     server.jobs = jobs;
