@@ -27,6 +27,7 @@ const crypto = require("crypto");
 
 const SEC = 1000;
 const DAY = 86400 * SEC;
+const CHECK_FILES = 25;
 const size = (b) => (b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(b / 1e6))} MB`);
 
 module.exports = (ctx) => {
@@ -248,18 +249,22 @@ module.exports = (ctx) => {
         continue;
       }
       if (cur.phase === "verifying") {
-        const srcs = cur.files.map((f) => path.join(cur.src, f.rel));
-        const dsts = cur.files.map((f) => path.join(cur.temp, f.rel));
+        // (a few at a time: the names go to the child on its command line, which holds 32,000
+        // letters on Windows, and it has one step's time to read their ends)
+        const files = cur.files.slice(cur.checked || 0, (cur.checked || 0) + CHECK_FILES);
+        const srcs = files.map((f) => path.join(cur.src, f.rel));
+        const dsts = files.map((f) => path.join(cur.temp, f.rel));
         const a = await ask(cur.from, "ends", { paths: srcs }, L.stepTimeoutMs);
         const b = await ask(cur.to, "ends", { paths: dsts }, L.stepTimeoutMs);
         if (!a || !a.ok || !b || !b.ok) return pause(cur, "a drive did not answer while the copy was checked");
-        const bad = cur.files.find((f, i) => {
+        const bad = files.find((f, i) => {
           const x = a.result[srcs[i]];
           const y = b.result[dsts[i]];
           return !x || !y || x.error || y.error || x.size !== y.size || x.head !== y.head || x.tail !== y.tail;
         });
         if (bad) return abandon(cur, `the copy of ${bad.rel} did not match`, { skipDays: 1 });
-        cur.phase = "landing";
+        cur.checked = (cur.checked || 0) + files.length;
+        if (cur.checked >= cur.files.length) cur.phase = "landing";
         ctx.save();
         continue;
       }

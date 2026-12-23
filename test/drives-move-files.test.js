@@ -94,3 +94,17 @@ test("an episode that lands in a show while it is being moved is not deleted wit
   assert.deepEqual(fs.readdirSync(path.join(lib(B, "Shows"), "A Show/Season 01")).sort(), ["A Show S01E01.en (moved).srt", "A Show S01E01.en.srt", "A Show S01E01.mkv", "A Show S01E02.he.srt", "A Show S01E02.mkv"]);
   assert.deepEqual(fs.readdirSync(lib(A, "Shows")), [], "nothing is left on the old drive");
 });
+
+test("a show of hundreds of files moves: its copy is checked a few files at a time", { timeout: 120000 }, async () => {
+  const name = "A Show With A Very Long Name That Goes On For A Good While So That Its Paths Are Long (1989)";
+  await start(() => { for (let i = 1; i <= 260; i++) put(lib(A, "Shows"), `${name}/Season 01/${name} S01E${i} 1080p WEB-DL Some Group.mkv`, `episode ${i}`); });
+  const asked = [];
+  drives.deps.ask = async (op, args, ...rest) => { // (the copy itself is not what is tested here: 260 children)
+    if (op === "copy") { fs.mkdirSync(path.dirname(args.dst), { recursive: true }); fs.copyFileSync(args.src, args.dst); return { ok: true, result: { done: true, copied: fs.statSync(args.src).size } }; }
+    if (op === "ends") asked.push(JSON.stringify(args).length);
+    return realAsk(op, args, ...rest);
+  };
+  await empty();
+  assert.equal(fs.readdirSync(path.join(lib(B, "Shows"), name, "Season 01")).length, 260);
+  assert.ok(Math.max(...asked) < 25000, `${Math.max(...asked)} letters on one command line`);
+});
