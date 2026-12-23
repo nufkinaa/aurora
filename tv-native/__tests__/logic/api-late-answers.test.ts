@@ -53,3 +53,44 @@ test('the refusal of the credentials before the new password does not ask for a 
   expect(await late).toMatchObject({status: 401, passwordResetRequired: true});
   expect(heard).toEqual([]);
 });
+
+test('whom an answer was filtered for is noted for the profile it was asked as', async () => {
+  onAudienceChange((who, said) => heard.push(`${who}:${said}`));
+  setActiveProfile('child');
+  queue({status: 200, body: '{"items":[]}', headers: {'X-Aurora-Kids': '7'}});
+  await api.popular('child');
+  expect(audienceOf('child')).toBe('kids:7');
+  // the grown-up's list is still on its way when the child's profile is opened
+  setActiveProfile('grown');
+  queue({status: 200, body: '{"genres":[]}', after: 20});
+  const late = api.catalogGenres('movie');
+  setActiveProfile('child');
+  await late;
+  expect(audienceOf('child')).toBe('kids:7');
+  expect(audienceOf('grown')).toBe('all');
+  expect(heard).toEqual([]);
+});
+
+test('/api/me, which no filter touches, does not say that a child became a grown-up', async () => {
+  onAudienceChange((who, said) => heard.push(`${who}:${said}`));
+  setActiveProfile('kid');
+  queue({status: 200, body: '{"liked":[],"disliked":[]}', headers: {'X-Aurora-Kids': '7'}});
+  await api.taste('kid');
+  queue({status: 200, body: '{"authMode":"closed","user":{"profileId":"kid","kids":{"maxAge":7}}}'});
+  await api.me();
+  expect(audienceOf('kid')).toBe('kids:7');
+  expect(heard).toEqual([]); // (heard: the app asks for every profile again)
+});
+
+test('/api/me is the first to hear that the account was put into children mode elsewhere: the app is told', async () => {
+  onAudienceChange((who, said) => heard.push(`${who}:${said}`));
+  setActiveProfile('p9');
+  queue({status: 200, body: '{"liked":[],"disliked":[]}'});
+  await api.taste('p9');
+  queue({status: 200, body: '{"authMode":"closed","user":{"profileId":"p9","kids":{"maxAge":7}}}'});
+  await api.me();
+  // (and the next answer, filtered, is nothing new)
+  queue({status: 200, body: '{"liked":[],"disliked":[]}', headers: {'X-Aurora-Kids': '7'}});
+  await api.taste('p9');
+  expect(heard).toEqual(['p9:kids:7']);
+});

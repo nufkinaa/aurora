@@ -80,27 +80,29 @@ export const getActiveProfile = () => activeProfile;
 // "kids:<age>" when it filtered them (its kids gate sends X-Aurora-Kids on
 // every answer it filters — src/lib/kids.js), "all" when it did not. Read
 // off any answer the gate covers (everything under /api/ but the admin,
-// sign-in and kids routes), for the profile the request named (in its path,
-// else X-Profile). Home's snapshot (homeSnapshot.ts) is only painted for the
+// sign-in and kids routes, and /api/me, which says it in words), for the
+// profile the request named (in its path, else the X-Profile it was sent
+// with). Home's snapshot (homeSnapshot.ts) is only painted for the
 // audience the profile has now. Keyed by profile: never read for another.
 const audiences = new Map<string, string>();
 const PROFILE_PATH = /^\/api\/profiles\/([^/?]+)/;
-function noteAudience(path: string, res: Response) {
+function noteAudience(who: string, kids: string | null) {
+  const said = kids ? `kids:${kids}` : 'all';
+  const was = audiences.get(who);
+  audiences.set(who, said);
+  // (children mode: an answer for the profile this app is in that is
+  // filtered differently from the last one — the account went into or out
+  // of children mode while the socket was not listening; childMode.ts asks)
+  if (was !== undefined && was !== said && who === activeProfile && audienceCb) {
+    try { audienceCb(who, said); } catch {}
+  }
+}
+function readAudience(path: string, res: Response, sentAs: string | null) {
   try {
-    if (!path.startsWith('/api/') || /^\/api\/(admin|auth|kids)(\/|$|\?)/.test(path)) return;
+    if (!path.startsWith('/api/') || /^\/api\/(admin|auth|kids|me)(\/|$|\?)/.test(path)) return;
     const m = PROFILE_PATH.exec(path);
-    const who = m ? decodeURIComponent(m[1]) : activeProfile;
-    if (!who) return;
-    const kids = res.headers && typeof res.headers.get === 'function' ? res.headers.get('x-aurora-kids') : null;
-    const said = kids ? `kids:${kids}` : 'all';
-    const was = audiences.get(who);
-    audiences.set(who, said);
-    // (children mode: an answer for the profile this app is in that is
-    // filtered differently from the last one — the account went into or out
-    // of children mode while the socket was not listening; childMode.ts asks)
-    if (was !== undefined && was !== said && who === activeProfile && audienceCb) {
-      try { audienceCb(who, said); } catch {}
-    }
+    const who = m ? decodeURIComponent(m[1]) : sentAs;
+    if (who) noteAudience(who, res.headers && typeof res.headers.get === 'function' ? res.headers.get('x-aurora-kids') : null);
   } catch {}
 }
 let audienceCb: ((profileId: string, said: string) => void) | null = null;
@@ -1145,7 +1147,8 @@ async function send(path: string, options: RequestInit = {}, allow304 = false, q
   const [sentToken, sentSession] = [token, session];
   if (token) headers['X-Profile-Token'] = token;
   if (session) headers['X-Session'] = session;
-  if (activeProfile) headers['X-Profile'] = activeProfile;
+  const sentAs = activeProfile;
+  if (sentAs) headers['X-Profile'] = sentAs;
   // [auth-round] which app is asking: the server keeps it on a new session
   // (a TV session never changes a password without the old one).
   headers['X-Aurora-App'] = isPhone() ? 'phone' : 'tv';
@@ -1188,7 +1191,7 @@ async function send(path: string, options: RequestInit = {}, allow304 = false, q
   // the server answers again: the play marks held while it did not go now
   // (304 is an answer too: at rest on Home there is hardly another)
   if ((res.ok || res.status === 304) && heldMarks.length) setTimeout(flushHeldMarks, 0);
-  if (res.ok) noteAudience(path, res);
+  if (res.ok) readAudience(path, res, sentAs);
   if (!res.ok && !(allow304 && res.status === 304)) {
     httpFailed(options.method, path, res.status); // [analytics] "GET /api/item/:id → 404", counted
     // The server writes its error bodies for viewers ("too many attempts —
@@ -2174,7 +2177,7 @@ export const api = {
       passwordResetRequired?: boolean;
       resetProfile?: {id: string; name: string; avatar?: string | null; color?: string | null} | null;
     }>('/api/me');
-    if (r.user?.profileId && r.user.kids !== undefined) audiences.set(r.user.profileId, r.user.kids ? `kids:${r.user.kids.maxAge}` : 'all');
+    if (r.user?.profileId && r.user.kids !== undefined) noteAudience(r.user.profileId, r.user.kids ? String(r.user.kids.maxAge) : null);
     return r;
   },
   // Username OR email + the profile's password.
