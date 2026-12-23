@@ -113,7 +113,7 @@ const tvmazeShow = async (imdbId, want) => {
   if (!s || !s.id) return null;
   // the episode somebody waits for, beside the show's own cast: buildEpisode finds it asked for
   if (want) quiet(tvmazeEpisode(s.id, want.season, want.episode));
-  const cast = (await quiet(getJson(`https://api.tvmaze.com/shows/${s.id}/cast`))) || [];
+  const cast = await quiet(getJson(`https://api.tvmaze.com/shows/${s.id}/cast`));
   return {
     id: s.id,
     rating: s.rating && s.rating.average ? s.rating.average : null,
@@ -121,7 +121,8 @@ const tvmazeShow = async (imdbId, want) => {
     status: s.status || null,
     premiered: s.premiered || null,
     ended: s.ended || null,
-    cast: cast.map((c) => ({
+    // (null: it did not say, which is not an empty cast)
+    cast: cast && cast.map((c) => ({
       name: c.person && c.person.name,
       role: c.character && c.character.name,
       photo: (c.person && c.person.image && c.person.image.medium) || (c.character && c.character.image && c.character.image.medium) || null,
@@ -212,7 +213,7 @@ const household = (keys) => {
 
 // ---------- assembly ----------
 // An anthology is a series with (almost) no regular cast: every episode brings its own.
-const isAnthology = (regulars) => (regulars || []).length < 3;
+const isAnthology = (regulars) => regulars.length < 3;
 
 const crewLine = (crew, jobs) => [...new Set(crew.filter((c) => jobs.some((j) => new RegExp(j, "i").test(c.job || ""))).map((c) => c.name))];
 
@@ -228,7 +229,7 @@ const buildTitle = async (type, imdbId, want = null) => {
   const sourced = isShow ? (tv && tv.cast) || [] : (tm && tm.cast) || wd || [];
   // Only a series TVMaze actually answered for can be called an anthology —
   // a failed lookup is not an empty cast.
-  const anthology = isShow && !!tv && isAnthology(tv.cast);
+  const anthology = isShow && !!tv && !!tv.cast && isAnthology(tv.cast);
   // An anthology has no cast of its own: the names Cinemeta bills are just
   // some episode's actors, and belong to that episode's list, not the show's.
   const cast = anthology ? [] : mergePeople(billedFirst([...sourced, ...cm.billed.map((name) => ({ name }))], cm.billed));
