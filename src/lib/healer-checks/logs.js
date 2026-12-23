@@ -183,7 +183,8 @@ const live = { cursor: 0, events: [], fresh: [], roundAt: 0, news: [] };
 // `o`: { logbuffer, store, now }, for the tests.
 const pass = (o = {}) => {
   const now = o.now || Date.now();
-  if (!o.force && live.roundAt && now - live.roundAt < 5000) return live;
+  if (!o.force && live.roundAt && Math.abs(now - live.roundAt) < 5000) return live;
+  if (now < live.roundAt) live.events = []; // (the clock was put back: what is dated after now would be news until then)
   const logbuffer = o.logbuffer || require("../logbuffer");
   const st = o.store || require("./store").get();
   const rows = logbuffer.read({ level: "warn", sinceId: live.cursor, limit: 1500 }); // newest first

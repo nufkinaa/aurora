@@ -266,6 +266,17 @@ test("the offenders and trend checks phrase what the pure parts found", async ()
   assert.equal((await logs.checkErrorTrend(t.ctx())).status, "ok");
 });
 
+test("a clock that was three hours fast is put right: the log is read on, and what was in it is not the last quarter of an hour for three hours", async () => {
+  const boom = (t) => ({ t, msg: "Failed to save C:\\elia\\aurora\\data\\profiles.json: EBUSY" });
+  const f = fresh([boom(NOW + 3 * HOUR - MIN)]);
+  const at = (now) => f.ctx({ now, force: false });
+  assert.equal((await logs.checkErrors(at(NOW + 3 * HOUR))).findings.length, 1);
+  const fixed = await logs.checkErrors(at(NOW));
+  assert.deepEqual([fixed.status, fixed.findings], ["ok", []]);
+  f.logbuffer.push(boom(NOW + MIN));
+  assert.equal((await logs.checkErrors(at(NOW + 2 * MIN))).findings.length, 1, "what goes wrong now is seen now");
+});
+
 test("the pass reads the log once per line, files problem lines under their hour, and leaves routine lines out", () => {
   const f = fresh([
     { t: NOW - 2 * HOUR, msg: "[aria2] daemon exited (code 1)" },

@@ -685,7 +685,7 @@ const maybeNotify = (id, name, result, send = sendAlert) => {
   const now = Date.now();
   if (result.status === "fail" && prev.status !== "fail") {
     if (result.quiet) return;
-    if (now - prev.at > NOTIFY_COOLDOWN_MS) {
+    if (Math.abs(now - prev.at) > NOTIFY_COOLDOWN_MS) { // (abs: the clock may have been put back since)
       send(`Aurora healer: ${name}`, alertBody(result));
       tell(id, "fail", now);
     }

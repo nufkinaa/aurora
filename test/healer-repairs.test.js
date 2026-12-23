@@ -353,6 +353,23 @@ test("alerts: a check that could not answer, or had nothing to judge by, is not 
   unwire();
 });
 
+test("alerts: a clock that was hours fast and is put right does not keep the next fault quiet for as long", async (t) => {
+  wire();
+  const state = healer._internals.state;
+  const real = Date.now;
+  let ahead = 3 * HOUR;
+  Date.now = () => real() + ahead;
+  t.after(() => { Date.now = real; state.notified.clear(); unwire(); });
+  state.notified.clear();
+  const sent = [];
+  const say = (status) => healer.run({ checks: [["temp", "Temporary files", "Library & data", async () => ({ status, summary: status })]], send: (title) => sent.push(title) });
+  await say("fail");
+  await say("ok");
+  ahead = 0; // (Windows has asked the time)
+  await say("fail");
+  assert.deepEqual(sent, ["Aurora healer: Temporary files", "Aurora healer: Temporary files recovered", "Aurora healer: Temporary files"]);
+});
+
 test("alerts: a restart does not say the same fault again, and still says when it is over", async () => {
   wire();
   const file = require.resolve("../src/lib/healer");
