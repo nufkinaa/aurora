@@ -478,6 +478,16 @@ describe('a show with two seasons, all of the first here', () => {
     await act(async () => cardOf('S1 Name 3').onLongPress());
     expect(pressable('Watched up to here')).toHaveLength(1);
   });
+  test('the watched ones are taken off the disk while the remote is on the episodes, and the catalogue knows none: the page stays', async () => {
+    server.meta = {type: 'show', title: 'The Show', seasons: []};
+    await open(card);
+    expect(names()).toEqual([expect.stringContaining('S1 Name 3')]);
+    await act(async () => cardOf('S1 Name 3').onFocusChange(true));
+    server.item = () => ({id: 's1', type: 'show', title: 'The Show', imdbId: 'tt7', seasons: [{number: 1, episodes: [{id: 'e3', episode: 3, title: 'S1 Name 3', duration: 3000}]}]});
+    await act(async () => mockSocket.hear.library_updated({}));
+    await flush(1500);
+    expect(names()).toEqual([expect.stringContaining('S1 Name 3')]);
+  });
   test('the story under the episodes comes with the catalogue, however late', async () => {
     let answer = () => {};
     (api as never as Any).discoverMeta = () => new Promise(r => (answer = () => r(server.meta)));

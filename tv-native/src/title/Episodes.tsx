@@ -114,7 +114,9 @@ export default function Episodes({
   const marked = useRef(false);
   const season = (marked.current && holdsFocus() && t.seasons.find(s => s.number === kept.current.number)) || page.season;
   const number = season ? season.number : -1;
-  const fold = !season || open === number ? 0 : kept.current.number === number && holdsFocus() ? kept.current.n : foldAt(t, state, season, place);
+  // (unless what it holds has gone from the server meanwhile)
+  const keeps = kept.current.number === number && holdsFocus() && kept.current.n < (season?.episodes.length || 0);
+  const fold = !season || open === number ? 0 : keeps ? kept.current.n : foldAt(t, state, season, place);
   kept.current = {number, n: fold};
 
   const cards = useMemo((): Card[] => {
