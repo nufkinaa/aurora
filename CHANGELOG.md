@@ -4,6 +4,15 @@ Shown inside the app under What's new. Newest first; one "## version — date"
 heading per release, plain bullets under it. Releases before 1.15.31 are in this
 file's git history.
 
+## 1.16.2 — 2026-12-23
+
+The website on an iPhone and an iPad.
+
+- **Every line of a menu that leads to a page works again**: hold a poster or press its three dots, then Play, Resume, Details or Episodes. On an iPhone they opened the page and left it again in the same moment.
+- **Menus and sheets are drawn whole.** Safari blurred only a part of what lay behind them, so posters showed through the words.
+- **The finger that held a card** no longer presses what has come up under it, and a press beside a menu only closes the menu.
+- **A press that rolls a little** counts as a press, not as a pull.
+
 ## 1.16.1 — 2026-12-23 (TV 6.0.1, phone 2.0.1)
 
 The last round of testing: somebody with fresh eyes walked through the website, the phone, the TV and the admin page, and this is what they stumbled over.
