@@ -4,6 +4,7 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {api, HeroItem, SearchAnswer, SearchPerson} from './api';
 import {Finds, grown, isSentence, isSure, viewOf} from './finds';
+import {isPhone} from './formFactor';
 import {useMe} from './navSection';
 import {registerProfileCache} from './profileScope';
 import {runSearch, SettleNote} from './searchFlow';
@@ -13,7 +14,9 @@ import {track} from './usage';
 const TYPING = 150; // after the last letter
 const HOLD = 900; // a weak first answer waits this long for the catalogue's
 const HOLD_SENTENCE = 3000; // …and a sentence longer: it may be a title's whole name
-const THINK = 1100; // a sentence left standing this long is a question
+// A sentence left standing this long is a question. (With a remote a letter takes a second or two, and the
+// recommender answers ten questions a minute.)
+const think = () => (isPhone() ? 1100 : 3000);
 
 export type Films = {title: string; items: HeroItem[]; state: 'asking' | 'there' | 'failed' | 'busy'};
 export type Found = {
@@ -97,6 +100,7 @@ export function useSearch(profileId: string) {
       let late: ReturnType<typeof grown>['late'] = null;
       let asked: Promise<boolean> | null = null;
       let ask = false; // the sentence is a question, once there is a page to answer it on
+      const stands = Date.now() + (sent ? 0 : think());
       const add = (more: Partial<Found>) => setFound(f => f && {...f, ...more});
 
       const films = async () => {
@@ -107,6 +111,8 @@ export function useSearch(profileId: string) {
           let items = answers.get(text);
           if (!items) {
             say('asking');
+            const rest = stands - Date.now();
+            if (rest > 0) await new Promise<void>(ok => after(ok, rest));
             items = (await api.aiRecommend(text, 50, 'any', 'any')).items || [];
             answers.set(text, items);
           }
@@ -148,7 +154,7 @@ export function useSearch(profileId: string) {
                   ask = true;
                   if (finds) askFilms();
                 },
-                sent || answers.has(text) ? 0 : THINK,
+                answers.has(text) ? 0 : stands - Date.now(),
               );
             }
           } else if (finds) {

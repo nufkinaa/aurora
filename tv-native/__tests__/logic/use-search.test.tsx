@@ -130,6 +130,19 @@ test('a sentence is asked of the recommender, but not for a child', async () => 
   expect([mockThink.mock.calls.length, s.found!.films, s.found!.note]).toEqual([0, null, 'none']);
 });
 
+test('a sentence typed with a remote is one question, not one for every letter', async () => {
+  server(answer([title('family', 480)]), null);
+  mockThink.mockResolvedValue({items: [{id: 'paddington'}]});
+  const q = 'something funny for the family';
+  for (let n = 20; n <= q.length; n++) {
+    await type(q.slice(0, n));
+    await pass(2000);
+  }
+  expect([mockThink.mock.calls.length, s.found!.films?.state]).toEqual([0, 'asking']);
+  await pass(1200);
+  expect([mockThink.mock.calls.map(c => c[0]), s.found!.films?.state]).toEqual([[q], 'there']);
+});
+
 test('no answer from the server is said as that, never as "no results"', async () => {
   mockAsk.mockRejectedValue(new Error('down'));
   await type('dune', {sent: true});
