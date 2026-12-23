@@ -1,5 +1,5 @@
 // App-wide state: active profile, cached library, playback progress.
-import { api, setAuthToken, forgetWarm, historyWritten, etagOf, SAME } from "./api.js";
+import { api, setAuthToken, forgetWarm, historyWritten, writesSettled, etagOf, SAME } from "./api.js";
 import { personPrefsFor, boxFrom } from "./personprefs.js";
 import { playerOptionsFor } from "./playerOptions.js"; // [player-options]
 import { ls, playerPrefs, rememberProfile } from "./store.js";
@@ -243,11 +243,18 @@ const untouched = () => progressAge() < Infinity && progressRead.wrote === histo
 export const refreshProgress = async () => {
   if (!state.profile) return false;
   const pid = state.profile.id;
-  const wrote = historyWritten();
   let read = false;
   try {
-    const said = await api.profileState(pid, untouched() ? progressRead.tag : null);
-    if (!state.profile || state.profile.id !== pid) return false; // the profile changed while this was on its way
+    let said, wrote;
+    // A title rated or marked while the answer was on its way is not in it: asked again, once that
+    // has arrived, or the press would vanish from the screen.
+    for (let n = 0; n < 4; n++) {
+      if (n) await writesSettled();
+      wrote = historyWritten();
+      said = await api.profileState(pid, untouched() ? progressRead.tag : null);
+      if (!state.profile || state.profile.id !== pid) return false; // the profile changed while this was on its way
+      if (wrote === historyWritten()) break;
+    }
     if (said === SAME) { progressRead.at = Date.now(); return true; }
     progressRead = { at: Date.now(), profile: pid, tag: etagOf(said), wrote };
     const { progress, ratings, likedGenres, episodeProgress, streamProgress } = said;
