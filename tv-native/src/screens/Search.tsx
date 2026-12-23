@@ -78,8 +78,11 @@ export default function Search({navigation, route}: NativeStackScreenProps<RootS
   );
   useFocusFallback(spare as React.RefObject<Node>);
   // What was sent off (OK, a line of the page, the microphone) lands on its answer. The microphone
-  // holds the focus meanwhile: the field would open the keyboard again.
+  // holds the focus meanwhile: the field would open the keyboard again. Who leaves it is somewhere else by now.
   const jump = useRef(false);
+  const micFocus = useCallback((on: boolean) => {
+    if (!on) jump.current = false;
+  }, []);
   const finds = found?.finds;
   const something = !!found && (!!finds?.lead || !!finds?.person || !!finds?.list.length || !!found.tail.length || !!found.films?.items.length);
   const land = useCallback(() => {
@@ -177,7 +180,7 @@ export default function Search({navigation, route}: NativeStackScreenProps<RootS
           placeholder="Movies, shows, people"
           style={styles.input}
         />
-        <Btn uiId="search.voice" ref={mic} icon={voice.on ? 'close' : 'mic'} label={voice.on ? 'Stop' : 'Speak'} hasTVPreferredFocus={ready} onPress={voice.press} />
+        <Btn uiId="search.voice" ref={mic} icon={voice.on ? 'close' : 'mic'} label={voice.on ? 'Stop' : 'Speak'} hasTVPreferredFocus={ready} onPress={voice.press} onFocusChange={micFocus} />
       </View>
       {speaking ? (
         <View style={styles.voice}>
