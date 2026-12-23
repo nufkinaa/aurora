@@ -54,6 +54,10 @@ Everything is quicker, on every device, and Aurora is at home on a tablet. No pi
 - **It no longer stands still** while a film lands, thirty people come home at once, or the lists are made: those are done a few milliseconds at a time. Its longest pause on a busy evening fell from 160 to 60 ms.
 - **A finished download is in the library at once**, copied 3 to 12 times faster on Windows; poster and subtitles follow.
 - **A damaged place in a film** no longer stops it or plays twice.
+## 1.16.3 — 2026-12-23
+
+- **Signing in with Google is finished only by the browser that began it.** Update soon if people sign in to your server with Google.
+- **Google sign-in in an iPhone's Home Screen app** comes back to Aurora by itself, and a sign-in that failed says so with a way back.
 
 ## 1.16.2 — 2026-12-23
 
