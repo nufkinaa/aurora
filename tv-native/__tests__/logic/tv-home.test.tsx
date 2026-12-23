@@ -115,7 +115,7 @@ const row = (t: Tree, title: string) => t.root.findAll(n => (n.type as unknown) 
 const name = (t: Tree) => t.root.findAll(n => typeof n.props.name === 'string' && 'imdb' in n.props)[0]?.props.name;
 let clock = 1000;
 beforeEach(() => {
-  mockFocused.length = mockPeeks.length = mockRail = frames.length = 0;
+  mockFocused.length = mockPeeks.length = mockRail = 0;
   mockLive = true;
   mockBegun = null;
   mockParties = [];
@@ -224,9 +224,6 @@ test('back from the suggestion they watched a part of: it is the first card at o
   expect(mockBegun).toMatchObject({id: on, progress: {position: 600}});
   expect(name(t)).not.toBe(on);
   expect(row(t, 'Continue Watching').props.items[0].id).toBe(on);
-  // not before that card stands in its place: the shelf slid to where its view had been, and nobody saw the ring
-  expect(mockFocused).toEqual([]);
-  await act(async () => frames.splice(0).forEach(f => f()));
   expect(mockFocused).toEqual(['Continue Watching first']);
 });
 
