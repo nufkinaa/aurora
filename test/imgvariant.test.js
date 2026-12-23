@@ -292,6 +292,25 @@ test("a plain dark picture, a few hundred bytes small, is made once and not at e
   }
 });
 
+test("a size that could not be made: the original goes out for a minute only, not for a week", { skip: !config.FFMPEG }, async (t) => {
+  await probeLanded();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-ivfail-"));
+  try {
+    const src = path.join(dir, "poster.jpg");
+    fs.writeFileSync(src, "x".repeat(4096));
+    // (a machine so busy that ffmpeg did not end in time)
+    const runs = t.mock.method(require("../src/lib/spawner"), "run", async () => ({ code: null, timedOut: true, stdout: Buffer.alloc(0), stderr: "" }));
+    for (const when of ["the one who asked first", "whoever asks in the minutes after it"]) {
+      const how = { maxWaitMs: MADE };
+      assert.equal(await iv.variant(src, 256, how), null);
+      assert.equal(how.shed, true, when);
+    }
+    assert.equal(runs.mock.callCount(), 1);
+  } finally {
+    await cleanUp(dir);
+  }
+});
+
 test("right after a start, before ffmpeg has said what it can do: sizes on the disk are sent, and a drawn name is not put on a black box", { skip: !config.FFMPEG }, async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-ivstart-"));
   const at = require.resolve("../src/lib/imgvariant");

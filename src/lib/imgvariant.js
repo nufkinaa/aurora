@@ -399,7 +399,7 @@ const hasAlpha = (src) => {
 //   opts.blur    pre-blurred, at `width` or, without a usable one, at the original size
 //   opts.fmt     "webp": the blurred variant as WebP (the JPEG where ffmpeg has no libwebp)
 //   opts.avif    the route's wantsAvif: the AVIF when it is made, else the other variant
-//   opts.shed          set here: too many waiting, keep this answer out of long caches
+//   opts.shed          set here: it could not be made (in time), keep this answer out of long caches
 //   opts.avifPending   set here: the AVIF is on its way, cache this answer briefly
 //   opts.old           set here: older than RENEW_MS
 const variant = async (src, width, opts = {}) => {
@@ -407,6 +407,8 @@ const variant = async (src, width, opts = {}) => {
   const blur = blurOf(opts && opts.blur);
   const fmt = blur && hasWebp() ? fmtOf(opts && opts.fmt) : "";
   if ((!w && !blur) || !config.FFMPEG) return null;
+  // not what was asked for, but all there is just now: a minute only, in no cache for a week
+  const forNow = (file) => { if (opts && typeof opts === "object") opts.shed = true; return file; };
   const id = (opts && opts.id) || null;
   const own = id || src;
   const fastKey = `${own}|${w || 0}|${blur}|${fmt}`;
@@ -480,10 +482,9 @@ const variant = async (src, width, opts = {}) => {
     await Promise.race([asking, new Promise((r) => { timer = setTimeout(r, maxWait); })]);
     clearTimeout(timer);
     if (!asking) return variant(src, width, opts);
-    if (opts && typeof opts === "object") opts.shed = true;
-    return null;
+    return forNow(null);
   }
-  if (Date.now() - (failed.get(out) || 0) < FAIL_TTL) return null;
+  if (Date.now() - (failed.get(out) || 0) < FAIL_TTL) return forNow(null);
   let p = inflight.get(out);
   const ahead = !!(opts && opts.ahead);
   if (p && !ahead) {
@@ -494,8 +495,7 @@ const variant = async (src, width, opts = {}) => {
     const client = !ahead && opts && opts.client != null ? String(opts.client) : null;
     if (ahead ? later.length >= MAX_LATER : running >= MAX_CONCURRENT && !roomFor(client)) {
       shedStats.shed++;
-      if (opts && typeof opts === "object") opts.shed = true;
-      return null; // the original, now — not a place in a queue that long
+      return forNow(null); // the original, now — not a place in a queue that long
     }
     p = new Promise((resolve, reject) => {
       (ahead ? later : queue).push({ out, client, run: () => encode(src, out, w, blur).then(resolve, reject) });
@@ -522,15 +522,14 @@ const variant = async (src, width, opts = {}) => {
     const done = await Promise.race([p, late]);
     if (done === LATE) {
       waitStats.waited++;
-      if (opts && typeof opts === "object") opts.shed = true;
       const near = nearest(own, w, blur, fmt);
       if (near) waitStats.gaveNearest++;
       else waitStats.gaveOriginal++;
-      return near;
+      return forNow(near);
     }
     return done ? remember(done) : done;
   } catch {
-    return null;
+    return forNow(null); // (ffmpeg got no turn on a busy machine, or no room on the disk)
   } finally {
     clearTimeout(timer);
   }
