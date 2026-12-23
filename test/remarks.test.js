@@ -144,6 +144,13 @@ test("Children mode on a parent's account: the line held for the parent is not s
   assert.equal(remarkFor({ id: "dana", name: "Dana" }, { now: now + 120e3, tzo: 0 }).id, parent.id, "and the parent's is held");
 });
 
+test("a length of time never reads 60 minutes", () => {
+  const w = (watchedSec) => rulesFor({ totalSec: 100 * 3600, plays: 9, distinctTitles: 9, started: 0, finished: 0, topTitles: [], byDevice: [], longestSession: { title: "Heat", watchedSec } }, "Dana");
+  const said = (sec) => JSON.stringify(w(sec).map((r) => r.fields));
+  assert.match(said(4 * 3600 - 10), /"4h"/);
+  assert.match(said(3 * 3600 + 59 * 60), /"3h 59m"/);
+});
+
 test("the clock is the viewer's: hour, weekday, weekend by zone, holidays", () => {
   const now = Date.parse("2026-11-13T23:30:00Z"); // Saturday 01:30 in Israel, Friday 23:30 in London
   const il = clockOf(now, -120, "Asia/Jerusalem");

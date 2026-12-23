@@ -9,8 +9,9 @@ const { GENRE_WORD } = require("./facts");
 const { DAY_NAMES } = require("./situations");
 
 const fmtH = (sec) => {
-  const h = Math.floor(sec / 3600);
-  const m = Math.round((sec % 3600) / 60);
+  const min = Math.round(sec / 60);
+  const h = Math.floor(min / 60);
+  const m = min % 60;
   return h ? (m ? `${h}h ${m}m` : `${h}h`) : `${m}m`;
 };
 const dateWord = (day) => {
