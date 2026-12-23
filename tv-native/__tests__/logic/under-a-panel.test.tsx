@@ -12,6 +12,7 @@ jest.mock('../../src/components/Ends', () => ({__esModule: true, default: () => 
 jest.mock('../../src/components/HeroTrailer', () => ({HeroFilm: () => null, useFilm: () => null}));
 jest.mock('@react-navigation/native', () => ({NavigationContext: jest.requireActual('react').createContext(null), createNavigationContainerRef: () => ({isReady: () => false})}));
 
+import {NavigationContext} from '@react-navigation/native';
 import {HeroWords, makeLead} from '../../src/components/HomeHero';
 import {ErrorState} from '../../src/components/States';
 import {useKeyTrap} from '../../src/focus';
@@ -38,4 +39,9 @@ test.each([['the wall', wall], ["Home's first button", home]])('%s takes the foc
   expect(show(page, false)).toBe(true);
   expect(show(page, true)).toBe(false);
   expect(show(page, false)).toBe(true);
+});
+
+test('a page made ahead while a panel is up is not under it: its button takes the focus as it comes on', () => {
+  const hidden = {isFocused: () => false, addListener: () => () => {}} as never;
+  expect(show(<NavigationContext.Provider value={hidden}>{wall}</NavigationContext.Provider>, true)).toBe(true);
 });
