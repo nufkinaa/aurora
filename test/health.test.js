@@ -535,6 +535,37 @@ test("a trouble with backups that config.json no longer asks for is over", async
   assert.deepEqual(await left({ BACKUPS: false, BACKUP_MIRROR_DIR: null }), []);
 });
 
+test("\"health\": false: nothing is sent to a phone, and nothing from before stays on the admin page", () => {
+  const config = require("../src/config");
+  const notify = require("../src/lib/notify");
+  const live = health._internals.live;
+  const was = { HEALTH: config.HEALTH, send: notify.send, live: { ...live }, latest: new Map(live.latest), warn: console.error };
+  const sent = [];
+  notify.send = (title) => sent.push(title);
+  console.error = () => {};
+  live.deliver = null;
+  live.started = true;
+  live.latest.clear();
+  live.store = { data: { firstSeenAt: 1, boots: [], events: [], checks: { "disk:/mnt/old": { ...freshState(), level: "critical", message: "x" } } }, save() {}, flush() {} };
+  try {
+    config.HEALTH = false;
+    health.raise("backup-failed", "critical", "The backup failed.");
+    assert.deepEqual(sent, []);
+    assert.deepEqual(health.status().checks.map((c) => c.id), ["backup-failed"], "the admin still sees what went wrong since the start");
+    config.HEALTH = {};
+    health.raise("backup-drill", "critical", "A test restore failed.");
+    assert.deepEqual(sent, ["Aurora: URGENT"]);
+    assert.deepEqual(health.status().checks.map((c) => c.id).sort(), ["backup-drill", "backup-failed", "disk:/mnt/old"]);
+  } finally {
+    config.HEALTH = was.HEALTH;
+    notify.send = was.send;
+    console.error = was.warn;
+    Object.assign(live, was.live);
+    live.latest.clear();
+    for (const [k, v] of was.latest) live.latest.set(k, v);
+  }
+});
+
 // ---------- a round that changes nothing writes nothing ----------
 test("run(): health.json is saved when a round changed what is stored, and only then", async () => {
   const live = health._internals.live;

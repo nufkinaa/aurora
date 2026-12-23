@@ -294,7 +294,7 @@ const deliver = (check, action) => {
   if (action.type === "recovered") console.log(`[health] RECOVERED ${check.id} — ${action.message}`);
   else if (action.level === "critical") console.error(`[health] ALERT critical ${check.id} — ${action.message}`);
   else console.warn(`[health] ALERT warn ${check.id} — ${action.message}`);
-  if (!live.started) return; // a module required by a test or a CLI never messages anyone
+  if (!live.started || !cfg().enabled) return; // a module required by a test or a CLI never messages anyone; "health": false neither
   try {
     const notify = require("./notify");
     if (action.type === "recovered") notify.send("Aurora: recovered", action.message, { tags: "white_check_mark" });
@@ -604,7 +604,8 @@ const status = () => {
   const d = data();
   let channels = [];
   try { channels = require("./notify").channels(); } catch {}
-  const ids = new Set([...Object.keys(d.checks || {}), ...live.latest.keys()]);
+  // (switched off, no round ends what an earlier one found: only what was said since the start)
+  const ids = new Set([...(enabled ? Object.keys(d.checks || {}) : []), ...live.latest.keys()]);
   const checks = [...ids].map((id) => {
     const s = (d.checks || {})[id] || freshState();
     const l = live.latest.get(id) || {};
