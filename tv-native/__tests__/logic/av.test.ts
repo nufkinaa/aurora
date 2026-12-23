@@ -76,3 +76,16 @@ test('the blink of our own change of rate is no soundbar switched on: what stood
   await outputs();
   expect(last()).toEqual(['ac3', 'eac3', 'dts']);
 });
+
+test('the soundbar comes back while the box is being asked about its going: it is heard of', async () => {
+  const all = mockBox.answers;
+  mockBox.answers = {passthrough: [], hdr: ['hdr10']};
+  answer = () => new Promise(r => setTimeout(() => r({}), 2000));
+  await outputs();
+  await wait(5500); // (looked at twice, and on its way to the server)
+  expect(last()).toEqual([]);
+  mockBox.answers = all;
+  await outputs();
+  await wait(5000);
+  expect(last()).toEqual(['ac3', 'eac3', 'dts']);
+});

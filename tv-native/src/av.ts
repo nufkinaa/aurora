@@ -123,17 +123,24 @@ let said: Awaited<ReturnType<typeof read>> | null = null;
 // The screen or the sound output is another one than when it was asked, or only now awake: a box that
 // starts before its TV can do nothing, by its own word, and every HDR film came to it made anew.
 let looking = false;
+let missed = false; // it changed once more since the box was asked
 const lookAgain = async () => {
   const n = native();
-  if (!n || !said || !lastPost || !reportedFor || looking) return;
+  if (!n || !said || !lastPost || !reportedFor) return;
+  missed = true;
+  if (looking) return;
   looking = true;
   try {
-    let now = await read(n);
-    if (saysLess(said, now)) {
-      await new Promise<void>(r => setTimeout(r, LESS_AGAIN_MS));
-      now = await read(n);
+    while (missed && reportedFor) {
+      missed = false;
+      let now = await read(n);
+      if (saysLess(said, now)) {
+        await new Promise<void>(r => setTimeout(r, LESS_AGAIN_MS));
+        missed = false;
+        now = await read(n);
+      }
+      if (saysOf(now) !== saysOf(said)) await reportCaps(lastPost, reportedFor, true);
     }
-    if (saysOf(now) !== saysOf(said)) await reportCaps(lastPost, reportedFor, true);
   } catch {
   } finally {
     looking = false;
