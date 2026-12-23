@@ -183,9 +183,13 @@ const needsWork = (sub, videoPath) => {
 
 // job: { video, audio?, subs: [{ kind, path } | { kind: "emb", video, index }], hebrew?, front? }
 const enqueue = (job) => {
-  if (!job || !job.video || queuedVideos.has(job.video) || running === job.video) return false;
+  if (!job || !job.video) return false;
+  // (somebody fetched a subtitle for a film that waits, or is listened to now, without it)
+  if (!job.front && (queuedVideos.has(job.video) || running === job.video)) return false;
   const subs = (job.subs || []).filter((s) => needsWork(s, job.video));
   if (!subs.length) return false;
+  const waiting = queue.findIndex((q) => q.video === job.video);
+  if (waiting >= 0) queue.splice(waiting, 1);
   queuedVideos.add(job.video);
   const entry = { ...job, subs };
   // Hebrew first (the household's language), then the order asked; a fresh
