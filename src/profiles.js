@@ -1566,7 +1566,9 @@ const toggleWatchlist = (profileId, item, add) => {
     const imdbId = it.imdbId || identity.imdbIdFor(it);
     const twin = (e) => {
       const o = known(e);
-      return !!imdbId && (o.imdbId || identity.imdbIdFor(o)) === imdbId && (!o.title || !it.title || identity.titlesMatch(o.title, o.year, it.title, it.year));
+      if (!imdbId || (o.imdbId || identity.imdbIdFor(o)) !== imdbId) return false;
+      // (two library titles that were given one id by mistake stay two)
+      return typeof e !== "string" || typeof item !== "string" || o.title === it.title || identity.titlesMatch(o.title, o.year, it.title, it.year);
     };
     state.watchlist = state.watchlist.filter((e) => !sameIdentity(e, item, deps) && !twin(e));
   }

@@ -96,6 +96,12 @@ test("a film in two folders comes off My List from either of its cards", () => {
   profiles.stateOf("bob").watchlist = ["h1", "d9"];
   profiles.toggleWatchlist("bob", { stream: true, imdbId: "tt0113277", type: "movie", title: "Heat" }, false);
   assert.deepEqual(profiles.getWatchlist("bob"), ["d9"], "red before: the same, from Search");
+  // two films that were given one id by mistake are still two
+  for (const t of ["Dune", "אושפיזין"]) imdb.remember(t, "movie", 2004, "tt0426155");
+  listing([film("u1", "אושפיזין", 2004), film("u2", "אושפיזין", 2004), film("u3", "Dune", 2004)]);
+  profiles.stateOf("bob").watchlist = ["u1", "u3"];
+  profiles.toggleWatchlist("bob", "u2", false);
+  assert.deepEqual(profiles.getWatchlist("bob"), ["u3"]);
 });
 
 test("a profile that is deleted takes its photo with it", () => {
