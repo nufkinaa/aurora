@@ -1039,7 +1039,11 @@ const requestLimitMs = (path: string, options: RequestInit = {}) => {
 // twenty pictures shared it, 2026-10-08.) XMLHttpRequest, because it is the
 // one network API here that reports progress.
 const IDLE_MS = 30000;
-const fetchBounded = (url: string, init: RequestInit, firstByteMs: number): Promise<Response> =>
+// The long answers (40 KB to over a megabyte). As text React Native hands them over 8 KB at a time, each piece
+// a turn of the thread the keys are answered on, only to put it behind the ones before: thirty for a long watch
+// history. As a blob they come over whole, once; progress still says that they are on their way.
+const LONG = /^\/api\/(home|library|search|profiles\/[^/?]+\/(state|watchlist|calendar|watch-history))(\?|$)/;
+const fetchBounded = (url: string, init: RequestInit, firstByteMs: number, long: boolean): Promise<Response> =>
   new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     let timer: ReturnType<typeof setTimeout> | null = null;
@@ -1059,7 +1063,7 @@ const fetchBounded = (url: string, init: RequestInit, firstByteMs: number): Prom
     };
     xhr.open(String(init.method || 'GET').toUpperCase(), url, true);
     for (const [k, v] of Object.entries((init.headers as Record<string, string>) || {})) xhr.setRequestHeader(k, v);
-    xhr.responseType = 'text';
+    xhr.responseType = long ? 'blob' : 'text';
     xhr.onprogress = () => arm(IDLE_MS, 'The connection went quiet');
     xhr.onreadystatechange = () => {
       if (xhr.readyState === 2) arm(IDLE_MS, 'The connection went quiet'); // headers in: the first byte
@@ -1077,7 +1081,11 @@ const fetchBounded = (url: string, init: RequestInit, firstByteMs: number): Prom
       }
       // (a 304 has no body by definition — and a Response that follows the
       // standard refuses to be built with one, even an empty string)
-      resolve(new Response(xhr.status === 304 ? null : xhr.response, {status: xhr.status, statusText: xhr.statusText, headers: h}));
+      const answer = (body: string | null) => resolve(new Response(body, {status: xhr.status, statusText: xhr.statusText, headers: h}));
+      const got = xhr.response as string | (Blob & {close: () => void});
+      if (typeof got === 'string') return answer(xhr.status === 304 ? null : got);
+      const text: Promise<string | null> = xhr.status === 304 ? Promise.resolve(null) : new Response(got).text();
+      text.then(answer, () => reject(new ApiError(0, 'Cannot reach server'))).finally(() => got.close()); // (its bytes, held on the native side)
     };
     arm(firstByteMs, 'The server took too long to answer');
     xhr.send(init.body == null ? null : (init.body as string));
@@ -1164,7 +1172,7 @@ async function send(path: string, options: RequestInit = {}, allow304 = false, q
       // viewer's report, 2026-10-08) — nothing was wrong with the box. The
       // timer is raced rather than relied on through AbortController (see
       // pingUrl for why); a late answer after the race is simply dropped.
-      res = await fetchBounded(baseUrl + path, {...options, headers}, requestLimitMs(path, options));
+      res = await fetchBounded(baseUrl + path, {...options, headers}, requestLimitMs(path, options), LONG.test(path));
     } catch (e) {
       // Nobody answered (fetchBounded says why): counted and noted like a refusal is.
       httpFailed(options.method, path, 0); // [analytics] by its shape, never the address
