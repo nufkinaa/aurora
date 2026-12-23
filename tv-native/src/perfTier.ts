@@ -37,6 +37,7 @@
 // Nothing is stored: a box is judged fresh every launch, so an update that
 // makes it faster is noticed.
 import {AppState, NativeEventEmitter, NativeModules, Platform} from 'react-native';
+import {forgetDrawn} from './blur';
 import {track} from './usage';
 import {versionCode} from './nativeUi';
 
@@ -136,6 +137,7 @@ export const readsAloud = async (): Promise<boolean> => {
 export const clearImageMemory = () => {
   try {
     native?.clearMemoryCaches();
+    forgetDrawn();
   } catch {}
 };
 
@@ -278,6 +280,7 @@ if (native) {
   try {
     new NativeEventEmitter(NativeModules.AuroraDevice).addListener('AuroraTrimMemory', (e: {level?: number}) => {
       const level = Number(e?.level) || 0;
+      if (level >= TRIM_RUNNING_CRITICAL) forgetDrawn(); // (MainApplication.kt has just emptied the pictures' memory)
       // running critically low while ON screen: switch to the economies for the
       // rest of the session (the UI_HIDDEN and background levels are handled
       // natively: Fresco's caches are emptied, MainApplication.kt)

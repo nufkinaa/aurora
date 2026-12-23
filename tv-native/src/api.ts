@@ -19,6 +19,7 @@ import {isPhone} from './formFactor';
 import {withSaveRetry} from './progressRetry';
 
 declare const __DEV__: boolean;
+declare const performance: {now: () => number};
 
 let baseUrl = '';
 let token: string | null = null;
@@ -1272,10 +1273,22 @@ async function readJson<T>(res: Response): Promise<T> {
 // as the profile that read it.
 type Kept<T> = {path: string; who: string | null; etag: string | null; text: string; value: T};
 let homeKept: Kept<Home> | null = null;
-/** The text of the last Home answer read as `profileId` (homeSnapshot.ts keeps
- *  it for the next launch), when `value` is that answer. */
-export const keptHomeText = (profileId: string, value: Home): string | null =>
-  homeKept && homeKept.who === profileId && homeKept.value === value ? homeKept.text : null;
+const homePath = (profileId: string) => `/api/home?slim=1&profile=${encodeURIComponent(profileId)}`;
+/** The text and the tag of the last Home answer read as `profileId` (homeSnapshot.ts keeps
+ *  them for the next launch), when `value` is that answer. */
+export const keptHome = (profileId: string, value: Home): {text: string; etag: string | null} | null =>
+  homeKept && homeKept.who === profileId && homeKept.value === value ? {text: homeKept.text, etag: homeKept.etag} : null;
+/** What homeSnapshot.ts kept of it, as an answer again: parsed only when this run has not got it, and from
+ *  then on the server is only asked whether it still holds. Null: it is not a Home. Throws on broken text. */
+export const homeAgain = (profileId: string, text: string, etag: string | null): Home | null => {
+  if (homeKept && homeKept.who === profileId && homeKept.text === text) return homeKept.value;
+  const body = JSON.parse(text) as Home;
+  if (!body || !Array.isArray(body.rows) || !Array.isArray(body.hero)) return null;
+  const value = takeBlur(body);
+  // (one that this run has read itself is newer)
+  if (!homeKept || homeKept.who !== profileId) homeKept = {path: homePath(profileId), who: profileId, etag, text, value};
+  return value;
+};
 let libraryKept: Kept<Library> | null = null;
 // NEVER MORE THAN ONE /api/home IN FLIGHT (docs/operations.md): a second ask
 // while the first is on its way — a return to Home during a library refresh —
@@ -1308,6 +1321,10 @@ const HISTORY_WAIT_MS = 3000;
 const historySettled = (): Promise<unknown> | null =>
   historyWrites.size ? Promise.race([Promise.allSettled([...historyWrites]), new Promise<void>(r => setTimeout(() => r(), HISTORY_WAIT_MS))]) : null;
 let homeFlight: {path: string; who: string | null; gen: number; p: Promise<Home>} | null = null;
+/** The read of Home that is on its way is not one to wait for: another server's, or of a start that failed (AppRoot.tsx). */
+export const forgetHomeRead = () => {
+  homeFlight = null;
+};
 const readHome = (path: string): Promise<Home> => {
   if (homeFlight && homeFlight.path === path && homeFlight.who === activeProfile && homeFlight.gen === historyGen) return homeFlight.p;
   const read = () =>
@@ -1375,6 +1392,25 @@ async function readKept<T>(path: string, last: Kept<T> | null, keep: (k: Kept<T>
   keep({path, who, etag: res.headers.get('etag'), text, value});
   return value;
 }
+
+// Home for one who has just heard that it changed (a title landed, a recommendation came or was waved off, the
+// TV woke): a read on its way may be from before that. It is waited for, three seconds at most, and then Home is
+// asked for again, once for all who came meanwhile.
+const homeAfter = new WeakMap<Promise<Home>, Promise<Home>>(); // the read on its way -> the one after it
+const readHomeAnew = (path: string): Promise<Home> => {
+  const on = homeFlight;
+  if (!on || on.path !== path || on.who !== activeProfile || on.gen !== historyGen) return readHome(path);
+  let next = homeAfter.get(on.p);
+  if (!next) {
+    const over = on.p.then(() => {}, () => {});
+    next = Promise.race([over, new Promise<void>(r => setTimeout(() => r(), HISTORY_WAIT_MS))]).then(() => {
+      if (homeFlight === on) homeFlight = null;
+      return readHome(path);
+    });
+    homeAfter.set(on.p, next);
+  }
+  return next;
+};
 
 /** [android-phone] The same reads and writes for the phone's own screens' calls that
  *  live beside them (phone/*): every header, timeout, error shape and 401 rule as above. */
@@ -1556,7 +1592,9 @@ const pingUrl = (url: string, timeoutMs = 2000): Promise<boolean> => {
 export const resolveServer = async (_savedUrl?: string | null, onWait?: (round: number, spentMs: number) => void): Promise<string | null> => {
   const deps = {
     ping: pingUrl,
-    now: Date.now,
+    // (not the time of day: a TV that was without power has it wrong until the network is up, and it is put
+    // right in the middle of this very wait)
+    now: () => performance.now(),
     sleep: (ms: number) => new Promise<void>(r => setTimeout(r, ms)),
     // [android-phone] a phone on mobile data gets twice the TV's waits
     scale: isPhone() ? 2 : 1,
@@ -1761,8 +1799,8 @@ export const api = {
   // slim=1: no episode trees or track lists. A shelf draws posters and titles,
   // and Detail/Player fetch /api/item for the rest — so those fields were 60% of
   // a 450 KB payload that this device had to pull over wifi and parse on launch.
-  home: (profileId: string) =>
-    readHome(`/api/home?slim=1&profile=${encodeURIComponent(profileId)}`),
+  home: (profileId: string, anew = false) =>
+    (anew ? readHomeAnew : readHome)(homePath(profileId)),
   /** Everything about everything that is here: the phone's. A television asks `shelf`. */
   library: (fresh = false) => memo('library', 60000, readLibrary, fresh),
   shelf: (kind: 'movie' | 'show', fresh = false) => memo(`library:${kind}`, 60000, () => readShelf(kind), fresh),

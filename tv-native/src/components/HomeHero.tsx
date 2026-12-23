@@ -9,7 +9,7 @@ import Btn from './Btn';
 import Ends from './Ends';
 import {Film, HeroFilm, useFilm} from './HeroTrailer';
 import {HeroItem, ImgSource, PartySummary} from '../api';
-import {heroArt, HERO_PX, logoArt, sizedArt} from '../cardArt';
+import {heroArt, heroStandIn, logoArt} from '../cardArt';
 import {COL_TOP_ID} from '../homeLayout';
 import {itemKey} from '../homeMerge';
 import {leadWords} from '../leadWords';
@@ -83,8 +83,7 @@ const standsAt = (w: number, h: number) => {
 export const HeroPicture = React.memo(function HeroPicture({item, link = '', share, power, moving, children}: {item: HeroItem; link?: string; share: number; power?: number; moving?: boolean; children?: React.ReactNode}) {
   const {heroH, bend} = useTvMetrics();
   const first = heroArt(item);
-  const poster = item.cover || item.poster;
-  const second = sizedArt(item.backdrop || poster, item.backdrop ? HERO_PX : 480);
+  const {src: second, blur} = heroStandIn(item);
   return (
     <AuroraHeroArt
       style={[styles.art, {height: heroH}]}
@@ -94,8 +93,7 @@ export const HeroPicture = React.memo(function HeroPicture({item, link = '', sha
       headersJson={headersOf(first)}
       fallbackUri={second?.uri || ''}
       fallbackHeadersJson={headersOf(second)}
-      // a poster stretched over the screen is only its colours
-      fallbackBlur={item.backdrop ? 0 : 14}
+      fallbackBlur={blur ? 14 : 0}
       progress={share}
       power={power}
       bend={bend}
@@ -116,8 +114,12 @@ const logos = new Map<string, {width: number; height: number} | null>();
 /** The title's drawn name, or its name in type. */
 export function Name({name, imdb}: {name: string; imdb: string | null}) {
   const [, redraw] = useState(0);
+  // One that did not come this time (the server still fetches it, or starts again): in type while it is on
+  // screen, asked for again the next time.
+  const [late, setLate] = useState<string | null>(null);
   const src = logoArt(imdb);
-  const box = src ? logos.get(src.uri) : null;
+  if (late && late !== src?.uri) setLate(null);
+  const box = !src || late === src.uri ? null : logos.get(src.uri);
   const learn = (v: {width: number; height: number} | null) => {
     logos.set(src!.uri, v);
     redraw(n => n + 1);
@@ -143,7 +145,7 @@ export function Name({name, imdb}: {name: string; imdb: string | null}) {
           const k = width && height ? Math.min(LOGO.w / width, LOGO.h / height) : 0;
           learn(k ? {width: Math.round(width * k), height: Math.round(height * k)} : null);
         }}
-        onError={() => learn(null)}
+        onError={e => (/\bcode=404\b/.test(String(e.nativeEvent?.error)) ? learn(null) : setLate(src.uri))}
       />
     </View>
   );

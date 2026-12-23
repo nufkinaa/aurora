@@ -27,7 +27,7 @@ import Focusable from './Focusable';
 import Icon, {IconName} from './Icon';
 import {useApp} from '../AppContext';
 import {getAuthMode} from '../api';
-import {afterFocusLeaves, atLeftEdge, captureFocus, clearRailOpener, focusJustMoved, noteOwnFocusMove, noteRail, pressMovedFocus, setRailOpener, useTVKeys} from '../focus';
+import {afterFocusLeaves, atLeftEdge, captureFocus, clearRailOpener, noteOwnFocusMove, noteRail, pressMovedFocus, setRailOpener, useTVKeys} from '../focus';
 import {goSection, useMe, useNewUnseen, NAV_SECTIONS, NavSection} from '../navSection';
 import {canNavigate} from '../navLock';
 import {openActions} from '../overlay';
@@ -132,21 +132,21 @@ export default function NavRail({
         // LEFT from the leftmost focusable of the page. Anywhere else the press
         // is the page's own business and the platform has already moved focus.
         //
-        // focusJustMoved: NOT if this very press is the one that carried focus
+        // NOT if this very press is the one that carried focus
         // to the edge. The native focus move and this JS event race, and when
         // the focus event wins, `atLeftEdge()` is already true for the press
         // that landed there — so one press both moved a card AND opened the
         // rail (the reported "one press acts twice near the side panel"). A
         // press made FROM the edge moves no focus and passes untouched.
-        // 120ms: wide enough to cover the native-focus-event → JS-key-event gap
+        // 120ms, of any move: wide enough to cover the native-focus-event → JS-key-event gap
         // of one press, narrow enough that a deliberate two-key sequence
         // (DOWN, then LEFT toward the rail) is not swallowed — and closing a
         // trap (picker, panel, the rail itself) restores focus, which also
         // stamps the clock, so a long window made LEFT briefly deaf after
-        // every dismissal.
-        // pressMovedFocus: the same, for a key held longer than 120ms — JS
-        // only hears the key come UP, the focus engine moved on its way down.
-        if (t === 'left' && atLeftEdge() && !focusJustMoved(120) && !pressMovedFocus()) {
+        // every dismissal. For a key held longer the ORDER of the two answers.
+        // (A press that found nowhere to go is told as it goes down, and is
+        // neither: the rail comes without waiting for the key to come up.)
+        if (t === 'left' && atLeftEdge() && !pressMovedFocus(120)) {
           restore.current = captureFocus();
           noteOwnFocusMove();
           setOpen(true);
@@ -168,7 +168,7 @@ export default function NavRail({
       // wrap fired on top of it and the press landed on the profile pill, with
       // Search reachable only by wrapping the other way (Mi TV, 2026-10-06).
       // A press made AT the end moves no focus and wraps as before.
-      if (focusJustMoved(120) || pressMovedFocus()) return;
+      if (pressMovedFocus(120)) return;
       const to = t === 'up' && at.current === 0 ? rows.length - 1 : t === 'down' && at.current === rows.length - 1 ? 0 : -1;
       if (to < 0 || !items.current[to]?.requestTVFocus) return;
       noteOwnFocusMove();

@@ -3,59 +3,46 @@ package com.auroratv.ui.card
 /**
  * What a card tries when its picture fails: the same address once more after a breath, the backup
  * poster (if there is one), then the titled tile and three slow rounds of the whole chain. After
- * those it is parked until [unpark]. A new picture is a new ladder.
+ * those it rests. The server coming back ([again]) starts it over; a new picture is a new ladder.
  *
  * It only decides; AuroraCardView owns the timers and the requests.
  */
 class CardImageLadder(private val hasBackup: Boolean) {
   enum class Show { FIRST, RETRY, BACKUP, TILE }
 
-  /** One failure's outcome: show [now], then after [delayMs] move to [then] (null = parked). */
-  class Step(val now: Show, val then: Show?, val delayMs: Long, val tries: Int, val round: Int, val parked: Boolean)
+  /** One failure's outcome: show [now], then after [delayMs] move to [then] (null: it rests). */
+  class Step(val now: Show, val then: Show?, val delayMs: Long, val tries: Int)
 
-  private val tileAt = if (hasBackup) 3 else 2
   private var tries = 0
   private var rounds = 0
-  var parked = false
-    private set
 
   /** Which address the card shows now. */
-  fun show(): Show =
-    when {
-      tries >= tileAt -> Show.TILE
-      tries == 2 && hasBackup -> Show.BACKUP
-      tries == 1 -> Show.RETRY
-      else -> Show.FIRST
-    }
+  var show = Show.FIRST
+    private set
 
-  /** The address that is showing failed. */
-  fun fail(): Step {
-    if (parked) return Step(Show.TILE, null, -1, tries, -1, true)
-    val n = tries + 1
-    if (n < tileAt) return if (n == 2) Step(show(), Show.BACKUP, 0, n, -1, false) else Step(show(), Show.RETRY, RETRY_MS, n, -1, false)
-    tries = n
+  /** The address that is showing failed. `gone`: there is no such picture, says the server, so it is not asked for again. */
+  fun fail(gone: Boolean = false): Step {
+    val n = ++tries
+    if (show == Show.FIRST && !gone) return Step(show, Show.RETRY, RETRY_MS, n)
+    if (show != Show.BACKUP && hasBackup) return Step(show, Show.BACKUP, 0, n)
+    show = Show.TILE
     val round = rounds++
-    parked = round >= ROUND_MS.size
-    return if (parked) Step(Show.TILE, null, -1, n, round, true) else Step(Show.TILE, Show.FIRST, ROUND_MS[round], n, round, false)
+    return if (round < ROUND_MS.size) Step(show, Show.FIRST, ROUND_MS[round], n) else Step(show, null, -1, n)
   }
 
   /** The delay of a [Step] is over: move to its `then`. */
   fun apply(step: Step) {
-    tries = when (step.then) {
-      Show.FIRST -> 0
-      Show.RETRY -> 1
-      Show.BACKUP -> 2
-      Show.TILE -> tileAt
-      null -> tries
-    }
+    show = step.then ?: return
+    if (show == Show.FIRST) tries = 0
   }
 
-  /** The server is back: start over. */
-  fun unpark() {
-    if (!parked) return
-    parked = false
+  /** The server is back: a card that shows its tile starts over at once. False: it shows a picture, or is asking. */
+  fun again(): Boolean {
+    if (show != Show.TILE) return false
+    show = Show.FIRST
     rounds = 0
     tries = 0
+    return true
   }
 
   private companion object {

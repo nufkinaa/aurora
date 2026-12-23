@@ -10,6 +10,7 @@ import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import com.auroratv.MainActivity
 import com.auroratv.ui.TvCanvas
 import com.auroratv.ui.UiTheme
 import com.auroratv.ui.anim.AuroraClock
@@ -19,6 +20,7 @@ import com.auroratv.ui.anim.AuroraTiming
 import com.auroratv.ui.focus.AuroraRingRegistry
 import com.facebook.react.R
 import com.facebook.react.bridge.Arguments
+import com.facebook.react.bridge.ReactContext
 import com.facebook.react.bridge.ReadableArray
 import com.facebook.react.uimanager.BackgroundStyleApplicator
 import com.facebook.react.uimanager.LengthPercentage
@@ -42,23 +44,18 @@ import kotlin.math.min
 class AuroraFocusableView(context: Context) : ReactViewGroup(context) {
 
   // ---- props (src/specs/AuroraFocusableNativeComponent.ts); applyProps() after each transaction ----
+  // JS sends only what is not as here (a page has some hundred of these, and each prop is a call).
   var ringKind = "white"
-  var ringWidth = 0.0
-  var ringColor = 0
-  var ringRadius = 0.0
+  var ringRadius = UiTheme.cardRadius.toDouble()
   var shadowOffsetX = 0.0
-  var shadowOffsetY = 0.0
-  var shadowBlur = 0.0
+  var shadowOffsetY = SHADOW_Y
+  var shadowBlur = SHADOW_BLUR
   var shadowSpread = 0.0
-  var shadowColor = 0
+  var shadowColor = SHADOW_COLOR
   var light = false
-  var lightRingColor = 0
-  var lightGapColor = 0
   var highlightColor: Int? = null
-  var scaleTo = 1.0
+  var scaleTo = UiTheme.focusScale
   var noScale = false
-  var edgeLeft = false
-  var edgeRight = false
   var hasPress = true
   var hasLongPress = false
   var holdLeft = false
@@ -74,6 +71,12 @@ class AuroraFocusableView(context: Context) : ReactViewGroup(context) {
     }
   /** The element's own `boxShadow`, when [layers] draws it in a [ShadowLayer]. */
   var ownShadows: ReadableArray? = null
+
+  // every ring's
+  private val ringWidth get() = UiTheme.ringWidth
+  private val ringColor get() = UiTheme.ringColor
+  private val lightRingColor get() = UiTheme.ringColor
+  private val lightGapColor get() = UiTheme.page
 
   /** Hardware layers for the shadows and for a card at rest: only when drawn 1:1. */
   val layers = TvCanvas.drawnOneToOne(context)
@@ -499,11 +502,7 @@ class AuroraFocusableView(context: Context) : ReactViewGroup(context) {
       turnRing(false)
       cancelPress()
     }
-    emit("topFocusChange") {
-      putBoolean("focused", gainFocus)
-      putBoolean("edgeLeft", edgeLeft)
-      putBoolean("edgeRight", edgeRight)
-    }
+    emit("topFocusChange") { putBoolean("focused", gainFocus) }
   }
 
   /** When it asked for the focus, before it was on the screen. */
@@ -541,6 +540,12 @@ class AuroraFocusableView(context: Context) : ReactViewGroup(context) {
     main.postDelayed(disarmRunnable, PREFERRED_DISARM_MS)
   }
 
+  override fun dispatchUnhandledMove(focused: View?, direction: Int): Boolean {
+    val ctx = context as? ReactContext
+    (ctx?.currentActivity as? MainActivity)?.arrowIsStuck(ctx, direction)
+    return super.dispatchUnhandledMove(focused, direction)
+  }
+
   // ---- OK: a press on release, or a long press while held -------------------------------------
 
   override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
@@ -559,7 +564,8 @@ class AuroraFocusableView(context: Context) : ReactViewGroup(context) {
     if (!isConfirm(keyCode)) return super.onKeyUp(keyCode, event)
     val wasPressed = pressed
     cancelPress()
-    if (wasPressed && !longSent && hasPress) {
+    // (cancelled: another window took the keys while OK was down)
+    if (wasPressed && !longSent && hasPress && !event.isCanceled) {
       try {
         (context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager)?.playSoundEffect(AudioManager.FX_KEY_CLICK)
       } catch (_: Throwable) {}
@@ -638,27 +644,31 @@ class AuroraFocusableView(context: Context) : ReactViewGroup(context) {
     tooSmall = false
     preferredArmed = false
     preferredDisarmed = false
-    ringKind = "white"; ringWidth = 0.0; ringColor = 0; ringRadius = 0.0
-    shadowOffsetX = 0.0; shadowOffsetY = 0.0; shadowBlur = 0.0; shadowSpread = 0.0; shadowColor = 0
-    light = false; lightRingColor = 0; lightGapColor = 0; highlightColor = null; ownShadows = null
-    scaleTo = 1.0; noScale = false; edgeLeft = false; edgeRight = false
+    ringKind = "white"; ringRadius = UiTheme.cardRadius.toDouble()
+    shadowOffsetX = 0.0; shadowOffsetY = SHADOW_Y; shadowBlur = SHADOW_BLUR; shadowSpread = 0.0; shadowColor = SHADOW_COLOR
+    light = false; highlightColor = null; ownShadows = null
+    scaleTo = UiTheme.focusScale; noScale = false
     hasPress = true; hasLongPress = false; holdLeft = false; focusDisabled = false
   }
 
-  private companion object {
-    const val OVERLAY_ID = "aurora:overlay"
+  companion object {
+    // Focusable.tsx TOKEN_SHADOW
+    const val SHADOW_Y = 10.0
+    const val SHADOW_BLUR = 24.0
+    const val SHADOW_COLOR = 0x80000000.toInt()
+    private const val OVERLAY_ID = "aurora:overlay"
     // Focusable.tsx LIGHT_GAP, LIGHT_RING
-    const val LIGHT_GAP = 3.0
-    const val LIGHT_RING = 4.0
+    private const val LIGHT_GAP = 3.0
+    private const val LIGHT_RING = 4.0
     // how far OK pushes an element in: this many dp of its width, a small one at most this share
-    const val DOWN_DP = 7.0
-    const val DOWN_MOST = 0.06
+    private const val DOWN_DP = 7.0
+    private const val DOWN_MOST = 0.06
     // as Pressable's
-    const val LONG_PRESS_MS = 500L
-    const val PREFERRED_DISARM_MS = 600L
-    const val TOGETHER_MS = 100L
-    var claims = 0L
-    var claimed = 0L
-    var claimedAt = 0L
+    private const val LONG_PRESS_MS = 500L
+    private const val PREFERRED_DISARM_MS = 600L
+    private const val TOGETHER_MS = 100L
+    private var claims = 0L
+    private var claimed = 0L
+    private var claimedAt = 0L
   }
 }

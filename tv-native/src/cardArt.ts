@@ -7,9 +7,6 @@ export const CARD_W = 124;
 export const CARD_H = 186;
 export const WIDE_W = 176;
 export const WIDE_H = 99;
-// The AI page's results grid: six per row, still readable from the sofa.
-export const COMPACT_W = 116;
-export const COMPACT_H = 174;
 // Continue Watching: 16:9.
 export const FRAME_W = 212;
 export const FRAME_H = 119;
@@ -17,11 +14,11 @@ export const FRAME_H = 119;
 // strip of dark before the next card.
 export const LYING_SCALE = 1.03;
 
-type CardShape = {wide?: boolean; frame?: boolean; compact?: boolean};
+type CardShape = {wide?: boolean; frame?: boolean};
 type CardArt = {
   isEpisode: boolean;
   landscape: boolean;
-  /** What a lying card tries when its picture does not come. */
+  /** What it tries when that picture does not come. */
   second: string | null;
   /** How wide it is drawn, dp. */
   artDp: number;
@@ -33,24 +30,18 @@ type CardArt = {
   blurKey: string | null | undefined;
 };
 
-export function cardArt(item: HeroItem, {wide, frame, compact}: CardShape = {}): CardArt {
+export function cardArt(item: HeroItem, {wide, frame}: CardShape = {}): CardArt {
   const isEpisode = !!item.showId && item.type !== 'show';
   const landscape = !!wide || isEpisode;
   // Continue Watching shows the title's own artwork, as the website and the phone do. (It was the very frame
   // you stopped on: often a black one, or somebody's back.)
-  const lying = frame ? lyingPictures(item) : null;
-  const picture = lying ? lying[0] : item.cover || item.poster;
+  const own = frame ? lyingPictures(item) : [item.cover || item.poster];
+  const [picture, second] = [...new Set([...own, foundPoster(item, isEpisode)])].filter((p): p is string => !!p);
   // At the size it is drawn, when the server can size it (not a host it does not proxy).
-  const artDp = frame
-    ? FRAME_W
-    : landscape
-    ? WIDE_W
-    : compact
-    ? COMPACT_W
-    : CARD_W;
+  const artDp = frame ? FRAME_W : landscape ? WIDE_W : CARD_W;
   const sizedPath = artPath(picture, artPx(artDp));
   const src = imgSrc(sizedPath || picture);
-  return {isEpisode, landscape, second: lying?.[1] || null, artDp, sizedPath, src, blurKey: picture};
+  return {isEpisode, landscape, second: second || null, artDp, sizedPath, src, blurKey: picture};
 }
 
 /** The card's picture, when it is one that can be fetched ahead and land in
@@ -63,20 +54,39 @@ export function prefetchable(item: HeroItem, shape: CardShape = {}): ImgSource |
   return a.sizedPath ? a.src : null;
 }
 
+/** The poster the server looks for elsewhere, by the title's number (media/posterfallback.js). */
+const foundPoster = (item: HeroItem, isEpisode: boolean) => {
+  if (!/^tt\d+$/.test(String(item.imdbId || ''))) return null;
+  const name = item.showTitle || item.title;
+  return (
+    `/img/poster/${item.imdbId}?type=${item.type === 'show' || isEpisode ? 'show' : 'movie'}` +
+    (name ? `&t=${encodeURIComponent(String(name).slice(0, 80))}` : '') +
+    (item.year ? `&y=${item.year}` : '')
+  );
+};
+
 const HUB = 'https://images.metahub.space';
 const backgroundOf = (item: HeroItem) => {
   const id = imdbOf(item);
   return id ? `${HUB}/background/medium/${id}/img` : null;
 };
-/** A title's lying pictures, best first: the catalogue's, its own, and last its poster. */
+/** A title's lying pictures, best first: the catalogue's, its own (mostly the same one), and last its poster. */
 export function lyingPictures(item: HeroItem): string[] {
-  return [backgroundOf(item), item.backdrop, item.cover || item.poster].filter(Boolean) as string[];
+  return [...new Set([backgroundOf(item), item.backdrop, item.cover || item.poster])].filter(Boolean) as string[];
 }
 
 // ---- the first screen of Home and of a title's page ----
-export const HERO_PX = 1280;
-export const sizedArt = (url: string | null | undefined, px: number): ImgSource | null => (url ? imgSrc(artPath(url, px) || url) : null);
+const HERO_PX = 1280;
+const sizedArt = (url: string | null | undefined, px: number): ImgSource | null => (url ? imgSrc(artPath(url, px) || url) : null);
 /** The picture it stands on: the catalogue's artwork, else what the title itself has. */
 export const heroArt = (item: HeroItem): ImgSource | null => sizedArt(backgroundOf(item) || item.backdrop, HERO_PX);
+/** What stands in for it when it does not come: what the title itself has, if that is another picture (it is the
+ *  catalogue's own most of the time), else its poster, of which only the colours can be shown so large. */
+export const heroStandIn = (item: HeroItem): {src: ImgSource | null; blur: boolean} => {
+  const theirs = backgroundOf(item);
+  return theirs && item.backdrop && item.backdrop !== theirs
+    ? {src: sizedArt(item.backdrop, HERO_PX), blur: false}
+    : {src: sizedArt(item.cover || item.poster, 480), blur: true};
+};
 /** The title's drawn name. */
 export const logoArt = (imdb: string | null): ImgSource | null => sizedArt(imdb && `${HUB}/logo/medium/${imdb}/img`, 640);

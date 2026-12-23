@@ -13,10 +13,14 @@ import com.auroratv.phone.PhonePackage
 import com.auroratv.ui.AuroraUiPackage
 import com.auroratv.ui.TvCanvas
 import com.auroratv.ui.UiTheme
+import com.auroratv.ui.image.AuroraBitmaps
+import com.auroratv.ui.image.PictureFetcher
 import com.facebook.common.memory.MemoryTrimType
 import com.facebook.common.memory.MemoryTrimmable
 import com.facebook.common.memory.MemoryTrimmableRegistry
 import com.facebook.drawee.backends.pipeline.Fresco
+import com.facebook.imagepipeline.backends.okhttp3.OkHttpNetworkFetcher.OkHttpNetworkFetchState
+import com.facebook.imagepipeline.producers.NetworkFetcher
 import com.facebook.react.PackageList
 import com.facebook.react.ReactApplication
 import com.facebook.react.ReactHost
@@ -25,6 +29,7 @@ import com.facebook.react.bridge.BridgeReactContext
 import com.facebook.react.common.assets.ReactFontManager
 import com.facebook.react.defaults.DefaultReactHost.getDefaultReactHost
 import com.facebook.react.modules.fresco.FrescoModule
+import com.facebook.react.modules.network.OkHttpClientProvider
 import com.facebook.react.shell.MainPackageConfig
 import java.util.concurrent.CopyOnWriteArrayList
 
@@ -47,17 +52,23 @@ class MainApplication : Application(), ReactApplication {
         }
       }
 
-  /** React Native's own Fresco configuration plus the registry above. FrescoModule starts Fresco with it. */
+  /** React Native's own Fresco configuration plus the registry above and our fetcher. FrescoModule starts Fresco with it. */
   private fun frescoConfig(): MainPackageConfig {
     // getDefaultConfigBuilder wants a ReactContext but only reads its application context, and
     // there is no React instance yet
+    // (it makes its own web client from the factory: this once it gets ours)
+    OkHttpClientProvider.setOkHttpClientFactory { PictureFetcher.client(OkHttpClientProvider.createClientBuilder()) }
     @Suppress("DEPRECATION")
     val builder = FrescoModule.getDefaultConfigBuilder(BridgeReactContext(applicationContext))
+    OkHttpClientProvider.setOkHttpClientFactory(null)
+    @Suppress("UNCHECKED_CAST")
+    (builder.networkFetcher as? NetworkFetcher<OkHttpNetworkFetchState>)?.let { builder.setNetworkFetcher(PictureFetcher(it)) }
     builder.setMemoryTrimmableRegistry(trimRegistry)
     return MainPackageConfig(builder.build())
   }
 
   override val reactHost: ReactHost by lazy {
+    AuroraBitmaps.ahead(this)
     TvCanvas.host(getDefaultReactHost(
       context = applicationContext,
       packageList =

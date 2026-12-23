@@ -3,14 +3,26 @@ package com.auroratv.ui.image
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import com.auroratv.BuildConfig
+import com.auroratv.R
+import kotlin.concurrent.thread
 
 /**
  * The baked pictures the native views draw themselves (res/drawable-nodpi, made by
- * tools/gen_ambient.py): decoded once, at their own size. UI thread only.
+ * tools/gen_ambient.py): decoded once, at their own size.
  */
 object AuroraBitmaps {
   private val cache = HashMap<Int, Bitmap>()
 
+  /** What the first screen is drawn with, decoded while the app starts: not on the UI thread, in its first frame. */
+  fun ahead(context: Context) {
+    thread(name = "baked pictures") {
+      raw(context, R.drawable.aurora_horizon_air)
+      raw(context, if (BuildConfig.PHONE) R.drawable.aurora_hero_scrim else R.drawable.aurora_hero_side)
+    }
+  }
+
+  @Synchronized
   fun raw(context: Context, resId: Int): Bitmap? {
     cache[resId]?.let { return it }
     return try {

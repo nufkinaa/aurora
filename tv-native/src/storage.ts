@@ -90,11 +90,12 @@ export type Session = {
 };
 
 export async function loadSession(): Promise<Session> {
+  const read = (key: string) => AsyncStorage.getItem(key).catch(() => null);
   const [serverUrl, profileId, token, session] = await Promise.all([
-    AsyncStorage.getItem(KEYS.serverUrl),
-    AsyncStorage.getItem(KEYS.profileId),
-    AsyncStorage.getItem(KEYS.token),
-    AsyncStorage.getItem(KEYS.session),
+    read(KEYS.serverUrl),
+    read(KEYS.profileId),
+    read(KEYS.token),
+    read(KEYS.session),
   ]);
   return {serverUrl, profileId, token, session: session || null};
 }
@@ -113,26 +114,48 @@ export async function loadSaid(): Promise<ServerSaid | null> {
 }
 export const saveSaid = (said: ServerSaid) => AsyncStorage.setItem(SAID_KEY, JSON.stringify(said)).catch(() => {});
 
-export const saveAuthSession = (sid: string | null) =>
-  sid ? AsyncStorage.setItem(KEYS.session, sid) : AsyncStorage.removeItem(KEYS.session);
+// A box with no room left refuses every write ("database or disk is full"). What could not be written down is
+// asked for again at the next start; it never keeps anybody out of this one.
+const put = (key: string, value: string | null) =>
+  (value === null ? AsyncStorage.removeItem(key) : AsyncStorage.setItem(key, value)).catch(() => {});
 
-export const saveServerUrl = (url: string) =>
-  AsyncStorage.setItem(KEYS.serverUrl, url);
+export const saveAuthSession = (sid: string | null) => put(KEYS.session, sid || null);
+
+export const saveServerUrl = (url: string) => put(KEYS.serverUrl, url);
 
 export async function saveProfile(profileId: string, token: string | null) {
-  await Promise.all([
-    AsyncStorage.setItem(KEYS.profileId, profileId),
-    AsyncStorage.setItem(KEYS.token, token || ''),
-  ]);
+  await Promise.all([put(KEYS.profileId, profileId), put(KEYS.token, token || '')]);
 }
 
 // Forget the chosen profile (e.g. "switch profile") but keep the server URL.
 export async function clearProfile() {
-  await Promise.all([
-    AsyncStorage.removeItem(KEYS.profileId),
-    AsyncStorage.removeItem(KEYS.token),
-  ]);
+  await Promise.all([put(KEYS.profileId, null), put(KEYS.token, null)]);
 }
+
+// A SIGN-IN IS WORTH SOMETHING AT THE SERVER THAT GAVE IT, and is told to no other. The app knows two
+// (api.ts SERVER_CANDIDATES): what the one it leaves had given is kept here, for the day that one answers
+// again. (It used to be shown to the other, was refused, and forgotten: a server that restarted as the TV was
+// switched on cost everybody their sign-in.)
+const SIGN_INS_KEY = 'aurora.signIns';
+type SignIn = Pick<Session, 'profileId' | 'token' | 'session'>;
+export async function changeServer(from: Session, to: string): Promise<SignIn> {
+  const [raw, lock] = await Promise.all([AsyncStorage.getItem(SIGN_INS_KEY).catch(() => null), loadKidsLock()]);
+  let kept: Record<string, SignIn> = {};
+  try {
+    kept = JSON.parse(raw || '{}') || {};
+  } catch {}
+  const {[to]: there, ...rest} = kept;
+  const {serverUrl, profileId, token, session} = from;
+  if (serverUrl && (profileId || session)) rest[serverUrl] = {profileId, token, session};
+  // (a TV that is locked to a child goes to nobody else without the passcode)
+  const now = there && (!lock || lock.id === there.profileId) ? there : {profileId: null, token: null, session: null};
+  const put = (key: string, value: string | null) => (value ? AsyncStorage.setItem(key, value) : AsyncStorage.removeItem(key)).catch(() => {});
+  await put(SIGN_INS_KEY, JSON.stringify(rest));
+  await Promise.all([put(KEYS.profileId, now.profileId), put(KEYS.token, now.token), put(KEYS.session, now.session)]);
+  return now;
+}
+/** Somebody left this TV by hand: they are signed in nowhere on it. */
+export const forgetSignIns = () => AsyncStorage.removeItem(SIGN_INS_KEY).catch(() => {});
 
 // ---------------------------------------------------------------- preferences
 // Two homes. What follows the person (personPrefs.ts) lives on their profile and is laid over the rest

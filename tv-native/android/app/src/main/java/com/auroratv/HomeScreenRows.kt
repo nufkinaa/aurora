@@ -171,7 +171,7 @@ object HomeScreenRows {
       // yesterday's copy rather than losing it to the sweep
       used.add(name)
       val file = File(dir, name)
-      if (!file.exists() || file.length() < 500 || System.currentTimeMillis() - file.lastModified() > 3 * DAY_MS) {
+      if (!file.exists() || file.length() < 500 || System.currentTimeMillis() - file.lastModified() > 3 * DAY_MS) try {
         val sep = if (art.contains("?")) "&" else "?"
         val conn = URL(art + sep + "w=640").openConnection() as HttpURLConnection
         conn.connectTimeout = 6000
@@ -185,6 +185,9 @@ object HomeScreenRows {
         } finally {
           conn.disconnect()
         }
+      } catch (e: Exception) {
+        if (file.length() < 500) throw e // else: the copy that is here goes on being shown
+        Log.w(TAG, "art not refreshed: ${e.message}")
       }
       // our own exported, read-only provider (ArtProvider.kt)
       return Uri.parse("content://${ctx.packageName}.art/$name")
@@ -253,6 +256,12 @@ object HomeScreenRows {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return 0
     synchronized(lock) {
       val cr = ctx.contentResolver
+      // (nothing left to show: what stood there goes, and no channel is made for it)
+      if (items.isEmpty()) {
+        cr.delete(TvContractCompat.PreviewPrograms.CONTENT_URI, null, null)
+        sweepArt(ctx, KEY_ART_ROW, emptySet())
+        return 0
+      }
       val id = channelId(ctx, name)
       // Pictures first, and only then the swap: fetching them takes seconds,
       // and the row used to sit empty on the launcher for all of that time.
@@ -290,12 +299,16 @@ object HomeScreenRows {
     }
   }
 
-  /** A profile leaves this TV: its rows go, and so does what the job knew. */
-  fun clear(ctx: Context): Boolean {
+  /** A profile leaves this TV: what the job knew goes at once, before the next one's configure(). */
+  fun forget(ctx: Context) {
     cancel(ctx)
+    ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
+  }
+
+  /** …and its rows, once a write that is still fetching their pictures is over. */
+  fun clear(ctx: Context): Boolean {
     synchronized(lock) {
       return try {
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
         val cr = ctx.contentResolver
         cr.delete(TvContractCompat.WatchNextPrograms.CONTENT_URI, null, null)
         cr.delete(TvContractCompat.PreviewPrograms.CONTENT_URI, null, null)
@@ -421,7 +434,7 @@ object HomeScreenRows {
     if (rows == null) return "announced ${if (jobs != null) DownloadNotices.announceAll(ctx, jobs, base, session) else 0}"
     val (next, row) = entriesFromHome(rows, base, jobs)
     val n1 = writeWatchNext(ctx, next, base, session)
-    val n2 = if (row.isNotEmpty()) writeChannel(ctx, CHANNEL_NAME, row, base, session) else 0
+    val n2 = writeChannel(ctx, CHANNEL_NAME, row, base, session)
     val n3 = if (jobs != null) DownloadNotices.announceAll(ctx, jobs, base, session) else 0
     return "continue watching $n1 of ${next.size}, row $n2 of ${row.size}, announced $n3"
   }
@@ -460,7 +473,10 @@ object HomeScreenRows {
     return "aurora://open?a=$action&d=" + Uri.encode(slim.toString())
   }
 
-  private fun isEpisode(o: JSONObject) = text(o, "showId") != null && text(o, "type") != "show"
+  // (`away`: the next one of a series, not here yet. Its card is the show's, with the episode's name beside it.)
+  private fun isEpisode(o: JSONObject) = text(o, "showId") != null && (text(o, "type") != "show" || o.optBoolean("away"))
+  private fun episodeName(o: JSONObject): String? =
+    if (isEpisode(o)) text(o, if (o.optBoolean("away")) "episodeTitle" else "title")?.takeIf { !PLAIN_EPISODE.matches(it) } else null
 
   private fun assetUrl(base: String, path: String?): String? {
     if (path.isNullOrEmpty()) return null
@@ -471,11 +487,11 @@ object HomeScreenRows {
   private val IMDB = Regex("tt\\d+")
 
   // A resume entry's picture, as homeScreen.ts picks it: the title's own, the catalogue's wide art, its
-  // cover, or its show's.
+  // cover, or a frame of the episode.
   private fun resumeArt(o: JSONObject): String? =
     text(o, "backdrop") ?: IMDB.find("${text(o, "imdbId") ?: ""} ${text(o, "seriesKey") ?: ""}")?.let { "https://images.metahub.space/background/medium/${it.value}/img" }
       ?: firstText(o, "cover", "poster")
-      ?: text(o, "showId")?.let { "/img/$it" }
+      ?: text(o, "showId")?.let { "/img/still/${Uri.encode(text(o, "id"))}" }
 
   private fun itemsOf(row: JSONObject?, max: Int): List<JSONObject> {
     val arr: JSONArray = row?.optJSONArray("items") ?: return emptyList()
@@ -603,7 +619,7 @@ object HomeScreenRows {
       val id = text(o, "id") ?: continue
       val ep = isEpisode(o)
       val title = text(o, "title") ?: ""
-      val named = ep && !PLAIN_EPISODE.matches(title)
+      val name = episodeName(o)
       val position = progressOf(o, "position")
       val duration = progressOf(o, "duration")
       val link = linkFor("play", o)
@@ -611,10 +627,10 @@ object HomeScreenRows {
         mapOf<String, Any?>(
           "id" to id,
           "title" to (if (ep) text(o, "showTitle") ?: title else title),
-          "episodeTitle" to (if (named) title else null),
+          "episodeTitle" to name,
           "season" to (if (ep) intOrNull(o, "season") else null),
           "episode" to (if (ep) intOrNull(o, "episode") else null),
-          "art" to assetUrl(base, firstText(o, "backdrop", "cover", "poster")),
+          "art" to assetUrl(base, firstText(o, "backdrop", "cover", "poster") ?: resumeArt(o)),
           "position" to position,
           "duration" to duration,
           "link" to link,
@@ -627,7 +643,7 @@ object HomeScreenRows {
           "id" to "resume-$id",
           "kind" to (if (ep || text(o, "type") == "show") "show" else "movie"),
           "title" to (if (ep) "${text(o, "showTitle") ?: title} · S${intOrNull(o, "season") ?: ""} E${intOrNull(o, "episode") ?: ""}" else title),
-          "description" to (if (named) title else "Continue watching"),
+          "description" to (name ?: "Continue watching"),
           "art" to assetUrl(base, resumeArt(o)),
           "shape" to "wide",
           "position" to position,

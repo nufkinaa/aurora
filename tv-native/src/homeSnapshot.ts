@@ -31,9 +31,13 @@
 //
 // At most four profiles are kept (the oldest goes); a profile change empties
 // the copy held in memory (profileScope.ts), never the box's.
+//
+// "The last answer" is the last one of ANY run: Back from Home closes the app but this module lives on
+// (the next start is a new Activity in the same process), so what is in memory moves with every answer
+// (`keepSnapshot`), and what is on the box is written before the app is left.
+import {AppState} from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {audienceOf, getBaseUrl} from './api';
-import {takeBlur} from './blur';
+import {audienceOf, getBaseUrl, Home, homeAgain} from './api';
 import {registerProfileCache} from './profileScope';
 import {loadKidsLock} from './storage';
 
@@ -48,7 +52,8 @@ const META = (profileId: string) => `aurora.homeSnap.${profileId}`;
 const TEXT = (profileId: string) => `aurora.homeSnapText.${profileId}`;
 const INDEX = 'aurora.homeSnaps';
 
-type SnapshotMeta = {v: 1; at: number; server: string; profileId: string; audience: string; chars: number};
+// `etag`: what the server called the answer (absent: kept by a version from before)
+type SnapshotMeta = {v: 1; at: number; server: string; profileId: string; audience: string; chars: number; etag?: string | null};
 export type Snapshot = SnapshotMeta & {text: string};
 type KidsLockLike = {id: string; maxAge: number} | null;
 
@@ -82,11 +87,9 @@ export function paintable(profileId: string, got: Primed | undefined): Snapshot 
 }
 
 /** The record's answer, ready to draw (the placeholders filed, as a fresh read files them). */
-export function snapshotHome<T>(rec: Snapshot): T | null {
+export function snapshotHome(rec: Snapshot): Home | null {
   try {
-    const body = JSON.parse(rec.text);
-    if (!body || !Array.isArray(body.rows) || !Array.isArray(body.hero)) return null;
-    return takeBlur(body) as T;
+    return homeAgain(rec.profileId, rec.text, rec.etag ?? null);
   } catch {
     return null;
   }
@@ -110,6 +113,7 @@ export async function loadSnapshot(profileId: string): Promise<Snapshot | null> 
     const meta = readMeta(rawMeta);
     if (!meta || meta.profileId !== profileId || typeof text !== 'string' || !text) return null;
     if (meta.chars && meta.chars !== text.length) return null; // half written
+    onBox = {profileId, text};
     return {...meta, text};
   } catch {
     return null;
@@ -121,17 +125,44 @@ export async function loadSnapshot(profileId: string): Promise<Snapshot | null> 
 let owed: string | null = null;
 export const keepNone = (profileId: string) => {
   owed = profileId;
+  primed = due = null;
   return dropSnapshot(profileId);
 };
+
+const SAVE_AFTER_MS = 4000;
+let due: Snapshot | null = null;
+/** This answer is what the next start draws: in memory at once, on the box a little later (never in a
+ *  launch's busiest moment), or now when nobody sees the app: timers stand still in the background. */
+export function keepSnapshot(rec: Snapshot): void {
+  if (rec.profileId === owed) return;
+  const got: Primed = {rec, lock: primedSnapshot(rec.profileId)?.lock ?? null};
+  primed = {profileId: rec.profileId, p: Promise.resolve(got), got};
+  if (!due) setTimeout(saveDue, SAVE_AFTER_MS);
+  due = rec;
+  if (AppState.currentState === 'background') saveDue();
+}
+/** What is not on the box yet goes there: the app is being left. */
+export function saveDue(): void {
+  const rec = due;
+  due = null;
+  if (rec) saveSnapshot(rec);
+}
+
+// The text that is on the box, as far as this run knows: the same one is not written again.
+let onBox: {profileId: string; text: string} | null = null;
 
 /** Keep this answer for the next launch. Quietly does nothing when it is too big. */
 export async function saveSnapshot(rec: Snapshot): Promise<boolean> {
   if (rec.profileId === owed) return false;
   if (!rec.profileId || !rec.server || !rec.text || rec.text.length > SNAPSHOT_MAX_CHARS) return false;
   try {
-    const meta: SnapshotMeta = {v: 1, at: rec.at, server: rec.server, profileId: rec.profileId, audience: rec.audience, chars: rec.text.length};
+    const {text, ...meta}: Snapshot = {...rec, chars: rec.text.length};
     // the text first: a record is only ever read through its meta
-    await AsyncStorage.setItem(TEXT(rec.profileId), rec.text);
+    if (onBox?.profileId !== rec.profileId || onBox.text !== text) {
+      onBox = null;
+      await AsyncStorage.setItem(TEXT(rec.profileId), text);
+    }
+    onBox = {profileId: rec.profileId, text};
     await AsyncStorage.setItem(META(rec.profileId), JSON.stringify(meta));
     let list: string[] = [];
     try {
@@ -149,6 +180,7 @@ export async function saveSnapshot(rec: Snapshot): Promise<boolean> {
 }
 
 export async function dropSnapshot(profileId: string, fromIndex = true): Promise<void> {
+  if (onBox?.profileId === profileId) onBox = null;
   try {
     await AsyncStorage.removeItem(META(profileId));
     await AsyncStorage.removeItem(TEXT(profileId));
@@ -190,8 +222,10 @@ export const whenSnapshot = (profileId: string): Promise<Primed> => {
 };
 
 registerProfileCache('homeSnapshot', () => {
+  saveDue();
   owed = null;
   primed = null;
+  onBox = null;
 });
 
 // ---- the launch, in marks ---------------------------------------------------

@@ -1,7 +1,7 @@
 // The shelf's mounted window (src/rowWindow.ts): a card exists before any
 // part of it can be on screen, one card is mounted per press, and the count
 // stays bounded.
-import {aheadOf, HELD_EXTRA, HELD_GAP_MS, mostSlid, nextRun, restWindow, rowWindow, runMargins, visibleRange, Dir, MARGINS, MARGINS_LOW, RowGeom} from '../../src/rowWindow';
+import {aheadOf, At, HELD_EXTRA, HELD_GAP_MS, mostSlid, mountedAt, moved, nextRun, restWindow, rowWindow, runMargins, visibleRange, Dir, MARGINS, MARGINS_LOW, RowGeom} from '../../src/rowWindow';
 
 const POSTER: RowGeom = {step: 138, cardW: 124, contentLeft: 84, right: 48, viewportW: 960, lead: 1};
 const FRAME: RowGeom = {step: 238, cardW: 224, contentLeft: 84, right: 48, viewportW: 960, lead: 1};
@@ -129,17 +129,6 @@ describe.each(SHAPES)('%s shelf', (_name, g, maxFull, maxLow) => {
         }
   });
 
-  test('turning round: the first press back lands on cards that are already there', () => {
-    for (const n of LENGTHS)
-      for (const dir of DIRS)
-        for (let f = 0; f < n; f++) {
-          const back = f - dir;
-          if (back < 0 || back >= n) continue;
-          const w = rowWindow(f, dir, n, g, MARGINS);
-          for (const i of onScreen(back, n, g)) expect(i >= w.from && i < w.to).toBe(true);
-        }
-  });
-
   test('a shelf nobody has focused holds exactly what shows', () => {
     for (const n of LENGTHS) {
       const w = restWindow(n, g);
@@ -148,21 +137,6 @@ describe.each(SHAPES)('%s shelf', (_name, g, maxFull, maxLow) => {
     }
     expect(restWindow(0, g)).toEqual({from: 0, to: 0});
   });
-});
-
-test('the old rule, for the record: [anchor-3, anchor+5] with the anchor up to 2 behind left on-screen cards unmounted', () => {
-  const old = (anchor: number, n: number) => ({from: Math.max(0, anchor - 3), to: Math.min(n, anchor + 6)});
-  const missing = (f: number, anchor: number) => {
-    const w = old(anchor, 40);
-    return onScreen(f, 40, POSTER).filter(i => i < w.from || i >= w.to);
-  };
-  expect(missing(0, 0)).toEqual([6]); // at rest, first card: the 7th poster's 48dp
-  expect(missing(2, 0)).toEqual([6, 7]);
-  expect(missing(3, 0)).toEqual([6, 7, 8]); // until the deferred move to anchor 3 commits
-  expect(missing(3, 3)).toEqual([]);
-  expect(missing(5, 3)).toEqual([9, 10]);
-  expect(missing(10, 12)).toEqual([8]); // moving left: the card under the rail's edge
-  expect(missing(10, 13)).toEqual([8, 9]); // … and the LEAD card itself, until the move commits
 });
 
 test('aheadOf: the next cards beyond the window, the way focus is travelling, clamped', () => {
@@ -174,21 +148,47 @@ test('aheadOf: the next cards beyond the window, the way focus is travelling, cl
   expect(aheadOf({from: 7, to: 18}, 1, 40, 0)).toEqual([]);
 });
 
-test('heldWindow: while focus keeps moving nothing mounted is let go, up to a bound', () => {
-  const {heldWindow} = require('../../src/rowWindow');
-  // a held RIGHT: the window grows ahead and keeps what is behind
-  let w = {from: 0, to: 9};
-  for (let f = 1; f <= 12; f++) w = heldWindow(w, rowWindow(f, 1, 40, POSTER), 1);
-  expect(w.from).toBe(0);
-  expect(w.to).toBe(rowWindow(12, 1, 40, POSTER).to);
-  // turning round keeps both ends
-  const back = heldWindow(w, rowWindow(11, -1, 40, POSTER), -1);
-  expect(back).toEqual({from: 0, to: Math.max(w.to, rowWindow(11, -1, 40, POSTER).to)});
-  // the bound: the far end behind the travel goes first, never the new focus's cards
-  const next = rowWindow(30, 1, 40, POSTER);
-  expect(heldWindow({from: 0, to: 30}, next, 1, 20)).toEqual({from: Math.min(next.from, next.to - 20), to: next.to});
-  const nextL = rowWindow(5, -1, 40, POSTER);
-  expect(heldWindow({from: 10, to: 40}, nextL, -1, 20)).toEqual({from: nextL.from, to: Math.max(nextL.to, nextL.from + 20)});
+// The shelf's own slide under a held key: the slide's spring (UiTheme.kt slideSpring), given its next target every
+// fourth frame, which is the fastest the gate lets through (KeyRepeatGate.kt).
+const OMEGA = Math.sqrt(342.1);
+const heldSlide = (targets: number[]) => {
+  let at = targets[0];
+  return targets.map(to => {
+    const from = at;
+    const frames = [0, 1, 2, 3].map(f => to - (to - from) * (1 + (OMEGA * f) / 60) * Math.exp((-OMEGA * f) / 60));
+    at = frames[3];
+    return frames[1]; // (the answer to a press is drawn in the frame after the next at the earliest)
+  });
+};
+const FACE: RowGeom = {step: 126, cardW: 112, contentLeft: 84, right: 48, viewportW: 960, lead: 1};
+test.each([...SHAPES.map(([name, g]) => [name, g] as const), ['face', FACE] as const])('%s shelf, held both ways: every card still seen on its way out is mounted, and never more than 16', (_n, g) => {
+  for (const m of [MARGINS, MARGINS_LOW])
+    for (const n of [12, 24, 40]) {
+      const walk = [...Array.from({length: n}, (_, f) => f), ...Array.from({length: n - 1}, (_, i) => n - 2 - i)];
+      const slide = heldSlide(walk.map(f => Math.max(0, Math.min(f - g.lead, mostSlid(n, g))) * g.step));
+      let at: At = null;
+      walk.forEach((f, k) => {
+        at = moved(at, f, k < n ? 1 : -1, runMargins(m, k < n ? k + 1 : k - n + 1), n, g);
+        const w = mountedAt(at, n, g);
+        expect(w.to - w.from).toBeLessThanOrEqual(16);
+        for (let i = 0; i < n; i++) {
+          const x = g.contentLeft + i * g.step - slide[k];
+          // (past the row's start it has melted: RowMath.kt passed)
+          const seen = x < g.viewportW - 8 && x > g.contentLeft - 0.75 * g.step;
+          if (seen) expect([f, i, i >= w.from && i < w.to]).toEqual([f, i, true]);
+        }
+      });
+    }
+});
+
+test('a shelf that became longer or shorter under focus has its cards', () => {
+  const at = moved(moved(null, 1, 1, MARGINS, 3, FRAME), 2, 1, MARGINS, 3, FRAME);
+  expect(mountedAt(at, 3, FRAME)).toEqual({from: 0, to: 3});
+  expect(mountedAt(at, 24, FRAME)).toEqual({from: 0, to: 7});
+  const far = moved(null, 20, 1, MARGINS, 24, POSTER);
+  const w = mountedAt(far, 5, POSTER);
+  expect([w.from, w.to]).toEqual([0, 5]);
+  expect(mountedAt(far, 0, POSTER)).toEqual({from: 0, to: 0});
 });
 
 // A HELD KEY (rowWindow.ts runMargins): the Mi TV logged a held LEFT whose

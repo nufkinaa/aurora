@@ -10,7 +10,7 @@ import PageHead from '../components/Page';
 import {Empty, ErrorState} from '../components/States';
 import {api, artSrc, HeroItem, WatchedTitle} from '../api';
 import {useApp} from '../AppContext';
-import {useFocusFallback, useListClaim} from '../focus';
+import {afterFocusLeaves, useFocusFallback, useListClaim} from '../focus';
 import {useMe} from '../navSection';
 import {RootStackParamList} from '../navigation';
 import {openActions} from '../overlay';
@@ -71,6 +71,13 @@ export default function Watched({navigation}: NativeStackScreenProps<RootStackPa
       showToast("Couldn't remove it. Try again.");
     }
   };
+  // Once the panel has given the focus back. (Android gives the focus of a line that goes to the first thing on
+  // the page: "Clear everything".)
+  const takeOff = (one: WatchedTitle) =>
+    afterFocusLeaves(() => {
+      remove(one);
+      next.current?.requestTVFocus();
+    });
   const press = (one: WatchedTitle) => {
     const known = !!(one.libraryId || one.imdbId);
     if (kid) return known && open(one);
@@ -79,7 +86,7 @@ export default function Watched({navigation}: NativeStackScreenProps<RootStackPa
       sub: 'Removed, Aurora forgets where you stopped, on every device.',
       items: [
         ...(known ? [{label: 'Open', uiId: 'settings.history.open', onPress: () => open(one)}] : []),
-        {label: 'Remove', danger: true, uiId: 'settings.history.remove', onPress: () => remove(one)},
+        {label: 'Remove', danger: true, uiId: 'settings.history.remove', onPress: () => takeOff(one)},
       ],
     });
   };

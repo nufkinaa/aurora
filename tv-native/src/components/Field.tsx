@@ -1,8 +1,8 @@
 // A text field. It tells focus.ts that it holds the focus: it is no Focusable, and focus.ts would
 // otherwise believe nobody has it and give it to the page underneath.
-import React, {useEffect, useImperativeHandle, useRef, useState} from 'react';
+import React, {useContext, useEffect, useImperativeHandle, useRef, useState} from 'react';
 import {TextInput} from 'react-native';
-import {sheetStyles} from './Sheet';
+import {PanelFocus, sheetStyles} from './Sheet';
 import {noteFocus, noteFocusLost} from '../focus';
 import theme from '../theme';
 
@@ -13,6 +13,7 @@ export default function Field({nodeRef, ...rest}: React.ComponentProps<typeof Te
   const node = useRef({requestTVFocus: () => input.current?.focus()});
   useImperativeHandle(nodeRef, () => node.current, []);
   const [on, setOn] = useState(false);
+  const stay = useContext(PanelFocus);
   const {autoFocus = true} = rest;
   useEffect(() => {
     const me = node.current;
@@ -38,6 +39,11 @@ export default function Field({nodeRef, ...rest}: React.ComponentProps<typeof Te
         noteFocusLost(node.current);
         setOn(false);
         rest.onBlur?.(e);
+      }}
+      onSubmitEditing={e => {
+        rest.onSubmitEditing?.(e);
+        // (the keyboard's own key takes the focus off the field, and Android gives it to the page behind the panel)
+        setTimeout(stay, 0);
       }}
     />
   );

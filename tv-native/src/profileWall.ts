@@ -110,15 +110,17 @@ export function useProfileWall(onChosen: OnChosen) {
         profilePicked(); // [analytics] profile accepted → Home usable, as a timing
         // Remember it for this TV before handing control up, so the next visit
         // to the gate lands straight on the profile actually used here.
-        await pushRecentProfile(p.id);
+        // (written down on the way: nobody waits for that)
+        pushRecentProfile(p.id);
         // Into a kids profile: this TV is locked to it from here on. Into
         // anyone else's: whatever lock there was has been answered for.
+        // (That lock is waited for: Home's kept copy is judged by it.)
         if (p.kids) {
           console.log('[kids] entered kids profile', p.id, 'limit', p.kids.maxAge, '- TV locked to it');
           await saveKidsLock({id: p.id, maxAge: p.kids.maxAge});
         } else {
           if (lock) console.log('[kids] left kids profile', lock.id, 'for', p.id, '- lock cleared');
-          await clearKidsLock();
+          clearKidsLock();
         }
         // A claimed profile's unlock signs the device in on the spot — carry
         // the session up so the eventual flip to closed mode costs nothing.
@@ -201,9 +203,9 @@ export function useProfileWall(onChosen: OnChosen) {
         if (who.user && who.user.profileId === p.id) {
           const t = await api.profileTokenFromSession();
           if (t.token && t.profileId === p.id) {
-            await pushRecentProfile(p.id);
+            pushRecentProfile(p.id);
             if (p.kids) await saveKidsLock({id: p.id, maxAge: p.kids.maxAge});
-            else await clearKidsLock();
+            else clearKidsLock();
             onChosen(p.id, t.token, null, who.user.mustReset || who.mustReset ? {mustReset: true, typed: null} : undefined);
             return 'in';
           }

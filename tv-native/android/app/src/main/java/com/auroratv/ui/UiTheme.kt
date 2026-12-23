@@ -31,6 +31,11 @@ object UiTheme {
   // the focus ring's fade, and the spring of a focused element's scale
   val ringFrames by lazy { AuroraTiming.sample(num("ringMs"), ease::ease) }
   val focusSpring by lazy { SpringSpec.ofTensionAndFriction(num("focusTension"), num("focusFriction")) }
+  val focusScale by lazy { num("focusScale") }
+  val ringWidth by lazy { num("ringWidth") }
+  val ringColor by lazy { json.getInt("ringColor") }
+  /** What the gap of a `light` element shows: the page behind it. */
+  val page by lazy { json.getInt("page") }
 
   // OK is felt at once: the element goes down under the press and comes back when it is let go
   val pressFrames by lazy { AuroraTiming.sample(80.0, ease::ease) }

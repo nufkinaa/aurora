@@ -361,7 +361,7 @@ router.get("/img/poster/:imdbId", async (req, res) => {
     // a backup poster not found yet costs provider calls: it counts against
     // the client's picture allowance (lib/ratelimit.js); one already found never does
     const pf = require("../media/posterfallback");
-    if (typeof pf.known === "function" && !pf.known(req.params.imdbId)) {
+    if (typeof pf.known === "function" && !pf.known(req.params.imdbId, req.query.t)) {
       const rl = require("../lib/ratelimit").take("img-fetch", req);
       if (!rl.ok) return require("../lib/ratelimit").refuse(res, "img-fetch", rl.retryAfterSec);
     }

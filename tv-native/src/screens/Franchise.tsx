@@ -23,7 +23,8 @@ const {colors, spacing, CLEARANCE} = theme;
 type Poster = HeroItem & {entry: FranchiseEntry};
 const posterOf = (entry: FranchiseEntry): Poster => {
   const n = entryNumber(entry);
-  return {...entryItem(entry), title: n ? `${n}. ${entry.title}` : entry.title, meta: entryStateWord(entry) || (n ? String(entry.year || '') : FR_WORDS.optional), entry};
+  // (`showTitle`: its poster is looked for by the name alone, not by "1. Iron Man")
+  return {...entryItem(entry), title: n ? `${n}. ${entry.title}` : entry.title, showTitle: entry.title, meta: entryStateWord(entry) || (n ? String(entry.year || '') : FR_WORDS.optional), entry};
 };
 
 export default function Franchise({route, navigation}: NativeStackScreenProps<RootStackParamList, 'Franchise'>) {

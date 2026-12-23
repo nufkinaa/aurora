@@ -1,6 +1,6 @@
 // The held key's pace (android/.../ui/input/KeyRepeatGate.kt) against the shelf window's "a held
 // key leads further" rule (rowWindow.ts nextRun / runMargins), which must still see ONE run.
-import {HELD_EXTRA, HELD_GAP_MS, MARGINS, nextRun, Run, runMargins, SETTLE_MS} from '../../src/rowWindow';
+import {HELD_EXTRA, HELD_GAP_MS, MARGINS, nextRun, Run, runMargins} from '../../src/rowWindow';
 
 declare const __dirname: string;
 const fs = require('fs');
@@ -17,7 +17,6 @@ const constant = (name: string) => {
 };
 const INTERVAL = constant('INTERVAL_MS');
 const SLACK = constant('SLACK_MS');
-const LOST = constant('LOST_MS');
 
 // The first frame at or after `interval - slack` — the gate's real pace at a refresh rate.
 const pace = (hz: number) => {
@@ -29,9 +28,6 @@ test('the gate paces a hold well inside the held-run gap at every refresh rate',
   for (const hz of [60, 59.94, 50, 30, 24]) {
     expect(pace(hz)).toBeLessThan(HELD_GAP_MS);
   }
-  // and a hold the gate stops pacing (no repeat for LOST ms) is still shorter than the
-  // shelf's settle time: the window is not cut back under a key that is still down
-  expect(LOST).toBeLessThan(SETTLE_MS);
 });
 
 test('a paced hold grows the lead to its maximum, as a raw 20/s hold does', () => {

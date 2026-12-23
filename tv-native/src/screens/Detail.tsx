@@ -16,7 +16,7 @@ import {Empty, ErrorState} from '../components/States';
 import type {StripApi} from '../components/Strip';
 import {HeroItem} from '../api';
 import {pressMovedFocus, afterFocusLeaves, requestRailOpen, useFocusFallback, useIsLive, useTVKeys} from '../focus';
-import {colRowId, COL_TOP_ID, columnTargets, Layout, restOffset} from '../homeLayout';
+import {colRowId, COL_TOP_ID, columnTargets, Layout} from '../homeLayout';
 import {bannerLine, ltr, notesShown} from '../householdRecs';
 import {RootStackParamList} from '../navigation';
 import {canNavigate} from '../navLock';
@@ -65,25 +65,12 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
   const box = useRef(new Map<string, {y: number; h: number}>()).current;
   const colH = useRef(0);
   const focusRow = useRef(''); // '': the first screen's buttons
-  const travelled = useRef(0);
-  /** Brings the column to where the shelf in focus belongs (the native side has usually started already). */
+  /** Where the column stands with each shelf in focus. */
   const rest = useCallback(() => {
     const L: Layout = {tops: rowsNow.current.map(k => box.get(k)?.y as number), h: rowsNow.current.map(k => box.get(k)?.h as number), viewportH: height};
     column.current?.setTargets(columnTargets(L, colH.current, spacing.pageY));
-    const at = rowsNow.current.indexOf(focusRow.current);
-    const to = at < 0 ? 0 : restOffset(at, L, colH.current, spacing.pageY);
-    if (to == null || to === travelled.current) return;
-    travelled.current = to;
-    column.current?.slideTo(0 - to);
   }, [box, height]);
-  const toRow = useCallback(
-    (key: string) => {
-      if (focusRow.current === key) return;
-      focusRow.current = key;
-      rest();
-    },
-    [rest],
-  );
+  const toRow = useCallback((key: string) => void (focusRow.current = key), []);
   const onEpisodes = useCallback(() => toRow('episodes'), [toRow]);
   const onPeople = useCallback(() => toRow('people'), [toRow]);
   const onPoster = useCallback(

@@ -201,7 +201,8 @@ export const start = async (at = 0) => {
   await wait(700);
   for (let i = 1; i <= 4; i++) await report(at + i);
 };
-// A press: what has the focus answers OK; the app hears the key as it comes up.
+// A press: what has the focus answers OK; the app hears the key as it comes up (and an arrow with nowhere
+// to go as it goes down, 0).
 export const key = async (eventType: string, eventKeyAction = -1) => {
   await act(async () => {
     jest.advanceTimersByTime(100);

@@ -189,7 +189,7 @@ describe('a section the rail rests on', () => {
     fetched.length = 0;
     clearProfileCaches();
     _artInternals.reset();
-    _artInternals.setNative({prefetch: async u => (fetched.push(u), 'ok')});
+    _artInternals.setNative({prefetch: async u => (fetched.push(u), 'ok'), fetch: async () => 'fail'});
     setBaseUrl('http://tv.test');
     setPrefetchProfile('p1');
     jest.spyOn(api, 'shelf').mockResolvedValue([]);

@@ -164,6 +164,8 @@ registerProfileCache('navSection', () => {
 // than `maxAgeMs`, else asks the server (one request however many callers),
 // and falls back to the stale copy when the server does not answer: something
 // the site changed an hour ago is worth a request, but never a failure.
+/** A record this young is the one a session that begins now wants too. */
+export const JUST_READ_MS = 5000;
 export const loadMe = (profileId: string, maxAgeMs = Infinity): Promise<Profile | null> => {
   const at = cacheAt.get(profileId) || 0;
   if (cache.has(profileId) && Date.now() - at < maxAgeMs) return Promise.resolve(cache.get(profileId) ?? null);
@@ -192,7 +194,11 @@ export const peekMe = (profileId: string): Profile | null => cache.get(profileId
 const meSubs = new Set<(profileId: string) => void>();
 export const patchMe = (profileId: string, patch: Partial<Profile>) => {
   const cur = cache.get(profileId);
-  if (cur) cache.set(profileId, {...cur, ...patch});
+  // (a record read again mostly says what was known: nothing is drawn again for that. A whole one also counts where
+  // none could be read before.)
+  const known = cur ? (Object.keys(patch) as (keyof Profile)[]).every(k => cur[k] === patch[k] || JSON.stringify(cur[k]) === JSON.stringify(patch[k])) : !patch.id;
+  if (known) return;
+  cache.set(profileId, {...cur, ...patch} as Profile);
   meSubs.forEach(f => f(profileId));
 };
 

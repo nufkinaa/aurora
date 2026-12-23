@@ -6,9 +6,9 @@ import android.view.View
 import com.auroratv.ui.UiTheme
 import com.auroratv.ui.anim.AuroraClock
 import com.auroratv.ui.anim.AuroraDriver
-import com.auroratv.ui.anim.AuroraSpring
 import com.auroratv.ui.row.PaintOrder
 import com.auroratv.ui.row.RowMath
+import com.auroratv.ui.row.Slide
 import com.facebook.react.uimanager.PixelUtil
 import com.facebook.react.views.view.ReactViewGroup
 
@@ -26,13 +26,16 @@ class AuroraRowView(context: Context) : ReactViewGroup(context) {
 
   /** translateX, dp. */
   private var value = 0.0
-  private var spring: AuroraSpring? = null
+  private var slide: Slide? = null
+  /** The card focused last, and where the shelf rests with it, or will. */
+  private var index = 0
+  private var aim = 0.0
   private val driver = object : AuroraDriver {
     override fun step(frameTimeNanos: Long): Boolean {
-      val d = spring ?: return true
+      val d = slide ?: return true
       value = d.step(frameTimeNanos, value)
       apply()
-      if (d.finished) spring = null
+      if (d.finished) slide = null
       return d.finished
     }
   }
@@ -45,8 +48,16 @@ class AuroraRowView(context: Context) : ReactViewGroup(context) {
     super.requestChildFocus(child, focused)
     if (step <= 0) return
     val left = PixelUtil.toDIPFromPixel(child.left.toFloat()).toDouble()
-    val index = RowMath.indexOfLeft(left, contentLeft, step, count)
-    spring = AuroraSpring(UiTheme.slideSpring, RowMath.slideTarget(index, step, lead, most))
+    index = RowMath.indexOfLeft(left, contentLeft, step, count)
+    fit()
+  }
+
+  /** To where that card has it: also when the shelf became shorter or longer (rowWindow.ts mounts for there). */
+  fun fit() {
+    val to = RowMath.slideTarget(index, step, lead, most)
+    if (to == aim) return
+    aim = to
+    slide = Slide(UiTheme.slideSpring, to)
     AuroraClock.add(driver)
   }
 
@@ -94,6 +105,8 @@ class AuroraRowView(context: Context) : ReactViewGroup(context) {
   fun resetForRecycle() {
     onDropped()
     value = 0.0
+    index = 0
+    aim = 0.0
     translationX = 0f
     step = 0.0
     lead = 1
@@ -103,7 +116,7 @@ class AuroraRowView(context: Context) : ReactViewGroup(context) {
   }
 
   fun onDropped() {
-    spring = null
+    slide = null
     AuroraClock.remove(driver)
   }
 }

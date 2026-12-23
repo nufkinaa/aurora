@@ -25,20 +25,20 @@ class AuroraCardManager : SimpleViewManager<AuroraCardView>() {
   @ReactProp(name = "sized")
   fun setSized(view: AuroraCardView, v: Boolean) { view.sized = v }
 
-  @ReactProp(name = "retryUri")
-  fun setRetryUri(view: AuroraCardView, v: String?) { view.retryUri = v ?: "" }
-
   @ReactProp(name = "backupUri")
   fun setBackupUri(view: AuroraCardView, v: String?) { view.backupUri = v ?: "" }
 
   @ReactProp(name = "backupHeadersJson")
   fun setBackupHeadersJson(view: AuroraCardView, v: String?) { view.backupHeadersJson = v ?: "" }
 
+  @ReactProp(name = "backupSized")
+  fun setBackupSized(view: AuroraCardView, v: Boolean) { view.backupSized = v }
+
+  @ReactProp(name = "guess")
+  fun setGuess(view: AuroraCardView, v: Boolean) { view.guess = v }
+
   @ReactProp(name = "blurUri")
   fun setBlurUri(view: AuroraCardView, v: String?) { view.blurUri = v ?: "" }
-
-  @ReactProp(name = "tile")
-  fun setTile(view: AuroraCardView, v: Boolean) { view.tile = v }
 
   @ReactProp(name = "title")
   fun setTitle(view: AuroraCardView, v: String?) { view.title = v ?: "" }
@@ -61,22 +61,17 @@ class AuroraCardManager : SimpleViewManager<AuroraCardView>() {
 
   override fun getExportedCustomDirectEventTypeConstants(): MutableMap<String, Any> =
     super.getExportedCustomDirectEventTypeConstants().withEvents(
-      "topImageLoaded" to "onImageLoaded", "topImageFailed" to "onImageFailed", "topImageRetry" to "onImageRetry",
+      "topImageLoaded" to "onImageLoaded", "topImageFailed" to "onImageFailed",
     )
 
   override fun receiveCommand(view: AuroraCardView, commandId: String, args: ReadableArray?) {
     when (commandId) {
-      "unpark" -> view.unpark()
+      "again" -> view.again()
       else -> super.receiveCommand(view, commandId, args)
     }
   }
 
   // ---- lifecycle -----------------------------------------------------------------------
-
-  override fun prepareToRecycleView(reactContext: ThemedReactContext, view: AuroraCardView): AuroraCardView? {
-    view.resetForRecycle()
-    return super.prepareToRecycleView(reactContext, view)
-  }
 
   override fun onDropViewInstance(view: AuroraCardView) {
     view.onDropped()

@@ -4,62 +4,46 @@
 // shelf order.
 //
 // Must hold: a title keeps its slot while it is in the window, also when the shelf is reordered
-// (or focus jumps to another title), and the focused title never loses its slot.
-
-/** Cards that left the window kept mounted, to be handed on next (each holds its decoded picture). */
-export const SPARES = 3;
+// (or focus jumps to another title), and the slot under focus is never emptied nor given to a card that
+// stands somewhere else: Android's focus is on that view, and stays where it is.
 
 /** slot → the title key it holds, or null for an empty slot (nothing mounted there). */
 export type Slots = ReadonlyArray<string | null>;
 
-/**
- * The slots after the window became `want` (title keys, in shelf order).
- *   - a key already in a slot keeps it;
- *   - a new key takes, in this order: the spare FURTHEST from the window, an
- *     empty slot, a new slot at the end;
- *   - `keep` (the focused title) is treated as wanted when it holds a slot;
- *   - of the keys left over (out of the window), the `spares` nearest to it stay,
- *     the rest are emptied (unmounted).
- * `distance(key)` says how far a title that is out of the window is from it
- * (Infinity for one that is no longer on the shelf at all — never kept).
- */
-export function assignSlots(
-  prev: Slots,
-  want: readonly string[],
-  distance: (key: string) => number,
-  keep: string | null = null,
-  spares: number = SPARES,
-): (string | null)[] {
-  const next = prev.slice();
-  const wanted = new Set(want);
-  if (keep != null && next.includes(keep)) wanted.add(keep);
-  const placed = new Set<string>();
-  for (const k of next) if (k != null && wanted.has(k)) placed.add(k);
-  // the spares, furthest first: the first to be handed on
-  const spare = next
-    .map((k, s) => ({k, s}))
-    .filter((x): x is {k: string; s: number} => x.k != null && !wanted.has(x.k))
-    .sort((a, b) => distance(b.k) - distance(a.k) || a.s - b.s);
-  let si = 0;
+/** The slots after the window became `want` (title keys, in shelf order). `here`: the title that stands where
+ *  focus is (or was last). `had`: the one the slot under focus shows; when that is gone from the window
+ *  its slot shows `here`. A new title takes a slot whose title has left, else an empty one, else one more. */
+export function assignSlots(prev: Slots, want: readonly string[], here: string | null = null, had: string | null | undefined = here): (string | null)[] {
+  const stay = new Set(want).add(here as string);
+  const next = prev.map(k => (k != null && stay.has(k) ? k : null));
+  const lit = here == null || had == null || stay.has(had) ? -1 : prev.indexOf(had);
+  if (lit >= 0) {
+    const old = next.indexOf(here);
+    if (old >= 0) next[old] = null;
+    next[lit] = here;
+  }
+  const empty = next.map((k, s) => (k == null ? s : -1)).filter(s => s >= 0);
+  const free = [...empty.filter(s => prev[s] != null), ...empty.filter(s => prev[s] == null)];
+  const placed = new Set(next);
   for (const k of want) {
     if (placed.has(k)) continue;
     placed.add(k);
-    if (si < spare.length) {
-      next[spare[si++].s] = k;
-      continue;
-    }
-    const empty = next.indexOf(null);
-    if (empty >= 0) next[empty] = k;
-    else next.push(k);
+    next[free.length ? free.shift()! : next.length] = k;
   }
-  // what is left of the spares: the nearest `spares` stay, if they are still on the shelf
-  const left = spare.slice(si).sort((a, b) => distance(a.k) - distance(b.k) || a.s - b.s);
-  left.forEach((x, i) => {
-    if (i >= spares || !Number.isFinite(distance(x.k))) next[x.s] = null;
-  });
   while (next.length && next[next.length - 1] == null) next.pop();
   return next;
 }
 
-/** How far shelf index `i` is from the window [from, to): 0 inside it. */
-export const outside = (i: number, from: number, to: number): number => (i < from ? from - i : i >= to ? i - to + 1 : 0);
+/** What a shelf keeps between two drawings. `had`: the title focus came to last. */
+export type Pool = {keys: readonly string[]; slots: Slots; had: string | null | undefined};
+export const newPool = (): Pool => ({keys: [], slots: [], had: null});
+/** Which card of the shelf each slot shows (-1: none), with the cards [from, to) mounted and focus on card `at`. */
+export function dealSlots(pool: Pool, keys: readonly string[], from: number, to: number, at: number): number[] {
+  const here = keys[Math.min(at, keys.length - 1)] ?? null;
+  const slots = assignSlots(pool.slots, keys.slice(from, to), here, pool.had);
+  pool.keys = keys;
+  pool.slots = slots;
+  if (pool.had == null || !slots.includes(pool.had)) pool.had = here;
+  const where = new Map(keys.map((k, i) => [k, i]));
+  return slots.map(k => (k == null ? -1 : where.get(k) ?? -1));
+}

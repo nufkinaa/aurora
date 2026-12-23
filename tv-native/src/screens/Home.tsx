@@ -39,6 +39,7 @@ import {warmItem, warmSections} from '../prefetch';
 import {overHome} from '../remote/open';
 import {restWindow} from '../rowWindow';
 import {homeUsable} from '../telemetry';
+import {showToast} from '../toast';
 import theme, {useTvMetrics} from '../theme';
 import {nextOf, picksOf, stays, useTurns} from '../turns';
 import {track} from '../usage';
@@ -119,7 +120,8 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
   const join = useCallback(
     async (p: PartySummary) => {
       const route = await resolvePartyRoute(p.code);
-      if (!route || !canNavigate(navigation)) return;
+      if (!route) return showToast('That watch party has ended');
+      if (!canNavigate(navigation)) return;
       track('feat', {f: 'party_join'});
       navigation.push('Player', {...route, party: p.code});
     },
@@ -197,13 +199,8 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
   // ---- the column ----------------------------------------------------------------------------------------------
   const link = useRef(`home-${++columnLinks}`).current;
   const column = useRef<ColumnApi | null>(null);
-  const travelled = useRef(0); // how far up the column was last sent, dp
-  const slide = useCallback((to: number) => {
-    if (to === travelled.current) return;
-    travelled.current = to;
-    // (it has usually started already, inside the focus change, and ignores the same target)
-    column.current?.slideTo(0 - to);
-  }, []);
+  const travelled = useRef(0); // how far up it stands for what has focus, dp (it goes there by itself)
+  const slide = useCallback((to: number) => void (travelled.current = to), []);
   // As measured: each shelf's top by its index, its height by its id (a re-read may reorder), the column's.
   const rowY = useRef<number[]>([]).current;
   const rowH = useRef(new Map<string, number>()).current;
@@ -213,7 +210,15 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
     (): Layout => layoutOf(rowY[0] ?? heroH, rowsRef.current.map(r => rowH.get(r.id) ?? (r.id === CONTINUE ? EST_WIDE_H : EST_SHELF_H)), height),
     [heroH, height, rowH, rowY],
   );
-  const syncTargets = useCallback(() => column.current?.setTargets(columnTargets(measured(), colH.current, spacing.pageY)), [measured]);
+  const focusRow = useRef(-1); // the shelf focus is on; -1: the first screen's buttons
+  // It may stand elsewhere in a new answer (Continue Watching above it came to its end).
+  const focusId = useRef('');
+  if (focusRow.current >= 0) focusRow.current = rows.findIndex(r => r.id === focusId.current);
+  const syncTargets = useCallback(() => {
+    const L = measured();
+    column.current?.setTargets(columnTargets(L, colH.current, spacing.pageY));
+    if (focusRow.current >= 0) slide(restOffset(focusRow.current, L, colH.current, spacing.pageY) ?? travelled.current);
+  }, [measured, slide]);
   useEffect(() => syncTargets(), [syncTargets]);
 
   // Shelves mounted: the last one's index. Two in the first commit (what the first screen shows), four a
@@ -221,20 +226,18 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
   const [reach, setReach] = useState(1);
   const reachNow = useRef(reach);
   reachNow.current = reach;
-  const settling = useRef(false); // the column is still shorter than its usual first height
   const count = rows.length;
   useEffect(() => {
     if (!count) return;
-    settling.current = count > 2;
     const raf = requestAnimationFrame(() => defer(() => setReach(r => Math.max(r, 3))));
     return () => cancelAnimationFrame(raf);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [count > 0]);
 
-  const focusRow = useRef(-1); // -1: the first screen's buttons
   const toRow = useCallback(
     (index: number) => {
       focusRow.current = index;
+      focusId.current = rowsRef.current[index]?.id;
       const rest = restOffset(index, measured(), colH.current, spacing.pageY);
       if (rest == null) return;
       // Should never print: the slide brings in a shelf that is not mounted yet.
@@ -351,7 +354,7 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
         rowIndex={i}
         wide={r.id === CONTINUE}
         onRemove={r.id === CONTINUE ? remove : undefined}
-        holdsFocus={r.id === CONTINUE ? holdsFocus : undefined}
+        holdsFocus={holdsFocus}
       />
     </View>
   );
@@ -360,10 +363,10 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
     // Every one of these holds a button: without a focused view no key reaches the app.
     return (
       <View style={styles.center}>
-        {error ? (
-          <ErrorState message="Can't reach Aurora" detail="Check your connection, or give it a moment." onAction={retry} />
-        ) : data ? (
+        {data ? (
           <Empty message={emptyLine.message} detail={emptyLine.detail} actionLabel="Try again" onAction={retry} />
+        ) : error ? (
+          <ErrorState message="Can't reach Aurora" detail="Check your connection, or give it a moment." onAction={retry} />
         ) : (
           <>
             <ActivityIndicator color={colors.text} size="large" />
@@ -384,15 +387,8 @@ export default function Home({navigation}: NativeStackScreenProps<RootStackParam
         onReady={syncTargets}
         pointerEvents="box-none"
         onLayout={e => {
-          const h = e.nativeEvent.layout.height;
-          const grew = h > colH.current;
-          colH.current = h;
+          colH.current = e.nativeEvent.layout.height;
           syncTargets();
-          // its usual height now: a shelf focused while it was short goes to where it belongs
-          if (settling.current && grew && reach >= 3) {
-            settling.current = false;
-            if (focusRow.current >= 0) toRow(focusRow.current);
-          }
         }}>
         <HeroWords lead={lead} film={film} picked={picked} meant={meant} playRef={escape} onPlay={play} onPage={openPage} onMore={more} onFocus={onHero} parties={parties} onJoin={join} />
         {rows.slice(0, reach + 1).map(renderRow)}

@@ -97,7 +97,7 @@ export default function TitleMenu({item, onRemove}: {item: HeroItem; onRemove?: 
       await api.householdDismiss(profileId!, from!.key);
       track('feat', {f: 'hhrec-dismiss'});
       showToast('You will not see this one again');
-      householdChanged();
+      householdChanged(hh => hh.key === from!.key);
     } catch {
       showToast(FAILED);
     }

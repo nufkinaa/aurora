@@ -1,7 +1,7 @@
 // What the TV draws over the film. While it plays: nothing. An arrow brings the bar; a panel stands at
 // the right and leaves the film in view; at most one question stands at the foot. Exactly one thing
 // always holds the focus, because without it no key reaches the app.
-import React, {useLayoutEffect, useRef} from 'react';
+import React, {useRef} from 'react';
 import Focusable from '../../components/Focusable';
 import {PeopleSheet} from '../../components/People';
 import {noteOwnFocusMove, useFocusFallback} from '../../focus';
@@ -61,8 +61,6 @@ export default function Face({p, fxWhy}: {p: Session; fxWhy: string | null}) {
     },
   };
   useFocusFallback(held);
-  // What comes takes the focus by itself: no press moved it, so the next press is not told it did.
-  useLayoutEffect(() => noteOwnFocusMove(), [bar, canSkip, Card, before, s.panel]);
 
   if (s.ended) return <EndScreen p={p} />;
   const said = s.note || (s.timing?.done && s.panel !== 'sound' ? s.timing : null);
