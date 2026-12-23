@@ -135,6 +135,15 @@ test("kids profiles only ever get kids kinds, at every hour and on holidays", ()
   for (const def of Object.values(KINDS)) if (def.kids) assert.ok(def.kind.startsWith("kids-") || def.kind === "roast-kids");
 });
 
+test("Children mode on a parent's account: the line held for the parent is not said to the child", () => {
+  const { remarkFor } = require("../src/lib/remarks");
+  const now = Date.parse("2026-11-10T12:00:00Z");
+  const parent = remarkFor({ id: "dana", name: "Dana" }, { now, tzo: 0 });
+  const child = remarkFor({ id: "dana", name: "Dana", kids: true }, { now: now + 60e3, tzo: 0 });
+  assert.ok(!KINDS[parent.kind].kids && KINDS[child.kind].kids, `${parent.kind}, then ${child.kind}`);
+  assert.equal(remarkFor({ id: "dana", name: "Dana" }, { now: now + 120e3, tzo: 0 }).id, parent.id, "and the parent's is held");
+});
+
 test("the clock is the viewer's: hour, weekday, weekend by zone, holidays", () => {
   const now = Date.parse("2026-11-13T23:30:00Z"); // Saturday 01:30 in Israel, Friday 23:30 in London
   const il = clockOf(now, -120, "Asia/Jerusalem");
