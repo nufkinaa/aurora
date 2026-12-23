@@ -27,7 +27,7 @@ tel.setDictionarySource(() => ({
   titles: scannerLib().allItems().map((i) => i.title),
   people: profilesLib().list().map((p) => p.name),
 }));
-process.once("exit", () => { try { tel.flush(); } catch {} }); // synchronous writes: safe in an exit handler
+process.once("exit", () => { try { usage.flush(); tel.flush(); } catch {} }); // synchronous writes: safe in an exit handler
 
 // One address may post this many batches a minute (a client sends three).
 const PER_MINUTE = 60;

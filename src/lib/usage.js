@@ -220,7 +220,8 @@ const sizeOf = (month) => {
   }
 };
 
-const writeNow = () => {
+const writeNow = (atOnce = false) => {
+  clearTimeout(writeTimer);
   writeTimer = null;
   if (!pending.length) return;
   const lines = pending;
@@ -232,9 +233,12 @@ const writeNow = () => {
   monthBytes.bytes += chunk.length;
   try {
     fs.mkdirSync(DIR, { recursive: true });
-    fs.appendFile(fileFor(month), chunk, () => {});
+    if (atOnce) fs.appendFileSync(fileFor(month), chunk);
+    else fs.appendFile(fileFor(month), chunk, () => {});
   } catch {}
 };
+
+const flush = () => writeNow(true); // (the server stops: what waits for the next append is written)
 
 const prune = () => {
   try {
@@ -391,4 +395,4 @@ const text = () => {
 // Test hooks: a fresh aggregate, and where the files live.
 const _reset = () => { agg = fresh(); pending = []; };
 
-module.exports = { record, validate, boot, summary, text, prune, DIR, KEEP_MONTHS, MAX_KEYS, _reset, _internals: { agg: () => agg, apply: (b) => apply(b) } };
+module.exports = { record, validate, boot, flush, summary, text, prune, DIR, KEEP_MONTHS, MAX_KEYS, _reset, _internals: { agg: () => agg, apply: (b) => apply(b) } };

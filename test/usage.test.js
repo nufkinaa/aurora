@@ -82,6 +82,18 @@ test("a start reads the month's file beside everything else, and counts what com
   }
 });
 
+test("what came in just before the server stopped is in the month's file", () => {
+  const home = fs.mkdtempSync(path.join(require("os").tmpdir(), "usage-stop-"));
+  const said = JSON.stringify(batch([{ n: "feat", t: Date.now(), p: { f: "peek" } }]));
+  const r = require("child_process").spawnSync(process.execPath, ["-e", `require("./src/routes/usage"); require("./src/lib/usage").record(${said}); process.exit(0)`],
+    { cwd: path.join(__dirname, ".."), env: { ...process.env, AURORA_HOME: home, NODE_OPTIONS: "" }, encoding: "utf8" });
+  assert.strictEqual(r.status, 0, r.stderr);
+  const dir = path.join(home, "data", "usage");
+  const lines = fs.readdirSync(dir).filter((f) => f.startsWith("events-")).flatMap((f) => fs.readFileSync(path.join(dir, f), "utf8").trim().split("\n"));
+  assert.deepStrictEqual(lines.map((l) => JSON.parse(l).events[0].p.f), ["peek"]);
+  fs.rmSync(home, { recursive: true, force: true });
+});
+
 test("all that an app held on to while it could not send is counted; more than that is not", () => {
   usage._reset();
   const now = Date.now();
