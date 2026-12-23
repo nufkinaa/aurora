@@ -8,15 +8,10 @@ const TS = /(?:(\d+):)?(\d{1,2}):(\d{2})(?:[.,](\d{1,3}))?/;
 export const parseTs = (s: string): number | null => {
   const m = TS.exec(s);
   if (!m) return null;
-  const mins = parseInt(m[2], 10);
-  const secs = parseInt(m[3], 10);
+  const mins = +m[2];
+  const secs = +m[3];
   if (secs > 59 || (m[1] && mins > 59)) return null;
-  return (
-    (m[1] ? parseInt(m[1], 10) : 0) * 3600 +
-    mins * 60 +
-    secs +
-    (m[4] ? parseInt(m[4].padEnd(3, '0'), 10) / 1000 : 0)
-  );
+  return (m[1] ? +m[1] : 0) * 3600 + mins * 60 + secs + (m[4] ? +(m[4].length === 3 ? m[4] : m[4].padEnd(3, '0')) / 1000 : 0);
 };
 
 const timing = (line: string): {start: number; end: number} | null => {
@@ -48,19 +43,25 @@ const decodeEntities = (s: string) =>
     return v == null ? all : v;
   });
 
-// The words alone, without the marks of either format.
-const cleanCueText = (raw: string): string =>
+// The words alone, without the marks of either format. (Most lines have none, and a file has thousands.)
+const MARKS = /[<{\\&]/;
+const cleanCueText = (raw: string): string => {
+  const text = MARKS.test(raw) ? withoutMarks(raw) : raw;
+  if (text.indexOf('\n') < 0) return text.trim();
+  return text
+    .split('\n')
+    .map(l => l.trim())
+    .filter(Boolean)
+    .join('\n');
+};
+const withoutMarks = (raw: string): string =>
   decodeEntities(
     raw
       .replace(/<[^>]*>/g, '')
       .replace(/\{\\[^}]*\}/g, '')
       .replace(/\\[Nn]/g, '\n')
       .replace(/\\h/g, ' '),
-  )
-    .split('\n')
-    .map(l => l.trim())
-    .filter(Boolean)
-    .join('\n');
+  );
 
 // ASS: the words are everything after the ninth comma.
 const assDialogue = (line: string): Cue | null => {
@@ -76,7 +77,7 @@ const assDialogue = (line: string): Cue | null => {
 export const parseVtt = (raw: string): Cue[] => {
   const out: Cue[] = [];
   if (typeof raw !== 'string' || !raw) return out;
-  const lines = raw.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n');
+  const lines = (raw.indexOf('\r') < 0 ? raw : raw.replace(/\r\n?/g, '\n')).split('\n');
   let cur: {start: number; end: number} | null = null;
   let body: string[] = [];
   const close = () => {
@@ -88,8 +89,8 @@ export const parseVtt = (raw: string): Cue[] => {
     body = [];
   };
   for (const rawLine of lines) {
-    const line = rawLine.replace(/^\uFEFF/, '');
-    const t = timing(line);
+    const line = rawLine.charCodeAt(0) === 0xfeff ? rawLine.slice(1) : rawLine;
+    const t = line ? timing(line) : null;
     if (t) {
       // (the blank line before it went missing: the number just above is the next one's)
       if (cur && body.length && /^\s*\d+\s*$/.test(body[body.length - 1])) body.pop();
