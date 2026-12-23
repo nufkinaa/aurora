@@ -366,8 +366,10 @@ function NavItem({
     <Focusable
       ref={ref as never}
       noScale
-      // every row is at the screen's left edge: LEFT from it is a no-op
+      // every row is at the screen's left edge: LEFT from it is a no-op, and at the menu's right one: RIGHT
+      // from it leaves the menu
       edgeLeft
+      edgeRight
       focusDisabled={focusDisabled}
       accessibilityLabel={label}
       hasTVPreferredFocus={claimFocus}
