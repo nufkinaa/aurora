@@ -259,26 +259,26 @@ const queueAvif = (src, out, w, k) => {
 };
 
 // WebP when this ffmpeg has libwebp, about a third smaller; a JPEG at q4 otherwise.
-// Probed once, asynchronously, at load: until the answer lands an early variant is a
-// JPEG.
+// Asked once, at load, and again when a machine busy with its own start gave no answer in time.
+// Until there is one nothing is made: as a JPEG a drawn name would lie on a black box, in
+// every screen's cache for a week.
 let webp = false;
+let asking = null; // a promise, until it is known
 // AVIF needs both libaom's AV1 encoder and the avif muxer (ffmpeg 6.0 on;
 // Ubuntu 24.04's 6.1 has both) — asked once, at load, like the WebP probe.
 let aom = false;
 let avifMux = false;
 if (config.FFMPEG) {
-  execFile(config.FFMPEG, ["-hide_banner", "-encoders"], { windowsHide: true, timeout: 8000 }, (err, out) => {
-    webp = !err && /\blibwebp\b/.test(String(out || ""));
+  const ask = (args, then) => execFile(config.FFMPEG, ["-hide_banner", ...args], { windowsHide: true, timeout: 20000 }, (err, out) => (err && err.killed ? ask(args, then) : then(err ? "" : String(out || ""))));
+  asking = new Promise((known) => ask(["-encoders"], (list) => {
+    webp = /\blibwebp\b/.test(list);
+    asking = null;
+    known();
     // also new enough for libaom's still-picture and all-intra modes: an older one would
     // fail every encode
-    if (!err && /\blibaom-av1\b/.test(String(out || "")))
-      execFile(config.FFMPEG, ["-hide_banner", "-h", "encoder=libaom-av1"], { windowsHide: true, timeout: 8000 }, (e2, help) => {
-        aom = !e2 && /still-picture/.test(String(help || "")) && /allintra/.test(String(help || ""));
-      });
-  });
-  execFile(config.FFMPEG, ["-hide_banner", "-muxers"], { windowsHide: true, timeout: 8000 }, (err, out) => {
-    avifMux = !err && /^\s*E\s+avif\b/m.test(String(out || ""));
-  });
+    if (/\blibaom-av1\b/.test(list)) ask(["-h", "encoder=libaom-av1"], (help) => { aom = /still-picture/.test(help) && /allintra/.test(help); });
+  }));
+  ask(["-muxers"], (list) => { avifMux = /^\s*E\s+avif\b/m.test(list); });
 }
 const hasWebp = () => webp;
 // (WebP is the fallback, so no WebP encoder means no AVIF either)
@@ -360,8 +360,7 @@ const encode = (src, out, width, blur = 0) =>
           if (isAvif) { if (++avifWrites % 100 === 0) sweepAvif(); }
           else if (++writes % 100 === 0) sweep();
           resolve(out);
-        });
-        put(8);
+        }, reject);
       });
   });
 
@@ -442,7 +441,7 @@ const variant = async (src, width, opts = {}) => {
     )
     .digest("hex");
   const key = id || dated;
-  const tail = blur ? `-w${w || "full"}-b${blur}.${fmt || "jpg"}` : `-w${w}.${hasWebp() ? "webp" : "jpg"}`;
+  const tail = blur ? `-w${w || "full"}-b${blur}.${fmt || "jpg"}` : `-w${w}.${hasWebp() || asking ? "webp" : "jpg"}`;
   const out = path.join(DIR, `${key}${tail}`);
   const remember = (file, old = false) => {
     if (fast.size >= FAST_MAX) fast.delete(fast.keys().next().value);
@@ -475,6 +474,15 @@ const variant = async (src, width, opts = {}) => {
   const made = opts && opts.again ? null : there(tail);
   if (made) { if (made.old) opts.old = true; return remember(made.file, made.old); }
   if (!st || (opts && opts.look)) return null;
+  const maxWait = opts && opts.maxWaitMs != null ? opts.maxWaitMs : limits.waitMs;
+  if (asking && !blur) {
+    let timer = null;
+    await Promise.race([asking, new Promise((r) => { timer = setTimeout(r, maxWait); })]);
+    clearTimeout(timer);
+    if (!asking) return variant(src, width, opts);
+    if (opts && typeof opts === "object") opts.shed = true;
+    return null;
+  }
   if (Date.now() - (failed.get(out) || 0) < FAIL_TTL) return null;
   let p = inflight.get(out);
   const ahead = !!(opts && opts.ahead);
@@ -508,7 +516,6 @@ const variant = async (src, width, opts = {}) => {
       failed.set(out, Date.now());
     });
   }
-  const maxWait = opts && opts.maxWaitMs != null ? opts.maxWaitMs : limits.waitMs;
   let timer = null;
   const late = new Promise((resolve) => { timer = setTimeout(() => resolve(LATE), maxWait); });
   try {

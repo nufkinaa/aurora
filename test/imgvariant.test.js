@@ -292,6 +292,37 @@ test("a plain dark picture, a few hundred bytes small, is made once and not at e
   }
 });
 
+test("right after a start, before ffmpeg has said what it can do: sizes on the disk are sent, and a drawn name is not put on a black box", { skip: !config.FFMPEG }, async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-ivstart-"));
+  const at = require.resolve("../src/lib/imgvariant");
+  const real = require.cache[at];
+  const asked = [];
+  t.mock.method(require("child_process"), "execFile", (cmd, args, o, cb) => { asked.push({ what: args[1], cb }); });
+  const started = () => { delete require.cache[at]; return require(at); };
+  try {
+    const src = path.join(dir, "name.png");
+    execFileSync(config.FFMPEG, ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=600x240:rate=1:duration=1,format=rgba,colorchannelmixer=aa=0.5", "-frames:v", "1", src]);
+    const now = started();
+    const how = { maxWaitMs: 50 };
+    assert.equal(await now.variant(src, 256, how), null);
+    assert.equal(how.shed, true, "the original, for a minute only");
+    assert.equal(now._internals.inflight.size, 0, "nothing is made of it yet");
+    // (the machine was too busy for an answer in time)
+    asked.find((a) => a.what === "-encoders").cb(Object.assign(new Error("timed out"), { killed: true }));
+    const again = asked.filter((a) => a.what === "-encoders");
+    assert.equal(again.length, 2);
+    const waits = now.variant(src, 256, { maxWaitMs: MADE });
+    setTimeout(() => again[1].cb(null, " V....D libwebp              libwebp WebP image"), 20);
+    const made = await waits;
+    assert.match(made, /\.webp$/);
+    // the next start
+    assert.equal(await started().variant(src, 256, { maxWaitMs: 50 }), made);
+  } finally {
+    require.cache[at] = real;
+    await cleanUp(dir);
+  }
+});
+
 // Waiting is bounded by time too (server round, 2026-10-18): a request whose
 // variant is not made in time gets the nearest size already made, or the
 // original, at once — marked shed — and the variant is still made, once.
