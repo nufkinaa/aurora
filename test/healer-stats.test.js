@@ -177,6 +177,32 @@ test("the playback check saves the day's numbers as tomorrow's baseline and phra
   assert.match((await stats.checkPlayback({ now: NOW, store: store.useMemory(), sessions: [] })).summary, /nothing has been played/);
 });
 
+test("the playback check: a restart in the evening does not wipe what the day had so far", async () => {
+  const play = (i, at, shown = true) => {
+    const p = { id: "aaaaaaaaaaaa", ip: `10.0.0.${i}`, ua: CHROME };
+    playmarks.record({ ...p, name: "mount", now: at });
+    if (shown) playmarks.record({ ...p, name: "first-frame", ms: 700, now: at + 700 });
+  };
+  const at = (h) => NOW + (h - 21) * HOUR; // (NOW is nine in the evening)
+  playmarks._reset();
+  let st = store.useMemory();
+  play(0, at(-2)); // ten o'clock the evening before: yesterday's
+  for (let i = 1; i <= 5; i++) play(i, at(18));
+  play(6, at(19), false);
+  await stats.checkPlayback({ now: NOW, store: st, sessions: [] });
+  // started again: the marks are gone, the healer's records are not
+  playmarks._reset();
+  st = store.useMemory(st.data);
+  await stats.checkPlayback({ now: at(21.1), store: st, sessions: [] });
+  play(7, at(22));
+  for (const h of [22.5, 23.9]) await stats.checkPlayback({ now: at(h), store: st, sessions: [] });
+  const d = st.data.days[dayKey(NOW)];
+  assert.deepEqual([d.plays, d.started, d.startFailures, d.ttffP50], [7, 6, 1, 700], "tomorrow's yardstick is the whole day, each play once");
+  await stats.checkPlayback({ now: at(24.5), store: st, sessions: [] });
+  assert.equal(st.data.days[dayKey(at(24.5))].plays, 0, "a new day starts at nothing");
+  playmarks._reset();
+});
+
 // ------------------------------------------------------------ sessions
 
 test("sessions: abnormal ends are a rate, and a finding only when it jumps", () => {

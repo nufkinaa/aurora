@@ -93,6 +93,17 @@ const pruneDays = (days, now) => {
   for (const k of Object.keys(days)) if (k < cutoff) delete days[k];
 };
 
+// The day's numbers for the record. The play marks live in memory only: what the day had
+// before the server was started again is what is on record when this process first looks.
+let earlier = null; // { st, key, had }
+const dayNumbers = (st, key, mine, watchSec) => {
+  if (!earlier || earlier.st !== st) earlier = { st, key, had: st.data.days[key] || {} };
+  const had = earlier.key === key ? earlier.had : {};
+  const out = { ttffP50: (had.started || 0) > mine.started ? had.ttffP50 : mine.ttff.p50, watchSec };
+  for (const k of ["plays", "started", "startFailures", "stalls", "errors"]) out[k] = (had[k] || 0) + mine[k];
+  return out;
+};
+
 const nameOfId = (id) => {
   try {
     const scanner = require("../../media/scanner");
@@ -115,7 +126,8 @@ const checkPlayback = async (ctx = {}) => {
   const key = dayKey(now);
   const days = st.data.days;
   const prev = days[key] || {};
-  const next = { ...prev, plays: today.plays, started: today.started, startFailures: today.startFailures, stalls: today.stalls, errors: today.errors, ttffP50: today.ttff.p50, watchSec: today.watchSec };
+  const sinceMidnight = now - new Date(now).setHours(0, 0, 0, 0);
+  const next = { ...prev, ...dayNumbers(st, key, pm.summarize(pm.list(), now, sinceMidnight), watchSecIn(sessions, now, sinceMidnight)) };
   if (JSON.stringify(prev) !== JSON.stringify(next)) { days[key] = next; pruneDays(days, now); st.save(); }
   if (!today.plays && !today.stalls && !today.errors) return { status: "ok", summary: "nothing has been played in the last day" };
   const findings = judgePlayback(today, baselineDays(days, key), ctx.nameOf || nameOfId);
