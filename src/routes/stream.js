@@ -105,7 +105,7 @@ router.get("/stream/video/:id", async (req, res) => {
   if (req.query.pk === "1") {
     try { packed = await packedFilm.planFor(entry.path, stat); } catch { return onErr(); }
   }
-  if (!packed) { try { plan = await faststart.planForAsync(entry.path, stat); } catch { plan = null; } }
+  if (!packed) { try { plan = await faststart.planForAsync(entry.path, stat); } catch { return onErr(); } }
   if (res.destroyed || res.writableEnded) return;
   const total = packed ? packed.size : stat.size;
   const etag = rangeserve.etagOf(stat, packed ? "pk" : plan ? "fs" : "");

@@ -150,3 +150,21 @@ test("a film cut short while it is sent: the answer is broken off, so the player
     fs.writeFileSync(file, whole);
   }
 });
+
+test("an MP4 that could not be opened once: that request fails, and the next has the same film as ever", async (t) => {
+  const file = film(H.movies, "Locked Once (2007)", fs.readFileSync(files.mp4), "Locked Once (2007).mp4");
+  scanner.scan();
+  const real = fs.promises.open;
+  t.after(() => { fs.promises.open = real; });
+  fs.promises.open = async (p, ...rest) => {
+    if (p !== file) return real(p, ...rest);
+    fs.promises.open = real;
+    throw Object.assign(new Error("EBUSY: resource busy or locked"), { code: "EBUSY" });
+  };
+  const url = `/stream/video/${idOf(file)}`;
+  const headers = { Range: "bytes=0-39" };
+  assert.equal((await get(url, { headers })).status, 500);
+  const r = await get(url, { headers });
+  assert.equal(r.status, 206);
+  assert.equal(r.text.slice(24, 28), "moov", "the index is in front");
+});

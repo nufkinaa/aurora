@@ -125,6 +125,7 @@ const build = (filePath, fileSize) => {
     if (fd != null) { try { fs.closeSync(fd); } catch {} }
   }
 };
+// (rejects when the file could not be read this time: that says nothing about the film)
 const buildAsync = async (filePath, fileSize) => {
   let fh = null;
   try {
@@ -133,8 +134,9 @@ const buildAsync = async (filePath, fileSize) => {
     let r = it.next();
     while (!r.done) r = it.next((await fh.read(r.value.buf, 0, r.value.len, r.value.pos)).bytesRead);
     return r.value;
-  } catch {
-    return null;
+  } catch (e) {
+    if (e instanceof RangeError) return null; // (a table that points outside itself)
+    throw e;
   } finally {
     if (fh) { try { await fh.close(); } catch {} }
   }
@@ -178,6 +180,9 @@ const planForAsync = async (filePath, stat) => {
       while (held.length > KEEP) plans.delete(held.shift()[0]);
       if (plans.size > 500) for (const [k, v] of plans) if (!v.plan) plans.delete(k);
       return plan;
+    }, (e) => {
+      building.delete(key);
+      throw e;
     }));
   }
   return building.get(key);
