@@ -6,17 +6,23 @@
 // have: once lowered, a stream would stay at nice 10 for the rest of the film, about
 // a tenth of a busy core, and segments would be made slower than the film plays.
 // There viewer work stays at normal: level with the server, still above the
-// background work (media/cpuwork.js).
+// background work (media/cpuwork.js). Root may raise it, but not the root of a container
+// (Docker leaves CAP_SYS_NICE out unless it is asked for).
 "use strict";
+const fs = require("fs");
 const os = require("os");
 
 const deps = {
   platform: () => process.platform,
   uid: () => (typeof process.getuid === "function" ? process.getuid() : -1),
+  status: () => { try { return fs.readFileSync("/proc/self/status", "utf8"); } catch { return ""; } },
 };
+const CAP_SYS_NICE = 1n << 23n;
+// (macOS has no such list: root may)
+const rootMay = () => { const m = /^CapEff:\s*([0-9a-f]+)/m.exec(deps.status()); return !m || (BigInt(`0x${m[1]}`) & CAP_SYS_NICE) !== 0n; };
 
 // May this process raise a child's priority back after lowering it?
-const canRaise = () => deps.platform() === "win32" || deps.uid() === 0;
+const canRaise = () => deps.platform() === "win32" || (deps.uid() === 0 && rootMay());
 
 // Where viewer work runs once it may yield.
 const viewer = () => (canRaise() ? os.constants.priority.PRIORITY_BELOW_NORMAL : os.constants.priority.PRIORITY_NORMAL);
