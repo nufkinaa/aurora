@@ -292,6 +292,8 @@ test("end to end through ffmpeg: a generated clip with a cut to black and a roll
     assert.ok(r, "credits were found");
     assert.ok(Math.abs(r.start - 40) <= 1, `start at the cut to black (got ${r.start})`);
     assert.ok(r.confidence >= 0.5, `confident (got ${r.confidence})`);
+    // and the same from a process of its own (creditscv-child.js)
+    assert.deepEqual(await cv.detectApart(file, duration, { ffmpeg: config.FFMPEG, threads: 1 }), r);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -311,31 +313,14 @@ test("a decode that does not run to the end is no answer (unreadable file, or st
     });
     const r = await cv.detect(file, 30, { ffmpeg: config.FFMPEG, threads: 1, onChild: (c) => c.kill("SIGKILL") });
     assert.equal(r.incomplete, true);
+    // in a process of its own: it ends too, and its ffmpeg with it (the file can go)
+    let helper;
+    const apart = await cv.detectApart(file, 30, { ffmpeg: config.FFMPEG, threads: 1, onChild: (c, stop) => { helper = c; setTimeout(stop, 300); } });
+    assert.ok(apart === null || apart.incomplete, JSON.stringify(apart));
+    if (helper.exitCode == null) await new Promise((r) => helper.once("exit", r));
+    // before it was even asked
+    assert.equal((await cv.detectApart(file, 30, { ffmpeg: config.FFMPEG, onChild: (c, stop) => stop() })).incomplete, true);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
-});
-
-// The analysis runs in a worker thread (server round, 2026-10-18): the same
-// answer as on the calling thread, and the event loop keeps turning meanwhile.
-require("node:test").test("estimateOffLoop: the same answer as features + estimate, without holding the loop", async () => {
-  const assertx = require("node:assert");
-  const cv = require("../src/media/creditscv");
-  const { W, H, FPS, estimateOffLoop } = cv._internals;
-  const samples = [];
-  const frame = Buffer.alloc(W * H);
-  for (let i = 0; i < 600 * FPS; i++) {
-    // a picture for the first 400 s, then white names on black
-    for (let j = 0; j < frame.length; j++) frame[j] = i < 800 ? (i * 7 + j) & 255 : (j % W > W * 0.4 && j % W < W * 0.6 && (j / W | 0) % 12 < 3 ? 230 : 8);
-    const st = cv.rowStats(frame);
-    st.t = 3000 + i / FPS;
-    samples.push(st);
-  }
-  const want = cv.estimate(cv.features(samples), 3600);
-  let ticks = 0;
-  const t = setInterval(() => ticks++, 5);
-  const got = await estimateOffLoop(samples, 3600);
-  clearInterval(t);
-  assertx.deepEqual(got, want);
-  assertx.ok(ticks >= 1, "the loop turned while the worker worked");
 });

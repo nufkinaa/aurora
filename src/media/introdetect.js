@@ -1009,8 +1009,8 @@ const cvDue = (have, mtime, now = Date.now()) => {
 };
 let cvAborts = 0;
 const pictureOf = async (file, duration, label) => {
-  const ref = { child: null, aborted: false };
-  const stop = () => { ref.aborted = true; try { if (ref.child) ref.child.kill("SIGKILL"); } catch {} };
+  const ref = { stop: null, aborted: false };
+  const stop = () => { ref.aborted = true; if (ref.stop) ref.stop(); };
   held = true;
   const place = await cpuwork.background.gate("credits", { label, onShed: stop });
   held = false;
@@ -1018,10 +1018,10 @@ const pictureOf = async (file, duration, label) => {
   watch.unref?.();
   try {
     if (cpuwork.viewer.busy()) return { aborted: true };
-    const res = await creditscv.detect(file, duration, {
+    const res = await creditscv.detectApart(file, duration, {
       ffmpeg: config.FFMPEG,
       threads: Math.min(2, cpuwork.background.threads()),
-      onChild: (c) => { ref.child = c; place.attach(c); if (ref.aborted) stop(); },
+      onChild: (child, stopIt) => { ref.stop = stopIt; place.attach(child); if (ref.aborted) stop(); },
     });
     if (ref.aborted) return { aborted: true };
     // a decode that did not run to the end by itself (an unreadable tail, a

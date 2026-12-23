@@ -10,7 +10,8 @@
 //   side by side       the programme shrunk into a box beside a black margin
 // The credits are the contiguous stretch with the most of it, their start moved back
 // onto the cut or fade to black that opens them, with a confidence. Joined with the
-// other sources in introdetect.js (chooseCredits). Background work (cpuwork.js).
+// other sources in introdetect.js (chooseCredits). Background work (cpuwork.js), in a
+// process of its own (creditscv-child.js).
 "use strict";
 const { spawn } = require("child_process");
 
@@ -364,9 +365,8 @@ const tailWindow = (duration) => {
   return { from: Math.max(0, duration - len), length: len };
 };
 
-// Decode [from, from+length) of `file` into samples. `opts.lower(child)`: lowers its
-// priority (cpuwork). Resolves with { samples, wallMs }, samples [] when nothing
-// could be read.
+// Decode [from, from+length) of `file` into samples. Resolves with { samples, complete },
+// samples [] when nothing could be read.
 const sample = (file, from, length, opts = {}) =>
   new Promise((resolve) => {
     const args = [
@@ -382,14 +382,12 @@ const sample = (file, from, length, opts = {}) =>
     try {
       child = spawn(opts.ffmpeg, args, { windowsHide: true, stdio: ["ignore", "pipe", "ignore"] });
     } catch {
-      return resolve({ samples: [], wallMs: 0, complete: false });
+      return resolve({ samples: [], complete: false });
     }
-    if (opts.lower) try { opts.lower(child); } catch {}
     if (opts.onChild) try { opts.onChild(child); } catch {}
     const size = W * H;
     const samples = [];
     let buf = Buffer.alloc(0);
-    const started = Date.now();
     child.stdout.on("data", (d) => {
       buf = buf.length ? Buffer.concat([buf, d]) : d;
       while (buf.length >= size) {
@@ -413,7 +411,7 @@ const sample = (file, from, length, opts = {}) =>
       // complete: ffmpeg ended by itself, cleanly, having given (nearly) the
       // pictures the window holds — anything else is not an answer to keep
       const complete = !timedOut && code === 0 && samples.length >= Math.floor(length * FPS * 0.9);
-      resolve({ samples, wallMs: Date.now() - started, complete });
+      resolve({ samples, complete });
     };
     child.once("close", (code) => done(code));
     child.once("error", () => done(-1));
@@ -426,64 +424,32 @@ const sample = (file, from, length, opts = {}) =>
 const detect = async (file, duration, opts = {}) => {
   const win = tailWindow(duration);
   if (!win) return null;
-  const { samples, wallMs, complete } = await sample(file, win.from, win.length, opts);
+  const { samples, complete } = await sample(file, win.from, win.length, opts);
   if (!complete) return { incomplete: true, samples: samples.length };
   if (samples.length < 8) return null;
-  if (opts.debug) {
-    const feats = features(samples);
-    const est = estimate(feats);
-    opts.debug({ feats, est, wallMs });
-    return est ? { ...est, window: Math.round(win.length) } : null;
-  }
-  // the analysis itself off the event loop (media/creditscv-worker.js); the
-  // same functions here if a worker cannot be had
-  const est = await estimateOffLoop(samples);
+  const est = estimate(features(samples));
   return est ? { ...est, window: Math.round(win.length) } : null;
 };
 
-// Samples as a few big typed arrays, handed to the worker without a copy: 23 MB of
-// small arrays cloned one by one hold the loop for 100 ms. unpack() gives back the
-// same samples.
-const FIELDS16 = ["dark", "edges", "flat", "bright", "left", "right"];
-const pack = (samples) => {
-  const n = samples.length;
-  const rows = n ? samples[0].dark.length : 0;
-  const cells = n ? samples[0].coarse.length : 0;
-  const out = { n, rows, cells, t: new Float64Array(n), coarse: new Uint8Array(n * cells) };
-  for (const f of FIELDS16) out[f] = new Uint16Array(n * rows);
-  samples.forEach((s, i) => {
-    out.t[i] = s.t;
-    for (const f of FIELDS16) out[f].set(s[f], i * rows);
-    out.coarse.set(s.coarse, i * cells);
-  });
-  return out;
-};
-const unpack = (p) => {
-  const samples = new Array(p.n);
-  for (let i = 0; i < p.n; i++) {
-    const s = { t: p.t[i], coarse: p.coarse.subarray(i * p.cells, (i + 1) * p.cells) };
-    for (const f of FIELDS16) s[f] = p[f].subarray(i * p.rows, (i + 1) * p.rows);
-    samples[i] = s;
-  }
-  return samples;
-};
-const estimateOffLoop = (samples) =>
+// The same in a helper process (creditscv-child.js): 67 MB of pictures an episode and
+// half a second of counting in them (two, on an old box) are nothing for the server's
+// own thread. `onChild(child, stop)`: the process, to be given the lowest priority, which
+// its ffmpeg inherits, and what stops both: the answer then is { incomplete: true }.
+const detectApart = (file, duration, { ffmpeg, threads, onChild } = {}) =>
   new Promise((resolve) => {
-    const inThread = () => resolve(estimate(features(samples)));
-    let w;
+    let child;
     try {
-      const { Worker } = require("worker_threads");
-      const packed = pack(samples);
-      const transfer = [packed.t.buffer, packed.coarse.buffer, ...FIELDS16.map((f) => packed[f].buffer)];
-      w = new Worker(require("path").join(__dirname, "creditscv-worker.js"), { workerData: { packed }, transferList: transfer, execArgv: [] });
+      child = require("child_process").fork(require("path").join(__dirname, "creditscv-child.js"), [], { serialization: "advanced", stdio: ["ignore", "ignore", "ignore", "ipc"], windowsHide: true, execArgv: [] });
     } catch {
-      return inThread();
+      return resolve({ incomplete: true });
     }
-    let done = false;
-    const finish = (fn) => { if (done) return; done = true; w.terminate().catch(() => {}); fn(); };
-    w.once("message", (m) => finish(() => (m && !m.error ? resolve(m.est) : inThread())));
-    w.once("error", () => finish(inThread));
-    w.once("exit", () => { if (!done) finish(inThread); });
+    child.once("message", (m) => resolve(m.res));
+    child.once("disconnect", () => resolve({ incomplete: true })); // (whatever it sent has been read by then)
+    child.on("error", () => resolve({ incomplete: true }));
+    // (it ends its ffmpeg and itself when the line is cut)
+    const stop = () => { try { child.disconnect(); } catch {} };
+    if (onChild) onChild(child, stop);
+    if (child.connected) child.send({ file, duration, ffmpeg, threads });
   });
 
-module.exports = { detect, estimate, features, rowStats, tailWindow, sample, _internals: { estimateOffLoop, pack, unpack, W, H, FPS, score, isBlack, isEmptyLight, bestSegment, boxedPicture, pillarBars, bestShift, activeRows, coarseDiff } };
+module.exports = { detect, detectApart, estimate, features, rowStats, tailWindow, sample, _internals: { W, H, FPS, score, isBlack, isEmptyLight, bestSegment, boxedPicture, pillarBars, bestShift, activeRows, coarseDiff } };
