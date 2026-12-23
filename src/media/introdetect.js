@@ -65,11 +65,13 @@ const snapToBlack = (segments, at, maxLater = CREDITS_SNAP_S) => {
   const next = segments.find((b) => b.start > at + 0.6 && b.start <= at + maxLater);
   return next ? next.start : null;
 };
-const blackSegments = (file, from, length, threads = null) =>
+// (`threads`: two unless told: a 4K picture decoded on all twelve of a PC's is 620 MB,
+// on two 240, for a third less work, and six episodes may be at it side by side)
+const blackSegments = (file, from, length, threads = 2) =>
   new Promise((resolve) => {
     const args = [
       "-hide_banner", "-nostats", "-nostdin", "-v", "info",
-      ...(threads ? ["-threads", String(threads)] : []),
+      "-threads", String(threads),
       "-ss", String(Math.max(0, from)), "-i", file, "-t", String(length),
       "-an", "-sn",
       // a thumbnail-sized picture at 5 fps is all the detector needs
@@ -81,7 +83,7 @@ const blackSegments = (file, from, length, threads = null) =>
     });
     cpuwork.background.lower(child);
   });
-const refineCreditsByPicture = async (file, start, duration, threads = null) => {
+const refineCreditsByPicture = async (file, start, duration, threads = 2) => {
   try {
     const from = Math.max(0, start - 2);
     const length = Math.min(CREDITS_SNAP_S + 6, Math.max(4, duration - from));
@@ -103,9 +105,9 @@ const CARD_FPS = 5;
 const STILL = 0.5; // mean change per pixel between two frames of a card (a card: 0.0-0.1; slow animation: 1-3)
 const CW = 64;
 const CH = 36;
-const cardFrames = (file, from, length, threads = null) =>
+const cardFrames = (file, from, length, threads = 2) =>
   new Promise((resolve) => {
-    const args = ["-hide_banner", "-nostats", "-nostdin", "-v", "error", ...(threads ? ["-threads", String(threads)] : []),
+    const args = ["-hide_banner", "-nostats", "-nostdin", "-v", "error", "-threads", String(threads),
       "-ss", String(Math.max(0, from)), "-i", file, "-t", String(length), "-an", "-sn",
       "-vf", `fps=${CARD_FPS},scale=${CW}:${CH},format=gray`, "-f", "rawvideo", "-"];
     const child = execFile(config.FFMPEG, args, { encoding: "buffer", maxBuffer: 16 * 1024 * 1024, windowsHide: true, timeout: 60000 }, (err, stdout) => {
@@ -134,7 +136,7 @@ const findCard = (frames, at) => {
   // where it comes in (a cut, at five pictures a second)
   return first / CARD_FPS;
 };
-const refineCreditsByCard = async (file, start, threads = null) => {
+const refineCreditsByCard = async (file, start, threads = 2) => {
   try {
     const from = Math.max(0, start - CARD_BACK_S);
     const frames = await cardFrames(file, from, start - from + 1, threads);
@@ -560,7 +562,7 @@ const copyOf = (cache, a, b, tailA, tailB) => {
   if (ha && hb) return introprint.sameRecording(ha, hb);
   return introprint.sameRecording(tailA, tailB, SAME_TAIL_S);
 };
-const analyzeCredits = async (ctx, cache, { threads = null } = {}) => {
+const analyzeCredits = async (ctx, cache, { threads = 2 } = {}) => {
   const { show, season, ep, entry, duration } = ctx;
   const me = await tailOf(cache, entry.path, duration);
   if (!me.tail) return null;
@@ -821,7 +823,7 @@ const once = (id, fn) => {
 // databases have said something new about: recheck). An urgent read has
 // its own place: it does not wait for the background pass that happens to be reading
 // the same episode at the lowest priority.
-const runEpisode = (ctx, cache, { urgent = false, mode = "full", threads = null } = {}) =>
+const runEpisode = (ctx, cache, { urgent = false, mode = "full", threads = 2 } = {}) =>
   once(urgent ? `urgent:${ctx.ep.id}` : ctx.ep.id, async () => {
     const have = store.data[ctx.ep.id];
     if (mode === "credits") {
