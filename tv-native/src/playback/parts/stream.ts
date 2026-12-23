@@ -212,6 +212,7 @@ export const addStream = (p: Session) => {
     track('feat', {f: 'audio_track'});
     trail('play', {e: 'audio', v: label});
     p.audioChosen = true;
+    const asked = before != null;
     before ??= p.s.audioIdx;
     const mine = ++asks;
     p.set({audioIdx: idx});
@@ -224,6 +225,12 @@ export const addStream = (p: Session) => {
       const own = !p.s.onServer && !!p.decision; // (the file is what plays)
       p.believe(way.play);
       p.heard = way.heard;
+      if (own && asked) {
+        // (the stream with the one chosen before it is not wanted any more)
+        ++p.probeToken;
+        p.probing = false;
+        p.set({seekWait: null, buffering: p.waits});
+      }
       if (own) p.set({track: way.heard.track});
       else p.playFile(way.url, at, way.heard);
       return;

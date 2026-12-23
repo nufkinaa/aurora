@@ -76,6 +76,29 @@ test('another one: at once in the same file; through the server only what this b
   expect(from()).toBeGreaterThan(90000); // (at the same second, not at the beginning)
 });
 
+// the server's answer to the next stream it is asked for, given when the test says so
+const held = () => {
+  const usual = globalThis.fetch;
+  const wait: (() => void)[] = [];
+  (globalThis as {fetch: unknown}).fetch = jest.fn((u: string) => (/hls/.test(u) ? new Promise(done => wait.push(() => done(usual(u)))) : usual(u)));
+  return async () => {
+    await act(async () => wait.splice(0).forEach(go => go()));
+    await settle();
+  };
+};
+
+test('back at a sound of the file before the server had the other one ready: the file goes on', async () => {
+  await open(dubbed);
+  await loads(1);
+  await runs(100);
+  const answers = held();
+  await choose(3);
+  await choose(1);
+  expect(now()).toEqual([FILE, 1]);
+  await answers();
+  expect(now()).toEqual([FILE, 1]);
+});
+
 test('the player gives another sound than was asked for, or sees other sounds in the file: the server’s copy', async () => {
   await open(dubbed);
   await loads(0);
