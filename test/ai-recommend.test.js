@@ -244,3 +244,27 @@ test("no key: off, and nothing is asked", async () => {
     assert.equal(asked.length, 0);
   } finally { config.OPENROUTER_KEY = "sk-or-test-not-real"; }
 });
+
+// ---------- the route ----------
+const ask = async (port, body) => {
+  const r = await fetch(`http://127.0.0.1:${port}/api/ai/recommend`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  return r.status;
+};
+test("ten questions a minute: somebody refused who goes on trying is let in again when the minute is over", async (t) => {
+  setup({ A, B });
+  const express = require("express");
+  const server = express().use(express.json(), require("../src/routes/ai")).listen(0, "127.0.0.1");
+  await new Promise((r) => server.once("listening", r));
+  t.after(() => server.close());
+  const { port } = server.address();
+  const start = Date.now();
+  t.mock.timers.enable({ apis: ["Date"], now: start });
+  await quiet(async () => {
+    for (let i = 0; i < 10; i++) assert.equal(await ask(port, { vibe: "a clever heist", mix: 0 }), 200);
+    assert.equal(await ask(port, { vibe: "a clever heist", mix: 0 }), 429);
+    // …and again every five seconds, as people do
+    const answers = [];
+    for (let s = 5; s <= 65; s += 5) { t.mock.timers.setTime(start + s * 1000); answers.push(await ask(port, { vibe: "a clever heist", mix: 0 })); }
+    assert.deepEqual(answers, [...Array(11).fill(429), 200, 200]);
+  });
+});

@@ -17,18 +17,21 @@ router.get("/api/ai/status", (req, res) => {
 // one budget.
 const WINDOW_MS = 60 * 1000;
 const MAX_PER_WINDOW = 10;
-const hits = new Map(); // ip -> number[] timestamps
+const hits = new Map(); // device -> number[] timestamps of what it was answered
 
-const overBudget = (ip) => {
+// (a refused question costs nothing and does not count: counted, somebody who tried again
+// every few seconds was never let in again)
+const overBudget = (who) => {
   const now = Date.now();
-  const list = (hits.get(ip) || []).filter((t) => now - t < WINDOW_MS);
-  list.push(now);
-  hits.set(ip, list);
+  const list = (hits.get(who) || []).filter((t) => now - t < WINDOW_MS);
+  const over = list.length >= MAX_PER_WINDOW;
+  if (!over) list.push(now);
+  hits.set(who, list);
   // Keep the map from growing forever on a busy LAN.
   if (hits.size > 200) {
     for (const [k, v] of hits) if (!v.some((t) => now - t < WINDOW_MS)) hits.delete(k);
   }
-  return list.length > MAX_PER_WINDOW;
+  return over;
 };
 
 // Who is asking, for their taste (media/ai.js): the profile the request names (the
