@@ -147,6 +147,17 @@ test("row cache: a failed vibe build retries within the hour, and any older-vers
   assert.ok(fresh({ ...good, failed: true, source: "genre", at: now - 60e3 }), "…but not instantly");
   assert.ok(!fresh({ ...good, source: "genre", algo: ALGO - 1, at: now }), "a pre-upgrade genre fallback rebuilds");
   assert.ok(!fresh(undefined));
+  // made while the server had no TMDB key, a week old at most: with a key, asked for again the next day
+  const config = require("../src/config");
+  const was = config.TMDB_KEY;
+  try {
+    const keyless = { ...good, source: "index", at: now - 25 * 3600e3 };
+    config.TMDB_KEY = null;
+    assert.ok(fresh(keyless));
+    config.TMDB_KEY = "k";
+    assert.ok(!fresh(keyless));
+    assert.ok(fresh({ ...good, at: now - 25 * 3600e3 }));
+  } finally { config.TMDB_KEY = was; }
 });
 
 test("a long series of films is whole: the newest of twenty-five are there too", () => {

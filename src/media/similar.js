@@ -180,10 +180,12 @@ const similarCached = (type, imdbId) => {
 const ALGO = 5;
 const ROW_KEEP = 24; // stored per row; a response shows the best SHOW_MAX
 const SHOW_MAX = 14;
+// (a row TMDB had no part in — made before there was a key, say — is asked for again the
+// next day, like an empty one)
 const fresh = (hit) =>
   !!hit &&
   hit.algo === ALGO &&
-  Date.now() - hit.at < (hit.failed ? FAIL_TTL : (hit.items || []).length ? ROW_TTL : MISS_TTL);
+  Date.now() - hit.at < (hit.failed ? FAIL_TTL : (hit.items || []).length && (hit.source === "tmdb" || !config.TMDB_KEY) ? ROW_TTL : MISS_TTL);
 
 // One making of a row at a time, whoever asked.
 const making = new Map(); // key -> Promise
