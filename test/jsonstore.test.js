@@ -326,7 +326,7 @@ test("the newer good copy is damaged too: the older one is used; both damaged: t
     fs.writeFileSync(file, "{ broken");
     fs.writeFileSync(`${file}.good1`, "also broken");
     fs.writeFileSync(`${file}.good2`, JSON.stringify(HOUSE));
-    await quiet(async () => { s = new JsonStore(file, DEFAULT_HOUSE, { backupLookup: () => { throw new Error("must not be asked"); } }); });
+    await quiet(async () => { s = new JsonStore(file, DEFAULT_HOUSE, { backupLookup: () => { throw new Error("no backup folder"); } }); });
     assert.equal(s.data.profiles.length, 3);
     assert.match(I.readRecoveries(dir)[0].from, /good2/);
     forget(s);
@@ -638,6 +638,34 @@ test("a file edited by hand with a byte order mark (Notepad, PowerShell) is read
     assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), { authMode: "closed" }, "and is plain JSON again for whoever reads it next (a backup)");
   } finally {
     forget(s);
+    rm(dir);
+  }
+});
+
+test("the newest copy is put back: last night's backup when it is newer than the last-good copy, which knows only the first of several changes", async () => {
+  const dir = tmp();
+  const file = path.join(dir, "settings.json");
+  const hours = (n) => Date.now() - n * 3600 * 1000;
+  const start = async (backupAt) => {
+    fs.writeFileSync(`${file}.good1`, JSON.stringify({ name: "first change" }));
+    fs.utimesSync(`${file}.good1`, new Date(hours(200)), new Date(hours(200)));
+    fs.rmSync(`${file}.good2`, { force: true });
+    fs.writeFileSync(file, "{ damaged");
+    let s;
+    const backupLookup = () => ({ text: JSON.stringify({ name: "first change", door: "second change" }), at: backupAt, name: "aurora-backup-x" });
+    await quiet(async () => { s = new JsonStore(file, {}, { backupLookup }); });
+    forget(s);
+    return s;
+  };
+  try {
+    let s = await start(hours(9));
+    assert.equal(s.data.door, "second change");
+    assert.equal(s.recovered.source, "backup");
+    assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), s.data);
+    s = await start(hours(300));
+    assert.equal(s.data.door, undefined, "an older backup is not taken before the last-good copy");
+    assert.equal(s.recovered.source, "last-good");
+  } finally {
     rm(dir);
   }
 });

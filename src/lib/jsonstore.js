@@ -17,9 +17,9 @@
 // shape check.
 //
 // LOADING. A store whose file is missing, empty, not JSON or of the wrong shape is NOT started empty:
-//   1. the newest last-good copy with the right shape is put back; else
-//   2. the same file out of the newest verified backup snapshot (lib/backup.js); else
-//   3. a CRITICAL store (profiles, sessions, settings) goes into SAFE MODE: it runs on
+//   1. the newest copy with the right shape is put back: a last-good one, or the file out
+//      of the newest verified backup snapshot (lib/backup.js); else
+//   2. a CRITICAL store (profiles, sessions, settings) goes into SAFE MODE: it runs on
 //      its defaults in memory and is never written, until the admin decides. Any other
 //      store starts from its defaults.
 // Every recovery is logged, written to <data>/store-recovery.json with the window of
@@ -764,7 +764,7 @@ class JsonStore {
       const r = readChecked(this._goodPath(n), this._check);
       if (r.ok) candidates.push({ from: `its last good copy (${path.basename(this._goodPath(n))})`, source: "last-good", data: r.data, at: mtimeOf(this._goodPath(n)) });
     }
-    if (!candidates.length && (live.problem !== "missing" || this.kind === "critical")) {
+    if (candidates.length || live.problem !== "missing" || this.kind === "critical") {
       let b = null;
       try { b = this._backupLookup(file); } catch { b = null; }
       if (b && typeof b.text === "string") {
@@ -773,6 +773,9 @@ class JsonStore {
         try { data = JSON.parse(b.text); } catch { ok = false; }
         if (ok && !this._check(data)) candidates.push({ from: `the backup ${b.name}`, source: "backup", data, at: b.at || 0 });
       }
+      // (a last-good copy is taken at a write only, and not at each: after a busy evening
+      // and a quiet week the backup knows more)
+      candidates.sort((x, y) => y.at - x.at);
     }
     // a store that was moved into SQLite: the JSON file it was moved from (older than
     // anything above, better than nothing)
