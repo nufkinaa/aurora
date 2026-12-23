@@ -33,7 +33,7 @@ import {
   seedFromBox,
 } from './personPrefs';
 import {registerProfileCache} from './profileScope';
-import {loadBoxPrefs, loadPersonRecord, savePersonRecord, setPersonOverlay} from './storage';
+import {loadBoxPrefs, loadPersonRecord, savePersonRecord, savePrefs, setPersonOverlay} from './storage';
 
 // `line`: one thing at a time with the server. Of two at once the older answer can come last, and would put
 // an older choice back. `queued`: a write is waiting for its turn, and takes along what changes until then.
@@ -76,11 +76,16 @@ const inTurn = (who: Person, job: () => Promise<void>) => {
   return (who.line = who.line.then(run, run));
 };
 
+// Whether there are subtitles, and in which language, is said in Settings: newer than the last ones picked by
+// hand in the player, which would go before it (subTracks.ts autoPick), and are forgotten with it.
+const aboutSubs = (keys: string[]) => keys.includes('subsDefault') || keys.includes('subLang');
+
 const push = async (who: Person, values: Partial<PersonPrefs>) => {
   if (!Object.keys(values).length) return;
   const {id} = who;
+  const prefs = aboutSubs(who.rec.dirty.filter(k => k in values)) ? {...values, subPick: null} : values;
   try {
-    const answer = await api.updateProfile(id, {prefs: values as Record<string, string | boolean | null>});
+    const answer = await api.updateProfile(id, {prefs: prefs as Record<string, string | boolean | null>});
     const said = (answer && (answer.prefs as Record<string, unknown>)) || {};
     onProfileRead?.(id, said);
     const rec = afterPush(who.rec, values, readPerson(said));
@@ -187,6 +192,7 @@ export const setPersonPrefs = (values: Partial<PersonPrefs>) => {
   const who = active;
   const rec = (Object.keys(values) as PersonKey[]).reduce((r, k) => changePerson(r, k, values[k]!), who.rec);
   apply(who, rec, resolvePerson(null, rec).effective);
+  if (aboutSubs(Object.keys(values))) savePrefs({lastSubSet: false});
   if (who.queued) return;
   who.queued = true;
   inTurn(who, () => {
