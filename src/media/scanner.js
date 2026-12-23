@@ -701,7 +701,7 @@ const scanMovies = function* () {
   for (const root of config.LIBRARIES.movies) {
     for (const entry of listDir(root)) {
       if (!entry.isDirectory()) continue;
-      if (entry.name.startsWith(".")) continue; // skip hidden/staging folders
+      if (!scanwalk.isTitle(entry.name)) continue; // skip hidden/staging folders
       const dir = path.join(root, entry.name);
       const videos = listDir(dir)
         .filter((e) => e.isFile() && hasExt(e.name, config.VIDEO_EXTENSIONS))
@@ -767,7 +767,7 @@ const scanShows = function* () {
   for (const root of config.LIBRARIES.shows) {
     for (const entry of listDir(root)) {
       if (!entry.isDirectory()) continue;
-      if (entry.name.startsWith(".")) continue; // skip hidden/staging folders
+      if (!scanwalk.isTitle(entry.name)) continue; // skip hidden/staging folders
       const showDir = path.join(root, entry.name);
       const title = cleanTitle(entry.name);
       const episodes = [];
@@ -1306,7 +1306,7 @@ const libraryReady = (req, res, next) => {
 // the way (media/downloads.js: where does a show live?).
 const rootFolders = (root) => {
   const list = lastSnap && lastSnap.dirs && lastSnap.dirs[root];
-  return list ? list.filter((e) => e[1] === scanwalk.DIR && !String(e[0]).startsWith(".")).map((e) => e[0]) : null;
+  return list ? list.filter((e) => e[1] === scanwalk.DIR && scanwalk.isTitle(e[0])).map((e) => e[0]) : null;
 };
 // The device a library folder was on when it last held anything (lib/libroots.js)
 const rootDev = (root) => (lastSnap && lastSnap.devs ? lastSnap.devs[root] : undefined);

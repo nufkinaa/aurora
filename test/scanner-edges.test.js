@@ -156,6 +156,26 @@ test("a folder's icon does not hide its poster", () => {
   assert.equal(scanner.resolve((film("Alpha").cover || "").split("/").pop())?.path, poster);
 });
 
+test("the health check does not call the recycle bin a film nobody picked up", async () => {
+  const old = new Date(Date.now() - 3 * 24 * 3600e3);
+  put(movies, "Alpha (2001)", "Alpha (2001).mkv");
+  scanner.scan();
+  for (const f of [put(movies, "$RECYCLE.BIN", "$RABC123.mkv"), put(movies, "Gone (2003)", "._Gone (2003).mkv"), put(movies, "Beta (2002)", "Beta (2002).mkv")]) fs.utimesSync(f, old, old);
+  const st = { data: { roots: {}, facts: {} }, save() {}, saveNow() {} };
+  const r = await H.S("lib/healer-checks/system").checkLibrary({ store: st, roots: [{ kind: "movies", dir: movies }], scanner, config: H.config, files: [] });
+  const said = r.findings.find((f) => f.title === "New folders the library has not picked up");
+  assert.ok(said.text.includes("Beta (2002)"), said.text);
+  assert.ok(!/RECYCLE|Gone/.test(said.text), said.text);
+});
+
+test("the recycle bin of a drive whose root is the library folder is no show", () => {
+  put(shows, "$RECYCLE.BIN", "S-1-5-21", "$R1ABCDE.mkv");
+  put(shows, "System Volume Information", "x.mkv");
+  put(shows, "Gamma", "Season 1", "Gamma S01E01.mkv");
+  scanner.scan();
+  assert.deepEqual(scanner.index.shows.map((s) => s.title), ["Gamma"]);
+});
+
 // ---------- a library folder whose drive is away (lib/libroots.js) ----------
 test("the empty mount point of a drive that is not mounted is no emptied library", async () => {
   const libroots = H.S("lib/libroots");

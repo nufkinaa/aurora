@@ -40,6 +40,9 @@ const FILE = 2;
 // Hidden things are not looked at: a Mac leaves a "._Film.mkv" beside every film it copies to
 // a shared disk. ("...And Found.mkv" is a name.)
 const visible = (name) => !/^\.(?!\.)/.test(name);
+// Folders of the machine's, where a library folder is a whole drive or share.
+const MACHINE = /^(\$recycle\.bin|system volume information|lost\+found|#recycle|@recycle|@eadir)$/i;
+const isTitle = (name) => !name.startsWith(".") && !MACHINE.test(name);
 // An error that says "it is not there" or "not for you"; any other is the drive's.
 const GONE = /^(ENOENT|ENOTDIR|EPERM|EACCES)$/;
 const FRESH_MS = 10 * 60 * 1000;
@@ -103,7 +106,7 @@ const reader = ({ movies = [], shows = [], statExts = [], prev = null, skipUncha
   };
   return { out, read, deep };
 };
-const titleFolders = (root, list) => list.filter(([name, kind]) => kind === DIR && !name.startsWith(".")).map(([name]) => path.join(root, name));
+const titleFolders = (root, list) => list.filter(([name, kind]) => kind === DIR && isTitle(name)).map(([name]) => path.join(root, name));
 const finish = (snap) => {
   snap.hash = digest(snap.sums);
   return snap;
@@ -165,4 +168,4 @@ const digest = (sums) => {
   return h.digest("hex");
 };
 
-module.exports = { walk, patching, keep, finish, visible, DIR, FILE };
+module.exports = { walk, patching, keep, finish, visible, isTitle, DIR, FILE };

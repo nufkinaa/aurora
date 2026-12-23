@@ -13,6 +13,7 @@ const fs = require("fs");
 const path = require("path");
 const { fmtBytes, fmtAge, plural, pressFor } = require("./util");
 const { readJson } = require("../util");
+const { isTitle, visible } = require("../../media/scanwalk");
 
 const MIN = 60 * 1000;
 const HOUR = 60 * MIN;
@@ -102,13 +103,13 @@ const gatherFiles = async (scanner, roots, budget = 6000) => {
 // the last scan wait.
 const gatherUnscanned = async (scanner, roots, config, olderThanMs) => {
   const exts = (config.VIDEO_EXTENSIONS || [".mkv", ".mp4"]).map((x) => x.toLowerCase());
-  const isVideo = (name) => exts.includes(path.extname(name).toLowerCase());
+  const isVideo = (name) => visible(name) && exts.includes(path.extname(name).toLowerCase());
   const out = [];
   let budget = 4000;
   for (const r of roots) {
     const top = await fs.promises.readdir(r.dir, { withFileTypes: true }).catch(() => []);
     for (const d of top) {
-      if (!d.isDirectory() || d.name.startsWith(".") || budget <= 0) continue;
+      if (!d.isDirectory() || !isTitle(d.name) || budget <= 0) continue;
       const dir = path.join(r.dir, d.name);
       const vids = [];
       const walk = async (p, depth) => {
