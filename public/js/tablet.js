@@ -4,30 +4,35 @@
 // The page is longer upright than on its side. What stood near the top of the
 // screen is remembered while the page rests, and put back at that height.
 let mark = null; // { node, y }
-const HOLDS = ".card, .row, .ep, .set-part, .cal-row, .dl, section, h2";
+const HOLDS = "#app :is(.card, .ep, .line, .actor, .cal-row, .dl-line, h2)";
 const remember = () => {
   mark = null;
   if (scrollY < 60) return; // (at the top it stays at the top)
-  const x = innerWidth / 2;
-  for (const share of [0.3, 0.45, 0.6]) {
-    const node = document.elementFromPoint(x, innerHeight * share)?.closest(`#app :is(${HOLDS})`);
+  for (const down of [0.3, 0.42, 0.54, 0.66]) for (const along of [0.5, 0.4, 0.2]) {
+    const node = document.elementFromPoint(innerWidth * along, innerHeight * down)?.closest(HOLDS);
     if (node) { mark = { node, y: node.getBoundingClientRect().top / innerHeight }; return; }
   }
 };
 let rest = 0;
-const later = () => { clearTimeout(rest); rest = setTimeout(remember, 160); };
+let held = null; // turning now
+let over = 0;
+const put = () => { if (held?.node.isConnected && held.node.offsetHeight) scrollBy({ top: held.node.getBoundingClientRect().top - held.y * innerHeight, behavior: "instant" }); };
+const later = () => { if (held) return; clearTimeout(rest); rest = setTimeout(remember, 160); };
 addEventListener("scroll", later, { passive: true });
 addEventListener("aurora-route", later);
+addEventListener("pointerdown", () => { held = null; }, { passive: true, capture: true }); // (a hand on the page has the say)
 
 let width = innerWidth;
 addEventListener("resize", () => {
   if (innerWidth === width) return; // (a keyboard, a bar of Safari's: nothing was laid out anew)
   width = innerWidth;
   clearTimeout(rest);
-  const m = mark;
-  const put = () => { if (m && m.node.isConnected && m.node.offsetHeight) scrollBy({ top: m.node.getBoundingClientRect().top - m.y * innerHeight, behavior: "instant" }); };
+  held = mark;
   put();
-  requestAnimationFrame(() => { put(); later(); }); // (what is only drawn when it is seen has its height now)
+  // (a long grid lays its sheets again a moment later, and what is only drawn when it is seen has its height then)
+  for (const ms of [0, 60, 240, 420]) setTimeout(put, ms);
+  clearTimeout(over);
+  over = setTimeout(() => { held = null; later(); }, 440);
 });
 
 // ---------- a trackpad on the case ----------

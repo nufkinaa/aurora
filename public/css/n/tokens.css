@@ -5,6 +5,7 @@
 @custom-media --phone (max-width: 560px), (max-width: 760px) and (max-height: 499.98px), (max-width: 760px) and (pointer: fine), (max-width: 760px) and (pointer: none);
 @custom-media --tablet (pointer: coarse) and (min-width: 560.02px) and (min-height: 500px);
 @custom-media --rail (pointer: coarse) and (min-width: 1000px) and (min-height: 560px);
+@custom-media --dock (--tablet) and (max-width: 999.98px), (--tablet) and (max-height: 559.98px);
 @custom-media --wide (min-width: 761px), (--tablet);
 @font-face { font-family: "Aurora Text"; src: url("/fonts/aurora-text-latin.woff2") format("woff2"); font-weight: 200 900; font-display: optional; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
 /* (its rarer letters are a family of their own, next in line: as a part of the first, Chrome opens a stand-in from the system for it at every weight on the page, before a word is drawn) */

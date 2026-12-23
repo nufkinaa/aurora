@@ -95,7 +95,7 @@ export const openMenu = (anchor, lines, { label = "Menu", title = null, head = n
   anchor.setAttribute("aria-haspopup", "menu");
   anchor.setAttribute("aria-expanded", "true");
   const stand = () => {
-    panel.style.maxHeight = "";
+    for (const k of ["left", "top", "bottom", "maxHeight"]) panel.style[k] = "";
     if (isPhone()) return;
     // Under the button, their edges on one line; above it when there is no room.
     // (`at`: where a card was held or right-clicked)
@@ -107,10 +107,13 @@ export const openMenu = (anchor, lines, { label = "Menu", title = null, head = n
     const right = !beside && a.left + w > innerWidth - 12;
     const up = !beside && a.bottom + 10 + h > innerHeight - 12 && a.top - 10 - h > 12;
     panel.style.left = `${Math.max(12, beside ? a.right + 6 : right ? Math.min(a.right, innerWidth - 12) - w : a.left)}px`;
-    const top = up ? a.top - 10 - h : Math.max(12, Math.min(beside ? a.top : a.bottom + 10, innerHeight - 12 - h));
-    panel.style.top = `${top}px`;
-    panel.style.maxHeight = `${innerHeight - 12 - top}px`; // (a line that comes later stays inside)
-    panel.style.setProperty("--from", `${right ? "100%" : "0"} ${up ? "100%" : beside ? `${a.top + 20 - top}px` : "0"}`);
+    // (it grows away from its button, and stays inside, when a line comes later)
+    const from = up || beside ? "bottom" : "top";
+    const gap = up ? innerHeight - a.top + 10 : beside ? innerHeight - a.bottom : a.bottom + 10;
+    const edge = Math.max(12, Math.min(gap, innerHeight - 12 - h));
+    panel.style[from] = `${edge}px`;
+    panel.style.maxHeight = `${innerHeight - 12 - edge}px`;
+    panel.style.setProperty("--from", `${right ? "100%" : "0"} ${from === "bottom" ? "100%" : "0"}`);
   };
   stand();
   pushScope(wrap);
