@@ -153,6 +153,7 @@ const moving = (lastTouch: number) => ({
   codec: 'copy' as VCodec,
   probing: false,
   light: null as VCodec | null, // a lighter picture that was chosen and is not there yet
+  aim: null as number | null, // where a far seek is headed whose stream has not begun
   waits: false, // the native player's own word: it has nothing to play right now
   probeToken: 0,
   seekSeq: 0,
@@ -256,6 +257,7 @@ type Does = {
   commitSeek: () => void;
   loadedAt: (sec: number) => boolean;
   skip: (dir: number) => void;
+  jumpOn: () => void;
   dropScrub: () => number | null;
   scrubTap: (dir: 1 | -1) => void;
   scrubHold: (dir: 1 | -1) => void;

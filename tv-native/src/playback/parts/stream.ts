@@ -33,6 +33,7 @@ export const addStream = (p: Session) => {
     ++p.gen; // (whatever a stream before it still waits for is over)
     ++p.probeToken;
     p.offset = p.clockBase = p.localDur = 0;
+    p.aim = null;
     p.loadedUri = null;
     p.heard = heard;
     p.resumeAt = at;
@@ -128,7 +129,7 @@ export const addStream = (p: Session) => {
     p.localDur = 0;
     p.loadedUri = null;
     p.codec = v;
-    p.light = null;
+    p.light = p.aim = null;
     p.resumeAt = 0; // it begins there: no seek on top
     p.cur = p.buf = p.clockCur = p.heldFrom = sec;
     p.clockAt = Date.now();
@@ -251,6 +252,7 @@ export const addStream = (p: Session) => {
       if (ok) return;
       p.set({audioIdx: was, buffering: p.waits, seekPreview: null});
       p.tell("That sound isn't ready yet. Try again in a moment");
+      p.jumpOn();
     };
     ask(at);
   };

@@ -185,6 +185,7 @@ export const addRepair = (p: Session) => {
       if (card) p.stopped(card);
       else if (p.everPlayed) p.set({buffering: p.waits, seekPreview: null});
       p.tell('A lighter picture is not possible right now');
+      p.jumpOn();
     };
     ask();
   };
