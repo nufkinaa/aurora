@@ -142,6 +142,32 @@ test("the queue is called stuck when a slot has stood empty for minutes, not the
   assert.equal(pumped, 1);
 });
 
+test("the line gone for a moment is not an outage; a real one is noticed to be over in the next round", async (t) => {
+  const real = global.fetch;
+  let line = "down";
+  let asked = 0;
+  global.fetch = async () => { asked++; if (line === "down") throw new TypeError("fetch failed"); return { ok: true, status: 200, headers: new Headers() }; };
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  t.after(() => { global.fetch = real; h.state.upstream = null; });
+  const settle = async () => { for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r)); };
+  h.state.upstream = null;
+  let round = h.checkUpstream();
+  await settle();
+  line = "up";
+  t.mock.timers.tick(4000);
+  assert.equal((await round).status, "ok", "asked once more before anybody is told the internet is out");
+  assert.equal((await h.checkUpstream()).status, "ok");
+  assert.equal(asked, 6, "all well: remembered for five minutes");
+  h.state.upstream = null;
+  line = "down";
+  round = h.checkUpstream();
+  await settle();
+  t.mock.timers.tick(4000);
+  assert.equal((await round).status, "fail");
+  line = "up";
+  assert.equal((await h.checkUpstream()).status, "ok");
+});
+
 test("a slow measurement that outlives its round is waited for, not begun again beside itself", async () => {
   let begun = 0;
   let finish;

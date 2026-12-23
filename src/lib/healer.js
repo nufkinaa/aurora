@@ -36,6 +36,7 @@ const clientChecks = require("./healer-checks/clients"); // errors reported by p
 
 const CHECK_MS = 60 * 1000;
 const UPSTREAM_MS = 5 * 60 * 1000; // outside reachability, less often
+const AGAIN_MS = 4000; // what gave no answer is asked once more after this long
 const HISTORY_MAX = 240; // four hours of rounds
 const EVENTS_MAX = 80;
 const NOTIFY_COOLDOWN_MS = 30 * 60 * 1000;
@@ -390,7 +391,7 @@ const checkAria2 = async () => {
   }
   const answers = () => withTimeout(aria2.ping().then(() => true).catch(() => false), 6000, false);
   // (asked twice: one that is only just starting, or busy for a moment, is not a dead one)
-  if (await answers() || (await new Promise((r) => setTimeout(r, 4000)), await answers())) return { status: "ok", summary: `engine answering · ${q.activeCount} of ${q.maxActive} slots busy` };
+  if (await answers() || (await new Promise((r) => setTimeout(r, AGAIN_MS)), await answers())) return { status: "ok", summary: `engine answering · ${q.activeCount} of ${q.maxActive} slots busy` };
   // running but deaf: a hung daemon fails every poll, every add, forever
   aria2.shutdown();
   downloads.pumpNow();
@@ -490,10 +491,11 @@ const UPSTREAMS = [
   ["artwork (metahub)", "https://images.metahub.space/poster/small/tt0816692/img"],
 ];
 const checkUpstream = async () => {
-  if (state.upstream && Date.now() - state.upstreamAt < UPSTREAM_MS) return state.upstream;
+  // (with nothing answering, every round looks whether the line is back)
+  if (state.upstream && state.upstream.status !== "fail" && Date.now() - state.upstreamAt < UPSTREAM_MS) return state.upstream;
   // "torrents": false — the source provider is not this server's business.
   const asked = torrentsOff() ? UPSTREAMS.filter(([, url]) => !/torrentio/.test(url)) : UPSTREAMS;
-  const results = await Promise.all(
+  const ask = () => Promise.all(
     asked.map(async ([name, url]) => {
       const t0 = Date.now();
       try {
@@ -509,6 +511,13 @@ const checkUpstream = async () => {
       }
     }),
   );
+  let results = await ask();
+  // (all of them at once is this machine's own line. A moment without it is no fault, and
+  // the only outage whose alert arrives: during a real one nothing gets out.)
+  if (!results.some((r) => r.ok)) {
+    await new Promise((r) => setTimeout(r, AGAIN_MS));
+    results = await ask();
+  }
   const down = results.filter((r) => !r.ok);
   const out = {
     status: down.length === results.length ? "fail" : down.length ? "warn" : "ok",
