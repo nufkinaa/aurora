@@ -20,8 +20,8 @@
 //
 //   KEPT READY. People come back after an hour, not within half a minute, and then waited
 //   for a Home composed from nothing. A route that can make its body without a request says
-//   so with `make`: its answers are made again behind the scenes, one at a time, in their
-//   turn (lib/admission.js): when the stamp has moved and stood still for SETTLE_MS
+//   so with `make` (or a promise of it: a little at a time, lib/slices.js): its answers are made
+//   again behind the scenes, one at a time: when the stamp has moved and stood still for SETTLE_MS
 //   (somebody watching saves every few seconds), once SETTLE_MS after one was made for a
 //   request (what it set going has landed by then), and every REFRESH_MS. So one that is up to
 //   READY_AGE_MS old may be sent. `soft` is the part of the stamp that may be behind by
@@ -201,9 +201,10 @@ const pool = ({ name = "answers", maxEntries = MAX_ENTRIES, maxAgeMs = MAX_AGE_M
     return true;
   };
 
-  // One look at the answers that are kept ready: the first that is due is made again.
-  let making = false;
-  const look = (now = Date.now(), turn = (run) => require("./admission").heavy.enter("kept ready", run, () => { making = false; })) => {
+  // One look at the answers that are kept ready: the first that is due is made again, one at a time.
+  // -> its key, or null
+  let making = null;
+  const look = (now = Date.now()) => {
     if (making) return null;
     for (const [key, r] of ready) {
       if (now - r.askedAt > READY_FOR_MS) { ready.delete(key); continue; }
@@ -212,19 +213,22 @@ const pool = ({ name = "answers", maxEntries = MAX_ENTRIES, maxAgeMs = MAX_AGE_M
       if (r.seen !== stamp) { r.seen = stamp; r.since = now; }
       const e = entries.get(key);
       if (e && e.stamp === stamp ? now - e.at < (e.ahead ? REFRESH_MS : SETTLE_MS) : now - r.since < SETTLE_MS) continue;
-      making = true;
-      turn((release) => {
-        try {
-          const [st, soft] = [r.stampNow(), r.softNow()];
-          const body = r.make();
-          if (body) { put(key, st, body, now, soft).ahead = true; stats.ahead++; } else ready.delete(key);
-        } catch { ready.delete(key); } // (the next one who asks gets the route's own answer, or its error)
-        making = false;
-        release();
-      });
+      making = again(key, r, now).finally(() => { making = null; });
       return key;
     }
     return null;
+  };
+  const again = async (key, r, now) => {
+    try {
+      const [st, soft] = [r.stampNow(), r.softNow()];
+      const body = await r.make();
+      if (!body) return ready.delete(key);
+      if (r.stampNow() !== st) return; // (something moved on the way: a later look makes it from that)
+      const e = put(key, st, body, now, soft);
+      e.ahead = true;
+      stats.ahead++;
+      if (e.raw.length > SYNC_MAX) compressed(e, "br"); // (off the event loop: whoever comes does not wait for it)
+    } catch { if (ready.get(key) === r) ready.delete(key); } // (the next one who asks gets the route's own answer, or its error)
   };
   let timer = null;
   const watch = () => { if (!timer) { timer = setInterval(() => look(), LOOK_MS); timer.unref(); } };
@@ -235,7 +239,7 @@ const pool = ({ name = "answers", maxEntries = MAX_ENTRIES, maxAgeMs = MAX_AGE_M
     ready.clear(); // (or they would all be made again within minutes)
     return n;
   };
-  self._internals = { entries, ready, get, put, look };
+  self._internals = { entries, ready, get, put, look, made: () => making };
   pools.add(self);
   return self;
 };

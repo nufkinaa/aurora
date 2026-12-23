@@ -680,7 +680,7 @@ const libraryStamp = () => `${libRev}.${scanner.index.version}.${scanner.index.e
 const librarySoft = () => `${discover.stamp()}.${blurRev()}`;
 // A grown-up's answer is kept ready, and may be behind by the soft part. A child's is
 // filtered by those age ratings, and by its request: made when it is asked for, by all of them.
-const keptAs = (req, { stamp, soft, make }, blur = blurKey(req)) => (req.kids ? { stamp: () => `${stamp()}.${soft()}` } : { stamp, soft, make: () => { const body = make(); return body && bodyOf(body, blur); } });
+const keptAs = (req, { stamp, soft, make }, blur = blurKey(req)) => (req.kids ? { stamp: () => `${stamp()}.${soft()}` } : { stamp, soft, make: async () => { const body = await make(); return body && bodyOf(body, blur); } });
 // (the bytes res.json would send: with the placeholders, for those who ask for them)
 const bodyOf = (body, blur) => {
   const map = blur ? blurupLib().annotate(body) : null;
@@ -1027,7 +1027,7 @@ const homeWho = (req, res, next) => {
   const slim = req.query.slim === "1";
   const key = `home|${profileId || ""}|${slim ? "slim" : "web"}|${kidKey(req)}|${blurKey(req)}`;
   // (a profile that is gone, or locked meanwhile, is not kept ready)
-  const make = () => (profileId && (!profiles.exists(profileId) || profiles.isLocked(profileId)) ? null : composeHome(profileId, null, slim));
+  const make = () => (profileId && (!profiles.exists(profileId) || profiles.isLocked(profileId)) ? null : slices.slowly(homeSteps(profileId, null, slim)));
   if (answermemo.begin(req, res, { key, ...keptAs(req, { stamp: () => homeStamp(profileId), soft: homeSoft, make }) })) return;
   next();
 };

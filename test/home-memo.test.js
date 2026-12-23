@@ -198,23 +198,23 @@ test("the invalidation matrix: each kind of change ends exactly the kept answers
 });
 
 test("Home is kept ready: what the person did is in it once they have stopped, before they ask", async () => {
-  const { look, entries, ready } = memo._internals;
+  const { look, made, entries, ready } = memo._internals;
   const now = Date.now();
-  const looks = (at) => { const did = []; for (let k; (k = look(at, (run) => run(() => {}))); ) did.push(k); return did; };
+  const looks = async (at) => { const did = []; for (let k; (k = look(at)); await made()) did.push(k); return did; };
   memo.clear();
   ready.clear();
   const before = await get(HOME("ann"));
   await get(HOME("kid"));
   const [key] = ready.keys();
   assert.deepEqual([...ready.keys()], [key], "a child's is only ever made for a request");
-  assert.deepEqual(looks(now + memo.SETTLE_MS + 100), [key], "once more a moment after the first: what it set going has landed");
-  assert.deepEqual(looks(now + memo.SETTLE_MS + 200), []);
+  assert.deepEqual(await looks(now + memo.SETTLE_MS + 100), [key], "once more a moment after the first: what it set going has landed");
+  assert.deepEqual(await looks(now + memo.SETTLE_MS + 200), []);
 
   const lead = before.body.hero[0].imdbId;
   profiles.setRating("ann", lead, 4);
   const t = now + 60000;
-  assert.deepEqual(looks(t), [], "she may not be done");
-  assert.deepEqual(looks(t + memo.SETTLE_MS), [key]);
+  assert.deepEqual(await looks(t), [], "she may not be done");
+  assert.deepEqual(await looks(t + memo.SETTLE_MS), [key]);
   for (const e of entries.values()) e.at = Date.now();
   const after = await fromMemory(HOME("ann"));
   assert.equal(after.kept, true);
