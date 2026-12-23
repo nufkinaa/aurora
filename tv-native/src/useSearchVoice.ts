@@ -8,8 +8,6 @@ import {personNow, setPersonPref} from './personSync';
 import {createVoice, nativeVoiceDeps, setSearchVoiceKey, voiceAvailability, VoiceController} from './voice';
 import {LANG_NAME, LANG_SELF, otherLang, voiceActive, voiceLangFor, VoiceLang, voiceMessage, VoiceState, VOICE_IDLE} from './voiceLogic';
 
-const OPEN_WAIT = 250; // (the screen is on its way in)
-
 export function useSearchVoice(navigation: NativeStackNavigationProp<RootStackParamList, 'Search'>, opened: boolean, onHeard: (text: string) => void) {
   const [state, setState] = useState<VoiceState>(VOICE_IDLE);
   const level = useRef(new Animated.Value(0)).current; // (eight a second: they move the dot, not the page)
@@ -76,20 +74,12 @@ export function useSearchVoice(navigation: NativeStackNavigationProp<RootStackPa
       b();
     };
   }, [navigation, start, stop]);
-  // (dropping the param runs this effect again: only the screen's end cancels the wait)
-  const wait = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // (whoever pressed the key speaks at once)
   useEffect(() => {
     if (!opened) return;
     navigation.setParams({voice: undefined});
-    if (wait.current) clearTimeout(wait.current);
-    wait.current = setTimeout(() => start(), OPEN_WAIT);
+    start();
   }, [opened, navigation, start]);
-  useEffect(
-    () => () => {
-      if (wait.current) clearTimeout(wait.current);
-    },
-    [],
-  );
 
   return {
     on,

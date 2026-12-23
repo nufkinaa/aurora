@@ -55,6 +55,13 @@ beforeEach(() => {
   heard.mockReset();
 });
 
+test('opened by the remote’s key: it listens at once', async () => {
+  const r = await open(true);
+  expect(rig.started.map(s => s.lang)).toEqual(['en-US']);
+  expect(nav.setParams).toHaveBeenCalledWith({voice: undefined});
+  await act(async () => r.unmount());
+});
+
 test('how loud it is moves the dot, not the page', async () => {
   const r = await open(false);
   await act(async () => mic.press());
