@@ -7,9 +7,11 @@ import {currentRouteName} from './rootNav';
 import {checkForUpdate, fetchAhead, holdPromptFor, onUpdateReady, updateReady} from './update';
 
 const LATER_MS = 10 * 60000;
+// The TV's, not this visit's to Home: an answer holds after a movie, and for the next person too.
+let lastOffer = 0;
+let askedFor = '';
 
 export function useUpdateOffer(live: boolean) {
-  const lastOffer = useRef(0);
   const launching = useRef(true);
   useEffect(() => {
     if (!live) return;
@@ -17,8 +19,8 @@ export function useUpdateOffer(live: boolean) {
     const offer = async () => {
       const u = await checkForUpdate();
       if (!on || !u || (await holdPromptFor(u)) || !on) return;
-      if (overlayOpen() || Date.now() - lastOffer.current < LATER_MS) return;
-      lastOffer.current = Date.now();
+      if (overlayOpen() || Date.now() - lastOffer < LATER_MS) return;
+      lastOffer = Date.now();
       fetchAhead(u);
       openUpdate(u);
     };
@@ -26,7 +28,6 @@ export function useUpdateOffer(live: boolean) {
     launching.current = false;
     const every = setInterval(offer, 30 * 60000);
     // A build fetched quietly says it is ready, once per version, at a quiet moment.
-    let askedFor = '';
     const askRestart = () => {
       const info = updateReady();
       if (!on || !info || askedFor === info.version || overlayOpen() || currentRouteName() === 'Player') return;

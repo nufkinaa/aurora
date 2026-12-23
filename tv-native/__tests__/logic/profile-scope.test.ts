@@ -320,6 +320,10 @@ const DEVICE: Record<string, Record<string, string>> = {
     readyInfo: 'the app update',
     readyHandler: 'the app update',
   },
+  'useUpdateOffer.ts': {
+    lastOffer: 'the app update: when this TV was last asked',
+    askedFor: 'the app update: the version whose restart was asked for',
+  },
   'telemetry.ts': {
     iid: 'this install’s id (one per box, never per person)',
     ready: 'the install id has been read',

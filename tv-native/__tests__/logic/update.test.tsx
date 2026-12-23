@@ -129,6 +129,21 @@ describe('a TV that updates itself', () => {
     expect(await u.holdPromptFor(build)).toBe(false);
     expect(u.updateReady()).toBeNull();
   });
+
+  test('"Later" is an answer: the restart is asked for once, not after every movie', async () => {
+    show(true);
+    await later(5000);
+    mockTv.done('/a.apk');
+    await later(1000);
+    expect(sheet()).toBe(true);
+    for (let i = 0; i < 3; i++) {
+      show(false);
+      await later(5 * MIN);
+      show(true);
+      await later(MIN);
+      expect(sheet()).toBe(false);
+    }
+  });
 });
 
 describe('a TV that has to be asked', () => {
@@ -147,5 +162,21 @@ describe('a TV that has to be asked', () => {
     await later(5000);
     expect(overlay.overlayOpen()).toBe(true);
     expect(mockTv.asked).toEqual([]);
+  });
+
+  test('"Later" holds its ten minutes when somebody else sits down', async () => {
+    show(true);
+    await later(5000);
+    expect(sheet()).toBe(true);
+    leaveHome(); // (who is watching?)
+    show(true);
+    await later(5000);
+    expect(sheet()).toBe(false);
+    await later(5000);
+    leaveHome();
+    await later(10 * MIN);
+    show(true);
+    await later(5000);
+    expect(sheet()).toBe(true);
   });
 });
