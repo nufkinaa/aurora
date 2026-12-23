@@ -154,6 +154,12 @@ ui.test("on a phone on its side a panel stands beside the film's words, Back sta
   const keys = await box(page, ".player-keys");
   assert.ok(keys.left >= 0 && keys.right <= card.left, `the buttons end at ${keys.right}, the card begins at ${card.left}`);
   assert.ok((await words(page)).right <= card.left, "the card stands on the words");
+  // and it does not count while somebody is in a panel
+  await page.locator('.player button[aria-label="Settings"]').tap();
+  const count = () => page.evaluate(() => document.querySelector(".card-count").textContent);
+  const was = await count();
+  await page.waitForTimeout(2200);
+  assert.equal(await count(), was);
 });
 
 ui.test("the place is kept the moment the page is hidden, once: a phone may never bring it back", { viewport: IPHONE, device: FINGER }, async ({ page, srv, api, lib, signIn, freshProfile }) => {

@@ -158,7 +158,7 @@ body:has(.player) #toasts { bottom: calc(128px + var(--safe-b)); } /* (the rest 
   .wait-logo { height: 96px; }
 }
 /* (a panel on a phone: what is left beside or above it is the film's) */
-@media (--phone), (max-height: 500px) { .player.panel-open .player-top > :nth-child(n + 2) { visibility: hidden; } }
+@media (--phone), (max-height: 500px) { .player.panel-open :is(.player-top > :nth-child(n + 2), .player-card:not(.big)) { visibility: hidden; } }
 /* A phone on its side: little height, so everything stands closer, and a panel may take the whole side */
 @media (max-height: 500px) {
   .player { --deck: 100px; } .player-top { padding-top: calc(6px + var(--safe-t)); } .player-controls { padding-bottom: calc(4px + var(--safe-b)); }

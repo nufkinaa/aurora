@@ -20,11 +20,9 @@ export const addCues = (player) => {
     const v = filmBox();
     const d = dockEl && dockEl.getBoundingClientRect();
     if (!v.height || !d || !d.height) return null;
-    // (a phone upright: news, the skip button and the next card take the width above the controls)
-    // (the same for what stands on the words' own side when they were put beside something)
-    const next = atTheSide();
-    const over = v.width > 760 && !next ? [] : [...overlay.querySelectorAll(".player-note, .player-skipspot, .player-card")].filter((n) => n !== next).map((n) => n.getBoundingClientRect())
-      .filter((r) => r.height && (!next || (r.left < next.offsetLeft && r.top > v.top + v.height / 2)));
+    // (a phone upright: news, the skip button and the next card take the width above the controls. On its
+    // side they stand in the corners, and higher up are the big buttons)
+    const over = v.width > 760 || v.height <= 500 ? [] : [...overlay.querySelectorAll(".player-note, .player-skipspot, .player-card")].map((n) => n.getBoundingClientRect()).filter((r) => r.height && r.top > v.height / 2);
     const { sheet } = player; // (a panel over all of that, and the picture moved up: panels.js)
     const bottom = sheet ? sheet.top - 12 + sheet.up : Math.min(v.bottom, d.top - 12, ...over.map((r) => r.top - 12)) - v.top;
     return { pct: Math.max(8, Math.min(96, (bottom / v.height) * 100)), w: v.width, h: v.height };
@@ -52,11 +50,11 @@ export const addCues = (player) => {
     return Math.max(0, at.pct - ((lines * linePx) / at.h) * 100);
   };
   // Beside "Subtitles and sound" on a wide screen, and beside every panel on a phone or a tablet: what
-  // is chosen there is read at once, not under it. On a phone on its side also beside the next card.
+  // is chosen there is read at once, not under it. Held on its side also beside the next card.
   const atTheSide = () => {
     const v = filmBox();
     const touch = matchMedia("(pointer: coarse)").matches;
-    const card = touch && v.height <= 500 && v.width > v.height ? ", .player-card:not(.big)" : "";
+    const card = touch && v.width > v.height ? ", .player-card:not(.big)" : "";
     return overlay.querySelector(`.player-panel${touch ? "" : ".at-sound"}:not(.leaving)${card}`);
   };
   const asideCues = new WeakMap(); // cue -> where its middle was put

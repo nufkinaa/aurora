@@ -88,6 +88,7 @@ export const addNext = (player) => {
     requestAnimationFrame(() => requestAnimationFrame(() => { light.style.transform = "none"; }));
     counting = setInterval(() => {
       if (player.exited) return clearInterval(counting);
+      if (player.panelOpen()) return; // (somebody is choosing something)
       left--;
       said.textContent = String(Math.max(0, left));
       if (left <= 0) go(true);
