@@ -133,3 +133,35 @@ test('nothing here yet, and "Look again" looks', async () => {
   await open(PLAIN); // (what is on the screen is not read again)
   expect(mockCatalog.mock.calls.length).toBe(asked);
 });
+
+test('back on "Recently added": what arrived since is there, what was deleted is not', async () => {
+  mockShelf.mockResolvedValue([mine(1, 10), mine(2, 20)]);
+  await enter();
+  await open({word: ADDED});
+  expect(names()).toEqual(['Film 2', 'Film 1']);
+  await leave();
+  mockShelf.mockResolvedValue([mine(2, 20), mine(3, 30)]);
+  await enter();
+  expect([b.shown.view.word, names()]).toEqual([ADDED, ['Film 3', 'Film 2']]);
+});
+
+test('back on "Not watched yet": what was watched since is gone', async () => {
+  pages({items: films(0, 50), hasMore: true});
+  await enter();
+  await open({unseen: true});
+  await leave();
+  mockState.mockResolvedValue({streamProgress: {tt1000: {finished: true}}});
+  await enter();
+  expect([names().length, names()[0]]).toEqual([49, 'Film 1']);
+});
+
+test('back on a wall that is as it was: not one poster is made again', async () => {
+  mockShelf.mockImplementation(async () => [mine(1, 10), mine(2, 20)]);
+  await enter();
+  await open({word: ADDED});
+  await leave();
+  await enter();
+  const {items} = b.shown;
+  await pass(1000);
+  expect(b.shown.items).toBe(items);
+});

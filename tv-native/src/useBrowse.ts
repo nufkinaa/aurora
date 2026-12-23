@@ -41,15 +41,16 @@ const still = (kind: Kind) => {
   return last && Date.now() - last.at < KEPT_FOR ? last : null;
 };
 
-// The next posters of a run, woven in. (An answer is `null` when the run was left meanwhile.)
 type Mine = () => Promise<ProfileState | null>;
+const shelfOf = async (view: View, l: HeroItem[], mine: Mine) => {
+  const s = view.unseen || view.order === 'foryou' ? await mine() : null;
+  return shelfFor(view, l, seenBy(s), tasteOf(s?.likedGenres, l));
+};
+// The next posters of a run, woven in. (An answer is `null` when the run was left meanwhile.)
 async function readOn(r: Run, kind: Kind, mine: Mine, left: () => boolean): Promise<boolean | null> {
   const {view} = r;
   const library = api.shelf(kind);
-  const shelf = async (l: HeroItem[]) => {
-    const s = view.unseen || view.order === 'foryou' ? await mine() : null;
-    return shelfFor(view, l, seenBy(s), tasteOf(s?.likedGenres, l));
-  };
+  const shelf = (l: HeroItem[]) => shelfOf(view, l, mine);
   try {
     if (hereOnly(view)) {
       const {local} = await shelf(await library);
@@ -175,21 +176,31 @@ export function useBrowse(kind: Kind, profileId: string) {
     };
   }, [next]);
 
-  // Something arrived: it changes where it is, and nothing moves. Never under another screen.
-  const stale = useRef(!!back);
-  const reread = useCallback(() => {
-    stale.current = false;
-    api.shelf(kind).then(
-      l => {
-        const r = run.current;
-        const items = arrived(r.items, l);
-        if (r.page < 0 || items === r.items) return;
+  // Something arrived: it changes where it is, and nothing moves. Never under another screen. Only for
+  // somebody who comes back to the page is the wall itself put right (`anew`): "Recently added" and "On this
+  // server" are what is here now, and "Not watched yet" is without what was watched since.
+  const stale = useRef(false);
+  const reread = useCallback(
+    async (anew = false) => {
+      stale.current = false;
+      const r = run.current;
+      const {view} = r;
+      try {
+        const l = await api.shelf(kind);
+        const own = anew && hereOnly(view) ? (await shelfOf(view, l, history)).local : null;
+        const seen = anew && !own && view.unseen ? seenBy(await history()) : null;
+        if (r !== run.current || r.page < 0) return;
+        const items = own || arrived(seen ? r.items.filter(i => !seen(i)) : r.items, l);
+        if (items.length === r.items.length && items.every((x, n) => x.id === r.items[n].id)) return;
         r.items = items;
         defer(() => setShown(s => ({...s, items})));
-      },
-      () => {},
-    );
-  }, [kind]);
+      } catch {}
+    },
+    [kind, history],
+  );
+  useEffect(() => {
+    if (back) reread(true);
+  }, [back, reread]);
   useEffect(
     () =>
       onMessage('library_updated', () => {
