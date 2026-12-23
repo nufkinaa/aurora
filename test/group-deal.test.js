@@ -135,6 +135,13 @@ test("searching in a room with a child finds what the child may see, not nothing
   assert.deepEqual(await found(), ["Night at the Museum"]);
 });
 
+test("a film of the library that does not fit the choices does not come back as one from the catalogue", async () => {
+  const long = film(1, { duration: 150 * 60 }), short = film(2, { duration: 80 * 60 });
+  world({ library: [long, short], known: [film(1), film(2), film(3)] });
+  const code = await open("dana", { settings: { kind: "movie", length: "90" } });
+  assert.deepEqual(titles(await ask("dana", "post", `/${code}/start`)), ["Film 2", "Film 3"]);
+});
+
 test("somebody who comes in while the others swipe is not dealt the same titles another night", async () => {
   world({ library: Array.from({ length: 30 }, (_, i) => film(i)) });
   let code = await open("dana");

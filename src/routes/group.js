@@ -321,8 +321,15 @@ const poolSteps = function* (code, { exclude = new Set(), anyMood = false } = {}
     fitting++;
     if (!used(c)) allowed.push(c);
   };
-  for (const it of scanner.allItems()) { take(libraryCand(it, entries)); if (++n % 32 === 0) yield; }
-  for (const c of catalogueCands(entries)) { take(c); if (++n % 32 === 0) yield; }
+  // (what the library has is judged by its own copy: the catalogue may not know its length)
+  const own = new Set();
+  for (const it of scanner.allItems()) {
+    const c = libraryCand(it, entries);
+    if (c && c.imdbId) own.add(c.imdbId);
+    take(c);
+    if (++n % 32 === 0) yield;
+  }
+  for (const c of catalogueCands(entries)) { if (!own.has(c.imdbId)) take(c); if (++n % 32 === 0) yield; }
   if (!allowed.length) return { allowed, fitting, voters, settings, allow, used };
   const list = entries ? [...new Set(allowed.map((c) => entries.get(c.imdbId)).filter(Boolean))] : [];
   const fits = new Map();
