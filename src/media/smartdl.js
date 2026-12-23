@@ -19,7 +19,7 @@ const discover = require("./discover");
 const torrent = require("./torrent");
 const downloads = require("./downloads");
 const profiles = require("../profiles");
-const { lastIn } = require("./nextep");
+const { lastIn, nextIsOut } = require("./nextep");
 
 const START_S = 180;
 const START_SHARE = 0.1;
@@ -66,10 +66,7 @@ const nextEpisode = (meta, season, episode) => {
   const seasons = (meta.seasons || []).filter((s) => s.number > 0);
   const flat = seasons.flatMap((s) => s.episodes || []);
   const i = flat.findIndex((e) => Number(e.season) === season && Number(e.episode) === episode);
-  const next = i >= 0 ? flat[i + 1] : null;
-  if (!next) return null;
-  if (next.released && new Date(next.released) > new Date()) return null;
-  return next;
+  return i >= 0 && flat[i + 1] && nextIsOut(flat, i, Date.now()) ? flat[i + 1] : null;
 };
 
 // The source to fetch: the quality that's playing when there is one, else the ranked

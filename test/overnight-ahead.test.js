@@ -79,6 +79,18 @@ test("ahead: an unfinished streamed episode is fetched itself first; on disk or 
   assert.deepEqual(again.episodes.map((e) => [e.episode, e.state]), [[4, "on-disk"], [5, "queued"]]);
 });
 
+test("ahead: the season after the finale is announced, without dates: nobody is asked for it", async () => {
+  const was = discover.meta;
+  const undated = [6, 7].map((e) => ({ season: 1, episode: e, title: `Episode ${e}`, released: null }));
+  discover.meta = async () => ({ ...META, seasons: [{ number: 1, episodes: [...META.seasons[0].episodes, ...undated] }] });
+  try {
+    const r = await smartdl.ahead(ME, { imdbId: SHOW, anchor: { season: 1, episode: 4, finished: true, quality: "1080p" }, depth: 2, now: NOW });
+    assert.deepEqual(r.episodes.map((e) => e.episode), [5]);
+    assert.deepEqual((await smartdl.ahead(ME, { imdbId: SHOW, anchor: { season: 1, episode: 5, finished: true }, depth: 2, now: NOW })).episodes, []);
+    assert.deepEqual(created.map((c) => c.episode), [5]);
+  } finally { discover.meta = was; }
+});
+
 test("ahead: one try per episode per six hours; the person's switch and the torrent switch are obeyed; depth 0 is nothing", async () => {
   torrent.getSources = async () => ({ streams: [] }); // nobody shares it
   const r1 = await smartdl.ahead(ME, { imdbId: SHOW, anchor: { season: 1, episode: 1, finished: true }, depth: 1, now: NOW });

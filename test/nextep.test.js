@@ -54,6 +54,24 @@ test("the next episode has not aired: nothing next, and when it comes", () => {
   assert.deepStrictEqual([r.soon.season, r.soon.episode, r.soon.released], [1, 4, "2026-12-01T00:00:00Z"], "the player says when it comes");
 });
 
+test("a season that is announced stands in the catalogue without dates: not out yet; an old episode without one is", () => {
+  const after = (cur, seasons, more = {}) => {
+    const r = decide({ cur, real: seasons, imdbId: "tt100", now: NOW, ...more });
+    return [r.next && `${r.next.season}x${r.next.episode}`, r.why];
+  };
+  const undated = { released: null };
+  // "Landman" after the finale of its second season, "Ted" in the middle of its first
+  assert.deepStrictEqual(after({ season: 2, episode: 10 }, real({ 1: 10, 2: 10, 3: [undated] })), [null, "not-aired"]);
+  assert.deepStrictEqual(after({ season: 1, episode: 8 }, real({ 1: [...Array(8).fill({}), undated, undated] })), [null, "not-aired"]);
+  assert.deepStrictEqual(after({ season: 1, episode: 8 }, real({ 1: [...Array(8).fill({}), undated, { released: "2026-12-01T00:00:00Z" }] })), [null, "not-aired"]);
+  // "Sesame Street", 1977: what came later is out
+  assert.deepStrictEqual(after({ season: 1, episode: 2 }, real({ 1: [{}, {}, undated, undated], 2: 3 })), ["1x3", "not-owned"]);
+  // the one that plays has no date either: dates say nothing here
+  assert.deepStrictEqual(after({ season: 1, episode: 3 }, real({ 1: [{}, {}, undated, undated] })), ["1x4", "not-owned"]);
+  // …and one that is here is here
+  assert.deepStrictEqual(after({ season: 2, episode: 10 }, real({ 2: 10, 3: [undated] }), { findOwned: () => ep(3, 1) }), ["3x1", "owned"]);
+});
+
 test("two copies of an episode on disk: after the first comes the next episode, not the second copy", () => {
   const libFlat = [ep(1, 1), ep(1, 2), ep(1, 2, { id: "s1e2-copy", fileName: "Show S01E02 (2).mkv" }), ep(1, 3)];
   for (const cur of [libFlat[1], libFlat[2]]) {

@@ -14,6 +14,7 @@
 // that only lacks DTS keeps its 4K).
 "use strict";
 const playpath = require("./playpath");
+const { nextIsOut } = require("./nextep");
 const { plural, clockOf, numbersOver } = require("../lib/util");
 
 const MIN = 60 * 1000;
@@ -153,7 +154,7 @@ const upcoming = (seasons, anchor, depth, now = Date.now()) => {
   const out = [];
   for (let j = anchor.finished ? i + 1 : i; j < flat.length && out.length < depth; j++) {
     const e = flat[j];
-    if (e.released && Date.parse(e.released) > now) break; // not aired yet: nothing after it has either
+    if (j > i ? !nextIsOut(flat, j - 1, now) : Date.parse(e.released) > now) break; // not aired yet: nothing after it has either
     out.push({ season: Number(e.season), episode: Number(e.episode), title: e.title || null, nth: out.length });
   }
   return out;

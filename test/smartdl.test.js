@@ -39,6 +39,14 @@ test("next episode: an unaired one is not next, and the finale has none", () => 
   assert.equal(nextEpisode({ seasons: [] }, 1, 1), null);
 });
 
+test("next episode: one that is only announced has no date, and nobody has it yet", () => {
+  const of = (...dates) => ({ seasons: [{ number: 1, episodes: dates.map((released, i) => ({ season: 1, episode: i + 1, released })) }] });
+  assert.equal(nextEpisode(of("2008-01-20", null, null), 1, 1), null);
+  assert.equal(nextEpisode(of("2008-01-20", null, "2999-01-01"), 1, 1), null);
+  assert.equal(nextEpisode(of("2008-01-20", null, "2008-02-03"), 1, 1).episode, 2, "the one after it is out");
+  assert.equal(nextEpisode(of(null, null), 1, 1).episode, 2, "a show without any dates");
+});
+
 const STREAMS = [
   { infoHash: "a", quality: "2160p", recommended: false },
   { infoHash: "b", quality: "1080p", recommended: true },

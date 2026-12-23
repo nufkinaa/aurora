@@ -28,6 +28,15 @@ const lastIn = (e) => {
   return last > first && last - first < 4 ? last : first;
 };
 
+// Is the episode after flat[i] out? What is only announced stands in the catalogue without
+// a date. So do some episodes of old shows, with later ones that are out, and every one of
+// a few shows: there a date says nothing.
+const nextIsOut = (flat, i, now) => {
+  const { released } = flat[i + 1];
+  if (released) return !(Date.parse(released) > now);
+  return !flat[i].released || flat.slice(i + 2).some((e) => Date.parse(e.released) <= now);
+};
+
 const sameEp = (a, b) => !!a && !!b && Number(a.season) === Number(b.season) && Number(a.episode) === Number(b.episode);
 
 const asLibrary = (e, show) => ({
@@ -54,7 +63,7 @@ const asStream = (e, imdbId) => ({
 //            null when it could not be asked
 // imdbId     the series' id (null: nothing to ask the catalogue by)
 // findOwned  (season, episode) → a library episode or null, for a show whose copy is not `libFlat`
-// → { next: {kind:"library"|"stream", …} | null, why, soon? }   soon: the next one, not out yet
+// → { next: {kind:"library"|"stream", …} | null, why, soon? }   soon: the next one, not out yet (released: null, nobody knows when)
 const decide = ({ cur, libFlat = null, show = null, real = null, imdbId = null, findOwned = null, now = Date.now() }) => {
   const lib = Array.isArray(libFlat) ? libFlat : [];
   const i = cur && cur.id ? lib.findIndex((e) => e.id === cur.id) : lib.findIndex((e) => sameEp(e, cur));
@@ -80,7 +89,7 @@ const decide = ({ cur, libFlat = null, show = null, real = null, imdbId = null, 
   if (!want) return { next: null, why: "series-end" };
   const owned = lib.find((e) => sameEp(e, want)) || (findOwned ? findOwned(Number(want.season), Number(want.episode)) : null);
   if (owned && owned.id) return { next: asLibrary({ ...owned, title: owned.title || want.title }, show), why: "owned" };
-  if (want.released && new Date(want.released).getTime() > now) return { next: null, why: "not-aired", soon: asStream(want, imdbId) };
+  if (!nextIsOut(all, j, now)) return { next: null, why: "not-aired", soon: asStream(want, imdbId) };
   return { next: asStream(want, imdbId), why: "not-owned" };
 };
 
@@ -125,4 +134,4 @@ const nextFor = async (q, deps = {}) => {
   return decide({ cur: { season, episode }, libFlat: null, show: null, real, imdbId, findOwned, now });
 };
 
-module.exports = { decide, nextFor, lastIn, _internals: { flatReal, sameEp } };
+module.exports = { decide, nextFor, lastIn, nextIsOut, _internals: { flatReal, sameEp } };
