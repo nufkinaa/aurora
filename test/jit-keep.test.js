@@ -88,6 +88,25 @@ test("the signature names what makes the bytes", () => {
   assert.equal(sigOf(encInput(18)), sigOf(encInput(18)));
 });
 
+test("the list of films to be served the other way survives a disk that is full, and a server killed as it writes", (t) => {
+  const list = path.join(tmp, "declined.json");
+  const { decline, setDeclinedFile } = jit._internals;
+  t.after(() => setDeclinedFile(path.join(os.tmpdir(), "aurora-jit-declined-test.json")));
+  setDeclinedFile(list);
+  decline("film-1", "its index is wrong");
+  // the disk is full: a file opened for writing is empty from then on, and nothing goes into it
+  const full = () => { throw Object.assign(new Error("ENOSPC: no space left on device, write"), { code: "ENOSPC" }); };
+  const whole = t.mock.method(fs, "writeFileSync", (f) => { fs.closeSync(fs.openSync(f, "w")); full(); });
+  const piece = t.mock.method(fs, "writeSync", full);
+  decline("film-2", "its index is wrong");
+  jit.forgetDeclined("film-2");
+  whole.mock.restore();
+  piece.mock.restore();
+  setDeclinedFile(list); // the server starts again
+  assert.equal(jit.declinedReason("film-1"), "its index is wrong");
+  assert.deepEqual(fs.readdirSync(tmp).filter((f) => /^declined/.test(f)), ["declined.json"]);
+});
+
 test("sweepDisk: garbage and stale dirs go, then the oldest over budget; a live job's dir never", async () => {
   for (const d of fs.readdirSync(path.join(tmp, "jit"))) fs.rmSync(path.join(tmp, "jit", d), { recursive: true, force: true });
   const sig = sigOf(copyInput);

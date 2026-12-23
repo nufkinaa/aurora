@@ -66,16 +66,18 @@ const loadDeclined = () => {
   } catch {}
   return declined;
 };
+// (beside it, then renamed: on a full disk, or by a server killed as it writes, the list would
+// be left empty, and every film on it would break once more for whoever plays it)
+const saveDeclined = (map) => {
+  try { require("../lib/jsonstore").atomicWriteSync(declinedFile, JSON.stringify({ algo: ALGO, keys: Object.fromEntries(map) }), { durable: false }); } catch {}
+};
 const decline = (key, why) => {
   if (!key) return;
   const map = loadDeclined();
   map.set(key, { why, at: Date.now() });
   while (map.size > 500) map.delete(map.keys().next().value);
   tables.delete(key);
-  try {
-    fs.mkdirSync(path.dirname(declinedFile), { recursive: true });
-    fs.writeFileSync(declinedFile, JSON.stringify({ algo: ALGO, keys: Object.fromEntries(map) }));
-  } catch {}
+  saveDeclined(map);
 };
 const declinedReason = (key) => loadDeclined().get(key)?.why || null;
 // The whole list, for the healer and the admin's "retry" action:
@@ -85,7 +87,7 @@ const declinedList = () => [...loadDeclined()].map(([key, v]) => ({ key, why: (v
 const forgetDeclined = (key) => {
   const map = loadDeclined();
   if (!map.delete(key)) return false;
-  try { fs.writeFileSync(declinedFile, JSON.stringify({ algo: ALGO, keys: Object.fromEntries(map) })); } catch {}
+  saveDeclined(map);
   return true;
 };
 // The key an ENCODED rendition of a source is declined under (see jobFor).
