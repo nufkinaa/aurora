@@ -455,6 +455,16 @@ describe('a show with two seasons, all of the first here', () => {
     await act(async () => cardOf('S2 Name 3').onPress());
     expect(mockToast).toHaveBeenLastCalledWith(expect.stringMatching(/^It comes out on /));
   });
+  test('all up to an episode is seen: there is nothing to mark up to there', async () => {
+    await open(card);
+    await press('detail.sources.fold');
+    await act(async () => cardOf('S1 Name 2').onLongPress());
+    expect(pressable('Mark as not watched')).toHaveLength(1);
+    expect(pressable('Watched up to here')).toHaveLength(0);
+    await act(async () => closeOverlay());
+    await act(async () => cardOf('S1 Name 3').onLongPress());
+    expect(pressable('Watched up to here')).toHaveLength(1);
+  });
   test('the story under the episodes comes with the catalogue, however late', async () => {
     let answer = () => {};
     (api as never as Any).discoverMeta = () => new Promise(r => (answer = () => r(server.meta)));

@@ -90,6 +90,7 @@ function EpisodeMenu({page, ep}: {page: TitlePage; ep: Ep}) {
   const seen = isWatched(t, state, ep);
   const p = seen ? null : progressOf(t, state, ep);
   const file = ep.local;
+  const before = ep.season > 0 && ep.episode > 1 ? upTo(t, ep) : [];
   const name = `${t.name}, ${epCode(ep)}`;
   return (
     <Sheet
@@ -102,8 +103,8 @@ function EpisodeMenu({page, ep}: {page: TitlePage; ep: Ep}) {
       {ep.story ? <Say faint>{ep.story}</Say> : null}
       {first([
         <Line key="seen" icon={seen ? 'close' : 'check'} label={seen ? 'Mark as not watched' : 'Mark as watched'} uiId="detail.episode.watched" onPress={now(() => page.mark([ep], !seen))} />,
-        ep.season > 0 && ep.episode > 1 && (
-          <Line key="upto" icon="check" label="Watched up to here" uiId="detail.season.watched" onPress={now(() => page.mark(upTo(t, ep), true, `Watched up to ${epCode(ep)}`))} />
+        before.some(e => !isWatched(t, state, e)) && (
+          <Line key="upto" icon="check" label="Watched up to here" uiId="detail.season.watched" onPress={now(() => page.mark(before, true, `Watched up to ${epCode(ep)}`))} />
         ),
         !!p && p.position > 10 && <Line key="restart" icon="refresh" label="Start from the beginning" uiId="detail.restart" onPress={now(() => page.play(ep, true))} />,
         ((page.canGet && !page.kids) || ep.files.length > 1) && (
