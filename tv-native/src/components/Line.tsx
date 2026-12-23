@@ -22,6 +22,8 @@ export type LineProps = {
   // The chosen one of a list.
   on?: boolean;
   danger?: boolean;
+  // Belongs to the line above it, and is no choice of its own list.
+  quiet?: boolean;
   // Still focusable, reads as not possible (say why in `sub`).
   off?: boolean;
   focus?: boolean;
@@ -33,7 +35,7 @@ export type LineProps = {
   ref?: React.Ref<unknown>;
 };
 
-export default function Line({label, sub, value, icon, leading, leadingW = 40, on, danger, off, focus, edgeLeft, onPress, onFocusChange, uiId, ref}: LineProps) {
+export default function Line({label, sub, value, icon, leading, leadingW = 40, on, danger, quiet, off, focus, edgeLeft, onPress, onFocusChange, uiId, ref}: LineProps) {
   const line = (
     <Focusable
       ref={ref as never}
@@ -47,7 +49,7 @@ export default function Line({label, sub, value, icon, leading, leadingW = 40, o
       style={[styles.line, !!leading && {paddingLeft: PAD + leadingW + 14}]}
       invert={ink => {
         const lit = ink === colors.bg;
-        const main = danger ? (lit ? '#b3202f' : colors.bad) : ink;
+        const main = danger ? (lit ? '#b3202f' : colors.bad) : quiet && !lit ? DIM[ink] : ink;
         return (
           <>
             {icon && !leading ? <Icon name={icon} size={20} color={main} /> : null}

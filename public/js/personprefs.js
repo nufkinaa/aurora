@@ -7,8 +7,8 @@
 // "aurora-player"): "Play the next episode" and "Subtitles on by themselves".
 // They are the person's now — on the profile, the same on every device —
 // like the subtitle language, the download switches and usage stats already
-// were. Subtitle size and background, and trailers on the home page, stay
-// with the device.
+// were, and trailers on the home page. Subtitle size and background stay with
+// the device.
 const PERSON_SWITCHES = ["autoplayNext", "subsDefault"]; // both default ON
 const SUB_LANGS = ["any", "he", "en", "ru"];
 

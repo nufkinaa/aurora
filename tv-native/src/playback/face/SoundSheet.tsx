@@ -69,7 +69,7 @@ export default function SoundSheet({p, fxWhy}: {p: Session; fxWhy: string | null
           focus={i === 0 || (i < 0 && !page && has(l))}
           onPress={() => !has(l) && p.pickSub(l.tracks[0])}
         />
-        {has(l) && l.tracks.length > 1 ? <Line uiId="player.subtitles.another" label="Another version" value={`${nth + 1} of ${l.tracks.length}`} onPress={() => p.pickSub(l.tracks[(nth + 1) % l.tracks.length])} /> : null}
+        {has(l) && l.tracks.length > 1 ? <Line quiet uiId="player.subtitles.another" label="Another version" value={`${nth + 1} of ${l.tracks.length}`} onPress={() => p.pickSub(l.tracks[(nth + 1) % l.tracks.length])} /> : null}
       </React.Fragment>
     );
   };
