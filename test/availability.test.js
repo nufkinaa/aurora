@@ -44,3 +44,30 @@ test("a film costs TMDB one question", async () => {
   await availability.warm([unknown], NOW);
   assert.equal(availability.cached(unknown.imdbId, NOW).home, null);
 });
+
+test("a film that is only in cinemas stays under Coming soon until it has been asked about again", async () => {
+  const f = film();
+  world({ dates: [[3, -5], [4, 40]] });
+  await availability.warm([f], NOW);
+  // asked at eight in the evening; Home is opened at nine the next morning
+  for (const later of [11 * HOUR, 13 * HOUR, 2 * DAY]) {
+    assert.equal(availability.isUpcoming(f, NOW + later), true, `${later / HOUR} h later`);
+    assert.equal(availability.isReleased(f, NOW + later), false, `${later / HOUR} h later: not among the new films`);
+  }
+  await availability.warm([f], NOW + 13 * HOUR);
+  assert.equal(asked.length, 2, "and it is asked about again as before");
+  assert.equal(availability.isUpcoming(f, NOW + 30 * DAY), false, "what was known a month ago says nothing");
+});
+
+test("on the day a film comes out it is out, though TMDB was asked the evening before", async () => {
+  const { statusOf } = require("../src/media/releasestatus");
+  const f = film();
+  world({ dates: [[3, -30], [4, 1 / 6]] }); // out at midnight, four hours from now
+  await availability.warm([f], NOW);
+  assert.equal(availability.isUpcoming(f, NOW), true);
+  assert.equal(statusOf({ avail: availability.cached(f.imdbId, NOW), now: NOW }).line, "Not out to watch at home yet");
+  const morning = NOW + 11 * HOUR;
+  assert.equal(availability.isReleased(f, morning), true);
+  assert.equal(availability.isUpcoming(f, morning), false);
+  assert.equal(statusOf({ avail: availability.cached(f.imdbId, morning), now: morning }), null, "not 'Not out to watch at home yet, out to stream since 23 Dec'");
+});

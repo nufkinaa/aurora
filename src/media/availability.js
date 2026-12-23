@@ -23,6 +23,8 @@ if (!store.data.titles) store.data.titles = {};
 // A "yes, it's out" verdict never expires: a release cannot un-happen. A "not yet"
 // has to: today's theatrical-only film is next month's digital release.
 const PENDING_TTL = 12 * 3600 * 1000;
+// Until it has been asked again it stands: that comes behind somebody's Home, hours later.
+const LAST_KNOWN = 7 * 24 * 3600 * 1000;
 // How many real releases make a film effectively out. More than one, because a
 // single mislabelled torrent should not flip a verdict; low, because a film that has
 // genuinely leaked has dozens.
@@ -94,10 +96,12 @@ const isAmbiguous = (item, now) => {
   return item.year >= new Date(now).getFullYear() - (AMBIGUOUS_YEARS - 1);
 };
 
-// Cached verdict, or null if we have never successfully looked this title up.
+// The verdict as it was last known, or null if we never successfully looked this title
+// up (or a "not yet" is over a week old). On the day TMDB named, the film is out.
 const cached = (imdbId, now = Date.now()) => {
   const entry = store.data.titles[imdbId];
-  return isFresh(entry, now) ? entry : null;
+  if (!isAvailable(entry) && !(now - (entry && entry.at) < LAST_KNOWN)) return null;
+  return entry.home === false && entry.homeAt && entry.homeAt <= now ? { ...entry, home: true } : entry;
 };
 
 // TMDB knows the film but lists no release of any kind, and nobody has looked for
