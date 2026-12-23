@@ -1946,12 +1946,14 @@ const promote = (job, rec, oldOutcome, note) => {
   broadcast(job);
 };
 
-// Every source some OTHER live job is fetching (its own, and its challenger).
+// Every source some OTHER live job is fetching (its own, and its challenger). `running`: a
+// season pack of these is nearly free for a sibling, so it goes first; not one that is
+// stalled.
 const otherSources = (exceptId) => {
   const out = [];
   for (const j of store.data) {
     if (j.id === exceptId || !LIVE_STATUSES.includes(j.status)) continue;
-    const running = j.status === "downloading";
+    const running = j.status === "downloading" && !(j.health && j.health.state === "stalled");
     out.push({ infoHash: j.infoHash, fileIdx: j.fileIdx || 0, running });
     const ch = j.attempts && j.attempts[1];
     if (ch) out.push({ infoHash: ch.infoHash, fileIdx: ch.fileIdx || 0, running });

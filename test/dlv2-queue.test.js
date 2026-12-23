@@ -534,6 +534,30 @@ test("two episodes of one pack: what the one gets does not make the other look a
   assert.equal(D.active.get(two.id).main.hs.state, "stalled");
 });
 
+test("a season pack that nobody shares is not the first choice for the next episode because it is 'already downloading'", async () => {
+  await reset();
+  const [A, B, P] = ["a", "b", "d"].map(HASH);
+  engine.define(A);
+  engine.define(B);
+  engine.define(P, { files: 2 });
+  const show = { type: "show", imdbId: "tt6600951", title: "Quiet Pack", season: 1, quality: "1080p", sizeBytes: 100000, seeders: 5, profile: "aaaaaaaaaaaa" };
+  const pack = downloads.create({ ...show, infoHash: P, fileIdx: 1, episode: 2 }).job;
+  await flush();
+  // (details in, nobody to connect to; then somebody for a moment, so that it is not given up on yet)
+  await run(5 * 60);
+  engine.set(P, 2, 1000, { connections: 1 });
+  await run(4 * 60);
+  const one = downloads.create({ ...show, infoHash: A, fileIdx: 0, episode: 1 }).job;
+  sources[show.imdbId] = [source(A), source(B, { seeders: 500 }), source(P, { fileIdx: 0, seeders: 20, pack: true })];
+  await flush();
+  await run(10);
+  engine.fail(A, "unknown error");
+  assert.equal(jobOf(pack.id).health.state, "stalled");
+  await run(10);
+  assert.equal(jobOf(pack.id).infoHash, P);
+  assert.equal(jobOf(one.id).infoHash, B, "the one five hundred people share");
+});
+
 test("a copy that only did not work this time is tried again another week, unlike a fake", async () => {
   await reset();
   const [A, B] = ["a", "b"].map(HASH);

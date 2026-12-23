@@ -534,9 +534,10 @@ test("race: a pack a sibling episode is already downloading is preferred, and it
   const made = downloads.create({ ...show, infoHash: A, fileIdx: 0, season: 1, episode: 1 }).job;
   sources[show.imdbId] = [source(A), source(B), source(P, { fileIdx: 2, pack: true })];
   await flush();
-  engine.set(P, 4, 2000, { speed: 3000, seeders: 9, connections: 9 });
+  let got = 2000;
+  engine.set(P, 4, got, { speed: 3000, seeders: 9, connections: 9 });
   engine.set(A, 1, 500, { speed: 2, seeders: 1, connections: 1 });
-  await run(330);
+  await run(330, 10, () => engine.set(P, 4, (got += 1000)));
   let job = jobOf(made.id);
   assert.ok(job.race, "episode 1 is slow and gets a second source");
   assert.equal(job.attempts[1].infoHash, P, "the pack already running for episode 2, ahead of the better-ranked single release");
