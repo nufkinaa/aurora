@@ -253,7 +253,8 @@ const shortNumbers = (fileName) =>
 
 const seasonFromFolder = (relDir) => {
   const m = relDir.match(/season[\s._-]*(\d{1,4})/i);
-  return m ? parseInt(m[1], 10) : null;
+  if (m) return parseInt(m[1], 10);
+  return /(^|[\\/])specials$/i.test(relDir) ? 0 : null;
 };
 
 // ---------- folder helpers ----------
@@ -790,7 +791,7 @@ const scanShows = function* () {
             const season =
               parsed.season !== null
                 ? parsed.season
-                : seasonFromFolder(relDir) || 1;
+                : seasonFromFolder(relDir) ?? 1;
             const extraDirs = dir !== showDir ? [showDir] : [];
             const meta = metadata.getCached(abs);
 

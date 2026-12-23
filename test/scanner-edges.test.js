@@ -126,6 +126,15 @@ test("numbers in file names: long ones whole, a picture's size is none", () => {
   assert.deepEqual(show("Yearly").seasons.map((s) => [s.number, s.episodes.length]), [[2019, 1], [2020, 2]]);
 });
 
+test("a special without a number in its name stays in Season 0", () => {
+  for (const [name, folder] of [["Gamma", "Season 0"], ["Delta", "Specials"]]) {
+    put(shows, name, folder, "The Making Of.mkv");
+    put(shows, name, "Season 1", `${name} S01E01.mkv`);
+    scanner.scan();
+    assert.deepEqual(show(name).seasons.map((s) => [s.number, s.episodes[0].fileName]), [[0, "The Making Of.mkv"], [1, `${name} S01E01.mkv`]]);
+  }
+});
+
 // ---------- a library folder whose drive is away (lib/libroots.js) ----------
 test("the empty mount point of a drive that is not mounted is no emptied library", async () => {
   const libroots = H.S("lib/libroots");
