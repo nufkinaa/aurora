@@ -24,7 +24,7 @@ export const addTogether = (player) => {
   overlay.append(waitLine, reactLayer, tapJoin);
 
   // Shared remote: our play / pause / seek goes to the others; theirs lands
-  // here (`by: "party"`: it goes nowhere from here). `partyEcho`: until when what the player does
+  // here (`party: true`: it goes nowhere from here). `partyEcho`: until when what the player does
   // by itself may only be the echo of that.
   const partyCode = (location.hash.match(/[?&]party=([A-Za-z0-9]{4,6})/) || [])[1] || null;
   player.partyEcho = 0;
@@ -62,7 +62,7 @@ export const addTogether = (player) => {
     tapJoin.classList.add("hidden");
     video.play().then(() => {
       const st = party.current && party.current.state;
-      if (st && st.playing && Math.abs(effTime() - partyTarget(st)) > 0.3) seekTo(partyTarget(st), { by: "party" });
+      if (st && st.playing && Math.abs(effTime() - partyTarget(st)) > 0.3) seekTo(partyTarget(st), { party: true });
     }).catch(() => tapJoin.classList.remove("hidden"));
   };
   const partyPlay = () => {
@@ -90,7 +90,7 @@ export const addTogether = (player) => {
       // a start together: at the frame now, moving when the clock gets there
       player.partyEcho = Date.now() + lead + 1500;
       if (!video.paused) video.pause();
-      if (Math.abs(effTime() - st.position) > (heavy ? 3 : 0.05)) seekTo(st.position, { by: "party" });
+      if (Math.abs(effTime() - st.position) > (heavy ? 3 : 0.05)) seekTo(st.position, { party: true });
       player.partyStarting = true;
       player.partyStartTimer = setTimeout(() => { player.partyStarting = false; partyPlay(); }, lead);
     } else {
@@ -103,7 +103,7 @@ export const addTogether = (player) => {
         : st.kind === "sync" ? (heavy ? SYNC.farOverHeavy : SYNC.farOver)
         : heavy ? SYNC.alignOverHeavy : st.playing ? SYNC.alignOver : 0.05;
       // (a moving film lands a hair ahead: the seek itself takes a moment)
-      if (Math.abs(effTime() - target) > tol) seekTo(target + (st.playing && !heavy ? SYNC.seekLead : 0), { by: "party" });
+      if (Math.abs(effTime() - target) > tol) seekTo(target + (st.playing && !heavy ? SYNC.seekLead : 0), { party: true });
       // joining is "sync once": one more look when the landing has settled,
       // which also learns how long this device's seeks take
       if (st.rejoined && st.playing) landCheck(1);
@@ -307,7 +307,7 @@ export const addTogether = (player) => {
       // behind by d after a seek that aimed a lead ahead: aim d further
       const lead = heavy ? 0 : Math.min(1.5, Math.max(0, SYNC.seekLead - drift));
       player.partyEcho = Date.now() + 1500;
-      seekTo(partyTarget(st) + lead, { by: "party" });
+      seekTo(partyTarget(st) + lead, { party: true });
       landCheck(round + 1);
     }, 2500);
   }
@@ -364,7 +364,7 @@ export const addTogether = (player) => {
     if (d.act === "seek") {
       partyLastFix = now;
       player.partyEcho = now + 4000; // let the jump land before looking again
-      seekTo(partyTarget(st) + (heavy ? 0 : SYNC.seekLead), { by: "party" });
+      seekTo(partyTarget(st) + (heavy ? 0 : SYNC.seekLead), { party: true });
     }
   }, SYNC.tickMs);
 };

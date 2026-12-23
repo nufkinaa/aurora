@@ -139,7 +139,7 @@ export const addSkips = (player) => {
       left.add(seg.kind);
       track("feat", { f: "skip_alone" });
       gone = { range: seg.range, at: Date.now() };
-      seekTo(seg.range.end, { by: "itself" });
+      seekTo(seg.range.end);
       put(null);
       player.note(seg.kind === "recap" ? "Skipped the recap" : "Skipped the intro", { label: "Watch it", ui: "player.skipintro.undo", run: () => seekTo(seg.range.start) });
       return;
