@@ -14,7 +14,7 @@
 const features = require("./features");
 const tax = require("./taxonomy");
 const slices = require("../../lib/slices");
-const { reasonOf, tieOf, becauseOf, themeOf, genreOf, seen } = require("./reason");
+const { reasonOf, fansOf, tieOf, becauseOf, themeOf, genreOf, seen } = require("./reason");
 const { rand01 } = require("../../lib/util");
 
 // Taste-vector block weights. People and franchise matter more to a person than to
@@ -341,7 +341,7 @@ const rowSteps = function* (model, cands, opts = {}) {
     size: sizes.recommended, target: model.genreShare, exclude: used,
     lambdaDiv: opts.lambdaDiv ?? 0.25, lambdaCal: opts.lambdaCal ?? 0.8, simWeights: opts.simWeights,
   });
-  for (const s of forYou) s.why = s.alsoLoved || reasonOf(s, model);
+  for (const s of forYou) s.why = fansOf(s, model) ? s.alsoLoved : reasonOf(s, model);
   if (forYou.length >= 4) {
     rows.push({
       id: "recommended", title: "Picked for you", items: forYou,

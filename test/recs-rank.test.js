@@ -290,7 +290,7 @@ const title = (name, genres, kw, more = {}) => {
   }, "movie");
   return { id: rec.id, tm: id, rec, v: features.vectorOf(rec, stats) };
 };
-const why = (t, seen, kind = "finished") => reasonOf({ c: t, nearest: [] }, { genreShare: {}, pos: seen.map((x) => ({ id: x.id, title: x.rec.title, v: x.v, eff: 1, kinds: new Set([kind]), why: `you finished ${x.rec.title}` })) });
+const why = (t, seen, kind = "finished", alsoLoved = undefined) => reasonOf({ c: t, nearest: [], alsoLoved }, { genreShare: {}, pos: seen.map((x) => ({ id: x.id, title: x.rec.title, v: x.v, eff: 1, kinds: new Set([kind]), why: `you finished ${x.rec.title}` })) });
 
 test("'Because you watched X' only when X is a reason somebody who knows both would accept", () => {
   const severance = title("Severance", ["Drama", "Mystery", "Science Fiction"], ["office", "memory", "brain surgery"]);
@@ -318,6 +318,13 @@ test("'Because you watched X' only when X is a reason somebody who knows both wo
   assert.deepEqual([pair("Crime"), pair("Fantasy")], [0, 2]);
   // a film made again is not suggested "because you watched" its own name
   assert.equal(why(title("Saga I", ["Fantasy"], ["ring"], { saga: 77, year: 2026 }), [one]), null);
+});
+
+test("'Loved by fans of X' needs common ground, whatever the figures say", () => {
+  const others = title("The Others", ["Horror", "Mystery"], ["ghost"]);
+  const say = (t) => why(t, [others], "finished", "People who loved The Others also loved this");
+  assert.equal(say(title("The Sixth Sense", ["Mystery", "Drama"], ["boy"])), "Loved by fans of The Others");
+  assert.equal(say(title("Shrek", ["Animation", "Comedy"], ["ogre"])), null);
 });
 
 test("'You keep coming back to …' only when the title clearly carries it, and three they have watched do", () => {

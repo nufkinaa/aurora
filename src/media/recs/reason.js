@@ -6,6 +6,7 @@
 // decade are 0.35 alike, and one stray keyword gives a title a theme ("mysterious
 // death" made The Accountant² a serial-killer story). So a reason has evidence of
 // its own, which somebody who knows both titles would accept:
+//   Loved by fans of X         the figures say so, and the two have a main genre in common
 //   Because you loved X        a tie between the two (tieOf)
 //   You keep coming back to …  a theme the title clearly carries (taxonomy.js, told) and
 //                              that three they have WATCHED clearly carry
@@ -80,14 +81,22 @@ const becauseOf = (a) => `Because ${a.why.replace(/^(you finished|you watched mo
 const themeOf = (slug, watched) => `${watched >= OFTEN ? "You keep coming back to" : "Because you like"} ${tax.said(slug)}`;
 const genreOf = (g) => `Because you like ${GENRES[g] || g.toLowerCase()}`; // (one they chose in Preferences)
 
+// Whose fans love this title too (alsoloved.js), or null: with common ground only. (The figures
+// also say that who loved The Others loved Shrek: true of many, and no reason.)
+const fansOf = (s, model) => {
+  const [, title] = /^People who loved (.+) also loved this$/.exec(s.alsoLoved || "") || [];
+  const a = title && model.pos.find((x) => x.title === title);
+  const main = (v) => (v.genres || []).slice(0, 3);
+  return a && !apart(s.c.v, a.v) && share(main(s.c.v), main(a.v)).length ? title : null;
+};
+
 // s: a scored title (rank.js); model: person.js's. `said`: what the day's other ones say, so that
 // not all five are there for the same reason while another is as true.
 const reasonOf = (s, model, said = new Set()) => {
   const say = (what, line) => { said.add(what); return line; };
   const v = s.c.v;
-  // (alsoloved.js: what people who love X love too)
-  const fans = /^People who loved (.+) also loved this$/.exec(s.alsoLoved || "");
-  if (fans && !said.has(fans[1])) return say(fans[1], `Loved by fans of ${fans[1]}`); // (one line on a small phone)
+  const fans = fansOf(s, model);
+  if (fans && !said.has(fans)) return say(fans, `Loved by fans of ${fans}`); // (one line on a small phone)
 
   // (never by its own name: the new Moana "because you loved Moana")
   const ties = model.pos.filter((a) => a.title !== "it" && a.title !== (s.c.rec || {}).title).map((a) => { const sim = features.similarity(v, a.v); return { a, sim, tie: tieOf(v, a.v, sim) }; })
@@ -102,7 +111,7 @@ const reasonOf = (s, model, said = new Set()) => {
   if (theme) return say(theme.t, themeOf(theme.t, theme.n));
 
   if (ties.length) return because(ties[0]);
-  if (fans) return `Loved by fans of ${fans[1]}`;
+  if (fans) return `Loved by fans of ${fans}`;
   const genre = mainly(v).find((g) => {
     const n = watched.filter((a) => mainly(a.v).includes(g)).length;
     return GENRES[g] && !VAGUE.has(g) && !said.has(g) && n >= 4 && n / watched.length >= 0.3;
@@ -110,4 +119,4 @@ const reasonOf = (s, model, said = new Set()) => {
   return genre ? say(genre, `Because you watch a lot of ${GENRES[genre]}`) : null;
 };
 
-module.exports = { reasonOf, tieOf, becauseOf, themeOf, genreOf, seen };
+module.exports = { reasonOf, fansOf, tieOf, becauseOf, themeOf, genreOf, seen };

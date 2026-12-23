@@ -151,6 +151,7 @@ every row carries `reason` and (optionally) `sub`.
 Help me choose on the website and in the apps, which shows the `why` it is given). The ranking goes by loose likenesses; a sentence that is read has
 to be true. So it asks for evidence of its own, in this order, and says nothing without any:
 
+- *Loved by fans of X* (`alsoloved.js`): the figures say so, and the two share a main genre.
 - *Because you loved X*: the same series of films or maker, one recommended beside the other, four
   titles recommended beside both, or the same clear subject in the same kind of story. Two crime
   stories need the subject in any case (Lupin is no reason for DCI Banks). Never a children's film
