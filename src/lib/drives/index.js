@@ -716,7 +716,24 @@ const rootReadable = (dir) => {
 // with a deadline, so a hang holds one pool thread and not the server; past it the
 // drive is marked "not answering" and later requests fail at once without touching
 // it.
-const pending = new Map(); // drive id -> stats out
+// At most LOOKS of them are out on a drive (a hung one holds its pool thread until the
+// drive is back, and comes off the count then); who comes meanwhile gets the last one's
+// verdict.
+const LOOKS = 4;
+const looks = new Map(); // drive id -> { out, verdict }
+const lookAt = (id, abs) => {
+  const l = looks.get(id) || { out: 0, verdict: null };
+  if (l.out >= LOOKS) return { verdict: l.verdict, own: false };
+  looks.set(id, l);
+  l.out++;
+  const stat = deps.stat(abs).then(() => "ok", (e) => (e && /^(ENOENT|ENOTDIR)$/.test(e.code || "") ? "ok" : "error")).finally(() => { l.out--; });
+  let timer;
+  l.verdict = Promise.race([
+    stat,
+    new Promise((r) => { timer = setTimeout(() => r("timeout"), limits.guardTimeoutMs); timer.unref?.(); }),
+  ]).finally(() => clearTimeout(timer));
+  return { verdict: l.verdict, own: true };
+};
 const guard = async (abs, who = null) => {
   const o = onPath(abs);
   if (!o || !o.network) return { ok: true };
@@ -727,18 +744,10 @@ const guard = async (abs, who = null) => {
     return { ok: false, status: 503, code: CODE, message: VIEWER_MESSAGE };
   };
   if (!o.answering) return blocked();
-  // one look at a time per drive is enough to notice a hang
-  const n = pending.get(o.drive.id) || 0;
-  if (n >= 4) return blocked();
-  pending.set(o.drive.id, n + 1);
-  let timer;
-  const verdict = await Promise.race([
-    deps.stat(abs).then(() => "ok", (e) => (e && /^(ENOENT|ENOTDIR)$/.test(e.code || "") ? "ok" : "error")),
-    new Promise((r) => { timer = setTimeout(() => r("timeout"), limits.guardTimeoutMs); timer.unref?.(); }),
-  ]).finally(() => clearTimeout(timer));
-  // (a hung stat never settles: its count stays, which is what keeps the next ones off the drive)
-  if (verdict !== "timeout") pending.set(o.drive.id, Math.max(0, (pending.get(o.drive.id) || 1) - 1));
+  const look = lookAt(o.drive.id, abs);
+  const verdict = await look.verdict;
   if (verdict === "ok") return { ok: true };
+  if (!look.own) return blocked(); // (who looked says so)
   markDown(o.drive, verdict === "timeout" ? `a file did not answer in ${limits.guardTimeoutMs / SEC} s` : "a file could not be read");
   // look again at once (the check decides when it is back)
   check(o.drive).catch(() => {});
@@ -1091,5 +1100,5 @@ module.exports = {
   deps, limits,
   // for lib/drives/tune.js
   tuneSeams: { live, data, save, stateOf, check, refreshMounts, measureSpeed, testDirFor, dirsOn, pause, unpause, isPaused },
-  _internals: { live, data, round, check, refreshMounts, addLibrariesToConfig, stepAlert, pumpSpeed, queueSpeed, measureSpeed, measureUsage, topDirs, sweepDrive, finishRemove, inUseDrives, pause, unpause, reset: () => { live.drives = []; live.state.clear(); live.mountsAt = 0; live.lazyAt = 0; live.speedQueue = []; live.speedRunning = null; live.swept.clear(); if (moverInst) moverInst.stop(); moverInst = null; live.titles.by.clear(); for (const p of live.paused.values()) p.release(); live.paused.clear(); pending.clear(); for (const k of Object.keys(mem)) mem[k] = {}; store = null; } },
+  _internals: { live, data, round, check, refreshMounts, addLibrariesToConfig, stepAlert, pumpSpeed, queueSpeed, measureSpeed, measureUsage, topDirs, sweepDrive, finishRemove, inUseDrives, pause, unpause, reset: () => { live.drives = []; live.state.clear(); live.mountsAt = 0; live.lazyAt = 0; live.speedQueue = []; live.speedRunning = null; live.swept.clear(); if (moverInst) moverInst.stop(); moverInst = null; live.titles.by.clear(); for (const p of live.paused.values()) p.release(); live.paused.clear(); looks.clear(); for (const k of Object.keys(mem)) mem[k] = {}; store = null; } },
 };
