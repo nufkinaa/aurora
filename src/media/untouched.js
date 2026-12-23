@@ -504,6 +504,12 @@ const make = (deps) => {
 };
 
 // ---------- the server's own wiring ----------
+// When a file came into the library. Its date alone does not say: a film copied in by
+// hand keeps the date it had, years back. Then the day this copy was made counts.
+const cameAt = (abs, addedAt) => {
+  instance();
+  return Math.max(addedAt || 0, liveDeps.bornAt(abs));
+};
 const realDeps = () => {
   const path = require("path");
   const config = require("../config");
@@ -567,6 +573,7 @@ const realDeps = () => {
         }).filter(Boolean);
       } catch { return []; }
     },
+    bornAt: (abs) => (require("./scanner").walkedStat(abs) || {}).born || 0,
     items: () => {
       const scanner = require("./scanner");
       const inuse = require("../lib/inuse");
@@ -578,7 +585,7 @@ const realDeps = () => {
         const entry = scanner.resolve(id);
         if (!entry || entry.kind !== "video" || !entry.path) return;
         out.push({
-          ...base, id, path: entry.path, key: keys.get(id) || null,
+          ...base, addedAt: cameAt(entry.path, base.addedAt), id, path: entry.path, key: keys.get(id) || null,
           inUse: inuse.streamingNow(id), drive: driveName(entry.path), down: isDown(entry.path), busy: busy.busyWhy(entry.path),
         });
       };
@@ -612,6 +619,7 @@ module.exports = {
   pin: (id, on, about) => instance().pin(id, on, about),
   setSettings: (body) => instance().setSettings(body),
   settings: () => instance().settings(),
+  cameAt,
   // "Always keep it": is this film, show or episode (library id) pinned by the admin?
   isPinned: (id) => !!(id && instance()._data().pins[id]),
   totalsOf,

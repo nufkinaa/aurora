@@ -156,6 +156,8 @@ const gather = ({ days = DEFAULT_DAYS, now = Date.now() } = {}) => {
   const scanner = require("./scanner");
   const profiles = require("../profiles");
   const inuse = require("../lib/inuse");
+  const { cameAt } = require("./untouched");
+  const addedAt = (it) => { const e = scanner.resolve(it.id); return e ? cameAt(e.path, it.addedAt) : it.addedAt || 0; };
   days = cleanDays(days);
   const people = profiles.list().map((p) => {
     let progress = {};
@@ -165,14 +167,14 @@ const gather = ({ days = DEFAULT_DAYS, now = Date.now() } = {}) => {
     return { id: p.id, name: p.name, progress, list };
   });
   const movies = scanner.index.movies.map((m) => ({
-    id: m.id, title: m.title, year: m.year, cover: m.cover || null, addedAt: m.addedAt || 0, sizeBytes: m.sizeBytes || 0,
+    id: m.id, title: m.title, year: m.year, cover: m.cover || null, addedAt: addedAt(m), sizeBytes: m.sizeBytes || 0,
     streaming: inuse.streamingNow(m.id),
   }));
   const shows = scanner.index.shows.map((s) => ({
     id: s.id, title: s.title, year: s.year, cover: s.cover || null,
     seasons: (s.seasons || []).map((se) => ({
       episodes: (se.episodes || []).map((e) => ({
-        id: e.id, season: e.season, episode: e.episode, title: e.title, addedAt: e.addedAt || 0, sizeBytes: e.sizeBytes || 0,
+        id: e.id, season: e.season, episode: e.episode, title: e.title, addedAt: addedAt(e), sizeBytes: e.sizeBytes || 0,
         streaming: inuse.streamingNow(e.id),
       })),
     })),

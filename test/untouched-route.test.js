@@ -71,6 +71,7 @@ before(async () => {
   paths.busy = writeVideo(path.join(movies, "Being Moved (2006)", "Being Moved (2006).mkv"), 6, 20000, 200);
   paths.watchNow = writeVideo(path.join(movies, "Watched Today (2007)", "Watched Today (2007).mkv"), 7, 20000, 200);
   for (let e = 1; e <= 3; e++) paths[`e${e}`] = writeVideo(path.join(shows, "Old Show", "Season 01", `Old Show S01E0${e}.mkv`), 10 + e, 10000 + e * 1000, 150);
+  untouched._internals.use({ bornAt: () => 0 }); // (the dates set above are the ages meant)
   scanner.scan();
   for (const k of Object.keys(paths)) ids[k] = scanner.idForPath(paths[k]);
   for (const [k, v] of Object.entries(ids)) assert.ok(v, `${k} is in the library`);

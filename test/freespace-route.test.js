@@ -34,6 +34,8 @@ const play = async (id) => {
   assert.ok(r.status === 206 || r.status === 200, `the stream route served ${id}: ${r.status}`);
 };
 const stopPlaying = (id) => inuse.touch(id, Date.now() - inuse.WINDOW_MS - 1000);
+// (a file's date can be set, the day its copy was made cannot: it is as old as the test says)
+const copiedIn = new Map(); // path -> when this copy was made
 const writeVideo = (p, fill, size, daysOld) => {
   fs.mkdirSync(path.dirname(p), { recursive: true });
   fs.writeFileSync(p, Buffer.alloc(size, fill));
@@ -85,6 +87,7 @@ before(async () => {
   paths.twiceA = writeVideo(path.join(movies, "Twice Film (2010)", "A Twice Film 1080p.mkv"), 6, 60000, 94);
   paths.twiceB = writeVideo(path.join(movies, "Twice Film (2010)", "B Twice Film 720p.mkv"), 7, 20000, 94);
   for (let e = 1; e <= 3; e++) paths[`e${e}`] = writeVideo(path.join(shows, "Free Show", "Season 01", `Free Show S01E0${e}.mkv`), 10 + e, 10000 + e * 1000, 120);
+  S("media/untouched")._internals.use({ bornAt: (abs) => copiedIn.get(abs) || 0 });
   scanner.scan();
   for (const k of Object.keys(paths)) if (k !== "twiceB") ids[k] = scanner.idForPath(paths[k]);
   for (const [k, v] of Object.entries(ids)) assert.ok(v, `${k} is in the library`);
@@ -106,6 +109,20 @@ before(async () => {
 test("admin only", async () => {
   assert.equal((await call("GET", "/api/admin/library/freeup", { headers: {} })).status, 403);
   assert.equal((await call("POST", "/api/admin/library/freeup/delete", { body: { keys: ["m:x"] }, headers: {} })).status, 403);
+});
+
+test("a film copied in by hand keeps its old date, and is as old here as its copy is", async () => {
+  const list = async () => (await call("GET", "/api/admin/library/freeup?days=60")).body;
+  assert.ok((await list()).safe.some((x) => x.key === `m:${ids.safe}`));
+  copiedIn.set(paths.safe, Date.now() - 2 * DAY);
+  copiedIn.set(paths.twiceA, Date.now() - 2 * DAY);
+  try {
+    const d = await list();
+    assert.ok(!d.safe.some((x) => x.key === `m:${ids.safe}`), "seen by everybody, but it came two days ago");
+    assert.ok(!d.never.some((x) => x.id === ids.twiceA), "nobody played it yet: it came two days ago");
+  } finally { copiedIn.clear(); }
+  assert.ok((await list()).never.some((x) => x.id === ids.twiceA), "never played for 94 days");
+  assert.ok(Math.abs(scanner.walkedStat(paths.safe).born - fs.statSync(paths.safe).birthtimeMs) <= 1, "the library's look at the disk brings it");
 });
 
 test("the list: finished by everyone who started it, on nobody's My List, old enough — plus the extra copy; with the forecast", async () => {

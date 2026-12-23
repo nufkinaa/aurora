@@ -1287,11 +1287,11 @@ const rootFolders = (root) => {
   const list = lastSnap && lastSnap.dirs && lastSnap.dirs[root];
   return list ? list.filter((e) => e[1] === scanwalk.DIR && !String(e[0]).startsWith(".")).map((e) => e[0]) : null;
 };
-// A library file's { size, mtimeMs } as the last walk saw it, or null when the walk did not
+// A library file's { size, mtimeMs, born } as the last walk saw it, or null when the walk did not
 // date it (not a video / extra / subtitle, not in the library).
 const walkedStat = (absPath) => {
   const f = lastSnap && lastSnap.files[absPath];
-  return f ? { size: f[0], mtimeMs: f[1] } : null;
+  return f ? { size: f[0], mtimeMs: f[1], born: f[2] || 0 } : null;
 };
 
 // Run fn with the last walk's dates standing in for the disk (the background work
