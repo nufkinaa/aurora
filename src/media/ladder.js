@@ -297,15 +297,18 @@ const disk = () => {
   }
   return factStore;
 };
+// (without its veto, which holds until the next start: tonemap.js. A record of its own, or a later
+// veto would be written here with the next save)
+const lasting = ({ veto, ...f }) => f;
 const fromDisk = (key) => {
   const st = disk();
   const hit = st && st.data.facts[key];
-  return hit && hit.f ? hit.f : null;
+  return hit && hit.f ? lasting(hit.f) : null;
 };
 const toDisk = (key, f) => {
   const st = disk();
   if (!st) return;
-  st.data.facts[key] = { f, at: Date.now() };
+  st.data.facts[key] = { f: lasting(f), at: Date.now() };
   const keys = Object.keys(st.data.facts);
   if (keys.length > FACTS_KEEP) {
     keys.sort((a, b) => (st.data.facts[a].at || 0) - (st.data.facts[b].at || 0));
@@ -313,6 +316,8 @@ const toDisk = (key, f) => {
   }
   st.save();
 };
+// What is known of a source already (it is asked nothing), or null.
+const known = (key) => facts.get(key) || fromDisk(key);
 const probe = (key, input, { http = false } = {}) => {
   if (facts.has(key)) return Promise.resolve(facts.get(key));
   {
@@ -454,7 +459,7 @@ const encFor = async (rung, f, { fmt = null, busy = false, label = "", need = fa
     videoArgs: encVideoArgs(rung, { vf, fmt }),
     audioRate: `${rateFor(rung.name, rung.h, sound).audio}k`,
     // a tone-mapped producer that died in its filters: plain encode from now on
-    onExit: vf ? (code, stderr) => { if (code) tonemap.veto(f, stderr); } : null,
+    onExit: vf ? (code, stderr) => !!code && tonemap.veto(f, stderr) : null,
   };
 };
 
@@ -528,7 +533,7 @@ const encInput = async (base, { key, name, top, fmt, audio, http = false, jit, l
   const rung = describe({ facts: f, top: name === "h264" ? "h264" : top || "copy", lower: true, anyRate: true }).find((r) => r.name === name);
   if (!rung) return null;
   const dv5 = await tonemap.dv5Ready(f, base.url, { http });
-  const enc = await encFor(rung, f, { fmt, busy: jit.encodeCount() > 0, label, need, hw: hw && hwSource(f), sound, dv5 });
+  const enc = await encFor(rung, f, { fmt, busy: jit.encodesBeside(key) > 0, label, need, hw: hw && hwSource(f), sound, dv5 });
   enc.why = enc.hw ? why : why || "on the CPU, as always";
   return { ...base, fmt, audio, vtagHvc1: false, enc, ...(sound ? { sound } : {}) };
 };
@@ -606,6 +611,7 @@ module.exports = {
   describe,
   masterText,
   probe,
+  known,
   encFor,
   costFor,
   useHw,

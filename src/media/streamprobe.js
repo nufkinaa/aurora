@@ -214,7 +214,19 @@ const hasBFrames = async (file) => {
   const out = await run(["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=has_b_frames", "-of", "csv=p=0", file]);
   return !!out && parseInt(out, 10) > 0;
 };
-const fmp4ClockBase = async (file, dir, ss, fileStart = 0) => {
+// Kept per job: the player reads the playlist again every few seconds, and each time that was three
+// ffprobes and a minute of the film.
+const clocks = new Map();
+const fmp4ClockBase = (file, dir, ss, fileStart = 0) => {
+  const key = `${dir}|${Number(fileStart) || 0}`;
+  if (clocks.has(key)) return clocks.get(key);
+  if (clocks.size > 500) clocks.clear();
+  const p = readClockBase(file, dir, ss, fileStart);
+  clocks.set(key, p);
+  p.then((base) => { if (base == null) clocks.delete(key); }, () => clocks.delete(key));
+  return p;
+};
+const readClockBase = async (file, dir, ss, fileStart) => {
   const seeksByPts = /\.(mp4|m4v|mov)$/i.test(file);
   const delay = !seeksByPts && (await hasBFrames(file)) ? 3 / 23 : 0;
   const target = ss + (Number(fileStart) > 0 ? Number(fileStart) : 0) - delay;

@@ -287,15 +287,15 @@ const needsOf = (facts, devices, opts = {}) => {
  * full picture), then the h264, only one that plays DIRECTLY there, and the
  * h264 only where the file itself would be a live encode, and none that loses the film's
  * channels where the live copy keeps them. null = play the file.
- *   ready   [{ kind, facts }]   original  the decision for the file as it is
+ *   ready   [{ kind, facts }]   original  the decision for the file as it is, made with `prefs`
  */
-const pickReady = (ready, caps, original) => {
+const pickReady = (ready, caps, original, prefs) => {
   if (!caps || !original || original.mode === "direct") return null;
   for (const kind of KINDS) {
     if (kind === "h264" && original.mode !== "transcode") continue;
     const r = (ready || []).find((x) => x && x.kind === kind && x.facts);
     if (!r) continue;
-    const d = playpath.decide(r.facts, caps);
+    const d = playpath.decide(r.facts, caps, { prefs });
     if (d && d.mode === "direct" && !losesSound(original, d, caps)) return { ...r, play: d };
   }
   return null;

@@ -6,6 +6,7 @@ const scanner = require("../media/scanner");
 const subtitles = require("../media/subtitles");
 const faststart = require("../media/faststart");
 const packedFilm = require("../media/packed");
+const { ownDecoderOnly } = require("../media/playpath");
 
 const router = express.Router();
 // Imports that have to stay inside functions (circular), asked for once
@@ -810,7 +811,9 @@ router.get("/stream/transcode/:id/:ss/index.m3u8", async (req, res) => {
   // effectiveVcodec (now the identity — offset copy is PTS-honest, see
   // remux.js) is still applied here so the segment URIs below always name
   // the same job dir the segment route computes.
-  const v = remux.effectiveVcodec(remux.vcodecFromQuery(req.query.v), ss);
+  let v = remux.effectiveVcodec(remux.vcodecFromQuery(req.query.v), ss);
+  // (Dolby Vision that is nothing without its own decoder: copied into a stream it plays green and purple)
+  if (v === "copy" && ownDecoderOnly((require("../media/metadata").getCached(entry.path) || {}).video)) v = "h264";
   try {
     // ?seek=1 marks a deliberate seek by the viewer (the player probe sets it;
     // hls.js playlist refreshes never do). Only that may re-create an offset we

@@ -551,7 +551,7 @@ const ensureJob = (videoPath, id, opts, hdrFacts) => {
         outHeight: cap ? cap.h : 0,
         // another encode already running, here or on the torrent side: two tone-mapped 2160p
         // jobs at once make 1.1x real time each
-        busy: activeTranscodes() + ladderEncodes() - handoff + torrentEncodes() > 0,
+        busy: activeTranscodes() + require("./jit").encodesBeside() - handoff + torrentEncodes() > 0,
         from: ss,
         label: path.basename(videoPath),
       })

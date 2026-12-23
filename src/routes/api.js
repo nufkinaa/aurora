@@ -865,7 +865,7 @@ router.get("/api/item/:id", (req, res) => {
       // players open `prepared.url` in its place (when they start on its track)
       if (play && play.mode !== "direct") {
         try {
-          const prep = require("../media/overnight").preparedFor(id, String(req.query.caps), play);
+          const prep = require("../media/overnight").preparedFor(id, String(req.query.caps), play, require("./avcaps").prefsOf(req));
           if (prep) out = { ...out, prepared: prep };
         } catch {}
       }

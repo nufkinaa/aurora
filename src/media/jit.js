@@ -733,6 +733,13 @@ const encodeCount = (except = null) => {
   for (const j of jobs.values()) if (j.enc && j !== except) n += j.producers.length;
   return n;
 };
+// …and those that go on beside a new encoder, of `title` or of somebody else's (the rest is parked
+// for it: admitEncode).
+const encodesBeside = (title = null, now = Date.now()) => {
+  let n = 0;
+  for (const j of jobs.values()) if (j.enc && (j.title === title ? j.waiting > 0 : !abandoned(j, now) && !speculative(j))) n += j.producers.length;
+  return n;
+};
 // What is being encoded outside jit, in the budget's units: the single-rendition and
 // torrent transcodes, which register themselves as viewer work (cpuwork.js
 // viewer.load: an encoder asleep far ahead of its reader, or one whose viewer has
@@ -1376,7 +1383,8 @@ const startProducer = (dir, job, input, fromSeg, { quiet = false, fast = false }
       advance(dir, job, run);
     } else if (code !== 0 && code !== null) {
       console.error(`[jit] producer exited ${code} (${path.basename(dir)} @seg${fromSeg}):`, errTail.trim());
-      if (input.enc && input.enc.onExit) { try { input.enc.onExit(code, errTail); } catch {} }
+      // (true: it is encoded another way from now on — the next request has the arguments for that)
+      if (input.enc && input.enc.onExit) { try { if (input.enc.onExit(code, errTail)) job.encArgs = null; } catch {} }
       // The graphics card said no (no session, no memory): this hardware rendition stops
       // here, its viewers get "busy" at once, and the next request for it is made in
       // software (ladder.useHw). Nothing is declined: the file is fine.
@@ -1993,6 +2001,7 @@ module.exports = {
   TS_OFFSET_SEC,
   // the quality ladder (ladder.js, the routes)
   encodeCount,
+  encodesBeside,
   encodeRoom,
   encodeRoomSoon,
   encodeLoad,
