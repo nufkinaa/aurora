@@ -36,12 +36,14 @@ const main = () => {
     const owner = foreignOwnerOf(path.join(dataDir, "x"));
     if (owner) { console.error(`Aurora is running (pid ${owner}) and owns ${dataDir}. Stop it first — or use --out <folder> for a copy.`); return 1; }
   }
-  const stores = sqlitestore.exportFromFile(dbFile);
-  const names = Object.keys(stores).sort();
-  if (!names.length) { console.log("The database holds no stores. Nothing to do."); return 0; }
-  if (!dryRun) fs.mkdirSync(outDir, { recursive: true });
   let failed = 0;
   let written = 0;
+  const fail = (name, why) => { failed++; console.error(`  ${name.padEnd(24)} FAILED: ${why}`); };
+  const stores = sqlitestore.exportFromFile(dbFile, fail);
+  const names = Object.keys(stores).sort();
+  if (!names.length && !failed) { console.log("The database holds no stores. Nothing to do."); return 0; }
+  const all = names.length + failed;
+  if (!dryRun) fs.mkdirSync(outDir, { recursive: true });
   for (const name of names) {
     const s = stores[name];
     const target = path.join(outDir, name);
@@ -58,11 +60,10 @@ const main = () => {
       written++;
       console.log(`  ${name.padEnd(24)} written: ${s.rows} rows, ${s.text.length} bytes`);
     } catch (e) {
-      failed++;
-      console.error(`  ${name.padEnd(24)} FAILED: ${(e && e.message) || e}`);
+      fail(name, (e && e.message) || e);
     }
   }
-  if (!dryRun) console.log(`${written} of ${names.length} stores written to ${outDir}${failed ? `, ${failed} FAILED` : ""}.${outDir === dataDir && !failed ? " An older Aurora can be started now." : ""}`);
+  if (!dryRun) console.log(`${written} of ${all} stores written to ${outDir}${failed ? `, ${failed} FAILED` : ""}.${outDir === dataDir && !failed ? " An older Aurora can be started now." : ""}`);
   return failed ? 1 : 0;
 };
 

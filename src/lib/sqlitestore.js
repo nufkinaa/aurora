@@ -17,7 +17,11 @@
 // JSON.parse(JSON.stringify(store.data)).
 //
 // WRITES. One transaction per store write, on the event loop, usually under a
-// millisecond; a worker thread checkpoints the WAL (the part that fsyncs).
+// millisecond; a worker thread brings the WAL to the disk (the part that fsyncs) and,
+// now and then, into the main file (a checkpoint). The first write after a checkpoint
+// begins the WAL anew and has to wait for an fsync itself: SQLite's order against damage by
+// a power cut. So checkpoints are few: after every write there was one, and everybody waited
+// for the disk at the next.
 //
 // FROM A JSON FILE, once per store: load it, write its rows in ONE transaction, read
 // them back and compare, commit only on a match, rename the file to
@@ -40,12 +44,13 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const crypto = require("crypto");
-const { sleepSync, md5, mtimeOf } = require("./util");
+const { sleepSync, md5, mtimeOf, since } = require("./util");
 
 const DB_NAME = "aurora.db";
 const SCHEMA_VERSION = 1;
 const BUSY_TIMEOUT_MS = 2000; // a writer waits at most this for another connection
-const CHECKPOINT_EVERY_MS = 5000; // while something changed
+const SYNC_EVERY_MS = 5000; // while something changed
+const CHECKPOINT_EVERY_MS = 10 * 60 * 1000;
 const WAL_LIMIT_BYTES = 64 * 1024 * 1024; // the WAL is truncated after a checkpoint beyond this
 const FALLBACK_AFTER_FAILURES = 3; // consecutive failed SQLite writes before a store goes back to JSON
 const OPEN_TRIES = 20; // x 100 ms: a database locked for a moment is not damaged
@@ -156,8 +161,10 @@ const positions = (known) => {
 // What `data` is as rows, against `state`: { head, nextKey, count, ops, changed }
 // with ops = { up: [{ coll, k, pos, v }], move: [{ coll, k, pos }], del: [{ coll, k
 // }], headChanged }. `fresh`: as a whole new copy, every row in `up`. Nothing in
-// `state` changes here except the identity keys of new elements.
-const plan = (data, colls, state, { fresh = false } = {}) => {
+// `state` changes here except the identity keys of new elements and the counter they
+// come from: they are given out even when the write is refused then. `only` (a store
+// that is one array): the elements that can have changed; the others are not looked at.
+const plan = (data, colls, state, { fresh = false, only = null } = {}) => {
   const kinds = {};
   let headObj = null;
   let order = null;
@@ -203,7 +210,7 @@ const plan = (data, colls, state, { fresh = false } = {}) => {
           }
           seen.add(el);
           keys.push(k);
-          vals.push(JSON.stringify(el));
+          vals.push(only && old && !only.has(el) && old.has(k) ? null : JSON.stringify(el));
         }
       } else {
         for (let i = 0; i < val.length; i++) {
@@ -229,8 +236,9 @@ const plan = (data, colls, state, { fresh = false } = {}) => {
     const { pos } = positions(known);
     for (let i = 0; i < n; i++) {
       const e = entries[i];
-      const p = print(vals[i]);
-      if (!e || e.p !== p || e.n !== vals[i].length) up.push({ coll, k: keys[i], pos: pos[i], v: vals[i], p });
+      const v = vals[i];
+      const p = v === null ? e.p : print(v);
+      if (!e || e.p !== p || (v !== null && e.n !== v.length)) up.push({ coll, k: keys[i], pos: pos[i], v, p });
       else if (e.pos !== pos[i]) move.push({ coll, k: keys[i], pos: pos[i] });
     }
     if (old && hits < old.size) {
@@ -238,6 +246,7 @@ const plan = (data, colls, state, { fresh = false } = {}) => {
       for (const k of old.keys()) if (!here.has(k)) del.push({ coll, k });
     }
   }
+  state.nextKey = nextKey;
   // a collection that is gone (or not an array or a map now): all its rows
   if (!fresh) for (const [coll, old] of state.rows) if (!live.has(coll)) for (const k of old.keys()) del.push({ coll, k });
   const head = JSON.stringify({ v: 1, kinds, order, h: headObj });
@@ -356,6 +365,7 @@ class Db {
     this.damaged = null; // it was damaged at open and set aside: { problem, keptAs }
     this.readOnly = false;
     this.dirty = false;
+    this.checkpointedAt = 0;
     this.worker = null;
     this.workerFailed = false;
     this.timer = null;
@@ -510,10 +520,10 @@ class Db {
     return this.stmts.rows.all(name);
   }
 
-  // ---- checkpoints, off the loop
+  // ---- what waits for the disk, off the loop
   _schedule() {
     if (this.timer || this.readOnly) return;
-    this.timer = setTimeout(() => { this.timer = null; this.checkpoint(); }, CHECKPOINT_EVERY_MS);
+    this.timer = setTimeout(() => { this.timer = null; this.checkpoint(); }, SYNC_EVERY_MS);
     this.timer.unref?.();
   }
 
@@ -522,7 +532,7 @@ class Db {
     try {
       const { Worker } = require("worker_threads");
       // (no execArgv: a preload given to the server, -r …, must not run again in here)
-      this.worker = new Worker(path.join(__dirname, "sqlitestore-worker.js"), { workerData: { file: this.file, mod: __filename }, execArgv: [] });
+      this.worker = new Worker(path.join(__dirname, "sqlitestore-worker.js"), { workerData: { file: this.file }, execArgv: [] });
       this.worker.on("message", (m) => {
         const w = this.waiting.get(m.id);
         if (!w) return;
@@ -556,7 +566,7 @@ class Db {
     const id = ++this.seq;
     return new Promise((res, rej) => {
       this.waiting.set(id, { res, rej });
-      w.ref(); // an answer being waited for keeps the process up (a backup)
+      w.ref(); // an answer being waited for keeps the process up
       w.postMessage({ ...msg, id });
     });
   }
@@ -566,8 +576,10 @@ class Db {
     this.dirty = false;
     let walBytes = 0;
     try { walBytes = fs.statSync(`${this.file}-wal`).size; } catch {}
-    const mode = walBytes > WAL_LIMIT_BYTES ? "TRUNCATE" : "PASSIVE";
-    return this.ask({ op: "checkpoint", mode }).then(() => true, () => {
+    const long = walBytes > WAL_LIMIT_BYTES;
+    const due = since(this.checkpointedAt) >= CHECKPOINT_EVERY_MS;
+    if (due) this.checkpointedAt = Date.now();
+    return this.ask(long || due ? { op: "checkpoint", mode: long ? "TRUNCATE" : "PASSIVE" } : { op: "sync" }).then(() => true, () => {
       // no worker: SQLite's own autocheckpoint has taken over
       return false;
     });
@@ -620,10 +632,12 @@ class Backend {
     const reg = this.registry();
     if (!reg) return { migrated: false, json: fs.existsSync(jsonFile) ? "newer" : "none", reg: null };
     if (!fs.existsSync(jsonFile)) return { migrated: true, json: "none", reg };
+    // Written after the last row: the newer truth, even when it is byte for byte the file
+    // the rows once came from (the same backup put back a second time).
+    if (mtimeOf(jsonFile) > reg.updated_at) return { migrated: true, json: "newer", reg };
     let text = null;
     try { text = fs.readFileSync(jsonFile, "utf8"); } catch {}
-    if (text !== null && reg.source_md5 && md5(text) === reg.source_md5) return { migrated: true, json: "leftover", reg };
-    return { migrated: true, json: mtimeOf(jsonFile) > reg.updated_at ? "newer" : "older", reg };
+    return { migrated: true, json: text !== null && reg.source_md5 && md5(text) === reg.source_md5 ? "leftover" : "older", reg };
   }
 
   // The rows, parsed: { ok, data } or { ok: false, problem }.
@@ -713,10 +727,10 @@ class Backend {
   // Another process may have written the same store since (two tools on a folder no
   // server owns): the difference would be wrong, so the store is written whole, and
   // the last writer wins as with a JSON file. `keys`: only these keys of the map
-  // changed (planKeys).
+  // (planKeys), or elements of the array, changed.
   write(data, keys = null) {
     const few = keys && isObject(data) && this.colls[0] === "" && this.state.head && JSON.parse(this.state.head).kinds[""] === "object";
-    let p = few ? planKeys(data, keys, this.state) : plan(data, this.colls, this.state);
+    let p = few ? planKeys(data, keys, this.state) : plan(data, this.colls, this.state, { only: keys && Array.isArray(data) ? keys : null });
     if (!p.changed) return "unchanged";
     const s = this.db.stmts;
     let whole = false;
@@ -772,8 +786,9 @@ const backendFor = (filePath, { foreign = false } = {}) => {
 
 // ------------------------------------------------------------- exports
 // Every store a database file holds, as the JSON its file would hold:
-// { name: { text, rows, updatedAt } }. Read in one transaction.
-const exportFromFile = (file) => {
+// { name: { text, rows, updatedAt } }. Read in one transaction. One that cannot be read
+// (a damaged row) is `broken`'s, (name, why), and is not among them.
+const exportFromFile = (file, broken) => {
   const sqlite = loadEngine();
   if (!sqlite) throw new Error(engineProblem);
   const db = new sqlite.DatabaseSync(file);
@@ -785,10 +800,12 @@ const exportFromFile = (file) => {
       const regs = db.prepare("SELECT name, head, rows, updated_at FROM stores").all();
       const rowsOf = db.prepare("SELECT coll, k, pos, v FROM rows WHERE store = ? ORDER BY coll, pos");
       for (const reg of regs) {
-        const rows = rowsOf.all(reg.name);
-        if (rows.length !== reg.rows) throw new Error(`${reg.name}: ${reg.rows} rows were written, ${rows.length} are there`);
-        for (const r of rows) r.val = JSON.parse(r.v);
-        out[reg.name] = { text: JSON.stringify(rebuild(reg.head, rows)), rows: rows.length, updatedAt: reg.updated_at };
+        try {
+          const rows = rowsOf.all(reg.name);
+          if (rows.length !== reg.rows) throw new Error(`${reg.rows} rows were written, ${rows.length} are there`);
+          for (const r of rows) r.val = JSON.parse(r.v);
+          out[reg.name] = { text: JSON.stringify(rebuild(reg.head, rows)), rows: rows.length, updatedAt: reg.updated_at };
+        } catch (e) { broken(reg.name, (e && e.message) || String(e)); }
       }
     } finally {
       try { db.exec("COMMIT"); } catch {}
@@ -800,53 +817,68 @@ const exportFromFile = (file) => {
 };
 
 let snapSeq = 0;
-// A consistent copy of `dir`'s database (VACUUM INTO), through the worker when this
-// process has it open, else directly. Resolves the copy's path (a temp file the
-// caller removes).
-const snapshotTo = async (dir, to) => {
+// A consistent copy of `dir`'s database (VACUUM INTO, a connection of its own: whoever has
+// it open goes on writing). Returns the copy's path (a temp file the caller removes).
+const snapshotTo = (dir, to) => {
   const abs = path.resolve(dir);
   const file = path.join(abs, DB_NAME);
   if (!fs.existsSync(file)) return null;
   const target = to || path.join(os.tmpdir(), `aurora-db-snapshot-${process.pid}-${Date.now()}-${++snapSeq}.db`);
   try { fs.unlinkSync(target); } catch {}
-  const d = dbs.get(abs);
-  if (d && d.db && !d.readOnly) {
-    try { await d.ask({ op: "vacuumInto", to: target }); return target; } catch {}
-  }
   const sqlite = loadEngine();
   if (!sqlite) throw new Error(engineProblem);
   const db = new sqlite.DatabaseSync(file);
+  let whole = false;
   try {
     db.exec(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}`);
     db.prepare("VACUUM INTO ?").run(target);
+    whole = true;
   } finally {
     db.close();
+    // (the disk full: half a copy would stay there, one more at every try)
+    if (!whole) { try { fs.unlinkSync(target); } catch {} }
   }
   return target;
 };
 
-// For lib/backup.js: what a snapshot of `dataDir` holds for the stores in SQLite. [{
-// as, data: Buffer, mtime }]: data/<name>.json for every store whose truth is the
-// database (backup.js copies a newer JSON file as it is), and the copy itself as
-// sqlite/aurora.db. Empty when there is no database.
-const backupEntries = async (dataDir) => {
-  const abs = path.resolve(dataDir);
-  if (!fs.existsSync(path.join(abs, DB_NAME)) || !loadEngine()) return [];
-  const snap = await snapshotTo(abs);
-  if (!snap) return [];
+// The stores of `dataDir` whose truth is the database, as the files they would be in a
+// backup: [{ as: "data/<name>.json", data: Buffer, mtime }]. A JSON file newer than its
+// rows is not among them. `file`: a copy of the database to read them from.
+const rowsAsFiles = (dataDir, broken, file = path.join(dataDir, DB_NAME)) => {
+  if (!fs.existsSync(file) || !loadEngine()) return [];
+  return Object.entries(exportFromFile(file, broken))
+    .filter(([name, s]) => !(mtimeOf(path.join(dataDir, name)) > s.updatedAt))
+    .map(([name, s]) => ({ as: `data/${name}`, data: Buffer.from(s.text), mtime: s.updatedAt }));
+};
+
+// A restore has written these files into `dataDir`: each is newer than its store's rows
+// now (Backend.inspect), also when the clock stood ahead at the rows' last write, or stands
+// behind now.
+const restored = (dataDir, names) => {
+  const file = path.join(dataDir, DB_NAME);
+  if (!fs.existsSync(file) || !loadEngine()) return;
+  let db = null;
   try {
-    const d = dbs.get(abs);
-    let stores;
-    if (d && d.worker && !d.workerFailed) {
-      try { stores = (await d.ask({ op: "export", file: snap })).stores; } catch { stores = null; }
+    db = new engine.DatabaseSync(file);
+    for (const { name, updated_at: at } of db.prepare("SELECT name, updated_at FROM stores").all()) {
+      const json = path.join(dataDir, name);
+      if (names.includes(name) && mtimeOf(json) <= at) fs.utimesSync(json, new Date(), new Date(at + 1000));
     }
-    if (!stores) stores = exportFromFile(snap);
-    const out = [];
-    for (const [name, s] of Object.entries(stores)) {
-      const jsonFile = path.join(abs, name);
-      if (fs.existsSync(jsonFile) && mtimeOf(jsonFile) > s.updatedAt) continue;
-      out.push({ as: `data/${name}`, data: Buffer.from(s.text), mtime: s.updatedAt });
-    }
+  } catch {} finally { try { db.close(); } catch {} } // (a damaged one is set aside at the start: the files are the truth then)
+};
+
+// For lib/backup.js: what a snapshot of `dataDir` holds for the stores in SQLite:
+// rowsAsFiles of one consistent copy, and the copy itself as sqlite/aurora.db. Empty when
+// there is no database. When the copy cannot be made (no room in the temp folder) the rows
+// are read where they are: no restore needs the copy.
+const backupEntries = (dataDir, broken) => {
+  const abs = path.resolve(dataDir);
+  if (!loadEngine()) return [];
+  let snap = null;
+  try { snap = snapshotTo(abs); } catch {}
+  if (!snap) return rowsAsFiles(abs, broken);
+  try {
+    const out = rowsAsFiles(abs, broken, snap);
     out.push({ as: `sqlite/${DB_NAME}`, data: fs.readFileSync(snap), mtime: Date.now() });
     return out;
   } finally {
@@ -874,6 +906,6 @@ process.on("exit", closeAll);
 
 module.exports = {
   DB_NAME,
-  loadEngine, switchedOff, backendFor, exportFromFile, snapshotTo, backupEntries, status, checkpointAll, closeAll, stamp, md5,
-  _internals: { hooks, plan, applied, rebuild, positions, newState, Backend, Db, dbs, dbFor, ck, CHECKPOINT_EVERY_MS, FALLBACK_AFTER_FAILURES },
+  loadEngine, switchedOff, backendFor, exportFromFile, snapshotTo, backupEntries, rowsAsFiles, restored, status, checkpointAll, closeAll, stamp, md5,
+  _internals: { hooks, plan, applied, rebuild, positions, newState, Backend, Db, dbs, dbFor, ck, FALLBACK_AFTER_FAILURES },
 };

@@ -8,7 +8,6 @@
 //   c[control]          { n: presses, s: sessions that used it, by: { screen: n }, in: { input: n } }
 // Bounded by the vocabulary itself.
 "use strict";
-const fs = require("fs");
 const { CONTROLS, INPUTS, SCREEN_RE } = require("./vocab");
 
 const DAY = 24 * 3600 * 1000;
@@ -175,7 +174,7 @@ const boot = (filePath, now = Date.now()) => {
   days = {};
   if (!file) return;
   try {
-    const raw = JSON.parse(fs.readFileSync(file, "utf8"));
+    const { data: raw } = require("../jsonstore").readChecked(file); // (waits for one that is held a moment)
     if (raw && raw.v === 1 && raw.days && typeof raw.days === "object") days = raw.days;
   } catch {}
   prune(now);

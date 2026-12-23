@@ -443,3 +443,68 @@ test("the checkpoint counts from the oldest row waiting: the first tick after a 
     rm(dir);
   }
 });
+
+test("the checkpoint of a large household while everybody plays: made once and written once, whoever saves meanwhile", async (t) => {
+  const dir = tmp();
+  const house = HOUSE();
+  for (let i = 0; i < 40; i++) {
+    house.profiles.push({ id: `p${i}`, name: `P ${i}` });
+    house.state[`p${i}`] = { progress: Object.fromEntries(Array.from({ length: 200 }, (_, k) => [`film-${i}-${k}`, { position: k, duration: 7200, finished: false, updatedAt: 1000 + k }])), titles: {}, streamItems: {} };
+  }
+  seed(dir, house);
+  let clock = 5_000_000;
+  const h = open(dir, { now: () => clock });
+  await h.main.idle(); // (its last-good copy)
+  let texts = 0;
+  h.main._prepare = () => { texts++; return h.journal.upTo(); };
+  h.main._afterWrite = (text, upTo, sum) => h.journal.mainWritten(text, upTo, sum);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let on = true;
+  let n = 0;
+  const play = () => { if (!on) return; h.tick(`p${n++ % 40}`, "film", n); setImmediate(play); }; // (between any two slices)
+  try {
+    h.tick("ann", "film", 100);
+    clock += wj.CHECKPOINT_MS;
+    play();
+    t.mock.timers.tick(I.DEBOUNCE_MS);
+    await settle(h);
+    t.mock.timers.tick(I.DEBOUNCE_MS);
+    await settle(h);
+    on = false;
+    assert.equal(texts, 1, "the text was not begun again by every tick");
+    assert.equal(h.main.writes, 1, "nor the whole file written a second time");
+    // what was noted meanwhile is not lost: the journal has it, based on that file
+    h.journal.store.flush();
+    h.close();
+    const again = open(dir);
+    assert.equal(again.boot.mode, "exact");
+    for (let i = 0; i < 40; i++) assert.deepEqual(again.main.data.state[`p${i}`].progress.film, h.main.data.state[`p${i}`].progress.film);
+    again.close();
+  } finally {
+    on = false;
+    t.mock.timers.reset();
+    h.close();
+    rm(dir);
+  }
+});
+
+test("profiles.json started fresh out of safe mode: from then on progress is kept again, without a restart", async () => {
+  const dir = tmp();
+  fs.writeFileSync(pfile(dir), "{\"profiles\":[{\"id\":\"an");
+  let h = quiet(() => open(dir)).value;
+  try {
+    assert.ok(h.main.safeMode);
+    h.main.data.profiles.push({ id: "ann", name: "Ann" });
+    quiet(() => h.main.leaveSafeMode()); // the button on the admin page
+    h.tick("ann", "film", 1234);
+    h.journal.beforeShutdown();
+    assert.ok(h.main.dirty, "a clean stop writes it into profiles.json");
+    h.journal.store.flush(); // 1.5 s later
+    h.close();
+    h = quiet(() => open(dir)).value; // the power went
+    assert.equal(h.main.data.state.ann.progress.film.position, 1234);
+  } finally {
+    h.close();
+    rm(dir);
+  }
+});

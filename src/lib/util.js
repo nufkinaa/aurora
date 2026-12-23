@@ -23,6 +23,21 @@ const pct = (arr, p) => {
 const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return null; } };
 // When a file last changed (ms), 0 when it is not there.
 const mtimeOf = (file) => { try { return fs.statSync(file).mtimeMs; } catch { return 0; } };
+// How long ago `t` was (ms). Never (Infinity) without one, and for a time more than an
+// hour ahead: it was written while the clock was wrong, and waiting for it to come
+// could take months.
+const since = (t, now = Date.now()) => (t && t < now + 3600e3 ? now - t : Infinity);
+const isRoot = () => !!process.getuid && process.getuid() === 0;
+// A folder of the server's, with those above it. Made by a command run with sudo, they belong
+// to whoever has the folder they are in: in one of root's the server's own user could write nothing.
+const makeDir = (dir) => {
+  const first = fs.mkdirSync(dir, { recursive: true }); // (undefined: it was there)
+  if (!first || !isRoot()) return;
+  try {
+    const { uid, gid } = fs.statSync(path.dirname(first));
+    for (let d = path.resolve(dir), top = path.resolve(first); d.length >= top.length; d = path.dirname(d)) fs.chownSync(d, uid, gid);
+  } catch {}
+};
 const md5 = (text) => crypto.createHash("md5").update(text).digest("hex");
 const sleepSync = (ms) => { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); } catch {} };
 // Paths compare the way the file system does: case-blind on Windows.
@@ -83,7 +98,7 @@ const rand01 = (seed, id) => {
 
 module.exports = {
   pad2, plural, clockOf, dayKey, fmtGb, pct,
-  readJson, mtimeOf, md5, sleepSync, pathKey,
+  readJson, mtimeOf, since, md5, sleepSync, pathKey, isRoot, makeDir,
   wordsOf, titleKey, folderKey, isFolderOf, tidy, deviceWord, listEntry,
   numbersOver, rand01,
 };

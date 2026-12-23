@@ -10,9 +10,7 @@ const HOME = process.env.AURORA_HOME ? path.resolve(process.env.AURORA_HOME) : R
 const DATA_DIR = path.join(HOME, "data");
 const CACHE_DIR = path.join(DATA_DIR, "cache");
 
-for (const dir of [DATA_DIR, CACHE_DIR]) {
-  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-}
+for (const dir of [DATA_DIR, CACHE_DIR]) require("./lib/util").makeDir(dir);
 
 // Secrets live in .env (gitignored): plain KEY=VALUE lines, # comments. Real
 // environment variables win over the file.

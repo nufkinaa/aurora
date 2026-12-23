@@ -97,8 +97,8 @@ What protects them, without anyone doing anything:
 - Two last-good copies (`.good1`, `.good2`) sit beside every store that is not a cache.
 - A daily verified backup in `data/backups`: 7 daily, 4 weekly, 3 monthly, and a
   test restore every week.
-- A damaged file is repaired at start from the last-good copy, else the newest
-  backup. The damaged one is kept as `<name>.corrupt-<time>`, and Admin →
+- A damaged file is repaired at start from the last-good copy or the newest backup,
+  whichever is newer. The damaged one is kept as `<name>.corrupt-<time>`, and Admin →
   Server → Checks says what happened.
 
 **Put the backups on a second disk**: `"backupMirrorDir": "D:\\aurora-backups"` in
@@ -129,6 +129,13 @@ last-good copy back.)
 
 **Moving to another machine**: stop both, copy `data/` without `data/cache/`, plus
 `config.json` and `.env`.
+
+### A large household's saves
+
+`profiles.json` and every other JSON store over half a megabyte is made into text a few
+milliseconds at a time, so that a star somebody gives holds nobody else up. The file is
+the same as before, byte for byte. `AURORA_STORE_SLICES=0` in `.env`, then a restart,
+makes it in one go again.
 
 ### SQLite
 

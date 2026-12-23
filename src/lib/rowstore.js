@@ -10,7 +10,7 @@
 //   s.get(k)      the value, or undefined (memory first, then the disk; sync)
 //   s.set(k, v)   kept at once, on disk within SAVE_MS
 //   s.note(k)     what `note` said about it, in memory for every row, no read
-//   s.has / delete / size / keys() / each((v, k) => …) / rev / flush()
+//   s.has / delete / size / keys() / rev / flush()
 //
 // A value handed out may be handed out again: treat it as read-only.
 //
@@ -62,7 +62,6 @@ const connect = (dir) => {
     db,
     q: {
       list: db.prepare("SELECT k, n, note FROM rows WHERE name = ? ORDER BY at"),
-      all: db.prepare("SELECT k, v FROM rows WHERE name = ? ORDER BY at"),
       get: db.prepare("SELECT v FROM rows WHERE name = ? AND k = ?"),
       put: db.prepare("INSERT INTO rows (name, k, at, n, note, v) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (name, k) DO UPDATE SET at = excluded.at, n = excluded.n, note = excluded.note, v = excluded.v"),
       del: db.prepare("DELETE FROM rows WHERE name = ? AND k = ?"),
@@ -97,12 +96,25 @@ class RowStore {
     this.unsaved = new Map(); // key -> value (undefined: to be deleted)
     this.timer = null;
     this.reads = 0;
-    this.readMs = 0;
     this.d = dbFor(this.dir);
     this.readOnly = false;
-    if (this.d) this._open(legacy); else this._openJson(legacy);
+    if (this.d) this._openOrStartAgain(legacy); else this._openJson(legacy);
     stores.add(this);
     try { require("./caches").register(`${name}: on disk`, () => ({ entries: this.rows.size, max: Number.isFinite(max) ? max : null, bytes: this.hotBytes })); } catch {}
+  }
+
+  // Opening the file does not look at all of it: after a power cut (it is not fsynced)
+  // a page further in may be damaged, and a cache must not keep the server from starting.
+  _openOrStartAgain(legacy) {
+    for (const again of [true, false]) {
+      try { if (this.d) return this._open(legacy); } catch (e) {
+        this.rows.clear();
+        this.unsaved.clear();
+        this._failed(e);
+        this.d = again && !this.readOnly && DAMAGE.test(String(e && e.message)) ? dbFor(this.dir) : null;
+      }
+    }
+    this._openJson(legacy);
   }
 
   _open(legacy) {
@@ -128,9 +140,12 @@ class RowStore {
     if (!made || made.version !== this.version || mtime > made.at) this.d.q.make.run(this.name, Math.max(Date.now(), Math.ceil(mtime)), this.version);
   }
 
+  _jsonFile(version = this.version) { return path.join(this.dir, `${this.name}-rows${version > 1 ? `-${version}` : ""}.json`); }
+
   _openJson(legacy) {
     this.keepBytes = Infinity;
-    const file = path.join(this.dir, `${this.name}-rows.json`);
+    const file = this._jsonFile();
+    for (let v = 1; v < this.version; v++) { try { fs.unlinkSync(this._jsonFile(v)); } catch {} }
     const fresh = !fs.existsSync(file);
     this.json = new JsonStore(file, {});
     if (fresh && legacy) { try { this.json.data = { ...legacy.rows(JSON.parse(fs.readFileSync(legacy.file, "utf8"))) }; } catch {} }
@@ -154,24 +169,15 @@ class RowStore {
       return hot.v;
     }
     if (this.unsaved.has(k)) return this.unsaved.get(k);
-    const t0 = performance.now();
     let v;
     try {
       const r = this.d.q.get.get(this.name, k);
       if (r) v = JSON.parse(r.v);
     } catch (e) { this._failed(e); }
     this.reads++;
-    this.readMs += performance.now() - t0;
     if (v === undefined) { this.rows.delete(k); return undefined; }
     if (keep) this._keep(k, v, row.n);
     return v;
-  }
-
-  // every value, oldest first, without keeping any in memory
-  each(fn) {
-    if (!this.d) { for (const [k, { v }] of this.hot) fn(v, k); return; }
-    this.flush();
-    for (const r of this.d.q.all.iterate(this.name)) fn(JSON.parse(r.v), r.k);
   }
 
   set(k, v) {
@@ -266,7 +272,7 @@ class RowStore {
   // The file is damaged: thrown away, and what is in memory written again.
   _failed(e) {
     const why = String((e && e.message) || e);
-    if (!DAMAGE.test(why)) {
+    if (this.readOnly || !DAMAGE.test(why)) { // (another server's file is not ours to throw away)
       if (this.saidAt && Date.now() - this.saidAt < 3600e3) return;
       this.saidAt = Date.now();
       console.warn(`[cache] ${this.name}: ${why}`);
@@ -282,7 +288,8 @@ class RowStore {
       for (const [k, { v }] of s.hot) if (!s.unsaved.has(k)) s.unsaved.set(k, v);
       for (const k of [...s.rows.keys()]) if (!s.unsaved.has(k)) s.rows.delete(k);
       s.d = d;
-      if (!d) { s.json = new JsonStore(path.join(s.dir, `${s.name}-rows.json`), {}); s.keepBytes = Infinity; }
+      if (d) { try { d.q.make.run(s.name, Date.now(), s.version); } catch {} }
+      else { s.json = new JsonStore(s._jsonFile(), {}); s.keepBytes = Infinity; }
       s.rev++;
       s._soon();
     }
@@ -309,7 +316,4 @@ try {
   });
 } catch {}
 
-// How much each store is read: many reads for few rows means keepBytes is too small for them.
-const stats = () => [...stores].map((s) => ({ name: s.name, rows: s.size, inMemory: s.hot.size, bytes: s.hotBytes, reads: s.reads, readMs: Math.round(s.readMs) }));
-
-module.exports = { RowStore, FILE, closeAll, stats };
+module.exports = { RowStore, FILE, closeAll };

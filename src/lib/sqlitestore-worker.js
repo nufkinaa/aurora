@@ -1,8 +1,8 @@
-// The SQLite work that may wait on the disk, off the event loop
-// (lib/sqlitestore.js): WAL checkpoints (the part that fsyncs), VACUUM INTO copies
-// for the backups, and reading such a copy back as JSON. Its own connection; the
+// The SQLite work that waits on the disk, off the event loop (lib/sqlitestore.js): the WAL
+// brought to the disk, and into the main file (a checkpoint). Its own connection; the
 // server's keeps writing meanwhile (WAL).
 "use strict";
+const fs = require("fs");
 const { parentPort, workerData } = require("worker_threads");
 
 const emit = process.emitWarning;
@@ -17,20 +17,22 @@ process.emitWarning = emit;
 const db = new DatabaseSync(workerData.file);
 db.exec("PRAGMA busy_timeout = 5000");
 
+const sync = () => {
+  const fd = fs.openSync(`${workerData.file}-wal`, "r+"); // (no lock of SQLite's is on this file: closing it lets go of none)
+  try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+};
+
 parentPort.on("message", (m) => {
+  let { op } = m;
+  if (op === "sync") { try { sync(); return parentPort.postMessage({ id: m.id, ok: true }); } catch { op = "checkpoint"; } } // (which syncs it too)
   try {
-    if (m.op === "checkpoint") {
-      const mode = m.mode === "TRUNCATE" ? "TRUNCATE" : "PASSIVE";
-      const r = db.prepare(`PRAGMA wal_checkpoint(${mode})`).get();
+    if (op === "checkpoint") {
+      let r = db.prepare("PRAGMA wal_checkpoint(PASSIVE)").get();
+      // (this one keeps the server from writing while it runs: with nothing left to carry over it is short)
+      if (m.mode === "TRUNCATE") r = db.prepare("PRAGMA wal_checkpoint(TRUNCATE)").get();
       parentPort.postMessage({ id: m.id, ok: true, r });
-    } else if (m.op === "vacuumInto") {
-      db.prepare("VACUUM INTO ?").run(m.to);
-      parentPort.postMessage({ id: m.id, ok: true });
-    } else if (m.op === "export") {
-      const stores = require(workerData.mod).exportFromFile(m.file);
-      parentPort.postMessage({ id: m.id, ok: true, stores });
     } else {
-      parentPort.postMessage({ id: m.id, ok: false, error: `unknown op ${m.op}` });
+      parentPort.postMessage({ id: m.id, ok: false, error: `unknown op ${op}` });
     }
   } catch (e) {
     parentPort.postMessage({ id: m.id, ok: false, error: (e && e.message) || String(e) });
