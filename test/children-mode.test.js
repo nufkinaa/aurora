@@ -374,6 +374,21 @@ test("Home asks for the age of a title it has to leave out for having none", wit
   } finally { Object.assign(discover, real); }
 }));
 
+test("sharing a film nobody knows the age of with a child asks for its age", withServer("closed", async (srv) => {
+  await family();
+  const discover = require("../src/media/discover");
+  const real = { certificateAge: discover.certificateAge, warmCertificate: discover.warmCertificate };
+  let age = null;
+  discover.certificateAge = (id) => (id === "tt7800003" ? age : null);
+  discover.warmCertificate = (type, id) => { if (type === "movie" && id === "tt7800003") age = 6; };
+  try {
+    await srv.call("POST", "/api/profiles/mum/child-mode", { maxAge: 7, newPasscode: "2468" }, signIn("mum"));
+    const mum = async () => (await srv.call("GET", "/api/profiles/dad/recommend/people?key=tt7800003&type=movie", null, signIn("dad"))).body.people.find((p) => p.id === "mum");
+    assert.equal((await mum()).line, "No age rating yet");
+    assert.equal((await mum()).state, "ok", "and it is there for the next look");
+  } finally { Object.assign(discover, real); }
+}));
+
 test("Next for you: a child's show and film stand there however many of the parent's are newer", withServer("closed", async (srv) => {
   await family();
   const S = signIn("mum");
