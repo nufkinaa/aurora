@@ -73,6 +73,17 @@ for (const [name, width, height, device] of SIZES) {
   });
 }
 
+ui.test("as an app on an iPhone's Home Screen the picture is measured by the whole screen (100svh leaves out the notch there: WebKit 254868)", { viewport: { width: 393, height: 852 }, device: IPHONE, allow: ALLOW }, async ({ page, context, goto, signIn, freshProfile, lib }) => {
+  await signIn(await freshProfile());
+  await serve(page, answer(lib));
+  await goto("#/");
+  await ready(page);
+  const tall = () => page.evaluate(() => getComputedStyle(document.querySelector(".home")).getPropertyValue("--tall").trim());
+  assert.equal(await tall(), "100svh");
+  await (await context.newCDPSession(page)).send("Emulation.setEmulatedMedia", { features: [{ name: "display-mode", value: "standalone" }] });
+  assert.equal(await tall(), "100vh");
+});
+
 ui.test("an iPhone on its side: the name, the buttons and the pictures of what is being watched, all on the screen; the cards begin under their heading", { viewport: { width: 852, height: 393 }, device: IPHONE, allow: ALLOW }, async ({ page, goto, signIn, freshProfile, lib }) => {
   await signIn(await freshProfile());
   await serve(page, answer(lib, { name: "The Grand Budapest Hotel" }));
