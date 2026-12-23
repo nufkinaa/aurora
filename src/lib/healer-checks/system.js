@@ -170,6 +170,9 @@ const rescannedByHand = () => {
   return run ? run.startedAt : 0;
 };
 
+// The scan (index.scannedAt) before which files were found that a rescan puts right; 0: none.
+let wantsScanAfter = 0;
+
 const checkLibrary = async (ctx = {}) => {
   const now = ctx.now || Date.now();
   const config = ctx.config || require("../../config");
@@ -218,12 +221,15 @@ const checkLibrary = async (ctx = {}) => {
   }
   // every few minutes: the files themselves
   const away = [...j.missing, ...j.suspicious, ...observed.filter((r) => r.paused)].map((r) => r.dir);
+  if (wantsScanAfter && scanner.index.scannedAt !== wantsScanAfter && ctx.forget) ctx.forget("library-files"); // it has been: look again
   const deep = await slowlyOr(ctx)("library-files", async () => {
+    const scannedAt = scanner.index.scannedAt || 0;
     for (const dir of away) tops.delete(dir);
     const { files, known } = ctx.files ? { files: ctx.files, known: new Map() } : await gatherFiles(scanner, tops);
     const verdict = judgeFiles(files, away, Date.now());
     let unscanned = [];
     try { unscanned = ctx.unscanned || await gatherUnscanned(scanner, tops, known, config, 2 * (config.SCAN_INTERVAL_MS || 10 * MIN) + MIN, now); } catch {}
+    wantsScanAfter = verdict.gone.length || unscanned.length ? scannedAt : 0;
     return { ...verdict, unscanned };
   }, 10 * MIN);
   const list = (a) => `${a.slice(0, 4).map((n) => `“${n}”`).join(", ")}${a.length > 4 ? ` and ${a.length - 4} more` : ""}`;

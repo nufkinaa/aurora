@@ -228,6 +228,19 @@ test("the library check: what the scanner's walk saw is not read again; only wha
   assert.deepEqual(looks.sort(), [dir, at.copied, at.cut, at.gone].sort());
 });
 
+test("the library check: \"press Rescan\" is gone after the rescan, not up to ten minutes later", async () => {
+  const { slowly, forget } = require("../src/lib/healer")._internals.context();
+  const sc = { ...scannerOf(), index: { movies: [], shows: [], scannedAt: NOW - MIN } };
+  const ctx = { now: NOW, store: store.useMemory(), roots: [{ kind: "movies", dir: __dirname }], scanner: sc, config: {}, slowly, forget, unscanned: [], files: [{ name: "Gone.mkv", root: __dirname, exists: false }] };
+  forget("library-files");
+  assert.equal((await system.checkLibrary(ctx)).status, "warn");
+  ctx.files = [];
+  assert.equal((await system.checkLibrary(ctx)).status, "warn", "nothing has looked since");
+  sc.index.scannedAt = NOW;
+  assert.equal((await system.checkLibrary(ctx)).status, "ok");
+  forget("library-files");
+});
+
 test("the library check: a film in the drive's recycle bin is not a folder the library has missed", async (t) => {
   const fs = require("fs");
   const dir = fs.mkdtempSync(path.join(require("os").tmpdir(), "aurora-wholedrive-"));
