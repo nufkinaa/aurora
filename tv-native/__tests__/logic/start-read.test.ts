@@ -28,3 +28,15 @@ test('the first start has what was read ahead, Home\'s copy with it; the next on
   expect([again.profileId, none]).toEqual(['p2', null]);
   expect((await whenSnapshot('p2')).rec).toBeNull();
 });
+
+test('in the release build the app is taken in right behind that read, not when its first page is asked for', () => {
+  const {transformSync} = require('@babel/core');
+  const {inlineRequiresPlugin} = require('metro-transform-plugins');
+  const filename = `${__dirname}/../../index.js`;
+  const own = {babelrc: false, configFile: false, filename};
+  const {code} = transformSync(require('fs').readFileSync(filename, 'utf8'), {...own, presets: ['module:@react-native/babel-preset']});
+  const lines: string[] = transformSync(code, {...own, plugins: [[inlineRequiresPlugin, {}]]}).code.split('\n');
+  const read = lines.findIndex(l => l.includes('.readAhead)()'));
+  expect(read).toBeGreaterThan(0);
+  expect(lines[read + 1]).toMatch(/^require\(['"]\.\/App['"]\);$/);
+});

@@ -6,5 +6,5 @@ import { name as appName } from './app.json';
 import { readAhead } from './src/startRead';
 
 readAhead(); // before the app is taken in (an import would come first), so that both go on side by side
-const App = require('./App').default;
-AppRegistry.registerComponent(appName, () => App);
+require('./App'); // a line of its own: Metro moves one that only fills a variable to where that is used
+AppRegistry.registerComponent(appName, () => require('./App').default);
