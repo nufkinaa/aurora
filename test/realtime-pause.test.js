@@ -25,10 +25,12 @@ test("a report whose position stands still is a pause; moving on is not; Browsin
     assert.deepEqual(told, [], "steady playback tells nothing");
     watch(110); // paused
     assert.deepEqual(told, ["pid-a"], "a position standing still is a pause");
-    watch(110);
-    assert.equal(told.length, 2, "(told again while it stays paused — the journal writes only what waits)");
+    for (let i = 0; i < 20; i++) watch(110);
+    assert.equal(told.length, 1, "told once while it stays paused: the same person may be playing on another device, whose every save would be written at once");
     watch(115);
-    assert.equal(told.length, 2, "playing again tells nothing");
+    assert.equal(told.length, 1, "playing again tells nothing");
+    watch(115);
+    assert.equal(told.length, 2, "the next pause is told");
     handleMessage(client, { type: "activity", action: "Browsing" }, ws);
     assert.equal(told.length, 3, "a stop is told");
     handleMessage(client, { type: "activity", action: "Watching", details: "A film", position: 115, duration: 7200 }, ws);

@@ -549,9 +549,13 @@ const handleMessage = (client, data, ws) => {
       client.lastSeen = new Date().toISOString();
       client.posAt = Date.now();
       // Paused: the players go on reporting "Watching" every 5 s with the position
-      // standing still. The progress journal is written at once, not at its 30 s cadence.
-      if (client.activity === "Watching" && wasWatching && typeof client.position === "number" && typeof client.prevPosition === "number" &&
-          Math.abs(client.position - client.prevPosition) < 0.5) stoppedOn(client);
+      // standing still. The progress journal is written at once, not at its 30 s cadence:
+      // once a pause. (Said at every report, all that the same person watches on another
+      // device meanwhile would be written every 5 s too.)
+      const still = client.activity === "Watching" && wasWatching && typeof client.position === "number" && typeof client.prevPosition === "number" &&
+        Math.abs(client.position - client.prevPosition) < 0.5;
+      if (still && !client.still) stoppedOn(client);
+      client.still = still;
       client.prevPosition = client.activity === "Watching" ? client.position : null;
       if (client.activity === "Watching" && client.details) {
         // Newer clients add what they PLAYED since their last report, their player's state
