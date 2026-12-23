@@ -90,6 +90,7 @@ test("keyFor is the one spelling of a cache key, with and without a year", () =>
 test("titles in other alphabets are filed under their own names", () => {
   assert.notEqual(keyFor("show", "פאודה", null), keyFor("show", "שטיסל", null));
   assert.notEqual(keyFor("movie", "אבא 2", 2020), keyFor("movie", "אמא 2", 2020));
+  assert.notEqual(keyFor("movie", "कल", 2020), keyFor("movie", "काल", 2020)); // (one vowel sign apart)
   // (names with Latin letters keep the keys that are on disk)
   assert.equal(keyFor("movie", "Amélie", 2001), "movie|am lie|2001");
   assert.equal(keyFor("movie", "1917", 2019), "movie|1917|2019");

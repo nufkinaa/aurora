@@ -36,10 +36,10 @@ const wordsOf = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ")
 // …with apostrophes dropped first (don't -> dont, not "don t"): titles.
 const titleKey = (s) => wordsOf(String(s || "").replace(/['’]/g, ""));
 // A name to file something under. One without any Latin letter (a Hebrew folder) goes by
-// its own letters: by a-z and digits all of those would be the same empty name.
+// its own letters and vowel signs: by a-z and digits all of those would be the same empty name.
 const nameKey = (s, gap = "") => {
   const t = String(s || "").toLowerCase();
-  return t.replace(/[a-z]/.test(t) ? /[^a-z0-9]+/g : /[^\p{L}\p{N}]+/gu, gap).trim();
+  return t.replace(/[a-z]/.test(t) ? /[^a-z0-9]+/g : /[^\p{L}\p{M}\p{N}]+/gu, gap).trim();
 };
 // A library folder and a title are the same thing with or without "(2005)": a show
 // folder made by hand often lacks it, and an episode must not start a second copy.
@@ -90,6 +90,6 @@ const rand01 = (seed, id) => {
 module.exports = {
   pad2, plural, clockOf, dayKey, fmtGb, pct,
   readJson, mtimeOf, md5, sleepSync, pathKey,
-  wordsOf, titleKey, nameKey, folderKey, isFolderOf, tidy, deviceWord, listEntry,
-  numbersOver, rand01,
+  wordsOf, titleKey, folderKey, isFolderOf, tidy, deviceWord, listEntry,
+  numbersOver, rand01, nameKey,
 };
