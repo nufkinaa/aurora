@@ -148,6 +148,14 @@ test("what a Mac leaves beside every file on a shared disk (._Name) is no video,
   assert.equal(show("Gamma").episodeCount, 1);
 });
 
+test("a folder's icon does not hide its poster", () => {
+  put(movies, "Alpha (2001)", "Alpha (2001).mkv");
+  put(movies, "Alpha (2001)", "folder.ico");
+  const poster = put(movies, "Alpha (2001)", "poster.jpg");
+  scanner.scan();
+  assert.equal(scanner.resolve((film("Alpha").cover || "").split("/").pop())?.path, poster);
+});
+
 // ---------- a library folder whose drive is away (lib/libroots.js) ----------
 test("the empty mount point of a drive that is not mounted is no emptied library", async () => {
   const libroots = H.S("lib/libroots");

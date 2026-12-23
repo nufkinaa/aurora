@@ -324,13 +324,9 @@ const statSafe = (p) => {
 const hasExt = (file, exts) => exts.includes(path.extname(file).toLowerCase());
 
 const findCover = (dir) => {
-  const entries = listDir(dir).filter((e) => e.isFile());
-  const preferred = entries.find((e) =>
-    /^(cover|poster|folder)\./i.test(e.name),
-  );
-  const any =
-    preferred || entries.find((e) => hasExt(e.name, config.IMAGE_EXTENSIONS));
-  return any && hasExt(any.name, config.IMAGE_EXTENSIONS) ? any.name : null;
+  const pictures = listDir(dir).filter((e) => e.isFile() && hasExt(e.name, config.IMAGE_EXTENSIONS));
+  const any = pictures.find((e) => /^(cover|poster|folder)\./i.test(e.name)) || pictures[0];
+  return any ? any.name : null;
 };
 
 // ---------- external subtitles ----------
