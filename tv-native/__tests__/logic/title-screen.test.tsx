@@ -240,6 +240,13 @@ describe('a film with three copies', () => {
     await press('detail.play');
     expect(nav.push).toHaveBeenLastCalledWith('Player', expect.objectContaining({id: 'mid'}));
   });
+  test('Play waits for nothing but the copy', async () => {
+    const never = () => new Promise(() => {});
+    Object.assign(api, {discoverMeta: never, state: never});
+    await open({id: 'best', type: 'movie', title: 'The Film', imdbId: 'tt1'});
+    await press('detail.play');
+    expect(nav.push).toHaveBeenLastCalledWith('Player', expect.objectContaining({id: 'best'}));
+  });
 });
 
 describe('a head start', () => {

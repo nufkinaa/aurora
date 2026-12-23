@@ -105,7 +105,9 @@ export function usePage(
   const [picked, setPicked] = useState<number | null>(null);
   const season = t.seasons.find(s => s.number === (picked ?? place.ep?.season)) || t.seasons[0] || null;
   const file = fileOf(t, place.ep);
-  const sure = ready && know.sure && (!!file || know.jobsKnown); // what Play means is settled, and whether one is on its way
+  // What Play means is settled, and whether one is on its way. (A film that is here is itself: the player finds the place.)
+  const settled = (ep: Ep | null) => (!t.isShow && !!t.lib) || (ready && know.sure && (!!fileOf(t, ep) || know.jobsKnown));
+  const sure = settled(place.ep);
 
   // ---- playing, or getting it first ----------------------------------------------------------------------------
   const [asking, setAsking] = useState(false);
@@ -286,7 +288,7 @@ export function usePage(
   const waiting = !!job || !!wait?.landed;
   // What was pressed: on a list, the episode it named (and never another in its place).
   const aim = save && at ? named : place.ep;
-  const can = ready && know.sure && (!!fileOf(t, aim) || know.jobsKnown) && (!save || !at || !!named || know.whole);
+  const can = settled(aim) && (!save || !at || !!named || know.whole);
   useEffect(() => {
     if (!eager || !can) return;
     const soon = setTimeout(() => {
