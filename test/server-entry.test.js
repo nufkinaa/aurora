@@ -109,3 +109,19 @@ describe("server.js", { skip }, () => {
     assert.ok(fs.existsSync(path.join(srv.root, "resume-files")));
   });
 });
+
+describe("server.js on another day", { skip, concurrency: true }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-entry-"));
+  after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const start = (name, preload) => {
+    fs.writeFileSync(path.join(dir, name), preload);
+    return require("../scripts/ui-test-server").start({ waitForLibrary: false, preload: [path.join(dir, name)] });
+  };
+
+  it("with a module missing (an update without npm install) it ends, for its supervisor to see, instead of holding the port with half a server", async () => {
+    await assert.rejects(start("missing.js", `
+      const Module = require("module"), { _load } = Module;
+      Module._load = function (name, ...r) { if (name === "compression") throw new Error("Cannot find module 'compression'"); return _load.call(this, name, ...r); };
+    `), /exited \(1\) before it was up[^]*Cannot find module 'compression'/);
+  });
+});

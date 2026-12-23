@@ -77,9 +77,13 @@ for (const ev of ["uncaughtException", "unhandledRejection"]) {
   }
 }
 
+// While this file still runs a throw ends the process: the rest of the server would be
+// missing, with the port open. The supervisor starts it again.
+let whole = false; // (true on the last line)
 process.on("uncaughtException", (err) => {
   if (isDroppedWebPeer(err)) return noteDroppedWebPeer();
   console.error("[uncaughtException]", err && err.stack ? err.stack : err);
+  if (!whole) process.exit(1);
 });
 process.on("unhandledRejection", (reason) => {
   if (isDroppedWebPeer(reason)) return noteDroppedWebPeer();
@@ -771,3 +775,4 @@ server.on("listening", async () => {
   }
   if (!config.ADMIN_PASSWORD || !isPrivate(network)) console.log("");
 });
+whole = true;
