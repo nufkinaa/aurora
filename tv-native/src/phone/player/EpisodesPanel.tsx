@@ -1,5 +1,5 @@
 // The show's episodes over the film, open at the one that plays.
-import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {ActivityIndicator, FlatList, Image, StyleSheet, Text, View} from 'react-native';
 import {api, Episode, imgSrc, Item, ProfileState} from '../../api';
 import type {Session} from '../../playback/session';
@@ -96,6 +96,18 @@ export default function EpisodesPanel({p, foot}: {p: Session; foot: number}) {
   };
   const list = useMemo(() => oneEach(now?.episodes || [], id, show?.chosenVersions), [now, id, show]);
   const at = Math.max(0, list.findIndex(e => e.id === id));
+  // It opens with the one that plays second from the top. A short season is drawn whole first, and then moved:
+  // a list that begins further down waits for a scroll to draw what stands before, and one that has no need
+  // to scroll waits for ever.
+  const start = Math.max(0, at - 1);
+  const short = list.length <= SHORT;
+  const box = useRef<FlatList<Episode>>(null);
+  const moved = useRef<number | undefined>(undefined);
+  const move = () => {
+    if (!short || moved.current === now?.number) return;
+    moved.current = now?.number;
+    if (start) box.current?.scrollToOffset({offset: ROW * start, animated: false});
+  };
 
   if (!show)
     return (
@@ -117,8 +129,9 @@ export default function EpisodesPanel({p, foot}: {p: Session; foot: number}) {
         key={now?.number}
         data={list}
         keyExtractor={e => e.id}
-        // (a list that has no need to scroll would wait for ever for what stands before its first row)
-        initialScrollIndex={list.length > SHORT ? Math.max(0, at - 1) : 0}
+        ref={box}
+        initialScrollIndex={short ? 0 : start}
+        onContentSizeChange={move}
         getItemLayout={(_, i) => ({length: ROW, offset: ROW * i, index: i})}
         initialNumToRender={SHORT}
         windowSize={5}
