@@ -91,7 +91,7 @@ const makeSync = (p: Session) => {
   // Landing on a film played as it is: hold a frame a little ahead of the others and set it going when
   // their film gets there. A moving seek misses here, because how long a seek takes is all over the
   // place, while a start from a held frame hardly varies. A frame that is not there in time is held
-  // again further on, three times at most, each hold longer.
+  // once more, further on and longer; if that is not enough either, the others wait for this screen.
   const holdAndGo = (st: NonNullable<SyncState>, tries = 0) => {
     const ahead = HOLD_MS * (tries + 1);
     const aim = targetOf(st, serverNow()) + ahead / 1000;
@@ -106,9 +106,13 @@ const makeSync = (p: Session) => {
         holding = false;
         if (p.gone || !p.ours()?.state?.playing) return;
         const ready = !settling();
-        if (!ready && tries < 3) return holdAndGo(st, tries + 1);
+        if (!ready && !tries) return holdAndGo(st, 1);
         timed = ready;
         p.set({paused: false});
+        if (!ready) {
+          p.partyStalled = true;
+          sendPartyBuffering(true, p.time());
+        }
       },
       Math.max(0, (aim - targetOf(st, serverNow()) - startLag) * 1000),
     );

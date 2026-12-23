@@ -3,7 +3,7 @@
 import {resolvePartyRoute} from './party';
 import {isPhone} from './formFactor';
 import {onMessage} from './realtime';
-import {pushScreen} from './rootNav';
+import {navRef, pushScreen} from './rootNav';
 import {ltr} from './householdRecs';
 import {showToast} from './toast';
 import {track} from './usage';
@@ -21,5 +21,5 @@ export const startPartyInvites = () =>
     if (!p?.code) return;
     const words = ltr(`${d.by} is watching ${p.title}.`);
     if (isPhone()) showToast(`${words} Come along?`, 8000, {label: 'Join', onPress: () => void join(p.code!)});
-    else showToast(`${words} Join them from Home`, 8000);
+    else showToast(`${words} Join them ${navRef.isReady() && navRef.getCurrentRoute()?.name === 'Home' ? 'at the top of this page' : 'from Home'}`, 8000);
   });
