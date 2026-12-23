@@ -4,6 +4,8 @@
 "use strict";
 const { test, before, beforeEach, afterEach } = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("fs");
+const path = require("path");
 const hurry = require("./support/clock");
 const home = require("./support/home");
 
@@ -113,6 +115,53 @@ test("a title nobody knows is still left alone for a week", async (t) => {
   later(30 * HOUR);
   await online.enrich(items);
   assert.equal(asked.length, 2);
+});
+
+// TVMaze as it is: a name alone is answered with the newest show of it, a search with all of them.
+const tvmazeOf = (shows) => (u) => {
+  const of = shows.filter(([name]) => name === u.searchParams.get("q"))
+    .map(([name, year]) => ({ name, genres: ["Comedy"], summary: `<p>${name} of ${year}.</p>`, status: "Ended", premiered: `${year}-09-16`, rating: { average: 8 }, image: { original: `https://static.tvmaze.com/${name}-${year}.jpg` } }));
+  if (u.host === "static.tvmaze.com") return picture();
+  if (/singlesearch/.test(u.pathname)) return of.length ? json(of[0]) : json({}, 404);
+  return json(of.map((show) => ({ score: 1, show })));
+};
+
+test("a show whose folder says its year gets the words of that year's show, not of its remake", async (t) => {
+  hurry(t, 50);
+  const scanner = H.S("media/scanner");
+  for (const name of ["Frasier (1993)", "Ghosts", "The Office", "The Office (2001)", "Fargo (2017)"]) {
+    const dir = path.join(H.shows, name);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, "S01E01.mkv"), "x");
+  }
+  net = tvmazeOf([["Frasier", 2023], ["Frasier", 1993], ["Ghosts", 2021], ["Ghosts", 2019], ["The Office", 2005], ["The Office", 2001], ["Fargo", 2014]]);
+  // (every scan is followed by a look at what it found, and what came in by a scan)
+  for (let i = 0; i < 3; i++) { scanner.scan(); await online.enrich(scanner.allItems()); }
+  scanner.scan();
+  const shows = scanner.allItems().filter((s) => s.type === "show");
+  assert.deepEqual(shows.map((s) => [s.title, s.year, s.synopsis]).sort(), [
+    ["Fargo", 2017, "Fargo of 2014."], // (the year of its third season: there is one Fargo)
+    ["Frasier", 1993, "Frasier of 1993."],
+    ["Ghosts", 2021, "Ghosts of 2021."],
+    ["The Office", 2001, "The Office of 2001."],
+    ["The Office", 2005, "The Office of 2005."],
+  ]);
+  assert.equal(new Set(shows.map((s) => s.cover)).size, 5, "a poster each");
+  const before = asked.length;
+  await online.enrich(scanner.allItems());
+  assert.equal(asked.length, before, "and that is that");
+});
+
+test("two films of one name without a TMDB key: each its own words", async (t) => {
+  hurry(t, 50);
+  net = (u) => {
+    if (/api\.php/.test(u.pathname)) return json({ query: { search: [{ title: `Dune (${/\d{4}/.exec(u.searchParams.get("srsearch"))[0]} film)` }] } });
+    const year = /\d{4}/.exec(u.pathname)[0];
+    return json({ title: `Dune (${year} film)`, extract: `Dune is a ${year} American epic film.` });
+  };
+  const dunes = [film("Dune", 1984), film("Dune", 2021)];
+  for (let i = 0; i < 2; i++) await online.enrich(dunes);
+  assert.deepEqual(dunes.map((d) => online.get("movie", "Dune", d.year).synopsis), ["Dune is a 1984 American epic film.", "Dune is a 2021 American epic film."]);
 });
 
 test("a folder typed without the accents gets its words: Shogun is Shōgun, Amelie is Amélie", async (t) => {

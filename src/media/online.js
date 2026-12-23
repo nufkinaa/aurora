@@ -22,13 +22,21 @@ const DOWN_AFTER = 5; // so many in a row: the rest of the list waits for the ne
 const RETRY_POSTER_MS = 24 * 3600 * 1000; // failed poster downloads retry daily
 
 const keyFor = (type, title) => `${type}|${title.toLowerCase().trim()}`;
-// Two films of one name on the disks ("Dune", 1984 and 2021): the one whose folder says its year
-// has words of its own under it (adopt), and is looked up there first.
+// Two titles of one name ("Dune", 1984 and 2021): the one whose folder says its year has words of
+// its own under it (adopt, enrich), and is looked up there first.
+const ownKey = (type, title, year) => `${keyFor(type, title)}|${year}`;
 const keyOf = (type, title, year) => {
-  const own = `${keyFor(type, title)}|${year}`;
-  return year && store.data[own] ? own : keyFor(type, title);
+  const own = year && store.data[ownKey(type, title, year)];
+  return own && !own.failed ? ownKey(type, title, year) : keyFor(type, title);
 };
 const keyOfItem = (item) => keyOf(item.type, item.title, item.yearGuessed ? null : item.year);
+// Is what the name alone gave another year's title? TVMaze answers with the newest show of a name:
+// "Frasier (1993)" had the words and poster of 2023's. (Films: librarywarm.js, with a TMDB key.)
+const isOther = ({ type, title, year, yearGuessed }) => {
+  const got = store.data[keyFor(type, title)];
+  return !!year && !yearGuessed && !!got && !got.failed && !!got.year && Math.abs(got.year - year) > 1 &&
+    (type === "show" || !config.TMDB_KEY);
+};
 
 const { plainText, stripHtml } = require("../lib/htmltext");
 
@@ -107,10 +115,18 @@ const cachePoster = async (url) => {
   }
 };
 
-const fetchShowMeta = async (title) => {
-  const data = await fetchJson(
-    `https://api.tvmaze.com/singlesearch/shows?q=${encodeURIComponent(title)}`
-  );
+// The same name and year? What Wikipedia calls "Dune (2021 film)" is "Dune".
+const FILM_TAG = /\s*\([^)]*film\)$/i;
+const letters = (s) => plainLetters(String(s || "").replace(FILM_TAG, "")).replace(/[^\p{L}\p{M}\p{N}]+/gu, "");
+const isOf = (name, itsYear, title, year) => letters(name) === letters(title) && Math.abs(itsYear - year) <= 1;
+
+/** The show TVMaze gives for the name; with a year only the one of exactly this name and year. */
+const fetchShowMeta = async (title, year = null) => {
+  const q = encodeURIComponent(title);
+  const data = year
+    ? (await fetchJson(`https://api.tvmaze.com/search/shows?q=${q}`)).map((x) => x.show)
+        .find((s) => isOf(s.name, parseInt(s.premiered, 10), title, year))
+    : await fetchJson(`https://api.tvmaze.com/singlesearch/shows?q=${q}`);
   if (!data || similarity(data.name || "", title) < 0.45) return null;
   return {
     matchedTitle: data.name,
@@ -309,7 +325,8 @@ const enrich = async (items) => {
     let down = 0;
     for (const item of items) {
       if ((item.type === "show") !== (type === "show")) continue;
-      const key = keyOfItem(item);
+      const other = isOther(item);
+      const key = other ? ownKey(item.type, item.title, item.year) : keyOfItem(item);
       const existing = store.data[key];
       if (existing) {
         if (existing.custom) continue; // someone's own video (media/uploads.js): never looked up
@@ -342,10 +359,10 @@ const enrich = async (items) => {
       try {
         const meta =
           item.type === "show"
-            ? await fetchShowMeta(item.title)
+            ? await fetchShowMeta(item.title, other ? item.year : null)
             : await fetchMovieMeta(item.title, item.year);
 
-        if (meta) {
+        if (meta && (!other || isOf(meta.matchedTitle, meta.year, item.title, item.year))) {
           await keep(key, meta);
           news++;
         } else {
@@ -391,7 +408,6 @@ const refreshDue = (item, entry, now = Date.now()) => {
 
 // Is this answer about the title found before? What Wikipedia calls "Dune (2021 film)" is "Dune" to
 // TMDB: the same one when the year agrees too. (Not the other way round: Wikipedia has no rating.)
-const FILM_TAG = /\s*\([^)]*film\)$/i;
 const sameTitle = (meta, old) => {
   const [now, was] = [meta.matchedTitle || "", old.matchedTitle || ""];
   if (!was || normalize(now) === normalize(was)) return true;
