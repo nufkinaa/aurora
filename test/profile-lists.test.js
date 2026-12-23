@@ -152,6 +152,18 @@ test("somebody guessing a password from ever new addresses does not push the per
   assert.ok(profiles.accessFor("bob").some((r) => r.fails === 1));
 });
 
+test("a wrong password is not a visit of the person whose password it is", () => {
+  const now = Date.now, DAY = 86400e3, t0 = now();
+  const at = (t, how) => { Date.now = () => t; try { profiles.recordAccess("ann", { ip: "10.0.0.8", device: { browser: "TV", os: "Android" }, ...how }); } finally { Date.now = now; } };
+  store.data.access.ann = [];
+  at(t0 - 90 * DAY);
+  at(t0 - DAY, { ip: "203.0.113.5", failed: true });
+  at(t0, { failed: true }); // on the family's own TV
+  assert.equal(profiles.lastSeenBefore("ann"), t0 - 90 * DAY, "red before: \"last seen today\", and what was kept for her while she is away was let go");
+  store.data.access.ann = [{ key: "a|b", ip: "a", first: 1, last: 5000, count: 3, fails: 1 }, { key: "c|d", ip: "c", first: 1, last: 9000, count: 0, fails: 2 }];
+  assert.equal(profiles.lastSeenBefore("ann"), 5000, "(rows from before)");
+});
+
 test("a profile that is deleted takes its photo with it", () => {
   const fs = require("fs"), path = require("path");
   const file = path.join(H.config.DATA_DIR, "avatars", "cleo.jpg");

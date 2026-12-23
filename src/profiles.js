@@ -828,7 +828,7 @@ const recordAccess = (profileId, { ip, device, failed = false } = {}) => {
   const now = Date.now();
   let row = rows.find((r) => r.key === key);
   if (!row) {
-    row = { key, ip: addr, device: device || null, first: now, last: now, count: failed ? 0 : 1, fails: failed ? 1 : 0 };
+    row = { key, ip: addr, device: device || null, first: now, last: now, count: failed ? 0 : 1, fails: failed ? 1 : 0, ...(failed ? {} : { in: now }) };
     rows.push(row);
     // The one not seen for the longest goes: an old guess while there are many of them,
     // so that an attacker cycling IPs can't push the person's own devices out.
@@ -842,7 +842,8 @@ const recordAccess = (profileId, { ip, device, failed = false } = {}) => {
   }
   const stale = now - (row.last || 0) > ACCESS_TOUCH_MS;
   row.last = now;
-  if (failed) row.fails++; else row.count++;
+  if (failed) row.fails++;
+  else { row.count++; row.in = now; }
   if (failed || stale) store.save(profileId);
 };
 
@@ -850,11 +851,12 @@ const accessFor = (profileId) =>
   [...rowsFor(profileId)].sort((a, b) => b.last - a.last);
 
 // When this profile was last used from ANY device, before right now. Call it BEFORE
-// recordAccess(), or you just get the current moment back.
+// recordAccess(), or you just get the current moment back. (`in`: the row's last time with the
+// right password; a guess is nobody's visit. A row from before that says so by its `count`.)
 const lastSeenBefore = (profileId) => {
   let last = 0;
-  for (const r of rowsFor(profileId)) if ((r.last || 0) > last) last = r.last;
-  return last || 0;
+  for (const r of rowsFor(profileId)) last = Math.max(last, r.in || (r.count && r.last) || 0);
+  return last;
 };
 
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
