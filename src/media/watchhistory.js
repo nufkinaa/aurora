@@ -88,7 +88,7 @@ const forget = (state, key, deps) => {
 };
 const forgetAll = (state) => {
   const n = Object.keys(state.titles || {}).length + Object.keys(state.progress || {}).length;
-  for (const k of ["progress", "titles", "streamItems", "dismissed", "cwHidden", "upNextDismissed"]) state[k] = {};
+  for (const k of ["progress", "titles", "streamItems", "dismissed", "cwHidden", "upNextDismissed", "upNextAt"]) state[k] = {};
   return n;
 };
 

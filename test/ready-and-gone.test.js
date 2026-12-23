@@ -50,3 +50,26 @@ test("a film asked for once more in a better quality is one card, the file that 
   profiles.setRating(ann.id, "x", 1);
   assert.deepEqual((await row("ready", "Slow Boat")).map((i) => i.id), [scanner.idForPath(uhd)]);
 });
+
+test("a show whose next episode was taken off Continue Watching does not go to Ready to watch instead", async () => {
+  const files = [1, 2, 3].map((e) => write(path.join(H.shows, "Night Ferry", "Season 1", `Night.Ferry.S01E0${e}.1080p.mkv`)));
+  H.S("media/imdb").remember("Night Ferry", "show", null, "tt7300003");
+  scanner.scan();
+  files.forEach((f, i) => landed(f, 24, { type: "show", imdbId: "tt7300003", title: "Night Ferry", season: 1, episode: i + 1 }));
+  profiles.setProgress(ann.id, scanner.idForPath(files[0]), 1795, 1800);
+  const [next] = await row("continue", "Night Ferry");
+  assert.equal(next.upNext, true);
+  profiles.dismissUpNext(ann.id, next.showId, next.id);
+  assert.equal((await row("continue", "Night Ferry")).length, 0);
+  assert.equal((await row("ready", "Night Ferry")).length, 0, "she just said: not now");
+  // ...an episode that came after that is news
+  const fourth = write(path.join(H.shows, "Night Ferry", "Season 1", "Night.Ferry.S01E04.1080p.mkv"));
+  scanner.scan();
+  landed(fourth, -0.001, { type: "show", imdbId: "tt7300003", title: "Night Ferry", season: 1, episode: 4 });
+  profiles.setRating(ann.id, "x", 2);
+  assert.equal((await row("ready", "Night Ferry")).length, 1);
+  // ...and Undo puts the card back where it was
+  profiles.dismissUpNext(ann.id, next.showId, next.id, false);
+  assert.equal((await row("continue", "Night Ferry")).length, 1);
+  assert.equal((await row("ready", "Night Ferry")).length, 0);
+});

@@ -1820,7 +1820,7 @@ const noteDismissed = (state, itemId, keyFor, now = Date.now()) => {
 // When this person last took a title off Continue Watching, by any of its ids (0: never).
 const letGoAt = (profileId, { id = null, imdbId = null } = {}) => {
   const state = stateFor(profileId);
-  return Math.max(0, ...[id, imdbId].filter(Boolean).flatMap((k) => [state.dismissed, state.cwHidden].map((m) => (m && m[k]) || 0)));
+  return Math.max(0, ...[id, imdbId].filter(Boolean).flatMap((k) => [state.dismissed, state.cwHidden, state.upNextAt].map((m) => (m && m[k]) || 0)));
 };
 
 // ---------- marked watched, not watched ----------
@@ -1966,11 +1966,15 @@ const setVersion = (profileId, key, itemId) => {
 // the card's id is the NEXT episode's, while the progress row that spawns it lives
 // under the PREVIOUS one. Stored per (show, episode): watching past the dismissed
 // episode changes the candidate and un-hides it. `hidden` false: the way back.
+// `upNextAt`: when, so that "Ready to watch" does not bring the show back at once (letGoAt).
 const dismissUpNext = (profileId, showId, episodeId, hidden = true) => {
   bumpSignals(profileId); // Continue Watching changes: the Home memo's stamp for this profile
   const state = stateFor(profileId);
-  if (hidden) state.upNextDismissed[String(showId)] = String(episodeId);
-  else delete state.upNextDismissed[String(showId)];
+  if (!state.upNextAt) state.upNextAt = {};
+  for (const [map, value] of [[state.upNextDismissed, String(episodeId)], [state.upNextAt, Date.now()]]) {
+    if (hidden) map[String(showId)] = value;
+    else delete map[String(showId)];
+  }
   store.save(profileId);
 };
 
