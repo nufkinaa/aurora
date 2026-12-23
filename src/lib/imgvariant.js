@@ -336,8 +336,9 @@ const AVIF_TIMEOUT_MS = 60000;
 const avifFilter = (width) => `scale='min(${width},iw)':-2:out_range=full,format=yuv420p`;
 
 const ONE = ["-threads", "1", "-filter_threads", "1"];
-const encode = (src, out, width, blur = 0) =>
-  new Promise((resolve, reject) => {
+const encode = async (src, out, width, blur = 0) => {
+  await fs.promises.mkdir(DIR, { recursive: true }).catch(() => {}); // (the owner may have emptied the cache by hand since the start)
+  return new Promise((resolve, reject) => {
     const tmp = `${out}.tmp${path.extname(out)}`;
     // -2 keeps the height even (a JPEG requirement); q 4 / webp quality 78 are
     // visually transparent for artwork at these sizes.
@@ -363,6 +364,7 @@ const encode = (src, out, width, blur = 0) =>
         }, reject);
       });
   });
+};
 
 // Does this picture have see-through parts (a title's logo art)? The AVIF has no
 // alpha plane and would put it on a black or white box, so such a picture keeps its

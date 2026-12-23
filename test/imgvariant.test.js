@@ -311,6 +311,22 @@ test("a size that could not be made: the original goes out for a minute only, no
   }
 });
 
+test("the folder of sizes was deleted while the server runs: they are made again, not only after a restart", { skip: !config.FFMPEG }, async () => {
+  await probeLanded();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-ivgone-"));
+  try {
+    const src = path.join(dir, "poster.jpg");
+    execFileSync(config.FFMPEG, ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=600x900:rate=1:duration=1", "-frames:v", "1", src]);
+    await Promise.allSettled([...iv._internals.inflight.values()]);
+    fs.rmSync(iv.DIR, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    iv.forget();
+    const made = await iv.variant(src, 256, { maxWaitMs: MADE });
+    assert.ok(made && fs.existsSync(made));
+  } finally {
+    await cleanUp(dir);
+  }
+});
+
 test("right after a start, before ffmpeg has said what it can do: sizes on the disk are sent, and a drawn name is not put on a black box", { skip: !config.FFMPEG }, async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-ivstart-"));
   const at = require.resolve("../src/lib/imgvariant");

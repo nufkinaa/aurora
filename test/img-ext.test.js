@@ -237,6 +237,15 @@ test("a picture its host does not have is a 404, asked of the host once; a host 
   });
 });
 
+test("the folder of pictures was deleted while the server runs: they are fetched and kept again", async () => {
+  const u = `https://episodes.metahub.space/tt0000007/1/1/again-${run}.jpg`;
+  await withProxy(async () => ok(picture()), async ({ get }) => {
+    fs.rmSync(CACHE, { recursive: true, force: true });
+    assert.equal((await get(u)).status, 200);
+    assert.ok(fs.existsSync(cacheFile(u)));
+  });
+});
+
 test("too big, or not a picture: refused, and nothing is kept", async () => {
   const big = `https://episodes.metahub.space/tt0000004/9/9/big-${run}.jpg`;
   const bigNoLength = `https://episodes.metahub.space/tt0000004/9/9/big2-${run}.jpg`;

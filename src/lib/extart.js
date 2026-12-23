@@ -94,6 +94,7 @@ const bytesOf = async (url) => {
   return buf;
 };
 const keep = async (file, buf) => {
+  await fs.promises.mkdir(DIR, { recursive: true }); // (the owner may have emptied the cache by hand since the start)
   const tmp = `${file}.tmp`;
   await fs.promises.writeFile(tmp, buf);
   await settle(tmp, file);
