@@ -1018,6 +1018,7 @@ const pass = async () => {
     // at the lowest priority. An episode already being read is let finish.
     const cache = new Map(); // a show's fingerprints are only useful within it
     await sideBySide(due, async (ctx) => {
+      if (soon.size) await serveSoon(); // (one that just landed does not wait for a show of a thousand)
       if (!sameFile(ctx.ep.id, ctx.mtime) || !isDue(ctx)) return; // (read, or replaced, since the list was made)
       const place = await gateIntro(label(ctx));
       try {
@@ -1366,6 +1367,7 @@ const fillFromDatabases = async () => {
   for (const t of askable()) {
     if (asked >= DB_PER_PASS) break;
     if (t.known && t.known.db) continue; // on file: the daily round re-asks it
+    if (soon.size && config.ffmpegAvailable) await serveSoon(); // (150 polite questions are minutes)
     asked++;
     const r = await askOne(skipsegments, t, { within: ROUND_SAVE_MS });
     if (r.found) found++;
