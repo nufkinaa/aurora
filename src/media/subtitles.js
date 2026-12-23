@@ -11,6 +11,8 @@ const childrenLib = require("../lib/lazy")(require, "../lib/children");
 const VTT_CACHE_DIR = path.join(config.CACHE_DIR, "vtt");
 const inflight = new Map(); // cacheFile -> Promise<true: it is in the cache | false: it failed | null: that read left it out>
 
+// A time as WebVTT wants it, to the digit: a browser leaves out a line timed "0:01:02,5".
+const vttTime = (_, h, m, s, part = "") => `${h.padStart(2, "0")}:${m.padStart(2, "0")}:${s.padStart(2, "0")}.${part.padEnd(3, "0")}`;
 // (the marks some files carry for other players, "{\an8}" and <font>, would be printed as words)
 const srtToVtt = (srt) =>
   "WEBVTT\n\n" +
@@ -18,6 +20,7 @@ const srtToVtt = (srt) =>
     .replace(/\r\n/g, "\n")
     .replace(/\r/g, "\n")
     .replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, "$1.$2")
+    .replace(/^(?!\d{2}:\d{2}:\d{2}\.\d{3} --> \d{2}:\d{2}:\d{2}\.\d{3}).*-->.*$/gm, (line) => line.replace(/(\d{1,2}):(\d{1,2}):(\d{1,2})(?:\s?[,.](\d{1,3}))?/g, vttTime))
     .replace(/\{\\[^}\n]*\}|<\/?font[^>\n]*>/gi, "");
 
 // Decode subtitle bytes: strict UTF-8 first, then the legacy code page that yields

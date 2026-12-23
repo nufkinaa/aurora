@@ -15,6 +15,13 @@ test("UTF-16 with a byte-order mark, little and big endian", () => {
   assert.equal(decodeSubtitle(Buffer.concat([Buffer.from([0xfe, 0xff]), be(SRT)])), SRT);
 });
 
+// (a browser takes "00:00:02.500" only, and leaves out a line timed otherwise)
+test("times with a digit too few, as some files have them, are written out", () => {
+  const vtt = srtToVtt("1\n00:00:0,500 --> 00:00:2,00\nLine one, at 0:01:02,5\n\n2\n0:00:03 --> 0:01:04,5\nLine two\n\n3\n00:01:05.250 --> 00:01:06,000 X1:1\nLine three\n");
+  assert.deepEqual(vtt.match(/^.*-->.*$/gm), ["00:00:00.500 --> 00:00:02.000", "00:00:03.000 --> 00:01:04.500", "00:01:05.250 --> 00:01:06.000 X1:1"]);
+  assert.match(vtt, /at 0:01:02,5/, "the words stay as they are");
+});
+
 test("UTF-16 without a mark is told by its zero bytes", () => {
   assert.equal(decodeSubtitle(Buffer.from(SRT, "utf16le")), SRT);
   assert.equal(decodeSubtitle(be(SRT)), SRT);
