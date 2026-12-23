@@ -321,6 +321,37 @@ test("a show's episode being played is kept; the others go", async () => {
   stopPlaying(ids.e2);
 });
 
+test("a title in two places: one goes, and the page does not say of either that the other stays when both are ticked", async () => {
+  // the big copy is old and done with, the small one came three days ago
+  const oldEp = writeVideo(path.join(shows, "Doubled Show", "Season 01", "Doubled Show S01E02 1080p.mkv"), 20, 30000, 120);
+  const newEp = writeVideo(path.join(shows, "Doubled Show", "Season 01", "Doubled Show S01E02 720p.mkv"), 21, 9000, 3);
+  const oldFilm = writeVideo(path.join(movies, "Doubled Film (2012)", "Doubled Film (2012).mkv"), 22, 35000, 94);
+  const newFilm = writeVideo(path.join(movies, "Doubled Film small (2012)", "Doubled Film small (2012).mkv"), 23, 9000, 3);
+  // (and one whose copies are both old: the small one is a second copy, counted once)
+  const bothA = writeVideo(path.join(movies, "Paired Film (2013)", "Paired Film (2013).mkv"), 24, 36000, 94);
+  const bothB = writeVideo(path.join(movies, "Paired Film small (2013)", "Paired Film small (2013).mkv"), 25, 8000, 94);
+  const imdb = S("media/imdb");
+  for (const [t, y, tt] of [["Doubled Film", 2012, "tt8000001"], ["Paired Film", 2013, "tt8000002"]]) for (const name of [t, `${t} small`]) imdb.remember(name, "movie", y, tt);
+  await scanner.scanAsync({ force: true });
+  const id = (p) => scanner.idForPath(p);
+  const { plays } = S("media/untouched")._internals.data();
+  for (const p of [oldEp, newEp]) { finished("p-ann", id(p)); plays[id(p)] = { at: Date.now() - 5 * DAY, by: "p-ann" }; }
+  const d = (await call("GET", "/api/admin/library/freeup?days=60")).body;
+  const all = ["safe", "duplicates", "idle", "never"].flatMap((g) => d[g]).filter((r) => !r.inUse);
+  const files = all.flatMap((r) => (r.kind === "show" ? r.ids : [r.id || r.ids[0]]));
+  assert.ok(files.includes(id(oldEp)) && files.includes(id(oldFilm)) && files.includes(id(bothA)) && files.includes(id(bothB)));
+  assert.ok(d.safe.some((r) => r.kind === "show" && r.ids.includes(id(oldEp))), "Ann finished it");
+  assert.equal(new Set(files).size, files.length, "each file once");
+  assert.equal(d.duplicates.length, 1);
+  assert.equal(d.duplicates[0].id, id(bothB));
+  // the admin presses "All"
+  const r = await call("POST", "/api/admin/library/freeup/delete", { body: { keys: all.map((x) => x.key), days: 60 } });
+  assert.deepEqual(r.body.skipped, []);
+  assert.ok(![oldEp, oldFilm, bothA, bothB].some((p) => fs.existsSync(p)));
+  assert.ok(fs.existsSync(newEp), "the episode's new copy is what is left of it");
+  assert.ok(fs.existsSync(newFilm), "and the film's");
+});
+
 test("bad bodies are refused", async () => {
   assert.equal((await call("POST", "/api/admin/library/freeup/delete", { body: {} })).status, 400);
   assert.equal((await call("POST", "/api/admin/library/freeup/delete", { body: { keys: [] } })).status, 400);

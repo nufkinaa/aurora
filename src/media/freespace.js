@@ -112,9 +112,11 @@ const safeTitles = ({ movies = [], shows = [], people = [], now = Date.now(), da
 // (copies.js sorts the one the app plays first, then the biggest). A title already
 // offered whole above (skipIds: its library ids) is left out: removing it takes
 // every copy anyway. `stay`: the files the admin keeps (untouched.js stayIds).
-//   → [{ key: "c:<ref>", kind: "copy", ref, name, quality, sizeBytes, keeps, inUse, why }]
+// `above`: what is offered for itself in the 45-day groups; where that is the copy that
+// would stay, another one stays (a film's second file goes with it either way).
+//   → [{ key: "c:<ref>", kind: "copy", id, ref, name, quality, sizeBytes, keeps, inUse, why }]
 const height = (q) => parseInt(String(q || "").replace(/\D/g, ""), 10) || 0;
-const spareCopies = (groups = [], skipIds = new Set(), stay = new Set()) => {
+const spareCopies = (groups = [], skipIds = new Set(), stay = new Set(), above = new Set()) => {
   const rows = [];
   for (const g of groups) {
     const copies = g.copies || [];
@@ -129,9 +131,10 @@ const spareCopies = (groups = [], skipIds = new Set(), stay = new Set()) => {
       if (!c.ref || !(c.sizeBytes > 0)) continue;
       // the version somebody chose, or is in the middle of, is not a spare one
       if (c.chosen || c.midway > 0 || stay.has(c.libraryId)) continue;
+      if (c.indexed && above.has(keep.libraryId) && !above.has(c.libraryId)) continue;
       const inUse = !!c.streaming;
       rows.push({
-        key: `c:${c.ref}`, kind: "copy", ref: c.ref, name, cover: g.cover || null, quality: c.quality || null, fileName: c.fileName || null,
+        key: `c:${c.ref}`, kind: "copy", id: c.libraryId || null, ref: c.ref, name, cover: g.cover || null, quality: c.quality || null, fileName: c.fileName || null,
         sizeBytes: inUse ? 0 : c.sizeBytes, fileBytes: c.sizeBytes, inUse,
         keeps: keepWord,
         why: `an extra ${c.quality ? c.quality + " " : ""}copy — ${keepWord} stays${keep.indexed ? " and is the one the app plays" : ""}${height(c.quality) > height(keep.quality) ? " (this one is the sharper copy: to keep it instead, use More than one copy)" : ""}`,
@@ -194,14 +197,16 @@ const gather = ({ days = DEFAULT_DAYS, now = Date.now() } = {}) => {
   try { groups = require("./copies").view(); } catch (e) {
     console.warn("[freespace] copies view failed:", e && e.message ? e.message : e);
   }
-  const skip = new Set(safe.filter((r) => r.kind === "movie").flatMap((r) => r.ids));
+  const skip = new Set(safe.flatMap((r) => r.ids));
   // (a copy on a drive that is away is no copy to be left with)
   const away = (c) => { const e = c.libraryId && scanner.resolve(c.libraryId); return !!e && isDown(e.path); };
-  const duplicates = spareCopies(groups.filter((g) => g.copies.length > 1 && !g.copies.some(away)), skip, u ? u.stayIds : undefined);
+  const duplicates = spareCopies(groups.filter((g) => g.copies.length > 1 && !g.copies.some(away)), skip, u ? u.stayIds : undefined, u ? u.suggestIds : undefined);
   const a = totalsOf(safe);
   const b = totalsOf(duplicates);
-  const idle = u ? u.idle : [];
-  const never = u ? u.never : [];
+  // (each file once)
+  const spare = new Set(duplicates.map((r) => r.id));
+  const idle = u ? u.idle.filter((r) => !spare.has(r.id)) : [];
+  const never = u ? u.never.filter((r) => !spare.has(r.id)) : [];
   const c = totalsOf(idle);
   const n = totalsOf(never);
   const untouched = u
