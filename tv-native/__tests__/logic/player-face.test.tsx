@@ -158,3 +158,17 @@ describe('over the credits', () => {
     expect(said()).toContain('Next episode');
   });
 });
+
+test('tried again after a while, it does not begin with "This one takes longer than usual"', async () => {
+  let away = true;
+  await open(film, {}, () => (away ? Promise.reject(new Error('Network request failed')) : new Promise(() => {})));
+  await wait(30000);
+  expect(said()).toContain('Try again');
+  away = false;
+  await press('Try again');
+  expect(said()).not.toContain('longer than usual');
+  await wait(2500);
+  expect(said()).toContain('Getting it ready');
+  await wait(12000);
+  expect(said()).toContain('longer than usual');
+});
