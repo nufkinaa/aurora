@@ -29,8 +29,13 @@ const attempt = async (ip, profileId, code, verify) => {
   // (no passcode typed, or not 4-6 digits: a question, not a guess — it
   // can't be right, and it costs no try)
   if (typeof code !== "string" || !/^\d{4,6}$/.test(code)) return { status: 401, error: "Enter the passcode.", passcodeRequired: true };
-  if (await verify(profileId, code)) return { ok: true };
+  // (counted before it is checked, or a hundred sent at once are all looked at; the right
+  // one is taken off again)
   for (const [k] of keys) limit.recordFail(k);
+  if (await verify(profileId, code)) {
+    for (const [k] of keys) (limit.fails.get(k) || []).pop();
+    return { ok: true };
+  }
   return { status: 401, error: "That's not the passcode.", wrongPasscode: true, wrongPin: true };
 };
 

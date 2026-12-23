@@ -377,6 +377,29 @@ test("leaving: a wrong passcode is refused and rate-limited (per device and per 
   assert.equal(r.status, 429, "30 wrong tries a day on the account, from anywhere, and it waits");
 }));
 
+test("guesses sent all at once are counted like guesses sent one by one", async () => {
+  fails.clear();
+  let checked = 0;
+  const wrong = async () => { checked++; await new Promise((r) => setTimeout(r, 5)); return false; };
+  const all = await Promise.all(Array.from({ length: 60 }, (_, i) => childmode.attempt("10.9.9.8", "mum", String(1000 + i), wrong)));
+  assert.equal(checked, 5, "five a device in a quarter of an hour, not sixty");
+  assert.equal(all.filter((r) => r.status === 429).length, 55);
+  // the right one costs no try, however often
+  for (let i = 0; i < 12; i++) assert.deepEqual(await childmode.attempt("10.9.9.7", "mum2", "2468", async () => true), { ok: true });
+  fails.clear();
+});
+
+test("…and so are guesses at the household PIN", withServer("open", async (srv) => {
+  await profiles.setKidsPin("4321");
+  await addProfile("noa", { kids: { maxAge: 0 } });
+  await addProfile("gran"); // no password: the PIN opens it while there is a child in the house
+  const guess = (pin) => srv.call("POST", "/api/profiles/gran/unlock", { pin });
+  const all = await Promise.all(Array.from({ length: 40 }, (_, i) => guess(String(1000 + i))));
+  assert.deepEqual([401, 429].map((s) => all.filter((r) => r.status === s).length), [10, 30]);
+  fails.clear();
+  for (let i = 0; i < 12; i++) assert.equal((await guess("4321")).status, 200, "the right one, however often");
+}));
+
 test("no way out without the passcode: old exit, old kids switch, plain update, sign-in changes, reset, other accounts", withServer("open", async (srv) => {
   await family();
   await addProfile("kidpw", { username: "kidpw", password: "kid-pass" });
