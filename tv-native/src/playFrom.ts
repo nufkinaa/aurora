@@ -5,6 +5,7 @@ import {api, HeroItem} from './api';
 import type {CalendarEntry} from './calendar';
 import {nextEpisode} from './finds';
 import {canNavigate} from './navLock';
+import {warmStart} from './playback/ahead';
 import type {RootStackParamList} from './navigation';
 
 type Nav<R extends keyof RootStackParamList> = NativeStackNavigationProp<RootStackParamList, R>;
@@ -24,7 +25,7 @@ export async function playFrom<R extends keyof RootStackParamList>(nav: Nav<R>, 
   if (item.type !== 'show') return copy ? file(copy) : page();
   if (!copy || at) return page();
   try {
-    // (the page has read the history already, for its own marks)
+    // (both are here already where the focus rested on Play)
     const [show, state] = await Promise.all([api.item(copy, profileId), api.stateIfFresh(profileId, 30000) || api.state(profileId)]);
     const next = nextEpisode(show, state.progress || {});
     if (next?.id) file(next.id, next);
@@ -32,6 +33,18 @@ export async function playFrom<R extends keyof RootStackParamList>(nav: Nav<R>, 
   } catch {
     page();
   }
+}
+
+/** What that Play and the player will ask, asked while the focus is on it. */
+export async function warmPlay(profileId: string, item: HeroItem, at: At | null = null) {
+  const copy = at ? at.id : copyOf(item);
+  if (!copy) return;
+  try {
+    const show = item.type === 'show' && !at;
+    const [it, state] = await Promise.all([show ? api.item(copy, profileId) : null, api.stateIfFresh(profileId, 10000) || api.state(profileId)]);
+    const id = it ? nextEpisode(it, state.progress || {})?.id : copy;
+    if (id) warmStart(id, profileId, state.progress?.[id]);
+  } catch {}
 }
 
 /** Play on a line of the calendar: the first of that day's episodes. */

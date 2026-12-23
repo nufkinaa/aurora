@@ -1,6 +1,7 @@
-// Play on a search's best match (src/playFrom.ts): where a show goes on.
+// Play on a search's best match (src/playFrom.ts): how much is still to be asked once it is pressed, and
+// where a show goes on.
 import {api, HeroItem, setActiveProfile, setBaseUrl} from '../../src/api';
-import {playFrom} from '../../src/playFrom';
+import {playFrom, warmPlay} from '../../src/playFrom';
 
 jest.mock('../../src/navLock', () => ({canNavigate: () => true}));
 
@@ -53,6 +54,17 @@ beforeEach(() => {
     '/api/tv/tuning': {},
     [STATE]: {progress: {e1: {position: 3000, duration: 3000, finished: true}, e2: {position: 3000, duration: 3000, finished: true}}},
   });
+});
+
+test('the focus has rested on Play: the press asks nothing any more, and neither does the player', async () => {
+  await warmPlay('me', lead);
+  await rest(40);
+  asked = [];
+  await playFrom(nav as never, 'me', lead);
+  expect(nav.push).toHaveBeenCalledWith('Player', {id: 'e3', title: 'Dark · S1 E3'});
+  await Promise.all([api.itemToPlay('e3', 'me'), api.start('e3', 0, false)]);
+  expect(api.stateIfFresh('me', 30000)).toBeTruthy();
+  expect(asked).toEqual([]);
 });
 
 test('a history that cannot be read: the page of the show, and never its first episode', async () => {
