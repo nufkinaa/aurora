@@ -12,6 +12,7 @@ import {HowAnswers, PeopleAnswers} from './cards';
 import {Answer, Hearing, useHeard} from './Foot';
 import {CountLight} from './Light';
 import {LINE} from './place';
+import {News} from './over';
 import {Art} from './Stage';
 
 const {colors, fontSize, spacing} = theme;
@@ -37,7 +38,7 @@ const Alike = ({p, it, first}: {p: Session; it: HeroItem; first?: React.Ref<unkn
 };
 
 export default function EndScreen({p}: {p: Session}) {
-  const {how, series, alike} = p.s;
+  const {how, series, alike, note} = p.s;
   const {width} = useTvMetrics();
   // one button of each part takes the focus when the part above it has been answered and is gone
   const main = useRef(null);
@@ -107,6 +108,8 @@ export default function EndScreen({p}: {p: Session}) {
           ) : null}
         </TVFocusGuideView>
       </Hearing>
+      {/* (one that brings a button is not for this screen: the remote could not reach it) */}
+      {note && !note.act ? <News key={note.n} p={p} bar={false} text={note.text} /> : null}
       {counts != null ? (
         <View style={styles.light}>
           <CountLight seconds={counts} width={width - 2 * spacing.pageX} height={LINE} hold={how === 'people'} />

@@ -300,4 +300,29 @@ describe('the next film of a series, together', () => {
     await press('Play (15)');
     expect(mockSent.find(d => d.type === 'party_item')?.item).toMatchObject({id: 'f2', title: 'Dune: Part Two', cover: '/img/two'});
   });
+
+  test('somebody who does not lead presses Play: it says who starts it, and stays offered', async () => {
+    mockServer.franchiseNext = part2;
+    await open(film, {party: 'ABCD'});
+    await told('party_joined', {party: room('me', 'f1')});
+    await start(300);
+    await report(5990);
+    await over();
+    expect(said()).toContain('2 of 3 in the series');
+    await press('Play');
+    expect(said()).toContain('starts when the host starts it');
+    expect(said()).toContain('2 of 3 in the series');
+    expect(nav.replace).not.toHaveBeenCalled();
+  });
+});
+
+test('an answer that was not kept is told on the last screen too', async () => {
+  mockServer.mayAskHow = {ask: true};
+  mockServer.sayHow = () => Promise.reject(new Error('502'));
+  await open(film);
+  await start(5890);
+  await over();
+  await press('It was good');
+  await wait(300);
+  expect(said()).toContain("That wasn't kept. Try again from its page");
 });

@@ -153,7 +153,9 @@ export const addEnd = (p: Session) => {
     const lib = card?.next.entry.onServer;
     if (!card || p.going) return;
     p.stopCount();
-    p.set({series: null});
+    // (on the last screen it stays with someone who has to wait for the one who leads: nothing else is there)
+    const waits = p.s.ended && isGuest(p) && card.plan.primary === 'play';
+    if (!waits) p.set({series: null});
     if (card.plan.primary === 'play' && lib) {
       track('feat', {f: byItself ? 'franchise_next_auto' : 'franchise_next_play'});
       const {entry} = card.next;
