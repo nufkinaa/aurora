@@ -177,3 +177,19 @@ test('it stands still: the picture is back, but not for a short wait, and later 
   await wait(600);
   expect(f.get()).toBeNull();
 });
+
+// (last: it stays so until Aurora is opened again)
+test('a line too thin for them is found out though the page turns first, and then no more is fetched', async () => {
+  await open();
+  for (let i = 0; i < 2; i++) {
+    await wait(10_000); // the first of it does not come
+    expect(f.get()).toMatchObject({on: false});
+    item = film(++seq); // the page turned
+    await wait(250);
+    expect(f.get()).toBeNull();
+  }
+  mockAsked.length = 0;
+  await wait(20_000);
+  expect(mockAsked).toEqual([]);
+  expect(f.get()).toBeNull();
+});

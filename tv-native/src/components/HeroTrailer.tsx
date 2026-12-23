@@ -22,6 +22,7 @@ const TICK_MS = 250;
 const REST_MS = 5000; // this long still, and it begins
 const ASK_MS = 1250; // where it is, is asked from here on
 const LOAD_MS = 3250; // and from here on the first of it is fetched
+const SLOW_MS = 6000; // fetched for this long, and nothing to show
 const GIVE_UP_MS = 14_000;
 const STUCK_MS = 2500; // a film that stands still for this long is worse than the picture
 const STUCK_LOUD_MS = 10_000; // (with sound somebody watches it; and to turn the sound on stops it for a moment)
@@ -107,6 +108,7 @@ export function useQuietTrailer(film: Film, rules: Rules) {
     let asked = false;
     let ready = false;
     let going = false;
+    let fetching = 0; // for how long
     let stuck: number | null = null; // for how long; null: it moves
     film.said = s => {
       const f = film.get();
@@ -133,14 +135,19 @@ export function useQuietTrailer(film: Film, rules: Rules) {
       const item = row < IN_A_ROW && late < LATE && !isLite() && personNow()?.homeTrailers !== false ? r.current.may() : null;
       const id = item && imdbOf(item);
       if (!item || !id || had.has(id) || id !== key) {
-        if (f && !had.has(f.key)) end(true);
+        if (f && !had.has(f.key)) {
+          // (the page turns before the time is up, or somebody goes on)
+          if (!ready && fetching >= SLOW_MS) late++;
+          end(true);
+        }
         key = item && id && !had.has(id) ? id : null;
-        rest = 0;
+        rest = fetching = 0;
         found = undefined;
         asked = ready = going = false;
         return;
       }
       rest += TICK_MS;
+      if (f) fetching += TICK_MS;
       if (rest >= ASK_MS && !asked) {
         asked = true;
         prepareTrailer({imdbId: id, type: item.type === 'show' || item.showId ? 'show' : 'movie', title: item.showTitle || item.title, year: item.year, maxYoutube: 2, quiet: true}).then(t => {
