@@ -62,6 +62,10 @@ export const line = { down: 0, watch: () => {} }; // since when the server has n
 export class Fail extends Error {
   constructor(message, status, data) { super(message); this.status = status; this.data = data || {}; }
 }
+const unanswered = () => {
+  if (!line.down) { line.down = Date.now(); line.watch(); }
+  return new Fail("Aurora is not answering.", 0);
+};
 export const call = async (path, { method = "GET", body, blob, signal, keepalive = false, raw: asIs = false } = {}) => {
   const headers = { "X-Admin-Password": password };
   if (body !== undefined || blob) headers["Content-Type"] = blob ? "application/octet-stream" : "application/json";
@@ -70,9 +74,10 @@ export const call = async (path, { method = "GET", body, blob, signal, keepalive
     res = await fetch(path, { method, headers, keepalive, signal, cache: "no-store", body: blob || (body === undefined ? undefined : JSON.stringify(body)) });
   } catch (e) {
     if (e.name === "AbortError") throw e;
-    if (!line.down) { line.down = Date.now(); line.watch(); }
-    throw new Fail("Aurora is not answering.", 0);
+    throw unanswered();
   }
+  // (or the proxy in front says so, without a word of Aurora's)
+  if (!asIs && res.status >= 502 && res.status <= 504 && !/json/i.test(res.headers.get("content-type") || "")) throw unanswered();
   if (line.down) { line.down = 0; line.watch(); }
   if (asIs) return res;
   const data = await res.json().catch(() => ({}));

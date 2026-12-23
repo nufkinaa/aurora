@@ -13,7 +13,7 @@ const vm = require("vm");
 
 const SRC = fs.readFileSync(path.join(__dirname, "..", "public", "sw.js"), "utf8");
 
-const worker = ({ online = true } = {}) => {
+const worker = ({ online = true, proxyOnly = false } = {}) => {
   const handlers = {};
   const store = new Map(); // url -> Response
   const net = [];
@@ -25,7 +25,7 @@ const worker = ({ online = true } = {}) => {
       keys: async () => [],
       delete: async () => true,
     },
-    fetch: async (req) => { net.push(req.url); if (!online) throw new TypeError("Failed to fetch"); return new Response("fresh", { status: 200, headers: { "content-type": "image/avif", date: new Date().toUTCString(), "cache-control": "public, max-age=604800" } }); },
+    fetch: async (req) => { net.push(req.url); if (!online) throw new TypeError("Failed to fetch"); if (proxyOnly) return new Response("", { status: 502 }); return new Response("fresh", { status: 200, headers: { "content-type": "image/avif", date: new Date().toUTCString(), "cache-control": "public, max-age=604800" } }); },
     location: { origin: "https://aurora.test" },
     URL, Request, Response, Headers, Date, Promise, JSON, console, setTimeout, clearTimeout, TextEncoder, crypto: globalThis.crypto,
   };
@@ -75,6 +75,14 @@ test("the WebP kept while the AVIF was made is asked again after its five minute
   // a day-long library cover keeps the week it always had here
   w.store.set(url, cached(2 * 24 * 3600, "public, max-age=86400"));
   assert.equal((await w.ask(url)).text, "cached");
+});
+
+test("while Aurora starts again behind its proxy, a poster past its week is still the picture", async () => {
+  const w = worker({ proxyOnly: true });
+  const url = "https://aurora.test/img/ext?u=x&w=480";
+  w.store.set(url, cached(8 * 24 * 3600, "public, max-age=604800"));
+  const { res, text } = await w.ask(url);
+  assert.deepEqual([res.status, text], [200, "cached"]);
 });
 
 test("no connection: a poster kept in one size answers for another, and never for another picture", async () => {

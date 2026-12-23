@@ -812,6 +812,24 @@ test("the hidden new file gone before the swap: the old copy stays, the job fail
   assert.equal(entryOf(r.body.replacement.id).status, "failed");
 });
 
+test("the provider does not answer: a sentence, not its address and the milliseconds it had", async () => {
+  await reset();
+  const ep = seedEpisode();
+  const was = R.seams.sources;
+  try {
+    for (const words of ["torrentio.strem.fun: no full answer in 15000 ms", "503 https://torrentio.strem.fun/stream/series/tt8900001:1:2.json"]) {
+      R.seams.sources = async () => { throw new Error(words); };
+      for (const r of [await replace.sources(ep.id, GROWN), await ask(ep.id, GROWN, B)]) {
+        assert.equal(r.status, 502);
+        assert.equal(r.body.code, "provider");
+        assert.equal(r.body.error, "Couldn't reach the source provider.");
+      }
+    }
+  } finally {
+    R.seams.sources = was;
+  }
+});
+
 // Dor's two reports (Haven S3E7): "Wrong language" offered a Russian TV
 // channel's voice-over pack (flagged 🇷🇺 / 🇬🇧) as the copy in English; "Bad
 // sound" offered such packs with the rest.

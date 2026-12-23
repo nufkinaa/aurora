@@ -253,7 +253,8 @@ router.get("/img/scrub/:id/:sheet", (req, res) => {
   if (!file) return res.status(404).send("Not found");
   // (the address carries the file's key: a new copy of the title is a new address)
   res.setHeader("Cache-Control", "private, max-age=31536000, immutable");
-  res.sendFile(file, (err) => { if (err && !res.headersSent) res.status(404).send("Not found"); });
+  // (not there, or not readable for a moment: that is not kept for a year)
+  res.sendFile(file, (err) => { if (err && !res.headersSent) { res.removeHeader("Cache-Control"); res.status(404).send("Not found"); } });
 });
 
 // ---------- external artwork proxy-cache ----------

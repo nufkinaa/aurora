@@ -77,7 +77,7 @@ export const openPerson = (who, { inPlayer = false, down = 0 } = {}) => {
     } catch (err) {
       if (open !== dlg || again) return;
       story.hidden = true;
-      const unknown = err && (err.status === 404 || err.status === 503);
+      const unknown = err && !err.net && (err.status === 404 || err.status === 503);
       const find = { label: "Search the name", ui: "person.search", onclick: () => { dlg.close(); navigate(`#/search/${encodeURIComponent(who.name)}`); } };
       return say(emptyState({
         title: unknown ? "Nothing more is known here" : "Can't reach Aurora",

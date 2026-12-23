@@ -29,6 +29,7 @@ const setup = ({ now = 1, copied = 1, age = 60e3, stamped = true, search = "" } 
     site.asked.push(u);
     if (!site.up) throw new TypeError("Failed to fetch");
     if (u.startsWith("/sw-manifest.json")) return new Response(JSON.stringify({ version: `v${site.now}`, files: ["/", { url: "/js/a.js", from: `/js/a.js?v=${site.now}` }, { url: "/js/b.js", from: `/js/b.js?v=${site.now}` }] }));
+    if (u === "/api/refused") return new Response('{"error":"No sources today."}', { status: 502, headers: { "content-type": "application/json; charset=utf-8" } });
     if (site.broken) return new Response("bad gateway", { status: 502 });
     if (site.lost === u || (/[?]v=/.test(u) && !u.endsWith(`?v=${site.now}`))) return new Response("Not found", { status: 404 });
     const body = u === "/" ? page(site.now) : `${u.startsWith("/js/b") ? "more" : "code"} ${site.now}`;
@@ -119,6 +120,19 @@ test("no server, or one in trouble: the copy, and it stays as it is", async () =
     await v.behind();
     assert.equal(await w.text("/"), w.page(1));
     assert.deepEqual(w.told, []);
+  }
+});
+
+test("the proxy says that nobody is there, while Aurora starts again: as with no connection", async () => {
+  for (const preload of [true, false]) {
+    const w = setup({ now: 2 });
+    w.site.broken = true;
+    assert.equal((await w.open({ reload: true, preload })).said, w.page(1), "loaded again: the copy, not the proxy's empty page");
+    assert.deepEqual(await w.file("/js/a.js?v=1"), [200, "code 1"]);
+    w.store.set("/api/profiles", new Response('[{"id":"dana"}]'));
+    assert.deepEqual(await w.file("/api/profiles"), [200, '[{"id":"dana"}]'], "the last answer");
+    assert.deepEqual(await w.file("/api/search?q=x"), [503, '{"error":"offline"}']);
+    assert.deepEqual(await w.file("/api/refused"), [502, '{"error":"No sources today."}'], "a no in Aurora's own words is one");
   }
 });
 

@@ -560,7 +560,8 @@ router.get(`${BASE}/items/:id/clip`, (req, res) => {
     "-hide_banner", "-nostdin", "-loglevel", "error",
     "-ss", String(start), "-i", file, "-t", String(Math.round((end - start) * 1000) / 1000),
     "-map", "0:v:0", ...(a.none ? [] : ["-map", `0:a:${a.n}?`]),
-    "-c:v", "copy", ...(a.none ? [] : ["-c:a", "aac", "-ac", "2", "-b:a", "192k"]),
+    "-c:v", "copy", ...(((meta && meta.video) || hit.item.video || {}).codec === "hevc" ? ["-tag:v", "hvc1"] : []), // (the name Apple wants on HEVC in MP4)
+    ...(a.none ? [] : ["-c:a", "aac", "-ac", "2", "-b:a", "192k"]),
     "-sn", "-dn", "-map_metadata", "-1", "-map_chapters", "-1",
     "-movflags", "frag_keyframe+empty_moov+default_base_moof",
     "-f", "mp4", "pipe:1",

@@ -197,12 +197,10 @@ router.get("/api/tv/tuning", (req, res) => {
 // resume on one, so ExoPlayer has no frames to decode unseen before the
 // picture. {v: 1, keys: null} for anything it cannot read.
 router.get("/api/tv/keyframes/:id", async (req, res) => {
-  res.setHeader("Cache-Control", "private, max-age=3600");
-  try {
-    res.json(await require("../lib/tvkeys").forItem(req.params.id));
-  } catch {
-    res.json({ v: 1, keys: null });
-  }
+  const out = await require("../lib/tvkeys").forItem(req.params.id).catch(() => ({ v: 1, keys: null }));
+  // (none may be a drive that is still waking: the TV keeps what it may keep, and would not ask again for an hour)
+  res.setHeader("Cache-Control", out.keys ? "private, max-age=3600" : "no-store");
+  res.json(out);
 });
 
 // Which bytes of a library file a start at ?at=<second> reads (lib/tvkeys.js), so the TV asks

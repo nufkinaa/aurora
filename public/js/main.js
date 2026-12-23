@@ -250,7 +250,7 @@ onMessage("child_mode", (msg) => {
     // never a blank page (js/offlineRest.js)
     window.addEventListener("unhandledrejection", (e) => {
       const err = e.reason;
-      if (!err || !(err.message === "offline" || navigator.onLine === false)) return;
+      if (!err || !(err.net || navigator.onLine === false)) return;
       const at = location.hash;
       setTimeout(() => {
         const app = document.getElementById("app");

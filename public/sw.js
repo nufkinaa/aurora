@@ -384,6 +384,13 @@ const cameAnew = async (res) => {
   if (!old) await c.put("/", res);
 };
 
+// The proxy in front says that nobody is there (a 502, 503 or 504 without a word of Aurora's, as
+// while Aurora starts again): that is no answer, the same as no connection.
+const answered = (res) => {
+  if (res.status >= 502 && res.status <= 504 && !/json/i.test(res.headers.get("content-type") || "")) throw new TypeError("Aurora is away");
+  return res;
+};
+
 self.addEventListener("fetch", (e) => {
   const req = e.request;
   // Entering or leaving a kids profile changes what every kept answer may
@@ -429,6 +436,7 @@ self.addEventListener("fetch", (e) => {
     const keep = API_KEEP.some((re) => re.test(p));
     e.respondWith(
       fetch(req)
+        .then(answered)
         .then((res) => {
           // clone NOW: by the time caches.open resolves the page may have
           // consumed the body, and a late clone() throws (silently, here)
@@ -463,6 +471,7 @@ self.addEventListener("fetch", (e) => {
         // forever. Offline, a stale hit still beats no picture.
         if (hit && !imgStale(hit)) return hit;
         return fetch(req)
+          .then(answered)
           .then((res) => {
             if (res.ok) {
               const copy = res.clone();
@@ -481,6 +490,7 @@ self.addEventListener("fetch", (e) => {
   const kept = early && p === "/" ? keptPage(req).catch(() => null) : Promise.resolve(null);
   if (early) e.waitUntil(kept.then(async (page) => page && newerPage(e, await page.clone().text(), early)).catch(() => {}));
   e.respondWith(kept.then((page) => (page ? page.clone() : (early ? early.then((r) => r || fetch(req)) : fetch(req))
+      .then(answered)
       .then(async (res) => {
         // (a page of the version before this one, whose code the server has no more: the copy still may)
         if (res.status === 404 && /[?&]v=/.test(url.search)) {
