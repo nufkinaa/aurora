@@ -32,7 +32,8 @@ const BATCH_ROWS = 2;
 const SCREENS = 11;
 const SCREENS_LOW = 7;
 const ROWS_PER_SCREEN = 2.7;
-const NEAR_END = 3;
+// The next page is asked for with this many rows left: a held key passes fifteen a second.
+const NEAR_END = 7;
 
 export type GridHandle = {
   /** The first row and its first card. */

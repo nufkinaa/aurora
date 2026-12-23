@@ -77,3 +77,12 @@ test('another genre: the posters on the screen come first, and in the end all of
   expect(passes[0]).toEqual(many(12, 'b').map(i => i.id));
   expect(onScreen(r)).toEqual(many(60, 'b').map(i => i.id));
 });
+
+test('the next page is asked for before a held key is at the end', () => {
+  const onEnd = jest.fn();
+  show({groups: [{items: many(60, 'a')}], onEnd});
+  act(() => mockSaw.focus[17]());
+  expect(onEnd).not.toHaveBeenCalled();
+  act(() => mockSaw.focus[18]());
+  expect(onEnd).toHaveBeenCalled();
+});
