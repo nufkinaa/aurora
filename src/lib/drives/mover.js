@@ -51,7 +51,8 @@ module.exports = (ctx) => {
   const keepFast = () => ctx.data().keepFast !== false;
   const now = () => deps.now();
   const driveById = (id) => ctx.live.drives.find((d) => d.id === id) || null;
-  const answering = (id) => ctx.stateOf(id).answering !== false;
+  // (one that is not on the list is not mounted now: what it holds is not known)
+  const answering = (id) => !!driveById(id) && ctx.stateOf(id).answering !== false;
   const label = (t) => t.title || path.basename(t.src || t.dir || "");
 
   // The title being moved is busy for the deletes (lib/busyfiles.js): its original,
@@ -286,6 +287,7 @@ module.exports = (ctx) => {
       if (cur.phase === "removing") {
         // both copies are complete now; the original goes only while nobody plays it
         if (cur.ids.some((x) => playingIds().has(x))) return pause(cur, "it is being played — the original goes when it stops");
+        if (!answering(cur.from)) return pause(cur, "a drive isn't answering");
         try { deps.carryProbes(cur.src, cur.dst, cur.files); } catch {}
         const r = await ask(cur.from, "drop", { dir: cur.src, moved: cur.dst }, L.stepTimeoutMs);
         if (!r || !r.ok) return pause(cur, "the original could not be deleted yet");
