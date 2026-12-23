@@ -33,8 +33,8 @@ const Always = ({p, focus, btn}: {p: Session; focus: (on: boolean) => void; btn:
 export function SkipButton({p, bar, btn}: {p: Session; bar: boolean; btn: React.Ref<unknown>}) {
   const {skip} = p.s;
   const focus = useZone(p, 'skip');
-  // (not taken from someone who is moving through the film or along the bar's buttons)
-  const claims = useRef(!(bar && (p.zone === 'row' || p.scrub.open))).current;
+  // (not taken from someone who is moving through the film, along the bar's buttons, or to "Start over")
+  const claims = useRef(!(p.zone === 'note' || (bar && (p.zone === 'row' || p.scrub.open)))).current;
   return (
     <Come style={[styles.skip, {bottom: bar ? HIGH : LOW}]}>
       <TVFocusGuideView trapFocusLeft trapFocusRight style={styles.skipIn}>
