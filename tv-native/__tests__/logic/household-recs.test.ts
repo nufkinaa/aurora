@@ -262,6 +262,19 @@ describe('householdLive: a ping becomes one toast, once', () => {
     off();
   });
 
+  test('two people send in the same moment: the second is asked about as well, and said', async () => {
+    const off = live.startHouseholdLive('me');
+    const heat = {title: 'Heat', hh: {key: 'tt2', unseen: true, from: [{id: 'a', name: 'Avi', at: 2000}]}};
+    answer([dune]); // (this answer left the server before Avi sent his)
+    answer([heat, dune]);
+    mockHandlers.get('household_recs')!({type: 'household_recs', profile: 'me'});
+    mockHandlers.get('household_recs')!({type: 'household_recs', profile: 'me'});
+    await flush();
+    expect(showToast.mock.calls.map((c: string[]) => c[0].slice(1))).toEqual(['Dana recommended Dune', 'Avi recommended Heat']);
+    expect(api.household).toHaveBeenCalledTimes(2);
+    off();
+  });
+
   test('someone else’s ping is not this profile’s', async () => {
     const off = live.startHouseholdLive('me');
     mockHandlers.get('household_recs')!({type: 'household_recs', profile: 'someone'});

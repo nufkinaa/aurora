@@ -31,6 +31,7 @@ import {track} from './usage';
 let profile: string | null = null;
 let newest = 0;
 let asking = false;
+let another = false; // a ping that came while one was being asked about
 const changeFns = new Set<() => void>();
 
 /** Home (and the Show all page) re-read when this fires. Returns the unsubscribe. */
@@ -55,7 +56,11 @@ export const noteShown = (items: HhCard[] | null | undefined) => {
 
 const check = async () => {
   const me = profile;
-  if (!me || asking) return;
+  if (!me) return;
+  if (asking) {
+    another = true; // (the answer on its way may be from before it)
+    return;
+  }
   asking = true;
   try {
     const r = await api.household(me);
@@ -74,6 +79,10 @@ const check = async () => {
     asking = false;
   }
   householdChanged();
+  if (another) {
+    another = false;
+    check();
+  }
 };
 
 /** Somebody loved what this person sent: one line, once. */
@@ -105,7 +114,7 @@ export const startHouseholdLive = (profileId: string) => {
 registerProfileCache('householdLive', () => {
   profile = null;
   newest = 0;
-  asking = false;
+  asking = another = false;
 });
 
 /** for the tests */
