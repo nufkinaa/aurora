@@ -171,7 +171,9 @@ export function useHome(profileId: string, live: boolean, look: React.RefObject<
   const readGen = useRef(-1);
   const takenGen = useRef(-1); // the same, of the answer that was taken last
   const missed = useRef(false); // the last one did not come
+  const news = useRef(false); // something changed since the last one was asked for
   const again = useCallback(() => {
+    news.current = true;
     readAt.current = 0;
     if (liveRef.current) setTick(n => n + 1);
   }, []);
@@ -180,10 +182,13 @@ export function useHome(profileId: string, live: boolean, look: React.RefObject<
     if (dataRef.current && Date.now() - readAt.current < FRESH_MS && readGen.current === historyGeneration()) return;
     let on = true;
     let came = false;
+    // (with nothing on screen yet even the answer from before the news is drawn, and asked again after)
+    const anew = news.current && !!dataRef.current;
+    if (anew) news.current = false;
     readAt.current = Date.now();
     readGen.current = historyGeneration();
     api
-      .home(profileId)
+      .home(profileId, anew)
       .then(h => {
         if (!on) return;
         missed.current = false;
@@ -197,6 +202,7 @@ export function useHome(profileId: string, live: boolean, look: React.RefObject<
         takenGen.current = readGen.current;
         noteShown(h.rows.find(r => r.id === 'household')?.items as never); // no toast for what the row shows
         syncHomeScreen(h.rows, profileId);
+        if (news.current) again();
       })
       .catch(e => {
         if (!on) return;

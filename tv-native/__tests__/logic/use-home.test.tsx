@@ -441,3 +441,39 @@ describe('a shelf whose last card was taken off here', () => {
     expect(a.row('household')).toEqual(['one']);
   });
 });
+
+describe('news that comes while Home is being read', () => {
+  test('the answer on its way is from before it: Home is read once more', async () => {
+    const p = start();
+    const a = await p.open();
+    await p.later(100);
+    let come = () => {};
+    server.gate = new Promise<void>(r => (come = r));
+    await p.hear('library_updated'); // asked, and slow
+    await p.later(100);
+    server.home = homeOf(['x', 'y'], ['p1', 'p2'], ['a', 'b', 'c', 'landed']);
+    await p.hear('library_updated');
+    server.gate = null;
+    server.asked = [];
+    await p.act(async () => come());
+    await p.later(1000);
+    expect(a.row('fresh')).toEqual(['a', 'b', 'c', 'landed']);
+    expect(homes().length).toBe(2); // (the one on its way, and one more)
+  });
+
+  test('at the very first start the answer on its way is drawn all the same, and Home is read once more', async () => {
+    let come = () => {};
+    server.gate = new Promise<void>(r => (come = r));
+    const p = start();
+    const a = await p.open();
+    server.home = homeOf(['x', 'y'], ['p1', 'p2'], ['a', 'b', 'c', 'landed']);
+    await p.hear('library_updated');
+    server.gate = null;
+    await p.act(async () => come());
+    await p.later(100); // (drawn)
+    await p.later(1000);
+    expect(a.seen.find(Boolean)!.rows[1].items.map(i => i.id)).toEqual(['a', 'b', 'c']);
+    expect(a.row('fresh')).toEqual(['a', 'b', 'c', 'landed']);
+    expect(homes().length).toBe(2);
+  });
+});
