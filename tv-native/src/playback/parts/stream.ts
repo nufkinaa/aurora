@@ -130,7 +130,7 @@ export const addStream = (p: Session) => {
     p.localDur = 0;
     p.loadedUri = null;
     p.codec = v;
-    p.light = p.aim = null;
+    p.light = p.aim = before = null; // (what was chosen is heard from here on)
     p.resumeAt = 0; // it begins there: no seek on top
     p.cur = p.buf = p.clockCur = p.heldFrom = sec;
     p.clockAt = Date.now();
@@ -247,9 +247,9 @@ export const addStream = (p: Session) => {
       if (p.gone || mine !== asks) return; // (one chosen after it goes on asking)
       // (a jump or a lighter picture took this one's place, and no stream came of it: the sound is wanted there)
       if (ok && p.everPlayed && p.gen === g) return ask(p.s.seekPreview ?? p.cur);
-      const was = before!;
+      const was = before;
       before = null;
-      if (ok) return;
+      if (ok || was == null) return;
       p.set({audioIdx: was, buffering: p.waits, seekPreview: null});
       p.tell("That sound isn't ready yet. Try again in a moment");
       p.jumpOn();

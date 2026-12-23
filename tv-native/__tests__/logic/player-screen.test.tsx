@@ -614,6 +614,28 @@ describe('when it stops', () => {
     expect(mockVideo.props.source.uri).toMatch(/v=copy&a=1/);
   });
 
+  test('a sound that came along with "Less data", then the one before it, refused: the tick is on the one that is heard', async () => {
+    mockServer.features = {};
+    await open({...film, audioTracks: ['eng', 'fre'].map((language, index) => ({index, language, original: !index}))});
+    await start(600);
+    const usual = globalThis.fetch;
+    const no = async () => ({...busy(), status: 500});
+    // (the answer about the sound alone is still on its way)
+    (globalThis as {fetch: unknown}).fetch = jest.fn((u: string) => (/v=copy&a=1/.test(u) ? new Promise(() => {}) : /a=1/.test(u) ? usual(u) : no()));
+    await act(async () => void activePlayer()!.setAudio('1'));
+    await key('menu');
+    await press('Less data');
+    await wait(1000);
+    expect(mockVideo.props.source.uri).toMatch(/v=h264-720&a=1/);
+    await start(0);
+    await back();
+    await act(async () => void activePlayer()!.setAudio('0'));
+    await wait(1000);
+    expect(said()).toContain("That sound isn't ready yet");
+    await key('up');
+    expect(audioOn()).toMatch(/French/);
+  });
+
   test('another sound, "Less data" and a step ahead, all before the server had either ready: both come', async () => {
     mockServer.features = {};
     await open({...film, audioTracks: ['eng', 'fre'].map((language, index) => ({index, language, original: !index}))});
