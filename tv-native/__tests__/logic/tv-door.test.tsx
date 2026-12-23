@@ -187,6 +187,26 @@ test('"Your face": a step of the remote shows the next one large, and draws noth
   expect(mockCells).toBe(0);
 });
 
+test('the new password is the old one, typed twice out of sight: the page goes back to the first question for another', async () => {
+  mockApi.me = jest.fn(async () => ({user: null, resetProfile: {id: 'p1', name: 'Dan'}}));
+  mockApi.passwordOptions = jest.fn(async () => ({hasPassword: true, needsCurrent: false}));
+  mockApi.changePassword = jest.fn(async (p: string) => (p === 'the old one' ? Promise.reject(no(400, {code: 'same', field: 'newPassword'})) : {ok: true, token: 't', session: 's'}));
+  const done = jest.fn();
+  await show(<NewPassword profileId="p1" current={null} onDone={done} onSignOut={() => {}} />);
+  const answer = async (v: string) => {
+    await act(async () => props('Ask').onChange(v));
+    await act(async () => void (await props('Ask').onGo(v, false)));
+  };
+  await answer('the old one');
+  expect(props('Ask').title).toBe('Once more, to be sure');
+  await answer('the old one');
+  expect(props('Ask')).toMatchObject({title: 'Choose a new password', value: '', wrong: "That's the old password. Choose a different one."});
+  await answer('another');
+  expect(props('Ask')).toMatchObject({title: 'Once more, to be sure', value: ''});
+  await answer('another');
+  expect(done).toHaveBeenCalledWith('t', 's');
+});
+
 test('a new password is due after a sign-in with Google: the old one, long forgotten, is not asked for', async () => {
   mockApi.me = jest.fn(async () => ({user: null, resetProfile: {id: 'p1', name: 'Dan'}}));
   mockApi.passwordOptions = jest.fn(async () => ({hasPassword: true, needsCurrent: false}));
