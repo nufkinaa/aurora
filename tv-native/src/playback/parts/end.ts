@@ -103,13 +103,17 @@ export const addEnd = (p: Session) => {
     }
     p.afterHow();
   };
+  const telling = new Set<string>(); // (pressed again before the answer, they would hear of it twice)
   p.tellPerson = async person => {
+    if (telling.has(person.id) || p.s.told[person.id] === 'Sent') return;
+    telling.add(person.id);
     const title = sendTitle(p.titleLike(), await imdbId());
-    if (!title || p.s.told[person.id] === 'Sent') return;
+    if (!title) return;
     const said = await api.recommend(p.profileId, {to: [person.id], title: title as Record<string, unknown>, note: ''}).then(
       r => (r.sent?.length ? 'Sent' : r.refused?.[0]?.line || 'Try again'),
       () => 'Try again',
     );
+    telling.delete(person.id);
     if (said === 'Sent') track('feat', {f: 'hhrec-send'});
     p.set({told: {...p.s.told, [person.id]: said}});
   };
