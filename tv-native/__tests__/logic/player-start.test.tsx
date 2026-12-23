@@ -1,10 +1,11 @@
 // A start: the screen's rate and the film's first bytes are asked for at once, and the player gets the film
 // only when the screen has settled (src/playback/parts/load.ts, arm.ts; ahead.ts).
 import {act} from 'react-test-renderer';
+import * as tier from '../../src/perfTier';
+import {close, film, key, mockServer, mockVideo, nav, open, press, report, said, start, told, wait} from './player-rig';
 import {ApiError} from '../../src/api';
 import {lastLineKbps} from '../../src/av';
-import * as tier from '../../src/perfTier';
-import {close, film, key, mockServer, mockVideo, open, press, report, said, start, told, wait} from './player-rig';
+import {tryLoading} from '../../src/playback/parts/asks';
 
 const {NativeModules} = jest.requireMock('react-native') as {NativeModules: Record<string, unknown>};
 const MB = 1048576;
@@ -115,6 +116,22 @@ test('the server does not answer as Resume is pressed: the film waits for it, an
     if (!status) await close();
     mockVideo.props = {};
   }
+});
+
+test('a start that failed, tried again: from the beginning if that was asked for, or from the phone\'s place in its sound', async () => {
+  mockServer.state = saved;
+  const asleep = {...direct, unavailable: {message: 'Its drive does not answer'}};
+  for (const asked of [{restart: true}, {remote: {position: 50, audioLang: 'he'}}]) {
+    await open(asleep, asked);
+    expect(said()).toContain('Its drive does not answer');
+    await press('Try again');
+    expect(nav.replace).toHaveBeenLastCalledWith('Player', expect.objectContaining({id: 'f1', ...asked}));
+    await close();
+  }
+  // one that has played goes on from where it was
+  tryLoading({s: {sleep: null, rate: 1}, moved: true, restart: true, navigation: nav, ours: () => null, id: 'f1', title: 'Dune'} as never);
+  expect(nav.replace.mock.lastCall![1].restart).toBeUndefined();
+  await open(direct); // (for the rig, which closes one)
 });
 
 test('without the bytes known in time the film starts as it is', async () => {

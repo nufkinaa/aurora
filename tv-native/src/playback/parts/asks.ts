@@ -143,12 +143,12 @@ export const playBest = (p: Session) => {
 };
 
 /** The title could not be read: read again. Played and failed for good: a player made anew, which goes on
- *  from the saved place and tries every way again. */
+ *  from the saved place and tries every way again; one that never came to play begins where it was to. */
 export const tryLoading = (p: Session) => {
   if (p.s.loadErr) return p.set({loadErr: null, loadTry: p.s.loadTry + 1});
   if (!canNavigate(p.navigation)) return;
   track('feat', {f: 'player_retry'});
   p.keepParty = true;
   const code = p.ours()?.code;
-  p.navigation.replace('Player', {id: code ? fileOf(p) : p.id, title: p.title, epTitle: p.epTitle, stream: p.stream, party: code || p.partyCode, ...keptBy(p)});
+  p.navigation.replace('Player', {id: code ? fileOf(p) : p.id, title: p.title, epTitle: p.epTitle, stream: p.stream, party: code || p.partyCode, ...keptBy(p), ...(p.moved ? null : {restart: p.restart, remote: p.remote})});
 };
