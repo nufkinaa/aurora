@@ -64,6 +64,7 @@ const makeSync = (p: Session) => {
     stop();
     p.partyStalled = false;
     p.pendingLand = p.follow = null;
+    p.partyCode = undefined; // ("Try again" does not go back to them)
     p.set({party: null, waiting: [], ...(stood && !p.unseen() ? {paused: false} : null)});
   };
   const heavy = () => p.s.onServer || p.isTorrent;

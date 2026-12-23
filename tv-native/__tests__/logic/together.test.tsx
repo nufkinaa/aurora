@@ -171,4 +171,13 @@ describe('the party is over', () => {
     await wait(500);
     expect(mockVideo.props.paused).toBe(true);
   });
+
+  test('"Try again" does not go back into it', async () => {
+    mockServer.item = undefined;
+    answers({playing: true, position: 500});
+    await open(film, {party: 'ABCD'}, {...film, unavailable: {message: 'Its disk does not answer'}});
+    await told('party_ended', {code: 'ABCD', reason: 'Dana ended the party'});
+    await press('Try again');
+    expect(nav.replace.mock.calls[0][1]).toMatchObject({id: 'f1', party: undefined});
+  });
 });
