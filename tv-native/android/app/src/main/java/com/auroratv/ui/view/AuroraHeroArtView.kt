@@ -207,7 +207,7 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
             if (aim != null) return // (the page is back on the screen: this picture has been looked at)
             if (stands < 1) shine(gen, slot, at, headers)
             aim = { then -> aimAt(gen, slot, at, headers, blurDp, then) }
-            aim?.invoke(::appear)
+            if (height > 0) aim?.invoke(::appear) // (else it was in memory, and the page is not laid out yet: onSizeChanged)
           }
 
           override fun onFailure(id: String?, throwable: Throwable?) {
@@ -306,7 +306,7 @@ class AuroraHeroArtView(context: Context) : ReactViewGroup(context), ColumnLink.
   override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
     super.onSizeChanged(w, h, oldw, oldh)
     place(w, h)
-    if (oldw > 0) aim?.invoke {} // (the phone was turned)
+    aim?.invoke(::appear) // (the picture was there first, or the phone was turned)
   }
 
   /** The picture fills its part of the width; what does not fit is cut mostly from its foot, not from heads. */
