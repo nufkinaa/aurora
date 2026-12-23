@@ -227,6 +227,13 @@ test("the new-errors check: one note, one finding with message and count; the ne
   assert.match(later.summary, /no new kind of error · 1 kind seen before and only counted/);
 });
 
+test("a few slow answers are no error at all: not a new kind, not counted against this hour", async () => {
+  const f = fresh([1840, 2210, 1302].map((ms, i) => ({ t: NOW - (3 - i) * MIN, level: "warn", msg: `[slow] GET /api/home/:id 200 first byte after ${ms} ms — tmdb ${ms - 300}` })));
+  const r = await logs.checkNewErrors(f.ctx());
+  assert.deepEqual([r.status, r.findings], ["ok", []]);
+  assert.match((await logs.checkErrorTrend(f.ctx())).summary, /^0 problem lines this hour/);
+});
+
 test("the new-errors check shows a model's explanation beside the error, and its suggested action only as a button", async () => {
   const rows = [0, 1, 2].map((i) => ({ t: NOW - i * MIN, msg: "[xray] something entirely new went wrong" }));
   const f = fresh(rows);

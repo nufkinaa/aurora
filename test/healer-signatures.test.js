@@ -57,6 +57,7 @@ const REAL = [
   ["routine", "src/lib/health.js", "[health] ALERT warn ${check.id}", "[health] ALERT warn backup-stale — There has been no working backup for 50 hours (one is made every day)."],
   ["routine", "src/media/torrent.js", "[torrent] read stalled — recreating stream at", "[torrent] read stalled — recreating stream at +1048576 bytes (Some.Film.mkv)"],
   ["routine", "src/media/downloads.js", "re-queued: ${why", "[download] a1b2c3 re-queued: restarted by the healer: stuck at 40% for 16 min"],
+  ["routine", "src/lib/metrics.js", "[slow] ${req.method} ${g} ${res.statusCode} first byte after", "[slow] GET /api/home/:id 200 first byte after 1840 ms — tmdb 1500 (+3 more slow /api/home/:id since the last line)"],
   ["background", "src/lib/daily.js", "[daily] ${name} failed:", "[daily] backup failed: the backup folder is not reachable"],
   ["background", "src/media/introdetect.js", '"[intro] pass failed:"', "[intro] pass failed: boom"],
   ["background", "src/media/preconvert.js", "[preconvert] ${libraryId}: ${e.message}", "[preconvert] 0a1b2c3d4e5f: no room"],
