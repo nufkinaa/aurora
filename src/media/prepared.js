@@ -99,13 +99,14 @@ const ready = (id) => {
  * What a device plays for this title instead of its file, or null.
  *   caps      the device's report (media/avcaps.js)
  *   original  the decision for the file as it is (media/playpath.js)
+ *   prefs     the person's, as that decision had them
  * → { url, kind, audioIndex, height, sizeBytes, play, why }
  */
-const forItem = (id, caps, original) => {
+const forItem = (id, caps, original, prefs) => {
   try {
     const have = ready(id);
     if (!have.length) return null;
-    const pick = plan.pickReady(have, caps, original);
+    const pick = plan.pickReady(have, caps, original, prefs);
     if (!pick) return null;
     return {
       url: `/stream/prepared/${encodeURIComponent(id)}?k=${pick.kind}`,

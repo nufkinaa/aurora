@@ -36,6 +36,7 @@ test("every job dir the transcoder can name is one the segment route will serve"
       }
     }
   }
+  assert.ok(validDir(remux.dirName("0123456789ab", Date.UTC(1965, 5, 1) + 0.5, "copy", 30)), "a film dated 1965");
   assert.equal(validDir("../../etc"), false);
   assert.equal(validDir("abc-1-h264-999-0"), false);
 });

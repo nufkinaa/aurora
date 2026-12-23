@@ -135,6 +135,58 @@ test("a file ffmpeg cannot read: no pictures, no folder left behind", { skip: me
   }
 });
 
+test("an HDR film whose colours cannot be had just now gets its pictures another day, not grey ones for good", { skip: media.skip, timeout: 60000 }, async () => {
+  const tonemap = require("../src/media/tonemap");
+  const dv5 = require("../src/media/dv5");
+  const { io, restart } = tonemap._internals;
+  const was = { io: { ...io }, probeVideo: tonemap.probeVideo, spawn: dv5._internals.io.spawn, dir: deps.dir, cache: config.CACHE_DIR, log: console.log, warn: console.warn };
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-scrub-"));
+  const film = path.join(tmp, "film.mkv");
+  fs.copyFileSync(media.minute(), film);
+  deps.dir = path.join(tmp, "scrub");
+  config.CACHE_DIR = tmp;
+  console.log = console.warn = () => {};
+  const facts = { transfer: "smpte2084", primaries: "bt2020", matrix: "bt2020nc", width: 160, height: 90, fps: 24, dv: null };
+  const filters = (names) => async () => names.map((n) => ` T.. ${n} V->V x\n`).join("");
+  const later = async (why) => {
+    const r = await sprites.make(film, 60, { threads: 1 });
+    assert.deepEqual([r.failed, fs.readdirSync(deps.dir)], [true, []], why);
+  };
+  io.key = () => null;
+  try {
+    tonemap.probeVideo = async () => facts;
+    io.filters = filters(["zscale", "tonemap", ...dv5.FILTERS]);
+    io.runChain = async () => null;
+    restart();
+    await later("ffmpeg did not get to it in a busy minute");
+    // Dolby Vision 5, its curves unreadable just then (the film's drive)
+    tonemap.probeVideo = async () => ({ ...facts, dv: { profile: 5, compat: 0 } });
+    io.runChain = async () => 100;
+    dv5._internals.io.spawn = () => {
+      const c = Object.assign(new (require("events").EventEmitter)(), { stdout: new (require("events").EventEmitter)(), stderr: new (require("events").EventEmitter)(), kill() {} });
+      setImmediate(() => c.emit("close", 1));
+      return c;
+    };
+    restart();
+    await later("without its curves");
+    // an ffmpeg that has no such filters: plain ones, as good as they get here
+    tonemap.probeVideo = async () => facts;
+    io.filters = filters(["scale"]);
+    restart();
+    const r = await sprites.make(film, 60, { threads: 1 });
+    assert.deepEqual([r.ok, r.index && r.index.tonemapped], [true, undefined]);
+  } finally {
+    Object.assign(io, was.io);
+    restart();
+    tonemap.probeVideo = was.probeVideo;
+    dv5._internals.io.spawn = was.spawn;
+    deps.dir = was.dir;
+    config.CACHE_DIR = was.cache;
+    Object.assign(console, { log: was.log, warn: was.warn });
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
 test("stopped for a viewer: the run is thrown away, nothing is kept", { skip: media.skip, timeout: 60000 }, async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "aurora-scrub-"));
   const film = media.minute();

@@ -225,3 +225,13 @@ test("real ffmpeg: the served file is the same film — every packet, every byte
     assert.equal(await streamHash(out), await streamHash(file), `${name}: the same bytes in every stream`);
   }));
 });
+
+test("a disk that does not answer once is an error, not another film: asked again, the plan is there", async () => {
+  F.plans.clear();
+  const f = write("asleep.mp4", FTYP, box("mdat", Buffer.alloc(300, 7)), box("moov", stbl(full("stco", u32(1, 60)))));
+  const stat = fs.statSync(f);
+  fs.renameSync(f, `${f}.away`);
+  await assert.rejects(faststart.planForAsync(f, stat), { code: "ENOENT" });
+  fs.renameSync(`${f}.away`, f);
+  assert.ok(await faststart.planForAsync(f, stat));
+});

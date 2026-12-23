@@ -23,6 +23,11 @@ const os = require("os");
 const fs = require("fs");
 const path = require("path");
 const { execFile } = require("child_process");
+// (asked for once, not per call: lib/lazy.js. One admission asks for these several times)
+const lazy = require("../lib/lazy");
+const settingsLib = lazy(require, "../lib/settings");
+const cpucountLib = lazy(require, "../lib/cpucount");
+const memlimitsLib = lazy(require, "../lib/memlimits");
 
 const HEADROOM = 0.7;
 const COST_REF = 1.23; // 1080p HEVC → 1080p H.264 at 24 fps: "one transcode"
@@ -40,15 +45,22 @@ const BEHIND_SPEED = 1.0; // film seconds per second
 const BEHIND_FOR_MS = 15 * 1000;
 const OVERLOAD_HOLD_MS = 30 * 1000;
 const BUSY_CPU = 0.85;
+// Under this nobody is computing: a slow encode waits for its film (a network drive, a disk).
+const IDLE_CPU = 0.2;
 
 const deps = {
   cpus: () => os.cpus(),
-  totalmem: () => os.totalmem(),
-  freemem: () => os.freemem(),
+  // The CPUs this process may use: all of them, unless it was started with fewer (an
+  // affinity mask, a container's cpuset, a cgroup CPU quota). Counted once a minute there:
+  // listing them (os.cpus) takes 0.5–1 ms on Windows, and one Play asks about ten times.
+  logical: () => cpucountLib().count(),
+  // the machine's memory, or the container's when it has a limit of its own
+  totalmem: () => memlimitsLib().limits().total,
+  freemem: () => memlimitsLib().free(),
   now: () => Date.now(),
   ffmpeg: () => require("../config").FFMPEG,
   cacheFile: () => path.join(require("../config").CACHE_DIR, "encode-calibration.json"),
-  setting: () => { try { return require("../lib/settings").data.maxEncodes; } catch { return undefined; } },
+  setting: () => { try { return settingsLib().data.maxEncodes; } catch { return undefined; } },
   viewerBusy: () => { try { return require("./cpuwork").viewer.busy(); } catch { return false; } },
   shed: (why) => { try { return require("./cpuwork").background.shedNewest(why); } catch { return null; } },
   run: null, // (args) => Promise<{ cpuSec, wallSec } | null> — the calibration encode; the tests replace it
@@ -59,6 +71,7 @@ const state = {
   started: false,
   cal: null, // { speed, cpuSecPerFilmSec, wallSpeed, threads, at, key: { cpu, logical, ffmpeg } }
   calibrating: null,
+  due: false, // the measurement had to wait: somebody's stream was being encoded
   progress: new Map(), // key -> { samples: [{ t, film }], waited }
   overloadedUntil: 0,
   overloadWhy: null,
@@ -106,14 +119,9 @@ const memOf = (j = {}) => {
 
 // ------------------------------------------------------------- the machine
 
-// The CPUs this process may use: all of them, unless it was started with fewer (an
-// affinity mask, a container's cpuset, a cgroup CPU quota: lib/cpucount.js).
-const restricted = () => { try { return require("../lib/cpucount").restricted(); } catch { return 0; } };
-const logicalCpus = () => restricted() || Math.max(1, deps.cpus().length);
-
 const cpuKey = () => {
   const c = deps.cpus();
-  return { cpu: (c[0] && c[0].model ? c[0].model : "unknown").trim(), logical: logicalCpus() };
+  return { cpu: (c[0] && c[0].model ? c[0].model : "unknown").trim(), logical: deps.logical() };
 };
 
 // "auto" | n (1..MAX_FIXED) — what the admin chose; anything else is auto.
@@ -151,13 +159,28 @@ const otherShare = () => {
 const cpuTotals = () => {
   let busy = 0;
   let total = 0;
-  for (const c of deps.cpus()) {
+  const all = deps.cpus();
+  for (const c of all) {
     const t = c.times || {};
     const b = (t.user || 0) + (t.sys || 0) + (t.nice || 0) + (t.irq || 0);
     busy += b;
     total += b + (t.idle || 0);
   }
-  return { busy, total };
+  return { busy, total, cpus: all.length };
+};
+// Is something of ours working the CPUs? A viewer's encode, a warm-up, or a background job
+// that holds its place: also one whose own process nobody has named (intro detection reads
+// in helpers of its own, up to six at once: it was taken for other programs). Or did something
+// since the last look, and is done already: a viewer's encoder runs ten seconds, and is stopped
+// until its reader has caught up (jit.js).
+const ours = () => {
+  if (state.calibrating) return true;
+  try {
+    const cw = require("./cpuwork");
+    const before = state.other.begun;
+    state.other.begun = cw.begun();
+    return state.other.begun !== before || cw.viewer.busy() || cw.speculative.count() > 0 || cw.background.list().length > 0;
+  } catch { return false; }
 };
 // One look. `encoding`: something of ours is encoding right now — then the
 // reading says nothing about the others, and the next one starts afresh.
@@ -176,7 +199,7 @@ const sampleOther = (encoding) => {
 const capacity = () => {
   const m = mode();
   if (m.fixed) return m.fixed;
-  return Math.round(logicalCpus() * (1 - otherShare()) * speed() * HEADROOM * 100) / 100;
+  return Math.round(deps.logical() * (1 - otherShare()) * speed() * HEADROOM * 100) / 100;
 };
 // What one job counts as. A fixed limit is a plain count: every job is 1.
 const costFor = (spec) => (mode().fixed ? 1 : costOf(spec));
@@ -289,6 +312,7 @@ const calibrate = () => {
   if (state.calibrating) return state.calibrating;
   state.calibrating = (async () => {
     try {
+      state.due = false;
       const version = deps.version ? await deps.version() : await ffmpegVersion();
       const key = { ...cpuKey(), ffmpeg: version };
       const kept = readCache();
@@ -297,7 +321,7 @@ const calibrate = () => {
         return kept;
       }
       if (!version) return state.cal; // no ffmpeg: nothing to measure, nothing to encode
-      if (deps.viewerBusy()) return state.cal; // later (start() asks again)
+      if (deps.viewerBusy()) { state.due = true; return state.cal; } // later (start() asks again)
       const cal = await measure(key);
       if (!cal) return state.cal;
       const before = state.cal ? slots() : null;
@@ -314,19 +338,18 @@ const calibrate = () => {
 
 // ------------------------------------------------------------ while running
 
+// How busy the CPUs were since the last look: start()'s timer looks every OTHER_EVERY_MS, so
+// that judge() has a reading of the last seconds. (Asked again within two seconds: the last
+// answer. A reading over a few milliseconds is noise.)
 const sampleCpu = () => {
-  let busy = 0;
-  let total = 0;
-  for (const c of deps.cpus()) {
-    const t = c.times || {};
-    const b = (t.user || 0) + (t.sys || 0) + (t.nice || 0) + (t.irq || 0);
-    busy += b;
-    total += b + (t.idle || 0);
-  }
   const now = deps.now();
   const prev = state.cpuSample;
+  if (prev && state.cpuBusy != null && now - prev.t < 2000) return state.cpuBusy;
+  const { busy, total, cpus } = cpuTotals();
   state.cpuSample = { t: now, busy, total };
-  if (prev && total > prev.total) state.cpuBusy = (busy - prev.busy) / (total - prev.total);
+  // (of the CPUs we may use, where that is not all of them: two of sixteen in full use are not 12% busy.
+  // What others do on the rest counts as well; judge() asks whose load it is)
+  if (prev && total > prev.total) state.cpuBusy = Math.min(1, ((busy - prev.busy) / (total - prev.total)) * (cpus / deps.logical()));
   return state.cpuBusy;
 };
 
@@ -344,8 +367,10 @@ const progress = (key, filmSec, waited) => {
 const forget = (key) => { state.progress.delete(key); };
 
 const speedOf = (p, now) => {
-  const first = p.samples.find((s) => now - s.t <= BEHIND_FOR_MS * 2);
-  const last = p.samples[p.samples.length - 1];
+  const [before, last] = p.samples.slice(-2);
+  let first = p.samples.find((s) => now - s.t <= BEHIND_FOR_MS * 2);
+  // (one stretch took longer than all that is looked at, and somebody waited for it: the slowest there is)
+  if (first === last && before && before.waited && last.waited) first = before;
   if (!first || !last || last.t - first.t < BEHIND_FOR_MS) return null;
   return (last.film - first.film) / ((last.t - first.t) / 1000);
 };
@@ -355,13 +380,13 @@ const judge = (key, p, now) => {
   if (s == null || s >= BEHIND_SPEED) return;
   // only when it was being waited on the whole time (a reader was short of film)…
   if (!p.samples.every((x) => x.waited || now - x.t > BEHIND_FOR_MS * 2)) return;
+  const busy = sampleCpu();
   // (whoever the load is: the next encoders on this machine are started at
-  // the faster preset for a while — presetNow)
-  state.slowAt = now;
-  state.slowSpeed = s;
+  // the faster preset for a while — presetNow. With no load at all a softer picture
+  // would bring the film no sooner)
+  if (busy == null || busy >= IDLE_CPU) { state.slowAt = now; state.slowSpeed = s; }
   // …and the CPUs are busy: a torrent that is slow to arrive also makes an
   // encoder slow, and refusing other viewers would not help it
-  const busy = sampleCpu();
   if (busy != null && busy < BUSY_CPU) return;
   // …and it is AURORA's encoders that keep them busy. When other programs slow an
   // encode, refusing our own viewers does not give their CPU back: the gate closes
@@ -403,14 +428,16 @@ const ownShare = (now = deps.now()) => {
     const sp = speedOf(p, now);
     threads += (cost * (sp == null ? 1 : Math.max(0, sp))) / Math.max(0.05, speed());
   }
-  return Math.min(1, threads / logicalCpus());
+  // (the TVs' encoders report no film made, remux.js: at real time too, unless they are paused)
+  try { threads += require("./cpuwork").viewer.load((v) => v.kind !== "ladder") / Math.max(0.05, speed()); } catch {}
+  return Math.min(1, threads / deps.logical());
 };
 
 // ------------------------------------------------------------ for a person
 
 const explain = () => {
   const m = mode();
-  const logical = logicalCpus();
+  const logical = deps.logical();
   const cap = capacity();
   const freeMb = Math.round(deps.freemem() / 1048576);
   const base = {
@@ -461,9 +488,7 @@ const start = () => {
   // what the rest of the machine is doing, looked at while we encode nothing
   if (!state.otherTimer) {
     state.otherTimer = setInterval(() => {
-      let encoding = !!state.calibrating;
-      try { const cw = require("./cpuwork"); encoding = encoding || cw.viewer.busy() || cw.background.list().some((j) => j.pid); } catch {}
-      try { sampleOther(encoding); } catch {}
+      try { sampleCpu(); sampleOther(ours()); } catch {}
     }, OTHER_EVERY_MS);
     state.otherTimer.unref?.();
   }
@@ -471,15 +496,21 @@ const start = () => {
   if (!require("../config").MEASURE) return;
   // after the boot's own work; also notices a changed ffmpeg or CPU
   later(25 * 1000, async () => { const cal = await calibrate(); fresh = !!cal && cal.at >= bootAt; });
-  // a boot that had viewers at once gets its measurement here; a measurement
-  // made today is timed once more, and the faster one kept
-  later(10 * 60 * 1000, async () => { if (!state.cal || !state.cal.at) return calibrate(); if (fresh) return refine(); });
+  // a boot that had viewers at once gets its measurement here, or ten minutes later, until
+  // nobody is being encoded for; one made today is timed once more, and the faster one kept
+  const again = () => later(10 * 60 * 1000, async () => {
+    if (!state.due && state.cal && state.cal.at) return fresh ? refine() : null;
+    await calibrate();
+    if (state.due) again();
+  });
+  again();
 };
 
 const _reset = () => {
   state.started = false;
   state.cal = null;
   state.calibrating = null;
+  state.due = false;
   state.progress.clear();
   state.overloadedUntil = 0;
   state.overloadWhy = null;

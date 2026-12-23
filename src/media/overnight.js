@@ -584,12 +584,12 @@ const runNow = () => {
 };
 
 // ------------------------------------------------------------- for the title read
-/** The prepared file this device plays for this title (/api/item?caps=), or null. */
-const preparedFor = (id, capsId, original) => {
+/** The prepared file this device plays for this title (/api/item?caps=), or null. `prefs`: the person's (playpath.js). */
+const preparedFor = (id, capsId, original, prefs) => {
   if (!original || original.mode === "direct") return null;
   const caps = avcapsLib().lookup(String(capsId || ""));
   if (!caps) return null;
-  return prepared.forItem(id, caps, original);
+  return prepared.forItem(id, caps, original, prefs);
 };
 
 // ------------------------------------------------------------- the admin's view

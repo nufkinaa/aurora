@@ -15,9 +15,10 @@ const os = require("os");
 
 const MB = 1048576;
 
-// The cgroup's own limit (a container, a systemd unit with MemoryMax=), or
-// null. v2: memory.max in our group; v1: memory.limit_in_bytes.
-const cgroupLimit = (read = (p) => fs.readFileSync(p, "utf8")) => {
+const file = (p) => fs.readFileSync(p, "utf8");
+// The cgroup's own limit (a container, a systemd unit with MemoryMax=) and the folder that
+// states it, or null. v2: memory.max in our group; v1: memory.limit_in_bytes.
+const cgroup = (read = file) => {
   if (process.platform !== "linux") return null;
   const num = (p) => {
     try {
@@ -26,20 +27,21 @@ const cgroupLimit = (read = (p) => fs.readFileSync(p, "utf8")) => {
     } catch { return null; }
   };
   let best = null;
-  const take = (v) => { if (v != null && (best == null || v < best)) best = v; };
+  const take = (dir, f) => { const v = num(`${dir}/${f}`); if (v != null && (best == null || v < best.limit)) best = { limit: v, dir }; };
   try {
     const line = read("/proc/self/cgroup").split("\n").find((l) => l.startsWith("0::"));
     // ours and every group above it: the smallest one counts
     let p = line ? line.slice(3).trim() : "/";
     for (let i = 0; i < 12; i++) {
-      take(num(`/sys/fs/cgroup${p === "/" ? "" : p}/memory.max`));
+      take(`/sys/fs/cgroup${p === "/" ? "" : p}`, "memory.max");
       if (p === "/" || !p) break;
       p = p.replace(/\/[^/]*$/, "") || "/";
     }
   } catch {}
-  take(num("/sys/fs/cgroup/memory/memory.limit_in_bytes"));
+  take("/sys/fs/cgroup/memory", "memory.limit_in_bytes");
   return best;
 };
+const cgroupLimit = (read) => { const g = cgroup(read); return g && g.limit; };
 
 const between = (lo, v, hi) => Math.min(hi, Math.max(lo, v));
 
@@ -59,6 +61,19 @@ const limits = () => {
     kept = { ...limitsFor(cg != null ? Math.min(cg, machine) : machine), container: cg != null && cg < machine };
   }
   return kept;
+};
+
+// What is free of it now (os.freemem() is the whole machine's, in a container too): the limit less
+// what the group holds. The pages of films just read are not counted: the kernel gives them up.
+const free = () => {
+  const machine = os.freemem();
+  const g = limits().container ? cgroup() : null;
+  if (!g) return machine;
+  const text = (f) => { try { return file(`${g.dir}/${f}`); } catch { return ""; } };
+  const held = Number(text("memory.current") || text("memory.usage_in_bytes"));
+  const stat = text("memory.stat");
+  const pages = (k) => Number((new RegExp(`^${k} (\\d+)`, "m").exec(stat) || [])[1] || 0);
+  return Math.max(0, Math.min(machine, g.limit - held + pages("active_file") + pages("inactive_file")));
 };
 
 // pm2's max_memory_restart (ecosystem.config.js, the only one who asks): above the watchdog's own last
@@ -90,4 +105,4 @@ const mallocMissing = (env = process.env, read = (p) => fs.readFileSync(p, "utf8
   return glibc;
 };
 
-module.exports = { limits, limitsFor, cgroupLimit, supervisorLimit, MALLOC_ENV, mallocEnv, mallocMissing, _reset: () => { kept = null; glibc = null; } };
+module.exports = { limits, limitsFor, free, cgroupLimit, supervisorLimit, MALLOC_ENV, mallocEnv, mallocMissing, _reset: () => { kept = null; glibc = null; } };

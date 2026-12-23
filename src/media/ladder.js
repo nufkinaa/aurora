@@ -297,15 +297,18 @@ const disk = () => {
   }
   return factStore;
 };
+// (without its veto, which holds until the next start: tonemap.js. A record of its own, or a later
+// veto would be written here with the next save)
+const lasting = ({ veto, ...f }) => f;
 const fromDisk = (key) => {
   const st = disk();
   const hit = st && st.data.facts[key];
-  return hit && hit.f ? hit.f : null;
+  return hit && hit.f ? lasting(hit.f) : null;
 };
 const toDisk = (key, f) => {
   const st = disk();
   if (!st) return;
-  st.data.facts[key] = { f, at: Date.now() };
+  st.data.facts[key] = { f: lasting(f), at: Date.now() };
   const keys = Object.keys(st.data.facts);
   if (keys.length > FACTS_KEEP) {
     keys.sort((a, b) => (st.data.facts[a].at || 0) - (st.data.facts[b].at || 0));
@@ -313,6 +316,8 @@ const toDisk = (key, f) => {
   }
   st.save();
 };
+// What is known of a source already (it is asked nothing), or null.
+const known = (key) => facts.get(key) || fromDisk(key);
 const probe = (key, input, { http = false } = {}) => {
   if (facts.has(key)) return Promise.resolve(facts.get(key));
   {
@@ -346,7 +351,7 @@ const probe = (key, input, { http = false } = {}) => {
 
 // What the file's audio streams carry, bit/s (copyBandwidth): one ffprobe of every
 // audio stream's stated bit rate, the sum of those it states. Kept with the video's
-// facts. 0 when nothing is stated or the probe fails.
+// facts. 0 when nothing is stated; null when the probe failed (a disk still waking up).
 const otherStreamsBps = (input) =>
   new Promise((resolve) => {
     if (!config.FFPROBE) return resolve(0);
@@ -355,7 +360,7 @@ const otherStreamsBps = (input) =>
       ["-v", "error", "-select_streams", "a", "-show_entries", "stream=bit_rate", "-of", "csv=p=0", input],
       { windowsHide: true, timeout: 5000, maxBuffer: 256 * 1024 },
       (err, out) => {
-        if (err) return resolve(0);
+        if (err) return resolve(null);
         let sum = 0;
         for (const line of String(out || "").split("\n")) {
           const n = Number(line.trim());
@@ -365,11 +370,26 @@ const otherStreamsBps = (input) =>
       },
     );
   });
-// The facts with otherBps filled in (once per file: a later call finds it set).
+// The facts with otherBps filled in (once per file: a later call finds it set). A probe
+// that failed is asked again by the next playlist, which waits a second for it, no more:
+// a drive that is always this slow must not hold every Play.
+const RETRY_WAIT_MS = 1000;
+const asking = new Map(); // key -> the question while it is out
+const missed = new Set(); // keys whose question failed
 const withOthers = async (key, input, f, http) => {
   if (!f || http || f.otherBps !== undefined) return f;
-  f.otherBps = await otherStreamsBps(input);
-  try { toDisk(key, f); } catch {}
+  let p = asking.get(key);
+  if (!p) {
+    p = otherStreamsBps(input).catch(() => null).then((bps) => { // (no memory to start a process: that throws)
+      asking.delete(key);
+      if (bps === null) { missed.add(key); return; }
+      missed.delete(key);
+      f.otherBps = bps;
+      try { toDisk(key, f); } catch {}
+    });
+    asking.set(key, p);
+  }
+  await (missed.has(key) ? Promise.race([p, new Promise((r) => setTimeout(r, RETRY_WAIT_MS))]) : p);
   return f;
 };
 
@@ -454,7 +474,7 @@ const encFor = async (rung, f, { fmt = null, busy = false, label = "", need = fa
     videoArgs: encVideoArgs(rung, { vf, fmt }),
     audioRate: `${rateFor(rung.name, rung.h, sound).audio}k`,
     // a tone-mapped producer that died in its filters: plain encode from now on
-    onExit: vf ? (code, stderr) => { if (code) tonemap.veto(f, stderr); } : null,
+    onExit: vf ? (code, stderr) => !!code && tonemap.veto(f, stderr) : null,
   };
 };
 
@@ -494,13 +514,14 @@ const master = async (entry, { key, input, http = false, query = {}, jit, sound 
   const audio = audioFromQuery(query.a);
   const top = query.top === "h264" ? "h264" : "copy";
   const maxHeight = Math.max(0, parseInt(query.max, 10) || 0);
-  const f = await withOthers(key, input, await probe(key, input, { http }), http);
+  const f = await probe(key, input, { http });
+  if (top === "copy") await withOthers(key, input, f, http); // (nobody waits for what only the copy's rate is stated with)
   // a Dolby Vision profile 5 film: its curves are looked up while the player reads this
   // playlist, not when it asks for the first segment
   if (top === "h264") tonemap.dv5Ready(f, input, { http });
   const encodable = !!config.FFMPEG && !jit.encodeDeclined(key, cut);
   // on the graphics card an encode costs the CPU a sliver (media/hwenc.js)
-  const onCard = (() => { try { const hwenc = require("./hwenc"); return hwenc.mode() === "auto" && hwSource(f) && hwenc.canUse(f) && !(jit.hwDeclined && jit.hwDeclined(key)); } catch { return false; } })();
+  const onCard = (() => { try { const hwenc = require("./hwenc"); return hwSource(f) && hwenc.canUse(f) && !(jit.hwDeclined && jit.hwDeclined(key)); } catch { return false; } })();
   const fits = (name, essential) => jit.encodeRoom(key, essential, onCard ? HW_COST : priced(f)(name));
   let need = null; // a lower rung offered because the full encode does not fit
   if (top === "h264") {
@@ -537,7 +558,7 @@ const encInput = async (base, { key, name, top, fmt, audio, http = false, jit, l
   const rung = describe({ facts: f, top: name === "h264" ? "h264" : top || "copy", lower: true, anyRate: true }).find((r) => r.name === name);
   if (!rung) return null;
   const dv5 = await tonemap.dv5Ready(f, base.url, { http });
-  const enc = await encFor(rung, f, { fmt, busy: jit.encodeCount() > 0, label, need, hw: hw && hwSource(f), sound, dv5 });
+  const enc = await encFor(rung, f, { fmt, busy: jit.encodesBeside(key) > 0, label, need, hw: hw && hwSource(f), sound, dv5 });
   enc.why = enc.hw ? why : why || "on the CPU, as always";
   return { ...base, fmt, audio, vtagHvc1: false, enc, ...(sound ? { sound } : {}) };
 };
@@ -616,6 +637,7 @@ module.exports = {
   masterText,
   probe,
   withOthers,
+  known,
   encFor,
   costFor,
   priceOf,

@@ -9,9 +9,11 @@
 # synced to that exact video file.
 
 import json
+import math
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -31,14 +33,26 @@ def find_tesseract():
 def probe(video, track):
     # Subtitle stream geometry (the canvas the bitmaps are positioned on)
     out = subprocess.run(
-        ["ffprobe", "-v", "quiet", "-select_streams", f"s:{track}",
-         "-show_entries", "stream=width,height,codec_name", "-of", "json", video],
+        ["ffprobe", "-v", "quiet",
+         "-show_entries", "stream=codec_type,width,height,codec_name", "-of", "json", video],
         capture_output=True, text=True, check=True).stdout
     streams = json.loads(out)["streams"]
-    if not streams:
+    subs = [s for s in streams if s.get("codec_type") == "subtitle"]
+    if track >= len(subs):
         sys.exit(f"no subtitle stream s:{track} in {video}")
-    st = streams[0]
-    w, h = int(st.get("width") or 720), int(st.get("height") or 480)
+    st = subs[track]
+    w, h = st.get("width"), st.get("height")
+    if not (w and h) and st.get("codec_name") == "hdmv_pgs_subtitle":
+        # a Blu-ray's track says its canvas only inside, at the head of its first picture
+        sup = subprocess.run(
+            ["ffmpeg", "-v", "error", "-i", video, "-map", f"0:s:{track}",
+             "-c", "copy", "-frames:s", "1", "-f", "sup", "-"],
+            capture_output=True).stdout
+        if sup[10:11] == b"\x16":
+            w, h = struct.unpack(">HH", sup[13:17])
+    if not (w and h):
+        w, h = next(((s["width"], s["height"]) for s in streams
+                     if s.get("codec_type") == "video" and s.get("width")), (720, 480))
 
     # One packet per subtitle event, with exact pts + duration
     out = subprocess.run(
@@ -64,11 +78,13 @@ def render_and_grab_frames(video, track, w, h, events, tmpdir):
     """Render subs on a black canvas (negated -> dark text on white), stream
     raw grayscale frames, and save one frame per subtitle event as PGM."""
     last_end = events[-1][1] + 2
-    # frame index to grab for each event: shortly after the sub appears
+    # frame index to grab for each event: the first one that has it (the one before
+    # still shows nothing, or the line before)
     wanted = {}
     for n, (start, end) in enumerate(events):
-        t = start + min((end - start) / 2, 0.4)
-        wanted.setdefault(int(t * FPS), []).append(n)
+        frame = math.ceil(start * FPS + 0.02)
+        if frame / FPS < end:
+            wanted.setdefault(frame, []).append(n)
 
     filter_graph = (
         f"color=c=black:s={w}x{h}:r={FPS}[bg];"
@@ -76,7 +92,7 @@ def render_and_grab_frames(video, track, w, h, events, tmpdir):
         f"[ov]negate,format=gray[out]"
     )
     proc = subprocess.Popen(
-        ["ffmpeg", "-v", "error", "-i", video,
+        ["ffmpeg", "-v", "error", "-canvas_size", f"{w}x{h}", "-i", video,
          "-filter_complex", filter_graph, "-map", "[out]",
          "-t", str(last_end), "-f", "rawvideo", "-pix_fmt", "gray", "-"],
         stdout=subprocess.PIPE)
@@ -139,6 +155,8 @@ def fmt_time(t):
     return f"{ms // 3600000:02d}:{ms // 60000 % 60:02d}:{ms // 1000 % 60:02d},{ms % 1000:03d}"
 
 def main():
+    # (a film's name can hold letters this console's code page has not: no reason to fail)
+    sys.stdout.reconfigure(errors="replace")
     if len(sys.argv) < 2:
         sys.exit(__doc__ or "usage: bitmap-subs-to-srt.py <video> [track] [lang]")
     video = sys.argv[1]
@@ -167,6 +185,10 @@ def main():
         text = texts.get(n, "")
         if text:
             entries.append((start, end, text))
+
+    # (an empty file would be the film's subtitle from then on)
+    if not entries:
+        sys.exit("no text could be read off the pictures")
 
     with open(srt_path, "w", encoding="utf-8") as f:
         for i, (start, end, text) in enumerate(entries, 1):

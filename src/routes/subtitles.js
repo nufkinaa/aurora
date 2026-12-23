@@ -28,7 +28,7 @@ const LANG = {
   ru: { code: "rus", name: /russian/i },
 };
 const PER_FETCH = 2; // distinct files per language, plenty for one request
-const inflight = new Map(); // "<id>|<lang>" -> promise, so a double press is one fetch
+const inflight = new Map(); // "<id>|<lang>" -> promise (.patient: the background's), so a double press is one fetch
 
 // Requests that land in the same 400 ms share one look at their folders.
 let scanTimer = null;
@@ -50,7 +50,7 @@ const rescanSoon = (file) =>
     }, 400);
   });
 
-const fetchFor = async (id, lang) => {
+const fetchFor = async (id, lang, { patient = false } = {}) => {
   const item = scanner.findById(id);
   const entry = scanner.resolve(id);
   if (!item || !entry || !entry.path) return { error: "not in the library" };
@@ -67,15 +67,20 @@ const fetchFor = async (id, lang) => {
   // the file's frame rate and length for the timing repairs.
   const facts = (await metadata.probeAsync(entry.path).catch(() => null)) || {};
   const release = releaseOf(entry.path);
-  const tracks = (await websubs.list(isEpisode ? "series" : "movie", imdbId, item.season, item.episode, { release, fps: facts.video && facts.video.fps }))
-    .filter((t) => t.lang === LANG[lang].code)
-    .slice(0, PER_FETCH * 2);
-  if (!tracks.length) return { tracks: [] };
+  const fps = facts.video && facts.video.fps;
+  const tracks = await websubs.list(isEpisode ? "series" : "movie", imdbId, item.season, item.episode, { release, fps, lang: LANG[lang].code, patient });
   const before = new Set((item.subtitles || []).map((t) => t.url));
-  const { written } = await websubs.writeSidecars(tracks.slice(0, PER_FETCH), entry.path, {
-    facts: { fps: facts.video && facts.video.fps, duration: facts.duration },
-  });
-  if (!written.length) return { tracks: [] };
+  let written = [];
+  let unanswered = !!tracks.unanswered;
+  // the best ones; when none of them is a subtitle (a mislabelled file), the next ones
+  for (let at = 0; at < PER_FETCH * 2 && at < tracks.length && !written.length; at += PER_FETCH) {
+    const r = await websubs.writeSidecars(tracks.slice(at, at + PER_FETCH), entry.path, { facts: { fps, duration: facts.duration } });
+    written = r.written;
+    if (r.failed) unanswered = true;
+  }
+  // (`unanswered`: a provider did not say, or did not hand its file over, so "none" is
+  // not known: media/subai.js)
+  if (!written.length) return { tracks: [], ...(unanswered ? { unanswered } : {}) };
   await rescanSoon(entry.path); // (sidecars get their ids here)
   // the fresh files are lined up against the video's own text track, if it has one, in
   // the background (media/sublang.js)
@@ -90,7 +95,8 @@ const fetchFor = async (id, lang) => {
     for (const job of scanner.audioSyncWork()) if (job.video === entry.path) subaudio.enqueue({ ...job, front: true });
   } catch {}
   const fresh = scanner.findById(id);
-  const added = ((fresh && fresh.subtitles) || []).filter((t) => !before.has(t.url) && !t.embedded);
+  // (another language's: somebody else's fetch, that landed with this one)
+  const added = ((fresh && fresh.subtitles) || []).filter((t) => !before.has(t.url) && !t.embedded && (!t.lang || t.lang === lang));
   return { tracks: added.map((t) => ({ ...t, lang })) };
 };
 
@@ -106,14 +112,16 @@ router.post("/api/subtitles/fetch", async (req, res) => {
     inflight.set(key, p);
   }
   try {
-    const r = await p;
+    // (the background has time, a player has not: what comes later reaches it as a
+    // translation does)
+    const r = await (p.patient ? Promise.race([p, new Promise((done) => setTimeout(done, websubs.SEARCH_WAIT_MS, { tracks: [], unanswered: true }))]) : p);
     console.log(`[subs] fetch ${lang} for ${id.slice(0, 12)}: ${r.error ? r.error : `${(r.tracks || []).length} track(s)`}`);
     // No Hebrew from the providers either: one is translated in the background when the
     // server has an AI key (media/subai.js); the player hears "subtitle_sync" when it is
     // ready.
     if (lang === "he" && !(r.tracks && r.tracks.length)) {
       let ai = null;
-      try { ai = require("../media/subai").asked(id); } catch {}
+      try { ai = require("../media/subai").asked(id, { unanswered: r.unanswered }); } catch {}
       if (ai) return res.json({ tracks: [], ai });
     }
     if (r.error) return res.status(404).json(r);
@@ -229,13 +237,15 @@ router.post("/api/subtitles/resync/undo", (req, res) => {
 });
 
 module.exports = router;
-// (media/subai.js asks the providers the same way before it translates)
-module.exports.fetchFor = (id, lang) => {
+// (media/subai.js asks the providers the same way before it translates, with time)
+module.exports.fetchFor = async (id, lang) => {
   const key = `${id}|${lang}`;
-  let p = inflight.get(key);
-  if (!p) {
-    p = fetchFor(id, lang).finally(() => inflight.delete(key));
-    inflight.set(key, p);
+  for (let p; (p = inflight.get(key)); ) {
+    const r = await p;
+    if (p.patient || !r.unanswered) return r;
   }
+  const p = fetchFor(id, lang, { patient: true }).finally(() => inflight.delete(key));
+  p.patient = true;
+  inflight.set(key, p);
   return p;
 };

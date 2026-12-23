@@ -239,7 +239,18 @@ test("Dolby Vision profile 5 is never copied into a stream", () => {
   const f = file({ video: v, audio: [{ index: 0, codec: "truehd", channels: 8 }] });
   assert.equal(d(file({ video: v }), box).mode, "direct");
   assert.equal(d(f, box).mode, "transcode");
-  assert.equal(d(f, box).decodes, false);
+  assert.equal(d({ ...f, container: "mp4" }, avcaps.normalize({ ...JSON.parse(JSON.stringify(CHROME)), hdr: ["dv"], dv: [5] })).decodes, false);
+});
+
+test("Dolby Vision profile 5 with a sound the box cannot take beside one it can: the file itself, with that one", () => {
+  const box = avcaps.normalize({ ...JSON.parse(JSON.stringify(MITV)), dv: [5, 8] });
+  const f = file({ video: { codec: "hevc", bitDepth: 10, hdr: "dolby-vision", dvProfile: 5, dvCompat: 0 }, audio: [{ index: 0, lang: "en", ...TRUEHD_8 }, { index: 1, lang: "en", ...DDP_ATMOS }] });
+  const play = d(f, box);
+  assert.equal(pp.bestTrack(play, 0), 1);
+  // (the apps' own rule for a track, tv-native/src/avCaps.ts playOf: the same three things of the answer)
+  const app = (t) => (play.decodes && play.container && play.tracks[t].audio !== "convert" ? "direct" : play.mode);
+  assert.deepEqual([app(1), app(0)], ["direct", "transcode"]);
+  assert.equal(d(f, box, { track: 1 }).mode, "direct", "what the server says of that track by itself");
 });
 
 test("Dolby Vision profile 5 on a screen without it: the box's own decoder, before an encode that cannot know the colours", () => {

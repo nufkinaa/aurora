@@ -87,12 +87,15 @@ const cuesOf = async (sub, videoPath) => {
   return text ? subsync.parse(text) : [];
 };
 
-const save = (sub, videoPath, audio, source, result, ms) => {
+// `of`: the mtimes of the two files as they were when the work began (a film can be replaced
+// while it is listened to)
+const filesOf = (sub, videoPath) => ({ subMtime: subMtime(sub), videoMtime: mtimeOf(videoPath) });
+const save = (sub, videoPath, audio, source, result, ms, of = filesOf(sub, videoPath)) => {
   store.data[keyOf(sub)] = {
     v: V,
-    subMtime: subMtime(sub),
+    subMtime: of.subMtime,
     video: videoPath,
-    videoMtime: mtimeOf(videoPath),
+    videoMtime: of.videoMtime,
     audio,
     source,
     at: new Date(deps.now()).toISOString(),
@@ -127,6 +130,7 @@ const resync = ({ videoPath, sub, audio = 0 }) => {
   const running = jobs.get(key);
   if (running && (running.state === "listening" || running.state === "matching")) return running;
   const t0 = deps.now();
+  const of = filesOf(sub, videoPath);
   const job = { state: "listening", progress: 0, startedAt: t0, result: null, words: null, error: null };
   jobs.set(key, job);
   job.promise = (async () => {
@@ -142,7 +146,7 @@ const resync = ({ videoPath, sub, audio = 0 }) => {
       job.ms = deps.now() - t0;
       // A refusal leaves whatever was there before: the button never makes things worse.
       // With nothing there, the refusal is kept, so the background need not ask again.
-      if (result.verdict !== "unmatched" || !entryFor(sub)) save(sub, videoPath, audio, "resync", result, job.ms);
+      if (result.verdict !== "unmatched" || !entryFor(sub)) save(sub, videoPath, audio, "resync", result, job.ms, of);
       job.state = "done";
       job.progress = 1;
       console.log(`[subsync] resync ${path.basename(sub.kind === "file" ? sub.path : `${videoPath} #${sub.index}`)}: ${job.words} (r ${result.r} z ${result.z}${result.rAfter != null ? ` → ${result.rAfter}` : ""}, ${job.ms} ms)`);
@@ -183,9 +187,13 @@ const needsWork = (sub, videoPath) => {
 
 // job: { video, audio?, subs: [{ kind, path } | { kind: "emb", video, index }], hebrew?, front? }
 const enqueue = (job) => {
-  if (!job || !job.video || queuedVideos.has(job.video) || running === job.video) return false;
+  if (!job || !job.video) return false;
+  // (somebody fetched a subtitle for a film that waits, or is listened to now, without it)
+  if (!job.front && (queuedVideos.has(job.video) || running === job.video)) return false;
   const subs = (job.subs || []).filter((s) => needsWork(s, job.video));
   if (!subs.length) return false;
+  const waiting = queue.findIndex((q) => q.video === job.video);
+  if (waiting >= 0) queue.splice(waiting, 1);
   queuedVideos.add(job.video);
   const entry = { ...job, subs };
   // Hebrew first (the household's language), then the order asked; a fresh
@@ -203,12 +211,13 @@ const enqueue = (job) => {
 const runJob = async (job) => {
   const audio = job.audio || 0;
   const t0 = deps.now();
+  const of = new Map(job.subs.map((sub) => [sub, filesOf(sub, job.video)]));
   let speech;
   try {
     ({ speech } = await deps.speech().timeline(job.video, { audio }));
   } catch (e) {
     // not tried again until the film or the subtitle changes
-    for (const sub of job.subs) save(sub, job.video, audio, "auto", { verdict: "error", apply: false, why: e.message }, deps.now() - t0);
+    for (const sub of job.subs) save(sub, job.video, audio, "auto", { verdict: "error", apply: false, why: e.message }, deps.now() - t0, of.get(sub));
     throw e;
   }
   // the embedded tracks to score, out of the file in ONE pass (cached for
@@ -234,7 +243,7 @@ const runJob = async (job) => {
     }
     // embedded tracks are scored only: never moved without a Resync
     if (sub.kind === "emb" && result) result = { ...result, apply: false, scoredOnly: true };
-    save(sub, job.video, audio, "auto", result, deps.now() - t0);
+    save(sub, job.video, audio, "auto", result, deps.now() - t0, of.get(sub));
     changed++;
     if (result && result.apply) console.log(`[subsync] ${path.basename(sub.path || job.video)}: ${audiosync.describe(result)} (r ${result.r} → ${result.rAfter}, z ${result.z})`);
   }

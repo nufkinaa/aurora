@@ -136,33 +136,18 @@ const probe = (infoHash, fileIdx) => {
 // Native HLS players keep the raw PTS clock: base 0, and EXT-X-START = offset.
 // Cached per file path: segments are immutable.
 const segStarts = new Map();
-const segmentStart = (file) => {
-  if (segStarts.has(file)) return Promise.resolve(segStarts.get(file));
-  return new Promise((resolve) => {
-    if (!config.FFPROBE) return resolve(null);
-    const proc = spawn(
-      config.FFPROBE,
-      ["-v", "error", "-show_entries", "stream=start_time", "-of", "csv=p=0", file],
-      { stdio: ["ignore", "pipe", "ignore"], windowsHide: true },
-    );
-    let out = "";
-    proc.stdout.on("data", (d) => (out += d));
-    const timer = setTimeout(() => { try { proc.kill("SIGKILL"); } catch {} }, 8000);
-    proc.on("error", () => { clearTimeout(timer); resolve(null); });
-    proc.on("close", (code) => {
-      clearTimeout(timer);
-      if (code !== 0) return resolve(null);
-      const starts = out.split(/\r?\n/).map(parseFloat).filter((n) => isFinite(n));
-      if (!starts.length) return resolve(null);
-      const r = {
-        base: Math.min(...starts),
-        offset: Math.max(0, Math.max(...starts) - Math.min(...starts)),
-      };
-      segStarts.set(file, r);
-      if (segStarts.size > 500) segStarts.clear();
-      resolve(r);
-    });
-  });
+const segmentStart = async (file) => {
+  if (segStarts.has(file)) return segStarts.get(file);
+  const told = await require("./tsstart").startsOf(file).catch(() => null);
+  const starts = told || ((await run(["-v", "error", "-show_entries", "stream=start_time", "-of", "csv=p=0", file])) || "").split(/\r?\n/).map(parseFloat).filter((n) => isFinite(n));
+  if (!starts.length) return null;
+  const r = {
+    base: Math.min(...starts),
+    offset: Math.max(0, Math.max(...starts) - Math.min(...starts)),
+  };
+  if (segStarts.size >= 500) segStarts.clear();
+  segStarts.set(file, r);
+  return r;
 };
 
 // ---------- the fMP4 (iPhone) copy job's clock ----------
@@ -229,7 +214,19 @@ const hasBFrames = async (file) => {
   const out = await run(["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=has_b_frames", "-of", "csv=p=0", file]);
   return !!out && parseInt(out, 10) > 0;
 };
-const fmp4ClockBase = async (file, dir, ss, fileStart = 0) => {
+// Kept per job: the player reads the playlist again every few seconds, and each time that was three
+// ffprobes and a minute of the film.
+const clocks = new Map();
+const fmp4ClockBase = (file, dir, ss, fileStart = 0) => {
+  const key = `${dir}|${Number(fileStart) || 0}`;
+  if (clocks.has(key)) return clocks.get(key);
+  if (clocks.size > 500) clocks.clear();
+  const p = readClockBase(file, dir, ss, fileStart);
+  clocks.set(key, p);
+  p.then((base) => { if (base == null) clocks.delete(key); }, () => clocks.delete(key));
+  return p;
+};
+const readClockBase = async (file, dir, ss, fileStart) => {
   const seeksByPts = /\.(mp4|m4v|mov)$/i.test(file);
   const delay = !seeksByPts && (await hasBFrames(file)) ? 3 / 23 : 0;
   const target = ss + (Number(fileStart) > 0 ? Number(fileStart) : 0) - delay;

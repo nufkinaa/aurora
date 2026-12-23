@@ -9,10 +9,11 @@
 // timing AS IT IS SERVED. Every batch carries the same context (the glossary of
 // names, the whole track), the same bytes each time, so later batches read it from
 // the prompt cache at a tenth of the price.
-// One title at a time; budgets per title and per day. A title that could not be done
-// is not tried again for a week. No key, or "subtitleAi": { "enabled": false }:
-// nothing here runs. AURORA_AI_MOCK=1 answers with made-up Hebrew words: a test aid,
-// never for production.
+// One title at a time, who waits first; budgets per title and per day. A title that
+// could not be done is not tried again for a week; one that failed for no fault of its
+// own (the service away, the key out of credit) in an hour, or when a player asks. No
+// key, or "subtitleAi": { "enabled": false }: nothing here runs. AURORA_AI_MOCK=1
+// answers with made-up Hebrew words: a test aid, never for production.
 "use strict";
 const fs = require("fs");
 const path = require("path");
@@ -34,6 +35,7 @@ const DEFAULTS = {
   glossary: true,     // one short first call: the film's names, spelled in Hebrew once
   context: true,      // the film's whole track goes with every batch (cached)
   batch: 40,          // cues per call
+  atOnce: 4,          // calls side by side, once the first has put the film in the cache
   batchChars: 2400,
   retryDays: 7,
 };
@@ -73,10 +75,10 @@ const wantsHebrew = (who) => {
 const isFull = (t) => !t.forced && !t.commentary && !/forced|(?:^|[^a-z])signs?(?:[^a-z]|$)|songs|commentary/i.test(String(t.label || ""));
 const hasHebrew = (subs) => (subs || []).some((t) => t && t.lang === "he" && isFull(t));
 
-// The track to translate from: English first, then any other language; a full track
+// The tracks to translate from, the best first: English, then any other language; a full track
 // before SDH; the ★ (matches this release) first, then one inside the file, then a
 // sidecar found in time, never one that matched nothing.
-const pickSource = (subs) => {
+const sourcesOf = (subs) => {
   const score = (t) => {
     let s = 0;
     if (t.lang !== "en") s += 100;
@@ -89,9 +91,9 @@ const pickSource = (subs) => {
     return s;
   };
   const ok = (subs || []).filter((t) => t && t.url && !t.ai && t.lang && t.lang !== "he" && isFull(t));
-  ok.sort((a, b) => score(a) - score(b));
-  return ok[0] || null;
+  return ok.sort((a, b) => score(a) - score(b));
 };
+const pickSource = (subs) => sourcesOf(subs)[0] || null;
 
 // ---------- the store ----------
 const today = () => new Date(deps.now()).toISOString().slice(0, 10);
@@ -102,24 +104,35 @@ const dayUse = () => {
 // A title that could not be done waits until `until`. Asked on every progress save,
 // so nothing here touches the disk: a network drive that hangs must not hold the
 // server. A replaced copy is a new path anyway.
-const triedRecently = (video) => {
+const triedRecently = (video, why) => {
   const t = store.data.tried[video];
-  return !!(t && t.until && deps.now() < t.until);
+  return !!(t && t.until && deps.now() < t.until && !(t.passing && why === "asked"));
 };
-const remember = (video, why, { days = opts().retryDays, until = null } = {}) => {
-  store.data.tried[video] = { at: new Date(deps.now()).toISOString(), why, until: until || deps.now() + days * 864e5 };
+const remember = (video, why, { until = null, passing = 0 } = {}) => {
+  store.data.tried[video] = { at: new Date(deps.now()).toISOString(), why, until: until || deps.now() + opts().retryDays * 864e5, ...(passing ? { passing } : {}) };
   store.save();
+};
+// Not this title's fault: again in an hour, then in two, in four…
+const putOff = (video, why) => {
+  const passing = ((store.data.tried[video] || {}).passing || 0) + 1;
+  remember(video, why, { passing, until: deps.now() + Math.min(opts().retryDays * 24, 2 ** (passing - 1)) * 36e5 });
 };
 
 // ---------- the queue ----------
-const queue = []; // { id, video, why, skipProviders }
+const queue = []; // { id, video, why, skipProviders }, who waits the most first
+const RANK = { asked: 0, opened: 1 }; // a player asked; somebody watches it; then the rest
+const rankOf = (why) => (Object.hasOwn(RANK, why) ? RANK[why] : 2);
+const line = (job) => {
+  const at = queue.findIndex((q) => rankOf(q.why) > rankOf(job.why));
+  queue.splice(at < 0 ? queue.length : at, 0, job);
+};
 const queued = new Set(); // video paths
-let running = null; // { video, id }
+let running = null; // the job being done
 
 const stateOf = (video) => (running && running.video === video ? "translating" : queued.has(video) ? "queued" : null);
 
 // Should this library title get one? -> { ok, why, video, item }
-const check = (id) => {
+const check = (id, why = "") => {
   if (!enabled()) return { ok: false, why: "off" };
   if (!id || String(id).startsWith("torrent|")) return { ok: false, why: "not a library title" };
   const scanner = deps.scanner();
@@ -128,19 +141,25 @@ const check = (id) => {
   if (!item || !entry || !entry.path || !item.videoUrl) return { ok: false, why: "not a playable library title" };
   if (hasHebrew(item.subtitles)) return { ok: false, why: "has Hebrew", video: entry.path };
   if (stateOf(entry.path)) return { ok: true, why: stateOf(entry.path), video: entry.path, item, already: true };
-  if (triedRecently(entry.path)) return { ok: false, why: store.data.tried[entry.path].why, video: entry.path };
+  if (triedRecently(entry.path, why)) return { ok: false, why: store.data.tried[entry.path].why, video: entry.path };
   return { ok: true, video: entry.path, item };
 };
 
 // -> "queued" | "translating" | null (nothing will happen)
-const ensure = (id, { why = "asked", front = false, skipProviders = false } = {}) => {
-  const c = check(id);
+const ensure = (id, { why = "landed", skipProviders = false } = {}) => {
+  const c = check(id, why);
   if (!c.ok) return null;
-  if (c.already) return stateOf(c.video);
+  if (c.already) {
+    // waiting its turn, and now somebody waits for it: it moves up
+    const at = queue.findIndex((q) => q.video === c.video);
+    if (rankOf(why) < rankOf((at < 0 ? running : queue[at]).why)) {
+      if (at < 0) running.why = why;
+      else line({ ...queue.splice(at, 1)[0], why, skipProviders });
+    }
+    return stateOf(c.video);
+  }
   queued.add(c.video);
-  const job = { id, video: c.video, why, skipProviders };
-  if (front) queue.unshift(job);
-  else queue.push(job);
+  line({ id, video: c.video, why, skipProviders });
   console.log(`[subai] ${path.basename(c.video)}: queued (${why})`);
   pump();
   return stateOf(c.video);
@@ -153,13 +172,13 @@ const pump = () => {
   if (running || !queue.length) return;
   const job = queue.shift();
   queued.delete(job.video);
-  running = { video: job.video, id: job.id };
+  running = job;
   const t0 = deps.now();
   run(job)
     .then((r) => console.log(`[subai] ${path.basename(job.video)}: ${r.ok ? `written (${r.cues} cues, ${r.calls} calls, ${tokensLine(r.tokens)}$${r.usd.toFixed(4)}, ${((deps.now() - t0) / 1000).toFixed(1)} s)` : r.why}`))
     .catch((e) => {
       console.warn(`[subai] ${path.basename(job.video)} failed: ${e.message}`);
-      remember(job.video, `failed: ${String(e.message).slice(0, 120)}`);
+      (e.passing ? putOff : remember)(job.video, `failed: ${String(e.message).slice(0, 120)}`);
     })
     .finally(() => {
       running = null;
@@ -220,7 +239,7 @@ const callModel = async (prompt, outChars) => {
     log: "[subai]",
     quiet: true, // a film is dozens of calls: run() logs the totals once
   });
-  if (r.refused) throw Object.assign(new Error(`the model refused the batch (${r.model})`), { status: 0 });
+  if (r.refused) throw Object.assign(new Error(`the model refused the batch (${r.model})`), { refused: true });
   return {
     text: r.text,
     usage: { in: r.usage.in, out: r.usage.out, cachedIn: r.usage.cachedIn, cacheWrite: r.usage.cacheWrite, usd: r.usd },
@@ -259,6 +278,9 @@ const glossaryFor = async (names, from, { title = "" } = {}) => {
   }
 };
 
+// The service, the line or the key, not what was asked of it
+const passes = (e) => !e.refused && !(e.status >= 400 && e.status < 500 && ![401, 402, 403, 408, 429].includes(e.status));
+
 // One batch -> { answers: {id: text}, usd, calls }. A failed call is tried again
 // twice, a little later; then it throws. `context`: this film
 // (subtrans.filmContext), the same string for every batch, which is what lets the
@@ -268,16 +290,16 @@ const askBatch = async (batch, from, context = "") => {
   const outChars = batch.items.reduce((n, x) => n + x.send.length, 0);
   let lastErr = null;
   for (let attempt = 0; attempt < 3; attempt++) {
+    if (attempt) await deps.wait(3000 * attempt);
     try {
       const r = await callModel(prompt, outChars);
       return { answers: T.parseReply(r.text), usd: costOf(r.usage), tokens: r.usage || {} };
     } catch (e) {
       lastErr = e;
-      if (e && (e.status === 401 || e.status === 402 || e.status === 403)) break; // the key: no point asking again
-      await deps.wait(3000 * (attempt + 1));
+      if (e.status === 401 || e.status === 402 || e.status === 403) break; // the key: no point asking again
     }
   }
-  throw lastErr || new Error("no answer");
+  throw Object.assign(lastErr, { passing: passes(lastErr) });
 };
 
 // ---------- one title ----------
@@ -294,6 +316,24 @@ const cuesOfTrack = async (track, video) => {
     if (file && file.path) text = await subtitles.vttText({ subPath: file.path });
   }
   return text ? deps.subsync().parse(text) : [];
+};
+
+// fn over the list, `n` side by side. The first failure stops what has not begun, and once
+// what has begun is over (its cost is counted like any other) it is thrown; or, when it is
+// one that passes, what was not done is answered.
+const inLanes = async (list, n, fn) => {
+  const left = [...list];
+  const undone = [];
+  let failed = null;
+  const lane = async () => {
+    while (left.length && !failed) {
+      const x = left.shift();
+      try { await fn(x); } catch (e) { undone.push(x); if (!failed || failed.passing) failed = e; }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(n, list.length) }, lane));
+  if (failed && !failed.passing) throw failed;
+  return [...undone, ...left];
 };
 
 // Translate `cues` -> { cues (translated), kept, usd, calls, tokens }.
@@ -336,7 +376,17 @@ const translateCues = async (cues, from, { maxUsd = opts().maxUsd, meter = { usd
     }
     if (usd > maxUsd * 1.5) throw Object.assign(new Error(`over the title's budget ($${usd.toFixed(3)} spent)`), { budget: true });
   };
-  for (const b of list) take(await askBatch(b, from, context), b.items);
+  // The first alone: it writes the cache the others read (a tenth of the price). A film
+  // is about 40 calls: one after the other it took minutes that somebody waits for.
+  // When the service goes away in the middle, four at once are soon enough failures for
+  // lib/upstream.js to leave it alone for half a minute: what is left is asked for after
+  // that, again one alone first (it throws when the service is still away).
+  const one = async (b) => take(await askBatch(b, from, context), b.items);
+  for (let left = list; left.length; ) {
+    await one(left[0]);
+    left = await inLanes(left.slice(1), o.atOnce, one);
+    if (left.length) await deps.wait(31e3);
+  }
   // what came back missing or untranslated: asked again in small batches, alone
   const missing = items.filter((it) => !answers[it.id]);
   if (missing.length) {
@@ -359,6 +409,20 @@ const translateCues = async (cues, from, { maxUsd = opts().maxUsd, meter = { usd
   return { cues: out, kept, usd, calls, tokens, sent: items.length, names: names.length };
 };
 
+// A forced track that no file marks as one has a few lines of the whole film. When the
+// best track is that short (a film with little talk has five lines a minute), one with
+// four times its lines is taken instead: the rule of media/sublang.js for such a track.
+const fullOf = async (src, item, video) => {
+  let cues = await cuesOfTrack(src, video);
+  const short = () => cues.length < 5 || cues.length < (Math.max(item.duration || 0, cues[cues.length - 1].end) / 60) * 2;
+  for (const t of sourcesOf(item.subtitles)) {
+    if (!short()) break;
+    const c = await cuesOfTrack(t, video);
+    if (cues.length < c.length * 0.25) { src = t; cues = c; }
+  }
+  return src;
+};
+
 const run = async (job) => {
   const scanner = deps.scanner();
   const fresh = () => scanner.findById(job.id);
@@ -367,20 +431,34 @@ const run = async (job) => {
   if (hasHebrew(item.subtitles)) return { ok: false, why: "has Hebrew now" };
   // the providers first: a person's translation beats a model's
   if (!job.skipProviders) {
-    const r = await deps.providerFetch(job.id, "he").catch(() => null);
+    const r = await deps.providerFetch(job.id, "he").catch(() => ({ unanswered: true }));
     item = fresh();
-    if ((r && r.tracks && r.tracks.length) || (item && hasHebrew(item.subtitles))) return { ok: false, why: "the providers had Hebrew" };
+    if (!item) return { ok: false, why: "gone from the library" };
+    if ((r && r.tracks && r.tracks.length) || hasHebrew(item.subtitles)) {
+      events.emit("ready", { video: job.video, id: job.id }); // (whoever is watching gets it now)
+      return { ok: false, why: "the providers had Hebrew" };
+    }
+    // A provider that did not answer is no "there is none". Nobody waits for a title
+    // that just landed: they are asked once more in an hour, before a model is.
+    if (r && r.unanswered && job.why === "landed" && !(store.data.tried[job.video] || {}).passing) {
+      putOff(job.video, "the subtitle providers did not answer");
+      deps.wait(61 * 60e3).then(() => ensure(job.id, { why: job.why })).catch(() => {});
+      return { ok: false, why: "the subtitle providers did not answer" };
+    }
   }
   let src = pickSource(item.subtitles);
+  let unanswered = false;
   if (!src) {
-    await deps.providerFetch(job.id, "en").catch(() => null);
+    const r = await deps.providerFetch(job.id, "en").catch(() => ({ unanswered: true }));
+    unanswered = !!(r && r.unanswered);
     item = fresh();
     src = item ? pickSource(item.subtitles) : null;
   }
   if (!src) {
-    remember(job.video, "no subtitle to translate from");
+    (unanswered ? putOff : remember)(job.video, "no subtitle to translate from");
     return { ok: false, why: "no subtitle to translate from" };
   }
+  src = await fullOf(src, item, job.video);
   const o = opts();
   const cues = await cuesOfTrack(src, job.video);
   if (cues.length < 5) { remember(job.video, `the ${src.label} track has no lines`); return { ok: false, why: "nothing to translate" }; }
@@ -458,9 +536,10 @@ const played = (profileId, itemId) => {
     return ensure(itemId, { why: "opened" });
   } catch { return null; }
 };
-// the providers were just asked for Hebrew and had none
-const asked = (id) => {
-  try { return ensure(id, { why: "asked", front: true, skipProviders: true }); } catch { return null; }
+// the providers were just asked for Hebrew and had none (`unanswered`: or one of them
+// did not say in the time a player waits: it is asked again, with time)
+const asked = (id, { unanswered = false } = {}) => {
+  try { return ensure(id, { why: "asked", skipProviders: !unanswered }); } catch { return null; }
 };
 
 const idle = () => !running && !queue.length;

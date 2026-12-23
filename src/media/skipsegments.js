@@ -8,6 +8,8 @@
 // shifted, or when two agree; a lone uncertain answer is dropped.
 // Fresh for a day, after that served at once and re-asked in the background; a
 // re-ask that fails never erases what was known. One request at a time per host.
+// Kept here: the streamed episodes' answers. A library episode's are on its own
+// record (introdetect.js): thousands a day, they would push the streamed ones out.
 // Only a show's IMDb id, season, episode and runtime leave the server.
 // `"skipDatabases": false` in config.json turns it off.
 const path = require("path");
@@ -172,13 +174,13 @@ const merge = (skipdb, tidb, duration, introdb = null) => {
   }
   out.source = used.size ? [...used].join("+") : null;
   if (Object.keys(agreed).length) out.agreed = agreed;
-  // what each database said, kept for the admin and tools/intro-eval, which measures
-  // which one to trust
+  // what each database said that can be this file's (a show's trusted one is believed
+  // alone: introdetect.trustedSource), for the admin and tools/intro-eval, too
   const each = {};
   const keep = (name, src) => {
     if (!src) return;
     const o = {};
-    for (const t of ["intro", "recap", "credits", "preview"]) if (src[t] && Number.isFinite(src[t].start)) o[t] = { start: src[t].start, end: Number.isFinite(src[t].end) ? src[t].end : null };
+    for (const t of ["intro", "recap", "credits", "preview"]) if (src[t] && plausible(t, src[t], duration)) o[t] = { start: src[t].start, end: Number.isFinite(src[t].end) ? src[t].end : null };
     for (const t of ["no_intro", "no_recap", "no_credits"]) if (src[t]) o[t] = true;
     if (Object.keys(o).length) each[name] = o;
   };
@@ -196,18 +198,21 @@ const isEmpty = (r) => !r || !(r.intro || r.recap || r.credits || r.preview);
 
 const TYPES = ["intro", "recap", "credits", "preview"];
 
-// A re-ask where a database didn't answer must not forget what it said last time:
-// each segment the new answer lacks is kept. When both answered, the new answer
-// stands: a segment they withdrew is gone for a reason.
-const keepKnown = (fresh, old) => {
+// A re-ask where a database didn't answer (`missed`: their names) must not forget what
+// it said last time: each segment the new answer lacks is kept, and its own words. When
+// all answered, the new answer stands: a segment they withdrew is gone for a reason.
+const keepKnown = (fresh, old, missed = []) => {
   if (!old) return fresh;
   const out = { ...fresh };
+  for (const name of missed) if (old.each && old.each[name]) out.each = { ...(out.each || {}), [name]: old.each[name] };
   const used = new Set(String(fresh.source || "").split("+").filter(Boolean));
   for (const t of TYPES) {
     if (!out[t] && old[t]) {
       out[t] = old[t];
       for (const s of String(old.source || "").split("+").filter(Boolean)) used.add(s);
       if (old.agreed && old.agreed[t]) out.agreed = { ...(out.agreed || {}), [t]: true };
+    } else if (out[t] && missed.some((name) => { const o = old.each && old.each[name]; return !!(o && o[t]) && near(o[t].start, out[t].start, 5); })) {
+      out.agreed = { ...(out.agreed || {}), [t]: true }; // (it said so too)
     }
   }
   out.source = used.size ? [...used].join("+") : null;
@@ -228,8 +233,9 @@ const cached = ({ imdbId, season, episode, duration }) => {
   return hit ? hit.res : undefined;
 };
 
-// Ask both databases now. Resolves to the merged answer, or null when
-// neither could be reached (the caller keeps whatever it had).
+// Ask the databases now. Resolves to { res: the merged answer, missed: the names of
+// those that did not answer }, or null when none could be reached (the caller keeps
+// whatever it had).
 const ask = (key, { imdbId, season, episode, duration }) => {
   if (inflight.has(key)) return inflight.get(key);
   const qs = (extra) => {
@@ -249,21 +255,29 @@ const ask = (key, { imdbId, season, episode, duration }) => {
       failures.set(key, Date.now());
       return null;
     }
-    let res = merge(
+    const res = merge(
       a.status === "fulfilled" ? fromSkipDb(a.value) : {},
       b.status === "fulfilled" ? fromTidb(b.value) : {},
       duration,
       c.status === "fulfilled" ? fromIntroDb(c.value) : {},
     );
-    const prev = store.data[key];
-    if (a.status === "rejected" || b.status === "rejected" || c.status === "rejected") res = keepKnown(res, prev && prev.res);
-    store.data[key] = { ...(prev || {}), at: Date.now(), res };
-    prune();
-    store.save();
-    return res;
+    return { res, missed: [["skipdb", a], ["theintrodb", b], ["introdb", c]].filter(([, x]) => x.status === "rejected").map(([name]) => name) };
   })().finally(() => inflight.delete(key));
   inflight.set(key, p);
   return p;
+};
+
+const joined = (got, old) => (got.missed.length ? keepKnown(got.res, old, got.missed) : got.res);
+// Ask, and keep the answer here. -> the answer | null
+const askAndKeep = async (key, q, save) => {
+  const got = await ask(key, q).catch(() => null);
+  if (!got) return null;
+  const prev = store.data[key];
+  const res = joined(got, prev && prev.res);
+  store.data[key] = { ...(prev || {}), at: Date.now(), res };
+  prune();
+  store.save(save);
+  return res;
 };
 
 // The answer for one episode (or film, with no season/episode). Never throws;
@@ -273,8 +287,9 @@ const ask = (key, { imdbId, season, episode, duration }) => {
 //   * nothing cached → asked now.
 // `force` (the refresh rounds) always asks, and waits. `failed: true`: nobody could
 // be reached and nothing was known, so callers holding an older answer should keep
-// it.
-const lookup = async ({ imdbId, season = null, episode = null, duration = 0 }, { force = false, played = false } = {}) => {
+// it. `library`: an episode on disk, whose answer the caller keeps (`known`: the one it
+// has).
+const lookup = async ({ imdbId, season = null, episode = null, duration = 0 }, { force = false, played = false, library = false, known = null } = {}) => {
   const empty = { intro: null, recap: null, credits: null, preview: null, source: null };
   if (!enabled() || !/^tt\d{4,12}$/.test(String(imdbId || ""))) return empty;
   duration = Math.max(0, Math.round(Number(duration) || 0));
@@ -283,12 +298,17 @@ const lookup = async ({ imdbId, season = null, episode = null, duration = 0 }, {
   const hit = store.data[key];
   if (hit && played) { hit.used = Date.now(); store.save(); }
   const recentlyFailed = Date.now() - (failures.get(key) || 0) < FAIL_TTL;
-  if (hit && !force) {
-    if (Date.now() - hit.at >= FRESH_MS && !recentlyFailed) ask(key, q).catch(() => {});
+  const stale = hit && Date.now() - hit.at >= FRESH_MS;
+  if (hit && !force && !(library && stale)) {
+    if (stale && !recentlyFailed) askAndKeep(key, q);
     return hit.res;
   }
   if (recentlyFailed && !force) return { ...empty, failed: true };
-  const res = await ask(key, q).catch(() => null);
+  if (library) {
+    const got = await ask(key, q).catch(() => null);
+    return got ? joined(got, known) : { ...empty, failed: true };
+  }
+  const res = await askAndKeep(key, q);
   if (res && played && store.data[key] && !store.data[key].used) store.data[key].used = Date.now();
   if (res) return res;
   return { ...(hit ? hit.res : empty), failed: true };
@@ -312,7 +332,7 @@ const refreshRecent = async ({ limit = 600 } = {}) => {
     // the databases' own duration matching
     const q = { imdbId, season: Number(s) || null, episode: Number(e) || null, duration: Number(bucket) * 20 };
     const before = JSON.stringify(v.res);
-    const res = await ask(key, q).catch(() => null);
+    const res = await askAndKeep(key, q, { within: 60 * 1000 });
     asked++;
     if (res && JSON.stringify(res) !== before) changed++;
   }

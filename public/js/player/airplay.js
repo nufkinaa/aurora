@@ -2,7 +2,7 @@
 import { api } from "../api.js";
 import { state } from "../state.js";
 import { track } from "../usage.js";
-import { createAirplay } from "../airplay.js";
+import { createAirplay, tokenOf } from "../airplay.js";
 
 export const addAirplay = (player) => {
   const { item, mark, video, onAir, airSrc, stall, tryPlay, ladderNow, startHls, startTranscodeAt } = player;
@@ -97,6 +97,9 @@ export const addAirplay = (player) => {
     if (ok) mark("airplay", { did: /\/air\//.test(url) ? "twin" : "plain" });
     return ok;
   };
+
+  // The link this screen plays through (its twin), for the goodbye: the server knows it by that.
+  player.airLink = () => tokenOf(video.getAttribute("src"));
 
   player.air = item._local ? null : createAirplay({
     video,

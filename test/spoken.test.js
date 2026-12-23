@@ -21,10 +21,33 @@ test("English: the command, the kind and courtesy words are not the title", () =
   assert.equal(said("find me the tv show the office please").q, "the office");
   assert.equal(said("I want to watch Dune").q, "Dune");
   assert.equal(said("can you show me Interstellar").q, "Interstellar");
+  for (const s of ["I want to see", "I'd like to see", "can we watch", "can I see"]) assert.equal(said(`${s} Dune`).q, "Dune", s);
   assert.equal(said("Look up the film Arrival.").q, "Arrival");
   // nothing but a command is left as it was ("Search" — maybe a title, never empty)
   assert.equal(said("search").q, "search");
   assert.equal(said("play").q, "play");
+});
+
+test("a title that begins with a command word is tried as it is called, without the rest of the sentence", () => {
+  assert.ok(said("play Open Water").spellings.includes("Open Water"));
+  assert.ok(said("hey aurora show me a hero please").spellings.includes("show me a hero"));
+  assert.ok(said("play Star Wars episode four").spellings.includes("Star Wars episode 4"));
+  assert.ok(said("please stand by").spellings.includes("please stand by"));
+  assert.ok(said("אני רוצה לצפות בטיפול").spellings.includes("בטיפול"));
+});
+
+test("\"the series\" before a title that starts with a number is the kind, not a season", () => {
+  assert.deepEqual([said("play the series 24").q, said("play the series 24").season], ["24", null]);
+  assert.deepEqual([said("the series Six Feet Under").q, said("the series Six Feet Under").season], ["6 Feet Under", null]);
+  // British: series two is season two
+  assert.deepEqual([said("series two of Luther").q, said("series two of Luther").season], ["Luther", 2]);
+  assert.deepEqual([said("Luther series two").q, said("Luther series two").season], ["Luther", 2]);
+});
+
+test("\"play season 2 of …\": the \"of\" is not part of the title", () => {
+  assert.deepEqual([said("play season 2 of Fauda").q, said("play season 2 of Fauda").season], ["Fauda", 2]);
+  assert.deepEqual([said("watch the second season of the office").q, said("watch the second season of the office").season], ["the office", 2]);
+  assert.deepEqual([said("תראה לי עונה 2 של פאודה").q, said("תראה לי עונה 2 של פאודה").season], ["פאודה", 2]);
 });
 
 test("English: season and episode are read off the title", () => {
@@ -39,9 +62,23 @@ test("English: season and episode are read off the title", () => {
   assert.deepEqual(said("s2e3 the sopranos"), { q: "the sopranos", season: 2, episode: 3, spellings: ["the sopranos"] });
   assert.deepEqual([said("naruto season 1 episode 135").q, said("naruto season 1 episode 135").episode], ["naruto", 135]);
   assert.deepEqual([said("Silo episode five").q, said("Silo episode five").episode, said("Silo episode five").season], ["Silo", 5, null]);
+  // (a recogniser writes it apart)
+  assert.deepEqual(said("play Breaking Bad S2 E3"), { q: "Breaking Bad", season: 2, episode: 3, spellings: ["Breaking Bad", "Breaking Bad S2 E3"] });
+  assert.deepEqual([said("play S2 E3 of Fauda").q, said("play S2 E3 of Fauda").episode], ["Fauda", 3]);
   // a title that only sounds like it keeps its words
   assert.equal(said("Season of the Witch").q, "Season of the Witch");
   assert.equal(said("John Wick chapter 2").q, "John Wick chapter 2");
+});
+
+test("\"second season third episode\": each number is the one before its word", () => {
+  const read = (text) => { const s = said(text); return [s.q, s.season, s.episode]; };
+  assert.deepEqual(read("Breaking Bad second season third episode"), ["Breaking Bad", 2, 3]);
+  assert.deepEqual(read("the first season fourth episode of Fauda"), ["Fauda", 1, 4]);
+  assert.deepEqual(read("Breaking Bad 2nd season 3rd episode"), ["Breaking Bad", 2, 3]);
+  assert.deepEqual(read("the 2nd season of Fauda"), ["Fauda", 2, null]);
+  // …and still the one after it where that is how it is said
+  assert.deepEqual(read("Fauda season two third episode"), ["Fauda", 2, 3]);
+  assert.deepEqual(read("The Fifth Element season two episode three"), ["The Fifth Element", 2, 3]);
 });
 
 test("English numbers: words become digits, and the other spelling is tried too", () => {
@@ -69,7 +106,7 @@ test("English numbers: words become digits, and the other spelling is tried too"
 
 test("Hebrew: commands, kinds, seasons and episodes, numbers as words", () => {
   assert.deepEqual(said("תחפש את הסדרה פאודה עונה שנייה"), {
-    q: "פאודה", season: 2, episode: null, spellings: ["פאודה", "תחפש את הסדרה פאודה עונה שנייה"],
+    q: "פאודה", season: 2, episode: null, spellings: ["פאודה", "פאודה עונה שנייה"],
   });
   assert.deepEqual(said("שובר שורות עונה 2 פרק 3"), {
     q: "שובר שורות", season: 2, episode: 3, spellings: ["שובר שורות", "שובר שורות עונה 2 פרק 3"],
@@ -81,6 +118,11 @@ test("Hebrew: commands, kinds, seasons and episodes, numbers as words", () => {
   assert.equal(said("תראה לי את הסרט שבעה").q, "שבעה", "a number word outside a season stays a word");
   assert.equal(said("חפש הארי פוטר בבקשה").q, "הארי פוטר");
   assert.equal(said("הארי פוטר").q, "הארי פוטר");
+  // "… for me", after any of the verbs
+  for (const verb of ["תשים", "תשימי", "שים", "תפעיל", "תפעילי", "הפעל", "תפתח", "תפתחי", "פתח", "תנגן", "תנגני", "נגן"]) {
+    assert.equal(said(`${verb} לי את פאודה`).q, "פאודה", verb);
+  }
+  for (const s of ["בא לי לראות פאודה", "בא לי לצפות בפאודה", "אפשר לראות את פאודה"]) assert.equal(said(s).q, "פאודה", s);
   // niqqud is not part of the letters
   assert.equal(said("פָאוּדָה").q, "פאודה");
   assert.equal(normalize("פאודה").hebrew, true);

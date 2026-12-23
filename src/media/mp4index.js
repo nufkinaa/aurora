@@ -90,6 +90,7 @@ const readTrack = (moov, trak) => {
   // another film.
   let mediaStart = 0; // media time (track timescale) shown at presentation time `delay`
   let delay = 0; // seconds of empty edit before it
+  let shown = 0; // how long the edit says it is shown (0: to its end)
   const edts = child(moov, trak, "edts");
   const elst = edts && child(moov, edts, "elst");
   if (elst) {
@@ -115,12 +116,13 @@ const readTrack = (moov, trak) => {
     if (list.length === 1) {
       if (list[0].time < 0 || list[0].rate !== 1) return null;
       mediaStart = list[0].time;
+      shown = list[0].dur;
     }
-    delay = empty; // in MOVIE timescale — scaled by the caller
+    delay = empty; // in MOVIE timescale, like `shown` — scaled by the caller
   }
   const stsd = box("stsd"); // (its first entry's kind says the codec)
   const avc = !!stsd && stsd.end - stsd.start >= 16 && /^avc[1-4]$/.test(type4(moov, stsd.start + 12));
-  return { avc, timescale, stts, ctts: box("ctts"), stss: box("stss"), stsc, stsz, stco, co64, mediaStart, delayMovie: delay };
+  return { avc, timescale, stts, ctts: box("ctts"), stss: box("stss"), stsc, stsz, stco, co64, mediaStart, delayMovie: delay, shownMovie: shown };
 };
 
 const parseMp4Index = async (readRange, fileSize) => {
@@ -193,10 +195,11 @@ const parseMp4Index = async (readRange, fileSize) => {
     const chunks = u32(co.at);
     const wide = !!tr.co64;
     if (!(chunks > 0) || co.at + 4 + chunks * (wide ? 8 : 4) > (tr.co64 || tr.stco).end) return null;
-    const chunkAt = (k) => (wide ? Number(moov.readBigUInt64BE(co.at + 4 + k * 8)) : u32(co.at + 4 + k * 4));
+    const chunkAt = (k) => (wide ? u32(co.at + 4 + k * 8) * 4294967296 + u32(co.at + 8 + k * 8) : u32(co.at + 4 + k * 4));
 
     // One pass over the samples, keeping what the sync samples need.
-    const wanted = sync ? new Set(sync) : null;
+    const wanted = sync ? new Uint8Array(count) : null;
+    if (sync) for (const i of sync) wanted[i] = 1;
     const keys = []; // { pts (track timescale), offset }
     let dts = 0;
     let ti = 0;
@@ -213,7 +216,7 @@ const parseMp4Index = async (readRange, fileSize) => {
     let off = chunkAt(0);
     let lastEnd = 0; // dts + delta of the last sample
     for (let i = 0; i < count; i++) {
-      if (!wanted || wanted.has(i)) keys.push({ pts: dts + cOff, offset: off });
+      if (!wanted || wanted[i]) keys.push({ pts: dts + cOff, offset: off });
       // advance time
       lastEnd = dts + tDelta;
       dts += tDelta;
@@ -254,19 +257,27 @@ const parseMp4Index = async (readRange, fileSize) => {
     // The edit list moves the track so that media time `mediaStart` is shown at `delay`;
     // with no edit list the times are the file's own.
     const delaySec = tr.delayMovie / movieScale;
+    // A clip trimmed on a phone keeps in the file what was cut away behind it: the film ends
+    // where the edit does, not with the last sample.
+    const editEnd = tr.shownMovie > 0 ? delaySec + tr.shownMovie / movieScale : Infinity;
     const cues = [];
+    let before = false;
     for (const k of keys) {
       const sec = (k.pts - tr.mediaStart) / tr.timescale + delaySec;
       // (a keyframe before the edit's start is not part of the film)
-      if (sec < -0.0005) continue;
+      if (sec < -0.0005) before = true;
+      if (sec < -0.0005 || sec > editEnd - 0.0005) continue;
       cues.push({ t: Math.max(0, sec), offset: k.offset });
     }
     cues.sort((a, b) => a.t - b.t);
     const unique = cues.filter((p, i) => i === 0 || p.t > cues[i - 1].t);
     if (unique.length < 2) return null;
+    // A clip trimmed to begin between two keyframes: a copy of it begins at the one before, and
+    // its times are not these.
+    if (before && unique[0].t > delaySec + 0.0005) return null;
     // The film's length: the movie header's, never shorter than the video
     // track runs (some writers leave the header at 0).
-    const trackEnd = (lastEnd - tr.mediaStart) / tr.timescale + delaySec;
+    const trackEnd = Math.min(editEnd, (lastEnd - tr.mediaStart) / tr.timescale + delaySec);
     const durationSec = Math.max(movieDur / movieScale, trackEnd);
     if (!(durationSec > 0) || durationSec < unique[unique.length - 1].t) return null;
     return {

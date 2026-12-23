@@ -24,6 +24,12 @@ test("probeJson: a second caller for the same source shares the first one's answ
     assert.equal(tonemap.probeJson(clip), a, "and shared for a while after");
     const facts = await tonemap.probeVideo(clip);
     assert.equal(facts.codec, "h264");
+    // another file under its name (the film was replaced): its own answer
+    const other = path.join(dir, "other version.mkv");
+    execFileSync(config.FFMPEG, ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=24:duration=1", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", other]);
+    fs.rmSync(clip);
+    fs.renameSync(other, clip);
+    assert.equal((await tonemap.probeVideo(clip)).width, 640);
     // a source that cannot be read: null, and not kept
     const bad = await tonemap.probeJson(path.join(dir, "missing.mkv"));
     assert.equal(bad, null);
