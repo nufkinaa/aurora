@@ -373,7 +373,7 @@ router.get(`${BASE}/items/:id`, async (req, res) => {
   const credits = await creditsFresh(titleItem);
   const base = hit.kind === "episode" ? summaryOfEpisode(hit.item, hit.show, credits) : summaryOfMovie(hit.item, credits);
   const meta = metaOf(file);
-  const st = rangeserve.statOf(file);
+  const st = driveDown(file) ? null : rangeserve.statOf(file); // (nobody waits on a drive that is not there)
   const it = hit.item;
   res.json({
     ...base,
@@ -475,6 +475,7 @@ router.get(`${BASE}/items/:id/poster`, async (req, res) => {
   if (!hit) return fail(res, "not_found", `No item with id ${String(req.params.id).slice(0, 64)}`);
   const cover = hit.kind === "episode" ? hit.show.cover : hit.item.cover;
   const src = posterFileOf(cover);
+  if (src && driveDown(src)) return fail(res, "busy", "The drive this file is on is not answering right now.", { retryAfter: 60 });
   if (!src || !fs.existsSync(src)) return fail(res, "not_found", "No poster for this item.");
   let out = src;
   const w = parseInt(req.query.w, 10);
@@ -549,8 +550,8 @@ router.get(`${BASE}/items/:id/clip`, (req, res) => {
   const hit = find(req.params.id);
   if (!hit || hit.kind === "show") return fail(res, "not_found", `No item with id ${String(req.params.id).slice(0, 64)}`);
   const file = fileOf(hit.item.id);
+  if (file && driveDown(file)) return fail(res, "busy", "The drive this file is on is not answering right now.", { retryAfter: 60 });
   if (!file || !rangeserve.statOf(file)) return fail(res, "not_found", "This item has no file.");
-  if (driveDown(file)) return fail(res, "busy", "The drive this file is on is not answering right now.", { retryAfter: 60 });
   const start = Number(req.query.start);
   const end = Number(req.query.end);
   if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start) return fail(res, "bad_request", "start and end are seconds, with end after start.");
@@ -576,9 +577,9 @@ router.get(`${BASE}/items/:id/audio`, async (req, res) => {
   const hit = find(req.params.id);
   if (!hit || hit.kind === "show") return fail(res, "not_found", `No item with id ${String(req.params.id).slice(0, 64)}`);
   const file = fileOf(hit.item.id);
+  if (file && driveDown(file)) return fail(res, "busy", "The drive this file is on is not answering right now.", { retryAfter: 60 });
   if (!file || !rangeserve.statOf(file)) return fail(res, "not_found", "This item has no file.");
   if (!(await hasOpus())) return fail(res, "not_found", "This server's ffmpeg cannot make Opus audio — use /file with Range instead.");
-  if (driveDown(file)) return fail(res, "busy", "The drive this file is on is not answering right now.", { retryAfter: 60 });
   const meta = metaOf(file);
   const a = audioIndexOf(req, meta);
   if (a.error) return fail(res, "bad_request", a.error);
