@@ -49,12 +49,15 @@ function Versions({page, ep, all}: {page: TitlePage; ep: Ep | null; all: boolean
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  const live = useRef(true);
+  useEffect(() => () => void (live.current = false), []);
   const choices = useMemo(() => (found ? plainChoices(found.streams, here) : []), [found]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pick = async (c: Copy) => {
     if (busy) return;
     setBusy(true);
     await page.choose(ep, c);
+    if (!live.current) return; // (Back meanwhile: Play means it from now on, and nothing starts by itself)
     closeOverlay();
     page.playFile(c.id, ep);
   };

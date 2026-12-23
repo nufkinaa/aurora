@@ -185,6 +185,11 @@ const press = async (what: string, index = 0) => {
   await flush();
 };
 
+const back = async () => {
+  await act(async () => mockBacks[mockBacks.length - 1]());
+  await flush();
+};
+
 describe('a film with three copies', () => {
   let chosen: string;
   beforeEach(() => {
@@ -208,6 +213,20 @@ describe('a film with three copies', () => {
     await flush(300);
     await press('detail.play');
     expect(nav.push).toHaveBeenLastCalledWith('Player', expect.objectContaining({id: 'small'}));
+  });
+  test('Back while the server is told: the film does not start by itself, and the panel opened since stays', async () => {
+    let told = () => {};
+    (api as never as Any).chooseVersion = () => new Promise<void>(r => (told = r));
+    await open({id: 'best', type: 'movie', title: 'The Film'});
+    await press('detail.more');
+    await press('Versions');
+    await press('720p');
+    await back();
+    await press('detail.more');
+    await act(async () => told());
+    await flush();
+    expect(nav.push).not.toHaveBeenCalled();
+    expect(pressable('Versions')).toHaveLength(1);
   });
   test('the remote rests on Versions: what is out there is asked for before the press', async () => {
     const asked = jest.fn(async () => ({streams: [], release: null}));

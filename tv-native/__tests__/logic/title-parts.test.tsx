@@ -27,6 +27,8 @@ import {api, HeroItem} from '../../src/api';
 import TitleMenu from '../../src/components/TitleMenu';
 import {imdbOf} from '../../src/leadWords';
 import {setMyList} from '../../src/myList';
+import {useShare} from '../../src/title/share';
+import {useWrong} from '../../src/title/wrong';
 
 type Any = Record<string, unknown>;
 const never = () => new Promise<never>(() => {});
@@ -76,5 +78,35 @@ describe('the menu of a card', () => {
     const {item} = mockPush.mock.calls[0][1];
     expect(item).toMatchObject({id: 's1', type: 'show', title: 'The Show', cover: '/img/s1'});
     expect([item.season, item.episode, imdbOf(item)]).toEqual([undefined, undefined, 'tt7']);
+  });
+});
+
+describe('Back before the server has answered: whatever is open by then stays open', () => {
+  test('a recommendation: it is sent, and said', async () => {
+    const sent = later({sent: ['p2'], line: 'Sent to Noa'});
+    Object.assign(api, {recommendPeople: async () => ({people: [{id: 'p2', name: 'Noa', state: 'ok'}]}), household: async () => ({items: []}), householdSent: async () => ({items: []}), recommend: sent.ask});
+    const close = jest.fn();
+    let share: ReturnType<typeof useShare>;
+    const Probe = () => ((share = useShare({id: 'f1', type: 'movie', title: 'The Film', imdbId: 'tt1'} as never, 'tt1', close)), null);
+    await show(<Probe />);
+    await act(async () => share.toggle(share.people![0]));
+    await act(async () => void share.send());
+    await act(async () => tree.unmount());
+    await sent.say();
+    expect(mockToast).toHaveBeenCalledTimes(1);
+    expect(close).not.toHaveBeenCalled();
+  });
+  test('another version: it is asked for, and said', async () => {
+    const asked = later({});
+    Object.assign(api, {replaceView: async () => ({can: true, active: null}), replaceSources: async () => ({streams: [{infoHash: 'a', fileIdx: 0, release: 'a', recommended: true}]}), replaceRequest: asked.ask});
+    const close = jest.fn();
+    let wrong: ReturnType<typeof useWrong>;
+    const Probe = () => ((wrong = useWrong({libraryId: 'f1', title: 'The Film'}, 'tv', close)), null);
+    await show(<Probe />);
+    await act(async () => void wrong.pick('sound', 'Bad sound'));
+    await act(async () => tree.unmount());
+    await asked.say();
+    expect(mockToast.mock.calls[0][0]).toBe('Getting another one. This one plays until then.');
+    expect(close).not.toHaveBeenCalled();
   });
 });
