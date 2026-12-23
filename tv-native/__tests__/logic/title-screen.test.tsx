@@ -45,7 +45,9 @@ jest.mock('../../src/playback/ahead', () => ({
   warmStart: (...a: Parameters<typeof mockWarm>) => mockWarm(...a),
   dropAhead: (url: string) => mockDrop(url),
 }));
-jest.mock('../../src/myList', () => ({onMyList: async () => false, setMyList: async () => {}}));
+const mockList = jest.fn(async (_on: boolean) => {});
+const mockListed = jest.fn(async () => false);
+jest.mock('../../src/myList', () => ({onMyList: () => mockListed(), setMyList: (_p: string, _i: unknown, on: boolean) => mockList(on)}));
 jest.mock('../../src/navSection', () => ({useMe: () => ({id: 'p1', follows: []}), patchMe: () => {}}));
 const mockLive = {on: true};
 jest.mock('../../src/focus', () => ({
@@ -91,6 +93,8 @@ beforeEach(() => {
   mockToast.mockClear();
   mockRest.held = null;
   mockLive.on = true;
+  mockList.mockClear();
+  mockListed.mockImplementation(async () => false);
   mockWarm.mockClear();
   mockDrop.mockClear();
   mockSocket.hear = {};
@@ -397,6 +401,18 @@ describe('a show that is here', () => {
     await act(async () => mockSocket.hear.download_update({job: {...jobs[0], progress: 0.52}}));
     expect(drawn).toBe(1);
   });
+});
+
+test('My List pressed before it was read: the press stands', async () => {
+  server.item = () => ({id: 'best', type: 'movie', title: 'The Film', imdbId: 'tt1', duration: 6000});
+  const before = later<boolean>();
+  mockListed.mockImplementation(() => before.answer);
+  await open({id: 'best', type: 'movie', title: 'The Film', imdbId: 'tt1'});
+  await press('detail.mylist');
+  expect(mockList).toHaveBeenLastCalledWith(true);
+  await before.come(false);
+  await press('detail.mylist');
+  expect(mockList).toHaveBeenLastCalledWith(false);
 });
 
 test('closed to this profile: no Play, no way in, only the way home', async () => {

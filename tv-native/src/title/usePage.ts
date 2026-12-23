@@ -235,18 +235,23 @@ export function usePage(
 
   // ---- my list -----------------------------------------------------------------------------------------------------
   const [listed, setListed] = useState(false);
+  const presses = useRef(0);
   useEffect(() => {
-    if (!profileId) return;
+    if (!profileId || (seen && !live)) return;
     let on = true;
-    onMyList(profileId, asCard(now.current.t)).then(v => on && setListed(v), () => {});
+    const before = presses.current;
+    onMyList(profileId, asCard(now.current.t)).then(v => on && presses.current === before && setListed(v), () => {});
     return () => {
       on = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [live, profileId, t.imdbId, t.lib?.id]);
   const list = async (on: boolean, quiet?: boolean) => {
+    presses.current++; // (what is still being read is from before it)
     setListed(on);
     try {
       await setMyList(profileId, asCard(t), on);
+      presses.current++;
       if (!quiet) showToast(on ? LIST_ADDED : 'Removed from My List');
       if (!on || !from.length) return;
       track('feat', {f: 'hhrec-add'});
