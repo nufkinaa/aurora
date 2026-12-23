@@ -576,6 +576,6 @@ const styles = StyleSheet.create({
 
   numbers: {flexDirection: 'row', gap: 54, marginTop: 30},
   number: {alignItems: 'center'},
-  value: {color: colors.text, lineHeight: 55, letterSpacing: -1.4},
+  value: {color: colors.text, letterSpacing: -1.4},
   label: {color: colors.textDim, fontSize: 17, lineHeight: 23},
 });

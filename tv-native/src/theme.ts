@@ -52,11 +52,12 @@ export const fontSize = {
   small: 14,
 };
 
-/** Large words set tight. Android cuts a text off at its box, and the tails of y, g, ק and ן hang out of a
- *  line this low: they get their room below, and what follows stands where it stood. */
-export const tight = (size: number, lineHeight: number) => {
-  const tails = Math.max(0, Math.ceil(0.58 * size - lineHeight / 2));
-  return {fontSize: size, lineHeight, paddingBottom: tails, marginBottom: -tails};
+/** Large words set tight. Android cuts a text off at its lines, and the tails of y, g, ק and ן hang out of
+ *  one this low (padding does not help): the line is as high as they need, and the words stand where a line
+ *  of `line` would have them. */
+export const tight = (size: number, line: number) => {
+  const lineHeight = Math.max(line, Math.ceil(1.12 * size));
+  return {fontSize: size, lineHeight, marginVertical: (line - lineHeight) / 2};
 };
 
 // pageX and pageY are the TV's safe inset, near 5 % of the canvas: some sets crop the edges.
