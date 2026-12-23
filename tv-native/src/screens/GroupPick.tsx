@@ -24,7 +24,7 @@ import {currentPick, forLine, GroupCard, GroupSession, GroupSettings, hasNextPic
 import {groupApi, playTarget} from '../groupPickApi';
 import {cardFacts, isTie, pickSays, routeFor, sessionLive, waitingFor} from '../groupPickTv';
 import {RootStackParamList} from '../navigation';
-import {ActionItem, openActions, openChoose, overlayOpen} from '../overlay';
+import {ActionItem, closeOverlay, openActions, openChoose, overlayOpen} from '../overlay';
 import {tween, useCalm, useValue} from '../play/anim';
 import {warmStart} from '../playback/ahead';
 import {warmTouch} from '../prefetch';
@@ -48,6 +48,7 @@ export default function GroupPick({navigation, route}: NativeStackScreenProps<Ro
     (card: GroupCard) => {
       const to = routeFor(playTarget(card), card);
       if (!to || !navigation.isFocused()) return;
+      if (overlayOpen()) closeOverlay(); // (it would hold the remote over the film)
       if (to.screen === 'Player') navigation.replace('Player', to.params);
       else navigation.replace('Detail', {item: to.params.item as never});
     },

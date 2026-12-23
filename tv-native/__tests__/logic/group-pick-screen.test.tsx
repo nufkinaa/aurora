@@ -48,6 +48,7 @@ jest.mock('../../src/overlay', () => ({
   openActions: (o: Panel) => (mockPanel.up = o),
   openChoose: (o: Panel) => (mockPanel.up = o),
   overlayOpen: () => !!mockPanel.up,
+  closeOverlay: () => (mockPanel.up = null),
 }));
 jest.mock('../../src/api', () => ({
   artSrc: (u?: string) => ({src: u ? {uri: u} : null}),
@@ -304,6 +305,15 @@ test('the pick is looked at: what Play opens here is read, and the picture Somet
   await open(resultOf({you: VOTER, members: [{...TV, role: 'voter'}, {...DANA, role: 'screen', app: 'tv'}]}));
   await wait(330);
   expect(mockReady).not.toHaveBeenCalled();
+});
+
+test('a panel that is open when a phone presses Play does not stay over the film', async () => {
+  await open(resultOf());
+  await back();
+  expect(mockPanel.up!.title).toBe('Leave this room?');
+  await push(session({phase: 'chosen', members: [TV, DANA], chosen: {key: 'a', by: 'Dana', card: CARD_A}}));
+  expect(nav.replace).toHaveBeenCalledWith('Player', {id: 'lib-a', title: 'Alpha'});
+  expect(mockPanel.up).toBeNull();
 });
 
 test('Something else is the next pick; at the last one, more films', async () => {
