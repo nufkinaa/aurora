@@ -52,7 +52,7 @@ before(async () => {
     for (let i = 0; i < 30; i++) {
       const id = n++;
       const rec = fromTmdb({
-        id, title: `${kind} ${i}`, release_date: `${1996 + (i % 25)}-05-01`, status: "Released",
+        id, title: `${kind} ${i}`, release_date: `${1996 + (i % 25)}-05-01`, status: "Released", runtime: 90 + (i % 50),
         genres: k.genres.map((name, g) => ({ id: g, name })),
         keywords: { keywords: [0, 1, 2].map((j) => k.kw[(i + j) % 5]).map((name, x) => ({ id: x, name })) },
         credits: { crew: [{ id: 500 + (id % 11), name: `Director ${id % 11}`, job: "Director" }], cast: [] },
@@ -125,6 +125,76 @@ test("with the recommender up: its rows are on Home, explained, with nothing wat
   }
   const rec = rows[0].items.map((i) => i.title.split(" ")[0]);
   assert.ok(rec.filter((k) => k === "heist" || k === "space").length >= rec.length - 2, `their taste leads the row: ${rec}`);
+});
+
+// ---------- what the large picture suggests (media/suggest.js) ----------
+const lead = async (id) => (await get(`/api/home?profile=${id}`)).body.hero;
+const keys = (list) => list.map((i) => i.imdbId);
+
+test("the large picture suggests five titles of their taste, each with a true reason, none known to them", async () => {
+  const { body } = await get("/api/home?profile=p-heist");
+  assert.equal(body.hero.length, 5);
+  const st = profiles.stateOf("p-heist");
+  const names = [...TITLES.heist, ...TITLES.space].map((id) => recs._internals.state.entries.get(id).rec.title);
+  let told = 0;
+  for (const i of body.hero) {
+    assert.ok(!st.titles[i.imdbId], `${i.title}: they have seen it`);
+    assert.ok(i.backdrop && i.synopsis && i.title);
+    if (i.type === "movie") assert.equal(i.duration, recs._internals.state.entries.get(i.imdbId).rec.rt * 60, "a film says how long it is");
+    const said = /^Because you watched (.+)$/.exec(i.why || "");
+    if (said) { assert.ok(names.includes(said[1]), `one liked title, really theirs: ${i.why}`); told++; }
+    else assert.match(i.why || "You keep coming back to", /^(You keep coming back to|Because you watch a lot of)/);
+    assert.equal(i.ready, undefined, "nothing is here");
+  }
+  assert.ok(told >= 3, "most of them because of something they finished");
+  assert.ok(new Set(body.hero.map((i) => i.why)).size >= 4, `not all for one and the same reason: ${body.hero.map((i) => i.why).join(" | ")}`);
+  const below = new Set(personalRows(body).flatMap((r) => keys(r.items)));
+  assert.ok(!keys(body.hero).some((id) => below.has(id)), "not once more in the rows picked for them");
+});
+
+test("the five stay all day: what is begun, rated, or not for them goes, and the others do not move", async () => {
+  const [a, b, c, d, e] = keys(await lead("p-ghost"));
+  const st = profiles.stateOf("p-ghost");
+  profiles.setProgress("p-ghost", a, { position: 700, duration: 6000 });
+  st.titles[a] = { position: 700, duration: 6000, updatedAt: Date.now() };
+  const two = keys(await lead("p-ghost"));
+  assert.deepEqual(two.slice(0, 4), [b, c, d, e], "begun: gone");
+  assert.equal(new Set([...two, a]).size, 6, "and another in its place");
+  profiles.setRating("p-ghost", c, 1);
+  profiles.setTasteAnswer("p-ghost", { imdbId: d, title: "a title" }, "nope");
+  const left = keys(await lead("p-ghost"));
+  assert.deepEqual(left.slice(0, 2), [b, e]);
+  assert.ok(left.length === 5 && !left.some((id) => [a, c, d].includes(id)));
+  // on My List now: it stays, with its mark
+  profiles.toggleWatchlist("p-ghost", { imdbId: b, type: "movie", title: "b" }, true);
+  assert.equal(keys(await lead("p-ghost"))[0], b);
+  delete st.titles[a];
+});
+
+test("another five every day: a title that led does not come back within the week", () => {
+  const start = Date.now();
+  const seen = new Map();
+  for (let i = 0; i < 7; i++) {
+    const { lead: five } = recs.homeRows({ profileId: "p-heist", now: start + i * DAY, lead: 5 });
+    assert.ok(five.length >= 3, `day ${i}: ${five.length}`);
+    for (const id of keys(five)) {
+      assert.ok(!seen.has(id), `${id} led on day ${seen.get(id)} and again on day ${i}`);
+      seen.set(id, i);
+    }
+  }
+  const again = recs.homeRows({ profileId: "p-heist", now: start + 7 * DAY, lead: 5 }).lead;
+  assert.ok(keys(again).some((id) => seen.get(id) === 0), "and after a week it may");
+});
+
+test("somebody nobody knows yet: suggestions all the same, and no invented reason; a child: only what it may see", async () => {
+  for (const url of ["/api/home", "/api/home?profile=p-new"]) {
+    const { hero } = (await get(url)).body;
+    assert.equal(hero.length, 5, url);
+    for (const i of hero) assert.match(i.why, /^(Popular right now|Popular in this household)$/);
+  }
+  const kid = await lead("p-kid");
+  assert.ok(kid.length >= 1);
+  assert.ok(kid.every((i) => TITLES.family.includes(i.imdbId) && !/ghost/.test(i.why || "")));
 });
 
 test("old clients: the shape they read is untouched; what is new is additive", async () => {
@@ -249,7 +319,7 @@ test("what is kept for a person is small, and one person's heartbeat does not re
   recs.homeRows({ profileId: "p-heist", now });
   const rows = [...caches].filter(([k]) => k.startsWith("rows|")).map(([, v]) => v.value);
   assert.equal(rows.length, 1);
-  assert.deepEqual(Object.keys(rows[0].out).sort(), ["cold", "rows"], "not the lists the rows were worked out from");
+  assert.deepEqual(Object.keys(rows[0].out).sort(), ["cold", "lead", "rows"], "not the lists the rows were worked out from");
   assert.ok(rows[0].scores instanceof Float32Array);
   const r = recs.homeRows({ profileId: "p-heist", now });
   const first = r.rows[0].items[0];

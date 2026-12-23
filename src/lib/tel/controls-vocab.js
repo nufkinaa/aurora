@@ -126,7 +126,7 @@ module.exports = {
   "home.hero.party": "t",
   "home.hero.play": "wtp",
   "home.hero.sound": "wt", // the sound of a suggestion's trailer
-  "home.party": "wp", // Also watching
+  "home.party": "wp", // somebody is watching together: Join
   "home.choose": "wp", // Help me choose, at the end of Home
   "home.retry": "wp",
   "home.hh.all": "wtp", // "Show all recommended"

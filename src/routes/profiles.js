@@ -709,10 +709,10 @@ router.get("/api/profiles/:id/watch-history", gate, (req, res) => {
   // (a child is sent all of it: the kids gate takes out what is not for that age, and only then may it be cut)
   if (n <= 0 || profiles.kidsOf(id)) return res.json({ items });
   const shows = items.reduce((k, i) => k + (i.type === "show" ? 1 : 0), 0);
-  const { name } = profiles.list().find((p) => p.id === id) || {};
+  const me = profiles.list().find((p) => p.id === id) || { id };
   let love = { loved: 0, loves: [] };
   try { love = lovedOf(id, items, n); } catch {} // (the rest is told all the same)
-  res.json({ items: items.slice(0, n), movies: items.length - shows, shows, ...love, sec: Math.round(telemetry.secondsOf(id, name)) });
+  res.json({ items: items.slice(0, n), movies: items.length - shows, shows, ...love, sec: Math.round(telemetry.secondsOf(me)) });
 });
 router.delete("/api/profiles/:id/watch-history", gate, notAChild, (req, res) => {
   res.json({ ok: true, removed: profiles.forgetHistory(req.params.id) });
@@ -1021,7 +1021,7 @@ router.get("/api/profiles/:id/wrapped", gate, (req, res) => {
     }
     return fits.get(name);
   });
-  const w = telemetry.wrappedFor(p.name, allows);
+  const w = telemetry.wrappedFor(p, allows);
   if (w.empty) return res.json({ empty: true });
   const genreSec = new Map();
   for (const t of w.titlesFull || []) {
@@ -1065,8 +1065,7 @@ router.get("/api/profiles/:id/wrapped", gate, (req, res) => {
   // Children-mode accounts are not in the field, nor is anyone under an hour.
   try {
     if (!profiles.kidsOf(p.id)) {
-      const board = telemetry.hoursBoard();
-      const rows = profiles.list().filter((x) => !profiles.kidsOf(x.id)).map((x) => ({ id: x.id, sec: board.get(x.name) || 0 }));
+      const rows = profiles.list().filter((x) => !profiles.kidsOf(x.id)).map((x) => ({ id: x.id, sec: telemetry.secondsOf(x) }));
       // (this person's own seconds are the ones just counted: the place always agrees with the hours shown)
       const mine = rows.find((r) => r.id === p.id);
       if (mine) mine.sec = w.totalSec;
