@@ -22,6 +22,7 @@ cd ~/aurora
 git fetch --tags origin
 git merge --ff-only server-<version>-stable     # or: git pull --ff-only
 npm install --omit=dev                          # only when package-lock.json changed
+git checkout -- package-lock.json               # npm wrote it anew; git would refuse the next version
 pm2 restart aurora
 curl -s http://127.0.0.1:4000/healthz           # ok, with the new version
 ```
@@ -92,6 +93,9 @@ the line full. The section shows which is on, how much is sent twice (above abou
 | Undo | puts back the values from before |
 | Use HTTP/2 for video | tells Caddy not to offer HTTP/3, whose own sending BBR does not steer. The Caddyfile is checked first and put back if the reload fails. |
 | Back to HTTP/3 | takes that block out again |
+
+**The Caddyfile** should have `keepalive 60s` and, from Caddy 2.11.6 on, `write_idle 15m`:
+[operations.md](operations.md#behind-a-reverse-proxy). `caddy version` says which it is.
 
 Aurora never runs as root: the buttons go through one root-owned helper that
 takes a single word (`status`, `apply`, `undo`, `caddy-h2`, `caddy-h3`). The
