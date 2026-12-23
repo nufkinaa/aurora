@@ -36,6 +36,8 @@ import {useSeen} from '../useSeen';
 
 const {colors, spacing, motion} = theme;
 let columnLinks = 0;
+/** Focus rests on a card this much longer than its page took to make: the shelves below are made as well. */
+const MAKE_WHOLE_MS = 700;
 
 export default function Detail({route, navigation}: NativeStackScreenProps<RootStackParamList, 'Detail'>) {
   const live = useIsLive();
@@ -51,7 +53,7 @@ export default function Detail({route, navigation}: NativeStackScreenProps<RootS
   });
   const {t, gone, ready, season, place, profileId} = page;
   const around = useAround(t, ready, profileId, useSeen(live));
-  const arrived = useArrived();
+  const arrived = useArrived(MAKE_WHOLE_MS);
   useRouteShown(ready || !!gone);
 
   // ---- the column -------------------------------------------------------------------------------------------------------
