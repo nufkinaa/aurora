@@ -51,6 +51,7 @@ const { listEntry } = require("../lib/util");
 // instead of on every call — lib/lazy.js has the why.
 const lazy = require("../lib/lazy");
 const identityLib = lazy(require, "./identity");
+const imdbLib = lazy(require, "./imdb");
 const wellknownLib = lazy(require, "./wellknown");
 const powerLib = lazy(require, "../lib/power");
 const similarLib = lazy(require, "./similar");
@@ -732,8 +733,8 @@ let src = {
   // the official Hebrew name of a title (media/hetitles.js), or null
   hebrewTitle: (imdbId) => hetitlesLib().get(imdbId),
   // moves when any of the rest moved: a trending refresh, a title page, a
-  // title or a person met in a search, the recommender's index
-  learned: () => `${discover.stamp()}|${seen().rev}|${require("./recs/titleindex").stamp()}`,
+  // title or a person met in a search, the recommender's index, which film one of the library's is
+  learned: () => `${discover.stamp()}|${seen().rev}|${require("./recs/titleindex").stamp()}|${imdbLib().version()}`,
   // the recommender's title index (media/recs/titleindex.js): full records only
   recTitles: function* () {
     for (const r of require("./recs/titleindex").all()) {
