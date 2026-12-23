@@ -426,16 +426,20 @@ const encFor = async (rung, f, { fmt = null, busy = false, label = "", need = fa
     };
   }
   let vf = null;
+  let grey = false; // left as it is only because another encode runs: jit.warmSegment
   if (f && tonemap.enabled() && tonemap.isHdr(f)) {
     await tonemap.probeSupport();
-    vf = tonemap.vfFor(dv5 ? { ...f, dv5 } : f, { scale: scaleFor(rung.name), outHeight: CAPS[rung.name] ? CAPS[rung.name].h : 0, busy, label });
+    const film = dv5 ? { ...f, dv5 } : f;
+    const outHeight = CAPS[rung.name] ? CAPS[rung.name].h : 0;
+    vf = tonemap.vfFor(film, { scale: scaleFor(rung.name), outHeight, busy, label });
+    grey = !vf && busy && !f.veto && !!tonemap.filterFor({ ...film, outHeight, available: tonemap.supportNow() });
   }
   return {
     name: rung.name,
     // made while the film's curves are still being read: a dir of its own ("-early", see
     // the segment route), so the segments after it are made afresh with all of them
     early: !!(vf && dv5 && dv5.film.early),
-    grey: !!(f && !vf && tonemap.enabled() && tonemap.isHdr(f)), // (an HDR film there was no time to tone-map)
+    grey,
     // a source this large is decoded for most of the time, and a second producer (jit.js, THE
     // FIRST SEGMENT FAST) decodes it again from the keyframe before: one from the start
     oneRun: big(f),

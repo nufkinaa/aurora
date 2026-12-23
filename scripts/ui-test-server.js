@@ -394,10 +394,10 @@ const start = async (opts = {}) => {
     });
 
     const url = `http://127.0.0.1:${port}`;
-    const deadline = Date.now() + 40000;
+    const deadline = Date.now() + (opts.bootMs || 40000);
     for (;;) {
       if (child.exitCode !== null) throw new Error(`the test server exited (${child.exitCode}) before it was up:\n${log.slice(-30).join("\n")}`);
-      if (Date.now() > deadline) throw new Error(`the test server did not come up in 40s:\n${log.slice(-30).join("\n")}`);
+      if (Date.now() > deadline) throw new Error(`the test server did not come up in ${(opts.bootMs || 40000) / 1000}s:\n${log.slice(-30).join("\n")}`);
       try { if ((await getJson(`${url}/api/ping`)).status === 200) break; } catch {}
       await new Promise((r) => setTimeout(r, 120));
     }
