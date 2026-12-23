@@ -203,6 +203,17 @@ test("the only episode in a season's folder does not take the subtitles of the o
   assert.deepEqual(subs(show("Delta")), ["English"]);
 });
 
+test("a second copy's subtitles are its own: the film beside it does not show them", () => {
+  const f = put(movies, "Dune (2021)", "Dune (2021).mkv");
+  put(movies, "Dune (2021)", "Dune (2021).English.srt");
+  const two = put(movies, "Dune (2021)", "Dune (2021) (2).mkv");
+  put(movies, "Dune (2021)", "Dune (2021) (2).Hebrew.srt");
+  scanner.scan();
+  const labels = (id) => scanner.findById(id).subtitles.map((t) => t.label);
+  assert.deepEqual(labels(scanner.idForPath(f)), ["English"]);
+  assert.deepEqual(labels(scanner.idForPath(two)), ["Hebrew"]);
+});
+
 // ---------- a library folder whose drive is away (lib/libroots.js) ----------
 test("the empty mount point of a drive that is not mounted is no emptied library", async () => {
   const libroots = H.S("lib/libroots");

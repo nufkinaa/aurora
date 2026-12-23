@@ -408,7 +408,9 @@ const findSubtitleFiles = (dir, videoFile, extraDirs = []) => {
   const collect = (folder, matchedOnly) => {
     const { subs, videos } = mediaNames(folder);
     if (!subs.length) return;
-    let result = subs.filter((f) => subtitleBelongsTo(f.base, videoBase));
+    // ("Dune (2).Hebrew.srt" begins with "Dune" too, and is the second copy's)
+    const longer = videos.filter((v) => v.base.length > videoBase.length && subtitleBelongsTo(v.base, videoBase));
+    let result = subs.filter((f) => subtitleBelongsTo(f.base, videoBase) && !longer.some((v) => subtitleBelongsTo(f.base, v.base)));
     if (!result.length && !matchedOnly && !videos.some((v) => v.name !== videoFile)) {
       const own = parseEpisode(videoFile);
       result = subs.filter((f) => {
