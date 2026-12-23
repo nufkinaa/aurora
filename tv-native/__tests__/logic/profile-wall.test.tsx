@@ -104,6 +104,42 @@ describe('the page stood there while the house changed', () => {
   });
 });
 
+describe('what stood in the way has gone since the faces were read', () => {
+  test('the admin unlocked them: the next press goes in', async () => {
+    house[1].locked = true;
+    await stand();
+    await press('dad');
+    expect(wall.loadError).toBe('dad is locked. Ask the admin.');
+    house[1].locked = false;
+    expect(await press('dad')).toBe('in');
+    expect(wall.loadError).toBe('');
+  });
+
+  test('children mode was left on a phone: no passcode is asked for it here', async () => {
+    house[0] = face('mum', {kids: {maxAge: 7}});
+    await saveKidsLock({id: 'mum', maxAge: 7});
+    mockApi.kidsStatus = jest.fn(async () => ({pinSet: true})); // (the account keeps its passcode for the next time)
+    await stand();
+    expect(await press('dad')).toBe('pin');
+    await act(async () => wall.setPinFor(null));
+    house[0] = face('mum');
+    expect(await press('dad')).toBe('in');
+    expect(await loadKidsLock()).toBeNull();
+  });
+
+  test('nobody can say: the faces as they were read decide, and a passcode is asked for', async () => {
+    house = [face('mum', {kids: {maxAge: 7}}), face('dad'), face('dan', {locked: true})];
+    await saveKidsLock({id: 'mum', maxAge: 7});
+    mockApi.kidsStatus = jest.fn(async () => Promise.reject(no(0)));
+    await stand();
+    mockApi.profiles.mockImplementation(async () => Promise.reject(no(0)));
+    await press('dan');
+    expect(wall.loadError).toBe('dan is locked. Ask the admin.');
+    expect(await press('dad')).toBe('pin');
+    expect(await loadKidsLock()).toEqual({id: 'mum', maxAge: 7});
+  });
+});
+
 describe('a TV that is signed in', () => {
   beforeEach(() => {
     setSession('s');

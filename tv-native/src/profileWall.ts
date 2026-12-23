@@ -12,7 +12,7 @@
 // — or into a stricter one — asks nothing. Separately, the server itself asks
 // for the PIN before it opens a grown-up's profile that has no password
 // (401 {pinRequired:true} from unlock); the same PIN view answers that.
-import {useEffect, useMemo, useRef, useState} from 'react';
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {AppState} from 'react-native';
 import {api, getSession, setSession, ApiError, Profile} from './api';
 import {serverWords, WORDS} from './authFlow';
@@ -30,8 +30,9 @@ import {profilePicked} from './telemetry'; // [analytics]
 
 export type OnChosen = (profileId: string, token: string | null, sid?: string | null, extra?: {mustReset?: boolean; typed?: string | null}) => void;
 /** What a press on a tile came to ([play-on-tv]: the TV tells the phone that
- *  sent a title): in, the password is asked for, the PIN is, or it went wrong. */
-type Door = 'in' | 'password' | 'pin' | 'error';
+ *  sent a title): in, the password is asked for, the PIN is, the admin locked
+ *  them, or it went wrong. */
+type Door = 'in' | 'password' | 'pin' | 'locked' | 'error';
 
 /** Home's last answer for them, kept on this device, is read while the server opens the door, and their Home starts
  *  with it. Without one it is asked for as they come in, while its page is made. */
@@ -41,6 +42,11 @@ const homeAhead = (p: Profile) => {
     if (!paintable(p.id, comeIn())) api.home(p.id).catch(() => {});
   };
 };
+
+// Does picking `p` mean LEAVING the kids profile this TV is locked to?
+// Not when it is that profile, nor a kids profile at least as strict.
+const leavesKids = (p: Profile, lock: KidsLock | null) =>
+  !!lock && p.id !== lock.id && !(p.kids && p.kids.maxAge <= lock.maxAge);
 
 export function useProfileWall(onChosen: OnChosen) {
   const [profiles, setProfiles] = useState<Profile[] | null>(null);
@@ -82,39 +88,40 @@ export function useProfileWall(onChosen: OnChosen) {
     const front = AppState.addEventListener('change', s => s === 'active' && setAttempt(n => n + 1));
     return () => front.remove();
   }, []);
+  // The faces, this TV's own order of them, and its kids lock, as they are now.
+  const here = useRef(true);
+  const read = useCallback(async () => {
+    const [list, rec, kl] = await Promise.all([api.profiles(), loadRecentProfiles(), loadKidsLock()]);
+    // A lock only means something while its profile is still a kids one
+    // (the admin switched kids mode off, or deleted it: nothing to guard).
+    const still = kl ? list.find(p => p.id === kl.id) : null;
+    const now = kl && still && still.kids ? {id: kl.id, maxAge: still.kids.maxAge} : null;
+    if (here.current) {
+      known.current = true;
+      setProfiles(list);
+      setRecent(rec);
+      setLoadError(was => (was === WORDS.offline ? '' : was)); // (read again for a person who changed: that is still said)
+      if (now) console.log('[kids] wall: this TV is locked to kids profile', now.id, 'limit', now.maxAge);
+      else if (kl) {
+        console.log('[kids] wall: stored lock', kl.id, 'is void (no longer a kids profile)');
+        clearKidsLock();
+      }
+      setLock(now);
+    }
+    return {list, lock: now};
+  }, []);
   useEffect(() => {
-    let live = true;
+    here.current = true;
     if (getSession()) whose().catch(() => {});
     // Deliberately NOT clearing loadError here: doing so unmounts the Retry
     // button for the whole in-flight window, and with nothing else focusable
     // during a retry that is a dead remote on the one screen with no way back.
     // The error (and its button) clear on success instead.
-    Promise.all([api.profiles(), loadRecentProfiles(), loadKidsLock()])
-      .then(([list, rec, kl]) => {
-        if (!live) return;
-        known.current = true;
-        setProfiles(list);
-        setRecent(rec);
-        setLoadError(was => (was === WORDS.offline ? '' : was)); // (read again for a person who changed: that is still said)
-        // A lock only means something while its profile is still a kids one
-        // (the admin switched kids mode off, or deleted it: nothing to guard).
-        const still = kl ? list.find(p => p.id === kl.id) : null;
-        if (kl && still && still.kids) {
-          console.log('[kids] wall: this TV is locked to kids profile', kl.id, 'limit', still.kids.maxAge);
-          setLock({id: kl.id, maxAge: still.kids.maxAge});
-        } else {
-          if (kl) {
-            console.log('[kids] wall: stored lock', kl.id, 'is void (no longer a kids profile)');
-            clearKidsLock();
-          }
-          setLock(null);
-        }
-      })
-      .catch(() => live && !known.current && setLoadError(WORDS.offline));
+    read().catch(() => here.current && !known.current && setLoadError(WORDS.offline));
     return () => {
-      live = false;
+      here.current = false;
     };
-  }, [attempt]);
+  }, [attempt, read]);
 
   // This TV's own profiles first (most recent first), everything else by name.
   const ordered = useMemo(() => {
@@ -272,38 +279,41 @@ export function useProfileWall(onChosen: OnChosen) {
     return p.hasPassword ? askPassword(p) : choose(p);
   };
 
-  // Does picking `p` mean LEAVING the kids profile this TV is locked to?
-  // Not when it is that profile, nor a kids profile at least as strict.
-  const leavesKids = (p: Profile) =>
-    !!lock && p.id !== lock.id && !(p.kids && p.kids.maxAge <= lock.maxAge);
-
-  const onTile = async (p: Profile): Promise<Door> => {
-    if (p.locked) {
-      setLoadError(`${p.name} is locked. Ask the admin.`);
-      return 'error';
-    }
+  const onTile = async (pressed: Profile): Promise<Door> => {
     setLoadError('');
-    if (!lock || !leavesKids(p)) return open(p);
+    if (!pressed.locked && !leavesKids(pressed, lock)) return open(pressed);
     if (busy) return 'error';
-    // Leaving a kids profile. Does it have a passcode, or the house a PIN? (Which profile: nobody is in one here,
+    // What stands in the way may have gone while this page stood there: the admin unlocked them, or the account left
+    // children mode on another device. So the faces are read again, together with the question about the lock:
+    // leaving a kids profile, does it have a passcode, or the house a PIN? (Which profile: nobody is in one here,
     // so the request does not say it by itself, and a passcode of its own went unasked.)
     setBusy(true);
-    let pinSet = true; // can't tell (server unreachable): ask — never fail open
-    try {
-      pinSet = !!(await api.kidsStatus(lock.id)).pinSet;
-    } catch (e) {
-      // a server from before kids profiles has no such route and nothing to guard
-      if (e instanceof ApiError && e.status === 404) pinSet = false;
-    }
+    const [now, pinSet] = await Promise.all([
+      read().catch(() => null),
+      !lock ||
+        api.kidsStatus(lock.id).then(
+          r => !!r.pinSet,
+          // can't tell (server unreachable): ask, never fail open. A server from before kids profiles has no such
+          // route and nothing to guard.
+          e => !(e instanceof ApiError && e.status === 404),
+        ),
+    ]);
     setBusy(false);
+    const p = now?.list.find(x => x.id === pressed.id) || pressed;
+    const child = now ? now.lock : lock;
+    if (p.locked) {
+      setLoadError(`${p.name} is locked. Ask the admin.`);
+      return 'locked';
+    }
+    if (!child || !leavesKids(p, child)) return open(p);
     if (!pinSet) {
-      console.log('[kids] leaving', lock.id, '- no PIN is set, nothing to ask');
-      await dropKidsSession(lock.id);
+      console.log('[kids] leaving', child.id, '- no PIN is set, nothing to ask');
+      await dropKidsSession(child.id);
       await clearKidsLock();
       setLock(null);
       return open(p);
     }
-    console.log('[kids] leaving', lock.id, 'for', p.id, '- asking for the household PIN');
+    console.log('[kids] leaving', child.id, 'for', p.id, '- asking for the household PIN');
     setPin('');
     setPinError('');
     setPinFor({profile: p, mode: 'exit'});

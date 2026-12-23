@@ -84,7 +84,6 @@ export default function ProfileGate({onChosen, notice}: {
       const w = wallRef.current;
       const p = (w.profiles || []).find(x => x.id === profileId);
       if (!p) return 'missing';
-      if (p.locked) return 'locked';
       setInstead(null);
       w.setPwFor(null);
       w.setPinFor(null);
