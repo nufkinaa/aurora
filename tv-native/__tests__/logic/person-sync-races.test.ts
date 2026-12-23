@@ -107,6 +107,23 @@ test('the profile is left before the answer: what arrived is not sent again anot
   expect(personNow()!.usageStats).toBe(true);
 });
 
+test('left and back before the answer: it does not undo what was chosen since', async () => {
+  setPersonPref('usageStats', false);
+  await flush();
+  const late = writes.shift()!;
+  leavePerson();
+  enterPerson('p1');
+  await flush();
+  await answer(reads);
+  await answer(writes); // (still owed as far as this box knew: sent again)
+  setPersonPref('skipIntros', true);
+  await flush();
+  late.answer!();
+  await flush();
+  expect(personNow()).toMatchObject({usageStats: false, skipIntros: true});
+  expect(record()).toMatchObject({v: {usageStats: false, skipIntros: true}, dirty: ['skipIntros']});
+});
+
 test('a write that waits its turn is not sent as the next person', async () => {
   setPersonPref('usageStats', false);
   await flush();

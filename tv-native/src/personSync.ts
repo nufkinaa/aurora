@@ -81,14 +81,18 @@ const push = async (who: Person, values: Partial<PersonPrefs>) => {
   const {id} = who;
   try {
     const answer = await api.updateProfile(id, {prefs: values as Record<string, string | boolean | null>});
-    // (left meanwhile: no longer owed all the same, or this box would send it again one day, over a newer choice)
-    if (active !== who) savePersonRecord(id, afterPush(who.rec, values, readPerson(answer?.prefs)));
     const said = (answer && (answer.prefs as Record<string, unknown>)) || {};
     onProfileRead?.(id, said);
-    if (!active || active.id !== id) return;
+    const rec = afterPush(who.rec, values, readPerson(said));
+    if (active !== who) {
+      // (left meanwhile: no longer owed all the same, or this box would send it again one day, over a newer
+      // choice. Back already: what they chose since is newer than this)
+      if (active?.id !== id) savePersonRecord(id, rec);
+      return;
+    }
     // (what the answer says of the other settings is remembered too, not only shown)
-    const r = resolvePerson(readPerson(said), afterPush(active.rec, values, readPerson(said)));
-    apply(active, r.rec, r.effective);
+    const r = resolvePerson(readPerson(said), rec);
+    apply(who, r.rec, r.effective);
   } catch {
     // still owed: the next refresh sends it again
   }
