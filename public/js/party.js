@@ -156,7 +156,10 @@ const endLocally = (reason) => {
   toast(reason || "The party ended");
   emit("ended", { code, reason });
 };
-onMessage("welcome", () => { if (party.current) setTimeout(rejoin, 50); });
+onMessage("welcome", () => {
+  rejoining = false; // (asked on the line before this one: its answer never comes)
+  if (party.current) setTimeout(rejoin, 50);
+});
 
 // Host only: the party moves to another title (Up next). The server tells
 // the guests, who follow.

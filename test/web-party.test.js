@@ -182,3 +182,17 @@ test("'Start with a link' pressed twice is one party, and its code is a real one
   assert.ok(server.get(party.current.code), "the code that is on the screen");
   assert.deepEqual(names(party.current.code), ["Elia"]);
 }));
+
+test("the line goes twice within a few seconds: he has his place again, and hears the others", (t) => together(t, async ({ line, pass, server, dana, code, send, video }) => {
+  line.drop();
+  line.back();
+  await pass(60); // (his place is asked for, and the line goes before the answer)
+  line.drop();
+  await pass(1000);
+  line.back();
+  await pass(6000);
+  assert.equal(server.get(code).members.find((m) => m.name === "Elia").away, false);
+  server.setState(dana, { playing: false, position: 1010, kind: "pause" }, send);
+  await pass(500);
+  assert.equal(video.paused, true, "(he played on alone, and was put out two minutes later)");
+}));
