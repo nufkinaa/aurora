@@ -101,6 +101,7 @@ router.get("/api/me", (req, res) => {
     });
   }
   const s = sessionFor(req);
+  if (s) renewCookie(req, res);
   // (`kids`: a TV draws last evening's Home before anything else is asked, and must know for whom)
   const kids = s ? profiles.kidsOf(s.profile.id) : null;
   res.json({ authMode, user: s ? { ...s.user, kids: kids ? { maxAge: kids.maxAge } : null } : null });

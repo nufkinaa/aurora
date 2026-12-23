@@ -305,3 +305,31 @@ test("signing in on a browser that is signed in leaves one device in the list, n
     assert.equal(sessions.listFor("p-dan").length, 3);
   });
 });
+
+// ---------- staying in ----------
+
+test("the browser of somebody who comes every day is given its cookie again, before the ninety days are over", async () => {
+  await withServer("closed", async (call) => {
+    await addProfile("p-dan", { username: "dan", password: "dans-pass" });
+    const signin = (keep) => call("POST", "/api/auth/login", { username: "dan", password: "dans-pass", keep }, WEB);
+    const older = (r, days) => { sessions._internals.store.data[sessions._internals.hash(r.body.session)].createdAt -= days * 24 * 3600 * 1000; };
+    const me = async (headers) => { const r = await call("GET", "/api/me", null, { ...WEB, ...headers }); assert.equal(r.body.user?.id, "p-dan"); return r.cookies; };
+
+    const kept = await signin(true);
+    const Cookie = cookieOf(kept);
+    assert.deepEqual(await me({ Cookie }), [], "fresh: nothing to do");
+    older(kept, 8);
+    const again = await me({ Cookie });
+    assert.equal(again.length, 1);
+    assert.ok(again[0].startsWith(`${Cookie};`), "the same sign-in");
+    assert.match(again[0], /; Max-Age=7776000/);
+    assert.match(again[0], /; HttpOnly/);
+    assert.deepEqual(await me({ Cookie }), [], "not at every question");
+
+    const visit = await signin(false);
+    older(visit, 0.1);
+    assert.deepEqual(await me({ Cookie: cookieOf(visit) }), [], "'not on this device' stays so");
+    older(kept, 90);
+    assert.deepEqual(await me({ "X-Session": kept.body.session }), [], "an app keeps no cookie");
+  });
+});

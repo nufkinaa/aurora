@@ -18,6 +18,9 @@ const TTL_MS = 90 * 24 * 3600 * 1000; // sliding 90 days: household devices
 const VISIT_MS = 12 * 3600 * 1000;
 const lifeOf = (row) => (row.visit ? VISIT_MS : TTL_MS);
 const TOUCH_EVERY_MS = 5 * 60 * 1000;
+// A browser keeps its cookie for 90 days from when it was GIVEN: it is given again this
+// often (authz.renewCookie), or a daily visitor is signed out on day 90.
+const COOKIE_AGAIN_MS = 7 * 24 * 3600 * 1000;
 
 const hash = (sid) => crypto.createHash("sha256").update(sid).digest("hex");
 
@@ -66,6 +69,16 @@ const get = (sid) => {
     store.save();
   }
   return { ...row, key };
+};
+
+// Is it time to give this browser its cookie again? (Asking says that it is done.)
+const cookieDue = (sid) => {
+  const row = store.data[hash(sid)];
+  const now = Date.now();
+  if (!row || row.visit || now - (row.cookieAt || row.createdAt) < COOKIE_AGAIN_MS) return false;
+  row.cookieAt = now;
+  store.save();
+  return true;
 };
 
 const revoke = (sidOrKey) => {
@@ -146,4 +159,4 @@ const prune = () => {
   }
 };
 
-module.exports = { create, get, revoke, revokeAllFor, revokeAllExcept, wasEnded, listFor, _internals: { hash, store, TTL_MS, VISIT_MS, prune, ended } };
+module.exports = { create, get, cookieDue, revoke, revokeAllFor, revokeAllExcept, wasEnded, listFor, _internals: { hash, store, TTL_MS, VISIT_MS, prune, ended } };
