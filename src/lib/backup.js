@@ -1018,7 +1018,7 @@ const restoreLive = async ({ archivePath, dataDir, backupDir, root, withConfig =
   for (const f of check.manifest.files) {
     const parts = f.path.split("/");
     if (parts.some((seg) => !seg || seg === "." || seg === "..") || f.path.includes("\\")) throw new Error(`unsafe path in the archive: ${f.path}`);
-    if (parts[0] === "data" && parts.length === 2 && parts[1].startsWith(".")) continue; // (the lock file an older backup took: never put back)
+    if (parts[0] === "data" && parts.length === 2 && !isState(parts[1])) continue; // (what an older backup took too: the server's lock file, what a restore had set aside)
     if (parts[0] === "data") todo.push({ abs: path.join(dataDir, ...parts.slice(1)), from: f.path });
     else if (parts[0] === "config" && withConfig && root && parts.length === 2) todo.push({ abs: path.join(root, parts[1]), from: f.path, config: true });
   }

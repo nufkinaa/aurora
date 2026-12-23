@@ -185,7 +185,7 @@ const applyPendingSync = ({ dataDir, backupDir, version = null, now = Date.now()
         say(dataDir, { ...base, status: "failed", at: now, error: `unsafe path in the copy (${f.path}); nothing was changed` });
         return { failed: "unsafe path" };
       }
-      if (parts.length === 2 && parts[1].startsWith(".")) continue; // (an older backup's copy of the server's lock file: never put back)
+      if (parts.length === 2 && !isState(parts[1])) continue; // (what an older backup took too: the server's lock file, what a restore had set aside)
       todo.push({ rel: parts.slice(1).join("/"), data: check.entries.get(f.path) });
     }
     const aside = putAside(dataDir, backupDir || path.join(dataDir, "backups"), now, version);
