@@ -34,13 +34,9 @@ const LEAD = 1;
 
 // What identifies a card on the shelf (shelfPool.ts).
 const keyOf = (item: HeroItem, index: number) => item.id || item.imdbId || `${item.title}-${index}`;
-// The same identity without the index, for shelfPin.ts (a title that moved
-// must still be found).
-// (Continue Watching's cards by their series: homeMerge.ts itemKey)
+// The same identity without the index, for shelfPin.ts (a title that moved must still be found):
+// Continue Watching's cards by their series, as homeMerge.ts itemKey.
 const pinKey = (item: HeroItem) => item.seriesKey || item.id || item.imdbId || item.title;
-// The shelf that last had a card focused (Row is Home's alone): the one whose
-// focused title is held in place when its items are re-read (shelfPin.ts).
-let pinShelf: object | null = null;
 // After a removal: past the sheet's close and its hand-back of focus, inside
 // focus.ts's 120 ms rescue (which then finds focus taken and does nothing).
 const REFOCUS_MS = 60;
@@ -94,10 +90,8 @@ function Row({
   wide?: boolean;
   // Continue Watching only — draws the ✕ and binds long-press OK to removal.
   onRemove?: (item: HeroItem) => void;
-  // Whether focus is on this shelf now (Home's own record, one function for
-  // every row): a Continue Watching title that left the row under the focus
-  // hands it to the card now at its index only then — never pulling focus
-  // back from the billboard (cw-fix).
+  // Whether focus is on this shelf now (Home's own record, one function for every row): only then does
+  // the title it is on keep its place when the shelf is read again, and never against the billboard.
   holdsFocus?: (rowIndex: number) => boolean;
 }) {
   const {width} = useTvMetrics();
@@ -116,19 +110,13 @@ function Row({
     shown.current = {from, to};
   }, [from, to]);
   const lastIdx = useRef(0);
-  // RE-READ UNDER FOCUS (shelfPin.ts): the title focus was on stays at the
-  // index focus was on, so the window, the slide and the pool — all derived
+  // RE-READ UNDER FOCUS (shelfPin.ts): the title focus is on stays at the
+  // index focus is on, so the window, the slide and the pool — all derived
   // from that index — still hold it, and the card is not unmounted under the
-  // focus Android gives back on BACK. Only on the shelf that last held focus.
-  const me = useRef({}).current;
+  // focus Android gives back on BACK.
   const focusKey = useRef<string | null>(null);
-  const focusItem = useRef<HeroItem | undefined>(undefined);
   const pinned = useMemo(() => {
-    // Continue Watching (the shelf with a ✕) never holds a title its re-read
-    // dropped: that title is finished, or its series' card is the next
-    // episode now — held, it stood beside its successor (cw-fix, 2026-11-19).
-    const pin: Pin<HeroItem> | null =
-      pinShelf === me && focusKey.current != null ? {key: focusKey.current, index: lastIdx.current, item: onRemove ? undefined : focusItem.current} : null;
+    const pin: Pin | null = focusKey.current != null && holdsFocus?.(rowIndex ?? 0) ? {key: focusKey.current, index: lastIdx.current} : null;
     return {list: pinFocused(items || [], pinKey, pin), pin};
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items]);
@@ -137,28 +125,18 @@ function Row({
     const p = pinned.pin;
     if (!p) return;
     const server = (items || []).findIndex(it => pinKey(it) === p.key);
-    // Continue Watching: the focused title left the row (a film finished, the
-    // last episode on disk). It is not held (above), so focus goes to the card
-    // now at its index — before focus.ts's rescue sends it to the billboard
-    // ("BACK takes me to the hero", 2026-10-18), and so the pool's slot is not
-    // handed to an entering card under the focus. The refocus effect below
-    // (the ✕'s) runs in this same commit.
-    if (server < 0 && onRemove) {
+    // The focused title left the shelf (a film finished, the last episode on
+    // disk): focus goes to the card now at its index, before focus.ts's rescue
+    // sends it to the billboard ("BACK takes me to the hero", 2026-10-18). The
+    // refocus effect below (the ✕'s) runs in this same commit.
+    if (server < 0) {
       focusKey.current = null;
-      focusItem.current = undefined;
-      if ((items || []).length && (!holdsFocus || holdsFocus(rowIndex ?? 0))) refocusAt.current = lastIdx.current;
+      refocusAt.current = lastIdx.current;
     }
-    // (adb logcat -s ReactNativeJS | grep "\[row\] reread") kept=held: the re-read no longer
-    // had the title, it is held where focus is (shelfPin.ts); kept=gone: Continue Watching, not held
-    console.log(`[row] reread row=${rowIndex ?? 0} card=${p.key} at=${p.index} server=${server} kept=${server >= 0 ? 'yes' : onRemove ? 'gone' : 'held'}`);
+    // (adb logcat -s ReactNativeJS | grep "\[row\] reread")
+    console.log(`[row] reread row=${rowIndex ?? 0} card=${p.key} at=${p.index} server=${server} kept=${server >= 0 ? 'yes' : 'gone'}`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pinned]);
-  useEffect(
-    () => () => {
-      if (pinShelf === me) pinShelf = null;
-    },
-    [me],
-  );
   // Remove from Continue Watching (the peek sheet's button): the title is
   // meant to go, so it is no longer held in place (shelfPin.ts) by the re-read
   // that follows — and focus goes to the card that takes its place. The device
@@ -185,7 +163,6 @@ function Row({
     (item: HeroItem) => {
       if (focusKey.current === pinKey(item)) {
         focusKey.current = null;
-        focusItem.current = undefined;
         refocusAt.current = lastIdx.current;
       }
       onRemove?.(item);
@@ -203,9 +180,7 @@ function Row({
     (item: HeroItem, index: number) => {
       onItemFocus?.(item, rowIndex ?? 0);
       cardFocused();
-      pinShelf = me;
       focusKey.current = pinKey(item);
-      focusItem.current = item;
 
       const same = index === lastIdx.current; // focus came back to the shelf, or only passes it
       if (!same) dirRef.current = index > lastIdx.current ? 1 : -1;
@@ -241,7 +216,7 @@ function Row({
       // window, the way focus was travelling (artPrefetch.ts).
       artIdle('row', () => aheadOf(shown.current, dir, count, limits().row).map(i => prefetchable(list[i], {wide, frame: wide})));
     },
-    [onItemFocus, rowIndex, geom, wide, me],
+    [onItemFocus, rowIndex, geom, wide],
   );
 
   // (removeCard) after the removal's commit, and after the sheet's own

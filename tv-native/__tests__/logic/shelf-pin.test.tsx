@@ -51,6 +51,7 @@ import Row from '../../src/components/Row';
 const mk = (ids: string[]) => ids.map(id => ({id, title: id}) as HeroItem);
 const ITEMS = mk(Array.from({length: 30}, (_, i) => `c${i}`));
 const onSelect = () => {};
+const here = () => true; // (focus is on this shelf)
 const rest = () => act(() => void jest.advanceTimersByTime(1000));
 const press = (i: number) => act(() => mockSeen.focus[i](mockSeen.item[i], i));
 
@@ -80,13 +81,9 @@ describe('pinFocused', () => {
     expect(pinFocused(l, key, {key: 'b', index: 1})).toBe(l);
     expect(pinFocused(l, key, null)).toBe(l);
   });
-  test('a title that has left the shelf is not brought back without the title itself', () => {
+  test('a title that has left the shelf is not brought back', () => {
     const l = ['a', 'b', 'c'];
     expect(pinFocused(l, key, {key: 'z', index: 1})).toBe(l);
-  });
-  test('a title the re-read dropped is held where focus is, when the pin carries it', () => {
-    expect(pinFocused(['a', 'b', 'c'], key, {key: 'z', index: 1, item: 'z'})).toEqual(['a', 'z', 'b', 'c']);
-    expect(pinFocused(['a', 'b'], key, {key: 'z', index: 9, item: 'z'})).toEqual(['a', 'b', 'z']);
   });
   test('an index beyond a shorter shelf: its last place', () => {
     expect(pinFocused(['b', 'a', 'c'], key, {key: 'b', index: 12})).toEqual(['a', 'c', 'b']);
@@ -100,7 +97,7 @@ const reread = () => mk([...Array.from({length: 8}, (_, i) => `n${i}`), ...ITEMS
 test('BACK after a re-read: the focused card stays mounted, at the index focus was on', () => {
   let r!: TestRenderer.ReactTestRenderer;
   act(() => {
-    r = TestRenderer.create(<Row title="Drama" items={ITEMS} onSelect={onSelect} rowIndex={4} />);
+    r = TestRenderer.create(<Row title="Drama" items={ITEMS} onSelect={onSelect} rowIndex={4} holdsFocus={here} />);
   });
   for (let f = 0; f <= 12; f++) press(f);
   rest();
@@ -110,7 +107,7 @@ test('BACK after a re-read: the focused card stays mounted, at the index focus w
   expect(next.findIndex(i => i.id === 'c12')).toBe(20);
   mockSeen.unmounted = [];
   act(() => {
-    r.update(<Row title="Drama" items={next} onSelect={onSelect} rowIndex={4} />);
+    r.update(<Row title="Drama" items={next} onSelect={onSelect} rowIndex={4} holdsFocus={here} />);
   });
   rest();
   expect(mockSeen.unmounted).not.toContain('c12');
@@ -141,52 +138,61 @@ test('a re-read in the same order hands the shelf nothing new to place', () => {
   expect(mockSeen.unmounted).toEqual([]);
 });
 
+// Continue Watching, focus on its third film; then Play on the billboard. Back from it that film is the first.
 test('a shelf that does not hold focus takes the server order as it is', () => {
-  let a!: TestRenderer.ReactTestRenderer;
+  let r!: TestRenderer.ReactTestRenderer;
+  let on = 0;
+  const row = (items: HeroItem[]) => <Row title="cw" items={items} onSelect={onSelect} wide rowIndex={0} holdsFocus={i => i === on} onRemove={onSelect} />;
   act(() => {
-    a = TestRenderer.create(<Row title="a" items={ITEMS} onSelect={onSelect} />);
+    r = TestRenderer.create(row(ITEMS.slice(0, 5)));
   });
-  press(0);
-  press(1);
+  for (let f = 0; f <= 2; f++) press(f);
   rest();
-  // focus moves on to another shelf
-  const other = mk(['o0', 'o1', 'o2']);
-  let b!: TestRenderer.ReactTestRenderer;
-  act(() => {
-    b = TestRenderer.create(<Row title="b" items={other} onSelect={onSelect} />);
-  });
-  press(0); // (the last mounted shelf's card 0 handler is b's)
+  on = -1; // UP to the billboard
+  act(() => r.update(row([ITEMS[2], ITEMS[0], ITEMS[1], ITEMS[3], ITEMS[4]])));
   rest();
-  const swapped = [ITEMS[1], ITEMS[0], ...ITEMS.slice(2)];
-  act(() => {
-    a.update(<Row title="a" items={swapped} onSelect={onSelect} />);
-  });
-  expect(mockSeen.at.get('c1')).toBe(0);
-  expect(mockSeen.at.get('c0')).toBe(1);
-  act(() => b.unmount());
+  expect([0, 1, 2].map(i => mockSeen.item[i].id)).toEqual(['c2', 'c0', 'c1']);
+  expect(mockSeen.focused).toEqual([]);
 });
 
-// The device pass (Mi TV, 2026-10-18): every write of the profile re-ranks the
-// recommendation shelves, and the pressed title had often LEFT its shelf in the
-// re-read — `kept=no`, the card unmounted, focus on the billboard.
-test('BACK after a re-read that dropped the focused title: it is held, mounted, where focus was', () => {
+// Children mode is turned on on the phone while the TV's Home stands on a film for grown-ups: the answer is taken
+// whole (useHome.ts), and the shelf must not put the film back.
+test('a title the answer no longer has is not brought back: focus goes to the card in its place', () => {
   let r!: TestRenderer.ReactTestRenderer;
   act(() => {
-    r = TestRenderer.create(<Row title="Recommended" items={ITEMS} onSelect={onSelect} rowIndex={1} />);
+    r = TestRenderer.create(<Row title="Recommended" items={ITEMS} onSelect={onSelect} rowIndex={1} holdsFocus={here} />);
   });
   for (let f = 0; f <= 6; f++) press(f);
   rest();
   const next = mk(Array.from({length: 24}, (_, i) => `r${i}`)); // c6 is not in it
-  mockSeen.unmounted = [];
   act(() => {
-    r.update(<Row title="Recommended" items={next} onSelect={onSelect} rowIndex={1} />);
+    r.update(<Row title="Recommended" items={next} onSelect={onSelect} rowIndex={1} holdsFocus={here} />);
   });
   rest();
-  expect(mockSeen.unmounted).not.toContain('c6');
-  expect(mockSeen.at.get('c6')).toBe(6);
-  expect(mockSeen.item[5].id).toBe('r5');
-  expect(mockSeen.item[7].id).toBe('r6');
-  expect((console.log as jest.Mock).mock.calls.map(c => String(c[0]))).toContain('[row] reread row=1 card=c6 at=6 server=-1 kept=held');
+  expect([...mockSeen.at.keys()].filter(k => k.startsWith('c'))).toEqual([]);
+  expect(mockSeen.focused).toEqual(['r6']);
+});
+
+// Continue Watching, a title page, along its "More like this", back, Play to the end, BACK: the film is finished.
+test('also after focus has been on the shelves of a title page over it', () => {
+  let r!: TestRenderer.ReactTestRenderer;
+  const row = (items: HeroItem[]) => <Row title="cw" items={items} onSelect={onSelect} wide rowIndex={0} holdsFocus={here} onRemove={onSelect} />;
+  act(() => {
+    r = TestRenderer.create(row(ITEMS.slice(0, 5)));
+  });
+  press(0);
+  press(1);
+  rest();
+  let page!: TestRenderer.ReactTestRenderer;
+  act(() => {
+    page = TestRenderer.create(<Row title="More like this" items={mk(['o0', 'o1', 'o2'])} onSelect={onSelect} />);
+  });
+  press(0); // (the last mounted shelf's card 0)
+  rest();
+  act(() => page.unmount());
+  act(() => r.update(row([ITEMS[0], ITEMS[2], ITEMS[3], ITEMS[4]])));
+  rest();
+  expect(mockSeen.focused).toEqual(['c2']);
 });
 
 test('the focused title removed (the ✕ on Continue Watching): not brought back', () => {
@@ -233,13 +239,13 @@ test('the last card removed: focus goes to the one before it', () => {
 test('a re-read that is not a removal moves no focus by hand', () => {
   let r!: TestRenderer.ReactTestRenderer;
   act(() => {
-    r = TestRenderer.create(<Row title="x" items={ITEMS} onSelect={onSelect} />);
+    r = TestRenderer.create(<Row title="x" items={ITEMS} onSelect={onSelect} holdsFocus={here} />);
   });
   press(0);
   press(1);
   rest();
   act(() => {
-    r.update(<Row title="x" items={ITEMS.slice(1)} onSelect={onSelect} />);
+    r.update(<Row title="x" items={ITEMS.slice(1)} onSelect={onSelect} holdsFocus={here} />);
   });
   rest();
   expect(mockSeen.focused).toEqual([]);
