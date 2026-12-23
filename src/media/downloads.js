@@ -2696,6 +2696,8 @@ const urgentAfter = ({ imdbId, season, episode }, untilWall) => {
   const nextSeason = same ? null : live.find((j) => Number(j.season) === s + 1 && Number(j.episode) === 1);
   const target = same || nextSeason;
   if (!target) return [];
+  // (the season goes on with one that is in the library already: nobody waits for the next season yet)
+  if (!same && require("./identity").findLibraryPlayable({ imdbId, type: "show", title: target.title, year: target.year, season: s, episode: e + 1 })) return [];
   return markUrgent({ imdbId, season: target.season, episode: target.episode }, untilWall, "the episode before it is playing");
 };
 

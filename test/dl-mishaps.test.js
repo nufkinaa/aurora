@@ -432,3 +432,17 @@ test("taken back while it is copied into the library: the copying stops there an
   assert.ok(wrote - at <= 8 * 1024 * 1024, `${Math.round((wrote - at) / 1048576)} MB more were copied for nobody`);
   assert.equal(jobOf(id).status, "canceled");
 });
+
+test("the season goes on with an episode that is already here: the next season's first is not what somebody waits for", async (t) => {
+  await reset();
+  const identity = S("media/identity");
+  const real = identity.findLibraryPlayable;
+  t.after(() => { identity.findLibraryPlayable = real; });
+  const here = new Set(["1:4"]);
+  identity.findLibraryPlayable = (w) => (here.has(`${w.season}:${w.episode}`) ? { id: "x" } : null);
+  const E = HASH("e");
+  engine.define(E);
+  const id = await start({ infoHash: E, fileIdx: 0, type: "show", imdbId: "tt5500998", title: "Mishap Show 2", season: 2, episode: 1, quality: "1080p", sizeBytes: 100000, seeders: 60 });
+  assert.deepEqual(downloads.urgentAfter({ imdbId: "tt5500998", season: 1, episode: 3 }, T + 60 * MIN), []);
+  assert.deepEqual(downloads.urgentAfter({ imdbId: "tt5500998", season: 1, episode: 4 }, T + 60 * MIN), [id], "after the last one here it is");
+});
