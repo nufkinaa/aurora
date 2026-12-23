@@ -118,6 +118,15 @@ const pictures = () => {
     add("Title page: then its series", under.series);
     add("Title page: then the trailer (TV)", under.trailer);
     if (people.length) add("A person's page", people);
+    const stills = [];
+    for (let i = 0; i < 5; i++) {
+      const m = JSON.parse((await ask(`/api/discover/meta/series/tt43${String(i * 7919).padStart(6, "0")}`, plain)).body.toString());
+      await sleep(100); // (the page draws itself)
+      const got = await Promise.all(m.seasons[0].episodes.slice(0, 6).map((e) => ask(ext(e.thumbnail, 256))));
+      if (i) stills.push(...got); // (the size this screen asks for is known from the first one on)
+      await sleep(300);
+    }
+    add("A series page: its first 6 episode pictures", stills);
     const s = await srv.snap();
     const asked = await srv.exec(path.join(__dirname, "inproc", "net-counts.js")); // calls to the outside, per host
     const f = saveJson(`firsts${weak ? "-weak" : ""}${label ? `-${label}` : ""}.json`, { at: new Date().toISOString(), ref: ref || "working tree", weak, net, pic, after, rows, asked, cpuMs: (s.cpuTotal.user + s.cpuTotal.system) / 1000 });

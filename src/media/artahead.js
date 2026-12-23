@@ -7,6 +7,7 @@
 //   title(id)     a title page is asked for: the picture behind it and its drawn name
 //                 have a known address, so they are fetched beside its words; and so is
 //                 what the rest of the page is made of (under)
+//   episodes(..)  a series' words leave: the pictures of the episodes its page opens at
 //   pass()        a minute after a start, then twice an hour: what Home shows each
 //                 person who opened it lately, and the first page of each Movies and
 //                 Shows list, with the words of the titles that lead Home
@@ -97,6 +98,18 @@ const title = (type, id, client) => {
   under(type === "series" || type === "show" ? "series" : "movie", id, client).catch(() => {});
   start(`https://images.metahub.space/background/medium/${id}/img`, client, true);
   start(`https://images.metahub.space/logo/medium/${id}/img`, client, true);
+};
+// A series' words leave: the pictures of the episodes its page opens at, where the person is
+// in it (`seen(season, episode)`), else the first ones.
+const PER_SEASON = 8;
+const episodes = (meta, client, seen) => {
+  const seasons = ((meta && meta.seasons) || []).filter((s) => s.episodes && s.episodes.length);
+  for (const s of [...seasons].reverse()) {
+    const at = s.episodes.findLastIndex((e) => seen(e.season, e.episode));
+    if (at < 0 && s !== seasons[0]) continue;
+    for (const e of s.episodes.slice(Math.max(0, at)).slice(0, PER_SEASON)) if (e.thumbnail) start(e.thumbnail, client);
+    return;
+  }
 };
 // Every list of titles in an answer: the picture each card draws, in the order they stand in.
 // (the calendar's are days, each with its items)
@@ -225,4 +238,4 @@ const init = ({ home }) => {
   setTimeout(run, START_MS).unref();
 };
 
-module.exports = { middleware, title, playsTrailers: (client) => trailersFor.set(String(client), true), asked, opened, renew, init, pass, _internals: { store, sizesOf, kindOf, answer, lastOf, seen } };
+module.exports = { middleware, title, episodes, playsTrailers: (client) => trailersFor.set(String(client), true), asked, opened, renew, init, pass, _internals: { store, sizesOf, kindOf, answer, lastOf, seen } };

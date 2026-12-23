@@ -30,7 +30,7 @@ const MAX_PHOTOS = 8;
 const LEAD_QUOTA = 30;
 const SIDE_QUOTA = 6;
 const BUDGET_MS = 4500;
-const PARALLEL = 6;
+const PARALLEL = 8;
 const IMG = "https://image.tmdb.org/t/p";
 
 const norm = (s) => String(s || "").normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
