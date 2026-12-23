@@ -143,10 +143,10 @@ export const renderSearch = async (root) => {
 
   // ---------- a sentence: films like that ----------
   let thinkTimer = 0;
-  const askFilms = async (text, live) => {
+  const askFilms = async (text, live, again = false) => {
     if (kidsOff || !(await askable()) || !live() || !parts) return false;
     const host = parts.films;
-    if (host.childElementCount) return true; // (asked already)
+    if (host.childElementCount && !again) return true; // (asked already)
     const known = answers.get(text);
     const grid = titleGrid({ make: (it, i) => card(it, { words, eager: i < 8 }) });
     host.replaceChildren(el("h2", { class: "find-heading" }, wantsShows(text) ? "Shows like that" : "Movies like that"), grid.node);
@@ -165,7 +165,7 @@ export const renderSearch = async (root) => {
       if (parts.lead) { host.replaceChildren(); return true; } // (something stands there already)
       grid.wait(0);
       grid.say(el("div", { class: "grid-note" }, /minute/.test(err.message || "") ? "That was a lot of questions. Try again in a minute." : "No answer to that this time.",
-        el("button", { type: "button", class: "btn small focusable", "data-ui": "search.retry", onclick: () => askFilms(text, live) }, "Try again")));
+        el("button", { type: "button", class: "btn small focusable", "data-ui": "search.retry", onclick: () => askFilms(text, live, true) }, "Try again")));
       return true;
     }
   };
