@@ -1160,13 +1160,16 @@ router.post("/api/profiles/:id/signout-everywhere", gate, async (req, res) => {
   if (guarded) return res.status(guarded.status).json(guarded.body);
   const sessions = sessionsLib();
   const mine = authz.sessionFor(req);
+  // Remembered as ended (as in admin.js kickProfile), or a TV that was asleep goes on as a
+  // visitor where faces are picked freely. A profile without a password opens for anybody.
+  const remember = profiles.isProtected(id);
   let ended = 0;
   for (const row of sessions.listFor(id)) {
     if (mine && row.key === mine.sessionKey) continue;
-    sessions.revoke(row.key);
+    sessions.revoke(row.key, { remember });
     ended++;
   }
-  profiles.revokeTokensFor(id);
+  profiles.revokeTokensFor(id, { remember, but: req.get("X-Profile-Token") });
   const told = require("../lib/resetgate").tellSignedOut(id, (req.body || {}).clientId);
   res.json({ ok: true, ended, told, token: authz.tokenFor(req, id) });
 });

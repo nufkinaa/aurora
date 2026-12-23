@@ -559,12 +559,12 @@ const resetDue = (id) => {
 };
 // Admin "kick": every unlock token of this profile, gone (routes/admin.js revokes
 // the sign-in sessions too). `remember`: a request that still shows one of them is
-// told to sign in again.
-const revokeTokensFor = (id, { remember = false } = {}) => {
+// told to sign in again (`but`: not the one of the device that asked for this).
+const revokeTokensFor = (id, { remember = false, but = null } = {}) => {
   for (const [t, pid] of tokens) {
     if (pid !== id) continue;
     tokens.delete(t);
-    if (remember) rememberEnded(t);
+    if (remember && t !== but) rememberEnded(t);
   }
 };
 

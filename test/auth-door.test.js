@@ -369,6 +369,24 @@ test("the admin's new password puts every device out, also where faces are picke
   });
 });
 
+test("'Sign out everywhere else' reaches a TV that was asleep, on a server where faces are picked freely too", async () => {
+  await withServer("open", async (call) => {
+    await addProfile("p-dan", { username: "dan", password: "dans-pass" });
+    await addProfile("p-mia", { password: "mias-pass" }); // (no sign-in of her own: an app holds an unlock token, no more)
+    for (const id of ["p-dan", "p-mia"]) {
+      const open = async (app) => { const r = (await call("POST", `/api/profiles/${id}/unlock`, { password: `${id.slice(2)}s-pass` }, app)).body; return { ...app, "X-Profile-Token": r.token, ...(r.session ? { "X-Session": r.session } : {}) }; };
+      const [phone, tv] = [await open(PHONE), await open(TV)];
+      const r = await call("POST", `/api/profiles/${id}/signout-everywhere`, {}, phone);
+      assert.equal(r.status, 200);
+      const lib = await call("GET", "/api/library", null, tv);
+      assert.deepEqual([lib.status, lib.body.signedOut], [401, true], `${id}: its next question tells the TV`);
+      // the phone goes on, and what it asked a moment ago with the token before is no sign-out
+      assert.equal((await call("GET", "/api/library", null, phone)).status, 200);
+      assert.equal((await call("GET", `/api/profiles/${id}/state`, null, { ...phone, "X-Profile-Token": r.body.token })).status, 200);
+    }
+  });
+});
+
 test("signing in on a browser that is signed in leaves one device in the list, not two", async () => {
   await withServer("closed", async (call) => {
     await addProfile("p-dan", { username: "dan", password: "dans-pass", googleSub: "g-dan" });
