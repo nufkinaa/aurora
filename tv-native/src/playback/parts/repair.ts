@@ -67,8 +67,10 @@ export const addRepair = (p: Session) => {
       const token = (p.ownProbe = p.probeToken + 1); // (the number this one takes)
       const asked = Date.now();
       p.startStreamAt(base, at, p.codec).then(ok => {
-        // (the card has its own tries, and nobody waits for a film that is paused)
-        if (ok || p.gone || p.s.stop || Date.now() - asked > QUICK_NO_MS) return;
+        // (the card has its own tries; after a slow no the watch over a standing picture asks again, but
+        // it counts neither a pause nor a film that others watch too)
+        const watched = !p.s.paused && !p.ours();
+        if (ok || p.gone || p.s.stop || (watched && Date.now() - asked > QUICK_NO_MS)) return;
         if (againTimer) clearTimeout(againTimer);
         againTimer = setTimeout(
           () => {

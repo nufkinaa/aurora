@@ -2,7 +2,8 @@
 // (src/playback/parts/repair.ts, events.ts, report.ts).
 import {act} from 'react-test-renderer';
 import {activePlayer} from '../../src/remote/player';
-import {film, key, mockPlayed, mockServer, mockVideo, open, press, report, said, start, wait} from './player-rig';
+import {film, key, mockPlayed, mockServer, mockVideo, open, press, report, said, start, told, wait} from './player-rig';
+import {party} from '../../src/party';
 
 jest.mock('../../src/av', () => ({...jest.requireActual('../../src/av')}));
 
@@ -261,6 +262,39 @@ test('no other way to be had, and the film moves by itself: no wait is shown ove
   }
   expect(said()).not.toContain('Playback stopped');
   expect(mockPlayed.s - before).toBeGreaterThan(5);
+});
+
+describe('a server with no room for long', () => {
+  test('during a pause: asked for again, and the film is there at Play', async () => {
+    await onServer();
+    await act(async () => activePlayer()!.pause());
+    const was = uri();
+    stream = 503;
+    await fails('network');
+    await wait(20000); // (busy, three waits of five seconds, and then a no)
+    expect(uri()).toBe(was);
+    stream = 200;
+    await wait(32000);
+    expect(uri()).not.toBe(was);
+  });
+
+  test('among others, who wait for this one: asked for again', async () => {
+    mockServer.state = {progress: {f1: {position: 600, duration: 6000}}};
+    await open({...film, play: {mode: 'remux'}}, {party: 'ABCD'});
+    await told('party_joined', {party: {code: 'ABCD', item: {id: 'f1'}, you: 'a', now: Date.now(), host: {id: 'h', name: 'H'}, members: [{id: 'a', name: 'A'}, {id: 'h', name: 'H'}], state: {playing: true, position: 700, at: Date.now()}}});
+    await wait(500);
+    await start(0);
+    for (let i = 5; i < 12; i++) await report(i);
+    const was = uri();
+    stream = 503;
+    await fails('network');
+    await wait(20000);
+    expect(uri()).toBe(was);
+    stream = 200;
+    await wait(20000);
+    expect(uri()).not.toBe(was);
+    party.current = party.role = null;
+  });
 });
 
 describe('the server starts again under its own stream', () => {
