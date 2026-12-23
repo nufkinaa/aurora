@@ -506,12 +506,13 @@ test("an old show the catalogue has no dates of: the next episode is offered; on
 });
 
 test("a file that holds two episodes: the third comes next, not its own second half", () => {
-  const two = { ...ep("duo", 1, 1), fileName: "Duo.S01E01-E02.1080p.mkv" };
+  const two = { ...ep("duo", 1, 1), fileName: "Duo.S01E01-E02.1080p.mkv", duration: 5400 };
   const show = { id: "duo", type: "show", title: "Duo", imdbId: "tt14688458", seasons: [{ number: 1, episodes: [two, ep("duo", 1, 3)] }] };
   const all = [show, ...show.seasons[0].episodes];
   for (const x of all) LIB.set(x.id, x);
   assert.deepEqual(ids(at({ [two.id]: row(5400, 5400, ago(1)) }, real)), ["duo-s1e3"]);
   assert.deepEqual(ids(at({ [two.id]: row(5400, 5400, ago(45)) }, real)), ["duo-s1e3"]);
+  assert.deepEqual(ids(at({ [two.id]: row(2700, 2700, ago(1)) }, real)), ["stream|tt14688458|1|2"], "E1 alone was seen, as a stream, before this file came");
   for (const x of all) LIB.delete(x.id);
 });
 

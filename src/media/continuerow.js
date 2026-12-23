@@ -136,9 +136,12 @@ const nextUnfinished = (show, from, deps, { inclusive = false, at = 0, offer = f
   };
   const file = new Map(); // "s:e" -> its first file
   for (const ep of files) {
-    for (let n = Number(ep.episode); n <= lastIn(ep); n++) { // (one file may hold two)
+    const prog = deps.progressOf(ep.id);
+    // (one file may hold two; seen alone, as a stream half as long, the first says nothing of the second)
+    const last = prog && prog.duration < ep.duration * 0.75 ? Number(ep.episode) : lastIn(ep);
+    for (let n = Number(ep.episode); n <= last; n++) {
       const key = keyOf({ season: ep.season, episode: n });
-      note(key, deps.progressOf(ep.id), () => deps.creditsLibrary(ep.id, show.id, deps.progressOf(ep.id)));
+      note(key, prog, () => deps.creditsLibrary(ep.id, show.id, prog));
       if (!file.has(key)) file.set(key, ep);
     }
   }
