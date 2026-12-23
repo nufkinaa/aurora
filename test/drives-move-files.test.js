@@ -108,3 +108,25 @@ test("a show of hundreds of files moves: its copy is checked a few files at a ti
   assert.equal(fs.readdirSync(path.join(lib(B, "Shows"), name, "Season 01")).length, 260);
   assert.ok(Math.max(...asked) < 25000, `${Math.max(...asked)} letters on one command line`);
 });
+
+test("one title that cannot be read does not keep the others on a drive that is being emptied", { timeout: 120000 }, async (t) => {
+  await start(() => { put(lib(A, "Movies"), "Bad (2001)/Bad.mkv"); put(lib(A, "Movies"), "Good (2002)/Good.mkv"); });
+  let tries = 0;
+  drives.deps.ask = async (op, args, ...rest) => {
+    if (op === "copy" && /Bad\.mkv$/.test(args.src)) { tries++; return { ok: false, error: "EIO i/o error" }; } // (a disk with a bad spot)
+    return realAsk(op, args, ...rest);
+  };
+  const now = drives.deps.now;
+  t.after(() => { drives.deps.now = now; });
+  await empty();
+  assert.ok(fs.existsSync(path.join(lib(B, "Movies"), "Good (2002)", "Good.mkv")));
+  assert.equal(tries, 1);
+  const card = async () => (await drives.list()).find((d) => d.id === path.resolve(A));
+  assert.deepEqual([(await card()).evacuating.left, (await card()).evacuating.why], [1, "1 title could not be copied, tried again in a day"]);
+  // a day later it is tried again (and the disk reads it this time)
+  drives.deps.ask = realAsk;
+  drives.deps.now = () => now() + 25 * 3600e3;
+  await finish();
+  assert.ok(fs.existsSync(path.join(lib(B, "Movies"), "Bad (2001)", "Bad.mkv")));
+  assert.equal((await card()).inUse, false);
+});

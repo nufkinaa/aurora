@@ -135,8 +135,10 @@ module.exports = (ctx) => {
         else ev.why = "waits for a download that is landing there";
         continue;
       }
-      const ready = left.filter((t) => !t.downloading && !t.ids.some((x) => playing.has(x)));
-      if (!ready.length) { ev.why = "its titles are being played or downloaded"; continue; }
+      const free = left.filter((t) => !t.downloading && !t.ids.some((x) => playing.has(x)));
+      if (!free.length) { ev.why = "its titles are being played or downloaded"; continue; }
+      const ready = free.filter((t) => !(ev.failed && ev.failed[t.id] > now()));
+      if (!ready.length) { ev.why = `${free.length} title${free.length === 1 ? "" : "s"} could not be copied, tried again in a day`; continue; }
       let pickT = null;
       let target = null;
       for (const t of ready) { target = targetFor(t, { exclude: Object.keys(evac()) }); if (target) { pickT = t; break; } }
@@ -180,7 +182,9 @@ module.exports = (ctx) => {
   const abandon = async (cur, why, { skipDays = 0 } = {}) => {
     // the original was never touched: only the temp copy goes
     await ask(cur.to, "rmtree", { dir: cur.temp }, L.stepTimeoutMs).catch(() => {});
-    if (skipDays) moves().skip[cur.titleId] = now() + skipDays * DAY;
+    // (a drive being emptied keeps its own list: the others move first)
+    const ev = cur.reason === "evacuate" && evac()[cur.from];
+    if (skipDays) (ev ? (ev.failed = ev.failed || {}) : moves().skip)[cur.titleId] = now() + skipDays * DAY;
     finish(cur, `stopped: ${why}`, `move of "${cur.title}" to ${cur.toRoot} stopped: ${why} (the original is untouched)`);
     return "abandoned";
   };
@@ -220,7 +224,7 @@ module.exports = (ctx) => {
         cur.files = r.result.files;
         cur.bytes = r.result.bytes;
         const room = roomOf(cur.to);
-        if (room != null && room < cur.bytes) return abandon(cur, "no room on the target drive any more");
+        if (room != null && room < cur.bytes) return abandon(cur, "no room on the target drive any more", { skipDays: 1 });
         cur.phase = "copying";
         ctx.save();
         console.log(`[drives] moving "${cur.title}" (${size(cur.bytes)}, ${cur.files.length} file${cur.files.length === 1 ? "" : "s"}) from ${cur.fromRoot} to ${cur.toRoot} — ${cur.reason === "cold" ? "nobody has played it for a long while and the fast drive is running low" : "the drive is being taken out of use"}`);
