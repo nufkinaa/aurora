@@ -64,8 +64,13 @@ export const onPersonPrefs = (fn: (p: PersonPrefs) => void) => {
 export const personNow = (): PersonPrefs | null => (active ? active.effective : null);
 
 const same = (a: PersonPrefs, b: PersonPrefs) => (Object.keys(a) as PersonKey[]).every(k => sameValue(a[k], b[k]));
+// Whether there are subtitles, and in which language: said in Settings, on whatever device, it is newer than the
+// last ones picked by hand in the player, which would go before it (subTracks.ts autoPick). They are forgotten
+// with it: here in `apply`, on the profile in `push`.
+const ABOUT_SUBS: PersonKey[] = ['subsDefault', 'subLang'];
 const apply = (who: Person, rec: PersonRecord, effective: PersonPrefs) => {
   const changed = !same(who.effective, effective);
+  if (ABOUT_SUBS.some(k => effective[k] !== who.effective[k])) savePrefs({lastSubSet: false});
   // (how a file plays here was answered for the old one: a sound sent out as it is would come up silent, and
   // the player would take that for something this TV cannot do, for a month)
   if (effective.surround !== who.effective.surround) forgetMemo('/api/item/');
@@ -80,14 +85,10 @@ const inTurn = (who: Person, job: () => Promise<void>) => {
   return (who.line = who.line.then(run, run));
 };
 
-// Whether there are subtitles, and in which language, is said in Settings: newer than the last ones picked by
-// hand in the player, which would go before it (subTracks.ts autoPick), and are forgotten with it.
-const aboutSubs = (keys: string[]) => keys.includes('subsDefault') || keys.includes('subLang');
-
 const push = async (who: Person, values: Partial<PersonPrefs>) => {
   if (!Object.keys(values).length) return;
   const {id} = who;
-  const prefs = aboutSubs(who.rec.dirty.filter(k => k in values)) ? {...values, subPick: null} : values;
+  const prefs = ABOUT_SUBS.some(k => k in values && who.rec.dirty.includes(k)) ? {...values, subPick: null} : values;
   try {
     const answer = await api.updateProfile(id, {prefs: prefs as Record<string, string | boolean | null>});
     // (left meanwhile: no longer owed all the same, or this box would send it again one day, over a newer choice)
@@ -194,7 +195,6 @@ export const setPersonPrefs = (values: Partial<PersonPrefs>) => {
   const who = active;
   const rec = (Object.keys(values) as PersonKey[]).reduce((r, k) => changePerson(r, k, values[k]!), who.rec);
   apply(who, rec, resolvePerson(null, rec).effective);
-  if (aboutSubs(Object.keys(values))) savePrefs({lastSubSet: false});
   if (who.queued) return;
   who.queued = true;
   inTurn(who, () => {

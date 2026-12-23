@@ -151,12 +151,13 @@ test('several settings in one press are one write to the profile, and one repain
 describe('subtitles once picked by hand in the player, and then Settings', () => {
   const tracks = ['English', 'Hebrew'].map(label => ({label, url: label}));
   // The next film, as the player starts it (parts/subtitles.ts), after `subPick` and then `chosen` in Settings.
-  const nextFilm = async (subPick: string, chosen: Parameters<typeof setPersonPref>) => {
+  const nextFilm = async (subPick: string, chosen: Parameters<typeof setPersonPref> | (() => void)) => {
     server.p1 = {subPick};
     await savePrefs({lastSubSet: true, lastSubLang: subPick === 'off' ? null : subPick, lastSubProfile: 'p1'});
-    setPersonPref(...chosen);
+    if (typeof chosen === 'function') chosen();
+    else setPersonPref(...chosen);
     await flush();
-    await answer(writes);
+    await answer(typeof chosen === 'function' ? reads : writes);
     const {index} = autoPick(tracks, await loadPrefs(), 'p1', server.p1.subPick as string | null);
     return index < 0 ? 'off' : tracks[index].label;
   };
@@ -166,6 +167,13 @@ describe('subtitles once picked by hand in the player, and then Settings', () =>
   test('off is off, on is on', async () => {
     expect(await nextFilm('en', ['subsDefault', false])).toBe('off');
     expect(await nextFilm('off', ['subsDefault', true])).toBe('English');
+  });
+  test('said on another device it holds here too', async () => {
+    const onThePhone = () => {
+      server.p1 = {subLang: 'he', subPick: null};
+      refreshPerson();
+    };
+    expect(await nextFilm('en', onThePhone)).toBe('Hebrew');
   });
   test('any other setting leaves them', async () => {
     expect(await nextFilm('he', ['subSize', 'XL'])).toBe('Hebrew');
