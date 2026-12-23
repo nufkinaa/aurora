@@ -127,6 +127,13 @@ const pictures = () => {
       await sleep(300);
     }
     add("A series page: its first 6 episode pictures", stills);
+    const { movies } = JSON.parse((await ask("/api/library", plain)).body.toString());
+    const found = [];
+    for (const m of movies.filter((x) => x.imdbId).slice(40, 46)) {
+      found.push(await ask(`/api/search?v=2&wait=1&commit=1&q=${encodeURIComponent(m.title)}`, plain));
+      await sleep(300);
+    }
+    add("A film searched by name: the whole answer, with what is like it", found);
     const s = await srv.snap();
     const asked = await srv.exec(path.join(__dirname, "inproc", "net-counts.js")); // calls to the outside, per host
     const f = saveJson(`firsts${weak ? "-weak" : ""}${label ? `-${label}` : ""}.json`, { at: new Date().toISOString(), ref: ref || "working tree", weak, net, pic, after, rows, asked, cpuMs: (s.cpuTotal.user + s.cpuTotal.system) / 1000 });

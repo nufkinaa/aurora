@@ -1396,6 +1396,11 @@ const search = async (q, opts = {}) => {
     const w = personMeant(Q, idx, null);
     if (w && w.t === 420) askPerson(w.name);
   }
+  // (and a title named in full: what is like it; similar.js makes a row once, whoever asks)
+  if (opts.wait && lives.some((x) => typeof x.then === "function") && src.canFetchSimilar()) {
+    const a = anchorOf(rank(Q, idx, { live: null, allow, pin: opts.pin || null, limit, type: opts.type || null, noSynopsis: true, typing: false }));
+    if (a && a.tier >= 1000 && a.doc.imdbId) Promise.resolve().then(() => src.similarFetch(a.doc.type, a.doc.imdbId)).catch(() => {});
+  }
   let live = null;
   if (lives.length) {
     const t0 = Date.now();
