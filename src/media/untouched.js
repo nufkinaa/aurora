@@ -150,7 +150,8 @@ const askedByPerson = (j) => !j.smart && !j.auto;
 //            returned: { watchAt, at } | null, list: Set<library id> }]
 //   pins     { id: { at, name, kind } } a film, a show or an episode
 //   soon     Set(id) the episodes somebody comes to next
-// → { days, idle, never, away, pinned, held, exempt, keepIds, suggestIds }
+// → { days, idle, never, away, pinned, held, exempt, keepIds, suggestIds, stayIds: the
+//     files that stay also where the title has another copy }
 const judge = ({ now, settings, items = [], plays = {}, boosts = {}, jobs = [], uploads = new Map(), people = [], pins = {}, soon = new Set(), norm = (p) => String(p || "") }) => {
   const s = readSettings(settings);
   const days = s.untouchedDays;
@@ -225,8 +226,9 @@ const judge = ({ now, settings, items = [], plays = {}, boosts = {}, jobs = [], 
       if (askedByPerson(j) && j.at) asked = newer(asked, { at: j.at, by: j.by || null });
       if (LIVE_JOB.has(j.status)) writing = j;
     }
-    const up = Math.max(uploads.get(at) || 0, ...[it.id, ...(it.copies || [])].map((id) => uploads.get(`id:${id}`) || 0));
-    if (up) landed = Math.max(landed, up);
+    // (files the admin put here, among a film's versions too: they go together)
+    const own = [it.id, ...(it.copies || [])].filter((id) => uploads.has(`id:${id}`) || (id === it.id && uploads.has(at)));
+    if (own.length) landed = Math.max(landed, uploads.get(at) || 0, ...own.map((id) => uploads.get(`id:${id}`) || 0));
     const all = [
       played && { kind: "played", at: played.at, by: nameOf(played.by) || played.by || null },
       landed && { kind: "arrived", at: landed },
@@ -234,7 +236,7 @@ const judge = ({ now, settings, items = [], plays = {}, boosts = {}, jobs = [], 
       back && { kind: "back", at: back.at, by: nameOf(back.by) || back.by || null },
     ].filter(Boolean);
     const last = all.reduce((a, b) => (!a || b.at > a.at ? b : a), null);
-    return { played, landed, asked, back, last, writing, upload: !!up };
+    return { played, landed, asked, back, last, writing, upload: own.length > 0, own };
   };
 
   const whyOf = (it, t) => {
@@ -267,10 +269,12 @@ const judge = ({ now, settings, items = [], plays = {}, boosts = {}, jobs = [], 
   const held = [];
   const exempt = { uploads: 0, mylist: 0 };
   const keepIds = new Set();
+  const stayIds = new Set();
   for (const it of items) {
     if (!(it.sizeBytes > 0)) continue;
     const t = touchOf(it);
     const pin = pinOf(it);
+    for (const id of pin ? [it.id, ...(it.copies || [])] : s.untouchedUploads ? [] : t.own) stayIds.add(id);
     if (pin) { keepIds.add(it.id); continue; }
     const forAway = kept.get(it.id);
     if (forAway) {
@@ -320,7 +324,7 @@ const judge = ({ now, settings, items = [], plays = {}, boosts = {}, jobs = [], 
   pinned.sort((a, b) => (b.at || 0) - (a.at || 0));
 
   const suggestIds = new Set([...idle, ...never].map((r) => r.id));
-  return { days, settings: s, idle, never, away, pinned, held, exempt, awayPeople, keepIds, suggestIds };
+  return { days, settings: s, idle, never, away, pinned, held, exempt, awayPeople, keepIds, suggestIds, stayIds };
 };
 
 // The totals the page shows: what can be chosen (not being played).

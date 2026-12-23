@@ -111,10 +111,10 @@ const safeTitles = ({ movies = [], shows = [], people = [], now = Date.now(), da
 // The extra copies from media/copies.js view() groups: every copy but the first
 // (copies.js sorts the one the app plays first, then the biggest). A title already
 // offered whole above (skipIds: its library ids) is left out: removing it takes
-// every copy anyway.
+// every copy anyway. `stay`: the files the admin keeps (untouched.js stayIds).
 //   → [{ key: "c:<ref>", kind: "copy", ref, name, quality, sizeBytes, keeps, inUse, why }]
 const height = (q) => parseInt(String(q || "").replace(/\D/g, ""), 10) || 0;
-const spareCopies = (groups = [], skipIds = new Set()) => {
+const spareCopies = (groups = [], skipIds = new Set(), stay = new Set()) => {
   const rows = [];
   for (const g of groups) {
     const copies = g.copies || [];
@@ -128,7 +128,7 @@ const spareCopies = (groups = [], skipIds = new Set()) => {
     for (const c of copies.slice(1)) {
       if (!c.ref || !(c.sizeBytes > 0)) continue;
       // the version somebody chose, or is in the middle of, is not a spare one
-      if (c.chosen || c.midway > 0) continue;
+      if (c.chosen || c.midway > 0 || stay.has(c.libraryId)) continue;
       const inUse = !!c.streaming;
       rows.push({
         key: `c:${c.ref}`, kind: "copy", ref: c.ref, name, cover: g.cover || null, quality: c.quality || null, fileName: c.fileName || null,
@@ -197,7 +197,7 @@ const gather = ({ days = DEFAULT_DAYS, now = Date.now() } = {}) => {
   const skip = new Set(safe.filter((r) => r.kind === "movie").flatMap((r) => r.ids));
   // (a copy on a drive that is away is no copy to be left with)
   const away = (c) => { const e = c.libraryId && scanner.resolve(c.libraryId); return !!e && isDown(e.path); };
-  const duplicates = spareCopies(groups.filter((g) => g.copies.length > 1 && !g.copies.some(away)), skip);
+  const duplicates = spareCopies(groups.filter((g) => g.copies.length > 1 && !g.copies.some(away)), skip, u ? u.stayIds : undefined);
   const a = totalsOf(safe);
   const b = totalsOf(duplicates);
   const idle = u ? u.idle : [];

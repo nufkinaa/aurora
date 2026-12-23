@@ -240,6 +240,25 @@ test("a film with the admin's own file among its versions is the admin's: removi
   for (const k of Object.keys(uploads)) delete uploads[k];
 });
 
+test("\"Always keep it\" and \"Files I added myself\" hold for a second copy too", async () => {
+  const untouched = S("media/untouched");
+  const spare = async () => (await call("GET", "/api/admin/library/freeup?days=60")).body.duplicates.map((x) => x.fileName);
+  assert.deepEqual(await spare(), ["B Twice Film 720p.mkv"]);
+  untouched.pin(ids.twiceA, true, { name: "Twice Film", kind: "movie" });
+  assert.deepEqual(await spare(), [], "kept is never offered");
+  untouched.pin(ids.twiceA, false);
+  untouched.noteUpload(paths.twiceB);
+  assert.deepEqual(await spare(), [], "the admin's own file");
+  untouched.setSettings({ untouchedUploads: true });
+  assert.deepEqual(await spare(), ["B Twice Film 720p.mkv"], "offered when the admin says so");
+  untouched.setSettings({ untouchedUploads: false });
+  const { uploads } = untouched._internals.data();
+  for (const k of Object.keys(uploads)) delete uploads[k];
+  untouched.noteUpload(paths.twiceA);
+  assert.deepEqual(await spare(), ["B Twice Film 720p.mkv"], "the download beside the admin's own file is a second copy");
+  for (const k of Object.keys(uploads)) delete uploads[k];
+});
+
 test("the list: finished by everyone who started it, on nobody's My List, old enough — plus the extra copy; with the forecast", async () => {
   const r = await call("GET", "/api/admin/library/freeup?days=60");
   assert.equal(r.status, 200, JSON.stringify(r.body));
