@@ -10,8 +10,10 @@ jest.mock('react-native', () => ({
   NativeModules: {AuroraHomeScreen: {setWatchNext: (...a: Any[]) => mockNext(...a), setChannel: (...a: Any[]) => mockRow(...a), clear: () => Promise.resolve(true)}},
 }));
 jest.mock('../../src/api', () => ({...jest.requireActual('../../src/api'), api: {myDownloads: (p: string) => mockAsked(p)}}));
+let mockLine = true;
+jest.mock('../../src/realtime', () => ({isOpen: () => mockLine}));
 
-import {clearHomeScreen, onDownloadGone, onDownloadLanded, syncHomeScreen} from '../../src/homeScreen';
+import {clearHomeScreen, onDownloadGone, onDownloadLanded, onLineBack, syncHomeScreen} from '../../src/homeScreen';
 
 const film = (id: string, more: object = {}) => ({id, type: 'movie', title: `Film ${id}`, cover: `/img/${id}`, ...more});
 const rowsOf = (going: Any[], picks: Any[] = []): Any[] => [
@@ -35,6 +37,7 @@ beforeEach(() => {
   now += 60 * 60 * 1000;
   clearHomeScreen();
   mockJobs = [];
+  mockLine = true;
   [mockRow, mockNext, mockAsked].forEach(f => f.mockClear());
 });
 afterEach(() => jest.restoreAllMocks());
@@ -77,6 +80,24 @@ test('in between the socket says what landed, what was opened and what was taken
   expect(shown()).toEqual(['Film m1', 'New: New e']);
   onDownloadGone('e');
   expect(shown()).toEqual(['Film m1']);
+});
+
+test('what landed while the socket was down is on the row at the next return to Home, not ten minutes later', async () => {
+  await home(rowsOf([film('m1')]));
+  mockLine = false; // (the TV slept)
+  mockJobs = [landed('f')];
+  now += 60 * 1000;
+  await home(rowsOf([film('m1')])); // awake again, and its socket not yet
+  expect(shown()).toEqual(['Film m1', 'New: New f']);
+  mockJobs = [landed('g'), landed('f', {seenAt: new Date(now).toISOString()})];
+  mockLine = true;
+  onLineBack();
+  now += 60 * 1000;
+  await home(rowsOf([film('m1')]));
+  expect(shown()).toEqual(['Film m1', 'New: New g']);
+  now += 60 * 1000;
+  await home(rowsOf([film('m1')]));
+  expect(mockAsked).toHaveBeenCalledTimes(3);
 });
 
 test('the last film is finished and there is nothing else to show: the row is emptied', async () => {

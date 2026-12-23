@@ -13,6 +13,7 @@ import {Linking, NativeModules} from 'react-native';
 import {api, assetUrl, getBaseUrl, getSession, getToken, HeroItem, HomeRow, MyDownload} from './api';
 import {lyingPictures} from './cardArt';
 import {registerProfileCache} from './profileScope';
+import {isOpen} from './realtime';
 
 type Native = {
   setWatchNext: (items: object[], base: string | null, session: string | null) => Promise<number>;
@@ -63,7 +64,7 @@ let lastConfig = '';
 let lastRows: HomeRow[] | null = null;
 let lastProfile: string | null = null;
 // Every download of the household, up to 200, and when they were read. Too much to read at each return to Home;
-// in between the socket says what landed, was opened or went (SessionWiring.tsx).
+// in between the socket says what landed, was opened or went (SessionWiring.tsx), as long as it is open.
 const NO_JOBS = {all: [] as MyDownload[], at: 0};
 let lastJobs = NO_JOBS;
 const JOBS_MS = 10 * 60 * 1000;
@@ -199,7 +200,7 @@ export function syncHomeScreen(rows: HomeRow[] | undefined, profileId?: string) 
   // cannot be read, the last list known stands in.
   const pid = lastProfile;
   if (!pid) return writeChannel(rows, cont);
-  if (Date.now() - lastJobs.at < JOBS_MS) return writeChannel(rows, cont);
+  if (isOpen() && Date.now() - lastJobs.at < JOBS_MS) return writeChannel(rows, cont);
   api
     .myDownloads(pid)
     .then(jobs => {
@@ -287,6 +288,10 @@ export function onDownloadGone(id: string) {
   const left = lastJobs.all.filter(j => j.id !== id);
   if (left.length < lastJobs.all.length) known(left);
 }
+/** The socket opened: it said nothing of what happened before, so the next return to Home reads the list. */
+export const onLineBack = () => {
+  lastJobs = {...lastJobs, at: 0};
+};
 
 // The Settings switch "Tell me when a download lands" (storage.ts downloadNotices,
 // this box's) AND the person's "Tell me when it's ready" (personPrefs.ts
