@@ -151,7 +151,7 @@ router.post("/api/auth/login", async (req, res) => {
     ok: true,
     user: result.user,
     profile: result.profile,
-    profileToken: profiles.issueToken(result.profileId),
+    profileToken: tokenFor(req, result.profileId, sid),
     session: sid, // the TV stores this and sends it as X-Session
     mustReset: !!result.mustReset,
   });
@@ -362,7 +362,7 @@ router.post("/api/auth/password", async (req, res) => {
   const others = sessions.revokeAllExcept(id, s.sessionKey, { web: !(signOutOthers || forgot) });
   const { clientId } = req.body || {}; // (a page that does not say which it is would put itself out)
   if (clientId) resetgate.tellSignedOut(id, clientId, { web: true });
-  res.json({ ok: true, token: profiles.issueToken(id), ...(others ? { signedOutOthers: others } : {}) });
+  res.json({ ok: true, token: tokenFor(req, id), ...(others ? { signedOutOthers: others } : {}) });
 });
 
 // Exchange my session for a profile unlock token: the session was minted by the very
@@ -373,7 +373,7 @@ router.post("/api/auth/profile-token", (req, res) => {
   profiles.recordAccess(s.profile.id, {
     ip: realtime.clientIp(req), device: deviceOf(req),
   });
-  res.json({ ok: true, profileId: s.profile.id, token: profiles.issueToken(s.profile.id) });
+  res.json({ ok: true, profileId: s.profile.id, token: tokenFor(req, s.profile.id) });
 });
 
 // "Sessions on my profile" — list and revoke (the key is the sha256 handle,
@@ -395,7 +395,10 @@ router.delete("/api/auth/sessions/:key", (req, res) => {
   if (profiles.kidsOf(s.profile.id)) return res.status(403).json({ error: CHILD_NO, childMode: true });
   const mine = sessions.listFor(s.profile.id).some((r) => r.key === req.params.key);
   if (!mine) return res.status(404).json({ error: "not found" });
-  sessions.revoke(req.params.key);
+  // (the unlock token that device holds, too: where faces are picked freely, a TV went on with it)
+  for (const t of sessions.tokensOf(req.params.key)) profiles.revokeToken(t);
+  sessions.revoke(req.params.key, { remember: true });
+  resetgate.tellSignedOut(s.profile.id);
   res.json({ ok: true });
 });
 
@@ -459,7 +462,7 @@ router.post("/api/auth/device/poll", (req, res) => {
     ok: true,
     user: profiles.signinPub(p),
     profile: profiles.pub(p),
-    profileToken: profiles.issueToken(p.id),
+    profileToken: tokenFor(req, p.id, sid),
     session: sid, // the TV stores this and sends it as X-Session
     mustReset: profiles.resetDue(p.id),
     ...(profiles.setupDue(p.id) ? { passwordSetup: true } : {}),
@@ -561,11 +564,12 @@ const googleOutcomeFor = (info, req, intent = "signin") => {
   if (prof) {
     const setup = profiles.requirePasswordSetup(prof.id);
     if (setup) authlog.add("password-setup-asked", { profileId: prof.id, via: "google" });
+    const session = newSession(req, prof.id, "google");
     return {
-      session: newSession(req, prof.id, "google"),
+      session,
       user: profiles.signinPub(prof),
       profile: profiles.pub(prof),
-      profileToken: profiles.issueToken(prof.id),
+      profileToken: tokenFor(req, prof.id, session),
       mustReset: profiles.resetDue(prof.id),
       ...(setup ? { passwordSetup: true } : {}),
     };
@@ -1051,7 +1055,7 @@ router.post("/api/auth/reset/complete", async (req, res) => {
     ok: true,
     user: profiles.signinPub(p),
     profile: profiles.pub(p),
-    profileToken: profiles.issueToken(p.id),
+    profileToken: tokenFor(req, p.id, sid),
     session: sid,
     mustReset: false,
     signedOutOthers: others,

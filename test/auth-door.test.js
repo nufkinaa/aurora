@@ -279,6 +279,31 @@ test("one address cannot use up everybody's Google sign-ins on the website", asy
 
 // ---------- signed out means out ----------
 
+test("a TV signed out from the list of devices is out, on a server where faces are picked freely too", async () => {
+  await withServer("open", async (call) => {
+    await addProfile("p-dan", { username: "dan", password: "dans-pass" });
+    const phone = (await call("POST", "/api/auth/login", { username: "dan", password: "dans-pass" }, PHONE)).body;
+    const tv = (await call("POST", "/api/auth/login", { username: "dan", password: "dans-pass" }, TV)).body;
+    const again = (await call("POST", "/api/auth/profile-token", {}, { ...TV, "X-Session": tv.session })).body;
+    const asTv = (token) => ({ ...TV, "X-Session": tv.session, "X-Profile-Token": token });
+    const asPhone = { ...PHONE, "X-Session": phone.session, "X-Profile-Token": phone.profileToken };
+    for (const t of [tv.profileToken, again.token]) assert.equal((await call("GET", "/api/profiles/p-dan/state", null, asTv(t))).status, 200);
+    const heard = [];
+    realtime.clients.set("tv", { id: "tv", app: "tv", profile: "p-dan", profileId: "p-dan", ws: { readyState: 1, profileId: "p-dan", authed: true, send: (m) => heard.push(JSON.parse(m).type), close() {} } });
+
+    const row = (await call("GET", "/api/auth/sessions", null, asPhone)).body.sessions.find((s) => !s.current);
+    assert.equal((await call("DELETE", `/api/auth/sessions/${row.key}`, null, asPhone)).status, 200);
+
+    assert.deepEqual(heard, ["profile_signed_out"], "its screen is told, not left standing");
+    for (const t of [tv.profileToken, again.token]) {
+      assert.equal((await call("GET", "/api/profiles/p-dan/state", null, asTv(t))).status, 401);
+      const lib = await call("GET", "/api/library", null, asTv(t));
+      assert.deepEqual([lib.status, lib.body.signedOut], [401, true]);
+    }
+    assert.equal((await call("GET", "/api/profiles/p-dan/state", null, asPhone)).status, 200, "the phone that did it goes on");
+  });
+});
+
 test("the admin's new password puts every device out, also where faces are picked freely", async () => {
   await withServer("open", async (call) => {
     await addProfile("p-dan", { username: "dan", password: "dans-pass" });

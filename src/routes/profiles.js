@@ -106,6 +106,7 @@ router.post("/api/profiles/:id/unlock", async (req, res) => {
   try {
     const raw = profiles.list().find((x) => x.id === req.params.id);
     if (raw) signin = authz.wallSession(req, res, raw, { ...whoIs(req), via: "unlock" });
+    if (signin) sessionsLib().holdToken(signin.session, result.token);
   } catch {}
   res.json({ ...result, ...signin });
 });
@@ -150,7 +151,7 @@ router.post("/api/profiles/:id/password", gate, async (req, res) => {
   sessionsLib().revokeAllExcept(id, me && me.profile.id === id ? me.sessionKey : null, { web: true });
   const { clientId } = req.body || {}; // (a page that does not say which it is would put itself out)
   if (clientId) require("../lib/resetgate").tellSignedOut(id, clientId, { web: true });
-  res.json({ ...result, ...(newPassword ? { token: profiles.issueToken(id) } : {}) });
+  res.json({ ...result, ...(newPassword ? { token: authz.tokenFor(req, id) } : {}) });
 });
 
 // Asking for a profile does NOT create one: anyone who can reach the gate can post
@@ -1167,7 +1168,7 @@ router.post("/api/profiles/:id/signout-everywhere", gate, async (req, res) => {
   }
   profiles.revokeTokensFor(id);
   const told = require("../lib/resetgate").tellSignedOut(id, (req.body || {}).clientId);
-  res.json({ ok: true, ended, told, token: profiles.issueToken(id) });
+  res.json({ ok: true, ended, told, token: authz.tokenFor(req, id) });
 });
 
 // Test-only: the PIN attempt limiter (test/kids.test.js).

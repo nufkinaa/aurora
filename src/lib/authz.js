@@ -135,6 +135,13 @@ const trustedForReset = (s, now = Date.now()) => {
   return { ok: true, why: "trusted" };
 };
 
+// An unlock token for the device that has just signed in with `sid`, or that asks as this
+// profile: it ends when that sign-in is ended from the list of devices.
+const tokenFor = (req, id, sid = null) => {
+  const s = sid ? null : sessionFor(req);
+  return sessions.holdToken(sid || (s && s.profile.id === id ? s.sessionKey : ""), profiles.issueToken(id));
+};
+
 // May this request touch this profile's data? Only "closed" mode asks for a session.
 const profileAllowed = (req, profileId) => {
   if (authmodeLib().get() !== "closed") return true;
@@ -162,6 +169,7 @@ module.exports = {
   clearSessionCookie,
   renewCookie,
   sessionFor,
+  tokenFor,
   profileAllowed,
   askerId,
 };

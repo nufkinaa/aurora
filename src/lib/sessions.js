@@ -23,6 +23,7 @@ const TOUCH_EVERY_MS = 5 * 60 * 1000;
 const COOKIE_AGAIN_MS = 7 * 24 * 3600 * 1000;
 
 const hash = (sid) => crypto.createHash("sha256").update(sid).digest("hex");
+const keyOf = (sidOrKey) => (sidOrKey.length === 64 && store.data[sidOrKey] ? sidOrKey : hash(sidOrKey));
 
 // `kind`: "web" | "phone" | "tv", what asked for it (authz.appKind).
 // `via`: how the person proved who they are: "password", "google", "claim", "reset",
@@ -81,15 +82,27 @@ const cookieDue = (sid) => {
   return true;
 };
 
-const revoke = (sidOrKey) => {
-  const key = sidOrKey.length === 64 && store.data[sidOrKey] ? sidOrKey : hash(sidOrKey);
+// The unlock tokens a signed-in device was given (authz.tokenFor), in memory as the tokens
+// themselves are: signed out from the list of devices, a TV must not go on with its token.
+const held = new Map(); // key -> [tokens]
+const holdToken = (sidOrKey, token) => {
+  const key = keyOf(sidOrKey);
+  if (store.data[key]) held.set(key, [...(held.get(key) || []), token]);
+  return token;
+};
+const tokensOf = (key) => held.get(key) || [];
+
+const revoke = (sidOrKey, { remember = false } = {}) => {
+  const key = keyOf(sidOrKey);
   const existed = !!store.data[key];
   delete store.data[key];
+  held.delete(key);
+  if (remember) ended.set(key, Date.now());
   store.save();
   return existed;
 };
 
-// Sessions the ADMIN ended (Kick, Reset password), remembered for a while by their
+// Sessions ended from elsewhere (Kick, Reset password, the list of devices), remembered for a while by their
 // stored key (the sha256, never a usable id): outside sign-in mode "closed" a dead
 // session looks like no session at all (see profiles.tokenEnded). RAM only.
 const ended = new Map(); // key -> when
@@ -106,6 +119,7 @@ const revokeAllFor = (profileId, { remember = false } = {}) => {
   for (const [key, row] of Object.entries(store.data)) {
     if (row.profileId === profileId) {
       delete store.data[key];
+      held.delete(key);
       if (remember) ended.set(key, Date.now());
       n++;
     }
@@ -127,10 +141,10 @@ const isWeb = (row) => (row.kind ? row.kind === "web" : !!(row.device && row.dev
 // Every session of a profile but one (the device that just changed the
 // password keeps its own); `web`: only the browsers'. -> how many ended.
 const revokeAllExcept = (profileId, keepSid, { web = false } = {}) => {
-  const keep = keepSid ? (keepSid.length === 64 && store.data[keepSid] ? keepSid : hash(keepSid)) : null;
+  const keep = keepSid ? keyOf(keepSid) : null;
   let n = 0;
   for (const [key, row] of Object.entries(store.data)) {
-    if (row.profileId === profileId && key !== keep && (!web || isWeb(row))) { delete store.data[key]; ended.set(key, Date.now()); n++; }
+    if (row.profileId === profileId && key !== keep && (!web || isWeb(row))) { delete store.data[key]; held.delete(key); ended.set(key, Date.now()); n++; }
   }
   if (n) store.save();
   return n;
@@ -155,8 +169,8 @@ const listFor = (profileId) =>
 const prune = () => {
   const now = Date.now();
   for (const [key, row] of Object.entries(store.data)) {
-    if (row.expiresAt < now) delete store.data[key];
+    if (row.expiresAt < now) { delete store.data[key]; held.delete(key); }
   }
 };
 
-module.exports = { create, get, cookieDue, revoke, revokeAllFor, revokeAllExcept, wasEnded, listFor, _internals: { hash, store, TTL_MS, VISIT_MS, prune, ended } };
+module.exports = { create, get, cookieDue, holdToken, tokensOf, revoke, revokeAllFor, revokeAllExcept, wasEnded, listFor, _internals: { hash, store, TTL_MS, VISIT_MS, prune, ended } };
