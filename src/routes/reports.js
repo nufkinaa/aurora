@@ -131,7 +131,9 @@ router.post("/api/reports", (req, res) => {
   const b = req.body || {};
   const text = clean(b.text, 2000);
   if (!text) return res.status(400).json({ error: "say what went wrong" });
-  const report = add({ text, profile: b.profile, context: b.context, ip: realtime.clientIp(req), req });
+  // (where everybody signs in, the sign-in says whose it is; elsewhere the page does)
+  const s = require("../lib/authmode").get() === "closed" ? require("../lib/authz").sessionFor(req) : null;
+  const report = add({ text, profile: s ? s.profile.name : b.profile, context: b.context, ip: realtime.clientIp(req), req });
   res.json({ ok: true, id: report.id });
 });
 

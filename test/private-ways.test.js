@@ -227,3 +227,9 @@ test("where everybody signs in, a socket is called by its own person's name, wha
   assert.deepEqual(avi.said.find((m) => m.type === "party_created").party.members.map((m) => m.name), ["avi"]);
   avi.close();
 });
+
+test("where everybody signs in, a report is of the one who sent it", async () => {
+  settings.data.authMode = "closed";
+  await post("/api/reports", { text: "it stutters", profile: "dana" }, { Cookie: `aurora_session=${sessions.create("avi", { kind: "web" })}` });
+  assert.deepEqual(S("routes/reports").open().filter((r) => r.text === "it stutters").map((r) => [r.by, r.profile]), [["avi", "avi"]]);
+});
