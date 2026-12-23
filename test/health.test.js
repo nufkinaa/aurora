@@ -346,6 +346,27 @@ test("looplag: a blocked loop shows up in the window, and the window rolls", asy
   }
 });
 
+test("looplag: a loop held again and again, free for a moment in between, is not a quiet one", async () => {
+  const lag = require("../src/lib/looplag");
+  const hold = () => { const t0 = Date.now(); while (Date.now() - t0 < 400) {} };
+  const turn = () => new Promise((r) => setImmediate(r));
+  lag.start();
+  try {
+    await new Promise((r) => setTimeout(r, 60));
+    lag._roll();
+    for (let i = 0; i < 4; i++) {
+      hold();
+      await turn();
+      // (its only samples are its stalls: the shortest is not the machine's clock)
+      assert.ok(lag.read().maxMs >= 250, `held ${i + 1} times, reads ${lag.read().maxMs} ms`);
+      if (i) lag._roll(); // …and with one turn in a whole window there is no sample at all
+    }
+    assert.ok(lag.read().maxMs >= 250, "the finished window keeps it");
+  } finally {
+    lag.stop();
+  }
+});
+
 test("the ping URL must be http(s); requiring the module starts no timers", () => {
   assert.equal(validPingUrl("https://hc-ping.com/abc"), true);
   assert.equal(validPingUrl("http://10.0.0.5:8000/ping/abc"), true);
