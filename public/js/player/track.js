@@ -135,6 +135,7 @@ export const addTrack = (player) => {
   };
   const go = (sec) => {
     const from = wasAt;
+    player.restAt(null);
     player.seekTo(sec, { viewer: true, click: true });
     if (Math.abs(sec - from) >= SLIP_S && !player.seekLocked()) {
       player.note("", { label: `Back to ${fmtClock(from)}`, ui: "player.undoseek", run: () => player.seekTo(from, { viewer: true, click: true }) });
@@ -159,6 +160,7 @@ export const addTrack = (player) => {
     clearTimeout(player.seekDebounce);
     updateScrubber();
     showTip(frac, frac * d);
+    player.restAt(frac * d);
     player.showControls();
   });
   scrubber.addEventListener("pointerup", (e) => {
@@ -189,9 +191,11 @@ export const addTrack = (player) => {
     if (!d) return;
     player.scrubHover = true;
     showTip(fracAt(e), fracAt(e) * d);
+    player.restAt(fracAt(e) * d);
   });
   scrubber.addEventListener("mouseleave", () => {
     player.scrubHover = false;
+    player.restAt(null);
     if (!player.scrubDragging) tip.classList.add("hidden");
   });
 

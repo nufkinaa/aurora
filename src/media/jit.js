@@ -1532,14 +1532,14 @@ const warmSegment = (dir, job, input, k, now = Date.now()) => {
   if (fs.existsSync(segPath(dir, k, input.fmt))) return "ready";
   if (covering(job, k)) return "coming";
   for (const run of job.runs) if (k >= run.fromSeg && k < run.nextSeg) return "coming"; // on its way to disk
-  if (job.producers.length) return "busy";
+  if (job.producers.length && !speculative(job)) return "busy";
   if (job.enc) {
     // Speculative work never takes room a viewer could want: only while nothing at all
     // is being encoded (cpuwork's viewer registry, any other warm-up), not while the
     // viewers' encoders are behind real time (encbudget), and only if it fits the
     // machine's memory. Once running it is counted against nobody and is the first thing
     // stopped.
-    if (encodeCount() + outsideEncodes() > 0 || viewerEncodes() > 0) return "refused";
+    if (encodeCount(job) + outsideEncodes() > 0 || viewerEncodes() > 0) return "refused";
     if (budget.overloaded()) return "refused";
     input = { ...input, enc: job.encArgs || (job.encArgs = input.enc) };
     if (input.enc.cost > 0 && !(job.cost > 0)) job.cost = input.enc.cost;
@@ -1549,6 +1549,7 @@ const warmSegment = (dir, job, input, k, now = Date.now()) => {
   while (warmStarts.length && now - warmStarts[0] > 60000) warmStarts.shift();
   if (warmStarts.length >= WARM_MAX_PER_MIN) return "throttled";
   warmStarts.push(now);
+  park(dir, job, "a warm-up for a spot that is no longer the one"); // (the pointer moved on along the line)
   const run = startProducer(dir, job, input, k, { quiet: true });
   run.warm = k + WARM_AHEAD * (job.per || 1);
   return "started";

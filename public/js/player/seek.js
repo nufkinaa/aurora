@@ -274,6 +274,27 @@ export const addSeek = (player) => {
     } catch {}
     return false;
   };
+  // The pointer rests on a spot of the line, or a finger holds it there: the server makes that
+  // piece now, not after the press (&warm=1: nothing comes back, bounded by jit.warmSegment).
+  const REST_MS = 150;
+  let restTimer = null;
+  let rested = null; // the last piece asked for
+  player.restAt = (sec) => {
+    clearTimeout(restTimer);
+    restTimer = sec == null ? null : setTimeout(() => {
+      try {
+        if (player.exited || !player.hls || !player.jitMode || isTorrent || seekLocked() || seekBuffered(sec)) return;
+        const lv = player.hls.levels[player.hls.loadLevel];
+        const t = sec - player.clockBase;
+        const f = lv.details.fragments.find((x) => x.start <= t && x.start + x.duration > t);
+        if (!f || f.url === rested) return;
+        rested = f.url;
+        const u = new URL(f.url, location.href);
+        u.searchParams.set("warm", "1");
+        fetch(u.href, { cache: "no-store", priority: "low" }).catch(() => {});
+      } catch {}
+    }, REST_MS);
+  };
   const seekTo = player.seekTo = (sec, { viewer = false, click = false } = {}) => {
     if (seekLocked()) return; // scrubber retargets wait for the landing too
     // (stall recovery) a seek is the viewer's own business: whatever was being

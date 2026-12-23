@@ -296,7 +296,11 @@ const main = async () => {
                     };
                     v.requestVideoFrameCallback(on);
                   }, target);
-                  await page.mouse.click(box.x + box.width * part, box.y + box.height / 2);
+                  await page.mouse.move(box.x + box.width * part - 3, box.y + box.height / 2);
+                  await page.mouse.move(box.x + box.width * part, box.y + box.height / 2);
+                  if (HOVER > 0) await sleep(HOVER);
+                  await page.mouse.down();
+                  await page.mouse.up();
                   const ok = await page.waitForFunction(() => window.__seek.moving != null, null, { timeout: 40000 }).then(() => true, () => false);
                   const r = await page.evaluate(() => window.__seek);
                   await sleep(1500);
