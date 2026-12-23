@@ -10,7 +10,7 @@
 // Without `all` it presses one of a kind: one card of a row, and what is the same everywhere
 // (the dock, a card's menu, the sheet to share from) once over all pages, kept in `seen`.
 "use strict";
-const { wear } = require("./webkit");
+const { wear } = require("./apple");
 const { shortTargets } = require("./finger");
 
 // ---------- in the page ----------

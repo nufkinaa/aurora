@@ -1,5 +1,5 @@
 // Every control of the website, pressed with a finger, as an iPhone and an iPad press it
-// (press.js, webkit.js, pages.js). None may do nothing, fail, lie under something, be smaller
+// (press.js, apple.js, pages.js). None may do nothing, fail, lie under something, be smaller
 // than a fingertip, or lead to where Back does not come back from.
 // The pages are dealt out over press-1.test.js … so that the runners share them.
 //
@@ -11,7 +11,7 @@
 const assert = require("node:assert/strict");
 const { suite } = require("../helpers");
 const world = require("./made-up");
-const kit = require("./webkit");
+const kit = require("./apple");
 const { press } = require("./press");
 
 const { PRESS: only, PRESS_ALL: all, PRESS_LOG, PRESS_SHOTS } = process.env;
