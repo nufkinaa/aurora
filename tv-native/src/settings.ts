@@ -1,10 +1,10 @@
 // What the TV's Settings and the phone's share: reading and saving the choices, whose recommendations
 // come in, and the answers there are to each question about subtitles.
-import {useCallback, useEffect, useRef, useState} from 'react';
+import {useCallback, useEffect, useState} from 'react';
 import {api, HouseholdSettings} from './api';
 import {householdChanged} from './householdLive';
-import {PERSON_KEYS, PersonKey} from './personPrefs';
-import {onPersonPrefs, personNow, refreshPerson, setPersonPref} from './personSync';
+import {readPerson} from './personPrefs';
+import {onPersonPrefs, personNow, refreshPerson, setPersonPrefs} from './personSync';
 import {loadPrefs, Prefs, PREFS_DEFAULTS, savePrefs} from './storage';
 import {SubStyle} from './subStyle';
 import {showToast} from './toast';
@@ -19,15 +19,11 @@ export function usePrefs() {
     refreshPerson();
     return onPersonPrefs(person => setPrefs(cur => ({...cur, ...person})));
   }, []);
-  const now = useRef(prefs);
-  now.current = prefs;
   const save = useCallback((values: Partial<Prefs>) => {
-    const next = {...now.current, ...values};
-    now.current = next;
-    setPrefs(next);
-    const keys = Object.keys(values) as (keyof Prefs)[];
-    for (const k of keys) if ((PERSON_KEYS as string[]).includes(k)) setPersonPref(k as PersonKey, values[k] as never);
-    if (keys.some(k => !(PERSON_KEYS as string[]).includes(k))) savePrefs(next);
+    setPrefs(cur => ({...cur, ...values}));
+    const theirs = readPerson(values);
+    if (Object.keys(theirs).length) setPersonPrefs(theirs);
+    if (Object.keys(values).some(k => !(k in theirs))) loadPrefs().then(box => savePrefs({...box, ...values}));
     if (values.usageStats !== undefined) setUsageEnabled(values.usageStats);
   }, []);
   return {prefs, save};

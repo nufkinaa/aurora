@@ -1,0 +1,113 @@
+// A setting changed while the server is still busy with the one before (src/personSync.ts): what is on the
+// screen, what the profile ends up with, and what this box remembers.
+const store: Map<string, string> = require('./async-storage-stub').__store;
+const storage = require('./async-storage-stub').default;
+
+import {api} from '../../src/api';
+import * as sync from '../../src/personSync';
+
+const {_personInternals, enterPerson, leavePerson, onPersonPrefs, personNow, refreshPerson, setPersonPref} = sync;
+type Said = Record<string, unknown>;
+type Ask = {id: string; prefs?: Said; answer: (() => void) | null; drop: () => void};
+const flush = async () => {
+  for (let i = 0; i < 12; i++) await new Promise<void>(r => setTimeout(() => r(), 0));
+};
+const record = (id = 'p1') => JSON.parse(store.get(`aurora.person.${id}`)!);
+
+// A server that answers when the test says so. It writes and reads as the request gets there, as the real one.
+let server: Record<string, Said>;
+let reads: Ask[];
+let writes: Ask[];
+beforeEach(async () => {
+  store.clear();
+  _personInternals.reset();
+  server = {p1: {}, p2: {}};
+  reads = [];
+  writes = [];
+  const later = (list: Ask[], ask: Omit<Ask, 'answer' | 'drop'>, act: () => unknown) =>
+    new Promise((done, fail) => {
+      const said = act();
+      list.push({...ask, answer: () => done(said), drop: () => fail(new Error('down'))});
+    });
+  jest.spyOn(api, 'profiles').mockImplementation((() => later(reads, {id: ''}, () => Object.entries(server).map(([id, prefs]) => ({id, prefs: {...prefs}})))) as never);
+  jest.spyOn(api, 'updateProfile').mockImplementation(((id: string, {prefs}: {prefs: Said}) =>
+    later(writes, {id, prefs}, () => {
+      Object.assign(server[id], prefs);
+      return {id, prefs: {...server[id]}};
+    })) as never);
+  enterPerson('p1');
+  await flush();
+  reads.shift()!.answer!();
+  await flush();
+});
+afterEach(() => jest.restoreAllMocks());
+const answer = async (list: Ask[]) => {
+  list.shift()!.answer!();
+  await flush();
+};
+
+test('Off, On and Off again at once: the profile and the screen end on the last one, whichever answer is late', async () => {
+  setPersonPref('autoplayNext', false);
+  setPersonPref('autoplayNext', true);
+  setPersonPref('autoplayNext', false);
+  await flush();
+  while (writes.length) {
+    writes.pop()!.answer!(); // (the newest first: the older ones are late)
+    await flush();
+    expect(personNow()!.autoplayNext).toBe(false);
+  }
+  expect(server.p1).toEqual({autoplayNext: false});
+  expect(record()).toMatchObject({v: {autoplayNext: false}, dirty: []});
+});
+
+test('pressed as Settings opens: the answer from before the press does not put the old one back', async () => {
+  server.p1 = {skipIntros: false};
+  refreshPerson(); // the page opens, and asks
+  await flush();
+  setPersonPref('skipIntros', true);
+  await flush();
+  if (writes.length) await answer(writes);
+  await answer(reads);
+  expect(personNow()!.skipIntros).toBe(true);
+  while (writes.length) await answer(writes);
+  expect(server.p1).toEqual({skipIntros: true});
+  expect(personNow()!.skipIntros).toBe(true);
+});
+
+test('a write that waits its turn is not sent as the next person', async () => {
+  setPersonPref('usageStats', false);
+  await flush();
+  setPersonPref('subLang', 'he');
+  leavePerson();
+  enterPerson('p2');
+  await flush();
+  await answer(writes);
+  expect(writes).toEqual([]);
+  expect(record()).toMatchObject({v: {subLang: 'he'}, dirty: ['subLang']}); // (still owed: sent when they are back)
+});
+
+test('several settings in one press are one write to the profile, and one repaint', async () => {
+  const seen = jest.fn();
+  onPersonPrefs(seen);
+  sync.setPersonPrefs({subBg: 'box', subOpacity: 50, nightMode: true});
+  await flush();
+  expect(writes.map(w => w.prefs)).toEqual([{subBg: 'box', subOpacity: 50, nightMode: true}]);
+  await answer(writes);
+  expect(seen).toHaveBeenCalledTimes(1);
+});
+
+test('nothing changed is nothing written to the box', async () => {
+  setPersonPref('subLang', 'he');
+  await flush();
+  await answer(writes);
+  const wrote = jest.spyOn(storage, 'setItem');
+  refreshPerson();
+  await flush();
+  await answer(reads);
+  leavePerson();
+  enterPerson('p1');
+  await flush();
+  await answer(reads);
+  expect(personNow()!.subLang).toBe('he');
+  expect(wrote).not.toHaveBeenCalled();
+});

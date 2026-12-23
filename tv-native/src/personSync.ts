@@ -7,9 +7,9 @@
 //                     asked and its values win. The first time a person is
 //                     seen on this box, the box's old per-TV choices are
 //                     offered to their profile (the one-time move).
-//   setPersonPref     a change made here: applied and remembered at once,
-//                     then written to the profile. If that fails it stays
-//                     owed and goes with the next refresh.
+//   setPersonPrefs    changes made here: applied and remembered at once,
+//                     then written to the profile. If that fails they stay
+//                     owed and go with the next write or refresh.
 //   refreshPerson()   ask the profile again — the server said it changed
 //                     (`profile_updated`), the app came back to the front, or
 //                     Settings was opened.
@@ -34,7 +34,10 @@ import {
 import {registerProfileCache} from './profileScope';
 import {loadBoxPrefs, loadPersonRecord, savePersonRecord, setPersonOverlay} from './storage';
 
-let active: {id: string; rec: PersonRecord; effective: PersonPrefs} | null = null;
+// `line`: one thing at a time with the server. Of two at once the older answer can come last, and would put
+// an older choice back. `queued`: a write is waiting for its turn, and takes along what changes until then.
+type Person = {id: string; rec: PersonRecord; effective: PersonPrefs; line: Promise<void>; queued: boolean};
+let active: Person | null = null;
 // what was already offered to a profile this run (a server too old to store a
 // key would otherwise be sent it again on every refresh)
 const offered = new Set<string>();
@@ -59,23 +62,29 @@ export const onPersonPrefs = (fn: (p: PersonPrefs) => void) => {
 export const personNow = (): PersonPrefs | null => (active ? active.effective : null);
 
 const same = (a: PersonPrefs, b: PersonPrefs) => (Object.keys(a) as PersonKey[]).every(k => sameValue(a[k], b[k]));
-const apply = (id: string, rec: PersonRecord, effective: PersonPrefs) => {
-  const changed = !active || active.id !== id || !same(active.effective, effective);
-  active = {id, rec, effective};
+const apply = (who: Person, rec: PersonRecord, effective: PersonPrefs) => {
+  const changed = !same(who.effective, effective);
+  if (JSON.stringify(rec) !== JSON.stringify(who.rec)) savePersonRecord(who.id, rec);
+  who.rec = rec;
+  who.effective = effective;
   setPersonOverlay(effective);
-  savePersonRecord(id, rec);
   if (changed) for (const fn of subs) fn(effective);
 };
+const inTurn = (who: Person, job: () => Promise<void>) => {
+  const run = () => (active === who ? job() : undefined);
+  return (who.line = who.line.then(run, run));
+};
 
-const push = async (id: string, values: Partial<PersonPrefs>) => {
+const push = async (who: Person, values: Partial<PersonPrefs>) => {
   if (!Object.keys(values).length) return;
+  const {id} = who;
   try {
     const answer = await api.updateProfile(id, {prefs: values as Record<string, string | boolean | null>});
     const said = (answer && (answer.prefs as Record<string, unknown>)) || {};
     onProfileRead?.(id, said);
     if (!active || active.id !== id) return;
     const rec = afterPush(active.rec, values, readPerson(said));
-    apply(id, rec, resolvePerson(readPerson(said), rec).effective);
+    apply(active, rec, resolvePerson(readPerson(said), rec).effective);
   } catch {
     // still owed: the next refresh sends it again
   }
@@ -85,8 +94,9 @@ let asking: Promise<void> | null = null;
 export const refreshPerson = (): Promise<void> => {
   if (!active) return Promise.resolve();
   if (asking) return asking;
-  const id = active.id;
-  const mine = (asking = (async () => {
+  const who = active;
+  const id = who.id;
+  const mine = (asking = inTurn(who, async () => {
     let server: Partial<PersonPrefs> | null = null;
     try {
       const list = await api.profiles();
@@ -99,9 +109,9 @@ export const refreshPerson = (): Promise<void> => {
     } catch {
       // not reachable: what the box remembers holds
     }
-    if (!active || active.id !== id) return;
-    const r = resolvePerson(server, active.rec);
-    apply(id, r.rec, r.effective);
+    if (active !== who) return;
+    const r = resolvePerson(server, who.rec);
+    apply(who, r.rec, r.effective);
     const owed: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(r.push)) {
       // a choice made here is always sent; one merely remembered is offered once a run
@@ -110,8 +120,8 @@ export const refreshPerson = (): Promise<void> => {
       offered.add(tag);
       owed[k] = v;
     }
-    await push(id, owed as Partial<PersonPrefs>);
-  })().finally(() => {
+    await push(who, owed as Partial<PersonPrefs>);
+  }).finally(() => {
     if (asking === mine) asking = null;
   }));
   return mine;
@@ -123,7 +133,8 @@ export const enterPerson = (id: string) => {
   asking = null;
   let stale = false;
   const ready = (async () => {
-    let rec = await loadPersonRecord(id);
+    const kept = await loadPersonRecord(id);
+    let rec = kept;
     // never seen on this box: its old per-TV choices become this person's
     // (where their profile has none — resolvePerson, rule 3)
     if (!rec) rec = seedFromBox(await loadBoxPrefs());
@@ -132,9 +143,9 @@ export const enterPerson = (id: string) => {
     else if ((rec.gen || 1) < MOVE_GEN) rec = upgradeRecord(rec, await loadBoxPrefs());
     if (stale) return;
     const r = resolvePerson(null, rec);
-    active = {id, rec: r.rec, effective: r.effective};
+    active = {id, rec: r.rec, effective: r.effective, line: Promise.resolve(), queued: false};
     setPersonOverlay(r.effective);
-    savePersonRecord(id, r.rec);
+    if (rec !== kept) savePersonRecord(id, r.rec);
     for (const fn of subs) fn(r.effective);
   })();
   entering = () => {
@@ -159,14 +170,20 @@ export const leavePerson = () => {
   setPersonOverlay(null);
 };
 
-/** A choice made on this TV. */
-export const setPersonPref = <K extends PersonKey>(key: K, value: PersonPrefs[K]) => {
+/** Choices made on this TV: one write for all of them, and for whatever else is still owed. */
+export const setPersonPrefs = (values: Partial<PersonPrefs>) => {
   if (!active) return;
-  const id = active.id;
-  const rec = changePerson(active.rec, key, value);
-  apply(id, rec, resolvePerson(null, rec).effective);
-  push(id, {[key]: value} as Partial<PersonPrefs>);
+  const who = active;
+  const rec = (Object.keys(values) as PersonKey[]).reduce((r, k) => changePerson(r, k, values[k]!), who.rec);
+  apply(who, rec, resolvePerson(null, rec).effective);
+  if (who.queued) return;
+  who.queued = true;
+  inTurn(who, () => {
+    who.queued = false;
+    return push(who, Object.fromEntries(who.rec.dirty.map(k => [k, who.rec.v[k]])));
+  });
 };
+export const setPersonPref = <K extends PersonKey>(key: K, value: PersonPrefs[K]) => setPersonPrefs({[key]: value});
 
 // Leaving a profile leaves its settings too (App.tsx → clearProfileCaches).
 registerProfileCache('personSync', leavePerson);
