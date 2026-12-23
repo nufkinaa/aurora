@@ -62,11 +62,17 @@ test('screens: the route name with its kind, and the title id when the screen ha
   trailScreen('tv', {name: 'Detail', params: {id: 'tt0903747', type: 'show'}});
   trailScreen('phone', {name: 'Browse', params: {kind: 'movie'}});
   trailScreen('tv', undefined);
+  // (a title's page is handed the title: one of the library, one of the catalogue)
+  trailScreen('tv', {name: 'Detail', params: {item: {id: 'a1b2c3d4e5f6', imdbId: 'tt0903747', title: 'Its Name'}}});
+  trailScreen('phone', {name: 'Detail', params: {item: {id: '', imdbId: 'tt0903747', title: 'Its Name'}}});
   const nav = trailTake().filter(e => e.k === 'nav');
   expect(nav.map(e => [e.s, e.id])).toEqual([
     ['tv:detail', 'tt0903747'],
     ['phone:browse/movie', undefined],
+    ['tv:detail', 'a1b2c3d4e5f6'],
+    ['phone:detail', 'tt0903747'],
   ]);
+  expect(JSON.stringify(nav)).not.toContain('Its Name');
 });
 
 test('sheets and toasts reach the trail from their one place each', () => {

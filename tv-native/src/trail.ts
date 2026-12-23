@@ -39,7 +39,8 @@ export const sessionMs = () => Date.now() - bootAt;
 export const trailScreen = (prefix: string, r: {name: string; params?: object} | undefined) => {
   if (!r) return;
   const p = (r.params || {}) as Record<string, unknown>;
-  const id = [p.id, p.itemId, p.imdbId, p.libraryId].find(v => typeof v === 'string' || typeof v === 'number');
+  const it = (p.item || {}) as Record<string, unknown>; // (a title's page is handed the title)
+  const id = [p.id, p.itemId, p.imdbId, p.libraryId, it.id, it.imdbId].find(v => (typeof v === 'string' && v) || typeof v === 'number');
   const kind = typeof p.kind === 'string' ? `/${p.kind}` : '';
   trail('nav', {s: `${prefix}:${r.name.toLowerCase()}${kind}`, id: id != null ? String(id).slice(0, 48) : undefined});
 };
