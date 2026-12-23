@@ -173,3 +173,11 @@ test('a series: the app comes back to the front, and what was watched on a phone
   await pass(50);
   expect(button()).toBe('Play Part 2');
 });
+
+test('a series: the one that was begun is the one to play, also when an earlier one was left out', async () => {
+  const s = series();
+  s.entries[4].state = 'started';
+  mockApi.franchise.mockImplementation(async () => s);
+  await show(Franchise, {id: 'x'});
+  expect(button()).toBe('Play Part 4');
+});
