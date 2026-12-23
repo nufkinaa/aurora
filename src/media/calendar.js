@@ -745,6 +745,8 @@ const warmFew = async (titles, mods = live(), seen = [], max = MAX_WARM) => {
 // asked again: a show's episode list when its answer is a day old (a show that has
 // not aired for half a year: once a week), a recent film's release dates when they
 // are not settled. Two at a time.
+// Nobody answers: it throws, and is made again an hour later.
+const isAnswer = (e) => !!e && e.code === "status" && e.status < 500 && ![403, 408, 429].includes(e.status);
 const REFRESH_AGE_MS = 20 * 3600 * 1000;
 const QUIET_REFRESH_MS = 7 * DAY_MS;
 const QUIET_AFTER_MS = 180 * DAY_MS;
@@ -783,18 +785,20 @@ const refresh = async (mods = live(), now = Date.now()) => {
   const todo = due.sort((a, b) => b.age - a.age || 0).slice(0, MAX_REFRESH).map((d) => d.id);
   let asked = 0;
   let failed = 0;
+  let away = 0;
   const fetchOnce = discover._internals && discover._internals.fetchMetaOnce;
   for (let i = 0; i < todo.length; i += 2) {
     await Promise.all(
       todo.slice(i, i + 2).map((id) =>
         (fetchOnce ? fetchOnce("series", id) : discover.meta("series", id)).then(
           () => { asked++; },
-          () => { failed++; },
+          (e) => { failed++; if (!isAnswer(e)) away++; },
         ),
       ),
     );
   }
   await availability.warm([...films.values()].map((t) => ({ imdbId: t.imdbId, type: "movie", year: t.year }))).catch(() => {});
+  if (away > asked) throw new Error(`the catalogue did not answer for ${away} of ${todo.length} shows`);
   return `${shows.size} shows (${asked} asked again${failed ? `, ${failed} failed` : ""}), ${films.size} movies`;
 };
 

@@ -430,6 +430,15 @@ const modsOf = ({ list = [], discover = {}, availability = {}, ...rest } = {}) =
   ...rest,
 });
 
+test("refresh(): nobody answers, so the round fails (and is made again in an hour); a title nobody has is an answer", async () => {
+  const list = [1, 2, 3].map((n) => ({ imdbId: `tt000010${n}`, type: "show" }));
+  const run = (error) => calendar.refresh(modsOf({ list, discover: { _internals: { fetchMetaOnce: async () => { throw Object.assign(new Error("no"), error); } } } }), NOW);
+  for (const error of [{ code: "network" }, { code: "open" }, { code: "status", status: 503 }, { code: "status", status: 429 }]) {
+    await assert.rejects(run(error), /did not answer for 3 of 3 shows/, JSON.stringify(error));
+  }
+  assert.equal(await run({ code: "status", status: 404 }), "3 shows (0 asked again, 3 failed), 0 movies");
+});
+
 test("refresh(): more shows than one round asks: those that waited longest go first", async () => {
   const mods = modsOf();
   mods.profiles.list = () => [0, 1, 2].map((id) => ({ id }));
