@@ -224,6 +224,11 @@ const broadcastEach = (fn) => {
     if (data) send(ws, JSON.stringify(data), true);
   }
 };
+// News that names a title of the library: in Children mode one hears only of what fits.
+const broadcastAbout = (item, data) => broadcastEach((c, ws) => {
+  const may = mayOf(c.profileId || ws.profileId);
+  return may && !(item && may(item)) ? null : data;
+});
 
 // One client, by id (parties address members this way).
 const sendTo = (clientId, data) => {
@@ -909,6 +914,7 @@ module.exports = {
   broadcastSoon,
   libraryUpdated,
   broadcastEach,
+  broadcastAbout,
   sendTo,
   broadcastAdmins,
   clients,

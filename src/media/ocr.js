@@ -47,7 +47,7 @@ const processQueue = () => {
 
 const runJob = (job, place) => {
   console.log(`Auto-OCR: generating subtitles for ${job.displayName}...`);
-  events.emit("job", { status: "started", name: job.displayName });
+  events.emit("job", { status: "started", name: job.displayName, path: job.videoPath });
 
   const proc = spawn(config.PYTHON, [OCR_SCRIPT, job.videoPath], {
     stdio: ["ignore", "pipe", "pipe"],
@@ -73,7 +73,7 @@ const runJob = (job, place) => {
       job.videoPath.slice(0, -path.extname(job.videoPath).length) + ".srt";
     if (code === 0 && fs.existsSync(srtPath)) {
       console.log(`Auto-OCR: subtitles ready for ${job.displayName}`);
-      events.emit("job", { status: "done", name: job.displayName });
+      events.emit("job", { status: "done", name: job.displayName, path: job.videoPath });
     } else {
       failed.data[job.videoPath] = {
         mtime: job.mtime,
@@ -82,7 +82,7 @@ const runJob = (job, place) => {
       };
       failed.save();
       console.error(`Auto-OCR failed for ${job.displayName}:`, output.trim().slice(-300));
-      events.emit("job", { status: "failed", name: job.displayName });
+      events.emit("job", { status: "failed", name: job.displayName, path: job.videoPath });
     }
     processQueue();
   };

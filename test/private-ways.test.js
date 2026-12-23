@@ -140,3 +140,19 @@ test("a sign-in taken off the list of devices, or run out, ends what its socket 
   realtime._internals.heartbeat();
   assert.equal(await silent.over, 1000);
 });
+
+test("a film whose subtitles are being written is not named on a child's screen", async () => {
+  settings.data.authMode = "open";
+  const api = S("routes/api")._internals;
+  const was = api.mayFor;
+  api.mayFor = (kid) => kid && ((item) => item.age <= kid.maxAge); // (the ratings themselves: test/kids.test.js)
+  const [child, grown] = [await tab(null, "noa"), await tab(null, "avi")];
+  for (const [age, name] of [[18, "Grown Film"], [7, "Family Film"]]) realtime.broadcastAbout({ age }, { type: "subtitle_ocr", status: "started", name });
+  realtime.broadcastAbout(null, { type: "subtitle_ocr", status: "started", name: "Gone Film" });
+  await until(() => heard(grown, "subtitle_ocr") === 3, "a grown-up's screen");
+  assert.deepEqual(child.said.filter((m) => m.type === "subtitle_ocr").map((m) => m.name), ["Family Film"]);
+  api.mayFor = was;
+  child.close();
+  grown.close();
+});
+
