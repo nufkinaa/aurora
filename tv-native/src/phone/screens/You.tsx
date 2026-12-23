@@ -78,7 +78,7 @@ function useMine(profileId: string, visit: number) {
     api.mine(profileId).then(
       m => {
         if (!live) return;
-        if (JSON.stringify(m) !== JSON.stringify(last)) setMine(m);
+        setMine(was => (JSON.stringify(m) === JSON.stringify(was) ? was : m));
         last = m;
       },
       () => live && setMine(was => was || 'none'),
