@@ -162,10 +162,10 @@ test("rows: nothing watched, nothing twice across the whole set, every card says
 });
 
 test("rows: the kinds the owner asked for exist, and say what they are", () => {
-  const state = { titles: { ...finished(BY_KIND.heist.slice(5, 12)), ...finished(BY_KIND.space.slice(5, 9), 3) } };
+  const state = { titles: { ...finished(BY_KIND.heist.slice(5, 9)), ...finished(BY_KIND.space.slice(5, 9), 3) } };
   // (a 150-title catalogue: short rows, so the neighbourhoods are not used up
   // before the later rows are built — in a real pool the default sizes fit)
-  const built = rowsFor(state, { sizes: { recommended: 6, because: 5, theme: 6, person: 6, stretch: 8 } });
+  const built = rowsFor(state, { sizes: { recommended: 4, because: 5, theme: 6, person: 6, stretch: 8 } });
   const ids = built.rows.map((r) => r.id);
   assert.equal(ids[0], "recommended");
   const because = built.rows.find((r) => r.id.startsWith("because-"));

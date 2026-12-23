@@ -22,6 +22,7 @@
   .hero-art::after { background: linear-gradient(90deg, rgba(7, 7, 13, .3), transparent 40%), linear-gradient(0deg, rgba(7, 7, 13, .5), transparent 40%); }
 }
 @media (min-width: 1000px) and (max-width: 1299px) { .hero-art::after { background: linear-gradient(90deg, rgba(7, 7, 13, .7) 34%, transparent 72%), linear-gradient(0deg, rgba(7, 7, 13, .5), transparent 40%); } }
+@media (max-width: 999px) { .hero-film, .film-light, .hero-sound { display: none; } }
 .hero-say { position: absolute; z-index: 2; left: calc(var(--x) + var(--safe-l)); right: var(--x); bottom: calc(var(--bend) + 58px); max-width: 600px; }
 .logo-art { opacity: 0; transition: opacity 260ms; height: 128px; width: auto; max-width: min(440px, 100%); object-fit: contain; object-position: 0 100%; filter: drop-shadow(0 4px 22px rgba(0, 0, 0, .55)); } .logo-art.in { opacity: 1; }
 .hero-name { position: relative; } .hero-name > .logo-words { position: absolute; left: 0; bottom: 0; }

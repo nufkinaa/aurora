@@ -28,7 +28,8 @@ const FADE_MS = 900; // (css/n/hero.css, .hero-film)
 const had = new Set(); // each title once a visit
 
 const imdbOf = (item) => (/tt\d+/.exec(`${item.imdbId || ""} ${item.seriesKey || ""}`) || [])[0];
-const may = () => trailersWanted() && !reducedMotion() && allowed() && !!window.MediaSource;
+const wide = matchMedia("(min-width: 1000px)"); // (its place: css/n/hero.css)
+const may = () => wide.matches && trailersWanted() && !reducedMotion() && allowed() && !!window.MediaSource;
 
 // Apple's list holds up to five hundred versions of one trailer: every size, sound and language, from
 // three hosts. Of them: H.264 from the first host, no larger than fills a place `tall` pixels high (1080p
@@ -170,8 +171,9 @@ const lightOf = (node, film) => {
   const at = (p) => { if (p !== pace) for (const a of all) a.updatePlaybackRate(p); pace = p; };
   return {
     follow() {
+      if (all[0].pending) return; // (the last pace has not begun: on a busy computer another one now would only put it off again)
       const off = film.time()[0] - all[0].currentTime / 1000;
-      if (Math.abs(off) > EVEN_S) at(off > 0 ? 1 + 2 * off : 0); // (half of what is left in a third of a second: never past it, however late this comes)
+      if (Math.abs(off) > EVEN_S) at(off > 0 ? 1 + off : 0); // (what is left, in a second: never past it, however late this comes)
       else if (pace > 1 ? off <= 0 : off >= 0) at(1);
     },
     end() {
@@ -283,7 +285,7 @@ export const quietTrailer = ({ onEnd }) => {
     if (!r.node.isConnected) return stop();
     const { film } = r;
     if (r.on) {
-      if (film.over() || scrollY > r.node.offsetHeight * 0.4 || !trailersWanted()) return over();
+      if (film.over() || scrollY > r.node.offsetHeight * 0.4 || !wide.matches || !trailersWanted()) return over();
       const go = !busyPage();
       film.play(go);
       if (r.light) r.light.follow(); else r.light = lightOf(r.node, film);
@@ -306,7 +308,8 @@ export const quietTrailer = ({ onEnd }) => {
   };
 
   return {
-    get busy() { return !!(run && run.on); },
+    // (one that is on its way is waited for: fetched for nothing otherwise)
+    get busy() { return !!(run && (run.on || run.asked)); },
     stop,
     // The title on show, and where. `item` null: one somebody is watching already.
     on(item, node) {

@@ -33,7 +33,9 @@ const prepare = async ({ page, lib }, { none = false, only = false, source } = {
   await page.route(/\/api\/home\?/, (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) }));
   await page.route(/\/api\/trailer\?/, (r) => { st.asked++; return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(source || { source: "youtube", ids: ["abcdefghijk"] }) }); });
   await page.route(/^https:\/\/www\.youtube-nocookie\.com\//, (r) => { st.films++; return r.fulfill({ status: 200, contentType: "text/html", body: FAKE }); });
-  // (what the page heard last of the film's time)
+  // (a computer with much to do measures a slow line, and a slow line gets no trailer: "Full quality" is not measured.
+  // And what the page heard last of the film's time.)
+  await page.addInitScript(() => { try { localStorage.setItem("aurora-data-mode", "full"); } catch {} });
   await page.addInitScript(() => addEventListener("message", (e) => { try { const { info } = JSON.parse(e.data); if (info.currentTime != null) window.filmTime = info.currentTime; } catch {} }));
   return st;
 };
@@ -108,6 +110,16 @@ ui.test("while it plays, the horizon is lit as far as the film is: evenly, never
   assert.ok(Math.abs(third.reach - 0.05) < 0.002, "lit up to the sun, and a breath behind it");
   assert.deepEqual(await still(), before, "the words' buttons and the row beneath stand where they stood");
 
+  // …in any window that has trailers
+  const size = page.viewportSize();
+  for (const width of [1000, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    const on = await lightAt(page);
+    assert.ok(on.p >= third.p && Math.abs(on.low - (2 * on.p - 1) ** 2) < 0.02 && Math.abs(on.reach - 0.05) < 0.002, `${width} px: ${JSON.stringify(on)}`);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${width} px: nothing reaches out of the page`);
+  }
+  await page.setViewportSize(size);
+
   // it runs by itself: nothing but transforms, and not a line of JavaScript a frame
   const run = await page.evaluate(() => document.getAnimations().filter((a) => a.effect.target.closest(".film-light") && a.effect.getTiming().duration > 1000)
     .map((a) => [...new Set(a.effect.getKeyframes().flatMap((k) => Object.keys(k).filter((x) => !/^(offset|easing|composite|computedOffset)$/.test(x))))].join()));
@@ -149,7 +161,7 @@ ui.test("another suggestion: the light goes with its film, and the next one's be
   assert.ok((await lightAt(page)).p < 0.3, "the next title's own film");
 });
 
-ui.test("a picture that comes late does not take the film away that waits in its place", { allow: ALLOW }, async (h) => {
+ui.test("a picture that comes late does not take the film away that waits in its place; a window made narrow ends it", { allow: ALLOW }, async (h) => {
   const { page, goto, signIn, freshProfile } = h;
   await signIn(await freshProfile());
   const st = await prepare(h, { only: true });
@@ -166,6 +178,9 @@ ui.test("a picture that comes late does not take the film away that waits in its
   await page.waitForSelector(".hero-img.in", { state: "attached" });
   await page.waitForTimeout(1000); // (what goes is taken out after 700 ms)
   assert.equal(await page.locator(".filmed .hero-film.in").count(), 1);
+  await page.setViewportSize({ width: 900, height: 800 });
+  assert.equal(await page.locator(".hero-film").isVisible(), false, "it has no place there");
+  await pictureBack(page);
 });
 
 ui.test("down to the shelves ends it; the same title does not begin again", { allow: ALLOW }, async (h) => {
