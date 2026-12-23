@@ -32,3 +32,13 @@ test("a paused profile's open screens go; somebody else at a browser that keeps 
   assert.equal(film.length, 2, "letting them back in closes nothing");
   realtime.clients.clear();
 });
+
+test("an IPv6 address is blocked however it was written", async () => {
+  const them = screen("c4", { ip: "2a02:ed0:5::17" });
+  assert.equal((await post("/api/admin/ban", { ip: "2A02:0ED0:0005:0:0:0:0:17", reason: "" })).status, 200);
+  assert.deepEqual(Object.keys(realtime.bans.data), ["2a02:ed0:5::17"], "as their next request is looked up (server.js)");
+  assert.deepEqual(them, ["banned", "closed"]);
+  assert.equal((await post("/api/admin/ban", { ip: "203.0.113.9", reason: "" })).status, 200);
+  assert.ok(realtime.bans.data["203.0.113.9"]);
+  realtime.clients.clear();
+});

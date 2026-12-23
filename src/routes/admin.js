@@ -935,8 +935,14 @@ router.delete("/api/admin/profiles/:id", (req, res) => {
   res.json({ ok: true, kicked: r.kicked, sessions: r.sessions });
 });
 
+// An IPv6 address as a connection is known by: a router's page writes it in capitals or
+// with all its zeros, and a block on that spelling blocked nobody.
+const known = (ip) => {
+  try { return require("net").isIPv6(ip) ? new URL(`http://[${ip}]`).hostname.slice(1, -1) : ip; } catch { return ip; }
+};
 router.post("/api/admin/ban", (req, res) => {
-  const { ip, reason } = req.body || {};
+  const { reason } = req.body || {};
+  const ip = known((req.body || {}).ip);
   if (!ip) return res.status(400).json({ error: "ip required" });
   // Bans apply to HTTP as well as websockets (server.js), so banning the address you
   // are administering FROM would lock you out of this API, with no way back but
