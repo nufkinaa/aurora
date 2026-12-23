@@ -101,15 +101,32 @@ const jobKey = (j) => {
   }
   return String(j.imdbId);
 };
-const jobMatches = (j, item, norm) => {
-  if (j.destPath && item.path) {
-    const a = norm(item.path);
-    const b = norm(j.destPath);
-    if (a === b || a.startsWith(b.endsWith("/") || b.endsWith("\\") ? b : b + (b.includes("\\") ? "\\" : "/"))) return true;
-  }
-  const k = jobKey(j);
-  if (!k || !item.key) return false;
-  return k.endsWith(":") ? item.key.startsWith(k) && item.kind === "episode" : k === item.key;
+// The downloads of one item: those that wrote its file (or the folder it is in), and
+// those for its title. Looked up, not compared one by one: every file of the library
+// is asked about. -> (item, its path by `norm`) => [{ j, dest }] in the queue's order
+const jobsOf = (jobs, norm) => {
+  const byDest = new Map();
+  const byKey = new Map();
+  const put = (map, k, row) => { if (map.has(k)) map.get(k).push(row); else map.set(k, [row]); };
+  jobs.forEach((j, i) => {
+    const row = { i, j, dest: j.destPath ? norm(j.destPath) : null };
+    if (row.dest) put(byDest, row.dest.replace(/(.)[\\/]$/, "$1"), row);
+    const k = jobKey(j);
+    if (k) put(byKey, k, row);
+  });
+  return (item, at) => {
+    const hits = new Set();
+    const take = (rows) => { if (rows) for (const r of rows) hits.add(r); };
+    if (byDest.size && item.path) {
+      take(byDest.get(at));
+      for (let i = at.length - 1; i > 0; i--) if (at[i] === "/" || at[i] === "\\") take(byDest.get(at.slice(0, i)));
+    }
+    if (item.key) {
+      take(byKey.get(item.key));
+      if (item.kind === "episode") for (let i = item.key.indexOf(":"); i >= 0; i = item.key.indexOf(":", i + 1)) take(byKey.get(item.key.slice(0, i + 1)));
+    }
+    return hits.size > 1 ? [...hits].sort((a, b) => a.i - b.i) : [...hits];
+  };
 };
 // A person pressed Download / Get another version — not something queued by itself.
 const askedByPerson = (j) => !j.smart && !j.auto;
@@ -133,6 +150,7 @@ const judge = ({ now, settings, items = [], plays = {}, boosts = {}, jobs = [], 
   const limit = days * DAY;
   const byId = new Map(items.map((it) => [it.id, it]));
   const nameOf = (pid) => { const p = people.find((x) => x.id === pid); return p ? p.name : null; };
+  const downloadsOf = jobsOf(jobs, norm);
 
   // the episodes of each show in order: "the next one on disk"
   const next = new Map();
@@ -151,6 +169,7 @@ const judge = ({ now, settings, items = [], plays = {}, boosts = {}, jobs = [], 
   // who is away, and what is kept for them
   const kept = new Map(); // id -> [{ person, awaySince, lastAt, next }]
   const awayPeople = [];
+  let numbered = null; // every episode whose place in its show is known
   for (const p of people) {
     const lp = p.lastPlay;
     if (!lp || !lp.at) continue;
@@ -172,9 +191,11 @@ const judge = ({ now, settings, items = [], plays = {}, boosts = {}, jobs = [], 
     const ep = !targets.length && lp.key ? /^(.+):(\d+):(\d+)$/.exec(lp.key) : null;
     if (ep) {
       const [, imdb, s, e] = ep;
-      const after = items
+      numbered = numbered || items
         .map((it) => ({ it, m: it.kind === "episode" && it.key ? /^(.+):(\d+):(\d+)$/.exec(it.key) : null }))
-        .filter(({ m }) => m && m[1] === imdb && (+m[2] > +s || (+m[2] === +s && +m[3] > +e)))
+        .filter(({ m }) => m);
+      const after = numbered
+        .filter(({ m }) => m[1] === imdb && (+m[2] > +s || (+m[2] === +s && +m[3] > +e)))
         .sort((a, b) => (+a.m[2] - +b.m[2]) || (+a.m[3] - +b.m[3]))[0];
       if (after) add(after.it, true);
     }
@@ -190,13 +211,13 @@ const judge = ({ now, settings, items = [], plays = {}, boosts = {}, jobs = [], 
     let landed = it.addedAt || 0;
     let asked = null;
     let writing = null;
-    for (const j of jobs) {
-      if (!jobMatches(j, it, norm)) continue;
-      if (j.status === "done" && j.doneAt && j.destPath && norm(j.destPath) === norm(it.path)) landed = Math.max(landed, j.doneAt);
+    const at = norm(it.path);
+    for (const { j, dest } of downloadsOf(it, at)) {
+      if (j.status === "done" && j.doneAt && dest === at) landed = Math.max(landed, j.doneAt);
       if (askedByPerson(j) && j.at) asked = newer(asked, { at: j.at, by: j.by || null });
       if (LIVE_JOB.has(j.status)) writing = j;
     }
-    const up = uploads.get(norm(it.path));
+    const up = uploads.get(at);
     if (up) landed = Math.max(landed, up);
     const all = [
       played && { kind: "played", at: played.at, by: nameOf(played.by) || played.by || null },
@@ -592,6 +613,6 @@ module.exports = {
   _internals: {
     use: (over) => { instance(); Object.assign(liveDeps, over); return liveDeps; },
     data: () => instance()._data(),
-    DEFAULTS, LIMITS, readSettings, parseSettings, judge, realPlay, dayText, jobKey, jobMatches, RETURN_GAP_MS, PLAY_MIN_S, DAY,
+    DEFAULTS, LIMITS, readSettings, parseSettings, judge, realPlay, dayText, jobKey, jobsOf, RETURN_GAP_MS, PLAY_MIN_S, DAY,
   },
 };

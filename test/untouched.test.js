@@ -178,6 +178,15 @@ test("downloading, being moved, a drive not answering: held, never offered", () 
   for (const id of ["f1", "f2", "f3"]) assert.ok(g.keepIds.has(id), `${id} is kept out of every other list too`);
 });
 
+test("downloads are looked up by file and title, not compared with every file of the library", () => {
+  const items = Array.from({ length: 300 }, (_, i) => film(`f${i}`, `Film ${i}`));
+  const jobs = Array.from({ length: 100 }, (_, i) => ({ status: "done", destPath: items[i].path, imdbId: null, doneAt: day(40), at: day(40), smart: true }));
+  let asked = 0;
+  const r = judge({ now: day(46), settings: {}, items, jobs, people: [], norm: (p) => { asked++; return String(p); } });
+  assert.equal(r.never.length, 200, "the hundred that landed on day 40 are kept");
+  assert.ok(asked <= 400, `${asked} paths looked at for 300 files and 100 downloads`);
+});
+
 test("the Keep pin: a pinned film or show is never suggested, and is listed as Kept by you", () => {
   const w = world({ items: [film("f1", "Pinned Film"), film("f2", "Other Film"), ep(1, 1), ep(1, 2)] });
   w.now = day(50);
