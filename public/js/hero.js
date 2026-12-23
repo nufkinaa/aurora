@@ -28,8 +28,8 @@ const widthFor = (at) => {
   return Math.min(1920, Math.ceil(Math.max(w, (h * 16) / 9) / 80) * 80);
 };
 
-// The picture and the drawn name a title's page will show, fetched ahead (js/prefetch.js).
-export const warmPicture = (item, fetchPriority = "low") => {
+// The picture and the drawn name a title's page will show, fetched ahead (js/prefetch.js). `then`: the picture is here.
+export const warmPicture = (item, fetchPriority = "low", then = null) => {
   const id = imdbOf(item);
   const src = artUrl(picturesFor(item)[0], widthFor(box()));
   if (src) {
@@ -37,7 +37,7 @@ export const warmPicture = (item, fetchPriority = "low") => {
     // (and read, for the places a picture filled here before: it can show the moment its page is there. One that
     // is only likely to be wanted is read when the page has nothing else to do.)
     const read = () => { if (shapes.length && !looks[src] && !reading.has(src)) reading.set(src, readLook(img, shapes).finally(() => reading.delete(src))); };
-    img.onload = fetchPriority === "high" ? read : () => (window.requestIdleCallback || setTimeout)(read);
+    img.onload = () => { if (fetchPriority === "high") read(); else (window.requestIdleCallback || setTimeout)(read); if (then) then(); };
   }
   if (id && !plain.has(id)) Object.assign(new Image(), { fetchPriority, src: artUrl(`${HUB}/logo/medium/${id}/img`, 440) });
 };
@@ -51,7 +51,7 @@ const forgetLogo = (id) => {
 };
 
 const titleOf = (item) => item.showTitle || item.title || "";
-const nameOf = (item, tag) => {
+const nameOf = (item, tag, patience = 900) => {
   const title = titleOf(item);
   const typed = () => el(tag, { class: `hero-name logo-words${title.length > 26 ? " long" : ""}`, dir: "auto" }, title);
   const id = imdbOf(item);
@@ -59,7 +59,7 @@ const nameOf = (item, tag) => {
   const h = el(tag, { class: "hero-name", "aria-label": title });
   const img = el("img", { class: "logo-art", alt: "", src: artUrl(`${HUB}/logo/medium/${id}/img`, 440), decoding: "async" });
   // (a slow line: the name is typed in the drawing's place until it comes)
-  const slow = setTimeout(() => h.append(el("span", { class: `logo-words${title.length > 26 ? " long" : ""}`, dir: "auto" }, title)), 900);
+  const slow = setTimeout(() => h.append(el("span", { class: `logo-words${title.length > 26 ? " long" : ""}`, dir: "auto" }, title)), patience);
   img.addEventListener("load", () => { clearTimeout(slow); h.querySelector(".logo-words")?.remove(); img.classList.add("in"); });
   img.addEventListener("error", () => { clearTimeout(slow); if (navigator.onLine !== false) forgetLogo(id); h.replaceWith(typed()); }, { once: true });
   h.append(img);
@@ -164,7 +164,7 @@ const flowNode = (colours, shade) => {
   return c;
 };
 
-// spec: { item, small, big, facts: [nodes], story, actions: [nodes], p, sun, dim }
+// spec: { item, why, small, big, facts: [nodes], story, actions: [nodes], p, sun, dim }
 export const hero = (first, { tag = "h1", cls = "" } = {}) => {
   const stars = starsBeside();
   const shade = el("div", { class: "hero-shade" });
@@ -190,7 +190,10 @@ export const hero = (first, { tag = "h1", cls = "" } = {}) => {
       img.src = artUrl(src, w);
     };
     img.addEventListener("error", next);
+    // (the words are the new title's already: a picture that is not here yet does not leave the other title's behind them)
+    const slow = swap && setTimeout(() => { for (const old of art.querySelectorAll(".hero-img.in")) if (old !== img) old.classList.remove("in"); }, 250);
     img.addEventListener("load", async () => {
+      clearTimeout(slow);
       const look = img === newest && (await lookOf(img));
       if (img !== newest) return img.remove();
       if (look.place) img.style.objectPosition = look.place;
@@ -216,11 +219,12 @@ export const hero = (first, { tag = "h1", cls = "" } = {}) => {
     const had = same && say.querySelector(".hero-name");
     const drawn = had && had.querySelector(".logo-art.in");
     if (drawn) had.setAttribute("aria-label", titleOf(spec.item));
-    const name = had && (drawn || titleOf(shown.item) === titleOf(spec.item)) ? had : nameOf(spec.item, tag);
+    const name = had && (drawn || titleOf(shown.item) === titleOf(spec.item)) ? had : nameOf(spec.item, tag, shown ? 250 : 900);
     // (a button in the keyboard's focus keeps it when the words round it change)
     const at = say.contains(document.activeElement) && keysAt() ? [...say.querySelectorAll(".hero-do > *")].indexOf(document.activeElement) : -1;
     say.replaceChildren(...[
       name,
+      spec.why ? el("div", { class: "hero-why", dir: "auto" }, spec.why) : null,
       spec.facts && spec.facts.length ? el("div", { class: "facts" }, spec.facts) : null,
       spec.small ? el("div", { class: "hero-small", dir: "auto" }, spec.small) : null,
       spec.big ? el("div", { class: "hero-big" }, spec.big) : null,

@@ -324,48 +324,50 @@ ui.test("the stars breathe while the page is used, and stand still when nobody m
   assert.equal(await stars(), "running", "the sheet is gone");
 });
 
-// Nobody touches Home: its first screen goes on to titles picked for the person, and back; the first press
-// stops it (elia, 2026-12-22: "Sounds good. I like it.").
+// The large picture is a suggestion, never what somebody is watching (elia, 2026-12-23). Nobody touches Home: it
+// goes on to the next one, and the first press stops it. The row under it stays as it is.
 for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
-  ui.test(`left alone, Home's first screen goes on to a few picks and back, and a press stops it (${viewport.width} wide)`, { allow: ALLOW, viewport }, async ({ page, signIn, freshProfile, goto, lib }) => {
+  ui.test(`left alone, Home goes on through its suggestions, and a press stops it; the next visit opens on the next (${viewport.width} wide)`, { allow: ALLOW, viewport }, async ({ page, signIn, freshProfile, goto, lib }) => {
     const brief = (x) => ({ id: x.id, type: x.type || (x.seasons ? "show" : "movie"), title: x.title, year: x.year, cover: x.cover, backdrop: x.backdrop || null, duration: 6000 });
     await signIn(await freshProfile());
     const st = await serveHome(page);
     const [mine, also, two] = [lib.film1, lib.film2, lib.show].map(brief);
     mine.progress = { position: 600, duration: 6000 };
     also.progress = { position: 900, duration: 6000 };
-    const one = item(lib, "picks", 1, { duration: 6000 });
+    const one = item(lib, "picks", 1, { duration: 6000, why: "Because you loved Arrival" });
     st.body = { hero: [one, also, two], rows: [{ id: "continue", title: "Continue Watching", live: true, items: [mine, also] }, { id: "recs", title: "Shelf recs", items: Array.from({ length: 12 }, (_, i) => item(lib, "recs", i)) }] };
     await page.clock.install();
     await goto("#/");
-    const now = () => page.evaluate(() => ({
-      name: document.querySelector(".hero-say .hero-name").textContent || document.querySelector(".hero-say .hero-name").getAttribute("aria-label"),
-      picked: /Picked for you/.test(document.querySelector(".hero-say").innerText),
-      row: [...document.querySelectorAll('[data-row-id="continue"] .card')].map((c) => (c.getAttribute("aria-label") || "").split(",")[0]),
-      wide: document.documentElement.scrollWidth <= innerWidth,
-    }));
-    const is = async (want) => { const n = await now(); assert.ok(n.name.includes(want.name), `${n.name} is on show, not ${want.name}`); assert.deepEqual([n.picked, n.row.length, n.wide], [want.picked, want.row, true], JSON.stringify(n)); };
+    const now = () => page.evaluate(() => {
+      const name = document.querySelector(".hero-say .hero-name");
+      return {
+        name: name.textContent || name.getAttribute("aria-label"),
+        why: document.querySelector(".hero-why")?.textContent || null,
+        row: [...document.querySelectorAll('[data-row-id="continue"] .card')].map((c) => (c.getAttribute("aria-label") || "").split(",")[0]),
+        fits: document.documentElement.scrollWidth <= innerWidth,
+      };
+    });
+    const is = async (want) => { const n = await now(); assert.ok(n.name.includes(want.title), `${n.name} is on show, not ${want.title}`); assert.deepEqual([n.why, n.row, n.fits], [want.why || null, [mine.title, also.title], true]); };
     await page.waitForSelector('[data-row-id="continue"] .card');
     await page.waitForFunction(() => document.querySelector("#app .screen").dataset.homeFresh === "merged");
-    await is({ name: mine.title, picked: false, row: 1 });
+    await is(one);
     await page.clock.runFor(10500);
-    await is({ name: one.title, picked: true, row: 2 }); // (what was being watched is in the row now)
+    await is(two); // (never the one that is being watched)
     await page.clock.runFor(10000);
-    await is({ name: two.title, picked: true, row: 2 }); // (never the one already being watched)
-    await page.clock.runFor(10000);
-    await is({ name: mine.title, picked: false, row: 2 });
-    await page.clock.runFor(10000);
-    await is({ name: one.title, picked: true, row: 2 });
+    await is(one);
     await page.keyboard.press("Shift");
     await page.clock.runFor(60000);
-    await is({ name: one.title, picked: true, row: 2 });
+    await is(one);
     // its button is that title's, and coming back finds the same one
     await page.locator('.hero-do [data-ui="home.hero.more"]').click();
     await page.keyboard.press("Escape");
     await goto(`#/show/${two.id}`);
     await goto("#/");
     await page.waitForSelector('[data-row-id="continue"] .card');
-    await is({ name: one.title, picked: true, row: 2 });
+    await is(one);
+    await page.reload();
+    await page.waitForSelector('[data-row-id="continue"] .card');
+    await is(two);
   });
 }
 
