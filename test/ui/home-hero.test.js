@@ -183,9 +183,12 @@ ui.test("the row changes under a finger: the press goes to the title that stood 
   await page.evaluate(() => dispatchEvent(new Event("aurora-watched")));
   for (let i = 0; i < 80 && (await first()).name !== "Watching 1"; i++) await new Promise((r) => setTimeout(r, 100));
   assert.equal((await first()).name, "Watching 1", "it was watched on the TV: it comes first at once");
+  // (every address it goes to: the server has no such title, so the player comes straight back to Home)
+  const been = [];
+  page.on("framenavigated", (f) => { if (f === page.mainFrame()) been.push(decodeURIComponent(f.url())); });
   await page.touchscreen.tap(spot.x, spot.y);
-  for (let i = 0; i < 80 && !/play/.test(page.url()); i++) await new Promise((r) => setTimeout(r, 100));
-  assert.match(decodeURIComponent(page.url()), /play\/Watching-0/);
+  for (let i = 0; i < 80 && !been.length; i++) await new Promise((r) => setTimeout(r, 100));
+  assert.match(been[0] || "it stayed where it was", /play\/Watching-0/);
 });
 
 ui.test("the new answer and a party to join change nothing on the first screen", { viewport: { width: 393, height: 852 }, device: IPHONE, allow: ALLOW }, async ({ page, goto, signIn, freshProfile, lib }) => {
