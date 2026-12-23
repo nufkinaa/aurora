@@ -4,30 +4,53 @@
 //   2. the renamed folder is deleted by a worker thread, one at a time (its rmSync blocks
 //      that thread only; fs.promises.rm still kept the loop busy up to 420 ms). Without a
 //      worker, fs.promises.rm.
-// A refused rename (Windows: a process just killed still has a file open) is retried
-// a few times. A folder is only ever deleted under its new name, so a new job with
-// the same folder name is never touched (the file id is checked). Folders named
-// "<x>.del-<tag>" are this queue's; a boot sweep deletes the ones left behind
-// (isLeftover).
+// Windows refuses to rename a folder while a file in it is open (a piece on its way to a
+// player, a process just killed). Then the same thread empties it where it is, a few
+// times if it must: everything that was there before this call, by the files' own times.
+// A new job may have the folder by then (its mkdir leaves one that is there as it is),
+// so the folder stays, empty or with what that job made. Folders named "<x>.del-<tag>"
+// are this queue's; a boot sweep deletes the ones left behind (isLeftover).
 "use strict";
 const fs = require("fs");
+const path = require("path");
 
 const queue = [];
 let running = false;
 let removed = 0;
 let failed = 0;
 
+// Everything in `dir` from before `before` (ms) goes. false: some of it would not.
+// (its text runs in the thread: nothing from outside but fs and path)
+const emptyOld = (dir, before) => {
+  let ok = true;
+  let list = [];
+  try { list = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { return e.code === "ENOENT"; }
+  for (const e of list) {
+    const p = path.join(dir, e.name);
+    try {
+      const st = fs.lstatSync(p);
+      if (st.isDirectory()) {
+        if (!emptyOld(p, before)) ok = false;
+        else if (st.birthtimeMs < before) fs.rmdirSync(p);
+      } else if (st.mtimeMs < before) fs.unlinkSync(p);
+    } catch (e2) { if (e2.code !== "ENOENT" && e2.code !== "ENOTEMPTY") ok = false; }
+  }
+  return ok;
+};
+
 // The deleting thread: started on first use, does not keep the process up.
 let worker = null;
 let workerBroken = false;
 const WORKER_SRC = `const { parentPort } = require("worker_threads");
 const fs = require("fs");
-parentPort.on("message", (p) => {
+const path = require("path");
+const emptyOld = ${emptyOld};
+parentPort.on("message", ({ p, before }) => {
   let ok = true;
-  try { fs.rmSync(p, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 }); } catch { ok = false; }
+  try { if (before) ok = emptyOld(p, before); else fs.rmSync(p, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 }); } catch { ok = false; }
   parentPort.postMessage(ok);
 });`;
-const viaWorker = (p) => new Promise((resolve, reject) => {
+const viaWorker = (p, before) => new Promise((resolve, reject) => {
   if (!worker) {
     const { Worker } = require("worker_threads");
     worker = new Worker(WORKER_SRC, { eval: true });
@@ -39,12 +62,17 @@ const viaWorker = (p) => new Promise((resolve, reject) => {
   const onExit = () => reject(new Error("remover stopped"));
   w.once("exit", onExit);
   w.once("message", (ok) => { w.off("exit", onExit); ok ? resolve() : reject(new Error("rm failed")); });
-  w.postMessage(p);
+  w.postMessage({ p, before });
 });
 const rm = (p) => (workerBroken ? fs.promises.rm(p, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 }) : viaWorker(p).catch((e) => {
   if (workerBroken) return fs.promises.rm(p, { recursive: true, force: true });
   throw e;
 }));
+
+const empty = async (dir, before) => {
+  if (!workerBroken) try { return await viaWorker(dir, before); } catch { if (!workerBroken) throw new Error("not empty yet"); }
+  if (!emptyOld(dir, before)) throw new Error("not empty yet");
+};
 
 const pump = async () => {
   if (running) return;
@@ -52,25 +80,11 @@ const pump = async () => {
   try {
     while (queue.length) {
       const job = queue.shift();
-      if (job.orig) {
-        // the rename was refused: try it again — and only ever delete what
-        // was renamed, never a folder a new job may have made at that name
-        const aside = renameAway(job.orig, job.ino);
-        if (aside === false) {
-          if (++job.tries < 6) setTimeout(() => { queue.push(job); pump(); }, 1000 * job.tries).unref?.();
-          else failed++;
-          continue;
-        }
-        if (aside === null) continue; // gone, or another folder by now
-        job.path = aside;
-        job.orig = null;
-        job.tries = 0;
-      }
       try {
-        await rm(job.path);
+        await (job.before ? empty(job.path, job.before) : rm(job.path));
         removed++;
       } catch {
-        if (++job.tries < 4) setTimeout(() => { queue.push(job); pump(); }, 1000 * job.tries).unref?.();
+        if (++job.tries < (job.before ? 6 : 4)) setTimeout(() => { queue.push(job); pump(); }, 1000 * job.tries).unref?.();
         else failed++;
       }
     }
@@ -80,12 +94,8 @@ const pump = async () => {
 };
 
 let seq = 0;
-// → the new name; null when there is nothing (or another folder) there;
-// false when the OS refused the rename
-const renameAway = (dir, ino = null) => {
-  if (ino != null) {
-    try { if (fs.statSync(dir).ino !== ino) return null; } catch { return null; }
-  }
+// → the new name; null when there is nothing there; false when the OS refused the rename
+const renameAway = (dir) => {
   const aside = `${dir}.del-${Date.now().toString(36)}${(seq++).toString(36)}`;
   try {
     fs.renameSync(dir, aside);
@@ -94,14 +104,21 @@ const renameAway = (dir, ino = null) => {
     return e && e.code === "ENOENT" ? null : false;
   }
 };
+// Now, as the files' times on that drive have it (Date.now() is up to 16 ms ahead of them).
+const driveNow = (dir) => {
+  const mark = `${dir}.del-${Date.now().toString(36)}${(seq++).toString(36)}`;
+  fs.mkdirSync(mark);
+  const { birthtimeMs } = fs.statSync(mark);
+  fs.rmdirSync(mark);
+  return birthtimeMs;
+};
 // Remove `dir` (recursively). Returns at once; the deleting happens later.
 const removeDir = (dir) => {
-  let ino = null;
-  try { ino = fs.statSync(dir).ino; } catch { return; }
+  if (!fs.existsSync(dir)) return;
   const aside = renameAway(dir);
   if (aside === null) return;
-  if (aside === false) queue.push({ orig: dir, ino, tries: 0 });
-  else queue.push({ path: aside, tries: 0 });
+  if (aside) queue.push({ path: aside, tries: 0 });
+  else try { queue.push({ path: dir, before: driveNow(dir), tries: 0 }); } catch { failed++; }
   pump();
 };
 
