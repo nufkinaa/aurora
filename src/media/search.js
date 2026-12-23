@@ -925,9 +925,14 @@ const building = function* () {
     }
   });
   const genres = new Map(); // normalised → display
+  const spelled = new Set(); // (some thirty spellings, on every title)
   yield* each(() => docs, (d) => {
     withHebrew(d); // the official Hebrew names (media/hetitles.js): another name of the title
-    for (const g of d.genres) if (g && !genres.has(norm(g))) genres.set(norm(g), g);
+    for (const g of d.genres) {
+      if (!g || spelled.has(g)) continue;
+      spelled.add(g);
+      if (!genres.has(norm(g))) genres.set(norm(g), g);
+    }
   });
   for (const [alias, g] of Object.entries(GENRE_ALIASES)) if (genres.has(norm(g)) && !genres.has(alias)) genres.set(alias, genres.get(norm(g)));
 
@@ -980,7 +985,7 @@ scanner.events.on("scanned", () => { if (index) warm(); });
 const withLive = (idx, live) => {
   const extra = [];
   const pops = new Map(); // doc.key → popularity for this query
-  const akas = new Map(); // doc.key → [{title, tf}]
+  const akas = new Map(); // doc → [{title, tf}]
   if (!live) return { extra, pops, akas };
   const lists = [live.movies || [], live.shows || []];
   const fresh = new Map();
@@ -994,9 +999,9 @@ const withLive = (idx, live) => {
       if (twin) {
         pops.set(twin.key, Math.max(pops.get(twin.key) || 0, pop));
         if (norm(m.title) !== twin.tf.raw.s) {
-          const list2 = akas.get(twin.key) || [];
+          const list2 = akas.get(twin) || [];
           list2.push({ title: m.title, tf: forms(m.title) });
-          akas.set(twin.key, list2);
+          akas.set(twin, list2);
         }
         return;
       }
@@ -1055,27 +1060,46 @@ const layoutPass = (Q, cands, lists, keep, make) => {
   }
 };
 
+// What the words match among the index's titles, before the live catalogue has its say:
+// [[doc, match]]. The same words are asked two to four times within seconds (the
+// suggestions, the answer at once, the one that waited), so the last few are kept, on the
+// index they were read from.
+const MATCHES_KEPT = 8;
+const matchesOf = (Q, idx) => {
+  const kept = idx.matches || (idx.matches = new Map());
+  let list = kept.get(Q.text);
+  if (list) kept.delete(Q.text);
+  else {
+    list = [];
+    for (const d of idx.docs) {
+      const m = scoreDoc(Q, d);
+      if (m) list.push([d, m]);
+    }
+    if (kept.size >= MATCHES_KEPT) kept.delete(kept.keys().next().value);
+  }
+  kept.set(Q.text, list);
+  return list;
+};
+
 const rank = (Q, idx, { live = null, allow = null, pin = null, limit = 60, type = null, noSynopsis = false, typing = false } = {}) => {
   const { extra, pops, akas } = withLive(idx, live);
   const cands = [];
-  const consider = (d) => {
+  const consider = (d, m) => {
     if (type && d.type !== type) return;
-    let m = scoreDoc(Q, d);
-    const more = akas.get(d.key);
-    if (more) {
-      for (const aka of more) {
-        const a = titleScore(Q, aka.tf, d.year);
-        const t = a.tier;
-        if (!m || t > m.tier) m = { tier: t, ym: a.ym, lit: 0, kind: "aka", label: aka.title };
-      }
+    for (const aka of akas.get(d) || []) {
+      const a = titleScore(Q, aka.tf, d.year);
+      if (!m || a.tier > m.tier) m = { tier: a.tier, ym: a.ym, lit: 0, kind: "aka", label: aka.title };
     }
     if (!m) return;
     const livePop = pops.get(d.key) || 0;
-    const grp = place(Q, d, m, livePop, typing);
-    cands.push({ doc: d, ...m, grp, pop: d.pop + 0.5 * livePop });
+    const c = { doc: d, ...m, grp: 0, pop: d.pop + 0.5 * livePop }; // (place writes on its own copy: the match is kept)
+    c.grp = place(Q, d, c, livePop, typing);
+    cands.push(c);
   };
-  for (const d of idx.docs) consider(d);
-  for (const d of extra) consider(d);
+  for (const [d, m] of matchesOf(Q, idx)) consider(d, m);
+  for (const d of extra) consider(d, scoreDoc(Q, d));
+  // (what only the catalogue's name for it can match)
+  for (const d of akas.keys()) if (!extra.includes(d) && !scoreDoc(Q, d)) consider(d, null);
   layoutPass(Q, cands, [idx.docs, extra], (d) => !type || d.type === type, (LQ, d, m) => {
     const livePop = pops.get(d.key) || 0;
     return { doc: d, ...m, grp: place(LQ, d, m, livePop, typing), pop: d.pop + 0.5 * livePop };
@@ -1602,18 +1626,19 @@ const suggest = (q, opts = {}) => {
   try { live = src.liveCached(liveText(Q.text)); } catch {}
   const { extra, pops } = withLive(idx, live);
   const cands = [];
-  const consider = (d) => {
+  const consider = (d, m) => {
     if (type && d.type !== type) return;
     if (!d.cover && !d.inLibrary) return;
-    const m = scoreDoc(Q, d, true);
-    if (!m || m.tier < floor) return;
+    if (!m || m.tier < floor || (m.kind !== "title" && m.kind !== "aka")) return;
     const livePop = pops.get(d.key) || 0;
-    const grp = place(Q, d, m, livePop, true);
-    if (m.tier < floor) return;
-    cands.push({ doc: d, ...m, grp, pop: d.pop + 0.5 * livePop });
+    const c = { doc: d, ...m, grp: 0, pop: d.pop + 0.5 * livePop };
+    c.grp = place(Q, d, c, livePop, true);
+    cands.push(c);
   };
-  for (const d of idx.docs) consider(d);
-  for (const d of extra) consider(d);
+  const kept = idx.matches && idx.matches.get(Q.text); // (searched for already: nothing is read again)
+  if (kept) for (const [d, m] of kept) consider(d, m);
+  else for (const d of idx.docs) if (!type || d.type === type) consider(d, scoreDoc(Q, d, true));
+  for (const d of extra) consider(d, scoreDoc(Q, d, true));
   layoutPass(Q, cands, [idx.docs, extra], (d) => (!type || d.type === type) && !!(d.cover || d.inLibrary), (LQ, d, m) => {
     const livePop = pops.get(d.key) || 0;
     const grp = place(LQ, d, m, livePop, true);
