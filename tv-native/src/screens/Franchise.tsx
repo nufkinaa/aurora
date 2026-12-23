@@ -17,6 +17,7 @@ import {RootStackParamList} from '../navigation';
 import {canNavigate} from '../navLock';
 import theme, {useTvMetrics} from '../theme';
 import {showToast} from '../toast';
+import {onHouseholdChanged} from '../householdLive';
 import {useRouteShown} from '../useRouteShown';
 
 const {colors, spacing, CLEARANCE} = theme;
@@ -48,6 +49,8 @@ export default function Franchise({route, navigation}: NativeStackScreenProps<Ro
       on = false;
     };
   }, [id, profileId, want, tries, live]);
+  // (or on another device, while this page stands open)
+  useEffect(() => (live ? onHouseholdChanged(() => setTries(n => n + 1)) : undefined), [live]);
   const order = (o: string) => {
     api.franchiseSetOrder(id, profileId, o as FranchiseOrderId).catch(() => showToast("That didn't work. Try again."));
     setWant(o as FranchiseOrderId);

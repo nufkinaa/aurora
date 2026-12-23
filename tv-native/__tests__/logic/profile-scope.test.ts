@@ -82,7 +82,7 @@ const DEVICE: Record<string, Record<string, string>> = {
   'listOrder.ts': {collator: 'a cache: how this device sorts titles'},
   'childMode.ts': {listeners: 'listeners (AppRoot: the account went into or out of children mode)'},
   // [android-phone]
-  'when.ts': {hourCycle: 'how this device writes the time (12 or 24 hours)'},
+  'when.ts': {hourCycle: 'how this device writes the time (12 or 24 hours)', clock: 'a cache: how this device says the time'},
   'phone/arrivals.ts': {subs: 'listeners (the dock)'},
   'phone/ui/Bone.tsx': {shown: 'how many waiting shapes are on the screen', loop: 'the one breath they all share'},
   'phone/ui/foot.ts': {standing: 'what stands above the dock on this phone', subs: 'listeners'},
@@ -261,6 +261,7 @@ const DEVICE: Record<string, Record<string, string>> = {
     beatsAsked: 'the socket’s heartbeat count',
     beatsAnswered: 'the socket’s heartbeat count',
     serverBeats: 'what the server said in its welcome',
+    heardAt: 'when the server last said a word: disconnect() clears it',
     listeners: 'listeners',
     ws: 'the socket: SessionWiring disconnects it when the profile is left',
     wanted: 'the socket',

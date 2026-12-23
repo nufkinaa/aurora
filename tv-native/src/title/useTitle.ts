@@ -230,6 +230,13 @@ export function useTitle(card: HeroItem, profileId: string, live: boolean, onEnd
     if (waitsForYes) api.serverInfo().then(i => setAdmin(adminWord(i.adminName)), () => {});
   }, [waitsForYes]);
 
+  // ---- watched on another device while the page stands open (a word said while this one had no line was not heard) ----
+  useEffect(() => {
+    if (!live) return;
+    const off = [onMessage('home_moved', d => void (String(d.profile || '') === profileId && readState())), onMessage('welcome', readState)];
+    return () => off.forEach(f => f());
+  }, [live, profileId, readState]);
+
   // ---- marked by hand ------------------------------------------------------------------------------------------
   const send = async (entries: MarkEntry[], then: () => void) => {
     try {

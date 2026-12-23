@@ -23,6 +23,7 @@ import {
   saveAuthSession,
   saveKidsLock,
 } from './storage';
+import {byName} from './listOrder';
 import {profilePicked} from './telemetry'; // [analytics]
 
 export type OnChosen = (profileId: string, token: string | null, sid?: string | null, extra?: {mustReset?: boolean; typed?: string | null}) => void;
@@ -92,7 +93,7 @@ export function useProfileWall(onChosen: OnChosen) {
       const ra = rank.has(a.id) ? rank.get(a.id)! : Infinity;
       const rb = rank.has(b.id) ? rank.get(b.id)! : Infinity;
       if (ra !== rb) return ra - rb;
-      return (a.name || '').localeCompare(b.name || '');
+      return byName(a.name, b.name);
     });
   }, [profiles, recent]);
 

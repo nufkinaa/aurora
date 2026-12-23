@@ -172,6 +172,10 @@ let beatsAnswered = 0;
 // this server answers heartbeats (its `welcome` says `presence`): only then is
 // an unanswered one held against the socket — an older server never answers
 let serverBeats = false;
+// When the server last said a word (0: not yet, for this profile). A line that answers beats is never quiet for
+// this long: whoever was (a television that slept) has missed whatever was said meanwhile.
+let heardAt = 0;
+const MISSED_MS = BEAT_MS + ANSWER_MS;
 const foreground = () => !AppState.currentState || AppState.currentState === 'active';
 const beat = () => {
   if (beatTimer) clearTimeout(beatTimer);
@@ -258,6 +262,8 @@ const open = () => {
         return;
       }
       if (!data || typeof data.type !== 'string') return;
+      const slept = heardAt > 0 && Date.now() - heardAt > MISSED_MS;
+      heardAt = Date.now();
       if (data.type === 'library_updated') {
         forgetLibraryReads();
         lastLibraryMsg = data;
@@ -265,7 +271,14 @@ const open = () => {
         for (const fn of [...newsNow]) fn(data); // (onLibraryNews: at once, held or not)
         return;
       }
-      if (data.type === 'welcome') serverBeats = !!data.presence;
+      if (data.type === 'welcome') {
+        serverBeats = !!data.presence;
+        if (slept) {
+          // ("the library changed" is said once)
+          forgetLibraryReads();
+          refresher.changed();
+        }
+      }
       if (data.type === 'presence_ok') {
         beatsAnswered = beatsAsked;
         return;
@@ -353,6 +366,7 @@ registerProfileCache('realtime', () => {
 
 export const disconnect = () => {
   wanted = false;
+  heardAt = 0;
   stopBeat();
   if (timer) clearTimeout(timer);
   timer = null;

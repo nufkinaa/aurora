@@ -93,7 +93,8 @@ export function useMyList(profileId: string, live: boolean) {
   useEffect(() => {
     if (live) read();
   }, [live, read]);
-  useEffect(() => onHouseholdChanged(read), [read]);
+  // (nothing is read for it under another page, or under a film)
+  useEffect(() => (live ? onHouseholdChanged(read) : undefined), [live, read]);
 
   const drop = useCallback(
     (gone: HeroItem[]) => {
