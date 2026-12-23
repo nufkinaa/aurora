@@ -1128,11 +1128,11 @@ export const flushHeldMarks = async (): Promise<void> => {
           headers: {'Content-Type': 'application/json'},
           body: JSON.stringify({...m.body, queued: Math.round((Date.now() - m.at) / 1000)}),
         });
-        heldMarks.shift();
       } catch (e) {
         if (e instanceof ApiError && e.status === 0) return; // still away: keep them all
-        heldMarks.shift(); // refused: drop this one, go on
+        // refused: drop this one, go on
       }
+      heldMarks = heldMarks.filter(x => x !== m); // (not "the first": the list may have moved on while it was sent)
     }
   } finally {
     flushingMarks = false;
