@@ -1,6 +1,6 @@
 // One small picture of the film: a box with the whole sheet behind it, moved so that the wanted picture
 // shows through. The next quarter of an hour is then a move, not a new picture.
-import React, {useEffect} from 'react';
+import React, {useEffect, useRef} from 'react';
 import {Image, NativeModules, StyleSheet, View} from 'react-native';
 import type {ImgSource} from '../api';
 import {isLowRam} from '../perfTier';
@@ -27,12 +27,18 @@ export const thumbOuterWidth = (width: number) => width + 2 * THUMB_EDGE;
 
 export default function ScrubThumb({index, sources, t, width}: ScrubPics & {t: number; width: number}) {
   const l = tileLayout(index, t, width);
-  const src = sources[l.tile.sheet] || null;
-  // moving into another sheet: have the ones beyond it ready too
+  const {i, sheet} = l.tile;
+  const src = sources[sheet] || null;
+  const way = useRef({i, dir: 0}).current;
+  if (i !== way.i) {
+    way.dir = Math.sign(i - way.i);
+    way.i = i;
+  }
+  // moving into another sheet, or the other way: have the ones it comes to ready too
   useEffect(() => {
-    warmScrubAround(index, sources, t);
+    warmScrubAround(index, sources, t, way.dir);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [index, sources, l.tile.sheet]);
+  }, [index, sources, sheet, way.dir]);
   return (
     <View style={s.wrap} pointerEvents="none">
       <View style={[s.box, {width: l.boxW + 2 * THUMB_EDGE, height: l.boxH + 2 * THUMB_EDGE}]}>

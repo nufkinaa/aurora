@@ -39,6 +39,18 @@ afterEach(() => {
 describe('the picture under the marker', () => {
   const at = (t: number) => draw(<ScrubThumb index={index} sources={sources} t={t} width={192} />);
 
+  test('a box with little memory has the sheet ready that LEFT held comes to, as it has RIGHT’s', async () => {
+    mockLow.is = true;
+    await at(3500); // sheet 3
+    expect(asked()).toBe('3 4');
+    await at(3480);
+    expect(asked()).toBe('3 2');
+    await at(3300);
+    expect(asked()).toBe('');
+    await at(2900);
+    expect(asked()).toBe('2 1');
+  });
+
   test('the same film again: its sheets are asked for again, memory may have let go of them', async () => {
     await at(3500);
     expect(asked()).toBe('3 4 2');
