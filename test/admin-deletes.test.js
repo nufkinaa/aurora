@@ -26,6 +26,25 @@ const file = (...parts) => {
   return p;
 };
 
+test("a title whose drive is away is not said to be deleted", async () => {
+  const film = file(H.movies, "Heat (1995)", "Heat.mkv");
+  const episode = file(H.shows, "Dark", "Season 01", "Dark S01E01.mkv");
+  scanner.scan();
+  const { id } = scanner.index.movies.find((m) => m.title === "Heat");
+  const show = scanner.index.shows.find((s) => s.title === "Dark").id;
+  const drives = [H.movies, H.shows];
+  for (const d of drives) fs.renameSync(d, `${d}-away`);
+  libroots._reset();
+  const answers = [];
+  for (const what of [`movie/${id}`, `file/${id}`, `show/${show}`]) answers.push(await call("DELETE", `/api/admin/library/${what}`));
+  for (const d of drives) fs.renameSync(`${d}-away`, d);
+  libroots._reset();
+  for (const r of answers) { assert.equal(r.status, 503); assert.match(r.body.error, /drive/); }
+  assert.equal((await call("DELETE", `/api/admin/library/movie/${id}`)).status, 200, "and once it is back, it is");
+  assert.equal(fs.existsSync(film), false);
+  assert.ok(fs.existsSync(episode));
+});
+
 test("one copy of two: not while it is being moved, and waited for while a program has it open", async () => {
   file(H.movies, "Speed (1994)", "Speed 1080p.mkv");
   const second = file(H.movies, "Speed (1994)", "Speed 720p.mkv");

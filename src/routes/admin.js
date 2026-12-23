@@ -163,6 +163,15 @@ router.post("/api/admin/drives/stop-using", async (req, res) => {
   }
 });
 
+// Of a drive that is away every file is "not there": its titles, which stay listed, were
+// "deleted" and came back with it (or, on a share that hangs, the server hung with it).
+router.delete("/api/admin/library/:type/:id", (req, res, next) => {
+  const show = req.params.type === "show" && scanner.index.shows.find((s) => s.id === req.params.id);
+  const files = (show ? show.seasons.flatMap((s) => s.episodes.map((e) => e.id)) : [req.params.id]).map((id) => scanner.resolve(id));
+  if (!files.some((f) => f && require("../lib/libroots").under(f.path))) return next();
+  res.status(503).json({ error: "The drive this is on isn't answering right now — try again when it is back.", code: "away" });
+});
+
 // (strictly INSIDE one of the roots, never a root itself: the only folders
 // this API may delete)
 const { insideARoot } = libfiles;
