@@ -342,6 +342,23 @@ test("closed sign-in: the session is the person — every device signed in to th
   assert.deepEqual(ids((await srv.call("GET", "/api/library", null, signIn("dad"))).body), LIB.map((m) => m.id), "dad, signed in, is not");
 }));
 
+// An app says who is asking in X-Session. Android 7 and 8 also keep, for 90 days, the cookie of a sign-in with a password.
+test("closed sign-in: somebody else signed in on this TV by the QR code: the cookie of the first one does not speak for them", withServer("closed", async (srv) => {
+  await family();
+  const jar = {};
+  await srv.call("POST", "/api/auth/login", { username: "mum", password: "mum-pass" }, {}, jar);
+  assert.ok(jar.aurora_session, "kept by the app's HTTP stack");
+  await srv.call("POST", "/api/profiles/mum/child-mode", { maxAge: 7, newPasscode: "2468" }, signIn("mum"));
+  const dad = { ...signIn("dad"), Cookie: `aurora_session=${jar.aurora_session}` };
+  assert.equal((await srv.call("GET", "/api/me", null, dad)).body.user.profileId, "dad");
+  assert.equal((await srv.call("GET", "/api/profiles/dad/state", null, dad)).status, 200, "not refused, and not signed out for it");
+  assert.equal((await srv.call("POST", "/api/auth/profile-token", {}, dad)).body.profileId, "dad");
+  const lib = await srv.call("GET", "/api/library", null, dad);
+  assert.deepEqual([ids(lib.body), lib.kids], [LIB.map((m) => m.id), null], "nor is mum's age limit dad's");
+  // the browser's cookie alone still speaks
+  assert.equal((await srv.call("GET", "/api/me", null, { Cookie: dad.Cookie })).body.user.profileId, "mum");
+}));
+
 // ---------- no way out without the passcode ----------
 
 test("leaving: a wrong passcode is refused and rate-limited (per device and per account)", withServer("closed", async (srv) => {
