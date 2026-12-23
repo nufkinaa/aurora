@@ -118,7 +118,8 @@ module.exports = (ctx) => {
       phase: "listing", startedAt: now(), paused: null,
     };
   };
-  const planNext = () => {
+  // { emptied: id }: that drive holds nothing of the library any more (unless it is in `kept`)
+  const planNext = (kept = []) => {
     const m = moves();
     // (every title with its folder: only when there is something to move)
     let titles = null;
@@ -132,8 +133,8 @@ module.exports = (ctx) => {
       const left = titlesOn(id, all());
       ev.left = left.length;
       if (!left.length) {
-        if (!deps.downloadsTo(id)) { ctx.finishRemove(id, { moved: ev.moved || 0 }); }
-        else ev.why = "waits for a download that is landing there";
+        if (deps.downloadsTo(id)) ev.why = "waits for a download that is landing there";
+        else if (!kept.includes(id)) return { emptied: id };
         continue;
       }
       const free = left.filter((t) => !t.downloading && !t.ids.some((x) => playing.has(x)));
@@ -165,6 +166,18 @@ module.exports = (ctx) => {
       if (target) return plan(t, target, "cold");
     }
     return null;
+  };
+
+  // Nothing of the library is on it, says the last walk. A drive that was mounted after that
+  // walk may be full of titles nobody knows of yet: it is taken out of use after a new one.
+  // -> false: it stays for now
+  const letGo = async (id) => {
+    const walked = (await deps.rescan()) !== false;
+    const ev = evac()[id];
+    const all = walked && ev && answering(id) && deps.libraryTitles();
+    if (!all || deps.downloadsTo(id)) return false;
+    if (titlesOn(id, all).length) return true; // (they move first)
+    return !ctx.finishRemove(id, { moved: ev.moved || 0 }).error;
   };
 
   // ---------- one move, step by step ----------
@@ -305,7 +318,9 @@ module.exports = (ctx) => {
   const step = async () => {
     const m = moves();
     if (!m.current) {
-      const p = planNext();
+      const kept = [];
+      let p = planNext();
+      while (p && p.emptied) { if (!(await letGo(p.emptied))) kept.push(p.emptied); p = planNext(kept); }
       ctx.save();
       if (!p) { st.nextAt = now() + L.idleEveryMs; return "idle"; }
       m.current = p;

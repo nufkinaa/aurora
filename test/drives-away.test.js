@@ -90,3 +90,28 @@ test("the original on a drive that is not mounted waits until it is back, and go
   await drain();
   assert.deepEqual([filmOn(A), filmOn(B), I.data().moves.current], [false, true, null]);
 });
+
+test("a drive mounted after the server read its library is not empty: its titles move before it goes", { timeout: 120000 }, async () => {
+  await start();
+  emptying();
+  await unmount();
+  scanner.scan(); // (the server started without it, or read the library meanwhile)
+  assert.equal(scanner.index.movies.length, 0);
+  await mount();
+  await drain();
+  assert.deepEqual([filmOn(A), filmOn(B)], [false, true]);
+  assert.deepEqual(JSON.parse(fs.readFileSync(CONFIG, "utf8")).libraries.movies, [lib(B, "Movies")]);
+});
+
+test("a drive being emptied stays when the library could not be read again", { timeout: 120000 }, async () => {
+  await start();
+  emptying();
+  await unmount();
+  scanner.scan();
+  drives.deps.rescan = async () => false; // (the walk did not come to its end)
+  await mount();
+  await drain();
+  assert.equal(JSON.parse(fs.readFileSync(CONFIG, "utf8")).libraries.movies.length, 2);
+  assert.ok(I.data().evacuate[A]);
+  assert.equal(filmOn(A), true);
+});

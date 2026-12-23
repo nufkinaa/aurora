@@ -103,11 +103,13 @@ const deps = {
   announce: (id, name, type, level, message) => {
     try { require("../health").announce(id, name, type, level, message); } catch {}
   },
+  // -> false when no walk came to its end
   rescan: () => {
     try {
       const scanner = require("../../media/scanner");
-      return Promise.resolve(scanner.scanAsync({ force: true })).then(() => { try { require("../../realtime").libraryUpdated(); } catch {} }).catch(() => {});
-    } catch { return Promise.resolve(); }
+      const from = Date.now();
+      return Promise.resolve(scanner.scanAsync({ force: true })).then(() => { try { require("../../realtime").libraryUpdated(); } catch {} return scanner.index.scannedAt >= from; }).catch(() => false);
+    } catch { return Promise.resolve(false); }
   },
   configFile: () => path.join(configLib().HOME, "config.json"),
   // titles (a film, a show with any of its episodes) with a file under one of `dirs`, from the
