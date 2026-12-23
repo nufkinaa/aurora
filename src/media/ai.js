@@ -611,11 +611,11 @@ const answer = async ({ key, vibe, mix, eraId, lenId, kind, profileId, taste, se
     return part;
   });
 
-  // The list as far as it has come. In the model's order, which puts the first call's
+  // What has come so far. In the model's order, which puts the first call's
   // crowd-pleasers ahead of the later calls' deeper cuts. Each work once (two calls name the
   // same film, or one film by two names), none they have seen (the id knows better than the
   // name), the era by the catalogue's own year.
-  const list = () => {
+  const found = () => {
     const once = new Set();
     const cards = [];
     for (const { card, why, title } of parts.flatMap((p) => p.picks)) {
@@ -623,7 +623,11 @@ const answer = async ({ key, vibe, mix, eraId, lenId, kind, profileId, taste, se
       once.add(card.imdbId);
       cards.push({ ...card, why, aiTitle: title });
     }
-    // …nudged by the person's fit, the way "More like this" is (recs: 70% the list's own
+    return cards;
+  };
+  const list = () => {
+    const cards = found();
+    // Nudged by the person's fit, the way "More like this" is (recs: 70% the list's own
     // order, 30% how well each title fits them; a title close to something they disliked
     // goes to the back). Only with real evidence.
     if (profileId && taste && !taste.cold && cards.length > 1) {
@@ -641,7 +645,7 @@ const answer = async ({ key, vibe, mix, eraId, lenId, kind, profileId, taste, se
   let timer = null;
   const all = Promise.all(parts.map((p) => p.done)).then(() => { whole = true; });
   const enough = new Promise((go) => {
-    for (const p of parts) p.done.then(() => { if (!timer && list().length) timer = setTimeout(go, deps.patienceMs); });
+    for (const p of parts) p.done.then(() => { if (!timer && found().length) timer = setTimeout(go, deps.patienceMs); });
   });
   await Promise.race([all, enough]);
   clearTimeout(timer);
