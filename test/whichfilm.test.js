@@ -10,6 +10,7 @@ const FILMS = {
   3: { title: "Dune", release_date: "2021-09-15", vote_count: 12000, runtime: 155, imdb_id: "tt1160419" },
   4: { title: "Dune", release_date: "1984-12-14", vote_count: 3000, runtime: 137, imdb_id: "tt0087182" },
   5: { title: "Avatar Spirits", release_date: "2010-01-01", vote_count: 3, runtime: 98, imdb_id: "tt1599280" },
+  7: { title: "Amélie", original_title: "Le Fabuleux Destin d'Amélie Poulain", release_date: "2001-04-25", vote_count: 11000, runtime: 122, imdb_id: "tt0211915" },
   6: { title: "The Avatars", release_date: "2013-01-01", vote_count: 900, runtime: 99, imdb_id: "tt3" },
 };
 // TMDB as far as it is used here: a search finds every film with the first word in it.
@@ -18,13 +19,14 @@ const get = async (path, params) => {
   if (id) return FILMS[id];
   const q = decodeURIComponent(/query=([^&]*)/.exec(params)[1]).toLowerCase();
   const year = (/&year=(\d+)/.exec(params) || [])[1];
-  return { results: Object.entries(FILMS).filter(([, f]) => f.title.toLowerCase().includes(q) && (!year || f.release_date.startsWith(year))).map(([i, f]) => ({ ...f, id: Number(i) })) };
+  return { results: Object.entries(FILMS).filter(([, f]) => f.title.toLowerCase().replace("é", "e").includes(q) && (!year || f.release_date.startsWith(year))).map(([i, f]) => ({ ...f, id: Number(i) })) };
 };
 const idOf = async (q) => { const f = await find(q, get); return f && f.imdb_id; };
 
 test("the length tells two films of one name apart", async () => {
   assert.equal(await idOf({ title: "Dune", minutes: 156 }), "tt1160419");
   assert.equal(await idOf({ title: "Dune", minutes: 136 }), "tt0087182");
+  assert.equal(await idOf({ title: "Amelie", minutes: 122 }), "tt0211915", "(a folder has no accents)");
 });
 
 test('"Avatar Movie" of 99 minutes is Avatar Aang; of 162 it is Avatar', async () => {
