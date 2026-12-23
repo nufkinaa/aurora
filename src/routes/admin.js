@@ -172,9 +172,12 @@ router.post("/api/admin/drives/stop-using", async (req, res) => {
 // "deleted" and came back with it (or, on a share that hangs, the server hung with it).
 const onAwayDrive = (ids) => ids.map((id) => scanner.resolve(id)).some((f) => f && require("../lib/libroots").under(f.path));
 const AWAY = "The drive this is on isn't answering right now — try again when it is back.";
+const filesOf = (id) => {
+  const show = scanner.index.shows.find((s) => s.id === id);
+  return show ? show.seasons.flatMap((s) => s.episodes.map((e) => e.id)) : [id];
+};
 router.delete("/api/admin/library/:type/:id", (req, res, next) => {
-  const show = req.params.type === "show" && scanner.index.shows.find((s) => s.id === req.params.id);
-  if (!onAwayDrive(show ? show.seasons.flatMap((s) => s.episodes.map((e) => e.id)) : [req.params.id])) return next();
+  if (!onAwayDrive(filesOf(req.params.id))) return next();
   res.status(503).json({ error: AWAY, code: "away" });
 });
 
@@ -438,6 +441,7 @@ router.post("/api/admin/library/freeup/delete", async (req, res) => {
     if (!row) {
       skipped.push(key.startsWith("a:") && !confirmAway
         ? { key, name: null, reason: "away", why: "Kept for someone who is away — remove it on its own, from its row." }
+        : onAwayDrive(filesOf(key.slice(2))) ? { key, name: null, reason: "failed", why: AWAY }
         : { key, name: null, reason: "not-safe", why: "Not suggested any more — somebody watched it, asked for it, pinned it to keep, or it is gone. Reload the list." });
       continue;
     }

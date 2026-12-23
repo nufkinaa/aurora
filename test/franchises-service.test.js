@@ -15,7 +15,7 @@ const THIS_YEAR = new Date().getFullYear();
 const config = require("../src/config");
 fs.mkdirSync(config.CACHE_DIR, { recursive: true });
 fs.writeFileSync(path.join(config.CACHE_DIR, "availability.json"), JSON.stringify({ v: 1, titles: {
-  tt0000004: { home: false, homeAt: null, theatricalAt: 1, streamed: false, at: Date.now() },
+  tt00000044: { home: false, homeAt: null, theatricalAt: 1, streamed: false, at: Date.now() },
   tt0000007: { home: true, homeAt: 1, theatricalAt: 1, at: Date.now() },
 } }));
 const availability = require("../src/media/availability");
@@ -196,12 +196,12 @@ test("next in order: the person's order, the end of a franchise, and the second 
 test("next in order: a film that is only in cinemas is not offered at the end of the one before, its copy on the server is", async () => {
   const w = world();
   const fresh = `${THIS_YEAR}-01-01`;
-  w.catalogue = [{ ...SAGA, story: null, entries: [...SAGA.entries.slice(0, 3), e(4, fresh)] }, SIDE];
+  w.catalogue = [{ ...SAGA, story: null, entries: [...SAGA.entries.slice(0, 3), e(44, fresh)] }, SIDE];
   assert.equal((await service.nextFor("tt0000003", "p1")).next.entry.imdbId, "tt0000007", "the other series it is in goes on");
-  assert.deepEqual(w.asked, ["tt0000004", "tt0000007"]);
+  assert.deepEqual(w.asked, ["tt00000044", "tt0000007"]);
   w.catalogue = w.catalogue.slice(0, 1);
   assert.equal((await service.nextFor("tt0000003", "p1")).next, null);
-  w.library.tt0000004 = { id: "lib4", type: "movie", title: "F4" };
+  w.library.tt00000044 = { id: "lib4", type: "movie", title: "F4" };
   assert.equal((await service.nextFor("tt0000003", "p1")).next.entry.onServer.id, "lib4");
 });
 
@@ -254,13 +254,13 @@ test("a film opened for a few seconds is not started: Continue Watching has no c
 test("continue the franchise: a film that is only in cinemas is no card, its copy on the server is", async () => {
   const w = world();
   const fresh = `${THIS_YEAR}-01-01`;
-  w.catalogue = [{ ...SAGA, story: null, entries: [...SAGA.entries.slice(0, 3), e(4, fresh)] }, { ...SIDE, entries: [e(3, "2003-05-01"), e(7, fresh), e(8, fresh)] }];
+  w.catalogue = [{ ...SAGA, story: null, entries: [...SAGA.entries.slice(0, 3), e(44, fresh)] }, { ...SIDE, entries: [e(3, "2003-05-01"), e(7, fresh), e(8, fresh)] }];
   w.films.tt0000003 = { finished: true, updatedAt: 1 };
   assert.deepEqual(service.homeRow("p1").map((x) => x.imdbId), ["tt0000007"]);
-  assert.deepEqual(w.asked, ["tt0000004", "tt0000007"], "both are asked about behind the answer");
+  assert.deepEqual(w.asked, ["tt00000044", "tt0000007"], "both are asked about behind the answer");
   w.films.tt0000007 = { finished: true, updatedAt: 2 };
   assert.deepEqual(service.homeRow("p1").map((x) => x.imdbId), ["tt0000008"], "nothing known of it yet: shown, as in every other row");
-  w.library.tt0000004 = { id: "lib4", type: "movie", title: "F4" };
+  w.library.tt00000044 = { id: "lib4", type: "movie", title: "F4" };
   assert.deepEqual(service.homeRow("p1").map((x) => x.id || x.imdbId).sort(), ["lib4", "tt0000008"]);
 });
 

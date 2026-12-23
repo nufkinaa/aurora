@@ -370,7 +370,7 @@ test("the offline worker's list (/sw-manifest.json) is the page, the stylesheet 
       assert.notEqual(imports["/js/ui.js"], map["/js/ui.js"], "the page is another");
       const after = await (await fetch(`http://127.0.0.1:${server.address().port}/sw-manifest.json`)).json();
       assert.notEqual(after.version, manifest.version);
-      assert.deepEqual(after.files.map((f) => f.from).filter((u) => /^\/js\//.test(u || "")).sort(), [...new Set(Object.values(imports))].sort());
+      assert.deepEqual(after.files.map((f) => f.from).filter((u) => /^\/js\//.test(u || "")).sort(), [...new Set(Object.values(imports))].filter(kept).sort());
     } finally { fs.readFileSync = read; fs.statSync = look; fs.promises.readFile = later; fs.promises.stat = soon; assetver._internals.finished.clear(); }
   } finally {
     server.closeAllConnections();

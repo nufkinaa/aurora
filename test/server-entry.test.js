@@ -124,7 +124,8 @@ describe("server.js on another day", { skip, concurrency: true }, () => {
         const fs = require("fs"), net = require("net"), os = require("os"), path = require("path");
         os.networkInterfaces = () => ({ eth0: [{ address: "93.184.216.34", family: "IPv4", internal: false }] });
         const movies = JSON.parse(fs.readFileSync(path.join(process.env.AURORA_HOME, "config.json"))).libraries.movies[0];
-        const { statSync } = fs;
+        const { statSync } = fs, { stat } = fs.promises;
+        fs.promises.stat = (p, ...r) => (String(p).startsWith(movies) ? new Promise(() => {}) : stat(p, ...r));
         fs.statSync = (p, ...r) => { if (p === movies) console.log("[test] everybody waits for the share"); return statSync(p, ...r); };
         const { listen } = net.Server.prototype;
         let before = 0;

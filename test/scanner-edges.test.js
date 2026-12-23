@@ -157,12 +157,11 @@ test("a folder's icon does not hide its poster", () => {
 });
 
 test("the health check does not call the recycle bin a film nobody picked up", async () => {
-  const old = new Date(Date.now() - 3 * 24 * 3600e3);
   put(movies, "Alpha (2001)", "Alpha (2001).mkv");
   scanner.scan();
-  for (const f of [put(movies, "$RECYCLE.BIN", "$RABC123.mkv"), put(movies, "Gone (2003)", "._Gone (2003).mkv"), put(movies, "Beta (2002)", "Beta (2002).mkv")]) fs.utimesSync(f, old, old);
+  for (const f of [["$RECYCLE.BIN", "$RABC123.mkv"], ["Gone (2003)", "._Gone (2003).mkv"], ["Beta (2002)", "Beta (2002).mkv"]]) put(movies, ...f);
   const st = { data: { roots: {}, facts: {} }, save() {}, saveNow() {} };
-  const r = await H.S("lib/healer-checks/system").checkLibrary({ store: st, roots: [{ kind: "movies", dir: movies }], scanner, config: H.config, files: [] });
+  const r = await H.S("lib/healer-checks/system").checkLibrary({ store: st, roots: [{ kind: "movies", dir: movies }], scanner, config: H.config, files: [], now: Date.now() + 3 * 24 * 3600e3 });
   const said = r.findings.find((f) => f.title === "New folders the library has not picked up");
   assert.ok(said.text.includes("Beta (2002)"), said.text);
   assert.ok(!/RECYCLE|Gone/.test(said.text), said.text);
