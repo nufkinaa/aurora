@@ -159,7 +159,7 @@ ui.test("the subtitles: a pick shows its lines, Off hides them, the pick is kept
     return en && en.mode === "showing" && en.activeCues && en.activeCues.length && /^EN cue/.test(en.activeCues[0].text);
   });
   assert.deepEqual((await player.state(page)).showing, ["English"]);
-  assert.equal((await api.profile(me.id)).prefs.subPick, "en");
+  await pollPage(page, async (id) => ((await (await fetch("/api/profiles")).json()).find((p) => p.id === id).prefs || {}).subPick === "en", me.id);
 
   await player.pick(page, "Subtitles", "Off");
   await page.waitForFunction(() => [...document.querySelector(".player video").textTracks].every((t) => t.mode !== "showing"));
