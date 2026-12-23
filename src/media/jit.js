@@ -1809,8 +1809,9 @@ setInterval(() => {
     if (now - job.lastAccess > IDLE_MS) {
       stopProducers(job);
       jobs.delete(dir);
-      // what it made stays (a broken job's never does), bounded by sweepDisk
-      const keep = !job.broken && !!job.made;
+      // what it made, or found and nobody asked for, stays (a broken job's never does),
+      // bounded by sweepDisk
+      const keep = !job.broken && (!!job.made || job.keptSig != null);
       if (keep) {
         touchMade(dir);
         for (const run of job.runs) fs.promises.rm(run.pdir, { recursive: true, force: true }).catch(() => {});
