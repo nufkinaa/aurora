@@ -52,6 +52,7 @@ test("a subtitle whose film could not be listened to: again a day later, three t
 });
 
 test("picture subtitles that could not be read: again a day later, three times in all", async () => {
+  ahead = 0; // (ocr.js writes the hour with new Date(), which this file does not move)
   const runs = [];
   require("child_process").spawn = (_, args) => {
     runs.push(path.basename(args[1]));
