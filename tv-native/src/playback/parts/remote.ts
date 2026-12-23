@@ -2,6 +2,7 @@
 // does. ("Play on TV"; the wire is the website's: public/js/remote.js.)
 import {useEffect} from 'react';
 import {langOf} from '../../lang';
+import {closeOverlay, overlayOpen} from '../../overlay';
 import {notifyRemote, registerRemotePlayer} from '../../remote/player';
 import type {NowState} from '../../remote/protocol';
 import type {Session} from '../session';
@@ -56,15 +57,20 @@ export const useRemote = (p: Session) => {
         p.looseSeek = true;
         seek(sec);
       });
-    // A page opened out of the film lies over it: what sets a film going comes back to it first, else it
-    // would sound under that page.
-    const seen = () => p.navigation.isFocused() || p.navigation.popTo('Player', undefined as never, {merge: true}); // (as it is)
+    const uncover = () => overlayOpen() && closeOverlay();
+    // A page opened out of the film lies over it, or a panel: what sets a film going comes back to it first,
+    // else it would sound under that.
+    const seen = () => {
+      uncover();
+      if (!p.navigation.isFocused()) p.navigation.popTo('Player', undefined as never, {merge: true}); // (as it is)
+    };
     return registerRemotePlayer({
       now: () => now(p),
       play: () => touched(() => p.s.paused && (seen(), p.toggle())),
       pause: () => touched(() => !p.s.paused && p.toggle()),
       toggle: () => touched(() => (p.s.paused && seen(), p.toggle())),
       stop: () => {
+        if (p.navigation.isFocused()) uncover();
         p.save();
         p.navigation.goBack();
       },

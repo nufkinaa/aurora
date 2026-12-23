@@ -4,6 +4,7 @@ import {act} from 'react-test-renderer';
 import {back, close, drawn, episode, film, key, last, mockBack, mockFocus, mockPlayed, mockSent, mockServer, mockVideo, nav, next, open, press, report, said, start, told, wait} from './player-rig';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {cueBeside, cueRoom} from '../../src/playback/face/Face';
+import {openReport, overlayOpen} from '../../src/overlay';
 import {activePlayer} from '../../src/remote/player';
 
 describe('while it plays', () => {
@@ -586,6 +587,21 @@ describe('when it stops', () => {
     } finally {
       Object.assign(nav, {isFocused: () => true});
     }
+  });
+
+  test('the phone while a panel of the app lies over the film: what it sets going is seen, and Stop takes the panel along', async () => {
+    await open(film);
+    await start(600);
+    const phone = activePlayer()!;
+    const over = () => act(async () => openReport('In the player: Dune'));
+    await over();
+    await act(async () => phone.pause());
+    expect(overlayOpen()).toBe(true);
+    await act(async () => phone.play());
+    expect(overlayOpen()).toBe(false);
+    await over();
+    await act(async () => phone.stop());
+    expect([overlayOpen(), nav.goBack.mock.calls.length]).toEqual([false, 1]);
   });
 
   test('back to the best picture: the same track, the same speed, and stopping at the end', async () => {
