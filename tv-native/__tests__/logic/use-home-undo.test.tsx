@@ -13,7 +13,7 @@ jest.mock('../../src/api', () => ({
   audienceOf: () => 'all',
   getBaseUrl: () => '',
   historyGeneration: () => 1,
-  keptHomeText: () => '',
+  keptHome: () => null,
 }));
 const mockHome = {hero: [], rows: [{id: 'continue', title: 'Continue Watching', items: [film, other]}]};
 jest.mock('../../src/householdLive', () => ({noteShown: () => {}, onHouseholdChanged: () => () => {}}));
