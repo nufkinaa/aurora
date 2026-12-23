@@ -1194,7 +1194,6 @@ const setProgress = (profileId, itemId, position, duration, meta, opts = {}) => 
     updatedAt: stamp,
   };
 
-  const urgent = !isPlaybackTick(state.progress[itemId], row);
   // A rewatch: this title was FINISHED by watching it (not by a mark), at least six
   // hours ago, and is played from the first half again. Counted once per return and
   // carried on the row; the recommender reads it as "liked enough to come back to"
@@ -1217,31 +1216,12 @@ const setProgress = (profileId, itemId, position, duration, meta, opts = {}) => 
   const titled = key ? writeTitle(state, key, row, itemId) : false;
   // Not a rewrite of profiles.json: the journal (lib/watchjournal.js).
   bumpState(profileId);
-  journal.note(profileId, { progress: [itemId], titles: titled ? [key] : [], streamItems: metaKept ? [itemId] : [] }, { urgent });
+  journal.note(profileId, { progress: [itemId], titles: titled ? [key] : [], streamItems: metaKept ? [itemId] : [] });
   // (an Undo lifted the ✕'s hidden stamp, which the journal does not carry: without a
   // full write now, a restart would bring the hide back)
   if (opts && opts.undo) store.save();
   return true;
 };
-
-// Is this save one more tick of steady playback of the same title? Not when it
-// starts (no row, or the last one is older than a pause), seeks or finishes. Pure.
-const TICK_GAP_MS = 90 * 1000;
-const TICK_SLACK_SEC = 30;
-const isPlaybackTick = (prev, next) => {
-  if (!prev || typeof prev.position !== "number") return false;
-  if (prev.marked) return false;
-  if (!!prev.finished !== !!next.finished) return false;
-  const gapMs = (next.updatedAt || 0) - (prev.updatedAt || 0);
-  if (!(gapMs >= 0 && gapMs <= TICK_GAP_MS)) return false;
-  const moved = next.position - prev.position;
-  return moved >= -5 && moved <= gapMs / 1000 + TICK_SLACK_SEC;
-};
-
-// The player of a device signed in to this profile stopped, or the device went away
-// (realtime.js): the journal is written now, and so is the player's last save if it
-// follows straight on.
-const noteStop = (profileId) => { if (journal) journal.noteStop(profileId); };
 
 // Pure: how many times the title under `prev` has been come back to, once
 // `next` replaces it.
@@ -2031,7 +2011,6 @@ module.exports = {
   stateStamp,
   remove,
   setProgress,
-  noteStop,
   getProgress,
   stateOf,
   getProgressView,
@@ -2076,5 +2055,5 @@ module.exports = {
   issueToken,
   // Test-only: the pure halves of the watchlist identity work, plus the
   // store handle + norms so auth tests can run on a stubbed store.
-  _internals: { journal: () => journal, continueDeps, hideSeries, isPlaybackTick, entryKey, sameIdentity, materializeWatchlist, foldTitles, materializeProgress, clearTitle, markTitle, restoreTitle, rewatchCount, noteDismissed, store, normUsername, normEmail, validEmail, hashPassword, verifyHash, noteSearch, dropSearch },
+  _internals: { journal: () => journal, continueDeps, hideSeries, entryKey, sameIdentity, materializeWatchlist, foldTitles, materializeProgress, clearTitle, markTitle, restoreTitle, rewatchCount, noteDismissed, store, normUsername, normEmail, validEmail, hashPassword, verifyHash, noteSearch, dropSearch },
 };

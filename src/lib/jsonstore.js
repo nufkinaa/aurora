@@ -1038,7 +1038,7 @@ class JsonStore {
     if (opts && opts.keys) { if (!this.dirty) this._keys = new Set(opts.keys); else if (this._keys) for (const k of opts.keys) this._keys.add(k); }
     else this._keys = null;
     this.dirty = true;
-    const within = opts && Number.isFinite(opts.within) && opts.within > DEBOUNCE_MS ? opts.within : DEBOUNCE_MS;
+    const within = opts && Number.isFinite(opts.within) ? Math.max(0, opts.within) : DEBOUNCE_MS;
     const due = Date.now() + within;
     if (this.saveTimer) {
       if (this.saveDueAt <= due) return;
