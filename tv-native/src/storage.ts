@@ -90,11 +90,12 @@ export type Session = {
 };
 
 export async function loadSession(): Promise<Session> {
+  const read = (key: string) => AsyncStorage.getItem(key).catch(() => null);
   const [serverUrl, profileId, token, session] = await Promise.all([
-    AsyncStorage.getItem(KEYS.serverUrl),
-    AsyncStorage.getItem(KEYS.profileId),
-    AsyncStorage.getItem(KEYS.token),
-    AsyncStorage.getItem(KEYS.session),
+    read(KEYS.serverUrl),
+    read(KEYS.profileId),
+    read(KEYS.token),
+    read(KEYS.session),
   ]);
   return {serverUrl, profileId, token, session: session || null};
 }
@@ -113,25 +114,22 @@ export async function loadSaid(): Promise<ServerSaid | null> {
 }
 export const saveSaid = (said: ServerSaid) => AsyncStorage.setItem(SAID_KEY, JSON.stringify(said)).catch(() => {});
 
-export const saveAuthSession = (sid: string | null) =>
-  sid ? AsyncStorage.setItem(KEYS.session, sid) : AsyncStorage.removeItem(KEYS.session);
+// A box with no room left refuses every write ("database or disk is full"). What could not be written down is
+// asked for again at the next start; it never keeps anybody out of this one.
+const put = (key: string, value: string | null) =>
+  (value === null ? AsyncStorage.removeItem(key) : AsyncStorage.setItem(key, value)).catch(() => {});
 
-export const saveServerUrl = (url: string) =>
-  AsyncStorage.setItem(KEYS.serverUrl, url);
+export const saveAuthSession = (sid: string | null) => put(KEYS.session, sid || null);
+
+export const saveServerUrl = (url: string) => put(KEYS.serverUrl, url);
 
 export async function saveProfile(profileId: string, token: string | null) {
-  await Promise.all([
-    AsyncStorage.setItem(KEYS.profileId, profileId),
-    AsyncStorage.setItem(KEYS.token, token || ''),
-  ]);
+  await Promise.all([put(KEYS.profileId, profileId), put(KEYS.token, token || '')]);
 }
 
 // Forget the chosen profile (e.g. "switch profile") but keep the server URL.
 export async function clearProfile() {
-  await Promise.all([
-    AsyncStorage.removeItem(KEYS.profileId),
-    AsyncStorage.removeItem(KEYS.token),
-  ]);
+  await Promise.all([put(KEYS.profileId, null), put(KEYS.token, null)]);
 }
 
 // ---------------------------------------------------------------- preferences
