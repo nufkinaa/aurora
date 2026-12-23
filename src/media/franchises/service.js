@@ -13,7 +13,7 @@ const lazy = require("../../lib/lazy");
 const franchises = require("./index");
 const logic = require("./logic");
 const tmdb = require("./tmdb");
-const { isDone } = require("../continuerow");
+const { isDone, STARTED_S } = require("../continuerow");
 
 // (what this file reads, behind one switch the tests can swap)
 const D = {
@@ -32,7 +32,8 @@ const discover = () => D.discover();
 const metahubPoster = (imdbId) => `https://images.metahub.space/poster/small/${imdbId}/img`;
 
 // ---------- the person ----------
-// Seen is what Continue Watching calls seen (a stop in the end credits is).
+// Seen and started are what Continue Watching calls so (a stop in the end credits is
+// seen, one in the first seconds is nothing).
 // Read where it lies, never written: for a person with thousands of episodes behind
 // them, a copy of it all was most of what this file cost each Home.
 const personOf = (profileId, now = Date.now()) => {
@@ -58,7 +59,7 @@ const personOf = (profileId, now = Date.now()) => {
         const id = key.slice(0, cut);
         const s = shows.get(id) || { done: 0, any: false, updatedAt: 0 };
         if (isDone(row, { episode: true, creditsAt: creditsAt(row, id, ...key.slice(cut + 1).split(":").map(Number)) })) s.done++;
-        if (row.finished || row.position > 0) s.any = true;
+        if (row.finished || row.position > STARTED_S) s.any = true;
         s.updatedAt = Math.max(s.updatedAt, row.updatedAt || 0);
         shows.set(id, s);
       }
@@ -70,7 +71,7 @@ const personOf = (profileId, now = Date.now()) => {
       const r = titles[e.imdbId];
       if (!r) return null;
       if (filmDone(e.imdbId)) return "watched";
-      return r.position > 0 ? "started" : null;
+      return r.position > STARTED_S ? "started" : null;
     }
     const s = showOf(e.imdbId);
     if (!s || !s.any) return null;

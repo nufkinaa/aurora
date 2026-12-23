@@ -228,6 +228,17 @@ test("a film or an episode left in the end credits is seen, by the rule of Conti
   assert.deepEqual(service.homeRow("p1").map((x) => x.id), ["lib3"], "all of it credits");
 });
 
+test("a film opened for a few seconds is not started: Continue Watching has no card for it either", async () => {
+  const w = world();
+  w.films.tt0000001 = { finished: true, updatedAt: 1 };
+  w.films.tt0000003 = { position: 6, duration: 7200, finished: false, updatedAt: 2 };
+  assert.deepEqual(service.homeRow("p1").map((x) => x.id), ["lib3"]);
+  assert.equal((await service.page("saga", "p1")).entries[2].state, null);
+  w.films.tt0000003.position = 11;
+  assert.deepEqual(service.homeRow("p1"), []);
+  assert.equal((await service.page("saga", "p1")).entries[2].state, "started");
+});
+
 test("continue the franchise: a film that is only in cinemas is no card, its copy on the server is", async () => {
   const w = world();
   const fresh = `${THIS_YEAR}-01-01`;
