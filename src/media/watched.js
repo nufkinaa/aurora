@@ -68,11 +68,11 @@ const watchedIndex = ({ progress = {}, streamItems = {}, titles = {} } = {}) => 
     // Progress recorded against a show id itself names no episode, so there is
     // nothing countable in it — better ignored than guessed at.
   }
-  for (const [key, row] of Object.entries(titles)) {
-    if (!row || !row.finished) continue;
-    const [imdbId, season, episode] = key.split(":");
-    if (episode) addEpisode(`${season}:${episode}`, imdbId);
-    else addMovie(imdbId);
+  for (const key in titles) {
+    if (!titles[key] || !titles[key].finished) continue;
+    const cut = key.indexOf(":");
+    if (cut < 0) addMovie(key);
+    else addEpisode(key.slice(cut + 1), key.slice(0, cut));
   }
 
   return { movies, episodes };
