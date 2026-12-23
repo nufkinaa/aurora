@@ -209,11 +209,13 @@ export const addStream = (p: Session) => {
   // changes nothing there.
   let before: number | null = null; // what is heard while another one is on its way
   let asks = 0;
+  const ownWay = (idx: number) => {
+    const way = p.s.item && !p.switched && (p.s.onServer ? p.codec === 'copy' : p.loaded) ? wayOf(p.s.item, idx) : null;
+    return way?.kind === 'direct' && way.told && way.heard ? {url: way.url, play: way.play, heard: way.heard} : null;
+  };
   p.switchAudio = (idx, label) => {
     const base = p.streamBase();
-    const way = p.s.item && !p.switched && (p.s.onServer ? p.codec === 'copy' : p.loaded) ? wayOf(p.s.item, idx) : null;
-    const inFile = way?.kind === 'direct' && way.told && !!way.heard;
-    if (idx === p.s.audioIdx || !(base || inFile)) return;
+    if (idx === p.s.audioIdx || !(base || ownWay(idx))) return;
     track('feat', {f: 'audio_track'});
     trail('play', {e: 'audio', v: label});
     p.audioChosen = true;
@@ -224,8 +226,9 @@ export const addStream = (p: Session) => {
     p.tell(`Sound: ${label}`);
     const lang = audioPick((p.s.item?.audioTracks || []).find(t => t.index === idx)?.language);
     if (lang) rememberPick(p.profileId, 'audioLang', lang);
-    const at = p.s.seekPreview ?? p.cur;
-    if (way?.kind === 'direct' && way.told && way.heard) {
+    const inFile = (at: number) => {
+      const way = ownWay(idx);
+      if (!way) return false;
       before = null;
       const own = !p.s.onServer && !!p.decision; // (the file is what plays)
       p.believe(way.play);
@@ -238,9 +241,10 @@ export const addStream = (p: Session) => {
       }
       if (own) p.set({track: way.heard.track});
       else p.playFile(way.url, at, way.heard);
-      return;
-    }
+      return true;
+    };
     const ask = async (sec: number): Promise<void> => {
+      if (inFile(sec)) return;
       const g = p.gen;
       const ok = await p.startStreamAt(base!, sec, p.formFor(idx), {fallbackToZero: sec < 5});
       while (ok && p.probing && !p.gone) await sleep(300);
@@ -254,6 +258,6 @@ export const addStream = (p: Session) => {
       p.tell("That sound isn't ready yet. Try again in a moment");
       p.jumpOn();
     };
-    ask(at);
+    ask(p.s.seekPreview ?? p.cur);
   };
 };

@@ -104,6 +104,25 @@ test('"Less data" pressed twice and refused: another sound of the file is still 
   expect(now()).toEqual([FILE, 2]);
 });
 
+test('a sound for the server, "Less data" that is refused, and back at the sound of the file: the file goes on', async () => {
+  mockServer.features = {};
+  await open(dubbed);
+  await loads(1);
+  await runs(100);
+  const no = {ok: false, status: 500, text: async () => '', headers: {get: () => null}};
+  const usual = globalThis.fetch;
+  (globalThis as {fetch: unknown}).fetch = jest.fn((u: string) => (/v=h264/.test(u) ? new Promise(done => setTimeout(() => done(no), 1000)) : usual(u)));
+  await choose(1);
+  await key('menu');
+  await press('Less data');
+  await act(async () => void activePlayer()!.setAudio('3'));
+  await act(async () => void activePlayer()!.setAudio('1'));
+  await press('Less data');
+  await wait(5000);
+  expect(said()).toContain('A lighter picture is not possible right now');
+  expect(now()).toEqual([FILE, 1]);
+});
+
 test('back at a sound of the file before the server had the other one ready: the file goes on', async () => {
   await open(dubbed);
   await loads(1);
