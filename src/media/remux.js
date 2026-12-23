@@ -71,10 +71,13 @@ const noteFailed = (dir, now = Date.now()) => {
 const leaving = new Map(); // dir -> resolves when its name is free again
 const LEAVING_MS = 5000; // (a process that will not die is not waited for)
 const stop = (dir, job) => {
+  const until = Date.now() + LEAVING_MS;
   if (jobs.get(dir) === job) jobs.delete(dir);
   const p = job.proc;
   const gone = new Promise((done) => {
-    const clear = () => setTimeout(() => { if (!jobs.has(dir)) removeDir(dir); done(); }, 150);
+    const clear = () => setTimeout(() => { if (!jobs.has(dir)) removeDir(dir); free(); }, 150);
+    // (Windows keeps a folder while anybody has a file of it open, and rmqueue asks again)
+    const free = () => (Date.now() < until && !jobs.has(dir) && fs.existsSync(dir) ? setTimeout(free, 100) : done());
     if (p && p.exitCode == null && p.signalCode == null) p.once("close", clear); else clear();
     setTimeout(done, LEAVING_MS).unref?.();
   }).then(() => { if (leaving.get(dir) === gone) leaving.delete(dir); });

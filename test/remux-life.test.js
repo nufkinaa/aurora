@@ -57,6 +57,26 @@ test("left and opened again at once at the same second: a stream of its own, not
   assert.ok(pieces(dir).every((f) => remux.filePath(path.basename(dir), f)), "and all its pieces are there");
 });
 
+test("the same, while a piece of the old one is still being read (Windows gives no folder away then)", O, async () => {
+  const film = long("long.mkv");
+  const id = newId();
+  const o = { vcodec: "h264", ss: 10, seek: true, viewer: "s:a" };
+  const dir = await remux.ensure(film, id, o);
+  const { renameSync } = fs;
+  let held = 2;
+  fs.renameSync = (from, to) => {
+    if (from === dir && held-- > 0) throw Object.assign(new Error("EPERM: operation not permitted, rename"), { code: "EPERM" });
+    return renameSync(from, to);
+  };
+  try {
+    remux.release(id, mtime(film), "s:a");
+    assert.equal(await remux.ensure(film, id, o), dir);
+    await wait(1500);
+    assert.ok(jobs.get(dir)?.proc || /ENDLIST/.test(listOf(dir)), "it goes on being made");
+    assert.ok(pieces(dir).every((f) => remux.filePath(path.basename(dir), f)));
+  } finally { fs.renameSync = renameSync; }
+});
+
 test("jumped on before the first picture was there: whoever asked for the place before is told so, not left waiting for 20 s", O, async () => {
   const film = long("long.mkv");
   const id = newId();
